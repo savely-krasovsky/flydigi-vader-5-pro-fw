@@ -2,7 +2,7 @@
 SHELL := sh
 .DELETE_ON_ERROR:
 
-F5_SDK ?= ../tc_platform_150
+F5_SDK ?= ../tc_platform_360
 F5_BIN ?= ../toolchain/tc32/bin
 CROSS ?= $(abspath $(F5_BIN))/tc32-elf-
 HOSTCC ?= cc
@@ -14,7 +14,8 @@ endif
 CHIP := $(F5_SDK)/chip/B80
 DRIVERS := $(CHIP)/drivers
 CALIB := $(F5_SDK)/demo/vendor/common/B80/calibration
-SDK_LIB := $(DRIVERS)/lib/libdriver.a
+SDK_LIB := $(DRIVERS)/lib/libdriver_b80.a
+LINKER_SCRIPT := $(F5_SDK)/project/tlsr_tc32/B80/boot.link
 
 TARGET ?= controller
 OUT ?= out
@@ -27,18 +28,18 @@ endif
 
 CFLAGS := -std=gnu99 -O2 -fshort-enums -fshort-wchar -fpack-struct \
           -ffunction-sections -fdata-sections -finline-small-functions -fms-extensions
-CPPFLAGS := -I$(TARGET) -Icommon -I$(DRIVERS) -I$(F5_SDK)/common -I$(CALIB)
+CPPFLAGS := -DMCU_CORE_B80=1 -I$(TARGET) -Icommon -I$(DRIVERS) -I$(F5_SDK)/common -I$(CALIB)
 ASFLAGS := -DMCU_STARTUP_FLASH
 
 CONFIG := Makefile $(TARGET)/target.mk
 include $(TARGET)/target.mk
 IMAGE := $(BUILD)/$(NAME)
 
-SDK := string adc analog bsp clock emi flash gpio timer $(SDK_EXTRA) usbhw watchdog calibration
-SOURCES := $(wildcard common/*.c $(TARGET)/*.c)
+SDK := string adc analog bsp clock flash gpio timer $(SDK_EXTRA) usbhw watchdog calibration
+SOURCES := $(wildcard $(DRIVERS)/flash/*.c common/*.c $(TARGET)/*.c)
 MODULES := cstartup_flash div_mod $(SDK) $(basename $(notdir $(SOURCES)))
 OBJECTS := $(addprefix $(BUILD)/,$(addsuffix .o,$(MODULES)))
-vpath %.c $(TARGET) common driver $(DRIVERS) $(F5_SDK)/common $(CALIB)
+vpath %.c $(TARGET) common $(DRIVERS) $(DRIVERS)/flash $(F5_SDK)/common $(CALIB)
 vpath %.S $(CHIP)/boot $(F5_SDK)/common
 
 .PHONY: all help both controller dongle inspect verify clean clean-target
@@ -57,7 +58,6 @@ controller dongle:
 	$(MAKE) TARGET=$@ all
 
 verify: both
-	cmp boot.link "$(F5_SDK)/project/tlsr_tc32/B80/boot.link"
 	F5_TARGET=controller OUT="$(OUT)" $(PYTHON) -B tests/test_image.py
 	F5_TARGET=dongle OUT="$(OUT)" $(PYTHON) -B tests/test_image.py
 
@@ -74,24 +74,15 @@ $(BUILD):
 	@mkdir -p $@
 
 $(BUILD)/%.o: %.c $(CONFIG) | $(BUILD)
-	$(CROSS)gcc $(CPPFLAGS) -DMCU_CORE_B80=1 $(CFLAGS) -Werror=implicit-function-declaration -MMD -MP -c $< -o $@
+	$(CROSS)gcc $(CPPFLAGS) $(CFLAGS) -Werror=implicit-function-declaration -MMD -MP -c $< -o $@
 
 $(BUILD)/%.o: %.S $(CONFIG) | $(BUILD)
 	$(CROSS)gcc $(CPPFLAGS) $(ASFLAGS) -MMD -MP -c $< -o $@
 
--include $(OBJECTS:.o=.d) $(BUILD)/pm.d
+-include $(OBJECTS:.o=.d)
 
-# Keep clock_time and irq_disable out of line as in the B80 PM driver.
-$(BUILD)/pm.o: CFLAGS += -fno-inline
-
-# F5 has a board-specific wakeup routine in the SDK's PM module.
-$(BUILD)/libdriver.a: $(SDK_LIB) $(BUILD)/pm.o
-	cp "$<" $@.tmp
-	$(CROSS)ar rcs $@.tmp $(BUILD)/pm.o
-	mv $@.tmp $@
-
-$(IMAGE).elf: $(OBJECTS) $(BUILD)/libdriver.a boot.link
-	$(CROSS)ld --gc-sections -T boot.link -Map=$(IMAGE).map -o $@ $(OBJECTS) $(BUILD)/libdriver.a
+$(IMAGE).elf: $(OBJECTS) $(SDK_LIB) $(LINKER_SCRIPT)
+	$(CROSS)ld --gc-sections -T $(LINKER_SCRIPT) -Map=$(IMAGE).map -o $@ $(OBJECTS) $(SDK_LIB)
 	$(CROSS)size $@
 
 $(IMAGE).raw: $(IMAGE).elf
@@ -116,8 +107,7 @@ clean:
 	$(MAKE) TARGET=dongle clean-target
 
 # Only remove known build products, even with a custom OUT directory.
-CLEAN_FILES := $(BUILD)/pm.o $(BUILD)/pm.d $(BUILD)/libdriver.a $(BUILD)/libdriver.a.tmp \
-               $(OBJECTS) $(OBJECTS:.o=.d) $(BUILD)/image-crc.exe $(BUILD)/symbols.txt \
+CLEAN_FILES := $(OBJECTS) $(OBJECTS:.o=.d) $(BUILD)/image-crc.exe $(BUILD)/symbols.txt \
                $(addprefix $(IMAGE).,elf map raw bin lst)
 
 clean-target:

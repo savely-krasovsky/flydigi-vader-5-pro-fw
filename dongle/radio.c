@@ -29,8 +29,9 @@ void setup_radio(void)
     REG_ADDR8(0x402) = 0x42;
     init_radio_power();
     rf_set_tx_rx_off();
-    rf_rx_acc_code_enable(BIT(0));
-    rf_tx_acc_code_select(0);
+    /* Enable only pipe 0. The SDK pipe helpers now target B80B. */
+    REG_ADDR8(0x407) = (REG_ADDR8(0x407) & ~BIT_RNG(0, 5)) | BIT(0);
+    reg_rf_ll_ctrl_2 &= ~FLD_RF_R_TXCHN_MAN;
     irq_disable();
     CLEAR_ALL_RFIRQ_STATUS;
     reg_irq_mask |= FLD_IRQ_ZB_RT_EN;
@@ -65,7 +66,8 @@ _attribute_ram_code_sec_ void start_response(int length)
     reg_gpio_pd_out |= BIT(2);
     response.dma_length = length + 1;
     response.length = length;
-    rf_set_tx_pipe(0);
+    reg_rf_ll_ctrl_2 = FLD_RF_R_TXCHN_MAN_EN | FLD_RF_R_NOACK_REV_EN |
+                       FLD_RF_R_RXIRQ_REPORT_ALL | FLD_RF_R_REP_SN_PID_EN;
     rf_set_tx_rx_off();
     rf_start_stx(&response, clock_time());
 }
@@ -85,7 +87,7 @@ _attribute_ram_code_sec_ void rx_done(void)
     rx_slot_index = (rx_slot_index + 1) & (RX_SLOT_COUNT - 1);
     rf_rx_buffer_set(slots[rx_slot_index].dma, sizeof slots[0], 0);
     RxSlot *rx = frame;
-    if (RF_NRF_ESB_PACKET_CRC_OK(rx->dma) && RF_NRF_ESB_PACKET_LENGTH_OK(rx->dma)) {
+    if (RF_TPLL_PACKET_CRC_OK(rx->dma) && RF_TPLL_PACKET_LENGTH_OK(rx->dma)) {
         int accepted = pairing && (rx->packet.kind & RF_KIND_MASK) == RF_KIND_PAIR
                            ? accept_pair(rx)
                            : parse_frame(rx);

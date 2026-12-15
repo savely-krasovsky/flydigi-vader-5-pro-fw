@@ -2,7 +2,7 @@
 #define F5_TEST_MODE_H
 
 #include "timer.h"
-#include "emi.h"
+#include "lib/include/emi.h"
 #include "app.h"
 #ifdef F5_DONGLE
 #include "receiver.h"

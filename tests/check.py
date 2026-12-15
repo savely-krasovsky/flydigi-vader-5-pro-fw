@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
 from match import (
-    BUILD, CHIP, ELF, ROOT, TARGET, archive, elf_rows, linked_sections, package,
+    BUILD, DRIVER, ELF, ROOT, TARGET, elf_rows, linked_sections, package,
 )
 
 
@@ -22,11 +22,9 @@ def check_link_map():
     elf = ELF.read_bytes()
     path = ELF.with_suffix(".map")
     rows = list(linked_sections(elf, path))
-    # Two different 32-byte driver sections must resolve to different owners.
-    small_ram = {obj for _, section, obj, body in rows
-                 if section == ".ram_code" and len(body) == 32 and obj.endswith(")")}
-    if small_ram != {"libdriver.a(otp_read.o)", "libdriver.a(rf_drv.o)"}:
-        raise AssertionError(("ambiguous driver attribution", small_ram))
+    ram = {obj for _, section, obj, _ in rows if section == ".ram_code"}
+    for member in ("pm.o", "pm_32k_rc.o", "rf_drv.o", "otp_read.o"):
+        assert f"{DRIVER.name}({member})" in ram, member
 
     # Recreate both object-name formats independently of the local host.
     for linux in (False, True):
@@ -50,30 +48,11 @@ def check_link_map():
     print("Windows and Linux TC32 map formats agree on", len(rows), "sections")
 
 
-def check_driver(folder):
-    stock = CHIP / "drivers/lib/libdriver.a"
-    if hashlib.sha256(stock.read_bytes()).hexdigest() != (
-        "0b38a40d776571b3928149a4900e1960ebfc5bed59ca3d6469f7a628417fef12"
+def check_driver():
+    if hashlib.sha256(DRIVER.read_bytes()).hexdigest() != (
+        "8fe73eb9f6994715ff113eabfbcf3dca6ae177825e3478686e5c204e5605e61a"
     ):
-        raise AssertionError("expected B80 SDK 1.5.0 library")
-    original = list(archive(stock))
-    sdk = dict(original)
-    if len(original) != len(sdk) + 1 or sum(n == "random.o" for n, _ in original) != 2:
-        raise AssertionError("unexpected B80 SDK archive inventory")
-    if any(data != sdk[name] for name, data in original):
-        raise AssertionError("the two SDK copies of random.o differ")
-    rebuilt = list(archive(folder / "libdriver.a"))
-    if [n for n, _ in rebuilt] != [n for n, _ in original]:
-        raise AssertionError("unexpected driver archive contents")
-    changed = [n for n, data in rebuilt if data != sdk[n]]
-    if changed != ["pm.o"]:
-        raise AssertionError(("unexpected driver replacements", changed))
-    if dict(rebuilt)["pm.o"] != (folder / "pm.o").read_bytes():
-        raise AssertionError("library PM object differs from its C build")
-    maps = list(folder.glob(ELF.with_suffix(".map").name))
-    if len(maps) != 1 or "libdriver.a(pm.o)" not in maps[0].read_text():
-        raise AssertionError("linker did not select pm.o from libdriver.a")
-    print(f"{folder.name}: verified {len(rebuilt)} archive members, only pm.o replaced")
+        raise AssertionError("expected the unmodified B80 SDK 3.6.0 library")
 
 
 def check_packer(packer):
@@ -101,9 +80,9 @@ def check_packer(packer):
 
 def main():
     run("test_image.py")
+    check_driver()
     check_link_map()
     check_packer(BUILD / "image-crc.exe")
-    check_driver(BUILD)
     run("test_pm.py")
     run("test_routines.py")
     run("test_settings.py")

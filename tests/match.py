@@ -9,8 +9,8 @@ from struct import unpack_from as read
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT.parent
-SDK = Path(os.environ.get("F5_SDK", BASE / "tc_platform_150")).resolve()
-CHIP = SDK / "chip/B80"
+SDK = Path(os.environ.get("F5_SDK", BASE / "tc_platform_360")).resolve()
+DRIVER = SDK / "chip/B80/drivers/lib/libdriver_b80.a"
 TOOL = Path(os.environ.get("F5_BIN", BASE / "toolchain/tc32/bin")).resolve()
 TARGET = os.environ.get("F5_TARGET", "controller")
 BUILD = Path(os.environ.get("OUT", ROOT / "out")).resolve() / TARGET
@@ -133,7 +133,7 @@ def driver_owner(index, linked, section, address, size):
     ]
     if len(matches) != 1:
         raise ValueError(("unresolved driver section", section, hex(address), size, matches))
-    return "libdriver.a(" + matches[0] + ")"
+    return f"{DRIVER.name}({matches[0]})"
 
 
 def linked_sections(elf, link_map):
@@ -162,7 +162,7 @@ def linked_sections(elf, link_map):
             obj = obj.replace("\\", "/").rsplit("/", 1)[-1]
             if obj.endswith("ld generated"):
                 if drivers is None:
-                    drivers = driver_sections(link_map.with_name("libdriver.a"))
+                    drivers = driver_sections(DRIVER)
                     linked = {(key, addr, size) for key, addr, size, _ in read_object(elf)[1]}
                 obj = driver_owner(drivers, linked, section, vma + used, n)
             yield at + used, section, obj, data[used : used + n]

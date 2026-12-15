@@ -24,12 +24,13 @@ when an ACK arrives after reuse.
   `TARGET=controller` for the radio. Use a fresh `OUT` when changing toolchains.
 - The SDK ABI uses `-fpack-struct`. Only DMA buffers require explicit word
   alignment here. The [image checks](tests/test_image.py) also reserve space
-  before the pairing and settings sectors and check for 512 bytes above BSS.
-  Actual stack usage still needs measurement.
-- [Power management](driver/pm.c) replaces `pm.o` in a local copy of the SDK
-  archive. Only this module uses `-fno-inline`. The SDK also calls `clock_time`
-  and `irq_disable` out of line. [Tests](tests/test_pm.py) check the shared
-  helpers, RAM code placement and retention defaults.
+  before the pairing and settings sectors and check the B80 stack and BSS
+  addresses in the startup tables. Measure stack use on hardware.
+- The SDK supplies the linker script and unmodified B80 power driver.
+  [Startup](common/boot.h) keeps the F5 OTP check after wakeup.
+  [Tests](tests/test_pm.py) cover the cold boot decision and retention defaults.
+  Verify sleep and wake on hardware. The factory setup uses PB0 for wake,
+  which Telink discourages in the B80 GPIO documentation.
 - `make check-controller` and `make check-dongle` run clean builds and
   [emulator tests](tests/tc32.py), including [OTA on simulated flash](tests/test_update.py).
   `make check-both` also [exchanges frames](tests/test_link.py) between the two

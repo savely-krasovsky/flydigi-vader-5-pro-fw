@@ -26,6 +26,17 @@ class Setup(Routine):
         return writes, state, self.c.mem_read(IO, 0x2000)
 
 
+def check_response():
+    # The old rf_set_tx_pipe(0) also set the upper four control bits.
+    tx = Routine(firmware(), symbols["start_response"])
+    tx.c.mem_map(IO, 0x2000, u.UC_PROT_READ | u.UC_PROT_WRITE)
+    tx.c.mem_write(IO + 0xF15, b"\x0f")
+    writes, _ = tx.call(bytes(0x4000), 12)
+    assert [(n, v) for a, n, v in writes if a == IO + 0xF15] == [(1, 0xF0)]
+    assert unpack_from("<H", tx.c.mem_read(IO + 0xC0C, 2)) == (symbols["response"] & 0xFFFF,)
+    assert tx.c.mem_read(IO + 0xC43, 1)[0] == symbols["response"] >> 16
+
+
 def check():
     linked = Setup(firmware())
     for initial, tick in ((0, 0), (0x55, 1), (0xAA, 0xFFFFFFFE), (0xFF, 0xFFFFFFFF)):
@@ -49,6 +60,8 @@ def check():
         if not CONTROLLER:
             assert io[0x408:0x40D] == bytes.fromhex("71 56 34 12 78")
             assert io[0x407] & 0x3F == 1 and io[0xF15] & 7 == 0
+    if not CONTROLLER:
+        check_response()
     print(f"{TARGET} radio setup: register widths, timing, power state and RX DMA matched")
 
 
