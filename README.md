@@ -1,7 +1,8 @@
 # Flydigi Vader 5 Pro firmware
 
 These C sources reproduce two Telink B80 factory images byte for byte, including
-known bugs. The controller build covers only the radio processor.
+known bugs. The controller build covers only the radio processor. The [main MCU](main/)
+reconstruction has its own ARM build.
 
 | Target | Version | Build | Output |
 | --- | --- | --- | --- |
