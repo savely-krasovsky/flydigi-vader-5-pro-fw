@@ -1,25 +1,48 @@
 /* Main loop. The 16 MHz timer also drives periodic status reports. */
 #include <string.h>
 #include "driver.h"
-#include "app.h"
-#include "tx.h"
-#include "diagnostics.h"
+#include "cycle.h"
+#include "link.h"
+#include "channels.h"
 #include "radio.h"
+#include "host.h"
+#include "main_mcu.h"
+#include "reports.h"
+#include "usb_device.h"
+#include "update.h"
+#include "diagnostics.h"
 #include "test_mode.h"
+#include "pins.h"
 
-ToneTest tone_test = {.state = TONE_IDLE};
-u8 startup_pending = 0;
-u8 pairing_enabled = 0;
-u8 update_enabled = 0;
+/* Constants for the EE/F0 link report sent over UART. */
+enum { TRANSPORT_USB = 1, TRANSPORT_RADIO = 2 };
+enum { PEER_UNSYNCED, PEER_SYNCED, PEER_UNAVAILABLE };
+typedef enum { STATUS_UNSET, STATUS_UNSYNCED, STATUS_PAIRING, STATUS_SYNCED } ConnectionStatus;
 
-TxPhase transmit_state = TX_IDLE;
-u8 rf_tx_staged = 0;
-u8 ef_in_flight = 0;
-u32 rx_valid_count = 0;
-u16 event_count_09 = 0;
+enum {
+    NOTIFY_INTERVAL_US = 500 * 1000,
+    WAKE_DEBOUNCE_US = 10 * 1000,
+    /* Packet counts and channel statistics are both sampled once a second. */
+    SAMPLE_INTERVAL_US = 1000 * 1000
+};
 
+u32 system_notify_time, sample_start;
+u8 link_status_reports, startup_pending;
+static u32 channel_stats_tick;
+static ConnectionStatus last_connection_status = STATUS_UNSET;
 /* A change of mode triggers an EE/F0 report. */
 static ControllerMode previous_mode = MODE_RADIO;
+
+void restart_packet_counts(ControllerCountState next)
+{
+    const u8 cmd[REPORT_SIZE] = PACKET_COUNT_RESET;
+    if (queue_command(&radio_command_queue, cmd, REPORT_SIZE)) {
+        app_config.packet_counts = next;
+        packet_counter.sent = 0;
+        packet_counter.received = 0;
+        sample_start = clock_time();
+    }
+}
 
 static void send_link_status(void)
 {
@@ -43,14 +66,14 @@ static void send_link_status(void)
     msg.link.version_lo = RF_VERSION_LO;
     msg.link.version_hi = RF_VERSION_HI;
     msg.checksum = report_checksum(msg.bytes);
-    uart_reply(REPORT_SIZE, msg.bytes);
+    uart_reply(msg.bytes);
     app_config.notify = 0;
 }
 
 static inline void notify_controller(void)
 {
-    if (startup_pending == 1) {
-        if (!clock_time_exceed(system_notify_time, 500 * 1000))
+    if (startup_pending) {
+        if (!clock_time_exceed(system_notify_time, NOTIFY_INTERVAL_US))
             return;
         system_notify_time = clock_time();
         app_config.notify = 1;
@@ -59,7 +82,7 @@ static inline void notify_controller(void)
     }
 
     int mode_changed = 0;
-    if (app_config.forget_peer == 1) {
+    if (app_config.forget_peer) {
         clear_receiver_id();
         drop_link();
         radio_link_state = LINK_PAIRING;
@@ -75,7 +98,7 @@ static inline void notify_controller(void)
             if (!peer_synced) {
                 if (last_connection_status != STATUS_UNSYNCED)
                     app_config.notify = 1;
-            } else if (peer_synced == 1 && last_connection_status != STATUS_SYNCED)
+            } else if (last_connection_status != STATUS_SYNCED)
                 app_config.notify = 1;
         }
     }
@@ -93,39 +116,32 @@ static inline void update_packet_counts(void)
     if (app_config.packet_counts == COUNTS_OFF)
         return;
     if (app_config.packet_counts == COUNTS_RUNNING) {
-        if (!clock_time_exceed(sample_start, 1000 * 1000))
+        if (!clock_time_exceed(sample_start, SAMPLE_INTERVAL_US))
             return;
-        u8 cmd[REPORT_SIZE] = {SYNC_FIRST, SYNC_SECOND, CMD_PACKET_COUNTS, DIAG_SAMPLE};
-        const int sent = packet_counter[PACKETS_SENT] + 1;
-        cmd[COUNT_CONTROLLER_TX] = sent;
-        cmd[COUNT_CONTROLLER_TX + 1] = sent >> 8;
-        const u16 received = packet_counter[PACKETS_RECEIVED];
-        cmd[COUNT_CONTROLLER_RX] = received;
-        cmd[COUNT_CONTROLLER_RX + 1] = received >> 8;
-        if (queue_command(&radio_command_queue, cmd, sizeof cmd)) {
+        DiagnosticReport cmd = {{SYNC_FIRST, SYNC_SECOND, CMD_PACKET_COUNTS, DIAG_SAMPLE}};
+        cmd.packets.controller_tx = counter_bytes(packet_counter.sent + 1);
+        cmd.packets.controller_rx = counter_bytes(packet_counter.received);
+        if (queue_command(&radio_command_queue, cmd.bytes, sizeof cmd)) {
             sample_start = clock_time();
             app_config.packet_counts = COUNTS_SEND_RESET;
         }
     } else if (app_config.packet_counts == COUNTS_SEND_RESET) {
-        u8 cmd[REPORT_SIZE] = PACKET_COUNT_RESET;
-        reset_packet_counts(cmd, COUNTS_RESTART);
+        restart_packet_counts(COUNTS_RESTART);
     }
 }
 
 static inline void update_channel_stats(void)
 {
-    if (!clock_time_exceed(channel_stats_tick, 1000 * 1000))
+    if (!clock_time_exceed(channel_stats_tick, SAMPLE_INTERVAL_US))
         return;
     channel_stats_tick = clock_time();
-    if (app_config.channel_stats == 1 && !queue_size(&radio_command_queue)) {
-        u8 cmd[REPORT_SIZE] = {SYNC_FIRST, SYNC_SECOND, CMD_CHANNEL_STATS, DIAG_SAMPLE};
-        /* Stock samples this volatile counter once per byte. */
-        cmd[offsetof(DiagnosticReport, link.timeouts.low)] = rx_window_timeouts;
-        cmd[offsetof(DiagnosticReport, link.timeouts.high)] = rx_window_timeouts >> 8;
+    if (app_config.channel_stats && !queue_size(&radio_command_queue)) {
+        DiagnosticReport cmd = {{SYNC_FIRST, SYNC_SECOND, CMD_CHANNEL_STATS, DIAG_SAMPLE}};
+        cmd.link.timeouts = counter_bytes(rx_window_timeouts);
         for (int i = 0; i < CHANNEL_COUNT; i++)
-            cmd[offsetof(DiagnosticReport, link.misses) + i] = current_misses[i];
-        cmd[offsetof(DiagnosticReport, link.suffix)] = 2;
-        queue_command(&radio_command_queue, cmd, sizeof cmd);
+            cmd.link.misses[i] = current_misses[i];
+        cmd.link.suffix = 2;
+        queue_command(&radio_command_queue, cmd.bytes, sizeof cmd);
     }
     score_channels();
     rx_window_timeouts = 0;
@@ -157,27 +173,12 @@ static inline void service_controller(void)
         process_tone();
 }
 
-static void reset_stats(void)
-{
-    if (!clock_time_exceed(stats_tick, 1000 * 1000))
-        return;
-    stats_tick = clock_time();
-    reset_io_stats();
-    event_count_07 = 0;
-    event_count_08 = 0;
-    event_count_09 = 0;
-    rx_bad_checksums = 0;
-    unknown_interval_value_11 = 0;
-    unknown_interval_value_12 = 0;
-    unknown_interval_value_13 = 0;
-}
-
 static void check_sleep(void)
 {
-    if (app_config.mode == MODE_EMI || gpio_read(GPIO_PB0))
+    if (app_config.mode == MODE_EMI || gpio_read(WAKE_PIN))
         return;
-    sleep_us(10 * 1000);
-    if (!gpio_read(GPIO_PB0)) {
+    sleep_us(WAKE_DEBOUNCE_US);
+    if (!gpio_read(WAKE_PIN)) {
         usb_dp_pullup_en(0);
         cpu_sleep_wakeup_and_longsleep(DEEPSLEEP_MODE, PM_WAKEUP_PAD, PM_TICK_STIMER_16M, 0);
     }
@@ -185,6 +186,7 @@ static void check_sleep(void)
 
 void run_cycle(void)
 {
+    service_uart();
     expire_output();
     poll_usb();
     service_vendor();
@@ -193,5 +195,4 @@ void run_cycle(void)
     service_controller();
     if (app_config.mode != MODE_EMI)
         notify_controller();
-    reset_stats();
 }

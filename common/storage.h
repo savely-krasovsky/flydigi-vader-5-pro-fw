@@ -3,18 +3,17 @@
 #include "flash.h"
 #include "platform.h"
 
-enum {
-    RECORD_COMPACT_AFTER = 3000,
-    IMAGE_SLOT_SIZE = 0x10000,
-    IMAGE_MARKER_OFFSET = 8,
-    FLASH_SECTOR_SIZE = 4096,
-    FLASH_PAGE_SIZE = 256,
-    IMAGE_LENGTH_OFFSET = 24,
-    RECEIVER_RECORD_BASE = 0x1a000,
-    SETTINGS_BASE = 0x1f000,
-    RECORD_MAX_SIZE = 64,
-    RECORD_ATTEMPTS = 2
-};
+enum { FLASH_SECTOR_SIZE = 4096, FLASH_PAGE_SIZE = 256 };
+enum { IMAGE_SLOT_SIZE = 0x10000, IMAGE_MARKER_OFFSET = 8, IMAGE_LENGTH_OFFSET = 24 };
+enum { RECEIVER_RECORD_BASE = 0x1a000, SETTINGS_BASE = 0x1f000 };
+
+/* The second slot ends where the first record stored above it begins. */
+#ifdef F5_CONTROLLER
+enum { IMAGE_MAX_SIZE = RECEIVER_RECORD_BASE - IMAGE_SLOT_SIZE };
+#else
+enum { IMAGE_MAX_SIZE = SETTINGS_BASE - IMAGE_SLOT_SIZE };
+#endif
+enum { RECORD_MAX_SIZE = 64, RECORD_ATTEMPTS = 2, RECORD_COMPACT_AFTER = 3000 };
 
 #define IMAGE_MARKER      0x544c4e4bu
 #define FLASH_ERASED_WORD 0xffffffffu

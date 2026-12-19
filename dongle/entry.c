@@ -1,23 +1,22 @@
 /* Boot settings and device identity. */
 #include "boot.h"
-#include "receiver.h"
+#include "settings.h"
+#include "pairing.h"
+#include "channels.h"
+#include "status.h"
+#include "cycle.h"
 #include "scheduler.h"
 #include "sdk_version.h"
+#include "update.h"
 
 const char version_strings[] _attribute_session_(".sdk_version") =
-    SDK_VERSION(B80_S2_V1.5.0) "app_sdk_V2.1.1$$$";
+    SDK_VERSION(B80_S2_V3.6.1) "app_sdk_V2.1.1$$$";
 
 ReceiverConfig receiver_config;
-u8 link_code = RF_SYNC;
-u16 hold_ticks = 2000;
-u8 hop_channels[CHANNEL_COUNT] = DEFAULT_HOPS;
 
 int main(void)
 {
     init_platform();
-    receiver_config.initial[0] = 0;
-    receiver_config.initial[2] = 3;
-    receiver_config.initial[1] = 1;
     receiver_config.channel_stats = 0;
     receiver_config.report_stats = 0;
     receiver_config.packet_counts = PACKET_COUNTS_OFF;
@@ -27,7 +26,7 @@ int main(void)
     init_receiver();
     init_io_receiver();
     init_queues();
-    wd_set_interval_ms(800, SYSTEM_CLOCK_HZ / 1000);
+    wd_set_interval_ms(WATCHDOG_MS, SYSTEM_CLOCK_HZ / 1000);
     wd_start();
     for (;;) {
         wd_clear();

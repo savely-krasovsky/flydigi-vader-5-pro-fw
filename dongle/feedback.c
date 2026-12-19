@@ -1,14 +1,116 @@
+/* Motor commands from the host and their periodic repeats. */
+#include <string.h>
+#include "repeat_tick.h"
+#include "status.h"
+#include "output.h"
+#include "feedback.h"
 #include "scheduler.h"
-#include "reports.h"
+#include "test_mode.h"
 
-/* Host output and feedback timing. */
-MotionState motion_state = MOTION_IDLE;
-u32 motion_first_tick = 0;
-u16 input_expiry_ticks = 0;
+enum { RUMBLE_BYTES = sizeof(RumbleCommand), RUMBLE_ONCE_A = 0xaa, RUMBLE_ONCE_B = 0xbb };
 
-volatile u8 staged = 0;
-u8 usb_report_len = 0, rumble_counter = 0;
-u8 special_output_length = 0, output_frame_length = 0;
-u16 remaining_repeats = 0;
+typedef union {
+    u8 bytes[20];
+    RumbleCommand rumble;
+} RepeatBuffer;
 
-u8 default_input_mode = 1;
+static RepeatBuffer repeat_data;
+static u8 repeat_length, rumble_counter;
+u16 remaining_repeats;
+static u32 repeat_tick;
+static UsbStatus last_host_status;
+
+void service_repeat(void)
+{
+    if (!repeat_tick_elapsed(&repeat_tick))
+        return;
+    if (!remaining_repeats || ++rumble_counter < REPEAT_TICKS)
+        return;
+    rumble_counter = 0;
+    /* Finite repeats are consumed even when the queue is busy. */
+    if (remaining_repeats != REPEAT_CONTINUOUS)
+        --remaining_repeats;
+    if (!queue_size(&radio_tx_queue))
+        queue_command(&radio_tx_queue, repeat_data.bytes, repeat_length);
+}
+
+void queue_output(u8 enabled)
+{
+    if (enabled)
+        queue_command(&radio_tx_queue, output_data.bytes, output_frame_length);
+}
+
+/* The caller has checked that the queue is nonempty. Only a motor
+ * command at the front may be replaced in place. */
+static inline Command *front_output(void)
+{
+    Command *cmd = queue_front(&radio_tx_queue);
+    return cmd->data[offsetof(Report, command)] == CMD_XINPUT_RUMBLE ? cmd : NULL;
+}
+
+static inline u8 cache_rumble(void)
+{
+    const RumbleCommand *cmd = &output_data.rumble;
+    if (!cmd->low_frequency && !cmd->high_frequency)
+        remaining_repeats = STOP_REPEATS;
+    else
+        remaining_repeats = REPEAT_CONTINUOUS;
+    repeat_length = RUMBLE_BYTES;
+    memcpy(repeat_data.bytes, output_data.bytes, RUMBLE_BYTES);
+
+    if (!queue_size(&radio_tx_queue))
+        return 1;
+    Command *first = front_output();
+    if (!first)
+        return 1;
+    memcpy(first->data, output_data.bytes, output_frame_length);
+    return 0;
+}
+
+/* Return one when the caller must enqueue a separate command. */
+u8 rumble(u8 left, u8 right, u8 extra0, u8 extra1, u8 extra2)
+{
+    RumbleCommand *cmd = &output_data.rumble;
+    output_frame_length = RUMBLE_BYTES;
+    cmd->sync[0] = SYNC_FIRST;
+    cmd->sync[1] = SYNC_SECOND;
+    cmd->command = CMD_XINPUT_RUMBLE;
+    cmd->low_frequency = left;
+    cmd->high_frequency = right;
+    cmd->extra[0] = extra0;
+    cmd->extra[1] = extra1;
+    cmd->extra[2] = extra2;
+    cmd->trailer[0] = 0;
+    cmd->trailer[1] = 0;
+
+    /* AA/AA and BB/BB bypass the repeat cache and queue replacement. */
+    if (left == right && (left == RUMBLE_ONCE_A || left == RUMBLE_ONCE_B))
+        return 1;
+    return cache_rumble();
+}
+
+void usb_changed(UsbStatus status)
+{
+    if (last_host_status == USB_INITIAL && status == USB_ACTIVE) {
+        RumbleCommand *initial = &repeat_data.rumble;
+        repeat_length = RUMBLE_BYTES;
+        initial->sync[0] = SYNC_FIRST;
+        initial->sync[1] = SYNC_SECOND;
+        initial->command = CMD_XINPUT_RUMBLE;
+        initial->low_frequency = 0x30;
+        initial->high_frequency = 0x30;
+        const size_t offset = offsetof(RumbleCommand, extra);
+        memset(repeat_data.bytes + offset, 0, sizeof *initial - offset);
+        remaining_repeats = 254;
+        if (queue_size(&radio_tx_queue)) {
+            Command *cmd = front_output();
+            if (cmd) {
+                memcpy(cmd->data, repeat_data.bytes, repeat_length);
+                initial->low_frequency = 0;
+                initial->high_frequency = 0;
+                return;
+            }
+        }
+    }
+    last_host_status = status;
+}

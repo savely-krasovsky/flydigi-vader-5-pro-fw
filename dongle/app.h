@@ -1,14 +1,11 @@
 #ifndef F5_APP_H
 #define F5_APP_H
 
-#include "state.h"
+/* The receiver as shared code sees it. */
+#include "protocol.h"
+#include "queue.h"
+#include "update.h"
+#include "desktop.h"
 #include "usb_device.h"
-
-/* Radio setup and test mode. */
-void radio_power(void);
-void single_tone(u8 level, signed char channel);
-
-/* USB desktop endpoint. */
-int send_ep2(const u8 *src, u8 n);
 
 #endif

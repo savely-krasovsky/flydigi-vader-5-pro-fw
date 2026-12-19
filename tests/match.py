@@ -4,39 +4,20 @@ import os
 import re
 import struct
 import zlib
-from hashlib import sha256
 from pathlib import Path
 from struct import unpack_from as read
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT.parent
-SDK = Path(os.environ.get("F5_SDK", BASE / "tc_platform_150")).resolve()
+SDK = Path(os.environ.get("F5_SDK", BASE / "tc_platform_361")).resolve()
 CHIP = SDK / "chip/B80"
+LIBRARY = CHIP / "drivers/lib/libdriver_b80.a"
 TOOL = Path(os.environ.get("F5_BIN", BASE / "toolchain/tc32/bin")).resolve()
 TARGET = os.environ.get("F5_TARGET", "controller")
 BUILD = Path(os.environ.get("OUT", ROOT / "out")).resolve() / TARGET
 
-# Independent factory fingerprints for the offline comparison.
-if TARGET == "controller":
-    ELF = BUILD / "F5-RF-1048.elf"
-    FACTORY = "OTA_F5_8208_V1048_1130.bin"
-    TARGET_SIZE = 27380
-    TARGET_HASH = "b8dae900e58b69fc6b0329bba89041042520d7aaf27860d44ca42e08a14d3eec"
-elif TARGET == "dongle":
-    ELF = BUILD / "F5-Dongle-0485.elf"
-    FACTORY = "OTA_F5_Dongle_V0485_1130.bin"
-    TARGET_SIZE = 27028
-    TARGET_HASH = "3116de578957f4745b794a75a412ab9ef6d098e3da4d639889bedc4e9edd2519"
-else:
-    raise ValueError(f"unknown target {TARGET}")
-IMAGE = Path(os.environ.get("REFERENCE", BASE / FACTORY)).resolve()
-
-
-def image():
-    data = IMAGE.read_bytes()
-    if len(data) != TARGET_SIZE or sha256(data).hexdigest() != TARGET_HASH:
-        raise ValueError("unexpected stock firmware")
-    return data
+NAMES = {"controller": "F5-RF-dev", "dongle": "F5-Dongle-dev"}
+ELF = BUILD / (NAMES[TARGET] + ".elf")
 
 
 def cstr(s, at):
@@ -153,7 +134,7 @@ def driver_owner(index, linked, section, address, size):
     ]
     if len(matches) != 1:
         raise ValueError(("unresolved driver section", section, hex(address), size, matches))
-    return "libdriver.a(" + matches[0] + ")"
+    return f"{LIBRARY.name}({matches[0]})"
 
 
 def linked_sections(elf, link_map):
@@ -182,7 +163,7 @@ def linked_sections(elf, link_map):
             obj = obj.replace("\\", "/").rsplit("/", 1)[-1]
             if obj.endswith("ld generated"):
                 if drivers is None:
-                    drivers = driver_sections(link_map.with_name("libdriver.a"))
+                    drivers = driver_sections(LIBRARY)
                     linked = {(key, addr, size) for key, addr, size, _ in read_object(elf)[1]}
                 obj = driver_owner(drivers, linked, section, vma + used, n)
             yield at + used, section, obj, data[used : used + n]

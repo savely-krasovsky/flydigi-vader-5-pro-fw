@@ -3,19 +3,10 @@
 #include <stddef.h>
 #include "platform.h"
 
-static inline u16 get_le16(const u8 *p)
-{
-    return (p[1] << 8) | p[0];
-}
-
-static inline void put_le16(u8 *dst, u16 value)
-{
-    dst[0] = value;
-    dst[1] = value >> 8;
-}
-
-/* Names describe the observed wire format. The byte count passed to
- * byte_sum excludes both sync bytes and the checksum at the end. */
+/* Reports exchanged with the main MCU, the receiver and the USB host. The
+ * command meanings come from the main MCU firmware 7.2.2.8; PROTOCOL.md has
+ * the details. The byte count passed to byte_sum excludes both sync bytes
+ * and the checksum at the end. */
 enum {
     SYNC_FIRST = 0x5a,
     SYNC_SECOND = 0xa5,
@@ -27,21 +18,22 @@ enum {
     VENDOR_SIZE = 64,
     VENDOR_REPORT_ID = 5,
     CMD_DEVICE_INFO = 0x01,
-    CMD_SPECIAL = 0x12,
-    CMD_OUTPUT_STATE = 0x53,
-    CMD_OUTPUT_TIMED = 0x57,
-    CMD_OUTPUT = 0xba,
+    CMD_VIBRATION = 0x12,     /* both motor strengths, no reply */
+    CMD_HAPTIC_MODE = 0x53,   /* effect mode of a trigger or grip motor */
+    CMD_HAPTIC_STREAM = 0x57, /* haptic samples played as they arrive */
+    CMD_XINPUT_RUMBLE = 0xba, /* an XInput motor report wrapped in a frame */
     CMD_VERSION = 0xe0,
     CMD_INPUT = 0xee,
-    CMD_EF = 0xef,
+    CMD_DINPUT = 0xef,
     CMD_MODE = 0xf3,
     CMD_CHANNEL_STATS = 0xf8,
     CMD_CHANNEL_REPORT = 0xf9,
     CMD_REPORT_STATS = 0xfa,
     CMD_PACKET_COUNTS = 0xfb,
+    /* Payload formats of CMD_INPUT. */
     INPUT_XINPUT = 1,
-    INPUT_FORGET_PEER = 4,
-    INPUT_AXIS_MODE = 6,
+    INPUT_FORGET_PEER = 4, /* the main MCU asks for a new pairing */
+    INPUT_STICK_BITS = 6,  /* stick resolution, see axes.c */
     INPUT_FULL = 16,
     INPUT_USB_PULLUP = 32,
     INPUT_LINK_STATUS = 0xf0,
@@ -91,8 +83,9 @@ typedef enum {
 } TxPhase;
 STATIC_ASSERT(tx_phase_size, sizeof(TxPhase) == 1);
 
-enum { PACKETS_SENT, PACKETS_RECEIVED, PACKET_COUNTERS };
-typedef u16 PacketCounts[PACKET_COUNTERS];
+typedef struct {
+    u16 sent, received;
+} PacketCounts;
 STATIC_ASSERT(packet_counts_size, sizeof(PacketCounts) == 4);
 
 enum { CHANNEL_COUNT = 10, SCAN_COUNT = 15, SCORE_ROUNDS = 2, MISS_THRESHOLD = 160 };
@@ -141,7 +134,19 @@ typedef struct {
 STATIC_ASSERT(axis_offset, offsetof(XReport, axes) == 6);
 STATIC_ASSERT(xinput_report_size, sizeof(XReport) == XINPUT_SIZE);
 
-/* XInput places the two motor strengths at the same offsets as command 0xBA. */
+static inline XReport xinput_report(const FullInput *input)
+{
+    return (XReport){
+        .len = XINPUT_SIZE,
+        .buttons_lo = input->buttons,
+        .buttons_hi = input->buttons >> 8,
+        .lt = input->lt,
+        .rt = input->rt,
+        .axes = {input->lx, input->ly, input->rx, input->ry},
+    };
+}
+
+/* XInput places the two motor strengths at the same offsets as CMD_XINPUT_RUMBLE. */
 typedef struct {
     u8 id, length, reserved, low_frequency, high_frequency, extra[3];
 } XOutput;
@@ -152,7 +157,8 @@ STATIC_ASSERT(xoutput_size, sizeof(XOutput) == XINPUT_OUTPUT_SIZE &&
 /* Repeat every 50 ms while running and twice after both motors stop. */
 enum { REPEAT_TICK_MS = 10, REPEAT_TICKS = 5, STOP_REPEATS = 2, REPEAT_CONTINUOUS = 0xff };
 
-/* EE byte 3 selects the payload format. EF uses the same frame size. */
+/* Byte 3 of CMD_INPUT selects the payload format. CMD_DINPUT has the same
+ * frame size and carries sticks, buttons, triggers, gyro and accelerometer. */
 typedef union {
     u8 bytes[REPORT_SIZE];
     struct {
@@ -161,16 +167,20 @@ typedef union {
             u8 payload[sizeof(FullInput)];
             FullInput input;
             struct {
+                u8 type;
+                XReport pad;
+            } short_input;
+            struct {
                 u8 prefix[14], receiver_hi, receiver_lo;
             } device_info;
-            /* The XInput motor bytes keep their offsets in a 0xBA report. */
+            /* The XInput motor bytes keep their offsets in CMD_XINPUT_RUMBLE. */
             struct {
                 u8 low_frequency, high_frequency;
             } rumble;
-            /* Both 0x53 and 0x57 carry a length. Only 0x53 uses the
-             * operation, target and state fields in the controller. */
+            /* Haptic commands. The length counts the payload plus two.
+             * Only CMD_HAPTIC_MODE has the area, channel and mode bytes. */
             struct {
-                u8 length, operation, target, state;
+                u8 length, area, channel, mode;
             } output;
             struct {
                 u8 type, value;
@@ -183,10 +193,12 @@ typedef union {
     };
 } Report;
 STATIC_ASSERT(radio_report_size, sizeof(Report) == REPORT_SIZE);
+
+STATIC_ASSERT(short_input_offset, offsetof(Report, short_input.pad) == 4);
 STATIC_ASSERT(device_info_version, offsetof(Report, device_info.receiver_hi) == 17);
 STATIC_ASSERT(link_status_layout,
               offsetof(Report, link.transport) == 4 && offsetof(Report, link.version_hi) == 7);
-STATIC_ASSERT(output_layout, offsetof(Report, output.length) == 3 && offsetof(Report, output.state) == 6);
+STATIC_ASSERT(output_layout, offsetof(Report, output.length) == 3 && offsetof(Report, output.mode) == 6);
 STATIC_ASSERT(rumble_layout,
               offsetof(Report, rumble.low_frequency) == offsetof(XOutput, low_frequency) &&
                   offsetof(Report, rumble.high_frequency) == offsetof(XOutput, high_frequency));

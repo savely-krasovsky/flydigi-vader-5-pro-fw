@@ -4,12 +4,11 @@
 #include "usb_descriptors.h"
 #include "usb_config.h"
 
-/* USB_Demo declares both custom words even when its optional register
- * handler is disabled. Neither F5 image has a direct reference to them. */
+/* Feature report ID 5 appends these bytes after 04 55 91 01. */
+static u8 hid_info[4];
+
 u8 host_keyboard_status;
 u8 host_cmd[EP_CONTROL_SIZE];
-u32 custom_read_dat;
-u32 custom_reg_cmd;
 u8 edp_toggle[8];
 
 enum {
@@ -43,7 +42,6 @@ typedef struct {
 
 STATIC_ASSERT(setup_size, sizeof(Setup) == EP_CONTROL_SIZE);
 
-static u8 usb_configured;
 static u8 hid_idle_rate;
 static UsbCallback set_report_callback;
 static u16 ep_requested;
@@ -62,7 +60,7 @@ void route_report(u8 *p, u32 len)
     if (len > 1 && p) {
         if (p[0] == SYNC_FIRST && p[1] == SYNC_SECOND)
             track_output(p, len);
-        else if (!p[0] && p[1] == XINPUT_OUTPUT_SIZE && output_active(p, len))
+        else if (!p[0] && p[1] == XINPUT_OUTPUT_SIZE && output_active())
             return;
     }
     handle_output(p, len);
@@ -78,13 +76,16 @@ static inline void receive_out(unsigned flags, int ep)
     usbhw_clr_eps_irq(bit);
     u8 n = reg_usb_ep_ptr(ep);
     usbhw_reset_ep_ptr(ep);
-    for (u8 i = 0; i < n; i++)
-        buf[i] = usbhw_read_ep_data(ep);
+    /* Drop a packet longer than any report this interface defines. */
+    if (n <= sizeof buf) {
+        for (u8 i = 0; i < n; i++)
+            buf[i] = usbhw_read_ep_data(ep);
 #ifdef F5_CONTROLLER
-    route_report(buf, n);
+        route_report(buf, n);
 #else
-    handle_output(buf, n);
+        handle_output(buf, n);
 #endif
+    }
     usbhw_data_ep_ack(ep);
 }
 
@@ -175,6 +176,8 @@ void get_hid_descriptor(void)
             else
                 request_error = 1;
             break;
+        default:
+            break;
     }
     if (ep_bytes_remaining > setup.length)
         ep_bytes_remaining = setup.length;
@@ -264,8 +267,6 @@ void control_request(u8 data)
     usbhw_reset_ctrl_ep_ptr();
     switch (type) {
         case USB_DEVICE:
-            if ((u8)setup.value)
-                usb_configured = 1;
             break;
         case USB_INTERFACE:
             if (code == USB_SET_INTERFACE)

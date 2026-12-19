@@ -1,21 +1,19 @@
-"""Offline checks of factory queue semantics. Run with both F5_TARGET values.
+"""Offline checks of queue semantics. Run with both F5_TARGET values.
 
-Use the same REFERENCE, OUT and Python environment as tests/check.py.
-These assertions document stock behavior, including dropped bytes.
+The EP4 retry and duplicate rules document stock behavior, including
+dropped bytes. Command queues hold eight records and reject the ninth.
 """
 
 from struct import pack, unpack_from
 
-from match import ELF, TARGET
-from tc32 import IO, RAM, Routine, images, initial_ram, symbol_addresses, u, watch_reserved
+from match import TARGET
+from tc32 import IO, RAM, Routine, firmware, initial_ram, symbols, u
 
-ELF_DATA = ELF.read_bytes()
-SYM = symbol_addresses(ELF_DATA)
 COMMANDS = "radio_command_queue" if TARGET == "controller" else "radio_tx_queue"
 
 
 def indices(ram, queue):
-    return unpack_from("BB", ram, SYM[queue] - RAM + 6)
+    return unpack_from("BB", ram, symbols[queue] - RAM + 6)
 
 
 class Runner:
@@ -30,9 +28,8 @@ class Runner:
 
     def call(self, ram, name, *args, busy=False, tick=1):
         if name not in self.routines:
-            vm = Routine(self.rom, SYM[name])
+            vm = Routine(self.rom, symbols[name])
             vm.c.mem_map(IO, 0x2000, u.UC_PROT_READ | u.UC_PROT_WRITE)
-            watch_reserved(vm.c)
             if name == "usb_callback":
                 fifo = IO + 0x101
                 vm.c.hook_add(u.UC_HOOK_MEM_READ, self.supply_ep0, begin=fifo, end=fifo)
@@ -44,6 +41,8 @@ class Runner:
         vm.c.mem_write(IO + 0x740, pack("<I", tick))
         writes, state = vm.call(bytes(ram), *args)
         ram[:len(state)] = state
+        if name == "queue_command" and TARGET == "controller":
+            assert vm.c.mem_read(IO + 0x643, 1) == b"\0"  # Preserve masked IRQs in the UART handler.
         data = bytes(v for a, _, v in writes if a == IO + 0x11C)
         ack = [v for a, _, v in writes if a == IO + 0x124]
         assert ack == ([1] if data else [])
@@ -51,8 +50,8 @@ class Runner:
 
 
 def vendor(run):
-    start = SYM["usb_ep0_rx_buffer"] - RAM
-    info = SYM["device_info"] - RAM
+    start = symbols["usb_ep0_rx_buffer"] - RAM
+    info = symbols["device_info"] - RAM
     expected = bytes.fromhex("05 01 08 00 04 03 02 01 78 56 34 12") + bytes(52)
 
     def request(ram, busy):
@@ -63,14 +62,14 @@ def vendor(run):
             _, data = run.call(ram, "usb_callback", 1, 5, 64, busy=busy)
             assert len(run.fifo) == 64 - consumed
             for name in ("usb_rx_length", "vendor_offset"):
-                assert unpack_from("<H", ram, SYM[name] - RAM)[0] == consumed % 64
+                assert unpack_from("<H", ram, symbols[name] - RAM)[0] == consumed % 64
             if consumed < 64:
                 assert not data
         assert ram[start:start + 64] == expected
         return data
 
-    assert request(initial_ram(ELF_DATA), False) == expected
-    ram = initial_ram(ELF_DATA)
+    assert request(initial_ram(), False) == expected
+    ram = initial_ram()
     for _ in range(2):
         assert not request(ram, True)
     assert indices(ram, "usb_tx_queue") == (2, 0)
@@ -81,25 +80,24 @@ def vendor(run):
     # The raw report ID becomes the length. The first two bytes are skipped.
     assert run.call(ram, "service_vendor", tick=9603)[1] == expected[2:7]
     assert indices(ram, "usb_tx_queue") == (2, 1)
-    assert unpack_from("<I", ram, SYM["vendor_send_time"] - RAM)[0] == 0
+    assert unpack_from("<I", ram, symbols["vendor_send_time"] - RAM)[0] == 0
     assert not run.call(ram, "service_vendor", tick=32001)[1]
     assert indices(ram, "usb_tx_queue") == (2, 1)
 
 
 def commands(run):
-    q = SYM[COMMANDS]
-    ram = initial_ram(ELF_DATA)
-    assert unpack_from("<IH", ram, q - RAM) == (39, 12)
+    q = symbols[COMMANDS]
+    ram = initial_ram()
+    assert unpack_from("<IH", ram, q - RAM) == (39, 8)
 
     def push(data):
         ram[0x600:0x600 + len(data)] = data
         return run.call(ram, "queue_command", q, RAM + 0x600, len(data))[0]
 
-    # Exactly 37 payload bytes fill the stride. The lower layer rejects
-    # that size even though queue_command accepts it for comparison.
-    for n, result in ((38, 0), (37, 1), (36, 1)):
+    # Exactly 37 payload bytes fill the stride.
+    for n, result, stored in ((38, 0, 0), (37, 1, 1), (36, 1, 2)):
         assert push(bytes(n)) == result
-        assert indices(ram, COMMANDS) == (int(n == 36), 0)
+        assert indices(ram, COMMANDS) == (stored, 0)
     run.call(ram, "queue_reset", q)
     assert push(bytes(32)) == 1
     # The comparison includes two header bytes and omits the last two data bytes.
@@ -109,13 +107,24 @@ def commands(run):
         assert push(msg) == int(pos == 29)
     assert indices(ram, COMMANDS) == (2, 0)
     run.call(ram, "queue_reset", q)
-    for i in range(13):
+    for i in range(9):
         assert push(bytes([i]) * 32) == 1
-    assert indices(ram, COMMANDS) == (12, 0)
-    # The 13th push reported success without adding a record.
-    for i in (4, 5, 6, 7, 4, 5, 6, 7, 8, 9, 10, 11):
+    assert indices(ram, COMMANDS) == (8, 0)
+    # The ninth push reported a change without adding or overwriting a record.
+    for i in range(8):
         p = run.call(ram, "queue_front", q)[0] - RAM
         assert ram[p:p + 34] == bytes([32, 2]) + bytes([i]) * 32
+        run.call(ram, "queue_pop", q)
+    assert run.call(ram, "queue_front", q)[0] == 0
+
+    # Records stay in order while the eight-bit cursors wrap past 255.
+    ram[q - RAM + 6:q - RAM + 8] = bytes([250, 250])
+    for i in range(8):
+        assert push(bytes([i + 1]) * 32) == 1
+    assert indices(ram, COMMANDS) == (2, 250)
+    for i in range(8):
+        p = run.call(ram, "queue_front", q)[0] - RAM
+        assert ram[p:p + 34] == bytes([32, 2]) + bytes([i + 1]) * 32
         run.call(ram, "queue_pop", q)
     assert run.call(ram, "queue_front", q)[0] == 0
 
@@ -129,8 +138,8 @@ def commands(run):
 
 
 if __name__ == "__main__":
-    for label, raw in zip(("factory", "linked"), images()):
-        runner = Runner(raw)
-        vendor(runner)
-        commands(runner)
-        print(f"{TARGET} {label}: EP4 retry, pending reply, queue aliasing and duplicate rules passed")
+    raw = firmware()
+    runner = Runner(raw)
+    vendor(runner)
+    commands(runner)
+    print(f"{TARGET}: EP4 retry, pending reply, queue capacity, wrap and duplicate rules passed")

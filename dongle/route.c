@@ -1,89 +1,49 @@
+/* Sort the reports in a received frame by their destination. */
 #include <string.h>
 #include "timer.h"
-#include "receiver.h"
+#include "settings.h"
+#include "parse.h"
+#include "route.h"
+#include "status.h"
+#include "input.h"
 #include "scheduler.h"
-#include "reports.h"
+#include "desktop.h"
+#include "usb_device.h"
 
-enum { RESYNC_LIMIT = 5000, REPORT_HOLD_TICKS = 900 };
+enum {
+    REPORT_HOLD_TICKS = 900,
+    CHANNEL_REPORT_INTERVAL_US = 100 * 1000,
+    /* Frames without desktop input before held keys are released. */
+    DESKTOP_IDLE_FRAMES = 2,
+    /* A body this short carries link bytes only. */
+    LINK_ONLY_BYTES = 4
+};
 
-static XReport last_gamepad = {.len = 0};
+/* parse_frame limits n to the packet body. These copies rely on it. */
+STATIC_ASSERT(route_buffers, sizeof dinput_data >= sizeof(((Packet *)0)->body) &&
+                                 sizeof(InputBuffer) >= sizeof(((Packet *)0)->body) &&
+                                 REPORT_SIZE + RF_TRAILER_SIZE == sizeof(((Packet *)0)->body));
 
-static inline int same_timed_reply(void)
-{
-    return next_kind == REPLY_TIMED && sent_kind == REPLY_TIMED &&
-           next_command_slot == sent_command_slot && next_command_token == sent_token;
-}
-
-static inline void acknowledge(u8 seq)
-{
-    if (seq != sequence) {
-        if (++seq_error_streak >= RESYNC_LIMIT) {
-            seq_error_streak = 0;
-            sequence = seq;
-            Queue *queue = sent_kind == REPLY_QUEUED ? &radio_tx_queue : NULL;
-            if (queue && queue_size(queue))
-                queue_pop(queue);
-            sent_kind = REPLY_NONE;
-            sent_command_slot = NO_SLOT;
-        }
-        return;
-    }
-    seq_error_streak = 0;
-    if (sequence == 255)
-        sequence = 0;
-    else
-        ++sequence;
-    /* Preserve the extra volatile reads. Only the slot and token checks
-     * below retire an acknowledged reply. */
-    if (next_kind == REPLY_TIMED)
-        (void)same_timed_reply();
-    ReplyKind kind = sent_kind;
-    switch (kind) {
-        case REPLY_QUEUED: {
-            if (!queue_size(&radio_tx_queue))
-                break;
-            Command *cmd = queue_front(&radio_tx_queue);
-            if (cmd->repeats) {
-                if (--cmd->repeats) {
-                    last_sent_sequence = sequence;
-                    return;
-                }
-                queue_pop(&radio_tx_queue);
-            }
-        } break;
-        case REPLY_TIMED: {
-            u8 ack_slot = sent_command_slot, token = sent_token;
-            if (ack_slot < PENDING_SLOTS && pending[ack_slot].status.active &&
-                pending[ack_slot].status.token == token)
-                pending[ack_slot].status.active = 0;
-            if (next_kind == REPLY_TIMED && ack_slot == next_command_slot && token == next_command_token) {
-                next_kind = REPLY_SHORT;
-                next_command_slot = NO_SLOT;
-                next_command_token = 0;
-                next_available = 1;
-                short_reply();
-            }
-        }
-    }
-    sent_kind = REPLY_NONE;
-    sent_command_slot = NO_SLOT;
-}
+static XReport last_gamepad;
+static u8 raw_cache[XINPUT_SIZE];
+u8 channel_samples;
+DiagnosticReport channel_stats_report;
+u32 channel_report_tick;
 
 static inline void sample_channel(void)
 {
     unsigned i = channel_info(CHANNEL_INDEX);
-    const size_t channel = offsetof(DiagnosticReport, samples[i].channel);
-    const size_t strength = offsetof(DiagnosticReport, samples[i].rssi);
-    if (!channel_stats_report.bytes[channel]) {
-        channel_stats_report.bytes[channel] = channel_info(CHANNEL_NUMBER);
-        channel_stats_report.bytes[strength] = get_rssi();
+    ChannelSample *sample = &channel_stats_report.samples[i];
+    if (!sample->channel) {
+        sample->channel = channel_info(CHANNEL_NUMBER);
+        sample->rssi = get_rssi();
         if (++channel_samples >= CHANNEL_COUNT) {
             channel_stats_report.sync[0] = SYNC_FIRST;
             channel_stats_report.sync[1] = SYNC_SECOND;
             channel_stats_report.command = CMD_CHANNEL_REPORT;
             channel_stats_report.type = DIAG_SAMPLE;
             channel_stats_report.operation = 0;
-            if (clock_time_exceed(channel_report_tick, 100000)) {
+            if (clock_time_exceed(channel_report_tick, CHANNEL_REPORT_INTERVAL_US)) {
                 channel_report_tick = clock_time();
                 send_controller(channel_stats_report.bytes, sizeof channel_stats_report);
             }
@@ -93,27 +53,23 @@ static inline void sample_channel(void)
     }
 }
 
-static inline void process_input(u8 *p, u8 n)
+static void process_input(const Report *report, u8 n)
 {
-    FullInput *input = (FullInput *)(p + offsetof(Report, input));
+    const FullInput *input = &report->input;
     u8 groups = input->groups;
     if (groups & GROUP_GAMEPAD) {
         motion_state = MOTION_IDLE;
         if (receiver_config.report_stats == REPORT_STATS_RUNNING)
             count_report(REPORT_RECEIVED);
-        XReport report = {.len = sizeof report};
-        memcpy(&report.buttons_lo, p + offsetof(Report, input.buttons), sizeof input->buttons);
-        /* Triggers and four stick axes are contiguous in both formats. */
-        enum { ANALOG_BYTES = offsetof(XReport, tail) - offsetof(XReport, lt) };
-        memcpy(&report.lt, p + offsetof(Report, input.lt), ANALOG_BYTES);
-        if (memcmp(&last_gamepad, &report, sizeof report)) {
-            last_gamepad = report;
-            memcpy(input_buffer.xinput, &report, report.len);
+        XReport pad = xinput_report(input);
+        if (memcmp(&last_gamepad, &pad, sizeof pad) != 0) {
+            last_gamepad = pad;
+            input_buffer.pad = pad;
             input_ready = 1;
         }
     }
     enum { SYSTEM_HIGH = offsetof(Report, input.system.high) };
-    u8 high = n > SYSTEM_HIGH ? p[SYSTEM_HIGH] : 0;
+    u8 high = n > SYSTEM_HIGH ? report->input.system.high : 0;
     if (groups & GROUP_DESKTOP) {
         desktop_idle_frames = 0;
         last_desktop_tick = clock_time();
@@ -124,12 +80,11 @@ static inline void process_input(u8 *p, u8 n)
             desktop_input.dx = input->dx;
             desktop_input.dy = input->dy;
             desktop_input.mouse = desktop_held.mouse;
-            wheel = scroll;
-            if (!(dirty_groups & MOUSE))
-                desktop_dirty_mask |= MOUSE;
+            wheel = (s8)scroll;
+            desktop_dirty_mask |= MOUSE;
         }
     } else if (!desktop_empty(&desktop_held)) {
-        if (++desktop_idle_frames >= 2) {
+        if (++desktop_idle_frames >= DESKTOP_IDLE_FRAMES) {
             clear_desktop(&desktop_held);
             desktop_idle_frames = 0;
             stage_input();
@@ -143,43 +98,25 @@ static inline void forward_packet_counts(const DiagnosticReport *request, u8 n)
     if (request->type == DIAG_CONTROL && request->operation == DIAG_RESET) {
         if (receiver_config.packet_counts != PACKET_COUNTS_RUNNING) {
             receiver_config.packet_counts = PACKET_COUNTS_RUNNING;
-            reset_stats();
+            tx_rx_counts = (PacketCounts){.sent = 0, .received = 0};
         }
         return;
     }
     /* Include this frame in the reported total before entering REPORTED. */
-    u8 report[REPORT_SIZE] = {0};
-    const u16 *counts = get_stats();
-    const volatile u8 *rx = (const volatile u8 *)&counts[PACKETS_RECEIVED];
-    const u8 *tx = (const u8 *)&counts[PACKETS_SENT];
-    memcpy(report, request, n);
-    /* The radio handler samples the low byte again when carrying into the high byte. */
-    report[COUNT_RECEIVER_RX] = rx[0] + 1;
-    u16 received = rx[0];
-    received |= rx[1] << 8;
-    report[COUNT_RECEIVER_RX + 1] = (received + 1) >> 8;
-    report[COUNT_RECEIVER_TX] = tx[0];
-    report[COUNT_RECEIVER_TX + 1] = tx[1];
-    send_controller(report, sizeof report);
+    DiagnosticReport report = {{0}};
+    /* The radio frame includes a trailer beyond the diagnostic report. */
+    memcpy(report.bytes, request->bytes, n < sizeof report ? n : sizeof report);
+    report.packets.receiver_rx = counter_bytes(tx_rx_counts.received + 1);
+    report.packets.receiver_tx = counter_bytes(tx_rx_counts.sent);
+    send_controller(report.bytes, sizeof report);
     if (receiver_config.packet_counts == PACKET_COUNTS_RUNNING)
         receiver_config.packet_counts = PACKET_COUNTS_REPORTED;
 }
 
-static inline u8 report_command(const u8 *p)
+static void queue_reply(u8 *p, u8 n)
 {
-    return p[offsetof(Report, command)];
-}
-
-static inline Report *device_info_reply(u8 *p)
-{
-    return report_command(p) == CMD_DEVICE_INFO ? (Report *)p : NULL;
-}
-
-static inline void queue_reply(u8 *p, u8 n)
-{
-    /* The device info reply carries the high byte first. */
-    Report *reply = device_info_reply(p);
-    if (reply) {
+    Report *reply = (Report *)p;
+    if (reply->command == CMD_DEVICE_INFO) {
         reply->device_info.receiver_hi = RECEIVER_VERSION_HI;
         reply->device_info.receiver_lo = RECEIVER_VERSION_LO;
         reply->checksum = report_checksum(p);
@@ -192,30 +129,30 @@ static inline void queue_reply(u8 *p, u8 n)
 _attribute_ram_code_sec_ void route_input(u8 *p, u8 n)
 {
     commit_response();
-    acknowledge(p[n - RF_TRAILER_SIZE]);
-    if (n <= 4)
+    acknowledge_response(p[n - RF_TRAILER_SIZE]);
+    if (n <= LINK_ONLY_BYTES)
         return;
-    if (receiver_config.channel_stats == 1)
+    if (receiver_config.channel_stats)
         sample_channel();
     if (p[0] == SYNC_FIRST && p[1] == SYNC_SECOND) {
         const Report *report = (const Report *)p;
-        if (report_command(p) == CMD_INPUT && report->type == INPUT_AXIS_MODE) {
-            axis_filter_mode = report->value;
+        if (report->command == CMD_INPUT && report->type == INPUT_STICK_BITS) {
+            stick_resolution = report->value;
             return;
         }
-        if (report_command(p) != CMD_EF &&
-            !(report_command(p) == CMD_INPUT && report->type == INPUT_FULL)) {
+        if (report->command != CMD_DINPUT &&
+            !(report->command == CMD_INPUT && report->type == INPUT_FULL)) {
             if (!report_changed(p, n - RF_TRAILER_SIZE))
                 return;
             input_expiry_ticks = REPORT_HOLD_TICKS;
         }
-        if (report_command(p) == CMD_EF) {
-            /* Preserve the original copy length and single shared EF buffer. */
-            memcpy(ef_data, p, n);
-            ef_ready = 1;
-        } else if (report_command(p) == CMD_INPUT && report->type == INPUT_FULL) {
-            process_input(p, n);
-        } else if (report_command(p) == CMD_PACKET_COUNTS) {
+        if (report->command == CMD_DINPUT) {
+            /* The trailer travels with the report in the one EF buffer. */
+            memcpy(dinput_data, p, n);
+            dinput_ready = 1;
+        } else if (report->command == CMD_INPUT && report->type == INPUT_FULL) {
+            process_input(report, n);
+        } else if (report->command == CMD_PACKET_COUNTS) {
             forward_packet_counts((const DiagnosticReport *)p, n);
             return;
         } else {
@@ -225,12 +162,10 @@ _attribute_ram_code_sec_ void route_input(u8 *p, u8 n)
         motion_state = MOTION_IDLE;
         if (receiver_config.report_stats == REPORT_STATS_RUNNING)
             count_report(REPORT_RECEIVED);
-        raw_size = n;
         if (!memcmp(raw_cache, p, sizeof raw_cache))
             return;
         memcpy(raw_cache, p, sizeof raw_cache);
         memcpy(input_buffer.raw, p, n);
         input_ready = 1;
     }
-    received = 1;
 }

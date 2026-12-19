@@ -1,26 +1,40 @@
 /* USB attachment, link timers and report counters. */
 #include <string.h>
 #include "driver.h"
-#include "receiver.h"
+#include "settings.h"
+#include "radio.h"
+#include "pairing.h"
+#include "channels.h"
+#include "link.h"
+#include "status.h"
+#include "input.h"
+#include "feedback.h"
 #include "scheduler.h"
-#include "reports.h"
+#include "update.h"
+#include "usb_device.h"
 
-u16 normal_frames = 0;
-UsbStatus previous_usb = USB_INITIAL;
-u8 received = 0;
+typedef enum { LINK_STARTUP, LINK_MONITOR } LinkPhase;
+enum { STARTUP_TICKS = 60000, DISCONNECT_TICKS = 2000, RATE_WINDOW_US = 1000 * 1000 };
 
-u8 reserved_before_reply[4];
-u8 reply_bytes[REPLY_CAPACITY];
 UsbStatus usb_enabled;
-u8 reserved_after_usb[12];
-u16 input_stats[4];
+static UsbStatus previous_usb;
+u16 report_count, sent_total, busy_count;
+u32 report_time;
+static u8 link_active;
+static volatile u8 link_tick_ready;
+static LinkPhase link_phase = LINK_STARTUP;
+static u16 startup_delay = STARTUP_TICKS;
+static u16 disconnect_delay;
+/* Frames accepted in the current one-second window. */
+u16 rx_valid_total;
+static u32 window_start_tick;
 
 void init_io_receiver(void)
 {
     setup_radio();
     reset_motion();
     setup_usb();
-    pm_set_suspend_power_cfg(2, 1);
+    pm_set_suspend_power_cfg(PM_POWER_USB, 1);
     irq_enable();
 }
 
@@ -30,24 +44,9 @@ void service_link(void)
         link_tick_ready = 0;
         schedule_response();
     }
-    if (received)
-        received = 0;
-    if (clock_time_exceed(stats_start_tick, 1000000)) {
-        stats_start_tick = clock_time();
-        reset_io_stats();
-        link_events = 0;
+    if (clock_time_exceed(window_start_tick, RATE_WINDOW_US)) {
+        window_start_tick = clock_time();
         rx_valid_total = 0;
-        tx_count = 0;
-        rx_frame_irqs = 0;
-        rx_bad_checksums = 0;
-        io_counter_12 = 0;
-        fast_slot_count = 0;
-        slow_ticks = 0;
-    }
-    if (pairing_time && clock_time_exceed(pairing_time, settings.pair_timeout_s * 1000000)) {
-        pairing_time = 0;
-        pairing = 0;
-        pair_state = 0;
     }
 }
 
@@ -69,28 +68,31 @@ void check_usb(void)
     }
 }
 
-void reset_link(void)
+static void reset_link(void)
 {
     init_queues();
     remaining_repeats = 0;
     reset_channels();
 }
 
+/* The receiver leaves the bus while no controller is linked. An update
+ * started in the startup window must not lose the bus halfway. */
+static inline void detach_usb(void)
+{
+    if (!update_running())
+        usb_dp_pullup_en(0);
+}
+
 static inline int refresh_link(void)
 {
-    /* service_link clears the frame count once per statistics window. */
-    if (!rx_valid_total)
-        link_active = 0;
-    else
-        link_active = 1;
+    /* service_link clears the frame count once per second. */
+    link_active = rx_valid_total != 0;
     if (!link_active)
         return 0;
 
     usb_dp_pullup_en(1);
     link_phase = LINK_MONITOR;
     disconnect_delay = DISCONNECT_TICKS;
-    /* The firmware writes link_active again after updating the timer. */
-    link_active = 1;
     return 1;
 }
 
@@ -105,19 +107,16 @@ void tick_link(void)
         }
         if (!receiver_config.test_enabled) {
             reset_link();
-            usb_dp_pullup_en(0);
+            detach_usb();
         }
     }
 
-    /* The stock handler reads the phase again after reset_link. */
     if (link_phase != LINK_STARTUP)
         return;
     if (!startup_delay) {
         link_phase = LINK_MONITOR;
-        if (!link_active && !receiver_config.test_enabled) {
-            usb_dp_pullup_en(0);
-            link_timeout();
-        }
+        if (!link_active && !receiver_config.test_enabled)
+            detach_usb();
     } else
         --startup_delay;
 }
@@ -146,4 +145,14 @@ void count_report(ReportEvent event)
         ++sent_total;
     else if (event == REPORT_BUSY)
         ++busy_count;
+}
+
+_attribute_ram_code_sec_ void timer_tick(void)
+{
+    tick_link();
+    tick_input();
+    if (!pairing && link_established) {
+        tick_connected();
+        link_tick_ready = 1;
+    }
 }

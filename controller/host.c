@@ -1,32 +1,42 @@
-/* UART setup, axis limits and timed USB reports. */
-#include <stdlib.h>
+/* Transport selection and the output reports of the USB host. */
 #include <string.h>
-#include "gpio.h"
-#include "uart.h"
-#include "timer.h"
-#include "feedback.h"
-#include "app.h"
-#include "axes.h"
+#include "driver.h"
+#include "host.h"
+#include "main_mcu.h"
+#include "usb_hid.h"
+#include "settings.h"
+#include "repeat_tick.h"
+#include "pins.h"
 
-u8 uart_status = 0;
-u32 last_desktop_tick = 0;
-u8 last_uart_input[REPORT_SIZE] = {0};
-FullInput desktop_input = {.type = 0};
-static u8 output_copy[REPORT_SIZE] = {0};
-u8 desktop_dirty_mask = 0;
-static u32 output_start_tick = 0;
+static DesktopPath previous_path = PATH_UNSET;
+
+static u8 repeat_counter, output_flags;
+static u32 repeat_time;
+
+static u8 output_copy[REPORT_SIZE];
+static u32 output_start_tick;
 
 DesktopPath desktop_active = PATH_STARTUP;
 
 enum { OUTPUT_TIMED = BIT(4), OUTPUT_TIMEOUT_MS = 50 };
 
-extern _attribute_ram_code_sec_ void filter_axes(u16 *axis, int mode);
+/* CMD_HAPTIC_MODE fields as the main MCU reads them. An override lasts until
+ * the host stops streaming; channels 0 to 2 are the left, right or both
+ * trigger motors and GRIP_CHANNEL adds the same three for the grips. */
+enum {
+    AREA_OVERRIDE = 1,
+    CHANNEL_BOTH = 2,
+    GRIP_CHANNEL = 0x10,
+    GRIP_STREAM = 2,
+    TRIGGER_STREAM = 3,
+    HAPTIC_STREAM_LENGTH = 27
+};
 
 _attribute_ram_code_sec_ void desktop_timer(void)
 {
     if (desktop_active != PATH_DIRECT_USB)
         return;
-    if (!desktop_empty(&desktop_held) && clock_time_exceed(last_desktop_tick, 200 * 1000)) {
+    if (!desktop_empty(&desktop_held) && clock_time_exceed(last_desktop_tick, DESKTOP_RELEASE_US)) {
         clear_desktop(&desktop_held);
         stage_desktop(&desktop_held, &desktop_reported, &desktop_input, &desktop_dirty_mask);
     }
@@ -47,54 +57,31 @@ _attribute_ram_code_sec_ void desktop_timer(void)
     }
 }
 
-void set_usb_pullup(int on)
-{
-    usb_dp_pullup_en(on);
-}
-
 void track_output(const u8 *p, u32 len)
 {
     const Report *report = (const Report *)p;
     if ((u8)len < REPORT_SIZE || !report ||
         report->sync[0] != SYNC_FIRST || report->sync[1] != SYNC_SECOND)
         return;
-    if (report->command == CMD_OUTPUT_TIMED) {
-        if (report->output.length == 27) {
+    if (report->command == CMD_HAPTIC_STREAM) {
+        if (report->output.length == HAPTIC_STREAM_LENGTH) {
             output_flags |= OUTPUT_TIMED;
             output_start_tick = clock_time();
         }
-    } else if (report->command == CMD_OUTPUT_STATE && report->output.length > 4 &&
-               report->output.length < 30 && report->output.operation == 1) {
-        u8 mask, active_state;
-        switch (report->output.target) {
-            case 0:
-                mask = 1;
-                active_state = 3;
-                break;
-            case 1:
-                mask = 2;
-                active_state = 3;
-                break;
-            case 2:
-                mask = 3;
-                active_state = 3;
-                break;
-            case 0x10:
-                mask = 4;
-                active_state = 2;
-                break;
-            case 0x11:
-                mask = 8;
-                active_state = 2;
-                break;
-            case 0x12:
-                mask = 12;
-                active_state = 2;
-                break;
-            default:
-                return;
+    } else if (report->command == CMD_HAPTIC_MODE && report->output.length > 4 &&
+               report->output.length < 30 && report->output.area == AREA_OVERRIDE) {
+        /* Remember which motors the host has switched to streaming. */
+        u8 channel = report->output.channel;
+        if (channel > CHANNEL_BOTH &&
+            (channel < GRIP_CHANNEL || channel > GRIP_CHANNEL + CHANNEL_BOTH))
+            return;
+        u8 mask = (channel & 0x0f) + 1;
+        u8 stream_mode = TRIGGER_STREAM;
+        if (channel >= GRIP_CHANNEL) {
+            mask <<= 2;
+            stream_mode = GRIP_STREAM;
         }
-        if (report->output.state == active_state)
+        if (report->output.mode == stream_mode)
             output_flags |= mask;
         else
             output_flags &= ~mask;
@@ -103,34 +90,15 @@ void track_output(const u8 *p, u32 len)
 
 void expire_output(void)
 {
-    /* Timing out a 0x57 command clears the 0x53 flags too. */
+    /* When the stream stops arriving, the streaming flags are dropped too. */
     if ((output_flags & OUTPUT_TIMED) &&
         clock_time_exceed(output_start_tick, OUTPUT_TIMEOUT_MS * 1000))
         output_flags = 0;
 }
 
-int output_active(const u8 *p, u32 len)
+int output_active(void)
 {
-    (void)p;
-    (void)len;
     return output_flags != 0;
-}
-
-void configure_uart(void)
-{
-    uart_recbuff_init((u8 *)&uart_rx_frame, sizeof(uart_rx_frame));
-    uart_gpio_set(GPIO_PA6, GPIO_PA7);
-    uart_reset();
-    uart_init_baudrate(1500000, SYSTEM_CLOCK_HZ, PARITY_NONE, STOP_BIT_ONE);
-    uart_dma_enable(1, 1);
-    reg_irq_mask |= FLD_IRQ_DMA_EN;
-    reg_dma_rx_rdy0 = FLD_DMA_IRQ_UART_RX;
-    reg_dma_chn_irq_msk |= FLD_DMA_IRQ_UART_RX;
-    uart_mask_tx_done_irq_enable();
-    uart_mask_error_irq_enable();
-    reg_irq_mask |= FLD_IRQ_UART_EN;
-    uart_status = 0;
-    uart_reply_pending = 0;
 }
 
 /* When both motors stop, send two more copies of the stop report. */
@@ -155,9 +123,39 @@ void repeat_output(void)
                 repeat_counter = 0;
                 if (app_config.output_repeats != REPEAT_CONTINUOUS)
                     --app_config.output_repeats;
-                uart_reply(REPORT_SIZE, output_copy);
+                uart_reply(output_copy);
             }
         } else
             repeat_counter = 0;
+    }
+}
+
+void select_direct(void)
+{
+    desktop_active = PATH_DIRECT_USB;
+    if (app_config.mode != MODE_EMI)
+        app_config.mode = MODE_USB;
+}
+
+void update_path(void)
+{
+    if (app_config.mode == MODE_EMI)
+        return;
+    if (!gpio_read(RADIO_SELECT_PIN)) {
+        if ((reg_usb_host_conn & BIT(7)) && (reg_irq_src & FLD_IRQ_USB_PWDN_EN) &&
+            (reg_usb_mdev & BIT(2))) {
+            if (desktop_active != PATH_USB_IRQ) {
+                desktop_active = PATH_USB_IRQ;
+                app_config.mode = MODE_RADIO;
+            }
+        }
+    } else if (desktop_active != PATH_GPIO) {
+        desktop_active = PATH_GPIO;
+        app_config.mode = MODE_RADIO;
+    }
+    if (previous_path != desktop_active) {
+        if (previous_path == PATH_DIRECT_USB)
+            start_reboot();
+        previous_path = desktop_active;
     }
 }

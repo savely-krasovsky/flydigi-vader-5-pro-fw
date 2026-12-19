@@ -3,10 +3,12 @@
 #include <string.h>
 #include "hopping.h"
 #ifdef F5_DONGLE
-#include "receiver.h"
+#include "channels.h"
 #else
 #include "app.h"
 #endif
+
+u8 hop_channels[CHANNEL_COUNT] = DEFAULT_HOPS;
 
 static const u8 hopping[CHANNEL_COUNT] = DEFAULT_HOPS;
 static const u8 scan[SCAN_COUNT] = DEFAULT_SCAN;
@@ -26,17 +28,6 @@ void reset_channels(void)
     memcpy(hop_channels, hopping, sizeof hopping);
     memcpy(scan_order, scan, sizeof scan);
 }
-
-#ifdef F5_CONTROLLER
-void drop_link(void)
-{
-    rf_hop_position = 0;
-    peer_synced = 0;
-    active_ticks = 0;
-    link_seen = 0;
-    reset_channels();
-}
-#endif
 
 void rotate_channel(u8 old)
 {

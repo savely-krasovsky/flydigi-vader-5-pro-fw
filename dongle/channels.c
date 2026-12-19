@@ -1,14 +1,17 @@
 /* Receive the controller's channel requests and tune the receiver. */
-#include "radio.h"
-#include "receiver.h"
-#include "reports.h"
+#include "radio_timing.h"
+#include "channels.h"
+#include "link.h"
 
-int (*pair_callback)(const PairPacket *) = 0;
-u16 sent_total = 0;
-u8 alternate = 0, last_rx_rssi = 0;
-u16 slow_ticks = 0, ota_word = 0;
+/* Highest channel a controller may request, in MHz above 2400. */
+enum { MAX_REQUESTED_CHANNEL = 72 };
 
-void update_channel(u8 *data, u8 n)
+volatile u8 channel_index;
+u8 last_request, last_rx_rssi;
+/* First byte of every reply: RF_SYNC, or HOP_ACK once a channel change is accepted. */
+u8 link_code = RF_SYNC;
+
+void update_channel(const u8 *data, u8 n)
 {
     if (!link_established || !data[n - 1])
         link_code = RF_SYNC;
@@ -18,25 +21,14 @@ void update_channel(u8 *data, u8 n)
     } else if (data[n - 1] != last_request) {
         last_request = data[n - 1];
         u8 old = data[n - 1] & ~HOP_TOGGLE_BIT;
-        if (old <= 72) {
+        if (old <= MAX_REQUESTED_CHANNEL) {
             rotate_channel(old);
             link_code = HOP_ACK;
         }
     }
 }
 
-void tune(s8 channel, u16 flags)
+void tune(u8 channel)
 {
-    (void)flags;
-    rf_set_channel((s8)hop_channels[(u8)channel], 0);
-}
-
-void expire_pairing(void)
-{
-    if (!pairing_started)
-        pairing_started = clock_time() | 1;
-    else if (pairing && clock_time_exceed(pairing_started, 100000)) {
-        pairing = 0;
-        pair_state = 0;
-    }
+    rf_set_channel((s8)hop_channels[channel], 0);
 }
