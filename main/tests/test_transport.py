@@ -1,0 +1,290 @@
+"""Exercise SRAM queues through the Thumb bridges used by the main loop."""
+import struct
+import sys
+from pathlib import Path
+
+from test_command import BUFFER, PACKET, Firmware
+
+RX_QUEUE = 0x20003304
+SERIAL_WRITE = 0x080126bc
+
+
+def check_queue(fw):
+    fw.call(0x0801d724)
+    put, pop, peek, count = 0x08030208, 0x08030218, 0x08030220, 0x080301e8
+    # Fill and drain over the 8-bit counter boundary twice.
+    for cycle in range(130):
+        for i in range(4):
+            message = bytes([cycle, i]) + bytes(range(36))
+            fw.cpu.mem_write(PACKET, message)
+            assert fw.call(put, RX_QUEUE, PACKET, 38) == 0
+            assert fw.call(count, RX_QUEUE) == i + 1
+        assert fw.call(put, RX_QUEUE, PACKET, 32) == 1
+        for i in range(4):
+            ptr = fw.call(peek, RX_QUEUE)
+            assert fw.cpu.mem_read(ptr, 40) == bytes([38, 2, cycle, i]) + bytes(range(36))
+            fw.call(pop, RX_QUEUE)
+        assert fw.call(peek, RX_QUEUE) == 0
+        fw.call(pop, RX_QUEUE)
+        assert fw.call(count, RX_QUEUE) == 0
+    assert fw.call(put, RX_QUEUE, PACKET, 39) == 2
+    assert fw.call(count, RX_QUEUE) == 0
+    print("Queue capacity, length limit and counter wraparound passed")
+
+
+def check_receive(fw):
+    receive, read, take = 0x0801d4bc, 0x0801d58c, 0x0801d5e8
+    fw.call(0x0801d724)
+
+    def report(prefix):
+        frame = prefix.ljust(31, b"\xff")
+        return frame + bytes([sum(frame[2:]) & 255])
+
+    def send(frame):
+        fw.cpu.mem_write(PACKET, frame)
+        fw.call(receive, PACKET, len(frame))
+
+    event = report(b"\x5a\xa5\xee\xf0\x00\x00\x12\x34")
+    fw.call(receive, 0, 32)
+    send(event[:-1])
+    send(event[:-1] + bytes([event[-1] ^ 1]))
+    assert not fw.call(read, BUFFER)
+    assert not fw.call(take, BUFFER)
+
+    frames = [report(bytes([0x5a, 0xa5, 0xee, i])) for i in range(4)]
+    for frame in frames:
+        send(frame)
+    assert not fw.call(take, BUFFER)
+    # Link events are latched before the queue capacity check.
+    send(event)
+    assert not fw.call(take, 0)
+    assert fw.call(take, BUFFER) == 1
+    assert fw.cpu.mem_read(BUFFER, 2) == b"\x12\x34"
+    assert not fw.call(take, BUFFER)
+    for frame in frames:
+        assert fw.call(read, BUFFER) == 1
+        assert fw.cpu.mem_read(BUFFER, 32) == frame
+        fw.call(0x0801d618)
+    assert not fw.call(read, BUFFER)
+    fw.call(0x0801d73c, BUFFER)
+    assert struct.unpack("<6I", fw.cpu.mem_read(BUFFER, 24)) == (8, 4, 1, 2, 1, 4)
+    print("Receive errors, counters and link events with a full queue passed")
+
+
+def check_transmit(fw):
+    sent = []
+
+    def serial_write(port, source, length, flags):
+        assert (port, length, flags) == (0, 32, 0)
+        sent.append(bytes(fw.cpu.mem_read(source, length)))
+
+    hook = fw.stub(SERIAL_WRITE, serial_write, 4)
+    fw.call(0x0801d724)
+    for i in range(6):
+        fw.cpu.mem_write(PACKET, bytes([i]) * 32)
+        fw.call(0x0801d634, PACKET, i >= 2)
+    fw.cpu.mem_write(PACKET, b"!" * 32)
+    fw.call(0x0801d684, PACKET)
+    assert fw.call(0x0801d674) == 4
+    assert fw.call(0x0801d6ac) == 1
+    for _ in range(6):
+        fw.call(0x0801d6bc)
+    fw.cpu.hook_del(hook)
+    assert sent == [b"!" * 32] + [bytes([i]) * 32 for i in (0, 2, 3, 4)]
+    fw.call(0x0801d73c, BUFFER)
+    counters = struct.unpack("<11I3B", fw.cpu.mem_read(BUFFER, 47))
+    assert counters == (0, 0, 0, 0, 0, 0, 4, 2, 1, 0, 5, 0, 0, 0)
+    print("Transmission priority, backpressure and statistics passed")
+
+
+def check_uart(fw):
+    cpu = fw.cpu
+    cpu.mem_map(0x40013000, 4096)  # USART1
+    cpu.mem_map(0x40004000, 4096)  # USART3
+    cpu.mem_map(0x40020000, 4096)  # DMA1
+    received = []
+
+    def receive(ptr, length):
+        received.append(bytes(cpu.mem_read(ptr, length)))
+
+    callback = 0x08000600
+    fw.stub(callback, receive, 2)
+    fw.call(0x08013494, callback | 1)
+    fw.call(0x080136fc, callback | 1)
+
+    cpu.mem_write(0x40013800, struct.pack("<4I", 16, 0, 0, 16))
+    for length, available in ((6, 6), (6, 5), (100, 100), (101, 101), (6, 3)):
+        frame = bytes([0x5a, 0xa5, 0x24, length - 3]) + bytes(range(length - 4))
+        data = b"noise" + frame[:available]
+        cpu.mem_write(0x200047cc, data)
+        cpu.mem_write(0x4002005c, struct.pack("<I", 200 - len(data)))
+        fw.call(0x080134a0)
+        assert received == ([frame] if length <= 100 and available >= length else [])
+        assert cpu.mem_read(0x4002005c, 4) == struct.pack("<I", 200)
+        received.clear()
+
+    cpu.mem_write(0x40004800, struct.pack("<I", 16))
+    frame = b"\x5a\xa5" + bytes(range(30))
+    for offset in (0, 1, 67, 68):
+        cpu.mem_write(0x20004900, bytes(offset) + frame)
+        fw.call(0x08013708)
+        # The last possible start at 100 - 32 is skipped in this version.
+        assert received == ([frame] if offset < 68 else [])
+        assert cpu.mem_read(0x20004900, 100) == bytes(100)
+        assert cpu.mem_read(0x40020034, 4) == struct.pack("<I", 100)
+        received.clear()
+
+    for size in (1, 32, 100):
+        fw.call(0x080136c4, PACKET, size, 0)
+        assert cpu.mem_read(0x40020020, 4) == struct.pack("<I", 32)
+        assert cpu.mem_read(0x40020028, 4) == struct.pack("<I", PACKET)
+    print("USART1 length checks and USART3 fixed-size DMA transfers passed")
+
+
+def check_spi(fw):
+    cpu = fw.cpu
+    cpu.mem_map(0x40010000, 4096)
+    cpu.mem_map(0x40003000, 4096)
+    cpu.mem_write(0x40003c08, b"\x03\x00")
+    sent = []
+
+    def send(port, byte):
+        assert port == 0x40003c00
+        sent.append(byte)
+
+    fw.stub(0x08010ecc, send, 2)
+    fw.stub(0x08010ed0, lambda port: sent[-1] ^ 255, 1)
+    tx = bytes(range(48))
+    for size in (0, 1, 32, 48):
+        sent.clear()
+        cpu.mem_write(PACKET, tx)
+        cpu.mem_write(BUFFER, bytes(48))
+        fw.call(0x08012600, PACKET, BUFFER, size, limit=50000)
+        n = min(size, 32)
+        assert bytes(sent) == tx[:n] + bytes(n)
+        assert cpu.mem_read(PACKET, 48) == bytes(x ^ 255 for x in tx[:n]) + tx[n:]
+        assert cpu.mem_read(BUFFER, 48) == b"\xff" * n + bytes(48 - n)
+    print("Companion SPI directions, in-place exchange and transfer limit passed")
+
+
+def check_notices(fw):
+    frames = []
+    fw.stub(0x0801d36c, lambda priority, frame, allow: frames.append(
+        (priority, bytes(fw.cpu.mem_read(frame, 32)), allow)), 3)
+    fw.cpu.mem_write(BUFFER, b"slot %u\0")
+    for cycle in range(2):
+        for i in range(10):
+            fw.call(0x0801f5f0, BUFFER, cycle * 10 + i, limit=20000)
+        for _ in range(10):
+            fw.call(0x0801f640)
+    assert len(frames) == 16
+    for i, (priority, frame, allow) in enumerate(frames):
+        assert (priority, allow) == (0, 1)
+        assert frame[:5] == b"\x5a\xa5\x21\x01\x00"
+        assert frame[5:31].rstrip(b"\0") == f"slot {i + (i // 8) * 2}".encode()
+        assert frame[31] == sum(frame[2:31]) & 255
+    print("Eight-slot notice FIFO, overflow, wraparound and checksum passed")
+
+
+def check_trace(fw):
+    fw.stub(0x08021ac0, lambda: BUFFER + 128, 0)
+    fw.cpu.mem_write(BUFFER, b"test %u\0")
+    read = 0x08021158
+    fw.call(0x08020b40, BUFFER, 99)
+    assert fw.call(read, 0, PACKET, 32) == 0
+    fw.cpu.mem_write(BUFFER + 128 + 47, b"\x01\x00")
+    fw.call(0x08020b2c)
+    for i in range(35):
+        fw.call(0x08020b40, BUFFER, i, limit=20000)
+    assert fw.call(read, 0, 0, 32) == 0
+    assert fw.call(read, 0, PACKET, 31) == 0
+    assert fw.call(read, 1, PACKET, 32) == 0
+    for i in range(4, 35):
+        assert fw.call(read, 0, PACKET, 32) == 1
+        frame = fw.cpu.mem_read(PACKET, 32)
+        text = f"test {i}".encode()
+        assert frame[:4] == b"\x5a\xa5\x31" + bytes((len(text),))
+        assert frame[4:31].rstrip(b"\0") == text
+        assert frame[31] == sum(frame[2:31]) & 255
+    assert fw.call(read, 0, PACKET, 32) == 0
+    for length in (0, 1, 26, 27, 28, 50):
+        fw.cpu.mem_write(BUFFER, b"x" * length + b"\0")
+        fw.call(0x08020b74, BUFFER, limit=20000)
+        assert fw.call(read, 0, PACKET, 32) == 1
+        frame = fw.cpu.mem_read(PACKET, 32)
+        assert frame[3] == (min(length, 27) if length else 27)
+        if length:
+            assert frame[4:31].rstrip(b"\0") == b"x" * min(length, 27)
+        else:
+            # The release counts an empty line as 27 bytes. The terminator
+            # replaces only the first byte of the previous text in this slot.
+            assert frame[4:10] == b"\0est 3"
+    print("Trace mask, oldest-entry eviction, discard and line length boundaries passed")
+
+
+def check_transfer(fw):
+    buffer, start, retry, abort, commit = range(0x0801cebc, 0x0801ced0, 4)
+    active, poll, tick = 0x0801d06c, 0x0801d080, 0x0801d148
+    payload = bytes(range(256)) * 4
+    data = fw.call(buffer, BUFFER)
+    assert fw.cpu.mem_read(BUFFER, 2) == struct.pack("<H", len(payload))
+    fw.cpu.mem_write(data, payload)
+    assert fw.call(start, 0, 0, 0) == fw.call(start, 1025, 0, 0) == 2
+    assert fw.call(retry, 1, 0) == 1
+    assert fw.call(start, 1024, BUFFER, BUFFER + 2) == 0
+    assert struct.unpack("<BxH", fw.cpu.mem_read(BUFFER, 4)) == (1, 43)
+    assert not fw.call(buffer, 0) and fw.call(start, 1, 0, 0) == 1
+    assert fw.call(poll, PACKET, 31) == 0
+    assert fw.call(retry, 2, 0) == 2 and fw.call(retry, 1, 43) == 3
+
+    def read_chunk(index):
+        block = payload[24 * index:24 * (index + 1)]
+        header = struct.pack("<BBBBBH", 0x5a, 0xa5, 0x39, len(block) + 3, 1, index)
+        frame = (header + block).ljust(31, b"\0")
+        assert fw.call(poll, PACKET, 32) == 32
+        assert fw.cpu.mem_read(PACKET, 32) == frame + bytes([sum(frame[2:]) & 255])
+
+    for index in range(43):
+        read_chunk(index)
+        assert fw.call(poll, PACKET, 32) == 0
+    assert fw.call(retry, 1, 42) == 0
+    for _ in range(5):
+        read_chunk(42)
+    assert fw.call(poll, PACKET, 32) == 0
+    for _ in range(499):
+        fw.call(tick)
+    assert fw.call(active)
+    fw.call(tick)
+    assert not fw.call(active)
+
+    # The identifier skips zero on wrap. A stale commit leaves the transfer active.
+    for seq in range(2, 258):
+        ident = (seq - 1) % 255 + 1
+        assert fw.call(start, 1, BUFFER, 0) == 0
+        assert fw.cpu.mem_read(BUFFER, 1)[0] == ident
+        assert fw.call(commit, 0) == 2
+        assert fw.call(abort if seq % 2 else commit, ident) == 0
+        assert not fw.call(active)
+    assert fw.call(start, 24, 0, 0) == 0
+    assert fw.call(poll, PACKET, 32) == 32
+    for _ in range(199):
+        fw.call(tick)
+    assert fw.call(active)
+    fw.call(tick)
+    assert not fw.call(active)
+    print("43 data chunks, partial tail, retries, timeout, abort and ID wrap passed")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("assertions required")
+    elf = Path(sys.argv[1]).read_bytes()
+    firmware = Firmware(elf)
+    check_queue(firmware)
+    check_receive(Firmware(elf))
+    check_transmit(firmware)
+    check_uart(firmware)
+    check_spi(firmware)
+    check_notices(Firmware(elf))
+    check_trace(Firmware(elf))
+    check_transfer(Firmware(elf))

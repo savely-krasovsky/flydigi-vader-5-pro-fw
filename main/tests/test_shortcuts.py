@@ -1,0 +1,183 @@
+"""Check shortcut masks and actions on an emulated controller."""
+import struct
+import sys
+from pathlib import Path
+
+from test_command import BUFFER, Firmware
+
+TABLE = 0x08031bc4
+HOME = 1 << 27
+MENU = 1 << 24
+
+
+def check_masks(fw):
+    masks = []
+    for i in range(41):
+        row = fw.cpu.mem_read(TABLE + 20 * i, 20)
+        masks.append(sum(1 << key for key in row[:row[3]]))
+    fw.call(0x08018d5c, limit=10000)
+    assert list(struct.unpack("<41I", fw.cpu.mem_read(0x200051c4, 164))) == masks
+    assert fw.cpu.mem_read(0x200032f4, 5) == b"\xff" * 5
+    for mask in range(256):
+        fw.cpu.mem_write(BUFFER, struct.pack("<I", (mask << 16) | 0xffff))
+        result = fw.call(0x08018f94, BUFFER, BUFFER + 4)
+        if mask.bit_count() == 1:
+            assert result == 0 and fw.cpu.mem_read(BUFFER + 4, 1)[0] == mask.bit_length() + 13
+        else:
+            assert result == 0xffffffff
+    print("41 shortcut masks and 256 combinations of extra buttons passed")
+
+
+def check_shortcuts(fw):
+    events = []
+    masks = []
+    fw.stub(0x08020b40, lambda fmt, index: None, 2)
+    fw.stub(0x08021ac0, lambda: BUFFER + 256, 0)
+    for i in range(41):
+        row = fw.cpu.mem_read(TABLE + 20 * i, 20)
+        masks.append(sum(1 << key for key in row[:row[3]]))
+        address, = struct.unpack_from("<I", row, 16)
+        fw.stub(address & ~1, lambda index=i: events.append(index), 0)
+    fw.call(0x08018d5c, limit=10000)
+
+    def step(mask, elapsed):
+        fw.cpu.mem_write(BUFFER + 76, struct.pack("<IB", mask, 1))
+        fw.call(0x08018da8, elapsed, BUFFER, limit=20000)
+
+    def sequence(steps, expected):
+        events.clear()
+        fw.call(0x08018da8, 1, 0, limit=10000)
+        for mask, elapsed in steps:
+            step(mask, elapsed)
+        step(0, 1)
+        assert events == expected, (steps, events, expected)
+
+    # Short presses trigger on release even at 1 ms, despite the 2 ms table entry.
+    for duration in (1, 2, 399, 400):
+        sequence([(HOME, duration)], [37] if duration < 400 else [])
+    sequence([(HOME, 1999), (HOME, 1), (HOME, 2999), (HOME, 1), (HOME, 1000)], [38, 39])
+    sequence([(HOME, 1), (HOME | MENU, 1), (HOME, 1)], [40])
+    sequence([(HOME | MENU, 3000), (HOME, 1)], [1])
+
+    for index, mask in enumerate(masks):
+        row = fw.cpu.mem_read(TABLE + 20 * index, 20)
+        minimum, maximum, kind = struct.unpack_from("<IIB", row, 4)
+        duration = maximum - 1 if kind == 1 else minimum
+        if index == 39:
+            sequence([(mask, duration)], [38, 39])
+        else:
+            sequence([(mask, duration)], [index])
+
+    events.clear()
+    step(HOME, 10)
+    # Starting a real local binding cancels the pending Home tap.
+    fw.cpu.mem_write(BUFFER + 256 + 42, b"\x01")
+    step((1 << 25) | (1 << 16) | (1 << 4), 10)
+    step(0, 1)
+    assert not events
+
+    resets = []
+    fw.stub(0x080219f8, resets.append, 1)
+    fw.cpu.mem_write(0x2000526c, struct.pack("<HB", 100, 1))
+    fw.call(0x08018da8, 99, 0)
+    assert not resets
+    fw.call(0x08018da8, 1, 0)
+    fw.call(0x08018da8, 100, 0)
+    assert resets == [0xfd]
+    assert fw.cpu.mem_read(0x2000526c, 3) == bytes(3)
+    print("41 shortcuts, tap and hold thresholds, overlapping buttons and delayed reset passed")
+
+
+def check_remapping(fw):
+    mode = 1 << 25
+    first = 1 << 16
+    button_a = 1 << 4
+    edits = []
+    replies = []
+    fw.stub(0x08021ac0, lambda: BUFFER + 256, 0)
+    fw.stub(0x08022d78, lambda p: edits.append(bytes(fw.cpu.mem_read(p, 4))), 1)
+    fw.stub(0x0801ebd0, lambda: replies.append("report"), 0)
+    fw.stub(0x0801a2d0, lambda a, b, c: replies.append((a, b, c & 0xff)), 3)
+    fw.cpu.mem_write(BUFFER + 257, b"\x02")
+
+    def step(mask, ms, axes=(0, 0, 0, 0), valid=True):
+        fw.cpu.mem_write(BUFFER, struct.pack("<I4h", mask, *axes))
+        return fw.call(0x08019094, BUFFER, BUFFER + 4, valid, ms, limit=5000)
+
+    def expect(operation, source, target):
+        assert edits == [bytes((operation, 2, source, target))]
+        assert replies == ["report", (0x808000, 200 << 16 | 200, 2)]
+        edits.clear()
+        replies.clear()
+        assert step(0, 1) == 0
+
+    assert step(mode | first | button_a, 1500) == 0 and not edits
+    fw.cpu.mem_write(BUFFER + 256 + 42, b"\x01")
+    for i in range(8):
+        chord = mode | (first << i) | button_a
+        assert step(chord, 1499) == 1 and not edits
+        assert step(chord, 1) == 1
+        assert step(chord, 1500) == 1
+        expect(1, 14 + i, 0)
+
+    assert step(mode | first, 100) == 0
+    assert step(mode | button_a, 1500) == 1
+    expect(1, 14, 0)
+    for stick in range(2):
+        for direction, xy in enumerate(((9829, 29490), (0, -32768), (-29490, 0), (32767, 0))):
+            axes = [0] * 4
+            axes[stick * 2:stick * 2 + 2] = xy
+            assert step(mode | first, 1500, axes) == 1
+            expect(4, 14, 4 * stick + direction)
+    # Without a unique direction the extra button is mapped to itself.
+    for axes, valid in (((0, 29489, 0, 0), True), ((9830, 29490, 0, 0), True),
+                        ((0, 32767, -32768, 0), True), ((0, 32767, 0, 0), False)):
+        assert step(mode | first, 1500, axes, valid) == 0
+        expect(1, 14, 14)
+    print("Local remapping, hold time, single-stick thresholds and feedback passed")
+
+
+def check_turbo(fw):
+    requests = []
+    fw.stub(0x08021ac0, lambda: BUFFER, 0)
+    fw.stub(0x08020b40, lambda: None, 0)
+    fw.stub(0x08022d78, lambda p: requests.append(bytes(fw.cpu.mem_read(p, 4))), 1)
+    fw.cpu.mem_write(BUFFER + 1, b"\x03")
+    targets = (9, 8, 255, 255, 5, 4, 3, 2, 1, 0, 12, 11, 13, 10)
+    for enabled in (0, 1):
+        fw.cpu.mem_write(BUFFER + 42, bytes((enabled,)))
+        requests.clear()
+        for index in range(14):
+            fw.call(0x080189fc + index * 8)
+        for index in range(8):
+            fw.call(0x08018adc + index * 8)
+        expected = [bytes((2, 3, t, t)) for t in targets if t != 255]
+        expected += [bytes((2, 3, t, 0)) for t in range(21, 13, -1)]
+        assert requests == (expected if enabled else [])
+    print("Turbo callbacks, disabled local edits and unmapped trigger IDs passed")
+
+
+def check_slots(fw):
+    pulses = []
+    slots = []
+    fw.stub(0x08021ac0, lambda: BUFFER, 0)
+    fw.stub(0x0801a2d0, lambda pattern: pulses.append(pattern), 1)
+    fw.stub(0x080219c8, lambda source, slot: slots.append((source, slot)), 2)
+    for enabled in (0, 1):
+        fw.cpu.mem_write(BUFFER + 6, bytes((enabled,)))
+        for handler in (0x08018d20, 0x08018c6c, 0x08018ca8, 0x08018ce4):
+            fw.call(handler)
+        assert slots == ([(0, n) for n in range(4)] if enabled else [])
+        assert pulses == ([3] * 4 if enabled else [])
+    print("Quick-switch setting, four slot indices and confirmation pulse passed")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("assertions required")
+    elf = Path(sys.argv[1]).read_bytes()
+    check_masks(Firmware(elf))
+    check_shortcuts(Firmware(elf))
+    check_remapping(Firmware(elf))
+    check_turbo(Firmware(elf))
+    check_slots(Firmware(elf))

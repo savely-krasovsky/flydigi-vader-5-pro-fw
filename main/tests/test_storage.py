@@ -1,0 +1,295 @@
+"""Check mapping envelopes and delayed writes without a physical flash device."""
+from binascii import crc_hqx
+import random
+import struct
+import sys
+from pathlib import Path
+
+from test_command import BUFFER, Firmware
+
+CHECK, SEAL = 0x08023140, 0x08023350
+ACTIVE, DIRTY, SLOT, SIZE = 0x08023200, 0x08023210, 0x0802321c, 0x08023230
+DATA, CAPACITY, INVALIDATE, RESIZE = 0x0802323c, 0x08023244, 0x0802324c, 0x0802325c
+SCHEDULE, CANCEL, TICK = 0x08023288, 0x080232f8, 0x08023310
+WRITE_BLOB = 0x08023b38
+STORAGE_KEY, RESET_RECORD, LOAD_RECORD, SAVE_RECORD = 0x0802312c, 0x08023a2c, 0x08023b88, 0x08023c78
+READ_ENV, WRITE_ENV = 0x080159bc, 0x08015a5c
+
+
+def check_defaults(fw):
+    model = fw.call(0x08021ac8)
+    before = bytes(fw.cpu.mem_read(model, 1))
+    length = BUFFER + 512
+    for index, getter in ((1, 0), (3, 0x08023d1c), (12, 0x08023d2c),
+                          (21, 0x08023d68), (22, 0x08023d78),
+                          (30, 0x08023d58), (31, 0x08023d48), (255, 0)):
+        assert fw.call(RESET_RECORD, index, 0, 32) == 0xffffffff
+        for variant in ((0, 0x90, 0x91) if index == 12 else (0,)):
+            fw.cpu.mem_write(model, bytes([variant]))
+            expected = b""
+            if getter:
+                args = (variant, length) if index == 12 else (length,)
+                start = fw.call(getter, *args)
+                size, = struct.unpack("<H", fw.cpu.mem_read(length, 2))
+                expected = bytes(fw.cpu.mem_read(start, size))
+            for capacity in (0, max(0, len(expected) - 1), len(expected), len(expected) + 13):
+                fw.cpu.mem_write(BUFFER, b"?" * (capacity + 1))
+                assert fw.call(RESET_RECORD, index, BUFFER, capacity, limit=10000) == 0
+                data = expected if len(expected) <= capacity else b""
+                assert fw.cpu.mem_read(BUFFER, capacity + 1) == data.ljust(capacity, b"\0") + b"?"
+    fw.cpu.mem_write(model, before)
+    print("Model defaults, capacity checks and zero padding passed")
+
+
+def check_records(fw):
+    calls = []
+
+    def read(name, out, size, actual):
+        assert out == BUFFER and actual == 0
+        calls.append((name, size))
+        fw.cpu.mem_write(out, b"x" * min(size, count))
+        return count
+
+    def write(name, data, size):
+        assert data == BUFFER
+        calls.append((name, size))
+        return error
+
+    hooks = fw.stub(READ_ENV, read, 4), fw.stub(WRITE_ENV, write, 3)
+    for index in (*range(34), 255):
+        key = fw.call(STORAGE_KEY, index)
+        name = int.from_bytes(fw.cpu.mem_read(key, 4), "little") if key else 0
+        calibration = index in (1, 2, 32)
+        mapping = 3 <= index < 12
+        lights = 12 <= index < 21
+        for size in (0, 1, 32, 80):
+            invalid = index == 0 or mapping or (index == 21 and size != 1)
+            for count in (0, 1, size, size + 1):
+                calls.clear()
+                fw.cpu.mem_write(BUFFER, b"?" * (size + 1))
+                assert fw.call(LOAD_RECORD, index, 0, size) == 0xffffffff
+                result = fw.call(LOAD_RECORD, index, BUFFER, size)
+                if not key or invalid:
+                    assert result == (0xfffffffd if key else 0xffffffff) and not calls
+                    continue
+                if lights:
+                    ok = count > 0
+                elif index == 31:
+                    ok = count >= size
+                else:
+                    ok = count == size
+                assert calls == [(name, size)] and result == int(not ok)
+                loaded = fw.cpu.mem_read(BUFFER, size + 1)
+                if ok:
+                    expected = (b"x" * min(size, count)).ljust(size, b"?")
+                else:
+                    fw.call(RESET_RECORD, index, BUFFER, size)
+                    expected = bytes(fw.cpu.mem_read(BUFFER, size))
+                assert loaded == expected + b"?"
+            for data in (0, BUFFER):
+                for error in (0, 1):
+                    calls.clear()
+                    if not key:
+                        status = -1
+                    elif calibration and not (data and size):
+                        status = -3
+                    elif mapping or (lights and not (data and size)):
+                        status = -4
+                    elif not data or invalid:
+                        status = -6
+                    else:
+                        status = (-5 if lights else -2) if error else 0
+                    assert fw.call(SAVE_RECORD, index, data, size) == status & 0xffffffff
+                    assert calls == ([(name, size)] if status in (0, -2, -5) else [])
+    for hook in hooks:
+        fw.cpu.hook_del(hook)
+    print("Storage key dispatch, partial reads and write errors passed")
+
+
+def check_envelope(fw):
+    rng = random.Random(7228)
+    assert fw.call(CHECK, 0, 16) == 2
+    for length in (0, 1, 3, 4, 13, 178, 255, 256, 4092, 4093):
+        payload = (b"XMUL" + rng.randbytes(length))[:length]
+        record = struct.pack("<HH", length + 4, crc_hqx(payload, 0xffff)) + payload
+        fw.cpu.mem_write(BUFFER, bytes(4) + payload + b"!")
+        fw.call(SEAL, BUFFER, length, limit=400000)
+        assert fw.cpu.mem_read(BUFFER, length + 5) == record + b"!"
+        valid = 4 <= length <= 4092
+        assert fw.call(CHECK, BUFFER, length + 4, limit=400000) == (0 if valid else 2)
+        if valid:
+            for index in (0, 2, 4, length + 3):
+                bad = bytearray(record)
+                bad[index] ^= 1
+                fw.cpu.mem_write(BUFFER, bytes(bad))
+                assert fw.call(CHECK, BUFFER, len(record), limit=400000) == (2 if index == 0 else 1)
+    print("Mapping signature, length and CRC-16 checks passed")
+
+
+def check_cache(fw):
+    writes = []
+
+    def write_blob(key, data, size):
+        writes.append((key, bytes(fw.cpu.mem_read(data, size))))
+        return 0
+
+    hook = fw.stub(WRITE_BLOB, write_blob, 3)
+    assert fw.call(ACTIVE) == 0 and fw.call(RESIZE, 0, 10) == 2
+    assert fw.call(CAPACITY) == 4096
+    data = fw.call(DATA)
+    # Seed an active slot without going through EasyFlash.
+    fw.cpu.mem_write(0x2000332c, struct.pack("<h", 2))
+    fw.cpu.mem_write(data, b"example")
+    assert fw.call(ACTIVE) == 1 and fw.call(SLOT) == 2
+    for slot, size in ((1, 7), (2, 0), (2, 4097)):
+        assert fw.call(RESIZE, slot, size) == 2
+    assert fw.call(RESIZE, 2, 7) == 0 and fw.call(SIZE) == 7
+    fw.call(SCHEDULE, 2, 100)
+    fw.call(TICK, 99)
+    assert fw.call(DIRTY) == 1 and not writes
+    fw.call(CANCEL, 1)
+    fw.call(TICK, 1)
+    assert fw.call(DIRTY) == 0 and writes == [(5, b"example")]
+    fw.call(SCHEDULE, 2, 10)
+    fw.call(CANCEL, 2)
+    fw.call(TICK, 20)
+    assert len(writes) == 1
+    fw.call(SCHEDULE, 2, 0)
+    assert len(writes) == 2
+    fw.call(INVALIDATE)
+    assert fw.call(ACTIVE) == 0 and fw.call(SLOT) == 0
+    fw.cpu.hook_del(hook)
+    print("Mapping cache validity, deferred save and cancellation passed")
+
+
+
+def check_conversion(fw):
+    convert = 0x08023720
+    output, written = BUFFER + 1024, BUFFER + 2048
+
+    def run(data, result, expected=None, capacity=1024, dest=output):
+        fw.cpu.mem_write(BUFFER, data)
+        fw.cpu.mem_write(written, b"\xff" * 4)
+        fw.cpu.mem_write(output, b"!" * 256)
+        rc = fw.call(convert, BUFFER, len(data), dest, capacity, written, limit=50000)
+        assert rc == result & 0xffffffff, (data, hex(rc), result)
+        length, = struct.unpack("<I", fw.cpu.mem_read(written, 4))
+        if result < 0:
+            assert length == 0xffffffff
+        elif result == 0:
+            assert length == len(data)
+        else:
+            assert length == len(expected)
+            if dest:
+                assert fw.cpu.mem_read(dest, length) == expected
+        if result <= 0 or dest != output:
+            assert fw.cpu.mem_read(output, 256) == b"!" * 256
+
+    end = b"\xff\0"
+    tail = bytes([6, 2, 3, 4]) + end
+    curve = bytes([0, 0, 255, 255, 2, 80, 100, 200, 160])
+    action = bytes([2, 1, 0, 0, 1, 2, 3, 4])
+    layer = struct.pack("<4H", 0, 1, 0, 0)
+    for version in range(6, 10):
+        header = b"XMUL" + bytes([version, 0, 0, 0, 1]) + bytes(15) + bytes([1, 0, 0, 0])
+        old = header + layer + action
+        if version >= 8:
+            old += b"\0"
+        if version >= 7:
+            old += bytes(4)
+        new = b"XMUL\x0a" + header[5:] + layer + action + bytes(5)
+        for size in (15, 21, 23, 24):
+            count = 1 if size == 15 else 2
+            keys = bytes([1, 7, 0, 255 if count == 1 else 23])
+            axes = [(1, 2)] if size < 23 else [(x, y) for x in range(1, 4) for y in range(1, 4)]
+            for x, y in axes:
+                gyro = curve + bytes([0, 0, 2, 1]) + keys + bytes([0, 255] * 2 + [x, y, 32])
+                data = old + bytes([5, size]) + gyro[:size] + tail
+                invert = 2 ^ (x != 1) ^ ((y == 1) << 1)
+                item = bytes([33, 18, x - 1, y - 1, 0, invert]) + curve + bytes([count]) + keys
+                expected = new + item + tail
+                run(data, 1, expected)
+                run(data, 1, expected, dest=0)
+                run(data, 1, expected, dest=BUFFER)
+                run(data, -3, capacity=max(len(expected), len(data)) - 1)
+
+    # v7 mixes variable-length trigger zones with fixed eight-way stick
+    # tables. Insert action bytes before the macro suffix and the next layer.
+    def layered(version):
+        header = b"XMUL" + bytes([version, 0, 0, 0, 1]) + bytes(15) + bytes([2, 0, 0, 0])
+        pad = b"" if version == 7 else b"\0"
+        macro = bytes([1, 2, 3, 4, 1, 5, 6, 7, 8, 9]) + pad + bytes([10, 11])
+        trigger = bytes([1, 1, 15, 90, 4, 5, 6]) + pad
+        stick = bytes([1, 1, 1]) + b"".join(bytes([i, 20, 30, 4, 5, 6]) + pad for i in range(8))
+        second = bytes([1]) + bytes(11)
+        return (header + struct.pack("<4H", 0, 0, 1, 0) + macro + trigger + b"\0" +
+                stick + b"\0" + second)
+
+    source = layered(7) + bytes([5, 24]) + gyro + tail
+    result = layered(10) + item + tail
+    run(source, 1, result, dest=BUFFER)
+    run(source, 1, result, capacity=len(result))
+    run(old + end, 0)
+    run(old, 0)
+    run(old + bytes([5, 15]) + bytes(15) + end, 0)
+    run(data[:-2], -1)
+    run(old + bytes([33, 0]) + end, -1)
+    run(old + bytes([5, 16]) + bytes(16) + end, -1)
+    run(old + bytes([5, 24]) + gyro + bytes([5, 24]) + gyro + end, -1)
+    for index, value in ((0, 255), (4, 3), (7, 1), (13, 2), (14, 24), (18, 3), (21, 0), (22, 4)):
+        bad = bytearray(gyro)
+        bad[index] = value
+        run(old + bytes([5, 24]) + bytes(bad) + end, -2)
+    print("XMUL 6–9 action widths, gyro axes, bindings and in-place conversion passed")
+
+
+def check_snapshots(fw):
+    get_snapshot, set_snapshot = 0x080228b0, 0x080228b4
+    lighting, mapping = 4, 5
+    events = []
+    fw.stub(0x08024468, lambda: events.append("ready"), 0)
+    fw.stub(0x080214bc, lambda *args: events.append(args), 4)
+    fw.stub(0x08018708, lambda *args: events.append(args), 3)
+    fw.stub(0x0801ebd0, lambda: events.append("mapping"), 0)
+    fw.stub(SCHEDULE, lambda *args: events.append(args), 2)
+    fw.cpu.mem_write(0x20006ff5, b"\2")
+    fw.cpu.mem_write(BUFFER, bytes(range(256)))
+    for args in ((lighting, 0, 8), (lighting, BUFFER, 0), (lighting, BUFFER, 257),
+                 (mapping, BUFFER, 16), (3, BUFFER, 32)):
+        assert fw.call(set_snapshot, *args, 0) == 1
+    assert not events
+
+    for delay in (0, 123, 65535):
+        assert fw.call(set_snapshot, lighting, BUFFER, 256, delay) == 0
+        assert events.pop(0) == "ready"
+        if delay != 65535:
+            assert events.pop(0) == (14, BUFFER, 256, delay)
+        assert not events
+    assert fw.call(get_snapshot, lighting, BUFFER + 256, 255) == 0
+    assert fw.call(get_snapshot, lighting, BUFFER + 256, 256) == 256
+    assert fw.cpu.mem_read(BUFFER + 256, 256) == bytes(range(256))
+
+    # No format upgrade is needed for the factory v8 mapping.
+    default = fw.call(0x08023d1c, 0)
+    assert fw.call(set_snapshot, mapping, default, 182, 25, limit=30000) == 0
+    assert events == [(0, 25), "mapping"]
+    events.clear()
+    fw.cpu.mem_write(0x2000332c, struct.pack("<h", 2))
+    assert fw.call(set_snapshot, mapping, default, 182, 65535, limit=30000) == 0
+    assert events == [(2, fw.call(DATA), 182), (2, 65535), "mapping"]
+    assert fw.call(get_snapshot, mapping, BUFFER, 182) == 182
+    assert fw.cpu.mem_read(BUFFER, 182) == fw.cpu.mem_read(default, 182)
+    print("Lighting and mapping snapshot round trips and save delays passed")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("assertions required")
+    elf = Path(sys.argv[1]).read_bytes()
+    firmware = Firmware(elf)
+    check_defaults(firmware)
+    check_records(firmware)
+    check_envelope(firmware)
+    check_cache(firmware)
+    check_conversion(Firmware(elf))
+    check_snapshots(firmware)
