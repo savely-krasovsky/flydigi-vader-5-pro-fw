@@ -1,4 +1,5 @@
 #include "mapping/mapping.h"
+#include "haptics/source_policy.h"
 #include "base/ram_code.h"
 #include "mapping/action.h"
 #include "mapping/curves.h"
@@ -226,20 +227,39 @@ RAM_CODE void mapping_update(uint16_t elapsed, const CompanionInput *companion, 
                              Controls *controls)
 {
     mapping_drain();
-    if (!mapping.loaded)
+    if (!mapping.loaded) {
+        if (feedback->direct_triggers || haptic_source_policy() == HAPTIC_SOURCE_GAME ||
+            haptic_triggers_off())
+            controls->mapped.status[0] = controls->mapped.status[1] = 0;
         return;
+    }
     FeedbackSources sources = {feedback->left, feedback->right, companion->feedback.left,
                                companion->feedback.right, companion->feedback_enabled};
     ChosenFeedback chosen;
     select_feedback(&sources, &chosen);
     controls->left = chosen.left;
     controls->right = chosen.right;
-    controls->local_left = chosen.local_left;
-    controls->local_right = chosen.local_right;
+    /* The native trigger curves retain their original format. AUTO links
+     * legacy game rumble but uses independent V2 levels. GAME and LINKED
+     * explicitly resolve the ambiguity without guessing from zero bytes. */
+    TriggerSource source = trigger_source(haptic_source_policy(),
+        feedback->direct_triggers && !companion->feedback_enabled);
+    feedback->direct_triggers = source == TRIGGER_SOURCE_DIRECT;
+    controls->local_left = source == TRIGGER_SOURCE_DIRECT ? feedback->lt :
+                           source == TRIGGER_SOURCE_MIRROR ? chosen.local_left : 0;
+    controls->local_right = source == TRIGGER_SOURCE_DIRECT ? feedback->rt :
+                            source == TRIGGER_SOURCE_MIRROR ? chosen.local_right : 0;
     feedback->active = chosen.active;
     mapping_apply(controls, elapsed);
     if (!chosen.left)
         controls->mapped.left = 0;
     if (!chosen.right)
         controls->mapped.right = 0;
+    if (source != TRIGGER_SOURCE_MIRROR) {
+        /* A curve with a nonzero intercept must not turn zero into output. */
+        if (!controls->local_left)
+            controls->mapped.status[0] = 0;
+        if (!controls->local_right)
+            controls->mapped.status[1] = 0;
+    }
 }

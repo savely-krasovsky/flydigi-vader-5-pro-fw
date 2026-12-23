@@ -1,9 +1,15 @@
 #include "protocol/profile_upload.h"
 #include "base/crc.h"
+#ifdef F5_DYNAMIC_LIGHTING
+#include "system/dynamic_lighting.h"
+#endif
 #include "system/live_records.h"
+#include "system/haptic_config.h"
 #include <string.h>
 
 static PROFILE_BUFFER Upload upload;
+static uint32_t hcfg_at_begin;
+static uint8_t hcfg_written;
 
 const Upload *profile_upload(void)
 {
@@ -18,8 +24,25 @@ static bool fail(void)
 
 bool profile_upload_begin(CurrentRecord kind, BlockDigest expected)
 {
-    if ((kind != CURRENT_LIGHTING && kind != CURRENT_MAPPING) || !expected.size ||
-        expected.size > sizeof(upload.data))
+    bool supported = kind == CURRENT_LIGHTING || kind == CURRENT_MAPPING;
+    if (kind == CURRENT_HAPTIC_CONFIG) {
+        if (expected.size != HCFG_SIZE || !hcfg_available())
+            return fail();
+        supported = true;
+        hcfg_at_begin = hcfg_generation();
+        hcfg_written = 0;
+    }
+#ifdef F5_DYNAMIC_LIGHTING
+    supported = supported || kind == CURRENT_DYNAMIC_LIGHTING ||
+                kind == CURRENT_DYNAMIC_REACTIONS ||
+                (kind == CURRENT_ANIMATION && expected.size == ANIMATION_RECORD_SIZE);
+    if (kind == CURRENT_DYNAMIC_LIGHTING && expected.size != dynamic_lighting_encoded_size())
+        return fail();
+    if (kind == CURRENT_DYNAMIC_REACTIONS &&
+        expected.size != dynamic_lighting_reactions_encoded_size())
+        return fail();
+#endif
+    if (!supported || !expected.size || expected.size > sizeof(upload.data))
         return fail();
     upload.mode = UPLOAD_FULL;
     upload.kind = kind;
@@ -34,6 +57,12 @@ bool profile_upload_write(uint16_t offset, const uint8_t *bytes, uint8_t count)
     if ((unsigned)offset + count > upload.expected.size ||
         (unsigned)offset + count > sizeof(upload.data))
         return fail();
+    if (upload.kind == CURRENT_HAPTIC_CONFIG) {
+        if (upload.mode != UPLOAD_FULL || hcfg_at_begin != hcfg_generation())
+            return fail();
+        for (uint8_t i = 0; i < count; ++i)
+            hcfg_written |= 1u << (offset + i);
+    }
     if (count)
         memcpy(upload.data + offset, bytes, count);
     uint16_t end = offset + count;
@@ -90,6 +119,9 @@ bool profile_upload_commit(BlockDigest announced, BlockDigest *held)
 {
     held->size = upload.used;
     held->crc = crc32(upload.data, upload.used);
+    if (upload.kind == CURRENT_HAPTIC_CONFIG &&
+        (upload.mode != UPLOAD_FULL || hcfg_at_begin != hcfg_generation() || hcfg_written != 0xff))
+        return fail();
     if (announced.size != upload.expected.size || announced.crc != upload.expected.crc ||
         announced.size != held->size || announced.crc != held->crc)
         return fail();

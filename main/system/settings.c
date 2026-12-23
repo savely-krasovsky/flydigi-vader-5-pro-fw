@@ -3,7 +3,11 @@
 #include "system/change_queue.h"
 #include "system/companion_power.h"
 #include "system/connection_mode.h"
+#ifdef F5_DYNAMIC_LIGHTING
+#include "system/dynamic_lighting.h"
+#endif
 #include "system/live_records.h"
+#include "system/haptic_config.h"
 #include "system/local_edit.h"
 #include "system/modes.h"
 #include "system/pairing.h"
@@ -109,6 +113,7 @@ void load_settings(void)
 
     settings_clamp_slot();
     load_haptics(state.config.slot);
+    hcfg_load(state.config.slot);
     init_pairing();
 }
 
@@ -139,6 +144,8 @@ static void reset_slot_records(uint8_t slot)
     delete_blob(mapping);
     delete_blob(lighting);
     delete_blob(audio);
+    if (!hcfg_reset(slot))
+        trace_log("HCFG reset failed s%u", slot);
 }
 
 /* Flash has records for four profile slots beyond the ones the user can
@@ -212,6 +219,12 @@ void reset_records(ResetMask mask)
     cache_select(slot);
     load_lighting(slot);
     load_haptics(slot);
+    hcfg_load(slot);
+#ifdef F5_DYNAMIC_LIGHTING
+    dynamic_lighting_enable(false);
+    if (dynamic_lighting_dirty())
+        (void)dynamic_lighting_save();
+#endif
     request_haptics_reload(RELOAD_ALL);
 }
 
@@ -261,6 +274,7 @@ static void select_slot(uint8_t source, uint8_t slot)
     load_lighting(slot);
     settings_lighting_changed();
     load_haptics(slot);
+    hcfg_load(slot);
     request_haptics_reload(RELOAD_ALL);
     settings_change_done(SELECT_SLOT, source, slot);
     trace_log("mbx F EvtSL p%u s%u", source, slot);
@@ -375,6 +389,12 @@ static void process_config_requests(void)
         uint8_t key = state.save_key;
         state.save_pending = false;
         flush_changes();
+#ifdef F5_DYNAMIC_LIGHTING
+        if (dynamic_lighting_dirty()) {
+            bool saved = dynamic_lighting_save();
+            trace_log("CFG dynLit %u", saved ? 1 : 0);
+        }
+#endif
         trace_log("CFG save t=%u id=%02X ok", type, key);
     }
     if (state.reset_pending) {

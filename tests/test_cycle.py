@@ -39,6 +39,8 @@ STUB = {
     symbols["drop_link"]: 0,
     symbols["uart_reply"]: 1,
     symbols["service_uart"]: 0,
+    symbols["service_gamepad"]: 0,
+    symbols["service_vibration"]: 0,
 }
 
 
@@ -100,7 +102,7 @@ class Cycle(Routine):
         self.c.mem_write(0x800508, bytes([gpio]))
         self.c.mem_write(0x800740, struct.pack("<I", tick))
         _, out = self.call(bytes(ram))
-        first = ("service_uart", "expire_output", "poll_usb", "service_vendor", "update_path")
+        first = ("service_uart", "expire_output", "poll_usb", "service_vendor", "update_path", "service_gamepad", "service_vibration")
         count = len(first)
         assert [e[0] for e in self.events[:count]] == [symbols[name] for name in first]
         return self.events[1:], out
@@ -131,7 +133,8 @@ def check():
             ram[off] = rng.randrange(m)
         ram[offset("app_config")] = i % 4
         ram[region("app_config", 5, 1)] = bytes(rng.randrange(m) for m in (2, 2, 2, 2, 4))
-        args = (ram, tick, rng.randrange(2), rng.randrange(2), rng.randrange(2))
+        accept = rng.choice((0, 1, 0xFFFFFFFF, 0xFFFFFFFE))
+        args = (ram, tick, rng.randrange(2), rng.randrange(2), accept)
         events, state = cycle.run_one(*args)
         calls = [event[0] for event in events]
         mode = i % 4
@@ -139,6 +142,10 @@ def check():
         assert (symbols["repeat_output"] in calls) == (mode == 0)
         if mode == 1:
             assert not state[offset("remote_seq_advanced")]
+            if accept != 1 and symbols["queue_command"] in calls:
+                # Duplicate, full and invalid never advance diagnostics.
+                assert state[offset("app_config") + 5] == ram[offset("app_config") + 5]
+                assert state[offset("sample_start"):offset("sample_start") + 4] == ram[offset("sample_start"):offset("sample_start") + 4]
         if mode == 2:
             assert symbols["uart_reply"] not in calls
     assert cycle.seen == set(STUB), set(STUB) - cycle.seen

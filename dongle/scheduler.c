@@ -31,12 +31,32 @@ static volatile Reply next_reply = {.slot = NO_SLOT};
 static volatile Reply staged_reply = {.slot = NO_SLOT};
 static volatile Reply sent_reply = {.slot = NO_SLOT};
 static u16 seq_error_streak;
+static u8 v2_queue_turn;
 u8 sequence;
 
 void init_queues(void)
 {
     queue_reset(&radio_tx_queue);
     queue_reset(&usb_reply_queue);
+    memset(pending, 0, sizeof pending);
+    next_reply = (Reply){.slot = NO_SLOT};
+    staged_reply = (Reply){.slot = NO_SLOT};
+    sent_reply = (Reply){.slot = NO_SLOT};
+    seq_error_streak = 0;
+    v2_queue_turn = 0;
+    sequence = 0;
+}
+
+/* Called with interrupts disabled. An ACK for the previous payload must
+ * never retire the command which just took its place at the queue head. */
+void invalidate_queued_reply(void)
+{
+    if (next_reply.kind == REPLY_QUEUED)
+        next_reply.kind = REPLY_NONE;
+    if (staged_reply.kind == REPLY_QUEUED)
+        staged_reply.kind = REPLY_NONE;
+    if (sent_reply.kind == REPLY_QUEUED)
+        sent_reply.kind = REPLY_NONE;
 }
 
 static void expire_pending(void)
@@ -121,11 +141,22 @@ void schedule_response(void)
      * are. Keep it out until both describe the same reply. */
     u8 irq = irq_disable();
     Command *cmd = queue_front(&radio_tx_queue);
+    if (vibration_v2 && vibration_ready && clock_time_exceed(vibration_started, V2_WINDOW_US))
+        vibration_ready = 0;
     if (slot != NO_SLOT) {
         Pending *item = &pending[slot];
         next_reply = (Reply){.kind = REPLY_TIMED, .slot = slot, .token = item->token};
         prepare_reply(item->data.bytes, item->length);
+    } else if (vibration_v2 && vibration_ready && (!cmd || !v2_queue_turn)) {
+        /* A host can replace V2 continuously. Reserve every other ordinary
+         * selection for a waiting control command. Timed stream packets
+         * keep their existing deadline priority. */
+        v2_queue_turn = cmd != NULL;
+        next_reply = (Reply){.kind = REPLY_VIBRATION, .slot = NO_SLOT,
+                             .token = vibration_generation};
+        prepare_reply(vibration_packet.bytes, vibration_length);
     } else if (cmd) {
+        v2_queue_turn = 0;
         select_response(REPLY_QUEUED);
         prepare_reply(cmd->data, cmd->length);
     } else if (vibration_ready) {
@@ -167,6 +198,11 @@ _attribute_ram_code_sec_ void commit_response(void)
             reply.kind = REPLY_NONE;
             reply.slot = NO_SLOT;
         }
+    } else if (reply.kind == REPLY_VIBRATION && vibration_v2) {
+        if (vibration_ready && reply.token == vibration_generation)
+            --vibration_ready;
+        if (next_reply.kind == REPLY_VIBRATION && next_reply.token == reply.token)
+            next_reply = (Reply){.kind = REPLY_NONE, .slot = NO_SLOT};
     } else
         next_reply = (Reply){.kind = REPLY_NONE, .slot = NO_SLOT};
     sent_reply = reply;

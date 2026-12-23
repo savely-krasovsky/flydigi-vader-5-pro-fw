@@ -37,6 +37,17 @@ void queue_pop(Queue *q)
     ++q->out;
 }
 
+void queue_remove_at(Queue *q, u8 position)
+{
+    u8 count = queue_size(q);
+    if (position >= count)
+        return;
+    for (u8 i = position; i + 1 < count; ++i) {
+        memcpy(queue_slot(q, q->out + i), queue_slot(q, q->out + i + 1), q->stride);
+    }
+    --q->in;
+}
+
 void *queue_front(const Queue *q)
 {
     if (q->in == q->out)
@@ -47,23 +58,24 @@ void *queue_front(const Queue *q)
 int queue_command(Queue *q, const u8 *p, int n)
 {
     Command msg;
-    if ((unsigned)n > sizeof msg.data)
-        return 0;
+    if ((unsigned)n > sizeof msg.data || n + offsetof(Command, data) > q->stride)
+        return QUEUE_COMMAND_INVALID;
     msg.length = n;
     msg.repeats = COMMAND_REPEATS;
     memcpy(msg.data, p, n);
 
-#ifdef F5_CONTROLLER
+    /* A radio ACK can retire the head while a USB/UART command is being
+     * queued. Compare and publish the complete record under IRQ exclusion
+     * on both chips. The transport retry count is not part of its identity. */
     u8 irq = irq_disable();
-#endif
-    /* The stock comparison includes the header in n, so it ignores
-     * the last two payload bytes of a full report. */
     const Command *first = queue_front(q);
-    int changed = !first || memcmp(first, &msg, n) != 0;
-    if (changed)
-        queue_push(q, &msg, n + (int)offsetof(Command, data));
-#ifdef F5_CONTROLLER
+    int result;
+    if (first && first->length == n && memcmp(first->data, msg.data, n) == 0)
+        result = QUEUE_COMMAND_DUPLICATE;
+    else if (queue_push(q, &msg, n + (int)offsetof(Command, data)) == 0)
+        result = QUEUE_COMMAND_QUEUED;
+    else
+        result = QUEUE_COMMAND_FULL;
     irq_restore(irq);
-#endif
-    return changed;
+    return result;
 }

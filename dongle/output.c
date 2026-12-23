@@ -1,6 +1,7 @@
 /* Reports from the USB host on their way to the controller. */
 #include <string.h>
 #include "timer.h"
+#include "irq.h"
 #include "gpio.h"
 #include "settings.h"
 #include "parse.h"
@@ -24,6 +25,8 @@ typedef enum {
 static ReconnectState reconnect_state;
 OutputBuffer output_data, vibration_packet;
 u8 output_frame_length, vibration_ready, vibration_length;
+u8 vibration_v2, vibration_generation;
+u32 vibration_started;
 
 /* Select the USB OUT format after inspecting the two prefix bytes. */
 typedef union {
@@ -36,6 +39,41 @@ typedef union {
 STATIC_ASSERT(host_frame_size, sizeof(HostFrame) == 36);
 enum { MIN_HOST_FRAME = offsetof(Report, command) + 1 };
 static HostFrame host_frame;
+
+void reset_output(void)
+{
+    output_frame_length = 0;
+    vibration_ready = 0;
+    vibration_length = 0;
+    vibration_v2 = 0;
+    ++vibration_generation;
+    reconnect_state = RECONNECT_IDLE;
+}
+
+void cancel_v2_output(void)
+{
+    u8 irq = irq_disable();
+    if (vibration_v2) {
+        vibration_ready = 0;
+        vibration_v2 = 0;
+        ++vibration_generation;
+    }
+    irq_restore(irq);
+}
+
+void stop_v2_output(void)
+{
+    u8 irq = irq_disable();
+    if (vibration_v2 &&
+        (vibration_packet.bytes[4] || vibration_packet.bytes[5] ||
+         vibration_packet.bytes[6] || vibration_packet.bytes[7])) {
+        memset(vibration_packet.bytes + 4, 0, 4);
+        ++vibration_generation;
+        vibration_ready = V2_RETRIES;
+        vibration_started = clock_time();
+    }
+    irq_restore(irq);
+}
 
 static void reconnect(void)
 {
@@ -75,6 +113,7 @@ static void handle_rumble(void)
             reconnect();
             return;
         }
+        cancel_v2_output();
         result = rumble(motors->low_frequency, motors->high_frequency, 0, 0, 0);
     }
     queue_output(result);
@@ -113,12 +152,21 @@ void handle_output(const u8 *src, u32 len)
                     receiver_config.packet_counts = PACKET_COUNTS_OFF;
             }
             memcpy(output_data.bytes, host_frame.bytes, n);
+            memset(output_data.bytes + n, 0, RF_TRAILER_SIZE);
             output_frame_length = n + RF_TRAILER_SIZE;
             if (cmd == CMD_VIBRATION) {
                 if (output_frame_length <= MAX_OUTPUT_LENGTH) {
+                    bool v2 = n >= 8 && host_frame.bytes[3] == 6;
+                    if (v2)
+                        cancel_legacy_rumble();
+                    u8 irq = irq_disable();
                     memcpy(vibration_packet.bytes, output_data.bytes, output_frame_length);
                     vibration_length = output_frame_length;
-                    vibration_ready = 1;
+                    ++vibration_generation;
+                    vibration_v2 = v2;
+                    vibration_ready = v2 ? V2_RETRIES : 1;
+                    vibration_started = clock_time();
+                    irq_restore(irq);
                 }
             } else if (cmd == CMD_HAPTIC_STREAM) {
                 save_pending(output_data.bytes, output_frame_length);

@@ -41,6 +41,22 @@ EF_MODULES := easyflash ef_env ef_utils
 MODULES := $(basename $(SOURCES)) $(addprefix spl/,$(SPL_MODULES)) \
            $(addprefix easyflash/,$(EF_MODULES))
 OBJECTS := $(addprefix $(OUT)/,$(MODULES:=.o))
+# Custom lighting requires an explicit build flag.
+DYNAMIC_LIGHTING ?= 0
+ifeq ($(filter 1 yes true,$(DYNAMIC_LIGHTING)),)
+else
+CFLAGS += -DF5_DYNAMIC_LIGHTING=1 -I../prototype/lighting
+OBJECTS += $(OUT)/dynamic_lighting/lighting.o
+endif
+# Rebuild when changing features in the same OUT directory, including
+# when returning to the default image after an experimental build.
+FEATURES := $(OUT)/features
+$(FEATURES): FORCE
+	@mkdir -p $(@D)
+	@echo "lighting=$(DYNAMIC_LIGHTING) timing=$(PASS_TIMING)" > $@.tmp
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
+$(OBJECTS): $(FEATURES)
+.DEFAULT_GOAL := all
 ELF := $(OUT)/main.elf
 BIN := $(OUT)/main.bin
 
@@ -82,6 +98,12 @@ WARNINGS := -Wextra -Wmissing-prototypes -Wno-unused-parameter -Werror
 $(OUT)/%.o: %.c Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(WARNINGS) -MMD -MP -c $< -o $@
+
+$(OUT)/dynamic_lighting/lighting.o: ../prototype/lighting/lighting.c Makefile | $(OUT)/dynamic_lighting
+	$(CC) $(CFLAGS) $(WARNINGS) -MMD -MP -c $< -o $@
+
+$(OUT)/dynamic_lighting:
+	@mkdir -p $@
 
 $(OUT)/%.o: %.S Makefile
 	@mkdir -p $(@D)
@@ -134,6 +156,7 @@ $(NATIVE)/test_system_policy: control/state_select.c control/sleep_policy.c
 $(NATIVE)/test_connection_mode: system/connection_mode.c
 $(NATIVE)/test_display: display/icons.c display/policy.c
 $(NATIVE)/test_profile_upload: protocol/profile_upload.c
+$(NATIVE)/test_haptic_config: system/haptic_config.c haptics/source_policy.c
 $(NATIVE)/test_queue: protocol/queue.c
 $(NATIVE)/test_reports: protocol/reports.c protocol/companion.c protocol/input_snapshot.c \
                         protocol/keyboard.c
@@ -145,7 +168,7 @@ $(NATIVE)/test_radio_commands: protocol/radio_commands.c system/change_queue.c
 $(NATIVE)/test_trigger_player: haptics/player.c haptics/waveforms.c
 $(NATIVE)/test_injection: protocol/injection.c system/change_queue.c
 $(NATIVE)/test_indication: display/indication.c display/policy.c display/dock_state.c
-MAPPING_ALONE := $(wildcard mapping/*.c) profile/defaults.c profile/convert.c profile/cache.c \
+MAPPING_ALONE := $(wildcard mapping/*.c) haptics/source_policy.c profile/defaults.c profile/convert.c profile/cache.c \
                  tests/native/trace.c
 $(NATIVE)/test_mapping $(NATIVE)/test_xmul $(NATIVE)/test_convert: $(MAPPING_ALONE)
 $(NATIVE)/test_mapping_frame $(NATIVE)/test_mapping_load $(NATIVE)/test_engine_stages: $(MAPPING_ALONE)
@@ -175,6 +198,8 @@ $(NATIVE)/test_usb_image: usb/image.c usb/regions.c tests/native/usb_board.c
 $(NATIVE)/test_usb_requests: override HOSTFLAGS += -Wl,--wrap=hid_data_setup
 $(NATIVE)/test_usb_requests: usb/control.c usb/standard.c usb/io.c usb/hid.c usb/reports.c usb/features.c \
                              usb/descriptors.c usb/image.c usb/regions.c tests/native/usb_board.c
+$(NATIVE)/test_dynamic_lighting: system/dynamic_lighting.c ../prototype/lighting/lighting.c
+$(NATIVE)/test_dynamic_lighting: override HOSTFLAGS += -DF5_DYNAMIC_LIGHTING=1 -I../prototype/lighting
 $(NATIVE)/test_%: tests/native/test_%.c FORCE
 	@mkdir -p $(@D)
 	@$(HOSTCC) $(HOSTFLAGS) -I. $(filter %.c,$^) -lm -o $@
@@ -188,7 +213,7 @@ native: $(NATIVE_TESTS)
 # the Arm toolchain.
 CLANG_TIDY ?= clang-tidy
 LINTED := $(filter %.c,$(SOURCES))
-TIDY_FLAGS = --target=arm-none-eabi $(CPU) -std=gnu11 -fshort-enums -Wall -Wextra \
+TIDY_FLAGS = $(filter -DF5_DYNAMIC_LIGHTING=1,$(CFLAGS)) --target=arm-none-eabi $(CPU) -std=gnu11 -fshort-enums -Wall -Wextra \
              -Wno-unused-parameter -I. -Idriver/spl -Istorage -DSTM32F10X_XL -DUSE_STDPERIPH_DRIVER \
              -isystem $(SPL)/inc -isystem $(CMSIS)/CoreSupport \
              -isystem $(CMSIS)/DeviceSupport/ST/STM32F10x -isystem $(EF_DIR)/inc \

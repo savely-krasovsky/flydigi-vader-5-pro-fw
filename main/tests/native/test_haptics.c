@@ -4,6 +4,7 @@
 #include "base/clock.h"
 #include "base/motors.h"
 #include "haptics/channels.h"
+#include "haptics/source_policy.h"
 #include "haptics/grips.h"
 #include "haptics/haptics.h"
 #include "haptics/notify.h"
@@ -273,8 +274,8 @@ static unsigned steady_duty(unsigned level)
 }
 
 /* From rest, a step for the grips' rumble levels l and r at the same travel
- * on both triggers, repeated: each trigger takes its own level, the other
- * one's when its own is 0, and 100 more for its first three steps. */
+ * on both triggers, repeated: each trigger takes its own level
+ * and 100 more for its first three steps. */
 static void expect_duty(uint8_t l, uint8_t r, uint8_t travel, unsigned steps)
 {
     const uint8_t rest[SIDES] = {0, 0}, level[SIDES] = {l, r}, at[SIDES] = {travel, travel};
@@ -283,7 +284,7 @@ static void expect_duty(uint8_t l, uint8_t r, uint8_t travel, unsigned steps)
     for (unsigned step = 0; step < steps; ++step) {
         triggers_update(level, at, out);
         for (Side side = LEFT; side < SIDES; ++side) {
-            uint8_t own = level[side] ? level[side] : level[!side];
+            uint8_t own = level[side];
             unsigned want = travel < WAVE_THRESHOLD ? 0 : steady_duty(own);
             if (want && step < 3)
                 want = want + 100 > 255 ? 255 : want + 100;
@@ -308,6 +309,82 @@ static void check_trigger_duty(void)
     }
 }
 
+static unsigned factory_v2_duty(unsigned level)
+{
+    return level ? (30 + 60 * level / 255) * 9 / 10 : 0;
+}
+
+static void check_direct_duty(void)
+{
+    const uint8_t wave[] = {0, GAIN_UNITY, 255};
+    const uint8_t rest[SIDES] = {0, 0}, full[SIDES] = {255, 255};
+    uint8_t out[SIDES][STEP_SAMPLES];
+    set_channel_mode(HAPTIC_BOTH, TRIGGER_WAVE, wave, sizeof wave);
+
+    /* Reproduces all 256 factory direct levels, each independently at zero
+     * trigger travel, with the original 30 ms nonzero startup boost. */
+    for (Side side = LEFT; side < SIDES; ++side)
+        for (unsigned level = 0; level <= 255; ++level) {
+            uint8_t levels[SIDES] = {0, 0};
+            levels[side] = level;
+            triggers_update_direct(rest, rest, true, out);
+            for (unsigned step = 0; step < 32; ++step) {
+                unsigned want = factory_v2_duty(level);
+                if (want && step < 30)
+                    want += 100;
+                triggers_update_direct(levels, rest, true, out);
+                assert(trigger_duty_now[side] == want && out[side][0] == want &&
+                       out[side][1] == want && !trigger_duty_now[1 - side]);
+            }
+            triggers_update_direct(rest, rest, true, out);
+            assert(!trigger_duty_now[LEFT] && !trigger_duty_now[RIGHT]);
+        }
+
+    /* Simultaneous, independent zero and mode-off. */
+    const uint8_t levels[SIDES] = {200, 80}, only_right[SIDES] = {0, 80};
+    for (unsigned i = 0; i < 31; i++)
+        triggers_update_direct(levels, rest, true, out);
+    assert(trigger_duty_now[LEFT] == 69 && trigger_duty_now[RIGHT] == 43);
+    triggers_update_direct(only_right, rest, true, out);
+    assert(trigger_duty_now[LEFT] == 0 && trigger_duty_now[RIGHT] == 43);
+    set_channel_mode(HAPTIC_RIGHT, TRIGGER_OFF, NULL, 0);
+    triggers_update_direct(only_right, rest, true, out);
+    assert(out[RIGHT][0] == SAMPLE_CENTER);
+    set_channel_mode(HAPTIC_BOTH, TRIGGER_WAVE, wave, sizeof wave);
+    triggers_update_direct(only_right, rest, true, out);
+    assert(trigger_duty_now[RIGHT] == 143);  /* new WAVE after OFF */
+    triggers_update_direct(rest, rest, true, out);
+
+    /* V2→BA caps remaining boost to the unchanged BA three steps.
+     * BA→V2 while already spinning does not start a new 30 ms boost. */
+    triggers_update_direct(full, rest, true, out);
+    assert(trigger_duty_now[LEFT] == 181);
+    for (unsigned i = 0; i < 3; ++i) {
+        triggers_update(full, full, out);
+        assert(trigger_duty_now[LEFT] == 217);
+    }
+    triggers_update(full, full, out);
+    assert(trigger_duty_now[LEFT] == 117);
+    triggers_update_direct(full, rest, true, out);
+    assert(trigger_duty_now[LEFT] == 81);
+    triggers_update_direct(rest, rest, true, out);
+    triggers_update(full, rest, out);  /* legacy travel gate */
+    assert(!trigger_duty_now[LEFT] && !trigger_duty_now[RIGHT]);
+    triggers_update(full, full, out);
+    assert(trigger_duty_now[LEFT] == 217);
+    triggers_update_direct(full, rest, true, out);
+    assert(trigger_duty_now[LEFT] == 181);
+    triggers_update_direct(full, rest, true, out);
+    assert(trigger_duty_now[LEFT] == 181);
+    triggers_update_direct(full, rest, true, out);
+    assert(trigger_duty_now[LEFT] == 81);  /* only remaining BA boost, no restart */
+    triggers_silence();
+    triggers_update_direct(full, rest, true, out);
+    assert(trigger_duty_now[LEFT] == 181);
+    triggers_update_direct(rest, rest, true, out);
+    puts("Factory V2 all 512 levels, 30 ms boost, exact zero, BA source transitions passed");
+}
+
 int main(void)
 {
     uint16_t size = 0;
@@ -324,6 +401,19 @@ int main(void)
     check_inactive();
     check_grip_levels();
     check_trigger_duty();
+    check_direct_duty();
+    assert(haptic_source_set(HAPTIC_SOURCE_OFF));
+    const uint8_t level[SIDES] = {255,255}, travel[SIDES] = {255,255};
+    uint8_t out[SIDES][STEP_SAMPLES];
+    triggers_update_direct(level, travel, true, out);
+    assert(out[LEFT][0] == SAMPLE_CENTER && out[RIGHT][0] == SAMPLE_CENTER);
+    controls.mapped.left = 80;
+    controls.mapped.right = 160;
+    feedback.active = true;
+    feedback.direct_triggers = true;
+    run(5, true);
+    assert(left == grip_expected(weak_points, 80) && right == grip_expected(strong_points, 160));
+    haptic_source_set(HAPTIC_SOURCE_AUTO);
     puts("Host rumble, pulses, the long cue, a missing host, the grip levels and the trigger "
          "duty passed");
     return 0;
