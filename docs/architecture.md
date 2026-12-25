@@ -2,14 +2,16 @@
 
 ## The devices
 
-The Vader 5 Pro has three processors, and this project builds the firmware of
-each. The main MCU, an MH2113 with a Cortex-M3 core, reads the sticks, buttons
-and sensors, applies the profile and drives the motors. The two Telink B80
-chips carry its reports to the PC.
+The main MCU, an MH2113 with a Cortex-M3 core, processes input, applies the
+profile and drives the motors. The two Telink B80 chips carry its reports
+to the PC. Main also talks over SPI to a JieLi BR23 companion. Main calls
+it the display board and the updater calls it SI. The SI reconstruction is
+still partial.
 
 ```mermaid
 flowchart LR
     main[Main MCU<br>main/] <-->|UART, 1.5 Mbit/s| radio[Radio chip<br>controller/]
+    main <-->|SPI| si[SI companion<br>si/]
     radio <-->|2.4 GHz| receiver[USB receiver<br>dongle/]
     receiver <-->|USB| pc[PC]
     radio <-.->|USB, with the cable in| pc
@@ -24,6 +26,7 @@ USB endpoints.
 | Directory | Contents |
 | --- | --- |
 | `main/` | The main MCU, see [its README](../main/README.md) |
+| `si/` | The PI32v2 companion, see [its README](../si/README.md) |
 | `controller/` | The radio chip inside the controller |
 | `dongle/` | The USB receiver |
 | `common/` | Code of both Telink images: USB, the update, queues, channel hopping |

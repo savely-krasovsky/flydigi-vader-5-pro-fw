@@ -1,0 +1,157 @@
+"""Bounded PI32v2 calls. The ELF and factory application never share memory."""
+
+import hashlib
+import struct
+from pathlib import Path
+
+from elftools.elf.elffile import ELFFile
+from pi32v2_emu import BREAK, OK, Core
+
+FLASH = 0x1E000C0
+DATA = 0x1E2F288
+DATA_SIZE = 0x6194
+APPLICATION_SHA = "a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c"
+RETURN = 0x1DFFFFE
+STACK = 0x2B000
+MEMCPY = 0x1127A8
+MEMCMP = 0x1127B0
+MEMSET = 0x1127B4
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def reference(path):
+    data = Path(path).read_bytes()
+    require(hashlib.sha256(data).hexdigest() == APPLICATION_SHA, "Wrong SI application")
+    return data
+
+
+class Machine:
+    """Model mask ROM and stop before every unimplemented service."""
+
+    def __init__(self, *, elf=None, app=None):
+        require((elf is None) != (app is None), "Select exactly one code provider")
+        c = self.cpu = Core()
+        c.map(0, 0x30000)
+        c.code_alias(0x2000000, 0x200000, 0)
+        self.symbols = {}
+        self.hooks = {}
+        self.visited = set()
+        self.events = []
+        self.tracing = app is not None
+        if app is not None:
+            c.map(FLASH, len(app), writable=False)
+            c.poke(FLASH, app)
+            c.poke(0, app[DATA - FLASH:DATA - FLASH + DATA_SIZE])
+        else:
+            with Path(elf).open("rb") as f:
+                image = ELFFile(f)
+                for section in image.iter_sections():
+                    if section["sh_flags"] & 2 and section["sh_size"]:
+                        addr, size = section["sh_addr"], section["sh_size"]
+                        if addr >= 0x30000:
+                            c.map(addr, size, writable=False)
+                        if section["sh_type"] != "SHT_NOBITS":
+                            c.poke(addr, section.data())
+                for symbol in image.get_section_by_name(".symtab").iter_symbols():
+                    if symbol.name and symbol["st_shndx"] != "SHN_UNDEF":
+                        self.symbols[symbol.name] = symbol["st_value"]
+        c.add_breakpoint(RETURN)
+        c.set_mmio(self.mmio)
+        self.hook(MEMCPY, self.copy)
+        self.hook(MEMCMP, self.compare)
+        self.hook(MEMSET, self.fill)
+
+    def hook(self, address, callback):
+        self.hooks[address] = callback
+        self.cpu.add_breakpoint(address)
+
+    def mmio(self, address, width, write, value):
+        raise AssertionError(f"Unexpected I/O at {address:#x} width {width} write {write}")
+
+    def copy(self, dst, src, size, _):
+        require(size <= 0x30000, "Unbounded copy")
+        if size:
+            self.cpu.poke(dst, self.cpu.peek(src, size))
+        return dst
+
+    def fill(self, dst, value, size, _):
+        require(size <= 0x30000, "Unbounded fill")
+        if size:
+            self.cpu.poke(dst, bytes([value & 255]) * size)
+        return dst
+
+    def compare(self, left, right, size, _):
+        require(size <= 0x30000, "Unbounded compare")
+        if not size:
+            return 0
+        a, b = self.cpu.peek(left, size), self.cpu.peek(right, size)
+        return next((x - y for x, y in zip(a, b) if x != y), 0)
+
+    def write(self, address, fmt, *values):
+        self.cpu.poke(address, struct.pack("<" + fmt, *values))
+
+    def read(self, address, fmt):
+        layout = struct.Struct("<" + fmt)
+        return layout.unpack(self.cpu.peek(address, layout.size))
+
+    def record(self, traced):
+        n, rows = traced
+        self.visited.update(rows[0:n * 20:20])
+        return n
+
+    def coverage(self):
+        # RAM code is stored at the tail of the application. Do not count
+        # aliases, calls handled by Python, inline tables or whole functions.
+        offsets = set()
+        for pc in self.visited:
+            if FLASH <= pc < DATA:
+                file_offset = pc - FLASH
+            elif 0 <= pc < DATA_SIZE:
+                file_offset = DATA - FLASH + pc
+            else:
+                raise AssertionError(f"Executed outside the application at {pc:#x}")
+            kind, size = self.cpu.decode(pc)
+            require(kind and size, f"Cannot decode executed instruction at {pc:#x}")
+            offsets.update(range(file_offset, file_offset + size))
+        return offsets
+
+    def call(self, function, *args, budget=5000):
+        c = self.cpu
+        start = self.symbols[function] if isinstance(function, str) else function
+        c.pc = start
+        c.set_reg("sp", STACK)
+        c.set_reg("rets", RETURN)
+        for i, value in enumerate(args):
+            c.set_reg(i, value)
+        self.events.clear()
+        self.terminated = False
+        while c.pc != RETURN and not self.terminated:
+            require(budget > 0, f"Execution budget exhausted at {c.pc:#x}")
+            n = min(1024, budget)
+            ran = self.record(c.run_raw_trace(n)) if self.tracing else c.run(n)
+            budget -= ran
+            if c.mmio_error:
+                raise c.mmio_error
+            if self.terminated:
+                c.set_limit(0)
+                spin = c.pc
+                require(c.status == OK and c.step() == 1 and c.pc == spin,
+                        "Expected the reset wait loop")
+                break
+            if c.status == OK:
+                require(ran > 0, f"Execution stalled at {c.pc:#x}")
+                continue
+            require(c.status == BREAK, f"{start:#x} stopped at {c.pc:#x}: {c.error}")
+            if c.pc == RETURN:
+                break
+            result = self.hooks[c.pc](*c.r[:4])
+            if result is not None:
+                c.set_reg(0, result)
+            c.pc = c.get_reg("rets")
+        if not self.terminated:
+            require(c.get_reg("sp") == STACK, f"Stack imbalance calling {start:#x}")
+        return c.get_reg(0)

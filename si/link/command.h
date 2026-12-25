@@ -1,0 +1,10 @@
+#ifndef SI_COMMAND_H
+#define SI_COMMAND_H
+
+#include "base/wire.h"
+
+/* Receive one complete SPI transfer from Main. An invalid packet leaves
+ * the reply buffer untouched. */
+void command_receive(const Frame *frame, unsigned length);
+
+#endif

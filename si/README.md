@@ -39,6 +39,38 @@ to `audit`.
 | UFW | 355104 | `4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53` |
 | Application | 217948 | `a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c` |
 
+## Build and test the recovered code
+
+```sh
+make -C si
+make -C si check
+make -C si check-main
+make -C si diff
+```
+
+The default target builds `si/out/component.elf` entirely from source,
+without the factory files, research experiments or SDK. It places code at
+a separate address for testing. [imports.ld](reconstruction/imports.ld)
+lists the remaining services, mask ROM and shared memory. No code is
+supplied for the services. [ram.h](reconstruction/ram.h) checks offsets
+in the partial task and board state layouts.
+
+The [link](link/) accepts all seven requests from
+[Main](../main/display/board_client.c). See [the protocol](../docs/protocol.md#main-and-si)
+for the fields and reset path. The component tests use
+[pi32v2-emu](https://github.com/pskillen/pi32v2-emu). The second test
+also needs the [Main build tools](../main/README.md) and runs the linked
+ARM client. It covers both uploads, version, selection, pairing, display,
+exchange and polling. Install the repository's formatting tools with
+`make venv` at the root for `make -C si format-check`.
+
+Only `diff` needs the reference for these tests. It compares the PI32v2
+implementations in separate memories with identical initial conditions.
+The harness models I/O, flash records, task messages, animation selection,
+reset and upload callbacks. A match covers the observed state and ordered
+calls for those cases. It says nothing about interrupt timing, the code
+behind a modelled call or the number of source bytes recovered.
+
 ## Published experiments
 
 [AltMugen's PASS262 notes](research/PASS262.md) describe the external

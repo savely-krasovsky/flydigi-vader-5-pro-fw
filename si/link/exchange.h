@@ -1,0 +1,9 @@
+#ifndef SI_EXCHANGE_H
+#define SI_EXCHANGE_H
+
+#include "link/frame.h"
+
+void exchange_receive(const Frame *frame);
+FrameResult exchange_report(void);
+
+#endif
