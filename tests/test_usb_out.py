@@ -41,7 +41,7 @@ class Poll(Routine):
         return self.reports
 
 
-def receive():
+def test_receive():
     poll = Poll()
     count = 0
     for endpoint, size in product((5, 6), (0, 8, 32, 33, 64, 65, 255)):
@@ -51,7 +51,7 @@ def receive():
     print(f"{TARGET} USB OUT: {count} packet sizes around the {BUFFER}-byte buffer passed")
 
 
-def handle():
+def test_handle():
     """Reports beyond the frame leave RAM untouched, whatever their prefix."""
     vm = Routine(firmware(), symbols["handle_output"])
     vm.c.mem_map(IO, 0x2000, u.UC_PROT_READ | u.UC_PROT_WRITE)
@@ -70,8 +70,3 @@ def handle():
         assert state == ram[:len(state)], (prefix, size)
         count += 1
     print(f"{TARGET} USB OUT: {count} oversized reports left RAM unchanged")
-
-
-if __name__ == "__main__":
-    receive()
-    handle()

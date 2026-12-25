@@ -39,7 +39,7 @@ class ImageCheck(Routine):
         return self.result, self.reads
 
 
-def check():
+def test_image_crc():
     image = firmware()
     vm = ImageCheck(image, symbols["check_image_crc"])
 
@@ -77,7 +77,3 @@ def check():
     bad[len(image) // 2] ^= 1
     assert compare(bytes(bad), 0, 0xFFFFFFFF)[0] == 1
     print("CRC: firmware copy with one changed bit rejected")
-
-
-if __name__ == "__main__":
-    check()

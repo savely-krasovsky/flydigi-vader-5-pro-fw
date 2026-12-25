@@ -60,10 +60,10 @@ if ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null
     optional "Python 3.11 or later: $PYTHON" "Install it, or pass PYTHON=. make verify and the check targets need it."
 else
     ok "$("$PYTHON" --version 2>&1): $PYTHON"
-    if "$PYTHON" -c 'import capstone, unicorn' 2>/dev/null; then
-        ok "capstone and unicorn"
+    if "$PYTHON" -c 'import capstone, pytest, unicorn' 2>/dev/null; then
+        ok "capstone, pytest and unicorn"
     else
-        optional "capstone and unicorn" "Run make venv. The check targets need them."
+        optional "capstone, pytest and unicorn" "Run make venv. The check targets need them."
     fi
 fi
 if "$CLANG_TIDY" --version >/dev/null 2>&1; then

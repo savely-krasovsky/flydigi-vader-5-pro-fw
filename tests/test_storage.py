@@ -4,6 +4,9 @@ Capture the ordered SDK calls. No device handles, flash driver or filesystem wri
 
 import struct
 
+import pytest
+
+from match import TARGET
 from tc32 import END, Routine, firmware, symbols
 
 from unicorn.arm_const import (
@@ -17,6 +20,9 @@ from unicorn.arm_const import (
     UC_ARM_REG_R11,
     UC_ARM_REG_SP,
 )
+
+if TARGET != "controller":
+    pytest.skip("tests the controller's image", allow_module_level=True)
 
 BASE = 0x1A000
 BUF = 0x840200
@@ -130,8 +136,3 @@ def test_append():
                     assert sum(ev[0] == "write" for ev in events) == errors + 1
                 total += 1
     print("append_record:", total, "cases, including wrap, retry and refusal above 64 bytes")
-
-
-if __name__ == "__main__":
-    test_load()
-    test_append()

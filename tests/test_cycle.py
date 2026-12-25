@@ -5,6 +5,9 @@ intercepted in Unicorn. No clock, device or radio access. byte_sum executes norm
 import random
 import struct
 
+import pytest
+
+from match import TARGET
 from tc32 import Routine, firmware, offset, region, symbols, u
 
 from unicorn.arm_const import (
@@ -15,6 +18,9 @@ from unicorn.arm_const import (
     UC_ARM_REG_R2,
     UC_ARM_REG_R3,
 )
+
+if TARGET != "controller":
+    pytest.skip("tests the controller's image", allow_module_level=True)
 
 # Boundary addresses with their argument counts. All other code must be decodable.
 STUB = {
@@ -107,7 +113,7 @@ class Cycle(Routine):
         return self.events[1:], out
 
 
-def check():
+def test_cycle():
     rng = random.Random(0x4A74)
     cycle = Cycle(firmware())
     for i in range(1536):
@@ -149,7 +155,3 @@ def check():
             assert symbols["uart_reply"] not in calls
     assert cycle.seen == set(STUB), set(STUB) - cycle.seen
     print(f"run_cycle: 1536 states, messages and {len(STUB)} boundary calls covered")
-
-
-if __name__ == "__main__":
-    check()

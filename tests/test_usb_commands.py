@@ -6,6 +6,7 @@ The TC32 model records radio stop and delay calls without driving peripherals.
 from itertools import product
 from struct import pack_into
 
+import pytest
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1
 
 from match import TARGET
@@ -51,7 +52,12 @@ def assert_reply(writes, expected):
     assert [v for addr, _, v in writes if addr == EP3_CTRL] == ([1] if expected else [])
 
 
-def desktop():
+@pytest.fixture
+def linked():
+    return Output(firmware())
+
+
+def test_desktop():
     """One EP2 report per tick, starting at the first pending slot after the last success."""
     linked = Routine(firmware(), symbols["desktop_timer"])
     linked.c.mem_map(IO, 0x2000, u.UC_PROT_READ | u.UC_PROT_WRITE)
@@ -91,7 +97,7 @@ def desktop():
     print(f"{TARGET} desktop: {count} EP2 priority, mask, wheel and busy cases passed")
 
 
-def version(linked):
+def test_version(linked):
     if TARGET == "dongle":
         from test_receiver import Trace, initial
         trace = Trace()
@@ -117,7 +123,7 @@ def version(linked):
     print(f"{TARGET} E0: device, version, checksum, padding and busy EP3 matched")
 
 
-def tone(linked):
+def test_tone(linked):
     count = 0
     # Start in idle, waiting for start, running or waiting for restart.
     for phase, op, power, busy in product(range(4), (0, 1, 2, 3, 4, 255), (0, 63, 64, 255), (0, 1)):
@@ -150,10 +156,3 @@ def tone(linked):
         assert_reply(writes, b"" if busy else reply)
         count += 1
     print(f"{TARGET} F3: {count} matching requests, tone state, delays and EP3 replies")
-
-
-if __name__ == "__main__":
-    desktop()
-    linked = Output(firmware())
-    version(linked)
-    tone(linked)

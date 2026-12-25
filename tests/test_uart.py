@@ -2,10 +2,14 @@
 
 from struct import pack
 
+import pytest
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
 
 from match import TARGET
 from tc32 import IO, RAM, Routine, firmware, initial_ram, offset, symbols, u
+
+if TARGET != "controller":
+    pytest.skip("tests the controller's image", allow_module_level=True)
 
 TICKS_PER_US = 16
 # 32 bytes of ten bits at 1.5 Mbit/s, and the pause the main MCU frames on.
@@ -40,7 +44,7 @@ def report(i):
     return bytes([0x5A, 0xA5, i]) + bytes([i] * 29)
 
 
-def check():
+def test_uart():
     reply, service = Uart("uart_reply"), Uart("service_uart")
 
     def send(ram, us, i):
@@ -76,7 +80,3 @@ def check():
         assert service.at(ram, t + 1002) == []
         assert service.at(ram, t + 1002 + slot) == [report(3)]
     print(f"{TARGET} UART: reports leave in order, one per slot, across clock wraparound")
-
-
-if __name__ == "__main__":
-    check()

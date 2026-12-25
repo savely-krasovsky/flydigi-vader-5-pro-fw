@@ -3,13 +3,18 @@
 from itertools import product
 from random import Random
 
+import pytest
+
+from match import TARGET
 from tc32 import RAM, Routine, firmware, initial_ram, offset, region, symbols
 
+if TARGET != "controller":
+    pytest.skip("tests the controller's image", allow_module_level=True)
 
 CACHE = {"ee": "ee_cache", "ef": "dinput_cache"}
 
 
-def check():
+def test_selector():
     selector = Routine(firmware(), symbols["select_report"])
     stage = Routine(firmware(), symbols["stage_ee"])
     rng = Random(1048)
@@ -36,7 +41,3 @@ def check():
             assert state == ram[:len(state)]
             count += 1
     print(f"selector: {count} EE/EF choices, refresh decisions and desktop masks passed")
-
-
-if __name__ == "__main__":
-    check()

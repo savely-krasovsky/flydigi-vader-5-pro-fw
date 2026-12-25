@@ -26,7 +26,7 @@ class Setup(Routine):
         return writes, state, self.c.mem_read(IO, 0x2000)
 
 
-def check():
+def test_radio_setup():
     linked = Setup(firmware())
     for initial, tick in ((0, 0), (0x55, 1), (0xAA, 0xFFFFFFFE), (0xFF, 0xFFFFFFFF)):
         result = linked.run(initial, tick)
@@ -50,7 +50,3 @@ def check():
             assert io[0x408:0x40D] == bytes.fromhex("71 56 34 12 78")
             assert io[0x407] & 0x3F == 1 and io[0xF15] & 7 == 0
     print(f"{TARGET} radio setup: register widths, timing, power state and RX DMA matched")
-
-
-if __name__ == "__main__":
-    check()

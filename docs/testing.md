@@ -9,7 +9,7 @@ factory files. `make venv` installs the packages, and `make help` lists the targ
 | `make -j4 check-all` | All three images |
 | `make check-main` | The main MCU |
 | `make -j4 check-both` | Both Telink images, and the link between them |
-| `make test T=update TARGET=dongle` | One test file on one Telink image |
+| `make test T=update TARGET=dongle` | One test file on one Telink image; `K=reply` picks its tests by name |
 | `make diff-main` | The main MCU [against the factory image](#against-the-factory-image) |
 | `make lint-both lint-main` | clang-tidy; for `main/` also the [layers](../main/README.md#layers) and GCC's analyzer |
 | `make format-check` | Formatting |
@@ -23,9 +23,11 @@ TC32 is Telink's own instruction set, close to Thumb-1.
 the image's RAM and the peripheral registers as plain memory. Calls that would reach
 a peripheral are intercepted and recorded or answered by the test.
 
-The first lines of each file in [tests/](../tests) say what it covers. A new test has
-to go into the list in [tests/check.py](../tests/check.py), or `check-both` does not
-run it.
+The first lines of each file in [tests/](../tests) say what it covers.
+[pytest](https://docs.pytest.org/) runs every `test_*` function of every `test_*.py`
+there, each on its own emulator, so a new one needs no list. A file that tests one of
+the two images skips itself on the other and says so. `test_link.py` runs the two
+images against each other and waits for both: `check-both` runs it last.
 
 ## The main MCU
 

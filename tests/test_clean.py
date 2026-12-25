@@ -56,7 +56,7 @@ def clean_build(app):
     print(f"{TARGET} clean build reproduced {len(order)} link inputs and the firmware image")
 
 
-if __name__ == "__main__":
+def test_clean_build():
     scratch = ROOT / "work"
     scratch.mkdir(exist_ok=True)
     with TemporaryDirectory(prefix="f5-", dir=scratch) as work:

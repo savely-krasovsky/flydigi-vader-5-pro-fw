@@ -114,7 +114,7 @@ help:
 	@echo "  make diff-main ACCEPT=DV-1  Record what differs under that entry of divergences.toml"
 	@echo "  make -j4 check-both    Test both Telink images, then the link between them"
 	@echo "  make check-controller  Run every test on one image; check-dongle is the other"
-	@echo "  make test T=update     Run tests/test_update.py alone on TARGET"
+	@echo "  make test T=update     Run tests/test_update.py alone on TARGET; K=reply picks tests by name"
 	@echo "Source"
 	@echo "  make format            Rewrite the C sources with clang-format"
 	@echo "  make format-check      Fail if clang-format would change a source"
@@ -176,21 +176,25 @@ both: controller dongle
 controller dongle:
 	$(MAKE) TARGET=$@ all
 
-verify: both
-	F5_TARGET=controller OUT="$(OUT)" $(PYTHON) -B tests/test_image.py
-	F5_TARGET=dongle OUT="$(OUT)" $(PYTHON) -B tests/test_image.py
+# The tests read the image to test from F5_TARGET and OUT.
+PYTEST = F5_TARGET=$(1) OUT="$(OUT)" $(PYTHON) -B -m pytest
 
+verify: both
+	$(call PYTEST,controller) tests/test_image.py
+	$(call PYTEST,dongle) tests/test_image.py
+
+# test_link.py runs the two images against each other, so it waits for both.
 check-both: check-controller check-dongle
-	F5_TARGET=dongle OUT="$(OUT)" $(PYTHON) -B tests/test_link.py
+	$(call PYTEST,dongle) tests/test_link.py
 
 check-controller check-dongle:
 	$(MAKE) TARGET=$(@:check-%=%) check
 
 check: all
-	F5_TARGET=$(TARGET) OUT="$(OUT)" $(PYTHON) -B tests/check.py
+	$(call PYTEST,$(TARGET)) tests --ignore=tests/test_link.py
 
-# One test file on its own. Most run on either image; test_link.py needs both
-# built and TARGET=dongle.
+# One test file on its own, or the tests in it that K names. Most run on
+# either image; test_link.py needs both built and TARGET=dongle.
 TESTS := $(patsubst tests/test_%.py,%,$(wildcard tests/test_*.py))
 ifneq ($(filter test,$(MAKECMDGOALS)),)
 ifeq ($(filter $(T),$(TESTS)),)
@@ -198,7 +202,7 @@ $(error Name a test, as in "make test T=update TARGET=dongle". The tests are: $(
 endif
 endif
 test: all
-	F5_TARGET=$(TARGET) OUT="$(OUT)" $(PYTHON) -B tests/test_$(T).py
+	$(call PYTEST,$(TARGET)) tests/test_$(T).py $(if $(K),-k "$(K)")
 
 FORMATTED := $(wildcard common/*.[ch] controller/*.[ch] dongle/*.[ch] tools/*.c main/*/*.[ch] \
                       main/tests/*/*.[ch])

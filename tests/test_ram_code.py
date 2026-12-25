@@ -93,7 +93,7 @@ def disassemble():
     return where, calls
 
 
-def check():
+def test_ram_code():
     where, calls = disassemble()
     assert where[ROOT] == ".ram_code", where[ROOT]
     marked = marked_for_ram()
@@ -122,7 +122,3 @@ def check():
     assert not stale, ("listed crossings no longer exist", stale)
     print(f"{TARGET} RAM code: {len(marked.keys() & where.keys())} marked functions in place, "
           f"{len(seen)} reachable from {ROOT}, {len(crossings)} listed calls into flash")
-
-
-if __name__ == "__main__":
-    check()

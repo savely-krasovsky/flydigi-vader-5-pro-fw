@@ -3,8 +3,13 @@
 import random
 import struct
 
+import pytest
+
+from match import TARGET
 from tc32 import RAM, Routine, firmware, initial_ram, offset, region, symbols, u
 
+if TARGET != "controller":
+    pytest.skip("tests the controller's image", allow_module_level=True)
 
 class UsbCall(Routine):
     def __init__(self, raw, addr):
@@ -39,7 +44,7 @@ def input_message(ram, buttons=0, flags=1, kind=16, corrupt=False):
     return b
 
 
-def cached_release(raw):
+def test_cached_release(raw):
     parser = UsbCall(raw, symbols["parse_input"])
     want_down = bytes([0, 20, 0, 16]) + bytes(16)
     want_up = bytes([0, 20]) + bytes(18)
@@ -116,7 +121,7 @@ def cached_release(raw):
     print("non-direct path staged the report without using the EP1 cache")
 
 
-def short_gamepad(raw):
+def test_short_gamepad(raw):
     parser = UsbCall(raw, symbols["parse_input"])
     service = UsbCall(raw, symbols["service_gamepad"])
     ram = initial()
@@ -140,7 +145,7 @@ def short_gamepad(raw):
     print("short XInput reports: busy retry and immediate repeated reports passed")
 
 
-def direct_paths(raw):
+def test_direct_paths(raw):
     parser = UsbCall(raw, symbols["parse_input"])
     timer = UsbCall(raw, symbols["desktop_timer"])
     ram = initial()
@@ -177,7 +182,7 @@ def direct_paths(raw):
     print("desktop: EP2 busy retry, keyboard timeout boundary, explicit release and mouse passed")
 
 
-def radio_queue(raw):
+def test_radio_queue(raw):
     """Force five UART messages to arrive before the first radio command is retired."""
     parser = UsbCall(raw, symbols["parse_input"])
     tx = UsbCall(raw, symbols["service_tx"])
@@ -217,7 +222,7 @@ def radio_queue(raw):
     print("radio queue: gamepad reports bypass it, five pending axis commands stage in order")
 
 
-def input_transitions(raw):
+def test_input_transitions(raw):
     rng = random.Random(0x1048)
     parser = UsbCall(raw, symbols["parse_input"])
     timer = UsbCall(raw, symbols["desktop_timer"])
@@ -243,7 +248,7 @@ def input_transitions(raw):
     print("UART to USB: 576 transitions, checksum handling and endpoint routing passed")
 
 
-def score_channels():
+def test_score_channels():
     scorer = Routine(firmware(), symbols["score_channels"])
     for index in range(10):
         for score in [0, 1, 159, 160, 161, 65535]:
@@ -263,13 +268,3 @@ def score_channels():
                 if trial:
                     assert ram[region("rolling_misses", 20)] == bytes(20)
     print("channel scores: 120 passes across all ten indices and six totals")
-
-
-if __name__ == "__main__":
-    image = firmware()
-    cached_release(image)
-    short_gamepad(image)
-    direct_paths(image)
-    radio_queue(image)
-    input_transitions(image)
-    score_channels()

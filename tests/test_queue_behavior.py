@@ -7,6 +7,8 @@ dropped bytes. Command queues hold eight records and reject the ninth.
 from struct import pack, unpack_from
 from ctypes import c_int32
 
+import pytest
+
 from match import TARGET
 from tc32 import IO, RAM, Routine, firmware, initial_ram, symbols, u
 
@@ -50,7 +52,12 @@ class Runner:
         return vm.result, data
 
 
-def vendor(run):
+@pytest.fixture
+def run():
+    return Runner(firmware())
+
+
+def test_vendor(run):
     start = symbols["usb_ep0_rx_buffer"] - RAM
     info = symbols["device_info"] - RAM
     expected = bytes.fromhex("05 01 08 00 04 03 02 01 78 56 34 12") + bytes(52)
@@ -86,7 +93,7 @@ def vendor(run):
     assert indices(ram, "usb_tx_queue") == (2, 1)
 
 
-def commands(run):
+def test_commands(run):
     q = symbols[COMMANDS]
     ram = initial_ram()
     assert unpack_from("<IH", ram, q - RAM) == (39, 8)
@@ -146,11 +153,3 @@ def commands(run):
     assert run.call(ram, "queue_size", q)[0] == 1
     run.call(ram, "queue_pop", q)
     assert indices(ram, COMMANDS) == (0, 0)
-
-
-if __name__ == "__main__":
-    raw = firmware()
-    runner = Runner(raw)
-    vendor(runner)
-    commands(runner)
-    print(f"{TARGET}: EP4 retry, pending reply, queue capacity, wrap and duplicate rules passed")

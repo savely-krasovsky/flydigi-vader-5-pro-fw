@@ -8,14 +8,19 @@ There is no timing model, radio access or asynchronous DMA in this test.
 from itertools import product
 from struct import pack, pack_into, unpack_from
 
+import pytest
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1
 
 from match import BUILD, NAMES, TARGET
 from tc32 import IO, RAM, Routine, firmware, initial_ram, offset, symbol_addresses, symbols, u
+
 from test_tx import DMA3_ADDR, EE, EF, packet, report
 from test_receiver import (
     Receiver, endpoint_payload, initial, stage_frame,
 )
+
+if TARGET != "dongle":
+    pytest.skip("tests the receiver's image", allow_module_level=True)
 
 PAD_IMAGE = BUILD.parent / "controller" / NAMES["controller"]
 PAD_ELF = PAD_IMAGE.with_suffix(".elf").read_bytes()
@@ -65,7 +70,12 @@ class Controller(Routine):
         return body
 
 
-def pairing(receiver):
+@pytest.fixture
+def receiver():
+    return Receiver(firmware(), "rx_done")
+
+
+def test_pairing(receiver):
     init = Controller("init_link")
     tx = Controller("service_tx")
     rx = Controller("parse_response")
@@ -123,7 +133,7 @@ def pairing(receiver):
     print("Pairing: 6 response cases checked for ID, token and pending save")
 
 
-def channel_changes(receiver):
+def test_channel_changes(receiver):
     """The receiver prepares its short reply before the next frame arrives."""
     tx = Controller("service_tx")
     rx = Controller("parse_response")
@@ -174,7 +184,7 @@ def channel_changes(receiver):
     print("Channel changes: all 10 slots and both phases passed over two frames each")
 
 
-def held_input(receiver):
+def test_held_input(receiver):
     """Keep A and RT held through UART, alternating radio TX, and both USB endpoints."""
     uart, tx, timer = (Controller(name) for name in ("parse_input", "service_tx", "tx_timer"))
     usb = Receiver(firmware(), "service_input")
@@ -219,7 +229,7 @@ def held_input(receiver):
     print("Held A + RT: 32 alternating EE and EF frames reached EP1 and EP3 intact")
 
 
-def packet_counts(receiver):
+def test_packet_counts(receiver):
     pad = Controller("run_cycle")
     count = 0
     for sent, received, busy in product((0, 255, 0xFFFF), (0, 0x12FF, 0xFFFF), (0, 3)):
@@ -239,12 +249,3 @@ def packet_counts(receiver):
         assert endpoint_payload(writes, 3) == (b"" if busy else expected + bytes(19))
         count += 1
     print(f"FB diagnostics: {count} controller queue, TX frame, receiver RX and EP3 cases passed")
-
-
-if __name__ == "__main__":
-    assert TARGET == "dongle"
-    receiver = Receiver(firmware(), "rx_done")
-    pairing(receiver)
-    channel_changes(receiver)
-    packet_counts(receiver)
-    held_input(receiver)

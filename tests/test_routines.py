@@ -6,6 +6,7 @@ import random
 from itertools import product
 from struct import pack_into, unpack_from
 
+import pytest
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1
 
 from match import TARGET
@@ -32,7 +33,7 @@ def compare(vm, ram, want, arg=0, result=None):
     return state
 
 
-def report_cache():
+def test_report_cache():
     vm = routine("report_changed")
     length = symbols["last_report_length" if TARGET == "controller" else "last_radio_length"] - RAM
     cache = region("last_radio_report", 32)
@@ -62,7 +63,7 @@ def report_cache():
     print(f"{TARGET} report cache: {cases} length, duplicate and payload change cases passed")
 
 
-def channels():
+def test_channels():
     ram = bytearray([0xCD]) * 0x4000
     want = ram[:]
     want[scan_order] = DEFAULT_SCAN
@@ -114,7 +115,8 @@ class Hop(Routine):
         c.reg_write(UC_ARM_REG_PC, c.reg_read(UC_ARM_REG_LR))
 
 
-def hop_step():
+@pytest.mark.skipif(TARGET != "dongle", reason="only the receiver steps the hop")
+def test_hop_step():
     # The receiver steps inside its timer callback. The controller inlines the step.
     vm = Hop(firmware(), symbols["tick_connected"])
     cases = 0
@@ -135,7 +137,7 @@ def hop_step():
     print(f"{TARGET} hop step: {cases} index and phase cases passed")
 
 
-def axes():
+def test_axes():
     # Sample at the saturation threshold and around zero in each mode.
     limits = {1: (256, 32512), 2: (64, 32704), 3: (16, 32720),
               4: (128, 32640), 5: (32, 32704)}
@@ -164,7 +166,7 @@ def axes():
     print(f"{TARGET} axes: quantization, saturation and mode fallback passed")
 
 
-def repeat_clock():
+def test_repeat_clock():
     # Neither motor is scheduled. The controller clears a partial repeat
     # at the next tick, while the receiver leaves its divider untouched.
     controller = TARGET == "controller"
@@ -187,7 +189,8 @@ def repeat_clock():
     print(f"{TARGET} idle feedback: 10 ms threshold, skipped tick and wraparound passed")
 
 
-def handshake():
+@pytest.mark.skipif(TARGET != "controller", reason="only the controller starts the handshake")
+def test_handshake():
     # Test the stock caller chain in addition to rotate_channel in isolation.
     ack = routine("link_ack")
     hop_state = symbols["hop_state"] - RAM
@@ -222,14 +225,3 @@ def handshake():
         count,
         "cases with initial tables passed",
     )
-
-
-if __name__ == "__main__":
-    channels()
-    if TARGET == "dongle":
-        hop_step()
-    axes()
-    repeat_clock()
-    report_cache()
-    if TARGET == "controller":
-        handshake()

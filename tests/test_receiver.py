@@ -6,9 +6,15 @@ DMA and radio start calls are recorded without modeling hardware or timing.
 import struct
 from itertools import product
 
+import pytest
+
 from match import TARGET
 from tc32 import IO, RAM, Routine, firmware, initial_ram, offset, symbols, u
+
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1
+
+if TARGET != "dongle":
+    pytest.skip("tests the receiver's image", allow_module_level=True)
 
 EP_DATA = IO + 0x118
 EP_CTRL = IO + 0x120
@@ -121,7 +127,12 @@ def usb(trace, ram, busy=False, *, endpoint=3, tick=0):
     return endpoint_payload(writes, endpoint)
 
 
-def input_timers(trace):
+@pytest.fixture
+def trace():
+    return Trace()
+
+
+def test_input_timers(trace):
     # Expiry forgets the last report length. Check all surrounding RAM.
     for delay in (0, 1, 2, 0xFFFF):
         ram = bytearray([0xA5]) * 0x4000
@@ -135,7 +146,7 @@ def input_timers(trace):
         assert ram == want, delay
 
 
-def link_timers(trace):
+def test_link_timers(trace):
     startup, disconnect = offset("startup_delay"), offset("disconnect_delay")
     active, phase = offset("link_active"), offset("link_phase")
     queue = offset("radio_tx_queue")
@@ -179,7 +190,7 @@ def link_timers(trace):
         assert ram[offset("remaining_repeats")] == (0 if cleared else 17)
 
 
-def channel_report(trace):
+def test_channel_report(trace):
     # Each channel contributes its first RSSI value, regardless of arrival order.
     channels = bytes(range(7, 77, 7))
     samples = bytes(x for i, ch in enumerate(channels) for x in (ch, 60 + i))
@@ -208,7 +219,7 @@ def channel_report(trace):
         assert ram[offset("receiver_config")] == 0
 
 
-def forwarding(trace):
+def test_forwarding(trace):
     report = b"\x5a\xa5\xef" + bytes(range(3, 31))
     for crc, length, checksum, busy, fast in product((False, True), repeat=5):
         ram = initial()
@@ -235,7 +246,7 @@ def forwarding(trace):
     assert usb(trace, ram) == prefix + packet[len(prefix):]
 
 
-def frame_lengths(trace):
+def test_frame_lengths(trace):
     """The on-air length must fit the body before any handler copies it."""
     heads = (b"\x5a\xa5\xef", b"\x00\x14", b"\x5a\xa5\x53\x01", b"\x5a\xa5\xee\x10\x1f")
     volatile = [slice(offset("slots"), offset("slots") + 2 * SLOT_BYTES)]
@@ -256,7 +267,7 @@ def frame_lengths(trace):
         assert receive(trace, ram, (b"\xaa" + bytes(40))[:n]) == [("tx", 4)]
 
 
-def frame_status(trace):
+def test_frame_status(trace):
     # Only an accepted frame resets the idle timer.
     ram = initial()
     for bad in (True, False):
@@ -265,7 +276,7 @@ def frame_status(trace):
         assert struct.unpack_from("<I", ram, offset("idle_time_ms"))[0] == (19 if bad else 0)
 
 
-def queued_replies(trace):
+def test_queued_replies(trace):
     # Command 01 carries the high byte first. Other forwarded commands keep
     # their original payload and checksum.
     for command, subtype in ((1, 0), (0xEE, 0xF0), (0x53, 1)):
@@ -285,7 +296,7 @@ def queued_replies(trace):
         assert struct.unpack_from("<H", ram, offset("input_expiry_ticks"))[0] == 900
 
 
-def vibration_output(trace):
+def test_vibration_output(trace):
     # Command 12 has a separate single slot. A newer packet replaces it
     # while queued commands continue to take precedence.
     src, saved = SCRATCH, offset("vibration_packet")
@@ -315,7 +326,7 @@ def vibration_output(trace):
         assert ram[offset("reply_size")] == 3
 
 
-def raw_input(trace):
+def test_raw_input(trace):
     ram = initial()
     data = bytes([0, 20]) + bytes(range(2, 20))
     for length in (22, 24):
@@ -325,7 +336,7 @@ def raw_input(trace):
         ram[offset("input_ready")] = 0
 
 
-def xinput(trace):
+def test_xinput(trace):
     # Mode zero and unknown values fall back to the mode 2 axis mask.
     for mode, magnitude in ((0, 448), (1, 256), (2, 448), (3, 496),
                             (4, 384), (5, 480), (255, 448)):
@@ -348,7 +359,7 @@ def xinput(trace):
         assert not usb(trace, ram, endpoint=1)
 
 
-def gamepad_waits_for_endpoint(trace):
+def test_gamepad_waits_for_endpoint(trace):
     # A report that finds EP1 busy stays pending and goes out on a later pass.
     # The flag is taken together with the report, with interrupts off, so a
     # report arriving from the radio in between is not lost.
@@ -379,7 +390,7 @@ def gamepad_waits_for_endpoint(trace):
     assert not usb(trace, ram, endpoint=1)
 
 
-def motion(trace):
+def test_motion(trace):
     # The cache holds Y before X. The EP1 payload holds X before Y.
     ram = initial()
     ram[offset("stick_resolution")] = 1
@@ -395,7 +406,7 @@ def motion(trace):
         assert endpoint_payload(writes, 1) == (report if delta else b"")
 
 
-def motion_limits(trace):
+def test_motion_limits(trace):
     # The trigger compares cached unsigned words, even across a sign change.
     for previous, current, triggered in ((924, 1024, False), (923, 1024, True),
                                          (1124, 1024, False), (1125, 1024, True),
@@ -430,7 +441,7 @@ def motion_limits(trace):
             assert ram[offset("motion_state")] == phase and ram[offset("motion_step_count")] == step
 
 
-def desktop(trace):
+def test_desktop(trace):
     ram = initial()
     report = bytearray(32)
     report[:5] = b"\x5a\xa5\xee\x10\x1e"
@@ -454,7 +465,7 @@ def desktop(trace):
         assert usb(trace, ram, endpoint=2, tick=i * 16001) == expected
 
 
-def desktop_send_is_atomic(trace):
+def test_desktop_send_is_atomic(trace):
     # The radio interrupt stages key and mouse state in the variables the
     # main loop sends from. Sending, recording and clearing the pending bit
     # must happen with interrupts off, and the endpoint write with them.
@@ -487,7 +498,7 @@ def desktop_send_is_atomic(trace):
     assert not ram[offset("desktop_dirty_mask")]
 
 
-def feedback(trace):
+def test_feedback(trace):
     # The two one-shot pairs enqueue a new command and leave prior repeats intact.
     src = SCRATCH
     levels = (0, 1, 0xA9, 0xAA, 0xAB, 0xBA, 0xBB, 0xBC, 0xFF)
@@ -512,7 +523,7 @@ def feedback(trace):
         assert ram[cache + 3:cache + 5] == bytes(cached)
 
 
-def short_host_reports(trace):
+def test_short_host_reports(trace):
     # A report shorter than the prefix and command is ignored. A longer one is
     # padded with zeros and never completed by the report before it.
     src = SCRATCH
@@ -538,7 +549,7 @@ def short_host_reports(trace):
     assert ram[frame:frame + 8] == bytes([0, 8, 0xFF, 0, 0, 0, 0, 0])
 
 
-def usb_feedback(trace):
+def test_usb_feedback(trace):
     for status in (2, 3, 4):
         ram = initial()
         ram[SCRATCH:SCRATCH + 8] = bytes([0, 8, 0, 99, 50, 0, 0, 0])
@@ -568,7 +579,7 @@ def usb_feedback(trace):
         assert struct.unpack_from("<H", ram, offset("remaining_repeats"))[0] == 254
 
 
-def repeat_feedback(trace):
+def test_repeat_feedback(trace):
     # The 10 ms tick is strict. A stop repeat is consumed only when it was
     # actually queued; a busy queue leaves it pending for the next tick.
     src = SCRATCH
@@ -612,7 +623,7 @@ def repeat_feedback(trace):
         assert ram[first:first + 12] == bytes([10, 2]) + expected
 
 
-def stop_cancellation(trace):
+def test_stop_cancellation(trace):
     # A new motor effect replaces the oldest queued motor command and removes
     # later stale motor commands, including a stop and a one-shot queued
     # behind another host command.
@@ -637,7 +648,7 @@ def stop_cancellation(trace):
             assert ram[pool:pool + 3] == bytes([34, 2, 0x5A])
 
 
-def link_reset_feedback(trace):
+def test_link_reset_feedback(trace):
     # Losing the radio link drops pending vibration and queued replies, so a
     # stale stop or effect is not delivered to the next controller.
     ram = initial()
@@ -660,7 +671,7 @@ def link_reset_feedback(trace):
     assert ram[offset("sequence")] == 0
 
 
-def reconnect(trace):
+def test_reconnect(trace):
     # Three recognized motor pairs arm a pull-up cycle on the following output.
     src = SCRATCH
     first, second, ordinary = (0xAB, 0xBA), (0xBA, 0xAB), (7, 8)
@@ -680,7 +691,7 @@ def reconnect(trace):
             assert not calls and ram[offset("radio_tx_queue") + 6] == 1
 
 
-def pairing_levels(trace):
+def test_pairing_levels(trace):
     # A jump of 17 skips the filter but still changes the comparison
     # level for the next observation. Exactly 16 is accepted.
     for delta in (-17, -16, 0, 16, 17):
@@ -698,7 +709,7 @@ def pairing_levels(trace):
             last = level
 
 
-def pairing(trace):
+def test_pairing(trace):
     token, receiver = 0xAABBCC01, 0x12345678
     ram = initial()
     struct.pack_into("<I", ram, offset("receiver_id"), receiver)
@@ -713,7 +724,7 @@ def pairing(trace):
         assert calls == ([("tx", 10)] if state else [])
 
 
-def commit_timed_reply(trace):
+def test_commit_timed_reply(trace):
     # The queue owner can cancel or reuse a slot between selection and commit.
     for slot, active, same_token in product(range(4), (0, 1), (0, 1)):
         ram = initial()
@@ -737,7 +748,7 @@ def commit_timed_reply(trace):
         assert not writes and ram == before
 
 
-def acknowledge(trace):
+def test_acknowledge(trace):
     # A sync frame is long enough to carry an ACK but has no report to route.
     def sync(ram, seq):
         ram[SCRATCH:SCRATCH + 3] = bytes([0xAA, seq, 0])
@@ -925,7 +936,7 @@ def reply_selection_is_atomic(trace):
     check(ram, "special")
 
 
-def pending_commands(trace):
+def test_pending_commands(trace):
     # Timed output expires strictly after 30 ms. Include clock wraparound.
     for start, elapsed in product((100, 0xFFFF0000), (0, 29999, 30000, 30001)):
         ram = initial()
@@ -947,38 +958,3 @@ def pending_commands(trace):
             assert ram[entry + 42] == 1
             receive(trace, ram, b"\xaa\x00\x00")
             assert ram[entry + 41] == 0
-
-
-if __name__ == "__main__":
-    assert TARGET == "dongle"
-    trace = Trace()
-    forwarding(trace)
-    frame_lengths(trace)
-    frame_status(trace)
-    queued_replies(trace)
-    vibration_output(trace)
-    raw_input(trace)
-    link_timers(trace)
-    input_timers(trace)
-    channel_report(trace)
-    xinput(trace)
-    gamepad_waits_for_endpoint(trace)
-    motion(trace)
-    motion_limits(trace)
-    desktop(trace)
-    desktop_send_is_atomic(trace)
-    feedback(trace)
-    short_host_reports(trace)
-    usb_feedback(trace)
-    repeat_feedback(trace)
-    stop_cancellation(trace)
-    link_reset_feedback(trace)
-    reconnect(trace)
-    pairing(trace)
-    pairing_levels(trace)
-    commit_timed_reply(trace)
-    acknowledge(trace)
-    pending_commands(trace)
-    pending_priority(trace)
-    reply_selection_is_atomic(trace)
-    print(f"Receiver: {trace.count} calls checked with simulated DMA, RAM and register writes")

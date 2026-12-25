@@ -8,6 +8,9 @@ import random
 import struct
 from itertools import product
 
+import pytest
+
+from match import TARGET
 from tc32 import RAM, Routine, firmware, offset, region, symbols, u
 
 from unicorn.arm_const import (
@@ -17,6 +20,9 @@ from unicorn.arm_const import (
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
 )
+
+if TARGET != "controller":
+    pytest.skip("tests the controller's image", allow_module_level=True)
 
 SCRATCH = RAM + 0x600
 CONFIG = offset("app_config")
@@ -94,7 +100,7 @@ class Boundary(Routine):
         print(name, self.cases, "cases with emulated registers")
 
 
-def paths():
+def test_paths():
     vm = Boundary(symbols["update_path"], {RESTART})
     for mode, active, old, bits in product(range(3), range(4), range(4), range(16)):
         ram = bytearray(0x4000)
@@ -116,7 +122,7 @@ def paths():
     vm.finish("update_path")
 
 
-def settings():
+def test_settings():
     """Vary the ID and five optional bytes. Check the entire visible RAM against a model."""
     vm = Boundary(symbols["load_settings"], {FLASH_READ, FLASH_WRITE, FILL_RANDOM, SET_CAP})
     rng = random.Random(0x38AC)
@@ -145,7 +151,7 @@ def settings():
     vm.finish("load_settings")
 
 
-def init():
+def test_init():
     vm = Boundary(symbols["init_link"], set())
     for ident, enabled, tick in product(
         (0, 1, 31, 32, 33, 0x01020304, 0xFFFFFFFE, 0xFFFFFFFF),
@@ -165,7 +171,7 @@ def init():
     vm.finish("init_link")
 
 
-def pairing_replies():
+def test_pairing_replies():
     """The receiver returns its ID and echoes the controller token."""
     vm = Boundary(symbols["accept_link"], set())
     granted, token = 0x12345678, 0xAABBCC01
@@ -183,7 +189,7 @@ def pairing_replies():
     vm.finish("accept_link pairing replies")
 
 
-def hid_reports():
+def test_hid_reports():
     """Trace the EP0 data register and the RAM used by SET_REPORT and GET_REPORT."""
     data_reg = 0x800101
     command = bytes(range(0xA0, 0xA8))
@@ -242,7 +248,7 @@ def hid_reports():
     poll.finish("poll_usb reset")
 
 
-def radio_reports():
+def test_radio_reports():
     """Check the cache boundary and which bytes affect duplicate suppression."""
     vm = Boundary(symbols["receive_payload"], {UART_REPLY})
     packet, cache = offset("receive_buffer"), offset("last_radio_report")
@@ -282,7 +288,7 @@ def radio_reports():
     vm.finish("receive_payload report cache")
 
 
-def output():
+def test_output():
     vm = Boundary(symbols["handle_output"], {UART_REPLY, REMEMBER, OTHER, MODE, VERSION})
     rng = random.Random(0x5A04)
     for prefix, n in product(
@@ -299,7 +305,7 @@ def output():
     vm.finish("handle_output")
 
 
-def rumble():
+def test_rumble():
     """Check the XInput output conversion, periodic sends and cancellation."""
     convert = Boundary(symbols["handle_output"], {UART_REPLY})
     repeat = Boundary(symbols["repeat_output"], {UART_REPLY})
@@ -330,7 +336,7 @@ def rumble():
 
 
 
-def rumble_busy():
+def test_rumble_busy():
     """The wired repeat counter keeps a pending stop until UART accepts it."""
     repeat = Boundary(symbols["repeat_output"], {UART_REPLY})
     ram = bytearray(0x4000)
@@ -356,7 +362,7 @@ def rumble_busy():
     print("wired repeat_output preserves a pending stop while UART is busy")
 
 
-def output_flags():
+def test_output_flags():
     track = Boundary(symbols["track_output"], set())
     expire = Boundary(symbols["expire_output"], set())
     flags = offset("output_flags")
@@ -393,16 +399,3 @@ def output_flags():
         assert out[flags] == expected
     track.finish("track_output")
     expire.finish("expire_output across timer wrap")
-
-
-if __name__ == "__main__":
-    paths()
-    settings()
-    init()
-    pairing_replies()
-    hid_reports()
-    radio_reports()
-    output()
-    rumble()
-    rumble_busy()
-    output_flags()

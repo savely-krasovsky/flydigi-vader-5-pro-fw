@@ -17,7 +17,7 @@ def swire_control_loads(raw):
     return loads
 
 
-def check():
+def test_image():
     if not __debug__:
         raise RuntimeError("assertions required")
     elf = ELF.read_bytes()
@@ -46,7 +46,3 @@ def check():
         assert base % 4 == 0 and 0x840000 <= base < base + size <= bss_end, (name, hex(base))
         assert size == length, (name, size, length)
     print(f"{TARGET}: {len(image)} bytes, {free} bytes above BSS, {len(dma)} aligned DMA buffers")
-
-
-if __name__ == "__main__":
-    check()

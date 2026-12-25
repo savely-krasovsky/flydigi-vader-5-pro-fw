@@ -1,23 +1,16 @@
-"""Check the linked image, emulator behaviour and an independent clean rebuild."""
+"""Check what the build took from the toolchain: the sections the linker map
+attributes, the SDK's driver library and the image packer."""
 
 import hashlib
 import subprocess
-import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
-from match import (
-    BUILD, ELF, LIBRARY, PINNED, ROOT, TARGET, elf_rows, linked_sections, package,
-)
+from match import BUILD, ELF, LIBRARY, PINNED, elf_rows, linked_sections, package
 
 
-def run(script, *args):
-    print("\n>>>", script, *args, flush=True)
-    subprocess.run([sys.executable, "-B", ROOT / "tests" / script, *args], cwd=ROOT, check=True)
-
-
-def check_link_map():
+def test_link_map():
     """Both TC32 host toolchains must attribute the same linked sections."""
     elf = ELF.read_bytes()
     path = ELF.with_suffix(".map")
@@ -51,7 +44,7 @@ def check_link_map():
     print("Windows and Linux TC32 map formats agree on", len(rows), "sections")
 
 
-def check_driver():
+def test_driver():
     """The image links the SDK's own driver library, unchanged."""
     version = PINNED["F5_SDK_VERSION"]
     if hashlib.sha256(LIBRARY.read_bytes()).hexdigest() != PINNED["F5_SDK_LIB_SHA256"]:
@@ -61,7 +54,8 @@ def check_driver():
     print(f"{LIBRARY.name}: SDK {version} library, linked as shipped")
 
 
-def check_packer(packer):
+def test_packer():
+    packer = BUILD / "image-crc.exe"
     # Hold the boot header valid on both sides of each size limit.
     with TemporaryDirectory() as tmp:
         src = Path(tmp) / "input.raw"
@@ -82,38 +76,3 @@ def check_packer(packer):
             result.check_returncode()
             assert dst.read_bytes() == package(raw), size
     print("C and Python packers agree at both B80 image size limits")
-
-
-def main():
-    run("test_image.py")
-    check_link_map()
-    check_packer(BUILD / "image-crc.exe")
-    check_driver()
-    run("test_ram_code.py")
-    run("test_routines.py")
-    run("test_settings.py")
-    run("test_radio_setup.py")
-    run("test_usb_setup.py")
-    run("test_usb_commands.py")
-    run("test_usb_out.py")
-    run("test_queue_behavior.py")
-    run("test_image_crc.py")
-    run("test_update.py")
-    controller_tests = (
-        "selector",
-        "tx",
-        "input_path",
-        "storage",
-        "cycle",
-        "dispatch",
-        "uart",
-    )
-    for suite in controller_tests if TARGET == "controller" else ("receiver",):
-        run(f"test_{suite}.py")
-    run("test_clean.py")
-    data = ELF.with_suffix(".bin").read_bytes()
-    print(f"PASS {TARGET}: {len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()}")
-
-
-if __name__ == "__main__":
-    main()

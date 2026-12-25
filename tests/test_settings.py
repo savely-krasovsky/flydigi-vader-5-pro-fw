@@ -67,7 +67,7 @@ def access_code(data):
     return sum((pair * 4 + (3 - pair)) << (28 - 4 * i) for i, pair in enumerate(pairs))
 
 
-def check():
+def test_settings():
     linked = Settings(firmware())
     count = 0
     for device, option, pairing in product((ERASED, 0, 0x12345678), (0, 1, 2, 255), (0, 0x4281, 0xFFFF)):
@@ -100,7 +100,3 @@ def check():
         assert state[RECORD - RAM:RECORD - RAM + 20] == record
         count += 1
     print(f"{TARGET} settings: {count} cases passed for stored IDs, first boot and defaults")
-
-
-if __name__ == "__main__":
-    check()

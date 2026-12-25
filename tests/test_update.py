@@ -86,7 +86,7 @@ class Update(Routine):
         assert self.result == expect, (self.result, expect, self.failure)
 
 
-def check():
+def test_update():
     vm = Update()
     cases = [(32, None), (256, None), (SECTOR, None), (32, "header"), (256, "crc")]
     for base, (size, failure) in product((0, SLOT), cases):
@@ -123,7 +123,6 @@ def check():
         vm.request(END, 10)
         assert vm.flash[8:12] == MARKER and not vm.restarts
     check_bounds(vm)
-    check_reply()
     print(f"{TARGET} OTA: both slots, sector boundaries, header readback, CRC and transfer errors passed")
 
 
@@ -193,13 +192,9 @@ class Reply(Routine):
         c.reg_write(UC_ARM_REG_PC, c.reg_read(UC_ARM_REG_LR))
 
 
-def check_reply():
+def test_reply():
     # The watchdog is stopped during an update, so the loop must end by itself.
     for accept, sent in ((1, 1), (5, 5), (0, 20)):
         vm = Reply(accept)
         vm.call(bytes(initial_ram()), 13, limit=20000)
         assert (vm.sent, vm.reboots) == (sent, 1), (accept, vm.sent, vm.reboots)
-
-
-if __name__ == "__main__":
-    check()

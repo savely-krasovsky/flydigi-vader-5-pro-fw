@@ -32,7 +32,7 @@ class Setup(Routine):
         return writes, state, self.analog
 
 
-def check_set_report():
+def test_set_report():
     # SET_REPORT on EP0. Data is read one byte at a time from the same register.
     fifo = bytes(range(0x31, 0x39))
     ptr, data = IO + 0x100, IO + 0x101
@@ -68,7 +68,7 @@ def check_set_report():
     print(f"{TARGET} SET_REPORT: keyboard status, feature bytes and untouched RAM checked")
 
 
-def check():
+def test_setup():
     linked = Setup(firmware())
     for initial in (0, 0x35, 0x80, 0xFF):
         ram = bytearray([0x59]) * 0x4000
@@ -88,8 +88,3 @@ def check():
         else:
             assert state[offset("dinput_ready")] == 0x59
     print(f"{TARGET} USB setup: FIFO order, endpoint mask, callback, pull-up and report caches matched")
-
-
-if __name__ == "__main__":
-    check()
-    check_set_report()

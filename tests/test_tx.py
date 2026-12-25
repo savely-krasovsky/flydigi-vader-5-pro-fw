@@ -7,7 +7,12 @@ the B80 fetches individual bytes, or how often an interrupt lands here.
 from itertools import product
 from struct import pack, unpack_from
 
+import pytest
+
+from match import TARGET
 from tc32 import IO, RAM, Routine, firmware, initial_ram, offset, region, symbols, u
+
+pytestmark = pytest.mark.skipif(TARGET != "controller", reason="tests the controller's image")
 
 IRQ_ENABLE = IO + 0x643
 DMA3_ADDR = IO + 0xC0C
@@ -164,9 +169,18 @@ def uart_sweep(vm, kind, slot):
     return steps
 
 
-if __name__ == "__main__":
-    vm = Foreground()
-    timers = sum(timer_sweep(vm, *args) for args in product((EE, EF), range(2), range(2)))
-    timers += sum(timer_sweep(vm, kind, None, False) for kind in (EE, EF))
-    updates = sum(uart_sweep(vm, *args) for args in product((EE, EF), (None, 0, 1)))
-    print(f"TX: {timers} timer and {updates} UART positions passed across both DMA slots")
+@pytest.fixture
+def vm():
+    return Foreground()
+
+
+@pytest.mark.parametrize("kind", (EE, EF))
+@pytest.mark.parametrize("slot, refresh", ((0, 0), (0, 1), (1, 0), (1, 1), (None, False)))
+def test_timer_sweep(vm, kind, slot, refresh):
+    assert timer_sweep(vm, kind, slot, refresh)
+
+
+@pytest.mark.parametrize("kind", (EE, EF))
+@pytest.mark.parametrize("slot", (None, 0, 1))
+def test_uart_sweep(vm, kind, slot):
+    assert uart_sweep(vm, kind, slot)
