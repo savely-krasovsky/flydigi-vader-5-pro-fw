@@ -58,6 +58,17 @@ flowchart LR
 Each state has a function in [scheduler.c](../main/control/scheduler.c) that
 lists every call of its pass in order.
 
+A pass reads the motion sensor before it exchanges with the display board.
+The two share an SPI bus, and a sensor read right after the exchange returned
+bursts of corrupt samples in 2.4 GHz mode.
+[imu.c](../main/driver/imu.c) drops a single sample that jumps away from the
+last one and accepts a jump that lasts, on the fourth sample at the latest.
+
+A pass has one millisecond, and looking up a record that flash does not hold
+scans the whole record area. [records.c](../main/storage/records.c) therefore
+keeps the heads of the four mappings in RAM, which is what the profile list
+asks for.
+
 ### States
 
 [select_state](../main/control/state_select.c) works out the state from the
@@ -143,6 +154,10 @@ and the first publication.
 Reports to the main MCU are queued and leave one at a time with a pause
 between them, which is what the main MCU frames on.
 
+Over the cable the controller keeps the latest XInput state apart from the
+last one that EP1 accepted, and tries a pending state again on every cycle.
+A bus reset or a disconnect forgets what was delivered.
+
 ### Receiver scheduler
 
 The scheduler keeps four timed requests. It favors the one with fewer
@@ -150,6 +165,16 @@ attempts, then the oldest. The attempt budget is 30, 15, 7 or 4 with one to
 four active slots, and a lower budget can rise when a slot expires. A request
 expires after 30 ms or retires at 30 attempts. A slot token tells successive
 requests apart when an ACK arrives after the slot was reused.
+
+`queue_command()` says whether a command took a slot, was already at the
+front, did not fit or was invalid. A caller that counts on the command going
+out advances only when it took a slot.
+
+A new motor command replaces the oldest one in the receiver's queue and
+drops the later ones, with interrupts off, and an ACK for the payload it
+replaced does not retire it. A finite stop repeat stays due until the queue
+takes it, and the controller holds its own repeat while the UART is busy. A
+link change clears the pending feedback.
 
 ## Rules that the hardware imposes
 
