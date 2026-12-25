@@ -1,12 +1,14 @@
 """Bounded PI32v2 calls. The ELF and factory application never share memory."""
 
 import hashlib
+import os
 import struct
 from pathlib import Path
 
 from elftools.elf.elffile import ELFFile
 from pi32v2_emu import BREAK, OK, Core
 
+ELF = os.environ.get("SI_ELF", "out/component.elf")
 FLASH = 0x1E000C0
 DATA = 0x1E2F288
 DATA_SIZE = 0x6194
@@ -49,13 +51,15 @@ class Machine:
         else:
             with Path(elf).open("rb") as f:
                 image = ELFFile(f)
-                for section in image.iter_sections():
-                    if section["sh_flags"] & 2 and section["sh_size"]:
-                        addr, size = section["sh_addr"], section["sh_size"]
-                        if addr >= 0x30000:
-                            c.map(addr, size, writable=False)
-                        if section["sh_type"] != "SHT_NOBITS":
-                            c.poke(addr, section.data())
+                # The partial link can have hundreds of distinct flash
+                # sections. Map the flash once, then load only ELF contents.
+                sections = [s for s in image.iter_sections() if s["sh_flags"] & 2 and s["sh_size"]]
+                high = max(s["sh_addr"] + s["sh_size"] for s in sections)
+                require(FLASH < high <= 0x2000000, "Invalid PI32v2 flash bounds")
+                c.map(FLASH, high - FLASH, writable=False)
+                for section in sections:
+                    if section["sh_type"] != "SHT_NOBITS":
+                        c.poke(section["sh_addr"], section.data())
                 for symbol in image.get_section_by_name(".symtab").iter_symbols():
                     if symbol.name and symbol["st_shndx"] != "SHN_UNDEF":
                         self.symbols[symbol.name] = symbol["st_value"]
