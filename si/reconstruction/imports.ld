@@ -21,4 +21,3 @@ animation_loop = 0x1e02ac0;
 records_read = 0x1e29a7e;
 records_write = 0x1e29b48;
 spi_open = 0x1e028d0;
-interrupt_register = 0x1e299d2;
