@@ -15,6 +15,8 @@ DATA_SIZE = 0x6194
 APPLICATION_SHA = "a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c"
 RETURN = 0x1DFFFFE
 STACK = 0x2B000
+IRQ_STACK = 0x2C000
+VECTORS = 0x2D000
 MEMCPY = 0x1127A8
 MEMCMP = 0x1127B0
 MEMSET = 0x1127B4
@@ -123,6 +125,37 @@ class Machine:
             offsets.update(range(file_offset, file_offset + size))
         return offsets
 
+    def interrupt(self, line, handler, budget=5000):
+        """Deliver a pulse via the interrupt controller and check the RTI frame."""
+        c = self.cpu
+        target = self.symbols[handler] if isinstance(handler, str) else handler
+        self.write(VECTORS + 4 * line, "I", target)
+        c.irq_setup(VECTORS, 60)
+        c.irq_config(line, True, 3)
+        c.set_reg("icfg", 0x300)
+        c.set_reg("sp", STACK)
+        c.set_reg("ssp", IRQ_STACK)
+        c.set_reg("rets", RETURN - 4)
+        c.pc = RETURN
+        before = (c.r, c.get_reg("rets"), c.get_reg("psr"))
+        entries = c.get_reg("irq_entries")
+        c.irq_line(line, 1)
+        self.terminated = False
+        self.run(1)
+        c.irq_line(line, 0)
+        require(c.status == OK and c.get_reg("irq_entries") == entries + 1,
+                f"IRQ {line} entry failed: {c.error}")
+        self.resume(target, budget - 1)
+        if not self.terminated:
+            require(c.get_reg("icfg") == 0x300 and c.get_reg("ssp") == IRQ_STACK,
+                    f"IRQ {line} did not restore its stack or interrupt mask")
+            require(before == (c.r, c.get_reg("rets"), c.get_reg("psr")),
+                    f"IRQ {line} corrupted the interrupted registers")
+
+    def run(self, count):
+        c = self.cpu
+        return self.record(c.run_raw_trace(count)) if self.tracing else c.run(count)
+
     def call(self, function, *args, budget=5000):
         c = self.cpu
         start = self.symbols[function] if isinstance(function, str) else function
@@ -133,10 +166,14 @@ class Machine:
             c.set_reg(i, value)
         self.events.clear()
         self.terminated = False
+        return self.resume(start, budget)
+
+    def resume(self, start, budget):
+        c = self.cpu
         while c.pc != RETURN and not self.terminated:
             require(budget > 0, f"Execution budget exhausted at {c.pc:#x}")
             n = min(1024, budget)
-            ran = self.record(c.run_raw_trace(n)) if self.tracing else c.run(n)
+            ran = self.run(n)
             budget -= ran
             if c.mmio_error:
                 raise c.mmio_error

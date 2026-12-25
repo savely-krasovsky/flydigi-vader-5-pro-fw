@@ -6,8 +6,6 @@ nvram_set_boot_state = 0x1127f0;
 
 /* Shared addresses in the 3.6.0.5 RAM layout. */
 board = 0x2960;
-main_rx = 0x6a0c;
-main_tx = 0x6a2c;
 next_mode = 0x6d38;
 controller = 0x7310;
 
@@ -22,3 +20,5 @@ animation_select = 0x1e02a42;
 animation_loop = 0x1e02ac0;
 records_read = 0x1e29a7e;
 records_write = 0x1e29b48;
+spi_open = 0x1e028d0;
+interrupt_register = 0x1e299d2;

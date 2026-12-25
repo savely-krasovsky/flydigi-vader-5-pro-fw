@@ -4,6 +4,7 @@ INCLUDE reconstruction/imports.ld
 ENTRY(command_receive)
 SECTIONS
 {
+    INCLUDE reconstruction/ram.ld
     .text 0x1e40000 : { *(.text .text.*) }
     .rodata : { *(.rodata .rodata.*) }
 }

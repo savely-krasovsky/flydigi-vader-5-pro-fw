@@ -8,13 +8,25 @@
 typedef struct {
     volatile uint32_t output;
     volatile const uint32_t input;
-    volatile uint32_t direction;
+    volatile uint32_t direction, digital, pullup, pulldown, high_drive, drive, digital_high;
 } Gpio;
 
+typedef struct {
+    volatile uint32_t enable, edge, clear;
+    volatile const uint32_t pending;
+} Wakeup;
+
+_Static_assert(sizeof(Wakeup) == 16 && offsetof(Wakeup, pending) == 12, "BR23 wakeup");
+_Static_assert(offsetof(Gpio, pullup) == 16 && offsetof(Gpio, pulldown) == 20, "BR23 pulls");
 _Static_assert(offsetof(Gpio, input) == 4 && offsetof(Gpio, direction) == 8, "BR23 GPIO");
 #define GPIO_A        ((Gpio *)0x1e5000)
 #define GPIO_B        ((Gpio *)0x1e5040)
 #define GPIO_C        ((Gpio *)0x1e5080)
+#define GPIO_D        ((Gpio *)0x1e50c0)
+#define USB_CONTROL   (*(volatile uint32_t *)0x1e1800)
+#define USB_IO        (*(volatile uint32_t *)0x1e5100)
+#define WAKEUP        ((Wakeup *)0x1e5108)
+#define INPUT_MAP     (*(volatile uint32_t *)0x1e5120)
 #define POWER_CONTROL (*(volatile uint32_t *)0x1e0000)
 
 enum { RESET_CPU = 1u << 4, P3_ANA_LAT = 0xaf, R3_PR_IN = 0x8098 };
