@@ -44,13 +44,19 @@ to `audit`.
 [AltMugen's PASS262 notes](research/PASS262.md) describe the external
 workspace. The checkout at `c17d300` preserves the contribution as received.
 `make -C si audit` checks every range against the factory application,
-checks the source hashes and compiles each experiment separately.
+checks the source hashes, compiles each experiment separately and links
+the 92 named symbols for comparison.
 `si/out/research/inventory.json` lists competing definitions and unresolved
 names with their source paths.
 
 * All 565 disjoint range hashes agree with 21,902 bytes in the reference.
   92 rows covering 3,702 bytes identify available source files. The remaining
   473 rows covering 18,200 bytes have no public source binding.
+* All 92 named symbols match byte for byte after normal relocation. Of the
+  3,702 bytes, 1,210 come from maintainable sources, 936 from typed sources
+  and 1,556 from low-level compiler experiments. These are isolated links
+  with fixed addresses for their dependencies. No complete subsystem or
+  execution coverage follows from this result.
 * 91 maintainable, 115 typed and 22 direct experiments compile for PI32v2.
   Four more units are host models. Of 596 global names defined on target,
   145 have competing definitions. Six variants implement
