@@ -1,0 +1,9 @@
+/* Offline component link. Keep reconstructed code separate from the
+ * addresses of all imported services. No loader or reset vector here. */
+INCLUDE reconstruction/imports.ld
+ENTRY(command_receive)
+SECTIONS
+{
+    .text 0x1e40000 : { *(.text .text.*) }
+    .rodata : { *(.rodata .rodata.*) }
+}

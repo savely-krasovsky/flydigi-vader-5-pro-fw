@@ -1,0 +1,133 @@
+"""Known wire results, independent of the factory application."""
+
+import sys
+import unittest
+
+from board import BOARD, BUFFER, COMPLETE, CONTROLLER, INPUT, MODE, TX, Board, packet
+
+ELF = sys.argv.pop(1)
+
+
+class LinkTests(unittest.TestCase):
+    def setUp(self):
+        self.si = Board(elf=ELF)
+
+    def test_invalid(self):
+        si = self.si
+        prior = b"?" * 32
+        si.cpu.poke(TX, prior)
+        for command in (0x20, 0x22, 0x23, 0x24, 0x31, 0x32, 0x33):
+            frame = packet(command)
+            for index in range(32):
+                bad = bytearray(frame)
+                bad[index] ^= 1
+                self.assertEqual(si.transfer(bad), prior)
+                self.assertEqual(si.events, [])
+        self.assertEqual(si.transfer(None), prior)
+        self.assertEqual(si.transfer(packet(0x21)), prior)
+        self.assertEqual(si.transfer(packet(0x23), 31), prior)
+        self.assertEqual(si.transfer(packet(0x32, b"\x00\x00\x02")), prior)
+
+    def test_reply_gate(self):
+        si = self.si
+        si.write(CONTROLLER + 276, "I", 0)
+        self.assertEqual(si.transfer(packet(0x23, b"\x28\x72\x82")), bytes(32))
+        self.assertEqual(si.read(BOARD + 4, "H"), (0x7228,))
+        self.assertEqual(si.call("frame_send", 0), 4)
+        self.assertEqual(si.call("frame_checksum", 0), 0)
+        si.cpu.poke(INPUT, bytes(range(33)))
+        si.call("frame_stage", INPUT, 33)
+        self.assertEqual(si.cpu.peek(TX, 33), bytes(range(32)) + b"\0")
+
+    def test_identity(self):
+        si = self.si
+        si.model_record = bytes(range(32))
+        serial = bytes(range(13))
+        answer = packet(0x23, b"\x05\x36\0")
+        request = packet(0x23, b"\0\0\x82" + serial)
+        self.assertEqual(si.transfer(request), answer)
+        self.assertEqual(si.read(BOARD + 4, "H"), (0x7121,))
+        self.assertEqual(si.cpu.peek(CONTROLLER + 682, 13), serial)
+        saved = si.model_record[:16] + b"\x82" + si.model_record[17:]
+        self.assertEqual(si.events, [("read", 21, 32), ("write", 21, saved, bytes(32))])
+        self.assertEqual(si.transfer(request), answer)
+        self.assertEqual(si.events, [])
+        si.transfer(packet(0x23, b"\x28\x72\x92"))
+        self.assertEqual(si.call("identity_model"), 130)
+
+    def test_buttons(self):
+        si = self.si
+        # Active-low A/B/C pins and PR1, PR0 in wire order.
+        pins = [(0, 3), (0, 1), (0, 5), (0, 6), (1, 11), (1, 6), (1, 2), (1, 7),
+                (1, 9), (1, 1), (1, 3), (1, 5), (3, 1), (3, 0), (2, 0), (2, 7),
+                (0, 12), (1, 4), (0, 13), (0, 0), (0, 7), (2, 6), (2, 1), (1, 8),
+                (0, 4), (0, 2)]
+        for bit, (port, pin) in enumerate(pins):
+            registers = [0xFFFFFFFF] * 4
+            registers[port] ^= 1 << pin
+            si.pins, si.trigger = registers[:3], registers[3]
+            si.call(si.report)
+            self.assertEqual(si.read(TX + 5, "I"), (1 << bit,))
+        self.assertEqual(si.call("buttons_trigger", 2), (-22) & 0xFFFFFFFF)
+
+    def test_exchange(self):
+        si = self.si
+        si.write(CONTROLLER + 92, "B", 18)
+        si.write(CONTROLLER + 58, "BB", 47, 13)
+        si.write(CONTROLLER + 328, "I", 0x2080)
+        si.write(CONTROLLER + 348, "B", 1)
+        si.pins[0] &= ~(1 << 8)
+        data = bytes(range(24))
+        report = bytes([0x11, 0, 0, 0, 0, 1, 1, 0, 47, 13])
+        self.assertEqual(si.transfer(packet(0x24, data)), packet(0x24, report))
+        self.assertEqual(si.cpu.peek(CONTROLLER + 944, 24), data)
+        si.write(CONTROLLER + 224, "B", 1)
+        si.write(CONTROLLER + 328, "I", 0x80)
+        si.call(si.report)
+        self.assertEqual(si.read(TX + 4, "B"), (0x10,))
+        self.assertEqual(si.read(TX + 10, "B"), (2,))
+
+    def test_mode(self):
+        si = self.si
+        si.write(CONTROLLER + 440, "B", 1)
+        si.write(MODE + 2, "B", 0xAC)
+        ack = packet(0x20, b"\1")
+        self.assertEqual(si.transfer(packet(0x20, b"\x02\x02")), ack)
+        self.assertEqual(si.events, [("disconnect",), ("delay", 1),
+                                     ("write", 121, b"S\x13\xac\1", ack), ("reset",)])
+        self.assertEqual(si.transfer(packet(0x20, b"\xff\xff")), ack)
+        self.assertEqual(si.events, [])
+        si.transfer(packet(0x20, b"\x03"))
+        self.assertEqual(si.events, [])
+        si.write(CONTROLLER + 328, "I", 0x80)
+        self.assertEqual(si.transfer(packet(0x20, b"\x03")), ack)
+        self.assertEqual(si.events, [("boot", 2), ("p33", 0xAF, 255), ("power", 0xA510, ack)])
+
+    def test_display(self):
+        si = self.si
+        for model, start, charged in [(130, 1, 13), (144, 18, 19), (145, 20, 21)]:
+            si.transfer(packet(0x23, bytes([0x28, 0x72, model])))
+            for payload, bank in [(b"\x01\x00\x01\x04\x01", start),
+                                  (b"\x01\x01\x00\x24\x03", charged)]:
+                frame = packet(0x32, payload)
+                self.assertEqual(si.transfer(frame), packet(0x32, b"\1"))
+                self.assertEqual(si.events, [("animation", bank, 1)])
+                self.assertEqual(si.transfer(frame), packet(0x32, b"\1"))
+                self.assertEqual(si.events, [])
+
+    def test_upload(self):
+        si = self.si
+        for command, slot in [(0x31, 60), (0x33, 76)]:
+            si.write(BOARD + slot, "IHBBHHI", BUFFER, 25, 0, 0, 0, 0, COMPLETE)
+            first = packet(command, b"\x00\x04\x18" + bytes(range(24)))
+            last = packet(command, b"\x01\x02\x01\x18")
+            self.assertEqual(si.transfer(last), packet(command, b"\xff"))
+            self.assertEqual(si.transfer(first), packet(command, b"\0"))
+            self.assertEqual(si.events, [])
+            self.assertEqual(si.transfer(last), packet(command, b"\1"))
+            self.assertEqual(si.events[0][:2], ("complete", bytes(range(25))))
+            self.assertEqual(si.read(BOARD + slot + 6, "BxH"), (0, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

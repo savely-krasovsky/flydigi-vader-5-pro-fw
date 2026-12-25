@@ -56,6 +56,18 @@ A difference on purpose is recorded in
 [divergences.md](../main/tests/diff/divergences.md). Any other is a bug in the code,
 not in the test. See [its README](../main/tests/diff/README.md).
 
+## SI companion
+
+The [SI build](../si/README.md) has separate targets during reconstruction.
+`make -C si check` runs the linked component on a PI32v2 emulator.
+`make -C si check-main` connects Main running in Unicorn to that component
+at the SPI transfer boundary. Neither needs a factory image. The optional
+`make -C si diff` runs the same inputs against independent copies of the
+component and factory application. It compares replies, selected RAM with
+guard regions and ordered service calls. Its instruction coverage only
+counts factory instructions executed in those cases. The tests model
+external calls and hardware and do not run the complete firmware.
+
 ## What the tests do not cover
 
 - Interrupt timing, and how long any code takes. The main MCU's loop is measured

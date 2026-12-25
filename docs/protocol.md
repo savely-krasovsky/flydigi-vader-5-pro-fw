@@ -148,6 +148,44 @@ read.
 | `A1` to `A4`, `A7`, `AF` | profile list, select, read, write, save, reset |
 | `FA`, `FE` | factory command, change model |
 
+## Main and SI
+
+[Main's client](../main/display/board_client.c) and
+[SI's dispatcher](../si/link/command.c) exchange 32-byte frames over SPI.
+Bytes 0 and 1 are `5A A5`. Byte 2 names the command, byte 3 is `20` hex,
+bytes 4 through 30 carry the payload and byte 31 is the low byte of the sum
+of bytes 2 through 30, including padding. SI ignores malformed frames and
+unknown commands. Reply staging has its own enable flag. An action can
+take effect with no reply.
+
+| Command | Request payload from Main | Reply payload from SI 3.6.0.5 |
+| --- | --- | --- |
+| `20` | Group and action, then serial | `01` even for an ignored group or action |
+| `22` | Action, 2 for pairing | `01` even for other actions |
+| `23` | Little-endian Main version, model and 13 serial bytes | `05 36 00` |
+| `24` | 24-byte sample including IMU and triggers | Pairing byte, four button bytes, power, link, zero, two motor levels |
+| `31` | Animation chunk | Accepted index or `FF` |
+| `32` | Transport, link, enable, battery and display mode | `01` for enable 0 or 1, otherwise no reply |
+| `33` | Colour chunk | Accepted index or `FF` |
+
+SI also prepares a `24` report on a read without a request. It samples
+active-low pins in sequence. PA8 low gives power code 1, otherwise PA9 low
+gives 2. Both high give 0. SI takes the motor levels from its controller
+state on receipt of a sample in Switch mode. A poll uses the previous pair.
+A zero Main version in `23` selects the fallback `7121` hex. SI caches the
+model in a 32-byte record with key 21 and updates it only on a change.
+
+The two uploads have separate cursors. Each chunk starts with a zero-based
+index, a count and a length from 1 to 24. SI uses the count from the latest
+chunk. A bad length, zero count, wrong index or overflow clears the cursor.
+SI calls the completion routine before clearing the cursor.
+
+Group 3 of `20` is the service path. With the host flag set, SI stages
+the acknowledgement, asks the mask ROM to set boot state 2, writes
+`FF` to `P3_ANA_LAT` and requests a CPU reset. The action byte does not
+gate this path. This describes execution up to the reset in the emulator.
+What the ROM does next and whether Main gets the reply are unverified.
+
 ## Radio
 
 One packet is a length byte, a kind byte and a body.
@@ -271,11 +309,9 @@ the way to settle them.
 
 On the wire:
 
-- Service request `2` of command `1F` (`main/system/stage.h`). The code calls
-  it a power off, a name from the reconstruction. Its sequence powers the
-  display board, sends it a request, waits until the board answers again and
-  restarts the controller, which looks like an update of the board's chip.
-  Nobody has tried it.
+- Service request `2` of command `1F` (`main/system/stage.h`). Main powers
+  the board, sends [group 3](#main-and-si), waits for the board to answer
+  again and restarts. The purpose of boot state 2 has yet to be confirmed.
 - Command `D0`, which Main drops without a reply (`main/protocol/transport.c`).
   On Flydigi pads with a screen it starts the upload of a picture
   (openflydigi). Whether the PC software sends it to this model is not known.
