@@ -81,7 +81,8 @@ change and still do the same, which is what the tests are for.
 - Interrupt timing, and how long any code takes. The main MCU's loop is measured
   [on the controller](hardware-checklist.md#time-of-a-pass).
 - Range, interference and channel changes on the air.
-- USB as a real host sees it, including enumeration.
+- USB as a real host sees it, including enumeration. How the reports arrive is
+  measured [from the host](hardware-checklist.md#reports-as-the-host-gets-them).
 - Recovery from a failed update.
 - Power consumption and stack usage.
 

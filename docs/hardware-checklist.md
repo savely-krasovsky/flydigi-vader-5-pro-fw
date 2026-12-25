@@ -217,6 +217,38 @@ All are from one controller. `f6eaf24` counted in core cycles, the first run of
 `132e0b1` in microseconds, for a reason that is not known; the unit of the last run
 was not written down.
 
+## Reports as the host gets them
+
+How often the DInput reports reach the host, and what the motion sensor shows in
+them, is seen only from the host.
+[dinput_capture.py](../main/tools/dinput_capture.py) takes the reports for some
+seconds over the cable or the receiver, with any image, and needs
+`pip install hidapi`. Close Steam and Flydigi's software first, and have
+third-party control on in the settings: the script claims the outputs as SDL does,
+which makes Main send a report on every pass.
+
+```sh
+python main/tools/dinput_capture.py --seconds 30 --csv before.csv
+python main/tools/dinput_capture.py --read before.csv   # the same summary again
+```
+
+It prints the rate, the intervals and how many reports came late; the longest run
+in which the gyroscope, the accelerometer or the whole report did not change; and
+for each axis its range, its largest step and the samples that stand apart from both
+neighbours. The times are the host's, so compare two captures taken the same way,
+one before a change and one after, and do not read much into a single interval.
+
+For a change to the sampling or the filter, take both captures over the same path,
+still and in motion. A frozen sensor shows as a long run without a change while the
+controller moves, a lost sample as late reports, and a spike that got through in the
+last column.
+
+The last lines are for the axes. Lay the controller flat and still to see which of
+`ax`, `ay` and `az` holds gravity and with what sign. Then, within one capture of a
+few seconds, turn it a quarter about one axis and stop: `turned` shows about 90
+degrees on that axis of the gyroscope, with the sign of the direction, and little on
+the other two.
+
 ## Power consumption
 
 Not measured yet, for the factory images or for this firmware. Use the same instrument,
