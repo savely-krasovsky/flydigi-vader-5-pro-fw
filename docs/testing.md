@@ -63,6 +63,19 @@ A difference on purpose has an entry in
 `make diff-main ACCEPT=DV-<n>` records the answers under it. Any other is a bug in the
 code, not in the test. See [its README](../main/tests/diff/README.md).
 
+### What a change did to the code
+
+A change that should only move or rename code can be checked against an image built
+before it, in `main/`:
+
+```sh
+make functions OLD_ELF=/path/to/before/main.elf
+```
+
+It lists the functions whose instructions differ, with addresses left out, and those
+that were renamed, removed or added. It says nothing about behaviour: a function may
+change and still do the same, which is what the tests are for.
+
 ## What the tests do not cover
 
 - Interrupt timing, and how long any code takes. The main MCU's loop is measured

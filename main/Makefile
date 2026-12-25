@@ -9,6 +9,7 @@ GCC12 := $(wildcard $(call installed,gcc12/bin))
 CROSS ?= $(if $(GCC12),$(abspath $(GCC12))/)arm-none-eabi-
 CC := $(CROSS)gcc
 OBJCOPY := $(CROSS)objcopy
+OBJDUMP := $(CROSS)objdump
 PYTHON ?= python3
 OUT ?= out
 EF_DIR ?= $(call installed,EasyFlash/easyflash)
@@ -122,6 +123,15 @@ diff: $(BIN)
 			|| failed="$$failed $$test"; done; \
 	test -z "$$failed" || { echo "diff: failed:$$failed"; exit 1; }
 
+# Which functions differ from those of OLD_ELF, an image built before a
+# change, with addresses left out. A change that only moves or renames code
+# lists nothing as changed.
+OLD_ELF ?=
+.PHONY: functions
+functions: $(ELF)
+	@test -n "$(OLD_ELF)" || { echo "functions: set OLD_ELF to the ELF built before the change"; exit 1; }
+	@$(PYTHON) -B tools/compare-functions.py "$(OBJDUMP)" "$(OLD_ELF)" "$(ELF)"
+
 # Tests of code that touches no hardware, built for the machine that runs
 # make and run there with the sanitizers on. Each test names the firmware
 # sources it links; whatever those need from other modules the test defines.
@@ -208,6 +218,7 @@ TIDY_FLAGS = --target=arm-none-eabi $(CPU) -std=gnu11 -fshort-enums -Wall -Wextr
 lint:
 	$(PYTHON) -B tools/check-layers.py
 	$(PYTHON) -B tools/test_check_layers.py
+	$(PYTHON) -B tools/test_compare_functions.py
 	@set -e; for source in $(LINTED); do \
 		$(CC) $(CFLAGS) $(WARNINGS) -Istorage -I$(EF_DIR)/inc -fanalyzer -c $$source -o /dev/null; \
 	done
