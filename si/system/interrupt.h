@@ -1,0 +1,15 @@
+#ifndef SI_INTERRUPT_H
+#define SI_INTERRUPT_H
+
+/* PI32v2 switches stacks on entry. The interrupt ABI preserves PSR, RETI and
+ * any clobbered registers, and returns with RTI instead of RTS. */
+#define INTERRUPT __attribute__((interrupt("")))
+
+typedef void (*InterruptHandler)(void);
+
+enum { IRQ_PORT = 13, IRQ_SPI1 = 15 };
+void interrupt_register(unsigned source, unsigned priority, InterruptHandler handler);
+void interrupt_lock(void);
+void interrupt_unlock(void);
+
+#endif

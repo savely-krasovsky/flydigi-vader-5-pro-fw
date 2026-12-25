@@ -154,9 +154,17 @@ read.
 [SI's dispatcher](../si/link/command.c) exchange 32-byte frames over SPI.
 Bytes 0 and 1 are `5A A5`. Byte 2 names the command, byte 3 is `20` hex,
 bytes 4 through 30 carry the payload and byte 31 is the low byte of the sum
-of bytes 2 through 30, including padding. SI ignores malformed frames and
-unknown commands. Reply staging has its own enable flag. An action can
-take effect with no reply.
+of bytes 2 through 30, including padding.
+
+[Main](../main/driver/display_bus.c) sets PB5 (MOSI) before pulling PA15
+(chip select) low. [SI](../si/link/bus.c) sees this on PC3 and PC2.
+A low MOSI starts a request. After receiving 32 bytes, SI checks the two
+sync bytes. Bad sync releases PC5 (MISO) immediately. Good sync clears
+the transmit buffer and starts command processing. A bad size, checksum
+or unknown command leaves a zero-filled reply. A high MOSI selects
+a read without a request. SI stops DMA and releases PC5 if Main raises
+chip select early. The receive, report and reply callbacks have separate
+enable checks. An action can take effect with no reply.
 
 | Command | Request payload from Main | Reply payload from SI 3.6.0.5 |
 | --- | --- | --- |
@@ -174,6 +182,11 @@ gives 2. Both high give 0. SI takes the motor levels from its controller
 state on receipt of a sample in Switch mode. A poll uses the previous pair.
 A zero Main version in `23` selects the fallback `7121` hex. SI caches the
 model in a 32-byte record with key 21 and updates it only on a change.
+
+In the pairing byte the high nibble is 1 for cable or 3 for wireless.
+SI initializes the low nibble to 3 at bus startup. A link sets it to 1.
+Losing the link clears 1 to 0 but preserves other values. This explains why
+[Main](../main/display/board_pairing.c) can receive `33` on the first poll.
 
 The two uploads have separate cursors. Each chunk starts with a zero-based
 index, a count and a length from 1 to 24. SI uses the count from the latest
@@ -321,8 +334,6 @@ On the wire:
   (`main/system/device.c`). They may be the types of the chips.
 - The first two bytes of the serial number, `14 20`. Other Flydigi models have
   the same two (openflydigi; `main/system/device.c`).
-- Link state 3 in the pairing byte of the display board
-  (`main/system/modes.h`). Main treats it as not connected.
 - Cable state 1 of the display board (`main/system/companion_power.h`). 0 is
   nothing on the cable and 2 is a USB host.
 - The commands `00`, `04`, `31` to `35` and `3F`, which Main carries

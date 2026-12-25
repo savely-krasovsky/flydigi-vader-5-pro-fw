@@ -21,7 +21,7 @@ audit:
 .DEFAULT_GOAL := all
 OUT ?= out
 BIN := $(dir $(PI32_CLANG))
-CFLAGS := -target pi32v2 -mcpu=r3 -Oz -std=c11 -ffreestanding -ffunction-sections -fdata-sections \
+CFLAGS := -target pi32v2 -mcpu=r3 -Oz -std=c11 -ffreestanding -fno-common -ffunction-sections -fdata-sections \
           -Wall -Wextra -Werror -I. -isystem $(BIN)../include
 DIRS := base driver input lighting link reconstruction storage system
 SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
@@ -31,7 +31,7 @@ ELF := $(OUT)/component.elf
 .PHONY: all
 all: $(ELF)
 
-$(ELF): $(OBJECTS) reconstruction/component.ld reconstruction/imports.ld
+$(ELF): $(OBJECTS) reconstruction/component.ld reconstruction/imports.ld reconstruction/ram.ld
 	$(BIN)ld --dont-complain-call-overflow -T reconstruction/component.ld \
 	    -Map $(OUT)/component.map -o $@ $(OBJECTS)
 
@@ -69,7 +69,7 @@ layout: $(OUT)/layout.elf
 $(OUT)/layout.ld: $(OBJECTS) tools/layout.py reconstruction/layout.map
 	$(PYTHON) tools/layout.py plan $@ $(OBJECTS)
 
-$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld $(OBJECTS)
+$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/ram.ld $(OBJECTS)
 	$(BIN)ld --dont-complain-call-overflow -T $< -Map $(OUT)/layout.map -o $@ $(OBJECTS)
 
 match: $(OUT)/layout.elf

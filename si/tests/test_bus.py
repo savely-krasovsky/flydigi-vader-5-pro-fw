@@ -1,0 +1,81 @@
+"""Drive the actual port and SPI interrupt vectors without a factory image."""
+
+import unittest
+
+from board import CONTROLLER, RX, TX, packet
+from bus import (ADDRESS, COUNT, DIRECTION, DMA_IRQ, EDGE, ENABLE_IRQ, MUX, PHASE, PORT_IRQ,
+                 RECEIVE, SPI, WAKE, Bus)
+from machine import ELF
+
+
+class BusTests(unittest.TestCase):
+    def setUp(self):
+        self.bus = Bus(elf=ELF)
+        self.bus.start()
+
+    def test_start(self):
+        bus = self.bus
+        self.assertEqual(bus.regs[WAKE] & bus.regs[EDGE] & 1, 1)
+        self.assertEqual(bus.regs[MUX] & 63, 34)
+        self.assertEqual(bus.regs[SPI] & (ENABLE_IRQ | 1), 0)
+        self.assertTrue(bus.regs[DIRECTION] & 32)
+        self.assertIn(("register", PORT_IRQ, 3), bus.io)
+        self.assertIn(("register", DMA_IRQ, 3), bus.io)
+
+    def test_roundtrip(self):
+        bus = self.bus
+        bus.select(True)
+        self.assertEqual(bus.phase, 1)
+        self.assertTrue(bus.regs[SPI] & RECEIVE)
+        self.assertEqual((bus.regs[ADDRESS], bus.regs[COUNT]), (RX, 32))
+        for byte in packet(0x23, b"\x28\x72\x82"):
+            bus.clock(byte)
+        self.assertEqual(bus.phase, 2)
+        self.assertFalse(bus.regs[SPI] & RECEIVE)
+        self.assertEqual((bus.regs[ADDRESS], bus.regs[COUNT]), (TX, 32))
+        self.assertEqual(bus.cpu.peek(RX, 32), bytes(32))
+        self.assertEqual(bytes(bus.clock(0) for _ in range(32)), packet(0x23, b"\x05\x36"))
+        self.assertEqual(bus.phase, 0)
+        bus.select(False)
+        self.assertEqual(bus.cpu.get_reg("irq_entries"), 4)
+        self.assertEqual(bus.transaction(), packet(0x24, b"\x33"))
+        self.assertEqual(bus.cpu.get_reg("irq_entries"), 7)
+
+    def test_bad_sync_aborts_but_bad_sum_yields_zeroes(self):
+        bus = self.bus
+        for index in (0, 1, 3, 31):
+            request = bytearray(packet(0x23))
+            request[index] ^= 1
+            self.assertEqual(bus.transaction(request), b"" if index < 2 else bytes(32))
+
+    def test_early_deselect(self):
+        bus = self.bus
+        for n in range(1, 64):
+            bus.select(True)
+            for byte in (packet(0x24) + bytes(32))[:n]:
+                bus.clock(byte)
+            bus.select(False)
+            self.assertEqual(bus.remaining, 0)
+            self.assertEqual(bus.phase, 0)
+            self.assertTrue(bus.regs[DIRECTION] & 32)
+        self.assertEqual(bus.transaction(packet(0x22)), packet(0x22, b"\x01"))
+
+    def test_disabled_callbacks(self):
+        bus = self.bus
+        bus.write(CONTROLLER + 260, "II", 0, 0)
+        bus.cpu.poke(TX, b"?" * 32)
+        self.assertEqual(bus.transaction(), b"?" * 32)
+        self.assertEqual(bus.transaction(packet(0x23)), bytes(32))
+
+    def test_spurious(self):
+        bus = self.bus
+        bus.write(PHASE, "I", 3)
+        bus.irq(DMA_IRQ, False)
+        bus.irq(PORT_IRQ, False)
+        self.assertEqual(bus.phase, 3)
+        bus.irq(DMA_IRQ)
+        self.assertEqual(bus.phase, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

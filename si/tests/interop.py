@@ -3,7 +3,10 @@
 import sys
 from pathlib import Path
 
-from board import BOARD, BUFFER as CHUNK_BUFFER, COMPLETE, CONTROLLER, TX, Board
+import unicorn as uc
+
+from board import BOARD, BUFFER as CHUNK_BUFFER, COMPLETE, CONTROLLER
+from bus import Bus
 from machine import require
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "main/tests"))
@@ -11,59 +14,96 @@ from elf import field, sym
 from test_command import BUFFER, PACKET, Firmware
 
 
+class ArmBus:
+    """Couple the emulators at the GPIO and SPI registers, ignoring clock rates."""
+
+    # Main drives CS on PA15 and the initial MOSI level on PB5.
+    PA_ODR, PB_SET, PB_RESET = 0x4001080C, 0x40010C10, 0x40010C14
+    SPI_STATUS, SPI_DATA = 0x40003C08, 0x40003C0C
+
+    def __init__(self, cpu, si):
+        self.si = si
+        self.read = None
+        self.selected = False
+        self.received = None
+        self.clocks = 0
+        cpu.mem_map(0x40010000, 4096)
+        cpu.mem_map(0x40003000, 4096)
+        cpu.mem_write(self.PA_ODR, b"\0\x80")
+        cpu.mem_write(self.SPI_STATUS, b"\3\0")
+        for register in (self.PA_ODR, self.PB_SET, self.PB_RESET, self.SPI_DATA):
+            cpu.hook_add(uc.UC_HOOK_MEM_WRITE, self.write, begin=register, end=register)
+        cpu.hook_add(uc.UC_HOOK_MEM_READ, self.read_data, begin=self.SPI_DATA, end=self.SPI_DATA)
+
+    def write(self, cpu, access, address, width, value, data):
+        if address == self.SPI_DATA:
+            require(self.selected and self.received is None, "Clock or read sequence")
+            self.received = self.si.clock(value & 255)
+            self.clocks += 1
+        elif address == self.PA_ODR:
+            self.selected = not value & (1 << 15)
+            require(self.read is not None, "Main did not drive MOSI before CS")
+            self.si.select(self.selected, self.read)
+            if not self.selected:
+                require(self.si.phase == 0 and self.received is None, "Early deselect")
+                self.read = None
+        elif value & (1 << 5):
+            self.read = address == self.PB_SET
+
+    def read_data(self, cpu, access, address, width, value, data):
+        require(self.received is not None, "Read without clock")
+        cpu.mem_write(address, self.received.to_bytes(width, "little"))
+        self.received = None
+
+
 def check(main, component):
     arm = Firmware(Path(main).read_bytes())
-    si = Board(elf=component)
-    seen = []
+    si = Bus(elf=component)
+    si.start()
+    bridge = ArmBus(arm.cpu, si)
 
-    def transfer(tx, length, rx, size):
-        require(length == size == 32, "Main transfer widths")
-        frame = bytes(arm.cpu.mem_read(tx, length))
-        seen.append(frame[2])
-        arm.cpu.mem_write(tx, b"\xcc" * length)
-        arm.cpu.mem_write(rx, si.transfer(frame))
+    def call(name, *args):
+        # Let Main run the real setup and turnaround delay loops.
+        return arm.call(sym(name), *args, limit=10000000)
 
-    def receive(rx, length, slow):
-        require(length == 32 and slow in (0, 1), "Main receive arguments")
-        si.call(si.report)
-        arm.cpu.mem_write(rx, si.cpu.peek(TX, length))
-
-    for name in ("display_bus_transfer", "display_bus_transfer_slow"):
-        arm.stub(sym(name), transfer, 4)
-    arm.stub(sym("display_bus_receive"), receive, 3)
     arm.stub(sym("device_info"), lambda: PACKET, 0)
     serial = PACKET + field("DeviceInfo.serial")
     version = PACKET + field("DeviceInfo.main_version")
     arm.cpu.mem_write(version, b"\x28\x72")
     arm.cpu.mem_write(serial, bytes(range(13)))
-    require(arm.call(sym("board_version"), version, BUFFER, 130) == 1, "Main rejected SI")
+    require(call("board_version", version, BUFFER, 130) == 1, "Main rejected SI")
     require(arm.cpu.mem_read(BUFFER, 2) == b"\x05\x36", "SI version")
     require(si.cpu.peek(CONTROLLER + 682, 13) == bytes(range(13)), "Serial")
-    require(arm.call(sym("board_select"), 1, 1, serial, 13) == 1, "Select Switch")
+    require(call("board_select", 1, 1, serial, 13) == 1, "Select Switch")
     require(si.events == [("post", b"btmainstack", 0x400007, 0, 0)], "Connect event")
-    require(arm.call(sym("board_pair"), 2) == 1 and si.events[-1] == ("reset",), "Pairing")
+    require(call("board_pair", 2) == 1 and si.events[-1] == ("reset",), "Pairing")
     arm.cpu.mem_write(PACKET, b"\x33\x02\x01\x04\x03")
-    require(arm.call(sym("board_display"), PACKET) == 1, "Indicator")
+    require(call("board_display", PACKET) == 1, "Indicator")
     require(si.events == [("animation", 4, 0)], "Switch pairing indicator")
     output = bytes(range(24))
     arm.cpu.mem_write(PACKET, output)
     si.write(CONTROLLER + 58, "BB", 88, 55)
     si.pins[1] &= ~(1 << 11)
     for tx, slow in ((PACKET, 0), (0, 0), (0, 1)):
-        require(arm.call(sym("board_exchange"), tx, BUFFER, slow) == 1, "Exchange")
+        require(call("board_exchange", tx, BUFFER, slow) == 1, "Exchange")
         require(si.cpu.peek(CONTROLLER + 944, 24) == output, "Main sample")
-        report = bytes([0x30, 16, 0, 0, 0, 0, 0, 0, 88, 55])
+        report = bytes([0x33, 16, 0, 0, 0, 0, 0, 0, 88, 55])
         require(arm.cpu.mem_read(BUFFER, 10) == report, "Board report")
 
     for name, offset, length in (("upload_animation", 60, 320), ("upload_colors", 76, 30)):
         si.write(BOARD + offset, "IHBBHHI", CHUNK_BUFFER, length, 0, 0, 0, 0, COMPLETE)
         data = bytes(i % 251 for i in range(length))
         arm.cpu.mem_write(PACKET, data)
-        require(arm.call(sym(name), PACKET, length, limit=50000) == 1, name)
+        require(call(name, PACKET, length) == 1, name)
         require(si.events[0][:2] == ("complete", data), "Reassembled payload")
 
+    seen = [request[2] for request in si.requests]
+    require(len(seen) == 21 and si.polls == 2, "Unexpected transfer count")
+    require(bridge.clocks == 64 * len(seen) + 32 * si.polls, "SPI transfer sizes")
+    require(si.cpu.get_reg("irq_entries") == 4 * len(seen) + 3 * si.polls, "SI interrupt count")
     require(set(seen) == {0x20, 0x22, 0x23, 0x24, 0x31, 0x32, 0x33}, "Incomplete command set")
-    print(f"Main ARM to SI PI32v2: {len(seen)} requests across all seven commands and two polls")
+    print(f"Main ARM to SI PI32v2: {len(seen)} requests, {si.polls} polls, "
+          f"{bridge.clocks} bytes clocked and {si.cpu.get_reg('irq_entries')} IRQs")
 
 
 if __name__ == "__main__":

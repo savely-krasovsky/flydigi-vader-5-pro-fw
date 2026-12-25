@@ -3,6 +3,8 @@
 
 #include "base/wire.h"
 #include "input/motion.h"
+#include "link/bus.h"
+#include "link/frame.h"
 #include "link/upload.h"
 #include "storage/records.h"
 
@@ -25,10 +27,13 @@ typedef struct {
     uint8_t before_link[74];
     uint8_t link_state;
     uint8_t before_spi[31];
-    volatile uint32_t transfer;
-    uint32_t report_enabled, commands_enabled;
+    volatile BusPhase transfer;
+    /* Startup installs one target per slot. The linked factory code tests
+     * each slot and calls the corresponding function directly. */
+    FrameResult (*report)(void);
+    void (*receive)(const Frame *, unsigned);
     uint8_t before_reply[8];
-    uint32_t reply_enabled;
+    void (*stage)(const void *, unsigned);
     uint8_t bank_pending;
     uint8_t before_model[3];
     uint8_t model_loaded;
@@ -38,7 +43,12 @@ typedef struct {
     uint8_t connected;
     uint8_t before_mode_flags[11];
     uint32_t mode_flags;
-    uint8_t before_disconnect[76];
+    uint8_t before_select[8];
+    void (*on_select)(void);
+    uint8_t select_enabled;
+    uint8_t before_edge[3];
+    uint8_t both_edges;
+    uint8_t before_disconnect[59];
     uint8_t disconnect_pending;
     uint8_t before_wired[55];
     uint8_t wired_requested;
@@ -75,8 +85,14 @@ typedef enum { MODE_SWITCH = 18, MODE_BLUETOOTH, MODE_FLASHPLAY } ControllerMode
 _Static_assert(sizeof(Upload) == 16 && offsetof(Upload, complete) == 12, "PI32 upload");
 _Static_assert(offsetof(Upload, next) == 6 && offsetof(Upload, used) == 8, "upload progress");
 _Static_assert(sizeof(Controller) == 1328 && offsetof(Controller, mode) == 92, "controller");
-_Static_assert(offsetof(Controller, transfer) == 256 && offsetof(Controller, reply_enabled) == 276,
+_Static_assert(offsetof(Controller, transfer) == 256 && offsetof(Controller, stage) == 276,
                "SPI gates");
+_Static_assert(offsetof(Controller, report) == 260 && offsetof(Controller, receive) == 264,
+               "SPI callbacks");
+_Static_assert(offsetof(Controller, on_select) == 372 &&
+                   offsetof(Controller, select_enabled) == 376 &&
+                   offsetof(Controller, both_edges) == 380,
+               "chip select");
 _Static_assert(offsetof(Controller, flags) == 328 && offsetof(Controller, connected) == 348,
                "link");
 _Static_assert(offsetof(Controller, left) == 58 && offsetof(Controller, wireless_selected) == 61,
@@ -105,6 +121,5 @@ _Static_assert(offsetof(Board, left) == 105 && offsetof(Board, right) == 106, "f
 extern Controller controller;
 extern Board board;
 extern ModeRecord next_mode;
-extern Frame main_rx, main_tx;
 
 #endif

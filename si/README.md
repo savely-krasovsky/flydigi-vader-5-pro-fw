@@ -61,8 +61,9 @@ The [link](link/) accepts all seven requests from
 for the fields and reset path. The component tests use
 [pi32v2-emu](https://github.com/pskillen/pi32v2-emu). The second test
 also needs the [Main build tools](../main/README.md) and runs the linked
-ARM client. It covers both uploads, version, selection, pairing, display,
-exchange and polling. Install the repository's formatting tools with
+ARM client. Both SPI drivers run against a model of GPIO and byte clocks,
+including the port and DMA interrupts on SI. It covers both uploads, version,
+selection, pairing, display, exchange and polling. Install the repository's formatting tools with
 `make venv` at the root for `make -C si format-check`.
 
 [Input](input/) expands the eight-bit sticks to the full 16-bit range,
@@ -87,7 +88,12 @@ when assessing this build.
 `diff` compares the partial link and factory PI32v2
 implementations in separate memories with identical initial conditions.
 The harness models I/O, flash records, task messages, animation selection,
-reset and upload callbacks. A match covers the observed state and ordered
+reset and upload callbacks. It compares the bus setup inside the factory
+startup routine, transfers truncated at every byte boundary, spurious
+interrupts, malformed requests and pin changes. The emulator delivers IRQs
+through the PI32v2 vector table. The BR23 interrupt attribute gives the
+handlers their hardware calling convention. SPI DMA requires word-aligned
+buffer addresses. Only the DMA objects carry that alignment. A match covers the observed state and ordered
 calls for those cases. It says nothing about interrupt timing, the code
 behind a modelled call or the number of source bytes recovered.
 

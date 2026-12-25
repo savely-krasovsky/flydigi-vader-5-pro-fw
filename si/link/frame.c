@@ -34,7 +34,7 @@ FrameResult frame_send(Frame *frame)
     if (!frame)
         return FRAME_UNAVAILABLE;
     frame->checksum = frame_checksum((const uint8_t *)frame + offsetof(Frame, command));
-    if (!controller.reply_enabled)
+    if (!controller.stage)
         return FRAME_UNAVAILABLE;
     frame_stage(frame, sizeof *frame);
     return FRAME_OK;
