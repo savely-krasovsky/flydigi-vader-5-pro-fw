@@ -12,6 +12,8 @@ from pathlib import Path
 
 from elftools.elf.elffile import ELFFile
 
+from link_pass262 import replay
+
 HERE = Path(__file__).resolve().parent
 LEDGER = HERE / "evidence-direct-pass262.json"
 HOST = {"link_intervals_model.c", "link_schedule_model.c", "link_lifecycle_model.c",
@@ -116,13 +118,15 @@ def main():
     parser.add_argument("--out", type=Path, default=HERE.parent / "out/research")
     args = parser.parse_args()
     ledger = json.loads(LEDGER.read_text())
-    audit(args.app.read_bytes(), ledger)
+    app = args.app.read_bytes()
+    audit(app, ledger)
     objects = compile_units(args.out, ledger["toolchain"])
     report = inventory(objects)
     path = args.out / "inventory.json"
     path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     print(f"Inventory: {path}")
-    print("No linked code or execution coverage is inferred from these counts.")
+    linker = Path(os.environ["PI32_CLANG"]).absolute().with_name("ld")
+    replay(ledger, objects, linker, args.out / "linked", app)
 
 
 if __name__ == "__main__":

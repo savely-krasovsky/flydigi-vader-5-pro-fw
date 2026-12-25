@@ -1,0 +1,61 @@
+# External ABI of the PASS262 experiments. Values are CPU addresses.
+# Mask ROM, see BR23 maskrom_stubs.ld.
+memcpy 0x1127a8
+memset 0x1127b4
+stock_memcmp 0x1127b0
+stock_memcpy 0x1127a8
+stock_memset 0x1127b4
+
+# Peripherals, RAM and constants from the corresponding fixture bindings.
+base_config 0x4e04
+busy_a 0x4f5c
+busy_b 0x4f64
+calibration_state 0x493c
+field_prime 0x1e2debc
+gain_high 0x1e16698
+gain_low 0x1e16670
+game 0x7310
+header_record 0x69c0
+links 0x11328
+list_state 0x2960
+offset_bases 0x6e00
+router_globals 0xefac
+router_reset 0xf1dc
+stock_config 0x2960
+stock_disconnect_descriptor 0x1e146e4
+stock_first_bank 0x2db9
+stock_game 0x7310
+stock_link_channel 0x1e1486c
+stock_mass_template 0x1e14380
+stock_mode_record 0x6d38
+stock_sie 0x1e1800
+stock_tx_buffer 0x6a2c
+stock_usb_port 0x1e5100
+
+# Calls and callback pointers. A binding does not provide the callee.
+animation_select_default_native 0x1e02ac0
+board_load_model_native 0x1e026fa
+local_d5e 0xd5e
+local_d70 0xd70
+native_field_add 0x1e2d560
+native_field_compare 0x1e2d5e0
+native_field_copy 0x1e2d590
+native_field_mulmod 0x1e2d636
+native_field_sub 0x1e2d606
+native_field_submod 0x1e2d7cc
+native_hci_encode 0x1e17c10
+rumble_map_native 0x1e051fc
+rumble_output_noop_native 0x1e0c8d2
+stock_config_read 0x1e29a7e
+stock_config_write 0x1e29b48
+stock_event_post 0x259e
+stock_mass_reset 0x1e00e14
+stock_mass_setup 0x1e00d74
+stock_media_release 0x1e298ba
+stock_mutex_lock 0x2080
+stock_mutex_unlock 0x2112
+stock_profile_packet 0x1e0f594
+stock_report_callback 0x1e00a12
+stock_usb_register_read 0x1e0018a
+usb_register_reset_native 0x1e003b2
+usb_register_setup_native 0x1e0038c

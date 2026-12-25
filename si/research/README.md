@@ -32,3 +32,25 @@ permission to share. Short hashes identify the manifests in
 The stock application is an independent test input. Neither a compiler nor
 a firmware linker should consult it to fill a gap. Keep reference files,
 maps generated from them and transient objects under ignored directories.
+
+## Replaying the published compiler results
+
+`audit.py` builds fresh objects. `link_pass262.py` gives the vendor linker
+one input section at a time, with the original address from the ledger.
+[pass262.map](pass262.map) records the named ABI bindings checked against
+the reference and the fixtures. The direct experiments also spell addresses
+in external symbol names. They keep their original compiler options. None
+of those options configure the new firmware.
+
+The linker uses the BR23 SDK's `--dont-complain-call-overflow` for relative
+calls from flash through the instruction alias of RAM and ROM. Compare
+`apps/hid/board/br23/Makefile` in the SDK. Both the symbol size and address
+must agree. Only the bytes of the named function count, even where a
+neighbour shares its section. The 92 matches contain 99 long jumps or calls
+and 76 absolute loads with relocations. No bytes are masked or rewritten.
+The application is read only by the checks. No linker script reads it.
+
+The separate ELFs in `si/out/research/linked` can have overlapping
+neighbours, missing callees and incompatible definitions. Do not concatenate
+them. The counts describe exactly the published rows with source, leaving
+the other 473 untested.
