@@ -1,11 +1,9 @@
 """Known wire results, independent of the factory application."""
 
-import sys
 import unittest
 
 from board import BOARD, BUFFER, COMPLETE, CONTROLLER, INPUT, MODE, TX, Board, packet
-
-ELF = sys.argv.pop(1)
+from machine import ELF
 
 
 class LinkTests(unittest.TestCase):

@@ -1,0 +1,133 @@
+"""Plan the partial link from section sizes alone, then verify whole ranges."""
+
+import argparse
+import hashlib
+import json
+import re
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+from elftools.elf.elffile import ELFFile
+
+FLASH = 0x1E000C0
+DATA = 0x1E2F288
+END = 0x1E3541C
+APPLICATION_SHA = "a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c"
+LAYOUT = Path("reconstruction/layout.map")
+
+
+@dataclass(frozen=True)
+class Range:
+    start: int
+    end: int
+    section: str
+    expected: str
+
+    @property
+    def size(self):
+        return self.end - self.start
+
+    @property
+    def offset(self):
+        if FLASH <= self.start < self.end <= DATA:
+            return self.start - FLASH
+        if 0 <= self.start < self.end <= END - DATA:
+            return self.start + DATA - FLASH
+        raise ValueError(f"Invalid range {self}")
+
+
+def ranges():
+    seen = set()
+    last = 0
+    for row in LAYOUT.read_text().splitlines():
+        if not row or row.startswith("#"):
+            continue
+        start, end, section, expected = row.split()
+        item = Range(int(start, 0), int(end, 0), section, expected)
+        if (item.start < last or section in seen or expected not in ("open", "exact")
+                or not re.fullmatch(r"\.(text|rodata|data)\.[.a-zA-Z0-9_]+", section)):
+            raise ValueError(f"Overlapping, unsorted or invalid layout at {item}")
+        if item.offset + item.size > END - FLASH:
+            raise ValueError(f"Out of bounds {item}")
+        last = item.end
+        seen.add(section)
+        yield item
+
+
+def plan(objects, output):
+    sizes = {}
+    wanted = {item.section for item in ranges()}
+    for obj in objects:
+        with obj.open("rb") as f:
+            for s in ELFFile(f).iter_sections():
+                if s.name in wanted:
+                    if s.name in sizes:
+                        raise ValueError(f"Ambiguous input section {s.name}")
+                    sizes[s.name] = s["sh_size"]
+
+    # A body too large for its original slot stays with the unplaced code.
+    # Its callers still resolve to the actual definition in this one ELF.
+    lines = ["INCLUDE reconstruction/imports.ld", "ENTRY(command_receive)", "SECTIONS", "{"]
+    for item in ranges():
+        if sizes.get(item.section, 0) <= item.size:
+            lines.append(f"  {item.section} {item.start:#x} : {{ *({item.section}) }}")
+    lines.extend(["  .unplaced 0x1e40000 : { *(.text .text.*) }",
+                  "  .constants : { *(.rodata .rodata.*) }",
+                  "  .variables 0x18000 : { *(.data .data.*) }",
+                  "  .zero (NOLOAD) : { *(.bss .bss.* COMMON) }", "}"])
+    output.write_text("\n".join(lines) + "\n")
+
+
+def check(linked, reference, report, verbose):
+    app = reference.read_bytes()
+    if len(app) != END - FLASH or hashlib.sha256(app).hexdigest() != APPLICATION_SHA:
+        raise ValueError("Wrong factory application")
+    results, failed = [], []
+    totals = Counter()
+    with linked.open("rb") as f:
+        elf = ELFFile(f)
+        for item in ranges():
+            section = elf.get_section_by_name(item.section)
+            actual = section.data() if section else b""
+            original = app[item.offset:item.offset + item.size]
+            if not section or section["sh_addr"] != item.start:
+                status = "unplaced"
+            elif len(actual) != item.size:
+                status = "size"
+            elif actual != original:
+                status = "bytes"
+            else:
+                status = "exact"
+                totals["code" if section["sh_flags"] & 4 else "data"] += item.size
+            if item.expected == "exact" and status != "exact":
+                failed.append(item.section)
+            if verbose:
+                print(f"{item.start:07x} {item.section:40} {status:9} {len(actual):5}/{item.size}")
+            results.append(dict(section=item.section, address=item.start, offset=item.offset,
+                                size=item.size, status=status, placed_bytes=len(actual)))
+            totals[status] += 1
+    report.write_text(json.dumps({"counts": totals, "ranges": results}, indent=2) + "\n")
+    print(f"SI partial link: {totals['exact']} exact sections, {totals['code']} code bytes, "
+          f"{totals['data']} data bytes in a {len(app)}-byte application")
+    print(f"Unmatched layout entries: {totals['size']} size, {totals['bytes']} content, "
+          f"{totals['unplaced']} unplaced. See {report}")
+    if failed:
+        raise SystemExit("Regressed sections: " + ", ".join(failed))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(required=True)
+    generate = sub.add_parser("plan")
+    generate.add_argument("output", type=Path)
+    generate.add_argument("objects", type=Path, nargs="+")
+    generate.set_defaults(run=plan)
+    verify = sub.add_parser("check")
+    verify.add_argument("linked", type=Path)
+    verify.add_argument("reference", type=Path)
+    verify.add_argument("report", type=Path)
+    verify.add_argument("-v", "--verbose", action="store_true")
+    verify.set_defaults(run=check)
+    args = vars(parser.parse_args())
+    args.pop("run")(**args)

@@ -2,11 +2,10 @@
 
 import itertools
 import random
-import sys
 from collections import Counter
 
 from board import BOARD, BUFFER, COMPLETE, CONTROLLER, INPUT, MODE, TX, Board, packet
-from machine import reference, require
+from machine import require
 
 # Guard both ends of the RAM windows, including the upload destination.
 WINDOWS = [(BOARD - 8, 128), (TX - 32, 72), (MODE - 8, 20), (CONTROLLER - 8, 1400),
@@ -15,7 +14,7 @@ WINDOWS = [(BOARD - 8, 128), (TX - 32, 72), (MODE - 8, 20), (CONTROLLER - 8, 140
 
 class Comparison:
     def __init__(self, elf, app):
-        self.original = Board(app=reference(app))
+        self.original = Board(app=app)
         self.rebuilt = Board(elf=elf)
         self.rng = random.Random(0x3605)
         self.count = Counter()
@@ -121,12 +120,8 @@ class Comparison:
             status = bytes([1, 1, 1, 2, mode])
             self.run("display", packet(0x32, status), display=status)
 
-    def report(self):
-        self.cases()
-        print("Main/SI differential:", dict(self.count))
-        print(f"{sum(self.count.values())} cases agree, "
-              f"{len(self.original.coverage())} distinct factory instruction bytes visited")
 
-
-if __name__ == "__main__":
-    Comparison(*sys.argv[1:]).report()
+def compare(elf, app):
+    comparison = Comparison(elf, app)
+    comparison.cases()
+    return comparison.count, comparison.original.coverage()

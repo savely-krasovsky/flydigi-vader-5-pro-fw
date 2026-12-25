@@ -32,7 +32,7 @@ in Space Station 4.2.2.3. The script checks the container before running
 [jl-misctools](https://github.com/kagaimiq/jl-misctools) and keeps just
 `work/si/app.bin`. Both files belong to their respective owners. Keep them
 outside version control. To skip extraction, pass `REF=/path/to/app.bin`
-to `audit`.
+to `audit`, `diff` or `match`.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -46,6 +46,7 @@ make -C si
 make -C si check
 make -C si check-main
 make -C si diff
+make -C si match V=1
 ```
 
 The default target builds `si/out/component.elf` entirely from source,
@@ -64,7 +65,26 @@ ARM client. It covers both uploads, version, selection, pairing, display,
 exchange and polling. Install the repository's formatting tools with
 `make venv` at the root for `make -C si format-check`.
 
-Only `diff` needs the reference for these tests. It compares the PI32v2
+[Input](input/) expands the eight-bit sticks to the full 16-bit range,
+decodes the triggers and signed IMU readings and keeps three samples
+per axis. The tests also follow a sample from a `24` request through the
+history to the Switch report. Only `diff` and `match` need the reference
+in this sequence.
+
+`make -C si layout` builds a second, partial link at the recovered addresses.
+[The layout](reconstruction/layout.map) lists half-open ranges. A section
+too large for its slot stays with the unplaced code. All calls bind to the
+actual definitions in this ELF, or to the explicit imports. No bytes are
+filled in from the reference. `check` runs against both links.
+
+`match` compares the placed sections with the application. A section counts
+only if its address, length and every byte agree. The target fails if an
+`exact` entry regresses. `open` marks a known boundary still under study.
+`si/out/matches.json` reports code and data separately. The ranges cover
+only part of the program. Exclude the separate research results below
+when assessing this build.
+
+`diff` compares the partial link and factory PI32v2
 implementations in separate memories with identical initial conditions.
 The harness models I/O, flash records, task messages, animation selection,
 reset and upload callbacks. A match covers the observed state and ordered
