@@ -6,7 +6,7 @@ from collections import Counter
 
 from board import BOARD, CONTROLLER, RX, packet
 from bus import Bus, DMA_IRQ, EDGE, PHASE, PORT_IRQ, REGISTERS, SPI
-from machine import require
+from machine import IRQ_CONTROL, VECTORS, require
 
 
 def compare(elf, app):
@@ -25,7 +25,6 @@ def compare(elf, app):
             bus.io.clear()
             bus.regs = regs.copy()
             bus.pins = pins.copy()
-            bus.handlers.clear()
             for addr, data in state:
                 bus.cpu.poke(addr, data)
             bus.write(PHASE, "I", phase)
@@ -117,6 +116,23 @@ def compare_drivers(elf, app):
                 require(factory.read(0x11964, "I") == rebuilt.read(0x11964, "I"), "IRQ depth")
                 require(factory.cpu.get_reg("icfg") == rebuilt.cpu.get_reg("icfg"), "IRQ mask")
             counts["nested IRQ masks"] += 1
+    for line, priority in itertools.product(range(64), range(8)):
+        initial = rng.getrandbits(32)
+        slot = IRQ_CONTROL + line // 8 * 4
+        handler = 0x1E01234 + line * 2
+        for bus, entry in ((factory, 0x1E299D2), (rebuilt, "interrupt_register")):
+            bus.io.clear()
+            bus.regs[slot] = initial
+            bus.write(0x11964, "I", line % 2)
+            bus.cpu.poke(VECTORS, bytes(256))
+            bus.call(entry, line, priority, handler)
+            require(bus.read(VECTORS + line * 4, "I") == (handler,), "Vector not installed")
+            require(bus.read(0x11964, "I") == (line % 2,), "Unbalanced IRQ registration")
+        require(factory.io == rebuilt.io, f"IRQ {line}, priority {priority}")
+        require(factory.cpu.peek(VECTORS, 256) == rebuilt.cpu.peek(VECTORS, 256),
+                f"Vector table mismatch for IRQ {line}")
+        counts["IRQ setup"] += 1
+
     # Misaligned DMA and invalid device indices enter the same fatal
     # path, disabling delivery before waiting in a self branch.
     for name, pc, args in (("spi_enable", 0x1E03E22, (3,)),

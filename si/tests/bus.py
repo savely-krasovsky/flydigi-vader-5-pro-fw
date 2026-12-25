@@ -1,7 +1,7 @@
 """BR23 pin edges and one-byte SPI clocks. All handlers run on the target CPU."""
 
 from board import BOARD, CONTROLLER, PORTS, REPORT, RX, TX, Board
-from machine import RETURN, require
+from machine import IRQ_CONTROL, RETURN, VECTORS, require
 
 PORT_IRQ, DMA_IRQ = 13, 15
 PORT_HANDLER, DMA_HANDLER = 0x1E0C8D4, 0x1E046A0
@@ -13,6 +13,7 @@ WAKE, EDGE, ACK, STATUS, MUX = 0x1E5108, 0x1E510C, 0x1E5110, 0x1E5114, 0x1E5120
 PHASE = CONTROLLER + 256
 REGISTERS = (set(range(0x1E5000, 0x1E5108, 4)) - set(PORTS)
              | set(range(0x1E1C00, 0x1E1F00, 0x100))
+             | set(range(IRQ_CONTROL, IRQ_CONTROL + 32, 4))
              | {WAKE, EDGE, ACK, STATUS, MUX, 0x1E1800, ADDRESS, COUNT})
 
 # The factory inlines initialization into a larger startup routine.
@@ -23,20 +24,13 @@ class Bus(Board):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.regs = dict.fromkeys(REGISTERS, 0)
-        self.handlers = {}
         self.io = []
         self.remaining = 0
         self.requests = []
         self.polls = 0
         self.hook(0x1E028D0, self.open_port)
-        self.hook(0x1E299D2, self.register)
         if self.tracing:
             self.hook(READY, self.ready)
-
-    def register(self, line, priority, handler, _):
-        self.handlers[line] = handler
-        self.io.append(("register", line, priority))
-        return 0
 
     def open_port(self, device, *_):
         self.io.append(("open", device))
@@ -53,9 +47,12 @@ class Bus(Board):
             self.call(START)
         else:
             self.call("bus_start")
-        require(self.handlers == {PORT_IRQ: self.symbols.get("bus_port_irq", PORT_HANDLER),
-                                  DMA_IRQ: self.symbols.get("bus_dma_irq", DMA_HANDLER)},
-                f"Unexpected interrupt registrations {self.handlers}")
+        for line, symbol, address in ((PORT_IRQ, "bus_port_irq", PORT_HANDLER),
+                                      (DMA_IRQ, "bus_dma_irq", DMA_HANDLER)):
+            target, = self.read(VECTORS + 4 * line, "I")
+            require(target == self.symbols.get(symbol, address), f"Wrong ISR for IRQ {line}")
+            slot = self.regs[IRQ_CONTROL + 4 * (line // 8)] >> (4 * (line % 8))
+            require(slot & 15 == 7, f"Wrong enable or priority for IRQ {line}")
         for offset, symbol, address in ((260, "exchange_report", REPORT),
                                         (264, "command_receive", self.dispatch),
                                         (276, "frame_stage", 0x1E03EE6),
@@ -74,7 +71,13 @@ class Bus(Board):
             self.io.append(("read", address, self.regs[address]))
             return self.regs[address]
         self.io.append(("write", address, value, self.phase))
-        if address == ACK:
+        if IRQ_CONTROL <= address < IRQ_CONTROL + 32:
+            self.regs[address] = value
+            first = 2 * (address - IRQ_CONTROL)
+            for index in range(8):
+                slot = (value >> (4 * index)) & 15
+                self.cpu.irq_config(first + index, slot & 1, slot >> 1)
+        elif address == ACK:
             self.regs[STATUS] &= ~value
         elif address == SPI:
             if value & CLEAR:
@@ -100,7 +103,7 @@ class Bus(Board):
                 self.regs[SPI] |= PENDING
             elif line == PORT_IRQ:
                 self.regs[STATUS] |= 1
-        self.interrupt(line, self.handlers[line])
+        self.interrupt(line)
 
     def select(self, active, read=False):
         if active:
