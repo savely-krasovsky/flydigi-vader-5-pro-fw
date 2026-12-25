@@ -5,7 +5,7 @@ import random
 from collections import Counter
 
 from board import BOARD, CONTROLLER, RX, packet
-from bus import Bus, DMA_IRQ, EDGE, PHASE, PORT_IRQ, REGISTERS, SPI
+from bus import CLOCKS, Bus, DMA_IRQ, EDGE, PHASE, PORT_IRQ, REGISTERS, SPI
 from machine import IRQ_CONTROL, VECTORS, require
 
 
@@ -89,6 +89,7 @@ def compare_drivers(elf, app):
     counts = Counter()
     pins = {
         "gpio_input": 0x1E01706,
+        "gpio_direction": 0x1E027AA,
         "gpio_pullup": 0x1E0175C,
         "gpio_pulldown": 0x1E017AE,
         "gpio_digital": 0x1E01800,
@@ -104,6 +105,22 @@ def compare_drivers(elf, app):
             require(factory.regs == rebuilt.regs, f"{name}({pin}, {on}) state diverged")
             counts["GPIO"] += 1
 
+    for device, rate in itertools.product((1, 2), (0, 1, 5999999, 6000000, 7999999, 8000000,
+                                                   12000000, 24000000, 48000000, 96000000)):
+        regs = {a: rng.getrandbits(32) for a in REGISTERS}
+        for name, pc, args in (("spi_open", 0x1E028D0, (device,)),
+                               ("spi_set_rate", 0x1E02820, (device, 3000000))):
+            values = []
+            for bus, entry in ((factory, pc), (rebuilt, name)):
+                bus.regs = regs.copy()
+                bus.io.clear()
+                bus.write(CLOCKS, "III", 96000000, rate, 24000000)
+                values.append(bus.call(entry, *args))
+            require(values[0] == values[1], f"{name}({device}) LSB {rate}: {values}")
+            require(factory.io == rebuilt.io, f"{name}({device}) LSB {rate}: "
+                    f"{factory.io[:24]} != {rebuilt.io[:24]}")
+            require(factory.regs == rebuilt.regs, f"{name}({device}) SPI registers")
+            counts[name] += 1
     for depth in (0, 1, 2, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF):
         for enable in (0, 0x100, 0x200, 0x300):
             for bus in (factory, rebuilt):

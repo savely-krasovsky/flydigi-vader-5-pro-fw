@@ -26,6 +26,8 @@ _Static_assert(offsetof(Gpio, input) == 4 && offsetof(Gpio, direction) == 8, "BR
 #define USB_CONTROL   (*(volatile uint32_t *)0x1e1800)
 #define USB_IO        (*(volatile uint32_t *)0x1e5100)
 #define WAKEUP        ((Wakeup *)0x1e5108)
+#define IO_MAP0       (*(volatile uint32_t *)0x1e5118)
+#define IO_MAP1       (*(volatile uint32_t *)0x1e511c)
 #define INPUT_MAP     (*(volatile uint32_t *)0x1e5120)
 #define POWER_CONTROL (*(volatile uint32_t *)0x1e0000)
 

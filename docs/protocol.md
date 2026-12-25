@@ -158,6 +158,10 @@ of bytes 2 through 30, including padding.
 
 [Main](../main/driver/display_bus.c) sets PB5 (MOSI) before pulling PA15
 (chip select) low. [SI](../si/link/bus.c) sees this on PC3 and PC2.
+SPI1 uses PC4 for the clock and PC5 for MISO. SI requests a 6 MHz divider
+when setting up this slave port. Main supplies the actual clock. SPI2 uses
+a different route with just PB10 as output and an initial 8 MHz setting.
+
 A low MOSI starts a request. After receiving 32 bytes, SI checks the two
 sync bytes. Bad sync releases PC5 (MISO) immediately. Good sync clears
 the transmit buffer and starts command processing. A bad size, checksum

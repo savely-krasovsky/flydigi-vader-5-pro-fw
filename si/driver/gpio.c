@@ -85,3 +85,20 @@ void gpio_digital(unsigned pin, bool on)
             port->digital &= ~(1u << (pin & 15));
     }
 }
+
+void gpio_direction(unsigned pin, bool input)
+{
+    if (pin >= USB_DP) {
+        USB_IO |= USB_GPIO_MODE;
+        USB_CONTROL &= ~USB_ENABLE;
+        usb_pad(pin, USB_INPUT, input);
+    } else if (pin < FIRST_RTC_PIN) {
+        Gpio *port = gpio_port(pin);
+        if (!port)
+            return;
+        if (input)
+            port->direction |= 1u << (pin & 15);
+        else
+            port->direction &= ~(1u << (pin & 15));
+    }
+}

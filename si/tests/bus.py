@@ -5,14 +5,17 @@ from machine import IRQ_CONTROL, RETURN, VECTORS, require
 
 PORT_IRQ, DMA_IRQ = 13, 15
 PORT_HANDLER, DMA_HANDLER = 0x1E0C8D4, 0x1E046A0
+CLOCKS = 0x119A4
 SPI = 0x1E1D00
+LED_SPI = SPI + 0x100
 ADDRESS, COUNT = SPI + 12, SPI + 16
 RECEIVE, ENABLE_IRQ, CLEAR, PENDING = 0x1000, 0x2000, 0x4000, 0x8000
 DIRECTION = 0x1E5088
 WAKE, EDGE, ACK, STATUS, MUX = 0x1E5108, 0x1E510C, 0x1E5110, 0x1E5114, 0x1E5120
 PHASE = CONTROLLER + 256
 REGISTERS = (set(range(0x1E5000, 0x1E5108, 4)) - set(PORTS)
-             | set(range(0x1E1C00, 0x1E1F00, 0x100))
+             | {base + offset for base in (SPI - 0x100, SPI, LED_SPI) for offset in range(0, 20, 4)}
+             | {0x1E5118, 0x1E511C}
              | set(range(IRQ_CONTROL, IRQ_CONTROL + 32, 4))
              | {WAKE, EDGE, ACK, STATUS, MUX, 0x1E1800, ADDRESS, COUNT})
 
@@ -28,13 +31,9 @@ class Bus(Board):
         self.remaining = 0
         self.requests = []
         self.polls = 0
-        self.hook(0x1E028D0, self.open_port)
+        self.write(CLOCKS, "III", 96000000, 48000000, 24000000)
         if self.tracing:
             self.hook(READY, self.ready)
-
-    def open_port(self, device, *_):
-        self.io.append(("open", device))
-        return 0
 
     def ready(self, *_):
         self.cpu.set_reg("rets", RETURN)
@@ -79,12 +78,12 @@ class Bus(Board):
                 self.cpu.irq_config(first + index, slot & 1, slot >> 1)
         elif address == ACK:
             self.regs[STATUS] &= ~value
-        elif address == SPI:
+        elif address in (SPI, LED_SPI):
             if value & CLEAR:
                 value &= ~(CLEAR | PENDING)
-            if not value & 1:
+            if address == SPI and not value & 1:
                 self.remaining = 0
-            self.regs[SPI] = value
+            self.regs[address] = value
         else:
             self.regs[address] = value
         if address == COUNT:
