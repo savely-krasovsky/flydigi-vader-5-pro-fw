@@ -56,23 +56,41 @@ def ranges():
 
 
 def plan(objects, output):
-    sizes = {}
+    inputs = {}
     wanted = {item.section for item in ranges()}
+
+    def add(name, size, selector):
+        if name in inputs:
+            raise ValueError(f"Ambiguous input section {name}")
+        inputs[name] = size, selector
+
     for obj in objects:
         with obj.open("rb") as f:
-            for s in ELFFile(f).iter_sections():
-                if s.name in wanted:
-                    if s.name in sizes:
-                        raise ValueError(f"Ambiguous input section {s.name}")
-                    sizes[s.name] = s["sh_size"]
+            elf = ELFFile(f)
+            for section in elf.iter_sections():
+                if section.name in wanted:
+                    add(section.name, section["sh_size"], f"*({section.name})")
+            # Clang pools some small constants by size, even with data
+            # sections. Only place a pool if one symbol occupies all of it.
+            for symbol in elf.get_section_by_name(".symtab").iter_symbols():
+                name = ".rodata." + symbol.name
+                if name not in wanted or symbol["st_info"]["type"] != "STT_OBJECT":
+                    continue
+                section = elf.get_section(symbol["st_shndx"])
+                if (section.name.startswith(".rodata.cst") and symbol["st_value"] == 0
+                        and symbol["st_size"] == section["sh_size"]):
+                    add(name, section["sh_size"], f'"{obj}"({section.name})')
 
     # A body too large for its original slot stays with the unplaced code.
     # Its callers still resolve to the actual definition in this one ELF.
     lines = ["INCLUDE reconstruction/imports.ld", "ENTRY(command_receive)", "SECTIONS", "{"]
     for item in ranges():
-        if sizes.get(item.section, 0) <= item.size:
-            lines.append(f"  {item.section} {item.start:#x} : {{ *({item.section}) }}")
-    lines.extend(["  .unplaced 0x1e40000 : { *(.text .text.*) }",
+        if item.section in inputs:
+            size, selector = inputs[item.section]
+            if size <= item.size:
+                lines.append(f"  {item.section} {item.start:#x} : {{ {selector} }}")
+    lines.extend(["  INCLUDE reconstruction/ram.ld",
+                  "  .unplaced 0x1e40000 : { *(.text .text.*) }",
                   "  .constants : { *(.rodata .rodata.*) }",
                   "  .variables 0x18000 : { *(.data .data.*) }",
                   "  .zero (NOLOAD) : { *(.bss .bss.* COMMON) }", "}"])
