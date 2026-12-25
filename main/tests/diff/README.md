@@ -27,6 +27,7 @@ Linux: it has a file `aux.c`, a reserved name on Windows.
 | `DIFF_RUNS` | 200 | random inputs a generator adds to its fixed ones |
 | `DIFF_SEED` | 7228 | seed of the random inputs |
 | `DIFF_SHOW` | 20 | divergences printed before the test fails |
+| `DIFF_ACCEPT` | | an entry to [record](#recording-a-change) what differs under; `make` sets it from `ACCEPT` |
 | `DIFF_PART` | 1/1 | `i/n`: run the i-th of n parts. Splits `Commands`, `Pass` and `Profiles`; the others run whole in every part |
 
 ## Reading a divergence
@@ -42,36 +43,52 @@ image gave back, bytes in hex and numbers in decimal. `fault(...)` means the emu
 stopped the call.
 
 It is either a regression, which is fixed in the code, or a change on purpose, which
-is recorded in the commit that makes it. The test is not changed to fit.
+is recorded in the commit that makes it. The test is not changed to fit. Every suite
+runs, whatever the ones before it found, and `make` names those that failed at the end.
 
-## divergences.md
+## Recording a change
 
-An entry for one case copies the three lines above:
+[divergences.toml](divergences.toml) has one entry for each change of behaviour. It
+is written by hand:
 
+```toml
+[DV-74]
+title = "what differs, in a few words"
+commit = "The subject of the commit that changes the behaviour"
+why = "What was wrong in the factory image, and why the new answer is right."
 ```
-### DV-<n>: <what differs, in a few words>
 
-- Case: `<the case after DIVERGENCE>`
-- Reference: `<the reference line>`
-- Image: `<the image line>`
-- Commit: `<short hash of the commit that changes the behaviour>`
-- Why: <what was wrong in the factory image, and why the new answer is right>
+The commit is named by its subject, which stays the same when the commit is signed or
+rebased; `git log --grep` finds it.
+
+[divergences.jsonl](divergences.jsonl) has the answers of the cases that belong to such
+an entry, one case to a line. It is never written by hand. With the entry in place,
+
+```sh
+make diff-main ACCEPT=DV-74
 ```
 
-An entry for a family of cases has `Cases` in place of `Case`. Its three lines are
-Python regular expressions that the whole text must match, and `{name}` in an answer
-stands for what the group `(?P<name>...)` of `Cases` matched:
+records every case that differs without being recorded, and every case whose recorded
+answers have changed, under that entry. Read `git diff` of the file afterwards: it is
+what the commit claims to change, and a regression that the run met is in it too.
+A recorded case passes only while both images give the recorded answers.
 
-```
-- Cases: `radio:(?P<command>0[04]):(?P<data>(..){0,3})`
-- Reference: `\(1 {command}[0-9a-f]*\)`
-- Image: `\(0 {command}\)`
+An entry for a family of cases needs no recorded answers. It has a rule instead, three
+Python regular expressions that the whole text must match, in which `{name}` in an
+answer stands for what the group `(?P<name>...)` of `cases` matched:
+
+```toml
+cases = 'radio:(?P<command>0[04]):(?P<data>(..){0,3})'
+reference = '\(1 {command}[0-9a-f]*\)'
+image = '\(0 {command}\)'
 ```
 
 Write the rule as narrow as the change, since it also accepts cases that no test sends
-yet, and start it with the word that begins the cases of its suite. An entry for a
-single case wins over a family. An entry that no case matches any more is not
-reported: remove it when its change is undone.
+yet, and start it with the word that begins the cases of its suite. A recorded case
+wins over a family. An entry with neither a rule nor a recorded case is an error,
+except in a run that records. A
+recorded case that no suite sends any more is not reported: remove its line when its
+change is undone.
 
 ## Adding a suite
 

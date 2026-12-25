@@ -52,9 +52,10 @@ every pair of places for two interrupts, in two to three minutes.
 and compares frames, flash records and profiles. It builds the factory image from the
 tag `main-reconstruction-v1` when it is missing. `check-main` does not include it.
 
-A difference on purpose is recorded in
-[divergences.md](../main/tests/diff/divergences.md). Any other is a bug in the code,
-not in the test. See [its README](../main/tests/diff/README.md).
+A difference on purpose has an entry in
+[divergences.toml](../main/tests/diff/divergences.toml) that says why, and
+`make diff-main ACCEPT=DV-<n>` records the answers under it. Any other is a bug in the
+code, not in the test. See [its README](../main/tests/diff/README.md).
 
 ## What the tests do not cover
 

@@ -6,11 +6,13 @@ factory image (REF_ELF). Only what crosses a boundary whose format has not
 changed is compared: frames, replies, flash records and profile blobs. RAM
 structs are not, as their layout differs between the two images.
 """
+import json
 import os
 import random
 import re
 import struct
 import sys
+import tomllib
 import zlib
 from pathlib import Path
 
@@ -22,7 +24,11 @@ from test_command import BUFFER, END, PACKET, STACK, Firmware
 import symbols as renames
 
 SRAM_SIZE = 0x20000
-DIVERGENCES = Path(__file__).with_name("divergences.md")
+# What differs from the factory image on purpose: the reasons and the rules,
+# and the answers of single cases. README.md describes both.
+DIVERGENCES = Path(__file__).with_name("divergences.toml")
+RECORDED = Path(__file__).with_name("divergences.jsonl")
+RULE = {"cases", "reference", "image"}
 
 # What the reference image fills in at boot and this one has as a constant
 # table: the factory image registers its command handlers one by one from
@@ -267,27 +273,26 @@ def render(outcome):
 
 
 class Family:
-    """An entry of divergences.md for a family of cases. Cases is a regular
-    expression that a whole case must match, and Reference and Image are
+    """An entry of divergences.toml for a family of cases. cases is a regular
+    expression that a whole case must match, and reference and image are
     regular expressions that the whole of each answer must match. In the two
-    answers, {name} stands for the text that the group (?P<name>...) of Cases
+    answers, {name} stands for the text that the group (?P<name>...) of cases
     matched, taken literally, so that the rule can tie an answer to the
     input."""
 
     PLACEHOLDER = re.compile(r"\{([A-Za-z_]\w*)\}")
 
-    def __init__(self, entry):
-        self.entry = entry
-        self.title = entry["title"]
+    def __init__(self, ident, entry):
+        self.ident = ident
         try:
-            self.cases = re.compile(entry["Cases"])
-            self.answers = (entry["Reference"], entry["Image"])
+            self.cases = re.compile(entry["cases"])
+            self.answers = (entry["reference"], entry["image"])
         except (KeyError, re.error) as error:
-            raise ValueError(f"divergences.md: {self.title}: {error}") from None
+            raise ValueError(f"divergences.toml: {ident}: {error}") from None
         for answer in self.answers:
             for name in self.PLACEHOLDER.findall(answer):
                 if name not in self.cases.groupindex:
-                    raise ValueError(f"divergences.md: {self.title}: no group {name} in Cases")
+                    raise ValueError(f"divergences.toml: {ident}: no group {name} in cases")
 
     def accepts(self, case, reference, image):
         """Whether case is of this family and both answers follow the rule."""
@@ -303,46 +308,71 @@ class Family:
                    for answer, actual in zip(self.answers, (reference, image)))
 
 
-def parse_divergences(text):
-    """The entries of divergences.md: those for one case, by case, and those
-    for a family of cases. Text inside code fences is the template and is
-    skipped."""
-    found, entry, fenced = [], None, False
-    for line in text.splitlines():
-        if line.startswith("```"):
-            fenced = not fenced
-            continue
-        if fenced:
-            continue
-        if line.startswith("### "):
-            entry = {"title": line[4:]}
-            found.append(entry)
-            continue
-        match = re.match(r"- (Case|Cases|Reference|Image|Commit|Why): `?(.*?)`?$", line)
-        if entry is not None and match:
-            entry[match.group(1)] = match.group(2)
-    entries = {entry["Case"]: entry for entry in found if "Case" in entry}
-    families = [Family(entry) for entry in found if "Cases" in entry]
-    return entries, families
+def parse_divergences(entries, recorded, accepting=None):
+    """What divergences.toml and divergences.jsonl hold, from their text: the
+    recorded answers by case, and the families. Every entry says what
+    differs, in which commit and why. One with a rule is a family; one
+    without stands for the cases recorded under its name and has at least
+    one. A run that records cases does not ask for that: it may be about
+    to give an entry its first case, or to take the last one from another."""
+    families, plain = [], set()
+    for ident, entry in tomllib.loads(entries).items():
+        if not re.fullmatch(r"DV-\d+", ident) or not isinstance(entry, dict):
+            raise ValueError(f"divergences.toml: {ident}: want a table named DV-<n>")
+        for key in ("title", "commit", "why"):
+            if not isinstance(entry.get(key), str) or not entry[key]:
+                raise ValueError(f"divergences.toml: {ident}: no {key}")
+        if RULE & entry.keys():
+            families.append(Family(ident, entry))
+        else:
+            plain.add(ident)
+    if accepting is not None and accepting not in plain:
+        raise ValueError(f"divergences.toml: {accepting}: want an entry without a rule to record cases for")
+    cases = {}
+    for line in recorded.splitlines():
+        record = json.loads(line)
+        if record["entry"] not in plain:
+            raise ValueError(f"divergences.jsonl: {record['entry']} is not an entry without a rule")
+        cases[record["case"]] = record
+    unused = plain - {record["entry"] for record in cases.values()}
+    if unused and accepting is None:
+        raise ValueError(f"divergences.toml: {', '.join(sorted(unused))}: neither a rule nor a recorded case")
+    return cases, families
 
 
-def known_divergences():
-    return parse_divergences(DIVERGENCES.read_text(encoding="utf-8"))
+def record_cases(ident, failures, path=RECORDED):
+    """Records the answers of the failed cases under the entry, in place of
+    what the file had for the same cases. The file is sorted, so that the
+    same cases always give the same file."""
+    records = {record["case"]: record
+               for record in map(json.loads, path.read_text(encoding="utf-8").splitlines())}
+    for case, reference, image, _ in failures:
+        records[case] = {"entry": ident, "case": case, "reference": reference, "image": image}
+    ordered = sorted(records.values(), key=lambda record: (int(record["entry"][3:]), record["case"]))
+    path.write_text("".join(json.dumps(record, ensure_ascii=False) + "\n" for record in ordered),
+                    encoding="utf-8", newline="\n")
 
 
 class Comparison:
     """Collects the cases of one test file and fails it at the end if any
-    case differs without an entry in divergences.md, or if an entry no
-    longer describes what the images answer. An entry for the case itself
-    decides alone; otherwise a family entry whose rule the answers follow
-    accepts the case."""
+    case differs without being recorded, or if a recorded case no longer
+    gets the recorded answers. An answer recorded for the case itself
+    decides alone; otherwise a family whose rule the answers follow accepts
+    the case. With DIFF_ACCEPT=DV-<n> the cases that would fail are recorded
+    under that entry instead."""
 
     def __init__(self, name):
         self.name = name
         self.cases = 0
         self.failures = []
         self.accepted = 0
-        self.divergences, self.families = known_divergences()
+        self.accept = os.environ.get("DIFF_ACCEPT") or None
+        try:
+            self.divergences, self.families = parse_divergences(
+                DIVERGENCES.read_text(encoding="utf-8"), RECORDED.read_text(encoding="utf-8"),
+                self.accept)
+        except ValueError as error:
+            raise SystemExit(str(error)) from None
         part, parts = map(int, os.environ.get("DIFF_PART", "1/1").split("/"))
         if not 1 <= part <= parts:
             raise SystemExit(f"DIFF_PART={part}/{parts}: want i/n with i from 1 to n")
@@ -362,7 +392,7 @@ class Comparison:
         expected = self.divergences.get(case)
         actual = (render(reference), render(image))
         if expected:
-            if (expected.get("Reference"), expected.get("Image")) == actual:
+            if (expected["reference"], expected["image"]) == actual:
                 self.accepted += 1
                 return False
         elif any(family.accepts(case, *actual) for family in self.families):
@@ -372,16 +402,21 @@ class Comparison:
         return False
 
     def finish(self):
+        if self.failures and self.accept:
+            record_cases(self.accept, self.failures)
+            print(f"{self.name}: {len(self.failures)} cases recorded under {self.accept}")
+            self.accepted += len(self.failures)
+            self.failures = []
         for case, reference, image, expected in self.failures[:int(os.environ.get("DIFF_SHOW", 20))]:
             print(f"DIVERGENCE {case}")
             print(f"  reference {reference}")
             print(f"  image     {image}")
             if expected:
-                print(f"  divergences.md has {expected['title']} for this case, with other answers")
+                print(f"  divergences.jsonl has other answers for this case, under {expected['entry']}")
         if self.failures:
             raise SystemExit(f"{self.name}: {len(self.failures)} of {self.cases} cases differ")
         agree = self.cases - self.accepted
-        accepted = f", {self.accepted:,} differ as recorded in divergences.md" if self.accepted else ""
+        accepted = f", {self.accepted:,} differ as recorded" if self.accepted else ""
         print(f"{self.name}: {agree:,} cases agree{accepted}")
 
 

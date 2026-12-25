@@ -17,7 +17,7 @@ callers:
   replies, the trace, the digest PROFILE_READ (0xa3) gives, what goes to
   flash and the frames the loaded mapping makes are compared.
 
-What differs from the factory image on purpose is in divergences.md.
+What differs from the factory image on purpose is in divergences.toml.
 """
 import struct
 import zlib
@@ -207,7 +207,7 @@ VERSIONS = range(5, 11)
 # --- Divergences ------------------------------------------------------------
 #
 # What this image answers differently from the factory one on purpose is in
-# divergences.md. A damaged blob that this image refuses for a limit of the
+# divergences.toml. A damaged blob that this image refuses for a limit of the
 # expanded layer carries the limit in its name, from limit_refused(), so that
 # one rule there takes all of them.
 

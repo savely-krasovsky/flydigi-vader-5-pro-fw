@@ -57,7 +57,7 @@ variables are at the top of the [Makefile](../Makefile).
 ## Python for the tests
 
 `make venv` creates `work/venv` with the test packages and the pinned clang-format. It
-needs Python 3.10 or later.
+needs Python 3.11 or later.
 
 ## Editors
 

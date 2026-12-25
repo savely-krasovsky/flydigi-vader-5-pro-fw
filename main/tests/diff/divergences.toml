@@ -1,0 +1,692 @@
+# Where this image answers differently from the factory one on purpose.
+#
+# One table for each change of behaviour. An entry with cases, reference and
+# image is a rule for a family of cases. An entry without them stands for the
+# cases that divergences.jsonl records under its name; make diff-main ACCEPT=
+# writes those, nobody else does. README.md has the details.
+
+[DV-1]
+title = "a short RADIO_CMD_VERSION is traced and turned down"
+commit = "Turn down short version and link flag commands of the radio chip"
+why = """\
+The factory image reads three bytes whatever the size, so a short report takes its version \
+from the bytes after it. This image turns it down and traces its size."""
+cases = 'command:dry=(True|False),slot=\d:00/(?P<size>[012])/[0-9a-f]*'
+reference = '\(None \(\) None \(\) \(\)\)'
+image = '\(None \(\(trace 0x00 ERR plen%u {size}\)\) None \(\) \(\)\)'
+
+[DV-2]
+title = "an empty RADIO_CMD_LINK_FLAGS is traced and turned down"
+commit = "Turn down short version and link flag commands of the radio chip"
+why = """\
+The factory image counts an empty payload and, on the 50th, takes the byte after it as the \
+flags. This image traces it and neither counts nor reads it."""
+cases = 'command:dry=(True|False),slot=\d:04/0/[0-9a-f]*'
+reference = '\(None \(\) None \(\) \(\)\)'
+image = '\(None \(\(trace 0x04 ERR plen%u 0\)\) None \(\) \(\)\)'
+
+[DV-3]
+title = "runs of RADIO_CMD_LINK_FLAGS with empty payloads"
+commit = "Turn down short version and link flag commands of the radio chip"
+why = """\
+As DV-2, over a run: an empty payload does not count towards the 50th, so the flags are looked \
+at later in the run. The rule takes only answers made of these traces and status flags."""
+cases = 'flags:(?=.*/0).*'
+reference = '\((\(\d+ None \(\(status_flags [01]\)\)\) ?)*\)'
+image = '\((\(\d+ None \(\((trace 0x04 ERR plen%u 0|status_flags [01])\)\)\) ?)*\)'
+
+[DV-4]
+title = "a new trigger program starts with the trigger let go"
+commit = "Let go of a held trigger when a new program is loaded"
+why = """\
+The factory image keeps a trigger held across a new program, so it reads 255 below the new \
+press point. This image lets go when a program is loaded."""
+
+[DV-5]
+title = "imu_init() is true when the motion sensor configures"
+commit = "Answer whether the motion sensor configured and trust it only then"
+why = """\
+The factory image answers the opposite of whether the sensor configured, and start-up ignores \
+the answer. This image answers it right, so a sensor that did not configure gives no motion \
+data. The register traffic is the same."""
+cases = 'imu_init:6a:(None|0):[0-9a-f=,]*'
+reference = '\(0 \((\((write|read|delay)( \d+)+\) ?)+\)\)'
+image = '\(1 \((\((write|read|delay)( \d+)+\) ?)+\)\)'
+
+[DV-6]
+title = "imu_init() is false when the motion sensor does not configure"
+commit = "Answer whether the motion sensor configured and trust it only then"
+why = "As DV-5, for a sensor that is missing, has another identity or does not power down."
+cases = 'imu_init:(?!6a:(None|0):)[0-9a-f]{2}:\w+:[0-9a-f=,]*'
+reference = '\(1 \((\((write|read|delay)( \d+)+\) ?)+\)\)'
+image = '\(0 \((\((write|read|delay)( \d+)+\) ?)+\)\)'
+
+[DV-7]
+title = "a version 5 to 9 layer past the limits of an expanded layer is refused"
+commit = "Refuse XMUL 5 to 9 layers that overflow the expanded layer"
+why = """\
+With more than five bindings, 32 activators or 16 macros the factory loader reads past what it \
+expanded and runs bytes as something they are not. This image refuses the blob whole, as \
+version 10 does in both images, and keeps the mapping it had."""
+cases = 'load:v[5-9] (?:[67] bindings|(?:33|40) activators|(?:17|20) macros|rich [1-4], .* \((?:bindings|activators|macros)\))'
+reference = '\(0 [0-9a-f]{8}\)'
+image = '\(5 (?:49827b0d|2954067c)\)'
+
+[DV-8]
+title = """\
+from flash, a version 5 to 9 layer past the limits of an expanded layer gives way to the \
+default mapping"""
+commit = "Run the default mapping when the engine refuses the one in flash"
+why = """\
+As DV-7, for a record the cache finds in flash at boot. The engine would refuse it and leave \
+the controller without a mapping, so the cache takes the default one. The record in flash \
+stays."""
+cases = 'flash:v[5-9] (?:6 bindings|33 activators|17 macros)'
+reference = '\(0 \(32 5aa5a3010005[0-9a-f]{54}\) \(\) [0-9a-f]{8} \(\)\)'
+image = '\(0 \(32 5aa5a301000500b6003eb06aaa0{36}6121\) \(mbx Mp RlFail load\) c35880cd \(\)\)'
+
+[DV-9]
+title = "from the host, a version 5 to 9 layer past the limits of an expanded layer is refused"
+commit = "Refuse a mapping from the host that the engine cannot run"
+why = """\
+As DV-7, for a record the host sends with PROFILE_WRITE. The factory image answers OK, stores \
+it and runs it misread. This image refuses it, and the cache, the flash and the mapping in use \
+stay as they were."""
+cases = 'upload:v[5-9] (?:6 bindings|33 activators|17 macros)'
+reference = '\(\(\(32 5aa5a40000[0-9a-f]{56}\) [0-9a-f]{8} \(32 5aa5a40200[0-9a-f]{56}\)\) \(32 5aa5a30100[0-9a-f]{56}\) \(mbx U A4full r%u len=%u\) [0-9a-f]{8} \(set dev_map_0 \d+ [0-9a-f]{8}\)\)'
+image = '\(\(\(32 5aa5a40000[0-9a-f]{56}\) [0-9a-f]{8} \(32 5aa5a40204[0-9a-f]{56}\)\) \(32 5aa5a301000500b6003eb06aaa0{36}6121\) \(mbx U A4full r%u len=%u\) 2954067c \(\)\)'
+
+[DV-10]
+title = "a version 5 to 9 macro of more than 32 steps leaves the mapping as it was"
+commit = "Refuse XMUL 5 to 9 layers that overflow the expanded layer"
+why = """\
+Both images refuse the blob, but the factory loader has by then replaced half of the live \
+mapping and runs with it. This image checks the whole blob before it changes anything."""
+cases = 'load:v[5-9] (?:(?:33|40) steps|rich [1-4], .* \(steps\))'
+reference = '\(5 [0-9a-f]{8}\)'
+image = '\(5 (?:49827b0d|2954067c)\)'
+
+[DV-11]
+title = """\
+from flash, a version 5 to 9 macro of more than 32 steps gives way to the default mapping"""
+commit = "Run the default mapping when the engine refuses the one in flash"
+why = """\
+As DV-10, for a record the cache finds in flash at boot: the factory engine runs the \
+half-loaded mapping, this image the default one, as in DV-8."""
+cases = 'flash:v[5-9] 33 steps'
+reference = '\(0 \(32 5aa5a3010005[0-9a-f]{54}\) \(mbx Mp RlFail load\) [0-9a-f]{8} \(\)\)'
+image = '\(0 \(32 5aa5a301000500b6003eb06aaa0{36}6121\) \(mbx Mp RlFail load\) c35880cd \(\)\)'
+
+[DV-12]
+title = "from the host, a version 5 to 9 macro of more than 32 steps is refused"
+commit = "Refuse a mapping from the host that the engine cannot run"
+why = """\
+As DV-10, for a record the host sends with PROFILE_WRITE. The factory image answers OK, writes \
+it to flash and runs the half-loaded mapping. This image answers that the record is refused, \
+as in DV-9."""
+cases = 'upload:v[5-9] 33 steps'
+reference = '\(\(\(32 5aa5a40000[0-9a-f]{56}\) [0-9a-f]{8} \(32 5aa5a40200[0-9a-f]{56}\)\) \(32 5aa5a30100[0-9a-f]{56}\) \(mbx U A4full r%u len=%u mbx Mp RlFail load\) [0-9a-f]{8} \(set dev_map_0 \d+ [0-9a-f]{8}\)\)'
+image = '\(\(\(32 5aa5a40000[0-9a-f]{56}\) [0-9a-f]{8} \(32 5aa5a40204[0-9a-f]{56}\)\) \(32 5aa5a301000500b6003eb06aaa0{36}6121\) \(mbx U A4full r%u len=%u\) 2954067c \(\)\)'
+
+[DV-13]
+title = "high version bytes do not drop the zones of one layer"
+commit = "Expand a mapping layer through the cursor"
+why = """\
+The version byte is 5 or 6 with a byte above it set, laid out as version 10. The factory \
+loader measures the layer by all four bytes but expands it by the low one, and leaves out its \
+zones. This image uses the four bytes both times. Neither flash nor the host can load such a \
+blob."""
+cases = 'load:v0x[0-9a-f]*0[56] rich 1 as v10'
+reference = '\(0 2c8f74da\)'
+image = '\(0 318753d4\)'
+
+[DV-14]
+title = "high version bytes do not drop the zones of two layers"
+commit = "Expand a mapping layer through the cursor"
+why = "As DV-13, with two layers."
+cases = 'load:v0x[0-9a-f]*0[56] rich 2 as v10'
+reference = '\(0 0e5be79c\)'
+image = '\(0 1353c092\)'
+
+[DV-15]
+title = "an erase that ends with the slot leaves the page after it"
+commit = "Keep Main's loader inside the spare slot"
+why = """\
+The erase takes the page after the last byte along, and the factory loader does so at the end \
+of the slot too, where that page is not part of the slot. This image stops at the last page of \
+the slot."""
+cases = 'usb-erase:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8}; erase [0-9a-f]{8} pages (?P<first>080[4-7][0-9a-f]000)-08080000; position [0-9a-f]{8}'
+reference = '\(\(ok\) \(ok \(erase {first} 08080000\)\) \(04{offset}00000000\)\)'
+image = '\(\(ok\) \(ok \(erase {first} 0807f000\)\) \(04{offset}00000000\)\)'
+
+[DV-16]
+title = "an erase of nothing at the end of the slot erases nothing"
+commit = "Keep Main's loader inside the spare slot"
+why = "As DV-15, with no page of the slot left to erase."
+cases = 'usb-erase:at 00000400=08080000; erase 00000000 pages 08080000-08080000; position 00000400'
+reference = '\(\(ok\) \(ok \(erase 08080000 08080000\)\) \(040000040000000000\)\)'
+image = '\(\(ok\) \(ok\) \(040000040000000000\)\)'
+
+[DV-17]
+title = "an erase that leaves the slot is refused"
+commit = "Keep Main's loader inside the spare slot"
+why = """\
+The factory loader erases whatever the offset and the size give: the settings, or, with an \
+offset that wraps around, the running application, the boot code or the activation records. \
+This image erases nothing unless the whole range is in the slot."""
+cases = 'usb-erase:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8}; erase [0-9a-f]{8} outside pages (?P<first>[0-9a-f]{8})-(?P<last>080[0-9a-f]{2}000); position [0-9a-f]{8}'
+reference = '\(\(ok\) \(ok \(erase {first} {last}\)\) \(04{offset}00000000\)\)'
+image = '\(\(ok\) \(ok\) \(04{offset}00000000\)\)'
+
+[DV-18]
+title = "an erase past the end of the flash is refused"
+commit = "Keep Main's loader inside the spare slot"
+why = "As DV-17, up to the first page that is not flash, where the emulated erase fails."
+cases = 'usb-erase:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8}; erase [0-9a-f]{8} outside pages (?P<first>[0-9a-f]{8})-(?!080)[0-9a-f]{5}000; position [0-9a-f]{8}'
+reference = '\(\(ok\) \(ok \(erase {first} 080ff000\) \(erase failed 08100000\)\) \(04{offset}00000000\)\)'
+image = '\(\(ok\) \(ok\) \(04{offset}00000000\)\)'
+
+[DV-19]
+title = "a chunk that leaves the slot is refused"
+commit = "Keep Main's loader inside the spare slot"
+why = """\
+The factory loader programs a chunk wherever the offset points. This image programs nothing \
+unless the whole chunk is in the slot, and keeps the offset."""
+cases = 'usb-write:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8}; write \d+ outside at (?P<to>[0-9a-f]{7}[02468ace]) (?P<data>[0-9a-f]+); position (?P<next>[0-9a-f]{8})'
+reference = '\(\(ok\) \(ok \(write {to} {data}\)\) \(02{next}00000000\)\)'
+image = '\(\(ok\) \(ok\) \(02{offset}00000000\)\)'
+
+[DV-20]
+title = "a chunk over the running application is refused"
+commit = "Keep Main's loader inside the spare slot"
+why = """\
+As DV-19, where the flash is not erased: the factory loader tries, and the first halfword \
+fails."""
+cases = 'usb-write:at (?P<offset>0050fcff)=08005000; write \d+ outside at 08005000 (?P<first>[0-9a-f]{4})[0-9a-f]*; position [0-9a-f]{8}'
+reference = '\(\(ok\) \(ok \(write failed 08005000 {first}\)\) \(02{offset}00000000\)\)'
+image = '\(\(ok\) \(ok\) \(02{offset}00000000\)\)'
+
+[DV-21]
+title = "a chunk that leaves the slot at an odd address is refused"
+commit = "Keep Main's loader inside the spare slot"
+why = """\
+As DV-19; the factory loader stops at the first halfword, as it does at an odd offset inside \
+the slot. This image refuses that too, see DV-57."""
+cases = 'usb-write:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8}; write \d+ outside at (?P<to>[0-9a-f]{7}[13579bdf]) [0-9a-f]+; position [0-9a-f]{8}'
+reference = '\(\(ok\) \(stopped, bus error \(bus error {to}\)\)\)'
+image = '\(\(ok\) \(ok\) \(02{offset}00000000\)\)'
+
+[DV-22]
+title = "a chunk of more than 60 bytes is refused"
+commit = "Keep Main's loader inside the spare slot"
+why = """\
+A report carries 60 bytes of the image. The factory loader programs as many as the size says \
+and takes the rest from what its report buffer holds after them. This image refuses such a \
+size and keeps the offset."""
+cases = 'usb-chunk:at 00000000=08040000 and fill; write \d+ at 08040000 (?P<data>[0-9a-f]+); position (?P<next>[0-9a-f]{8})'
+reference = '\(\(ok\) \(ok \(write 08040000 {data}\)\) \(02{next}00000000\)\)'
+image = '\(\(ok\) \(ok\) \(020000000000000000\)\)'
+
+[DV-23]
+title = "a chunk longer than the report buffer is refused"
+commit = "Keep Main's loader inside the spare slot"
+why = """\
+As DV-22, up to 64 KiB: the factory loader goes on into the SRAM after the buffer. What it \
+finds there belongs to that image, so the rule leaves the data open."""
+cases = 'usb-chunk:at 00000000=08040000 and fill; write \d+ at 08040000 past the buffer; position (?P<next>[0-9a-f]{8})'
+reference = '\(\(ok\) \(ok \(write 08040000 (?:[0-9a-f]{252}|[0-9a-f]{64} \d+ [0-9a-f]{8})\)\) \(02{next}00000000\)\)'
+image = '\(\(ok\) \(ok\) \(020000000000000000\)\)'
+
+[DV-24]
+title = "a read that leaves the slot answers with a count of zero"
+commit = "Keep Main's loader inside the spare slot"
+why = """\
+The factory loader reads out 60 bytes of any address, SRAM included. This image answers with a \
+count of zero, leaves the rest of the report buffer as the host filled it, and keeps the \
+offset."""
+cases = 'usb-read:at (?P<low>[0-9a-f]{4})(?P<high>[0-9a-f]{4})=[0-9a-f]{8}; read outside [0-9a-f]{8} (?P<holds>[0-9a-f]{120}); position (?P<next>[0-9a-f]{8})'
+reference = '\(\(ok\) \(013c00{holds}\) \(01{next}00000000\)\)'
+image = '\(\(ok\) \(010000{high}0{116}\) \(01{low}{high}00000000\)\)'
+
+[DV-25]
+title = "a read where nothing is mapped answers with a count of zero"
+commit = "Keep Main's loader inside the spare slot"
+why = "As DV-24; the factory loader runs into a bus error."
+cases = 'usb-read:at (?P<low>[0-9a-f]{4})(?P<high>[0-9a-f]{4})=[0-9a-f]{8}; read outside [0-9a-f]{8}; position [0-9a-f]{8}'
+reference = '\(\(ok\) \(stopped, Invalid memory read \(UC_ERR_READ_UNMAPPED\)\)\)'
+image = '\(\(ok\) \(010000{high}0{116}\) \(01{low}{high}00000000\)\)'
+
+[DV-26]
+title = "a refused report does not set the offset"
+commit = "Check a feature request's length before accepting it"
+why = """\
+The factory loader takes a SET_REPORT of any length but 0xffff, for any ID, and acts on what \
+its buffer holds then. This image stalls a report that it does not have, one shorter than its \
+descriptor says and one longer than the buffer."""
+cases = 'usb-(?:short|long|unknown):at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set \d+ length \d+: offset (?P<acts>[0-9a-f]{16}); position [0-9a-f]{8}'
+reference = '\(\(ok\) \(ok\) \(01{acts}\)\)'
+image = '\(\(ok\) \(stall after 0\) \(01{offset}00000000\)\)'
+
+[DV-27]
+title = "a refused report does not write a chunk"
+commit = "Check a feature request's length before accepting it"
+why = "As DV-26."
+cases = 'usb-(?:short|long|unknown):at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set \d+ length \d+: write [1-9]\d* at (?P<to>[0-9a-f]{8}) (?P<data>[0-9a-f]+); position (?P<next>[0-9a-f]{8})'
+reference = '\(\(ok\) \(ok \(write {to} {data}\)\) \(02{next}00000000\)\)'
+image = '\(\(ok\) \(stall after 0\) \(01{offset}00000000\)\)'
+
+[DV-28]
+title = "a refused report does not write an empty chunk"
+commit = "Check a feature request's length before accepting it"
+why = "As DV-26."
+cases = 'usb-(?:short|long|unknown):at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set \d+ length \d+: write 0 at [0-9a-f]{8} ; position (?P=offset)'
+reference = '\(\(ok\) \(ok\) \(02{offset}00000000\)\)'
+image = '\(\(ok\) \(stall after 0\) \(01{offset}00000000\)\)'
+
+[DV-29]
+title = "a refused report does not write the activation record"
+commit = "Check a feature request's length before accepting it"
+why = "As DV-26."
+cases = 'usb-(?:short|long|unknown):at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set \d+ length \d+: record (?P<data>[0-9a-f]{24}); position (?P=offset)'
+reference = '\(\(ok\) \(ok \(erase 08004000 08004000\) \(write 08004000 {data}\)\) \(03{offset}00000000\)\)'
+image = '\(\(ok\) \(stall after 0\) \(01{offset}00000000\)\)'
+
+[DV-30]
+title = "a refused report does not erase"
+commit = "Check a feature request's length before accepting it"
+why = "As DV-26."
+cases = 'usb-(?:short|long|unknown):at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set \d+ length \d+: erase [0-9a-f]{8} pages (?P<first>[0-9a-f]{8})-(?P<last>[0-9a-f]{8}); position (?P=offset)'
+reference = '\(\(ok\) \(ok \(erase {first} {last}\)\) \(04{offset}00000000\)\)'
+image = '\(\(ok\) \(stall after 0\) \(01{offset}00000000\)\)'
+
+[DV-31]
+title = "a refused report does not restart the controller"
+commit = "Check a feature request's length before accepting it"
+why = "As DV-26."
+cases = 'usb-(?:short|long|unknown):at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set \d+ length \d+: restart; position 00000000'
+reference = '\(\(ok\) \(restart\) \(0{18}\)\)'
+image = '\(\(ok\) \(stall after 0\) \(01{offset}00000000\)\)'
+
+[DV-32]
+title = "a report the loader does not have is stalled"
+commit = "Check a feature request's length before accepting it"
+why = """\
+As DV-26, for a report that neither loader acts on: the factory one takes it and says nothing, \
+so that the host believes it was carried out."""
+cases = 'usb-(?:short|long|unknown):at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set \d+ length \d+: nothing, report (?P<sent>[0-9a-f]{2}); position (?P=offset)'
+reference = '\(\(ok\) \(ok\) \({sent}{offset}00000000\)\)'
+image = '\(\(ok\) \(stall after 0\) \(01{offset}00000000\)\)'
+
+[DV-33]
+title = "a request for more than the report buffer is stalled"
+commit = "Check a feature request's length before accepting it"
+why = """\
+The factory loader answers with the first 64 bytes of its buffer over and over. This image \
+stalls the request, and a read does not move the offset."""
+cases = 'usb-get-long:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; get \d (?:length (?P<length>\d+)) (?P<holds>[0-9a-f]{126}); position (?P<next>[0-9a-f]{8})'
+reference = '\(\(ok\) \(\(the same packet up to {length} 01{holds}\)\) \(01{next}00000000\)\)'
+image = '\(\(ok\) \(stall\) \(01{offset}00000000\)\)'
+
+[DV-34]
+title = "a request for 0xffff bytes does not lock endpoint 0"
+commit = "Check a feature request's length before accepting it"
+why = """\
+The control code reads the length 0xffff as the mark of a request that the class defers, and \
+takes every SETUP packet after it for that same request. The factory loader does not answer \
+again until the controller restarts. This image stalls the request."""
+cases = 'usb-get-long:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; get \d length 65535 [0-9a-f]{126}; position [0-9a-f]{8}'
+reference = '\(\(ok\) \(nak\) \(nak\)\)'
+image = '\(\(ok\) \(stall\) \(01{offset}00000000\)\)'
+
+[DV-35]
+title = "a report of 0xffff bytes does not lock endpoint 0"
+commit = "Check a feature request's length before accepting it"
+why = """\
+As DV-34, for a report from the host. Not even a bus reset ends it in the factory loader."""
+cases = 'usb-lock:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set \d length 65535; get 1 length 9; bus reset; get 1 length 9'
+reference = '\(\(ok\) \(nak after 0\) \(nak\) \(nak\) \(nak\)\)'
+image = '\(\(ok\) \(stall after 0\) \(01{offset}00000000\) \(1201000200000040\) \(01{offset}00000000\)\)'
+
+[DV-36]
+title = "a report that broke off does not set the offset later"
+commit = "Forget a loader report that its host broke off"
+why = """\
+The factory loader carries a report out at the end of the next request without data, whichever \
+that is, so one that the host broke off acts later on whatever the buffer holds. This image \
+forgets it at the next SETUP packet and at a bus reset."""
+cases = 'usb-broken:at 00010000=08040100; set 1 length (?!100 [0-9a-f]+ up to data)(?:63|100) (?P<body>[0-9a-f]+) up to (?:data|packet); (?:configure|bus reset); get 1 length 9; offset (?P=body); get 1 length 9; stored record'
+reference = '\(\(ok\) \(ok\) \((?:ok|\(ok [0-9a-fok ]+\))\) \(01{body}\) \(ok\) \(01{body}\) \(01[0-9a-f]{24}\)\)'
+image = '\(\(ok\) \(ok\) \((?:ok|\(ok [0-9a-fok ]+\))\) \(010001000000000000\) \(ok\) \(01{body}\) \(01[0-9a-f]{24}\)\)'
+
+[DV-37]
+title = "a report that broke off does not write its chunk later"
+commit = "Forget a loader report that its host broke off"
+why = """\
+As DV-36. A host that starts over and sends the chunk again finds it written twice in the \
+factory loader, and everything after it 60 bytes further on."""
+cases = 'usb-broken:at 00010000=08040100; set 2 length (?!100 [0-9a-f]+ up to data)(?:63|100) 3c00(?P<body>[0-9a-f]{120}) up to (?:data|packet); (?:configure|bus reset); get 1 length 9; write 60 at 08040100 (?P=body); get 1 length 9; stored record'
+reference = '\(\(ok\) \(ok\) \((?:ok|\(ok [0-9a-fok ]+\)) \(write 08040100 {body}\)\) \(023c01000000000000\) \(ok \(write 0804013c {body}\)\) \(027801000000000000\) \(02[0-9a-f]{24}\)\)'
+image = '\(\(ok\) \(ok\) \((?:ok|\(ok [0-9a-fok ]+\))\) \(020001000000000000\) \(ok \(write 08040100 {body}\)\) \(023c01000000000000\) \(02[0-9a-f]{24}\)\)'
+
+[DV-38]
+title = "a report that broke off does not write the activation record later"
+commit = "Forget a loader report that its host broke off"
+why = "As DV-36."
+cases = 'usb-broken:at 00010000=08040100; set 3 length (?!100 [0-9a-f]+ up to data)(?:63|100) (?P<body>[0-9a-f]+) up to (?:data|packet); (?:configure|bus reset); get 1 length 9; record (?P=body); get 1 length 9; stored record'
+reference = '\(\(ok\) \(ok\) \((?:ok|\(ok [0-9a-fok ]+\)) \(erase 08004000 08004000\) \(write 08004000 {body}\)\) \(030001000000000000\) \(ok \(erase 08004000 08004000\) \(write 08004000 {body}\)\) \(030001000000000000\) \(03{body}\)\)'
+image = '\(\(ok\) \(ok\) \((?:ok|\(ok [0-9a-fok ]+\))\) \(030001000000000000\) \(ok \(erase 08004000 08004000\) \(write 08004000 {body}\)\) \(030001000000000000\) \(03{body}\)\)'
+
+[DV-39]
+title = "a report that broke off does not erase later"
+commit = "Forget a loader report that its host broke off"
+why = "As DV-36."
+cases = 'usb-broken:at 00010000=08040100; set 4 length (?!100 [0-9a-f]+ up to data)(?:63|100) (?P<body>[0-9a-f]+) up to (?:data|packet); (?:configure|bus reset); get 1 length 9; erase [0-9a-f]{8} pages (?P<first>[0-9a-f]{8})-(?P<last>[0-9a-f]{8}); get 1 length 9; stored record'
+reference = '\(\(ok\) \(ok\) \((?:ok|\(ok [0-9a-fok ]+\)) \(erase {first} {last}\)\) \(040001000000000000\) \(ok \(erase {first} {last}\)\) \(040001000000000000\) \(04[0-9a-f]{24}\)\)'
+image = '\(\(ok\) \(ok\) \((?:ok|\(ok [0-9a-fok ]+\))\) \(040001000000000000\) \(ok \(erase {first} {last}\)\) \(040001000000000000\) \(04[0-9a-f]{24}\)\)'
+
+[DV-40]
+title = "a report that broke off does not restart the controller later"
+commit = "Forget a loader report that its host broke off"
+why = "As DV-36."
+cases = 'usb-broken:at 00010000=08040100; set 5 length (?!100 [0-9a-f]+ up to data)(?:63|100) (?P<body>[0-9a-f]+) up to (?:data|packet); (?:configure|bus reset); get 1 length 9; restart; get 1 length 9; stored record'
+reference = '\(\(ok\) \(ok\) \(restart\) \(0{18}\) \(restart\) \(0{18}\) \(00[0-9a-f]{24}\)\)'
+image = '\(\(ok\) \(ok\) \((?:ok|\(ok [0-9a-fok ]+\))\) \(050001000000000000\) \(restart\) \(0{18}\) \(00[0-9a-f]{24}\)\)'
+
+[DV-41]
+title = "a report that broke off does not run on bytes read from the slot"
+commit = "Forget a loader report that its host broke off"
+why = """\
+As DV-36, after a read. The buffer holds the report last sent under its ID and the bytes read \
+since, so the factory loader takes the first bytes of the slot for an offset, and the next \
+chunk goes wherever they point."""
+cases = 'usb-broken:at 00010000=08040100; read 08040100; set 4 length 63 00100000 up to setup; (?:configure|bus reset); get 1 length 9'
+reference = '\(\(ok\) \(01(?P<read>[0-9a-f]{16})[0-9a-f]+\) \(ok\) \((?:ok|\(ok [0-9a-fok ]+\))\) \(01(?P=read)\)\)'
+image = '\(\(ok\) \(01[0-9a-f]+\) \(ok\) \((?:ok|\(ok [0-9a-fok ]+\))\) \(013c01000000000000\)\)'
+
+[DV-42]
+title = "a chunk whose padding reaches a second packet is written"
+commit = "Keep the packets of a long loader report apart"
+why = """\
+The factory loader puts every packet of a report at the start of its buffer, so the second one \
+covers the ID and the size of the chunk. This image puts each packet after the one before."""
+cases = 'usb-set:at (?P<low>[0-9a-f]{2})(?P<high>[0-9a-f]{6})=(?P<to>[0-9a-f]{8}) and fill; set 2 length 65: write 0 at (?P=to) ; position (?P=low)(?P=high)'
+reference = '\(\(ok\) \(ok\) \(02{low}{high}00000000\)\)'
+image = '\(\(ok\) \(ok \(write {to} [0-9a-f]{120}\)\) \(023c{high}00000000\)\)'
+
+[DV-43]
+title = "an activation record whose padding reaches a second packet keeps its first byte"
+commit = "Keep the packets of a long loader report apart"
+why = """\
+As DV-42; the last packet holds the 65th byte and its padding, and the padding became the \
+first byte of the record."""
+cases = 'usb-set:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set 3 length 65: record 00(?P<rest>[0-9a-f]{22}); position (?P=offset)'
+reference = '\(\(ok\) \(ok \(erase 08004000 08004000\) \(write 08004000 00{rest}\)\) \(03{offset}00000000\)\)'
+image = '\(\(ok\) \(ok \(erase 08004000 08004000\) \(write 08004000 [0-9a-f]{2}{rest}\)\) \(03{offset}00000000\)\)'
+
+[DV-44]
+title = "a report longer than a packet keeps its ID"
+commit = "Keep the packets of a long loader report apart"
+why = """\
+As DV-42, for a report that broke off after its last packet. Nothing carries it out in either \
+image; the ID in the answers after it shows what the buffer holds."""
+cases = 'usb-broken:at 00010000=08040100; set (?P<id>[1-5]) length 100 [0-9a-f]+ up to data; (?:(?:configure|bus reset|suspend|read 08040100); )?get 1 length 9; .*'
+reference = '\(\(ok\) \(ok\) (?:\((?:ok|awake|\(ok [0-9a-fok ]+\)|003c00[0-9a-f]{120})\) )?\(00[0-9a-f]{16}\) \((?:ok|restart)(?: \((?:erase|write) [0-9a-f ]+\))*\) \((?:00|0{id})[0-9a-f]{16}\) \((?:00|0{id})[0-9a-f]{24}\)\)'
+image = '\(\(ok\) \(ok\) (?:\((?:ok|awake|\(ok [0-9a-fok ]+\)|0{id}3c00[0-9a-f]{120})\) )?\(0{id}[0-9a-f]{16}\) \((?:ok|restart)(?: \((?:erase|write) [0-9a-f ]+\))*\) \((?:00|0{id})[0-9a-f]{16}\) \((?:00|0{id})[0-9a-f]{24}\)\)'
+
+[DV-45]
+title = "a request for more than a packet reads on"
+commit = "Keep the packets of a long loader report apart"
+why = """\
+The factory loader answers with the first 64 bytes of its buffer over and over. This image \
+goes on with the bytes after them. The report itself is in the first 63 bytes of either \
+answer."""
+cases = 'usb-get:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; get [123] length (?P<length>65|12[678]); position (?P<next>[0-9a-f]{8})'
+reference = '\(\(ok\) \(\(the same packet up to {length} 01[0-9a-f]{126}\)\) \(01{next}00000000\)\)'
+image = '\(\(ok\) \(01[0-9a-f]{128,254}\) \(01{next}00000000\)\)'
+
+[DV-46]
+title = "a request for more than a packet reads on until it breaks off"
+commit = "Keep the packets of a long loader report apart"
+why = "As DV-45."
+cases = 'usb-broken:at 00010000=08040100; get [123] length 100 for 2 packets; (?:(?:configure|bus reset|suspend|read 08040[0-9a-f]{3}|restart); )?get 1 length 9; get [123] length 63; get 1 length 9'
+reference = '\(\(ok\) \(\((?P<packet>[0-9a-f]{72})[0-9a-f]{56} (?P=packet)\)\)(?: \((?:ok|awake|restart|\(ok [0-9a-fok ]+\)|[0-9a-f]+)\)){3,4}\)'
+image = '\(\(ok\) \(\((?P<packet>[0-9a-f]{72})[0-9a-f]{56} (?!(?P=packet))[0-9a-f]{72}\)\)(?: \((?:ok|awake|restart|\(ok [0-9a-fok ]+\)|[0-9a-f]+)\)){3,4}\)'
+
+[DV-47]
+title = "a GET_REPORT with data from the host is stalled"
+commit = "Refuse a report request with a data stage of the wrong direction"
+why = """\
+The factory loader does not compare the direction that the host gives with the request. It \
+runs the handler, which for report 2 moves the offset on, and then takes data that nothing \
+uses. This image stalls the request."""
+cases = 'usb-direction:at 00010000=08040100; get (?P<id>[123]) the wrong way round; get 1 length 9'
+reference = '\(\(ok\) \(ok\) \(0{id}(?:00|3c)01000000000000\)\)'
+image = '\(\(ok\) \(stall after 0\) \(010001000000000000\)\)'
+
+[DV-48]
+title = "a SET_REPORT with data to the host is stalled"
+commit = "Refuse a report request with a data stage of the wrong direction"
+why = """\
+As DV-47. The factory loader answers with its report buffer, and has noted that a report is on \
+its way."""
+cases = 'usb-direction:at 00010000=08040100; set [1-5] the wrong way round; get 1 length 9'
+reference = '\(\(ok\) \(010001[0-9a-f]{120}\) \(010001000000000000\)\)'
+image = '\(\(ok\) \(stall\) \(010001000000000000\)\)'
+
+[DV-49]
+title = "a report under the ID of another does not set the offset"
+commit = "Refuse a loader report that comes under the ID of another"
+why = """\
+The factory loader picks the handler by the first byte of the data and does not compare it \
+with the ID in the SETUP packet, so a short report could run as a long one on old bytes. This \
+image stalls the status stage and carries nothing out."""
+cases = 'usb-identity:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set (?!1 )\d length \d+: offset (?P<acts>[0-9a-f]{16}); position [0-9a-f]{8}; stored record'
+reference = '\(\(ok\) \(ok\) \(01{acts}\) \(01[0-9a-f]{24}\)\)'
+image = '\(\(ok\) \(stall\) \(01{offset}00000000\) \(01[0-9a-f]{24}\)\)'
+
+[DV-50]
+title = "a report under the ID of another does not write a chunk"
+commit = "Refuse a loader report that comes under the ID of another"
+why = "As DV-49."
+cases = 'usb-identity:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set (?!2 )\d length \d+: write [1-9]\d* at (?P<to>[0-9a-f]{8}) (?P<data>[0-9a-f]+); position (?P<next>[0-9a-f]{8}); stored record'
+reference = '\(\(ok\) \(ok \(write {to} {data}\)\) \(02{next}00000000\) \(02[0-9a-f]{24}\)\)'
+image = '\(\(ok\) \(stall\) \(02{offset}00000000\) \(02[0-9a-f]{24}\)\)'
+
+[DV-51]
+title = "a report under the ID of another does not write the activation record"
+commit = "Refuse a loader report that comes under the ID of another"
+why = "As DV-49."
+cases = 'usb-identity:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set (?!3 )\d length \d+: record (?P<data>[0-9a-f]{24}); position (?P=offset); stored record'
+reference = '\(\(ok\) \(ok \(erase 08004000 08004000\) \(write 08004000 {data}\)\) \(03{offset}00000000\) \(03{data}\)\)'
+image = '\(\(ok\) \(stall\) \(03{offset}00000000\) \(03[0-9a-f]{24}\)\)'
+
+[DV-52]
+title = "a report under the ID of another does not erase"
+commit = "Refuse a loader report that comes under the ID of another"
+why = "As DV-49."
+cases = 'usb-identity:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set (?!4 )\d length \d+: erase [0-9a-f]{8} pages (?P<first>[0-9a-f]{8})-(?P<last>[0-9a-f]{8}); position (?P=offset); stored record'
+reference = '\(\(ok\) \(ok \(erase {first} {last}\)\) \(04{offset}00000000\) \(04[0-9a-f]{24}\)\)'
+image = '\(\(ok\) \(stall\) \(04{offset}00000000\) \(04[0-9a-f]{24}\)\)'
+
+[DV-53]
+title = "a report under the ID of another does not restart the controller"
+commit = "Refuse a loader report that comes under the ID of another"
+why = "As DV-49."
+cases = 'usb-identity:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set (?!5 )\d length \d+: restart; position 00000000; stored record'
+reference = '\(\(ok\) \(restart\) \(0{18}\) \(00[0-9a-f]{24}\)\)'
+image = '\(\(ok\) \(stall\) \(05{offset}00000000\) \(05[0-9a-f]{24}\)\)'
+
+[DV-54]
+title = "a report the loader does not have is stalled under the ID of another"
+commit = "Refuse a loader report that comes under the ID of another"
+why = """\
+As DV-49, for a first byte that names no report. Neither loader acts on it; the factory one \
+tells the host that all went well."""
+cases = 'usb-identity:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8} and fill; set (?!x )\d length \d+: nothing, report (?P<sent>[0-9a-f]{2}); position (?P=offset); stored record'
+reference = '\(\(ok\) \(ok\) \({sent}{offset}00000000\) \({sent}[0-9a-f]{24}\)\)'
+image = '\(\(ok\) \(stall\) \({sent}{offset}00000000\) \({sent}[0-9a-f]{24}\)\)'
+
+[DV-55]
+title = "an unknown string stalls after a response that broke off"
+commit = "Stall an unknown string after a response that broke off"
+why = """\
+The lookup of a string that does not exist gives no length, and the factory loader goes on \
+with what the response before had left to send, from the address 0. This image starts every \
+request with nothing to send."""
+cases = 'usb-string:left response; string (?:[5-9]|\d{2,}); get 1 length 9'
+reference = '\(\(left\) \(stopped, Invalid memory read \(UC_ERR_READ_UNMAPPED\)\)\)'
+image = '\(\(left\) \(stall\) \(0{18}\)\)'
+
+[DV-56]
+title = "a report before any response is received"
+commit = "Know the packet size before the first data packet from the host"
+why = """\
+The factory loader learns the packet size from its first response, so until then it takes a \
+data packet for one of no bytes: the report is lost and the host is told that all went well. \
+This image sets the size for every request. Any host reads the descriptors first."""
+cases = 'usb-first:power on, set 1 length 63 0001; position 00000000'
+reference = '\(\(ok\) \(0{18}\)\)'
+image = '\(\(ok\) \(010001000000000000\)\)'
+
+[DV-57]
+title = "a chunk at an odd offset is refused"
+commit = "Refuse a chunk at an odd offset before it reaches the flash"
+why = """\
+The flash takes halfwords at even addresses. An odd one is a bus error on an STM32F1 and ends \
+in the fault handler; what this controller does was not tried. This image programs nothing and \
+keeps the offset."""
+cases = 'usb-write:at (?P<offset>[0-9a-f]{8})=[0-9a-f]{8}; write [1-9]\d* at (?P<to>[0-9a-f]{7}[13579bdf]) [0-9a-f]+; position [0-9a-f]{8}'
+reference = '\(\(ok\) \(stopped, bus error \(bus error {to}\)\)\)'
+image = '\(\(ok\) \(ok\) \(02{offset}00000000\)\)'
+
+[DV-58]
+title = "a chunk after one of an odd size is refused"
+commit = "Refuse a chunk at an odd offset before it reaches the flash"
+why = """\
+As DV-57: a chunk of an odd size leaves the offset odd, and the host has to set it before it \
+writes on."""
+cases = 'usb-write:at [0-9a-f]{8}=(?P<first>[0-9a-f]{8}); write \d*[13579] at (?P=first) (?P<data>[0-9a-f]+); write \d+ at (?P<to>[0-9a-f]{7}[13579bdf]) [0-9a-f]+; position [0-9a-f]{8}; at [0-9a-f]{8}=(?P=first); read (?P=first)'
+reference = '\(\(ok\) \(ok \(write {first} {data}\)\) \(stopped, bus error \(bus error {to}\)\)\)'
+image = '\(\(ok\) \(ok \(write {first} {data}\)\) \(ok\) \(02[0-9a-f]{8}00000000\) \(ok\) \(013c00{data}(?:ff)*\)\)'
+
+[DV-59]
+title = "the cable ends the countdown of a lost link"
+commit = "Stay on when the link comes back or moves to the cable"
+why = """\
+A lost Bluetooth link starts a countdown of 500 passes to sleep, and nothing about the link \
+ends it in the factory image: the controller went off after it had moved to the cable. This \
+image ends the countdown when the link is connected again."""
+cases = 'lost-link:pairing:48 run:(?:1|100|400|490),1 (?:cable:\(1,0\) run:5,1 )?cable:\(1,2\) run:700,1'
+reference = '\(sleep 501 1 \(\)\)'
+image = '\(state 6 \(\)\)'
+
+[DV-60]
+title = "a link that is back ends the countdown"
+commit = "Stay on when the link comes back or moves to the cable"
+why = """\
+As DV-59, for Bluetooth that comes back within the countdown, and for a cable that is plugged \
+in and pulled out again. The factory image goes to sleep on a working link."""
+cases = 'lost-link:pairing:48 run:(?:1|100|400|490),1 (?:pairing:49|cable:\(1,2\) run:50,1 cable:\(0,0\)) run:700,1'
+reference = '\(sleep 501 1 \(\)\)'
+image = '\(state 8 \(\)\)'
+
+[DV-61]
+title = "a link lost again gets the whole countdown"
+commit = "Stay on when the link comes back or moves to the cable"
+why = """\
+As DV-59: the first countdown ended when the link came back, so only the second one counts, \
+500 passes from the second loss."""
+
+[DV-62]
+title = "a stopped macro of version 6 to 9 lets the frames rest"
+commit = "Let the engine rest after a stopped macro has played out"
+why = """\
+In the factory image a macro of mode 0 that is stopped before its end leaves the player marked \
+as stopping, so a right trigger whose curve starts above zero stays pressed after it is let \
+go. This image clears the mark. The mark also let the next macro play its first step at once; \
+now every start before version 10 waits one sample. An answer is a digest of all frames of a \
+run, so the rule lists them."""
+cases = 'load:v[6-9] (?:(?:0|1|31|32) steps|(?:15|16) macros|macro mode 0 on (?:0 held [136]|4 held [1369]))'
+reference = '\(0 (?:28222b11|4de28d3e|50098feb|7992c4d0|94c5545c|ecc200ac)\)'
+image = '\(0 (?:0604c936|65c1244f|66b874f2|b760df9e|e4cc136d)\)'
+
+[DV-63]
+title = "a stopped macro of version 10 lets the frames rest"
+commit = "Let the engine rest after a stopped macro has played out"
+why = """\
+As DV-62. Version 10 plays the first step in the sample of the key in both images, so only the \
+frames at rest differ."""
+cases = 'load:v10 macro mode 0 on (?:0 held [13]|4 held [1369])'
+reference = '\(0 (?:084e25ce|1d6ff74c|2a4ba7fc|5a6827e7)\)'
+image = '\(0 (?:24fb722e|5d12d4bd|736aaba2|74e162eb)\)'
+
+[DV-64]
+title = "a stopped macro of version 5 lets the frames rest"
+commit = "Let the engine rest after a stopped macro has played out"
+why = """\
+As DV-62. Version 5 has no trigger curve: the frames at rest differ in the code of no media \
+key and in the flag of the motor levels, which are zero."""
+cases = 'load:v5 (?:(?:0|1|31|32) steps|(?:15|16) macros|macro mode 0 on (?:0 held [136]|4 held [1369]))'
+reference = '\(0 (?:18471127|419b9637|895b95b1|adf00f75|bd6e8f2d|caf934f1)\)'
+image = '\(0 (?:20750be2|87f77fe4|8a820180|a0fd680e|b59c076b)\)'
+
+[DV-65]
+title = "a macro after a stopped one starts one pass later"
+commit = "Let the engine rest after a stopped macro has played out"
+why = """\
+As DV-62, over whole passes: the profile is of version 7, and the second start of its macro \
+shows one pass of 1 ms later, as its first one does in both images. This case is in the \
+default run."""
+
+[DV-66]
+title = "a macro after a stopped one starts one pass later, another run"
+commit = "Let the engine rest after a stopped macro has played out"
+why = "As DV-65, in a case that `DIFF_RUNS=2000` adds."
+
+[DV-69]
+title = "a stopped macro of a damaged blob lets the frames rest"
+commit = "Let the engine rest after a stopped macro has played out"
+why = "As DV-62, in a case that `DIFF_RUNS=2000` adds."
+
+[DV-70]
+title = "from flash, a version 10 mapping that the engine refuses gives way to the default one"
+commit = "Run the default mapping when the engine refuses the one in flash"
+why = """\
+The cache accepts the record in both images and the engine refuses it. The factory image then \
+runs no mapping at all, so the buttons do nothing until another profile is chosen or written. \
+This image takes the default mapping, as in DV-8."""
+cases = 'flash:v10 (?:6 bindings|33 activators|17 macros|33 steps|source 24)'
+reference = '\(0 \(32 5aa5a3010005[0-9a-f]{54}\) \(mbx Mp RlFail load\) 2954067c \(\)\)'
+image = '\(0 \(32 5aa5a301000500b6003eb06aaa0{36}6121\) \(mbx Mp RlFail load\) c35880cd \(\)\)'
+
+[DV-71]
+title = "from the host, a version 10 mapping that the engine refuses is refused"
+commit = "Refuse a mapping from the host that the engine cannot run"
+why = """\
+The factory image answers OK and writes the record to flash, but its engine refuses it, and \
+after a restart there is no mapping (DV-70). This image answers that the record is refused, as \
+in DV-9."""
+cases = 'upload:v10 (?:6 bindings|33 activators|17 macros|33 steps|source 24)'
+reference = '\(\(\(32 5aa5a40000[0-9a-f]{56}\) [0-9a-f]{8} \(32 5aa5a40200[0-9a-f]{56}\)\) \(32 5aa5a30100[0-9a-f]{56}\) \(mbx U A4full r%u len=%u mbx Mp RlFail load\) 2954067c \(set dev_map_0 \d+ [0-9a-f]{8}\)\)'
+image = '\(\(\(32 5aa5a40000[0-9a-f]{56}\) [0-9a-f]{8} \(32 5aa5a40204[0-9a-f]{56}\)\) \(32 5aa5a301000500b6003eb06aaa0{36}6121\) \(mbx U A4full r%u len=%u\) 2954067c \(\)\)'
+
+[DV-72]
+title = "from flash, a mapping that cannot be upgraded gives way to the default one"
+commit = "Refuse a mapping from the host that the engine cannot run"
+why = """\
+The record has a gyro record without a version 10 form, high version bytes or nothing after \
+the magic, and the host cannot store such a one. The factory cache then holds nothing, no \
+mapping runs, and the profile is tried again on every pass. This image takes the default \
+mapping, as in DV-8."""
+cases = 'flash:(?:XMUL alone|v(?:0x[0-9a-f]+ rich 2|[6-9] rich 2 \+ gyro (?:14|22) target \d|[6-9] rich 1 \+ gyro (?:24 axes (?:0 1|1 4) invert \d|21 gates (?:0/1 0/2 0/3|2/1|0/24)|24 (?:without end|\+ 00|twice|\+ tilt))))'
+reference = '\([23] \(32 5aa5a3010405[0-9a-f]{54}\) \(mbx Mp RlFail null\) 2954067c \(\)\)'
+image = '\(0 \(32 5aa5a301000500b6003eb06aaa0{36}6121\) \(mbx Mp RlFail load\) c35880cd \(\)\)'
+
+[DV-73]
+title = "a run of motion samples with a jump that lasts"
+commit = "Bound IMU outlier recovery without freezing valid motion"
+why = """\
+The factory image compares each sample with the last one it accepted, so after a large change \
+that lasts it rejects every sample that follows: the accelerometer stays at its old reading \
+and the gyro decays to zero. This image drops a single jump, accepts one that the next sample \
+confirms, and accepts the fourth ready outlier whatever it holds."""

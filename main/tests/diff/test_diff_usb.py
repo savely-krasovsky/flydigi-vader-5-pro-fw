@@ -21,7 +21,7 @@ the settings are reached, in the factory image, by an offset outside the slot,
 which is how the cases here ask for them.
 
 A case is a list of steps. Its text gives each step with what the host asked
-for in flash addresses, so that a rule in divergences.md can tie the answers to it:
+for in flash addresses, so that a rule in divergences.toml can tie the answers to it:
 "at" has the offset as report 1 carries it and the address it stands for,
 "erase" the pages from the first byte to the one after the last, "write" the
 halfwords to program, "position" the offset to expect when every whole report
@@ -901,7 +901,7 @@ def check_order(update):
 
     The random runs ask for nothing that the two loaders are meant to answer
     differently, so that every one of them has to agree to the end. Those
-    inputs are among the fixed cases of the other checks, where divergences.md
+    inputs are among the fixed cases of the other checks, where divergences.toml
     has both answers: a report that came whole but for its status packet,
     followed by a request without data, is in check_broken_off(), a read of
     more than one packet in check_get_lengths(), and a chunk after one of an

@@ -75,7 +75,7 @@ Main:
 - A profile past the limits of a layer is refused whole instead of being misread.
 - Writing the settings and a USB update no longer disturb each other.
 
-[Divergences](main/tests/diff/divergences.md) lists every answer that differs, with
+[Divergences](main/tests/diff/divergences.toml) lists every answer that differs, with
 the reason.
 
 Controller radio and receiver:

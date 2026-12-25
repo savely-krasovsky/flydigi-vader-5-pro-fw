@@ -9,9 +9,11 @@ from the state the same init code leaves in both images (boot()), and
 compares the replies, the frames the transfers send and what goes to flash.
 """
 from binascii import crc32, crc_hqx
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from harness import (PACKET, Comparison, Fault, Pair, exchange, generator, parse_divergences,
-                     payloads, request, runs)
+                     payloads, record_cases, request, runs)
 
 # The longest payload a request frame carries.
 MAX_PAYLOAD = 27
@@ -430,48 +432,37 @@ def check_sequences(pair, comparison, start, name):
               start)
 
 
-# Entries as divergences.md holds them, for check_families(): one for a
-# single case, one for a family whose rule ties both answers to the command
-# in the case, one whose rule uses a group that matches any character, and
-# a family in the template, which is not an entry.
-FAMILIES = r"""
-```
-### DV-<n>: <what differs>
+# Entries as divergences.toml holds them, for check_families(): one for the
+# case that RECORDED_CASE has, one for a family whose rule ties both answers
+# to the command in the case, one whose rule uses a group that matches any
+# character, and one that has no case yet.
+REASON = 'title = "what differs"\ncommit = "The subject of a commit"\nwhy = "Why it is right."\n'
+FAMILIES = rf"""
+[DV-1]
+{REASON}
+[DV-2]
+{REASON}cases = 'radio:(?P<command>0[04]):(?P<data>(..){{0,3}})'
+reference = '\(1 {{command}}[0-9a-f]*\)'
+image = '\(0 {{command}}\)'
 
-- Cases: `.*`
-- Reference: `.*`
-- Image: `.*`
-```
+[DV-3]
+{REASON}cases = 'literal:(?P<any>.)'
+reference = '\({{any}}\)'
+image = '\(\)'
 
-### DV-1: one case of the family below, with answers of its own
-
-- Case: `radio:00:`
-- Reference: `(1 )`
-- Image: `(2 )`
-
-### DV-2: a short frame is dropped
-
-- Cases: `radio:(?P<command>0[04]):(?P<data>(..){0,3})`
-- Reference: `\(1 {command}[0-9a-f]*\)`
-- Image: `\(0 {command}\)`
-
-### DV-3: a group taken literally
-
-- Cases: `literal:(?P<any>.)`
-- Reference: `\({any}\)`
-- Image: `\(\)`
-"""
+[DV-4]
+{REASON}"""
+RECORDED_CASE = '{"entry": "DV-1", "case": "radio:00:", "reference": "(1 )", "image": "(2 )"}\n'
 
 
 def check_families():
     """A family entry accepts the cases its rule describes and nothing
     else: a case outside its pattern, an answer that does not follow the
-    rule, an answer for another input, or a case that has an entry of its
-    own."""
+    rule, an answer for another input, or a case that has a recorded answer
+    of its own. What is refused is accepted once it is recorded."""
     comparison = Comparison("Families")
-    comparison.divergences, comparison.families = parse_divergences(FAMILIES)
-    assert [family.title for family in comparison.families] == [
-        "DV-2: a short frame is dropped", "DV-3: a group taken literally"]
+    comparison.divergences, comparison.families = parse_divergences(FAMILIES, RECORDED_CASE, "DV-4")
+    assert [family.ident for family in comparison.families] == ["DV-2", "DV-3"]
 
     def frame(command, data=b""):
         return 1, bytes([command]) + data
@@ -492,29 +483,58 @@ def check_families():
         ("xradio:00:", frame(0), dropped(0)),
         ("radio:00: ", frame(0), dropped(0)),
         ("radio:00:ab", frame(4), dropped(0)),
-        ("radio:00:ab", frame(0), dropped(4)),
-        ("radio:00:ab", (2, b"\0"), dropped(0)),
-        ("radio:00:ab", frame(0), (0, b"\0\0")),
-        ("radio:00:ab", frame(0), ((0, b"\0"),)),
         ("radio:00:", frame(0), dropped(0)),
         ("literal:.", ("x",), ()),
         ("literal:..", ("..",), ()),
     ]
+    again = [
+        ("radio:00:ab", frame(0), dropped(4)),
+        ("radio:00:ab", (2, b"\0"), dropped(0)),
+        ("radio:00:ab", frame(0), (0, b"\0\0")),
+        ("radio:00:ab", frame(0), ((0, b"\0"),)),
+    ]
     for case in accepted:
         assert not comparison.check(*case) and not comparison.failures, case
-    for case in refused:
+    for case in refused + again:
         comparison.check(*case)
     assert comparison.accepted == len(accepted)
-    assert [failure[0] for failure in comparison.failures] == [case for case, *_ in refused]
+    assert [failure[0] for failure in comparison.failures] == [case for case, *_ in refused + again]
 
-    for broken in ("- Cases: `x(?P<a>.)`\n- Reference: `{b}`\n- Image: ``",
-                   "- Cases: `x`\n- Reference: ``", "- Cases: `(`\n- Reference: ``\n- Image: ``"):
+    # Recorded under DV-4, the refused cases pass with the answers they gave
+    # and with no others. The case that DV-1 had moves to DV-4.
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "divergences.jsonl"
+        path.write_text(RECORDED_CASE, encoding="utf-8")
+        record_cases("DV-4", comparison.failures[:len(refused)], path)
+        recorded = path.read_text(encoding="utf-8")
+    assert recorded.count("\n") == len(refused) and '"DV-1"' not in recorded
+    comparison = Comparison("Families")
+    comparison.divergences, comparison.families = parse_divergences(
+        FAMILIES.replace(f"[DV-1]\n{REASON}", ""), recorded)
+    for case in refused:
+        assert not comparison.check(*case) and not comparison.failures, case
+    comparison.check("radio:00:", (1, b""), (2, b""))
+    assert [failure[0] for failure in comparison.failures] == ["radio:00:"]
+
+    broken = [
+        (FAMILIES, RECORDED_CASE, None),                         # DV-4 has neither a rule nor a case
+        (FAMILIES, RECORDED_CASE, "DV-2"),                       # cases are recorded for a family
+        (FAMILIES, RECORDED_CASE, "DV-5"),                       # and for no entry
+        (FAMILIES, RECORDED_CASE.replace("DV-1", "DV-2"), "DV-4"),
+        (FAMILIES.replace('commit = "The subject of a commit"\n', "", 1), RECORDED_CASE, "DV-4"),
+        (FAMILIES.replace("{command}", "{other}", 1), RECORDED_CASE, "DV-4"),
+        (FAMILIES.replace("image = '\\(\\)'", ""), RECORDED_CASE, "DV-4"),
+        (FAMILIES.replace("literal:(?P<any>.)", "literal:("), RECORDED_CASE, "DV-4"),
+        (FAMILIES.replace("[DV-3]", "[other]"), RECORDED_CASE, "DV-4"),
+    ]
+    for entries, cases, accepting in broken:
         try:
-            parse_divergences("### DV-0: broken\n" + broken)
+            parse_divergences(entries, cases, accepting)
         except ValueError:
             continue
-        raise AssertionError(broken)
-    print(f"Families: {len(accepted)} cases accepted, {len(refused)} refused")
+        raise AssertionError((entries, cases, accepting))
+    print(f"Families: {len(accepted)} cases accepted, {len(refused) + len(again)} refused, "
+          f"{len(refused)} recorded, {len(broken)} broken files turned down")
 
 
 if __name__ == "__main__":

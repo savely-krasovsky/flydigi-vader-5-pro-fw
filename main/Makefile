@@ -102,14 +102,19 @@ check: $(BIN) $(LAYOUT) native
 
 # Runs the same frames, records and profiles through this image and through
 # the factory one, built from the tag main-reconstruction-v1, and compares
-# what comes out. tests/diff/README.md says how to build REF_ELF.
+# what comes out. tests/diff/README.md says how to build REF_ELF. Every suite
+# runs, whatever the ones before it found. ACCEPT=DV-<n> records what differs
+# under that entry of tests/diff/divergences.toml instead of failing.
 REF_ELF ?=
 DIFF_TESTS := $(wildcard tests/diff/test_*.py)
+ACCEPT ?=
 .PHONY: diff
 diff: $(BIN)
 	@test -n "$(REF_ELF)" || { echo "diff: set REF_ELF to the factory image's ELF"; exit 1; }
-	@set -e; for test in $(DIFF_TESTS); do \
-		PYTHONPATH=tests:tests/diff $(PYTHON) -B "$$test" "$(ELF)" "$(REF_ELF)"; done
+	@failed=; for test in $(DIFF_TESTS); do \
+		PYTHONPATH=tests:tests/diff DIFF_ACCEPT="$(ACCEPT)" $(PYTHON) -B "$$test" "$(ELF)" "$(REF_ELF)" \
+			|| failed="$$failed $$test"; done; \
+	test -z "$$failed" || { echo "diff: failed:$$failed"; exit 1; }
 
 # Tests of code that touches no hardware, built for the machine that runs
 # make and run there with the sanitizers on. Each test names the firmware

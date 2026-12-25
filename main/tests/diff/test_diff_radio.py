@@ -237,7 +237,7 @@ def check_link_flags(pair, comparison, watch):
     """Runs of RADIO_CMD_LINK_FLAGS across the 50th: only every 50th is
     looked at, and only a change is passed on. The reference reads an empty
     payload all the same (Д2), so the byte after it decides; this image turns
-    it down, see divergences.md."""
+    it down, see divergences.toml."""
     rng = generator("link flags")
     cases = []
     for flags in (0, 1, 2, 0x80, 0xff):

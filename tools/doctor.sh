@@ -56,8 +56,8 @@ for part in gcc12/bin/arm-none-eabi-gcc EasyFlash/easyflash STM32F10x/Libraries;
 done
 
 echo "To run the tests and the linter:"
-if ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
-    optional "Python 3.10 or later: $PYTHON" "Install it, or pass PYTHON=. make verify and the check targets need it."
+if ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+    optional "Python 3.11 or later: $PYTHON" "Install it, or pass PYTHON=. make verify and the check targets need it."
 else
     ok "$("$PYTHON" --version 2>&1): $PYTHON"
     if "$PYTHON" -c 'import capstone, unicorn' 2>/dev/null; then
