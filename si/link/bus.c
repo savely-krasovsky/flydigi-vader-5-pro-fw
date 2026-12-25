@@ -88,12 +88,12 @@ static INTERRUPT void bus_port_irq(void)
     WAKEUP->clear |= WAKE_CHANNEL;
     if (WAKEUP->edge & WAKE_CHANNEL) {
         WAKEUP->edge &= ~WAKE_CHANNEL;
-        gpio_pullup(PC2, false);
-        gpio_pulldown(PC2, true);
+        gpio_pullup(PC(2), false);
+        gpio_pulldown(PC(2), true);
     } else {
         WAKEUP->edge |= WAKE_CHANNEL;
-        gpio_pullup(PC2, true);
-        gpio_pulldown(PC2, false);
+        gpio_pullup(PC(2), true);
+        gpio_pulldown(PC(2), false);
     }
 }
 
@@ -127,7 +127,7 @@ void bus_start(void)
     controller.on_select = bus_select;
     interrupt_register(IRQ_PORT, BUS_PRIORITY, bus_port_irq);
     INPUT_MAP &= ~PIN_MASK;
-    INPUT_MAP |= PC2;
+    INPUT_MAP |= PC(2);
     WAKEUP->clear |= WAKE_CHANNEL;
     WAKEUP->enable |= WAKE_CHANNEL;
     controller.select_enabled = 1;

@@ -3,7 +3,7 @@
 import unittest
 
 from board import CONTROLLER, RX, TX, packet
-from bus import (ADDRESS, COUNT, DIRECTION, DMA_IRQ, EDGE, ENABLE_IRQ, MUX, PHASE, PORT_IRQ,
+from bus import (ADDRESS, CLOCKS, COUNT, LED_SPI, DIRECTION, DMA_IRQ, EDGE, ENABLE_IRQ, MUX, PHASE, PORT_IRQ,
                  RECEIVE, SPI, WAKE, Bus)
 from machine import ELF, IRQ_CONTROL, VECTORS
 
@@ -22,6 +22,19 @@ class BusTests(unittest.TestCase):
         self.assertEqual(bus.regs[IRQ_CONTROL + 4], 0x70700000)
         for line, name in ((PORT_IRQ, "bus_port_irq"), (DMA_IRQ, "bus_dma_irq")):
             self.assertEqual(bus.read(VECTORS + 4 * line, "I"), (bus.symbols[name],))
+
+    def test_clock_and_route(self):
+        bus = self.bus
+        self.assertEqual(bus.regs[SPI + 4], 7)
+        self.assertEqual(bus.regs[SPI], 0xAA)
+        self.assertEqual(bus.regs[0x1E511C], 1 << 4)
+        self.assertEqual(bus.call("spi_open", 2), 0)
+        self.assertEqual(bus.regs[LED_SPI + 4], 5)
+        self.assertEqual(bus.regs[LED_SPI], 0xA9)
+        self.assertEqual(bus.regs[0x1E504C] & (1 << 10), 1 << 10)
+        bus.write(CLOCKS + 4, "I", 5999999)
+        self.assertEqual(bus.call("spi_set_rate", 1, 6000000), (-22 & 0xFFFFFFFF))
+        self.assertEqual(bus.regs[SPI + 4], 7)
 
     def test_roundtrip(self):
         bus = self.bus
