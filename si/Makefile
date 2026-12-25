@@ -23,7 +23,7 @@ OUT ?= out
 BIN := $(dir $(PI32_CLANG))
 CFLAGS := -target pi32v2 -mcpu=r3 -Oz -std=c11 -ffreestanding -ffunction-sections -fdata-sections \
           -Wall -Wextra -Werror -I. -isystem $(BIN)../include
-DIRS := base driver lighting link reconstruction storage system
+DIRS := base driver input lighting link reconstruction storage system
 SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
 HEADERS := $(sort $(wildcard $(addsuffix /*.h,$(DIRS))))
 OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(SOURCES))
@@ -51,13 +51,26 @@ format:
 format-check:
 	$(CLANG_FORMAT) --dry-run -Werror $(SOURCES) $(HEADERS)
 
-diff: $(ELF)
-	$(PYTHON) tests/diff_link.py $(ELF) "$(REF)"
+diff: $(OUT)/layout.elf
+	$(PYTHON) tests/diff.py $< "$(REF)"
 
 .PHONY: check check-main
-check: $(ELF)
-	$(PYTHON) tests/test_link.py $(ELF)
+check: $(ELF) $(OUT)/layout.elf
+	SI_ELF=$(ELF) $(PYTHON) -m unittest discover -s tests
+	SI_ELF=$(OUT)/layout.elf $(PYTHON) -m unittest discover -s tests
 
 check-main: $(ELF)
 	$(MAKE) -C ../main OUT=../out/main all ../out/main/layout.txt
-	$(PYTHON) tests/test_main.py ../out/main/main.elf $(ELF)
+	$(PYTHON) tests/interop.py ../out/main/main.elf $(ELF)
+
+.PHONY: layout match
+layout: $(OUT)/layout.elf
+
+$(OUT)/layout.ld: $(OBJECTS) tools/layout.py reconstruction/layout.map
+	$(PYTHON) tools/layout.py plan $@ $(OBJECTS)
+
+$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld $(OBJECTS)
+	$(BIN)ld --dont-complain-call-overflow -T $< -Map $(OUT)/layout.map -o $@ $(OBJECTS)
+
+match: $(OUT)/layout.elf
+	$(PYTHON) tools/layout.py check $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)

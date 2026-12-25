@@ -2,6 +2,7 @@
 #define SI_RAM_H
 
 #include "base/wire.h"
+#include "input/motion.h"
 #include "link/upload.h"
 #include "storage/records.h"
 
@@ -19,7 +20,9 @@ typedef struct {
     uint8_t mode;
     uint8_t before_request[4];
     uint8_t mode_request;
-    uint8_t before_link[126];
+    uint8_t before_motion[42];
+    MotionReading motion;
+    uint8_t before_link[74];
     uint8_t link_state;
     uint8_t before_spi[31];
     volatile uint32_t transfer;
@@ -43,7 +46,9 @@ typedef struct {
     uint32_t pending_mode;
     uint8_t before_service[8];
     uint8_t service_requested;
-    uint8_t before_serial[169];
+    uint8_t before_history[65];
+    MotionHistory history;
+    uint8_t before_serial[68];
     uint8_t serial[SERIAL_SIZE];
     uint8_t before_sample[249];
     MainSample sample;
@@ -87,6 +92,8 @@ _Static_assert(offsetof(Controller, service_requested) == 512 &&
                    offsetof(Controller, flashplay_pair) == 1326,
                "service");
 _Static_assert(offsetof(Controller, pending_mode) == 500, "mode request");
+_Static_assert(offsetof(Controller, motion) == 140 && offsetof(Controller, history) == 578,
+               "motion");
 _Static_assert(offsetof(Controller, serial) == 682 && offsetof(Controller, sample) == 944, "Main");
 _Static_assert(offsetof(Controller, identity) == 1120, "model cache");
 _Static_assert(sizeof(Board) == 108 && offsetof(Board, main_version) == 4, "board");
