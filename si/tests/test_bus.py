@@ -5,7 +5,7 @@ import unittest
 from board import CONTROLLER, RX, TX, packet
 from bus import (ADDRESS, COUNT, DIRECTION, DMA_IRQ, EDGE, ENABLE_IRQ, MUX, PHASE, PORT_IRQ,
                  RECEIVE, SPI, WAKE, Bus)
-from machine import ELF
+from machine import ELF, IRQ_CONTROL, VECTORS
 
 
 class BusTests(unittest.TestCase):
@@ -19,8 +19,9 @@ class BusTests(unittest.TestCase):
         self.assertEqual(bus.regs[MUX] & 63, 34)
         self.assertEqual(bus.regs[SPI] & (ENABLE_IRQ | 1), 0)
         self.assertTrue(bus.regs[DIRECTION] & 32)
-        self.assertIn(("register", PORT_IRQ, 3), bus.io)
-        self.assertIn(("register", DMA_IRQ, 3), bus.io)
+        self.assertEqual(bus.regs[IRQ_CONTROL + 4], 0x70700000)
+        for line, name in ((PORT_IRQ, "bus_port_irq"), (DMA_IRQ, "bus_dma_irq")):
+            self.assertEqual(bus.read(VECTORS + 4 * line, "I"), (bus.symbols[name],))
 
     def test_roundtrip(self):
         bus = self.bus

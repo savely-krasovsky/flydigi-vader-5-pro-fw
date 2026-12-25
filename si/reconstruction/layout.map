@@ -48,3 +48,4 @@
 0x1e0c8d4   0x1e0c94c   .text.bus_port_irq                    open
 0x1e14924   0x1e14930   .rodata.spi_ports                     exact
 0x1e164c0   0x1e164d0   .rodata.gpio_ports                    exact
+0x1e299d2   0x1e29a16   .text.interrupt_register              open
