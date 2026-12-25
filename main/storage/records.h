@@ -25,6 +25,12 @@ void storage_init(void);
 uint16_t read_named(const char *name, void *out, uint16_t capacity);
 bool write_named(const char *name, const void *data, uint16_t size);
 
+/* The head of a mapping record is its length and CRC. storage_init() reads
+ * the heads of the first BLOB_HEAD_SLOTS mappings, and write_blob() and
+ * delete_blob() keep them current, so a read_blob() of exactly BLOB_HEAD_SIZE
+ * bytes of one of them does not touch flash. */
+enum { BLOB_HEAD_SIZE = 4, BLOB_HEAD_SLOTS = 4 };
+
 uint16_t read_blob(uint8_t index, void *out, uint16_t capacity);
 /* False when the index names no record or flash refuses the change. */
 bool write_blob(uint8_t index, const void *data, uint16_t size);

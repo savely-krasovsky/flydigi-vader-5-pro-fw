@@ -15,6 +15,8 @@ typedef struct __attribute__((packed)) {
 } MappingRecord;
 
 _Static_assert(sizeof(MappingRecord) == MAPPING_HEADER, "mapping record envelope");
+_Static_assert((int)MAPPING_HEADER == (int)BLOB_HEAD_SIZE,
+               "cache_header() reads the heads that storage keeps in RAM");
 
 /* The shortest record that has an envelope and the XMUL magic. */
 enum { MAGIC_SIZE = sizeof(XMUL_MAGIC) - 1, MAPPING_MIN = MAPPING_HEADER + MAGIC_SIZE };
