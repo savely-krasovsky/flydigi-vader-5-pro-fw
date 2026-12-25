@@ -21,6 +21,7 @@ IRQ_CONTROL = 0x10F100
 MEMCPY = 0x1127A8
 MEMCMP = 0x1127B0
 MEMSET = 0x1127B4
+STRCMP = 0x1127B8
 
 
 def require(condition, message):
@@ -59,7 +60,8 @@ class Machine:
                 sections = [s for s in image.iter_sections() if s["sh_flags"] & 2 and s["sh_size"]]
                 high = max(s["sh_addr"] + s["sh_size"] for s in sections)
                 require(FLASH < high <= 0x2000000, "Invalid PI32v2 flash bounds")
-                c.map(FLASH, high - FLASH, writable=False)
+                # Fetch regions consist of halfwords. A trailing string may end on an odd byte.
+                c.map(FLASH, (high - FLASH + 1) & ~1, writable=False)
                 for section in sections:
                     if section["sh_type"] != "SHT_NOBITS":
                         c.poke(section["sh_addr"], section.data())
@@ -71,6 +73,7 @@ class Machine:
         self.hook(MEMCPY, self.copy)
         self.hook(MEMCMP, self.compare)
         self.hook(MEMSET, self.fill)
+        self.hook(STRCMP, self.strcmp)
 
     def hook(self, address, callback):
         self.hooks[address] = callback
@@ -97,6 +100,13 @@ class Machine:
             return 0
         a, b = self.cpu.peek(left, size), self.cpu.peek(right, size)
         return next((x - y for x, y in zip(a, b) if x != y), 0)
+
+    def strcmp(self, left, right, *_):
+        for i in range(256):
+            x, y = self.cpu.peek(left + i, 1)[0], self.cpu.peek(right + i, 1)[0]
+            if not x or x != y:
+                return x - y
+        raise AssertionError("Unterminated name at strcmp")
 
     def write(self, address, fmt, *values):
         self.cpu.poke(address, struct.pack("<" + fmt, *values))
