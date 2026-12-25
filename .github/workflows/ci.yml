@@ -33,6 +33,10 @@ jobs:
         run: make -j4 dist
       - name: Test the images
         run: make -j4 verify check-all
+      # The image that times its passes is built only for a measurement on a
+      # controller. This keeps it building, and its tests passing.
+      - name: Test the main MCU's image that times its passes
+        run: make -j4 check-main PASS_TIMING=1 OUT=out/timing
 
       # The checkout has no tags. The factory image to compare with is built
       # from this one, and it stays the same for as long as the tag does.

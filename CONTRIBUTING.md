@@ -14,6 +14,10 @@ All must pass. [Testing](docs/testing.md) says what they cover. A change
 to interrupt code, the radio, USB, power or the update also needs a run on
 hardware, because the emulator cannot see timing.
 
+GitHub Actions runs the same checks for a pull request. For a first pull request
+it waits until a maintainer approves the run, and shows no result until then, so
+the commands above are the only check before the review.
+
 ## Code
 
 These rules hold everywhere, and `main/` has
