@@ -1,4 +1,5 @@
 """Read the loadable sections of a 32-bit ARM ELF for the emulator."""
+import os
 import struct
 import sys
 from pathlib import Path
@@ -53,20 +54,26 @@ def symbols(elf):
     return found | exported
 
 
+def image_path():
+    """The ELF under test: the one that F5_MAIN_ELF names, which is how pytest
+    gets it, or else the first argument of a script."""
+    return Path(os.environ.get("F5_MAIN_ELF") or sys.argv[1])
+
+
 _symbols = None
 
 
 def sym(name):
-    """Address of a symbol in the ELF named on the command line."""
+    """Address of a symbol in the ELF under test."""
     global _symbols
     if _symbols is None:
-        _symbols = symbols(Path(sys.argv[1]).read_bytes())
+        _symbols = symbols(image_path().read_bytes())
     return _symbols[name]
 
 
 def literal(text):
     """Address of the only copy of a string constant in the image."""
-    image = Path(sys.argv[1]).read_bytes()
+    image = image_path().read_bytes()
     found = [address + at for _, address, data in sections(image)
              for at in range(len(data)) if data.startswith(text + b"\0", at)]
     assert len(found) == 1, text
@@ -80,7 +87,7 @@ def field(name):
     """Offset of "Struct.field", or size of "Struct", from layout.c."""
     global _layout
     if _layout is None:
-        rows = Path(sys.argv[1]).with_name("layout.txt").read_text().split("\n")
+        rows = image_path().with_name("layout.txt").read_text().split("\n")
         _layout = {key: int(value) for key, value in (row.split() for row in rows if row)}
     return _layout[name]
 

@@ -1,8 +1,8 @@
 """Run profile commands through the firmware's request dispatcher."""
 from binascii import crc_hqx, crc32
-from pathlib import Path
 import struct
-import sys
+
+import pytest
 
 from test_command import Firmware, exchange
 from test_lighting import preset, stored
@@ -143,7 +143,7 @@ def check_write(fw, records):
     print("Full and delta transfers, CRC mismatches, aborts and failed saves passed")
 
 
-def check_profile_tasks(fw):
+def test_profile_tasks(fw):
     def lighting_key(slot):
         entry = fw.call(STORAGE_KEY, 12 + slot)
         return int.from_bytes(fw.cpu.mem_read(entry, 4), "little")
@@ -208,23 +208,36 @@ def check_profile_tasks(fw):
     print("Deferred slot selection, cross-slot reads and active profile saves passed")
 
 
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    elf = Path(sys.argv[1]).read_bytes()
-    check_profile_tasks(Firmware(elf))
-    firmware = Firmware(elf)
-    firmware.stub(sym("trace_log"), lambda: None, 0)
-    firmware.cpu.mem_write(firmware.call(sym("settings")) + field("Settings.slot"), bytes([SLOT]))
-    check_slots(firmware)
+@pytest.fixture
+def chosen(fw):
+    """The firmware with a profile slot chosen and its trace switched off."""
+    fw.stub(sym("trace_log"), lambda: None, 0)
+    fw.cpu.mem_write(fw.call(sym("settings")) + field("Settings.slot"), bytes([SLOT]))
+    return fw
+
+
+@pytest.fixture
+def records(chosen):
+    """Profiles by kind, which the firmware reads in place of the stored ones."""
     profiles = {}
 
     def get_snapshot(kind, out, capacity):
         data = profiles.get(kind, b"")[:capacity]
         if data:
-            firmware.cpu.mem_write(out, data)
+            chosen.cpu.mem_write(out, data)
         return len(data)
 
-    firmware.stub(GET_SNAPSHOT, get_snapshot, 3)
-    check_read(firmware, profiles)
-    check_write(firmware, profiles)
+    chosen.stub(GET_SNAPSHOT, get_snapshot, 3)
+    return profiles
+
+
+def test_slots(chosen):
+    check_slots(chosen)
+
+
+def test_read(chosen, records):
+    check_read(chosen, records)
+
+
+def test_write(chosen, records):
+    check_write(chosen, records)

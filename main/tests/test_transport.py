@@ -1,7 +1,5 @@
 """Exercise the transport queues, which run from SRAM, and the link monitor."""
 import struct
-import sys
-from pathlib import Path
 
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0, UC_ARM_REG_SP
 
@@ -12,7 +10,7 @@ RX_QUEUE = sym("rx_queue")
 SERIAL_WRITE = sym("serial_write")
 
 
-def check_queue(fw):
+def test_queue(fw):
     fw.call(sym("transport_init"))
     put, pop, peek, count = sym("queue_push"), sym("queue_pop"), sym("queue_peek"), sym("queue_count")
     # Fill and drain over the 8-bit counter boundary twice.
@@ -35,7 +33,7 @@ def check_queue(fw):
     print("Queue capacity, length limit and counter wraparound passed")
 
 
-def check_receive(fw):
+def test_receive(fw):
     receive, peek = sym("receive_frame"), sym("peek_frame")
     versions = []
 
@@ -121,7 +119,7 @@ def interrupted(fw, call, at, isr, limit=20000):
     return steps
 
 
-def check_link_event_race(fw):
+def test_link_event_race(fw):
     # A link status that the interrupt delivers while transport_update() takes
     # the previous one is stored after it, whole, wherever it lands.
     receive, update = sym("receive_frame"), sym("transport_update")
@@ -164,7 +162,7 @@ def check_link_event_race(fw):
     print("Link status and frames from an interrupt at each instruction of the loop's side passed")
 
 
-def check_transmit(fw):
+def test_transmit(fw):
     sent = []
 
     def serial_write(source, length):
@@ -190,7 +188,7 @@ def check_transmit(fw):
     print("Transmission priority, backpressure and statistics passed")
 
 
-def check_uart(fw):
+def test_uart(fw):
     cpu = fw.cpu
     cpu.mem_map(0x40013000, 4096)  # USART1
     cpu.mem_map(0x40004000, 4096)  # USART3
@@ -241,7 +239,7 @@ def check_uart(fw):
     print("USART1 length checks and USART3 fixed-size DMA transfers passed")
 
 
-def check_spi(fw):
+def test_spi(fw):
     cpu = fw.cpu
     cpu.mem_map(0x40010000, 4096)
     cpu.mem_map(0x40003000, 4096)
@@ -267,7 +265,7 @@ def check_spi(fw):
     print("Companion SPI directions, in-place exchange and transfer limit passed")
 
 
-def check_notices(fw):
+def test_notices(fw):
     frames = []
     fw.stub(sym("send_reply"), lambda frame: frames.append(bytes(fw.cpu.mem_read(frame, 32))), 1)
     fw.cpu.mem_write(BUFFER, b"slot %u\0")
@@ -284,7 +282,7 @@ def check_notices(fw):
     print("Eight-slot notice FIFO, overflow, wraparound and checksum passed")
 
 
-def check_trace(fw):
+def test_trace(fw):
     fw.stub(sym("settings"), lambda: BUFFER + 128, 0)
     fw.cpu.mem_write(BUFFER, b"test %u\0")
     read = sym("trace_read")
@@ -319,7 +317,7 @@ def check_trace(fw):
     print("Trace mask, oldest-entry eviction, discard and line length boundaries passed")
 
 
-def check_transfer(fw):
+def test_transfer(fw):
     buffer, start, retry, abort, commit = (sym("transfer_" + name) for name in ("buffer", "start", "retry", "abort", "commit"))
     active, poll, tick = sym("transfer_active"), sym("transfer_poll"), sym("transfer_tick")
     payload = bytes(range(256)) * 4
@@ -372,7 +370,7 @@ def check_transfer(fw):
     print("43 data chunks, partial tail, retries, timeout, abort and ID wrap passed")
 
 
-def check_monitor(fw):
+def test_monitor(fw):
     for mode in range(4):
         fw.call(sym("monitor_mode"), mode)
         for channel in range(4):
@@ -411,20 +409,3 @@ def check_monitor(fw):
         assert struct.unpack("<I", fw.cpu.mem_read(addr + field("MonitorReport.seconds"), 4))[0] == second
         assert fw.cpu.mem_read(addr + field("MonitorReport.channels[2]"), field("ChannelReport")) == bytes(field("ChannelReport"))
     print("Link monitor modes, errors, rates, peaks and timer wrap passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    elf = Path(sys.argv[1]).read_bytes()
-    firmware = Firmware(elf)
-    check_queue(firmware)
-    check_receive(Firmware(elf))
-    check_link_event_race(Firmware(elf))
-    check_transmit(firmware)
-    check_uart(firmware)
-    check_spi(firmware)
-    check_notices(Firmware(elf))
-    check_trace(Firmware(elf))
-    check_transfer(Firmware(elf))
-    check_monitor(Firmware(elf))

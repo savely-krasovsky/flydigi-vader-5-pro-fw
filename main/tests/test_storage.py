@@ -2,8 +2,6 @@
 from binascii import crc_hqx
 import random
 import struct
-import sys
-from pathlib import Path
 
 from test_command import BUFFER, Firmware
 from elf import field, sym
@@ -20,7 +18,7 @@ READ_ENV, WRITE_ENV = sym("ef_get_env_blob"), sym("ef_set_env_blob")
 SAVE_NOW, SAVE_LATER, SAVE_NEVER = range(3)  # SavePolicy
 
 
-def check_defaults(fw):
+def test_defaults(fw):
     model = fw.call(sym("device_info"))
     before = bytes(fw.cpu.mem_read(model, 1))
     length = BUFFER + 512
@@ -44,7 +42,7 @@ def check_defaults(fw):
     print("Model defaults, capacity checks and zero padding passed")
 
 
-def check_records(fw):
+def test_records(fw):
     calls = []
 
     def read(name, out, size, actual):
@@ -107,7 +105,7 @@ def check_records(fw):
     print("Storage key dispatch, partial reads and write errors passed")
 
 
-def check_envelope(fw):
+def test_envelope(fw):
     rng = random.Random(7228)
     for length in (0, 1, 3, 4, 13, 178, 255, 256, 4092, 4093):
         payload = (b"XMUL" + rng.randbytes(length))[:length]
@@ -118,7 +116,7 @@ def check_envelope(fw):
     print("Mapping envelope length and CRC-16 passed")
 
 
-def check_cache(fw):
+def test_cache(fw):
     writes = []
 
     def write_blob(key, data, size):
@@ -154,7 +152,7 @@ def check_cache(fw):
     print("Mapping cache validity, deferred save and cancellation passed")
 
 
-def check_port(elf):
+def test_port(elf):
     """The USB interrupt is off while the flash controller is open, for one
     page or word at a time, and afterwards as it was, whatever happens."""
     fw = Preempted(elf)
@@ -227,7 +225,7 @@ def check_port(elf):
     print("Settings flash: USB is off for one page or word and back on every way out, passed")
 
 
-def check_blank_area(elf):
+def test_blank_area(elf):
     """Boot with a settings area that has no valid sector: it gets formatted,
     boot goes on and settings can be stored. The next boot keeps them."""
     start, size, limit = 0x080e0000, 0x20000, 20_000_000
@@ -282,7 +280,7 @@ def check_blank_area(elf):
     print("Boot with an erased, a zeroed and a random settings area passed")
 
 
-def check_conversion(fw):
+def test_conversion(fw):
     convert = sym("convert_mapping")
     output, written = BUFFER + 1024, BUFFER + 2048
 
@@ -362,7 +360,7 @@ def check_conversion(fw):
     print("XMUL 6–9 action widths, gyro axes, bindings and in-place conversion passed")
 
 
-def check_snapshots(fw):
+def test_snapshots(fw):
     get_snapshot, set_snapshot = sym("get_snapshot"), sym("set_snapshot")
     lighting, mapping = 4, 5
     events = []
@@ -402,18 +400,3 @@ def check_snapshots(fw):
     assert fw.call(get_snapshot, mapping, BUFFER, 182) == 182
     assert fw.cpu.mem_read(BUFFER, 182) == fw.cpu.mem_read(default, 182)
     print("Lighting and mapping snapshot round trips and save delays passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    elf = Path(sys.argv[1]).read_bytes()
-    firmware = Firmware(elf)
-    check_defaults(firmware)
-    check_records(firmware)
-    check_envelope(firmware)
-    check_cache(firmware)
-    check_port(elf)
-    check_blank_area(elf)
-    check_conversion(Firmware(elf))
-    check_snapshots(firmware)

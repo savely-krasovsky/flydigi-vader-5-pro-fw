@@ -7,6 +7,7 @@ import itertools
 import struct
 import time
 
+import pytest
 import unicorn as uc
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
 
@@ -100,7 +101,12 @@ def dma_source(fw):
     return bytes(fw.cpu.mem_read(source, 32))
 
 
-def transport(fw):
+@pytest.fixture
+def fw():
+    return load()
+
+
+def test_transport(fw):
     start_serial(fw)
     fw.stub(sym("set_radio_version"),
             lambda version: fw.log.append(bytes(fw.cpu.mem_read(version, 2))), 1)
@@ -177,7 +183,7 @@ def transport(fw):
     report("transport_init() and the radio chip's frames", sweeps)
 
 
-def outgoing(fw):
+def test_outgoing(fw):
     # The DMA channel reads a frame for the 213 us that 32 bytes take at
     # 1.5 Mbit/s, while the loop goes on. Here the "interrupt" is the channel
     # getting to the bytes, at any time while it is enabled.
@@ -211,7 +217,7 @@ def outgoing(fw):
             for queued in range(2, QUEUE_SIZE + 1)])
 
 
-def queue(fw):
+def test_queue(fw):
     # The queue by itself, with a push from the interrupt at each place of the
     # consumer's calls and both indices about to wrap.
     rx, push = sym("rx_queue"), sym("queue_push")
@@ -257,7 +263,7 @@ def queue(fw):
         report(f"{function}() and queue_push()", sweeps)
 
 
-def dock(fw):
+def test_dock(fw):
     start_serial(fw)
     fw.call(sym("dock_init"))
     fw.cpu.mem_write(fw.call(sym("device_status")), status(percent=7, extra=4))
@@ -336,7 +342,7 @@ def dock(fw):
                [sweep(function, args, first, second) for first, second in pairs])
 
 
-def ticks(fw):
+def test_ticks(fw):
     start_serial(fw)
     fw.call(sym("timebase_init"))
     tick, fresh = tick_interrupt(fw), fw.save()
@@ -381,7 +387,7 @@ def ticks(fw):
                [fw.sweep(sym("timebase_microseconds"), (), [tick], lambda result: result)])
 
 
-def motors(fw):
+def test_motors(fw):
     # The triggers' counters have the loop on both sides. No interrupt touches
     # them, which is what lets motor_stats() read and clear them unmasked.
     start_serial(fw)
@@ -418,7 +424,7 @@ def motors(fw):
     report("The motors' counters and every interrupt", sweeps)
 
 
-def lines(fw):
+def test_lines(fw):
     # The two UARTs share a DMA controller, and the radio chip's interrupt and
     # the tick come before the dock's. The loop also starts transfers on the
     # radio chip's line while that receives.
@@ -478,7 +484,7 @@ def update(fw):
     return flash, reports, updated
 
 
-def settings_flash(fw):
+def test_settings_flash(fw):
     # An update report that comes while the loop erases or writes the settings
     # is carried out, and the settings are as if it had come at another time.
     flash, reports, updated = update(fw)
@@ -505,7 +511,7 @@ def settings_flash(fw):
                    [fw.sweep(sym(function), args, [interrupt], observe)])
 
 
-def settings_records(fw):
+def test_settings_records(fw):
     # The same through EasyFlash, with a write that has it collect garbage: the
     # record and its neighbour can be read back. The reports take turns at the
     # erase and at every 29th word.
@@ -558,14 +564,8 @@ def settings_records(fw):
     print(f"write_blob() with a garbage collection and an update report: {runs} runs passed")
 
 
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    begin = time.monotonic()
-    for check in (transport, outgoing, queue, dock, ticks, motors, lines,
-                  settings_flash, settings_records):
-        check(load())
-    print("Preemption: {instructions} instructions in {sweeps} sweeps, {runs} runs, {masked} "
-          "places masked".format(**totals)
-          + ("" if FULL else f", about {totals['skipped']} runs left to PREEMPT_FULL=1")
-          + f", {time.monotonic() - begin:.0f} s")
+def summary():
+    """What the tests of this run covered, for the end of pytest's report."""
+    return ("Preemption: {instructions} instructions in {sweeps} sweeps, {runs} runs, {masked} "
+            "places masked".format(**totals)
+            + ("" if FULL else f", about {totals['skipped']} runs left to PREEMPT_FULL=1"))

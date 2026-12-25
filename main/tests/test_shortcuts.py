@@ -1,7 +1,5 @@
 """Check shortcut masks and actions on an emulated controller."""
 import struct
-import sys
-from pathlib import Path
 
 from test_command import BUFFER, Firmware
 from elf import field, sym
@@ -14,7 +12,7 @@ HOME = 1 << 27
 MENU = 1 << 24
 
 
-def check_masks(fw):
+def test_masks(fw):
     masks = []
     for i in range(41):
         row = fw.cpu.mem_read(TABLE + ROW * i, ROW)
@@ -45,7 +43,7 @@ def check_masks(fw):
     print("41 shortcut masks and 256 combinations of extra buttons passed")
 
 
-def check_shortcuts(fw):
+def test_shortcuts(fw):
     events = []
     masks = []
     fw.stub(sym("trace_log"), lambda fmt, index: None, 2)
@@ -104,7 +102,7 @@ def check_shortcuts(fw):
     print("41 shortcuts, tap and hold thresholds and overlapping buttons passed")
 
 
-def check_factory_reset(fw):
+def test_factory_reset(fw):
     fw.stub(sym("trace_log"), lambda: None, 0)
     fw.stub(sym("settings"), lambda: BUFFER + 256, 0)
     fw.call(sym("shortcuts_init"), limit=10000)
@@ -132,7 +130,7 @@ def check_factory_reset(fw):
     print("Factory reset after its pulse, ignored repeat and a second reset passed")
 
 
-def check_remapping(fw):
+def test_remapping(fw):
     mode = 1 << 25
     first = 1 << 16
     button_a = 1 << 4
@@ -183,7 +181,7 @@ def check_remapping(fw):
     print("Local remapping, hold time, single-stick thresholds and feedback passed")
 
 
-def check_turbo(fw):
+def test_turbo(fw):
     requests = []
     fw.stub(sym("settings"), lambda: BUFFER, 0)
     fw.stub(sym("trace_log"), lambda: None, 0)
@@ -206,7 +204,7 @@ def check_turbo(fw):
     print("Turbo callbacks, disabled local edits and unmapped trigger IDs passed")
 
 
-def check_slots(fw):
+def test_slots(fw):
     pulses = []
     slots = []
     fw.stub(sym("settings"), lambda: BUFFER, 0)
@@ -221,15 +219,3 @@ def check_slots(fw):
         assert slots == ([(0, n) for n in range(4)] if enabled else [])
         assert pulses == ([3] * 4 if enabled else [])
     print("Quick-switch setting, four slot indices and confirmation pulse passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    elf = Path(sys.argv[1]).read_bytes()
-    check_masks(Firmware(elf))
-    check_shortcuts(Firmware(elf))
-    check_factory_reset(Firmware(elf))
-    check_remapping(Firmware(elf))
-    check_turbo(Firmware(elf))
-    check_slots(Firmware(elf))

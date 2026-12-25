@@ -110,6 +110,7 @@ help:
 	@echo "  make verify            Check the headers, CRCs and memory layout of the Telink images"
 	@echo "  make -j4 check-all     Run every test on all three images"
 	@echo "  make check-main        Check and test the main MCU's image"
+	@echo "  make check-main T=storage  Run main/tests/test_storage.py alone; K=cache picks tests by name"
 	@echo "  make diff-main         Compare the main MCU's image with the factory one"
 	@echo "  make diff-main ACCEPT=DV-1  Record what differs under that entry of divergences.toml"
 	@echo "  make -j4 check-both    Test both Telink images, then the link between them"

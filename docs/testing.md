@@ -8,6 +8,7 @@ factory files. `make venv` installs the packages, and `make help` lists the targ
 | --- | --- |
 | `make -j4 check-all` | All three images |
 | `make check-main` | The main MCU |
+| `make check-main T=storage K=cache` | One test file of the main MCU, and its tests by name |
 | `make -j4 check-both` | Both Telink images, and the link between them |
 | `make test T=update TARGET=dongle` | One test file on one Telink image; `K=reply` picks its tests by name |
 | `make diff-main` | The main MCU [against the factory image](#against-the-factory-image) |
@@ -33,7 +34,10 @@ images against each other and waits for both: `check-both` runs it last.
 
 - **`verify`** checks what the boot code and an update need from the image.
 - **Emulator tests**, `main/tests/test_*.py`, find code and data by symbol and struct
-  fields by the offsets that [layout.c](../main/tests/layout.c) lists.
+  fields by the offsets that [layout.c](../main/tests/layout.c) lists. pytest runs
+  them as it does the Telink ones. A test that names `fw` gets the image in an
+  emulator of its own, from [conftest.py](../main/tests/conftest.py), so none depends
+  on what another left behind.
 - **Native tests**, `main/tests/native/test_*.c`, build code that touches no hardware
   for the host, with the address and undefined-behaviour sanitizers. The
   [Makefile](../main/Makefile) names the sources each one links. The two of the USB

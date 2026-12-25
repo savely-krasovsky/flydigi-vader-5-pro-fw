@@ -1,7 +1,5 @@
 """Run remote-control and factory requests without driving the motors or writing flash."""
-from pathlib import Path
 import struct
-import sys
 
 from test_command import BUFFER, PACKET, Firmware
 from elf import field, sym
@@ -21,7 +19,7 @@ def request(fw, handler, cmd, payload):
     return reply[3:31]
 
 
-def check_control(fw):
+def test_control(fw):
     def control(op, name):
         response = request(fw, sym("set_control"), 0x1c, bytes([op]) + name)
         assert response[:2] == b"\x01\x00"
@@ -67,7 +65,7 @@ def check_control(fw):
     print("Control owner matching, renewal, timeout and DirectInput cadence passed")
 
 
-def check_factory(fw):
+def test_factory(fw):
     calls = []
 
     def command(*data):
@@ -102,7 +100,7 @@ def check_factory(fw):
     print("Factory request validation, independent motor queue and gyro mouse passed")
 
 
-def check_stage_steps(fw):
+def test_stage_steps(fw):
     """What entering, a pass and leaving the test do, in their order."""
     calls = []
 
@@ -152,7 +150,7 @@ def check_stage_steps(fw):
     print("Order of the factory test's steps passed")
 
 
-def check_requests(fw):
+def test_requests(fw):
     calls = []
     stage = 0
 
@@ -202,7 +200,7 @@ def check_requests(fw):
     print("Factory operations, their lengths, values and the stage they need passed")
 
 
-def check_model(fw):
+def test_model(fw):
     sent = []
     capacity = 0
 
@@ -230,11 +228,3 @@ def check_model(fw):
         assert sent.pop()[2:5+len(value)] == bytes([cmd, 1, 0]) + value
         capacity = 0
     print("Model update contention, reply routing and deferred acknowledgement passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    image = Path(sys.argv[1]).read_bytes()
-    for check in (check_control, check_factory, check_stage_steps, check_requests, check_model):
-        check(Firmware(image))

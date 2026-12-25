@@ -49,8 +49,10 @@ all: $(BIN)
 
 # The image no longer matches the factory one byte for byte. The tag
 # main-reconstruction-v1 does. This checks what the boot code and an update need.
+# The tests read the image to test from F5_MAIN_ELF.
+PYTEST := F5_MAIN_ELF="$(abspath $(ELF))" $(PYTHON) -B -m pytest
 verify: $(BIN)
-	@$(PYTHON) -B tests/test_image.py "$(ELF)"
+	@$(PYTEST) tests/test_image.py
 
 $(BIN): $(ELF)
 	$(OBJCOPY) -O binary $< $@
@@ -97,8 +99,12 @@ $(LAYOUT): tests/layout.c FORCE
 	$(CC) $(CFLAGS) $(WARNINGS) -Istorage -I$(EF_DIR)/inc -S $< -o - | sed -n 's/^@layout //p' > $@
 
 .PHONY: check
+# T=storage runs tests/test_storage.py alone, and K=cache the tests in what
+# runs whose names match.
+T ?=
+K ?=
 check: $(BIN) $(LAYOUT) native
-	@set -e; for test in tests/test_*.py; do $(PYTHON) -B "$$test" "$(ELF)"; done
+	@$(PYTEST) $(if $(T),tests/test_$(T).py,tests) $(if $(K),-k "$(K)")
 
 # Runs the same frames, records and profiles through this image and through
 # the factory one, built from the tag main-reconstruction-v1, and compares

@@ -1,8 +1,6 @@
 """Run the controller's input scan and SRAM filters with synthetic samples."""
 import random
 import struct
-import sys
-from pathlib import Path
 
 from test_command import BUFFER, Firmware
 from elf import field, status, sym
@@ -10,7 +8,7 @@ from elf import field, status, sym
 INPUTS = BUFFER + 256
 
 
-def check_debounce(fw):
+def test_debounce(fw):
     for first in (0, 1):
         fw.call(sym("debounce_init"), BUFFER)
         level = 255
@@ -22,7 +20,7 @@ def check_debounce(fw):
     print("Eight-scan debounce, bounce cancellation and initial unknown state passed")
 
 
-def check_input_defaults(fw):
+def test_input_defaults(fw):
     fw.call(sym("input_filters_init"))
     assert fw.call(sym("stable_mode")) == 255
     assert fw.call(sym("mode_changes")) == 0
@@ -34,7 +32,7 @@ def check_input_defaults(fw):
     print("Initial switch state and battery voltage override passed")
 
 
-def check_battery(fw):
+def test_battery(fw):
     # test_scan.c takes every step up and down; here the window of samples runs
     # along both curves.
     for charging, table in enumerate((sym("discharging_mv"), sym("charging_mv"))):
@@ -52,7 +50,7 @@ def check_battery(fw):
     print("Battery curves, five-sample window and 5 mV hysteresis passed")
 
 
-def check_mode_switch(fw):
+def test_mode_switch(fw):
     events = []
     fw.stub(sym("ticks"), lambda: 0, 0)
     fw.stub(sym("device_status"), lambda: BUFFER, 0)
@@ -87,7 +85,7 @@ def check_mode_switch(fw):
     print("Mode switch debounce, gaps, initial selection and link notifications passed")
 
 
-def check_motion(fw):
+def test_motion(fw):
     def sample(accel, gyro):
         fw.cpu.mem_write(accel, struct.pack("<3h", 12, -24, 3000))
         fw.cpu.mem_write(gyro, struct.pack("<3h", 7, 42, 99))
@@ -117,7 +115,7 @@ def check_motion(fw):
     print("Gyroscope orientation, accelerometer order and a missing sensor passed")
 
 
-def check_filter(fw):
+def test_filter(fw):
     state = BUFFER + 64
     result = BUFFER + 128
     fw.call(sym("axis_filter_init"), state)
@@ -143,7 +141,7 @@ def check_filter(fw):
     print("256 six-axis filter samples including both weight boundaries passed")
 
 
-def check_stick_filter(fw):
+def test_stick_filter(fw):
     # The calibration behind it is test_sticks.c's; this is process_sticks()
     # as it runs from SRAM, with the window of a real controller.
     raw, axes = BUFFER + 512, BUFFER + 520
@@ -175,7 +173,7 @@ def check_stick_filter(fw):
     print("Automatic stick centering and signed axis limits passed")
 
 
-def check_rebound(fw):
+def test_rebound(fw):
     axes = BUFFER + 512
 
     def sample(values, ms=1):
@@ -201,7 +199,7 @@ def check_rebound(fw):
     print("Stick crossings, rebound suppression and release ramp passed")
 
 
-def check_calibration_session(fw):
+def test_calibration_session(fw):
     raw, options, out = INPUTS, INPUTS + 16, INPUTS + 64
     sticks, gyro, bias = BUFFER + 160, BUFFER + 224, BUFFER
     results = []
@@ -293,7 +291,7 @@ def check_calibration_session(fw):
     print("Calibration timeout, factory results, saved ranges and stick activity passed")
 
 
-def check_calibration_records(fw):
+def test_calibration_records(fw):
     gyro, bias = BUFFER + 64, INPUTS
     writes = []
 
@@ -332,7 +330,7 @@ def check_calibration_records(fw):
     print("Calibration record signatures, stick bounds and gyro bias loading passed")
 
 
-def check_gyro_filter(fw):
+def test_gyro_filter(fw):
     accel = (10, -400, 16700)
     bias = (25, 10, -25)
     output = INPUTS + 12
@@ -369,7 +367,7 @@ def check_gyro_filter(fw):
     print("Gyro startup, saturating correction and automatic and manual calibration passed")
 
 
-def check_stick_radius(fw):
+def test_stick_radius(fw):
     # Reference pairs cover the center threshold, quadrant changes, the
     # last-to-first sector interpolation and both signs at full deflection.
     cases = (
@@ -392,7 +390,7 @@ def check_stick_radius(fw):
     print("Stick center, sector interpolation and full-scale correction passed")
 
 
-def check_trigger_compensation(fw):
+def test_trigger_compensation(fw):
     def clamp(x):
         return min(32767, max(-32768, x))
 
@@ -419,7 +417,7 @@ def check_trigger_compensation(fw):
     print("Both sticks compensated at every trigger position")
 
 
-def check_trigger_stops(fw):
+def test_trigger_stops(fw):
     fw.call(sym("trigger_stops_init"), BUFFER)
     steps = [
         (0, 50, 0, 80, (1, 50, 1, 80)),
@@ -432,23 +430,3 @@ def check_trigger_stops(fw):
         values = fw.call(sym("trigger_stops"), BUFFER, left, lt, right, rt)
         assert struct.unpack("<4B", struct.pack("<I", values)) == expected
     print("Independent trigger stops and 50-unit release threshold passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    elf = Path(sys.argv[1]).read_bytes()
-    check_debounce(Firmware(elf))
-    check_input_defaults(Firmware(elf))
-    check_battery(Firmware(elf))
-    check_mode_switch(Firmware(elf))
-    check_motion(Firmware(elf))
-    check_filter(Firmware(elf))
-    check_stick_filter(Firmware(elf))
-    check_rebound(Firmware(elf))
-    check_calibration_records(Firmware(elf))
-    check_calibration_session(Firmware(elf))
-    check_gyro_filter(Firmware(elf))
-    check_stick_radius(Firmware(elf))
-    check_trigger_compensation(Firmware(elf))
-    check_trigger_stops(Firmware(elf))

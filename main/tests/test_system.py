@@ -1,8 +1,6 @@
 """Exercise reset, the system state selector and the 1 kHz software timebase."""
 import itertools
 import struct
-import sys
-from pathlib import Path
 
 from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_SP
 
@@ -15,7 +13,7 @@ TIMEBASE_DUE = sym("timebase") + field("Timebase.due")  # one byte per TimebaseF
 SAVE_LATER = 1  # SavePolicy
 
 
-def check_entry(fw, image):
+def test_entry(fw, image):
     cpu = fw.cpu
     stack, reset = struct.unpack_from("<II", image)
     assert (stack, reset) == (sym("_estack"), sym("Reset_Handler") | 1)
@@ -42,7 +40,7 @@ def check_entry(fw, image):
     print("Boot entry, SRAM code and data copy, and BSS bounds passed")
 
 
-def check_states(fw):
+def test_states(fw):
     # Each row gives the result of transport 0 and 1, respectively.
     running = [(RUN, RUN_WIRELESS), (RUN, COMPANION), (RUN, RUN_WIRELESS), (RUN, COMPANION),
                (COMPANION, COMPANION), (RAW, RAW)]
@@ -69,7 +67,7 @@ def check_states(fw):
     print(f"{cases:,} state and resume cases passed")
 
 
-def check_timer(fw):
+def test_timer(fw):
     fw.cpu.mem_write(TIMEBASE_ELAPSED, struct.pack("<H", 65530))
     for tick in range(1, 2002):
         fw.cpu.mem_write(TIMEBASE_DUE, bytes(3))
@@ -90,7 +88,7 @@ def check_timer(fw):
     print("Timer saturation, rollover and taking passed")
 
 
-def check_sleep_timers(fw):
+def test_sleep_timers(fw):
     # A dropped link starts a 500-tick countdown in two operating modes.
     timer = BUFFER
     fw.cpu.mem_write(timer, b"\xff" * 4)
@@ -124,7 +122,7 @@ def check_sleep_timers(fw):
     print("Disconnect countdown, button release and sleep timer rollover passed")
 
 
-def check_modes(fw):
+def test_modes(fw):
     for raw in range(256):
         expected = {3: 1, 4: 2}.get(raw, raw) if 1 <= raw <= 6 else 1
         assert fw.call(sym("normalize_mode"), raw) == expected
@@ -135,7 +133,7 @@ def check_modes(fw):
     print("Mode normalization and all 1,792 change decisions passed")
 
 
-def check_commands(fw):
+def test_commands(fw):
     actions = []
     hooks = (sym("request_slot"), sym("request_reset"), sym("request_mode"), sym("set_trigger_type"), sym("signal_pairing"), sym("reset_current_pairing"),
              sym("restart_pairing"))
@@ -202,7 +200,7 @@ def check_commands(fw):
     print("Trigger types, vibration clamping, link changes and dry-run suppression passed")
 
 
-def check_services(fw):
+def test_services(fw):
     """A request selects its sequence at once. The next pass leaves the old
     stage, then begins the new one with the sequence asked for last."""
     events = []
@@ -238,18 +236,3 @@ def check_services(fw):
     fw.call(sym("set_startup_stage"), 0)
     assert not step()
     print("Service requests and the order of a stage change passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    path = Path(sys.argv[1])
-    elf = path.read_bytes()
-    firmware = Firmware(elf)
-    check_entry(firmware, path.with_suffix(".bin").read_bytes())
-    check_states(firmware)
-    check_timer(firmware)
-    check_sleep_timers(firmware)
-    check_modes(firmware)
-    check_commands(Firmware(elf))
-    check_services(Firmware(elf))

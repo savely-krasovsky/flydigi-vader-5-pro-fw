@@ -1,7 +1,5 @@
 """Run service commands in the MCU emulator with radio and motor outputs stubbed."""
-from pathlib import Path
 import struct
-import sys
 
 from test_command import BUFFER, PACKET, Firmware
 from elf import field, sym
@@ -21,7 +19,7 @@ def inject(fw, group, operation, payload=b"", capacity=0):
     return result, reply[:size]
 
 
-def check_commands(fw):
+def test_commands(fw):
     events, commands, pulses = [], [], []
     fw.stub(sym("output_command"), lambda cmd, ptr, n: commands.append((cmd, fw.cpu.mem_read(ptr, n))), 3)
     fw.stub(sym("trace_log"), lambda: None, 0)
@@ -61,7 +59,7 @@ def check_commands(fw):
     print("Service event ranges, dry-run commands and pulse layout passed")
 
 
-def check_mapping(fw):
+def test_mapping(fw):
     fw.stub(sym("trace_log"), lambda: None, 0)
     fw.stub(sym("cache_active"), lambda: 0, 0)
     assert inject(fw, 4, 1, capacity=3) == (0xff, b"")
@@ -91,7 +89,7 @@ def record(fw, calls, name, nargs=0):
     fw.stub(sym(name), lambda *args: calls.append((name,) + args), nargs)
 
 
-def check_status(fw):
+def test_status(fw):
     calls = []
     for name in ("post_link_ready", "refresh_indication", "clear_indication"):
         record(fw, calls, name)
@@ -110,7 +108,7 @@ def check_status(fw):
     print("Every status injection records its indication before it brings it up passed")
 
 
-def check_requests(fw):
+def test_requests(fw):
     calls = []
 
     def expect(group, op, payload, result, *made):
@@ -208,7 +206,7 @@ def check_requests(fw):
     print("Injection ranges of the settings, overrides, power, pairing and calibration passed")
 
 
-def check_lighting(fw):
+def test_lighting(fw):
     now = 0xffffff00
     displays = []
     fw.stub(sym("ticks"), lambda: now, 0)
@@ -234,11 +232,3 @@ def check_lighting(fw):
         colors = sym("indication") + field("Indication.test")
         assert fw.cpu.mem_read(colors, 31) == b"\1" + rgb.to_bytes(3, "big") * 10
     print("Lighting deadlines across tick rollover, mute and ten-LED factory colors passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    image = Path(sys.argv[1]).read_bytes()
-    for check in (check_commands, check_mapping, check_status, check_requests, check_lighting):
-        check(Firmware(image))

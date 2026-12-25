@@ -1,7 +1,7 @@
 """Run the offline downloader with memory-backed USB registers and no physical device."""
 import struct
-import sys
-from pathlib import Path
+
+import pytest
 
 from test_command import BUFFER, Firmware
 from elf import field, sym
@@ -35,7 +35,12 @@ def initialize(elf):
     return fw
 
 
-def check_packets(fw):
+@pytest.fixture
+def fw(elf):
+    return initialize(elf)
+
+
+def test_packets(fw):
     # One word in packet memory is a 16-bit value in a 32-bit bus slot.
     source = bytes(range(128))
     for size in range(65):
@@ -61,7 +66,7 @@ def check_packets(fw):
     print("65 packet lengths and 1,025 USB receive buffer sizes passed")
 
 
-def check_descriptors(fw):
+def test_descriptors(fw):
     assert fw.cpu.mem_read(SERIAL, 26)[2:].decode("utf-16-le").rstrip("\0") == "MH   "
     fw.cpu.mem_write(UID, struct.pack("<III", 0xfedcba98, 0x98765432, 0x11223344))
     fw.call(sym("usb_read_serial"))
@@ -90,7 +95,7 @@ def check_descriptors(fw):
     print("USB serial, reset, string indices and split HID descriptor passed")
 
 
-def check_status(fw):
+def test_status(fw):
     def status(recipient):
         write(fw, DEVICE, 0x80 | recipient, 1)
         return fw.call(sym("usb_get_status"), 2)
@@ -113,7 +118,7 @@ def check_status(fw):
     print("USB GET_STATUS device flags, interfaces and both endpoint directions passed")
 
 
-def check_setup(fw):
+def test_setup(fw):
     state = DEVICE + field("UsbDevice.state")
     fw.call(sym("hid_reset"))
 
@@ -166,7 +171,7 @@ def check_setup(fw):
     print("USB enumeration, configuration, report descriptor and remote wakeup passed")
 
 
-def check_control(fw):
+def test_control(fw):
     state, transfer = DEVICE + field("UsbDevice.state"), DEVICE + field("UsbDevice.transfer")
     ep0_tx, ep0_rx = CONTROL + field("UsbControl.ep0_tx"), CONTROL + field("UsbControl.ep0_rx")
     fw.call(sym("hid_reset"))
@@ -210,7 +215,7 @@ def check_control(fw):
     print("USB address acknowledgement, OUT packet sizes and control stalls passed")
 
 
-def check_control_in(fw):
+def test_control_in(fw):
     state, transfer = DEVICE + field("UsbDevice.state"), DEVICE + field("UsbDevice.transfer")
     need_zero, ep0_tx = CONTROL + field("UsbControl.need_zero"), CONTROL + field("UsbControl.ep0_tx")
     fw.call(sym("hid_reset"))
@@ -239,7 +244,7 @@ def check_control_in(fw):
     print("USB IN packet boundaries, descriptor offsets and zero-length termination passed")
 
 
-def check_image(fw):
+def test_image(fw):
     # Keep the inactive slot and flash controller entirely in emulated memory.
     slot, metadata, control = 0x08040000, 0x08004000, 0x40022010
     fw.cpu.mem_map(slot, 0x40000)
@@ -325,7 +330,7 @@ def check_image(fw):
     print("Emulated flash halfwords, timeouts, metadata and erase boundary passed")
 
 
-def check_update(fw, binary):
+def test_update(fw, image):
     # Send this very image through the loader the way the flasher does: rewind, erase
     # for the image's length, write 60-byte chunks, read them back, write the record.
     slot, size, metadata = 0x08040000, 0x40000, 0x08004000
@@ -385,28 +390,28 @@ def check_update(fw, binary):
 
     rewind = bytes([1]) + bytes(8)
     send(rewind)
-    send(bytes([4]) + struct.pack("<I", len(binary)))
-    pages = -(-len(binary) // 0x1000)
+    send(bytes([4]) + struct.pack("<I", len(image)))
+    pages = -(-len(image) // 0x1000)
     # The erase includes the page that starts where the image ends, as the factory loader does.
     assert erased in ([slot + 0x1000 * i for i in range(pages + extra)] for extra in (0, 1))
-    for at in range(0, len(binary), 60):
-        chunk = binary[at:at + 60]
+    for at in range(0, len(image), 60):
+        chunk = image[at:at + 60]
         send(bytes([2, len(chunk), 0]) + chunk.ljust(60, b"\0"))
     send(rewind)
-    for at in range(0, len(binary), 60):
+    for at in range(0, len(image), 60):
         reply = get(3)
-        assert reply[:2] == bytes([60, 0]) and reply[2:].startswith(binary[at:at + 60]), hex(at)
-    record = struct.pack("<3I", 0xa5a5a5a5, 0x12345678, len(binary))
+        assert reply[:2] == bytes([60, 0]) and reply[2:].startswith(image[at:at + 60]), hex(at)
+    record = struct.pack("<3I", 0xa5a5a5a5, 0x12345678, len(image))
     send(bytes([3]) + record)
     assert get(5)[:12] == record and erased[-1] == metadata
-    assert fw.cpu.mem_read(slot, len(binary)) == binary
+    assert fw.cpu.mem_read(slot, len(image)) == image
     # Nothing but the slot and its record was erased, and the page after the slot is intact.
     assert all(slot <= page < slot + size for page in erased[:-1])
     assert fw.cpu.mem_read(slot + size, 0x1000) == b"\x5a" * 0x1000
-    print(f"Loader session with this {len(binary)}-byte image: erase, write, readback and record passed")
+    print(f"Loader session with this {len(image)}-byte image: erase, write, readback and record passed")
 
 
-def check_resume(fw):
+def test_resume(fw):
     # Simulate a reset flag during suspend. The bus is memory-backed,
     # so separate endpoint values also detect a wrong register stride.
     for ep in range(8):
@@ -426,7 +431,7 @@ def check_resume(fw):
     print("USB suspend, endpoint restoration and both timed resume paths passed")
 
 
-def check_priorities(elf):
+def test_priorities(elf):
     # The interrupt priorities while the firmware runs, as the factory image
     # leaves them: one byte per interrupt, read with two bits of pre-emption
     # priority. They do not depend on the order in which the drivers start.
@@ -449,19 +454,3 @@ def check_priorities(elf):
         for irq, value in expected.values():
             assert read(fw, priorities + irq, 1) == value, hex(read(fw, priorities + irq, 1))
     print("Interrupt priorities under one grouping, whatever the order of the drivers, passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    image = Path(sys.argv[1]).read_bytes()
-    check_priorities(image)
-    check_packets(initialize(image))
-    check_descriptors(initialize(image))
-    check_status(initialize(image))
-    check_setup(initialize(image))
-    check_control(initialize(image))
-    check_control_in(initialize(image))
-    check_image(initialize(image))
-    check_update(initialize(image), Path(sys.argv[1]).with_suffix(".bin").read_bytes())
-    check_resume(initialize(image))

@@ -4,16 +4,14 @@ import bisect
 import math
 import os
 import struct
-import sys
 import traceback
-from pathlib import Path
 
 import unicorn as uc
 from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0,
                                UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R12,
                                UC_ARM_REG_SP, UC_ARM_REG_XPSR)
 
-from elf import SRAM, field, sections, sym, symbols
+from elf import SRAM, field, image_path, sections, sym, symbols
 from test_command import END, STACK, Firmware
 
 # PREEMPT_FULL=1 also delivers each of two interrupts at a place of its own,
@@ -502,7 +500,7 @@ class Loader:
 
 
 def load():
-    return Preempted(Path(sys.argv[1]).read_bytes())
+    return Preempted(image_path().read_bytes())
 
 
 def linked(name):

@@ -1,8 +1,6 @@
 """Exercise the lighting decoder, dock events and display transitions."""
 from binascii import crc_hqx
-from pathlib import Path
 import struct
-import sys
 
 from test_command import BUFFER, SRAM, Firmware
 from elf import field, sym
@@ -36,7 +34,7 @@ def frames(colors):
     return b"".join(bytes.fromhex(color) * 10 for color in colors.split())
 
 
-def check_modes(fw):
+def test_modes(fw):
     rainbow = bytes.fromhex("ff0000 ff6000 ffc000 a0ff00 00ff00 00ffa0 00c0ff 0040ff 6000ff e000ff")
     pulse = frames("000000 031010 51271f 0b3030 a34e3f 135051 a34e3f 0b3030 51271f 031010")
     fade = frames("c4193b a6234d 882d61 6a3873 4c4286 2e4d9a 4c4286 6a3873 882d61 a6234d")
@@ -57,7 +55,7 @@ def check_modes(fw):
             assert decode(fw, data) == header + mask + pixels
 
 
-def check_rejections(fw):
+def test_rejections(fw):
     raw = preset(bytes([4, 50, 100, 0]))
     for data in (raw, stored(raw)):
         for i in range(len(data)):
@@ -76,7 +74,7 @@ def check_rejections(fw):
     assert fw.call(DECODE, BUFFER, 32, 0) == 0
 
 
-def check_indication(fw):
+def test_indication(fw):
     displays, colors = [], []
     now, ready = 0xfffffff0, False
     link = fw.call(sym("device_status"))
@@ -153,11 +151,3 @@ def check_indication(fw):
     now += 1
     assert step() == ("set", 2)
     assert not fw.call(sym("transition_busy"))
-
-
-if __name__ == "__main__":
-    fw = Firmware(Path(sys.argv[1]).read_bytes())
-    check_modes(fw)
-    check_rejections(fw)
-    check_indication(fw)
-    print("Lighting presets, invalid records, dock events and display transitions passed")

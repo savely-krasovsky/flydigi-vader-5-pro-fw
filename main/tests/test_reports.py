@@ -1,7 +1,5 @@
 """Exercise the report readers with sentinel bytes around each output."""
-from pathlib import Path
 import struct
-import sys
 
 from test_command import BUFFER, PACKET, Firmware
 from elf import field, literal, status, sym
@@ -13,7 +11,7 @@ def span(name, size):
     return slice(start, start + size)
 
 
-def check_keyboard(fw):
+def test_keyboard(fw):
     cpu = fw.cpu
     for x, y in ((-32768, 32767), (-129, 128), (-128, 127), (-1, 0), (1, 2)):
         state = struct.pack("<6BhhbBH", 0xff, 1, 2, 3, 4, 5, x, y, -8, 9, 0x4321)
@@ -36,7 +34,7 @@ def check_keyboard(fw):
     print("Signed mouse saturation, keyboard state and single-use overrides passed")
 
 
-def check_key_events(fw):
+def test_key_events(fw):
     down, up = literal(b"KEY_DOWN %s"), literal(b"KEY_UP %s")
     names = struct.unpack("<32I", fw.cpu.mem_read(sym("button_names"), 128))
     notices = []
@@ -73,7 +71,7 @@ def check_key_events(fw):
     print("Key event subscription, button ordering and trigger hysteresis passed")
 
 
-def check_input_frames(fw):
+def test_input_frames(fw):
     """One frame of each kind. test_reports.c takes every flag and button."""
     link, config = BUFFER + 512, BUFFER + 640
     fw.stub(sym("device_status"), lambda: link, 0)
@@ -117,7 +115,7 @@ def check_input_frames(fw):
     print("A DInput, an XInput and a display board report passed")
 
 
-def check_snapshots(fw):
+def test_snapshots(fw):
     data = bytearray(range(field("Inputs")))
     data[span("Inputs.raw.gyro", 12)] = struct.pack("<6h", -2, -1, 0, 1, 2, -32768)
     fw.cpu.mem_write(BUFFER, bytes(data))
@@ -158,7 +156,7 @@ def check_snapshots(fw):
     print("Snapshot sizes, 8/16-bit counters, four subscriptions and slot reuse passed")
 
 
-def check_polling(fw):
+def test_polling(fw):
     subscribe, poll = sym("subscribe"), sym("poll_snapshots")
 
     def expect(group, data):
@@ -187,7 +185,7 @@ def check_polling(fw):
     print("Snapshot periods, round-robin selection and duplicate suppression passed")
 
 
-def check_companion(fw):
+def test_companion(fw):
     versions, requests = [], []
     link = BUFFER
     fw.stub(sym("device_status"), lambda: link, 0)
@@ -224,7 +222,7 @@ def check_companion(fw):
     print("Companion requests, radio versions and pairing states passed")
 
 
-def check_priority(fw):
+def test_priority(fw):
     fw.call(sym("transport_init"))
     sent = []
 
@@ -258,7 +256,7 @@ def check_priority(fw):
     print("Companion acknowledgments, repeated responses and ordinary delivery passed")
 
 
-def check_controller(fw):
+def test_controller(fw):
     cpu = fw.cpu
     state = BUFFER + 160
     cpu.mem_write(state, status(active=1))
@@ -324,7 +322,7 @@ def check_controller(fw):
     print("Frame priority, queue limits, idle notices and feedback timeout passed")
 
 
-def check_reserved(fw):
+def test_reserved(fw):
     for op, capacity, result in ((0, 8, 0xfe), (16, 7, 0xff), (16, 8, 0)):
         fw.cpu.mem_write(PACKET, b"!" * 9)
         assert fw.call(sym("read_empty_group"), op, 0, 0, PACKET, capacity, BUFFER) == result
@@ -339,7 +337,7 @@ def check_reserved(fw):
     print("Optional diagnostic groups and dry-run mode flag passed")
 
 
-def check_events(fw):
+def test_events(fw):
     for round_number in range(2):
         for i in range(18):
             fw.cpu.mem_write(BUFFER, bytes(range(32)))
@@ -357,7 +355,7 @@ def check_events(fw):
     print("Event queue limit, 22-byte payload cap and wraparound passed")
 
 
-def check_stream(fw):
+def test_stream(fw):
     state = sym("test_stream")
     now = 0xfffffff0
     fw.stub(sym("ticks"), lambda: now, 0)
@@ -385,7 +383,7 @@ def check_stream(fw):
     print("Test stream pacing, packet length, sequence and deadline wraparound passed")
 
 
-def check_website_shortcut(fw):
+def test_website_shortcut(fw):
     # Observe the report bytes only. No keyboard events leave the emulator.
     start, read = sym("start_website_shortcut"), sym("website_shortcut")
     now = 0xffffff00
@@ -416,7 +414,7 @@ def check_website_shortcut(fw):
     print("Website shortcut key timing, tick wrap and timeout release passed")
 
 
-def check_identity(fw):
+def test_identity(fw):
     info = fw.call(sym("device_info"))
     link = fw.call(sym("device_status"))
     calls = []
@@ -459,14 +457,3 @@ def check_identity(fw):
                 read(sym("get_versions"), 1, result)
                 assert calls == ([(radio, minimum)] if 0 < radio < minimum else [])
     print("Device ID, full-length name, version encoding and radio warnings passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    elf = Path(sys.argv[1]).read_bytes()
-    for test in (check_keyboard, check_key_events, check_input_frames,
-                 check_snapshots, check_polling, check_companion,
-                 check_priority, check_controller, check_reserved,
-                 check_events, check_stream, check_website_shortcut, check_identity):
-        test(Firmware(elf))

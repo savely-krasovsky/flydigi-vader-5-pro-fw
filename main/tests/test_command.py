@@ -2,8 +2,6 @@
 from binascii import crc_hqx
 import random
 import struct
-import sys
-from pathlib import Path
 
 import unicorn as uc
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_SP
@@ -64,7 +62,7 @@ def exchange(fw, command, data=b""):
     return reply[3:31]
 
 
-def check_requests(fw):
+def test_requests(fw):
     rng = random.Random(7228)
     sentinel = b"\xcc" * 8
     for size in range(256):
@@ -87,7 +85,7 @@ def check_requests(fw):
     print("1,024 request cases passed")
 
 
-def check_replies(fw):
+def test_replies(fw):
     payload = bytes(range(1, 256))
     fw.cpu.mem_write(BUFFER, payload)
     for size in range(256):
@@ -107,7 +105,7 @@ def check_replies(fw):
     print("768 reply cases passed")
 
 
-def check_diagnostics(fw):
+def test_diagnostics(fw):
     handler = sym("handle_legacy")
     state = sym("test_stream")
     now = 0xfffffff0
@@ -179,7 +177,7 @@ def check_diagnostics(fw):
     print("Legacy system queries, diagnostic groups and stream controls passed")
 
 
-def check_receive(fw):
+def test_receive(fw):
     """The order in which a waiting frame is taken. Any frame that is taken
     restarts the idle timer first; a command waits for room for its reply and
     until then does not."""
@@ -214,7 +212,7 @@ def check_receive(fw):
     print("Order of taking a frame passed")
 
 
-def check_profiles(fw):
+def test_profiles(fw):
     def fetch(entry, *args):
         fw.cpu.mem_write(BUFFER, b"\xff\xff")
         addr = fw.call(entry, *args, BUFFER)
@@ -246,15 +244,3 @@ def check_profiles(fw):
     assert fetch(sym("default_slot")) == b"\x00"
     assert len(fetch(sym("default_audio"))) == 32
     print("Factory profile and lighting checks passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    elf = Path(sys.argv[1]).read_bytes()
-    firmware = Firmware(elf)
-    check_requests(firmware)
-    check_replies(firmware)
-    check_profiles(firmware)
-    check_diagnostics(Firmware(elf))
-    check_receive(Firmware(elf))

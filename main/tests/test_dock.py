@@ -1,7 +1,5 @@
 """Exercise the dock UART callback and event queue without a physical dock."""
-from pathlib import Path
 import struct
-import sys
 
 from test_command import BUFFER, PACKET, Firmware
 from test_transport import interrupted
@@ -13,7 +11,7 @@ def frame(command, payload):
     return b"\x5a\xa5" + body + bytes([sum(body) & 255])
 
 
-def check_dock(fw):
+def test_dock(fw):
     callbacks = []
     sent = []
     cpu = fw.cpu
@@ -84,7 +82,7 @@ def check_dock(fw):
     print("Dock frame validation, status, RGB updates, timeouts and queue overflow passed")
 
 
-def check_interrupted(fw):
+def test_interrupted(fw):
     # A frame that the interrupt delivers while the loop handles the previous
     # one is dropped as busy, or handled whole on the next pass if the loop is
     # done; the frame in hand stays as it was.
@@ -111,10 +109,3 @@ def check_interrupted(fw):
         assert (received, accepted + busy) == (2, 2) and busy == (len(handled) == 1)
         at += 1
     print(f"Dock frame from an interrupt at each of {steps} instructions of the loop's side passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    check_dock(Firmware(Path(sys.argv[1]).read_bytes()))
-    check_interrupted(Firmware(Path(sys.argv[1]).read_bytes()))

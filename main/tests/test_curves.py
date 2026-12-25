@@ -1,8 +1,6 @@
 """Exercise profile actions and analog response on the Cortex-M3. The states
 behind them are taken apart in tests/native/test_axis_curves.c."""
 import struct
-import sys
-from pathlib import Path
 
 from test_command import BUFFER, Firmware
 from elf import field, sym
@@ -11,7 +9,7 @@ from elf import field, sym
 RUNTIME, INPUT, FRAME = BUFFER + 0x2000, BUFFER + 0x1000, BUFFER + 0x1080
 
 
-def check_action(fw):
+def test_action(fw):
     used = BUFFER + 8
 
     def valid(kind, code, value=0, zone=False):
@@ -38,7 +36,7 @@ def check_action(fw):
     print("Action types, timer range, layer limits and macro references passed")
 
 
-def check_validation(fw):
+def test_validation(fw):
     button = bytes([0, 13, 0, 0])
     reference = bytes([30, 241, 0, 0])
 
@@ -99,7 +97,7 @@ def check_validation(fw):
     print("Layer boundaries, macro references, step order, trigger and stick zones passed")
 
 
-def check_expansion(fw):
+def test_expansion(fw):
     calls = []
     fw.stub(sym("calc_slopes"), lambda curve: calls.append(curve), 1)
     out = BUFFER + 32
@@ -119,7 +117,7 @@ def check_expansion(fw):
     print("Stick, trigger and tilt curve expansion and rejection of invalid points passed")
 
 
-def check_control_points(fw):
+def test_control_points(fw):
     raw, room = BUFFER + 64, 32
     for count in range(256):
         data = bytes([4, 6, 240, 238, count, 15, 39, 101, 210])
@@ -147,7 +145,7 @@ def stored(points):
     return ends + b"".join(bytes(point) for point in points[1:-1])
 
 
-def check_interpolation(fw):
+def test_interpolation(fw):
     curve = BUFFER + 32
 
     def evaluate(points, samples):
@@ -165,7 +163,7 @@ def check_interpolation(fw):
     print("Fixed-point interpolation, repeated knots, clipping and extrapolation passed")
 
 
-def check_mouse_filter(fw):
+def test_mouse_filter(fw):
     # Fractional pixels use eight bits and truncate toward zero in both directions.
     def move(delta, margin=0, carry=0, position=0, center=0):
         fw.cpu.mem_write(BUFFER, struct.pack("<iii", carry, position, center))
@@ -186,7 +184,7 @@ def check_mouse_filter(fw):
     print("Mouse window, recentering, signed fractional pixels and saturation passed")
 
 
-def check_feedback(fw):
+def test_feedback(fw):
     for points, slopes in (
         ([(4, 16), (244, 136)], [32768]),
         ([(0, 0), (128, 192), (224, 0)], [98304, -131072]),
@@ -205,7 +203,7 @@ def check_feedback(fw):
     print("All 8-bit feedback inputs, repeated knots and signed slopes passed")
 
 
-def check_records(fw):
+def test_records(fw):
     """Stored records to a frame, through the state that load_curves() and
     load_gyro_mappings() leave in RAM and transform_axes(), which runs there."""
     line = bytes([0, 0, 255, 255, 0, 0, 0, 0, 0])
@@ -250,17 +248,3 @@ def check_records(fw):
     assert result("sticks", "<4h") == (32767, -16382, 0, 0)
     assert result("extra.mouse.dx", "<2b") == (6, 0)
     print("Curve and motion records of a profile to sticks, triggers, mouse and motors passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    elf = Path(sys.argv[1]).read_bytes()
-    check_action(Firmware(elf))
-    check_validation(Firmware(elf))
-    check_expansion(Firmware(elf))
-    check_control_points(Firmware(elf))
-    check_interpolation(Firmware(elf))
-    check_mouse_filter(Firmware(elf))
-    check_feedback(Firmware(elf))
-    check_records(Firmware(elf))

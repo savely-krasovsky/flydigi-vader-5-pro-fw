@@ -1,8 +1,6 @@
 """Exercise clocks, inputs, PWM, timers and exception handling on Cortex-M3."""
 import itertools
 import struct
-import sys
-from pathlib import Path
 
 from test_command import BUFFER, Firmware
 from elf import sym
@@ -12,7 +10,7 @@ CFGR = RCC + 4
 ADC_DIV = (2, 4, 6, 8, 16, 32, 36, 48, 64, 72, 96, 120, 144, 168, 192, 216)
 
 
-def check_pll(fw):
+def test_pll(fw):
     fw.cpu.mem_map(0x40016000, 0x1000)
     fw.cpu.mem_map(RCC, 0x2000)
     fw.cpu.mem_map(0x42420000, 0x1000)
@@ -60,7 +58,7 @@ def check_pll(fw):
     print("Clock startup from SRAM, three chip revisions and oscillator waits passed")
 
 
-def check_clock_registers(fw):
+def test_clock_registers(fw):
     fw.cpu.mem_map(RCC, 4096)
     fw.cpu.mem_map(0x42420000, 4096)
 
@@ -95,7 +93,7 @@ def check_clock_registers(fw):
     print("Clock enables, peripheral resets and extended USB/ADC dividers passed")
 
 
-def check_clocks(fw):
+def test_clocks(fw):
     fw.cpu.mem_map(RCC, 4096)
     count = 0
     # HSI, HSE, PLL x9 from HSE, PLL x18 from HSE, HSE/2 and HSI/2.
@@ -117,7 +115,7 @@ def check_clocks(fw):
     print(f"{count:,} clock tree cases passed")
 
 
-def check_inputs(fw):
+def test_inputs(fw):
     # Each scan reads PA4 three times. Give these slots distinct readings.
     samples = [scan * 10 + slot * 100 for scan in range(8) for slot in range(8)]
     for raw in (samples, [0] * 64, [4095] * 64):
@@ -139,8 +137,10 @@ def check_inputs(fw):
     print("ADC scan order, full-scale sums and switch priority passed")
 
 
-def check_pwm(fw):
+def test_pwm(fw):
     tim1, tim4 = 0x40012c00, 0x40000800
+    fw.cpu.mem_map(0x40010000, 4096)
+    fw.cpu.mem_map(RCC, 4096)
     fw.cpu.mem_map(0x40012000, 4096)
     fw.cpu.mem_map(0x40000000, 8192)
     for ch, timer, offset in ((0, tim4, 60), (1, tim4, 52), (2, tim1, 52), (3, tim1, 60)):
@@ -158,7 +158,9 @@ def check_pwm(fw):
     print("PWM polarity, clipping and disabled outputs passed")
 
 
-def check_timers(fw):
+def test_timers(fw):
+    fw.cpu.mem_map(RCC, 4096)
+    fw.cpu.mem_map(0x40000000, 8192)
     called = []
     for index, (offset, number) in enumerate(((0, 2), (4, 3), (12, 5), (16, 6), (20, 7))):
         timer = 0x40000000 + (offset << 8)
@@ -180,7 +182,7 @@ def check_timers(fw):
     print("Timer periods, callback selection and pending flags passed")
 
 
-def check_fault(fw):
+def test_fault(fw):
     from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PSP, UC_ARM_REG_PC
 
     for use_psp in (0, 1):
@@ -199,7 +201,7 @@ def check_fault(fw):
     print("Both HardFault stack selections and all saved registers passed")
 
 
-def check_imu(fw):
+def test_imu(fw):
     cpu = fw.cpu
     cpu.mem_map(0x40011000, 4096)
     cs = 0x4001100c
@@ -307,7 +309,7 @@ def check_imu(fw):
     print("IMU scales, independent glitch rejection, confirmed jumps, bounded recovery and decay passed")
 
 
-def check_motors(fw):
+def test_motors(fw):
     calls = []
     fw.stub(sym("pwm_start"), lambda ch, duty: calls.append((ch, duty)), 2)
     fw.stub(sym("pwm_stop"), lambda ch: calls.append((ch, None)), 1)
@@ -334,19 +336,3 @@ def check_motors(fw):
     fw.call(sym("motor_stats"), BUFFER)
     assert fw.cpu.mem_read(BUFFER, 24) == bytes(24)
     print("Trigger amplitudes, neutral stops and reset-on-read counters passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    elf = Path(sys.argv[1]).read_bytes()
-    fw = Firmware(elf)
-    check_pll(Firmware(elf))
-    check_clock_registers(Firmware(elf))
-    check_clocks(fw)
-    check_inputs(fw)
-    check_pwm(fw)
-    check_timers(fw)
-    check_fault(fw)
-    check_imu(fw)
-    check_motors(Firmware(elf))

@@ -1,6 +1,4 @@
 """Exercise the companion board protocol and startup timing without an SPI device."""
-import sys
-from pathlib import Path
 
 from test_command import BUFFER, PACKET, Firmware
 from elf import field, status, sym
@@ -15,7 +13,7 @@ def frame(command, payload):
     return packet
 
 
-def check_identity(fw):
+def test_identity(fw):
     def transfer(tx, size, rx, reply_size):
         assert size == reply_size == 32
         assert fw.cpu.mem_read(tx, 32) == expected
@@ -51,7 +49,7 @@ def check_identity(fw):
     print("Board version, serial, checksum and pairing frames passed")
 
 
-def check_display(fw):
+def test_display(fw):
     def transfer(tx, size, rx, reply_size):
         assert size == reply_size == 32 and fw.cpu.mem_read(tx, size) == expected
         fw.cpu.mem_write(rx, bytes(reply))
@@ -86,7 +84,7 @@ def check_display(fw):
     print("Display settings, output frames and polling passed")
 
 
-def check_icons(fw):
+def test_icons(fw):
     displays = []
 
     def display(state):
@@ -148,7 +146,7 @@ def check_icons(fw):
     print("Transport, link and battery icons and display retries passed")
 
 
-def check_poll(fw):
+def test_poll(fw):
     def transfer(out, report, wait):
         assert not out and wait == slow
         fw.cpu.mem_write(report, bytes(range(10)))
@@ -176,7 +174,7 @@ def check_poll(fw):
     print("Board polling speed, wake data, counters and failure invalidation passed")
 
 
-def check_output_modes(fw):
+def test_output_modes(fw):
     def probe(previous, version, model):
         assert previous == PACKET + MAIN_VERSION and model == 10
         if waits.count(10) != failures:
@@ -233,7 +231,7 @@ def check_output_modes(fw):
     print("Output modes, pairing eligibility and 300-attempt timeout passed")
 
 
-def check_shutdown(fw):
+def test_shutdown(fw):
     start = 0xfffffff0
     now, accepted, answers = start, False, False
     calls = []
@@ -285,7 +283,7 @@ def check_shutdown(fw):
     print("Shutdown of the board, its delays, 50 refusals and the event passed")
 
 
-def check_lights(fw):
+def test_lights(fw):
     calls = []
     output = field("Inputs.output")
     pending = bytes(range(24))
@@ -326,7 +324,7 @@ def check_lights(fw):
     print("One-shot board output, feedback gating and input validity passed")
 
 
-def check_pairing_wait(fw):
+def test_pairing_wait(fw):
     calls = []
     fw.stub(sym("ticks"), lambda: now, 0)
     fw.stub(sym("board_pair"), lambda action: calls.append(action), 1)
@@ -362,7 +360,7 @@ def check_pairing_wait(fw):
     print("Pairing probes, timeout and tick wraparound passed")
 
 
-def check_upload(fw):
+def test_upload(fw):
     def transfer(tx, size, rx, reply_size):
         nonlocal index
         assert size == reply_size == 32
@@ -390,7 +388,7 @@ def check_upload(fw):
     print("Animation and color uploads, partial chunks and index overflow passed")
 
 
-def check_startup(fw):
+def test_startup(fw):
     waits, updates, versions = [], [], []
 
     def probe(main, out, model):
@@ -439,7 +437,7 @@ def check_startup(fw):
     print("Display startup retry limits, stable readings and wake polling passed")
 
 
-def check_pairing(fw):
+def test_pairing(fw):
     actions = []
     fw.stub(sym("mark_paired"), lambda: actions.append("mark"), 0)
     fw.stub(sym("reset_current_pairing"), lambda: actions.append("reset"), 0)
@@ -484,18 +482,3 @@ def check_pairing(fw):
     assert not actions
     assert fw.call(sym("pairing_changes")) == fw.call(sym("pairing_repeats")) == 255
     print("All pairing codes, repeat suppression and saturating counters passed")
-
-
-if __name__ == "__main__":
-    elf = Path(sys.argv[1]).read_bytes()
-    check_identity(Firmware(elf))
-    check_display(Firmware(elf))
-    check_icons(Firmware(elf))
-    check_poll(Firmware(elf))
-    check_output_modes(Firmware(elf))
-    check_shutdown(Firmware(elf))
-    check_lights(Firmware(elf))
-    check_pairing_wait(Firmware(elf))
-    check_upload(Firmware(elf))
-    check_startup(Firmware(elf))
-    check_pairing(Firmware(elf))

@@ -1,13 +1,11 @@
 """Exercise motor requests and feedback counters with the hardware calls intercepted."""
 import struct
-import sys
-from pathlib import Path
 
 from test_command import BUFFER, Firmware
 from elf import field, sym
 
 
-def check_counters(fw):
+def test_counters(fw):
     fw.stub(sym("trigger_mode"), lambda side: (0xa3, 0xf4)[side], 1)
     fw.stub(sym("grip_mode"), lambda side: (0x31, 0x82)[side], 1)
     assert fw.call(sym("haptics_report"), 0) == 0
@@ -28,7 +26,7 @@ def check_counters(fw):
     print("Four motor histograms, saturation, signed peaks and report packing passed")
 
 
-def check_pulses(fw):
+def test_pulses(fw):
     events = []
     fw.stub(sym("haptics_reload"), lambda group: events.append(group), 1)
     fw.stub(sym("grips_set_levels"), lambda left, right: events.append((left, right)), 2)
@@ -74,7 +72,7 @@ def play_trace(fw, positions):
     return trace
 
 
-def check_effect_selection(fw):
+def test_effect_selection(fw):
     """player_select() builds a program from the range tables. Each selection
     has to play as the program it stands for does when it is loaded
     directly."""
@@ -125,7 +123,7 @@ def check_effect_selection(fw):
     print("Both boundaries of 27 trigger ranges, per-side programs and zero press passed")
 
 
-def check_triggers(fw):
+def test_triggers(fw):
     for press, release in ((0, 0), (1, 0), (10, 0), (11, 0), (99, 82), (150, 150), (220, 255)):
         fw.call(sym("player_init"))
         fw.cpu.mem_write(BUFFER, bytes((0, press, release, 0, 0, 64, 64, 64, 9, 9)))
@@ -183,7 +181,7 @@ def check_triggers(fw):
     print("Trigger hysteresis, one-shot effects, sustained gain and restart timing passed")
 
 
-def check_stream_packets(fw):
+def test_stream_packets(fw):
     writes = []
     now = 0xfffffff0
     gains = (96, 240)
@@ -243,7 +241,7 @@ def check_stream_packets(fw):
     print("All 256 motor stream flags, interpolation, end stops and 50 ms timeout passed")
 
 
-def check_trigger_output(fw):
+def test_trigger_output(fw):
     writes = []
     fw.stub(sym("motor_stream_active"), lambda: streaming, 0)
     fw.stub(sym("trigger_mode"), lambda side: modes[side], 1)
@@ -297,7 +295,7 @@ def check_trigger_output(fw):
     print("Trigger attenuation, effect startup, streaming and duty output passed")
 
 
-def check_grip_output(fw):
+def test_grip_output(fw):
     writes = []
     fw.stub(sym("drive_grips"), lambda l, r: writes.append((l, r)), 2)
 
@@ -327,7 +325,7 @@ def check_grip_output(fw):
     print("Grip levels, locked feedback and overrides passed")
 
 
-def check_motor_test(fw):
+def test_motor_test(fw):
     def command(op):
         return fw.call(sym("motor_test_command"), op)
 
@@ -400,7 +398,7 @@ def trigger_effect(side, mode, data):
     }[mode]
 
 
-def check_profiles(fw):
+def test_profiles(fw):
     load_grip, load_trigger = sym("load_grip"), sym("load_trigger")
     triggers, effect_size = field("HapticProfile.triggers"), field("TriggerEffect")
     grips, grip_size = field("HapticProfile.grips"), field("GripEffect")
@@ -459,7 +457,7 @@ def check_profiles(fw):
     print("Grip levels, trigger presets and per-side overrides passed")
 
 
-def check_motor_commands(fw):
+def test_motor_commands(fw):
     entry = sym("motor_control")
     profile = bytes(range(32))
     payload = bytes(range(100, 112))
@@ -511,7 +509,7 @@ def check_motor_commands(fw):
     print("Motor command lengths, temporary overrides and persisted effects passed")
 
 
-def check_overrides(fw):
+def test_overrides(fw):
     triggers, effect_size = field("HapticProfile.triggers"), field("TriggerEffect")
     grips, grip_size = field("HapticProfile.grips"), field("GripEffect")
     calls = []
@@ -599,7 +597,7 @@ def check_overrides(fw):
     print("Override validation, truncation and restoring selected motor channels passed")
 
 
-def check_reload(fw):
+def test_reload(fw):
     calls = []
     profile = bytes(range(32))
     fw.cpu.mem_write(BUFFER, profile)
@@ -617,7 +615,7 @@ def check_reload(fw):
     print("All haptic reload groups and the 50 ms grip preview passed")
 
 
-def check_update(fw):
+def test_update(fw):
     frames, levels, reports = [], [], []
     channels = {"trigger": [0, 0], "grip": [1, 0]}
     link = fw.call(sym("device_status"))
@@ -670,20 +668,3 @@ def check_update(fw):
     update(1)
     assert not frames and levels[-1] == "stop"
     print("Motor frame limit, trigger mapping, and pulse playback passed")
-
-
-if __name__ == "__main__":
-    elf = Path(sys.argv[1]).read_bytes()
-    check_counters(Firmware(elf))
-    check_pulses(Firmware(elf))
-    check_effect_selection(Firmware(elf))
-    check_triggers(Firmware(elf))
-    check_stream_packets(Firmware(elf))
-    check_trigger_output(Firmware(elf))
-    check_grip_output(Firmware(elf))
-    check_motor_test(Firmware(elf))
-    check_profiles(Firmware(elf))
-    check_motor_commands(Firmware(elf))
-    check_overrides(Firmware(elf))
-    check_reload(Firmware(elf))
-    check_update(Firmware(elf))

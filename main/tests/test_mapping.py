@@ -2,8 +2,6 @@
 Cortex-M3. tests/native takes the stages of the engine apart, where their
 fields have names; here a whole profile runs through the built image."""
 import struct
-import sys
-from pathlib import Path
 
 from test_command import BUFFER, Firmware
 from elf import field, sym
@@ -13,7 +11,7 @@ from elf import field, sym
 CONTROLS, RUNTIME, RECORD = BUFFER + 0x200, BUFFER + 0x4000, BUFFER + 0x5000
 
 
-def check_requests(fw):
+def test_requests(fw):
     calls = []
 
     def load(data, size):
@@ -75,7 +73,7 @@ def profile_record():
     return bytes(4) + header + layers + curves + b"\xff\0"
 
 
-def check_profile(fw):
+def test_profile(fw):
     companion, feedback = BUFFER, BUFFER + 0x80
     write, read = fw.cpu.mem_write, fw.cpu.mem_read
     record = profile_record()
@@ -143,7 +141,7 @@ def check_profile(fw):
     print("A profile with curves, bindings, a macro, turbo, a zone and two layers passed")
 
 
-def check_buttons(fw):
+def test_buttons(fw):
     mask = 0x305a5a
     runtime = RUNTIME
     for value, active in [(464, 0), (559, 0), (560, 1), (465, 1), (464, 0), (1023, 1)]:
@@ -159,7 +157,7 @@ def check_buttons(fw):
     print("Digital keys and independent trigger thresholds passed")
 
 
-def check_gesture_bindings(fw):
+def test_gesture_bindings(fw):
     actions = []
     fw.stub(sym("activate_action"), lambda *args: actions.append(("press", *args)), 6)
     fw.stub(sym("deactivate_action"), lambda *args: actions.append(("release", *args)), 4)
@@ -187,7 +185,7 @@ def check_gesture_bindings(fw):
     print("Tap, long press and double press bindings and releases passed")
 
 
-def check_zone_sizes(fw):
+def test_zone_sizes(fw):
     cursor, sections = BUFFER + 256, BUFFER + 320
     for version in (7, 8, 10):
         action = 3 if version < 8 else 4
@@ -204,7 +202,7 @@ def check_zone_sizes(fw):
     print("Trigger and stick zone sizes and truncated lists passed")
 
 
-def check_geometry(fw):
+def test_geometry(fw):
     for maximum, margin in [(255, 5), (1023, 20)]:
         previous = 0
         for value in [0, margin, margin + 1, maximum, maximum - 1, maximum - 2 * margin, 0]:
@@ -239,7 +237,7 @@ def check_geometry(fw):
     print("Stick magnitude, sector boundaries and analog hysteresis passed")
 
 
-def check_binding_edits(fw):
+def test_binding_edits(fw):
     button, turbo, stick = sym("xmul_set_button"), sym("xmul_set_turbo"), sym("xmul_set_stick")
     size = BUFFER + 3072
     read, write = fw.cpu.mem_read, fw.cpu.mem_write
@@ -289,7 +287,7 @@ def check_binding_edits(fw):
     print("XMUL binding insertion, replacement, layer preservation and limits passed")
 
 
-def check_binding(fw):
+def test_binding(fw):
     binding = BUFFER + 1024
     target = binding + 4
     read, write = fw.cpu.mem_read, fw.cpu.mem_write
@@ -343,7 +341,7 @@ def check_binding(fw):
     print("XMUL binding priority, stick directions and optional target passed")
 
 
-def check_grip_curves(fw):
+def test_grip_curves(fw):
     size = BUFFER + 3072
     read, write = fw.cpu.mem_read, fw.cpu.mem_write
 
@@ -380,18 +378,3 @@ def check_grip_curves(fw):
     edit(b"XMUL" + bytes([5]) + bytes(23), 2048, -3)
     edit(empty + (bytes([1, 254]) + bytes(254)) * 8, 3000, -2)
     print("XMUL grip insertion, replacement, capacity and truncated layers passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    elf = Path(sys.argv[1]).read_bytes()
-    check_requests(Firmware(elf))
-    check_profile(Firmware(elf))
-    check_buttons(Firmware(elf))
-    check_gesture_bindings(Firmware(elf))
-    check_zone_sizes(Firmware(elf))
-    check_geometry(Firmware(elf))
-    check_grip_curves(Firmware(elf))
-    check_binding(Firmware(elf))
-    check_binding_edits(Firmware(elf))

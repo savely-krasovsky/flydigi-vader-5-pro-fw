@@ -1,13 +1,13 @@
 """Check the power policy with a simulated clock and backup register."""
 import itertools
-import sys
-from pathlib import Path
+
+import pytest
 
 from test_command import BUFFER, PACKET, Firmware
 from elf import field, status, sym
 
 
-def check_policy(fw):
+def test_policy(fw):
     for minutes in range(256):
         assert fw.call(sym("idle_seconds"), minutes, 0) == 60
         expected = {0: 900, 255: 0}.get(minutes, minutes * 60)
@@ -37,7 +37,7 @@ def check_policy(fw):
     print("Inactivity, link loss and sleep hold deadlines passed")
 
 
-def check_boot(fw):
+def test_boot(fw):
     events = []
 
     def load(out):
@@ -73,7 +73,7 @@ def check_boot(fw):
     print("Boot flags, clear verification and standby requests passed")
 
 
-def check_requests(fw):
+def test_requests(fw):
     events = []
     now = 0xfffffff0
     busy, queued = 1, 1
@@ -139,7 +139,7 @@ def check_requests(fw):
     print("Response drain and deferred reset across clock rollover passed")
 
 
-def check_power_value(fw):
+def test_power_value(fw):
     """power_state() is what the last power_update() decided. DeviceStatus.power
     also takes what the boot code writes there, until the next refresh."""
     link = fw.call(sym("device_status"))
@@ -174,7 +174,8 @@ def check_power_value(fw):
     print("Power state and its copy in the device status passed")
 
 
-def check_mode_switch(fw, ready):
+@pytest.mark.parametrize("ready", (False, True))
+def test_mode_switch(fw, ready):
     now = 0xfffffff0
     events = []
     fw.stub(sym("ticks"), lambda: now, 0)
@@ -210,7 +211,7 @@ def check_mode_switch(fw, ready):
     assert events[4:] == [("store", 2), "clear", "pulse", "stop", "reset"]
 
 
-def check_companion_power(fw):
+def test_companion_power(fw):
     link = fw.call(sym("device_status"))
     requests = []
     fw.stub(sym("request_pairing"), lambda radio, state: requests.append((radio, state)), 2)
@@ -249,7 +250,7 @@ def check_companion_power(fw):
     print("Companion power flags and 360 pairing transitions passed")
 
 
-def check_battery(fw):
+def test_battery(fw):
     sleeps = []
     fw.stub(sym("ticks"), lambda: 0, 0)
     fw.stub(sym("begin_sleep"), sleeps.append, 1)
@@ -279,7 +280,7 @@ def check_battery(fw):
     print("Critical battery countdown, external power and recovery passed")
 
 
-def check_polling(fw):
+def test_polling(fw):
     now = 0xfffffff0
     frames = []
     events = []
@@ -332,15 +333,3 @@ def check_polling(fw):
         restart = [("stage", 0), "clear", "pulse", "reset"]
         assert events == (restart if elapsed == 120000 else [])
     print("Wake frame draining, idle threshold and polling cadence passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    image = Path(sys.argv[1]).read_bytes()
-    for check in (check_policy, check_boot, check_requests, check_power_value, check_companion_power,
-                  check_battery, check_polling):
-        check(Firmware(image))
-    for ack in (False, True):
-        check_mode_switch(Firmware(image), ack)
-    print("Mode change, display acknowledgement and reset deadlines passed")

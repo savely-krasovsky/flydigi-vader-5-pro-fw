@@ -1,8 +1,8 @@
 """Exercise settings, calibration and backup-register handling without flash hardware."""
 from binascii import crc_hqx
-from pathlib import Path
 import struct
-import sys
+
+import pytest
 
 from test_command import BUFFER, Firmware, exchange
 from elf import field, literal, status, sym
@@ -37,7 +37,12 @@ def mock_storage(fw):
     return values
 
 
-def check_load(fw):
+@pytest.fixture
+def values(fw):
+    return mock_storage(fw)
+
+
+def test_load(fw):
     events = []
     config = fw.call(sym("settings"))
     link = fw.call(sym("device_status"))
@@ -105,7 +110,7 @@ def note_calls(fw, events, *names):
         fw.stub(sym(name), lambda *args, name=name: events.append((name, *args)) or 0, nargs)
 
 
-def check_load_order(fw):
+def test_load_order(fw):
     """What starts over when the settings are loaded, on the first load and on
     a later one, and what the first pass does with the selected slot."""
     events = []
@@ -139,7 +144,7 @@ def check_load_order(fw):
     print("Order of a load of the settings and of the first profile passed")
 
 
-def check_input_step(fw):
+def test_input_step(fw):
     """load_settings() makes the input step forget the last charging report."""
     at = sym("was_charging")
     assert fw.cpu.mem_read(at, 1) == b"\xff"
@@ -152,7 +157,7 @@ def check_input_step(fw):
         assert fw.cpu.mem_read(at, 1) == b"\xff"
 
 
-def check_slot_change(fw):
+def test_slot_change(fw):
     """The order of a change of slot, and where a slot that is refused stops."""
     events = []
     config = fw.call(sym("settings"))
@@ -192,7 +197,7 @@ def check_slot_change(fw):
     print("Order of a change of slot passed")
 
 
-def check_queries(fw):
+def test_queries(fw):
     values = mock_storage(fw)
     opcodes = (0x41, 0x42, 0x43, 0x44, 0x46, 0x47)
     out, written, transfer = BUFFER + 32, BUFFER + 48, BUFFER + 64
@@ -290,7 +295,7 @@ def check_queries(fw):
     print("Stored and live settings for all 256 IDs, defaults and blob replies passed")
 
 
-def check_record_updates(fw):
+def test_record_updates(fw):
     config = fw.call(sym("settings"))
     sticks, gyro, audio = (fw.call(sym(name)) for name in ("stick_record", "gyro_record", "haptic_profile"))
     events = []
@@ -346,7 +351,7 @@ def check_record_updates(fw):
     print("Record updates, save policies and trigger type changes passed")
 
 
-def check_resets(fw):
+def test_resets(fw):
     config = fw.call(sym("settings"))
     events = []
 
@@ -409,7 +414,7 @@ def check_resets(fw):
     print("Reset scopes, pending write cancellation and reload order passed")
 
 
-def check_options(fw):
+def test_options(fw):
     events = []
     address = fw.call(sym("settings")) + field("Settings.global")
 
@@ -450,7 +455,7 @@ def check_options(fw):
     print("Global settings dispatch, record updates and side effects passed")
 
 
-def check_device(fw, values):
+def test_device(fw, values):
     uid = bytes(range(12))
     fw.stub(sym("read_uid"), lambda out: fw.cpu.mem_write(out, uid), 1)
     fw.stub(sym("reset_reason"), lambda: 5, 0)
@@ -470,7 +475,7 @@ def check_device(fw, values):
     print("Device identity, firmware version and slot passed")
 
 
-def check_calibration(fw, values):
+def test_calibration(fw, values):
     user, factory, imu = bytes(range(60)), b"F" * 60, b"I" * 16
     for stored, fallback, gyro, expected in (
         (user, factory, imu, user),
@@ -491,7 +496,7 @@ def check_calibration(fw, values):
     print("Stick and gyro calibration including truncated and missing records passed")
 
 
-def check_sleep(fw, values):
+def test_sleep(fw, values):
     backup = 0x40006cb8
     fw.cpu.mem_map(0x40006000, 4096)
     fw.stub(sym("RCC_APB1PeriphClockCmd"), lambda clock, enabled: None, 2)
@@ -514,7 +519,7 @@ def check_sleep(fw, values):
     print("Backup signature, one-shot wake and flash fallback passed")
 
 
-def check_changes(fw):
+def test_changes(fw):
     for i in range(16):
         fw.call(sym("request_slot"), i, i % 4)
     queued = fw.cpu.mem_read(QUEUE, field("ChangeQueue.read") + 3)
@@ -542,7 +547,7 @@ def check_changes(fw):
     print("Settings queue overflow, delayed save coalescing and flushing passed")
 
 
-def check_updates(fw):
+def test_updates(fw):
     config, link = fw.call(sym("settings")), fw.call(sym("device_status"))
     update = sym("device_update")
     events = []
@@ -601,7 +606,7 @@ def check_updates(fw):
     print("Mode persistence, queue wraparound, all reset masks and delayed writes passed")
 
 
-def check_local_edits(fw):
+def test_local_edits(fw):
     mapping = fw.call(sym("cache_data"))
     targets = sym("saved_targets")
     events = []
@@ -657,7 +662,7 @@ def check_local_edits(fw):
     print("Local button edits, saved turbo targets, feedback and truncated records passed")
 
 
-def check_pairing(fw):
+def test_pairing(fw):
     config = fw.call(sym("settings"))
     live = fw.call(sym("device_status"))
     states = config + field("Settings.global.pairing")
@@ -697,7 +702,7 @@ def check_pairing(fw):
     print("Pairing migration and per-mode state isolation passed")
 
 
-def check_link_record(fw):
+def test_link_record(fw):
     # A host reads the link record as these eleven bytes in this order, wherever
     # the firmware keeps the values.
     order = ("mode", "transport", "link", "active", "resume", "charging", "cable", "percent",
@@ -711,27 +716,3 @@ def check_link_record(fw):
         assert size == (11 if capacity >= 11 else 0)
         assert fw.cpu.mem_read(BUFFER, 64) == bytes(range(0x21, 0x21 + size)).ljust(64, b"!")
     print("Link record layout for the host passed")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    elf = Path(sys.argv[1]).read_bytes()
-    check_load(Firmware(elf))
-    check_load_order(Firmware(elf))
-    check_input_step(Firmware(elf))
-    check_slot_change(Firmware(elf))
-    check_options(Firmware(elf))
-    check_queries(Firmware(elf))
-    check_record_updates(Firmware(elf))
-    check_resets(Firmware(elf))
-    firmware = Firmware(elf)
-    storage = mock_storage(firmware)
-    check_device(firmware, storage)
-    check_calibration(firmware, storage)
-    check_sleep(firmware, storage)
-    check_changes(firmware)
-    check_pairing(firmware)
-    check_updates(Firmware(elf))
-    check_local_edits(Firmware(elf))
-    check_link_record(Firmware(elf))

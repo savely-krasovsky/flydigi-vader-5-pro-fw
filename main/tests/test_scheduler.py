@@ -1,8 +1,6 @@
 """Run startup and the cooperative scheduler with simulated peripherals."""
 import itertools
 import struct
-import sys
-from pathlib import Path
 
 from test_command import Firmware, BUFFER, PACKET
 from test_system import BOOT, FACTORY, SEQUENCE, SLEEP, READY, RUN, RUN_WIRELESS, COMPANION, RAW, TIMEBASE_DUE, TIMEBASE_ELAPSED
@@ -39,7 +37,7 @@ def timing_build():
 BOOT_COLD, BOOT_WAKE, BOOT_RESUME, BOOT_QUICK = range(4)
 
 
-def check_boot(fw):
+def test_boot(fw):
     events = []
     for addr in (sym("watchdog_feed"), sym("status_refresh"), sym("status_resume"), sym("resume_boot")):
         fw.stub(addr, lambda: None, 0)
@@ -87,7 +85,7 @@ def check_boot(fw):
     print("384 boot and wake paths passed")
 
 
-def check_dispatch(fw):
+def test_dispatch(fw):
     events = []
     steps = []
     sample_order = []
@@ -233,11 +231,3 @@ def read_timing(fw, state, step=STEP_WHOLE, clear=False):
     size = struct.calcsize(layout)
     assert status == 0 and fw.cpu.mem_read(PACKET + 30, 1) == bytes([size])
     return struct.unpack(layout, fw.cpu.mem_read(PACKET + 4, size))
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("assertions required")
-    elf = Path(sys.argv[1]).read_bytes()
-    check_boot(Firmware(elf))
-    check_dispatch(Firmware(elf))
