@@ -31,3 +31,10 @@ void interrupt_register(unsigned source, unsigned priority, InterruptHandler han
     *control = (*control & ~(15u << shift)) | (slot << shift);
     interrupt_unlock();
 }
+
+int interrupt_masked(void)
+{
+    /* Both interrupt enable bits must be set to block on a mutex. */
+    enum { ENABLE = 3u << 8 };
+    return (interrupt_config() & ENABLE) != ENABLE;
+}

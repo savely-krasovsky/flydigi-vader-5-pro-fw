@@ -11,6 +11,7 @@ enum { IRQ_PORT = 13, IRQ_SPI1 = 15, IRQ_SPI2 = 44 };
 void interrupt_register(unsigned source, unsigned priority, InterruptHandler handler);
 void interrupt_lock(void);
 void interrupt_unlock(void);
+int interrupt_masked(void);
 
 /* The BR23 RTOS port drains the pipeline after masking interrupts and
  * before accessing a scheduler or queue object. */

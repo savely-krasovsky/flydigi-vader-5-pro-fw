@@ -204,3 +204,34 @@ def compare_queues(elf, app):
         pair.call("queue_receive_irq", 0x1D4A, QUEUE, target)
         pair.call("queue_unlock", 0x1A46, QUEUE)
     return pair.results()
+
+
+def compare_mutex(elf, app):
+    from kernel import RUNNING, SCHEDULER_WINDOWS, seed_scheduler
+
+    pair = KernelPair(elf, app, (*SCHEDULER_WINDOWS, (QUEUE - 8, 96)))
+    for flags, depth in itertools.product((0, 0x100, 0x200, 0x300, 0x301, 0x380), (1, 2, 4)):
+        for machine in pair.both:
+            idle, owner, other = seed_scheduler(machine, (0, 1, 5))
+            machine.write(RUNNING, "I", owner)
+        pair.call("mutex_create", 0x21C2, QUEUE)
+        for _ in range(depth):
+            pair.call("mutex_lock", 0x2080, QUEUE, 0, result=True)
+        for machine in pair.both:
+            machine.cpu.set_reg("icfg", flags)
+        pair.call("interrupt_masked", 0x206E, result=True)
+        pair.call("mutex_lock", 0x2080, QUEUE, 1, result=True)
+        pair.call("mutex_unlock", 0x2112, QUEUE)
+        for machine in pair.both:
+            machine.cpu.set_reg("icfg", 0x300)
+            machine.write(RUNNING, "I", other)
+            machine.write(other + 89, "B", 1)
+        pair.call("mutex_unlock", 0x2112, QUEUE)
+        pair.call("mutex_lock", 0x2080, QUEUE, 7, result=True)
+        for machine in pair.both:
+            machine.write(RUNNING, "I", owner)
+        for _ in range(depth):
+            pair.call("mutex_unlock", 0x2112, QUEUE)
+        require(pair.factory.read(owner + 80, "I") == (0,), "Held mutexes")
+        require(pair.factory.read(QUEUE + 56, "I") == (1,), "Mutex was not released")
+    return pair.results()

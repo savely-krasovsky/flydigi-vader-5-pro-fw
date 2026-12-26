@@ -5,6 +5,7 @@
 #include <stdbool.h>
 
 typedef enum { QUEUE_DATA, QUEUE_MUTEX, QUEUE_COUNTING } QueueType;
+typedef enum { WAIT_OK, WAIT_IN_INTERRUPT = 3, WAIT_TIMEOUT = 11 } WaitResult;
 enum { QUEUE_UNLOCKED = -1 };
 
 typedef struct Queue {
