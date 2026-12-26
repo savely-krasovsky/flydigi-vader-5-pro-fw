@@ -6,10 +6,6 @@
 #include "bluetooth/packet_pool.h"
 
 typedef struct {
-    uint8_t kind, address[6];
-} LeAddress;
-
-typedef struct {
     uint8_t access[4], crc[3], window;
     uint16_t window_offset, interval, latency, timeout;
     uint8_t channels[5], hop_and_accuracy;

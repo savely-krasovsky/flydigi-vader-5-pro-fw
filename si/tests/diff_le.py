@@ -16,7 +16,7 @@ PORT = 0x1C801C
 class LePort(Stacks):
     def __init__(self, **options):
         super().__init__(**options)
-        self.regs.update(dict.fromkeys((0, 4, 8, 12, 16, 20, 28, 48, 52), 0))
+        self.regs.update(dict.fromkeys((-28, 0, 4, 8, 12, 16, 20, 24, 28, 44, 48, 52), 0))
         self.anchors = {}
         self.accesses = []
         self.busy = 0
@@ -29,7 +29,7 @@ class LePort(Stacks):
 
     def mmio(self, address, width, write, value):
         reg = address - PORT
-        if not 0 <= reg <= 52:
+        if reg != -28 and not 0 <= reg <= 52:
             return super().mmio(address, width, write, value)
         require(reg in self.regs and width == 4, f"LE access {address:#x}")
         if write:
@@ -54,7 +54,7 @@ class LePair(KernelPair):
     def check(self, name):
         super().check(name)
         a, b = self.both
-        require(a.accesses == b.accesses, f"{name} LE port: {a.accesses} != {b.accesses}")
+        require(a.accesses == b.accesses, f"{name} LE port: {a.accesses[-12:]} != {b.accesses[-12:]}")
         require(a.p33.accesses == b.p33.accesses, f"{name} power timer")
         require(a.anchors == b.anchors, f"{name} anchor registers")
         require(a.regs == b.regs and a.writes == b.writes, f"{name} controller registers")
@@ -664,4 +664,67 @@ def compare_slots(elf, app):
         require(pair.factory.read(RADIOS+596+339, "B") == (2,), "Resume suspended slot")
         pair.call("le_slot_close", 0x1E19FE8, second, budget=20000)
         require(pair.factory.read(0x11320, "B") == (0,), "LE active slot count")
+    return pair.results()
+
+
+def compare_control(elf, app):
+    pair = slot_pair(elf, app)
+    pair.windows += ((0x4EAC, 4), (PAYLOAD, 64))
+    rng = random.Random(0x1E19960)
+    for index in range(2):
+        slot = pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+        radio = RADIOS+596*index
+
+        def control(command, *args):
+            try:
+                pair.call("le_control", 0x1E19960, slot, command, *args, budget=10000)
+            except AssertionError as exc:
+                raise AssertionError(f"Slot {index} command {command}, {args}: {exc}") from exc
+
+        content = rng.randbytes(64)
+        for cpu in pair.both:
+            cpu.store(PAYLOAD, content)
+            cpu.write(radio+18, "HH", 0x1000, 0x1100)
+            cpu.store(radio+416, bytes(range(12)))
+        control(0, PAYLOAD)
+        control(1, PAYLOAD+8)
+        for kind in (0, 1, 4, 256):
+            for command in (2, 3, 9, 13):
+                control(command, kind, PAYLOAD+kind % 7)
+        control(4, 249)
+        control(5, 70, 0x11458)
+        control(8, PAYLOAD)
+        for command in (10, 11, 12, 14, 15, 16, 17, 18, 23, 24, 100):
+            for value in (1, 251, 0, 0x123456):
+                control(command, value)
+        for valid in (0, 1):
+            for cpu in pair.both:
+                cpu.write(radio+392, "I", PAYLOAD if valid else radio+392)
+                cpu.regs[-28] = valid
+            control(19, PAYLOAD)
+            control(20, 0x13456)
+        for size in (0, 1, 4, 13, 31, 2):
+            for cpu in pair.both:
+                cpu.write(PAYLOAD, "B", size)
+            control(21, PAYLOAD)
+            control(22, PAYLOAD)
+        for mode in (3, 1):
+            for latency in (0, 23):
+                for offset in (0, 1, 5):
+                    for clock in (0, 2044, 2045, 2046, 2047, 2122):
+                        for cpu in pair.both:
+                            cpu.write(slot+14, "B", latency != 0)
+                            cpu.write(radio+338, "B", mode)
+                            cpu.write(PAYLOAD, "4s3sBHHHH5sBHH", b"ABCD", b"abc", 1, offset,
+                                      32, latency, 200, b"\xff"*5, 0xE5, 1000, 125)
+                            cpu.anchors[index, 0] = clock
+                            cpu.anchors[index, 14] = 0
+                            cpu.regs[44] = 123
+                        control(6, PAYLOAD)
+                        control(7, PAYLOAD)
+        for cpu in pair.both:
+            cpu.anchors[index, 0] = 2046
+            cpu.anchors[index, 14] = 0
+            cpu.regs[44] = 101
+        pair.call("le_schedule_wrap", 0x1E19890, 2045, 424, slot, PAYLOAD)
     return pair.results()
