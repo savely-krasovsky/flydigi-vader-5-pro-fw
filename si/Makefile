@@ -31,7 +31,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    system/app_task.o storage/user_config.o system/list.o system/queue.o \
                    system/scheduler.o system/idle.o system/mailbox.o \
                    system/mutex.o system/task.o system/stack_frame.o \
-                   bluetooth/access_code.o bluetooth/radio_fcc.o)
+                   bluetooth/access_code.o bluetooth/audio_queue.o bluetooth/radio_fcc.o \
+                   bluetooth/radio_idle.o)
 LINK = $(BIN)lto-wrapper --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
@@ -46,9 +47,9 @@ OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(SDK_REPLACED),$(SOURCES))) $
 OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
-MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc bluetooth/le_disconnect \
-           bluetooth/le_meta bluetooth/le_release bluetooth/le_watchdog bluetooth/le_window \
-           bluetooth/lmp_encryption_timer bluetooth/lmp_name \
+MODULES := bluetooth/classic_irq bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc \
+           bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_release bluetooth/le_watchdog \
+           bluetooth/le_window bluetooth/lmp_encryption_timer bluetooth/lmp_name \
            bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/radio_test bluetooth/rx_control \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/slots bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/clock_divider \

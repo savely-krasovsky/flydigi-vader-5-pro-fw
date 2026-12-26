@@ -2,7 +2,6 @@
 #include "bluetooth/activity.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/slot_timer.h"
-#include "driver/power.h"
 #include "reconstruction/ram.h"
 
 enum { IDLE_WINDOW = 336, IDLE_DELAY = 8, IDLE_SLEEP = 322, SNIFF = 2 };
@@ -13,16 +12,6 @@ void radio_idle_set_deadline(uint32_t clock)
     interrupt_lock();
     controller.radio_idle_until = clock;
     interrupt_unlock();
-}
-
-void classic_request_sleep(uint32_t delay)
-{
-    enum { CLOCK_WRAP = 1 << 27 };
-    if (baseband.power.state & 1)
-        return;
-    uint32_t end = classic_clock() + delay;
-    baseband.power.deadline = end > CLOCK_WRAP ? end - CLOCK_WRAP : end;
-    power_request_sleep();
 }
 
 static void idle_timeout(void *duration)
@@ -104,14 +93,13 @@ void radio_idle_enable(void)
     }
     if (!controller.radio_idle_active) {
         controller.radio_idle_active = 1;
-        RadioActivity *idle = &controller.radio_idle;
-        idle->kind = RADIO_IDLE;
-        idle->slots = IDLE_WINDOW;
-        idle->quota = 1;
-        idle->priority = 0;
-        idle->ops = &idle_ops;
-        idle->profile = 1;
-        activity_enqueue(idle);
+        controller.radio_idle.kind = RADIO_IDLE;
+        controller.radio_idle.slots = IDLE_WINDOW;
+        controller.radio_idle.quota = 1;
+        controller.radio_idle.priority = 0;
+        controller.radio_idle.ops = &idle_ops;
+        controller.radio_idle.profile = 1;
+        activity_enqueue(&controller.radio_idle);
     }
 done:
     interrupt_unlock();
