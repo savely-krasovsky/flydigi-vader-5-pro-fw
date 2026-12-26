@@ -2,6 +2,8 @@
 #define SI_FAULT_H
 
 void cpu_assert_debug(void);
+void wake_pin_fault(void);
+void buffer_fault(void);
 void memory_layout_fault(void);
 void page_map_fault(void);
 void page_release_fault(void);

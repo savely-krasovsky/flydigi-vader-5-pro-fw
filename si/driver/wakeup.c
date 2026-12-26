@@ -3,6 +3,7 @@
 #include "driver/br23.h"
 #include "driver/gpio.h"
 #include "reconstruction/ram.h"
+#include "system/fault.h"
 #include "system/interrupt.h"
 #include "driver/p33.h"
 
@@ -83,7 +84,7 @@ void wake_pin_configure(unsigned index, const WakePin *pin)
         unsigned group = number >> 4;
         unsigned bit = number & 15;
         if (bit >= widths[group])
-            p33_reset();
+            wake_pin_fault();
         Gpio *port = ports[group];
         uint32_t mask = 1u << bit;
         port->direction |= mask;
@@ -121,7 +122,7 @@ void wake_pin_configure(unsigned index, const WakePin *pin)
             USB_IO |= 1u << (4 + line);
         }
     } else if (number != AUX_PIN0 && number != AUX_PIN1) {
-        p33_reset();
+        wake_pin_fault();
         return;
     }
     if (pin->falling)
