@@ -63,12 +63,19 @@ def compare(elf, app):
 
     for limit in (0, 5, 9, 15):
         for relative in range(2):
-            for level in (0, 1, 5, 8, 9, 10, 127, 128, 254, 255):
+            for level in range(-128, 128):
                 for cpu in pair.both:
                     cpu.write(CONFIG, "H", limit)
                     cpu.write(LINK+228, "I", FRAME)
                     cpu.write(LINK+184, "B", 4)
-                pair.call("radio_set_power", 0x1E22226, LINK, relative, level, result=True)
+                status = pair.call("radio_set_power", 0x1E22226, LINK, relative,
+                                   level & 0xffffffff, result=True)
+                requested = (level + relative*4 + 128) % 256 - 128
+                selected = min(max(requested, 0), 9, limit)
+                require(pair.factory.read(LINK+184, "b") == (selected,), "Link power level")
+                # The configured ceiling takes precedence even over a negative request.
+                expected = 2 if selected == limit or requested > 9 else int(requested < 0)
+                require(status == expected, "Power limit status")
     return pair.results()
 
 

@@ -70,7 +70,8 @@ typedef struct {
     uint8_t *rx_buffer[2];
     uint32_t link_clock;
     Semaphore voice_ready;
-    uint8_t power, max_slots, page_scan;
+    int8_t power;
+    uint8_t max_slots, page_scan;
     uint8_t address[6];
     uint32_t device_class;
     RadioActivity activity;
@@ -143,7 +144,7 @@ extern struct Inquiry *inquiry;
 extern struct RandomPage *random_page;
 
 int classic_all_sniff(void);
-unsigned radio_set_power(RadioLink *link, bool relative, int level);
+unsigned radio_set_power(RadioLink *link, bool relative, int8_t level);
 unsigned radio_allocate_address(void);
 void radio_link_control(RadioFrame *frame, unsigned slot, unsigned type);
 void radio_tx_prepare(RadioFrame *frame, unsigned slot, const void *payload, unsigned length,

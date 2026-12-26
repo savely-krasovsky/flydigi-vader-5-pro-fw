@@ -40,18 +40,17 @@ uint32_t radio_tx_settings(unsigned level)
     return settings_table[level < RADIO_LEVELS ? level : RADIO_LEVELS - 1];
 }
 
-unsigned radio_set_power(RadioLink *link, bool relative, int level)
+unsigned radio_set_power(RadioLink *link, bool relative, int8_t level)
 {
     enum { NORMAL, MINIMUM, MAXIMUM };
     if (relative)
         level += link->power;
-    int8_t requested = level;
-    link->power = requested;
+    link->power = level;
     unsigned result = NORMAL;
-    if (requested < 0) {
+    if (link->power < 0) {
         link->power = 0;
         result = MINIMUM;
-    } else if (requested >= RADIO_LEVELS) {
+    } else if (link->power >= RADIO_LEVELS) {
         link->power = RADIO_LEVELS - 1;
         result = MAXIMUM;
     }
@@ -60,8 +59,9 @@ unsigned radio_set_power(RadioLink *link, bool relative, int level)
         link->power = limit;
         result = MAXIMUM;
     }
-    link->frame->primary.tx_power = radio_tx_power(link->power);
-    link->frame->primary.tx_settings = radio_tx_settings(link->power);
+    uint8_t index = link->power;
+    link->frame->primary.tx_power = radio_tx_power(index);
+    link->frame->primary.tx_settings = radio_tx_settings(index);
     return result;
 }
 
