@@ -1,5 +1,6 @@
 #include "bluetooth/controller.h"
 #include "bluetooth/bytes.h"
+#include "bluetooth/capabilities.h"
 #include "bluetooth/le_link.h"
 #include "bluetooth/lmp.h"
 #include "bluetooth/transport.h"
@@ -50,8 +51,6 @@ WorkerGroup controller_workers = {
     .wait = controller_wait,
     .wake = controller_wake,
 };
-
-enum { HANDLE_MASK = 0xfff };
 
 void controller_prepare(WorkerHandler command)
 {

@@ -103,6 +103,36 @@ def compare_transport(elf, app):
             require(pair.factory.load(event, 1+len(packet)) == bytes([len(packet) & 255])+packet,
                     "HCI queue length and payload")
             pair.call("buffer_release", 0x1E2AD56, event)
+    pair.windows += ((0x4D58, 162),)
+    for cpu in pair.both:
+        cpu.write(0x4D60, "BxxxB", 1, 2)
+        cpu.write(DATA, "H", 0xF123)
+    pair.call("hci_init_version", 0x1E17FDC)
+    require(pair.factory.read(0x4D60, "BxxxB") == (10, 10), "HCI version")
+    total = 0
+    for offset in (0, 1, 4, 64, 250):
+        pair.call("hci_set_address", 0x1E20B36, DATA+offset)
+        addr = pair.factory.load(DATA+offset, 6)
+        total = (total+sum(addr)) & 255
+        require(pair.factory.load(0x4DCA, 7) == bytes([total])+addr, "Local address")
+
+    for opcode in (*range(0x1400, 0x140B), 0x1001, 0x1005):
+        if opcode >> 10 == 5:
+            handled = pair.call("hci_read_status", 0x1E20ABC, opcode, DATA, result=True)
+        else:
+            handled = pair.call("hci_read_buffers", 0x1E20A8A, opcode, result=True)
+        require(handled == (opcode in (0x1403, 0x1405, 0x1406, 0x1408, 0x1005)),
+                "HCI command routing")
+        payload = {0x1403: b"\x23\x01\x64", 0x1405: b"\x23\x01\x00",
+                   0x1005: bytes.fromhex("8002 40 0a00 0800")}.get(opcode)
+        if payload:
+            pair.call("task_wait", 0x2646, message, result=True)
+            event = pair.call("buffer_pop", 0x1E2B12A, pool, result=True)
+            packet = bytes([14, len(payload)+4, 1]) + opcode.to_bytes(2, "little") + b"\0" + payload
+            require(pair.factory.load(event+1, len(packet)) == packet, "Controller reply")
+            pair.call("buffer_release", 0x1E2AD56, event)
+        else:
+            require(not pair.call("buffer_pop", 0x1E2B12A, pool, result=True), "Silent command")
     return pair.results()
 
 
