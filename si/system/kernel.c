@@ -1,4 +1,10 @@
 #include "system/kernel.h"
+#include "driver/adc.h"
+#include "driver/regulator.h"
+#include "storage/user_config.h"
+#include "system/application.h"
+#include "system/device.h"
+#include "system/startup.h"
 #include "driver/br23.h"
 #include "driver/clock.h"
 #include "driver/clock_plan.h"
@@ -55,4 +61,19 @@ _Noreturn void kernel_start(void)
     interrupt_unlock();
     for (;;)
         __asm__ volatile("idle" ::: "memory");
+}
+
+void app_core(void)
+{
+    board_init();
+    adc_start();
+    user_config_load();
+    devices_start();
+    regulator_select(POWER_LDO15);
+    application_start();
+
+    Message message;
+    for (;;)
+        if (task_wait(&message) == MESSAGE_RECEIVED)
+            application_message(&message);
 }
