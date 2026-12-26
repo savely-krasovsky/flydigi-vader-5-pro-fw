@@ -1,5 +1,6 @@
 #include "driver/board_power.h"
 #include "driver/br23.h"
+#include "driver/buttons.h"
 #include "driver/gpio.h"
 #include "driver/rtc_gpio.h"
 #include "driver/p33.h"
@@ -47,18 +48,6 @@ void board_sleep_exit(uint32_t usec)
     usb_resume();
 }
 
-static void power_switches_low(void)
-{
-    for (unsigned pin = 8; pin <= 9; pin++) {
-        unsigned mask = 1u << pin;
-        GPIO_A->pulldown &= ~mask;
-        GPIO_A->pullup &= ~mask;
-        GPIO_A->output &= ~mask;
-        GPIO_A->direction &= ~mask;
-        GPIO_A->digital |= mask;
-    }
-}
-
 void board_power_off(void)
 {
     rtc_pullup(0, false);
@@ -86,7 +75,7 @@ void board_power_off(void)
     gpio_pulldown(USB_DM, false);
     gpio_input(USB_DM);
     gpio_digital(USB_DM, true);
-    power_switches_low();
+    buttons_power_off();
 }
 
 void board_power_setup(void)

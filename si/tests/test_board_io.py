@@ -22,6 +22,23 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(si.read(DISPLAY, "I"), (1,))
         self.assertEqual(si.read(COUNTERS, "3I"), (0, 0, 2))
 
+    def test_pulse_release(self):
+        si = BoardIO(elf=ELF)
+        si.prepare_clock()
+        output, direction, digital, up, down = 0x1E5000, 0x1E5008, 0x1E500C, 0x1E5010, 0x1E5014
+        pulse = 1 << 14
+        for reg in (direction, up, down):
+            si.regs[reg] = 0xFFFF
+        si.call("board_pulse")
+        self.assertEqual(si.pulses, 2)
+        self.assertEqual(si.regs[output] & pulse, 0)
+        self.assertEqual(si.regs[direction], 0xFFFF ^ pulse)
+        self.assertEqual(si.regs[digital] & pulse, pulse)
+        si.call("board_release_pulse")
+        self.assertEqual(si.regs[direction], 0xFFFF)
+        self.assertEqual((si.regs[up], si.regs[down]), (0xFFFF ^ pulse,) * 2)
+        self.assertEqual(si.pulses, 2)
+
     def test_held(self):
         si = BoardIO(elf=ELF)
         si.pins[0] = 0

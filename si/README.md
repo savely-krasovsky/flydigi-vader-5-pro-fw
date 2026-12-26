@@ -266,6 +266,13 @@ including the port and DMA interrupts on SI. It covers both uploads, version,
 selection, pairing, display, exchange and polling. Install the repository's formatting tools with
 `make venv` at the root for `make -C si format-check`.
 
+[Board startup](driver/board_io.c) reads PA15 after the
+[button setup](driver/buttons.c). A low level drives PA14 high and low
+for one Timer 1 tick each. Both paths release PA14 as a digital input with
+the pulls off. The button driver uses `-Os` for direct accesses to each
+GPIO port. It configures PR0 before PR1 and reads the triggers in reverse
+order. The power switch pins PA8 and PA9 become outputs during power-off.
+
 The [board routes](driver/spi_route.c) put SPI1 in slave mode on group B
 for Main and SPI2 in master mode on group A for the LEDs. SPI0 has no role
 in this driver. Opening it hits the assertion before any pad writes.
