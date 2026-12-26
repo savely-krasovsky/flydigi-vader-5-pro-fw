@@ -6,6 +6,7 @@ SECTIONS
 {
     .data.idle_name 0x28de : { *(.data.idle_name) }
     .data.charger_control 0x2934 : { *(.data.charger_control) }
+    .data.wake_mask 0x2935 : { *(.data.wake_mask) }
     .data.main_version 0x2964 : { *(.data.main_version) }
     .data.jiffies 0x2968 : { *(.data.jiffies) }
     .data.high_ticks 0x296c : { *(.data.high_ticks) }
