@@ -54,3 +54,9 @@ The separate ELFs in `si/out/research/linked` can have overlapping
 neighbours, missing callees and incompatible definitions. Do not concatenate
 them. The counts describe exactly the published rows with source, leaving
 the other 473 untested.
+
+## SDK identification
+
+[Build the BR23 HID examples](sdk/README.md) to compare the Bluetooth,
+system and CPU libraries after link-time optimization. These experiments
+are independent of both the PASS262 replay and the SI build.
