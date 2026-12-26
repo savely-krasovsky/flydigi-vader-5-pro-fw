@@ -54,7 +54,7 @@ def compare_startup(elf, app):
 
     pair = MemoryPair(elf, app, ((SCHEDULER, 52), (IDLE_HANDLE, 4), (READY, 268),
                                  (0x117B0, 204), (ELAPSED, 4), (JIFFIES, 4)), Startup)
-    for method in (Startup.boot, Startup.exit_task, Startup.wake):
+    for method in (Startup.boot, Startup.exit_task, Startup.wake_before_deadline, Startup.wake):
         for device in pair.both:
             method(device)
         pair.check(method.__name__)

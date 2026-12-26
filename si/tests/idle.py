@@ -3,7 +3,7 @@
 from pi32v2_emu import IDLE
 
 from context import Contexts, TASK_ENTRY
-from kernel import DEPTH, RUNNING, SCHEDULER
+from kernel import DEADLINE, DEPTH, RUNNING, SCHEDULER, TICKS
 from machine import require
 from sleep import POWER
 
@@ -38,6 +38,18 @@ class Startup(Contexts):
         require(self.read(SCHEDULER, "I") == (1,), "Task not reclaimed")
         require(self.load(task + 8, 5) == b"IDLE\0", "Idle task name")
         require(self.read(task + 4, "I") == (256,), "Idle stack size")
+
+    def wake_before_deadline(self):
+        # With one tick left, service the watchdog and skip sleep preparation.
+        now, = self.read(TICKS, "I")
+        self.write(DEADLINE, "I", (now + 1) & 0xFFFFFFFF)
+        self.write(POWER + 20, "I", 0xFFFFFFFF)
+        self.p33.regs[0x80] = 0
+        self.resume(self.cpu.pc, 5000, self.entries, allow_idle=True)
+        require(self.cpu.status == IDLE and self.read(DEPTH, "I") == (0,), "Short idle resume")
+        require(self.read(POWER + 20, "I") == (0xFFFFFFFF,), "Unexpected sleep attempt")
+        require(self.p33.regs[0x80] & 64, "Short idle watchdog clear")
+        self.write(DEADLINE, "I", 0xFFFFFFFF)
 
     def wake(self):
         # The idle task tries to sleep. No power clients are registered yet.
