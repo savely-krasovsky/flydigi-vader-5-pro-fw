@@ -393,6 +393,15 @@ on detach. Exchange-memory tests compare both TX descriptors, the control
 and user queues, and cleanup of shared packets in test mode. Some fields
 of the radio scheduler and link state are still unidentified.
 
+The [LE advertiser](bluetooth/le_adv.c) handles HCI commands 0x2006 and
+0x2008 through 0x200a. All five defined modes feed the same [radio
+scheduler](bluetooth/le_adv_radio.c). Two transmit banks carry either
+an advertisement and a scan response or two directed advertisements.
+[Tests](tests/diff_le_adv.py) follow high duty cycle directed advertising
+through the timer task, cancellation, slot release and LE Connection
+Complete with status 0x3c after 128 ticks. Incoming radio packets still
+enter an imported callback. Tests use valid HCI modes and payload lengths.
+
 An [LE sleep client](bluetooth/le_sleep.c) can veto sleep if an event is
 pending or a link update is imminent. It reserves four slots of 625 µs
 before the next radio deadline. On resume the [shared radio clock](bluetooth/radio_sleep.c)
