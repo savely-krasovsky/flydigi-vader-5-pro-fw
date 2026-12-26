@@ -167,5 +167,5 @@ def compare_link_control(elf, app):
                 cpu.write(link+228, "I", FRAMES + 180*i if mask & (1 << i) else 0)
             pair.call("list_add_tail", 0x1E0E274, link, STATE)
         value = pair.call("radio_multiple_links", 0x1E221F2, result=True)
-        require(value == (mask == 3), "Detached and inactive links excluded")
+        require(value == (mask == 3), "TWS and inactive links excluded")
     return pair.results()

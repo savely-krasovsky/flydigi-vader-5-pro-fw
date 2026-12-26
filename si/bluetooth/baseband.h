@@ -52,7 +52,10 @@ typedef struct {
     uint8_t current_clock, window_count, stable_count, rx_pending, packet_offset, delay_count;
     uint8_t schedule_delay, channel_map[10], link_flags;
     uint8_t before_mode[3], mode_flags;
-    uint8_t before_supervision[14];
+    uint8_t power_limits;
+    uint8_t before_offset[5];
+    int16_t last_bit_offset;
+    uint8_t before_supervision[6];
     uint16_t supervision_timeout;
     uint32_t supervision_start;
     uint16_t extra_window, window_samples[10];
@@ -77,6 +80,8 @@ _Static_assert(sizeof(RadioLink) == 280 && offsetof(RadioLink, supervision_timeo
                    offsetof(RadioLink, supervision_start) == 60 &&
                    offsetof(RadioLink, extra_window) == 64 &&
                    offsetof(RadioLink, rx_blocked) == 15 &&
+                   offsetof(RadioLink, power_limits) == 44 &&
+                   offsetof(RadioLink, last_bit_offset) == 50 &&
                    offsetof(RadioLink, discard_acl) == 17 && offsetof(RadioLink, rx_buffer) == 92 &&
                    offsetof(RadioLink, power) == 184 && offsetof(RadioLink, link_flags) == 39 &&
                    offsetof(RadioLink, mode_flags) == 43 && offsetof(RadioLink, address) == 187 &&
@@ -84,6 +89,8 @@ _Static_assert(sizeof(RadioLink) == 280 && offsetof(RadioLink, supervision_timeo
                    offsetof(RadioLink, control) == 240 && offsetof(RadioLink, user) == 248 &&
                    offsetof(RadioLink, tx) == 264 && offsetof(RadioLink, test) == 276,
                "BR/EDR transmit queues");
+
+enum { LINK_TWS = 1 << 2 };
 
 enum { CLASSIC_TIMERS = 8 };
 
