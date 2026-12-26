@@ -56,6 +56,25 @@ class TimerTests(unittest.TestCase):
         si.call("timer_cancel", timer)
         self.assertEqual(si.process(), 0)
 
+    def test_timer1_divisor_limits(self):
+        from context import Contexts, RATE
+        from timers import PRESCALER, TIMER1, start_timer_clock
+
+        si = Contexts(elf=ELF)
+        start_timer_clock(si, 65534000)
+        self.assertEqual(si.read(PRESCALER, "2I"), (2, 8191))
+        for rate, index, period in ((128000, 16, 0), (129000, 0, 258),
+                                    (65533999, 1, 32766), (65534000, 2, 8191),
+                                    (65536000, 2, 8192), (262136000, 3, 8191)):
+            with self.subTest(rate=rate):
+                si.call("timer_clock_stop")
+                self.assertEqual(si.regs[TIMER1], 0)
+                si.write(RATE + 8, "I", rate)
+                si.call("timer_clock_restart")
+                self.assertEqual(si.read(PRESCALER, "2I"), (index, period))
+                self.assertEqual(si.regs[TIMER1], (index << 4) | 9)
+                self.assertEqual(si.regs[TIMER1 + 8], period)
+
     def test_timer1(self):
         from context import Contexts
         from timers import COUNTERS, LINE, PRESCALER, TIMER1, start_timer_clock
