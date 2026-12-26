@@ -1,5 +1,8 @@
 # SI research inputs
 
+See [Ghidra setup](ghidra/) for the PI32v2 application map and processor
+module revisions used to inspect the factory image.
+
 Keep experiments out of the firmware source list. Many files implement
 alternatives or only the paths exercised by one fixture. For example the
 common dispatcher in `maintainable/board_dispatch_select_native.c` hands
