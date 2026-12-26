@@ -72,7 +72,6 @@ void usb_enable_events(unsigned mask);
 unsigned usb_standard(UsbDevice *device, UsbRequest *request);
 void usb_disable(void);
 void usb_set_address(unsigned address);
-void usb_bus_reset(UsbDevice *device);
 void usb_resume(void);
 void usb_suspend(void);
 

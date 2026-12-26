@@ -1,6 +1,5 @@
 #include "usb/bus.h"
 #include "driver/br23.h"
-#include "driver/p33.h"
 #include "reconstruction/ram.h"
 #include "usb/control.h"
 #include "usb/controller.h"
@@ -31,11 +30,6 @@ static void complete(UsbDevice *device, unsigned mask, UsbCompletion *callbacks)
         if ((mask & (1u << endpoint)) && callbacks[endpoint])
             callbacks[endpoint](device, endpoint);
     }
-}
-
-void usb_resume_reset(void)
-{
-    p33_reset();
 }
 
 INTERRUPT void usb_irq(void)

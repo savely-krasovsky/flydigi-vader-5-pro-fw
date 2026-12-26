@@ -24,6 +24,9 @@ class UsbTests(unittest.TestCase):
         si.write(DEVICE, "B", 57)
         si.call("usb_bus_reset", DEVICE)
         self.assertEqual(si.read(DEVICE + 20, "B"), (2,))
+        # Disable EP1..EP4 in order without interrupting the control endpoint.
+        writes = [value for reg, _, write, value in si.io if write and reg == CONTROL]
+        self.assertEqual(writes, [0x100005, 0x300005, 0x700005, 0xF00005])
         self.assertEqual(si.regs[CONTROL], 0xF00005)
         self.assertEqual(si.usb[0], 0)
         si.call("usb_suspend")

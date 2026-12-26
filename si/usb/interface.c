@@ -3,6 +3,7 @@
 #include "reconstruction/ram.h"
 #include "system/fault.h"
 #include "usb/hid.h"
+#include "usb/controller.h"
 #include <string.h>
 
 enum {
@@ -67,7 +68,7 @@ void hid_reset(UsbDevice *device, unsigned interface)
 {
     (void)device;
     (void)interface;
-    USB_CONTROL |= 1u << 21;
+    USB_CONTROL |= USB_EP_DISABLE(2);
     controller.flags &= ~(1u << 9);
     controller.flags &= ~USB_ADDRESS_SET;
 }
