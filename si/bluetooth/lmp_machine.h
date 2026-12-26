@@ -40,6 +40,10 @@ enum LmpStep {
     SEND_IO_CAPABILITY,
     WAIT_IO_CAPABILITY,
     REQUEST_PIN,
+    SEND_INITIAL_RANDOM,
+    WAIT_INITIAL_ACCEPTED,
+    SEND_COMBINATION,
+    WAIT_COMBINATION,
     SEND_CHALLENGE = 34,
     WAIT_RESPONSE,
     WAIT_CHALLENGE,
@@ -50,6 +54,9 @@ enum LmpStep {
     WAIT_KEY_SIZE,
     SEND_START_ENCRYPTION = 42,
     WAIT_START_ACCEPTED,
+    WAIT_MODE_REQUEST,
+    ACCEPT_MODE_REQUEST,
+    WAIT_KEY_SIZE_REQUEST,
     SEND_PAUSE_ENCRYPTION = 47,
     SEND_STOP_ENCRYPTION = 49,
     WAIT_STOP_ACCEPTED,
@@ -63,8 +70,10 @@ enum LmpStep {
     WAIT_HOST_CONNECTION,
     WAIT_HOST_ACCEPTED,
     WAIT_AUTHENTICATION,
+    WAIT_PIN_REPLY,
 };
 
+void lmp_set_handler(LmpConnection *connection, LmpHandler handler);
 bool lmp_supports_ssp(const LmpConnection *connection);
 void lmp_pause_encryption(LmpConnection *connection);
 void lmp_stop_encryption(LmpConnection *connection);

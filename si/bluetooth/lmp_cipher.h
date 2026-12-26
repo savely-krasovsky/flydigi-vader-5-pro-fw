@@ -10,6 +10,8 @@ enum {
     MODE_REQUESTED = 32,
 };
 
+enum { RESPONSE_CORRECT = 1, RESPONSE_INCORRECT = 2 };
+
 typedef struct EncryptionState {
     uint8_t random[16], combination[16], peer[16], initial[16], response[4];
     uint8_t match;
@@ -24,6 +26,7 @@ void lmp_cipher_open(LmpConnection *connection);
 void lmp_initial_random(LmpConnection *connection, const uint8_t *random);
 void lmp_respond_to_challenge(LmpConnection *connection, uint8_t *random);
 void lmp_receive_challenge(LmpConnection *connection, const uint8_t *random);
+void lmp_expect_response(LmpConnection *connection);
 void lmp_receive_response(LmpConnection *connection, const uint8_t *response);
 void lmp_challenge_rejected(LmpConnection *connection, uint8_t reason);
 void lmp_receive_mode(LmpConnection *connection);

@@ -24,8 +24,6 @@ enum {
     MODE_DELAY_MS = 200,
     CHALLENGE_RECEIVED = 128,
     RESUME_PENDING = 16,
-    MATCH = 1,
-    MISMATCH = 2,
 };
 
 static const char pause_fields[] = "G11";
@@ -91,25 +89,30 @@ void lmp_receive_challenge(LmpConnection *connection, const uint8_t *random)
         lmp_respond_to_challenge(connection, connection->cipher->random);
 }
 
-void lmp_receive_response(LmpConnection *connection, const uint8_t *response)
+void lmp_expect_response(LmpConnection *connection)
 {
     authenticate(connection, connection->link->address, connection->cipher->random);
+}
+
+void lmp_receive_response(LmpConnection *connection, const uint8_t *response)
+{
+    lmp_expect_response(connection);
     lmp_cancel_encryption_timer(connection);
     if (memcmp(connection->cipher->response, response, 4)) {
-        connection->cipher->match = MISMATCH;
+        connection->cipher->match = RESPONSE_INCORRECT;
         connection->error = AUTHENTICATION_FAILURE;
         lmp_authentication_complete(connection->handle, AUTHENTICATION_FAILURE);
     } else {
         connection->encryption_timer =
             timer_once(connection, lmp_encryption_timeout, MODE_DELAY_MS);
-        connection->cipher->match = MATCH;
+        connection->cipher->match = RESPONSE_CORRECT;
     }
 }
 
 void lmp_challenge_rejected(LmpConnection *connection, uint8_t reason)
 {
     if (reason == TRANSACTION_COLLISION) {
-        connection->cipher->match = MATCH;
+        connection->cipher->match = RESPONSE_CORRECT;
         reason = 0;
     }
     lmp_authentication_complete(connection->handle, reason);
