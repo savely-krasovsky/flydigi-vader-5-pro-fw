@@ -9,6 +9,35 @@ from machine import require
 from sleep import CLIENT, POWER, SYSTEM, TIMERS, USB_IDLE, Sleep
 
 
+def failed_registration(pair):
+    # Let the reset command return so both callers must handle the failed
+    # allocation without changing either list or retaining a stale handle.
+    before = pair.factory.load(POWER, 20)
+    for cpu in pair.both:
+        def deny(size, *_, cpu=cpu):
+            cpu.events.append(("allocate", size))
+            return 0
+
+        def reset(*_, cpu=cpu):
+            cpu.events.append("reset")
+            return 1
+
+        cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E), deny)
+        cpu.hook(cpu.symbols.get("p33_reset", 0x198), reset)
+        cpu.hook(cpu.symbols.get("sleep_timer_rearm", 0x1E0E0A6),
+                 lambda *_, cpu=cpu: cpu.events.append("rearm"))
+
+    pair.call("sleep_register", 0x1E2ECD4)
+    require(pair.factory.read(CLIENT, "I") == (0,), "Scheduler clears the previous handle")
+    for cpu in pair.both:
+        require(cpu.events == [("allocate", 16), "reset"], "Scheduler allocation failure")
+    result = pair.call("radio_power_register", 0x1E0EB1E, 0, 0, result=True)
+    require(result == 0, "Radio client allocation failure")
+    for cpu in pair.both:
+        require(cpu.events == ["rearm", ("allocate", 16), "reset"], "Radio registration order")
+        require(cpu.load(POWER, 20) == before, "Failure preserves both power client lists")
+
+
 def compare(elf, app):
     pair = MemoryPair(elf, app, (*SCHEDULER_WINDOWS, (POWER, 360), (CLIENT, 13), (JIFFIES, 4)), Sleep)
     for device in pair.both:
@@ -32,6 +61,7 @@ def compare(elf, app):
         if usec:
             pair.call("power_suspend", 0x1E0DBE8, SYSTEM, usec)
             pair.call("power_resume", 0x1E0E03C, usec)
+    failed_registration(pair)
     return pair.results()
 
 

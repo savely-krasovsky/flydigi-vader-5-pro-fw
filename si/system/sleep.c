@@ -1,7 +1,6 @@
 #include "system/sleep.h"
 #include "driver/power.h"
 #include "reconstruction/ram.h"
-#include "system/heap.h"
 #include "system/idle.h"
 #include "system/tick.h"
 #include "system/timer.h"
@@ -59,17 +58,9 @@ static const PowerOps tick_ops = {
     .resume = tick_resume,
 };
 
-static PowerClient *tick_client;
+static ListHead *tick_client;
 
 void sleep_register(void)
 {
-    PowerClient *client = malloc(sizeof *client);
-    if (client) {
-        client->ops = &tick_ops;
-        client->context = NULL;
-        list_add_tail(&client->link, &power.system);
-    } else {
-        power_reset();
-    }
-    tick_client = client;
+    tick_client = power_client_register(&power.system, NULL, &tick_ops);
 }
