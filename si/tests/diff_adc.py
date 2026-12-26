@@ -75,8 +75,21 @@ def compare(elf, app):
         cpu.write(LAST, "H", 0x369)
     for channel in (BATTERY, REFERENCE, BATTERY, *range(10)):
         pair.call("adc_add", 0x1E0E2D8, channel)
-    for channel in (*range(16), *(15 | bank << 16 | pin << 20 for bank in range(6) for pin in range(8))):
-        pair.call("adc_sample", 0x1E0C1EA, channel, result=True)
+    channels = [15 | bank << 16 | pin << 20 for bank in range(16) for pin in range(8)]
+    for channel in (*range(16), *channels, 0x1000E, 0x1F, 0xFFFF, 0xFFFFF):
+        previous, = pair.factory.read(LAST, "H")
+        value = pair.call("adc_sample", 0x1E0C1EA, channel, result=True)
+        require(value == previous and pair.factory.read(LAST, "H") == (0xFFFF,),
+                f"Conversion pipeline for {channel:#x}")
+    for mask in range(256):
+        for cpu in pair.both:
+            for slot in range(8):
+                cpu.write(CHANNELS + slot*8, "I", slot if mask & (1 << slot) else UNUSED)
+        for slot in range(8):
+            # The scan falls back to slot zero without checking whether it is populated.
+            expected = next((i for i in range(slot+1, 8) if mask & (1 << i)), 0)
+            found = pair.call("adc_next", 0x1E0C1A0, slot, result=True)
+            require(found == expected, f"ADC scan from {slot}, channel mask {mask:#x}")
     return pair.results()
 
 
