@@ -1,6 +1,6 @@
 #include "link/display.h"
 #include "lighting/animation.h"
-#include "link/frame.h"
+#include "link/command.h"
 #include "link/identity.h"
 #include "link/board.h"
 #include "reconstruction/ram.h"
@@ -104,5 +104,5 @@ void display_receive(const DisplayState *state)
         board.display_enabled = state->enabled;
         apply(state);
     }
-    frame_ack(DISPLAY, 1);
+    command_ack(DISPLAY, 1);
 }
