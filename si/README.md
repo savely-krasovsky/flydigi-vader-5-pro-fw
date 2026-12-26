@@ -221,6 +221,15 @@ then exercise pairing, LED and IMU controls and in-range transfers on the
 factory and user calibration pages. The IMU enable handler finishes with
 the flag set even when the requested value was zero.
 
+The [EP1 output handler](usb/hid.c) publishes two receive banks. The
+first bank takes priority. A short transfer retains the old tail, and
+even an empty transfer marks a bank ready. [Endpoint tests](tests/diff_hid.py)
+supply OUT data in DMA memory, compare register accesses and capture
+the IN packets for the Switch handshake, subcommands and color readback.
+They also compare rumble requests in modes 10 and 11. The two unused bytes
+in the stored color record depend on the stack and are excluded from the
+write comparison.
+
 [System](system/) includes the intrusive task lists and static queue layout.
 The RTOS critical section issues a PI32v2 synchronization barrier after
 masking interrupts. Tests check cursor movement, duplicate priorities,

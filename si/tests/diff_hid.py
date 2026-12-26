@@ -1,0 +1,120 @@
+"""Route host output from the EP1 OUT interrupt to the inbox and EP1 IN."""
+
+from itertools import product
+from random import Random
+from struct import pack_into
+
+from board import CONTROLLER, HCI_SEND
+from diff_endpoint import BUFFER, RX, STATE, Endpoint
+from diff_usb import UsbPair
+from machine import require
+
+DMA = 0x11B08
+
+
+class Hid(Endpoint):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.auto_ack = True
+        self.records = {122: bytes(192), 125: bytes(16)}
+        self.hook(self.symbols.get("records_read", 0x1E29A7E), self.read_record)
+        self.hook(self.symbols.get("records_write", 0x1E29B48), self.write_record)
+        self.hook(self.symbols.get("task_delay", 0x1908),
+                  lambda ticks, *_: self.events.append(("delay", ticks)))
+        self.hook(HCI_SEND, self.hci)
+        self.write(0xE578, "I", HCI_SEND)
+
+    def hci(self, kind, src, size, _):
+        self.events.append(("hci", kind, self.load(src, size)))
+
+    def read_record(self, key, dst, size, _):
+        self.events.append(("read", key, size))
+        self.store(dst, self.records[key])
+        return size
+
+    def write_record(self, key, src, size, _):
+        require(key == 125 and size == 16, "Color record")
+        record = self.load(src, size)
+        # The last two bytes are unused stack residue.
+        self.events.append(("write", key, record[:14]))
+        self.records[key] = record
+        return size
+
+
+def compare(elf, app):
+    pair = UsbPair(elf, app, ((CONTROLLER, 6712), (STATE, 512), (DMA, 68), (0x72D8, 2)), Hid)
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+384, "I", STATE)
+    pair.call("usb_open_endpoint", 0x1E00C7E, 129, 3, 0, BUFFER)
+    pair.call("usb_open_endpoint", 0x1E00C7E, 1, 3, 1, DMA)
+    rng = Random(0x1E06F48)
+    a, b = pair.both
+
+    def receive(packet):
+        for cpu in pair.both:
+            cpu.store(DMA, packet)
+            cpu.usb[1, RX] = int(bool(packet))
+            cpu.usb[1, RX+1], cpu.usb[1, RX+2], cpu.usb[1, RX+3] = 0, len(packet), 0
+        pair.call("hid_receive", 0x1E0033E, 0, 1)
+
+    def process():
+        for cpu in pair.both:
+            cpu.packets.clear()
+        pair.call("hid_process", 0x1E06F48, budget=30000)
+        require(a.packets == b.packets, "HID IN packets")
+        return a.packets
+
+    for ready, bank, size in product(range(4), (0, 1), (0, 1, 4, 8, 63, 64)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER, "BB", ready, bank)
+        receive(rng.randbytes(size))
+        target = bank if ready else 0
+        require(a.read(CONTROLLER, "BB") == (ready | 1 << target, 1-target), "Publish RX bank")
+    for mode, ready, suspended, link, request in product(
+            (10, 11, 18), (0, 1, 2, 3, 4), (0, 1), (0, 1),
+            (b"\x00\x08", b"\x01", b"\x02", b"\x10", b"\x80\x01", b"\x80\x02",
+             b"\x80\x03", b"\x80\x04", b"\x80\x05", b"\x80\xff")):
+        state = bytearray(rng.randbytes(6712))
+        state[0], state[92], state[96], state[224] = ready, mode, suspended, link
+        state[312], state[440], state[520], state[528] = 0, 0, 1, rng.randrange(2)
+        pack_into("<I", state, 384, STATE)
+        for offset in (1436, 2732, 2796):
+            state[offset:offset+len(request)] = request
+            state[offset+10] = 0x30
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, state)
+        process()
+
+    for command in (1, 2, 3, 6, 8, 16, 17, 0x21, 0x22, 0x30, 0x40, 0x43, 0x48, 0xff):
+        state = bytearray(6712)
+        state[92], state[224], state[440] = 18, 1, 1
+        pack_into("<I", state, 384, STATE)
+        state[644:650] = rng.randbytes(6)
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, state)
+        receive(b"\x80\x01")
+        receive(b"\x80\x02")
+        require(process()[0][:10] == b"\x81\x01\x00\x03"+state[644:650], "Address response")
+        require(process() == [b"\x81\x02"+bytes(62)], "Second bank handshake")
+        args = b"\x50\x60\0\0\x0d" if command in (16, 17) else bytes(5)
+        receive((b"\x01"+bytes(9)+bytes([command])+args).ljust(64, b"\0"))
+        packets = process()
+        if command == 6:
+            require(len(packets) == 2 and packets[-1] == b"\x81\x03"+bytes(62), "Sleep reply")
+        elif command == 0x43:
+            require(not packets, "No IMU read response")
+        else:
+            require(len(packets) == 1 and packets[0][14] == command, "Subcommand reply")
+
+    for enabled in (False, True):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+328, "I", enabled << 15)
+        colors = rng.randbytes(13)
+        receive(b"\x55\xaa\xa0\x60\x50" + colors)
+        process()
+        receive(b"\x55\xaa\xa1\x60\x50")
+        packets = process()
+        require(bool(packets) == enabled, "Vendor session gate")
+        if enabled:
+            require(packets[0][:18] == b"\x55\xaa\xa0\x60\x50" + colors, "Color readback")
+    return pair.results()
