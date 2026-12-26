@@ -104,6 +104,9 @@ class Comparison:
             data = version.to_bytes(2, "little") + bytes([model]) + self.rng.randbytes(13)
             self.run("identify", packet(0x23, data), cached=cached, model=stored,
                      read=read, write=-1 if model == 144 else None, gate=gate)
+        for version in (1, 0xFF, 0x100, 0x8000, 0xFF00, 0xFFFF):
+            data = version.to_bytes(2, "little") + bytes([144]) + self.rng.randbytes(13)
+            self.run("main version", packet(0x23, data))
         for direct, mode, flags, conn, state, gate in itertools.product(
                 (False, True), (15, 18, 19, 20), (0, 128, 0x2000, 0x2080), (0, 1),
                 (0, 1, 2, 255), (0, 1)):
@@ -139,9 +142,21 @@ class Comparison:
             status = bytes([icon, link, enabled, battery, mode])
             self.run("display", packet(0x32, status), cached=1,
                      model=self.rng.choice([130, 144, 145]))
+        # Connected and charging paths interpret the two nibbles separately.
+        for enabled, battery in itertools.product((0, 1), range(256)):
+            status = bytes([1, 1, enabled, battery, 3])
+            self.run("display battery", packet(0x32, status), cached=1, model=145)
         for mode in range(6):
             status = bytes([1, 1, 1, 2, mode])
             self.run("display", packet(0x32, status), display=status)
+
+        # Finish by isolating the dispatcher from upload_append. The two
+        # successful return codes are the only ones which echo the index.
+        for device in (self.original, self.rebuilt):
+            device.hook(device.symbols.get("upload_append", 0x1E042FC), lambda *_: result)
+        statuses = (*range(256), 0x102, 0x103, 0xFFFFFFFF)
+        for command, result in itertools.product((0x31, 0x33), statuses):
+            self.run("upload result", packet(command, bytes([3, 4, 1, 42])))
 
 
 def compare(elf, app):

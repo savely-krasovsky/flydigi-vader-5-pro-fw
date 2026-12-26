@@ -13,21 +13,28 @@ enum { SEARCHING, CONNECTED, UNPAIRED, LAST_LINK };
 
 enum { DRAGON_BALL_Z_MODEL = 144, ELYSIA_MODEL = 145 };
 
-static void play_once(bool charged)
+static AnimationBank startup_bank(uint8_t model)
 {
-    AnimationBank bank;
-    switch (identity_model()) {
+    switch (model) {
         case DRAGON_BALL_Z_MODEL:
-            bank = charged ? DRAGON_BALL_CHARGED : DRAGON_BALL_STARTUP;
-            break;
+            return DRAGON_BALL_STARTUP;
         case ELYSIA_MODEL:
-            bank = charged ? ELYSIA_CHARGED : ELYSIA_STARTUP;
-            break;
+            return ELYSIA_STARTUP;
         default:
-            bank = charged ? CHARGED : STARTUP;
-            break;
+            return STARTUP;
     }
-    animation_select(bank, ANIMATION_ONCE);
+}
+
+static AnimationBank charged_bank(uint8_t model)
+{
+    switch (model) {
+        case DRAGON_BALL_Z_MODEL:
+            return DRAGON_BALL_CHARGED;
+        case ELYSIA_MODEL:
+            return ELYSIA_CHARGED;
+        default:
+            return CHARGED;
+    }
 }
 
 static AnimationBank search_bank(const DisplayState *state)
@@ -53,13 +60,13 @@ void display_loop(AnimationBank bank)
 
 static void apply(const DisplayState *state)
 {
-    AnimationBank bank = PROFILE;
+    uint8_t bank = PROFILE;
     switch (state->mode) {
         case DISPLAY_OFF:
             display_loop(BANK_OFF);
             return;
         case DISPLAY_TRANSITION:
-            play_once(false);
+            animation_select(startup_bank(identity_model()), ANIMATION_ONCE);
             return;
         case DISPLAY_PROFILE:
             bank = controller.bank;
@@ -71,27 +78,34 @@ static void apply(const DisplayState *state)
             return;
     }
 
-    uint8_t power = state->battery >> 4;
-    uint8_t level = state->battery & 15;
     if (board.display_enabled) {
         switch (state->link) {
-            case SEARCHING:
-            case UNPAIRED:
-            case LAST_LINK:
-                bank = search_bank(state);
-                break;
             case CONNECTED:
-                bank = !power && level < 2 ? BATTERY_WARNING : PROFILE;
+                if ((state->battery & 15) < 2)
+                    bank = BATTERY_WARNING;
+                else
+                    bank = PROFILE;
+                /* External power overrides the low battery indication. */
+                if ((state->battery >> 4) != 0)
+                    bank = PROFILE;
+                break;
+            case SEARCHING:
+            case LAST_LINK:
+            case UNPAIRED:
+                bank = search_bank(state);
                 break;
             default:
                 return;
         }
-    } else if (power == 2) {
-        play_once(true);
-        return;
-    } else if (power == 1)
-        bank = level < 2 ? CHARGE_LOW : level < 4 ? CHARGE_MEDIUM : CHARGE_HIGH;
-
+    } else {
+        uint8_t power = state->battery >> 4;
+        uint8_t level = state->battery & 15;
+        if (power == 2) {
+            animation_select(charged_bank(identity_model()), ANIMATION_ONCE);
+            return;
+        } else if (power == 1)
+            bank = level < 2 ? CHARGE_LOW : level < 4 ? CHARGE_MEDIUM : CHARGE_HIGH;
+    }
     animation_loop(bank);
 }
 
@@ -101,7 +115,10 @@ void display_receive(const DisplayState *state)
         return;
     if (memcmp(state, &board.display, sizeof *state)) {
         memcpy(&board.display, state, sizeof *state);
-        board.display_enabled = state->enabled;
+        if (state->enabled == 1)
+            board.display_enabled = 1;
+        else if (state->enabled == 0)
+            board.display_enabled = 0;
         apply(state);
     }
     command_ack(DISPLAY, 1);
