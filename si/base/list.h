@@ -10,6 +10,17 @@ struct ListHead {
 
 _Static_assert(sizeof(ListHead) == 8, "list head");
 
+/* The power manager and the link layer each expose a tail insertion
+ * entry point. Queue operations also use this inside a critical section. */
+static inline void list_insert_tail(ListHead *entry, ListHead *head)
+{
+    ListHead *previous = head->previous;
+    head->previous = entry;
+    entry->next = head;
+    entry->previous = previous;
+    previous->next = entry;
+}
+
 ListHead *list_add_tail(ListHead *entry, ListHead *head);
 ListHead *list_detach(ListHead *entry);
 

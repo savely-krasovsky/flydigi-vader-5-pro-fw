@@ -17,6 +17,11 @@ void *le_alloc_checked(unsigned size)
     return memory;
 }
 
+void le_add_tail(ListHead *entry, ListHead *head)
+{
+    list_insert_tail(entry, head);
+}
+
 void le_free(void *memory)
 {
     le_release(memory);

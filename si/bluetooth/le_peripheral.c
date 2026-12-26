@@ -97,7 +97,7 @@ void le_peripheral_connected(LeLink *link, struct LeReceive *packet)
     /* The factory registration path decrements this byte, just like
      * teardown. The handle bitmap and the list track ownership. */
     --le_layer.count;
-    list_add_tail(&link->entry, &le_layer.links);
+    le_add_tail(&link->entry, &le_layer.links);
     if ((packet->header & LE_TYPE) == SCAN_REQ)
         return;
     link->supervision_timer = le_timer_start(link->parameters.timeout * 10, le_supervision_expired);

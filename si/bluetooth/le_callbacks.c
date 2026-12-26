@@ -126,7 +126,7 @@ static void schedule(ListHead *head, LeAction action, unsigned event)
     }
     request->action = action;
     request->event = event;
-    list_add_tail(&request->entry, head);
+    le_add_tail(&request->entry, head);
 }
 
 void le_at_event(LeLink *link, LeAction action, unsigned event)
