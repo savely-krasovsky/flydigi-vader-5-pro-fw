@@ -15,7 +15,11 @@ __flash_end = 0x1e2f288;
 __ram_code_start = 0;
 __ram_code_end = 0x291c;
 __irq_stack_guard = 0x61a0;
-__irq_stack_top = 0x69b0;
+__irq_stack_bottom = __irq_stack_guard + 16;
+__irq_stack_top = __irq_stack_bottom + 2048;
+__irq_stack_upper_guard = __irq_stack_top;
+__data_guard = __ram_code_start;
+ASSERT(__irq_stack_top == 0x69b0, "BR23 interrupt stack")
 .bss.os_ticks 0x11968 (NOLOAD) : { *(.bss.os_ticks) }
 .bss.pll_rate 0x1197c (NOLOAD) : { *(.bss.pll_rate) }
 .bss.source_divider 0x11980 (NOLOAD) : { *(.bss.source_divider) }
@@ -63,8 +67,14 @@ ASSERT(SIZEOF(.bss.task_lists) == 268 && pending_ready == 0x11764 &&
 .bss.page_table 0x11880 (NOLOAD) : { *(.bss.page_table) }
 .bss.page_limit 0x11884 (NOLOAD) : { *(.bss.page_limit) }
 .bss.page_pool 0x11888 (NOLOAD) : { *(.bss.page_pool) }
+ASSERT(memory_ready == 0x4fb4 && stacks == 0x117b0 && page_pool == 0x11888, "Kernel startup state")
 ASSERT(page_table == 0x11880 && page_limit == 0x11884, "MMU translation window")
 __heap_start = 0x11b8e;
+__mmu_table = 0x2c000;
+__heap_end = __mmu_table - 0x100;
+__heap_high_start = __mmu_table + 1536 * 2;
+__heap_high_end = 0x2ff80;
+ASSERT((__mmu_table & 0x3fff) == 0, "BR23 MMU table alignment")
 .bss.idle_task 0x2918 (NOLOAD) : { *(.bss.idle_task) }
 ASSERT(idle_task == 0x2918, "Idle task slot")
 .bss.sleep_cycles 0x11970 (NOLOAD) : { *(.bss.sleep_cycles) }

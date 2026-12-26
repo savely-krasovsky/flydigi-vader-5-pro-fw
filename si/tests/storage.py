@@ -19,10 +19,7 @@ class Storage(Stacks):
             return
         if seed:
             seed_scheduler(self)
-        if self.tracing:
-            self.call(0x21C2, CRC_LOCK)
-        else:
-            self.call("crc_start")
+        self.call(self.symbols.get("mutex_create", 0x21C2), CRC_LOCK)
 
     def mmio(self, address, width, write, value):
         if write and address == CRC:

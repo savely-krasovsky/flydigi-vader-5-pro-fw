@@ -2,53 +2,17 @@
 #include "system/context.h"
 #include "driver/br23.h"
 #include "system/fault.h"
+#include "system/kernel_state.h"
 #include <string.h>
 
-enum {
-    MMU_ENABLE = 1u << 0,
-    TABLE_WRITE = 1u << 4,
-    PAGE_MASK = 0x1fff,
-    VALID = 1u << 13,
-    GROUP = 32,
-    VECTOR_BASE = 0x2bf00,
-    TABLE_BASE = 0x2c000,
-    TABLE_SIZE = PAGE_COUNT * sizeof(uint16_t),
-    RAM_LIMIT = 0x2ff80
-};
+enum { MMU_ENABLE = 1u << 0, TABLE_WRITE = 1u << 4, PAGE_MASK = 0x1fff, VALID = 1u << 13 };
 
-/* Linker boundary after the last statically allocated object in BR23 RAM. */
-extern uint8_t __heap_start[];
-
-/* Each set bit represents a free page. The second level has a bit for
- * each nonempty word so the allocator can take the highest page first. */
-typedef struct {
-    uint32_t available[PAGE_COUNT / GROUP];
-    uint32_t groups[2];
-    uintptr_t begin, end;
-    unsigned bytes;
-    uint16_t first, limit, used, capacity;
-} PagePool;
-
-_Static_assert(sizeof(PagePool) == 220 && offsetof(PagePool, groups) == 192 &&
-                   offsetof(PagePool, used) == 216,
-               "physical RAM");
-
-/* Generic mappings publish the low byte before updating the valid bit
- * in the high byte. Use byte accesses for these packed hardware tags.
- * The context switch replaces aligned entries as complete halfwords. */
-typedef struct __attribute__((packed)) {
-    uint16_t page : 13;
-    uint16_t valid : 1;
-    uint16_t reserved : 2;
-} PageTag;
-
-_Static_assert(sizeof(PageTag) == sizeof(uint16_t) && _Alignof(PageTag) == 1, "BR23 page tag");
-_Static_assert(TABLE_BASE % _Alignof(uint16_t) == 0, "BR23 task page table");
+/* The interrupt vectors and translation table split free physical RAM
+ * into a low extent after the application and a high extent after the table. */
+extern uint8_t __heap_start[], __heap_end[], __heap_high_start[], __heap_high_end[];
+extern uint16_t __mmu_table[PAGE_COUNT];
 
 static bool translated;
-PageTag *page_table;
-uintptr_t page_limit;
-PagePool page_pool;
 
 bool mmu_translated(void)
 {
@@ -66,40 +30,43 @@ static unsigned page_count(unsigned bytes)
 #define MARK_FREE(number)                                                                          \
     do {                                                                                           \
         const unsigned page = (number);                                                            \
-        const unsigned word = page / GROUP;                                                        \
-        page_pool.available[word] |= 1u << (page % GROUP);                                         \
-        page_pool.groups[page / (GROUP * GROUP)] |= 1u << (word % GROUP);                          \
+        const unsigned word = page / PAGES_PER_WORD;                                               \
+        page_pool.available[word] |= 1u << (page % PAGES_PER_WORD);                                \
+        page_pool.groups[word / PAGES_PER_WORD] |= 1u << (word % PAGES_PER_WORD);                  \
     } while (0)
 
-static void add_extent(uintptr_t start, uintptr_t end)
-{
-    for (unsigned i = page_count(start); i < end / PAGE_SIZE; i++)
-        MARK_FREE(i);
-}
+#define PAGE_FLOOR(address) ((address) & ~(PAGE_SIZE - 1u))
+#define PAGE_CEIL(address)  PAGE_FLOOR((address) + PAGE_SIZE - 1u)
 
 void mmu_init(void)
 {
-    uintptr_t start = (uintptr_t)__heap_start;
-    uintptr_t after_table = TABLE_BASE + TABLE_SIZE;
-    if ((VECTOR_BASE - start) / PAGE_SIZE > PAGE_COUNT)
+    uintptr_t low = (uintptr_t)__heap_start;
+    uintptr_t low_end = (uintptr_t)__heap_end;
+    uintptr_t high = (uintptr_t)__heap_high_start;
+    uintptr_t high_end = (uintptr_t)__heap_high_end;
+    int pages = (low_end - low) / PAGE_SIZE;
+    if (pages > PAGE_COUNT)
         memory_layout_fault();
     memset(&page_pool, 0, sizeof page_pool);
-    add_extent(start, VECTOR_BASE);
-    add_extent(after_table, RAM_LIMIT);
-    page_pool.first = page_count(start);
-    page_pool.limit = RAM_LIMIT / PAGE_SIZE;
-    page_pool.begin = page_pool.first * PAGE_SIZE;
-    page_pool.end = RAM_LIMIT;
-    page_pool.bytes = VECTOR_BASE - page_pool.begin + RAM_LIMIT - after_table;
-    page_pool.capacity = page_pool.bytes / PAGE_SIZE;
+    for (unsigned i = page_count(low); i < low_end / PAGE_SIZE; i++)
+        MARK_FREE(i);
+    for (unsigned i = page_count(high); i < high_end / PAGE_SIZE; i++)
+        MARK_FREE(i);
+    page_pool.begin = PAGE_CEIL(low);
+    page_pool.end = PAGE_FLOOR(high_end);
+    page_pool.bytes = PAGE_FLOOR(low_end) - page_pool.begin - PAGE_CEIL(high) + page_pool.end;
+    page_pool.capacity =
+        low_end / PAGE_SIZE - page_count(low) - page_count(high) + high_end / PAGE_SIZE;
+    page_pool.first = page_count(low);
+    page_pool.limit = high_end / PAGE_SIZE;
 
     MMU->control |= MMU_ENABLE;
-    MMU->begin = TABLE_BASE;
-    MMU->end = after_table - 1;
+    MMU->begin = (uintptr_t)__mmu_table;
+    MMU->end = (uintptr_t)__mmu_table + sizeof __mmu_table - 1;
     MMU->control |= TABLE_WRITE;
-    memset((void *)TABLE_BASE, 0, TABLE_SIZE);
+    memset(__mmu_table, 0, sizeof __mmu_table);
     MMU->control &= ~TABLE_WRITE;
-    page_table = (PageTag *)TABLE_BASE;
+    page_table = (PageTag *)__mmu_table;
     translated = true;
     page_limit = VIRTUAL_BASE + PAGE_COUNT * PAGE_SIZE;
 }
@@ -123,16 +90,16 @@ void mmu_disable(void)
             const unsigned bit = 31 - leading_zeros(page_pool.available[word]);                    \
             page_pool.available[word] &= ~(1u << bit);                                             \
             if (!page_pool.available[word])                                                        \
-                page_pool.groups[word / GROUP] &= ~(1u << (word % GROUP));                         \
+                page_pool.groups[word / PAGES_PER_WORD] &= ~(1u << (word % PAGES_PER_WORD));       \
             page_pool.used++;                                                                      \
-            (result) = word * GROUP + bit;                                                         \
+            (result) = word * PAGES_PER_WORD + bit;                                                \
         }                                                                                          \
     } while (0)
 
 #define RELEASE_PAGE(number)                                                                       \
     do {                                                                                           \
         const uint16_t released = (number);                                                        \
-        if (page_pool.available[released / GROUP] & (1u << (released % GROUP)))                    \
+        if (page_pool.available[released / PAGES_PER_WORD] & (1u << (released % PAGES_PER_WORD)))  \
             page_release_fault();                                                                  \
         MARK_FREE(released);                                                                       \
         if (!page_pool.used)                                                                       \

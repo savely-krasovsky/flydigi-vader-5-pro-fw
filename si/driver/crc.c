@@ -1,8 +1,6 @@
 #include "driver/crc.h"
 #include "driver/br23.h"
-#include "system/mutex.h"
-
-static Mutex crc_lock;
+#include "system/kernel_state.h"
 
 void crc_start(void)
 {

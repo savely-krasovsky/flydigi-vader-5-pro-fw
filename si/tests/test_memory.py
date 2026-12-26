@@ -21,6 +21,17 @@ class PageTests(unittest.TestCase):
         self.assertEqual(si.regs[MMU], 1)
         self.assertEqual(si.cpu.peek(TABLE, 3072), bytes(3072))
 
+    def test_startup_preserves_active_pages(self):
+        si = self.si
+        si.call("mmu_map", BASE, PAGE)
+        mapped, = si.read(TABLE, "H")
+        self.assertTrue(mapped & VALID)
+        si.writes.clear()
+        si.start_mmu()
+        self.assertEqual(si.writes, [])
+        self.assertEqual(si.read(TABLE, "H"), (mapped,))
+        self.assertEqual(si.read(POOL + 216, "H"), (1,))
+
     def test_tag_updates_and_stack_prefix(self):
         si = self.si
         si.write(TABLE, "H", 0xC123)

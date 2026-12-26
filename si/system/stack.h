@@ -5,7 +5,6 @@
 
 enum { STACK_SLOTS = 15, STACK_PAGES = STACK_SLOTS * 32 };
 
-void stack_init(void);
 uint32_t *stack_allocate(unsigned bytes);
 void stack_release(uint32_t *base);
 uint32_t *stack_prepare(uint32_t *top, void (*entry)(void));
