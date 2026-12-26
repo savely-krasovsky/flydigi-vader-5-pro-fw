@@ -49,7 +49,7 @@ def compare(elf, app):
     for length, phase, current, same in itertools.product((0, 30, 319, 320, 321, 65535),
                                                           (0, 1, 2), (0, 1), (False, True)):
         data = defaults[:LENGTH] if same else None
-        run(UPLOAD, "animation_upload", (INPUT, length), current, phase, source=data)
+        run(UPLOAD, "patterns_upload", (INPUT, length), current, phase, source=data)
     return counts, factory.coverage()
 
 
@@ -147,7 +147,7 @@ def compare_transfers(elf, app):
     for machine in (factory, rebuilt):
         machine.start_leds()
         machine.start()
-        for offset, data, cap, func, address in ((60, 0x6A4C, 400, "animation_upload", 0x1E04824),
+        for offset, data, cap, func, address in ((60, 0x6A4C, 400, "patterns_upload", 0x1E04824),
                                                  (76, 0x6BDC, 100, "led_upload", 0x1E04910)):
             expected = (data, cap, 0, 0, machine.symbols.get(func, address))
             require(machine.read(BOARD + offset, "IHBxHxxI") == expected,

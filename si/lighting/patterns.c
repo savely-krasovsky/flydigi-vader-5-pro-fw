@@ -1,4 +1,7 @@
 #include "lighting/patterns.h"
+#include "lighting/animation.h"
+#include "reconstruction/ram.h"
+#include <string.h>
 
 #define RGB(r, g, b) {r, g, b}
 #define RED          {255, 0, 0}
@@ -188,3 +191,13 @@ Pattern
             [ELYSIA_CHARGED] = {TIMING(8, 2, 30, 1),
                                 .frames = {SWEEP(CORAL), SOLID(CORAL), SOLID(CORAL), SOLID(CORAL)}},
 };
+
+void patterns_upload(const uint8_t *data, uint16_t size)
+{
+    Pattern *profile = &patterns[PROFILE];
+    if (size != sizeof *profile || !memcmp(profile, data, size))
+        return;
+    memcpy(profile, data, size);
+    if (controller.bank == PROFILE)
+        animation_loop(PROFILE);
+}

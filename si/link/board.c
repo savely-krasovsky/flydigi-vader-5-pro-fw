@@ -1,5 +1,5 @@
 #include "link/board.h"
-#include "lighting/animation.h"
+#include "lighting/patterns.h"
 #include "lighting/led.h"
 
 /* The reassembly limits exceed the lengths accepted by the final handlers.
@@ -11,7 +11,7 @@ static uint8_t color_buffer[100];
 Board board = {
     .animation = {.buffer = pattern_buffer,
                   .capacity = sizeof pattern_buffer,
-                  .complete = animation_upload},
+                  .complete = patterns_upload},
     .colors = {.buffer = color_buffer, .capacity = sizeof color_buffer, .complete = led_upload},
     .pairing = PAIRING_INITIAL,
     .display_enabled = 1,

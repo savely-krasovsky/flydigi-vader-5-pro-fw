@@ -42,13 +42,3 @@ void animation_loop(AnimationBank bank)
 {
     animation_select(bank, ANIMATION_LOOP);
 }
-
-void animation_upload(const uint8_t *data, uint16_t size)
-{
-    Pattern *profile = &patterns[PROFILE];
-    if (size != sizeof *profile || !memcmp(profile, data, size))
-        return;
-    memcpy(profile, data, size);
-    if (controller.bank == PROFILE)
-        animation_loop(PROFILE);
-}

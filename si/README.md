@@ -79,13 +79,16 @@ completion IRQ. The RTOS semaphore calls are modelled at this boundary.
 Only `diff` and `match` need the reference in this sequence.
 
 `make -C si layout` builds a second, partial link at the recovered addresses.
-[The layout](reconstruction/layout.map) lists half-open ranges. A section
-too large for its slot stays with the unplaced code. All calls bind to the
+[The layout](reconstruction/layout.map) lists half-open ranges. When a module
+occupies one contiguous span, it keeps the compiler's short calls between
+neighbours. Other functions use separate sections. Code that outgrows
+its slot stays with the unplaced code. All calls bind to the
 actual definitions in this ELF, or to the explicit imports. No bytes are
 filled in from the reference. `check` runs against both links.
 
-`match` compares the placed sections with the application. A section counts
-only if its address, length and every byte agree. The target fails if an
+`match` checks each placed function and data section against the application.
+The address, length and every byte must agree. Function lengths come from
+the linked symbol table, excluding any space between bodies. The target fails if an
 `exact` entry regresses. `open` marks a known boundary still under study.
 `si/out/matches.json` reports code and data separately. The ranges cover
 only part of the program. Exclude the separate research results below
