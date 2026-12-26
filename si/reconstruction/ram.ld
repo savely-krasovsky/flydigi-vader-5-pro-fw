@@ -47,5 +47,6 @@ __heap_start = 0x11b8e;
 .bss.hci_transport 0xe570 (NOLOAD) : { *(.bss.hci_transport) }
 .bss.controller_pending 0xe574 (NOLOAD) : { *(.bss.controller_pending) }
 .bss.send_packet 0xe578 (NOLOAD) : { *(.bss.send_packet) }
+.bss.le_layer 0xefac (NOLOAD) : { *(.bss.le_layer) }
 .bss.le_exchange 0xf1e0 (NOLOAD) : { *(.bss.le_exchange) }
 .bss.connections 0x11394 (NOLOAD) : { *(.bss.connections) }

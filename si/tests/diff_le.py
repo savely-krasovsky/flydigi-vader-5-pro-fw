@@ -246,3 +246,92 @@ def compare_tx_dma(elf, app):
                 traces = [[r for r in cpu.io if r[0] != 40] for cpu in pair.both]
                 require(traces[0] == traces[1], "CCM transfer parameters")
     return pair.results()
+
+
+LAYER = 0xEFAC
+LINK = 0x18800
+ACL = PAYLOAD + 512
+
+
+def register_link(machine, handle=0x50):
+    machine.write(LAYER+34, "B", 1)
+    machine.write(LAYER+36, "II", LINK+44, LINK+44)
+    machine.write(LINK, "I", SLOTS)
+    machine.write(LINK+44, "II", LAYER+36, LAYER+36)
+    machine.write(LINK+112, "H", handle)
+    machine.write(LINK+124, "II", LINK+124, LINK+124)
+
+
+def compare_link(elf, app):
+    from diff_memory import MemoryPair
+    from memory import Stacks
+
+    windows = (*DMA, (LAYER, 44), (LINK, 304), (ACL, 512),
+               (0x4FB8, 12), (0x117A8, 8), (0x28000, 0x3F00), (0x2CC00, 0x3380))
+    pair = MemoryPair(elf, app, windows, Stacks)
+    for machine in pair.both:
+        machine.start_stacks()
+    prepare_tx(pair)
+    pair.call("le_find", 0x1E1AF84, 0x50, result=True)
+    for cpu in pair.both:
+        register_link(cpu)
+        cpu.store(ACL+4, bytes(range(256))*2)
+    for instant in (0, 1, 0x100, 0x7FFE, 0xFFFF):
+        for distance in (-4, -1, 0, 1, 2, 0x7FFE, 0x7FFF, 0x8000, 0xFFFF):
+            pair.call("le_instant_passed", 0x1E1B480, instant,
+                      (instant - distance) & 0xFFFF, result=True)
+    for handle in (0, 0x50, 0x51, 0xFFF):
+        pair.call("le_find", 0x1E1AF84, handle, result=True)
+        if handle != 0x50:
+            pair.call("le_send_acl", 0x1E1C338, handle, ACL, 27)
+    for flag in range(16):
+        for limit in (27, 64, 251):
+            for length in (0, 1, limit-1, limit, limit+1, 297):
+                for cpu in pair.both:
+                    cpu.write(ACL, "HH", flag << 12 | 0x50, length)
+                    cpu.write(LINK+284, "H", limit)
+                pair.call("le_push_acl", 0x1E1C6D0, ACL, budget=50000)
+                pending, = pair.factory.read(LINK+124, "I")
+                count = max(1, (length+limit-1)//limit)
+                require(pair.factory.read(pending+8, "B") == (count,), "LE fragment accounting")
+                require(pair.rebuilt.load(pending, 12) == pair.factory.load(pending, 12),
+                        "Outstanding ACL descriptor")
+                for i in range(count):
+                    p = pair.call("le_queue_pop", 0x1E0E5D6, RADIOS+408, result=True)
+                    size = min(length-i*limit, limit)
+                    head = 1 if i or flag & 1 else 2
+                    require(pair.factory.read(p+12, "HB") == (head << 4, size), "LE fragment")
+                    require(pair.factory.load(p+16, size) ==
+                            pair.factory.load(ACL+4+i*limit, size), "LE payload")
+                    pair.call("le_dma_release", 0x1E0E596, p)
+                for cpu in pair.both:
+                    cpu.write(LINK+124, "II", LINK+124, LINK+124)
+                pair.call("free", 0x1E2E340, pending)
+    return pair.results()
+
+
+def compare_receive(elf, app):
+    from diff_tasks import boot
+
+    pair = boot(elf, app)
+    pair.windows += (*DMA, (LINK, 304), (PAYLOAD, 128), (LAYER, 44))
+    start_dma(pair)
+    pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1486C)
+    for cpu in pair.both:
+        cpu.write(0xE570, "I", 0x1E17BE8)
+        register_link(cpu, 0x345)
+    for llid in range(4):
+        for length in (0, 1, 27, 251):
+            packet = pair.call("le_dma_alloc", 0x1E0E4D2, 0, 25+length, result=True)
+            for cpu in pair.both:
+                cpu.write(packet+8, "HB", llid << 4 | 0x30F, length)
+                cpu.store(packet+21, b"abcd"+bytes(range(length)))
+            pair.call("le_receive_data", 0x1E1C50A, LINK, packet)
+            if length and llid in (1, 2):
+                pair.call("task_wait", 0x2646, PAYLOAD, result=True)
+                require(pair.factory.read(PAYLOAD, "III") ==
+                        (0x400002, packet+21, length+4), "Received ACL message")
+                require(pair.factory.read(packet+21, "HH") ==
+                        (0x345 | llid << 12, length), "Received ACL header")
+            pair.call("le_release_acl", 0x1E1A880, packet+21)
+    return pair.results()
