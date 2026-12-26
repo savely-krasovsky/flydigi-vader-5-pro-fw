@@ -1,6 +1,4 @@
 #include "bluetooth/radio_config.h"
-#include "bluetooth/baseband.h"
-#include "bluetooth/exchange.h"
 #include "bluetooth/le_scheduler.h"
 #include "driver/br23.h"
 #include "driver/crc.h"
@@ -14,55 +12,10 @@ RadioConfig radio_config = {
     .divider_50 = 0x55,
 };
 
-/* Both radio modes select a pair of register words by power level. */
-static const uint32_t power_table[RADIO_LEVELS] = {
-    0x7022d9, 0x7022d9, 0x7022d9, 0x7022d9, 0x7022d9,
-    0x7022d9, 0x7022d9, 0x7022d9, 0x7022d9, 0x7022d9,
-};
-static const uint32_t settings_table[RADIO_LEVELS] = {
-    0xf007c2, 0xf00fc2, 0xf01fc2, 0xf03fc2, 0xf07fc2,
-    0xf0ffc2, 0xf1ffc2, 0xf3ffc2, 0xf7ffc2, 0xffffc2,
-};
-
 void radio_set_clock(unsigned frequency)
 {
     radio_config.cycles_per_us = frequency / 1000000;
     radio_config.pll_parameter = 10;
-}
-
-uint32_t radio_tx_power(unsigned level)
-{
-    return power_table[level < RADIO_LEVELS ? level : RADIO_LEVELS - 1];
-}
-
-uint32_t radio_tx_settings(unsigned level)
-{
-    return settings_table[level < RADIO_LEVELS ? level : RADIO_LEVELS - 1];
-}
-
-unsigned radio_set_power(RadioLink *link, bool relative, int8_t level)
-{
-    enum { NORMAL, MINIMUM, MAXIMUM };
-    if (relative)
-        level += link->power;
-    link->power = level;
-    unsigned result = NORMAL;
-    if (link->power < 0) {
-        link->power = 0;
-        result = MINIMUM;
-    } else if (link->power >= RADIO_LEVELS) {
-        link->power = RADIO_LEVELS - 1;
-        result = MAXIMUM;
-    }
-    int limit = radio_config.maximum.classic;
-    if (link->power >= limit) {
-        link->power = limit;
-        result = MAXIMUM;
-    }
-    uint8_t index = link->power;
-    link->frame->primary.tx_power = radio_tx_power(index);
-    link->frame->primary.tx_settings = radio_tx_settings(index);
-    return result;
 }
 
 void radio_set_fixed_power(void)
@@ -131,14 +84,6 @@ void radio_save_offset(void)
         record.crc = crc16(&record.low, 4);
         records_write(RECORD_OSCILLATOR, &record, sizeof record);
     }
-}
-
-void radio_frame_power(RadioFrame *frame, unsigned level)
-{
-    if (level >= RADIO_LEVELS)
-        level = RADIO_LEVELS - 1;
-    frame->primary.tx_power = radio_tx_power(level);
-    frame->primary.tx_settings = radio_tx_settings(level);
 }
 
 unsigned radio_read_trim(void)

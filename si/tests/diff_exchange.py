@@ -54,11 +54,18 @@ def compare(elf, app):
         order = (*range(0, 80, 2), *range(1, 79, 2))
         require(pair.factory.load(EXCHANGE+32, 79) == bytes(i+offset for i in order), "RF channels")
         require(pair.factory.load(EXCHANGE+32+79, 1) == unused, "RF channel table padding")
+    clocks = EXCHANGE + 5112
+    pending = list(pair.factory.read(clocks, "III"))
     for index, offset in enumerate((-200, 0, 200)):
         for cpu in pair.both:
             cpu.write(CONFIG+16, "h", offset)
         frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
         require(frame == FRAMES+index*180, "Frame reservation")
+        pending[index] = 0
+        require(pair.factory.read(clocks, "III") == tuple(pending), "Reset only this frame's clock")
+        require(pair.factory.read(frame+32, "HHHH") == (0x4010, 0x4010, 0x6007, 0x6007),
+                "Both ACL banks start with matching control and headers")
+        require(pair.factory.read(frame+76, "HH") == (0x83, 0x83), "Both eSCO status words")
         require(pair.factory.read(frame+112, "I") == (15,), "Initial gain")
         for level in (0, 2, 9, 15, 255):
             pair.call("radio_frame_power", 0x1E21868, frame, level)

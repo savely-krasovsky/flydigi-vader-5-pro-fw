@@ -166,7 +166,7 @@ static void send_address(RadioFrame *frame)
 {
     int delta = (int)(frame->rx_bit & 1023) - 83;
     frame->bit_offset = delta < 0 ? delta + BT_SLOT_US : delta;
-    unsigned phase = frame->rx_clock & 1;
+    unsigned phase = frame->rx_clock_low & 1;
     radio_frame_select(frame, delta < 0 ? phase : !phase);
     search_offset(frame, 11);
     random_page->found = SEARCH_REPLY;
@@ -244,7 +244,7 @@ static void accept_response(RadioFrame *frame)
     remote->lt_address = packet[0];
     memcpy(remote->peer.address, packet + 1, sizeof remote->peer.address);
     remote->peer.clock = (bt_read32(packet, 13) & 0x1fffffff) >> 2;
-    remote->peer.clock_offset = remote->peer.clock - frame->rx_clock;
+    remote->peer.clock_offset = remote->peer.clock - radio_rx_clock(frame);
     frame->window = BT_RX_WINDOW;
     int delta = (int)(frame->rx_bit & 1023) - 88;
     frame->bit_offset = delta < 0 ? delta + BT_SLOT_US : delta;

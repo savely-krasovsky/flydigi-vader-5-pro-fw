@@ -16,9 +16,10 @@ void radio_sync_rx(RadioLink *link)
     RadioFrame *frame = link->frame;
     uint32_t offset = radio_clock_offset(link);
     frame->window = BT_RX_WINDOW + WINDOW_MARGIN;
-    int delta = (int)(frame->rx_bit & BIT_MASK) - PREAMBLE_US - ((frame->window >> 1) & 2047);
+    unsigned bit = frame->rx_bit & BIT_MASK;
+    int delta = (int)bit - PREAMBLE_US - ((frame->window >> 1) & 2047);
     if (!(link->link_flags & LINK_TWS)) {
-        int parity = (frame->rx_clock & 1) ? 1 : delta <= 0 ? 2 : 0;
+        int parity = (frame->rx_clock_low & 1) ? 1 : delta <= 0 ? 2 : 0;
         link->slot_phase = delta + parity * SLOT_US;
     }
     bool wide = link->wide_window;
@@ -26,8 +27,8 @@ void radio_sync_rx(RadioLink *link)
     link->window_count = 0;
     unsigned previous = slot_phase(link->last_bit_offset);
     frame->bit_offset = slot_phase(delta);
+    unsigned slots = frame->rx_bit >> 13;
     if (wide) {
-        unsigned slots = frame->rx_bit >> 13;
         unsigned borrow = ((unsigned)delta >> 10) & 1;
         link->slot_correction = slots - borrow;
         offset = offset - slots + borrow;
@@ -41,7 +42,7 @@ void radio_sync_rx(RadioLink *link)
     }
     link->last_bit_offset = delta;
     if (link->state != 3 && !link->sync_train && !link->broadcast_train)
-        radio_frame_phase(frame, offset & 1);
+        radio_frame_phase(link->frame, offset & 1);
 }
 
 static RadioLink *activity_link(RadioActivity *activity)

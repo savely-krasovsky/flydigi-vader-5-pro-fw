@@ -65,7 +65,11 @@ def compare(elf, app):
     require(pair.factory.read(scan+264, "I") == (GOOD+1,), "Inquiry clock sampled")
     fire(pair, RX, 0x10000)
     require(pair.factory.read(scan+264, "I") == (GOOD+1,), "Repeated completion suppressed")
-    fire(pair, TIMEOUT, 0x10001)
+    next_clock = GOOD + 1 + 0x10000
+    receive(pair, frame, GOOD, next_clock)
+    require(pair.factory.read(LAST + 4*((frame-FRAMES)//180), "I") == (next_clock,),
+            "A new high half distinguishes completions with identical low bits")
+    fire(pair, TIMEOUT, next_clock+1)
     require(pair.factory.read(scan, "B") == (3,), "Inquiry scan suspended")
     return pair.results()
 

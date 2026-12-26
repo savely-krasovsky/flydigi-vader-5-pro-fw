@@ -14,11 +14,11 @@ void radio_schedule_bit(unsigned bit, bool set);
 static inline void radio_apply_phase(void)
 {
     switch (classic_exchange.phase) {
-        case 0:
-            mask_odd_slots();
-            break;
         case 1:
             mask_even_slots();
+            break;
+        case 0:
+            mask_odd_slots();
             break;
         default:
             unmask_slots();

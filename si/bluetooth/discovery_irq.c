@@ -65,7 +65,7 @@ static void scan_received(RadioFrame *frame, unsigned status)
             if ((status & 15) != FHS)
                 return;
             FhsInfo *remote = discovery_read_fhs(&page_scan->remote, page_scan->fhs);
-            remote->peer.clock_offset = remote->peer.clock - frame->rx_clock;
+            remote->peer.clock_offset = remote->peer.clock - radio_rx_clock(frame);
             frame->window = BT_RX_WINDOW;
             page_scan->rx_bit = discovery_sync_bit(frame);
             if (page_scan->rx_bit < 88)

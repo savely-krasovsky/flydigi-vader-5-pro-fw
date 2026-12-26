@@ -155,14 +155,16 @@ def plan(objects, output, sdk=False):
                     add(local_section(obj, name), section["sh_size"], f'"{obj}"({name})')
                 elif name in wanted:
                     add(name, section["sh_size"], f'"{obj}"({name})')
-            # Default .text gives functions in a complete module short
-            # calls to their neighbours. Keep the linker input intact.
+            # Keep each module or SDK code group intact so calls between
+            # neighbours retain their original reach.
             symbols = list(elf.get_section_by_name(".symtab").iter_symbols())
-            text = elf.get_section_by_name(".text")
-            if text and text["sh_size"]:
+            for group in (".text", ".text.classic_rf_code"):
+                text = elf.get_section_by_name(group)
+                if not text or not text["sh_size"]:
+                    continue
                 functions = sorted((s["st_value"], ".text." + s.name, s["st_size"]) for s in symbols
                                    if s["st_info"]["type"] == "STT_FUNC"
-                                   and elf.get_section(s["st_shndx"]).name == ".text")
+                                   and elf.get_section(s["st_shndx"]).name == group)
                 anchors = []
                 for offset, name, length in functions:
                     local = local_section(obj, name)
@@ -172,10 +174,10 @@ def plan(objects, output, sdk=False):
                         anchors.append((offset, wanted[name], length))
                 slots = [slot for _, slot, _ in anchors]
                 if not slots or any(a.end != b.start for a, b in zip(slots, slots[1:])):
-                    raise ValueError(f"Non-contiguous .text in {obj}")
+                    raise ValueError(f"Non-contiguous {group} in {obj}")
                 base = module_address(anchors, text["sh_size"], text["sh_addralign"])
                 if base is not None:
-                    add(slots[0].section, text["sh_size"], f'"{obj}"(.text)', base)
+                    add(slots[0].section, text["sh_size"], f'"{obj}"({group})', base)
             # Clang pools small constants by size, even with data sections.
             # Leave the entire SHF_MERGE input intact, including symbol order.
             pools = defaultdict(list)

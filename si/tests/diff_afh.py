@@ -55,8 +55,46 @@ def compare(elf, app):
     return pair.results()
 
 
+def sample_frame(pair, wide):
+    # Expose the RAM descriptor through the emulator's I/O callback so
+    # the two machines have to agree on access order and halfword width.
+    frame = 0x1CF000
+    scripted = []
+    for cpu in pair.both:
+        cpu.regs[WINDOW] = 0
+        cpu.write(LINKS+228, "I", frame)
+        cpu.write(LINKS+12, "B", wide)
+        cpu.write(LINKS+50, "hhh", 0, 0, 0)
+        reads = [80, 3 << 13]
+        scripted.append(reads)
+        words = {48: 0x10, 50: 1, 52: 1}
+
+        def access(address, width, write, value, cpu=cpu, reads=reads, words=words):
+            field = address - frame
+            if not 0 <= field < 180:
+                return cpu.mmio(address, width, write, value)
+            require(width == 2, "Receive descriptor halfword")
+            if write:
+                words[field] = value & 0xffff
+            else:
+                value = reads.pop(0) if field == 58 else words[field]
+            cpu.accesses.append((address, write, value))
+            return value
+
+        cpu.cpu.set_mmio(access)
+    pair.call("radio_sync_rx", 0x1E22688, LINKS)
+    require(not any(scripted), "The slot count is sampled again after updating the bit offset")
+    require(pair.factory.read(LINKS+50, "hhh") == (2, 627, 3 if wide else 0),
+            "Preamble phase and wide-window slot correction")
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        cpu.write(LINKS+228, "I", FRAMES)
+
+
 def compare_sync(elf, app):
     pair = setup(elf, app)
+    for wide in (0, 1):
+        sample_frame(pair, wide)
     rng = Random(0x1E22688)
     for previous, bit, wide, flags in product(
             (-313, -1, 0, 299, 300, 324, 325, 624), (0, 67, 78, 79, 400, 500, 624, 1023),

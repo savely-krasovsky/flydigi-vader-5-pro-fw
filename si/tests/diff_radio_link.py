@@ -49,9 +49,21 @@ def pending(pair, link, shared):
 
 def compare(elf, app):
     pair = setup(elf, app)
+    def check_count(expected):
+        multiple = pair.call("radio_multiple_links", 0x1E221F2, result=True)
+        require(multiple == expected, "Only active non-TWS links count")
+
     for shared in (False, True):
+        check_count(False)
         first = open_link(pair, 0, 0)
+        check_count(False)
         second = open_link(pair, 1, 1)
+        frame, = pair.factory.read(second+228, "I")
+        for active, tws in ((True, False), (True, True), (False, False), (True, False)):
+            for cpu in pair.both:
+                cpu.write(second+228, "I", frame if active else 0)
+                cpu.write(second+39, "B", 8 | (tws << 2))
+            check_count(active and not tws)
         pending(pair, first, shared)
         for cpu in pair.both:
             cpu.write(STATE+98, "BB", 6, 16)

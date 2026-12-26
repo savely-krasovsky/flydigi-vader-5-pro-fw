@@ -26,7 +26,7 @@ typedef struct {
     volatile uint16_t link_control[2], tx_header[2];
     volatile uint16_t rx_status[2], rx_header[2];
     volatile uint16_t clock_offset_low, clock_offset_high;
-    volatile uint32_t rx_clock;
+    volatile uint16_t rx_clock_low, rx_clock_high;
     volatile uint16_t bit_offset;
     volatile uint16_t rx_bit;
     volatile uint16_t key[8];
@@ -43,7 +43,10 @@ _Static_assert(sizeof(RadioFrame) == 180 && offsetof(RadioFrame, primary) == 108
                    offsetof(RadioFrame, secondary) == 144 &&
                    offsetof(RadioFrame, tx_pointer) == 24 && offsetof(RadioFrame, key) == 60 &&
                    offsetof(RadioFrame, link_control) == 32 &&
-                   offsetof(RadioFrame, tx_header) == 36 && offsetof(RadioFrame, tx_control) == 90,
+                   offsetof(RadioFrame, tx_header) == 36 &&
+                   offsetof(RadioFrame, rx_clock_low) == 52 &&
+                   offsetof(RadioFrame, rx_clock_high) == 54 &&
+                   offsetof(RadioFrame, tx_control) == 90,
                "BR/EDR control frame");
 
 typedef struct {
