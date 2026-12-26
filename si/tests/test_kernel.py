@@ -30,7 +30,7 @@ class KernelTests(unittest.TestCase):
                      "scheduler_wake", "queue_send_irq", "mailbox_send", "timeout_start",
                      "timeout_expired", "queue_unlock", "queue_receive", "list_init",
                      "queue_init", "mutex_create", "task_create", "task_spawn", "task_release",
-                     "task_delete"):
+                     "task_delete", "task_post_user"):
             with self.subTest(name=name):
                 address = self.si.symbols[name]
                 self.assertGreaterEqual(address, self.si.symbols["__ram_code_start"])

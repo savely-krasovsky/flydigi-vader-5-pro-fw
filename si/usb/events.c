@@ -14,8 +14,9 @@ static const char sd_names[][4] = {"sd0", "sd1"};
 
 void mass_wake(UsbDevice *device)
 {
-    (void)device;
-    task_post_user(usb_msd_name, 1, (uint32_t)MASS_COMMAND);
+    /* The wake callback passes the device as an extra argument. The count
+     * stays at one, so only the command word reaches the worker queue. */
+    task_post_user(usb_msd_name, 1, (uint32_t)MASS_COMMAND, (uintptr_t)device);
 }
 
 void mass_shutdown(void)
@@ -51,7 +52,7 @@ void usb_device_dispatch(SystemEvent *event, void *context)
         return;
     if (action == OTG_CONNECT) {
         controller.usb_port = port[2] - '0';
-        clock_set("sys", 192000000);
+        clock_set(system_clock, 192000000);
         usb_mode(controller.usb_port, USB_HID);
         mass_notify(mass_wake);
         controller.mass_running = 1;

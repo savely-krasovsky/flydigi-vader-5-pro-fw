@@ -15,9 +15,14 @@ typedef enum {
     MESSAGE_INVALID = 24
 } MessageResult;
 
-typedef struct {
-    uint32_t type;
-    uint32_t arguments[MESSAGE_ARGUMENTS];
+/* Messages expose both the application payload and the full word frame.
+ * The callback ABI counts words from the beginning of the frame. */
+typedef union {
+    struct {
+        uint32_t type;
+        uint32_t arguments[MESSAGE_ARGUMENTS];
+    };
+    uint32_t words[MESSAGE_ARGUMENTS + 1];
 } Message;
 
 _Static_assert(sizeof(Message) == 52 && offsetof(Message, arguments) == 4, "task message");

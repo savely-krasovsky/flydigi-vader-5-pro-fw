@@ -47,6 +47,18 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(si.read(STACKS + 200, "B"), (1,))
         self.assertEqual(self.launch(b"app_core"), old)
 
+    def test_mailbox_header(self):
+        si = self.si
+        task = self.launch(b"app_core")
+        queue = si.call("mailbox_find", task)
+        storage, = si.read(queue, "I")
+        args, message = NAME + 32, NAME + 64
+        si.write(args, "3I", 17, 31, 47)
+        self.assertEqual(si.call("task_post", NAME, 0xAB1234, 3, args), 0)
+        self.assertEqual(si.read(storage, "4I"), (0xAB123403, 17, 31, 47))
+        self.assertEqual(si.call("task_wait", message), 13)
+        self.assertEqual(si.read(message, "4I"), (0xAB1234, 17, 31, 47))
+
     def test_cancel_keeps_fifo_order(self):
         si = self.si
         self.launch(b"app_core")

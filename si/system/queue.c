@@ -101,13 +101,16 @@ void queue_receive_irq(Queue *queue, void *item)
     unsigned count = queue->count;
     if (!count)
         return;
-    int lock = queue->read_lock;
+    int8_t lock = queue->read_lock;
+    TaskList *senders = &queue->senders;
     dequeue(queue, item);
     queue->count = count - 1;
-    if (lock != QUEUE_UNLOCKED)
+    if (lock == QUEUE_UNLOCKED) {
+        if (senders->count)
+            scheduler_wake(senders);
+    } else {
         queue->read_lock = lock + 1;
-    else if (queue->senders.count)
-        scheduler_wake(&queue->senders);
+    }
 }
 
 /* While the scheduler is suspended, interrupts may still transfer data.
