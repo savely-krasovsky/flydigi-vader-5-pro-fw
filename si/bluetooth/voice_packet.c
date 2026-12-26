@@ -98,7 +98,7 @@ static void rotate(RadioLink *link, unsigned bank)
     if (next) {
         transmit_release(voice->tx[bank]);
         voice->tx[bank] = next;
-        list_detach(&next->queue);
+        radio_queue_detach(&next->queue);
     } else {
         idle_packet(voice, bank);
     }

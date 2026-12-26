@@ -234,7 +234,7 @@ def run(elf, application, *, sdk=False):
                     diff_aes128.compare, diff_smp.compare, diff_le_acl.compare, diff_hci.compare_controller,
                     diff_hci.compare_controller_mail, diff_hci.compare_dispatch, diff_le.compare_events,
                     diff_le.compare_config, diff_le.compare_commands, diff_radio.compare,
-                    diff_radio_test.compare, diff_radio_test.compare_fcc, diff_radio_link.compare,
+                    diff_radio_test.compare, diff_radio_test.compare_fcc, diff_radio_link.compare, diff_radio_link.compare_open,
                     diff_radio_tx.compare, diff_radio_tx.compare_control,
                     diff_radio_rx.compare, diff_radio_rx.compare_status,
                     diff_radio_rx.compare_power, diff_radio_rx.compare_pending,

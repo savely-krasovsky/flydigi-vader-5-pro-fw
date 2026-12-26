@@ -1,7 +1,7 @@
 """Release Classic radio links with outstanding DMA and queue ownership."""
 
-from diff_classic_clock import STATE
-from diff_discovery import DATA, PEER, define, setup
+from diff_classic_clock import CLOCK, STATE
+from diff_discovery import DATA, DESCRIPTOR, DEVICE, PEER, define, setup
 from diff_exchange import ALLOCATED
 from machine import require
 
@@ -69,4 +69,50 @@ def compare(elf, app):
         require(pair.factory.read(STATE, "II") == (STATE, STATE), "Link list empty")
         require(pair.factory.read(ALLOCATED, "B") == (0,), "Frames returned")
         pair.call("radio_idle_disable", 0x1E04DBE)
+    return pair.results()
+
+
+def compare_open(elf, app):
+    pair = setup(elf, app)
+    pair.windows += ((DATA, 28), (DESCRIPTOR, 52))
+    for role in (0, 1):
+        for cpu in pair.both:
+            cpu.write(DEVICE+60, "H", 1500)
+            cpu.regs[CLOCK] = 511
+        links = []
+        for index in (0, 1):
+            frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
+            peer = PEER if not index else PEER[::-1]
+            delta = -101 if role else 255
+            for cpu in pair.both:
+                cpu.write(DATA, "B", index+1)
+                cpu.store(DATA+4, peer)
+                cpu.write(DATA+24, "I", 0x2508)
+                cpu.write(frame+12, "B", index+1)
+            pair.call("radio_open_link", 0x1E23FF6, frame, DATA, role, delta & 0xffffffff, budget=50000)
+            link, = pair.factory.read(STATE+4, "I")
+            links.append(link)
+            require(pair.factory.read(link+8, "BBB") == (index, 255, 2), "Link index and state")
+            require(pair.factory.read(link+50, "h") == (delta,), "Bit offset")
+            require(pair.factory.read(link+58, "HI") == (2400, 511), "Supervision clock")
+            require(pair.factory.load(link+187, 6) == peer, "Peer address")
+            require(pair.factory.read(link+196, "I") == (0x2508,), "Class of device")
+            require(pair.factory.read(link+228, "I") == (frame,), "Frame ownership")
+            require(pair.call("task_wait", 0x2646, DESCRIPTOR, result=True) == 13,
+                    "Link open notification")
+            require(pair.factory.read(DESCRIPTOR, "IIII") == (0x400001, link, 1, role), "Link role")
+            if index:
+                require(pair.factory.read(0x114C4, "B") == (70,), "Second connection reduces quota")
+
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = 1025
+        for link in links:
+            pair.call("radio_refresh_supervision", 0x1E2422A, link)
+            require(pair.factory.read(link+60, "I") == (1025,), "Refreshed supervision")
+            for cpu in pair.both:
+                cpu.reads[CLOCK] = list(range(1025, 1037))
+            pair.call("radio_link_release", 0x1E2399C, link, budget=50000)
+            for cpu in pair.both:
+                cpu.reads.clear()
+        require(pair.factory.read(ALLOCATED, "B") == (0,), "Connections closed")
     return pair.results()

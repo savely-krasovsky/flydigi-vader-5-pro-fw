@@ -16,6 +16,7 @@ _Static_assert(sizeof(RadioRoleSwitch) == 12 && offsetof(RadioRoleSwitch, page) 
 void radio_receive_limit(unsigned index, uint8_t percent);
 extern const ActivityOps connection_ops;
 void radio_sync_rx(RadioLink *link);
+void radio_refresh_supervision(RadioLink *link);
 void radio_link_release(RadioLink *link);
 
 #endif

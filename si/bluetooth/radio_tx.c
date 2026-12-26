@@ -95,7 +95,7 @@ static TransmitPacket *submit(RadioLink *link, unsigned bank)
         }
     }
     if (packet->length == packet->offset)
-        list_detach(&packet->queue);
+        radio_queue_detach(&packet->queue);
 
     interrupt_lock();
     interrupt_lock();

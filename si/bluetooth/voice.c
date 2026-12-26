@@ -177,7 +177,7 @@ void radio_voice_close(RadioLink *link)
         transmit_release(transmit_front(&voice->transmit));
     while (voice->receive.next != &voice->receive) {
         ListHead *first = voice->receive.next;
-        list_join(first->next, first->previous);
+        radio_queue_join(first->next, first->previous);
         receive_release((ReceivePacket *)first);
     }
     if (voice->sync)

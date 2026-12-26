@@ -58,7 +58,7 @@ void radio_enqueue(RadioLink *link, TransmitPacket *packet)
         if (packet->llid == ACL_CONTROL && link->test)
             clear_test_data(link);
         ListHead *queue = packet->llid == ACL_CONTROL ? &link->control : &link->user;
-        list_add_tail(&packet->queue, queue);
+        radio_queue_add(&packet->queue, queue);
     }
     interrupt_unlock();
 }
@@ -109,4 +109,21 @@ void radio_enable_rx(RadioFrame *frame, unsigned bank)
 {
     frame->rx_control[bank != 0] &= ~1u;
     radio_link_enable(frame, bank, true);
+}
+
+/* The baseband maintains separate lists for live links and for the
+ * packets owned by the radio. Callers hold the controller lock. */
+void radio_queue_add(ListHead *entry, ListHead *head)
+{
+    list_insert_tail(entry, head);
+}
+
+void radio_queue_join(ListHead *next, ListHead *previous)
+{
+    list_connect(next, previous);
+}
+
+void radio_queue_detach(ListHead *entry)
+{
+    list_unlink(entry);
 }
