@@ -1,5 +1,6 @@
 #include "driver/buttons.h"
 #include "driver/br23.h"
+#include "driver/p33.h"
 
 int buttons_trigger(unsigned channel)
 {

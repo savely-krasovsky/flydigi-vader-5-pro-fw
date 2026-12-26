@@ -207,11 +207,14 @@ sends 30 bytes straight to the strip in GRB order, without that swap.
 SPI2 expands each bit, most significant first, into one byte. A one sends
 `FC` and a zero sends `C0`. After 240 such bytes SI clocks out a zero byte.
 The DMA completion interrupt disables the SPI2 interrupt, acknowledges the
-transfer and posts a semaphore.
+transfer and posts a semaphore. The wait in command `33` returns the
+interrupt-context error. SI still sends the frame and the completion
+interrupt increments the semaphore without a preceding decrement.
 
 Group 3 of `20` is the service path. With the host flag set, SI stages
-the acknowledgement, asks the mask ROM to set boot state 2, writes
-`FF` to `P3_ANA_LAT` and requests a CPU reset. The action byte does not
+the acknowledgement, asks the mask ROM to set boot state 2, issues P33
+AND with `FF` to `P3_ANA_LAT` and requests a CPU reset. This mask preserves
+the register value in the peripheral model. The action byte does not
 gate this path. This describes execution up to the reset in the emulator.
 What the ROM does next and whether Main gets the reply are unverified.
 

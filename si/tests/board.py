@@ -2,6 +2,7 @@
 
 from machine import require
 from memory import Stacks
+from p33 import MASK, READ, WRITE
 
 BOARD = 0x2960
 RX = 0x6A0C
@@ -35,10 +36,7 @@ class Board(Stacks):
         self.queue_events = queue_events
         if not queue_events:
             self.hook(self.symbols.get("task_post", 0x259E), self.post)
-        self.hook(0x198, lambda *_: self.event("reset"))
         self.hook(0x1127F0, lambda state, *_: self.event("boot", state))
-        self.hook(0x58, lambda reg, value, *_: self.event("p33", reg, value))
-        self.hook(0xE0, self.p33)
         self.hook(COMPLETE, self.complete)
         self.pins = [0xFFFFFFFF] * 3
         self.trigger = 3
@@ -69,10 +67,23 @@ class Board(Stacks):
     def complete(self, src, size, *_):
         self.event("complete", self.cpu.peek(src, size), self.cpu.peek(BOARD + 60, 32))
 
-    def p33(self, reg, *_):
-        require(reg == 0x8098, f"Unexpected P33 read at {reg:#x}")
-        self.event("trigger", reg)
-        return self.trigger
+    @property
+    def trigger(self):
+        return self.p33.regs[0x8098]
+
+    @trigger.setter
+    def trigger(self, value):
+        self.p33.regs[0x8098] = value
+
+    def p33_access(self, op, address, value):
+        if op == READ and address == 0x8098:
+            self.event("trigger", address)
+        elif op == MASK and address == 0xAF:
+            self.event("and", address, value)
+        elif op == WRITE and address == 0xA0 and value & 16:
+            self.event("reset")
+        else:
+            require(op == READ and address == 0xA0, f"Unexpected P33 access {op, address, value}")
 
     def mmio(self, address, width, write, value):
         if width == 4 and address in PORTS and not write:

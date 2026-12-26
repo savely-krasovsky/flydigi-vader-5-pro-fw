@@ -46,10 +46,14 @@ _Static_assert(sizeof(TickTimer) == 12 && offsetof(TickTimer, period) == 8, "tic
 #define INPUT_MAP     (*(volatile uint32_t *)0x1e5120)
 #define POWER_CONTROL (*(volatile uint32_t *)0x1e0000)
 
-enum { RESET_CPU = 1u << 4, P3_ANA_LAT = 0xaf, R3_PR_IN = 0x8098 };
-unsigned p33_read(unsigned address);
-void p33_write(unsigned address, unsigned value);
-void p33_reset(void);
+typedef struct {
+    volatile uint32_t control, data;
+} P33Bus;
+
+_Static_assert(sizeof(P33Bus) == 8 && offsetof(P33Bus, data) == 4, "P33 SPI");
+#define P33 ((P33Bus *)0x1e3e08)
+
+enum { RESET_CPU = 1u << 4 };
 void nvram_set_boot_state(unsigned state);
 
 #endif
