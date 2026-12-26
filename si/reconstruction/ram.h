@@ -11,6 +11,7 @@
 #include "system/mutex.h"
 #include "system/device.h"
 #include "driver/sfc.h"
+#include "storage/user_config.h"
 #include "feedback/rumble.h"
 #include "input/motion.h"
 #include "lighting/animation.h"
@@ -132,7 +133,8 @@ typedef struct {
     void (*rc_ready)(void);
     uint8_t before_history[14];
     MotionHistory history;
-    uint8_t before_peer[12];
+    uint8_t test_address[6];
+    uint8_t before_peer[6];
     uint8_t peer_address[6];
     uint8_t le_address[6];
     uint8_t before_serial[44];
@@ -152,7 +154,8 @@ typedef struct {
     uint32_t timer_prescaler, timer_period;
     uint8_t before_blend[16];
     Color blend_end[LED_COUNT], blend_start[LED_COUNT];
-    uint8_t before_identity[64];
+    UserSettings settings;
+    uint8_t before_identity[32];
     ModelRecord identity;
     uint8_t before_radio_idle[32];
     uint8_t radio_idle_active;
@@ -296,6 +299,8 @@ _Static_assert(offsetof(Controller, leds) == 1928 && offsetof(Controller, animat
 _Static_assert(offsetof(Controller, phase) == 1964 && offsetof(Controller, active_pattern) == 4677,
                "active pattern");
 _Static_assert(offsetof(Controller, led_ready) == 2124, "LED DMA semaphore");
+_Static_assert(offsetof(Controller, test_address) == 614 && offsetof(Controller, settings) == 1056,
+               "user settings");
 _Static_assert(offsetof(Controller, identity) == 1120, "model cache");
 _Static_assert(offsetof(Controller, radio_idle_until) == 416 &&
                    offsetof(Controller, radio_idle_active) == 1184 &&

@@ -20,7 +20,6 @@ typedef struct EncryptionState {
 _Static_assert(sizeof(EncryptionState) == 69 && offsetof(EncryptionState, response) == 64,
                "BR/EDR authentication state");
 
-void lmp_random_bytes(uint8_t *output, uint8_t size);
 void lmp_random(uint8_t output[16]);
 void lmp_cipher_open(LmpConnection *connection);
 void lmp_initial_random(LmpConnection *connection, const uint8_t *random);

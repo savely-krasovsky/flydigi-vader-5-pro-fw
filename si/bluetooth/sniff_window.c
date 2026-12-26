@@ -117,6 +117,13 @@ unsigned radio_sniff_window(RadioLink *link, SniffAction action)
 
 static SniffWindow sniff_window = {.normal = {480, 160}, .low_power = {100, 140}};
 
+void radio_sniff_configure(const SniffWindow *window)
+{
+    sniff_window.normal = window->normal;
+    sniff_window.low_power = window->low_power;
+    sniff_window.policy = window->policy;
+}
+
 void radio_sniff_init(void)
 {
     baseband.window = &sniff_window;

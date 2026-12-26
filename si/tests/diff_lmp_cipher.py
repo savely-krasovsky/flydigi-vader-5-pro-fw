@@ -11,7 +11,7 @@ def compare(elf, app):
     for cpu in pair.both:
         cpu.regs[RANDOM] = 0x78563412
     for length in range(33):
-        pair.call("lmp_random_bytes", 0x1E1CABC, DATA+1, length)
+        pair.call("random_fill_words", 0x1E1CABC, DATA+1, length)
         require(pair.factory.load(DATA+1, length) == (bytes.fromhex("12345678")*8)[:length],
                 "Word reads including tail")
     pair.call("lmp_random", 0x1E1CE26, DATA)
