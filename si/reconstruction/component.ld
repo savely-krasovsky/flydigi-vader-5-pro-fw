@@ -18,6 +18,7 @@ SECTIONS
     .data.board 0x299c : { *(.data.board) }
     .data.patterns 0x2db9 : { *(.data.patterns) }
     .data.controller_workers 0x4d40 : { *(.data.controller_workers) }
+    .data.hci_info 0x4d58 : { *(.data.hci_info) }
     . = 0x40;
     INCLUDE reconstruction/ramcode.ld
     INCLUDE reconstruction/ram.ld

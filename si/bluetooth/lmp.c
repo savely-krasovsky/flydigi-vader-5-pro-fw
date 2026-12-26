@@ -1,5 +1,6 @@
 #include "bluetooth/lmp.h"
 #include "bluetooth/bytes.h"
+#include "bluetooth/capabilities.h"
 #include <string.h>
 #include "bluetooth/commands.h"
 #include "bluetooth/format.h"
@@ -169,7 +170,7 @@ LmpConnection *lmp_by_esco(unsigned handle)
 
 void lmp_send_acl(const uint8_t *packet, unsigned size)
 {
-    enum { HEADER = 4, HANDLE_MASK = 0xfff, CONTINUATION = 0x10, ACL_SENT = 10 };
+    enum { HEADER = 4, CONTINUATION = 0x10, ACL_SENT = 10 };
     LmpConnection *connection = lmp_by_handle(bt_read16(packet, 0) & HANDLE_MASK);
     if (!connection)
         return;
@@ -181,4 +182,33 @@ void lmp_send_acl(const uint8_t *packet, unsigned size)
     tx->event_after = ACL_SENT;
     tx->llid = (packet[1] & 0xf0) == CONTINUATION ? ACL_CONTINUATION : ACL_START;
     radio_enqueue(connection->link, tx);
+}
+
+static const char feature_fields[] = "1C008";
+static const char version_fields[] = "1122";
+static const char extended_fields[] = "b04C008";
+
+void lmp_request_features(LmpConnection *connection)
+{
+    enum { FEATURES_REQ = 39 };
+    lmp_request(connection, feature_fields, FEATURES_REQ << 1, hci_info.features[0]);
+}
+
+void lmp_request_version(LmpConnection *connection)
+{
+    enum { VERSION_REQ = 37 };
+    lmp_request(connection, version_fields, VERSION_REQ << 1, hci_info.lmp_version,
+                hci_info.manufacturer, hci_info.lmp_subversion);
+}
+
+void lmp_request_extended_features(LmpConnection *connection)
+{
+    enum { ESCAPE_4 = 127, FEATURES_REQ_EXT = 3 };
+    lmp_request(connection, extended_fields, ESCAPE_4 << 1, FEATURES_REQ_EXT, 1, 1,
+                hci_info.features[1]);
+}
+
+void lmp_read_version(unsigned handle)
+{
+    lmp_request_version(lmp_by_handle(handle));
 }
