@@ -1,6 +1,6 @@
 """BR23 page table and the memory phase of SI startup."""
 
-from machine import Machine, RETURN, require
+from machine import IRQ_STACK, Machine, RETURN, require
 
 MMU = 0x100300
 TABLE = 0x2C000
@@ -15,6 +15,9 @@ POOL_WINDOWS = ((WINDOW, 232), (TABLE, 3072))
 
 
 class Memory(Machine):
+    # Keep the harness stack out of the pool being exercised.
+    call_stack = IRQ_STACK
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.regs = {MMU: 0, MMU + 4: 0, MMU + 8: 0}
@@ -81,10 +84,21 @@ class Stacks(Memory):
             return (entry & (VALID - 1)) * PAGE + offset
         return address
 
-    def fill(self, dst, value, size, _):
-        if dst < BASE or dst >= BASE + 0x30000:
-            return super().fill(dst, value, size, _)
-        require(size <= 0x30000, "Unbounded virtual fill")
-        for i in range(size):
-            self.cpu.poke(self.physical(dst + i), bytes([value & 255]))
-        return dst
+    def spans(self, address, size):
+        """Split virtual ROM arguments at page boundaries."""
+        if not BASE <= address < BASE + 0x30000:
+            yield address, size
+            return
+        while size:
+            length = min(size, PAGE - address % PAGE)
+            yield self.physical(address), length
+            address += length
+            size -= length
+
+    def load(self, address, size):
+        return b"".join(self.cpu.peek(a, n) for a, n in self.spans(address, size))
+
+    def store(self, address, data):
+        for a, n in self.spans(address, len(data)):
+            self.cpu.poke(a, data[:n])
+            data = data[n:]

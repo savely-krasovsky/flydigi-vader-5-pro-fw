@@ -122,10 +122,19 @@ static void release(uint16_t entry)
     page_pool.used--;
 }
 
+uintptr_t mmu_origin(void)
+{
+    return page_window.translated ? VIRTUAL_BASE : 0;
+}
+
+uintptr_t mmu_limit(void)
+{
+    return page_window.limit;
+}
+
 static uint16_t *entries(uintptr_t address)
 {
-    uintptr_t origin = page_window.translated ? VIRTUAL_BASE : 0;
-    return page_window.table + (address - origin) / PAGE_SIZE;
+    return page_window.table + (address - mmu_origin()) / PAGE_SIZE;
 }
 
 static int has_space(unsigned pages)

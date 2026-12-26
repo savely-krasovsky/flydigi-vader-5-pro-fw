@@ -3,7 +3,7 @@
 
 #include "system/task.h"
 
-enum { STACK_SLOTS = 15 };
+enum { STACK_SLOTS = 15, STACK_PAGES = STACK_SLOTS * 32 };
 
 void stack_init(void);
 uint32_t *stack_allocate(unsigned bytes);

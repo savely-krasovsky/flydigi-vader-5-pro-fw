@@ -38,6 +38,8 @@ def reference(path):
 class Machine:
     """Model mask ROM and stop before every unimplemented service."""
 
+    call_stack = STACK
+
     def __init__(self, *, elf=None, app=None):
         require((elf is None) != (app is None), "Select exactly one code provider")
         c = self.cpu = Core()
@@ -89,38 +91,44 @@ class Machine:
     def mmio(self, address, width, write, value):
         raise AssertionError(f"Unexpected I/O at {address:#x} width {width} write {write}")
 
+    def load(self, address, size):
+        return self.cpu.peek(address, size)
+
+    def store(self, address, data):
+        self.cpu.poke(address, data)
+
     def copy(self, dst, src, size, _):
         require(size <= 0x30000, "Unbounded copy")
         if size:
-            self.cpu.poke(dst, self.cpu.peek(src, size))
+            self.store(dst, self.load(src, size))
         return dst
 
     def fill(self, dst, value, size, _):
         require(size <= 0x30000, "Unbounded fill")
         if size:
-            self.cpu.poke(dst, bytes([value & 255]) * size)
+            self.store(dst, bytes([value & 255]) * size)
         return dst
 
     def compare(self, left, right, size, _):
         require(size <= 0x30000, "Unbounded compare")
         if not size:
             return 0
-        a, b = self.cpu.peek(left, size), self.cpu.peek(right, size)
+        a, b = self.load(left, size), self.load(right, size)
         return next((x - y for x, y in zip(a, b) if x != y), 0)
 
     def strcmp(self, left, right, *_):
         for i in range(256):
-            x, y = self.cpu.peek(left + i, 1)[0], self.cpu.peek(right + i, 1)[0]
+            x, y = self.load(left + i, 1)[0], self.load(right + i, 1)[0]
             if not x or x != y:
                 return x - y
         raise AssertionError("Unterminated name at strcmp")
 
     def write(self, address, fmt, *values):
-        self.cpu.poke(address, struct.pack("<" + fmt, *values))
+        self.store(address, struct.pack("<" + fmt, *values))
 
     def read(self, address, fmt):
         layout = struct.Struct("<" + fmt)
-        return layout.unpack(self.cpu.peek(address, layout.size))
+        return layout.unpack(self.load(address, layout.size))
 
     def record(self, traced):
         n, rows = traced
@@ -152,7 +160,7 @@ class Machine:
         require(target, f"No installed handler for IRQ {line}")
         c.irq_setup(VECTORS, 60)
         c.set_reg("icfg", 0x300)
-        c.set_reg("sp", STACK)
+        c.set_reg("sp", self.call_stack)
         c.set_reg("ssp", IRQ_STACK)
         c.set_reg("rets", RETURN - 4)
         c.pc = RETURN
@@ -180,11 +188,11 @@ class Machine:
         c = self.cpu
         start = self.symbols[function] if isinstance(function, str) else function
         c.pc = start
-        c.set_reg("sp", STACK)
+        c.set_reg("sp", self.call_stack)
         c.set_reg("rets", RETURN)
         # PI32v2 passes the first four word arguments in registers.
         if len(args) > 4:
-            self.write(STACK, "I" * (len(args) - 4), *args[4:])
+            self.write(self.call_stack, "I" * (len(args) - 4), *args[4:])
         for i, value in enumerate(args[:4]):
             c.set_reg(i, value)
         self.events.clear()
@@ -219,5 +227,5 @@ class Machine:
                 c.set_reg(0, result)
             c.pc = c.get_reg("rets")
         if not self.terminated:
-            require(c.get_reg("sp") == STACK, f"Stack imbalance calling {start:#x}")
+            require(c.get_reg("sp") == self.call_stack, f"Stack imbalance calling {start:#x}")
         return c.get_reg(0)

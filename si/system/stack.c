@@ -4,12 +4,7 @@
 #include "system/scheduler.h"
 #include <string.h>
 
-enum {
-    WORD_BITS = 32,
-    STACK_PAGES = STACK_SLOTS * WORD_BITS,
-    GUARD_BYTE = 0x5a,
-    GUARD_WORD = 0x5a5a5a5a
-};
+enum { WORD_BITS = 32, GUARD_BYTE = 0x5a, GUARD_WORD = 0x5a5a5a5a };
 
 typedef struct {
     uintptr_t base;
