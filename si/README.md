@@ -245,6 +245,14 @@ at indices zero and three. The report tests compare both byte streams
 and parse the HID items to check the 112-bit XInput payload and seven
 Switch report IDs with 63 bytes of payload each.
 
+[USB IRQ tests](tests/diff_usb_irq.py) deliver IRQ 9 through the PI32v2
+interrupt controller, including register saves and RTI. A host model
+enumerates each of modes 10, 11, 12 and 18 using the control DMA buffer.
+It verifies the VID/PID and UTF-16 product string, deferred address,
+configuration length, report descriptor packets and both control and
+interrupt OUT paths. Bus tests vary the enabled and pending masks
+independently. Reset requests and scheduler delays are recorded by hooks.
+
 The primary and secondary [HID setup paths](usb/setup.c) use a common
 dispatcher in C. The original has two separate bodies. Only the primary
 path treats a 187-byte report request in mode 12 as a probe and clears

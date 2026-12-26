@@ -3,6 +3,7 @@
 
 #include "usb/device.h"
 
+void usb_control_irq(UsbWorkspace *usb);
 uint8_t *usb_stage(UsbDevice *device, unsigned requested, const void *data, unsigned size);
 void usb_control_read(uint8_t *destination, unsigned length);
 void usb_control_tx(UsbDevice *device);
