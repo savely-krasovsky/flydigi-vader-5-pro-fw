@@ -122,7 +122,7 @@ static void start_mapping(void)
     controller.mapping.motion_enabled = 1;
     mapping_index();
     controller.mapping_mode = 0;
-    memset(controller.mapping_override, UNBOUND, sizeof controller.mapping_override);
+    memset(&controller.feedback, UNBOUND, sizeof controller.feedback);
 }
 
 int dongle_transition(Application *app, AppState state, const Intent *intent)
