@@ -157,4 +157,17 @@ def compare_acl(elf, app):
                             (10, 1 if flags == 1 else 2, length, 0), "TX descriptor")
                     require(pair.factory.load(tx+24, length) == data, "ACL payload")
                     pair.call("transmit_release", 0x1E1CC3C, tx)
+    for kind in (0, 1, 2):
+        for machine in pair.both:
+            machine.write(LINK+386, "BxxxB", kind, 0x34)
+        for handle in (0, 1, 0x42):
+            pair.call("classic_disconnect", 0x1E20036, handle, 0x13, result=True)
+            tx = pair.call("transmit_front", 0x1E1CF02, CONTROL, result=True)
+            require(bool(tx) == (handle == 0x42), "Synchronous disconnect")
+            if tx:
+                expected = (b"\xfe\x0d" if kind == 2 else b"\x58") + b"\x34\x16"
+                require(pair.factory.load(tx+24, len(expected)) == expected, "Audio removal PDU")
+                require(pair.factory.read(second+41, "B") == (85 if kind == 2 else 83,),
+                        "Synchronous link step")
+                pair.call("transmit_release", 0x1E1CC3C, tx)
     return pair.results()

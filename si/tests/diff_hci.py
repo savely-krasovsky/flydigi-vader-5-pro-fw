@@ -190,3 +190,45 @@ def compare_controller(elf, app):
             require(pair.factory.load(item+2, length) == packet, "HCI command FIFO")
             pair.call("packet_release", 0x1E0E4FE, item)
     return pair.results()
+
+
+def compare_controller_mail(elf, app):
+    from diff_tasks import boot
+
+    pair = boot(elf, app)
+    message, link, connection = 0x7200, 0x18000, 0x11424
+    pair.windows += ((0x11394, 288),)
+    pair.call("controller_post", 0x1E17EEA, 255, 0)  # Task absent.
+    pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1645E)
+
+    def consume(*words):
+        pair.call("task_wait", 0x2646, message, result=True, budget=15000)
+        require(pair.factory.read(message, f"{len(words)}I") == words, "Controller message contents")
+
+    for n in range(16):
+        words = tuple(range(40, 40+n))
+        pair.call("controller_post", 0x1E17EEA, 0x400002, n, *words, budget=15000)
+        consume(0x400002, *words)
+        if n < 5:
+            pair.call("controller_post_link", 0x1E17F6C, link, n, *words, result=True)
+            consume(0x400001, link, *words)
+    for cpu in pair.both:
+        cpu.write(connection+88, "H", 0x2A)
+        cpu.write(connection+116, "I", link)
+    pair.call("controller_link_command", 0x1E18246, 0x2B, 2, 0x406, 0x13, result=True)
+    pair.call("controller_link_command", 0x1E18246, 0x2A, 2, 0x406, 0x08, result=True)
+    consume(0x400003, connection, 0x406, 0x08)
+    for reason in (0x13, 0x16, 0xFF):
+        pair.call("classic_disconnect", 0x1E20036, 0x2A, reason, result=True)
+        consume(0x400003, connection, 0x406, reason)
+
+    # The mailbox holds 512 bytes including the message headers.
+    for _ in range(8):
+        pair.call("controller_post", 0x1E17EEA, 0x400002, 15, *range(15), budget=15000)
+    for active in (0, 1):
+        for cpu in pair.both:
+            cpu.cpu.set_reg("icfg", 0x300 | active)
+        require(pair.call("controller_post_link", 0x1E17F6C, link, 0, result=True) == 21,
+                "Controller may not wait on itself")
+    pair.call("controller_post", 0x1E17EEA, 255, 0)  # Interrupt cannot wait.
+    return pair.results()
