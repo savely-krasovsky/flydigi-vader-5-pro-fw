@@ -16,9 +16,9 @@ void frame_init(Frame *frame, Command command)
 /* The sum starts at command and includes the entire unused tail. */
 uint8_t frame_checksum(const uint8_t *body)
 {
-    unsigned sum = 0;
+    uint8_t sum = 0;
     if (body)
-        for (unsigned i = 0; i < FRAME_SIZE - 3; i++)
+        for (uint8_t i = 0; i < FRAME_SIZE - 3; i++)
             sum += body[i];
     return sum;
 }
@@ -38,12 +38,4 @@ FrameResult frame_send(Frame *frame)
         return FRAME_UNAVAILABLE;
     frame_stage(frame, sizeof *frame);
     return FRAME_OK;
-}
-
-void frame_ack(Command command, uint8_t value)
-{
-    Frame reply;
-    frame_init(&reply, command);
-    reply.result = value;
-    frame_send(&reply);
 }

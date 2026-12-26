@@ -9,6 +9,14 @@
 #include "driver/board_power.h"
 #include "reconstruction/ram.h"
 
+void command_ack(Command command, uint8_t value)
+{
+    Frame reply;
+    frame_init(&reply, command);
+    reply.result = value;
+    frame_send(&reply);
+}
+
 static void mode_select(Group group, Action action)
 {
     switch (group) {
@@ -32,7 +40,7 @@ static void mode_select(Group group, Action action)
 static void upload(const Frame *frame, Upload *transfer)
 {
     UploadResult result = upload_append(transfer, &frame->chunk);
-    frame_ack(frame->command, result == UPLOAD_REJECTED ? REJECTED_INDEX : frame->chunk.index);
+    command_ack(frame->command, result == UPLOAD_REJECTED ? REJECTED_INDEX : frame->chunk.index);
 }
 
 void command_receive(const Frame *frame, unsigned length)
@@ -46,11 +54,11 @@ void command_receive(const Frame *frame, unsigned length)
     switch (frame->command) {
         /* SELECT and PAIR acknowledge even actions that have no effect. */
         case SELECT:
-            frame_ack(SELECT, 1);
+            command_ack(SELECT, 1);
             mode_select(frame->select.group, frame->select.action);
             break;
         case PAIR:
-            frame_ack(PAIR, 1);
+            command_ack(PAIR, 1);
             if (frame->pair == ACTION_PAIR)
                 mode_pair();
             break;

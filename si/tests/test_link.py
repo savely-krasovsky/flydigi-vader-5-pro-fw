@@ -37,6 +37,14 @@ class LinkTests(unittest.TestCase):
         si.call("frame_stage", INPUT, 33)
         self.assertEqual(si.cpu.peek(TX, 33), bytes(range(32)) + b"\0")
 
+    def test_checksum_boundaries(self):
+        # Only the 29 bytes from command to the end of the payload contribute.
+        for index in range(32):
+            frame = bytearray([0xFF] * 32)
+            frame[index] = 17
+            self.si.cpu.poke(INPUT, bytes(frame))
+            self.assertEqual(self.si.call("frame_checksum", INPUT + 2), sum(frame[2:31]) & 0xFF)
+
     def test_identity(self):
         si = self.si
         si.model_record = bytes(range(32))
