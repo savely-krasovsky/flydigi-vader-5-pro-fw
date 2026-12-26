@@ -18,6 +18,7 @@ import diff_classic_sleep
 import diff_classic_start
 import diff_discovery
 import diff_inquiry
+import diff_link_control
 import diff_exchange
 import diff_charge
 import diff_context
@@ -110,6 +111,8 @@ def run(elf, application, *, sdk=False):
                     diff_baseband.compare_acl, diff_classic_clock.compare,
                     diff_classic_clock.compare_irq, diff_classic_clock.compare_supervision,
                     diff_classic_sleep.compare, diff_classic_start.compare, diff_controller_task.compare,
+                    diff_link_control.compare, diff_link_control.compare_requests,
+                    diff_link_control.compare_commands,
                     diff_inquiry.compare, diff_discovery.compare, diff_discovery.compare_reset,
                     diff_discovery.compare_scan, diff_discovery.compare_scan_pause, diff_discovery.compare_page,
                     diff_exchange.compare, diff_exchange.compare_receive, diff_exchange.compare_coexistence,

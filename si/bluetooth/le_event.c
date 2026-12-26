@@ -10,7 +10,7 @@ enum { ENCRYPTION_CHANGE = 8, KEY_REFRESH_COMPLETE = 48, READ_REMOTE_FEATURES = 
 
 enum { RESPONSE_TIMEOUT = 0x22 };
 
-static const char remote_feature_fields[] = "1Hc08";
+const char remote_feature_fields[] = "1Hc08";
 
 static unsigned procedure_status(const struct LeReceive *packet, LeResult result)
 {
