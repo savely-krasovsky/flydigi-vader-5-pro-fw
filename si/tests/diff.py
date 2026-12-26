@@ -89,6 +89,7 @@ import diff_storage
 import diff_tasks
 import diff_timers
 import diff_user_config
+import diff_user_task
 import diff_usb
 import diff_vfs
 import diff_vm
@@ -135,7 +136,7 @@ def run(elf, application, *, sdk=False):
                     diff_power_cycle.compare_settings, diff_charge.compare_start,
                     diff_clock.compare, diff_clock.compare_switch,
                     diff_adc.compare, diff_adc.compare_trim, diff_adc.compare_scan,
-                    diff_user_config.compare, diff_user_config.compare_boot,
+                    diff_user_config.compare, diff_user_config.compare_boot, diff_user_task.compare,
                     diff_application.compare, diff_application.compare_boot,
                     diff_dongle.compare, diff_dongle.compare_boot, diff_mapping.compare,
                     diff_reset.compare, diff_startup.compare, diff_boot.compare_flash,
