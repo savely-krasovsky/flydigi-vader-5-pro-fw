@@ -35,3 +35,34 @@ class RadioTests(unittest.TestCase):
         for queue in (USER, CONTROL):
             self.assertEqual(call("transmit_front", queue), 0)
         self.assertEqual(call("buffer_largest", EXCHANGE), 3000)
+
+    def test_link_manager(self):
+        connection, descriptor = 0x11394, LINK+1024
+        radio = self.radio
+        radio.write(connection+116, "I", LINK)
+        radio.write(connection+42, "B", 1)
+        radio.store(descriptor, b"eEvVMPSDGA11\0")
+        radio.call("lmp_request", connection, descriptor, 0, 1, 2, 3, 5, 0x0E, 0x13)
+        request = radio.call("transmit_front", CONTROL)
+        self.assertEqual(radio.read(request, "8B2H"), (4, 5, 2, 3, 5, 31, 3, 3, 2, 0))
+        self.assertEqual(radio.load(request+24, 2), b"\x0f\x13")
+        radio.call("transmit_release", request)
+        radio.store(descriptor, b"11\0")
+        radio.call("lmp_response", connection, descriptor, 6, 7)
+        reply = radio.call("transmit_front", CONTROL)
+        self.assertEqual(radio.load(reply+24, 2), b"\x06\x07")
+
+    def test_setup_and_detach_sent_once(self):
+        connection = 0x11394
+        radio = self.radio
+        radio.write(connection+116, "I", LINK)
+        for reason in (0x13, 0x16):
+            radio.call("lmp_setup_complete", connection)
+            radio.call("lmp_detach", connection, reason)
+        self.assertEqual(radio.read(connection+1, "B"), (0x13,))
+        self.assertFalse(radio.call("lmp_detach_idle"))
+        for expected in (b"\x62", b"\x0e\x13"):
+            packet = radio.call("transmit_front", CONTROL)
+            self.assertEqual(radio.load(packet+24, len(expected)), expected)
+            radio.call("transmit_release", packet)
+        self.assertEqual(radio.call("transmit_front", CONTROL), 0)
