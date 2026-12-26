@@ -69,6 +69,17 @@ def compare_bulk(elf, app):
         slots = pair.call("receive_capacity", 0x1E2AE5C, length, result=True)
         stride = (28 + length + 3) & ~3
         require(slots == (12288-44) // stride, "Empty receive pool capacity")
+    # A full RX pool rejects a second connection without charging its
+    # quota. The last free block includes the packet's own pool header.
+    payload = 12288 - 44 - 28 - 32
+    packet = pair.call("receive_alloc", 0x1E1DE40, 0, payload, result=True)
+    require(packet == POOL + 72, "Maximum receive packet")
+    require(pair.call("receive_alloc", 0x1E1DE40, 1, 1, result=True) == 0,
+            "Exhausted receive pool")
+    require(pair.factory.read(0x114CA, "h") == (0,), "Failed allocation charged to link")
+    pair.call("receive_release", 0x1E1DE0A, packet)
+    require(pair.call("receive_available", 0x1E1F6D0, 1, payload, result=True) == payload,
+            "Receive capacity restored")
     for kind, alloc, release in (("bt", 0x1E1C952, 0x1E1E05C), ("lmp", 0x1E1CD82, 0x1E1CD08)):
         for size in (0, 1, 10, 28, 272, 4096, 16384):
             data = pair.call(kind+"_malloc", alloc, size, result=True, budget=20000)

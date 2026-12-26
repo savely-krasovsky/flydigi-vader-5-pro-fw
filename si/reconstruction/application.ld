@@ -59,7 +59,7 @@ SECTIONS
         */bluetooth/*.o(.text .text.*)
         *.lto.o(.text.idle_start .text.idle_stop .text.idle_timeout)
         *.lto.o(.text.radio_* .text.classic_* .text.slot_* .text.lmp_* .text.ssp_*)
-        *.lto.o(.text.bulk_start .text.transmit_* .text.receive_* .text.bt_malloc .text.bt_free)
+        *.lto.o(.text.transmit_* .text.receive_*)
         *(.crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
     }
     .system 0x1e2b18c : AT(ADDR(.system)) {
