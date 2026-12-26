@@ -23,7 +23,7 @@ void le_dma_release(void *data)
 void le_queue_push(ListHead *queue, ListHead *entry)
 {
     critical_enter();
-    list_add_tail(entry, queue);
+    list_insert_tail(entry, queue);
     interrupt_unlock();
 }
 

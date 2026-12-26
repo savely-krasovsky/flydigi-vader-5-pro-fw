@@ -26,8 +26,8 @@ int le_meta_event(int subevent, const char *format, ...)
         for (;;) {
         }
     }
-    event[0] = LE_META;
     event[1] = length + 1;
+    event[0] = LE_META;
     event[2] = subevent;
     va_start(args, format);
     packet_encode(event + 3, format, args);
