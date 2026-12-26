@@ -148,8 +148,8 @@ bool radio_tx_empty(RadioLink *link)
     interrupt_lock();
     if (!link->test)
         radio_fill_tx(link);
-    bool empty = !link->tx[0] && !link->tx[1] && link->control.next == &link->control &&
-                 link->user.next == &link->user;
+    bool empty = !link->tx[0] && !link->tx[1] && radio_queue_empty(&link->control) &&
+                 radio_queue_empty(&link->user);
     interrupt_unlock();
     return empty;
 }

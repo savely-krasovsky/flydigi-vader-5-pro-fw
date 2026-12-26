@@ -38,7 +38,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    bluetooth/slots.o bluetooth/access_code.o bluetooth/audio_queue.o \
                    bluetooth/radio_fcc.o \
                    bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
-                   bluetooth/radio_rx.o bluetooth/radio_link.o bluetooth/classic_clock.o)
+                   bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/radio_link.o \
+                   bluetooth/classic_clock.o)
 LINK = $(BIN)lto-wrapper --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)

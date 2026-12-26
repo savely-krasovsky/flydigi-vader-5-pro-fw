@@ -25,19 +25,6 @@ void classic_request_sleep(uint32_t delay)
     power_request_sleep();
 }
 
-static uint32_t classic_sleep_timeout(void *context)
-{
-    ClassicPower *client = context;
-    uint32_t now = classic_clock();
-    if (!baseband.power.deadline)
-        return 0;
-    uint32_t deadline = client->deadline;
-    if (!classic_clock_ahead(deadline, now))
-        return 0;
-    /* Only the ordering test accounts for the native clock wrapping. */
-    return (deadline >= now ? deadline - now : now - deadline) * BT_SLOT_US;
-}
-
 static void classic_sleep_prepare(void *context)
 {
     (void)context;

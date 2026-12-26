@@ -36,6 +36,20 @@ static const uint16_t power_intervals[] = {10, 100, 1000, 5000};
 const int8_t gain_offset[] = {-9, -7, -5, -3, -1, 1,  3,  10, 12, 14, 16, 18, 20, 22, 24, 26, 28,
                               30, 32, 34, 34, 36, 38, 37, 39, 41, 43, 45, 47, 49, 50, 53, 55};
 
+volatile uint8_t classic_rx_resumed;
+
+/* The HCI header is embedded in the receive packet. Only the radio
+ * interrupt may restart a blocked receive slot after the host lets go. */
+void classic_release_acl(uint8_t *data)
+{
+    if (!data)
+        return;
+    interrupt_lock();
+    receive_release((ReceivePacket *)(data - offsetof(ReceivePacket, hci)));
+    interrupt_unlock();
+    classic_rx_resumed = 1;
+}
+
 void radio_block_rx(RadioLink *link)
 {
     link->rx_blocked = 1;

@@ -1,6 +1,7 @@
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/activity.h"
 #include "bluetooth/classic_clock.h"
+#include "bluetooth/radio_sleep.h"
 #include "bluetooth/slot_timer.h"
 #include "reconstruction/ram.h"
 
@@ -12,6 +13,19 @@ void radio_idle_set_deadline(uint32_t clock)
     interrupt_lock();
     controller.radio_idle_until = clock;
     interrupt_unlock();
+}
+
+uint32_t classic_sleep_timeout(void *context)
+{
+    ClassicPower *client = context;
+    uint32_t now = classic_clock();
+    if (!baseband.power.deadline)
+        return 0;
+    uint32_t deadline = client->deadline;
+    if (!classic_clock_ahead(deadline, now))
+        return 0;
+    /* Only the ordering test accounts for the native clock wrapping. */
+    return (deadline >= now ? deadline - now : now - deadline) * BT_SLOT_US;
 }
 
 static void idle_timeout(void *duration)
