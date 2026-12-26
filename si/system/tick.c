@@ -4,7 +4,7 @@
 #include "driver/power.h"
 #include "system/idle.h"
 #include "system/interrupt.h"
-#include "system/scheduler.h"
+#include "system/scheduler_port.h"
 
 enum { START = 1u, CLEAR = 1u << 6 };
 
@@ -19,7 +19,7 @@ static INTERRUPT void tick_irq(void)
     TICK_TIMER->control |= CLEAR;
     os_ticks++;
     if (scheduler_tick())
-        scheduler_yield();
+        PORT_YIELD();
 }
 
 void tick_stop(void)
@@ -37,27 +37,22 @@ void tick_restart(void)
 void tick_start(void)
 {
     interrupt_register(IRQ_TICK, 1, tick_irq);
-    unsigned rate = clock_rate("sys");
+    int rate = clock_rate("sys");
     TICK_TIMER->count = 0;
     TICK_TIMER->period = rate / TICKS_PER_SECOND - 1;
     TICK_TIMER->control = CLEAR | START;
 }
 
 volatile uint8_t tick_paused;
-typedef struct {
-    volatile uint32_t cycles;
-    uint32_t count;
-} SleepTimer;
-
-_Static_assert(sizeof(SleepTimer) == 8 && offsetof(SleepTimer, count) == 4, "sleep timer");
-static SleepTimer sleep_timer;
+volatile uint32_t sleep_cycles;
+static uint32_t paused_count;
 
 void tick_pause(void *context, uint32_t usec)
 {
     (void)context;
     (void)usec;
     tick_paused = 1;
-    sleep_timer.count = TICK_TIMER->count;
+    paused_count = TICK_TIMER->count;
     TICK_TIMER->control = CLEAR;
 }
 
@@ -71,11 +66,11 @@ void tick_resume(void *context, uint32_t usec)
         jiffies += elapsed;
         /* SI stores the remainder, then overwrites it using the full
          * duration. The 32-bit product wraps before the division. */
-        sleep_timer.cycles = usec % TICK_US;
-        sleep_timer.cycles = clock_rate("sys") * usec / SECOND_US;
+        sleep_cycles = usec % TICK_US;
+        sleep_cycles = clock_rate("sys") * usec / SECOND_US;
     }
     uint32_t period = clock_rate("sys") / TICKS_PER_SECOND - 1;
-    uint32_t count = sleep_timer.count + sleep_timer.cycles;
+    uint32_t count = paused_count + sleep_cycles;
     if (count <= period)
         TICK_TIMER->count = count;
     TICK_TIMER->period = period;
