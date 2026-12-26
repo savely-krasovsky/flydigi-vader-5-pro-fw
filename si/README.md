@@ -1102,8 +1102,13 @@ client name `"edr"`. The match report counts the four bytes only once.
 ### Low Energy
 
 The [LE advertiser](bluetooth/le_adv.c) handles HCI commands 0x2006 and
-0x2008 through 0x200a. All five defined modes feed the same [radio
-scheduler](bluetooth/le_adv_radio.c). Two transmit banks carry either
+0x2008 through 0x200a. The 15-byte HCI parameter record has no tail
+padding. [Address selection](bluetooth/le_adv_address.c) stores the kind
+before looking up the address. An unknown kind leaves the six address
+bytes alone. For directed advertisements the identity kinds 2 and 3
+also override the peer kind. [Scheduling](bluetooth/le_adv_schedule.c)
+passes a separate 32-byte snapshot of each payload to the controller.
+All five defined modes feed the same [radio scheduler](bluetooth/le_adv_radio.c). Two transmit banks carry either
 an advertisement and a scan response or two directed advertisements.
 [Tests](tests/diff_le_adv.py) follow high duty cycle directed advertising
 through the timer task, cancellation, slot release and LE Connection
