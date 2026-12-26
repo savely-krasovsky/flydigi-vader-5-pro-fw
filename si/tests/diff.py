@@ -15,6 +15,7 @@ import diff_p33
 import diff_sleep
 import diff_sleep_timer
 import diff_tasks
+import diff_timers
 from machine import reference
 
 
@@ -32,7 +33,7 @@ def run(elf, application):
                     diff_p33.compare, diff_idle.compare, diff_idle.compare_startup,
                     diff_sleep.compare, diff_sleep.compare_clients, diff_sleep_timer.compare,
                     diff_sleep_timer.compare_interrupts, diff_sleep.compare_peripherals,
-                    diff_flash.compare, diff_flash.compare_standby):
+                    diff_flash.compare, diff_flash.compare_standby, diff_timers.compare):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())

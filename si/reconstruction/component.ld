@@ -8,7 +8,8 @@ SECTIONS
     .data.charger_control 0x2934 : { *(.data.charger_control) }
     .data.main_version 0x2964 : { *(.data.main_version) }
     .data.jiffies 0x2968 : { *(.data.jiffies) }
-    .data.high_timers 0x2970 : { *(.data.high_timers) }
+    .data.high_ticks 0x296c : { *(.data.high_ticks) }
+    .data.timer_queues 0x2970 : { *(.data.timer_queues) }
     .data.board 0x299c : { *(.data.board) }
     .data.patterns 0x2db9 : { *(.data.patterns) }
     . = 0x40;
