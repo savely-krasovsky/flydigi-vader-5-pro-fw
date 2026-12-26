@@ -169,6 +169,15 @@ class LinkTests(unittest.TestCase):
             self.assertEqual(si.events, [])
         self.assertEqual(si.call("upload_append", 0, INPUT), 1)
 
+    def test_upload_status(self):
+        si = self.si
+        si.hook(si.symbols["upload_append"], lambda *_: status)
+        for command in (0x31, 0x33):
+            request = packet(command, bytes([7, 8, 1, 42]))
+            for status in (0, 1, 2, 3, 4, 0x102, 0x103):
+                index = 7 if status in (2, 3) else 0xFF
+                self.assertEqual(si.transfer(request), packet(command, bytes([index])))
+
     def test_upload_reply_fields(self):
         si = self.si
         for command, slot in [(0x31, 60), (0x33, 76)]:

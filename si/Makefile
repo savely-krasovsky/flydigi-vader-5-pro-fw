@@ -28,7 +28,8 @@ OUT ?= out
 # Optimize the IRQ gates, SPI, PLL handoff, task startup and queue primitives together.
 LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    driver/spi_route.o driver/spi_dma.o driver/pll.o \
-                   driver/buttons.o link/exchange.o \
+                   driver/buttons.o link/exchange.o link/command.o link/display.o \
+                   link/identity.o link/mode.o \
                    system/app_task.o storage/user_config.o system/list.o system/queue.o \
                    system/scheduler.o system/idle.o system/mailbox.o \
                    system/mutex.o system/task.o system/stack_frame.o \
@@ -57,12 +58,14 @@ MODULES := bluetooth/address_text bluetooth/classic_irq bluetooth/hid_input \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/slots bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/clock_divider \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
-           lighting/animation lighting/led_transfer link/frame \
+           lighting/animation lighting/led_transfer link/frame link/wireless \
            profile/mapping storage/config storage/update_events storage/vm_write \
            system/application system/heap_release \
            system/task_config system/timer_cancel usb/controller
 # Inline the repeated voice port and DMA register setup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
+# Specialize model access and wireless actions before linking the dispatcher.
+$(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 # Unroll the fixed register sequences in the board I/O drivers and input report.
 $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/rtc_gpio.o \
 $(OUT)/link/exchange.o: OPT := -O2

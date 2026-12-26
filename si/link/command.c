@@ -6,8 +6,8 @@
 #include "link/mode.h"
 #include "link/upload.h"
 #include "link/board.h"
-#include "driver/board_power.h"
-#include "reconstruction/ram.h"
+#include "link/pairing.h"
+#include <stdbool.h>
 
 void command_ack(Command command, uint8_t value)
 {
@@ -17,31 +17,11 @@ void command_ack(Command command, uint8_t value)
     frame_send(&reply);
 }
 
-static void mode_select(Group group, Action action)
+/* Use the command selected at dispatch. SI reloads the chunk index
+ * only after the completion callback has returned. */
+static bool accepted(UploadResult result)
 {
-    switch (group) {
-        case GROUP_SWITCH:
-        case GROUP_BLUETOOTH:
-        case GROUP_FLASHPLAY:
-            if (action == ACTION_CONNECT || action == ACTION_PAIR)
-                select_wireless(group, action == ACTION_CONNECT ? PENDING_CONNECT : PENDING_PAIR);
-            break;
-        case GROUP_SERVICE:
-            if (controller.flags & USB_HOST)
-                board_boot_service();
-            break;
-        case GROUP_WIRED:
-            if (controller.input_power)
-                controller.wired_requested = 1;
-            break;
-    }
-}
-
-static void upload(Command command, Upload *transfer, const Chunk *chunk)
-{
-    UploadResult result = upload_append(transfer, chunk);
-    /* The command comes from dispatch. SI reads the index after the callback. */
-    command_ack(command, result == UPLOAD_REJECTED ? REJECTED_INDEX : chunk->index);
+    return result == UPLOAD_MORE || result == UPLOAD_COMPLETE;
 }
 
 void command_receive(const Frame *frame, unsigned length)
@@ -70,13 +50,19 @@ void command_receive(const Frame *frame, unsigned length)
             exchange_receive(frame);
             break;
         case ANIMATION:
-            upload(ANIMATION, &board.animation, &frame->chunk);
+            if (accepted(upload_append(&board.animation, &frame->chunk)))
+                command_ack(ANIMATION, frame->chunk.index);
+            else
+                command_ack(ANIMATION, REJECTED_INDEX);
             break;
         case DISPLAY:
             display_receive(&frame->display);
             break;
         case COLORS:
-            upload(COLORS, &board.colors, &frame->chunk);
+            if (accepted(upload_append(&board.colors, &frame->chunk)))
+                command_ack(COLORS, frame->chunk.index);
+            else
+                command_ack(COLORS, REJECTED_INDEX);
             break;
     }
 }

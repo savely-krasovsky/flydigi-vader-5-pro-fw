@@ -3,7 +3,7 @@
 
 #include "base/wire.h"
 
-enum { SI_VERSION = 0x3605 };
+enum { SI_VERSION = 0x3605, MAIN_FALLBACK = 0x7121 };
 extern uint16_t main_version;
 
 uint8_t identity_model(void);
