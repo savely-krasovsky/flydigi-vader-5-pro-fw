@@ -28,6 +28,7 @@ class UsbCallbacks(UsbPair):
     """Compare function identities at pointer fields in a partial link."""
 
     callbacks = {
+        0x1E0033E: "hid_receive", 0x1E003D2: "hid_configure", 0x1E00B18: "mass_configure",
         0x1E004EE: "hid_setup", 0x1E00788: "hid_reset", 0x1E007A2: "hid_aux_setup",
         0x1E00A12: "hid_set_report", 0x1E00D74: "mass_setup", 0x1E00E14: "mass_reset",
         0x1E00E20: "mass_receive",

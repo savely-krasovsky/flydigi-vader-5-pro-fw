@@ -105,3 +105,4 @@ __heap_start = 0x11b8e;
 .bss.usb_tx 0x119f8 (NOLOAD) : { *(.bss.usb_tx) }
 .bss.mass_rx 0x11a80 (NOLOAD) : { *(.bss.mass_rx) }
 .bss.hid_rx 0x11b08 (NOLOAD) : { *(.bss.hid_rx) }
+.bss.usb_aux_tx 0x11b4c (NOLOAD) : { *(.bss.usb_aux_tx) }
