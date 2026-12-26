@@ -14,6 +14,10 @@ WINDOW = 0x1C0028
 def compare(elf, app):
     pair = setup(elf, app)
     pair.windows += ((POWER+60, 4),)
+    pair.call("radio_sniff_init", 0x1E21DCC)
+    require(pair.factory.read(STATE+8, "I") == (0x2990,), "Default window settings")
+    require(pair.factory.read(0x2990, "4HB") == (480, 160, 100, 140, 0), "Window sizes")
+    pair.windows += ((0x2990, 10),)
     other = LINKS+320
     for cpu in pair.both:
         cpu.write(STATE+8, "I", DATA)
