@@ -29,3 +29,39 @@ def compare(elf, app):
             require(pair.factory.io == pair.rebuilt.io, "Pin save order")
             require(not pair.rebuilt.regs[SFC] & 1, "Flash still enabled")
     return pair.results()
+
+
+def compare_standby(elf, app):
+    import itertools
+    from flash import CHARGER, DIVIDER, PLED, Standby
+    from sleep import PMU_CONTROL, POWER
+
+    pair = MemoryPair(elf, app, ((PINS, 8), (0x7310 + 400, 4), (POWER, 360)), Standby)
+    rng = random.Random(0xBEA)
+    for i, (mode, source, led, charge, shunt) in enumerate(
+            itertools.product((1, 3), (0, 1, 2), (0, 1), (0, 1), (0, 1))):
+        registers = {a: rng.randrange(256) for a in range(PORT_D, PORT_D + 28, 4)}
+        registers.update({DIVIDER: rng.getrandbits(32), PMU_CONTROL: (i % 4) * 64,
+                          ROUTE: (i % 4) << 16, PLED: led})
+        analog = {a: rng.randrange(256) for a in range(24)}
+        for device in pair.both:
+            device.regs.update(registers)
+            device.write(CHARGER, "B", charge)
+            device.write(POWER + 24, "B", mode)
+            device.write(POWER + 45, "B", 0)
+            device.write(POWER + 57, "B", i % 7)
+            device.write(POWER + 60, "B3xBB", source, shunt, i % 8)
+            device.oscillator_delay = 4
+            device.p33.regs.update(analog)
+            device.p33.regs[0x35] = 1
+            device.pmu_delay = 2
+        for name, address in (("regulator_suspend", 0x1E0DD5E), ("standby_enter", 0xBEA),
+                              ("regulator_resume", 0x1E0DE5C)):
+            pair.call(name, address)
+            left, right = pair.both
+            require(left.io == right.io, f"{name}: hardware access order, case {i}")
+            require(left.p33.regs == right.p33.regs, f"{name}: analog settings")
+            for device in pair.both:
+                device.io.clear()
+                device.p33.accesses.clear()
+    return pair.results()

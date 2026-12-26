@@ -41,3 +41,33 @@ class Flash(Peripherals):
                     require((pc & 0x1FFFFFF) < 0x30000, f"Fetch at {pc:#x} while flash is off")
                 active = self.changes.get(step, active)
         return self.record(trace) if self.tracing else n
+
+
+DIVIDER = 0x1E0008
+CLOCK = 0x1E000C
+TIMER0 = 0x1E0400
+PLED = 0x1E5200
+CHARGER = 0x2934
+
+
+class Standby(Flash):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.regs.update(dict.fromkeys((DIVIDER, CLOCK, TIMER0, TIMER0 + 4, TIMER0 + 8, PLED), 0))
+        self.oscillator_delay = 0
+        self.pmu_delay = 0
+
+    def mmio(self, address, width, write, value):
+        if address == TIMER0 and not write and self.regs[address] & 1:
+            if self.oscillator_delay:
+                self.oscillator_delay -= 1
+            else:
+                self.regs[address] |= 0x8000
+        return super().mmio(address, width, write, value)
+
+    def p33_access(self, op, address, value):
+        super().p33_access(op, address, value)
+        if op == 0x80 and address == 0x35 and self.pmu_delay:
+            self.pmu_delay -= 1
+            if not self.pmu_delay:
+                self.p33.regs[address] &= ~1
