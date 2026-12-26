@@ -855,6 +855,14 @@ are offsets from the programmed exchange base. The [exchange tests](tests/diff_e
 check frame ownership through release, frequency order, gain limits, and
 the slot mask the controller restores after an LE reservation.
 
+[Adaptive frequency hopping](bluetooth/afh.c) maps up to three active
+frames to hardware channel banks. The remapping table lists enabled even
+channels first, followed by odd channels. The mask registers retain the
+original bit order. [Tests](tests/diff_afh.py) compare register writes,
+sniff timing, clock rollover and the slot interrupt that installs the map.
+The [receiver](bluetooth/radio_sync.c) adjusts the slot offset when a
+packet moves across a slot boundary.
+
 The [Classic clock interrupt](bluetooth/classic_clock.c) checks link
 supervision before dispatching the eight hardware timers. The radio raises
 transmit power after 1,000 clock ticks without a packet. Sniff mode adds

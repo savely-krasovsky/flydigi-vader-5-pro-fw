@@ -1,0 +1,83 @@
+"""Check Classic piconet tracking and AFH maps on all three radio frames."""
+
+from itertools import product
+from random import Random
+
+from diff_classic_clock import CLOCK, SLOTS, fire
+from diff_discovery import DATA
+from diff_exchange import EXCHANGE, FRAMES, HOP
+from diff_sniff import FIRST, SECOND, LINKS, setup
+from machine import require
+
+MAP = DATA + 64
+WINDOW = 0x1C0028
+AFH = 0x1C0090
+
+
+def compare(elf, app):
+    pair = setup(elf, app)
+    rng = Random(0x1E2279C)
+    for slot in (2, 0, 1):
+        frame = FRAMES + 180*slot
+        for mask in [bytes(10), bytes([255])*9+b"\x7f", *[rng.randbytes(10) for _ in range(64)]]:
+            for cpu in pair.both:
+                cpu.store(MAP, mask)
+            pair.call("afh_apply", 0x1E2279C, frame, MAP, budget=10000)
+            index = pair.factory.load(HOP, 3).index(1 << slot)
+            bank = EXCHANGE+32+80*(index+1)
+            active = bytes(i for parity in range(2) for i in range(parity, 80, 2)
+                           if mask[i//8] & (1 << (i%8)))
+            require(pair.factory.load(bank, 80) == active.ljust(80, b"\0"), "Channel remapping order")
+            words = [pair.factory.regs[AFH+12*index+4*i].to_bytes(4, "little") for i in range(3)]
+            require(b"".join(words) == mask+bytes([0, len(active)]), "AFH mask and count")
+    for timing, active, offset in product((0, 2), (0, 1), (0, 14, 30)):
+        for cpu in pair.both:
+            cpu.write(FIRST+75, "B", 2)
+            cpu.write(FIRST+120, "I", DATA)
+            cpu.write(SECOND+124, "I", DATA if active else 0)
+            cpu.write(DATA+4, "BxHHH", timing, offset, 32, 5)
+        for instant in (0, 1, 8, 27, 32, 100, 0x7ffffff):
+            pair.call("afh_sniff_delay", 0x1E27AA2, LINKS, instant, result=True)
+    for cpu in pair.both:
+        cpu.write(LINKS+9, "B", 255)
+        cpu.write(FIRST+75, "B", 0)
+        cpu.write(FRAMES+48, "I", 0)
+    for now, instant in product((0, 1, 100, 0x4000000, 0x7fffffe),
+                                (0, 1, 2, 3, 32, 97, 100, 102, 105, 0x41eb004, 0x7ffffff)):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = now
+        pair.call("afh_schedule", 0x1E22948, LINKS, instant, 1, MAP, budget=15000)
+        index, = pair.factory.read(LINKS+9, "B")
+        if index != 255:
+            fire(pair, pair.factory.regs[SLOTS+4*(index+1)], 1 << index)
+            require(pair.factory.read(LINKS+9, "B") == (255,), "Release AFH timer")
+        pair.call("afh_schedule", 0x1E22948, LINKS, instant, 0, MAP)
+    return pair.results()
+
+
+def compare_sync(elf, app):
+    pair = setup(elf, app)
+    rng = Random(0x1E22688)
+    for previous, bit, wide, flags in product(
+            (-313, -1, 0, 299, 300, 324, 325, 624), (0, 67, 78, 79, 400, 500, 624, 1023),
+            (0, 1), (0, 4)):
+        frame = bytearray(rng.randbytes(180))
+        link = bytearray(rng.randbytes(92))
+        link[10] = rng.choice((1, 3))
+        link[12:15] = bytes([wide, 0, rng.choice((0, 0, 1))])
+        link[39] = flags
+        for cpu in pair.both:
+            cpu.store(FRAMES, frame)
+            cpu.store(LINKS, link)
+            cpu.write(LINKS+50, "h", previous)
+            cpu.write(FRAMES+58, "H", bit | (frame[59] & 224) << 8)
+            cpu.regs[WINDOW] = frame[10] if wide else 0
+        pair.call("radio_sync_rx", 0x1E22688, LINKS)
+    for phase, testing in product((0, 1), (0, 1)):
+        for cpu in pair.both:
+            cpu.write(FRAMES+48, "I", phase)
+            cpu.write(LINKS+276, "I", DATA if testing else 0)
+        pair.call("resume_connection", 0x1E25DEA, LINKS+200, result=True)
+        pair.call("pause_connection", 0x1E25E0C, LINKS+200, result=True)
+        pair.call("pause_connection", 0x1E25E0C, LINKS+200, result=True)
+    return pair.results()
