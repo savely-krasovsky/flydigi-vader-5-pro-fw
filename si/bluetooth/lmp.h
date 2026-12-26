@@ -28,12 +28,18 @@ typedef struct {
             uint32_t capability, oob, authentication;
         } io;
         struct {
+            uint32_t tx_bandwidth, rx_bandwidth;
+            uint16_t setting, max_latency, packet_types;
+            uint8_t retransmission_effort;
+        } voice;
+        struct {
             uint32_t maximum, minimum, attempts, timeout;
         } sniff;
     };
 } LmpRequest;
 
-_Static_assert(sizeof(LmpRequest) == 24 && offsetof(LmpRequest, pin.data) == 8,
+_Static_assert(sizeof(LmpRequest) == 24 && offsetof(LmpRequest, pin.data) == 8 &&
+                   offsetof(LmpRequest, voice.setting) == 12,
                "Link control request");
 
 typedef int (*LmpHandler)(LmpConnection *connection, ReceivePacket *packet,

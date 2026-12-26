@@ -26,7 +26,7 @@ classic_rx_irq = 0x1e2432a;
 radio_drain_rx = 0x1e229ea;
 radio_voice_tick = 0x1e2605a;
 lmp_master_pair = 0x1e2848a;
-lmp_slave = 0x1e1e152;
+lmp_slave_pair = 0x1e27af2;
 lmp_receive_public_key = 0x1e1cfaa;
 
 /* The optional SDK supplies these adapters in the full controller tests. */
