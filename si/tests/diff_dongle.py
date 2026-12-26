@@ -72,7 +72,8 @@ def compare_boot(elf, app):
     from collections import Counter
     from bus import DMA_HANDLER, DMA_IRQ, LED_SPI, PENDING, PORT_HANDLER, PORT_IRQ
     from diff_application import AppBoot, load_image
-    from diff_classic_start import ControllerPort, EXCHANGE
+    from diff_classic_start import EXCHANGE
+    from diff_discovery import DiscoveryPort
     from diff_le import EXCHANGE as LE_EXCHANGE
     from diff_radio_pll import RadioHardware
     from files import entry
@@ -80,21 +81,26 @@ def compare_boot(elf, app):
     from machine import IDLE, VECTORS
     from nor import VM_DATA
 
-    class Boot(AppBoot, RadioHardware, ControllerPort):
+    class Boot(AppBoot, RadioHardware, DiscoveryPort):
         def mmio(self, address, width, write, value):
             result = super().mmio(address, width, write, value)
             if write and address == LED_SPI+8:
                 self.regs[LED_SPI] |= PENDING
             return result
 
-        def launch(self):
+        def tick(self):
+            self.cpu.irq_line(3, 1)
+            self.run(1)
+            self.cpu.irq_line(3, 0)
+
+        def launch(self, mode, action):
             from bus import REGISTERS
             # Populate the emulated VM, leaving the complete record route
             # and the flash reads in the target. Zero radio trims have valid CRCs.
             lengths = ((21, 32), (104, 382), (125, 16), (122, 192), (126, 52), (116, 22),
                        (119, 88), (120, 4), (123, 24), (118, 54), (117, 2), (110, 6), (93, 20))
             records = {k: bytes((k+i) & 255 for i in range(n)) for k, n in lengths}
-            records.update({93: bytes(20), 110: bytes(6)})
+            records.update({93: bytes(20), 110: bytes(6), 121: bytes((0x53, mode, 0, action))})
             self.store(VM_DATA+4, b"".join(entry(k, data) for k, data in records.items()))
             self.start()
             c = self.cpu
@@ -108,9 +114,7 @@ def compare_boot(elf, app):
                 if self.resume(c.pc, 3000000, (target,), allow_idle=True) == target:
                     break
                 require(c.status == IDLE, "Expected idle before system tick")
-                c.irq_line(3, 1)
-                self.run(1)
-                c.irq_line(3, 0)
+                self.tick()
             require(c.pc == target and tick == 4, "Dispatch user task")
             current, = self.read(RUNNING, "I")
             require(self.load(current+8, 10) == b"user_main\0", "Running user task")
@@ -135,15 +139,69 @@ def compare_boot(elf, app):
             require(self.load(CONTROLLER+626, 6) == records[119][38:44], "Switch peer")
             require(self.read(CONTROLLER+3122, "B") == (1,), "Motion enabled")
 
-    a, b = Boot(app=app), Boot(elf=elf)
-    load_image(b, elf)
-    for cpu in (a, b):
-        cpu.launch()
-    for start, size in ((CONTROLLER, 372), (CONTROLLER+376, 5624), (0x2A35, 900),
-                        (0x493C, 1028), (0x4D40, 0x218), (0x4F74, 64), (0x6A0C, 64),
-                        (0x11694, 0x1E8), (0xE570, 8), (EXCHANGE, 5128), (LE_EXCHANGE, 0x2140)):
-        require(a.load(start, size) == b.load(start, size), f"Startup RAM at {start:#x}")
-    require(a.regs == b.regs and a.io == b.io and a.cycles == b.cycles, "Startup peripherals")
-    require(a.accesses == b.accesses and a.anchors == b.anchors, "Classic and LE radio state")
-    require(a.events == b.events and a.p33.accesses == b.p33.accesses, "Power and flash")
-    return Counter(dongle_boot=1), a.coverage()
+
+        def start_host(self, mode, action):
+            c = self.cpu
+            c.del_breakpoint(c.pc)
+            port = self.symbols.get("controller_receive", 0x1E181D8)
+            gamepad = self.symbols.get("gamepad_service", 0x1E084B8)
+            reply = self.symbols.get("transport_send", 0x1E17EA4)
+            c.add_breakpoint(port)
+            c.add_breakpoint(reply)
+            c.add_breakpoint(gamepad)
+            packets = []
+            ticks = 0
+            # Observe the packets in flight. Run both ends of H4, including
+            # the controller's command-complete events and mailbox dispatch.
+            for _ in range(64):
+                pc = self.resume(c.pc, 3000000, (port, reply, gamepad), allow_idle=True)
+                if pc == gamepad:
+                    break
+                if pc in (port, reply):
+                    kind, packet, length = c.r[:3]
+                    require(kind == (1 if pc == port else 4) and 2 <= length <= 258, "HCI transfer")
+                    packets.append((kind, self.load(packet, length)))
+                else:
+                    require(c.status == IDLE, "Expected idle during wireless startup")
+                    self.tick()
+                    ticks += 1
+            require(c.pc == gamepad and ticks == 4, "First input service during wireless startup")
+            current, = self.read(RUNNING, "I")
+            require(self.load(current+8, 10) == b"user_main\0", "Back to user task")
+            host, = self.read(CONTROLLER+508, "I")
+            # Switch reconnect waits before paging. Xbox pairing delays
+            # between scan configuration commands. Both are still on step 32.
+            waiting = (mode, action) in ((18, 3), (19, 1))
+            require(self.read(host+8, "BB") == ((1, 32) if waiting else (2, 36)), "Host state")
+            return packets
+
+    def check_startup(a, b):
+        # The SPI callback in the gap is checked by symbol on each CPU.
+        for start, size in ((CONTROLLER, 372), (CONTROLLER+376, 5624), (0x2A35, 900),
+                            (0x493C, 1028), (0x4D40, 0x218), (0x4F74, 64), (0x6A0C, 64),
+                            (0x11694, 0x1E8), (0xE570, 8), (EXCHANGE, 5128), (LE_EXCHANGE, 0x2140)):
+            require(a.load(start, size) == b.load(start, size), f"Startup RAM at {start:#x}")
+        require(a.regs == b.regs and a.io == b.io and a.cycles == b.cycles, "Startup peripherals")
+        require(a.accesses == b.accesses and a.anchors == b.anchors, "Classic and LE radio state")
+        require(a.events == b.events and a.p33.accesses == b.p33.accesses, "Power and flash")
+
+    counts, coverage = Counter(), set()
+    for mode, action in itertools.product((15, 18, 19, 20), (1, 3)):
+        a, b = Boot(app=app), Boot(elf=elf)
+        load_image(b, elf)
+        for cpu in (a, b):
+            cpu.launch(mode, action)
+        check_startup(a, b)
+        trace = a.start_host(mode, action)
+        require(trace == b.start_host(mode, action), f"Host initialization {mode}/{action}")
+        check_startup(a, b)
+        packets = [packet for kind, packet in trace if kind == 1]
+        require(len(trace) > len(packets) >= 16, "HCI commands and replies")
+        require(packets[0] == b"\x03\x0c\x00", "HCI Reset")
+        tail = {(19, 1): [0xC45], (19, 3): [0xC1A, 0x405]}.get((mode, action), [0xC1A])
+        require([int.from_bytes(packet[:2], "little") for packet in packets[16:]]
+                == ([] if mode == 20 else tail), "Mode-specific HCI commands")
+        require(a.read(CONTROLLER+92, "B") == (mode,), "Restored mode")
+        counts["dongle_boot"] += 1
+        coverage.update(a.coverage())
+    return counts, coverage
