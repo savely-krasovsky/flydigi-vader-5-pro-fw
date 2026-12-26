@@ -236,6 +236,23 @@ def compare_queues(elf, app):
         require(status == (3 if flags & 255 else 0 if tokens else 11), "Wait status")
         pair.call("semaphore_post", 0x1EF2, QUEUE)
 
+    # A locked semaphore defers wakeups in the queue write lock. Once
+    # full, further IRQ posts leave both counters alone.
+    for tokens, lock in itertools.product((0, 253, 254, 255), (0, 1, 126)):
+        for machine in pair.both:
+            seed_scheduler(machine)
+        pair.call("semaphore_create", 0x2424, QUEUE, tokens)
+        for machine in pair.both:
+            machine.write(QUEUE + 69, "B", lock)
+            machine.cpu.set_reg("icfg", 0x201)
+        for sent in (1, 2, 3):
+            pair.call("semaphore_post", 0x1EF2, QUEUE)
+            accepted = min(sent, 255 - tokens)
+            require(pair.factory.read(QUEUE + 56, "I") == (tokens + accepted,),
+                    "Locked semaphore count")
+            require(pair.factory.read(QUEUE + 69, "B") == (lock + accepted,),
+                    "Deferred semaphore wake count")
+
     # An interrupt may wake a higher-priority receiver while a task has
     # suspended scheduling. The IRQ only sets the caller's preemption flag.
     for suspended, notify in itertools.product((False, True), repeat=2):

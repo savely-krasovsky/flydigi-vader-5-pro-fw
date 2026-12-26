@@ -55,7 +55,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u 
        -u radio_rx_pointer -u receive_limit -u receive_capacity \
        -u sdfile_ops -u sd_path_component -u timer_user_cancel -u buffer_size -u buffer_shrink \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
-       -u usb_rx_status -u usb_send_status \
+       -u queue_send -u usb_rx_status -u usb_send_status \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra --plugin-opt=-pi32v2-enable-rep-memop \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
@@ -99,6 +99,8 @@ $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 # Unroll the fixed register sequences in the board I/O drivers and input report.
 $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/rtc_gpio.o \
 $(OUT)/driver/button_scan.o: OPT := -O2
+# BR23 permits ordinary helpers inside the RAM-resident send path.
+$(OUT)/system/queue.o: CFLAGS += -mllvm -inline-normal-into-special-section=true
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections

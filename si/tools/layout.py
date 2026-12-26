@@ -29,6 +29,7 @@ RAM_GROUPS = {
     ".text.list_remove": "os.tick",
     ".text.scheduler_wake": "os.queue_irq",
     ".text.timeout_start": "os.timeout",
+    ".text.queue_send": "os.queue_send",
     ".text.queue_unlock": "os.queue_receive",
     ".text.list_init": "os.queue_init",
     ".text.task_create": "os.task_init",
