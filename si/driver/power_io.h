@@ -1,7 +1,6 @@
 #ifndef SI_POWER_IO_H
 #define SI_POWER_IO_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -23,6 +22,5 @@ _Static_assert(sizeof(SavedPeripherals) == 148 && offsetof(SavedPeripherals, adc
 
 void power_io_save(void);
 void power_io_restore(void);
-void rc_timer_enable(bool enable);
 
 #endif

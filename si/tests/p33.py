@@ -41,6 +41,8 @@ class P33:
             return
         if operation == READ and address in (0x44, 0x4C) and not value:
             self.length = 6
+        elif operation == WRITE and address == 0x38:
+            self.length = 6
         elif operation == WRITE and address in (0x40, 0x48):
             self.length = 10
         address += len(self.frame) - 3
