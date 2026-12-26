@@ -834,9 +834,11 @@ transmit descriptors and restore the remaining link's receive quota.
 
 [Voice setup](bluetooth/voice.c) allocates two pairs of DMA buffers,
 programs packet types and lengths, and arms the first anchor. The
-[emulated timer](tests/diff_voice.py) reaches the periodic handler
-registration. The periodic data path is outside this test. Presence of
-these SDK routines does not establish a product audio feature.
+[emulated timer](tests/diff_voice.py) drives the [periodic handler](bluetooth/voice_packet.c)
+through the clock interrupt. Tests compare packet lengths, the receive
+status, CVSD and mSBC silence, alternating DMA banks, queue trimming and
+[retry scheduling](bluetooth/voice_schedule.c) with one and two links.
+Presence of these routines does not establish a product audio feature.
 
 [Radio test modes](bluetooth/radio_test.c) use four packet limit tables.
 The lookup falls back to the last entry of the selected group. The

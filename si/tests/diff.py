@@ -202,6 +202,7 @@ def run(elf, application, *, sdk=False):
                     diff_baseband.compare_acl, diff_classic_clock.compare,
                     diff_classic_clock.compare_irq, diff_classic_clock.compare_supervision,
                     diff_voice.compare, diff_voice.compare_links,
+                    diff_voice.compare_packets, diff_voice.compare_schedule,
                     diff_classic_sleep.compare, diff_classic_start.compare, diff_controller_task.compare,
                     diff_link_control.compare, diff_link_control.compare_requests,
                     diff_link_control.compare_commands,

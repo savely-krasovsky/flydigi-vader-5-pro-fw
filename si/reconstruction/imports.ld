@@ -17,7 +17,6 @@ controller = 0x7310;
 /* Unrecovered services. The test runner must account for each call. */
 classic_rx_irq = 0x1e2432a;
 radio_drain_rx = 0x1e229ea;
-radio_voice_tick = 0x1e2605a;
 lmp_master_pair = 0x1e2848a;
 lmp_slave_pair = 0x1e27af2;
 lmp_receive_public_key = 0x1e1cfaa;

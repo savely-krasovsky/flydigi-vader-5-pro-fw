@@ -55,6 +55,7 @@ void activity_remove(RadioActivity *activity);
 void activity_enable(RadioActivity *activity, bool enable);
 void activity_run(RadioActivity *activity);
 void activity_run_for(RadioActivity *activity, unsigned slots);
+void activity_run_others(RadioActivity *current, unsigned slots);
 void activity_close_all(void);
 void activity_restart(void);
 
