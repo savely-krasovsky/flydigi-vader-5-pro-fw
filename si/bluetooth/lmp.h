@@ -57,6 +57,9 @@ _Static_assert(sizeof(LmpConnection) == 144 && offsetof(LmpConnection, stage) ==
                    offsetof(LmpConnection, esco) == 124 && offsetof(LmpConnection, pairing) == 136,
                "Link manager connection");
 
+enum { DETACH_SENT = 1 << 3 };
+extern LmpConnection connections[BR_EDR_LINKS];
+
 void lmp_reset_connections(void);
 void lmp_event(const uint32_t *arguments);
 void lmp_command(const uint32_t *arguments);

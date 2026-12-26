@@ -9,6 +9,7 @@ uint32_t classic_bit_clock(void);
 bool classic_clock_ahead(uint32_t target, uint32_t now);
 int32_t classic_clock_elapsed(uint32_t start, uint32_t now);
 
+void classic_cancel_supervision(void);
 void classic_cancel_sleep(void);
 INTERRUPT void classic_clock_irq(void);
 

@@ -1,0 +1,77 @@
+#ifndef SI_DISCOVERY_H
+#define SI_DISCOVERY_H
+
+#include "bluetooth/baseband.h"
+
+typedef struct {
+    uint8_t address[6];
+    uint8_t parity[5];
+    uint8_t reserved[5];
+    uint32_t clock_offset;
+    uint32_t timing;
+} RadioPeer;
+
+typedef void (*PageCallback)(const uint8_t *address, int reason);
+
+struct Page {
+    uint8_t agc, lt_address, backup_address, state, substate, train, train_limit, random;
+    uint8_t address[6], parity[5], fhs[20];
+    uint16_t clock_offset;
+    uint32_t timeout, train_clock;
+    RadioActivity activity;
+    uint8_t repetition;
+    RadioPeer peer;
+    RadioFrame *frame;
+    PageCallback complete;
+};
+
+struct PageScan {
+    uint8_t state, substate, lt_address, backup_address, train, agc, random;
+    uint8_t count, index, address[2][6], parity[2][5], fhs[20];
+    uint8_t before_clock[5];
+    uint16_t clock_offset;
+    uint32_t last_clock;
+    RadioActivity activity;
+    RadioPeer peer;
+    uint32_t private_data;
+    RadioFrame *frame;
+};
+
+struct InquiryScan {
+    uint8_t state, substate, agc, train;
+    uint8_t fhs[20], eir[240];
+    uint32_t rx_clock, clock_offset;
+    RadioActivity activity;
+    RadioFrame *frame;
+};
+
+_Static_assert(sizeof(struct Page) == 116 && offsetof(struct Page, activity) == 52 &&
+                   offsetof(struct Page, peer) == 84 && offsetof(struct Page, frame) == 108 &&
+                   offsetof(struct Page, complete) == 112,
+               "Outgoing page");
+_Static_assert(sizeof(struct PageScan) == 124 && offsetof(struct PageScan, fhs) == 31 &&
+                   offsetof(struct PageScan, activity) == 64 &&
+                   offsetof(struct PageScan, frame) == 120,
+               "Page scan");
+_Static_assert(sizeof(struct InquiryScan) == 304 && offsetof(struct InquiryScan, eir) == 24 &&
+                   offsetof(struct InquiryScan, activity) == 272 &&
+                   offsetof(struct InquiryScan, frame) == 300,
+               "Inquiry scan");
+
+typedef struct {
+    uint8_t address[6], name_request, repetition;
+    uint32_t clock_offset, timer;
+} PageRequest;
+
+_Static_assert(sizeof(PageRequest) == 16 && offsetof(PageRequest, timer) == 12, "Page request");
+
+extern PageRequest page_request;
+void radio_release_address(uint8_t address);
+void radio_stop_page(bool release_address);
+void radio_stop_page_scan(void);
+void radio_stop_inquiry_scan(void);
+void radio_start_page(uint8_t repetition, uint32_t offset);
+void radio_start_page_scan(void);
+void radio_start_inquiry_scan(unsigned mode);
+
+#endif
