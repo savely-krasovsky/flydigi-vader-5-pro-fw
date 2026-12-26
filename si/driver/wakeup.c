@@ -1,4 +1,5 @@
 #include "driver/wakeup.h"
+#include "driver/wake_source.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
 #include "reconstruction/ram.h"
@@ -138,49 +139,6 @@ void wake_pins_configure(const WakeConfig *config)
         if (config->ports[i] && (wake_mask & (1u << i)))
             wake_pin_configure(i, config->ports[i]);
     RTC_CONTROL |= 1u << 4;
-}
-
-static uint8_t collect_sources(void)
-{
-    uint8_t source = p33_read(P3_WKUP_SRC);
-    uint8_t attributes = 0;
-    if (source & 2) {
-        uint8_t pending = p33_read(P3_WKUP_PND);
-        for (unsigned i = 0; i < 8; i++) {
-            if (pending & (1u << i)) {
-                p33_write(P3_WKUP_CPND, 1u << i);
-                attributes |= wake_pins[i].attributes;
-            }
-        }
-    }
-    if (source & 8) {
-        if (p33_read(P3_WKUP_SUB) & 1)
-            p33_update(P3_LVCMP_CON, 6, 1, 1);
-        if (p33_read(P3_WKUP_SUB) & 2)
-            p33_update(P3_LDO5V_CON, 6, 1, 1);
-        if (p33_read(P3_WKUP_SUB) & 4)
-            p33_update(P3_L5DEM_CON, 6, 1, 1);
-        if (controller.on_input_wake)
-            controller.on_input_wake();
-        attributes |= input_attributes;
-    }
-    if (source & 64) {
-        charger_update(P3_CHG_WKUP, 6, 1, 1);
-        charger_update(P3_CHG_WKUP, 1, 1, 0);
-        charger_update(P3_CHG_WKUP, 0, 1, 0);
-        if (controller.on_full_wake)
-            controller.on_full_wake();
-        attributes |= charge_attributes;
-    }
-    if (source & 128)
-        for (;;) {
-        }
-    return attributes;
-}
-
-uint8_t wake_sources(void)
-{
-    return collect_sources();
 }
 
 static INTERRUPT void wake_irq(void)

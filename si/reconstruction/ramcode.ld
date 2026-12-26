@@ -8,6 +8,7 @@
     */driver/sfc.o(.text .text.*)
     */driver/standby.o(.text .text.*)
     */driver/p33.o(.text .text.*)
+    *(.text.shutdown_power_off)
     *(.text.power_cancel_sleep)
     *(.text.fault_entry)
     *(.text.adc_timer_irq)
