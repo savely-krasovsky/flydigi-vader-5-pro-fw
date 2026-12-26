@@ -47,8 +47,9 @@ int tws_sbc_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *re
     return reply ? tws_sbc_build(link, reply, 0) : 0;
 }
 
-void tws_sbc_event(LmpConnection *link, int event)
+void tws_sbc_event(LmpConnection *link, int event, void *context)
 {
+    (void)context;
     (void)link;
     if ((event == 36 || event == 37) && sbc_state)
         sbc_state = 0;

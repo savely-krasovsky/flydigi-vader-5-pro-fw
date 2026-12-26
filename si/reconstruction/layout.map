@@ -1492,6 +1492,7 @@
 0x1e296ee   0x1e29708   .text.tws_keys_exchange               open
 0x1e29708   0x1e2972a   .text.tws_keys_event                  open
 0x1e2972a   0x1e2972c   .text.key_event                       exact
+0x1e2972c   0x1e29844   .rodata.tws_channels                  open
 0x1e29844   0x1e29874   .text.update_transform                open
 0x1e29874   0x1e29880   .rodata.devices                       exact
 0x1e29880   0x1e2988e   .text.device_control                  exact

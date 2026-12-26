@@ -73,8 +73,9 @@ int tws_call_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *r
     return 0;
 }
 
-void tws_call_event(LmpConnection *link, int event)
+void tws_call_event(LmpConnection *link, int event, void *context)
 {
+    (void)context;
     (void)link;
     if (event == TWS_RESET)
         tws_call_sequence = 0;
