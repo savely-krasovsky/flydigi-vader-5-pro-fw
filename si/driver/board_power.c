@@ -1,5 +1,7 @@
 #include "driver/board_power.h"
 #include "driver/br23.h"
+#include "driver/gpio.h"
+#include "driver/rtc_gpio.h"
 #include "driver/wakeup.h"
 #include "usb/device.h"
 
@@ -39,4 +41,46 @@ void board_sleep_exit(uint32_t usec)
     GPIO_A->direction &= ~PA6;
     GPIO_A->output |= PA6;
     usb_resume();
+}
+
+static void power_switches_low(void)
+{
+    for (unsigned pin = 8; pin <= 9; pin++) {
+        unsigned mask = 1u << pin;
+        GPIO_A->pulldown &= ~mask;
+        GPIO_A->pullup &= ~mask;
+        GPIO_A->output &= ~mask;
+        GPIO_A->direction &= ~mask;
+        GPIO_A->digital |= mask;
+    }
+}
+
+void board_power_off(void)
+{
+    rtc_pullup(0, false);
+    rtc_pulldown_disable(0);
+    rtc_digital(0, true);
+    rtc_trigger_low();
+    rtc_pullup(1, false);
+    rtc_pulldown_disable(1);
+    rtc_digital(1, false);
+    rtc_input(1);
+
+    isolate(GPIO_A);
+    /* PB2 is the only pin that retains its pull and input settings. */
+    GPIO_B->direction |= 0xfffb;
+    GPIO_B->pullup &= ~0xfffbu;
+    GPIO_B->pulldown &= ~0xfffbu;
+    GPIO_B->digital &= ~0xfffbu;
+    isolate(GPIO_C);
+
+    gpio_pullup(USB_DP, true);
+    gpio_pulldown(USB_DP, false);
+    gpio_input(USB_DP);
+    gpio_digital(USB_DP, true);
+    gpio_pullup(USB_DM, false);
+    gpio_pulldown(USB_DM, false);
+    gpio_input(USB_DM);
+    gpio_digital(USB_DM, true);
+    power_switches_low();
 }
