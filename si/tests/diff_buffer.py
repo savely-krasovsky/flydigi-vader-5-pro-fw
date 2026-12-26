@@ -93,3 +93,53 @@ def compare_bulk(elf, app):
         for ptr in packets:
             pair.call("receive_release", 0x1E1DE0A, ptr)
     return pair.results()
+
+
+def compare_packets(elf, app):
+    """Compare guards, the queue, free extents and their unused tail bytes."""
+    start = 0xE5AC
+    pair = KernelPair(elf, app, ((start-16, 2080),))
+    rng = random.Random(0x1E0ED9E)
+    for size in (96, 128, 256, 512, 1024, 2048):
+        for offset in range(4):
+            contents = rng.randbytes(2080)
+            for machine in pair.both:
+                machine.store(start-16, contents)
+            pool = pair.call("packet_pool_init", 0x1E0ED9E, start+offset, size, result=True)
+            require(pool % 4 == 0, "Packet pool alignment")
+            live, pending = [], []
+            pair.call("packet_release", 0x1E0E4FE, 0)
+            for _ in range(100):
+                action = rng.randrange(10)
+                if action < 4 or not live:
+                    length = rng.choice((0, 1, 2, 3, 9, 16, 24, 36, 68, 127, 256, 512, size))
+                    block = pair.call("packet_alloc", 0x1E0E44C, pool, length, result=True)
+                    if block:
+                        live.append(block)
+                        data = rng.randbytes(length)
+                        for machine in pair.both:
+                            if length:
+                                machine.store(block, data)
+                elif action < 6:
+                    packet = rng.choice(live)
+                    pair.call("packet_push", 0x1E0E878, packet)
+                    if packet not in pending:
+                        pending.append(packet)
+                elif action == 6:
+                    pair.call("packet_pop", 0x1E0E8DE, pool, result=True)
+                elif action < 9:
+                    packet = live.pop(rng.randrange(len(live)))
+                    pair.call("packet_release", 0x1E0E4FE, packet)
+                    if packet in pending:
+                        pending.remove(packet)
+                else:
+                    pair.call("packet_pool_clear", 0x1E0EF0C, pool)
+                    live = [p for p in live if p not in pending]
+                    pending.clear()
+                empty = pair.call("packet_pool_empty", 0x1E0EA96, pool, result=True)
+                require(bool(empty) == (not pending), "Controller queue state")
+            for packet in live:
+                pair.call("packet_release", 0x1E0E4FE, packet)
+            capacity = size - (pool - start - offset) - 36
+            require(pair.factory.read(pool+28, "H") == (capacity,), "Packet coalescing")
+    return pair.results()

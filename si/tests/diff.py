@@ -61,7 +61,8 @@ def run(elf, application, *, sdk=False):
                     diff_storage.compare_config, diff_nor.compare, diff_nor.compare_cache,
                     diff_nor.compare_port, diff_nor.compare_program, diff_vm.compare,
                     diff_vm.compare_writes, diff_vm.compare_bus, diff_bluetooth.compare,
-                    diff_buffer.compare, diff_buffer.compare_bulk, diff_bluetooth.compare_format,
+                    diff_buffer.compare, diff_buffer.compare_bulk, diff_buffer.compare_packets,
+                    diff_bluetooth.compare_format,
                     diff_baseband.compare, diff_baseband.compare_lmp, diff_hci.compare)
     if sdk:
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic)
