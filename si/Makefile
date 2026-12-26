@@ -37,9 +37,10 @@ OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(SDK_REPLACED),$(SOURCES))) $
 # modules still have independently placed functions in the partial link.
 MODULES := bluetooth/hid_input bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_watchdog \
            bluetooth/le_window bluetooth/lmp_encryption_timer bluetooth/lmp_name \
-           bluetooth/lmp_role_result bluetooth/scan_retry bluetooth/slots bluetooth/tws_call bluetooth/tws_keys bluetooth/tws_sbc \
+           bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/scan_retry bluetooth/scan_stop \
+           bluetooth/slots bluetooth/tws_call bluetooth/tws_keys bluetooth/tws_sbc \
            driver/wake_source lighting/animation profile/mapping storage/update_events \
-           storage/vm_write system/task_config usb/controller
+           storage/vm_write system/task_config system/timer_cancel usb/controller
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)

@@ -114,7 +114,7 @@ static void release_services(LmpConnection *connection)
     }
     lmp_cipher_close(connection);
     if (connection->encryption_timer) {
-        timer_cancel(connection->encryption_timer);
+        timer_cancel_once(connection->encryption_timer);
         connection->encryption_timer = 0;
     }
     if (connection->timer) {

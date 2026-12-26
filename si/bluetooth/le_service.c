@@ -39,7 +39,7 @@ void le_timer_bind(unsigned timer, void *argument)
 
 void le_timer_cancel(unsigned timer)
 {
-    timer_cancel(timer);
+    timer_cancel_once(timer);
 }
 
 void le_count_sent(volatile unsigned *count)
