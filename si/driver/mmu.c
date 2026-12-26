@@ -1,6 +1,6 @@
 #include "driver/mmu.h"
 #include "driver/br23.h"
-#include "driver/p33.h"
+#include "system/fault.h"
 #include <string.h>
 
 enum {
@@ -65,7 +65,7 @@ void mmu_init(void)
     uintptr_t start = (uintptr_t)__heap_start;
     uintptr_t after_table = TABLE_BASE + TABLE_SIZE;
     if ((VECTOR_BASE - start) / PAGE_SIZE > PAGE_COUNT)
-        p33_reset();
+        memory_layout_fault();
     memset(&page_pool, 0, sizeof page_pool);
     add_extent(start, VECTOR_BASE);
     add_extent(after_table, RAM_LIMIT);
@@ -116,10 +116,10 @@ static void release(uint16_t entry)
 {
     unsigned page = entry & PAGE_MASK;
     if (page_pool.available[page / GROUP] & (1u << (page % GROUP)))
-        p33_reset();
+        page_release_fault();
     mark_free(page);
     if (!page_pool.used)
-        p33_reset();
+        page_release_fault();
     page_pool.used--;
 }
 
@@ -144,7 +144,7 @@ static int has_space(unsigned pages)
         return 0;
     if (pages <= (unsigned)page_pool.capacity - page_pool.used)
         return 1;
-    p33_reset();
+    page_map_fault();
     return 0;
 }
 
@@ -156,7 +156,7 @@ uintptr_t mmu_map(uintptr_t base, unsigned size)
     uint16_t *entry = entries(base);
     while (count--) {
         if (*entry & VALID)
-            p33_reset();
+            page_map_fault();
         MMU->control |= TABLE_WRITE;
         uint16_t page = acquire();
         *entry = (*entry & ~(VALID | PAGE_MASK)) | VALID | (page & PAGE_MASK);

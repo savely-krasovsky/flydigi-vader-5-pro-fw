@@ -497,6 +497,13 @@ extents. The comparison covers the startup phase that initializes the
 table, a complete allocation and release, and moves between virtual
 stack ranges. It checks the two levels of the page bitmap, each table
 entry and ordered writes to the BR23 MMU registers.
+The [memory failure handlers](system/fault.c) distinguish an invalid page
+layout, mapping and release failures, allocation failures and stack guard
+violations. The [fault tests](tests/diff_memory.py) check which handler ran
+and compare all P33 writes through the first reset request. They enter the
+layout and guard hooks directly. The other cases exercise page exhaustion,
+a duplicate mapping, inconsistent page ownership or stack exhaustion.
+
 [Task stacks](system/stack.c) reserve virtual space in a 480-page arena.
 Only the top page is initially backed. A switch retains the live frames
 and transfers the unused pages below the outgoing stack pointer. Tests
