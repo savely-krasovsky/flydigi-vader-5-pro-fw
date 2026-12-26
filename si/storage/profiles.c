@@ -113,5 +113,5 @@ void profiles_restore(void)
     }
     records_read(RECORD_INPUT_OPTIONS, controller.saved_options, sizeof controller.saved_options);
     controller.stick_warmup = 0;
-    controller.input_enabled = 1;
+    controller.indicator_mask = 1;
 }

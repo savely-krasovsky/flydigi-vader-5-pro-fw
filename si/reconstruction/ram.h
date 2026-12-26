@@ -18,6 +18,7 @@
 #include "input/stick.h"
 #include "lighting/animation.h"
 #include "link/bus.h"
+#include "link/dongle.h"
 #include "link/frame.h"
 #include "storage/profiles.h"
 #include "storage/records.h"
@@ -37,19 +38,18 @@ typedef struct {
     uint8_t lt, rt;
     uint8_t stick_warmup, sticks_calibrated;
     uint8_t stick_index, stick_bytes[STICK_AXES];
-    uint8_t before_option[6];
+    uint8_t battery_samples, battery_level, before_option[4];
     uint8_t startup_option;
     Rumble rumble;
     uint8_t alternate_peer, peer_option, profile_mask;
     uint8_t before_variant[2];
     uint8_t wake_variant;
-    uint8_t before_input[3];
-    uint8_t input_enabled;
+    uint8_t report_enabled, mode_hold, report_delay, indicator_mask;
     uint8_t before_feedback[7];
     uint8_t motors[MOTOR_COUNT];
     uint8_t reserved;
     uint8_t wireless_selected;
-    uint8_t before_adc[3];
+    uint8_t before_name[2], name_size;
     uint8_t adc_slot, weak_level;
     uint8_t charger_control1, charger_control2, charger_wakeup;
     uint8_t input_state;
@@ -61,17 +61,18 @@ typedef struct {
     uint8_t connection_handle;
     uint8_t signal_id, control_state, interrupt_state;
     uint8_t mode;
-    uint8_t before_request[4];
+    uint8_t before_request[3], usb_suspended;
     uint8_t mode_request;
-    uint8_t before_rumble_level[32];
+    uint8_t before_peer_state, peer_state, before_period[7], indicator_period;
+    uint8_t before_usb_phase[12], usb_phase, before_rumble_level[9];
     uint8_t rumble_level;
     uint8_t before_tick[3];
     uint16_t animation_tick;
     uint8_t before_motion[4];
     MotionReading motion;
-    uint8_t before_wake_delay[2];
+    uint16_t mode_delay;
     uint16_t wake_delay;
-    uint8_t before_options[2];
+    uint16_t connect_delay;
     uint8_t saved_options[2];
     uint8_t before_adc_result[2];
     volatile uint16_t adc_result;
@@ -100,11 +101,11 @@ typedef struct {
     uint8_t before_latches[12];
     MotorLatch motor[MOTOR_COUNT];
     uint8_t rumble_override;
-    uint8_t before_flags[15];
+    uint8_t before_dirty[11], profile_dirty, before_flags[3];
     uint32_t flags;
-    uint8_t before_charge_status[4];
+    uint32_t report_flags;
     uint32_t charge_status;
-    uint8_t before_connection[8];
+    uint8_t link_pending, before_report[3], report_pending, before_connection[3];
     uint8_t input_power;
     uint8_t before_mode_flags[11];
     uint32_t mode_flags;
@@ -124,12 +125,12 @@ typedef struct {
     UsbWorkspace *usb;
     uint32_t radio_idle_until;
     PacketPool *le_rx, *le_tx;
-    uint8_t before_disconnect[12];
+    uint8_t before_reconnect[8], reconnect, before_disconnect[3];
     uint8_t disconnect_pending;
     uint8_t before_hid[3];
     uint8_t hid_ready;
     uint32_t acl_completed, acl_sent;
-    uint8_t before_wired[40];
+    uint8_t before_host_enabled[8], host_enabled, before_wired[31];
     uint8_t wired_requested;
     uint8_t before_pending[3];
     uint32_t pending_mode;
@@ -140,7 +141,7 @@ typedef struct {
     uint8_t charge_active;
     uint8_t before_switch_usb[3];
     uint8_t switch_usb;
-    uint8_t before_rc[19];
+    uint8_t before_report_mode[11], report_mode, before_indicator[3], indicator_mode, before_rc[3];
     uint8_t rc_enabled;
     uint8_t before_rc_source[3];
     uint8_t rc_source;
@@ -151,7 +152,7 @@ typedef struct {
     uint8_t before_history[14];
     MotionHistory history;
     uint8_t test_address[6];
-    uint8_t before_peer[6];
+    uint8_t board_address[6];
     uint8_t peer_address[6];
     uint8_t le_address[6];
     uint8_t remote_address[6], local_address[6];
@@ -159,7 +160,8 @@ typedef struct {
     StickCalibration sticks;
     uint8_t serial[SERIAL_SIZE];
     SwitchColors colors;
-    uint8_t before_config[48];
+    uint8_t before_product[32];
+    ProductInfo product;
     const ChargerConfig *charger;
     uint8_t charger_online, charger_ready;
     uint32_t input_timer, full_timer;
@@ -184,7 +186,8 @@ typedef struct {
     uint8_t flash_ready;
     FlashState flash;
     FlashplayProfile flashplay;
-    uint8_t before_user_calibration[380];
+    AdvertisedName advertisement;
+    uint8_t before_user_calibration[359];
     SwitchUser switch_user;
     AdcScan adc_scan;
     Playback playback;
@@ -340,7 +343,7 @@ _Static_assert(offsetof(Controller, radio_idle_until) == 416 &&
                "Classic idle activity");
 _Static_assert(offsetof(Controller, alternate_peer) == 41 &&
                    offsetof(Controller, profile_mask) == 43 &&
-                   offsetof(Controller, input_enabled) == 50 &&
+                   offsetof(Controller, indicator_mask) == 50 &&
                    offsetof(Controller, saved_options) == 156,
                "profile selection");
 _Static_assert(offsetof(Controller, stick_warmup) == 14 && offsetof(Controller, axes) == 650 &&
@@ -359,6 +362,19 @@ _Static_assert(offsetof(Controller, signal_id) == 89 && offsetof(Controller, cha
                    offsetof(Controller, acl_completed) == 448 &&
                    offsetof(Controller, acl_sent) == 452,
                "host channel state");
+_Static_assert(offsetof(Controller, name_size) == 64 &&
+                   offsetof(Controller, board_address) == 620 &&
+                   offsetof(Controller, local_address) == 644 &&
+                   offsetof(Controller, product) == 740 &&
+                   offsetof(Controller, advertisement) == 1376,
+               "board identity");
+_Static_assert(
+    offsetof(Controller, battery_level) == 22 && offsetof(Controller, peer_state) == 99 &&
+        offsetof(Controller, indicator_period) == 107 && offsetof(Controller, usb_phase) == 120 &&
+        offsetof(Controller, profile_dirty) == 324 && offsetof(Controller, report_flags) == 332 &&
+        offsetof(Controller, reconnect) == 436 && offsetof(Controller, host_enabled) == 464 &&
+        offsetof(Controller, report_mode) == 532 && offsetof(Controller, indicator_mode) == 536,
+    "dongle startup");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,
