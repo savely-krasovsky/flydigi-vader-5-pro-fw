@@ -45,9 +45,15 @@ def setup(elf, app):
 
 def compare(elf, app):
     pair = setup(elf, app)
+    # Type zero has no payload entry. Each group falls back to its last
+    # entry, and unknown groups use the basic voice table.
+    fallback = {0: (339, 15), 2: (1021, 15), 3: (540, 13)}
     for group, kind in product((0, 1, 2, 3, 4, 15, 255), range(16)):
         limit = pair.call("radio_packet_limit", 0x1E2388E, kind, group, result=True)
         require(pair.factory.load(limit, 4) == pair.rebuilt.load(limit, 4), "Packet length and type")
+        if kind == 0:
+            require(pair.factory.read(limit, "HH") == fallback.get(group, (180, 13)),
+                    "DUT packet fallback")
     for offset in range(79):
         channel = pair.call("radio_test_channel", 0x1E2387E, offset, result=True)
         require(channel == offset//2 + 40*(offset % 2), "Synthesizer channel")
