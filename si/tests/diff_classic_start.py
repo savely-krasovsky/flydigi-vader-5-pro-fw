@@ -26,6 +26,8 @@ class ControllerPort(SleepPort, Storage):
         require(width == 4, "Controller initialization register width")
         if write:
             self.regs[address] = value
+        elif address == BASE and self.reads.get(BASE):
+            value = self.reads[BASE].pop(0)
         else:
             value = self.regs[address]
         self.accesses.append((address, write, value))
@@ -78,4 +80,12 @@ def compare(elf, app):
     for cpu in pair.both:
         cpu.interrupt(28)
     pair.check("First Classic clock interrupt")
+    # Each bank samples the live exchange base, high half before low.
+    for cpu in pair.both:
+        cpu.reads[BASE] = [EXCHANGE+i*4 for i in range(8)]
+    pair.call("radio_voice_buffers", 0x1E23012)
+    require(not pair.factory.reads[BASE], "Incomplete DMA address sampling")
+    for i, offset in enumerate((64, 60, 16, 12)):
+        high = 5004 - 8*i
+        require(pair.factory.regs[VOICE+offset] == (high << 16 | (high-4)), "Idle DMA bank order")
     return pair.results()
