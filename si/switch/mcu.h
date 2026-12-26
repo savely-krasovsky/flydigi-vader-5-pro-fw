@@ -17,7 +17,7 @@ enum {
 };
 
 typedef struct {
-    uint8_t command, poll_count, before_request, request, status_count, write_delay;
+    uint8_t command, poll_count, request_ticks, request, status_count, write_delay;
     uint8_t block, phase;
     uint8_t write_page, write_size, write_section, write_offset;
 } NfcTransfer;

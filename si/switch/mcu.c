@@ -1,4 +1,5 @@
 #include "switch/mcu.h"
+#include "switch/request.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 
@@ -102,4 +103,10 @@ void switch_mcu_response(void)
             }
             break;
     }
+}
+
+void switch_end_write(void)
+{
+    controller.report_flags &= ~NFC_WRITE_ACTIVE;
+    controller.report_flags &= ~NFC_WRITE_COMPLETE;
 }

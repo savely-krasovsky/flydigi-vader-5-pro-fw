@@ -55,7 +55,7 @@ typedef struct {
     uint8_t indicator_time, charge_samples, charge_level;
     uint8_t indicator_ticks, indicator_reverse, service_divider, skip_feedback;
     uint8_t motors[MOTOR_COUNT];
-    uint8_t reserved;
+    uint8_t mcu_length;
     uint8_t wireless_selected;
     uint8_t connect_enabled, switch_divider, name_size;
     uint8_t adc_slot, weak_level;
@@ -126,7 +126,8 @@ typedef struct {
     uint8_t rumble_override;
     uint8_t before_dirty[11], profile_dirty, before_flags[3];
     uint32_t flags;
-    uint32_t report_flags;
+    /* Shared by the USB, Bluetooth host and gamepad workers. */
+    volatile uint32_t report_flags;
     uint32_t charge_status;
     uint8_t link_pending, before_report[3], report_pending, before_connection[3];
     uint8_t input_power;
@@ -236,7 +237,8 @@ typedef struct {
     Mutex app_lock;
     Semaphore timer_ready;
     ClassicPeer peers[PROFILE_COUNT];
-    uint8_t before_mailbox[200];
+    uint8_t before_mailbox[100];
+    uint8_t mcu_mailbox[100];
     uint8_t hid_mailbox[2][USB_PACKET_SIZE];
     uint16_t adc_samples[ADC_CHANNELS][ADC_SAMPLES];
     MappingState mapping;
@@ -489,6 +491,8 @@ _Static_assert(offsetof(Controller, le_idle) == 132 && offsetof(Controller, att_
                "Flashplay transport");
 _Static_assert(offsetof(Controller, hid_ready_mask) == 0 && offsetof(Controller, hid_bank) == 1 &&
                    offsetof(Controller, hid_output) == 1436 &&
+                   offsetof(Controller, mcu_length) == 60 &&
+                   offsetof(Controller, mcu_mailbox) == 2632 &&
                    offsetof(Controller, hid_mailbox) == 2732,
                "USB output banks");
 _Static_assert(offsetof(Controller, hat) == 11 && offsetof(Controller, report_previous) == 1500 &&

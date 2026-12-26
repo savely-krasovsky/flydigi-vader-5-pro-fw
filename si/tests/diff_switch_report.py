@@ -100,3 +100,51 @@ def compare_mcu(elf, app):
     require(first[67:] + second[7:302] == data[6172:], "Complete synthetic 135-page tag")
     require(response()[7] == 4, "Read complete")
     return pair.results()
+
+
+def compare_requests(elf, app):
+    from machine import RETURN
+
+    pair = UsbPair(elf, app, ((CONTROLLER, 6712), (0x28000, 0x3f00)), Reports)
+    for cpu in pair.both:
+        cpu.start_stacks()
+    pair.factory.hook(0x1E08B0A, lambda *_: pair.factory.cpu.set_reg("rets", RETURN))
+    rng = Random(0x1E08A5E)
+
+    def tick(flags, packet):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+332, "I", flags)
+            cpu.write(CONTROLLER+60, "B", len(packet))
+            cpu.store(CONTROLLER+2632, packet)
+        pair.factory.cpu.set_reg(9, CONTROLLER)
+        pair.call("switch_requests", 0x1E08A5E, budget=60000)
+
+    for cmd, operation, flags, mode in product((*range(10), 255), (0, 1, 2),
+                                               (1, 2, 8, 0x80, 0x90, 0xbf), (0, 1, 4)):
+        state = bytearray(rng.randbytes(6712))
+        state[108:120] = bytes((8, 2, 255, 1, 3, 0, 0, 0, 12, 10, 1, 0))
+        state[127] = mode
+        state[312], state[520], state[532] = 0, 0, int(bool(mode))
+        packet = bytearray(rng.randbytes(65))
+        packet[19:22] = bytes((operation, cmd, 1))
+        packet[24], packet[27] = 32, 1
+        packet[46:49] = bytes((3, 10, 12))
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, state)
+        tick(flags, packet)
+        if flags & 128 and operation == 2 and cmd == 8:
+            require(pair.factory.load(CONTROLLER+6172+40, 8) == packet[49:57], "First write fragment")
+            packet[21], packet[24] = 2, 12
+            packet[29:31] = bytes((24, 6))
+            tick(0x90, packet)
+            require(pair.factory.load(CONTROLLER+6172+48, 4) == packet[25:29], "First section tail")
+            require(pair.factory.load(CONTROLLER+6172+96, 6) == packet[31:37], "Next section")
+    packet = bytearray(65)
+    packet[19:22] = bytes((2, 8, 1))
+    packet[24] = 32
+    packet[46:57] = bytes((3, 8, 4, 1, 20, 8, 4, 5, 6, 7, 8))
+    tick(0x90, packet)
+    tag = CONTROLLER + 6172
+    require(pair.factory.load(tag+32, 4) == packet[49:53], "First section includes its trailing header")
+    require(pair.factory.load(tag+84, 4) == packet[53:57], "Initial fragment retains its offset")
+    return pair.results()
