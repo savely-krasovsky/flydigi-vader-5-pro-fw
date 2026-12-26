@@ -7,6 +7,7 @@
 #include "driver/wakeup.h"
 #include "reconstruction/ram.h"
 #include "system/interrupt.h"
+#include "system/trace.h"
 
 uint8_t collect_sources(void)
 {
@@ -40,9 +41,11 @@ uint8_t collect_sources(void)
             controller.on_full_wake();
         attributes |= charge_attributes;
     }
-    if (source & 128)
+    if (source & 128) {
+        trace_context();
         for (;;) {
         }
+    }
     return attributes;
 }
 

@@ -2,6 +2,7 @@
 #include "system/fault.h"
 #include "driver/mmu.h"
 #include "system/interrupt.h"
+#include "system/trace.h"
 #include "system/stack.h"
 #include <string.h>
 
@@ -151,6 +152,7 @@ void heap_release(void *allocation)
 
 void *heap_zero(size_t bytes)
 {
+    trace_caller();
     void *allocation = heap_allocate(bytes);
     if (allocation)
         memset(allocation, 0, bytes);
@@ -159,6 +161,7 @@ void *heap_zero(size_t bytes)
 
 void *malloc(size_t bytes)
 {
+    trace_caller();
     return heap_allocate(bytes);
 }
 

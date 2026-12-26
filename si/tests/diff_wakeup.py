@@ -5,7 +5,7 @@ import random
 
 from board import CONTROLLER
 from diff_memory import MemoryPair
-from machine import require
+from machine import OK, RETURN, require
 from timers import TIMER_RAM
 from wakeup import IRQ, PIN_TABLE, RTC, Wakeup
 
@@ -52,4 +52,17 @@ def compare(elf, app):
             device.p33.regs[0xA8] = source & 0x4A
             device.interrupt(IRQ, budget=10000)
         pair.check("RTC IRQ")
+    # Wake source bit seven halts after taking a diagnostic snapshot.
+    # Run beyond the register reads and check a self-branch in both images.
+    for device in pair.both:
+        device.p33.regs[0xA8] = 0x80
+        core = device.cpu
+        core.pc = device.symbols.get("wake_sources", 0x1E0B38C)
+        core.set_reg("sp", device.call_stack)
+        core.set_reg("rets", RETURN)
+        require(device.run(1024) == 1024 and core.status == OK, "Wake diagnostic")
+        spin = core.pc
+        require(spin != RETURN and core.step() == 1 and core.pc == spin, "Wake halt")
+        require(core.get_reg(0) == core.get_reg("ssp"), "Supervisor stack snapshot")
+    pair.check("fatal wake source")
     return pair.results()

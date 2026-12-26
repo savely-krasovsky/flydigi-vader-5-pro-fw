@@ -1,5 +1,6 @@
 #include "system/timer.h"
 #include "system/interrupt.h"
+#include "system/trace.h"
 #include "system/timer_list.h"
 
 volatile uint32_t high_ticks = 10;
@@ -38,6 +39,7 @@ uint16_t timer_high_once(void *argument, TimerCallback callback, uint32_t ms)
 
 uint16_t timer_high_poll(TimerCallback callback)
 {
+    trace_caller();
     return timer_high_add(NULL, callback, HIGH_TICK_MS, 0);
 }
 
