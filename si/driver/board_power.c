@@ -100,3 +100,8 @@ void board_power_setup(void)
     if ((p33_read(P3_PINR_CON) & 1) && p33_read(P3_WKUP_MAP) == 58)
         p33_update(P3_PINR_CON, 2, 1, 0);
 }
+
+void board_disconnect_usb(void)
+{
+    usb_disable();
+}
