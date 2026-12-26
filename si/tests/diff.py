@@ -16,6 +16,7 @@ import diff_memory
 import diff_p33
 import diff_power_cycle
 import diff_records
+import diff_rumble
 import diff_sleep
 import diff_sleep_timer
 import diff_tasks
@@ -43,7 +44,7 @@ def run(elf, application):
                     diff_timers.compare_tasks, diff_timers.compare_clock, diff_charge.compare,
                     diff_wakeup.compare, diff_usb.compare, diff_power_cycle.compare,
                     diff_power_cycle.compare_off, diff_board_io.compare,
-                    diff_input.compare_gamepad, diff_records.compare):
+                    diff_input.compare_gamepad, diff_records.compare, diff_rumble.compare):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())

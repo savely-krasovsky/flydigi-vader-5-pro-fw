@@ -81,6 +81,13 @@ when it waits. It continues with the transfer. The completion interrupt
 then increases the count from one to two. A task sending a frame consumes
 a token before starting the transfer.
 
+[Rumble](feedback/rumble.c) gives the left motor a ten-tick kick and the
+right one five ticks before scaling the requested amplitudes. Their
+latched outputs reach Main through the next Switch exchange. This SI
+revision's local motor output function returns immediately. The ARM
+test runs the amplitude update and the two hold counters before asking
+for the resulting levels.
+
 [System](system/) includes the intrusive task lists and static queue layout.
 The RTOS critical section issues a PI32v2 synchronization barrier after
 masking interrupts. Tests check cursor movement, duplicate priorities,
