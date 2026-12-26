@@ -72,3 +72,8 @@ void mass_stage(uint16_t sector, uint16_t count, uint8_t *data)
         transfer->flags |= MASS_READY;
     }
 }
+
+void mass_lock_destroy(void)
+{
+    queue_destroy(&controller.mass_lock);
+}

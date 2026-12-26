@@ -1,0 +1,112 @@
+"""Dispatch SD and OTG events through task creation and the stop handshake."""
+
+from itertools import product
+
+from board import CONTROLLER
+from diff_device import HANDLE
+from diff_endpoint import STATE
+from diff_usb import UsbCallbacks
+from diff_usb_irq import IRQ, IrqPair
+from kernel import RUNNING, SCHEDULER_WINDOWS
+from machine import RETURN, VECTORS, require
+from media import MASS_LOCK, STORAGE, Media
+
+EVENT, PORT, MESSAGE = 0x19080, 0x190c0, 0x19200
+OTG, SD0, SD1 = 0x4f544700, 0x53443000, 0x53443100
+WORKER_NAME = 0x1E146DC
+
+
+def dispatch(pair, source, code, name=b"s:0", kind=4):
+    for cpu in pair.both:
+        cpu.write(PORT, "4s", name)
+        cpu.write(EVENT, "B3xIB3xI", kind, source, code, PORT)
+    pair.call("usb_device_dispatch", 0x1E01C54, EVENT, 0, budget=100000)
+
+
+def compare_media(elf, app):
+    pair = UsbCallbacks(elf, app, ((CONTROLLER, 6712), (STORAGE, 64), (HANDLE, 128),
+                                     (STATE, 128), *SCHEDULER_WINDOWS), Media)
+    pair.call("mutex_create", 0x21C2, MASS_LOCK)
+    for source, code, present in product((SD0, SD1), (0, 1, 2), (True, False)):
+        for cpu in pair.both:
+            cpu.present = present
+        dispatch(pair, source, code)
+        if code == 0:
+            name = b"sd1" if source == SD1 else b"sd0"
+            require(pair.factory.events[-1] == ("open", name, 0), "Selected SD device")
+    return pair.results()
+
+
+def acknowledge(cpu, worker):
+    """Run the queued stop command on a separate stack before the wait."""
+    core = cpu.cpu
+    saved = list(core.r)
+    sp, ret, psr = (core.get_reg(reg) for reg in ("sp", "rets", "psr"))
+    sem = saved[0]
+    wait = core.pc
+    owner, = cpu.read(RUNNING, "I")
+    cpu.write(RUNNING, "I", worker)
+    delay = cpu.symbols.get("task_delay", 0x1908)
+    core.set_reg("sp", 0x21000)
+    core.set_reg("rets", RETURN)
+    core.pc = cpu.symbols.get("mass_task", 0x1E00FBE)
+    cpu.resume(core.pc, 40000, (delay, delay+0x2000000))
+    require(core.r[0] == 10000 and cpu.read(sem+56, "I") == (1,), "Mass worker stop")
+    cpu.events.append(("stopped", sem))
+    cpu.write(RUNNING, "I", owner)
+    core.set_reg("sp", sp)
+    core.set_reg("rets", ret)
+    core.set_reg("psr", psr)
+    for i, value in enumerate(saved):
+        core.set_reg(i, value)
+    core.pc = wait
+    core.add_breakpoint(ret)
+    cpu.resume(wait, 10000, (ret,))
+    core.del_breakpoint(ret)
+    core.set_reg("rets", ret)
+    require(cpu.read(sem+56, "I") == (0,), "Acknowledge mass worker stop")
+
+
+def compare(elf, app):
+    pair = IrqPair(elf, app, install=False)
+    for cpu in pair.both:
+        def set_clock(name, rate, *_, c=cpu):
+            c.events.append(("clock", c.load(name, c.strlen(name)), rate))
+        cpu.hook(cpu.symbols.get("clock_set", 0x1E2F008), set_clock)
+    pair.call("mailbox_init", 0x279C)
+    pair.call("task_launch", 0x1E29986, 0x1DF0800, 0x1E163EA, budget=40000)
+    owner = pair.call("task_find", 0x14EA, 0x1E163EA, result=True)
+    require(owner, "System event dispatcher")
+    for cpu in pair.both:
+        cpu.write(RUNNING, "I", owner)
+    dispatch(pair, OTG, 2, kind=1)
+    dispatch(pair, OTG, 2, name=b"h:0")
+    dispatch(pair, 0, 0)
+    dispatch(pair, OTG, 2)
+    require(pair.factory.events == [("clock", b"sys", 192000000)], "USB clock")
+    require(pair.factory.read(CONTROLLER+232, "B") == (1,), "USB worker started")
+    for cpu in pair.both:
+        require(cpu.read(VECTORS+IRQ*4, "I") == (cpu.symbols.get("usb_irq", 0x1E0210E),),
+                "OTG interrupt installation")
+    task = pair.call("task_find", 0x14EA, WORKER_NAME, result=True)
+    require(task, "Mass storage task")
+    pair.call("mass_wake", 0x1E00E36, 0)
+    for cpu in pair.both:
+        cpu.write(RUNNING, "I", task)
+    pair.call("mass_wait", 0x206C, MESSAGE, result=True)
+    require(pair.factory.read(MESSAGE, "II") == (0x100000, 129), "Receive notification")
+    for count in range(1, 9):
+        words = tuple(range(1, count+1))
+        pair.call("task_post_user", 0x17B0, WORKER_NAME, count, *words, result=True)
+        pair.call("mass_wait", 0x206C, MESSAGE, result=True, budget=30000)
+        for cpu in pair.both:
+            require(cpu.read(MESSAGE+4, f"{count}I") == words, "Variadic queue arguments")
+    for cpu in pair.both:
+        cpu.write(RUNNING, "I", owner)
+        wait = cpu.symbols.get("semaphore_wait", 0x2442)
+        cpu.hook(wait, lambda *_, c=cpu: acknowledge(c, task))
+    dispatch(pair, OTG, 1)
+    require(any(ev[0] == "stopped" for ev in pair.factory.events), "OTG shutdown handshake")
+    require(pair.factory.read(CONTROLLER+232, "B") == (0,), "USB stopped")
+    require(not pair.call("task_find", 0x14EA, WORKER_NAME, result=True), "Worker still running")
+    return pair.results()

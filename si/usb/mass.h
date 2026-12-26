@@ -40,6 +40,8 @@ _Static_assert(sizeof(MassStorage) == 64 && offsetof(MassStorage, reply) == 31 &
 
 enum { MASS_COMMAND = 0x81, MASS_STOP = 0x82 };
 MessageResult mass_wait(Message *message);
+void mass_wake(UsbDevice *device);
+void mass_shutdown(void);
 void mass_task(void);
 int mass_start(void);
 int mass_stop(void);

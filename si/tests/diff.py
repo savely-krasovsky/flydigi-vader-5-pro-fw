@@ -106,6 +106,7 @@ import diff_user_task
 import diff_scsi
 import diff_setup
 import diff_usb
+import diff_usb_events
 import diff_usb_irq
 import diff_endpoint
 import diff_hid
@@ -140,6 +141,7 @@ def run(elf, application, *, sdk=False):
                     diff_wakeup.compare, diff_usb.compare, diff_usb.compare_control,
                     diff_setup.compare, diff_setup.compare_standard, diff_setup.compare_config,
                     diff_mass.compare, diff_mass.compare_media, diff_scsi.compare,
+                    diff_usb_events.compare_media, diff_usb_events.compare,
                     diff_usb_irq.compare, diff_usb_irq.compare_setup,
                     diff_usb_irq.compare_enumeration, diff_usb_irq.compare_port, diff_endpoint.compare,
                     diff_endpoint.compare_xinput, diff_hid.compare,

@@ -18,10 +18,8 @@
 #include "switch/calibration.h"
 #include "system/apps.h"
 #include "system/task_config.h"
+#include "usb/bus.h"
 #include <string.h>
-
-/* Remaining task entries in the partial link. */
-void usb_device_dispatch(SystemEvent *event, void *context);
 
 static const ProductInfo product_info = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A", 2};
 static const AdvertisedName advertised_name = {20, 9, "Flydigi Vader 5 Pro"};
