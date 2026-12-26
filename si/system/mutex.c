@@ -1,20 +1,11 @@
 #include "system/context.h"
 #include "system/mutex.h"
 #include "system/interrupt.h"
+#include "system/scheduler_port.h"
+#include "system/task_config.h"
 #include "system/task.h"
 
-KERNEL_RAM(queue_init) void mutex_create(Mutex *mutex)
-{
-    Queue *queue = queue_init(1, 0, NULL, mutex, QUEUE_MUTEX);
-    if (queue) {
-        queue->head = NULL;
-        queue->holder = NULL;
-        queue->recursion = 0;
-        queue_send(queue, NULL);
-    }
-}
-
-KERNEL_RAM(mutex) WaitResult mutex_lock(Mutex *mutex, unsigned ticks)
+KERNEL_RAM(core) WaitResult mutex_lock(Mutex *mutex, unsigned ticks)
 {
     if (interrupt_active() || interrupt_masked())
         return WAIT_IN_INTERRUPT;
@@ -36,15 +27,24 @@ KERNEL_RAM(mutex) WaitResult mutex_lock(Mutex *mutex, unsigned ticks)
     return acquired == QUEUE_RECEIVED ? WAIT_OK : WAIT_TIMEOUT;
 }
 
-void mutex_unlock(Mutex *mutex)
+KERNEL_RAM(core) const char *task_current_name(void)
+{
+    critical_enter();
+    Task *task = task_current();
+    if (!task)
+        READ_CURRENT(task);
+    const char *name = task_name(task->name);
+    interrupt_unlock();
+    return name;
+}
+
+KERNEL_RAM(core) void mutex_unlock(Mutex *mutex)
 {
     if (interrupt_active() || interrupt_masked())
         return;
     critical_enter();
-    if (mutex->holder == task_current() && --mutex->recursion == 0) {
-        interrupt_unlock();
-        queue_send(mutex, NULL);
-        return;
-    }
+    bool release = mutex->holder == task_current() && !--mutex->recursion;
     interrupt_unlock();
+    if (release)
+        queue_send(mutex, NULL);
 }

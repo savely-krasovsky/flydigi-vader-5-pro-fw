@@ -2,15 +2,6 @@
 #include "system/context.h"
 #include "system/interrupt.h"
 
-KERNEL_RAM(queue_init) void list_init(TaskList *list)
-{
-    list->cursor = &list->end;
-    list->end.key = UINT32_MAX;
-    list->end.next = &list->end;
-    list->end.previous = &list->end;
-    list->count = 0;
-}
-
 KERNEL_RAM(core) unsigned list_remove(TaskNode *node)
 {
     critical_enter();

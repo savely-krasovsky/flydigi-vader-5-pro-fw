@@ -33,10 +33,11 @@ TIMERS := system/timer_list.o system/timer.o system/timer_dispatch.o system/user
 # Keep their objects together ahead of the application and USB clients.
 # Keep the Classic slot, search and sniff operations together ahead of
 # their startup and idle callers so the native clock uses a local branch.
-LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
-                   system/list.o system/scheduler.o system/mailbox.o \
+LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/mailbox.o \
                    system/queue_irq.o system/post.o usb/mass_sync.o \
-                   system/delay.o system/queue.o system/mutex.o system/task.o system/message.o \
+                   system/delay.o system/queue.o system/interrupt.o system/mutex.o \
+                   system/queue_init.o system/task.o usb/mass_shutdown.o system/semaphore.o \
+                   system/task_exit.o system/message.o \
                    usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
                    driver/buttons.o driver/button_scan.o link/bus_start.o link/dongle.o \
@@ -67,7 +68,8 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u 
        -u sdfile_ops -u sd_path_component -u timer_clock_start -u timer_user_cancel \
        -u buffer_size -u buffer_shrink \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
-       -u list_remove -u list_append -u queue_send -u usb_rx_status -u usb_send_status \
+       -u list_remove -u list_append -u queue_send -u mass_shutdown \
+       -u usb_rx_status -u usb_send_status \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra --plugin-opt=-pi32v2-enable-rep-memop \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
@@ -113,7 +115,7 @@ $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/rtc_gpio.o \
 $(OUT)/driver/button_scan.o: OPT := -O2
 # The BR23 SDK allows ordinary helpers in its kernel RAM and timer sections.
-$(addprefix $(OUT)/system/,queue.o queue_irq.o scheduler.o interrupt.o mutex.o) \
+$(addprefix $(OUT)/system/,queue.o queue_irq.o scheduler.o interrupt.o mutex.o semaphore.o) \
 $(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-section=true
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra

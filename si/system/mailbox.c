@@ -34,7 +34,7 @@ KERNEL_RAM(core) Queue *mailbox_find(Task *task)
     return NULL;
 }
 
-KERNEL_RAM(task_init) void mailbox_attach(Task *const *handle, int size)
+KERNEL_RAM(core) void mailbox_attach(Task *const *handle, int size)
 {
     Mailbox *mail = malloc(sizeof *mail + size);
     mail->owner = (uintptr_t)*handle;
@@ -49,7 +49,7 @@ KERNEL_RAM(task_init) void mailbox_attach(Task *const *handle, int size)
     interrupt_unlock();
 }
 
-KERNEL_RAM(task_delete) void mailbox_detach(uintptr_t owner, Queue *queue)
+KERNEL_RAM(core) void mailbox_detach(uintptr_t owner, Queue *queue)
 {
     queue_destroy(queue);
     critical_enter();

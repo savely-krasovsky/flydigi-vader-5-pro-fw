@@ -43,8 +43,3 @@ KERNEL_RAM(core) MessageResult task_post_user(const char *name, int count, ...)
     va_end(words);
     return mailbox_send(name, MESSAGE_USER, count, arguments);
 }
-
-MessageResult task_post(const char *name, uint32_t type, unsigned count, const uint32_t *args)
-{
-    return mailbox_send(name, type, count, args);
-}

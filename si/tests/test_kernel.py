@@ -29,13 +29,15 @@ class KernelTests(unittest.TestCase):
         for name in ("list_remove", "list_append", "update_deadline", "scheduler_tick",
                      "scheduler_select", "scheduler_resume", "task_find", "mailbox_find",
                      "enqueue", "scheduler_wake", "queue_send_irq", "mailbox_send",
-                     "task_current", "list_insert", "delay_current", "task_delay", "dequeue",
-                     "timeout_start", "timeout_expired", "queue_empty", "scheduler_wait",
-                     "queue_unlock", "queue_receive", "list_init",
-                     "queue_init", "mutex_create", "task_create", "task_spawn", "task_release",
-                     "task_delete", "task_post_user", "queue_send", "semaphore_post",
-                     "mailbox_receive", "mass_wait", "queue_destroy", "mass_lock_destroy",
-                     "interrupt_masked", "mutex_lock"):
+                     "task_post_user", "task_current", "list_insert", "delay_current",
+                     "task_delay", "dequeue", "timeout_start", "timeout_expired", "queue_empty",
+                     "scheduler_wait", "queue_unlock", "queue_receive", "queue_count",
+                     "queue_receive_irq", "queue_send", "semaphore_post", "mailbox_receive",
+                     "mass_wait", "interrupt_masked", "mutex_lock", "task_current_name",
+                     "mutex_unlock", "list_init", "queue_init", "mutex_create", "task_create",
+                     "task_spawn", "queue_destroy", "mass_lock_destroy", "semaphore_create",
+                     "semaphore_wait", "task_release", "task_delete", "task_post", "task_flush",
+                     "task_wait"):
             with self.subTest(name=name):
                 address = self.si.symbols[name]
                 self.assertGreaterEqual(address, self.si.symbols["__ram_code_start"])

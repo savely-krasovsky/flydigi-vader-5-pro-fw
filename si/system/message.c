@@ -19,7 +19,7 @@ typedef uint32_t (*Vector)(uint32_t, unsigned, uint32_t *);
 
 /* Callback words begin with a function and flags. Optional storage for the
  * return value and a completion semaphore follow the function arguments. */
-static KERNEL_RAM(mailbox_receive) void dispatch(Message *message, unsigned length)
+static KERNEL_RAM(core) void dispatch(Message *message, unsigned length)
 {
     uint32_t *words = message->arguments;
     unsigned flags = words[1];
@@ -48,7 +48,7 @@ static KERNEL_RAM(mailbox_receive) void dispatch(Message *message, unsigned leng
         semaphore_post((Semaphore *)message->words[1 + CALLBACK_PREFIX + count]);
 }
 
-KERNEL_RAM(mailbox_receive) MessageResult mailbox_receive(Message *message)
+KERNEL_RAM(core) MessageResult mailbox_receive(Message *message)
 {
     Task *task = task_current();
     Queue *queue;
@@ -72,11 +72,6 @@ KERNEL_RAM(mailbox_receive) MessageResult mailbox_receive(Message *message)
         dispatch(message, 1 + header.count);
     }
     return MESSAGE_EMPTY;
-}
-
-MessageResult task_wait(Message *message)
-{
-    return mailbox_receive(message);
 }
 
 /* During queue rotation both readers consume the header and then at most
@@ -103,7 +98,13 @@ MessageResult task_wait(Message *message)
             semaphore_post((Semaphore *)data[CALLBACK_PREFIX + index]);                            \
     } while (0)
 
-void task_flush(void)
+KERNEL_RAM(core)
+MessageResult task_post(const char *name, uint32_t type, unsigned count, const uint32_t *args)
+{
+    return mailbox_send(name, type, count, args);
+}
+
+KERNEL_RAM(core) void task_flush(void)
 {
     critical_enter();
     Task *task = task_current();
@@ -152,4 +153,8 @@ MessageResult task_cancel(const char *name, uint32_t type)
     }
     interrupt_unlock();
     return result;
+}
+KERNEL_RAM(core) MessageResult task_wait(Message *message)
+{
+    return mailbox_receive(message);
 }
