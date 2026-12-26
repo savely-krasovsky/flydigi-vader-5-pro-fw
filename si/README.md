@@ -80,14 +80,14 @@ No SDK archive is distributed here.
 
 The [SSP](sdk/ssp.c) and [Classic](sdk/classic.c) adapters expose the library
 interfaces. The controller state machine that invokes them is still missing.
-The link pulls `authentication.o` from `btctrler.a`. The reconstructed C
+The link pulls `authentication.o` and `vsprintf.o` from `btctrler.a`. The reconstructed C
 code supplies the assertion handler, byte order conversion and allocation
 from the receive pool. See `si/out/sdk/layout.map` for library membership.
 
 [The SDK layout](reconstruction/sdk.map) places entire compiler sections.
 The adapters remain in unplaced code. As in the native modules, each match
 requires a complete named function or section at its original address.
-The SDK subtotal of 3,802 code bytes and 1,641 data bytes comes from vendor
+The SDK subtotal of 4,372 code bytes and 1,641 data bytes comes from vendor
 IR. The same toolbox appears in thirteen releases. This match alone cannot
 identify the SDK version. Two arithmetic helpers differ in size and shift
 later functions in their section. No space is inserted to compensate.
@@ -300,6 +300,13 @@ and keeps the best fit on wrap. Reading a queued packet clears its channel
 bit. Only the last release unlinks it and coalesces the adjacent free blocks.
 The [differential test](tests/diff_buffer.py) compares all pool memory,
 including the headers and bytes left over from previous allocations.
+
+The controller's [packet formatter](bluetooth/format.c) packs little-endian
+integers, connection handles, addresses and byte strings. The SDK build
+replaces both C functions with the vendor's binary packet routines
+`__vsprintf_len` and `__vsprintf`. These have a different ABI from the
+standard C text formatter. A `bNN` list resets the size accumulator, even
+when the encoder has already written fields. The tests check both results.
 
 BR/EDR uses [separate pools](bluetooth/bulk.c) for transmission (3 KiB)
 and reception (12 KiB). The link manager also takes memory from the

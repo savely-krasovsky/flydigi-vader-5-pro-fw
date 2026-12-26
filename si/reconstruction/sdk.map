@@ -1,6 +1,8 @@
 # Each selector places one intact SDK section. Subsequent functions use the
 # linker's symbol addresses and sizes just like functions in native modules.
 # Start     End         Section                        Expected Input
+0x1e0e63e   0x1e0e71e   .text.__vsprintf_len           exact    *(.text.__vsprintf_len)
+0x1e0e71e   0x1e0e878   .text.__vsprintf               exact    *(.text.__vsprintf)
 0x1e1648a   0x1e16492   .sdk.data.hash_name            exact    *.lto.o(.rodata.str1.1)
 0x1e20b88   0x1e21078   .sdk.data.auth                 exact    *(.classic_lmp_auth_const)
 0x1e21078   0x1e21130   .text.roundkeygenerate         exact    *(.classic_lmp_auth_code)
