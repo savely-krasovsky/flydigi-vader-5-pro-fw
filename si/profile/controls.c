@@ -80,7 +80,8 @@ static bool blocks_follow(unsigned axis)
             (track->duration & 2))
             return true;
         if (!axis && track->type >= MAP_SEQUENCE && track->type <= MAP_SEQUENCE_HELD &&
-            (track->step == 7 || track->step == 8) && track->active == 1)
+            (track->step == STEP_LEFT_EXCLUSIVE || track->step == STEP_LEFT_REVERSE_EXCLUSIVE) &&
+            track->active == 1)
             return true;
     }
     return false;
