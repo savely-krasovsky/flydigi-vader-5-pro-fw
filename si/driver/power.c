@@ -90,27 +90,6 @@ void power_resume(uint32_t usec)
     }
 }
 
-void power_resume_clients(uint32_t usec)
-{
-    power.suspended = 0;
-    /* Clients can remove themselves in a callback. Resume all of them
-     * before running any of the second-stage callbacks. */
-    ListHead *link = power.clients.next;
-    while (link != &power.clients) {
-        PowerClient *client = (PowerClient *)link;
-        link = link->next;
-        if (client->ops && client->ops->resume)
-            client->ops->resume(client->context, usec);
-    }
-    link = power.clients.next;
-    while (link != &power.clients) {
-        PowerClient *client = (PowerClient *)link;
-        link = link->next;
-        if (client->ops && client->ops->finish)
-            client->ops->finish(client->context, usec);
-    }
-}
-
 static void system_sleep(void)
 {
     uint32_t timeout = power_timeout(&power.system);

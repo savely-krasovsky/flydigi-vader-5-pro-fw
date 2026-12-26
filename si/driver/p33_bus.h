@@ -40,4 +40,23 @@ uint8_t p33_transfer(uint8_t value);
         interrupt_unlock();                                                                        \
     } while (0)
 
+/* PMU timer words are shifted most significant byte first.
+ * The entire word belongs to the selected register transaction. */
+#define P33_READ_WORD(word)                                                                        \
+    do {                                                                                           \
+        (word) = (uint32_t)p33_transfer(0) << 24;                                                  \
+        (word) |= (uint32_t)p33_transfer(0) << 16;                                                 \
+        (word) |= (uint32_t)p33_transfer(0) << 8;                                                  \
+        (word) |= p33_transfer(0);                                                                 \
+    } while (0)
+
+#define P33_WRITE_WORD(word)                                                                       \
+    do {                                                                                           \
+        uint32_t value = (word);                                                                   \
+        p33_transfer(value >> 24);                                                                 \
+        p33_transfer(value >> 16);                                                                 \
+        p33_transfer(value >> 8);                                                                  \
+        p33_transfer(value);                                                                       \
+    } while (0)
+
 #endif

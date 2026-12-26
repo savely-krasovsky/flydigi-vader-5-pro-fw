@@ -37,6 +37,7 @@ SECTIONS
         */driver/*.o(.text .text.*)
         /* Keep the LTO board drivers with the other device initializers. */
         *.lto.o(.text.board_* .text.buttons_* .text.charger_* .text.pll_*)
+        *.lto.o(.text.sleep_timer_* .text.sleep_system_irq .text.power.*)
         *.lto.o(.spi_code)
         *(.text.spi_open)
         */feedback/*.o(.text .text.*)
