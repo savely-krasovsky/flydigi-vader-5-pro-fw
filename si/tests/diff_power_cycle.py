@@ -1,0 +1,78 @@
+"""Compare timed sleeps, early wakes, veto paths and board pin operations."""
+
+import itertools
+import random
+
+from board import CONTROLLER
+from context import ELAPSED, JIFFIES
+from diff_usb import UsbPair
+from flash import SFC
+from kernel import DEADLINE, SCHEDULER, SCHEDULER_WINDOWS, TICKS
+from machine import require
+from power_cycle import PowerCycle
+from sleep import POWER, USB_IDLE
+from timers import TIMER_RAM
+
+PAUSED = 0x11978
+
+
+def compare(elf, app):
+    windows = (*SCHEDULER_WINDOWS, *TIMER_RAM, (POWER, 352), (CONTROLLER, 404), (CONTROLLER + 764, 8),
+               (PAUSED - 8, 9), (JIFFIES, 4), (ELAPSED, 4))
+    pair = UsbPair(elf, app, windows, PowerCycle)
+    for device in pair.both:
+        device.prepare_sleep()
+    pair.check("power clients")
+
+    rng = random.Random(0x1E2E720)
+    for stage in (0, 1, 2, 255):
+        registers = {port + reg: rng.getrandbits(32) for port in range(0x1E5000, 0x1E5100, 64)
+                     for reg in (0, 8, 12, 16, 20)}
+        for device in pair.both:
+            device.regs.update(registers)
+        pair.call("board_sleep_enter", 0x1E03C14, stage)
+        pair.call("board_sleep_exit", 0x1E03C90, 31)
+
+    for paused, enabled, idle in itertools.product(range(2), repeat=3):
+        for device in pair.both:
+            device.write(PAUSED, "B", paused)
+            device.write(POWER + 20, "I", 1234)
+            device.write(POWER + 48, "B", enabled * 4)
+            device.write(USB_IDLE, "I", idle)
+        pair.call("power_sleep", 0x1E2E720, budget=50000)
+        if paused or not (enabled and idle):
+            require(pair.factory.read(POWER + 20, "I") == (1234 if paused else 0,), "Sleep veto")
+
+    for i, (flags, timeout, wake) in enumerate(itertools.product((0, 2, 4, 6), (0, 30, None),
+                                                                (0, 2, 8, 64))):
+        for device in pair.both:
+            device.write(PAUSED, "B", 0)
+            device.write(USB_IDLE, "I", 1)
+            device.write(POWER + 24, "B", 1 if i % 2 else 3)
+            device.write(POWER + 60, "B", i % 3)
+            device.write(CONTROLLER + 540, "B", i % 2)
+            device.write(TICKS, "I", 0)
+            device.write(SCHEDULER, "I", 1 if timeout is None else 2)
+            device.write(DEADLINE, "I", timeout or 0)
+            device.p33.regs.update({9: 0xA0 | i % 16, 0x35: flags, 0x93: 4, 0xA8: wake,
+                                    0x44: 0, 0x45: 0, 0x46: 32, 0x47: 0})
+            device.status = iter([32, 128])
+
+        for device, pc in zip(pair.both, (0x1E2E720, "power_sleep")):
+            device.call(pc, budget=50000)
+            flash = [value & 1 for reg, value in device.writes if reg == SFC]
+            require(flash == ([] if timeout == 0 else [0, 1]),
+                    f"Unexpected SFC transition {i=} {timeout=} {flash=}")
+        pair.check("power_sleep")
+        # Charger notifications may arm a 2 ms timer. Remove it before
+        # testing the next veto.
+        for device in pair.both:
+            if wake in (8, 64):
+                for offset in (764, 768):
+                    timer, = device.read(CONTROLLER + offset, "I")
+                    if timer:
+                        device.call(device.symbols.get("timer_high_cancel", 0x1E2A716), timer)
+                        device.write(CONTROLLER + offset, "I", 0)
+                device.call(device.symbols.get("timer_high_dispatch", 0x1E2A780))
+    pair.check("wake timer cleanup")
+    return pair.results()
