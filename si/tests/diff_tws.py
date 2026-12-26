@@ -132,9 +132,10 @@ def compare_link(elf, app):
 
     pair.call("tws_slot_build", 0x1E28928, FIRST, payload, 0, result=True)
     pair.call("tws_slot_exchange", 0x1E2892C, FIRST, payload, 0, payload, result=True)
-    for active, code in ((0, 92), (1, 30), (1, 92), (1, 62)):
+    # The active flag spans the full word and the opcode spans both bytes.
+    for active, code in ((0, 92), (1, 30), (1, 0x15c), (1, 92), (1 << 31, 92), (1, 62)):
         for cpu in pair.both:
-            cpu.write(payload, "IH", active, code)
+            cpu.write(payload, "IHH", active, code, 0xffff)
         pair.call("tws_slot_receive", 0x1E28930, FIRST, payload, 6)
         if active and code == 92:
             require(pop(pair, LINKS) == bytes([8, 46, 30]), "Reject slot request")

@@ -1,7 +1,6 @@
 #include "bluetooth/tws.h"
 #include "bluetooth/access_code.h"
 #include "bluetooth/afh.h"
-#include "bluetooth/bytes.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/format.h"
@@ -89,8 +88,9 @@ int tws_link_exchange(LmpConnection *connection, uint8_t *data, int length, uint
     int32_t elapsed = state->supervision * SUPERVISION_UNIT;
     if (now >= elapsed && classic_clock_ahead(now - elapsed, link->supervision_start))
         link->supervision_start = now - elapsed;
-    if (classic_clock_ahead(state->instant, link->link_clock) || !link->link_clock)
-        afh_schedule(link, state->instant, state->afh, state->channels);
+    uint32_t instant = state->instant;
+    if (classic_clock_ahead(instant, link->link_clock) || !link->link_clock)
+        afh_schedule(link, instant, state->afh, state->channels);
     if (state->offset)
         synchronize_offset(link->frame, state);
     return 0;
@@ -113,18 +113,25 @@ int tws_slot_exchange(LmpConnection *connection, uint8_t *data, int length, uint
     return 0;
 }
 
+/* The channel passes an aligned buffer. Only the first six bytes
+ * belong to the request. The trailing struct padding is not sent. */
+typedef struct {
+    uint32_t active;
+    uint16_t opcode;
+} SlotRequest;
+
+_Static_assert(offsetof(SlotRequest, opcode) == 4 && sizeof(SlotRequest) == 8, "TWS slot request");
+
 void tws_slot_receive(LmpConnection *connection, uint8_t *data, int length)
 {
+    enum { INVALID_LMP_PARAMETERS = 0x1e };
     (void)length;
-    if (!bt_read32(data, 0))
+    const SlotRequest *request = (const SlotRequest *)data;
+    if (!request->active)
         return;
-    switch (bt_read16(data, 4)) {
-        case LMP_INCREASE_POWER:
-            lmp_power_increase(connection);
-            break;
-        case LMP_MAX_SLOTS_REQUEST:
-            lmp_response(connection, ll_vendor_fields, LMP_REJECTED, LMP_MAX_SLOTS_REQUEST >> 1,
-                         30);
-            break;
-    }
+    if (request->opcode == LMP_MAX_SLOTS_REQUEST)
+        lmp_response(connection, ll_vendor_fields, LMP_REJECTED, LMP_MAX_SLOTS_REQUEST >> 1,
+                     INVALID_LMP_PARAMETERS);
+    else if (request->opcode == LMP_INCREASE_POWER)
+        lmp_power_increase(connection);
 }
