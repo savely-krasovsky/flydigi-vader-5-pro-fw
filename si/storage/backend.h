@@ -19,10 +19,4 @@ _Static_assert(sizeof(RecordBackend) == 24 && offsetof(RecordBackend, read_index
 enum { STORE_ADDRESS, STORE_VM, STORE_FILE, STORE_COUNT };
 extern const RecordBackend stores[STORE_COUNT];
 
-int vm_start(void);
-int vm_accept(RecordKey key);
-int vm_read(RecordKey key, void *data, unsigned size);
-int vm_write(RecordKey key, const void *data, unsigned size);
-int vm_rewrite(RecordKey key, const void *data, unsigned size);
-
 #endif
