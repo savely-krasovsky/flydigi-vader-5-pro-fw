@@ -1,5 +1,6 @@
 """Compare page ownership, table entries, failure results and MMU writes."""
 
+import itertools
 import random
 
 from diff_kernel import KernelPair
@@ -101,7 +102,21 @@ def compare_heap(elf, app):
     blocks = []
     for length in (0, 1, 4, 8, 16, 120, 124, 127, 128, 129, 255, 4096, 0x5A5A0000, 0xFFFFFFFF):
         address = pair.call("heap_allocate", 0x1E2E342, length, result=True, budget=30000)
+        if length == 0:
+            require(address == BASE + 480 * PAGE + 4, "First zero-length allocation")
+            require(pair.factory.read(address - 4, "I") == (0x5A5A0008,), "Minimum heap block")
         pair.call("heap_release", 0x1E2E22A, address, budget=30000)
+    # Leave 8, 4 or 0 bytes at the end of the first page. A split header
+    # needs two words. Free its neighbours in both orders across the seam.
+    for first in (112, 116, 120):
+        for order in itertools.permutations(range(3)):
+            addresses = [pair.call("malloc", 0x1E2E53E, length, result=True)
+                         for length in (first, 120, 129)]
+            require(addresses[1] - addresses[0] == (120 if first == 112 else 128),
+                    "Split across MMU pages")
+            for index in order:
+                pair.call("free", 0x1E2E340, addresses[index])
+            require(pair.factory.read(0x4FC0, "I") == (0x20FF8,), "Lost free space at page seam")
     for _ in range(512):
         if blocks and (len(blocks) > 24 or rng.randrange(2)):
             address = blocks.pop(rng.randrange(len(blocks)))
@@ -146,6 +161,7 @@ def compare_faults(elf, app):
         ("mmu_map", 0xD86, (BASE, PAGE), "page_map_fault", 0x1E299C6),
         ("mmu_unmap", 0xE86, (BASE, PAGE), "page_release_fault", 0x1E299CA),
         ("mmu_trim", 0xF8A, (BASE, PAGE), "page_release_fault", 0x1E299CA),
+        ("heap_allocate", 0x1E2E342, (960 * PAGE,), "page_map_fault", 0x1E299C6),
         ("stack_allocate", 0x1E2E54A, (481 * PAGE,), "allocation_fault", 0x1E299CE),
         ("stack_fault", 0x1E29A16, (), "stack_fault", 0x1E29A16),
     )
