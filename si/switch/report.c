@@ -91,7 +91,7 @@ void switch_send_extended(void)
     packet->report.id = SWITCH_EXTENDED;
     fill_input(&packet->report);
     motion_pack((uint8_t *)packet);
-    memcpy(packet->mcu, controller.mcu, sizeof packet->mcu);
+    memcpy(packet->mcu, &controller.mcu, sizeof packet->mcu);
     uint8_t crc = 0;
     for (unsigned i = 0; i < sizeof packet->mcu; i++)
         crc = crc8_table[crc ^ packet->mcu[i]];

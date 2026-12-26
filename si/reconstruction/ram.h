@@ -71,7 +71,8 @@ typedef struct {
     uint8_t mode_request;
     uint8_t before_peer_state, peer_state, channel_service, incoming_link;
     uint8_t retry_phase, control_ready, retry_action, retry_delay, outstanding, indicator_period;
-    uint8_t before_usb_phase[12], usb_phase, switch_mode, hid_length, before_sample_time;
+    NfcTransfer nfc;
+    uint8_t usb_phase, switch_mode, hid_length, subcommand;
     uint8_t sample_time, battery_code, before_rumble_level[2], switch_startup, imu_enabled;
     uint8_t rumble_level;
     uint8_t mapping_mode, before_tick[2];
@@ -235,13 +236,16 @@ typedef struct {
     SwitchFactory switch_factory;
     MotionTrack tracks[TRACK_COUNT];
     uint8_t before_mcu[512];
-    uint8_t mcu[MCU_DATA_SIZE], before_pattern;
+    McuResponse mcu;
+    uint8_t before_pattern;
     Pattern active_pattern;
     VmState vm;
     LePeer le_peers[LE_PEERS];
     uint8_t before_pairing[4];
     SmpState smp;
     uint8_t local_key[16], identity_key[16];
+    uint8_t before_tag[250];
+    uint8_t tag[NFC_TAG_SIZE];
 } Controller;
 
 enum {
@@ -266,7 +270,7 @@ _Static_assert(offsetof(Controller, connection_handle) == 88 &&
                    offsetof(Controller, peer_address) == 626 &&
                    offsetof(Controller, le_address) == 632,
                "HCI peer");
-_Static_assert(sizeof(Controller) == 5924 && offsetof(Controller, mode) == 92, "controller");
+_Static_assert(sizeof(Controller) == 6712 && offsetof(Controller, mode) == 92, "controller");
 _Static_assert(offsetof(Controller, lt) == 12 && offsetof(Controller, rt) == 13 &&
                    offsetof(Controller, buttons) == 288 && offsetof(Controller, wake_delay) == 152,
                "gamepad");
@@ -451,7 +455,8 @@ _Static_assert(offsetof(Controller, switch_mode) == 121 &&
                    offsetof(Controller, switch_startup) == 128 &&
                    offsetof(Controller, imu_enabled) == 129 &&
                    offsetof(Controller, acl_timeout) == 364 &&
-                   offsetof(Controller, switch_input) == 789 && offsetof(Controller, mcu) == 4364,
+                   offsetof(Controller, switch_input) == 789 && offsetof(Controller, mcu) == 4364 &&
+                   offsetof(Controller, nfc) == 108 && offsetof(Controller, tag) == 6172,
                "Switch reports");
 _Static_assert(offsetof(Controller, hat) == 11 && offsetof(Controller, report_previous) == 1500 &&
                    offsetof(Controller, report_simple) == 1564 &&

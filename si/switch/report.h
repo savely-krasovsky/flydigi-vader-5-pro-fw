@@ -2,8 +2,9 @@
 #define SI_SWITCH_REPORT_H
 
 #include "switch/calibration.h"
+#include "switch/mcu.h"
 
-enum { SWITCH_STANDARD = 0x30, SWITCH_EXTENDED = 0x31, SWITCH_SIMPLE = 0x3f, MCU_DATA_SIZE = 312 };
+enum { SWITCH_STANDARD = 0x30, SWITCH_EXTENDED = 0x31, SWITCH_SIMPLE = 0x3f };
 
 typedef struct {
     uint8_t right, shared, left;
