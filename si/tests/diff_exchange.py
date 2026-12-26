@@ -3,7 +3,7 @@
 import random
 
 from baseband import LINK
-from diff_classic_clock import CLOCK, SLOTS, ClassicPort, WINDOWS
+from diff_classic_clock import CLOCK, SLOTS, STATE, ClassicPort, WINDOWS
 from diff_le import LePair, RADIOS
 from diff_radio import CONFIG
 from machine import require
@@ -135,4 +135,37 @@ def compare_coexistence(elf, app):
                     if blocked:
                         require(pair.factory.regs[SLOTS+4+4*timer] == 6, "Coexistence retry")
                 require(pair.factory.read(TIMER, "B") == (0,), "Released coexistence timer")
+    return pair.results()
+
+
+def compare_link_control(elf, app):
+    pair = setup(elf, app)
+    rng = random.Random(0x2217e)
+    for frame in (FRAMES, FRAMES+180, FRAMES+360):
+        for cpu in pair.both:
+            cpu.store(frame, bytes([0x55])*180)
+        for i in range(16):
+            key = rng.randbytes(16)
+            for cpu in pair.both:
+                cpu.store(LINK+i, key)
+                cpu.write(CONFIG+16, "h", -2048+i*273)
+            pair.call("radio_frame_calibrate", 0x1E2217E, frame)
+            pair.call("radio_frame_key", 0x1E221AA, frame, LINK+i)
+            require(pair.factory.load(frame+60, 16) == key, "Unaligned input to frame key")
+            rx, tx = i & 1, (i >> 1) & 1
+            pair.call("radio_frame_encryption", 0x1E221C8, frame, rx, tx)
+            bits = 0x5555 | (rx << 15) | (tx << 7)
+            require(pair.factory.read(frame+32, "HH") == (bits, bits), "Both control words")
+            pair.call("radio_frame_edr", 0x1E2219A, frame, i & 1)
+    for mask in range(16):
+        for cpu in pair.both:
+            cpu.write(STATE, "II", STATE, STATE)
+        for i in range(2):
+            link = LINK + 280*i
+            for cpu in pair.both:
+                cpu.write(link+39, "B", 4 if mask & (4 << i) else 0)
+                cpu.write(link+228, "I", FRAMES + 180*i if mask & (1 << i) else 0)
+            pair.call("list_add_tail", 0x1E0E274, link, STATE)
+        value = pair.call("radio_multiple_links", 0x1E221F2, result=True)
+        require(value == (mask == 3), "Detached and inactive links excluded")
     return pair.results()
