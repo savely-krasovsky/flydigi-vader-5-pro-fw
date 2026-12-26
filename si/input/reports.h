@@ -33,5 +33,7 @@ _Static_assert(sizeof(SimpleReport) == 12 && offsetof(SimpleReport, axes) == 4, 
 _Static_assert(sizeof(XboxReport) == 16 && offsetof(XboxReport, hat) == 13, "Xbox Bluetooth");
 
 void xinput_update(void);
+void xbox_update(void);
+void switch_update(void);
 
 #endif
