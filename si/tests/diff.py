@@ -39,7 +39,8 @@ def run(elf, application):
                     diff_sleep_timer.compare_interrupts, diff_sleep.compare_peripherals,
                     diff_flash.compare, diff_flash.compare_standby, diff_timers.compare,
                     diff_timers.compare_tasks, diff_timers.compare_clock, diff_charge.compare,
-                    diff_wakeup.compare, diff_usb.compare, diff_power_cycle.compare):
+                    diff_wakeup.compare, diff_usb.compare, diff_power_cycle.compare,
+                    diff_power_cycle.compare_off):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())
