@@ -4,18 +4,9 @@
 #include <stdarg.h>
 #include <stdbool.h>
 #include "bluetooth/baseband.h"
-#include "system/semaphore.h"
+#include "bluetooth/voice.h"
 
 typedef struct LmpConnection LmpConnection;
-
-typedef struct {
-    uint8_t handle;
-    uint8_t lt_address : 4;
-    uint8_t twin_address : 4;
-    uint8_t timing, offset, interval, window;
-    uint8_t tx_type, rx_type, air_mode, negotiation;
-    uint16_t tx_length, rx_length;
-} EscoParameters;
 
 typedef struct {
     uint8_t handle, state, link_type, reserved, reason, timer;
@@ -72,8 +63,7 @@ struct LmpConnection {
                         const LmpRequest *request);
 };
 
-_Static_assert(sizeof(EscoParameters) == 14 && sizeof(EscoConnection) == 28 &&
-                   offsetof(EscoConnection, parameters) == 6 &&
+_Static_assert(sizeof(EscoConnection) == 28 && offsetof(EscoConnection, parameters) == 6 &&
                    offsetof(EscoConnection, owner) == 24,
                "eSCO");
 _Static_assert(sizeof(LmpConnection) == 144 && offsetof(LmpConnection, audio_ready) == 24 &&
