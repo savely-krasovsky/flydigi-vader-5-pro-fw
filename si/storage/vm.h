@@ -5,6 +5,13 @@
 #include "system/mutex.h"
 
 enum { VM_KEYS = 128 };
+enum {
+    VM_CLOSED = -250,
+    VM_NO_SPACE = -251,
+    VM_NO_RECORD = -252,
+    VM_TOO_LONG = -254,
+    VM_BAD_KEY = -256
+};
 
 typedef struct {
     uint32_t start, size;
@@ -32,6 +39,6 @@ int vm_start(void);
 int vm_accept(RecordKey key);
 int vm_read(RecordKey key, void *data, unsigned size);
 int vm_write(RecordKey key, const void *data, unsigned size);
-int vm_rewrite(RecordKey key, const void *data, unsigned size);
+int vm_write_dma(RecordKey key, const void *data, unsigned size);
 
 #endif

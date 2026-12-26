@@ -55,14 +55,30 @@ def ranges():
         yield item
 
 
+def module_address(functions, size, alignment):
+    """Fit an intact translation unit in its span using symbol offsets only."""
+    first = functions[0][1].start
+    last = functions[-1][1].end
+    candidates = Counter()
+    for offset, slot in functions:
+        base = slot.start - offset
+        if first <= base and base + size <= last and base % alignment == 0:
+            candidates[base] += 1
+    # Give the most functions their intended address, preferring the first
+    # anchor on ties. Never pad, reorder or split the input section.
+    return candidates.most_common(1)[0][0] if candidates else None
+
+
 def plan(objects, output):
     inputs = {}
     wanted = {item.section: item for item in ranges()}
 
-    def add(name, size, selector, limit=None):
+    def add(name, size, selector, address=None):
         if name in inputs:
             raise ValueError(f"Ambiguous input section {name}")
-        inputs[name] = size, selector, limit or wanted[name].size
+        if address is None and size <= wanted[name].size:
+            address = wanted[name].start
+        inputs[name] = address, selector
 
     for obj in objects:
         with obj.open("rb") as f:
@@ -78,11 +94,13 @@ def plan(objects, output):
                 functions = sorted((s["st_value"], ".text." + s.name) for s in symbols
                                    if s["st_info"]["type"] == "STT_FUNC"
                                    and elf.get_section(s["st_shndx"]).name == ".text")
-                slots = [wanted[name] for _, name in functions]
+                anchors = [(offset, wanted[name]) for offset, name in functions if name in wanted]
+                slots = [slot for _, slot in anchors]
                 if not slots or any(a.end != b.start for a, b in zip(slots, slots[1:])):
                     raise ValueError(f"Non-contiguous .text in {obj}")
-                add(slots[0].section, text["sh_size"], f'"{obj}"(.text)',
-                    slots[-1].end - slots[0].start)
+                base = module_address(anchors, text["sh_size"], text["sh_addralign"])
+                if base is not None:
+                    add(slots[0].section, text["sh_size"], f'"{obj}"(.text)', base)
             # Clang pools some small constants by size, even with data
             # sections. Only place a pool if one symbol occupies all of it.
             for symbol in symbols:
@@ -99,9 +117,9 @@ def plan(objects, output):
     lines = ["INCLUDE reconstruction/imports.ld", "ENTRY(command_receive)", "SECTIONS", "{"]
     for item in ranges():
         if item.section in inputs:
-            size, selector, limit = inputs[item.section]
-            if size <= limit:
-                lines.append(f"  {item.section} {item.start:#x} : {{ {selector} }}")
+            address, selector = inputs[item.section]
+            if address is not None:
+                lines.append(f"  {item.section} {address:#x} : {{ {selector} }}")
     # Keep helpers without a matching slot in internal RAM too. Use the
     # largest remaining gap in the RAM code area and never count this
     # provisional section as evidence for a match.

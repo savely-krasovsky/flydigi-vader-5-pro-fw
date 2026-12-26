@@ -140,7 +140,10 @@ Only `diff` and `match` need the reference in this sequence.
 `make -C si layout` builds a second, partial link at the recovered addresses.
 [The layout](reconstruction/layout.map) lists half-open ranges. When a module
 occupies one contiguous span, it keeps the compiler's short calls between
-neighbours. Other functions use separate sections. Code that outgrows
+neighbours. The linker plan chooses the base that puts the most symbols at
+their known addresses within that span, using only object offsets and the
+map. For instance, the VM write entry points fit but their shared append
+routine is shorter and starts later. Other functions use separate sections. Code that outgrows
 its slot stays with the unplaced code. All calls bind to the
 actual definitions in this ELF, or to the explicit imports. No bytes are
 filled in from the reference. `check` runs against both links.
@@ -186,6 +189,10 @@ by an erased header. A dirty tail or more than 80 percent occupancy
 triggers copying of live records to the other bank in key order. The
 [recovery tests](tests/diff_vm.py) compare the index, bank contents,
 erase and programming sequence for different combinations of bank marks.
+The [writer](storage/vm_write.c) tests for a duplicate using a read of the
+requested size. A shorter, identical prefix can suppress a write. Both
+write entry points program the header normally. Only the second uses DMA
+for the body.
 
 The [record router](storage/router.c) uses three backends in link order.
 Keys 1 through 99 go directly to VM, and 512 through 700 to the file.
