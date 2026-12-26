@@ -36,7 +36,7 @@ enum { INPUT_ASK = 1 };
 
 /* InputFrame.link.transport and .peer, by the radio chip's names. What the
  * peer states mean is the radio chip's send_link_status() in
- * controller/cycle.c. */
+ * telink/controller/cycle.c. */
 enum { LINK_OVER_USB = 1, LINK_OVER_RADIO = 2 };
 typedef enum {
     PEER_UNSYNCED,   /* paired with a receiver, but not in step with it */

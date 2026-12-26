@@ -14,7 +14,7 @@ sudo apt install build-essential git curl xz-utils python3-venv
 git clone https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw.git
 cd flydigi-vader-5-pro-fw
 tools/setup.sh
-make -j4 images
+make -j4
 ```
 
 `make doctor` says what is missing, and `make help` lists the targets. After changing
@@ -22,13 +22,19 @@ the SDK, the compiler or `PASS_TIMING`, build into a fresh `OUT`.
 
 | Command | Result |
 | --- | --- |
-| `make main` | `out/main/main.bin` |
-| `make -j4 both` | `out/controller/F5-RF-dev.bin` and `out/dongle/F5-Dongle-dev.bin` |
+| `make -j4` | All three images |
+| `make TARGET=main` | `out/main/main.bin` |
+| `make TARGET=controller` | `out/controller/F5-RF-dev.bin` |
+| `make TARGET=dongle` | `out/dongle/F5-Dongle-dev.bin` |
 | `make -j4 dist` | The files of a release in `out/dist` |
+
+The Makefile at the top runs the ones in [main/](../main/Makefile) and
+[telink/](../telink/Makefile) with the paths of the machine. `TARGET` narrows
+`build`, `verify`, `check` and `lint` to one image in the same way.
 
 ## Windows
 
-This builds the two Telink images; for Main use WSL. Install
+This builds the two Telink images, and the goals leave Main out; for Main use WSL. Install
 [Git for Windows](https://git-scm.com/download/win) first, whose shell the Makefile
 uses. Then, in PowerShell:
 
@@ -36,7 +42,7 @@ uses. Then, in PowerShell:
 git clone https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw.git
 cd flydigi-vader-5-pro-fw
 .\tools\setup.ps1
-.\make.ps1 -j4 both
+.\make.ps1 -j4
 ```
 
 `setup.ps1` also installs LLVM-MinGW for GNU Make, the host compiler and clang-tidy;
@@ -63,7 +69,7 @@ needs Python 3.11 or later.
 
 `make compile-commands` writes `compile_commands.json` for the Telink sources. It
 describes TC32 as Thumb code, so findings about code generation do not apply.
-`TARGET=dongle` shows the sources in `common/` as the receiver sees them.
+`TARGET=dongle` shows the sources in `telink/common/` as the receiver sees them.
 
 ## Releases
 

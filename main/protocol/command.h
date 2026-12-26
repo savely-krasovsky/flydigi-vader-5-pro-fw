@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 /* Requests from the host. The radio chip passes them on and names the ones it
- * reads itself the same way in common/protocol.h. */
+ * reads itself the same way in telink/common/protocol.h. */
 enum {
     CMD_DEVICE_INFO = 0x01,
     CMD_SERIAL = 0x04,

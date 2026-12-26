@@ -6,29 +6,30 @@ factory files. `make venv` installs the packages, and `make help` lists the targ
 
 | Command | Checks |
 | --- | --- |
-| `make -j4 check-all` | All three images |
-| `make check-main` | The main MCU |
-| `make check-main T=storage K=cache` | One test file of the main MCU, and its tests by name |
-| `make -j4 check-both` | Both Telink images, and the link between them |
-| `make test T=update TARGET=dongle` | One test file on one Telink image; `K=reply` picks its tests by name |
-| `make diff-main` | The main MCU [against the factory image](#against-the-factory-image) |
-| `make lint-both lint-main` | clang-tidy; for `main/` also the [layers](../main/README.md#layers) and GCC's analyzer |
+| `make -j4 check` | All three images, and the link between the two Telink ones |
+| `make check TARGET=main` | One image: `main`, `controller` or `dongle` |
+| `make check TARGET=dongle T=update K=reply` | One test file of an image, and its tests by name |
+| `make -j16 diff` | The main MCU [against the factory image](#against-the-factory-image) |
+| `make lint` | clang-tidy; for `main/` also the [layers](../main/README.md#layers) and GCC's analyzer |
 | `make format-check` | Formatting |
+
+`TARGET` narrows `build`, `verify`, `check` and `lint` to one image. On Windows
+they leave Main out, which builds on Linux only.
 
 GitHub Actions runs all of these for every pull request.
 
 ## The Telink images
 
 TC32 is Telink's own instruction set, close to Thumb-1.
-[tests/tc32.py](../tests/tc32.py) translates a routine to Thumb-1 and runs it with
+[tc32.py](../telink/tests/tc32.py) translates a routine to Thumb-1 and runs it with
 the image's RAM and the peripheral registers as plain memory. Calls that would reach
 a peripheral are intercepted and recorded or answered by the test.
 
-The first lines of each file in [tests/](../tests) say what it covers.
+The first lines of each file in [telink/tests/](../telink/tests) say what it covers.
 [pytest](https://docs.pytest.org/) runs every `test_*` function of every `test_*.py`
 there, each on its own emulator, so a new one needs no list. A file that tests one of
 the two images skips itself on the other and says so. `test_link.py` runs the two
-images against each other and waits for both: `check-both` runs it last.
+images against each other and waits for both: `make check` runs it last.
 
 ## The main MCU
 
@@ -54,13 +55,13 @@ every pair of places for two interrupts, in two to three minutes.
 
 ### Against the factory image
 
-`make diff-main` runs the same inputs through this image and the factory one, 7.2.2.8,
+`make diff` runs the same inputs through this image and the factory one, 7.2.2.8,
 and compares frames, flash records and profiles. It builds the factory image from the
-tag `main-reconstruction-v1` when it is missing. `check-main` does not include it.
+tag `main-reconstruction-v1` when it is missing. `make check` does not include it.
 
 A difference on purpose has an entry in
 [divergences.toml](../main/tests/diff/divergences.toml) that says why, and
-`make diff-main ACCEPT=DV-<n>` records the answers under it. Any other is a bug in the
+`make diff ACCEPT=DV-<n>` records the answers under it. Any other is a bug in the
 code, not in the test. With `-j` the suites run side by side, and `T=pass` runs one of
 them. See [its README](../main/tests/diff/README.md).
 

@@ -2,7 +2,7 @@
 #
 # One table for each change of behaviour. An entry with cases, reference and
 # image is a rule for a family of cases. An entry without them stands for the
-# cases that divergences.jsonl records under its name; make diff-main ACCEPT=
+# cases that divergences.jsonl records under its name; make diff ACCEPT=
 # writes those, nobody else does. README.md has the details.
 
 [DV-1]

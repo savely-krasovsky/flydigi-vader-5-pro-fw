@@ -5,9 +5,9 @@
 ```sh
 make venv   # once: the test packages and clang-format
 make format
-make -j4 check-all
-make lint-both lint-main
-make diff-main   # when main/ changes
+make -j4 check
+make lint
+make -j16 diff   # when main/ changes
 ```
 
 All must pass. [Testing](docs/testing.md) says what they cover. A change

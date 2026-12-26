@@ -24,7 +24,7 @@ apart.
 1. Download the images and `SHA256SUMS` from the
    [latest release](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest)
    and check them with `sha256sum -c --ignore-missing SHA256SUMS`. For an image
-   you built yourself, run `make -j4 check-all` on that build instead.
+   you built yourself, run `make -j4 check` on that build instead.
 2. Close Steam, games, Flydigi's own software and browser tabs that use the
    controller.
 3. Look at the image and the device without writing anything:

@@ -31,7 +31,7 @@ USB endpoints.
 
 `common/` is compiled once per image, with `F5_CONTROLLER` or `F5_DONGLE` defined, and
 reaches the image through the `app.h` of its directory. Frame, packet and report
-layouts are in [protocol.h](../common/protocol.h).
+layouts are in [protocol.h](../telink/common/protocol.h).
 
 ## Main
 
@@ -110,7 +110,7 @@ rest.
 
 ### Controller
 
-[run_cycle](../controller/cycle.c) services the UART, USB and vendor
+[run_cycle](../telink/controller/cycle.c) services the UART, USB and vendor
 requests, decides between USB and radio, checks whether to sleep, runs the
 active mode and reports link changes to the main MCU.
 
@@ -129,7 +129,7 @@ When it goes low the chip enters deep sleep, and a high level wakes it.
 
 ### Receiver
 
-[receiver_cycle](../dongle/cycle.c) services USB and vendor requests, then the
+[receiver_cycle](../telink/dongle/cycle.c) services USB and vendor requests, then the
 link, the input towards the host, the radio and the repeats of motor commands.
 The radio interrupt does the time-critical part: it hands the other receive
 slot to the radio, parses the frame and starts the reply.
@@ -142,13 +142,13 @@ tick stays aligned to the controller.
 
 | Path | Modules |
 | --- | --- |
-| Controller → radio | [UART input](../controller/main_mcu.c) updates the [report caches](../controller/reports.c). [Frame preparation](../controller/link.c) gives queued commands priority over `EE` and `EF` reports. |
-| Radio → USB | The [receiver interrupt](../dongle/radio.c) alternates two DMA slots. [Routing](../dongle/route.c) splits `EE` into XInput on EP1 and desktop HID on EP2. `EF` goes to EP3. |
-| USB → radio | [USB output](../dongle/output.c) submits timed commands to the [scheduler](../dongle/scheduler.c). [Frame parsing](../dongle/parse.c) stages each reply before transmission. |
+| Controller → radio | [UART input](../telink/controller/main_mcu.c) updates the [report caches](../telink/controller/reports.c). [Frame preparation](../telink/controller/link.c) gives queued commands priority over `EE` and `EF` reports. |
+| Radio → USB | The [receiver interrupt](../telink/dongle/radio.c) alternates two DMA slots. [Routing](../telink/dongle/route.c) splits `EE` into XInput on EP1 and desktop HID on EP2. `EF` goes to EP3. |
+| USB → radio | [USB output](../telink/dongle/output.c) submits timed commands to the [scheduler](../telink/dongle/scheduler.c). [Frame parsing](../telink/dongle/parse.c) stages each reply before transmission. |
 
 The controller builds each frame in the transmit slot the radio is not using
 and publishes its address only if the radio is still idle and the UART input
-has not changed. [Interrupt tests](../tests/test_tx.py) check both slot orders
+has not changed. [Interrupt tests](../telink/tests/test_tx.py) check both slot orders
 and the first publication.
 
 Reports to the main MCU are queued and leave one at a time with a pause
@@ -252,7 +252,7 @@ Two things follow:
 - A RAM function must not be `static`. The compiler may inline a static
   function into a flash caller, which silently moves it out of RAM.
 - Interrupt code may call into flash only where
-  [tests/test_ram_code.py](../tests/test_ram_code.py) lists the call. Both
+  [test_ram_code.py](../telink/tests/test_ram_code.py) lists the call. Both
   factory images already made those calls. Do not add to the list without a
   reason.
 
@@ -264,7 +264,7 @@ Main links into the first 64 KiB of RAM at `0x20000000`.
 
 The B80 has 16 KiB of RAM at `0x840000`. It holds the RAM code, data, BSS and
 the stack, which grows down from the top.
-[tests/test_image.py](../tests/test_image.py) requires more than 600 bytes
+[test_image.py](../telink/tests/test_image.py) requires more than 600 bytes
 above BSS. Actual stack usage has not been measured.
 
 The SDK ABI uses `-fpack-struct`, so nothing is aligned unless asked. Buffers

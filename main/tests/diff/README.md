@@ -9,16 +9,16 @@ caller. The docstring of each suite says what it sends and what it leaves out, a
 
 ## Running
 
-`make diff-main` at the top of the repository builds the factory image's ELF into
+`make diff` at the top of the repository builds the factory image's ELF into
 `work/` when it is missing, with
-[tools/reference.sh](../../../tools/reference.sh), and runs every suite. With `-j`
+[reference.sh](../../tools/reference.sh), and runs every suite. With `-j`
 the suites run side by side, the three long ones in four parts each, which takes
 half a minute on sixteen cores in place of several. `T` picks one suite, which is
 enough while working on a change that touches one:
 
 ```sh
-make -j16 diff-main
-make -j16 diff-main T=pass
+make -j16 diff
+make -j16 diff T=pass
 ```
 
 With an ELF that is already built, or for one suite by hand, from `main/`:
@@ -74,7 +74,7 @@ rebased; `git log --grep` finds it.
 an entry, one case to a line. It is never written by hand. With the entry in place,
 
 ```sh
-make diff-main ACCEPT=DV-74
+make diff ACCEPT=DV-74
 ```
 
 records every case that differs without being recorded, and every case whose recorded

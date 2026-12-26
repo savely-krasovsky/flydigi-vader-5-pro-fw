@@ -2,13 +2,13 @@
 # Build the ELF of the factory image of the main MCU, which the differential
 # tests compare with, from the tag main-reconstruction-v1:
 #
-#   tools/reference.sh work/main-reconstruction-v1.elf
+#   main/tools/reference.sh work/main-reconstruction-v1.elf
 #
-# Needs Linux x86-64 and what tools/setup.sh installs. "make diff-main" runs it
+# Needs Linux x86-64 and what tools/setup.sh installs. "make diff" runs it
 # when the ELF is missing. A relative path counts from the root of the checkout.
 set -eu
 output=$1
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 . tools/toolchain.env
 tag=main-reconstruction-v1
 

@@ -168,7 +168,7 @@ whether it does. An image built with `PASS_TIMING=1` times the passes and their
 steps, see [pass_timing.h](../main/system/pass_timing.h). It is not for release:
 
 ```sh
-make -j4 check-main PASS_TIMING=1 OUT=out/timing
+make -j4 check TARGET=main PASS_TIMING=1 OUT=out/timing
 ```
 
 It needs an `OUT` of its own, since make does not rebuild for a changed setting.

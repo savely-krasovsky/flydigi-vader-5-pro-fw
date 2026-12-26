@@ -13,8 +13,8 @@ own. The project is unofficial and not affiliated with Flydigi.
 | Image | Processor | This firmware | Factory firmware it is based on |
 | --- | --- | --- | --- |
 | [Main](main/) | MH2113, Cortex-M3 | [F5-Main.bin](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest/download/F5-Main.bin) | [7.2.2.8](https://api-web.cdn.flydigi.com/devicefirmwares/2026/12/02/OTA_F5_MH2113_Refactor_V7228_1130.bin) |
-| [Controller radio](controller/) | Telink B80 | [F5-RF.bin](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest/download/F5-RF.bin) | [1.0.4.8](https://api-web.cdn.flydigi.com/devicefirmwares/2026/12/02/OTA_F5_8208_V1048_1130.bin) |
-| [USB receiver](dongle/) | Telink B80 | [F5-Dongle.bin](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest/download/F5-Dongle.bin) | [0.4.8.5](https://api-web.cdn.flydigi.com/devicefirmwares/2026/12/02/OTA_F5_Dongle_V0485_1130.bin) |
+| [Controller radio](telink/controller/) | Telink B80 | [F5-RF.bin](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest/download/F5-RF.bin) | [1.0.4.8](https://api-web.cdn.flydigi.com/devicefirmwares/2026/12/02/OTA_F5_8208_V1048_1130.bin) |
+| [USB receiver](telink/dongle/) | Telink B80 | [F5-Dongle.bin](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest/download/F5-Dongle.bin) | [0.4.8.5](https://api-web.cdn.flydigi.com/devicefirmwares/2026/12/02/OTA_F5_Dongle_V0485_1130.bin) |
 
 The links to this firmware lead to the
 [latest release](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/releases/latest),
@@ -53,7 +53,7 @@ sudo apt install build-essential git curl xz-utils python3-venv
 git clone https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw.git
 cd flydigi-vader-5-pro-fw
 tools/setup.sh
-make -j4 images
+make -j4
 ```
 
 The build needs no hardware and no factory files. `make help` lists the targets.

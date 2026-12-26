@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY = ROOT.parent
 DEFINES = {"controller": "F5_CONTROLLER", "dongle": "F5_DONGLE"}
 
 
@@ -26,7 +27,7 @@ def entries(sdk, libc, target, seen):
     for source in sources:
         if source not in seen:
             seen.add(source)
-            yield {"directory": ROOT.as_posix(), "file": source.as_posix(),
+            yield {"directory": REPOSITORY.as_posix(), "file": source.as_posix(),
                    "arguments": [*flags, "-c", source.as_posix()]}
 
 
@@ -36,7 +37,7 @@ def main():
     seen, rows = set(), []
     for target in (first, *(name for name in DEFINES if name != first)):
         rows.extend(entries(sdk, libc, target, seen))
-    (ROOT / "compile_commands.json").write_text(json.dumps(rows, indent=1) + "\n")
+    (REPOSITORY / "compile_commands.json").write_text(json.dumps(rows, indent=1) + "\n")
     print(f"compile_commands.json: {len(rows)} sources, shared code as {first}")
 
 

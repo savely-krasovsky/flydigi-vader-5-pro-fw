@@ -7,7 +7,7 @@ receiver talks to the controller over the radio and to the PC over USB.
 
 Sources:
 
-- **code** — this repository; the layouts live in [common/protocol.h](../common/protocol.h).
+- **code** — this repository; the layouts live in [protocol.h](../telink/common/protocol.h).
 - **main** — the main MCU's firmware in [main/](../main/). Its names are this
   project's own, since the factory image has none.
 - **openflydigi** — <https://github.com/mkaliaha/openflydigi>, `PROTOCOL.md`.
@@ -64,7 +64,7 @@ Byte 3 selects the format.
 | `F0` | radio → main | Link status, see below. |
 
 **Stick resolution.** Codes 1 to 5 mean 8, 10, 12, 9 and 11 bits (main). The
-radio chip masks the low bits of each axis accordingly (`common/axes.c`). Main
+radio chip masks the low bits of each axis accordingly (`telink/common/axes.c`). Main
 sends its setting when the link comes up and answers a request with byte 4
 equal to 1.
 
@@ -260,13 +260,13 @@ project. The flasher writes `A5 A5 A5 A5` and a CRC-32/MPEG-2: polynomial
 ## Behaviour kept from the factory builds
 
 Both factory images behave this way and this firmware does the same.
-[tests/test_queue_behavior.py](../tests/test_queue_behavior.py) records the
+[test_queue_behavior.py](../telink/tests/test_queue_behavior.py) records the
 first one.
 
-- [Vendor replies](../common/update.c) normally send 64 bytes on EP4. After a
+- [Vendor replies](../telink/common/update.c) normally send 64 bytes on EP4. After a
   busy endpoint the retry sends only bytes 2 to 6.
-- [Receiver rumble](../dongle/feedback.c) queues `AA AA` and `BB BB`
-  separately. The [wired controller](../controller/host.c) repeats both
+- [Receiver rumble](../telink/dongle/feedback.c) queues `AA AA` and `BB BB`
+  separately. The [wired controller](../telink/controller/host.c) repeats both
   continuously.
 
 ## Not understood yet
@@ -278,14 +278,14 @@ None of the three sources explains what is listed here.
 These most likely come from Flydigi's PC software, so a USB capture would be
 the way to settle them.
 
-- The controller forwards host reports starting `AA AB 11` (`controller/reports.c`).
+- The controller forwards host reports starting `AA AB 11` (`telink/controller/reports.c`).
 - The receiver re-enumerates on USB after three XInput motor reports with the
-  values `AB BA`, `BA AB`, `AB BA` (`dongle/output.c`).
-- XInput motor values `AA AA` and `BB BB` skip the repeat logic (`dongle/feedback.c`).
+  values `AB BA`, `BA AB`, `AB BA` (`telink/dongle/output.c`).
+- XInput motor values `AA AA` and `BB BB` skip the repeat logic (`telink/dongle/feedback.c`).
 - When USB becomes active the receiver queues motor values `30 30` with 254
-  repeats (`dongle/feedback.c`).
-- A receiver ID of 32 is rejected as unpaired (`controller/link.c`).
-- The bytes `00 02 FE` in the receiver's `FA` report (`dongle/cycle.c`).
+  repeats (`telink/dongle/feedback.c`).
+- A receiver ID of 32 is rejected as unpaired (`telink/controller/link.c`).
+- The bytes `00 02 FE` in the receiver's `FA` report (`telink/dongle/cycle.c`).
 
 ### Main
 

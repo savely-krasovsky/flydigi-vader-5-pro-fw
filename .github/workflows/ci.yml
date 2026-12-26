@@ -41,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: make -j4 check-all
+      - run: make -j4 check
 
   # The image that times its passes is built only for a measurement on a
   # controller. This keeps it building, and its tests passing.
@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: make -j4 check-main PASS_TIMING=1 OUT=out/timing
+      - run: make -j4 check TARGET=main PASS_TIMING=1 OUT=out/timing
 
   diff:
     name: Comparison with the factory image
@@ -73,7 +73,7 @@ jobs:
         with:
           path: work/main-reconstruction-v1.elf
           key: reference-${{ runner.os }}-${{ steps.reference.outputs.tag }}
-      - run: make -j4 diff-main
+      - run: make -j4 diff
 
   lint:
     name: Format and lint
@@ -84,5 +84,4 @@ jobs:
       - uses: ./.github/actions/setup
       # make venv installed the clang-format that the sources are formatted with.
       - run: make format-check
-      - run: make lint-both
-      - run: make lint-main
+      - run: make lint

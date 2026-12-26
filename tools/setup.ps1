@@ -94,4 +94,4 @@ if ($env:F5_TOOLS) {
     Write-Host 'Add this line to local.mk so that make finds the tools:'
     Write-Host "F5_TOOLS := $($tools -replace '\\', '/')"
 }
-Write-Host 'Next: .\make.ps1 doctor, then .\make.ps1 -j4 both'
+Write-Host 'Next: .\make.ps1 venv, .\make.ps1 doctor, then .\make.ps1 -j4'

@@ -13,11 +13,11 @@ alone, on Linux x86-64 or WSL with GNU Make, curl and a host C compiler, run
 from the top of the repository:
 
 ```sh
-sh main/tools/setup.sh
+tools/setup.sh
 make venv
-make main         # out/main/main.bin
-make check-main
-make lint-main
+make TARGET=main         # out/main/main.bin
+make check TARGET=main
+make lint TARGET=main
 ```
 
 `make` inside `main/` works too and builds into `main/out`.

@@ -6,22 +6,25 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from match import BUILD, ELF, ROOT, SDK, TARGET, TOOL, link_order
+from match import BUILD, ELF, REPOSITORY, ROOT, SDK, TARGET, TOOL, link_order
 
 
 def copy_sources(folder, names):
     for name in names:
         dst = folder / name
         dst.parent.mkdir(exist_ok=True, parents=True)
-        shutil.copyfile(ROOT / name, dst)
+        shutil.copyfile(REPOSITORY / name, dst)
 
 
 def clean_build(app):
-    names = ["Makefile", "tools/image-crc.c", "tools/toolchain.env", f"{TARGET}/target.mk"]
+    part = ROOT.name
+    names = [f"{part}/Makefile", f"{part}/tools/image-crc.c", f"{part}/{TARGET}/target.mk",
+             "tools/toolchain.env"]
     for directory in ("common", TARGET):
         sources = (ROOT / directory).iterdir()
-        names.extend(p.relative_to(ROOT) for p in sources if p.suffix in {".c", ".h"})
+        names.extend(p.relative_to(REPOSITORY) for p in sources if p.suffix in {".c", ".h"})
     copy_sources(app, names)
+    app = app / part
     print(f"Clean GNU Make build in {app}", flush=True)
 
     env = os.environ.copy()
@@ -57,7 +60,7 @@ def clean_build(app):
 
 
 def test_clean_build():
-    scratch = ROOT / "work"
+    scratch = REPOSITORY / "work"
     scratch.mkdir(exist_ok=True)
     with TemporaryDirectory(prefix="f5-", dir=scratch) as work:
         clean_build(Path(work))

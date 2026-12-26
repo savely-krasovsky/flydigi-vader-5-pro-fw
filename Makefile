@@ -1,22 +1,20 @@
-# Flydigi Vader 5 Pro controller radio and USB receiver for the Telink B80.
-# The main MCU's firmware has its own Makefile in main/. The targets with main
-# in their name run that one.
+# Firmware of the Flydigi Vader 5 Pro: the main MCU in main/, the controller's
+# radio and the USB receiver in telink/. Each part has a Makefile of its own,
+# which builds and tests it. This one runs them with the paths of the machine
+# and has the same goals for all three images. TARGET names one of them.
 SHELL := sh
 .DELETE_ON_ERROR:
-.DEFAULT_GOAL := all
+.DEFAULT_GOAL := build
 
 # local.mk is this machine's own settings and is not tracked. It can set any
 # variable below, for example F5_TOOLS := ../vader-toolchain.
 -include local.mk
 include tools/toolchain.env
 
-# tools/setup.sh and tools/setup.ps1 install the SDK and compiler here.
+# tools/setup.sh and tools/setup.ps1 install the SDK and compilers here.
 F5_TOOLS ?= work/toolchain
 F5_SDK ?= $(F5_TOOLS)/sdk/$(F5_SDK_VERSION)
 F5_BIN ?= $(F5_TOOLS)/tc32/bin
-# The tests and the doctor read the same paths.
-export F5_SDK F5_BIN
-CROSS ?= $(abspath $(F5_BIN))/tc32-elf-
 # The Windows compiler loads DLLs that sit next to it.
 ifeq ($(OS)$(MAKELEVEL),Windows_NT0)
 export PATH := $(abspath $(F5_BIN));$(PATH)
@@ -36,136 +34,132 @@ endif
 PYTHON ?= $(or $(wildcard $(VENV_PYTHON)),$(SYSTEM_PYTHON))
 CLANG_TIDY ?= clang-tidy
 CLANG_FORMAT ?= $(VENV_CLANG_FORMAT)
-CHIP := $(F5_SDK)/chip/B80
-DRIVERS := $(CHIP)/drivers
-CALIB := $(F5_SDK)/demo/vendor/common/B80/calibration
-SDK_LIB := $(DRIVERS)/lib/libdriver_b80.a
-LINK_SCRIPT := $(F5_SDK)/project/tlsr_tc32/B80/boot.link
 
-TARGET ?= controller
 OUT ?= out
 ifeq ($(strip $(OUT)),)
 $(error OUT is empty)
 endif
-override BUILD := $(OUT)/$(TARGET)
-ifneq ($(TARGET),controller)
-ifneq ($(TARGET),dongle)
-$(error Unknown TARGET. Choose controller or dongle)
+
+# The compiler and the libraries of the main MCU exist for Linux only, so on
+# Windows the goals leave it out unless TARGET names it.
+TELINK := controller dongle
+ifeq ($(OS),Windows_NT)
+EVERY := $(TELINK)
+else
+EVERY := main $(TELINK)
+endif
+TARGET ?=
+ifneq ($(filter-out main $(TELINK),$(TARGET)),)
+$(error Unknown TARGET. Choose main, controller or dongle)
+endif
+CHOSEN := $(or $(TARGET),$(EVERY))
+# One file of tests is one image's.
+ifneq ($(T),)
+ifneq ($(words $(CHOSEN)),1)
+$(error T names a file of tests of one image. Say which, as in "make check TARGET=dongle T=update")
 endif
 endif
 
-CFLAGS := -std=gnu99 -O2 -fshort-enums -fshort-wchar -fpack-struct \
-          -ffunction-sections -fdata-sections -finline-small-functions -fms-extensions
-# SDK headers are system headers, so their warnings stay out of this build.
-CPPFLAGS := -DMCU_CORE_B80=1 -I$(TARGET) -Icommon -isystem $(DRIVERS) -isystem $(DRIVERS)/lib/include \
-            -isystem $(F5_SDK)/common -isystem $(CALIB)
-# The SDK's startup code turns off programming through USB D+ unless told
-# not to. Without a debug pin that is the only way to reflash a dead device.
-ASFLAGS := -DMCU_STARTUP_FLASH -DDP_THROUGH_SWIRE_DIS=0
+# The Makefiles of the parts run in their own directories, so they get the
+# paths in full. A bare name such as python3 stays as it is. The plus signs
+# pass make's jobs on.
+full_path = $(if $(findstring /,$(1)),$(abspath $(1)),$(1))
+PART_MAKE = $(MAKE) -C $(1) F5_TOOLS="$(abspath $(F5_TOOLS))" PYTHON="$(call full_path,$(PYTHON))" \
+            HOSTCC="$(HOSTCC)" CLANG_TIDY="$(CLANG_TIDY)"
+MAIN_MAKE = $(call PART_MAKE,main) OUT="$(abspath $(OUT))/main"
+TELINK_MAKE = $(call PART_MAKE,telink) OUT="$(abspath $(OUT))" F5_SDK="$(abspath $(F5_SDK))" \
+              F5_BIN="$(abspath $(F5_BIN))"
 
-CONFIG := Makefile tools/toolchain.env $(wildcard local.mk) $(TARGET)/target.mk
-include $(TARGET)/target.mk
-
-# Say what is missing before make reports a rule it cannot find.
-# The main MCU's firmware uses none of these tools.
-NO_TOOLS_GOALS := help doctor venv format format-check clean main check-main lint-main diff-main
-ifneq ($(filter-out $(NO_TOOLS_GOALS),$(or $(MAKECMDGOALS),all)),)
-ifeq ($(wildcard $(SDK_LIB)),)
-$(error No Telink SDK $(F5_SDK_VERSION) in "$(F5_SDK)". Run tools/setup.sh or tools/setup.ps1, or set F5_SDK; "make doctor" lists what is missing)
-endif
-ifeq ($(wildcard $(CROSS)gcc $(CROSS)gcc.exe),)
-$(error No tc32-elf-gcc in "$(F5_BIN)". Run tools/setup.sh or tools/setup.ps1, or set F5_BIN; "make doctor" lists what is missing)
-endif
-endif
-IMAGE := $(BUILD)/$(NAME)
-
-# flash_common lists every supported flash chip, so their drivers link too.
-FLASH_CHIPS := 114485 1160c8 1164c8 13325e 136085 1360c8
-SDK := string adc analog bsp clock flash flash_common $(addprefix flash_mid,$(FLASH_CHIPS)) \
-       gpio timer $(SDK_EXTRA) usbhw watchdog calibration
-SOURCES := $(wildcard common/*.c $(TARGET)/*.c)
-MODULES := cstartup_flash div_mod $(SDK) $(basename $(notdir $(SOURCES)))
-OBJECTS := $(addprefix $(BUILD)/,$(addsuffix .o,$(MODULES)))
-vpath %.c $(TARGET) common $(DRIVERS) $(DRIVERS)/flash $(F5_SDK)/common $(CALIB)
-vpath %.S $(CHIP)/boot $(F5_SDK)/common
-
-.PHONY: all help doctor both controller dongle inspect verify clean
-.PHONY: check check-both check-controller check-dongle compile-commands lint lint-both
-.PHONY: venv test format format-check pinned-format images check-all main check-main lint-main diff-main dist
-all: $(IMAGE).bin
+each = $(addprefix $(1)-,$(CHOSEN))
+STEPS := build verify check lint
+.PHONY: help doctor venv $(STEPS) $(foreach step,$(STEPS),$(addprefix $(step)-,main $(TELINK)))
+.PHONY: check-link diff functions inspect compile-commands dist format format-check pinned-format clean
 
 help:
 	@echo "Setup"
 	@echo "  make doctor            Check that the SDK, compilers and Python packages are in place"
 	@echo "  make venv              Install the test packages and clang-format into work/venv"
 	@echo "Build"
-	@echo "  make -j4 images        Build all three images"
-	@echo "  make main              Build the main MCU's image into $(OUT)/main"
-	@echo "  make controller        Build one Telink image into $(OUT); dongle is the other"
-	@echo "  make -j4 both          Build the two Telink images"
-	@echo "  make -j4 dist          Build all three images and collect the release files in $(OUT)/dist"
-	@echo "  make inspect           Write disassembly and symbols for TARGET"
+	@echo "  make -j4               Build the images into $(OUT): main, controller and dongle"
+	@echo "  make -j4 dist          Build all three and collect the release files in $(OUT)/dist"
+	@echo "  make inspect TARGET=dongle  Write disassembly and symbols of a Telink image"
 	@echo "  make clean             Remove the build products of all three images"
 	@echo "Test"
-	@echo "  make verify            Check the headers, CRCs and memory layout of the Telink images"
-	@echo "  make -j4 check-all     Run every test on all three images"
-	@echo "  make check-main        Check and test the main MCU's image"
-	@echo "  make check-main T=storage  Run main/tests/test_storage.py alone; K=cache picks tests by name"
-	@echo "  make diff-main         Compare the main MCU's image with the factory one"
-	@echo "  make -j16 diff-main T=pass  Run one suite of the comparison, in parallel parts"
-	@echo "  make diff-main ACCEPT=DV-1  Record what differs under that entry of divergences.toml"
-	@echo "  make -j4 check-both    Test both Telink images, then the link between them"
-	@echo "  make check-controller  Run every test on one image; check-dongle is the other"
-	@echo "  make test T=update     Run tests/test_update.py alone on TARGET; K=reply picks tests by name"
+	@echo "  make verify            Check the headers, CRCs and memory layout of the images"
+	@echo "  make -j4 check         Run every test, and the link between the two Telink images"
+	@echo "  make check TARGET=main T=storage  Run one file of an image's tests; K=cache picks tests by name"
+	@echo "  make -j16 diff         Compare the main MCU's image with the factory one"
+	@echo "  make -j16 diff T=pass  Run one suite of the comparison, in parallel parts"
+	@echo "  make diff ACCEPT=DV-1  Record what differs under that entry of divergences.toml"
+	@echo "  make functions OLD_ELF=before.elf  List the main MCU's functions that a change altered"
 	@echo "Source"
 	@echo "  make format            Rewrite the C sources with clang-format"
 	@echo "  make format-check      Fail if clang-format would change a source"
-	@echo "  make lint-both         Run clang-tidy on both Telink targets"
-	@echo "  make lint-main         Run GCC's analyzer and clang-tidy on the main MCU's sources"
+	@echo "  make lint              Run the analyzers on the sources of the images"
 	@echo "  make compile-commands  Write compile_commands.json for clangd and CLion"
 	@echo "Variables"
-	@echo "  TARGET=controller      Which image a per-target goal works on, or dongle"
+	@echo "  TARGET=main            One image for build, verify, check and lint: main, controller or dongle"
 	@echo "  OUT=out                Where the build products go"
 	@echo "  local.mk               Untracked settings of this machine, such as F5_TOOLS"
 
 doctor:
-	@CROSS="$(CROSS)" F5_TOOLS="$(F5_TOOLS)" HOSTCC="$(HOSTCC)" PYTHON="$(PYTHON)" CLANG_TIDY="$(CLANG_TIDY)" \
-		CLANG_FORMAT="$(CLANG_FORMAT)" sh tools/doctor.sh
+	@CROSS="$(abspath $(F5_BIN))/tc32-elf-" F5_TOOLS="$(F5_TOOLS)" F5_SDK="$(F5_SDK)" F5_BIN="$(F5_BIN)" \
+		HOSTCC="$(HOSTCC)" PYTHON="$(PYTHON)" CLANG_TIDY="$(CLANG_TIDY)" CLANG_FORMAT="$(CLANG_FORMAT)" \
+		sh tools/doctor.sh
 
 venv:
 	$(SYSTEM_PYTHON) -m venv work/venv
-	$(VENV_PYTHON) -m pip install -r tests/requirements.txt clang-format==$(F5_CLANG_FORMAT_VERSION)
+	$(VENV_PYTHON) -m pip install -r tools/requirements.txt clang-format==$(F5_CLANG_FORMAT_VERSION)
 
-images: both main
-check-all: check-both check-main
+build: $(call each,build)
+verify: $(call each,verify)
+# test_link.py runs the two Telink images against each other.
+check: $(call each,check) $(if $(filter-out $(CHOSEN),$(TELINK)),,check-link)
 
-# main/Makefile runs in its own directory, so it gets the paths in full. A bare
-# name such as python3 stays as it is. The plus signs pass make's jobs on.
-full_path = $(if $(findstring /,$(1)),$(abspath $(1)),$(1))
-MAIN_MAKE = $(MAKE) -C main OUT="$(abspath $(OUT))/main" F5_TOOLS="$(abspath $(F5_TOOLS))" \
-            PYTHON="$(call full_path,$(PYTHON))" HOSTCC="$(HOSTCC)" CLANG_TIDY="$(CLANG_TIDY)"
-main:
+build-main:
 	+$(MAIN_MAKE) all
-
+verify-main:
+	+$(MAIN_MAKE) verify
 check-main:
 	+$(MAIN_MAKE) verify check
-
 lint-main:
 	+$(MAIN_MAKE) lint
+
+$(addprefix build-,$(TELINK)): build-%:
+	+$(TELINK_MAKE) TARGET=$* all
+$(addprefix verify-,$(TELINK)): verify-%:
+	+$(TELINK_MAKE) TARGET=$* verify
+$(addprefix check-,$(TELINK)): check-%:
+	+$(TELINK_MAKE) TARGET=$* check
+check-link: $(addprefix check-,$(TELINK))
+	+$(TELINK_MAKE) link
+
+# Both Telink images write compile_commands.json to lint, so they take turns.
+$(addprefix lint-,$(TELINK)): lint-%:
+	+$(TELINK_MAKE) TARGET=$* lint
+lint-controller: $(filter lint-dongle,$(call each,lint))
+lint: $(call each,lint)
 
 # The factory image to compare with is built once, from its tag, and kept. It
 # depends on nothing, because the tag does not move.
 REFERENCE := work/main-reconstruction-v1.elf
 $(REFERENCE):
-	F5_TOOLS="$(F5_TOOLS)" sh tools/reference.sh $@
+	F5_TOOLS="$(F5_TOOLS)" sh main/tools/reference.sh $@
 
-diff-main: $(REFERENCE)
+diff: $(REFERENCE)
 	+$(MAIN_MAKE) diff REF_ELF="$(abspath $(REFERENCE))"
+
+functions:
+	+$(MAIN_MAKE) functions
+
+# These two are of a Telink image, the controller's when TARGET names none.
+inspect compile-commands:
+	+$(TELINK_MAKE) TARGET=$(or $(filter $(TELINK),$(TARGET)),controller) $@
 
 # The files of a GitHub release. The names carry no version, so that a link to
 # the latest release keeps working.
 DIST := $(OUT)/dist
-dist: images
+dist: build-main $(addprefix build-,$(TELINK))
 	rm -rf "$(DIST)"
 	mkdir -p "$(DIST)"
 	cp "$(OUT)/main/main.bin" "$(DIST)/F5-Main.bin"
@@ -174,40 +168,8 @@ dist: images
 	cp LICENSE NOTICE "$(DIST)"
 	cd "$(DIST)" && sha256sum *.bin > SHA256SUMS
 
-both: controller dongle
-controller dongle:
-	$(MAKE) TARGET=$@ all
-
-# The tests read the image to test from F5_TARGET and OUT.
-PYTEST = F5_TARGET=$(1) OUT="$(OUT)" $(PYTHON) -B -m pytest
-
-verify: both
-	$(call PYTEST,controller) tests/test_image.py
-	$(call PYTEST,dongle) tests/test_image.py
-
-# test_link.py runs the two images against each other, so it waits for both.
-check-both: check-controller check-dongle
-	$(call PYTEST,dongle) tests/test_link.py
-
-check-controller check-dongle:
-	$(MAKE) TARGET=$(@:check-%=%) check
-
-check: all
-	$(call PYTEST,$(TARGET)) tests --ignore=tests/test_link.py
-
-# One test file on its own, or the tests in it that K names. Most run on
-# either image; test_link.py needs both built and TARGET=dongle.
-TESTS := $(patsubst tests/test_%.py,%,$(wildcard tests/test_*.py))
-ifneq ($(filter test,$(MAKECMDGOALS)),)
-ifeq ($(filter $(T),$(TESTS)),)
-$(error Name a test, as in "make test T=update TARGET=dongle". The tests are: $(TESTS))
-endif
-endif
-test: all
-	$(call PYTEST,$(TARGET)) tests/test_$(T).py $(if $(K),-k "$(K)")
-
-FORMATTED := $(wildcard common/*.[ch] controller/*.[ch] dongle/*.[ch] tools/*.c main/*/*.[ch] \
-                      main/tests/*/*.[ch])
+FORMATTED := $(wildcard telink/common/*.[ch] telink/controller/*.[ch] telink/dongle/*.[ch] \
+                      telink/tools/*.c main/*/*.[ch] main/tests/*/*.[ch])
 # A venv from before the pin was added or moved must not format. A clang-format
 # named with CLANG_FORMAT is taken as it is.
 pinned-format:
@@ -221,53 +183,6 @@ format: pinned-format
 
 format-check: pinned-format
 	$(CLANG_FORMAT) --dry-run --Werror $(FORMATTED)
-
-# TARGET selects which build the shared sources are analyzed as.
-compile-commands:
-	$(PYTHON) -B tools/compile-commands.py "$(F5_SDK)" "$(F5_BIN)" $(TARGET)
-
-# The shared sources are checked once per target, each time with its defines.
-lint: compile-commands
-	$(CLANG_TIDY) -p . --quiet $(SOURCES)
-
-lint-both:
-	$(MAKE) TARGET=dongle lint
-	$(MAKE) TARGET=controller lint
-
-$(BUILD):
-	@mkdir -p $@
-
-$(BUILD)/%.o: %.c $(CONFIG) | $(BUILD)
-	$(CROSS)gcc $(CPPFLAGS) $(CFLAGS) -Werror=implicit-function-declaration -MMD -MP -c $< -o $@
-
-$(BUILD)/%.o: %.S $(CONFIG) | $(BUILD)
-	$(CROSS)gcc $(CPPFLAGS) $(ASFLAGS) -MMD -MP -c $< -o $@
-
--include $(OBJECTS:.o=.d)
-
-# The SDK sources are built as they are. Only this project is held to warnings.
-$(addprefix $(BUILD)/,$(addsuffix .o,$(basename $(notdir $(SOURCES))))): CFLAGS += -Wall -Wextra -Werror
-
-$(IMAGE).elf: $(OBJECTS) $(SDK_LIB) $(LINK_SCRIPT)
-	$(CROSS)ld --gc-sections -T $(LINK_SCRIPT) -Map=$(IMAGE).map -o $@ $(OBJECTS) $(SDK_LIB)
-	$(CROSS)size $@
-
-$(IMAGE).raw: $(IMAGE).elf
-	$(CROSS)objcopy -O binary $< $@
-
-$(BUILD)/image-crc.exe: tools/image-crc.c $(CONFIG) | $(BUILD)
-	$(HOSTCC) -O2 -std=c99 -Wall -Wextra $< -o $@
-
-$(IMAGE).bin: $(IMAGE).raw $(BUILD)/image-crc.exe
-	$(BUILD)/image-crc.exe $< $@
-
-$(IMAGE).lst: $(IMAGE).elf
-	$(CROSS)objdump -d $< > $@
-
-$(BUILD)/symbols.txt: $(IMAGE).elf
-	$(CROSS)nm -n -S $< > $@
-
-inspect: $(IMAGE).bin $(IMAGE).lst $(BUILD)/symbols.txt
 
 clean:
 	rm -rf "$(OUT)/controller" "$(OUT)/dongle" "$(OUT)/main" "$(DIST)"

@@ -8,14 +8,15 @@ from pathlib import Path
 from struct import unpack_from as read
 
 ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY = ROOT.parent
 # The pinned versions and hashes, shared with the Makefile and setup scripts.
 PINNED = dict(
     line.split("=", 1)
-    for line in (ROOT / "tools/toolchain.env").read_text().splitlines()
+    for line in (REPOSITORY / "tools/toolchain.env").read_text().splitlines()
     if line and not line.startswith("#")
 )
 # make exports the paths it builds with. The defaults are the Makefile's own.
-TOOLS = ROOT / "work/toolchain"
+TOOLS = REPOSITORY / "work/toolchain"
 SDK = Path(os.environ.get("F5_SDK", TOOLS / "sdk" / PINNED["F5_SDK_VERSION"])).resolve()
 CHIP = SDK / "chip/B80"
 LIBRARY = CHIP / "drivers/lib/libdriver_b80.a"

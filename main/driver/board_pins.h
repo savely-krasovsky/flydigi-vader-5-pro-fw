@@ -19,7 +19,7 @@
  * and in an update of the radio chip. Low in the other modes, in
  * DEVICE_STANDBY and in an update of this processor, although that one needs
  * the cable here. So the name is probably wrong: the levels fit the input that
- * keeps the radio chip awake, WAKE_PIN in controller/pins.h. The trace on the
+ * keeps the radio chip awake, WAKE_PIN in telink/controller/pins.h. The trace on the
  * board was not followed. */
 #define PIN_USB_ROUTE GPIOB, GPIO_Pin_7
 /* Two outputs that are always set as a pair, see RadioPower in driver/power_pins.h.

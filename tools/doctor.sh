@@ -40,7 +40,7 @@ fi
 if "$HOSTCC" --version >/dev/null 2>&1; then
     ok "host C compiler: $HOSTCC"
 else
-    missing "host C compiler: $HOSTCC" "Install one, or pass HOSTCC=. It builds tools/image-crc.c."
+    missing "host C compiler: $HOSTCC" "Install one, or pass HOSTCC=. It builds telink/tools/image-crc.c."
 fi
 
 # main/Makefile looks in the same two places.
