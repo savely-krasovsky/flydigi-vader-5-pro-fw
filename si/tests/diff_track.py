@@ -23,13 +23,16 @@ class Profile(Machine):
         self.adjustment = b"\x80\x7f"
 
     release_trace = None
+    rebind = None
 
     def run(self, count):
-        if self.release_trace is None:
+        if self.release_trace is None and not self.rebind:
             return super().run(count)
         steps = super().run(1)
         flags = self.read(TRACKS, "4B")
-        if not self.release_trace or flags != self.release_trace[-1]:
+        if self.rebind and flags[1]:
+            self.write(TRACKS, "4B", 1, 0, 23, self.rebind.pop(0))
+        if self.release_trace is not None and (not self.release_trace or flags != self.release_trace[-1]):
             self.release_trace.append(flags)
         return steps
 
@@ -191,4 +194,19 @@ def compare_actions(elf, app):
             cpu.write(STATE+134, "B", 1)
         for source in (0, 1, 2):
             press(source)
+
+    # Reassign the same contact as soon as the report consumes each
+    # release. A held motion checks the three owners in sequence.
+    pair.initialize(rng, 1)
+    for cpu in pair.both:
+        cpu.store(MAPPING, b"\xff"*900)
+        cpu.write(MOTION, "8B", 6, 31, 5, 21, 255, 128, 7, 6)
+        cpu.write(TRACKS, "4B", 1, 0, 23, 11)
+        cpu.rebind = [31, 34]
+    press(6)
+    for cpu in pair.both:
+        require(not cpu.rebind and cpu.read(TRACKS, "4B") == (0, 1, 255, 255),
+                "Held motion releases each new owner")
+        require(cpu.read(TRACKS+36+3, "B") == (31,) and cpu.read(TRACKS+36+22, "B") == (2,),
+                "New contact waits for the previous release")
     return pair.results()
