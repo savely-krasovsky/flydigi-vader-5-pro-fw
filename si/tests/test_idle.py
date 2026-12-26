@@ -13,6 +13,7 @@ class IdleTests(unittest.TestCase):
         si = Startup(elf=ELF)
         si.boot()
         si.exit_task()
+        si.wake_before_deadline()
         si.wake()
 
     def test_elapsed_time(self):

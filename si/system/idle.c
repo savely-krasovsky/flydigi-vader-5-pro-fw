@@ -1,15 +1,14 @@
 #include "system/idle.h"
+#include "driver/p33.h"
 #include "driver/power.h"
-#include "system/context.h"
-#include "system/interrupt.h"
-#include "system/scheduler.h"
+#include "system/scheduler_port.h"
 #include "system/tick.h"
 
-enum { IDLE_STACK_WORDS = 256, MIN_SLEEP_TICKS = 2 };
+enum { IDLE_STACK_WORDS = 256, MIN_SLEEP_TICKS = 2, WATCHDOG_CLEAR = 1u << 6 };
 
 static char idle_name[] = "IDLE";
 
-uint32_t idle_ticks(void)
+KERNEL_RAM(idle) uint32_t idle_ticks(void)
 {
     unsigned ready = ready_mask;
     critical_enter();
@@ -24,15 +23,18 @@ uint32_t idle_ticks(void)
 
 SleepState idle_state(void)
 {
+    SleepState state = SLEEP_TIMED;
     if (pending_ready.count || yield_pending)
-        return SLEEP_ABORT;
-    return suspended_tasks.count == task_count - 1 ? SLEEP_INDEFINITE : SLEEP_TIMED;
+        state = SLEEP_ABORT;
+    else if (suspended_tasks.count == task_count - 1)
+        state = SLEEP_INDEFINITE;
+    return state;
 }
 
 /* A task cannot free the stack on which it is still running. Keep the
  * scheduler suspended across reclamation. The nested critical section
  * protects the list only. */
-static void reclaim_tasks(void)
+static KERNEL_RAM(idle) void reclaim_tasks(void)
 {
     while (deleted_count) {
         scheduler_suspend();
@@ -50,18 +52,21 @@ static void reclaim_tasks(void)
     }
 }
 
-static void idle_run(void)
+static KERNEL_RAM(idle) void idle_run(void)
 {
     for (;;) {
         reclaim_tasks();
         if (ready_lists[0].count > 1)
-            scheduler_yield();
+            PORT_YIELD();
 
         /* Wait for an interrupt. The PI32v2 compiler has no working idle builtin. */
         __asm__ volatile("idle" ::: "memory");
-        watchdog_feed();
+        p33_or(P3_WDT_CON, WATCHDOG_CLEAR);
+        /* A tick or wakeup can shorten the idle period before the
+         * scheduler is suspended. Only the second check commits to sleep. */
         if (idle_ticks() >= MIN_SLEEP_TICKS) {
             scheduler_suspend();
+            kernel_assert(next_deadline >= scheduler_ticks);
             if (idle_ticks() >= MIN_SLEEP_TICKS)
                 power_sleep();
             scheduler_resume();

@@ -33,6 +33,7 @@ RAM_GROUPS = {
     ".text.list_init": "os.queue_init",
     ".text.task_create": "os.task_init",
     ".text.task_release": "os.task_delete",
+    ".text.idle_ticks": "os.idle",
 }
 RUNTIME = {
     ".runtime.text.libc": "*libc.a:*(.text)",
