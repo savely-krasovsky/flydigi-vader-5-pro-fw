@@ -1,4 +1,5 @@
 #include "profile/track.h"
+#include "reconstruction/startup.h"
 #include "reconstruction/ram.h"
 #include <stdbool.h>
 
@@ -45,7 +46,7 @@ static void start_sequence(unsigned row)
     unsigned i = track_available();
     if (i == TRACK_COUNT)
         return;
-    const ButtonBinding *binding = &mapping.buttons[row];
+    const ButtonBinding *binding = &startup.mapping.buttons[row];
     MotionTrack *track = &controller.tracks[i];
     track->active = 0;
     track->type = binding->type;
@@ -93,7 +94,7 @@ static void drag(unsigned row, int source)
 static void motion_action(unsigned row, int source)
 {
     MappingState *state = &controller.mapping;
-    const MotionBinding *motion = &mapping.motion[row];
+    const MotionBinding *motion = &startup.mapping.motion[row];
     unsigned delay = 0;
     switch (motion->type) {
         case MAP_TOGGLE:
@@ -114,8 +115,18 @@ static void motion_action(unsigned row, int source)
             break;
         case MAP_MOTION_HELD:
             for (unsigned i = 0; i < TRACK_COUNT; i++) {
-                uint8_t type = controller.tracks[i].type;
-                if (type == MAP_MOTION || type == MAP_MOTION_HELD || type == MAP_MOTION_PRIORITY) {
+                /* A report can consume a release and hand the contact
+                 * to the next owner before the scan advances. */
+                MotionTrack *track = &controller.tracks[i];
+                if (track->type == MAP_MOTION) {
+                    track_release(i);
+                    delay = 2;
+                }
+                if (track->type == MAP_MOTION_HELD) {
+                    track_release(i);
+                    delay = 2;
+                }
+                if (track->type == MAP_MOTION_PRIORITY) {
                     track_release(i);
                     delay = 2;
                 }
@@ -151,7 +162,7 @@ static void motion_action(unsigned row, int source)
 void mapping_press(int source)
 {
     for (unsigned row = 0; row < BUTTON_BINDINGS; row++) {
-        const ButtonBinding *binding = &mapping.buttons[row];
+        const ButtonBinding *binding = &startup.mapping.buttons[row];
         if ((int8_t)binding->source != source)
             continue;
         if ((int8_t)binding->type <= 0)
@@ -184,7 +195,7 @@ void mapping_press(int source)
         }
     }
     for (unsigned row = 0; row < MOTION_BINDINGS; row++) {
-        const MotionBinding *motion = &mapping.motion[row];
+        const MotionBinding *motion = &startup.mapping.motion[row];
         if ((int8_t)motion->source != source)
             continue;
         if ((int8_t)motion->type <= 0)
