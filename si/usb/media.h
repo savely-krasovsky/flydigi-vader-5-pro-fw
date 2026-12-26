@@ -6,7 +6,13 @@
 enum { MEDIA_SELECT = 39, MEDIA_RELEASE = 40, MEDIA_SECTORS = 103, MEDIA_ONLINE = 108 };
 enum { SECTOR_SIZE = 512, BLOCKS_PER_BANK = 4, BANK_SIZE = SECTOR_SIZE * BLOCKS_PER_BANK };
 enum { MASS_WRITE = 1, MASS_READY = 2 };
-enum { MASS_INVALID = 0, MASS_PHASE_ERROR = 2, MASS_IO_ERROR = 3, MASS_NO_MEDIA = 15 };
+enum {
+    MASS_UNSUPPORTED_IN = 0,
+    MASS_UNSUPPORTED_OUT = 1,
+    MASS_PHASE_ERROR = 2,
+    MASS_IO_ERROR = 3,
+    MASS_NO_MEDIA = 15
+};
 
 typedef struct {
     uint8_t flags;
@@ -20,6 +26,8 @@ _Static_assert(sizeof(MassTransfer) == 20 && offsetof(MassTransfer, sector) == 8
                    offsetof(MassTransfer, transferred) == 16,
                "bulk transfer");
 
+void mass_read(uint32_t sector, uint16_t remaining);
+void mass_write(uint32_t sector, uint16_t remaining);
 void mass_open_media(const char *name);
 void mass_close_media(void);
 unsigned mass_ready(Device *media);

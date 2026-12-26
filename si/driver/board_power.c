@@ -105,3 +105,13 @@ void board_disconnect_usb(void)
 {
     usb_disable();
 }
+
+_Noreturn void board_boot_service(void)
+{
+    enum { BOOT_SERVICE = 2 };
+    nvram_set_boot_state(BOOT_SERVICE);
+    p33_and(P3_ANA_LAT, 0xff);
+    POWER_CONTROL |= RESET_CPU;
+    for (;;) {
+    }
+}
