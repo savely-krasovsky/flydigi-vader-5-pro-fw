@@ -27,7 +27,7 @@ class ImageTests(unittest.TestCase):
 class PlacementTests(unittest.TestCase):
     def test_constant_catalog(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
-        for table, base, size in (("catalog", 0x1E14570, 3448), ("report_catalog", 0x1E1557C, 841)):
+        for table, base, size in (("catalog", 0x1E14570, 3980), ("report_catalog", 0x1E1557C, 841)):
             start, end = symbols[table], symbols[table + "_end"]
             self.assertEqual((start, end-start), (base, size))
             for item in source_ranges():

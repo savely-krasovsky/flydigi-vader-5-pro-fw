@@ -47,7 +47,7 @@ void timer_assign_id(Timer *timer, ListHead *head);
 bool timer_release_slot(Timer *timer);
 void timer_remove(Timer *timer);
 void timer_append(Timer *timer, ListHead *head);
-void timer_unlink(ListHead *next, ListHead *previous);
+void timer_unlink(ListHead *entry);
 
 static inline void timer_mark_cancelled(ListHead *head, uint16_t id)
 {

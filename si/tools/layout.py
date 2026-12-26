@@ -223,6 +223,10 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.classic_rf_code.voice)"
         elif item.section == ".text.mask_even_slots":
             selector = "*.lto.o(.text.classic_rf_code)"
+        elif item.section == ".text.timer_unlink":
+            selector = "*.lto.o(.text.system.timer.remove)"
+        elif item.section == ".text.task_timer_remove":
+            selector = "*.lto.o(.text.system.timer.task)"
         elif item.section == ".text.usb_write":
             selector = "*.lto.o(.text)"
         elif item.section == ".text.usb_pad_input":
@@ -243,7 +247,7 @@ def plan(objects, output, sdk=False):
             rule = f"  {item.section} {address:#x} : AT({load}) {{ {selector} }}"
             # The BR23 global merge pass uses a shared base for the small
             # descriptors in otherwise independent translation units.
-            if 0x1E14570 <= address < 0x1E152E8 or 0x1E1557C <= address < 0x1E158C5:
+            if 0x1E14570 <= address < 0x1E154FC or 0x1E1557C <= address < 0x1E158C5:
                 catalog.append(rule)
                 catalog.append(f'  ASSERT(SIZEOF({item.section}) == {item.size}, '
                                f'"Wrong size for {item.section}")')
@@ -252,8 +256,8 @@ def plan(objects, output, sdk=False):
         if item.section == ".rodata.power_intervals":
             lines.append(f'  ASSERT(SIZEOF({item.section}) == {item.size}, "Unexpected LTO interval pool")')
     catalog.extend(["  catalog = ADDR(.rodata.address_fields);",
-                    "  catalog_end = ADDR(.rodata.spi_routes) + SIZEOF(.rodata.spi_routes);",
-                    '  ASSERT(catalog_end - catalog == 3448, "BR23 constant table size")'])
+                    "  catalog_end = ADDR(.rodata.timer_divisors) + SIZEOF(.rodata.timer_divisors);",
+                    '  ASSERT(catalog_end - catalog == 3980, "BR23 constant table size")'])
     catalog.extend(["  report_catalog = ADDR(.rodata.xinput_report_descriptor);",
                     "  report_catalog_end = ADDR(.rodata.switch_report_descriptor) + "
                     "SIZEOF(.rodata.switch_report_descriptor);",
