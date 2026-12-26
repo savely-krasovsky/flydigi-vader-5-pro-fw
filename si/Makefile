@@ -79,6 +79,13 @@ $(OUT)/%.o: %.S Makefile
 -include $(OBJECTS:.o=.d)
 
 export PI32V2_EMU_BUILD := $(abspath $(WORK)/emu-build)
+EMU := $(WORK)/test-cpu/pi32v2_emu/emu.c
+TESTS := check check-main diff diff-axis diff-rumble $(if $(filter 1,$(SDK)),check-image compare-image)
+$(TESTS): export PYTHONPATH := $(abspath $(WORK)/test-cpu)$(if $(PYTHONPATH),:$(PYTHONPATH))
+$(TESTS): | $(EMU)
+$(EMU): tools/emulator.py tools/requirements.txt
+	PYTHONPATH= $(PYTHON) tools/emulator.py $@
+
 CLANG_FORMAT ?= ../work/venv/bin/clang-format
 
 .PHONY: diff format format-check
