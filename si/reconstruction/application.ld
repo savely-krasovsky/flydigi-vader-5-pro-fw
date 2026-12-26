@@ -41,7 +41,8 @@ SECTIONS
         *(.text.mass_wake .text.mass_shutdown)
         */base/*.o(.text .text.*)
         */driver/*.o(.text .text.*)
-        *(.spi_code .text.spi_open)
+        *.lto.o(.spi_code)
+        *(.text.spi_open)
         */feedback/*.o(.text .text.*)
         */input/*.o(.text .text.*)
         */lighting/*.o(.text .text.*)
@@ -56,6 +57,8 @@ SECTIONS
         */bluetooth/att*.o(.text .text.*)
         */bluetooth/gatt.o(.text .text.*)
         */bluetooth/sdp.o(.text .text.*)
+        INCLUDE reconstruction/spi.ld
+        *(.rodata.clock_clients)
         *(.rodata .rodata.*)
     }
     ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,

@@ -244,6 +244,8 @@ def plan(objects, output, sdk=False):
             selector = f"*.lto.o({item.section})"
         elif not selector:
             address, selector = inputs.get(item.section, (None, ""))
+        if item.section == ".rodata.clock_clients":
+            selector = "INCLUDE reconstruction/spi.ld " + selector
         if address is not None:
             load = f"__ram_load + {address:#x}" if address < FLASH else f"{address:#x}"
             rule = f"  {item.section} {address:#x} : AT({load}) {{ {selector} }}"

@@ -1,8 +1,10 @@
 #include "driver/nor.h"
+#include "driver/br23.h"
 #include "driver/flash.h"
 #include "driver/flash_cache.h"
 #include "driver/nor_bus.h"
 #include "driver/nor_spi.h"
+#include "driver/spi_regs.h"
 #include "reconstruction/ram.h"
 
 const uint8_t *flash_address(uint32_t offset)
@@ -121,4 +123,27 @@ void nor_suspend(void)
     nor_select(false);
     nor_send_byte(0x75);
     nor_select(true);
+}
+
+/* The SDK reserves one sector for an optional SPI overlay. */
+extern const uint8_t _SPI_CODE_START[], _SPI_CODE_END[];
+
+int flash_open(Device **device)
+{
+    if (!controller.flash_ready) {
+        if (IO_MAP0 & (1u << 5))
+            GPIO_B->direction |= 1u << 4;
+        else
+            GPIO_D->direction |= 1u << 2;
+        SPI0->control &= ~SPI_BIDIRECTIONAL;
+        SPI0->control &= ~SPI_WIDTH_MASK;
+        IO_MAP1 &= ~(1u << 1);
+        mutex_create(&controller.flash_lock);
+        controller.flash_ready = 1;
+    }
+    if (device) {
+        *device = &controller.flash_device;
+        controller.flash_device.driver = &controller.flash_ready;
+    }
+    return (uintptr_t)_SPI_CODE_END - (uintptr_t)_SPI_CODE_START > FLASH_SECTOR_BYTES;
 }

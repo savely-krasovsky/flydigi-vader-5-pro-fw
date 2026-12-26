@@ -8,38 +8,9 @@
 
 enum { MAX_PARTITION = 16384, MIN_SECTORS = 8192, COLLECT_PERCENT = 80 };
 
-/* The mark can advance from COPYING to COPIED to CURRENT with only
- * one-to-zero bit transitions. The other bank is erased after COPIED. */
-enum { COPYING = 0xddeebb77, COPIED = 0xddeeaa55, CURRENT = 0x55aaaa55 };
-
-void vm_erase_bank(VmBank *bank)
-{
-    bool small = controller.vm.small_pages;
-    unsigned unit = small ? 256 : 4096;
-    unsigned count = bank->size / unit;
-    uint32_t address = bank->start;
-    for (unsigned i = 0; i < count; i++) {
-        if (!flash_erase(small ? FLASH_PAGE : FLASH_SECTOR, address))
-            return;
-        address += unit;
-    }
-    bank->pending = 0;
-}
-
 static void mark_bank(const VmBank *bank, uint32_t marker)
 {
     flash_write(&marker, bank->start, sizeof marker);
-}
-
-static void vm_format(void)
-{
-    VmState *vm = &controller.vm;
-    vm_erase_bank(&vm->banks[0]);
-    vm_erase_bank(&vm->banks[1]);
-    vm->active = 0;
-    mark_bank(&vm->banks[0], CURRENT);
-    vm->next = vm->banks[vm->active].start + sizeof(uint32_t);
-    memset(vm->offsets, 0, sizeof vm->offsets);
 }
 
 static bool vm_erased(uint32_t offset, unsigned size)
@@ -59,7 +30,7 @@ void vm_collect(void)
     if (spare->pending)
         return;
     vm->next = spare->start + sizeof(uint32_t);
-    mark_bank(spare, COPYING);
+    mark_bank(spare, VM_COPYING);
     for (unsigned key = 0; key < VM_KEYS; key++) {
         if (!vm->offsets[key])
             continue;
@@ -83,10 +54,10 @@ void vm_collect(void)
         vm->offsets[key] = vm->next - spare->start;
         vm->next += length;
     }
-    mark_bank(spare, COPIED);
+    mark_bank(spare, VM_COPIED);
     vm_erase_bank(source);
     vm->active ^= 1;
-    mark_bank(spare, CURRENT);
+    mark_bank(spare, VM_CURRENT);
 }
 
 int vm_needs_collection(void)
@@ -104,18 +75,18 @@ static void select_bank(VmState *vm)
     switch (first) {
         case 0:
         case UINT32_MAX:
-        case COPYING:
-            if (second == CURRENT)
+        case VM_COPYING:
+            if (second == VM_CURRENT)
                 vm->active = 1;
             else
                 vm_format();
             break;
-        case COPIED:
+        case VM_COPIED:
             mark_bank(&vm->banks[0], vm->active);
             vm->active = 0;
             break;
-        case CURRENT:
-            if (second == COPIED) {
+        case VM_CURRENT:
+            if (second == VM_COPIED) {
                 mark_bank(&vm->banks[1], vm->active);
                 vm->active = 1;
             } else {

@@ -1,6 +1,6 @@
 #include "storage/vm_write.h"
 #include "driver/crc.h"
-#include "driver/flash.h"
+#include "driver/flash_program.h"
 #include "reconstruction/ram.h"
 #include "storage/header.h"
 #include "system/heap.h"
@@ -16,7 +16,7 @@ static void prepare_write(VmState *vm)
 
     if (vm->open) {
         vm_enter();
-        if (vm_needs_collection())
+        if (vm_needs_collection() == 1)
             vm_collect();
         vm_leave();
     }
@@ -29,19 +29,16 @@ static bool unchanged(RecordKey key, const void *data, uint16_t size)
         return false;
     /* A read can truncate an existing record. An identical prefix is
      * therefore sufficient to suppress an otherwise shorter write. */
-    int length = vm_read(key, previous, size);
-    bool same = (int)size == length && !memcmp(previous, data, size);
+    uint16_t length = vm_read(key, previous, size);
+    if (length == size && !memcmp(previous, data, size)) {
+        free(previous);
+        return true;
+    }
     free(previous);
-    return same;
+    return false;
 }
 
-static unsigned free_space(VmState *vm)
-{
-    VmBank *bank = &vm->banks[vm->active];
-    return bank->start + bank->size - vm->next;
-}
-
-static int vm_append(RecordKey key, const void *data, uint16_t size, bool dma)
+static int vm_append(RecordKey key, const void *data, uint16_t size, uint8_t dma)
 {
     VmState *vm = &controller.vm;
     if (!vm->open)
@@ -56,20 +53,34 @@ static int vm_append(RecordKey key, const void *data, uint16_t size, bool dma)
         return size;
 
     vm_enter();
-    unsigned length = sizeof(RecordHeader) + size;
-    if (length > free_space(vm))
+    unsigned length = size + sizeof(VmHeader);
+    const VmBank *active = &vm->banks[vm->active];
+    if (length > active->start + active->size - vm->next)
         vm_collect();
-    RecordHeader header = {.crc = crc16(data, size), .key = key, .length = size};
+
+    VmHeader header = {.crc = crc16(data, size),
+                       .key_low = key,
+                       .key_length = ((key >> 8) & 0xf) | (size << 4),
+                       .length_high = size >> 4};
+
+    /* Collection can change banks. Recheck both limits against the
+     * current bank before publishing the new offset. */
     if (vm->next <= vm->banks[vm->active].start)
         flash_reset();
-    VmBank *bank = &vm->banks[vm->active];
-    if (vm->next - bank->start >= bank->size)
+    if (vm->next - vm->banks[vm->active].start >= vm->banks[vm->active].size)
         flash_reset();
+
     int result = VM_NO_SPACE;
-    if (length <= free_space(vm)) {
+    active = &vm->banks[vm->active];
+    if (length <= active->start + active->size - vm->next) {
         flash_write(&header, vm->next, sizeof header);
-        if (size)
-            flash_program(data, size, vm->next + sizeof header, dma);
+        if (size) {
+            uint32_t offset = vm->next + sizeof header;
+            if (dma)
+                flash_program(data, size, offset, true);
+            else
+                flash_write(data, offset, size);
+        }
         vm->offsets[key] = vm->next - vm->banks[vm->active].start;
         vm->next += length;
         result = size;

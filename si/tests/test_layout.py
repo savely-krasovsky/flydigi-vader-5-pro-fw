@@ -25,6 +25,11 @@ class ImageTests(unittest.TestCase):
 
 
 class PlacementTests(unittest.TestCase):
+    def test_empty_spi_overlay(self):
+        _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
+        self.assertEqual(symbols["_SPI_CODE_START"], symbols["_SPI_CODE_END"])
+        self.assertEqual(symbols["_SPI_CODE_END"], symbols["clock_clients"])
+
     def test_constant_catalog(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
         for table, base, size in (("catalog", 0x1E14570, 3980), ("report_catalog", 0x1E1557C, 841)):

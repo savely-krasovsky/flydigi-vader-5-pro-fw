@@ -2,7 +2,7 @@
 
 from diff_storage import StoragePair, WINDOWS
 from files import entry
-from nor import BASE, GEOMETRY, VM_DATA
+from nor import BASE, GEOMETRY, PARTITION, STATE, VM_DATA
 from storage import BUFFER
 from vm import BUSY, COPIED, COPYING, CURRENT, EMPTY, VM, Vm
 
@@ -86,6 +86,17 @@ def compare_writes(elf, app):
         pair.call(method, address, key, BUFFER, length, result=True, budget=500000)
         pair.call(method, address, key, BUFFER, length//2, result=True, budget=500000)
         pair.call("vm_read", 0x1E0D5C4, key, BUFFER, 1024, result=True, budget=50000)
+
+    # Only the header fits below the physical limit. The VM still advances
+    # the index for both programming modes, then reads fail the CRC check.
+    for method, address in (("vm_write", 0x1E0D8EA), ("vm_write_dma", 0x1E0D8EE)):
+        for machine in pair.both:
+            machine.prepare(CURRENT)
+            machine.write(STATE + 4, "I", PARTITION + 8)
+            machine.store(BUFFER, b"abc")
+        pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
+        pair.call(method, address, 121, BUFFER, 3, result=True, budget=50000)
+        pair.call("vm_read", 0x1E0D5C4, 121, BUFFER, 3, result=True)
     return pair.results()
 
 

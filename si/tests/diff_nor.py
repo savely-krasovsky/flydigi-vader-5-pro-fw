@@ -17,7 +17,9 @@ def compare(elf, app):
     pair.call("flash_control", 0x1E0CE2C, 0x40045601, BUFFER, result=True)
     for command in (0x40045602, 0, 99, 100, 100, 101, 102, 103, 104, 202, 203, 205):
         pair.call("flash_control", 0x1E0CE2C, command, BUFFER, result=True)
-    for density in (14, 16, 17, 19, 24):
+    for exponent in (-16, -1, 0, 1, 3, 15, 16, 31, 32, 239):
+        pair.call("flash_capacity_blocks", 0x1E0CE16, exponent & 0xFFFFFFFF, result=True)
+    for density in (14, 16, 17, 19, 24, 31, 32, 255):
         for machine in pair.both:
             machine.jedec = 0xC84000 | density
             machine.write(STATE, "3I", 0, 0, 0)

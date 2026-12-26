@@ -5,6 +5,8 @@
 #include "system/device.h"
 #include <stdbool.h>
 
+enum { FLASH_PAGE_BYTES = 256, FLASH_SECTOR_BYTES = 4096, FLASH_BLOCK_BYTES = 65536 };
+
 enum {
     FLASH_ID = 100,
     FLASH_SECTOR_SIZE,
@@ -42,9 +44,10 @@ typedef enum { FLASH_BLOCK = 1, FLASH_SECTOR, FLASH_PAGE } EraseUnit;
 int flash_erase(EraseUnit unit, uint32_t offset);
 int flash_open(Device **device);
 void flash_reset(void);
+/* Convert the JEDEC capacity exponent after subtracting log2(block size). */
+unsigned flash_capacity_blocks(int exponent);
 int flash_control(unsigned command, uintptr_t argument);
 unsigned flash_read_at(void *data, unsigned size, uint32_t offset);
-unsigned flash_program(const void *data, unsigned size, uint32_t offset, bool dma);
 unsigned flash_write_at(const void *data, unsigned size, uint32_t offset);
 unsigned flash_read(void *data, uint32_t offset, unsigned size);
 unsigned flash_write(const void *data, uint32_t offset, unsigned size);
