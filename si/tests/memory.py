@@ -1,6 +1,7 @@
 """BR23 page table and the memory phase of SI startup."""
 
 from machine import IRQ_STACK, Machine, RETURN, require
+from p33 import CONTROL, DATA, P33, WRITE
 
 MMU = 0x100300
 TABLE = 0x2C000
@@ -22,17 +23,20 @@ class Memory(Machine):
         super().__init__(**kwargs)
         self.regs = {MMU: 0, MMU + 4: 0, MMU + 8: 0}
         self.writes = []
-        self.hook(0x198, self.reset)
+        self.p33 = P33(self.p33_access)
         if self.tracing:
             self.hook(STACK_INIT, self.ready)
 
-    def reset(self, *_):
-        raise AssertionError("Unexpected processor reset")
+    def p33_access(self, op, address, value):
+        if op == WRITE and address == 0xA0 and value & 16:
+            raise AssertionError("Unexpected processor reset")
 
     def ready(self, *_):
         self.cpu.set_reg("rets", RETURN)
 
     def mmio(self, address, width, write, value):
+        if address in (CONTROL, DATA):
+            return self.p33.io(address, width, write, value)
         if address not in self.regs:
             return super().mmio(address, width, write, value)
         require(width == 4, "Narrow MMU access")

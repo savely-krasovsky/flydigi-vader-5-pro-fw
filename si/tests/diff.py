@@ -9,6 +9,7 @@ import diff_kernel
 import diff_lighting
 import diff_link
 import diff_memory
+import diff_p33
 import diff_tasks
 from machine import reference
 
@@ -23,7 +24,8 @@ def run(elf, application):
                     diff_kernel.compare_scheduler, diff_kernel.compare_queues,
                     diff_kernel.compare_mutex, diff_memory.compare, diff_memory.compare_stacks,
                     diff_context.compare, diff_context.compare_blocking, diff_memory.compare_heap,
-                    diff_tasks.compare, diff_tasks.compare_messages, diff_tasks.compare_connect):
+                    diff_tasks.compare, diff_tasks.compare_messages, diff_tasks.compare_connect,
+                    diff_p33.compare):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())
