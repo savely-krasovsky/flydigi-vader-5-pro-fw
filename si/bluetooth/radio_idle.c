@@ -52,7 +52,7 @@ static unsigned idle_start(RadioActivity *activity)
 {
     uint32_t end = controller.radio_idle_until;
     if (end) {
-        int32_t remaining = end - classic_clock();
+        int32_t remaining = end - radio_native_clock();
         if (remaining > 64) {
             if (idle_timer == UINT8_MAX)
                 idle_timer = slot_timer_allocate();

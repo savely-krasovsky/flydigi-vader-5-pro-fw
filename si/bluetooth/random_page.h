@@ -3,6 +3,9 @@
 
 #include "bluetooth/discovery.h"
 
+enum { SEARCH_PENDING = 1, SEARCH_ACTIVE, SEARCH_PAUSED, SEARCH_DONE };
+extern const ActivityOps search_ops;
+
 struct RandomPage {
     uint8_t agc, lt_address, state, found, attempts, channel;
     uint8_t address[6], parity[5], received[18], response[18];

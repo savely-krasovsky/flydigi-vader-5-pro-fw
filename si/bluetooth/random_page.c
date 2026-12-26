@@ -16,7 +16,6 @@ enum {
     SEARCH_LISTEN = 2,
     SEARCH_REPLY = 4,
     SEARCH_ACCEPT = 5,
-    SEARCH_DONE = 4,
     SEARCH_TIMEOUT = 239,
 };
 static const uint8_t search_frequencies[] = {0, 0, 78};

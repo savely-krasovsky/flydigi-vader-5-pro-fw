@@ -18,7 +18,8 @@ typedef enum {
     SNIFF_END = 6,
 } SniffAction;
 
-_Static_assert(offsetof(SniffWindow, low_power) == 4 && offsetof(SniffWindow, policy) == 8,
+_Static_assert(sizeof(SniffWindow) == 10 && offsetof(SniffWindow, low_power) == 4 &&
+                   offsetof(SniffWindow, policy) == 8,
                "Sniff clock policy");
 
 void radio_sniff_configure(const SniffWindow *window);

@@ -114,14 +114,6 @@ void radio_set_format(RadioFrame *frame, uint8_t train, uint8_t format)
     frame->format = (frame->format & 0x60) | (train << 7) | (format & 0x1f);
 }
 
-void radio_set_offset(RadioFrame *frame, int32_t offset)
-{
-    uint32_t mask = (1u << 27) - 1;
-    uint32_t value = offset < 0 ? (uint32_t)offset | ~mask : (uint32_t)offset & mask;
-    frame->clock_offset_low = value;
-    frame->clock_offset_high = value >> 16;
-}
-
 void radio_tx_pointer(RadioFrame *frame, unsigned bank, const void *buffer)
 {
     if ((uintptr_t)buffer - BT_EXCHANGE_BASE >= 0x7fff) {

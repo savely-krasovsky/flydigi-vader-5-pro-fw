@@ -56,7 +56,10 @@ typedef struct {
     uint8_t test_connection, acl_enabled, sequence_error, previous_clock;
     uint8_t current_clock, window_count, stable_count, rx_pending, packet_offset, frequency_samples;
     uint8_t schedule_delay, channel_map[10], link_flags;
-    uint8_t before_mode[3], mode_flags;
+    uint8_t before_mode[3];
+    /* The RX interrupt clears the extension request while the scheduler
+     * selects the sniff clock. TX also updates the unsniff indication. */
+    volatile uint8_t mode_flags;
     uint8_t power_limits;
     uint8_t decreases, increases, before_power_samples;
     uint16_t power_samples;

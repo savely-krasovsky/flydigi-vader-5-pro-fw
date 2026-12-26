@@ -4,7 +4,7 @@
 #include "bluetooth/exchange.h"
 #include "driver/br23.h"
 #include "driver/power.h"
-#include <string.h>
+#include "reconstruction/startup.h"
 
 enum {
     AWAKE = 1,
@@ -16,7 +16,37 @@ enum {
     SLOT_US = 625,
 };
 
-static void choose_clock(const SniffWindow *settings, uint8_t source)
+/* BR23 keeps the sniff policy and its native clock operations in
+ * classic_rf_code alongside the Classic slot manager. */
+CLASSIC_RF_CODE void radio_sniff_init(void)
+{
+    baseband.window = &startup.window;
+}
+
+CLASSIC_RF_CODE int classic_all_sniff(void)
+{
+    if (page || inquiry)
+        return 0;
+    uint8_t active = 0, sleeping = 0;
+    for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {
+        RadioLink *link = (RadioLink *)entry;
+        if (!link->frame)
+            continue;
+        sleeping += !!(link->mode_flags & SLEEPING);
+        ++active;
+    }
+    return active == sleeping && active;
+}
+
+CLASSIC_RF_CODE void radio_set_offset(RadioFrame *frame, int32_t offset)
+{
+    uint32_t mask = (1u << 27) - 1;
+    uint32_t value = offset < 0 ? (uint32_t)offset | ~mask : (uint32_t)offset & mask;
+    frame->clock_offset_low = value;
+    frame->clock_offset_high = value >> 16;
+}
+
+static CLASSIC_RF_CODE void choose_clock(const SniffWindow *settings, uint8_t source)
 {
     if (!settings->policy)
         return;
@@ -39,18 +69,17 @@ static void choose_clock(const SniffWindow *settings, uint8_t source)
 
 /* Widen the receive window symmetrically. Move its leading edge back by
  * half of the increment, carrying a sub-slot borrow into the link clock. */
-static unsigned adjust_window(RadioLink *link, RadioFrame *frame)
+static CLASSIC_RF_CODE unsigned adjust_window(RadioLink *link, RadioFrame *frame)
 {
+    link->mode_flags &= ~AWAKE;
     const SniffWindow *settings = baseband.window;
     uint8_t source = power.sleep_clock;
-    link->mode_flags &= ~AWAKE;
     choose_clock(settings, source);
     if (!(link->link_flags & SLAVE))
         return 4;
 
     link->previous_clock = link->current_clock;
-    unsigned increment = link->extra_window;
-    unsigned width = increment;
+    unsigned increment, width;
     if (link->mode_flags & EXTEND_WINDOW) {
         increment = settings->normal.step;
         if (source == LOW_POWER_CLOCK) {
@@ -64,6 +93,8 @@ static unsigned adjust_window(RadioLink *link, RadioFrame *frame)
             increment = width > link->extra_window ? width - link->extra_window : 0;
         }
         link->extra_window = width;
+    } else {
+        width = increment = link->extra_window;
     }
     if (power.source == LOW_POWER_CLOCK)
         ++link->window_count;
@@ -73,8 +104,8 @@ static unsigned adjust_window(RadioLink *link, RadioFrame *frame)
     offset -= (increment / 2) % SLOT_US;
     unsigned slots = increment / (2 * SLOT_US);
     if (offset < 0) {
-        offset += SLOT_US;
         ++slots;
+        offset += SLOT_US;
     }
     frame->bit_offset = offset & 0x3ff;
     link->wide_window = 1;
@@ -83,29 +114,34 @@ static unsigned adjust_window(RadioLink *link, RadioFrame *frame)
     return slots + 2;
 }
 
-unsigned radio_sniff_window(RadioLink *link, SniffAction action)
+CLASSIC_RF_CODE unsigned radio_sniff_window(RadioLink *link, SniffAction action)
 {
     RadioFrame *frame = link->frame;
     /* The clock offset is sampled even for mode-only transitions. */
     (void)frame->clock_offset_high;
     (void)frame->clock_offset_low;
     switch (action) {
-        case SNIFF_START:
+        case SNIFF_START: {
             BT_CONTROL |= 1 << 10;
+            uint8_t flags = link->mode_flags;
             link->wide_window = 1;
-            link->mode_flags |= EXTEND_WINDOW | AWAKE;
+            link->mode_flags = flags | EXTEND_WINDOW | AWAKE;
             break;
+        }
         case SNIFF_SUSPEND:
             radio_frame_suspend(frame);
             break;
         case SNIFF_ADJUST:
             return adjust_window(link, frame);
         case SNIFF_INIT:
-            link->current_clock = link->previous_clock = power.sleep_clock;
-            link->extra_window = power.sleep_clock == LOW_POWER_CLOCK
-                                     ? baseband.window->low_power.initial
-                                     : baseband.window->normal.initial;
-            memset(link->window_samples, 0, sizeof link->window_samples);
+            link->previous_clock = link->current_clock = power.sleep_clock;
+            if (power.sleep_clock == LOW_POWER_CLOCK)
+                link->extra_window = baseband.window->low_power.initial;
+            else
+                link->extra_window = baseband.window->normal.initial;
+            for (unsigned i = 0; i < sizeof link->window_samples / sizeof link->window_samples[0];
+                 ++i)
+                link->window_samples[i] = 0;
             link->mode_flags |= SLEEPING;
             break;
         case SNIFF_END:
@@ -115,16 +151,7 @@ unsigned radio_sniff_window(RadioLink *link, SniffAction action)
     return 0;
 }
 
-static SniffWindow sniff_window = {.normal = {480, 160}, .low_power = {100, 140}};
-
-void radio_sniff_configure(const SniffWindow *window)
+CLASSIC_RF_CODE uint32_t radio_native_clock(void)
 {
-    sniff_window.normal = window->normal;
-    sniff_window.low_power = window->low_power;
-    sniff_window.policy = window->policy;
-}
-
-void radio_sniff_init(void)
-{
-    baseband.window = &sniff_window;
+    return classic_clock();
 }
