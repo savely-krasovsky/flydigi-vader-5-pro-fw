@@ -1,4 +1,5 @@
 #include "system/queue.h"
+#include "system/heap.h"
 #include "system/interrupt.h"
 #include "system/scheduler.h"
 #include <string.h>
@@ -205,4 +206,11 @@ bool queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek)
             scheduler_resume();
         }
     }
+}
+
+void queue_destroy(Queue *queue)
+{
+    queue->type = QUEUE_DATA;
+    if (!queue->is_static)
+        heap_release(queue);
 }

@@ -4,7 +4,7 @@
 #include "system/list.h"
 #include <stdbool.h>
 
-typedef enum { QUEUE_DATA, QUEUE_MUTEX, QUEUE_COUNTING } QueueType;
+typedef enum { QUEUE_DATA, QUEUE_MUTEX, QUEUE_COUNTING, QUEUE_TASK = 5 } QueueType;
 typedef enum { WAIT_OK, WAIT_IN_INTERRUPT = 3, WAIT_TIMEOUT = 11 } WaitResult;
 enum { QUEUE_UNLOCKED = -1 };
 
@@ -39,6 +39,7 @@ _Static_assert(offsetof(Queue, read_lock) == 68 && offsetof(Queue, is_static) ==
 Queue *queue_init(unsigned capacity, unsigned item_size, uint8_t *storage, Queue *queue,
                   QueueType type);
 
+void queue_destroy(Queue *queue);
 unsigned queue_count(const Queue *queue);
 bool queue_send(Queue *queue, const void *item);
 bool queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek);
