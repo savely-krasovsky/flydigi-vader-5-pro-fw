@@ -893,6 +893,12 @@ The [synchronous call channel](bluetooth/tws_call.c) rejects repeats in an
 eight-sequence window. The board links no callbacks into its registry.
 The tests exercise history and reset only, without scheduling a callback.
 
+The [data channel](bluetooth/tws_data.c) announces queued packets by
+length, clock and sequence. A request can list up to eleven missing clocks.
+At twelve it carries the count alone. A count of 255 flushes one audio
+channel. Differential tests also check the eight-poll stall counter and
+the 2, 4 and 5 KiB thresholds for switching between queues.
+
 The [local media queue](bluetooth/tws_media.c) allows three outstanding
 frames. An acknowledgement covers every queued frame. In this build the
 transmit path passes a null radio link. The resulting release of a fresh
