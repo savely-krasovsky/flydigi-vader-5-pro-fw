@@ -2,9 +2,10 @@
 
 from itertools import product
 
-from diff_classic_clock import CLOCK
+from diff_classic_clock import CLOCK, SLOTS, fire
 from diff_discovery import INFO
 from diff_lmp_release import connected
+from diff_sniff import FIRST
 from machine import require
 
 
@@ -44,4 +45,40 @@ def compare(elf, app):
         pair.call("radio_role_page", 0x1E2340C, link, 596, budget=50000)
         require(pair.factory.read(frame+16, "H") == (80,), "Page window")
         release()
+    return pair.results()
+
+
+def compare_timing(elf, app):
+    pair, link = connected(elf, app)
+    pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+    change, = pair.factory.read(FIRST+132, "I")
+    pair.windows += ((change, 20),)
+    timer = pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
+    for role, now, lead in product((0, 1), (20, 0x7fffff0), (-3, 0, 1, 2, 5, 6, 8, 9, 120)):
+        instant = (now + lead) & 0x7ffffff
+        for cpu in pair.both:
+            cpu.write(FIRST+42, "B", role)
+            cpu.write(link+39, "B", role << 3)
+            cpu.regs[CLOCK] = now
+            cpu.write(change+4, "I", instant)
+            cpu.write(change+12, "BB", timer, 255)
+        pair.call("lmp_switch_schedule", 0x1E1EF70, FIRST, budget=40000)
+        timeout, = pair.factory.read(change+13, "B")
+        when = pair.factory.regs[SLOTS+4+4*timer]
+        if timeout != 255:
+            before = pair.factory.regs[SLOTS+4+4*timeout]
+            require(when-before == 2, "Prepare two slots before switching")
+            fire(pair, before & 0x7ffffff, 1 << timeout)
+        require(pair.factory.read(change+13, "B") == (255,), "Preparation timer released")
+        if lead == 120:
+            fire(pair, when & 0x7ffffff, 1 << timer)
+            switch, = pair.factory.read(link+272, "I")
+            page, scan = pair.factory.read(switch+4, "II")
+            require(bool(page) == bool(role) and bool(scan) != bool(role), "New role procedure")
+            require(pair.factory.read(change, "I") == (FIRST,), "Switch context saved")
+            pair.call("bt_free", 0x1E1E05C, page or scan)
+            pair.call("bt_free", 0x1E1E05C, switch)
+            for cpu in pair.both:
+                cpu.write(link+272, "I", 0)
+            timer = pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
     return pair.results()
