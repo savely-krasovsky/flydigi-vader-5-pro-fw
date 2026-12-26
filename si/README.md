@@ -411,6 +411,13 @@ byte at `0xefce`, the factory worker writes 255 on registration and 254 on
 teardown. The list and bitmap still reflect ownership. This observation
 concerns the individual paths in the emulator.
 
+The [receive interrupt](bluetooth/le_rx.c) replaces each completed DMA
+buffer before delivering the old packet to the active radio callbacks.
+It returns the unused portion to the packet pool. [IRQ 38 tests](tests/diff_le_rx.py)
+drive scan requests, connection setup and both receive banks through RTI.
+The BR23 frame counter goes to offset 12 of the receive descriptor. The
+payload starts at offset 25. These differ from the public SDK layout.
+
 An [LE sleep client](bluetooth/le_sleep.c) can veto sleep if an event is
 pending or a link update is imminent. It reserves four slots of 625 µs
 before the next radio deadline. On resume the [shared radio clock](bluetooth/radio_sleep.c)
