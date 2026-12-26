@@ -11,7 +11,7 @@ void mask_odd_slots(void);
 void unmask_slots(void);
 void radio_schedule_bit(unsigned bit, bool set);
 
-static inline void radio_apply_phase(void)
+static inline CLASSIC_RF_CODE void radio_apply_phase(void)
 {
     switch (classic_exchange.phase) {
         case 1:

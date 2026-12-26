@@ -48,10 +48,6 @@ unsigned radio_set_power(RadioLink *link, bool relative, int8_t level)
     return result;
 }
 
-/* The BR23 SDK groups the Classic gain, power and frame allocator in its
- * classic_rf_code section. LE also uses the shared power tables above. */
-#define CLASSIC_RF_CODE __attribute__((section(".text.classic_rf_code")))
-
 /* Convert a signed frequency error to a 20-bit fraction of 24 MHz.
  * Shift in unsigned arithmetic before the signed division. */
 #define PLL_CORRECTION(offset) ((int32_t)((0u - (uint16_t)(offset)) << 20) / 24000)

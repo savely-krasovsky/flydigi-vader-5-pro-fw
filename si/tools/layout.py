@@ -208,6 +208,11 @@ def plan(objects, output, sdk=False):
         selector = STRING_POOLS.get(item.section, item.selector)
         if item.section in RAM_GROUPS:
             selector = f"*(.ram_code.{RAM_GROUPS[item.section]})"
+        elif item.section == ".rodata.power_intervals":
+            # The LTO unit emits all four intervals as one constant.
+            selector = "*.lto.o(.rodata.cst8)"
+        elif item.section == ".text.mask_even_slots":
+            selector = "*.lto.o(.text.classic_rf_code)"
         elif item.section == ".text.cpu_assert_debug":
             selector = "*.lto.o(.text.cpu_assert_debug)"
         elif (not selector and item.section not in inputs
@@ -220,6 +225,8 @@ def plan(objects, output, sdk=False):
         if address is not None:
             load = f"__ram_load + {address:#x}" if address < FLASH else f"{address:#x}"
             lines.append(f"  {item.section} {address:#x} : AT({load}) {{ {selector} }}")
+        if item.section == ".rodata.power_intervals":
+            lines.append(f'  ASSERT(SIZEOF({item.section}) == {item.size}, "Unexpected LTO interval pool")')
     # Collect the other inputs in scratch sections in the probe only.
     lines.extend(["  /* Measure remaining inputs */", "  . = 0x5000;", "  INCLUDE reconstruction/ramcode.ld",
                   '  ASSERT(. <= 0x6000, "Unplaced RAM helpers overlap stack reservation")',
