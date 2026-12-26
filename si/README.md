@@ -69,8 +69,11 @@ selection, pairing, display, exchange and polling. Install the repository's form
 [Input](input/) expands the eight-bit sticks to the full 16-bit range,
 decodes the triggers and signed IMU readings and keeps three samples
 per axis. The tests also follow a sample from a `24` request through the
-history to the Switch report. Only `diff` and `match` need the reference
-in this sequence.
+history to the Switch report. [Lighting](lighting/) holds the 22 power-on
+patterns, each with ten RGB frames. The ARM interoperation test decodes
+Main's default LGHT record and checks all 320 bytes against the first
+bank. A new profile can replace this bank through command `31`.
+Only `diff` and `match` need the reference in this sequence.
 
 `make -C si layout` builds a second, partial link at the recovered addresses.
 [The layout](reconstruction/layout.map) lists half-open ranges. A section
@@ -87,8 +90,8 @@ when assessing this build.
 
 `diff` compares the partial link and factory PI32v2
 implementations in separate memories with identical initial conditions.
-The harness models I/O, flash records, task messages, animation selection,
-reset and upload callbacks. It compares the bus setup inside the factory
+The harness models I/O, flash records, task messages, reset and selected
+upload callbacks. It compares the bus setup inside the factory
 startup routine, transfers truncated at every byte boundary, spurious
 interrupts, malformed requests and pin changes. The emulator delivers IRQs
 through the PI32v2 vector table. The BR23 interrupt attribute gives the

@@ -8,7 +8,7 @@ from board import BOARD, BUFFER, COMPLETE, CONTROLLER, INPUT, MODE, TX, Board, p
 from machine import require
 
 # Guard both ends of the RAM windows, including the upload destination.
-WINDOWS = [(BOARD - 8, 128), (TX - 32, 72), (MODE - 8, 20), (CONTROLLER - 8, 1400),
+WINDOWS = [(BOARD - 8, 128), (TX - 32, 72), (MODE - 8, 20), (CONTROLLER - 8, 5016),
            (INPUT - 8, 48), (BUFFER - 8, 432)]
 
 

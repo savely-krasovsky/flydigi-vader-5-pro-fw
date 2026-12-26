@@ -149,6 +149,6 @@ class Bus(Board):
         # Verify callbacks against the symbols in each ELF before comparing
         # the surrounding bytes with a link that uses different addresses.
         windows = ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, 260),
-                   (CONTROLLER + 280, 92), (CONTROLLER + 376, 970))
+                   (CONTROLLER + 280, 92), (CONTROLLER + 376, 4632))
         return (self.regs.copy(), list(self.io), list(self.events), self.remaining,
                 [self.cpu.peek(a, n) for a, n in windows])

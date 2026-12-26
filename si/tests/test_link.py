@@ -107,10 +107,16 @@ class LinkTests(unittest.TestCase):
             si.transfer(packet(0x23, bytes([0x28, 0x72, model])))
             for payload, bank in [(b"\x01\x00\x01\x04\x01", start),
                                   (b"\x01\x01\x00\x24\x03", charged)]:
+                si.write(CONTROLLER + 1964, "I", 0)
                 frame = packet(0x32, payload)
                 self.assertEqual(si.transfer(frame), packet(0x32, b"\1"))
-                self.assertEqual(si.events, [("animation", bank, 1)])
+                self.assertEqual(si.read(CONTROLLER + 9, "B"), (bank,))
+                self.assertEqual(si.read(CONTROLLER + 1960, "II"), (1, 1))
+                self.assertEqual(si.cpu.peek(CONTROLLER + 4677, 320),
+                                 si.cpu.peek(si.symbols["patterns"] + bank * 320, 320))
+                si.write(CONTROLLER + 134, "H", 17)
                 self.assertEqual(si.transfer(frame), packet(0x32, b"\1"))
+                self.assertEqual(si.read(CONTROLLER + 134, "H"), (17,))
                 self.assertEqual(si.events, [])
 
     def test_upload(self):

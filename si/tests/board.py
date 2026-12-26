@@ -36,8 +36,6 @@ class Board(Machine):
         self.hook(0x1127F0, lambda state, *_: self.event("boot", state))
         self.hook(0x58, lambda reg, value, *_: self.event("p33", reg, value))
         self.hook(0xE0, self.p33)
-        self.hook(0x1E02A42, lambda bank, mode, *_: self.event("animation", bank, mode))
-        self.hook(0x1E02AC0, lambda bank, *_: self.event("animation", bank, 0))
         self.hook(COMPLETE, self.complete)
         self.pins = [0xFFFFFFFF] * 3
         self.trigger = 3
