@@ -1,0 +1,70 @@
+"""Role switch timing, packet order, timer callbacks and controller messages."""
+
+from itertools import product
+
+from diff_classic_clock import CLOCK, SLOTS, fire
+from diff_discovery import DESCRIPTOR, INFO, PEER, event
+from diff_exchange import FRAMES
+from diff_sniff import FIRST, LINKS, pop, setup
+from machine import require
+
+
+def compare(elf, app):
+    pair = setup(elf, app)
+    for shift, fraction, role in product((0, 1, 0x7ffffff),
+                                          (0, 1, 624, 625, 626, 1249, 1250, 1251, 0xffff),
+                                          (0, 8)):
+        for cpu in pair.both:
+            cpu.write(FRAMES+48, "I", shift)
+            cpu.write(FRAMES+56, "H", fraction)
+            cpu.write(FRAMES+16, "H", 0)
+            cpu.write(LINKS+39, "B", role)
+        pair.call("radio_slot_offset", 0x1E225D8, LINKS, result=True)
+
+    for role, status in product((0, 1), (0, 53)):
+        pair.call("lmp_role_changed", 0x1E1CEBA, role, LINKS, status)
+        require(event(pair) == bytes((18, 8, status)) + PEER + bytes([role]), "Role change event")
+    for cpu in pair.both:
+        cpu.write(FIRST+79, "B", 16)
+    pair.call("lmp_resume_encryption", 0x1E1E0EC, FIRST)
+    pair.call("lmp_resume_encryption", 0x1E1E0EC, FIRST)
+    require(pop(pair) == b"\xfe\x18" and pop(pair) is None, "Single resume")
+    for now in (0, 1, 2, 0x7ffff04, 0x7ffff05, 0x7ffff06, 0x7ffffff):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = now
+            cpu.write(FIRST+42, "B", 0)
+        pair.call("lmp_role_switch", 0x1E1DCAC, FIRST)
+        instant = (now + 250) & 0x7ffffff
+        instant += instant & 1
+        require(pop(pair) == b"\x26" + instant.to_bytes(4, "little"), "Even switch instant")
+        require(pair.factory.regs[SLOTS+4] == now+256, "Switch timeout")
+    for cpu in pair.both:
+        cpu.write(FIRST+42, "B", 1)
+        cpu.write(FRAMES+48, "I", 2)
+        cpu.write(FRAMES+56, "H", 11)
+        cpu.write(LINKS+39, "B", 0)
+        cpu.regs[CLOCK] = 100
+    pair.call("lmp_role_switch", 0x1E1DCAC, FIRST)
+    local = pair.factory.load(INFO+115, 6)
+    require(pop(pair) == b"\x69" + (1250-11).to_bytes(2, "little") + local, "Slot offset")
+    require(pop(pair) == b"\x27" + (352).to_bytes(4, "little"), "Switch on piconet clock")
+    pair.call("lmp_role_close", 0x1E1E10C, FIRST)
+    return pair.results()
+
+
+def compare_timeout(elf, app):
+    pair = setup(elf, app)
+    pair.call("lmp_role_request", 0x1E1DC38, FIRST)
+    change, = pair.factory.read(FIRST+132, "I")
+    for cpu in pair.both:
+        cpu.write(FIRST+80, "I", 32)
+    fire(pair, 256, 1)
+    require(pair.factory.read(change+11, "B") == (3,), "Timed out")
+    pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
+    require(pair.factory.read(DESCRIPTOR, "4I") == (0x400001, LINKS, 4, 1), "Role event in mailbox")
+    for target in (1, 0):
+        pair.call("lmp_role_result", 0x1E1E8EE, LINKS, 0)
+        require(pair.factory.read(FIRST+42, "B") == (target,), "New role")
+        require(pair.factory.read(FIRST, "B") == (target,), "New transaction")
+        require(pair.factory.read(change+11, "B") == (2,), "Complete")
+    return pair.results()
