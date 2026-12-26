@@ -62,6 +62,19 @@ class StackTests(unittest.TestCase):
         si.call("stack_release", base)
         self.assertEqual(si.read(POOL + 216, "H"), (0,))
 
+    def test_first_fit_across_bitmap_words(self):
+        from memory import STACKS
+        si = self.si
+        # Leave a one-page gap and a four-page gap across the word boundary.
+        bases = [si.call("stack_allocate", pages * PAGE) for pages in (1, 30, 4, 3)]
+        for index in (0, 2):
+            si.call("stack_release", bases[index])
+        self.assertEqual(si.call("stack_allocate", 4 * PAGE), BASE + 31 * PAGE)
+        self.assertEqual(si.call("stack_allocate", PAGE), BASE)
+        self.assertEqual(si.read(STACKS, "2I"), (0, 0xFFFFFFC0))
+        self.assertEqual(si.read(STACKS + 200, "B"), (4,))
+        self.assertEqual(si.read(POOL + 216, "H"), (4,))
+
     def test_spare_pages_follow_running_task(self):
         from kernel import RUNNING, SELECTED, TASKS
         si = self.si

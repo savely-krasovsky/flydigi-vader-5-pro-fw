@@ -66,6 +66,14 @@ def compare_stacks(elf, app):
     while allocations:
         pair.call("stack_release", 0x1E2E636, allocations.pop())
 
+    # The final slot in the bitmap must survive truncation to a 16-bit byte offset.
+    for pages in (479, 1):
+        base = pair.call("stack_allocate", 0x1E2E54A, pages * PAGE, result=True, budget=23000)
+        allocations.append(base)
+    require(allocations[-1] == BASE + 479 * PAGE, "Last virtual stack page")
+    while allocations:
+        pair.call("stack_release", 0x1E2E636, allocations.pop(), budget=23000)
+
     contexts = []
     for i, pages in enumerate((5, 12, 8, 8, 17)):
         base = pair.call("stack_allocate", 0x1E2E54A, pages * PAGE, result=True)
@@ -204,6 +212,12 @@ def compare_faults(elf, app):
             for cpu in pair.both:
                 cpu.write(TABLE, "H", VALID | 0x5E0)
         check(pair, name, address, args, fault, entry)
+
+    # Reservation slots can run out while most virtual pages are still free.
+    pair = start()
+    for _ in range(15):
+        pair.call("stack_allocate", 0x1E2E54A, PAGE, result=True)
+    check(pair, "stack_allocate", 0x1E2E54A, (PAGE,), "allocation_fault", 0x1E299CE)
 
     # Check each end of both the pool and its live allocation.
     for header, offset in (("pool", 0), ("pool", 40), ("buffer", -28), ("buffer", -8)):
