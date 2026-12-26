@@ -6,7 +6,7 @@ from pi32v2_emu import Core
 from pi32v2_emu.encoding import TABLE, enc
 
 from diff import byte_ranges
-from research.regions import branch_target, switch_table
+from research.regions import branch_target, implementation_map, switch_table
 
 
 class RegionTests(unittest.TestCase):
@@ -26,6 +26,18 @@ class RegionTests(unittest.TestCase):
             cpu.poke(32, invalid)
             with self.assertRaises(AssertionError):
                 switch_table(cpu, 32, 128, 1)
+
+    def test_implementation_map(self):
+        rows = [{"provider": "c", "offset": 4, "size": 6},
+                {"provider": "sdk", "offset": 10, "size": 2},
+                {"provider": None, "offset": 12, "size": 2}]
+        # Exclude an embedded table at [6,8), even inside a C span.
+        code = {4, 5, 8, 9, 10, 11, 12, 13}
+        offsets = implementation_map(rows, code)
+        self.assertEqual(offsets["c"], {4, 5, 8, 9})
+        self.assertEqual(offsets["sdk"], {10, 11})
+        with self.assertRaises(AssertionError):
+            implementation_map(rows + [rows[0]], code)
 
     def test_ranges(self):
         self.assertEqual(byte_ranges(set()), [])

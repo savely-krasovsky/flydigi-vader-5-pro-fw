@@ -72,6 +72,16 @@ exact column counts only instructions inside a fully matched range. Thus
 tables embedded in a matched function count toward the image total but are
 outside that column. The execution report stores half-open file offsets.
 
+The `C spans` column sums the mapped instruction bytes in original function
+ranges with a corresponding compiled C function in this link. A misplaced
+function still counts. An import, an absent symbol and an inlined helper
+without a separate body do not. The two context routines, SDK objects and
+compiler runtime have separate totals. A C span can include conditional
+paths that no test exercises or code that still differs in behavior.
+These counts measure the extent of the mapping. They cannot certify the
+completeness of the source. The per-region totals in `regions.json` include
+the intersections of C spans with executed and identical instructions.
+
 The map contains 188,452 candidate instruction bytes and 29,496 other bytes,
 including 2,398 bytes in jump tables. It is a static estimate. Padding and
 unreferenced code can decode, and indirect targets can be missing. It differs

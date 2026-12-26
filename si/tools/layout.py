@@ -170,6 +170,21 @@ def plan(objects, output, sdk=False):
     output.write_text("\n".join(lines) + "\n")
 
 
+def provider(item, functions, linked_section):
+    """Identify the code actually linked, independently of its final address."""
+    if item.section in RUNTIME:
+        return "runtime" if linked_section else None
+    if item.section.startswith(".sdk.text."):
+        return "sdk" if linked_section else None
+    if not item.section.startswith(".text.") or item.section not in functions:
+        return None
+    if item.sdk:
+        return "sdk"
+    if item.section in (".text.context_irq", ".text.context_enter"):
+        return "assembly"
+    return "c"
+
+
 def check(linked, reference, report, verbose, sdk=False):
     app = reference.read_bytes()
     if len(app) != END - FLASH or hashlib.sha256(app).hexdigest() != APPLICATION_SHA:
@@ -179,13 +194,16 @@ def check(linked, reference, report, verbose, sdk=False):
     with linked.open("rb") as f:
         elf = ELFFile(f)
         bodies = {}
+        functions = set()
         for symbol in elf.get_section_by_name(".symtab").iter_symbols():
             if symbol["st_info"]["type"] != "STT_FUNC" or not symbol["st_size"]:
                 continue
             # ROM aliases may retain STT_FUNC and the archive symbol size.
-            if symbol["st_shndx"] == "SHN_ABS":
+            if not isinstance(symbol["st_shndx"], int):
                 continue
             containing = elf.get_section(symbol["st_shndx"])
+            if containing["sh_flags"] & 4:
+                functions.add(".text." + symbol.name)
             if not containing.name.startswith(".text."):
                 continue
             start = symbol["st_value"]
@@ -223,7 +241,8 @@ def check(linked, reference, report, verbose, sdk=False):
             if verbose:
                 print(f"{item.start:07x} {item.section:40} {status:9} {len(actual):5}/{item.size}")
             results.append(dict(section=item.section, address=item.start, offset=item.offset,
-                                size=item.size, status=status, placed_bytes=len(actual)))
+                                size=item.size, status=status, placed_bytes=len(actual),
+                                provider=provider(item, functions, bool(actual))))
             totals[status] += 1
     size = len(app)
     exact = totals["code"] + totals["data"]

@@ -97,6 +97,21 @@ def survey(app):
     return regions, len(starts), tables
 
 
+def implementation_map(rows, instructions):
+    """Project linked definitions onto their disjoint factory function spans."""
+    providers = {kind: set() for kind in ("c", "assembly", "sdk", "runtime")}
+    covered = set()
+    for row in rows:
+        kind = row["provider"]
+        if kind is None:
+            continue
+        span = instructions.intersection(range(row["offset"], row["offset"] + row["size"]))
+        require(covered.isdisjoint(span), "Multiple providers for the same instruction")
+        covered.update(span)
+        providers[kind].update(span)
+    return providers
+
+
 def report(app, output):
     regions, instructions, tables = survey(app)
     mapped = set().union(*regions.values())
@@ -109,15 +124,27 @@ def report(app, output):
     for row in matches["ranges"]:
         if row["status"] == "exact":
             identical.update(range(row["offset"], row["offset"] + row["size"]))
+    providers = implementation_map(matches["ranges"], mapped)
+    native = providers["c"]
+    areas = {}
     print(f"{instructions} instructions, {len(mapped)} bytes, {tables} inline table bytes")
-    print(f"{'Region':26} {'Bytes':>7} {'Share':>8} {'Visited':>8} {'Exact':>8}")
-    for title, offsets in regions.items():
+    print(f"{'Region':26} {'Bytes':>7} {'Share':>8} {'C spans':>8} {'Visited':>8} {'Exact':>8}")
+    for title, offsets in [*regions.items(), ("All instruction regions", mapped)]:
+        counts = {name: len(offsets & entries) for name, entries in providers.items()}
+        counts.update(bytes=len(offsets), visited=len(offsets & visited),
+                      exact=len(offsets & identical), c_visited=len(offsets & native & visited),
+                      c_exact=len(offsets & native & identical))
+        areas[title] = counts
         print(f"{title:26} {len(offsets):7} {len(offsets)/len(mapped):8.2%} "
-              f"{len(offsets & visited):8} {len(offsets & identical):8}")
-    print(f"{'All instruction regions':26} {len(mapped):7} {1:8.2%} "
-          f"{len(visited):8} {len(mapped & identical):8}")
+              f"{counts['c']:8} {counts['visited']:8} {counts['exact']:8}")
+    for name, entries in providers.items():
+        print(f"{name:>8} spans: {len(entries):6} bytes ({len(entries)/len(mapped):.2%} of mapped "
+              f"code), {len(entries & visited)} visited, {len(entries & identical)} exact")
     print(f"Outside instruction regions: {len(app)-len(mapped)} bytes "
           f"({len(identical-mapped)} exact)")
+    summary = dict(instructions=instructions, table_bytes=tables, instruction_bytes=len(mapped),
+                   regions=areas)
+    (output / "regions.json").write_text(json.dumps(summary, indent=2) + "\n")
 
 
 if __name__ == "__main__":
