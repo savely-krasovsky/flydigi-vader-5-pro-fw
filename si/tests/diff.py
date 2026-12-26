@@ -7,6 +7,7 @@ from pathlib import Path
 import diff_access_code
 import diff_activity
 import diff_aes128
+import diff_smp
 import diff_adc
 import diff_battery
 import diff_application
@@ -188,7 +189,7 @@ def run(elf, application, *, sdk=False):
                     diff_le.compare_radio, diff_le.compare_queue,
                     diff_le.compare_tx, diff_le.compare_tx_dma, diff_le.compare_link,
                     diff_le.compare_receive, diff_ccm.compare, diff_ccm.compare_block,
-                    diff_aes128.compare, diff_hci.compare_controller,
+                    diff_aes128.compare, diff_smp.compare, diff_hci.compare_controller,
                     diff_hci.compare_controller_mail, diff_hci.compare_dispatch, diff_le.compare_events,
                     diff_le.compare_config, diff_le.compare_commands, diff_radio.compare,
                     diff_radio_test.compare, diff_radio_test.compare_fcc, diff_radio_link.compare,

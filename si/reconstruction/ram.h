@@ -4,6 +4,7 @@
 #include "base/wire.h"
 #include "bluetooth/activity.h"
 #include "bluetooth/channels.h"
+#include "bluetooth/smp.h"
 #include "bluetooth/transport.h"
 #include "bluetooth/packet_pool.h"
 #include "driver/adc.h"
@@ -229,7 +230,8 @@ typedef struct {
     Pattern active_pattern;
     VmState vm;
     LePeer le_peers[LE_PEERS];
-    uint8_t before_le_keys[142];
+    uint8_t before_pairing[4];
+    SmpState smp;
     uint8_t local_key[16], identity_key[16];
 } Controller;
 
@@ -422,6 +424,8 @@ _Static_assert(offsetof(Controller, advertising_step) == 87 &&
                    offsetof(Controller, le_ready) == 488 &&
                    offsetof(Controller, wired_requested) == 496,
                "advertising state");
+_Static_assert(offsetof(Controller, smp) == 5752 && offsetof(Controller, local_key) == 5890,
+               "SMP address and keys");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,
