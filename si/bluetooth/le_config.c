@@ -2,6 +2,7 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/le_link.h"
+#include "bluetooth/le_service.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 

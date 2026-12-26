@@ -2,7 +2,7 @@
 
 from diff_le import LePort, LAYER, PAYLOAD, RADIOS, SLOTS
 from diff_le_adv import advertising_pair
-from machine import require
+from machine import OK, RETURN, require
 
 CALLBACKS = 0x1E1A898
 FAILED = 0x1E1AACE
@@ -41,6 +41,18 @@ def new_link(pair):
 
 def compare(elf, app):
     pair = link_pair(elf, app)
+    # The radio and link layer share the heap. Reuse a dirty record across
+    # the two entry points and check that the full payload gets cleared.
+    for size in (20, 24, 120, 128, 304):
+        record = pair.call("le_allocate", 0x1E0E602, size, result=True)
+        for cpu in pair.both:
+            cpu.store(record, b"\xa5" * size)
+        pair.call("le_release", 0x1E0E8BE, record)
+        reused = pair.call("le_alloc_checked", 0x1E0E624, size, result=True)
+        require(reused == record, "LE heap reuse")
+        for cpu in pair.both:
+            require(cpu.load(reused, size) == bytes(size), "LE object initialization")
+        pair.call("le_free", 0x1E0E8C2, reused)
     link = new_link(pair)
     require(pair.factory.read(CALLBACKS, "III") == pair.rebuilt.read(CALLBACKS, "III"),
             "LE callbacks must be bound to their original slots")
@@ -91,6 +103,21 @@ def compare(elf, app):
     pair.call("le_close", 0x1E1B26C, link, budget=40000)
     require(pair.factory.read(LAYER+32, "HB") == (0, 0), "Connection handle released")
     require(pair.factory.read(SLOTS, "I") == (0,), "Slot released")
+    # A request with the heap marker set fails before mapping any pages.
+    # Follow the allocator into the real assertion handler and stop there.
+    for cpu in pair.both:
+        core = cpu.cpu
+        cpu.tracing = True
+        core.pc = cpu.symbols.get("le_alloc_checked", 0x1E0E624)
+        core.set_reg("sp", cpu.call_stack)
+        core.set_reg("rets", RETURN)
+        core.set_reg(0, 0x5A5A0000)
+        require(cpu.run(1024) == 1024 and core.status == OK, "LE allocation failure")
+        handler = cpu.symbols.get("cpu_assert_debug", 0x1E003AC)
+        require(handler in cpu.visited, "Missing controller assertion")
+        spin = core.pc
+        require(core.step() == 1 and core.pc == spin, "LE allocation halt")
+    pair.check("LE allocation assertion")
     return pair.results()
 
 

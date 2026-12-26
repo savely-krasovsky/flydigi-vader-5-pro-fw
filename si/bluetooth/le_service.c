@@ -1,32 +1,14 @@
 #include "bluetooth/le_service.h"
-#include "bluetooth/le_link.h"
-#include "system/fault.h"
 #include "system/interrupt.h"
 #include "system/task_timer.h"
-
-/* The link layer treats allocation failure as fatal and uses word-sized
- * handles for the kernel's 16-bit task timer identifiers. */
-void *le_alloc_checked(unsigned size)
-{
-    void *memory = le_allocate(size);
-    if (!memory) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    return memory;
-}
+#include <stddef.h>
 
 void le_add_tail(ListHead *entry, ListHead *head)
 {
     list_insert_tail(entry, head);
 }
 
-void le_free(void *memory)
-{
-    le_release(memory);
-}
-
+/* LE uses word-sized handles for the kernel's 16-bit task timer IDs. */
 unsigned le_timer_start(unsigned ms, TimerCallback callback)
 {
     return timer_add(NULL, callback, ms);
