@@ -1,0 +1,30 @@
+#ifndef SI_EVENT_H
+#define SI_EVENT_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+enum { EVENT_DEVICE = 4, SOURCE_CHARGER = 0x43484700 };
+
+typedef struct {
+    uint8_t code;
+    int value;
+} DeviceEvent;
+
+typedef struct {
+    uint8_t type;
+    uint8_t consumed;
+    uint32_t source;
+    union {
+        DeviceEvent device;
+        uint8_t payload[12];
+    };
+} SystemEvent;
+
+_Static_assert(sizeof(DeviceEvent) == 8 && offsetof(SystemEvent, source) == 4 &&
+                   offsetof(SystemEvent, device) == 8 && sizeof(SystemEvent) == 20,
+               "device event");
+
+void event_post(const SystemEvent *event);
+
+#endif

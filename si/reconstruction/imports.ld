@@ -14,3 +14,4 @@ bluetooth_disconnect = 0x1e01d38;
 records_read = 0x1e29a7e;
 records_write = 0x1e29b48;
 power_sleep = 0x1e2e720;
+event_post = 0x1e2a1f8;

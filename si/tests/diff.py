@@ -3,6 +3,7 @@
 import sys
 
 import diff_bus
+import diff_charge
 import diff_context
 import diff_flash
 import diff_idle
@@ -34,7 +35,7 @@ def run(elf, application):
                     diff_sleep.compare, diff_sleep.compare_clients, diff_sleep_timer.compare,
                     diff_sleep_timer.compare_interrupts, diff_sleep.compare_peripherals,
                     diff_flash.compare, diff_flash.compare_standby, diff_timers.compare,
-                    diff_timers.compare_tasks, diff_timers.compare_clock):
+                    diff_timers.compare_tasks, diff_timers.compare_clock, diff_charge.compare):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())
