@@ -1,0 +1,72 @@
+"""Release Classic radio links with outstanding DMA and queue ownership."""
+
+from diff_classic_clock import STATE
+from diff_discovery import DATA, PEER, define, setup
+from diff_exchange import ALLOCATED
+from machine import require
+
+
+def open_link(pair, index, role):
+    link = pair.call("heap_zero", 0x1E2E520, 280, result=True)
+    frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
+    require(link and frame, "Link and frame")
+    for cpu in pair.both:
+        cpu.write(link+8, "BB", index, 255)
+        cpu.write(link+39, "B", role << 3)
+        cpu.store(link+187, PEER if not index else PEER[::-1])
+        cpu.write(link+228, "I", frame)
+        cpu.write(frame+12, "B", index+1)
+        for head in (link+232, link+240, link+248):
+            cpu.write(head, "II", head, head)
+        define(cpu, link+200, 1, 32)
+    pair.call("list_add_tail", 0x1E0E274, link, STATE)
+    pair.call("activity_add", 0x1E04E50, link+200)
+    return link
+
+
+def pending(pair, link, shared):
+    def transmit():
+        return pair.call("transmit_alloc", 0x1E1CB4C, 30, result=True)
+
+    def receive():
+        return pair.call("receive_alloc", 0x1E1DE40, 0, 48, result=True)
+
+    change, page, scan = [pair.call("bt_malloc", 0x1E1C952, n, result=True) for n in (12, 116, 124)]
+    timer = pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
+    rx, first = receive(), transmit()
+    second = first if shared else transmit()
+    for cpu in pair.both:
+        cpu.write(change+4, "II", page, scan)
+        cpu.write(link+9, "B", timer)
+        cpu.write(link+260, "IIII", rx, first, second, change)
+    for kind in (3, 1, 3, 2):
+        ptr = transmit()
+        for cpu in pair.both:
+            cpu.write(ptr+6, "B", kind)
+        pair.call("radio_enqueue", 0x1E220DE, link, ptr)
+        pair.call("receive_enqueue", 0x1E1DEA6, link+232, receive())
+
+
+def compare(elf, app):
+    pair = setup(elf, app)
+    for shared in (False, True):
+        first = open_link(pair, 0, 0)
+        second = open_link(pair, 1, 1)
+        pending(pair, first, shared)
+        for cpu in pair.both:
+            cpu.write(STATE+98, "BB", 6, 16)
+            cpu.write(second+276, "I", DATA)
+            cpu.store(DATA, bytes(36))
+        pair.call("radio_receive_limit", 0x1E23996, 0x101, 25)
+        require(pair.factory.read(0x114C8, "B") == (25,), "Link index is one byte")
+        pair.call("radio_link_release", 0x1E2399C, 0)
+        require(pair.factory.read(0x114C8, "B") == (100,), "Quota reset")
+        pair.call("radio_link_release", 0x1E2399C, first, budget=50000)
+        require(pair.factory.read(STATE+98, "B") == (4,), "Master address released")
+        require(pair.factory.read(STATE, "II") == (second, second), "Second link retained")
+        pair.call("radio_link_release", 0x1E2399C, second, budget=50000)
+        require(pair.factory.read(STATE+98, "B") == (4,), "Remote address retained")
+        require(pair.factory.read(STATE, "II") == (STATE, STATE), "Link list empty")
+        require(pair.factory.read(ALLOCATED, "B") == (0,), "Frames returned")
+        pair.call("radio_idle_disable", 0x1E04DBE)
+    return pair.results()
