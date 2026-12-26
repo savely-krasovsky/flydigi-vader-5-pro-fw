@@ -18,12 +18,6 @@ enum {
 /* Linker boundary after the last statically allocated object in BR23 RAM. */
 extern uint8_t __heap_start[];
 
-typedef struct {
-    uint8_t translated;
-    uint16_t *table;
-    uintptr_t limit;
-} PageWindow;
-
 /* Each set bit represents a free page. The second level has a bit for
  * each nonempty word so the allocator can take the highest page first. */
 typedef struct {
@@ -121,16 +115,6 @@ static void release(uint16_t entry)
     if (!page_pool.used)
         page_release_fault();
     page_pool.used--;
-}
-
-uintptr_t mmu_origin(void)
-{
-    return page_window.translated ? VIRTUAL_BASE : 0;
-}
-
-uintptr_t mmu_limit(void)
-{
-    return page_window.limit;
 }
 
 static uint16_t *entries(uintptr_t address)

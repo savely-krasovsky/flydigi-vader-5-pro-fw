@@ -31,6 +31,11 @@ static uintptr_t page_start(uintptr_t address)
     return address & ~(PAGE_SIZE - 1u);
 }
 
+static uintptr_t page_align(uintptr_t address)
+{
+    return page_start(address + PAGE_SIZE - 1);
+}
+
 static uintptr_t page_after(uintptr_t address)
 {
     return page_start(address) + PAGE_SIZE;
@@ -41,14 +46,36 @@ static uintptr_t end_of(const Block *block)
     return (uintptr_t)block + block->size;
 }
 
+/* The kernel grows the heap in pages. Zero requests the first page above
+ * the stack arena. The upper sentinel requests the page below the limit
+ * and returns its end address. Negative increments release whole pages. */
+static uintptr_t heap_adjust(uintptr_t base, ptrdiff_t increment)
+{
+    if (increment % PAGE_SIZE)
+        memory_layout_fault();
+    if (base != UINTPTR_MAX && base % PAGE_SIZE)
+        memory_layout_fault();
+    if (increment <= 0) {
+        mmu_unmap(base, -increment);
+        return 0;
+    }
+    if ((intptr_t)base > 0)
+        return mmu_map(base, increment);
+    if (!base)
+        return mmu_map(mmu_origin() + STACK_PAGES * PAGE_SIZE, increment);
+    if (base == UINTPTR_MAX)
+        return mmu_map(mmu_limit() - PAGE_SIZE, increment) + PAGE_SIZE;
+    return MAP_FAILED;
+}
+
 static void heap_init(void)
 {
-    uintptr_t start = mmu_origin() + STACK_PAGES * PAGE_SIZE;
-    uintptr_t end = mmu_limit();
-    Block *first = (Block *)mmu_map(start, PAGE_SIZE);
-    mmu_map(end - PAGE_SIZE, PAGE_SIZE);
+    uintptr_t start = heap_adjust(0, PAGE_SIZE);
+    uintptr_t end = heap_adjust(UINTPTR_MAX, PAGE_SIZE);
+    Block *first = (Block *)start;
     free_list = (Block){0, first};
-    heap.end = (Block *)(end - sizeof(Block));
+    uintptr_t size = page_align(end - start);
+    heap.end = (Block *)((start + size - sizeof(Block)) & ~(uintptr_t)(sizeof(uint32_t) - 1));
     *heap.end = (Block){0, NULL};
     first->size = (uintptr_t)heap.end - start;
     first->next = heap.end;
@@ -70,19 +97,20 @@ static void take_block(Block *previous, Block *block, unsigned bytes)
     uintptr_t last = page_start(end_of(block));
     if (limit != split && limit != last)
         limit += PAGE_SIZE;
-    if (limit > first && mmu_map(first, limit - first) == MAP_FAILED)
+    ptrdiff_t needed = limit - first;
+    if (needed > 0 && heap_adjust(first, needed) == MAP_FAILED)
         allocation_fault();
 
     previous->next = block->next;
-    unsigned remainder = block->size - bytes;
-    if (remainder >= sizeof(Block)) {
-        if (page_start(split) == split && split != last && mmu_map(split, PAGE_SIZE) == MAP_FAILED)
+    if (block->size - bytes >= sizeof(Block)) {
+        if (page_start(split) == split && split != last &&
+            heap_adjust(split, PAGE_SIZE) == MAP_FAILED)
             allocation_fault();
         Block *unused = (Block *)split;
-        unused->size = remainder;
+        unused->size = block->size - bytes;
+        block->size = bytes;
         unused->next = previous->next;
         previous->next = unused;
-        block->size = bytes;
     }
     heap.available -= block->size;
     if (heap.available < heap.minimum)
@@ -127,15 +155,17 @@ void heap_release(void *allocation)
     Block *next = previous->next;
 
     uintptr_t first = page_after((uintptr_t)block);
-    uintptr_t limit = page_start(end_of(block));
+    uintptr_t limit = end_of(block);
     if (end_of(previous) == (uintptr_t)block) {
-        if (page_start((uintptr_t)previous) != page_start((uintptr_t)block))
-            first = page_start((uintptr_t)block);
         previous->size += block->size;
+        first = (uintptr_t)block;
+        if (page_start((uintptr_t)previous) != page_start(first))
+            first = page_start(first);
         block = previous;
     }
 
-    if (next != heap.end && end_of(block) == (uintptr_t)next) {
+    first = page_align(first);
+    if (end_of(block) == (uintptr_t)next && next != heap.end) {
         if (page_start((uintptr_t)next) != page_start(end_of(next)))
             limit = page_after((uintptr_t)next);
         block->size += next->size;
@@ -143,8 +173,9 @@ void heap_release(void *allocation)
     } else {
         block->next = next;
     }
-    if (limit > first)
-        mmu_unmap(first, limit - first);
+    ptrdiff_t spare = page_start(limit) - first;
+    if (spare > 0)
+        heap_adjust(first, -spare);
     if (previous != block)
         previous->next = block;
     interrupt_unlock();
