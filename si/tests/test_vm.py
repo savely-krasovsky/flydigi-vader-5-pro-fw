@@ -30,6 +30,19 @@ class VmTests(unittest.TestCase):
         self.assertEqual(self.si.call("records_read", 21, BUFFER, 3), 3)
         self.assertEqual(self.si.load(BUFFER, 3), b"abc")
 
+    def test_prefix_validates_the_entire_record(self):
+        body = bytes(range(256)) + bytes(range(35))
+        self.start(CURRENT, EMPTY, entry(121, body))
+        # The index has already selected the record. Changing the stored
+        # key nibble must not change the 12-bit length.
+        self.si.write(VM_DATA + 6, "B", (len(body) & 15) << 4 | 15)
+        self.assertEqual(self.si.call("vm_read", 121, BUFFER, 65535, budget=50000), len(body))
+        self.assertEqual(self.si.load(BUFFER, len(body)), body)
+        self.si.store(VM_DATA + 8 + len(body) - 1, b"!")
+        self.si.store(BUFFER, b"abc")
+        self.assertEqual(self.si.call("vm_read", 121, BUFFER, 3, budget=50000), (-252) & 0xFFFFFFFF)
+        self.assertEqual(self.si.load(BUFFER, 3), b"abc")
+
     def test_dirty_tail(self):
         latest = entry(121, b"abcde")
         self.start(CURRENT, EMPTY, entry(121, b"old") + latest + b"bad!")

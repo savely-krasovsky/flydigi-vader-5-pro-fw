@@ -78,37 +78,6 @@ int flash_control(unsigned command, uintptr_t argument)
     return status;
 }
 
-/* The direct port returns whitened bytes. Its shift register advances
- * once per byte with the CCITT polynomial. Mapped reads skip this step. */
-void flash_whiten(uint16_t seed, void *data, unsigned size)
-{
-    uint8_t *bytes = data;
-    /* The direct port requires a nonempty transfer. */
-    do {
-        *bytes++ ^= seed;
-        seed = (seed << 1) ^ (seed & 0x8000 ? 0x1021 : 0);
-    } while (--size);
-}
-
-unsigned flash_read_at(void *data, unsigned size, uint32_t offset)
-{
-    if (offset < controller.flash.map.physical) {
-        mutex_lock(&controller.flash_lock, UINT32_MAX);
-        nor_read(data, offset, size);
-        flash_whiten(UINT16_MAX, data, size);
-        mutex_unlock(&controller.flash_lock);
-    } else {
-        memcpy(data, flash_address(offset), size);
-    }
-    return size;
-}
-
-unsigned flash_read(void *data, uint32_t offset, unsigned size)
-{
-    flash_read_at(data, size, offset);
-    return size;
-}
-
 unsigned flash_program(const void *data, unsigned size, uint32_t offset, bool dma)
 {
     if (offset + size > controller.flash.limit)

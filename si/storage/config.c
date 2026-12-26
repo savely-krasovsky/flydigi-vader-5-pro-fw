@@ -1,4 +1,5 @@
 #include "storage/config.h"
+#include "reconstruction/catalog.h"
 #include "driver/crc.h"
 #include "storage/address.h"
 #include "storage/file.h"
@@ -33,34 +34,36 @@ int config_start(void)
 {
     uint32_t length = 0;
     FileAttributes info = {.flags = 0};
-    StorageFile *file = record_file_open(config_path);
+    RecordHeader header;
+    StorageFile *file = record_file_open(catalog.config_path);
     if (!file)
         return NO_FILE;
     file_attributes(file, &info);
     config_regions.defaults.present = 1;
-    config_regions.defaults.data = info.start + sizeof(uint32_t);
+    config_regions.defaults.start = (uintptr_t)info.start + sizeof(uint32_t);
     config_regions.defaults.length = info.size - sizeof(uint32_t);
     record_file_close(file);
 
     config_regions.overrides.present = 0;
-    file = record_file_open(address_path);
+    file = record_file_open(catalog.address_path);
     if (!file)
         return NO_FILE;
     file_attributes(file, &info);
     record_file_close(file);
-    config_regions.overrides.data = info.start + OVERRIDE_OFFSET;
-    memcpy(&length, config_regions.overrides.data, sizeof length);
+    /* The override list starts after the fixed Bluetooth address slots. */
+    uintptr_t base = (uintptr_t)info.start;
+    config_regions.overrides.start = base + OVERRIDE_OFFSET;
+    memcpy(&length, (const void *)config_regions.overrides.start, sizeof length);
     if (!length || length > MAX_OVERRIDE)
         return 0;
 
     /* The first header gates use of the whole override list. */
-    const uint8_t *first = config_regions.overrides.data + sizeof length;
-    RecordHeader header;
+    const uint8_t *first = (const uint8_t *)(base + OVERRIDE_OFFSET + sizeof length);
     memcpy(&header, first, sizeof header);
     if (header.length <= MAX_BODY &&
         (uint8_t)crc16(first + sizeof header, header.length) == header.crc) {
         config_regions.overrides.present = 1;
-        config_regions.overrides.data += sizeof length;
+        config_regions.overrides.start += sizeof length;
         config_regions.overrides.length = length;
     }
     return 0;
@@ -81,9 +84,10 @@ static const IndexedRecord *config_index(RecordKey key)
     return NULL;
 }
 
-static int config_scan(const uint8_t *data, unsigned length, ConfigRecord *record)
+static int config_scan(uintptr_t base, unsigned length, ConfigRecord *record)
 {
-    const uint8_t *end = data + length;
+    const uint8_t *data = (const uint8_t *)base;
+    const uint8_t *end = (const uint8_t *)(base + length);
     do {
         RecordHeader header;
         memcpy(&header, data, sizeof header);
@@ -107,9 +111,9 @@ static int config_find(ConfigRecord *record)
     int status = NOT_FOUND;
     if (config_regions.overrides.present == 1)
         status =
-            config_scan(config_regions.overrides.data, config_regions.overrides.length, record);
+            config_scan(config_regions.overrides.start, config_regions.overrides.length, record);
     if (status)
-        status = config_scan(config_regions.defaults.data, config_regions.defaults.length, record);
+        status = config_scan(config_regions.defaults.start, config_regions.defaults.length, record);
     return status;
 }
 
@@ -129,7 +133,7 @@ static inline int config_item(ConfigRecord *record, unsigned index)
     return 0;
 }
 
-int config_read_index(RecordKey key, void *data, unsigned size, unsigned index)
+int config_read_index(RecordKey key, void *data, uint16_t size, uint8_t index)
 {
     const IndexedRecord *format = config_index(key);
     if (!format)
@@ -153,7 +157,7 @@ int config_read_index(RecordKey key, void *data, unsigned size, unsigned index)
     return record.length;
 }
 
-int config_read(RecordKey key, void *data, unsigned size)
+int config_read(RecordKey key, void *data, uint16_t size)
 {
     if (config_index(key))
         return config_read_index(key, data, size, 0);

@@ -15,7 +15,7 @@ extern const char address_path[];
 
 int address_start(void);
 int address_accept(RecordKey key);
-int address_read(RecordKey key, void *data, unsigned size);
-int address_write(RecordKey key, const void *data, unsigned size);
+int address_read(RecordKey key, void *data, uint16_t size);
+int address_write(RecordKey key, const void *data, uint16_t size);
 
 #endif

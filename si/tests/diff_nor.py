@@ -7,6 +7,11 @@ from storage import BUFFER
 
 def compare(elf, app):
     pair = StoragePair(elf, app, (*WINDOWS, *GEOMETRY, (BUFFER, 1024), (MAPPED, 2048)), Nor)
+    for seed in (0, 1, 0x10, 0x800, 0x8000, 0xFFFF):
+        for size in (1, 2, 15, 16, 17, 255, 256, 513):
+            for machine in pair.both:
+                machine.store(BUFFER, bytes(range(256)) * 4)
+            pair.call("flash_whiten", 0x1E0CF38, seed, BUFFER + 1, size, budget=20000)
     for machine in pair.both:
         machine.write(BUFFER, "7I", 1, PARTITION, 0, 0x4000, BASE, MAPPED, LIMIT)
     pair.call("flash_control", 0x1E0CE2C, 0x40045601, BUFFER, result=True)

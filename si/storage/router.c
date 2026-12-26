@@ -21,7 +21,7 @@ static const RecordBackend *first_store(RecordKey key)
     return NULL;
 }
 
-static int read_from(const RecordBackend *store, RecordKey key, void *data, unsigned size)
+static int read_from(const RecordBackend *store, RecordKey key, void *data, uint16_t size)
 {
     if (store->accept && store->accept(key) == 1 && store->read)
         return store->read(key, data, size);
