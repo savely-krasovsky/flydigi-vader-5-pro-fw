@@ -243,7 +243,7 @@ def plan(objects, output, sdk=False):
             rule = f"  {item.section} {address:#x} : AT({load}) {{ {selector} }}"
             # The BR23 global merge pass uses a shared base for the small
             # descriptors in otherwise independent translation units.
-            if 0x1E14570 <= address < 0x1E152E8:
+            if 0x1E14570 <= address < 0x1E152E8 or 0x1E1557C <= address < 0x1E158C5:
                 catalog.append(rule)
                 catalog.append(f'  ASSERT(SIZEOF({item.section}) == {item.size}, '
                                f'"Wrong size for {item.section}")')
@@ -254,6 +254,10 @@ def plan(objects, output, sdk=False):
     catalog.extend(["  catalog = ADDR(.rodata.address_fields);",
                     "  catalog_end = ADDR(.rodata.spi_routes) + SIZEOF(.rodata.spi_routes);",
                     '  ASSERT(catalog_end - catalog == 3448, "BR23 constant table size")'])
+    catalog.extend(["  report_catalog = ADDR(.rodata.xinput_report_descriptor);",
+                    "  report_catalog_end = ADDR(.rodata.switch_report_descriptor) + "
+                    "SIZEOF(.rodata.switch_report_descriptor);",
+                    '  ASSERT(report_catalog_end - report_catalog == 841, "BR23 report table size")'])
     output.with_name("catalog.ld").write_text("\n".join(catalog) + "\n")
     lines.append("  INCLUDE catalog.ld")
     # Collect the other inputs in scratch sections in the probe only.

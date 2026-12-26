@@ -7,7 +7,7 @@ void usb_control_irq(UsbWorkspace *usb);
 uint8_t *usb_stage(UsbDevice *device, unsigned requested, const void *data, unsigned size);
 void usb_control_read(uint8_t *destination, unsigned length);
 void usb_control_tx(UsbDevice *device);
-uint8_t usb_control_status(void);
+unsigned usb_control_status(void);
 void usb_control_write(unsigned command);
 void usb_ack_status(void);
 void usb_ack_data(void);

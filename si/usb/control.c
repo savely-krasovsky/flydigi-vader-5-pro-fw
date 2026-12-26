@@ -5,29 +5,11 @@
 #include "usb/controller.h"
 #include <string.h>
 
-uint8_t *usb_stage(UsbDevice *device, unsigned requested, const void *data, unsigned size)
-{
-    uint16_t count = requested;
-    device->phase = USB_DATA_IN;
-    uint8_t *buffer = device->buffer;
-    device->remaining = count;
-    device->cursor = buffer;
-    unsigned short_reply = count > size;
-    if (short_reply) {
-        device->remaining = size;
-        count = size;
-    }
-    device->send_zero = short_reply;
-    if (buffer != data && count)
-        memcpy(buffer, data, count);
-    return buffer;
-}
-
-uint8_t usb_control_status(void)
+unsigned usb_control_status(void)
 {
     critical_enter();
     usb_select(0);
-    uint8_t status = usb_read(USB_CSR0);
+    unsigned status = usb_read(USB_CSR0);
     interrupt_unlock();
     return status;
 }
@@ -60,6 +42,15 @@ void usb_send_status(void)
     usb_control_write(USB_TX_READY | USB_DATA_END);
 }
 
+static void write_packet(const void *data, unsigned count)
+{
+    UsbEndpoints *endpoints = controller.endpoints[0];
+    if (endpoints) {
+        memcpy(endpoints->control, data, count);
+        USB_COUNTS[0] = count;
+    }
+}
+
 void usb_control_tx(UsbDevice *device)
 {
     if (usb_control_status() & USB_TX_READY)
@@ -68,11 +59,7 @@ void usb_control_tx(UsbDevice *device)
         unsigned count = device->remaining;
         if (count > USB_CONTROL_PACKET)
             count = USB_CONTROL_PACKET;
-        UsbEndpoints *endpoints = controller.endpoints[0];
-        if (endpoints) {
-            memcpy(endpoints->control, device->cursor, count);
-            USB_COUNTS[0] = count;
-        }
+        write_packet(device->cursor, count);
         device->cursor += count;
         device->remaining -= count;
         if (device->remaining || device->send_zero) {

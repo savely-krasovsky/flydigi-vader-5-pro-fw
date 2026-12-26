@@ -69,6 +69,8 @@ void hid_reset(UsbDevice *device, unsigned interface)
     (void)device;
     (void)interface;
     USB_CONTROL |= USB_EP_DISABLE(2);
-    controller.flags &= ~(1u << 9);
-    controller.flags &= ~USB_ADDRESS_SET;
+    /* Reset runs in the USB interrupt and clears the shared flags in two writes. */
+    volatile uint32_t *flags = &controller.flags;
+    *flags &= ~(1u << 9);
+    *flags &= ~USB_ADDRESS_SET;
 }

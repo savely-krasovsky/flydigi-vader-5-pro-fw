@@ -50,12 +50,17 @@ SECTIONS
         */storage/*.o(.text .text.*)
         */switch/*.o(.text .text.*)
         */usb/*.o(.text .text.*)
+        /* Link the host profiles alongside the application HID handlers. */
         */bluetooth/host*.o(.text .text.*)
+        */bluetooth/hid_*.o(.text .text.*)
+        */bluetooth/att*.o(.text .text.*)
+        */bluetooth/gatt.o(.text .text.*)
+        */bluetooth/sdp.o(.text .text.*)
         *(.rodata .rodata.*)
     }
     ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,
            "Listener CRC uses the USB callback and the application task name")
-    .radio catalog_end : AT(ADDR(.radio)) {
+    .radio report_catalog_end : AT(ADDR(.radio)) {
         */bluetooth/*.o(.text .text.*)
         *.lto.o(.text.idle_start .text.idle_stop .text.idle_timeout)
         *.lto.o(.text.radio_* .text.classic_* .text.slot_* .text.lmp_* .text.ssp_*)

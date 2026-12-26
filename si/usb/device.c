@@ -1,6 +1,8 @@
 #include "usb/device.h"
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
+#include "usb/control.h"
+#include <string.h>
 
 /* Both registration paths accept index five. Preserve the original word
  * write at that boundary, even though dispatch only visits slots 0..4. */
@@ -34,4 +36,21 @@ void usb_disable(void)
     USB_CONTROL1 = 0;
     USB_IO = 0;
     USB_IO1 = 0;
+}
+
+uint8_t *usb_stage(UsbDevice *device, unsigned requested, const void *data, unsigned size)
+{
+    device->phase = USB_DATA_IN;
+    uint8_t *buffer = device->buffer;
+    device->remaining = requested;
+    device->cursor = buffer;
+    if (device->remaining > size) {
+        device->remaining = size;
+        device->send_zero = 1;
+    } else {
+        device->send_zero = 0;
+    }
+    if (buffer != data && device->remaining)
+        memcpy(buffer, data, device->remaining);
+    return buffer;
 }

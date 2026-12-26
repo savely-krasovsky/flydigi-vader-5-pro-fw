@@ -69,9 +69,9 @@ MODULES := bluetooth/address_text bluetooth/classic_irq bluetooth/hid_input \
            lighting/animation lighting/led_transfer link/frame link/wireless \
            profile/mapping storage/config storage/update_events storage/vm_write \
            system/application system/buffer_check system/heap_release system/scheduler_boot \
-           system/task_config system/timer_cancel usb/bus
-# Specialize both halves of the USB endpoint interrupt masks.
-$(OUT)/usb/endpoint_irq.o: OPT := -Os
+           system/task_config system/timer_cancel usb/bus usb/control
+# Specialize endpoint masks and the HID interface descriptor selectors.
+$(OUT)/usb/endpoint_irq.o $(OUT)/usb/reports.o: OPT := -Os
 # Expand the constant switch and USB pad settings in the power-off hook.
 $(OUT)/driver/board_off.o: OPT := -Os
 # Inline both voice port setup sequences during Classic startup.
