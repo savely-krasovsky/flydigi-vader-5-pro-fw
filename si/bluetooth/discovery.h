@@ -17,8 +17,9 @@ typedef struct {
     RadioPeer peer;
 } FhsInfo;
 
-_Static_assert(sizeof(FhsInfo) == 28 && offsetof(FhsInfo, peer.address) == 4 &&
-                   offsetof(FhsInfo, peer.clock) == 16 &&
+_Static_assert(sizeof(FhsInfo) == 28 && offsetof(FhsInfo, rssi) == 3 &&
+                   offsetof(FhsInfo, peer.address) == 4 && offsetof(FhsInfo, peer.clock) == 16 &&
+                   offsetof(FhsInfo, peer.clock_offset) == 20 &&
                    offsetof(FhsInfo, peer.device_class) == 24,
                "Frequency hop synchronization result");
 

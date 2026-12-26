@@ -4,7 +4,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-void lmp_inquiry_complete(void);
 void lmp_cancel_inquiry_scan(void);
 void lmp_cancel_page_scan(void);
 void lmp_scan_enable(uint8_t mode);
