@@ -63,7 +63,8 @@ typedef struct {
     uint8_t priority[TRACK_COUNT], toggle, has_replacement;
     uint32_t bank[4];
     uint8_t before_motion[6];
-    uint16_t motion_lock, origin_x, origin_y;
+    uint8_t motion_lock, motion_pressed;
+    uint16_t origin_x, origin_y;
     uint8_t modifier;
     uint8_t before_output[56];
     uint8_t last_output, motion_enabled, use_bank;
