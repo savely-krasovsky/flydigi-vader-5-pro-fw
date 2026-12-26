@@ -49,12 +49,15 @@ make -C si diff
 make -C si match V=1
 ```
 
-The [BR23 HID project](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/apps/hid/board/br23/Makefile)
+The [BR23 HID project](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/apps/hid/board/br23/Makefile)
 uses `-Oz -g`. On the pinned compiler, debug information also affects code
 generation. For example, the four [slot mask routines](bluetooth/slot_mask.c)
 use a loop test before the first iteration. All 168 bytes match with the
 SDK settings. Dropping `-g` moves the initial tests and shortens the routines.
 DWARF stays in the ELF for analysis. It contributes no bytes to the match.
+The compiler uses the HID project's `-pi32v2-enable-rep-memop` backend option
+for the native C modules. It enables hardware repeat loops for memory
+operations such as clearing a system event.
 
 Both percentages use the full 217,948-byte application as the denominator.
 `match` reports completely identical ranges, with separate code and data
@@ -852,6 +855,18 @@ The 31 packets cover capability exchange, public key fragmentation, the
 number shown on both displays, host confirmation, DHKey checks and mutual
 authentication. The test checks key notifications and workspace release.
 The responder draws two nonces before sending its first commitment.
+
+### TWS channels
+
+The [BR23 channel numbers](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/include_lib/btctrler/classic/tws_event.h)
+identify a ten-entry callback table after the Classic link manager.
+The [key channel](bluetooth/tws_keys.c) alternates two 16-byte banks and
+suppresses repeated sequence numbers. On receive, the original advances
+by two bytes for every eight bytes counted. The test delivers distinct
+actions to the system event queue, including this cursor behavior. The
+[SBC channel](bluetooth/tws_sbc.c) retains a message until acknowledgement.
+Tests invoke these callbacks directly. Their presence does not establish
+that this gamepad uses a TWS peer.
 
 ### Classic packet ownership
 
