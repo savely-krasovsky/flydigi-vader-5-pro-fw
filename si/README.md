@@ -396,6 +396,8 @@ bit. Only the last release unlinks it and coalesces the adjacent free blocks.
 The [differential test](tests/diff_buffer.py) compares all pool memory,
 including the headers and bytes left over from previous allocations.
 
+### Host and controller boundary
+
 The [host command encoder](bluetooth/hci.c) uses 40 [HCI command
 descriptors](bluetooth/commands.c). Tests compare packets at the transport
 callback for every descriptor. They also cover the create and disconnect
@@ -427,8 +429,37 @@ This test verifies only the vector for IRQ 27, whose receive handler
 remains an import. A second test enters the [controller task](bluetooth/controller_task.c)
 before radio calibration, then [delivers queued messages](tests/diff_controller_task.py)
 to acknowledge startup, run both workers and start and stop LE advertising.
-The two update requests reach the same empty board callback. Three Classic
-message handlers remain imports and are outside this exercise.
+The two update requests reach the same empty board callback. Classic commands
+and connection requests have separate handlers. The radio event dispatch
+and the receive interrupt are still external at this boundary.
+
+### Classic discovery and link control
+
+[Baseband commands](bluetooth/classic_device.c) maintain the local name,
+scan parameters, event masks, class of device and response data.
+[Reset](tests/diff_discovery.py) cancels a pending page, both scans and
+the supervision timer. The controller sends the cancellation event before
+Command Complete. The [scheduler](bluetooth/activity.c) shares three frames
+between discovery and established links. The [idle activity](bluetooth/radio_idle.c)
+uses a separate deadline when an upcoming radio event limits sleep.
+
+[Inquiry](bluetooth/inquiry.c) uses 1.28 second units at the HCI boundary.
+The [result tests](tests/diff_inquiry.py) check the short and extended
+forms separately. In the short form an extra zero before the class of
+device shifts the subsequent arguments. The low clock-offset byte reaches
+the RSSI field. The extended event reports the signed RSSI and the 48 bytes
+of response data in their expected positions.
+
+[Link control](bluetooth/link_control.c) distinguishes an existing link
+from a peer that needs paging for a name request. The tests enter through
+the HCI queue and through the controller task interface. They also check
+the role callback arguments, the fixed first page returned for extended
+features and the two clock-offset paths. [Policy commands](bluetooth/link_policy.c)
+control role changes and [sniff negotiation](bluetooth/sniff.c). The
+[receive window](bluetooth/sniff_window.c) grows around its nominal centre.
+The controller carries a borrow from the bit offset into the slot clock.
+
+### Classic packet ownership
 
 BR/EDR uses [separate pools](bluetooth/bulk.c) for transmission (3 KiB)
 and reception (12 KiB). The link manager also takes memory from the
@@ -446,6 +477,30 @@ into the [control queue](bluetooth/baseband.c), including the 20-tick delay
 on detach. Exchange-memory tests compare both TX descriptors, the control
 and user queues, and cleanup of shared packets in test mode. Some fields
 of the radio scheduler and link state are still unidentified.
+
+[ACL reception](bluetooth/acl_receive.c) retains the first fragment until
+the L2CAP length is met. A new start replaces it. An oversized continuation
+discards both buffers. Ready packets carry an HCI header in the last four
+bytes of the receive descriptor. [Tests](tests/diff_acl_receive.py) check
+the packet pointer, payload, queue links and the separate audio owner.
+[Disconnect](bluetooth/lmp_release.c) can release timers and synchronous
+resources while a host packet still holds up the final radio release.
+[Two-link tests](tests/diff_radio_link.py) check both shared and independent
+transmit descriptors and restore the remaining link's receive quota.
+
+[Voice setup](bluetooth/voice.c) allocates two pairs of DMA buffers,
+programs packet types and lengths, and arms the first anchor. The
+[emulated timer](tests/diff_voice.py) reaches the periodic handler
+registration. The periodic data path is outside this test. Presence of
+these SDK routines does not establish a product audio feature.
+
+[Radio test modes](bluetooth/radio_test.c) use four packet limit tables.
+The lookup falls back to the last entry of the selected group. The
+[factory command tests](tests/diff_radio_test.py) compare both DMA banks,
+the synthesizer configuration and the register sequence for all nine
+packet choices. All radio ports are simulated.
+
+### Classic radio timing
 
 Classic [exchange memory](bluetooth/exchange.h) starts at `0x8d54`. Sixteen
 schedule words select one of three 180-byte frames. Each active link owns
@@ -468,6 +523,8 @@ the fractional clock off by one microsecond at phases 311 and 624.
 the interrupt handshake and overdue timers on both sides of a 16-bit wrap.
 The linker merges the file mode `"r"` with the suffix of the sleep
 client name `"edr"`. The match report counts the four bytes only once.
+
+### Low Energy
 
 The [LE advertiser](bluetooth/le_adv.c) handles HCI commands 0x2006 and
 0x2008 through 0x200a. All five defined modes feed the same [radio
