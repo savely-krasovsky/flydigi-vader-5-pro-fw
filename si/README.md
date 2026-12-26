@@ -540,6 +540,16 @@ overhead for each of the first five attempts, then stop at the credit
 limit. This measurement uses synthetic state and does not establish how
 often that combination occurs on hardware.
 
+A [mapping](profile/mapping.h) holds three axis bindings, fifteen motion
+bindings, sixty button bindings and sixty sequence steps. At most six
+[contacts](profile/track.c) can move at once. A release occupies its slot
+until the report producer acknowledges it. [Analog movement](profile/follow.c)
+uses separate ramps for continuous movement and triggered movement.
+`make -C si diff-axis` compares [normalization](profile/axis.c) for all
+65,536 signed stick pairs on one axis binding. This checks both the raw
+and filtered coordinates. At a radius of 115, the second pass uses the
+intermediate level of 128 even though the stored magnitude is 127.
+
 The [LE host](bluetooth/smp.c) uses [software AES-128](bluetooth/aes128.c)
 for legacy pairing and private address resolution. This is separate from
 the radio's AES and CCM peripherals. Tests use the FIPS 197 block example,

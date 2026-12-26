@@ -54,7 +54,7 @@ enum {
 };
 
 typedef struct {
-    uint8_t type, x, y, scale_x, scale_y, options[3], threshold;
+    uint8_t type, x, y, scale_x, scale_y, ramp, delay, options, threshold;
 } AxisBinding;
 
 typedef struct {
@@ -87,7 +87,7 @@ typedef struct {
 } Chord;
 
 typedef struct {
-    uint8_t source, target;
+    uint8_t source, scale;
 } AuxiliaryBinding;
 
 typedef struct {
@@ -111,7 +111,10 @@ typedef struct {
 typedef struct {
     uint8_t active, released, source, type;
     uint16_t x, y, target_x, target_y;
-    uint8_t scale_x, scale_y, duration, step;
+    uint8_t scale_x, scale_y, duration;
+    union {
+        uint8_t step, threshold;
+    };
     int16_t dx, dy;
     uint16_t ticks;
     uint8_t delay, engaged, triggered;

@@ -56,3 +56,18 @@ def compare(elf, app):
             signed = source if source < 128 else source-256
             pair.call("mapping_active", 0x1E07BBA, signed & 0xffffffff, result=True)
     return pair.results()
+
+
+if __name__ == "__main__":
+    import sys
+    from machine import reference
+
+    pair = TrackPair(sys.argv[1], reference(sys.argv[2]))
+    pair.initialize(Random(0x1E079CC))
+    for x, y in product(range(-128, 128), repeat=2):
+        for cpu in pair.both:
+            cpu.write(STATE+4, "b", x)
+            cpu.write(STATE+7, "b", y)
+        pair.call("axis_normalize", 0x1E079CC, 0, result=True)
+    cases, visited = pair.results()
+    print(f"Signed stick pairs {dict(cases)}, {len(visited)} instruction bytes visited")
