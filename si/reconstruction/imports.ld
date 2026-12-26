@@ -15,7 +15,6 @@ next_mode = 0x6d38;
 controller = 0x7310;
 
 /* Unrecovered services. The test runner must account for each call. */
-usb_device_dispatch = 0x1e01c54;
 host_acl = 0x1e10b7e;
 classic_rx_irq = 0x1e2432a;
 radio_drain_rx = 0x1e229ea;

@@ -3,6 +3,7 @@
 #include "system/interrupt.h"
 #include "system/mailbox.h"
 #include "system/semaphore.h"
+#include <stdarg.h>
 
 enum {
     TYPE_MASK = 0xf00000,
@@ -141,4 +142,15 @@ MessageResult task_cancel(const char *name, uint32_t type)
     }
     interrupt_unlock();
     return result;
+}
+
+MessageResult task_post_user(const char *name, int count, ...)
+{
+    uint32_t arguments[8];
+    va_list words;
+    va_start(words, count);
+    for (int i = 0; i < count; ++i)
+        arguments[i] = va_arg(words, uint32_t);
+    va_end(words);
+    return mailbox_send(name, MESSAGE_USER, count, arguments);
 }

@@ -22,6 +22,8 @@ typedef struct {
 
 _Static_assert(sizeof(Message) == 52 && offsetof(Message, arguments) == 4, "task message");
 
+/* User messages here carry up to eight machine words. */
+MessageResult task_post_user(const char *name, int count, ...);
 MessageResult task_post(const char *name, uint32_t type, unsigned count, const uint32_t *args);
 MessageResult task_wait(Message *message);
 MessageResult task_cancel(const char *name, uint32_t type);
