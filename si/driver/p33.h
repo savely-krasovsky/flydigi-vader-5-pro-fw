@@ -3,7 +3,22 @@
 
 #include <stdint.h>
 
-enum { P3_WDT_CON = 0x80, P3_PR_PWR = 0xa0, P3_ANA_LAT = 0xaf, R3_PR_IN = 0x8098 };
+enum {
+    P3_ANA_CON9 = 9,
+    P3_PMU_CON4 = 0x34,
+    P3_PMU_CON5 = 0x35,
+    P3_LP_RSC00 = 0x40,
+    P3_LP_PRD00 = 0x44,
+    P3_LP_RSC10 = 0x48,
+    P3_LP_PRD10 = 0x4c,
+    P3_LP_TMR0_CON = 0x58,
+    P3_LP_TMR1_CON = 0x59,
+    P3_LP_CNTRD0 = 0x60,
+    P3_WDT_CON = 0x80,
+    P3_PR_PWR = 0xa0,
+    P3_ANA_LAT = 0xaf,
+    R3_PR_IN = 0x8098
+};
 
 uint8_t p33_read(uint16_t address);
 void p33_write(uint16_t address, uint8_t value);
@@ -11,5 +26,9 @@ void p33_and(uint16_t address, uint8_t mask);
 void p33_or(uint16_t address, uint8_t mask);
 void p33_update(uint16_t address, unsigned shift, unsigned width, uint8_t value);
 void p33_reset(void);
+
+uint32_t p33_read_period(uint8_t address);
+uint32_t p33_read_counter(uint8_t select);
+void p33_program_timer(uint8_t address, uint32_t wake, uint32_t period);
 
 #endif

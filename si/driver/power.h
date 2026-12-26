@@ -32,14 +32,14 @@ _Static_assert(sizeof(PowerClient) == 16 && offsetof(PowerClient, ops) == 12, "p
  * second list and may veto sleep even when the first list is idle. */
 typedef struct {
     ListHead clients;
-    uint8_t before_system[4];
+    uint32_t client_duration;
     ListHead system;
     uint32_t duration;
     uint8_t before_overhead[4];
     uint32_t overhead;
-    uint8_t before_minimum[4];
+    uint32_t preparation;
     uint32_t minimum;
-    uint8_t before_suspended[4];
+    uint32_t overhead_us;
     uint8_t suspended, reset_on_wake;
     uint8_t before_flags[2];
     uint8_t flags;
