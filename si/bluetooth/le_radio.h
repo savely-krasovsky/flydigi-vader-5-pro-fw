@@ -1,0 +1,132 @@
+#ifndef SI_LE_RADIO_H
+#define SI_LE_RADIO_H
+
+#include "base/list.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+enum { LE_SLOTS = 2, LE_CHANNELS = 40, LE_MAX_PAYLOAD = 251 };
+
+/* The slot table uses offsets from the start of LE exchange RAM. The
+ * first 324 bytes of each frame are shared directly with the radio. */
+typedef struct {
+    uint16_t anchor, bit_offset, adv_index, format, options, access_address[2];
+    volatile uint16_t tx_toggle, rx_toggle, tx_pointer[2], tx_adv[2], tx_data[2], rx_pointer[2];
+    uint16_t window[2], rx_adv[2], rx_data[2], channel_map[3], last_channel, rx_limit;
+    uint16_t rx_status[2], filter, whitelist[3], crc[2], widen[2], target[3], local[3];
+    uint16_t event_count, rx_bit, frame_spacing, priority_status, priority, interframe;
+    volatile uint8_t tx_control[2], rx_control[2];
+    uint8_t frequency_index[2][LE_CHANNELS], frequencies[2][LE_CHANNELS];
+    uint16_t extended_phy[2], extended_spacing[2], extended_packet, extended_window;
+    uint16_t extended_control[2], advertising_id, reserved[3];
+    uint32_t tx_power, rx_gain, tx_settings, rx_settings, pll, modem;
+    uint16_t rssi[4];
+    uint32_t analog;
+} LeFrame;
+
+typedef struct {
+    ListHead entry;
+    void (*sent)(void *context);
+    uint16_t header;
+    uint8_t length, channel_select;
+    uint8_t payload[];
+} LePacket;
+
+enum { LE_TYPE = 15, LE_LLID_SHIFT = 4, LE_ADDRESSES = 0xc0, LE_MORE_DATA = 1 << 9 };
+
+typedef struct {
+    void (*received)(void *context);
+    void (*transmitted)(void *context);
+    void (*event)(void *context);
+} LeCallbacks;
+
+typedef struct {
+    LeFrame frame;
+    uint8_t acknowledged, initialized, rx_valid, rx_flags;
+    uint32_t widen, window;
+    uint8_t tx_sequence, channel, state, substate, gain, power, latency, latency_state;
+    uint16_t latency_count, hold;
+    uint8_t reserved, instant_valid;
+    uint16_t instant;
+    uint32_t clock, interval;
+    uint8_t local[7], peer[7];
+    struct LeReceive *rx[2];
+    LePacket *tx[2];
+    ListHead received, control, data;
+    uint8_t rx_enabled, tx_enabled, tx_counter_high, rx_counter_high;
+    uint32_t tx_counter, rx_counter;
+    uint8_t iv[8], session_key[16];
+    uint8_t backoff[10], scan_gain, configured_power, configured_gain;
+    uint16_t gain_buffer[2];
+    void *context;
+    const LeCallbacks *callbacks;
+    uint32_t connection_started;
+    void *registers;
+    uint8_t privacy, stop_after_tx;
+    uint16_t tx_limit;
+    volatile unsigned tx_lock;
+    uint32_t tx_pending;
+    uint8_t block_data, block_control;
+    uint16_t consecutive;
+    uint16_t rx_history[10], rx_adjust;
+    uint8_t adv_length, adv_data[31], scan_length, scan_response[31];
+    uint8_t flush, priority;
+    uint8_t in_use;
+} LeRadio;
+
+typedef struct {
+    LeRadio *radio;
+    struct LeExtended *extended;
+    struct LeScan *scan;
+    uint8_t phy[4], sequence, options[3];
+    void *power_control;
+    uint8_t override_sequence;
+} LeSlot;
+
+typedef struct {
+    volatile uint16_t instances[8];
+    LeSlot slots[LE_SLOTS];
+    LeRadio radios[LE_SLOTS];
+} LeExchange;
+
+_Static_assert(sizeof(LeFrame) == 324 && offsetof(LeFrame, tx_pointer) == 18 &&
+                   offsetof(LeFrame, tx_adv) == 22 && offsetof(LeFrame, tx_data) == 26 &&
+                   offsetof(LeFrame, tx_control) == 100,
+               "LE control frame");
+_Static_assert(sizeof(LeSlot) == 28 && offsetof(LeSlot, override_sequence) == 24 &&
+                   offsetof(LeExchange, slots) == 16 && offsetof(LeExchange, radios) == 72,
+               "LE exchange slots");
+_Static_assert(sizeof(LePacket) == 16 && offsetof(LePacket, length) == 14, "LE TX packet");
+_Static_assert(sizeof(LeRadio) == 596 && offsetof(LeRadio, state) == 338 &&
+                   offsetof(LeRadio, hold) == 346 && offsetof(LeRadio, tx) == 384 &&
+                   offsetof(LeRadio, control) == 400 && offsetof(LeRadio, data) == 408 &&
+                   offsetof(LeRadio, context) == 472 && offsetof(LeRadio, tx_limit) == 490 &&
+                   offsetof(LeRadio, in_use) == 592,
+               "LE radio state");
+
+extern LeExchange le_exchange;
+unsigned le_offset(const void *memory);
+void le_anchor_write(LeSlot *slot, unsigned index, unsigned value);
+unsigned le_anchor_read(LeSlot *slot, unsigned index);
+unsigned le_clock(LeSlot *slot);
+void le_anchor_stop(LeSlot *slot);
+void le_enable_interrupts(LeSlot *slot);
+void le_schedule(LeSlot *slot, unsigned start);
+void le_enable(LeSlot *slot, unsigned start);
+void le_disable(LeSlot *slot);
+void le_suspend(LeSlot *slot);
+void le_resume(LeSlot *slot);
+void le_standby(LeSlot *slot);
+void le_latency_disable(LeSlot *slot);
+void le_set_priority(LeRadio *radio, unsigned priority);
+void le_hold(LeRadio *radio, unsigned count);
+bool le_event_pending(void);
+void le_prepare_tx(LeSlot *slot, const LePacket *packet, unsigned index);
+LeRadio *le_radio_alloc(void);
+void le_radio_free(LeRadio *radio);
+LeSlot *le_slot_alloc(void);
+void le_attach(unsigned index, LeRadio *radio);
+void le_set_callbacks(LeRadio *radio, void *context, const LeCallbacks *callbacks);
+
+#endif

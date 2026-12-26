@@ -80,6 +80,23 @@ typedef struct {
 
 _Static_assert(offsetof(FlashWindow, start) == 12, "flash window");
 
+typedef struct {
+    volatile uint32_t command, write_data;
+    volatile const uint32_t read_data;
+    volatile uint32_t enable, clear;
+    volatile const uint32_t pending;
+    uint32_t reserved;
+    volatile const uint32_t status;
+    uint32_t reserved_registers[4];
+    volatile uint32_t event_enable;
+    volatile const uint32_t event_pending;
+} LeRegisters;
+
+_Static_assert(offsetof(LeRegisters, enable) == 12 && offsetof(LeRegisters, status) == 28 &&
+                   offsetof(LeRegisters, event_enable) == 48,
+               "LE anchor and event port");
+
+#define LE_PORT          ((LeRegisters *)0x1c801c)
 #define FLASH_WINDOW     ((FlashWindow *)0x1f0300)
 #define CACHE_CONTROL    (*(volatile uint32_t *)0x101000)
 #define SFC              ((SerialFlash *)0x1f0200)
