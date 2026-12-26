@@ -13,7 +13,6 @@ controller = 0x7310;
 p33_write = 0x58;
 p33_read = 0xe0;
 p33_reset = 0x198;
-task_delay = 0x1908;
 task_post = 0x259e;
 bluetooth_disconnect = 0x1e01d38;
 records_read = 0x1e29a7e;

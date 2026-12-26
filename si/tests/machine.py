@@ -42,7 +42,11 @@ class Machine:
         require((elf is None) != (app is None), "Select exactly one code provider")
         c = self.cpu = Core()
         c.map(0, 0x30000)
-        c.code_alias(0x2000000, 0x200000, 0)
+        # Calls wrap on the 25-bit instruction bus. Normalize negative
+        # displacements into flash before a call can save a sign-extended
+        # return address. The positive RAM alias shares storage with RAM.
+        c.code_alias(0xFFE00000, 0x200000, 0x1E00000)
+        c.alias(0x2000000, 0)
         self.symbols = {}
         self.hooks = {}
         self.visited = set()
@@ -78,6 +82,9 @@ class Machine:
     def hook(self, address, callback):
         self.hooks[address] = callback
         self.cpu.add_breakpoint(address)
+        if address < 0x200000:
+            self.hooks[address + 0x2000000] = callback
+            self.cpu.add_breakpoint(address + 0x2000000)
 
     def mmio(self, address, width, write, value):
         raise AssertionError(f"Unexpected I/O at {address:#x} width {width} write {write}")
@@ -117,7 +124,8 @@ class Machine:
 
     def record(self, traced):
         n, rows = traced
-        self.visited.update(rows[0:n * 20:20])
+        self.visited.update(pc - 0x2000000 if 0x2000000 <= pc < 0x2030000 else pc
+                            for pc in rows[0:n * 20:20])
         return n
 
     def coverage(self):

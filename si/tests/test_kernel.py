@@ -39,3 +39,49 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(si.read(QUEUE, "4I"), (QUEUE,) * 4)
         self.assertEqual(si.read(QUEUE + 56, "3I"), (7, 255, 0))
         self.assertEqual(si.read(QUEUE + 76, "B"), (2,))
+
+
+class SchedulerTests(unittest.TestCase):
+    def test_round_robin(self):
+        from kernel import SELECTED, seed_scheduler
+        si = Machine(elf=ELF)
+        _, low, high, peer = seed_scheduler(si, (0, 3, 7, 7))
+        for task in (high, peer, high, peer):
+            self.assertEqual(si.call("scheduler_select"), 1)
+            self.assertEqual(si.read(SELECTED, "I"), (task,))
+        si.write(STORAGE, "12s", b"thread1")
+        self.assertEqual(si.call("task_find", STORAGE), low)
+
+    def test_wrap(self):
+        from kernel import MAX, READY, TICKS, WRAPS, seed_scheduler, switch
+        si = Machine(elf=ELF)
+        idle, task = seed_scheduler(si, now=MAX - 1)
+        si.call("task_delay", 3)
+        switch(si)
+        self.assertEqual(si.call("task_current"), idle)
+        self.assertEqual(si.call("scheduler_tick"), 0)
+        self.assertEqual(si.call("scheduler_tick"), 0)
+        self.assertEqual(si.read(WRAPS, "I"), (1,))
+        self.assertEqual(si.call("scheduler_tick"), 1)
+        self.assertEqual(si.read(TICKS, "I"), (1,))
+        self.assertEqual(list(members(si, READY + 60)), [task])
+
+    def test_deferred_wakeup(self):
+        from kernel import MAX, PENDING_READY, SUSPENDED, empty, seed_scheduler, switch
+        si = Machine(elf=ELF)
+        idle, task = seed_scheduler(si)
+        empty(si, LIST)
+        si.call("scheduler_wait", LIST, MAX)
+        si.call("scheduler_yield")
+        switch(si)
+        self.assertEqual(si.call("task_current"), idle)
+        si.call("scheduler_suspend")
+        self.assertEqual(si.call("scheduler_wake", LIST), 1)
+        self.assertEqual(list(members(si, PENDING_READY)), [task])
+        self.assertEqual(list(members(si, SUSPENDED)), [task])
+        self.assertEqual(si.call("scheduler_resume"), 1)
+        switch(si)
+        self.assertEqual(si.call("task_current"), task)
+        self.assertEqual(list(members(si, PENDING_READY)), [])
+        self.assertEqual(list(members(si, SUSPENDED)), [])
+        self.assertEqual(si.read(LOCK_DEPTH, "I"), (0,))
