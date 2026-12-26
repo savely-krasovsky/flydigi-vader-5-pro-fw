@@ -39,3 +39,35 @@ def compare(elf, app):
             for size in (5, 6, 7):
                 pair.call("records_read", 0x1E29A7E, 102, BUFFER, size, result=True)
     return pair.results()
+
+
+def compare_addresses(elf, app):
+    from files import BTIF, ERASED, Files, entry
+    pair = StoragePair(elf, app, (*WINDOWS, (0x6D98, 84), (BTIF, 1024),
+                                  (0x4FB8, 12), (0x117A8, 8)), Files)
+    for machine in pair.both:
+        machine.missing.add(BTIF)
+    pair.call("address_start", 0x1E29C86, result=True)
+    valid = entry(102, b"123456")
+    for alignment in (0, 1, 2):
+        for data in (ERASED[:20], valid*2, valid + bytes(10), valid[:9] + b"x" + valid):
+            for machine in pair.both:
+                machine.missing.clear()
+                machine.write(0x69C0, "B", alignment)
+                machine.store(BTIF, data)
+            pair.call("address_start", 0x1E29C86, result=True)
+
+    for key in (102, 110, 103):
+        for size in (0, 1, 5, 6, 7, 16):
+            for machine in pair.both:
+                machine.store(BTIF, ERASED)
+                machine.store(BUFFER, bytes(range(1, 65)))
+            pair.call("address_read", 0x1E29D2C, key, BUFFER, size, result=True)
+            for failure in ("missing", "short", "normal", "repeat"):
+                for machine in pair.both:
+                    machine.missing = {BTIF} if failure == "missing" else set()
+                    machine.short = failure == "short"
+                pair.call("address_write", 0x1E29D7C, key, BUFFER, size, result=True, budget=50000)
+            for length in (5, 6, 7):
+                pair.call("address_read", 0x1E29D2C, key, BUFFER, length, result=True)
+    return pair.results()

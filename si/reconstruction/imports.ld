@@ -13,9 +13,13 @@ controller = 0x7310;
 /* Unrecovered services. The test runner must account for each call. */
 bluetooth_disconnect = 0x1e01d38;
 event_post = 0x1e2a1f8;
-address_start = 0x1e29c86;
-address_read = 0x1e29d2c;
-address_write = 0x1e29d7c;
+file_open = 0x1e2b43a;
+file_attributes = 0x1e2b51a;
+file_close = 0x1e2b54e;
+file_flash_offset = 0x1e2b5d4;
+file_seek = 0x1e2b5e4;
+file_write = 0x1e2b630;
+flash_erase = 0x1e0ce2c;
 vm_start = 0x1e0d322;
 vm_read = 0x1e0d5c4;
 vm_write = 0x1e0d8ea;
