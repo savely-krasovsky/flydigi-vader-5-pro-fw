@@ -59,6 +59,18 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(si.call("task_wait", message), 13)
         self.assertEqual(si.read(message, "4I"), (0xAB1234, 17, 31, 47))
 
+    def test_opaque_message_words(self):
+        si = self.si
+        self.launch(b"app_core")
+        # task_post counts words while copying an arbitrary byte buffer.
+        args, message = NAME + 33, NAME + 64
+        payload = bytes((0x80, 1, 0xFF, 0, 2, 3, 4, 5))
+        si.store(args, payload)
+        self.assertEqual(si.call("task_post", NAME, 0x400001, 2, args), 0)
+        si.store(args, bytes(8))
+        self.assertEqual(si.call("task_wait", message), 13)
+        self.assertEqual(si.load(message + 4, 8), payload)
+
     def test_cancel_keeps_fifo_order(self):
         si = self.si
         self.launch(b"app_core")

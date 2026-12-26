@@ -103,6 +103,9 @@ class Download(UpdatePort):
                 self.cpu.del_breakpoint(pc)
                 del self.hooks[pc]
         self.messages = []
+        self.replace_request = None
+        self.reserved = None
+        self.launched = None
         self.allocated = False
         self.fail = False
         self.root = (stored(directory(b"app_dir_head", BASE+32, BASE)) +
@@ -135,6 +138,9 @@ class Download(UpdatePort):
         self.events.append(("allocate", size))
         if self.fail:
             return 0
+        if self.replace_request is not None:
+            self.store(BUFFER, self.replace_request)
+            self.replace_request = None
         self.allocated = True
         self.store(SESSION, b"\xaa"*size)
         return SESSION
@@ -146,6 +152,7 @@ class Download(UpdatePort):
 
     def launch(self, entry, name, *_):
         require(entry == self.symbols.get("update_task", 0x1E0F310), "Update task entry")
+        self.launched = self.read(SESSION+18, "HI") + self.read(SESSION+92, "H")
         self.events.append(("launch", self.load(name, self.strlen(name))))
 
     def stop(self, name, *_):
@@ -155,7 +162,16 @@ class Download(UpdatePort):
         require(self.load(name, self.strlen(name)) == b"dw_update", "Update task name")
         require(count == (2 if not code else 0) and bool(args) == bool(count), "Task message")
         self.events.append(("post", code, count))
-        self.messages.append(code)
+        payload = b""
+        if count:
+            # Serial downloads reach this frame through the ATT parser.
+            # Only a direct submission starts at the test stack ceiling.
+            require(args == self.cpu.get_reg("sp")+128, "Reserved words follow four scan records")
+            payload = self.load(args, 8)
+            if self.reserved is not None:
+                require(args == self.call_stack - 44, "Reserved write words on the caller stack")
+                require(payload == self.reserved, "Write preserves both reserved words")
+        self.messages.append((code, payload))
         return 0
 
     def restart(self, arg, callback, ticks, _):
@@ -180,8 +196,10 @@ class Download(UpdatePort):
             # the SDK inbox place the receive buffer 212 bytes below entry.
             require(core.r[0] == core.get_reg("sp") == self.call_stack - (13*4 + 32 + 128),
                     "Worker message frame")
-            code = self.messages.pop(0)
+            code, payload = self.messages.pop(0)
             self.write(core.r[0], "I", code)
+            if payload:
+                self.store(core.r[0]+4, payload)
             core.set_reg(0, 13)
             core.pc = core.get_reg("rets")
         require(not self.messages, "Worker exited with messages pending")
@@ -216,10 +234,19 @@ class UpdatePair(KernelPair):
         super().__init__(elf, app, ((CONTROLLER, 6712), (SESSION, 176), (SESSION+196, 1024),
                                     (MAPPED+TARGET-BASE, 0x2000)), Download)
 
-    def submit(self, action, data, expected=0):
+    def submit(self, action, data, expected=0, *, length=None):
         for cpu in self.both:
             cpu.store(BUFFER, data)
-        result = self.call("update_submit", SUBMIT, action, BUFFER, len(data),
+            cpu.reserved = None
+            if action == 2:
+                # The caller saves nine registers, then reserves eight bytes
+                # above its scan buffers. Neither application uses these
+                # words for data. Vary them on every write to check that.
+                cpu.reserved = Random(self.counts["update_submit"]).randbytes(8)
+                cpu.store(cpu.call_stack - 44, cpu.reserved)
+        if length is None:
+            length = len(data)
+        result = self.call("update_submit", SUBMIT, action, BUFFER, length,
                            result=True, budget=100000)
         require(result == expected & 0xffffffff, f"Action {action} status {result:#x}")
         require(self.factory.events == self.rebuilt.events, f"Update action {action} effects")
@@ -247,6 +274,15 @@ def compare_worker(elf, app):
         cpu.fail = False
     pair.begin(TARGET-BASE+1, 123, expected=1)
     require(pair.factory.events[-1] == ("stop", b"dw_update"), "Reject oversized image")
+    # Startup snapshots the request fields before allocation. The size
+    # check after launch reads the caller's current length a second time.
+    for cpu in pair.both:
+        cpu.launched = None
+        cpu.replace_request = pack("<IIH", TARGET-BASE+1, 0xBEEF, 736)
+    pair.begin(256, 0xABCD1234, capacity=16, expected=1)
+    for cpu in pair.both:
+        require(cpu.launched == (0x1234, 256, 512), "Update request captured before allocation")
+        require(not cpu.allocated, "Post-launch length check")
     valid_root = pair.factory.root
     for root in (bytes(512), bytes(65536)+valid_root, valid_root[:32], valid_root[32:]):
         for cpu in pair.both:
@@ -262,7 +298,9 @@ def compare_worker(elf, app):
         cpu.write(0x69C0+16, "I", BASE + 32)
     pair.begin(256, 123, 8)
     pair.submit(2, bytes(513), -3)
-    pair.submit(2, bytes(256))
+    # The public API takes a full word. Its write helper only consumes
+    # the low half of that argument and must copy exactly 256 bytes.
+    pair.submit(2, bytes(256), length=0x10000 + 256)
     require(not pair.factory.allocated and pair.factory.read(READY+56, "I") == (1,),
             "Invalid first header posts twice")
     for _ in range(2):

@@ -99,7 +99,7 @@ KERNEL_RAM(core) MessageResult mailbox_receive(Message *message)
     } while (0)
 
 KERNEL_RAM(core)
-MessageResult task_post(const char *name, uint32_t type, unsigned count, const uint32_t *args)
+MessageResult task_post(const char *name, uint32_t type, unsigned count, const void *args)
 {
     return mailbox_send(name, type, count, args);
 }

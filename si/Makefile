@@ -49,7 +49,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/
                    bluetooth/slots.o bluetooth/search.o bluetooth/sniff_window.o \
                    system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
                    storage/user_config.o storage/vfs.o storage/sd_path.o storage/sdfile.o \
-                   storage/update_flash.o storage/vm_access.o \
+                   storage/update_flash.o storage/update_session.o storage/update_directory.o \
+                   storage/update.o storage/vm_access.o \
                    system/idle.o system/stack_frame.o system/buffer.o \
                    usb/endpoint.o usb/control.o usb/events.o usb/power.o \
                    usb/mass_setup.o usb/standard.o usb/request.o usb/descriptor.o \

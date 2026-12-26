@@ -835,9 +835,13 @@ watchdog strobes and scheduler delays on a synthetic NOR device. They cover
 page and sector prefixes, multiple full blocks and a partial last page.
 
 The [download task](storage/update_task.c) receives start, write, verify and
-commit messages. The [submitter](storage/update.c) selects the other slot
-from the two application directory entries. A write waits for a semaphore
-and the host then polls a separate acknowledgement. The original posts the
+commit messages. The [submitter](storage/update.c) starts a [session](storage/update_session.c)
+and selects the other slot from the two [directory entries](storage/update_directory.c).
+The session captures the request before allocation and checks the caller's
+current length again after task launch. Each write posts two unused words
+from the sender's stack. The worker takes the bytes from the session buffer.
+Tests vary those words and check the resulting write. The sender waits for a
+semaphore and the host polls a separate acknowledgement. The original posts the
 semaphore twice on an invalid first header. Tests run the worker on a second
 stack, check the bytes programmed into the simulated NOR and observe the
 two-second reset timer. The timer never fires in this test.
