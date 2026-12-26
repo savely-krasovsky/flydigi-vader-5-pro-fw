@@ -1,4 +1,5 @@
 #include "switch/subcommand.h"
+#include "switch/request.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/hci.h"
 #include "reconstruction/ram.h"
@@ -24,9 +25,6 @@ enum {
     RUMBLE_ENABLE = 0x48,
     ACL_PREFIX = 9,
     FACTORY_DIRTY = 1u << 18,
-    MCU_RESUME = 1u << 0,
-    STANDARD_REQUEST = 1u << 1,
-    EXTENDED_REQUEST = 1u << 3,
 };
 
 static const SwitchReply pairing_reply = {
