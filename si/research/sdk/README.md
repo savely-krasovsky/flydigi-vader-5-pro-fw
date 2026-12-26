@@ -76,3 +76,22 @@ versions remain to be verified. In particular, the three earliest builds
 have the same Bluetooth total. The overall ranking does not establish which
 Bluetooth archive was linked by Flydigi. None of these bytes count towards
 the SI `match` or `diff` results.
+
+## Checking reference targets
+
+The comparison also decodes each candidate's call or load operand and
+subtracts the ELF addend. Calls use a signed 22-bit halfword displacement
+from the next instruction and wrap on the 25-bit instruction bus. Each
+symbol index in one LTO object must imply a single base address. The
+`conflicts` field includes competing references and candidate definitions.
+A consistent assignment is necessary but does not validate the entire
+function or the surrounding data layout.
+
+All fifteen versions produce the same conflict for `bd_base`.
+`radio_set_channel` and `radio_set_exchg_table` point to `0x8d54`.
+`__set_default_sco_rx_buf` loads `0xa0e0` with an SDK addend of `0xee0`,
+implying `0x9200`. The difference could come from a changed buffer layout.
+Versions 2.3.0 and 2.4.0 also give incompatible bases for the constant
+pool used by `lmp_tx_version_req` and `lmp_tx_features_req_ext`.
+The candidate counts above include these conflicts to keep search and
+validation distinct.
