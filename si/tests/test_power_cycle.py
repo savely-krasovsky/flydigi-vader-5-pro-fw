@@ -40,3 +40,17 @@ class CycleTests(unittest.TestCase):
             self.assertEqual(si.read(POWER + 20, "I"), (0,))
             self.assertEqual(si.read(LOCK_DEPTH, "I"), (0,))
             self.assertNotIn(SFC, dict(si.writes))
+
+    def test_off(self):
+        si = PowerCycle(elf=ELF)
+        si.p33.regs.update({addr: 255 for addr in range(0x8099, 0x809E)})
+        si.regs[0x1E5050] = 0xFFFF
+        si.call("board_power_off")
+        self.assertEqual(si.regs[0x1E5050], 4)
+        self.assertEqual(si.regs[0x1E5008], 0xFCFF)
+        self.assertEqual(si.regs[0x1E500C], 0x300)
+        self.assertEqual(si.p33.regs[0x8099], 0xFE)
+        self.assertEqual(si.p33.regs[0x809A], 0xFE)
+        self.assertEqual(si.p33.regs[0x809B], 0xFD)
+        self.assertEqual(si.p33.regs[0x809C], 0xFC)
+        self.assertEqual(si.p33.regs[0x809D], 0xFC)

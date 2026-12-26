@@ -76,3 +76,26 @@ def compare(elf, app):
                 device.call(device.symbols.get("timer_high_dispatch", 0x1E2A780))
     pair.check("wake timer cleanup")
     return pair.results()
+
+
+def compare_off(elf, app):
+    from usb import CONTROL, IO
+
+    pair = UsbPair(elf, app)
+    rng = random.Random(0x1E03CFE)
+    for pin in (0, 1, 2, 255):
+        for setting in (0, 1):
+            pair.call("rtc_pullup", 0x1E02B62, pin, setting)
+            pair.call("rtc_digital", 0x1E02B30, pin, setting)
+        pair.call("rtc_pulldown_disable", 0x1E02B94, pin)
+        pair.call("rtc_input", 0x1E02BB8, pin)
+    for _ in range(32):
+        registers = {port + reg: rng.getrandbits(32) for port in range(0x1E5000, 0x1E5100, 64)
+                     for reg in (0, 8, 12, 16, 20)}
+        registers.update({CONTROL: rng.getrandbits(32), IO: rng.getrandbits(16)})
+        port = {addr: rng.getrandbits(8) for addr in range(0x8099, 0x809E)}
+        for device in pair.both:
+            device.regs.update(registers)
+            device.p33.regs.update(port)
+        pair.call("board_power_off", 0x1E03CFE)
+    return pair.results()

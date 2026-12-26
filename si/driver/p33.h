@@ -47,6 +47,11 @@ enum {
     P3_ANA_LAT = 0xaf,
     R3_ALM_CON = 0x8080,
     R3_PR_IN = 0x8098,
+    R3_PR_OUT = 0x8099,
+    R3_PR_DIR = 0x809a,
+    R3_PR_DIE = 0x809b,
+    R3_PR_PU = 0x809c,
+    R3_PR_PD = 0x809d,
     R3_TIME_CPND = 0x80a1,
     R3_WKUP_SRC = 0x80a8,
     R3_RST_CON = 0x80ab
