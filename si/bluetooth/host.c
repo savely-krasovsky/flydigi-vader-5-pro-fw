@@ -7,6 +7,7 @@
 #include "bluetooth/le_link.h"
 #include "bluetooth/smp.h"
 #include "link/bluetooth.h"
+#include "reconstruction/literals.h"
 #include "reconstruction/ram.h"
 #include "system/fault.h"
 #include "system/message.h"
@@ -198,10 +199,6 @@ static void le_event(const uint8_t *event)
     }
 }
 
-/* The descriptor copies sixteen octets even though the PIN length is
- * four. Preserve the unused tail from the adjacent device names. */
-static const uint8_t legacy_pin[16] = "0000uart\0plnk\0\0\1";
-
 static void host_event(const uint8_t *event)
 {
     switch (event[0]) {
@@ -235,7 +232,8 @@ static void host_event(const uint8_t *event)
             mode_changed(event);
             break;
         case PIN_REQUEST:
-            hci_command(&hci_commands[PIN_CODE_REPLY], controller.peer_address, 4, legacy_pin);
+            hci_command(&hci_commands[PIN_CODE_REPLY], controller.peer_address,
+                        sizeof shared_literals.pin, (const uint8_t *)&shared_literals);
             break;
         case KEY_REQUEST:
             hci_command(&hci_commands[LINK_KEY_REPLY], controller.peer_address,

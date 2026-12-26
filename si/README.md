@@ -851,6 +851,14 @@ the [host](bluetooth/host.c) routes by the low handle byte. It uses the
 full twelve-bit handle to choose the packet pool on release. Tests deliver
 both transports to the running host task and observe the release calls.
 
+The legacy PIN reply declares four significant digits. The command
+encoder copies a 16-byte field. In this build the remaining twelve bytes
+contain the two clock names `uart` and `plnk`, their terminators and the
+first two entries of the port D wake pin list. The [shared literal
+layout](reconstruction/literals.h) keeps that read within a single object.
+The clock and wake drivers use the same fields. The host test compares the
+complete wire reply, including the otherwise unused bytes.
+
 The original inbound ACL routine spans 9,630 bytes including jump tables.
 Its C implementation is split across the dispatch, signaling, SDP, HID,
 SMP, ATT, GATT and profile modules. The region report attributes the

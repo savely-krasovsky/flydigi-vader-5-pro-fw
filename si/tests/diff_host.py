@@ -151,6 +151,13 @@ def compare(elf, app):
         event(62, bytes.fromhex("01 00 50 f0 01 01 aa fb 0d 94 81 70") + bytes(7))
         require(pair.factory.load(CONTROLLER+1328, 48) == local + local + irk, "Resolved LE peer")
         require(pair.factory.read(CONTROLLER+194, "H") == (80,), "Masked LE handle")
+
+    configure()
+    peer = bytes(range(6))
+    for cpu in pair.both:
+        cpu.store(CONTROLLER+626, peer)
+    reply = b"\x0d\x04\x17" + peer[::-1] + b"\x04" + b"0000uart\0plnk\0\x00\x01"
+    require(event(22, peer[::-1]) == [("hci", 1, reply)], "PIN length and full HCI field")
     return pair.results()
 
 
