@@ -23,6 +23,7 @@
 #include "link/dongle.h"
 #include "link/frame.h"
 #include "profile/mapping.h"
+#include "profile/report.h"
 #include "storage/profiles.h"
 #include "storage/records.h"
 #include "storage/vm.h"
@@ -76,7 +77,8 @@ typedef struct {
     uint8_t usb_phase, switch_mode, hid_length, subcommand;
     uint8_t sample_time, battery_code, spi_length, mcu_mode, switch_startup, imu_enabled;
     uint8_t rumble_level;
-    uint8_t mapping_mode, before_tick[2];
+    uint8_t mapping_mode;
+    uint16_t le_idle;
     uint16_t animation_tick;
     uint8_t before_service[2];
     uint16_t service_time;
@@ -94,7 +96,9 @@ typedef struct {
     Channels channels;
     uint8_t before_le[4];
     uint16_t le_handle;
-    uint8_t before_retry[22];
+    uint8_t before_att[8];
+    uint16_t att_channel;
+    uint8_t before_retry[12];
     uint16_t retry_ticks;
     uint16_t spi_address;
     uint8_t before_link[2];
@@ -183,7 +187,7 @@ typedef struct {
     StickCalibration sticks;
     uint8_t serial[SERIAL_SIZE];
     SwitchColors colors;
-    uint8_t before_override[16];
+    FlashplayInput flashplay_input;
     uint8_t mapping_override[16];
     ProductInfo product;
     const ChargerConfig *charger;
@@ -475,6 +479,9 @@ _Static_assert(offsetof(Controller, spi_address) == 220 &&
                    offsetof(Controller, reply_pending) == 524 &&
                    offsetof(Controller, suspend_reply) == 528,
                "Switch subcommands");
+_Static_assert(offsetof(Controller, le_idle) == 132 && offsetof(Controller, att_channel) == 204 &&
+                   offsetof(Controller, flashplay_input) == 708,
+               "Flashplay transport");
 _Static_assert(offsetof(Controller, hid_ready_mask) == 0 && offsetof(Controller, hid_bank) == 1 &&
                    offsetof(Controller, hid_output) == 1436 &&
                    offsetof(Controller, hid_mailbox) == 2732,
