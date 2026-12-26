@@ -268,7 +268,7 @@ typedef struct {
     uint8_t hid_mailbox[2][USB_PACKET_SIZE];
     uint16_t adc_samples[ADC_CHANNELS][ADC_SAMPLES];
     MappingState mapping;
-    uint8_t before_rc_samples[144];
+    uint8_t before_tws_balance[10], tws_power_balance, before_rc_samples[133];
     uint32_t rc_last;
     uint32_t rc_samples[20];
     uint8_t before_factory_calibration[80];
@@ -311,7 +311,9 @@ typedef enum {
     MODE_FLASHPLAY
 } ControllerMode;
 
-_Static_assert(offsetof(Controller, tws_key_rx) == 82 &&
+_Static_assert(offsetof(Controller, tws_power_samples) == 81 &&
+                   offsetof(Controller, tws_power_balance) == 3146 &&
+                   offsetof(Controller, tws_key_rx) == 82 &&
                    offsetof(Controller, tws_key_length) == 174 &&
                    offsetof(Controller, tws_keys) == 1216 &&
                    offsetof(Controller, tws_link_pending) == 564 &&

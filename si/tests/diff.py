@@ -227,6 +227,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_voice.compare, diff_voice.compare_links,
                     diff_voice.compare_packets, diff_voice.compare_schedule,
                     diff_tws.compare_keys, diff_tws.compare_sbc, diff_tws.compare_link,
+                    diff_tws.compare_power,
                     diff_classic_sleep.compare, diff_classic_start.compare, diff_controller_task.compare,
                     diff_link_control.compare, diff_link_control.compare_requests,
                     diff_link_control.compare_commands,

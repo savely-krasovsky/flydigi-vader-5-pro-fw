@@ -155,6 +155,8 @@ def plan(objects, output, sdk=False):
     # Its callers still resolve to the actual definition in this one ELF.
     lines = ["INCLUDE reconstruction/imports.ld", "INCLUDE reconstruction/reset.ld",
              "ENTRY(si_reset)", "SECTIONS", "{", "  INCLUDE reconstruction/ram.ld"]
+    # The TWS synchronous call registry is empty on this board.
+    lines.append("  .tws_calls 0x1e2972c : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }")
     for item in ranges(sdk):
         address = item.start
         selector = STRING_POOLS.get(item.section, item.selector)
