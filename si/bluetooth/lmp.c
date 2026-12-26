@@ -269,3 +269,12 @@ void classic_reset(void)
     classic_state_reset();
     lmp_reset_connections();
 }
+
+LmpConnection *lmp_by_address(const uint8_t *address)
+{
+    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c) {
+        if (c->handle && c->link && (!address || !memcmp(c->link->address, address, 6)))
+            return c;
+    }
+    return NULL;
+}
