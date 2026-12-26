@@ -34,7 +34,7 @@
  * Gaps reserve their existing addresses. Recovered code never indexes a gap.
  * Only the prefix through the last field used here is described. */
 typedef struct {
-    uint8_t before_port[2], usb_port, before_animation[6];
+    uint8_t before_port[2], usb_port, before_le_outstanding[2], le_outstanding, before_animation[3];
     uint8_t bank, next_bank;
     uint8_t before_triggers;
     uint8_t lt, rt;
@@ -46,7 +46,7 @@ typedef struct {
     uint8_t alternate_peer, peer_option, profile_mask;
     uint8_t peer_delay, before_variant;
     uint8_t wake_variant;
-    uint8_t report_enabled, mode_hold, report_delay, indicator_mask;
+    uint8_t report_interval, mode_hold, report_delay, indicator_mask;
     uint8_t indicator_time, charge_samples, charge_level;
     uint8_t indicator_ticks, indicator_reverse, service_divider, before_feedback;
     uint8_t motors[MOTOR_COUNT];
@@ -64,10 +64,10 @@ typedef struct {
     uint8_t connection_handle;
     uint8_t signal_id, control_state, interrupt_state;
     uint8_t mode;
-    uint8_t before_request[3], usb_suspended;
+    uint8_t before_request[2], peer_address_type, usb_suspended;
     uint8_t mode_request;
     uint8_t before_peer_state, peer_state, channel_service, incoming_link;
-    uint8_t retry_phase, control_ready, retry_action, retry_delay, before_period, indicator_period;
+    uint8_t retry_phase, control_ready, retry_action, retry_delay, outstanding, indicator_period;
     uint8_t before_usb_phase[12], usb_phase, before_sample_time[3];
     uint8_t sample_time, battery_code, before_rumble_level[4];
     uint8_t rumble_level;
@@ -144,7 +144,7 @@ typedef struct {
     uint8_t hid_ready;
     uint32_t acl_completed, acl_sent;
     uint8_t before_host_pending[4], host_pending, before_host_enabled[3], host_enabled,
-        before_le_ready[23], le_ready, before_wired[7];
+        before_subscribed[3], le_subscribed, before_le_ready[19], le_ready, before_wired[7];
     uint8_t wired_requested;
     uint8_t before_pending[3];
     uint32_t pending_mode;
@@ -239,8 +239,13 @@ enum {
     USB_HOST = 1u << 7,
     PEER_LINKED = 1u << 13,
     CONNECT_REQUEST = 1u << 16,
-    PEER_CONNECTING = 1u << 20
+    SWITCH_PAGE = 1u << 19,
+    PEER_CONNECTING = 1u << 20,
+    RETRY_DISCONNECT = 1u << 29
 };
+enum { INCOMING_CONNECTION = 1, OUTGOING_CONNECTION = 17 };
+enum { RETRY_CONNECT = 1, RETRY_PAGE = 2, RETRY_WAIT = 3 };
+
 typedef enum {
     MODE_FIXED_CLOCK = 15,
     MODE_SWITCH = 18,
@@ -426,6 +431,11 @@ _Static_assert(offsetof(Controller, advertising_step) == 87 &&
                "advertising state");
 _Static_assert(offsetof(Controller, smp) == 5752 && offsetof(Controller, local_key) == 5890,
                "SMP address and keys");
+_Static_assert(offsetof(Controller, le_outstanding) == 5 &&
+                   offsetof(Controller, peer_address_type) == 95 &&
+                   offsetof(Controller, outstanding) == 106 &&
+                   offsetof(Controller, le_subscribed) == 468,
+               "host event state");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,

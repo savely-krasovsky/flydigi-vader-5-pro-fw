@@ -120,6 +120,12 @@ def compare_boot(elf, app):
             require(self.resume(c.pc, 300000, (host,)) == host, "Dispatch host after user task")
             current, = self.read(RUNNING, "I")
             require(self.load(current+8, 8) == b"btstack\0", "Running Bluetooth host")
+            c.del_breakpoint(host)
+            main = self.symbols.get("bluetooth_task", 0x1E0B4C6)
+            c.add_breakpoint(main)
+            require(self.resume(c.pc, 300000, (main,)) == main, "Host yields to Bluetooth main")
+            current, = self.read(RUNNING, "I")
+            require(self.load(current+8, 12) == b"btmainstack\0", "Running Bluetooth main")
             for line, name, pc in ((PORT_IRQ, "bus_port_irq", PORT_HANDLER),
                                    (DMA_IRQ, "bus_dma_irq", DMA_HANDLER)):
                 require(self.read(VECTORS+4*line, "I") == (self.symbols.get(name, pc),), name)

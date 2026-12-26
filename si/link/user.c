@@ -17,8 +17,6 @@ enum {
     CHARGE_PIN = 1u << 8,
     CHARGE_FULL_LEVEL = 2,
     INDICATOR_DISABLED = 1u << 25,
-    RETRY_DISABLED = 1u << 19,
-    RETRY_DISCONNECT = 1u << 29,
     IDLE_MODE = 2,
     RECONNECT_MODE = 4,
     WAKE_MODE = 7
@@ -101,11 +99,9 @@ static void indicator_tick(void)
     }
 }
 
-enum { RETRY_CONNECT = 1, RETRY_PAGE = 2, RETRY_WAIT = 3 };
-
 static void switch_retry(void)
 {
-    if (controller.mode != MODE_SWITCH || controller.mode_request == 1)
+    if (controller.mode != MODE_SWITCH || controller.mode_request == INCOMING_CONNECTION)
         return;
 
     if (controller.retry_phase >= RETRY_CONNECT && controller.retry_phase <= RETRY_WAIT &&
@@ -171,7 +167,7 @@ static void service_tick(void)
             controller.reconnect_time = 0;
             controller.service_requested = 1;
         } else if (controller.service_requested && elapsed <= 600 && !(elapsed % 100) &&
-                   !(controller.flags & RETRY_DISABLED) && controller.mode != MODE_FLASHPLAY) {
+                   !(controller.flags & SWITCH_PAGE) && controller.mode != MODE_FLASHPLAY) {
             bluetooth_connect();
         }
     }

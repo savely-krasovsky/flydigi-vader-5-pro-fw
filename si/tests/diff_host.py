@@ -1,0 +1,148 @@
+"""Feed H4 events to the real host task on each PI32v2 CPU."""
+
+from itertools import product
+from random import Random
+from struct import pack, pack_into
+
+from board import CONTROLLER
+from diff_host_init import Host, HOST, INFO
+from diff_kernel import KernelPair
+from machine import RETURN, require
+
+EVENT, ACL, START, STOP = 0x400001, 0x400002, 0x400004, 0x400005
+POOL, PACKET = 0x18400, 0x18C00
+
+
+class HostTask(Host):
+    def launch(self):
+        self.write(0xE570, "I", self.symbols.get("h4_controller", 0x1E17BE8))
+        self.hook(self.symbols.get("malloc", 0x1E2E53E), self.allocate)
+        self.hook(self.symbols.get("controller_route_acl", 0x1E184DC), self.acl)
+        self.hook(self.symbols.get("le_hold_connection", 0x1E1C90E),
+                  lambda handle, *_: self.event("hold", handle))
+        self.hook(self.symbols.get("semaphore_post", 0x1EF2),
+                  lambda pointer, *_: self.event("signal", pointer))
+        wait = self.symbols.get("task_wait", 0x2646)
+        self.stops = (wait, wait+0x2000000)
+        for pc in self.stops:
+            self.cpu.add_breakpoint(pc)
+        self.cpu.set_reg("sp", 0x21000)
+        self.cpu.set_reg("rets", RETURN)
+        self.cpu.pc = self.symbols.get("host_task", 0x1E1311C)
+        self.terminated = False
+        self.resume(self.cpu.pc, 2000, self.stops)
+
+    def allocate(self, size, *_):
+        self.event("allocate", size)
+        return {12: HOST, 2048: POOL}[size]
+
+    def acl(self, data, size, *_):
+        self.event("acl", self.load(data, size))
+
+    def enqueue(self, packet):
+        # Give the controller its own stack and preserve the waiting task.
+        cpu = self.cpu
+        regs = list(cpu.r)
+        pc, stack, ret = cpu.pc, cpu.get_reg("sp"), cpu.get_reg("rets")
+        self.store(PACKET, packet)
+        self.call(self.symbols.get("transport_send", 0x1E17EA4), 4, PACKET, len(packet))
+        require(self.events == [("post", b"btstack", EVENT, 0, 0)], "H4 host notification")
+        cpu.pc = pc
+        for i, value in enumerate(regs):
+            cpu.set_reg(i, value)
+        cpu.set_reg("sp", stack)
+        cpu.set_reg("rets", ret)
+
+    def deliver(self, code, result=13, argument=0, length=0):
+        self.events.clear()
+        cpu = self.cpu
+        require(cpu.pc in self.stops, "Host mailbox wait")
+        self.write(cpu.r[0], "III", code, argument, length)
+        cpu.set_reg(0, result)
+        cpu.pc = cpu.get_reg("rets")
+        self.resume(cpu.pc, 250000, self.stops)
+        require(cpu.pc in self.stops, "Host returned to mailbox")
+
+
+def compare(elf, app):
+    pair = KernelPair(elf, app, ((CONTROLLER, 5924), (0x2968, 8), (0x29bc, 1), (HOST, 12),
+                                 (INFO, 172), (POOL, 2048)), HostTask)
+    rng = Random(0x1E1311C)
+    for cpu in pair.both:
+        cpu.launch()
+
+    def deliver(code, result=13, argument=0):
+        for cpu in pair.both:
+            cpu.deliver(code, result, argument)
+        pair.check("host_task")
+        a, b = pair.both
+        require(a.events == b.events, f"Host effects {a.events} != {b.events}")
+        return a.events
+
+    def event(code, data):
+        packet = bytes([code, len(data)])+data
+        for cpu in pair.both:
+            cpu.enqueue(packet)
+        return deliver(EVENT)
+
+    require(not deliver(START, 22) and not deliver(0x400003), "Ignore empty and unused messages")
+    reset = ("hci", 1, b"\x03\x0c\0")
+    require(deliver(START) == [("allocate", 12), ("allocate", 2048), reset], "Host pool and reset")
+    require(deliver(START) == [reset], "Restart without allocating")
+    for _ in range(15):
+        event(14, bytes([1, 3, 12, 0]))
+    require(pair.factory.read(HOST+8, "BB") == (2, 36), "Sequence completed")
+    require(deliver(STOP, argument=PACKET) == [("signal", PACKET), ("delay", 10000)], "Suspend")
+
+    def configure(mode=18, request=17, handle=48, flags=0, connect=0):
+        state = bytearray(rng.randbytes(5924))
+        state[64], state[88], state[92], state[97], state[1327] = 21, handle, mode, request, connect
+        pack_into("<H", state, 194, 80)
+        pack_into("<I", state, 328, flags)
+        pack_into("<I", state, 508, HOST)
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, state)
+
+    for mode, request, active, marker, status in product(
+            (15, 18, 19, 20), (1, 17), (0, 1), (0, 1, 2), (0, 4)):
+        configure(mode, request, flags=active << 19)
+        data = bytearray(rng.randbytes(11))
+        data[:3] = bytes([status, 48, 0])
+        if marker == 1:
+            for cpu in pair.both:
+                cpu.store(CONTROLLER+772, b"\1\1")
+        elif marker == 2:
+            data[7:9] = b"\xaa\x55"
+        event(3, data)
+        event(6, data[:3])
+        event(8, data[:4])
+    for code in (4, 22, 23, 24, 49, 51, 255):
+        for last in (0, 1):
+            configure()
+            event(code, rng.randbytes(9) + bytes([last]) + rng.randbytes(13))
+    for reason, handle, flags in product((8, 19, 20, 21, 22, 34, 255), (48, 80),
+                                         (0, 128, 1 << 19, 1 << 20, 1 << 29)):
+        configure(flags=flags)
+        event(5, pack("<BHB", 0, handle, reason))
+    for mode, status, policy, interval in product((18, 19), (0, 1), (0, 1, 2), (0, 8, 9, 15, 16, 17, 24, 25, 256)):
+        configure(mode)
+        event(20, pack("<BHBH", status, 48, policy, interval))
+    for handle, count in product((48, 49, 80), (0, 1, 23, 256)):
+        configure()
+        event(19, pack("<BHH", 1, handle, count))
+    for command, connect in product((1, 3, 5, 7), (0, 1, 3)):
+        configure(connect=connect)
+        effects = event(62, bytes([command, 0, 80, 0, 1, 1])+rng.randbytes(16))
+        if command == 5 and connect == 1:
+            require([e[1][8] for e in effects if e[0] == "acl"] == [6, 7, 8, 9], "Key distribution")
+    # Core ah example. Test both ends of the ten-entry peer history.
+    for index in (0, 9):
+        configure(connect=3)
+        irk = bytes.fromhex("ec0234a357c8ad05341010a60a397d9b")[::-1]
+        local = rng.randbytes(16)
+        for cpu in pair.both:
+            cpu.store(CONTROLLER+5374+index*38, irk + local)
+        event(62, bytes.fromhex("01 00 50 f0 01 01 aa fb 0d 94 81 70") + bytes(7))
+        require(pair.factory.load(CONTROLLER+1328, 48) == local + local + irk, "Resolved LE peer")
+        require(pair.factory.read(CONTROLLER+194, "H") == (80,), "Masked LE handle")
+    return pair.results()

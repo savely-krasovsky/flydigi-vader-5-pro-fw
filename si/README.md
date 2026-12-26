@@ -268,7 +268,7 @@ can force a failed pause or resume. It checks the active application list,
 message completion, and OTG events posted by the charger handler.
 
 The [dongle boot test](tests/diff_dongle.py) continues from reset to the
-first dispatch of `btstack`. It runs the actual scheduler, record stores,
+first dispatch of `btmainstack`. It runs the scheduler, record stores,
 radio setup, controller mailbox handshake, SPI1 initialization and
 [mapping index](profile/mapping.c). The emulator supplies the peripheral
 responses and raises a tick interrupt when the CPU idles. The comparison
@@ -470,6 +470,20 @@ address bytes. Mode 15 uses packet types `cc18`, scan repetition 1 and
 clock offset `e433`. Mode 19 uses `3318`. All other modes use `3306`.
 The ARM test sends a pairing request while a connection is pending and
 checks the HCI Disconnect command before the nonvolatile write and reset.
+
+The [host task](bluetooth/host.c) shares its H4 event queue with the
+controller. The [startup sequence](bluetooth/host_init.c) normally sends
+one command and waits for an event. Advertising parameters and data go out
+together. A restart reuses the existing pool. The [host tests](tests/diff_host.py)
+inject events through the real transport and observe commands, delays and
+outbound ACL packets. They also cover the Switch report interval in sniff
+mode, Classic HID channel setup and LE key distribution. The inbound ACL
+handler is still an import.
+
+The [LE host](bluetooth/smp.c) uses [software AES-128](bluetooth/aes128.c)
+for legacy pairing and private address resolution. This is separate from
+the radio's AES and CCM peripherals. Tests use the FIPS 197 block example,
+the Bluetooth Core `c1` and `ah` examples, and synthetic peer records.
 
 The controller's [packet formatter](bluetooth/format.c) packs little-endian
 integers, connection handles, addresses and byte strings. The SDK build

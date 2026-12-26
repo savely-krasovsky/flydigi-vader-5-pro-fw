@@ -15,8 +15,7 @@ enum {
     EXTENDED_RESPONSE_SIZE = 256,
     ADV_INTERVAL = 160,
     ALL_CHANNELS = 7,
-    INQUIRY_AND_PAGE_SCAN = 3,
-    SWITCH_PAGE = 1u << 19
+    INQUIRY_AND_PAGE_SCAN = 3
 };
 
 #define XBOX_NAME    "Xbox Wireless Controller"
@@ -82,7 +81,7 @@ void host_start(void)
 void host_restart(void)
 {
     controller.incoming_link = 0;
-    controller.report_enabled = 1;
+    controller.report_interval = 1;
     controller.le_ready = 0;
     controller.hid_ready = 0;
     controller.disconnect_pending = 0;
@@ -161,12 +160,12 @@ static void start_classic(void)
         if (controller.mode == MODE_BLUETOOTH)
             configure_scan();
         hci_command(&hci_commands[WRITE_SCAN_ENABLE], INQUIRY_AND_PAGE_SCAN);
-        controller.mode_request = 1;
+        controller.mode_request = INCOMING_CONNECTION;
         return;
     }
 
     hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
-    controller.mode_request = 17;
+    controller.mode_request = OUTGOING_CONNECTION;
     if (!(controller.mode_flags & CONNECT_REQUEST)) {
         controller.flags &= ~SWITCH_PAGE;
         if (controller.connect_enabled)
@@ -178,12 +177,12 @@ static void start_classic(void)
         bt_reverse(controller.peer_address, peer, sizeof peer);
         radio_random_page(peer, 1400);
         controller.retry_ticks = 200;
-        controller.retry_phase = 2;
+        controller.retry_phase = RETRY_PAGE;
     } else {
         controller.mode_flags &= ~CONNECT_REQUEST;
         if (controller.connect_enabled) {
             bluetooth_connect();
-            controller.retry_phase = 1;
+            controller.retry_phase = RETRY_CONNECT;
             controller.retry_ticks = 0;
         }
     }

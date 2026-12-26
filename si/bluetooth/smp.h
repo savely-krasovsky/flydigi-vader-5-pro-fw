@@ -28,6 +28,8 @@ _Static_assert(sizeof(SmpState) == 138 && offsetof(SmpState, request) == 30 &&
                    offsetof(SmpState, local_random) == 106,
                "SMP pairing state");
 
+void smp_select_peer(void);
+void smp_distribute(void);
 int smp_encrypt(const uint8_t input[16], uint8_t output[16]);
 int smp_confirm(const uint8_t random[16], uint8_t address_type, uint8_t confirm[16]);
 
