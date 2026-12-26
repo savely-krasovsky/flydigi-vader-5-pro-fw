@@ -5,7 +5,7 @@ from collections import Counter
 
 from context import ELAPSED, JIFFIES, RATE, Contexts
 from diff_memory import MemoryPair
-from kernel import QUEUE, RUNNING, SCHEDULER, SCHEDULER_WINDOWS, TASKS, READY
+from kernel import MAX, QUEUE, READY, RUNNING, SCHEDULER, SCHEDULER_WINDOWS, STORAGE, TASKS
 from machine import require
 from memory import STACKS
 
@@ -73,10 +73,13 @@ def compare_blocking(elf, app):
     # the public task state and the result once the call really returns.
     factory, rebuilt = Contexts(app=app), Contexts(elf=elf)
     counts = Counter()
+    source, peek, target = STORAGE + 8, STORAGE + 12, STORAGE + 16
     for machine in (factory, rebuilt):
         machine.prepare((0, 1, 7))
+        machine.call(machine.symbols.get("queue_init", 0x2164), 1, 4, STORAGE, QUEUE, 0)
+        machine.write(source, "III", 0x12345678, 0, 0)
         machine.start()
-    _, low, high = factory.tasks
+    idle, low, high = factory.tasks
 
     def run(name, pc, args, expected, result=None):
         states = []
@@ -85,7 +88,7 @@ def compare_blocking(elf, app):
             require(task == expected, f"{name}: wrong task {task:#x}")
             if result is not None:
                 require(machine.cpu.r[0] == result, f"{name}: wait result")
-            regions = [(QUEUE, 80), (SCHEDULER, 52), (READY, 268),
+            regions = [(QUEUE, 80), (STORAGE, 20), (SCHEDULER, 52), (READY, 268),
                        (ELAPSED, 4), (JIFFIES, 4), (TASKS + 4, 88),
                        (low + 4, 88), (high + 4, 88)]
             states.append(([machine.cpu.peek(a, n) for a, n in regions],
@@ -93,6 +96,18 @@ def compare_blocking(elf, app):
         require(states[0] == states[1], f"{name}: scheduler or queue divergence")
         counts[name] += 1
 
+    # Two tasks block on the same empty FIFO. The first delivery wakes the
+    # reader peeking at its head, which in turn wakes the consuming reader.
+    run("queue_receive", 0x1AAE, (QUEUE, peek, MAX, 1), low)
+    run("queue_receive", 0x1AAE, (QUEUE, target, 5, 0), idle)
+    run("queue_send", 0x1D78, (QUEUE, source), high, 1)
+    require(factory.read(peek, "II") == (0x12345678, 0), "Popped during peek")
+    run("task_delay", 0x1908, (1,), low, 1)
+    require(factory.read(target, "I") == (0x12345678,), "Pending queue receiver")
+    run("delay expired", None, (), high)
+    run("queue_send", 0x1D78, (QUEUE, source), high, 1)
+    run("queue_send", 0x1D78, (QUEUE, source), high, 0)
+    run("queue_receive", 0x1AAE, (QUEUE, target, 0, 0), high, 1)
     run("semaphore_create", 0x2424, (QUEUE, 0), high)
     for timeout in (1, 2, 3, 10, 31):
         run("semaphore_wait", 0x2442, (QUEUE, timeout), low)
