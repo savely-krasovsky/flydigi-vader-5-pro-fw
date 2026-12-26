@@ -80,9 +80,14 @@ def compare(elf, app):
         pair.call("le_after_event", 0x1E1AC70, link, FAILED, instant)
         pair.call("le_at_event", 0x1E1AC4C, link, APPLY_CHANNELS, instant)
         pair.call("le_link_event", 0x1E1AB96, link, 65534)
-    for cpu in pair.both:
-        cpu.write(link+108, "I", 1)
-    pair.call("le_apply_update", 0x1E1A924, link)
+    for flags in (0, 1, 2, 3):
+        for cpu in pair.both:
+            cpu.write(link+108, "I", flags)
+        pair.call("le_apply_update", 0x1E1A924, link)
+        require(pair.factory.read(link+108, "I") == (flags & ~1,), "Pending update bit")
+        require(pair.factory.read(link+220, "I") != (link+220,), "Missing window callback")
+        pair.call("le_link_received", 0x1E1AAD2, link, PAYLOAD)
+        require(pair.factory.read(link+220, "I") == (link+220,), "Window callback retained")
     pair.call("le_close", 0x1E1B26C, link, budget=40000)
     require(pair.factory.read(LAYER+32, "HB") == (0, 0), "Connection handle released")
     require(pair.factory.read(SLOTS, "I") == (0,), "Slot released")
