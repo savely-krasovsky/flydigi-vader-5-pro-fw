@@ -18,7 +18,11 @@ void radio_release_address(uint8_t address)
     baseband.addresses &= ~(1u << address);
 }
 
-void radio_stop_page(bool release_address)
+/* The BR23 Classic RF page_disable and link_page_disable share a
+ * section. The public cancellation entry always returns the address. */
+#define PAGE_CODE __attribute__((section(".text.classic_rf_code.page")))
+
+PAGE_CODE void radio_stop_page(bool release_address)
 {
     if (!page)
         return;
@@ -30,9 +34,14 @@ void radio_stop_page(bool release_address)
     if (page->frame)
         radio_frame_release(page->frame);
     if (page->complete)
-        page->complete(page->remote.peer.address, -22);
+        page->complete(page->remote.peer.address, PAGE_ABORTED);
     bt_free(page);
     page = NULL;
+}
+
+PAGE_CODE void radio_cancel_page(void)
+{
+    radio_stop_page(true);
 }
 
 enum {

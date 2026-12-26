@@ -1,8 +1,5 @@
 #include "bluetooth/link_control.h"
 #include "reconstruction/literals.h"
-#include "bluetooth/acl_receive.h"
-#include "bluetooth/lmp_release.h"
-#include "bluetooth/sniff.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -153,72 +150,4 @@ int classic_link_control(uint16_t opcode, uint8_t *parameters)
     hci_command_complete(opcode, literals.local_address_fields, 0, parameters);
     lmp_address_request(parameters, &request);
     return 1;
-}
-
-void lmp_command(const uint32_t *arguments)
-{
-    uint8_t address[6];
-    const uint8_t *parameters = (const uint8_t *)(arguments + 1);
-    switch (arguments[0]) {
-        case 0x0401:
-            radio_start_inquiry(parameters, arguments[2] * 1280, arguments[3]);
-            break;
-        case 0x0402:
-            lmp_inquiry_complete();
-            break;
-        case 0x0405:
-            lmp_page(false, parameters, arguments[5], arguments[4]);
-            break;
-        case 0x0419:
-            memcpy(address, parameters, sizeof address);
-            lmp_remote_name(address, arguments[3]);
-            break;
-        case 0x0c1a:
-            lmp_scan_enable(arguments[1]);
-            break;
-        case 0x0cfd:
-            lmp_cancel_page();
-            break;
-        case 0x0cfe: {
-            memcpy(address, parameters, sizeof address);
-            LmpConnection *connection = lmp_by_address(address);
-            if (connection)
-                lmp_detach(connection, 0x13);
-            break;
-        }
-    }
-}
-
-void lmp_connection_command(const uint32_t *arguments)
-{
-    LmpConnection *connection = (LmpConnection *)arguments[0];
-    LmpRequest request;
-    memcpy(&request, arguments + 1, sizeof request);
-    switch (request.opcode) {
-        case 0x0406:
-            lmp_detach(connection, request.option);
-            break;
-        case 0x0803:
-            sniff_request(connection, (uint16_t)request.sniff.maximum,
-                          (uint16_t)request.sniff.attempts, (uint16_t)request.sniff.timeout);
-            break;
-        case 0x0804:
-            sniff_exit(connection);
-            break;
-        case 0x080b:
-            if (connection->role != request.option)
-                connection->switch_role = 1;
-            break;
-        case 0x0c35:
-            if (connection->pending_acl.next != &connection->pending_acl)
-                lmp_resume_acl(connection);
-            break;
-        case 0x0cfc:
-            if (connection)
-                lmp_request(connection, literals.ll_vendor_fields, 252, 103,
-                            (uint8_t)request.option);
-            break;
-    }
-    lmp_process(connection, NULL, &request);
-    lmp_release_connections();
 }

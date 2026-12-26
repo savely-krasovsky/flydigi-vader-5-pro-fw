@@ -3,6 +3,7 @@
 from diff_acl_receive import enqueue
 from diff_discovery import DATA, INFO, PEER, READY, event, setup
 from diff_exchange import ALLOCATED
+from diff_link_control import ROLE
 from diff_radio_link import open_link
 from diff_sniff import FIRST, SNIFF, pop
 from machine import require
@@ -40,7 +41,20 @@ def compare(elf, app):
         pair.call("lmp_connection_command", 0x1E1FEF2, DATA, budget=50000)
 
     command(0x456)
+    # The controller forwards the request in place. Only the active
+    # command fields are part of the producer's message.
+    for cpu in pair.both:
+        cpu.write(FIRST+140, "I", ROLE)
+
+        def receive(connection, packet, request, _, machine=cpu):
+            machine.events.append(("request", connection, packet, request))
+            return 0
+
+        cpu.hook(ROLE, receive)
     command(0x80b, 0)
+    for cpu in pair.both:
+        require(("request", FIRST, 0, DATA+4) in cpu.events, "Borrow command from the mailbox")
+        cpu.write(FIRST+140, "I", 0)
     require(pair.factory.read(FIRST+43, "B") == (0,), "No role change")
     command(0x80b, 1)
     require(pair.factory.read(FIRST+43, "B") == (1,), "New role")

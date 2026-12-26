@@ -16,7 +16,6 @@ enum {
     CONNECTED = 4,
     RX_GOOD = 0x8f,
     FHS = 2,
-    PAGE_TIMEOUT = -35,
     CLOCK_WRAP = 1 << 27,
 };
 
@@ -108,7 +107,7 @@ static void complete_page(int status)
 static void page_check_timeout(void)
 {
     if (page->complete && classic_clock_ahead(classic_clock(), page->timeout))
-        complete_page(PAGE_TIMEOUT);
+        complete_page(PAGE_EXPIRED);
 }
 
 static void page_received(RadioFrame *frame, unsigned status)
