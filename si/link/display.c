@@ -2,7 +2,7 @@
 #include "lighting/animation.h"
 #include "link/command.h"
 #include "link/identity.h"
-#include "link/board.h"
+#include "reconstruction/startup.h"
 #include "reconstruction/ram.h"
 #include <stdbool.h>
 #include <string.h>
@@ -78,7 +78,7 @@ static void apply(const DisplayState *state)
             return;
     }
 
-    if (board.display_enabled) {
+    if (startup.board.display_enabled) {
         switch (state->link) {
             case CONNECTED:
                 if ((state->battery & 15) < 2)
@@ -113,13 +113,15 @@ void display_receive(const DisplayState *state)
 {
     if (state->enabled > 1)
         return;
-    if (memcmp(state, &board.display, sizeof *state)) {
-        memcpy(&board.display, state, sizeof *state);
-        if (state->enabled == 1)
-            board.display_enabled = 1;
-        else if (state->enabled == 0)
-            board.display_enabled = 0;
-        apply(state);
+    if (!memcmp(state, &startup.board.display, sizeof *state)) {
+        command_ack(DISPLAY, 1);
+        return;
     }
+    memcpy(&startup.board.display, state, sizeof *state);
+    if (state->enabled == 1)
+        startup.board.display_enabled = 1;
+    else if (state->enabled == 0)
+        startup.board.display_enabled = 0;
+    apply(state);
     command_ack(DISPLAY, 1);
 }

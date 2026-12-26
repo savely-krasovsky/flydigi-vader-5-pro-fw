@@ -48,6 +48,9 @@ class Comparison:
                 slot, ptr, capacity, index, used, callback = upload
                 device.write(BOARD + slot, "IHBBHHI", ptr, capacity, index, 0, used, 0, callback)
             if display:
+                # A duplicate acknowledges the cached state without resetting
+                # the live enable flag. Give them different starting values.
+                device.write(BOARD + 96, "I", 1 - (display[2] & 1))
                 device.cpu.poke(BOARD + 100, display)
             if wireless:
                 device.call(device.symbols.get("select_wireless", 0x1E04202), *wireless)
@@ -146,9 +149,9 @@ class Comparison:
         for enabled, battery in itertools.product((0, 1), range(256)):
             status = bytes([1, 1, enabled, battery, 3])
             self.run("display battery", packet(0x32, status), cached=1, model=145)
-        for mode in range(6):
-            status = bytes([1, 1, 1, 2, mode])
-            self.run("display", packet(0x32, status), display=status)
+        for enabled, mode in itertools.product((0, 1, 2, 255), (*range(7), 255)):
+            status = bytes([1, 1, enabled, 2, mode])
+            self.run("cached display", packet(0x32, status), display=status)
 
         # Finish by isolating the dispatcher from upload_append. The two
         # successful return codes are the only ones which echo the index.
