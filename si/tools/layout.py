@@ -216,6 +216,10 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.power.resume)"
         elif item.section == ".text.delay_exponent":
             selector = "*.lto.o(.text.power.clock)"
+        elif item.section == ".text.le_unlink":
+            selector = "*.lto.o(.text.le.queue)"
+        elif item.section == ".text.packet_release":
+            selector = "*.lto.o(.text.le.release)"
         elif item.section == ".text.watchdog_command":
             selector = "*/driver/power.o(.text.power.watchdog)"
         elif item.section == ".text.update_submit":

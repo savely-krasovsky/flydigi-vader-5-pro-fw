@@ -15,11 +15,6 @@ void *le_dma_alloc(bool transmit, unsigned size)
     return packet_alloc(pool, size);
 }
 
-void le_dma_release(void *data)
-{
-    packet_release(data);
-}
-
 void le_queue_push(ListHead *queue, ListHead *entry)
 {
     critical_enter();
@@ -34,11 +29,15 @@ void le_set_flag(volatile unsigned *flag, unsigned value)
     interrupt_unlock();
 }
 
+/* Dequeue uses a short call to detach the first DMA descriptor. */
+#pragma code_seg(".text.le.queue")
 static ListHead *le_unlink(ListHead *entry)
 {
-    entry->next->previous = entry->previous;
-    entry->previous->next = entry->next;
-    entry->next = entry->previous = entry;
+    ListHead *previous = entry->previous, *next = entry->next;
+    next->previous = previous;
+    previous->next = next;
+    entry->next = entry;
+    entry->previous = entry;
     return entry;
 }
 
@@ -52,6 +51,8 @@ ListHead *le_queue_pop(ListHead *queue)
     interrupt_unlock();
     return first;
 }
+
+#pragma code_seg()
 
 void le_queue_clear(ListHead *queue)
 {

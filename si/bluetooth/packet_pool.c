@@ -1,4 +1,5 @@
 #include "bluetooth/packet_pool.h"
+#include "bluetooth/le_queue.h"
 #include "system/fault.h"
 #include "system/interrupt.h"
 #include <stddef.h>
@@ -22,10 +23,12 @@ typedef struct {
     uint32_t end_guard;
 } Packet;
 
-_Static_assert(sizeof(FreePacket) == 20 && offsetof(FreePacket, length) == 12,
+_Static_assert(sizeof(FreePacket) == 20 && offsetof(FreePacket, entry) == 4 &&
+                   offsetof(FreePacket, length) == 12 && offsetof(FreePacket, end_guard) == 16,
                "Free controller packet");
-_Static_assert(sizeof(Packet) == 24 && offsetof(Packet, pool) == 12 &&
-                   offsetof(Packet, length) == 16 && offsetof(Packet, references) == 19,
+_Static_assert(sizeof(Packet) == 24 && offsetof(Packet, entry) == 4 &&
+                   offsetof(Packet, pool) == 12 && offsetof(Packet, length) == 16 &&
+                   offsetof(Packet, references) == 19 && offsetof(Packet, end_guard) == 20,
                "Controller packet");
 
 static Packet *queued_packet(ListHead *entry)
@@ -33,81 +36,67 @@ static Packet *queued_packet(ListHead *entry)
     return (Packet *)((uint8_t *)entry - offsetof(Packet, entry));
 }
 
-static FreePacket *free_packet(ListHead *entry)
-{
-    return (FreePacket *)((uint8_t *)entry - offsetof(FreePacket, entry));
-}
-
-static void unlink_packet(ListHead *entry)
-{
-    entry->next->previous = entry->previous;
-    entry->previous->next = entry->next;
-}
-
-static unsigned padding(uintptr_t address)
-{
-    unsigned remainder = address & 3;
-    return remainder ? 4 - remainder : 0;
-}
-
-PacketPool *packet_pool_init(void *memory, unsigned size)
-{
-    unsigned offset = padding((uintptr_t)memory);
-    PacketPool *pool = (PacketPool *)((uint8_t *)memory + offset);
-    size -= offset;
-    FreePacket *first = (FreePacket *)(pool + 1);
-    first->length = size - sizeof *pool - sizeof *first;
-    first->guard = LIVE;
-    first->end_guard = LIVE;
-    pool->queued.next = pool->queued.previous = &pool->queued;
-    pool->available.next = pool->available.previous = &pool->available;
-    list_insert_tail(&first->entry, &pool->available);
-    return pool;
-}
+#define FREE_PACKET(link) ((FreePacket *)((uint8_t *)(link) - offsetof(FreePacket, entry)))
 
 void *packet_alloc(PacketPool *pool, unsigned size)
 {
+    void *data = NULL;
     size += sizeof(Packet);
-    size += padding(size);
+    unsigned remainder = size & (sizeof(uint32_t) - 1);
+    if (remainder)
+        size += sizeof(uint32_t) - remainder;
     critical_enter();
     for (ListHead *entry = pool->available.next; entry != &pool->available; entry = entry->next) {
-        FreePacket *block = free_packet(entry);
+        FreePacket *block = FREE_PACKET(entry);
         if (block->length < size)
             continue;
 
+        /* A remainder equal to one free header stays in this packet. */
         if (block->length > size + sizeof *block) {
-            FreePacket *tail = (FreePacket *)((uint8_t *)block + size);
+            FreePacket *tail = (FreePacket *)((uintptr_t)block + size);
             tail->length = block->length - size;
-            tail->entry.next = entry->next;
-            tail->entry.previous = entry->previous;
-            entry->next->previous = &tail->entry;
-            entry->previous->next = &tail->entry;
-            tail->guard = tail->end_guard = LIVE;
+            ListHead *previous = entry->previous, *next = entry->next;
+            next->previous = &tail->entry;
+            tail->entry.next = next;
+            tail->entry.previous = previous;
+            previous->next = &tail->entry;
+            tail->guard = LIVE;
+            tail->end_guard = LIVE;
         } else {
-            unlink_packet(entry);
             size = block->length;
+            list_connect(entry->next, entry->previous);
         }
         Packet *packet = (Packet *)block;
         packet->pool = pool;
+        packet->claimed = 0;
         packet->length = size;
-        packet->claimed = packet->references = 0;
-        packet->guard = packet->end_guard = LIVE;
-        packet->entry.next = packet->entry.previous = &packet->entry;
-        interrupt_unlock();
-        return packet + 1;
+        packet->references = 0;
+        packet->guard = LIVE;
+        packet->end_guard = LIVE;
+        packet->entry.next = &packet->entry;
+        packet->entry.previous = &packet->entry;
+        data = packet + 1;
+        break;
     }
     interrupt_unlock();
-    return NULL;
+    return data;
 }
 
+static void packet_append(ListHead *entry, ListHead *head)
+{
+    list_insert_tail(entry, head);
+}
+
+/* The DMA release entry tail-calls the pool release routine in flash. */
+#pragma code_seg(".text.le.release")
 static void coalesce(ListHead *head)
 {
     FreePacket *previous = NULL;
     for (ListHead *entry = head->next; entry != head; entry = entry->next) {
-        FreePacket *block = free_packet(entry);
+        FreePacket *block = FREE_PACKET(entry);
         if (previous && (uint8_t *)previous + previous->length == (uint8_t *)block) {
             previous->length += block->length;
-            unlink_packet(entry);
+            list_connect(entry->next, entry->previous);
         } else {
             previous = block;
         }
@@ -125,15 +114,16 @@ void packet_release(void *data)
         for (;;) {
         }
     }
-    packet->guard = packet->end_guard = RELEASED;
+    packet->guard = RELEASED;
+    packet->end_guard = RELEASED;
     ListHead *available = &packet->pool->available;
-    unlink_packet(&packet->entry);
+    list_connect(packet->entry.next, packet->entry.previous);
     FreePacket *block = (FreePacket *)packet;
     block->length = packet->length;
 
     ListHead *next = available->next;
     while (next != available) {
-        FreePacket *other = free_packet(next);
+        FreePacket *other = FREE_PACKET(next);
         if ((uintptr_t)other > (uintptr_t)block)
             break;
         if ((uintptr_t)other + other->length > (uintptr_t)block) {
@@ -142,9 +132,42 @@ void packet_release(void *data)
         }
         next = next->next;
     }
-    list_insert_tail(&block->entry, next);
+    packet_append(&block->entry, next);
     coalesce(available);
     interrupt_unlock();
+}
+
+void le_dma_release(void *data)
+{
+    packet_release(data);
+}
+
+#pragma code_seg()
+
+PacketPool *packet_pool_init(void *memory, unsigned size)
+{
+    /* The two list heads and both guard words need word alignment. */
+    if ((uintptr_t)memory & 3) {
+        unsigned offset = 4 - ((uintptr_t)memory & 3);
+        size -= offset;
+        memory = (uint8_t *)memory + offset;
+    }
+    if ((uintptr_t)memory & 3) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    PacketPool *pool = memory;
+    FreePacket *first = (FreePacket *)(pool + 1);
+    first->length = size - sizeof *pool - sizeof *first;
+    first->guard = LIVE;
+    first->end_guard = LIVE;
+    pool->queued.next = &pool->queued;
+    pool->queued.previous = &pool->queued;
+    pool->available.next = &pool->available;
+    pool->available.previous = &pool->available;
+    packet_append(&first->entry, &pool->available);
+    return pool;
 }
 
 void packet_push(void *data)
@@ -153,7 +176,7 @@ void packet_push(void *data)
     critical_enter();
     packet->claimed = 0;
     if (!packet->references++)
-        list_insert_tail(&packet->entry, &packet->pool->queued);
+        packet_append(&packet->entry, &packet->pool->queued);
     interrupt_unlock();
 }
 
@@ -165,7 +188,7 @@ void *packet_pop(PacketPool *pool)
         if (!packet->claimed) {
             packet->claimed = 1;
             interrupt_unlock();
-            return packet + 1;
+            return (uint8_t *)entry + (sizeof *packet - offsetof(Packet, entry));
         }
     }
     interrupt_unlock();
@@ -195,7 +218,9 @@ void packet_pool_clear(PacketPool *pool)
 void packet_trim(void *data, unsigned size)
 {
     Packet *packet = (Packet *)data - 1;
-    size += padding(size);
+    unsigned remainder = size & (sizeof(uint32_t) - 1);
+    if (remainder)
+        size += sizeof(uint32_t) - remainder;
     if (size + sizeof *packet > packet->length) {
         cpu_assert_debug();
         for (;;) {
