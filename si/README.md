@@ -172,6 +172,15 @@ buffer addresses. Only the DMA objects carry that alignment. A match covers the 
 calls for those cases. It says nothing about interrupt timing, the code
 behind a modelled call or the number of source bytes recovered.
 
+The [record router](storage/router.c) uses three backends in link order.
+Keys 1 through 99 go directly to VM, and 512 through 700 to the file.
+Other reads fall back to the file on a nonpositive result, even if the
+first lookup also used that file. Key 102 first checks the six-byte
+bootloader address and its big-endian CRC. The [routing tests](tests/diff_storage.py)
+replace each backend separately and compare the calls and CRC register
+traffic. They assume CRC-16/XMODEM for the peripheral. Higher-level
+[record tests](tests/records.py) supply individual record bodies directly.
+
 The [task table](system/task_config.c) gives stack sizes in words and
 queue sizes in bytes. The task tests instantiate all nine configurations
 in a fresh [heap](system/heap.c), compare their stack and mailbox allocations
