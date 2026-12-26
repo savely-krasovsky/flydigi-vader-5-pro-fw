@@ -191,6 +191,19 @@ static const char feature_fields[] = "1C008";
 static const char version_fields[] = "1122";
 static const char extended_fields[] = "b04C008";
 
+void lmp_process(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request)
+{
+    if (!connection->role_handler)
+        return;
+    while (connection->role_handler(connection, packet, request)) {
+    }
+}
+
+void lmp_request_name(LmpConnection *connection)
+{
+    lmp_request(connection, opcode_reason, 2, 0);
+}
+
 void lmp_request_features(LmpConnection *connection)
 {
     enum { FEATURES_REQ = 39 };

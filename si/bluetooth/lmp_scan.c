@@ -125,3 +125,12 @@ void lmp_inquiry_complete(void)
     inquiry_cancel();
     hci_event(INQUIRY_COMPLETE, opcode_only, 0);
 }
+
+void lmp_remote_name(const uint8_t *address, uint8_t repetition)
+{
+    LmpConnection *connection = lmp_by_address(address);
+    if (connection)
+        lmp_request_name(connection);
+    else
+        lmp_page(true, address, repetition, 0);
+}
