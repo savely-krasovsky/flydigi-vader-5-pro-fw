@@ -34,6 +34,19 @@ def compare(elf, app):
     pair = ChargePair(elf, app)
     for addr, shift in itertools.product(range(23, 30), range(8)):
         pair.call("charger_update", 0x1E0B1A0, addr, shift, 8 - shift, 0xED)
+    # Seed the shadow and the hardware with complementary values.
+    # Untouched bits must come from the shadow even on a narrow update.
+    for addr, shadow in ((24, CONTROLLER+69), (26, 0x2934), (27, CONTROLLER+67), (28, CONTROLLER+68)):
+        for shift in range(8):
+            for width in range(1, 9-shift):
+                for cpu in pair.both:
+                    cpu.write(shadow, "B", 0xA5)
+                    cpu.p33.regs[addr] = 0x5A
+                pair.call("charger_update", 0x1E0B1A0, addr, shift, width, 0xD3)
+                mask = ((1 << width) - 1) << shift
+                expected = (0xA5 & ~mask) | ((0xD3 << shift) & mask)
+                require(pair.factory.read(shadow, "B") == (expected,), "Charger register shadow")
+                require(pair.factory.p33.regs[addr] == expected, "Charger register transfer")
     for off_filter in (0, 3):
         for device in pair.both:
             device.prepare(off_filter)
