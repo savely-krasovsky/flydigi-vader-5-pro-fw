@@ -11,17 +11,13 @@ uint8_t le_active_slots;
 
 static void setup_frame(LeSlot *slot)
 {
-    enum { ADVERTISING_ACCESS = 0x8e89bed6, ADVERTISING_CRC = 0x555555 };
     LeRadio *radio = slot->radio;
     LeFrame *frame = &radio->frame;
     frame->anchor = frame->bit_offset = 0;
     frame->adv_index = 0xd388;
     frame->widen[0] = 0;
     frame->widen[1] = 0x51e7;
-    frame->access_address[0] = (uint16_t)ADVERTISING_ACCESS;
-    frame->access_address[1] = ADVERTISING_ACCESS >> 16;
-    frame->crc[0] = (uint16_t)ADVERTISING_CRC;
-    frame->crc[1] = ADVERTISING_CRC >> 16;
+    le_advertising_access(frame);
     frame->options = 40;
     frame->tx_pointer[0] = frame->tx_pointer[1] = 1;
     frame->options |= 1 << 9;
