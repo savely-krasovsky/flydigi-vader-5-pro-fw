@@ -60,3 +60,42 @@ def compare(elf, app):
         require(cpu.read(BOOT, "B") == (2,), "VM alignment")
     require(factory.load(BOOT, 40) == rebuilt.load(BOOT, 40), "Handoff")
     return Counter(reset=1), factory.coverage()
+
+
+def compare_rom(elf, app):
+    from flash import DIVIDER
+    from memory import Memory, MMU
+
+    target = 0x111F94
+    factory, rebuilt = Memory(app=app), Memory(elf=elf)
+    for cpu in (factory, rebuilt):
+        core = cpu.cpu
+        for index in range(16):
+            core.set_reg(index, 0x55550000 + index)
+        for reg in ("retx", "rete", "rets", "reti"):
+            core.set_reg(reg, RETURN)
+        core.set_reg("sp", IRQ_STACK)
+        core.set_reg("icfg", 0)
+        cpu.regs.update({MMU: 0x101, DIVIDER: 0xDEADBEEF})
+        cpu.hook(0x1127D4, lambda mode, *_: cpu.events.append(("suspend", mode)))
+        regions = ((0x10820, 2048), (0x11340, 228))
+        for base, length in regions:
+            cpu.store(base-4, b"\x5a"*(length+8))
+        cpu.store(0x2BEDC, b"\x5a"*12)
+        core.add_breakpoint(target)
+        core.pc = cpu.symbols.get("rom_restart", 0xCCC)
+        cpu.terminated = False
+        require(cpu.resume(core.pc, 20000, (target,)) == target, "ROM handoff")
+        require(cpu.writes == [(MMU, 0x100), (DIVIDER, 0xDEADBEEF & ~0x700 | 0x300)],
+                "Disable MMU and set ROM divider")
+        require(cpu.events == [("suspend", 0)], "Suspend flash")
+        for base, length in regions:
+            require(cpu.load(base-4, length+8) == b"\x5a"*4 + bytes(length) + b"\x5a"*4,
+                    "ROM stacks and workspace")
+        require(cpu.read(0x2BEDC, "HBBII") == (0x5A5A, 12, 0x5A, 24000000, 0x5A5A5A5A),
+                "Boot port and oscillator")
+        require(core.get_reg("ssp") == core.get_reg("sp") == 0x10C20 and
+                core.get_reg("usp") == 0x11020 and core.get_reg("reti") == target, "ROM stack")
+        for reg in (*range(16), "psr", "rete", "retx", "rets"):
+            require(not core.get_reg(reg), f"ROM register {reg}")
+    return Counter(rom_restart=1), factory.coverage()
