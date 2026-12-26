@@ -1,16 +1,12 @@
 #include "system/mailbox.h"
+#include "base/list.h"
 #include "system/heap.h"
 #include "system/interrupt.h"
 #include "system/scheduler.h"
 #include "system/semaphore.h"
 
-typedef struct MailLink MailLink;
-struct MailLink {
-    MailLink *next, *previous;
-};
-
 typedef struct {
-    MailLink link;
+    ListHead link;
     Task *owner;
     Queue queue;
     uint32_t words[];
@@ -18,7 +14,7 @@ typedef struct {
 
 _Static_assert(offsetof(Mailbox, queue) == 12 && offsetof(Mailbox, words) == 92, "task mailbox");
 
-static MailLink mailboxes;
+static ListHead mailboxes;
 
 void mailbox_init(void)
 {
@@ -29,7 +25,7 @@ void mailbox_init(void)
 Queue *mailbox_find(Task *task)
 {
     critical_enter();
-    for (MailLink *link = mailboxes.next; link != &mailboxes; link = link->next) {
+    for (ListHead *link = mailboxes.next; link != &mailboxes; link = link->next) {
         Mailbox *mail = (Mailbox *)link;
         if (mail->owner == task) {
             interrupt_unlock();
@@ -47,7 +43,7 @@ void mailbox_attach(Task *task, unsigned size)
     queue_init(size / sizeof *mail->words, sizeof *mail->words, (uint8_t *)mail->words,
                &mail->queue, QUEUE_TASK);
     critical_enter();
-    MailLink *first = mailboxes.next;
+    ListHead *first = mailboxes.next;
     first->previous = &mail->link;
     mail->link.next = first;
     mail->link.previous = &mailboxes;
@@ -59,7 +55,7 @@ void mailbox_detach(Queue *queue)
 {
     queue_destroy(queue);
     critical_enter();
-    for (MailLink *link = mailboxes.next; link != &mailboxes; link = link->next) {
+    for (ListHead *link = mailboxes.next; link != &mailboxes; link = link->next) {
         Mailbox *mail = (Mailbox *)link;
         if (&mail->queue == queue) {
             link->next->previous = link->previous;
