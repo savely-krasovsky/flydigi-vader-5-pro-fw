@@ -48,7 +48,7 @@ struct LmpConnection {
     ListHead pending_acl;
     uint8_t stage, step, role, switch_role, suspend, policy;
     uint8_t cipher_offset[12], link_key[16];
-    uint8_t key_size, mode, mode_sync, esco_state, encryption;
+    uint8_t key_size, mode, mode_sync, esco_state, encryption, encryption_flags;
     uint32_t state;
     uint32_t options;
     uint16_t handle;
@@ -70,6 +70,7 @@ _Static_assert(sizeof(LmpConnection) == 144 && offsetof(LmpConnection, audio_rea
                    offsetof(LmpConnection, fragment) == 28 &&
                    offsetof(LmpConnection, pending_acl) == 32 &&
                    offsetof(LmpConnection, stage) == 40 && offsetof(LmpConnection, role) == 42 &&
+                   offsetof(LmpConnection, encryption_flags) == 79 &&
                    offsetof(LmpConnection, state) == 80 && offsetof(LmpConnection, handle) == 88 &&
                    offsetof(LmpConnection, link) == 116 && offsetof(LmpConnection, esco) == 124 &&
                    offsetof(LmpConnection, pairing) == 136 &&
