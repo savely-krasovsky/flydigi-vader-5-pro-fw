@@ -25,6 +25,12 @@ _Static_assert(sizeof(ClassicExchange) == 5128 && offsetof(ClassicExchange, fram
                    offsetof(ClassicExchange, allocated) == 5126,
                "Classic radio exchange memory");
 
+static inline uint32_t radio_rx_clock(const RadioFrame *frame)
+{
+    uint32_t clock = (uint32_t)frame->rx_clock_high << 16;
+    return clock | frame->rx_clock_low;
+}
+
 extern ClassicExchange classic_exchange;
 extern uint8_t coexistence_timer;
 void radio_coexistence(void *context);

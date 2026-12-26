@@ -177,7 +177,7 @@ void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
     unsigned length = (header >> 3) & 1023;
     if (inquiry->substate == WAIT_FHS && type == 2) {
         FhsInfo *info = discovery_read_fhs(&inquiry->result.remote, inquiry->fhs);
-        info->peer.clock_offset = info->peer.clock - frame->rx_clock;
+        info->peer.clock_offset = info->peer.clock - radio_rx_clock(frame);
         info->rssi = radio_rssi(BT_AGC->release);
         if (info->extended)
             inquiry->substate = WAIT_EIR;

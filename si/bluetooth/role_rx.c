@@ -100,7 +100,7 @@ static void receive_sync(RadioLink *link, struct PageScan *scan, unsigned bank)
     RadioFrame *frame = link->frame;
     FhsInfo *remote = discovery_read_fhs(&scan->remote, scan->fhs);
     RadioPeer *peer = &remote->peer;
-    peer->clock_offset = peer->clock - frame->rx_clock;
+    peer->clock_offset = peer->clock - radio_rx_clock(frame);
     BT_RX_WINDOW = 46;
     frame->window = BT_RX_WINDOW + 20;
     uint16_t offset = link->role_switch->slot_offset;
@@ -123,7 +123,7 @@ static void receive_sync(RadioLink *link, struct PageScan *scan, unsigned bank)
     radio_set_parity(frame, peer->parity);
     reset_role_sync(frame);
     link->role_switch->timeout = 2;
-    scan->last_clock = frame->rx_clock;
+    scan->last_clock = radio_rx_clock(frame);
     radio_enable_rx(frame, bank);
     discovery_alarm(12);
 }

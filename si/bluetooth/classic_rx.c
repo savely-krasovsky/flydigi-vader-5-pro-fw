@@ -20,7 +20,7 @@ static void receive_frames(void)
         if (!(classic_exchange.allocated & (1u << index)))
             continue;
         RadioFrame *frame = &classic_exchange.frames[index];
-        uint32_t clock = frame->rx_clock;
+        uint32_t clock = radio_rx_clock(frame);
         if (clock == classic_exchange.last_clock[index])
             continue;
         classic_exchange.last_clock[index] = clock;

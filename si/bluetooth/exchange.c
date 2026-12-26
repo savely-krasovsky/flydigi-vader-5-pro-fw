@@ -5,37 +5,9 @@
 #include "bluetooth/radio_config.h"
 #include "driver/br23.h"
 #include "system/fault.h"
-#include <string.h>
 
 ClassicExchange classic_exchange;
 uint8_t coexistence_timer;
-
-void radio_gain(RadioFrame *frame, bool automatic, int gain)
-{
-    enum { LOW = 800, HIGH = 1100, MAX_GAIN = 15 };
-    int8_t level = frame->primary.rx_gain;
-    if (automatic) {
-        if (frame->primary.rssi[1] < LOW)
-            ++level;
-        else if (frame->primary.rssi[1] > HIGH)
-            level -= 1;
-    } else {
-        level = gain;
-    }
-    if (level < 0) {
-        frame->primary.rx_gain = 0;
-    } else {
-        if (level > MAX_GAIN)
-            level = MAX_GAIN;
-        frame->primary.rx_gain = level;
-    }
-}
-
-void radio_frame_calibrate(RadioFrame *frame)
-{
-    int32_t scaled = (0u - (uint16_t)radio_config.oscillator_offset) << 20;
-    frame->primary.pll = scaled / 24000;
-}
 
 void radio_frame_edr(RadioFrame *frame, bool enable)
 {
@@ -63,40 +35,15 @@ void radio_frame_encryption(RadioFrame *frame, uint8_t rx, uint8_t tx)
 
 bool radio_multiple_links(void)
 {
+    ListHead *head = &baseband.links;
+    ListHead *item = head->next;
     uint8_t count = 0;
-    for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
+    for (; item != head; item = item->next) {
         RadioLink *link = (RadioLink *)item;
         if (link->frame && !(link->link_flags & LINK_TWS))
             ++count;
     }
     return count > 1;
-}
-
-RadioFrame *radio_frame_alloc(void)
-{
-    interrupt_lock();
-    for (int i = 0; i < RADIO_FRAMES; ++i) {
-        if (classic_exchange.allocated & (1 << i))
-            continue;
-        classic_exchange.allocated |= 1 << i;
-        RadioFrame *frame = &classic_exchange.frames[i];
-        classic_exchange.last_clock[i] = 0;
-        memset(frame, 0, sizeof *frame);
-        frame->link_control[0] = frame->link_control[1] = 0x4010;
-        frame->esco_rx_status[0] = frame->esco_rx_status[1] = 0x83;
-        frame->rx_limit = 1021;
-        frame->tx_header[0] = frame->tx_header[1] = 0x6007;
-        frame->acl_priority = 0x1414;
-        frame->esco_priority = 0x1d1d;
-        frame->buffer_control = 0x206c;
-        radio_frame_calibrate(frame);
-        radio_gain(frame, false, 15);
-        radio_frame_power(frame, 15);
-        interrupt_unlock();
-        return frame;
-    }
-    interrupt_unlock();
-    return NULL;
 }
 
 void radio_frame_select(RadioFrame *frame, uint8_t phase)
