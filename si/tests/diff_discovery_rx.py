@@ -1,0 +1,63 @@
+"""Decode over-the-air FHS fields and schedule the page scan reply."""
+
+from itertools import product
+from random import Random
+
+from diff_classic_clock import CLOCK
+from diff_discovery import ALARM, DATA, PAGE_SCAN, setup
+from diff_exchange import FRAMES
+from diff_kernel import KernelPair
+from machine import require
+
+RESULT = DATA + 32
+
+
+def compare(elf, app):
+    pair = KernelPair(elf, app, ((DATA, 64), (FRAMES, 180)))
+    rng = Random(88)
+    for bit in range(1024):
+        raw = bit | rng.randrange(64) << 10
+        for cpu in pair.both:
+            cpu.write(FRAMES+58, "H", raw)
+        sampled = pair.call("discovery_sync_bit", 0x1E23D84, FRAMES, result=True)
+        edge = -224 if bit < 88 else 88 if bit < 400 else 400
+        require(sampled == bit and pair.factory.read(FRAMES+56, "H") == (bit-edge,), "FHS phase")
+
+    for packet in [bytes(18), bytes([255])*18, *(rng.randbytes(18) for _ in range(256))]:
+        for cpu in pair.both:
+            cpu.store(DATA+1, packet)
+            cpu.store(RESULT, b"\xa5"*28)
+        result = pair.call("discovery_read_fhs", 0x1E23DB0, RESULT, DATA+1, result=True)
+        bits = int.from_bytes(packet, "little")
+        address = ((bits >> 34) & 0xffffff).to_bytes(3, "little") + packet[8:11]
+        require(result == RESULT and pair.factory.load(result+4, 6) == address, "FHS address")
+        require(pair.factory.load(result+10, 5) == (bits & ((1 << 34)-1)).to_bytes(5, "little"),
+                "FHS parity")
+        require(pair.factory.read(result, "BBBB") == (bits >> 60 & 3, bits >> 58 & 1,
+                                                       bits >> 112 & 7, 0xa5), "FHS fields")
+        require(pair.factory.read(result+16, "III") == ((bits >> 115 & 0x3ffffff)*2,
+                                                         0xa5a5a5a5, bits >> 88 & 0xffffff),
+                "FHS clock and class")
+    return pair.results()
+
+
+def compare_scan(elf, app):
+    pair = setup(elf, app)
+    pair.call("radio_start_page_scan", 0x1E235FC)
+    scan, = pair.factory.read(PAGE_SCAN, "I")
+    frame, = pair.factory.read(scan+120, "I")
+    for bank, previous, bit in product((0, 1), (0, 87, 88, 399, 400), (0, 87, 100, 101, 102, 624)):
+        for cpu in pair.both:
+            cpu.write(scan+52, "H", previous)
+            cpu.write(scan+112, "I", 42)
+            cpu.write(frame+14, "BB", 1, bank)
+            cpu.write(frame+58, "H", 0xfc00 | bit)
+            cpu.regs[CLOCK] = 119
+        pair.call("discovery_accept_page", 0x1E23E54)
+        delta = bit - 101
+        require(pair.factory.read(scan+58, "h") == (delta,), "Page response phase")
+        require(pair.factory.read(scan+112, "I") == (42 + (delta < 0 and previous >= 88),),
+                "Page clock borrow")
+        require(pair.factory.read(frame+32+bank*2, "H") == (0x4010,), "Page response bank")
+        require(pair.factory.regs[ALARM] == 169, "Page response timeout")
+    return pair.results()

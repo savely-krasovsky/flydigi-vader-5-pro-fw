@@ -56,7 +56,7 @@ void radio_stop_page(bool release_address)
     if (page->frame)
         radio_frame_release(page->frame);
     if (page->complete)
-        page->complete(page->peer.address, -22);
+        page->complete(page->remote.peer.address, -22);
     bt_free(page);
     page = NULL;
 }
@@ -114,8 +114,7 @@ static unsigned listen_for_page(RadioActivity *activity)
     unsigned tx = frame->tx_toggle & 1;
     BT_CONTROL &= ~(1u << 8);
     BT_CONTROL |= 1 << 8;
-    memset(&page_scan->peer, 0, sizeof page_scan->peer);
-    page_scan->private_data = 0;
+    memset(&page_scan->remote, 0, sizeof page_scan->remote);
     setup_scan(frame);
     if (++page_scan->index >= page_scan->count)
         page_scan->index = 0;
@@ -283,9 +282,9 @@ static unsigned send_page(RadioActivity *activity)
     unsigned tx = frame->tx_toggle & 1;
     request->substate = 0;
     request->clock_offset = classic_device.clock_base;
-    radio_set_offset(frame, request->peer.clock_offset);
-    radio_set_address(frame, request->peer.address);
-    radio_set_parity(frame, request->peer.parity);
+    radio_set_offset(frame, request->remote.peer.clock_offset);
+    radio_set_address(frame, request->remote.peer.address);
+    radio_set_parity(frame, request->remote.peer.parity);
     frame->mode = 0;
     frame->window = 80;
     radio_tx_pointer(frame, tx, request->fhs);
@@ -342,9 +341,9 @@ void radio_start_page(uint8_t repetition, uint32_t offset)
     }
     radio_frame_power(frame, radio_config.maximum.page);
     discovery_prepare_fhs(frame, page->fhs);
-    memcpy(page->peer.address, page_request.address, 6);
+    memcpy(page->remote.peer.address, page_request.address, 6);
     memcpy(page->address, hci_info.address, 6);
-    radio_access_parity(page->peer.parity, page_request.address);
+    radio_access_parity(page->remote.peer.parity, page_request.address);
     radio_access_parity(page->parity, hci_info.address);
 
     page->substate = 0;
@@ -353,8 +352,8 @@ void radio_start_page(uint8_t repetition, uint32_t offset)
     /* The repetition counter wraps after 256 trains in mode R2. */
     page->train_limit = train_repetitions[repetition];
     page->clock_offset = classic_device.clock_base;
-    page->repetition = repetition;
-    page->peer.clock_offset = offset & 0x8000 ? (uint16_t)(offset << 1) : 0;
+    page->remote.repetition = repetition;
+    page->remote.peer.clock_offset = offset & 0x8000 ? (uint16_t)(offset << 1) : 0;
     page->frame = frame;
     page->random = 0;
     page->complete = lmp_page_complete;

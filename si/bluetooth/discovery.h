@@ -6,13 +6,21 @@
 typedef struct {
     uint8_t address[6];
     uint8_t parity[5];
-    uint8_t reserved[5];
-    uint32_t clock_offset;
-    union {
-        uint32_t device_class;
-        uint32_t role_clock;
-    };
+    uint32_t clock, clock_offset, device_class;
 } RadioPeer;
+
+/* The same decoded synchronization fields travel with a page request,
+ * a page scan and an inquiry result. Only an inquiry supplies RSSI. */
+typedef struct {
+    uint8_t repetition, extended, lt_address;
+    int8_t rssi;
+    RadioPeer peer;
+} FhsInfo;
+
+_Static_assert(sizeof(FhsInfo) == 28 && offsetof(FhsInfo, peer.address) == 4 &&
+                   offsetof(FhsInfo, peer.clock) == 16 &&
+                   offsetof(FhsInfo, peer.device_class) == 24,
+               "Frequency hop synchronization result");
 
 typedef void (*PageCallback)(const uint8_t *address, int reason);
 
@@ -22,8 +30,7 @@ struct Page {
     uint16_t clock_offset;
     uint32_t timeout, train_clock;
     RadioActivity activity;
-    uint8_t repetition;
-    RadioPeer peer;
+    FhsInfo remote;
     RadioFrame *frame;
     PageCallback complete;
 };
@@ -31,12 +38,11 @@ struct Page {
 struct PageScan {
     uint8_t state, substate, lt_address, backup_address, train, agc, random;
     uint8_t count, index, address[2][6], parity[2][5], fhs[20];
-    uint8_t before_clock[5];
-    uint16_t clock_offset;
+    uint16_t rx_bit, scan_window, clock_offset;
+    int16_t bit_offset;
     uint32_t last_clock;
     RadioActivity activity;
-    RadioPeer peer;
-    uint32_t private_data;
+    FhsInfo remote;
     RadioFrame *frame;
 };
 
@@ -49,12 +55,14 @@ struct InquiryScan {
 };
 
 _Static_assert(sizeof(struct Page) == 116 && offsetof(struct Page, activity) == 52 &&
-                   offsetof(struct Page, peer) == 84 && offsetof(struct Page, frame) == 108 &&
-                   offsetof(struct Page, complete) == 112,
+                   offsetof(struct Page, remote.peer) == 84 &&
+                   offsetof(struct Page, frame) == 108 && offsetof(struct Page, complete) == 112,
                "Outgoing page");
 _Static_assert(sizeof(struct PageScan) == 124 && offsetof(struct PageScan, fhs) == 31 &&
                    offsetof(struct PageScan, activity) == 64 &&
-                   offsetof(struct PageScan, peer.role_clock) == 112 &&
+                   offsetof(struct PageScan, rx_bit) == 52 &&
+                   offsetof(struct PageScan, bit_offset) == 58 &&
+                   offsetof(struct PageScan, remote.peer.clock_offset) == 112 &&
                    offsetof(struct PageScan, frame) == 120,
                "Page scan");
 _Static_assert(sizeof(struct InquiryScan) == 304 && offsetof(struct InquiryScan, eir) == 24 &&
@@ -72,6 +80,10 @@ _Static_assert(sizeof(PageRequest) == 16 && offsetof(PageRequest, timer) == 12, 
 extern const uint8_t general_inquiry_address[6];
 extern const uint8_t general_inquiry_parity[5];
 void discovery_prepare_fhs(RadioFrame *frame, uint8_t *packet);
+unsigned discovery_sync_bit(RadioFrame *frame);
+FhsInfo *discovery_read_fhs(FhsInfo *remote, const uint8_t *packet);
+void discovery_accept_page(void);
+void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, int16_t bit_offset);
 void discovery_alarm(unsigned delay);
 void discovery_cancel_alarm(void);
 extern PageRequest page_request;

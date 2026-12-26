@@ -9,18 +9,18 @@ struct RandomPage {
     uint16_t clock_offset;
     uint32_t timeout;
     RadioActivity activity;
-    uint32_t train;
-    RadioPeer peer;
+    FhsInfo remote;
     RadioFrame *frame;
 };
 
 _Static_assert(sizeof(struct RandomPage) == 120 && offsetof(struct RandomPage, received) == 17 &&
                    offsetof(struct RandomPage, response) == 35 &&
                    offsetof(struct RandomPage, activity) == 60 &&
-                   offsetof(struct RandomPage, peer) == 92 &&
+                   offsetof(struct RandomPage, remote.peer) == 92 &&
                    offsetof(struct RandomPage, frame) == 116,
                "Vendor discovery request");
 
+void radio_stop_random_page(void);
 void radio_random_page(const uint8_t *address, uint32_t timeout_ms);
 
 #endif
