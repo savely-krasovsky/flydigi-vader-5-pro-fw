@@ -48,7 +48,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    bluetooth/activity.o bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
-                   bluetooth/discovery.o bluetooth/bulk.o)
+                   bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/bulk.o)
 # Keep public radio, timer, buffer, scheduler and USB APIs available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u classic_request_sleep \
        -u receive_limit -u receive_capacity \
