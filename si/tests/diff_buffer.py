@@ -51,3 +51,45 @@ def compare(elf, app):
             maximum = pair.call("buffer_largest", 0x1E2AF84, pool, result=True)
             require(maximum == (POOL + shift + capacity - pool - 72) & ~3, "Lost buffers")
     return pair.results()
+
+
+def compare_bulk(elf, app):
+    from kernel import SCHEDULER_WINDOWS, seed_scheduler
+
+    pair = KernelPair(elf, app, ((0xA95C, 15360), (0x114C4, 88), (0x18000, 8),
+                                  *SCHEDULER_WINDOWS))
+    rng = random.Random(0x1E1F90C)
+    data = rng.randbytes(15360)
+    for machine in pair.both:
+        seed_scheduler(machine)
+        machine.store(0xA95C, data)
+        machine.write(0x18000, "II", 0x18000, 0x18000)
+    pair.call("bulk_start", 0x1E1F90C)
+    for kind, alloc, release in (("bt", 0x1E1C952, 0x1E1E05C), ("lmp", 0x1E1CD82, 0x1E1CD08)):
+        for size in (0, 1, 10, 28, 272, 4096, 16384):
+            data = pair.call(kind+"_malloc", alloc, size, result=True, budget=20000)
+            pair.call(kind+"_free", release, data)
+    for _ in range(12):
+        tx = [pair.call("transmit_alloc", 0x1E1CB4C, length, result=True)
+              for length in (0, 17, 33, 200, 380, 1024)]
+        pair.call("transmit_shrink", 0x1E1F906, tx[-1], 9)
+        rng.shuffle(tx)
+        for ptr in tx:
+            pair.call("transmit_release", 0x1E1CC3C, ptr)
+    for left, right in ((1, 5), (25, 33), (50, 100), (0, 0)):
+        pair.call("receive_limit", 0x1E1F346, 0, left)
+        pair.call("receive_limit", 0x1E1F346, 1, right)
+        packets = []
+        for i in range(32):
+            size = rng.choice((1, 32, 64, 80, 160, 256, 512, 1024))
+            pair.call("receive_available", 0x1E1F6D0, i % 2, size, result=True)
+            ptr = pair.call("receive_alloc", 0x1E1DE40, i % 2, size, result=True)
+            if ptr:
+                packets.append(ptr)
+                pair.call("receive_enqueue", 0x1E1DEA6, 0x18000, ptr)
+        for machine in pair.both:
+            machine.write(0x18000, "II", 0x18000, 0x18000)
+        rng.shuffle(packets)
+        for ptr in packets:
+            pair.call("receive_release", 0x1E1DE0A, ptr)
+    return pair.results()
