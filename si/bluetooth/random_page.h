@@ -19,6 +19,7 @@ struct RandomPage {
 _Static_assert(sizeof(struct RandomPage) == 120 && offsetof(struct RandomPage, attempts) == 4 &&
                    offsetof(struct RandomPage, received) == 17 &&
                    offsetof(struct RandomPage, response) == 35 &&
+                   offsetof(struct RandomPage, timeout) == 56 &&
                    offsetof(struct RandomPage, activity) == 60 &&
                    offsetof(struct RandomPage, remote.peer) == 92 &&
                    offsetof(struct RandomPage, remote.peer.parity) == 98 &&

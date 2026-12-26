@@ -169,8 +169,13 @@ void random_page_timeout(void)
             accept_response(random_page);
             break;
     }
-    if (random_page && random_page->timeout &&
-        classic_clock_ahead(classic_clock(), random_page->timeout)) {
+    /* Keep the request sampled before the clock latch. The deadline
+     * itself can change while the hardware supplies the current time. */
+    struct RandomPage *pending = random_page;
+    if (!pending || !pending->timeout)
+        return;
+    uint32_t now = classic_clock();
+    if (classic_clock_ahead(now, pending->timeout)) {
         radio_stop_random_page();
         /* The firmware computes the event address from the global
          * after cancellation has cleared it. Keep that bus address. */
