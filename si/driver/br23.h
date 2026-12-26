@@ -111,6 +111,8 @@ _Static_assert(offsetof(AesRegisters, nonce) == 28 && offsetof(AesRegisters, tag
 #define RANDOM_NUMBER    (*(volatile const uint32_t *)0x1e3b00)
 #define AES              ((AesRegisters *)0x1e4300)
 #define LE_CONTROL       (*(volatile uint32_t *)0x1c8000)
+#define LE_SLOT_PHASE    (*(volatile const uint32_t *)0x1c800c)
+#define LE_RX_DELAY      (*(volatile const uint32_t *)0x1c8014)
 #define LE_PORT          ((LeRegisters *)0x1c801c)
 #define FLASH_WINDOW     ((FlashWindow *)0x1f0300)
 #define CACHE_CONTROL    (*(volatile uint32_t *)0x101000)

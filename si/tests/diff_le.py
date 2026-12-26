@@ -19,7 +19,7 @@ POWER = 0x11520
 class LePort(Stacks):
     def __init__(self, **options):
         super().__init__(**options)
-        self.regs.update(dict.fromkeys((-28, 0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40,
+        self.regs.update(dict.fromkeys((-28, -16, -8, 0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40,
                                       44, 48, 52, PHASE, WAKE), 0))
         self.regs.update(dict.fromkeys(range(IRQ_CONTROL, IRQ_CONTROL+32, 4), 0))
         self.anchors = {}
@@ -39,7 +39,7 @@ class LePort(Stacks):
                 flags = value >> (4 * slot)
                 self.cpu.irq_config(2 * (address - IRQ_CONTROL) + slot, flags & 1, flags >> 1 & 7)
         reg = address - PORT
-        if reg not in (-28, PHASE, WAKE) and not 0 <= reg <= 52:
+        if reg not in (-28, -16, -8, PHASE, WAKE) and not 0 <= reg <= 52:
             return super().mmio(address, width, write, value)
         require(reg in self.regs and width == 4, f"LE access {address:#x}")
         if write:

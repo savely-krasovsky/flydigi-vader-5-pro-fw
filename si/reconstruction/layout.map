@@ -494,6 +494,7 @@
 0x1e188c2   0x1e188ce   .text.le_hold                         exact
 0x1e188ce   0x1e188f8   .text.le_latency_disable              open
 0x1e188f8   0x1e18916   .text.le_clock                        exact
+0x1e18916   0x1e18cae   .text.le_event_irq                    open
 0x1e18cae   0x1e18cc8   .text.le_rx_alloc                     open
 0x1e18cc8   0x1e18d0c   .text.le_rx_refill                    open
 0x1e18d0c   0x1e18d4e   .text.le_peer_address                 open

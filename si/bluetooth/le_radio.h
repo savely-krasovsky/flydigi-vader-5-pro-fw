@@ -85,7 +85,7 @@ typedef struct {
     volatile unsigned tx_lock;
     uint32_t tx_pending;
     uint8_t block_data, block_control;
-    uint16_t consecutive;
+    uint8_t consecutive, before_rx_history;
     uint16_t rx_history[10], rx_adjust;
     uint8_t adv_length, adv_data[31], scan_length, scan_response[31];
     uint8_t flush, priority;
@@ -122,6 +122,7 @@ _Static_assert(sizeof(LeRadio) == 596 && offsetof(LeRadio, state) == 338 &&
                    offsetof(LeRadio, hold) == 346 && offsetof(LeRadio, tx) == 384 &&
                    offsetof(LeRadio, control) == 400 && offsetof(LeRadio, data) == 408 &&
                    offsetof(LeRadio, context) == 472 && offsetof(LeRadio, tx_limit) == 490 &&
+                   offsetof(LeRadio, consecutive) == 502 && offsetof(LeRadio, priority) == 591 &&
                    offsetof(LeRadio, in_use) == 592,
                "LE radio state");
 
