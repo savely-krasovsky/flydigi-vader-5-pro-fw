@@ -20,5 +20,6 @@ void le_refresh_complete(LeLink *link, const struct LeReceive *packet, LeResult 
 void le_disconnect_complete(unsigned handle, uint8_t reason);
 void le_disconnected(LeLink *link, uint8_t reason);
 void le_connection_failed(LeLink *link);
+void le_connection_complete(LeLink *link, uint8_t status);
 
 #endif

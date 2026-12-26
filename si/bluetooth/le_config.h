@@ -56,5 +56,15 @@ _Static_assert(sizeof(LeInfo) == 168 && offsetof(LeInfo, features) == 34 &&
 extern LeInfo le_info;
 extern uint8_t le_accept_count;
 void le_accept_init(void);
+void le_accept_add(const uint8_t *parameters);
+int le_accept_remove(const uint8_t *parameters);
+int le_read_channels(uint8_t channels[5], const uint8_t *parameters);
+
+typedef struct {
+    uint16_t octets, time, max_octets, max_time;
+} LeDefaultLength;
+
+extern LeDefaultLength le_default_length;
+void le_write_default_length(const uint8_t *parameters);
 
 #endif
