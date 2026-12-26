@@ -1,6 +1,7 @@
 """Active Classic discovery, duplicate requests and both inquiry result formats."""
 
 from diff_classic_clock import CLOCK
+from diff_classic_sleep import CLEAR
 from diff_discovery import ALARM, CURRENT, DATA, PEER, RX_EIR, event, setup
 from diff_exchange import ALLOCATED, EXCHANGE
 from machine import require
@@ -54,4 +55,37 @@ def compare(elf, app):
         require(pair.factory.read(ALLOCATED, "B") == (0,), "Inquiry frame released")
         for cpu in pair.both:
             cpu.reads.clear()
+    replace_inquiry(pair)
     return pair.results()
+
+
+def replace_inquiry(pair):
+    # Cancelling the alarm can overlap an owner change. Only the old
+    # activity is queued, while the replacement owns the response buffer.
+    pair.call("radio_start_inquiry", 0x1E26A8A, DATA, 1280, 1)
+    initial, = pair.factory.read(INQUIRY, "I")
+    replacement = pair.call("bt_malloc", 0x1E1C952, 416, result=True)
+    response = pair.call("bt_malloc", 0x1E1C952, 48, result=True)
+    switched = []
+    for cpu in pair.both:
+        cpu.store(replacement, cpu.load(initial, 416))
+        for entry in (replacement+352, replacement+368):
+            cpu.write(entry, "II", entry, entry)
+        cpu.write(replacement+404, "I", response)
+        cpu.reads[CLOCK] = list(range(1000, 1010))
+
+        def switch(address, width, write, value, cpu=cpu):
+            if address == CLEAR and not write and cpu.read(INQUIRY, "I") == (initial,):
+                switched.append(cpu)
+                cpu.write(INQUIRY, "I", replacement)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    pair.call("radio_stop_inquiry", 0x1E23FB4, budget=50000)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+    require(len(switched) == 2, "Inquiry owner changed in both runs")
+    require(pair.factory.read(INQUIRY, "I") == (0,), "Inquiry stopped")
+    require(pair.factory.read(CURRENT, "I") != (initial+336,), "Original activity removed")
+    require(pair.factory.read(ALLOCATED, "B") == (0,), "Inquiry frame released")
+    pair.call("bt_free", 0x1E1E05C, initial)

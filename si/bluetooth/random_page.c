@@ -13,7 +13,6 @@
 #include "bluetooth/radio_test.h"
 #include "bluetooth/transport.h"
 #include "driver/br23.h"
-#include "system/interrupt.h"
 #include <string.h>
 
 enum { SEARCH_PENDING = 1, SEARCH_ACTIVE = 2, SEARCH_PAUSED = 3 };
@@ -122,25 +121,6 @@ void radio_random_page(const uint8_t *address, uint32_t timeout_ms)
     random_page->activity.profile = 1;
     radio_idle_disable();
     activity_add(&random_page->activity);
-}
-
-void radio_stop_random_page(void)
-{
-    interrupt_lock();
-    if (random_page) {
-        radio_release_address(random_page->lt_address);
-        BT_TEST_PATTERN &= ~4u;
-        BT_CONTROL &= ~(1u << 19);
-        BT_CONTROL &= ~(1u << 16);
-        activity_remove(&random_page->activity);
-        radio_idle_enable();
-        baseband.state &= ~0x80u;
-        if (random_page->frame)
-            radio_frame_release(random_page->frame);
-        bt_free(random_page);
-        random_page = NULL;
-    }
-    interrupt_unlock();
 }
 
 enum {

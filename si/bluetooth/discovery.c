@@ -43,12 +43,6 @@ enum {
     PAGE_DURATION = 18,
 };
 
-void discovery_cancel_alarm(void)
-{
-    BT_INTERRUPT_CLEAR |= BT_DISCOVERY_ALARM;
-    BT_INTERRUPT_MASK &= ~BT_DISCOVERY_ALARM;
-}
-
 /* The BR23 controller keeps link_agc_reset and page_scan_resume
  * in classic_rf_code. The page callback calls the gain step directly. */
 #define DISCOVERY_CODE __attribute__((section(".text.classic_rf_code.discovery")))
