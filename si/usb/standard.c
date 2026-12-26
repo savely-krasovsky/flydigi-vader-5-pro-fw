@@ -34,7 +34,11 @@ static void set_configuration(void)
 {
     usb_write_power(usb_read_power() | 1);
     controller.link_state = 1;
-    controller.flags |= USB_HOST | USB_ENUMERATED | USB_ADDRESS_SET | USB_DATA_READY;
+    volatile uint32_t *flags = &controller.flags;
+    *flags |= USB_HOST;
+    *flags |= USB_ENUMERATED;
+    *flags |= USB_ADDRESS_SET;
+    *flags |= USB_DATA_READY;
     controller.usb_phase = 0;
     usb_open_endpoint(USB_IN | 1, USB_INTERRUPT, false, usb_bulk.tx);
     if (controller.mode == MODE_USB_COMPOSITE)
@@ -109,8 +113,9 @@ unsigned usb_standard(UsbDevice *device, UsbRequest *request)
                 }
             } else if (request->value == ((USB_DESC_STRING << 8) | 4))
                 controller.report_flags |= SECURITY_STRING;
-            else if ((request->value & ~1u) == ((USB_DESC_STRING << 8) | 8) &&
-                     device->state != USB_DEFAULT) {
+            /* Mode detection can yield while EP0 receives another request. */
+            if ((request->value & ~1u) == ((USB_DESC_STRING << 8) | 8) &&
+                device->state != USB_DEFAULT) {
                 usb_stage(device, request, &wireless_name, sizeof wireless_name);
                 return 1;
             }

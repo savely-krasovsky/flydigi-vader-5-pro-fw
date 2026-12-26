@@ -97,6 +97,7 @@ def compare(elf, app):
 def compare_standard(elf, app):
     from diff_endpoint import STATE
 
+    replacement = None
     pair = UsbCallbacks(elf, app, ((CONTROLLER, 6712), (STATE, 512)), Endpoint)
     for cpu in pair.both:
         cpu.write(DEVICE+4, "I", WORK)
@@ -105,6 +106,8 @@ def compare_standard(elf, app):
                            ("bluetooth_disconnect", 0x1E01D38)):
             def observe(arg, *_, c=cpu, name=symbol):
                 c.events.append((name, arg if name == "task_delay" else None))
+                if name == "task_delay" and replacement is not None:
+                    c.write(REQUEST+2, "HHH", replacement, 0, 40)
             cpu.hook(cpu.symbols.get(symbol, pc), observe)
     for power in (0, 1, 64, 255):
         pair.call("usb_write_power", 0x1E0192C, power)
@@ -129,6 +132,22 @@ def compare_standard(elf, app):
         expected = ([("bluetooth_disconnect", None)] if connected else []) + [
             ("task_delay", 1), ("p33_reset", None)]
         require(pair.factory.events == (expected if reset else []), "USB mode detection")
+
+    # The mode detection delay can yield to another EP0 SETUP. The string
+    # selector and transfer length come from the shared request after it resumes.
+    for length, state, replacement in product((8, 64), (2, 3, 4), (0x307, 0x308, 0x309, 0x30a)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+92, "B", 10)
+            cpu.write(CONTROLLER+340, "B", 1)
+            cpu.write(CONTROLLER+440, "B", 0)
+            cpu.store(WORK, bytes(40))
+        handled = request(0x80, 6, 0x100, length=length, state=state)
+        expected = state != 2 and replacement in (0x308, 0x309)
+        require(handled == expected, "String selection after mode detection")
+        if expected:
+            descriptor = b"\x28\x03" + "Wireless Controller".encode("utf-16le")
+            require(pair.factory.load(WORK, 40) == descriptor, "String transfer after mode detection")
+    replacement = None
 
     for state, value, length in product((2, 3, 4), (0, 0x304, 0x307, 0x308, 0x309, 0x30a),
                                         (0, 1, 16, 40, 255)):
