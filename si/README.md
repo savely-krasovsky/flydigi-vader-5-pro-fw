@@ -529,12 +529,14 @@ six release orders for three neighbouring blocks, with the first split
 leaving eight, four or zero bytes before a page boundary. A second trace
 checks which pages remain mapped as four blocks merge in stages.
 
-The [memory failure handlers](system/fault.c) distinguish an invalid page
-layout, mapping and release failures, allocation failures and stack guard
-violations. The [fault tests](tests/diff_memory.py) check which handler ran
+The [reset hooks](system/fault.c) distinguish failures in the MMU, heap,
+stack, buffer pool and wake pin controller. The [fault tests](tests/diff_memory.py) check which handler ran
 and compare all P33 writes through the first reset request. They enter the
-layout and guard hooks directly. The other cases exercise page exhaustion,
-a duplicate mapping, inconsistent page ownership or stack exhaustion.
+layout and stack guard hooks directly. Other cases exercise page exhaustion,
+a duplicate mapping, inconsistent page ownership and stack exhaustion. The
+remaining tests invalidate each of the four pool and allocation guards in
+turn, then check the first invalid pin of each short GPIO port and unused
+wake codes.
 
 The [BR23 diagnostics](system/trace.h) read the PI32v2 return register
 even with the log sink disabled. The memory and timer objects in

@@ -151,7 +151,7 @@ def compare_heap(elf, app):
 def compare_faults(elf, app):
     """Stop each CPU on the first reset write, before it could fall through."""
     from collections import Counter
-    from memory import STACKS, VALID, Stacks
+    from memory import STACKS, Stacks
     from p33 import WRITE
 
     class Reset(Exception):
@@ -175,13 +175,15 @@ def compare_faults(elf, app):
         ("stack_allocate", 0x1E2E54A, (481 * PAGE,), "allocation_fault", 0x1E299CE),
         ("stack_fault", 0x1E29A16, (), "stack_fault", 0x1E29A16),
     )
-    for name, address, args, fault, entry in cases:
-        pair = MemoryPair(elf, app, ((STACKS, 204),), Faults)
+
+    def start(*windows):
+        pair = MemoryPair(elf, app, ((STACKS, 204), *windows), Faults)
         for cpu in pair.both:
             cpu.start_stacks()
-            if args == (BASE, PAGE):
-                # A valid translation to a page still in the free bitmap.
-                cpu.write(TABLE, "H", VALID | 0x5E0)
+        return pair
+
+    def check(pair, name, address, args, fault, entry):
+        for cpu in pair.both:
             cpu.tracing = True
             cpu.visited.clear()
             try:
@@ -194,4 +196,29 @@ def compare_faults(elf, app):
         require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "P33 reset sequence")
         counts.update(pair.counts)
         reached.update(pair.factory.coverage())
+
+    for name, address, args, fault, entry in cases:
+        pair = start()
+        if args == (BASE, PAGE):
+            # A valid translation to a page still in the free bitmap.
+            for cpu in pair.both:
+                cpu.write(TABLE, "H", VALID | 0x5E0)
+        check(pair, name, address, args, fault, entry)
+
+    # Check each end of both the pool and its live allocation.
+    for header, offset in (("pool", 0), ("pool", 40), ("buffer", -28), ("buffer", -8)):
+        pair = start((0xB55C, 256))
+        pool = pair.call("buffer_init", 0x1E2AFD6, 0xB55C, 256, result=True)
+        data = pair.call("buffer_alloc", 0x1E2AC18, pool, 32, result=True)
+        require(data, "Missing allocation for guard check")
+        for cpu in pair.both:
+            cpu.write((pool if header == "pool" else data) + offset, "I", 0)
+        check(pair, "buffer_check", 0x1E2AD0C, (data,), "buffer_fault", 0x1E2AD08)
+
+    # One past each short port, then unassigned RTC and auxiliary codes.
+    for pin in (28, 40, 53, 56, 60, 65, 255):
+        pair = start((0x72DC, 32))
+        for cpu in pair.both:
+            cpu.write(0x18000, "4B", 1, 1, 2, pin)
+        check(pair, "wake_pin_configure", 0x1E0AF44, (2, 0x18000), "wake_pin_fault", 0x1E0AECC)
     return counts, reached
