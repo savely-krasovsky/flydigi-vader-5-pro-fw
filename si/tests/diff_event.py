@@ -3,12 +3,16 @@
 from collections import deque
 from struct import pack
 
-from diff_tasks import NAME, boot
+from diff_memory import MemoryPair
+from diff_tasks import NAME, TASK_WINDOWS, boot
 from events import CURRENT, DISPATCHER
-from machine import require
+from kernel import RUNNING
+from machine import RETURN, require
+from storage import CRC_LOCK, Storage
 
 READY = NAME+56
 EVENT = NAME+144
+CALLBACK = 0x1DF1000
 
 
 def setup(elf, app):
@@ -72,4 +76,89 @@ def compare_keys(elf, app):
             msg = pack("<B7xBBB9x", 1, 0, action, key)
             post(pair, msg)
             read(pair, queue, b"" if skip and (enabled or active) else msg)
+    return pair.results()
+
+
+class EventPort(Storage):
+    def __init__(self, **options):
+        super().__init__(seed=False, **options)
+        self.start_stacks()
+        self.delivery = []
+        for i in range(3):
+            self.hook(CALLBACK+2*i, lambda event, arg, *_, slot=i: self.handle(event, arg, slot))
+
+    def handle(self, event, argument, slot):
+        require((event, argument) == (CURRENT, 0), "Event callback ABI")
+        kind, = self.read(event, "B")
+        require(self.read(DISPATCHER+4, "B") == (int(kind == 1),), "Key dispatch guard")
+        self.delivery.append((kind, slot))
+        if kind == 1 and slot == 0:
+            self.write(event+1, "B", 1)
+
+    def run_listener(self, task):
+        # Stop the dispatcher at its wait. Give the owner its own stack,
+        # dispatch the real mailbox callback and leave a marker to end task_wait.
+        cpu = self.cpu
+        saved = cpu.r[:]
+        special = {name: cpu.get_reg(name) for name in ("sp", "rets", "psr")}
+        pc = cpu.pc
+        stack = self.call_stack
+        self.call_stack = 0x18D00
+        current, = self.read(RUNNING, "I")
+        self.write(RUNNING, "I", task)
+        self.call(self.symbols.get("task_post", 0x259E), NAME, 0x400001, 0, 0)
+        self.call(self.symbols.get("task_wait", 0x2646), NAME+40, budget=30000)
+        require(self.read(NAME+40, "I") == (0x400001,), "Mailbox marker")
+        self.write(RUNNING, "I", current)
+        self.call_stack = stack
+        for index, value in enumerate(saved):
+            cpu.set_reg(index, value)
+        for name, value in special.items():
+            cpu.set_reg(name, value)
+        cpu.pc = pc
+
+    def dispatch(self, task):
+        wait = self.symbols.get("semaphore_wait", 0x2442)
+        stops = wait, wait+0x2000000
+        for pc in stops:
+            self.cpu.add_breakpoint(pc)
+        self.cpu.set_reg("sp", self.call_stack)
+        self.cpu.set_reg("rets", RETURN)
+        self.cpu.pc = self.symbols.get("event_task", 0x1E2A274)
+        for _ in range(9):
+            self.resume(self.cpu.pc, 60000, stops)
+            semaphore, ticks = self.cpu.r[:2]
+            if not ticks:
+                require(self.read(DISPATCHER+20, "I") == (semaphore,), "Waiting for new events")
+                return
+            require(ticks == 4000, "Callback timeout")
+            self.run_listener(task)
+            require(self.read(semaphore+56, "I") == (1,), "Mailbox posted completion")
+        raise AssertionError("Event task did not drain the ring")
+
+
+def compare_service(elf, app):
+    pair = MemoryPair(elf, app, (*TASK_WINDOWS, (DISPATCHER, 36), (CURRENT, 20),
+                                 (NAME, 256), (CRC_LOCK, 80)), EventPort)
+    pair.call("mailbox_init", 0x279C)
+    for cpu in pair.both:
+        cpu.write(NAME, "12s", b"app_core")
+    pair.call("task_launch", 0x1E29986, 0x1DF0000, NAME, budget=40000)
+    owner = pair.call("task_find", 0x14EA, NAME, result=True)
+    post(pair, pack("<B3xIIII", 4, 0x43484700, 3, 4, 0))
+    pair.call("event_start", 0x1E2A0E8, result=True, budget=30000)
+    pair.call("event_start", 0x1E2A0E8, result=True)
+    for cpu in pair.both:
+        cpu.write(RUNNING, "I", owner)
+    for index, priority in enumerate((2, 7, 2)):
+        pair.call("event_register", 0x1E2A152, priority, CALLBACK+2*index, budget=30000)
+    post(pair, pack("<B7xBBB9x", 1, 0, 0, 7))
+    post(pair, pack("<B3xIIII", 16, 0x43545200, 1, 0, 0))
+    dispatcher = pair.call("task_find", 0x14EA, 0x1E163EA, result=True)
+    for cpu in pair.both:
+        cpu.write(RUNNING, "I", dispatcher)
+        cpu.dispatch(owner)
+        require(cpu.delivery == [(4, 1), (4, 0), (4, 2), (1, 1), (1, 0),
+                                 (16, 1), (16, 0), (16, 2)], "Priority, registration order and consumption")
+    pair.check("System event dispatch")
     return pair.results()

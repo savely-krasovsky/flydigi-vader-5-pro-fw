@@ -4,6 +4,7 @@
 #include "system/task.h"
 
 extern const char core_name[];
+extern const char event_name[];
 extern const char controller_name[];
 extern const char stack_name[];
 extern const char timer_name[];
