@@ -60,4 +60,37 @@ def compare(elf, app):
                 "Stick calibration validation")
         require(a.read(CONTROLLER+92, "B") == (selected if selected in (15, 18, 19, 20) else 18,),
                 "Restored mode")
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("task_delay", 0x1908),
+                 lambda ticks, *_, cpu=cpu: cpu.events.append(("delay", ticks)))
+    for mode, alternate, dirty, connected in itertools.product(
+            (0, 14, 15, 16, 17, 18, 19, 20, 21, 255), (0, 1, 255), (0, 1, 255), (0, 1)):
+        state = bytearray(rng.randbytes(6000))
+        state[41], state[92], state[99], state[324] = alternate, mode, connected, dirty
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, state)
+            cpu.records.update(records)
+        pair.call("profiles_save", 0x1E0AC98)
+        a, b = pair.both
+        require(a.events == b.events and a.records == b.records, "Profile write sequence")
+        if not dirty:
+            require(not a.events, "Clean profiles")
+            continue
+        slot = {19: 0, 18: 1, 15: 3 if alternate else 2}.get(mode)
+        keys = [126, 116, 120] + ([119] if slot is not None else [])
+        require([e[1] for e in a.events[:-1]] == keys and a.events[-1] == ("delay", 1),
+                "Profile writes before task delay")
+        peer = state[772:788] + state[626:632]
+        require(a.records[116] == peer and a.records[120] == bytes([0x53, mode, state[42], alternate]),
+                "Selected profile")
+        if slot is not None:
+            require(a.records[119][22*slot:22*slot+22] == peer, "Classic slot update")
+        require(a.read(CONTROLLER+44, "B") == (30 if mode == 20 and not connected else state[44],),
+                "Flashplay countdown")
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6000))
+            cpu.restore()
+        pair.check("profiles_round_trip")
+        require(a.load(CONTROLLER+772, 16) + a.load(CONTROLLER+626, 6) == peer, "Peer round trip")
     return pair.results()

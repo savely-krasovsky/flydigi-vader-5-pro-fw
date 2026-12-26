@@ -43,7 +43,7 @@ typedef struct {
     uint8_t startup_option;
     Rumble rumble;
     uint8_t alternate_peer, peer_option, profile_mask;
-    uint8_t before_variant[2];
+    uint8_t peer_delay, before_variant;
     uint8_t wake_variant;
     uint8_t report_enabled, mode_hold, report_delay, indicator_mask;
     uint8_t indicator_time, charge_samples, charge_level;
@@ -357,6 +357,7 @@ _Static_assert(offsetof(Controller, radio_idle_until) == 416 &&
                    offsetof(Controller, radio_idle) == 1188,
                "Classic idle activity");
 _Static_assert(offsetof(Controller, alternate_peer) == 41 &&
+                   offsetof(Controller, peer_delay) == 44 &&
                    offsetof(Controller, profile_mask) == 43 &&
                    offsetof(Controller, indicator_mask) == 50 &&
                    offsetof(Controller, saved_options) == 156,

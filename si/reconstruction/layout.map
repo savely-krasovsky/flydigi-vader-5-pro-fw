@@ -286,6 +286,7 @@
 0x1e0a588   0x1e0a59c   .text.clamp_channel                   open
 0x1e0a59c   0x1e0a76e   .text.render_tick                     open
 0x1e0a76e   0x1e0ac98   .text.user_task                       open
+0x1e0ac98   0x1e0ada2   .text.profiles_save                   open
 0x1e0ae3a   0x1e0ae3e   .text.power_reset                     open
 0x1e0ae3e   0x1e0aecc   .text.regulator_select                open
 0x1e0aed0   0x1e0aedc   .text.falling_edge                    exact
