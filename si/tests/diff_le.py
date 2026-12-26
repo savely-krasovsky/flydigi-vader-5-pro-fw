@@ -572,3 +572,43 @@ def compare_commands(elf, app):
     require(execute(0x23, b"") == [(4, bytes.fromhex("0e 08 01 23 20 00 fb00 4808"))],
             "Suggested length readback")
     return pair.results()
+
+
+def compare_timing(elf, app):
+    rng = random.Random(0x1E19754)
+    pair = LePair(elf, app, ((EXCHANGE, 1272), (PAYLOAD, 64), (0x493C, 1028)), LePort)
+    for i in range(2):
+        slot, radio = SLOTS+i*28, RADIOS+i*596
+        initial = rng.randbytes(596)
+        for cpu in pair.both:
+            cpu.write(slot, "I", radio)
+            cpu.store(radio, initial)
+        for channels in (0, (1 << 37)-1, (1 << 40)-1, *(1 << n for n in range(37)),
+                         *(rng.getrandbits(40) for _ in range(64))):
+            for cpu in pair.both:
+                cpu.store(PAYLOAD, channels.to_bytes(5, "little"))
+            pair.call("le_set_channels", 0x1E19754, radio, PAYLOAD)
+            enabled = (channels & ((1 << 37)-1)).bit_count()
+            require(pair.factory.read(radio+50, "H")[0] >> 5 == enabled, "Channel table size")
+        for policy in (0, 1, 2, 3, 4, 255):
+            for cpu in pair.both:
+                cpu.write(radio+60, "H", 0xFFFF)
+            pair.call("le_set_filter", 0x1E1A2E8, radio, policy)
+        for mask in range(8):
+            pair.call("le_set_adv_channels", 0x1E1A324, slot, mask)
+        for duration in (0, 1, 624, 625, 626, 65535, 0x123456, 0xFFFFFFFF):
+            pair.call("le_set_window", 0x1E19740, radio, 50, duration)
+            pair.call("le_set_widening", 0x1E19822, radio, duration)
+            pair.call("le_set_interval", 0x1E19848, slot, duration)
+            pair.call("le_set_instant", 0x1E19722, slot, duration)
+        for mode in range(8):
+            pair.call("le_set_mode", 0x1E197FE, slot, mode, mode & 1, mode * 27)
+        for offset in (-32768, -200, -1, 0, 1, 200, 32767):
+            for cpu in pair.both:
+                cpu.write(0x493C+16, "h", offset)
+            pair.call("le_update_compensation", 0x1E1A09C, slot)
+        for bank in (0, 1, 2):
+            pair.call("le_prepare_rx", 0x1E1A380, radio, RX_POOL+48+bank*300, bank)
+        pair.call("le_clear_timeout", 0x1E19840, slot)
+        pair.call("le_adv_timeout", 0x1E1A31A, slot)
+    return pair.results()
