@@ -28,15 +28,22 @@ def compare(elf, app):
         pair.call("axis_clamp", 0x1E079B8, x & 0xffffffff, result=True)
     for x, y in product((-32768, -8191, 0, 255, 32767), repeat=2):
         pair.call("axis_magnitude", 0x1E07964, x & 0xffffffff, y & 0xffffffff, result=True)
-    for value in range(-1, 182):
+    for value in (-32768, *range(-1, 182), 255, 256, 1023, 32767):
         for cpu in pair.both:
-            cpu.write(INPUT, "hh", 2-value, value+1)
+            cpu.write(INPUT, "hh", min(32767, 2-value), min(32767, value+1))
         pair.call("axis_curve", 0x1E07C70, INPUT, INPUT+2, value & 0xffffffff)
     for ticks, value in product((*range(-1, 7), 255), (-1, 0, 1, 2, 3, 16, 17, 48, 49, 127, 128)):
         for cpu in pair.both:
             cpu.write(INPUT, "bb", -128, 127)
         pair.call("axis_limit", 0x1E07CAC, ticks & 0xffffffff, value & 0xffffffff,
                   INPUT, INPUT+1, result=True)
+    for ticks, value in product((1, 2, 3, 4), (127, 255, 32767)):
+        for cpu in pair.both:
+            cpu.write(INPUT, "b", -128)
+        pair.call("axis_limit", 0x1E07CAC, ticks, value, INPUT, INPUT, result=True)
+        limit = (0, 2, 16, 48, 127)[ticks]
+        require(pair.factory.read(INPUT, "b") == (-(128*limit//value),),
+                "Aliased coordinates are scaled once")
     for x, y in product((-32768, -1, 0, 1, 8187, 8188, 8189, 32767), repeat=2):
         index = rng.randrange(6)
         for cpu in pair.both:

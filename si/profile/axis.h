@@ -7,10 +7,10 @@
 enum { AXIS_UP, AXIS_RIGHT, AXIS_DOWN, AXIS_LEFT };
 
 int16_t axis_magnitude(int16_t x, int16_t y);
-int8_t axis_clamp(int value);
+int8_t axis_clamp(int16_t value);
 int8_t axis_normalize(unsigned index);
 unsigned axis_direction(int8_t x, int8_t y);
-void axis_curve(int16_t *x, int16_t *y, int magnitude);
-bool axis_limit(int ticks, int magnitude, int8_t *x, int8_t *y);
+void axis_curve(int16_t *x, int16_t *y, int16_t magnitude);
+bool axis_limit(int ticks, int16_t magnitude, int8_t *x, int8_t *y);
 
 #endif
