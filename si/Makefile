@@ -32,7 +32,7 @@ HEADERS := $(sort $(wildcard $(addsuffix /*.h,$(DIRS))))
 OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(SDK_REPLACED),$(SOURCES))) $(OUT)/system/switch.o
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
-MODULES := bluetooth/lmp_encryption_timer bluetooth/lmp_name bluetooth/lmp_role_result bluetooth/scan_retry bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_watchdog bluetooth/le_window \
+MODULES := bluetooth/hid_input bluetooth/lmp_encryption_timer bluetooth/lmp_name bluetooth/lmp_role_result bluetooth/scan_retry bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_watchdog bluetooth/le_window \
            lighting/animation storage/vm_write system/task_config usb/controller
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 # Load the R3 archive members before assigning the mask ROM aliases.
