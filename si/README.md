@@ -227,8 +227,9 @@ write entry points program the header normally. Only the second uses DMA
 for the body.
 
 The coupled ARM and SI test sends model 130 and requests Switch pairing.
-Both records reach the NOR model through the SPI interrupt, record router,
-VM and flash driver. The differential test also changes the model, issues
+Both records reach synthetic NOR through the SPI1 interrupt, record router,
+VM, flash driver and SPI0 registers. No record, page programming or erase
+routine is intercepted on this path. The differential test also changes the model, issues
 pairing requests for both wireless modes and reads back keys 21 and 121
 from fresh instances initialized with only the retained NOR banks.
 
