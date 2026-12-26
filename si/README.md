@@ -95,6 +95,14 @@ to a task. They cover time slicing, a blocking wait with both timeout and
 post, and priority inheritance. The LED startup delay is still modelled
 separately.
 
+The [idle tests](tests/diff_idle.py) start the scheduler, enter the first
+configured task, delete it and check reclamation by the idle thread. The
+CPU executes its idle instruction and services the watchdog on wakeup.
+The tick suspend and resume callbacks use a 100 Hz clock. The original
+resume path multiplies the entire sleep duration by the clock rate with
+32-bit wraparound. An indefinite sleep reuses the last cycle adjustment.
+The tests check these effects against MMIO writes and all three counters.
+
 The [MMU driver](driver/mmu.c) manages 941 physical pages in two RAM
 extents. The comparison covers the startup phase that initializes the
 table, a complete allocation and release, and moves between virtual

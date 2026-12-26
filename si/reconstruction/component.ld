@@ -4,6 +4,7 @@ INCLUDE reconstruction/imports.ld
 ENTRY(command_receive)
 SECTIONS
 {
+    .data.idle_name 0x28de : { *(.data.idle_name) }
     .data.main_version 0x2964 : { *(.data.main_version) }
     .data.jiffies 0x2968 : { *(.data.jiffies) }
     .data.board 0x299c : { *(.data.board) }

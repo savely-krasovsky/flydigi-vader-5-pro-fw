@@ -22,3 +22,6 @@ __irq_stack_top = 0x69b0;
 .bss.page_window 0x1187c (NOLOAD) : { *(.bss.page_window) }
 .bss.page_pool 0x11888 (NOLOAD) : { *(.bss.page_pool) }
 __heap_start = 0x11b8e;
+.bss.idle_task 0x2918 (NOLOAD) : { *(.bss.idle_task) }
+.bss.sleep_timer 0x11970 (NOLOAD) : { *(.bss.sleep_timer) }
+.bss.tick_paused 0x11978 (NOLOAD) : { *(.bss.tick_paused) }
