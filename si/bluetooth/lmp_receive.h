@@ -12,6 +12,7 @@ _Static_assert(sizeof(LmpVendorState) == 8 && offsetof(LmpVendorState, status) =
                "LMP calibration and test state");
 
 extern LmpVendorState lmp_vendor;
+extern const char four_bytes[];
 void lmp_receive_capability(LmpConnection *connection, const uint8_t *io);
 void lmp_receive_public_key(LmpConnection *connection, const uint8_t *payload);
 void radio_acl_enable(RadioLink *link);

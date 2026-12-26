@@ -44,7 +44,7 @@ enum {
 static const char peer_scan_fields[] = "A1";
 static const char handle_slots_fields[] = "21";
 static const char test_fields[] = "D11";
-static const char four_bytes[] = "1111";
+const char four_bytes[] = "1111";
 static const char remote_page_fields[] = "AC008";
 static const char name_complete_fields[] = "1AC064";
 static const char name_fragment_fields[] = "111C014";
