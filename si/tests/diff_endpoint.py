@@ -116,6 +116,23 @@ def compare(elf, app):
         count = pair.call("usb_read_packet", 0x1E00292, 1, DATA, 64, wait, result=True)
         require(count == 0, "No receive packet")
 
+    # A short transfer publishes its bytes in both modes. Only polling
+    # returns the partial count when the next FIFO read is empty.
+    for wait in (0, 1):
+        pair.call("usb_open_endpoint", 0x1E00C7E, 1, 3, 1, BUFFER)
+        for cpu in pair.both:
+            cpu.store(BUFFER, b"short")
+            cpu.store(DATA, b"......")
+            cpu.write(JIFFIES, "I", 100)
+            cpu.usb[1, RX] = 1
+            cpu.usb[1, RX+1] = 0
+            cpu.usb[1, RX+2] = 5
+            cpu.usb[1, RX+3] = 0
+            cpu.advance = True
+        count = pair.call("usb_read_packet", 0x1E00292, 1, DATA, 64, wait, result=True)
+        require(count == (0 if wait else 5), "Partial receive timeout")
+        require(pair.factory.load(DATA, 6) == b"short.", "Short transfer data")
+
     pair.call("usb_open_endpoint", 0x1E00C7E, 129, 2, 0, BUFFER)
     for length, status, provide in product((0, 1, 63, 64, 65, 128, 155), (0, 1, 3, 7, 0x4001), (0, 1)):
         payload = rng.randbytes(length)

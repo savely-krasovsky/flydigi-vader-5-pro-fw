@@ -13,6 +13,7 @@ enum {
 };
 
 typedef enum { USB_CONTROL_TRANSFER, USB_ISOCHRONOUS, USB_BULK, USB_INTERRUPT } UsbTransfer;
+typedef enum { USB_READ_POLL, USB_READ_WAIT } UsbReadMode;
 
 typedef struct {
     uint8_t *control;
@@ -41,7 +42,7 @@ void usb_disable_rx(int endpoint);
 void usb_set_rx_bank(unsigned endpoint, uint8_t *buffer);
 /* Use EP1..4 for data endpoints. The control endpoint normally has its own setup path. */
 void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint8_t *buffer);
-unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, bool wait);
+unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, UsbReadMode mode);
 unsigned usb_send(const uint8_t *buffer, unsigned length);
 void usb_send_report(const uint8_t *buffer, uint8_t length);
 

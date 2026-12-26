@@ -6,8 +6,6 @@
 #include <string.h>
 
 enum {
-    FIRST_READY = 1,
-    SECOND_READY = 2,
     SWITCH_COMMAND = 1,
     SWITCH_VIBRATION = 0x10,
     SWITCH_HANDSHAKE = 0x80,
@@ -26,21 +24,6 @@ static const uint8_t address_reply[USB_PACKET_SIZE] = {
     0x81, HANDSHAKE_ADDRESS, 0, 3, 0x92, 0x5b, 0, 0xff, 0xff, 0xff};
 static const uint8_t confirm_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_CONFIRM};
 static const uint8_t baud_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_BAUD};
-
-void hid_receive(UsbDevice *device, unsigned endpoint)
-{
-    (void)device;
-    unsigned count = usb_read_packet(endpoint, NULL, USB_PACKET_SIZE, false);
-    uint8_t ready = controller.hid_ready_mask;
-    if (!ready)
-        controller.hid_bank = 0;
-    unsigned bank = controller.hid_bank;
-    /* Even an empty completion publishes a bank. A short packet keeps
-     * the rest of the previous transfer in that bank. */
-    memcpy(controller.hid_mailbox[bank], hid_rx, count);
-    controller.hid_ready_mask = ready | (bank ? SECOND_READY : FIRST_READY);
-    controller.hid_bank = !bank;
-}
 
 static void send_reply(void)
 {
@@ -151,12 +134,12 @@ void hid_process(void)
     if (!ready)
         return;
     uint8_t *report = controller.hid_output;
-    if (ready & FIRST_READY) {
+    if (ready & HID_FIRST_READY) {
         memcpy(report, controller.hid_mailbox[0], USB_PACKET_SIZE);
-        controller.hid_ready_mask &= ~FIRST_READY;
-    } else if (ready & SECOND_READY) {
+        controller.hid_ready_mask &= ~HID_FIRST_READY;
+    } else if (ready & HID_SECOND_READY) {
         memcpy(report, controller.hid_mailbox[1], USB_PACKET_SIZE);
-        controller.hid_ready_mask &= ~SECOND_READY;
+        controller.hid_ready_mask &= ~HID_SECOND_READY;
     } else {
         controller.hid_ready_mask = 0;
     }
