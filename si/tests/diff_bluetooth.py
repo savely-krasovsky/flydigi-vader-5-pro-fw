@@ -125,3 +125,23 @@ def compare_format(elf, app):
             written = pair.call("packet_encode", 0x1E0E71E, output, descriptor, args, result=True)
             require(written == size == n + 12 + (token == "lB"), token)
     return pair.results()
+
+
+def compare_bytes(elf, app):
+    from machine import require
+
+    pair = KernelPair(elf, app, ((DATA, 1024), (0x6EC0, 32)))
+    data = bytes(range(256))*2
+    for machine in pair.both:
+        machine.store(DATA, data)
+    for i in range(256):
+        pair.call("bt_read16", 0x1E0E5F4, DATA, i, result=True)
+        pair.call("bt_read32", 0x1E0EECE, DATA, i, result=True)
+        pair.call("bt_hex_digit", 0x1E0EAD2, i, result=True)
+        pair.call("bt_format_address", 0x1E0EAEE, DATA+i)
+        text = "".join(f"{x:02X}:" for x in data[i:i+6][::-1]).encode()
+        require(pair.factory.load(0x6EC4, 18) == text, "Diagnostic address")
+    for n in (0, 1, 2, 6, 8, 16, 32, 127, 255, 256):
+        for offset in (512, 0, 1):
+            pair.call("bt_reverse", 0x1E0EA52, DATA, DATA+offset, n)
+    return pair.results()
