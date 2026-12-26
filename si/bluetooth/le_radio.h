@@ -17,8 +17,11 @@ typedef struct {
 typedef struct {
     uint16_t anchor, bit_offset, adv_index, format, options, access_address[2];
     volatile uint16_t tx_toggle, rx_toggle, tx_pointer[2], tx_adv[2], tx_data[2], rx_pointer[2];
-    uint16_t window[2], rx_adv[2], rx_data[2], channel_map[3], last_channel, rx_limit;
-    uint16_t rx_status[2], filter, whitelist[3], crc[2], widen[2], target[3], local[3];
+    uint16_t window[2];
+    volatile uint16_t rx_adv[2], rx_data[2];
+    uint16_t channel_map[3], last_channel, rx_limit;
+    volatile uint16_t rx_status[2];
+    uint16_t filter, whitelist[3], crc[2], widen[2], target[3], local[3];
     uint16_t event_count, rx_bit, frame_spacing, priority_status, priority, interframe;
     volatile uint8_t tx_control[2], rx_control[2];
     uint8_t frequency_index[2][LE_CHANNELS], frequencies[2][LE_CHANNELS];
@@ -99,6 +102,8 @@ typedef struct {
 
 _Static_assert(sizeof(LeFrame) == 324 && offsetof(LeFrame, tx_pointer) == 18 &&
                    offsetof(LeFrame, tx_adv) == 22 && offsetof(LeFrame, tx_data) == 26 &&
+                   offsetof(LeFrame, rx_adv) == 38 && offsetof(LeFrame, rx_data) == 42 &&
+                   offsetof(LeFrame, rx_status) == 56 && offsetof(LeFrame, event_count) == 88 &&
                    offsetof(LeFrame, tx_control) == 100,
                "LE control frame");
 _Static_assert(sizeof(LeSlot) == 28 && offsetof(LeSlot, override_sequence) == 24 &&

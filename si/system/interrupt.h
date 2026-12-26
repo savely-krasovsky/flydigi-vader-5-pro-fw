@@ -15,6 +15,7 @@ enum {
     IRQ_SPI1 = 15,
     IRQ_LP_TIMER0 = 34,
     IRQ_LP_TIMER1 = 35,
+    IRQ_LE_RX = 38,
     IRQ_SPI2 = 44,
     IRQ_SWITCH = 60
 };

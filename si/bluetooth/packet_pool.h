@@ -14,6 +14,7 @@ _Static_assert(sizeof(PacketPool) == 16, "Controller packet pool");
 PacketPool *packet_pool_init(void *memory, unsigned size);
 void *packet_alloc(PacketPool *pool, unsigned size);
 void packet_release(void *data);
+void packet_trim(void *data, unsigned size);
 void packet_push(void *data);
 void *packet_pop(PacketPool *pool);
 bool packet_pool_empty(PacketPool *pool);
