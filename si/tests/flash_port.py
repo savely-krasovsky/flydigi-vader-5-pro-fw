@@ -63,33 +63,33 @@ class SpiFlash(FlashPort):
         super().__init__(**kwargs)
         self.regs.update({PINS: 0xFF, PINS + 8: 0xFFFF, SPI: 1, SPI + 8: 0,
                           SPI + 12: 0, SPI + 16: 0})
-        self.transaction = None
+        self.selected_bytes = None
         self.polls = 0
         self.responses = None
         self.write_enabled = False
         self.cycles = []
 
     def exchange(self, byte):
-        require(self.transaction is not None, "Clock without chip select")
+        require(self.selected_bytes is not None, "Clock without chip select")
         control = self.regs[SPI]
         lanes = 1 << ((control >> 10) & 3)
         receive = bool(control & READ)
         if receive:
             require(byte == 255, "Missing read strobe")
             if self.responses is None:
-                require(self.transaction == [(1, False, 5)], "Unspecified input on SPI0")
+                require(self.selected_bytes == [(1, False, 5)], "Unspecified input on SPI0")
                 byte = 0
             else:
                 byte = next(self.responses)
-        self.transaction.append((lanes, receive, byte))
+        self.selected_bytes.append((lanes, receive, byte))
         self.polls = 2
         return byte
 
     def apply(self):
         """Apply program and erase commands when the chip is deselected."""
-        if any(read or lanes != 1 for lanes, read, _ in self.transaction):
+        if any(read or lanes != 1 for lanes, read, _ in self.selected_bytes):
             return
-        opcode, *data = (b for _, _, b in self.transaction)
+        opcode, *data = (b for _, _, b in self.selected_bytes)
         if opcode == 6:
             self.write_enabled = True
             return
@@ -120,13 +120,13 @@ class SpiFlash(FlashPort):
             if address == PINS:
                 require(not self.regs[PINS + 8] & SELECT, "Select still an input")
                 if value & SELECT:
-                    require(self.transaction is not None, "Unbalanced CS")
+                    require(self.selected_bytes is not None, "Unbalanced CS")
                     self.apply()
-                    self.events.append(("SPI0", self.transaction))
-                    self.transaction = None
+                    self.events.append(("SPI0", self.selected_bytes))
+                    self.selected_bytes = None
                 else:
-                    require(self.transaction is None, "Nested CS")
-                    self.transaction = []
+                    require(self.selected_bytes is None, "Nested CS")
+                    self.selected_bytes = []
             elif address == SPI and value & ACK:
                 require(self.regs[SPI] & DONE, "Early SPI acknowledgement")
                 value &= ~(DONE | ACK)

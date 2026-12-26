@@ -78,9 +78,10 @@ def compare_writes(elf, app):
 def compare_bus(elf, app):
     from board import CONTROLLER, MODE, packet
     from bus import Bus
+    from flash_port import SpiFlash
     from machine import require
 
-    class StoredBus(Bus, Vm):
+    class StoredBus(SpiFlash, Bus, Vm):
         def __init__(self, **kwargs):
             super().__init__(mock_records=False, **kwargs)
             self.start_stacks()
@@ -98,7 +99,8 @@ def compare_bus(elf, app):
                       packet(0x23, b"\x28\x72\x85"), packet(0x20, bytes([group, 1])),
                       packet(0x22, b"\x02")):
             reply = [machine.transaction(frame) for machine in pair.both]
-            require(reply[0] == reply[1] and pair.factory.io == pair.rebuilt.io,
+            require(reply[0] == reply[1] and pair.factory.io == pair.rebuilt.io
+                    and pair.factory.cycles == pair.rebuilt.cycles,
                     "SPI during record update")
             pair.check("SPI to VM")
         require(pair.factory.events[-1] == ("reset",), "Missing reset request")

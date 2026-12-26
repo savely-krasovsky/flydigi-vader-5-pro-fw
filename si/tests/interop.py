@@ -8,17 +8,17 @@ import unicorn as uc
 from board import CONTROLLER
 from charging import CONFIG, DETECT, LVCMP, Charging
 from files import entry
+from flash_port import SpiFlash
 from led import Lights
 from machine import require
 from nor import VM_DATA
-from vm import Vm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "main/tests"))
 from elf import field, sym
 from test_command import BUFFER, PACKET, Firmware
 
 
-class Companion(Lights, Charging, Vm):
+class Companion(SpiFlash, Lights, Charging):
     """One SI instance sharing the SPI, charger, record store and LED state."""
 
 
@@ -68,6 +68,7 @@ def check(main, component):
     arm = Firmware(Path(main).read_bytes())
     si = Companion(elf=component, queue_events=True, seed=False, mock_records=False)
     require(si.call("vm_start", budget=500000) == 0, "VM initialization")
+    si.cycles.clear()
     si.start_leds()
     si.start()
     bridge = ArmBus(arm.cpu, si)
@@ -92,9 +93,12 @@ def check(main, component):
     require(call("board_version", version, BUFFER, 130) == 1, "Main rejected SI")
     require(arm.cpu.mem_read(BUFFER, 2) == b"\x05\x36", "SI version")
     require(si.cpu.peek(CONTROLLER + 682, 13) == bytes(range(13)), "Serial")
+    require(si.cycles, "Model did not reach SPI0")
+    model_cycles = len(si.cycles)
     require(call("board_select", 1, 1, serial, 13) == 1, "Select Switch")
     require(si.take_event() == 0x400007, "Bluetooth task did not receive the connect event")
     require(call("board_pair", 2) == 1 and si.events[-1] == ("reset",), "Pairing")
+    require(len(si.cycles) > model_cycles, "Pairing did not reach SPI0")
     model = entry(21, bytes(16) + bytes([130]) + bytes(15))
     mode = entry(121, b"\x53\x12\x00\x01")
     require(si.load(VM_DATA + 4, len(model + mode)) == model + mode, "Persistent model and pairing")
@@ -168,7 +172,8 @@ def check(main, component):
     require(si.tokens == 2, "LED completion")
     require(set(seen) == {0x20, 0x22, 0x23, 0x24, 0x31, 0x32, 0x33}, "Incomplete command set")
     print(f"Main ARM to SI PI32v2: {len(seen)} requests, {si.polls} polls, "
-          f"{bridge.clocks} bytes clocked and {si.cpu.get_reg('irq_entries')} IRQs")
+          f"{bridge.clocks} bytes clocked, {si.cpu.get_reg('irq_entries')} IRQs, "
+          f"{len(si.cycles)} SPI0 register accesses")
 
 
 if __name__ == "__main__":
