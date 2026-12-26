@@ -21,9 +21,11 @@ _Static_assert(sizeof(StickRecord) == 54 && offsetof(StickRecord, center) == 26,
 
 void profiles_load_peers(void)
 {
-    PeerHistory history;
-    records_read(RECORD_LE_PEERS, &history, sizeof history);
-    memcpy(controller.le_peers, history.peers, sizeof history.peers);
+    /* SI skips both header bytes and copies the complete payload even
+     * when the storage backend only supplied a prefix of the record. */
+    uint8_t record[sizeof(PeerHistory)];
+    records_read(RECORD_LE_PEERS, record, sizeof record);
+    memcpy(controller.le_peers, record + offsetof(PeerHistory, peers), sizeof controller.le_peers);
 }
 
 static void select_peer(const ClassicPeer *peer)
