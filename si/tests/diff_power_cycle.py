@@ -149,3 +149,53 @@ def compare_shutdown(elf, app):
         pair.call("shutdown_prepare", 0x1E0B396, result=True, budget=50000)
         require(pair.factory.read(LOCK_DEPTH, "I") == (1,), "Remain in critical section")
     return pair.results()
+
+
+def compare_power_down(elf, app):
+    from flash import ROUTE, SFC
+
+    control = 0x1E0000
+
+    class SupplyOff(Exception):
+        pass
+
+    class Shutdown(PowerCycle):
+        def __init__(self, **options):
+            super().__init__(**options)
+            self.regs.update(dict.fromkeys((control, control+64, control+68, 0x1E2400, 0x1E240C,
+                                            0x1E1C00, 0x1E1D00, 0x1E1E00), 0))
+            for base in (0x1E1400, 0x1E1500):
+                self.regs.update(dict.fromkeys(range(base, base+12, 4), 0))
+
+        def fill(self, dst, value, size, unused):
+            if dst != 0x1E1900:
+                return super().fill(dst, value, size, unused)
+            require(value == 0 and size == 244, "Clear wireless analog registers")
+            self.events.append(("clear", dst, size))
+            self.regs.update(dict.fromkeys(range(dst, dst+size, 4), 0))
+            return dst
+
+        def mmio(self, address, width, write, value):
+            result = super().mmio(address, width, write, value)
+            if write and address == control and value & 4:
+                raise SupplyOff
+            return result
+
+    pair = UsbPair(elf, app, ((POWER, 352), (CONTROLLER, 360), (0x6D8C, 1)), Shutdown)
+    for adapter, route in itertools.product((0, 1, 9, 11, 41, 43), (0, 1)):
+        for cpu in pair.both:
+            cpu.regs.update({SFC: 1, ROUTE: route << 16, control: 0})
+            cpu.board_setup()
+            cpu.p33.regs[0xA1] = adapter
+            cpu.p33.regs[0xA0] = 0
+            try:
+                cpu.call(cpu.symbols.get("shutdown_power_off", 0x272), budget=50000)
+            except SupplyOff:
+                pass
+            else:
+                raise AssertionError("Expected PMU power-off")
+            require(cpu.events == [("clear", 0x1E1900, 244)] and not cpu.regs[SFC] & 1,
+                    "Analog and flash shutdown")
+            require(bool(cpu.p33.regs[0xA0] & 16) == (adapter in (11, 41)), "5 V edge check")
+        pair.check("shutdown_power_off")
+    return pair.results()

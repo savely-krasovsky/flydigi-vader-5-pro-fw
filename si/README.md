@@ -230,6 +230,13 @@ advances 29 ticks. On early wake it reads the elapsed count instead.
 The tests supply oscillator, comparator and counter values. They cannot
 establish electrical timing or current consumption.
 
+The [shutdown path](driver/shutdown.c) stops the user task, signals the
+RTC pin, selects the regulator and invokes the board power-off callback.
+The final loop runs in RAM. Tests check the 5 V input condition and trace
+the shutdown of USB, flash, SPI, SD and I²C to the first PMU power-down
+write. The model cuts power there. It does not test the retry loop or the
+fallback reset if power stays on.
+
 The [reset entry](system/reset.S) switches from the loader stack to the
 interrupt stack and uses PI32v2 REP blocks to clear BSS and copy the RAM
 image. The [reset test](tests/diff_reset.py) starts each CPU with dirty RAM,
