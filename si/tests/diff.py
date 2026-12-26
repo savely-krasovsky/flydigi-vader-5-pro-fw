@@ -1,6 +1,8 @@
 """Compare independent SI implementations and count each executed byte once."""
 
+import json
 import sys
+from pathlib import Path
 
 import diff_board_io
 import diff_bus
@@ -58,7 +60,12 @@ def run(elf, application):
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())
         visited.update(offsets)
-    print(f"{cases} cases agree, {len(visited)} distinct factory instruction bytes visited")
+    size = len(app)
+    executed = len(visited)
+    summary = dict(application_bytes=size, cases=cases, instruction_bytes=executed)
+    Path(elf).with_name("execution.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print(f"{cases} cases agree, {executed}/{size} distinct factory instruction bytes visited "
+          f"({executed / size:.2%} of application)")
 
 
 if __name__ == "__main__":
