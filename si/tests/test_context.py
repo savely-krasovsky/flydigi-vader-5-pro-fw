@@ -8,6 +8,14 @@ from machine import ELF
 
 
 class ContextTests(unittest.TestCase):
+    def test_boot_tick(self):
+        si = Contexts(elf=ELF)
+        si.regs[TIMER + 4] = 1234
+        si.call("tick_timer_init")
+        self.assertEqual(si.regs[TIMER + 4], 0)
+        self.assertEqual(si.regs[TIMER + 8], 959999)
+        self.assertEqual(si.regs[TIMER], 65)
+
     def test_time_slice(self):
         si = Contexts(elf=ELF)
         si.prepare()

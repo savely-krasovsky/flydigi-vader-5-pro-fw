@@ -27,35 +27,6 @@ context_irq:
     rti
     .size context_irq, .-context_irq
 
-/* First task. There is no interrupted user stack on this path. */
-    .section .text.context_enter,"ax",@progbits
-    .globl context_enter
-    .type context_enter,@function
-context_enter:
-    cli
-    /* Keep the address of the running task slot across the MMU setup.
-     * We still use the boot stack until the first frame is mapped. */
-    r4 = running_tasks
-    r0 = [r4]
-    call stack_activate
-    r1 = [r4]
-    r4 = [r1]
-    sp = r4
-    {psr, rets, reti} = [sp++]
-    {r15-r0} = [sp++]
-    sti
-    rti
-
-    /* A successful RTI never falls through. The port's panic trace
-     * samples registers even in builds without a print backend. */
-context_panic:
-    .irp reg,r4,r5,r6,r7,sp,usp,ssp,reti
-    r0 = \reg
-    .endr
-.Lhalt:
-    goto .Lhalt
-    .size context_enter, .-context_enter
-
 /* An exception can interrupt either stack. Save all processor state
  * before calling the board's reset handler. Never return into the fault. */
     .section .text.fault_entry,"ax",@progbits

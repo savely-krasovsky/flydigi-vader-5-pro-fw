@@ -46,7 +46,7 @@ _Noreturn void kernel_start(void)
     check_reset();
     debug_start();
     timer_clock_start();
-    tick_start();
+    tick_timer_init();
     crc_start();
     task_launch(app_core, core_name);
     scheduler_start();

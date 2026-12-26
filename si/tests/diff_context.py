@@ -20,7 +20,16 @@ def compare(elf, app):
         pair = MemoryPair(elf, app, windows, Contexts)
         for cpu in pair.both:
             cpu.prepare(priorities, pages)
+            first, = cpu.read(RUNNING, "I")
+            saved_sp, = cpu.read(first, "I")
+            entry, caller, status, *registers = cpu.read(cpu.physical(saved_sp), "19I")
             cpu.start()
+            core = cpu.cpu
+            # RETS holds a halfword-aligned address in the 27-bit code space.
+            caller &= 0x07FFFFFE
+            require((core.pc, core.get_reg("rets"), core.get_reg("psr")) == (entry, caller, status),
+                    "First task return frame")
+            require(list(core.r) == registers, "First task register file")
         pair.check("RTI into first task")
         saved = {}
         for i in range(24):
@@ -49,6 +58,7 @@ def compare(elf, app):
             pair.call("tick_stop", 0x1E2E878)
             pair.call("tick_restart", 0x1E2E884)
             pair.call("tick_start", 0x1E2EBD2)
+            pair.call("tick_timer_init", 0x1E2EC88)
         cases, coverage = pair.results()
         counts.update(cases)
         visited.update(coverage)

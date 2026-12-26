@@ -639,13 +639,18 @@ the input timer even if the stored pointer names the full-charge handler.
 Only the top page is initially backed. A switch retains the live frames
 and transfers the unused pages below the outgoing stack pointer. Tests
 compare the initial 19-word frame and switches between unequal stacks.
-[The PI32v2 port](system/switch.S) needs assembly to change the active
-stack, save and restore all registers and issue RTI. The C code owns page
-management, task selection and interrupt acknowledgement. On first entry
-the port maps the initial stack before loading SP. A successful RTI never
-reaches the following diagnostic reads of R4–R7, SP, USP, SSP and RETI.
-The context test enters this halt path explicitly, separate from the
-normal task switch tests.
+[Interrupt-driven task switches](system/switch.S) need assembly to change
+the active stack, save and restore all registers and issue RTI. C handles
+page management, task selection and interrupt acknowledgement.
+
+[Scheduler startup](system/scheduler_boot.c) programs the tick timer
+again before installing the switch interrupt. The boot stack remains
+active until the MMU maps the first task. The port restores its 19-word
+frame and uses RTI to enter the task without a C return. The match report
+counts the whole mixed C and assembly entry as assembly. Tests verify
+the initial register file, both return addresses and status. A successful
+RTI never reaches the diagnostic reads of R4–R7, SP, USP, SSP and RETI.
+The context test enters this halt path explicitly.
 Only `diff` and `match` need the reference in this sequence.
 
 `make -C si layout` links the available code at the recovered addresses.
