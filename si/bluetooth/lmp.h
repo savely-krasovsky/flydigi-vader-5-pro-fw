@@ -36,6 +36,9 @@ typedef struct {
 _Static_assert(sizeof(LmpRequest) == 24 && offsetof(LmpRequest, pin.data) == 8,
                "Link control request");
 
+typedef int (*LmpHandler)(LmpConnection *connection, ReceivePacket *packet,
+                          const LmpRequest *request);
+
 struct PairingState {
     uint8_t local_capability, local_oob, local_authentication, local_key_size;
     uint8_t local_key[48], local_random[16], local_commitment[16], shared_key[24];
@@ -76,8 +79,7 @@ struct LmpConnection {
     struct EncryptionState *cipher;
     struct RoleSwitch *role_switch;
     struct PairingState *pairing;
-    int (*role_handler)(LmpConnection *connection, ReceivePacket *packet,
-                        const LmpRequest *request);
+    LmpHandler role_handler;
 };
 
 _Static_assert(sizeof(EscoConnection) == 28 && offsetof(EscoConnection, parameters) == 6 &&
