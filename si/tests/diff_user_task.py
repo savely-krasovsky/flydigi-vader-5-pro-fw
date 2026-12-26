@@ -25,8 +25,10 @@ class User(Board):
         self.terminated = False
         self.cpu.pc = self.symbols.get("user_task", 0x1E0A76E)
         self.resume(self.cpu.pc, 2000, self.stops)
+        require(self.call_stack - self.cpu.r[0] == 40, "User inbox at top of task workspace")
 
     def page(self, peer, timeout, *_):
+        require(self.call_stack - peer == 8, "Page address immediately after eight message words")
         self.event("page", self.load(peer, 6), timeout)
 
     def interrupt_retry(self, name, phase, timeout, action):

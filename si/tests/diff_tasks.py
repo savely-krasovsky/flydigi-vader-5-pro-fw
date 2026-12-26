@@ -143,6 +143,18 @@ def compare_messages(elf, app):
             pair.call("task_cancel", 0x2806, NAME, 0x300001, result=True)
         require(pair.factory.read(result, "i") == (-14,), "Cancelled result")
         require(pair.factory.read(sem + 56, "I") == (1,), "Cancelled notify")
+
+    # The user task, ordinary task messages and the main dispatcher have
+    # different receive buffers. Only the posted words may be replaced.
+    for length in (8, 13, 32):
+        payload = tuple(range(1, length))
+        require(send(0x400003, *payload) == 0, "Fill task inbox")
+        for device in pair.both:
+            device.store(message, b"\xa5" * (4 * (length + 1)))
+        pair.call("task_wait", 0x2646, message, result=True, budget=50000)
+        expected = (0x400003, *payload, 0xA5A5A5A5)
+        require(pair.factory.read(message, f"{length + 1}I") == expected, "Inbox boundary")
+
     name(b"sys_event")
     pair.call("task_launch", 0x1E29986, 0x1DF0200, NAME)
     require(send(0x400000) == 4, "No queue")

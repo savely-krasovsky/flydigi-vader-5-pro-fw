@@ -18,6 +18,7 @@ enum {
     CHARGE_PIN = 1u << 8,
     CHARGE_FULL_LEVEL = 2,
     INDICATOR_DISABLED = 1u << 25,
+    USER_MESSAGE_WORDS = 8,
 };
 
 /* The board's indicator hook samples the shared report and link flags
@@ -100,7 +101,7 @@ static void indicator_tick(void)
     }
 }
 
-static void switch_retry(void)
+static void switch_retry(uint8_t *peer)
 {
     if (controller.mode != MODE_SWITCH || controller.mode_request == INCOMING_CONNECTION)
         return;
@@ -138,9 +139,8 @@ static void switch_retry(void)
     if (controller.retry_delay && !--controller.retry_delay) {
         if (controller.retry_action == RETRY_PAGE) {
             controller.mode_flags |= CONNECT_REQUEST;
-            uint8_t peer[6];
-            for (unsigned i = 0; i < sizeof peer; i++)
-                peer[i] = controller.peer_address[sizeof peer - 1 - i];
+            for (unsigned i = 0; i < sizeof controller.peer_address; i++)
+                peer[i] = controller.peer_address[sizeof controller.peer_address - 1 - i];
             radio_random_page(peer, 1000);
             controller.retry_phase = RETRY_PAGE;
             controller.retry_ticks = 150;
@@ -189,12 +189,12 @@ static void service_tick(void)
     }
 }
 
-static void service_inputs(void)
+static void service_inputs(uint8_t *page_address)
 {
     battery_tick();
     motion_push();
     indicator_tick();
-    switch_retry();
+    switch_retry(page_address);
     charge_tick();
     service_tick();
     gamepad_service();
@@ -203,14 +203,19 @@ static void service_inputs(void)
 
 void user_task(void)
 {
+    /* The page address follows the eight-word receive buffer in the
+     * user task's workspace. */
+    struct {
+        uint32_t message[USER_MESSAGE_WORDS];
+        uint8_t page_address[sizeof controller.peer_address];
+    } work;
     for (;;) {
-        Message message;
-        if (task_wait(&message) != MESSAGE_RECEIVED)
+        if (task_wait(work.message) != MESSAGE_RECEIVED)
             continue;
-        if (message.type == USER_START) {
+        if (work.message[0] == USER_START) {
             controller.stopping = 0;
             task_delay(1);
-        } else if (message.type == USER_TICK) {
+        } else if (work.message[0] == USER_TICK) {
             task_delay(1);
             if (controller.stopping) {
                 task_post(user_name, USER_STOP, 0, NULL);
@@ -223,7 +228,7 @@ void user_task(void)
                     controller.usb_suspended = 0;
                 }
             } else {
-                service_inputs();
+                service_inputs(work.page_address);
             }
         } else {
             continue;

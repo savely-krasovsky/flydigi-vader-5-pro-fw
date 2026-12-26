@@ -42,7 +42,9 @@ _Static_assert(sizeof(TaskInbox) == 128 && offsetof(TaskInbox, message) == 0 &&
 MessageResult task_post_user(const char *name, int count, ...);
 /* count is in words. The queue copies their bytes without interpreting them. */
 MessageResult task_post(const char *name, uint32_t type, unsigned count, const void *args);
-MessageResult task_wait(Message *message);
+/* Receive the type followed by the posted argument words. Each task
+ * provides a word-aligned inbox large enough for its own messages. */
+MessageResult task_wait(void *message);
 MessageResult task_cancel(const char *name, uint32_t type);
 void task_flush(void);
 

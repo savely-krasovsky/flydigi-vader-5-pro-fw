@@ -19,9 +19,9 @@ typedef uint32_t (*Vector)(uint32_t, unsigned, uint32_t *);
 
 /* Callback words begin with a function and flags. Optional storage for the
  * return value and a completion semaphore follow the function arguments. */
-static KERNEL_RAM(core) void dispatch(Message *message, unsigned length)
+static KERNEL_RAM(core) void dispatch(uint32_t *message, unsigned length)
 {
-    uint32_t *words = message->arguments;
+    uint32_t *words = message + 1;
     unsigned flags = words[1];
     unsigned count = (uint8_t)flags;
     unsigned last = count;
@@ -42,14 +42,15 @@ static KERNEL_RAM(core) void dispatch(Message *message, unsigned length)
         result = ((Vector)words[0])(words[2], count - 1, &words[3]);
     /* A callback can change its completion flags. Its original arity still
      * determines where the optional words start. */
-    if (message->arguments[1] & RESULT_POINTER)
-        *(uint32_t *)message->words[1 + CALLBACK_PREFIX + count++] = result;
-    if (message->arguments[1] & NOTIFY)
-        semaphore_post((Semaphore *)message->words[1 + CALLBACK_PREFIX + count]);
+    if (words[1] & RESULT_POINTER)
+        *(uint32_t *)message[1 + CALLBACK_PREFIX + count++] = result;
+    if (words[1] & NOTIFY)
+        semaphore_post((Semaphore *)message[1 + CALLBACK_PREFIX + count]);
 }
 
-KERNEL_RAM(core) MessageResult mailbox_receive(Message *message)
+KERNEL_RAM(core) MessageResult mailbox_receive(void *buffer)
 {
+    uint32_t *message = buffer;
     Task *task = task_current();
     Queue *queue;
     while (!(queue = mailbox_find(task)))
@@ -63,11 +64,11 @@ KERNEL_RAM(core) MessageResult mailbox_receive(Message *message)
             continue;
         }
         queue_receive_irq(queue, &header);
-        message->type = header.type;
+        message[0] = header.type;
         for (int i = 0; i < header.count; i++)
-            queue_receive_irq(queue, &message->arguments[i]);
+            queue_receive_irq(queue, &message[1 + i]);
         interrupt_unlock();
-        if ((message->type & TYPE_MASK) != MESSAGE_CALLBACK)
+        if ((message[0] & TYPE_MASK) != MESSAGE_CALLBACK)
             return MESSAGE_RECEIVED;
         dispatch(message, 1 + header.count);
     }
@@ -154,7 +155,7 @@ MessageResult task_cancel(const char *name, uint32_t type)
     interrupt_unlock();
     return result;
 }
-KERNEL_RAM(core) MessageResult task_wait(Message *message)
+KERNEL_RAM(core) MessageResult task_wait(void *message)
 {
     return mailbox_receive(message);
 }
