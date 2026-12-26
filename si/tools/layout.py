@@ -107,6 +107,12 @@ def module_address(functions, size, alignment):
     return max(candidates, key=lambda base: (candidates[base], sized[base]), default=None)
 
 
+def local_section(path, section):
+    """Disambiguate out-of-line copies of the same static header function."""
+    source = Path(path)
+    return f".text.{source.parent.name}.{source.stem}.{section.removeprefix('.text.')}"
+
+
 def plan(objects, output, sdk=False):
     inputs = {}
     wanted = {item.section: item for item in ranges()}
@@ -122,8 +128,11 @@ def plan(objects, output, sdk=False):
         with obj.open("rb") as f:
             elf = ELFFile(f)
             for section in elf.iter_sections():
-                if section.name in wanted:
-                    add(section.name, section["sh_size"], f"*({section.name})")
+                name = section.name
+                if name.startswith(".text.") and local_section(obj, name) in wanted:
+                    add(local_section(obj, name), section["sh_size"], f'"{obj}"({name})')
+                elif name in wanted:
+                    add(name, section["sh_size"], f'"{obj}"({name})')
             # Default .text gives functions in a complete module short
             # calls to their neighbours. Keep the linker input intact.
             symbols = list(elf.get_section_by_name(".symtab").iter_symbols())
@@ -206,21 +215,29 @@ def check(linked, reference, report, verbose, sdk=False):
         elf = ELFFile(f)
         bodies = {}
         functions = set()
+        wanted = {item.section for item in ranges(sdk)}
+        source = None
         for symbol in elf.get_section_by_name(".symtab").iter_symbols():
+            if symbol["st_info"]["type"] == "STT_FILE":
+                source = symbol.name
             if symbol["st_info"]["type"] != "STT_FUNC" or not symbol["st_size"]:
                 continue
             # ROM aliases may retain STT_FUNC and the archive symbol size.
             if not isinstance(symbol["st_shndx"], int):
                 continue
             containing = elf.get_section(symbol["st_shndx"])
+            name = ".text." + symbol.name
+            if source and symbol["st_info"]["bind"] == "STB_LOCAL":
+                local = local_section(source, name)
+                if local in wanted:
+                    name = local
             if containing["sh_flags"] & 4:
-                functions.add(".text." + symbol.name)
+                functions.add(name)
             if not containing.name.startswith(".text."):
                 continue
             start = symbol["st_value"]
             pos = start - containing["sh_addr"]
             end = pos + symbol["st_size"]
-            name = ".text." + symbol.name
             if pos < 0 or end > containing["sh_size"] or name in bodies:
                 raise ValueError(f"Invalid or ambiguous function {name}")
             bodies[name] = start, containing.data()[pos:end]

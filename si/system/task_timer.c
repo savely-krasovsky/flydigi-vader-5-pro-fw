@@ -16,7 +16,7 @@ static uint16_t schedule_task_timer(void *argument, TimerCallback callback, uint
     interrupt_lock();
     timer_assign_id(timer, &timer_queues.normal);
     uint16_t id = timer->id;
-    list_add_tail(&timer->link, &timer_queues.normal);
+    timer_append(timer, &timer_queues.normal);
     interrupt_unlock();
     semaphore_post(&controller.timer_ready);
     return id;

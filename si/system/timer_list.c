@@ -62,6 +62,11 @@ void timer_assign_id(Timer *timer, ListHead *head)
     }
 }
 
+void timer_append(Timer *timer, ListHead *head)
+{
+    list_insert_tail(&timer->link, head);
+}
+
 bool timer_release_slot(Timer *timer)
 {
     uintptr_t address = (uintptr_t)timer;
@@ -73,8 +78,7 @@ bool timer_release_slot(Timer *timer)
 
 void timer_unlink(ListHead *next, ListHead *previous)
 {
-    next->previous = previous;
-    previous->next = next;
+    list_connect(next, previous);
 }
 
 void timer_remove(Timer *timer)
