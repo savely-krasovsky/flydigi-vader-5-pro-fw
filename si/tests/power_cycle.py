@@ -30,7 +30,7 @@ class PowerCycle(Usb, Records):
         self.start_timers()
         self.board_setup()
         seed_scheduler(self, (0,))
-        self.call(self.symbols.get("charger_start", 0x1E0C5F0), 0, 0x2920, budget=30000)
+        self.call(self.symbols.get("devices_start", 0x1E29934), budget=30000)
         self.write(DEVICE, "B", 41)
         self.write(SCHEDULER, "I", 2)
         self.write(DEADLINE, "I", 30)
