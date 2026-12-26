@@ -21,9 +21,10 @@ static INTERRUPT void timer_clock_irq(void)
     timer_high_dispatch();
     if (controller.countdown)
         controller.countdown--;
-    if (controller.subsecond % (TICK_MS / HIGH_TICK_MS) == 0)
+    uint32_t subsecond = controller.subsecond;
+    if (subsecond % (TICK_MS / HIGH_TICK_MS) == 0)
         controller.centiseconds++;
-    if (controller.subsecond == 1000 / HIGH_TICK_MS)
+    if (subsecond == 1000 / HIGH_TICK_MS)
         controller.subsecond = 0;
 }
 
