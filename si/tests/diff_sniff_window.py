@@ -31,7 +31,10 @@ def compare(elf, app):
             cpu.write(FRAMES+16, "H", window)
             cpu.write(FRAMES+48, "I", (offset << 16) + window)
             cpu.write(FRAMES+56, "H", offset)
-        pair.call("radio_bit_offset", 0xCAE, LINKS, result=True)
+        bits = pair.call("radio_bit_offset", 0xCAE, LINKS, result=True)
+        correction = ((window >> 1) & 0x7ff) - 16 if slave else 0
+        expected = (offset + correction + 32768) % 65536 - 32768
+        require(bits == (expected & 0xffffffff), "Signed sub-slot offset")
         pair.call("radio_clock_offset", 0xC9C, LINKS, result=True)
 
     def action(code):

@@ -49,6 +49,16 @@ def compare(elf, app):
             pair.call("radio_link_clocks", 0x1E2208A, LINKS, dst, native)
         value = pair.call("radio_link_clock", 0x1E225C6, LINKS, result=True)
         require(value == ((now+shift) & 0x7ffffff), "Piconet clock")
+        pair.call("radio_link_clocks", 0x1E2208A, LINKS, DATA+8, DATA+8)
+        require(pair.factory.read(DATA+8, "I") == (now,), "Native clock stored last")
+    # The controller adjusts only one wrap, even for out-of-range offsets.
+    for shift in (-0x80000000, -0x8000001, -0x8000000, 0x8000000, 0x10000000, 0x7fffffff):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = 0
+            cpu.write(FRAMES+48, "I", shift & 0xffffffff)
+        value = pair.call("radio_link_clock", 0x1E225C6, LINKS, result=True)
+        adjusted = shift + (0x8000000 if shift < 0 else -0x8000000)
+        require(value == (adjusted & 0xffffffff), "Single clock wrap")
     for cpu in pair.both:
         cpu.regs[CLOCK] = 0
         cpu.write(FRAMES+48, "I", 0)

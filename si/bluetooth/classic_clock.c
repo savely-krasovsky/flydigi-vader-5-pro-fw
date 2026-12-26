@@ -89,18 +89,19 @@ void classic_cancel_supervision(void)
 uint32_t classic_clock_add(uint32_t clock, uint32_t slots)
 {
     uint32_t end = clock + slots;
-    return (int32_t)end < CLOCK_WRAP ? end : end - CLOCK_WRAP;
+    if ((int32_t)end >= CLOCK_WRAP)
+        end -= CLOCK_WRAP;
+    return end;
 }
 
 void radio_link_clocks(RadioLink *link, uint32_t *adjusted, uint32_t *native)
 {
     uint32_t now = classic_clock();
-    uint32_t offset = (uint32_t)link->frame->clock_offset_high << 16;
-    offset |= link->frame->clock_offset_low;
-    uint32_t sum = now + offset;
+    uint32_t sum = now + radio_clock_offset(link);
+    /* A signed offset can carry into either neighboring clock epoch. */
     if ((int32_t)sum < 0)
         sum += CLOCK_WRAP;
-    else if (sum >= CLOCK_WRAP)
+    else if ((int32_t)sum >= CLOCK_WRAP)
         sum -= CLOCK_WRAP;
     if (adjusted)
         *adjusted = sum;
@@ -123,8 +124,10 @@ uint32_t radio_clock_offset(const RadioLink *link)
 
 int16_t radio_bit_offset(const RadioLink *link)
 {
+    enum { SLAVE = 1 << 3 };
+    unsigned flags = link->link_flags;
     int offset = link->frame->bit_offset;
-    if (link->link_flags & 8)
+    if (flags & SLAVE)
         offset += ((link->frame->window >> 1) & 0x7ff) - 16;
     return offset;
 }
