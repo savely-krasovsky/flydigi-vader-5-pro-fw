@@ -162,7 +162,8 @@ The [SSP](sdk/ssp.c) and [Classic](sdk/classic.c) adapters expose the library
 interfaces. The Classic role handlers call the latter during legacy
 pairing and authentication. Secure Simple Pairing now selects the association
 model and transfers both coordinates in three 16-byte packets. Tests check
-355 capability combinations and the acknowledgements on an open ACL link.
+355 capability combinations, the acknowledgements on an open ACL link,
+all 20 passkey rounds, and accepted and rejected checks in each mode.
 The full pairing state machines are still in progress.
 The [key agreement adapter](sdk/curve.c) calls the SDK's P-192 implementation.
 The linker retains the controller's parameter section from `lmp.o` separately
