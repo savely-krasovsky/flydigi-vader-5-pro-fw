@@ -50,6 +50,7 @@ import diff_rumble
 import diff_sleep
 import diff_sleep_clock
 import diff_sleep_timer
+import diff_sniff
 import diff_storage
 import diff_tasks
 import diff_timers
@@ -104,6 +105,7 @@ def run(elf, application, *, sdk=False):
                     diff_access_code.compare, diff_activity.compare, diff_activity.compare_schedule, diff_activity.compare_idle,
                     diff_baseband_commands.compare, diff_baseband_commands.compare_settings,
                     diff_baseband_commands.compare_bounds,
+                    diff_sniff.compare, diff_sniff.compare_requests, diff_sniff.compare_policy,
                     diff_baseband.compare_acl, diff_classic_clock.compare,
                     diff_classic_clock.compare_irq, diff_classic_clock.compare_supervision,
                     diff_classic_sleep.compare, diff_classic_start.compare, diff_controller_task.compare,

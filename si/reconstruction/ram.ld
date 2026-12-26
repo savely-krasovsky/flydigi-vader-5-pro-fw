@@ -75,3 +75,4 @@ __heap_start = 0x11b8e;
 .bss.page_request 0x4ed0 (NOLOAD) : { *(.bss.page_request) }
 .bss.pending_page_scan 0x114b4 (NOLOAD) : { *(.bss.pending_page_scan) }
 .bss.pending_inquiry_scan 0x114bc (NOLOAD) : { *(.bss.pending_inquiry_scan) }
+.bss.sniff_links 0x4ebc (NOLOAD) : { *(.bss.sniff_links) }
