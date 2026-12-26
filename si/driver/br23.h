@@ -80,15 +80,16 @@ typedef struct {
 
 _Static_assert(offsetof(FlashWindow, start) == 12, "flash window");
 
-#define FLASH_WINDOW   ((FlashWindow *)0x1f0300)
-#define CACHE_CONTROL  (*(volatile uint32_t *)0x101000)
-#define SFC            ((SerialFlash *)0x1f0200)
-#define SYSTEM_DIVIDER (*(volatile uint32_t *)0x1e0008)
-#define CLOCK_CONTROL0 (*(volatile uint32_t *)0x1e000c)
-#define PLED_CONTROL   (*(volatile uint32_t *)0x1e5200)
-#define PMU_CONTROL    (*(volatile uint32_t *)0x1e3e00)
-#define RTC_CONTROL    (*(volatile uint32_t *)0x1e3e04)
-#define P33            ((P33Bus *)0x1e3e08)
+#define FLASH_WINDOW     ((FlashWindow *)0x1f0300)
+#define CACHE_CONTROL    (*(volatile uint32_t *)0x101000)
+#define SFC              ((SerialFlash *)0x1f0200)
+#define SYSTEM_DIVIDER   (*(volatile uint32_t *)0x1e0008)
+#define CLOCK_CONTROL0   (*(volatile uint32_t *)0x1e000c)
+#define PLED_CONTROL     (*(volatile uint32_t *)0x1e5200)
+#define BT_EXCHANGE_BASE (*(volatile uint32_t *)0x1cfc44)
+#define PMU_CONTROL      (*(volatile uint32_t *)0x1e3e00)
+#define RTC_CONTROL      (*(volatile uint32_t *)0x1e3e04)
+#define P33              ((P33Bus *)0x1e3e08)
 
 enum { RESET_CPU = 1u << 4 };
 void nvram_set_boot_state(unsigned state);
