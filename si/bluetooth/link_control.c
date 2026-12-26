@@ -25,7 +25,7 @@ enum {
 
 static const char extended_features_fields[] = "1H11c08";
 
-static void forward_request(LmpConnection *connection, const LmpRequest *request)
+static inline void forward_request(LmpConnection *connection, const LmpRequest *request)
 {
     if (!connection) {
         cpu_assert_debug();

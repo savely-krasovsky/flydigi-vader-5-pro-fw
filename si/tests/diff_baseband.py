@@ -171,4 +171,13 @@ def compare_acl(elf, app):
                 require(pair.factory.read(second+41, "B") == (85 if kind == 2 else 83,),
                         "Synchronous link step")
                 pair.call("transmit_release", 0x1E1CC3C, tx)
+
+    # The registry reset clears both records, including the last eSCO association.
+    for machine in pair.both:
+        machine.write(first+88, "H", 1)
+    pair.call("lmp_reset_connections", 0x1E1F95C)
+    require(pair.factory.load(first, 288) == bytes(288), "Clear both Classic connections")
+    for handle in (1, 0x356):
+        require(not pair.call("lmp_by_handle", 0x1E1FF94, handle, result=True), "ACL released")
+    require(not pair.call("lmp_by_esco", 0x1E2000E, 0x42, result=True), "eSCO released")
     return pair.results()

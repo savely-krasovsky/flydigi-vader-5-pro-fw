@@ -1,13 +1,13 @@
 #include "bluetooth/lmp.h"
-#include "reconstruction/literals.h"
+#include "reconstruction/catalog.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/classic_radio.h"
 #include "bluetooth/dispatch.h"
 #include "bluetooth/classic_clock.h"
-#include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller_mail.h"
+#include "bluetooth/lmp_opcode.h"
 #include "bluetooth/format.h"
 #include "system/fault.h"
 #include "system/task.h"
@@ -21,7 +21,6 @@ enum {
     LMP_AFH = 1 << 4,
     LMP_ENCRYPTION_CHANGE = 1 << 2,
     DM1 = 3,
-    LMP_PAYLOAD = 17,
 };
 
 enum { DETACH = 7, SETUP_COMPLETE = 49, ESCAPE_4 = 127 };
@@ -31,7 +30,7 @@ LmpConnection connections[BR_EDR_LINKS];
 
 void lmp_reset_connections(void)
 {
-    for (LmpConnection *link = connections; link != connections + BR_EDR_LINKS; ++link)
+    for (LmpConnection *link = connections; link < connections + BR_EDR_LINKS; ++link)
         memset(link, 0, sizeof *link);
 }
 
@@ -80,40 +79,6 @@ void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args)
     }
 }
 
-static inline TransmitPacket *lmp_packet(void)
-{
-    TransmitPacket *packet = transmit_alloc(LMP_PAYLOAD);
-    if (!packet) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    return packet;
-}
-
-void lmp_request(LmpConnection *connection, const char *format, ...)
-{
-    TransmitPacket *packet = lmp_packet();
-    va_list args;
-    va_start(args, format);
-    lmp_format_packet(packet, format, args);
-    va_end(args);
-    if (connection->role == 1)
-        packet->data[0] |= 1;
-    radio_enqueue(connection->link, packet);
-}
-
-void lmp_response(LmpConnection *connection, const char *format, ...)
-{
-    TransmitPacket *packet = lmp_packet();
-    va_list args;
-    va_start(args, format);
-    lmp_format_packet(packet, format, args);
-    va_end(args);
-    packet->data[0] |= connection->transaction;
-    radio_enqueue(connection->link, packet);
-}
-
 void lmp_detach(LmpConnection *connection, uint8_t reason)
 {
     if (!connection->link || connection->state & DETACH_SENT)
@@ -156,40 +121,12 @@ bool lmp_active_esco(void)
     return false;
 }
 
-LmpConnection *lmp_by_handle(unsigned handle)
-{
-    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c)
-        if (c->handle && c->handle == handle)
-            return c;
-    return NULL;
-}
-
-LmpConnection *lmp_by_esco(unsigned handle)
-{
-    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c)
-        if (c->esco && c->esco->handle == handle)
-            return c;
-    return NULL;
-}
-
-void lmp_send_acl(const uint8_t *packet, unsigned size)
-{
-    enum { HEADER = 4, CONTINUATION = 0x10, ACL_SENT = 10 };
-    LmpConnection *connection = lmp_by_handle(bt_read16(packet, 0) & HANDLE_MASK);
-    if (!connection)
-        return;
-    unsigned length = size - HEADER;
-    TransmitPacket *tx = transmit_alloc(length);
-    memcpy(tx->data, packet + HEADER, length);
-    tx->offset = 0;
-    tx->length = length;
-    tx->event_after = ACL_SENT;
-    tx->llid = (packet[1] & 0xf0) == CONTINUATION ? ACL_CONTINUATION : ACL_START;
-    radio_enqueue(connection->link, tx);
-}
-
 const char feature_fields[] = "1C008";
 const char extended_fields[] = "b04C008";
+
+_Static_assert(sizeof feature_fields == sizeof catalog.feature_fields &&
+                   sizeof extended_fields == sizeof catalog.extended_fields,
+               "Classic feature request formats");
 
 void lmp_process(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request)
 {
@@ -201,8 +138,7 @@ void lmp_process(LmpConnection *connection, ReceivePacket *packet, const LmpRequ
 
 void lmp_request_features(LmpConnection *connection)
 {
-    enum { FEATURES_REQ = 39 };
-    lmp_request(connection, feature_fields, FEATURES_REQ << 1, hci_info.features[0]);
+    lmp_request(connection, catalog.feature_fields, LMP_FEATURES_REQUEST, hci_info.features[0]);
 }
 
 void lmp_request_version(LmpConnection *connection)
@@ -215,7 +151,7 @@ void lmp_request_version(LmpConnection *connection)
 void lmp_request_extended_features(LmpConnection *connection)
 {
     enum { FEATURES_REQ_EXT = 3 };
-    lmp_request(connection, extended_fields, ESCAPE_4 << 1, FEATURES_REQ_EXT, 1, 1,
+    lmp_request(connection, catalog.extended_fields, ESCAPE_4 << 1, FEATURES_REQ_EXT, 1, 1,
                 hci_info.features[1]);
 }
 
