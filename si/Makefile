@@ -49,8 +49,8 @@ MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc bluet
            driver/board_io driver/wake_source lighting/animation lighting/led_transfer link/frame \
            profile/mapping storage/update_events storage/vm_write system/heap_release \
            system/task_config system/timer_cancel usb/controller
-# Keep the fixed button sequence as direct GPIO accesses.
-$(OUT)/driver/buttons.o: OPT := -Os
+# Unroll the fixed register sequences in the board I/O drivers.
+$(OUT)/driver/buttons.o $(OUT)/driver/power_io.o: OPT := -O2
 $(LTO): CFLAGS += -flto
 $(OUT)/driver/board_io.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
