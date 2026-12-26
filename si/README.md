@@ -553,7 +553,11 @@ and transfers the unused pages below the outgoing stack pointer. Tests
 compare the initial 19-word frame and switches between unequal stacks.
 [The PI32v2 port](system/switch.S) needs assembly to change the active
 stack, save and restore all registers and issue RTI. The C code owns page
-management, task selection and interrupt acknowledgement.
+management, task selection and interrupt acknowledgement. On first entry
+the port maps the initial stack before loading SP. A successful RTI never
+reaches the following diagnostic reads of R4–R7, SP, USP, SSP and RETI.
+The context test enters this halt path explicitly, separate from the
+normal task switch tests.
 Only `diff` and `match` need the reference in this sequence.
 
 `make -C si layout` links the available code at the recovered addresses.
