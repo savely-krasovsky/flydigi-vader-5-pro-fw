@@ -37,3 +37,39 @@ def compare(elf, app):
             for key in (1, 21, 121):
                 pair.call("vm_read", 0x1E0D5C4, key, BUFFER, 4096, result=True, budget=100000)
     return pair.results()
+
+
+def compare_writes(elf, app):
+    import random
+    from board import CONTROLLER
+
+    pair = StoragePair(elf, app, (*VM_WINDOWS, (0x4FB8, 12), (0x117A8, 8),
+                                  (0x6D38, 4), (CONTROLLER + 92, 1)), Vm)
+    rng = random.Random(0xD69E)
+    for machine in pair.both:
+        machine.start_stacks()
+        machine.prepare()
+    pair.call("vm_write", 0x1E0D8EA, 121, BUFFER, 4, result=True)
+    pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
+    for key, size in ((128, 1), (127, 4096), (127, 4095), (121, 0)):
+        pair.call("vm_write", 0x1E0D8EA, key, BUFFER, size, result=True, budget=500000)
+
+    for mode in (18, 19, 20):
+        for machine in pair.both:
+            machine.write(CONTROLLER + 92, "B", mode)
+            machine.write(0x6D38, "I", 0xAABBCCDD)
+        for action in (1, 1, 3):
+            pair.call("records_save_mode", 0x1E0495A, action, result=True, budget=100000)
+
+    for i in range(100):
+        key = rng.choice((1, 21, 117, 121, 125, 127))
+        length = rng.choice((1, 3, 4, 16, 32, 240, 256, 257, 512))
+        data = rng.randbytes(length)
+        for machine in pair.both:
+            machine.store(BUFFER, data)
+        method, address = (("vm_write", 0x1E0D8EA), ("vm_write_dma", 0x1E0D8EE),
+                           ("records_write", 0x1E29B48))[i % 3]
+        pair.call(method, address, key, BUFFER, length, result=True, budget=500000)
+        pair.call(method, address, key, BUFFER, length//2, result=True, budget=500000)
+        pair.call("vm_read", 0x1E0D5C4, key, BUFFER, 1024, result=True, budget=50000)
+    return pair.results()

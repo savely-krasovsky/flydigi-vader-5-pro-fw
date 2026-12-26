@@ -108,7 +108,7 @@ unsigned flash_read(void *data, uint32_t offset, unsigned size)
     return size;
 }
 
-unsigned flash_write_at(const void *data, unsigned size, uint32_t offset)
+unsigned flash_program(const void *data, unsigned size, uint32_t offset, bool dma)
 {
     if (offset + size > controller.flash.limit)
         return 0;
@@ -119,13 +119,18 @@ unsigned flash_write_at(const void *data, unsigned size, uint32_t offset)
         unsigned chunk = PAGE_SIZE - (offset % PAGE_SIZE);
         if (chunk > remaining)
             chunk = remaining;
-        nor_program(bytes, offset, chunk, 0);
+        nor_program(bytes, offset, chunk, dma);
         offset += chunk;
         bytes += chunk;
         remaining -= chunk;
     } while (remaining);
     mutex_unlock(&controller.flash_lock);
     return size;
+}
+
+unsigned flash_write_at(const void *data, unsigned size, uint32_t offset)
+{
+    return flash_program(data, size, offset, false);
 }
 
 unsigned flash_write(const void *data, uint32_t offset, unsigned size)

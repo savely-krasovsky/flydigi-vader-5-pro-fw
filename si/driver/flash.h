@@ -2,6 +2,7 @@
 #define SI_FLASH_H
 
 #include "system/boot.h"
+#include <stdbool.h>
 
 enum {
     FLASH_ID = 100,
@@ -46,6 +47,7 @@ int flash_erase(EraseUnit unit, uint32_t offset);
 void flash_reset(void);
 int flash_control(unsigned command, uintptr_t argument);
 unsigned flash_read_at(void *data, unsigned size, uint32_t offset);
+unsigned flash_program(const void *data, unsigned size, uint32_t offset, bool dma);
 unsigned flash_write_at(const void *data, unsigned size, uint32_t offset);
 unsigned flash_read(void *data, uint32_t offset, unsigned size);
 unsigned flash_write(const void *data, uint32_t offset, unsigned size);

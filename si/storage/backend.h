@@ -9,7 +9,7 @@ typedef struct {
     int (*accept)(RecordKey key);
     int (*read)(RecordKey key, void *data, unsigned size);
     int (*write)(RecordKey key, const void *data, unsigned size);
-    int (*rewrite)(RecordKey key, const void *data, unsigned size);
+    int (*write_dma)(RecordKey key, const void *data, unsigned size);
     int (*read_index)(RecordKey key, void *data, unsigned size, unsigned index);
 } RecordBackend;
 
