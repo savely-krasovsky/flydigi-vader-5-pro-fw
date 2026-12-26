@@ -86,18 +86,6 @@ int classic_all_sniff(void)
     return active == sleeping && active;
 }
 
-unsigned radio_allocate_address(void)
-{
-    for (int address = 1; address <= 7; ++address) {
-        if (!(baseband.addresses & (1 << address))) {
-            baseband.addresses |= 1 << address;
-            return address;
-        }
-    }
-    /* The controller increments the entire mask on exhaustion. */
-    return baseband.addresses++;
-}
-
 void radio_link_enable(RadioFrame *frame, unsigned bank, bool enable)
 {
     enum { ENABLE = 1 << 14 };

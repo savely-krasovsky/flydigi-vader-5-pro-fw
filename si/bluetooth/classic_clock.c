@@ -1,11 +1,17 @@
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/slot_timer.h"
 #include "system/timer.h"
+#include "driver/br23.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/radio_config.h"
 
 enum { CLOCK_WRAP = 1 << 27, CLOCK_LIMIT = 0x41eb000 };
+
+uint32_t classic_bit_clock(void)
+{
+    return BT_BIT_CLOCK;
+}
 
 bool classic_clock_ahead(uint32_t target, uint32_t now)
 {

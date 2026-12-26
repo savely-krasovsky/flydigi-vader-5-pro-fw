@@ -51,10 +51,15 @@ make -C si match V=1
 
 The [BR23 HID project](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/apps/hid/board/br23/Makefile)
 uses `-Oz -g`. On the pinned compiler, debug information also affects code
-generation. For example, the four [slot mask routines](bluetooth/slot_mask.c)
+generation. For example, the four [slot mask routines](bluetooth/slots.c)
 use a loop test before the first iteration. All 168 bytes match with the
 SDK settings. Dropping `-g` moves the initial tests and shortens the routines.
 DWARF stays in the ELF for analysis. It contributes no bytes to the match.
+The slot scheduler also demonstrates why translation units matter. In one
+module the compiler emits a short call from `slot_timer_set` to
+`slot_timer_schedule` and a longer one to the more distant `classic_clock`.
+Placing every function in a separate section lengthens the first call and
+moves the timer entry point out of its original slot.
 The compiler uses the HID project's `-pi32v2-enable-rep-memop` backend option
 for the native C modules. It enables hardware repeat loops for memory
 operations such as clearing a system event.
