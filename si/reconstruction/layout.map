@@ -929,6 +929,7 @@
 0x1e20abc   0x1e20b10   .text.hci_read_status                 open
 0x1e20b10   0x1e20b36   .text.classic_vendor_command          exact
 0x1e20b36   0x1e20b66   .text.hci_set_address                 exact
+0x1e20b66   0x1e20b88   .text.classic_release_acl             open
 0x1e216c4   0x1e216ca   .rodata.general_inquiry_address       exact
 0x1e216ca   0x1e216cf   .rodata.general_inquiry_parity        exact
 0x1e216d0   0x1e216d8   .rodata.inquiry_scan_ops              exact

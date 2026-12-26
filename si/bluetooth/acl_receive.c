@@ -6,6 +6,20 @@
 
 enum { L2CAP_HEADER = 4, ACL_TIMEOUT_MS = 10000 };
 
+volatile uint8_t classic_rx_resumed;
+
+/* The HCI header is embedded in the receive packet. Only the radio
+ * interrupt may restart a blocked receive slot after the host lets go. */
+void classic_release_acl(uint8_t *data)
+{
+    if (!data)
+        return;
+    interrupt_lock();
+    receive_release((ReceivePacket *)(data - offsetof(ReceivePacket, hci)));
+    interrupt_unlock();
+    classic_rx_resumed = 1;
+}
+
 void radio_release_packet(ReceivePacket *packet)
 {
     if (packet)
