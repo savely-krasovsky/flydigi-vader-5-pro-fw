@@ -176,7 +176,8 @@ typedef struct {
     uint8_t rc_average;
     uint32_t rc_period, rc_frequency;
     void (*rc_ready)(void);
-    uint8_t before_history[14];
+    uint8_t before_history[8];
+    uint8_t previous_active[TRACK_COUNT];
     MotionHistory history;
     uint8_t test_address[6];
     uint8_t board_address[6];
@@ -358,7 +359,9 @@ _Static_assert(offsetof(Controller, rc_warmup) == 79 && offsetof(Controller, rc_
                    offsetof(Controller, rc_ready) == 560 && offsetof(Controller, rc_last) == 3280 &&
                    offsetof(Controller, rc_samples) == 3284,
                "RC measurement");
-_Static_assert(offsetof(Controller, motion) == 140 && offsetof(Controller, history) == 578,
+_Static_assert(offsetof(Controller, motion) == 140 &&
+                   offsetof(Controller, previous_active) == 572 &&
+                   offsetof(Controller, history) == 578,
                "motion");
 _Static_assert(offsetof(Controller, rumble_level) == 130 &&
                    offsetof(Controller, switch_usb) == 520 &&

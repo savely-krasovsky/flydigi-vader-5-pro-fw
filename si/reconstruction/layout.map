@@ -331,6 +331,7 @@
 0x1e07eac   0x1e07fc8   .text.track_ease                      open
 0x1e07fc8   0x1e08012   .text.track_clamp                     open
 0x1e08012   0x1e08232   .text.track_trigger                   open
+0x1e08232   0x1e08486   .text.flashplay_contacts              open
 0x1e08486   0x1e084b8   .text.flashplay_send_touch            exact
 0x1e0a588   0x1e0a59c   .text.clamp_channel                   open
 0x1e0a59c   0x1e0a76e   .text.render_tick                     open
