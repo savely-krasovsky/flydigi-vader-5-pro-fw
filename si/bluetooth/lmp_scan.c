@@ -71,7 +71,7 @@ static void begin_page(void *argument)
     }
 }
 
-static const char page_complete_fields[] = "1HA11";
+const char page_complete_fields[] = "1HA11";
 
 void lmp_page_complete(const uint8_t *address, int reason)
 {
