@@ -52,8 +52,8 @@ void exchange_receive(const Frame *frame)
 {
     update_pairing();
     if (controller.mode == MODE_SWITCH) {
-        board.left = controller.left;
-        board.right = controller.right;
+        board.left = controller.motors[MOTOR_LEFT];
+        board.right = controller.motors[MOTOR_RIGHT];
     }
     memcpy(&controller.sample, frame->sample, sizeof controller.sample);
     exchange_report();

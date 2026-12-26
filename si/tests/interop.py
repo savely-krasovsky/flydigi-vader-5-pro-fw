@@ -97,7 +97,10 @@ def check(main, component):
     require(si.read(CONTROLLER + 1960, "II") == (0, 0), "Looping indicator")
     output = bytes(range(24))
     arm.cpu.mem_write(PACKET, output)
-    si.write(CONTROLLER + 58, "BB", 88, 55)
+    si.write(CONTROLLER + 34, "B", 184)
+    si.call("rumble_update", 47, 6)
+    for _ in range(10):
+        si.call("rumble_tick")
     si.pins[1] &= ~(1 << 11)
     for tx, slow in ((PACKET, 0), (0, 0), (0, 1)):
         require(call("board_exchange", tx, BUFFER, slow) == 1, "Exchange")
