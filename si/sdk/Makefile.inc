@@ -22,7 +22,15 @@ OUT ?= out/sdk
 SDK_MODE := --sdk
 SDK_REPLACED := bluetooth/format.c
 ADAPTERS := $(addprefix $(OUT)/sdk/,config.o ssp.o classic.o curve.o)
-SDK_INPUTS := $(ADAPTERS) $(OUT)/sdk/params.o $(OUT)/sdk/printf.o $(CONTROLLER) $(TOOLBOX)
+SDK_INPUTS := $(ADAPTERS) $(OUT)/sdk/params.o $(OUT)/sdk/printf.o $(OUT)/sdk/vsprintf.o $(CONTROLLER) $(TOOLBOX)
+
+# The controller formatter uses ordinary copies instead of the REP
+# lowering used by the application. Compile its SDK IR separately.
+$(OUT)/sdk/vsprintf.o: $(CONTROLLER) sdk/Makefile.inc | sdk
+	@mkdir -p $(@D)
+	$(BIN)ar p $(CONTROLLER) vsprintf.o | $(PI32_CLANG) -target pi32v2 -mcpu=r3 \
+	    -ffunction-sections $(OPT) -c -x ir - -o $@
+
 # Link only the controller's pairing parameter. A relocatable LTO link
 # exports all of lmp.o and would retain unrelated TWS policy tables.
 $(OUT)/sdk/params.o: $(CONTROLLER) sdk/Makefile.inc | sdk

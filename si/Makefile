@@ -37,7 +37,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    system/timer_list.o system/timer.o system/user_timer.o \
                    system/task_timer.o \
                    system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
-                   storage/user_config.o storage/vfs.o system/list.o system/queue.o \
+                   storage/user_config.o storage/vfs.o storage/sd_path.o storage/sdfile.o \
+                   system/list.o system/queue.o \
                    system/scheduler.o system/idle.o system/mailbox.o \
                    system/mutex.o system/task.o system/stack_frame.o \
                    system/message.o system/buffer.o \
@@ -49,13 +50,13 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/handoff.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
                    bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/bulk.o)
-# Keep public radio, timer, buffer, scheduler and USB APIs available to the emulator.
+# Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u classic_request_sleep \
        -u receive_limit -u receive_capacity \
-       -u timer_user_cancel -u buffer_size -u buffer_shrink \
+       -u sdfile_ops -u sd_path_component -u timer_user_cancel -u buffer_size -u buffer_shrink \
        -u kernel_start -u mailbox_init -u scheduler_start -u usb_rx_status -u usb_send_status \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
-       --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
+       --plugin-opt=-data-sections --plugin-opt=-enable-ipra --plugin-opt=-pi32v2-enable-rep-memop \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
 OPT := -Oz
 CFLAGS := -target pi32v2 -mcpu=r3 -g -fdebug-prefix-map=$(abspath ..)=. \
@@ -78,7 +79,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_irq b
            driver/clock_divider driver/flash driver/flash_read driver/nor_bus driver/nor_program \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
            feedback/request input/gamepad lighting/animation lighting/led_transfer link/frame link/wireless \
-           profile/mapping storage/address storage/config storage/file_open storage/router storage/sd_path \
+           profile/mapping storage/address storage/config storage/file_open storage/router \
            storage/update_events storage/vm_access storage/vm_flash storage/vm_write \
            switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
            system/task_config system/timer_cancel usb/bus usb/endpoint_config usb/features

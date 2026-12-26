@@ -243,9 +243,12 @@ so that unrelated stereo audio policy is left out. Its 24 bytes match. The
 toolbox code is larger and occupies a different address. A loopback test compares both
 outputs and all 24 reads from the random number register in each emulator.
 
-The link pulls `authentication.o` and `vsprintf.o` from `btctrler.a`. The reconstructed C
-code supplies the assertion handler, byte order conversion and allocation
-from the receive pool. See `si/out/sdk/layout.map` for library membership.
+The link pulls `authentication.o` from `btctrler.a`. The same archive supplies
+`vsprintf.o` as compiler IR. We compile this controller formatter separately
+because it uses ordinary copy loops. Application code uses the R3 repeat
+instruction for fixed-length copies and clears, including the directory
+name buffers. The reconstructed C code supplies the assertion handler,
+byte order conversion and allocation from the receive pool. See `si/out/sdk/layout.map` for library membership.
 
 [The SDK layout](reconstruction/sdk.map) places entire compiler sections.
 The linker places the adapters in free space. As in the native modules, each match
@@ -501,8 +504,12 @@ The [SDFILE setup](storage/sd_mount.c) reuses the bootloader flash mapping.
 The [directory tests](tests/diff_boot.py) vary the app size and VM record
 position. A terminal entry named `vm` still requests a reset. The test
 stops on the P33 write and checks that the VM partition is untouched.
-All three service pointers match. The SDFILE function fits its original
-span but still differs in instruction selection.
+All three service pointers and the full startup function now match.
+The first case-insensitive match wins when the directory repeats a name.
+The [path parser](storage/sd_path.c) counts only invalid CRCs against its
+32-entry retry budget. The [write path](storage/sdfile.c) checks every
+requested byte against the mapped NOR contents before issuing any write.
+The [tests](tests/diff_vfs.py) include a zero-length request.
 
 Both versions of `app_core` reserve 320 bytes on entry. The application
 task in the SDK's `system.a(init.o)` uses a 32-word inbox. The remaining
