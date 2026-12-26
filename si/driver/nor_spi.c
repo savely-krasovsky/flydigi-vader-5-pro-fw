@@ -36,9 +36,9 @@ void nor_dma(const void *data, unsigned length)
     nor_wait();
 }
 
-void nor_resume_continuous(void)
+void nor_write_enable(void)
 {
-    /* Restore continuous read by issuing the opcode and clocking one byte. */
-    uint32_t dummy;
-    nor_read_data(&dummy, 0, 1, true);
+    nor_select(false);
+    nor_send_byte(0x06);
+    nor_select(true);
 }

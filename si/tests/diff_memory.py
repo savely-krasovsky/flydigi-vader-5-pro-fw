@@ -34,6 +34,16 @@ def compare(elf, app):
         pair.call("mmu_map", 0xD86, BASE + 1, length, result=True)
         pair.call("mmu_unmap", 0xE86, BASE + 1, length)
         pair.call("mmu_unmap", 0xE86, BASE + 1, length)
+    # Heap operations preserve the two reserved bits, while a stack
+    # extension installs an entirely new tag.
+    for machine in pair.both:
+        machine.write(TABLE, "2H", 0xC123, 0x8004)
+    pair.call("mmu_map", 0xD86, BASE, 2 * PAGE, result=True)
+    pair.call("mmu_unmap", 0xE86, BASE, 2 * PAGE)
+    pair.call("mmu_extend", 0x107C, BASE + PAGE, PAGE, result=True)
+    pair.call("mmu_trim", 0xF8A, BASE, 2 * PAGE)
+    pair.call("mmu_trim", 0xF8A, BASE + PAGE, PAGE)
+
     for _ in range(50):
         pages = rng.randrange(1, 35)
         src = BASE + PAGE * rng.randrange(50)
@@ -41,6 +51,12 @@ def compare(elf, app):
         pair.call("mmu_extend", 0x107C, src, pages * PAGE, result=True)
         pair.call("mmu_move", 0x1030, dst, src, pages * PAGE)
         pair.call("mmu_trim", 0xF8A, dst, pages * PAGE)
+    # Exercise the zero count and a transfer longer than a single REP batch.
+    for pages in (0, 257):
+        dest = BASE + 512 * PAGE
+        pair.call("mmu_extend", 0x107C, BASE, pages * PAGE, result=True, budget=30000)
+        pair.call("mmu_move", 0x1030, dest, BASE, pages * PAGE, budget=30000)
+        pair.call("mmu_trim", 0xF8A, dest, pages * PAGE, budget=30000)
     pair.call("mmu_map", 0xD86, BASE, 941 * PAGE, result=True, budget=200000)
     pair.call("mmu_unmap", 0xE86, BASE, 941 * PAGE, budget=200000)
     pair.call("mmu_disable", 0x1E2E6C0)

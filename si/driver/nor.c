@@ -51,55 +51,9 @@ void nor_read_id(void)
     nor_leave(0);
 }
 
-static void write_enable(void)
-{
-    nor_select(false);
-    nor_send_byte(0x06);
-    nor_select(true);
-}
-
 bool nor_busy(void)
 {
-    nor_select(false);
-    nor_send_byte(0x05);
-    uint8_t status = nor_receive_byte();
-    nor_select(true);
-    return status & 1;
-}
-
-static void wait_ready(void)
-{
-    for (unsigned attempt = 0; attempt < 500000; attempt++) {
-        if (!nor_busy())
-            break;
-        nor_delay(100);
-    }
-}
-
-int nor_program(const void *data, uint32_t offset, unsigned length, int dma)
-{
-    if (!length)
-        return 0;
-    nor_enter();
-    bool resume = nor_exit_continuous();
-    write_enable();
-    nor_select(false);
-    nor_send_byte(0x02);
-    nor_send_address(offset);
-    if (dma) {
-        nor_dma(data, length);
-    } else {
-        const uint8_t *bytes = data;
-        for (unsigned i = 0; i < length; i++)
-            nor_send_byte(bytes[i]);
-    }
-    nor_select(true);
-    flash_cache_drop(flash_address(offset), length);
-    wait_ready();
-    if (resume)
-        nor_resume_continuous();
-    nor_leave(0);
-    return 0;
+    return nor_status_busy();
 }
 
 int nor_erase(unsigned command, uint32_t offset)
@@ -128,13 +82,13 @@ int nor_erase(unsigned command, uint32_t offset)
         return -1;
     nor_enter();
     bool resume = nor_exit_continuous();
-    write_enable();
+    nor_write_enable();
     nor_select(false);
     nor_send_byte(opcode);
     nor_send_address(offset);
     nor_select(true);
     flash_cache_drop(flash_address(offset), size);
-    wait_ready();
+    nor_wait_ready();
     if (resume)
         nor_resume_continuous();
     nor_leave(0);
