@@ -79,7 +79,8 @@ def run(elf, application, *, sdk=False):
                     diff_bluetooth.compare_format,
                     diff_baseband.compare, diff_baseband.compare_lmp, diff_hci.compare,
                     diff_workers.compare, diff_hci.compare_transport, diff_bluetooth.compare_bytes,
-                    diff_baseband.compare_acl, diff_le.compare_radio, diff_ccm.compare)
+                    diff_baseband.compare_acl, diff_le.compare_radio, diff_le.compare_queue,
+                    diff_ccm.compare)
     if sdk:
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic)
     for compare in comparisons:

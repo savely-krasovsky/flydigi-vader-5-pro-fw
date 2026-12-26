@@ -146,11 +146,11 @@ def plan(objects, output, sdk=False):
             address, selector = inputs[item.section]
             if address is not None:
                 lines.append(f"  {item.section} {address:#x} : {{ {selector} }}")
-    # Reserve temporary space below the power state in the offline link.
+    # Reserve space in the zeroed gap below the offline interrupt stack.
     # No part of this section qualifies for an exact match. As more of the
     # application is linked, a collision must fail at link time.
-    lines.extend(["  . = 0x10000;", "  INCLUDE reconstruction/ramcode.ld",
-                  '  ASSERT(. <= 0x11520, "Unplaced RAM helpers overlap power state")',
+    lines.extend(["  . = 0x5000;", "  INCLUDE reconstruction/ramcode.ld",
+                  '  ASSERT(. <= 0x6000, "Unplaced RAM helpers overlap stack reservation")',
                   "  INCLUDE reconstruction/ram.ld",
                   "  .unplaced 0x1e40000 : { *(.text .text.*) }",
                   "  .constants : { *(.rodata .rodata.*) }",
