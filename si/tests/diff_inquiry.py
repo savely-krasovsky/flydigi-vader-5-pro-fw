@@ -9,17 +9,18 @@ from machine import require
 INQUIRY = 0x4F64
 
 
-def result(pair, address, extended):
+def result(pair, address, extended, rssi):
     ptr = pair.call("bt_malloc", 0x1E1C952, 48, result=True) if extended else 0
     for cpu in pair.both:
-        cpu.write(address, "BBBb6s", 1, extended, 2, -46, PEER)
+        cpu.write(address, "BBBb6s", 1, extended, 2, rssi, PEER)
         cpu.write(address+20, "III", 0x2233, 0x123456, ptr)
         if ptr:
             cpu.store(ptr, bytes(range(48)))
-    pair.call("inquiry_complete", 0x1E25C12, address, result=True)
+    require(pair.call("inquiry_complete", 0x1E25C12, address, result=True) == 0,
+            "Inquiry result accepted")
     if extended:
-        expected = bytes.fromhex("2f 3f 01") + PEER + bytes.fromhex("00 00 563412 3322 d2")
-        expected += bytes(range(48))
+        expected = bytes.fromhex("2f 3f 01") + PEER + bytes.fromhex("00 00 563412 3322")
+        expected += bytes([rssi & 0xff]) + bytes(range(48))
     else:
         # The extra scalar before the class shifts both following fields.
         expected = bytes.fromhex("22 0f 01") + PEER + bytes.fromhex("00 00 000000 5634 33")
@@ -29,7 +30,8 @@ def result(pair, address, extended):
 
 def compare(elf, app):
     pair = setup(elf, app)
-    for lap, length, count in ((0x9e8b33, 1280, 1), (0x9e8b00, 2560, 2), (0x9e8b33, 0, 0)):
+    for lap, length, count, rssi in ((0x9e8b33, 1280, 1, -46), (0x9e8b00, 2560, 2, -127),
+                                     (0x9e8b33, 0, 0, 20)):
         for cpu in pair.both:
             cpu.regs[CLOCK] = 250
             cpu.write(DATA, "I", lap)
@@ -46,8 +48,8 @@ def compare(elf, app):
             require(pair.factory.read(frame+offset, "HH") == (fhs, fhs), "Shared inquiry FHS buffer")
         require(pair.factory.read(item+368, "II") == (item+368, item+368), "Empty results list")
         require(pair.factory.regs[ALARM] == 268, "Inquiry alarm")
-        result(pair, item+376, False)
-        result(pair, item+376, True)
+        result(pair, item+376, False, rssi)
+        result(pair, item+376, True, rssi)
         for cpu in pair.both:
             cpu.reads[CLOCK] = list(range(1000, 1010))
         pair.call("inquiry_complete", 0x1E25C12, 0, result=True, budget=50000)

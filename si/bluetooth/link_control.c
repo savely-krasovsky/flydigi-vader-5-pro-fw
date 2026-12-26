@@ -8,7 +8,7 @@
 #include "bluetooth/commands.h"
 #include "bluetooth/dispatch.h"
 #include "bluetooth/format.h"
-#include "bluetooth/inquiry.h"
+#include "bluetooth/inquiry_event.h"
 #include "bluetooth/lmp.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/transport.h"
