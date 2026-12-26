@@ -48,6 +48,7 @@ import diff_controller_task
 import diff_device
 import diff_flash
 import diff_hci
+import diff_host_init
 import diff_channels
 import diff_idle
 import diff_input
@@ -149,7 +150,8 @@ def run(elf, application, *, sdk=False):
                     diff_vm.compare_writes, diff_vm.compare_bus, diff_bluetooth.compare,
                     diff_buffer.compare, diff_buffer.compare_bulk, diff_buffer.compare_packets,
                     diff_bluetooth.compare_format,
-                    diff_baseband.compare, diff_baseband.compare_lmp, diff_hci.compare, diff_channels.compare,
+                    diff_baseband.compare, diff_baseband.compare_lmp, diff_hci.compare,
+                    diff_channels.compare, diff_host_init.compare,
                     diff_workers.compare, diff_hci.compare_transport, diff_bluetooth.compare_bytes,
                     diff_access_code.compare, diff_activity.compare, diff_activity.compare_schedule, diff_activity.compare_idle,
                     diff_baseband_commands.compare, diff_baseband_commands.compare_settings,
