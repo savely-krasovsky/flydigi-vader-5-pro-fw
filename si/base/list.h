@@ -11,5 +11,6 @@ struct ListHead {
 _Static_assert(sizeof(ListHead) == 8, "list head");
 
 ListHead *list_add_tail(ListHead *entry, ListHead *head);
+ListHead *list_detach(ListHead *entry);
 
 #endif

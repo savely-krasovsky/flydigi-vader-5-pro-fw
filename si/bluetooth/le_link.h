@@ -35,7 +35,7 @@ typedef struct LeLink {
     uint8_t read, write;
     uint32_t pending;
     uint16_t handle, instant;
-    unsigned sent_data, sent_control;
+    volatile unsigned sent_data, sent_control;
     ListHead outstanding;
     uint8_t key[16], master_diversifier[8], slave_diversifier[8], master_iv[4], slave_iv[4];
     uint8_t control_packet[48];
