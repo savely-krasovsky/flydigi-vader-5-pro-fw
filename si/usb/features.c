@@ -8,8 +8,7 @@ enum {
     FEATURE_PAIR = 0x0313,
     FEATURE_MODE = 0x03f4,
     FEATURE_ADDRESS = 0x03f5,
-    USB_FEATURE_ENABLED = 1u << 11,
-    USB_ADDRESS_SET = 1u << 0
+    USB_FEATURE_ENABLED = 1u << 11
 };
 
 void hid_expect_report(UsbDevice *device)

@@ -102,6 +102,7 @@ import diff_tasks
 import diff_timers
 import diff_user_config
 import diff_user_task
+import diff_setup
 import diff_usb
 import diff_endpoint
 import diff_hid
@@ -134,7 +135,7 @@ def run(elf, application, *, sdk=False):
                     diff_flash.compare, diff_flash.compare_standby, diff_timers.compare,
                     diff_timers.compare_tasks, diff_timers.compare_clock, diff_charge.compare,
                     diff_wakeup.compare, diff_usb.compare, diff_usb.compare_control,
-                    diff_endpoint.compare,
+                    diff_setup.compare, diff_endpoint.compare,
                     diff_endpoint.compare_xinput, diff_hid.compare,
                     diff_hid.compare_reports, diff_hid.compare_features, diff_power_cycle.compare,
                     diff_power_cycle.compare_off, diff_power_cycle.compare_shutdown,

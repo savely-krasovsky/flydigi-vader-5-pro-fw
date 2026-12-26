@@ -27,13 +27,16 @@ class UsbPair(MemoryPair):
 class UsbCallbacks(UsbPair):
     """Compare function identities at pointer fields in a partial link."""
 
-    callbacks = {0x1E00A12: "hid_set_report"}
+    callbacks = {
+        0x1E004EE: "hid_setup", 0x1E00788: "hid_reset", 0x1E007A2: "hid_aux_setup",
+        0x1E00A12: "hid_set_report",
+    }
 
     def snapshot(self, cpu, start, size):
         data = cpu.load(start, size)
         if cpu is self.factory:
             return data
-        for address in (DEVICE+16, CONTROLLER+920+16):
+        for address in (DEVICE+16, CONTROLLER+920+16, *range(WORK+544, WORK+584, 4)):
             offset = address - start
             if 0 <= offset <= size - 4:
                 pc, = self.factory.read(address, "I")
