@@ -1,5 +1,6 @@
 #include "link/board.h"
 #include "reconstruction/ram.h"
+#include "reconstruction/startup.h"
 #include "lighting/patterns.h"
 #include "lighting/led.h"
 
@@ -26,7 +27,7 @@ void board_update_pairing(void)
     const volatile Controller *pad = &controller;
     /* Preserve a pending reset code while the link is down. */
     if (pad->flags & PEER_LINKED)
-        board.pairing = PAIR_LINKED;
-    else if (board.pairing == PAIR_LINKED)
-        board.pairing = PAIR_SEARCHING;
+        startup.board.pairing = PAIR_LINKED;
+    else if (startup.board.pairing == PAIR_LINKED)
+        startup.board.pairing = PAIR_SEARCHING;
 }
