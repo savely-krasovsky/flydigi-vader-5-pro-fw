@@ -190,7 +190,8 @@ def provider(item, functions, linked_section):
         return None
     if item.sdk:
         return "sdk"
-    if item.section in (".text.si_reset", ".text.fault_entry", ".text.context_irq", ".text.context_enter"):
+    if item.section in (".text.si_reset", ".text.rom_restart", ".text.fault_entry",
+                        ".text.context_irq", ".text.context_enter"):
         return "assembly"
     return "c"
 
