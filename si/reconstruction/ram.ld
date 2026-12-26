@@ -43,6 +43,7 @@ __heap_start = 0x11b8e;
 .bss.tx_memory 0xa95c (NOLOAD) : { *(.bss.tx_memory) }
 .bss.rx_memory 0xb55c (NOLOAD) : { *(.bss.rx_memory) }
 .bss.bulk 0x114c4 (NOLOAD) : { *(.bss.bulk) }
+.bss.hci_transport 0xe570 (NOLOAD) : { *(.bss.hci_transport) }
 .bss.controller_pending 0xe574 (NOLOAD) : { *(.bss.controller_pending) }
 .bss.send_packet 0xe578 (NOLOAD) : { *(.bss.send_packet) }
 .bss.connections 0x11394 (NOLOAD) : { *(.bss.connections) }
