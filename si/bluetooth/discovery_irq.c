@@ -97,19 +97,23 @@ static void scan_received(RadioFrame *frame)
     answer_scan(frame, bank, format);
 }
 
-static void complete_page(int status)
+static void complete_page(struct Page *request, int status)
 {
-    PageCallback callback = page->complete;
+    PageCallback callback = request->complete;
     if (callback) {
-        page->complete = NULL;
-        callback(page->remote.peer.address, status);
+        request->complete = NULL;
+        callback(request->remote.peer.address, status);
     }
 }
 
 static void page_check_timeout(void)
 {
-    if (page->complete && classic_clock_ahead(classic_clock(), page->timeout))
-        complete_page(PAGE_EXPIRED);
+    struct Page *request = page;
+    if (!request->complete)
+        return;
+    uint32_t now = classic_clock();
+    if (classic_clock_ahead(now, request->timeout))
+        complete_page(request, PAGE_EXPIRED);
 }
 
 static void page_received(RadioFrame *frame)
@@ -154,7 +158,7 @@ static void page_received(RadioFrame *frame)
     page->clock_offset = classic_device.clock_base;
     discovery_enable_link(frame, true);
     page->frame = NULL;
-    complete_page(0);
+    complete_page(page, 0);
     radio_open_link(frame, remote, 0, 0);
 }
 
@@ -207,7 +211,6 @@ void discovery_update_train(RadioFrame *frame, uint8_t *train, uint32_t *last, u
 
 static uint8_t next_address(uint8_t current)
 {
-    radio_release_address(current);
     unsigned first = current < 7 ? current + 1 : 1;
     for (unsigned address = first; address <= 7; ++address) {
         if (!(baseband.addresses & (1u << address))) {
@@ -220,11 +223,17 @@ static uint8_t next_address(uint8_t current)
 
 static void retry_page(void)
 {
-    RadioFrame *frame = page->frame;
+    struct Page *request = page;
+    RadioFrame *frame = request->frame;
     unsigned bank = frame->tx_toggle & 1;
-    discovery_update_train(frame, &page->train, &page->train_clock, classic_clock(), 2048);
-    page->lt_address = next_address(page->lt_address);
-    radio_fhs(page->address, classic_device.device_class, page->lt_address, page->fhs);
+    uint32_t now = classic_clock();
+    discovery_update_train(frame, &request->train, &request->train_clock, now, 2048);
+    /* Retire the LT_ADDR of the outgoing train before the current
+     * page chooses a new address and regenerates its FHS packet. */
+    radio_release_address(request->lt_address);
+    request = page;
+    request->lt_address = next_address(request->lt_address);
+    radio_fhs(request->address, classic_device.device_class, request->lt_address, request->fhs);
     radio_set_format(frame, page->train, 4);
     frame->link_control[bank] = 0x4002;
     radio_tx_clear(frame, bank);

@@ -33,6 +33,8 @@ struct Inquiry {
 _Static_assert(sizeof(InquiryResult) == 36 && offsetof(InquiryResult, eir) == 28, "Inquiry result");
 _Static_assert(sizeof(struct Inquiry) == 416 && offsetof(struct Inquiry, result_crc) == 264 &&
                    offsetof(struct Inquiry, received) == 324 &&
+                   offsetof(struct Inquiry, train_clock) == 328 &&
+                   offsetof(struct Inquiry, timeout) == 332 &&
                    offsetof(struct Inquiry, activity) == 336 &&
                    offsetof(struct Inquiry, frame) == 364 &&
                    offsetof(struct Inquiry, result) == 376 &&

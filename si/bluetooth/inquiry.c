@@ -90,8 +90,12 @@ enum { EIR_TYPES = 0xcc18, VALID_PACKET = 0x8f, INQUIRY_TRAIN = 4096 };
 
 static void inquiry_check_limit(void)
 {
-    if (inquiry && classic_clock_ahead(classic_clock(), inquiry->timeout))
-        inquiry->complete(NULL);
+    struct Inquiry *request = inquiry;
+    if (!request)
+        return;
+    uint32_t now = classic_clock();
+    if (classic_clock_ahead(now, request->timeout))
+        request->complete(NULL);
 }
 
 static void report_result(unsigned length)
@@ -167,12 +171,16 @@ void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
 
 void inquiry_timeout(void)
 {
+    /* The train belongs to the frame selected before the clock latch.
+     * The alarm can hand over to a different inquiry before expiry. */
+    struct Inquiry *request = inquiry;
+    RadioFrame *frame = request->frame;
     uint32_t now = classic_clock();
-    discovery_update_train(inquiry->frame, &inquiry->train, &inquiry->train_clock, now,
-                           INQUIRY_TRAIN);
-    inquiry->substate = WAIT_FHS;
+    discovery_update_train(frame, &request->train, &request->train_clock, now, INQUIRY_TRAIN);
+    request->substate = WAIT_FHS;
     BT_INQUIRY_BUFFER |= 1u << 31;
     discovery_alarm(18);
-    if (classic_clock_ahead(now, inquiry->timeout))
-        inquiry->complete(NULL);
+    request = inquiry;
+    if (classic_clock_ahead(now, request->timeout))
+        request->complete(NULL);
 }
