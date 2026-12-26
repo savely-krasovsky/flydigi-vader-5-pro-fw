@@ -511,8 +511,11 @@ task order and the other peripheral events directly.
 This path uses populated synthetic VM records and valid oscillator and RF
 trims. On an empty VM, several startup reads leave their destination
 untouched. The factory code then consumes old stack bytes, including for
-peer history and host selection. Stack layouts differ between builds, so
-equivalence on an empty store remains open. The test reaches the first
+peer history and host selection. The [peer history test](tests/diff_profiles.py)
+seeds both stacks identically at entry and checks all 383 read lengths.
+The routine copies all ten slots even on a zero-length read. Stack contents
+at entry can differ between full boots, so equivalence on an empty store
+remains open. The test reaches the first
 mailbox wait and delay in [user_main](link/user.c) before dispatching
 the host. The [message tests](tests/diff_user_task.py) separately observe
 the gamepad, render and random page requests at their call boundaries.

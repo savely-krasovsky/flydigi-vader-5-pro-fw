@@ -9,6 +9,39 @@ from machine import RETURN, require
 from records import Records
 
 
+class PartialRecords(Records):
+    def read_record(self, key, dst, size, _):
+        data = self.records[key]
+        require(len(data) <= size, "Oversized record fixture")
+        self.events.append((key, dst, size))
+        if data:
+            self.store(dst, data)
+        return len(data)
+
+
+def compare_history(elf, app):
+    # Isolate the call from the variable stack depth of the boot sequence.
+    # A short read leaves the rest of the caller's local buffer unchanged.
+    peers, size = CONTROLLER+5368, 382
+    pair = MemoryPair(elf, app, ((peers-1, size),), PartialRecords)
+    rng = random.Random(104)
+    data = rng.randbytes(size)
+    for length in range(size+1):
+        stack = rng.randbytes(512)
+        for cpu in pair.both:
+            cpu.store(cpu.call_stack-len(stack), stack)
+            cpu.store(peers-1, b"!"*size)
+            cpu.records[104] = data[:length]
+        pair.call("profiles_load_peers", 0x1E02F5E)
+        for cpu in pair.both:
+            # The saved return address and R4 occupy the top two words.
+            start = cpu.call_stack-8-size
+            require(cpu.events == [(104, start, size)], "History read position")
+            record = data[:length] + stack[-8-size+length:-8]
+            require(cpu.load(peers-1, size) == b"!" + record[2:] + b"!", "LE history payload")
+    return pair.results()
+
+
 class Profiles(Records):
     def restore(self):
         if not self.tracing:
