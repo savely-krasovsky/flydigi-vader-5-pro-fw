@@ -18,7 +18,7 @@ int interrupt_masked(void);
 static inline void critical_enter(void)
 {
     interrupt_lock();
-    __asm__ volatile("csync" ::: "memory");
+    __builtin_pi32v2_csync();
 }
 
 /* The low byte of ICFG records active interrupt priorities. */
