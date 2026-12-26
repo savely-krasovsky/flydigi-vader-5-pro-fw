@@ -82,6 +82,8 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_irq b
            storage/update_events storage/vm_access storage/vm_flash storage/vm_write \
            switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
            system/task_config system/timer_cancel usb/bus usb/endpoint_config usb/features
+# Inline the six little-endian axis fields of each Switch sample.
+$(OUT)/switch/motion.o: OPT := -Os
 # Specialize the HID interface descriptor selectors.
 $(OUT)/usb/reports.o: OPT := -Os
 # Expand the constant switch and USB pad settings in the power-off hook.
@@ -94,7 +96,7 @@ $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/rtc_gpio.o \
 $(OUT)/link/exchange.o: OPT := -O2
 $(LTO): CFLAGS += -flto
-$(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
+$(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)

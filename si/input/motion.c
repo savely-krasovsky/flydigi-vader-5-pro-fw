@@ -2,6 +2,45 @@
 #include "input/sample.h"
 #include "reconstruction/ram.h"
 
+/* SPI can refresh each IMU word between reads of the Main frame. */
+int sample_gyro_x(void)
+{
+    const volatile MainSample *input = &controller.sample;
+    return input->gyro[0];
+}
+
+/* The board and Main have opposite Y axes. Narrow after negation so
+ * that the most negative sample still represents -32768. */
+int sample_gyro_y(void)
+{
+    const volatile MainSample *input = &controller.sample;
+    return (int16_t)-input->gyro[1];
+}
+
+int sample_gyro_z(void)
+{
+    const volatile MainSample *input = &controller.sample;
+    return input->gyro[2];
+}
+
+int sample_accel_x(void)
+{
+    const volatile MainSample *input = &controller.sample;
+    return input->accel[0];
+}
+
+int sample_accel_y(void)
+{
+    const volatile MainSample *input = &controller.sample;
+    return (int16_t)-input->accel[1];
+}
+
+int sample_accel_z(void)
+{
+    const volatile MainSample *input = &controller.sample;
+    return input->accel[2];
+}
+
 int motion_push(void)
 {
     MotionReading *reading = &controller.motion;
@@ -14,10 +53,12 @@ int motion_push(void)
 
     MotionHistory *history = &controller.history;
     for (unsigned i = 0; i < MOTION_SAMPLES - 1; i++) {
-        for (unsigned axis = 0; axis < MOTION_AXES; axis++) {
-            history->accel[axis][i] = history->accel[axis][i + 1];
-            history->gyro[axis][i] = history->gyro[axis][i + 1];
-        }
+        history->accel[0][i] = history->accel[0][i + 1];
+        history->accel[1][i] = history->accel[1][i + 1];
+        history->accel[2][i] = history->accel[2][i + 1];
+        history->gyro[0][i] = history->gyro[0][i + 1];
+        history->gyro[1][i] = history->gyro[1][i + 1];
+        history->gyro[2][i] = history->gyro[2][i + 1];
     }
     unsigned latest = MOTION_SAMPLES - 1;
     history->accel[0][latest] = reading->ax;
@@ -27,25 +68,4 @@ int motion_push(void)
     history->gyro[1][latest] = reading->gy;
     history->gyro[2][latest] = gz;
     return gz;
-}
-
-static inline void put_axis(uint8_t *out, uint16_t value)
-{
-    out[0] = value;
-    out[1] = value >> 8;
-}
-
-/* Switch reports put the oldest sample first. The first axis starts
- * at an odd address, so write each halfword as two bytes. */
-void motion_pack(uint8_t *report)
-{
-    enum { IMU_OFFSET = 23 };
-    uint8_t *out = report + IMU_OFFSET;
-    const MotionHistory *history = &controller.history;
-    for (unsigned i = 0; i < MOTION_SAMPLES; i++) {
-        for (unsigned axis = 0; axis < MOTION_AXES; axis++, out += 2)
-            put_axis(out, history->accel[axis][i]);
-        for (unsigned axis = 0; axis < MOTION_AXES; axis++, out += 2)
-            put_axis(out, history->gyro[axis][i]);
-    }
 }
