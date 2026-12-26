@@ -3,7 +3,7 @@
 from itertools import product
 
 from diff_classic_clock import CLOCK, SLOTS, STATE, fire
-from diff_discovery import event
+from diff_discovery import DATA, event
 from diff_lmp_release import connected
 from diff_radio_link import open_link
 from diff_sniff import FIRST, SECOND, pop
@@ -117,4 +117,49 @@ def compare_wrap(elf, app):
         pair.call("sniff_listen", 0x1E2710A, FIRST)
         expected = b"\x30" if now >= 0x7ffed41 else None
         require(pop(pair, link) == expected, "Exit before clock wrap")
+    return pair.results()
+
+
+def compare_peer(elf, app):
+    pair, link = connected(elf, app)
+    for role in (0, 1):
+        for cpu in pair.both:
+            cpu.write(FIRST, "B", role ^ 1)
+            cpu.write(FIRST+42, "B", role)
+            cpu.write(DATA, "BHHHH", 2, 7, 128, 2, 1)
+        pair.call("sniff_peer_request", 0x1E2750C, FIRST, DATA)
+        require(pop(pair, link) == bytes([7-role, 23]), "Accepted sniff")
+        require(event(pair) == bytes.fromhex("14 06 00 0800 02 8000"), "Sniff accepted")
+        pair.call("sniff_peer_request", 0x1E2750C, FIRST, DATA)
+        require(not pop(pair, link), "Duplicate request")
+        for cpu in pair.both:
+            cpu.write(FIRST, "B", role)
+        pair.call("sniff_peer_request", 0x1E2750C, FIRST, DATA)
+        require(pop(pair, link) == bytes([8+role, 23, 12]), "Conflicting transaction")
+        pair.call("sniff_peer_exit", 0x1E27634, FIRST)
+        require(pop(pair, link) == bytes([6+role, 24]), "Unsniff response")
+        if not role:
+            pair.call("sniff_stopped", 0x1E27354, FIRST)
+        require(event(pair) == bytes.fromhex("14 06 00 0800 00 0000"), "Unsniff complete")
+        pair.call("sniff_peer_exit", 0x1E27634, FIRST)
+    return pair.results()
+
+
+def compare_counterproposal(elf, app):
+    pair, _, first = setup(elf, app)
+    other = open_link(pair, 1, 1)
+    for cpu in pair.both:
+        cpu.write(SECOND+88, "H", 9)
+        cpu.write(SECOND+116, "I", other)
+        cpu.write(SECOND+42, "B", 1)
+        cpu.write(first+6, "HH", 0, 128)
+        cpu.write(DATA, "BHHHH", 0, 0, 128, 3, 1)
+    second = pair.call("sniff_open", 0x1E2741A, SECOND, result=True)
+    for attempt in range(4):
+        for cpu in pair.both:
+            cpu.write(second+6, "HH", 0, 128)
+        pair.call("sniff_peer_request", 0x1E2750C, SECOND, DATA)
+        expected = bytes.fromhex("2e 00 4000 8000 0300 0100") if attempt < 3 else bytes([8, 23, 17])
+        require(pop(pair, other) == expected, "Counterproposal limit")
+    require(pair.factory.read(SECOND+120, "I") == (0,), "Sniff resource released")
     return pair.results()
