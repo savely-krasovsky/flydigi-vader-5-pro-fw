@@ -53,9 +53,11 @@ static void answer_scan(RadioFrame *frame, unsigned bank, unsigned format)
     }
 }
 
-static void scan_received(RadioFrame *frame, unsigned status)
+static void scan_received(RadioFrame *frame)
 {
+    unsigned rx = (~frame->rx_toggle) & 1;
     unsigned bank = frame->tx_toggle & 1;
+    unsigned status = frame->rx_status[rx];
     if ((status >> 8) != RX_GOOD)
         return;
     radio_gain(frame, true, 0);
@@ -110,9 +112,12 @@ static void page_check_timeout(void)
         complete_page(PAGE_EXPIRED);
 }
 
-static void page_received(RadioFrame *frame, unsigned status)
+static void page_received(RadioFrame *frame)
 {
+    unsigned rx = (~frame->rx_toggle) & 1;
     unsigned bank = frame->tx_toggle & 1;
+    unsigned status = frame->rx_status[rx];
+    (void)frame->rx_header[rx];
     if ((status >> 8) == RX_GOOD)
         radio_gain(frame, true, 0);
     if (status & 15)
@@ -155,9 +160,11 @@ static void page_received(RadioFrame *frame, unsigned status)
 
 bool discovery_receive(RadioFrame *frame)
 {
-    unsigned bank = (~frame->rx_toggle) & 1;
-    unsigned status = frame->rx_status[bank];
+    /* The baseband owns both banks. Select the discovery owner before
+     * sampling its toggles, status and (where present) packet header. */
     if (inquiry_scan && frame == inquiry_scan->frame) {
+        unsigned bank = (~frame->rx_toggle) & 1;
+        unsigned status = frame->rx_status[bank];
         if ((status >> 8) == RX_GOOD) {
             if (!(status & 15)) {
                 inquiry_scan->substate = 1;
@@ -166,12 +173,17 @@ bool discovery_receive(RadioFrame *frame)
             radio_gain(frame, true, 0);
         }
     } else if (page_scan && frame == page_scan->frame) {
-        scan_received(frame, status);
+        scan_received(frame);
     } else if (page && frame == page->frame) {
-        page_received(frame, status);
+        page_received(frame);
     } else if (random_page && frame == random_page->frame) {
+        unsigned bank = (~frame->rx_toggle) & 1;
+        unsigned status = frame->rx_status[bank];
+        (void)frame->rx_header[bank];
         random_page_received(frame, status);
     } else if (inquiry && frame == inquiry->frame) {
+        unsigned bank = (~frame->rx_toggle) & 1;
+        unsigned status = frame->rx_status[bank];
         inquiry_received(frame, status, frame->rx_header[bank]);
     } else {
         return false;

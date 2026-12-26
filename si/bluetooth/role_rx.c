@@ -66,7 +66,9 @@ static void received_page(RadioLink *link, struct Page *request)
     RadioFrame *frame = link->frame;
     unsigned bank = (~frame->rx_toggle) & 1;
     unsigned tx = frame->tx_toggle & 1;
-    if ((frame->rx_status[bank] & 0xff0f) != 0x8f00)
+    unsigned status = frame->rx_status[bank];
+    (void)frame->rx_header[bank];
+    if ((status & 0xff0f) != 0x8f00)
         return;
     if (!request->substate) {
         discovery_cancel_alarm();
@@ -133,7 +135,8 @@ static void receive_poll(RadioLink *link, struct PageScan *scan)
     RadioFrame *frame = link->frame;
     frame->rx_control[0] |= 1;
     frame->rx_control[1] |= 1;
-    int delta = (int)(frame->rx_bit & BIT_MASK) - 68 - ((frame->window >> 1) & 2047);
+    int bit = frame->rx_bit & BIT_MASK;
+    int delta = bit - 68 - ((frame->window >> 1) & 2047);
     frame->bit_offset = (delta < 0 ? delta + BT_SLOT_US : delta) & BIT_MASK;
     RadioPeer *peer = &scan->remote.peer;
     peer->clock_offset -= frame->rx_bit >> 13;

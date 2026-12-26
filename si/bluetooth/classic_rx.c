@@ -20,7 +20,10 @@ static void receive_frames(void)
         if (!(classic_exchange.allocated & (1u << index)))
             continue;
         RadioFrame *frame = &classic_exchange.frames[index];
-        uint32_t clock = radio_rx_clock(frame);
+        /* The completion check reads high then low. Synchronization
+         * later samples the descriptor again in the opposite order. */
+        uint32_t clock = (uint32_t)frame->rx_clock_high << 16;
+        clock |= frame->rx_clock_low;
         if (clock == classic_exchange.last_clock[index])
             continue;
         classic_exchange.last_clock[index] = clock;

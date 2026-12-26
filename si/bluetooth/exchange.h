@@ -29,10 +29,11 @@ _Static_assert(sizeof(ClassicExchange) == 5128 && offsetof(ClassicExchange, fram
                    offsetof(ClassicExchange, allocated) == 5126,
                "Classic radio exchange memory");
 
+/* FHS and role synchronization sample the low half of the DMA clock first. */
 static inline uint32_t radio_rx_clock(const RadioFrame *frame)
 {
-    uint32_t clock = (uint32_t)frame->rx_clock_high << 16;
-    return clock | frame->rx_clock_low;
+    uint32_t low = frame->rx_clock_low;
+    return low | ((uint32_t)frame->rx_clock_high << 16);
 }
 
 extern ClassicExchange classic_exchange;
