@@ -213,3 +213,73 @@ def compare_media(elf, app):
     require(all(pair.factory.read(node+39, "B") == (1,) for node in nodes), "Acknowledge queue")
     pair.call("tws_list_join", 0x1E0EC60, head, head)
     return pair.results()
+
+
+PENDING = CONTROLLER + 3260
+
+
+def tws_setup(elf, app):
+    from diff_acl_receive import prepare
+    from diff_sniff import FIRST
+
+    pair = prepare(elf, app)
+    pair.windows += ((CONTROLLER+3136, 148),)
+    for cpu in pair.both:
+        cpu.write(PENDING, "II", PENDING, PENDING)
+        cpu.write(CONTROLLER+3276, "I", FIRST)
+    return pair
+
+
+def compare_lmp(elf, app):
+    from diff_acl_receive import enqueue
+    from diff_classic_clock import CLOCK, fire, SLOTS, STATE as CLOCK_STATE
+    from diff_discovery import DESCRIPTOR, READY
+    from diff_radio_rx import notification
+    from diff_sniff import FIRST
+
+    pair = tws_setup(elf, app)
+    pair.call("tws_afh_build", 0x1E28ACE, FIRST, OUTPUT, 0, result=True)
+    pair.call("tws_afh_sent", 0x1E28AD2, FIRST)
+    pair.call("tws_afh_exchange", 0x1E28AD4, FIRST, DATA, 10, OUTPUT, result=True)
+    pair.call("tws_afh_receive", 0x1E28AD8, FIRST, DATA, 10)
+    for esco in (0, 3):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+3155, "B", 1)
+            cpu.store(DATA, bytes(range(48)))
+            cpu.write(FIRST+77, "B", esco)
+        pair.call("tws_lmp_exchange", 0x1E289E0, FIRST, DATA, 48, 0, result=True)
+        length = pair.call("tws_lmp_build", 0x1E2895E, FIRST, OUTPUT, 1, result=True)
+        expected = bytearray(range(48))
+        expected[37] = esco or 37
+        require(length == 48 and pair.factory.load(OUTPUT, length) == expected, "LMP snapshot")
+        pair.call("tws_lmp_sent", 0x1E289CE, FIRST)
+        require(not pair.call("tws_lmp_build", 0x1E2895E, FIRST, OUTPUT, 1, result=True),
+                "Snapshot consumed")
+    for initiator, interval, delay in ((1, 7, 24), (0, 1, 2), (0, 11, 10)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+3138, "BB", initiator, 0x13)
+            cpu.write(CONTROLLER+3147, "B", 2)
+            cpu.write(CONTROLLER+3156, "B", interval)
+            cpu.write(CONTROLLER+3248, "I", READY)
+            cpu.write(DATA, "I", interval)
+        enqueue(pair, 2, b"first", queue=PENDING)
+        enqueue(pair, 1, b"more", queue=PENDING)
+        for _ in range(2):
+            if initiator:
+                length = pair.call("tws_lmp_build", 0x1E2895E, FIRST, OUTPUT, 1, result=True)
+                require(length == 4 and pair.factory.read(OUTPUT, "I") == (delay,), "Local delay")
+            else:
+                pair.call("tws_lmp_exchange", 0x1E289E0, FIRST, DATA, 4, 0, result=True)
+        require(pair.factory.read(CLOCK_STATE+96, "B") == (1,), "One timeout")
+        require(pair.factory.regs[SLOTS+4] == delay, "Timeout in slots")
+        fire(pair, delay, 1)
+        require(pair.factory.read(PENDING, "II") == (PENDING, PENDING), "Pending packets freed")
+        require(pair.factory.read(CONTROLLER+3244, "I") == (0,), "Timer cleared")
+        if initiator:
+            require(pair.factory.read(READY+56, "I") == (1,), "Wake initiating task")
+        else:
+            notification(pair, 13)
+            require(pair.factory.read(DESCRIPTOR+12, "I") == (0x13,), "Detach reason")
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = 0
+    return pair.results()
