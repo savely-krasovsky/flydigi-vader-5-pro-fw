@@ -18,6 +18,7 @@ __irq_stack_top = 0x69b0;
 .bss.clock_profile 0x1199c (NOLOAD) : { *(.bss.clock_profile) }
 .bss.source_rate 0x119a0 (NOLOAD) : { *(.bss.source_rate) }
 .bss.rates 0x119a4 (NOLOAD) : { *(.bss.rates) }
+.bss.requested_rate 0x119b0 (NOLOAD) : { *(.bss.requested_rate) }
 
 /* The scheduler variables start at zero. Reserve their RAM locations
  * separately from the two delay lists initialized by the first task. */

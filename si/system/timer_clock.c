@@ -26,10 +26,13 @@ static INTERRUPT void timer_clock_irq(void)
         controller.subsecond = 0;
 }
 
-void timer_clock_start(void)
+void timer_clock_stop(void)
 {
-    semaphore_create(&controller.timer_ready, 0);
-    task_launch(timer_task, timer_name);
+    TIMER1->control = 0;
+}
+
+static unsigned timer_setup(void)
+{
     unsigned period = 0;
     unsigned index;
     for (index = 0; index < sizeof timer_divisors / sizeof *timer_divisors; index++) {
@@ -42,8 +45,21 @@ void timer_clock_start(void)
     controller.timer_period = period;
     TIMER1->count = 0;
     TIMER1->period = period;
+    return (index << 4) | 9;
+}
+
+void timer_clock_restart(void)
+{
+    TIMER1->control = timer_setup();
+}
+
+void timer_clock_start(void)
+{
+    semaphore_create(&controller.timer_ready, 0);
+    task_launch(timer_task, timer_name);
+    unsigned control = timer_setup();
     interrupt_register(IRQ_TIMER1, 3, timer_clock_irq);
-    TIMER1->control = (index << 4) | 9;
+    TIMER1->control = control;
 }
 
 void timer_clock_delay(unsigned ticks)
