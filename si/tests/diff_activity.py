@@ -95,14 +95,23 @@ def compare_schedule(elf, app):
     for cpu in pair.both:
         cpu.stop_delay = 0
     call("activity_run", 0x1E0EBA2, other)
+    # A forced run of the current owner only renews its window.
+    accounting = pair.factory.read(other+2, "4B")
+    for cpu in pair.both:
+        cpu.regs[CLOCK] += 1
+    call("activity_run", 0x1E0EBA2, other)
+    require(pair.factory.regs[SLOTS+12] == 3001 + pair.factory.read(other+8, "H")[0],
+            "Rearm the active window")
+    require(not pair.factory.events and pair.factory.read(other+2, "4B") == accounting,
+            "No owner switch or credit charge on renewal")
     call("activity_run_for", 0x1E0EBB6, other, 83)
-    require(pair.factory.regs[SLOTS+12] == 3083, "Forced window")
+    require(pair.factory.regs[SLOTS+12] == 3084, "Forced window")
     first, second = items[2:]
     for current, peer in ((first, second), (second, first)):
         call("activity_run", 0x1E0EBA2, current)
         call("activity_run_others", 0x1E0EC20, current, 21)
         require(pair.factory.read(CURRENT, "I") == (peer,), "Yield to the other ACL link")
-        require(pair.factory.regs[SLOTS+12] == 3021, "Override the peer's normal window")
+        require(pair.factory.regs[SLOTS+12] == 3022, "Override the peer's normal window")
     for item in items:
         call("activity_enable", 0x1E0EB86, item, 0)
     fire(pair, 4000, 4)

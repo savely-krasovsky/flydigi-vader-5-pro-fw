@@ -13,11 +13,6 @@ static void detach_activity(ListHead *entry)
     list_unlink(entry);
 }
 
-static void append_activity(ListHead *entry)
-{
-    list_insert_tail(entry, &runtime.activities);
-}
-
 static bool is_link(const RadioActivity *activity)
 {
     return activity->kind == RADIO_CONNECTION || activity->kind == RADIO_TWS_SCAN;
@@ -108,7 +103,10 @@ void activity_adjust(RadioActivity *activity)
     }
 }
 
-static bool activate(RadioActivity *next)
+/* The SDK keeps activity dispatch, queue management and idle removal
+ * in the controller's link_task_code section. */
+#define LINK_TASK_CODE __attribute__((section(".text.link_task_code")))
+static LINK_TASK_CODE uint8_t activate(RadioActivity *next)
 {
     if (current_activity == next)
         return true;
@@ -125,58 +123,64 @@ static bool activate(RadioActivity *next)
     return true;
 }
 
-void activity_schedule(void *forced)
+static LINK_TASK_CODE void append_activity(ListHead *entry)
 {
-    RadioActivity *next = forced;
-    if (!next) {
-        for (;;) {
-            for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
-                 entry = entry->next) {
-                RadioActivity *item = ACTIVITY_OWNER(entry);
-                if (!(item->state & PAUSED) && item->runs < item->quota &&
-                    (!next || item->credit > next->credit))
-                    next = item;
-            }
-            if (next)
-                break;
-            bool ready = false;
-            for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
-                 entry = entry->next) {
-                RadioActivity *item = ACTIVITY_OWNER(entry);
-                item->runs = 0;
-                item->credit = item->priority;
-                if (!(item->state & PAUSED))
-                    ready = true;
-            }
-            if (!ready) {
-                activate(NULL);
-                slot_timer_reset(runtime.activity_timer, 8);
-                return;
-            }
-        }
-    } else if (next == current_activity) {
-        goto rearm;
-    }
-
-    if (!activate(next))
-        return;
-    detach_activity(&next->entry);
-    --next->credit;
-    ++next->runs;
-    for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
-         entry = entry->next) {
-        RadioActivity *item = ACTIVITY_OWNER(entry);
-        if (item->credit < item->priority)
-            ++item->credit;
-    }
-    append_activity(&next->entry);
-rearm:
-    slot_timer_set(runtime.activity_timer, activity_schedule, NULL, next->slots);
+    ListHead *head = &runtime.activities;
+    ListHead *tail = head->previous;
+    head->previous = entry;
+    *entry = (ListHead){head, tail};
+    tail->next = entry;
 }
 
-/* The SDK places the queue operations and idle removal together in
- * link_task_code. The public wrappers also mask interrupts on entry. */
-#define LINK_TASK_CODE __attribute__((section(".text.link_task_code")))
+/* On a timer tick, prefer the greatest credit and break ties in queue
+ * order. Forcing the current owner only renews its window. A fresh round
+ * begins once every unpaused activity has spent its quota. */
+LINK_TASK_CODE void activity_schedule(void *forced)
+{
+    RadioActivity *next = forced;
+    RadioActivity *item;
+retry:
+    if (!next) {
+        for (item = ACTIVITY_OWNER(runtime.activities.next); &item->entry != &runtime.activities;
+             item = ACTIVITY_OWNER(item->entry.next)) {
+            if (!(item->state & PAUSED) && item->runs < item->quota &&
+                (!next || next->credit < item->credit))
+                next = item;
+        }
+    } else if (current_activity == next) {
+        slot_timer_set(runtime.activity_timer, activity_schedule, NULL, next->slots);
+        return;
+    }
+    if (next) {
+        if (activate(next) != true)
+            return;
+        detach_activity(&next->entry);
+        --next->credit;
+        ++next->runs;
+        for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
+             entry = entry->next) {
+            item = ACTIVITY_OWNER(entry);
+            if (item->credit < item->priority)
+                ++item->credit;
+        }
+        append_activity(&next->entry);
+        slot_timer_set(runtime.activity_timer, activity_schedule, NULL, next->slots);
+    } else {
+        uint8_t ready = 0;
+        for (item = ACTIVITY_OWNER(runtime.activities.next); &item->entry != &runtime.activities;
+             item = ACTIVITY_OWNER(item->entry.next)) {
+            item->runs = 0;
+            item->credit = item->priority;
+            if (!(item->state & PAUSED))
+                ready = 1;
+        }
+        if (ready)
+            goto retry;
+        activate(NULL);
+        slot_timer_reset(runtime.activity_timer, 8);
+    }
+}
+
 LINK_TASK_CODE void activity_dequeue(RadioActivity *activity)
 {
     interrupt_lock();

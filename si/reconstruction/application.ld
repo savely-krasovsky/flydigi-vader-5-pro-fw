@@ -68,7 +68,7 @@ SECTIONS
         */bluetooth/*.o(.text .text.*)
         *.lto.o(.text.idle_start .text.idle_stop .text.idle_timeout)
         *.lto.o(.text.link_task_code .text.activity_*)
-        *.lto.o(.text.activate .text.append_activity .text.detach_activity)
+        *.lto.o(.text.detach_activity)
         *.lto.o(.text.radio_* .text.classic_* .text.slot_* .text.lmp_* .text.ssp_*)
         *.lto.o(.text.transmit_* .text.receive_*)
         *(.crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
