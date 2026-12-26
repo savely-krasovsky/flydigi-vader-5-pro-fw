@@ -89,6 +89,22 @@ class AddressTests(unittest.TestCase):
         self.assertEqual(self.si.call("address_read", 110, BUFFER, 6), 6)
         self.assertEqual(self.si.load(BUFFER, 6), b"abc\0\0\0")
 
+    def test_slots_are_independently_bounded(self):
+        from files import BTIF, entry
+        self.si.store(BUFFER, b"abcdefg")
+        self.assertEqual(self.si.call("address_write", 102, BUFFER, 65535, budget=50000), 6)
+        self.assertEqual(self.si.call("address_write", 110, BUFFER + 1, 6, budget=50000), 6)
+        self.assertEqual(self.si.load(BTIF, 20), entry(102, b"abcdef") + entry(110, b"bcdefg"))
+        self.assertIsNone(self.si.opened)
+
+    def test_damaged_slot_stays_occupied_until_startup(self):
+        from files import BTIF, entry
+        damaged = entry(102, b"abcdef")[:-1] + b"x"
+        self.si.store(BTIF, damaged)
+        self.assertEqual(self.si.call("address_read", 102, BUFFER, 6), (-243) & 0xFFFFFFFF)
+        self.assertEqual(self.si.call("address_write", 102, BUFFER, 6), (-247) & 0xFFFFFFFF)
+        self.assertEqual(self.si.load(BTIF, 10), damaged)
+
     def test_slot_identifies_key(self):
         from files import BTIF, entry
         self.si.store(BTIF, entry(110, b"abcdef"))
