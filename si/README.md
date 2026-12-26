@@ -383,6 +383,13 @@ it unlinks the packet, returns its extent to a sorted free list and joins
 adjacent extents. Differential tests compare the entire pool at all four
 starting alignments, including the guards and the free block headers.
 
+[Controller startup](tests/diff_classic_start.py) runs from transport
+initialization through the first mailbox wait. It compares the HCI and LE
+workers, Classic and LE packet pools, voice bank offsets, timer reset and
+power registration. It also delivers IRQ 28 using the installed vector.
+The test starts after analog radio calibration and verifies only the
+vector for IRQ 27, whose receive handler remains an import.
+
 BR/EDR uses [separate pools](bluetooth/bulk.c) for transmission (3 KiB)
 and reception (12 KiB). The link manager also takes memory from the
 receive pool. The two links have independent percentage limits. A receive

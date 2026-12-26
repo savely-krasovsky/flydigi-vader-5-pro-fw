@@ -72,6 +72,9 @@ void radio_enqueue(RadioLink *link, TransmitPacket *packet)
 Baseband baseband;
 struct PageScan *page_scan;
 struct InquiryScan *inquiry_scan;
+struct Page *page;
+struct Inquiry *inquiry;
+struct RandomPage *random_page;
 
 int classic_all_sniff(void)
 {
