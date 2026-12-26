@@ -369,3 +369,89 @@ def compare_routing(elf, app):
         cpu.write(classic+88, "H", 0)
     pair.call("controller_receive", 0x1E181D8, 2, ACL, 8)
     return pair.results()
+
+
+def compare_events(elf, app):
+    from board import CONTROLLER
+    from diff_hci import start_controller
+
+    pair = start_controller(elf, app)
+    config, hci, layer = 0x4E04, 0x4D58, 0xEFAC
+    link, packet, fields, message = 0x18200, 0x18400, 0x18500, 0x18580
+    host, pool, events = 0x18600, 0x18700, 0xEFD8
+    pair.windows += ((hci, 160), (config, 168), (layer, 560), (link, 0x800), (0xF1DC, 1))
+    pair.call("packet_pool_init", 0x1E0ED9E, events, 512, result=True)
+    pair.call("buffer_init", 0x1E2AFD6, pool, 512, result=True)
+    for cpu in pair.both:
+        cpu.write(layer, "II", events, events)
+        cpu.write(layer+16, "I", 0x4D40)
+        cpu.write(CONTROLLER+508, "I", host)
+        cpu.write(host, "III", pool, pool, 1)
+        cpu.write(link+112, "H", 0x245)
+        cpu.write(link+28, "HHH", 36, 2, 300)
+        cpu.store(packet+25, bytes(range(16)))
+        cpu.store(fields, b"1Hc08\0")
+        cpu.write(0xF1DC, "B", 25)
+    pair.call("le_accept_init", 0x1E1BEFC)
+
+    def notified():
+        require(pair.factory.read(layer+29, "BB") == (1, 0), "LE worker readiness")
+        pair.call("task_wait", 0x2646, message, result=True)
+        require(pair.factory.read(message, "I") == (255,), "LE controller wake")
+        for cpu in pair.both:
+            cpu.write(layer+29, "BB", 0, 2)
+
+    def meta(payload):
+        notified()
+        event = pair.call("packet_pop", 0x1E0E8DE, events, result=True)
+        require(event and pair.factory.load(event, len(payload)+2) == bytes([62, len(payload)])+payload,
+                "LE meta event")
+        pair.call("packet_release", 0x1E0E4FE, event)
+
+    def h4(payload):
+        event = pair.call("buffer_pop", 0x1E2B12A, pool, result=True)
+        if payload:
+            require(event and pair.factory.load(event+1, len(payload)) == payload, "HCI event")
+            pair.call("buffer_release", 0x1E2AD56, event)
+        else:
+            require(not event, "Suppressed event")
+
+    for enabled in (False, True):
+        for subevent in range(1, 65):
+            mask = (1 << (subevent-1)).to_bytes(8, "little")
+            for cpu in pair.both:
+                cpu.write(hci+7, "B", 0x20 if enabled else 0xDF)
+                cpu.store(config, mask)
+            for number in (subevent % 64+1, subevent):
+                sent = pair.call("le_meta_event", 0x1E1A964, number, fields,
+                                 0x22, 0x245, packet+26, result=True)
+                require(sent == (enabled and number == subevent), "LE event mask")
+                if sent:
+                    meta(bytes([number, 0x22, 0x45, 2])+bytes(range(1, 9)))
+    for cpu in pair.both:
+        cpu.store(config, bytes([255])*8)
+    pair.call("le_update_success", 0x1E1AA3A, link)
+    meta(bytes.fromhex("03 00 4502 2400 0200 2c01"))
+    for result, status in enumerate((0, 1, 2, 0x1A, 0x22)):
+        if result < 4:
+            pair.call("le_update_complete", 0x1E1A9F0, link, packet, result)
+            meta(bytes([3, status])+bytes.fromhex("4502 2400 0200 2c01"))
+        if result in (0, 3):
+            pair.call("le_features_complete", 0x1E1AC94, link, packet, result)
+            meta(bytes([4, status, 0x45, 2])+bytes(range(1, 9)))
+        pair.call("le_refresh_complete", 0x1E1AD26, link, packet, result)
+        h4(bytes([48, 3, status, 0x45, 2]))
+        for encrypted, secure in ((0, 0), (2, 0), (1, 1)):
+            for cpu in pair.both:
+                cpu.write(link+59, "B", encrypted)
+                cpu.write(hci+145, "B", secure)
+            pair.call("le_encryption_change", 0x1E1ACCA, link, packet, result)
+            h4(None if secure else bytes([8, 4, status, 0x45, 2, int(bool(encrypted))]))
+    for cpu in pair.both:
+        cpu.write(link+52, "B", 6)
+    pair.call("le_connection_failed", 0x1E1AACE, link)
+    notified()
+    h4(bytes.fromhex("05 04 00 4500 3e"))
+    pair.call("le_disconnected", 0x1E1AAA6, link, 0x13)
+    h4(None)
+    return pair.results()

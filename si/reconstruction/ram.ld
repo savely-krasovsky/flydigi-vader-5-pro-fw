@@ -50,5 +50,6 @@ __heap_start = 0x11b8e;
 .bss.hci_controller 0xe57c (NOLOAD) : { *(.bss.hci_controller) }
 .bss.command_memory 0xe5ac (NOLOAD) : { *(.bss.command_memory) }
 .bss.le_layer 0xefac (NOLOAD) : { *(.bss.le_layer) }
+.bss.le_accept_count 0xf1dc (NOLOAD) : { *(.bss.le_accept_count) }
 .bss.le_exchange 0xf1e0 (NOLOAD) : { *(.bss.le_exchange) }
 .bss.connections 0x11394 (NOLOAD) : { *(.bss.connections) }
