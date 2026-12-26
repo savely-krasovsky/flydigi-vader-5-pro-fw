@@ -87,3 +87,36 @@ def compare_port(elf, app):
         pair.call("nor_read_id", 0xB04, budget=30000)
         check()
     return pair.results()
+
+
+def compare_program(elf, app):
+    from flash_port import ACTIVE, CLOCK, SFC, TAGS, SpiFlash
+    from machine import require
+    pair = StoragePair(elf, app, (*WINDOWS, *GEOMETRY, (CLOCK, 4), (ACTIVE, 1),
+                                  (TAGS, 2048), (MAPPED, 65536)), SpiFlash)
+    for mode in (0, 3, 5, 6, 7):
+        def run(name, pc, *args, result=True):
+            for machine in pair.both:
+                machine.seed_cache(MAPPED >> 12)
+                machine.regs[SFC] = 1 | (mode << 8)
+                machine.responses = iter([1, 3, 0, 0, 0, 0])
+                machine.cycles.clear()
+            pair.call(name, pc, *args, result=result, budget=50000)
+            require(pair.factory.cycles == pair.rebuilt.cycles, "SPI0 program order")
+
+        for machine in pair.both:
+            machine.store(BUFFER, bytes(range(256)))
+        for dma in (0, 1):
+            for size in (0, 1, 64, 256):
+                run("nor_program", 0x938, BUFFER, BASE + dma*256, size, dma)
+        for command in range(199, 206):
+            for offset in (BASE + 123, LIMIT, LIMIT + 1):
+                run("nor_erase", 0xA06, command, offset)
+        run("nor_sleep", 0x9DE, result=False)
+        run("nor_wake", 0xA92, result=False)
+        pair.call("nor_enter", 0x720)
+        pair.call("nor_suspend", 0xAF0)
+        pair.call("nor_busy", 0xABC, result=True)
+        pair.call("nor_resume", 0xADC)
+        pair.call("nor_leave", 0x7CE, 0)
+    return pair.results()

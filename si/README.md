@@ -207,6 +207,13 @@ acknowledgements and output for all 16 mode values. The wrapper reports
 the requested size even if a mode is unsupported or a transfer count
 has been truncated to 16 bits.
 
+Page programming uses either byte writes or hardware DMA. The SPI0 model
+applies writes and erasures at chip deselection and demands a write-enable
+command for each page. Tests exercise the status polling delay and all
+three erase sizes. The driver rejects an erase if its aligned address
+equals the aligned flash limit. That equality test is not a general bounds
+check.
+
 The [VM store](storage/vm.c) splits up to 16 KiB into two equal banks.
 The in-memory index contains one 16-bit offset per key. Startup scans
 records until the first failed CRC, including the 4095-byte body implied
