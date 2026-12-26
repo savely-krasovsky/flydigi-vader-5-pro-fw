@@ -188,7 +188,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_profiles.compare_history, diff_profiles.compare_settings,
                     diff_profiles.compare_peer_fallback, diff_stick.compare,
                     diff_battery.compare,
-                    diff_rumble.compare,
+                    diff_rumble.compare, diff_rumble.compare_requests,
                     diff_rumble.compare_bands, diff_rumble.compare_packets,
                     diff_power_cycle.compare_settings, diff_charge.compare_start,
                     diff_clock.compare, diff_clock.compare_switch,

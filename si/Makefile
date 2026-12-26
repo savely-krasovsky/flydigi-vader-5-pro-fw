@@ -77,11 +77,13 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_irq b
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep \
            driver/clock_divider driver/flash driver/flash_read driver/nor_bus driver/nor_program \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
-           input/gamepad lighting/animation lighting/led_transfer link/frame link/wireless \
+           feedback/request input/gamepad lighting/animation lighting/led_transfer link/frame link/wireless \
            profile/mapping storage/address storage/config storage/file_open storage/router storage/sd_path \
            storage/update_events storage/vm_access storage/vm_flash storage/vm_write \
            switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
            system/task_config system/timer_cancel usb/bus usb/endpoint_config usb/features
+# Specialize left and right motor updates before linking the override.
+$(OUT)/feedback/request.o: OPT := -Os
 # Inline the six little-endian axis fields of each Switch sample.
 $(OUT)/switch/motion.o: OPT := -Os
 # Specialize the HID interface descriptor selectors.

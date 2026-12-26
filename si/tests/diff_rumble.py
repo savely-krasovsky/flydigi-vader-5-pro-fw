@@ -5,8 +5,43 @@ import random
 
 from board import CONTROLLER, packet
 from diff_kernel import KernelPair
-from machine import require
-from rumble import Feedback, LATCHES, PROFILE, RUMBLE
+from machine import Machine, require
+from rumble import Feedback, LATCHES, LEVELS, PROFILE, RUMBLE
+
+
+class MotorObserver(Machine):
+    """Record intermediate states visible to the other producer of motor requests."""
+
+    def run(self, count):
+        steps = super().run(1)
+        state = (self.load(RUMBLE, 6), self.load(LEVELS, 2), self.load(LATCHES, 9))
+        if not self.updates or state != self.updates[-1]:
+            self.updates.append(state)
+        return steps
+
+    def capture(self, function, address, profile, *args):
+        self.store(CONTROLLER, bytes(600))
+        self.write(RUMBLE, "7B", 2, 3, 4, 5, 6, 7, profile)
+        self.write(LEVELS, "2B", 32, 64)
+        self.write(LATCHES, "B3xB3xB", 1, 0, 1)
+        self.updates = []
+        self.call(self.symbols.get(function, address), *args)
+        return self.updates
+
+
+def compare_requests(elf, app):
+    factory, rebuilt = MotorObserver(app=app), MotorObserver(elf=elf)
+    count = 0
+    for profile in (0, 96, 184, 224):
+        for left, right in itertools.product((0, 255), (0, 128)):
+            args = ("rumble_update", 0x1E0535C, profile, left, right)
+            require(factory.capture(*args) == rebuilt.capture(*args), f"Motor update order {args}")
+            count += 1
+        for amplitude in (0, 195):
+            args = ("rumble_override", 0x1E0540E, profile, amplitude)
+            require(factory.capture(*args) == rebuilt.capture(*args), f"Override order {args}")
+            count += 1
+    return {"motor request order": count}, factory.coverage()
 
 
 def compare(elf, app):
@@ -70,7 +105,6 @@ def band_vectors(exhaustive=False):
 def compare_bands(elf, app, exhaustive=False):
     from collections import Counter
     from board import INPUT
-    from machine import Machine
 
     a, b = Machine(app=app), Machine(elf=elf)
     counts = Counter()

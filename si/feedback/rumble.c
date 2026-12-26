@@ -43,54 +43,9 @@ uint8_t rumble_level(Motor side, unsigned amplitude)
     return kick;
 }
 
-static void request(Motor motor, unsigned amplitude)
-{
-    Rumble *rumble = &controller.rumble;
-    if (amplitude) {
-        controller.motors[motor] = rumble_level(motor, amplitude);
-        controller.motor[motor].active = 1;
-    } else if (controller.motor[motor].active) {
-        controller.motors[motor] = rumble_level(motor, rumble->request[motor]);
-    }
-    rumble->request[motor] = amplitude;
-}
-
 static unsigned output(void)
 {
     return motor_output(controller.motors[MOTOR_LEFT], controller.motors[MOTOR_RIGHT]);
-}
-
-unsigned rumble_update(unsigned left, unsigned right)
-{
-    Rumble *rumble = &controller.rumble;
-    controller.motors[MOTOR_LEFT] = controller.motors[MOTOR_RIGHT] = 0;
-    if (!rumble->profile) {
-        rumble->request[MOTOR_LEFT] = rumble->request[MOTOR_RIGHT] = 0;
-        rumble->kick[MOTOR_LEFT] = rumble->kick[MOTOR_RIGHT] = 0;
-    } else {
-        request(MOTOR_LEFT, left);
-        request(MOTOR_RIGHT, right);
-    }
-    return output();
-}
-
-unsigned rumble_override(unsigned amplitude)
-{
-    Rumble *rumble = &controller.rumble;
-    if (amplitude) {
-        controller.rumble_override = 1;
-        rumble->timeout[MOTOR_LEFT] = rumble->timeout[MOTOR_RIGHT] = 100;
-        rumble->request[MOTOR_LEFT] = rumble->request[MOTOR_RIGHT] = amplitude;
-        return rumble_update(amplitude, amplitude);
-    }
-    controller.rumble_override = 0;
-    for (unsigned i = 0; i < MOTOR_COUNT; i++) {
-        rumble->timeout[i] = 0;
-        controller.motors[i] = 0;
-        rumble->request[i] = 0;
-        controller.motor[i].active = 0;
-    }
-    return output();
 }
 
 static void advance(Motor motor)
