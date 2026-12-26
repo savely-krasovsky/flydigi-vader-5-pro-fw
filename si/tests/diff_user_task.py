@@ -36,13 +36,40 @@ class User(Board):
         self.write(CONTROLLER + 218, "H", timeout)
         self.write(CONTROLLER + 104, "B", action)
 
-    def deliver(self, code, result):
+    def change_link(self, linked, before_idle):
+        # The indicator time byte advances between the disabled flag check
+        # and the first peer check. Switch the link at that observable write.
+        c = self.cpu
+        require(self.resume(c.pc, 10000, (self.motion,)) == self.motion, "Motion sampling")
+        c.pc = c.get_reg("rets")
+        for _ in range(48):
+            require(c.step() == 1, "Indicator timer stalled")
+            if self.read(CONTROLLER + 51, "B") == (1,):
+                break
+        else:
+            raise AssertionError("Missing indicator timer update")
+        if before_idle:
+            # Recognize the first flags load independently of register allocation.
+            flags = (1 << 19) | (1 << 20)
+            require(flags not in c.r, "Unambiguous pending page flags")
+            self.write(CONTROLLER + 328, "I", flags)
+            for _ in range(32):
+                require(c.step() == 1, "First peer check stalled")
+                if flags in c.r:
+                    break
+            else:
+                raise AssertionError("Missing first peer check")
+        self.write(CONTROLLER + 328, "I", linked << 13)
+
+    def deliver(self, code, result, linked=None, before_idle=False):
         c = self.cpu
         self.events.clear()
         require(c.pc in self.stops, "User mailbox wait")
         self.write(c.r[0], "I", code)
         c.set_reg(0, result)
         c.pc = c.get_reg("rets")
+        if linked is not None:
+            self.change_link(linked, before_idle)
         self.resume(c.pc, 30000, self.stops)
         require(c.pc in self.stops, "Return to mailbox")
 
@@ -53,11 +80,11 @@ def compare(elf, app):
     for cpu in pair.both:
         cpu.start()
 
-    def tick(state, code=TICK, result=13, pin=0):
+    def tick(state, code=TICK, result=13, pin=0, linked=None, before_idle=False):
         for cpu in pair.both:
             cpu.store(CONTROLLER, state)
             cpu.pins[0] = pin
-            cpu.deliver(code, result)
+            cpu.deliver(code, result, linked, before_idle)
         pair.check("user_task")
         a, b = pair.both
         require(a.events == b.events, f"Service sequence {a.events} != {b.events}")
@@ -121,4 +148,24 @@ def compare(elf, app):
         else:
             action = 2 if phase == 1 else 1
             require(pair.factory.read(CONTROLLER + 104, "BB") == (action, 39), "Next retry phase")
+
+    for cpu in pair.both:
+        cpu.motion = cpu.symbols.get("motion_push", 0x1E0499E)
+        cpu.cpu.add_breakpoint(cpu.motion)
+    for linked, reverse, mask in itertools.product((0, 1), (0, 1), (16, 32, 255)):
+        data = bytearray(1900)
+        data[43], data[54], data[55] = mask, 25, reverse
+        pack_into("<I", data, 500, 2)
+        pack_into("<I", data, 328, (1 - linked) << 13)
+        tick(data, linked=linked)
+        require(pair.factory.read(CONTROLLER + 55, "B") == (reverse ^ linked,),
+                "Indicator follows updated link")
+
+    for reverse, period in itertools.product((0, 1), (0, 25, 26, 255)):
+        data = bytearray(1900)
+        data[54], data[55], data[107] = 25, reverse, period
+        pack_into("<I", data, 500, 2)
+        tick(data, linked=1, before_idle=True)
+        require(pair.factory.read(CONTROLLER + 55, "B") == (reverse ^ (period < 26),),
+                "Link change before idle indication")
     return pair.results()
