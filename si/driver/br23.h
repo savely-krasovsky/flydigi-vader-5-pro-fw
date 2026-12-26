@@ -74,6 +74,7 @@ _Static_assert(offsetof(SerialFlash, divider) == 4, "serial flash controller");
 #define CLOCK_CONTROL0 (*(volatile uint32_t *)0x1e000c)
 #define PLED_CONTROL   (*(volatile uint32_t *)0x1e5200)
 #define PMU_CONTROL    (*(volatile uint32_t *)0x1e3e00)
+#define RTC_CONTROL    (*(volatile uint32_t *)0x1e3e04)
 #define P33            ((P33Bus *)0x1e3e08)
 
 enum { RESET_CPU = 1u << 4 };
