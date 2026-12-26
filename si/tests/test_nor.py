@@ -51,6 +51,18 @@ class CacheTests(unittest.TestCase):
 
 
 class SpiReadTests(unittest.TestCase):
+    def test_three_byte_address(self):
+        from flash_port import SFC, SpiFlash
+        si = SpiFlash(elf=ELF)
+        for offset in (0, 0xff, 0x100, 0xffff, 0x10000, 0xffffff, 0xfe123456):
+            si.regs[SFC] = 1
+            si.responses = iter([0x5a])
+            self.assertEqual(si.call("nor_read", BUFFER, offset, 1), 1)
+            header = bytes([3]) + offset.to_bytes(4, "big")[1:]
+            expected = [(1, False, byte) for byte in header] + [(1, True, 0x5a)]
+            self.assertEqual(si.events, [("suspend",), ("SPI0", expected), ("resume",)])
+            self.assertEqual(si.load(BUFFER, 1), b"\x5a")
+
     def test_quad_continuous(self):
         from flash_port import SFC, SpiFlash
         si = SpiFlash(elf=ELF)

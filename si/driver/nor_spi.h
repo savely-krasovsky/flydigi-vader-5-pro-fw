@@ -5,6 +5,8 @@
 #include <stdint.h>
 
 void nor_select(bool high);
+void nor_wait(void);
+uint8_t nor_read_lane(void);
 void nor_send_byte(uint8_t value);
 void nor_send_address(uint32_t offset);
 uint8_t nor_receive_byte(void);

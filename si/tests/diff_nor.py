@@ -78,6 +78,10 @@ def compare_port(elf, app):
     def check():
         require(pair.factory.cycles == pair.rebuilt.cycles, "SPI0 register access order")
 
+    for offset in (0, 0xff, 0x100, 0xffff, 0x10000, 0xffffff, 0xfe123456):
+        setup(0)
+        pair.call("nor_read", 0x7E6, BUFFER, offset, 1, result=True, budget=30000)
+        check()
     for mode in range(16):
         for size in (0, 1, 2, 31, 0x10002):
             setup(mode)

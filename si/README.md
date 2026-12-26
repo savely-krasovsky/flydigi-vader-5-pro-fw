@@ -663,7 +663,9 @@ every instruction fetch between them. The emulator treats the CPU trigger
 as a no-op. Its effect on hardware remains untested.
 
 The [SPI0 path](driver/nor_spi.c) reads the mode from the SFC while
-the port is suspended. Dual and quad continuous reads omit the opcode.
+the port is suspended. Its [byte transfers](driver/nor_transfer.c) run in
+RAM and send the low 24 bits of the flash offset, most significant byte
+first. Dual and quad continuous reads omit the opcode.
 Reading the JEDEC ID exits continuous mode and issues a dummy read to
 restore it. Register-level tests compare CS, clock widths, byte traffic,
 acknowledgements and output for all 16 mode values. The wrapper reports
