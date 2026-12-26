@@ -37,3 +37,4 @@ __heap_start = 0x11b8e;
 .bss.wireless_level 0x72d8 (NOLOAD) : { *(.bss.wireless_level) }
 .bss.usb_level 0x72d9 (NOLOAD) : { *(.bss.usb_level) }
 .bss.crc_lock 0x6d3c (NOLOAD) : { *(.bss.crc_lock) }
+.bss.addresses 0x6d98 (NOLOAD) : { *(.bss.addresses) }
