@@ -99,3 +99,4 @@ __heap_start = 0x11b8e;
 .bss.sniff_links 0x4ebc (NOLOAD) : { *(.bss.sniff_links) }
 .bss.lmp_vendor 0x4ec8 (NOLOAD) : { *(.bss.lmp_vendor) }
 .bss.active_sniff_links 0x4eb8 (NOLOAD) : { *(.bss.active_sniff_links) }
+.bss.hid_rx 0x11b08 (NOLOAD) : { *(.bss.hid_rx) }

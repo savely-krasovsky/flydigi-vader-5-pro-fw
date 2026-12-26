@@ -32,6 +32,10 @@ class Endpoint(Usb):
                 if reg in (TX, RX) and self.advance:
                     now, = self.read(JIFFIES, "I")
                     self.write(JIFFIES, "I", (now+1) & 0xffffffff)
+                if reg == RX and self.usb.get((endpoint, RX), 0) & 0x10:
+                    # The FIFO flush consumes this completion, including
+                    # short reads that return to poll RXCSR once more.
+                    self.usb[endpoint, RX] &= ~1
                 if reg == TX and self.auto_ack:
                     self.usb[endpoint, TX] &= ~1
         return super().mmio(address, width, write, value)

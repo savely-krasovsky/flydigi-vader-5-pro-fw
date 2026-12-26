@@ -22,13 +22,9 @@
 #include <stdbool.h>
 
 enum {
-    SWITCH_HELD = 1u << 15,
     ALTERNATE_WAKE = 1u << 22,
     WAKE_CHANGED = 1u << 24,
-    RESUME_CLASSIC = 1u << 27,
     CABLE_PRESENT = 1u << 28,
-    SWITCH_DETACH = 1u << 18,
-    SWITCH_SUSPEND = 1u << 19,
     LE_PAIR_REQUEST = 1,
     LE_CONNECT_REQUEST = 3,
     PAIR_INTERVAL = 8,
@@ -183,7 +179,7 @@ static void cable_removed(void)
     controller.flags &= ~(USB_HOST | PEER_LINKED);
     controller.indicator_mode = 1;
     controller.flags |= CABLE_PRESENT;
-    if (controller.mode == MODE_SWITCH && (controller.flags & SWITCH_HELD)) {
+    if (controller.mode == MODE_SWITCH && (controller.flags & VENDOR_SESSION)) {
         task_delay(10);
         mode_reset();
     }

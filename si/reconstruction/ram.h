@@ -37,7 +37,8 @@
  * Gaps reserve their existing addresses. Recovered code never indexes a gap.
  * Only the prefix through the last field used here is described. */
 typedef struct {
-    uint8_t before_port[2], usb_port, before_le_outstanding[2], le_outstanding, before_animation[3];
+    uint8_t hid_ready_mask, hid_bank, usb_port, before_le_outstanding[2], le_outstanding,
+        before_animation[3];
     uint8_t bank, next_bank;
     uint8_t hat;
     uint8_t lt, rt;
@@ -213,7 +214,8 @@ typedef struct {
     FlashState flash;
     FlashplayProfile flashplay;
     AdvertisedName advertisement;
-    uint8_t before_reports[103];
+    uint8_t before_reports[39];
+    uint8_t hid_output[USB_PACKET_SIZE];
     GamepadReport report_previous, report_simple, report_current, report_work;
     SwitchUser switch_user;
     AdcScan adc_scan;
@@ -228,7 +230,8 @@ typedef struct {
     Mutex app_lock;
     Semaphore timer_ready;
     ClassicPeer peers[PROFILE_COUNT];
-    uint8_t before_adc_samples[328];
+    uint8_t before_mailbox[200];
+    uint8_t hid_mailbox[2][USB_PACKET_SIZE];
     uint16_t adc_samples[ADC_CHANNELS][ADC_SAMPLES];
     MappingState mapping;
     uint8_t before_rc_samples[144];
@@ -253,15 +256,20 @@ typedef struct {
 enum {
     USB_HOST = 1u << 7,
     PEER_LINKED = 1u << 13,
+    VENDOR_SESSION = 1u << 15,
+    RESUME_CLASSIC = 1u << 27,
     CONNECT_REQUEST = 1u << 16,
     SWITCH_PAGE = 1u << 19,
     PEER_CONNECTING = 1u << 20,
     RETRY_DISCONNECT = 1u << 29
 };
+enum { SWITCH_DETACH = 1u << 18, SWITCH_SUSPEND = 1u << 19 };
 enum { INCOMING_CONNECTION = 1, OUTGOING_CONNECTION = 17 };
 enum { RETRY_CONNECT = 1, RETRY_PAGE = 2, RETRY_WAIT = 3 };
 
 typedef enum {
+    MODE_XINPUT = 10,
+    MODE_HID = 11,
     MODE_FIXED_CLOCK = 15,
     MODE_SWITCH = 18,
     MODE_BLUETOOTH,
@@ -467,6 +475,10 @@ _Static_assert(offsetof(Controller, spi_address) == 220 &&
                    offsetof(Controller, reply_pending) == 524 &&
                    offsetof(Controller, suspend_reply) == 528,
                "Switch subcommands");
+_Static_assert(offsetof(Controller, hid_ready_mask) == 0 && offsetof(Controller, hid_bank) == 1 &&
+                   offsetof(Controller, hid_output) == 1436 &&
+                   offsetof(Controller, hid_mailbox) == 2732,
+               "USB output banks");
 _Static_assert(offsetof(Controller, hat) == 11 && offsetof(Controller, report_previous) == 1500 &&
                    offsetof(Controller, report_simple) == 1564 &&
                    offsetof(Controller, report_current) == 1628 &&
