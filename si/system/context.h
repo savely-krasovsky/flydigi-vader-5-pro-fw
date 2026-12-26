@@ -12,7 +12,6 @@
 
 uint8_t leading_zeros(unsigned value);
 void context_irq(void);
-_Noreturn void context_enter(void);
 _Noreturn void context_start(void);
 
 #endif

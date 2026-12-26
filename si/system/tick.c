@@ -7,15 +7,13 @@
 #include "system/interrupt.h"
 #include "system/scheduler_port.h"
 
-enum { START = 1u, CLEAR = 1u << 6 };
-
 /* The scheduler counts from zero. Public clocks in runtime start at ten. */
 volatile uint32_t os_ticks;
 
-static INTERRUPT void tick_irq(void)
+INTERRUPT void tick_irq(void)
 {
     runtime.jiffies++;
-    TICK_TIMER->control |= CLEAR;
+    TICK_TIMER->control |= TICK_CLEAR;
     os_ticks++;
     if (scheduler_tick())
         PORT_YIELD();
@@ -30,16 +28,7 @@ void tick_restart(void)
 {
     TICK_TIMER->count = 0;
     TICK_TIMER->period = clock_lookup(catalog.literals.system_clock) / TICKS_PER_SECOND;
-    TICK_TIMER->control = START;
-}
-
-void tick_start(void)
-{
-    interrupt_register(IRQ_TICK, 1, tick_irq);
-    int rate = clock_lookup(catalog.literals.system_clock);
-    TICK_TIMER->count = 0;
-    TICK_TIMER->period = rate / TICKS_PER_SECOND - 1;
-    TICK_TIMER->control = CLEAR | START;
+    TICK_TIMER->control = TICK_ENABLE;
 }
 
 volatile uint8_t tick_paused;
@@ -52,7 +41,7 @@ void tick_pause(void *context, uint32_t usec)
     (void)usec;
     tick_paused = 1;
     paused_count = TICK_TIMER->count;
-    TICK_TIMER->control = CLEAR;
+    TICK_TIMER->control = TICK_CLEAR;
 }
 
 void idle_advance(uint32_t ticks)
@@ -79,6 +68,6 @@ void tick_resume(void *context, uint32_t usec)
     if (count <= period)
         TICK_TIMER->count = count;
     TICK_TIMER->period = period;
-    TICK_TIMER->control = CLEAR | START;
+    TICK_TIMER->control = TICK_CLEAR | TICK_ENABLE;
     tick_paused = 0;
 }

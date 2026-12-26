@@ -67,7 +67,7 @@ MODULES := bluetooth/address_text bluetooth/classic_irq bluetooth/hid_input \
            driver/clock_divider driver/nor_program driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
            lighting/animation lighting/led_transfer link/frame link/wireless \
            profile/mapping storage/config storage/update_events storage/vm_write \
-           system/application system/buffer_check system/heap_release \
+           system/application system/buffer_check system/heap_release system/scheduler_boot \
            system/task_config system/timer_cancel usb/bus usb/controller
 # Expand the constant switch and USB pad settings in the power-off hook.
 $(OUT)/driver/board_off.o: OPT := -Os
