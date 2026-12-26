@@ -4,6 +4,7 @@ import unittest
 
 from charging import FULL_TIMER, INPUT_TIMER
 from machine import ELF
+from p33 import SET
 from wakeup import IRQ, RTC, Wakeup
 
 
@@ -19,6 +20,23 @@ class WakeTests(unittest.TestCase):
         self.assertTrue(si.regs[0x1E5100] & 64)
         si.p33.regs.update({0x93: 6, 0xA8: 2})
         self.assertEqual(si.call("wake_sources"), 2)
+
+    def test_enable_order(self):
+        si = Wakeup(elf=ELF)
+        mask = si.symbols["wake_mask"]
+        accesses = []
+        si.p33.observe = lambda op, reg, value: accesses.append((op, reg, value, si.read(mask, "B")[0]))
+        for channel in range(8):
+            bit = 1 << channel
+            for prior in (0, 0x55, 0xAA, 0xFF):
+                si.write(mask, "B", prior)
+                si.p33.regs[0x90] = prior
+                accesses.clear()
+                si.call("wake_enable", channel)
+                # Clear pending first, then arm the hardware before updating RAM.
+                self.assertEqual(accesses, [(SET, 0x92, bit, prior), (SET, 0x90, bit, prior)])
+                self.assertEqual(si.p33.regs[0x90], prior | bit)
+                self.assertEqual(si.read(mask, "B"), (prior | bit,))
 
     def test_charger(self):
         si = Wakeup(elf=ELF)

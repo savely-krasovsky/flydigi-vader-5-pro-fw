@@ -5,6 +5,17 @@
 #include "driver/p33.h"
 #include <stdint.h>
 
+/* Isolate a bank with a single read-modify-write per pad register. */
+#define BOARD_ISOLATE_PINS(port, mask)                                                             \
+    do {                                                                                           \
+        Gpio *const bank = (port);                                                                 \
+        const unsigned pins = (mask);                                                              \
+        bank->direction |= pins;                                                                   \
+        bank->pullup &= ~pins;                                                                     \
+        bank->pulldown &= ~pins;                                                                   \
+        bank->digital &= ~pins;                                                                    \
+    } while (0)
+
 /* Service mode is requested by Main or by the USB maintenance command. */
 static inline _Noreturn void board_boot_service(void)
 {

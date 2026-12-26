@@ -8,24 +8,7 @@
 #include "system/interrupt.h"
 #include "driver/p33.h"
 
-static uint8_t wake_mask = 0xff;
-
-void wake_clear(unsigned index)
-{
-    p33_or(P3_WKUP_CPND, 1u << index);
-}
-
-static void enable_pin(unsigned index)
-{
-    p33_or(P3_WKUP_EN, 1u << index);
-}
-
-void wake_enable(unsigned index)
-{
-    wake_clear(index);
-    enable_pin(index);
-    wake_mask |= 1u << index;
-}
+uint8_t wake_mask = 0xff;
 
 void wake_disable_charger(void)
 {
@@ -169,7 +152,7 @@ void wake_pin_configure(uint8_t index, const WakePin *pin)
         else
             rising_edge(index);
         wake_clear(index);
-        enable_pin(index);
+        wake_enable_pin(index);
         p33_or(P3_WKUP_FLEN, 1u << index);
         route_wake(index, number & ~15u, bit);
         p33_update(P3_PORT_FLT, 0, 3, 0xff);
@@ -196,7 +179,7 @@ void wake_pin_configure(uint8_t index, const WakePin *pin)
     else
         rising_edge(index);
     wake_clear(index);
-    enable_pin(index);
+    wake_enable_pin(index);
     route_wake(index, number < AUX_PIN0 ? USB_DP : AUX_PIN0, 8 + number - USB_DP);
 }
 

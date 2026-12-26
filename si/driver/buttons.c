@@ -114,21 +114,6 @@ void buttons_power_init(void)
     buttons_power();
 }
 
-static inline void switch_low(unsigned mask)
-{
-    GPIO_A->pulldown &= ~mask;
-    GPIO_A->pullup &= ~mask;
-    GPIO_A->output &= ~mask;
-    GPIO_A->direction &= ~mask;
-    GPIO_A->digital |= mask;
-}
-
-void buttons_power_off(void)
-{
-    switch_low(1u << POWER_FIRST);
-    switch_low(1u << POWER_SECOND);
-}
-
 enum { HOLD_SAMPLES = 18 };
 
 void board_wake_init(void)
