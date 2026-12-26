@@ -21,6 +21,9 @@ audit:
 .DEFAULT_GOAL := all
 BIN := $(dir $(PI32_CLANG))
 LINK = $(BIN)ld
+ifneq ($(filter image check-image compare-image,$(MAKECMDGOALS)),)
+SDK ?= 1
+endif
 include sdk/Makefile.inc
 OUT ?= out
 CFLAGS := -target pi32v2 -mcpu=r3 -Oz -g -fdebug-prefix-map=$(abspath ..)=. \
@@ -43,11 +46,12 @@ RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
 LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixdfsi \
             __fixunsdfsi __floatsidf __floatunsidf __muldf3 __subdf3
 LDLIBS := $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME)
+LINK_SCRIPTS := $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld)
 ELF := $(OUT)/component.elf
 .PHONY: all
 all: $(ELF)
 
-$(ELF): $(OBJECTS) $(SDK_INPUTS) $(RUNTIME) reconstruction/component.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld
+$(ELF): $(OBJECTS) $(SDK_INPUTS) $(RUNTIME) reconstruction/component.ld reconstruction/data.ld reconstruction/imports.ld $(LINK_SCRIPTS)
 	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T reconstruction/component.ld \
 	    -Map $(OUT)/component.map -o $@ $(OBJECTS) $(SDK_INPUTS)
 
@@ -90,7 +94,7 @@ layout: $(OUT)/layout.elf
 $(OUT)/layout.ld: $(LAYOUT_OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
 	$(PYTHON) tools/layout.py plan $(SDK_MODE) $@ $(filter-out $(LTO),$(LAYOUT_OBJECTS))
 
-$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/reset.ld reconstruction/ram.ld reconstruction/ramcode.ld $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME)
+$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/reset.ld $(LINK_SCRIPTS) $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME)
 	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T $< -Map $(OUT)/layout.map -o $@ $(LAYOUT_OBJECTS) $(SDK_INPUTS)
 
 match: $(OUT)/layout.elf
@@ -107,3 +111,22 @@ diff-rumble: $(OUT)/layout.elf
 .PHONY: regions
 regions: match diff
 	PYTHONPATH=tests $(PYTHON) research/regions.py "$(REF)" $(OUT)
+
+ifeq ($(SDK),1)
+.PHONY: image check-image compare-image
+image: $(OUT)/application.bin
+
+$(OUT)/application.elf: $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME) $(LINK_SCRIPTS) \
+                         reconstruction/application.ld reconstruction/reset.ld reconstruction/data.ld
+	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T reconstruction/application.ld \
+	    -Map $(OUT)/application.map -o $@ $(LAYOUT_OBJECTS) $(SDK_INPUTS)
+
+$(OUT)/application.bin: $(OUT)/application.elf tools/image.py
+	$(PYTHON) tools/image.py $< $@
+
+check-image: $(OUT)/application.bin
+	$(PYTHON) tests/image_boot.py $(OUT)/application.elf $<
+
+compare-image: $(OUT)/application.bin
+	$(PYTHON) tests/image_boot.py $(OUT)/application.elf $< "$(REF)"
+endif
