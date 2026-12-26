@@ -8,6 +8,7 @@
     */driver/flash_cache.o(.text .text.*)
     *(.text.sfc_set_rate .text.sfc_stop)
     */driver/sfc.o(.text .text.*)
+    *(.text.standby_delay)
     */driver/standby.o(.text .text.*)
     *(.ram_code.p33)
     */driver/p33_timer.o(.text .text.*)
