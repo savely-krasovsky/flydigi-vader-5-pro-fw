@@ -61,7 +61,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
                    bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/search_activity.o \
                    bluetooth/bulk.o bluetooth/sniff_cycle.o bluetooth/sniff_start.o \
-                   bluetooth/sniff_schedule.o bluetooth/sniff_request.o bluetooth/lmp_switch.o)
+                   bluetooth/sniff_schedule.o bluetooth/sniff_request.o \
+                   bluetooth/lmp_switch.o bluetooth/lmp_role_result.o)
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u classic_request_sleep \
        -u radio_rx_pointer -u radio_sniff_init -u receive_limit -u receive_capacity \
@@ -88,7 +89,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            bluetooth/hid_input bluetooth/inquiry_event bluetooth/le_adv_address bluetooth/le_alloc \
            bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_release bluetooth/le_watchdog \
            bluetooth/le_window bluetooth/lmp_alloc bluetooth/lmp_encryption_timer bluetooth/lmp_name \
-           bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/radio_test bluetooth/rx_control \
+           bluetooth/lmp_role_request bluetooth/lmp_scan bluetooth/radio_test bluetooth/rx_control \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_wake \
            bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
@@ -109,6 +110,8 @@ $(OUT)/usb/report_select.o: OPT := -Os
 $(OUT)/driver/board_off.o: OPT := -Os
 # Inline both voice port setup sequences during Classic startup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
+# Inline the common switch request with either the native or piconet clock.
+$(OUT)/bluetooth/lmp_role_request.o: OPT := -Os
 # Specialize model access and wireless actions before linking the dispatcher.
 $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 # Unroll the fixed register sequences in the board I/O drivers and input report.
