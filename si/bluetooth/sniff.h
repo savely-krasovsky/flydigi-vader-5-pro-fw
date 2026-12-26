@@ -18,15 +18,15 @@ _Static_assert(sizeof(SniffConnection) == 32 && offsetof(SniffConnection, timer)
                    offsetof(SniffConnection, timeout) == 12,
                "Sniff parameters");
 
-enum { HCI_MODE_CHANGE = 20 };
+enum { HCI_COMMAND_DISALLOWED = 12, HCI_MODE_CHANGE = 20 };
 extern LmpConnection *primary_sniff, *secondary_sniff;
-bool sniff_primary(LmpConnection *connection);
-bool sniff_allowed(LmpConnection *connection);
+uint8_t sniff_primary(LmpConnection *connection);
+uint8_t sniff_allowed(LmpConnection *connection);
 SniffConnection *sniff_open(LmpConnection *connection);
 uint16_t sniff_next(LmpConnection *connection);
 uint16_t sniff_separation(LmpConnection *first, LmpConnection *second);
-void sniff_request(LmpConnection *connection, unsigned interval, unsigned attempts,
-                   unsigned timeout);
+void sniff_request(LmpConnection *connection, uint16_t interval, uint16_t attempts,
+                   uint16_t timeout);
 void sniff_close(LmpConnection *connection, bool resume);
 void sniff_detach(LmpConnection *connection);
 void sniff_exit(LmpConnection *connection);

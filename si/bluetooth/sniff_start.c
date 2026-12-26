@@ -1,3 +1,7 @@
+/* BR23 puts the owner check, its inline helpers and the first anchor in
+ * classic_lmp_code. The first timer callback uses a short call here. */
+#pragma code_seg(".text.classic_lmp_code.start")
+
 #include "bluetooth/sniff_schedule.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/slot_timer.h"
@@ -5,7 +9,7 @@
 
 uint8_t active_sniff_links;
 
-bool sniff_primary(LmpConnection *connection)
+uint8_t sniff_primary(LmpConnection *connection)
 {
     bool assigned = primary_sniff != NULL;
     bool owner = primary_sniff == connection;
