@@ -6,6 +6,7 @@
 typedef uint16_t RecordKey;
 enum {
     RECORD_MODEL = 21,
+    RECORD_RADIO_TRIM = 93,
     RECORD_BT_NAME = 101,
     RECORD_ADDRESS = 102,
     RECORD_OSCILLATOR = 110,
