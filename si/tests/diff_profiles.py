@@ -101,8 +101,46 @@ class Profiles(Records):
         c.pc = 0x1E03708
         c.add_breakpoint(0x1E038AC)
         self.events.clear()
+        self.terminated = False
         self.resume(c.pc, 5000, (0x1E038AC,))
         require(c.pc == 0x1E038AC, "Completed profile reads")
+
+
+def compare_peer_fallback(elf, app):
+    class BootProfiles(Profiles, PartialRecords):
+        pass
+
+    pair = MemoryPair(elf, app, ((CONTROLLER, 6000), (0x2960, 1)), BootProfiles)
+    rng = random.Random(0x1E0373E)
+    # A short record leaves the tail of the preceding read in the shared
+    # scratch buffer. Make each possible source select a different mode.
+    last = bytes([0x53, 20, 1, 0]) + rng.randbytes(18)
+    peers = bytes([0x53, 19, 0, 1]) + rng.randbytes(84)
+    profile = bytes([0x53, 15, 5, 0])
+    for fill, first, count, length in itertools.product((0, 0x53, 0xff), (0, 22),
+                                                       (0, 1, 2, 21, 22, 23, 87, 88), range(5)):
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6000))
+            cpu.store(cpu.call_stack-512, bytes([fill])*512)
+            cpu.records = {126: b"", 116: last[:first], 119: peers[:count],
+                           120: profile[:length], 123: b"", 118: b"", 117: b""}
+            cpu.restore()
+            reads = {key: dst for key, dst, _ in cpu.events}
+            require(reads[116] == reads[119] == reads[120], "Shared profile record")
+        pair.check("partial profile reads")
+        previous = last[:first] + bytes([fill])*(88-first)
+        slots = peers[:count] + previous[count:]
+        choice = profile[:length] + slots[length:4]
+        mode = choice[1] if choice[0] == 0x53 else 18
+        slot = {19: 0, 18: 1, 15: 3 if choice[3] else 2}.get(mode)
+        active = previous[:22] if slot is None else slots[22*slot:22*(slot+1)]
+        cpu = pair.factory
+        expected_mode = mode if mode in (15, 18, 19, 20) else 18
+        require(cpu.read(CONTROLLER+92, "B") == (expected_mode,), "Partial startup mode")
+        require(cpu.load(CONTROLLER+2444, 88) == slots, "Partial peer list")
+        require(cpu.load(CONTROLLER+772, 16) + cpu.load(CONTROLLER+626, 6) == active,
+                "Selection from partial records")
+    return pair.results()
 
 
 def compare(elf, app):
