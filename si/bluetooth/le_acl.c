@@ -1,4 +1,5 @@
 #include "bluetooth/host.h"
+#include "bluetooth/le_packet.h"
 #include "reconstruction/initial.h"
 #include "bluetooth/att.h"
 #include "bluetooth/bytes.h"
@@ -9,15 +10,20 @@
 #include "reconstruction/ram.h"
 #include <string.h>
 
-enum { LE_SIGNALING = 5, SECURITY = 6, UPDATE_REQUEST = 18, UPDATE_RESPONSE = 19 };
+const SerialLiterals serial_literals = {
+    .product = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A"},
+    .accept_parameters = {LE_PACKET(LE_SIGNALING, 6), UPDATE_RESPONSE, 1, WORD(2), WORD(0)}};
 
 static void parameter_update(uint8_t identifier)
 {
+    enum { HANDLE = 1, SIGNAL_ID = 10 };
     runtime.le_signal_id = identifier;
-    uint16_t handle = controller.le_handle;
-    uint8_t reply[] = {handle, handle >> 8,     10,         0, 6, 0, LE_SIGNALING,
-                       0,      UPDATE_RESPONSE, identifier, 2, 0, 0, 0};
-    controller_route_acl(reply, sizeof reply);
+    uint8_t reply[sizeof serial_literals.accept_parameters];
+    memcpy(reply, serial_literals.accept_parameters, sizeof reply);
+    reply[HANDLE] = controller.le_handle;
+    reply[HANDLE + 1] = controller.le_handle >> 8;
+    reply[SIGNAL_ID] = identifier;
+    controller_route_acl(reply + HANDLE, sizeof reply - HANDLE);
 }
 
 static void write_request(unsigned handle, const uint8_t *value, unsigned length)
@@ -61,7 +67,7 @@ void le_acl(uint8_t *packet, uint16_t length)
     controller.le_request.start = bt_read16(packet, 9);
     controller.le_request.end = bt_read16(packet, 11);
     switch (controller.le_request.channel) {
-        case SECURITY:
+        case SMP_CID:
             smp_receive(packet + 8);
             break;
         case LE_SIGNALING:

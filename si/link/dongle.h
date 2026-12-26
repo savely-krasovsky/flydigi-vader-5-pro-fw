@@ -7,7 +7,11 @@
 typedef struct {
     uint8_t prefix[4];
     char model[11];
-    uint8_t revision;
+} ProductLabel;
+
+typedef struct {
+    ProductLabel label;
+    uint8_t following_type;
 } ProductInfo;
 
 typedef struct {
@@ -15,7 +19,8 @@ typedef struct {
     char text[19];
 } AdvertisedName;
 
-_Static_assert(sizeof(ProductInfo) == 16 && offsetof(ProductInfo, revision) == 15,
+_Static_assert(sizeof(ProductLabel) == 15 && sizeof(ProductInfo) == 16 &&
+                   offsetof(ProductInfo, following_type) == sizeof(ProductLabel),
                "product information");
 _Static_assert(sizeof(AdvertisedName) == 21, "GAP complete local name");
 
