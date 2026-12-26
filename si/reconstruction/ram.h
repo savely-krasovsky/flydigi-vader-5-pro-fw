@@ -6,6 +6,7 @@
 #include "bluetooth/att.h"
 #include "bluetooth/channels.h"
 #include "bluetooth/smp.h"
+#include "bluetooth/serial.h"
 #include "bluetooth/services.h"
 #include "bluetooth/transport.h"
 #include "bluetooth/packet_pool.h"
@@ -75,7 +76,7 @@ typedef struct {
     uint8_t mode;
     uint8_t request_id, sdp_phase, peer_address_type, usb_suspended;
     uint8_t mode_request;
-    uint8_t before_peer_state, peer_state, channel_service, incoming_link;
+    uint8_t fragment_sum, peer_state, channel_service, incoming_link;
     uint8_t retry_phase, control_ready, retry_action, retry_delay, outstanding, indicator_period;
     NfcTransfer nfc;
     uint8_t usb_phase, switch_mode, hid_length, subcommand;
@@ -102,7 +103,7 @@ typedef struct {
     uint16_t le_handle;
     SdpTransfer sdp;
     uint16_t att_channel;
-    uint8_t before_le_request[4];
+    uint16_t fragment_bytes, serial_length;
     LeRequest le_request;
     uint16_t classic_channel;
     uint16_t retry_ticks;
@@ -173,8 +174,11 @@ typedef struct {
     uint32_t acl_completed, acl_sent;
     const uint8_t *sdp_record;
     uint8_t host_pending, before_host_enabled[3], host_enabled, before_subscribed[3], le_subscribed,
-        before_received[3], le_received, before_wireless_ready[15], wireless_ready,
-        before_touch_read[3], touch_report_read, before_wired[3];
+        before_received[3], le_received, before_serial[3];
+    const SerialFrame *serial_request;
+    uint32_t update_bytes;
+    uint8_t fragment_error, before_wireless_ready[3], wireless_ready, before_touch_read[3],
+        touch_report_read, before_wired[3];
     uint8_t wired_requested;
     uint8_t before_pending[3];
     uint32_t pending_mode;
@@ -268,7 +272,7 @@ typedef struct {
     uint8_t before_factory_calibration[80];
     SwitchFactory switch_factory;
     MotionTrack tracks[TRACK_COUNT];
-    uint8_t le_write[256], le_reply[256];
+    SerialFrame le_write, le_reply;
     McuResponse mcu;
     uint8_t before_pattern;
     Pattern active_pattern;
@@ -567,6 +571,13 @@ _Static_assert(offsetof(Controller, update_result) == 3 &&
                    offsetof(Controller, update) == 428 &&
                    offsetof(Controller, update_directory) == 432,
                "Update state");
+_Static_assert(offsetof(Controller, fragment_sum) == 98 &&
+                   offsetof(Controller, fragment_bytes) == 206 &&
+                   offsetof(Controller, serial_length) == 208 &&
+                   offsetof(Controller, serial_request) == 476 &&
+                   offsetof(Controller, update_bytes) == 480 &&
+                   offsetof(Controller, fragment_error) == 484,
+               "LE serial state");
 _Static_assert(offsetof(Controller, flashplay_length) == 57 &&
                    offsetof(Controller, flashplay_mailbox) == 2532 &&
                    offsetof(Controller, le_received) == 472 &&

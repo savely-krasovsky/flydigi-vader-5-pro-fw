@@ -42,7 +42,7 @@ class LePair(KernelPair):
         tail = self.rng.randbytes(512 - len(data))
         for cpu in self.both:
             cpu.store(PACKET, data + tail)
-        self.call("le_acl", HOST_ACL, PACKET, len(data), budget=200000)
+        self.call("host_acl", HOST_ACL, PACKET, len(data), budget=200000)
         require(self.factory.events == self.rebuilt.events, f"LE effects on CID {channel}, opcode {payload[0]}")
         require(self.factory.read(CONTROLLER+194, "H") == (handle & 0xfff,), "Host connection handle")
         return self.factory.events
