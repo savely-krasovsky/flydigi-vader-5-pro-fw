@@ -105,6 +105,11 @@ def compare(elf, app):
 
 def compare_names(elf, app):
     pair, _ = setup(elf, app)
+    for path in (b"", b"/", b"//", b"app/cfg", b"/aBc/", b"x"*15, b"x"*16, b"/"+b"x"*40+b"/z"):
+        for cpu in pair.both:
+            cpu.store(PATH, path+b"\0")
+            cpu.store(BUFFER, b"?"*17)
+        pair.call("sd_path_component", 0x1E2B70C, PATH, BUFFER, result=True)
     for name in (b"", b"config.bin", b"a", b"1234567890123456", b"TeSt.aBc"):
         for pattern in (b"CONFIG.BIN", b"c?nf?g.BiN", b"a*", b"?*", b"*.abc", b"test.*", name.lower()):
             for cpu in pair.both:
@@ -117,6 +122,17 @@ def compare_names(elf, app):
     require(file and not close(pair, file), "Skip damaged entry before a valid file")
     require(not open_file(pair, b"mnt/sdfile/app/btif"), "Invalid application entry")
     require(not open_file(pair, b"mnt/sdfile/res/icons"), "Invalid resource entry")
+
+    # Valid non-matches do not exhaust the bad-record budget.
+    target = header(b"BTIF", 0x1000, 4096, last=True)
+    bad = b"\xff"*32
+    for entries, found in ((bad*31, True), (bad*32, False), (header(b"other", 0, 0)*35, True)):
+        for cpu in pair.both:
+            cpu.store(MAPPED+32, entries+target)
+        file = open_file(pair, b"mnt/sdfile/app/btif")
+        require(bool(file) == found, "SDFILE directory retry limit")
+        if file:
+            close(pair, file)
     return pair.results()
 
 
