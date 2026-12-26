@@ -12,6 +12,5 @@ int classic_link_control(uint16_t opcode, uint8_t *parameters);
 int classic_link_policy(uint16_t opcode, uint8_t *parameters);
 int classic_baseband_command(uint16_t opcode, uint8_t *parameters);
 void classic_reset(void);
-void le_reset(void);
 
 #endif

@@ -26,6 +26,7 @@ import diff_le_procedure
 import diff_le_rx
 import diff_le_schedule
 import diff_le_sleep
+import diff_le_worker
 import diff_lighting
 import diff_link
 import diff_memory
@@ -103,7 +104,8 @@ def run(elf, application, *, sdk=False):
                     diff_le_packet.compare_updates, diff_le_packet.compare_invalid,
                     diff_le_schedule.compare_sniff, diff_le_schedule.compare,
                     diff_le_schedule.compare_events, diff_le_schedule.compare_deadline,
-                    diff_le_rx.compare, diff_le_rx.compare_irq, diff_le_rx.compare_delivery)
+                    diff_le_rx.compare, diff_le_rx.compare_irq, diff_le_rx.compare_delivery,
+                    diff_le_worker.compare, diff_le_worker.compare_tx, diff_le_worker.compare_reset)
     if sdk:
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic)
     for compare in comparisons:
