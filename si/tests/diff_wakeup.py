@@ -2,8 +2,10 @@
 
 import itertools
 import random
+from collections import Counter
 
 from board import CONTROLLER
+from charging import FULL_TIMER, INPUT_TIMER
 from diff_memory import MemoryPair
 from machine import OK, RETURN, require
 from timers import TIMER_RAM
@@ -23,6 +25,25 @@ class WakePair(MemoryPair):
         for device in self.both:
             device.p33.accesses.clear()
             device.io.clear()
+
+
+def compare_charger(elf, app):
+    # Swap the charger addresses. The BR23 binary checks for a nonzero
+    # registration but calls the handler belonging to the wake source.
+    counts, visited = Counter(), set()
+    for source, inputs, full in itertools.product((8, 64, 72), (0, 0x1E0B26A), (0, 0x1E0B24C)):
+        pair = WakePair(elf, app)
+        for cpu in pair.both:
+            cpu.configure()
+            cpu.write(CONTROLLER+404, "II", inputs, full)
+            cpu.p33.regs.update({0xA8: source, 0xA9: 7})
+        pair.call("collect_sources", 0x1E0B288, result=True)
+        for addr, expected in ((INPUT_TIMER, source & 8 and inputs), (FULL_TIMER, source & 64 and full)):
+            require(bool(pair.factory.read(addr, "I")[0]) == bool(expected), "Charger wake dispatch")
+        calls, reached = pair.results()
+        counts.update(calls)
+        visited.update(reached)
+    return counts, visited
 
 
 def compare(elf, app):

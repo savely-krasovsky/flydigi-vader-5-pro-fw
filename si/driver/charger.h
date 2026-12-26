@@ -27,6 +27,8 @@ int charger_start(const struct DeviceNode *node, const void *config);
 extern uint8_t charger_control;
 
 void charger_update(uint8_t address, unsigned shift, unsigned width, uint8_t value);
+void charger_sample_input(void *argument);
+void charger_sample_full(void *argument);
 void charger_input_wake(void);
 void charger_full_wake(void);
 

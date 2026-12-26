@@ -445,7 +445,9 @@ The tests supply oscillator, comparator and counter values. They cannot
 establish electrical timing or current consumption.
 
 The [shutdown path](driver/shutdown.c) stops the user task, signals the
-RTC pin, selects the regulator and invokes the board power-off callback.
+RTC pin and enters [soft off](driver/soft_off.c). The preparation step
+selects the LDO, invokes the board power-off callback and samples the
+remaining wake sources with interrupts masked.
 The final loop runs in RAM. Tests check the 5 V input condition and trace
 the shutdown of USB, flash, SPI, SD and I²C to the first PMU power-down
 write. The model cuts power there. It does not test the retry loop or the
@@ -599,7 +601,10 @@ also appear on the packet release paths and after a failed event enqueue.
 With bit 7 of the wake source set, [the driver](driver/wake_source.c)
 samples the interrupt return address and stack pointers before halting.
 [The wake tests](tests/diff_wakeup.py) check the last sampled pointer and
-the terminal loop in addition to the returning paths.
+the terminal loop in addition to the returning paths. Swapping the two
+charger callback addresses confirms that the wake logic tests them for
+presence and calls the fixed handler for each event. An input wake starts
+the input timer even if the stored pointer names the full-charge handler.
 
 [Task stacks](system/stack.c) reserve virtual space in a 480-page arena.
 Only the top page is initially backed. A switch retains the live frames

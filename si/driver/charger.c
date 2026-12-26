@@ -129,7 +129,7 @@ static void input_keep(void)
         charger_notify(CHARGE_KEEP);
 }
 
-static void charger_sample_input(void *argument)
+void charger_sample_input(void *argument)
 {
     (void)argument;
     if (p33_read(P3_LVCMP_CON) & DETECT) {
@@ -161,7 +161,7 @@ static void stop_full_poll(void)
     controller.full_timer = 0;
 }
 
-static void charger_sample_full(void *argument)
+void charger_sample_full(void *argument)
 {
     (void)argument;
     interrupt_lock();
@@ -192,18 +192,6 @@ static void charger_sample_full(void *argument)
             controller.full_retry = 1;
         }
     }
-}
-
-void charger_input_wake(void)
-{
-    if (!controller.input_timer)
-        controller.input_timer = timer_high_poll(charger_sample_input);
-}
-
-void charger_full_wake(void)
-{
-    if (!controller.full_timer)
-        controller.full_timer = timer_high_poll(charger_sample_full);
 }
 
 ChargerConfig charger_config = {
