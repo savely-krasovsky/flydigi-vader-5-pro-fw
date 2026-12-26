@@ -21,6 +21,24 @@ class PageTests(unittest.TestCase):
         self.assertEqual(si.regs[MMU], 1)
         self.assertEqual(si.cpu.peek(TABLE, 3072), bytes(3072))
 
+    def test_tag_updates_and_stack_prefix(self):
+        si = self.si
+        si.write(TABLE, "H", 0xC123)
+        si.call("mmu_map", BASE, PAGE)
+        self.assertEqual(si.read(TABLE, "H"), (0xC000 | VALID | 1534,))
+        si.call("mmu_unmap", BASE, PAGE)
+        self.assertEqual(si.read(TABLE, "H"), (0xC000 | 1534,))
+
+        # An invalid tag stops the stack cursor even when more pages follow.
+        si.call("mmu_extend", BASE + PAGE, PAGE)
+        si.call("mmu_trim", BASE, 2 * PAGE)
+        self.assertEqual(si.read(TABLE, "2H"), (0xC000 | 1534, VALID | 1534))
+        si.call("mmu_trim", BASE + PAGE, PAGE)
+        si.call("mmu_extend", BASE, PAGE)
+        self.assertEqual(si.read(TABLE, "2H"), (VALID | 1534, 0))
+        si.call("mmu_trim", BASE, PAGE)
+        self.assertEqual(si.read(POOL + 216, "H"), (0,))
+
     def test_lowest_group_and_reuse(self):
         si = self.si
         self.assertEqual(si.call("mmu_map", BASE, 0), 0xFFFFFFFF)

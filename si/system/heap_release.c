@@ -30,9 +30,10 @@ void heap_release(void *allocation)
     if (page_start(first) != first)
         first = page_after(first);
     if (end_of(block) == (uintptr_t)next && next != heap.end) {
+        uintptr_t next_end = end_of(next);
         block->size += next->size;
         block->next = next->next;
-        if (page_start((uintptr_t)next) != page_start(end_of(next)))
+        if (page_start((uintptr_t)next) != page_start(next_end))
             limit = page_after((uintptr_t)next);
     } else {
         block->next = next;

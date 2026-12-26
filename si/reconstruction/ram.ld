@@ -59,8 +59,11 @@ ASSERT(SIZEOF(.bss.task_lists) == 268 && pending_ready == 0x11764 &&
 .bss.heap 0x4fb8 (NOLOAD) : { *(.bss.heap) }
 .bss.free_list 0x117a8 (NOLOAD) : { *(.bss.free_list) }
 .bss.stacks 0x117b0 (NOLOAD) : { *(.bss.stacks) }
-.bss.page_window 0x1187c (NOLOAD) : { *(.bss.page_window) }
+.bss.translated 0x1187c (NOLOAD) : { *(.bss.translated) }
+.bss.page_table 0x11880 (NOLOAD) : { *(.bss.page_table) }
+.bss.page_limit 0x11884 (NOLOAD) : { *(.bss.page_limit) }
 .bss.page_pool 0x11888 (NOLOAD) : { *(.bss.page_pool) }
+ASSERT(page_table == 0x11880 && page_limit == 0x11884, "MMU translation window")
 __heap_start = 0x11b8e;
 .bss.idle_task 0x2918 (NOLOAD) : { *(.bss.idle_task) }
 ASSERT(idle_task == 0x2918, "Idle task slot")

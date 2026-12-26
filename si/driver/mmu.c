@@ -1,4 +1,5 @@
 #include "driver/mmu.h"
+#include "system/context.h"
 #include "driver/br23.h"
 #include "system/fault.h"
 #include <string.h>
@@ -28,30 +29,52 @@ typedef struct {
     uint16_t first, limit, used, capacity;
 } PagePool;
 
-_Static_assert(sizeof(PageWindow) == 12 && offsetof(PageWindow, table) == 4, "TLB window");
 _Static_assert(sizeof(PagePool) == 220 && offsetof(PagePool, groups) == 192 &&
                    offsetof(PagePool, used) == 216,
                "physical RAM");
 
-PageWindow page_window;
+/* Generic mappings publish the low byte before updating the valid bit
+ * in the high byte. Use byte accesses for these packed hardware tags.
+ * The context switch replaces aligned entries as complete halfwords. */
+typedef struct __attribute__((packed)) {
+    uint16_t page : 13;
+    uint16_t valid : 1;
+    uint16_t reserved : 2;
+} PageTag;
+
+_Static_assert(sizeof(PageTag) == sizeof(uint16_t) && _Alignof(PageTag) == 1, "BR23 page tag");
+_Static_assert(TABLE_BASE % _Alignof(uint16_t) == 0, "BR23 task page table");
+
+static bool translated;
+PageTag *page_table;
+uintptr_t page_limit;
 PagePool page_pool;
+
+bool mmu_translated(void)
+{
+    return translated;
+}
+
+/* Startup installs one virtual window. Until then page numbers are physical. */
+#define PAGE_INDEX(address) (((address) - (translated ? VIRTUAL_BASE : 0u)) / PAGE_SIZE)
 
 static unsigned page_count(unsigned bytes)
 {
     return (bytes + PAGE_SIZE - 1) / PAGE_SIZE;
 }
 
-static void mark_free(unsigned page)
-{
-    unsigned word = page / GROUP;
-    page_pool.available[word] |= 1u << (page % GROUP);
-    page_pool.groups[word / GROUP] |= 1u << (word % GROUP);
-}
+#define MARK_FREE(number)                                                                          \
+    do {                                                                                           \
+        const unsigned page = (number);                                                            \
+        const unsigned word = page / GROUP;                                                        \
+        page_pool.available[word] |= 1u << (page % GROUP);                                         \
+        page_pool.groups[page / (GROUP * GROUP)] |= 1u << (word % GROUP);                          \
+    } while (0)
 
 static void add_extent(uintptr_t start, uintptr_t end)
 {
     for (unsigned i = page_count(start); i < end / PAGE_SIZE; i++)
-        mark_free(i);
+        MARK_FREE(i);
 }
 
 void mmu_init(void)
@@ -76,9 +99,9 @@ void mmu_init(void)
     MMU->control |= TABLE_WRITE;
     memset((void *)TABLE_BASE, 0, TABLE_SIZE);
     MMU->control &= ~TABLE_WRITE;
-    page_window.table = (uint16_t *)TABLE_BASE;
-    page_window.translated = 1;
-    page_window.limit = VIRTUAL_BASE + PAGE_COUNT * PAGE_SIZE;
+    page_table = (PageTag *)TABLE_BASE;
+    translated = true;
+    page_limit = VIRTUAL_BASE + PAGE_COUNT * PAGE_SIZE;
 }
 
 void mmu_disable(void)
@@ -86,79 +109,72 @@ void mmu_disable(void)
     MMU->control &= ~MMU_ENABLE;
 }
 
-uint8_t leading_zeros(unsigned value)
-{
-    return __builtin_pi32v2_clz(value);
-}
+/* Keep both bitmap levels and the allocation count together at each
+ * page transfer. Generic mappings open the write gate per entry. The
+ * stack switch holds it across the entire mapped prefix. */
+#define ACQUIRE_PAGE(result)                                                                       \
+    do {                                                                                           \
+        const unsigned low = page_pool.groups[0];                                                  \
+        const unsigned high = page_pool.groups[1];                                                 \
+        if (!(low | high)) {                                                                       \
+            (result) = UINT16_MAX;                                                                 \
+        } else {                                                                                   \
+            const unsigned word = high ? 63 - leading_zeros(high) : 31 - leading_zeros(low);       \
+            const unsigned bit = 31 - leading_zeros(page_pool.available[word]);                    \
+            page_pool.available[word] &= ~(1u << bit);                                             \
+            if (!page_pool.available[word])                                                        \
+                page_pool.groups[word / GROUP] &= ~(1u << (word % GROUP));                         \
+            page_pool.used++;                                                                      \
+            (result) = word * GROUP + bit;                                                         \
+        }                                                                                          \
+    } while (0)
 
-static uint16_t acquire(void)
-{
-    unsigned low = page_pool.groups[0], high = page_pool.groups[1];
-    if (!(low | high))
-        return UINT16_MAX;
-
-    unsigned word = high ? 63 - leading_zeros(high) : 31 - leading_zeros(low);
-    unsigned bit = 31 - leading_zeros(page_pool.available[word]);
-    page_pool.available[word] &= ~(1u << bit);
-    if (!page_pool.available[word])
-        page_pool.groups[word / GROUP] &= ~(1u << (word % GROUP));
-    page_pool.used++;
-    return word * GROUP + bit;
-}
-
-static void release(uint16_t entry)
-{
-    unsigned page = entry & PAGE_MASK;
-    if (page_pool.available[page / GROUP] & (1u << (page % GROUP)))
-        page_release_fault();
-    mark_free(page);
-    if (!page_pool.used)
-        page_release_fault();
-    page_pool.used--;
-}
-
-static uint16_t *entries(uintptr_t address)
-{
-    return page_window.table + (address - mmu_origin()) / PAGE_SIZE;
-}
-
-static int has_space(unsigned pages)
-{
-    if (!pages)
-        return 0;
-    if (pages <= (unsigned)page_pool.capacity - page_pool.used)
-        return 1;
-    page_map_fault();
-    return 0;
-}
+#define RELEASE_PAGE(number)                                                                       \
+    do {                                                                                           \
+        const uint16_t released = (number);                                                        \
+        if (page_pool.available[released / GROUP] & (1u << (released % GROUP)))                    \
+            page_release_fault();                                                                  \
+        MARK_FREE(released);                                                                       \
+        if (!page_pool.used)                                                                       \
+            page_release_fault();                                                                  \
+        page_pool.used--;                                                                          \
+    } while (0)
 
 uintptr_t mmu_map(uintptr_t base, unsigned size)
 {
     unsigned count = page_count(size);
-    if (!has_space(count))
+    if (!count)
         return MAP_FAILED;
-    uint16_t *entry = entries(base);
-    while (count--) {
-        if (*entry & VALID)
+    unsigned free_pages = page_pool.capacity - page_pool.used;
+    if (free_pages < count) {
+        page_map_fault();
+        return MAP_FAILED;
+    }
+    unsigned index = PAGE_INDEX(base);
+    for (unsigned i = 0; i < count; i++) {
+        if (page_table[index].valid)
             page_map_fault();
         MMU->control |= TABLE_WRITE;
-        uint16_t page = acquire();
-        *entry = (*entry & ~(VALID | PAGE_MASK)) | VALID | (page & PAGE_MASK);
+        uint16_t page;
+        ACQUIRE_PAGE(page);
+        PageTag *tag = &page_table[index];
+        tag->page = page;
+        tag->valid = 1;
+        index++;
         MMU->control &= ~TABLE_WRITE;
-        entry++;
     }
     return base;
 }
 
 void mmu_unmap(uintptr_t base, unsigned size)
 {
-    uint16_t *entry = entries(base);
-    for (unsigned i = 0; i < page_count(size); i++) {
-        if (!(entry[i] & VALID))
+    unsigned index = PAGE_INDEX(base);
+    for (unsigned i = 0; i < page_count(size); i++, index++) {
+        if (!page_table[index].valid)
             continue;
-        release(entry[i]);
+        RELEASE_PAGE(page_table[index].page);
         MMU->control |= TABLE_WRITE;
-        entry[i] &= ~VALID;
+        page_table[index].valid = 0;
         MMU->control &= ~TABLE_WRITE;
     }
 }
@@ -166,23 +182,34 @@ void mmu_unmap(uintptr_t base, unsigned size)
 uintptr_t mmu_extend(uintptr_t base, unsigned size)
 {
     unsigned count = page_count(size);
-    if (!has_space(count))
+    unsigned index = PAGE_INDEX(base);
+    if (!count)
         return MAP_FAILED;
+    unsigned free_pages = page_pool.capacity - page_pool.used;
+    if (free_pages < count) {
+        page_map_fault();
+        return MAP_FAILED;
+    }
     MMU->control |= TABLE_WRITE;
-    uint16_t *entry = entries(base);
-    while (count--)
-        *entry++ = acquire() | VALID;
+    uint16_t *entry = (uint16_t *)(page_table + index);
+    for (unsigned i = 0; i < count; i++) {
+        uint16_t page;
+        ACQUIRE_PAGE(page);
+        *entry++ = page | VALID;
+    }
     MMU->control &= ~TABLE_WRITE;
     return base;
 }
 
 void mmu_trim(uintptr_t base, unsigned size)
 {
+    unsigned index = PAGE_INDEX(base);
+    uint16_t *entry = (uint16_t *)(page_table + index);
     MMU->control |= TABLE_WRITE;
-    uint16_t *entry = entries(base);
+    /* The stack prefix is contiguous. Only a valid tag advances the cursor. */
     for (unsigned i = 0; i < page_count(size); i++) {
         if (*entry & VALID) {
-            release(*entry);
+            RELEASE_PAGE(*entry & PAGE_MASK);
             *entry++ = 0;
         }
     }
@@ -192,9 +219,9 @@ void mmu_trim(uintptr_t base, unsigned size)
 /* Transfer ownership of physical pages without copying stack data. */
 void mmu_move(uintptr_t destination, uintptr_t source, unsigned size)
 {
+    uint16_t *from = (uint16_t *)(page_table + PAGE_INDEX(source));
+    uint16_t *to = (uint16_t *)(page_table + PAGE_INDEX(destination));
     MMU->control |= TABLE_WRITE;
-    uint16_t *from = entries(source);
-    uint16_t *to = entries(destination);
     for (unsigned i = 0; i < page_count(size); i++) {
         to[i] = from[i];
         from[i] = 0;

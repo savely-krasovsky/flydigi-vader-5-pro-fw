@@ -20,7 +20,7 @@ SECTIONS
         *.lto.o(.text.mutex_*)
         */system/semaphore.o(.text.*)
         *.lto.o(.text.mailbox_*)
-        *.lto.o(.text.idle_* .text.reclaim_tasks)
+        *.lto.o(.text.idle_ticks .text.idle_state .text.idle_run .text.reclaim_tasks)
         *(.text.idle_advance)
         *(.text.mass_wait .text.mass_lock_destroy)
     }
@@ -54,6 +54,7 @@ SECTIONS
            "Listener CRC uses the USB callback and the application task name")
     .radio catalog_end : AT(ADDR(.radio)) {
         */bluetooth/*.o(.text .text.*)
+        *.lto.o(.text.idle_start .text.idle_stop .text.idle_timeout)
         *.lto.o(.text.radio_* .text.classic_* .text.slot_* .text.lmp_* .text.ssp_*)
         *(.crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
     }
