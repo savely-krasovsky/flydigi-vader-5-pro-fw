@@ -5,16 +5,13 @@
 #include "system/fault.h"
 #include <string.h>
 #include "bluetooth/exchange.h"
-#include "driver/br23.h"
+#include "bluetooth/voice_dma.h"
 
 static uint32_t voice_banks(void)
 {
     /* Both banks initially point to the same idle audio buffer. Each
      * descriptor is relative to the hardware exchange base. */
-    uintptr_t buffer = (uintptr_t)classic_exchange.voice;
-    unsigned high = buffer - BT_EXCHANGE_BASE;
-    unsigned low = buffer - BT_EXCHANGE_BASE;
-    return (high << 16) | low;
+    return voice_dma_pair(classic_exchange.voice, classic_exchange.voice);
 }
 
 void radio_voice_buffers(void)
@@ -97,13 +94,6 @@ void radio_voice_anchor(void *context)
     slot_timer_set(link->esco->timer, radio_voice_tick, link, delay);
 }
 
-static uint32_t dma_pair(const uint8_t *first, const uint8_t *second)
-{
-    uint32_t high = (uintptr_t)second - BT_EXCHANGE_BASE;
-    uint32_t low = (uintptr_t)first - BT_EXCHANGE_BASE;
-    return high << 16 | low;
-}
-
 void radio_voice_open(RadioLink *link, EscoParameters *parameters, uint8_t type)
 {
     EscoLink *voice = bt_malloc(sizeof *voice);
@@ -150,8 +140,8 @@ void radio_voice_open(RadioLink *link, EscoParameters *parameters, uint8_t type)
     for (unsigned i = 0; i < 2; ++i)
         memset(voice->tx[i]->data, 0xaa, parameters->rx_length);
     port->control = 0;
-    port->rx = dma_pair(voice->rx[0]->data, voice->rx[1]->data);
-    port->tx = dma_pair(voice->tx[0]->data, voice->tx[1]->data);
+    port->rx = voice_dma_pair(voice->rx[0]->data, voice->rx[1]->data);
+    port->tx = voice_dma_pair(voice->tx[0]->data, voice->tx[1]->data);
     port->control |= VOICE_ENABLE;
     slot_timer_set(voice->timer, radio_voice_anchor, link, VOICE_LEAD);
 }

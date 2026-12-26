@@ -70,3 +70,87 @@ def compare_links(elf, app):
         require(pair.factory.read(STATE+96, "B") == (1,), "Voice timers released")
         require(pair.factory.read(LINKS+256, "I") == (0,), "Synchronous link released")
     return pair.results()
+
+
+def compare_packets(elf, app):
+    from diff_discovery import CONNECTIONS
+
+    pair = setup(elf, app)
+    pair.windows += ((0x4f70, 2),)
+    pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
+    voice = open_voice(pair, 2, 7, 12)
+    fire(pair, 102, 2)
+    for cpu in pair.both:
+        cpu.write(CONNECTIONS+124, "I", DATA)
+        cpu.write(voice+6, "B", 0)
+    for n, (last, bank, timing, sco, air) in enumerate(product(
+            (0, 1, 0x55), (0, 1), (0, 4096), (0, 8), (2, 3))):
+        size = 30 if air == 3 and n & 2 else 60
+        if n % 8 == 0:
+            queued = pair.call("transmit_alloc", 0x1E1CB4C, 60, result=True)
+            pair.call("list_add_tail", 0x1E0E274, queued+12, voice+16)
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = 100+n
+            cpu.regs[VOICE] = 0x10000+bank
+            cpu.regs[VOICE+4], cpu.regs[VOICE+20] = timing, sco
+            cpu.regs[VOICE+24] = size << 22
+            cpu.write(voice+60, "B", air)
+            cpu.write(voice+62, "HH", size, size)
+            cpu.write(voice+67, "B", 0)
+            cpu.write(0x4f71, "B", last)
+        packet, = pair.factory.read(voice+32+4*bank, "I")
+        if n == 0:
+            fire(pair, pair.factory.regs[SLOTS+8], 2)
+        else:
+            pair.call("radio_voice_tick", 0x1E2605A, LINKS, budget=50000)
+        valid = int(last != bank and (not timing or sco != 0))
+        require(pair.factory.read(voice+67, "B") == (valid,), "Synchronous receive count")
+        require(pair.factory.load(packet+28, 4) == bytes([0, 0, 0 if valid else 32, size]),
+                "Synchronous packet header")
+        if n % 8 == 0:
+            require(pair.factory.read(voice+40+4*bank, "I") == (queued,), "Rotate queued packet")
+        pair.call("radio_voice_retry", 0x1E25E94, LINKS, budget=50000)
+        pair.call("radio_voice_retry", 0x1E25E94, LINKS, budget=50000)
+        if n % 2:
+            pair.call("radio_voice_trim", 0x1E1F734, budget=50000)
+    pair.call("radio_voice_close", 0x1E2306A, LINKS, budget=50000)
+    return pair.results()
+
+
+def compare_schedule(elf, app):
+    from diff_activity import CURRENT, HEAD, TIMER, define
+
+    pair = setup(elf, app)
+    pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
+    voice = open_voice(pair, 2, 7, 12)
+    fire(pair, 102, 2)
+    second = LINKS+320
+    for cpu in pair.both:
+        cpu.write(voice+62, "H", 60)
+        cpu.regs[VOICE+24] = 60 << 22
+        cpu.write(CURRENT, "I", 0)
+        cpu.write(TIMER, "B", 0)
+        for i, link in enumerate((LINKS, second)):
+            define(cpu, link+200, i, 32)
+            cpu.write(link+39, "B", 0)
+            cpu.write(link+10, "B", 1)
+        for entries in ((STATE, LINKS, second), (HEAD, LINKS+216, second+216)):
+            for i, entry in enumerate(entries):
+                cpu.write(entry, "II", entries[(i+1) % 3], entries[i-1])
+
+    for count in (10, 9, 8, 0):
+        for cpu in pair.both:
+            cpu.write(LINKS+28, "B", count)
+        pair.call("radio_voice_tick", 0x1E2605A, LINKS, budget=50000)
+        require(pair.factory.events == pair.rebuilt.events, "Voice arbitration")
+    for state, mode, interval, window in product((0, 1, 255), (0, 2), (6, 12), (2, 4)):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = 3000
+            cpu.write(voice+3, "BBB", mode, state, 21)
+            cpu.write(voice+10, "B", 1)
+            cpu.write(voice+56, "BB", interval, window)
+            cpu.write(LINKS+185, "B", 1)
+            cpu.write(second+185, "B", 1)
+        pair.call("radio_voice_retry", 0x1E25E94, LINKS, budget=50000)
+        require(pair.factory.events == pair.rebuilt.events, "Retry arbitration")
+    return pair.results()
