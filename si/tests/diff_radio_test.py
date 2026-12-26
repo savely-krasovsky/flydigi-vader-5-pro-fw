@@ -66,6 +66,9 @@ def compare_fcc(elf, app):
     pair.call("radio_fcc_parameters", 0x1E26C2A, INPUT)
     for cpu in pair.both:
         cpu.write(STATE+12, "I", LINK)
+    for frequency in range(79):
+        channel = pair.call("radio_frequency_index", 0x1E26C1A, frequency, result=True)
+        require(channel == frequency//2 + 40*(frequency & 1), "FCC synthesizer channel")
     lengths = (27, 183, 339, 54, 367, 679, 83, 552, 1021)
     for index, direction, pattern, hopping in product(range(9), (0, 1), (0, 1), (0, 1)):
         for cpu in pair.both:
@@ -75,4 +78,14 @@ def compare_fcc(elf, app):
         length = lengths[index]
         require(pair.factory.read(TX+8, "H") == (length,), "FCC packet length")
         require(pair.factory.load(TX+24, length) == bytes([255*pattern])*length, "Test payload")
+    # Overlay input and work area. The command snapshots all six bytes before it
+    # writes the TX/RX channel pair over the input packet index and pattern.
+    for frequency in range(79):
+        for cpu in pair.both:
+            cpu.write(TEST, "6B", 1, frequency, 2, 0, 0xff, 0)
+        pair.call("radio_fcc_parameters", 0x1E26C2A, TEST, budget=100000)
+        channel = frequency//2 + 40*(frequency & 1)
+        require(pair.factory.read(FRAMES+21, "BxB") == (channel, channel), "Fixed FCC channel")
+        require(pair.factory.read(TEST+25, "BBb") == (1, 0, -1), "FCC parameter snapshot")
+        require(pair.factory.read(TX+8, "H") == (lengths[2],), "FCC packet index")
     return pair.results()

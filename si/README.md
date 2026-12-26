@@ -658,7 +658,10 @@ individual object and the checker verifies the local ELF symbol against its
 source file.
 
 The first link, `probe.elf`, measures the sizes of these sections after LTO
-and merging. The second pass reads section ownership and alignment from the
+and merging. For a named constant or initialized variable without a
+native input, the probe looks for the same section in the LTO object.
+This keeps the layout independent of which source files use LTO.
+The second pass reads section ownership and alignment from the
 link map and object headers. A body that outgrows its slot can keep its
 start if the adjacent space is free. Other inputs go into the smallest
 remaining gaps that fit, largest inputs first. The linker resolves each
@@ -1212,6 +1215,8 @@ Presence of these routines does not establish a product audio feature.
 
 [Radio test modes](bluetooth/radio_test.c) use four packet limit tables.
 The lookup falls back to the last entry of the selected group. The
+[factory command](bluetooth/radio_fcc.c) reads all six parameter bytes
+before updating the test link. The
 [factory command tests](tests/diff_radio_test.py) compare both DMA banks,
 the synthesizer configuration and the register sequence for all nine
 packet choices. All radio ports are simulated.

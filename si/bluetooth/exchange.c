@@ -97,13 +97,10 @@ void radio_frame_select(RadioFrame *frame, uint8_t phase)
 {
     /* The exchange base is a live register. Hardware gets a second
      * sample before an out-of-range frame triggers the assertion. */
-    if ((uintptr_t)frame - BT_EXCHANGE_BASE >= RADIO_FRAME_LIMIT &&
-        (uintptr_t)frame - BT_EXCHANGE_BASE >= RADIO_FRAME_LIMIT) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    if ((uintptr_t)frame >= (uintptr_t)classic_exchange.rx) {
+    uint32_t offset = (uintptr_t)frame - BT_EXCHANGE_BASE;
+    if (offset >= RADIO_FRAME_LIMIT)
+        offset = (uintptr_t)frame - BT_EXCHANGE_BASE;
+    if (offset >= RADIO_FRAME_LIMIT || (uintptr_t)frame >= (uintptr_t)classic_exchange.rx) {
         cpu_assert_debug();
         for (;;) {
         }
