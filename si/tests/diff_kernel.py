@@ -155,6 +155,32 @@ def compare_scheduler(elf, app):
     return pair.results()
 
 
+class QueueStack(Machine):
+    """Measure stack use at the ROM copy shared by both send paths."""
+
+    def copy(self, dst, src, size, unused):
+        self.depths.append(self.call_stack - self.cpu.get_reg("sp"))
+        return super().copy(dst, src, size, unused)
+
+
+def compare_send_stack(elf, app):
+    from kernel import seed_scheduler
+
+    pair = KernelPair(elf, app, ((QUEUE, 80), (STORAGE, 256)), QueueStack)
+    for device in pair.both:
+        device.depths = []
+        seed_scheduler(device)
+        device.store(STORAGE + 96, b"from task   ")
+        device.store(STORAGE + 192, b"from IRQ    ")
+    pair.call("queue_init", 0x2164, 2, 12, STORAGE, QUEUE, 0, result=True)
+    pair.call("queue_send", 0x1D78, QUEUE, STORAGE + 96, result=True)
+    pair.call("queue_send_irq", 0x16BC, QUEUE, STORAGE + 192, 0)
+    for device in pair.both:
+        require(device.depths == [76, 36], "Task and IRQ queue stack use")
+        require(device.load(STORAGE, 24) == b"from task   from IRQ    ", "Posted messages")
+    return pair.results()
+
+
 def compare_queues(elf, app):
     from kernel import (MAX, PENDING_READY, RUNNING, SCHEDULER_WINDOWS, seed_scheduler,
                         switch)

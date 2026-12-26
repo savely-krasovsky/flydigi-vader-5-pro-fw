@@ -443,6 +443,11 @@ to a task. They cover time slicing, a blocking wait with both timeout and
 post, and priority inheritance. The LED startup delay is still modelled
 separately.
 
+The task and interrupt queue senders share the same payload copy. At the
+ROM copy entry the task sender uses 76 bytes of stack, the IRQ sender 36.
+The [queue tests](tests/diff_kernel.py) check both depths. Even nonblocking
+task sends retain the timeout state of the general wait loop.
+
 The [idle tests](tests/diff_idle.py) start the scheduler, enter the first
 configured task, delete it and check reclamation by the idle thread. The
 CPU executes its idle instruction and services the watchdog on wakeup.

@@ -54,7 +54,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u classic_request_sleep \
        -u receive_limit -u receive_capacity \
        -u sdfile_ops -u sd_path_component -u timer_user_cancel -u buffer_size -u buffer_shrink \
-       -u kernel_start -u mailbox_init -u scheduler_start -u usb_rx_status -u usb_send_status \
+       -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
+       -u usb_rx_status -u usb_send_status \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra --plugin-opt=-pi32v2-enable-rep-memop \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
