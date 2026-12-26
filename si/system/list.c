@@ -2,7 +2,7 @@
 #include "system/context.h"
 #include "system/interrupt.h"
 
-void list_init(TaskList *list)
+KERNEL_RAM(queue_init) void list_init(TaskList *list)
 {
     list->cursor = &list->end;
     list->end.key = UINT32_MAX;

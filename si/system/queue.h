@@ -28,7 +28,9 @@ typedef struct Queue {
     uint8_t type;
 } Queue;
 
-_Static_assert(sizeof(Queue) == 80 && offsetof(Queue, senders) == 16 &&
+enum { QUEUE_CONTROL_BYTES = 80 };
+
+_Static_assert(sizeof(Queue) == QUEUE_CONTROL_BYTES && offsetof(Queue, senders) == 16 &&
                    offsetof(Queue, receivers) == 36,
                "queue lists");
 _Static_assert(offsetof(Queue, count) == 56 && offsetof(Queue, item_size) == 64, "queue storage");

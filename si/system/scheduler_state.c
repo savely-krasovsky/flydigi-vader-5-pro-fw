@@ -18,7 +18,7 @@ Task *volatile selected_tasks[CORE_COUNT];
 Task *idle_task;
 
 TaskList ready_lists[PRIORITIES];
-TaskList delay_lists[2];
+TaskList delay_bank_a, delay_bank_b;
 TaskList pending_ready;
 TaskList terminated_tasks;
 TaskList suspended_tasks;

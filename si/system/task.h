@@ -31,9 +31,9 @@ _Static_assert(offsetof(Task, base_priority) == 76 && offsetof(Task, mutexes) ==
                    offsetof(Task, delay_aborted) == 89,
                "task wait state");
 
-int task_create(TaskEntry entry, const char *name, unsigned words, unsigned priority,
+int task_create(TaskEntry entry, const char *name, uint16_t words, unsigned priority,
                 Task **handle);
-int task_spawn(TaskEntry entry, unsigned priority, uint16_t words, unsigned queue_bytes,
+int task_spawn(TaskEntry entry, unsigned priority, unsigned words, int queue_bytes,
                const char *name);
 void task_release(Task *task);
 void task_delete(const char *name);

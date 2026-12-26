@@ -2,11 +2,10 @@
 #include "base/list.h"
 #include "system/heap.h"
 #include "system/scheduler_port.h"
-#include "system/semaphore.h"
 
 typedef struct {
     ListHead link;
-    Task *owner;
+    uintptr_t owner; /* An address key remains valid after task teardown. */
     Queue queue;
     uint32_t words[];
 } Mailbox;
@@ -26,7 +25,7 @@ Queue *mailbox_find(Task *task)
     critical_enter();
     for (ListHead *link = mailboxes.next; link != &mailboxes; link = link->next) {
         Mailbox *mail = (Mailbox *)link;
-        if (mail->owner == task) {
+        if (mail->owner == (uintptr_t)task) {
             interrupt_unlock();
             return &mail->queue;
         }
@@ -35,11 +34,11 @@ Queue *mailbox_find(Task *task)
     return NULL;
 }
 
-void mailbox_attach(Task *task, unsigned size)
+KERNEL_RAM(task_init) void mailbox_attach(Task *const *handle, int size)
 {
     Mailbox *mail = malloc(sizeof *mail + size);
-    mail->owner = task;
-    queue_init(size / sizeof *mail->words, sizeof *mail->words, (uint8_t *)mail->words,
+    mail->owner = (uintptr_t)*handle;
+    queue_init(size / (int)sizeof *mail->words, sizeof *mail->words, (uint8_t *)mail->words,
                &mail->queue, QUEUE_TASK);
     critical_enter();
     ListHead *first = mailboxes.next;
@@ -50,15 +49,17 @@ void mailbox_attach(Task *task, unsigned size)
     interrupt_unlock();
 }
 
-void mailbox_detach(Queue *queue)
+KERNEL_RAM(task_delete) void mailbox_detach(uintptr_t owner, Queue *queue)
 {
     queue_destroy(queue);
     critical_enter();
     for (ListHead *link = mailboxes.next; link != &mailboxes; link = link->next) {
         Mailbox *mail = (Mailbox *)link;
-        if (&mail->queue == queue) {
-            link->next->previous = link->previous;
-            link->previous->next = link->next;
+        if (mail->owner == owner) {
+            ListHead *previous = link->previous;
+            ListHead *next = link->next;
+            next->previous = previous;
+            previous->next = next;
             link->next = link;
             link->previous = link;
             interrupt_unlock();

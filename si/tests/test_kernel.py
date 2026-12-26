@@ -28,7 +28,9 @@ class KernelTests(unittest.TestCase):
     def test_scheduler_ram(self):
         for name in ("list_remove", "list_append", "update_deadline", "scheduler_tick",
                      "scheduler_wake", "queue_send_irq", "mailbox_send", "timeout_start",
-                     "timeout_expired", "queue_unlock", "queue_receive"):
+                     "timeout_expired", "queue_unlock", "queue_receive", "list_init",
+                     "queue_init", "mutex_create", "task_create", "task_spawn", "task_release",
+                     "task_delete"):
             with self.subTest(name=name):
                 address = self.si.symbols[name]
                 self.assertGreaterEqual(address, self.si.symbols["__ram_code_start"])
