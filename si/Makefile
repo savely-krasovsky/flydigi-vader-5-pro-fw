@@ -32,7 +32,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    driver/buttons.o link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
                    system/timer.o system/user_timer.o system/task_timer.o \
-                   system/app_task.o storage/user_config.o system/list.o system/queue.o \
+                   system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
+                   storage/user_config.o system/list.o system/queue.o \
                    system/scheduler.o system/idle.o system/mailbox.o \
                    system/mutex.o system/task.o system/stack_frame.o \
                    system/message.o system/buffer.o usb/controller.o usb/events.o usb/power.o \
@@ -41,9 +42,10 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/bulk.o)
-# Keep the public voice, timer and buffer controls available to the emulator under LTO.
+# Keep the public voice, timer, buffer and scheduler entry points available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u receive_limit -u receive_capacity \
        -u timer_user_cancel -u buffer_size -u buffer_shrink \
+       -u kernel_start -u mailbox_init -u scheduler_start \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)

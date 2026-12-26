@@ -26,6 +26,13 @@ def compare(elf, app):
         machine.cpu.poke(TABLE, bytes([0xFF]) * 3072)
         machine.start_mmu()
     pair.check("MMU setup")
+    pair.call("mmu_map", 0xD86, BASE, PAGE, result=True)
+    for machine in pair.both:
+        machine.start_mmu()
+        require(not machine.writes, "Second startup reset the page table")
+        require(machine.read(TABLE, "H")[0] & VALID, "Second startup discarded a mapping")
+    pair.check("MMU already initialized")
+    pair.call("mmu_unmap", 0xE86, BASE, PAGE)
 
     rng = random.Random(0xD86)
     for word in (0, *(1 << n for n in range(32)), 0xFFFFFFFF):

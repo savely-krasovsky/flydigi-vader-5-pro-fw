@@ -594,10 +594,13 @@ completion flag for the three eFuse reads. There is no analog PLL or
 crystal model.
 
 The [MMU driver](driver/mmu.c) manages 941 physical pages in two RAM
-extents. The comparison covers the startup phase that initializes the
-table, a complete allocation and release, and moves between virtual
-stack ranges. It checks the two levels of the page bitmap, each table
-entry and ordered writes to the BR23 MMU registers.
+extents. [Startup](system/kernel.c) rounds the extents inward to leave
+the vectors and translation table untouched. The first extent supplies
+838 pages and the second supplies 103. The memory tests enter the real
+kernel on both CPUs and stop at the first interrupt stack guard fill.
+A second entry must preserve an existing mapping without writing the
+MMU registers. The tests also check both bitmap levels, each table entry,
+the order of MMU writes and transfers between virtual stack ranges.
 The [heap](system/heap.c) uses a page-based variant of `sbrk`. Its two
 sentinels map the first and last pages of the virtual arena. A negative
 increment returns pages to the pool after [coalescing](system/heap_release.c). A zero-byte request

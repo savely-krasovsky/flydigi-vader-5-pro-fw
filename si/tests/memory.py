@@ -10,8 +10,8 @@ PAGE = 128
 VALID = 0x2000
 WINDOW = 0x1187C
 POOL = 0x11888
-START = 0x1E2BC9C
-STACK_INIT = 0x1E2BDAE
+KERNEL_START = 0x1E2BC8A
+STACK_GUARD = 0x61A0
 POOL_WINDOWS = ((WINDOW, 232), (TABLE, 3072))
 
 
@@ -25,15 +25,19 @@ class Memory(Machine):
         self.regs = {MMU: 0, MMU + 4: 0, MMU + 8: 0}
         self.writes = []
         self.p33 = P33(self.p33_access)
-        if self.tracing and self.split_startup:
-            self.hook(STACK_INIT, self.ready)
+        self.starting_memory = False
 
     def p33_access(self, op, address, value):
         if op == WRITE and address == 0xA0 and value & 16:
             raise AssertionError("Unexpected processor reset")
 
-    def ready(self, *_):
-        self.cpu.set_reg("rets", RETURN)
+    def fill(self, dst, value, size, unused):
+        # Both CPUs inline MMU and stack setup. The first guard fill is
+        # the boundary before board startup touches the power controller.
+        if self.starting_memory and (dst, value, size) == (STACK_GUARD, 0x5A, 16):
+            self.cpu.set_reg("rets", RETURN)
+            return dst
+        return super().fill(dst, value, size, unused)
 
     def mmio(self, address, width, write, value):
         if address in (CONTROL, DATA):
@@ -47,11 +51,11 @@ class Memory(Machine):
         return self.regs[address]
 
     def start_mmu(self):
-        if self.tracing:
-            # The original inlines setup just after the once-only guard.
-            self.call(START, 0x4FB4, 1, budget=50000)
-        else:
-            self.call("mmu_init", budget=50000)
+        self.starting_memory = True
+        try:
+            self.call(KERNEL_START if self.tracing else self.symbols["kernel_start"], budget=50000)
+        finally:
+            self.starting_memory = False
         require(self.regs[MMU] & 17 == 1, "Page table left writable or MMU off")
         require(self.regs[MMU + 4] == TABLE and self.regs[MMU + 8] == TABLE + 3071,
                 "Unexpected page table")
@@ -59,19 +63,14 @@ class Memory(Machine):
 
 
 STACKS = 0x117B0
-STACKS_READY = 0x1E2BDFC
 SWI_CLEAR = 0x10F1A4
 
 
 class Stacks(Memory):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        if self.tracing and self.split_startup:
-            self.hook(STACKS_READY, self.ready)
-
     def start_stacks(self):
         self.start_mmu()
-        self.call(self.symbols.get("stack_init", STACK_INIT), budget=12000)
+        require(self.read(STACKS + 60, "3I") == (BASE, BASE + 480 * PAGE, 480 * PAGE),
+                "Stack arena not initialized")
 
     def mmio(self, address, width, write, value):
         # The core delegates accesses spanning two virtual pages to its
