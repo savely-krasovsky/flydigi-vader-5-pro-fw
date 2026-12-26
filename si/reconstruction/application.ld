@@ -11,7 +11,7 @@ SECTIONS
     INCLUDE reconstruction/ramcode.ld
     .kernel : AT(__ram_load + ADDR(.kernel)) {
         *(.text.mmu_map .text.mmu_unmap .text.mmu_trim .text.mmu_move .text.mmu_extend)
-        *(.text.context_irq .text.stack_switch .text.stack_base .text.interrupt_masked)
+        *(.text.context_irq .text.stack_switch .text.stack_base)
         *(.text.scheduler_yield)
         /* scheduler_switched runs from flash. The radio receive queue
          * also shares a name prefix with the kernel queue functions. */
@@ -20,13 +20,12 @@ SECTIONS
         *.lto.o(.text.delay_current .text.find_in_list)
         *.lto.o(.text.list_insert)
         *.lto.o(.text.enqueue .text.dequeue .text.queue_empty .text.queue_count)
-        *.lto.o(.text.queue_receive_irq .text.queue_send .text.queue_destroy)
+        *.lto.o(.text.queue_receive_irq)
         *.lto.o(.text.mutex_*)
         */system/semaphore.o(.text.*)
         *.lto.o(.text.mailbox_*)
         *.lto.o(.text.idle_ticks .text.idle_state .text.idle_run .text.reclaim_tasks)
         *(.text.idle_advance)
-        *(.text.mass_wait .text.mass_lock_destroy)
     }
     ASSERT(. <= 0x28de, "Kernel overlaps scheduler data")
     INCLUDE reconstruction/data.ld

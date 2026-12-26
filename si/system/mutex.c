@@ -14,22 +14,26 @@ KERNEL_RAM(queue_init) void mutex_create(Mutex *mutex)
     }
 }
 
-WaitResult mutex_lock(Mutex *mutex, unsigned ticks)
+KERNEL_RAM(mutex) WaitResult mutex_lock(Mutex *mutex, unsigned ticks)
 {
     if (interrupt_active() || interrupt_masked())
         return WAIT_IN_INTERRUPT;
 
+    if (!ticks)
+        ticks = UINT32_MAX;
     critical_enter();
-    bool acquired = mutex->holder == task_current();
-    if (!acquired) {
+    int acquired;
+    if (mutex->holder == task_current()) {
+        acquired = QUEUE_RECEIVED;
+    } else {
         interrupt_unlock();
-        acquired = queue_receive(mutex, NULL, ticks ? ticks : UINT32_MAX, false);
+        acquired = queue_receive(mutex, NULL, ticks, false);
         critical_enter();
     }
     if (acquired)
         mutex->recursion++;
     interrupt_unlock();
-    return acquired ? WAIT_OK : WAIT_TIMEOUT;
+    return acquired == QUEUE_RECEIVED ? WAIT_OK : WAIT_TIMEOUT;
 }
 
 void mutex_unlock(Mutex *mutex)
@@ -37,12 +41,10 @@ void mutex_unlock(Mutex *mutex)
     if (interrupt_active() || interrupt_masked())
         return;
     critical_enter();
-    if (mutex->holder != task_current()) {
+    if (mutex->holder == task_current() && --mutex->recursion == 0) {
         interrupt_unlock();
+        queue_send(mutex, NULL);
         return;
     }
-    unsigned depth = --mutex->recursion;
     interrupt_unlock();
-    if (!depth)
-        queue_send(mutex, NULL);
 }

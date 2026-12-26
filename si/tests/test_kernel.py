@@ -30,7 +30,9 @@ class KernelTests(unittest.TestCase):
                      "scheduler_wake", "queue_send_irq", "mailbox_send", "timeout_start",
                      "timeout_expired", "queue_unlock", "queue_receive", "list_init",
                      "queue_init", "mutex_create", "task_create", "task_spawn", "task_release",
-                     "task_delete", "task_post_user"):
+                     "task_delete", "task_post_user", "queue_send", "semaphore_post",
+                     "mailbox_receive", "mass_wait", "queue_destroy", "mass_lock_destroy",
+                     "interrupt_masked", "mutex_lock"):
             with self.subTest(name=name):
                 address = self.si.symbols[name]
                 self.assertGreaterEqual(address, self.si.symbols["__ram_code_start"])
@@ -43,6 +45,15 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(si.read(QUEUE + 56, "3IbbB"), (0, 3, 8, -1, -1, 1))
         self.assertEqual(list(members(si, QUEUE + 16)), [])
         self.assertEqual(list(members(si, QUEUE + 36)), [])
+
+    def test_mass_lock_destroy(self):
+        from media import MASS_LOCK
+        si = self.si
+        si.call("mutex_create", MASS_LOCK)
+        before = si.load(MASS_LOCK, 80)
+        self.assertEqual((before[70], before[76]), (1, 1))
+        si.call("mass_lock_destroy")
+        self.assertEqual(si.load(MASS_LOCK, 80), before[:76] + b"\0" + before[77:])
 
     def test_counting_semaphore(self):
         si = self.si

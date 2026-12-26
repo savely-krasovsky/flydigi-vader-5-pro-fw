@@ -44,7 +44,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    system/list.o system/queue.o \
                    system/scheduler.o system/idle.o system/mailbox.o \
                    system/mutex.o system/task.o system/stack_frame.o \
-                   system/message.o system/buffer.o \
+                   system/message.o system/buffer.o usb/mass_sync.o \
                    usb/endpoint.o usb/control.o usb/events.o usb/power.o \
                    usb/mass_setup.o usb/standard.o usb/request.o usb/descriptor.o \
                    usb/report_select.o usb/setup.o \
@@ -105,8 +105,9 @@ $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 # Unroll the fixed register sequences in the board I/O drivers and input report.
 $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/rtc_gpio.o \
 $(OUT)/driver/button_scan.o: OPT := -O2
-# BR23 permits ordinary helpers inside the RAM-resident send path.
-$(OUT)/system/queue.o: CFLAGS += -mllvm -inline-normal-into-special-section=true
+# BR23 permits ordinary helpers inside the RAM-resident queue and IRQ paths.
+$(OUT)/system/queue.o $(OUT)/system/interrupt.o $(OUT)/system/mutex.o: CFLAGS += \
+    -mllvm -inline-normal-into-special-section=true
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections

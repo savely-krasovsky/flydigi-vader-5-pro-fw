@@ -50,9 +50,6 @@ static inline unsigned interrupt_config(void)
     return flags;
 }
 
-static inline unsigned interrupt_active(void)
-{
-    return interrupt_config() & 0xff;
-}
+#define interrupt_active() (interrupt_config() & 0xff)
 
 #endif
