@@ -80,13 +80,13 @@ void lmp_page_complete(const uint8_t *address, int reason)
         if (reason == -35) {
             radio_stop_page(true);
             page_request.name_request = 0;
-            hci_event(REMOTE_NAME_COMPLETE, local_address_fields, PAGE_TIMEOUT, address);
+            lmp_emit_event(REMOTE_NAME_COMPLETE, local_address_fields, PAGE_TIMEOUT, address);
         }
     } else if (reason == -35 || reason == -22) {
         if (reason == -35)
             radio_stop_page(true);
-        hci_event(CONNECTION_COMPLETE, page_complete_fields, reason == -35 ? PAGE_TIMEOUT : 0xfd, 0,
-                  address, 1, 0);
+        lmp_emit_event(CONNECTION_COMPLETE, page_complete_fields,
+                       reason == -35 ? PAGE_TIMEOUT : 0xfd, 0, address, 1, 0);
     }
     lmp_scan_enable(hci_info.scan_enable);
 }
@@ -124,7 +124,7 @@ void lmp_inquiry_complete(void)
 {
     enum { INQUIRY_COMPLETE = 1 };
     inquiry_cancel();
-    hci_event(INQUIRY_COMPLETE, opcode_only, 0);
+    lmp_emit_event(INQUIRY_COMPLETE, opcode_only, 0);
 }
 
 void lmp_remote_name(const uint8_t *address, uint8_t repetition)

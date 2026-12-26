@@ -129,7 +129,7 @@ void lmp_master_pin(LmpConnection *connection, uint8_t opcode, uint8_t extended,
 {
     switch (connection->step) {
         case REQUEST_PIN:
-            hci_event(PIN_REQUEST, address_fields, connection->link->address);
+            lmp_emit_event(PIN_REQUEST, address_fields, connection->link->address);
             connection->step = WAIT_PIN_REPLY;
             break;
         case WAIT_PIN_REPLY:

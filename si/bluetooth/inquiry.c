@@ -64,16 +64,16 @@ int inquiry_complete(InquiryResult *result)
     if (!result) {
         lmp_inquiry_complete();
     } else if (result->eir) {
-        hci_event(EXTENDED_RESULT, extended_inquiry_fields, 1, result->remote.peer.address, 0, 0,
-                  result->remote.peer.device_class, result->remote.peer.clock_offset,
-                  result->remote.rssi, result->eir);
+        lmp_emit_event(EXTENDED_RESULT, extended_inquiry_fields, 1, result->remote.peer.address, 0,
+                       0, result->remote.peer.device_class, result->remote.peer.clock_offset,
+                       result->remote.rssi, result->eir);
         bt_free(result->eir);
         result->eir = NULL;
     } else {
         /* The original short form supplies an extra reserved byte. */
-        hci_event(RESULT_WITH_RSSI, inquiry_fields, 1, result->remote.peer.address, 0, 0, 0,
-                  result->remote.peer.device_class, result->remote.peer.clock_offset,
-                  result->remote.rssi);
+        lmp_emit_event(RESULT_WITH_RSSI, inquiry_fields, 1, result->remote.peer.address, 0, 0, 0,
+                       result->remote.peer.device_class, result->remote.peer.clock_offset,
+                       result->remote.rssi);
     }
     return 0;
 }

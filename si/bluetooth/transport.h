@@ -33,6 +33,7 @@ extern const HciTransport h4_controller;
 extern const HciTransport *hci_transport;
 void transport_send(unsigned type, const uint8_t *data, unsigned size);
 void hci_event(unsigned event, const char *format, ...);
+void lmp_emit_event(unsigned event, const char *format, ...);
 void hci_command_complete(unsigned opcode, const char *format, ...);
 
 #endif

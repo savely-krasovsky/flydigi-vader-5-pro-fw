@@ -37,7 +37,7 @@ bool lmp_supports_ssp(const LmpConnection *connection)
 
 void lmp_encryption_enabled(unsigned handle)
 {
-    hci_event(8, status_fields, 0, (uint16_t)handle, 1);
+    lmp_emit_event(8, status_fields, 0, (uint16_t)handle, 1);
 }
 
 void lmp_pause_encryption(LmpConnection *connection)

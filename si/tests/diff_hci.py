@@ -88,13 +88,13 @@ def compare_transport(elf, app):
     for kind in (0, 1, 3, 5, 255):
         pair.call("h4_write", 0x1E18172, kind, DATA, 12, result=True)
     for count in (0, 1, 5, 16, 127, 244, 248):
-        for complete in (False, True):
+        for sender in ('hci_event', 'lmp_emit_event', 'hci_command_complete'):
             args = (FORMAT, 0xA5, 0x1234, count, DATA)
-            if complete:
-                pair.call("hci_command_complete", 0x1E17FEA, 0x2016, *args)
+            if sender == "hci_command_complete":
+                pair.call(sender, 0x1E17FEA, 0x2016, *args)
                 packet = bytes([14, count+7, 1, 0x16, 0x20])
             else:
-                pair.call("hci_event", 0x1E17EB8, 0xFF, *args)
+                pair.call(sender, 0x1E17EB8 if sender == "hci_event" else 0x1E1CAFC, 0xFF, *args)
                 packet = bytes([0xFF, count+4])
             packet += bytes([0xA5, 0x34, 0x12, count]) + bytes(range(count))
             pair.call("task_wait", 0x2646, message, result=True)

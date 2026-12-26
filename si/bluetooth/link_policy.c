@@ -24,7 +24,7 @@ static void switch_role(const uint8_t *address, uint8_t role)
     }
     hci_command_status(0x080b, 0);
     if (connection->role == role)
-        hci_event(ROLE_CHANGE, role_fields, 0, connection->link->address, role);
+        lmp_emit_event(ROLE_CHANGE, role_fields, 0, connection->link->address, role);
     else
         connection->switch_role = 1;
 }

@@ -199,7 +199,7 @@ static int establish(LmpConnection *connection, uint8_t opcode, uint8_t extended
             }
             if (request->opcode == 0x411) {
                 connection->encryption_flags |= AUTHENTICATE;
-                hci_event(KEY_REQUEST, address_fields, connection->link->address);
+                lmp_emit_event(KEY_REQUEST, address_fields, connection->link->address);
                 connection->step = WAIT_LINK_KEY;
             }
             break;
@@ -229,7 +229,7 @@ static void remote_pin(LmpConnection *connection, uint8_t opcode, ReceivePacket 
 {
     switch (connection->step) {
         case REQUEST_PIN:
-            hci_event(PIN_REQUEST, address_fields, connection->link->address);
+            lmp_emit_event(PIN_REQUEST, address_fields, connection->link->address);
             connection->step = WAIT_PIN_REPLY;
             break;
         case WAIT_PIN_REPLY:

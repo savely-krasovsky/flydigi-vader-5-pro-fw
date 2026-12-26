@@ -26,7 +26,7 @@ LmpConnection *sniff_links[BR_EDR_LINKS];
 
 void mode_change(uint8_t mode, uint16_t handle, unsigned interval)
 {
-    hci_event(MODE_CHANGE, mode_fields, 0, handle, mode, interval);
+    lmp_emit_event(MODE_CHANGE, mode_fields, 0, handle, mode, interval);
 }
 
 bool sniff_primary(LmpConnection *connection)
@@ -103,8 +103,8 @@ void sniff_request(LmpConnection *connection, unsigned interval, unsigned attemp
     if (!connection || !connection->link)
         return;
     if (!sniff_allowed(connection)) {
-        hci_event(MODE_CHANGE, mode_fields, COMMAND_DISALLOWED, connection->handle,
-                  connection->mode, 0);
+        lmp_emit_event(MODE_CHANGE, mode_fields, COMMAND_DISALLOWED, connection->handle,
+                       connection->mode, 0);
         return;
     }
     if (connection->mode == MODE_SNIFF || connection->state & DETACH_SENT) {
