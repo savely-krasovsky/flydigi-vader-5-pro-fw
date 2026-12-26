@@ -20,15 +20,36 @@ enum {
 
 enum {
     MAP_DIRECT = 1,
+    MAP_TAP = 2,
+    MAP_DELAYED = 3,
     MAP_REPLACE = 4,
+    MAP_CANCEL_MOTION = 5,
     MAP_MODIFIER = 6,
+    MAP_RELEASE = 7,
     MAP_CHORD = 8,
     MAP_FOLLOW = 10,
     MAP_MOTION = 11,
     MAP_EASE = 13,
+    MAP_DIRECTION = 14,
     MAP_TOGGLE = 15,
+    MAP_LEFT_AXIS = 20,
+    MAP_RIGHT_AXIS = 21,
+    MAP_AXIS_SWITCH = 22,
+    MAP_PAN = 23,
+    MAP_THRESHOLD = 24,
+    MAP_LOCK_AXIS = 27,
+    MAP_REPEAT = 30,
+    MAP_MOTION_HELD = 31,
+    MAP_CENTER = 32,
+    MAP_DRAG = 33,
     MAP_MOTION_PRIORITY = 34,
-    MAP_AUXILIARY = 50
+    MAP_HOLD = 35,
+    MAP_CENTER_HELD = 36,
+    MAP_SEQUENCE = 40,
+    MAP_SEQUENCE_RELEASE = 41,
+    MAP_SEQUENCE_HELD = 42,
+    MAP_AUXILIARY = 50,
+    MAP_PULSE = 51
 };
 
 typedef struct {
@@ -81,7 +102,7 @@ typedef struct {
     uint8_t before_output[56];
     uint8_t last_output, motion_enabled, use_bank;
     AuxiliaryBinding auxiliary[3];
-    uint8_t tail[6];
+    uint8_t pulse_ticks, tail[5];
 } MappingState;
 
 typedef struct {
@@ -107,7 +128,8 @@ _Static_assert(sizeof(MappingState) == 148 && offsetof(MappingState, cooldown) =
                    offsetof(MappingState, priority) == 39 && offsetof(MappingState, bank) == 48 &&
                    offsetof(MappingState, motion_lock) == 70 &&
                    offsetof(MappingState, modifier) == 76 &&
-                   offsetof(MappingState, auxiliary) == 136,
+                   offsetof(MappingState, auxiliary) == 136 &&
+                   offsetof(MappingState, pulse_ticks) == 142,
                "active profile");
 _Static_assert(sizeof(MotionTrack) == 36 && offsetof(MotionTrack, dx) == 16 &&
                    offsetof(MotionTrack, delay) == 22 && offsetof(MotionTrack, next) == 30 &&
@@ -118,5 +140,6 @@ extern Mapping mapping;
 void mapping_clear(void);
 void mapping_validate(const Mapping *profile);
 void mapping_index(void);
+void mapping_press(int source);
 
 #endif
