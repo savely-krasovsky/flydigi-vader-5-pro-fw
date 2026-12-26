@@ -131,21 +131,68 @@ void queue_unlock(Queue *queue)
     wake_waiters(&queue->senders, &queue->read_lock);
 }
 
-/* All senders in this image use a zero timeout. */
-bool queue_send(Queue *queue, const void *item)
+static bool queue_full(const Queue *queue)
 {
     critical_enter();
-    if (queue->count >= queue->capacity) {
-        interrupt_unlock();
-        return false;
-    }
-    bool reschedule = enqueue(queue, item);
-    if (queue->receivers.count)
-        reschedule = scheduler_wake(&queue->receivers);
-    if (reschedule)
-        scheduler_yield();
+    bool full = queue->count == queue->capacity;
     interrupt_unlock();
-    return true;
+    return full;
+}
+
+static bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
+{
+    Timeout timer;
+    bool timing = false;
+
+    if (scheduler.started && scheduler.suspend_depth && ticks)
+        return false;
+
+    for (;;) {
+        critical_enter();
+        if (queue->count < queue->capacity) {
+            bool reschedule = enqueue(queue, item);
+            if (queue->receivers.count) {
+                if (scheduler_wake(&queue->receivers))
+                    scheduler_yield();
+            } else if (reschedule) {
+                scheduler_yield();
+            }
+            interrupt_unlock();
+            return true;
+        }
+        if (!ticks) {
+            interrupt_unlock();
+            return false;
+        }
+        if (!timing) {
+            timeout_start(&timer);
+            timing = true;
+        }
+        interrupt_unlock();
+
+        scheduler_suspend();
+        queue_lock(queue);
+        if (timeout_expired(&timer, &ticks)) {
+            queue_unlock(queue);
+            scheduler_resume();
+            return false;
+        }
+        if (queue_full(queue)) {
+            scheduler_wait(&queue->senders, ticks);
+            queue_unlock(queue);
+            if (!scheduler_resume())
+                scheduler_yield();
+        } else {
+            queue_unlock(queue);
+            scheduler_resume();
+        }
+    }
+}
+
+/* Every sender on this board requests a nonblocking append. */
+bool queue_send(Queue *queue, const void *item)
+{
+    return queue_send_wait(queue, item, 0);
 }
 
 bool queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek)
