@@ -246,6 +246,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.classic_rf_code.handoff)"
         elif item.section == ".text.radio_stop_page":
             selector = "*.lto.o(.text.classic_rf_code.page)"
+        elif item.section == ".text.radio_start":
+            selector = "*.lto.o(.text.bt_rf_code)"
         elif item.section == ".text.radio_scan_gain":
             selector = "*.lto.o(.text.classic_rf_code.discovery)"
         elif item.section == ".text.radio_role_scan_prepare":

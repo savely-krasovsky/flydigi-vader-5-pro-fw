@@ -1,3 +1,4 @@
+#pragma code_seg(".text.bt_rf_code")
 #include "bluetooth/agc.h"
 #include "driver/br23.h"
 #include "driver/delay.h"
@@ -91,9 +92,9 @@ _Static_assert(sizeof gain_program == 64 * sizeof(GainEntry), "BR23 gain table")
 void radio_gain_start(void)
 {
     BT_AGC->address = 0;
-    for (unsigned i = 64; i; --i) {
-        BT_AGC->data = gain_program[i - 1].low;
-        BT_AGC->data = gain_program[i - 1].high;
+    for (int i = 63; i >= 0; --i) {
+        BT_AGC->data = gain_program[i].low;
+        BT_AGC->data = gain_program[i].high;
     }
     BT_MODEM->divider &= 0x3fffffff;
     BT_MODEM->divider |= 0x80000000;

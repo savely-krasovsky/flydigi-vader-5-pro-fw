@@ -58,6 +58,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/
                    bluetooth/voice_port.o bluetooth/baseband.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o bluetooth/radio_fcc.o \
                    bluetooth/activity.o bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
+                   bluetooth/radio_start.o bluetooth/radio_scan.o bluetooth/radio_measure.o \
+                   bluetooth/radio_dc.o bluetooth/agc.o \
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/handoff.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
                    bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/search_activity.o \
@@ -111,6 +113,8 @@ $(OUT)/switch/motion.o $(OUT)/switch/rumble_packet.o: OPT := -Os
 $(OUT)/usb/report_select.o: OPT := -Os
 # Expand the constant switch and USB pad settings in the power-off hook.
 $(OUT)/driver/board_off.o: OPT := -Os
+# Specialize the common sweep logic for each analog measurement port.
+$(addprefix $(OUT)/bluetooth/,radio_scan.o radio_measure.o radio_dc.o): OPT := -Os
 # Inline both voice port setup sequences during Classic startup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 # Inline the common switch request with either the native or piconet clock.
