@@ -32,6 +32,7 @@ typedef struct {
 _Static_assert(sizeof(TickTimer) == 12 && offsetof(TickTimer, period) == 8, "tick timer");
 
 #define TIMER0        ((TickTimer *)0x1e0400)
+#define TIMER1        ((TickTimer *)0x1e0500)
 #define TICK_TIMER    ((TickTimer *)0x10f0ec)
 #define SWI_CLEAR     (*(volatile uint32_t *)0x10f1a4)
 #define MMU           ((Mmu *)0x100300)
