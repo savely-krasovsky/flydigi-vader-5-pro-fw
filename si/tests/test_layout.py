@@ -1,6 +1,9 @@
 """Use symbol offsets and sizes to place complete compiler input sections."""
 
 import unittest
+from pathlib import Path
+
+from machine import ELF, load_elf
 
 from tools.image import assemble
 from tools.place import Input, gaps, place
@@ -22,6 +25,13 @@ class ImageTests(unittest.TestCase):
 
 
 class PlacementTests(unittest.TestCase):
+    def test_flash_imports_do_not_alias_loaded_bytes(self):
+        _, loaded, _, imports = load_elf(Path(ELF).read_bytes())
+        for address, name in imports.items():
+            with self.subTest(service=name):
+                self.assertFalse(any(start < address + 2 and address < start + len(data)
+                                     for start, data in loaded))
+
     def test_reserve_anchors_before_best_fit(self):
         # A short neighbour leaves space to keep the start of a long body.
         holes = list(gaps([(120, 10), (144, 2)], 100, 156))
