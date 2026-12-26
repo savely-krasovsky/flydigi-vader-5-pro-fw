@@ -15,6 +15,10 @@ DATA = 0x1E2F288
 END = 0x1E3541C
 APPLICATION_SHA = "a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c"
 LAYOUT = Path("reconstruction/layout.map")
+RUNTIME = {
+    ".runtime.text.libc": "*libc.a:*(.text)",
+    ".runtime.text.compiler_rt": "*libcompiler-rt.a:*(.text)",
+}
 
 
 @dataclass(frozen=True)
@@ -49,9 +53,9 @@ def source_ranges(path=LAYOUT, sdk=False):
         selector = " ".join(inputs)
         if selector and (not sdk or not re.fullmatch(r"\*(?:\.lto\.o)?\(\.[\w.]+\)", selector)):
             raise ValueError(f"Invalid input selector {selector}")
-        item = Range(int(start, 0), int(end, 0), section, expected, sdk, selector)
+        item = Range(int(start, 0), int(end, 0), section, expected, sdk, RUNTIME.get(section, selector))
         if (item.start < last or section in seen or expected not in ("open", "exact")
-                or not re.fullmatch(r"\.(text|rodata|data|sdk)\.[.a-zA-Z0-9_]+", section)):
+                or not (section in RUNTIME or re.fullmatch(r"\.(text|rodata|data|sdk)\.[.a-zA-Z0-9_]+", section))):
             raise ValueError(f"Overlapping, unsorted or invalid layout at {item}")
         if item.offset + item.size > END - FLASH:
             raise ValueError(f"Out of bounds {item}")
@@ -171,6 +175,9 @@ def check(linked, reference, report, verbose, sdk=False):
         for symbol in elf.get_section_by_name(".symtab").iter_symbols():
             if symbol["st_info"]["type"] != "STT_FUNC" or not symbol["st_size"]:
                 continue
+            # ROM aliases may retain STT_FUNC and the archive symbol size.
+            if symbol["st_shndx"] == "SHN_ABS":
+                continue
             containing = elf.get_section(symbol["st_shndx"])
             if not containing.name.startswith(".text."):
                 continue
@@ -182,7 +189,7 @@ def check(linked, reference, report, verbose, sdk=False):
                 raise ValueError(f"Invalid or ambiguous function {name}")
             bodies[name] = start, containing.data()[pos:end]
         for item in ranges(sdk):
-            code = item.section.startswith((".text.", ".sdk.text."))
+            code = item.section in RUNTIME or item.section.startswith((".text.", ".sdk.text."))
             if item.section.startswith(".text."):
                 address, actual = bodies.get(item.section, (None, b""))
             else:
@@ -200,6 +207,8 @@ def check(linked, reference, report, verbose, sdk=False):
                 status = "exact"
                 category = "code" if code else "data"
                 totals[category] += item.size
+                if item.section in RUNTIME:
+                    totals["runtime_code"] += item.size
                 if item.sdk:
                     totals["sdk_" + category] += item.size
             if item.expected == "exact" and status != "exact":
@@ -216,6 +225,7 @@ def check(linked, reference, report, verbose, sdk=False):
     print(f"SI partial link: {totals['exact']} exact ranges, {exact}/{size} ({exact / size:.2%})")
     print(f"Exact code: {totals['code']} bytes ({totals['code'] / size:.2%} of application), "
           f"exact data: {totals['data']} bytes ({totals['data'] / size:.2%})")
+    print(f"Toolchain runtime subset: {totals['runtime_code']} code bytes")
     if sdk:
         print(f"SDK subset: {totals['sdk_code']} code and {totals['sdk_data']} data bytes")
     print(f"Unmatched layout entries: {totals['size']} size, {totals['bytes']} content, "
