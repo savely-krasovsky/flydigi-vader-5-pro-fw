@@ -7,23 +7,6 @@
 #include "bluetooth/exchange.h"
 #include "bluetooth/voice_dma.h"
 
-static uint32_t voice_banks(void)
-{
-    /* Both banks initially point to the same idle audio buffer. Each
-     * descriptor is relative to the hardware exchange base. */
-    return voice_dma_pair(classic_exchange.voice, classic_exchange.voice);
-}
-
-void radio_voice_buffers(void)
-{
-    BT_VOICE[0].format = 0x14050770;
-    BT_VOICE[1].format = 0x14050770;
-    BT_VOICE[1].rx = voice_banks();
-    BT_VOICE[1].tx = voice_banks();
-    BT_VOICE[0].rx = voice_banks();
-    BT_VOICE[0].tx = voice_banks();
-}
-
 enum { VOICE_ENABLE = 1u << 16, VOICE_ACTIVE = 1u << 5, VOICE_LEAD = 2 };
 static const uint8_t sco_types[] = {5, 6, 7};
 
