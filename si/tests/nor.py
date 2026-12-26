@@ -21,7 +21,8 @@ class Nor(Storage):
         self.cpu.map(MAPPED, LIMIT - BASE, writable=False)
         self.store(MAPPED, b"\xff" * (LIMIT - BASE))
         self.regs.update(dict.fromkeys((WINDOW, WINDOW + 8, WINDOW + 12), 0))
-        self.call(self.symbols.get("mutex_create", 0x21C2), LOCK)
+        if self.split_startup:
+            self.call(self.symbols.get("mutex_create", 0x21C2), LOCK)
         self.write(STATE, "9I", LIMIT, LIMIT, 0, 0, PARTITION, 0, 0x2000, BASE, MAPPED)
         self.jedec = 0xC84013
         self.erase_status = 0

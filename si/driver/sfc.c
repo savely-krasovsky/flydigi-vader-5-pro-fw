@@ -23,7 +23,7 @@ void sfc_set_rate(uint8_t divider)
     interrupt_unlock();
 }
 
-static unsigned flash_route(void)
+unsigned flash_route(void)
 {
     return (IO_MAP0 >> 16) & 3;
 }

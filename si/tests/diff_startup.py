@@ -30,10 +30,13 @@ class Startup(ClockPort):
             value = self.regs[address] ^ 1
         return super().mmio(address, width, write, value)
 
-    def boot(self):
+    def loader(self):
         image = PARAMETERS+32
         self.write(image+8, "IBB", 0x6000, 3, 2)
         self.write(PARAMETERS, "IIIHH8s", image, 0xC0000, 0x1FC0000, 0x1234, 0x3210, b"abcdefgh")
+
+    def boot(self):
+        self.loader()
         kernel = self.symbols.get("kernel_start", 0x1E2BC8A)
         reset(self, kernel)
         self.cpu.del_breakpoint(kernel)
