@@ -8,29 +8,9 @@
 #include "system/tick.h"
 #include "system/timer_list.h"
 
-static uint16_t schedule_task_timer(void *argument, TimerCallback callback, uint32_t ms,
-                                    unsigned once)
-{
-    Timer *timer = timer_create(argument, callback, ms, once, false);
-    if (!timer)
-        return 0;
-    interrupt_lock();
-    timer_assign_id(timer, &runtime.timers.normal);
-    uint16_t id = timer->id;
-    timer_append(timer, &runtime.timers.normal);
-    interrupt_unlock();
-    semaphore_post(&controller.timer_ready);
-    return id;
-}
-
 uint16_t timer_add(void *argument, TimerCallback callback, uint32_t ms)
 {
     return schedule_task_timer(argument, callback, ms, 0);
-}
-
-uint16_t timer_once(void *argument, TimerCallback callback, uint32_t ms)
-{
-    return schedule_task_timer(argument, callback, ms < 3 ? 3 : ms, 1);
 }
 
 #define FOR_EACH_TASK_TIMER(link)                                                                  \

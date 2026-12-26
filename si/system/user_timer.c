@@ -11,7 +11,13 @@ static void user_tick(void *argument)
 
 void timer_user_start(void)
 {
-    timer_enqueue(&runtime.timers.user, high_timer_create(NULL, user_tick, HIGH_TICK_MS, 0));
+    Timer *timer = high_timer_create(NULL, user_tick, HIGH_TICK_MS, 0);
+    if (!timer)
+        return;
+    interrupt_lock();
+    timer_assign_id(timer, &runtime.timers.user);
+    timer_append(timer, &runtime.timers.user);
+    interrupt_unlock();
 }
 
 void timer_user_cancel(uint16_t id)

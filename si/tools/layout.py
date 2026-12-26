@@ -251,6 +251,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.classic_rf_code.voice)"
         elif item.section == ".text.mask_even_slots":
             selector = "*.lto.o(.text.classic_rf_code)"
+        elif item.section == ".text.timer_assign_id":
+            selector = "*.lto.o(.text.system.timer.create)"
         elif item.section == ".text.timer_unlink":
             selector = "*.lto.o(.text.system.timer.remove)"
         elif item.section == ".text.task_timer_remove":
