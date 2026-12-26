@@ -18,7 +18,8 @@ _Static_assert(sizeof(SniffConnection) == 32 && offsetof(SniffConnection, timer)
                    offsetof(SniffConnection, timeout) == 12,
                "Sniff parameters");
 
-extern LmpConnection *sniff_links[BR_EDR_LINKS];
+enum { HCI_MODE_CHANGE = 20 };
+extern LmpConnection *primary_sniff, *secondary_sniff;
 bool sniff_primary(LmpConnection *connection);
 bool sniff_allowed(LmpConnection *connection);
 SniffConnection *sniff_open(LmpConnection *connection);
@@ -32,6 +33,6 @@ void sniff_exit(LmpConnection *connection);
 void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters);
 void sniff_peer_exit(LmpConnection *connection);
 void sniff_request_exit(LmpConnection *connection);
-void mode_change(uint8_t mode, uint16_t handle, unsigned interval);
+void mode_change(unsigned mode, unsigned handle, unsigned interval);
 
 #endif

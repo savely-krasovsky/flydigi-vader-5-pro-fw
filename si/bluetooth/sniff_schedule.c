@@ -102,10 +102,10 @@ static void sniff_sleep(void *context)
                 radio_idle_set_deadline(sniff->wake_instant - IDLE_MARGIN);
             }
         } else if (active_sniff_links == 2) {
-            if (!sniff_links[0] || !sniff_links[1])
+            if (!primary_sniff || !secondary_sniff)
                 goto invalid;
-            SniffConnection *first = sniff_links[0]->sniff;
-            SniffConnection *second = sniff_links[1]->sniff;
+            SniffConnection *first = primary_sniff->sniff;
+            SniffConnection *second = secondary_sniff->sniff;
             if ((first->state | second->state) & TRANSITION) {
                 schedule_next(connection, false);
             } else {
@@ -114,7 +114,7 @@ static void sniff_sleep(void *context)
                 uint32_t b = second->wake_instant;
                 radio_idle_set_deadline((a <= b ? a : b) - IDLE_MARGIN);
                 if (first->interval == second->interval && abs((int)(a - b)) < MINIMUM_SEPARATION)
-                    sniff_exit(sniff_links[1]);
+                    sniff_exit(secondary_sniff);
             }
         }
         activity_run(NULL);
@@ -168,7 +168,7 @@ void sniff_schedule(LmpConnection *connection)
     SniffConnection *sniff = connection->sniff;
     if (sniff->interval < MINIMUM_INTERVAL)
         return;
-    if (lmp_has_esco()) {
+    if (lmp_has_esco() == 1) {
         interrupt_lock();
         if (sniff->timer != UINT8_MAX) {
             slot_timer_release(sniff->timer);
