@@ -26,14 +26,14 @@ OUT ?= out
 CFLAGS := -target pi32v2 -mcpu=r3 -Oz -g -fdebug-prefix-map=$(abspath ..)=. \
           -std=c11 -ffreestanding -fno-common -fdata-sections \
           -Wall -Wextra -Werror -I. -isystem $(BIN)../include
-DIRS := base bluetooth driver feedback input lighting link reconstruction storage switch system usb
+DIRS := base bluetooth driver feedback input lighting link profile reconstruction storage switch system usb
 SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
 HEADERS := $(sort $(wildcard $(addsuffix /*.h,$(DIRS))))
 OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(SDK_REPLACED),$(SOURCES))) $(OUT)/system/switch.o
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
 MODULES := bluetooth/hid_input bluetooth/lmp_encryption_timer bluetooth/lmp_name bluetooth/lmp_role_result bluetooth/scan_retry bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_watchdog bluetooth/le_window \
-           lighting/animation storage/vm_write system/task_config usb/controller
+           lighting/animation profile/mapping storage/vm_write system/task_config usb/controller
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
