@@ -7,7 +7,7 @@
 enum { WORD_BITS = 32, GUARD_BYTE = 0x5a, GUARD_WORD = 0x5a5a5a5a };
 
 typedef struct {
-    uintptr_t base;
+    uint32_t *base;
     unsigned size;
 } Reservation;
 
@@ -24,7 +24,14 @@ _Static_assert(sizeof(Stacks) == 204 && offsetof(Stacks, first) == 72 &&
                    offsetof(Stacks, slots) == 80 && offsetof(Stacks, used) == 200,
                "task stacks");
 
+_Static_assert(STACK_PAGES *PAGE_SIZE <= UINT16_MAX, "stack arena byte offsets");
+
 static Stacks stacks;
+
+static uint32_t page_bit(unsigned index)
+{
+    return 1u << (index & (WORD_BITS - 1u));
+}
 
 void stack_init(void)
 {
@@ -35,67 +42,72 @@ void stack_init(void)
     stacks.capacity = stacks.limit = STACK_PAGES;
     stacks.used = 0;
     memset(stacks.slots, 0, sizeof stacks.slots);
-    for (unsigned i = stacks.first; i < stacks.limit; i++)
-        stacks.available[i / WORD_BITS] |= 1u << (i % WORD_BITS);
+    for (uint16_t i = stacks.first; i < stacks.limit; i++)
+        stacks.available[i / WORD_BITS] |= page_bit(i);
 }
 
-static unsigned find_range(unsigned count)
+/* Return the exclusive end of the first run of free virtual pages. */
+static uint16_t range_end(unsigned count)
 {
-    unsigned length = 0;
-    for (unsigned i = stacks.first; i < stacks.limit; i++) {
-        if (stacks.available[i / WORD_BITS] & (1u << (i % WORD_BITS)))
+    uint16_t length = 0;
+    for (uint16_t i = stacks.first; i < stacks.limit; i++) {
+        if (stacks.available[i / WORD_BITS] & page_bit(i))
             length++;
         else
             length = 0;
         if (length >= count)
-            return i + 1 - count;
+            return i + 1;
     }
     allocation_fault();
     return 0;
+}
+
+static void reserve_stack(uint16_t first, unsigned bytes)
+{
+    for (uint8_t slot = 0; slot < STACK_SLOTS; slot++) {
+        if (stacks.slots[slot].base)
+            continue;
+        stacks.slots[slot] = (Reservation){(uint32_t *)(stacks.begin + first * PAGE_SIZE), bytes};
+        stacks.used++;
+        return;
+    }
+    allocation_fault();
 }
 
 /* Task stack sizes are whole pages. Only the top page containing the
  * initial context needs a physical page while the task is inactive. */
 uint32_t *stack_allocate(unsigned bytes)
 {
-    unsigned count = bytes / PAGE_SIZE;
-    unsigned first = find_range(count);
-    for (unsigned i = first; i < first + count; i++) {
-        uint32_t mask = 1u << (i % WORD_BITS);
-        if (!(stacks.available[i / WORD_BITS] & mask))
+    uint16_t count = bytes / PAGE_SIZE;
+    uint16_t end = range_end(count);
+    uint16_t first = end - count;
+    for (uint16_t i = first; i < end; i++) {
+        if (!(stacks.available[i / WORD_BITS] & page_bit(i)))
             allocation_fault();
-        stacks.available[i / WORD_BITS] &= ~mask;
+        stacks.available[i / WORD_BITS] &= ~page_bit(i);
     }
-    uintptr_t base = stacks.begin + first * PAGE_SIZE;
-    unsigned slot = 0;
-    while (slot < STACK_SLOTS && stacks.slots[slot].base)
-        slot++;
-    if (slot == STACK_SLOTS) {
-        allocation_fault();
-    } else {
-        stacks.slots[slot] = (Reservation){base, bytes};
-        stacks.used++;
-    }
-    mmu_map(base + bytes - PAGE_SIZE, PAGE_SIZE);
+    reserve_stack(first, bytes);
+    uint8_t *base = (uint8_t *)(stacks.begin + first * PAGE_SIZE);
+    mmu_map((uintptr_t)(base + bytes - PAGE_SIZE), PAGE_SIZE);
     return (uint32_t *)base;
 }
 
 void stack_release(uint32_t *base)
 {
-    unsigned pages = 0;
+    uint16_t pages = 0;
     for (unsigned i = 0; i < STACK_SLOTS; i++) {
-        if (stacks.slots[i].base == (uintptr_t)base) {
+        if (stacks.slots[i].base == base) {
             pages = stacks.slots[i].size / PAGE_SIZE;
             stacks.slots[i] = (Reservation){0, 0};
             stacks.used--;
         }
     }
-    unsigned first = ((uintptr_t)base - stacks.begin) / PAGE_SIZE;
-    for (unsigned i = first; i < first + pages; i++) {
-        uint32_t mask = 1u << (i % WORD_BITS);
-        if (stacks.available[i / WORD_BITS] & mask)
+    uint16_t offset = (uintptr_t)base - stacks.begin;
+    uint16_t first = offset / PAGE_SIZE;
+    for (uint16_t i = first; i < first + pages; i++) {
+        if (stacks.available[i / WORD_BITS] & page_bit(i))
             allocation_fault();
-        stacks.available[i / WORD_BITS] |= mask;
+        stacks.available[i / WORD_BITS] |= page_bit(i);
     }
     mmu_unmap((uintptr_t)base, pages * PAGE_SIZE);
 }
