@@ -4,5 +4,7 @@
 #include "system/interrupt.h"
 
 INTERRUPT void le_event_irq(void);
+unsigned le_next_slot(void);
+void le_radio_start(void);
 
 #endif

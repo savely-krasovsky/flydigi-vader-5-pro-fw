@@ -61,7 +61,6 @@ def compare(elf, app):
 
 
 def enable_rx(pair):
-    pair.call("interrupt_register", 0x1E299D2, RX_IRQ, 2, 0x1E1927A)
     for cpu in pair.both:
         cpu.regs[20] = 1 << 8
 
