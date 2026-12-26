@@ -30,6 +30,7 @@ __heap_start = 0x11b8e;
 .bss.timer_pool 0x6e18 (NOLOAD) : { *(.bss.timer_pool) }
 .bss.rtc_wake_pin 0 (NOLOAD) : { *(.bss.rtc_wake_pin) }
 .bss.active_wake 0x6d90 (NOLOAD) : { *(.bss.active_wake) }
+.bss.nor_active 0x6d94 (NOLOAD) : { *(.bss.nor_active) }
 .bss.wake_pins 0x72dc (NOLOAD) : { *(.bss.wake_pins) }
 .bss.charge_attributes 0x7300 (NOLOAD) : { *(.bss.charge_attributes) }
 .bss.input_attributes 0x7304 (NOLOAD) : { *(.bss.input_attributes) }

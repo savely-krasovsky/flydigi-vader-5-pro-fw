@@ -38,3 +38,25 @@ def compare(elf, app):
                 pair.call("flash_read", 0x1E0CFCC, BUFFER, offset, length,
                           result=True, budget=50000)
     return pair.results()
+
+
+def compare_cache(elf, app):
+    from flash_port import ACTIVE, CLOCK, HZ, TAGS, TICKS, FlashPort
+    pair = StoragePair(elf, app, (*WINDOWS, *GEOMETRY, (TAGS, 2048),
+                                  (CLOCK, 4), (ACTIVE, 1)), FlashPort)
+    for ways in range(4):
+        for machine in pair.both:
+            machine.seed_cache(MAPPED >> 12)
+        pair.call("flash_cache_configure", 0xB66, ways)
+
+    for offset in (0, 1, 31, 32, 33, 4095, 4096, 4128):
+        for size in (0, 1, 2, 31, 32, 33, 256, 4096):
+            for machine in pair.both:
+                machine.seed_cache((MAPPED >> 12) - 1)
+            pair.call("nor_invalidate", 0x9BC, BASE + offset, size, budget=15000)
+    for start in (0, 12000, HZ//100 - 96, HZ//100 - 64):
+        for delay in (0, 1, 10, 100):
+            for machine in pair.both:
+                machine.regs[TICKS] = start
+            pair.call("nor_delay", 0x6E0, delay, budget=15000)
+    return pair.results()

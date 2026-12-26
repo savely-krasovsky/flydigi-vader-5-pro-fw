@@ -9,6 +9,8 @@ typedef struct {
 
 _Static_assert(sizeof(FlashPins) == 7, "retained flash pins");
 
+enum { SFC_ENABLE = 1 };
+void sfc_stop(void);
 void sfc_set_rate(uint8_t divider);
 void sfc_suspend(void);
 void sfc_resume(void);

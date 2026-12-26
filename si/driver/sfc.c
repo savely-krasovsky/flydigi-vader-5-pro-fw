@@ -3,17 +3,11 @@
 #include "reconstruction/ram.h"
 #include "system/interrupt.h"
 
-enum {
-    CACHE_READY = 1u << 5,
-    SFC_BUSY = 1u << 31,
-    SFC_ENABLE = 1,
-    HOLD_PINS = 1u << 14,
-    FLASH_LINES = 15
-};
+enum { CACHE_READY = 1u << 5, SFC_BUSY = 1u << 31, HOLD_PINS = 1u << 14, FLASH_LINES = 15 };
 
-static void sfc_stop(void)
+void sfc_stop(void)
 {
-    while (!(CACHE_STATUS & CACHE_READY)) {
+    while (!(CACHE_CONTROL & CACHE_READY)) {
     }
     while (SFC->control & SFC_BUSY) {
     }

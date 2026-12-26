@@ -189,6 +189,14 @@ length even if the device rejects a write past the configured limit.
 The [NOR model](tests/nor.py) tracks every page request, enforces page
 boundaries and programs synthetic bytes by clearing bits only.
 
+The [cache driver](driver/flash_cache.c) scans 128 sets of four tags.
+Invalidation includes adjacent lines touching the rounded interval.
+The [port tests](tests/flash_port.py) compare tag memory, the controller
+registers and the tick delay across a reload. They model the two mask ROM
+calls that relinquish and restore the serial flash controller and check
+every instruction fetch between them. The emulator treats the CPU trigger
+as a no-op. Its effect on hardware remains untested.
+
 The [VM store](storage/vm.c) splits up to 16 KiB into two equal banks.
 The in-memory index contains one 16-bit offset per key. Startup scans
 records until the first failed CRC, including the 4095-byte body implied

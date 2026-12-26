@@ -9,6 +9,7 @@ SECTIONS
     .data.board_pins 0x2928 : { *(.data.board_pins) }
     .data.charger_control 0x2934 : { *(.data.charger_control) }
     .data.wake_mask 0x2935 : { *(.data.wake_mask) }
+    .data.nor_clock 0x2938 : { *(.data.nor_clock) }
     .data.startup_slot 0x2960 : { *(.data.startup_slot) }
     .data.main_version 0x2964 : { *(.data.main_version) }
     .data.jiffies 0x2968 : { *(.data.jiffies) }

@@ -16,7 +16,7 @@ GEOMETRY = ((STATE, 36), (LOCK, 80))
 
 
 class Nor(Storage):
-    def __init__(self, **kwargs):
+    def __init__(self, *, mock_port=True, **kwargs):
         super().__init__(**kwargs)
         self.cpu.map(MAPPED, LIMIT - BASE, writable=False)
         self.store(MAPPED, b"\xff" * (LIMIT - BASE))
@@ -25,6 +25,8 @@ class Nor(Storage):
         self.write(STATE, "9I", LIMIT, LIMIT, 0, 0, PARTITION, 0, 0x2000, BASE, MAPPED)
         self.jedec = 0xC84013
         self.erase_status = 0
+        if not mock_port:
+            return
         for name, address in (("nor_read", 0x7E6), ("nor_program", 0x938),
                               ("nor_invalidate", 0x9BC), ("nor_erase", 0xA06),
                               ("nor_read_id", 0xB04)):
