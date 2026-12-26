@@ -6,6 +6,7 @@
 #include "driver/sleep_timer.h"
 #include "driver/standby.h"
 #include "driver/wakeup.h"
+#include "reconstruction/ram.h"
 #include "system/interrupt.h"
 #include "system/tick.h"
 
@@ -160,4 +161,78 @@ void power_sleep(void)
         }
     }
     interrupt_unlock();
+}
+
+static void select_sleep_clock(void)
+{
+    enum { RC = 0, LOW_SPEED_XTAL = 1, SYSTEM_XTAL = 2 };
+    uint32_t hz = 0;
+    if (power.source == RC)
+        hz = controller.rc_frequency;
+    else if (power.source == SYSTEM_XTAL)
+        hz = power.oscillator_hz;
+    power.active_source = power.source;
+    sleep_clock_set(hz);
+    if (power.source == SYSTEM_XTAL)
+        power.frequency >>= 6;
+
+    p33_write(P3_PMU_CON0, 9);
+    switch (power.source) {
+        case RC:
+            power.overhead_us = power.startup_us + 3500;
+            p33_write(P3_PMU_CON1, 0x44);
+            p33_write(P3_LP_TMR0_CLK, 0x44);
+            break;
+        case LOW_SPEED_XTAL:
+            power.overhead_us = 1500;
+            p33_write(P3_PMU_CON1, 0x43);
+            p33_write(P3_LP_TMR0_CLK, 0x43);
+            break;
+        case SYSTEM_XTAL:
+            power.overhead_us = 1500;
+            p33_write(P3_PMU_CON1, 0x71);
+            p33_write(P3_LP_TMR0_CLK, 0x71);
+            break;
+    }
+    p33_write(P3_PMU_CON2, 3);
+    power.overhead = sleep_timer_cycles(power.overhead_us);
+    /* Round up each interval independently, including both margins. */
+    power.minimum = power.preparation + power.overhead + sleep_timer_cycles(1150);
+    power.minimum += sleep_timer_cycles(1500);
+    power.minimum += sleep_timer_cycles(1500);
+}
+
+void power_request_sleep(void)
+{
+    if (power.defer_sleep) {
+        power.suspended = 1;
+        return;
+    }
+    if (!(power.flags & 4) || power.clients.next == &power.clients)
+        return;
+
+    critical_enter();
+    uint32_t timeout = power_timeout(&power.clients);
+    if (!power.source)
+        rc_calibrate();
+    if (timeout > power.overhead_us + 1) {
+        if (power.active_source != power.source)
+            select_sleep_clock();
+        /* Reprogramming a live counter is fatal in the original driver. */
+        if (sleep_timer_active(0))
+            for (;;) {
+            }
+        bool programmed = sleep_timer_set(P3_LP_RSC00, timeout);
+        p33_write(P3_PMU_CON4, 1u << 5);
+        if (programmed) {
+            power.client_duration = sleep_timer_period(P3_LP_PRD00);
+            power_suspend(&power.clients, power.client_duration);
+        }
+    }
+    interrupt_unlock();
+}
+
+void power_cancel_sleep(void)
+{
+    power.suspended = 0;
 }

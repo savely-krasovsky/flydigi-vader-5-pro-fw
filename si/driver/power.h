@@ -85,5 +85,7 @@ void power_suspend(ListHead *head, uint32_t usec);
 void power_resume_clients(uint32_t usec);
 void power_resume(uint32_t usec);
 void power_sleep(void);
+void power_request_sleep(void);
+void power_cancel_sleep(void);
 
 #endif

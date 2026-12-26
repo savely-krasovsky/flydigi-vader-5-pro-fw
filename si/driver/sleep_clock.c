@@ -18,7 +18,10 @@ static uint8_t delay_exponent(uint16_t cycles)
 void sleep_clock_set(uint32_t hz)
 {
     power.frequency = hz;
-    unsigned period_ns = 1000000000u / (hz > 1000000 ? hz >> 6 : hz);
+    unsigned rate = hz > 1000000 ? hz >> 6 : hz;
+    /* Source 1 can supply zero on a clock change. The original divider
+     * then produces zero delays in emulation. Keep that result defined. */
+    unsigned period_ns = rate ? 1000000000u / rate : UINT32_MAX;
     unsigned settle = delay_exponent(10000 / period_ns);
     for (unsigned i = 0; i < 5; ++i)
         power.stabilization[i] = settle;
