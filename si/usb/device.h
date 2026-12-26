@@ -63,6 +63,11 @@ _Static_assert(sizeof(UsbWorkspace) == 584 && offsetof(UsbWorkspace, device) == 
 
 unsigned usb_register_setup(unsigned interface, UsbHandler handler);
 unsigned usb_register_reset(unsigned interface, UsbReset handler);
+void usb_request_reset(void);
+unsigned usb_read_power(void);
+void usb_write_power(unsigned value);
+void usb_enable_events(unsigned mask);
+unsigned usb_standard(UsbDevice *device, UsbRequest *request);
 void usb_disable(void);
 void usb_set_address(unsigned address);
 void usb_bus_reset(UsbDevice *device);

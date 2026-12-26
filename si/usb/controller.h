@@ -7,7 +7,9 @@
  * the endpoint selected by INDEX. */
 enum {
     USB_FADDR = 0,
+    USB_POWER = 1,
     USB_INTRUSB = 6,
+    USB_INTRUSBE = 11,
     USB_INDEX = 14,
     USB_CSR0 = 17,
     USB_RXCOUNT_L = 20,
