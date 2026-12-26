@@ -53,3 +53,8 @@ void bt_format_address(const uint8_t *address)
         *out++ = ':';
     }
 }
+
+uint32_t bt_join24(uint8_t low, uint8_t middle, uint8_t high)
+{
+    return low | middle << 8 | high << 16;
+}
