@@ -269,9 +269,12 @@ selection, pairing, display, exchange and polling. Install the repository's form
 [Board startup](driver/board_io.c) reads PA15 after the
 [button setup](driver/buttons.c). A low level drives PA14 high and low
 for one Timer 1 tick each. Both paths release PA14 as a digital input with
-the pulls off. The button driver uses `-Os` for direct accesses to each
-GPIO port. It configures PR0 before PR1 and reads the triggers in reverse
-order. The power switch pins PA8 and PA9 become outputs during power-off.
+the pulls off. The button driver and [sleep I/O](driver/power_io.c) use
+`-O2` to unroll fixed register sequences. Both sleep callbacks match in
+full, including the two writes to clear ADC control and the pending bit
+set on restore. Button setup configures PR0 before PR1 and reads the
+triggers in reverse order. The power switch pins PA8 and PA9 become outputs
+during power-off.
 
 The [SPI2 transfer](lighting/led_transfer.c) expands each colour byte
 most significant bit first. At 8 MHz a zero uses two high clocks and a

@@ -61,10 +61,18 @@ class SleepTests(unittest.TestCase):
         si.regs.update(before)
         si.call("power_io_save")
         self.assertEqual(si.read(POWER + 68, "37I"), tuple(before.values()))
-        self.assertEqual(si.regs[0x1E3100], 0)
+        adc = 0x1E3100
+        self.assertEqual([v for a, _, write, v in si.io if write and a == adc], [0, 0])
+        self.assertEqual(si.regs[0x1E1900], before[0x1E1900] & 0xFFFF0001)
+        self.assertEqual(si.regs[0x1E1928], before[0x1E1928] & ~(1 << 24))
+        for address in range(0x1E1904, 0x1E1914, 4):
+            self.assertEqual(si.regs[address], 0)
+        self.assertEqual(si.regs[adc], 0)
         self.assertEqual(si.regs[0x1E3600], 64)
         for address in before:
             si.regs[address] = 0
         si.call("power_io_restore")
-        before[0x1E3100] |= 64
+        self.assertEqual([v for a, _, write, v in si.io if write and a == adc],
+                         [0, 0, before[adc], before[adc] | 64])
+        before[adc] |= 64
         self.assertEqual({a: si.regs[a] for a in before}, before)
