@@ -35,12 +35,13 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    system/scheduler.o system/idle.o system/mailbox.o \
                    system/mutex.o system/task.o system/stack_frame.o \
                    system/message.o usb/events.o \
-                   bluetooth/slots.o bluetooth/access_code.o bluetooth/audio_queue.o \
-                   bluetooth/radio_fcc.o \
+                   bluetooth/slots.o bluetooth/voice_port.o bluetooth/baseband.o \
+                   bluetooth/access_code.o bluetooth/audio_queue.o bluetooth/radio_fcc.o \
                    bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o)
-LINK = $(BIN)lto-wrapper --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
+# Keep the public per-channel control available to the emulator under LTO.
+LINK = $(BIN)lto-wrapper -u radio_voice_disable --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
 OPT := -Oz
@@ -66,7 +67,7 @@ MODULES := bluetooth/address_text bluetooth/classic_irq bluetooth/hid_input \
            profile/mapping storage/config storage/update_events storage/vm_write \
            system/application system/heap_release \
            system/task_config system/timer_cancel usb/controller
-# Inline the repeated voice port and DMA register setup.
+# Inline both voice port setup sequences during Classic startup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 # Specialize model access and wireless actions before linking the dispatcher.
 $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os

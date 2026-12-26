@@ -5,7 +5,7 @@ from itertools import product
 from diff_classic_start import VOICE
 from diff_classic_clock import CLOCK, STATE, SLOTS, fire
 from diff_discovery import DATA
-from diff_exchange import EXCHANGE, FRAMES
+from diff_exchange import BASE, EXCHANGE, FRAMES
 from diff_sniff import LINKS, setup
 from machine import require
 
@@ -30,20 +30,24 @@ def compare(elf, app):
     return pair.results()
 
 
-def open_voice(pair, link_type, transmit, receive):
+def open_voice(pair, link_type, transmit, receive, *, bases=(EXCHANGE,)*4):
     for cpu in pair.both:
         cpu.regs[CLOCK] = 100
+        cpu.reads[BASE] = list(bases)
         cpu.write(FRAMES+12, "BB", 3, 0)
         cpu.write(FRAMES+48, "I", 4)
         cpu.write(DATA, "10BHH", 9, 0x72, 2, 4, 12, 2, transmit, receive, 2, 0, 32, 60)
     pair.call("radio_voice_open", 0x1E26904, LINKS, DATA, link_type, budget=50000)
     voice, = pair.factory.read(LINKS+256, "I")
-    require(voice, "Synchronous link allocated")
+    require(voice and not pair.factory.reads[BASE], "Synchronous link and DMA base sampling")
+    require(pair.factory.read(voice+3, "B") == (link_type & 255,), "Stored link type")
+    interval = (0x30 if receive > 13 else 0) | (2 if link_type else 11)
+    require(pair.factory.regs[VOICE+20] == interval, "Synchronous packet and address mode")
     rx, tx = pair.factory.read(voice+32, "II"), pair.factory.read(voice+40, "II")
     for i in (0, 1):
         require(pair.factory.load(tx[i]+24, 60) == b"\xaa"*60, "Initial voice sample")
-        require(pair.factory.regs[VOICE+12] >> (16*i) & 65535 == tx[i]+24-EXCHANGE, "TX address")
-        require(pair.factory.regs[VOICE+16] >> (16*i) & 65535 == rx[i]+32-EXCHANGE, "RX address")
+        require(pair.factory.regs[VOICE+12] >> (16*i) & 65535 == tx[i]+24-bases[3-i], "TX address")
+        require(pair.factory.regs[VOICE+16] >> (16*i) & 65535 == rx[i]+32-bases[1-i], "RX address")
     return voice
 
 
@@ -69,6 +73,28 @@ def compare_links(elf, app):
         pair.call("radio_voice_close", 0x1E2306A, LINKS, budget=50000)
         require(pair.factory.read(STATE+96, "B") == (1,), "Voice timers released")
         require(pair.factory.read(LINKS+256, "I") == (0,), "Synchronous link released")
+    # Model a change of owner while slot_timer_release runs with IRQs
+    # enabled. The old link is back by the time DMA cleanup starts.
+    # The type field is a byte, but packet selection tests the full argument.
+    voice = open_voice(pair, 0x100, 38, 61, bases=tuple(EXCHANGE+i*4 for i in range(4)))
+    replacement = DATA+96
+
+    def watch(cpu):
+        released = []
+        cpu.store(replacement, cpu.load(voice, 76))
+        cpu.write(replacement, "BB", 7, 6)
+
+        def release(index, *_):
+            released.append(index)
+            cpu.write(LINKS+256, "I", replacement if len(released) == 1 else voice)
+
+        cpu.hook(cpu.symbols.get("slot_timer_release", 0x1E21B6A), release)
+        return released
+
+    trace = [watch(cpu) for cpu in pair.both]
+    pair.call("radio_voice_close", 0x1E2306A, LINKS, budget=50000)
+    require(trace == [[1, 6], [1, 6]], "Voice timer owner after first release")
+    require(pair.factory.read(replacement, "BB") == (0, 6), "Timer cleared on current owner")
     return pair.results()
 
 

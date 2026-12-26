@@ -93,7 +93,7 @@ static void rotate(RadioLink *link, unsigned bank)
             }
         }
     }
-    BT_VOICE[0].rx = voice_dma_pair(voice->rx[0]->data, voice->rx[1]->data);
+    WRITE_VOICE_DMA(BT_VOICE[0].rx, voice->rx[0]->data, voice->rx[1]->data);
     TransmitPacket *next = transmit_front(&voice->transmit);
     if (next) {
         transmit_release(voice->tx[bank]);
@@ -102,7 +102,7 @@ static void rotate(RadioLink *link, unsigned bank)
     } else {
         idle_packet(voice, bank);
     }
-    BT_VOICE[0].tx = voice_dma_pair(voice->tx[0]->data, voice->tx[1]->data);
+    WRITE_VOICE_DMA(BT_VOICE[0].tx, voice->tx[0]->data, voice->tx[1]->data);
     radio_voice_schedule(0, true, true);
 }
 
