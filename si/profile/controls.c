@@ -63,7 +63,7 @@ static void buttons_update(uint32_t buttons)
         uint32_t bit = 1u << i;
         if (!(buttons & bit) || (state->buttons & bit))
             continue;
-        if (i == 13 && state->motion_lock == 1)
+        if (i == 13 && state->anchor.locked == 1)
             continue;
         if (i == 6 || i == 14)
             state->direct_ticks = 2;

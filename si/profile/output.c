@@ -34,7 +34,8 @@ void flashplay_output(TouchReport *report)
             return;
         case OUTPUT_DIRECT:
             flashplay_send_direct();
-            if (state->motion_lock == 1 ? flashplay_contacts(report, 1) : release_contacts(report))
+            if (state->anchor.locked == 1 ? flashplay_contacts(report, 1)
+                                          : release_contacts(report))
                 flashplay_send_touch((const uint8_t *)report);
             return;
         case OUTPUT_ALTERNATING:
@@ -46,7 +47,7 @@ void flashplay_output(TouchReport *report)
             if (state->direct_ticks) {
                 state->direct_ticks--;
                 flashplay_send_direct();
-            } else if (state->motion_lock == 1) {
+            } else if (state->anchor.locked == 1) {
                 state->direct_ticks = UINT8_MAX;
                 flashplay_send_direct();
             }

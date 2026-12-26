@@ -47,9 +47,9 @@ void flashplay_send_direct(void)
     memcpy(report.axes, input->axes, sizeof report.axes);
     memcpy(report.triggers, input->triggers, sizeof report.triggers);
     const MappingState *state = &controller.mapping;
-    if (state->motion_lock == 1) {
-        report.origin = pack(state->origin_x, state->origin_y);
-        report.flags = state->motion_pressed == 1 ? 3 : 1;
+    if (state->anchor.locked == 1) {
+        report.origin = pack(state->anchor.x, state->anchor.y);
+        report.flags = state->anchor.pressed == 1 ? 3 : 1;
     }
     flashplay_send((const uint8_t *)&report, sizeof report);
 }

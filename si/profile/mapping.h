@@ -104,6 +104,11 @@ typedef struct {
 } Contact;
 
 typedef struct {
+    uint8_t locked, pressed;
+    uint16_t x, y;
+} MotionAnchor;
+
+typedef struct {
     uint32_t buttons;
     int8_t x[AXIS_BINDINGS], y[AXIS_BINDINGS], magnitude[AXIS_BINDINGS];
     int8_t filtered_x[AXIS_BINDINGS], filtered_y[AXIS_BINDINGS], activity[AXIS_BINDINGS];
@@ -116,8 +121,7 @@ typedef struct {
     uint32_t bank[4];
     uint8_t before_motion[2];
     int16_t gyro_x, gyro_y;
-    uint8_t motion_lock, motion_pressed;
-    uint16_t origin_x, origin_y;
+    MotionAnchor anchor;
     uint8_t modifier;
     Contact contacts[TRACK_COUNT];
     uint8_t repeats[TRACK_COUNT];
@@ -163,9 +167,11 @@ _Static_assert(
         offsetof(MappingState, cooldown) == 25 && offsetof(MappingState, motion_dx) == 34 &&
         offsetof(MappingState, output) == 38 && offsetof(MappingState, priority) == 39 &&
         offsetof(MappingState, bank) == 48 && offsetof(MappingState, gyro_x) == 66 &&
-        offsetof(MappingState, motion_lock) == 70 && offsetof(MappingState, modifier) == 76 &&
-        offsetof(MappingState, contacts) == 77 && offsetof(MappingState, repeats) == 107 &&
-        offsetof(MappingState, auxiliary) == 136 && offsetof(MappingState, pulse_ticks) == 142,
+        sizeof(MotionAnchor) == 6 && offsetof(MotionAnchor, x) == 2 &&
+        offsetof(MotionAnchor, y) == 4 && offsetof(MappingState, anchor) == 70 &&
+        offsetof(MappingState, modifier) == 76 && offsetof(MappingState, contacts) == 77 &&
+        offsetof(MappingState, repeats) == 107 && offsetof(MappingState, auxiliary) == 136 &&
+        offsetof(MappingState, pulse_ticks) == 142,
     "active profile");
 _Static_assert(sizeof(MotionTrack) == 36 && offsetof(MotionTrack, dx) == 16 &&
                    offsetof(MotionTrack, delay) == 22 && offsetof(MotionTrack, next) == 30 &&

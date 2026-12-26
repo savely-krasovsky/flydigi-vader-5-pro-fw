@@ -5,7 +5,7 @@ import random
 
 from board import CONTROLLER
 from diff_kernel import KernelPair
-from machine import require
+from machine import Machine, require
 
 MAPPING = 0x2A35
 PRIORITY = CONTROLLER+3027
@@ -15,8 +15,19 @@ TRACKS = CONTROLLER+3636
 WINDOWS = ((MAPPING, 900), (CONTROLLER, 5000))
 
 
+class ProfileMachine(Machine):
+    def fill(self, dst, value, size, unused):
+        if dst == TRACKS:
+            self.track_resets = []
+        if TRACKS <= dst < TRACKS+216:
+            self.track_resets.append((dst-TRACKS, value, size))
+        if dst == CHORDS:
+            self.before_chords = self.load(PRIORITY, 6), self.load(CONTROLLER+3124, 6)
+        return super().fill(dst, value, size, unused)
+
+
 def compare(elf, app):
-    pair = KernelPair(elf, app, WINDOWS)
+    pair = KernelPair(elf, app, WINDOWS, ProfileMachine)
     rng = random.Random(0x1E031C8)
     pair.check("Factory profile")
     profile = pair.factory.load(MAPPING, 900)
@@ -56,6 +67,11 @@ def compare(elf, app):
             cpu.store(CONTROLLER, state)
             cpu.store(MAPPING, data)
         pair.call("mapping_index", 0x1E031C8, budget=20000)
+        for cpu in pair.both:
+            require(cpu.track_resets == [(i*36, 0, 36) for i in range(6)], "Track reset order")
+            if version != 0xbb:
+                require(cpu.before_chords == (cpu.load(PRIORITY, 6), cpu.load(CONTROLLER+3124, 6)),
+                        "Motion priority and auxiliary slots precede the chord reset")
         a = pair.factory
         require(a.read(MAPPING+15, "B") == (mode if mode < 4 else 0,), "Axis mode")
         require(not any(a.load(TRACKS, 216)), "Six empty tracks")
@@ -66,4 +82,15 @@ def compare(elf, app):
             if version != 0xbb:
                 require(a.read(CHORDS, "3B") == (0x81, 31, 0), "Chord inversion flags")
                 require(a.read(CONTROLLER+3124, "BB") == (255, 66), "Signed auxiliary source")
+    for count in range(7):
+        data = bytearray(900)
+        data[:2] = bytes((0xfd, 0xcc))
+        for i in range(count+2):
+            data[43+8*i:45+8*i] = bytes((1, 34 if i < count else 15))
+        for cpu in pair.both:
+            cpu.store(MAPPING, data)
+        pair.call("mapping_index", 0x1E031C8, budget=20000)
+        occupied = min(count+1, 6)
+        expected = bytes(range(occupied)).ljust(6, b"\xff")
+        require(pair.factory.load(PRIORITY, 6) == expected, "At most one toggle occupies a track")
     return pair.results()
