@@ -86,7 +86,7 @@ def run(elf, application, *, sdk=False):
                     diff_hci.compare_controller_mail, diff_hci.compare_dispatch, diff_le.compare_events,
                     diff_le.compare_config, diff_le.compare_commands, diff_radio.compare, diff_le.compare_timing,
                     diff_le.compare_slots, diff_le.compare_control,
-                    diff_le.compare_routing)
+                    diff_le.compare_routing, diff_le.compare_sleep_clock)
     if sdk:
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic)
     for compare in comparisons:

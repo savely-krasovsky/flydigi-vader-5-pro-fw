@@ -10,6 +10,11 @@
 
 PowerState power;
 
+void power_reset(void)
+{
+    p33_reset();
+}
+
 void watchdog_set(uint8_t value)
 {
     p33_write(P3_WDT_CON, value);
@@ -123,7 +128,7 @@ static void system_sleep(void)
         power.exit(duration);
     rc_timer_enable(true);
     if (power.reset_on_wake)
-        p33_reset();
+        power_reset();
 
     uint8_t wake = wake_sources();
     if (sleep_timer_active(1)) {
