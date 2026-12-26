@@ -47,7 +47,7 @@ typedef struct {
     uint8_t startup_option;
     Rumble rumble;
     uint8_t alternate_peer, peer_option, profile_mask;
-    uint8_t peer_delay, before_variant;
+    uint8_t peer_delay, restored_action;
     uint8_t wake_variant;
     uint8_t report_interval, mode_hold, report_delay, indicator_mask;
     uint8_t indicator_time, charge_samples, charge_level;
@@ -55,7 +55,7 @@ typedef struct {
     uint8_t motors[MOTOR_COUNT];
     uint8_t reserved;
     uint8_t wireless_selected;
-    uint8_t connect_enabled, before_name, name_size;
+    uint8_t connect_enabled, switch_divider, name_size;
     uint8_t adc_slot, weak_level;
     uint8_t charger_control1, charger_control2, charger_wakeup;
     uint8_t input_state;
@@ -148,7 +148,8 @@ typedef struct {
     uint8_t hid_ready;
     uint32_t acl_completed, acl_sent;
     uint8_t before_host_pending[4], host_pending, before_host_enabled[3], host_enabled,
-        before_subscribed[3], le_subscribed, before_le_ready[19], le_ready, before_wired[7];
+        before_subscribed[3], le_subscribed, before_wireless_ready[19], wireless_ready,
+        before_wired[7];
     uint8_t wired_requested;
     uint8_t before_pending[3];
     uint32_t pending_mode;
@@ -435,7 +436,7 @@ _Static_assert(offsetof(Controller, connect_enabled) == 62 &&
                "host setup");
 _Static_assert(offsetof(Controller, advertising_step) == 87 &&
                    offsetof(Controller, le_handle) == 194 &&
-                   offsetof(Controller, le_ready) == 488 &&
+                   offsetof(Controller, wireless_ready) == 488 &&
                    offsetof(Controller, wired_requested) == 496,
                "advertising state");
 _Static_assert(offsetof(Controller, smp) == 5752 && offsetof(Controller, local_key) == 5890,
@@ -457,6 +458,11 @@ _Static_assert(offsetof(Controller, hat) == 11 && offsetof(Controller, report_pr
                    offsetof(Controller, report_current) == 1628 &&
                    offsetof(Controller, report_work) == 1692,
                "gamepad reports");
+_Static_assert(offsetof(Controller, restored_action) == 45 &&
+                   offsetof(Controller, report_interval) == 47 &&
+                   offsetof(Controller, switch_divider) == 63 &&
+                   offsetof(Controller, mode_delay) == 150,
+               "Bluetooth task");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,

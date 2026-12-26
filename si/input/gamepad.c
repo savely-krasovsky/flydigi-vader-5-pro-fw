@@ -3,11 +3,10 @@
 #include "driver/buttons.h"
 #include "input/sample.h"
 #include "link/board.h"
+#include "link/bluetooth.h"
 #include "reconstruction/ram.h"
 #include "system/message.h"
 #include "system/task_config.h"
-
-enum { WAKE_MODE = 7, WAKE_EVENT = 0x40000a };
 
 static uint32_t button(uint32_t mask, Button source, PadButton target)
 {
@@ -32,10 +31,14 @@ void gamepad_sample(void)
     controller.buttons = gamepad_buttons(sample_buttons());
     controller.lt = sample_lt();
     controller.rt = sample_rt();
+    if (!board_home_released()) {
+        controller.buttons |= 1u << PAD_HOME;
+        controller.flags |= 1;
+    }
     if (board_wake_held()) {
         board.display_enabled = 1;
         controller.wake_delay = 80;
         controller.pending_mode = WAKE_MODE;
-        task_post(bt_main_name, WAKE_EVENT, 0, NULL);
+        task_post(bt_main_name, BT_POWER_OFF, 0, NULL);
     }
 }

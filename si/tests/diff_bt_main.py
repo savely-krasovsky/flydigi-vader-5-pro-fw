@@ -1,0 +1,200 @@
+"""Task-level traces for startup, pairing, reconnect and wired transitions."""
+
+from itertools import product
+from random import Random
+from struct import pack_into
+
+from board import BOARD, CONTROLLER, MODE
+from diff_host_init import Host
+from diff_kernel import KernelPair
+from machine import RETURN, require
+
+START, CABLE, MODE_CHANGE, PAIR, CONNECT, CLASSIC, OFF, LE = (0x400000 + i for i in (1, 2, 3, 4, 7, 8, 10, 14))
+STACK = 0x21000
+
+
+class Bluetooth(Host):
+    def launch(self):
+        self.start_stacks()
+        self.hook(self.symbols.get("p33_reset", 0x198), lambda *_: self.event("reset"))
+        self.hook(self.symbols.get("usb_disable", 0x1E01C16), lambda *_: self.event("detach"))
+        self.hook(self.symbols.get("usb_send", 0x1E00E6A),
+                  lambda ptr, size, *_: self.event("usb", self.load(ptr, size)))
+        wait = self.symbols.get("task_wait", 0x2646)
+        off = self.symbols.get("shutdown_power_off", 0x272)
+        self.stops = (wait, wait+0x2000000, off, off+0x2000000)
+        for address in self.stops:
+            self.cpu.add_breakpoint(address)
+        self.cpu.set_reg("sp", STACK)
+        self.cpu.set_reg("rets", RETURN)
+        self.cpu.pc = self.symbols.get("bluetooth_task", 0x1E0B4C6)
+        self.terminated = False
+        self.resume(self.cpu.pc, 2000, self.stops)
+
+    def p33_access(self, op, address, value):
+        self.event("p33", op, address, value)
+
+    def record_read(self, key, dst, size, _):
+        require((key, size) == (121, 4), "Next-mode record")
+        self.event("read", key)
+        self.store(dst, self.mode_record)
+        return size
+
+    def record_write(self, key, src, size, _):
+        self.event("write", key, self.load(src, size))
+        return size
+
+    def deliver(self, code, result=13):
+        self.events.clear()
+        cpu = self.cpu
+        require(cpu.pc in self.stops[:2], "Bluetooth task waiting")
+        self.write(cpu.r[0], "I", code)
+        cpu.set_reg(0, result)
+        cpu.pc = cpu.get_reg("rets")
+        self.resume(cpu.pc, 50000, self.stops)
+        if cpu.pc in self.stops[2:]:
+            self.event("off")
+        else:
+            require(cpu.pc in self.stops[:2], "Back to Bluetooth mailbox")
+
+
+def compare(elf, app):
+    pair = KernelPair(elf, app, ((CONTROLLER, 5924), (BOARD, 4), (BOARD+92, 1),
+                                  (MODE, 4), (0x28000, 0x3f00)), Bluetooth)
+    for cpu in pair.both:
+        cpu.launch()
+        cpu.store(BOARD, bytes(4))
+        cpu.store(MODE, bytes(4))
+    rng = Random(0x1E0B4C6)
+    modes = 15, 18, 19, 20, 0
+
+    def initial(mode):
+        data = bytearray(5924)
+        data[46], data[92] = 0xFF, mode
+        data[626:648] = rng.randbytes(22)
+        data[732:820] = rng.randbytes(88)
+        data[1565:1644] = rng.randbytes(79)
+        data[4364:4676] = rng.randbytes(312)
+        return data
+
+    def deliver(code, data, record=bytes(4), result=13, *, local_handle=False):
+        for cpu in pair.both:
+            cpu.mode_record = record
+            cpu.store(CONTROLLER, data)
+            cpu.deliver(code, result)
+        try:
+            pair.check("bluetooth_task")
+            a, b = pair.both
+            if local_handle:
+                # Stock passes a pointer, so the two handle bytes depend on
+                # each compiler's stack frame. Check their provenance on both.
+                require(a.events[:-3] == b.events[:-3], "Flashplay profile writes")
+                for cpu in pair.both:
+                    delay, packet, post = cpu.events[-3:]
+                    require(delay == ("delay", 1) and post == ("post", b"btmainstack", OFF, 0, 0),
+                            "Flashplay shutdown order")
+                    require(packet[:2] == ("hci", 1) and packet[2][:3] == b"\x06\x04\x03"
+                            and packet[2][5:] == b"\x13", "Disconnect command")
+                    address = (STACK & ~0xffff) | int.from_bytes(packet[2][3:5], "little")
+                    require(cpu.cpu.get_reg("sp") <= address < STACK
+                            and cpu.load(address, 2) == data[194:196], "Pointer to LE handle")
+            else:
+                require(a.events == b.events, f"Task effects {a.events} != {b.events}")
+        except AssertionError as error:
+            raise AssertionError(f"Message {code:#x}, mode {data[92]}, record {record.hex()}, "
+                                 f"case {pair.counts['bluetooth_task']}: {error}") from error
+        return a.events
+
+    data = initial(18)
+    data[46], data[444], data[488] = 0xC6, 1, 1
+    deliver(CLASSIC, data)
+    for code in (MODE_CHANGE, 0x400005, 0x40000F, 0, START):
+        deliver(code, initial(18), result=0 if code == START else 13)
+    for mode, action, alternate in product(modes, (0, 1, 2, 3, 4, 255), (0, 1)):
+        data = initial(0)
+        data[41], data[61], data[150] = alternate, 2, 7
+        events = deliver(START, data, bytes((0x53, mode, 0x74, action)))
+        require(events[:2] == [("read", 121), ("write", 121, bytes(4))], "Consume saved mode")
+    for code, home, delay, power, selected in product((START, CABLE), (0, 1),
+                                                      (0, 1, 2, 3, 248, 249, 250, 65535), (0, 1), (0, 1)):
+        data = initial(19)
+        data[348], data[61] = power, selected
+        pack_into("<H", data, 150, delay)
+        pack_into("<I", data, 288, home << 16)
+        deliver(code, data)
+    for mode, alternate, code in product(modes, (0, 1), (PAIR, CONNECT)):
+        data = initial(mode)
+        data[41], data[99], data[103], data[444], data[488] = alternate, 1, 1, 1, 1
+        data[61], data[62], data[101], data[1327] = 2, 1, 2, 3
+        deliver(code, data)
+    for mode, flags, reports, hold, phase, power in product(
+            modes, (0, 0x2080, 0x8008000), (0, 1 << 18, 1 << 19), (0, 1), (2, 3), (0, 1)):
+        data = initial(mode)
+        data[48], data[120], data[224], data[348], data[496] = hold, phase, 1, power, 1
+        pack_into("<I", data, 288, 1 << 16)
+        pack_into("<II", data, 328, flags, reports)
+        pack_into("<I", data, 500, 2)
+        deliver(CABLE, data)
+    for mode, delay, request, connected in product(modes, (0, 1, 2), (0, 1), (0, 1)):
+        data = initial(mode)
+        data[154], data[488] = delay, connected
+        pack_into("<I", data, 360, request << 16)
+        deliver(CLASSIC, data)
+    for mode, interval, timeout, hid, pending in product(
+            modes, (0, 1, 2, 3, 4, 6), (-1, 0, 1, 3, 5, 12), (0, 1), (0, 1)):
+        data = initial(mode)
+        data[47], data[49], data[96], data[97] = interval, 1, 1, 17
+        data[440], data[444], data[488], data[500] = pending, hid, 1, 4
+        data[121], data[128] = 0x3f, 1
+        pack_into("<i", data, 364, timeout)
+        deliver(CLASSIC, data)
+    for mode, report, sent, done, timeout, usb in product(
+            (18, 19), (0x30, 0x31, 0x3f), (0, 1, 2, 3, 7), (0, 1, 2), (0, 5), (0, 1)):
+        data = initial(mode)
+        data[106], data[121], data[128], data[224] = 5, report, 1, 1
+        data[440], data[444], data[488], data[520] = 1, 1, 1, usb
+        pack_into("<i", data, 364, timeout)
+        pack_into("<II", data, 448, done, sent)
+        deliver(CLASSIC, data)
+    for mode, wired, charged, power, phase in product(modes, (0, 1), (0, 1), (0, 1), (2, 3)):
+        data = initial(mode)
+        data[120], data[348], data[496], data[516] = phase, power, wired, charged
+        data[440], data[444], data[488], data[500] = 1, 1, 1, 4
+        pack_into("<I", data, 328, 0x2080)
+        deliver(CLASSIC, data)
+    for peer, delay, dirty, wired, power in product((0, 1), (0, 1, 2), (0, 1), (0, 1), (0, 1)):
+        data = initial(20)
+        data[44], data[99], data[324], data[348], data[496], data[500] = delay, peer, dirty, power, wired, 4
+        pack_into("<H", data, 194, rng.randrange(1, 256))
+        linked = peer or (not dirty and delay == 1)
+        deliver(LE, data, local_handle=bool(linked and wired and not power))
+    for case in range(1500):
+        mode = rng.choice(modes)
+        data = initial(mode)
+        for offset in (41, 61, 62, 96, 99, 101, 103, 224, 324, 344, 348, 440,
+                       444, 488, 496, 516, 520):
+            data[offset] = rng.randrange(2)
+        data[47], data[48] = rng.randrange(6), rng.randrange(3)
+        data[49], data[63] = rng.randrange(4), rng.randrange(256)
+        data[97] = rng.choice((1, 17, 0))
+        data[106], data[120] = rng.randrange(9), rng.randrange(5)
+        data[121] = rng.choice((0, 0x30, 0x31, 0x3f))
+        data[150], data[154] = rng.choice((0, 1, 3, 249)), rng.randrange(3)
+        data[194], data[44] = rng.randrange(1, 256), rng.randrange(3)
+        data[448], data[452], data[500] = rng.randrange(4), rng.randrange(8), rng.choice((0, 2, 4, 7))
+        for offset in (288, 328, 332, 360):
+            pack_into("<I", data, offset, rng.getrandbits(32))
+        code = rng.choice((START, CABLE, PAIR, CONNECT, CLASSIC, CLASSIC, LE))
+        record = bytes((0x53, mode, 0, rng.randrange(1, 4))) if case & 1 else bytes(4)
+        linked = data[99] or (data[44] == 1 and not (data[324] and mode == 20))
+        deliver(code, data, record, local_handle=bool(code == LE and linked and data[496] and not data[348]))
+    for delay, flags, pending in product((0, 79, 65535), (0, 1 << 24, 1 << 28), (0, 1)):
+        data = initial(19)
+        data[440] = pending
+        pack_into("<H", data, 152, delay)
+        pack_into("<I", data, 328, flags)
+        deliver(OFF, data)
+    data = initial(19)
+    data[152] = 80
+    require(deliver(OFF, data)[-1] == ("off",), "Power off after 81 ticks")
+    return pair.results()

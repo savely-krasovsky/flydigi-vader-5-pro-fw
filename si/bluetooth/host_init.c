@@ -4,6 +4,7 @@
 #include "bluetooth/commands.h"
 #include "bluetooth/random_page.h"
 #include "link/board.h"
+#include "link/bluetooth.h"
 #include "reconstruction/ram.h"
 #include "system/message.h"
 #include "system/task_config.h"
@@ -82,7 +83,7 @@ void host_restart(void)
 {
     controller.incoming_link = 0;
     controller.report_interval = 1;
-    controller.le_ready = 0;
+    controller.wireless_ready = 0;
     controller.hid_ready = 0;
     controller.disconnect_pending = 0;
     controller.reconnect = 1;
@@ -92,7 +93,7 @@ void host_restart(void)
     controller.wireless_selected = 0;
     controller.link_pending = 0;
     controller.reconnect_time = 0;
-    controller.pending_mode = 4;
+    controller.pending_mode = RECONNECT_MODE;
     host_start();
 }
 

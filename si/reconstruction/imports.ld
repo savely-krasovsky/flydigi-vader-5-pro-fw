@@ -18,7 +18,6 @@ controller = 0x7310;
 usb_device_dispatch = 0x1e01c54;
 gamepad_service = 0x1e084b8;
 host_acl = 0x1e10b7e;
-bluetooth_task = 0x1e0b4c6;
 classic_rx_irq = 0x1e2432a;
 radio_drain_rx = 0x1e229ea;
 radio_voice_tick = 0x1e2605a;
