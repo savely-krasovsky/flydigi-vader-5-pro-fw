@@ -23,7 +23,20 @@ def compare(elf, app):
         voice = pair.call("lmp_esco_open", 0x1E1CDA8, FIRST, result=True)
         require(pair.factory.read(voice, "B") == ((i+1) % 11+1,), "Synchronous handle")
         require(pair.factory.read(voice+24, "I") == (FIRST,), "Synchronous owner")
-        pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
+        require(pair.factory.load(voice+1, 23) == bytes(23), "Clean synchronous record")
+        for cpu in pair.both:
+            cpu.write(voice+2, "B", 2)
+            cpu.write(FIRST+77, "B", 1)
+        reason = 0x16 if i == 11 else 0
+        pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, reason)
+        require(pair.factory.read(FIRST+124, "I") == (0,), "Clear synchronous owner")
+        require(pair.factory.read(FIRST+40, "B") == (10,), "Return to connected stage")
+        require(pair.factory.read(FIRST+77, "B") == (0,), "Clear synchronous state")
+        if reason:
+            expected = bytes((5, 11, 0, (i+1) % 11+1, 0, reason, 2)) + PEER
+            require(event(pair) == expected, "Disconnect the assigned synchronous handle")
+            pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, reason)
+        require(not event(pair), "No duplicate or silent disconnect report")
     return pair.results()
 
 

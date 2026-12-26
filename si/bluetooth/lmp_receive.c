@@ -76,9 +76,16 @@ void lmp_receive_capability(LmpConnection *connection, const uint8_t *io)
 
 void lmp_power_increase(LmpConnection *connection)
 {
+    enum { MAXIMUM = 2 };
+    uint8_t status = radio_set_power(connection->link, true, 1);
     RadioLink *link = connection->link;
-    if (radio_set_power(link, true, 1) == 2 && (link->test || radio_tx_empty(link)))
-        lmp_response(connection, opcode_only, 66);
+    /* Test mode reports the limit without touching the transmit queues. */
+    if (link->test) {
+        if (status == MAXIMUM)
+            lmp_response(connection, opcode_only, LMP_MAX_POWER);
+    } else if (status == MAXIMUM && radio_tx_empty(link)) {
+        lmp_response(connection, opcode_only, LMP_MAX_POWER);
+    }
 }
 
 void lmp_report_key_sizes(LmpConnection *connection)

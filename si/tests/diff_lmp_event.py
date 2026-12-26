@@ -4,6 +4,7 @@ from struct import pack
 
 from diff_discovery import DATA, INFO, PEER, REQUEST, event, intervals, setup
 from diff_lmp_release import IDLE, connected, delays
+from diff_radio import CONFIG
 from diff_radio_link import open_link
 from diff_sniff import FIRST, SECOND, pop
 from machine import require
@@ -53,6 +54,34 @@ def compare(elf, app):
             if kind in (1, 2):
                 expected = bytes([254, 31, kind-1]) if enhanced else bytes([66-kind*2, 0])
             require(pop(pair, first) == expected, "Power negotiation")
+    # A power step only reports saturation on a quiet ACL link.
+    for cpu in pair.both:
+        cpu.write(CONFIG, "H", 5)
+        cpu.write(first+184, "b", 3)
+        cpu.write(FIRST, "B", 0)
+    pair.call("lmp_power_increase", 0x1E1CF14, FIRST)
+    require(pop(pair, first) is None, "No limit reached")
+    pair.call("lmp_power_increase", 0x1E1CF14, FIRST)
+    require(pop(pair, first) == b"\x42", "Maximum power reached")
+
+    # The power callback may publish the next link before the queue check.
+    for cpu in pair.both:
+        def increase(link, relative, step, _, machine=cpu):
+            require((link, relative, step) == (first, 1, 1), "Relative power step")
+            machine.write(FIRST+116, "I", second)
+            return 2
+
+        def busy(link, *_, machine=cpu):
+            machine.events.append(("busy", link))
+            return 0
+
+        cpu.hook(cpu.symbols.get("radio_set_power", 0x1E22226), increase)
+        cpu.hook(cpu.symbols.get("radio_tx_empty", 0x1E2258C), busy)
+    pair.call("lmp_power_increase", 0x1E1CF14, FIRST)
+    for cpu in pair.both:
+        require(("busy", second) in cpu.events, "Check the current transmit queue")
+        cpu.write(FIRST+116, "I", first)
+    require(pop(pair, second) is None, "Suppress report with queued traffic")
     notify(pair, first, 2, DATA, 6)
     require(event(pair) == PEER, "Raw HCI event")
     for kind in (0, 8, 12, 14):

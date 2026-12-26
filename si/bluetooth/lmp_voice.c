@@ -10,8 +10,6 @@
 
 enum {
     CONNECTION_REQUEST = 4,
-    FIRST_SYNC_HANDLE = 1,
-    LAST_SYNC_HANDLE = 11,
     NEGOTIATING = 1,
     FAILED = 4,
     SCO = 0,
@@ -20,29 +18,8 @@ enum {
     INVALID_PARAMETERS = 32,
 };
 
-static uint8_t last_sync_handle = FIRST_SYNC_HANDLE;
 static const uint16_t sco_lengths[] = {10, 20, 30};
 static const char connection_request_fields[] = "A31";
-
-EscoConnection *lmp_esco_open(LmpConnection *connection)
-{
-    if (!connection->esco) {
-        connection->esco = lmp_malloc(sizeof *connection->esco);
-        if (connection->esco) {
-            memset(connection->esco, 0, sizeof *connection->esco);
-            connection->esco->owner = connection;
-            if (last_sync_handle >= LAST_SYNC_HANDLE)
-                last_sync_handle = FIRST_SYNC_HANDLE;
-            else
-                ++last_sync_handle;
-            connection->esco->handle = last_sync_handle;
-            return connection->esco;
-        }
-    }
-    cpu_assert_debug();
-    for (;;) {
-    }
-}
 
 void lmp_connection_request(RadioLink *link, uint8_t link_type)
 {

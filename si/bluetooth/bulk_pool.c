@@ -36,10 +36,3 @@ void bt_free(void *data)
     buffer_check(data);
     buffer_release(data);
 }
-
-void lmp_free(void *data)
-{
-    trace_caller();
-    buffer_check(data);
-    buffer_release(data);
-}
