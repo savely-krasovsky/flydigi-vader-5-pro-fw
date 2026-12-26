@@ -9,7 +9,7 @@ static Spi *const spi_ports[SPI_COUNT] = {SPI0, SPI1, SPI2};
 uint8_t spi_index(int device)
 {
     if (device >= SPI_COUNT) {
-        fault_stop();
+        cpu_assert_debug();
         for (;;) {
         }
     }
@@ -40,7 +40,7 @@ void spi_dma(int device, void *buffer, unsigned count, SpiDirection direction)
     unsigned index = spi_index(device);
     /* The SPI DMA address must start on a word boundary. */
     if ((uintptr_t)buffer & (sizeof(uint32_t) - 1)) {
-        fault_stop();
+        cpu_assert_debug();
         for (;;) {
         }
     }

@@ -32,6 +32,7 @@ _Static_assert(sizeof(ReceivePacket) == 32 && offsetof(ReceivePacket, link) == 1
 void bulk_start(void);
 void *bt_malloc(unsigned size);
 void bt_free(void *data);
+void lmp_dump(void);
 void *lmp_malloc(unsigned size);
 void lmp_free(void *data);
 TransmitPacket *transmit_alloc(unsigned size);

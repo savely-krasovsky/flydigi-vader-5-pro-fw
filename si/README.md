@@ -63,32 +63,40 @@ lists the remaining services, mask ROM and shared memory. No code is
 supplied for the services. [ram.h](reconstruction/ram.h) checks offsets
 in the partial task and board state layouts.
 
-### Include the BR23 pairing library
+### Include the BR23 Bluetooth libraries
 
 ```sh
 make -C si sdk
 make -C si SDK=1 all check check-main diff match
 ```
 
-The optional profile writes to `si/out/sdk`. It fetches one unmodified
-compiler IR archive from the official AC63 0.4.0 release, verifies its
-SHA-256 digest and runs JieLi's LTO linker for the R3 core. For an offline
-build place the matching `crypto_toolbox_Osize.a` in `work/si/lib`. See
+The optional profile writes to `si/out/sdk`. It fetches two unmodified
+compiler IR archives from the official AC63 0.4.0 release, verifies their
+SHA-256 digests and runs JieLi's LTO linker for the R3 core. For an offline
+build place the matching `crypto_toolbox_Osize.a` and `btctrler.a` in
+`work/si/lib`. See
 [the pinned input](sdk/Makefile.inc) and the [SDK comparison](research/sdk/).
 No SDK archive is distributed here.
 
-[The adapter](sdk/ssp.c) groups the two peers' inputs for the four BR/EDR
-Secure Simple Pairing operations. The controller state machine that invokes
-these functions is still missing. The adapter lives in the unplaced code.
-The linker places the archive's two complete code sections and two constant
-sections at their application addresses. The matcher counts 1,918 library
-code bytes and 377 library data bytes separately within its totals. These
-bytes came from SDK IR, not recovered C. The same archive occurs in multiple
-releases, so a match does not identify the rest of the SDK.
+The [SSP](sdk/ssp.c) and [Classic](sdk/classic.c) adapters expose the library
+interfaces. The controller state machine that invokes them is still missing.
+The link pulls `authentication.o` from `btctrler.a`. The reconstructed C
+code supplies the assertion handler, byte order conversion and allocation
+from the receive pool. See `si/out/sdk/layout.map` for library membership.
 
-The tests compare the four adapter calls against the original library ABI
-and check SHA-256 against Python's hashlib, including padding boundaries.
-The SDK profile uses the same RAM and ROM definitions as the default link.
+[The SDK layout](reconstruction/sdk.map) places entire compiler sections.
+The adapters remain in unplaced code. As in the native modules, each match
+requires a complete named function or section at its original address.
+The SDK subtotal of 3,802 code bytes and 1,641 data bytes comes from vendor
+IR. The same toolbox appears in thirteen releases. This match alone cannot
+identify the SDK version. Two arithmetic helpers differ in size and shift
+later functions in their section. No space is inserted to compensate.
+
+The tests compare both sets of four adapter calls against the original
+library ABI with synthetic inputs, including the receive pool contents
+after each Classic operation. They also check SHA-256 against Python's
+hashlib at padding boundaries. The SDK profile uses the same RAM and ROM
+definitions as the default link.
 
 ### Main and SI
 

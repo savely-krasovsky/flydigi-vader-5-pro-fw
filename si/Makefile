@@ -76,8 +76,8 @@ check-main: $(ELF)
 .PHONY: layout match
 layout: $(OUT)/layout.elf
 
-$(OUT)/layout.ld: $(OBJECTS) tools/layout.py reconstruction/layout.map
-	$(PYTHON) tools/layout.py plan $(SDK_MODE) $@ $(OBJECTS)
+$(OUT)/layout.ld: $(OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
+	$(PYTHON) tools/layout.py plan $(SDK_MODE) $@ $(filter-out $(LTO),$(OBJECTS))
 
 $(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld $(OBJECTS) $(SDK_INPUTS)
 	$(LINK) --dont-complain-call-overflow -T $< -Map $(OUT)/layout.map -o $@ $(OBJECTS) $(SDK_INPUTS)

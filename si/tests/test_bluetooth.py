@@ -30,3 +30,20 @@ class LibraryTests(unittest.TestCase):
             si.store(output - 1, b"[" + bytes(32) + b"]")
             si.call("sha256Compute", DATA, n, output, budget=50000)
             self.assertEqual(si.load(output - 1, 34), b"[" + hashlib.sha256(message).digest() + b"]")
+
+    def test_classic_uses_receive_pool(self):
+        from kernel import seed_scheduler
+        si = Machine(elf=ELF)
+        if "classic_authenticate" not in si.symbols:
+            self.skipTest("Build with SDK=1 to include the controller archive")
+        seed_scheduler(si)
+        si.call("bulk_start")
+        contents = bytes(range(128))
+        si.store(DATA, contents)
+        si.call("classic_authenticate", DATA, DATA + 16, DATA + 32, DATA + 64, budget=150000)
+        output = si.load(DATA + 64, 16)
+        self.assertNotEqual(output, contents[64:80])
+        self.assertEqual(si.load(DATA, 64), contents[:64])
+        self.assertEqual(si.load(DATA + 80, 48), contents[80:])
+        self.assertNotEqual(si.read(0xB55C + 32, "I"), (0,))
+        self.assertEqual(si.call("buffer_largest", 0xB55C), 12216)

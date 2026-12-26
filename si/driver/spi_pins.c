@@ -34,7 +34,7 @@ static uint8_t spi_group(int device)
     uint8_t index = spi_index(device);
     uint8_t group = index == SPI_MAIN ? 'B' : index == SPI_LEDS ? 'A' : NO_PIN;
     if ((unsigned)(group - 'A') >= spi_routes[index].count) {
-        fault_stop();
+        cpu_assert_debug();
         for (;;) {
         }
     }

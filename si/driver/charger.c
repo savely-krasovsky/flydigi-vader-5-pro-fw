@@ -256,7 +256,7 @@ int charger_start(const struct DeviceNode *node, const void *config)
     (void)node;
     controller.charger = config;
     if (!config)
-        fault_stop();
+        cpu_assert_debug();
     controller.charge_active = 0;
     p33_write(P3_CHG_CON0, charger_control);
     p33_write(P3_CHG_CON1, controller.charger_control1);
