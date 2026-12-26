@@ -43,3 +43,66 @@ def compare(elf, app):
         require(not list(timers(pair.factory, HIGH)) and not list(timers(pair.factory, USER)),
                 "Leaked timers")
     return pair.results()
+
+
+def compare_tasks(elf, app):
+    from context import JIFFIES
+    from kernel import RUNNING
+    from timers import MESSAGE, NAME, NORMAL, READY, TaskTimers
+
+    pair = MemoryPair(elf, app, (*WINDOWS, (JIFFIES, 4), (READY, 80), (0x11694, 280),
+                                 (0x2CC00, 0x2400)), TaskTimers)
+    for device in pair.both:
+        device.prepare()
+    pair.check("timer task owner")
+
+    def dispatch(now):
+        for device in pair.both:
+            device.write(JIFFIES, "I", now)
+        a, b = (device.process() for device in pair.both)
+        require(a == b, f"Timer wait at {now}: {a} != {b}")
+        pair.check("timer task scan")
+        return a
+
+    def drain():
+        pair.call("task_post", 0x259E, NAME, 0x400002, 0, 0, result=True)
+        pair.call("task_wait", 0x2646, MESSAGE, result=True, budget=80000)
+        require(pair.factory.events == pair.rebuilt.events, "Timer delivery")
+        return pair.factory.events
+
+    require(dispatch(10) == 0, "Empty timer list")
+    repeat = pair.call("timer_add", 0x1E2ABB6, 4, HANDLER, 33, result=True)
+    for delay in (0, 1, 2, 3, 10, 20):
+        pair.call("timer_once", 0x1E2A626, delay, HANDLER, delay, result=True)
+    pair.call("timer_set_argument", 0x1E2ABBE, repeat, 42)
+    for now in range(10, 15):
+        dispatch(now)
+        delivered = drain()
+        if now == 13:
+            require(delivered == [42], "Periodic timer argument")
+    for delay in (41, 0x1000022, 4, 21):
+        pair.call("timer_modify", 0x1E2AAD0, repeat, delay)
+        pair.call("timer_restart", 0x1E2AB18, repeat)
+        dispatch(16)
+    pair.call("timer_cancel", 0x1E2AB58, repeat, budget=80000)
+    pair.call("timer_restart", 0x1E2AB18, 0xFFFF)
+    dispatch(25)
+    require(not drain(), "Posted callback survived cancellation")
+    for i in range(9):
+        pair.call("timer_once", 0x1E2A626, i, HANDLER, 30, result=True)
+    require(dispatch(28) == 2, "Queue full retry")
+    require(len(list(timers(pair.factory, NORMAL))) == 1, "Full queue timer")
+    pair.call("task_flush", 0x25A2, budget=80000)
+    dispatch(30)
+    require(drain() == [8], "Callback retry")
+    core, = pair.factory.read(RUNNING, "I")
+    for device in pair.both:
+        device.launch(b"sys_event")
+    pair.call("timer_once", 0x1E2A626, 99, HANDLER, 30, result=True)
+    require(dispatch(33) == 2, "Missing queue retry")
+    require(dispatch(34) == 0, "Core queue fallback")
+    for device in pair.both:
+        device.write(RUNNING, "I", core)
+        device.write(NAME, "16s", b"app_core")
+    require(drain() == [99, 99], "Second delivery after a missing queue")
+    return pair.results()

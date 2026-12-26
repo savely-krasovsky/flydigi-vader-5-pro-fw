@@ -61,7 +61,9 @@ typedef struct {
     uint8_t select_enabled;
     uint8_t before_edge[3];
     uint8_t both_edges;
-    uint8_t before_divider[19];
+    uint8_t before_countdown[7];
+    volatile uint32_t countdown, centiseconds, subsecond;
+
     uint32_t saved_divider;
     uint8_t before_disconnect[36];
     uint8_t disconnect_pending;
@@ -81,7 +83,9 @@ typedef struct {
     uint8_t serial[SERIAL_SIZE];
     uint8_t before_sample[249];
     MainSample sample;
-    uint8_t before_blend[28];
+    uint8_t before_timer[4];
+    uint32_t timer_prescaler, timer_period;
+    uint8_t before_blend[16];
     Color blend_end[LED_COUNT], blend_start[LED_COUNT];
     uint8_t before_identity[64];
     ModelRecord identity;
@@ -95,7 +99,9 @@ typedef struct {
     AnimationPhase phase;
     uint8_t before_led_ready[156];
     Semaphore led_ready;
-    uint8_t before_pattern[2473];
+    uint8_t before_timer_ready[160];
+    Semaphore timer_ready;
+    uint8_t before_pattern[2233];
     Pattern active_pattern;
 } Controller;
 
@@ -108,6 +114,11 @@ _Static_assert(offsetof(Controller, charger_wakeup) == 69 &&
                    offsetof(Controller, vd13_level) == 78 &&
                    offsetof(Controller, saved_divider) == 400,
                "power retention");
+_Static_assert(offsetof(Controller, countdown) == 388 && offsetof(Controller, subsecond) == 396,
+               "timer counters");
+_Static_assert(offsetof(Controller, timer_prescaler) == 972 &&
+                   offsetof(Controller, timer_ready) == 2364,
+               "timer service");
 _Static_assert(offsetof(Controller, timer_id) == 172, "timer sequence");
 _Static_assert(offsetof(Controller, usb_idle) == 236, "USB idle vote");
 _Static_assert(offsetof(Controller, transfer) == 256 && offsetof(Controller, stage) == 276,
