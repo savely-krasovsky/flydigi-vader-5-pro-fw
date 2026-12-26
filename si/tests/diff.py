@@ -161,7 +161,7 @@ def run(elf, application, *, sdk=False):
                     diff_axis.compare, diff_follow.compare, diff_contacts.compare,
                     diff_controls.compare, diff_controls.compare_motion, diff_controls.compare_tick,
                     diff_controls.compare_output, diff_controls.compare_frame,
-                    diff_gamepad.compare_reports,
+                    diff_gamepad.compare_reports, diff_gamepad.compare,
                     diff_reset.compare, diff_startup.compare, diff_boot.compare_flash,
                     diff_boot.compare, diff_boot.compare_services, diff_board_start.compare,
                     diff_device.compare, diff_storage.compare, diff_storage.compare_addresses,
