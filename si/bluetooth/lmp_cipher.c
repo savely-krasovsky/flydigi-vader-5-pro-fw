@@ -141,7 +141,7 @@ void lmp_start_accepted(LmpConnection *connection)
     radio_frame_encryption(connection->link->frame, 1, 1);
     connection->link->acl_enabled &= ~ACL_PAUSED;
     if (connection->encryption & ENCRYPTED) {
-        hci_event(ENCRYPTION_REFRESH, byte_handle_fields, 0, connection->handle);
+        lmp_emit_event(ENCRYPTION_REFRESH, byte_handle_fields, 0, connection->handle);
     } else {
         connection->encryption = ENCRYPTED;
         connection->encryption_flags = 0;
