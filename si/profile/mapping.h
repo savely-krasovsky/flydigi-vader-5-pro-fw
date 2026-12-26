@@ -121,9 +121,14 @@ typedef struct {
 typedef struct {
     uint8_t active, released, source, type;
     uint16_t x, y, target_x, target_y;
-    uint8_t scale_x, scale_y, duration;
+    uint8_t scale_x, scale_y;
+    union {
+        uint8_t duration;
+        int8_t curve_x;
+    };
     union {
         uint8_t step, threshold;
+        int8_t curve_y;
     };
     int16_t dx, dy;
     uint16_t ticks;
@@ -157,6 +162,7 @@ _Static_assert(sizeof(MotionTrack) == 36 && offsetof(MotionTrack, dx) == 16 &&
 
 extern Mapping mapping;
 void mapping_controls(void);
+void mapping_motion(void);
 void mapping_clear(void);
 void mapping_validate(const Mapping *profile);
 void mapping_index(void);
