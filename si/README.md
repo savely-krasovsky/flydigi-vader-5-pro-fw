@@ -70,6 +70,11 @@ at each PC. `parallel_bytes` counts the additional bytes. Their sum is
 `instruction_bytes`. The trace precedes predication, so reaching an
 instruction in a conditional block does not prove its side effects ran.
 
+The differential suite runs serially by default. Set `DIFF_JOBS=4` on
+`make -C si diff` or `make -C si regions` to run comparisons in four separate
+emulator processes. Both modes report results in the same order and merge
+coverage before counting distinct bytes.
+
 Run `make -C si regions` or `make -C si SDK=1 regions` to break both results
 down by area. This additional [survey](research/regions.py) uses **instruction
 bytes** as its denominator. It decodes candidate code ranges, skips inline

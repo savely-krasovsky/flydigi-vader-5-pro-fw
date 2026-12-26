@@ -69,7 +69,7 @@ format-check:
 	$(CLANG_FORMAT) --dry-run -Werror $(SOURCES) $(HEADERS) sdk/*.c sdk/*.h
 
 diff: $(OUT)/layout.elf
-	$(PYTHON) tests/diff.py $< "$(REF)" $(SDK_MODE)
+	$(PYTHON) tests/diff.py $< "$(REF)" $(SDK_MODE) $(if $(DIFF_JOBS),-j $(DIFF_JOBS))
 
 .PHONY: check check-main
 check: $(ELF) $(OUT)/layout.elf
