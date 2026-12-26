@@ -61,7 +61,7 @@ def run(elf, application, *, sdk=False):
                     diff_vm.compare_writes, diff_vm.compare_bus, diff_bluetooth.compare,
                     diff_buffer.compare, diff_buffer.compare_bulk)
     if sdk:
-        comparisons += (diff_bluetooth.compare_pairing,)
+        comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic)
     for compare in comparisons:
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)

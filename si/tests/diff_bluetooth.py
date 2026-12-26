@@ -52,3 +52,35 @@ def compare_pairing(elf, app):
                     require(left == right, "SSP comparison value")
                 pair.check(name)
     return pair.results()
+
+
+def compare_classic(elf, app):
+    import random
+    from kernel import seed_scheduler
+    from machine import require
+
+    pool = 0xB55C
+    pair = KernelPair(elf, app, ((DATA, 256), (pool, 12288)))
+    for machine in pair.both:
+        seed_scheduler(machine)
+    pair.call("bulk_start", 0x1E1F90C)
+
+    # Keep the inputs separate and use synthetic values for both images.
+    address, nonce, key = DATA, DATA + 16, DATA + 32
+    offset, pin, output = DATA + 48, DATA + 64, DATA + 128
+    rng = random.Random(0x1E21078)
+    for _ in range(8):
+        contents = rng.randbytes(256)
+        for machine in pair.both:
+            machine.store(DATA, contents)
+        for name, pc, args in (
+                ("classic_authenticate", 0x1E2159C, (address, nonce, key, output)),
+                ("classic_initialization_key", 0x1E215AE, (pin, nonce, 16, address, output)),
+                ("classic_combination_key", 0x1E2165C, (address, nonce, output)),
+                ("classic_encryption_key", 0x1E214EA, (key, nonce, offset, 16, output))):
+            pair.call(name, pc, *args, budget=150000)
+            require(pair.factory.load(DATA, 128) == contents[:128] and
+                    pair.factory.load(output+16, 112) == contents[144:], "Classic ABI guard")
+        size = pair.call("buffer_largest", 0x1E2AF84, pool, result=True)
+        require(size == 12216, "Leaked controller buffer")
+    return pair.results()
