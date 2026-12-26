@@ -256,8 +256,7 @@ void tws_data_event(LmpConnection *link, int event, void *context)
     (void)link;
     switch (event) {
         case TWS_RESET:
-            memset(&controller.tws_data, 0, sizeof controller.tws_data);
-            controller.tws_data.enabled = 1;
+            tws_data_reset();
             break;
         case TWS_LAST_DATA:
             slot_timer_disable(0);
