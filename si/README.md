@@ -550,6 +550,15 @@ uses separate ramps for continuous movement and triggered movement.
 and filtered coordinates. At a radius of 115, the second pass uses the
 intermediate level of 128 even though the stored magnitude is 127.
 
+The [Flashplay frame](profile/frame.c) reads the uncalibrated Main axes
+and forwards the selected feedback levels to the SPI reply. During
+[output](profile/output.c) a contact packet carries three five-byte
+records and a count. The builder overwrites only the selected slots.
+[Tests](tests/diff_controls.py) compare all 17 workspace bytes when the
+initial contents are identical. Across whole frames they compare the
+count and populated records because unused bytes depend on stack history.
+A direct report always has 20 defined bytes.
+
 The [LE host](bluetooth/smp.c) uses [software AES-128](bluetooth/aes128.c)
 for legacy pairing and private address resolution. This is separate from
 the radio's AES and CCM peripherals. Tests use the FIPS 197 block example,

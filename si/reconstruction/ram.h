@@ -53,7 +53,7 @@ typedef struct {
     uint8_t wake_variant;
     uint8_t report_interval, mode_hold, report_delay, indicator_mask;
     uint8_t indicator_time, charge_samples, charge_level;
-    uint8_t indicator_ticks, indicator_reverse, service_divider, before_feedback;
+    uint8_t indicator_ticks, indicator_reverse, service_divider, skip_feedback;
     uint8_t motors[MOTOR_COUNT];
     uint8_t reserved;
     uint8_t wireless_selected;
@@ -105,7 +105,8 @@ typedef struct {
     uint8_t link_state;
     uint8_t before_usb[11];
     volatile uint32_t usb_idle;
-    uint8_t before_spi[16];
+    uint8_t before_spi[12];
+    uint32_t feedback_buttons;
     volatile BusPhase transfer;
     /* Startup installs one target per slot. The linked factory code tests
      * each slot and calls the corresponding function directly. */
@@ -189,7 +190,7 @@ typedef struct {
     uint8_t serial[SERIAL_SIZE];
     SwitchColors colors;
     FlashplayInput flashplay_input;
-    uint8_t mapping_override[16];
+    FeedbackProfile feedback;
     ProductInfo product;
     const ChargerConfig *charger;
     uint8_t charger_online, charger_ready;
@@ -437,7 +438,8 @@ _Static_assert(offsetof(Controller, hold_ticks) == 1088 && offsetof(Controller, 
 _Static_assert(offsetof(Controller, usb_port) == 2 && offsetof(Controller, mapping_mode) == 131 &&
                    offsetof(Controller, validate) == 268 &&
                    offsetof(Controller, random_bytes) == 272 &&
-                   offsetof(Controller, mapping_override) == 724,
+                   offsetof(Controller, feedback) == 724 &&
+                   offsetof(Controller, feedback_buttons) == 252,
                "dongle hooks");
 _Static_assert(offsetof(Controller, low_windows) == 23 &&
                    offsetof(Controller, sample_time) == 124 &&

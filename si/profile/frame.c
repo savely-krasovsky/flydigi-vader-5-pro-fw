@@ -1,0 +1,85 @@
+#include "profile/report.h"
+#include "input/sample.h"
+#include "link/board.h"
+#include "reconstruction/ram.h"
+
+uint8_t feedback_ticks, feedback_left, feedback_right;
+
+static void clear_feedback(void)
+{
+    feedback_ticks = feedback_left = feedback_right = 0;
+}
+
+static void start_feedback(const FeedbackBinding *binding)
+{
+    feedback_ticks = binding->duration;
+    feedback_left = binding->motor == 2 ? 0 : binding->level;
+    feedback_right = binding->motor == 1 ? 0 : binding->level;
+}
+
+static void feedback(uint32_t buttons)
+{
+    const FeedbackProfile *profile = &controller.feedback;
+    if (!profile->enabled || profile->enabled == UNBOUND)
+        return;
+    uint32_t previous = controller.feedback_buttons;
+    for (unsigned i = 0; i < FEEDBACK_BINDINGS; i++) {
+        const FeedbackBinding *binding = &profile->bindings[i];
+        if (binding->source == UNBOUND)
+            continue;
+        /* The press path tests a bit index. The held path shifts a
+         * word and produces a zero mask for indices past bit 31. */
+        uint32_t mask = 1u << (binding->source & 31);
+        switch (binding->mode) {
+            case FEEDBACK_PRESS:
+                if ((buttons & mask) && !(previous & mask))
+                    start_feedback(binding);
+                else if (feedback_ticks)
+                    feedback_ticks--;
+                else
+                    clear_feedback();
+                break;
+            case FEEDBACK_HELD:
+                if (binding->source >= BUTTON_SOURCES)
+                    break;
+                if (buttons & mask)
+                    start_feedback(binding);
+                else if (previous & mask)
+                    clear_feedback();
+                break;
+        }
+    }
+    board.left = feedback_left;
+    board.right = feedback_right;
+    controller.feedback_buttons = buttons;
+}
+
+void flashplay_frame(void)
+{
+    if (!controller.peer_state)
+        return;
+    const MainSample *sample = &controller.sample;
+    controller.flashplay_input =
+        (FlashplayInput){.buttons = sample_buttons(),
+                         .axes = {sample->lx, sample->ly, sample->rx, sample->ry},
+                         .triggers = {sample->lt, sample->rt},
+                         .gyro_x = sample_gyro_x(),
+                         .gyro_y = sample_gyro_y(),
+                         .battery = sample_battery()};
+    if (controller.peer_state != 1)
+        return;
+    if (controller.skip_feedback) {
+        controller.skip_feedback = 0;
+        return;
+    }
+    feedback(controller.flashplay_input.buttons);
+    if (controller.mapping_mode) {
+        flashplay_send_direct();
+        return;
+    }
+    mapping_controls();
+    mapping_motion();
+    mapping_tick();
+    TouchReport report;
+    flashplay_output(&report);
+}
