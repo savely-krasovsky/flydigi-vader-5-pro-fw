@@ -291,3 +291,16 @@ void activity_close_all(void)
     }
     interrupt_unlock();
 }
+
+void activity_run_others(RadioActivity *current, unsigned slots)
+{
+    interrupt_lock();
+    for (ListHead *item = activities.next; item != &activities; item = item->next) {
+        RadioActivity *other = activity_owner(item);
+        if (other != current && other->kind == RADIO_CONNECTION) {
+            activity_schedule(other);
+            slot_timer_reset(activity_timer, slots);
+        }
+    }
+    interrupt_unlock();
+}
