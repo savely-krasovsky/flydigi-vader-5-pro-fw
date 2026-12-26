@@ -10,7 +10,7 @@ enum {
     PAIR_CABLE = 0x10,
     PAIR_WIRELESS = 0x30,
     LINK_NONE = 0,
-    LINK_PEER = 1,
+    LINK_POWER = 1,
     LINK_HOST = 2
 };
 
@@ -27,8 +27,8 @@ FrameResult exchange_report(void)
 {
     uint32_t buttons = buttons_read();
     uint8_t power = buttons_power();
-    uint8_t link = controller.connected && !(controller.link_state & 1)
-                       ? LINK_PEER
+    uint8_t link = controller.input_power && !(controller.link_state & 1)
+                       ? LINK_POWER
                        : (controller.flags & USB_HOST ? LINK_HOST : LINK_NONE);
 
     update_pairing();

@@ -2,6 +2,7 @@
 #define SI_RAM_H
 
 #include "base/wire.h"
+#include "driver/charger.h"
 #include "driver/sfc.h"
 #include "input/motion.h"
 #include "lighting/animation.h"
@@ -22,7 +23,7 @@ typedef struct {
     uint8_t wireless_selected;
     uint8_t before_charger[5];
     uint8_t charger_control1, charger_control2, charger_wakeup;
-    uint8_t before_flash;
+    uint8_t input_state;
     FlashPins flash_pins;
     uint8_t vd13_level;
     uint8_t before_mode[13];
@@ -33,7 +34,9 @@ typedef struct {
     uint16_t animation_tick;
     uint8_t before_motion[4];
     MotionReading motion;
-    uint8_t before_timer_id[22];
+    uint8_t before_filter[12];
+    uint16_t off_samples, keep_samples, input_samples, full_samples;
+    uint8_t before_timer_id[2];
     uint16_t timer_id;
     uint8_t before_link[50];
     uint8_t link_state;
@@ -53,10 +56,12 @@ typedef struct {
     uint8_t before_flags[43];
     uint32_t flags;
     uint8_t before_connection[16];
-    uint8_t connected;
+    uint8_t input_power;
     uint8_t before_mode_flags[11];
     uint32_t mode_flags;
-    uint8_t before_select[8];
+    uint8_t before_full[4];
+    uint8_t full_retry;
+    uint8_t before_select[3];
     void (*on_select)(void);
     uint8_t select_enabled;
     uint8_t before_edge[3];
@@ -65,7 +70,9 @@ typedef struct {
     volatile uint32_t countdown, centiseconds, subsecond;
 
     uint32_t saved_divider;
-    uint8_t before_disconnect[36];
+    void (*on_input_wake)(void);
+    void (*on_full_wake)(void);
+    uint8_t before_disconnect[28];
     uint8_t disconnect_pending;
     uint8_t before_wired[55];
     uint8_t wired_requested;
@@ -73,7 +80,9 @@ typedef struct {
     uint32_t pending_mode;
     uint8_t before_service[8];
     uint8_t service_requested;
-    uint8_t before_rc[27];
+    uint8_t before_charge[3];
+    uint8_t charge_active;
+    uint8_t before_rc[23];
     uint8_t rc_enabled;
     uint8_t before_rc_source[3];
     uint8_t rc_source;
@@ -81,7 +90,11 @@ typedef struct {
     MotionHistory history;
     uint8_t before_serial[68];
     uint8_t serial[SERIAL_SIZE];
-    uint8_t before_sample[249];
+    uint8_t before_config[61];
+    const ChargerConfig *charger;
+    uint8_t charger_online, charger_ready;
+    uint32_t input_timer, full_timer;
+    uint8_t before_sample[172];
     MainSample sample;
     uint8_t before_timer[4];
     uint32_t timer_prescaler, timer_period;
@@ -119,6 +132,17 @@ _Static_assert(offsetof(Controller, countdown) == 388 && offsetof(Controller, su
 _Static_assert(offsetof(Controller, timer_prescaler) == 972 &&
                    offsetof(Controller, timer_ready) == 2364,
                "timer service");
+_Static_assert(offsetof(Controller, input_state) == 70 &&
+                   offsetof(Controller, off_samples) == 162 &&
+                   offsetof(Controller, full_samples) == 168 &&
+                   offsetof(Controller, full_retry) == 368,
+               "charger debounce");
+_Static_assert(offsetof(Controller, on_input_wake) == 404 &&
+                   offsetof(Controller, charge_active) == 516 &&
+                   offsetof(Controller, charger) == 756 &&
+                   offsetof(Controller, input_timer) == 764 &&
+                   offsetof(Controller, full_timer) == 768,
+               "charger polling");
 _Static_assert(offsetof(Controller, timer_id) == 172, "timer sequence");
 _Static_assert(offsetof(Controller, usb_idle) == 236, "USB idle vote");
 _Static_assert(offsetof(Controller, transfer) == 256 && offsetof(Controller, stage) == 276,
@@ -129,7 +153,7 @@ _Static_assert(offsetof(Controller, on_select) == 372 &&
                    offsetof(Controller, select_enabled) == 376 &&
                    offsetof(Controller, both_edges) == 380,
                "chip select");
-_Static_assert(offsetof(Controller, flags) == 328 && offsetof(Controller, connected) == 348,
+_Static_assert(offsetof(Controller, flags) == 328 && offsetof(Controller, input_power) == 348,
                "link");
 _Static_assert(offsetof(Controller, left) == 58 && offsetof(Controller, wireless_selected) == 61,
                "feedback");

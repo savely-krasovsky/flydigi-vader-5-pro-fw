@@ -27,7 +27,7 @@ void mode_pair(void)
 static void select_wireless(Group group, PendingMode pending)
 {
     controller.wireless_selected = 0;
-    if (controller.pending_mode && (!controller.connected || (controller.link_state & 1)))
+    if (controller.pending_mode && (!controller.input_power || (controller.link_state & 1)))
         return;
 
     if (group == GROUP_FLASHPLAY) {
@@ -73,7 +73,7 @@ void mode_select(Group group, Action action)
             }
             break;
         case GROUP_WIRED:
-            if (controller.connected)
+            if (controller.input_power)
                 controller.wired_requested = 1;
             break;
     }

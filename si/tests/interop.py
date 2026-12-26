@@ -6,12 +6,17 @@ from pathlib import Path
 import unicorn as uc
 
 from board import CONTROLLER
+from charging import CONFIG, DETECT, LVCMP, Charging
 from led import Lights
 from machine import require
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "main/tests"))
 from elf import field, sym
 from test_command import BUFFER, PACKET, Firmware
+
+
+class Companion(Lights, Charging):
+    """One SI instance sharing the actual SPI, charger and LED state."""
 
 
 class ArmBus:
@@ -58,7 +63,7 @@ class ArmBus:
 
 def check(main, component):
     arm = Firmware(Path(main).read_bytes())
-    si = Lights(elf=component, queue_events=True)
+    si = Companion(elf=component, queue_events=True)
     si.start_leds()
     si.start()
     bridge = ArmBus(arm.cpu, si)
@@ -112,8 +117,33 @@ def check(main, component):
     expected = bytes(0xFC if b == "1" else 0xC0 for x in colors for b in f"{x:08b}")
     require(si.waveform == expected + b"\0", "SPI2 waveform")
 
+    # Follow the comparator into byte six of the report Main receives.
+    def check_link(expected):
+        require(call("board_exchange", 0, BUFFER, 0) == 1, "Cable poll")
+        require(arm.cpu.mem_read(BUFFER + 6, 1)[0] == expected, "Cable state")
+
+    si.write(CONFIG, "6BH", 1, 0, 8, 2, 3, 0, 0)
+    si.write(CONTROLLER + 756, "I", CONFIG)
+    si.p33.regs[LVCMP] = DETECT
+    si.call("charger_input_wake")
+    for _ in range(50):
+        si.poll()
+    check_link(0)
+    si.poll()
+    check_link(1)
+    si.write(CONTROLLER + 328, "I", 128)
+    check_link(1)
+    si.write(CONTROLLER + 224, "B", 1)
+    check_link(2)
+    si.write(CONTROLLER + 224, "B", 0)
+    si.write(CONTROLLER + 328, "I", 0)
+    si.p33.regs[LVCMP] = 0
+    si.call("charger_input_wake")
+    si.poll()
+    check_link(0)
+
     seen = [request[2] for request in si.requests]
-    require(len(seen) == 21 and si.polls == 2, "Unexpected transfer count")
+    require(len(seen) == 21 and si.polls == 7, "Unexpected transfer count")
     require(bridge.clocks == 64 * len(seen) + 32 * si.polls, "SPI transfer sizes")
     require(si.cpu.get_reg("irq_entries") == 4 * len(seen) + 3 * si.polls, "SI interrupt count")
     # Command 33 runs in the SPI1 IRQ. The wait returns an interrupt

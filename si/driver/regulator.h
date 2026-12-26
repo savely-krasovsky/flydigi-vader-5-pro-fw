@@ -3,7 +3,9 @@
 
 #include <stdint.h>
 
-extern uint8_t charger_control;
+typedef enum { POWER_KEEP, POWER_LDO33, POWER_LDO15, POWER_DCDC15 } RegulatorMode;
+
+void regulator_select(RegulatorMode mode);
 
 void regulator_suspend(void);
 void regulator_resume(void);

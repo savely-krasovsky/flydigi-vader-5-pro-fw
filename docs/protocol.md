@@ -192,6 +192,16 @@ SI initializes the low nibble to 3 at bus startup. A link sets it to 1.
 Losing the link clears 1 to 0 but preserves other values. This explains why
 [Main](../main/display/board_pairing.c) can receive `33` on the first poll.
 
+The link byte is separate from the pairing byte and the PA8/PA9 power
+code. With the low bit of SI's link state clear, filtered input power
+gives link 1, even if the USB host flag is set. Otherwise SI reports 2
+for a USB host and 0 without that flag. The [charger](../si/driver/charger.c)
+sets the input power flag on sample 51 with the P33 voltage comparator
+asserted. The poll runs at 2 ms intervals. With both the comparator and
+5 V detector low, the flag clears immediately, before the filtered removal
+event. The 5 V detector alone takes a separate hold path. These observations
+do not identify which physical accessories drive the comparator.
+
 The two uploads have separate cursors. Each chunk starts with a zero-based
 index, a count and a length from 1 to 24. SI uses the count from the latest
 chunk. A bad length, zero count, wrong index or overflow clears the cursor.
@@ -353,8 +363,6 @@ On the wire:
   (`main/system/device.c`). They may be the types of the chips.
 - The first two bytes of the serial number, `14 20`. Other Flydigi models have
   the same two (openflydigi; `main/system/device.c`).
-- Cable state 1 of the display board (`main/system/companion_power.h`). 0 is
-  nothing on the cable and 2 is a USB host.
 - The commands `00`, `04`, `31` to `35` and `3F`, which Main carries
   out only for an injection (`main/protocol/radio_commands.c`): what sent them
   in the factory's design, and why only every 50th `04` is looked at.

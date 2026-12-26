@@ -1,12 +1,12 @@
 #include "driver/regulator.h"
 #include "driver/br23.h"
+#include "driver/charger.h"
 #include "driver/p33.h"
 #include "driver/power.h"
 #include "driver/standby.h"
 #include "reconstruction/ram.h"
 
 enum {
-    DCDC15 = 3,
     BT_OSCILLATOR = 2,
     PLED_LEVEL = 6,
     VCM_DETECT = 1u << 3,
@@ -18,7 +18,28 @@ enum {
     CLOCK_ENABLE = 1u << 8
 };
 
-uint8_t charger_control = 3;
+void regulator_select(RegulatorMode mode)
+{
+    if (power.mode == mode)
+        return;
+    power.mode = mode;
+    if (mode == POWER_LDO15) {
+        p33_or(P3_ANA_CON0, LDO13_ENABLE);
+        p33_and(P3_ANA_CON0, 0xf7);
+        standby_delay(1);
+    } else if (mode == POWER_DCDC15) {
+        p33_reset();
+        p33_or(P3_ANA_CON0, 8);
+        p33_or(P3_ANA_CON1, 4);
+        p33_and(P3_ANA_CON1, 0xfd);
+        p33_update(P3_ANA_CON7, 0, 2, 2);
+        p33_update(P3_ANA_CON7, 2, 2, 1);
+        p33_update(P3_ANA_CON7, 4, 2, 2);
+        standby_delay(1000);
+        PMU_CONTROL |= KEEP_CLOCKS;
+        p33_and(P3_ANA_CON0, ~LDO13_ENABLE);
+    }
+}
 
 static bool pled_enabled(void)
 {
@@ -49,7 +70,7 @@ void regulator_suspend(void)
     uint32_t setting = WIRELESS_ANALOG[9] & ~0x7fffu;
     WIRELESS_ANALOG[9] = setting | (keep_oscillator ? 0x102 : 0x706);
     WIRELESS_ANALOG[8] = keep_oscillator ? 0x3211990d : 0x33199ccb;
-    if (power.mode == DCDC15)
+    if (power.mode == POWER_DCDC15)
         p33_or(P3_ANA_CON0, LDO13_ENABLE);
     controller.vd13_level = p33_read(P3_ANA_CON6) & 7;
 
@@ -75,7 +96,7 @@ void regulator_suspend(void)
 void regulator_resume(void)
 {
     PMU_CONTROL |= KEEP_CLOCKS;
-    if (power.mode == DCDC15)
+    if (power.mode == POWER_DCDC15)
         p33_and(P3_ANA_CON0, ~LDO13_ENABLE);
     if (power.source != BT_OSCILLATOR) {
         enum { CLEAR = 1u << 14, PENDING = 1u << 15 };
