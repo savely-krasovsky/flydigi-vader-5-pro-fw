@@ -2,6 +2,7 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/le_adv_radio.h"
 #include "bluetooth/le_config.h"
+#include "bluetooth/le_peripheral.h"
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_event.h"
 #include "bluetooth/le_service.h"
@@ -11,12 +12,6 @@
 
 enum { DISALLOWED = 12, UNKNOWN_CONNECTION = 2, HARDWARE_FAILURE = 3, ADV_TIMEOUT = 0x3c };
 enum { CONNECTABLE, DIRECTED_HIGH, SCANNABLE, NONCONNECTABLE, DIRECTED_LOW };
-
-typedef struct {
-    LeSlot *slot;
-    LeAddress local, peer;
-    unsigned timer;
-} Advertiser;
 
 /* HCI LE Set Advertising Parameters has no padding after its last byte. */
 typedef struct {
@@ -84,14 +79,14 @@ void le_adv_data(const uint8_t *parameters)
 {
     if (!advertising)
         le_adv_init();
-    set_data(advertising->sender, &advertising->data, parameters, LE_SET_ADV_DATA);
+    set_data(advertising->sender, &advertising->data, parameters, LE_LOAD_ADV_DATA);
 }
 
 void le_scan_response(const uint8_t *parameters)
 {
     if (!advertising)
         le_adv_init();
-    set_data(advertising->sender, &advertising->response, parameters, LE_SET_SCAN_RESPONSE);
+    set_data(advertising->sender, &advertising->response, parameters, LE_LOAD_SCAN_RESPONSE);
 }
 
 uint8_t le_adv_disable(void)
@@ -225,9 +220,20 @@ static uint8_t le_adv_schedule(Advertiser *sender)
         }
     }
     le_adv_local(sender->slot, &sender->local, advertising->parameters.address_kind);
-    le_control(sender->slot, LE_SET_ADV_DATA, (const uint8_t *)&advertising->data);
-    le_control(sender->slot, LE_SET_SCAN_RESPONSE, (const uint8_t *)&advertising->response);
+    le_control(sender->slot, LE_LOAD_ADV_DATA, (const uint8_t *)&advertising->data);
+    le_control(sender->slot, LE_LOAD_SCAN_RESPONSE, (const uint8_t *)&advertising->response);
     return le_adv_start(sender->slot, &schedule) ? HARDWARE_FAILURE : 0;
+}
+
+uint8_t le_adv_restart(void)
+{
+    Advertiser *sender = advertising->sender;
+    sender->slot = le_slot_open();
+    le_set_callbacks(sender->slot->radio, sender, &advertiser_callbacks);
+    uint8_t status = le_adv_schedule(sender);
+    if (!status)
+        advertising->active = 1;
+    return status;
 }
 
 uint8_t le_adv_enable(void)
@@ -240,10 +246,31 @@ uint8_t le_adv_enable(void)
     if (!sender)
         return DISALLOWED;
     advertising->sender = sender;
-    sender->slot = le_slot_open();
-    le_set_callbacks(sender->slot->radio, sender, &advertiser_callbacks);
-    uint8_t status = le_adv_schedule(sender);
-    if (!status)
-        advertising->active = 1;
-    return status;
+    return le_adv_restart();
+}
+
+uint8_t le_request_rejected;
+
+void le_filter_request(const struct LeReceive *packet)
+{
+    unsigned kind = packet->header & LE_TYPE;
+    if (kind != SCAN_REQ && kind != CONNECT_IND) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    le_request_rejected = 0;
+    unsigned policy = advertising->parameters.filter;
+    unsigned address_kind = (packet->header >> 7) & 1;
+    if ((policy & 1) && kind == SCAN_REQ && !le_accepted(address_kind, packet->payload))
+        le_request_rejected = 1;
+    if ((policy & 2) && kind == CONNECT_IND && !le_accepted(address_kind, packet->payload))
+        le_request_rejected = 1;
+}
+
+void le_adv_handoff(void)
+{
+    /* The connection keeps the advertising slot and both DMA banks. */
+    advertising->sender->slot = NULL;
+    le_adv_disable();
 }
