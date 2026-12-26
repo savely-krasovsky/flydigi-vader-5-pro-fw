@@ -191,7 +191,8 @@ def plan(objects, output, sdk=False):
             selector = "*(.ram_code.p33)"
         elif item.section == ".text.nor_wait":
             selector = "*(.ram_code.nor)"
-        elif item.section in (".text.cpu_assert_debug", ".rodata.spi_ports", ".rodata.spi_routes"):
+        elif item.section in (".text.cpu_assert_debug", ".rodata.spi_ports", ".rodata.spi_routes",
+                              ".data.bluetooth_settings", ".rodata.erased_address"):
             # LTO produces these inputs during the link, after planning.
             selector = f"*({item.section})"
         elif not selector:

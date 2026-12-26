@@ -18,8 +18,68 @@ BluetoothSettings bluetooth_settings = {
 
 static const uint8_t erased_address[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
-static void load_address(void)
+/* Only the two gain fields of the echo cancellation record are consumed. */
+typedef struct {
+    uint8_t mic_gain, dac_gain;
+    uint8_t parameters[34];
+} EchoCancellation;
+
+_Static_assert(sizeof(EchoCancellation) == 36 && offsetof(EchoCancellation, dac_gain) == 1,
+               "AEC record");
+
+static void load_name(char *scratch)
 {
+    size_t capacity = sizeof bluetooth_settings.name;
+    int size = records_read(RECORD_BT_NAME, scratch, capacity);
+    if (size < 0)
+        return;
+    memset(bluetooth_settings.name, 0, capacity);
+    if ((unsigned)size >= capacity) {
+        memcpy(bluetooth_settings.name, scratch, capacity);
+        bluetooth_settings.name[capacity - 1] = 0;
+    } else {
+        memcpy(bluetooth_settings.name, scratch, size);
+    }
+}
+
+void user_config_load(void)
+{
+    /* The SDK clears the entire parser workspace twice, then requests
+     * only the 32-byte name. Short AEC and LRC reads leave their tails
+     * untouched in separate locals. */
+    char scratch[128] = {0};
+    memset(scratch, 0, sizeof scratch);
+    load_name(scratch);
+    uint8_t *code = bluetooth_settings.pair_code;
+    if (records_read(RECORD_TWS_CODE, code, 2) < 0)
+        code[0] = code[1] = 0x88;
+
+    UserSettings *settings = &controller.settings;
+    /* The board reads the configured power but always selects level 10. */
+    records_read(RECORD_RF_POWER, &settings->rf_power, 1);
+    settings->rf_power = 10;
+    radio_set_max_power();
+
+    EchoCancellation aec;
+    if (records_read(RECORD_AEC, &aec, sizeof aec) > 0) {
+        settings->mic_gain = aec.mic_gain;
+        settings->dac_gain = aec.dac_gain;
+    } else {
+        settings->mic_gain = 6;
+        settings->dac_gain = 22;
+    }
+    uint8_t gain = 0xff;
+    if (records_read(RECORD_USB_MIC_GAIN, &gain, 1) < 0)
+        gain = 7;
+    settings->usb_mic_gain = gain;
+    settings->music_volume = 30;
+    settings->tone_volume = 30;
+    settings->call_volume = settings->dac_gain;
+    settings->volume_sync = 127;
+    settings->cutoff_voltage = 330;
+    settings->warning_voltage = 340;
+    settings->auto_off_seconds = 180;
+
     uint8_t address[6], zero[6] = {0};
     if (records_read(RECORD_ADDRESS, address, sizeof address) != sizeof address ||
         !memcmp(address, erased_address, sizeof address) ||
@@ -37,59 +97,9 @@ static void load_address(void)
         records_write(RECORD_ADDRESS, test, sizeof address);
     }
     memcpy(bluetooth_settings.address, address, sizeof address);
-}
-
-static void load_name(void)
-{
-    char name[sizeof bluetooth_settings.name];
-    int size = records_read(RECORD_BT_NAME, name, sizeof name);
-    if (size < 0)
-        return;
-    memset(bluetooth_settings.name, 0, sizeof name);
-    unsigned count = (unsigned)size < sizeof name ? (unsigned)size : sizeof name - 1;
-    memcpy(bluetooth_settings.name, name, count);
-}
-
-static void load_levels(void)
-{
-    UserSettings *settings = &controller.settings;
-    /* The board reads the configured power but always selects level 10. */
-    records_read(RECORD_RF_POWER, &settings->rf_power, 1);
-    settings->rf_power = 10;
-    radio_set_max_power();
-
-    uint8_t aec[36] = {0};
-    if (records_read(RECORD_AEC, aec, sizeof aec) > 0) {
-        settings->mic_gain = aec[0];
-        settings->dac_gain = aec[1];
-    } else {
-        settings->mic_gain = 6;
-        settings->dac_gain = 22;
-    }
-    uint8_t gain = 0xff;
-    if (records_read(RECORD_USB_MIC_GAIN, &gain, 1) < 0)
-        gain = 7;
-    settings->usb_mic_gain = gain;
-    settings->music_volume = 30;
-    settings->tone_volume = 30;
-    settings->call_volume = settings->dac_gain;
-    settings->volume_sync = 127;
-    settings->cutoff_voltage = 330;
-    settings->warning_voltage = 340;
-    settings->auto_off_seconds = 180;
-}
-
-void user_config_load(void)
-{
-    load_name();
-    uint8_t *code = bluetooth_settings.pair_code;
-    if (records_read(RECORD_TWS_CODE, code, 2) < 0)
-        code[0] = code[1] = 0x88;
-    load_levels();
-    load_address();
 
     /* The nine-byte LRC record excludes the tail padding of SniffWindow. */
-    SniffWindow window = {.policy = 0};
+    SniffWindow window;
     if (records_read(RECORD_LRC, &window, 9) > 0)
         radio_sniff_configure(&window);
     radio_sniff_init();

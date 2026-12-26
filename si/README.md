@@ -491,8 +491,16 @@ stops on the P33 write and checks that the VM partition is untouched.
 All three service pointers match. The SDFILE function fits its original
 span but still differs in instruction selection.
 
-The original task reserves 320 bytes up front. C stack frames still differ,
-so the test verifies each saved stack pointer against its reservation.
+Both versions of `app_core` reserve 320 bytes on entry. The application
+task in the SDK's `system.a(init.o)` uses a 32-word inbox. The remaining
+space holds the configuration parser's 128-byte name buffer and separate
+record temporaries. The [configuration test](tests/diff_user_config.py)
+checks their offsets at the record reader. A short positive read of the
+AEC or LRC record leaves bytes beyond the returned length untouched.
+The test varies the previous stack contents to expose these bytes.
+
+Other frames still differ. The [board test](tests/diff_board_start.py)
+verifies each saved stack pointer against its reservation.
 It compares every other allocated heap word, the page table outside the
 core stack, and the exact set of physical pages and virtual slots in that
 stack. Pages lent to another task during a context switch can return in

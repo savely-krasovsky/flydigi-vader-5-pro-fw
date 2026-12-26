@@ -4,12 +4,14 @@ from collections import Counter
 
 from board import CONTROLLER
 from diff_adc import Conversions
+from diff_boot import BOOT
 from diff_reset import load_image
 from machine import RETURN, require
 from records import Records
 
 RANDOM = 0x1E3B00
 BT, WINDOW, SETTINGS, TEST = 0x2A04, 0x2990, CONTROLLER+1056, CONTROLLER+614
+FRAME = 320
 WINDOWS = ((BT, 49), (WINDOW, 10), (SETTINGS, 32), (TEST, 6), (0x493C, 32), (0x11328, 108))
 
 
@@ -26,6 +28,16 @@ class Configuration(Records):
         return super().mmio(address, width, write, value)
 
     def read_record(self, key, dst, size, _):
+        # Check the actual call frame, including locals the callee never writes.
+        frame = self.call_stack - FRAME
+        require(self.cpu.get_reg("sp") == frame, "Application settings frame")
+        buffers = {101: 192, 604: 156, 6: 155, 607: 128}
+        if key == 102 and dst != TEST:
+            require(dst == frame + 149, "Local address buffer")
+        if key in buffers:
+            require(dst == frame + buffers[key], f"Buffer for record {key}")
+        if key == 101:
+            require(self.load(dst, 128) == bytes(128), "Name parser workspace")
         if key not in self.records:
             self.events.append(("missing", key, size))
             return 0xffffffff
@@ -37,18 +49,26 @@ class Configuration(Records):
         self.store(dst, data)
         return len(data)
 
-    def load_config(self):
+    def load_config(self, fill=0):
+        self.store(self.call_stack-FRAME, bytes([fill]) * FRAME)
         if self.tracing:
             self.cpu.set_reg(7, CONTROLLER)
             self.cpu.set_reg(9, 0x1E14578)
-            self.cpu.set_reg("sp", self.call_stack-320)
-            self.cpu.set_reg("rets", RETURN)
+            self.cpu.set_reg("sp", self.call_stack-FRAME)
             self.cpu.pc = 0x1E2C562
-            self.cpu.add_breakpoint(0x1E2C744)
-            self.terminated = False
-            self.resume(self.cpu.pc, 30000, (0x1E2C744,))
+            stop = 0x1E2C744
         else:
-            self.call("user_config_load", budget=30000)
+            # Configuration is inlined in app_core. Isolate it by skipping the
+            # two earlier initialization calls only in this record fixture.
+            for name in ("board_init", "adc_start"):
+                self.hook(self.symbols[name], lambda *_: None)
+            self.cpu.set_reg("sp", self.call_stack)
+            self.cpu.pc = self.symbols["app_core"]
+            stop = self.symbols["devices_start"]
+        self.cpu.set_reg("rets", RETURN)
+        self.cpu.add_breakpoint(stop)
+        self.terminated = False
+        require(self.resume(self.cpu.pc, 30000, (stop,)) == stop, "Configuration complete")
 
 
 def check(factory, rebuilt):
@@ -76,24 +96,45 @@ def compare(elf, app):
         if a.erased:
             require(a.load(TEST, 6) != a.load(BT+32, 6), "Independent address fallback")
         visited.update(a.coverage())
-    return Counter(user_config_load=len(cases)), visited
+    partial = 0
+    for fill in (0x00, 0x5A, 0xFF):
+        for length in range(10):
+            a, b = Configuration(app=app), Configuration(elf=elf)
+            lrc = bytes(range(1, length+1))
+            for cpu in (a, b):
+                cpu.records.update({604: b"\x35", 607: lrc, 102: b"normal"})
+                cpu.load_config(fill)
+            check(a, b)
+            require(a.events == b.events, "Partial configuration sequence")
+            require(a.read(SETTINGS+4, "BB") == (fill, 0x35), "Short AEC gain pair")
+            if lrc:
+                require(a.load(WINDOW, 9) == lrc.ljust(9, bytes([fill])), "Short LRC record")
+            visited.update(a.coverage())
+            partial += 1
+    return Counter(user_config_load=len(cases), partial_settings=partial), visited
+
+
+class SettingsBoot(Conversions):
+    def exchange(self, byte):
+        if self.selected_bytes == [(1, False, 5)]:
+            self.responses = None
+        return super().exchange(byte)
 
 
 def compare_boot(elf, app):
-    a, b = Conversions(app=app), Conversions(elf=elf)
+    a, b = SettingsBoot(app=app), SettingsBoot(elf=elf)
     load_image(b, elf)
     for cpu in (a, b):
         cpu.regs[RANDOM] = 0x12345678
-        cpu.setup_board()
-        cpu.start_adc(0, [584]*10 + [351]*10)
-        cpu.responses = None
-        if cpu.tracing:
-            cpu.cpu.del_breakpoint(0x1E2C562)
-            stop = 0x1E2C744
-            cpu.cpu.add_breakpoint(stop)
-            cpu.resume(cpu.cpu.pc, 300000, (stop,))
-        else:
-            cpu.call("user_config_load", budget=300000)
+        cpu.samples = iter([584]*10 + [351]*10)
+        cpu.boot()
+        cpu.write(BOOT+30, "H", 0)
+        top = cpu.cpu.get_reg("sp")
+        stop = cpu.symbols.get("devices_start", 0x1E2C744)
+        cpu.cpu.add_breakpoint(stop)
+        require(cpu.resume(cpu.cpu.pc, 1800000, (stop,)) == stop, "Boot configuration")
+        require(cpu.cpu.get_reg("sp") == top-FRAME, "Application task stack")
+        require(next(cpu.samples, None) is None, "Unused trim samples")
     check(a, b)
     require(a.io == b.io and a.cycles == b.cycles, "Boot address I/O")
     return Counter(boot_config=1), a.coverage()
