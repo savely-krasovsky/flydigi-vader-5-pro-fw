@@ -24,6 +24,7 @@ import diff_lmp_event
 import diff_lmp_master
 import diff_lmp_release
 import diff_lmp_role
+import diff_lmp_voice
 import diff_acl_receive
 import diff_exchange
 import diff_charge
@@ -134,6 +135,7 @@ def run(elf, application, *, sdk=False):
                     diff_lmp_role.compare, diff_lmp_role.compare_timeout,
                     diff_lmp_event.compare, diff_lmp_event.compare_voice, diff_lmp_event.compare_switch,
                     diff_lmp_master.compare, diff_lmp_master.compare_switch,
+                    diff_lmp_voice.compare, diff_lmp_voice.compare_parameters,
                     diff_acl_receive.compare, diff_acl_receive.compare_queue,
                     diff_inquiry.compare, diff_discovery.compare, diff_discovery.compare_reset,
                     diff_discovery.compare_scan, diff_discovery.compare_scan_pause, diff_discovery.compare_page,

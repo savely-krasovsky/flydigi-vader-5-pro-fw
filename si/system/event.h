@@ -4,7 +4,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { EVENT_DEVICE = 4, SOURCE_CHARGER = 0x43484700 };
+enum {
+    EVENT_DEVICE = 4,
+    EVENT_BLUETOOTH = 16,
+    SOURCE_CHARGER = 0x43484700,
+    SOURCE_CONTROLLER = 0x43545200
+};
 
 typedef struct {
     uint8_t code;

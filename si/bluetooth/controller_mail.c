@@ -1,6 +1,7 @@
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp.h"
 #include "system/fault.h"
+#include "system/event.h"
 #include "system/interrupt.h"
 #include "system/task_config.h"
 #include <stdarg.h>
@@ -69,4 +70,13 @@ int controller_link_command(unsigned handle, unsigned count, ...)
            MESSAGE_FULL)
         task_delay(POST_RETRY_TICKS);
     return result;
+}
+
+void controller_voice_request(void)
+{
+    SystemEvent event;
+    event.type = EVENT_BLUETOOTH;
+    event.source = SOURCE_CONTROLLER;
+    event.payload[0] = 1;
+    event_post(&event);
 }
