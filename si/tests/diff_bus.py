@@ -125,11 +125,16 @@ def compare_drivers(elf, app):
         require(factory.io == rebuilt.io, "SPI IRQ access sequence")
         counts["SPI IRQ control"] += 1
 
-    for pin, direction in itertools.product((0, 13, 26, 36, 255), (0, 1, 2, 255)):
+    # Exercise the whole pin namespace, including the RTC gap, USB pair
+    # and the no-pin sentinel. Only direction 1 requests input.
+    for pin, direction in itertools.product((*range(63), 255), (0, 1, 2, 255)):
         for bus, entry in ((factory, 0x1E027F4), (rebuilt, "spi_pin")):
             bus.io.clear()
             bus.call(entry, pin, direction)
-        require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "SPI pin direction")
+        require(factory.io == rebuilt.io and factory.regs == rebuilt.regs,
+                f"SPI pin {pin} direction {direction}")
+        if 56 <= pin < 61 or pin == 255:
+            require(not factory.io, f"SPI touched an unmapped pin {pin}")
         counts["SPI pin"] += 1
 
     for device, rate in itertools.product((1, 2), (0, 1, 5999999, 6000000, 7999999, 8000000,

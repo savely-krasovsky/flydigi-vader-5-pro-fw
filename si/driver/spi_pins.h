@@ -7,6 +7,8 @@
 enum { SPI_NO_PIN = UINT8_MAX };
 enum { SPI_MASTER_ROLE, SPI_SLAVE_ROLE, SPI_NO_ROLE = UINT8_MAX };
 
+typedef enum { PIN_OUTPUT, PIN_INPUT } PinDirection;
+
 typedef struct {
     uint8_t select, input, output, clock, data2, data3;
 } SpiPins;
@@ -23,6 +25,7 @@ extern const SpiRoutes spi_routes[SPI_COUNT];
 
 uint8_t spi_group(int device);
 uint8_t spi_role(int device);
+void spi_pin(uint8_t pin, PinDirection direction);
 void spi_configure_pins(int device);
 
 #endif
