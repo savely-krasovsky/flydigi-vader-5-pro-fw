@@ -40,7 +40,7 @@ MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc bluet
            bluetooth/lmp_encryption_timer bluetooth/lmp_name \
            bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/scan_retry bluetooth/scan_stop \
            bluetooth/slots bluetooth/tws_call bluetooth/tws_keys bluetooth/tws_sbc \
-           driver/wake_source lighting/animation profile/mapping storage/update_events \
+           driver/spi_route driver/wake_source lighting/animation profile/mapping storage/update_events \
            storage/vm_write system/task_config system/timer_cancel usb/controller
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 # Load the R3 archive members before assigning the mask ROM aliases.
