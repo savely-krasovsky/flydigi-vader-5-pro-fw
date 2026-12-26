@@ -132,3 +132,19 @@ void le_connection_failed(LeLink *link)
 {
     le_disconnected(link, FAILED_TO_ESTABLISH);
 }
+
+static const char connection_fields[] = "1H11A2221";
+
+void le_connection_complete(LeLink *link, uint8_t status)
+{
+    enum { CONNECTION_COMPLETE = 1 };
+    if (link) {
+        const LeParameters *parameters = &link->parameters;
+        le_meta_event(CONNECTION_COMPLETE, connection_fields, status, link->handle, link->role,
+                      link->peer.kind, link->peer.address, parameters->interval,
+                      parameters->latency, parameters->timeout, link->accuracy);
+    } else {
+        uint8_t address[6] = {0};
+        le_meta_event(CONNECTION_COMPLETE, connection_fields, status, 0, 0, 0, address, 0, 0, 0, 0);
+    }
+}

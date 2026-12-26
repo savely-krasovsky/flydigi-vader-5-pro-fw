@@ -73,6 +73,13 @@ class Stacks(Memory):
         self.call(self.symbols.get("stack_init", STACK_INIT), budget=12000)
 
     def mmio(self, address, width, write, value):
+        # The core delegates accesses spanning two virtual pages to its
+        # bus callback. Translate each part through its own live mapping.
+        if BASE <= address < BASE + 0x30000 and address % PAGE + width > PAGE:
+            if write:
+                self.store(address, value.to_bytes(width, "little"))
+                return
+            return int.from_bytes(self.load(address, width), "little")
         if address == SWI_CLEAR:
             require(width == 4 and write and value == 1, "SWI clear")
             self.writes.append((address, value))

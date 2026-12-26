@@ -430,6 +430,13 @@ def compare_events(elf, app):
                     meta(bytes([number, 0x22, 0x45, 2])+bytes(range(1, 9)))
     for cpu in pair.both:
         cpu.store(config, bytes([255])*8)
+    pair.call("le_connection_complete", 0x1E1BA02, 0, 2)
+    meta(b"\x01\x02"+bytes(17))
+    for cpu in pair.both:
+        cpu.write(link+11, "B6s", 1, b"123456")
+        cpu.write(link+53, "BB", 1, 4)
+    pair.call("le_connection_complete", 0x1E1BA02, link, 0)
+    meta(bytes.fromhex("01 00 4502 01 01")+b"123456"+bytes.fromhex("2400 0200 2c01 04"))
     pair.call("le_update_success", 0x1E1AA3A, link)
     meta(bytes.fromhex("03 00 4502 2400 0200 2c01"))
     for result, status in enumerate((0, 1, 2, 0x1A, 0x22)):
@@ -454,4 +461,58 @@ def compare_events(elf, app):
     h4(bytes.fromhex("05 04 00 4500 3e"))
     pair.call("le_disconnected", 0x1E1AAA6, link, 0x13)
     h4(None)
+    return pair.results()
+
+
+def compare_config(elf, app):
+    from diff_memory import MemoryPair
+    from memory import Stacks
+
+    config, count = 0x4E04, 0xF1DC
+    pair = MemoryPair(elf, app, ((config-8, 176), (count, 1), (0x6EC4, 18), (LAYER, 44),
+                                 (LINK, 304), (PAYLOAD, 40), (0x4FB8, 12), (0x117A8, 8),
+                                 (0x28000, 0x3F00), (0x2CC00, 0x3380)), Stacks)
+    for cpu in pair.both:
+        cpu.start_stacks()
+        register_link(cpu)
+        cpu.store(LINK+34, b"abcde")
+    for handle in (0, 0x50, 0xF050, 0x51):
+        for cpu in pair.both:
+            cpu.write(PAYLOAD, "HH", handle, 0x456)
+            cpu.store(PAYLOAD+8, bytes(5))
+        pair.call("le_write_default_length", 0x1E1C4E6, PAYLOAD)
+        status = pair.call("le_read_channels", 0x1E1C4B8, PAYLOAD+8, PAYLOAD, result=True)
+        require(status == (0 if handle & 4095 == 0x50 else 2), "Channel map handle")
+        require(pair.factory.load(PAYLOAD+8, 5) == (bytes(5) if status else b"abcde"), "Channel map")
+
+    pair.call("le_accept_init", 0x1E1BEFC)
+
+    def address(kind, number):
+        for cpu in pair.both:
+            cpu.write(PAYLOAD, "B6s5s", kind, number.to_bytes(6, "big"), b"abcde")
+
+    def add(kind, number):
+        address(kind, number)
+        pair.call("le_accept_add", 0x1E1C3EC, PAYLOAD, budget=20000)
+
+    def remove(kind, number, expected):
+        address(kind, number)
+        status = pair.call("le_accept_remove", 0x1E1C440, PAYLOAD, result=True, budget=20000)
+        require(status == expected, f"Accept list removal {kind}/{number} returned {status}")
+
+    remove(1, 1, 0x12)
+    add(1, 1)
+    remove(0, 1, 0x12)
+    require(pair.factory.read(count, "B") == (0,), "Address removed despite type mismatch")
+    for number in range(26):
+        add(number % 2, number)
+    require(pair.factory.read(count, "B") == (25,), "Accept list capacity")
+    remove(1, 25, 0x12)
+    for number in (8, 22, 0, 24):
+        remove(number % 2, number, 0x12)
+    add(0, 21)
+    remove(1, 21, 0x12)
+    require(pair.factory.read(count, "B") == (20,), "Mixed address types")
+    pair.call("le_accept_init", 0x1E1BEFC)
+    remove(1, 1, 0x12)
     return pair.results()
