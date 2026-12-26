@@ -1,9 +1,8 @@
 #include "lighting/render.h"
 #include "lighting/animation.h"
 #include "lighting/led.h"
-#include "link/board.h"
+#include "reconstruction/startup.h"
 #include "reconstruction/ram.h"
-#include <stdbool.h>
 #include <string.h>
 
 static uint8_t clamp_channel(int value)
@@ -34,27 +33,48 @@ static void blend(void)
     }
 }
 
-static void scale(Color *out, const Color *frame, unsigned brightness)
+static void load_start(uint8_t current, unsigned brightness)
 {
+    const Color *frame = controller.active_pattern.frames[current];
+
     for (unsigned i = 0; i < LED_COUNT; i++) {
-        out[i].red = frame[i].red * brightness / 100;
-        out[i].green = frame[i].green * brightness / 100;
-        out[i].blue = frame[i].blue * brightness / 100;
+        Color *out = &controller.blend_start[i];
+        out->red = frame[i].red * brightness / 100;
+        out->green = frame[i].green * brightness / 100;
+        out->blue = frame[i].blue * brightness / 100;
+    }
+}
+
+static void load_end(unsigned next, unsigned last, unsigned brightness)
+{
+    /* The interpolation endpoint wraps to zero, even for banks with a
+     * nonzero starting frame. */
+    uint8_t following = next % (last + 1);
+    const Color *frame = controller.active_pattern.frames[following];
+
+    for (unsigned i = 0; i < LED_COUNT; i++) {
+        Color *out = &controller.blend_end[i];
+        out->red = frame[i].red * brightness / 100;
+        out->green = frame[i].green * brightness / 100;
+        out->blue = frame[i].blue * brightness / 100;
     }
 }
 
 static void advance(void)
 {
     Playback *play = &controller.playback;
-    const Pattern *pattern = &controller.active_pattern;
-    unsigned next = play->current + 1;
-    scale(controller.blend_start, pattern->frames[play->current], play->brightness);
-    /* The interpolation endpoint wraps to zero. The cursor wraps to
-     * the first frame in the header, which need not be zero. */
-    scale(controller.blend_end, pattern->frames[next % (play->last + 1)], play->brightness);
+    uint8_t current = play->current;
+    unsigned brightness = play->brightness;
+    load_start(current, brightness);
+
+    uint8_t last = play->last;
+    unsigned next = current + 1;
+    load_end(next, last, brightness);
+
+    /* The cursor itself wraps to the first frame in the header. */
     play->current = next;
-    if (play->current > play->last) {
-        play->current = pattern->first;
+    if (play->current > last) {
+        play->current = controller.active_pattern.first;
         if (controller.phase == FINISHING)
             controller.phase = WAITING_FOR_BANK;
     }
@@ -68,15 +88,16 @@ void render_tick(void)
         uint8_t bank = controller.next_bank;
         controller.bank = bank;
         controller.bank_pending = 0;
-        memcpy(&controller.active_pattern, &patterns[bank < BANK_COUNT ? bank : PROFILE],
-               sizeof controller.active_pattern);
+        const Pattern *source =
+            bank < BANK_COUNT ? &startup.patterns[bank] : &startup.patterns[PROFILE];
+        memcpy(&controller.active_pattern, source, sizeof controller.active_pattern);
         animation_load_header();
         controller.animation_mode = ANIMATION_LOOP;
         controller.phase = PLAYING;
     }
 
     /* While docked, command 33 owns the strip. */
-    if (board.display.mode == DISPLAY_DOCK)
+    if (startup.board.display.mode == DISPLAY_DOCK)
         return;
     blend();
     if (++controller.animation_tick >= controller.playback.interval) {
@@ -85,8 +106,9 @@ void render_tick(void)
     }
 
     for (unsigned i = 0; i < LED_COUNT; i++) {
-        Color color = controller.rendered[i];
-        controller.leds[i] = (LedColor){color.green, color.red, color.blue};
+        controller.leds[i].green = controller.rendered[i].green;
+        controller.leds[i].red = controller.rendered[i].red;
+        controller.leds[i].blue = controller.rendered[i].blue;
     }
     led_submit();
 }

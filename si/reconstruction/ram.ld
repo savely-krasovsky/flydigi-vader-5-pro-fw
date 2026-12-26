@@ -162,3 +162,4 @@ ASSERT(primary_sniff == 0x4ebc && secondary_sniff == 0x4ec0, "Classic sniff owne
 
 /* The startup path uses the beginning of initialized data as a base. */
 startup = ADDR(.data.runtime);
+ASSERT(patterns == 0x2db9 && startup == 0x2960 && SIZEOF(.data.patterns) == 7040, "Lighting pattern banks")
