@@ -125,6 +125,11 @@ _Static_assert(offsetof(AesRegisters, nonce) == 28 && offsetof(AesRegisters, tag
 #define SFC            ((SerialFlash *)0x1f0200)
 #define SYSTEM_DIVIDER (*(volatile uint32_t *)0x1e0008)
 #define CLOCK_CONTROL0 (*(volatile uint32_t *)0x1e000c)
+#define CLOCK_CONTROL2 (*(volatile uint32_t *)0x1e0014)
+#define PLL_CONTROL    (*(volatile uint32_t *)0x1e0040)
+#define PLL_CONTROL1   (*(volatile uint32_t *)0x1e0044)
+#define RESET_SOURCE   (*(volatile const uint32_t *)0x1e00c0)
+#define CHIP_ID        (*(volatile const uint32_t *)0x1e0200)
 #define PLED_CONTROL   (*(volatile uint32_t *)0x1e5200)
 typedef struct {
     volatile uint32_t control;
