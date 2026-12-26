@@ -7,10 +7,7 @@
 #include "system/fault.h"
 #include <string.h>
 
-enum { FRAME_LIMIT = 0x800, RADIO_ACTIVE = 1, LE_RESERVED = 2 };
-
 ClassicExchange classic_exchange;
-static uint8_t schedule_flags;
 uint8_t coexistence_timer;
 
 void radio_gain(RadioFrame *frame, bool automatic, int gain)
@@ -96,75 +93,12 @@ RadioFrame *radio_frame_alloc(void)
     return NULL;
 }
 
-static inline void apply_phase(void)
-{
-    switch (classic_exchange.phase) {
-        case 0:
-            mask_odd_slots();
-            break;
-        case 1:
-            mask_even_slots();
-            break;
-        default:
-            unmask_slots();
-            break;
-    }
-}
-
-void radio_schedule_enable(bool enable)
-{
-    interrupt_lock();
-    if (enable) {
-        schedule_flags |= RADIO_ACTIVE;
-        if (!(schedule_flags & LE_RESERVED))
-            apply_phase();
-    } else {
-        schedule_flags &= ~RADIO_ACTIVE;
-        radio_schedule_bit(12, true);
-    }
-    interrupt_unlock();
-}
-
-void radio_frame_suspend(RadioFrame *frame)
-{
-    if ((classic_exchange.schedule[0] & (FRAME_LIMIT - 1)) == (uintptr_t)frame - BT_EXCHANGE_BASE)
-        radio_schedule_enable(false);
-}
-
-uint8_t radio_hop_index(RadioFrame *frame)
-{
-    unsigned mask = 1u << (frame - classic_exchange.frames);
-    for (int i = 0; i < RADIO_FRAMES; ++i) {
-        if (classic_exchange.hopping[i] == mask)
-            return i;
-    }
-    return UINT8_MAX;
-}
-
-void radio_frame_release(RadioFrame *frame)
-{
-    radio_frame_suspend(frame);
-    interrupt_lock();
-    bool active = classic_exchange.current == frame;
-    unsigned index = frame - classic_exchange.frames;
-    interrupt_unlock();
-    if (active) {
-        uint32_t deadline = classic_clock() + 3;
-        while (!classic_clock_ahead(classic_clock(), deadline)) {
-        }
-    }
-    classic_exchange.allocated &= ~(1u << index);
-    uint8_t hop = radio_hop_index(frame);
-    if (hop != UINT8_MAX)
-        classic_exchange.hopping[hop] = 0;
-}
-
 void radio_frame_select(RadioFrame *frame, uint8_t phase)
 {
     /* The exchange base is a live register. Hardware gets a second
      * sample before an out-of-range frame triggers the assertion. */
-    if ((uintptr_t)frame - BT_EXCHANGE_BASE >= FRAME_LIMIT &&
-        (uintptr_t)frame - BT_EXCHANGE_BASE >= FRAME_LIMIT) {
+    if ((uintptr_t)frame - BT_EXCHANGE_BASE >= RADIO_FRAME_LIMIT &&
+        (uintptr_t)frame - BT_EXCHANGE_BASE >= RADIO_FRAME_LIMIT) {
         cpu_assert_debug();
         for (;;) {
         }
@@ -176,7 +110,7 @@ void radio_frame_select(RadioFrame *frame, uint8_t phase)
     }
     interrupt_lock();
     for (unsigned i = 0; i < RADIO_SLOTS; ++i) {
-        uint16_t flags = classic_exchange.schedule[i] & ~(FRAME_LIMIT - 1);
+        uint16_t flags = classic_exchange.schedule[i] & ~(RADIO_FRAME_LIMIT - 1);
         classic_exchange.schedule[i] = flags | ((uintptr_t)frame - BT_EXCHANGE_BASE);
     }
     classic_exchange.phase = phase;
@@ -191,11 +125,6 @@ void radio_frame_phase(RadioFrame *frame, uint8_t phase)
         classic_exchange.phase = phase;
         radio_schedule_enable(true);
     }
-}
-
-void radio_rx_pointer(RadioFrame *frame, unsigned bank, const void *buffer)
-{
-    frame->rx_pointer[bank] = buffer ? (uintptr_t)buffer - BT_EXCHANGE_BASE : 0x8000;
 }
 
 void radio_prepare_rx(RadioLink *link, unsigned bank)
@@ -235,7 +164,7 @@ void radio_coexistence(void *context)
         interrupt_lock();
         schedule_flags &= ~LE_RESERVED;
         if (schedule_flags & RADIO_ACTIVE)
-            apply_phase();
+            radio_apply_phase();
         interrupt_lock();
         if (coexistence_timer) {
             slot_timer_release(coexistence_timer);
