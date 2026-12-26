@@ -1,12 +1,13 @@
 #include "usb/hid.h"
 #include "reconstruction/ram.h"
+#include "reconstruction/report_catalog.h"
 #include "base/hid_items.h"
 
 #define ANALOG_AXES(count)                                                                         \
     0x15, 0, 0x26, 255, 255, PHYSICAL_MAX(65535), 0x95, (count), 0x75, 16, INPUT(VARIABLE)
 
 // clang-format off
-static const uint8_t xinput_report_descriptor[] = {
+const uint8_t xinput_report_descriptor[] = {
     PAGE(DESKTOP), USAGE(GAMEPAD), COLLECTION(APPLICATION),
     COLLECTION(PHYSICAL), USAGE(X), USAGE(Y), ANALOG_AXES(2), END_COLLECTION,
     COLLECTION(PHYSICAL), USAGE(RX), USAGE(RY), ANALOG_AXES(2), END_COLLECTION,
@@ -19,7 +20,7 @@ static const uint8_t xinput_report_descriptor[] = {
 
 #define VENDOR_REPORT(id, usage) REPORT(id), USAGE(usage), BITS(8, USB_PACKET_SIZE - 1)
 
-static const uint8_t switch_report_descriptor[] = {
+const uint8_t switch_report_descriptor[] = {
     PAGE(DESKTOP), 0x15, 0, USAGE(JOYSTICK), COLLECTION(APPLICATION),
     REPORT(0x30), PAGE(DESKTOP),
     BUTTONS(1, 10), LOGICAL(0, 1), BITS(1, 10), 0x55, 0, 0x65, 0, INPUT(VARIABLE),
@@ -43,17 +44,38 @@ static const uint8_t switch_report_descriptor[] = {
 _Static_assert(sizeof(xinput_report_descriptor) == 120 && sizeof(switch_report_descriptor) == 203,
                "USB report descriptors");
 
+typedef struct {
+    const uint8_t *data;
+    unsigned size;
+} Report;
+
+static inline Report active_report(void)
+{
+    return controller.mode == MODE_XINPUT
+               ? (Report){report_catalog.xinput_report_descriptor, sizeof xinput_report_descriptor}
+               : (Report){report_catalog.switch_report_descriptor, sizeof switch_report_descriptor};
+}
+
+static inline Report interface_report(unsigned interface)
+{
+    enum { GAMEPAD = 0, XINPUT_SECURITY = 3 };
+    switch (interface) {
+        case GAMEPAD:
+            return active_report();
+        case XINPUT_SECURITY:
+            /* The security interface also serves the active gamepad map. */
+            return active_report();
+        default:
+            return (Report){NULL, 0};
+    }
+}
+
 unsigned hid_descriptor_length(unsigned interface)
 {
-    if (interface != 0 && interface != 3)
-        return 0;
-    return controller.mode == MODE_XINPUT ? sizeof(xinput_report_descriptor)
-                                          : sizeof(switch_report_descriptor);
+    return interface_report(interface).size;
 }
 
 const uint8_t *hid_descriptor(unsigned interface)
 {
-    if (interface != 0 && interface != 3)
-        return NULL;
-    return controller.mode == MODE_XINPUT ? xinput_report_descriptor : switch_report_descriptor;
+    return interface_report(interface).data;
 }

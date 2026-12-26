@@ -27,13 +27,14 @@ class ImageTests(unittest.TestCase):
 class PlacementTests(unittest.TestCase):
     def test_constant_catalog(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
-        start, end = symbols["catalog"], symbols["catalog_end"]
-        self.assertEqual((start, end-start), (0x1E14570, 3448))
-        for item in source_ranges():
-            if start <= item.start < end:
-                name = item.section.removeprefix(".rodata.")
-                with self.subTest(name=name):
-                    self.assertEqual(symbols[name], item.start)
+        for table, base, size in (("catalog", 0x1E14570, 3448), ("report_catalog", 0x1E1557C, 841)):
+            start, end = symbols[table], symbols[table + "_end"]
+            self.assertEqual((start, end-start), (base, size))
+            for item in source_ranges():
+                if start <= item.start < end:
+                    name = item.section.removeprefix(".rodata.")
+                    with self.subTest(table=table, name=name):
+                        self.assertEqual(symbols[name], item.start)
 
     def test_flash_imports_do_not_alias_loaded_bytes(self):
         _, loaded, _, imports = load_elf(Path(ELF).read_bytes())
