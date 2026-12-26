@@ -65,6 +65,31 @@ def compare(elf, app):
             require(not motion or index == first, "First available track")
             require(bool(pair.factory.events) == (first != 6), "Skip jitter on full profile")
             pair.call("track_release", 0x1E074A4, first)
+    pair.initialize(rng)
+    for cpu in pair.both:
+        cpu.write(MOTION, "8B", 4, 11, 10, 20, 45, 46, 47, 48)
+        cpu.adjustment = b"\x80\x7f"
+
+        def sample(dst, size, *args, machine=cpu):
+            require(machine.read(TRACKS, "4B2H") == (0, 0, 4, 11, 320, 640),
+                    "Contact is positioned before jitter")
+            machine.write(MOTION+4, "4B", 5, 6, 7, 8)
+            return machine.adjust(dst, size, *args)
+
+        cpu.hook(RANDOM, sample)
+    slot = pair.call("track_start_motion", 0x1E07558, 0, 3, result=True)
+    require(slot == 0 and pair.factory.read(TRACKS+4, "4H4B") == (304, 655, 304, 655, 5, 6, 7, 8),
+            "Scale and curve are read after the sample")
+    for cpu in pair.both:
+        cpu.hook(RANDOM, cpu.adjust)
+    pair.call("track_release", 0x1E074A4, slot)
+    require(pair.call("track_start_motion", 0x1E07558, 0, 3, result=True) == 1,
+            "Pending release blocks reuse")
+    for cpu in pair.both:
+        cpu.write(TRACKS+1, "B", 0)
+    require(pair.call("track_start_motion", 0x1E07558, 0, 3, result=True) == 0,
+            "Acknowledged release frees the first slot")
+
     for index, step, kind in product(range(6), (0, 1, 17, 59, 60, 127, 255), (0, 1, 2, 3, 7, 255)):
         pair.initialize(rng)
         if step < 60:

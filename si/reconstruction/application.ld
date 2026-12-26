@@ -45,6 +45,7 @@ SECTIONS
         */lighting/*.o(.text .text.*)
         */link/*.o(.text .text.*)
         */profile/*.o(.text .text.*)
+        *.lto.o(.text.mapping_index .text.track_start_*)
         */storage/*.o(.text .text.*)
         *.lto.o(.text.file_* .text.sd.path .text.sd_* .text.vm.access)
         */switch/*.o(.text .text.*)
