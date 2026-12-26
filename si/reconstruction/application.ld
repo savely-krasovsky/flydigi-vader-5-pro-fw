@@ -51,6 +51,7 @@ SECTIONS
         */storage/*.o(.text .text.*)
         */switch/*.o(.text .text.*)
         */usb/*.o(.text .text.*)
+        *.lto.o(.text.usb_* .text.hid_* .text.mass_setup)
         /* Link the host profiles alongside the application HID handlers. */
         */bluetooth/host*.o(.text .text.*)
         */bluetooth/hid_*.o(.text .text.*)

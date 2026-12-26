@@ -41,7 +41,7 @@ static void vendor_request(UsbDevice *device, const UsbRequest *request)
     uint8_t count = request->length;
     if (count > size)
         count = size;
-    usb_stage(device, request->length, data, count);
+    usb_stage(device, request, data, count);
 }
 
 static void class_request(UsbDevice *device, const UsbRequest *request)
@@ -60,11 +60,11 @@ static void class_request(UsbDevice *device, const UsbRequest *request)
                 device->phase = USB_IDLE;
                 return;
             }
-            usb_stage(device, request->length, device->buffer, size);
+            usb_stage(device, request, device->buffer, size);
             break;
         case HID_GET_IDLE:
             device->buffer[0] = 0;
-            usb_stage(device, request->length, device->buffer, 1);
+            usb_stage(device, request, device->buffer, 1);
             break;
         case HID_SET_REPORT:
             device->phase = USB_DATA_OUT;
@@ -84,7 +84,7 @@ static void get_descriptor(UsbDevice *device, const UsbRequest *request, bool pr
         case USB_DESC_HID: {
             const uint8_t *config =
                 controller.mode == MODE_XINPUT ? xinput_interfaces : hid_interface;
-            uint8_t *descriptor = usb_stage(device, request->length, config + 9, 9);
+            uint8_t *descriptor = usb_stage(device, request, config + 9, 9);
             descriptor[7] = length;
             descriptor[8] = length >> 8;
             break;
@@ -99,12 +99,12 @@ static void get_descriptor(UsbDevice *device, const UsbRequest *request, bool pr
                     controller.mode_hold = 2;
                 }
             }
-            usb_stage(device, request->length, hid_descriptor(interface), length);
+            usb_stage(device, request, hid_descriptor(interface), length);
             break;
     }
 }
 
-static unsigned setup(UsbDevice *device, UsbRequest *request, bool primary)
+static unsigned hid_setup_request(UsbDevice *device, UsbRequest *request, bool primary)
 {
     switch (request->type & USB_TYPE_MASK) {
         case USB_VENDOR:
@@ -129,7 +129,7 @@ static unsigned setup(UsbDevice *device, UsbRequest *request, bool primary)
                         device->phase = USB_STALL;
                     else if (device->state == USB_CONFIGURED) {
                         device->buffer[0] = 0;
-                        usb_stage(device, request->length, device->buffer, 1);
+                        usb_stage(device, request, device->buffer, 1);
                     } else if (device->state == USB_ADDRESSED || device->state == USB_DEFAULT)
                         device->phase = USB_STALL;
                     break;
@@ -146,10 +146,10 @@ static unsigned setup(UsbDevice *device, UsbRequest *request, bool primary)
 
 unsigned hid_setup(UsbDevice *device, UsbRequest *request)
 {
-    return setup(device, request, true);
+    return hid_setup_request(device, request, true);
 }
 
 unsigned hid_aux_setup(UsbDevice *device, UsbRequest *request)
 {
-    return setup(device, request, false);
+    return hid_setup_request(device, request, false);
 }

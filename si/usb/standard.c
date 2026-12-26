@@ -36,7 +36,7 @@ static void set_configuration(void)
     controller.link_state = 1;
     controller.flags |= USB_HOST | USB_ENUMERATED | USB_ADDRESS_SET | USB_DATA_READY;
     controller.usb_phase = 0;
-    usb_open_endpoint(USB_IN | 1, USB_INTERRUPT, false, usb_tx);
+    usb_open_endpoint(USB_IN | 1, USB_INTERRUPT, false, usb_bulk.tx);
     if (controller.mode == MODE_USB_COMPOSITE)
         usb_open_endpoint(USB_IN | 2, USB_INTERRUPT, false, usb_aux_tx);
     controller.usb_rx[2] = hid_receive;
@@ -60,7 +60,7 @@ static unsigned endpoint_setup(UsbDevice *device, const UsbRequest *request)
                 if ((endpoint == 1 && request->index & USB_IN) ||
                     (endpoint != 1 && direction == EP_OUT)) {
                     device->buffer[0] = device->buffer[1] = 0;
-                    usb_stage(device, request->length, device->buffer, 2);
+                    usb_stage(device, request, device->buffer, 2);
                 } else
                     device->phase = USB_STALL;
             } else if (device->state == USB_DEFAULT || device->state == USB_ADDRESSED)
@@ -89,7 +89,7 @@ unsigned usb_standard(UsbDevice *device, UsbRequest *request)
     switch (request->request) {
         case USB_GET_STATUS: {
             uint16_t status = 0;
-            usb_stage(device, request->length, &status, sizeof status);
+            usb_stage(device, request, &status, sizeof status);
             return 1;
         }
         case USB_SET_CONFIGURATION:
@@ -111,7 +111,7 @@ unsigned usb_standard(UsbDevice *device, UsbRequest *request)
                 controller.report_flags |= SECURITY_STRING;
             else if ((request->value & ~1u) == ((USB_DESC_STRING << 8) | 8) &&
                      device->state != USB_DEFAULT) {
-                usb_stage(device, request->length, &wireless_name, sizeof wireless_name);
+                usb_stage(device, request, &wireless_name, sizeof wireless_name);
                 return 1;
             }
             break;

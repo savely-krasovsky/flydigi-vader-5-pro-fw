@@ -29,7 +29,15 @@ _Static_assert(sizeof(UsbEndpoints) == 104 && offsetof(UsbEndpoints, tx) == 8 &&
                    offsetof(UsbEndpoints, rx_size) == 88,
                "BR23 endpoint state");
 
-extern uint8_t usb_tx[2 * USB_DMA_STRIDE];
+/* EP1 uses two banks per direction in bulk mode. HID reuses the IN bank. */
+typedef struct {
+    uint8_t tx[2 * USB_DMA_STRIDE];
+    uint8_t rx[2 * USB_DMA_STRIDE];
+} UsbBulkBuffers;
+
+_Static_assert(offsetof(UsbBulkBuffers, rx) == 136 && sizeof(UsbBulkBuffers) == 272,
+               "EP1 bulk DMA banks");
+extern UsbBulkBuffers usb_bulk;
 
 void usb_assign_rx(unsigned port, unsigned endpoint, uint8_t *buffer);
 uint8_t *usb_take_rx(unsigned endpoint);

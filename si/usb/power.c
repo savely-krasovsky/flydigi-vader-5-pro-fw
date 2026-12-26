@@ -1,4 +1,3 @@
-#include "driver/p33.h"
 #include "usb/device.h"
 #include "system/interrupt.h"
 #include "usb/controller.h"
@@ -23,9 +22,4 @@ unsigned usb_read_power(void)
     unsigned value = usb_read(USB_POWER);
     interrupt_unlock();
     return value;
-}
-
-void usb_request_reset(void)
-{
-    p33_reset();
 }

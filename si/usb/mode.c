@@ -1,6 +1,7 @@
 #include "usb/bus.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
+#include "driver/p33.h"
 #include "reconstruction/ram.h"
 #include "system/heap.h"
 #include "system/task.h"
@@ -21,6 +22,11 @@ enum {
 };
 
 static uint8_t control_dma[USB_DMA_STRIDE];
+
+void usb_request_reset(void)
+{
+    p33_reset();
+}
 
 static void release_pin(unsigned pin)
 {

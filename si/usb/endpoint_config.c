@@ -4,6 +4,8 @@
 #include "system/interrupt.h"
 #include "usb/controller.h"
 
+UsbBulkBuffers usb_bulk;
+
 /* Both directions use a pair of indirect registers. Disabling -1 clears
  * both bytes, but still reads the previous mask. */
 #define UPDATE_INTERRUPT(reg, endpoint, enable)                                                    \
