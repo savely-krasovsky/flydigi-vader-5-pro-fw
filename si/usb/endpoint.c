@@ -7,67 +7,9 @@
 #include "usb/controller.h"
 #include <string.h>
 
-enum {
-    TX_MAX_PACKET = 16,
-    RX_MAX_PACKET = 19,
-    PACKET_READY = 1,
-    FIFO_BUSY = 2,
-    UNDERRUN = 4,
-    TX_FLUSH = 8,
-    CLEAR_TOGGLE = 0x40,
-    RX_FLUSH = 0x10,
-    RX_CLEAR_TOGGLE = 0x80,
-    ISOCHRONOUS = 0x4000
-};
+enum { PACKET_READY = 1, FIFO_BUSY = 2, UNDERRUN = 4 };
 
 uint8_t usb_tx[2 * USB_DMA_STRIDE];
-
-void usb_set_rx_bank(unsigned endpoint, uint8_t *buffer)
-{
-    if (controller.endpoints[0])
-        controller.endpoints[0]->rx_bank[endpoint - 1] = (uintptr_t)buffer;
-}
-
-void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint8_t *buffer)
-{
-    UsbEndpoints *endpoints = controller.endpoints[0];
-    unsigned endpoint = address & 15;
-    unsigned slot = endpoint - 1;
-    if (address & USB_IN) {
-        if (endpoints) {
-            USB_DMA[slot].tx = (uintptr_t)buffer;
-            endpoints->tx[slot] = buffer;
-            endpoints->tx_size[slot] = USB_PACKET_SIZE;
-        }
-        critical_enter();
-        usb_select(endpoint);
-        usb_write(TX_MAX_PACKET, 0x3ff);
-        interrupt_unlock();
-        usb_write_tx_csr(endpoint, TX_FLUSH | CLEAR_TOGGLE);
-        if (type == USB_ISOCHRONOUS)
-            usb_write_tx_csr(endpoint, ISOCHRONOUS);
-        if (interrupts)
-            usb_enable_tx(endpoint);
-        else
-            usb_disable_tx(endpoint);
-    } else {
-        usb_assign_rx(0, endpoint, buffer);
-        if (endpoints)
-            endpoints->rx_size[slot] = USB_PACKET_SIZE;
-        critical_enter();
-        usb_select(endpoint);
-        usb_write(RX_MAX_PACKET, 0x3ff);
-        interrupt_unlock();
-        usb_write_rx_csr(endpoint, RX_FLUSH | RX_CLEAR_TOGGLE);
-        usb_set_rx_bank(endpoint, type == USB_BULK ? buffer : NULL);
-        if (type == USB_ISOCHRONOUS)
-            usb_write_rx_csr(endpoint, ISOCHRONOUS);
-        if (interrupts)
-            usb_enable_rx(endpoint);
-        else
-            usb_disable_rx(endpoint);
-    }
-}
 
 static unsigned received(unsigned endpoint)
 {
@@ -102,7 +44,7 @@ unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, bo
         }
         unsigned status = usb_rx_status(endpoint);
         uint8_t *packet = usb_take_rx(endpoint);
-        usb_write_rx_csr(endpoint, (status & ~0x174u) | RX_FLUSH);
+        usb_write_rx_csr(endpoint, (status & ~0x174u) | USB_RX_FLUSH);
         if (buffer) {
             memcpy(buffer, packet, count);
             buffer += count;
@@ -126,7 +68,7 @@ static unsigned usb_tx_status(void)
 unsigned usb_send(const uint8_t *buffer, unsigned length)
 {
     UsbEndpoints *endpoints = controller.endpoints[0];
-    uint8_t *dma = endpoints ? endpoints->tx[0] : NULL;
+    uint8_t *dma = endpoints ? (uint8_t *)endpoints->tx[0] : NULL;
     unsigned capacity = endpoints ? endpoints->tx_size[0] : 0;
     uint32_t deadline = runtime.jiffies + length / USB_PACKET_SIZE + 1;
     unsigned remaining = length;
@@ -134,7 +76,7 @@ unsigned usb_send(const uint8_t *buffer, unsigned length)
         if (expired(deadline))
             return 0;
         unsigned status = usb_tx_status();
-        if (!(status & ISOCHRONOUS)) {
+        if (!(status & USB_CSR_ISO)) {
             if (status & UNDERRUN) {
                 usb_write_tx_csr(1, status & ~(UNDERRUN | PACKET_READY));
                 continue;

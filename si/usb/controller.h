@@ -15,9 +15,11 @@ enum {
     USB_INTRRXE = 9,
     USB_INTRUSBE = 11,
     USB_INDEX = 14,
+    USB_TXMAXP = 16,
     USB_CSR0 = 17,
     USB_TXCSR_L = 17,
     USB_TXCSR_H = 18,
+    USB_RXMAXP = 19,
     USB_RXCSR_L = 20,
     USB_RXCSR_H = 21,
     USB_RXCOUNT_L = 22,
@@ -33,6 +35,14 @@ enum {
     USB_SEND_STALL = 32,
     USB_CLEAR_RX = 64,
     USB_CLEAR_SETUP = 128
+};
+
+enum {
+    USB_TX_FLUSH = 8,
+    USB_TX_CLEAR_TOGGLE = 0x40,
+    USB_RX_FLUSH = 0x10,
+    USB_RX_CLEAR_TOGGLE = 0x80,
+    USB_CSR_ISO = 0x4000
 };
 
 enum { USB_PHY_ON = 1, USB_RELEASE_RESET = 4, USB_PIN_MODE = (1u << 8) | (1u << 11) };
