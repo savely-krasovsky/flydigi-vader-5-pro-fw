@@ -157,3 +157,59 @@ def compare_power(elf, app):
         pair.call("tws_call_event", 0x1E294E8, 0, code)
     require(pair.factory.read(sequence, "B") == (0,), "Call history reset")
     return pair.results()
+
+
+def compare_media(elf, app):
+    from diff_sniff import setup as classic
+
+    pair = classic(elf, app)
+    head, pool, frames = 0x294C, 0x19000, 0x19400
+    require(pair.factory.read(CONTROLLER+3280, "I") == (0,), "No media pool at startup")
+    pair.windows += ((head, 8), (pool, 2048), (CONTROLLER+3136, 148))
+    pair.call("buffer_init", 0x1E2AFD6, pool, 1024, result=True)
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+3280, "I", pool)
+        cpu.write(DATA, "B", 1)
+        cpu.store(OUTPUT, b"\x5a"*8)
+    space = pair.call("tws_tx_space", 0x1E294F8, result=True)
+    require(not pair.call("tws_tx_alloc", 0x1E28E9A, space, result=True), "Oversized frame")
+    pair.call("tws_media_build", 0x1E0EC72, 0, OUTPUT, 0, result=True)
+    pair.call("tws_media_sent", 0x1E0EC76, 0)
+    pair.call("tws_media_receive", 0x1E0ECA4, 0, DATA, 1)
+    require(pair.factory.read(CONTROLLER+3161, "B") == (4,), "Media polling")
+    for cpu in pair.both:
+        cpu.write(DATA, "B", 0)
+        cpu.write(CONTROLLER+3161, "B", 0)
+    nodes = [frames+128*i for i in range(4)]
+    for seq, node in enumerate(nodes):
+        for cpu in pair.both:
+            cpu.write(node+32, "H2xB3x", 20, seq)
+            cpu.store(node+40, bytes(range(seq, seq+20)))
+        pair.call("tws_list_append", 0x1E0EC66, node, head)
+    for cpu in pair.both:
+        cpu.write(frames+32, "H", space)
+    pair.call("tws_media_receive", 0x1E0ECA4, 0, DATA, 1)
+    require(pair.factory.read(CONTROLLER+3161, "B") == (0,), "Window must fit")
+    # The disabled link releases a freshly cleared list node. Watch the
+    # writes through its two zero links in isolated emulator RAM.
+    pair.windows += ((0, 8),)
+    for cpu in pair.both:
+        cpu.store(0, b"\x55"*8)
+        cpu.write(frames+32, "H", 20)
+        cpu.write(OUTPUT+4, "I", pool+64)
+    pair.call("tws_media_receive", 0x1E0ECA4, 0, DATA, 1)
+    require(pair.factory.load(0, 8) == bytes(8), "Unlinked packet release")
+    require([pair.factory.load(n+38, 1)[0] for n in nodes] == [1, 1, 1, 0], "Media window")
+    for cpu in pair.both:
+        cpu.write(frames+39, "B", 1)
+    pair.call("tws_media_receive", 0x1E0ECA4, 0, DATA, 1)
+    require(pair.factory.read(nodes[-1]+38, "B") == (1,), "Send final packet")
+    for event in (50, 51, 52, 53):
+        pair.call("tws_media_event", 0x1E0ED62, 0, event, OUTPUT+4)
+    require(pair.call("task_post", 0x259E, 0x1E1645A, 53, 0, 0, result=True) == 14,
+            "Missing TWS task")
+    n = pair.call("tws_media_exchange", 0x1E0EC78, 0, DATA, 1, OUTPUT, result=True)
+    require(n == 2 and pair.factory.load(OUTPUT, 4) == b"\0\0ZZ", "Media reply")
+    require(all(pair.factory.read(node+39, "B") == (1,) for node in nodes), "Acknowledge queue")
+    pair.call("tws_list_join", 0x1E0EC60, head, head)
+    return pair.results()
