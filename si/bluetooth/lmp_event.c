@@ -30,12 +30,10 @@ enum {
     KEY_REQUEST = 23,
     KEY_NOTIFICATION = 24,
     SYNCHRONOUS_COMPLETE = 44,
-    MAX_SLOTS = 90,
 };
 
 const char address_fields[] = "A";
 static const char notification_fields[] = "Ac161";
-static const char slots_fields[] = "M11";
 static const char synchronous_fields[] = "1HA111221";
 
 void lmp_key_notification(LmpConnection *connection)
@@ -47,29 +45,6 @@ void lmp_key_notification(LmpConnection *connection)
 void lmp_key_request(RadioLink *link)
 {
     lmp_emit_event(KEY_REQUEST, address_fields, link->address);
-}
-
-void lmp_limit_peers(LmpConnection *connection, uint8_t slots)
-{
-    for (LmpConnection *peer = connections; peer < connections + BR_EDR_LINKS; ++peer) {
-        if (peer == connection || !peer->handle)
-            continue;
-        peer->link->max_slots = slots;
-        lmp_request(peer, literals.opcode_reason, MAX_SLOTS, slots);
-    }
-}
-
-void lmp_limit_slots(LmpConnection *connection, uint8_t slots)
-{
-    lmp_request(connection, slots_fields, slots, MAX_SLOTS, slots);
-}
-
-void lmp_voice_stop(LmpConnection *connection, uint8_t reason)
-{
-    radio_voice_close(connection->link);
-    lmp_limit_peers(connection, 5);
-    lmp_limit_slots(connection, 5);
-    lmp_esco_close(connection, reason);
 }
 
 static void open_connection(RadioLink *link, uint8_t role)

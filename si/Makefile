@@ -63,7 +63,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/
                    bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/search_activity.o \
                    bluetooth/bulk.o bluetooth/sniff_cycle.o bluetooth/sniff_start.o \
                    bluetooth/sniff_schedule.o bluetooth/sniff_request.o \
-                   bluetooth/lmp_switch.o bluetooth/lmp_role_result.o)
+                   bluetooth/lmp_switch.o bluetooth/lmp_role_result.o \
+                   bluetooth/lmp_free.o bluetooth/lmp_alloc.o)
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u classic_request_sleep \
        -u radio_rx_pointer -u radio_sniff_init -u receive_limit -u receive_capacity \
@@ -89,10 +90,10 @@ OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq \
            bluetooth/hid_input bluetooth/inquiry_event bluetooth/le_adv_address bluetooth/le_alloc \
            bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_release bluetooth/le_watchdog \
-           bluetooth/le_window bluetooth/lmp_alloc bluetooth/lmp_encryption_timer bluetooth/lmp_handle \
+           bluetooth/le_window bluetooth/lmp_encryption_timer bluetooth/lmp_handle \
            bluetooth/lmp_command bluetooth/lmp_name bluetooth/lmp_role_request bluetooth/lmp_scan \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_wake \
-           bluetooth/radio_test bluetooth/rx_control bluetooth/tws_call \
+           bluetooth/lmp_slots bluetooth/radio_test bluetooth/rx_control bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
            driver/clock_divider driver/flash driver/flash_read driver/nor_bus driver/nor_program \
            driver/regulator driver/regulator_sleep driver/sfc driver/soft_off driver/standby driver/wake_source \
