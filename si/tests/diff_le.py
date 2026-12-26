@@ -3,7 +3,7 @@
 import random
 
 from diff_kernel import KernelPair
-from machine import require
+from machine import IRQ_CONTROL, require
 from memory import POOL_WINDOWS, Stacks
 
 EXCHANGE = 0xF1E0
@@ -21,6 +21,7 @@ class LePort(Stacks):
         super().__init__(**options)
         self.regs.update(dict.fromkeys((-28, 0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40,
                                       44, 48, 52, PHASE, WAKE), 0))
+        self.regs.update(dict.fromkeys(range(IRQ_CONTROL, IRQ_CONTROL+32, 4), 0))
         self.anchors = {}
         self.reads = {}
         self.accesses = []
@@ -33,6 +34,10 @@ class LePort(Stacks):
             return super().p33_access(op, address, value)
 
     def mmio(self, address, width, write, value):
+        if write and IRQ_CONTROL <= address < IRQ_CONTROL + 32:
+            for slot in range(8):
+                flags = value >> (4 * slot)
+                self.cpu.irq_config(2 * (address - IRQ_CONTROL) + slot, flags & 1, flags >> 1 & 7)
         reg = address - PORT
         if reg not in (-28, PHASE, WAKE) and not 0 <= reg <= 52:
             return super().mmio(address, width, write, value)

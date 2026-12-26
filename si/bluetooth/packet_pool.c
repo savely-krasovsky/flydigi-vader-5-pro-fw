@@ -191,3 +191,29 @@ void packet_pool_clear(PacketPool *pool)
     }
     interrupt_unlock();
 }
+
+void packet_trim(void *data, unsigned size)
+{
+    Packet *packet = (Packet *)data - 1;
+    size += padding(size);
+    if (size + sizeof *packet > packet->length) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+
+    /* A split needs space for a second header and its free block.
+     * Return the unused tail through the ordinary coalescing path. */
+    critical_enter();
+    if (size + 2 * sizeof *packet < packet->length) {
+        Packet *tail = (Packet *)((uint8_t *)data + size);
+        tail->pool = packet->pool;
+        tail->length = packet->length - size - sizeof *packet;
+        tail->references = 0;
+        tail->entry.previous = tail->entry.next = &tail->entry;
+        packet->length = size + sizeof *packet;
+        tail->guard = tail->end_guard = LIVE;
+        packet_release(tail + 1);
+    }
+    interrupt_unlock();
+}
