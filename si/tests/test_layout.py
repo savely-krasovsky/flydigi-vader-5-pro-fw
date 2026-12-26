@@ -42,6 +42,14 @@ class PlacementTests(unittest.TestCase):
                          [(108, first), (130, second), (104, pool)])
         self.assertEqual(holes, [(100, 104), (146, 156)])
 
+    def test_long_neighbour_does_not_displace_fitting_lto_input(self):
+        # The bus handler grew by two bytes. The pending test still fits.
+        long = Input("bus", 122, 2, ".text.bus_select", 100, 120)
+        fits = Input("pending", 24, 2, ".text.spi_pending", 220, 24)
+        holes = [(100, 244), (300, 424)]
+        self.assertEqual(list(place(holes, [long, fits])), [(220, fits), (300, long)])
+        self.assertEqual(holes, [(100, 220), (422, 424)])
+
     def test_fail_closed(self):
         with self.assertRaises(ValueError):
             list(gaps([(32, 16), (46, 8)], 0, 64))

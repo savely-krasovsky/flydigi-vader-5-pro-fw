@@ -1,5 +1,27 @@
 #include "system/interrupt.h"
 
+static volatile unsigned lock_depth;
+
+/* Volatile protects the counter itself. The compiler fence also keeps
+ * ordinary memory accesses inside the masked interval. No bus drain is
+ * required here. The scheduler issues CSYNC in critical_enter(). */
+#define COMPILER_BARRIER() __asm__ volatile("" ::: "memory")
+
+void interrupt_lock(void)
+{
+    __builtin_pi32v2_cli();
+    unsigned depth = lock_depth;
+    COMPILER_BARRIER();
+    lock_depth = depth + 1;
+}
+
+void interrupt_unlock(void)
+{
+    COMPILER_BARRIER();
+    if (--lock_depth == 0)
+        __builtin_pi32v2_sti();
+}
+
 /* BR23 stores vectors in the last 256 bytes of internal RAM. A control
  * word covers eight sources, with the enable bit below the priority. */
 #define VECTORS     ((InterruptHandler volatile *)0x2bf00)

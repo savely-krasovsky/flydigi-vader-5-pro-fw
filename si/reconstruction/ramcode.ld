@@ -7,7 +7,7 @@
     */driver/flash_cache.o(.text .text.*)
     */driver/sfc.o(.text .text.*)
     */driver/standby.o(.text .text.*)
-    */system/ram_port.o(.text)
+    *(.ram_code.p33)
     */driver/p33_timer.o(.text .text.*)
     *(.text.shutdown_power_off)
     *(.text.power_cancel_sleep)
