@@ -1,4 +1,5 @@
 #include "bluetooth/tws.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/access_code.h"
 #include "bluetooth/afh.h"
 #include "bluetooth/classic_clock.h"
@@ -132,8 +133,8 @@ void tws_slot_receive(LmpConnection *connection, uint8_t *data, int length)
     if (!request->active)
         return;
     if (request->opcode == LMP_MAX_SLOTS_REQUEST)
-        lmp_response(connection, ll_vendor_fields, LMP_REJECTED, LMP_MAX_SLOTS_REQUEST >> 1,
-                     INVALID_LMP_PARAMETERS);
+        lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED,
+                     LMP_MAX_SLOTS_REQUEST >> 1, INVALID_LMP_PARAMETERS);
     else if (request->opcode == LMP_INCREASE_POWER)
         lmp_power_increase(connection);
 }

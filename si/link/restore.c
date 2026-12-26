@@ -1,4 +1,5 @@
 #include "link/dongle.h"
+#include "reconstruction/initial.h"
 #include "link/peer.h"
 #include "bluetooth/channels.h"
 #include "input/gamepad.h"
@@ -45,7 +46,7 @@ static void defaults(void)
     controller.usb_phase = 0;
     controller.report_mode = 0;
     controller.startup_option = 4;
-    startup_slot = 0;
+    runtime.startup_slot = 0;
     controller.indicator_period = 25;
     controller.service_requested = 1;
     controller.report_pending = 0;

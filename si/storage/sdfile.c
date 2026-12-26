@@ -1,4 +1,5 @@
 #include "storage/sdfile.h"
+#include "reconstruction/literals.h"
 #include "driver/crc.h"
 #include "driver/flash.h"
 #include "system/heap.h"
@@ -24,8 +25,6 @@ _Static_assert(sizeof(SdFile) == 36 && offsetof(SdFile, entry) == 4, "SDFILE han
 
 SdImage sd_image;
 const char sdfile_name[] = "sdfile";
-static const char app_volume[] = "app";
-static const char res_volume[] = "res";
 
 uint32_t file_flash_offset(const void *address)
 {
@@ -45,9 +44,9 @@ static int sd_mount(Mount *mount, unsigned options)
     if (res)
         app->next = res;
     app->offset = (uintptr_t)sd_image.app;
-    memcpy(app->name, app_volume, sizeof app_volume);
+    memcpy(app->name, literals.app_volume, sizeof literals.app_volume);
     res->offset = (uintptr_t)sd_image.resources;
-    memcpy(res->name, res_volume, sizeof res_volume);
+    memcpy(res->name, literals.res_volume, sizeof literals.res_volume);
     mount->volume_count = 2;
     return 0;
 }
@@ -185,12 +184,12 @@ static int sd_open(StorageFile *file, const char *path, const char *mode)
     const char *remaining = next_component(path, name);
     const char *volume = file->volume->name;
     int result;
-    if (!strcmp(volume, app_volume)) {
+    if (!strcmp(volume, literals.app_volume)) {
         SdFile root;
         memcpy(&root.entry, sd_image.app, sizeof root.entry);
         root.entry.start = sd_image.map.mapped;
         result = find_child(state, &root, name);
-    } else if (!strcmp(volume, res_volume)) {
+    } else if (!strcmp(volume, literals.res_volume)) {
         result = open_resource(state, name, remaining);
     } else {
         free(state);

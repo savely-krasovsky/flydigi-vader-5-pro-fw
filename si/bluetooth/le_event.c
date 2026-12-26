@@ -1,4 +1,5 @@
 #include "bluetooth/le_event.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/format.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/le_meta.h"
@@ -31,13 +32,13 @@ void le_features_complete(LeLink *link, const struct LeReceive *packet, LeResult
 void le_encryption_change(LeLink *link, const struct LeReceive *packet, LeResult result)
 {
     if (!hci_info.secure_connections)
-        hci_event(ENCRYPTION_CHANGE, status_fields, procedure_status(packet, result), link->handle,
-                  !!link->encrypted);
+        hci_event(ENCRYPTION_CHANGE, literals.status_fields, procedure_status(packet, result),
+                  link->handle, !!link->encrypted);
 }
 
 void le_refresh_complete(LeLink *link, const struct LeReceive *packet, LeResult result)
 {
-    hci_event(KEY_REFRESH_COMPLETE, byte_handle_fields, procedure_status(packet, result),
+    hci_event(KEY_REFRESH_COMPLETE, literals.byte_handle_fields, procedure_status(packet, result),
               link->handle);
 }
 

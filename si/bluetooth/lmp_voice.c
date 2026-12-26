@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_voice.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/controller_mail.h"
@@ -22,7 +23,6 @@ enum {
 static uint8_t last_sync_handle = FIRST_SYNC_HANDLE;
 static const uint16_t sco_lengths[] = {10, 20, 30};
 static const char connection_request_fields[] = "A31";
-const char extended_reject_fields[] = "b05";
 
 EscoConnection *lmp_esco_open(LmpConnection *connection)
 {
@@ -107,6 +107,6 @@ void lmp_extended_voice_request(LmpConnection *connection, const uint8_t *payloa
         reason = INVALID_PARAMETERS;
     else
         return;
-    lmp_response(connection, extended_reject_fields, 254, 2, 127, 12, reason);
+    lmp_response(connection, literals.extended_reject_fields, 254, 2, 127, 12, reason);
     voice->state = FAILED;
 }

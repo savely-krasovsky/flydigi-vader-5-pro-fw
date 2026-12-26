@@ -140,7 +140,7 @@ static Gpio *wake_port(unsigned group, unsigned bit)
             check_pin(wake_pc, sizeof wake_pc, bit);
             return GPIO_C;
         default:
-            check_pin(shared_literals.wake_pd, sizeof shared_literals.wake_pd, bit);
+            check_pin(literals.pin_reply.wake_pd, sizeof literals.pin_reply.wake_pd, bit);
             return GPIO_D;
     }
 }

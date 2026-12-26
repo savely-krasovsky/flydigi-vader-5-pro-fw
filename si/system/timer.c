@@ -1,9 +1,8 @@
 #include "system/timer.h"
+#include "reconstruction/initial.h"
 #include "system/interrupt.h"
 #include "system/trace.h"
 #include "system/timer_list.h"
-
-volatile uint32_t high_ticks = 10;
 
 uint8_t timer_high_idle(void)
 {
@@ -85,14 +84,14 @@ static void dispatch(ListHead *head)
         Timer *timer = (Timer *)link;
         link = link->next;
         if (!timer->cancelled) {
-            if ((int32_t)high_ticks < (int32_t)timer->deadline)
+            if ((int32_t)runtime.high_ticks < (int32_t)timer->deadline)
                 continue;
             interrupt_unlock();
             if (timer->callback)
                 timer->callback(timer->argument);
             interrupt_lock();
             if (!timer->once) {
-                timer->deadline = high_ticks + timer->interval / HIGH_TICK_MS;
+                timer->deadline = runtime.high_ticks + timer->interval / HIGH_TICK_MS;
                 continue;
             }
         }

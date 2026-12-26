@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_role.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/commands.h"
@@ -15,9 +16,6 @@ enum {
     ROLE_CHANGE = 18,
 };
 
-static const char switch_fields[] = "14";
-const char offset_fields[] = "12A";
-
 unsigned radio_slot_offset(RadioLink *link)
 {
     uint32_t clock = radio_clock_offset(link);
@@ -32,7 +30,7 @@ unsigned radio_slot_offset(RadioLink *link)
 
 void lmp_role_changed(unsigned role, RadioLink *link, unsigned status)
 {
-    lmp_emit_event(ROLE_CHANGE, role_fields, status, link->address, (uint8_t)role);
+    lmp_emit_event(ROLE_CHANGE, literals.role_fields, status, link->address, (uint8_t)role);
 }
 
 static void request_switch(LmpConnection *connection, uint32_t clock)
@@ -40,7 +38,7 @@ static void request_switch(LmpConnection *connection, uint32_t clock)
     uint32_t instant = (clock + SWITCH_DELAY) & 0x7ffffff;
     instant += instant & 1;
     connection->role_switch->instant = instant;
-    lmp_request(connection, switch_fields, 38, instant);
+    lmp_request(connection, literals.switch_fields, 38, instant);
     connection->role_switch->state = 1;
 }
 
@@ -60,7 +58,7 @@ void lmp_role_switch(LmpConnection *connection)
     if (connection->role) {
         unsigned offset = radio_slot_offset(connection->link);
         lmp_role_open(connection);
-        lmp_request(connection, offset_fields, 104, offset, hci_info.address);
+        lmp_request(connection, literals.offset_fields, 104, offset, hci_info.address);
         request_switch(connection, radio_link_clock(connection->link));
         connection->step = 60;
     } else {
@@ -72,6 +70,6 @@ void lmp_resume_encryption(LmpConnection *connection)
 {
     if (connection->encryption_flags & 0x10) {
         connection->encryption_flags &= ~0x10u;
-        lmp_response(connection, opcode_reason, 254, 24);
+        lmp_response(connection, literals.opcode_reason, 254, 24);
     }
 }

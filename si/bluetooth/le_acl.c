@@ -1,4 +1,5 @@
 #include "bluetooth/host.h"
+#include "reconstruction/initial.h"
 #include "bluetooth/att.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/controller.h"
@@ -12,7 +13,7 @@ enum { LE_SIGNALING = 5, SECURITY = 6, UPDATE_REQUEST = 18, UPDATE_RESPONSE = 19
 
 static void parameter_update(uint8_t identifier)
 {
-    le_signal_id = identifier;
+    runtime.le_signal_id = identifier;
     uint16_t handle = controller.le_handle;
     uint8_t reply[] = {handle, handle >> 8,     10,         0, 6, 0, LE_SIGNALING,
                        0,      UPDATE_RESPONSE, identifier, 2, 0, 0, 0};

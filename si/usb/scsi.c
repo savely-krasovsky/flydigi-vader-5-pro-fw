@@ -1,4 +1,5 @@
 #include "usb/mass.h"
+#include "reconstruction/literals.h"
 #include "driver/board_power.h"
 #include "reconstruction/ram.h"
 #include "system/mutex.h"
@@ -26,8 +27,6 @@ static const struct {
     uint8_t peripheral, removable, version, format, length, reserved[3];
     char vendor[8], product[16], revision[4];
 } disk_inquiry = {0, 0x80, 2, 2, 32, {0}, "BR23    ", "UDISK           ", "1.00"};
-
-static const uint8_t mode_sense[] = {3, 0, 0, 0};
 
 static void sense_code(MassStorage *mass)
 {
@@ -128,7 +127,7 @@ static void execute(MassStorage *mass)
             request_sense(mass);
             break;
         case MODE_SENSE:
-            mass_send(mode_sense, sizeof mode_sense);
+            mass_send(literals.mode_sense, sizeof literals.mode_sense);
             reply->residue = 0;
             reply->status = 0;
             break;

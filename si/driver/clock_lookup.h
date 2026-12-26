@@ -1,0 +1,34 @@
+#ifndef SI_CLOCK_LOOKUP_H
+#define SI_CLOCK_LOOKUP_H
+
+#include "driver/clock_plan.h"
+#include "reconstruction/literals.h"
+#include <string.h>
+
+/* BR23 cpu.a clock.c.o marks clk_get as always-inline-when-const-args.
+ * A constant clock name still runs the ROM string comparisons. */
+static inline __attribute__((always_inline_when_const_args)) int clock_lookup(const char *name)
+{
+    enum { NO_CLOCK = -22 };
+    if (!strcmp(name, literals.system_clock))
+        return system_rate;
+    if (!strcmp(name, literals.lsb_clock_name))
+        return peripheral_rate;
+    if (!strcmp(name, literals.pin_reply.uart))
+        return timer_rate;
+    if (!strcmp(name, literals.timer_clock_name))
+        return timer_rate;
+    if (!strcmp(name, literals.sd_clock_name))
+        return peripheral_rate;
+    if (!strcmp(name, literals.spi_clock_name))
+        return peripheral_rate;
+    if (!strcmp(name, literals.adc_clock_name))
+        return peripheral_rate;
+    if (!strcmp(name, literals.mcpwm_clock_name))
+        return peripheral_rate;
+    if (!strcmp(name, literals.pin_reply.plnk))
+        return peripheral_rate;
+    return NO_CLOCK;
+}
+
+#endif

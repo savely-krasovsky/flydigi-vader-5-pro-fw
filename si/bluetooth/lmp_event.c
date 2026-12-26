@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_event.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -35,8 +36,6 @@ enum {
 const char address_fields[] = "A";
 static const char notification_fields[] = "Ac161";
 static const char slots_fields[] = "M11";
-static const char power_fields[] = "P11";
-static const char enhanced_power_fields[] = "P111";
 static const char synchronous_fields[] = "1HA111221";
 
 void lmp_key_notification(LmpConnection *connection)
@@ -56,7 +55,7 @@ void lmp_limit_peers(LmpConnection *connection, uint8_t slots)
         if (peer == connection || !peer->handle)
             continue;
         peer->link->max_slots = slots;
-        lmp_request(peer, opcode_reason, MAX_SLOTS, slots);
+        lmp_request(peer, literals.opcode_reason, MAX_SLOTS, slots);
     }
 }
 
@@ -149,9 +148,9 @@ static void power_request(LmpConnection *connection, uint8_t adjustment)
     if (adjustment != 1 && adjustment != 2)
         return;
     if (connection->features[7] & hci_info.features[0][7] & POWER_CONTROL)
-        lmp_request(connection, enhanced_power_fields, 254, 31, adjustment - 1);
+        lmp_request(connection, literals.enhanced_power_fields, 254, 31, adjustment - 1);
     else
-        lmp_request(connection, power_fields, adjustment == 1 ? 64 : 62, 0);
+        lmp_request(connection, literals.power_fields, adjustment == 1 ? 64 : 62, 0);
 }
 
 static void request_key_if_needed(LmpConnection *connection)
@@ -165,7 +164,7 @@ static void request_key_if_needed(LmpConnection *connection)
 
 static void accept_switch(LmpConnection *connection)
 {
-    lmp_response(connection, opcode_reason, 6, 51);
+    lmp_response(connection, literals.opcode_reason, 6, 51);
     connection->step = WAIT_AUTHENTICATION;
 }
 
@@ -255,7 +254,7 @@ void lmp_event(const uint32_t *arguments)
             voice_open(connection);
             break;
         case LINK_PACKET_SENT:
-            lmp_emit_event(PACKETS_COMPLETED, byte_two_words, 1, connection->handle, 1);
+            lmp_emit_event(PACKETS_COMPLETED, literals.byte_two_words, 1, connection->handle, 1);
             break;
         case LINK_POWER_REQUEST:
             power_request(connection, arguments[2]);
@@ -263,7 +262,7 @@ void lmp_event(const uint32_t *arguments)
         case LINK_DETACH:
             connection->error = arguments[2];
             connection->state |= DETACH_SENT;
-            lmp_request(connection, opcode_reason, 14, connection->error);
+            lmp_request(connection, literals.opcode_reason, 14, connection->error);
             break;
         default:
             break;

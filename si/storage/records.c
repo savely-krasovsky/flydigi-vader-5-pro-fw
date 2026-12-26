@@ -1,4 +1,5 @@
 #include "storage/records.h"
+#include "reconstruction/initial.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 
@@ -34,8 +35,6 @@ typedef struct {
 _Static_assert(sizeof(SettingsRecord) == 24 && offsetof(SettingsRecord, wake) == 5,
                "stored settings");
 
-uint8_t startup_slot = 0xff;
-
 void records_save_wake(void)
 {
     /* The writer populates only the five fields used at startup. The
@@ -43,7 +42,7 @@ void records_save_wake(void)
     SettingsRecord settings;
     settings.signature = SETTINGS_SIGNATURE;
     settings.option = controller.startup_option;
-    settings.slot = startup_slot;
+    settings.slot = runtime.startup_slot;
     settings.rumble = controller.rumble.profile;
     settings.wake = controller.wake_variant;
     records_write(RECORD_SETTINGS, &settings, sizeof settings);
@@ -55,14 +54,14 @@ void records_load_settings(void)
     records_read(RECORD_SETTINGS, &settings, sizeof settings);
     if (settings.signature == SETTINGS_SIGNATURE) {
         controller.startup_option = settings.option;
-        startup_slot = settings.slot > LAST_SLOT ? 0 : settings.slot;
+        runtime.startup_slot = settings.slot > LAST_SLOT ? 0 : settings.slot;
         controller.rumble.profile = settings.rumble;
         controller.wake_variant = settings.wake;
         if (controller.wake_variant != WAKE_ALTERNATE)
             controller.wake_variant = WAKE_STANDARD;
     } else {
         controller.startup_option = DEFAULT_OPTION;
-        startup_slot = 0;
+        runtime.startup_slot = 0;
         controller.rumble.profile = RUMBLE_DEFAULT;
         controller.wake_variant = WAKE_STANDARD;
     }

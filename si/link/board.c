@@ -1,5 +1,4 @@
 #include "link/board.h"
-#include "link/identity.h"
 #include "reconstruction/ram.h"
 #include "lighting/patterns.h"
 #include "lighting/led.h"
@@ -9,8 +8,6 @@
  * handler ignores the resulting record. */
 static uint8_t pattern_buffer[400];
 static uint8_t color_buffer[100];
-
-uint16_t main_version = MAIN_FALLBACK;
 
 Board board = {
     .animation = {.buffer = pattern_buffer,

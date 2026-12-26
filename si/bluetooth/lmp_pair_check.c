@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_pair.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/format.h"
@@ -8,8 +9,6 @@
 #include "bluetooth/transport.h"
 #include "sdk/ssp.h"
 #include <string.h>
-
-const char pairing_number_fields[] = "A4";
 
 void lmp_local_check(LmpConnection *connection, uint8_t output[16])
 {
@@ -26,7 +25,7 @@ void lmp_accept_check(LmpConnection *connection)
 {
     uint8_t check[16];
     lmp_local_check(connection, check);
-    lmp_response(connection, opcode_reason, LMP_ACCEPTED, LMP_DHKEY_CHECK >> 1);
+    lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, LMP_DHKEY_CHECK >> 1);
     lmp_response(connection, lmp_block_fields, LMP_DHKEY_CHECK, check);
 }
 
@@ -66,15 +65,16 @@ enum PairingAction lmp_verify_number(LmpConnection *connection)
     }
     f1_function(pair->remote_key, pair->local_key, pair->remote_random, &z, expected);
     if (memcmp(expected, pair->remote_commitment, sizeof expected)) {
-        lmp_response(connection, ll_vendor_fields, LMP_REJECTED, LMP_SIMPLE_PAIRING_NUMBER >> 1, 5);
+        lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED,
+                     LMP_SIMPLE_PAIRING_NUMBER >> 1, 5);
         return PAIR_REJECT;
     }
 
-    lmp_response(connection, opcode_reason, LMP_ACCEPTED, LMP_SIMPLE_PAIRING_NUMBER >> 1);
+    lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, LMP_SIMPLE_PAIRING_NUMBER >> 1);
     if (pair->protocol != PAIR_PASSKEY) {
         uint32_t number =
             g_function(pair->local_key, pair->remote_key, pair->local_random, pair->remote_random);
-        lmp_emit_event(51, pairing_number_fields, connection->link->address, number);
+        lmp_emit_event(51, literals.pairing_number_fields, connection->link->address, number);
         return PAIR_ASK_USER;
     }
 

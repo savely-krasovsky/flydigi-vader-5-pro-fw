@@ -701,11 +701,28 @@ an address, [placement](tools/place.py) reserves the ones that fit their
 original spans before trying longer neighbours. This preserves the SPI
 pending test used by both the LED and Main interrupts.
 
+The BR23 SDK optimizes clock queries with constant names. The
+[clock lookup](driver/clock_lookup.h) uses the same JieLi attribute as
+`clk_get` in the [AC63 SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/fdc018de81629e21e594d677cf05f87d288be0f0).
+In `cpu/br23/liba/cpu.a`, the LLVM function in `clock.c.o` has the
+`always-inline-when-const-args` attribute. The build has no dependency on
+that archive. Even a constant query runs ROM string comparisons. The
+[clock tests](tests/test_bus.py) check the order and the address of every
+name in the [literal pool](reconstruction/literals.h).
+
+The exact link models two groups formed by the compiler. Clock names,
+protocol formats and small descriptors share a read-only base. The
+[initialized counters](reconstruction/initial.h) include the Main
+version and both tick sources. These C objects have checked field
+offsets and initializers. The comparison covers each group as a whole,
+including its internal padding. The PIN reply, startup clocks and tick
+interrupt use the same definitions in the independent application link.
+
 The compiler also groups constants of equal width. The plan keeps a
 constant pool together when every object has a matching size and relative
 offset. The comparison checks the linked address, length and bytes of each
-symbol independently. This covers both PLL divisor tables and the two
-serial characteristic UUIDs without splitting the object sections.
+symbol independently. This covers the two serial characteristic UUIDs
+without splitting the object sections.
 
 `match` checks each placed function and data section against the application.
 The address, length and every byte must agree. Function lengths come from

@@ -1,9 +1,9 @@
 #include "bluetooth/activity.h"
+#include "reconstruction/initial.h"
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/radio_idle.h"
 
 ListHead activities = {&activities, &activities};
-uint8_t activity_timer = UINT8_MAX;
 static RadioActivity *current_activity;
 
 enum { PAUSED = 2, PROFILE_IDLE = 1, PROFILE_SBC = 2 };
@@ -117,7 +117,7 @@ static bool activate(RadioActivity *next)
     if (current_activity) {
         unsigned delay = current_activity->ops->stop(current_activity);
         if (delay) {
-            slot_timer_reset(activity_timer, delay);
+            slot_timer_reset(runtime.activity_timer, delay);
             return false;
         }
     }
@@ -151,7 +151,7 @@ void activity_schedule(void *forced)
         }
         if (!ready) {
             activate(NULL);
-            slot_timer_reset(activity_timer, 8);
+            slot_timer_reset(runtime.activity_timer, 8);
             return;
         }
     }
@@ -168,7 +168,7 @@ void activity_schedule(void *forced)
     }
     append_activity(&next->entry);
 rearm:
-    slot_timer_set(activity_timer, activity_schedule, NULL, next->slots);
+    slot_timer_set(runtime.activity_timer, activity_schedule, NULL, next->slots);
 }
 
 void activity_enqueue(RadioActivity *activity)
@@ -183,8 +183,8 @@ void activity_enqueue(RadioActivity *activity)
     activity->state &= ~PAUSED;
     activity_adjust(activity);
     append_activity(&activity->entry);
-    if (activity_timer == UINT8_MAX) {
-        activity_timer = slot_timer_allocate();
+    if (runtime.activity_timer == UINT8_MAX) {
+        runtime.activity_timer = slot_timer_allocate();
         activity_schedule(NULL);
     } else if (is_link(activity)) {
         activity_schedule(activity);
@@ -217,8 +217,8 @@ void activity_dequeue(RadioActivity *activity)
         activity->ops->stop(activity);
         current_activity = NULL;
         if (activities.next == &activities) {
-            slot_timer_release(activity_timer);
-            activity_timer = UINT8_MAX;
+            slot_timer_release(runtime.activity_timer);
+            runtime.activity_timer = UINT8_MAX;
         } else {
             activity_schedule(NULL);
         }
@@ -254,7 +254,7 @@ void activity_run_for(RadioActivity *activity, unsigned slots)
 {
     interrupt_lock();
     activity_schedule(activity);
-    slot_timer_reset(activity_timer, slots);
+    slot_timer_reset(runtime.activity_timer, slots);
     interrupt_unlock();
 }
 
@@ -285,9 +285,9 @@ void activity_close_all(void)
         }
         entry = next;
     }
-    if (activity_timer != UINT8_MAX) {
-        slot_timer_release(activity_timer);
-        activity_timer = UINT8_MAX;
+    if (runtime.activity_timer != UINT8_MAX) {
+        slot_timer_release(runtime.activity_timer);
+        runtime.activity_timer = UINT8_MAX;
     }
     interrupt_unlock();
 }
@@ -299,7 +299,7 @@ void activity_run_others(RadioActivity *current, unsigned slots)
         RadioActivity *other = activity_owner(item);
         if (other != current && other->kind == RADIO_CONNECTION) {
             activity_schedule(other);
-            slot_timer_reset(activity_timer, slots);
+            slot_timer_reset(runtime.activity_timer, slots);
         }
     }
     interrupt_unlock();

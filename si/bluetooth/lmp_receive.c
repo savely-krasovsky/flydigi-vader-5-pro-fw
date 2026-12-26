@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_receive.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/classic_clock.h"
@@ -41,10 +42,6 @@ enum {
     NAME_FRAGMENT = 14,
 };
 
-static const char peer_scan_fields[] = "A1";
-static const char handle_slots_fields[] = "21";
-static const char test_fields[] = "D11";
-const char four_bytes[] = "1111";
 static const char remote_page_fields[] = "AC008";
 static const char name_complete_fields[] = "1AC064";
 static const char name_fragment_fields[] = "111C014";
@@ -87,9 +84,10 @@ void lmp_power_increase(LmpConnection *connection)
 void lmp_report_key_sizes(LmpConnection *connection)
 {
     if (connection->role)
-        lmp_response(connection, byte_word_fields, 118, 0xffff);
+        lmp_response(connection, literals.byte_word_fields, 118, 0xffff);
     else
-        lmp_response(connection, ll_vendor_fields, LMP_REJECTED, 58, FEATURE_NOT_SUPPORTED);
+        lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED, 58,
+                     FEATURE_NOT_SUPPORTED);
 }
 
 void sniff_refused(LmpConnection *connection)
@@ -118,7 +116,7 @@ static void name_response(LmpConnection *connection, const uint8_t *payload)
     uint8_t offset = payload[0];
     memcpy(connection->remote_name + offset, payload + 2, NAME_FRAGMENT);
     if (payload[1] > offset + NAME_FRAGMENT) {
-        lmp_response(connection, opcode_reason, 2, offset + NAME_FRAGMENT);
+        lmp_response(connection, literals.opcode_reason, 2, offset + NAME_FRAGMENT);
     } else {
         lmp_emit_event(7, name_complete_fields, 0, connection->link->address,
                        connection->remote_name);
@@ -140,12 +138,14 @@ static void schedule_switch(LmpConnection *connection)
 static void switch_request(LmpConnection *connection, const uint8_t *payload)
 {
     if (!(connection->policy & 1)) {
-        lmp_response(connection, ll_vendor_fields, LMP_REJECTED, 19, TRANSACTION_COLLISION);
+        lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED, 19,
+                     TRANSACTION_COLLISION);
         return;
     }
     radio_link_clock(connection->link);
     if (!(hci_info.features[0][0] & 32)) {
-        lmp_response(connection, ll_vendor_fields, LMP_REJECTED, 19, ROLE_CHANGE_NOT_ALLOWED);
+        lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED, 19,
+                     ROLE_CHANGE_NOT_ALLOWED);
         lmp_role_changed(connection->role, connection->link, ROLE_CHANGE_NOT_ALLOWED);
         return;
     }
@@ -155,9 +155,9 @@ static void switch_request(LmpConnection *connection, const uint8_t *payload)
         change->timer = slot_timer_allocate();
     change->instant = bt_read32(payload, 0);
     if (connection->role)
-        lmp_response(connection, offset_fields, 104, radio_slot_offset(connection->link),
+        lmp_response(connection, literals.offset_fields, 104, radio_slot_offset(connection->link),
                      hci_info.address);
-    lmp_response(connection, opcode_reason, LMP_ACCEPTED, 19);
+    lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, 19);
     schedule_switch(connection);
     if (connection->stage)
         connection->stage = LMP_ENCRYPTED_SWITCH;
@@ -179,7 +179,7 @@ static void switch_rejected(LmpConnection *connection)
     }
     if (!(connection->state & CONNECTED)) {
         connection->transaction = 0;
-        lmp_response(connection, opcode_reason, LMP_ACCEPTED, 51);
+        lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, 51);
         lmp_setup_complete(connection);
     }
     lmp_role_changed(connection->role, connection->link, ROLE_CHANGE_NOT_ALLOWED);
@@ -205,13 +205,13 @@ static void accepted(LmpConnection *connection, unsigned opcode)
             sniff_stopped(connection);
             break;
         case LMP_MAX_SLOTS_REQUEST:
-            lmp_emit_event(27, handle_slots_fields, connection->handle,
+            lmp_emit_event(27, literals.handle_slots_fields, connection->handle,
                            connection->link->max_slots);
             break;
         case LMP_HOST_CONNECTION_REQUEST:
             if (connection->state & DETACH_SENT) {
                 connection->error = 22;
-                lmp_request(connection, opcode_reason, 14, 22);
+                lmp_request(connection, literals.opcode_reason, 14, 22);
             } else {
                 lmp_emit_event(249, opcode_only, 0);
                 connection->state = (connection->state & ~3u) | CONNECTED;
@@ -272,8 +272,8 @@ static void vendor(LmpConnection *connection, const uint8_t *packet, uint8_t *re
             break;
         case 99:
             if (radio_calibrated()) {
-                lmp_response(connection, extended_reject_fields, LMP_ESCAPE_VENDOR, REJECTED_EXT,
-                             126, 99, 43);
+                lmp_response(connection, literals.extended_reject_fields, LMP_ESCAPE_VENDOR,
+                             REJECTED_EXT, 126, 99, 43);
                 return;
             }
             lmp_vendor.calibrating = 1;
@@ -282,14 +282,14 @@ static void vendor(LmpConnection *connection, const uint8_t *packet, uint8_t *re
             break;
         case 100:
         case 101:
-            lmp_response(connection, remove_esco_fields, LMP_ESCAPE_VENDOR, ACCEPTED_EXT, 126,
-                         opcode);
+            lmp_response(connection, literals.remove_esco_fields, LMP_ESCAPE_VENDOR, ACCEPTED_EXT,
+                         126, opcode);
             if (opcode == 100)
                 connection->link->test_connection = 1;
-            lmp_emit_event(opcode == 100 ? 254 : 252, opcode_reason, packet[2], 1);
+            lmp_emit_event(opcode == 100 ? 254 : 252, literals.opcode_reason, packet[2], 1);
             return;
         case 104:
-            lmp_emit_event(253, opcode_reason, packet[2], 1);
+            lmp_emit_event(253, literals.opcode_reason, packet[2], 1);
             controller_post(0x400009, 0);
             return;
         case 105: {
@@ -304,7 +304,8 @@ static void vendor(LmpConnection *connection, const uint8_t *packet, uint8_t *re
         default:
             return;
     }
-    lmp_response(connection, remove_esco_fields, LMP_ESCAPE_VENDOR, ACCEPTED_EXT, 126, opcode);
+    lmp_response(connection, literals.remove_esco_fields, LMP_ESCAPE_VENDOR, ACCEPTED_EXT, 126,
+                 opcode);
 }
 
 static void extended_command(LmpConnection *connection, const uint8_t *packet, uint8_t *reason)
@@ -346,11 +347,11 @@ static void extended_command(LmpConnection *connection, const uint8_t *packet, u
             break;
         case PACKET_TYPE_TABLE:
             if (packet[2])
-                lmp_response(connection, four_bytes, LMP_ESCAPE_EXTENDED, ACCEPTED_EXT, 127,
-                             opcode);
+                lmp_response(connection, literals.four_bytes, LMP_ESCAPE_EXTENDED, ACCEPTED_EXT,
+                             127, opcode);
             else
-                lmp_response(connection, extended_reject_fields, LMP_ESCAPE_EXTENDED, REJECTED_EXT,
-                             127, opcode, INVALID_PARAMETERS);
+                lmp_response(connection, literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
+                             REJECTED_EXT, 127, opcode, INVALID_PARAMETERS);
             break;
         case 12:
             lmp_extended_voice_request(connection, packet + 2);
@@ -378,8 +379,8 @@ static void extended_command(LmpConnection *connection, const uint8_t *packet, u
         case 32:
             break;
         default:
-            lmp_response(connection, extended_reject_fields, LMP_ESCAPE_EXTENDED, REJECTED_EXT, 127,
-                         opcode, FEATURE_NOT_SUPPORTED);
+            lmp_response(connection, literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
+                         REJECTED_EXT, 127, opcode, FEATURE_NOT_SUPPORTED);
             break;
     }
 }
@@ -404,14 +405,14 @@ static void test_control(LmpConnection *connection, const uint8_t *payload)
     test->packet_type = payload[6] ^ 0x55;
     test->data_length = bt_read16(payload, 7) ^ 0x5555;
     test->started = 0;
-    lmp_response(connection, test_fields, LMP_ACCEPTED, 57);
+    lmp_response(connection, literals.test_fields, LMP_ACCEPTED, 57);
     interrupt_unlock();
 }
 
 static void special_request(LmpConnection *connection, const uint8_t *packet)
 {
     if (packet[1] == 4 && !packet[2] && packet[3] == hci_info.address_sum)
-        lmp_request(connection, four_bytes, 1, 4, 0, 0);
+        lmp_request(connection, literals.four_bytes, 1, 4, 0, 0);
     if (!packet[1] && packet[2] == 50 && packet[3] == 21)
         lmp_response(connection, calibration_fields, 0, 1, 50, 29, 0, 0, 0, 0, 0, 0);
 }
@@ -445,11 +446,12 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
             rejected(connection, payload[0] << 1, payload[1]);
             break;
         case LMP_CLOCK_OFFSET_REQUEST:
-            lmp_response(connection, byte_word_fields, 12,
+            lmp_response(connection, literals.byte_word_fields, 12,
                          (radio_clock_offset(link) >> 1) & 0x7fff);
             break;
         case LMP_CLOCK_OFFSET_RESPONSE:
-            lmp_emit_event(28, byte_two_words, 0, connection->handle, bt_read16(payload, 0));
+            lmp_emit_event(28, literals.byte_two_words, 0, connection->handle,
+                           bt_read16(payload, 0));
             break;
         case LMP_DETACH:
             if (payload[0] == 34)
@@ -473,7 +475,7 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
             lmp_receive_response(connection, payload);
             break;
         case LMP_TEMP_KEY:
-            lmp_emit_event(10, buffer_size_fields, 0, connection->handle, 1);
+            lmp_emit_event(10, literals.buffer_size_fields, 0, connection->handle, 1);
             break;
         case LMP_ENCRYPTION_MODE_REQUEST:
             lmp_receive_mode(connection);
@@ -494,7 +496,8 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
             if (sniff_allowed(connection))
                 sniff_peer_request(connection, payload);
             else
-                lmp_response(connection, ll_vendor_fields, LMP_REJECTED, 23, TRANSACTION_COLLISION);
+                lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED, 23,
+                             TRANSACTION_COLLISION);
             break;
         case LMP_UNSNIFF_REQUEST:
             sniff_peer_exit(connection);
@@ -513,7 +516,7 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
             link->power_limits |= 1;
             break;
         case LMP_VERSION_REQUEST:
-            lmp_response(connection, version_fields, 76, hci_info.lmp_version,
+            lmp_response(connection, literals.version_fields, 76, hci_info.lmp_version,
                          hci_info.manufacturer, hci_info.lmp_subversion);
             break;
         case LMP_VERSION_RESPONSE:
@@ -528,7 +531,7 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
             memcpy(connection->features, payload, 8);
             break;
         case LMP_QUALITY_OF_SERVICE_REQUEST:
-            lmp_response(connection, opcode_reason, LMP_ACCEPTED, 42);
+            lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, 42);
             break;
         case LMP_SCO_LINK_REQUEST:
             lmp_voice_request(connection, payload);
@@ -537,20 +540,21 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
             if (link->max_slots == payload[0])
                 break;
             if (link->max_slots < payload[0] && lmp_active_esco())
-                lmp_request(connection, opcode_reason, 90, link->max_slots);
+                lmp_request(connection, literals.opcode_reason, 90, link->max_slots);
             else
                 link->max_slots = payload[0];
             break;
         case LMP_MAX_SLOTS_REQUEST:
             if (link->max_slots < payload[0] && lmp_active_esco()) {
-                lmp_response(connection, ll_vendor_fields, LMP_REJECTED, 46, INVALID_PARAMETERS);
+                lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED, 46,
+                             INVALID_PARAMETERS);
             } else {
                 link->max_slots = payload[0];
-                lmp_response(connection, opcode_reason, LMP_ACCEPTED, 46);
+                lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, 46);
             }
             break;
         case LMP_TIMING_REQUEST:
-            lmp_response(connection, ll_vendor_fields, 96, classic_device.drift,
+            lmp_response(connection, literals.ll_vendor_fields, 96, classic_device.drift,
                          classic_device.jitter);
             break;
         case LMP_SETUP_COMPLETE:
@@ -558,7 +562,7 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
             lmp_connection_complete(link, 0, connection->handle, 1);
             if (connection->role == 1 || connection->state & SWITCH_DONE) {
                 connection->state = (connection->state & ~0x43u) | 0x42;
-                lmp_emit_event(32, peer_scan_fields, link->address, link->page_scan);
+                lmp_emit_event(32, literals.peer_scan_fields, link->address, link->page_scan);
             }
             break;
         case LMP_HOST_CONNECTION_REQUEST:
@@ -573,10 +577,11 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
                 connection->role_switch->offset = bt_read16(payload, 0);
             break;
         case LMP_SUPERVISION_TIMEOUT:
-            lmp_emit_event(56, interval_window, connection->handle, bt_read16(payload, 0));
+            lmp_emit_event(56, literals.interval_window, connection->handle, bt_read16(payload, 0));
             break;
         case LMP_TEST_ACTIVATE:
-            lmp_response(connection, ll_vendor_fields, LMP_REJECTED, 56, INVALID_PARAMETERS);
+            lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED, 56,
+                         INVALID_PARAMETERS);
             lmp_detach(connection, 19);
             break;
         case LMP_TEST_CONTROL:
@@ -614,7 +619,7 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
             extended_command(connection, data, reason);
             break;
         default:
-            lmp_response(connection, ll_vendor_fields, LMP_REJECTED, *opcode >> 1,
+            lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED, *opcode >> 1,
                          FEATURE_NOT_SUPPORTED);
             break;
     }

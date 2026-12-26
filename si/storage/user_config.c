@@ -1,4 +1,5 @@
 #include "storage/user_config.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/sniff_window.h"
 #include "driver/random.h"
@@ -15,8 +16,6 @@ BluetoothSettings bluetooth_settings = {
     .pair_code = {0x88, 0x66},
     .local_address = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff},
 };
-
-static const uint8_t erased_address[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
 /* Only the two gain fields of the echo cancellation record are consumed. */
 typedef struct {
@@ -82,7 +81,7 @@ void user_config_load(void)
 
     uint8_t address[6], zero[6] = {0};
     if (records_read(RECORD_ADDRESS, address, sizeof address) != sizeof address ||
-        !memcmp(address, erased_address, sizeof address) ||
+        !memcmp(address, literals.erased_address, sizeof address) ||
         !memcmp(address, zero, sizeof address)) {
         random_fill_words(address, sizeof address);
         records_write(RECORD_ADDRESS, address, sizeof address);
@@ -92,7 +91,7 @@ void user_config_load(void)
      * does not replace the address selected for the local controller. */
     uint8_t *test = controller.test_address;
     records_read(RECORD_ADDRESS, test, sizeof address);
-    if (!memcmp(test, erased_address, sizeof address)) {
+    if (!memcmp(test, literals.erased_address, sizeof address)) {
         random_fill_words(test, sizeof address);
         records_write(RECORD_ADDRESS, test, sizeof address);
     }

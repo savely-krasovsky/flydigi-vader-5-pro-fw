@@ -1,4 +1,5 @@
 #include "bluetooth/lmp.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/classic_radio.h"
 #include "bluetooth/dispatch.h"
@@ -119,7 +120,7 @@ void lmp_detach(LmpConnection *connection, uint8_t reason)
         return;
     connection->state |= DETACH_SENT;
     connection->error = reason;
-    lmp_request(connection, opcode_reason, DETACH << 1, reason);
+    lmp_request(connection, literals.opcode_reason, DETACH << 1, reason);
     task_delay(20);
 }
 
@@ -188,7 +189,6 @@ void lmp_send_acl(const uint8_t *packet, unsigned size)
 }
 
 const char feature_fields[] = "1C008";
-const char version_fields[] = "1122";
 const char extended_fields[] = "b04C008";
 
 void lmp_process(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request)
@@ -208,7 +208,7 @@ void lmp_request_features(LmpConnection *connection)
 void lmp_request_version(LmpConnection *connection)
 {
     enum { VERSION_REQ = 37 };
-    lmp_request(connection, version_fields, VERSION_REQ << 1, hci_info.lmp_version,
+    lmp_request(connection, literals.version_fields, VERSION_REQ << 1, hci_info.lmp_version,
                 hci_info.manufacturer, hci_info.lmp_subversion);
 }
 
@@ -223,9 +223,6 @@ void lmp_read_version(unsigned handle)
 {
     lmp_request_version(lmp_by_handle(handle));
 }
-
-static const char remove_sco_fields[] = "b03";
-const char remove_esco_fields[] = "b04";
 
 int classic_disconnect(unsigned handle, uint8_t reason)
 {
@@ -244,11 +241,11 @@ int classic_disconnect(unsigned handle, uint8_t reason)
         if (!audio || audio->handle != handle)
             continue;
         if (audio->link_type == ESCO) {
-            lmp_request(c, remove_esco_fields, ESCAPE_4 << 1, REMOVE_ESCO, audio->parameters.handle,
-                        LOCAL_HOST);
+            lmp_request(c, literals.remove_esco_fields, ESCAPE_4 << 1, REMOVE_ESCO,
+                        audio->parameters.handle, LOCAL_HOST);
             c->step = WAIT_REMOVE_ESCO;
         } else {
-            lmp_request(c, remove_sco_fields, REMOVE_SCO << 1, audio->parameters.handle,
+            lmp_request(c, literals.remove_sco_fields, REMOVE_SCO << 1, audio->parameters.handle,
                         LOCAL_HOST);
             c->step = WAIT_REMOVE_SCO;
         }

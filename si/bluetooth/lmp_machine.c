@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_machine.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/classic_device.h"
@@ -37,13 +38,13 @@ bool lmp_supports_ssp(const LmpConnection *connection)
 
 void lmp_encryption_enabled(unsigned handle)
 {
-    lmp_emit_event(8, status_fields, 0, (uint16_t)handle, 1);
+    lmp_emit_event(8, literals.status_fields, 0, (uint16_t)handle, 1);
 }
 
 void lmp_pause_encryption(LmpConnection *connection)
 {
     if (connection->encryption & ENCRYPTED)
-        lmp_request(connection, opcode_reason, LMP_ESCAPE_EXTENDED, EXT_PAUSE);
+        lmp_request(connection, literals.opcode_reason, LMP_ESCAPE_EXTENDED, EXT_PAUSE);
 }
 
 void lmp_stop_encryption(LmpConnection *connection)
@@ -98,7 +99,8 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             connection->state |= CONNECTION_ACCEPTED;
             /* fall through */
         case SEND_PACKET_TABLE:
-            lmp_request(connection, ll_vendor_fields, LMP_ESCAPE_EXTENDED, EXT_PACKET_TABLE, 1);
+            lmp_request(connection, literals.ll_vendor_fields, LMP_ESCAPE_EXTENDED,
+                        EXT_PACKET_TABLE, 1);
             connection->step = WAIT_PACKET_TABLE;
             break;
         case WAIT_PACKET_TABLE:
@@ -109,8 +111,8 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
         case SEND_TIMING:
             if (!(connection->state & TIMING_SENT)) {
                 connection->state |= TIMING_SENT;
-                lmp_request(connection, ll_vendor_fields, LMP_TIMING_REQUEST, classic_device.drift,
-                            classic_device.jitter);
+                lmp_request(connection, literals.ll_vendor_fields, LMP_TIMING_REQUEST,
+                            classic_device.drift, classic_device.jitter);
             }
             connection->step = WAIT_TIMING;
             connection->accuracy_retries = 2;
@@ -125,10 +127,11 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             connection->link->max_slots = (connection->features[0] & 2)   ? 5
                                           : (connection->features[0] & 1) ? 3
                                                                           : 1;
-            lmp_request(connection, opcode_reason, LMP_MAX_SLOTS, connection->link->max_slots);
+            lmp_request(connection, literals.opcode_reason, LMP_MAX_SLOTS,
+                        connection->link->max_slots);
             /* fall through */
         case REQUEST_MAX_SLOTS:
-            lmp_request(connection, opcode_reason, LMP_MAX_SLOTS_REQUEST,
+            lmp_request(connection, literals.opcode_reason, LMP_MAX_SLOTS_REQUEST,
                         connection->link->max_slots);
             connection->step = WAIT_MAX_SLOTS;
             break;
@@ -238,9 +241,9 @@ int lmp_master_encrypt(LmpConnection *connection, uint8_t opcode, uint8_t extend
         case SEND_KEY_SIZE:
             connection->key_size = KEY_SIZE;
             if (connection->encryption & REMOTE_REQUEST)
-                lmp_response(connection, opcode_reason, LMP_KEY_SIZE_REQUEST, KEY_SIZE);
+                lmp_response(connection, literals.opcode_reason, LMP_KEY_SIZE_REQUEST, KEY_SIZE);
             else
-                lmp_request(connection, opcode_reason, LMP_KEY_SIZE_REQUEST, KEY_SIZE);
+                lmp_request(connection, literals.opcode_reason, LMP_KEY_SIZE_REQUEST, KEY_SIZE);
             connection->step = WAIT_KEY_SIZE;
             break;
         case WAIT_KEY_SIZE:

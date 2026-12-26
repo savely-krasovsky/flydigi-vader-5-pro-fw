@@ -3,8 +3,6 @@
 
 #include "bluetooth/worker.h"
 
-extern const char local_address_fields[];
-extern const char local_feature_fields[];
 void controller_process(Worker *worker);
 void hci_command_status(uint16_t opcode, int status);
 

@@ -1,4 +1,5 @@
 #include "bluetooth/att.h"
+#include "reconstruction/initial.h"
 #include "bluetooth/att_packet.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/hci.h"
@@ -74,8 +75,6 @@ void att_services(void)
     hci_send_acl(reply + 1, sizeof service_reply - 1);
 }
 
-uint8_t le_signal_id = 1;
-
 void le_request_parameters(void)
 {
     if (controller.host_pending)
@@ -85,7 +84,7 @@ void le_request_parameters(void)
     LOAD_REPLY(request, parameter_request);
     request[L2CAP_CHANNEL] = LE_SIGNALING;
     request[L2CAP_CHANNEL + 1] = 0;
-    request[ATT_VALUE] = le_signal_id;
+    request[ATT_VALUE] = runtime.le_signal_id;
     controller_route_acl(request + 1, sizeof parameter_request - 1);
 }
 

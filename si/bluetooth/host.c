@@ -233,7 +233,7 @@ static void host_event(const uint8_t *event)
             break;
         case PIN_REQUEST:
             hci_command(&hci_commands[PIN_CODE_REPLY], controller.peer_address,
-                        sizeof shared_literals.pin, (const uint8_t *)&shared_literals);
+                        sizeof literals.pin_reply.pin, (const uint8_t *)&literals.pin_reply);
             break;
         case KEY_REQUEST:
             hci_command(&hci_commands[LINK_KEY_REPLY], controller.peer_address,

@@ -1,4 +1,5 @@
 #include "usb/interface.h"
+#include "reconstruction/literals.h"
 #include "reconstruction/ram.h"
 #include "usb/control.h"
 #include <string.h>
@@ -16,8 +17,6 @@ USB_STRING(usb_product, "P\0r\0o\0 \0C\0o\0n\0t\0r\0o\0l\0l\0e\0r");
 USB_STRING(xinput_product, "X\0B\0O\0X\0 \0003\0006\0000\0 \0F\0o\0r\0 \0W\0i\0n\0d\0o\0w\0s");
 USB_STRING(usb_serial, "0\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0001");
 USB_STRING(usb_os_string, "W\0i\0r\0e\0l\0e\0s\0s\0 \0C\0o\0n\0t\0r\0o\0l\0l\0e\0r");
-
-static const uint8_t language_id[] = {4, USB_DESC_STRING, 9, 4};
 
 typedef struct {
     uint8_t length, type;
@@ -63,7 +62,7 @@ static unsigned string_descriptor(uint8_t *buffer, uint8_t index)
 {
     switch (index) {
         case 0:
-            memcpy(buffer, language_id, sizeof language_id);
+            memcpy(buffer, literals.language_id, sizeof literals.language_id);
             break;
         case 1:
             memcpy(buffer, &usb_manufacturer, sizeof usb_manufacturer);

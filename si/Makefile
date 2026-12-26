@@ -70,7 +70,7 @@ $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/rtc_gpio.o \
 $(OUT)/link/exchange.o: OPT := -O2
 $(LTO): CFLAGS += -flto
-$(OUT)/driver/board_io.o: CFLAGS += -mllvm -enable-ipra
+$(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)

@@ -29,12 +29,6 @@ SleepState idle_state(void)
     return suspended_tasks.count == task_count - 1 ? SLEEP_INDEFINITE : SLEEP_TIMED;
 }
 
-void idle_advance(uint32_t ticks)
-{
-    kernel_assert(scheduler_ticks + ticks <= next_deadline);
-    scheduler_ticks += ticks;
-}
-
 /* A task cannot free the stack on which it is still running. Keep the
  * scheduler suspended across reclamation. The nested critical section
  * protects the list only. */

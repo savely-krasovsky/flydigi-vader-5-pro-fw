@@ -1,4 +1,5 @@
 #include "usb/media.h"
+#include "reconstruction/initial.h"
 #include "driver/power.h"
 #include "reconstruction/ram.h"
 #include "system/interrupt.h"
@@ -85,10 +86,10 @@ void mass_read(uint32_t sector, uint16_t remaining)
 static unsigned receive_blocks(uint8_t *data, unsigned count)
 {
     enum { RX_CONTROL = 20, RX_READY = 1, RX_FLUSH = 0x10 };
-    uint32_t deadline = jiffies + count * (SECTOR_SIZE / USB_PACKET_SIZE) + 1;
+    uint32_t deadline = runtime.jiffies + count * (SECTOR_SIZE / USB_PACKET_SIZE) + 1;
     unsigned done = 0;
     while (done < count * SECTOR_SIZE) {
-        if ((int32_t)deadline < (int32_t)jiffies)
+        if ((int32_t)deadline < (int32_t)runtime.jiffies)
             return 0;
         critical_enter();
         usb_select(1);

@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_cipher.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/lmp_encryption_timer.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -109,13 +110,13 @@ void lmp_receive_mode(LmpConnection *connection)
 {
     lmp_cancel_encryption_timer(connection);
     connection->encryption |= MODE_REQUESTED;
-    lmp_response(connection, opcode_reason, ACCEPTED, 15);
+    lmp_response(connection, literals.opcode_reason, ACCEPTED, 15);
 }
 
 void lmp_receive_size(LmpConnection *connection, uint8_t size)
 {
     connection->key_size = size;
-    lmp_response(connection, opcode_reason, ACCEPTED, 16);
+    lmp_response(connection, literals.opcode_reason, ACCEPTED, 16);
 }
 
 static void set_key(LmpConnection *connection, uint8_t *random)
@@ -131,7 +132,7 @@ void lmp_receive_start(LmpConnection *connection, uint8_t *random)
     set_key(connection, random);
     radio_frame_encryption(connection->link->frame, 1, 1);
     connection->link->acl_enabled &= ~ACL_PAUSED;
-    lmp_response(connection, opcode_reason, ACCEPTED, 17);
+    lmp_response(connection, literals.opcode_reason, ACCEPTED, 17);
     connection->encryption = ENCRYPTED;
     connection->encryption_flags = 0;
 }
@@ -141,7 +142,7 @@ void lmp_start_accepted(LmpConnection *connection)
     radio_frame_encryption(connection->link->frame, 1, 1);
     connection->link->acl_enabled &= ~ACL_PAUSED;
     if (connection->encryption & ENCRYPTED) {
-        lmp_emit_event(ENCRYPTION_REFRESH, byte_handle_fields, 0, connection->handle);
+        lmp_emit_event(ENCRYPTION_REFRESH, literals.byte_handle_fields, 0, connection->handle);
     } else {
         connection->encryption = ENCRYPTED;
         connection->encryption_flags = 0;
@@ -158,7 +159,7 @@ void lmp_stop_accepted(LmpConnection *connection)
 void lmp_receive_stop(LmpConnection *connection)
 {
     lmp_stop_accepted(connection);
-    lmp_response(connection, opcode_reason, ACCEPTED, 18);
+    lmp_response(connection, literals.opcode_reason, ACCEPTED, 18);
 }
 
 void lmp_receive_pause(LmpConnection *connection)

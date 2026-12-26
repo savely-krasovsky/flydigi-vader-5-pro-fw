@@ -16,7 +16,6 @@ enum PairingAction {
     PAIR_ASK_USER,
 };
 
-extern const char pairing_number_fields[];
 void lmp_local_check(LmpConnection *connection, uint8_t output[16]);
 void lmp_accept_check(LmpConnection *connection);
 bool lmp_verify_check(LmpConnection *connection, const uint8_t *payload);

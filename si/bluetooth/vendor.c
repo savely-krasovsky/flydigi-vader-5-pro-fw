@@ -1,4 +1,5 @@
 #include "bluetooth/vendor.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/radio_test.h"
 #include "bluetooth/random_page.h"
 #include "bluetooth/bytes.h"
@@ -9,7 +10,6 @@
 
 enum { COMMAND_MASK = 0x3ff, HARMONY = 0, FCC_PARAMETERS = 1, RANDOM_PAGE = 2, VENDOR_EVENT = 255 };
 
-static const char vendor_fields[] = "LB";
 static const uint8_t harmony_response[12] = {
     5, 0, 0, 0, 0xbf, 0xee, 0x7a, 0x27, 0x34, 0x32, 0xda, 0xaf,
 };
@@ -37,7 +37,7 @@ static void harmony_reply(uint8_t *data, unsigned length)
             break;
     }
     data[1] = 1;
-    hci_event(VENDOR_EVENT, vendor_fields, length, data);
+    hci_event(VENDOR_EVENT, literals.vendor_fields, length, data);
 }
 
 int vendor_command(uint16_t opcode, uint8_t *parameters, unsigned length)
