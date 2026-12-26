@@ -106,3 +106,5 @@ void usb_write_rx_csr(unsigned endpoint, unsigned value)
     usb_write(USB_RXCSR_H, value >> 8);
     interrupt_unlock();
 }
+
+#pragma code_seg()

@@ -4,8 +4,10 @@
 #include "usb/control.h"
 #include <string.h>
 
-/* Both registration paths accept index five. Preserve the original word
- * write at that boundary, even though dispatch only visits slots 0..4. */
+/* Continue the BR23 default text section after the receive path. Both
+ * registration functions accept slot five, one beyond the dispatch table. */
+#pragma code_seg(".text")
+
 unsigned usb_register_setup(unsigned interface, UsbHandler handler)
 {
     if (interface > USB_INTERFACES)
@@ -18,17 +20,7 @@ unsigned usb_register_setup(unsigned interface, UsbHandler handler)
     return interface;
 }
 
-unsigned usb_register_reset(unsigned interface, UsbReset handler)
-{
-    if (interface > USB_INTERFACES)
-        return 0;
-    UsbWorkspace *usb = controller.usb;
-    if (usb) {
-        uintptr_t slot = (uintptr_t)usb->reset + interface * sizeof(handler);
-        *(UsbReset *)slot = handler;
-    }
-    return interface;
-}
+#pragma code_seg()
 
 void usb_disable(void)
 {
