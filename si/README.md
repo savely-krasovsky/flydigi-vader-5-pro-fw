@@ -180,6 +180,14 @@ including the port and DMA interrupts on SI. It covers both uploads, version,
 selection, pairing, display, exchange and polling. Install the repository's formatting tools with
 `make venv` at the root for `make -C si format-check`.
 
+The [gamepad service](input/service.c) takes a Main sample, updates Home
+button timing, motor feedback and inactivity counters, then dispatches
+the current report mode. The USB XInput path refreshes the sticks and
+report nine times before taking that sample. [Loop tests](tests/diff_gamepad.py)
+compare RAM, USB endpoint data, HCI packets, queued messages and defined
+Flashplay fields. They also inject the local profile gesture at the sample
+boundary. The Main button map does not produce that gesture on its own.
+
 [Input](input/) expands the eight-bit sticks to the full 16-bit range,
 decodes the triggers and signed IMU readings and keeps three samples
 per axis. The tests also follow a sample from a `24` request through the

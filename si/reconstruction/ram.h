@@ -45,7 +45,7 @@ typedef struct {
     uint8_t lt, rt;
     uint8_t stick_warmup, sticks_calibrated;
     uint8_t stick_index, stick_bytes[STICK_AXES];
-    uint8_t battery_samples, battery_level, low_windows, before_option[3];
+    uint8_t battery_samples, battery_level, low_windows, stick_changed, previous_lt, previous_rt;
     uint8_t startup_option;
     Rumble rumble;
     uint8_t alternate_peer, peer_option, profile_mask;
@@ -80,7 +80,7 @@ typedef struct {
     uint8_t mapping_mode;
     uint16_t le_idle;
     uint16_t animation_tick;
-    uint8_t before_service[2];
+    uint16_t home_ticks;
     uint16_t service_time;
     MotionReading motion;
     uint16_t mode_delay;
@@ -121,10 +121,12 @@ typedef struct {
     uint8_t before_buttons[3];
     uint32_t buttons;
     uint32_t battery_sum;
-    uint8_t before_latches[8];
+    uint32_t previous_buttons;
+    uint8_t previous_sticks[STICK_AXES];
     MotorLatch motor[MOTOR_COUNT];
     uint8_t rumble_override;
-    uint8_t before_dirty[11], profile_dirty, before_flags[3];
+    uint8_t before_gesture[3], gesture_latch, before_gesture_changed[3];
+    uint8_t gesture_changed, before_dirty[3], profile_dirty, before_flags[3];
     uint32_t flags;
     /* Shared by the USB, Bluetooth host and gamepad workers. */
     volatile uint32_t report_flags;
@@ -334,6 +336,13 @@ _Static_assert(offsetof(Controller, flags) == 328 && offsetof(Controller, input_
 _Static_assert(offsetof(Controller, startup_option) == 27 &&
                    offsetof(Controller, wake_variant) == 46,
                "startup settings");
+_Static_assert(offsetof(Controller, stick_changed) == 24 &&
+                   offsetof(Controller, home_ticks) == 136 &&
+                   offsetof(Controller, previous_buttons) == 296 &&
+                   offsetof(Controller, previous_sticks) == 300 &&
+                   offsetof(Controller, gesture_latch) == 316 &&
+                   offsetof(Controller, gesture_changed) == 320,
+               "gamepad loop");
 _Static_assert(offsetof(Controller, rumble) == 28 && offsetof(Controller, motor) == 304 &&
                    offsetof(Controller, rumble_override) == 312,
                "motor state");

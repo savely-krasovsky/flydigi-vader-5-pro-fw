@@ -334,6 +334,7 @@
 0x1e08012   0x1e08232   .text.track_trigger                   open
 0x1e08232   0x1e08486   .text.flashplay_contacts              open
 0x1e08486   0x1e084b8   .text.flashplay_send_touch            exact
+0x1e084b8   0x1e0a588   .text.gamepad_service                 open
 0x1e0a588   0x1e0a59c   .text.clamp_channel                   open
 0x1e0a59c   0x1e0a76e   .text.render_tick                     open
 0x1e0a76e   0x1e0ac98   .text.user_task                       open

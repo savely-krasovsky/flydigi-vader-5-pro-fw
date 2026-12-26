@@ -148,6 +148,24 @@ def compare_tick(elf, app):
                 cpu.write(STATE, "I", 63)
                 cpu.write(STATE+135, "B", 0)
         pair.tick()
+    for dx, dy, frames in product((-200, -199, 0, 199, 200), (-200, -199, 0, 199, 200), (11, 12)):
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.write(STATE, "I", 0)
+            cpu.write(TRACKS, "BBBB4H", 1, 0, 3, 35, 4096+dx, 4096+dy, 4096, 4096)
+            cpu.write(TRACKS+14, "BxhhH", 4, frames, 0, 0)
+        pair.tick()
+        released = frames == 11 and abs(dx) < 200 and abs(dy) < 200
+        require(pair.factory.read(TRACKS+1, "B") == (int(released),), "Short hold release boundary")
+    for level in (0, 1, 127):
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.write(STATE, "I", 1)
+            cpu.write(STATE+20, "B", level)
+            cpu.write(STATE+135, "B", 0)
+            cpu.write(TRACKS, "BBBB", 1, 0, 0, 23)
+            cpu.write(TRACKS+23, "B", 1)
+        pair.tick()
     return pair.results()
 
 
