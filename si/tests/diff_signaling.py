@@ -50,7 +50,7 @@ class ClassicPair(KernelPair):
 
     def signal(self, code, target, source=0, result=0, size=8):
         pdu = pack("<BBHHHHH", code, 13, size, target, source, result, 0)
-        return self.receive("channels_signal", 1, pdu)
+        return self.receive("classic_acl", 1, pdu)
 
 
 def compare(elf, app):

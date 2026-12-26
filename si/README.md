@@ -609,6 +609,12 @@ signaling branch directly with the factory ACL entry on CID 1. They
 follow the control and interrupt channels through configuration and check
 that a peer disconnect requests the correct link or cable transition.
 
+The [Classic ACL dispatcher](bluetooth/classic_acl.c) routes by local
+CID. [Tests](tests/diff_classic_acl.py) submit complete ACL frames, check
+SDP transactions and compare both HID channels. In mode 19 the next
+Main exchange returns the Xbox rumble percentages scaled to 0–255. In
+mode 18 a Switch MCU request retains the entire ACL header in the mailbox.
+
 The Classic [service database](bluetooth/services.c) describes the HID
 and PnP records in modes 18 and 19. The [SDP tests](tests/diff_sdp.py)
 reassemble 64-byte fragments, parse the data elements and verify both
