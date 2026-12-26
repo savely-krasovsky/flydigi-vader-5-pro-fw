@@ -37,5 +37,6 @@ int worker_register(Worker *worker, const char *name, WorkerHandler run, WorkerG
 int worker_remove(Worker *worker);
 int worker_wake(Worker *worker);
 void workers_run(WorkerGroup *group);
+void workers_dispatch(WorkerGroup *group);
 
 #endif

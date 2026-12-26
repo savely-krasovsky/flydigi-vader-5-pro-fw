@@ -423,8 +423,12 @@ starting alignments, including the guards and the free block headers.
 initialization through the first mailbox wait. It compares the HCI and LE
 workers, Classic and LE packet pools, voice bank offsets, timer reset and
 power registration. It also delivers IRQ 28 using the installed vector.
-The test starts after analog radio calibration and verifies only the
-vector for IRQ 27, whose receive handler remains an import.
+This test verifies only the vector for IRQ 27, whose receive handler
+remains an import. A second test enters the [controller task](bluetooth/controller_task.c)
+before radio calibration, then [delivers queued messages](tests/diff_controller_task.py)
+to acknowledge startup, run both workers and start and stop LE advertising.
+The two update requests reach the same empty board callback. Three Classic
+message handlers remain imports and are outside this exercise.
 
 BR/EDR uses [separate pools](bluetooth/bulk.c) for transmission (3 KiB)
 and reception (12 KiB). The link manager also takes memory from the

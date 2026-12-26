@@ -15,6 +15,12 @@ enum {
     BOOT_SERVICE = 2
 };
 
+/* Both update requests reach the same empty board callback in 3.6.0.5. */
+void mode_update(UpdateMode mode)
+{
+    (void)mode;
+}
+
 void mode_pair(void)
 {
     if (controller.disconnect_pending) {
