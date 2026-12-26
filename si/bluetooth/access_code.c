@@ -3,7 +3,6 @@
 #include "bluetooth/exchange.h"
 #include "driver/br23.h"
 #include "system/fault.h"
-#include <string.h>
 
 /* BR/EDR access code. Append the six-bit Barker sequence to the LAP,
  * apply the PN sequence and calculate the 34 parity bits of the sync word. */
@@ -33,18 +32,25 @@ void radio_fhs(const uint8_t address[6], uint32_t device_class, uint8_t lt_addre
 {
     uint8_t parity[5];
     radio_access_parity(parity, address);
-    memcpy(packet, parity, 4);
+    packet[0] = parity[0];
+    packet[1] = parity[1];
+    packet[2] = parity[2];
+    packet[3] = parity[3];
     packet[4] = (parity[4] & 3) | address[0] << 2;
     packet[5] = address[0] >> 6 | address[1] << 2;
     packet[6] = address[1] >> 6 | address[2] << 2;
     packet[7] = address[2] >> 6 | classic_device.response.enabled << 2 |
                 classic_device.response.repetition << 4 | 0x80;
-    memcpy(packet + 8, address + 3, 3);
+    packet[8] = address[3];
+    packet[9] = address[4];
+    packet[10] = address[5];
     packet[11] = device_class;
     packet[12] = device_class >> 8;
     packet[13] = device_class >> 16;
     packet[14] = lt_address & 7;
-    packet[15] = packet[16] = packet[17] = 0;
+    packet[15] = 0;
+    packet[16] = 0;
+    packet[17] = 0;
 }
 
 /* The exchange port takes little-endian halfwords even when the host

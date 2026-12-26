@@ -35,6 +35,7 @@ def compare(elf, app):
                 "34-bit parity")
         lap = (int.from_bytes(packet[4:8], "little") >> 2) & 0xffffff
         require(lap == int.from_bytes(address[:3], "little"), "FHS LAP")
+        require(packet[7] >> 2 == (0x20 | (i % 3) << 2 | (i & 1)), "FHS scan fields")
         require(packet[8:11] == address[3:] and packet[11:14] == device_class.to_bytes(4, "little")[:3],
                 "FHS address and class")
         require(packet[14:] == bytes([i & 7, 0, 0, 0, 0x55, 0x55]), "FHS clock and bounds")
