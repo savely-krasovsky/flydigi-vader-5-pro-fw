@@ -84,9 +84,18 @@ def compare_off(elf, app):
     pair = UsbPair(elf, app)
     rng = random.Random(0x1E03CFE)
     for pin in (0, 1, 2, 255):
-        for setting in (0, 1):
+        for prior, setting in itertools.product((0, 0x55, 0xAA, 0xFF), (0, 1)):
+            for device in pair.both:
+                device.p33.regs.update({0x809B: prior, 0x809C: prior})
+                device.p33.accesses.clear()
             pair.call("rtc_pullup", 0x1E02B62, pin, setting)
             pair.call("rtc_digital", 0x1E02B30, pin, setting)
+            require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "RTC access order")
+            mask = 1 << pin if pin < 2 else 0
+            expected = prior | mask if setting else prior & ~mask
+            for reg in (0x809B, 0x809C):
+                require(pair.factory.p33.regs[reg] == expected, "RTC trigger pin mask")
+            require(bool(pair.factory.p33.accesses) == (pin < 2), "RTC transactions")
         pair.call("rtc_pulldown_disable", 0x1E02B94, pin)
         pair.call("rtc_input", 0x1E02BB8, pin)
     for _ in range(32):

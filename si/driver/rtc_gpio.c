@@ -6,8 +6,12 @@ static void update(uint16_t reg, unsigned pin, bool enable)
     if (pin > 1)
         return;
     uint8_t value = p33_read(reg);
-    uint8_t mask = 1u << pin;
-    p33_write(reg, enable ? value | mask : value & ~mask);
+    unsigned mask = 1u << pin;
+    if (enable)
+        value |= mask;
+    else
+        value &= ~mask;
+    p33_write(reg, value);
 }
 
 void rtc_digital(unsigned pin, bool enable)
