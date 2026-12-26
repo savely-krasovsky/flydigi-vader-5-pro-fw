@@ -9,14 +9,7 @@
 /* The low nibble of Main's transport icon is independent of SELECT. */
 enum { ICON_BLUETOOTH = 1, ICON_SWITCH = 3, ICON_FLASHPLAY = 4 };
 enum { SEARCHING, CONNECTED, UNPAIRED, LAST_LINK };
-enum {
-    DISPLAY_OFF,
-    DISPLAY_TRANSITION,
-    DISPLAY_PROFILE,
-    DISPLAY_IDLE,
-    DISPLAY_DOCK,
-    DISPLAY_CALIBRATION
-};
+
 enum { DRAGON_BALL_Z_MODEL = 144, ELYSIA_MODEL = 145 };
 
 static void play_once(bool charged)

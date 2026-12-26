@@ -7,7 +7,7 @@
 
 typedef void (*InterruptHandler)(void);
 
-enum { IRQ_PORT = 13, IRQ_SPI1 = 15 };
+enum { IRQ_PORT = 13, IRQ_SPI1 = 15, IRQ_SPI2 = 44 };
 void interrupt_register(unsigned source, unsigned priority, InterruptHandler handler);
 void interrupt_lock(void);
 void interrupt_unlock(void);
