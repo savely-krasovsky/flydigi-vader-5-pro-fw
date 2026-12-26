@@ -5,7 +5,7 @@ import random
 
 from diff_kernel import KernelPair
 from machine import require
-from memory import BASE, PAGE, POOL_WINDOWS, TABLE, Memory
+from memory import BASE, PAGE, POOL_WINDOWS, TABLE, VALID, Memory
 
 
 class MemoryPair(KernelPair):
@@ -117,6 +117,16 @@ def compare_heap(elf, app):
             for index in order:
                 pair.call("free", 0x1E2E340, addresses[index])
             require(pair.factory.read(0x4FC0, "I") == (0x20FF8,), "Lost free space at page seam")
+    # Four page-aligned blocks occupy seven pages followed by a free header.
+    # A hole retains its own header until its left neighbour absorbs it.
+    addresses = [pair.call("malloc", 0x1E2E53E, pages * PAGE - 8, result=True)
+                 for pages in (1, 3, 2, 1)]
+    require(addresses == [BASE + (480 + i) * PAGE + 4 for i in (0, 1, 4, 6)], "Heap page starts")
+    for index, live in ((1, (0, 1, 4, 5, 6, 7)), (2, (0, 1, 6, 7)), (0, (0, 6, 7)), (3, (0,))):
+        pair.call("free", 0x1E2E340, addresses[index])
+        entries = pair.factory.read(TABLE + 2 * 480, "8H")
+        require(tuple(i for i, entry in enumerate(entries) if entry & VALID) == live,
+                "Heap coalescing and mapped headers")
     for _ in range(512):
         if blocks and (len(blocks) > 24 or rng.randrange(2)):
             address = blocks.pop(rng.randrange(len(blocks)))
