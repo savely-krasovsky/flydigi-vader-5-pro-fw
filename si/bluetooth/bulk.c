@@ -115,11 +115,7 @@ void transmit_release(TransmitPacket *packet)
     trace_caller();
     buffer_check(packet);
     interrupt_lock();
-    ListHead *link = &packet->queue;
-    link->next->previous = link->previous;
-    link->previous->next = link->next;
-    link->next = link;
-    link->previous = link;
+    list_unlink(&packet->queue);
     interrupt_unlock();
     buffer_release(packet);
     semaphore_post(&bulk.tx_ready);

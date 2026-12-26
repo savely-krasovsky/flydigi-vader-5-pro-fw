@@ -48,11 +48,11 @@ int radio_voice_yield(RadioLink *link);
 void radio_voice_retry(void *context);
 void radio_voice_trim(void);
 unsigned radio_voice_space(unsigned index, unsigned size);
-unsigned radio_voice_type(unsigned type);
+uint8_t radio_voice_type(uint8_t type);
 unsigned radio_voice_delay(RadioLink *link);
 void radio_voice_anchor(void *context);
 void radio_voice_tick(void *context);
-void radio_voice_open(RadioLink *link, EscoParameters *parameters, uint8_t type);
+void radio_voice_open(RadioLink *link, EscoParameters *parameters, unsigned type);
 void radio_voice_close(RadioLink *link);
 
 #endif

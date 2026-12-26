@@ -69,6 +69,18 @@ def compare_bulk(elf, app):
         for size in (0, 1, 10, 28, 272, 4096, 16384):
             data = pair.call(kind+"_malloc", alloc, size, result=True, budget=20000)
             pair.call(kind+"_free", release, data)
+    # Releasing a queued packet must repair both neighbouring links.
+    head = 0x18000
+    packets = [pair.call("transmit_alloc", 0x1E1CB4C, 64, result=True) for _ in range(3)]
+    for packet in packets:
+        pair.call("radio_queue_add", 0x1E0EBDA, packet+12, head)
+    first, middle, last = packets
+    pair.call("transmit_release", 0x1E1CC3C, middle)
+    require(pair.factory.read(first+12, "II") == (last+12, head), "Next TX packet")
+    require(pair.factory.read(last+12, "II") == (head, first+12), "Previous TX packet")
+    pair.call("transmit_release", 0x1E1CC3C, first)
+    pair.call("transmit_release", 0x1E1CC3C, last)
+    require(pair.factory.read(head, "II") == (head, head), "Empty TX queue")
     for _ in range(12):
         tx = [pair.call("transmit_alloc", 0x1E1CB4C, length, result=True)
               for length in (0, 17, 33, 200, 380, 1024)]

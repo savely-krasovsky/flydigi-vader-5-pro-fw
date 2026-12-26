@@ -4,7 +4,6 @@
 #include "bluetooth/exchange.h"
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/voice.h"
-#include "bluetooth/voice_dma.h"
 #include "driver/br23.h"
 #include <string.h>
 
@@ -15,23 +14,6 @@ static void voice_setup(VoicePort *port)
     port->interval = 8;
     port->control &= ~(1u << 16);
     port->timing = 0x8015;
-}
-
-static uint32_t voice_banks(void)
-{
-    /* Both banks initially point to the same idle audio buffer. Each
-     * descriptor is relative to the hardware exchange base. */
-    return voice_dma_pair(classic_exchange.voice, classic_exchange.voice);
-}
-
-void radio_voice_buffers(void)
-{
-    BT_VOICE[0].format = 0x14050770;
-    BT_VOICE[1].format = 0x14050770;
-    BT_VOICE[1].rx = voice_banks();
-    BT_VOICE[1].tx = voice_banks();
-    BT_VOICE[0].rx = voice_banks();
-    BT_VOICE[0].tx = voice_banks();
 }
 
 void classic_radio_start(void)
