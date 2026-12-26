@@ -22,6 +22,7 @@ MEMCPY = 0x1127A8
 MEMCMP = 0x1127B0
 MEMSET = 0x1127B4
 STRCMP = 0x1127B8
+STRLEN = 0x1127C0
 
 
 def require(condition, message):
@@ -80,6 +81,7 @@ class Machine:
         self.hook(MEMCMP, self.compare)
         self.hook(MEMSET, self.fill)
         self.hook(STRCMP, self.strcmp)
+        self.hook(STRLEN, self.strlen)
 
     def hook(self, address, callback):
         self.hooks[address] = callback
@@ -115,6 +117,12 @@ class Machine:
             return 0
         a, b = self.load(left, size), self.load(right, size)
         return next((x - y for x, y in zip(a, b) if x != y), 0)
+
+    def strlen(self, address, *_):
+        for n in range(1024):
+            if not self.load(address+n, 1)[0]:
+                return n
+        raise AssertionError("Unterminated string at strlen")
 
     def strcmp(self, left, right, *_):
         for i in range(256):

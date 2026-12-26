@@ -1,4 +1,5 @@
 #include "bluetooth/lmp.h"
+#include "bluetooth/commands.h"
 #include "bluetooth/format.h"
 #include "system/fault.h"
 #include "system/task.h"
@@ -18,8 +19,6 @@ enum { DETACH = 7, SETUP_COMPLETE = 49 };
 enum { SETUP_SENT = 1 << 2, DETACH_SENT = 1 << 3 };
 
 static LmpConnection connections[BR_EDR_LINKS];
-static const char opcode_only[] = "1";
-static const char opcode_reason[] = "11";
 
 /* Prefix letters describe actions at the radio boundary. Remaining
  * fields describe the payload using the controller's HCI encoder. */

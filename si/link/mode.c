@@ -3,7 +3,8 @@
 #include "driver/p33.h"
 #include "reconstruction/ram.h"
 #include "storage/records.h"
-#include "system/services.h"
+#include "bluetooth/hci.h"
+#include "system/message.h"
 #include "system/task_config.h"
 
 enum {
