@@ -10,6 +10,8 @@ SECTIONS
     .data.high_timers 0x2970 : { *(.data.high_timers) }
     .data.board 0x299c : { *(.data.board) }
     .data.patterns 0x2db9 : { *(.data.patterns) }
+    . = 0x40;
+    INCLUDE reconstruction/ramcode.ld
     INCLUDE reconstruction/ram.ld
     .text 0x1e40000 : { *(.text .text.*) }
     .rodata : { *(.rodata .rodata.*) }

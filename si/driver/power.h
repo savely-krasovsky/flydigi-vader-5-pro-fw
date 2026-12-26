@@ -36,7 +36,7 @@ typedef struct {
     uint32_t client_duration;
     ListHead system;
     uint32_t duration;
-    uint8_t before_overhead[4];
+    uint8_t mode, before_overhead[3];
     uint32_t overhead;
     uint32_t preparation;
     uint32_t minimum;
@@ -44,7 +44,12 @@ typedef struct {
     uint8_t suspended, reset_on_wake;
     uint8_t before_flags[2];
     uint8_t flags;
-    uint8_t before_saved[19];
+    uint8_t before_delay[8];
+    uint8_t delay_scale;
+    uint8_t before_source[2];
+    uint8_t source, active_source;
+    uint8_t before_shunt[2];
+    uint8_t shunt, weak_level, before_saved[2];
     SavedPeripherals saved;
     uint8_t before_rate[112];
     uint32_t frequency;
@@ -57,6 +62,9 @@ typedef struct {
 _Static_assert(offsetof(PowerState, system) == 12 && offsetof(PowerState, suspended) == 44 &&
                    offsetof(PowerState, flags) == 48,
                "power state");
+_Static_assert(offsetof(PowerState, delay_scale) == 57 && offsetof(PowerState, source) == 60 &&
+                   offsetof(PowerState, weak_level) == 65,
+               "sleep supplies");
 _Static_assert(offsetof(PowerState, saved) == 68, "power backup");
 _Static_assert(offsetof(PowerState, frequency) == 328 &&
                    offsetof(PowerState, stabilization) == 348 &&
