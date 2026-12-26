@@ -57,6 +57,11 @@ struct PairingState {
 };
 
 _Static_assert(sizeof(struct PairingState) == 208 &&
+                   offsetof(struct PairingState, shared_key) == 84 &&
+                   offsetof(struct PairingState, remote_key) == 112 &&
+                   offsetof(struct PairingState, major_type) == 192 &&
+                   offsetof(struct PairingState, protocol) == 196 &&
+                   offsetof(struct PairingState, passkey) == 200 &&
                    offsetof(struct PairingState, workspace) == 204,
                "Pairing workspace");
 
