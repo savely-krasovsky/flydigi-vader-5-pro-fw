@@ -51,6 +51,13 @@ static void release_pin(void)
     GPIO_A->digital |= PULSE_PIN;
 }
 
+/* The companion receives Home over SPI. Its local active-low key
+ * callback always returns the released level on this board. */
+bool board_home_released(void)
+{
+    return true;
+}
+
 void board_io_start(void)
 {
     records_load_model();

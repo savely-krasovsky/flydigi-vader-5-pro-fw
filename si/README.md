@@ -485,6 +485,15 @@ clock offset `e433`. Mode 19 uses `3318`. All other modes use `3306`.
 The ARM test sends a pairing request while a connection is pending and
 checks the HCI Disconnect command before the nonvolatile write and reset.
 
+The [Bluetooth main task](link/bluetooth.c) consumes the one-shot mode
+record, schedules pairing or reconnection, and switches between cable,
+Classic and Flashplay operation. [Mailbox tests](tests/diff_bt_main.py)
+compare delays, records, outgoing HCI commands and input reports. In the
+Flashplay shutdown path the factory passes the address of a local handle
+to Disconnect. The encoder emits the low 16 bits of that address. Tests
+check that the address points to the handle on each task's own stack.
+The two bytes differ when the stack frames differ.
+
 The [host task](bluetooth/host.c) shares its H4 event queue with the
 controller. The [startup sequence](bluetooth/host_init.c) normally sends
 one command and waits for an event. Advertising parameters and data go out

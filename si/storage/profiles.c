@@ -53,6 +53,15 @@ static ClassicPeer *mode_peer(uint8_t mode, uint8_t alternate)
     }
 }
 
+void profiles_select_peer(void)
+{
+    ClassicPeer *peer = mode_peer(controller.mode, controller.alternate_peer);
+    if (peer)
+        select_peer(peer);
+    if (controller.mode == MODE_FIXED_CLOCK && !controller.alternate_peer)
+        controller.peer_option = 0;
+}
+
 static void restore_mode(Profile profile)
 {
     if (profile.signature != MODE_SIGNATURE)
@@ -64,13 +73,9 @@ static void restore_mode(Profile profile)
 
     /* Unknown modes keep the last peer even though the mode falls back
      * to Switch. An invalid signature selects the Switch peer instead. */
-    ClassicPeer *peer = mode_peer(profile.mode, profile.alternate);
-    if (peer)
-        select_peer(peer);
+    profiles_select_peer();
     switch (profile.mode) {
         case MODE_FIXED_CLOCK:
-            if (!profile.alternate)
-                controller.peer_option = 0;
             controller.profile_mask = profile.alternate ? 15 : 1;
             break;
         case MODE_SWITCH:

@@ -1,4 +1,5 @@
 #include "link/mode.h"
+#include "link/bluetooth.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "reconstruction/ram.h"
@@ -7,18 +8,17 @@
 #include "system/message.h"
 #include "system/task_config.h"
 
-enum {
-    REQUEST_FLASHPLAY = 1,
-    REQUEST_WIRELESS = 17,
-    EVENT_FLASHPLAY = 0x400004,
-    EVENT_WIRELESS = 0x400007,
-    BOOT_SERVICE = 2
-};
+enum { BOOT_SERVICE = 2 };
 
 /* Both update requests reach the same empty board callback in 3.6.0.5. */
 void mode_update(UpdateMode mode)
 {
     (void)mode;
+}
+
+void mode_reset(void)
+{
+    p33_reset();
 }
 
 void mode_pair(void)
@@ -41,10 +41,10 @@ static void select_wireless(Group group, PendingMode pending)
         controller.mode = MODE_FLASHPLAY;
         controller.flashplay.pair = 1;
         controller.flashplay.connect = 1;
-        controller.mode_request = REQUEST_FLASHPLAY;
+        controller.mode_request = INCOMING_CONNECTION;
         controller.service_requested = 1;
         controller.pending_mode = PENDING_PAIR;
-        task_post(bt_main_name, EVENT_FLASHPLAY, 0, NULL);
+        task_post(bt_main_name, BT_PAIR, 0, NULL);
         return;
     }
 
@@ -54,10 +54,10 @@ static void select_wireless(Group group, PendingMode pending)
         mode_pair();
     else {
         controller.mode_flags |= CONNECT_REQUEST;
-        controller.mode_request = REQUEST_WIRELESS;
+        controller.mode_request = OUTGOING_CONNECTION;
         controller.service_requested = 1;
         controller.pending_mode = PENDING_CONNECT;
-        task_post(bt_main_name, EVENT_WIRELESS, 0, NULL);
+        task_post(bt_main_name, BT_CONNECT, 0, NULL);
     }
 }
 
