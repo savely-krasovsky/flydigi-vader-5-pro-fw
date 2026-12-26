@@ -71,24 +71,25 @@ static void prepare(unsigned port, unsigned classes)
     }
     if (classes & USB_HID)
         usb_set_part(port, slot, hid_configure);
-    memset(controller.usb_rx, 0, sizeof controller.usb_rx);
-    memset(controller.usb_tx_done, 0, sizeof controller.usb_tx_done);
+    unsigned first = port * (USB_ENDPOINTS + 1);
+    memset(controller.usb_rx + first, 0, sizeof controller.usb_rx);
+    memset(controller.usb_tx_done + first, 0, sizeof controller.usb_tx_done);
 
-    UsbAllocation *allocation = controller.usb_memory[port];
-    if (!allocation) {
-        allocation = heap_zero(sizeof *allocation);
-        controller.usb_memory[port] = allocation;
-        if (!allocation)
+    if (!controller.usb_memory[port]) {
+        controller.usb_memory[port] = heap_zero(sizeof(UsbAllocation));
+        if (!controller.usb_memory[port])
             return;
     }
-    controller.endpoints[port] = &allocation->endpoints;
-    memset(&allocation->endpoints, 0, sizeof allocation->endpoints);
-    UsbWorkspace *usb = &allocation->workspace;
-    controller.usb = usb;
-    memset(usb, 0, sizeof *usb);
-    usb->device.buffer = usb->data;
-    usb->device.state = USB_DEFAULT;
-    usb_configuration(port, usb->data);
+
+    /* Each stage publishes its buffer before clearing it. Resume from
+     * the current allocation and EP0 workspace after the ROM calls. */
+    controller.endpoints[port] = &controller.usb_memory[port]->endpoints;
+    memset(controller.endpoints[port], 0, sizeof *controller.endpoints[port]);
+    controller.usb = &controller.usb_memory[port]->workspace;
+    memset(controller.usb, 0, sizeof *controller.usb);
+    controller.usb->device.buffer = controller.usb->data;
+    controller.usb->device.state = USB_DEFAULT;
+    usb_configuration(port, controller.usb->data);
 }
 
 void usb_mode(unsigned port, unsigned classes)
