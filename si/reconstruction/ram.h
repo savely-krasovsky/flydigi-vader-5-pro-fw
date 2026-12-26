@@ -42,7 +42,9 @@ typedef struct {
     uint8_t vd13_level;
     uint8_t before_vm;
     volatile uint8_t vm_busy;
-    uint8_t before_mode[11];
+    uint8_t before_handle[7];
+    uint8_t connection_handle;
+    uint8_t before_mode[3];
     uint8_t mode;
     uint8_t before_request[4];
     uint8_t mode_request;
@@ -116,7 +118,9 @@ typedef struct {
     uint8_t rc_source;
     uint8_t before_history[33];
     MotionHistory history;
-    uint8_t before_serial[68];
+    uint8_t before_peer[12];
+    uint8_t peer_address[6];
+    uint8_t before_serial[50];
     uint8_t serial[SERIAL_SIZE];
     SwitchColors colors;
     uint8_t before_config[48];
@@ -157,9 +161,17 @@ typedef struct {
     VmState vm;
 } Controller;
 
-enum { USB_HOST = 1u << 7, PEER_LINKED = 1u << 13, CONNECT_REQUEST = 1u << 16 };
+enum {
+    USB_HOST = 1u << 7,
+    PEER_LINKED = 1u << 13,
+    CONNECT_REQUEST = 1u << 16,
+    PEER_CONNECTING = 1u << 20
+};
 typedef enum { MODE_SWITCH = 18, MODE_BLUETOOTH, MODE_FLASHPLAY } ControllerMode;
 
+_Static_assert(offsetof(Controller, connection_handle) == 88 &&
+                   offsetof(Controller, peer_address) == 626,
+               "HCI peer");
 _Static_assert(sizeof(Controller) == 5368 && offsetof(Controller, mode) == 92, "controller");
 _Static_assert(offsetof(Controller, lt) == 12 && offsetof(Controller, rt) == 13 &&
                    offsetof(Controller, buttons) == 288 && offsetof(Controller, wake_delay) == 152,

@@ -180,6 +180,11 @@ enable checks. An action can take effect with no reply.
 | `32` | Transport, link, enable, battery and display mode | `01` for enable 0 or 1, otherwise no reply |
 | `33` | Colour chunk | Accepted index or `FF` |
 
+When pairing requires closing a current Bluetooth link, SI issues
+[HCI Disconnect](../si/bluetooth/hci.c) before saving record 121. The
+command bytes are `06 04 03 hh 00 13`, with `hh` from the one-byte
+connection handle. SI requests a one-tick delay after issuing the command.
+
 SI also prepares a `24` report on a read without a request. It samples
 active-low pins in sequence. PA8 low gives power code 1, otherwise PA9 low
 gives 2. Both high give 0. SI takes the motor levels from its controller

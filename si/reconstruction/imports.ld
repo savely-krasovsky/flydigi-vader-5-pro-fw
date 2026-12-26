@@ -3,6 +3,7 @@ memcpy = 0x1127a8;
 memcmp = 0x1127b0;
 memset = 0x1127b4;
 strcmp = 0x1127b8;
+strlen = 0x1127c0;
 nvram_set_boot_state = 0x1127f0;
 rom_sfc_suspend = 0x1127d4;
 rom_sfc_resume = 0x1127d8;
@@ -13,7 +14,6 @@ next_mode = 0x6d38;
 controller = 0x7310;
 
 /* Unrecovered services. The test runner must account for each call. */
-bluetooth_disconnect = 0x1e01d38;
 event_post = 0x1e2a1f8;
 file_open = 0x1e2b43a;
 file_attributes = 0x1e2b51a;
