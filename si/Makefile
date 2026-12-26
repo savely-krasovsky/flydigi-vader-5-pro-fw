@@ -28,7 +28,7 @@ CFLAGS := -target pi32v2 -mcpu=r3 -Oz -std=c11 -ffreestanding -fno-common -fdata
 DIRS := base bluetooth driver feedback input lighting link reconstruction storage switch system usb
 SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
 HEADERS := $(sort $(wildcard $(addsuffix /*.h,$(DIRS))))
-OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(SOURCES)) $(OUT)/system/switch.o
+OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(SDK_REPLACED),$(SOURCES))) $(OUT)/system/switch.o
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
 MODULES := lighting/animation storage/vm_write usb/controller

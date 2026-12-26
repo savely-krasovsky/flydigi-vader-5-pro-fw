@@ -84,3 +84,44 @@ def compare_classic(elf, app):
         size = pair.call("buffer_largest", 0x1E2AF84, pool, result=True)
         require(size == 12216, "Leaked controller buffer")
     return pair.results()
+
+
+def compare_format(elf, app):
+    import random
+    from machine import require
+
+    descriptor, args, source, output = DATA, DATA + 64, DATA + 512, DATA + 1537
+    pair = KernelPair(elf, app, ((DATA, 3072),))
+    rng = random.Random(0x1E0E71E)
+    pair.call("packet_size", 0x1E0E63E, 0, args, result=True)
+    for fmt, words in (
+            ("", ()), ("?1!H", (0xFF, 0x12345)), ("1A1", (1, source, 3)),
+            ("1Hc05", (3, 0xBEEF, source)), ("12A", (1, 2, source)),
+            ("1C248", (0, source)), ("1b03", (1, 2, 3, 4)),
+            ("Lb00B", (21, source)), ("lB2LB", (6, source, 5, 8, source+32))):
+        for machine in pair.both:
+            machine.store(descriptor, fmt.encode() + b"\0")
+            machine.store(source, bytes(range(256)))
+            if words:
+                machine.write(args, "I" * len(words), *words)
+        predicted = pair.call("packet_size", 0x1E0E63E, descriptor, args, result=True)
+        written = pair.call("packet_encode", 0x1E0E71E, output, descriptor, args, result=True)
+        if "b" not in fmt:
+            require(written == predicted, fmt)
+
+    for n in (0, 1, 2, 6, 8, 12, 16, 23, 31, 64, 99, 127, 248, 255, 256, 999):
+        fields = [("C%03d" % n, [source]), ("LB", [n, source]), ("lB", [n, source])]
+        if n < 100:
+            fields += [("b%02d" % n, [rng.getrandbits(32) for _ in range(n)]),
+                       ("c%02d" % n, [source])]
+        for token, words in fields:
+            words.extend(rng.getrandbits(32) for _ in range(5))
+            initial = rng.randbytes(3072)
+            for machine in pair.both:
+                machine.store(DATA, initial)
+                machine.store(descriptor, (token + "1234H").encode() + b"\0")
+                machine.write(args, "I" * len(words), *words)
+            size = pair.call("packet_size", 0x1E0E63E, descriptor, args, result=True)
+            written = pair.call("packet_encode", 0x1E0E71E, output, descriptor, args, result=True)
+            require(written == size == n + 12 + (token == "lB"), token)
+    return pair.results()

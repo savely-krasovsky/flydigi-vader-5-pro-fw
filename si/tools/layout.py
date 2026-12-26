@@ -63,7 +63,11 @@ def source_ranges(path=LAYOUT, sdk=False):
 def ranges(sdk=False):
     entries = list(source_ranges())
     if sdk:
-        entries.extend(source_ranges(Path("reconstruction/sdk.map"), True))
+        # A vendor entry may replace a whole C implementation in this
+        # profile. Reject partial overlaps and never count both bodies.
+        vendor = list(source_ranges(Path("reconstruction/sdk.map"), True))
+        replaced = {(row.start, row.end) for row in vendor}
+        entries = [r for r in entries if (r.start, r.end) not in replaced] + vendor
     previous = 0
     for entry in sorted(entries, key=lambda item: item.start):
         if entry.start < previous:
