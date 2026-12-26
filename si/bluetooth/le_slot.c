@@ -3,9 +3,8 @@
 #include "bluetooth/le_queue.h"
 #include "bluetooth/le_timing.h"
 #include "bluetooth/radio_config.h"
-#include "driver/sleep_timer.h"
+#include "bluetooth/radio_sleep.h"
 #include "system/heap.h"
-#include "system/interrupt.h"
 #include <string.h>
 
 uint8_t le_active_slots;
@@ -73,18 +72,11 @@ LeSlot *le_slot_open(void)
     return slot;
 }
 
-void le_rearm_sleep(void)
-{
-    critical_enter();
-    sleep_timer_rearm();
-    interrupt_unlock();
-}
-
 void le_cancel_power(LeSlot *slot)
 {
     ListHead *request = slot->power_control;
     if (request) {
-        le_rearm_sleep();
+        radio_rearm_sleep();
         request->next->previous = request->previous;
         request->previous->next = request->next;
         free(request);

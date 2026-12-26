@@ -11,12 +11,16 @@ SLOTS = EXCHANGE + 16
 RADIOS = SLOTS + 56
 PAYLOAD = 0x12000
 PORT = 0x1C801C
+PHASE = 0x1CFC6C - PORT
+WAKE = PHASE + 4
+POWER = 0x11520
 
 
 class LePort(Stacks):
     def __init__(self, **options):
         super().__init__(**options)
-        self.regs.update(dict.fromkeys((-28, 0, 4, 8, 12, 16, 20, 24, 28, 44, 48, 52), 0))
+        self.regs.update(dict.fromkeys((-28, 0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40,
+                                      44, 48, 52, PHASE, WAKE), 0))
         self.anchors = {}
         self.accesses = []
         self.busy = 0
@@ -29,7 +33,7 @@ class LePort(Stacks):
 
     def mmio(self, address, width, write, value):
         reg = address - PORT
-        if reg != -28 and not 0 <= reg <= 52:
+        if reg not in (-28, PHASE, WAKE) and not 0 <= reg <= 52:
             return super().mmio(address, width, write, value)
         require(reg in self.regs and width == 4, f"LE access {address:#x}")
         if write:
@@ -626,11 +630,12 @@ def compare_timing(elf, app):
 
 
 def slot_pair(elf, app):
-    windows = (*DMA, *POOL_WINDOWS, (0x11320, 4), (0x493C, 1028), (0x4FB8, 12),
+    windows = (*DMA, *POOL_WINDOWS, (POWER, 372), (0x11320, 4), (0x493C, 1028), (0x4FB8, 12),
                (0x117A8, 8), (0x28000, 0x3F00), (0x2CC00, 0x3380))
     pair = LePair(elf, app, windows, LePort)
     for cpu in pair.both:
         cpu.start_stacks()
+        cpu.write(POWER, "II", POWER, POWER)
     start_dma(pair)
     return pair
 
@@ -727,4 +732,33 @@ def compare_control(elf, app):
             cpu.anchors[index, 14] = 0
             cpu.regs[44] = 101
         pair.call("le_schedule_wrap", 0x1E19890, 2045, 424, slot, PAYLOAD)
+    return pair.results()
+
+
+def compare_sleep_clock(elf, app):
+    pair = slot_pair(elf, app)
+    rc = 0x7310 + 540
+    for source, enabled in ((0, 0), (1, 1), (0, 1)):
+        for hz, shift in ((32000, 0), (31250, 1), (32768, 3)):
+            nominal = (32 << shift) * 480000000 // hz
+            for error in (-481, 0, 239, 480):
+                for usec in (0, 624, 625, 12499, 12500, 12501, 62500, 500000, 0xFFFFFFFE):
+                    phase = (usec + error) & 0x7FF
+                    for cpu in pair.both:
+                        cpu.write(POWER+60, "B", source)
+                        cpu.write(rc, "B3xB7xII", enabled, shift, nominal+error, hz)
+                        cpu.regs[PHASE] = phase
+                    elapsed = pair.call("radio_elapsed", 0x1E1694C, usec, result=True)
+                    if source or not enabled:
+                        require(elapsed == (usec + phase//12) & 0xFFFFFFFF, "Untrimmed phase")
+    for i in range(2):
+        slot = pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+        client = pair.call("radio_power_register", 0x1E0EB1E, slot, PAYLOAD, result=True)
+        require(pair.factory.read(client+8, "II") == (slot, PAYLOAD), "Sleep client binding")
+        require(pair.factory.read(POWER+4, "I") == (client,), "Client order")
+        for cpu in pair.both:
+            cpu.write(slot+20, "I", client)
+    for slot in (SLOTS, SLOTS+28):
+        pair.call("le_slot_close", 0x1E19FE8, slot, budget=20000)
+    require(pair.factory.read(POWER, "II") == (POWER, POWER), "Power list after slot close")
     return pair.results()

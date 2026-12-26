@@ -1,5 +1,4 @@
 #include "system/sleep.h"
-#include "driver/p33.h"
 #include "driver/power.h"
 #include "reconstruction/ram.h"
 #include "system/heap.h"
@@ -70,7 +69,7 @@ void sleep_register(void)
         client->context = NULL;
         list_add_tail(&client->link, &power.system);
     } else {
-        p33_reset();
+        power_reset();
     }
     tick_client = client;
 }

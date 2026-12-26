@@ -45,4 +45,5 @@ def compare(elf, app):
             for shift in range(9 - width):
                 pair.call("p33_update", 0x170, addr, shift, width, 0xB3)
         pair.call("p33_reset", 0x198)
+        pair.call("power_reset", 0x1E0AE3A)
     return pair.results()
