@@ -121,3 +121,24 @@ void track_start_axis(uint8_t source)
     track->direction = 0;
     controller.mapping.cooldown[axis] = 3;
 }
+
+static bool clamp_coordinate(uint16_t *value)
+{
+    enum { LAST = 8188 };
+    int16_t position = *value;
+    if (position <= 0)
+        *value = 0;
+    else if (position >= LAST)
+        *value = LAST;
+    else
+        return false;
+    return true;
+}
+
+bool track_clamp(unsigned index)
+{
+    MotionTrack *track = &controller.tracks[index];
+    bool x = clamp_coordinate(&track->x);
+    bool y = clamp_coordinate(&track->y);
+    return x || y;
+}
