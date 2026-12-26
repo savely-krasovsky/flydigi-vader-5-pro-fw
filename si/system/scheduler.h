@@ -1,6 +1,7 @@
 #ifndef SI_SCHEDULER_H
 #define SI_SCHEDULER_H
 
+#include "system/context.h"
 #include "system/task.h"
 #include <stdbool.h>
 
@@ -27,7 +28,8 @@ typedef struct {
     TaskList *volatile delayed, *volatile after_wrap;
 } TaskLists;
 
-_Static_assert(sizeof(Scheduler) == 52 && offsetof(Scheduler, running) == 4 &&
+_Static_assert(sizeof(Scheduler) == 52 &&
+                   offsetof(Scheduler, running) == SCHEDULER_RUNNING_OFFSET &&
                    offsetof(Scheduler, selected) == 48,
                "context switch");
 _Static_assert(offsetof(Scheduler, ready_mask) == 16 && offsetof(Scheduler, ticks) == 32,
