@@ -61,7 +61,7 @@ $(OUT)/%.o: %.c Makefile
 
 $(OUT)/%.o: %.S Makefile
 	@mkdir -p $(@D)
-	$(PI32_CLANG) -target pi32v2 -mcpu=r3 -c $< -o $@
+	$(PI32_CLANG) -target pi32v2 -mcpu=r3 -MMD -MP -c $< -o $@
 
 -include $(OBJECTS:.o=.d)
 

@@ -23,6 +23,7 @@ struct Task {
     uint8_t allocation, delay_aborted;
 };
 
+_Static_assert(offsetof(Task, stack_pointer) == 0, "context switch stack");
 _Static_assert(sizeof(Task) == 92 && offsetof(Task, name) == 8, "task header");
 _Static_assert(offsetof(Task, state) == 20 && offsetof(Task, event) == 40, "task lists");
 _Static_assert(offsetof(Task, priority) == 60 && offsetof(Task, stack) == 64, "task scheduling");
