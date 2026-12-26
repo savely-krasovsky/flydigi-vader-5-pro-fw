@@ -592,6 +592,7 @@
 0x1e1088e   0x1e10914   .text.sdp_header                      open
 0x1e10914   0x1e10b20   .text.sdp_attributes                  open
 0x1e10b20   0x1e10b7e   .text.hid_handshake                   exact
+0x1e10b7e   0x1e1311c   .text.host_acl                        open
 0x1e1311c   0x1e139fc   .text.host_task                       open
 0x1e139fc   0x1e13c56   .runtime.text.libc                    exact
 0x1e13c56   0x1e1437a   .runtime.text.compiler_rt             exact

@@ -283,6 +283,14 @@ static HciHost *new_host(void)
     }
 }
 
+void host_acl(uint8_t *packet, uint16_t length)
+{
+    if (packet[0] == controller.connection_handle)
+        classic_acl(packet, length);
+    else
+        le_acl(packet, length);
+}
+
 void host_task(void)
 {
     Message message;

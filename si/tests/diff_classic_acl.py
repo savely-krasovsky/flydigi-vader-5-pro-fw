@@ -15,7 +15,7 @@ def compare(elf, app):
     pair.windows += ((0x29BC, 16), (0x72D8, 2))
 
     def receive(channel, payload):
-        return pair.receive("classic_acl", channel, payload)
+        return pair.receive("host_acl", channel, payload)
 
     for mode in (18, 19):
         pair.prepare(mode=mode)
@@ -62,7 +62,7 @@ def compare_sdp(elf, app):
     pair = ClassicPair(elf, app)
 
     def receive(request):
-        return pair.receive("classic_acl", SDP, request)
+        return pair.receive("host_acl", SDP, request)
 
     for mode, service, size in product((18, 19), (1, 0x12, 0x2411, 0x1201), (10, 12)):
         pair.prepare(mode=mode)

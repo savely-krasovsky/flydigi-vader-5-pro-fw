@@ -2,6 +2,7 @@
 #include "bluetooth/att.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/controller.h"
+#include "bluetooth/serial.h"
 #include "bluetooth/smp.h"
 #include "profile/report.h"
 #include "reconstruction/ram.h"
@@ -18,9 +19,17 @@ static void parameter_update(uint8_t identifier)
     controller_route_acl(reply, sizeof reply);
 }
 
-static void write_request(unsigned handle)
+static void write_request(unsigned handle, const uint8_t *value, unsigned length)
 {
-    if (controller.flashplay.pair == LE_HID_PROFILE) {
+    if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
+        memcpy(controller.le_write.bytes, value, length);
+        controller.le_received = 1;
+        att_write_complete();
+        controller.le_subscribed = 1;
+        controller.peer_state = 1;
+        controller.suspend_ticks = 0;
+        serial_receive();
+    } else if (controller.flashplay.pair == LE_HID_PROFILE) {
         att_write_complete();
         if (handle == 50) {
             controller.control_state = 1;
@@ -35,11 +44,11 @@ static void write_request(unsigned handle)
 
 static void write_command(const uint8_t *value, unsigned length)
 {
-    memcpy(controller.le_write, value, length);
+    memcpy(controller.le_write.bytes, value, length);
     controller.le_received = 1;
     controller.le_subscribed = 1;
     controller.peer_state = 1;
-    flashplay_command(controller.le_write, length);
+    flashplay_command(controller.le_write.bytes, length);
 }
 
 void le_acl(uint8_t *packet, uint16_t length)
@@ -64,7 +73,7 @@ void le_acl(uint8_t *packet, uint16_t length)
             else if (packet[8] == ATT_READ_BLOB)
                 att_read_blob(controller.le_request.start, controller.le_request.end);
             else if (packet[8] == ATT_WRITE)
-                write_request(controller.le_request.start);
+                write_request(controller.le_request.start, packet + 11, packet[4] - 3);
             else if (packet[8] == ATT_WRITE_COMMAND)
                 write_command(packet + 11, packet[4] - 3);
             else

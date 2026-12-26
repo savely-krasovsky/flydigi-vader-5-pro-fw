@@ -614,8 +614,15 @@ one command and waits for an event. Advertising parameters and data go out
 together. A restart reuses the existing pool. The [host tests](tests/diff_host.py)
 inject events through the real transport and observe commands, delays and
 outbound ACL packets. They also cover the Switch report interval in sniff
-mode, Classic HID channel setup and LE key distribution. The inbound ACL
-handler is still an import.
+mode, Classic HID channel setup and LE key distribution. On receipt,
+the [host](bluetooth/host.c) routes by the low handle byte. It uses the
+full twelve-bit handle to choose the packet pool on release. Tests deliver
+both transports to the running host task and observe the release calls.
+
+The original inbound ACL routine spans 9,630 bytes including jump tables.
+Its C implementation is split across the dispatch, signaling, SDP, HID,
+SMP, ATT, GATT and profile modules. The region report attributes the
+original range to the common entry. This is a source mapping only.
 
 [Classic signaling](bluetooth/signaling.c) handles incoming and outgoing
 SDP and HID channels. [Tests](tests/diff_signaling.py) compare the
@@ -659,6 +666,13 @@ and twenty buttons after the macro steps. Reads follow native slot order.
 The [write tests](tests/diff_gatt.py) check all 64 blocks in both directions,
 feedback, checksums, subscriptions and the subsequent parameter request.
 The frame loop consumes the received length before resuming input reports.
+
+The [serial profile](bluetooth/serial.c) carries product information,
+rumble settings and image downloads. [Serial tests](tests/diff_serial.py)
+compare partial and full fragment groups, rejected sums and timeouts.
+A synthetic 731-byte image travels through ATT writes, the task mailbox
+model, the actual update worker and the simulated NOR. Tests capture the
+notification payloads before HCI allocation. No device is involved.
 
 The [ATT replies](bluetooth/att.c) carry the active handle and CID.
 [Packet tests](tests/diff_att.py) check every transmitted byte, including
