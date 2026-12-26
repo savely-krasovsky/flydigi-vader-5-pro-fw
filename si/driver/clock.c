@@ -2,7 +2,7 @@
 #include <string.h>
 
 /* The early clock setup publishes the rates in Hz. */
-static volatile ClockRates rates;
+volatile ClockRates rates;
 
 unsigned clock_rate(const char *name)
 {

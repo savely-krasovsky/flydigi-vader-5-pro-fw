@@ -7,6 +7,16 @@
 .bss.lock_depth 0x11964 (NOLOAD) : { *(.bss.lock_depth) }
 __irq_stack_top = 0x69b0;
 .bss.os_ticks 0x11968 (NOLOAD) : { *(.bss.os_ticks) }
+.bss.pll_rate 0x1197c (NOLOAD) : { *(.bss.pll_rate) }
+.bss.source_divider 0x11980 (NOLOAD) : { *(.bss.source_divider) }
+.bss.flash_divider 0x11984 (NOLOAD) : { *(.bss.flash_divider) }
+.bss.system_divider 0x11988 (NOLOAD) : { *(.bss.system_divider) }
+.bss.peripheral_divider 0x1198c (NOLOAD) : { *(.bss.peripheral_divider) }
+.bss.pll_source 0x11990 (NOLOAD) : { *(.bss.pll_source) }
+.bss.pll_divider 0x11994 (NOLOAD) : { *(.bss.pll_divider) }
+.bss.scale_voltage 0x11998 (NOLOAD) : { *(.bss.scale_voltage) }
+.bss.clock_profile 0x1199c (NOLOAD) : { *(.bss.clock_profile) }
+.bss.source_rate 0x119a0 (NOLOAD) : { *(.bss.source_rate) }
 .bss.rates 0x119a4 (NOLOAD) : { *(.bss.rates) }
 
 /* The scheduler variables start at zero. Reserve their RAM locations

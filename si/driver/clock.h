@@ -10,6 +10,7 @@ typedef struct {
 
 _Static_assert(sizeof(ClockRates) == 12 && offsetof(ClockRates, peripheral) == 4, "clock tree");
 
+extern volatile ClockRates rates;
 unsigned clock_rate(const char *name);
 
 #endif
