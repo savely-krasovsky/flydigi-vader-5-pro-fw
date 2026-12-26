@@ -11,11 +11,20 @@ caller. The docstring of each suite says what it sends and what it leaves out, a
 
 `make diff-main` at the top of the repository builds the factory image's ELF into
 `work/` when it is missing, with
-[tools/reference.sh](../../../tools/reference.sh), and runs every suite. With an ELF
-that is already built, or for one suite, from `main/`:
+[tools/reference.sh](../../../tools/reference.sh), and runs every suite. With `-j`
+the suites run side by side, the three long ones in four parts each, which takes
+half a minute on sixteen cores in place of several. `T` picks one suite, which is
+enough while working on a change that touches one:
 
 ```sh
-make diff REF_ELF=/path/to/reference.elf
+make -j16 diff-main
+make -j16 diff-main T=pass
+```
+
+With an ELF that is already built, or for one suite by hand, from `main/`:
+
+```sh
+make -j16 diff REF_ELF=/path/to/reference.elf
 PYTHONPATH=tests:tests/diff python3 -B tests/diff/test_diff_smoke.py out/main.elf "$REF_ELF"
 ```
 
@@ -28,7 +37,7 @@ Linux: it has a file `aux.c`, a reserved name on Windows.
 | `DIFF_SEED` | 7228 | seed of the random inputs |
 | `DIFF_SHOW` | 20 | divergences printed before the test fails |
 | `DIFF_ACCEPT` | | an entry to [record](#recording-a-change) what differs under; `make` sets it from `ACCEPT` |
-| `DIFF_PART` | 1/1 | `i/n`: run the i-th of n parts. Splits `Commands`, `Pass` and `Profiles`; the others run whole in every part |
+| `DIFF_PART` | 1/1 | `i/n`: run the i-th of n parts. Splits `Commands`, `Pass` and `Profiles`; the others run whole in every part. `make` sets it, `DIFF_PARTS` parts to a suite, 4 unless given |
 
 ## Reading a divergence
 

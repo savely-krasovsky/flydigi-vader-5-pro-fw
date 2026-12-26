@@ -110,18 +110,35 @@ check: $(BIN) $(LAYOUT) native
 # Runs the same frames, records and profiles through this image and through
 # the factory one, built from the tag main-reconstruction-v1, and compares
 # what comes out. tests/diff/README.md says how to build REF_ELF. Every suite
-# runs, whatever the ones before it found. ACCEPT=DV-<n> records what differs
-# under that entry of tests/diff/divergences.toml instead of failing.
+# runs, whatever the others found, and with -j they run side by side, the
+# long ones in DIFF_PARTS parts each. T=pass runs one suite. ACCEPT=DV-<n>
+# records what differs under that entry of tests/diff/divergences.toml
+# instead of failing.
 REF_ELF ?=
-DIFF_TESTS := $(wildcard tests/diff/test_*.py)
 ACCEPT ?=
-.PHONY: diff
+DIFF_SPLIT := commands pass profiles
+DIFF_PARTS ?= 4
+DIFF_SUITES := $(patsubst tests/diff/test_diff_%.py,%,$(wildcard tests/diff/test_diff_*.py))
+DIFF_CHOSEN := $(if $(T),$(filter $(T),$(DIFF_SUITES)),$(DIFF_SUITES))
+DIFF_NUMBERS := $(wordlist 1,$(DIFF_PARTS),1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16)
+# A job is a suite and the part of it to run: commands.2, or radio.all.
+DIFF_JOBS := $(foreach suite,$(DIFF_CHOSEN),$(if $(filter $(suite),$(DIFF_SPLIT)),\
+               $(addprefix $(suite).,$(DIFF_NUMBERS)),$(suite).all))
+DIFF_TARGETS := $(addprefix diff-,$(DIFF_JOBS))
+.PHONY: diff $(DIFF_TARGETS)
 diff: $(BIN)
 	@test -n "$(REF_ELF)" || { echo "diff: set REF_ELF to the factory image's ELF"; exit 1; }
-	@failed=; for test in $(DIFF_TESTS); do \
-		PYTHONPATH=tests:tests/diff DIFF_ACCEPT="$(ACCEPT)" $(PYTHON) -B "$$test" "$(ELF)" "$(REF_ELF)" \
-			|| failed="$$failed $$test"; done; \
-	test -z "$$failed" || { echo "diff: failed:$$failed"; exit 1; }
+	@test -n "$(DIFF_JOBS)" || { echo "diff: no suite $(T). The suites are: $(DIFF_SUITES)"; exit 1; }
+	+@$(MAKE) --no-print-directory --keep-going --output-sync=target $(DIFF_TARGETS)
+
+# The suites write the recorded answers to one file, so they take turns.
+ifneq ($(ACCEPT),)
+.NOTPARALLEL:
+endif
+$(DIFF_TARGETS): diff-%:
+	@PYTHONPATH=tests:tests/diff DIFF_ACCEPT="$(ACCEPT)" \
+		DIFF_PART=$(if $(filter .all,$(suffix $*)),1/1,$(patsubst .%,%,$(suffix $*))/$(DIFF_PARTS)) \
+		$(PYTHON) -B tests/diff/test_diff_$(basename $*).py "$(ELF)" "$(REF_ELF)"
 
 # Which functions differ from those of OLD_ELF, an image built before a
 # change, with addresses left out. A change that only moves or renames code

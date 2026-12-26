@@ -61,7 +61,8 @@ tag `main-reconstruction-v1` when it is missing. `check-main` does not include i
 A difference on purpose has an entry in
 [divergences.toml](../main/tests/diff/divergences.toml) that says why, and
 `make diff-main ACCEPT=DV-<n>` records the answers under it. Any other is a bug in the
-code, not in the test. See [its README](../main/tests/diff/README.md).
+code, not in the test. With `-j` the suites run side by side, and `T=pass` runs one of
+them. See [its README](../main/tests/diff/README.md).
 
 ### What a change did to the code
 

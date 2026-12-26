@@ -112,6 +112,7 @@ help:
 	@echo "  make check-main        Check and test the main MCU's image"
 	@echo "  make check-main T=storage  Run main/tests/test_storage.py alone; K=cache picks tests by name"
 	@echo "  make diff-main         Compare the main MCU's image with the factory one"
+	@echo "  make -j16 diff-main T=pass  Run one suite of the comparison, in parallel parts"
 	@echo "  make diff-main ACCEPT=DV-1  Record what differs under that entry of divergences.toml"
 	@echo "  make -j4 check-both    Test both Telink images, then the link between them"
 	@echo "  make check-controller  Run every test on one image; check-dongle is the other"
