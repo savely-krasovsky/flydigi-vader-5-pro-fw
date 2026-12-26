@@ -58,7 +58,7 @@ class ArmBus:
 
 def check(main, component):
     arm = Firmware(Path(main).read_bytes())
-    si = Lights(elf=component)
+    si = Lights(elf=component, queue_events=True)
     si.start_leds()
     si.start()
     bridge = ArmBus(arm.cpu, si)
@@ -84,7 +84,7 @@ def check(main, component):
     require(arm.cpu.mem_read(BUFFER, 2) == b"\x05\x36", "SI version")
     require(si.cpu.peek(CONTROLLER + 682, 13) == bytes(range(13)), "Serial")
     require(call("board_select", 1, 1, serial, 13) == 1, "Select Switch")
-    require(si.events == [("post", b"btmainstack", 0x400007, 0, 0)], "Connect event")
+    require(si.take_event() == 0x400007, "Bluetooth task did not receive the connect event")
     require(call("board_pair", 2) == 1 and si.events[-1] == ("reset",), "Pairing")
     arm.cpu.mem_write(PACKET, b"\x33\x02\x01\x04\x03")
     require(call("board_display", PACKET) == 1, "Indicator")

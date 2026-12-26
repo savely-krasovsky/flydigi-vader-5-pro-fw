@@ -13,8 +13,25 @@ LED_HANDLER = 0x1E0492A
 class Lights(Bus):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.tasks = seed_scheduler(self)
+        if self.queue_events:
+            self.start_stacks()
+            self.call(self.symbols.get("mailbox_init", 0x279C))
+            for i, name in enumerate((b"app_core", b"btmainstack")):
+                self.write(0x7200, "12s", name)
+                self.call(self.symbols.get("task_launch", 0x1E29986), 0x1DF0000 + 2 * i, 0x7200)
+            task = self.call(self.symbols.get("task_find", 0x14EA), 0x7200)
+            self.mailbox = self.call(self.symbols.get("mailbox_find", 0x1552), task)
+            require(self.mailbox and self.read(self.mailbox + 60, "II") == (192, 4),
+                    "Missing Bluetooth task queue")
+        else:
+            seed_scheduler(self)
         self.waveform = None
+
+    def take_event(self):
+        require(self.read(self.mailbox + 56, "I") == (1,), "Expected one event word")
+        result = self.call(self.symbols.get("task_wait", 0x2646), 0x7200)
+        require(result == 13 and self.read(self.mailbox + 56, "I") == (0,), "Event delivery")
+        return self.read(0x7200, "I")[0]
 
     @property
     def tokens(self):

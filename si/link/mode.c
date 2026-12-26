@@ -36,7 +36,7 @@ static void select_wireless(Group group, PendingMode pending)
         controller.mode_request = REQUEST_FLASHPLAY;
         controller.service_requested = 1;
         controller.pending_mode = PENDING_PAIR;
-        task_post(bt_main_name, EVENT_FLASHPLAY, 0, 0);
+        task_post(bt_main_name, EVENT_FLASHPLAY, 0, NULL);
         return;
     }
 
@@ -49,7 +49,7 @@ static void select_wireless(Group group, PendingMode pending)
         controller.mode_request = REQUEST_WIRELESS;
         controller.service_requested = 1;
         controller.pending_mode = PENDING_CONNECT;
-        task_post(bt_main_name, EVENT_WIRELESS, 0, 0);
+        task_post(bt_main_name, EVENT_WIRELESS, 0, NULL);
     }
 }
 
