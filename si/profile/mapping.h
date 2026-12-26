@@ -187,6 +187,6 @@ void mapping_validate(const Mapping *profile);
 void mapping_index(void);
 void mapping_press(int source);
 bool mapping_bank(uint8_t source);
-bool mapping_active(int source);
+bool mapping_active(int8_t source);
 
 #endif

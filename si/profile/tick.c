@@ -3,7 +3,7 @@
 
 static bool pressed(const MotionTrack *track)
 {
-    return mapping_active((int8_t)track->source);
+    return mapping_active(track->source);
 }
 
 static bool owns_stick(unsigned type)
