@@ -95,7 +95,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            bluetooth/radio_test bluetooth/rx_control bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
            driver/clock_divider driver/flash driver/flash_read driver/nor_bus driver/nor_program \
-           driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
+           driver/regulator driver/regulator_sleep driver/sfc driver/soft_off driver/standby driver/wake_source \
            feedback/request input/gamepad lighting/animation lighting/led_transfer link/frame link/wireless \
            profile/axis profile/mapping profile/source storage/address storage/config storage/file_open storage/router \
            storage/update_events storage/vm_flash storage/vm_write \

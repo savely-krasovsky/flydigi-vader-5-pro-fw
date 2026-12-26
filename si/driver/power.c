@@ -51,12 +51,13 @@ uint32_t power_timeout(ListHead *head)
     uint32_t limit = UINT32_MAX;
     for (ListHead *link = head->next; link != head; link = link->next) {
         PowerClient *client = (PowerClient *)link;
-        if (!client->ops || !client->ops->timeout)
-            continue;
-        uint32_t usec = client->ops->timeout(client->context);
-        if (!usec)
-            return 0;
-        if (usec < limit)
+        uint32_t usec = UINT32_MAX;
+        if (client->ops && client->ops->timeout) {
+            usec = client->ops->timeout(client->context);
+            if (!usec)
+                return 0;
+        }
+        if (limit > usec)
             limit = usec;
     }
     return limit == UINT32_MAX ? 0 : limit;

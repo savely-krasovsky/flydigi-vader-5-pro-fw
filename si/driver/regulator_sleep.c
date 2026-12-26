@@ -43,8 +43,13 @@ void regulator_suspend(void)
 
     bool keep_oscillator = power.source == BT_OSCILLATOR;
     uint32_t setting = WIRELESS_ANALOG[9] & ~0x7fffu;
-    WIRELESS_ANALOG[9] = setting | (keep_oscillator ? 0x102 : 0x706);
-    WIRELESS_ANALOG[8] = keep_oscillator ? 0x3211990d : 0x33199ccb;
+    if (keep_oscillator) {
+        WIRELESS_ANALOG[9] = setting | 0x102;
+        WIRELESS_ANALOG[8] = 0x3211990d;
+    } else {
+        WIRELESS_ANALOG[9] = setting | 0x706;
+        WIRELESS_ANALOG[8] = 0x33199ccb;
+    }
     if (power.mode == POWER_DCDC15)
         p33_or(P3_ANA_CON0, LDO13_ENABLE);
     controller.vd13_level = p33_read(P3_ANA_CON6) & 7;
