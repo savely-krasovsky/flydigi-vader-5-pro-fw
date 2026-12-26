@@ -7,6 +7,8 @@
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/radio_link.h"
+#include "bluetooth/radio_switch.h"
+#include "bluetooth/radio_test.h"
 #include "bluetooth/radio_tx.h"
 #include "bluetooth/sniff.h"
 #include "bluetooth/sniff_schedule.h"
@@ -31,9 +33,8 @@ enum {
 };
 
 static const uint16_t power_intervals[] = {10, 100, 1000, 5000};
-static const int8_t gain_offset[] = {-9, -7, -5, -3, -1, 1,  3,  10, 12, 14, 16,
-                                     18, 20, 22, 24, 26, 28, 30, 32, 34, 34, 36,
-                                     38, 37, 39, 41, 43, 45, 47, 49, 50, 53, 55};
+const int8_t gain_offset[] = {-9, -7, -5, -3, -1, 1,  3,  10, 12, 14, 16, 18, 20, 22, 24, 26, 28,
+                              30, 32, 34, 34, 36, 38, 37, 39, 41, 43, 45, 47, 49, 50, 53, 55};
 
 void radio_block_rx(RadioLink *link)
 {
@@ -86,7 +87,7 @@ static void power_control(RadioLink *link)
     RadioSettings *settings = &link->frame->primary;
     (void)settings->rssi[3];
     unsigned reading = settings->rssi[2];
-    int level = -1 - (int)(reading & 63) - gain_offset[(reading >> 8) & 63];
+    int level = radio_rssi(reading);
     unsigned direction = level < -19 ? POWER_INCREASE : level >= 0 ? POWER_DECREASE : 0;
     unsigned interval = (link->power_limits >> 3) & 15;
     if ((direction == POWER_INCREASE && link->decreases) ||
@@ -291,4 +292,19 @@ void radio_drain_rx(RadioLink *link, unsigned slot)
             break;
     }
     link->link_flags &= ~RX_BUSY;
+}
+
+void radio_receive_frame(RadioFrame *frame)
+{
+    for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {
+        RadioLink *link = (RadioLink *)entry;
+        if (link->frame != frame)
+            continue;
+        if (link->role_switch)
+            radio_role_received(link);
+        else if (link->test)
+            radio_test_receive(link);
+        else
+            radio_drain_rx(link, 1);
+    }
 }

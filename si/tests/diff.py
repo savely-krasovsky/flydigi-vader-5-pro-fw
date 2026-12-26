@@ -37,6 +37,7 @@ import diff_ccm
 import diff_clock
 import diff_classic_acl
 import diff_classic_clock
+import diff_classic_irq
 import diff_classic_sleep
 import diff_classic_start
 import diff_voice
@@ -240,6 +241,12 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_inquiry.compare, diff_discovery.compare, diff_discovery.compare_reset,
                     diff_discovery.compare_scan, diff_discovery.compare_scan_pause, diff_discovery.compare_page,
                     diff_discovery_rx.compare, diff_discovery_rx.compare_scan,
+                    diff_classic_irq.compare, diff_classic_irq.compare_inquiry,
+                    diff_classic_irq.compare_extended, diff_classic_irq.compare_scan,
+                    diff_classic_irq.compare_page, diff_classic_irq.compare_search,
+                    diff_classic_irq.compare_timeouts, diff_classic_irq.compare_roles,
+                    diff_classic_irq.compare_acl, diff_classic_irq.compare_test,
+                    diff_classic_irq.compare_test_control,
                     diff_exchange.compare, diff_exchange.compare_link_control,
                     diff_exchange.compare_receive, diff_exchange.compare_coexistence,
                     diff_afh.compare, diff_afh.compare_sync,

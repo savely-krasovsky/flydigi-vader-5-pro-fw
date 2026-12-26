@@ -1,0 +1,257 @@
+#include "bluetooth/radio_switch.h"
+#include "bluetooth/access_code.h"
+#include "bluetooth/capabilities.h"
+#include "bluetooth/controller_mail.h"
+#include "bluetooth/discovery.h"
+#include "bluetooth/exchange.h"
+#include "bluetooth/lmp_event.h"
+#include "bluetooth/lmp_role_result.h"
+#include "bluetooth/radio_sleep.h"
+#include "driver/br23.h"
+
+enum { ROLE_WINDOW = 80, FHS = 2, SLAVE = 8, BIT_MASK = 1023 };
+
+static void role_complete(RadioLink *link, bool failed)
+{
+    RadioRoleSwitch *change = link->role_switch;
+    bool responder = change->scan != NULL;
+    if (responder)
+        bt_free(change->scan);
+    else
+        bt_free(change->page);
+    bt_free(change);
+    link->role_switch = NULL;
+    if (!failed) {
+        if (responder)
+            link->link_flags |= SLAVE;
+        else
+            link->link_flags &= ~SLAVE;
+        for (unsigned bank = 0; bank < RADIO_RX_BANKS; ++bank)
+            radio_prepare_rx(link, bank);
+    }
+    lmp_role_result(link, failed);
+    controller_post_link(link, 2, LINK_ROLE_CHANGE, failed);
+}
+
+static void role_headers(RadioFrame *frame, unsigned bank)
+{
+    frame->link_control[bank] = 0x4011;
+    frame->link_control[bank ^ 1] = 0x4001;
+    frame->tx_header[bank] = FHS;
+    frame->tx_header[bank ^ 1] = FHS;
+}
+
+static void reset_role_sync(RadioFrame *frame)
+{
+    frame->rx_status[0] |= 0x90;
+    frame->rx_status[1] |= 0x90;
+    frame->mode &= 0x3f;
+    frame->format &= ~0x40u;
+}
+
+static void use_local_clock(RadioFrame *frame, struct Page *request)
+{
+    radio_set_offset(frame, 0);
+    radio_set_address(frame, request->address);
+    radio_set_parity(frame, request->parity);
+    frame->bit_offset = 0;
+    frame->rx_toggle = 0;
+    frame->window = ROLE_WINDOW;
+    reset_role_sync(frame);
+    request->remote.peer.clock_offset = 0;
+}
+
+static void received_page(RadioLink *link, struct Page *request)
+{
+    RadioFrame *frame = link->frame;
+    unsigned bank = (~frame->rx_toggle) & 1;
+    unsigned tx = frame->tx_toggle & 1;
+    if ((frame->rx_status[bank] & 0xff0f) != 0x8f00)
+        return;
+    if (!request->substate) {
+        discovery_cancel_alarm();
+        radio_frame_suspend(frame);
+        BT_CONTROL |= 1u << 31;
+        discovery_alarm(16);
+        request->remote.lt_address = request->lt_address;
+        use_local_clock(frame, request);
+        radio_frame_phase(frame, 0);
+    } else if (request->substate == 1) {
+        frame->rx_toggle = 0;
+        radio_frame_phase(frame, 0);
+    }
+    ++request->substate;
+    link->role_switch->timeout = 0;
+    radio_set_lt_address(frame, request->remote.lt_address);
+    radio_set_format(frame, request->train, 2);
+    role_headers(frame, tx);
+    radio_tx_clear(frame, tx);
+    radio_tx_clear(frame, tx ^ 1);
+    radio_enable_rx(frame, bank);
+    if (request->substate >= 2) {
+        discovery_cancel_alarm();
+        discovery_enable_link(frame, true);
+        role_complete(link, false);
+    }
+}
+
+static void receive_sync(RadioLink *link, struct PageScan *scan, unsigned bank)
+{
+    RadioFrame *frame = link->frame;
+    FhsInfo *remote = discovery_read_fhs(&scan->remote, scan->fhs);
+    RadioPeer *peer = &remote->peer;
+    peer->clock_offset = peer->clock - frame->rx_clock;
+    BT_RX_WINDOW = 46;
+    frame->window = BT_RX_WINDOW + 20;
+    uint16_t offset = link->role_switch->slot_offset;
+    int16_t delta = offset - ((frame->window >> 1) & 2047);
+    if (offset)
+        peer->clock_offset += 2;
+    int phase = delta;
+    if (delta >= BT_SLOT_US) {
+        phase -= BT_SLOT_US;
+        --peer->clock_offset;
+    } else if (delta < 0) {
+        phase += BT_SLOT_US;
+        ++peer->clock_offset;
+    }
+    frame->bit_offset = phase & BIT_MASK;
+    link->last_bit_offset = delta;
+    radio_frame_phase(frame, peer->clock_offset & 1);
+    radio_set_offset(frame, peer->clock_offset);
+    radio_set_address(frame, peer->address);
+    radio_set_parity(frame, peer->parity);
+    reset_role_sync(frame);
+    link->role_switch->timeout = 2;
+    scan->last_clock = frame->rx_clock;
+    radio_enable_rx(frame, bank);
+    discovery_alarm(12);
+}
+
+static void receive_poll(RadioLink *link, struct PageScan *scan)
+{
+    RadioFrame *frame = link->frame;
+    frame->rx_control[0] |= 1;
+    frame->rx_control[1] |= 1;
+    int delta = (int)(frame->rx_bit & BIT_MASK) - 68 - ((frame->window >> 1) & 2047);
+    frame->bit_offset = (delta < 0 ? delta + BT_SLOT_US : delta) & BIT_MASK;
+    RadioPeer *peer = &scan->remote.peer;
+    peer->clock_offset -= frame->rx_bit >> 13;
+    peer->clock_offset += ((unsigned)delta >> 10) & 1;
+    radio_set_offset(frame, peer->clock_offset);
+    link->last_bit_offset = delta;
+    radio_frame_phase(frame, peer->clock_offset & 1);
+    link->role_switch->timeout = 0;
+    discovery_cancel_alarm();
+}
+
+static void received_scan(RadioLink *link, struct PageScan *scan)
+{
+    RadioFrame *frame = link->frame;
+    unsigned ready = (frame->rx_control[0] & 1) | ((frame->rx_control[1] & 1) << 1);
+    unsigned tx = frame->tx_toggle & 1;
+    unsigned preferred = frame->rx_toggle & 1;
+    while (ready) {
+        unsigned bank = ready & (1u << preferred) ? preferred : preferred ^ 1;
+        unsigned status = frame->rx_status[bank];
+        if ((status >> 8) == 0x8f && (scan->substate || (status & 15) == FHS)) {
+            if (!scan->substate)
+                receive_sync(link, scan, bank);
+            else if (scan->substate == 1)
+                receive_poll(link, scan);
+            ++scan->substate;
+            radio_set_lt_address(frame, scan->remote.lt_address);
+            radio_set_format(frame, scan->train, 3);
+            frame->link_control[tx] = 0x4010;
+            frame->link_control[tx ^ 1] = 0x4000;
+            frame->tx_header[tx] = FHS;
+            frame->tx_header[tx ^ 1] = FHS;
+            if (scan->substate >= 2) {
+                frame->rx_toggle = 0;
+                discovery_cancel_alarm();
+                discovery_enable_link(frame, false);
+                radio_release_address(scan->backup_address);
+                role_complete(link, false);
+            }
+            return;
+        }
+        radio_enable_rx(frame, bank);
+        ready &= ~(1u << bank);
+    }
+}
+
+void radio_role_received(RadioLink *link)
+{
+    RadioRoleSwitch *change = link->role_switch;
+    if (change->page)
+        received_page(link, change->page);
+    else if (change->scan)
+        received_scan(link, change->scan);
+}
+
+static void restore_role(RadioLink *link, unsigned bank)
+{
+    RadioRoleSwitch *change = link->role_switch;
+    RadioFrame *frame = link->frame;
+    radio_set_offset(frame, 0);
+    if (change->page) {
+        struct Page *request = change->page;
+        radio_set_lt_address(frame, request->remote.lt_address);
+        radio_set_format(frame, request->train, 2);
+        role_headers(frame, bank);
+    } else {
+        struct PageScan *scan = change->scan;
+        scan->remote.lt_address = scan->backup_address;
+        radio_set_lt_address(frame, scan->backup_address);
+        radio_set_format(frame, scan->train, 2);
+        role_headers(frame, 0);
+        radio_set_address(frame, hci_info.address);
+        radio_set_parity(frame, scan->parity[0]);
+    }
+    for (unsigned i = 0; i < RADIO_RX_BANKS; ++i)
+        radio_prepare_rx(link, i);
+    frame->bit_offset = 0;
+    if (change->scan)
+        frame->window = ROLE_WINDOW;
+    frame->tx_toggle = 0;
+    frame->tx_control[0] |= 1;
+    frame->tx_control[1] |= 1;
+    discovery_cancel_alarm();
+    frame->buffer_control &= ~0xf00u;
+    frame->buffer_control |= 256;
+    if (change->scan)
+        frame->buffer_control |= 3;
+    radio_frame_phase(frame, 0);
+    role_complete(link, true);
+}
+
+void radio_role_timeout(void)
+{
+    for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {
+        RadioLink *link = (RadioLink *)entry;
+        RadioRoleSwitch *change = link->role_switch;
+        if (!change || !(change->page || change->scan))
+            continue;
+        RadioFrame *frame = link->frame;
+        unsigned bank = frame->tx_toggle & 1;
+        if (change->page && change->timeout) {
+            change->timeout = 0;
+            discovery_alarm(16);
+            struct Page *request = change->page;
+            use_local_clock(frame, request);
+            ++request->substate;
+            request->remote.lt_address = request->backup_address;
+            radio_set_lt_address(frame, request->backup_address);
+            radio_set_format(frame, request->train, 2);
+            role_headers(frame, bank);
+            radio_frame_phase(frame, 0);
+        } else if (change->scan && change->timeout == 2) {
+            radio_role_scan_prepare(link);
+        } else if (change->scan && change->timeout == 1) {
+            change->timeout = 0;
+            discovery_alarm(8);
+        } else {
+            restore_role(link, bank);
+        }
+    }
+}

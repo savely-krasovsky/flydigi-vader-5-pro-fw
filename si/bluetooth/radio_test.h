@@ -26,8 +26,16 @@ _Static_assert(sizeof(TestMode) == 36 && offsetof(TestMode, packet_type) == 6 &&
                "BR/EDR device under test");
 _Static_assert(sizeof(PacketLimit) == 4, "BR/EDR packet limit");
 
+/* The hardware numbers even MHz offsets first, then odd offsets. */
+static inline unsigned radio_frequency_index(unsigned frequency)
+{
+    return (frequency >> 1) + (frequency & 1 ? 40 : 0);
+}
+
 unsigned radio_test_channel(unsigned frequency);
 const PacketLimit *radio_packet_limit(unsigned type, unsigned group);
+void radio_test_enqueue(ListHead *entry, ListHead *queue);
+void radio_test_receive(RadioLink *link);
 void radio_test_configure(RadioLink *link);
 void radio_fcc_parameters(const uint8_t *parameters);
 
