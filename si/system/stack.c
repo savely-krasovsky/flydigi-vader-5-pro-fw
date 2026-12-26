@@ -1,6 +1,6 @@
 #include "system/stack.h"
 #include "driver/br23.h"
-#include "driver/p33.h"
+#include "system/fault.h"
 #include "driver/mmu.h"
 #include "system/scheduler.h"
 #include <string.h>
@@ -51,7 +51,7 @@ static unsigned find_range(unsigned count)
         if (length >= count)
             return i + 1 - count;
     }
-    p33_reset();
+    allocation_fault();
     return 0;
 }
 
@@ -64,7 +64,7 @@ uint32_t *stack_allocate(unsigned bytes)
     for (unsigned i = first; i < first + count; i++) {
         uint32_t mask = 1u << (i % WORD_BITS);
         if (!(stacks.available[i / WORD_BITS] & mask))
-            p33_reset();
+            allocation_fault();
         stacks.available[i / WORD_BITS] &= ~mask;
     }
     uintptr_t base = stacks.begin + first * PAGE_SIZE;
@@ -72,7 +72,7 @@ uint32_t *stack_allocate(unsigned bytes)
     while (slot < STACK_SLOTS && stacks.slots[slot].base)
         slot++;
     if (slot == STACK_SLOTS) {
-        p33_reset();
+        allocation_fault();
     } else {
         stacks.slots[slot] = (Reservation){base, bytes};
         stacks.used++;
@@ -95,7 +95,7 @@ void stack_release(uint32_t *base)
     for (unsigned i = first; i < first + pages; i++) {
         uint32_t mask = 1u << (i % WORD_BITS);
         if (stacks.available[i / WORD_BITS] & mask)
-            p33_reset();
+            allocation_fault();
         stacks.available[i / WORD_BITS] |= mask;
     }
     mmu_unmap((uintptr_t)base, pages * PAGE_SIZE);
@@ -147,11 +147,6 @@ void stack_activate(Task *task)
     uintptr_t begin = spare_begin(task);
     mmu_map(begin, spare_size(task, begin));
     memset((void *)begin, GUARD_BYTE, sizeof(uint32_t));
-}
-
-static void stack_fault(void)
-{
-    p33_reset();
 }
 
 static void switch_complete(void)
