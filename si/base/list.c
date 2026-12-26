@@ -6,6 +6,12 @@ ListHead *list_add_tail(ListHead *entry, ListHead *head)
     return entry;
 }
 
+void list_join(ListHead *next, ListHead *previous)
+{
+    next->previous = previous;
+    previous->next = next;
+}
+
 ListHead *list_detach(ListHead *entry)
 {
     ListHead *previous = entry->previous, *next = entry->next;

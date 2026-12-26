@@ -19,15 +19,21 @@ typedef struct {
 
 typedef struct {
     ListHead queue;
-    uint8_t header[7], link;
-    uint8_t metadata[16];
+    uint16_t length;
+    uint8_t llid, discard, hold, sent, audio, link;
+    uint16_t header_offset, offset;
+    uint32_t clock;
+    uint16_t status, reserved;
+    uint8_t hci[4];
     uint8_t data[];
 } ReceivePacket;
 
 _Static_assert(sizeof(TransmitPacket) == 24 && offsetof(TransmitPacket, llid) == 6 &&
                    offsetof(TransmitPacket, length) == 8 && offsetof(TransmitPacket, queue) == 12,
                "BR/EDR transmit header");
-_Static_assert(sizeof(ReceivePacket) == 32 && offsetof(ReceivePacket, link) == 15,
+_Static_assert(sizeof(ReceivePacket) == 32 && offsetof(ReceivePacket, length) == 8 &&
+                   offsetof(ReceivePacket, link) == 15 && offsetof(ReceivePacket, hci) == 28 &&
+                   offsetof(ReceivePacket, data) == 32,
                "BR/EDR receive header");
 
 void bulk_start(void);

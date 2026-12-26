@@ -22,6 +22,7 @@ static inline void list_insert_tail(ListHead *entry, ListHead *head)
 }
 
 ListHead *list_add_tail(ListHead *entry, ListHead *head);
+void list_join(ListHead *next, ListHead *previous);
 ListHead *list_detach(ListHead *entry);
 
 #endif
