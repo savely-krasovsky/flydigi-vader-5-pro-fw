@@ -206,7 +206,7 @@ def check(main, component):
     si.finish_leds()
     require(si.tokens == 2, "LED completion")
     require(set(seen) == {0x20, 0x22, 0x23, 0x24, 0x31, 0x32, 0x33}, "Incomplete command set")
-    print(f"Main ARM to SI PI32v2: {len(seen)} requests, {si.polls} polls, "
+    print(f"Main ARM to SI PI32v2 ({component}): {len(seen)} requests, {si.polls} polls, "
           f"{bridge.clocks} bytes clocked, {si.cpu.get_reg('irq_entries')} IRQs, "
           f"{len(si.cycles)} SPI0 register accesses")
 
