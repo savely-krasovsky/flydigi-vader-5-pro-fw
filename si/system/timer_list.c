@@ -63,7 +63,8 @@ void timer_append(Timer *timer, ListHead *head)
     list_insert_tail(&timer->link, head);
 }
 
-/* The high-priority path shares a section with both list helpers. */
+/* These BR23 timer routines share short calls between the two list
+ * helpers, the release path and the first dispatch loop. */
 #pragma code_seg(".text.system.timer.remove")
 #include "system/timer_release.h"
 
@@ -86,4 +87,58 @@ bool timer_release_slot(Timer *timer)
 void timer_remove(Timer *timer)
 {
     timer_release(timer);
+}
+
+/* Both lists run in Timer 1 interrupt context. Save the next entry
+ * before unlocking for a callback or disposing of the current timer. */
+#define DISPATCH_TIMERS(queue)                                                                     \
+    do {                                                                                           \
+        ListHead *head = &(queue);                                                                 \
+        ListHead *link = head->next;                                                               \
+        while (link != head) {                                                                     \
+            Timer *timer = (Timer *)link;                                                          \
+            link = link->next;                                                                     \
+            if (!timer->cancelled) {                                                               \
+                if ((int32_t)runtime.high_ticks < (int32_t)timer->deadline)                        \
+                    continue;                                                                      \
+                interrupt_unlock();                                                                \
+                if (timer->callback)                                                               \
+                    timer->callback(timer->argument);                                              \
+                interrupt_lock();                                                                  \
+                if (!timer->once) {                                                                \
+                    timer->deadline = runtime.high_ticks + timer->interval / HIGH_TICK_MS;         \
+                    continue;                                                                      \
+                }                                                                                  \
+            }                                                                                      \
+            interrupt_unlock();                                                                    \
+            timer_remove(timer);                                                                   \
+            interrupt_lock();                                                                      \
+        }                                                                                          \
+    } while (0)
+
+/* Link-time high-priority timers precede the dynamically allocated lists.
+ * This board has no static registrations. */
+typedef struct {
+    TimerCallback callback;
+    void *argument;
+    uint32_t interval, deadline;
+} StaticTimer;
+
+_Static_assert(sizeof(StaticTimer) == 16 && offsetof(StaticTimer, deadline) == 12,
+               "BR23 static timer");
+extern StaticTimer static_hi_timer_begin[], static_hi_timer_end[];
+
+void timer_high_dispatch(void)
+{
+    for (StaticTimer *timer = static_hi_timer_begin; timer < static_hi_timer_end; ++timer) {
+        if ((int32_t)runtime.high_ticks < (int32_t)timer->deadline)
+            continue;
+        if (timer->callback)
+            timer->callback(timer->argument);
+        timer->deadline = runtime.high_ticks + timer->interval / HIGH_TICK_MS;
+    }
+    interrupt_lock();
+    DISPATCH_TIMERS(runtime.timers.high);
+    DISPATCH_TIMERS(runtime.timers.user);
+    interrupt_unlock();
 }

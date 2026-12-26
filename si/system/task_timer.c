@@ -33,13 +33,21 @@ uint16_t timer_once(void *argument, TimerCallback callback, uint32_t ms)
     return schedule_task_timer(argument, callback, ms < 3 ? 3 : ms, 1);
 }
 
+#define FOR_EACH_TASK_TIMER(link)                                                                  \
+    for (ListHead *link = runtime.timers.normal.next; link != &runtime.timers.normal;              \
+         link = link->next)
+
 void timer_modify(uint16_t id, uint32_t ms)
 {
     interrupt_lock();
-    Timer *timer = task_timer_find(id);
-    if (timer) {
+    FOR_EACH_TASK_TIMER(link)
+    {
+        Timer *timer = (Timer *)link;
+        if (timer->id != id)
+            continue;
         timer->interval = ms;
         timer->deadline = runtime.jiffies + ms / TICK_MS;
+        break;
     }
     interrupt_unlock();
     semaphore_post(&controller.timer_ready);
@@ -48,9 +56,14 @@ void timer_modify(uint16_t id, uint32_t ms)
 void timer_restart(uint16_t id)
 {
     interrupt_lock();
-    Timer *timer = task_timer_find(id);
-    if (timer)
+    FOR_EACH_TASK_TIMER(link)
+    {
+        Timer *timer = (Timer *)link;
+        if (timer->id != id)
+            continue;
         timer->deadline = runtime.jiffies + timer->interval / TICK_MS;
+        break;
+    }
     interrupt_unlock();
     semaphore_post(&controller.timer_ready);
 }
@@ -58,8 +71,8 @@ void timer_restart(uint16_t id)
 void timer_set_argument(uint16_t id, void *argument)
 {
     interrupt_lock();
-    ListHead *head = &runtime.timers.normal;
-    for (ListHead *link = head->next; link != head; link = link->next) {
+    FOR_EACH_TASK_TIMER(link)
+    {
         Timer *timer = (Timer *)link;
         if (timer->id == id)
             timer->argument = argument;
