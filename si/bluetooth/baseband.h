@@ -66,7 +66,7 @@ typedef struct {
     struct EscoLink *esco;
     ReceivePacket *rx;
     TransmitPacket *tx[2];
-    struct RoleSwitch *role_switch;
+    struct RadioRoleSwitch *role_switch;
     struct TestMode *test;
 } RadioLink;
 
