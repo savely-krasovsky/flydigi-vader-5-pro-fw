@@ -38,6 +38,7 @@ import diff_nor
 import diff_p33
 import diff_power_cycle
 import diff_radio
+import diff_radio_pll
 import diff_records
 import diff_rumble
 import diff_sleep
@@ -102,7 +103,8 @@ def run(elf, application, *, sdk=False):
                     diff_le.compare_tx, diff_le.compare_tx_dma, diff_le.compare_link,
                     diff_le.compare_receive, diff_ccm.compare, diff_ccm.compare_block, diff_hci.compare_controller,
                     diff_hci.compare_controller_mail, diff_hci.compare_dispatch, diff_le.compare_events,
-                    diff_le.compare_config, diff_le.compare_commands, diff_radio.compare, diff_le.compare_timing,
+                    diff_le.compare_config, diff_le.compare_commands, diff_radio.compare, diff_radio_pll.compare,
+                    diff_le.compare_timing,
                     diff_le.compare_slots, diff_le.compare_control,
                     diff_le.compare_routing, diff_le.compare_sleep_clock, diff_le_sleep.compare,
                     diff_le_adv.compare, diff_le_adv.compare_commands, diff_le_adv.compare_timeout,

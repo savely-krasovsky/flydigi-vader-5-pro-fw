@@ -70,3 +70,4 @@ __heap_start = 0x11b8e;
 .bss.page 0x4f60 (NOLOAD) : { *(.bss.page) }
 .bss.inquiry 0x4f68 (NOLOAD) : { *(.bss.inquiry) }
 .bss.random_page 0x4f6c (NOLOAD) : { *(.bss.random_page) }
+.bss.radio_trim 0xe55c (NOLOAD) : { *(.bss.radio_trim) }

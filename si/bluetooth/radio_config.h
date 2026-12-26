@@ -14,6 +14,12 @@ typedef struct {
 } RadioPower;
 
 typedef struct {
+    uint32_t control, divider, settle;
+} RadioPll;
+
+_Static_assert(sizeof(RadioPll) == 12 && offsetof(RadioPll, divider) == 4, "Channel PLL entry");
+
+typedef struct {
     RadioPower maximum;
     uint8_t classic_power, le_power, ldo, bias;
     uint8_t divider_21, divider_40, divider_50;
@@ -21,7 +27,7 @@ typedef struct {
     int16_t oscillator_offset;
     uint8_t calibrated, crystal, bank_drop, bank_rise, bandwidth_trim, tx_rx_status;
     uint8_t bank_limit[32];
-    uint32_t pll[3][RADIO_CHANNELS];
+    RadioPll pll[RADIO_CHANNELS];
 } RadioConfig;
 
 _Static_assert(sizeof(RadioPower) == 2 && sizeof(RadioConfig) == 1028 &&
