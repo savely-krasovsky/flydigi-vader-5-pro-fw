@@ -209,14 +209,21 @@ _Static_assert(sizeof(VoicePort) == 48 && offsetof(VoicePort, tx) == 12 &&
                    offsetof(VoicePort, format) == 24,
                "Synchronous channel registers");
 
-#define BT_VOICE            ((VoicePort *)0x1c0120)
-#define BT_RX_WINDOW        (*(volatile const uint32_t *)0x1c0028)
-#define BT_SLOT_TIMING      (*(volatile uint32_t *)0x1c002c)
-#define BT_WINDOW           (*(volatile uint32_t *)0x1c0058)
-#define BT_WINDOW_OFFSET    (*(volatile uint32_t *)0x1c005c)
-#define BT_RADIO_GUARD      (*(volatile uint32_t *)0x1c007c)
-#define BT_RADIO_TIMING     (*(volatile uint32_t *)0x1c0080)
-#define BT_RADIO_DELAY      (*(volatile uint32_t *)0x1c0084)
+#define BT_VOICE         ((VoicePort *)0x1c0120)
+#define BT_RX_WINDOW     (*(volatile const uint32_t *)0x1c0028)
+#define BT_SLOT_TIMING   (*(volatile uint32_t *)0x1c002c)
+#define BT_WINDOW        (*(volatile uint32_t *)0x1c0058)
+#define BT_WINDOW_OFFSET (*(volatile uint32_t *)0x1c005c)
+#define BT_RADIO_GUARD   (*(volatile uint32_t *)0x1c007c)
+#define BT_RADIO_TIMING  (*(volatile uint32_t *)0x1c0080)
+#define BT_RADIO_DELAY   (*(volatile uint32_t *)0x1c0084)
+
+/* Adaptive frequency hopping maps for the three BR/EDR frames. */
+typedef struct {
+    volatile uint32_t low, middle, high;
+} AfhBank;
+_Static_assert(sizeof(AfhBank) == 12, "AFH register bank");
+#define BT_AFH              ((AfhBank *)0x1c0090)
 #define BT_INQUIRY_RESPONSE (*(volatile uint32_t *)0x1c00c0)
 #define BT_INQUIRY_BUFFER   (*(volatile uint32_t *)0x1c00c4)
 #define BT_TEST_PATTERN     (*(volatile uint32_t *)0x1c00d0)

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import diff_access_code
 import diff_activity
+import diff_afh
 import diff_aes128
 import diff_smp
 import diff_adc
@@ -223,6 +224,7 @@ def run(elf, application, *, sdk=False):
                     diff_discovery.compare_scan, diff_discovery.compare_scan_pause, diff_discovery.compare_page,
                     diff_exchange.compare, diff_exchange.compare_link_control,
                     diff_exchange.compare_receive, diff_exchange.compare_coexistence,
+                    diff_afh.compare, diff_afh.compare_sync,
                     diff_le.compare_radio, diff_le.compare_queue,
                     diff_le.compare_tx, diff_le.compare_tx_dma, diff_le.compare_link,
                     diff_le.compare_receive, diff_ccm.compare, diff_ccm.compare_block,
