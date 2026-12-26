@@ -37,6 +37,14 @@ int tws_slot_build(LmpConnection *connection, uint8_t *output, int option);
 int tws_slot_exchange(LmpConnection *connection, uint8_t *data, int length, uint8_t *reply);
 void tws_slot_receive(LmpConnection *connection, uint8_t *data, int length);
 
+int tws_lmp_build(LmpConnection *link, uint8_t *output, int option);
+void tws_lmp_sent(LmpConnection *link);
+int tws_lmp_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply);
+int tws_afh_build(LmpConnection *link, uint8_t *output, int option);
+void tws_afh_sent(LmpConnection *link);
+int tws_afh_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply);
+void tws_afh_receive(LmpConnection *link, uint8_t *data, int length);
+
 int tws_power_build(LmpConnection *link, uint8_t *output, int option);
 int tws_power_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply);
 void tws_power_receive(LmpConnection *link, uint8_t *data, int length);

@@ -268,8 +268,17 @@ typedef struct {
     uint8_t hid_mailbox[2][USB_PACKET_SIZE];
     uint16_t adc_samples[ADC_CHANNELS][ADC_SAMPLES];
     MappingState mapping;
-    uint8_t before_tws_balance[10], tws_power_balance, before_tws_requests[14];
-    uint8_t tws_requests, before_rc_samples[118];
+    uint8_t before_tws_role[2], tws_role, tws_reason;
+    uint8_t before_tws_balance[6], tws_power_balance, tws_state;
+    uint8_t before_lmp_pending[7], tws_lmp_pending, tws_interval;
+    uint8_t before_tws_timer[2], tws_timer, before_tws_requests, tws_requests;
+    uint8_t before_tws_delay[82];
+    uint32_t tws_delay;
+    Semaphore *tws_ready;
+    uint8_t before_tws_pending[8];
+    ListHead tws_pending;
+    uint8_t before_tws_connection[8];
+    struct LmpConnection *tws_connection;
     /* Without an averaging window the RC interrupt writes the word
      * immediately preceding the sample array, also used by TWS. */
     union {
@@ -317,15 +326,17 @@ typedef enum {
     MODE_FLASHPLAY
 } ControllerMode;
 
-_Static_assert(offsetof(Controller, tws_power_samples) == 81 &&
-                   offsetof(Controller, tws_power_balance) == 3146 &&
-                   offsetof(Controller, tws_requests) == 3161 &&
-                   offsetof(Controller, tws_tx) == 3280 && offsetof(Controller, tws_key_rx) == 82 &&
-                   offsetof(Controller, tws_key_length) == 174 &&
-                   offsetof(Controller, tws_keys) == 1216 &&
-                   offsetof(Controller, tws_link_pending) == 564 &&
-                   offsetof(Controller, tws_link_hash) == 568,
-               "TWS key exchange");
+_Static_assert(
+    offsetof(Controller, tws_power_samples) == 81 &&
+        offsetof(Controller, tws_power_balance) == 3146 && offsetof(Controller, tws_role) == 3138 &&
+        offsetof(Controller, tws_lmp_pending) == 3155 && offsetof(Controller, tws_timer) == 3159 &&
+        offsetof(Controller, tws_requests) == 3161 && offsetof(Controller, tws_delay) == 3244 &&
+        offsetof(Controller, tws_ready) == 3248 && offsetof(Controller, tws_pending) == 3260 &&
+        offsetof(Controller, tws_connection) == 3276 && offsetof(Controller, tws_tx) == 3280 &&
+        offsetof(Controller, tws_key_rx) == 82 && offsetof(Controller, tws_key_length) == 174 &&
+        offsetof(Controller, tws_keys) == 1216 && offsetof(Controller, tws_link_pending) == 564 &&
+        offsetof(Controller, tws_link_hash) == 568,
+    "TWS key exchange");
 _Static_assert(offsetof(Controller, connection_handle) == 88 &&
                    offsetof(Controller, peer_address) == 626 &&
                    offsetof(Controller, le_address) == 632,

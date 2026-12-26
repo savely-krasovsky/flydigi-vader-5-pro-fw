@@ -876,6 +876,12 @@ the optional clock offset. With a nonzero offset the receiver would read
 a frame pointer at the offset of `RadioLink.frame` from zero, inside RAM
 code on this board. That branch has not been exercised.
 
+[Link manager synchronization](bluetooth/tws_lmp.c) transfers 48 bytes
+from the connection, preserving any active eSCO state. A four-byte
+message starts a slot timer instead. The IRQ wakes the initiator or
+posts a detach event for the peer, then drains pending receive packets.
+The separate AFH channel has empty callbacks in this image.
+
 [Power balance](bluetooth/tws_power.c) takes five consecutive high readings
 to change state. The sender responds to a peer or a thousand empty polls.
 The [synchronous call channel](bluetooth/tws_call.c) rejects repeats in an
