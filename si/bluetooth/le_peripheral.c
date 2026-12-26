@@ -7,6 +7,7 @@
 #include "bluetooth/le_event.h"
 #include "bluetooth/le_length.h"
 #include "bluetooth/le_watchdog.h"
+#include "bluetooth/le_worker.h"
 #include "system/fault.h"
 #include "bluetooth/le_disconnect.h"
 #include "bluetooth/le_service.h"
@@ -64,7 +65,7 @@ void le_adv_received(void *context, struct LeReceive *packet)
         }
     }
     if (((packet->header >> LE_LLID_SHIFT) & 3) != 1 || packet->length)
-        worker_wake(&le_layer.worker);
+        le_wake();
 }
 
 void le_peripheral_connected(LeLink *link, struct LeReceive *packet)

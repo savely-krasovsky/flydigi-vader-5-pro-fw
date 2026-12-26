@@ -13,17 +13,6 @@
 enum { DISALLOWED = 12, UNKNOWN_CONNECTION = 2, HARDWARE_FAILURE = 3, ADV_TIMEOUT = 0x3c };
 enum { CONNECTABLE, DIRECTED_HIGH, SCANNABLE, NONCONNECTABLE, DIRECTED_LOW };
 
-/* HCI LE Set Advertising Parameters has no padding after its last byte. */
-typedef struct {
-    uint8_t minimum[2], maximum[2], mode, address_kind;
-    LeAddress peer;
-    uint8_t channels, filter;
-} AdvParameters;
-
-typedef struct {
-    uint8_t length, bytes[31];
-} AdvData;
-
 typedef struct {
     uint8_t active;
     Advertiser *sender;

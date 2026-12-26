@@ -3,6 +3,7 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
+#include "bluetooth/controller_mail.h"
 #include "bluetooth/dispatch.h"
 #include "bluetooth/le_link_command.h"
 #include "bluetooth/le_config.h"
@@ -178,4 +179,91 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
     }
     hci_command_complete(opcode, opcode_only, (uint8_t)status);
     return 1;
+}
+
+enum { VENDOR_CONTROL = 0x83, VENDOR_HOLD = 0x84, LE_HOLD = 0xf884 };
+
+/* The controller mailbox carries word arguments. Advertising payloads
+ * and key material are inline, while Start Encryption receives a pointer.
+ * Advertising commands on this path send no HCI completion. */
+void le_message(const uint32_t *message)
+{
+    enum { DISCONNECT = 0x0406, LE_ENCRYPT = 0x2017 };
+    uint16_t opcode = message[0];
+    const uint32_t *args = message + 1;
+    if (opcode == DISCONNECT) {
+        uint8_t parameters[] = {args[0], args[0] >> 8, args[1]};
+        hci_command_status(opcode, le_link_control(opcode, parameters));
+        return;
+    }
+    switch (opcode & 0x3ff) {
+        case ADVERTISING_PARAMETERS: {
+            AdvParameters parameters;
+            memcpy(&parameters, args, sizeof parameters);
+            le_adv_parameters((const uint8_t *)&parameters);
+            break;
+        }
+        case ADVERTISING_DATA:
+        case SCAN_RESPONSE: {
+            AdvData data;
+            memcpy(&data, args, sizeof data);
+            if ((opcode & 0x3ff) == ADVERTISING_DATA)
+                le_adv_data((const uint8_t *)&data);
+            else
+                le_scan_response((const uint8_t *)&data);
+            break;
+        }
+        case ADVERTISING_ENABLE:
+            if (args[0])
+                le_adv_enable();
+            else
+                le_adv_disable();
+            break;
+        case ENCRYPT_BLOCK: {
+            uint8_t key[16], block[16], output[16];
+            memcpy(key, args, sizeof key);
+            memcpy(block, args + 4, sizeof block);
+            aes_encrypt_block(key, block, output);
+            hci_command_complete(LE_ENCRYPT, block_fields, 0, output);
+            break;
+        }
+        case RANDOM: {
+            uint8_t bytes[8];
+            random_bytes(bytes, sizeof bytes);
+            hci_command_complete(opcode, local_feature_fields, 0, bytes);
+            break;
+        }
+        case START_ENCRYPTION:
+            hci_command_status(opcode, le_link_control(opcode, (uint8_t *)args[0]));
+            break;
+        case KEY_REPLY:
+        case KEY_REJECT: {
+            LeKeyReply reply = {.handle = {args[0], args[0] >> 8}};
+            if ((opcode & 0x3ff) == KEY_REPLY)
+                memcpy(reply.key, args + 1, sizeof reply.key);
+            int status = le_link_control(opcode, (uint8_t *)&reply);
+            hci_command_complete(opcode, handle_fields, status,
+                                 bt_read16(reply.handle, 0) & HANDLE_MASK);
+            break;
+        }
+        case READ_PUBLIC_KEY:
+        case GENERATE_DHKEY:
+            hci_command_status(opcode, 0);
+            break;
+        case VENDOR_CONTROL: {
+            uint8_t parameters[] = {args[0], args[0] >> 8, args[1]};
+            hci_command_status(opcode, le_link_control(opcode, parameters));
+            break;
+        }
+        case VENDOR_HOLD: {
+            uint16_t parameters[] = {args[0], args[1]};
+            hci_command_status(opcode, le_link_control(opcode, (uint8_t *)parameters));
+            break;
+        }
+    }
+}
+
+void le_hold_connection(unsigned handle)
+{
+    controller_post(CONTROLLER_LE_COMMAND, 3, LE_HOLD, handle, UINT16_MAX);
 }

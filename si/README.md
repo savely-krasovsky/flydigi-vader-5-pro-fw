@@ -408,8 +408,9 @@ link callbacks and schedules a six-event deadline. The [link tests](tests/diff_l
 exercise the filter policies, all eight sleep clock accuracy classes, handle
 allocation, data length negotiation and release. Starting with a zero count
 byte at `0xefce`, the factory worker writes 255 on registration and 254 on
-teardown. The list and bitmap still reflect ownership. This observation
-concerns the individual paths in the emulator.
+teardown. The list and bitmap still reflect ownership. The same sequence
+occurs when starting from the registered link layer and delivering the
+request through IRQ 38.
 
 The [receive interrupt](bluetooth/le_rx.c) replaces each completed DMA
 buffer before delivering the old packet to the active radio callbacks.
@@ -417,6 +418,31 @@ It returns the unused portion to the packet pool. [IRQ 38 tests](tests/diff_le_r
 drive scan requests, connection setup and both receive banks through RTI.
 The BR23 frame counter goes to offset 12 of the receive descriptor. The
 payload starts at offset 25. These differ from the public SDK layout.
+
+The [link-layer worker](bluetooth/le_worker.c) drains one queued HCI event
+per pass and one received packet per active slot. A host ACL write can span
+multiple radio fragments. The worker reports a completed packet only after
+the last fragment has been acknowledged. In the [worker tests](tests/diff_le_worker.py),
+a 62-byte write and a 9-byte write occupy four fragments at the initial
+27-byte limit. The first two acknowledgements produce no HCI event. The
+next two produce a single event with a count of two.
+
+There are two routes into the [LE commands](bluetooth/le_command.c).
+The HCI transport carries a packed byte stream. A controller task message
+of type `0x400006` contains word arguments and sometimes a pointer. For
+example, advertising changes on that route produce no HCI completion.
+The [link command tables](bluetooth/le_link_command.c) describe procedures
+as a sequence of outgoing packets, peer responses and transmit notifications.
+The [procedure tests](tests/diff_le_procedure.py) check the five-slot queue,
+40-second response timer, rejection paths and completion events.
+
+The [peripheral packet handler](bluetooth/le_receive.c) schedules changes to
+the connection parameters and channel map for the event preceding the instant.
+An instant of zero must therefore match event 65535. The [packet tests](tests/diff_le_packet.py)
+also check the vendor oscillator adjustment. With the save flag set, the
+controller writes the old offset to record 110 before applying the delta.
+The tests model the random number and block cipher ports and the radio's DMA
+completion flags. They do not establish over-the-air interoperability.
 
 An [LE sleep client](bluetooth/le_sleep.c) can veto sleep if an event is
 pending or a link update is imminent. It reserves four slots of 625 µs

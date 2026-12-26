@@ -2,6 +2,7 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/le_link.h"
+#include "reconstruction/ram.h"
 #include <string.h>
 
 LeInfo le_info = {
@@ -16,6 +17,11 @@ LeInfo le_info = {
 };
 
 uint8_t le_accept_count;
+
+void le_set_public_address(void)
+{
+    memcpy(le_info.public_address, controller.le_address, sizeof le_info.public_address);
+}
 
 void le_accept_init(void)
 {

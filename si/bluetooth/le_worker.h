@@ -5,6 +5,7 @@
 
 void le_process(Worker *worker);
 void le_start(void);
+void le_wake(void);
 void le_reset(void);
 
 #endif
