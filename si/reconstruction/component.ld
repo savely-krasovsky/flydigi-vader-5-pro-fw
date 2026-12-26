@@ -17,6 +17,7 @@ SECTIONS
     .data.timer_queues 0x2970 : { *(.data.timer_queues) }
     .data.board 0x299c : { *(.data.board) }
     .data.patterns 0x2db9 : { *(.data.patterns) }
+    .data.controller_workers 0x4d40 : { *(.data.controller_workers) }
     . = 0x40;
     INCLUDE reconstruction/ramcode.ld
     INCLUDE reconstruction/ram.ld
