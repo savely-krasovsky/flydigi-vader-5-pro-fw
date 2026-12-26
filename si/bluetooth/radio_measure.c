@@ -139,8 +139,9 @@ void radio_measure_tx_dc(void)
     /* The first pair of sweeps sets the operating point for the second. */
     sweep_dc(true, true);
     sweep_dc(false, false);
-    radio_trim.tx_q = sweep_dc(true, false);
+    int q = sweep_dc(true, false);
     radio_trim.tx_i = sweep_dc(false, false);
+    radio_trim.tx_q = q;
     measure_stop(TX_DC);
 }
 
@@ -158,9 +159,11 @@ static uint32_t rx_error(bool average)
     return (int32_t)sum / AVERAGES;
 }
 
-static int sweep_iq(volatile uint32_t *control, unsigned shift, int first, int end, bool receive)
+static int sweep_iq(volatile uint32_t *control, unsigned shift, int first, int end, bool receive,
+                    int setting)
 {
-    int setting = first;
+    /* Both sweeps share the last winning setting. If every signed RX phase
+     * average is -1, none beats UINT32_MAX and the amplitude survives. */
     uint32_t best = UINT32_MAX;
     for (int value = first; value < end; ++value) {
         *control &= ~(0xffu << shift);
@@ -190,10 +193,10 @@ void radio_measure_tx_iq(void)
     BT_MODEM->tx_iq |= 64 << 8;
     radio_trim.tx_pu2 = 64;
     trigger(&BT_CALIBRATION->tx, TX_START, 2);
-    unsigned amplitude = sweep_iq(&BT_MODEM->tx_iq, 0, 30, 90, false);
+    unsigned amplitude = sweep_iq(&BT_MODEM->tx_iq, 0, 30, 90, false, 0);
     BT_MODEM->tx_iq &= ~0xff0000u;
     BT_MODEM->tx_iq |= 0;
-    int phase = sweep_iq(&BT_MODEM->tx_iq, 16, -30, 30, false);
+    int phase = sweep_iq(&BT_MODEM->tx_iq, 16, -30, 30, false, amplitude);
     unsigned ratio = amplitude > 63 ? amplitude / 64 : 64 / amplitude;
     radio_trim.tx_ps3 = phase;
     BT_MODEM->tx_iq &= ~0xff00u;
@@ -227,9 +230,9 @@ void radio_measure_rx_iq(void)
     BT_MODEM->tx_iq &= 0xffffff;
     BT_MODEM->tx_iq |= 0x80000000;
     BT_MODEM->rx_iq &= ~0xff00u;
-    radio_trim.rx_pu2 = sweep_iq(&BT_MODEM->rx_iq, 0, 64, 180, true);
+    radio_trim.rx_pu2 = sweep_iq(&BT_MODEM->rx_iq, 0, 64, 180, true, 0);
     BT_MODEM->rx_iq &= ~0xff00u;
     BT_MODEM->rx_iq |= 0;
-    radio_trim.rx_ps3 = sweep_iq(&BT_MODEM->rx_iq, 8, -30, 30, true);
+    radio_trim.rx_ps3 = sweep_iq(&BT_MODEM->rx_iq, 8, -30, 30, true, radio_trim.rx_pu2);
     measure_stop(RX_IQ);
 }

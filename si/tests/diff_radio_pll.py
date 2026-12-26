@@ -88,6 +88,13 @@ def compare(elf, app):
         pair.call("radio_pll_start", 0x1E16D0C, budget=100000)
         original = pair.factory.load(PLL, 81*12)
         require(pair.factory.regs[BASE] == PLL, "Channel table base")
+        for i in range(81):
+            control, divider, settle = pair.factory.read(PLL+12*i, "III")
+            half_step = 6 <= i % 24 < 18
+            require(control & 0x600 == 0x200 | (half_step << 10) and settle == 150,
+                    "Half-step divider range")
+            actual = divider / 2**20 + half_step * 0.5
+            require(abs(actual - (100+(i+0.5)/24)) < 1/2**20, "Normal channel divider")
         normal = pair.factory.regs[MODEM+8]
         tx_i = int.from_bytes(trim[2:4], "little") & 0x3ff
         tx_q = int.from_bytes(trim[4:6], "little") & 0x3ff

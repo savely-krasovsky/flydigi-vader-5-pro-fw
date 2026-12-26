@@ -13,11 +13,9 @@ typedef struct {
     uint16_t le : 4;
 } RadioPower;
 
-typedef struct {
-    uint32_t control, divider, settle;
-} RadioPll;
-
-_Static_assert(sizeof(RadioPll) == 12 && offsetof(RadioPll, divider) == 4, "Channel PLL entry");
+/* The baseband walks these three words for each channel. */
+enum { RADIO_PLL_CONTROL, RADIO_PLL_DIVIDER, RADIO_PLL_SETTLE, RADIO_PLL_WORDS };
+_Static_assert(RADIO_PLL_WORDS * sizeof(uint32_t) == 12, "Channel PLL stride");
 
 typedef struct {
     RadioPower maximum;
@@ -27,7 +25,7 @@ typedef struct {
     int16_t oscillator_offset;
     uint8_t calibrated, crystal, bank_drop, bank_rise, bandwidth_trim, tx_rx_status;
     uint8_t bank_limit[32];
-    RadioPll pll[RADIO_CHANNELS];
+    uint32_t pll[RADIO_CHANNELS * RADIO_PLL_WORDS];
 } RadioConfig;
 
 _Static_assert(sizeof(RadioPower) == 2 && sizeof(RadioConfig) == 1028 &&
