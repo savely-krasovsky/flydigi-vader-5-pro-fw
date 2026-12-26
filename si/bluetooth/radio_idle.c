@@ -69,17 +69,6 @@ static unsigned idle_stop(RadioActivity *activity)
 
 static const ActivityOps idle_ops = {idle_start, idle_stop};
 
-void radio_idle_disable(void)
-{
-    interrupt_lock();
-    if (controller.radio_idle_active & 1) {
-        controller.radio_idle_active = 0;
-        controller.radio_idle_until = 0;
-        activity_dequeue(&controller.radio_idle);
-    }
-    interrupt_unlock();
-}
-
 void radio_idle_enable(void)
 {
     interrupt_lock();
@@ -93,7 +82,7 @@ void radio_idle_enable(void)
     uint16_t busy = 0;
     for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
          entry = entry->next) {
-        RadioActivity *item = activity_owner(entry);
+        RadioActivity *item = ACTIVITY_OWNER(entry);
         busy |= item->kind;
     }
     interrupt_unlock();
@@ -104,7 +93,7 @@ void radio_idle_enable(void)
     interrupt_lock();
     for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
          entry = entry->next) {
-        RadioActivity *item = activity_owner(entry);
+        RadioActivity *item = ACTIVITY_OWNER(entry);
         if (item->kind & RADIO_PAGE)
             goto done;
     }

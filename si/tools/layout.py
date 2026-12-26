@@ -217,6 +217,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.rodata.cst8)"
         elif item.section == ".text.buffer_size":
             selector = "*.lto.o(.text.system.lbuf.query)"
+        elif item.section == ".text.activity_dequeue":
+            selector = "*.lto.o(.text.link_task_code)"
         elif item.section == ".text.radio_role_scan_prepare":
             selector = "*.lto.o(.text.classic_rf_code.scan)"
         elif item.section == ".text.radio_receive_limit":

@@ -34,14 +34,17 @@ struct RadioActivity {
     const ActivityOps *ops;
 };
 
-_Static_assert(sizeof(RadioActivity) == 28 && offsetof(RadioActivity, entry) == 16 &&
-                   offsetof(RadioActivity, ops) == 24,
+_Static_assert(sizeof(ActivityOps) == 8 && offsetof(ActivityOps, stop) == 4,
+               "Activity callback table");
+_Static_assert(sizeof(RadioActivity) == 28 && offsetof(RadioActivity, runs) == 2 &&
+                   offsetof(RadioActivity, credit) == 5 && offsetof(RadioActivity, kind) == 6 &&
+                   offsetof(RadioActivity, slots) == 8 &&
+                   offsetof(RadioActivity, default_slots) == 10 &&
+                   offsetof(RadioActivity, interval) == 12 &&
+                   offsetof(RadioActivity, entry) == 16 && offsetof(RadioActivity, ops) == 24,
                "Classic radio activity");
 
-static inline RadioActivity *activity_owner(ListHead *entry)
-{
-    return (RadioActivity *)((uint8_t *)entry - offsetof(RadioActivity, entry));
-}
+#define ACTIVITY_OWNER(node) ((RadioActivity *)((uint8_t *)(node) - offsetof(RadioActivity, entry)))
 
 void activity_adjust(RadioActivity *activity);
 void activity_schedule(void *forced);
