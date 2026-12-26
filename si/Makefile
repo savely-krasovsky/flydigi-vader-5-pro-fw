@@ -77,7 +77,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_irq b
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
            lighting/animation lighting/led_transfer link/frame link/wireless \
            profile/mapping storage/config storage/update_events storage/vm_access storage/vm_flash storage/vm_write \
-           system/application system/buffer_check system/heap_release system/scheduler_boot \
+           switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
            system/task_config system/timer_cancel usb/bus usb/endpoint_config usb/features
 # Specialize the HID interface descriptor selectors.
 $(OUT)/usb/reports.o: OPT := -Os

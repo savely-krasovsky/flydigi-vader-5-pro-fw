@@ -727,9 +727,12 @@ name in the [literal pool](reconstruction/literals.h).
 The [constant table](reconstruction/catalog.h) starts at 0x1e14570.
 Clock lookups use the first three-byte name eight bytes into the table.
 ATT packet builders, SPI setup, Switch replies and Timer 1 divisors use
-the same base. The first table ends at 0x1e154fc. A [second table](reconstruction/report_catalog.h)
-holds the USB report maps and three constants between them. Its last
-member is 203 bytes, so the table ends on an odd address.
+the same base. Two USB handshake packets precede the
+[report maps](reconstruction/report_catalog.h) at 0x1e1557c. The USB
+descriptor selector uses that second base. The Switch startup code reads
+the factory page between the maps using the first base. The last report
+descriptor ends at 0x1e158c5. The link covers the 4,949 bytes up to that
+address and omits the trailing C structure padding.
 Each module supplies its own constants. The link plan writes their section
 rules to `catalog.ld` for all three links and checks each size. The
 [layout tests](tests/test_layout.py) verify the address of every member.

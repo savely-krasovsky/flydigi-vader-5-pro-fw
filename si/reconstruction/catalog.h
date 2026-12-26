@@ -7,6 +7,7 @@
 #include "driver/spi_regs.h"
 #include "driver/wakeup.h"
 #include "reconstruction/literals.h"
+#include "reconstruction/report_catalog.h"
 #include "storage/address.h"
 #include "switch/calibration.h"
 #include "switch/report.h"
@@ -96,6 +97,8 @@ typedef struct {
     uint8_t touch_values[53], image_values[53], gamepad_values[53];
     uint8_t hid_feature_reply[64];
     unsigned timer_divisors[16];
+    uint8_t baud_reply[64], confirm_reply[64];
+    ReportCatalog reports;
 } FirmwareCatalog;
 
 _Static_assert(offsetof(FirmwareCatalog, literals) == 8 &&
@@ -104,7 +107,9 @@ _Static_assert(offsetof(FirmwareCatalog, literals) == 8 &&
                    offsetof(FirmwareCatalog, spi_mux) == 960 &&
                    offsetof(FirmwareCatalog, spi_routes) == 3400 &&
                    offsetof(FirmwareCatalog, timer_divisors) == 3916 &&
-                   sizeof(FirmwareCatalog) == 3980,
+                   offsetof(FirmwareCatalog, baud_reply) == 3980 &&
+                   offsetof(FirmwareCatalog, reports) == 4108 &&
+                   offsetof(FirmwareCatalog, reports.factory_defaults) == 4358,
                "BR23 merged constant table");
 
 extern const FirmwareCatalog catalog;

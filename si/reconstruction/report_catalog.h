@@ -13,7 +13,7 @@ typedef struct {
     uint8_t xinput_interfaces[130];
     SwitchFactory factory_defaults;
     uint8_t touch_report[196];
-    uint8_t switch_report_descriptor[];
+    uint8_t switch_report_descriptor[203];
 } ReportCatalog;
 
 _Static_assert(offsetof(ReportCatalog, xinput_interfaces) == 120 &&
