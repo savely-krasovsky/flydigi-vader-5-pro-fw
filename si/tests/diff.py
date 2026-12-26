@@ -6,6 +6,7 @@ import diff_board_io
 import diff_bus
 import diff_charge
 import diff_context
+import diff_device
 import diff_flash
 import diff_idle
 import diff_input
@@ -46,7 +47,8 @@ def run(elf, application):
                     diff_power_cycle.compare_off, diff_board_io.compare,
                     diff_input.compare_gamepad, diff_records.compare, diff_rumble.compare,
                     diff_rumble.compare_bands, diff_rumble.compare_packets,
-                    diff_power_cycle.compare_settings, diff_charge.compare_start):
+                    diff_power_cycle.compare_settings, diff_charge.compare_start,
+                    diff_device.compare):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())
