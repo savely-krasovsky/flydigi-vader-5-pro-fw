@@ -62,6 +62,13 @@ def check(main, component):
     si.start()
     bridge = ArmBus(arm.cpu, si)
 
+    record = arm.call(sym("default_lighting"), 130, BUFFER)
+    size = int.from_bytes(arm.cpu.mem_read(BUFFER, 2), "little")
+    require(arm.call(sym("decode_lighting"), record, size, BUFFER, limit=50000) == 1,
+            "Main failed to decode the default profile")
+    require(arm.cpu.mem_read(BUFFER, 320) == si.cpu.peek(si.symbols["patterns"], 320),
+            "SI's power-on gradient differs from Main's default")
+
     def call(name, *args):
         # Let Main run the real setup and turnaround delay loops.
         return arm.call(sym(name), *args, limit=10000000)
