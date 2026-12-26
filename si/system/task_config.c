@@ -20,7 +20,7 @@ const char timer_name[] = "systimer";
 const char usb_msd_name[] = "usb_msd";
 const char user_name[] = "user_main";
 const char bt_main_name[] = "btmainstack";
-static const char update_name[] = "dw_update";
+const char update_name[] = "dw_update";
 
 /* SI gives stack sizes in words and queue capacities in bytes. */
 static const TaskConfig task_configs[] = {
