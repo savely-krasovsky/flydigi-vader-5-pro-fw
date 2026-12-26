@@ -20,15 +20,22 @@ DEVICE, EIR, RX_EIR = 0x4EE0, 0x1C00C0, 0x1C00C4
 ALARM, RANDOM, PATTERN = 0x1C00E4, 0x1E3B00, 0x1C00D0
 
 
+RSSI = 0x1CFD8C
+
+
 class DiscoveryPort(ControllerPort):
     def __init__(self, **options):
         super().__init__(**options)
-        self.regs.update({EIR: 0, RX_EIR: 0, ALARM: 0, RANDOM: 0, PATTERN: 0})
+        self.regs.update({EIR: 0, RX_EIR: 0, ALARM: 0, RANDOM: 0, PATTERN: 0, RSSI: 0})
 
     def mmio(self, address, width, write, value):
-        if address not in (EIR, RX_EIR, ALARM, RANDOM, PATTERN):
+        if address not in (EIR, RX_EIR, ALARM, RANDOM, PATTERN, RSSI):
             return super().mmio(address, width, write, value)
-        require(width == 4 and (address == PATTERN or write == (address != RANDOM)), "Discovery register access")
+        if address in (EIR, ALARM):
+            require(write, "Write discovery configuration")
+        if address in (RANDOM, RSSI):
+            require(not write, "Read radio sample")
+        require(width == 4, "Discovery register width")
         if write:
             self.regs[address] = value
         else:

@@ -105,7 +105,7 @@ static void scan_start(RadioFrame *frame, uint8_t *gain)
     radio_frame_select(frame, 0);
 }
 
-static unsigned listen_for_page(RadioActivity *activity)
+unsigned listen_for_page(RadioActivity *activity)
 {
     (void)activity;
     RadioFrame *frame = page_scan->frame;

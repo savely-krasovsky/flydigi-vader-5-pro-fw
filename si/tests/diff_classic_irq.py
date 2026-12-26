@@ -1,0 +1,377 @@
+"""Inject Classic DMA completions and discovery alarms through vector 27."""
+
+from collections import Counter
+from itertools import product
+
+from diff_classic_clock import CLOCK, STATE
+from diff_classic_sleep import CLEAR, STATUS
+from diff_discovery import (ALARM, DATA, DESCRIPTOR, DEVICE, INFO, INQUIRY_SCAN, PAGE, PAGE_SCAN, PEER, POOL,
+                            REQUEST, RSSI, event, setup)
+from diff_exchange import ALLOCATED, EXCHANGE, FRAMES
+from diff_inquiry import INQUIRY
+from diff_lmp_release import connected
+from diff_sniff import FIRST
+from diff_random_page import SEARCH
+from machine import require
+
+RX, TIMEOUT = 2, 512
+GOOD = 0x8f00
+LAST = EXCHANGE + 5112
+
+
+def fire(pair, flags, now, *, advance=False):
+    for cpu in pair.both:
+        cpu.regs[STATUS] = flags
+        cpu.regs[CLEAR] = 0
+        cpu.regs[CLOCK] = now
+        if advance:
+            cpu.reads[CLOCK] = [(now+i) & 0x7ffffff for i in range(24)]
+        cpu.interrupt(27, budget=100000)
+    pair.check("Classic receive interrupt")
+    for cpu in pair.both:
+        cpu.reads.clear()
+
+
+def receive(pair, frame, status, now, *, bank=0, bit=110, header=0, advance=False):
+    for cpu in pair.both:
+        cpu.write(frame+14, "BB", bank ^ 1, bank)
+        cpu.write(frame+40+2*bank, "H", status)
+        cpu.write(frame+44+2*bank, "H", header)
+        cpu.write(frame+52, "I", now)
+        cpu.write(frame+58, "H", bit)
+        cpu.write(frame+92+bank, "B", 1)
+    fire(pair, RX, now, advance=advance)
+
+
+def fhs(peer=PEER, *, extended=False, clock=0x54321, address=3):
+    lap = int.from_bytes(peer[:3], "little")
+    bits = 0x376543210 | lap << 34 | extended << 58 | 2 << 60
+    bits |= int.from_bytes(peer[3:], "little") << 64 | 0x2508 << 88
+    bits |= address << 112 | (clock >> 1) << 115
+    return bits.to_bytes(18, "little")
+
+
+def compare(elf, app):
+    pair = setup(elf, app)
+    for flags in (0, 1, 2, 4, 512, 1024, 2048, 4095):
+        fire(pair, flags, 123)
+        require(pair.factory.regs[CLEAR] == flags & 0xe07, "Classic IRQ acknowledgement")
+    pair.call("radio_start_inquiry_scan", 0x1E236C6, 25)
+    scan, = pair.factory.read(INQUIRY_SCAN, "I")
+    frame, = pair.factory.read(scan+300, "I")
+    for status in (0, 0x8000, 0x8f01, 0x8f02, GOOD):
+        receive(pair, frame, status, status+1)
+        require(pair.factory.read(scan+1, "B") == (int(status == GOOD),), "Inquiry scan response")
+    require(pair.factory.read(scan+264, "I") == (GOOD+1,), "Inquiry clock sampled")
+    fire(pair, RX, 0x10000)
+    require(pair.factory.read(scan+264, "I") == (GOOD+1,), "Repeated completion suppressed")
+    fire(pair, TIMEOUT, 0x10001)
+    require(pair.factory.read(scan, "B") == (3,), "Inquiry scan suspended")
+    return pair.results()
+
+
+def compare_inquiry(elf, app):
+    pair = setup(elf, app)
+    for cpu in pair.both:
+        cpu.write(DATA, "I", 0x9e8b33)
+        cpu.regs[RSSI] = 0x0711
+    pair.call("radio_start_inquiry", 0x1E26A8A, DATA, 20000, 0)
+    item, = pair.factory.read(INQUIRY, "I")
+    frame, = pair.factory.read(item+364, "I")
+    for i in range(30):
+        peer = bytes([i]) + PEER[1:]
+        for cpu in pair.both:
+            cpu.store(item+4, fhs(peer))
+        receive(pair, frame, GOOD | 2, 10+2*i, bank=i & 1)
+        result = event(pair)
+        require(result[:3] == b"\x22\x0f\x01" and result[3:9] == peer, "Inquiry result")
+        if not i:
+            fire(pair, TIMEOUT, 10)
+            receive(pair, frame, GOOD | 2, 9)
+            require(event(pair) is None, "Duplicate address")
+        fire(pair, TIMEOUT, 11+2*i)
+    # The 30th CRC is 0x6353. It aliases both bytes, then the limit is decremented.
+    require(pair.factory.read(item+324, "H") == (0x6253,), "Full inquiry history")
+    return pair.results()
+
+
+def compare_extended(elf, app):
+    pair = setup(elf, app)
+    pair.call("radio_start_inquiry", 0x1E26A8A, DATA, 30000, 0)
+    item, = pair.factory.read(INQUIRY, "I")
+    frame, = pair.factory.read(item+364, "I")
+    extension = bytes(range(240))
+    for kind in range(17):
+        peer = bytes([kind]) + PEER[1:]
+        for cpu in pair.both:
+            cpu.store(item+4, fhs(peer, extended=True))
+            cpu.store(item+24, extension)
+            cpu.regs[RSSI] = 0x0711
+        receive(pair, frame, GOOD | 2, 30+3*kind)
+        require(pair.factory.read(item+2, "B") == (1,), "Awaiting extended result")
+        require(pair.factory.read(item+379, "b") == (-28,), "Measured RSSI")
+        status = GOOD | kind if kind < 16 else 0x8003
+        receive(pair, frame, status, 31+3*kind, bank=1, header=240 << 3)
+        packet = event(pair)
+        if kind in (3, 4, 10, 11, 14, 15):
+            require(packet and packet[0] == 47 and packet[3:9] == peer, "Extended inquiry event")
+            require(packet[17:] == extension[:48], "EIR data on the host")
+        else:
+            require(packet is None, "Invalid extension")
+        fire(pair, TIMEOUT, 32+3*kind)
+    return pair.results()
+
+
+def verify_link(pair, frame, peer, role):
+    link, = pair.factory.read(STATE, "I")
+    require(link != STATE and pair.factory.read(link+228, "I") == (frame,), "Discovery transfers frame")
+    require(pair.factory.load(link+187, 6) == peer, "Remote address")
+    require(pair.factory.read(link+39, "B")[0] & 8 == role << 3, "Negotiated role")
+    require(pair.factory.read(ALLOCATED, "B") == (1,), "One frame retained")
+    pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
+    require(pair.factory.read(DESCRIPTOR, "4I") == (0x400001, link, 1, role), "Link open event")
+    return link
+
+
+def compare_scan(elf, app):
+    counts, reached = Counter(), set()
+    for bit, alarm in product((0, 87, 88, 400), (0, 1)):
+        pair = setup(elf, app)
+        for cpu in pair.both:
+            cpu.store(INFO+115, PEER[::-1])
+        pair.call("radio_start_page_scan", 0x1E235FC)
+        scan, = pair.factory.read(PAGE_SCAN, "I")
+        frame, = pair.factory.read(scan+120, "I")
+        fire(pair, TIMEOUT, 1)
+        require(pair.factory.regs[ALARM] == 21, "Page scan guard")
+        receive(pair, frame, 0x8002, 2)
+        receive(pair, frame, GOOD, 3)
+        require(pair.factory.read(scan+1, "B") == (1,), "First page")
+        fire(pair, TIMEOUT, 4)
+        require(pair.factory.read(scan+1, "B") == (0,), "Restart scan on timeout")
+        receive(pair, frame, GOOD, 5, bank=1)
+        receive(pair, frame, GOOD | 4, 6)
+        for cpu in pair.both:
+            cpu.store(scan+31, fhs())
+        receive(pair, frame, GOOD | 2, 7, bit=bit)
+        require(pair.factory.read(scan+1, "B") == (2,), "FHS decoded")
+        require(pair.factory.read(scan+112, "I") == (0x54320-7+(bit < 88),), "FHS clock")
+        if alarm:
+            fire(pair, TIMEOUT, 8)
+        receive(pair, frame, GOOD | 1, 9, bank=1, bit=55)
+        require(pair.factory.read(PAGE_SCAN, "I") == (0,), "Scan released")
+        verify_link(pair, frame, PEER, 1)
+        counts += pair.counts
+        reached.update(pair.factory.coverage())
+    return counts, reached
+
+
+def compare_page(elf, app):
+    pair = setup(elf, app)
+    for cpu in pair.both:
+        cpu.store(INFO+115, PEER[::-1])
+        cpu.store(REQUEST, PEER)
+        cpu.write(DEVICE+62, "H", 30000)
+    pair.call("radio_start_page", 0x1E23B8E, 2, 0x8444)
+    page, = pair.factory.read(PAGE, "I")
+    frame, = pair.factory.read(page+108, "I")
+    for i in range(1, 9):
+        fire(pair, TIMEOUT, i*2200)
+        require(pair.factory.read(page+1, "B") == (i % 7 + 1,), "Next transport address")
+    for i, status in enumerate((0x8001, GOOD, GOOD | 1, GOOD, GOOD)):
+        receive(pair, frame, status, 20000+i, bank=i & 1)
+    require(pair.factory.read(PAGE, "I") == (0,), "Page released")
+    verify_link(pair, frame, PEER, 0)
+    return pair.results()
+
+
+def compare_search(elf, app):
+    pair = setup(elf, app)
+    for freq in range(79):
+        index = pair.call("radio_search_channel", 0x1E2431A, freq, result=True)
+        require(index == freq//2+40*(freq & 1), "Search frequency index")
+    pair.call("radio_random_page", 0x1E21C3E, DATA, 5000)
+    search, = pair.factory.read(SEARCH, "I")
+    frame, = pair.factory.read(search+116, "I")
+    for i in range(6):
+        fire(pair, TIMEOUT, 2*i+1)
+        fire(pair, TIMEOUT, 2*i+2)
+        require(pair.factory.read(search+5, "B") == ((i+1) % 3,), "Search frequency cycle")
+    for i, bit in enumerate((0, 83, 84, 450)):
+        receive(pair, frame, GOOD, 50+3*i, bit=bit)
+        require(pair.factory.read(search+3, "BB") == (4, 1), "Search reply")
+        require(pair.factory.read(frame+56, "H") == ((bit-83) % 625,), "Search phase")
+        if i < 3:
+            receive(pair, frame, 0x8000, 51+3*i)
+            fire(pair, TIMEOUT, 52+3*i)
+    for cpu in pair.both:
+        cpu.write(search+17, "B6s", 5, PEER[::-1])
+        cpu.write(search+30, "I", 4000)
+    receive(pair, frame, GOOD, 60, bit=55)
+    require(pair.factory.read(search+3, "BB") == (5, 0), "Vendor response")
+    fire(pair, TIMEOUT, 62, advance=True)
+    require(pair.factory.read(SEARCH, "I") == (0,), "Search released")
+    verify_link(pair, frame, PEER[::-1], 1)
+    return pair.results()
+
+
+def compare_timeouts(elf, app):
+    pair = setup(elf, app)
+    for cpu in pair.both:
+        cpu.write(DEVICE+62, "H", 5)
+        cpu.store(REQUEST, PEER)
+    pair.call("radio_start_page", 0x1E23B8E, 1, 0)
+    fire(pair, TIMEOUT, 99, advance=True)
+    require(pair.factory.read(PAGE, "I") == (0,), "Page timed out")
+    require(event(pair) == bytes.fromhex("030b040000")+PEER+b"\1\0", "Page timeout event")
+    pair.call("radio_start_inquiry", 0x1E26A8A, DATA, 2, 0)
+    fire(pair, TIMEOUT, 200, advance=True)
+    require(event(pair) == b"\1\1\0", "Inquiry timeout event")
+    pair.call("radio_random_page", 0x1E21C3E, DATA, 1)
+    matched = pair.results()
+    # The search path reads six bytes of its own RAM code after dropping
+    # the request. The P33 routine differs across images. Check the source
+    # of the event independently, outside equality and coverage totals.
+    for cpu in pair.both:
+        cpu.regs[STATUS] = TIMEOUT
+        cpu.reads[CLOCK] = list(range(300, 324))
+        cpu.interrupt(27, budget=100000)
+        require(cpu.read(SEARCH, "I") == (0,), "Search timed out")
+        item = cpu.call(cpu.symbols.get("buffer_pop", 0x1E2B12A), POOL)
+        address = cpu.load(92, 6)
+        expected = bytes.fromhex("0d ef0b040000") + address + b"\1\0"
+        require(item and cpu.load(item, len(expected)) == expected, "Search timeout address source")
+    return matched
+
+
+def compare_roles(elf, app):
+    counts, reached = Counter(), set()
+    for scan, timeout, bank, offset in product((0, 1), (0, 1), (0, 1), (0, 32, 33, 657, 658)):
+        pair, link = connected(elf, app)
+        frame, = pair.factory.read(link+228, "I")
+        pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+        change, = pair.factory.read(FIRST+132, "I")
+        for cpu in pair.both:
+            cpu.store(INFO+115, PEER[::-1])
+            cpu.write(frame+12, "BBBB", 3, 0, bank ^ 1, bank)
+            cpu.write(FIRST+42, "B", 1-scan)
+            cpu.write(FIRST+80, "I", 32)
+            cpu.write(link+39, "B", 8 if not scan else 0)
+        if scan:
+            pair.call("radio_role_scan", 0x1E23312, link, offset, budget=50000)
+        else:
+            pair.call("radio_role_page", 0x1E2340C, link, offset, budget=50000)
+        switch, = pair.factory.read(link+272, "I")
+        if timeout:
+            fire(pair, TIMEOUT, 32)
+            fire(pair, TIMEOUT, 48)
+        elif scan:
+            request, = pair.factory.read(switch+8, "I")
+            for cpu in pair.both:
+                cpu.store(request+31, fhs())
+            receive(pair, frame, 0x8002, 30, bank=bank)
+            receive(pair, frame, GOOD | 2, 31, bank=bank)
+            require(pair.factory.read(request+1, "B") == (1,), "Scan sync packet")
+            if offset == 0:
+                fire(pair, TIMEOUT, 43)
+                receive(pair, frame, GOOD | 2, 44, bank=bank)
+            receive(pair, frame, GOOD | 1, 47, bank=bank ^ 1, bit=0x4005)
+        else:
+            receive(pair, frame, GOOD | 1, 30, bank=bank)
+            receive(pair, frame, GOOD, 31, bank=bank)
+            receive(pair, frame, GOOD, 32, bank=bank ^ 1)
+        require(pair.factory.read(link+272, "I") == (0,), "Role change buffers released")
+        require(pair.factory.read(change+11, "B") == (2+timeout,), "Role result")
+        pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
+        require(pair.factory.read(DESCRIPTOR, "4I") == (0x400001, link, 4, timeout), "Role report")
+        counts += pair.counts
+        reached.update(pair.factory.coverage())
+    return counts, reached
+
+
+def compare_acl(elf, app):
+    from diff_radio_rx import LINKS, deliver, fill, setup as prepare
+
+    pair = prepare(elf, app)
+    pair.call("list_add_tail", 0x1E0E274, LINKS, STATE)
+    for now in range(1, 31):
+        data = b"\x1e\x00\x41\x00" + bytes(range(30))
+        start = now & 1
+        cut = 3 + now
+        fill(pair, start, 2, data[:cut])
+        fill(pair, start ^ 1, 1, data[cut:])
+        for cpu in pair.both:
+            cpu.write(ALLOCATED, "B", 1)
+            cpu.write(FRAMES+52, "I", now)
+            cpu.write(FRAMES+136, "H", 16)  # Keep RSSI inside the power control dead band.
+            cpu.write(FRAMES+14, "B", start)
+        fire(pair, RX, now)
+        require(pair.factory.read(LAST, "I") == (now,), "DMA clock consumed")
+        deliver(pair, data)
+    return pair.results()
+
+
+def setup_test(elf, app, scenario):
+    pair, link = connected(elf, app)
+    frame, = pair.factory.read(link+228, "I")
+    test = pair.call("lmp_malloc", 0x1E1CD82, 36, result=True)
+    for cpu in pair.both:
+        cpu.store(test, bytes(36))
+        cpu.write(link+276, "I", test)
+        cpu.write(test, "7B", scenario, 0, 13, 47, 0, 2, 4)
+        cpu.write(test+8, "H", 7)
+        cpu.write(frame+32, "HH", 0x4004, 0x4004)
+        cpu.write(frame+90, "BB", 1, 1)
+    pair.call("radio_test_configure", 0x1E238DC, link)
+    for bank in (0, 1):
+        pair.call("radio_prepare_rx", 0x1E23F6C, link, bank)
+        for cpu in pair.both:
+            buffer, = cpu.read(link+92+4*bank, "I")
+            cpu.store(buffer, bytes(range(64)))
+    return pair, link, frame, test
+
+
+def compare_test(elf, app):
+    counts, reached = Counter(), set()
+    for scenario in range(10):
+        pair, link, frame, _ = setup_test(elf, app, scenario)
+        for i, status in enumerate((0, 0x8200, 0x9203, GOOD, GOOD | 3, GOOD | 4, GOOD | 14)):
+            for cpu in pair.both:
+                cpu.write(frame+90, "BB", 1, 1)
+                cpu.write(link+39, "B", 8 if i & 1 else 0)
+                cpu.write(link+43, "B", 1)
+            receive(pair, frame, status, i+1, bank=i & 1, header=(32 << 3) | 2)
+            if status == GOOD | 4 and scenario in (5, 6, 7, 8):
+                packet, = pair.factory.read(link+268, "I")
+                require(packet and pair.factory.load(packet+24, 27) == bytes(range(27)),
+                        "Test echo truncated to packet limit")
+        receive(pair, frame, GOOD | 3, 10, header=35)
+        require(pair.factory.read(link+232, "I") != (link+232,), "Test control packet")
+        counts += pair.counts
+        reached.update(pair.factory.coverage())
+    return counts, reached
+
+
+def compare_test_control(elf, app):
+    counts, reached = Counter(), set()
+    for scenario, bank in product((0, 4, 7, 255), (0, 1)):
+        pair, link, frame, test = setup_test(elf, app, 0)
+        packet = pair.call("transmit_alloc", 0x1E1CB4C, 4, result=True)
+        for cpu in pair.both:
+            cpu.write(packet, "8BHH", 7, 4, 10, 6, 0, 3, 3, 3, 4, 0)
+            cpu.store(packet+24, bytes((254, 1, 0, 11)))
+            cpu.write(test, "B", scenario)
+            cpu.write(link+44, "B", 4)
+        pair.call("radio_enqueue", 0x1E220DE, link, packet)
+        receive(pair, frame, GOOD, 10, bank=bank)
+        require(pair.factory.read(link+264+4*bank, "I") == (packet,), "DUT control descriptor")
+        for cpu in pair.both:
+            cpu.write(frame+90+bank, "B", 1)
+        receive(pair, frame, GOOD, 11, bank=bank)
+        require(pair.factory.read(link+44, "B")[0] & 4 == 0, "Test power request completed")
+        if scenario == 255:
+            require(pair.factory.read(link+276, "I") == (0,), "Test context released")
+            require(event(pair) == b"\xfa\x01\x00", "Test completion event")
+        counts += pair.counts
+        reached.update(pair.factory.coverage())
+    return counts, reached

@@ -83,6 +83,12 @@ void discovery_prepare_fhs(RadioFrame *frame, uint8_t *packet);
 unsigned discovery_sync_bit(RadioFrame *frame);
 FhsInfo *discovery_read_fhs(FhsInfo *remote, const uint8_t *packet);
 void discovery_accept_page(void);
+unsigned listen_for_page(RadioActivity *activity);
+bool discovery_receive(RadioFrame *frame);
+void discovery_enable_link(RadioFrame *frame, bool initiator);
+void discovery_update_train(RadioFrame *frame, uint8_t *train, uint32_t *last, uint32_t now,
+                            unsigned period);
+void discovery_timeout(void);
 void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, int16_t bit_offset);
 void discovery_alarm(unsigned delay);
 void discovery_cancel_alarm(void);

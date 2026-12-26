@@ -23,10 +23,9 @@ static const PacketLimit enhanced_voice_limits[] = {
 };
 static const PacketLimit basic_voice_limits[] = {{30, 7}, {120, 12}, {180, 13}};
 
-/* The hardware numbers even MHz offsets first, then odd offsets. */
 unsigned radio_test_channel(unsigned frequency)
 {
-    return (frequency >> 1) + (frequency & 1 ? 40 : 0);
+    return radio_frequency_index(frequency);
 }
 
 const PacketLimit *radio_packet_limit(unsigned type, unsigned group)
@@ -175,4 +174,9 @@ void radio_fcc_parameters(const uint8_t *parameters)
     radio_test_power(!test->direction);
     if (!test->direction)
         radio_frame_select(frame, 0);
+}
+
+void radio_test_enqueue(ListHead *entry, ListHead *queue)
+{
+    list_insert_tail(entry, queue);
 }

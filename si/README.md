@@ -743,8 +743,8 @@ starting alignments, including the guards and the free block headers.
 initialization through the first mailbox wait. It compares the HCI and LE
 workers, Classic and LE packet pools, voice bank offsets, timer reset and
 power registration. It also delivers IRQ 28 using the installed vector.
-This test verifies only the vector for IRQ 27, whose receive handler
-remains an import. A second test enters the [controller task](bluetooth/controller_task.c)
+The [receive tests](tests/diff_classic_irq.py) deliver IRQ 27 separately.
+A second startup test enters the [controller task](bluetooth/controller_task.c)
 before radio calibration, then [delivers queued messages](tests/diff_controller_task.py)
 to acknowledge startup, run both workers and start and stop LE advertising.
 The two update requests reach the same empty board callback. The test
@@ -771,7 +771,22 @@ The [result tests](tests/diff_inquiry.py) check the short and extended
 forms separately. In the short form an extra zero before the class of
 device shifts the subsequent arguments. The low clock-offset byte reaches
 the RSSI field. The extended event reports the signed RSSI and the 48 bytes
-of response data in their expected positions.
+of response data in their expected positions. The duplicate filter compares
+30 CRCs but increments the index before writing a new signature. The 30th
+write overlaps the count and limit. The test checks both resulting bytes.
+
+[IRQ 27](bluetooth/classic_rx.c) checks each allocated frame once per
+receive clock. [Discovery](bluetooth/discovery_irq.c) decodes the 18-byte
+FHS packet, adjusts the piconet clock and passes the frame to the new link.
+The tests follow paging in both roles, clock wrap, alarms, extended results,
+[role switches](bluetooth/role_rx.c), control traffic, fragmented ACL packets
+and [test-mode loopback](bluetooth/radio_test_rx.c) on both DMA banks.
+
+The vendor search timeout clears its global request pointer before computing
+the address for event `0xef`. Each image consequently reports six bytes of
+its own RAM code at `0x5c`. The current P33 implementations differ there.
+The test verifies the source of the address independently in each image.
+That interrupt and its event are excluded from equality and coverage totals.
 
 [Link control](bluetooth/link_control.c) distinguishes an existing link
 from a peer that needs paging for a name request. The tests enter through

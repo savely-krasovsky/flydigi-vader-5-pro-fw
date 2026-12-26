@@ -2,13 +2,15 @@
 #include "bluetooth/access_code.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_device.h"
-#include "bluetooth/lmp_scan.h"
 #include "bluetooth/exchange.h"
+#include "bluetooth/lmp_scan.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/radio_idle.h"
+#include "bluetooth/radio_link.h"
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/transport.h"
 #include "driver/br23.h"
+#include "driver/crc.h"
 #include <string.h>
 
 enum { RESULT_WITH_RSSI = 34, EXTENDED_RESULT = 47 };
@@ -91,7 +93,7 @@ void radio_start_inquiry(const uint8_t *lap, int milliseconds, uint8_t limit)
         return;
     }
     radio_frame_power(frame, radio_config.maximum.inquiry);
-    memset(inquiry->result_crc, 0, sizeof inquiry->result_crc);
+    memset(inquiry->history, 0, sizeof inquiry->history);
     inquiry->received = 0;
     uint8_t address[6] = {lap[0], lap[1], lap[2]};
     unsigned tx = frame->tx_toggle & 1;
@@ -119,4 +121,96 @@ void radio_start_inquiry(const uint8_t *lap, int milliseconds, uint8_t limit)
     inquiry->activity.profile = 1;
     radio_idle_disable();
     activity_add(&inquiry->activity);
+}
+
+enum { WAIT_FHS, WAIT_EIR, RESULT_READY };
+enum { EIR_TYPES = 0xcc18, VALID_PACKET = 0x8f, INQUIRY_TRAIN = 4096 };
+
+static void inquiry_check_limit(void)
+{
+    if (inquiry && classic_clock_ahead(classic_clock(), inquiry->timeout))
+        inquiry->complete(NULL);
+}
+
+static void report_result(unsigned length)
+{
+    InquiryResult *result = &inquiry->result;
+    uint16_t signature = crc16(result->remote.peer.address, sizeof result->remote.peer.address);
+    for (unsigned i = 0; i < INQUIRY_HISTORY; ++i) {
+        if (inquiry->result_crc[i] == signature)
+            return;
+    }
+
+    /* The factory code increments the index before storing. Entry 30
+     * shares the word holding the result count and response limit. */
+    if (inquiry->received < INQUIRY_HISTORY) {
+        unsigned index = ++inquiry->received;
+        inquiry->result_crc[index] = signature;
+    }
+    if (inquiry->substate) {
+        result->eir = bt_malloc(sizeof inquiry->eir);
+        if (result->eir) {
+            result->length = length;
+            memcpy(result->eir, inquiry->eir, length);
+        } else {
+            result->length = 0;
+        }
+    }
+    inquiry->substate = RESULT_READY;
+    discovery_alarm(512);
+    inquiry->complete(result);
+    if (inquiry->limit && !--inquiry->limit)
+        inquiry->complete(NULL);
+    else
+        inquiry_check_limit();
+}
+
+void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
+{
+    if ((status >> 8) != VALID_PACKET) {
+        if (inquiry->substate != WAIT_EIR)
+            return;
+        inquiry->substate = RESULT_READY;
+    }
+    radio_gain(frame, true, 0);
+    unsigned type = status & 15;
+    unsigned length = (header >> 3) & 1023;
+    if (inquiry->substate == WAIT_FHS && type == 2) {
+        FhsInfo *info = discovery_read_fhs(&inquiry->result.remote, inquiry->fhs);
+        info->peer.clock_offset = info->peer.clock - frame->rx_clock;
+        info->rssi = radio_rssi(BT_AGC->release);
+        if (info->extended)
+            inquiry->substate = WAIT_EIR;
+        else
+            BT_INQUIRY_BUFFER &= ~(1u << 31);
+        discovery_alarm(8);
+        if (!info->extended) {
+            report_result(length);
+            return;
+        }
+    } else if (inquiry->substate == WAIT_EIR) {
+        BT_INQUIRY_BUFFER &= ~(1u << 31);
+        inquiry->substate = RESULT_READY;
+        if (EIR_TYPES & (1u << type)) {
+            report_result(length);
+            return;
+        }
+        discovery_alarm(8);
+    } else if (inquiry->substate == WAIT_FHS) {
+        inquiry->substate = RESULT_READY;
+        discovery_alarm(8);
+    }
+    inquiry_check_limit();
+}
+
+void inquiry_timeout(void)
+{
+    uint32_t now = classic_clock();
+    discovery_update_train(inquiry->frame, &inquiry->train, &inquiry->train_clock, now,
+                           INQUIRY_TRAIN);
+    inquiry->substate = WAIT_FHS;
+    BT_INQUIRY_BUFFER |= 1u << 31;
+    discovery_alarm(18);
+    if (classic_clock_ahead(now, inquiry->timeout))
+        inquiry->complete(NULL);
 }
