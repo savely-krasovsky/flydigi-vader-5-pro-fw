@@ -1,28 +1,15 @@
 #include "storage/router.h"
-#include <stdbool.h>
-#include <string.h>
 #include "driver/crc.h"
 #include "storage/backend.h"
 #include "system/boot.h"
+#include <stdbool.h>
+#include <string.h>
 
-int records_start(void)
+/* The SDK passes an opaque handle to the read helper. It rechecks
+ * the key even when the registry search just accepted it. */
+static int read_from(const void *backend, RecordKey key, void *data, uint16_t size)
 {
-    for (const RecordBackend *store = stores; store < stores + STORE_COUNT; store++)
-        if (store->start)
-            store->start();
-    return 0;
-}
-
-static const RecordBackend *first_store(RecordKey key)
-{
-    for (const RecordBackend *store = stores; store < stores + STORE_COUNT; store++)
-        if (store->accept && store->accept(key) == 1)
-            return store;
-    return NULL;
-}
-
-static int read_from(const RecordBackend *store, RecordKey key, void *data, uint16_t size)
-{
+    const RecordBackend *store = backend;
     if (store->accept && store->accept(key) == 1 && store->read)
         return store->read(key, data, size);
     return 0;
@@ -30,8 +17,8 @@ static int read_from(const RecordBackend *store, RecordKey key, void *data, uint
 
 static bool boot_address(void *data)
 {
-    unsigned zeros = 0;
-    for (unsigned i = 0; i < sizeof boot_info.address.bytes; i++)
+    uint8_t zeros = 0;
+    for (uint8_t i = 0; i < sizeof boot_info.address.bytes; i++)
         if (!boot_info.address.bytes[i])
             zeros++;
     if (zeros == sizeof boot_info.address.bytes ||
@@ -42,38 +29,75 @@ static bool boot_address(void *data)
     return true;
 }
 
-int records_read(RecordKey key, void *data, unsigned size)
+static inline bool user_key(RecordKey key)
 {
+    return key >= RECORD_USER_FIRST && key <= RECORD_USER_LAST;
+}
+
+static inline bool vm_only(RecordKey key)
+{
+    return key >= RECORD_VM_FIRST && key <= RECORD_VM_LAST;
+}
+
+static inline bool file_only(RecordKey key)
+{
+    return key >= RECORD_FILE_FIRST && key <= RECORD_FILE_LAST;
+}
+
+int records_read(RecordKey key, void *data, uint16_t size)
+{
+    int result = 0;
     if (key == RECORD_ADDRESS) {
         if (size < sizeof boot_info.address.bytes)
             return 0;
         if (boot_address(data))
             return sizeof boot_info.address.bytes;
     }
-    if (key >= 1 && key <= 99)
-        return read_from(&stores[STORE_VM], key, data, size);
-
-    /* Other records try their preferred store before the read-only
-     * configuration file. The file may itself be the preferred store. */
-    if (key < RECORD_FILE_FIRST || key > RECORD_FILE_LAST) {
-        const RecordBackend *store = first_store(key);
-        if (store) {
-            int length = read_from(store, key, data, size);
-            if (length > 0)
-                return length;
+    const RecordBackend *store;
+    if (user_key(key) || vm_only(key))
+        store = &vm_store;
+    else if (file_only(key))
+        store = &file_store;
+    else {
+        for (store = stores; store < stores_end; store++) {
+            if (!store->accept || store->accept(key) != 1)
+                continue;
+            result = read_from(store, key, data, size);
+            if (result > 0)
+                return result;
+            break;
         }
+        /* A failed lookup retries the file, even if that same backend
+         * was the first one to accept the key. */
+        store = &file_store;
     }
-    return read_from(&stores[STORE_FILE], key, data, size);
+    return read_from(store, key, data, size);
 }
 
-int records_write(RecordKey key, const void *data, unsigned size)
+int records_write(RecordKey key, const void *data, uint16_t size)
 {
+    int result = 0;
     const RecordBackend *store;
-    if (key >= 1 && key <= 99)
-        store = &stores[STORE_VM];
-    else if (key >= RECORD_FILE_FIRST && key <= RECORD_FILE_LAST)
-        store = &stores[STORE_FILE];
-    else
-        store = first_store(key);
-    return store && store->write ? store->write(key, data, size) : 0;
+    if (user_key(key) || vm_only(key))
+        store = &vm_store;
+    else if (file_only(key))
+        store = &file_store;
+    else {
+        for (store = stores; store < stores_end; store++)
+            if (store->accept && store->accept(key) == 1)
+                break;
+        if (store >= stores_end)
+            return 0;
+    }
+    if (store->write)
+        result = store->write(key, data, size);
+    return result;
+}
+
+int records_start(void)
+{
+    for (const RecordBackend *store = stores; store < stores_end; store++)
+        if (store->start)
+            store->start();
+    return 0;
 }

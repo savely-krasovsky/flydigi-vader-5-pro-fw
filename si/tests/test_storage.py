@@ -25,6 +25,43 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(self.si.events, [])
         self.assertEqual(self.si.load(BUFFER, 6), address)
 
+    def test_backend_registry(self):
+        symbols = self.si.symbols
+        stores = (
+            ("address_store", "address_start", "address_accept", "address_read",
+             "address_write", None, None),
+            ("vm_store", "vm_start", "vm_accept", "vm_read", "vm_write", "vm_write_dma", None),
+            ("file_store", "config_start", "config_accept", "config_read", None, None,
+             "config_read_index"),
+        )
+        cursor = symbols["stores"]
+        for name, *callbacks in stores:
+            self.assertEqual(symbols[name], cursor)
+            self.assertEqual(self.si.read(cursor, "6I"),
+                             tuple(symbols[c] if c else 0 for c in callbacks))
+            cursor += 24
+        self.assertEqual(cursor, symbols["stores_end"])
+
+    def test_acceptance_recheck(self):
+        self.si.response = 4
+        self.si.script_accept("address", [2, 2])
+        self.si.script_accept("vm", [1, 0, 1])
+        self.si.script_accept("config", [1])
+        self.assertEqual(self.si.call("records_read", 121, BUFFER, 32), 4)
+        self.assertEqual(self.si.events, [
+            ("address", "accept", 121, 2),
+            ("vm", "accept", 121, 1),
+            ("vm", "accept", 121, 0),
+            ("config", "accept", 121, 1),
+            ("config", "read", 121, BUFFER, 32),
+        ])
+        self.assertEqual(self.si.call("records_write", 121, BUFFER, 32), 4)
+        self.assertEqual(self.si.events, [
+            ("address", "accept", 121, 2),
+            ("vm", "accept", 121, 1),
+            ("vm", "write", 121, BUFFER, 32),
+        ])
+
     def test_precedence(self):
         self.si.response = -1
         self.si.call("records_start")

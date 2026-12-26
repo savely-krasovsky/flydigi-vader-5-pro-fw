@@ -76,7 +76,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_irq b
            driver/clock_divider driver/flash driver/flash_read driver/nor_bus driver/nor_program \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
            lighting/animation lighting/led_transfer link/frame link/wireless \
-           profile/mapping storage/config storage/update_events storage/vm_access storage/vm_flash storage/vm_write \
+           profile/mapping storage/config storage/router storage/update_events storage/vm_access storage/vm_flash storage/vm_write \
            switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
            system/task_config system/timer_cancel usb/bus usb/endpoint_config usb/features
 # Specialize the HID interface descriptor selectors.
@@ -98,7 +98,7 @@ RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
 LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixdfsi \
             __fixunsdfsi __floatsidf __floatunsidf __muldf3 __subdf3
 LDLIBS := $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME)
-LINK_SCRIPTS := $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld timers.ld) $(OUT)/catalog.ld
+LINK_SCRIPTS := $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld stores.ld timers.ld) $(OUT)/catalog.ld
 ELF := $(OUT)/component.elf
 .PHONY: all
 all: $(ELF)

@@ -846,10 +846,13 @@ routine is intercepted on this path. The differential test also changes the mode
 pairing requests for both wireless modes and reads back keys 21 and 121
 from fresh instances initialized with only the retained NOR banks.
 
-The [record router](storage/router.c) uses three backends in link order.
-Keys 1 through 99 go directly to VM, and 512 through 700 to the file.
-Other reads fall back to the file on a nonpositive result, even if the
-first lookup also used that file. Key 102 first checks the six-byte
+The [record router](storage/router.c) visits three backends in the
+[BR23 registry order](reconstruction/stores.ld). Each entry has six
+callbacks, including indexed reads. User keys 1 through 49 and SDK keys
+50 through 99 go directly to VM. Keys 512 through 700 use the file.
+For other keys the first backend to return exactly one wins. Reads check
+that choice again and fall back to the file on a nonpositive result,
+even if the first lookup also used that file. Key 102 first checks the six-byte
 bootloader address and its big-endian CRC. The [routing tests](tests/diff_storage.py)
 replace each backend separately and compare the calls and CRC register
 traffic. They assume CRC-16/XMODEM for the peripheral. Higher-level

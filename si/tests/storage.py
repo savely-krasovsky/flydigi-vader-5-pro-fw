@@ -39,6 +39,17 @@ class Routing(Storage):
             if write:
                 self.hook(self.symbols.get(name + "_write", write), self.observe(name, "write"))
 
+    def script_accept(self, name, responses):
+        entries = {"address": 0x1E29D14, "vm": 0x1E0D574, "config": 0x1E29F34}
+        replies = iter(responses)
+
+        def accept(key, *_):
+            result = next(replies)
+            self.events.append((name, "accept", key, result))
+            return result
+
+        self.hook(self.symbols.get(name + "_accept", entries[name]), accept)
+
     def observe(self, name, action):
         def record(key, data, size, _):
             args = () if action == "start" else (key, data, size)

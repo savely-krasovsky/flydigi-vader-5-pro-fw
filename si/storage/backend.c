@@ -3,10 +3,17 @@
 #include "storage/config.h"
 #include "storage/vm.h"
 
-const RecordBackend stores[STORE_COUNT] = {
-    [STORE_ADDRESS] = {address_start, address_accept, address_read, address_write, NULL, NULL},
-    [STORE_VM] = {vm_start, vm_accept, vm_read, vm_write, vm_write_dma, NULL},
-    [STORE_FILE] = {config_start, config_accept, config_read, NULL, NULL, config_read_index}};
+const RecordBackend address_store = {
+    .start = address_start, .accept = address_accept, .read = address_read, .write = address_write};
+const RecordBackend vm_store = {.start = vm_start,
+                                .accept = vm_accept,
+                                .read = vm_read,
+                                .write = vm_write,
+                                .write_dma = vm_write_dma};
+const RecordBackend file_store = {.start = config_start,
+                                  .accept = config_accept,
+                                  .read = config_read,
+                                  .read_index = config_read_index};
 
 const char address_path[] = "mnt/sdfile/app/btif";
 const AddressSlot address_slots[] = {{RECORD_ADDRESS, 6}, {RECORD_OSCILLATOR, 6}, {0, 0}};

@@ -59,6 +59,7 @@ SECTIONS
         */bluetooth/att*.o(.text .text.*)
         */bluetooth/gatt.o(.text .text.*)
         */bluetooth/sdp.o(.text .text.*)
+        INCLUDE reconstruction/stores.ld
         INCLUDE reconstruction/spi.ld
         *(.rodata.clock_clients)
         *(.rodata .rodata.*)

@@ -5,9 +5,13 @@
 
 typedef uint16_t RecordKey;
 enum {
+    RECORD_USER_FIRST = 1,
     RECORD_USB_MIC_GAIN = 6,
     RECORD_MODEL = 21,
+    RECORD_USER_LAST = 49,
+    RECORD_VM_FIRST = 50,
     RECORD_RADIO_TRIM = 93,
+    RECORD_VM_LAST = 99,
     RECORD_BT_NAME = 101,
     RECORD_ADDRESS = 102,
     RECORD_LE_PEERS = 104,
@@ -31,7 +35,7 @@ enum {
 };
 
 int records_start(void);
-int records_read(RecordKey key, void *data, unsigned size);
-int records_write(RecordKey key, const void *data, unsigned size);
+int records_read(RecordKey key, void *data, uint16_t size);
+int records_write(RecordKey key, const void *data, uint16_t size);
 
 #endif
