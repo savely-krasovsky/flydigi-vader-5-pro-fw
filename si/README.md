@@ -472,6 +472,14 @@ The [update tests](tests/diff_update.py) compare erase addresses and sizes,
 watchdog strobes and scheduler delays on a synthetic NOR device. They cover
 page and sector prefixes, multiple full blocks and a partial last page.
 
+The [download task](storage/update_task.c) receives start, write, verify and
+commit messages. The [submitter](storage/update.c) selects the other slot
+from the two application directory entries. A write waits for a semaphore
+and the host then polls a separate acknowledgement. The original posts the
+semaphore twice on an invalid first header. Tests run the worker on a second
+stack, check the bytes programmed into the simulated NOR and observe the
+two-second reset timer. The timer never fires in this test.
+
 The [cache driver](driver/flash_cache.c) scans 128 sets of four tags.
 Invalidation includes adjacent lines touching the rounded interval.
 The [port tests](tests/flash_port.py) compare tag memory, the controller
