@@ -238,14 +238,19 @@ def compare_counterproposal(elf, app):
         cpu.write(SECOND+88, "H", 9)
         cpu.write(SECOND+116, "I", other)
         cpu.write(SECOND+42, "B", 1)
-        cpu.write(first+6, "HH", 0, 128)
-        cpu.write(DATA, "BHHHH", 0, 0, 128, 3, 1)
     second = pair.call("sniff_open", 0x1E2741A, SECOND, result=True)
-    for attempt in range(4):
+    proposals = (
+        (0, 0, 128, 3, 1, "2e 00 4000 8000 0300 0100"),
+        (0, 126, 128, 3, 1, "2e 00 3e00 8000 0300 0100"),
+        (2, 776, 800, 0x123, 0x134, "2e 02 2800 2003 2301 3401"),
+        (0, 0, 128, 3, 1, "08 17 11"),
+    )
+    for timing, offset, interval, attempts, timeout, reply in proposals:
         for cpu in pair.both:
-            cpu.write(second+6, "HH", 0, 128)
+            cpu.write(first+6, "HH", 0, interval)
+            cpu.write(second+4, "BxHH", 0, 0, interval)
+            cpu.write(DATA, "BHHHH", timing, offset, interval, attempts, timeout)
         pair.call("sniff_peer_request", 0x1E2750C, SECOND, DATA)
-        expected = bytes.fromhex("2e 00 4000 8000 0300 0100") if attempt < 3 else bytes([8, 23, 17])
-        require(pop(pair, other) == expected, "Counterproposal limit")
+        require(pop(pair, other) == bytes.fromhex(reply), "Counterproposal fields and limit")
     require(pair.factory.read(SECOND+120, "I") == (0,), "Sniff resource released")
     return pair.results()

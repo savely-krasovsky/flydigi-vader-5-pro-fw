@@ -2,6 +2,7 @@
 #define SI_SNIFF_SCHEDULE_H
 
 #include "bluetooth/sniff.h"
+#include "bluetooth/lmp_opcode.h"
 #include "bluetooth/radio_idle.h"
 
 enum {
@@ -13,7 +14,8 @@ enum {
     SNIFF_EXTENDING = 16,
     TRANSITION = SNIFF_STOPPING | SNIFF_EXTENDING,
     EXIT_PENDING = 0x80,
-    UNSNIFF_REQUEST = 24,
+    SNIFF_REQUEST = LMP_SNIFF_REQUEST >> 1,
+    UNSNIFF_REQUEST = LMP_UNSNIFF_REQUEST >> 1,
 };
 
 extern uint8_t active_sniff_links;

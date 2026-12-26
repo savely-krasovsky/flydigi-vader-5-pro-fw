@@ -59,7 +59,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/handoff.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
                    bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/search_activity.o \
-                   bluetooth/bulk.o bluetooth/sniff_cycle.o bluetooth/sniff_schedule.o)
+                   bluetooth/bulk.o bluetooth/sniff_cycle.o bluetooth/sniff_start.o \
+                   bluetooth/sniff_schedule.o bluetooth/sniff_request.o)
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u classic_request_sleep \
        -u radio_rx_pointer -u radio_sniff_init -u receive_limit -u receive_capacity \
@@ -86,8 +87,8 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_release bluetooth/le_watchdog \
            bluetooth/le_window bluetooth/lmp_alloc bluetooth/lmp_encryption_timer bluetooth/lmp_name \
            bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/radio_test bluetooth/rx_control \
-           bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_start \
-           bluetooth/sniff_wake bluetooth/tws_call \
+           bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_wake \
+           bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
            driver/clock_divider driver/flash driver/flash_read driver/nor_bus driver/nor_program \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \

@@ -226,6 +226,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.system.lbuf.query)"
         elif item.section == ".text.activate":
             selector = "*.lto.o(.text.link_task_code)"
+        elif item.section == ".text.sniff_primary":
+            selector = "*.lto.o(.text.classic_lmp_code.start)"
         elif item.section == ".text.sniff_schedule":
             selector = "*.lto.o(.text.classic_lmp_code.schedule)"
         elif item.section == ".text.sniff_request_exit":

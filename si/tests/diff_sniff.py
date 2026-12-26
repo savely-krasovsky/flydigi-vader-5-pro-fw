@@ -81,7 +81,7 @@ def compare(elf, app):
                 "Repeated sniff allocation")
         pair.windows += ((ptr, 32),)
         primary = pair.call("sniff_primary", 0x1E26DE4, connection, result=True)
-        require(bool(primary) == (connection == FIRST), "First sniff link")
+        require(primary == int(connection == FIRST), "First sniff link")
     require(pair.factory.read(STATE+96, "B") == (3,), "Two dedicated timers")
     a, = pair.factory.read(FIRST+120, "I")
     b, = pair.factory.read(SECOND+120, "I")
@@ -115,6 +115,11 @@ def compare(elf, app):
 def compare_requests(elf, app):
     pair = setup(elf, app)
     pair.call("sniff_request", 0x1E29522, 0, 64, 1, 0)
+    for policy in range(256):
+        for cpu in pair.both:
+            cpu.write(FIRST+45, "B", policy)
+        allowed = pair.call("sniff_allowed", 0x1E27410, FIRST, result=True)
+        require(allowed == int(bool(policy & 4)), "Sniff policy returns a byte flag")
     for policy, mode, flags in product((0, 4), (0, 2), (0, 8)):
         for cpu in pair.both:
             cpu.write(FIRST+45, "B", policy)
@@ -130,6 +135,8 @@ def compare_requests(elf, app):
         cpu.write(FIRST+75, "B", 0)
         cpu.write(FIRST+80, "I", 0)
         cpu.write(SECOND+45, "B", 4)
+    pair.call("sniff_request", 0x1E29522, FIRST, 800, 0x123, 0x134)
+    require(pop(pair) == bytes.fromhex("2e 00 0000 2003 2301 3401"), "Full-width sniff parameters")
     for interval in (80, 799, 800, 801, 0xffff):
         for now in (0, 0x4000000, 0x7ffffff):
             for cpu in pair.both:
