@@ -48,7 +48,7 @@ static int activate_app(Application *next, const Intent *intent)
         result = next->ops->transition(next, APP_START, intent);
     if (!result) {
         next->state = APP_START;
-        list_detach(&next->link);
+        list_unlink(&next->link);
         next->link.next = active_apps.next;
         next->link.previous = &active_apps;
         active_apps.next->previous = &next->link;
@@ -63,7 +63,7 @@ static int change_app(const Intent *intent)
     if (intent->action == ACTION_BACK) {
         if (!current)
             return NO_APP;
-        list_detach(&current->link);
+        list_unlink(&current->link);
         current->ops->transition(current, APP_STOP, NULL);
         current->ops->transition(current, APP_DESTROY, NULL);
         current->state = APP_DESTROY;

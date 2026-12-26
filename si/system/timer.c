@@ -21,7 +21,7 @@ static uint16_t schedule(ListHead *head, Timer *timer)
     interrupt_lock();
     timer_assign_id(timer, head);
     uint16_t id = timer->id;
-    list_add_tail(&timer->link, head);
+    timer_append(timer, head);
     interrupt_unlock();
     return id;
 }

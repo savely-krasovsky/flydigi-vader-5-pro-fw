@@ -468,8 +468,11 @@ occupies one contiguous span, it keeps the compiler's short calls between
 neighbours. The linker plan chooses the base that puts the most symbols at
 their known addresses within that span, using only object offsets and the
 map. For instance, the VM write entry points fit but their shared append
-routine is shorter and starts later. Other functions use separate sections. Code that outgrows
-its slot stays with the unplaced code. All calls bind to the
+routine is shorter and starts later. Other functions use separate sections.
+A static helper emitted in multiple objects can be named by source path,
+as in `.text.system.buffer.list_insert_tail`. The planner selects the
+individual object and the checker verifies the local ELF symbol against its
+source file. Code that outgrows its slot stays with the unplaced code. All calls bind to the
 actual definitions in this ELF, or to the explicit imports. No bytes are
 filled in from the reference. `check` runs against both links.
 

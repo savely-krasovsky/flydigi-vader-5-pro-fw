@@ -2,7 +2,7 @@
 
 import unittest
 
-from tools.layout import Range, module_address, provider
+from tools.layout import Range, local_section, module_address, provider
 
 
 class LayoutTests(unittest.TestCase):
@@ -13,6 +13,12 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(module_address(slots, 38, 4), 100)
         self.assertEqual(module_address(slots, 40, 2), 100)
         self.assertIsNone(module_address(slots, 50, 2))
+
+    def test_file_local_copies(self):
+        local = ".text.list_insert_tail"
+        first = local_section("out/sdk/system/buffer.o", local)
+        self.assertEqual(first, local_section("system/buffer.c", local))
+        self.assertNotEqual(first, local_section("bluetooth/packet_pool.c", local))
 
     def test_provider(self):
         # A definition in the fallback section counts as source. An

@@ -161,7 +161,7 @@ static void return_block(BufferPool *pool, FreeBlock *block)
         }
         entry = entry->next;
     }
-    list_add_tail(&block->links, entry);
+    list_insert_tail(&block->links, entry);
     if (block->links.previous != head) {
         FreeBlock *previous = (FreeBlock *)block->links.previous;
         if ((uintptr_t)previous + previous->size == (uintptr_t)block) {
@@ -259,7 +259,7 @@ BufferPool *buffer_init(void *storage, unsigned size)
     pool->lock = 0;
     clear_link(&pool->queue);
     clear_link(&pool->available);
-    list_add_tail(&block->links, &pool->available);
+    list_insert_tail(&block->links, &pool->available);
     return pool;
 }
 
@@ -280,7 +280,7 @@ void buffer_push(void *data)
             p33_reset();
         if ((uintptr_t)pool->queue.next & 3)
             p33_reset();
-        list_add_tail(&buffer->links, &pool->queue);
+        list_insert_tail(&buffer->links, &pool->queue);
     }
     owner(buffer);
     interrupt_unlock();

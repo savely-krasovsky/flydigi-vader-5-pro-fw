@@ -61,7 +61,7 @@ PacketPool *packet_pool_init(void *memory, unsigned size)
     first->end_guard = LIVE;
     pool->queued.next = pool->queued.previous = &pool->queued;
     pool->available.next = pool->available.previous = &pool->available;
-    list_add_tail(&first->entry, &pool->available);
+    list_insert_tail(&first->entry, &pool->available);
     return pool;
 }
 
@@ -142,7 +142,7 @@ void packet_release(void *data)
         }
         next = next->next;
     }
-    list_add_tail(&block->entry, next);
+    list_insert_tail(&block->entry, next);
     coalesce(available);
     interrupt_unlock();
 }
@@ -153,7 +153,7 @@ void packet_push(void *data)
     critical_enter();
     packet->claimed = 0;
     if (!packet->references++)
-        list_add_tail(&packet->entry, &packet->pool->queued);
+        list_insert_tail(&packet->entry, &packet->pool->queued);
     interrupt_unlock();
 }
 
