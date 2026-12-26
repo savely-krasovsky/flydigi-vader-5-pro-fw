@@ -863,6 +863,11 @@ the link, so a single packet can push usage over the limit. With the transmit
 pool full, the packet allocator waits on a semaphore. The test stops at
 that wait and checks its arguments. It does not simulate radio transmission.
 
+The [audio queue](bluetooth/audio_queue.c) counts announced L2CAP payloads
+and completed packets held for the codec. Flushing a channel discards its
+continuation fragments across intervening control packets, preserving other
+traffic. The receive-space query returns zero every tenth pending retry.
+
 The [link manager](bluetooth/lmp.c) uses two 144-byte connections. Its
 request and response paths select the transaction bit from the local role
 and the incoming transaction, respectively. Setup and detach requests set
