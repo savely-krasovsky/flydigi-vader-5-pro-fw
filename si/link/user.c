@@ -171,7 +171,7 @@ static void service_tick(void)
     }
 }
 
-static void user_tick(void)
+static void service_inputs(void)
 {
     battery_tick();
     motion_push();
@@ -205,7 +205,7 @@ void user_task(void)
                     controller.usb_suspended = 0;
                 }
             } else {
-                user_tick();
+                service_inputs();
             }
         } else {
             continue;

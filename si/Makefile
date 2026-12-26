@@ -26,7 +26,8 @@ SDK ?= 1
 endif
 include sdk/Makefile.inc
 OUT ?= out
-CFLAGS := -target pi32v2 -mcpu=r3 -Oz -g -fdebug-prefix-map=$(abspath ..)=. \
+OPT := -Oz
+CFLAGS := -target pi32v2 -mcpu=r3 -g -fdebug-prefix-map=$(abspath ..)=. \
           -std=c11 -ffreestanding -fno-common -fdata-sections -mllvm -pi32v2-enable-rep-memop \
           -Wall -Wextra -Werror -I. -isystem $(BIN)../include
 DIRS := base bluetooth driver feedback input lighting link profile reconstruction storage switch system usb
@@ -40,10 +41,13 @@ MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc bluet
            bluetooth/lmp_encryption_timer bluetooth/lmp_name \
            bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/scan_retry bluetooth/scan_stop \
            bluetooth/slots bluetooth/tws_call bluetooth/tws_keys bluetooth/tws_sbc \
-           driver/spi_route driver/wake_source lighting/animation profile/mapping storage/update_events \
-           storage/vm_write system/heap_release system/ram_port system/task_config system/timer_cancel usb/controller
-# Use the BR23 SDK register allocator across the RAM bus and its IRQ gates.
-$(OUT)/system/ram_port.o: CFLAGS += -mllvm -enable-ipra
+           driver/board_io driver/spi_route driver/wake_source lighting/animation profile/mapping \
+           storage/update_events storage/vm_write system/heap_release system/ram_port \
+           system/task_config system/timer_cancel usb/controller
+# Keep the fixed button sequence as direct GPIO accesses.
+$(OUT)/driver/buttons.o: OPT := -Os
+# The SDK allocates registers across calls in the RAM port and PA14 handshake.
+$(OUT)/driver/board_io.o $(OUT)/system/ram_port.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
@@ -61,7 +65,7 @@ $(ELF): $(OBJECTS) $(SDK_INPUTS) $(RUNTIME) reconstruction/component.ld reconstr
 
 $(OUT)/%.o: %.c Makefile
 	@mkdir -p $(@D)
-	$(PI32_CLANG) $(CFLAGS) -MMD -MP -c $< -o $@
+	$(PI32_CLANG) $(CFLAGS) $(OPT) -MMD -MP -c $< -o $@
 
 $(OUT)/%.o: %.S Makefile
 	@mkdir -p $(@D)
