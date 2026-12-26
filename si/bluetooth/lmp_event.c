@@ -96,9 +96,9 @@ static void open_connection(RadioLink *link, uint8_t role)
         connection->state = 0;
         if (role) {
             connection->role_handler = lmp_slave;
-            connection->step = 62;
+            connection->step = WAIT_HOST_CONNECTION;
         } else {
-            connection->step = 1;
+            connection->step = SEND_FEATURES;
             if (page_request.name_request) {
                 page_request.name_request = 0;
                 connection->state = NAME_ONLY;
@@ -156,24 +156,24 @@ static void power_request(LmpConnection *connection, uint8_t adjustment)
 
 static void request_key_if_needed(LmpConnection *connection)
 {
-    if (connection->state & REQUEST_KEY && connection->step == 61 &&
+    if (connection->state & REQUEST_KEY && connection->step == WAIT_SWITCH_COMPLETE &&
         connection->encryption_flags & 1) {
         lmp_key_request(connection->link);
-        connection->step = 26;
+        connection->step = WAIT_LINK_KEY;
     }
 }
 
 static void accept_switch(LmpConnection *connection)
 {
     lmp_response(connection, opcode_reason, 6, 51);
-    connection->step = 64;
+    connection->step = WAIT_AUTHENTICATION;
 }
 
 static void role_complete(LmpConnection *connection)
 {
     bool switched = connection->role_switch->state == 2;
     unsigned status = switched ? 0 : ROLE_SWITCH_FAILED;
-    if (connection->stage < 9) {
+    if (connection->stage < LMP_ENCRYPTED_SWITCH) {
         if (switched) {
             lmp_role_changed(connection->role, connection->link, 0);
             if (connection->role)
@@ -193,19 +193,19 @@ static void role_complete(LmpConnection *connection)
             lmp_role_changed(connection->role, connection->link, status);
         }
     } else {
-        if (connection->stage == 9 && switched) {
+        if (connection->stage == LMP_ENCRYPTED_SWITCH && switched) {
             if (connection->encryption & 0x40) {
                 connection->encryption &= ~0x40u;
                 if (connection->role) {
                     lmp_resume_encryption(connection);
-                    connection->step = 52;
+                    connection->step = WAIT_START_ENCRYPTION;
                 } else {
                     lmp_start_encryption(connection);
-                    connection->step = 43;
+                    connection->step = WAIT_START_ACCEPTED;
                 }
             } else {
-                connection->step = 0;
-                connection->stage = 10;
+                connection->step = LMP_IDLE;
+                connection->stage = LMP_CONNECTED;
             }
         }
         if (switched || connection->stage != 9)
