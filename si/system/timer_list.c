@@ -53,7 +53,7 @@ void timer_assign_id(Timer *timer, ListHead *head)
 {
     ListHead *link = head->next;
     while (link != head) {
-        if (((Timer *)link)->id == timer->id) {
+        if (timer->id == ((Timer *)link)->id) {
             timer->id++;
             link = head->next;
         } else {
