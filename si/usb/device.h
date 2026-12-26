@@ -35,6 +35,8 @@ typedef struct {
 
 typedef struct UsbDevice UsbDevice;
 typedef unsigned (*UsbHandler)(UsbDevice *, UsbRequest *);
+typedef void (*UsbCompletion)(UsbDevice *device, unsigned endpoint);
+typedef unsigned (*UsbPart)(unsigned port, uint8_t *buffer, unsigned *interface);
 typedef void (*UsbReset)(UsbDevice *, unsigned interface);
 
 struct UsbDevice {

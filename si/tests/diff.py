@@ -75,6 +75,7 @@ import diff_le_sleep
 import diff_le_worker
 import diff_lighting
 import diff_link
+import diff_mass
 import diff_memory
 import diff_nor
 import diff_p33
@@ -135,7 +136,7 @@ def run(elf, application, *, sdk=False):
                     diff_flash.compare, diff_flash.compare_standby, diff_timers.compare,
                     diff_timers.compare_tasks, diff_timers.compare_clock, diff_charge.compare,
                     diff_wakeup.compare, diff_usb.compare, diff_usb.compare_control,
-                    diff_setup.compare, diff_endpoint.compare,
+                    diff_setup.compare, diff_mass.compare, diff_endpoint.compare,
                     diff_endpoint.compare_xinput, diff_hid.compare,
                     diff_hid.compare_reports, diff_hid.compare_features, diff_power_cycle.compare,
                     diff_power_cycle.compare_off, diff_power_cycle.compare_shutdown,

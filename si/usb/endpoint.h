@@ -27,6 +27,8 @@ _Static_assert(sizeof(UsbEndpoints) == 104 && offsetof(UsbEndpoints, tx) == 8 &&
                    offsetof(UsbEndpoints, tx_size) == 72 && offsetof(UsbEndpoints, rx_size) == 88,
                "BR23 endpoint state");
 
+extern uint8_t usb_tx[2 * USB_DMA_STRIDE];
+
 void usb_assign_rx(unsigned port, unsigned endpoint, uint8_t *buffer);
 uint8_t *usb_take_rx(unsigned endpoint);
 void usb_write_rx_csr(unsigned endpoint, unsigned value);
