@@ -77,15 +77,6 @@ void radio_frame_phase(RadioFrame *frame, uint8_t phase)
     }
 }
 
-void radio_prepare_rx(RadioLink *link, unsigned bank)
-{
-    uint8_t *buffer = classic_exchange.rx[link->index][bank];
-    link->frame->lmp_rx_pointer[bank] = (uintptr_t)buffer - BT_EXCHANGE_BASE;
-    radio_rx_pointer(link->frame, bank, buffer);
-    radio_enable_rx(link->frame, bank);
-    link->rx_buffer[bank] = buffer;
-}
-
 void radio_fill_channels(uint8_t zero_based)
 {
     /* The carrier test uses MHz above 2400, normal operation above 2402. */
