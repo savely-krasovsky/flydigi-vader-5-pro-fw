@@ -198,7 +198,7 @@ typedef struct {
     uint8_t link_key[16];
     uint8_t before_switch_input;
     SwitchState switch_input;
-    uint8_t before_switch_rumble[6];
+    uint8_t switch_vibration[2], before_switch_rumble[4];
     RumblePacket switch_rumble;
     uint8_t before_flash_device[86];
     Device flash_device;
