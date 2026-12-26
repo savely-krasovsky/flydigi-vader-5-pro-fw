@@ -170,4 +170,18 @@ def compare_packets(elf, app):
                 pair.call("packet_release", 0x1E0E4FE, packet)
             capacity = size - (pool - start - offset) - 36
             require(pair.factory.read(pool+28, "H") == (capacity,), "Packet coalescing")
+
+    # A 128-byte pool has 92 bytes after the pool and free block headers.
+    # Leaving 20 bytes is insufficient for another packet. Leaving 24
+    # bytes permits exactly one more packet with an empty payload.
+    for length, split in ((44, True), (45, False), (48, False)):
+        pool = pair.call("packet_pool_init", 0x1E0ED9E, start, 128, result=True)
+        first = pair.call("packet_alloc", 0x1E0E44C, pool, length, result=True)
+        tail = pair.call("packet_alloc", 0x1E0E44C, pool, 0, result=True)
+        require(first == start + 40 and bool(tail) == split, "Packet split threshold")
+        if split:
+            require(tail == first + 68, "Free tail location")
+            pair.call("packet_release", 0x1E0E4FE, tail)
+        pair.call("packet_release", 0x1E0E4FE, first)
+        require(pair.factory.read(pool + 28, "H") == (92,), "Rejoined packet span")
     return pair.results()

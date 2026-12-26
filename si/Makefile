@@ -57,6 +57,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/
                    link/identity.o link/mode.o \
                    $(TIMERS) \
                    system/boot.o driver/charger_start.o driver/sleep_timer.o driver/sleep_clock.o \
+                   bluetooth/packet_pool.o bluetooth/le_queue.o \
                    bluetooth/slots.o bluetooth/search.o bluetooth/sniff_window.o \
                    system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
                    storage/user_config.o storage/vfs.o storage/sd_path.o storage/sdfile.o \
