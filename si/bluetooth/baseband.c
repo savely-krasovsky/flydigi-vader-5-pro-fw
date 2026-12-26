@@ -1,7 +1,6 @@
 #include "bluetooth/baseband.h"
 #include "bluetooth/exchange.h"
-#include "driver/br23.h"
-#include "system/fault.h"
+#include "bluetooth/access_code.h"
 #include "system/interrupt.h"
 
 void radio_link_control(RadioFrame *frame, unsigned slot, unsigned type)
@@ -13,12 +12,7 @@ void radio_link_control(RadioFrame *frame, unsigned slot, unsigned type)
 void radio_tx_prepare(RadioFrame *frame, unsigned slot, const void *payload, unsigned length,
                       unsigned llid, unsigned type)
 {
-    if ((uintptr_t)payload - BT_EXCHANGE_BASE >= 0x7fff) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    frame->tx_pointer[slot] = (uintptr_t)payload - BT_EXCHANGE_BASE;
+    radio_tx_pointer(frame, slot, payload);
     frame->tx_header[slot] = (length << 3) | 4 | llid;
     radio_link_control(frame, slot, type);
 }
