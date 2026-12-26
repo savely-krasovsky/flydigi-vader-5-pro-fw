@@ -140,7 +140,13 @@ def compare(elf, app):
         configure(connect=connect)
         effects = event(62, bytes([command, 0, 80, 0, 1, 1])+rng.randbytes(16))
         if command == 5 and connect == 1:
-            require([e[1][8] for e in effects if e[0] == "acl"] == [6, 7, 8, 9], "Key distribution")
+            key = pair.factory.load(CONTROLLER+5890, 16)
+            address = pair.factory.load(CONTROLLER+632, 6)
+            values = (key, bytes(2)+key[:8], key, bytes(1)+address)
+            expected = [pack("<4HB", 80, len(value)+5, len(value)+1, 6, code)+value
+                        for code, value in enumerate(values, 6)]
+            require([e[1] for e in effects if e[0] == "acl"] == expected,
+                    "LE distribution packet order, lengths and values")
     # Core ah example. Test both ends of the ten-entry peer history.
     for index in (0, 9):
         configure(connect=3)
