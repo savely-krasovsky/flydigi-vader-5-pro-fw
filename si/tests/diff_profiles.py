@@ -7,17 +7,7 @@ from board import CONTROLLER
 from diff_memory import MemoryPair
 from dongle_start import run_stage
 from machine import require
-from records import Records
-
-
-class PartialRecords(Records):
-    def read_record(self, key, dst, size, _):
-        data = self.records[key]
-        require(len(data) <= size, "Oversized record fixture")
-        self.events.append((key, dst, size))
-        if data:
-            self.store(dst, data)
-        return len(data)
+from records import PartialRecords, Records
 
 
 def compare_history(elf, app):

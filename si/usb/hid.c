@@ -1,6 +1,7 @@
 #include "usb/hid.h"
 #include "feedback/rumble.h"
 #include "reconstruction/ram.h"
+#include "switch/color_record.h"
 #include "switch/subcommand.h"
 #include "system/message.h"
 #include <string.h>
@@ -88,7 +89,7 @@ static bool colors(const uint8_t *request)
         return false;
     if (request[2] == SET_COLORS) {
         memcpy(&controller.colors, request + 5, sizeof controller.colors);
-        switch_save_colors();
+        switch_save_colors(&controller.colors);
         switch_load_calibration();
     } else if (request[2] == GET_COLORS) {
         uint8_t *reply = controller.report_work.bytes;

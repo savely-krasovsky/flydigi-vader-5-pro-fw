@@ -1,6 +1,8 @@
 #include "switch/calibration.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "storage/records.h"
+#include "switch/color_record.h"
 #include <string.h>
 
 #define PAIR(x, y)  {(x) & 255, ((x) >> 8) | (((y) & 15) << 4), (y) >> 4}
@@ -16,49 +18,42 @@
 #define ERASED(size) {[0 ...(size) - 1] = 0xff}
 #define WHITE        {255, 255, 255}
 
-static const SwitchFactory factory_defaults = {.header = ERASED(27),
-                                               .use_colors = 1,
-                                               .reserved = ERASED(4),
-                                               .sensors = SENSORS,
-                                               .before_sticks = ERASED(5),
-                                               .left = LEFT_STICK,
-                                               .right = RIGHT_STICK,
-                                               .before_colors = 0xff,
-                                               .colors = {{50, 50, 50}, WHITE, WHITE, WHITE, 0xff},
-                                               .before_parameters = ERASED(35),
-                                               .horizontal = {-688, 0, 4038},
-                                               .parameters = {PARAMETERS, PARAMETERS},
-                                               .tail = ERASED(22)};
+const SwitchFactory factory_defaults = {.header = ERASED(27),
+                                        .use_colors = 1,
+                                        .reserved = ERASED(4),
+                                        .sensors = SENSORS,
+                                        .before_sticks = ERASED(5),
+                                        .left = LEFT_STICK,
+                                        .right = RIGHT_STICK,
+                                        .before_colors = 0xff,
+                                        .colors = {{50, 50, 50}, WHITE, WHITE, WHITE, 0xff},
+                                        .before_parameters = ERASED(35),
+                                        .horizontal = {-688, 0, 4038},
+                                        .parameters = {PARAMETERS, PARAMETERS},
+                                        .tail = ERASED(22)};
 
-static const UserCalibration user_defaults = {.left_tag = {0xb2, 0xa1},
-                                              .left = LEFT_STICK,
-                                              .right_tag = {0xb2, 0xa1},
-                                              .right = RIGHT_STICK,
-                                              .sensor_tag = {0xb2, 0xa1},
-                                              .sensors = SENSORS};
-
-typedef struct {
-    uint8_t signature;
-    SwitchColors colors;
-    uint8_t reserved[2];
-} ColorRecord;
-
-_Static_assert(sizeof(ColorRecord) == 16 && offsetof(ColorRecord, colors) == 1, "stored colors");
-
-void switch_save_colors(void)
-{
-    /* As with the settings record, the two reserved bytes come from the stack. */
-    ColorRecord record;
-    record.signature = 0x35;
-    record.colors = controller.colors;
-    records_write(RECORD_SWITCH_COLORS, &record, sizeof record);
-}
+const UserCalibration user_defaults = {.left_tag = {0xb2, 0xa1},
+                                       .left = LEFT_STICK,
+                                       .right_tag = {0xb2, 0xa1},
+                                       .right = RIGHT_STICK,
+                                       .sensor_tag = {0xb2, 0xa1},
+                                       .sensors = SENSORS};
 
 void switch_load_colors(void)
 {
-    ColorRecord record;
-    records_read(RECORD_SWITCH_COLORS, &record, sizeof record);
-    controller.colors = record.signature == 0x35 ? record.colors : factory_defaults.colors;
+    /* A short read leaves bytes from the previous stack user in the palette. */
+    uint8_t record[sizeof(ColorRecord)];
+    records_read(RECORD_SWITCH_COLORS, record, sizeof record);
+    uint8_t *colors = (uint8_t *)&controller.colors;
+    if (record[offsetof(ColorRecord, signature)] == COLOR_SIGNATURE) {
+        const uint8_t *saved = record + offsetof(ColorRecord, colors);
+        for (unsigned i = 0; i < sizeof controller.colors; ++i)
+            colors[i] = saved[i];
+    } else {
+        const uint8_t *defaults = (const uint8_t *)&catalog.reports.factory_defaults.colors;
+        for (unsigned i = 0; i < sizeof controller.colors; ++i)
+            colors[i] = defaults[i];
+    }
 }
 
 void switch_load_calibration(void)
@@ -67,10 +62,23 @@ void switch_load_calibration(void)
     SwitchFactory *factory = &controller.switch_factory;
     records_read(RECORD_SWITCH_FACTORY, factory, sizeof *factory);
     /* SI accepts either matching byte of the horizontal X offset. */
-    uint16_t offset = factory->horizontal[0];
-    if ((offset & 255) != 0x50 && (offset >> 8) != 0xfd)
-        *factory = factory_defaults;
-    factory->colors = controller.colors;
-    memset(&controller.switch_user, 0xff, sizeof controller.switch_user);
-    controller.switch_user.calibration = user_defaults;
+    const uint8_t *horizontal = (const uint8_t *)factory->horizontal;
+    if (horizontal[0] != 0x50 && horizontal[1] != 0xfd)
+        memcpy(factory, &catalog.reports.factory_defaults, sizeof *factory);
+
+    uint8_t *colors = (uint8_t *)&factory->colors;
+    for (unsigned i = 0; i < sizeof factory->colors; ++i)
+        colors[i] = ((const uint8_t *)&controller.colors)[i];
+
+    uint8_t *user = (uint8_t *)&controller.switch_user;
+    for (unsigned i = 0; i < sizeof controller.switch_user; ++i)
+        user[i] = 0xff;
+
+    uint8_t *calibration = (uint8_t *)&controller.switch_user.calibration;
+    const uint8_t *defaults = (const uint8_t *)&catalog.user_defaults;
+    const size_t sticks = offsetof(UserCalibration, sensors);
+    for (unsigned i = 0; i < sticks; ++i)
+        calibration[i] = defaults[i];
+    for (unsigned i = 0; i < sizeof(SensorCalibration); ++i)
+        calibration[sticks + i] = defaults[sticks + i];
 }

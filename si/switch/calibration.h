@@ -75,7 +75,6 @@ _Static_assert(sizeof(SwitchUser) == 64 && offsetof(SwitchUser, calibration.left
                    offsetof(SwitchUser, calibration.sensors) == 0x28,
                "Switch SPI 8000");
 
-void switch_save_colors(void);
 void switch_load_colors(void);
 void switch_load_calibration(void);
 
