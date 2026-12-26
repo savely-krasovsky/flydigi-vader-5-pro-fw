@@ -506,12 +506,13 @@ stack ranges. It checks the two levels of the page bitmap, each table
 entry and ordered writes to the BR23 MMU registers.
 The [heap](system/heap.c) uses a page-based variant of `sbrk`. Its two
 sentinels map the first and last pages of the virtual arena. A negative
-increment returns pages to the pool after coalescing. A zero-byte request
+increment returns pages to the pool after [coalescing](system/heap_release.c). A zero-byte request
 still reserves eight bytes in 3.6.0.5. The pinned SDK's `heap_mmu.c.o`
 enters an assertion loop on that input, so the SDK build keeps the C
 allocator too. [The heap tests](tests/diff_memory.py) also exercise all
 six release orders for three neighbouring blocks, with the first split
-leaving eight, four or zero bytes before a page boundary.
+leaving eight, four or zero bytes before a page boundary. A second trace
+checks which pages remain mapped as four blocks merge in stages.
 
 The [memory failure handlers](system/fault.c) distinguish an invalid page
 layout, mapping and release failures, allocation failures and stack guard
