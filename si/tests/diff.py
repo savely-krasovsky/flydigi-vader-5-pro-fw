@@ -17,6 +17,7 @@ import diff_track
 import diff_axis
 import diff_follow
 import diff_contacts
+import diff_controls
 import diff_flashplay
 import diff_baseband
 import diff_baseband_commands
@@ -157,6 +158,7 @@ def run(elf, application, *, sdk=False):
                     diff_dongle.compare, diff_dongle.compare_boot, diff_mapping.compare,
                     diff_flashplay.compare, diff_flashplay.compare_heap, diff_track.compare, diff_track.compare_actions,
                     diff_axis.compare, diff_follow.compare, diff_contacts.compare,
+                    diff_controls.compare,
                     diff_reset.compare, diff_startup.compare, diff_boot.compare_flash,
                     diff_boot.compare, diff_boot.compare_services, diff_board_start.compare,
                     diff_device.compare, diff_storage.compare, diff_storage.compare_addresses,
