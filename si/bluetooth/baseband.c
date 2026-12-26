@@ -1,0 +1,69 @@
+#include "bluetooth/baseband.h"
+#include "driver/br23.h"
+#include "system/fault.h"
+#include "system/interrupt.h"
+
+void radio_link_control(RadioFrame *frame, unsigned slot, unsigned type)
+{
+    enum { PRESERVE = 0x80b0, TX_ENABLE = 1 << 14 };
+    frame->link_control[slot] = (frame->link_control[slot] & PRESERVE) | TX_ENABLE | type;
+}
+
+void radio_tx_prepare(RadioFrame *frame, unsigned slot, const void *payload, unsigned length,
+                      unsigned llid, unsigned type)
+{
+    if ((uintptr_t)payload - BT_EXCHANGE_BASE >= 0x7fff) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    frame->tx_pointer[slot] = (uintptr_t)payload - BT_EXCHANGE_BASE;
+    frame->tx_header[slot] = (length << 3) | 4 | llid;
+    radio_link_control(frame, slot, type);
+}
+
+void radio_tx_clear(RadioFrame *frame, unsigned slot)
+{
+    if (slot)
+        frame->tx_control[1] &= ~1u;
+    else
+        frame->tx_control[0] &= ~1u;
+}
+
+static void clear_test_data(RadioLink *link)
+{
+    interrupt_lock();
+    if (link->tx[0]) {
+        transmit_release(link->tx[0]);
+        if (link->tx[1] == link->tx[0])
+            link->tx[1] = NULL;
+        link->tx[0] = NULL;
+    }
+    if (link->tx[1])
+        transmit_release(link->tx[1]);
+    link->tx[1] = NULL;
+
+    ListHead *entry = link->user.next;
+    while (entry != &link->user) {
+        ListHead *next = entry->next;
+        transmit_release((TransmitPacket *)((uint8_t *)entry - offsetof(TransmitPacket, queue)));
+        entry = next;
+    }
+    radio_link_control(link->frame, 0, 0);
+    radio_link_control(link->frame, 1, 0);
+    interrupt_unlock();
+}
+
+void radio_enqueue(RadioLink *link, TransmitPacket *packet)
+{
+    interrupt_lock();
+    if (!link || !link->frame) {
+        transmit_release(packet);
+    } else if (packet) {
+        if (packet->llid == ACL_CONTROL && link->test)
+            clear_test_data(link);
+        ListHead *queue = packet->llid == ACL_CONTROL ? &link->control : &link->user;
+        list_add_tail(&packet->queue, queue);
+    }
+    interrupt_unlock();
+}

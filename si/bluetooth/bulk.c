@@ -78,18 +78,25 @@ void lmp_free(void *data)
     buffer_release(data);
 }
 
+TransmitPacket *transmit_front(ListHead *queue)
+{
+    if (queue->next == queue)
+        return NULL;
+    return (TransmitPacket *)((uint8_t *)queue->next - offsetof(TransmitPacket, queue));
+}
+
 TransmitPacket *transmit_alloc(unsigned size)
 {
     TransmitPacket *packet;
     while (!(packet = buffer_alloc(tx_pool(), sizeof *packet + size)))
         semaphore_wait(&bulk.tx_ready, 0);
     packet->offset = 0;
-    packet->flags = 0;
-    packet->type = 0;
-    packet->control = 0;
-    packet->reserved = 0;
-    packet->sequence = 0;
-    packet->status &= 0xe0;
+    packet->encryption_before = 0;
+    packet->encryption_after = 0;
+    packet->event_before = 0;
+    packet->event_after = 0;
+    packet->max_slots_after = 0;
+    packet->actions &= 0xe0;
     packet->queue.next = &packet->queue;
     packet->queue.previous = &packet->queue;
     return packet;

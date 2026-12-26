@@ -6,13 +6,14 @@
 #include <stddef.h>
 
 enum { BR_EDR_LINKS = 2 };
+enum { ACL_CONTINUATION = 1, ACL_START, ACL_CONTROL };
 
 typedef struct {
-    uint8_t flags, type, control, reserved;
-    uint8_t sequence, status, packet_type, channel;
+    uint8_t encryption_before, encryption_after, event_before, event_after;
+    uint8_t max_slots_after, actions, llid, packet_type;
     uint16_t length, offset;
     ListHead queue;
-    uint32_t context;
+    uint32_t payload_header;
     uint8_t data[];
 } TransmitPacket;
 
@@ -23,8 +24,8 @@ typedef struct {
     uint8_t data[];
 } ReceivePacket;
 
-_Static_assert(sizeof(TransmitPacket) == 24 && offsetof(TransmitPacket, length) == 8 &&
-                   offsetof(TransmitPacket, queue) == 12,
+_Static_assert(sizeof(TransmitPacket) == 24 && offsetof(TransmitPacket, llid) == 6 &&
+                   offsetof(TransmitPacket, length) == 8 && offsetof(TransmitPacket, queue) == 12,
                "BR/EDR transmit header");
 _Static_assert(sizeof(ReceivePacket) == 32 && offsetof(ReceivePacket, link) == 15,
                "BR/EDR receive header");
@@ -35,6 +36,7 @@ void bt_free(void *data);
 void lmp_dump(void);
 void *lmp_malloc(unsigned size);
 void lmp_free(void *data);
+TransmitPacket *transmit_front(ListHead *queue);
 TransmitPacket *transmit_alloc(unsigned size);
 void transmit_shrink(TransmitPacket *packet, unsigned length);
 void transmit_release(TransmitPacket *packet);

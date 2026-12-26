@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+import diff_baseband
 import diff_bluetooth
 import diff_board_io
 import diff_buffer
@@ -59,7 +60,8 @@ def run(elf, application, *, sdk=False):
                     diff_storage.compare_config, diff_nor.compare, diff_nor.compare_cache,
                     diff_nor.compare_port, diff_nor.compare_program, diff_vm.compare,
                     diff_vm.compare_writes, diff_vm.compare_bus, diff_bluetooth.compare,
-                    diff_buffer.compare, diff_buffer.compare_bulk, diff_bluetooth.compare_format)
+                    diff_buffer.compare, diff_buffer.compare_bulk, diff_bluetooth.compare_format,
+                    diff_baseband.compare)
     if sdk:
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic)
     for compare in comparisons:
