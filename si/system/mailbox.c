@@ -83,7 +83,7 @@ MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, cons
         return MESSAGE_NO_QUEUE;
     }
 
-    uint32_t header = (type << 8) | (uint8_t)count;
+    MessageHeader header = {.count = count, .type = type};
     critical_enter();
     unsigned space = queue->capacity - queue->count;
     interrupt_unlock();

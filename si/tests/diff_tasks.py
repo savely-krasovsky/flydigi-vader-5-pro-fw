@@ -80,6 +80,8 @@ def compare_messages(elf, app):
                 log.append((first, second))
             else:
                 log.append((first,))
+            if first == 0x5151:
+                cpu.write(message + 8, "I", 0x102)
             return sum(log[-1])
         machine.hook(callback, invoke)
 
@@ -114,6 +116,21 @@ def compare_messages(elf, app):
             if flags & 0x100:
                 require(pair.factory.read(result, "I") == (sum(words),), "Callback return")
             require(pair.factory.read(sem + 56, "I") == (int(bool(flags & 0x200)),), "Notify")
+    # The original arity selects the result slot. The worker samples the
+    # notification flag again after the callback has updated its descriptor.
+    pair.call("semaphore_create", 0x2424, sem, 0)
+    send(0x300000, callback, 0x301, 0x5151, result, sem)
+    send(0x400007)
+    pair.call("task_wait", 0x2646, message, result=True, budget=20000)
+    require(pair.factory.read(result, "I") == (0x5151,), "Callback result slot")
+    require(pair.factory.read(sem + 56, "I") == (0,), "Cleared completion flag")
+
+    # A short descriptor cannot provide the requested result and notification.
+    before = len(called[0])
+    send(0x300000, callback, 0x301, 3)
+    send(0x400007)
+    pair.call("task_wait", 0x2646, message, result=True, budget=20000)
+    require(len(called[0]) == len(called[1]) == before, "Truncated callback")
     for flush in (False, True):
         pair.call("semaphore_create", 0x2424, sem, 0)
         send(0x300001, callback, 0x301, 3, result, sem)

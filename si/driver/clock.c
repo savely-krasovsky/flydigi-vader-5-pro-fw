@@ -12,7 +12,7 @@
 
 /* The early clock setup publishes the rates in Hz. */
 uint32_t system_rate, peripheral_rate, timer_rate;
-static const char system_clock[] = "sys";
+const char system_clock[] = "sys";
 static const char lsb_clock_name[] = "lsb";
 static const char sd_clock_name[] = "sd";
 static const char spi_clock_name[] = "spi";

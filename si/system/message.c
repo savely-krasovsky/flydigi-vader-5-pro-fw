@@ -1,4 +1,5 @@
 #include "system/message.h"
+#include "system/context.h"
 #include "driver/p33.h"
 #include "system/interrupt.h"
 #include "system/mailbox.h"
@@ -7,6 +8,7 @@
 
 enum {
     TYPE_MASK = 0xf00000,
+    CALLBACK_PREFIX = 2,
     RESULT_POINTER = 1u << 8,
     NOTIFY = 1u << 9,
     ARGUMENT_VECTOR = 1u << 10,
@@ -23,21 +25,18 @@ MessageResult task_post(const char *name, uint32_t type, unsigned count, const u
 
 /* Callback words begin with a function and flags. Optional storage for the
  * return value and a completion semaphore follow the function arguments. */
-static void complete(uint32_t *words, uint32_t value)
+static void dispatch(Message *message, unsigned length)
 {
-    unsigned index = 2 + (uint8_t)words[1];
-    if (words[1] & RESULT_POINTER)
-        *(uint32_t *)words[index++] = value;
-    if (words[1] & NOTIFY)
-        semaphore_post((Semaphore *)words[index]);
-}
-
-static void dispatch(uint32_t *words, unsigned length)
-{
+    uint32_t *words = message->arguments;
     unsigned flags = words[1];
     unsigned count = (uint8_t)flags;
-    unsigned needed = 2 + count + !!(flags & RESULT_POINTER) + !!(flags & NOTIFY);
-    if (needed > length)
+    unsigned last = count;
+    if (flags & RESULT_POINTER)
+        last++;
+    if (flags & NOTIFY)
+        last++;
+    last += CALLBACK_PREFIX;
+    if (last >= length)
         return;
 
     uint32_t result;
@@ -47,7 +46,12 @@ static void dispatch(uint32_t *words, unsigned length)
         result = ((Binary)words[0])(words[2], words[3]);
     else
         result = ((Vector)words[0])(words[2], count - 1, &words[3]);
-    complete(words, result);
+    /* A callback can change its completion flags. Its original arity still
+     * determines where the optional words start. */
+    if (message->arguments[1] & RESULT_POINTER)
+        *(uint32_t *)message->words[1 + CALLBACK_PREFIX + count++] = result;
+    if (message->arguments[1] & NOTIFY)
+        semaphore_post((Semaphore *)message->words[1 + CALLBACK_PREFIX + count]);
 }
 
 MessageResult mailbox_receive(Message *message)
@@ -57,7 +61,7 @@ MessageResult mailbox_receive(Message *message)
     while (!(queue = mailbox_find(task)))
         task_delay(2);
 
-    uint32_t header;
+    MessageHeader header;
     while (queue_receive(queue, &header, UINT32_MAX, true)) {
         critical_enter();
         if (!queue_count(queue)) {
@@ -65,13 +69,13 @@ MessageResult mailbox_receive(Message *message)
             continue;
         }
         queue_receive_irq(queue, &header);
-        message->type = header >> 8;
-        for (unsigned i = 0; i < (uint8_t)header; i++)
+        message->type = header.type;
+        for (int i = 0; i < header.count; i++)
             queue_receive_irq(queue, &message->arguments[i]);
         interrupt_unlock();
         if ((message->type & TYPE_MASK) != MESSAGE_CALLBACK)
             return MESSAGE_RECEIVED;
-        dispatch(message->arguments, (uint8_t)header);
+        dispatch(message, 1 + header.count);
     }
     return MESSAGE_EMPTY;
 }
@@ -81,16 +85,29 @@ MessageResult task_wait(Message *message)
     return mailbox_receive(message);
 }
 
-static unsigned read_message(Queue *queue, Message *message)
-{
-    uint32_t header;
-    queue_receive(queue, &header, 0, false);
-    message->type = header >> 8;
-    unsigned count = (uint8_t)header;
-    for (unsigned i = 0; i < MESSAGE_ARGUMENTS && i < count; i++)
-        queue_receive(queue, &message->arguments[i], 0, false);
-    return count;
-}
+/* During queue rotation both readers consume the header and then at most
+ * one message buffer, even if the stored length is larger. */
+#define READ_RECORD(queue, header, words)                                                          \
+    do {                                                                                           \
+        Queue *const source = (queue);                                                             \
+        queue_receive(source, &(header), 0, false);                                                \
+        for (int i = 0; i < (header).count && (unsigned)i < MESSAGE_ARGUMENTS; i++)                \
+            queue_receive(source, &(words)[i], 0, false);                                          \
+    } while (0)
+
+/* Cancelling a queued callback completes its result before signalling. */
+#define CANCEL_CALLBACK(words, kind)                                                               \
+    do {                                                                                           \
+        uint32_t *const data = (words);                                                            \
+        const uint32_t *flags = data + 1;                                                          \
+        if (((kind) & TYPE_MASK) != MESSAGE_CALLBACK)                                              \
+            break;                                                                                 \
+        unsigned index = (uint8_t)*flags;                                                          \
+        if (*flags & RESULT_POINTER)                                                               \
+            *(uint32_t *)data[CALLBACK_PREFIX + index++] = -MESSAGE_NO_TASK;                       \
+        if (*flags & NOTIFY)                                                                       \
+            semaphore_post((Semaphore *)data[CALLBACK_PREFIX + index]);                            \
+    } while (0)
 
 void task_flush(void)
 {
@@ -98,15 +115,15 @@ void task_flush(void)
     Task *task = task_current();
     Queue *queue = task ? mailbox_find(task) : NULL;
     if (queue) {
-        unsigned remaining = queue_count(queue);
+        int remaining = queue_count(queue);
         while (remaining) {
-            Message message;
-            unsigned count = read_message(queue, &message);
-            if (remaining <= count)
+            uint32_t words[MESSAGE_ARGUMENTS];
+            MessageHeader header;
+            READ_RECORD(queue, header, words);
+            if (remaining <= header.count)
                 p33_reset();
-            remaining -= 1 + count;
-            if ((message.type & TYPE_MASK) == MESSAGE_CALLBACK)
-                complete(message.arguments, -MESSAGE_NO_TASK);
+            remaining -= 1 + header.count;
+            CANCEL_CALLBACK(words, header.type);
         }
     }
     interrupt_unlock();
@@ -114,6 +131,8 @@ void task_flush(void)
 
 MessageResult task_cancel(const char *name, uint32_t type)
 {
+    uint32_t words[MESSAGE_ARGUMENTS];
+    MessageHeader header;
     Task *task = task_find(name);
     critical_enter();
     Queue *queue = mailbox_find(task);
@@ -126,25 +145,22 @@ MessageResult task_cancel(const char *name, uint32_t type)
     MessageResult result = MESSAGE_NOT_FOUND;
     unsigned remaining = queue_count(queue);
     while (remaining) {
-        Message message;
-        unsigned count = read_message(queue, &message);
-        remaining -= 1 + count;
-        if (message.type != type) {
-            uint32_t header = (message.type << 8) | count;
+        READ_RECORD(queue, header, words);
+        remaining -= 1 + header.count;
+        if (header.type != type) {
             queue_send(queue, &header);
-            for (unsigned i = 0; i < count; i++)
-                queue_send(queue, &message.arguments[i]);
+            for (int i = 0; i < header.count; i++)
+                queue_send(queue, &words[i]);
         } else {
             result = MESSAGE_OK;
-            if ((type & TYPE_MASK) == MESSAGE_CALLBACK)
-                complete(message.arguments, -MESSAGE_NO_TASK);
+            CANCEL_CALLBACK(words, type);
         }
     }
     interrupt_unlock();
     return result;
 }
 
-MessageResult task_post_user(const char *name, int count, ...)
+KERNEL_RAM(queue_irq) MessageResult task_post_user(const char *name, int count, ...)
 {
     uint32_t arguments[8];
     va_list words;

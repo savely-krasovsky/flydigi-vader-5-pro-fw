@@ -19,7 +19,6 @@ SECTIONS
         *.lto.o(.text.mutex_*)
         */system/semaphore.o(.text.*)
         *.lto.o(.text.mailbox_*)
-        */system/message.o(.text.*)
         *.lto.o(.text.idle_* .text.reclaim_tasks)
         *(.text.mass_wait .text.mass_lock_destroy)
     }
@@ -35,6 +34,7 @@ SECTIONS
     .core_name 0x1e1488f : AT(ADDR(.core_name)) { *(.rodata.core_name) }
     .application 0x1e01c54 : AT(ADDR(.application)) {
         *(.text.usb_device_dispatch)
+        *(.text.mass_wake .text.mass_shutdown)
         */base/*.o(.text .text.*)
         */driver/*.o(.text .text.*)
         */feedback/*.o(.text .text.*)
@@ -48,6 +48,8 @@ SECTIONS
         */bluetooth/host*.o(.text .text.*)
         *(.rodata .rodata.*)
     }
+    ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,
+           "Listener CRC uses the USB callback and the application task name")
     .radio (ADDR(.core_name) + SIZEOF(.core_name)) : AT(ADDR(.radio)) {
         */bluetooth/*.o(.text .text.*)
         *(.crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
