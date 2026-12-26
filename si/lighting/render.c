@@ -10,7 +10,9 @@ static uint8_t clamp_channel(int value)
 {
     if (value < 0)
         return 0;
-    return value > 255 ? 255 : value;
+    if (value > UINT8_MAX)
+        return UINT8_MAX;
+    return value;
 }
 
 static void blend(void)
