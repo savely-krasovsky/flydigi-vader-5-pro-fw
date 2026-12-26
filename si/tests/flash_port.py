@@ -48,3 +48,62 @@ class FlashPort(Nor):
     def seed_cache(self, page):
         # Four consecutive pages in every set. Include non-tag flag bits.
         self.write(TAGS, "512I", *[0xC0000000 | (page + i % 4) for i in range(512)])
+
+
+SPI = 0x1E1C00
+PINS = 0x1E50C0
+SELECT = 8
+READ, ACK, DONE = 0x1000, 0x4000, 0x8000
+
+
+class SpiFlash(FlashPort):
+    """Drive the actual SPI0 register interface, one CS interval at a time."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.regs.update({PINS: 0xFF, PINS + 8: 0xFFFF, SPI: 1, SPI + 8: 0,
+                          SPI + 12: 0, SPI + 16: 0})
+        self.transaction = None
+        self.polls = 0
+        self.responses = iter(())
+        self.cycles = []
+
+    def exchange(self, byte):
+        require(self.transaction is not None, "Clock without chip select")
+        control = self.regs[SPI]
+        lanes = 1 << ((control >> 10) & 3)
+        receive = bool(control & READ)
+        if receive:
+            require(byte == 255, "Missing read strobe")
+            byte = next(self.responses)
+        self.transaction.append((lanes, receive, byte))
+        self.polls = 2
+        return byte
+
+    def mmio(self, address, width, write, value):
+        if address not in (PINS, PINS + 8, SPI, SPI + 8, SPI + 12, SPI + 16):
+            return super().mmio(address, width, write, value)
+        require(width == 4 and not self.regs[SFC] & 1, "Unexpected SPI0 access")
+        if write:
+            self.writes.append((address, value))
+            if address == PINS:
+                require(not self.regs[PINS + 8] & SELECT, "Select still an input")
+                if value & SELECT:
+                    require(self.transaction is not None, "Unbalanced CS")
+                    self.events.append(("SPI0", self.transaction))
+                    self.transaction = None
+                else:
+                    require(self.transaction is None, "Nested CS")
+                    self.transaction = []
+            elif address == SPI and value & ACK:
+                require(self.regs[SPI] & DONE, "Early SPI acknowledgement")
+                value &= ~(DONE | ACK)
+            elif address == SPI + 8:
+                value = self.exchange(value)
+            self.regs[address] = value
+        elif address == SPI and self.polls:
+            self.polls -= 1
+            if not self.polls:
+                self.regs[address] |= DONE
+        self.cycles.append((address, write, self.regs[address]))
+        return self.regs[address]
