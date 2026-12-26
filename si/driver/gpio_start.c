@@ -1,6 +1,8 @@
 #include "driver/gpio.h"
 #include "driver/br23.h"
 
+Gpio *const gpio_ports[] = {GPIO_A, GPIO_B, GPIO_C, GPIO_D};
+
 /* Keep the active debug port and the external memory pins connected
  * while disabling unused input buffers. */
 void gpio_start(void)

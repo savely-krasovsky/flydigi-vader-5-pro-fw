@@ -36,35 +36,13 @@ static void led_mux(int device)
 
 void (*const spi_mux[SPI_COUNT])(int) = {flash_mux, main_mux, led_mux};
 
-void spi_configure_pins(int device)
-{
-    unsigned index = spi_index(device);
-    spi_mux[index](device);
-    unsigned route = spi_group(device) - 'A';
-    uint8_t role = spi_role(device);
-    bool duplex = index == SPI_MAIN || index == SPI_LEDS;
-    if (duplex)
-        spi_full_duplex(device);
-    const SpiPins *pins = &spi_routes[index].group[route];
-    if (index == SPI_LEDS && route == 1) {
-        /* SPI2 group B routes clock and output through the USB pads. */
-        enum {
-            GPIO_MODE = 1 << 11,
-            DP_INPUT = 1 << 2,
-            DM_INPUT = 1 << 3,
-            DP_DIGITAL = 1 << 9,
-            DM_DIGITAL = 1 << 10
-        };
-        USB_IO |= GPIO_MODE;
-        spi_pin(pins->input, PIN_INPUT);
-        USB_IO &= ~DP_INPUT;
-        USB_IO &= ~DM_INPUT;
-        USB_IO |= DP_DIGITAL;
-        USB_IO |= DM_DIGITAL;
-        return;
-    }
-    spi_pin(pins->clock, role == SPI_MASTER_ROLE ? PIN_OUTPUT : PIN_INPUT);
-    spi_pin(pins->output, PIN_OUTPUT);
-    if (duplex)
-        spi_pin(pins->input, PIN_INPUT);
-}
+/* Each cell is a BR23 pad number. The second SPI2 route uses D+ and D-.
+ * Only the output pin of SPI2 is configured in the selected route. */
+const SpiRoutes spi_routes[SPI_COUNT] = {
+    [SPI_FLASH] = {1, {{PD(3), PD(2), PD(1), PD(0), PB(7), PD(5)}}},
+    [SPI_MAIN] = {2,
+                  {{SPI_NO_PIN, PB(2), PB(1), PB(0), SPI_NO_PIN, SPI_NO_PIN},
+                   {SPI_NO_PIN, PC(3), PC(5), PC(4), SPI_NO_PIN, SPI_NO_PIN}}},
+    [SPI_LEDS] = {2,
+                  {{SPI_NO_PIN, SPI_NO_PIN, PB(10), SPI_NO_PIN, SPI_NO_PIN, SPI_NO_PIN},
+                   {SPI_NO_PIN, PA(13), USB_DM, USB_DP, SPI_NO_PIN, SPI_NO_PIN}}}};
