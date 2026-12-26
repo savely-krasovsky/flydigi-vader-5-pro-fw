@@ -88,10 +88,10 @@ OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq \
            bluetooth/hid_input bluetooth/inquiry_event bluetooth/le_adv_address bluetooth/le_alloc \
            bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_release bluetooth/le_watchdog \
-           bluetooth/le_window bluetooth/lmp_alloc bluetooth/lmp_encryption_timer bluetooth/lmp_name \
-           bluetooth/lmp_role_request bluetooth/lmp_scan bluetooth/radio_test bluetooth/rx_control \
+           bluetooth/le_window bluetooth/lmp_alloc bluetooth/lmp_encryption_timer bluetooth/lmp_handle \
+           bluetooth/lmp_name bluetooth/lmp_role_request bluetooth/lmp_scan bluetooth/radio_test \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_wake \
-           bluetooth/tws_call \
+           bluetooth/rx_control bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
            driver/clock_divider driver/flash driver/flash_read driver/nor_bus driver/nor_program \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
@@ -112,6 +112,8 @@ $(OUT)/driver/board_off.o: OPT := -Os
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 # Inline the common switch request with either the native or piconet clock.
 $(OUT)/bluetooth/lmp_role_request.o: OPT := -Os
+# Inline allocation and connection checks at both Classic request entry points.
+$(OUT)/bluetooth/lmp_tx.o $(OUT)/bluetooth/link_control.o: OPT := -Os
 # Specialize model access and wireless actions before linking the dispatcher.
 $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 # Unroll the fixed register sequences in the board I/O drivers and input report.
