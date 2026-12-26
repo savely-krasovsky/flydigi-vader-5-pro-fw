@@ -20,6 +20,7 @@ SECTIONS
         */system/semaphore.o(.text.*)
         *.lto.o(.text.mailbox_*)
         *.lto.o(.text.idle_* .text.reclaim_tasks)
+        *(.text.idle_advance)
         *(.text.mass_wait .text.mass_lock_destroy)
     }
     ASSERT(. <= 0x28de, "Kernel overlaps scheduler data")

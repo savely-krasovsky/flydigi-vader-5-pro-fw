@@ -1,4 +1,5 @@
 #include "driver/clock.h"
+#include "driver/clock_lookup.h"
 #include "driver/br23.h"
 #include "driver/clock_plan.h"
 #include "driver/delay.h"
@@ -12,28 +13,10 @@
 
 /* The early clock setup publishes the rates in Hz. */
 uint32_t system_rate, peripheral_rate, timer_rate;
-const char system_clock[] = "sys";
-static const char lsb_clock_name[] = "lsb";
-static const char sd_clock_name[] = "sd";
-static const char spi_clock_name[] = "spi";
-static const char adc_clock_name[] = "adc";
-static const char mcpwm_clock_name[] = "mcpwm";
-static const char timer_clock_name[] = "timer";
 
 int clock_rate(const char *name)
 {
-    enum { NO_CLOCK = -22 };
-    if (!strcmp(name, system_clock))
-        return system_rate;
-    if (!strcmp(name, lsb_clock_name))
-        return peripheral_rate;
-    if (!strcmp(name, shared_literals.uart) || !strcmp(name, timer_clock_name))
-        return timer_rate;
-    if (!strcmp(name, sd_clock_name) || !strcmp(name, spi_clock_name) ||
-        !strcmp(name, adc_clock_name) || !strcmp(name, mcpwm_clock_name) ||
-        !strcmp(name, shared_literals.plnk))
-        return peripheral_rate;
-    return NO_CLOCK;
+    return clock_lookup(name);
 }
 
 enum {
@@ -147,7 +130,7 @@ static unsigned requested_rate;
 
 void clock_set(const char *name, unsigned hz)
 {
-    if (strcmp(name, system_clock) || requested_rate == hz)
+    if (strcmp(name, literals.system_clock) || requested_rate == hz)
         return;
 
     const ClockClient *end = clock_clients + sizeof clock_clients / sizeof *clock_clients;

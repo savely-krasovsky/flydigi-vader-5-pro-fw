@@ -1,4 +1,5 @@
 #include "bluetooth/dispatch.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/le_worker.h"
 #include "bluetooth/le_link_command.h"
 #include "bluetooth/bytes.h"
@@ -28,16 +29,12 @@ enum {
 
 enum { SUCCESS = 0, UNKNOWN_COMMAND = 1, UNKNOWN_CONNECTION = 2 };
 enum { COMMAND_STATUS = 15, COMMAND_CREDITS = 1 };
-static const char command_status_fields[] = "112";
 static const char local_version_fields[] = "112122";
-static const char supported_command_fields[] = "1c64";
-const char local_feature_fields[] = "1c08";
 static const char feature_page_fields[] = "111c08";
-const char local_address_fields[] = "1A";
 
 void hci_command_status(uint16_t opcode, int status)
 {
-    hci_event(COMMAND_STATUS, command_status_fields, status, COMMAND_CREDITS, opcode);
+    hci_event(COMMAND_STATUS, literals.command_status_fields, status, COMMAND_CREDITS, opcode);
 }
 
 static int link_control(uint16_t opcode, uint8_t *parameters)
@@ -90,10 +87,12 @@ static int information(uint16_t opcode, const uint8_t *parameters)
                                  hci_info.lmp_subversion);
             break;
         case 0x1002:
-            hci_command_complete(opcode, supported_command_fields, SUCCESS, hci_info.commands);
+            hci_command_complete(opcode, literals.supported_command_fields, SUCCESS,
+                                 hci_info.commands);
             break;
         case 0x1003:
-            hci_command_complete(opcode, local_feature_fields, SUCCESS, hci_info.features[0]);
+            hci_command_complete(opcode, literals.local_feature_fields, SUCCESS,
+                                 hci_info.features[0]);
             break;
         case 0x1004: {
             unsigned page = parameters[0];
@@ -103,7 +102,7 @@ static int information(uint16_t opcode, const uint8_t *parameters)
         }
         case 0x1009:
             bt_format_address(hci_info.address);
-            hci_command_complete(opcode, local_address_fields, SUCCESS, hci_info.address);
+            hci_command_complete(opcode, literals.local_address_fields, SUCCESS, hci_info.address);
             break;
         default:
             return hci_read_buffers(opcode);

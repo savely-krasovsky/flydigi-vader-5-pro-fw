@@ -1,4 +1,5 @@
 #include "bluetooth/commands.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/format.h"
 
 static const char create_fields[] = "B21121";
@@ -19,13 +20,7 @@ static const char advertising_data[] = "1LV";
 static const char handle_key[] = "HP";
 const char handle_four_words[] = "H2222";
 const char word_field[] = "2";
-const char interval_window[] = "22";
 const char opcode_only[] = "1";
-const char opcode_reason[] = "11";
-const char byte_word_fields[] = "12";
-const char byte_two_words[] = "122";
-const char byte_handle_fields[] = "1H";
-const char byte_handle_word[] = "1H2";
 
 const HciCommand create_connection = {0x0405, create_fields};
 
@@ -50,8 +45,8 @@ const HciCommand hci_commands[HCI_DESCRIPTOR_COUNT] = {
     [WRITE_ACCEPT_TIMEOUT] = {0x0c16, word_field},
     [WRITE_PAGE_TIMEOUT] = {0x0c18, word_field},
     [WRITE_SCAN_ENABLE] = {0x0c1a, opcode_only},
-    [WRITE_PAGE_SCAN_ACTIVITY] = {0x0c1c, interval_window},
-    [WRITE_INQUIRY_SCAN_ACTIVITY] = {0x0c1e, interval_window},
+    [WRITE_PAGE_SCAN_ACTIVITY] = {0x0c1c, literals.interval_window},
+    [WRITE_INQUIRY_SCAN_ACTIVITY] = {0x0c1e, literals.interval_window},
     [WRITE_DEVICE_CLASS] = {0x0c24, class_field},
     [WRITE_INQUIRY_SCAN_TYPE] = {0x0c43, opcode_only},
     [WRITE_INQUIRY_MODE] = {0x0c45, opcode_only},

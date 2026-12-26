@@ -1,4 +1,5 @@
 #include "bluetooth/le_receive.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/format.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/commands.h"
@@ -110,7 +111,7 @@ static void receive_length(LeLink *link, const uint8_t *data, bool request)
     length->peer_tx_time = bt_read16(data, 6);
     le_negotiate_length(link);
     if (request)
-        le_control_pdu(link, LL_LENGTH_RSP, ll_length_fields, length->local_rx,
+        le_control_pdu(link, LL_LENGTH_RSP, literals.ll_length_fields, length->local_rx,
                        length->local_rx_time, length->local_tx, length->local_tx_time);
     le_length_changed(link);
 }
@@ -164,7 +165,7 @@ void le_packet(LeLink *link, struct LeReceive *packet)
         case LL_FEATURE_RSP:
             memcpy(le_info.peer_features, data, sizeof le_info.peer_features);
             if (opcode == LL_FEATURE_REQ)
-                le_control_pdu(link, LL_FEATURE_RSP, ll_feature_fields, le_info.features);
+                le_control_pdu(link, LL_FEATURE_RSP, literals.ll_feature_fields, le_info.features);
             break;
         case LL_PAUSE_ENC_REQ:
             le_control(link->slot, LE_RX_ENCRYPTION, 0u);
@@ -179,7 +180,7 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             le_info.peer_company = bt_read16(data, 1);
             le_info.peer_subversion = bt_read16(data, 3);
             if (!link->procedures[link->read].actions)
-                le_control_pdu(link, LL_VERSION_IND, byte_two_words, le_info.version,
+                le_control_pdu(link, LL_VERSION_IND, literals.byte_two_words, le_info.version,
                                le_info.manufacturer, le_info.subversion);
             break;
         case LL_LENGTH_REQ:
@@ -188,12 +189,12 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             break;
         case LL_CALIBRATION_REQ: {
             unsigned status = radio_calibrated() ? 255 : 0;
-            hci_event(0xfe, opcode_reason, 1, 1);
-            le_control_pdu(link, LL_CALIBRATION_RSP, ll_vendor_fields, status, status, 6);
+            hci_event(0xfe, literals.opcode_reason, 1, 1);
+            le_control_pdu(link, LL_CALIBRATION_RSP, literals.ll_vendor_fields, status, status, 6);
             break;
         }
         case LL_VENDOR_READY:
-            le_control_pdu(link, LL_VENDOR_REQUEST, ll_vendor_fields, 6, 1, 0);
+            le_control_pdu(link, LL_VENDOR_REQUEST, literals.ll_vendor_fields, 6, 1, 0);
             controller_post(0x40000b, 0);
             break;
         case LL_OFFSET_IND:

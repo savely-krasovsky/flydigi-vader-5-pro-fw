@@ -1,4 +1,5 @@
 #include "system/timer_list.h"
+#include "reconstruction/initial.h"
 #include "reconstruction/ram.h"
 #include "system/heap.h"
 #include "system/interrupt.h"
@@ -39,7 +40,8 @@ Timer *timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigne
     timer->interval = ms;
     timer->cancelled = 0;
     timer->once = once;
-    timer->deadline = high_priority ? high_ticks + ms / HIGH_TICK_MS : jiffies + ms / TICK_MS;
+    timer->deadline =
+        high_priority ? runtime.high_ticks + ms / HIGH_TICK_MS : runtime.jiffies + ms / TICK_MS;
     const char *name = task_current_name();
     timer->task = name ? name : core_name;
     /* At sequence wrap the original uses the low half of the callback

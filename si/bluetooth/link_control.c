@@ -1,4 +1,5 @@
 #include "bluetooth/link_control.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/sniff.h"
@@ -76,7 +77,7 @@ static void read_clock_offset(uint16_t opcode, unsigned handle)
         RadioFrame *frame = connection->link->frame;
         uint32_t offset = (uint32_t)frame->clock_offset_high << 16;
         offset |= frame->clock_offset_low;
-        lmp_emit_event(CLOCK_OFFSET, byte_two_words, 0, handle, offset);
+        lmp_emit_event(CLOCK_OFFSET, literals.byte_two_words, 0, handle, offset);
     } else {
         lmp_request(connection, opcode_only, CLOCK_OFFSET_REQUEST << 1);
     }
@@ -144,12 +145,12 @@ int classic_link_control(uint16_t opcode, uint8_t *parameters)
         case 0x042f:
         case 0x0c60:
             lmp_address_request(parameters, &request);
-            hci_command_complete(opcode, local_address_fields, 0, parameters);
+            hci_command_complete(opcode, literals.local_address_fields, 0, parameters);
             return 1;
         default:
             return 0;
     }
-    hci_command_complete(opcode, local_address_fields, 0, parameters);
+    hci_command_complete(opcode, literals.local_address_fields, 0, parameters);
     lmp_address_request(parameters, &request);
     return 1;
 }
@@ -214,7 +215,8 @@ void lmp_connection_command(const uint32_t *arguments)
             break;
         case 0x0cfc:
             if (connection)
-                lmp_request(connection, ll_vendor_fields, 252, 103, (uint8_t)request.option);
+                lmp_request(connection, literals.ll_vendor_fields, 252, 103,
+                            (uint8_t)request.option);
             break;
     }
     lmp_process(connection, NULL, &request);

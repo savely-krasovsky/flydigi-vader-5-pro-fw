@@ -1,10 +1,10 @@
 #include "storage/sd_mount.h"
+#include "reconstruction/literals.h"
 #include "driver/flash.h"
 #include "driver/p33.h"
 #include "storage/sdfile.h"
 #include <stddef.h>
 
-static const char vm_name[] = "vm";
 static const char sd_root[] = "mnt/sdfile";
 
 unsigned sd_default_offset(unsigned index)
@@ -30,7 +30,7 @@ int sd_start(void)
             p33_reset();
             return -252;
         }
-        if (!sd_name_compare(vm_name, volume->name))
+        if (!sd_name_compare(literals.vm_name, volume->name))
             break;
     }
 

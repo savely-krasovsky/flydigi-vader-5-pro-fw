@@ -1,4 +1,5 @@
 #include "usb/bus.h"
+#include "reconstruction/literals.h"
 #include "driver/br23.h"
 #include "driver/clock.h"
 #include "reconstruction/ram.h"
@@ -10,7 +11,6 @@
 #include "usb/media.h"
 
 enum { SD_INSERT, SD_REMOVE, OTG_CONNECT };
-static const char sd_names[][4] = {"sd0", "sd1"};
 
 void mass_wake(UsbDevice *device)
 {
@@ -38,7 +38,8 @@ void usb_device_dispatch(SystemEvent *event, void *context)
     unsigned action = event->device.code;
     if (event->source == SOURCE_SD0 || event->source == SOURCE_SD1) {
         if (action == SD_INSERT) {
-            const char *name = event->source == SOURCE_SD1 ? sd_names[1] : sd_names[0];
+            const char *name =
+                event->source == SOURCE_SD1 ? literals.sd_names[1] : literals.sd_names[0];
             mass_close_media();
             mass_open_media(name);
         } else if (action == SD_REMOVE)
@@ -52,7 +53,7 @@ void usb_device_dispatch(SystemEvent *event, void *context)
         return;
     if (action == OTG_CONNECT) {
         controller.usb_port = port[2] - '0';
-        clock_set(system_clock, 192000000);
+        clock_set(literals.system_clock, 192000000);
         usb_mode(controller.usb_port, USB_HID);
         mass_notify(mass_wake);
         controller.mass_running = 1;

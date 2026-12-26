@@ -1,4 +1,5 @@
 #include "system/event.h"
+#include "reconstruction/initial.h"
 #include "base/list.h"
 #include "driver/crc.h"
 #include "driver/p33.h"
@@ -148,7 +149,7 @@ void event_register(uint8_t priority, EventHandler callback)
     if (!listener->task)
         event_abort();
     listener->available = listener->posting = 0;
-    listener->id = jiffies;
+    listener->id = runtime.jiffies;
     listener->id = crc16(listener, sizeof *listener);
 
     interrupt_lock();

@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_scan.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/lmp_name.h"
 #include "bluetooth/commands.h"
@@ -39,7 +40,8 @@ void lmp_page_complete(const uint8_t *address, int reason)
         if (reason == -35) {
             radio_stop_page(true);
             page_request.name_request = 0;
-            lmp_emit_event(REMOTE_NAME_COMPLETE, local_address_fields, PAGE_TIMEOUT, address);
+            lmp_emit_event(REMOTE_NAME_COMPLETE, literals.local_address_fields, PAGE_TIMEOUT,
+                           address);
         }
     } else if (reason == -35 || reason == -22) {
         if (reason == -35)

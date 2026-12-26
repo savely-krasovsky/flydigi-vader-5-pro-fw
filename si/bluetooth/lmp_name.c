@@ -1,11 +1,12 @@
 #include "bluetooth/lmp_name.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/commands.h"
 #include "system/fault.h"
 
 void lmp_request_name(LmpConnection *connection)
 {
-    lmp_request(connection, opcode_reason, 2, 0);
+    lmp_request(connection, literals.opcode_reason, 2, 0);
 }
 
 int lmp_query_name(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request)

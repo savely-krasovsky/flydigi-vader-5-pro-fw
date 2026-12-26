@@ -1,4 +1,5 @@
 #include "bluetooth/att_packet.h"
+#include "reconstruction/initial.h"
 #include "base/hid_items.h"
 #include "link/bluetooth.h"
 #include "link/identity.h"
@@ -63,7 +64,7 @@ _Static_assert(sizeof(VersionReply) == 17 && offsetof(VersionReply, text) == 10,
 
 static void read_version(void)
 {
-    uint16_t version = main_version;
+    uint16_t version = runtime.main_version;
     for (unsigned i = 0; i < 4; i++) {
         firmware_revision.text[2 * i] = '0' | (version >> 12);
         version <<= 4;

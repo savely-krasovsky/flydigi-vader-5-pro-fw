@@ -1,4 +1,5 @@
 #include "bluetooth/capabilities.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/transport.h"
 #include <string.h>
@@ -38,7 +39,6 @@ void hci_set_address(const uint8_t address[6])
 }
 
 static const char buffer_fields[] = "12122";
-const char status_fields[] = "1H1";
 
 int hci_read_buffers(uint16_t opcode)
 {
@@ -59,12 +59,12 @@ int hci_read_status(uint16_t opcode, const uint8_t *parameters)
     };
     switch (opcode) {
         case READ_LINK_QUALITY:
-            hci_command_complete(opcode, status_fields, 0, bt_read16(parameters, 0) & HANDLE_MASK,
-                                 100);
+            hci_command_complete(opcode, literals.status_fields, 0,
+                                 bt_read16(parameters, 0) & HANDLE_MASK, 100);
             break;
         case READ_RSSI:
-            hci_command_complete(opcode, status_fields, 0, bt_read16(parameters, 0) & HANDLE_MASK,
-                                 0);
+            hci_command_complete(opcode, literals.status_fields, 0,
+                                 bt_read16(parameters, 0) & HANDLE_MASK, 0);
             break;
         case READ_AFH_MAP:
         case READ_ENCRYPTION_KEY_SIZE:

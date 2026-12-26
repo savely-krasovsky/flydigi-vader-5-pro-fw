@@ -1,4 +1,5 @@
 #include "system/timer_clock.h"
+#include "reconstruction/initial.h"
 #include "driver/br23.h"
 #include "driver/clock.h"
 #include "reconstruction/ram.h"
@@ -16,7 +17,7 @@ static INTERRUPT void timer_clock_irq(void)
 {
     TIMER1->control |= 1u << 14;
     controller.subsecond++;
-    high_ticks++;
+    runtime.high_ticks++;
     timer_high_dispatch();
     if (controller.countdown)
         controller.countdown--;

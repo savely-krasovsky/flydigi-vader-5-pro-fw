@@ -1,6 +1,7 @@
 #include "system/tick.h"
+#include "reconstruction/initial.h"
 #include "driver/br23.h"
-#include "driver/clock.h"
+#include "driver/clock_lookup.h"
 #include "driver/power.h"
 #include "system/idle.h"
 #include "system/interrupt.h"
@@ -8,14 +9,12 @@
 
 enum { START = 1u, CLEAR = 1u << 6 };
 
-/* The public clock and the scheduler's elapsed time have different
- * starting points. Only the scheduler counter starts at zero. */
-volatile uint32_t jiffies = 10;
+/* The scheduler counts from zero. Public clocks in runtime start at ten. */
 volatile uint32_t os_ticks;
 
 static INTERRUPT void tick_irq(void)
 {
-    jiffies++;
+    runtime.jiffies++;
     TICK_TIMER->control |= CLEAR;
     os_ticks++;
     if (scheduler_tick())
@@ -30,14 +29,14 @@ void tick_stop(void)
 void tick_restart(void)
 {
     TICK_TIMER->count = 0;
-    TICK_TIMER->period = clock_rate("sys") / TICKS_PER_SECOND;
+    TICK_TIMER->period = clock_lookup(literals.system_clock) / TICKS_PER_SECOND;
     TICK_TIMER->control = START;
 }
 
 void tick_start(void)
 {
     interrupt_register(IRQ_TICK, 1, tick_irq);
-    int rate = clock_rate("sys");
+    int rate = clock_lookup(literals.system_clock);
     TICK_TIMER->count = 0;
     TICK_TIMER->period = rate / TICKS_PER_SECOND - 1;
     TICK_TIMER->control = CLEAR | START;
@@ -56,6 +55,12 @@ void tick_pause(void *context, uint32_t usec)
     TICK_TIMER->control = CLEAR;
 }
 
+void idle_advance(uint32_t ticks)
+{
+    kernel_assert(scheduler_ticks + ticks <= next_deadline);
+    scheduler_ticks += ticks;
+}
+
 void tick_resume(void *context, uint32_t usec)
 {
     (void)context;
@@ -63,13 +68,13 @@ void tick_resume(void *context, uint32_t usec)
     if (usec != POWER_FOREVER) {
         uint32_t elapsed = usec / TICK_US;
         idle_advance(elapsed);
-        jiffies += elapsed;
+        runtime.jiffies += elapsed;
         /* SI stores the remainder, then overwrites it using the full
          * duration. The 32-bit product wraps before the division. */
         sleep_cycles = usec % TICK_US;
-        sleep_cycles = clock_rate("sys") * usec / SECOND_US;
+        sleep_cycles = clock_lookup(literals.system_clock) * usec / SECOND_US;
     }
-    uint32_t period = clock_rate("sys") / TICKS_PER_SECOND - 1;
+    uint32_t period = clock_lookup(literals.system_clock) / TICKS_PER_SECOND - 1;
     uint32_t count = paused_count + sleep_cycles;
     if (count <= period)
         TICK_TIMER->count = count;

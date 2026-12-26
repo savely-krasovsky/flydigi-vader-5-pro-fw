@@ -7,8 +7,6 @@ enum { HIGH_TICK_MS = 2, TICK_MS = 10 };
 
 typedef void (*TimerCallback)(void *argument);
 
-extern volatile uint32_t high_ticks;
-
 uint16_t timer_high_add(void *argument, TimerCallback callback, uint32_t ms, unsigned once);
 uint16_t timer_high_once(void *argument, TimerCallback callback, uint32_t ms);
 uint16_t timer_high_poll(TimerCallback callback);

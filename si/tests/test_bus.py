@@ -5,7 +5,7 @@ import unittest
 from board import CONTROLLER, RX, TX, packet
 from bus import (ADDRESS, CLOCKS, COUNT, LED_SPI, DIRECTION, DMA_IRQ, EDGE, ENABLE_IRQ, MUX, PHASE, PORT_IRQ,
                  RECEIVE, SPI, WAKE, Bus)
-from machine import ELF, IRQ_CONTROL, VECTORS
+from machine import ELF, IRQ_CONTROL, STRCMP, VECTORS
 
 
 class BusTests(unittest.TestCase):
@@ -32,6 +32,26 @@ class BusTests(unittest.TestCase):
             for name in names:
                 bus.store(0x18000, name.encode() + b"\0")
                 self.assertEqual(bus.call("clock_rate", 0x18000), rate, name)
+
+    def test_clock_lookup_order(self):
+        bus = self.bus
+        # A miss walks all nine BR23 names, including UART and PLNK
+        # immediately after the short PIN. Each hit ends the walk.
+        names = ("sys", "lsb", "uart", "timer", "sd", "spi", "adc", "mcpwm", "plnk")
+        offsets = (80, 68, 168, 240, 0, 72, 76, 234, 173)
+        base = bus.symbols["literals"]
+        reads = []
+
+        def compare(left, right, *_):
+            reads.append(right - base)
+            return bus.strcmp(left, right)
+
+        bus.hook(STRCMP, compare)
+        for count, name in enumerate((*names, "missing"), 1):
+            reads.clear()
+            bus.store(0x18000, name.encode() + b"\0")
+            bus.call("clock_rate", 0x18000)
+            self.assertEqual(reads, list(offsets[:count]), name)
 
     def test_clock_and_route(self):
         bus = self.bus

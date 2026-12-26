@@ -1,4 +1,5 @@
 #include "bluetooth/sniff.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/format.h"
 #include "bluetooth/sniff_schedule.h"
@@ -20,13 +21,12 @@ enum {
     SNIFF_REQUEST = 23,
 };
 
-static const char mode_fields[] = "1212";
 static const char sniff_fields[] = "112222";
 LmpConnection *sniff_links[BR_EDR_LINKS];
 
 void mode_change(uint8_t mode, uint16_t handle, unsigned interval)
 {
-    lmp_emit_event(MODE_CHANGE, mode_fields, 0, handle, mode, interval);
+    lmp_emit_event(MODE_CHANGE, literals.mode_fields, 0, handle, mode, interval);
 }
 
 bool sniff_primary(LmpConnection *connection)
@@ -103,7 +103,7 @@ void sniff_request(LmpConnection *connection, unsigned interval, unsigned attemp
     if (!connection || !connection->link)
         return;
     if (!sniff_allowed(connection)) {
-        lmp_emit_event(MODE_CHANGE, mode_fields, COMMAND_DISALLOWED, connection->handle,
+        lmp_emit_event(MODE_CHANGE, literals.mode_fields, COMMAND_DISALLOWED, connection->handle,
                        connection->mode, 0);
         return;
     }
@@ -191,8 +191,6 @@ void sniff_detach(LmpConnection *connection)
     sniff_close(connection, true);
 }
 
-static const char unsniff_fields[] = "S11";
-
 void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters)
 {
     enum { NOT_SUPPORTED = 17, ACCEPTED = 6, REJECTED = 8, MAX_NEGOTIATIONS = 4 };
@@ -200,7 +198,8 @@ void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters)
     if (sniff) {
         bool local = connection->transaction == connection->role;
         if (local != !!(sniff->state & LOCAL_REQUEST)) {
-            lmp_response(connection, ll_vendor_fields, REJECTED, SNIFF_REQUEST, COMMAND_DISALLOWED);
+            lmp_response(connection, literals.ll_vendor_fields, REJECTED, SNIFF_REQUEST,
+                         COMMAND_DISALLOWED);
             return;
         }
     }
@@ -226,13 +225,13 @@ void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters)
     sniff->timeout = timeout;
     if (!delay) {
         sniff->negotiations = 0;
-        lmp_response(connection, opcode_reason, ACCEPTED, SNIFF_REQUEST);
+        lmp_response(connection, literals.opcode_reason, ACCEPTED, SNIFF_REQUEST);
         sniff_schedule(connection);
         connection->mode = MODE_SNIFF;
         mode_change(MODE_SNIFF, connection->handle, sniff->interval);
     } else if (++sniff->negotiations >= MAX_NEGOTIATIONS) {
         sniff_close(connection, true);
-        lmp_response(connection, ll_vendor_fields, REJECTED, SNIFF_REQUEST, NOT_SUPPORTED);
+        lmp_response(connection, literals.ll_vendor_fields, REJECTED, SNIFF_REQUEST, NOT_SUPPORTED);
     } else {
         lmp_response(connection, sniff_fields, SNIFF_REQUEST << 1, timing, offset, interval,
                      attempts, timeout);
@@ -245,12 +244,12 @@ void sniff_peer_exit(LmpConnection *connection)
     if (!sniff)
         return;
     if (connection->role) {
-        lmp_response(connection, opcode_reason, 6, UNSNIFF_REQUEST);
+        lmp_response(connection, literals.opcode_reason, 6, UNSNIFF_REQUEST);
         sniff_close(connection, sniff->state & SNIFF_ACTIVE);
         connection->mode = 0;
         mode_change(0, connection->handle, 0);
     } else {
         sniff->state |= SNIFF_STOPPING;
-        lmp_response(connection, unsniff_fields, 6, UNSNIFF_REQUEST);
+        lmp_response(connection, literals.unsniff_fields, 6, UNSNIFF_REQUEST);
     }
 }

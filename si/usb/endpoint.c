@@ -1,4 +1,5 @@
 #include "usb/endpoint.h"
+#include "reconstruction/initial.h"
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
 #include "system/interrupt.h"
@@ -176,12 +177,12 @@ static unsigned received(unsigned endpoint)
 
 static bool expired(uint32_t deadline)
 {
-    return (int32_t)deadline < (int32_t)jiffies;
+    return (int32_t)deadline < (int32_t)runtime.jiffies;
 }
 
 unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, bool wait)
 {
-    uint32_t deadline = jiffies + length / USB_PACKET_SIZE + 1;
+    uint32_t deadline = runtime.jiffies + length / USB_PACKET_SIZE + 1;
     unsigned total = 0;
     while (length) {
         if (expired(deadline))
@@ -221,7 +222,7 @@ unsigned usb_send(const uint8_t *buffer, unsigned length)
     UsbEndpoints *endpoints = controller.endpoints[0];
     uint8_t *dma = endpoints ? endpoints->tx[0] : NULL;
     unsigned capacity = endpoints ? endpoints->tx_size[0] : 0;
-    uint32_t deadline = jiffies + length / USB_PACKET_SIZE + 1;
+    uint32_t deadline = runtime.jiffies + length / USB_PACKET_SIZE + 1;
     unsigned remaining = length;
     for (;;) {
         if (expired(deadline))

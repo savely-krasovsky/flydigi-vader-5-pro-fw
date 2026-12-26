@@ -11,12 +11,7 @@
 .data.mounts 0x2944 : AT(__ram_load + ADDR(.data.mounts)) { *(.data.mounts) }
 .data.tws_media_queue 0x294c : AT(__ram_load + ADDR(.data.tws_media_queue)) { *(.data.tws_media_queue) }
 .data.idle_timer 0x2954 : AT(__ram_load + ADDR(.data.idle_timer)) { *(.data.idle_timer) }
-.data.startup_slot 0x2960 : AT(__ram_load + ADDR(.data.startup_slot)) { *(.data.startup_slot) }
-.data.activity_timer 0x2961 : AT(__ram_load + ADDR(.data.activity_timer)) { *(.data.activity_timer) }
-.data.le_signal_id 0x2962 : AT(__ram_load + ADDR(.data.le_signal_id)) { *(.data.le_signal_id) }
-.data.main_version 0x2964 : AT(__ram_load + ADDR(.data.main_version)) { *(.data.main_version) }
-.data.jiffies 0x2968 : AT(__ram_load + ADDR(.data.jiffies)) { *(.data.jiffies) }
-.data.high_ticks 0x296c : AT(__ram_load + ADDR(.data.high_ticks)) { *(.data.high_ticks) }
+.data.runtime 0x2960 : AT(__ram_load + ADDR(.data.runtime)) { *(.data.runtime) }
 .data.timer_queues 0x2970 : AT(__ram_load + ADDR(.data.timer_queues)) { *(.data.timer_queues) }
 .data.activities 0x2988 : AT(__ram_load + ADDR(.data.activities)) { *(.data.activities) }
 .data.sniff_window 0x2990 : AT(__ram_load + ADDR(.data.sniff_window)) { *(.data.sniff_window) }

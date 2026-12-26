@@ -1,4 +1,5 @@
 #include "bluetooth/le_worker.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/format.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -17,7 +18,6 @@
 #include <string.h>
 
 static const char le_worker_name[] = "link_layer";
-static const uint8_t le_features[] = {0x21, 0, 0, 0};
 static uint8_t le_event_memory[512];
 
 static LeLink *link_from_entry(ListHead *entry)
@@ -45,7 +45,7 @@ static void acknowledge(LeLink *link)
         }
     }
     if (count)
-        hci_event(NUMBER_OF_COMPLETED_PACKETS, byte_handle_word, 1, link->handle, count);
+        hci_event(NUMBER_OF_COMPLETED_PACKETS, literals.byte_handle_word, 1, link->handle, count);
 
     for (;;) {
         __builtin_pi32v2_csync();
@@ -81,7 +81,7 @@ void le_process(Worker *worker)
         le_run_pending(link);
         if (link->state == LE_TERMINATED) {
             le_close(link);
-            hci_event(0xfe, opcode_reason, 0, 0);
+            hci_event(0xfe, literals.opcode_reason, 0, 0);
         } else {
             le_control(link->slot, LE_RX_EMPTY, &empty);
             idle &= empty;
@@ -118,7 +118,7 @@ void le_start(void)
     }
     le_radio_start();
     worker_register(&le_layer.worker, le_worker_name, le_process, &controller_workers);
-    memcpy(le_info.features, le_features, sizeof le_features);
+    memcpy(le_info.features, &literals.le_features, sizeof literals.le_features);
     le_info.version = hci_info.hci_version;
     le_info.manufacturer = hci_info.manufacturer;
     le_info.acl_packets = 8;

@@ -5,7 +5,6 @@
 
 enum { TICKS_PER_SECOND = 100 };
 
-extern volatile uint32_t jiffies;
 extern volatile uint32_t os_ticks;
 extern volatile uint32_t sleep_cycles;
 extern volatile uint8_t tick_paused;

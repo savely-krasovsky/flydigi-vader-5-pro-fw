@@ -1,4 +1,5 @@
 #include "system/task_timer.h"
+#include "reconstruction/initial.h"
 #include "reconstruction/ram.h"
 #include "system/heap.h"
 #include "system/interrupt.h"
@@ -38,7 +39,7 @@ void timer_modify(uint16_t id, uint32_t ms)
     Timer *timer = task_timer_find(id);
     if (timer) {
         timer->interval = ms;
-        timer->deadline = jiffies + ms / TICK_MS;
+        timer->deadline = runtime.jiffies + ms / TICK_MS;
     }
     interrupt_unlock();
     semaphore_post(&controller.timer_ready);
@@ -49,7 +50,7 @@ void timer_restart(uint16_t id)
     interrupt_lock();
     Timer *timer = task_timer_find(id);
     if (timer)
-        timer->deadline = jiffies + timer->interval / TICK_MS;
+        timer->deadline = runtime.jiffies + timer->interval / TICK_MS;
     interrupt_unlock();
     semaphore_post(&controller.timer_ready);
 }
@@ -81,7 +82,7 @@ static void post_timer(Timer *timer)
         task_post(core_name, MESSAGE_CALLBACK | timer->id, 3, args);
     } else if (result != MESSAGE_FULL) {
         if (result == MESSAGE_OK && !timer->once)
-            timer->deadline = jiffies + timer->interval / TICK_MS;
+            timer->deadline = runtime.jiffies + timer->interval / TICK_MS;
         else
             timer_remove(timer);
     }
@@ -103,7 +104,7 @@ static uint32_t dispatch_timers(void)
                 free(timer);
                 interrupt_lock();
             }
-        } else if ((int32_t)jiffies >= (int32_t)timer->deadline) {
+        } else if ((int32_t)runtime.jiffies >= (int32_t)timer->deadline) {
             post_timer(timer);
         }
     }
@@ -117,7 +118,7 @@ static uint32_t dispatch_timers(void)
     interrupt_unlock();
     if (earliest == UINT32_MAX)
         return 0;
-    uint32_t wait = earliest - jiffies;
+    uint32_t wait = earliest - runtime.jiffies;
     return (int32_t)wait < 1 ? 2 : wait;
 }
 

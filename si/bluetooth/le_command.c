@@ -1,4 +1,5 @@
 #include "bluetooth/le_command.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/format.h"
 #include "bluetooth/le_adv.h"
 #include "bluetooth/bytes.h"
@@ -55,10 +56,7 @@ enum {
 };
 enum { DISALLOWED = 0x0c, MAX_TIME = 2120 };
 
-const char buffer_size_fields[] = "121";
 static const char max_length_fields[] = "12222";
-static const char channel_fields[] = "1Hc05";
-const char block_fields[] = "1c16";
 
 int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
 {
@@ -70,11 +68,11 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
             memcpy(le_info.event_mask, parameters, sizeof le_info.event_mask);
             break;
         case READ_BUFFERS:
-            hci_command_complete(opcode, buffer_size_fields, 0, le_info.acl_size,
+            hci_command_complete(opcode, literals.buffer_size_fields, 0, le_info.acl_size,
                                  le_info.acl_packets);
             return 1;
         case READ_FEATURES:
-            hci_command_complete(opcode, local_feature_fields, 0, le_info.features);
+            hci_command_complete(opcode, literals.local_feature_fields, 0, le_info.features);
             return 1;
         case SET_RANDOM_ADDRESS:
             memcpy(le_info.random_address, parameters, sizeof le_info.random_address);
@@ -83,7 +81,7 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
             status = le_adv_parameters(parameters);
             break;
         case READ_TX_POWER:
-            hci_command_complete(opcode, opcode_reason, 0, le_info.tx_power);
+            hci_command_complete(opcode, literals.opcode_reason, 0, le_info.tx_power);
             return 1;
         case ADVERTISING_DATA:
             le_adv_data(parameters);
@@ -106,7 +104,7 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
             le_connection_complete(NULL, 2);
             return 1;
         case READ_LIST_SIZE:
-            hci_command_complete(opcode, opcode_reason, 0, le_info.accept_capacity);
+            hci_command_complete(opcode, literals.opcode_reason, 0, le_info.accept_capacity);
             return 1;
         case CLEAR_LIST:
             le_accept_init();
@@ -120,7 +118,7 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
         case READ_CHANNEL_MAP: {
             uint8_t channels[5];
             status = le_read_channels(channels, parameters);
-            hci_command_complete(opcode, channel_fields, status,
+            hci_command_complete(opcode, literals.channel_fields, status,
                                  bt_read16(parameters, 0) & HANDLE_MASK, channels);
             return 1;
         }
@@ -131,29 +129,30 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
         case ENCRYPT_BLOCK: {
             uint8_t output[16];
             aes_encrypt_block(parameters, parameters + 16, output);
-            hci_command_complete(opcode, block_fields, 0, output);
+            hci_command_complete(opcode, literals.block_fields, 0, output);
             return 1;
         }
         case RANDOM: {
             uint8_t bytes[8];
             random_bytes(bytes, sizeof bytes);
-            hci_command_complete(opcode, local_feature_fields, 0, bytes);
+            hci_command_complete(opcode, literals.local_feature_fields, 0, bytes);
             return 1;
         }
         case KEY_REPLY:
         case KEY_REJECT:
         case SET_LENGTH:
             status = le_link_control(opcode, parameters);
-            hci_command_complete(opcode, byte_word_fields, status,
+            hci_command_complete(opcode, literals.byte_word_fields, status,
                                  bt_read16(parameters, 0) & HANDLE_MASK);
             return 1;
         case READ_STATES:
-            hci_command_complete(opcode, local_feature_fields, 0, le_info.supported_states);
+            hci_command_complete(opcode, literals.local_feature_fields, 0,
+                                 le_info.supported_states);
             return 1;
         case TX_TEST:
             break;
         case READ_DEFAULT_LENGTH:
-            hci_command_complete(opcode, byte_two_words, 0, le_default_length.octets,
+            hci_command_complete(opcode, literals.byte_two_words, 0, le_default_length.octets,
                                  le_default_length.time);
             return 1;
         case WRITE_DEFAULT_LENGTH:
@@ -223,13 +222,13 @@ void le_message(const uint32_t *message)
             memcpy(key, args, sizeof key);
             memcpy(block, args + 4, sizeof block);
             aes_encrypt_block(key, block, output);
-            hci_command_complete(LE_ENCRYPT, block_fields, 0, output);
+            hci_command_complete(LE_ENCRYPT, literals.block_fields, 0, output);
             break;
         }
         case RANDOM: {
             uint8_t bytes[8];
             random_bytes(bytes, sizeof bytes);
-            hci_command_complete(opcode, local_feature_fields, 0, bytes);
+            hci_command_complete(opcode, literals.local_feature_fields, 0, bytes);
             break;
         }
         case START_ENCRYPTION:
@@ -241,7 +240,7 @@ void le_message(const uint32_t *message)
             if ((opcode & 0x3ff) == KEY_REPLY)
                 memcpy(reply.key, args + 1, sizeof reply.key);
             int status = le_link_control(opcode, (uint8_t *)&reply);
-            hci_command_complete(opcode, byte_word_fields, status,
+            hci_command_complete(opcode, literals.byte_word_fields, status,
                                  bt_read16(reply.handle, 0) & HANDLE_MASK);
             break;
         }

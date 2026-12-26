@@ -38,7 +38,6 @@ _Static_assert(sizeof(HciInfo) == 160 && offsetof(HciInfo, hci_revision) == 10 &
                "Local controller parameters");
 
 extern HciInfo hci_info;
-extern const char status_fields[];
 void hci_init_version(void);
 void hci_set_address(const uint8_t address[6]);
 int hci_read_buffers(uint16_t opcode);

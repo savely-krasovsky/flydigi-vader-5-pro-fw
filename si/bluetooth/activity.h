@@ -44,7 +44,6 @@ static inline RadioActivity *activity_owner(ListHead *entry)
 }
 
 extern ListHead activities;
-extern uint8_t activity_timer;
 
 void activity_adjust(RadioActivity *activity);
 void activity_schedule(void *forced);

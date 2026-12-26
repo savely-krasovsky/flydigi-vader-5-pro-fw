@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_release.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -45,7 +46,7 @@ void lmp_esco_close(LmpConnection *connection, uint8_t reason)
 
 void lmp_authentication_complete(unsigned handle, unsigned status)
 {
-    lmp_emit_event(AUTHENTICATION_COMPLETE, byte_handle_fields, status, (uint16_t)handle);
+    lmp_emit_event(AUTHENTICATION_COMPLETE, literals.byte_handle_fields, status, (uint16_t)handle);
 }
 
 void lmp_connection_complete(RadioLink *link, uint8_t status, unsigned handle, unsigned type)
@@ -159,7 +160,7 @@ static void report_detach(LmpConnection *connection)
     } else if (connection->state & CONNECTED) {
         connection->state &= ~CONNECTED;
         connection->detaching = 1;
-        lmp_emit_event(DISCONNECTION_COMPLETE, status_fields, 0, connection->handle,
+        lmp_emit_event(DISCONNECTION_COMPLETE, literals.status_fields, 0, connection->handle,
                        connection->error);
         task_delay(2);
     } else if (connection->state & CONNECTING) {
@@ -193,7 +194,7 @@ void lmp_release_connections(void)
         connection->link = NULL;
         connection->detaching = 0;
         lmp_scan_enable(hci_info.scan_enable);
-        lmp_emit_event(0xfe, opcode_reason, 0, 0);
+        lmp_emit_event(0xfe, literals.opcode_reason, 0, 0);
     }
 }
 

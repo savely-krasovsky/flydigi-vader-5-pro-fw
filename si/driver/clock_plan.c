@@ -1,4 +1,5 @@
 #include "driver/clock_plan.h"
+#include "reconstruction/literals.h"
 
 const uint8_t system_voltage[CLOCK_PROFILES] = {7, 8, 10, 12};
 
@@ -52,15 +53,15 @@ unsigned clock_target(unsigned hz)
 }
 
 static const uint32_t pll_outputs[] = {192000000, 137000000, 320000000, 480000000};
-static const uint8_t pll_prescalers[] = {1, 2, 4, 8};
-static const uint8_t pll_postscalers[] = {1, 3, 5, 7};
 
 void clock_find_pll(unsigned hz)
 {
     for (unsigned source = 0; source < 4; source++)
         for (unsigned pre = 0; pre < 4; pre++)
             for (unsigned post = 0; post < 4; post++) {
-                if (pll_outputs[source] / pll_prescalers[pre] / pll_postscalers[post] == hz) {
+                if (pll_outputs[source] / literals.pll_prescalers[pre] /
+                        literals.pll_postscalers[post] ==
+                    hz) {
                     pll_source = source;
                     pll_divider = pre * 4 + post;
                     pll_rate = hz;

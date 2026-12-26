@@ -22,7 +22,6 @@ _Static_assert(sizeof(ModelRecord) == 32 && offsetof(ModelRecord, model) == 16, 
 _Static_assert(sizeof(ModeRecord) == 4 && offsetof(ModeRecord, action) == 3, "mode record");
 
 enum { WAKE_ALTERNATE = 0xc6, WAKE_STANDARD = 0xff };
-extern uint8_t startup_slot;
 void records_load_settings(void);
 void records_save_wake(void);
 void records_load_model(void);

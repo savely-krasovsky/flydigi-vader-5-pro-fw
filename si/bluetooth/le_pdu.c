@@ -1,4 +1,5 @@
 #include "bluetooth/le_pdu.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/format.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
@@ -8,10 +9,6 @@
 #include "driver/crypto.h"
 #include "system/fault.h"
 #include <string.h>
-
-const char ll_feature_fields[] = "c08";
-const char ll_vendor_fields[] = "111";
-const char ll_length_fields[] = "2222";
 
 void le_control_pdu(LeLink *link, unsigned opcode, const char *format, ...)
 {
@@ -68,12 +65,12 @@ void le_run_procedure(LeLink *link, const struct LeReceive *packet)
             target = le_find(bt_read16(le_info.feature_handle, 0));
             if (target)
                 le_control_pdu(target, target->role == 1 ? LL_PERIPHERAL_FEATURE_REQ : opcode,
-                               ll_feature_fields, le_info.features);
+                               literals.ll_feature_fields, le_info.features);
             break;
         case LL_VERSION_IND:
             target = le_find(bt_read16(hci_info.version_handle, 0));
             if (target)
-                le_control_pdu(target, opcode, byte_two_words, le_info.version,
+                le_control_pdu(target, opcode, literals.byte_two_words, le_info.version,
                                le_info.manufacturer, le_info.subversion);
             break;
         case LL_LENGTH_REQ:
@@ -82,14 +79,14 @@ void le_run_procedure(LeLink *link, const struct LeReceive *packet)
                 LeDataLength *length = &target->length;
                 length->local_tx = bt_read16(le_info.length.octets, 0);
                 length->local_tx_time = bt_read16(le_info.length.time, 0);
-                le_control_pdu(target, opcode, ll_length_fields, length->local_rx,
+                le_control_pdu(target, opcode, literals.ll_length_fields, length->local_rx,
                                length->local_rx_time, length->local_tx, length->local_tx_time);
             }
             break;
         case LL_VENDOR_REQUEST:
             target = le_find(1);
             if (target)
-                le_control_pdu(target, opcode, ll_vendor_fields, 6, 1, 0);
+                le_control_pdu(target, opcode, literals.ll_vendor_fields, 6, 1, 0);
             break;
     }
     le_control_action(opcode, link, packet);

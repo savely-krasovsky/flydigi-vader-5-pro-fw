@@ -1,6 +1,6 @@
 #include "driver/nor_bus.h"
 #include "driver/br23.h"
-#include "driver/clock.h"
+#include "driver/clock_lookup.h"
 #include "system/interrupt.h"
 
 enum { SPI_ACCESS = 1 };
@@ -11,7 +11,7 @@ static unsigned nor_clock = 48000000;
 void nor_enter(void)
 {
     critical_enter();
-    nor_clock = clock_rate("sys");
+    nor_clock = clock_lookup(literals.system_clock);
     nor_active = 1;
     rom_sfc_suspend(SPI_ACCESS);
 }

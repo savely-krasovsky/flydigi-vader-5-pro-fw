@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_pair.h"
+#include "reconstruction/literals.h"
 #include "bluetooth/bulk.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -52,14 +53,14 @@ static void set_capability(struct PairingState *pair, const LmpRequest *request)
 static void send_header(LmpConnection *connection)
 {
     struct PairingState *pair = connection->pairing;
-    lmp_response(connection, four_bytes, LMP_ENCAPSULATED_HEADER, pair->major_type,
+    lmp_response(connection, literals.four_bytes, LMP_ENCAPSULATED_HEADER, pair->major_type,
                  pair->minor_type, pair->length);
     connection->step = WAIT_HEADER_ACCEPTED;
 }
 
 static void accept_header(LmpConnection *connection)
 {
-    lmp_response(connection, opcode_reason, LMP_ACCEPTED, LMP_ENCAPSULATED_HEADER >> 1);
+    lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, LMP_ENCAPSULATED_HEADER >> 1);
     connection->step = WAIT_KEY_PAYLOAD;
 }
 
@@ -97,12 +98,14 @@ static void derive_link_key(LmpConnection *connection)
 
 static void pairing_complete(LmpConnection *connection, int status)
 {
-    lmp_emit_event(PAIRING_COMPLETE, local_address_fields, status, connection->link->address);
+    lmp_emit_event(PAIRING_COMPLETE, literals.local_address_fields, status,
+                   connection->link->address);
 }
 
 static void reject_pairing(LmpConnection *connection, enum LmpOpcode opcode)
 {
-    lmp_response(connection, ll_vendor_fields, LMP_REJECTED, opcode >> 1, AUTHENTICATION_FAILURE);
+    lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED, opcode >> 1,
+                 AUTHENTICATION_FAILURE);
 }
 
 int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
@@ -121,8 +124,9 @@ int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             if (!pair)
                 failed();
             set_capability(pair, request);
-            lmp_request(connection, extended_reject_fields, LMP_ESCAPE_EXTENDED, EXT_IO_REQUEST,
-                        pair->local_capability, pair->local_oob, pair->local_authentication);
+            lmp_request(connection, literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
+                        EXT_IO_REQUEST, pair->local_capability, pair->local_oob,
+                        pair->local_authentication);
             lmp_prepare_public_key(connection);
             connection->step = WAIT_IO_CAPABILITY;
             break;
@@ -203,7 +207,7 @@ int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
                 reject_pairing(connection, LMP_DHKEY_CHECK);
                 break;
             }
-            lmp_response(connection, opcode_reason, LMP_ACCEPTED, LMP_DHKEY_CHECK >> 1);
+            lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, LMP_DHKEY_CHECK >> 1);
             pairing_complete(connection, 0);
             derive_link_key(connection);
             connection->step = SEND_CHALLENGE;
@@ -225,7 +229,8 @@ static void send_commitment(LmpConnection *connection)
     if (pair->protocol == PAIR_PASSKEY) {
         uint8_t z = 0x80 | ((pair->passkey >> pair->passkey_bit) & 1);
         make_commitment(pair, z);
-        lmp_response(connection, block_fields, LMP_SIMPLE_PAIRING_CONFIRM, pair->local_commitment);
+        lmp_response(connection, literals.block_fields, LMP_SIMPLE_PAIRING_CONFIRM,
+                     pair->local_commitment);
     }
     connection->step = WAIT_PAIRING_NUMBER;
 }
@@ -241,14 +246,14 @@ static void peer_number(LmpConnection *connection, const uint8_t *number)
         f1_function(pair->remote_key, pair->local_key, pair->remote_random, &z, expected);
         if (memcmp(expected, pair->remote_commitment, sizeof expected)) {
             reject_pairing(connection, LMP_SIMPLE_PAIRING_NUMBER);
-            hci_event(PAIRING_COMPLETE, local_address_fields, AUTHENTICATION_FAILURE,
+            hci_event(PAIRING_COMPLETE, literals.local_address_fields, AUTHENTICATION_FAILURE,
                       connection->link->address);
             return;
         }
     } else if (pair->protocol != PAIR_CONFIRM) {
         return;
     }
-    lmp_response(connection, opcode_reason, LMP_ACCEPTED, LMP_SIMPLE_PAIRING_NUMBER >> 1);
+    lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, LMP_SIMPLE_PAIRING_NUMBER >> 1);
     lmp_response(connection, lmp_block_fields, LMP_SIMPLE_PAIRING_NUMBER, pair->local_random);
     if (pair->protocol == PAIR_PASSKEY)
         connection->step = pair->passkey_bit == 20 ? WAIT_DHKEY_CHECK : WAIT_PAIRING_CONFIRM;
@@ -300,8 +305,9 @@ void lmp_slave_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             set_capability(pair, request);
             lmp_select_protocol(pair);
             connection->transaction = !connection->role;
-            lmp_response(connection, extended_reject_fields, LMP_ESCAPE_EXTENDED, EXT_IO_RESPONSE,
-                         pair->local_capability, pair->local_oob, pair->local_authentication);
+            lmp_response(connection, literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
+                         EXT_IO_RESPONSE, pair->local_capability, pair->local_oob,
+                         pair->local_authentication);
             lmp_prepare_public_key(connection);
             connection->step = WAIT_KEY_HEADER;
             break;
@@ -343,8 +349,8 @@ void lmp_slave_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             break;
         case WAIT_PASSKEY:
             if (request->opcode == KEYPRESS_NOTIFICATION)
-                lmp_response(connection, ll_vendor_fields, LMP_ESCAPE_EXTENDED, EXT_KEYPRESS,
-                             (uint8_t)request->option);
+                lmp_response(connection, literals.ll_vendor_fields, LMP_ESCAPE_EXTENDED,
+                             EXT_KEYPRESS, (uint8_t)request->option);
             if (request->opcode == PASSKEY_REPLY) {
                 pair->passkey = request->option;
                 send_commitment(connection);
@@ -358,7 +364,7 @@ void lmp_slave_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             if (opcode == LMP_ACCEPTED && extended == LMP_SIMPLE_PAIRING_NUMBER) {
                 uint32_t value = g_function(pair->remote_key, pair->local_key, pair->remote_random,
                                             pair->local_random);
-                lmp_emit_event(CONFIRM_REQUEST_EVENT, pairing_number_fields,
+                lmp_emit_event(CONFIRM_REQUEST_EVENT, literals.pairing_number_fields,
                                connection->link->address, value);
                 connection->step = WAIT_USER_CONFIRMATION;
             }
