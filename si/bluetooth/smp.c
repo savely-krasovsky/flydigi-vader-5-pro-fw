@@ -1,4 +1,5 @@
 #include "bluetooth/smp.h"
+#include "bluetooth/le_packet.h"
 #include "bluetooth/aes128.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/bytes.h"
@@ -90,7 +91,6 @@ void smp_select_peer(void)
 }
 
 enum {
-    SMP_CID = 6,
     PAIRING_REQUEST = 1,
     PAIRING_RESPONSE,
     PAIRING_CONFIRM,
@@ -102,22 +102,53 @@ enum {
 };
 
 typedef struct {
-    uint8_t handle[2], acl_size[2], size[2], channel[2], code, value[16];
-} SecurityPacket;
+    uint8_t header[9];
+    PairingPacket response;
+} FeatureResponse;
 
-_Static_assert(sizeof(SecurityPacket) == 25 && offsetof(SecurityPacket, value) == 9,
-               "ACL security packet");
+static const FeatureResponse pairing_features = {
+    .header = {LE_PACKET(SMP_CID, sizeof(PairingPacket))},
+    .response = {
+        PAIRING_RESPONSE,
+        {.io = 3, .authentication = 1, .key_size = 16, .initiator_keys = 3, .responder_keys = 3}}};
 
-static void send_security(unsigned code, const void *data, unsigned length)
+/* Each variable-length template uses a prefix of the same sample value.
+ * The sender replaces every octet of that field before passing it to HCI. */
+#define SAMPLE_ADDRESS    0x1b, 0xf7, 0x9b, 0xed, 0x36, 0xe8, 0x7c
+#define SAMPLE_IDENTIFIER SAMPLE_ADDRESS, 0x00, 0x7d, 0x2e
+#define SAMPLE_BLOCK      SAMPLE_IDENTIFIER, 0x2f, 0x89, 0x78, 0x5c, 0xeb, 0x22
+
+static const uint8_t smp_address_reply[] = {LE_PACKET(SMP_CID, 8), IDENTITY_ADDRESS_INFORMATION,
+                                            SAMPLE_ADDRESS};
+static const uint8_t smp_central_reply[] = {LE_PACKET(SMP_CID, 11), CENTRAL_IDENTIFICATION,
+                                            SAMPLE_IDENTIFIER};
+static const uint8_t smp_identity_reply[] = {LE_PACKET(SMP_CID, 17), IDENTITY_INFORMATION,
+                                             SAMPLE_BLOCK};
+static const uint8_t smp_encryption_reply[] = {LE_PACKET(SMP_CID, 17), ENCRYPTION_INFORMATION,
+                                               SAMPLE_BLOCK};
+static const uint8_t smp_random_reply[] = {LE_PACKET(SMP_CID, 17), PAIRING_RANDOM, SAMPLE_BLOCK};
+static const uint8_t smp_confirm_reply[] = {LE_PACKET(SMP_CID, 17), PAIRING_CONFIRM, SAMPLE_BLOCK};
+
+enum { H4_HANDLE = 1, SMP_VALUE = 10 };
+_Static_assert(sizeof(FeatureResponse) == 16 && offsetof(FeatureResponse, response) == 9,
+               "SMP feature response");
+_Static_assert(sizeof(smp_address_reply) == SMP_VALUE + 7 &&
+                   sizeof(smp_central_reply) == SMP_VALUE + 10 &&
+                   sizeof(smp_identity_reply) == SMP_VALUE + 16 &&
+                   sizeof(smp_encryption_reply) == SMP_VALUE + 16 &&
+                   sizeof(smp_random_reply) == SMP_VALUE + 16 &&
+                   sizeof(smp_confirm_reply) == SMP_VALUE + 16,
+               "SMP variable fields");
+
+static void send_security(const void *packet, unsigned size, const void *value)
 {
-    uint16_t handle = controller.le_handle;
-    SecurityPacket packet = {.handle = {handle, handle >> 8},
-                             .acl_size = {length + 5},
-                             .size = {length + 1},
-                             .channel = {SMP_CID},
-                             .code = code};
-    memcpy(packet.value, data, length);
-    controller_route_acl((const uint8_t *)&packet, offsetof(SecurityPacket, value) + length);
+    uint8_t reply[SMP_VALUE + 16];
+    memcpy(reply, packet, size);
+    reply[H4_HANDLE] = controller.le_handle;
+    reply[H4_HANDLE + 1] = controller.le_handle >> 8;
+    if (value)
+        memcpy(reply + SMP_VALUE, value, size - SMP_VALUE);
+    controller_route_acl(reply + H4_HANDLE, size - H4_HANDLE);
 }
 
 void smp_distribute(void)
@@ -131,17 +162,17 @@ void smp_distribute(void)
 
     /* This peripheral uses the same local value in the two key PDUs.
      * The central identification has a zero EDIV and eight random octets. */
-    send_security(ENCRYPTION_INFORMATION, controller.local_key, 16);
+    send_security(smp_encryption_reply, sizeof smp_encryption_reply, controller.local_key);
     task_delay(1);
     uint8_t identification[10] = {0};
     memcpy(identification + 2, controller.local_key, 8);
-    send_security(CENTRAL_IDENTIFICATION, identification, sizeof identification);
+    send_security(smp_central_reply, sizeof smp_central_reply, identification);
     task_delay(1);
-    send_security(IDENTITY_INFORMATION, controller.local_key, 16);
+    send_security(smp_identity_reply, sizeof smp_identity_reply, controller.local_key);
     task_delay(1);
     uint8_t identity[7] = {0};
     memcpy(identity + 1, controller.le_address, sizeof controller.le_address);
-    send_security(IDENTITY_ADDRESS_INFORMATION, identity, sizeof identity);
+    send_security(smp_address_reply, sizeof smp_address_reply, identity);
     task_delay(1);
 }
 
@@ -152,13 +183,12 @@ static void pairing_request(const uint8_t *features)
     state->temporary_key_set = 0;
     bt_reverse(controller.peer_address, state->address, sizeof state->address);
     memset(state->local_random, 0, sizeof state->local_random);
-    state->local = (PairingFeatures){
-        .io = 3, .authentication = 1, .key_size = 16, .initiator_keys = 3, .responder_keys = 3};
+    state->local = pairing_features.response.features;
     state->request = (PairingPacket){PAIRING_REQUEST, state->peer};
-    state->response = (PairingPacket){PAIRING_RESPONSE, state->local};
+    state->response = pairing_features.response;
     memset(state->temporary_key, 0, sizeof state->temporary_key);
     smp_confirm(state->local_random, controller.peer_address_type, state->local_confirm);
-    send_security(PAIRING_RESPONSE, &state->local, sizeof state->local);
+    send_security(&pairing_features, sizeof pairing_features, NULL);
 }
 
 static void pairing_random(const uint8_t *random)
@@ -171,7 +201,7 @@ static void pairing_random(const uint8_t *random)
     smp_encrypt(controller.local_key, controller.local_key);
     uint8_t confirm[16];
     smp_confirm(state->peer_random, controller.peer_address_type, confirm);
-    send_security(PAIRING_RANDOM, state->local_random, sizeof state->local_random);
+    send_security(smp_random_reply, sizeof smp_random_reply, state->local_random);
 }
 
 static void save_identity(const uint8_t *address)
@@ -210,7 +240,7 @@ void smp_receive(const uint8_t *pdu)
             break;
         case PAIRING_CONFIRM:
             memcpy(state->peer_confirm, value, sizeof state->peer_confirm);
-            send_security(PAIRING_CONFIRM, state->local_confirm, sizeof state->local_confirm);
+            send_security(smp_confirm_reply, sizeof smp_confirm_reply, state->local_confirm);
             break;
         case PAIRING_RANDOM:
             pairing_random(value);
