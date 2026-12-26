@@ -103,7 +103,7 @@ def compare_transport(elf, app):
             require(pair.factory.load(event, 1+len(packet)) == bytes([len(packet) & 255])+packet,
                     "HCI queue length and payload")
             pair.call("buffer_release", 0x1E2AD56, event)
-    pair.windows += ((0x4D58, 162),)
+    pair.windows += ((0x4D58, 160),)
     for cpu in pair.both:
         cpu.write(0x4D60, "BxxxB", 1, 2)
         cpu.write(DATA, "H", 0xF123)
@@ -239,7 +239,7 @@ def compare_controller_mail(elf, app):
 def compare_dispatch(elf, app):
     pair = start_controller(elf, app)
     info, host, pool, worker = 0x4D58, 0x18600, 0x18700, 0xE594
-    pair.windows += ((info, 162), (host, 0x500), (0x6EC4, 18), (0x11394, 288))
+    pair.windows += ((info, 160), (host, 0x500), (0x6EC4, 18), (0x11394, 288))
     pair.call("buffer_init", 0x1E2AFD6, pool, 1024, result=True)
     for cpu in pair.both:
         cpu.write(CONTROLLER+508, "I", host)

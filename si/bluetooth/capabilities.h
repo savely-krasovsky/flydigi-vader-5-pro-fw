@@ -7,7 +7,8 @@
 enum { HANDLE_MASK = 0xfff, LAST_FEATURE_PAGE = 2 };
 
 typedef struct {
-    uint16_t acl_size, sco_size, acl_packets, sco_packets;
+    /* The host parameter block and pending handles are byte addressed. */
+    uint8_t acl_size[2], sco_size[2], acl_packets[2], sco_packets[2];
 } HostBufferSize;
 
 typedef struct {
@@ -29,13 +30,15 @@ typedef struct {
     uint8_t version_handle[2], disconnect_handle[2], disconnect_reason;
 } HciInfo;
 
-_Static_assert(sizeof(HciInfo) == 162 && offsetof(HciInfo, hci_revision) == 10 &&
+_Static_assert(sizeof(HciInfo) == 160 && offsetof(HciInfo, hci_revision) == 10 &&
                    offsetof(HciInfo, commands) == 18 && offsetof(HciInfo, address) == 115 &&
-                   offsetof(HciInfo, features) == 121 && offsetof(HciInfo, host) == 148 &&
-                   offsetof(HciInfo, disconnect_handle) == 158,
+                   offsetof(HciInfo, features) == 121 && offsetof(HciInfo, host) == 147 &&
+                   offsetof(HciInfo, version_handle) == 155 &&
+                   offsetof(HciInfo, disconnect_handle) == 157,
                "Local controller parameters");
 
 extern HciInfo hci_info;
+extern const char status_fields[];
 void hci_init_version(void);
 void hci_set_address(const uint8_t address[6]);
 int hci_read_buffers(uint16_t opcode);

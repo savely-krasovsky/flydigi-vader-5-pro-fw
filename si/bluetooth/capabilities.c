@@ -38,7 +38,7 @@ void hci_set_address(const uint8_t address[6])
 }
 
 static const char buffer_fields[] = "12122";
-static const char status_fields[] = "1H1";
+const char status_fields[] = "1H1";
 
 int hci_read_buffers(uint16_t opcode)
 {
