@@ -88,9 +88,18 @@ def compare_tasks(elf, app):
         delivered = drain()
         if now == 13:
             require(delivered == [42], "Periodic timer argument")
-    for delay in (41, 0x1000022, 4, 21):
+    # Modify computes the deadline from all 32 bits. Restart can only
+    # recover the 24 bits stored in the timer record.
+    periodic, = timers(pair.factory, NORMAL)
+    for delay in (41, 0x1000022, 4, 21, 0xFFFFFFFF):
+        now, = pair.factory.read(JIFFIES, "I")
         pair.call("timer_modify", 0x1E2AAD0, repeat, delay)
+        require(pair.factory.read(periodic + 20, "I") == ((now + delay // 10) & 0xFFFFFFFF,),
+                "Full interval on modify")
         pair.call("timer_restart", 0x1E2AB18, repeat)
+        ticks = (delay & 0xFFFFFF) // 10
+        require(pair.factory.read(periodic + 20, "I") == ((now + ticks) & 0xFFFFFFFF,),
+                "Stored interval on restart")
         dispatch(16)
     pair.call("timer_cancel", 0x1E2ABE6, repeat, budget=80000)
     pending = pair.call("timer_once", 0x1E2A626, 0, HANDLER, 100, result=True)
