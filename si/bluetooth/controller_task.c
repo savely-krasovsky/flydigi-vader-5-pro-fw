@@ -3,6 +3,7 @@
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/le_command.h"
 #include "bluetooth/lmp.h"
+#include "bluetooth/lmp_event.h"
 #include "bluetooth/radio_start.h"
 #include "link/mode.h"
 #include "system/semaphore.h"
