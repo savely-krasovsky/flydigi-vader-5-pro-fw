@@ -144,11 +144,24 @@ _Static_assert(offsetof(BtModem, tx_dc) == 8 && offsetof(BtModem, rx_iq) == 20 &
                    offsetof(BtModem, divider) == 32,
                "BR23 modem");
 
-#define BT_MODEM        ((BtModem *)0x1cfc00)
-#define BT_PLL_BASE     (*(volatile uint32_t *)0x1cfc88)
-#define BT_MODEM_DELAY  (*(volatile uint32_t *)0x1cfc98)
-#define BT_MODEM_PHASE  (*(volatile uint32_t *)0x1cfc9c)
-#define BT_MODEM_OFFSET (*(volatile uint32_t *)0x1cfca0)
+typedef struct {
+    volatile uint32_t control, threshold, attack, release, limit, offset;
+    volatile uint32_t address, data;
+} GainControl;
+
+_Static_assert(offsetof(GainControl, data) == 28, "AGC programming port");
+
+#define BT_AGC           ((GainControl *)0x1cfd80)
+#define CLOCK_CONTROL1   (*(volatile uint32_t *)0x1e0010)
+#define BT_CLOCK_CONTROL (*(volatile uint32_t *)0x1f1800)
+#define BT_CLOCK_ENABLE  (*(volatile uint32_t *)0x1cfc78)
+#define BT_RADIO_CONTROL (*(volatile uint32_t *)0x1cfc50)
+#define BT_MODEM_ENABLE  (*(volatile uint32_t *)0x1cfc7c)
+#define BT_MODEM         ((BtModem *)0x1cfc00)
+#define BT_PLL_BASE      (*(volatile uint32_t *)0x1cfc88)
+#define BT_MODEM_DELAY   (*(volatile uint32_t *)0x1cfc98)
+#define BT_MODEM_PHASE   (*(volatile uint32_t *)0x1cfc9c)
+#define BT_MODEM_OFFSET  (*(volatile uint32_t *)0x1cfca0)
 
 /* Two synchronous voice channels share the BR/EDR clock. */
 typedef struct {

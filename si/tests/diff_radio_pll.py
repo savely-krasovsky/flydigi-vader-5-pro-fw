@@ -12,7 +12,8 @@ MODEM, ANALOG, BASE = 0x1CFC00, 0x1E1900, 0x1CFC88
 TRIM = 0xE55C
 PLL = CONFIG+56
 PORTS = (*range(MODEM, MODEM+44, 4), *range(ANALOG, ANALOG+124, 4), BASE,
-         0x1CFC48, 0x1CFC98, 0x1CFC9C, 0x1CFCA0)
+         0x1CFC48, 0x1CFC98, 0x1CFC9C, 0x1CFCA0, 0x1E0010, 0x1F1800, 0x1C0000,
+         0x1CFC40, 0x1CFC50, 0x1CFC78, 0x1CFC7C, 0x1E5008, *range(0x1CFD80, 0x1CFDA0, 4))
 
 
 class RadioPort(Records, Storage):
@@ -134,4 +135,37 @@ def compare_scan(elf, app):
             pair.call("radio_scan_banks", 0x1E16E46, budget=250000)
             first, = factory.read(CONFIG+55, "B")
             require(first == (group or 0)*16 + 15, "First bank with a lock transition")
+    return pair.results()
+
+
+def compare_start(elf, app):
+    from binascii import crc_hqx
+
+    pair = radio_pair(elf, app)
+    pair.windows += ((0x4D58, 160),)
+    rng = random.Random(0x1E16D90)
+    for status in (0, 1):
+        for level in (0, 4, 14, 15, 16, 255):
+            settings = {address: rng.getrandbits(32) for address in PORTS}
+            for cpu in pair.both:
+                cpu.regs.update(settings)
+                cpu.write(CONFIG+2, "BB", level, 255-level)
+                cpu.write(CONFIG+11, "B", 1)
+                cpu.write(CONFIG+23, "B", status)
+                cpu.store(CONFIG+24, b"\xff"*32)
+                for key, size in ((93, 20), (110, 6)):
+                    body = bytes(range(1, size-1))
+                    cpu.records[key] = crc_hqx(body, 0).to_bytes(2, "little")+body
+            pair.factory.call(0x1E16D90, budget=250000)
+            pair.rebuilt.call("radio_prepare", budget=250000)
+            events = pair.rebuilt.events.copy()
+            require(pair.rebuilt.call("radio_restore_trim"), "Load valid trim")
+            events += pair.rebuilt.events
+            pair.rebuilt.call("radio_run", budget=100000)
+            pair.rebuilt.events[:0] = events
+            pair.check("Radio startup with stored trim")
+            require(pair.factory.events == [("read", 110, 6), ("read", 93, 20)], "Calibration records")
+            require(pair.factory.load(TRIM, 20) == pair.factory.records[93], "Analog trim")
+            levels = (pair.factory.regs[ANALOG+32] >> 11) & 255
+            require(levels == min(15, level) | min(15, 255-level) << 4, "Radio power limits")
     return pair.results()
