@@ -51,9 +51,9 @@ class Contexts(Stacks):
         c.set_reg("ssp", IRQ_STACK)
         c.set_reg("rets", RETURN)
         if scheduler:
-            c.pc = self.symbols.get("scheduler_start", 0x27A8)
+            c.pc = self.symbols["scheduler_start"] if self.symbols else 0x27A8
         else:
-            c.pc = self.symbols.get("context_start", 0x1E2EC8A)
+            c.pc = self.symbols["context_start"] if self.symbols else 0x1E2EC8A
         self.resume(c.pc, 30000, self.entries)
         for number, name, pc in ((TICK, "tick_irq", 0x1E2E96C), (SWITCH, "context_irq", 0xF52)):
             require(self.read(VECTORS + number * 4, "I") == (self.symbols.get(name, pc),),

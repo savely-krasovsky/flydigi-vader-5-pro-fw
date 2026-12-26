@@ -418,8 +418,11 @@ The RTOS critical section issues a PI32v2 synchronization barrier after
 masking interrupts. Tests check cursor movement, duplicate priorities,
 the end marker, links in both directions and the fifth queue argument on
 the target stack. The scheduler has eight ready lists, two delay lists
-for tick rollover and a separate pending list. Its tests compare the
-selected task, wait and timeout state, preemption flag and software
+for tick rollover and a separate pending list. The [BR23 task slots](system/scheduler_state.c)
+keep the running task distinct from the one selected for the next switch.
+The [RAM script](reconstruction/ram.ld) checks both addresses and the
+sizes of the scheduler and list regions. The tests compare the selected
+task, wait and timeout state, preemption flag and software
 interrupt request. Scheduler unit tests can acknowledge SWI 0 at the switch
 boundary. The [context tests](tests/diff_context.py) deliver the tick and
 SWI 0 interrupts through the actual vectors, then run until the CPU returns
