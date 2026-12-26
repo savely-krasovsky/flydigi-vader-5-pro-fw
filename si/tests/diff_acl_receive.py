@@ -54,6 +54,9 @@ def compare(elf, app):
     pair.call("lmp_receive", 0x1E1F1F6, 0)
     pair.call("radio_release_packet", 0x1E23830, 0)
     receive(pair)
+    pair.call("classic_release_acl", 0x1E20B66, 0)
+    for cpu in pair.both:
+        require(cpu.read(0x11390, "B") == (0,), "No ACL buffer returned")
     data = pack("<HH", 16, 0x41) + bytes(range(16))
     for split in range(4, len(data)+1):
         first = enqueue(pair, 2, data[:split])
@@ -64,7 +67,10 @@ def compare(elf, app):
                 enqueue(pair, 1, data[i:i+5])
         receive(pair, delivery(first, data))
         require(pair.factory.read(FIRST+28, "I") == (0,), "Packet complete")
-        pair.call("radio_release_packet", 0x1E23830, first)
+        pair.call("classic_release_acl", 0x1E20B66, first+28)
+        for cpu in pair.both:
+            require(cpu.read(0x11390, "B") == (1,), "Resume receive slot")
+            cpu.write(0x11390, "B", 0)
     enqueue(pair, 1, b"orphan")
     enqueue(pair, 2, data[:-1])
     enqueue(pair, 1, b"excess")

@@ -78,6 +78,7 @@ __heap_start = 0x11b8e;
 .bss.le_accept_count 0xf1dc (NOLOAD) : { *(.bss.le_accept_count) }
 .bss.le_exchange 0xf1e0 (NOLOAD) : { *(.bss.le_exchange) }
 .bss.le_active_slots 0x11320 (NOLOAD) : { *(.bss.le_active_slots) }
+.bss.classic_rx_resumed 0x11390 (NOLOAD) : { *(.bss.classic_rx_resumed) }
 .bss.connections 0x11394 (NOLOAD) : { *(.bss.connections) }
 .bss.scan_turn 0x4eb0 (NOLOAD) : { *(.bss.scan_turn) }
 .bss.page_scan 0x4f60 (NOLOAD) : { *(.bss.page_scan) }
