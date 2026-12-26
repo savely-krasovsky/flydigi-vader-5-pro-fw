@@ -7,35 +7,35 @@
 #include <stdbool.h>
 
 typedef struct {
-    uint32_t tx_power, rx_gain, tx_settings, rx_settings, pll, modem;
+    volatile uint32_t tx_power, rx_gain, tx_settings, rx_settings, pll, modem;
     volatile uint16_t rssi[4];
-    uint32_t analog;
+    volatile uint32_t analog;
 } RadioSettings;
 
-/* A control frame in BR/EDR exchange memory. The baseband owns
- * its buffer flags and consumes two alternating TX descriptors. */
+/* The baseband reads and writes these descriptors concurrently with the
+ * controller. Keep each register access at its native bus width. */
 typedef struct {
     volatile uint16_t address[3], parity[2];
-    uint8_t parity_high, channel;
-    uint8_t mode, format;
+    volatile uint8_t parity_high, channel;
+    volatile uint8_t mode, format;
     volatile uint8_t rx_toggle, tx_toggle;
     volatile uint16_t window;
-    uint16_t rx_limit;
-    uint8_t tx_power, tx_frequency, rssi, rx_frequency;
+    volatile uint16_t rx_limit;
+    volatile uint8_t tx_power, tx_frequency, rssi, rx_frequency;
     volatile uint16_t tx_pointer[2], rx_pointer[2];
     volatile uint16_t link_control[2], tx_header[2];
-    uint16_t rx_status[2], rx_header[2];
+    volatile uint16_t rx_status[2], rx_header[2];
     volatile uint16_t clock_offset_low, clock_offset_high;
     volatile uint32_t rx_clock;
     volatile uint16_t bit_offset;
-    uint16_t rx_bit;
+    volatile uint16_t rx_bit;
     volatile uint16_t key[8];
-    uint16_t esco_rx_status[2], lmp_rx_pointer[2];
-    uint16_t acl_priority, esco_priority;
+    volatile uint16_t esco_rx_status[2], lmp_rx_pointer[2];
+    volatile uint16_t acl_priority, esco_priority;
     volatile uint16_t buffer_control;
     volatile uint8_t tx_control[2], rx_control[2], rx_buffer_status[2];
-    uint16_t tws_control, tws_word[4];
-    uint8_t tws_status[2];
+    volatile uint16_t tws_control, tws_word[4];
+    volatile uint8_t tws_status[2];
     RadioSettings primary, secondary;
 } RadioFrame;
 

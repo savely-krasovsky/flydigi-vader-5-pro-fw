@@ -18,11 +18,17 @@ void radio_gain(RadioFrame *frame, bool automatic, int gain)
         if (frame->primary.rssi[1] < LOW)
             ++level;
         else if (frame->primary.rssi[1] > HIGH)
-            --level;
+            level -= 1;
     } else {
         level = gain;
     }
-    frame->primary.rx_gain = level < 0 ? 0 : level >= MAX_GAIN ? MAX_GAIN : level;
+    if (level < 0) {
+        frame->primary.rx_gain = 0;
+    } else {
+        if (level > MAX_GAIN)
+            level = MAX_GAIN;
+        frame->primary.rx_gain = level;
+    }
 }
 
 void radio_frame_calibrate(RadioFrame *frame)

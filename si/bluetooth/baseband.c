@@ -19,10 +19,10 @@ void radio_tx_prepare(RadioFrame *frame, unsigned slot, const void *payload, uns
 
 void radio_tx_clear(RadioFrame *frame, unsigned slot)
 {
-    if (slot)
-        frame->tx_control[1] &= ~1u;
-    else
+    if (!slot)
         frame->tx_control[0] &= ~1u;
+    else
+        frame->tx_control[1] &= ~1u;
 }
 
 static void clear_test_data(RadioLink *link)
@@ -84,19 +84,6 @@ int classic_all_sniff(void)
         ++active;
     }
     return active == sleeping && active;
-}
-
-void radio_link_enable(RadioFrame *frame, unsigned bank, bool enable)
-{
-    enum { ENABLE = 1 << 14 };
-    uint16_t control = frame->link_control[bank];
-    frame->link_control[bank] = enable ? control | ENABLE : control & ~ENABLE;
-}
-
-void radio_enable_rx(RadioFrame *frame, unsigned bank)
-{
-    frame->rx_control[bank != 0] &= ~1u;
-    radio_link_enable(frame, bank, true);
 }
 
 /* The baseband maintains separate lists for live links and for the

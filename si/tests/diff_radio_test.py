@@ -45,7 +45,7 @@ def setup(elf, app):
 
 def compare(elf, app):
     pair = setup(elf, app)
-    for group, kind in product((0, 1, 2, 3, 4, 15), range(16)):
+    for group, kind in product((0, 1, 2, 3, 4, 15, 255), range(16)):
         limit = pair.call("radio_packet_limit", 0x1E2388E, kind, group, result=True)
         require(pair.factory.load(limit, 4) == pair.rebuilt.load(limit, 4), "Packet length and type")
     for offset in range(79):
@@ -58,6 +58,11 @@ def compare(elf, app):
             cpu.write(TEST+6, "B", kind)
             cpu.write(FRAMES+12, "BB", mode, 1)
         pair.call("radio_test_configure", 0x1E238DC, LINK)
+        expected_format = 1 | (64 if hopping and mode >= 64 else 0)
+        require(pair.factory.read(FRAMES+12, "BB") == (mode | (8 if kind > 31 else 0),
+                                                       expected_format), "DUT format and EDR")
+        if not hopping:
+            require(pair.factory.read(FRAMES+21, "BxB") == (58, 35), "Fixed TX and RX channels")
     return pair.results()
 
 
