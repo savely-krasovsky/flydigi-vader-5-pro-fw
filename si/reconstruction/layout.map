@@ -257,6 +257,7 @@
 0x1e04954   0x1e04958   .text.board_boot_check                exact
 0x1e04958   0x1e0495a   .text.mode_update                     exact
 0x1e0495a   0x1e0497a   .text.records_save_mode               exact
+0x1e0497a   0x1e0499e   .text.adc_sum                         exact
 0x1e0499e   0x1e04a1a   .text.motion_push                     open
 0x1e04a2e   0x1e04a9a   .text.bluetooth_connect               open
 0x1e04a9a   0x1e04aa8   .text.detach_activity                 open

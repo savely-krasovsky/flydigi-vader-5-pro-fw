@@ -7,6 +7,7 @@ from pathlib import Path
 import diff_access_code
 import diff_activity
 import diff_adc
+import diff_battery
 import diff_application
 import diff_dongle
 import diff_mapping
@@ -128,6 +129,7 @@ def run(elf, application, *, sdk=False):
                     diff_wakeup.compare, diff_usb.compare, diff_power_cycle.compare,
                     diff_power_cycle.compare_off, diff_board_io.compare,
                     diff_input.compare_gamepad, diff_records.compare, diff_profiles.compare, diff_stick.compare,
+                    diff_battery.compare,
                     diff_rumble.compare,
                     diff_rumble.compare_bands, diff_rumble.compare_packets,
                     diff_power_cycle.compare_settings, diff_charge.compare_start,
