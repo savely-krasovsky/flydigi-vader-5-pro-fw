@@ -11,7 +11,7 @@
 #include "system/fault.h"
 
 enum { COMMAND_DISALLOWED = 12, ROLE_CHANGE = 18 };
-static const char role_fields[] = "1A1";
+const char role_fields[] = "1A1";
 static const char qos_fields[] = "1H114444";
 
 static void switch_role(const uint8_t *address, uint8_t role)
