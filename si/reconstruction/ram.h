@@ -59,7 +59,7 @@ typedef struct {
     uint8_t vd13_level;
     uint8_t rc_warmup;
     volatile uint8_t vm_busy;
-    uint8_t before_handle[7];
+    uint8_t before_handle[6], advertising_step;
     uint8_t connection_handle;
     uint8_t signal_id, control_state, interrupt_state;
     uint8_t mode;
@@ -86,7 +86,9 @@ typedef struct {
     uint16_t timer_id;
     uint8_t before_channels[2];
     Channels channels;
-    uint8_t before_retry[28];
+    uint8_t before_le[4];
+    uint16_t le_handle;
+    uint8_t before_retry[22];
     uint16_t retry_ticks;
     uint8_t before_link[4];
     uint8_t link_state;
@@ -141,7 +143,7 @@ typedef struct {
     uint8_t hid_ready;
     uint32_t acl_completed, acl_sent;
     uint8_t before_host_pending[4], host_pending, before_host_enabled[3], host_enabled,
-        before_wired[31];
+        before_le_ready[23], le_ready, before_wired[7];
     uint8_t wired_requested;
     uint8_t before_pending[3];
     uint32_t pending_mode;
@@ -415,6 +417,11 @@ _Static_assert(offsetof(Controller, connect_enabled) == 62 &&
                    offsetof(Controller, incoming_link) == 101 &&
                    offsetof(Controller, host_pending) == 460,
                "host setup");
+_Static_assert(offsetof(Controller, advertising_step) == 87 &&
+                   offsetof(Controller, le_handle) == 194 &&
+                   offsetof(Controller, le_ready) == 488 &&
+                   offsetof(Controller, wired_requested) == 496,
+               "advertising state");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,

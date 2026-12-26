@@ -3,7 +3,10 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/random_page.h"
+#include "link/board.h"
 #include "reconstruction/ram.h"
+#include "system/message.h"
+#include "system/task_config.h"
 #include "system/task.h"
 #include <string.h>
 
@@ -70,6 +73,29 @@ static const uint8_t host_advertisement[] = {
 
 static const uint8_t fallback_name[] = {12,  COMPLETE_NAME, 'g', 'h', ' ', 'g', 'a',
                                         'm', 'e',           'p', 'a', 'd', ' '};
+
+void host_start(void)
+{
+    task_post(stack_name, HOST_START, 0, NULL);
+}
+
+void host_restart(void)
+{
+    controller.incoming_link = 0;
+    controller.report_enabled = 1;
+    controller.le_ready = 0;
+    controller.hid_ready = 0;
+    controller.disconnect_pending = 0;
+    controller.reconnect = 1;
+    controller.flags &= ~PEER_LINKED;
+    controller.connect_enabled = 0;
+    controller.connect_delay = 0;
+    controller.wireless_selected = 0;
+    controller.link_pending = 0;
+    controller.reconnect_time = 0;
+    controller.pending_mode = 4;
+    host_start();
+}
 
 static void select_address(void)
 {
@@ -163,6 +189,60 @@ static void start_classic(void)
     }
 }
 
+static void advertising_parameters(void)
+{
+    uint8_t peer[6] = {0};
+    hci_command(&hci_commands[LE_SET_ADV_PARAMETERS], ADV_INTERVAL, ADV_INTERVAL, 0, 0, 0, peer,
+                ALL_CHANNELS, 0);
+}
+
+static void advertising_data(void)
+{
+    hci_command(&hci_commands[LE_SET_ADV_DATA], sizeof host_advertisement,
+                sizeof host_advertisement, host_advertisement);
+}
+
+static void scan_response(void)
+{
+    if (!controller.name_size) {
+        controller.name_size = sizeof fallback_name;
+        memcpy(&controller.advertisement, fallback_name, sizeof fallback_name);
+    }
+    hci_command(&hci_commands[LE_SET_SCAN_RESPONSE], controller.name_size, controller.name_size,
+                (const uint8_t *)&controller.advertisement);
+}
+
+/* After LE disconnect the host issues the same four commands without
+ * waiting for individual responses. The event starts at the HCI code. */
+void host_resume_advertising(const uint8_t *event)
+{
+    enum { CONNECTION_TIMEOUT = 8, ADVERTISING_FINISHED = 5 };
+    if ((controller.incoming_link == 1 || board.pairing == PAIRING_INITIAL) &&
+        event[5] == CONNECTION_TIMEOUT)
+        controller.wired_requested = 0;
+    if (bt_read16(event, 3) != controller.le_handle)
+        return;
+    controller.wired_requested = 0;
+    while (controller.advertising_step < ADVERTISING_FINISHED) {
+        switch (controller.advertising_step) {
+            case 0:
+                advertising_parameters();
+                break;
+            case 1:
+                advertising_data();
+                break;
+            case 2:
+                scan_response();
+                break;
+            case 3:
+                hci_command(&hci_commands[LE_SET_ADV_ENABLE], 1);
+                controller.reconnect = 0;
+                break;
+        }
+        ++controller.advertising_step;
+    }
+}
+
 /* Even steps issue a command. An event advances the odd waiting step.
  * Advertising parameters and data are sent together on step 18. */
 void host_initialize(void)
@@ -200,25 +280,16 @@ void host_initialize(void)
         case 16:
             hci_command(&hci_commands[LE_SET_EVENT_MASK], 0x1ff, 0);
             break;
-        case 18: {
-            uint8_t peer[6] = {0};
-            hci_command(&hci_commands[LE_SET_ADV_PARAMETERS], ADV_INTERVAL, ADV_INTERVAL, 0, 0, 0,
-                        peer, ALL_CHANNELS, 0);
+        case 18:
+            advertising_parameters();
             controller.host->command = 19;
             step = 20;
             /* fall through */
-        }
         case 20:
-            hci_command(&hci_commands[LE_SET_ADV_DATA], sizeof host_advertisement,
-                        sizeof host_advertisement, host_advertisement);
+            advertising_data();
             break;
         case 22:
-            if (!controller.name_size) {
-                controller.name_size = sizeof fallback_name;
-                memcpy(&controller.advertisement, fallback_name, sizeof fallback_name);
-            }
-            hci_command(&hci_commands[LE_SET_SCAN_RESPONSE], controller.name_size,
-                        controller.name_size, (const uint8_t *)&controller.advertisement);
+            scan_response();
             break;
         case 24:
             hci_command(&hci_commands[LE_SET_ADV_ENABLE], !!controller.reconnect);
