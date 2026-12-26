@@ -6,7 +6,7 @@ from files import entry
 from machine import ELF
 from nor import PARTITION, STATE, VM_DATA
 from storage import BUFFER
-from vm import CURRENT, EMPTY, VM, Vm
+from vm import COPIED, COPYING, CURRENT, EMPTY, VM, Vm
 
 
 class VmTests(unittest.TestCase):
@@ -50,6 +50,36 @@ class VmTests(unittest.TestCase):
         self.assertEqual(self.si.read(VM_DATA + 4096, "I"), (CURRENT,))
         self.assertEqual(self.si.load(VM_DATA + 4100, len(latest)), latest)
         self.assertEqual(self.si.read(VM + 360, "IBB"), (PARTITION + 4100 + len(latest), 80, 3))
+
+    def test_collect_live_records_in_key_order(self):
+        first = entry(21, bytes(range(256)) + b"!")
+        second = entry(121, b"model")
+        self.start(CURRENT, EMPTY, second + entry(21, b"old") + first)
+        self.si.call("vm_collect", budget=500000)
+        self.assertEqual(self.si.load(VM_DATA, 4096), b"\xff"*4096)
+        self.assertEqual(self.si.load(VM_DATA + 4100, len(first+second)), first+second)
+        marks = [int.from_bytes(event[2], "little") for event in self.si.events
+                 if event[:2] == ("program", PARTITION + 4096)]
+        self.assertEqual(marks, [COPYING, COPIED, CURRENT])
+        self.assertEqual(self.si.read(VM + 24 + 21*2, "H"), (4,))
+        self.assertEqual(self.si.read(VM + 24 + 121*2, "H"), (4 + len(first),))
+
+    def test_collect_pending_spare_and_bad_length(self):
+        self.start(CURRENT, EMPTY, entry(21, b"old"))
+        self.si.write(VM + 20, "H", 1)
+        before = self.si.load(VM, 368)
+        self.si.call("vm_collect")
+        self.assertEqual(self.si.events, [])
+        self.assertEqual(self.si.load(VM, 368), before)
+        # The indexed record now claims 4095 bytes. Neither bank can
+        # hold that record plus its header, so collection formats both.
+        self.si.write(VM + 20, "H", 0)
+        self.si.write(VM_DATA + 6, "H", 0xFFF0)
+        self.si.call("vm_collect", budget=500000)
+        self.assertEqual(self.si.read(VM_DATA, "I"), (CURRENT,))
+        self.assertEqual(self.si.load(VM_DATA + 4, 8188), b"\xff"*8188)
+        self.assertEqual(self.si.load(VM + 24, 256), bytes(256))
+        self.assertEqual(self.si.read(VM + 360, "I"), (PARTITION + 4,))
 
     def test_identical_prefix(self):
         self.si.start_stacks()

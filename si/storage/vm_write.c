@@ -58,10 +58,10 @@ static int vm_append(RecordKey key, const void *data, uint16_t size, uint8_t dma
     if (length > active->start + active->size - vm->next)
         vm_collect();
 
-    VmHeader header = {.crc = crc16(data, size),
-                       .key_low = key,
-                       .key_length = ((key >> 8) & 0xf) | (size << 4),
-                       .length_high = size >> 4};
+    VmHeader header = {[VM_HEADER_CRC] = crc16(data, size),
+                       [VM_HEADER_KEY_LOW] = key,
+                       [VM_HEADER_KEY_LENGTH] = ((key >> 8) & 0xf) | (size << 4),
+                       [VM_HEADER_LENGTH_HIGH] = size >> 4};
 
     /* Collection can change banks. Recheck both limits against the
      * current bank before publishing the new offset. */
@@ -73,7 +73,7 @@ static int vm_append(RecordKey key, const void *data, uint16_t size, uint8_t dma
     int result = VM_NO_SPACE;
     active = &vm->banks[vm->active];
     if (length <= active->start + active->size - vm->next) {
-        flash_write(&header, vm->next, sizeof header);
+        flash_write(header, vm->next, sizeof header);
         if (size) {
             uint32_t offset = vm->next + sizeof header;
             if (dma)
