@@ -52,3 +52,19 @@ class SleepTests(unittest.TestCase):
         si.interrupt(IRQ_CLIENTS)
         self.assertEqual(si.p33.regs[9], 0xD6)
         self.assertEqual(si.read(POWER + 44, "B"), (0,))
+
+    def test_peripheral_retention(self):
+        from sleep import Peripherals, peripheral_registers
+
+        si = Peripherals(elf=ELF)
+        before = {a: a | 0xFF000000 for a in peripheral_registers()}
+        si.regs.update(before)
+        si.call("power_io_save")
+        self.assertEqual(si.read(POWER + 68, "37I"), tuple(before.values()))
+        self.assertEqual(si.regs[0x1E3100], 0)
+        self.assertEqual(si.regs[0x1E3600], 64)
+        for address in before:
+            si.regs[address] = 0
+        si.call("power_io_restore")
+        before[0x1E3100] |= 64
+        self.assertEqual({a: si.regs[a] for a in before}, before)

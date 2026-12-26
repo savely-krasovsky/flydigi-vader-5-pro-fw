@@ -68,3 +68,30 @@ def compare_clients(elf, app):
     require(pair.factory.events == pair.rebuilt.events ==
             [(3, i, 653) for i in range(4)], "Resume order")
     return pair.results()
+
+
+def compare_peripherals(elf, app):
+    import random
+    from sleep import Peripherals, peripheral_registers
+
+    rng = random.Random(0x1E0DC1E)
+    pair = MemoryPair(elf, app, ((POWER, 360),), Peripherals)
+    for _ in range(16):
+        registers = {a: rng.getrandbits(32) for a in peripheral_registers()}
+        for device in pair.both:
+            device.regs.update(registers)
+        pair.call("power_io_save", 0x1E0DC1E)
+        for device in pair.both:
+            require(device.read(POWER + 68, "37I") == tuple(registers.values()), "Retained settings")
+            for address in registers:
+                device.regs[address] = 0
+        pair.call("power_io_restore", 0x1E0DEF8)
+        require(pair.factory.io == pair.rebuilt.io, "Bus access order")
+        for device in pair.both:
+            device.io.clear()
+    for active, enabled, source in itertools.product((0, 1), (0, 1), (0, 1, 2, 255)):
+        for device in pair.both:
+            device.write(0x7310 + 540, "B3xB", active, source)
+        pair.call("rc_timer_enable", 0x1E0CD22, enabled)
+    require(pair.factory.io == pair.rebuilt.io, "RC register accesses")
+    return pair.results()

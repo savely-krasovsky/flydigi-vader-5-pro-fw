@@ -2,6 +2,7 @@
 #define SI_POWER_H
 
 #include "base/list.h"
+#include "driver/power_io.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -43,7 +44,9 @@ typedef struct {
     uint8_t suspended, reset_on_wake;
     uint8_t before_flags[2];
     uint8_t flags;
-    uint8_t before_rate[279];
+    uint8_t before_saved[19];
+    SavedPeripherals saved;
+    uint8_t before_rate[112];
     uint32_t frequency;
     uint8_t before_stabilization[16];
     uint8_t stabilization[3];
@@ -54,6 +57,7 @@ typedef struct {
 _Static_assert(offsetof(PowerState, system) == 12 && offsetof(PowerState, suspended) == 44 &&
                    offsetof(PowerState, flags) == 48,
                "power state");
+_Static_assert(offsetof(PowerState, saved) == 68, "power backup");
 _Static_assert(offsetof(PowerState, frequency) == 328 &&
                    offsetof(PowerState, stabilization) == 348 &&
                    offsetof(PowerState, enter) == 352 && sizeof(PowerState) == 360,

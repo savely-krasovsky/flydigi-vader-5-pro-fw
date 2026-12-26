@@ -61,7 +61,11 @@ typedef struct {
     uint32_t pending_mode;
     uint8_t before_service[8];
     uint8_t service_requested;
-    uint8_t before_history[65];
+    uint8_t before_rc[27];
+    uint8_t rc_enabled;
+    uint8_t before_rc_source[3];
+    uint8_t rc_source;
+    uint8_t before_history[33];
     MotionHistory history;
     uint8_t before_serial[68];
     uint8_t serial[SERIAL_SIZE];
@@ -113,6 +117,8 @@ _Static_assert(offsetof(Controller, service_requested) == 512 &&
                    offsetof(Controller, flashplay_pair) == 1326,
                "service");
 _Static_assert(offsetof(Controller, pending_mode) == 500, "mode request");
+_Static_assert(offsetof(Controller, rc_enabled) == 540 && offsetof(Controller, rc_source) == 544,
+               "RC measurement");
 _Static_assert(offsetof(Controller, motion) == 140 && offsetof(Controller, history) == 578,
                "motion");
 _Static_assert(offsetof(Controller, serial) == 682 && offsetof(Controller, sample) == 944, "Main");

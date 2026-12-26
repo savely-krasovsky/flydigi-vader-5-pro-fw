@@ -56,3 +56,24 @@ class LowPower(Sleep):
         super().p33_access(op, address, value)
         if address == 0x58 and op == 0x80 and self.status is not None:
             self.p33.regs[0x58] = next(self.status, 0x80)
+
+
+def peripheral_registers():
+    yield from range(0x1E1900, 0x1E1914, 4)
+    yield from range(0x1E1920, 0x1E192C, 4)
+    for port in range(0x1E5008, 0x1E5100, 64):
+        yield from range(port, port + 16, 4)
+    yield from (0x1E5100, 0x1E1800, 0x1E1804, 0x1E5104, 0x1E3100)
+    yield from range(0x1E19DC, 0x1E19EC, 4)
+    yield from (0x1E3C00, 0x1E3C04, 0x1E5300, 0x1E3600)
+
+
+class Peripherals(LowPower):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.regs.update(dict.fromkeys(peripheral_registers(), 0))
+        self.io = []
+
+    def mmio(self, address, width, write, value):
+        self.io.append((address, width, write, value))
+        return super().mmio(address, width, write, value)
