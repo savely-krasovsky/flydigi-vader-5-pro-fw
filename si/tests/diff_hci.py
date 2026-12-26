@@ -156,10 +156,12 @@ def start_controller(elf, app):
     factory = pair.factory
     factory.hook(0x1E18098, lambda *_: factory.cpu.set_reg("rets", RETURN))
     factory.call(0x1E18038)
-    pair.rebuilt.call("controller_prepare", 0x1DF0002)
+    pair.rebuilt.call("controller_prepare")
     for cpu in pair.both:
         require(cpu.read(0xE578, "I") == (cpu.symbols.get("controller_receive", 0x1E181D8),),
                 "HCI callback registration")
+        require(cpu.read(0xE5A4, "I") == (cpu.symbols.get("controller_process", 0x1E182A2),),
+                "HCI worker registration")
     pair.check("HCI queue startup")
     return pair
 
@@ -231,4 +233,100 @@ def compare_controller_mail(elf, app):
         require(pair.call("controller_post_link", 0x1E17F6C, link, 0, result=True) == 21,
                 "Controller may not wait on itself")
     pair.call("controller_post", 0x1E17EEA, 255, 0)  # Interrupt cannot wait.
+    return pair.results()
+
+
+def compare_dispatch(elf, app):
+    pair = start_controller(elf, app)
+    info, host, pool, worker = 0x4D58, 0x18600, 0x18700, 0xE594
+    pair.windows += ((info, 162), (host, 0x500), (0x6EC4, 18), (0x11394, 288))
+    pair.call("buffer_init", 0x1E2AFD6, pool, 1024, result=True)
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+508, "I", host)
+        cpu.write(host, "III", pool, pool, 1)
+        cpu.store(info+129, bytes(range(16)))
+
+    def submit(opcode, fields=b""):
+        command = opcode.to_bytes(2, "little") + bytes([len(fields)]) + fields
+        for cpu in pair.both:
+            cpu.store(DATA, command)
+        pair.call("controller_receive", 0x1E181D8, 1, DATA, len(command))
+        pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
+
+    def process(expected, more=False):
+        pair.call("workers_run", 0x1E0EE76, 0x4D40, budget=20000)
+        require(pair.factory.read(worker+21, "BB") == (int(more), 0), "Worker readiness")
+        require(pair.factory.read(0xE574, "B") == (int(more),), "Controller pending")
+        event = pair.call("buffer_pop", 0x1E2B12A, pool, result=True)
+        if expected is not None:
+            require(event and pair.factory.load(event, len(expected)+1) == bytes([len(expected)])+expected,
+                    f"Controller event {expected.hex()}")
+            pair.call("buffer_release", 0x1E2AD56, event)
+        else:
+            require(not event, "Unexpected controller event")
+
+    def complete(opcode, result):
+        return bytes([14, 3+len(result), 1])+opcode.to_bytes(2, "little")+result
+
+    process(None)
+    mask = bytes.fromhex("ff ff ff ff ef ff ff 3f")
+    submit(0x0C01, mask)
+    submit(0x1001)
+    process(complete(0x0C01, b"\0"), more=True)
+    require(pair.factory.load(info, 8) == mask, "Event mask")
+    process(complete(0x1001, bytes.fromhex("00 0a 2031 0a d605 bb22")))
+    for opcode, result in ((0x1002, b"\0"+pair.factory.load(info+18, 64)),
+                           (0x1003, b"\0"+pair.factory.load(info+121, 8)),
+                           (0x1005, bytes.fromhex("00 8002 40 0a00 0800")),
+                           (0x1009, b"\0"+pair.factory.load(info+115, 6)),
+                           (0x100A, b"\1"), (0x13FF, b"\1"), (0xFC09, b"\1")):
+        submit(opcode)
+        process(complete(opcode, result))
+    for page in range(3):
+        submit(0x1004, bytes([page]))
+        process(complete(0x1004, bytes([0, page, 2])+pair.factory.load(info+121+8*page, 8)))
+    for opcode in range(0x1800, 0x180B):
+        submit(opcode)
+        if opcode in (0x1801, 0x1802, 0x1803, 0x1807, 0x1808, 0x1809):
+            process(None)
+        else:
+            process(complete(opcode, bytes([int(opcode != 0x1804)])))
+    for opcode, status in ((0x0406, 2), (0x041D, 0)):
+        submit(opcode, b"\x2a\xf0\x13")
+        process(bytes([15, 4, status, 1])+opcode.to_bytes(2, "little"))
+    for opcode in range(0x1400, 0x140A):
+        submit(opcode, b"\x2a\xf0")
+        if opcode in (0x1406, 0x1408):
+            process(None)
+        else:
+            result = {0x1403: b"\x00\x2a\x00\x64", 0x1405: b"\x00\x2a\x00\x00"}.get(opcode, b"\1")
+            process(complete(opcode, result))
+
+    for selector, item in ((0, 0), (0x19, 0), (0x1A, 0), (0x59, 0), (3, 0x8C),
+                           (3, 0x28C), (3, 0x25C), (3, 0x5C), (3, 0)):
+        request = bytearray(range(32))
+        request[1] = 0
+        request[7] = selector
+        request[11:13] = item.to_bytes(2, "little")
+        submit(0xFC00, request)
+        request[1] = 1
+        if selector == 0x19:
+            request[11:13] = b"\xbb\x22"
+        elif selector == 0x1A:
+            request[11] = 7
+        elif selector == 0x59:
+            request[9] = 1
+        elif item == 0x28C:
+            request[17] = 1
+        elif item == 0x25C:
+            request[13:25] = pair.factory.load(0x1E17B06, 12)
+        process(bytes([255, len(request)])+request)
+
+    for cpu in pair.both:
+        cpu.write(0x11424+88, "H", 0x2A)
+    submit(0x0406, b"\x2a\xf0\x13")
+    process(bytes.fromhex("0f 04 00 01 06 04"))
+    pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
+    require(pair.factory.read(DESCRIPTOR, "4I") == (0x400003, 0x11424, 0x0406, 0x13),
+            "Link command after successful disconnect")
     return pair.results()
