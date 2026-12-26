@@ -253,6 +253,14 @@ configuration length, report descriptor packets and both control and
 interrupt OUT paths. Bus tests vary the enabled and pending masks
 independently. Reset requests and scheduler delays are recorded by hooks.
 
+[Port initialization](usb/mode.c) allocates 104 bytes of endpoint state
+and 584 bytes for the control workspace as one heap block. The port tests
+start with no workspace or interrupt vector. They exercise HID, mass
+storage and both classes together, then verify that disconnect releases
+the buffers. The original retains a second configuration builder when
+switching from both classes to HID without clearing the table. The test
+checks this transition as well as failure to allocate the port block.
+
 The primary and secondary [HID setup paths](usb/setup.c) use a common
 dispatcher in C. The original has two separate bodies. Only the primary
 path treats a 187-byte report request in mode 12 as a probe and clears

@@ -5,7 +5,7 @@ from random import Random
 from struct import pack
 
 from board import CONTROLLER
-from diff_endpoint import BUFFER, COUNT, STATE, TX, Endpoint
+from diff_endpoint import ADDRESS, BUFFER, COUNT, STATE, TX, Endpoint
 from diff_usb import UsbCallbacks
 from machine import VECTORS, require
 from usb import COMMAND, DEVICE, INDEX, READ, WORK
@@ -17,22 +17,25 @@ RX_DMA = 0x11b08
 class UsbIrq(Endpoint):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.write(CONTROLLER+384, "I", STATE)
-        self.write(STATE, "I", BUFFER)
         self.control_packets = []
-        self.write(DEVICE+4, "I", WORK)
-        self.write(DEVICE+20, "B", 2)
-        self.write(VECTORS+IRQ*4, "I", self.symbols.get("usb_irq", 0x1E0210E))
-        self.cpu.irq_config(IRQ, 1, 3)
         self.hook(self.symbols.get("p33_reset", 0x198), lambda *_: self.events.append("reset"))
         self.hook(self.symbols.get("task_delay", 0x1908),
                   lambda ticks, *_: self.events.append(("delay", ticks)))
         self.hook(self.symbols.get("bluetooth_disconnect", 0x1E01D38),
                   lambda *_: self.events.append("disconnect"))
 
+    def install(self):
+        self.write(CONTROLLER+384, "I", STATE)
+        self.write(STATE, "I", BUFFER)
+        self.regs[ADDRESS] = BUFFER
+        self.write(DEVICE+4, "I", WORK)
+        self.write(DEVICE+20, "B", 2)
+        self.write(VECTORS+IRQ*4, "I", self.symbols.get("usb_irq", 0x1E0210E))
+        self.cpu.irq_config(IRQ, 1, 3)
+
     def mmio(self, address, width, write, value):
         if write and address == COUNT:
-            self.control_packets.append(self.load(BUFFER, value))
+            self.control_packets.append(self.load(self.regs[ADDRESS], value))
         if not write and address == COMMAND and self.pending and self.pending & READ:
             if self.pending >> 8 & 63 == TX and self.usb.get(INDEX) == 0:
                 if self.usb.get((0, TX)) == 0x60:
@@ -49,8 +52,15 @@ class UsbIrq(Endpoint):
 
 
 class IrqPair(UsbCallbacks):
-    def __init__(self, elf, app):
-        super().__init__(elf, app, ((CONTROLLER, 6712), (STATE, 1024), (RX_DMA, 68)), UsbIrq)
+    def __init__(self, elf, app, *, install=True):
+        super().__init__(elf, app, ((CONTROLLER, 6712), (STATE, 1024), (RX_DMA, 68),
+                                     (0x119b4, 68)), UsbIrq)
+        for cpu in self.both:
+            if install:
+                cpu.install()
+            else:
+                cpu.write(CONTROLLER+412, "I", 0)
+                cpu.start_stacks()
 
     def pulse(self, label, csr=0, **status):
         for cpu in self.both:
@@ -67,7 +77,7 @@ class IrqPair(UsbCallbacks):
 
     def setup(self, kind, command, value, index, length, label="EP0 setup"):
         for cpu in self.both:
-            cpu.store(BUFFER, pack("<BBHHH", kind, command, value, index, length))
+            cpu.store(cpu.regs[ADDRESS], pack("<BBHHH", kind, command, value, index, length))
         self.pulse(label, 1)
 
     def reply(self):
@@ -75,7 +85,8 @@ class IrqPair(UsbCallbacks):
         for _ in range(10):
             for packet in self.factory.control_packets:
                 result.extend(packet)
-            if self.factory.read(DEVICE+1, "B") == (0,):
+            workspace, = self.factory.read(CONTROLLER+412, "I")
+            if self.factory.read(workspace+513, "B") == (0,):
                 return bytes(result)
             self.pulse("EP0 IN")
         raise AssertionError("Unfinished control transaction")
@@ -178,3 +189,50 @@ def compare_enumeration(elf, app):
         counts = extra if counts is None else counts + extra
         coverage.update(visited)
     return counts, coverage
+
+
+def compare_port(elf, app):
+    pair = IrqPair(elf, app, install=False)
+    initial = pair.windows
+    for mode, classes in product((10, 11, 12, 18), (8, 1, 9)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+92, "B", mode)
+            cpu.write(CONTROLLER+880, "5I", *([0]*5))
+        for _ in range(2):
+            pair.call("usb_mode", 0x1E0195C, 0, classes, budget=60000)
+            allocation, = pair.factory.read(CONTROLLER+240, "I")
+            require(allocation and pair.factory.read(CONTROLLER+412, "I") == (allocation+104,),
+                    "Shared USB port state")
+            pair.windows = (*initial, (allocation, 688))
+            pair.check("USB allocation")
+            for cpu in pair.both:
+                require(cpu.read(VECTORS+4*IRQ, "I") == (cpu.symbols.get("usb_irq", 0x1E0210E),),
+                        "Registered USB IRQ")
+                require(cpu.regs[ADDRESS] == 0x119b4, "Control DMA")
+        pair.pulse("USB port reset", bus=4, tx=0)
+        pair.setup(0x80, 6, 0x200, 0, 512)
+        config = pair.reply()
+        length = 9 + (23 if classes & 1 else 0) + ((130 if mode == 10 else 32) if classes & 8 else 0)
+        require(len(config) == length, "Port configuration size")
+        if classes & 1:
+            pair.setup(0xa1, 254, 0, 0, 1)
+            require(pair.reply() == bytes(1), "Mass storage LUN")
+        pair.windows = initial
+        pair.call("usb_mode", 0x1E0195C, 0, 0, budget=60000)
+        for field in (228, 240, 384, 412):
+            require(pair.factory.read(CONTROLLER+field, "I") == (0,), "USB port release")
+        require(pair.factory.read(0x4fc0, "I") == (0x20ff8,), "USB heap leak")
+
+    # Switching from both classes to HID reuses the second builder slot.
+    for classes in (9, 8):
+        pair.call("usb_mode", 0x1E0195C, 0, classes, budget=60000)
+    pair.setup(0x80, 6, 0x200, 0, 512)
+    require(len(pair.reply()) == 9 + 2*32, "Reused USB configuration slots")
+    pair.call("usb_mode", 0x1E0195C, 0, 0, budget=60000)
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("heap_zero", 0x1E2E520), lambda *_: 0)
+    pair.call("usb_mode", 0x1E0195C, 0, 8, budget=60000)
+    require(pair.factory.read(CONTROLLER+412, "I") == (0,), "USB allocation failure")
+    pair.call("usb_mode", 0x1E0195C, 0, 0, budget=60000)
+    return pair.results()

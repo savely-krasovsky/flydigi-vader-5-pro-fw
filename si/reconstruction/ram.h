@@ -31,8 +31,7 @@
 #include "switch/rumble.h"
 #include "switch/report.h"
 #include "system/semaphore.h"
-#include "usb/device.h"
-#include "usb/endpoint.h"
+#include "usb/bus.h"
 #include "usb/mass.h"
 
 /* The argument shared with the original tasks and interrupt handlers.
@@ -108,7 +107,8 @@ typedef struct {
     MassStorage *mass;
     uint8_t mass_running, before_usb[3];
     volatile uint32_t usb_idle;
-    uint8_t before_spi[12];
+    UsbAllocation *usb_memory[1];
+    uint8_t before_spi[8];
     uint32_t feedback_buttons;
     volatile BusPhase transfer;
     /* Startup installs one target per slot. The linked factory code tests
@@ -332,7 +332,8 @@ _Static_assert(offsetof(Controller, mass) == 228 && offsetof(Controller, mass_ru
                    offsetof(Controller, usb_rx) == 860 && offsetof(Controller, usb_parts) == 880 &&
                    offsetof(Controller, mass_lock) == 2044,
                "USB class and endpoint dispatch");
-_Static_assert(offsetof(Controller, usb_idle) == 236 && offsetof(Controller, hid_control) == 920,
+_Static_assert(offsetof(Controller, usb_idle) == 236 && offsetof(Controller, usb_memory) == 240 &&
+                   offsetof(Controller, hid_control) == 920,
                "USB idle vote");
 _Static_assert(offsetof(Controller, endpoints) == 384 && offsetof(Controller, usb) == 412,
                "USB control workspace");

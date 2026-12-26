@@ -8,32 +8,14 @@ static Gpio *gpio_port(unsigned pin)
     return pin <= FIRST_RTC_PIN ? gpio_ports[pin >> 4] : NULL;
 }
 
-/* D+ and D- share a single pad register. In each pair the low bit
- * selects D+ and the high bit selects D-. */
-enum {
-    USB_INPUT = 2,
-    USB_PULLDOWN = 4,
-    USB_PULLUP = 6,
-    USB_DIGITAL = 9,
-    USB_GPIO_MODE = (1u << 11) | (1u << 8),
-    USB_ENABLE = 1u
-};
-
-static void usb_pad(unsigned pin, unsigned first_bit, bool on)
-{
-    unsigned mask = 1u << (pin - USB_DP + first_bit);
-    if (on)
-        USB_IO |= mask;
-    else
-        USB_IO &= ~mask;
-}
+enum { USB_GPIO_MODE = (1u << 11) | (1u << 8), USB_ENABLE = 1u };
 
 void gpio_input(unsigned pin)
 {
     if (pin >= USB_DP) {
         USB_IO |= USB_GPIO_MODE;
         USB_CONTROL &= ~USB_ENABLE;
-        usb_pad(pin, USB_INPUT, true);
+        usb_pad_input(pin - FIRST_RTC_PIN, true);
     } else if (pin < FIRST_RTC_PIN) {
         Gpio *port = gpio_port(pin);
         if (port)
@@ -44,7 +26,7 @@ void gpio_input(unsigned pin)
 void gpio_pullup(unsigned pin, bool on)
 {
     if (pin >= USB_DP)
-        usb_pad(pin, USB_PULLUP, on);
+        usb_pad_pullup(pin - FIRST_RTC_PIN, on);
     else if (pin < FIRST_RTC_PIN) {
         Gpio *port = gpio_port(pin);
         if (!port)
@@ -59,7 +41,7 @@ void gpio_pullup(unsigned pin, bool on)
 void gpio_pulldown(unsigned pin, bool on)
 {
     if (pin >= USB_DP)
-        usb_pad(pin, USB_PULLDOWN, on);
+        usb_pad_pulldown(pin - FIRST_RTC_PIN, on);
     else if (pin < FIRST_RTC_PIN) {
         Gpio *port = gpio_port(pin);
         if (!port)
@@ -74,7 +56,7 @@ void gpio_pulldown(unsigned pin, bool on)
 void gpio_digital(unsigned pin, bool on)
 {
     if (pin >= USB_DP)
-        usb_pad(pin, USB_DIGITAL, on);
+        usb_pad_digital(pin - FIRST_RTC_PIN, on);
     else if (pin < FIRST_RTC_PIN) {
         Gpio *port = gpio_port(pin);
         if (!port)
@@ -91,7 +73,7 @@ void gpio_direction(unsigned pin, bool input)
     if (pin >= USB_DP) {
         USB_IO |= USB_GPIO_MODE;
         USB_CONTROL &= ~USB_ENABLE;
-        usb_pad(pin, USB_INPUT, input);
+        usb_pad_input(pin - FIRST_RTC_PIN, input);
     } else if (pin < FIRST_RTC_PIN) {
         Gpio *port = gpio_port(pin);
         if (!port)
