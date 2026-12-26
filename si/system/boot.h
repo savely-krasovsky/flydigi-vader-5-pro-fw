@@ -48,5 +48,7 @@ _Static_assert(sizeof(BootParameters) == 24 && offsetof(BootParameters, chip_id)
 
 extern BootInfo boot_info;
 void boot_accept(const BootParameters *parameters);
+void board_early_init(void);
+int board_boot_check(void);
 
 #endif

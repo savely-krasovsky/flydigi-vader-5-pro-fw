@@ -2,6 +2,7 @@
  * addresses of all imported services. No loader or reset vector here. */
 INCLUDE reconstruction/imports.ld
 ENTRY(command_receive)
+__ram_load = 0;
 SECTIONS
 {
     .data.idle_name 0x28de : { *(.data.idle_name) }

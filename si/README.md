@@ -75,7 +75,7 @@ outside that column. The execution report stores half-open file offsets.
 The `C spans` column sums the mapped instruction bytes in original function
 ranges with a corresponding compiled C function in this link. A misplaced
 function still counts. An import, an absent symbol and an inlined helper
-without a separate body do not. The two context routines, SDK objects and
+without a separate body do not. Reset and context assembly, SDK objects and
 compiler runtime have separate totals. A C span can include conditional
 paths that no test exercises or code that still differs in behavior.
 These counts measure the extent of the mapping. They cannot certify the
@@ -229,6 +229,14 @@ the trace must stay in internal RAM. A 30-tick request at 32,768 Hz gives
 advances 29 ticks. On early wake it reads the elapsed count instead.
 The tests supply oscillator, comparator and counter values. They cannot
 establish electrical timing or current consumption.
+
+The [reset entry](system/reset.S) switches from the loader stack to the
+interrupt stack and uses PI32v2 REP blocks to clear BSS and copy the RAM
+image. The [reset test](tests/diff_reset.py) starts each CPU with dirty RAM,
+checks both ends of the cleared area and stops on entry to the kernel.
+For the partial layout link, the RAM image comes from the ELF load segments
+at their physical flash addresses. Unrecovered RAM sections remain empty.
+The component link has no reset vector.
 
 The [MMU driver](driver/mmu.c) manages 941 physical pages in two RAM
 extents. The comparison covers the startup phase that initializes the
