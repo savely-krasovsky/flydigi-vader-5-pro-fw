@@ -5,32 +5,11 @@
 #include "bluetooth/le_tx.h"
 #include "bluetooth/transport.h"
 #include "system/fault.h"
-#include "system/heap.h"
 #include "system/interrupt.h"
-#include "system/trace.h"
-#include <string.h>
 
 LeLayer le_layer;
 
 enum { ACL_HEADER = 4, HANDLE_BITS = 0xfff, FIRST = 2, CONTINUATION = 1 };
-
-void *le_allocate(unsigned size)
-{
-    void *data = malloc(size);
-    if (!data) {
-        trace_caller();
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    memset(data, 0, size);
-    return data;
-}
-
-void le_release(void *data)
-{
-    free(data);
-}
 
 LeLink *le_find(unsigned handle)
 {

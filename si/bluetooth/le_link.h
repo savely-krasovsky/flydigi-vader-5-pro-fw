@@ -92,8 +92,6 @@ _Static_assert(sizeof(LeLink) == 304 && offsetof(LeLink, entry) == 44 &&
 
 extern LeLayer le_layer;
 LeLink *le_find(unsigned handle);
-void *le_allocate(unsigned size);
-void le_release(void *data);
 void le_send_acl(unsigned handle, const uint8_t *packet, int length);
 void le_push_acl(const uint8_t *packet);
 void le_deliver_acl(LeLink *link, struct LeReceive *packet);

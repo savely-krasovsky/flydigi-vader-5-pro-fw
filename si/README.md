@@ -1101,6 +1101,13 @@ client name `"edr"`. The match report counts the four bytes only once.
 
 ### Low Energy
 
+The radio and link layer use different entry points to [allocate](bluetooth/le_alloc.c)
+and [release](bluetooth/le_release.c) objects on the same system heap.
+[Link tests](tests/diff_le_link.py) write a pattern through the radio
+interface, return the block, then check that the link layer reuses the
+address and clears the payload. Both emulated CPUs reach the controller
+assertion loop when the heap rejects a marked size.
+
 The [LE advertiser](bluetooth/le_adv.c) handles HCI commands 0x2006 and
 0x2008 through 0x200a. The 15-byte HCI parameter record has no tail
 padding. [Address selection](bluetooth/le_adv_address.c) stores the kind
