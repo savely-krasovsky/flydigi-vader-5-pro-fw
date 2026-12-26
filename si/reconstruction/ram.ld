@@ -33,3 +33,4 @@ __heap_start = 0x11b8e;
 .bss.wake_pins 0x72dc (NOLOAD) : { *(.bss.wake_pins) }
 .bss.charge_attributes 0x7300 (NOLOAD) : { *(.bss.charge_attributes) }
 .bss.input_attributes 0x7304 (NOLOAD) : { *(.bss.input_attributes) }
+.bss.wake_samples 0x6a09 (NOLOAD) : { *(.bss.wake_samples) }
