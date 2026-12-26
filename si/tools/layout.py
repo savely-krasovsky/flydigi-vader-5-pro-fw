@@ -189,6 +189,8 @@ def plan(objects, output, sdk=False):
         selector = STRING_POOLS.get(item.section, item.selector)
         if item.section == ".text.p33_transfer":
             selector = "*(.ram_code.p33)"
+        elif item.section == ".text.nor_wait":
+            selector = "*(.ram_code.nor)"
         elif item.section in (".text.cpu_assert_debug", ".rodata.spi_ports", ".rodata.spi_routes"):
             # LTO produces these inputs during the link, after planning.
             selector = f"*({item.section})"
