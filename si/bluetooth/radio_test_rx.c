@@ -41,6 +41,11 @@ static void queue_payload(RadioLink *link, unsigned size, const uint8_t *payload
     radio_test_enqueue(&packet->queue, &link->user);
 }
 
+void radio_test_enqueue(ListHead *entry, ListHead *queue)
+{
+    list_insert_tail(entry, queue);
+}
+
 static void transmit_pattern(RadioLink *link)
 {
     TestMode *test = link->test;

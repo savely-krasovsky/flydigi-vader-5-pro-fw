@@ -20,10 +20,10 @@ uint8_t radio_test_channel(uint8_t frequency)
     return radio_frequency_index(frequency);
 }
 
-const PacketLimit *radio_packet_limit(unsigned type, unsigned group)
+const PacketLimit *radio_packet_limit(unsigned type, uint8_t group)
 {
     const PacketLimit *limits;
-    unsigned count;
+    uint8_t count;
     switch (group) {
         case 0:
             limits = basic_limits;
@@ -42,10 +42,13 @@ const PacketLimit *radio_packet_limit(unsigned type, unsigned group)
             count = sizeof basic_voice_limits / sizeof *limits;
             break;
     }
-    for (unsigned i = 0; i < count; ++i)
+    uint8_t i;
+    for (i = 0; i < count; ++i)
         if (limits[i].type == type)
-            return limits + i;
-    return limits + count - 1;
+            break;
+    if (i == count)
+        i = count - 1;
+    return &limits[i];
 }
 
 void radio_test_configure(RadioLink *link)
@@ -94,9 +97,4 @@ void radio_test_configure(RadioLink *link)
     }
     test->correct_packets = 0;
     test_packet(frame, test, test->packet_type > 31);
-}
-
-void radio_test_enqueue(ListHead *entry, ListHead *queue)
-{
-    list_insert_tail(entry, queue);
 }

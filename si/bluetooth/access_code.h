@@ -8,7 +8,7 @@ void radio_fhs(const uint8_t address[6], uint32_t device_class, uint8_t lt_addre
                uint8_t packet[18]);
 void radio_set_address(RadioFrame *frame, const uint8_t address[6]);
 void radio_set_parity(RadioFrame *frame, const uint8_t parity[5]);
-void radio_set_format(RadioFrame *frame, unsigned train, unsigned format);
+void radio_set_format(RadioFrame *frame, uint8_t train, uint8_t format);
 void radio_set_offset(RadioFrame *frame, int32_t offset);
 void radio_tx_pointer(RadioFrame *frame, unsigned bank, const void *buffer);
 void radio_scan_gain(RadioFrame *frame, uint8_t *index);

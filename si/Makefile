@@ -48,8 +48,8 @@ OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc bluetooth/le_disconnect \
            bluetooth/le_meta bluetooth/le_release bluetooth/le_watchdog bluetooth/le_window \
            bluetooth/lmp_encryption_timer bluetooth/lmp_name \
-           bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/scan_retry bluetooth/scan_stop \
-           bluetooth/slots bluetooth/tws_call \
+           bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/radio_test bluetooth/rx_control \
+           bluetooth/scan_retry bluetooth/scan_stop bluetooth/slots bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/clock_divider \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
            lighting/animation lighting/led_transfer link/frame \

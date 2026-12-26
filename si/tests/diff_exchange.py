@@ -68,6 +68,9 @@ def compare(elf, app):
                     cpu.write(frame+134, "H", rssi)
                 pair.call("radio_gain", 0x1E21834, frame, 0, initial)
                 pair.call("radio_gain", 0x1E21834, frame, 1, 0)
+                level = min(15, initial) if initial < 128 else 0
+                expected = min(15, max(0, level + (rssi < 800) - (rssi > 1100)))
+                require(pair.factory.read(frame+112, "I") == (expected,), "Gain limits")
     require(pair.call("radio_frame_alloc", 0x1E21888, result=True) == 0, "Frame capacity")
     for index in range(3):
         frame = FRAMES+180*index
@@ -128,8 +131,10 @@ def compare_receive(elf, app):
             cpu.write(LINK+228, "I", frame)
             cpu.store(frame, b"\xff"*180)
         for bank in (0, 1):
-            for enabled in (0, 1, 0):
+            for enabled in (0, 1, 2, 255, 0):
                 pair.call("radio_link_enable", 0x1E22634, frame, bank, enabled)
+                control, = pair.factory.read(frame+32+2*bank, "H")
+                require(bool(control & 0x4000) == bool(enabled), "Receive link enable")
             pair.call("radio_rx_pointer", 0x1E21B20, frame, bank, 0)
             require(pair.factory.read(frame+28+bank*2, "H") == (0x8000,), "Empty RX")
             pair.call("radio_prepare_rx", 0x1E23F6C, LINK, bank)

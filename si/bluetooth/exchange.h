@@ -44,7 +44,7 @@ void radio_frame_suspend(RadioFrame *frame);
 void radio_frame_phase(RadioFrame *frame, uint8_t phase);
 void radio_schedule_enable(bool enable);
 void radio_enable_rx(RadioFrame *frame, unsigned bank);
-void radio_link_enable(RadioFrame *frame, unsigned bank, bool enable);
+void radio_link_enable(RadioFrame *frame, unsigned bank, uint8_t enable);
 void radio_rx_pointer(RadioFrame *frame, unsigned bank, const void *buffer);
 void radio_prepare_rx(RadioLink *link, unsigned bank);
 void radio_fill_channels(uint8_t zero_based);
