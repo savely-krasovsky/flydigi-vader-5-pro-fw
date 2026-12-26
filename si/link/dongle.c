@@ -9,6 +9,7 @@
 #include "driver/p33.h"
 #include "driver/random.h"
 #include "input/gamepad.h"
+#include "link/user.h"
 #include "reconstruction/ram.h"
 #include "storage/profiles.h"
 #include "storage/user_config.h"
@@ -19,7 +20,6 @@
 
 /* Remaining task entries in the partial link. */
 void usb_device_dispatch(SystemEvent *event, void *context);
-void user_task(void);
 void host_task(void);
 void bluetooth_task(void);
 

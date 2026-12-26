@@ -268,7 +268,7 @@ can force a failed pause or resume. It checks the active application list,
 message completion, and OTG events posted by the charger handler.
 
 The [dongle boot test](tests/diff_dongle.py) continues from reset to the
-first dispatch of `user_main`. It runs the actual scheduler, record stores,
+first dispatch of `btstack`. It runs the actual scheduler, record stores,
 radio setup, controller mailbox handshake, SPI1 initialization and
 [mapping index](profile/mapping.c). The emulator supplies the peripheral
 responses and raises a tick interrupt when the CPU idles. The comparison
@@ -279,8 +279,12 @@ This path uses populated synthetic VM records and valid oscillator and RF
 trims. On an empty VM, several startup reads leave their destination
 untouched. The factory code then consumes old stack bytes, including for
 peer history and host selection. Stack layouts differ between builds, so
-equivalence on an empty store remains open. The test stops before executing
-the user task or the two host tasks.
+equivalence on an empty store remains open. The test reaches the first
+mailbox wait and delay in [user_main](link/user.c) before dispatching
+the host. The [message tests](tests/diff_user_task.py) separately observe
+the gamepad, render and random page requests at their call boundaries.
+They exercise battery hysteresis, charge debounce, indicator timing,
+suspended ticks and Switch reconnects.
 
 [Clock tests](tests/diff_clock.py) compare voltage and PLL selection, all
 16 flash modes and both timer clients during system clock changes. They
