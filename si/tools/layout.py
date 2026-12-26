@@ -217,6 +217,8 @@ def plan(objects, output, sdk=False):
         elif item.section == ".rodata.power_intervals":
             # The LTO unit emits all four intervals as one constant.
             selector = "*.lto.o(.rodata.cst8)"
+        elif item.section == ".text.stick_average":
+            selector = "*.lto.o(.text.input.stick)"
         elif item.section == ".text.buffer_size":
             selector = "*.lto.o(.text.system.lbuf.query)"
         elif item.section == ".text.activate":

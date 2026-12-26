@@ -105,7 +105,8 @@ Placing every function in a separate section lengthens the first call and
 moves the timer entry point out of its original slot.
 The compiler uses the HID project's `-pi32v2-enable-rep-memop` backend option
 for the native C modules. It enables hardware repeat loops for memory
-operations such as clearing a system event.
+operations such as copying the USB control state in
+[`hid_set_report`](usb/features.c).
 
 Both percentages use the full 217,948-byte application as the denominator.
 `match` reports completely identical ranges, with separate code and data
@@ -313,10 +314,19 @@ compare RAM, USB endpoint data, HCI packets, queued messages and defined
 Flashplay fields. They also inject the local profile gesture at the sample
 boundary. The Main button map does not produce that gesture on its own.
 
-[Input](input/) expands the eight-bit sticks to the full 16-bit range,
-decodes the triggers and signed IMU readings and keeps three samples
-per axis. The tests also follow a sample from a `24` request through the
-history to the Switch report. [Lighting](lighting/) holds the 22 power-on
+[Input](input/) expands eight-bit sticks to the full 16-bit range.
+The local stick filter rotates through four samples per axis. After 32
+warmup scans SI still learns local endpoints, then replaces the normalized
+values with the four Main axes. The SPI interrupt can replace the frame
+between any two reads. The [stick tests](tests/diff_stick.py) exercise the
+dead zone, travel limits and these mixed samples at the getter boundaries.
+The three stick routines share one input section under LTO to preserve six
+short calls. The axis getters remain separate and read the live SPI frame.
+
+The IMU history keeps three samples per axis. Tests follow a sample from
+a `24` request through the history to the Switch report.
+
+[Lighting](lighting/) holds the 22 power-on
 patterns, each with ten RGB frames. The ARM interoperation test decodes
 Main's default LGHT record and checks all 320 bytes against the first
 bank. It then sends an edited profile through `31` and sends direct colours
