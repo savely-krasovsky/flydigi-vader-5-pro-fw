@@ -33,6 +33,8 @@ typedef enum {
     MODE
 } Button;
 
+void buttons_init(void);
+void buttons_power_init(void);
 int buttons_trigger(unsigned channel);
 uint32_t buttons_read(void);
 uint8_t buttons_power(void);

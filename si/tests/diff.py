@@ -2,6 +2,7 @@
 
 import sys
 
+import diff_board_io
 import diff_bus
 import diff_charge
 import diff_context
@@ -40,7 +41,7 @@ def run(elf, application):
                     diff_flash.compare, diff_flash.compare_standby, diff_timers.compare,
                     diff_timers.compare_tasks, diff_timers.compare_clock, diff_charge.compare,
                     diff_wakeup.compare, diff_usb.compare, diff_power_cycle.compare,
-                    diff_power_cycle.compare_off):
+                    diff_power_cycle.compare_off, diff_board_io.compare):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())

@@ -45,3 +45,10 @@ void timer_clock_start(void)
     interrupt_register(IRQ_TIMER1, 3, timer_clock_irq);
     TIMER1->control = (index << 4) | 9;
 }
+
+void timer_clock_delay(unsigned ticks)
+{
+    controller.countdown = ticks;
+    while (controller.countdown) {
+    }
+}
