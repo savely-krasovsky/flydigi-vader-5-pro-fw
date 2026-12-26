@@ -23,8 +23,8 @@ extern LmpConnection *primary_sniff, *secondary_sniff;
 bool sniff_primary(LmpConnection *connection);
 bool sniff_allowed(LmpConnection *connection);
 SniffConnection *sniff_open(LmpConnection *connection);
-unsigned sniff_next(LmpConnection *connection);
-unsigned sniff_separation(LmpConnection *first, LmpConnection *second);
+uint16_t sniff_next(LmpConnection *connection);
+uint16_t sniff_separation(LmpConnection *first, LmpConnection *second);
 void sniff_request(LmpConnection *connection, unsigned interval, unsigned attempts,
                    unsigned timeout);
 void sniff_close(LmpConnection *connection, bool resume);

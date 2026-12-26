@@ -11,7 +11,6 @@
 #include "bluetooth/transport.h"
 #include "system/fault.h"
 #include "system/heap.h"
-#include <stdlib.h>
 #include <string.h>
 
 enum {
@@ -39,54 +38,14 @@ SniffConnection *sniff_open(LmpConnection *connection)
         }
         memset(connection->sniff, 0, sizeof *connection->sniff);
         connection->sniff->timer = slot_timer_allocate();
-        connection->link->mode_flags &= ~MODE_UNSNIFF_SENT;
+        volatile uint8_t *mode_flags = &connection->link->mode_flags;
+        *mode_flags &= ~MODE_UNSNIFF_SENT;
         if (primary_sniff)
             secondary_sniff = connection;
         else
             primary_sniff = connection;
     }
     return connection->sniff;
-}
-
-unsigned sniff_next(LmpConnection *connection)
-{
-    SniffConnection *sniff = connection->sniff;
-    if (!sniff) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    uint32_t clock, native;
-    radio_link_clocks(connection->link, &clock, &native);
-    if (sniff->timing & 2)
-        clock ^= 1u << 26;
-    int remaining = sniff->offset - (int)(clock % sniff->interval);
-    if (remaining < 0)
-        remaining += sniff->interval;
-    return (uint16_t)remaining;
-}
-
-unsigned sniff_separation(LmpConnection *first, LmpConnection *second)
-{
-    if (!first->sniff || !second->sniff) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    if (first->sniff->interval != second->sniff->interval)
-        return 0;
-    int a = sniff_next(first);
-    int b = sniff_next(second);
-    int interval = first->sniff->interval;
-    if (abs(a - b) > interval / 2) {
-        if (a <= b)
-            a += interval;
-        else
-            b += interval;
-    }
-    if (abs(a - b) > 35)
-        return 0;
-    return (uint16_t)(a + 64 - b);
 }
 
 void sniff_request(LmpConnection *connection, unsigned interval, unsigned attempts,
@@ -111,7 +70,9 @@ void sniff_request(LmpConnection *connection, unsigned interval, unsigned attemp
     sniff->offset = 0;
     sniff->attempts = attempts;
     sniff->timeout = timeout;
-    if (!sniff_primary(connection) && primary_sniff->sniff->interval == sniff->interval) {
+    /* The clock read may have changed which window is current. */
+    if (!sniff_primary(connection) &&
+        primary_sniff->sniff->interval == connection->sniff->interval) {
         unsigned delay = sniff_separation(primary_sniff, connection);
         if (delay)
             sniff->offset = (uint16_t)(sniff->offset + delay) % sniff->interval;
@@ -225,13 +186,16 @@ void sniff_peer_exit(LmpConnection *connection)
     SniffConnection *sniff = connection->sniff;
     if (!sniff)
         return;
-    if (connection->role) {
-        lmp_response(connection, literals.opcode_reason, 6, UNSNIFF_REQUEST);
-        sniff_close(connection, sniff->state & SNIFF_ACTIVE);
-        connection->mode = 0;
-        mode_change(0, connection->handle, 0);
-    } else {
+    if (!connection->role) {
         sniff->state |= SNIFF_STOPPING;
         lmp_response(connection, literals.unsniff_fields, 6, UNSNIFF_REQUEST);
+    } else {
+        lmp_response(connection, literals.opcode_reason, 6, UNSNIFF_REQUEST);
+        if (sniff->state & SNIFF_ACTIVE)
+            sniff_close(connection, true);
+        else
+            sniff_close(connection, false);
+        connection->mode = 0;
+        mode_change(0, connection->handle, 0);
     }
 }
