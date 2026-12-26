@@ -1,0 +1,98 @@
+"""Follow the processor through real tick and context-switch interrupts."""
+
+import random
+from collections import Counter
+
+from context import ELAPSED, JIFFIES, RATE, Contexts
+from diff_memory import MemoryPair
+from kernel import QUEUE, RUNNING, SCHEDULER, SCHEDULER_WINDOWS, TASKS, READY
+from machine import require
+from memory import STACKS
+
+
+def compare(elf, app):
+    rng = random.Random(0xF52)
+    counts = Counter()
+    visited = set()
+    for priorities, pages in (((0, 1), (3, 5)), ((0, 3, 3), (4, 6, 9)),
+                              ((0, 1, 7, 7, 7), (4, 7, 12, 10, 8))):
+        windows = (*SCHEDULER_WINDOWS, (JIFFIES, 4), (ELAPSED, 4), (STACKS, 204), (0x2D000, 0x3000))
+        pair = MemoryPair(elf, app, windows, Contexts)
+        for cpu in pair.both:
+            cpu.prepare(priorities, pages)
+            cpu.start()
+        pair.check("RTI into first task")
+        saved = {}
+        for i in range(24):
+            registers = [rng.getrandbits(32) for _ in range(16)]
+            rets = rng.randrange(0x1E000C0, 0x1E20000, 2)
+            status = rng.randrange(16)
+            for cpu in pair.both:
+                active = cpu.read(RUNNING, "I")[0]
+                saved[active] = registers, rets, status
+                for reg, value in enumerate(registers):
+                    cpu.cpu.set_reg(reg, value)
+                cpu.cpu.set_reg("rets", rets)
+                cpu.cpu.set_reg("psr", status)
+                selected = cpu.tick()
+                state = cpu.cpu.r, cpu.cpu.get_reg("rets"), cpu.cpu.get_reg("psr")
+                if selected in saved:
+                    require(state == saved[selected], "Interrupted registers changed")
+            pair.check("tick and task return")
+            require(pair.factory.cpu.r == pair.rebuilt.cpu.r, "Task register file")
+            require(pair.factory.cpu.get_reg("irq_entries") == pair.rebuilt.cpu.get_reg("irq_entries"),
+                    "IRQ count")
+        for rate in (24000000, 48000000, 96000000, 123456789):
+            for cpu in pair.both:
+                cpu.write(RATE, "I", rate)
+            pair.call("tick_stop", 0x1E2E878)
+            pair.call("tick_restart", 0x1E2E884)
+            pair.call("tick_start", 0x1E2EBD2)
+        cases, coverage = pair.results()
+        counts.update(cases)
+        visited.update(coverage)
+    return counts, visited
+
+
+def compare_blocking(elf, app):
+    # A suspended C call saves its own PC, locals, and stack depth. Compare
+    # the public task state and the result once the call really returns.
+    factory, rebuilt = Contexts(app=app), Contexts(elf=elf)
+    counts = Counter()
+    for machine in (factory, rebuilt):
+        machine.prepare((0, 1, 7))
+        machine.start()
+    _, low, high = factory.tasks
+
+    def run(name, pc, args, expected, result=None):
+        states = []
+        for machine in (factory, rebuilt):
+            task = machine.invoke(name, pc, *args) if pc else machine.tick()
+            require(task == expected, f"{name}: wrong task {task:#x}")
+            if result is not None:
+                require(machine.cpu.r[0] == result, f"{name}: wait result")
+            regions = [(QUEUE, 80), (SCHEDULER, 52), (READY, 268),
+                       (ELAPSED, 4), (JIFFIES, 4), (TASKS + 4, 88),
+                       (low + 4, 88), (high + 4, 88)]
+            states.append(([machine.cpu.peek(a, n) for a, n in regions],
+                           machine.cpu.get_reg("irq_entries"), machine.cpu.get_reg("icfg")))
+        require(states[0] == states[1], f"{name}: scheduler or queue divergence")
+        counts[name] += 1
+
+    run("semaphore_create", 0x2424, (QUEUE, 0), high)
+    for timeout in (1, 2, 3, 10, 31):
+        run("semaphore_wait", 0x2442, (QUEUE, timeout), low)
+        for _ in range(timeout - 1):
+            run("sleeping", None, (), low)
+        run("timed out", None, (), high, 11)
+    run("semaphore_wait", 0x2442, (QUEUE, 0), low)
+    run("semaphore_post", 0x1EF2, (QUEUE,), high, 0)
+    run("mutex_create", 0x21C2, (QUEUE,), high)
+    run("task_delay", 0x1908, (1,), low)
+    run("mutex_lock", 0x2080, (QUEUE, 0), low, 0)
+    run("delay expired", None, (), high)
+    run("mutex_lock", 0x2080, (QUEUE, 0), low)
+    require(factory.read(low + 60, "I") == (7,), "Priority was not inherited")
+    run("mutex_unlock", 0x2112, (QUEUE,), high, 0)
+    require(factory.read(low + 60, "I") == (1,), "Priority was not restored")
+    return counts, factory.coverage()

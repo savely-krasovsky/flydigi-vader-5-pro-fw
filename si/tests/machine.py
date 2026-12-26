@@ -191,7 +191,7 @@ class Machine:
         self.terminated = False
         return self.resume(start, budget)
 
-    def resume(self, start, budget):
+    def resume(self, start, budget, stops=()):
         c = self.cpu
         while c.pc != RETURN and not self.terminated:
             require(budget > 0, f"Execution budget exhausted at {c.pc:#x}")
@@ -212,6 +212,8 @@ class Machine:
             require(c.status == BREAK, f"{start:#x} stopped at {c.pc:#x}: {c.error}")
             if c.pc == RETURN:
                 break
+            if c.pc in stops:
+                return c.pc
             result = self.hooks[c.pc](*c.r[:4])
             if result is not None:
                 c.set_reg(0, result)
