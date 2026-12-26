@@ -41,7 +41,9 @@ MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc bluet
            bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/scan_retry bluetooth/scan_stop \
            bluetooth/slots bluetooth/tws_call bluetooth/tws_keys bluetooth/tws_sbc \
            driver/spi_route driver/wake_source lighting/animation profile/mapping storage/update_events \
-           storage/vm_write system/task_config system/timer_cancel usb/controller
+           storage/vm_write system/ram_port system/task_config system/timer_cancel usb/controller
+# Use the BR23 SDK register allocator across the RAM bus and its IRQ gates.
+$(OUT)/system/ram_port.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)

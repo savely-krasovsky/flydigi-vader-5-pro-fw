@@ -567,6 +567,15 @@ second pass places them, including the SPI0 constant pool, in the code
 area below `0x28de`. The [flash tests](tests/flash.py) trace
 every instruction while SFC is off and reject fetches outside internal RAM.
 
+The [RAM port](system/ram_port.c) keeps the P33 register operations and
+the two interrupt gates in one translation unit. It uses the BR23 SDK's
+interprocedural register allocation option (`-enable-ipra`) so the bus can
+keep its operands in registers across the mask calls. The two section
+attributes keep both gates independently reachable in internal RAM.
+A compiler fence at mask acquisition and release orders ordinary memory
+accesses. It emits no instructions. The timer uses the same
+[select and release sequence](driver/p33_bus.h) for multi-byte transfers.
+
 `match` checks each placed function and data section against the application.
 The address, length and every byte must agree. Function lengths come from
 the linked symbol table, excluding any space between bodies. The target fails if an
@@ -912,10 +921,11 @@ The tests follow paging in both roles, clock wrap, alarms, extended results,
 and [test-mode loopback](bluetooth/radio_test_rx.c) on both DMA banks.
 
 The vendor search timeout clears its global request pointer before computing
-the address for event `0xef`. Each image consequently reports six bytes of
-its own RAM code at `0x5c`. The current P33 implementations differ there.
-The test verifies the source of the address independently in each image.
-That interrupt and its event are excluded from equality and coverage totals.
+the address for event `0xef`. The resulting six bytes at `0x5c` come from the
+start of `p33_and` in RAM. The layout link reproduces them from C. The IRQ
+test compares the entire event, including that address. A different link
+layout can still change the packet. The search path retains the vendor
+behavior.
 
 [Link control](bluetooth/link_control.c) distinguishes an existing link
 from a peer that needs paging for a name request. The tests enter through
