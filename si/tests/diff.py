@@ -105,6 +105,7 @@ import diff_timers
 import diff_user_config
 import diff_user_task
 import diff_scsi
+import diff_sdp
 import diff_setup
 import diff_usb
 import diff_usb_events
@@ -175,7 +176,8 @@ def run(elf, application, *, sdk=False):
                     diff_buffer.compare, diff_buffer.compare_bulk, diff_buffer.compare_packets,
                     diff_bluetooth.compare_format,
                     diff_baseband.compare, diff_baseband.compare_lmp, diff_hci.compare,
-                    diff_channels.compare, diff_switch_report.compare, diff_switch_report.compare_mcu, diff_switch_report.compare_requests, diff_subcommand.compare,
+                    diff_channels.compare, diff_sdp.compare,
+                    diff_switch_report.compare, diff_switch_report.compare_mcu, diff_switch_report.compare_requests, diff_subcommand.compare,
                     diff_bt_main.compare,
                     diff_att.compare, diff_host.compare, diff_host_init.compare, diff_host_init.compare_restart,
                     diff_workers.compare, diff_hci.compare_transport, diff_bluetooth.compare_bytes,

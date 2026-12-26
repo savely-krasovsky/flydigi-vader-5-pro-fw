@@ -1,0 +1,116 @@
+"""Reassemble the five SDP query variants for both Bluetooth HID modes."""
+
+from struct import pack, unpack_from
+
+from board import Board, CONTROLLER
+from diff_hid import report_widths
+from diff_kernel import KernelPair
+from machine import require
+
+ALL, PNP, HID = 1, 0x12, 0x2411
+ATTRIBUTE, SEARCH = 5, 7
+
+
+def decode(data, offset=0):
+    """Read one SDP data element, respecting each enclosing sequence length."""
+    tag = data[offset]
+    offset += 1
+    kind, size = divmod(tag, 8)
+    if size <= 4:
+        length = 1 << size
+    else:
+        width = 1 << (size-5)
+        length = int.from_bytes(data[offset:offset+width], "big")
+        offset += width
+    end = offset + length
+    require(end <= len(data), "SDP element exceeds record")
+    if kind == 6:
+        children = []
+        while offset < end:
+            item, offset = decode(data, offset)
+            children.append(item)
+        require(offset == end, "SDP child exceeds sequence")
+        return children, end
+    if kind == 4:
+        return data[offset:end], end
+    require(kind in (1, 3, 5), "Unexpected SDP type")
+    return int.from_bytes(data[offset:end], "big"), end
+
+
+def attributes(items):
+    return dict(zip(items[::2], items[1::2], strict=True))
+
+
+def check_records(mode, data):
+    records, end = decode(data)
+    require(end == len(data) and len(records) == 2, "HID and PnP records")
+    hid, pnp = map(attributes, records)
+    require(hid[0] == 0x10000 and hid[1] == [0x1124] and pnp[1] == [0x1200], "Service classes")
+    require(hid[4] == [[0x100, 17], [17]] and hid[13] == [[[0x100, 19], [17]]], "HID channels")
+    (kind, descriptor), = hid[0x206]
+    require(kind == 0x22, "HID report descriptor")
+    if mode == 18:
+        identity = 0x057E, 0x2009
+        expected = {("in", 0x21): 384, ("in", 0x30): 384, ("in", 0x3f): 88}
+        expected.update({("in", i): 361*8 for i in (0x31, 0x32, 0x33)})
+        expected.update({("out", i): 384 for i in (1, 0x10, 0x11, 0x12)})
+    else:
+        identity = 0x045E, 0x02E0
+        expected = {("in", 1): 120, ("in", 2): 8, ("out", 3): 64, ("in", 4): 8}
+    require((pnp[0x201], pnp[0x202]) == identity, "PnP identity")
+    require(report_widths(descriptor) == expected, "Wireless HID report widths")
+    return records
+
+
+def compare(elf, app):
+    pair = KernelPair(elf, app, ((CONTROLLER, 5924),), Board)
+
+    def query(mode, service, response):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+88, "B", 0x33)
+            cpu.write(CONTROLLER+92, "BxB", mode, 0)
+            cpu.write(CONTROLLER+180, "H", 0x1234)
+            cpu.write(CONTROLLER+452, "I", 0)
+        result = bytearray()
+        for index in range(12):
+            transaction = pack(">H", 0xcafe + index)
+            for cpu in pair.both:
+                cpu.store(CONTROLLER+196, transaction)
+            # A single Switch HID search has a one-octet tail. Stop
+            # before that copy and check the six complete responses.
+            if (mode, service, response, index) == (18, HID, SEARCH, 6):
+                return bytes(result)
+            pair.call("sdp_attributes", 0x1E10914, service, response)
+            require(pair.factory.events == pair.rebuilt.events, "SDP fragment")
+            (kind, protocol, packet), = pair.factory.events
+            require((kind, protocol) == ("hci", 2), "Expected HCI ACL packet")
+            require(unpack_from("<4H", packet) == (0x2033, len(packet)-4, len(packet)-8, 0x1234),
+                    "SDP ACL and L2CAP sizes")
+            require(packet[8] == response and packet[9:11] == transaction, "SDP transaction")
+            params, count = unpack_from(">HH", packet, 11)
+            require(params == len(packet)-13 and 0 < count <= 64, "SDP parameter length")
+            result.extend(packet[15:15+count])
+            state = packet[15+count:]
+            require(pair.factory.read(CONTROLLER+452, "I") == (index+1,), "ACL credits")
+            if state == b"\0":
+                require(pair.factory.read(CONTROLLER+94, "B") == (255,), "Final response")
+                break
+            require(count == 64 and state == pack(">BH", 2, len(result)), "SDP continuation")
+        else:
+            raise AssertionError("SDP did not complete")
+        return bytes(result)
+
+    for mode in (18, 19):
+        data = query(mode, ALL, SEARCH)
+        records = check_records(mode, data)
+        complete = data
+        for service, expected in zip((HID, PNP), records, strict=True):
+            for response in (ATTRIBUTE, SEARCH):
+                data = query(mode, service, response)
+                if (mode, service, response) == (18, HID, SEARCH):
+                    require(data == b"\x36\x01\x7e" + complete[3:384], "Switch search prefix")
+                    continue
+                record, end = decode(data)
+                require(end == len(data) and record == ([expected] if response == SEARCH else expected),
+                        "Single service differs from combined response")
+    return pair.results()
