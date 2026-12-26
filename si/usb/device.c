@@ -4,6 +4,14 @@
 #include "usb/controller.h"
 #include "system/interrupt.h"
 
+void usb_disable(void)
+{
+    USB_CONTROL = 0;
+    USB_CONTROL1 = 0;
+    USB_IO = 0;
+    USB_IO1 = 0;
+}
+
 void usb_set_address(unsigned address)
 {
     critical_enter();
