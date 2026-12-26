@@ -5,6 +5,7 @@
 #include "bluetooth/activity.h"
 #include "bluetooth/channels.h"
 #include "bluetooth/smp.h"
+#include "bluetooth/services.h"
 #include "bluetooth/transport.h"
 #include "bluetooth/packet_pool.h"
 #include "driver/adc.h"
@@ -70,7 +71,7 @@ typedef struct {
     uint8_t connection_handle;
     uint8_t signal_id, control_state, interrupt_state;
     uint8_t mode;
-    uint8_t before_request[2], peer_address_type, usb_suspended;
+    uint8_t request_id, sdp_phase, peer_address_type, usb_suspended;
     uint8_t mode_request;
     uint8_t before_peer_state, peer_state, channel_service, incoming_link;
     uint8_t retry_phase, control_ready, retry_action, retry_delay, outstanding, indicator_period;
@@ -97,7 +98,7 @@ typedef struct {
     Channels channels;
     uint8_t before_le[4];
     uint16_t le_handle;
-    uint8_t before_att[8];
+    SdpTransfer sdp;
     uint16_t att_channel;
     uint8_t before_retry[12];
     uint16_t retry_ticks;
@@ -162,9 +163,9 @@ typedef struct {
     uint8_t before_hid[3];
     uint8_t hid_ready;
     uint32_t acl_completed, acl_sent;
-    uint8_t before_host_pending[4], host_pending, before_host_enabled[3], host_enabled,
-        before_subscribed[3], le_subscribed, before_wireless_ready[19], wireless_ready,
-        before_wired[7];
+    const uint8_t *sdp_record;
+    uint8_t host_pending, before_host_enabled[3], host_enabled, before_subscribed[3], le_subscribed,
+        before_wireless_ready[19], wireless_ready, before_wired[7];
     uint8_t wired_requested;
     uint8_t before_pending[3];
     uint32_t pending_mode;
@@ -442,6 +443,9 @@ _Static_assert(offsetof(Controller, link_key) == 772 && offsetof(Controller, pee
 _Static_assert(offsetof(Controller, stick_index) == 16 && offsetof(Controller, stick_bytes) == 17 &&
                    offsetof(Controller, axis_history) == 1152,
                "local stick filter");
+_Static_assert(offsetof(Controller, request_id) == 93 && offsetof(Controller, sdp_phase) == 94 &&
+                   offsetof(Controller, sdp) == 196 && offsetof(Controller, sdp_record) == 456,
+               "SDP session");
 _Static_assert(offsetof(Controller, signal_id) == 89 && offsetof(Controller, channels) == 176 &&
                    offsetof(Controller, hid_ready) == 444 &&
                    offsetof(Controller, acl_completed) == 448 &&

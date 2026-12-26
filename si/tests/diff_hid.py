@@ -121,7 +121,7 @@ def compare(elf, app):
 
 
 def report_widths(data):
-    """Count the payload bits that a USB host allocates to each report."""
+    """Count the payload bits that a HID host allocates to each report."""
     widths = {}
     report = size = count = 0
     offset = 0
@@ -135,7 +135,7 @@ def report_widths(data):
             report = value
         elif item == 0x75:
             size = value
-        elif item == 0x95:
+        elif item in (0x95, 0x96):
             count = value
         elif item in (0x81, 0x91):
             key = ("in" if item == 0x81 else "out", report)
