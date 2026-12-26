@@ -51,7 +51,7 @@ typedef struct {
     uint8_t motors[MOTOR_COUNT];
     uint8_t reserved;
     uint8_t wireless_selected;
-    uint8_t before_name[2], name_size;
+    uint8_t connect_enabled, before_name, name_size;
     uint8_t adc_slot, weak_level;
     uint8_t charger_control1, charger_control2, charger_wakeup;
     uint8_t input_state;
@@ -140,7 +140,8 @@ typedef struct {
     uint8_t before_hid[3];
     uint8_t hid_ready;
     uint32_t acl_completed, acl_sent;
-    uint8_t before_host_enabled[8], host_enabled, before_wired[31];
+    uint8_t before_host_pending[4], host_pending, before_host_enabled[3], host_enabled,
+        before_wired[31];
     uint8_t wired_requested;
     uint8_t before_pending[3];
     uint32_t pending_mode;
@@ -409,6 +410,10 @@ _Static_assert(
         offsetof(Controller, retry_ticks) == 218 && offsetof(Controller, stopping) == 352 &&
         offsetof(Controller, suspend_ticks) == 356,
     "user task");
+_Static_assert(offsetof(Controller, connect_enabled) == 62 &&
+                   offsetof(Controller, incoming_link) == 101 &&
+                   offsetof(Controller, host_pending) == 460,
+               "host setup");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,
