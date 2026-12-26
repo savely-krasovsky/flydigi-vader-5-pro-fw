@@ -69,3 +69,42 @@ def compare(elf, app):
         pair.call("usb_suspend", 0x1E0203E)
         pair.call("usb_resume", 0x1E02006)
     return pair.results()
+
+
+def compare_control(elf, app):
+    from itertools import product
+    from diff_endpoint import BUFFER, COUNT, DATA, STATE, TX, Endpoint
+
+    pair = UsbPair(elf, app, ((WORK+584, 4), (CONTROLLER+384, 4), (STATE, 128),
+                              (BUFFER, 64), (DATA, 512)), Endpoint)
+    for workspace in (0, WORK):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER + 412, "I", workspace)
+        for index in (*range(7), 0xffffffff):
+            for name, pc in (("usb_register_setup", 0x1E0038C), ("usb_register_reset", 0x1E003B2)):
+                pair.call(name, pc, index, pc + index % 8 * 2, result=True)
+    for cpu in pair.both:
+        cpu.store(DATA, bytes(range(256)) * 2)
+        cpu.write(STATE, "I", BUFFER)
+        cpu.write(DEVICE+4, "I", WORK)
+    sizes = (0, 1, 63, 64, 65, 128, 203, 512)
+    for present, source, requested, length in product((0, STATE), (DATA, WORK), (*sizes, 65535, 65537), sizes):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+384, "I", present)
+            cpu.store(WORK, bytes([0x5a]) * 512)
+            cpu.usb[0, TX] = 2
+        pair.call("usb_stage", 0x1E00460, DEVICE, requested, source, length, result=True)
+        pair.call("usb_control_tx", 0x1E020B8, DEVICE)
+        total = min(requested & 65535, length)
+        left, = pair.factory.read(DEVICE+2, "H")
+        require(left == total, "EP0 busy")
+        for offset in range(0, total+64, 64):
+            for cpu in pair.both:
+                cpu.usb[0, TX] = 0
+            pair.call("usb_control_tx", 0x1E020B8, DEVICE)
+            if present and offset < total:
+                require(pair.factory.regs[COUNT] == min(64, total-offset), "EP0 DMA length")
+            if not pair.factory.read(DEVICE+1, "B")[0]:
+                break
+        require(not pair.factory.read(DEVICE+1, "B")[0], "EP0 transfer did not finish")
+    return pair.results()
