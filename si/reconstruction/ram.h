@@ -33,7 +33,7 @@
  * Gaps reserve their existing addresses. Recovered code never indexes a gap.
  * Only the prefix through the last field used here is described. */
 typedef struct {
-    uint8_t before_animation[9];
+    uint8_t before_port[2], usb_port, before_animation[6];
     uint8_t bank, next_bank;
     uint8_t before_triggers;
     uint8_t lt, rt;
@@ -67,7 +67,7 @@ typedef struct {
     uint8_t before_peer_state, peer_state, before_period[7], indicator_period;
     uint8_t before_usb_phase[12], usb_phase, before_rumble_level[9];
     uint8_t rumble_level;
-    uint8_t before_tick[3];
+    uint8_t mapping_mode, before_tick[2];
     uint16_t animation_tick;
     uint8_t before_motion[4];
     MotionReading motion;
@@ -92,7 +92,8 @@ typedef struct {
      * each slot and calls the corresponding function directly. */
     FrameResult (*report)(void);
     void (*receive)(const Frame *, unsigned);
-    uint8_t before_reply[8];
+    void (*validate)(const Mapping *);
+    int (*random_bytes)(uint8_t *, uint8_t);
     void (*stage)(const void *, unsigned);
     uint8_t bank_pending;
     uint8_t before_model[3];
@@ -161,7 +162,8 @@ typedef struct {
     StickCalibration sticks;
     uint8_t serial[SERIAL_SIZE];
     SwitchColors colors;
-    uint8_t before_product[32];
+    uint8_t before_override[16];
+    uint8_t mapping_override[16];
     ProductInfo product;
     const ChargerConfig *charger;
     uint8_t charger_online, charger_ready;
@@ -382,6 +384,11 @@ _Static_assert(
 _Static_assert(offsetof(Controller, hold_ticks) == 1088 && offsetof(Controller, chords) == 1248 &&
                    offsetof(Controller, mapping) == 2988 && offsetof(Controller, tracks) == 3636,
                "mapping cache");
+_Static_assert(offsetof(Controller, usb_port) == 2 && offsetof(Controller, mapping_mode) == 131 &&
+                   offsetof(Controller, validate) == 268 &&
+                   offsetof(Controller, random_bytes) == 272 &&
+                   offsetof(Controller, mapping_override) == 724,
+               "dongle hooks");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,

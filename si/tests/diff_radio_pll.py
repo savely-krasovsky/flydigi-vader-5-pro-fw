@@ -16,7 +16,7 @@ PORTS = (*range(MODEM, MODEM+44, 4), *range(ANALOG, ANALOG+124, 4), BASE,
          0x1CFC40, 0x1CFC50, 0x1CFC78, 0x1CFC7C, 0x1E5008, *range(0x1CFD80, 0x1CFDA0, 4))
 
 
-class RadioPort(Records, Storage):
+class RadioHardware:
     def __init__(self, **options):
         super().__init__(**options)
         self.regs.update(dict.fromkeys(PORTS, 0))
@@ -51,6 +51,10 @@ class RadioPort(Records, Storage):
             value = self.regs[address]
         self.accesses.append((address, write, value))
         return value
+
+
+class RadioPort(RadioHardware, Records, Storage):
+    pass
 
 
 class RadioPair(StoragePair):
