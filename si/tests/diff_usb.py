@@ -31,14 +31,14 @@ class UsbCallbacks(UsbPair):
         0x1E0033E: "hid_receive", 0x1E003D2: "hid_configure", 0x1E00B18: "mass_configure",
         0x1E004EE: "hid_setup", 0x1E00788: "hid_reset", 0x1E007A2: "hid_aux_setup",
         0x1E00A12: "hid_set_report", 0x1E00D74: "mass_setup", 0x1E00E14: "mass_reset",
-        0x1E00E20: "mass_receive",
+        0x1E00E20: "mass_receive", 0x1E01D6A: "usb_standard",
     }
 
     def snapshot(self, cpu, start, size):
         data = cpu.load(start, size)
         if cpu is self.factory:
             return data
-        for address in (DEVICE+16, CONTROLLER+920+16, *range(WORK+544, WORK+584, 4),
+        for address in (DEVICE+12, DEVICE+16, CONTROLLER+932, CONTROLLER+936, *range(WORK+544, WORK+584, 4),
                         *range(CONTROLLER+840, CONTROLLER+900, 4)):
             offset = address - start
             if 0 <= offset <= size - 4:

@@ -44,7 +44,7 @@ struct UsbDevice {
     uint16_t remaining;
     uint8_t *buffer, *cursor;
     UsbHandler setup, receive;
-    uint8_t state, send_zero, device_class, flags;
+    uint8_t state, send_zero, flags, reserved;
 };
 
 typedef struct {
@@ -56,7 +56,9 @@ typedef struct {
 } UsbWorkspace;
 
 _Static_assert(sizeof(UsbRequest) == 8 && offsetof(UsbRequest, length) == 6, "setup request");
-_Static_assert(sizeof(UsbDevice) == 24 && offsetof(UsbDevice, state) == 20, "EP0 state");
+_Static_assert(sizeof(UsbDevice) == 24 && offsetof(UsbDevice, state) == 20 &&
+                   offsetof(UsbDevice, flags) == 22,
+               "EP0 state");
 _Static_assert(sizeof(UsbWorkspace) == 584 && offsetof(UsbWorkspace, device) == 512 &&
                    offsetof(UsbWorkspace, request) == 536 && offsetof(UsbWorkspace, reset) == 564,
                "USB workspace");

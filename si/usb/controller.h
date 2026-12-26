@@ -8,7 +8,11 @@
 enum {
     USB_FADDR = 0,
     USB_POWER = 1,
+    USB_INTRTX = 2,
+    USB_INTRRX = 4,
     USB_INTRUSB = 6,
+    USB_INTRTXE = 7,
+    USB_INTRRXE = 9,
     USB_INTRUSBE = 11,
     USB_INDEX = 14,
     USB_CSR0 = 17,
