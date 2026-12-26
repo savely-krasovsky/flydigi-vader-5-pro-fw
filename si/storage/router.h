@@ -5,6 +5,7 @@
 
 typedef uint16_t RecordKey;
 enum {
+    RECORD_USB_MIC_GAIN = 6,
     RECORD_MODEL = 21,
     RECORD_RADIO_TRIM = 93,
     RECORD_BT_NAME = 101,
@@ -15,6 +16,10 @@ enum {
     RECORD_SETTINGS = 123,
     RECORD_SWITCH_COLORS = 125,
     RECORD_FILE_FIRST = 512,
+    RECORD_RF_POWER = 601,
+    RECORD_TWS_CODE = 602,
+    RECORD_AEC = 604,
+    RECORD_LRC = 607,
     RECORD_FILE_LAST = 700
 };
 

@@ -24,6 +24,7 @@ SECTIONS
     .data.sniff_window 0x2990 : { *(.data.sniff_window) }
     .data.board 0x299c : { *(.data.board) }
     .data.events 0x29e0 : { *(.data.events) }
+    .data.bluetooth_settings 0x2a04 : { *(.data.bluetooth_settings) }
     .data.patterns 0x2db9 : { *(.data.patterns) }
     .data.radio_config 0x493c : { *(.data.radio_config) }
     .data.controller_workers 0x4d40 : { *(.data.controller_workers) }
