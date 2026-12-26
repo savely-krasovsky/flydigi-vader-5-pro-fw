@@ -1,6 +1,7 @@
 """Invoke the scheduler's low-power callbacks through its registered client."""
 
 from context import Contexts
+from memory import BASE
 from machine import require
 
 POWER = 0x11520
@@ -77,5 +78,7 @@ class Peripherals(LowPower):
         self.io = []
 
     def mmio(self, address, width, write, value):
-        self.io.append((address, width, write, value))
+        # Cross-page stack accesses are routed through this callback too.
+        if not BASE <= address < BASE + 0x30000:
+            self.io.append((address, width, write, value))
         return super().mmio(address, width, write, value)
