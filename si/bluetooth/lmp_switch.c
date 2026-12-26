@@ -1,0 +1,79 @@
+#include "bluetooth/lmp_switch.h"
+#include "bluetooth/classic_clock.h"
+#include "bluetooth/lmp_release.h"
+#include "bluetooth/radio_switch.h"
+#include "bluetooth/slot_timer.h"
+
+enum {
+    SWITCH_PENDING = 1 << 5,
+    CLOCK_WRAP = 1 << 27,
+    CLOCK_LIMIT = 0x41eb000,
+    PREPARE_SLOTS = 2,
+    MINIMUM_DELAY = 7,
+};
+
+void lmp_switch_prepare(void *context)
+{
+    LmpConnection *connection = context;
+    interrupt_lock();
+    RoleSwitch *change = connection->role_switch;
+    if (change->timeout != UINT8_MAX) {
+        slot_timer_release(change->timeout);
+        change->timeout = UINT8_MAX;
+    }
+    activity_run_for(&connection->link->activity, 128);
+    interrupt_unlock();
+}
+
+/* The switching instant is expressed in the old master's slot clock.
+ * A slave changes one slot later, a master starts scanning two earlier. */
+void lmp_switch_schedule(void *context)
+{
+    LmpConnection *connection = context;
+    RoleSwitch *change = connection->role_switch;
+    change->changed = 0;
+    change->timeout = slot_timer_allocate();
+    uint32_t delay;
+    if (connection->role) {
+        uint32_t now = radio_link_clock(connection->link);
+        uint32_t instant = change->instant;
+        if (instant > now)
+            delay = instant - now + 1;
+        else if (now - instant > CLOCK_LIMIT)
+            delay = CLOCK_WRAP - now + instant + 1;
+        else
+            delay = 3;
+    } else {
+        uint32_t now = radio_native_clock();
+        uint32_t instant = change->instant - PREPARE_SLOTS;
+        if (instant > now)
+            delay = instant - now;
+        else if (now - instant > CLOCK_LIMIT)
+            delay = CLOCK_WRAP - (now - instant);
+        else
+            delay = PREPARE_SLOTS;
+    }
+    connection->state |= SWITCH_PENDING;
+    if (delay < MINIMUM_DELAY) {
+        lmp_switch_prepare(connection);
+        slot_timer_set(change->timer, lmp_switch_begin, connection, delay);
+    } else {
+        slot_timer_set(change->timer, lmp_switch_begin, connection, delay);
+        slot_timer_set(change->timeout, lmp_switch_prepare, connection, delay - PREPARE_SLOTS);
+    }
+}
+
+void lmp_switch_begin(void *context)
+{
+    LmpConnection *connection = context;
+    interrupt_lock();
+    slot_timer_release(connection->role_switch->timer);
+    connection->role_switch->timer = UINT8_MAX;
+    interrupt_unlock();
+    RoleSwitch *change = connection->role_switch;
+    change->context = connection;
+    if (connection->role)
+        radio_role_page(connection->link, change->offset);
+    else
+        radio_role_scan(connection->link, change->offset);
+}
