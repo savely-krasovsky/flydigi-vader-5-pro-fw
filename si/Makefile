@@ -57,7 +57,7 @@ MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc bluet
 # Inline the repeated voice port and DMA register setup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 # Unroll the fixed register sequences in the board I/O drivers.
-$(OUT)/driver/buttons.o $(OUT)/driver/power_io.o: OPT := -O2
+$(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/rtc_gpio.o: OPT := -O2
 $(LTO): CFLAGS += -flto
 $(OUT)/driver/board_io.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
