@@ -40,6 +40,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    bluetooth/slots.o bluetooth/search.o bluetooth/sniff_window.o \
                    system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
                    storage/user_config.o storage/vfs.o storage/sd_path.o storage/sdfile.o \
+                   storage/update_flash.o \
                    system/list.o system/queue.o \
                    system/scheduler.o system/idle.o system/mailbox.o \
                    system/mutex.o system/task.o system/stack_frame.o \

@@ -14,6 +14,9 @@
 
 PowerState power;
 
+/* The two watchdog entry points share a short branch in flash. */
+#pragma code_seg(".text.power.watchdog")
+
 void watchdog_command(uint8_t mask)
 {
     p33_or(P3_WDT_CON, mask);
@@ -23,6 +26,8 @@ void watchdog_feed(void)
 {
     watchdog_command(1u << 6);
 }
+
+#pragma code_seg()
 
 void watchdog_set(uint8_t value)
 {

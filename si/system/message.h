@@ -27,6 +27,17 @@ typedef union {
 
 _Static_assert(sizeof(Message) == 52 && offsetof(Message, arguments) == 4, "task message");
 
+/* The SDK application and update tasks use a 32-word receive buffer.
+ * Only the message prefix is interpreted by the dispatcher. */
+typedef union {
+    uint32_t words[32];
+    Message message;
+} TaskInbox;
+
+_Static_assert(sizeof(TaskInbox) == 128 && offsetof(TaskInbox, message) == 0 &&
+                   offsetof(TaskInbox, words) == 0,
+               "SDK task inbox");
+
 /* User messages here carry up to eight machine words. */
 MessageResult task_post_user(const char *name, int count, ...);
 MessageResult task_post(const char *name, uint32_t type, unsigned count, const uint32_t *args);

@@ -21,16 +21,22 @@ static unsigned round_sector(unsigned length)
     return (length + UPDATE_SECTOR - 1) & -UPDATE_SECTOR;
 }
 
-static int write_chunk(Update *session)
+/* The worker uses one active session. Reload it after callbacks and
+ * flash operations before updating its progress or signalling the caller. */
+static int write_chunk(void)
 {
+    Update *session = controller.update;
     if (!session)
         return -1;
     int error = 0;
     if (!session->written) {
+        uint16_t chip = boot_info.chip_id;
         SdEntry first;
         memcpy(&first, session->buffer, sizeof first);
-        update_transform(boot_info.chip_id, &first, 0);
-        if (update_header_crc(&first.data_crc) != first.header_crc) {
+        update_transform(chip, &first, 0);
+        uint16_t crc = update_header_crc(&first.data_crc);
+        session = controller.update;
+        if (crc != first.header_crc) {
             /* A bad first chunk releases the semaphore here and again
              * on the common acknowledgement path. */
             semaphore_post(&session->ready);
@@ -43,107 +49,112 @@ static int write_chunk(Update *session)
             uint32_t limit = session->base + session->size;
             uint32_t start = session->erased_until;
             unsigned size = round_sector(session->chunk_size);
-            if (start + size > limit)
-                size = limit - start;
-            else
-                size += round_sector(start) - start;
+            unsigned gap = round_sector(start) - start;
+            size = start + size > limit ? limit - start : size + gap;
             update_erase(start, size);
-            session->erased_until += size;
+            controller.update->erased_until += size;
         }
-        flash_write_at(session->buffer, session->chunk_size, address);
-        session->written += session->chunk_size;
+        flash_write_at(controller.update->buffer, controller.update->chunk_size, address);
+        controller.update->written += controller.update->chunk_size;
     }
-    semaphore_post(&session->ready);
-    if (session->accepted)
-        session->accepted(error);
+    semaphore_post(&controller.update->ready);
+    if (controller.update->accepted)
+        controller.update->accepted(error);
     return error;
 }
 
-static int verify(Update *session)
+static int verify(void)
 {
-    unsigned remaining = session->length;
-    if (session->begin_check)
-        session->begin_check();
+    unsigned remaining = controller.update->length;
+    if (controller.update->begin_check)
+        controller.update->begin_check();
     uint16_t crc = 0;
-    uint32_t address = session->base;
-    unsigned reads = 0;
-    while (remaining && session->compute) {
-        watchdog_feed();
-        unsigned length = session->capacity;
-        if (length > remaining)
-            length = remaining;
-        update_read(session->buffer, address, length);
-        crc = session->compute(crc, session->buffer, length);
-        if (++reads == 6) {
-            task_delay(1);
-            reads = 0;
+    uint8_t *buffer = controller.update->buffer;
+    uint32_t address = controller.update->base;
+    uint8_t reads = 0;
+    if (controller.update->compute) {
+        while (remaining) {
+            watchdog_feed();
+            uint16_t length = controller.update->capacity;
+            if (remaining < length)
+                length = remaining;
+            update_read(buffer, address, length);
+            crc = controller.update->compute(crc, buffer, length);
+            /* Yield after every six reads, including a short final read. */
+            if (reads++ >= 5) {
+                task_delay(1);
+                reads = 0;
+            }
+            remaining -= length;
+            address += length;
         }
-        remaining -= length;
-        address += length;
     }
-    int match = crc == session->expected_crc;
-    if (session->verified)
-        session->verified(match);
+    int match = crc == controller.update->expected_crc;
+    if (controller.update->verified)
+        controller.update->verified(match);
     return !match;
 }
 
-static int commit_image(Update *session)
+static int commit_image(void)
 {
-    ImageHeader *active = (ImageHeader *)session->buffer;
+    ImageHeader *active = (ImageHeader *)controller.update->buffer;
     update_read(active, update_base() - sizeof *active, sizeof *active);
     update_transform(UINT16_MAX, active, 0);
-    if (update_header_crc(&active->reserved) != active->header_crc)
+    uint16_t crc = update_header_crc(&active->reserved);
+    if (active->header_crc != crc)
         return -1;
 
-    ImageHeader *target = active + 1;
+    ImageHeader *target = (ImageHeader *)controller.update->buffer + 1;
     target->sequence = active->sequence + 1;
-    target->image_crc = session->expected_crc;
-    target->length = session->length;
+    target->image_crc = controller.update->expected_crc;
+    target->length = controller.update->length;
     target->header_crc = update_header_crc(&target->reserved);
     update_transform(UINT16_MAX, target, 0);
-    flash_write(target, session->base - sizeof *target, sizeof *target);
+    flash_write(target, controller.update->base - sizeof *target, sizeof *target);
 
-    SdEntry *directory = (SdEntry *)session->buffer;
-    update_read(directory, session->base + sizeof(SdEntry), UPDATE_BUFFER);
-    for (unsigned i = 0;; i++) {
-        SdEntry *entry = directory + i;
-        update_transform(boot_info.chip_id, entry, (i + 1) * sizeof *entry);
+    uint16_t chip = boot_info.chip_id;
+    SdEntry *entry = (SdEntry *)controller.update->buffer;
+    update_read(entry, controller.update->base + sizeof *entry, UPDATE_BUFFER);
+    for (unsigned offset = sizeof *entry;; offset += sizeof *entry) {
+        update_transform(chip, entry, offset);
         if (update_validate(entry))
             break;
         if ((entry->flags & 16) && !(entry->alignment & 3))
             update_erase(entry->start, entry->size);
         if (entry->last)
             break;
+        entry++;
     }
     return 0;
 }
 
 void update_task(void)
 {
-    Message message;
+    TaskInbox inbox;
     int completion = 0;
     for (;;) {
-        if (task_wait(&message) != MESSAGE_RECEIVED)
+        if (task_wait(&inbox.message) != MESSAGE_RECEIVED)
             continue;
-        Update *session = controller.update;
-        switch (message.type) {
+        switch (inbox.message.type) {
             case UPDATE_WRITE:
-                if (write_chunk(session))
+                if (write_chunk())
                     goto done;
                 break;
-            case UPDATE_START:
-                update_round(session->length);
-                session->erased_until = session->base - sizeof(ImageHeader);
-                semaphore_post(&session->ready);
+            case UPDATE_START: {
+                uint32_t base = controller.update->base;
+                update_round(controller.update->length);
+                controller.update->erased_until = base - sizeof(ImageHeader);
+                semaphore_post(&controller.update->ready);
                 break;
+            }
             case UPDATE_VERIFY:
-                if (verify(session))
+                if (verify())
                     goto done;
                 break;
             case UPDATE_COMMIT: {
-                int result = commit_image(session);
-                if (session->complete)
-                    completion = session->complete(result);
+                int result = commit_image();
+                if (controller.update->complete)
+                    completion = controller.update->complete(result);
                 if (result || completion)
                     goto done;
                 break;
