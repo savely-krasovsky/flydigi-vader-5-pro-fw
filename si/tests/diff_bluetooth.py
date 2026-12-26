@@ -145,3 +145,26 @@ def compare_bytes(elf, app):
         for offset in (512, 0, 1):
             pair.call("bt_reverse", 0x1E0EA52, DATA, DATA+offset, n)
     return pair.results()
+
+
+def compare_curve(elf, app):
+    from diff_discovery import DiscoveryPort, RANDOM
+    from machine import require
+
+    # Loop the public value back on each CPU independently. No fixture
+    # contains a key, and neither CPU supplies input to the other.
+    key, secret = DATA, DATA + 64
+    pair = KernelPair(elf, app, ((DATA-8, 104),), model=DiscoveryPort)
+    for cpu in pair.both:
+        cpu.regs[RANDOM] = 0x55
+        cpu.store(DATA-8, bytes([0xCD])*104)
+    pair.call("ssp_public_key", 0x1E2DDF0, key, budget=20000000)
+    for cpu in pair.both:
+        require(not cpu.accesses, "Unexpected register access during public key generation")
+    ok = pair.call("ssp_shared_secret", 0x1E2DD4E, key, secret, result=True, budget=20000000)
+    require(ok == 1, "SSP key agreement")
+    for cpu in pair.both:
+        require(cpu.accesses == [(RANDOM, False, 0x55)]*24, "SSP entropy requests")
+        for start, size in ((key-8, 8), (key+48, 16), (secret+24, 8)):
+            require(cpu.load(start, size) == bytes([0xCD])*size, "SSP buffer guard")
+    return pair.results()
