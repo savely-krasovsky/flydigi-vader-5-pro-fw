@@ -96,8 +96,9 @@ static void control_irq(UsbDevice *device)
             if (!(status & USB_RX_READY))
                 break;
             if (device->receive) {
-                device->phase = device->receive(device, &controller.usb->request);
-                if (device->phase != USB_DATA_OUT)
+                unsigned phase = device->receive(device, &controller.usb->request);
+                device->phase = phase;
+                if (phase != USB_DATA_OUT)
                     device->receive = NULL;
             } else
                 device->phase = USB_IDLE;
