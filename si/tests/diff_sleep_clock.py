@@ -63,3 +63,44 @@ def compare(elf, app):
         pair.check("RC averaging disabled")
         pair.call("rc_timer_enable", 0x1E0CD22, 0)
     return pair.results()
+
+
+def compare_requests(elf, app):
+    first, ops, callbacks = 0x18800, 0x18C00, 0x1DF1000
+    pair = ClockPair(elf, app, (*CLOCK_WINDOWS, (first, 32)), Clock)
+    for device in pair.both:
+        device.write(POWER, "2I", POWER, POWER)
+        device.write(POWER + 46, "B", 1)
+    pair.call("power_request_sleep", 0x1E0E2FE)
+    pair.call("power_cancel_sleep", 0xC8E)
+    for device in pair.both:
+        device.write(POWER + 46, "B", 0)
+        device.write(POWER + 48, "B", 4)
+        device.write(CONTROLLER + 540, "B3xB3xB3xI", 1, 1, 1, 937500)
+        device.write(ops + 4, "3I", callbacks, callbacks + 2, callbacks + 4)
+        for phase in range(3):
+            def callback(context, duration, *_, step=phase, board=device):
+                board.events.append((step, context, duration if step == 2 else None))
+                if not step:
+                    return board.timeout if not context else 45000
+            device.hook(callbacks + 2 * phase, callback)
+    pair.call("power_request_sleep", 0x1E0E2FE)
+    for index in range(2):
+        for device in pair.both:
+            device.write(first + index * 16 + 8, "2I", index, ops)
+        pair.call("list_add_tail", 0x1E0E274, first + index * 16, POWER)
+    for source, active in ((0, 2), (2, 0), (2, 2), (1, 1), (1, 2)):
+        for usec in (0, 1501, 1502, 4000, 8000, 15001, 100000):
+            for device in pair.both:
+                device.write(POWER + 28, "4I", 50, 20, 200, 1500)
+                device.write(POWER + 60, "BB", source, active)
+                device.write(POWER + 328, "3I", 32768, 24000000, 204)
+                device.timeout = usec
+            pair.call("power_request_sleep", 0x1E0E2FE, budget=24000)
+            require(pair.factory.events == pair.rebuilt.events, "Client sleep callbacks")
+            if (source, active) == (1, 2) and usec > 1501:
+                require(pair.factory.read(POWER + 328, "I") == (0,) and
+                        len(pair.factory.events) == 2, "Source 1 selection has no rate")
+            elif usec > 10000:
+                require(len(pair.factory.events) == 6, "Clients did not suspend")
+    return pair.results()
