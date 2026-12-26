@@ -2,6 +2,7 @@
  * changing. Include all local helpers as well as the public entry points. */
 .ram_code : {
     */driver/sfc.o(.text .text.*)
+    */driver/standby.o(.text .text.*)
     */driver/p33.o(.text .text.*)
     *(.text.interrupt_lock .text.interrupt_unlock)
 }
