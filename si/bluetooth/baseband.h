@@ -64,8 +64,10 @@ typedef struct {
     uint16_t slot_phase;
     int16_t slot_correction;
     uint8_t before_supervision[2];
-    uint16_t supervision_timeout;
-    uint32_t supervision_start;
+    /* RX and TWS refresh the clock sampled by the supervision IRQ.
+     * A zero timeout disarms it while the first timestamp is published. */
+    volatile uint16_t supervision_timeout;
+    volatile uint32_t supervision_start;
     uint16_t extra_window, window_samples[10];
     uint8_t before_error[2];
     int16_t frequency_error;
@@ -163,6 +165,7 @@ static inline bool radio_queue_empty(const ListHead *head)
     return head->next == head;
 }
 
+RadioLink *radio_allocate_link(void);
 void radio_queue_add(ListHead *entry, ListHead *head);
 void radio_queue_join(ListHead *next, ListHead *previous);
 void radio_queue_detach(ListHead *entry);
