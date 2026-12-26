@@ -24,6 +24,3 @@ vm_start = 0x1e0d322;
 vm_read = 0x1e0d5c4;
 vm_write = 0x1e0d8ea;
 vm_rewrite = 0x1e0d8ee;
-config_start = 0x1e29e6e;
-config_read = 0x1e2a066;
-config_read_index = 0x1e29fe0;

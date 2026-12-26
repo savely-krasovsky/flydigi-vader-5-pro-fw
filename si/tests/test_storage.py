@@ -65,3 +65,34 @@ class AddressTests(unittest.TestCase):
         self.si.call("address_start")
         self.assertEqual(self.si.events[-2:], [("erase", 204, 0x1C0000), ("erase", 204, 0x1C0100)])
         self.assertEqual(self.si.load(BTIF, 513), ERASED[:512] + b"\0")
+
+
+class ConfigTests(unittest.TestCase):
+    def test_override_and_fallback(self):
+        from files import Files, CONFIG, BTIF, entry
+        si = Files(elf=ELF)
+        defaults = entry(121, b"base") + entry(122, b"calibration")
+        si.size[CONFIG] = 4 + len(defaults)
+        si.store(CONFIG + 4, defaults)
+        override = entry(121, b"local")
+        si.write(BTIF + 512, "I", len(override))
+        si.store(BTIF + 516, override)
+        self.assertEqual(si.call("config_start"), 0)
+        self.assertEqual(si.call("config_read", 121, BUFFER, 32), 5)
+        self.assertEqual(si.load(BUFFER, 5), b"local")
+        self.assertEqual(si.call("config_read", 122, BUFFER, 32), 11)
+        self.assertEqual(si.load(BUFFER, 11), b"calibration")
+        si.store(BTIF + 520, b"!")
+        self.assertEqual(si.call("config_read", 121, BUFFER, 32), 4)
+        self.assertEqual(si.load(BUFFER, 4), b"base")
+
+    def test_indexed_names(self):
+        from files import Files, CONFIG, entry
+        si = Files(elf=ELF)
+        names = bytes(33*19) + b"\1" + b"controller".ljust(32, b"\0")
+        si.store(CONFIG + 4, entry(101, names))
+        si.call("config_start")
+        self.assertEqual(si.call("config_read", 101, BUFFER, 32, budget=20000), (-251) & 0xFFFFFFFF)
+        self.assertEqual(si.call("config_read_index", 101, BUFFER, 32, 19, budget=20000), 32)
+        self.assertEqual(si.load(BUFFER, 10), b"controller")
+        self.assertEqual(si.call("config_read_index", 101, BUFFER, 32, 20), (-250) & 0xFFFFFFFF)

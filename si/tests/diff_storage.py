@@ -71,3 +71,37 @@ def compare_addresses(elf, app):
             for length in (5, 6, 7):
                 pair.call("address_read", 0x1E29D2C, key, BUFFER, length, result=True)
     return pair.results()
+
+
+def compare_config(elf, app):
+    from files import BTIF, CONFIG, Files, entry
+    pair = StoragePair(elf, app, (*WINDOWS, (0x6E58, 24), (BUFFER, 1024)), Files)
+    names = b"".join(bytes([i % 3]) + bytes([i + 10])*32 for i in range(20))
+    defaults = entry(121, b"abc") + entry(101, names) + entry(700, b"end")
+    preferred = entry(121, b"preferred")
+    bad = preferred[:-1] + b"!"
+    for missing in ({CONFIG}, {BTIF}):
+        for machine in pair.both:
+            machine.missing = missing
+        pair.call("config_start", 0x1E29E6E, result=True)
+    for body, overrides, length in ((defaults, preferred, 0), (defaults, preferred, 2049),
+                                    (defaults, preferred, len(preferred)),
+                                    (defaults, bad, len(bad)), (defaults, preferred, 2048),
+                                    (defaults, entry(700, b"test") + bad, len(bad) + 8),
+                                    (defaults, entry(121, bytes(801)), 805),
+                                    (bad, preferred, 0), (entry(121, bytes(800)), preferred, 0),
+                                    (entry(121, bytes(801)), preferred, 0)):
+        for machine in pair.both:
+            machine.missing = set()
+            machine.size[CONFIG] = len(body) + 4
+            machine.store(CONFIG + 4, body)
+            machine.write(BTIF + 512, "I", length)
+            machine.store(BTIF + 516, overrides)
+        pair.call("config_start", 0x1E29E6E, result=True, budget=20000)
+        for key in (0, 101, 121, 700):
+            for size in (0, 3, 31, 32, 64, 800):
+                pair.call("config_read", 0x1E2A066, key, BUFFER, size, result=True, budget=20000)
+            for index in (0, 1, 2, 18, 19, 20, 255):
+                pair.call("config_read_index", 0x1E29FE0, key, BUFFER, 32, index,
+                          result=True, budget=20000)
+    return pair.results()

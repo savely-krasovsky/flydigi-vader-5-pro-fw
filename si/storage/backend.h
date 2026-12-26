@@ -25,9 +25,4 @@ int vm_read(RecordKey key, void *data, unsigned size);
 int vm_write(RecordKey key, const void *data, unsigned size);
 int vm_rewrite(RecordKey key, const void *data, unsigned size);
 
-int config_start(void);
-int config_accept(RecordKey key);
-int config_read(RecordKey key, void *data, unsigned size);
-int config_read_index(RecordKey key, void *data, unsigned size, unsigned index);
-
 #endif

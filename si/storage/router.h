@@ -6,6 +6,7 @@
 typedef uint16_t RecordKey;
 enum {
     RECORD_MODEL = 21,
+    RECORD_BT_NAME = 101,
     RECORD_ADDRESS = 102,
     RECORD_SECOND_ADDRESS = 110,
     RECORD_NEXT_MODE = 121,
