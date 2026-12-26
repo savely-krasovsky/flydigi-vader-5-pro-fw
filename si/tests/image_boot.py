@@ -27,7 +27,8 @@ POINTERS = {
 }
 
 
-def compare_state(original, rebuilt, addresses):
+def state_differences(original, rebuilt, addresses):
+    differences = {}
     for start, size in ((CONTROLLER, 6000), (0x2A35, 900), (0x493C, 1028), (0x4D40, 0x218),
                         (0x4F74, 64), (0x6A0C, 64), (0x11694, 0x1E8), (0xE570, 8),
                         (EXCHANGE, 5128), (LE_EXCHANGE, 0x2140)):
@@ -38,11 +39,24 @@ def compare_state(original, rebuilt, addresses):
             old = left[offset:offset+4]
             new = right[offset:offset+4]
             if old != new:
-                name = POINTERS.get(start+offset)
-                require(name and int.from_bytes(old, "little") == addresses[name] and
-                        int.from_bytes(new, "little") == rebuilt.symbols[name],
-                        f"Unexpected image difference at {start+offset:#x}")
+                where = start+offset
+                name = POINTERS.get(where)
+                if name:
+                    require(int.from_bytes(old, "little") == addresses[name] and
+                            int.from_bytes(new, "little") == rebuilt.symbols[name],
+                            f"Unexpected pointer at {where:#x}")
+                else:
+                    for i, (a, b) in enumerate(zip(old, new, strict=True)):
+                        if a != b:
+                            differences[where+i] = a, b
     check_peripherals(original, rebuilt)
+    return differences
+
+
+def compare_state(original, rebuilt, addresses):
+    differences = state_differences(original, rebuilt, addresses)
+    if differences:
+        raise AssertionError(f"Unexpected image difference at {min(differences):#x}")
 
 
 def run(elf, binary, stock):
@@ -101,6 +115,10 @@ def run(elf, binary, stock):
             require(rebuilt.switches == original.switches, "Switch count")
         boots += 1
     print(f"Image: {boots} boots, {hci} HCI packets, {transfers} SPI transfers, {frames} frames")
+
+    if stock is not None:
+        from first_boot import compare_empty
+        compare_empty(app, image, symbols, addresses, state_differences)
 
 
 if __name__ == "__main__":

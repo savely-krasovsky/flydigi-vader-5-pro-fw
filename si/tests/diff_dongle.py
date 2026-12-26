@@ -95,7 +95,6 @@ def boot_model():
             self.pulse(3)
 
         def launch(self, mode, action, *, calibrated=True):
-            from bus import REGISTERS
             lengths = ((21, 32), (104, 382), (125, 16), (122, 192), (126, 52), (116, 22),
                        (119, 88), (120, 4), (123, 24), (118, 54), (117, 2))
             records = {k: bytes((k+i) & 255 for i in range(n)) for k, n in lengths}
@@ -107,6 +106,12 @@ def boot_model():
             records[121] = bytes((0x53, mode, 0, action))
             payload = b"".join(entry(k, data) for k, data in records.items())
             self.store(VM_DATA+4, payload)
+            self.dispatch(calibrated, VM_DATA+4+len(payload))
+            require(self.load(CONTROLLER+5368, 380) == records[104][2:], "Persistent peer history")
+            require(self.load(CONTROLLER+626, 6) == records[119][38:44], "Switch peer")
+
+        def dispatch(self, calibrated, trim_address):
+            from bus import REGISTERS
             self.start()
             c = self.cpu
             c.del_breakpoint(c.pc)
@@ -151,10 +156,8 @@ def boot_model():
                 trim = self.load(TRIM, 20)
                 require(int.from_bytes(trim[:2], "little") == crc_hqx(trim[2:], 0),
                         "Measured trim checksum")
-                require(self.load(VM_DATA+4+len(payload), 24) == entry(93, trim),
+                require(self.load(trim_address, 24) == entry(93, trim),
                         "Measured trim not appended to VM")
-            require(self.load(CONTROLLER+5368, 380) == records[104][2:], "Persistent peer history")
-            require(self.load(CONTROLLER+626, 6) == records[119][38:44], "Switch peer")
             require(self.read(CONTROLLER+3122, "B") == (1,), "Motion enabled")
 
         def start_host(self, mode, action):
@@ -186,10 +189,13 @@ def boot_model():
             current, = self.read(RUNNING, "I")
             require(self.load(current+8, 10) == b"user_main\0", "Back to user task")
             host, = self.read(CONTROLLER+508, "I")
+            if mode is None:
+                require(not host and not packets, "Host opened without a startup mode")
+                return packets
             # Switch reconnect waits before paging. Xbox pairing delays
             # between scan configuration commands. Both are still on step 32.
             waiting = (mode, action) in ((18, 3), (19, 1))
-            require(self.read(host+8, "BB") == ((1, 32) if waiting else (2, 36)), "Host state")
+            require(host and self.read(host+8, "BB") == ((1, 32) if waiting else (2, 36)), "Host state")
             return packets
 
     return Boot
