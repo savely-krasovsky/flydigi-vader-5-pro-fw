@@ -1,27 +1,11 @@
 #include "system/interrupt.h"
 
-/* The mask is shared by tasks and interrupts. Only the outermost unlock
- * re-enables delivery. The two builtins emit the PI32v2 CLI and STI. */
-static volatile unsigned lock_depth;
-
-void interrupt_lock(void)
-{
-    __builtin_pi32v2_cli();
-    lock_depth++;
-}
-
-void interrupt_unlock(void)
-{
-    if (--lock_depth == 0)
-        __builtin_pi32v2_sti();
-}
-
 /* BR23 stores vectors in the last 256 bytes of internal RAM. A control
  * word covers eight sources, with the enable bit below the priority. */
 #define VECTORS     ((InterruptHandler volatile *)0x2bf00)
 #define IRQ_CONTROL ((volatile unsigned *)0x10f100)
 
-void interrupt_register(unsigned source, unsigned priority, InterruptHandler handler)
+void interrupt_register(uint8_t source, uint8_t priority, InterruptHandler handler)
 {
     VECTORS[source] = handler;
     unsigned shift = 4 * (source % 8);
