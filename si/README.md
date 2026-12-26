@@ -50,14 +50,13 @@ make -C si image
 make -C si check-image
 ```
 
-The [linker script](reconstruction/application.ld) resolves the application
-from the recovered modules, runtime and SDK. Only mask ROM calls, hardware
-and shared RAM addresses remain external. The event registry computes IDs
-over pointers, so the two listeners and their task name retain their original
-addresses. The [image builder](tools/image.py) checks for unresolved symbols,
-absolute imports into application flash and overlapping loads. It places
+The [two-pass link](tools/place.py) resolves the application from the
+recovered modules, runtime and SDK. Only mask ROM calls, hardware and shared
+RAM addresses remain external. The [image builder](tools/image.py) checks for
+unresolved symbols, absolute imports into application flash and overlapping
+loads. It places
 the ELF segments by physical address and clears gaps, including the beginning
-of RAM. The output `si/out/sdk/application.bin` is a 217,948-byte raw program
+of RAM. The output `si/out/sdk/layout.bin` is a 217,948-byte raw program
 for offline tests. It has no update container or hardware validation.
 
 The [boot test](tests/image_boot.py) executes only the flat file. It uses ELF
@@ -72,9 +71,16 @@ limitations below.
 
 `compare-image` also counts equal byte positions in the two flat files,
 including coincident zeros. This number depends on placement and includes
-partial matches. The separate `match` link below measures whole ranges at
-their original addresses. Do not add these counts or infer a percentage
-of functional equivalence from either.
+partial matches. `make -C si SDK=1 match` measures whole ranges at their
+original addresses in the same link. Do not add these counts or infer a
+percentage of functional equivalence from either.
+
+For a second build independent of the function map, run
+`make -C si IMAGE=application image check-image`. The simpler
+[linker script](reconstruction/application.ld) groups modules by subsystem
+and writes `si/out/sdk/application.bin`. The event registry computes IDs
+over pointers, so both links retain the addresses of the two listeners and
+their task name. The same `compare-image` test accepts either build.
 
 ## Build and test the recovered code
 
@@ -218,7 +224,7 @@ references or the position of the routines in flash.
 The [key agreement adapter](sdk/curve.c) calls the SDK's P-192 implementation.
 The linker retains the controller's parameter section from `lmp.o` separately
 so that unrelated stereo audio policy is left out. Its 24 bytes match. The
-toolbox code is larger and remains unplaced. A loopback test compares both
+toolbox code is larger and occupies a different address. A loopback test compares both
 outputs and all 24 reads from the random number register in each emulator.
 
 The link pulls `authentication.o` and `vsprintf.o` from `btctrler.a`. The reconstructed C
@@ -226,7 +232,7 @@ code supplies the assertion handler, byte order conversion and allocation
 from the receive pool. See `si/out/sdk/layout.map` for library membership.
 
 [The SDK layout](reconstruction/sdk.map) places entire compiler sections.
-The adapters remain in unplaced code. As in the native modules, each match
+The linker places the adapters in free space. As in the native modules, each match
 requires a complete named function or section at its original address.
 The SDK subtotal of 4,410 code bytes and 1,672 data bytes comes from vendor
 IR. The same toolbox appears in thirteen releases. This match alone cannot
@@ -409,7 +415,7 @@ The [reset entry](system/reset.S) switches from the loader stack to the
 interrupt stack and uses PI32v2 REP blocks to clear BSS and copy the RAM
 image. The [reset test](tests/diff_reset.py) starts each CPU with dirty RAM,
 checks both ends of the cleared area and stops on entry to the kernel.
-For the partial layout link, the RAM image comes from the ELF load segments
+For the layout link, the RAM image comes from the ELF load segments
 at their physical flash addresses. Unrecovered RAM sections remain empty.
 The component link has no reset vector.
 
@@ -500,7 +506,7 @@ stack, save and restore all registers and issue RTI. The C code owns page
 management, task selection and interrupt acknowledgement.
 Only `diff` and `match` need the reference in this sequence.
 
-`make -C si layout` builds a second, partial link at the recovered addresses.
+`make -C si layout` links the available code at the recovered addresses.
 [The layout](reconstruction/layout.map) lists half-open ranges. When a module
 occupies one contiguous span, it keeps the compiler's short calls between
 neighbours. The linker plan chooses the base that puts the most symbols at
@@ -510,17 +516,23 @@ routine is shorter and starts later. Other functions use separate sections.
 A static helper emitted in multiple objects can be named by source path,
 as in `.text.system.buffer.list_insert_tail`. The planner selects the
 individual object and the checker verifies the local ELF symbol against its
-source file. Code that outgrows its slot stays with the unplaced code. All calls bind to the
-actual definitions in this ELF, or to the explicit imports. No bytes are
-filled in from the reference. `check` runs against both links.
+source file.
+
+The first link, `probe.elf`, measures the sizes of these sections after LTO
+and merging. The second pass reads section ownership and alignment from the
+link map and object headers. A body that outgrows its slot can keep its
+start if the adjacent space is free. Other inputs go into the smallest
+remaining gaps that fit, largest inputs first. The linker resolves each
+call and relocation from the original objects. An overlap, missing input
+or exhausted space stops the build. The planner reads no reference bytes.
+`check` runs against the component link and the final layout.
 
 The [serial flash driver](driver/sfc.c) suspends instruction fetches from
 external flash while changing the divider or releasing the port D pins.
 Both links keep these routines, P33 transactions and interrupt locks in
-internal RAM. The offline layout reserves temporary RAM at `0x5000` for
-unplaced helpers and the SPI0 constant pool. This is only available while
-the remaining application state is absent from the link.
-The matcher excludes that section. The [flash tests](tests/flash.py) trace
+internal RAM. The probe collects leftover RAM inputs at `0x5000`. The
+second pass places them, including the SPI0 constant pool, in the code
+area below `0x28de`. The [flash tests](tests/flash.py) trace
 every instruction while SFC is off and reject fetches outside internal RAM.
 
 `match` checks each placed function and data section against the application.
@@ -531,7 +543,7 @@ the linked symbol table, excluding any space between bodies. The target fails if
 only part of the program. Exclude the separate research results below
 when assessing this build.
 
-`diff` compares the partial link and factory PI32v2
+`diff` compares the layout link and factory PI32v2
 implementations in separate memories with identical initial conditions.
 The harness models I/O, flash records, task messages, reset and selected
 upload callbacks. It compares the bus setup inside the factory
