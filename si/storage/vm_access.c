@@ -1,3 +1,6 @@
+/* The reader calls both lock helpers with short local branches. */
+#pragma code_seg(".text.vm.access")
+
 #include "storage/vm.h"
 #include "driver/crc.h"
 #include "driver/flash.h"

@@ -206,6 +206,8 @@ def plan(objects, output, sdk=False):
         elif item.section == ".rodata.power_intervals":
             # The LTO unit emits all four intervals as one constant.
             selector = "*.lto.o(.rodata.cst8)"
+        elif item.section == ".text.vm_enter":
+            selector = "*.lto.o(.text.vm.access)"
         elif item.section == ".text.uppercase":
             selector = "*.lto.o(.text.sd.path)"
         elif item.section == ".text.watchdog_command":

@@ -25,6 +25,15 @@ def compare(elf, app):
             pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
             for key, size in ((0, 3), (21, 0), (21, 32), (121, 2), (121, 16), (128, 1)):
                 pair.call("vm_read", 0x1E0D5C4, key, BUFFER, size, result=True)
+    # Observe the separate busy flag and mutex recursion depth on each
+    # side of a nested record access, including an early invalid-key exit.
+    for depth in (1, 2, 4):
+        for _ in range(depth):
+            pair.call("vm_enter", 0x1E0D582)
+        for key in (128, 21):
+            pair.call("vm_read", 0x1E0D5C4, key, BUFFER, 5, result=True)
+        for _ in range(depth):
+            pair.call("vm_leave", 0x1E0D5A4)
     # A prefix read still checks bytes beyond the requested size. The
     # key and length share the third header byte even at an odd address.
     prefix = entry(21, b"x")
