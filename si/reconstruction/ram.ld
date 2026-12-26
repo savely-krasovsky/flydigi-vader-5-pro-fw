@@ -6,3 +6,8 @@
 .bss.led_dma 0x6c40 (NOLOAD) : { *(.bss.led_dma) }
 .bss.lock_depth 0x11964 (NOLOAD) : { *(.bss.lock_depth) }
 .bss.rates 0x119a4 (NOLOAD) : { *(.bss.rates) }
+
+/* The scheduler variables start at zero. Reserve their RAM locations
+ * separately from the two delay lists initialized by the first task. */
+.bss.scheduler 0x28e4 (NOLOAD) : { *(.bss.scheduler) }
+.bss.task_lists 0x1169c (NOLOAD) : { *(.bss.task_lists) }

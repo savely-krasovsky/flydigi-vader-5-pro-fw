@@ -30,7 +30,7 @@ class Board(Machine):
         self.hook(0x1E29A7E, self.record_read)
         self.hook(0x1E29B48, self.record_write)
         self.hook(0x1E01D38, lambda *_: self.event("disconnect"))
-        self.hook(0x1908, lambda ticks, *_: self.event("delay", ticks))
+        self.hook(self.symbols.get("task_delay", 0x1908), lambda ticks, *_: self.event("delay", ticks))
         self.hook(0x259E, self.post)
         self.hook(0x198, lambda *_: self.event("reset"))
         self.hook(0x1127F0, lambda state, *_: self.event("boot", state))
