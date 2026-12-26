@@ -27,8 +27,11 @@ class KernelTests(unittest.TestCase):
 
     def test_scheduler_ram(self):
         for name in ("list_remove", "list_append", "update_deadline", "scheduler_tick",
-                     "scheduler_wake", "queue_send_irq", "mailbox_send", "timeout_start",
-                     "timeout_expired", "queue_unlock", "queue_receive", "list_init",
+                     "scheduler_select", "scheduler_resume", "task_find", "mailbox_find",
+                     "enqueue", "scheduler_wake", "queue_send_irq", "mailbox_send",
+                     "task_current", "list_insert", "delay_current", "task_delay", "dequeue",
+                     "timeout_start", "timeout_expired", "queue_empty", "scheduler_wait",
+                     "queue_unlock", "queue_receive", "list_init",
                      "queue_init", "mutex_create", "task_create", "task_spawn", "task_release",
                      "task_delete", "task_post_user", "queue_send", "semaphore_post",
                      "mailbox_receive", "mass_wait", "queue_destroy", "mass_lock_destroy",
@@ -88,13 +91,29 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(si.read(TICKS, "I"), (1,))
         self.assertEqual(list(members(si, READY + 60)), [task])
 
+    def test_forever_is_an_event_wait_only(self):
+        from kernel import DEADLINE, DELAYS, MAX, SUSPENDED, seed_scheduler
+        si = Machine(elf=ELF)
+        for allow_forever, destination in ((False, DELAYS + 20), (True, SUSPENDED)):
+            _, task = seed_scheduler(si, now=17)
+            si.write(task + 89, "B", 1)
+            si.call("scheduler_suspend")
+            si.call("delay_current", MAX, int(allow_forever))
+            self.assertEqual(si.read(task + 89, "B"), (0,))
+            self.assertEqual(si.read(task + 20, "I"), (0 if allow_forever else 16,))
+            self.assertEqual(list(members(si, destination)), [task])
+            self.assertEqual(si.read(DEADLINE, "I"), (MAX,))
+            self.assertEqual(si.read(LOCK_DEPTH, "I"), (1,))
+            si.call("scheduler_resume")
+            self.assertEqual(si.read(LOCK_DEPTH, "I"), (0,))
+
     def test_deferred_wakeup(self):
         from kernel import MAX, PENDING_READY, SUSPENDED, empty, seed_scheduler, switch
         si = Machine(elf=ELF)
         idle, task = seed_scheduler(si)
         empty(si, LIST)
         si.call("scheduler_wait", LIST, MAX)
-        si.call("scheduler_yield")
+        si.call("task_delay", 0)
         switch(si)
         self.assertEqual(si.call("task_current"), idle)
         si.call("scheduler_suspend")

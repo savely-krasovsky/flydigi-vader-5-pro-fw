@@ -4,7 +4,6 @@
 #include "system/interrupt.h"
 #include "system/mailbox.h"
 #include "system/semaphore.h"
-#include <stdarg.h>
 
 enum {
     TYPE_MASK = 0xf00000,
@@ -17,11 +16,6 @@ enum {
 typedef uint32_t (*Unary)(uint32_t);
 typedef uint32_t (*Binary)(uint32_t, uint32_t);
 typedef uint32_t (*Vector)(uint32_t, unsigned, uint32_t *);
-
-MessageResult task_post(const char *name, uint32_t type, unsigned count, const uint32_t *args)
-{
-    return mailbox_send(name, type, count, args);
-}
 
 /* Callback words begin with a function and flags. Optional storage for the
  * return value and a completion semaphore follow the function arguments. */
@@ -158,15 +152,4 @@ MessageResult task_cancel(const char *name, uint32_t type)
     }
     interrupt_unlock();
     return result;
-}
-
-KERNEL_RAM(queue_irq) MessageResult task_post_user(const char *name, int count, ...)
-{
-    uint32_t arguments[8];
-    va_list words;
-    va_start(words, count);
-    for (int i = 0; i < count; ++i)
-        arguments[i] = va_arg(words, uint32_t);
-    va_end(words);
-    return mailbox_send(name, MESSAGE_USER, count, arguments);
 }

@@ -14,8 +14,9 @@ class NorTests(unittest.TestCase):
     def test_flash_placement(self):
         symbols = self.si.symbols
         self.assertGreaterEqual(symbols["flash_open"], 0x1E00000)
-        for name in ("flash_address", "nor_invalidate", "nor_read_id", "nor_busy", "nor_erase",
-                     "nor_sleep", "nor_wake", "nor_suspend", "nor_resume", "nor_program"):
+        for name in ("flash_address", "flash_offset", "nor_invalidate", "nor_read_id", "nor_busy",
+                     "nor_erase", "nor_sleep", "nor_wake", "nor_suspend", "nor_resume",
+                     "nor_program"):
             with self.subTest(name=name):
                 self.assertGreaterEqual(symbols[name], symbols["__ram_code_start"])
                 self.assertLess(symbols[name], symbols["__ram_code_end"])

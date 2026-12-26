@@ -26,9 +26,7 @@ STRING_POOLS = {
 RAM_GROUPS = {
     ".text.p33_transfer": "p33",
     ".text.nor_wait": "nor",
-    ".text.list_remove": "os.tick",
-    ".text.scheduler_wake": "os.queue_irq",
-    ".text.timeout_start": "os.timeout",
+    ".text.list_remove": "os.core",
     ".text.queue_send": "os.queue_send",
     ".text.queue_unlock": "os.queue_receive",
     ".text.mailbox_receive": "os.mailbox_receive",
@@ -43,7 +41,6 @@ RUNTIME = {
     ".runtime.text.libc": "*libc.a:*(.text)",
     ".runtime.text.compiler_rt": "*libcompiler-rt.a:*(.text)",
 }
-
 
 @dataclass(frozen=True)
 class Range:
@@ -66,7 +63,6 @@ class Range:
             return self.start + DATA - FLASH
         raise ValueError(f"Invalid range {self}")
 
-
 def source_ranges(path=LAYOUT, sdk=False):
     seen = set()
     last = 0
@@ -87,7 +83,6 @@ def source_ranges(path=LAYOUT, sdk=False):
         seen.add(section)
         yield item
 
-
 def ranges(sdk=False):
     entries = list(source_ranges())
     if sdk:
@@ -107,7 +102,6 @@ def ranges(sdk=False):
         previous = entry.end
         yield entry
 
-
 def module_address(functions, size, alignment):
     """Fit an intact translation unit in its span using ELF offsets and sizes."""
     first = functions[0][1].start
@@ -124,7 +118,6 @@ def module_address(functions, size, alignment):
     # same-size code at its intended address, then the first anchor.
     return max(candidates, key=lambda base: (candidates[base], sized[base]), default=None)
 
-
 def constant_pool(entries, length):
     """Accept a whole constant section only when all its objects line up."""
     start, used = None, 0
@@ -136,12 +129,10 @@ def constant_pool(entries, length):
         used += size
     return start if used == length else None
 
-
 def local_section(path, section):
     """Disambiguate out-of-line copies of the same static header function."""
     source = Path(path)
     return f".text.{source.parent.name}.{source.stem}.{section.removeprefix('.text.')}"
-
 
 def plan(objects, output, sdk=False):
     inputs = {}
@@ -301,11 +292,9 @@ def plan(objects, output, sdk=False):
                   "  .zero (NOLOAD) : { *(.bss .bss.* COMMON) }", "}"])
     output.write_text("\n".join(lines) + "\n")
 
-
 def finish_plan(probe, output, sdk=False):
     import place
     place.plan(probe, output, {item.section: item for item in ranges(sdk)}, FLASH, DATA)
-
 
 def provider(item, functions, linked_section):
     """Identify the code actually linked, independently of its final address."""
@@ -321,7 +310,6 @@ def provider(item, functions, linked_section):
                         ".text.context_irq", ".text.context_start"):
         return "assembly"
     return "c"
-
 
 def check(linked, reference, report, verbose, sdk=False):
     app = reference.read_bytes()
@@ -413,7 +401,6 @@ def check(linked, reference, report, verbose, sdk=False):
           f"{totals['unplaced']} unplaced. See {report}")
     if failed:
         raise SystemExit("Regressed ranges: " + ", ".join(failed))
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

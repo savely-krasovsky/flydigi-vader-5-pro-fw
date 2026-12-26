@@ -11,7 +11,7 @@ KERNEL_RAM(queue_init) void list_init(TaskList *list)
     list->count = 0;
 }
 
-KERNEL_RAM(tick) unsigned list_remove(TaskNode *node)
+KERNEL_RAM(core) unsigned list_remove(TaskNode *node)
 {
     critical_enter();
     TaskList *list = node->list;
@@ -26,33 +26,13 @@ KERNEL_RAM(tick) unsigned list_remove(TaskNode *node)
 }
 
 /* Put the new task last in the current round, before the cursor. */
-KERNEL_RAM(tick) void list_append(TaskList *list, TaskNode *node)
+KERNEL_RAM(core) void list_append(TaskList *list, TaskNode *node)
 {
     ListLink *cursor = list->cursor;
     node->link.next = cursor;
     node->link.previous = cursor->previous;
     cursor->previous->next = &node->link;
     cursor->previous = &node->link;
-    node->list = list;
-    list->count++;
-}
-
-/* Delay and event lists preserve FIFO order for identical keys. */
-void list_insert(TaskList *list, TaskNode *node)
-{
-    ListLink *previous;
-    if (node->link.key == UINT32_MAX)
-        previous = list->end.previous;
-    else {
-        previous = &list->end;
-        while (previous->next->key <= node->link.key)
-            previous = previous->next;
-    }
-
-    node->link.next = previous->next;
-    node->link.next->previous = &node->link;
-    node->link.previous = previous;
-    previous->next = &node->link;
     node->list = list;
     list->count++;
 }
