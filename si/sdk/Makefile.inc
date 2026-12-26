@@ -20,13 +20,22 @@ OUT ?= out/sdk
 SDK_MODE := --sdk
 SDK_REPLACED := bluetooth/format.c
 LTO := $(OUT)/system/fault.o
-ADAPTERS := $(addprefix $(OUT)/sdk/,config.o ssp.o classic.o)
-SDK_INPUTS := $(ADAPTERS) $(CONTROLLER) $(TOOLBOX)
+ADAPTERS := $(addprefix $(OUT)/sdk/,config.o ssp.o classic.o curve.o)
+SDK_INPUTS := $(ADAPTERS) $(OUT)/sdk/params.o $(CONTROLLER) $(TOOLBOX)
+# Link only the controller's pairing parameter. A relocatable LTO link
+# exports all of lmp.o and would retain unrelated TWS policy tables.
+$(OUT)/sdk/params.o: $(CONTROLLER) sdk/Makefile.inc | sdk
+	@mkdir -p $(@D)
+	$(BIN)lto-wrapper --gc-sections --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
+	    --plugin-opt=obj-path=$@.lto.o -u local_private_key -e local_private_key -o $@.elf $<
+	$(BIN)ld -r --gc-sections -u local_private_key -o $@ $@.lto.o
+
 $(LTO) $(ADAPTERS): CFLAGS += -flto
 $(LTO) $(ADAPTERS): sdk/Makefile.inc | sdk
 -include $(ADAPTERS:.o=.d)
 LINK = $(BIN)lto-wrapper --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
-       --plugin-opt=obj-path=$@.lto.o -u ssp_confirm -u ssp_compare -u ssp_check -u ssp_link_key \
+       --plugin-opt=obj-path=$@.lto.o -u ssp_public_key -u ssp_shared_secret \
+       -u ssp_confirm -u ssp_compare -u ssp_check -u ssp_link_key \
        -u classic_encryption_key -u classic_authenticate -u classic_initialization_key \
        -u classic_combination_key -u __vsprintf_len -u __vsprintf \
        --defsym=packet_size=__vsprintf_len --defsym=packet_encode=__vsprintf

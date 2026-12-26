@@ -16,6 +16,8 @@ _Static_assert(sizeof(SspPeer) == 46 && offsetof(SspPeer, nonce) == 24 &&
                    offsetof(SspPeer, address) == 40,
                "pairing input");
 
+void ssp_public_key(uint8_t key[48]);
+int ssp_shared_secret(const uint8_t key[48], uint8_t secret[24]);
 void ssp_confirm(SspPeer *first, SspPeer *second, uint8_t z, uint8_t output[16]);
 uint32_t ssp_compare(SspPeer *first, SspPeer *second);
 void ssp_check(SspPeer *first, SspPeer *second, uint8_t secret[24], uint8_t random[16],
