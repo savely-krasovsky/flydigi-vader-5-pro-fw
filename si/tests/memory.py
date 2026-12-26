@@ -48,3 +48,43 @@ class Memory(Machine):
         require(self.regs[MMU + 4] == TABLE and self.regs[MMU + 8] == TABLE + 3071,
                 "Unexpected page table")
         self.cpu.mmu(BASE, 0x30000, TABLE, 7, VALID, VALID - 1)
+
+
+STACKS = 0x117B0
+STACKS_READY = 0x1E2BDFC
+SWI_CLEAR = 0x10F1A4
+
+
+class Stacks(Memory):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        if self.tracing:
+            self.hook(STACKS_READY, self.ready)
+
+    def start_stacks(self):
+        self.start_mmu()
+        self.call(self.symbols.get("stack_init", STACK_INIT), budget=12000)
+
+    def mmio(self, address, width, write, value):
+        if address == SWI_CLEAR:
+            require(width == 4 and write and value == 1, "SWI clear")
+            self.writes.append((address, value))
+            self.cpu.set_reg("swi_pending", self.cpu.get_reg("swi_pending") & ~value)
+            return
+        return super().mmio(address, width, write, value)
+
+    def physical(self, address):
+        if BASE <= address < BASE + 0x30000:
+            index, offset = divmod(address - BASE, PAGE)
+            entry, = self.read(TABLE + 2 * index, "H")
+            require(entry & VALID, f"Unmapped page at {address:#x}")
+            return (entry & (VALID - 1)) * PAGE + offset
+        return address
+
+    def fill(self, dst, value, size, _):
+        if dst < BASE or dst >= BASE + 0x30000:
+            return super().fill(dst, value, size, _)
+        require(size <= 0x30000, "Unbounded virtual fill")
+        for i in range(size):
+            self.cpu.poke(self.physical(dst + i), bytes([value & 255]))
+        return dst

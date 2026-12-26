@@ -38,3 +38,46 @@ class PageTests(unittest.TestCase):
         si.call("mmu_trim", BASE, PAGE)
         self.assertEqual(si.read(TABLE, "H"), (0,))
         self.assertEqual(si.read(POOL + 216, "H"), (1,))
+
+
+class StackTests(unittest.TestCase):
+    def setUp(self):
+        from memory import Stacks
+        self.si = Stacks(elf=ELF)
+        self.si.start_stacks()
+
+    def test_top_page_and_entry(self):
+        si = self.si
+        base = si.call("stack_allocate", 8 * PAGE)
+        self.assertEqual(base, BASE)
+        self.assertEqual(si.read(POOL + 216, "H"), (1,))
+        self.assertEqual(si.cpu.peek(TABLE, 14), bytes(14))
+        entry = 0x1E00122
+        top = base + 8 * PAGE
+        pointer = si.call("stack_prepare", top - 4, entry)
+        self.assertEqual(pointer, top - 76)
+        frame = si.read(si.physical(pointer), "19I")
+        self.assertEqual(frame[:4], (entry, 0x5555AAA3, 0, 0))
+        self.assertEqual(frame[4:], tuple(int(f"{i:02}" * 4, 16) for i in range(1, 16)))
+        si.call("stack_release", base)
+        self.assertEqual(si.read(POOL + 216, "H"), (0,))
+
+    def test_spare_pages_follow_running_task(self):
+        from kernel import RUNNING, SELECTED, TASKS
+        si = self.si
+        for i, pages in enumerate((6, 10)):
+            base = si.call("stack_allocate", pages * PAGE)
+            pointer = si.call("stack_prepare", base + pages * PAGE - 4, 0x1E00200)
+            task = TASKS + 92 * i
+            si.write(task, "I", pointer)
+            si.write(task + 64, "I", base)
+        si.call("stack_activate", TASKS)
+        spare = si.physical(BASE + PAGE)
+        self.assertEqual(si.read(spare, "I"), (0x5A5A5A5A,))
+        si.write(RUNNING, "I", TASKS)
+        si.write(SELECTED, "I", TASKS + 92)
+        si.call("stack_switch")
+        self.assertEqual(si.read(RUNNING, "I"), (TASKS + 92,))
+        self.assertEqual(si.physical(BASE + 7 * PAGE), spare)
+        self.assertEqual(si.read(POOL + 216, "H"), (10,))
+        self.assertEqual(si.cpu.peek(TABLE, 10), bytes(10))
