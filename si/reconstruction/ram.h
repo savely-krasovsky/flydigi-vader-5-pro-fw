@@ -39,7 +39,7 @@ typedef struct {
     uint8_t lt, rt;
     uint8_t stick_warmup, sticks_calibrated;
     uint8_t stick_index, stick_bytes[STICK_AXES];
-    uint8_t battery_samples, battery_level, before_option[4];
+    uint8_t battery_samples, battery_level, low_windows, before_option[3];
     uint8_t startup_option;
     Rumble rumble;
     uint8_t alternate_peer, peer_option, profile_mask;
@@ -65,7 +65,8 @@ typedef struct {
     uint8_t before_request[3], usb_suspended;
     uint8_t mode_request;
     uint8_t before_peer_state, peer_state, before_period[7], indicator_period;
-    uint8_t before_usb_phase[12], usb_phase, before_rumble_level[9];
+    uint8_t before_usb_phase[12], usb_phase, before_sample_time[3];
+    uint8_t sample_time, battery_code, before_rumble_level[4];
     uint8_t rumble_level;
     uint8_t mapping_mode, before_tick[2];
     uint16_t animation_tick;
@@ -100,7 +101,8 @@ typedef struct {
     uint8_t model_loaded;
     uint8_t before_buttons[3];
     uint32_t buttons;
-    uint8_t before_latches[12];
+    uint32_t battery_sum;
+    uint8_t before_latches[8];
     MotorLatch motor[MOTOR_COUNT];
     uint8_t rumble_override;
     uint8_t before_dirty[11], profile_dirty, before_flags[3];
@@ -389,6 +391,11 @@ _Static_assert(offsetof(Controller, usb_port) == 2 && offsetof(Controller, mappi
                    offsetof(Controller, random_bytes) == 272 &&
                    offsetof(Controller, mapping_override) == 724,
                "dongle hooks");
+_Static_assert(offsetof(Controller, low_windows) == 23 &&
+                   offsetof(Controller, sample_time) == 124 &&
+                   offsetof(Controller, battery_code) == 125 &&
+                   offsetof(Controller, battery_sum) == 292,
+               "battery history");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,

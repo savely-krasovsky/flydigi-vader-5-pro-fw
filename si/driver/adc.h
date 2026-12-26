@@ -20,6 +20,8 @@ typedef struct {
 
 _Static_assert(sizeof(AdcScan) == 72 && offsetof(AdcScan, exclusive) == 64, "ADC scan table");
 
+uint16_t adc_sum(uint32_t channel);
+unsigned adc_battery_mv(void);
 void adc_start(void);
 void adc_add(uint32_t channel);
 uint16_t adc_sample(uint32_t channel);
