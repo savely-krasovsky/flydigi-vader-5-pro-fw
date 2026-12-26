@@ -39,18 +39,9 @@ static const ButtonPin pins[] = {
     [MODE] = {GPIO_A, 2},
 };
 
-static void input_pullup(Gpio *port, unsigned bit)
-{
-    unsigned mask = 1u << bit;
-    port->pulldown &= ~mask;
-    port->pullup |= mask;
-    port->direction |= mask;
-    port->digital |= mask;
-}
-
 static inline void init_key(Button button)
 {
-    input_pullup(pins[button].port, pins[button].bit);
+    BUTTON_INPUT_PULLUP(pins[button].port, pins[button].bit);
 }
 
 static inline void init_trigger(unsigned channel)
@@ -105,13 +96,6 @@ bool buttons_pressed(Button button)
 bool buttons_power_active(PowerPin pin)
 {
     return !(GPIO_A->input & (1u << pin));
-}
-
-void buttons_power_init(void)
-{
-    input_pullup(GPIO_A, POWER_FIRST);
-    input_pullup(GPIO_A, POWER_SECOND);
-    buttons_power();
 }
 
 enum { HOLD_SAMPLES = 18 };
