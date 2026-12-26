@@ -5,6 +5,9 @@
 
 enum { TASK_NAME_SIZE = 12, PRIORITIES = 8 };
 
+typedef void (*TaskEntry)(void);
+typedef enum { TASK_DYNAMIC, TASK_STATIC_STACK, TASK_STATIC } TaskAllocation;
+
 /* SI stores the name before the two list nodes. A blocked task can be
  * waiting on a queue and a timeout at the same time. */
 struct Task {
@@ -17,7 +20,7 @@ struct Task {
     unsigned sequence, trace_id;
     unsigned base_priority, mutexes;
     uint32_t notification;
-    uint8_t notification_state, delay_aborted;
+    uint8_t allocation, delay_aborted;
 };
 
 _Static_assert(sizeof(Task) == 92 && offsetof(Task, name) == 8, "task header");
@@ -27,6 +30,12 @@ _Static_assert(offsetof(Task, base_priority) == 76 && offsetof(Task, mutexes) ==
                    offsetof(Task, delay_aborted) == 89,
                "task wait state");
 
+int task_create(TaskEntry entry, const char *name, unsigned words, unsigned priority,
+                Task **handle);
+int task_spawn(TaskEntry entry, unsigned priority, uint16_t words, unsigned queue_bytes,
+               const char *name);
+void task_release(Task *task);
+void task_delete(const char *name);
 Task *task_current(void);
 Task *task_find(const char *name);
 void task_delay(unsigned ticks);

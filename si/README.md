@@ -137,6 +137,12 @@ buffer addresses. Only the DMA objects carry that alignment. A match covers the 
 calls for those cases. It says nothing about interrupt timing, the code
 behind a modelled call or the number of source bytes recovered.
 
+The [task table](system/task_config.c) gives stack sizes in words and
+queue sizes in bytes. The task tests instantiate all nine configurations
+in a fresh [heap](system/heap.c), compare their stack and mailbox allocations
+and remove them again. They use test entry points to isolate scheduling
+from the nine task bodies.
+
 ## Published experiments
 
 [AltMugen's PASS262 notes](research/PASS262.md) describe the external

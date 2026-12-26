@@ -45,6 +45,8 @@ typedef struct {
 
 _Static_assert(sizeof(Timeout) == 8 && offsetof(Timeout, start) == 4, "timeout");
 
+void scheduler_add(Task *task);
+void scheduler_remove(Task *task);
 void scheduler_suspend(void);
 bool scheduler_resume(void);
 bool scheduler_tick(void);

@@ -301,3 +301,55 @@ bool scheduler_release(Task *owner)
     interrupt_unlock();
     return true;
 }
+
+static void init_lists(void)
+{
+    for (unsigned i = 0; i < PRIORITIES; i++)
+        list_init(&task_lists.ready[i]);
+    list_init(&task_lists.delays[0]);
+    list_init(&task_lists.delays[1]);
+    list_init(&task_lists.pending);
+    list_init(&task_lists.terminated);
+    list_init(&task_lists.suspended);
+    task_lists.delayed = &task_lists.delays[0];
+    task_lists.after_wrap = &task_lists.delays[1];
+}
+
+void scheduler_add(Task *task)
+{
+    critical_enter();
+    scheduler.task_count++;
+    if (!task_current()) {
+        scheduler.running = task;
+        if (scheduler.task_count == 1)
+            init_lists();
+    } else if (!scheduler.started && task_current()->priority <= task->priority) {
+        scheduler.running = task;
+    }
+    task->sequence = ++scheduler.sequence;
+    make_ready(task);
+    interrupt_unlock();
+
+    if (scheduler.started && task_current()->priority < task->priority)
+        scheduler_yield();
+}
+
+void scheduler_remove(Task *task)
+{
+    critical_enter();
+    remove_ready(task);
+    if (task->event.list)
+        list_remove(&task->event);
+    scheduler.sequence++;
+    if (task == scheduler.running) {
+        list_append(&task_lists.terminated, &task->state);
+        scheduler.deleted++;
+        if (scheduler.started)
+            scheduler_yield();
+    } else {
+        scheduler.task_count--;
+        task_release(task);
+        update_deadline();
+    }
+    interrupt_unlock();
+}
