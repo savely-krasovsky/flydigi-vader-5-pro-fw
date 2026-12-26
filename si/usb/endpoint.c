@@ -24,6 +24,8 @@ enum {
     ISOCHRONOUS = 0x4000
 };
 
+uint8_t usb_tx[2 * USB_DMA_STRIDE];
+
 void usb_assign_rx(unsigned port, unsigned endpoint, uint8_t *buffer)
 {
     UsbEndpoints *endpoints = controller.endpoints[port];
