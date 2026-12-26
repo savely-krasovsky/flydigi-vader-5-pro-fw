@@ -93,16 +93,23 @@ def compare_start(elf, app):
         samples += [0] * (20 - len(samples))
         rng.shuffle(samples)
         rate = (24000000, 32768, 12500000, 96000000)[i % 4]
+        next_rate = 48000000 if i % 3 == 0 else rate
         settings = (1, 0, target, rng.randrange(8), rng.randrange(16), i % 2, 100)
         for device in pair.both:
             device.write(RATE + 8, "I", rate)
             device.write(BOARD_CHARGER, "6BH", *settings)
-            device.prepare(samples, trim | 0xAD00)
+            device.prepare(samples, trim | 0xAD00, next_rate)
         pair.call("charger_start", 0x1E0C5F0, 0, BOARD_CHARGER, result=True, budget=30000)
         a, b = pair.both
         require(a.io == b.io and a.p33.regs == b.p33.regs, f"Charger startup {i}")
         for device in pair.both:
-            require(device.periods == [rate // 1000000 * 1000] * 20, "Comparator sample clock")
+            # Each sample tests sys, lsb, uart and timer in order. The ROM
+            # sees the same timer string as both operands on the fourth call.
+            names = device.symbols.get("catalog", 0x1E14570) + 8
+            query = [(names + 240, names + offset) for offset in (80, 68, 168, 240)]
+            require(device.clocks == query * 20, "Comparator clock lookup order")
+            expected = [hz // 1000000 * 1000 for hz in (rate, next_rate) for _ in range(10)]
+            require(device.periods == expected, "Comparator sample clock")
             require(device.read(ONLINE, "BB") == (int(online), 1), "Detection threshold")
             device.io.clear()
             device.p33.accesses.clear()

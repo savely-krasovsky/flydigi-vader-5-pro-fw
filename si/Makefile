@@ -36,7 +36,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    link/board.o link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
                    system/timer_list.o system/timer.o system/user_timer.o \
-                   system/task_timer.o \
+                   system/task_timer.o system/boot.o driver/charger_start.o \
                    bluetooth/slots.o bluetooth/search.o bluetooth/sniff_window.o \
                    system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
                    storage/user_config.o storage/vfs.o storage/sd_path.o storage/sdfile.o \
