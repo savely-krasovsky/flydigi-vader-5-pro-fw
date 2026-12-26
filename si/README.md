@@ -203,6 +203,13 @@ from double subtraction to addition. The runtime subtotal is part of the
 exact code count. It measures library reuse, separate from both the vendor
 Bluetooth SDK and locally reconstructed C.
 
+[Runtime tests](tests/diff_runtime.py) enter these flash functions
+directly in both CPUs. Python supplies independent results for overlap,
+unaligned memory, string boundaries, binary64 arithmetic and conversions.
+The tests also check the R3 result for invalid arithmetic and signed
+conversion of very large values. The execution report includes these
+direct probes even when application calls use a mask ROM entry instead.
+
 ### Include the BR23 Bluetooth libraries
 
 ```sh

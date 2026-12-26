@@ -30,6 +30,7 @@ import diff_board_io
 import diff_board_start
 import diff_boot
 import diff_reset
+import diff_runtime
 import diff_startup
 import diff_buffer
 import diff_bus
@@ -198,7 +199,8 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_controls.compare, diff_controls.compare_motion, diff_controls.compare_tick,
                     diff_controls.compare_output, diff_controls.compare_frame,
                     diff_gamepad.compare_reports, diff_gamepad.compare,
-                    diff_reset.compare, diff_reset.compare_rom, diff_startup.compare, diff_boot.compare_flash,
+                    diff_runtime.compare, diff_reset.compare, diff_reset.compare_rom,
+                    diff_startup.compare, diff_boot.compare_flash,
                     diff_boot.compare, diff_boot.compare_directory, diff_boot.compare_services,
                     diff_board_start.compare,
                     diff_device.compare, diff_storage.compare, diff_storage.compare_addresses,
