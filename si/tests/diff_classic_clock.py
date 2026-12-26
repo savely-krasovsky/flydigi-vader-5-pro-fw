@@ -120,6 +120,20 @@ def compare_irq(elf, app):
     for index in range(8):
         pair.call("slot_timer_release", 0x1E21B6A, index)
     require(pair.factory.read(STATE+96, "B") == (0,), "Slot timer leaked")
+
+    # Replace both callbacks in flight, changing the one-shot tag in
+    # opposite directions. A null callback leaves its slot reserved.
+    for cpu in pair.both:
+        def replace(index, *_, cpu=cpu):
+            cpu.events.append(index)
+            cpu.write(STATE+20+8*index, "I", CALLBACK | (index ^ 1))
+
+        cpu.hook(CALLBACK+4, replace)
+    for index, callback in enumerate((CALLBACK+4, CALLBACK+5, 0)):
+        require(pair.call("slot_timer_allocate", 0x1E21C0A, result=True) == index, "Timer reuse")
+        pair.call("slot_timer_schedule", 0x1E21B9A, index, callback, index, 1, 3)
+    require(fire(pair, 4, 7) == [0, 1], "Only armed handlers are called")
+    require(pair.factory.read(STATE+96, "B") == (6,), "Release uses the replacement tag")
     return pair.results()
 
 

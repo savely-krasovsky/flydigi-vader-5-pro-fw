@@ -127,7 +127,7 @@ void slot_timer_schedule(uint8_t index, SlotCallback callback, void *context, ui
                          uint32_t start)
 {
     baseband.timers[index].context = context;
-    baseband.timers[index].handler = (uintptr_t)callback;
+    baseband.timers[index].handler = callback;
     BT_SLOT_TIMERS->deadline[index].clock = start + delay;
     BT_SLOT_TIMERS->control |= 1u << (index + TIMER_ACK);
     BT_SLOT_TIMERS->control |= 1u << index;

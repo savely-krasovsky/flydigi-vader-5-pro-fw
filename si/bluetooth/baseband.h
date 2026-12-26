@@ -113,10 +113,15 @@ enum {
 
 enum { CLASSIC_TIMERS = 8 };
 
+typedef void (*SlotCallback)(void *context);
+
 typedef struct {
     void *context;
-    uintptr_t handler; /* Bit zero releases the timer after the callback. */
+    SlotCallback handler; /* Bit zero releases the timer after the callback. */
 } SlotTimer;
+
+_Static_assert(sizeof(SlotTimer) == 8 && offsetof(SlotTimer, handler) == 4,
+               "Classic slot callback and context");
 
 typedef struct {
     ListHead *client;
