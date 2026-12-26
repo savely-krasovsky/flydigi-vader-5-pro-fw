@@ -2,6 +2,7 @@
 #define SI_FLASH_H
 
 #include "system/boot.h"
+#include "system/device.h"
 #include <stdbool.h>
 
 enum {
@@ -16,11 +17,6 @@ enum {
     FLASH_CONFIGURE = 0x40045601,
     FLASH_PARTITION = 0x40045602
 };
-
-typedef struct {
-    uint32_t physical;
-    uintptr_t mapped;
-} FlashMap;
 
 typedef struct {
     VmPartition partition;
@@ -44,6 +40,7 @@ const uint8_t *flash_address(uint32_t offset);
 uint32_t flash_offset(const void *address);
 typedef enum { FLASH_BLOCK = 1, FLASH_SECTOR, FLASH_PAGE } EraseUnit;
 int flash_erase(EraseUnit unit, uint32_t offset);
+int flash_open(Device **device);
 void flash_reset(void);
 int flash_control(unsigned command, uintptr_t argument);
 unsigned flash_read_at(void *data, unsigned size, uint32_t offset);

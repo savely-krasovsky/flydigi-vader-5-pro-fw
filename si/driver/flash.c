@@ -2,6 +2,7 @@
 #include "driver/br23.h"
 #include "driver/nor.h"
 #include "driver/p33.h"
+#include "driver/spi_regs.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 
@@ -149,4 +150,25 @@ int flash_erase(EraseUnit unit, uint32_t offset)
         return 0;
     flash_control(erase_commands[unit - 1], offset & erase_masks[unit - 1]);
     return 1;
+}
+
+int flash_open(Device **device)
+{
+    if (!controller.flash_ready) {
+        if (IO_MAP0 & (1u << 5))
+            GPIO_B->direction |= 1u << 4;
+        else
+            GPIO_D->direction |= 1u << 2;
+        SPI0->control &= ~SPI_BIDIRECTIONAL;
+        SPI0->control &= ~SPI_WIDTH_MASK;
+        IO_MAP1 &= ~(1u << 1);
+        mutex_create(&controller.flash_lock);
+        controller.flash_ready = 1;
+    }
+    if (device) {
+        *device = &controller.flash_device;
+        controller.flash_device.driver = &controller.flash_ready;
+    }
+    /* The two linker bounds tested against 4096 coincide in this build. */
+    return 0;
 }

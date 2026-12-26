@@ -1,0 +1,100 @@
+"""BR23 boot parameters and the storage initialization sequence in app_core."""
+
+from board import CONTROLLER
+from diff_storage import StoragePair
+from diff_vfs import IMAGE, MOUNTS, header
+from diff_vm import VM_WINDOWS
+from events import DISPATCHER
+from files import entry
+from flash_port import PINS, SFC, SPI, SpiFlash
+from machine import RETURN, require
+from nor import BASE, MAPPED, PARTITION, STATE, VM_DATA
+from storage import BUFFER, Storage
+from vm import CURRENT
+
+BOOT, PARAMETERS = 0x69C0, 0x18500
+ROUTE, SECONDARY, PORT_B = 0x1E5118, 0x1E511C, 0x1E5048
+BTIF, CONFIG = MAPPED+4096, MAPPED+8192
+FLASH_DEVICE, READY = CONTROLLER+900, CONTROLLER+1284
+
+
+class BootPort(SpiFlash):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.start_stacks()
+        self.regs.update({ROUTE: 0, SECONDARY: 3, PORT_B: 0, SPI: 0xc09, PINS+8: 0})
+        self.store(STATE, bytes(36))
+        self.seed_cache(VM_DATA >> 12)
+        self.write(PARAMETERS, "IIIHH8s", MAPPED, BASE, MAPPED, 0x1234, 0x3210, bytes(range(8)))
+        self.store(MAPPED, header(b"root", 0, 0x6000, 3))
+        self.store(MAPPED+32, header(b"btif", 4096, 4096))
+        self.store(MAPPED+64, header(b"vm", PARTITION, 8192, 16))
+        self.store(MAPPED+96, header(b"cfg_tool.bin", 8192, 512, 0, True))
+        self.store(CONFIG+4, entry(121, b"init"))
+        self.write(VM_DATA, "I", CURRENT)
+        self.store(VM_DATA+4, entry(21, b"model"))
+        self.responses = iter([0xc8, 0x40, 0x13])
+
+    def mmio(self, address, width, write, value):
+        if self.regs.get(SFC, 1) & 1 and address in (SPI, PINS+8):
+            return Storage.mmio(self, address, width, write, value)
+        return super().mmio(address, width, write, value)
+
+
+def setup(elf, app):
+    pair = StoragePair(elf, app, (*VM_WINDOWS, (BOOT, 40), (IMAGE, 24), (MOUNTS, 8),
+                                  (0x6D98, 84), (0x6E58, 24), (READY, 4), (FLASH_DEVICE, 20),
+                                  (DISPATCHER, 36), (MAPPED, 0x4000), (0x493C, 32)), BootPort)
+    pair.call("boot_accept", 0x1E2BC56, PARAMETERS)
+    require(pair.factory.read(BOOT+16, "IIIHH8s") ==
+            (BASE, MAPPED, 0x6000, 0x1234, 0x3210, bytes(range(8))), "Boot parameter block")
+    return pair
+
+
+def compare_flash(elf, app):
+    pair = setup(elf, app)
+    for route in (0, 32):
+        for cpu in pair.both:
+            cpu.write(READY, "B", 0)
+            cpu.regs.update({ROUTE: route, PINS+8: 0, PORT_B: 0})
+        pair.call("flash_open", 0x1E0E1A8, 0, result=True)
+        pair.call("flash_open", 0x1E0E1A8, BUFFER, result=True)
+        require(pair.factory.read(BUFFER, "I") == (FLASH_DEVICE,), "Device handle")
+        require(pair.factory.read(FLASH_DEVICE+16, "I") == (READY,), "Flash readiness latch")
+    return pair.results()
+
+
+def compare(elf, app):
+    pair = setup(elf, app)
+    pair.call("mailbox_init", 0x279C)
+    pair.call("sd_start", 0x1E2BBC8, result=True, budget=100000)
+    require(pair.factory.read(BOOT+4, "III") == (PARTITION, 0, 8192), "VM partition")
+    require(pair.factory.read(IMAGE, "4I") == (BASE, MAPPED, MAPPED, MAPPED+0x6000), "Volume roots")
+    pair.call("records_start", 0x1E29BB0, result=True, budget=300000)
+    pair.call("records_read", 0x1E29A7E, 21, BUFFER, 32, result=True, budget=30000)
+    require(pair.factory.load(BUFFER, 5) == b"model", "VM record")
+    for cpu in pair.both:
+        cpu.responses = None
+        cpu.store(BUFFER, b"123456")
+    pair.call("records_write", 0x1E29B48, 102, BUFFER, 6, result=True, budget=150000)
+    require(pair.factory.load(BTIF, 10) == entry(102, b"123456"), "Address programmed through SPI0")
+    require(pair.factory.cycles == pair.rebuilt.cycles, "SPI0 cycles")
+    return pair.results()
+
+
+def compare_services(elf, app):
+    pair = setup(elf, app)
+    pair.call("mailbox_init", 0x279C)
+    cpu = pair.factory
+    # Stop the original app_core task just before the board port setup.
+    cpu.cpu.set_reg("sp", cpu.call_stack)
+    cpu.cpu.set_reg("rets", RETURN)
+    cpu.cpu.pc = 0x1E2BFA4
+    cpu.cpu.add_breakpoint(0x1E2BFD6)
+    require(cpu.resume(cpu.cpu.pc, 500000, (0x1E2BFD6,)) == 0x1E2BFD6, "Service setup")
+    pair.rebuilt.call("system_init", budget=500000)
+    pair.check("app_core service tables")
+    require(cpu.read(DISPATCHER, "B") == (1,), "Event task started")
+    require(cpu.read(0x493C+2, "BB") == (4, 4), "Radio defaults")
+    require(cpu.read(0x6D98, "I") == (BTIF,), "Address volume loaded")
+    return pair.results()

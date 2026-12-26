@@ -12,18 +12,41 @@ typedef struct {
 } VmPartition;
 
 typedef struct {
+    uint32_t physical;
+    uintptr_t mapped;
+} FlashMap;
+
+typedef struct {
+    uint8_t bytes[6];
+    uint16_t crc;
+} BootAddress;
+
+typedef struct {
     VmPartition vm;
-    uint32_t flash_base, application, flash_size;
+    FlashMap map;
+    uint32_t flash_size;
     uint16_t chip_id, trim;
-    uint8_t address[6];
-    uint16_t address_crc;
+    BootAddress address;
 } BootInfo;
 
+_Static_assert(sizeof(FlashMap) == 8 && sizeof(BootAddress) == 8, "boot fields");
 _Static_assert(sizeof(VmPartition) == 16 && offsetof(VmPartition, size) == 12, "VM partition");
-_Static_assert(sizeof(BootInfo) == 40 && offsetof(BootInfo, application) == 20 &&
+_Static_assert(sizeof(BootInfo) == 40 && offsetof(BootInfo, map) == 16 &&
                    offsetof(BootInfo, trim) == 30 && offsetof(BootInfo, address) == 32,
                "bootloader handoff");
 
+typedef struct {
+    const struct SdEntry *image;
+    FlashMap map;
+    uint16_t chip_id, trim;
+    BootAddress address;
+} BootParameters;
+
+_Static_assert(sizeof(BootParameters) == 24 && offsetof(BootParameters, chip_id) == 12 &&
+                   offsetof(BootParameters, address) == 16,
+               "boot parameters");
+
 extern BootInfo boot_info;
+void boot_accept(const BootParameters *parameters);
 
 #endif

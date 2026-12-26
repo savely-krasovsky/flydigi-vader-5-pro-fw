@@ -10,6 +10,7 @@ import diff_baseband
 import diff_baseband_commands
 import diff_bluetooth
 import diff_board_io
+import diff_boot
 import diff_buffer
 import diff_bus
 import diff_ccm
@@ -117,6 +118,7 @@ def run(elf, application, *, sdk=False):
                     diff_input.compare_gamepad, diff_records.compare, diff_rumble.compare,
                     diff_rumble.compare_bands, diff_rumble.compare_packets,
                     diff_power_cycle.compare_settings, diff_charge.compare_start,
+                    diff_boot.compare_flash, diff_boot.compare, diff_boot.compare_services,
                     diff_device.compare, diff_storage.compare, diff_storage.compare_addresses,
                     diff_vfs.compare, diff_vfs.compare_names, diff_vfs.compare_records,
                     diff_vfs.compare_write, diff_vfs.compare_release,

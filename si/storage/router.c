@@ -31,23 +31,24 @@ static int read_from(const RecordBackend *store, RecordKey key, void *data, unsi
 static bool boot_address(void *data)
 {
     unsigned zeros = 0;
-    for (unsigned i = 0; i < sizeof boot_info.address; i++)
-        if (!boot_info.address[i])
+    for (unsigned i = 0; i < sizeof boot_info.address.bytes; i++)
+        if (!boot_info.address.bytes[i])
             zeros++;
-    if (zeros == sizeof boot_info.address || crc16(boot_info.address, sizeof boot_info.address) !=
-                                                 __builtin_bswap16(boot_info.address_crc))
+    if (zeros == sizeof boot_info.address.bytes ||
+        crc16(boot_info.address.bytes, sizeof boot_info.address.bytes) !=
+            __builtin_bswap16(boot_info.address.crc))
         return false;
-    memcpy(data, boot_info.address, sizeof boot_info.address);
+    memcpy(data, boot_info.address.bytes, sizeof boot_info.address.bytes);
     return true;
 }
 
 int records_read(RecordKey key, void *data, unsigned size)
 {
     if (key == RECORD_ADDRESS) {
-        if (size < sizeof boot_info.address)
+        if (size < sizeof boot_info.address.bytes)
             return 0;
         if (boot_address(data))
-            return sizeof boot_info.address;
+            return sizeof boot_info.address.bytes;
     }
     if (key >= 1 && key <= 99)
         return read_from(&stores[STORE_VM], key, data, size);
