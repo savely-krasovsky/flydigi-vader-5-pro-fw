@@ -59,6 +59,7 @@ import diff_radio_pll
 import diff_radio_test
 import diff_radio_link
 import diff_radio_switch
+import diff_radio_tx
 import diff_random_page
 import diff_records
 import diff_rumble
@@ -155,6 +156,7 @@ def run(elf, application, *, sdk=False):
                     diff_hci.compare_controller_mail, diff_hci.compare_dispatch, diff_le.compare_events,
                     diff_le.compare_config, diff_le.compare_commands, diff_radio.compare,
                     diff_radio_test.compare, diff_radio_test.compare_fcc, diff_radio_link.compare,
+                    diff_radio_tx.compare, diff_radio_tx.compare_control,
                     diff_radio_switch.compare, diff_radio_switch.compare_timing,
                     diff_random_page.compare,
                     diff_radio_pll.compare, diff_radio_pll.compare_analog,

@@ -17,7 +17,8 @@ typedef struct {
 typedef struct {
     volatile uint16_t address[3], parity[2];
     uint8_t parity_high, channel;
-    uint8_t mode, format, rx_toggle, tx_toggle;
+    uint8_t mode, format;
+    volatile uint8_t rx_toggle, tx_toggle;
     volatile uint16_t window;
     uint16_t rx_limit;
     uint8_t tx_power, tx_frequency, rssi, rx_frequency;

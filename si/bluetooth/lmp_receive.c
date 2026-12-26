@@ -17,6 +17,7 @@
 #include "bluetooth/lmp_voice.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/radio_test.h"
+#include "bluetooth/radio_tx.h"
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/sniff.h"
 #include "bluetooth/sniff_schedule.h"

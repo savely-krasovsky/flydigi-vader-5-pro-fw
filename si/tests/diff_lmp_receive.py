@@ -24,7 +24,7 @@ def receive(pair, pdu):
 def compare(elf, app):
     pair, link = connected(elf, app)
     for transaction in (0, 1):
-        for opcode in (0, 2, 6, 8, 10, 12, 16, 18, 28, 30, 32, 36, 38, 46, 48, 64, 66, 68,
+        for opcode in (0, 2, 6, 8, 10, 12, 16, 18, 28, 30, 32, 36, 38, 46, 48, 62, 64, 66, 68,
                        70, 72, 74, 76, 78, 80, 84, 88, 90, 92, 94, 96, 110, 114, 116, 120, 122,
                        130, 248, 250):
             pdu = bytes([opcode | transaction])+bytes(range(16))
