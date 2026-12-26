@@ -150,7 +150,10 @@ class LinkTests(unittest.TestCase):
                 self.assertEqual(si.cpu.peek(CONTROLLER + 4677, 320),
                                  si.cpu.peek(si.symbols["patterns"] + bank * 320, 320))
                 si.write(CONTROLLER + 134, "H", 17)
+                self.assertEqual(si.read(BOARD + 96, "I"), (payload[2],))
+                si.write(BOARD + 96, "I", 1 - payload[2])
                 self.assertEqual(si.transfer(frame), packet(0x32, b"\1"))
+                self.assertEqual(si.read(BOARD + 96, "I"), (1 - payload[2],))
                 self.assertEqual(si.read(CONTROLLER + 134, "H"), (17,))
                 self.assertEqual(si.events, [])
 

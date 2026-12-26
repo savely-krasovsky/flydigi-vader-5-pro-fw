@@ -1,5 +1,5 @@
 #include "link/identity.h"
-#include "reconstruction/initial.h"
+#include "reconstruction/startup.h"
 #include "link/frame.h"
 #include "reconstruction/ram.h"
 #include "storage/records.h"
@@ -21,9 +21,9 @@ void identity_receive(const Frame *frame)
 {
     const uint8_t *version = frame->identify.version;
     uint16_t reported = version[0] | (version[1] << 8);
-    if (!reported)
-        reported = MAIN_FALLBACK;
-    runtime.main_version = reported;
+    startup.runtime.main_version = MAIN_FALLBACK;
+    if (reported)
+        startup.runtime.main_version = reported;
 
     uint8_t model = frame->identify.model;
     if (model <= MODEL_LAST) {

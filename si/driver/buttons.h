@@ -36,7 +36,13 @@ typedef enum {
     HOME
 } Button;
 
+typedef struct {
+    uint32_t mask;
+    uint8_t power;
+} ButtonSample;
+
 void buttons_init(void);
+ButtonSample buttons_read(void);
 void buttons_power_init(void);
 void buttons_power_off(void);
 int buttons_trigger(unsigned channel);
@@ -44,13 +50,5 @@ bool buttons_pressed(Button button);
 
 typedef enum { POWER_FIRST = 8, POWER_SECOND = 9 } PowerPin;
 bool buttons_power_active(PowerPin pin);
-
-/* Both contacts are active low. PA8 has priority over PA9. */
-static inline uint8_t buttons_power(void)
-{
-    if (buttons_power_active(POWER_FIRST))
-        return 1;
-    return buttons_power_active(POWER_SECOND) ? 2 : 0;
-}
 
 #endif

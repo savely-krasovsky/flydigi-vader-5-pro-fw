@@ -30,9 +30,9 @@ OUT ?= out
 LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
-                   driver/buttons.o link/bus_start.o link/dongle.o \
+                   driver/buttons.o driver/button_scan.o link/bus_start.o link/dongle.o \
                    input/sample.o input/stick.o \
-                   link/exchange.o link/command.o link/display.o \
+                   link/board.o link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
                    system/timer_list.o system/timer.o system/user_timer.o \
                    system/task_timer.o \
@@ -98,7 +98,7 @@ $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 # Unroll the fixed register sequences in the board I/O drivers and input report.
 $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/rtc_gpio.o \
-$(OUT)/link/exchange.o: OPT := -O2
+$(OUT)/driver/button_scan.o: OPT := -O2
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
