@@ -57,6 +57,32 @@ def compare(elf, app):
         pair.call("radio_role_page", 0x1E2340C, link, 596, budget=50000)
         require(pair.factory.read(frame+16, "H") == (80,), "Page window")
         release()
+
+    # Latching the train clock can span an exchange-frame reassignment.
+    # The phase and page window still refer to the original frame.
+    other = pair.call("radio_frame_alloc", 0x1E21888, result=True)
+    require(other and other != frame, "Distinct exchange frames")
+    for cpu in pair.both:
+        cpu.write(frame+16, "H", 8)
+        cpu.write(frame+56, "H", 0)
+        cpu.write(other+16, "H", 16)
+        cpu.write(other+56, "H", 100)
+        cpu.write(link+50, "h", 0)
+
+        def switch(address, width, write, value, cpu=cpu):
+            if address == CLOCK and not write:
+                cpu.write(link+228, "I", other)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    pair.call("radio_role_page", 0x1E2340C, link, 596, budget=50000)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+    require(pair.factory.read(link+228, "I") == (other,), "Frame changed on the clock read")
+    require(pair.factory.read(link+50, "h") == (-12,), "Original signed offset")
+    require(pair.factory.read(frame+56, "H") == (613,), "Correct the original phase")
+    require(pair.factory.read(other+56, "H") == (100,), "Preserve the replacement phase")
+    release()
     return pair.results()
 
 

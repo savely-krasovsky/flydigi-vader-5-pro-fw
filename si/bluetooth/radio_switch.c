@@ -106,20 +106,21 @@ failed:
 
 /* Reconcile the old signed bit offset with the new piconet, allowing
  * one slot of carry when the edge moves across the half-slot boundary. */
-static void page_offset(RadioLink *link, struct Page *request)
+static void page_offset(RadioLink *link, struct Page *request, RadioFrame *frame)
 {
-    RadioFrame *frame = link->frame;
-    int16_t offset = frame->bit_offset + ((frame->window >> 1) & 0x7ff) - 16;
-    if (offset == SLOT_US) {
-        ++request->remote.peer.clock_offset;
+    unsigned phase = (frame->bit_offset + ((frame->window & 0xfff) >> 1) - 16) & UINT16_MAX;
+    int16_t offset = phase;
+    if (phase == SLOT_US) {
         offset = 0;
+        ++request->remote.peer.clock_offset;
     }
     frame->bit_offset = (offset < 0 ? offset + SLOT_US : offset) & 0x3ff;
-    if (offset < 0) {
-        if ((uint16_t)link->last_bit_offset < HALF_SLOT_US)
-            radio_set_offset(frame, ++request->remote.peer.clock_offset);
-    } else if (offset < HALF_SLOT_US && link->last_bit_offset < 0) {
-        radio_set_offset(frame, --request->remote.peer.clock_offset);
+    if (offset < 0 && link->last_bit_offset >= 0 && link->last_bit_offset < HALF_SLOT_US) {
+        ++request->remote.peer.clock_offset;
+        radio_set_offset(frame, request->remote.peer.clock_offset);
+    } else if (offset >= 0 && offset < HALF_SLOT_US && link->last_bit_offset < 0) {
+        --request->remote.peer.clock_offset;
+        radio_set_offset(frame, request->remote.peer.clock_offset);
     }
     link->last_bit_offset = offset;
 }
@@ -151,7 +152,9 @@ void radio_role_page(RadioLink *link, uint16_t offset)
     request->frame = frame;
     request->state = 1;
     radio_fhs(request->address, classic_device.device_class, request->lt_address, request->fhs);
-    page_offset(link, request);
+    /* Use the frame selected before the clock latch. The link may
+     * already refer to its replacement when the latch completes. */
+    page_offset(link, request, frame);
     frame->window = SWITCH_WINDOW;
     radio_tx_pointer(frame, tx, request->fhs);
     radio_set_format(frame, request->train, 2);
