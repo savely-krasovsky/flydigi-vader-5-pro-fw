@@ -34,6 +34,11 @@ _Static_assert(sizeof(DeviceEvent) == 8 && offsetof(SystemEvent, source) == 4 &&
                    offsetof(SystemEvent, device) == 8 && sizeof(SystemEvent) == 20,
                "device event");
 
+typedef void (*EventHandler)(SystemEvent *, void *);
+
+int event_start(void);
+void event_register(uint8_t priority, EventHandler callback);
+void event_task(void);
 int event_queue_create(void);
 void event_post(const SystemEvent *event);
 
