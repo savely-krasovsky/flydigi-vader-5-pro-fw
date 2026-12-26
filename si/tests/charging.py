@@ -1,6 +1,7 @@
 """Drive the P33 charge comparators through timed polls and Main reports."""
 
 from board import Board, CONTROLLER, packet
+from events import prepare_events, take_event
 from kernel import seed_scheduler
 from machine import require
 from timers import HIGH_TICKS
@@ -16,7 +17,7 @@ DETECT = 32
 class Charging(Board):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.hook(0x1E2A1F8, self.notify)
+        prepare_events(self)
 
     def prepare(self, off_filter=0):
         seed_scheduler(self)
@@ -27,14 +28,15 @@ class Charging(Board):
         if address in (0x8098, 0xA0, 0xAF):
             super().p33_access(op, address, value)
 
-    def notify(self, ptr, *_):
-        kind, tag, code, value = self.read(ptr, "B3xIB3xI")
-        require((kind, tag, value) == (4, 0x43484700, 0), "Invalid charger event")
-        self.events.append(("charge", code))
-
     def poll(self):
         self.write(HIGH_TICKS, "I", self.read(HIGH_TICKS, "I")[0] + 1)
         self.call(self.symbols.get("timer_high_dispatch", 0x1E2A780), budget=20000)
+        notifications = list(self.events)
+        while event := take_event(self):
+            kind, tag, code, value = event
+            require((kind, tag, value) == (4, 0x43484700, 0), "Invalid charger event")
+            notifications.append(("charge", code))
+        self.events[:] = notifications
 
     def link(self, flags=0, state=0):
         self.write(CONTROLLER + 328, "I", flags)

@@ -15,7 +15,6 @@ next_mode = 0x6d38;
 controller = 0x7310;
 
 /* Unrecovered services. The test runner must account for each call. */
-event_post = 0x1e2a1f8;
 file_open = 0x1e2b43a;
 file_attributes = 0x1e2b51a;
 file_close = 0x1e2b54e;
