@@ -75,7 +75,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_irq b
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep \
            driver/clock_divider driver/flash driver/flash_read driver/nor_bus driver/nor_program \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
-           lighting/animation lighting/led_transfer link/frame link/wireless \
+           input/gamepad lighting/animation lighting/led_transfer link/frame link/wireless \
            profile/mapping storage/config storage/router storage/update_events storage/vm_access storage/vm_flash storage/vm_write \
            switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
            system/task_config system/timer_cancel usb/bus usb/endpoint_config usb/features
