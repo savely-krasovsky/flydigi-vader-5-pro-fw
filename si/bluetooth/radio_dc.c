@@ -1,3 +1,4 @@
+#pragma code_seg(".text.bt_rf_code")
 #include "bluetooth/radio_dc.h"
 #include "bluetooth/radio_analog.h"
 #include "bluetooth/radio_trim.h"
@@ -6,7 +7,7 @@
 
 enum { CAPTURE_WORDS = 64, WARMUP = 10, LAST_ATTEMPT = 2001 };
 
-static void capture(unsigned channel)
+static inline void capture(unsigned channel)
 {
     BT_CAPTURE = (CAPTURE_WORDS << 16) | channel;
     while (BT_CAPTURE >> 16) {
@@ -15,7 +16,7 @@ static void capture(unsigned channel)
 
 /* The filter accumulates in a 32-bit register, truncating towards zero
  * after each signed sample. The first DMA word is skipped. */
-static int filter_step(int level, int16_t sample)
+static inline int filter_step(int level, int16_t sample)
 {
     uint32_t sum = level * 4088u + sample * 8192u;
     return (int32_t)sum / 4096;
@@ -24,7 +25,7 @@ static int filter_step(int level, int16_t sample)
 static int dc_level(const volatile uint32_t *samples)
 {
     int level = 0;
-    for (unsigned i = CAPTURE_WORDS - 1; i; --i) {
+    for (int i = CAPTURE_WORDS - 1; i > 0; --i) {
         uint32_t word = samples[i];
         level = filter_step(level, word);
         level = filter_step(level, word >> 16);
@@ -32,7 +33,7 @@ static int dc_level(const volatile uint32_t *samples)
     return level / 128;
 }
 
-static void clear_trim(void)
+static inline void clear_trim(void)
 {
     WIRELESS_ANALOG[1] &= ~0xffu;
     WIRELESS_ANALOG[1] |= 0;
@@ -40,29 +41,42 @@ static void clear_trim(void)
     WIRELESS_ANALOG[1] |= 0;
 }
 
+static inline uint16_t adjust_dc(uint16_t trim, unsigned step, int level, unsigned shift)
+{
+    uint32_t direction = 1u << (shift + 8);
+    if (level >= 0)
+        WIRELESS_ANALOG[1] |= direction;
+    else
+        WIRELESS_ANALOG[1] &= ~direction;
+    trim += step;
+    WIRELESS_ANALOG[1] &= ~(0xffu << shift);
+    WIRELESS_ANALOG[1] |= (uint8_t)trim << shift;
+    return trim;
+}
+
 static void measure_dc(volatile uint32_t *samples)
 {
+    /* Q starts with the final measured I level as its reference. */
     int level = 0;
-    uint16_t trim[2] = {0};
+    uint16_t i_trim = 0, q_trim = 0;
     for (unsigned channel = 0; channel < 2; ++channel) {
-        unsigned direction = channel ? 1u << 17 : 1u << 8;
-        unsigned shift = channel ? 9 : 0;
         for (unsigned attempt = 0;; ++attempt) {
             int previous = level;
             capture(channel);
             level = dc_level(samples);
-            unsigned magnitude = abs(level);
+            int magnitude = level < 0 ? -level : level;
             unsigned step = magnitude > 60 ? 8 : magnitude > 40 ? 4 : magnitude > 20 ? 2 : 1;
-            if (level >= 0)
-                WIRELESS_ANALOG[1] |= direction;
+            if (channel)
+                q_trim = adjust_dc(q_trim, step, level, 9);
             else
-                WIRELESS_ANALOG[1] &= ~direction;
-            trim[channel] += step;
-            WIRELESS_ANALOG[1] &= ~(0xffu << shift);
-            WIRELESS_ANALOG[1] |= (uint8_t)trim[channel] << shift;
-            if (magnitude <= 5 || level * previous < 0) {
-                if (abs(level) > abs(previous))
-                    --trim[channel];
+                i_trim = adjust_dc(i_trim, step, level, 0);
+            if (level * level <= 25 || level * previous < 0) {
+                if (abs(level) > abs(previous)) {
+                    if (channel)
+                        --q_trim;
+                    else
+                        --i_trim;
+                }
                 break;
             }
             if (attempt == LAST_ATTEMPT) {
@@ -71,8 +85,8 @@ static void measure_dc(volatile uint32_t *samples)
             }
         }
     }
-    radio_trim.rx_i = trim[0];
-    radio_trim.rx_q = trim[1];
+    radio_trim.rx_i = i_trim;
+    radio_trim.rx_q = q_trim;
 }
 
 void radio_measure_rx_dc(void)
@@ -96,7 +110,7 @@ void radio_measure_rx_dc(void)
         samples[i] = 0;
     clear_trim();
     WIRELESS_ANALOG[1] |= 1 << 18;
-    for (unsigned i = 0; i < WARMUP; ++i)
+    for (uint16_t i = 0; i < WARMUP; ++i)
         capture(0);
     measure_dc(samples);
     BT_MODEM_ENABLE &= ~2u;

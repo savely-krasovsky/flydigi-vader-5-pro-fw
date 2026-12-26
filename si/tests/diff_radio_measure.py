@@ -133,7 +133,14 @@ def compare(elf, app):
             cpu.tx_amplitude, cpu.tx_phase = gain, phase
             cpu.rx_amplitude, cpu.rx_phase = 65+20*i, min(29, -phase)
             cpu.levels = ((45, 28, 17, 5, 0), (1,)) if i & 1 else ((-49, -31, -20, 5), (-12, -1))
-            if stuck:
+            if index == 4:
+                # Filtered I levels are -40, -7, +21. The last crosses
+                # zero, then the first Q reading (-61) crosses it again.
+                cpu.levels = ((-24, -5, 12), (-36,))
+            elif index == 5:
+                # Magnitudes of five stop both sweeps, with a tie on Q.
+                cpu.levels = ((3,), (-4,))
+            elif stuck:
                 cpu.levels = ((80,), (0,))
         pair.call("radio_start", 0x1E16D90, budget=9000000)
         factory = pair.factory
@@ -141,10 +148,17 @@ def compare(elf, app):
             require(factory.captures[0] == 10+2002, "Receive trim retry limit")
         data = factory.records[93]
         require(data == factory.load(TRIM, 20), "Fresh trim storage")
-        crc, tx_i, tx_q, pu1, pu2, ps3, _, _, rx_pu, rx_ps = struct.unpack("<H9h", data)
+        crc, tx_i, tx_q, pu1, pu2, ps3, rx_i, rx_q, rx_pu, rx_ps = struct.unpack("<H9h", data)
         require(crc == crc_hqx(data[2:], 0), "Trim CRC")
         require((tx_i, tx_q, ps3) == (factory.tx_i, factory.tx_q, phase), "Transmit corrections")
         require((pu1, pu2) == (60 if gain <= 32 else 120, 120), "Transmit ratio")
+        if index == 4:
+            require(factory.captures == {0: 13, 1: 1}, "First Q conversion uses the last I level")
+            require((rx_i, rx_q) == (4, 7), "Back up one step after an overshoot")
+        elif index == 5:
+            require((rx_i, rx_q) == (0, 1), "Keep the new code on a tie")
+        elif stuck:
+            require((rx_i, rx_q) == (2002*8, 1), "Record the counter even after clearing the port")
         expected_phase = factory.rx_amplitude if factory.wrapped_phase else factory.rx_phase
         require((rx_pu, rx_ps) == (factory.rx_amplitude, expected_phase),
                 f"Receive corrections {i} {rx_pu} {rx_ps}")

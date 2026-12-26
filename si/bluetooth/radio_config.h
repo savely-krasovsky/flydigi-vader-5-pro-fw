@@ -35,6 +35,15 @@ _Static_assert(sizeof(RadioPower) == 2 && sizeof(RadioConfig) == 1028 &&
                    offsetof(RadioConfig, bank_limit) == 24 && offsetof(RadioConfig, pll) == 56,
                "Common radio configuration");
 
+/* Record 110 has no padding between the CRC and the signed 32-bit correction. */
+typedef struct {
+    uint16_t crc;
+    int32_t offset;
+} __attribute__((packed)) OscillatorRecord;
+
+_Static_assert(sizeof(OscillatorRecord) == 6 && offsetof(OscillatorRecord, offset) == 2,
+               "Radio oscillator record");
+
 extern RadioConfig radio_config;
 void radio_set_clock(unsigned frequency);
 void radio_set_fixed_power(void);
@@ -43,7 +52,6 @@ uint32_t radio_tx_power(unsigned level);
 uint32_t radio_tx_settings(unsigned level);
 uint8_t radio_pll_bank(uint8_t frequency);
 uint8_t radio_calibrated(void);
-void radio_restore_offset(void);
 void radio_adjust_offset(int delta);
 void radio_save_offset(void);
 unsigned radio_read_trim(void);
