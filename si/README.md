@@ -317,6 +317,13 @@ replaces both C functions with the vendor's binary packet routines
 standard C text formatter. A `bNN` list resets the size accumulator, even
 when the encoder has already written fields. The tests check both results.
 
+The [controller packet pool](bluetooth/packet_pool.c) has two circular
+lists. Packets remain in the queue after a consumer claims them. A second
+push makes a packet available again at its original position. Releasing
+it unlinks the packet, returns its extent to a sorted free list and joins
+adjacent extents. Differential tests compare the entire pool at all four
+starting alignments, including the guards and the free block headers.
+
 BR/EDR uses [separate pools](bluetooth/bulk.c) for transmission (3 KiB)
 and reception (12 KiB). The link manager also takes memory from the
 receive pool. The two links have independent percentage limits. A receive

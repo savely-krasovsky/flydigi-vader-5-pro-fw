@@ -89,3 +89,37 @@ class ControllerPoolTests(unittest.TestCase):
         cpu.set_reg(0, 17)
         self.assertIn(self.si.resume(cpu.pc, 5000, targets), targets)
         self.assertEqual(tuple(cpu.r[:2]), (0x114CC, 0))
+
+
+class ControllerPacketTests(unittest.TestCase):
+    def setUp(self):
+        self.si = Machine(elf=ELF)
+        self.pool = self.si.call("packet_pool_init", 0xE5AC, 512)
+
+    def test_claim_and_requeue(self):
+        call = self.si.call
+        first = call("packet_alloc", self.pool, 3)
+        second = call("packet_alloc", self.pool, 9)
+        for packet in (first, second):
+            call("packet_push", packet)
+        self.assertEqual(call("packet_pop", self.pool), first)
+        self.assertEqual(call("packet_pop", self.pool), second)
+        self.assertEqual(call("packet_pop", self.pool), 0)
+        self.assertFalse(call("packet_pool_empty", self.pool))
+        call("packet_push", first)
+        self.assertEqual(call("packet_pop", self.pool), first)
+        self.assertEqual(call("packet_pop", self.pool), 0)
+        call("packet_pool_clear", self.pool)
+        self.assertTrue(call("packet_pool_empty", self.pool))
+        self.assertEqual(call("packet_alloc", self.pool, 452), first)
+
+    def test_fragmentation(self):
+        call = self.si.call
+        a, b, c = (call("packet_alloc", self.pool, 100) for _ in range(3))
+        call("packet_release", b)
+        self.assertFalse(call("packet_alloc", self.pool, 101))
+        self.assertEqual(call("packet_alloc", self.pool, 99), b)
+        for packet in (a, c, b):
+            call("packet_release", packet)
+        self.assertFalse(call("packet_alloc", self.pool, 453))
+        self.assertEqual(call("packet_alloc", self.pool, 452), a)
