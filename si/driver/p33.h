@@ -35,14 +35,21 @@ enum {
     P3_WKUP_EDGE = 0x91,
     P3_WKUP_CPND = 0x92,
     P3_WKUP_PND = 0x93,
+    P3_WKUP_FLEN = 0x95,
     P3_PR_PWR = 0xa0,
     P3_LDO5V_CON = 0xa1,
     P3_LVCMP_CON = 0xa2,
     P3_L5DEM_CON = 0xa3,
     P3_WKUP_SRC = 0xa8,
     P3_WKUP_SUB = 0xa9,
+    P3_PORT_FLT = 0xaa,
+    P3_WKUP_MAP = 0xc0,
     P3_ANA_LAT = 0xaf,
-    R3_PR_IN = 0x8098
+    R3_ALM_CON = 0x8080,
+    R3_PR_IN = 0x8098,
+    R3_TIME_CPND = 0x80a1,
+    R3_WKUP_SRC = 0x80a8,
+    R3_RST_CON = 0x80ab
 };
 
 uint8_t p33_read(uint16_t address);
