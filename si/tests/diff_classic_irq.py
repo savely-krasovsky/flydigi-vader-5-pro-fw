@@ -5,7 +5,7 @@ from itertools import product
 
 from diff_classic_clock import CLOCK, STATE
 from diff_classic_sleep import CLEAR, STATUS
-from diff_discovery import (ALARM, DATA, DESCRIPTOR, DEVICE, INFO, INQUIRY_SCAN, PAGE, PAGE_SCAN, PEER, POOL,
+from diff_discovery import (ALARM, DATA, DESCRIPTOR, DEVICE, INFO, INQUIRY_SCAN, PAGE, PAGE_SCAN, PEER,
                             REQUEST, RSSI, event, setup)
 from diff_exchange import ALLOCATED, EXCHANGE, FRAMES
 from diff_inquiry import INQUIRY
@@ -228,20 +228,13 @@ def compare_timeouts(elf, app):
     fire(pair, TIMEOUT, 200, advance=True)
     require(event(pair) == b"\1\1\0", "Inquiry timeout event")
     pair.call("radio_random_page", 0x1E21C3E, DATA, 1)
-    matched = pair.results()
-    # The search path reads six bytes of its own RAM code after dropping
-    # the request. The P33 routine differs across images. Check the source
-    # of the event independently, outside equality and coverage totals.
-    for cpu in pair.both:
-        cpu.regs[STATUS] = TIMEOUT
-        cpu.reads[CLOCK] = list(range(300, 324))
-        cpu.interrupt(27, budget=100000)
-        require(cpu.read(SEARCH, "I") == (0,), "Search timed out")
-        item = cpu.call(cpu.symbols.get("buffer_pop", 0x1E2B12A), POOL)
-        address = cpu.load(92, 6)
-        expected = bytes.fromhex("0d ef0b040000") + address + b"\1\0"
-        require(item and cpu.load(item, len(expected)) == expected, "Search timeout address source")
-    return matched
+    fire(pair, TIMEOUT, 300, advance=True)
+    # The search pointer was cleared before the address was read. Check
+    # the complete event against the six bytes at offset 92 in low RAM.
+    expected = bytes.fromhex("ef0b040000") + pair.factory.load(92, 6) + b"\1\0"
+    require(pair.factory.read(SEARCH, "I") == (0,), "Search timed out")
+    require(event(pair) == expected, "Search timeout address source")
+    return pair.results()
 
 
 def compare_roles(elf, app):
