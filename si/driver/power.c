@@ -1,5 +1,12 @@
 #include "driver/power.h"
 #include "driver/p33.h"
+#include "driver/br23.h"
+#include "driver/regulator.h"
+#include "driver/sleep_timer.h"
+#include "driver/standby.h"
+#include "driver/wakeup.h"
+#include "system/interrupt.h"
+#include "system/tick.h"
 
 PowerState power;
 
@@ -70,4 +77,81 @@ void power_resume_clients(uint32_t usec)
         if (client->ops && client->ops->finish)
             client->ops->finish(client->context, usec);
     }
+}
+
+static void system_sleep(void)
+{
+    uint32_t timeout = power_timeout(&power.system);
+    if (!timeout)
+        return;
+    if (sleep_timer_active(0)) {
+        uint32_t remaining = sleep_timer_remaining();
+        /* The client timer may expire during the two counter reads. */
+        if (!sleep_timer_active(0) || remaining <= power.minimum)
+            return;
+    } else if (power.clients.next != &power.clients) {
+        return;
+    }
+
+    bool programmed = sleep_timer_set(P3_LP_RSC10, timeout);
+    p33_or(P3_LP_TMR1_CON, 1);
+    if (timeout != POWER_FOREVER) {
+        p33_write(P3_PMU_CON4, TIMER_SYSTEM);
+        PMU_CONTROL |= 1u << 4;
+    }
+    if (!programmed)
+        return;
+
+    uint32_t duration = sleep_timer_period(P3_LP_PRD10);
+    power.duration = duration;
+    power_suspend(&power.system, duration);
+    uint8_t level = p33_read(P3_ANA_CON9) & 15;
+    if (level < 12)
+        p33_update(P3_ANA_CON9, 0, 4, 12);
+    rc_timer_enable(false);
+    if (power.enter)
+        power.enter(1);
+    power_io_save();
+    if (power.enter)
+        power.enter(2);
+
+    regulator_suspend();
+    standby_enter();
+    regulator_resume();
+    power_io_restore();
+    if (power.exit)
+        power.exit(duration);
+    rc_timer_enable(true);
+    if (power.reset_on_wake)
+        p33_reset();
+
+    uint8_t wake = wake_sources();
+    if (sleep_timer_active(1)) {
+        /* On early wake the board saw the planned duration, but the
+         * scheduler only advances by the elapsed time. */
+        power.duration = sleep_timer_elapsed(TIMER_SYSTEM);
+        power_resume(power.duration);
+        p33_and(P3_LP_TMR1_CON, 0xfe);
+        p33_or(P3_LP_TMR1_CON, 1u << 6);
+        p33_or(P3_LP_TMR1_CON, 1u << 4);
+    } else {
+        power_resume(duration);
+    }
+    if (wake & 2)
+        sleep_timer_rearm();
+    p33_update(P3_ANA_CON9, 0, 4, level);
+}
+
+void power_sleep(void)
+{
+    critical_enter();
+    if (!tick_paused) {
+        power.duration = 0;
+        if ((power.flags & 4) && power.system.next != &power.system) {
+            critical_enter();
+            system_sleep();
+            interrupt_unlock();
+        }
+    }
+    interrupt_unlock();
 }
