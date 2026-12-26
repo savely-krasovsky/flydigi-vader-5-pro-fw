@@ -158,6 +158,21 @@ static void finish_discovery(unsigned role)
     }
 }
 
+void radio_link_clocks(RadioLink *link, uint32_t *adjusted, uint32_t *native)
+{
+    uint32_t now = classic_clock();
+    uint32_t sum = now + frame_clock_offset(link->frame);
+    /* A signed offset can carry into either neighboring clock epoch. */
+    if ((int32_t)sum < 0)
+        sum += CLASSIC_CLOCK_WRAP;
+    else if ((int32_t)sum >= CLASSIC_CLOCK_WRAP)
+        sum -= CLASSIC_CLOCK_WRAP;
+    if (adjusted)
+        *adjusted = sum;
+    if (native)
+        *native = now;
+}
+
 void radio_refresh_supervision(RadioLink *link)
 {
     link->supervision_start = classic_clock();

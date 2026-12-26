@@ -4,6 +4,15 @@
 #include "bluetooth/baseband.h"
 #include "system/interrupt.h"
 
+enum { CLASSIC_CLOCK_WRAP = 1 << 27 };
+
+/* Sample the live frame offset high word first. */
+static inline uint32_t frame_clock_offset(const RadioFrame *frame)
+{
+    uint32_t offset = (uint32_t)frame->clock_offset_high << 16;
+    return offset | frame->clock_offset_low;
+}
+
 uint32_t classic_clock(void);
 uint32_t radio_clock_offset(const RadioLink *link);
 int16_t radio_bit_offset(const RadioLink *link);

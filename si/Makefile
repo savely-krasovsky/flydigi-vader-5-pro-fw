@@ -60,7 +60,7 @@ OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(SDK_REPLACED),$(SOURCES))) $
 OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
-MODULES := bluetooth/address_text bluetooth/classic_irq bluetooth/hid_input \
+MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_irq bluetooth/hid_input \
            bluetooth/le_adv_address bluetooth/le_alloc \
            bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_release bluetooth/le_watchdog \
            bluetooth/le_window bluetooth/lmp_alloc bluetooth/lmp_encryption_timer bluetooth/lmp_name \

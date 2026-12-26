@@ -6,7 +6,7 @@ from struct import pack
 from diff_acl_receive import RECEIVED, delivery, prepare, receive
 from diff_classic_clock import CLOCK
 from diff_discovery import DESCRIPTOR
-from diff_exchange import FRAMES
+from diff_exchange import BASE, EXCHANGE, FRAMES
 from diff_sniff import FIRST, LINKS
 from machine import require
 
@@ -58,6 +58,34 @@ def deliver(pair, data):
     pair.call("classic_release_acl", 0x1E20B66, packet+28)
 
 
+def reassign_frame(pair, bank):
+    # Both DMA fields refer to the descriptor that owned the bank at
+    # entry. Enabling reception takes a fresh snapshot of the owner.
+    other = FRAMES + 180
+    for cpu in pair.both:
+        cpu.store(FRAMES, bytes(360))
+        cpu.write(LINKS+228, "I", FRAMES)
+        for frame in (FRAMES, other):
+            cpu.write(frame+92+bank, "B", 1)
+
+        def switch(address, width, write, value, cpu=cpu):
+            if address == BASE:
+                cpu.write(LINKS+228, "I", other)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    pair.call("radio_prepare_rx", 0x1E23F6C, LINKS, bank)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+    buffer, = pair.factory.read(LINKS+92+4*bank, "I")
+    for offset in (28, 80):
+        require(pair.factory.read(FRAMES+offset+2*bank, "H") == (buffer-EXCHANGE,),
+                "ACL and LMP pointers stay together")
+    require(pair.factory.read(FRAMES+92+bank, "B") == (1,), "Previous bank remains held")
+    require(pair.factory.read(other+92+bank, "B") == (0,), "Current bank enabled")
+    require(pair.factory.read(other+32+2*bank, "H") == (0x4000,), "Current link enabled")
+
+
 def compare(elf, app):
     pair = setup(elf, app)
     data = pack("<HH", 37, 0x41) + bytes(range(37))
@@ -99,6 +127,8 @@ def compare(elf, app):
     drain(pair)
     notification(pair)
     receive(pair)
+    for bank in (0, 1):
+        reassign_frame(pair, bank)
     return pair.results()
 
 

@@ -50,6 +50,17 @@ void classic_release_acl(uint8_t *data)
     classic_rx_resumed = 1;
 }
 
+void radio_prepare_rx(RadioLink *link, unsigned bank)
+{
+    /* Publish both DMA offsets to one descriptor. Recheck ownership before enabling RX. */
+    RadioFrame *frame = link->frame;
+    uint8_t *buffer = classic_exchange.rx[link->index][bank];
+    frame->lmp_rx_pointer[bank] = (uintptr_t)buffer - BT_EXCHANGE_BASE;
+    radio_rx_pointer(frame, bank, buffer);
+    radio_enable_rx(link->frame, bank);
+    link->rx_buffer[bank] = buffer;
+}
+
 void radio_block_rx(RadioLink *link)
 {
     link->rx_blocked = 1;

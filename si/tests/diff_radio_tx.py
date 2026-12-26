@@ -2,7 +2,7 @@
 
 from itertools import product
 
-from diff_discovery import DESCRIPTOR
+from diff_discovery import DATA, DESCRIPTOR
 from diff_lmp_release import connected
 from machine import require
 
@@ -57,6 +57,28 @@ def compare(elf, app):
     return pair.results()
 
 
+def flush_test_data(pair, link, frame):
+    # The two banks may be fragments of a single packet. A test control
+    # command releases it once, drains queued ACL data and resets both banks.
+    for cpu in pair.both:
+        cpu.write(frame+12, "B", 0)
+        cpu.write(link+185, "B", 1)
+    pending = enqueue(pair, link, 48, 2)
+    require(fill(pair, link, frame) == (pending, pending), "Both banks owned by one packet")
+    controls = pair.factory.read(frame+32, "HH")
+    for cpu in pair.both:
+        cpu.write(link+276, "I", DATA)
+    for size in (8, 24):
+        enqueue(pair, link, size, 2)
+    command = enqueue(pair, link, 4, 3)
+    require(pair.factory.read(link+264, "II") == (0, 0), "Pending fragments released")
+    require(pair.factory.read(link+248, "II") == (link+248, link+248), "User queue empty")
+    require(pair.factory.read(frame+32, "HH") == tuple(c & 0x80b0 | 0x4000 for c in controls),
+            "Both transmit controls restored")
+    require(pair.call("transmit_front", 0x1E1CF02, link+240, result=True) == command,
+            "Only the test command is pending")
+
+
 def compare_control(elf, app):
     pair, link = connected(elf, app)
     frame, = pair.factory.read(link+228, "I")
@@ -82,4 +104,5 @@ def compare_control(elf, app):
     require(fill(pair, link, frame, 1, 2) == (0, 0), "User completion")
     for _ in range(2):
         pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
+    flush_test_data(pair, link, frame)
     return pair.results()
