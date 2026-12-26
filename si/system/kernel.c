@@ -72,8 +72,13 @@ void app_core(void)
     regulator_select(POWER_LDO15);
     application_start();
 
-    Message message;
+    /* The SDK application task allocates a 32-word receive buffer.
+     * The message dispatcher consumes the typed prefix. */
+    union {
+        uint32_t words[32];
+        Message message;
+    } inbox;
     for (;;)
-        if (task_wait(&message) == MESSAGE_RECEIVED)
-            application_message(&message);
+        if (task_wait(&inbox.message) == MESSAGE_RECEIVED)
+            application_message(&inbox.message);
 }
