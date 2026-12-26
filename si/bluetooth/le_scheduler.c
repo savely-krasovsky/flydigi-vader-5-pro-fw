@@ -159,12 +159,13 @@ static void finish_slot(LeSlot *slot)
 INTERRUPT void le_event_irq(void)
 {
     enum { WAKE_PENDING = 1 << 7, ACK_WAKE = 1 << 6 };
+    LeExchange *memory = &le_controller.exchange;
     for (unsigned i = 0; i < LE_SLOTS; ++i) {
         unsigned mask = 1u << i;
         unsigned enabled = LE_PORT->enable;
         if (enabled & LE_PORT->pending & mask) {
             LE_PORT->clear |= mask;
-            finish_slot(&le_exchange.slots[i]);
+            finish_slot(&memory->slots[i]);
         }
         unsigned events = LE_PORT->event_pending;
         if (events & LE_PORT->event_enable & mask)
@@ -174,7 +175,7 @@ INTERRUPT void le_event_irq(void)
     if (LE_PORT->status & WAKE_PENDING) {
         LE_PORT->status |= ACK_WAKE;
         for (unsigned i = 0; i < LE_SLOTS; ++i)
-            if (le_exchange.instances[i] && le_exchange.slots[i].power_control)
+            if (memory->instances[i] && memory->slots[i].power_control)
                 power_cancel_sleep();
     }
 }
@@ -182,13 +183,20 @@ INTERRUPT void le_event_irq(void)
 unsigned le_next_slot(void)
 {
     enum { RESERVED = 1 << 6, GUARD = 4, ANCHOR_BUSY = 2, HELD_SLOT = 0x55aa };
-    if (!le_active_slots)
+    enum { MIN_LEAD = 3, MAX_LEAD = 13 };
+    if (!le_controller.active_slots)
         return UINT32_MAX;
-    unsigned blocked = 0, highest = 0;
-    for (unsigned i = 0; i < LE_SLOTS; ++i) {
-        if (!le_exchange.instances[i])
+
+    LeExchange *memory = &le_controller.exchange;
+    int i;
+    LeRadio *first;
+    uint8_t highest = 0;
+    unsigned blocked = 0;
+    for (i = 0; i < LE_SLOTS; ++i) {
+        if (!memory->instances[i])
             continue;
-        unsigned priority = le_exchange.slots[i].radio->priority;
+        first = memory->slots[i].radio;
+        unsigned priority = first->priority;
         if (priority >= RESERVED)
             return 0;
         if (priority & HELD)
@@ -198,7 +206,6 @@ unsigned le_next_slot(void)
     }
 
     unsigned available = UINT32_MAX;
-    LeRadio *first = NULL;
     /* The clock may reload between two reads. In that case retry the
      * scan and retain the tightest deadline seen so far. */
     bool reloaded;
@@ -206,36 +213,47 @@ unsigned le_next_slot(void)
         if (LE_PORT->status & ANCHOR_BUSY)
             return blocked;
         reloaded = false;
-        for (unsigned i = 0; i < LE_SLOTS; ++i) {
-            if (!le_exchange.instances[i])
+        for (i = 0; i < LE_SLOTS; ++i) {
+            if (!memory->instances[i])
                 continue;
-            LeSlot *slot = &le_exchange.slots[i];
+            LeSlot *slot = &memory->slots[i];
             unsigned start = le_clock(slot);
             if (start && start <= GUARD)
                 return blocked;
             unsigned now = le_clock(slot);
-            if (!start && now) {
+            if (!start && now > start) {
                 reloaded = true;
                 break;
             }
             if (now <= GUARD)
                 return blocked;
-            if (now - GUARD < available) {
+            now -= GUARD;
+            if (available > now) {
                 first = slot->radio;
-                available = now - GUARD;
+                available = now;
             }
         }
     } while (reloaded);
 
-    if (!first)
+    if (available == UINT32_MAX)
         return UINT32_MAX;
+    /* The earliest deadline owns the reservation, even if another slot
+     * supplied the highest priority. A hold also needs three clear slots. */
+    uint8_t *priority = &first->priority;
     if (blocked) {
-        if (highest != HIGH || available < 3 || available > 13 || (LE_PORT->status & ANCHOR_BUSY))
+        if (highest != HIGH || available < MIN_LEAD || available > MAX_LEAD ||
+            (LE_PORT->status & ANCHOR_BUSY))
             return blocked;
-    } else if (highest != HIGH || available > 13)
-        return (LE_PORT->status & ANCHOR_BUSY) ? 0 : available;
-    first->priority = (first->priority & (HELD | LEVEL)) | RESERVED;
-    return 0;
+        *priority = (*priority & (HELD | LEVEL)) | RESERVED;
+        return 0;
+    }
+    if (highest == HIGH && available <= MAX_LEAD) {
+        *priority = (*priority & (HELD | LEVEL)) | RESERVED;
+        return 0;
+    }
+    if (LE_PORT->status & ANCHOR_BUSY)
+        available = 0;
+    return available;
 }
 
 void le_radio_start(void)
@@ -243,12 +261,12 @@ void le_radio_start(void)
     BT_LE_ENABLE |= 1;
     LE_CONTROL = 1;
     LE_PORT->event_trigger = 0x1801;
-    BT_LE_BASE = (uintptr_t)&le_exchange;
-    BT_LE_END = (uintptr_t)(&le_exchange + 1);
-    memset((void *)le_exchange.instances, 0, sizeof le_exchange.instances);
-    controller.le_rx = packet_pool_init(le_exchange.receive_pool, sizeof le_exchange.receive_pool);
-    controller.le_tx =
-        packet_pool_init(le_exchange.transmit_pool, sizeof le_exchange.transmit_pool);
+    LeExchange *memory = &le_controller.exchange;
+    BT_LE_BASE = (uintptr_t)memory;
+    BT_LE_END = (uintptr_t)(memory + 1);
+    memset((void *)memory->instances, 0, sizeof memory->instances);
+    controller.le_rx = packet_pool_init(memory->receive_pool, sizeof memory->receive_pool);
+    controller.le_tx = packet_pool_init(memory->transmit_pool, sizeof memory->transmit_pool);
     interrupt_register(IRQ_LE_EVENT, 2, le_event_irq);
     interrupt_register(IRQ_LE_RX, 2, le_rx_irq);
 
@@ -270,9 +288,9 @@ void le_radio_stop(void)
 {
     /* The hardware has eight instance registers. Only indices 0 and 1
      * have backing slots on this board. Shutdown skips the first. */
-    for (unsigned i = 1; i < sizeof le_exchange.instances / sizeof le_exchange.instances[0]; ++i) {
-        if (le_exchange.instances[i])
-            le_slot_close(&le_exchange.slots[i]);
+    for (unsigned i = 1; i < LE_INSTANCES; ++i) {
+        if (le_controller.exchange.instances[i])
+            le_slot_close(&le_controller.exchange.slots[i]);
     }
     if (controller.le_tx && controller.le_rx) {
         packet_pool_clear(controller.le_tx);

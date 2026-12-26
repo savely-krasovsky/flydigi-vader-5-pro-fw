@@ -8,8 +8,6 @@
 #include "system/heap.h"
 #include <string.h>
 
-uint8_t le_active_slots;
-
 static void setup_frame(LeSlot *slot)
 {
     LeRadio *radio = slot->radio;
@@ -56,10 +54,10 @@ LeSlot *le_slot_open(void)
     LeSlot *slot = le_slot_alloc();
     LeRadio *radio = le_radio_alloc();
     slot->radio = radio;
-    le_attach(slot - le_exchange.slots, radio);
+    le_attach(slot - le_controller.exchange.slots, radio);
     setup_frame(slot);
     radio->registers = le_allocate(SAVED_REGISTERS * sizeof(uint32_t));
-    ++le_active_slots;
+    ++le_controller.active_slots;
     radio->received.next = radio->received.previous = &radio->received;
     radio->data.next = radio->data.previous = &radio->data;
     radio->control.next = radio->control.previous = &radio->control;
@@ -97,75 +95,18 @@ void le_slot_close(LeSlot *slot)
     le_queue_clear(&radio->received);
     if (slot->radio) {
         le_release(slot->radio->registers);
-        le_exchange.instances[slot - le_exchange.slots] = 0;
-        --le_active_slots;
+        le_controller.exchange.instances[slot - le_controller.exchange.slots] = 0;
+        --le_controller.active_slots;
         le_radio_free(slot->radio);
         slot->radio = NULL;
     }
     for (unsigned i = 0; i < LE_SLOTS; i++) {
-        if (!le_exchange.instances[i])
+        if (!le_controller.exchange.instances[i])
             continue;
-        LeSlot *other = &le_exchange.slots[i];
+        LeSlot *other = &le_controller.exchange.slots[i];
         LeRadio *peer = other->radio;
         if ((peer->state == LE_SCANNING || peer->state == LE_INITIATING) && peer->substate == 1) {
             le_resume(other);
-            return;
-        }
-    }
-}
-
-static uint8_t scan_turn;
-
-void le_arbitrate(void)
-{
-    enum { GUARD = 3, SCAN_TIME = 11, ANCHOR_BUSY = 2 };
-    if (le_active_slots < 2)
-        return;
-
-    unsigned available = UINT32_MAX;
-    bool scanning = false, initiating = false;
-    for (unsigned i = 0; i < LE_SLOTS; ++i) {
-        LeSlot *slot = &le_exchange.slots[i];
-        if (!le_exchange.instances[i] || !slot->radio)
-            continue;
-        switch (slot->radio->state) {
-            case LE_SCANNING:
-            case LE_INITIATING:
-                scanning |= slot->radio->state == LE_SCANNING;
-                initiating |= slot->radio->state == LE_INITIATING;
-                le_suspend(slot);
-                if (available > SCAN_TIME)
-                    available = SCAN_TIME;
-                break;
-            case LE_ADVERTISING:
-            case LE_CENTRAL:
-            case LE_PERIPHERAL: {
-                unsigned remaining = 0;
-                if (!(LE_PORT->status & ANCHOR_BUSY) && !le_event_pending()) {
-                    unsigned clock = le_clock(slot);
-                    if (clock > GUARD)
-                        remaining = clock - GUARD;
-                }
-                if (remaining < available)
-                    available = remaining;
-                break;
-            }
-        }
-    }
-
-    /* Alternate a scan and a connection attempt even if a pending event
-     * forces both to stay suspended this time. */
-    if (scanning || initiating)
-        scan_turn =
-            initiating && (!scanning || scan_turn == LE_SCANNING) ? LE_INITIATING : LE_SCANNING;
-    if (available < SCAN_TIME)
-        return;
-    for (unsigned i = 0; i < LE_SLOTS; ++i) {
-        LeSlot *slot = &le_exchange.slots[i];
-        if (le_exchange.instances[i] && slot->radio &&
-            (slot->radio->state == LE_SCANNING || slot->radio->state == LE_INITIATING) &&
-            slot->radio->state == scan_turn) {
-            le_resume(slot);
             return;
         }
     }

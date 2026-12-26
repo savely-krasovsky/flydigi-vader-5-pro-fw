@@ -1425,6 +1425,15 @@ compare both slots, port access order, held priorities and bank selection
 against the factory image. They exercise the register interface without
 simulating over-the-air timing.
 
+The controller stores its active slot count immediately after the 0x2140
+bytes of DMA memory. All eight instance flags are visible to the radio.
+Only the first two have backing slots on this board. The
+[scheduler](bluetooth/le_scheduler.c) reserves the earliest deadline
+using the highest priority across both slots. A held slot needs a lead
+of 3 through 13 slots after the guard interval. The
+[scheduling tests](tests/diff_le_schedule.py) check those bounds, a clock
+reload during sampling and the alternation of scanning and initiating.
+
 The radio and link layer use different entry points to [allocate](bluetooth/le_alloc.c)
 and [release](bluetooth/le_release.c) objects on the same system heap.
 [Link tests](tests/diff_le_link.py) write a pattern through the radio

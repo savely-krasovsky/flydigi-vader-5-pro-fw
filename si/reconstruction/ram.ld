@@ -130,8 +130,8 @@ ASSERT(idle_task == 0x2918, "Idle task slot")
 .bss.le_event_memory 0xefd8 (NOLOAD) : { *(.bss.le_event_memory) }
 .bss.le_request_rejected 0xf1d8 (NOLOAD) : { *(.bss.le_request_rejected) }
 .bss.le_accept_count 0xf1dc (NOLOAD) : { *(.bss.le_accept_count) }
-.bss.le_exchange 0xf1e0 (NOLOAD) : { *(.bss.le_exchange) }
-.bss.le_active_slots 0x11320 (NOLOAD) : { *(.bss.le_active_slots) }
+.bss.le_controller 0xf1e0 (NOLOAD) : { *(.bss.le_controller) }
+ASSERT(SIZEOF(.bss.le_controller) == 0x2144, "LE exchange RAM and slot count")
 .bss.classic_rx_resumed 0x11390 (NOLOAD) : { *(.bss.classic_rx_resumed) }
 .bss.connections 0x11394 (NOLOAD) : { *(.bss.connections) }
 .bss.scan_turn 0x4eb0 (NOLOAD) : { *(.bss.scan_turn) }
