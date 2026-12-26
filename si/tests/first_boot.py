@@ -36,6 +36,8 @@ class FirstBoot(boot_model()):
             key, dst, size = self.cpu.r[:3]
             if key not in (104, 116, 119, 120):
                 continue
+            offset = 990 if key == 104 else 598
+            require(dst == self.stack_top()-offset, f"Task stack buffer for record {key}")
             before = self.load(dst, size)
             ret = self.cpu.get_reg("rets")
             self.cpu.add_breakpoint(ret)
