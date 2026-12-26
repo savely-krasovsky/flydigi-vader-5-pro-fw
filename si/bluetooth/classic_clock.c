@@ -85,3 +85,26 @@ uint32_t classic_clock_add(uint32_t clock, uint32_t slots)
     uint32_t end = clock + slots;
     return (int32_t)end < CLOCK_WRAP ? end : end - CLOCK_WRAP;
 }
+
+void radio_link_clocks(RadioLink *link, uint32_t *adjusted, uint32_t *native)
+{
+    uint32_t now = classic_clock();
+    uint32_t offset = (uint32_t)link->frame->clock_offset_high << 16;
+    offset |= link->frame->clock_offset_low;
+    uint32_t sum = now + offset;
+    if ((int32_t)sum < 0)
+        sum += CLOCK_WRAP;
+    else if (sum >= CLOCK_WRAP)
+        sum -= CLOCK_WRAP;
+    if (adjusted)
+        *adjusted = sum;
+    if (native)
+        *native = now;
+}
+
+uint32_t radio_link_clock(RadioLink *link)
+{
+    uint32_t clock;
+    radio_link_clocks(link, &clock, NULL);
+    return clock;
+}

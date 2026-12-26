@@ -5,6 +5,8 @@
 #include "system/interrupt.h"
 
 uint32_t classic_clock(void);
+void radio_link_clocks(RadioLink *link, uint32_t *adjusted, uint32_t *native);
+uint32_t radio_link_clock(RadioLink *link);
 uint32_t classic_bit_clock(void);
 uint32_t classic_clock_add(uint32_t clock, uint32_t slots);
 bool classic_clock_ahead(uint32_t target, uint32_t now);

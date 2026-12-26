@@ -75,6 +75,7 @@ int classic_disconnect(unsigned handle, uint8_t reason);
 void lmp_detach(LmpConnection *connection, uint8_t reason);
 void lmp_setup_complete(LmpConnection *connection);
 LmpConnection *lmp_find(RadioLink *link);
+LmpConnection *lmp_by_address(const uint8_t *address);
 LmpConnection *lmp_by_handle(unsigned handle);
 LmpConnection *lmp_by_esco(unsigned handle);
 void lmp_send_acl(const uint8_t *packet, unsigned size);

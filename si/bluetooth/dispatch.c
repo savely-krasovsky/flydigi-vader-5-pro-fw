@@ -8,6 +8,7 @@
 #include "bluetooth/le_command.h"
 #include "bluetooth/le_link.h"
 #include "bluetooth/lmp.h"
+#include "bluetooth/link_policy.h"
 #include "bluetooth/transport.h"
 #include "bluetooth/vendor.h"
 #include "system/fault.h"
