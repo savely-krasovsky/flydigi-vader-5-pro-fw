@@ -91,7 +91,7 @@ static void setup_scan(RadioFrame *frame)
     radio_set_offset(frame, 0);
 }
 
-static void prepare_fhs(RadioFrame *frame, uint8_t *packet)
+void discovery_prepare_fhs(RadioFrame *frame, uint8_t *packet)
 {
     frame->lmp_rx_pointer[0] = (uintptr_t)packet - BT_EXCHANGE_BASE;
     frame->lmp_rx_pointer[1] = (uintptr_t)packet - BT_EXCHANGE_BASE;
@@ -160,7 +160,7 @@ void radio_start_page_scan(void)
         radio_frame_release(frame);
         return;
     }
-    prepare_fhs(frame, page_scan->fhs);
+    discovery_prepare_fhs(frame, page_scan->fhs);
     memcpy(page_scan->address[0], hci_info.address, 6);
     radio_access_parity(page_scan->parity[0], hci_info.address);
     page_scan->substate = 0;
@@ -341,7 +341,7 @@ void radio_start_page(uint8_t repetition, uint32_t offset)
         return;
     }
     radio_frame_power(frame, radio_config.maximum.page);
-    prepare_fhs(frame, page->fhs);
+    discovery_prepare_fhs(frame, page->fhs);
     memcpy(page->peer.address, page_request.address, 6);
     memcpy(page->address, hci_info.address, 6);
     radio_access_parity(page->peer.parity, page_request.address);

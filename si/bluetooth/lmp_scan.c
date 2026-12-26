@@ -1,4 +1,6 @@
 #include "bluetooth/lmp_scan.h"
+#include "bluetooth/commands.h"
+#include "bluetooth/inquiry.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/dispatch.h"
@@ -115,4 +117,11 @@ void lmp_page(bool name_request, const uint8_t *address, uint8_t repetition, uin
     page_request.clock_offset = offset;
     interrupt_unlock();
     page_request.timer = timer_once(&page_request, begin_page, 20);
+}
+
+void lmp_inquiry_complete(void)
+{
+    enum { INQUIRY_COMPLETE = 1 };
+    inquiry_cancel();
+    hci_event(INQUIRY_COMPLETE, opcode_only, 0);
 }

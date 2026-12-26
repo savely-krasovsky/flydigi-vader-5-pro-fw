@@ -8,7 +8,7 @@ typedef struct {
     uint8_t parity[5];
     uint8_t reserved[5];
     uint32_t clock_offset;
-    uint32_t timing;
+    uint32_t device_class;
 } RadioPeer;
 
 typedef void (*PageCallback)(const uint8_t *address, int reason);
@@ -67,6 +67,7 @@ _Static_assert(sizeof(PageRequest) == 16 && offsetof(PageRequest, timer) == 12, 
 
 extern const uint8_t general_inquiry_address[6];
 extern const uint8_t general_inquiry_parity[5];
+void discovery_prepare_fhs(RadioFrame *frame, uint8_t *packet);
 void discovery_alarm(unsigned delay);
 void discovery_cancel_alarm(void);
 extern PageRequest page_request;
