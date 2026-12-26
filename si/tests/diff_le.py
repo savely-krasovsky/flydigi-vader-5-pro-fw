@@ -188,7 +188,7 @@ def prepare_tx(pair):
         cpu.write(CALLBACKS, "III", 0, PROBE, 0)
         for head in (RADIOS+400, RADIOS+408):
             cpu.write(head, "II", head, head)
-        cpu.hook(PROBE, lambda context, *_, m=cpu: m.events.append(("probe", context)))
+        cpu.hook(PROBE, lambda context, packet, *_, m=cpu: m.events.append(("probe", context, packet)))
         cpu.hook(SENT, lambda context, *_, m=cpu: m.events.append(("sent", context)))
         cpu.store(PAYLOAD, bytes(range(256)))
 

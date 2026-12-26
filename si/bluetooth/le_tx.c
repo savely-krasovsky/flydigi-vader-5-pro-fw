@@ -61,7 +61,7 @@ void le_tx_refresh(LeSlot *slot, unsigned index, bool available)
 
     if (packet) {
         if (radio->callbacks && radio->callbacks->transmitted)
-            radio->callbacks->transmitted(radio->context);
+            radio->callbacks->transmitted(radio->context, packet);
         le_dma_release(radio->tx[index]);
     }
     packet = NULL;

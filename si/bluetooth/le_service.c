@@ -1,6 +1,7 @@
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_link.h"
 #include "system/fault.h"
+#include "system/interrupt.h"
 #include "system/task_timer.h"
 
 /* The link layer treats allocation failure as fatal and uses word-sized
@@ -34,4 +35,18 @@ void le_timer_bind(unsigned timer, void *argument)
 void le_timer_cancel(unsigned timer)
 {
     timer_cancel(timer);
+}
+
+void le_count_sent(volatile unsigned *count)
+{
+    critical_enter();
+    ++*count;
+    interrupt_unlock();
+}
+
+void le_consume_sent(volatile unsigned *count)
+{
+    critical_enter();
+    --*count;
+    interrupt_unlock();
 }
