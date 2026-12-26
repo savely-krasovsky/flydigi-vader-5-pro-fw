@@ -41,8 +41,8 @@ static void set_configuration(void)
         usb_open_endpoint(USB_IN | 2, USB_INTERRUPT, false, usb_aux_tx);
     controller.usb_rx[2] = hid_receive;
     usb_open_endpoint(2, USB_INTERRUPT, true, hid_rx);
-    USB_CONTROL &= ~(1u << 21);
-    USB_CONTROL &= ~(1u << 20);
+    USB_CONTROL &= ~USB_EP_DISABLE(2);
+    USB_CONTROL &= ~USB_EP_DISABLE(1);
     if (controller.mode == MODE_XINPUT)
         controller.flags |= PEER_LINKED;
 }

@@ -80,8 +80,8 @@ static void device_request(UsbDevice *device, const UsbRequest *request)
             } else if (!value) {
                 device->state = USB_ADDRESSED;
                 device->phase = USB_IDLE;
-                for (unsigned i = 0; i < USB_ENDPOINTS; ++i)
-                    USB_CONTROL |= 1u << (20 + i);
+                for (unsigned ep = 1; ep <= USB_ENDPOINTS; ++ep)
+                    USB_CONTROL |= USB_EP_DISABLE(ep);
             }
             break;
     }

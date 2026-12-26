@@ -4,6 +4,7 @@
 #include "system/heap.h"
 #include "system/mailbox.h"
 #include "usb/control.h"
+#include "usb/controller.h"
 #include <string.h>
 
 enum { GET_MAX_LUN = 0xfe, BULK_RESET = 0xff, SECTOR_BUFFER = 2 * BANK_SIZE };
@@ -77,7 +78,7 @@ unsigned mass_setup(UsbDevice *device, UsbRequest *request)
                 usb_open_endpoint(USB_IN | 1, USB_BULK, false, usb_tx);
                 usb_open_endpoint(1, USB_BULK, true, mass_rx);
                 controller.usb_rx[1] = mass_receive;
-                USB_CONTROL &= ~(1u << 20);
+                USB_CONTROL &= ~USB_EP_DISABLE(1);
                 *lun = 0;
                 usb_stage(device, request->length, lun, 1);
             } else if (request->request == BULK_RESET)
@@ -91,7 +92,7 @@ void mass_reset(UsbDevice *device, unsigned interface)
 {
     (void)device;
     (void)interface;
-    USB_CONTROL |= 1u << 20;
+    USB_CONTROL |= USB_EP_DISABLE(1);
 }
 
 void mass_receive(UsbDevice *device, unsigned endpoint)

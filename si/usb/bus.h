@@ -20,6 +20,8 @@ _Static_assert(sizeof(UsbAllocation) == 688 && offsetof(UsbAllocation, workspace
 
 void usb_device_dispatch(SystemEvent *event, void *context);
 void usb_mode(unsigned port, unsigned classes);
+void usb_bus_reset(UsbDevice *device);
+void usb_resume_reset(void);
 INTERRUPT void usb_irq(void);
 
 #endif
