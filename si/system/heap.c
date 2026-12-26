@@ -4,7 +4,6 @@
 #include <string.h>
 
 Block free_list;
-Heap heap;
 
 static void heap_init(void)
 {

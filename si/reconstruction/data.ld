@@ -28,4 +28,7 @@
 .data.voice_state 0x4f70 : AT(__ram_load + ADDR(.data.voice_state)) { *(.data.voice_state) }
 INCLUDE reconstruction/timers.ld
 .data.applications 0x4f74 : AT(__ram_load + ADDR(.data.applications)) { *(.data.applications) }
+.data.allocator 0x4fb4 : AT(__ram_load + ADDR(.data.allocator)) { *(.data.allocator) }
+ASSERT(memory_ready == 0x4fb4 && heap == 0x4fb8 && SIZEOF(.data.allocator) == 16,
+       "BR23 allocator reset state")
 .data.clock_limits 0x6144 : AT(__ram_load + ADDR(.data.clock_limits)) { *(.data.clock_limits) }
