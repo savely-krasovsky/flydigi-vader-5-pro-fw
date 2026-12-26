@@ -42,6 +42,7 @@ def compare(elf, app):
 
 def compare_cache(elf, app):
     from flash_port import ACTIVE, CLOCK, HZ, TAGS, TICKS, FlashPort
+    from machine import require
     pair = StoragePair(elf, app, (*WINDOWS, *GEOMETRY, (TAGS, 2048),
                                   (CLOCK, 4), (ACTIVE, 1)), FlashPort)
     for ways in range(4):
@@ -59,7 +60,25 @@ def compare_cache(elf, app):
             for machine in pair.both:
                 machine.regs[TICKS] = start
             pair.call("nor_delay", 0x6E0, delay, budget=15000)
+            require(pair.factory.regs[TICKS] == pair.rebuilt.regs[TICKS],
+                    f"Tick delay from {start} for {delay} us")
     return pair.results()
+
+
+def read_transaction(mode, restart):
+    """Expected bytes on the wire for a seven-byte read at 0x123456."""
+    if mode > 7:
+        return []
+    opcode = (0x03, 0x0B, 0x3B, 0x6B, 0xBB, 0xEB, 0xBB, 0xEB)[mode]
+    lanes = (1, 1, 2, 4, 2, 4, 2, 4)[mode]
+    dummy = (0, 1, 2, 4, 0, 2, 0, 2)[mode]
+    transfers = [(1, False, opcode)] if mode < 6 or restart else []
+    address_width = 1 if mode < 4 else lanes
+    transfers.extend((address_width, False, b) for b in (0x12, 0x34, 0x56))
+    if mode >= 4:
+        transfers.append((lanes, False, 0xA0 if mode >= 6 else 0))
+    transfers.extend((lanes, True, b) for b in range(dummy + 7))
+    return [("SPI0", transfers)]
 
 
 def compare_port(elf, app):
@@ -91,6 +110,16 @@ def compare_port(elf, app):
         pair.call("nor_read_id", 0xB04, budget=30000)
         check()
 
+        setup(mode)
+        for machine in pair.both:
+            machine.regs[SFC] &= ~1
+        active = pair.call("nor_exit_continuous", 0x804, result=True)
+        count = {6: 2, 7: 1}.get(mode, 0)
+        expected = [("SPI0", [(1, False, 0xFF)] * count)] if count else []
+        require(active == bool(count) and pair.factory.events == expected,
+                f"Exit continuous mode {mode}")
+        check()
+
         for restart in (0, 1):
             setup(mode)
             for machine in pair.both:
@@ -98,6 +127,8 @@ def compare_port(elf, app):
             status = pair.call("nor_read_data", 0x5A8, BUFFER, 0x123456, 7, restart,
                                result=True, budget=30000)
             require(status == (7 if mode < 8 else 0xFFFFFFFF), f"Read mode {mode}")
+            require(pair.factory.events == read_transaction(mode, restart),
+                    f"Read sequence in mode {mode}, restart={restart}")
             check()
 
         # The lane helpers also handle modes 8 and 9. Enter with CS asserted

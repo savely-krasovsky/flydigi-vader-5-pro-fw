@@ -34,9 +34,10 @@ void nor_delay(unsigned us)
         while (TICK_TIMER->count > cycles) {
         }
         wait -= period - start;
+        while (wait > TICK_TIMER->count) {
+        }
     } else {
-        wait += start;
-    }
-    while (TICK_TIMER->count < wait) {
+        while (start + wait > TICK_TIMER->count) {
+        }
     }
 }
