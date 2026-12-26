@@ -4,14 +4,10 @@
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_slot.h"
 #include "bluetooth/le_watchdog.h"
+#include "bluetooth/le_window.h"
 #include "system/fault.h"
 #include "system/task_timer.h"
 #include <string.h>
-
-typedef struct {
-    ListHead entry;
-    LeAction action;
-} ReceiveAction;
 
 typedef struct {
     ListHead entry;
@@ -21,36 +17,12 @@ typedef struct {
 
 _Static_assert(sizeof(ReceiveAction) == 12 && sizeof(EventAction) == 16, "LE deferred callbacks");
 
-static void le_narrow_window(LeLink *link)
+void le_narrow_window(LeLink *link)
 {
     if (link->role == 1)
         le_control(link->slot, LE_SET_WINDOW, 50u, 50u + 2 * link->parameters.widening);
     else
         le_control(link->slot, LE_SET_WINDOW, 30u, 0u);
-}
-
-static void le_defer_window(LeLink *link)
-{
-    ReceiveAction *request = le_alloc_checked(sizeof *request);
-    if (!request) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    request->action = le_narrow_window;
-    list_add_tail(&request->entry, &link->on_receive);
-}
-
-void le_apply_update(LeLink *link)
-{
-    le_control(link->slot, LE_UPDATE_CONNECTION, &link->parameters);
-    le_control(link->slot, LE_BLOCK_CONTROL, 0u);
-    if (link->pending & 1) {
-        link->pending &= ~1u;
-        le_defer_window(link);
-    }
-    if (link->supervision_timer)
-        timer_modify(link->supervision_timer, link->parameters.timeout * 10);
 }
 
 void le_apply_channels(LeLink *link)

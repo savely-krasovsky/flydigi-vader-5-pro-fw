@@ -5,10 +5,15 @@
 
 typedef void (*LeAction)(LeLink *link);
 
+typedef struct {
+    ListHead entry;
+    LeAction action;
+} ReceiveAction;
+
 enum { LE_ESTABLISHING = 6, LE_ESTABLISHED = 7, LE_TERMINATED = 8 };
 
 extern const LeCallbacks le_link_callbacks;
-void le_apply_update(LeLink *link);
+void le_narrow_window(LeLink *link);
 void le_apply_channels(LeLink *link);
 void le_at_event(LeLink *link, LeAction action, unsigned event);
 void le_after_event(LeLink *link, LeAction action, unsigned event);

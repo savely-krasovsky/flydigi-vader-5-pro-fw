@@ -1,7 +1,7 @@
 #include "bluetooth/le_length.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/le_control.h"
-#include "bluetooth/le_event.h"
+#include "bluetooth/le_meta.h"
 
 static uint16_t shorter(uint16_t a, uint16_t b)
 {
