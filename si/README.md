@@ -181,6 +181,13 @@ replace each backend separately and compare the calls and CRC register
 traffic. They assume CRC-16/XMODEM for the peripheral. Higher-level
 [record tests](tests/records.py) supply individual record bodies directly.
 
+The [address store](storage/address.c) maps two fixed six-byte slots in
+`mnt/sdfile/app/btif`. Each has a four-byte header with an eight-bit check
+value, a twelve-bit key and a twelve-bit size. Reads use the slot position
+to identify the key. Writes require an erased header. A malformed slot at
+startup can trigger erasure of both slots. The tests intercept file and
+erase operations on synthetic data and exercise the allocator and mutexes.
+
 The [task table](system/task_config.c) gives stack sizes in words and
 queue sizes in bytes. The task tests instantiate all nine configurations
 in a fresh [heap](system/heap.c), compare their stack and mailbox allocations
