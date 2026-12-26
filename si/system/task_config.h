@@ -1,0 +1,13 @@
+#ifndef SI_TASK_CONFIG_H
+#define SI_TASK_CONFIG_H
+
+#include "system/task.h"
+
+extern const char bt_main_name[];
+extern const char usb_msd_name[];
+
+const char *task_name(const char *name);
+const char *task_current_name(void);
+void task_launch(TaskEntry entry, const char *name);
+
+#endif

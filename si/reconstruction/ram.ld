@@ -12,6 +12,7 @@ __irq_stack_top = 0x69b0;
 /* The scheduler variables start at zero. Reserve their RAM locations
  * separately from the two delay lists initialized by the first task. */
 .bss.scheduler 0x28e4 (NOLOAD) : { *(.bss.scheduler) }
+.bss.mailboxes 0x11694 (NOLOAD) : { *(.bss.mailboxes) }
 .bss.task_lists 0x1169c (NOLOAD) : { *(.bss.task_lists) }
 
 /* Physical page pool, after the task stack reservations. */
