@@ -24,17 +24,23 @@ def open_link(pair, index, role):
     return link
 
 
-def pending(pair, link, shared):
+def pending(pair, link, banks, shared):
     def transmit():
         return pair.call("transmit_alloc", 0x1E1CB4C, 30, result=True)
 
     def receive():
         return pair.call("receive_alloc", 0x1E1DE40, 0, 48, result=True)
 
-    change, page, scan = [pair.call("bt_malloc", 0x1E1C952, n, result=True) for n in (12, 116, 124)]
+    def allocate(length):
+        return pair.call("bt_malloc", 0x1E1C952, length, result=True)
+
+    change = allocate(12)
+    page = allocate(116) if banks & 1 else 0
+    scan = allocate(124) if banks & 2 else 0
     timer = pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
-    rx, first = receive(), transmit()
-    second = first if shared else transmit()
+    rx = receive()
+    first = transmit() if banks & 1 else 0
+    second = first if shared else transmit() if banks & 2 else 0
     for cpu in pair.both:
         cpu.write(change+4, "II", page, scan)
         cpu.write(link+9, "B", timer)
@@ -49,11 +55,19 @@ def pending(pair, link, shared):
 
 def compare(elf, app):
     pair = setup(elf, app)
+
     def check_count(expected):
         multiple = pair.call("radio_multiple_links", 0x1E221F2, result=True)
         require(multiple == expected, "Only active non-TWS links count")
 
-    for shared in (False, True):
+    def pool_space():
+        return tuple(pair.call("buffer_largest", 0x1E2AF84, pool, result=True)
+                     for pool in (0xA95C, 0xB55C))
+
+    # With only one descriptor live, also exercise a partially completed
+    # role switch. For retransmission the two banks share a packet.
+    initial = pool_space()
+    for banks, shared in ((0, False), (1, False), (2, False), (3, False), (3, True)):
         check_count(False)
         first = open_link(pair, 0, 0)
         check_count(False)
@@ -64,7 +78,7 @@ def compare(elf, app):
                 cpu.write(second+228, "I", frame if active else 0)
                 cpu.write(second+39, "B", 8 | (tws << 2))
             check_count(active and not tws)
-        pending(pair, first, shared)
+        pending(pair, first, banks, shared)
         for cpu in pair.both:
             cpu.write(STATE+98, "BB", 6, 16)
             cpu.write(second+276, "I", DATA)
@@ -80,6 +94,7 @@ def compare(elf, app):
         require(pair.factory.read(STATE+98, "B") == (4,), "Remote address retained")
         require(pair.factory.read(STATE, "II") == (STATE, STATE), "Link list empty")
         require(pair.factory.read(ALLOCATED, "B") == (0,), "Frames returned")
+        require(pool_space() == initial, "Released link retained packet storage")
         pair.call("radio_idle_disable", 0x1E04DBE)
     return pair.results()
 
