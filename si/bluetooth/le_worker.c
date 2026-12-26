@@ -1,4 +1,5 @@
 #include "bluetooth/le_worker.h"
+#include "bluetooth/format.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller.h"
@@ -15,7 +16,6 @@
 #include "bluetooth/transport.h"
 #include <string.h>
 
-static const char completed_fields[] = "1H2";
 static const char le_worker_name[] = "link_layer";
 static const uint8_t le_features[] = {0x21, 0, 0, 0};
 static uint8_t le_event_memory[512];
@@ -45,7 +45,7 @@ static void acknowledge(LeLink *link)
         }
     }
     if (count)
-        hci_event(NUMBER_OF_COMPLETED_PACKETS, completed_fields, 1, link->handle, count);
+        hci_event(NUMBER_OF_COMPLETED_PACKETS, byte_handle_word, 1, link->handle, count);
 
     for (;;) {
         __builtin_pi32v2_csync();

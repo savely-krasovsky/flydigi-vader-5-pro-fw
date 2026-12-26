@@ -1,4 +1,5 @@
 #include "bluetooth/le_event.h"
+#include "bluetooth/format.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/le_meta.h"
 #include "bluetooth/le_config.h"
@@ -10,7 +11,6 @@ enum { ENCRYPTION_CHANGE = 8, KEY_REFRESH_COMPLETE = 48, READ_REMOTE_FEATURES = 
 enum { RESPONSE_TIMEOUT = 0x22 };
 
 static const char remote_feature_fields[] = "1Hc08";
-static const char refresh_fields[] = "1H";
 
 static unsigned procedure_status(const struct LeReceive *packet, LeResult result)
 {
@@ -37,7 +37,8 @@ void le_encryption_change(LeLink *link, const struct LeReceive *packet, LeResult
 
 void le_refresh_complete(LeLink *link, const struct LeReceive *packet, LeResult result)
 {
-    hci_event(KEY_REFRESH_COMPLETE, refresh_fields, procedure_status(packet, result), link->handle);
+    hci_event(KEY_REFRESH_COMPLETE, byte_handle_fields, procedure_status(packet, result),
+              link->handle);
 }
 
 static const char connection_fields[] = "1H11A2221";
