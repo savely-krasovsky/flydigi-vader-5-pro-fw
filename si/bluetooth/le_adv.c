@@ -43,6 +43,11 @@ _Static_assert(sizeof(Advertising) == 116 && offsetof(Advertising, sender) == 4 
 static Advertising *advertising;
 static const LeCallbacks advertiser_callbacks = {.received = le_adv_received};
 
+LeSlot *le_advertising_slot(void)
+{
+    return advertising && advertising->sender ? advertising->sender->slot : NULL;
+}
+
 static void le_adv_init(void)
 {
     if (!advertising) {

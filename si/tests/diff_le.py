@@ -650,7 +650,7 @@ def compare_timing(elf, app):
     return pair.results()
 
 
-def slot_pair(elf, app, model=LePort):
+def radio_pair(elf, app, model=LePort):
     windows = (*DMA, *POOL_WINDOWS, (POWER, 372), (0x11320, 4), (0x493C, 1028), (0x4FB8, 12),
                (0x117A8, 8), (0x28000, 0x3F00), (0x2CC00, 0x3380))
     pair = LePair(elf, app, windows, model)
@@ -659,6 +659,11 @@ def slot_pair(elf, app, model=LePort):
         cpu.write(POWER, "II", POWER, POWER)
         for offset in (-28, -20, -16, -12, -8, -4, LE_ENABLE):
             cpu.regs[offset] = 0x1234FEFE
+    return pair
+
+
+def slot_pair(elf, app, model=LePort):
+    pair = radio_pair(elf, app, model)
     pair.call("le_radio_start", 0x1E1A6E6, budget=20000)
     for cpu in pair.both:
         require(cpu.read(VECTORS+38*4, "II") == (0x1E1927A, 0x1E18916), "LE vectors")

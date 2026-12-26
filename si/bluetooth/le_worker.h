@@ -1,0 +1,10 @@
+#ifndef SI_LE_WORKER_H
+#define SI_LE_WORKER_H
+
+#include "bluetooth/worker.h"
+
+void le_process(Worker *worker);
+void le_start(void);
+void le_reset(void);
+
+#endif
