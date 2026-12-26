@@ -1,5 +1,6 @@
 #include "link/dongle.h"
 #include "bluetooth/host.h"
+#include "bluetooth/le_packet.h"
 #include "bluetooth/controller_task.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/radio_config.h"
@@ -18,7 +19,6 @@
 #include "usb/bus.h"
 #include <string.h>
 
-static const ProductInfo product_info = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A", 2};
 static const AdvertisedName advertised_name = {20, 9, "Flydigi Vader 5 Pro"};
 
 static void usb_input(unsigned pin)
@@ -33,7 +33,7 @@ static void dongle_identify(void)
 {
     memcpy(controller.board_address, bluetooth_settings.address, sizeof controller.board_address);
     memcpy(controller.local_address, controller.board_address, sizeof controller.local_address);
-    memcpy(&controller.product, &product_info, sizeof product_info);
+    memcpy(&controller.product, &serial_literals, sizeof controller.product);
     controller.name_size = sizeof advertised_name;
     memcpy(&controller.advertisement, &advertised_name, sizeof advertised_name);
 

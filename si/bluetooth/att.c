@@ -6,16 +6,8 @@
 #include "reconstruction/ram.h"
 #include <string.h>
 
-enum { LE_SIGNALING = 5, PARAMETER_REQUEST = 0x12 };
-
-static const uint8_t parameter_request[] = {LE_PACKET(LE_SIGNALING, 12),
-                                            PARAMETER_REQUEST,
-                                            1,
-                                            WORD(8),
-                                            WORD(9),
-                                            WORD(9),
-                                            WORD(99),
-                                            WORD(600)};
+static const uint8_t parameter_request[] = {
+    LE_PACKET(LE_SIGNALING, 12), UPDATE_REQUEST, 1, WORD(8), WORD(9), WORD(9), WORD(99), WORD(600)};
 static const uint8_t mtu_reply[] = {ATT_PACKET(3), ATT_EXCHANGE_MTU_REPLY, WORD(23)};
 static const uint8_t service_reply[] = {
     ATT_PACKET(20), ATT_READ_GROUP_REPLY, 6,        WORD(1),  WORD(7),     WORD(0x1800), WORD(8),

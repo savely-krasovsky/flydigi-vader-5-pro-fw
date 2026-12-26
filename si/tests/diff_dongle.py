@@ -81,6 +81,8 @@ def compare(elf, app):
         require(a.events == b.events and a.io == b.io, "Read sequence, wake event and USB pads")
         require(a.load(LE_ADDRESS, 6) ==
                 address[:4] + bytes((v+34) & 255 for v in address[4:]), "Independent address carry")
+        require(a.load(CONTROLLER+740, 16) == b"\x14\x1a\x03\x1918F500-P-A\0\x02",
+                "Product label includes the following ACL packet type")
         require(a.load(CONTROLLER+1376, 21) == b"\x14\x09Flydigi Vader 5 Pro", "GAP name")
         require(a.read(CONTROLLER+88, "B") == (48,), "HCI reset after profile restore")
         require(a.read(CONTROLLER+288, "I") == (0,), "Startup buttons consumed")

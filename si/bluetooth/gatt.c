@@ -2,6 +2,7 @@
 #include "bluetooth/bytes.h"
 #include "reconstruction/ram.h"
 #include "system/task.h"
+#include <string.h>
 
 enum {
     PRIMARY = 0x2800,
@@ -38,6 +39,7 @@ ATT_REPLY(battery_group, ATT_READ_GROUP_REPLY, 6, GROUP(47, 50, BATTERY));
 ATT_REPLY(uart_group, ATT_READ_GROUP_REPLY, 20, WORD(34), WORD(41), SERIAL_UUID(1));
 ATT_REPLY(profile_group, ATT_READ_GROUP_REPLY, 20, WORD(42), WORD(46), PROFILE_UUID(0x19));
 ATT_REPLY(image_group, ATT_READ_GROUP_REPLY, 20, WORD(41), WORD(49), IMAGE_UUID(0xc0));
+static const uint8_t serial_service[] = {SERIAL_UUID(1)};
 ATT_REPLY(serial_group, ATT_READ_GROUP_REPLY, 20, WORD(12), WORD(LAST_HANDLE), SERIAL_UUID(1));
 
 ATT_REPLY(battery_include, ATT_READ_BY_TYPE_REPLY, 8, WORD(16), GROUP(41, 44, BATTERY));
@@ -222,8 +224,13 @@ static void read_groups(unsigned start, unsigned end, unsigned type)
         if (type == PRIMARY) {
             if (start == 1)
                 att_send_template(serial_groups);
-            else if (start == 12)
-                att_send_template(serial_group);
+            else if (start == 12) {
+                uint8_t group[sizeof serial_group];
+                memcpy(group, serial_group, sizeof group);
+                memcpy(group + sizeof group - sizeof serial_service, serial_service,
+                       sizeof serial_service);
+                att_send_template(group);
+            }
         }
         return;
     }
