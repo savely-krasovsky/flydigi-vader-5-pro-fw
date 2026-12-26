@@ -45,6 +45,15 @@ typedef struct {
 
 _Static_assert(sizeof(ColorRecord) == 16 && offsetof(ColorRecord, colors) == 1, "stored colors");
 
+void switch_save_colors(void)
+{
+    /* As with the settings record, the two reserved bytes come from the stack. */
+    ColorRecord record;
+    record.signature = 0x35;
+    record.colors = controller.colors;
+    records_write(RECORD_SWITCH_COLORS, &record, sizeof record);
+}
+
 void switch_load_colors(void)
 {
     ColorRecord record;

@@ -27,7 +27,6 @@ enum {
     MCU_RESUME = 1u << 0,
     STANDARD_REQUEST = 1u << 1,
     EXTENDED_REQUEST = 1u << 3,
-    VENDOR_SESSION = 1u << 15
 };
 
 static const SwitchReply pairing_reply = {
