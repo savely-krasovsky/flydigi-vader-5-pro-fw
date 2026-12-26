@@ -1,4 +1,5 @@
 #include "bluetooth/host_init.h"
+#include "bluetooth/inquiry_data.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -11,13 +12,7 @@
 #include "system/task.h"
 #include <string.h>
 
-enum {
-    COMPLETE_NAME = 9,
-    EXTENDED_RESPONSE_SIZE = 256,
-    ADV_INTERVAL = 160,
-    ALL_CHANNELS = 7,
-    INQUIRY_AND_PAGE_SCAN = 3
-};
+enum { COMPLETE_NAME = 9, ADV_INTERVAL = 160, ALL_CHANNELS = 7, INQUIRY_AND_PAGE_SCAN = 3 };
 
 #define XBOX_NAME    "Xbox Wireless Controller"
 #define SWITCH_NAME  "Pro Controller"
@@ -28,23 +23,6 @@ static const char xbox_name[] = XBOX_NAME;
 static const char switch_name[] = SWITCH_NAME;
 static const char gamepad_name[] = GAMEPAD_NAME;
 static const char blank_name[] = BLANK_NAME;
-
-typedef struct {
-    uint8_t length, type;
-    char name[EXTENDED_RESPONSE_SIZE - 2];
-} NameResponse;
-
-typedef struct {
-    uint8_t service_length, service_type, hid[2], pnp[2];
-    uint8_t name_length, name_type;
-    char name[24];
-    uint8_t id_length, id_type, source[2], vendor[2], product[2], version[2];
-    uint8_t reserved[214];
-} DeviceResponse;
-
-_Static_assert(sizeof(NameResponse) == EXTENDED_RESPONSE_SIZE &&
-                   sizeof(DeviceResponse) == EXTENDED_RESPONSE_SIZE,
-               "extended inquiry data");
 
 static const DeviceResponse xbox_response = {.service_length = 5,
                                              .service_type = 3,

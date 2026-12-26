@@ -69,7 +69,10 @@ static const SwitchReply mcu_reply = {
  * filtered charge level instead. */
 void switch_reply_input(SwitchReplyPacket *packet)
 {
-    packet->reply.input = controller.switch_input;
+    uint8_t *input = (uint8_t *)&packet->reply.input;
+    const uint8_t *state = (const uint8_t *)&controller.switch_input;
+    for (unsigned i = 0; i < sizeof packet->reply.input; ++i)
+        input[i] = state[i];
     if (controller.charge_active) {
         packet->reply.input.shared |= 0x80;
         if (controller.charge_status != 4)
