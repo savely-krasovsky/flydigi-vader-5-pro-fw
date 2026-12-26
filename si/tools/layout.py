@@ -222,6 +222,10 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.rodata.cst8)"
         elif item.section == ".text.uppercase":
             selector = "*.lto.o(.text.sd.path)"
+        elif item.section == ".text.watchdog_command":
+            selector = "*/driver/power.o(.text.power.watchdog)"
+        elif item.section == ".text.update_read":
+            selector = "*.lto.o(.text.update.directory)"
         elif item.section == ".text.stick_average":
             selector = "*.lto.o(.text.input.stick)"
         elif item.section == ".text.buffer_size":

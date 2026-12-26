@@ -72,6 +72,9 @@ void update_erase(uint32_t address, unsigned length)
         erase(FLASH_PAGE, address + i);
 }
 
+/* The directory helpers share short calls in the flash update module. */
+#pragma code_seg(".text.update.directory")
+
 unsigned update_read(void *data, uint32_t address, unsigned length)
 {
     return nor_read(data, address, length);
@@ -103,8 +106,10 @@ int update_validate(const SdEntry *entry)
     if (!entry)
         return -2;
     uint16_t crc = update_entry_crc(&entry->data_crc);
-    return crc == entry->header_crc ? 0 : -1;
+    return entry->header_crc == crc ? 0 : -1;
 }
+
+#pragma code_seg()
 
 void update_transform(uint16_t seed, void *header, uint32_t offset)
 {

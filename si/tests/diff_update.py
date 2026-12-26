@@ -15,10 +15,17 @@ from storage import BUFFER
 class UpdatePort(Nor):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.hook(self.symbols.get("task_delay", 0x1908),
-                  lambda ticks, *_: self.events.append(("delay", ticks)))
+        self.ack_after = 0
+        self.hook(self.symbols.get("task_delay", 0x1908), self.delay)
         self.hook(self.symbols.get("watchdog_feed", 0x1E00FA4),
                   lambda *_: self.events.append(("feed",)))
+
+    def delay(self, ticks, *_):
+        self.events.append(("delay", ticks))
+        if self.ack_after:
+            self.ack_after -= 1
+            if not self.ack_after:
+                self.write(CONTROLLER + 244, "B", 1)
 
 
 def compare(elf, app):
@@ -169,6 +176,10 @@ class Download(UpdatePort):
             self.resume(core.pc, 300000, self.wait_addresses)
             if core.pc == RETURN or not self.messages:
                 break
+            # Saved return address and r4..r15, a 32-byte header and
+            # the SDK inbox place the receive buffer 212 bytes below entry.
+            require(core.r[0] == core.get_reg("sp") == self.call_stack - (13*4 + 32 + 128),
+                    "Worker message frame")
             code = self.messages.pop(0)
             self.write(core.r[0], "I", code)
             core.set_reg(0, 13)
@@ -258,7 +269,18 @@ def compare_worker(elf, app):
         require(pair.call("update_wait", 0x1E10608, result=True) == 1, "Error and timeout")
     require(pair.factory.events == [("delay", 2)]*101, "Acknowledgement timeout")
 
-    for length, size, good in ((512, 512, False), (4134, 512, True), (2341, 768, True)):
+    # The 101st delay times out without sampling the ready flag again.
+    for count, error, result in ((1, 0, 0), (100, 0, 0), (100, 255, 1), (101, 0, 1)):
+        for cpu in pair.both:
+            cpu.ack_after = count
+            cpu.write(CONTROLLER + 3, "B", error)
+        require(pair.call("update_wait", 0x1E10608, result=True) == result, "Delayed reply")
+        for cpu in pair.both:
+            require(cpu.events == [("delay", 2)]*count, "Acknowledgement deadline")
+            require(cpu.read(CONTROLLER + 244, "B") == (0,), "Ready flag consumed")
+
+    for length, size, good in ((512, 512, False), (4134, 512, True), (2341, 768, True),
+                               (5*512+1, 512, True)):
         data = image(length)
         pair.begin(length, crc_hqx(data, 0) ^ int(not good), size)
         require(pair.factory.read(SESSION, "III") == (TARGET+32, TARGET-BASE, TARGET),
@@ -268,6 +290,13 @@ def compare_worker(elf, app):
             require(pair.call("update_wait", 0x1E10608, result=True) == 0, "Chunk acknowledgement")
         require(pair.factory.load(MAPPED+TARGET-BASE+32, length) == data, "Image contents")
         pair.finish()
+        verification = [("post", 2, 0)]
+        for count, offset in enumerate(range(0, length, size), 1):
+            verification.append(("feed",))
+            verification.append(("read", TARGET+32+offset, min(length-offset, size)))
+            if count % 6 == 0:
+                verification.append(("delay", 1))
+        require(pair.factory.events[:len(verification)] == verification, "Verification slices")
         require(pair.factory.read(CONTROLLER+4, "B") == (1 if good else 2,), "Image CRC status")
         if good:
             require(("timer", 0, 2000) in pair.factory.events, "Reset scheduled")

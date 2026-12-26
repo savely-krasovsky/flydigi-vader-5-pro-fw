@@ -129,14 +129,15 @@ int update_submit(unsigned action, const void *data, uint16_t length)
 
 int update_wait(void)
 {
-    for (unsigned i = 0; i < 101; i++) {
-        if (controller.update_ready) {
-            uint8_t error = controller.update_result;
-            controller.update_ready = 0;
-            return !!error;
-        }
+    uint8_t retries = 0;
+    while (!controller.update_ready) {
         task_delay(2);
+        if (++retries > 100) {
+            controller.update_ready = 0;
+            return 1;
+        }
     }
+    uint8_t error = controller.update_result;
     controller.update_ready = 0;
-    return 1;
+    return !!error;
 }
