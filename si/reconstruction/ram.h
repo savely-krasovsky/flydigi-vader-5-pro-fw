@@ -199,7 +199,8 @@ typedef struct {
     uint8_t rc_average;
     uint32_t rc_period, rc_frequency;
     void (*rc_ready)(void);
-    uint8_t before_history[8];
+    uint8_t tws_link_pending;
+    uint32_t tws_link_hash;
     uint8_t previous_active[TRACK_COUNT];
     MotionHistory history;
     uint8_t test_address[6];
@@ -312,7 +313,9 @@ typedef enum {
 
 _Static_assert(offsetof(Controller, tws_key_rx) == 82 &&
                    offsetof(Controller, tws_key_length) == 174 &&
-                   offsetof(Controller, tws_keys) == 1216,
+                   offsetof(Controller, tws_keys) == 1216 &&
+                   offsetof(Controller, tws_link_pending) == 564 &&
+                   offsetof(Controller, tws_link_hash) == 568,
                "TWS key exchange");
 _Static_assert(offsetof(Controller, connection_handle) == 88 &&
                    offsetof(Controller, peer_address) == 626 &&
