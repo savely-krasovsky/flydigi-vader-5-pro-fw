@@ -1,5 +1,6 @@
 #include "usb/control.h"
 #include "driver/br23.h"
+#include "reconstruction/ram.h"
 #include "usb/controller.h"
 #include "usb/endpoint.h"
 #include "usb/interface.h"
@@ -87,14 +88,17 @@ static void device_request(UsbDevice *device, const UsbRequest *request)
     }
 }
 
-void usb_dispatch_setup(UsbWorkspace *usb)
+void usb_dispatch_setup(UsbDevice *device)
 {
-    UsbDevice *device = &usb->device;
-    UsbRequest *request = &usb->request;
-    usb_control_read((uint8_t *)request, sizeof *request);
-    device->phase = USB_STALL;
+    usb_control_read((uint8_t *)&controller.usb->request, sizeof(UsbRequest));
+    UsbRequest *request = &controller.usb->request;
     unsigned recipient = request->type & 31;
+    device->phase = USB_STALL;
     if (!device->setup || !device->setup(device, request)) {
+        /* The setup hook can replace the workspace. The recipient remains
+         * latched, but the generic handler reads the selected port. */
+        UsbWorkspace *usb = controller.usb;
+        request = &usb->request;
         switch (recipient) {
             case 0:
                 device_request(device, request);

@@ -5,7 +5,7 @@
 
 enum { USB_APPLY_ADDRESS = 2 };
 
-void usb_dispatch_setup(UsbWorkspace *usb);
+void usb_dispatch_setup(UsbDevice *device);
 uint8_t *usb_stage(UsbDevice *device, const UsbRequest *request, const void *data, unsigned size);
 void usb_control_read(uint8_t *destination, unsigned length);
 void usb_control_tx(UsbDevice *device);

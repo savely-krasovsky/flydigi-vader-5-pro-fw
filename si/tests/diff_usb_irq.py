@@ -7,7 +7,7 @@ from struct import pack
 from board import CONTROLLER
 from diff_endpoint import ADDRESS, BUFFER, COUNT, STATE, TX, Endpoint
 from diff_usb import UsbCallbacks
-from machine import MEMSET, VECTORS, require
+from machine import MEMCPY, MEMSET, VECTORS, require
 from usb import COMMAND, DEVICE, INDEX, READ, WORK
 
 IRQ = 9
@@ -113,6 +113,17 @@ def compare(elf, app):
             cpu.write(DEVICE+22, "B", flags)
             cpu.store(BUFFER, pack("<BBHHH", 0x80, 8, 0, 0, 1))
         pair.pulse("EP0 phases", csr)
+
+    # A latched completion is still delivered after the port is disabled.
+    # EP0 is skipped, but the endpoint callbacks retain the device offset.
+    for cpu in pair.both:
+        cpu.write(CONTROLLER + 412, "I", 0)
+    for tx, rx in ((1, 0), (31, 0), (0, 30), (31, 31)):
+        pair.pulse("USB completions after disable", 1, tx=tx, rx=rx)
+        expected = [(source, DEVICE - WORK, endpoint)
+                    for source, mask in ((840, tx), (860, rx))
+                    for endpoint in range(1, 5) if mask & (1 << endpoint)]
+        require(pair.factory.events == expected, "Device argument after port shutdown")
     return pair.results()
 
 
@@ -146,7 +157,86 @@ def compare_setup(elf, app):
             cpu.write(DEVICE+16, "I", address)
             cpu.hook(address, lambda *_, result=phase: result)
         pair.pulse("EP0 OUT", 1)
+
+    check_workspace(pair)
     return pair.results()
+
+
+def check_workspace(pair):
+    """The IRQ keeps its device while setup callbacks can replace the request area."""
+    other = WORK + 1024
+    setup, handler = 0x1DF0A20, 0x1DF0A22
+    pair.windows = (*pair.windows, (other, 584))
+
+    def reset(phase=0, flags=0):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER + 412, "I", WORK)
+            cpu.store(WORK, bytes(584))
+            cpu.store(other, bytes(584))
+            cpu.write(DEVICE, "BBHIIIIBBBB", 7, phase, 0, WORK, 0, setup, handler, 4, 0, flags, 0)
+            cpu.write(other + 532, "B", 4)
+
+    def redirect(cpu, device, request, *_):
+        cpu.events.append(("setup", device, request))
+        cpu.write(CONTROLLER + 412, "I", other)
+        return 0
+
+    def receive(cpu, device, request, *_):
+        cpu.events.append(("receive", device, request))
+        return 0
+
+    for cpu in pair.both:
+        cpu.hook(setup, lambda *args, cpu=cpu: redirect(cpu, *args))
+        cpu.hook(handler, lambda *args, cpu=cpu: receive(cpu, *args))
+
+    # A zero return selects the standard handler for the original recipient.
+    for kind, command, index, expected in ((0x80, 8, 0, b"\x01"), (0x82, 0, 2, bytes(2))):
+        reset()
+        for cpu in pair.both:
+            cpu.write(other + 536, "BBHHH", 0xff, command, 0, index, len(expected))
+        pair.setup(kind, 0xff, 0, 0, 0, "Workspace after setup callback")
+        require(pair.factory.events == [("setup", DEVICE, WORK + 536)], "Original setup request")
+        require(pair.factory.control_packets == [expected], "Replacement setup request")
+
+    for index in range(5):
+        reset()
+        for cpu in pair.both:
+            cpu.write(other + 536, "BBHHH", 0, 0, 0, index, 0)
+            cpu.write(other + 544 + index * 4, "I", handler)
+        pair.setup(1, 0xff, 0, 255, 0, "Workspace for interface callback")
+        require(pair.factory.events[-1] == ("receive", DEVICE, other + 536), "Interface workspace")
+
+    def copy_request(cpu, dst, src, size, unused):
+        result = cpu.copy(dst, src, size, unused)
+        if dst == WORK + 536 and size == 8:
+            cpu.write(CONTROLLER + 412, "I", other)
+        return result
+
+    reset()
+    for cpu in pair.both:
+        cpu.hook(MEMCPY, lambda *args, cpu=cpu: copy_request(cpu, *args))
+        cpu.write(other + 536, "BBHHH", 0x80, 8, 0, 0, 1)
+    pair.setup(0x1f, 0xff, 0, 0, 0, "Workspace after EP0 read")
+    require(pair.factory.events[0] == ("setup", DEVICE, other + 536), "Fresh request after read")
+    require(pair.factory.control_packets == [b"\x01"], "Updated recipient after EP0 read")
+    for cpu in pair.both:
+        cpu.hook(MEMCPY, cpu.copy)
+
+    def change_port(cpu, *_):
+        cpu.write(CONTROLLER + 412, "I", other)
+        return 0
+
+    reset(flags=2)
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("usb_read_power", 0x1E01D52),
+                 lambda *args, cpu=cpu: change_port(cpu, *args))
+    pair.pulse("Workspace on deferred address", 0, bus=4)
+    require(pair.factory.read(DEVICE + 20, "B") == (2,), "Reset state on original port")
+    require(pair.factory.read(other + 532, "B") == (3,), "Address on selected port")
+
+    reset(phase=2)
+    pair.pulse("Workspace for EP0 OUT", 1, bus=4)
+    require(pair.factory.events == [("receive", DEVICE, other + 536)], "OUT request workspace")
 
 
 def compare_enumeration(elf, app):
