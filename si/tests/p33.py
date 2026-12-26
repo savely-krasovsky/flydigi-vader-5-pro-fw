@@ -11,23 +11,44 @@ class P33:
     def __init__(self, observe):
         self.observe = observe
         self.regs = {}
+        self.counters = {2: 0, 4: 0}
+        self.length = 3
         self.accesses = []
         self.frame = []
         self.control = self.data = self.busy = self.latency = 0
 
     def exchange(self):
         self.frame.append(self.data)
-        require(len(self.frame) <= 3, "Overlong P33 transaction")
+        require(len(self.frame) <= self.length, "Overlong P33 transaction")
         self.busy = self.latency
         if len(self.frame) < 3:
             return
-        header, low, value = self.frame
+        header, low = self.frame[:2]
+        value = self.data
         address = (header & 3) << 8 | low
         if self.control & RTC:
             address |= 0x8000
-        current = self.regs.get(address, 0)
         operation = header & ~3
-        if operation == READ:
+        if operation == SET and address == 0x60:
+            self.length = 8
+            if len(self.frame) == 3:
+                require(value in self.counters, "Invalid LP counter selection")
+            else:
+                require(not value, "Unexpected counter clock")
+            if len(self.frame) > 4:
+                count = self.counters[self.frame[2]]
+                self.data = count >> (8 * (8 - len(self.frame))) & 255
+            return
+        if operation == READ and address in (0x44, 0x4C) and not value:
+            self.length = 6
+        elif operation == WRITE and address in (0x40, 0x48):
+            self.length = 10
+        address += len(self.frame) - 3
+        current = self.regs.get(address, 0)
+        if operation == READ and self.length == 6:
+            require(not value, "Unexpected period clock")
+            self.data = current
+        elif operation == READ:
             require(value == 0x5E, "P33 read clock")
             self.data = current
         elif operation == MASK:
@@ -53,8 +74,9 @@ class P33:
         if write:
             require(not self.busy, "P33 control while busy")
             if self.control & SELECT and not value & SELECT:
-                require(len(self.frame) == 3, "Short P33 transaction")
+                require(len(self.frame) == self.length, "Short P33 transaction")
                 self.frame.clear()
+                self.length = 3
             self.control = value & ~START
             if value & START:
                 require(value & SELECT, "P33 clock without select")

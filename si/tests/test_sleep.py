@@ -5,7 +5,7 @@ import unittest
 from context import TIMER
 from kernel import DEADLINE, SCHEDULER, seed_scheduler
 from machine import ELF
-from sleep import SYSTEM, TIMERS, USB_IDLE, Sleep
+from sleep import POWER, SYSTEM, TIMERS, USB_IDLE, Sleep
 
 
 class SleepTests(unittest.TestCase):
@@ -27,3 +27,17 @@ class SleepTests(unittest.TestCase):
         self.assertEqual(si.call("power_timeout", SYSTEM), 10000)
         si.write(TIMERS, "I", 0x7000)
         self.assertEqual(si.call("power_timeout", SYSTEM), 0)
+
+    def test_period_and_early_wake(self):
+        si = Sleep(elf=ELF)
+        si.write(POWER + 328, "I", 32768)
+        si.write(POWER + 28, "3I", 7, 1, 120)
+        si.write(POWER + 348, "3B", 1, 4, 2)
+        self.assertEqual(si.call("sleep_timer_set", 0x40, 100), 0)
+        self.assertEqual(si.p33.accesses, [])
+        self.assertEqual(si.call("sleep_timer_set", 0x40, 1000000), 1)
+        self.assertEqual(bytes(si.p33.regs[i] for i in range(0x40, 0x48)),
+                         bytes.fromhex("00007fe3 00008000"))
+        si.p33.counters[2] = 8192
+        self.assertEqual(si.call("sleep_timer_elapsed", 2), 250000)
+        self.assertEqual(si.call("sleep_timer_remaining"), 24576)
