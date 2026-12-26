@@ -26,6 +26,7 @@ SECTIONS
     .data.activities 0x2988 : { *(.data.activities) }
     .data.sniff_window 0x2990 : { *(.data.sniff_window) }
     .data.board 0x299c : { *(.data.board) }
+    .data.firmware_revision 0x29cc : { *(.data.firmware_revision) }
     .data.events 0x29e0 : { *(.data.events) }
     .data.bluetooth_settings 0x2a04 : { *(.data.bluetooth_settings) }
     .data.mapping 0x2a35 : { *(.data.mapping) }

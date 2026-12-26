@@ -168,7 +168,8 @@ typedef struct {
     uint32_t acl_completed, acl_sent;
     const uint8_t *sdp_record;
     uint8_t host_pending, before_host_enabled[3], host_enabled, before_subscribed[3], le_subscribed,
-        before_wireless_ready[19], wireless_ready, before_wired[7];
+        before_wireless_ready[19], wireless_ready, before_touch_read[3], touch_report_read,
+        before_wired[3];
     uint8_t wired_requested;
     uint8_t before_pending[3];
     uint32_t pending_mode;
@@ -500,6 +501,7 @@ _Static_assert(offsetof(Controller, le_peer_slot) == 86 &&
                    offsetof(Controller, le_request) == 210 &&
                    offsetof(Controller, le_handle) == 194 &&
                    offsetof(Controller, wireless_ready) == 488 &&
+                   offsetof(Controller, touch_report_read) == 492 &&
                    offsetof(Controller, wired_requested) == 496,
                "advertising state");
 _Static_assert(offsetof(Controller, smp) == 5752 && offsetof(Controller, local_key) == 5890,

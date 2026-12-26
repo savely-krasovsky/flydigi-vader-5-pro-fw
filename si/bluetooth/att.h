@@ -46,6 +46,10 @@ void att_descriptor(uint16_t handle, uint16_t uuid);
 void att_write_complete(void);
 void att_read_word(uint16_t value);
 void att_read_zero(void);
+void att_read_enabled(void);
+void att_read_value(const void *value, uint8_t length);
+void att_read(unsigned handle);
+void att_read_blob(unsigned handle, unsigned offset);
 /* Up to 244 data octets followed by one readable spare octet. */
 void att_blob(const uint8_t *value, unsigned length);
 
