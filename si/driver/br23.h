@@ -54,9 +54,15 @@ _Static_assert(sizeof(TickTimer) == 12 && offsetof(TickTimer, period) == 8, "tic
 #define DAC_CONTROL7    (*(volatile uint32_t *)0x1e19dc)
 #define AUDIO_ADC       ((volatile uint32_t *)0x1e19e0)
 #define ADC_CONTROL     (*(volatile uint32_t *)0x1e3100)
+#define CRC             ((Crc *)0x1e3500)
 #define RC_CONTROL      (*(volatile uint32_t *)0x1e3600)
 #define TOUCH_CONTROL   ((volatile uint32_t *)0x1e3c00)
 #define LCD_CONTROL     (*(volatile uint32_t *)0x1e5300)
+
+typedef struct {
+    volatile uint32_t input, result;
+} Crc;
+_Static_assert(offsetof(Crc, result) == 4, "hardware CRC");
 
 typedef struct {
     volatile uint32_t control, data;

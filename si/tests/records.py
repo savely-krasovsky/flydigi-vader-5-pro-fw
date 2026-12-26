@@ -13,8 +13,8 @@ class Records(Stacks):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.records = {}
-        self.hook(0x1E29A7E, self.read_record)
-        self.hook(0x1E29B48, self.write_record)
+        self.hook(self.symbols.get("records_read", 0x1E29A7E), self.read_record)
+        self.hook(self.symbols.get("records_write", 0x1E29B48), self.write_record)
 
     def read_record(self, key, dst, size, _):
         self.events.append(("read", key, size))
