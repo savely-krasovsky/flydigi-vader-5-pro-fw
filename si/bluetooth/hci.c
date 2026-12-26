@@ -107,9 +107,9 @@ unsigned hci_command(const HciCommand *command, ...)
 
 unsigned bluetooth_connect(void)
 {
-    enum { FIXED_CLOCK_MODE = 15, ALLOW_ROLE_SWITCH = 1 };
+    enum { ALLOW_ROLE_SWITCH = 1 };
     controller.flags &= ~PEER_CONNECTING;
-    if (controller.mode == FIXED_CLOCK_MODE)
+    if (controller.mode == MODE_FIXED_CLOCK)
         return hci_command(&create_connection, controller.peer_address, 0xcc18, 1, 0, 0xe433,
                            ALLOW_ROLE_SWITCH);
     unsigned types = controller.mode == MODE_BLUETOOTH ? 0x3318 : 0x3306;

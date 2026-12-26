@@ -39,8 +39,8 @@ static void select_wireless(Group group, PendingMode pending)
 
     if (group == GROUP_FLASHPLAY) {
         controller.mode = MODE_FLASHPLAY;
-        controller.flashplay_pair = 1;
-        controller.flashplay_connect = 1;
+        controller.flashplay.pair = 1;
+        controller.flashplay.connect = 1;
         controller.mode_request = REQUEST_FLASHPLAY;
         controller.service_requested = 1;
         controller.pending_mode = PENDING_PAIR;
