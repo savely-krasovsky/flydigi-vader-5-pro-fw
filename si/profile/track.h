@@ -1,0 +1,15 @@
+#ifndef SI_PROFILE_TRACK_H
+#define SI_PROFILE_TRACK_H
+
+#include "profile/mapping.h"
+
+enum { AXIS_SOURCE = 0xf0, MOTION_SOURCE = 0xf3, TRACK_SCALE = 32 };
+
+unsigned track_available(void);
+void track_release(unsigned index);
+void track_load_step(unsigned index, unsigned step);
+void track_start_button(unsigned binding, uint8_t delay);
+unsigned track_start_motion(unsigned binding, uint8_t delay);
+void track_start_axis(uint8_t source);
+
+#endif

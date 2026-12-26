@@ -13,6 +13,7 @@ import diff_battery
 import diff_application
 import diff_dongle
 import diff_mapping
+import diff_track
 import diff_flashplay
 import diff_baseband
 import diff_baseband_commands
@@ -151,7 +152,7 @@ def run(elf, application, *, sdk=False):
                     diff_user_config.compare, diff_user_config.compare_boot, diff_user_task.compare,
                     diff_application.compare, diff_application.compare_boot,
                     diff_dongle.compare, diff_dongle.compare_boot, diff_mapping.compare,
-                    diff_flashplay.compare, diff_flashplay.compare_heap,
+                    diff_flashplay.compare, diff_flashplay.compare_heap, diff_track.compare,
                     diff_reset.compare, diff_startup.compare, diff_boot.compare_flash,
                     diff_boot.compare, diff_boot.compare_services, diff_board_start.compare,
                     diff_device.compare, diff_storage.compare, diff_storage.compare_addresses,
