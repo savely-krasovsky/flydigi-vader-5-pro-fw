@@ -72,3 +72,6 @@ __heap_start = 0x11b8e;
 .bss.inquiry 0x4f64 (NOLOAD) : { *(.bss.inquiry) }
 .bss.random_page 0x4f6c (NOLOAD) : { *(.bss.random_page) }
 .bss.radio_trim 0xe55c (NOLOAD) : { *(.bss.radio_trim) }
+.bss.page_request 0x4ed0 (NOLOAD) : { *(.bss.page_request) }
+.bss.pending_page_scan 0x114b4 (NOLOAD) : { *(.bss.pending_page_scan) }
+.bss.pending_inquiry_scan 0x114bc (NOLOAD) : { *(.bss.pending_inquiry_scan) }

@@ -1,4 +1,8 @@
 #include "bluetooth/lmp.h"
+#include "bluetooth/lmp_scan.h"
+#include "bluetooth/classic_radio.h"
+#include "bluetooth/dispatch.h"
+#include "bluetooth/classic_clock.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -6,7 +10,6 @@
 #include "bluetooth/format.h"
 #include "system/fault.h"
 #include "system/task.h"
-#include <string.h>
 #include <string.h>
 
 enum {
@@ -21,9 +24,9 @@ enum {
 };
 
 enum { DETACH = 7, SETUP_COMPLETE = 49, ESCAPE_4 = 127 };
-enum { SETUP_SENT = 1 << 2, DETACH_SENT = 1 << 3 };
+enum { SETUP_SENT = 1 << 2 };
 
-static LmpConnection connections[BR_EDR_LINKS];
+LmpConnection connections[BR_EDR_LINKS];
 
 void lmp_reset_connections(void)
 {
@@ -152,14 +155,6 @@ bool lmp_active_esco(void)
     return false;
 }
 
-bool lmp_detach_idle(void)
-{
-    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c)
-        if (c->state & DETACH_SENT || (c->handle && c->detaching))
-            return false;
-    return true;
-}
-
 LmpConnection *lmp_by_handle(unsigned handle)
 {
     for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c)
@@ -251,4 +246,26 @@ int classic_disconnect(unsigned handle, uint8_t reason)
         }
     }
     return 0;
+}
+
+void classic_reset(void)
+{
+    unsigned active = 0;
+    for (LmpConnection *item = connections; item != connections + BR_EDR_LINKS; ++item) {
+        if (item->handle && !(item->link->link_flags & 4))
+            ++active;
+    }
+    if (active) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    lmp_cancel_page();
+    lmp_cancel_inquiry_scan();
+    lmp_cancel_page_scan();
+    activity_close_all();
+    classic_cancel_supervision();
+    bulk_start();
+    classic_state_reset();
+    lmp_reset_connections();
 }

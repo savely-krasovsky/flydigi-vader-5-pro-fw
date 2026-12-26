@@ -31,7 +31,7 @@ static const char local_version_fields[] = "112122";
 static const char supported_command_fields[] = "1c64";
 const char local_feature_fields[] = "1c08";
 static const char feature_page_fields[] = "111c08";
-static const char local_address_fields[] = "1A";
+const char local_address_fields[] = "1A";
 
 void hci_command_status(uint16_t opcode, int status)
 {
