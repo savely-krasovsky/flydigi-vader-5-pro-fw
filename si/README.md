@@ -530,6 +530,17 @@ using the first bytes of a previous read. The tests check truncated
 records with three stack fill patterns. Stack contents at entry can
 differ between full boots, so equivalence on an empty store remains open.
 
+The separate [empty boot diagnostic](tests/first_boot.py) in
+`compare-image` erases both VM banks, the two address slots and the
+configuration fallback in the simulated flash. Breakpoints capture the
+caller buffers before and after the failed reads of records 104, 116,
+119 and 120. The test predicts the two sets of peer fields from those
+buffers and reports the number of differing RAM bytes. Any other mismatch
+in the checked windows fails the test. Four SPI transfers and 40 input
+frames still agree. Without a startup request the host has not opened by
+the first input service. This diagnostic is separate from the equal-state
+boot counts.
+
 The boot test reaches the first mailbox wait and delay in
 [user_main](link/user.c) before dispatching
 the host. The [message tests](tests/diff_user_task.py) separately observe
