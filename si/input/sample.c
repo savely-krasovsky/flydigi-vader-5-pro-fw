@@ -72,3 +72,11 @@ unsigned sample_rt(void)
 {
     return controller.sample.rt;
 }
+
+uint32_t sample_buttons(void)
+{
+    /* The mask starts at an odd byte in the SPI payload. */
+    const uint8_t *buttons = controller.sample.buttons;
+    return buttons[0] | ((uint32_t)buttons[1] << 8) | ((uint32_t)buttons[2] << 16) |
+           ((uint32_t)buttons[3] << 24);
+}
