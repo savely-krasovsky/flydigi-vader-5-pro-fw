@@ -15,12 +15,6 @@ next_mode = 0x6d38;
 controller = 0x7310;
 
 /* Unrecovered services. The test runner must account for each call. */
-file_open = 0x1e2b43a;
-file_attributes = 0x1e2b51a;
-file_close = 0x1e2b54e;
-file_flash_offset = 0x1e2b5d4;
-file_seek = 0x1e2b5e4;
-file_write = 0x1e2b630;
 classic_rx_irq = 0x1e2432a;
 radio_drain_rx = 0x1e229ea;
 radio_voice_tick = 0x1e2605a;
