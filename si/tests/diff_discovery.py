@@ -222,3 +222,62 @@ def compare_scan_pause(elf, app):
         pair.call("pause_page_scan", 0x1E25BCA, item+64, result=True)
         require(pair.factory.read(item+72, "H") == (32 << (value & 1),), "Random scan window")
     return pair.results()
+
+
+def compare_page(elf, app):
+    pair = setup(elf, app)
+    pair.windows += ((0x1E216E8, 6), (0x1E216F0, 8))
+    for repetition in range(3):
+        for offset in (0, 1, 0x7fff, 0x8000, 0x8123, 0xffff):
+            now = 0x7fffff0 if offset & 1 else 200
+            for cpu in pair.both:
+                cpu.write(JIFFIES, "I", 0)
+                cpu.store(INFO+115, PEER[::-1])
+                cpu.write(DEVICE+84, "I", 0x2508)
+                cpu.regs[CLOCK] = now
+            pair.call("lmp_page", 0x1E1FDEC, 0, DATA, repetition, offset)
+            require(deliver(pair, 1) == 1 and pair.factory.read(PAGE, "I") == (0,), "Early paging")
+            require(deliver(pair, 2) == 0, "Page timer still pending")
+            item, = pair.factory.read(PAGE, "I")
+            require(item and pair.factory.read(CURRENT, "I") == (item+52,), "Outgoing activity")
+            require(pair.factory.read(item+6, "B") == ((1, 128, 0)[repetition],), "Train counter")
+            require(pair.factory.read(item+44, "I") == ((now+12800) & 0x7ffffff,), "Page timeout")
+            difference = (offset << 1) & 0xffff if offset & 0x8000 else 0
+            require(pair.factory.read(item+100, "I") == (difference,), "Peer clock offset")
+            require(pair.factory.load(item+84, 6) == PEER, "Page address")
+            require(pair.factory.regs[ALARM] == now+18, "Discovery alarm")
+            pair.call("radio_start_page", 0x1E23B8E, 0, 0)
+            for cpu in pair.both:
+                cpu.regs[RANDOM] = offset
+                cpu.write(item+7, "B", 1)
+            pair.call("pause_page", 0x1E25D80, item+52, result=True)
+            frame, = pair.factory.read(item+108, "I")
+            for cpu in pair.both:
+                cpu.write(frame+15, "B", offset & 1)
+            pair.call("send_page", 0x1E25CCC, item+52, result=True)
+            for cpu in pair.both:
+                cpu.reads[CLOCK] = list(range(1000, 1010))
+            pair.call("lmp_cancel_page", 0x1E1FDC4, budget=50000)
+            require(pair.factory.read(STATE+98, "B") == (0,), "LT_ADDR released")
+            require(event(pair) == bytes.fromhex("03 0b fd 0000") + PEER + b"\x01\0",
+                    "Cancel active page")
+            pair.call("classic_reset", 0x1E20624, budget=50000)
+            for cpu in pair.both:
+                cpu.reads.clear()
+            fire(pair, 1100, 2)
+    # Both link slots in use, then all three exchange frames reserved.
+    first, second = 0x18C00, 0x18E00
+    for cpu in pair.both:
+        cpu.write(STATE, "II", first, second)
+        cpu.write(first, "II", second, STATE)
+        cpu.write(second, "II", STATE, first)
+        for link in (first, second):
+            cpu.write(link+228, "I", link+280)
+    pair.call("radio_start_page", 0x1E23B8E, 0, 0)
+    require(pair.factory.read(PAGE, "I") == (0,), "No free link")
+    for cpu in pair.both:
+        cpu.write(STATE, "II", STATE, STATE)
+        cpu.write(ALLOCATED, "B", 7)
+    pair.call("radio_start_page", 0x1E23B8E, 0, 0)
+    require(pair.factory.read(PAGE, "I") == (0,), "No free frame")
+    return pair.results()

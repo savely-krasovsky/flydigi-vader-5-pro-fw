@@ -3,11 +3,14 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_device.h"
+#include "bluetooth/exchange.h"
+#include "bluetooth/lmp_scan.h"
+#include "bluetooth/radio_config.h"
+#include "bluetooth/radio_idle.h"
+#include "bluetooth/radio_sleep.h"
 #include "driver/br23.h"
 #include "system/fault.h"
 #include <string.h>
-#include "bluetooth/exchange.h"
-#include "bluetooth/radio_idle.h"
 
 enum { PAGING = 1, PAGE_SCAN = 4, INQUIRY_SCAN = 8, ROLE_SWITCH = 32 };
 
@@ -268,4 +271,104 @@ void radio_start_inquiry_scan(unsigned mode)
     baseband.state |= INQUIRY_SCAN;
     activity_add(&inquiry_scan->activity);
     radio_idle_enable();
+}
+
+static unsigned send_page(RadioActivity *activity)
+{
+    (void)activity;
+    struct Page *request = page;
+    RadioFrame *frame = request->frame;
+    if (!frame)
+        return 0;
+    unsigned tx = frame->tx_toggle & 1;
+    request->substate = 0;
+    request->clock_offset = classic_device.clock_base;
+    radio_set_offset(frame, request->peer.clock_offset);
+    radio_set_address(frame, request->peer.address);
+    radio_set_parity(frame, request->peer.parity);
+    frame->mode = 0;
+    frame->window = 80;
+    radio_tx_pointer(frame, tx, request->fhs);
+    radio_set_format(frame, request->train, 4);
+    frame->link_control[tx] = 0x4002;
+    frame->link_control[tx ^ 1] = 0x4001;
+    radio_tx_clear(frame, tx);
+    radio_tx_clear(frame, tx ^ 1);
+    frame->tx_header[tx] = FHS_TYPE;
+    frame->tx_header[tx ^ 1] = FHS_TYPE;
+    scan_start(frame, &request->agc);
+    request->state = ACTIVE;
+    discovery_alarm(PAGE_DURATION);
+    return 0;
+}
+
+static unsigned pause_page(RadioActivity *activity)
+{
+    RadioFrame *frame = page->frame;
+    if (frame) {
+        page->state = SUSPENDED;
+        radio_frame_suspend(frame);
+        BT_CONTROL |= 1u << 31;
+        discovery_cancel_alarm();
+        if (page->random)
+            activity->slots = 32 + (RANDOM_NUMBER & 1) * 32;
+    }
+    return 0;
+}
+
+static const ActivityOps page_ops = {send_page, pause_page};
+static const uint16_t train_repetitions[] = {1, 128, 256};
+
+void radio_start_page(uint8_t repetition, uint32_t offset)
+{
+    if (page)
+        return;
+    unsigned active = 0;
+    for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {
+        RadioLink *link = (RadioLink *)entry;
+        if (link->frame)
+            ++active;
+    }
+    if (active >= BR_EDR_LINKS)
+        return;
+
+    RadioFrame *frame = radio_frame_alloc();
+    if (!frame)
+        return;
+    page = bt_malloc(sizeof *page);
+    if (!page) {
+        radio_frame_release(frame);
+        return;
+    }
+    radio_frame_power(frame, radio_config.maximum.page);
+    prepare_fhs(frame, page->fhs);
+    memcpy(page->peer.address, page_request.address, 6);
+    memcpy(page->address, hci_info.address, 6);
+    radio_access_parity(page->peer.parity, page_request.address);
+    radio_access_parity(page->parity, hci_info.address);
+
+    page->substate = 0;
+    page->train_clock = classic_clock();
+    page->lt_address = radio_allocate_address();
+    /* The repetition counter wraps after 256 trains in mode R2. */
+    page->train_limit = train_repetitions[repetition];
+    page->clock_offset = classic_device.clock_base;
+    page->repetition = repetition;
+    page->peer.clock_offset = offset & 0x8000 ? (uint16_t)(offset << 1) : 0;
+    page->frame = frame;
+    page->random = 0;
+    page->complete = lmp_page_complete;
+    page->timeout =
+        classic_clock_add(classic_clock(), classic_device.page_timeout * 1000 / BT_SLOT_US);
+    page->state = 1;
+    radio_fhs(page->address, classic_device.device_class, page->lt_address, page->fhs);
+    baseband.state |= PAGING;
+    page->activity.kind = RADIO_PAGE;
+    page->activity.slots = 32;
+    page->activity.quota = 1;
+    page->activity.priority = 1;
+    page->activity.ops = &page_ops;
+    page->activity.profile = 1;
+    radio_idle_disable();
+    activity_add(&page->activity);
 }
