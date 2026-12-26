@@ -68,3 +68,33 @@ def compare(elf, app):
         pair.tick()
         require(pair.factory.read(STATE+135, "B") == (0,), "New frame uses live buttons")
     return pair.results()
+
+
+def compare_motion(elf, app):
+    pair = FramePair(elf, app, MOTION, TICK, "mapping_motion")
+    rng = Random(MOTION)
+    for kind, left, right, existing, pressed in product(
+            (11, 15, 34, 255), (10, 11), (10, 11, 14), (11, 21, 31, 34, 255), (0, 1)):
+        for _ in range(6):
+            pair.initialize(rng)
+            source = rng.choice((0, 13, 22, 28))
+            lock = rng.choice((0, 0, 1, 2))
+            toggle = rng.randrange(2)
+            levels = rng.choice((0, 127)), rng.choice((0, 1, 80, 99, 127)), rng.choice((0, 80))
+            delay = rng.choice((0, 0, 1, 3))
+            held = rng.choice((0, 0, 0, 1))
+            binding = rng.randrange(15)
+            row = binding if kind != 255 else 255
+            threshold = rng.randrange(2)
+            for cpu in pair.both:
+                cpu.write(MAPPING+16, "B8xB7xBB", left, right, threshold, left)
+                cpu.write(MAPPING+43+8*binding, "BB", source, kind)
+                cpu.write(STATE, "I", pressed << source)
+                cpu.write(STATE+19, "3b", *levels)
+                cpu.write(STATE+30, "BB", delay, held)
+                cpu.write(STATE+39, "7B", 255, row, 255, 255, 255, 255, toggle)
+                cpu.write(STATE+70, "B", lock)
+                cpu.write(STATE+135, "B", 0)
+                cpu.write(TRACKS+2, "BB", source, existing)
+            pair.tick()
+    return pair.results()
