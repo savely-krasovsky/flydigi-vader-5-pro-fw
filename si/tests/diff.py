@@ -40,6 +40,7 @@ import diff_classic_sleep
 import diff_classic_start
 import diff_voice
 import diff_discovery
+import diff_discovery_rx
 import diff_inquiry
 import diff_link_control
 import diff_lmp_cipher
@@ -223,6 +224,7 @@ def run(elf, application, *, sdk=False):
                     diff_acl_receive.compare, diff_acl_receive.compare_queue,
                     diff_inquiry.compare, diff_discovery.compare, diff_discovery.compare_reset,
                     diff_discovery.compare_scan, diff_discovery.compare_scan_pause, diff_discovery.compare_page,
+                    diff_discovery_rx.compare, diff_discovery_rx.compare_scan,
                     diff_exchange.compare, diff_exchange.compare_link_control,
                     diff_exchange.compare_receive, diff_exchange.compare_coexistence,
                     diff_afh.compare, diff_afh.compare_sync,
