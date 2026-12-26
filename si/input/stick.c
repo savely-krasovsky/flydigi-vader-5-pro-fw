@@ -2,6 +2,8 @@
 #include "input/sample.h"
 #include "reconstruction/ram.h"
 
+enum { LX, LY, RX, RY };
+
 enum {
     WARMUP = 32,
     SAMPLE_IDLE = 1024,
@@ -25,13 +27,21 @@ void stick_filter(void)
 {
     /* The SI board has no local stick input. The original sampling path
      * feeds a fixed value into each channel before Main takes over. */
+    controller.axes[LX] = SAMPLE_IDLE;
+    controller.axes[LY] = SAMPLE_IDLE;
+    controller.axes[RX] = SAMPLE_IDLE;
+    controller.axes[RY] = SAMPLE_IDLE;
+
     unsigned index = controller.stick_index;
-    for (unsigned axis = 0; axis < STICK_AXES; axis++) {
-        controller.axes[axis] = SAMPLE_IDLE;
-        controller.axis_history[axis][index] = SAMPLE_IDLE;
-    }
-    for (unsigned axis = 0; axis < STICK_AXES; axis++)
-        controller.axes[axis] = stick_average(controller.axis_history[axis]);
+    controller.axis_history[LX][index] = controller.axes[LX];
+    controller.axis_history[LY][index] = controller.axes[LY];
+    controller.axis_history[RX][index] = controller.axes[RX];
+    controller.axis_history[RY][index] = controller.axes[RY];
+
+    controller.axes[LX] = stick_average(controller.axis_history[LX]);
+    controller.axes[LY] = stick_average(controller.axis_history[LY]);
+    controller.axes[RX] = stick_average(controller.axis_history[RX]);
+    controller.axes[RY] = stick_average(controller.axis_history[RY]);
     controller.stick_index = (index + 1) % STICK_SAMPLES;
 }
 
@@ -97,10 +107,10 @@ void stick_update(void)
     }
     /* Calibration still tracks the local extrema, but reports use the
      * four axes from the latest Main frame. */
-    controller.axes[0] = sample_lx();
-    controller.axes[1] = sample_ly();
-    controller.axes[2] = sample_rx();
-    controller.axes[3] = sample_ry();
+    controller.axes[LX] = sample_lx();
+    controller.axes[LY] = sample_ly();
+    controller.axes[RX] = sample_rx();
+    controller.axes[RY] = sample_ry();
     for (unsigned axis = 0; axis < STICK_AXES; axis++)
         controller.stick_bytes[axis] = controller.axes[axis] >> 8;
 }
