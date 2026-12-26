@@ -454,6 +454,7 @@
 0x1e1661c   0x1e1666f   .rodata.pll_integer                   exact
 0x1e16670   0x1e16698   .rodata.power_table                   exact
 0x1e16698   0x1e166c0   .rodata.settings_table                exact
+0x1e166c0   0x1e168c0   .rodata.gain_program                  exact
 0x1e168e2   0x1e168fa   .text.radio_set_clock                 exact
 0x1e168fa   0x1e1690c   .text.radio_tx_power                  exact
 0x1e1690c   0x1e1691e   .text.radio_tx_settings               exact

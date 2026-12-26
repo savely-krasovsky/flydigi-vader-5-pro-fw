@@ -357,6 +357,13 @@ supply lock indications through the analog port. The test of this inline
 part of radio setup ends before the first record read. Physical RF output
 is untested.
 
+[Radio startup](bluetooth/radio_start.c) reads oscillator record 110 and
+the twenty-byte I/Q trim record 93. With a valid CRC, the test follows
+startup from the first clock selection to the status pins. It checks
+all 128 data writes to the [gain controller](bluetooth/agc.c) in reverse
+entry order, the analog power limits and the selected PLL bank. Measuring
+a fresh trim after a failed read is a separate path.
+
 The [file configuration reader](storage/config.c) checks a list starting
 at offset 512 of `btif` before using the defaults in `cfg_tool.bin`. Its
 first record determines whether the list is enabled. A failed lookup,
