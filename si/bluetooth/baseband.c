@@ -27,22 +27,6 @@ struct Page *page;
 struct Inquiry *inquiry;
 struct RandomPage *random_page;
 
-int classic_all_sniff(void)
-{
-    enum { SNIFF = 1 << 1 };
-    if (page || inquiry)
-        return 0;
-    uint8_t active = 0, sleeping = 0;
-    for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {
-        RadioLink *link = (RadioLink *)entry;
-        if (!link->frame)
-            continue;
-        sleeping += !!(link->mode_flags & SNIFF);
-        ++active;
-    }
-    return active == sleeping && active;
-}
-
 /* The baseband maintains separate lists for live links and for the
  * packets owned by the radio. Callers hold the controller lock. */
 void radio_queue_add(ListHead *entry, ListHead *head)

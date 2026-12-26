@@ -116,8 +116,9 @@ static void power_control(RadioLink *link)
 
 static void update_link(RadioLink *link)
 {
-    if ((link->mode_flags & 1) && (link->link_flags & RX_TEST)) {
-        if (link->mode_flags & 8)
+    uint8_t mode = link->mode_flags;
+    if ((mode & 1) && (link->link_flags & RX_TEST)) {
+        if (mode & 8)
             link->extra_window = baseband.window->normal.initial;
         link->window_count = 0;
         radio_sync_rx(link);

@@ -26,7 +26,8 @@ endif
 include sdk/Makefile.inc
 OUT ?= out
 # Optimize the IRQ gates, SPI, PLL handoff and kernel calls together.
-# Put the Classic slot operations before their callers in radio_idle.
+# Keep the Classic slot, search and sniff operations together ahead of
+# their startup and idle callers so the native clock uses a local branch.
 LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
@@ -36,6 +37,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    link/identity.o link/mode.o \
                    system/timer_list.o system/timer.o system/user_timer.o \
                    system/task_timer.o \
+                   bluetooth/slots.o bluetooth/search.o bluetooth/sniff_window.o \
                    system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
                    storage/user_config.o storage/vfs.o storage/sd_path.o storage/sdfile.o \
                    system/list.o system/queue.o \
@@ -44,15 +46,16 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    system/message.o system/buffer.o \
                    usb/endpoint.o usb/control.o usb/events.o usb/power.o \
                    usb/mass_setup.o usb/standard.o usb/request.o usb/descriptor.o usb/setup.o \
-                   bluetooth/slots.o bluetooth/voice_port.o bluetooth/baseband.o \
+                   bluetooth/voice_port.o bluetooth/baseband.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o bluetooth/radio_fcc.o \
                    bluetooth/activity.o bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/handoff.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
-                   bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/search.o bluetooth/bulk.o)
+                   bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/search_activity.o \
+                   bluetooth/bulk.o)
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u classic_request_sleep \
-       -u radio_rx_pointer -u receive_limit -u receive_capacity \
+       -u radio_rx_pointer -u radio_sniff_init -u receive_limit -u receive_capacity \
        -u sdfile_ops -u sd_path_component -u timer_user_cancel -u buffer_size -u buffer_shrink \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
        -u queue_send -u usb_rx_status -u usb_send_status \

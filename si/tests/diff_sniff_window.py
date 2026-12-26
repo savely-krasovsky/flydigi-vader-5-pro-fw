@@ -60,4 +60,31 @@ def compare(elf, app):
         action(4)
         action(6)
         require(pair.factory.read(LINKS+43, "B")[0] & 3 == 1, "Awake")
+    # The maximum extension is checked and then applied against a live
+    # window register. The final programmed width samples it a third time.
+    for cpu in pair.both:
+        cpu.write(LINKS+39, "B", 8)
+        cpu.write(LINKS+43, "B", 8)
+        cpu.write(LINKS+23, "B", 1)
+        cpu.write(LINKS+64, "H", 1050)
+        cpu.write(POWER+60, "BBB", 2, 0, 2)
+        cpu.write(DATA, "4HB", 84, 1330, 1250, 28, 2)
+        cpu.write(FRAMES+56, "H", 12)
+        cpu.write(FRAMES+48, "I", 0x7fffffe)
+        samples = [2200, 1800, 1700]
+
+        def change_window(address, width, write, value, cpu=cpu, samples=samples):
+            if address == WINDOW and not write:
+                cpu.regs[WINDOW] = samples.pop(0)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(change_window)
+    lead = action(3)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+    require(lead == 3, "One-slot borrow")
+    require(pair.factory.read(LINKS+64, "H") == (2275,), "Resampled extension limit")
+    require(pair.factory.read(FRAMES+16, "H") == (3995,), "Final receive width")
+    require(pair.factory.read(FRAMES+56, "H") == (0x4019,), "Leading edge adjustment")
+    require(pair.factory.read(FRAMES+48, "I") == (0x7ffffff,), "Carry into link clock")
     return pair.results()
