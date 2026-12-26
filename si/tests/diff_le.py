@@ -3,7 +3,8 @@
 import random
 
 from diff_kernel import KernelPair
-from machine import Machine, require
+from machine import require
+from memory import POOL_WINDOWS, Stacks
 
 EXCHANGE = 0xF1E0
 SLOTS = EXCHANGE + 16
@@ -12,16 +13,24 @@ PAYLOAD = 0x12000
 PORT = 0x1C801C
 
 
-class LePort(Machine):
+class LePort(Stacks):
     def __init__(self, **options):
         super().__init__(**options)
-        self.regs = dict.fromkeys((0, 4, 8, 12, 16, 20, 28, 48, 52), 0)
+        self.regs.update(dict.fromkeys((0, 4, 8, 12, 16, 20, 28, 48, 52), 0))
         self.anchors = {}
         self.accesses = []
         self.busy = 0
+        self.p33.regs[0x35] = 0
+
+    def p33_access(self, op, address, value):
+        from p33 import READ
+        if address != 0x35 or op != READ:
+            return super().p33_access(op, address, value)
 
     def mmio(self, address, width, write, value):
         reg = address - PORT
+        if not 0 <= reg <= 52:
+            return super().mmio(address, width, write, value)
         require(reg in self.regs and width == 4, f"LE access {address:#x}")
         if write:
             self.regs[reg] = value
@@ -46,7 +55,9 @@ class LePair(KernelPair):
         super().check(name)
         a, b = self.both
         require(a.accesses == b.accesses, f"{name} LE port: {a.accesses} != {b.accesses}")
+        require(a.p33.accesses == b.p33.accesses, f"{name} power timer")
         require(a.anchors == b.anchors, f"{name} anchor registers")
+        require(a.regs == b.regs and a.writes == b.writes, f"{name} controller registers")
         for machine in self.both:
             machine.accesses.clear()
 
@@ -611,4 +622,46 @@ def compare_timing(elf, app):
             pair.call("le_prepare_rx", 0x1E1A380, radio, RX_POOL+48+bank*300, bank)
         pair.call("le_clear_timeout", 0x1E19840, slot)
         pair.call("le_adv_timeout", 0x1E1A31A, slot)
+    return pair.results()
+
+
+def slot_pair(elf, app):
+    windows = (*DMA, *POOL_WINDOWS, (0x11320, 4), (0x493C, 1028), (0x4FB8, 12),
+               (0x117A8, 8), (0x28000, 0x3F00), (0x2CC00, 0x3380))
+    pair = LePair(elf, app, windows, LePort)
+    for cpu in pair.both:
+        cpu.start_stacks()
+    start_dma(pair)
+    return pair
+
+
+def compare_slots(elf, app):
+    pair = slot_pair(elf, app)
+    for power in (0, 4, 9, 15):
+        for cpu in pair.both:
+            cpu.write(0x493C, "H", power << 12)
+            cpu.write(0x493C+16, "h", 200 - 25*power)
+        first, second = (pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+                         for _ in range(2))
+        require((first, second) == (SLOTS, SLOTS+28), "Both radio slots allocated")
+        for bank in range(2):
+            for tx, offset in ((0, 376), (1, 384)):
+                packet = pair.call("le_dma_alloc", 0x1E0E4D2, tx, 48, result=True)
+                for cpu in pair.both:
+                    cpu.write(RADIOS+offset+4*bank, "I", packet)
+        for offset in (392, 400, 408):
+            for _ in range(3):
+                packet = pair.call("le_dma_alloc", 0x1E0E4D2, int(offset != 392), 60, result=True)
+                pair.call("le_queue_push", 0x1E0E598, RADIOS+offset, packet)
+        request = pair.call("le_allocate", 0x1E0E602, 24, result=True)
+        for cpu in pair.both:
+            cpu.write(first+20, "I", request)
+            cpu.write(request, "II", PAYLOAD, PAYLOAD)
+            cpu.write(PAYLOAD, "II", request, request)
+            cpu.write(RADIOS+596+338, "BB", 1 if power < 9 else 3, 1)
+        pair.call("le_slot_close", 0x1E19FE8, first, budget=20000)
+        require(pair.factory.read(PAYLOAD, "II") == (PAYLOAD, PAYLOAD), "Power request released")
+        require(pair.factory.read(RADIOS+596+339, "B") == (2,), "Resume suspended slot")
+        pair.call("le_slot_close", 0x1E19FE8, second, budget=20000)
+        require(pair.factory.read(0x11320, "B") == (0,), "LE active slot count")
     return pair.results()
