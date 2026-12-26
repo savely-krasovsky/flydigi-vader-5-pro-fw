@@ -38,3 +38,4 @@ __heap_start = 0x11b8e;
 .bss.usb_level 0x72d9 (NOLOAD) : { *(.bss.usb_level) }
 .bss.crc_lock 0x6d3c (NOLOAD) : { *(.bss.crc_lock) }
 .bss.addresses 0x6d98 (NOLOAD) : { *(.bss.addresses) }
+.bss.config_regions 0x6e58 (NOLOAD) : { *(.bss.config_regions) }
