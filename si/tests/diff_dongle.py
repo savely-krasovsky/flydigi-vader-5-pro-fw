@@ -72,6 +72,8 @@ def boot_model():
     from bus import DMA_HANDLER, DMA_IRQ, PORT_HANDLER, PORT_IRQ
     from loop_io import FrameLoop
     from diff_application import AppBoot
+    from diff_boot import BTIF
+    from diff_radio import CONFIG as RADIO
     from diff_discovery import DiscoveryPort
     from diff_radio_pll import RadioHardware
     from files import entry
@@ -85,12 +87,13 @@ def boot_model():
 
         def launch(self, mode, action):
             from bus import REGISTERS
-            # Populate the emulated VM, leaving the complete record route
-            # and the flash reads in the target. Zero radio trims have valid CRCs.
+            # Record 110 belongs to the second fixed slot in btif. A copy
+            # in the VM is ignored by the firmware's storage router.
+            self.store(BTIF+10, entry(110, bytes(6)))
             lengths = ((21, 32), (104, 382), (125, 16), (122, 192), (126, 52), (116, 22),
-                       (119, 88), (120, 4), (123, 24), (118, 54), (117, 2), (110, 6), (93, 20))
+                       (119, 88), (120, 4), (123, 24), (118, 54), (117, 2), (93, 20))
             records = {k: bytes((k+i) & 255 for i in range(n)) for k, n in lengths}
-            records.update({93: bytes(20), 110: bytes(6), 121: bytes((0x53, mode, 0, action))})
+            records.update({93: bytes(20), 121: bytes((0x53, mode, 0, action))})
             self.store(VM_DATA+4, b"".join(entry(k, data) for k, data in records.items()))
             self.start()
             c = self.cpu
@@ -125,6 +128,7 @@ def boot_model():
                 require(self.read(VECTORS+4*line, "I") == (self.symbols.get(name, pc),), name)
             require(self.read(CONTROLLER+372, "I") == (self.symbols.get("bus_select", 0x1E0413A),),
                     "Main selection callback")
+            require(self.read(RADIO+16, "hB") == (0, 1), "Restored oscillator calibration")
             require(self.load(CONTROLLER+5368, 380) == records[104][2:], "Persistent peer history")
             require(self.load(CONTROLLER+626, 6) == records[119][38:44], "Switch peer")
             require(self.read(CONTROLLER+3122, "B") == (1,), "Motion enabled")

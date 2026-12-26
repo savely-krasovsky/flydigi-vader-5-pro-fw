@@ -508,8 +508,12 @@ switch the test checks the frame bounds and the sequence of MMU control
 accesses required by that CPU's saved pointers. It compares the resulting
 task order and the other peripheral events directly.
 
-This path uses populated synthetic VM records and valid oscillator and RF
-trims. On an empty VM, several startup reads leave their destination
+This path uses synthetic records. The RF trim lives in VM record 93.
+The oscillator offset belongs to the second fixed slot in `btif`, beside
+the Bluetooth address. The tests check the calibrated flag as well as the
+offset because the default offset is also zero.
+
+On an empty VM, several startup reads leave their destination
 untouched. The factory code then consumes old stack bytes, including for
 peer history and host selection. The [peer history test](tests/diff_profiles.py)
 seeds both stacks identically at entry and checks all 383 read lengths.
