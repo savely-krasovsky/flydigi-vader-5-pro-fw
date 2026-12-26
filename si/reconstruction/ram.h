@@ -98,7 +98,7 @@ typedef struct {
     volatile uint16_t adc_result;
     uint16_t off_samples, keep_samples, input_samples, full_samples;
     uint16_t app_sequence;
-    uint16_t timer_id;
+    volatile uint16_t timer_id;
     uint8_t tws_key_length[2];
     Channels channels;
     uint16_t channel_argument, source_channel;

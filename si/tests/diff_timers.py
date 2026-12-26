@@ -50,7 +50,38 @@ def compare(elf, app):
             device.write(SEQUENCE, "H", sequence)
         assigned = pair.call("timer_high_add", 0x1E2A6D8, 0, 0, 2, 0, result=True)
         require(assigned == expected, "Repeated timer ID collision across zero")
+    check_exhaustion(pair)
     return pair.results()
+
+
+def check_exhaustion(pair):
+    from kernel import LOCK_DEPTH
+
+    # Both static slots are occupied. A failed fallback allocation must
+    # leave the timer sequence and all three lists alone.
+    def reject(device):
+        def fail(size, *_):
+            device.events.append((size, device.read(LOCK_DEPTH, "I")[0]))
+            return 0
+
+        device.hook(device.symbols.get("malloc", 0x1E2E53E), fail)
+        device.events.clear()
+
+    for device in pair.both:
+        reject(device)
+    previous = [pair.factory.load(base, size) for base, size in WINDOWS]
+    for name, entry, args in (
+            ("timer_high_add", 0x1E2A6D8, (1, HANDLER, 17, 1)),
+            ("timer_once", 0x1E2A626, (2, HANDLER, 3)),
+            ("timer_add", 0x1E2ABB6, (3, HANDLER, 23)),
+            ("timer_user_start", 0x1E2A96A, ())):
+        value = pair.call(name, entry, *args, result=bool(args))
+        require(not args or value == 0, f"{name} returned a timer after allocation failure")
+        for device in pair.both:
+            require(device.events == [(32, 0)], f"{name} allocation under the timer lock")
+            require([device.load(base, size) for base, size in WINDOWS] == previous,
+                    f"{name} changed state on allocation failure")
+            device.events.clear()
 
 
 def compare_tasks(elf, app):

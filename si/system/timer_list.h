@@ -24,25 +24,12 @@ typedef struct {
 
 _Static_assert(sizeof(Timer) == 32 && offsetof(Timer, callback) == 8, "timer callback");
 _Static_assert(offsetof(Timer, deadline) == 20 && offsetof(Timer, id) == 28 &&
-                   offsetof(Timer, allocated) == 31,
+                   offsetof(Timer, posting) == 30 && offsetof(Timer, allocated) == 31,
                "timer allocation");
 
-static inline Timer *task_timer_find(uint16_t id)
-{
-    ListHead *head = &runtime.timers.normal;
-    for (ListHead *link = head->next; link != head; link = link->next) {
-        Timer *timer = (Timer *)link;
-        if (timer->id == id)
-            return timer;
-    }
-    return NULL;
-}
-
 void timer_cancel_pending(uint16_t id);
-Timer *timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once,
-                    bool high_priority);
+uint16_t schedule_task_timer(void *argument, TimerCallback callback, uint32_t ms, unsigned once);
 Timer *high_timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once);
-uint16_t timer_enqueue(ListHead *head, Timer *timer);
 void timer_assign_id(Timer *timer, ListHead *head);
 bool timer_release_slot(Timer *timer);
 void timer_remove(Timer *timer);
