@@ -28,6 +28,7 @@ extern WorkerGroup controller_workers;
 extern volatile uint8_t controller_pending;
 
 void controller_prepare(void);
+void controller_start_layers(void);
 void controller_receive(unsigned type, const uint8_t *packet, unsigned size);
 void controller_route_acl(const uint8_t *packet, unsigned size);
 

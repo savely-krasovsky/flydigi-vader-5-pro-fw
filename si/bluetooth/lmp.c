@@ -7,6 +7,7 @@
 #include "system/fault.h"
 #include "system/task.h"
 #include <string.h>
+#include <string.h>
 
 enum {
     LMP_POWER = 1 << 0,
@@ -23,6 +24,12 @@ enum { DETACH = 7, SETUP_COMPLETE = 49, ESCAPE_4 = 127 };
 enum { SETUP_SENT = 1 << 2, DETACH_SENT = 1 << 3 };
 
 static LmpConnection connections[BR_EDR_LINKS];
+
+void lmp_reset_connections(void)
+{
+    for (LmpConnection *link = connections; link != connections + BR_EDR_LINKS; ++link)
+        memset(link, 0, sizeof *link);
+}
 
 /* Prefix letters describe actions at the radio boundary. Remaining
  * fields describe the payload using the controller's HCI encoder. */

@@ -67,3 +67,6 @@ __heap_start = 0x11b8e;
 .bss.schedule_flags 0x4f58 (NOLOAD) : { *(.bss.schedule_flags) }
 .bss.coexistence_timer 0x11324 (NOLOAD) : { *(.bss.coexistence_timer) }
 .bss.extra_window 0x4eb4 (NOLOAD) : { *(.bss.extra_window) }
+.bss.page 0x4f60 (NOLOAD) : { *(.bss.page) }
+.bss.inquiry 0x4f68 (NOLOAD) : { *(.bss.inquiry) }
+.bss.random_page 0x4f6c (NOLOAD) : { *(.bss.random_page) }

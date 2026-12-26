@@ -134,6 +134,26 @@ typedef struct {
     } deadline[8];
 } SlotTimerPort;
 
+/* Two synchronous voice channels share the BR/EDR clock. */
+typedef struct {
+    volatile uint32_t control, timing, length, tx, rx, interval, format;
+    uint32_t reserved[5];
+} VoicePort;
+
+_Static_assert(sizeof(VoicePort) == 48 && offsetof(VoicePort, tx) == 12 &&
+                   offsetof(VoicePort, format) == 24,
+               "Synchronous channel registers");
+
+#define BT_VOICE            ((VoicePort *)0x1c0120)
+#define BT_SLOT_TIMING      (*(volatile uint32_t *)0x1c002c)
+#define BT_WINDOW           (*(volatile uint32_t *)0x1c0058)
+#define BT_WINDOW_OFFSET    (*(volatile uint32_t *)0x1c005c)
+#define BT_RADIO_GUARD      (*(volatile uint32_t *)0x1c007c)
+#define BT_RADIO_TIMING     (*(volatile uint32_t *)0x1c0080)
+#define BT_RADIO_DELAY      (*(volatile uint32_t *)0x1c0084)
+#define BT_TEST_CONTROL     (*(volatile uint32_t *)0x1c00f0)
+#define BT_TEST_DATA        (*(volatile uint32_t *)0x1c00f4)
+#define BT_COMMON_TIMING    (*(volatile uint32_t *)0x1cfc48)
 #define BT_CONTROL          (*(volatile uint32_t *)0x1c0000)
 #define BT_INTERRUPT_MASK   (*(volatile uint32_t *)0x1c000c)
 #define BT_INTERRUPT_STATUS (*(volatile const uint32_t *)0x1c0010)
