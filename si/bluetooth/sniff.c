@@ -17,7 +17,6 @@ enum {
     ALLOW_SNIFF = 4,
     MODE_CHANGE = 20,
     COMMAND_DISALLOWED = 12,
-    DETACHED = 4,
     SNIFF_REQUEST = 23,
 };
 
@@ -132,7 +131,7 @@ void sniff_request(LmpConnection *connection, unsigned interval, unsigned attemp
 
 void sniff_request_exit(LmpConnection *connection)
 {
-    if (connection->link->link_flags & DETACHED || !connection->mode)
+    if (connection->link->link_flags & LINK_TWS || !connection->mode)
         return;
     SniffConnection *sniff = connection->sniff;
     if (!sniff || sniff->state & TRANSITION)

@@ -60,11 +60,10 @@ void radio_frame_encryption(RadioFrame *frame, uint8_t rx, uint8_t tx)
 
 bool radio_multiple_links(void)
 {
-    enum { DETACHED = 4 };
     uint8_t count = 0;
     for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
         RadioLink *link = (RadioLink *)item;
-        if (link->frame && !(link->link_flags & DETACHED))
+        if (link->frame && !(link->link_flags & LINK_TWS))
             ++count;
     }
     return count > 1;
