@@ -25,3 +25,6 @@ PROVIDE(classic_authenticate = 0x1e2159c);
 PROVIDE(classic_encryption_key = 0x1e214ea);
 PROVIDE(classic_initialization_key = 0x1e215ae);
 PROVIDE(classic_combination_key = 0x1e2165c);
+PROVIDE(f1_function = 0x1e2ded4);
+PROVIDE(g_function = 0x1e2df68);
+PROVIDE(f3_function = 0x1e2e036);
