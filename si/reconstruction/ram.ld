@@ -27,3 +27,4 @@ __heap_start = 0x11b8e;
 .bss.tick_paused 0x11978 (NOLOAD) : { *(.bss.tick_paused) }
 .bss.power 0x11520 (NOLOAD) : { *(.bss.power) }
 .bss.tick_client 0x1196c (NOLOAD) : { *(.bss.tick_client) }
+.bss.timer_pool 0x6e18 (NOLOAD) : { *(.bss.timer_pool) }
