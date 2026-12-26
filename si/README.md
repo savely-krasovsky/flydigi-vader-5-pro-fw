@@ -236,6 +236,15 @@ then exercise pairing, LED and IMU controls and in-range transfers on the
 factory and user calibration pages. The IMU enable handler finishes with
 the flag set even when the requested value was zero.
 
+[Control transfers](usb/control.c) stage the smaller of the request length
+and the available data. A shorter reply schedules a final status write
+after the data packets. [Tests](tests/diff_usb.py) check EP0 status,
+busy retries, DMA counts and the registration boundary for the five
+interface slots. [HID report descriptors](usb/reports.c) are exposed
+at indices zero and three. The report tests compare both byte streams
+and parse the HID items to check the 112-bit XInput payload and seven
+Switch report IDs with 63 bytes of payload each.
+
 The [EP1 output handler](usb/hid.c) publishes two receive banks. The
 first bank takes priority. A short transfer retains the old tail, and
 even an empty transfer marks a bank ready. [Endpoint tests](tests/diff_hid.py)
