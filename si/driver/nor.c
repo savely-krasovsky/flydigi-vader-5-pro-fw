@@ -1,3 +1,5 @@
+#pragma code_seg(".ram_code.nor")
+
 #include "driver/nor.h"
 #include "driver/br23.h"
 #include "driver/flash.h"
@@ -7,11 +9,13 @@
 #include "driver/spi_regs.h"
 #include "reconstruction/ram.h"
 
-const uint8_t *flash_address(uint32_t offset)
-{
-    const FlashMap *map = &controller.flash.map;
-    return (const uint8_t *)(offset - map->physical + map->mapped);
-}
+enum {
+    READ_JEDEC_ID = 0x9f,
+    POWER_DOWN = 0xb9,
+    RELEASE_POWER_DOWN = 0xab,
+    RESUME_ERASE = 0x7a,
+    SUSPEND_ERASE = 0x75
+};
 
 uint32_t flash_offset(const void *address)
 {
@@ -28,26 +32,22 @@ void nor_invalidate(uint32_t offset, unsigned length)
     nor_leave(0);
 }
 
-void nor_read_id(void)
+/* The BR23 version of the SDK cache preload hook is empty.
+ * The transfer routines already execute from internal RAM. */
+void nor_cache_prime(void) {}
+
+/* Power transitions detach mapped reads. Suspend and resume are
+ * issued inside an existing transaction. */
+void nor_sleep(void)
 {
     nor_enter();
     bool resume = nor_exit_continuous();
     nor_select(false);
-    nor_send_byte(0x9f);
-    FlashState *flash = &controller.flash;
-    flash->jedec_id = 0;
-    for (unsigned i = 0; i < 3; i++)
-        flash->jedec_id = (flash->jedec_id | nor_receive_byte()) << 8;
+    nor_send_byte(POWER_DOWN);
     nor_select(true);
     if (resume)
         nor_resume_continuous();
-    flash->jedec_id >>= 8;
     nor_leave(0);
-}
-
-bool nor_busy(void)
-{
-    return nor_status_busy();
 }
 
 int nor_erase(unsigned command, uint32_t offset)
@@ -89,44 +89,65 @@ int nor_erase(unsigned command, uint32_t offset)
     return 0;
 }
 
-/* Suspend and resume run inside an existing bus transaction. Power
- * transitions also have to detach and restore mapped reads. */
-static void nor_command(uint8_t command)
-{
-    nor_select(false);
-    nor_send_byte(command);
-    nor_select(true);
-}
-
-static void power_command(uint8_t command)
+void nor_wake(void)
 {
     nor_enter();
     bool resume = nor_exit_continuous();
-    nor_command(command);
+    nor_select(false);
+    nor_send_byte(RELEASE_POWER_DOWN);
+    nor_select(true);
     if (resume)
         nor_resume_continuous();
     nor_leave(0);
 }
 
-void nor_sleep(void)
+bool nor_busy(void)
 {
-    power_command(0xb9);
-}
-
-void nor_wake(void)
-{
-    power_command(0xab);
+    return nor_status_busy();
 }
 
 void nor_resume(void)
 {
-    nor_command(0x7a);
+    nor_select(false);
+    nor_send_byte(RESUME_ERASE);
+    nor_select(true);
 }
 
 void nor_suspend(void)
 {
-    nor_command(0x75);
+    nor_select(false);
+    nor_send_byte(SUSPEND_ERASE);
+    nor_select(true);
 }
+
+void nor_read_id(void)
+{
+    nor_enter();
+    bool resume = nor_exit_continuous();
+    nor_select(false);
+    nor_send_byte(READ_JEDEC_ID);
+    FlashState *flash = &controller.flash;
+    flash->jedec_id = 0;
+    for (unsigned i = 0; i < 3; i++) {
+        uint8_t byte = nor_receive_byte();
+        flash->jedec_id = (flash->jedec_id | byte) << 8;
+    }
+    nor_select(true);
+    if (resume)
+        nor_resume_continuous();
+    flash->jedec_id >>= 8;
+    nor_leave(0);
+}
+
+/* In BR23 cpu.a, sfc_nop_delay retains the volatile argument store
+ * but has no counting loop. Discard its address to avoid a second
+ * volatile access. Both the standalone and inlined forms are present. */
+void nor_select_delay(volatile uint32_t ticks)
+{
+    (void)&ticks;
+}
+
+#pragma code_seg()
 
 /* The SDK reserves one sector for an optional SPI overlay. */
 extern const uint8_t _SPI_CODE_START[], _SPI_CODE_END[];

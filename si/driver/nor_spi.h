@@ -15,7 +15,9 @@ enum {
     NOR_QUAD_CONTINUOUS
 };
 
-void nor_select(bool high);
+void nor_select(uint8_t high);
+void nor_select_delay(volatile uint32_t ticks);
+void nor_cache_prime(void);
 void nor_wait(void);
 uint8_t nor_read_lane(void);
 void nor_send_byte(uint8_t value);

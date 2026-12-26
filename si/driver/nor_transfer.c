@@ -1,13 +1,25 @@
+#pragma code_seg(".ram_code.nor")
+
 #include "driver/nor_spi.h"
 #include "driver/br23.h"
 #include "driver/spi_regs.h"
 
-/* Both the code and the choice of bus width must remain available
- * while SFC is disabled. The named RAM section keeps the compiler
- * from placing a switch lookup table in flash. */
-#define NOR_RAM __attribute__((section(".ram_code.nor")))
+/* Pin direction and bus width remain accessible with SFC suspended.
+ * Keep the entire transaction in RAM, including the mode dispatch. */
+void nor_select(uint8_t high)
+{
+    enum { SELECT = 1u << 3 };
+    GPIO_D->direction &= ~SELECT;
+    uint32_t pins = GPIO_D->output;
+    if (high)
+        pins |= SELECT;
+    else
+        pins &= ~SELECT;
+    GPIO_D->output = pins;
+    nor_select_delay(10);
+}
 
-NOR_RAM void nor_wait(void)
+void nor_wait(void)
 {
     __builtin_pi32v2_csync();
     while (!(SPI0->control & SPI_PENDING)) {
@@ -15,7 +27,7 @@ NOR_RAM void nor_wait(void)
     SPI0->control |= SPI_CLEAR;
 }
 
-NOR_RAM void nor_send_byte(uint8_t value)
+void nor_send_byte(uint8_t value)
 {
     SPI0->control |= SPI_BIDIRECTIONAL;
     SPI0->control &= ~SPI_READ;
@@ -24,7 +36,7 @@ NOR_RAM void nor_send_byte(uint8_t value)
     SPI0->control &= ~SPI_BIDIRECTIONAL;
 }
 
-NOR_RAM void nor_send_address(uint32_t offset)
+void nor_send_address(uint32_t offset)
 {
     nor_send_byte(offset >> 16);
     nor_send_byte(offset >> 8);
@@ -32,7 +44,7 @@ NOR_RAM void nor_send_address(uint32_t offset)
 }
 
 /* Direction and bus width are owned by the caller. */
-NOR_RAM uint8_t nor_read_lane(void)
+uint8_t nor_read_lane(void)
 {
     SPI0->data = 0xff;
     nor_wait();
@@ -47,7 +59,7 @@ enum { DUAL_LINES = 1u << 10, QUAD_LINES = 2u << 10 };
 #define QUAD_MODE(m)                                                                               \
     ((m) == NOR_QUAD_OUTPUT || (m) == NOR_QUAD_IO || (m) == NOR_QUAD_CONTINUOUS || (m) == 9)
 
-NOR_RAM int nor_receive_lanes(void *buffer, uint16_t length)
+int nor_receive_lanes(void *buffer, uint16_t length)
 {
     uint8_t *data = buffer;
     unsigned mode = (SFC->control >> 8) & 15;
@@ -65,7 +77,7 @@ NOR_RAM int nor_receive_lanes(void *buffer, uint16_t length)
     return 0;
 }
 
-NOR_RAM uint8_t nor_receive_byte(void)
+uint8_t nor_receive_byte(void)
 {
     SPI0->control |= SPI_BIDIRECTIONAL;
     SPI0->control |= SPI_READ;
@@ -76,13 +88,13 @@ NOR_RAM uint8_t nor_receive_byte(void)
     return value;
 }
 
-NOR_RAM void nor_send_lane(uint8_t value)
+void nor_send_lane(uint8_t value)
 {
     SPI0->data = value;
     nor_wait();
 }
 
-NOR_RAM int nor_send_lanes(const void *buffer, uint16_t length)
+int nor_send_lanes(const void *buffer, uint16_t length)
 {
     const uint8_t *data = buffer;
     unsigned mode = (SFC->control >> 8) & 15;
@@ -119,7 +131,7 @@ enum {
     QUAD_IO_READ = 0xeb
 };
 
-NOR_RAM int nor_read_data(void *data, uint32_t offset, uint16_t length, bool restart)
+int nor_read_data(void *data, uint32_t offset, uint16_t length, bool restart)
 {
     unsigned mode = (SFC->control >> 8) & 15;
     ReadHeader header;

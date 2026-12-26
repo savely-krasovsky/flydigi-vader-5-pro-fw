@@ -1,3 +1,5 @@
+#pragma code_seg(".ram_code.nor")
+
 #include "driver/nor_bus.h"
 #include "driver/nor.h"
 #include "driver/nor_spi.h"
