@@ -32,3 +32,17 @@ context_enter:
     sti
     rti
     .size context_enter, .-context_enter
+
+/* An exception can interrupt either stack. Save all processor state
+ * before calling the board's reset handler. Never return into the fault. */
+    .section .text.fault_entry,"ax",@progbits
+    .globl fault_entry
+    .type fault_entry,@function
+fault_entry:
+    [--sp] = {ssp, usp, icfg, psr, rets, retx, rete, reti}
+    [--sp] = {r15-r0}
+    r0 = sp
+    call fault_reset
+.Lreset_wait:
+    goto .Lreset_wait
+    .size fault_entry, .-fault_entry

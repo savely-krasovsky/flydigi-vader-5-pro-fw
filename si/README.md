@@ -75,7 +75,7 @@ outside that column. The execution report stores half-open file offsets.
 The `C spans` column sums the mapped instruction bytes in original function
 ranges with a corresponding compiled C function in this link. A misplaced
 function still counts. An import, an absent symbol and an inlined helper
-without a separate body do not. Reset and context assembly, SDK objects and
+without a separate body do not. Reset, exception and context assembly, SDK objects and
 compiler runtime have separate totals. A C span can include conditional
 paths that no test exercises or code that still differs in behavior.
 These counts measure the extent of the mapping. They cannot certify the
@@ -237,6 +237,19 @@ checks both ends of the cleared area and stops on entry to the kernel.
 For the partial layout link, the RAM image comes from the ELF load segments
 at their physical flash addresses. Unrecovered RAM sections remain empty.
 The component link has no reset vector.
+
+The [cold boot test](tests/diff_startup.py) continues through page and
+stack allocation, the [clock tree](driver/clock_plan.c), hardware debug
+bounds and both timer sources. It follows the first RTI into `systimer`
+and the context switch to `app_core`. It checks the scheduler and page
+tables before comparing exception entry and the P33 reset request. The
+exception assembly saves both stack pointers, special registers and the
+interrupted register set. The board does not return from this handler.
+
+[Clock tests](tests/diff_clock.py) compare voltage and PLL selection, all
+16 flash modes and both timer clients during system clock changes. They
+check register transactions. The emulated timer supplies the completion
+flag for the three eFuse reads. There is no analog PLL or crystal model.
 
 The [MMU driver](driver/mmu.c) manages 941 physical pages in two RAM
 extents. The comparison covers the startup phase that initializes the
