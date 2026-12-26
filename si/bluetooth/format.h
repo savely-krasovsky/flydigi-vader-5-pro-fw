@@ -5,6 +5,8 @@
 #include <stdint.h>
 
 extern const char remote_feature_fields[];
+extern const char page_complete_fields[];
+extern const char ll_vendor_fields[];
 extern const char byte_word_fields[];
 extern const char byte_two_words[];
 extern const char byte_handle_fields[];

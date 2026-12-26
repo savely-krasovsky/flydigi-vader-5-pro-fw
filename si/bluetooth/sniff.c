@@ -1,4 +1,6 @@
 #include "bluetooth/sniff.h"
+#include "bluetooth/radio_idle.h"
+#include "bluetooth/sniff_window.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/slot_timer.h"
@@ -16,7 +18,7 @@ enum {
     DETACHED = 4,
     SNIFF_REQUEST = 23,
     UNSNIFF_REQUEST = 24,
-    PEER_REQUEST = 1,
+    SNIFF_ACTIVE = 1,
     LOCAL_REQUEST = 4,
     TRANSITION = 0x18,
     EXIT_PENDING = 0x80,
@@ -24,6 +26,7 @@ enum {
 
 static const char mode_fields[] = "1212";
 static const char sniff_fields[] = "112222";
+static uint8_t active_sniff_links;
 LmpConnection *sniff_links[BR_EDR_LINKS];
 
 void mode_change(uint8_t mode, uint16_t handle, unsigned interval)
@@ -139,7 +142,7 @@ void sniff_request_exit(LmpConnection *connection)
     if (!sniff || sniff->state & TRANSITION)
         return;
     sniff->state |= EXIT_PENDING;
-    if (!(sniff->state & PEER_REQUEST))
+    if (!(sniff->state & SNIFF_ACTIVE))
         lmp_request(connection, opcode_only, UNSNIFF_REQUEST << 1);
 }
 
@@ -153,4 +156,42 @@ void sniff_exit(LmpConnection *connection)
         connection->mode = 0;
     }
     mode_change(0, connection->handle, 0);
+}
+
+void sniff_close(LmpConnection *connection, bool resume)
+{
+    SniffConnection *sniff = connection->sniff;
+    if (!sniff)
+        return;
+    radio_idle_disable();
+    interrupt_lock();
+    if (sniff->state & SNIFF_ACTIVE) {
+        sniff->state &= ~SNIFF_ACTIVE;
+        --active_sniff_links;
+    }
+    radio_sniff_window(connection->link, SNIFF_END);
+    if (sniff->timer != UINT8_MAX)
+        slot_timer_release(sniff->timer);
+    free(sniff);
+    connection->sniff = NULL;
+    if (sniff_links[0] == connection) {
+        sniff_links[0] = sniff_links[1];
+        sniff_links[1] = NULL;
+    } else if (sniff_links[1] == connection) {
+        sniff_links[1] = NULL;
+    }
+    radio_idle_set_deadline(0);
+    activity_enable(&connection->link->activity, true);
+    if (resume)
+        activity_run_for(&connection->link->activity, 64);
+    interrupt_unlock();
+}
+
+void sniff_detach(LmpConnection *connection)
+{
+    if (connection->mode == MODE_SNIFF) {
+        connection->mode = 0;
+        mode_change(0, connection->handle, 0);
+    }
+    sniff_close(connection, true);
 }

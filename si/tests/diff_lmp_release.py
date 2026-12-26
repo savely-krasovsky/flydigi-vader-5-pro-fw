@@ -1,0 +1,122 @@
+"""Controller commands, detach reports and release of link manager resources."""
+
+from diff_acl_receive import enqueue
+from diff_discovery import DATA, INFO, PEER, READY, event, setup
+from diff_exchange import ALLOCATED
+from diff_radio_link import open_link
+from diff_sniff import FIRST, SNIFF, pop
+from machine import require
+
+PENDING = FIRST+32
+IDLE = bytes.fromhex("fe 02 0000")
+
+
+def connected(elf, app):
+    pair = setup(elf, app)
+    pair.windows += ((SNIFF-4, 12), (DATA, 128))
+    link = open_link(pair, 0, 0)
+    for cpu in pair.both:
+        cpu.write(FIRST+88, "H", 8)
+        cpu.write(FIRST+116, "I", link)
+        cpu.write(PENDING, "II", PENDING, PENDING)
+        cpu.hook(cpu.symbols.get("task_delay", 0x1908),
+                 lambda ticks, *_, m=cpu: m.events.append(("delay", ticks)))
+    return pair, link
+
+
+def delays(pair, *ticks):
+    for cpu in pair.both:
+        values = [e[1] for e in cpu.events if e[0] == "delay"]
+        require(values == list(ticks), f"Detach delays {values}")
+
+
+def compare(elf, app):
+    pair, link = connected(elf, app)
+
+    def command(opcode, *options):
+        for cpu in pair.both:
+            cpu.write(DATA, "II", FIRST, opcode)
+            cpu.write(DATA+8, "5I", *options, *([0]*(5-len(options))))
+        pair.call("lmp_connection_command", 0x1E1FEF2, DATA, budget=50000)
+
+    command(0x456)
+    command(0x80b, 0)
+    require(pair.factory.read(FIRST+43, "B") == (0,), "No role change")
+    command(0x80b, 1)
+    require(pair.factory.read(FIRST+43, "B") == (1,), "New role")
+    command(0xc35)
+    command(0xcfc, 0x1234)
+    require(pop(pair, link) == bytes.fromhex("fc 67 34"), "Vendor request")
+    command(0x803, 80, 32, 2, 1)
+    require(event(pair) == bytes.fromhex("14 06 0c 0800 00 0000"), "Sniff disallowed")
+    command(0x804)
+    require(event(pair) == bytes.fromhex("14 06 00 0800 00 0000"), "Exit sniff")
+    pair.call("lmp_authentication_complete", 0x1E1CD6A, 8, 5)
+    require(event(pair) == bytes.fromhex("06 03 05 0800"), "Authentication report")
+    pair.call("lmp_connection_complete", 0x1E1CF52, link, 0, 8, 1)
+    delays(pair, 1)
+    require(event(pair) == bytes.fromhex("03 0b 00 0800") + PEER + b"\1\0", "Connected")
+    for cpu in pair.both:
+        cpu.write(FIRST+80, "I", 2)
+    command(0x406, 0x13)
+    delays(pair, 20, 2, 40)
+    require(event(pair) == bytes.fromhex("05 04 00 0800 13"), "Disconnected")
+    require(event(pair) == IDLE, "Release notification")
+    require(pair.factory.read(ALLOCATED, "B") == (0,), "Radio frame released")
+    return pair.results()
+
+
+def compare_pending(elf, app):
+    pair, _ = connected(elf, app)
+    for _ in range(2):
+        pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+    change, = pair.factory.read(FIRST+132, "I")
+    timers = [pair.call("slot_timer_allocate", 0x1E21C0A, result=True) for _ in range(2)]
+    pair.call("sniff_open", 0x1E2741A, FIRST, result=True)
+    name, esco, cipher, pairing, workspace = [
+        pair.call("lmp_malloc", 0x1E1CD82, n, result=True) for n in (32, 28, 72, 208, 36)]
+    held, audio, rejected = [enqueue(pair, 2, b"\0\0\1\0", queue=PENDING) for _ in range(3)]
+    for cpu in pair.both:
+        cpu.write(change+12, "BB", *timers)
+        cpu.write(FIRST+1, "B", 0x16)
+        cpu.write(FIRST+6, "B", 1)
+        cpu.write(FIRST+20, "II", name, READY)
+        cpu.write(FIRST+75, "B", 2)
+        cpu.write(FIRST+80, "I", 9)
+        cpu.write(FIRST+124, "II", esco, cipher)
+        cpu.write(FIRST+136, "I", pairing)
+        cpu.write(pairing+204, "I", workspace)
+        cpu.write(esco, "BBB", 32, 0, 2)
+        cpu.write(audio+14, "B", 1)
+        cpu.write(rejected+11, "B", 1)
+    pair.call("lmp_release_connections", 0x1E1F41A, budget=100000)
+    delays(pair, 2)
+    require(pair.factory.read(PENDING, "II") == (held, held), "Still waiting for host")
+    require(pair.factory.read(FIRST+120, "5I") == (0,)*5, "Services released")
+    require(event(pair) == bytes.fromhex("05 0b 00 2000 16 02") + PEER, "Voice released")
+    require(event(pair) == bytes.fromhex("14 06 00 0800 00 0000"), "Sniff released")
+    for cpu in pair.both:
+        cpu.write(held+11, "B", 1)
+    pair.call("lmp_release_connections", 0x1E1F41A, budget=100000)
+    delays(pair, 1, 40)
+    require(event(pair) == bytes.fromhex("03 0b 16 0000") + PEER + b"\1\0", "Connection failed")
+    require(event(pair) == IDLE, "Returned to idle")
+    return pair.results()
+
+
+def compare_timeout(elf, app):
+    pair, _ = connected(elf, app)
+    for required, enabled in ((0, 0), (1, 4), (1, 0)):
+        for cpu in pair.both:
+            cpu.write(FIRST+80, "I", 2)
+            cpu.write(FIRST+78, "B", enabled)
+            cpu.write(INFO+146, "B", required << 6)
+        pair.call("lmp_connection_timeout", 0x1E1F5C8, FIRST, budget=100000)
+        if required and not enabled:
+            delays(pair, 20, 2, 40)
+            require(event(pair) == bytes.fromhex("05 04 00 0800 08"), "Connection timed out")
+            require(event(pair) == IDLE, "Timeout released radio")
+        else:
+            delays(pair)
+            require(event(pair) is None, "No timeout")
+    return pair.results()

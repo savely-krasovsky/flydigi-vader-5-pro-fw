@@ -1,4 +1,7 @@
 #include "bluetooth/link_control.h"
+#include "bluetooth/acl_receive.h"
+#include "bluetooth/lmp_release.h"
+#include "bluetooth/sniff.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -183,4 +186,37 @@ void lmp_command(const uint32_t *arguments)
             break;
         }
     }
+}
+
+void lmp_connection_command(const uint32_t *arguments)
+{
+    LmpConnection *connection = (LmpConnection *)arguments[0];
+    LmpRequest request;
+    memcpy(&request, arguments + 1, sizeof request);
+    switch (request.opcode) {
+        case 0x0406:
+            lmp_detach(connection, request.option);
+            break;
+        case 0x0803:
+            sniff_request(connection, (uint16_t)request.sniff.maximum,
+                          (uint16_t)request.sniff.attempts, (uint16_t)request.sniff.timeout);
+            break;
+        case 0x0804:
+            sniff_exit(connection);
+            break;
+        case 0x080b:
+            if (connection->role != request.option)
+                connection->switch_role = 1;
+            break;
+        case 0x0c35:
+            if (connection->pending_acl.next != &connection->pending_acl)
+                lmp_resume_acl(connection);
+            break;
+        case 0x0cfc:
+            if (connection)
+                lmp_request(connection, ll_vendor_fields, 252, 103, (uint8_t)request.option);
+            break;
+    }
+    lmp_process(connection, NULL, &request);
+    lmp_release_connections();
 }
