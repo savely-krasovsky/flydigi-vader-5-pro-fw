@@ -1,0 +1,200 @@
+"""Mass storage commands through the firmware task, EP1 and a memory disk."""
+
+from collections import deque
+from random import Random
+from struct import pack, pack_into
+
+from board import CONTROLLER, POWER_CONTROL
+from context import JIFFIES
+from diff_device import HANDLE, READ as DEV_READ, WRITE as DEV_WRITE
+from diff_endpoint import ADDRESS, RX, STATE
+from diff_setup import REQUEST
+from diff_usb import UsbCallbacks
+from kernel import SCHEDULER_WINDOWS
+from machine import RETURN, require
+from media import MASS_LOCK, SECTORS, STORAGE, Media
+from usb import COMMAND, DEVICE, INDEX, READ
+
+DISK_SECTORS = 32
+SECTOR_SIZE = 512
+STOPPED = 0x1c800
+
+
+class Disk(Media):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.disk = bytearray(Random(0x1E00FBE).randbytes(DISK_SECTORS * SECTOR_SIZE))
+        self.short = False
+        self.failed_capacity = False
+        self.out = deque()
+        self.ready = False
+        self.hook(DEV_READ, self.read_sectors)
+        self.hook(DEV_WRITE, self.write_sectors)
+        self.hook(0x1127f0, lambda state, *_: self.events.append(("boot", state)))
+        self.write(STORAGE+52, "I", HANDLE)
+        self.write(REQUEST, "BBHHH", 0xa1, 254, 0, 0, 1)
+        self.call(self.symbols.get("mass_setup", 0x1E00D74), DEVICE, REQUEST)
+        self.call(self.symbols.get("mutex_create", 0x21C2), MASS_LOCK)
+        self.call(self.symbols.get("semaphore_create", 0x2424), STOPPED, 0)
+        wait = self.symbols.get("mass_wait", 0x206c)
+        self.stops = (wait, wait+0x2000000)
+        for pc in self.stops:
+            self.cpu.add_breakpoint(pc)
+        self.cpu.set_reg("sp", 0x21000)
+        self.cpu.set_reg("rets", RETURN)
+        self.cpu.pc = self.symbols.get("mass_task", 0x1E00FBE)
+        self.resume(self.cpu.pc, 3000, self.stops)
+
+    def control(self, device, command, arg, _):
+        if command not in (39, 40, 103):
+            return super().control(device, command, arg, _)
+        require(device == HANDLE, "Block device")
+        self.events.append(("control", command))
+        if command == 103:
+            self.write(arg, "I", DISK_SECTORS)
+            return int(self.failed_capacity)
+        return 0
+
+    def read_sectors(self, device, buffer, count, start):
+        require(device == HANDLE and start+count <= DISK_SECTORS, "Disk read")
+        self.events.append(("read", buffer, count, start))
+        self.store(buffer, bytes(self.disk[start*512:(start+count)*512]))
+        return max(0, count-int(self.short))
+
+    def write_sectors(self, device, buffer, count, start):
+        require(device == HANDLE and start+count <= DISK_SECTORS, "Disk write")
+        self.events.append(("write", buffer, count, start))
+        self.disk[start*512:(start+count)*512] = self.load(buffer, count*512)
+        return max(0, count-int(self.short))
+
+    def mmio(self, address, width, write, value):
+        if address == POWER_CONTROL and width == 4:
+            if not write:
+                return 0xa500
+            self.events.append(("reset", value))
+            self.terminated = True
+            self.cpu.set_limit(self.cpu.steps + 4)
+            return
+        if address == COMMAND and not write and self.pending:
+            reg = self.pending >> 8 & 63
+            if self.usb.get(INDEX) == 1 and reg == RX:
+                if self.pending & READ and not self.ready:
+                    if self.out:
+                        self.ready = True
+                        packet = self.out.popleft()
+                        self.store(self.regs[ADDRESS+8], packet)
+                        self.usb.update({(1, RX): 1, (1, RX+1): 0,
+                                         (1, RX+2): len(packet), (1, RX+3): 0})
+                    else:
+                        self.usb[1, RX] = 0
+                        self.write(JIFFIES, "I", self.read(JIFFIES, "I")[0]+1)
+                if not self.pending & READ and self.pending & 0x10:
+                    self.ready = False
+        return super().mmio(address, width, write, value)
+
+    def submit(self, cbw, payload, *, message=0x81, kind=0x100000, result=13):
+        self.events.clear()
+        self.packets.clear()
+        self.out.clear()
+        self.ready = False
+        if cbw:
+            self.out.append(cbw)
+        self.out.extend(payload[i:i+64] for i in range(0, len(payload), 64))
+        c = self.cpu
+        require(c.pc in self.stops, "Mass task is not waiting")
+        self.write(c.r[0], "III", kind, message, STOPPED)
+        c.set_reg(0, result)
+        c.pc = c.get_reg("rets")
+        self.resume(c.pc, 400000, self.stops)
+
+
+def create(elf, app):
+    return UsbCallbacks(elf, app, ((CONTROLLER, 6712), (STORAGE, 64), (SECTORS, 4096),
+                                   (STATE, 104), (0x119f8, 272), (JIFFIES, 4),
+                                   (STOPPED, 80), *SCHEDULER_WINDOWS), Disk)
+
+
+def compare(elf, app):
+    pair = create(elf, app)
+    seq = 0
+
+    def command(op, length=0, *, flags=0x80, option=0, count=0, payload=b"", valid=True):
+        nonlocal seq
+        seq += 1
+        cdb = bytearray(16)
+        cdb[0], cdb[4] = op, option
+        if op in (0x28, 0x2a):
+            pack_into(">I", cdb, 2, 3)
+            pack_into(">H", cdb, 7, count)
+        cbw = pack("<4sIIBBB16s", b"USBC" if valid else b"bad!", seq, length, flags, 0, 10, cdb)
+        for cpu in pair.both:
+            cpu.submit(cbw, payload)
+        try:
+            pair.check("SCSI command")
+        except AssertionError as error:
+            raise AssertionError(f"{op=:#x} {length=} {count=} {seq=}") from error
+        a, b = pair.both
+        require(a.packets == b.packets, f"SCSI {op:#x} data or status")
+        require(a.disk == b.disk and a.out == b.out, "Sectors or consumed USB packets")
+        if valid:
+            require(len(a.packets[-1]) == 13 and a.packets[-1][:8] == b"USBS"+pack("<I", seq),
+                    "Command status wrapper")
+        return b"".join(a.packets[:-1])
+
+    command(0, valid=False)
+    for op in range(0xfb):
+        command(op, 36)
+    for online in (True, False):
+        for cpu in pair.both:
+            cpu.online = online
+        for op in (0, 3, 0x12, 0x1a, 0x1b, 0x1e, 0x23, 0x25, 0x2f, 0xfe, 0xff):
+            for length in (0, 1, 8, 12, 18, 36, 64):
+                command(op, length, flags=0, option=length & 1)
+    for cpu in pair.both:
+        cpu.online = True
+        cpu.write(STORAGE+48, "B", 0)
+    require(command(0x25, 8) == pack(">II", DISK_SECTORS-1, SECTOR_SIZE), "Capacity")
+    rng = Random(0x1E01232)
+    for count in (0, 1, 2, 3, 4, 5, 8, 9):
+        data = rng.randbytes(512*count)
+        command(0x2a, len(data), flags=0, count=count, payload=data)
+        require(command(0x28, len(data), count=count) == data, "Block round trip")
+    for op in (0x28, 0x2a):
+        for length in (0, 1, 512, 2560):
+            command(op, length, count=5)
+    for cpu in pair.both:
+        cpu.short = True
+        cpu.failed_capacity = True
+    command(0x25, 8)
+    command(0x28, 2560, count=5)
+    command(0x2a, 512, flags=0, count=1, payload=bytes(512))
+    for cpu in pair.both:
+        cpu.online = False
+    command(0x28, 512, count=1)
+    command(0x2a, 512, flags=0, count=1, payload=bytes(512))
+    for args in (dict(message=0), dict(kind=0), dict(result=22)):
+        for cpu in pair.both:
+            cpu.submit(None, b"", **args)
+        pair.check("Ignored message")
+    for cpu in pair.both:
+        delay = cpu.symbols.get("task_delay", 0x1908)
+        cpu.stops += (delay, delay+0x2000000)
+        for pc in cpu.stops[-2:]:
+            cpu.cpu.add_breakpoint(pc)
+        cpu.submit(None, b"", message=0x82)
+        require(cpu.cpu.pc in cpu.stops[-2:] and cpu.cpu.r[0] == 10000, "Worker delay")
+        require(cpu.read(STOPPED+56, "I") == (1,), "USB stop acknowledged")
+    pair.check("Stop USB mass task")
+    counts, coverage = pair.results()
+    # End each service request at the first simulated CPU reset.
+    for op in range(0xfb, 0xfe):
+        pair = create(elf, app)
+        for cpu in pair.both:
+            cpu.submit(pack("<4sIIBBB16s", b"USBC", op, 0, 0, 0, 10, bytes([op])), b"")
+            require(cpu.terminated and cpu.events[-2:] == [("boot", 2), ("reset", 0xa510)],
+                    "Service boot request")
+        pair.check("SCSI reset")
+        extra, visited = pair.results()
+        counts.update(extra)
+        coverage.update(visited)
+    return counts, coverage

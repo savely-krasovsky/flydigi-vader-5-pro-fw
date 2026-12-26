@@ -1,14 +1,12 @@
 #include "link/mode.h"
 #include "link/bluetooth.h"
-#include "driver/br23.h"
+#include "driver/board_power.h"
 #include "driver/p33.h"
 #include "reconstruction/ram.h"
 #include "storage/records.h"
 #include "bluetooth/hci.h"
 #include "system/message.h"
 #include "system/task_config.h"
-
-enum { BOOT_SERVICE = 2 };
 
 /* Both update requests reach the same empty board callback in 3.6.0.5. */
 void mode_update(UpdateMode mode)
@@ -71,13 +69,8 @@ void mode_select(Group group, Action action)
                 select_wireless(group, action == ACTION_CONNECT ? PENDING_CONNECT : PENDING_PAIR);
             break;
         case GROUP_SERVICE:
-            if (controller.flags & USB_HOST) {
-                nvram_set_boot_state(BOOT_SERVICE);
-                p33_and(P3_ANA_LAT, 0xff);
-                POWER_CONTROL |= RESET_CPU;
-                for (;;) {
-                }
-            }
+            if (controller.flags & USB_HOST)
+                board_boot_service();
             break;
         case GROUP_WIRED:
             if (controller.input_power)

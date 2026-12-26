@@ -2,6 +2,7 @@
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
 #include "system/heap.h"
+#include "system/mailbox.h"
 #include "usb/control.h"
 #include <string.h>
 
@@ -98,4 +99,9 @@ void mass_receive(UsbDevice *device, unsigned endpoint)
     (void)endpoint;
     if (controller.mass && controller.mass->notify)
         controller.mass->notify(device);
+}
+
+MessageResult mass_wait(Message *message)
+{
+    return mailbox_receive(message);
 }
