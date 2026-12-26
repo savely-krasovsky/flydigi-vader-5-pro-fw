@@ -5,6 +5,6 @@
 
 extern WakePin wake_pins[8];
 extern uint8_t charge_attributes, input_attributes;
-uint8_t collect_sources(void);
+unsigned collect_sources(void);
 
 #endif
