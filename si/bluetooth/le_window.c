@@ -21,10 +21,9 @@ void le_apply_update(LeLink *link)
 {
     le_control(link->slot, LE_UPDATE_CONNECTION, &link->parameters);
     le_control(link->slot, LE_BLOCK_CONTROL, 0u);
-    if (link->pending & 1) {
+    if (link->pending & 1)
         link->pending &= ~1u;
-        le_defer_window(link);
-    }
+    le_defer_window(link);
     if (link->supervision_timer)
         timer_modify(link->supervision_timer, link->parameters.timeout * 10);
 }
