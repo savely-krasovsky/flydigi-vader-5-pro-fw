@@ -28,6 +28,7 @@
 #include "profile/report.h"
 #include "storage/profiles.h"
 #include "storage/records.h"
+#include "storage/update.h"
 #include "storage/vm.h"
 #include "switch/calibration.h"
 #include "switch/rumble.h"
@@ -41,7 +42,7 @@
  * Gaps reserve their existing addresses. Recovered code never indexes a gap.
  * Only the prefix through the last field used here is described. */
 typedef struct {
-    uint8_t hid_ready_mask, hid_bank, usb_port, before_le_outstanding[2], le_outstanding,
+    uint8_t hid_ready_mask, hid_bank, usb_port, update_result, update_status, le_outstanding,
         touch_alternate, axis_directions[2];
     uint8_t bank, next_bank;
     uint8_t hat;
@@ -113,7 +114,9 @@ typedef struct {
     uint8_t mass_running, before_usb[3];
     volatile uint32_t usb_idle;
     UsbAllocation *usb_memory[1];
-    uint8_t before_spi[8];
+    volatile uint8_t update_ready;
+    uint8_t before_update_chunks[3];
+    uint32_t update_chunks;
     uint32_t feedback_buttons;
     volatile BusPhase transfer;
     /* Startup installs one target per slot. The linked factory code tests
@@ -161,7 +164,9 @@ typedef struct {
     UsbWorkspace *usb;
     uint32_t radio_idle_until;
     PacketPool *le_rx, *le_tx;
-    uint8_t before_reconnect[8], reconnect, before_disconnect[3];
+    Update *update;
+    uint32_t update_directory;
+    uint8_t reconnect, before_disconnect[3];
     uint8_t disconnect_pending;
     uint8_t before_hid[3];
     uint8_t hid_ready;
@@ -554,7 +559,14 @@ _Static_assert(offsetof(Controller, flash) == 1288 && offsetof(Controller, flash
 
 _Static_assert(offsetof(Controller, vm_busy) == 80 && offsetof(Controller, vm) == 5000, "VM");
 
-_Static_assert(offsetof(Controller, update_alignment) == 85, "Update alignment");
+_Static_assert(offsetof(Controller, update_result) == 3 &&
+                   offsetof(Controller, update_status) == 4 &&
+                   offsetof(Controller, update_alignment) == 85 &&
+                   offsetof(Controller, update_ready) == 244 &&
+                   offsetof(Controller, update_chunks) == 248 &&
+                   offsetof(Controller, update) == 428 &&
+                   offsetof(Controller, update_directory) == 432,
+               "Update state");
 _Static_assert(offsetof(Controller, flashplay_length) == 57 &&
                    offsetof(Controller, flashplay_mailbox) == 2532 &&
                    offsetof(Controller, le_received) == 472 &&
