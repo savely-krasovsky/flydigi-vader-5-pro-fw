@@ -96,7 +96,7 @@ help:
 	@echo "  make format            Rewrite the C sources with clang-format"
 	@echo "  make format-check      Fail if clang-format would change a source"
 	@echo "  make lint              Run the analyzers on the sources of the images"
-	@echo "  make compile-commands  Write compile_commands.json for clangd and CLion"
+	@echo "  make compile-commands  Write compile_commands.json of all three images for clangd and CLion"
 	@echo "Variables"
 	@echo "  TARGET=main            One image for build, verify, check and lint: main, controller or dongle"
 	@echo "  OUT=out                Where the build products go"
@@ -152,9 +152,18 @@ diff: $(REFERENCE)
 functions:
 	+$(MAIN_MAKE) functions
 
-# These two are of a Telink image, the controller's when TARGET names none.
-inspect compile-commands:
-	+$(TELINK_MAKE) TARGET=$(or $(filter $(TELINK),$(TARGET)),controller) $@
+# The disassembly and symbols of a Telink image, the controller's when TARGET
+# names none.
+ONE_TELINK := $(or $(filter $(TELINK),$(TARGET)),controller)
+inspect:
+	+$(TELINK_MAKE) TARGET=$(ONE_TELINK) inspect
+
+# All three images, wherever the machine builds: an editor reads the sources
+# of the main MCU on Windows too. TARGET=dongle shows the sources that the
+# two Telink images share as the receiver builds them.
+compile-commands:
+	+$(TELINK_MAKE) TARGET=$(ONE_TELINK) compile-commands
+	+$(MAIN_MAKE) compile-commands
 
 # The files of a GitHub release. The names carry no version, so that a link to
 # the latest release keeps working.

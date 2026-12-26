@@ -1,8 +1,11 @@
-"""Write compile_commands.json for clangd, clang-tidy and CLion.
+"""Add the Telink sources to compile_commands.json at the top of the
+repository, for clangd, clang-tidy and CLion.
 
 TC32 is not a clang target, so the entries name clang with a Thumb target
 and the layout options of the real build. The first target listed supplies
-the flags for the shared sources.
+the flags for the shared sources. The entries name the top of the repository
+as their directory. Entries with another directory are of other parts of the
+repository and stay as they are.
 """
 
 import json
@@ -37,8 +40,12 @@ def main():
     seen, rows = set(), []
     for target in (first, *(name for name in DEFINES if name != first)):
         rows.extend(entries(sdk, libc, target, seen))
-    (REPOSITORY / "compile_commands.json").write_text(json.dumps(rows, indent=1) + "\n")
-    print(f"compile_commands.json: {len(rows)} sources, shared code as {first}")
+    count = len(rows)
+    output = REPOSITORY / "compile_commands.json"
+    others = json.loads(output.read_text()) if output.exists() else []
+    rows += [row for row in others if Path(row["directory"]).name != REPOSITORY.name]
+    output.write_text(json.dumps(rows, indent=1) + "\n")
+    print(f"compile_commands.json: {count} Telink sources, shared code as {first}")
 
 
 if __name__ == "__main__":

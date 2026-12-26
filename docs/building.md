@@ -67,8 +67,11 @@ needs Python 3.11 or later.
 
 ## Editors
 
-`make compile-commands` writes `compile_commands.json` for the Telink sources. It
-describes TC32 as Thumb code, so findings about code generation do not apply.
+`make compile-commands` writes `compile_commands.json` for the sources of all three
+images, which clangd and CLion read. It describes TC32 as Thumb code, so findings
+about code generation do not apply to the Telink sources. On Windows the entries of
+the main MCU name libraries that only `tools/setup.sh` installs, so its own headers
+resolve there and the libraries' do not.
 `TARGET=dongle` shows the sources in `telink/common/` as the receiver sees them.
 
 ## Releases

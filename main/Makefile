@@ -230,7 +230,13 @@ TIDY_FLAGS = --target=arm-none-eabi $(CPU) -std=gnu11 -fshort-enums -Wall -Wextr
              -Wno-unused-parameter -I. -Idriver/spl -Istorage -DSTM32F10X_XL -DUSE_STDPERIPH_DRIVER \
              -isystem $(SPL)/inc -isystem $(CMSIS)/CoreSupport \
              -isystem $(CMSIS)/DeviceSupport/ST/STM32F10x -isystem $(EF_DIR)/inc \
-             --sysroot=$(shell $(CC) -print-sysroot)
+             $(addprefix --sysroot=,$(shell $(CC) -print-sysroot 2>/dev/null))
+# The same sources with the same flags in compile_commands.json at the top of
+# the repository, for clangd and CLion.
+.PHONY: compile-commands
+compile-commands:
+	@$(PYTHON) -B tools/compile-commands.py $(LINTED) -- $(TIDY_FLAGS)
+
 .PHONY: lint
 lint:
 	$(PYTHON) -B tools/check-layers.py
