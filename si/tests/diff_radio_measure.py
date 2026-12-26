@@ -17,7 +17,14 @@ def signed(value, bits):
     return (value & (shift*2-1)) - (shift*2 if value & shift else 0)
 
 
-class MeasuringPort(RadioPort):
+class MeasurementHardware:
+    """I/Q conversion and DMA shared by isolated tests and scheduled boot."""
+
+    tx_i, tx_q = -61, 62
+    tx_amplitude, tx_phase = 32, -1
+    rx_amplitude, rx_phase = 85, 1
+    levels = ((45, 28, 17, 5, 0), (1,))
+
     def __init__(self, **options):
         super().__init__(**options)
         self.regs.update(dict.fromkeys(range(CALIBRATION, RX+12, 4), 0))
@@ -25,12 +32,6 @@ class MeasuringPort(RadioPort):
         self.readings = Counter()
         self.captures = Counter()
         self.target = None
-
-    def read_record(self, key, dst, size, unused):
-        if key == 93 and self.missing:
-            self.events.append(("missing", key))
-            return 0xffffffff
-        return super().read_record(key, dst, size, unused)
 
     def capture(self, channel):
         require(channel in (0, 1) and self.target, "ADC destination")
@@ -73,7 +74,7 @@ class MeasuringPort(RadioPort):
         require(width == 4, "Calibration port width")
         if address == DESTINATION:
             require(write and value % 4 == 0 and
-                    self.cpu.get_reg("sp") <= value <= self.call_stack-256, "Live DMA buffer")
+                    self.cpu.get_reg("sp") <= value <= self.stack_top()-256, "Live DMA buffer")
             self.target = value
             # The two compilers can lay out their stack frames differently.
             self.accesses.append((address, write, "samples"))
@@ -96,6 +97,16 @@ class MeasuringPort(RadioPort):
         self.accesses.append((address, write, value))
         return value
 
+
+class MeasuringPort(MeasurementHardware, RadioPort):
+    def stack_top(self):
+        return self.call_stack
+
+    def read_record(self, key, dst, size, unused):
+        if key == 93 and self.missing:
+            self.events.append(("missing", key))
+            return 0xffffffff
+        return super().read_record(key, dst, size, unused)
 
 def compare(elf, app):
     counts, visited = Counter(), set()
