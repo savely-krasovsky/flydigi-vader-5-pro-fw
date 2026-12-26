@@ -55,6 +55,7 @@ _Static_assert(sizeof(TickTimer) == 12 && offsetof(TickTimer, period) == 8, "tic
 #define AUDIO_ADC       ((volatile uint32_t *)0x1e19e0)
 #define ADC_CONTROL     (*(volatile uint32_t *)0x1e3100)
 #define CRC             ((Crc *)0x1e3500)
+#define RC_COUNT        (*(volatile const uint32_t *)0x1e3604)
 #define RC_CONTROL      (*(volatile uint32_t *)0x1e3600)
 #define TOUCH_CONTROL   ((volatile uint32_t *)0x1e3c00)
 #define LCD_CONTROL     (*(volatile uint32_t *)0x1e5300)

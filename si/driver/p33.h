@@ -19,12 +19,17 @@ enum {
     P3_CHG_CON0 = 0x1a,
     P3_CHG_CON1 = 0x1b,
     P3_CHG_CON2 = 0x1c,
+    P3_PMU_CON0 = 0x30,
+    P3_PMU_CON1 = 0x31,
+    P3_PMU_CON2 = 0x32,
     P3_PMU_CON4 = 0x34,
     P3_PMU_CON5 = 0x35,
+    P3_LP_STB0_STB1 = 0x38,
     P3_LP_RSC00 = 0x40,
     P3_LP_PRD00 = 0x44,
     P3_LP_RSC10 = 0x48,
     P3_LP_PRD10 = 0x4c,
+    P3_LP_TMR0_CLK = 0x54,
     P3_LP_TMR0_CON = 0x58,
     P3_LP_TMR1_CON = 0x59,
     P3_LP_CNTRD0 = 0x60,
@@ -68,6 +73,7 @@ void p33_reset(void);
 
 uint32_t p33_read_period(uint8_t address);
 uint32_t p33_read_counter(uint8_t select);
+void p33_set_delays(const uint8_t delays[7]);
 void p33_program_timer(uint8_t address, uint32_t wake, uint32_t period);
 
 #endif

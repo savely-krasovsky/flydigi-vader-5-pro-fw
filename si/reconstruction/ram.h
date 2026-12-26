@@ -42,7 +42,7 @@ typedef struct {
     uint8_t input_state;
     FlashPins flash_pins;
     uint8_t vd13_level;
-    uint8_t before_vm;
+    uint8_t rc_warmup;
     volatile uint8_t vm_busy;
     uint8_t before_handle[7];
     uint8_t connection_handle;
@@ -121,9 +121,11 @@ typedef struct {
     uint8_t rc_enabled;
     uint8_t before_rc_source[3];
     uint8_t rc_source;
-    uint8_t before_period[7];
+    uint8_t before_average[3];
+    uint8_t rc_average;
     uint32_t rc_period, rc_frequency;
-    uint8_t before_history[18];
+    void (*rc_ready)(void);
+    uint8_t before_history[14];
     MotionHistory history;
     uint8_t before_peer[12];
     uint8_t peer_address[6];
@@ -161,7 +163,10 @@ typedef struct {
     Mutex flash_lock;
     uint8_t before_timer_ready[80];
     Semaphore timer_ready;
-    uint8_t before_factory_calibration[1000];
+    uint8_t before_rc_samples[836];
+    uint32_t rc_last;
+    uint32_t rc_samples[20];
+    uint8_t before_factory_calibration[80];
     SwitchFactory switch_factory;
     uint8_t before_pattern[1041];
     Pattern active_pattern;
@@ -240,9 +245,13 @@ _Static_assert(offsetof(Controller, service_requested) == 512 &&
                    offsetof(Controller, flashplay_pair) == 1326,
                "service");
 _Static_assert(offsetof(Controller, pending_mode) == 500, "mode request");
-_Static_assert(offsetof(Controller, rc_enabled) == 540 && offsetof(Controller, rc_source) == 544 &&
+_Static_assert(offsetof(Controller, rc_warmup) == 79 && offsetof(Controller, rc_enabled) == 540 &&
+                   offsetof(Controller, rc_source) == 544 &&
                    offsetof(Controller, rc_period) == 552 &&
-                   offsetof(Controller, rc_frequency) == 556,
+                   offsetof(Controller, rc_frequency) == 556 &&
+                   offsetof(Controller, rc_average) == 548 &&
+                   offsetof(Controller, rc_ready) == 560 && offsetof(Controller, rc_last) == 3280 &&
+                   offsetof(Controller, rc_samples) == 3284,
                "RC measurement");
 _Static_assert(offsetof(Controller, motion) == 140 && offsetof(Controller, history) == 578,
                "motion");

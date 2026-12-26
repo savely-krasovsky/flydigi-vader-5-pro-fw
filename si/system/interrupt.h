@@ -13,6 +13,7 @@ enum {
     IRQ_RTC = 10,
     IRQ_PORT = 13,
     IRQ_SPI1 = 15,
+    IRQ_RC_TIMER = 26,
     IRQ_LP_TIMER0 = 34,
     IRQ_LP_TIMER1 = 35,
     IRQ_LE_RX = 38,

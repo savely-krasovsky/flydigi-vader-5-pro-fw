@@ -1,7 +1,6 @@
 #include "driver/power_io.h"
 #include "driver/br23.h"
 #include "driver/power.h"
-#include "reconstruction/ram.h"
 
 enum { CLEAR_PENDING = 1u << 6 };
 
@@ -87,16 +86,4 @@ void power_io_restore(void)
     TOUCH_CONTROL[1] = saved->touch[1];
     LCD_CONTROL = saved->lcd;
     RC_CONTROL = saved->rc_timer;
-}
-
-void rc_timer_enable(bool enable)
-{
-    if (!controller.rc_enabled)
-        return;
-    RC_CONTROL |= CLEAR_PENDING;
-    RC_CONTROL = 0;
-    if (enable) {
-        RC_CONTROL = (RC_CONTROL & ~0x3eu) | ((controller.rc_source & 1u) << 1);
-        RC_CONTROL |= 1;
-    }
 }
