@@ -4,8 +4,7 @@
 #include "storage/vfs.h"
 #include "system/boot.h"
 
-enum { FILE_SYSTEMS = 1 };
-extern const FileSystem file_systems[FILE_SYSTEMS];
+extern const FileSystem sdfile_ops;
 extern const char sdfile_name[];
 
 typedef struct SdEntry {

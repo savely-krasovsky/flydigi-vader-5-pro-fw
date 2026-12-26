@@ -5,6 +5,7 @@
 #include "storage/file.h"
 #include "system/device.h"
 #include "system/mutex.h"
+#include <stdbool.h>
 
 typedef struct Mount Mount;
 typedef struct Volume Volume;
@@ -31,6 +32,8 @@ struct StorageFile {
     void *context;
 };
 
+typedef int (*FileOpen)(StorageFile *, const char *, const char *);
+
 /* This earlier BR23 interface has no fast read or seek entries. */
 typedef struct {
     const char *name;
@@ -39,7 +42,7 @@ typedef struct {
     int (*format)(VolumeDevice *, Volume *);
     int (*set_label)(Volume *, const char *);
     int (*free_space)(VolumeDevice *, Volume *, unsigned *);
-    int (*open)(StorageFile *, const char *, const char *);
+    FileOpen open;
     int (*read)(StorageFile *, void *, unsigned);
     int (*write)(StorageFile *, const void *, unsigned);
     int (*seek)(StorageFile *, int, int);
@@ -60,6 +63,10 @@ typedef struct {
     int (*control)(void *, int, int);
 } FileSystem;
 
+/* The VFS registry is bounded by the linker in each image. */
+extern const FileSystem file_systems[], file_systems_end[];
+extern ListHead mounts;
+
 struct Mount {
     int descriptor;
     const char *path;
@@ -75,15 +82,17 @@ struct Mount {
 _Static_assert(sizeof(StorageFile) == 16 && offsetof(StorageFile, context) == 12, "file handle");
 _Static_assert(sizeof(Volume) == 40 && offsetof(Volume, name) == 17, "volume");
 _Static_assert(sizeof(FileSystem) == 100 && offsetof(FileSystem, open) == 24 &&
-                   offsetof(FileSystem, close) == 60 && offsetof(FileSystem, attributes) == 88,
+                   offsetof(FileSystem, seek) == 36 && offsetof(FileSystem, close) == 60 &&
+                   offsetof(FileSystem, attributes) == 88,
                "filesystem operations");
 _Static_assert(sizeof(Mount) == 160 && offsetof(Mount, first) == 24 &&
-                   offsetof(Mount, link) == 64 && offsetof(Mount, mutex) == 76 &&
-                   offsetof(Mount, active) == 156,
+                   offsetof(Mount, link) == 64 && offsetof(Mount, references) == 72 &&
+                   offsetof(Mount, mutex) == 76 && offsetof(Mount, active) == 156,
                "mount point");
 
 Mount *file_mount(const char *device, const char *path, const char *type, unsigned options,
                   void *argument);
 int file_read(StorageFile *file, void *data, unsigned length);
+void file_release(StorageFile *file);
 
 #endif

@@ -75,6 +75,12 @@ def seek(pair, file, offset, origin=0):
 
 def compare(elf, app):
     pair, mount = setup(elf, app)
+    for cpu in pair.both:
+        cpu.store(PATH, b"unknown\0")
+    head = pair.factory.read(MOUNTS, "II")
+    require(not pair.call("file_mount", 0x1E2BB20, 0, ROOT, PATH, 0, 0, result=True,
+                          budget=30000), "Unregistered file system")
+    require(pair.factory.read(MOUNTS, "II") == head, "Failed mount preserves the volume list")
     for path in (b"missing", b"mnt/sdfile/bad/name", b"mnt/sdfile/app/last", b"mnt/sdfile/res/absent"):
         require(not open_file(pair, path), "No file")
     for path, start, size in ((b"app/btif", BTIF, 4096), (b"app/cfg_tool.bin", CONFIG, 256),
