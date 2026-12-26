@@ -27,6 +27,10 @@ _Static_assert(offsetof(Timer, deadline) == 20 && offsetof(Timer, id) == 28 &&
                    offsetof(Timer, posting) == 30 && offsetof(Timer, allocated) == 31,
                "timer allocation");
 
+#define FOR_EACH_TASK_TIMER(link)                                                                  \
+    for (ListHead *link = runtime.timers.normal.next; link != &runtime.timers.normal;              \
+         link = link->next)
+
 void timer_cancel_pending(uint16_t id);
 uint16_t schedule_task_timer(void *argument, TimerCallback callback, uint32_t ms, unsigned once);
 Timer *high_timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once);

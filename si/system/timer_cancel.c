@@ -6,6 +6,7 @@
 #include "system/task_config.h"
 #include "system/timer_list.h"
 
+#pragma code_seg(".text.system.timer")
 /* Cancellation waits for an in-flight post, then removes the queued
  * callback. The timer task releases the record on its next pass. */
 void timer_cancel_pending(uint16_t id)

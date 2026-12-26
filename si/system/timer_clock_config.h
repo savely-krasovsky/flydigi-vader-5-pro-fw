@@ -5,6 +5,9 @@
 #include "driver/clock_lookup.h"
 #include "reconstruction/ram.h"
 #include "system/timer.h"
+#include "system/interrupt.h"
+
+INTERRUPT void timer_clock_irq(void);
 
 static inline unsigned timer_setup(void)
 {

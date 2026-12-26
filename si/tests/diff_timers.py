@@ -155,7 +155,37 @@ def compare_tasks(elf, app):
         device.write(RUNNING, "I", core)
         device.write(NAME, "16s", b"app_core")
     require(drain() == [99, 99], "Second delivery after a missing queue")
+    check_posting(pair)
     return pair.results()
+
+
+def check_posting(pair):
+    from kernel import LOCK_DEPTH
+    from timers import NORMAL
+
+    # Cancellation cannot mark the record while its callback is being
+    # posted. Clear the posting byte during the second one-tick wait.
+    def watch(device):
+        timer, = timers(device, NORMAL)
+        device.events.clear()
+        device.write(timer + 30, "B", 1)
+
+        def release(delay, *_):
+            depth, = device.read(LOCK_DEPTH, "I")
+            flags, = device.read(timer + 27, "B")
+            device.events.append((delay, depth, flags & 1))
+            if len(device.events) == 2:
+                device.write(timer + 30, "B", 0)
+
+        device.hook(device.symbols.get("task_delay", 0x1908), release)
+        return timer
+
+    handle = pair.call("timer_add", 0x1E2ABB6, 17, HANDLER, 200, result=True)
+    entries = [watch(device) for device in pair.both]
+    pair.call("timer_cancel", 0x1E2ABE6, handle, budget=80000)
+    for timer, device in zip(entries, pair.both):
+        require(device.events == [(1, 0, 0)] * 2, "Wait for post with interrupts unlocked")
+        require(device.read(timer + 27, "B")[0] & 1, "Timer marked after last wait")
 
 
 def compare_clock(elf, app):

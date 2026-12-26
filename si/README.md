@@ -1457,12 +1457,17 @@ The tests switch the current task to drain the queue and make no claim
 about the scheduling of this case on hardware.
 
 The task and high-priority handlers use the same [release operation](system/timer_release.h).
-Each BR23 timer group keeps a local copy. Both unlink under the interrupt
+The two schedulers share the BR23 system timer section, each with its own
+release path. Both unlink under the interrupt
 lock, return a static slot in the critical section and free a heap record
 only after unlocking. The calls to the shared list and slot helpers
 are short in the high-priority group and long in the more distant task
 group. Tests check both paths, including removal of a queued callback
-and reuse of a released slot.
+and reuse of a released slot. The [dispatch loop](system/timer_dispatch.c)
+and [public wrappers](system/timer_api.c) keep the original branch widths.
+Together the timer services occupy 1,754 contiguous bytes from
+`0x1e2a538` through `0x1e2ac11`. This includes the Timer 1 setup code.
+The [interrupt handler](system/timer_clock.c) is separate.
 
 ## Published experiments
 
