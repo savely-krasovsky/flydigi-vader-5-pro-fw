@@ -43,7 +43,7 @@ void radio_set_fixed_power(void);
 void radio_set_max_power(void);
 uint32_t radio_tx_power(unsigned level);
 uint32_t radio_tx_settings(unsigned level);
-uint8_t radio_pll_bank(unsigned frequency);
+uint8_t radio_pll_bank(uint8_t frequency);
 uint8_t radio_calibrated(void);
 void radio_restore_offset(void);
 void radio_adjust_offset(int delta);

@@ -89,6 +89,9 @@ def compare(elf, app):
         original = pair.factory.load(PLL, 81*12)
         require(pair.factory.regs[BASE] == PLL, "Channel table base")
         normal = pair.factory.regs[MODEM+8]
+        tx_i = int.from_bytes(trim[2:4], "little") & 0x3ff
+        tx_q = int.from_bytes(trim[4:6], "little") & 0x3ff
+        require(normal & 0xfffff == tx_i | tx_q << 10, "Two ten-bit transmit corrections")
         pair.call("radio_pll_carrier", 0x1E17A12, budget=100000)
         require(pair.factory.regs[MODEM+8] & 0xfffff == 0xe0380, "Single-carrier DC")
         for i in range(81):
@@ -113,12 +116,19 @@ def compare_analog(elf, app):
                     cpu.store(CONFIG+4, settings)
                     cpu.regs.update(registers)
                 pair.call("radio_modem_start", 0x1E16A6A)
+                divider = 0x36000000 | int.from_bytes(settings[2:], "little")
+                require(pair.factory.regs[MODEM+32] == divider, "Modem divider byte order")
                 pair.call("radio_analog_enable", 0x1E16B24, enabled)
                 pair.call("radio_analog_start", 0x1E16B40)
                 require(pair.factory.regs[ANALOG+32] & (1 << 26) == registers[ANALOG+32] & (1 << 26),
                         "Analog retention bit")
                 pair.call("radio_rx_trim_start", 0x1E16CA6)
                 pair.call("radio_test_power", 0x1E17ACE, enabled)
+    for enabled in (0, 2, 0x100, 0x80000000):
+        pair.call("radio_analog_enable", 0x1E16B24, enabled)
+        regs = pair.factory.regs
+        expected = (0x7ffffffe, 0x67) if enabled else (0, 0x80)
+        require((regs[ANALOG+80], regs[ANALOG+84]) == expected, "Full-word analog enable")
     return pair.results()
 
 

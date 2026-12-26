@@ -18,7 +18,7 @@
      PLL_ROW(value, 54), PLL_ROW(value, 63), PLL_ROW(value, 72)}
 
 /* The last two hardware table entries are unused. */
-static const uint32_t pll_fraction[RADIO_CHANNELS + 2] = PLL_TABLE(PLL_FRACTION);
+static const int32_t pll_fraction[RADIO_CHANNELS + 2] = PLL_TABLE(PLL_FRACTION);
 static const uint8_t pll_integer[RADIO_CHANNELS + 2] = PLL_TABLE(PLL_INTEGER);
 
 enum { FIRST_BANK = 79, SETTLE = 150, PLL_ENABLE = 1 << 9, HALF_STEP = 1 << 10 };
@@ -29,7 +29,7 @@ void radio_pll_start(void)
     for (unsigned i = 0; i < RADIO_CHANNELS; ++i) {
         RadioPll *entry = &radio_config.pll[i];
         unsigned bank = radio_pll_bank(i + FIRST_BANK);
-        unsigned fraction = pll_fraction[i];
+        int32_t fraction = pll_fraction[i];
         unsigned divider = pll_integer[i];
         if (fraction >= 0x400000 && fraction < 0xc00000) {
             entry->control = PLL_ENABLE | HALF_STEP | (bank << 2);
@@ -57,7 +57,7 @@ void radio_pll_carrier(void)
     for (unsigned i = 0; i < RADIO_CHANNELS; ++i) {
         RadioPll *entry = &radio_config.pll[i];
         entry->control = radio_pll_bank(i + FIRST_BANK) << 2;
-        unsigned fraction = pll_fraction[i] - PLL_FRACTION(0);
+        int32_t fraction = pll_fraction[i] - PLL_FRACTION(0);
         entry->divider = pll_integer[i] << 20 | fraction >> 4;
         entry->settle = SETTLE;
     }

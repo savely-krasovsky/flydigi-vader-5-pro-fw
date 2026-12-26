@@ -29,7 +29,7 @@ void radio_set_max_power(void)
     radio_config.maximum = (RadioPower){.classic = 10, .page = 5, .inquiry = 8, .le = 9};
 }
 
-uint8_t radio_pll_bank(unsigned frequency)
+uint8_t radio_pll_bank(uint8_t frequency)
 {
     const uint8_t *limit = radio_config.bank_limit;
     for (unsigned i = 1; i <= 30; ++i)
@@ -38,13 +38,13 @@ uint8_t radio_pll_bank(unsigned frequency)
     return 0;
 }
 
-/* Record 110 carries a signed 32-bit correction after a CRC. Splitting
- * the value into halfwords keeps its two-byte alignment on flash. */
+/* Record 110 has no padding between the CRC and the signed 32-bit correction. */
 typedef struct {
-    uint16_t crc, low, high;
-} OscillatorRecord;
+    uint16_t crc;
+    int32_t offset;
+} __attribute__((packed)) OscillatorRecord;
 
-_Static_assert(sizeof(OscillatorRecord) == 6 && offsetof(OscillatorRecord, low) == 2,
+_Static_assert(sizeof(OscillatorRecord) == 6 && offsetof(OscillatorRecord, offset) == 2,
                "Radio oscillator record");
 
 uint8_t radio_calibrated(void)
@@ -59,12 +59,12 @@ void radio_restore_offset(void)
     radio_config.oscillator_offset = 0;
     radio_config.calibrated = 0;
     if ((uint8_t)records_read(RECORD_OSCILLATOR, &record, sizeof record) != sizeof record ||
-        record.crc != crc16(&record.low, 4))
+        record.crc != crc16(&record.offset, sizeof record.offset))
         return;
 
     /* Validation covers both halves, but only the low half enters the
      * range check. An out-of-range value still marks the radio calibrated. */
-    int16_t offset = record.low;
+    int16_t offset = record.offset;
     radio_config.calibrated = 1;
     if (offset >= -LIMIT && offset <= LIMIT)
         radio_config.oscillator_offset = offset;
@@ -79,9 +79,9 @@ void radio_adjust_offset(int delta)
 void radio_save_offset(void)
 {
     if (!radio_config.calibrated) {
-        int32_t offset = radio_config.oscillator_offset;
-        OscillatorRecord record = {.low = offset, .high = (uint32_t)offset >> 16};
-        record.crc = crc16(&record.low, 4);
+        OscillatorRecord record;
+        record.offset = radio_config.oscillator_offset;
+        record.crc = crc16(&record.offset, sizeof record.offset);
         records_write(RECORD_OSCILLATOR, &record, sizeof record);
     }
 }
