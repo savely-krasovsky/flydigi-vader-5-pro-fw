@@ -88,3 +88,7 @@ match: $(OUT)/layout.elf
 .PHONY: diff-rumble
 diff-rumble: $(OUT)/layout.elf
 	$(PYTHON) tests/diff_rumble.py $< "$(REF)"
+
+.PHONY: regions
+regions: match diff
+	PYTHONPATH=tests $(PYTHON) research/regions.py "$(REF)" $(OUT)

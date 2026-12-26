@@ -56,6 +56,39 @@ bytes reached across all passing comparisons in `si/out/execution.json`.
 The measures overlap. Neither estimates how much maintainable source is
 complete or proves equivalence outside the tested cases.
 
+Run `make -C si regions` or `make -C si SDK=1 regions` to break both results
+down by area. This additional [survey](research/regions.py) uses **instruction
+bytes** as its denominator. It decodes candidate code ranges, skips inline
+switch tables, checks direct and switch targets against instruction boundaries
+or ROM, and checks that the factory traces stay within the map. The per-area
+exact column counts only instructions inside a fully matched range. Thus
+tables embedded in a matched function count toward the image total but are
+outside that column. The execution report stores half-open file offsets.
+
+The map contains 188,452 candidate instruction bytes and 29,496 other bytes,
+including 2,398 bytes in jump tables. It is a static estimate. Padding and
+unreferenced code can decode, and indirect targets can be missing. It differs
+by 350 bytes from the PASS262 decoded union. No PASS262 total or boundaries
+are used to construct it.
+
+| Factory area | Instruction bytes | Share of mapped code |
+| --- | ---: | ---: |
+| HCI controller, LE and Classic through the TWS handlers | 69,370 | 36.81% |
+| HCI host and profiles | 16,890 | 8.96% |
+| Radio and clock support | 4,848 | 2.57% |
+| Pairing libraries | 5,310 | 2.82% |
+| Kernel, RAM drivers, system services and C runtime | 29,826 | 15.83% |
+| Shared utilities | 4,690 | 2.49% |
+| Board, USB and storage | 57,518 | 30.52% |
+
+These groups describe location and purpose. They cannot establish authorship
+or how much an unmodified SDK can supply. The controller band starts with
+the HCI encoder at `0x1e17c10` and ends before tables at `0x1e2972c`.
+Constants, including the Classic authentication data, are excluded. The
+host band runs from the HCI startup state machine at `0x1e0f6be` to the
+runtime helpers at `0x1e139fc`. It includes product-specific code. The
+board region also contains vendor drivers.
+
 The default target builds `si/out/component.elf` entirely from source,
 without the factory files, research experiments or SDK. It places code at
 a separate address for testing. [imports.ld](reconstruction/imports.ld)
