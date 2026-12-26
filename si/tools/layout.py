@@ -196,11 +196,13 @@ def plan(objects, output, sdk=False):
             selector = "*(.ram_code.p33)"
         elif item.section == ".text.nor_wait":
             selector = "*(.ram_code.nor)"
-        elif item.section in (".text.cpu_assert_debug", ".rodata.spi_ports", ".rodata.spi_routes",
-                              ".data.bluetooth_settings", ".rodata.erased_address",
-                              ".data.idle_name"):
-            # LTO produces these inputs during the link, after planning.
-            selector = f"*({item.section})"
+        elif item.section == ".text.cpu_assert_debug":
+            selector = "*.lto.o(.text.cpu_assert_debug)"
+        elif (not selector and item.section not in inputs
+              and item.section.startswith((".data.", ".rodata."))):
+            # Named LTO data appears only during the probe link. Keep
+            # native inputs and shared string pools under their own rules.
+            selector = f"*.lto.o({item.section})"
         elif not selector:
             address, selector = inputs.get(item.section, (None, ""))
         if address is not None:

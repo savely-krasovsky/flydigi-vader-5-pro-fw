@@ -88,6 +88,34 @@ def compare(elf, app):
         require(not pair.factory.reads[CLOCK], "Frames must wait until after slot three")
         require(pair.factory.read(HOP+hop, "B") == (0,), "Hopping assignment retained")
     require(pair.factory.read(ALLOCATED, "B") == (0,), "Frame leaked")
+    # The base can move between the first range check and its retry. Every
+    # schedule slot then uses a fresh base, independently of that retry.
+    bases = [EXCHANGE+4*i for i in range(16)]
+    for cpu in pair.both:
+        cpu.reads[BASE] = [FRAMES-2048, FRAMES-2044, *bases]
+    pair.call("radio_frame_select", 0x1E241BC, FRAMES, 0)
+    require(not pair.factory.reads[BASE], "Schedule base sampling")
+    for word, base in zip(pair.factory.read(EXCHANGE, "16H"), bases):
+        require(word & 0x7ff == FRAMES-base, "Schedule slot offset")
+
+    class InvalidFrame(Exception):
+        pass
+
+    def reject(*args):
+        raise InvalidFrame
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), reject)
+    for frame, samples in ((FRAMES, [FRAMES-2048]*2), (EXCHANGE+908, [EXCHANGE])):
+        for cpu in pair.both:
+            cpu.reads[BASE] = samples.copy()
+            try:
+                cpu.call(cpu.symbols.get("radio_frame_select", 0x1E241BC), frame, 0)
+            except InvalidFrame:
+                require(not cpu.reads[BASE], "Frame range check")
+            else:
+                raise AssertionError("Accepted invalid frame")
+        pair.check("Invalid exchange frame")
     return pair.results()
 
 
