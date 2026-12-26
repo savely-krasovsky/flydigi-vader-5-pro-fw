@@ -1,5 +1,7 @@
 #include "bluetooth/controller.h"
 #include "bluetooth/bytes.h"
+#include "bluetooth/classic_radio.h"
+#include "bluetooth/le_worker.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/dispatch.h"
 #include "bluetooth/le_link.h"
@@ -74,6 +76,16 @@ void controller_prepare(void)
     }
     worker_register(&hci_controller.worker, hci_worker_name, controller_process,
                     &controller_workers);
+}
+
+void controller_start_layers(void)
+{
+    controller_prepare();
+    bulk_start();
+    classic_radio_start();
+    classic_state_reset();
+    lmp_reset_connections();
+    le_start();
 }
 
 void controller_receive(unsigned type, const uint8_t *packet, unsigned size)

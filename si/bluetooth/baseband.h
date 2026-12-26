@@ -101,6 +101,9 @@ _Static_assert(sizeof(Baseband) == 104 && offsetof(Baseband, timers) == 16 &&
 extern Baseband baseband;
 extern struct PageScan *page_scan;
 extern struct InquiryScan *inquiry_scan;
+extern struct Page *page;
+extern struct Inquiry *inquiry;
+extern struct RandomPage *random_page;
 
 int classic_all_sniff(void);
 unsigned radio_set_power(RadioLink *link, bool relative, int level);
