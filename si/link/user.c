@@ -1,4 +1,5 @@
 #include "link/user.h"
+#include "link/bluetooth.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/random_page.h"
 #include "driver/br23.h"
@@ -17,9 +18,6 @@ enum {
     CHARGE_PIN = 1u << 8,
     CHARGE_FULL_LEVEL = 2,
     INDICATOR_DISABLED = 1u << 25,
-    IDLE_MODE = 2,
-    RECONNECT_MODE = 4,
-    WAKE_MODE = 7
 };
 
 /* The board's indicator hook samples the shared report and link flags

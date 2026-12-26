@@ -11,6 +11,7 @@
 #include "driver/random.h"
 #include "input/gamepad.h"
 #include "link/user.h"
+#include "link/bluetooth.h"
 #include "reconstruction/ram.h"
 #include "storage/profiles.h"
 #include "storage/user_config.h"
@@ -21,7 +22,6 @@
 
 /* Remaining task entries in the partial link. */
 void usb_device_dispatch(SystemEvent *event, void *context);
-void bluetooth_task(void);
 
 static const ProductInfo product_info = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A", 2};
 static const AdvertisedName advertised_name = {20, 9, "Flydigi Vader 5 Pro"};
@@ -153,6 +153,6 @@ int dongle_transition(Application *app, AppState state, const Intent *intent)
     task_post(user_name, START_SERVICE, 0, NULL);
     task_launch(host_task, stack_name);
     task_launch(bluetooth_task, bt_main_name);
-    task_post(bt_main_name, START_SERVICE, 0, NULL);
+    task_post(bt_main_name, BT_START, 0, NULL);
     return 0;
 }

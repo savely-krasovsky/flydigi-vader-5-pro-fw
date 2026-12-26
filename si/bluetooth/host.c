@@ -6,6 +6,7 @@
 #include "bluetooth/le_command.h"
 #include "bluetooth/le_link.h"
 #include "bluetooth/smp.h"
+#include "link/bluetooth.h"
 #include "reconstruction/ram.h"
 #include "system/fault.h"
 #include "system/message.h"
@@ -16,7 +17,6 @@
 
 enum {
     HOST_STOP = 0x400005,
-    LE_CONNECTED = 0x40000f,
     FIRST_LE_HANDLE = 80,
     REPORT_SNIFF = 1u << 13,
 };
@@ -98,7 +98,7 @@ static void disconnected(const uint8_t *event)
         controller.advertising_step = 0;
     } else {
         controller.hid_ready = 0;
-        controller.le_ready = 0;
+        controller.wireless_ready = 0;
         switch (event[5]) {
             case REMOTE_USER:
                 if (!(controller.flags & (SWITCH_PAGE | PEER_CONNECTING | USB_HOST)))
@@ -179,9 +179,9 @@ static void le_event(const uint8_t *event)
             controller.le_handle = bt_read16(event, 4) & 0xfff;
             task_delay(1);
             if (controller.flashplay.connect == 3) {
-                controller.le_ready = 1;
+                controller.wireless_ready = 1;
                 controller.peer_state = 1;
-                task_post(bt_main_name, LE_CONNECTED, 0, NULL);
+                task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);
             }
             controller.host->state = HOST_ACTIVE;
             break;

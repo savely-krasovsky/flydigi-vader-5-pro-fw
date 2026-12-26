@@ -1,0 +1,605 @@
+#include "link/bluetooth.h"
+#include "bluetooth/bytes.h"
+#include "bluetooth/commands.h"
+#include "bluetooth/hid_input.h"
+#include "bluetooth/host_init.h"
+#include "bluetooth/random_page.h"
+#include "driver/board_power.h"
+#include "driver/board_io.h"
+#include "usb/endpoint.h"
+#include "driver/br23.h"
+#include "driver/shutdown.h"
+#include "input/gamepad.h"
+#include "link/board.h"
+#include "link/mode.h"
+#include "reconstruction/ram.h"
+#include "storage/profiles.h"
+#include "storage/records.h"
+#include "switch/report.h"
+#include "system/heap.h"
+#include "system/message.h"
+#include "system/task_config.h"
+#include <stdbool.h>
+
+enum {
+    SWITCH_HELD = 1u << 15,
+    ALTERNATE_WAKE = 1u << 22,
+    WAKE_CHANGED = 1u << 24,
+    RESUME_CLASSIC = 1u << 27,
+    CABLE_PRESENT = 1u << 28,
+    SWITCH_DETACH = 1u << 18,
+    SWITCH_SUSPEND = 1u << 19,
+    LE_PAIR_REQUEST = 1,
+    LE_CONNECT_REQUEST = 3,
+    PAIR_INTERVAL = 8,
+    CONNECT_INTERVAL = 25,
+    PAIR_TICKS = 250
+};
+
+static void post(BluetoothEvent event)
+{
+    task_post(bt_main_name, event, 0, NULL);
+}
+
+static void set_request(bool pair)
+{
+    controller.mode_request = pair ? INCOMING_CONNECTION : OUTGOING_CONNECTION;
+    controller.indicator_period = pair ? PAIR_INTERVAL : CONNECT_INTERVAL;
+    controller.service_requested = 1;
+}
+
+static void resume_mode(uint8_t action)
+{
+    bool pair = action == PENDING_PAIR;
+    switch (controller.mode) {
+        case MODE_FIXED_CLOCK:
+            if (pair && controller.alternate_peer) {
+                controller.peer_option = 10;
+                controller.profile_mask = 2;
+            } else {
+                controller.profile_mask = 1;
+            }
+            break;
+        case MODE_SWITCH:
+            controller.profile_mask = 15;
+            break;
+        case MODE_BLUETOOTH:
+            controller.profile_mask = 3;
+            break;
+        case MODE_FLASHPLAY:
+            controller.profile_mask = 15;
+            if (pair) {
+                controller.flashplay.pair = 1;
+                controller.flashplay.connect = LE_PAIR_REQUEST;
+            } else {
+                controller.flashplay.connect = LE_CONNECT_REQUEST;
+            }
+            break;
+    }
+    if (pair) {
+        if (controller.mode != MODE_FLASHPLAY)
+            controller.wireless_selected = 1;
+    } else {
+        controller.mode_delay = 0;
+        if (action == PENDING_CONNECT)
+            controller.mode_flags |= CONNECT_REQUEST;
+    }
+    set_request(pair);
+    controller.pending_mode = pair ? PENDING_PAIR : PENDING_CONNECT;
+    post(pair ? BT_PAIR : BT_CONNECT);
+}
+
+static bool pairing_held(void)
+{
+    if (++controller.mode_delay == 1)
+        task_delay(3);
+    return controller.mode_delay >= PAIR_TICKS;
+}
+
+static void select_startup(void)
+{
+    if (controller.buttons & (1u << PAD_HOME)) {
+        if (pairing_held())
+            controller.wireless_selected = 1;
+        if (controller.wireless_selected == 1) {
+            set_request(true);
+            controller.pending_mode = PENDING_PAIR;
+            post(BT_PAIR);
+        }
+    } else if (controller.mode_delay >= 3) {
+        controller.mode_delay = 0;
+        controller.mode_flags |= CONNECT_REQUEST;
+        set_request(false);
+        controller.pending_mode = PENDING_CONNECT;
+        controller.flashplay.connect = controller.mode == MODE_FLASHPLAY ? LE_CONNECT_REQUEST : 0;
+        post(BT_CONNECT);
+    } else if (controller.input_power && !controller.pending_mode) {
+        controller.mode = MODE_SWITCH;
+        controller.pending_mode = IDLE_MODE;
+        post(BT_CABLE);
+    }
+}
+
+static void start(void)
+{
+    records_read(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
+    controller.restored_action = 0;
+    if (next_mode.signature == MODE_SIGNATURE) {
+        controller.mode = next_mode.mode;
+        controller.restored_action = next_mode.action;
+        next_mode = (ModeRecord){.signature = 0};
+        records_write(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
+        if (controller.restored_action >= PENDING_PAIR &&
+            controller.restored_action <= PENDING_CONNECT)
+            resume_mode(controller.restored_action);
+    } else {
+        select_startup();
+    }
+    task_delay(1);
+    if (!controller.pending_mode)
+        post(BT_START);
+}
+
+static void queue_power_off(void)
+{
+    controller.pending_mode = WAKE_MODE;
+    post(BT_POWER_OFF);
+}
+
+static void save_and_reset(PendingMode action)
+{
+    records_save_mode(action);
+    task_delay(1);
+    mode_reset();
+}
+
+static void cable_removed(void)
+{
+    if (!controller.link_state)
+        return;
+    if (controller.mode == MODE_SWITCH) {
+        if (controller.report_flags & (SWITCH_DETACH | SWITCH_SUSPEND)) {
+            controller.report_flags &= ~(SWITCH_DETACH | SWITCH_SUSPEND);
+            task_delay(2);
+            queue_power_off();
+            return;
+        }
+        if ((controller.flags & RESUME_CLASSIC) || !controller.mode_hold) {
+            controller.flags &= ~RESUME_CLASSIC;
+            controller.pending_mode = PENDING_CONNECT;
+            records_save_mode(PENDING_CONNECT);
+            task_delay(1);
+            mode_reset();
+            return;
+        }
+        if (controller.usb_phase < 3) {
+            task_delay(1);
+            mode_reset();
+            return;
+        }
+    }
+    controller.link_state = 0;
+    board_disconnect_usb();
+    controller.flags &= ~(USB_HOST | PEER_LINKED);
+    controller.indicator_mode = 1;
+    controller.flags |= CABLE_PRESENT;
+    if (controller.mode == MODE_SWITCH && (controller.flags & SWITCH_HELD)) {
+        task_delay(10);
+        mode_reset();
+    }
+    controller.pending_mode = PENDING_CONNECT;
+    post(BT_CONNECT);
+}
+
+static void cable_button(void)
+{
+    if (controller.mode != MODE_FIXED_CLOCK && controller.mode != MODE_SWITCH &&
+        controller.mode != MODE_BLUETOOTH && controller.mode != MODE_FLASHPLAY)
+        return;
+    controller.mode_flags = controller.buttons;
+    if (controller.buttons & (1u << PAD_HOME)) {
+        if (pairing_held())
+            controller.wireless_selected = 1;
+        if (controller.wireless_selected == 1) {
+            set_request(true);
+            save_and_reset(PENDING_PAIR);
+        }
+    } else if (controller.mode_delay >= 2) {
+        controller.mode_delay = 0;
+        controller.mode_flags |= CONNECT_REQUEST;
+        set_request(false);
+        save_and_reset(PENDING_CONNECT);
+    } else if (controller.input_power) {
+        if (!(GPIO_A->input & (1u << 15)))
+            (void)GPIO_A->input;
+        if (!controller.pending_mode) {
+            controller.mode = MODE_SWITCH;
+            controller.pending_mode = IDLE_MODE;
+            post(BT_CABLE);
+        }
+    }
+}
+
+static void cable_tick(void)
+{
+    profiles_save();
+    if (!controller.input_power) {
+        cable_removed();
+        return;
+    }
+    task_delay(1);
+    if (!controller.link_state) {
+        cable_button();
+    } else if (controller.flags & USB_HOST) {
+        controller.wired_requested = 0;
+        controller.indicator_mode = 0;
+        if (controller.mode == MODE_SWITCH && controller.usb_phase >= 3 &&
+            (controller.report_flags & SWITCH_DETACH) && (controller.buttons & (1u << PAD_HOME))) {
+            controller.link_state = 0;
+            board_disconnect_usb();
+            controller.report_flags &= ~SWITCH_DETACH;
+            controller.flags &= ~(USB_HOST | PEER_LINKED);
+            controller.flags |= CABLE_PRESENT;
+            controller.pending_mode = PENDING_CONNECT;
+            post(BT_CONNECT);
+        }
+    }
+    if (controller.pending_mode == IDLE_MODE)
+        post(BT_CABLE);
+}
+
+static void open_link(bool pair)
+{
+    board.pairing = pair ? 2 : PAIRING_INITIAL;
+    if (!pair)
+        profiles_select_peer();
+    controller.peer_state = 0;
+    controller.control_ready = 0;
+    if (controller.mode == MODE_FLASHPLAY) {
+        host_restart();
+        post(BT_FLASHPLAY);
+        return;
+    }
+    controller.incoming_link = pair;
+    controller.report_interval = 1;
+    controller.wireless_ready = 0;
+    controller.hid_ready = 0;
+    controller.disconnect_pending = 0;
+    controller.flashplay.connect = 0;
+    if (!pair) {
+        bool outgoing = controller.mode == MODE_SWITCH || controller.mode == MODE_BLUETOOTH ||
+                        (controller.mode == MODE_FIXED_CLOCK && controller.alternate_peer);
+        controller.connect_enabled = outgoing;
+        controller.connect_delay = outgoing ? 0 : 200;
+        controller.wireless_selected = !outgoing;
+        controller.incoming_link = !outgoing;
+        controller.mode_request = outgoing ? OUTGOING_CONNECTION : INCOMING_CONNECTION;
+    }
+    controller.flags &= ~PEER_LINKED;
+    host_start();
+    if (pair) {
+        controller.wireless_selected = 1;
+        controller.mode_request = INCOMING_CONNECTION;
+    }
+    controller.link_pending = 1;
+    controller.reconnect_time = 0;
+    controller.indicator_period = pair ? PAIR_INTERVAL : CONNECT_INTERVAL;
+    controller.service_requested = 1;
+    controller.pending_mode = RECONNECT_MODE;
+    controller.report_interval = 1;
+    post(BT_CLASSIC);
+}
+
+static void flashplay_tick(void)
+{
+    task_delay(1);
+    profiles_save();
+    if (controller.peer_state) {
+        controller.flags |= PEER_LINKED;
+    } else {
+        controller.flags &= ~PEER_LINKED;
+        if (controller.peer_delay && !--controller.peer_delay)
+            controller.peer_state = 1;
+    }
+    if (controller.wired_requested) {
+        if (controller.input_power) {
+            mode_reset();
+        } else {
+            if (controller.peer_state) {
+                controller.peer_state = 0;
+                controller.control_ready = 0;
+                /* The stock encoder receives the address of this local. The
+                 * wire field depends on the task stack, even for a valid handle. */
+                uint16_t handle = controller.le_handle;
+                hci_command(&hci_commands[DISCONNECT], (uintptr_t)&handle, 0x13);
+            }
+            controller.wake_delay = 0xff00;
+            queue_power_off();
+        }
+    }
+    if (controller.pending_mode == RECONNECT_MODE)
+        post(BT_FLASHPLAY);
+}
+
+static void disconnect(void)
+{
+    if (controller.disconnect_pending) {
+        controller.disconnect_pending = 0;
+        controller.hid_ready = 0;
+        controller.wireless_ready = 0;
+        bluetooth_disconnect();
+    }
+}
+
+static void power_off_tick(void)
+{
+    controller.flags &= ~PEER_LINKED;
+    controller.pending_mode = WAKE_MODE;
+    profiles_save();
+    disconnect();
+    controller.wake_delay++;
+    task_delay(1);
+    if (board_home_released()) {
+        if (controller.flags & WAKE_CHANGED) {
+            controller.flags &= ~WAKE_CHANGED;
+            mode_reset();
+        }
+        if (controller.flags & CABLE_PRESENT)
+            mode_reset();
+        if (controller.wake_delay < 81) {
+            queue_power_off();
+            return;
+        }
+    } else if (controller.wake_delay < 1000) {
+        queue_power_off();
+        return;
+    }
+    shutdown_signal();
+    task_delay(1);
+    shutdown_power_off();
+}
+
+static void delayed_connect(void)
+{
+    if (controller.wireless_ready) {
+        controller.connect_delay = 0;
+        return;
+    }
+    if (!controller.connect_delay || --controller.connect_delay)
+        return;
+    controller.wireless_selected = 0;
+    controller.incoming_link = 0;
+    hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
+    controller.mode_request = OUTGOING_CONNECTION;
+    if (!(controller.mode_flags & CONNECT_REQUEST)) {
+        controller.flags &= ~SWITCH_PAGE;
+    } else if (controller.mode == MODE_SWITCH) {
+        controller.flags |= SWITCH_PAGE | PEER_CONNECTING;
+        uint8_t peer[6];
+        bt_reverse(controller.peer_address, peer, sizeof peer);
+        radio_random_page(peer, 1400);
+        controller.retry_ticks = 200;
+        controller.retry_phase = RETRY_PAGE;
+        return;
+    } else {
+        controller.mode_flags &= ~CONNECT_REQUEST;
+    }
+    bluetooth_connect();
+}
+
+static void report_delay(void)
+{
+    unsigned interval = controller.report_interval;
+    int delay = interval >= 4 ? 5 : interval == 3 ? 4 : interval == 2 ? 3 : 1;
+    task_delay(delay);
+    if (delay == 1) {
+        if (controller.acl_timeout)
+            controller.acl_timeout = (int32_t)((uint32_t)controller.acl_timeout - 1);
+        if (controller.mode == MODE_SWITCH && !(++controller.switch_divider & 1))
+            task_delay(1);
+    } else {
+        controller.acl_timeout =
+            controller.acl_timeout >= delay ? controller.acl_timeout - delay : 0;
+    }
+    if (controller.wireless_ready && controller.usb_suspended &&
+        (controller.mode == MODE_BLUETOOTH || controller.mode == MODE_FIXED_CLOCK))
+        task_delay(2);
+}
+
+static void check_cable(void)
+{
+    if (controller.charge_active)
+        controller.flags |= CABLE_PRESENT;
+    else
+        controller.flags &= ~USB_HOST;
+    if ((controller.flags & (USB_HOST | PEER_LINKED)) != (USB_HOST | PEER_LINKED))
+        return;
+    if (controller.mode == MODE_SWITCH && controller.usb_phase < 3)
+        return;
+    bluetooth_disconnect();
+    controller.wireless_ready = 0;
+    controller.hid_ready = 0;
+    controller.disconnect_pending = 0;
+    controller.service_time = 0;
+    controller.wired_requested = 0;
+    controller.report_flags &= ~SWITCH_DETACH;
+    controller.pending_mode = IDLE_MODE;
+    post(BT_CABLE);
+}
+
+static void hid_connected(void)
+{
+    controller.disconnect_pending = 1;
+    controller.service_time = 0;
+    controller.switch_usb = 0;
+    if (controller.wake_variant == WAKE_ALTERNATE) {
+        controller.wake_variant = WAKE_STANDARD;
+        controller.flags |= WAKE_CHANGED;
+        controller.flags &= ~ALTERNATE_WAKE;
+        records_save_wake();
+    }
+    switch (controller.mode) {
+        case MODE_SWITCH:
+            controller.switch_mode = SWITCH_SIMPLE;
+            controller.switch_startup = 100;
+            break;
+        case MODE_FIXED_CLOCK:
+            controller.flags |= PEER_LINKED;
+            controller.profile_mask = 1;
+            break;
+        case MODE_BLUETOOTH:
+            controller.flags |= PEER_LINKED;
+            controller.profile_mask = 3;
+            break;
+    }
+    if (controller.mode_request != OUTGOING_CONNECTION)
+        controller.report_delay = 0;
+    else if (!controller.report_pending)
+        controller.report_delay = 100;
+}
+
+static void update_hid(void)
+{
+    if (!controller.hid_ready) {
+        if (controller.disconnect_pending & 1) {
+            controller.mode_request = OUTGOING_CONNECTION;
+            controller.motors[0] = 0;
+            controller.motors[1] = 0;
+            controller.disconnect_pending = 0;
+        }
+    } else if (!(controller.disconnect_pending & 1)) {
+        hid_connected();
+    } else if (controller.report_delay && !--controller.report_delay &&
+               !controller.report_pending) {
+        hci_command(&hci_commands[SNIFF_MODE], controller.connection_handle, 12, 6, 2, 0);
+    }
+}
+
+static void send_xbox(void)
+{
+    typedef struct {
+        HidInputHeader header;
+        XboxReport input;
+    } Packet;
+    Packet *packet = malloc(50);
+    hid_input_header(sizeof packet->input, &packet->header);
+    packet->input = controller.report_current.xbox;
+    hci_send_acl((const uint8_t *)packet + 1, packet->header.acl_size[0] + 4);
+    controller.acl_sent++;
+    free(packet);
+    controller.acl_timeout = 30;
+}
+
+static void send_switch(void)
+{
+    if (controller.switch_mode == SWITCH_EXTENDED) {
+        controller.flags &= ~SWITCH_PAGE;
+        return;
+    }
+    if (controller.switch_mode != SWITCH_SIMPLE) {
+        controller.flags &= ~SWITCH_PAGE;
+        switch_send_standard();
+        controller.acl_timeout = 30;
+        return;
+    }
+    typedef struct {
+        HidInputHeader header;
+        SimpleReport input;
+    } Packet;
+    Packet *packet = malloc(100);
+    controller.hid_length = sizeof packet->input;
+    hid_input_header(sizeof packet->input, &packet->header);
+    packet->input = controller.report_simple.simple;
+    packet->input.id = SWITCH_SIMPLE;
+    const uint8_t *data = (const uint8_t *)packet + 1;
+    unsigned length = packet->header.acl_size[0] + 4;
+    if (controller.switch_usb) {
+        usb_send_report(data, length);
+    } else {
+        hci_send_acl(data, length);
+        controller.acl_sent++;
+    }
+    free(packet);
+    controller.acl_timeout = 30;
+    if (controller.switch_startup && !--controller.switch_startup) {
+        controller.profile_mask = 1;
+        controller.flags |= PEER_LINKED;
+        controller.flags &= ~SWITCH_PAGE;
+    }
+}
+
+static void send_report(void)
+{
+    if (controller.acl_sent > controller.acl_completed + 2) {
+        if (++controller.outstanding >= 6)
+            controller.outstanding = 6;
+        if (controller.acl_timeout <= 0)
+            controller.acl_completed = controller.acl_sent = 0;
+        return;
+    }
+    if (!controller.acl_completed && controller.acl_sent)
+        task_delay(controller.acl_sent == 1 ? 5 : 10);
+    if (controller.mode == MODE_BLUETOOTH)
+        send_xbox();
+    else if (controller.mode == MODE_SWITCH)
+        send_switch();
+}
+
+static void classic_tick(void)
+{
+    delayed_connect();
+    report_delay();
+    check_cable();
+    if (controller.wireless_ready) {
+        update_hid();
+        profiles_save();
+        if (controller.hid_ready)
+            send_report();
+    }
+    if (controller.wired_requested) {
+        disconnect();
+        if (controller.input_power) {
+            mode_reset();
+        } else {
+            controller.wake_delay = 0;
+            queue_power_off();
+        }
+    }
+    if (controller.pending_mode == RECONNECT_MODE)
+        post(BT_CLASSIC);
+}
+
+void bluetooth_task(void)
+{
+    Message message;
+    for (;;) {
+        if (task_wait(&message) != MESSAGE_RECEIVED)
+            continue;
+        switch (message.type) {
+            case BT_START:
+                start();
+                break;
+            case BT_CABLE:
+                cable_tick();
+                break;
+            case BT_MODE_CHANGE:
+                controller.pending_mode = BT_MODE_CHANGE;
+                break;
+            case BT_PAIR:
+                open_link(true);
+                break;
+            case BT_CONNECT:
+                open_link(false);
+                break;
+            case BT_CLASSIC:
+                classic_tick();
+                break;
+            case BT_POWER_OFF:
+                power_off_tick();
+                break;
+            case BT_FLASHPLAY:
+                flashplay_tick();
+                break;
+        }
+    }
+}

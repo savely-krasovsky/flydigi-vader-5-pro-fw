@@ -35,6 +35,19 @@ _Static_assert(sizeof(SettingsRecord) == 24 && offsetof(SettingsRecord, wake) ==
 
 uint8_t startup_slot = 0xff;
 
+void records_save_wake(void)
+{
+    /* The writer populates only the five fields used at startup. The
+     * remaining record bytes retain their previous stack contents. */
+    SettingsRecord settings;
+    settings.signature = 0x55;
+    settings.option = controller.startup_option;
+    settings.slot = startup_slot;
+    settings.rumble = controller.rumble.profile;
+    settings.wake = controller.wake_variant;
+    records_write(RECORD_SETTINGS, &settings, sizeof settings);
+}
+
 void records_load_settings(void)
 {
     SettingsRecord settings;
