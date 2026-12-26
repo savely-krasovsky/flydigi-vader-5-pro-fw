@@ -36,6 +36,21 @@ typedef struct {
 _Static_assert(sizeof(LmpRequest) == 24 && offsetof(LmpRequest, pin.data) == 8,
                "Link control request");
 
+struct PairingState {
+    uint8_t local_capability, local_oob, local_authentication, local_key_size;
+    uint8_t local_key[48], local_random[16], local_commitment[16], shared_key[24];
+    uint8_t remote_capability, remote_oob, remote_authentication, remote_key_size;
+    uint8_t remote_key[48], remote_random[16], remote_commitment[16];
+    uint8_t major_type, minor_type, length, state, protocol, passkey_bit;
+    uint8_t local_confirm, remote_confirm;
+    uint32_t passkey;
+    void *workspace;
+};
+
+_Static_assert(sizeof(struct PairingState) == 208 &&
+                   offsetof(struct PairingState, workspace) == 204,
+               "Pairing workspace");
+
 struct LmpConnection {
     uint8_t transaction, error, capability, sniff_timer;
     uint8_t detaching, early_remove, audio_open, rx_full;

@@ -187,9 +187,9 @@ void lmp_send_acl(const uint8_t *packet, unsigned size)
     radio_enqueue(connection->link, tx);
 }
 
-static const char feature_fields[] = "1C008";
-static const char version_fields[] = "1122";
-static const char extended_fields[] = "b04C008";
+const char feature_fields[] = "1C008";
+const char version_fields[] = "1122";
+const char extended_fields[] = "b04C008";
 
 void lmp_process(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request)
 {
@@ -225,7 +225,7 @@ void lmp_read_version(unsigned handle)
 }
 
 static const char remove_sco_fields[] = "b03";
-static const char remove_esco_fields[] = "b04";
+const char remove_esco_fields[] = "b04";
 
 int classic_disconnect(unsigned handle, uint8_t reason)
 {

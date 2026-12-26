@@ -23,6 +23,7 @@ import diff_link_control
 import diff_lmp_cipher
 import diff_lmp_event
 import diff_lmp_master
+import diff_lmp_receive
 import diff_lmp_release
 import diff_lmp_role
 import diff_lmp_voice
@@ -138,6 +139,10 @@ def run(elf, application, *, sdk=False):
                     diff_lmp_event.compare, diff_lmp_event.compare_voice, diff_lmp_event.compare_switch,
                     diff_lmp_cipher.compare,
                     diff_lmp_master.compare, diff_lmp_master.compare_switch,
+                    diff_lmp_receive.compare, diff_lmp_receive.compare_extended,
+                    diff_lmp_receive.compare_vendor, diff_lmp_receive.compare_name,
+                    diff_lmp_receive.compare_roles, diff_lmp_receive.compare_replies,
+                    diff_lmp_receive.compare_outgoing,
                     diff_lmp_voice.compare, diff_lmp_voice.compare_parameters,
                     diff_acl_receive.compare, diff_acl_receive.compare_queue,
                     diff_inquiry.compare, diff_discovery.compare, diff_discovery.compare_reset,
