@@ -4,7 +4,9 @@
 #include "bluetooth/lmp.h"
 
 typedef struct SniffConnection {
-    uint8_t state, negotiations, wake_offset, timer, timing;
+    uint8_t state, negotiations;
+    int8_t wake_offset;
+    uint8_t timer, timing;
     uint16_t offset, interval, attempts, timeout;
     uint16_t maximum_latency, minimum_remote_timeout, minimum_local_timeout;
     uint32_t remote_timeout, local_timeout, wake_instant;

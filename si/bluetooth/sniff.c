@@ -1,4 +1,5 @@
 #include "bluetooth/sniff.h"
+#include "bluetooth/sniff_schedule.h"
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/sniff_window.h"
 #include "bluetooth/classic_clock.h"
@@ -12,21 +13,14 @@
 
 enum {
     ALLOW_SNIFF = 4,
-    MODE_SNIFF = 2,
     MODE_CHANGE = 20,
     COMMAND_DISALLOWED = 12,
     DETACHED = 4,
     SNIFF_REQUEST = 23,
-    UNSNIFF_REQUEST = 24,
-    SNIFF_ACTIVE = 1,
-    LOCAL_REQUEST = 4,
-    TRANSITION = 0x18,
-    EXIT_PENDING = 0x80,
 };
 
 static const char mode_fields[] = "1212";
 static const char sniff_fields[] = "112222";
-static uint8_t active_sniff_links;
 LmpConnection *sniff_links[BR_EDR_LINKS];
 
 void mode_change(uint8_t mode, uint16_t handle, unsigned interval)
