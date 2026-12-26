@@ -1,4 +1,4 @@
-"""Plan the partial link from section sizes alone, then verify whole ranges."""
+"""Plan a two-pass link from section metadata, then verify whole ranges."""
 
 import argparse
 import hashlib
@@ -160,9 +160,9 @@ def plan(objects, output, sdk=False):
                         and symbol["st_size"] == section["sh_size"]):
                     add(name, section["sh_size"], f'"{obj}"({section.name})')
 
-    # A body too large for its original slot stays with the unplaced code.
-    # Its callers still resolve to the actual definition in this one ELF.
-    lines = ["INCLUDE reconstruction/imports.ld", "INCLUDE reconstruction/reset.ld",
+    # First measure the fixed sections together, including LTO and runtime.
+    interface = "rom" if sdk else "imports"
+    lines = [f"INCLUDE reconstruction/{interface}.ld", "INCLUDE reconstruction/reset.ld",
              "ENTRY(si_reset)", "SECTIONS", "{", "  INCLUDE reconstruction/ram.ld"]
     # The TWS synchronous call registry is empty on this board.
     lines.append("  .tws_calls 0x1e2972c : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }")
@@ -177,16 +177,19 @@ def plan(objects, output, sdk=False):
         if address is not None:
             load = f"__ram_load + {address:#x}" if address < FLASH else f"{address:#x}"
             lines.append(f"  {item.section} {address:#x} : AT({load}) {{ {selector} }}")
-    # Reserve space in the zeroed gap below the offline interrupt stack.
-    # No part of this section qualifies for an exact match. As more of the
-    # application is linked, a collision must fail at link time.
-    lines.extend(["  . = 0x5000;", "  INCLUDE reconstruction/ramcode.ld",
+    # Collect the other inputs in scratch sections in the probe only.
+    lines.extend(["  /* Measure remaining inputs */", "  . = 0x5000;", "  INCLUDE reconstruction/ramcode.ld",
                   '  ASSERT(. <= 0x6000, "Unplaced RAM helpers overlap stack reservation")',
                   "  .unplaced 0x1e40000 : AT(0x1e40000) { *(.text .text.* .uECC_code) }",
                   "  .constants : { *(.rodata .rodata.* .uECC_const) }",
                   "  . = 0x18000;", "  .variables : { *(.data .data.*) }",
                   "  .zero (NOLOAD) : { *(.bss .bss.* COMMON) }", "}"])
     output.write_text("\n".join(lines) + "\n")
+
+
+def finish_plan(probe, output, sdk=False):
+    import place
+    place.plan(probe, output, {item.section: item for item in ranges(sdk)}, FLASH, DATA)
 
 
 def provider(item, functions, linked_section):
@@ -276,7 +279,7 @@ def check(linked, reference, report, verbose, sdk=False):
     exact = totals["code"] + totals["data"]
     summary = dict(application_bytes=size, exact_bytes=exact, counts=totals, ranges=results)
     report.write_text(json.dumps(summary, indent=2) + "\n")
-    print(f"SI partial link: {totals['exact']} exact ranges, {exact}/{size} ({exact / size:.2%})")
+    print(f"SI layout link: {totals['exact']} exact ranges, {exact}/{size} ({exact / size:.2%})")
     print(f"Exact code: {totals['code']} bytes ({totals['code'] / size:.2%} of application), "
           f"exact data: {totals['data']} bytes ({totals['data'] / size:.2%})")
     print(f"Toolchain runtime subset: {totals['runtime_code']} code bytes")
@@ -296,6 +299,11 @@ if __name__ == "__main__":
     generate.add_argument("output", type=Path)
     generate.add_argument("objects", type=Path, nargs="+")
     generate.set_defaults(run=plan)
+    finish = sub.add_parser("place")
+    finish.add_argument("--sdk", action="store_true")
+    finish.add_argument("probe", type=Path)
+    finish.add_argument("output", type=Path)
+    finish.set_defaults(run=finish_plan)
     verify = sub.add_parser("check")
     verify.add_argument("--sdk", action="store_true")
     verify.add_argument("linked", type=Path)
