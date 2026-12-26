@@ -105,6 +105,7 @@ def run(elf, application, *, sdk=False):
                     diff_classic_clock.compare_irq, diff_classic_clock.compare_supervision,
                     diff_classic_sleep.compare, diff_classic_start.compare, diff_controller_task.compare,
                     diff_discovery.compare, diff_discovery.compare_reset,
+                    diff_discovery.compare_scan, diff_discovery.compare_scan_pause,
                     diff_exchange.compare, diff_exchange.compare_receive, diff_exchange.compare_coexistence,
                     diff_le.compare_radio, diff_le.compare_queue,
                     diff_le.compare_tx, diff_le.compare_tx_dma, diff_le.compare_link,

@@ -65,6 +65,10 @@ typedef struct {
 
 _Static_assert(sizeof(PageRequest) == 16 && offsetof(PageRequest, timer) == 12, "Page request");
 
+extern const uint8_t general_inquiry_address[6];
+extern const uint8_t general_inquiry_parity[5];
+void discovery_alarm(unsigned delay);
+void discovery_cancel_alarm(void);
 extern PageRequest page_request;
 void radio_release_address(uint8_t address);
 void radio_stop_page(bool release_address);
