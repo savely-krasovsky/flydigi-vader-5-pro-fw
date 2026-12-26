@@ -305,7 +305,7 @@ static int sd_attributes(StorageFile *file, FileAttributes *attributes)
     return 0;
 }
 
-const FileSystem file_systems[FILE_SYSTEMS] = {{
+const FileSystem sdfile_ops = {
     .name = sdfile_name,
     .mount = sd_mount,
     .open = sd_open,
@@ -317,4 +317,4 @@ const FileSystem file_systems[FILE_SYSTEMS] = {{
     .get_name = sd_get_name,
     .close = sd_close,
     .attributes = sd_attributes,
-}};
+};

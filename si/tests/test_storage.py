@@ -42,6 +42,20 @@ class StorageTests(unittest.TestCase):
             cursor += 24
         self.assertEqual(cursor, symbols["stores_end"])
 
+    def test_file_system_registry(self):
+        symbols = self.si.symbols
+        operations = (
+            "sdfile_name", "sd_mount", None, None, None, None,
+            "sd_open", "sd_read", "sd_write", "sd_seek", "sd_length", "sd_tell",
+            None, "sd_get_name", None, "sd_close", None, None, None, None,
+            None, None, "sd_attributes", None, None,
+        )
+        start = symbols["file_systems"]
+        self.assertEqual(start, symbols["sdfile_ops"])
+        self.assertEqual(symbols["file_systems_end"] - start, 4 * len(operations))
+        self.assertEqual(self.si.read(start, "25I"),
+                         tuple(symbols[name] if name else 0 for name in operations))
+
     def test_acceptance_recheck(self):
         self.si.response = 4
         self.si.script_accept("address", [2, 2])

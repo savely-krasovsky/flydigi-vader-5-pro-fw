@@ -50,6 +50,7 @@ SECTIONS
         */link/*.o(.text .text.*)
         */profile/*.o(.text .text.*)
         */storage/*.o(.text .text.*)
+        *.lto.o(.text.file_*)
         */switch/*.o(.text .text.*)
         */usb/*.o(.text .text.*)
         *.lto.o(.text.dongle_*)
@@ -61,6 +62,7 @@ SECTIONS
         */bluetooth/gatt.o(.text .text.*)
         */bluetooth/sdp.o(.text .text.*)
         INCLUDE reconstruction/stores.ld
+        INCLUDE reconstruction/file_systems.ld
         INCLUDE reconstruction/spi.ld
         *(.rodata.clock_clients)
         *(.rodata .rodata.*)

@@ -212,6 +212,8 @@ def plan(objects, output, sdk=False):
         selector = STRING_POOLS.get(item.section, item.selector)
         if item.section in RAM_GROUPS:
             selector = f"*(.ram_code.{RAM_GROUPS[item.section]})"
+        elif item.section == ".rodata.file_systems":
+            selector = "INCLUDE reconstruction/file_systems.ld"
         elif item.section == ".rodata.stores":
             selector = "INCLUDE reconstruction/stores.ld"
         elif item.section == ".rodata.power_intervals":

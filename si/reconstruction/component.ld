@@ -18,6 +18,7 @@ SECTIONS
     .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }
     .rodata : {
         INCLUDE reconstruction/stores.ld
+        INCLUDE reconstruction/file_systems.ld
         INCLUDE reconstruction/spi.ld
         *(.rodata.clock_clients)
         *(.rodata .rodata.* .crypto_const .classic_lmp_auth_const .classic_lmp_const .uECC_const)
