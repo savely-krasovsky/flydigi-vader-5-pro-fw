@@ -345,6 +345,8 @@ def compare_page(elf, app):
             require(pair.factory.read(STATE+98, "B") == (0,), "LT_ADDR released")
             require(event(pair) == bytes.fromhex("03 0b fd 0000") + PEER + b"\x01\0",
                     "Cancel active page")
+            pair.call("radio_cancel_page", 0x1E23D80)
+            require(not event(pair), "No duplicate page cancellation")
             pair.call("classic_reset", 0x1E20624, budget=50000)
             for cpu in pair.both:
                 cpu.reads.clear()

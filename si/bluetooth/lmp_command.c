@@ -1,0 +1,137 @@
+#include "bluetooth/lmp.h"
+#include "bluetooth/acl_receive.h"
+#include "bluetooth/discovery.h"
+#include "bluetooth/inquiry_event.h"
+#include "bluetooth/lmp_name.h"
+#include "bluetooth/lmp_opcode.h"
+#include "bluetooth/lmp_release.h"
+#include "bluetooth/lmp_scan.h"
+#include "bluetooth/sniff.h"
+#include "reconstruction/catalog.h"
+#include "system/interrupt.h"
+#include "system/message.h"
+#include "system/task_timer.h"
+#include <string.h>
+
+enum {
+    PAGE_SETUP_MS = 20,
+    INQUIRY_UNIT_MS = 1280,
+    REMOTE_USER_TERMINATED = 0x13,
+};
+
+LmpConnection *lmp_by_address(const uint8_t *address)
+{
+    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c) {
+        if (c->handle && c->link && (!address || !memcmp(c->link->address, address, 6)))
+            return c;
+    }
+    return NULL;
+}
+
+void lmp_cancel_page(void)
+{
+    if (page_request.timer) {
+        timer_cancel(page_request.timer);
+        page_request.timer = 0;
+        lmp_page_complete(page_request.address, PAGE_ABORTED);
+    }
+    page_request.name_request = 0;
+    radio_cancel_page();
+}
+
+void lmp_page(bool name_request, const uint8_t *address, uint8_t repetition, uint32_t offset)
+{
+    if (page_request.timer)
+        lmp_cancel_page();
+    interrupt_lock();
+    memcpy(page_request.address, address, sizeof page_request.address);
+    page_request.name_request = name_request;
+    page_request.repetition = repetition;
+    page_request.clock_offset = offset;
+    interrupt_unlock();
+    page_request.timer = timer_once(&page_request, begin_page, PAGE_SETUP_MS);
+}
+
+void lmp_remote_name(const uint8_t *address, uint8_t repetition)
+{
+    LmpConnection *connection = lmp_by_address(address);
+    if (connection)
+        lmp_request_name(connection);
+    else
+        lmp_page(true, address, repetition, 0);
+}
+
+void lmp_command(const uint32_t *arguments)
+{
+    uint8_t address[6];
+    switch (arguments[0]) {
+        case 0x0c1a:
+            lmp_scan_enable(arguments[1]);
+            break;
+        case 0x0cfd:
+            lmp_cancel_page();
+            break;
+        case 0x0cfe: {
+            memcpy(address, arguments + 1, sizeof address);
+            LmpConnection *connection = lmp_by_address(address);
+            if (connection)
+                lmp_detach(connection, REMOTE_USER_TERMINATED);
+            break;
+        }
+        case 0x0419:
+            memcpy(address, arguments + 1, sizeof address);
+            lmp_remote_name(address, arguments[3]);
+            break;
+        case 0x0405: {
+            uint32_t offset = arguments[4];
+            lmp_page(false, (const uint8_t *)(arguments + 1), arguments[5], offset);
+            break;
+        }
+        case 0x0402:
+            lmp_inquiry_complete();
+            break;
+        case 0x0401:
+            radio_start_inquiry((const uint8_t *)(arguments + 1), arguments[2] * INQUIRY_UNIT_MS,
+                                arguments[3]);
+            break;
+    }
+}
+
+_Static_assert(_Alignof(LmpRequest) <= _Alignof(uint32_t) &&
+                   sizeof(LmpRequest) <= (MESSAGE_ARGUMENTS - 1) * sizeof(uint32_t),
+               "Controller link request after the connection word");
+
+void lmp_connection_command(const uint32_t *arguments)
+{
+    LmpConnection *connection = (LmpConnection *)arguments[0];
+    /* Only the active member follows the opcode. The role handler borrows
+     * the same request from the mailbox while processing this command. */
+    const LmpRequest *request = (const LmpRequest *)(arguments + 1);
+    switch (request->opcode) {
+        case 0x080b:
+            if (connection->role != request->option)
+                connection->switch_role = 1;
+            break;
+        case 0x0c35:
+            if (connection->pending_acl.next != &connection->pending_acl)
+                lmp_resume_acl(connection);
+            break;
+        case 0x0cfc:
+            if (connection)
+                lmp_request(connection, catalog.literals.ll_vendor_fields, LMP_ESCAPE_VENDOR, 103,
+                            (uint8_t)request->option);
+            break;
+        case 0x0804:
+            sniff_exit(connection);
+            break;
+        case 0x0803:
+            sniff_request(connection, (uint16_t)request->sniff.maximum,
+                          (uint16_t)request->sniff.attempts, (uint16_t)request->sniff.timeout);
+            break;
+        case 0x0406:
+            lmp_detach(connection, request->option);
+            break;
+    }
+    lmp_process(connection, NULL, request);
+    lmp_release_connections();
+}

@@ -78,12 +78,17 @@ _Static_assert(sizeof(struct InquiryScan) == 304 && offsetof(struct InquiryScan,
                    offsetof(struct InquiryScan, frame) == 300,
                "Inquiry scan");
 
+enum { PAGE_ABORTED = -22, PAGE_EXPIRED = -35 };
+
 typedef struct {
     uint8_t address[6], name_request, repetition;
     uint32_t clock_offset, timer;
 } PageRequest;
 
-_Static_assert(sizeof(PageRequest) == 16 && offsetof(PageRequest, timer) == 12, "Page request");
+_Static_assert(sizeof(PageRequest) == 16 && offsetof(PageRequest, name_request) == 6 &&
+                   offsetof(PageRequest, repetition) == 7 &&
+                   offsetof(PageRequest, clock_offset) == 8 && offsetof(PageRequest, timer) == 12,
+               "Page request");
 
 extern const uint8_t general_inquiry_address[6];
 extern const uint8_t general_inquiry_parity[5];
@@ -103,6 +108,7 @@ void discovery_cancel_alarm(void);
 extern PageRequest page_request;
 void radio_release_address(uint8_t address);
 void radio_stop_page(bool release_address);
+void radio_cancel_page(void);
 /* Link manager requests and internal radio transitions have separate
  * entry points. Both paths release the same scan resources. */
 void radio_cancel_page_scan(void);
