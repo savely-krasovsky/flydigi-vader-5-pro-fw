@@ -18,6 +18,7 @@ SECTIONS
     .data.high_ticks 0x296c : { *(.data.high_ticks) }
     .data.timer_queues 0x2970 : { *(.data.timer_queues) }
     .data.activities 0x2988 : { *(.data.activities) }
+    .data.sniff_window 0x2990 : { *(.data.sniff_window) }
     .data.board 0x299c : { *(.data.board) }
     .data.patterns 0x2db9 : { *(.data.patterns) }
     .data.radio_config 0x493c : { *(.data.radio_config) }
