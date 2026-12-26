@@ -3,6 +3,7 @@
 
 #include "base/wire.h"
 #include "bluetooth/activity.h"
+#include "bluetooth/channels.h"
 #include "bluetooth/transport.h"
 #include "bluetooth/packet_pool.h"
 #include "driver/adc.h"
@@ -58,7 +59,7 @@ typedef struct {
     volatile uint8_t vm_busy;
     uint8_t before_handle[7];
     uint8_t connection_handle;
-    uint8_t before_mode[3];
+    uint8_t signal_id, control_state, interrupt_state;
     uint8_t mode;
     uint8_t before_request[4];
     uint8_t mode_request;
@@ -77,7 +78,9 @@ typedef struct {
     uint16_t off_samples, keep_samples, input_samples, full_samples;
     uint16_t app_sequence;
     uint16_t timer_id;
-    uint8_t before_link[50];
+    uint8_t before_channels[2];
+    Channels channels;
+    uint8_t before_link[34];
     uint8_t link_state;
     uint8_t before_usb[11];
     volatile uint32_t usb_idle;
@@ -123,7 +126,10 @@ typedef struct {
     PacketPool *le_rx, *le_tx;
     uint8_t before_disconnect[12];
     uint8_t disconnect_pending;
-    uint8_t before_wired[55];
+    uint8_t before_hid[3];
+    uint8_t hid_ready;
+    uint32_t acl_completed, acl_sent;
+    uint8_t before_wired[40];
     uint8_t wired_requested;
     uint8_t before_pending[3];
     uint32_t pending_mode;
@@ -348,6 +354,11 @@ _Static_assert(offsetof(Controller, link_key) == 772 && offsetof(Controller, pee
 _Static_assert(offsetof(Controller, stick_index) == 16 && offsetof(Controller, stick_bytes) == 17 &&
                    offsetof(Controller, axis_history) == 1152,
                "local stick filter");
+_Static_assert(offsetof(Controller, signal_id) == 89 && offsetof(Controller, channels) == 176 &&
+                   offsetof(Controller, hid_ready) == 444 &&
+                   offsetof(Controller, acl_completed) == 448 &&
+                   offsetof(Controller, acl_sent) == 452,
+               "host channel state");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,
