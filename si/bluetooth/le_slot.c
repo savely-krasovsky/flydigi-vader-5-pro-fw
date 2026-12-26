@@ -1,5 +1,6 @@
 #include "bluetooth/le_slot.h"
 #include "bluetooth/le_link.h"
+#include "bluetooth/le_service.h"
 #include "bluetooth/le_queue.h"
 #include "bluetooth/le_timing.h"
 #include "bluetooth/radio_config.h"

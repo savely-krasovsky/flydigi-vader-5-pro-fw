@@ -35,8 +35,9 @@ HEADERS := $(sort $(wildcard $(addsuffix /*.h,$(DIRS))))
 OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(SDK_REPLACED),$(SOURCES))) $(OUT)/system/switch.o
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
-MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_watchdog \
-           bluetooth/le_window bluetooth/lmp_encryption_timer bluetooth/lmp_name \
+MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc bluetooth/le_disconnect \
+           bluetooth/le_meta bluetooth/le_release bluetooth/le_watchdog bluetooth/le_window \
+           bluetooth/lmp_encryption_timer bluetooth/lmp_name \
            bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/scan_retry bluetooth/scan_stop \
            bluetooth/slots bluetooth/tws_call bluetooth/tws_keys bluetooth/tws_sbc \
            driver/wake_source lighting/animation profile/mapping storage/update_events \
