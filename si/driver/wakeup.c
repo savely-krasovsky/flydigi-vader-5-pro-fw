@@ -10,13 +10,6 @@
 
 uint8_t wake_mask = 0xff;
 
-void wake_disable_charger(void)
-{
-    wake_clear(7);
-    p33_and(P3_WKUP_EN, 0x7f);
-    wake_mask &= 0x7f;
-}
-
 enum { WAKE_BLUETOOTH = 2, AUX_PIN0 = 63, AUX_PIN1 = 64 };
 
 static WakePin board_pins[] = {

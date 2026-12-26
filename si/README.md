@@ -665,6 +665,19 @@ Swapping the two charger callback addresses confirms that the wake logic tests t
 presence and calls the fixed handler for each event. An input wake starts
 the input timer even if the stored pointer names the full-charge handler.
 
+[Charger startup](driver/charger_start.c) applies the eFuse trim and
+checks the supply over 20 nominal 1 ms intervals. Six positive samples are
+enough. Timer 0 reads its clock for every interval. The
+[startup tests](tests/diff_charge.py) change that clock halfway through
+the sample window and check the ROM lookup order.
+
+[The timer callbacks](driver/charger_detect.c) distinguish a stable
+supply, no input and an input below the battery threshold. The latter
+keeps the online flag set but reports no input power to Main. The
+wake handlers see the full timer handle during cancellation. The timer
+service receives the low 16 bits and the callback clears the handle
+only when the service returns.
+
 [Task stacks](system/stack.c) reserve virtual space in a 480-page arena.
 Only the top page is initially backed. A switch retains the live frames
 and transfers the unused pages below the outgoing stack pointer. Tests
