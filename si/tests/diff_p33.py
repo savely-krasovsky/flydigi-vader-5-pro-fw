@@ -47,6 +47,18 @@ def compare(elf, app):
                 pair.call("p33_update", 0x170, addr, shift, width, 0xB3)
         pair.call("p33_reset", 0x198)
         pair.call("power_reset", 0x1E0AE3A)
+    for level in range(256):
+        pair.call("standby_voltage", 0xBCE, level)
+        require(pair.factory.p33.regs[0x75] == (0x17 | ((level & 7) << 5)), "WLDO06 level")
+    for enabled in (1, 0):
+        pair.call("standby_override", 0xBDC, enabled)
+    for scale, usec in itertools.product((0, 1, 4, 11, 255), (0, 1, 10, 1000)):
+        for cpu in pair.both:
+            cpu.write(POWER+57, "B", scale)
+        before = [device.cpu.steps for device in pair.both]
+        pair.call("standby_delay", 0x1D4, usec, budget=scale*usec*4 + 30)
+        steps = [device.cpu.steps - start for device, start in zip(pair.both, before)]
+        require(steps[0] == steps[1], f"Delay loop {scale} x {usec}")
     return pair.results()
 
 

@@ -1,18 +1,10 @@
 #include "driver/standby.h"
 #include "driver/br23.h"
+#include "driver/delay.h"
 #include "driver/p33.h"
 #include "driver/power.h"
 #include "driver/sfc.h"
 #include "reconstruction/ram.h"
-
-/* The oscillator calibration supplies the loop count per microsecond.
- * Keep this timed delay independent of the suspended system timer. */
-void standby_delay(unsigned usec)
-{
-    unsigned cycles = power.delay_scale * usec;
-    while (cycles--)
-        __builtin_pi32v2_nop();
-}
 
 void standby_voltage(uint8_t level)
 {
@@ -21,7 +13,10 @@ void standby_voltage(uint8_t level)
 
 void standby_override(bool enable)
 {
-    p33_or(enable ? P3_IVS_SET : P3_IVS_CLR, 1u << 4);
+    if (enable)
+        p33_or(P3_IVS_SET, 1u << 4);
+    else
+        p33_or(P3_IVS_CLR, 1u << 4);
 }
 
 static void sfc_resume(void)
