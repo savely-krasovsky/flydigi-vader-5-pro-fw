@@ -27,7 +27,9 @@ typedef struct {
 } PowerClient;
 
 _Static_assert(sizeof(PowerOps) == 36 && offsetof(PowerOps, resume) == 16, "power operations");
-_Static_assert(sizeof(PowerClient) == 16 && offsetof(PowerClient, ops) == 12, "power client");
+_Static_assert(sizeof(PowerClient) == 16 && offsetof(PowerClient, link) == 0 &&
+                   offsetof(PowerClient, context) == 8 && offsetof(PowerClient, ops) == 12,
+               "power client");
 
 /* The two lists have separate roles. The scheduler registers in the
  * second list and may veto sleep even when the first list is idle. */
@@ -81,6 +83,7 @@ extern PowerState power;
 
 void power_start(void);
 void power_reset(void);
+ListHead *power_client_register(ListHead *head, void *context, const PowerOps *ops);
 void watchdog_command(uint8_t mask);
 void watchdog_feed(void);
 void watchdog_set(uint8_t value);

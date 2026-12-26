@@ -2,7 +2,6 @@
 #include "bluetooth/baseband.h"
 #include "driver/sleep_timer.h"
 #include "reconstruction/ram.h"
-#include "system/heap.h"
 #include "system/interrupt.h"
 
 void radio_rearm_sleep(void)
@@ -15,14 +14,7 @@ void radio_rearm_sleep(void)
 ListHead *radio_power_register(void *context, const PowerOps *ops)
 {
     radio_rearm_sleep();
-    PowerClient *client = malloc(sizeof *client);
-    if (!client) {
-        power_reset();
-        return NULL;
-    }
-    client->context = context;
-    client->ops = ops;
-    return list_add_tail(&client->link, &power.clients);
+    return power_client_register(&power.clients, context, ops);
 }
 
 uint32_t radio_elapsed(uint32_t usec)

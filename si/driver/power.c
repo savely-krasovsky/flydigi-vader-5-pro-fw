@@ -8,6 +8,7 @@
 #include "driver/standby.h"
 #include "driver/wakeup.h"
 #include "reconstruction/ram.h"
+#include "system/heap.h"
 #include "system/interrupt.h"
 #include "system/tick.h"
 
@@ -26,6 +27,18 @@ void watchdog_feed(void)
 void watchdog_set(uint8_t value)
 {
     p33_write(P3_WDT_CON, value);
+}
+
+ListHead *power_client_register(ListHead *head, void *context, const PowerOps *ops)
+{
+    PowerClient *client = malloc(sizeof *client);
+    if (!client) {
+        power_reset();
+        return NULL;
+    }
+    client->ops = ops;
+    client->context = context;
+    return list_add_tail(&client->link, head);
 }
 
 uint32_t power_timeout(ListHead *head)
