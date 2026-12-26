@@ -46,7 +46,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    system/mutex.o system/task.o system/stack_frame.o \
                    system/message.o system/buffer.o \
                    usb/endpoint.o usb/control.o usb/events.o usb/power.o \
-                   usb/mass_setup.o usb/standard.o usb/request.o usb/descriptor.o usb/setup.o \
+                   usb/mass_setup.o usb/standard.o usb/request.o usb/descriptor.o \
+                   usb/report_select.o usb/setup.o \
                    bluetooth/voice_port.o bluetooth/baseband.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o bluetooth/radio_fcc.o \
                    bluetooth/activity.o bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
@@ -93,7 +94,7 @@ $(OUT)/feedback/request.o: OPT := -Os
 # Inline the fixed Switch sample and dual motor fields.
 $(OUT)/switch/motion.o $(OUT)/switch/rumble_packet.o: OPT := -Os
 # Specialize the HID interface descriptor selectors.
-$(OUT)/usb/reports.o: OPT := -Os
+$(OUT)/usb/report_select.o: OPT := -Os
 # Expand the constant switch and USB pad settings in the power-off hook.
 $(OUT)/driver/board_off.o: OPT := -Os
 # Inline both voice port setup sequences during Classic startup.
