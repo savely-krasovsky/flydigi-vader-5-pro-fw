@@ -73,3 +73,48 @@ def compare_writes(elf, app):
         pair.call(method, address, key, BUFFER, length//2, result=True, budget=500000)
         pair.call("vm_read", 0x1E0D5C4, key, BUFFER, 1024, result=True, budget=50000)
     return pair.results()
+
+
+def compare_bus(elf, app):
+    from board import CONTROLLER, MODE, packet
+    from bus import Bus
+    from machine import require
+
+    class StoredBus(Bus, Vm):
+        def __init__(self, **kwargs):
+            super().__init__(mock_records=False, **kwargs)
+            self.start_stacks()
+            self.start()
+
+    windows = (*VM_WINDOWS, (MODE, 4), (CONTROLLER, 260), (CONTROLLER + 280, 92),
+               (CONTROLLER + 376, 600))
+    pair = StoragePair(elf, app, windows, StoredBus)
+    for group in (1, 2):
+        for machine in pair.both:
+            machine.prepare()
+            machine.write(CONTROLLER + 500, "I", 0)
+        pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
+        for frame in (packet(0x23, b"\x28\x72\x82"), packet(0x23, b"\x28\x72\x82"),
+                      packet(0x23, b"\x28\x72\x85"), packet(0x20, bytes([group, 1])),
+                      packet(0x22, b"\x02")):
+            reply = [machine.transaction(frame) for machine in pair.both]
+            require(reply[0] == reply[1] and pair.factory.io == pair.rebuilt.io,
+                    "SPI during record update")
+            pair.check("SPI to VM")
+        require(pair.factory.events[-1] == ("reset",), "Missing reset request")
+
+        # Reboot into fresh RAM with only the NOR banks retained.
+        reboot = StoragePair(elf, app, VM_WINDOWS, Vm)
+        for machine, old in zip(reboot.both, pair.both):
+            machine.store(VM_DATA, old.load(VM_DATA, 8192))
+        reboot.call("vm_start", 0x1E0D322, result=True, budget=500000)
+        model = bytes(16) + bytes([133]) + bytes(15)
+        mode = bytes([0x53, 17 + group, 0, 1])
+        for key, expected in ((21, model), (121, mode)):
+            length = len(expected)
+            result = reboot.call("records_read", 0x1E29A7E, key, BUFFER, length, result=True)
+            require(result == length and reboot.factory.load(BUFFER, length) == expected,
+                    f"Wrong record {key} on restart")
+        pair.factory.visited.update(reboot.factory.visited)
+        pair.counts.update(reboot.counts)
+    return pair.results()
