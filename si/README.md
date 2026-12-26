@@ -601,8 +601,14 @@ also appear on the packet release paths and after a failed event enqueue.
 With bit 7 of the wake source set, [the driver](driver/wake_source.c)
 samples the interrupt return address and stack pointers before halting.
 [The wake tests](tests/diff_wakeup.py) check the last sampled pointer and
-the terminal loop in addition to the returning paths. Swapping the two
-charger callback addresses confirms that the wake logic tests them for
+the terminal loop in addition to the returning paths. On the pad event
+the interrupt reads the first byte of internal RAM. Address zero is RAM
+on this target. A volatile byte access with the pinned freestanding
+compiler preserves this load. Changing the selector during the P33 read
+confirms the handler uses the earlier sample for acknowledgement. The
+source of this selector on a physical board remains unknown.
+
+Swapping the two charger callback addresses confirms that the wake logic tests them for
 presence and calls the fixed handler for each event. An input wake starts
 the input timer even if the stored pointer names the full-charge handler.
 

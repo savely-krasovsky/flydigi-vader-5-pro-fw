@@ -86,7 +86,7 @@ void board_power_setup(void)
     power.off_mode = 0;
     records_load_settings();
     wake_configure(&wake_profiles[controller.wake_variant == WAKE_ALTERNATE ? 0 : 1]);
-    if ((p33_read(P3_PINR_CON) & 1) && p33_read(P3_WKUP_MAP) == 58)
+    if ((p33_read(P3_PINR_CON) & 1) && p33_read(P3_PORT_SEL10) == 58)
         p33_update(P3_PINR_CON, 2, 1, 0);
 }
 

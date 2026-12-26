@@ -52,8 +52,6 @@ const WakeConfig wake_profiles[2] = {
      .input = &wake_policy[1]},
 };
 
-/* SI's RTC handler reads the selector at the first byte of internal RAM. */
-uint8_t rtc_wake_pin;
 const WakeConfig *active_wake;
 WakePin wake_pins[8];
 uint8_t charge_attributes, input_attributes;
@@ -68,11 +66,52 @@ static void rising_edge(unsigned index)
     p33_and(P3_WKUP_EDGE, ~(1u << index));
 }
 
-static void route_wake(unsigned index, unsigned port, unsigned bit)
+/* Unassigned channels leave the register selector at zero. The USB
+ * and auxiliary pads share the upper positions in bank D. */
+static void route_wake(uint8_t index, uint8_t port, uint8_t bit)
 {
-    if (port == USB_DP || port == AUX_PIN0)
-        port = PD(0);
-    p33_update(P3_WKUP_MAP + index, 0, 6, port | bit);
+    unsigned reg = 0;
+    switch (index) {
+        case 0:
+            reg = P3_PORT_SEL10;
+            break;
+        case 1:
+            reg = P3_PORT_SEL11;
+            break;
+        case 2:
+            reg = P3_PORT_SEL12;
+            break;
+        case 3:
+            reg = P3_PORT_SEL13;
+            break;
+        case 4:
+            reg = P3_PORT_SEL14;
+            break;
+        case 5:
+            reg = P3_PORT_SEL15;
+            break;
+        case 6:
+            reg = P3_PORT_SEL16;
+            break;
+        case 7:
+            reg = P3_PORT_SEL17;
+            break;
+    }
+    unsigned bank = 0;
+    switch (port) {
+        case PB(0):
+            bank = PB(0);
+            break;
+        case PC(0):
+            bank = PC(0);
+            break;
+        case PD(0):
+        case USB_DP:
+        case AUX_PIN0:
+            bank = PD(0);
+            break;
+    }
+    p33_update(reg, 0, 6, bank | bit);
 }
 
 /* The BR23 port lists contain bit numbers local to each GPIO bank. */
@@ -169,24 +208,45 @@ void wake_pins_configure(const WakeConfig *config)
     RTC_CONTROL |= 1u << 4;
 }
 
+enum {
+    RTC_ALARM = 1u << 0,
+    RTC_RESET = 1u << 1,
+    RTC_PAD = 1u << 3,
+    RTC_256HZ = 1u << 4,
+    RTC_64HZ = 1u << 5,
+    RTC_2HZ = 1u << 6,
+    RTC_1HZ = 1u << 7
+};
+
 static INTERRUPT void wake_irq(void)
 {
     if (RTC_CONTROL & 1) {
         collect_sources();
         uint8_t source = p33_read(R3_WKUP_SRC);
-        if (source & 1)
+        if (source & RTC_ALARM)
             p33_write(R3_ALM_CON, p33_read(R3_ALM_CON) & 0xfe);
-        if (source & 2)
+        if (source & RTC_RESET)
             p33_update(R3_RST_CON, 6, 1, 1);
-        if ((source & 8) && rtc_wake_pin < 2)
-            p33_write(P3_WKUP_CPND, p33_read(P3_WKUP_PND) | (1u << rtc_wake_pin));
-        for (unsigned i = 0; i < 4; i++)
-            if (source & (16u << i))
-                p33_update(R3_TIME_CPND, i, 1, 1);
+        if (source & RTC_PAD) {
+            uint8_t pin = RTC_WAKE_SELECTOR;
+            if (pin < 2)
+                p33_write(P3_WKUP_CPND, p33_read(P3_WKUP_PND) | (1u << pin));
+        }
+        if (source & RTC_256HZ)
+            p33_update(R3_TIME_CPND, 0, 1, 1);
+        if (source & RTC_64HZ)
+            p33_update(R3_TIME_CPND, 1, 1, 1);
+        if (source & RTC_2HZ)
+            p33_update(R3_TIME_CPND, 2, 1, 1);
+        if (source & RTC_1HZ)
+            p33_update(R3_TIME_CPND, 3, 1, 1);
     }
-    for (unsigned bit = 5; bit <= 7; bit++)
-        if (RTC_CONTROL & (1u << bit))
-            RTC_CONTROL |= 1u << (bit + 8);
+    if (RTC_CONTROL & (1u << 5))
+        RTC_CONTROL |= 1u << 13;
+    if (RTC_CONTROL & (1u << 6))
+        RTC_CONTROL |= 1u << 14;
+    if (RTC_CONTROL & (1u << 7))
+        RTC_CONTROL |= 1u << 15;
 }
 
 void wake_configure(const WakeConfig *config)

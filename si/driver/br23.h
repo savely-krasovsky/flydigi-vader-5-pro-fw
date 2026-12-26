@@ -4,6 +4,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The loader maps internal RAM at zero. The RTC handler samples its
+ * first byte once, before reading the P33 pending bits. */
+#define RTC_WAKE_SELECTOR (*(volatile const uint8_t *)(uintptr_t)0)
+
 /* BR23 low-speed bus. Even narrow peripheral accesses use a word. */
 typedef struct {
     volatile uint32_t output;

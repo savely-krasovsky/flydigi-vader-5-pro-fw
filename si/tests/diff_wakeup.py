@@ -8,6 +8,7 @@ from board import CONTROLLER
 from charging import FULL_TIMER, INPUT_TIMER
 from diff_memory import MemoryPair
 from machine import OK, RETURN, require
+from p33 import READ
 from timers import TIMER_RAM
 from wakeup import IRQ, PIN_TABLE, RTC, Wakeup
 
@@ -44,6 +45,39 @@ def compare_charger(elf, app):
         counts.update(calls)
         visited.update(reached)
     return counts, visited
+
+
+def compare_routing(elf, app):
+    pair = WakePair(elf, app)
+    for cpu in pair.both:
+        cpu.configure()
+    # A channel outside 0..7 falls back to register zero. Exercise the
+    # mapping helper directly so no invalid table index reaches C.
+    for channel, port in itertools.product((*range(8), 8, 255), (0, 16, 32, 48, 61, 62, 63, 64, 255)):
+        reg = 0xC0 + channel if channel < 8 else 0
+        bank = {16: 16, 32: 32, 48: 48, 61: 48, 63: 48}.get(port, 0)
+        for cpu in pair.both:
+            cpu.p33.regs[reg] = 0xC0
+        pair.call("route_wake", 0x1E0AEE8, channel, port, 5)
+        require(pair.factory.p33.regs[reg] == 0xC0 | bank | 5, "Wake pad selection")
+
+    for cpu in pair.both:
+        def change_pin(op, address, value, cpu=cpu, observe=cpu.p33.observe):
+            observe(op, address, value)
+            if op == READ and address == 0x93:
+                cpu.write(0, "B", 1 - cpu.read(0, "B")[0])
+
+        cpu.p33.observe = change_pin
+        cpu.regs[RTC] = 0x11
+        cpu.p33.regs.update({0xA8: 0, 0x80A8: 8, 0x93: 0x40})
+    for pin in (0, 1):
+        for cpu in pair.both:
+            cpu.write(0, "B", pin)
+            cpu.interrupt(IRQ, budget=10000)
+            require(cpu.read(0, "B") == (1-pin,), "Pin changed during P33 read")
+            require(cpu.p33.regs[0x92] == 0x40 | (1 << pin), "Acknowledge latched selector")
+        pair.check("RTC pin sample")
+    return pair.results()
 
 
 def compare(elf, app):
