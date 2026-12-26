@@ -1,0 +1,291 @@
+"""HCI reset with pending scans, page completion and shared radio resources."""
+
+from board import CONTROLLER
+from diff_activity import IDLE_WINDOWS, TIMER, CURRENT, bind, define
+from context import JIFFIES
+from diff_classic_clock import CLOCK, fire
+from diff_classic_start import ControllerPort, STATE, start
+from diff_exchange import ALLOCATED
+from machine import require
+from timers import NORMAL, READY, TIMER_RAM, USER, TaskTimers, timers
+
+DATA, DESCRIPTOR = 0x18300, 0x18400
+INFO, REQUEST, PENDING, CONNECTIONS = 0x4D58, 0x4ED0, 0x114B4, 0x11394
+HOST, POOL = 0x18600, 0x18700
+PEER = bytes.fromhex("123456789abc")
+PAGE, PAGE_SCAN, INQUIRY_SCAN = 0x4F5C, 0x4F60, 0x4F68
+
+
+DEVICE, EIR, RX_EIR = 0x4EE0, 0x1C00C0, 0x1C00C4
+ALARM, RANDOM, PATTERN = 0x1C00E4, 0x1E3B00, 0x1C00D0
+
+
+RSSI = 0x1CFD8C
+
+
+class DiscoveryPort(ControllerPort):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.regs.update({EIR: 0, RX_EIR: 0, ALARM: 0, RANDOM: 0, PATTERN: 0, RSSI: 0})
+
+    def mmio(self, address, width, write, value):
+        if address not in (EIR, RX_EIR, ALARM, RANDOM, PATTERN, RSSI):
+            return super().mmio(address, width, write, value)
+        if address in (EIR, ALARM):
+            require(write, "Write discovery configuration")
+        if address in (RANDOM, RSSI):
+            require(not write, "Read radio sample")
+        require(width == 4, "Discovery register width")
+        if write:
+            self.regs[address] = value
+        else:
+            value = self.regs[address]
+        self.accesses.append((address, write, value))
+        return value
+
+
+def setup(elf, app):
+    pair = start(elf, app, DiscoveryPort)
+    pair.windows += (*IDLE_WINDOWS, *TIMER_RAM, (DEVICE, 120), (INFO, 160), (REQUEST, 16), (PENDING, 16),
+                     (HOST, 1280), (READY, 80), (CONTROLLER+508, 4))
+    pair.call("buffer_init", 0x1E2AFD6, POOL, 1024, result=True)
+    pair.call("semaphore_create", 0x2424, READY, 0)
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+508, "I", HOST)
+        cpu.write(HOST, "III", POOL, POOL, 1)
+        cpu.store(DATA, PEER)
+        bind(cpu)
+    return pair
+
+
+def command(pair, opcode, data=b""):
+    packet = opcode.to_bytes(2, "little") + bytes([len(data)]) + data
+    for cpu in pair.both:
+        cpu.store(DATA+32, packet)
+    pair.call("controller_receive", 0x1E181D8, 1, DATA+32, len(packet))
+    pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
+    pair.call("workers_run", 0x1E0EE76, 0x4D40, budget=100000)
+
+
+def event(pair):
+    item = pair.call("buffer_pop", 0x1E2B12A, POOL, result=True)
+    if not item:
+        return None
+    size, = pair.factory.read(item, "B")
+    result = pair.factory.load(item+1, size)
+    pair.call("buffer_release", 0x1E2AD56, item)
+    return result
+
+
+def intervals(pair):
+    # A cancellation remains linked until the timer task runs.
+    entries = (pair.factory.read(timer+24, "I")[0] for timer in timers(pair.factory, NORMAL))
+    return sorted(word & 0xffffff for word in entries if not word & (1 << 24))
+
+
+def compare(elf, app):
+    pair = setup(elf, app)
+    for mask in (1, 2, 3, 3, 7, 4, 0, 255, 0):
+        pair.call("lmp_scan_enable", 0x1E1F398, mask, budget=50000)
+        require(intervals(pair) == [d for bit, d in ((1, 10), (2, 300)) if bit & mask],
+                "Scan delays")
+    for name in (0, 1):
+        pair.call("lmp_page", 0x1E1FDEC, name, DATA, 2, 0x8421)
+        require(pair.call("lmp_name_pending", 0x1E1F6AC, result=True) == name, "Name request")
+        require(intervals(pair) == [20], "Page delay")
+        pair.call("lmp_cancel_page", 0x1E1FDC4, budget=50000)
+        expected = bytes.fromhex("03 0b fd 0000") + PEER + b"\x01\0"
+        require(event(pair) == (None if name else expected), "Cancelled page")
+        for reason in (-22, -35, 0):
+            for cpu in pair.both:
+                cpu.write(REQUEST+6, "B", name)
+            pair.call("lmp_page_complete", 0x1E1F634, DATA, reason, budget=50000)
+            reply = event(pair)
+            if name:
+                expected = b"\x07\x07\x04" + PEER if reason == -35 else None
+            elif reason:
+                status = 4 if reason == -35 else 253
+                expected = bytes([3, 11, status, 0, 0]) + PEER + b"\x01\0"
+            else:
+                expected = None
+            require(reply == expected, f"Page completion {name} {reason}: {reply}")
+    for cpu in pair.both:
+        cpu.write(CONNECTIONS+80, "I", 8)
+    for name, pc in (("begin_page", 0x1E1F606), ("begin_inquiry_scan", 0x1E1F0B4),
+                     ("begin_page_scan", 0x1E1F08C)):
+        pair.call(name, pc, 0)
+    require(intervals(pair) == [50]*3, "Retry on pending detach")
+    pair.call("classic_reset", 0x1E20624, budget=100000)
+    require(not intervals(pair), "Reset cancels retries")
+    return pair.results()
+
+
+def compare_reset(elf, app):
+    pair = setup(elf, app)
+    for kind, ptr, size, activity, frame_offset in ((16, PAGE, 116, 52, 108),
+                                                  (2, INQUIRY_SCAN, 304, 272, 300),
+                                                  (4, PAGE_SCAN, 124, 64, 120)):
+        item = pair.call("bt_malloc", 0x1E1C952, size, result=True)
+        frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
+        require(item and frame, "Discovery resources")
+        for cpu in pair.both:
+            cpu.write(ptr, "I", item)
+            cpu.write(item+frame_offset, "I", frame)
+            define(cpu, item+activity, 1, kind)
+            if kind == 16:
+                cpu.write(item+1, "B", 3)
+                cpu.store(item+84, PEER)
+                cpu.write(item+112, "I", 0x1E1F634)
+        pair.call("activity_add", 0x1E04E50, item+activity)
+    pair.call("timer_user_start", 0x1E2A96A)
+    timer, = timers(pair.factory, USER)
+    timer_id, = pair.factory.read(timer+28, "H")
+    for cpu in pair.both:
+        cpu.write(STATE+98, "BBH", 8, 45, timer_id)
+    command(pair, 0x0c03)
+    require(event(pair) == bytes.fromhex("03 0b fd 0000") + PEER + b"\x01\0", "Page event")
+    require(event(pair) == bytes.fromhex("0e 04 01 03 0c 00"), "HCI Reset complete")
+    require(not event(pair), "No extra HCI events")
+    require(pair.factory.read(ALLOCATED, "B") == (0,), "All frames released")
+    require(pair.factory.read(TIMER, "B") == (255,), "Rotation stopped")
+    require(pair.factory.read(CURRENT, "I") == (0,), "Activities stopped")
+    pair.call("timer_high_dispatch", 0x1E2A780)
+    require(not list(timers(pair.factory, USER)), "Supervision stopped")
+    command(pair, 0x0c03)
+    require(event(pair) == bytes.fromhex("0e 04 01 03 0c 00"), "Repeated HCI Reset")
+    return pair.results()
+
+
+def deliver(pair, now):
+    # Post due timers from the timer task, then let the controller's own
+    # mailbox loop handle callbacks until it consumes the sentinel.
+    for cpu in pair.both:
+        cpu.write(JIFFIES, "I", now)
+    waits = [TaskTimers.process(cpu) for cpu in pair.both]
+    require(waits[0] == waits[1], "Timer wait")
+    pair.check("Discovery timer dispatch")
+    pair.call("task_post", 0x259E, 0x1E1645E, 0x400008, 0, 0, result=True)
+    pair.call("task_wait", 0x2646, DESCRIPTOR, result=True, budget=100000)
+    require(pair.factory.read(DESCRIPTOR, "I") == (0x400008,), "Controller mailbox drained")
+    return waits[0]
+
+
+def compare_scan(elf, app):
+    pair = setup(elf, app)
+    for mask, length in ((3, 0), (2, 12), (1, 16), (3, 17), (1, 128)):
+        for cpu in pair.both:
+            cpu.write(JIFFIES, "I", 0)
+            cpu.regs[CLOCK] = 100
+            cpu.store(INFO+115, PEER)
+            cpu.store(DATA+160, bytes(range(128)))
+            cpu.write(DEVICE+96, "4BI", mask & 1, length != 16, length,
+                      3 if length <= 16 else 10, DATA+160)
+        pair.call("lmp_scan_enable", 0x1E1F398, mask)
+        deliver(pair, 1)
+        require(bool(pair.factory.read(INQUIRY_SCAN, "I")[0]) == bool(mask & 1), "Inquiry delay")
+        require(pair.factory.read(PAGE_SCAN, "I") == (0,), "Early page scan")
+        deliver(pair, 30)
+        require(bool(pair.factory.read(PAGE_SCAN, "I")[0]) == bool(mask & 2), "Page scan delay")
+        for ptr, name, pc in ((INQUIRY_SCAN, "radio_start_inquiry_scan", 0x1E236C6),
+                              (PAGE_SCAN, "radio_start_page_scan", 0x1E235FC)):
+            if pair.factory.read(ptr, "I")[0]:
+                pair.call(name, pc, 0)
+        for tick in range(8):
+            fire(pair, 128 + 32*tick, 1)
+        for cpu in pair.both:
+            cpu.reads[CLOCK] = list(range(4096, 4106))
+        pair.call("lmp_scan_enable", 0x1E1F398, 0, budget=100000)
+        require(pair.factory.read(ALLOCATED, "B") == (0,), "Scan frames")
+        pair.call("classic_reset", 0x1E20624, budget=50000)
+        for cpu in pair.both:
+            cpu.reads.clear()
+        fire(pair, 4200, 2)
+        require(pair.factory.read(STATE+96, "B") == (0,), "Final idle interrupt")
+    return pair.results()
+
+
+def compare_scan_pause(elf, app):
+    pair = setup(elf, app)
+    pair.call("radio_start_inquiry_scan", 0x1E236C6, 25)
+    scan, = pair.factory.read(INQUIRY_SCAN, "I")
+    for now in (0, 5, 33, 0x3ffffff, 0x4000001, 0x7ffffff):
+        for delta in (-40, -33, -32, -31, -25, -24, -23, -1, 0, 1, 12):
+            for cpu in pair.both:
+                cpu.regs[CLOCK] = now
+                cpu.write(scan, "BB", 2, 1)
+                cpu.write(scan+264, "I", (now+delta) & 0x7ffffff)
+            delay = pair.call("pause_inquiry_scan", 0x1E25B54, scan+272, result=True)
+            require(delay <= 8, "Inquiry stop guard")
+            require(pair.call("pause_inquiry_scan", 0x1E25B54, scan+272, result=True) == 0,
+                    "Already suspended")
+    pair.call("radio_start_page_scan", 0x1E235FC)
+    item, = pair.factory.read(PAGE_SCAN, "I")
+    for value in (0, 1, 2, 3):
+        for cpu in pair.both:
+            cpu.regs[RANDOM] = value
+            cpu.write(item+6, "B", 1)
+            cpu.write(item+7, "B", 2)
+            cpu.store(item+15, PEER)
+        pair.call("listen_for_page", 0x1E2425C, item+64, result=True)
+        pair.call("pause_page_scan", 0x1E25BCA, item+64, result=True)
+        require(pair.factory.read(item+72, "H") == (32 << (value & 1),), "Random scan window")
+    return pair.results()
+
+
+def compare_page(elf, app):
+    pair = setup(elf, app)
+    pair.windows += ((0x1E216E8, 6), (0x1E216F0, 8))
+    for repetition in range(3):
+        for offset in (0, 1, 0x7fff, 0x8000, 0x8123, 0xffff):
+            now = 0x7fffff0 if offset & 1 else 200
+            for cpu in pair.both:
+                cpu.write(JIFFIES, "I", 0)
+                cpu.store(INFO+115, PEER[::-1])
+                cpu.write(DEVICE+84, "I", 0x2508)
+                cpu.regs[CLOCK] = now
+            pair.call("lmp_page", 0x1E1FDEC, 0, DATA, repetition, offset)
+            require(deliver(pair, 1) == 1 and pair.factory.read(PAGE, "I") == (0,), "Early paging")
+            require(deliver(pair, 2) == 0, "Page timer still pending")
+            item, = pair.factory.read(PAGE, "I")
+            require(item and pair.factory.read(CURRENT, "I") == (item+52,), "Outgoing activity")
+            require(pair.factory.read(item+6, "B") == ((1, 128, 0)[repetition],), "Train counter")
+            require(pair.factory.read(item+44, "I") == ((now+12800) & 0x7ffffff,), "Page timeout")
+            difference = (offset << 1) & 0xffff if offset & 0x8000 else 0
+            require(pair.factory.read(item+100, "I") == (difference,), "Peer clock offset")
+            require(pair.factory.load(item+84, 6) == PEER, "Page address")
+            require(pair.factory.regs[ALARM] == now+18, "Discovery alarm")
+            pair.call("radio_start_page", 0x1E23B8E, 0, 0)
+            for cpu in pair.both:
+                cpu.regs[RANDOM] = offset
+                cpu.write(item+7, "B", 1)
+            pair.call("pause_page", 0x1E25D80, item+52, result=True)
+            frame, = pair.factory.read(item+108, "I")
+            for cpu in pair.both:
+                cpu.write(frame+15, "B", offset & 1)
+            pair.call("send_page", 0x1E25CCC, item+52, result=True)
+            for cpu in pair.both:
+                cpu.reads[CLOCK] = list(range(1000, 1010))
+            pair.call("lmp_cancel_page", 0x1E1FDC4, budget=50000)
+            require(pair.factory.read(STATE+98, "B") == (0,), "LT_ADDR released")
+            require(event(pair) == bytes.fromhex("03 0b fd 0000") + PEER + b"\x01\0",
+                    "Cancel active page")
+            pair.call("classic_reset", 0x1E20624, budget=50000)
+            for cpu in pair.both:
+                cpu.reads.clear()
+            fire(pair, 1100, 2)
+    # Both link slots in use, then all three exchange frames reserved.
+    first, second = 0x18C00, 0x18E00
+    for cpu in pair.both:
+        cpu.write(STATE, "II", first, second)
+        cpu.write(first, "II", second, STATE)
+        cpu.write(second, "II", STATE, first)
+        for link in (first, second):
+            cpu.write(link+228, "I", link+280)
+    pair.call("radio_start_page", 0x1E23B8E, 0, 0)
+    require(pair.factory.read(PAGE, "I") == (0,), "No free link")
+    for cpu in pair.both:
+        cpu.write(STATE, "II", STATE, STATE)
+        cpu.write(ALLOCATED, "B", 7)
+    pair.call("radio_start_page", 0x1E23B8E, 0, 0)
+    require(pair.factory.read(PAGE, "I") == (0,), "No free frame")
+    return pair.results()

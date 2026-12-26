@@ -1,0 +1,54 @@
+#ifndef SI_RADIO_CONFIG_H
+#define SI_RADIO_CONFIG_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+enum { RADIO_LEVELS = 10, RADIO_CHANNELS = 81 };
+
+typedef struct {
+    uint16_t classic : 4;
+    uint16_t page : 4;
+    uint16_t inquiry : 4;
+    uint16_t le : 4;
+} RadioPower;
+
+typedef struct {
+    uint32_t control, divider, settle;
+} RadioPll;
+
+_Static_assert(sizeof(RadioPll) == 12 && offsetof(RadioPll, divider) == 4, "Channel PLL entry");
+
+typedef struct {
+    RadioPower maximum;
+    uint8_t classic_power, le_power, ldo, bias;
+    uint8_t divider_21, divider_40, divider_50;
+    uint8_t high_power, production_test, cycles_per_us, pll_parameter, pll_enable, started;
+    int16_t oscillator_offset;
+    uint8_t calibrated, crystal, bank_drop, bank_rise, bandwidth_trim, tx_rx_status;
+    uint8_t bank_limit[32];
+    RadioPll pll[RADIO_CHANNELS];
+} RadioConfig;
+
+_Static_assert(sizeof(RadioPower) == 2 && sizeof(RadioConfig) == 1028 &&
+                   offsetof(RadioConfig, cycles_per_us) == 11 &&
+                   offsetof(RadioConfig, oscillator_offset) == 16 &&
+                   offsetof(RadioConfig, calibrated) == 18 &&
+                   offsetof(RadioConfig, bank_limit) == 24 && offsetof(RadioConfig, pll) == 56,
+               "Common radio configuration");
+
+extern RadioConfig radio_config;
+void radio_set_clock(unsigned frequency);
+void radio_set_fixed_power(void);
+void radio_set_max_power(void);
+uint32_t radio_tx_power(unsigned level);
+uint32_t radio_tx_settings(unsigned level);
+uint8_t radio_pll_bank(unsigned frequency);
+uint8_t radio_calibrated(void);
+void radio_restore_offset(void);
+void radio_adjust_offset(int delta);
+void radio_save_offset(void);
+unsigned radio_read_trim(void);
+unsigned radio_next_slot(void);
+
+#endif

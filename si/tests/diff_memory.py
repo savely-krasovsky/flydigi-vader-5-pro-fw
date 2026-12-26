@@ -1,0 +1,224 @@
+"""Compare page ownership, table entries, failure results and MMU writes."""
+
+import itertools
+import random
+
+from diff_kernel import KernelPair
+from machine import require
+from memory import BASE, PAGE, POOL_WINDOWS, TABLE, VALID, Memory
+
+
+class MemoryPair(KernelPair):
+    def __init__(self, elf, app, windows=(), model=Memory):
+        super().__init__(elf, app, (*POOL_WINDOWS, *windows), model)
+
+    def check(self, name):
+        super().check(name)
+        require(self.factory.regs == self.rebuilt.regs, f"{name}: MMU registers")
+        require(self.factory.writes == self.rebuilt.writes, f"{name}: MMU access order")
+        for cpu in self.both:
+            cpu.writes.clear()
+
+
+def compare(elf, app):
+    pair = MemoryPair(elf, app)
+    for machine in pair.both:
+        machine.cpu.poke(TABLE, bytes([0xFF]) * 3072)
+        machine.start_mmu()
+    pair.check("MMU setup")
+
+    rng = random.Random(0xD86)
+    for word in (0, *(1 << n for n in range(32)), 0xFFFFFFFF):
+        pair.call("leading_zeros", 0x1E2EBCA, word, result=True)
+    for length in (0, 1, 127, 128, 129, 4096, 8192):
+        pair.call("mmu_map", 0xD86, BASE + 1, length, result=True)
+        pair.call("mmu_unmap", 0xE86, BASE + 1, length)
+        pair.call("mmu_unmap", 0xE86, BASE + 1, length)
+    for _ in range(50):
+        pages = rng.randrange(1, 35)
+        src = BASE + PAGE * rng.randrange(50)
+        dst = BASE + PAGE * rng.randrange(100, 150)
+        pair.call("mmu_extend", 0x107C, src, pages * PAGE, result=True)
+        pair.call("mmu_move", 0x1030, dst, src, pages * PAGE)
+        pair.call("mmu_trim", 0xF8A, dst, pages * PAGE)
+    pair.call("mmu_map", 0xD86, BASE, 941 * PAGE, result=True, budget=200000)
+    pair.call("mmu_unmap", 0xE86, BASE, 941 * PAGE, budget=200000)
+    pair.call("mmu_disable", 0x1E2E6C0)
+    return pair.results()
+
+
+def compare_stacks(elf, app):
+    from kernel import RUNNING, SCHEDULER_WINDOWS, SELECTED, TASKS
+    from memory import STACKS, Stacks
+
+    pair = MemoryPair(elf, app, ((STACKS, 204), (0x2D000, 0x3000), *SCHEDULER_WINDOWS), Stacks)
+    for machine in pair.both:
+        machine.start_stacks()
+    pair.check("stack setup")
+
+    # Fragment and reuse the pool. Include reservations spanning bitmap words.
+    allocations = []
+    for pages in (2, 4, 19, 15, 3, 11, 31, 7, 32, 17, 5, 53, 60, 8, 5):
+        base = pair.call("stack_allocate", 0x1E2E54A, pages * PAGE, result=True)
+        allocations.append(base)
+    rng = random.Random(0x1E2E54A)
+    rng.shuffle(allocations)
+    while allocations:
+        pair.call("stack_release", 0x1E2E636, allocations.pop())
+
+    contexts = []
+    for i, pages in enumerate((5, 12, 8, 8, 17)):
+        base = pair.call("stack_allocate", 0x1E2E54A, pages * PAGE, result=True)
+        top = base + pages * PAGE - 4
+        sp = pair.call("stack_prepare", 0x1E2E6CC, top, 0x1E00100 + i * 2, result=True)
+        task = TASKS + 92 * i
+        for machine in pair.both:
+            machine.write(task, "II", sp, pages * PAGE // 4)
+            machine.write(task + 64, "I", base)
+        pair.call("stack_base", 0x2748, task, result=True)
+        contexts.append(task)
+    for machine in pair.both:
+        machine.write(RUNNING, "I", contexts[0])
+    pair.call("stack_activate", 0x1E2E92A, contexts[0])
+    for i in (0, 1, 2, 3, 4, 1, 0, 4, 3):
+        for machine in pair.both:
+            machine.write(SELECTED, "I", contexts[i])
+            machine.cpu.set_reg("swi_pending", 1)
+        selected = pair.call("stack_switch", 0x114A, result=True)
+        require(selected == contexts[i], "Chosen task")
+    return pair.results()
+
+
+def compare_heap(elf, app):
+    from memory import Stacks
+
+    # Include the physical pages touched by these traces. The test call stack
+    # resides below the pool. The MMU windows include unmapped pages as well.
+    pair = MemoryPair(elf, app, ((0x4FB8, 12), (0x117A8, 8),
+                                 (0x20000, 0xBF00), (0x2CC00, 0x3380)), Stacks)
+    for machine in pair.both:
+        machine.start_stacks()
+    rng = random.Random(0x1E2E342)
+    blocks = []
+    for length in (0, 1, 4, 8, 16, 120, 124, 127, 128, 129, 255, 4096, 0x5A5A0000, 0xFFFFFFFF):
+        address = pair.call("heap_allocate", 0x1E2E342, length, result=True, budget=30000)
+        if length == 0:
+            require(address == BASE + 480 * PAGE + 4, "First zero-length allocation")
+            require(pair.factory.read(address - 4, "I") == (0x5A5A0008,), "Minimum heap block")
+        pair.call("heap_release", 0x1E2E22A, address, budget=30000)
+    # Leave 8, 4 or 0 bytes at the end of the first page. A split header
+    # needs two words. Free its neighbours in both orders across the seam.
+    for first in (112, 116, 120):
+        for order in itertools.permutations(range(3)):
+            addresses = [pair.call("malloc", 0x1E2E53E, length, result=True)
+                         for length in (first, 120, 129)]
+            require(addresses[1] - addresses[0] == (120 if first == 112 else 128),
+                    "Split across MMU pages")
+            for index in order:
+                pair.call("free", 0x1E2E340, addresses[index])
+            require(pair.factory.read(0x4FC0, "I") == (0x20FF8,), "Lost free space at page seam")
+    # Four page-aligned blocks occupy seven pages followed by a free header.
+    # A hole retains its own header until its left neighbour absorbs it.
+    addresses = [pair.call("malloc", 0x1E2E53E, pages * PAGE - 8, result=True)
+                 for pages in (1, 3, 2, 1)]
+    require(addresses == [BASE + (480 + i) * PAGE + 4 for i in (0, 1, 4, 6)], "Heap page starts")
+    for index, live in ((1, (0, 1, 4, 5, 6, 7)), (2, (0, 1, 6, 7)), (0, (0, 6, 7)), (3, (0,))):
+        pair.call("free", 0x1E2E340, addresses[index])
+        entries = pair.factory.read(TABLE + 2 * 480, "8H")
+        require(tuple(i for i, entry in enumerate(entries) if entry & VALID) == live,
+                "Heap coalescing and mapped headers")
+    for _ in range(512):
+        if blocks and (len(blocks) > 24 or rng.randrange(2)):
+            address = blocks.pop(rng.randrange(len(blocks)))
+            pair.call("free", 0x1E2E340, address)
+        else:
+            name, pc = rng.choice((("malloc", 0x1E2E53E), ("heap_zero", 0x1E2E520)))
+            length = rng.randrange(1, 1300)
+            address = pair.call(name, pc, length, result=True)
+            require(address != 0, "Unexpected exhaustion in heap trace")
+            if name == "heap_zero":
+                require(pair.factory.load(address, length) == bytes(length), "Zeroed allocation")
+            data = rng.randbytes(length)
+            for machine in pair.both:
+                machine.store(address, data)
+            blocks.append(address)
+    for address in blocks:
+        pair.call("heap_release", 0x1E2E22A, address)
+    require(pair.factory.read(0x4FC0, "I") == (0x20FF8,), "Heap did not coalesce")
+    return pair.results()
+
+
+def compare_faults(elf, app):
+    """Stop each CPU on the first reset write, before it could fall through."""
+    from collections import Counter
+    from memory import STACKS, Stacks
+    from p33 import WRITE
+
+    class Reset(Exception):
+        pass
+
+    class Faults(Stacks):
+        def p33_access(self, op, address, value):
+            if op == WRITE and address == 0xA0 and value & 16:
+                raise Reset
+
+    counts = Counter()
+    reached = set()
+    cases = (
+        ("memory_layout_fault", 0x1E299C2, (), "memory_layout_fault", 0x1E299C2),
+        ("mmu_map", 0xD86, (BASE, 942 * PAGE), "page_map_fault", 0x1E299C6),
+        ("mmu_extend", 0x107C, (BASE, 942 * PAGE), "page_map_fault", 0x1E299C6),
+        ("mmu_map", 0xD86, (BASE, PAGE), "page_map_fault", 0x1E299C6),
+        ("mmu_unmap", 0xE86, (BASE, PAGE), "page_release_fault", 0x1E299CA),
+        ("mmu_trim", 0xF8A, (BASE, PAGE), "page_release_fault", 0x1E299CA),
+        ("heap_allocate", 0x1E2E342, (960 * PAGE,), "page_map_fault", 0x1E299C6),
+        ("stack_allocate", 0x1E2E54A, (481 * PAGE,), "allocation_fault", 0x1E299CE),
+        ("stack_fault", 0x1E29A16, (), "stack_fault", 0x1E29A16),
+    )
+
+    def start(*windows):
+        pair = MemoryPair(elf, app, ((STACKS, 204), *windows), Faults)
+        for cpu in pair.both:
+            cpu.start_stacks()
+        return pair
+
+    def check(pair, name, address, args, fault, entry):
+        for cpu in pair.both:
+            cpu.tracing = True
+            cpu.visited.clear()
+            try:
+                cpu.call(cpu.symbols.get(name, address), *args, budget=23000)
+            except Reset:
+                require(cpu.symbols.get(fault, entry) in cpu.visited, f"Wrong reset path for {name}")
+            else:
+                raise AssertionError(f"Expected a reset from {name}")
+        pair.check(fault)
+        require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "P33 reset sequence")
+        counts.update(pair.counts)
+        reached.update(pair.factory.coverage())
+
+    for name, address, args, fault, entry in cases:
+        pair = start()
+        if args == (BASE, PAGE):
+            # A valid translation to a page still in the free bitmap.
+            for cpu in pair.both:
+                cpu.write(TABLE, "H", VALID | 0x5E0)
+        check(pair, name, address, args, fault, entry)
+
+    # Check each end of both the pool and its live allocation.
+    for header, offset in (("pool", 0), ("pool", 40), ("buffer", -28), ("buffer", -8)):
+        pair = start((0xB55C, 256))
+        pool = pair.call("buffer_init", 0x1E2AFD6, 0xB55C, 256, result=True)
+        data = pair.call("buffer_alloc", 0x1E2AC18, pool, 32, result=True)
+        require(data, "Missing allocation for guard check")
+        for cpu in pair.both:
+            cpu.write((pool if header == "pool" else data) + offset, "I", 0)
+        check(pair, "buffer_check", 0x1E2AD0C, (data,), "buffer_fault", 0x1E2AD08)
+
+    # One past each short port, then unassigned RTC and auxiliary codes.
+    for pin in (28, 40, 53, 56, 60, 65, 255):
+        pair = start((0x72DC, 32))
+        for cpu in pair.both:
+            cpu.write(0x18000, "4B", 1, 1, 2, pin)
+        check(pair, "wake_pin_configure", 0x1E0AF44, (2, 0x18000), "wake_pin_fault", 0x1E0AECC)
+    return counts, reached

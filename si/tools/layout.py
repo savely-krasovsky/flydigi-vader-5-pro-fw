@@ -1,0 +1,344 @@
+"""Plan a two-pass link from section metadata, then verify whole ranges."""
+
+import argparse
+import hashlib
+import json
+import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+
+from elftools.elf.constants import SH_FLAGS
+from elftools.elf.elffile import ELFFile
+
+FLASH = 0x1E000C0
+DATA = 0x1E2F288
+END = 0x1E3541C
+APPLICATION_SHA = "a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c"
+LAYOUT = Path("reconstruction/layout.map")
+# Keep mergeable string sections together. The linker folds the file
+# mode "r" into the suffix of the power client name "edr".
+STRING_POOLS = {
+    ".rodata.no_fields": "*/bluetooth/commands.o(.rodata.str1.1) */sdk/printf.o(.rodata.str1.1)",
+    ".rodata.classic_names": "*/bluetooth/classic_sleep.o(.rodata.str1.1) */storage/file.o(.rodata.str1.1)",
+}
+RUNTIME = {
+    ".runtime.text.libc": "*libc.a:*(.text)",
+    ".runtime.text.compiler_rt": "*libcompiler-rt.a:*(.text)",
+}
+
+
+@dataclass(frozen=True)
+class Range:
+    start: int
+    end: int
+    section: str
+    expected: str
+    sdk: bool = False
+    selector: str = ""
+
+    @property
+    def size(self):
+        return self.end - self.start
+
+    @property
+    def offset(self):
+        if FLASH <= self.start < self.end <= DATA:
+            return self.start - FLASH
+        if 0 <= self.start < self.end <= END - DATA:
+            return self.start + DATA - FLASH
+        raise ValueError(f"Invalid range {self}")
+
+
+def source_ranges(path=LAYOUT, sdk=False):
+    seen = set()
+    last = 0
+    for row in path.read_text().splitlines():
+        if not row or row.startswith("#"):
+            continue
+        start, end, section, expected, *inputs = row.split()
+        selector = " ".join(inputs)
+        if selector and (not sdk or not re.fullmatch(r"\*(?:\.lto\.o)?\(\.[\w.]+\)", selector)):
+            raise ValueError(f"Invalid input selector {selector}")
+        item = Range(int(start, 0), int(end, 0), section, expected, sdk, RUNTIME.get(section, selector))
+        if (item.start < last or section in seen or expected not in ("open", "exact")
+                or not (section in RUNTIME or re.fullmatch(r"\.(text|rodata|data|sdk)\.[.a-zA-Z0-9_]+", section))):
+            raise ValueError(f"Overlapping, unsorted or invalid layout at {item}")
+        if item.offset + item.size > END - FLASH:
+            raise ValueError(f"Out of bounds {item}")
+        last = item.end
+        seen.add(section)
+        yield item
+
+
+def ranges(sdk=False):
+    entries = list(source_ranges())
+    if sdk:
+        # A vendor entry may replace a whole C implementation in this
+        # profile. Reject partial overlaps and never count both bodies.
+        vendor = list(source_ranges(Path("reconstruction/sdk.map"), True))
+        replaced = {(row.start, row.end) for row in vendor}
+        # A mergeable string from the SDK can include a shorter native
+        # suffix. Its terminator is also the empty HCI command format.
+        suffixes = {(row.section, row.end): row.start for row in vendor if row.section in STRING_POOLS}
+        entries = [r for r in entries if (r.start, r.end) not in replaced and
+                   suffixes.get((r.section, r.end), r.end) > r.start] + vendor
+    previous = 0
+    for entry in sorted(entries, key=lambda item: item.start):
+        if entry.start < previous:
+            raise ValueError(f"Overlapping input at {entry}")
+        previous = entry.end
+        yield entry
+
+
+def module_address(functions, size, alignment):
+    """Fit an intact translation unit in its span using ELF offsets and sizes."""
+    first = functions[0][1].start
+    last = functions[-1][1].end
+    candidates = Counter()
+    sized = Counter()
+    for offset, slot, length in functions:
+        base = slot.start - offset
+        if first <= base and base + size <= last and base % alignment == 0:
+            candidates[base] += 1
+            if length == slot.size:
+                sized[base] += length
+    # Maximize the number of anchored entries. On a tie prefer the most
+    # same-size code at its intended address, then the first anchor.
+    return max(candidates, key=lambda base: (candidates[base], sized[base]), default=None)
+
+
+def constant_pool(entries, length):
+    """Accept a whole constant section only when all its objects line up."""
+    start, used = None, 0
+    for offset, slot, size in sorted(entries, key=lambda item: item[0]):
+        if start is None:
+            start = slot
+        if offset != used or slot.start != start.start + offset or slot.size != size:
+            return None
+        used += size
+    return start if used == length else None
+
+
+def local_section(path, section):
+    """Disambiguate out-of-line copies of the same static header function."""
+    source = Path(path)
+    return f".text.{source.parent.name}.{source.stem}.{section.removeprefix('.text.')}"
+
+
+def plan(objects, output, sdk=False):
+    inputs = {}
+    wanted = {item.section: item for item in ranges()}
+
+    def add(name, size, selector, address=None):
+        if name in inputs:
+            raise ValueError(f"Ambiguous input section {name}")
+        if address is None and size <= wanted[name].size:
+            address = wanted[name].start
+        inputs[name] = address, selector
+
+    for obj in objects:
+        with obj.open("rb") as f:
+            elf = ELFFile(f)
+            for section in elf.iter_sections():
+                name = section.name
+                if name.startswith(".text.") and local_section(obj, name) in wanted:
+                    add(local_section(obj, name), section["sh_size"], f'"{obj}"({name})')
+                elif name in wanted:
+                    add(name, section["sh_size"], f'"{obj}"({name})')
+            # Default .text gives functions in a complete module short
+            # calls to their neighbours. Keep the linker input intact.
+            symbols = list(elf.get_section_by_name(".symtab").iter_symbols())
+            text = elf.get_section_by_name(".text")
+            if text and text["sh_size"]:
+                functions = sorted((s["st_value"], ".text." + s.name, s["st_size"]) for s in symbols
+                                   if s["st_info"]["type"] == "STT_FUNC"
+                                   and elf.get_section(s["st_shndx"]).name == ".text")
+                anchors = [(offset, wanted[name], length)
+                           for offset, name, length in functions if name in wanted]
+                slots = [slot for _, slot, _ in anchors]
+                if not slots or any(a.end != b.start for a, b in zip(slots, slots[1:])):
+                    raise ValueError(f"Non-contiguous .text in {obj}")
+                base = module_address(anchors, text["sh_size"], text["sh_addralign"])
+                if base is not None:
+                    add(slots[0].section, text["sh_size"], f'"{obj}"(.text)', base)
+            # Clang pools small constants by size, even with data sections.
+            # Leave the entire SHF_MERGE input intact, including symbol order.
+            pools = defaultdict(list)
+            for symbol in symbols:
+                name = ".rodata." + symbol.name
+                if name not in wanted or symbol["st_info"]["type"] != "STT_OBJECT":
+                    continue
+                index = symbol["st_shndx"]
+                if isinstance(index, int) and elf.get_section(index).name.startswith(".rodata.cst"):
+                    pools[index].append((symbol["st_value"], wanted[name], symbol["st_size"]))
+            for index, entries in pools.items():
+                section = elf.get_section(index)
+                first = constant_pool(entries, section["sh_size"])
+                if first:
+                    add(first.section, section["sh_size"], f'"{obj}"({section.name})', first.start)
+
+    # First measure the fixed sections together, including LTO and runtime.
+    interface = "rom" if sdk else "imports"
+    lines = [f"INCLUDE reconstruction/{interface}.ld", "INCLUDE reconstruction/reset.ld",
+             "ENTRY(si_reset)", "SECTIONS", "{", "  INCLUDE reconstruction/ram.ld"]
+    # The TWS synchronous call registry is empty on this board.
+    lines.append("  .tws_calls 0x1e2972c : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }")
+    for item in ranges(sdk):
+        address = item.start
+        selector = STRING_POOLS.get(item.section, item.selector)
+        if item.section == ".text.p33_transfer":
+            selector = "*(.ram_code.p33)"
+        elif item.section in (".text.cpu_assert_debug", ".rodata.spi_ports", ".rodata.spi_routes"):
+            # LTO produces these inputs during the link, after planning.
+            selector = f"*({item.section})"
+        elif not selector:
+            address, selector = inputs.get(item.section, (None, ""))
+        if address is not None:
+            load = f"__ram_load + {address:#x}" if address < FLASH else f"{address:#x}"
+            lines.append(f"  {item.section} {address:#x} : AT({load}) {{ {selector} }}")
+    # Collect the other inputs in scratch sections in the probe only.
+    lines.extend(["  /* Measure remaining inputs */", "  . = 0x5000;", "  INCLUDE reconstruction/ramcode.ld",
+                  '  ASSERT(. <= 0x6000, "Unplaced RAM helpers overlap stack reservation")',
+                  "  .unplaced 0x1e40000 : AT(0x1e40000) { *(.text .text.* .uECC_code) }",
+                  "  .constants : { *(.rodata .rodata.* .uECC_const) }",
+                  "  . = 0x18000;", "  .variables : { *(.data .data.*) }",
+                  "  .zero (NOLOAD) : { *(.bss .bss.* COMMON) }", "}"])
+    output.write_text("\n".join(lines) + "\n")
+
+
+def finish_plan(probe, output, sdk=False):
+    import place
+    place.plan(probe, output, {item.section: item for item in ranges(sdk)}, FLASH, DATA)
+
+
+def provider(item, functions, linked_section):
+    """Identify the code actually linked, independently of its final address."""
+    if item.section in RUNTIME:
+        return "runtime" if linked_section else None
+    if item.section.startswith(".sdk.text."):
+        return "sdk" if linked_section else None
+    if not item.section.startswith(".text.") or item.section not in functions:
+        return None
+    if item.sdk:
+        return "sdk"
+    if item.section in (".text.si_reset", ".text.rom_restart", ".text.fault_entry",
+                        ".text.context_irq", ".text.context_enter"):
+        return "assembly"
+    return "c"
+
+
+def check(linked, reference, report, verbose, sdk=False):
+    app = reference.read_bytes()
+    if len(app) != END - FLASH or hashlib.sha256(app).hexdigest() != APPLICATION_SHA:
+        raise ValueError("Wrong factory application")
+    results, failed = [], []
+    totals = Counter()
+    with linked.open("rb") as f:
+        elf = ELFFile(f)
+        bodies = {}
+        functions = set()
+        wanted = {item.section for item in ranges(sdk)}
+        source = None
+        for symbol in elf.get_section_by_name(".symtab").iter_symbols():
+            if symbol["st_info"]["type"] == "STT_FILE":
+                source = symbol.name
+            kind = symbol["st_info"]["type"]
+            if kind not in ("STT_FUNC", "STT_OBJECT") or not symbol["st_size"]:
+                continue
+            # ROM aliases may retain STT_FUNC and the archive symbol size.
+            if not isinstance(symbol["st_shndx"], int):
+                continue
+            containing = elf.get_section(symbol["st_shndx"])
+            if kind == "STT_FUNC":
+                name = ".text." + symbol.name
+                if source and symbol["st_info"]["bind"] == "STB_LOCAL":
+                    local = local_section(source, name)
+                    if local in wanted:
+                        name = local
+                if containing["sh_flags"] & SH_FLAGS.SHF_EXECINSTR:
+                    functions.add(name)
+                if not containing.name.startswith(".text."):
+                    continue
+            else:
+                name = ".rodata." + symbol.name
+                flags = containing["sh_flags"]
+                if name not in wanted or not containing.name.startswith(".rodata."):
+                    continue
+                if not flags & SH_FLAGS.SHF_MERGE or flags & SH_FLAGS.SHF_STRINGS:
+                    continue
+            start = symbol["st_value"]
+            pos = start - containing["sh_addr"]
+            end = pos + symbol["st_size"]
+            if pos < 0 or end > containing["sh_size"] or name in bodies:
+                raise ValueError(f"Invalid or ambiguous symbol {name}")
+            bodies[name] = start, containing.data()[pos:end]
+        for item in ranges(sdk):
+            code = item.section in RUNTIME or item.section.startswith((".text.", ".sdk.text."))
+            if item.section.startswith(".text.") or item.section in bodies:
+                address, actual = bodies.get(item.section, (None, b""))
+            else:
+                section = elf.get_section_by_name(item.section)
+                address = section["sh_addr"] if section else None
+                actual = section.data() if section else b""
+            original = app[item.offset:item.offset + item.size]
+            if address != item.start:
+                status = "unplaced"
+            elif len(actual) != item.size:
+                status = "size"
+            elif actual != original:
+                status = "bytes"
+            else:
+                status = "exact"
+                category = "code" if code else "data"
+                totals[category] += item.size
+                if item.section in RUNTIME:
+                    totals["runtime_code"] += item.size
+                if item.sdk:
+                    totals["sdk_" + category] += item.size
+            if item.expected == "exact" and status != "exact":
+                failed.append(item.section)
+            if verbose:
+                print(f"{item.start:07x} {item.section:40} {status:9} {len(actual):5}/{item.size}")
+            results.append(dict(section=item.section, address=item.start, offset=item.offset,
+                                size=item.size, status=status, placed_bytes=len(actual),
+                                provider=provider(item, functions, bool(actual))))
+            totals[status] += 1
+    size = len(app)
+    exact = totals["code"] + totals["data"]
+    summary = dict(application_bytes=size, exact_bytes=exact, counts=totals, ranges=results)
+    report.write_text(json.dumps(summary, indent=2) + "\n")
+    print(f"SI layout link: {totals['exact']} exact ranges, {exact}/{size} ({exact / size:.2%})")
+    print(f"Exact code: {totals['code']} bytes ({totals['code'] / size:.2%} of application), "
+          f"exact data: {totals['data']} bytes ({totals['data'] / size:.2%})")
+    print(f"Toolchain runtime subset: {totals['runtime_code']} code bytes")
+    if sdk:
+        print(f"SDK subset: {totals['sdk_code']} code and {totals['sdk_data']} data bytes")
+    print(f"Unmatched layout entries: {totals['size']} size, {totals['bytes']} content, "
+          f"{totals['unplaced']} unplaced. See {report}")
+    if failed:
+        raise SystemExit("Regressed ranges: " + ", ".join(failed))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(required=True)
+    generate = sub.add_parser("plan")
+    generate.add_argument("--sdk", action="store_true")
+    generate.add_argument("output", type=Path)
+    generate.add_argument("objects", type=Path, nargs="+")
+    generate.set_defaults(run=plan)
+    finish = sub.add_parser("place")
+    finish.add_argument("--sdk", action="store_true")
+    finish.add_argument("probe", type=Path)
+    finish.add_argument("output", type=Path)
+    finish.set_defaults(run=finish_plan)
+    verify = sub.add_parser("check")
+    verify.add_argument("--sdk", action="store_true")
+    verify.add_argument("linked", type=Path)
+    verify.add_argument("reference", type=Path)
+    verify.add_argument("report", type=Path)
+    verify.add_argument("-v", "--verbose", action="store_true")
+    verify.set_defaults(run=check)
+    args = vars(parser.parse_args())
+    args.pop("run")(**args)

@@ -1,0 +1,196 @@
+"""LE link callbacks across the ISR, controller worker and timer task."""
+
+from diff_le import LePort, LAYER, PAYLOAD, RADIOS, SLOTS
+from diff_le_adv import advertising_pair
+from machine import OK, RETURN, require
+
+CALLBACKS = 0x1E1A898
+FAILED = 0x1E1AACE
+APPLY_CHANNELS = 0x1E1AA40
+
+
+def link_pair(elf, app, model=LePort):
+    pair = advertising_pair(elf, app, model)
+    pair.windows += ((LAYER, 556), (0x4EAC, 4))
+    for cpu in pair.both:
+        cpu.write(LAYER+16, "I", 0x4D40)
+        cpu.write(LAYER+36, "II", LAYER+36, LAYER+36)
+    pair.call("packet_pool_init", 0x1E0ED9E, LAYER+44, 512, result=True)
+    for cpu in pair.both:
+        cpu.write(LAYER, "II", LAYER+44, LAYER+44)
+    return pair
+
+
+def new_link(pair):
+    slot = pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+    link = pair.call("le_alloc_checked", 0x1E0E624, 304, result=True)
+    for cpu in pair.both:
+        cpu.write(link, "I", slot)
+        cpu.write(link+52, "BB", 6, 1)
+        cpu.write(link+112, "H", 0x50)
+        cpu.write(link+28, "HHH5s", 30, 2, 400, b"\x81\x20\x20\x11\x0f")
+        cpu.write(link+40, "H", 115)
+        cpu.write(LAYER+32, "HB", 1, 1)
+        for offset in (124, 220, 228, 236):
+            cpu.write(link+offset, "II", link+offset, link+offset)
+        cpu.write(RADIOS+338, "B", 7)
+    pair.call("list_add_tail", 0x1E0E274, link+44, LAYER+36)
+    pair.call("le_set_callbacks", 0x1E1A0BA, RADIOS, link, CALLBACKS)
+    return link
+
+
+def compare(elf, app):
+    pair = link_pair(elf, app)
+    # The radio and link layer share the heap. Reuse a dirty record across
+    # the two entry points and check that the full payload gets cleared.
+    for size in (20, 24, 120, 128, 304):
+        record = pair.call("le_allocate", 0x1E0E602, size, result=True)
+        for cpu in pair.both:
+            cpu.store(record, b"\xa5" * size)
+        pair.call("le_release", 0x1E0E8BE, record)
+        reused = pair.call("le_alloc_checked", 0x1E0E624, size, result=True)
+        require(reused == record, "LE heap reuse")
+        for cpu in pair.both:
+            require(cpu.load(reused, size) == bytes(size), "LE object initialization")
+        pair.call("le_free", 0x1E0E8C2, reused)
+    link = new_link(pair)
+    require(pair.factory.read(CALLBACKS, "III") == pair.rebuilt.read(CALLBACKS, "III"),
+            "LE callbacks must be bound to their original slots")
+    pair.call("le_after_event", 0x1E1AC70, link, FAILED, 6)
+    pair.call("le_at_event", 0x1E1AC4C, link, APPLY_CHANNELS, 4)
+    for event in (65535, 0, 1, 2, 3, 4, 5):
+        pair.call("le_link_event", 0x1E1AB96, link, event)
+    require(pair.factory.read(link+228, "II") == (link+228, link+228), "Channel update dispatched")
+    for cpu in pair.both:
+        cpu.write(PAYLOAD+8, "HB", 0x10, 0)
+        cpu.write(LAYER+29, "BB", 0, 5)
+    pair.call("le_link_received", 0x1E1AAD2, link, PAYLOAD)
+    require(pair.factory.read(link+52, "B") == (7,), "First packet establishes link")
+    require(pair.factory.read(link+236, "II") == (link+236, link+236), "Deadline cancelled")
+    require(pair.factory.read(RADIOS+332, "I") == (280,), "Narrow tracking window")
+    require(pair.factory.read(LAYER+29, "BB") == (0, 5), "Empty continuation")
+    for llid in range(4):
+        for length in (0, 1, 27, 251):
+            for cpu in pair.both:
+                cpu.write(PAYLOAD+8, "HBxH", llid << 4, length, llid << 4)
+                cpu.write(LAYER+29, "BB", 0, 5)
+            pair.call("le_link_received", 0x1E1AAD2, link, PAYLOAD)
+            pair.call("le_link_sent", 0x1E1AB6C, link, PAYLOAD)
+    require(pair.factory.read(link+116, "II") == (8, 4), "Data and control acknowledgements")
+    for i in range(12):
+        pair.call("le_consume_sent", 0x1E0E908, link + (116 if i < 8 else 120))
+    for role in (0, 1):
+        for cpu in pair.both:
+            cpu.write(link+53, "B", role)
+            cpu.write(link+108, "I", 3)
+            cpu.write(link+25, "B", 2)
+            cpu.write(RADIOS+338, "B", 6+role)
+        pair.call("le_apply_update", 0x1E1A924, link)
+        pair.call("le_link_received", 0x1E1AAD2, link, PAYLOAD)
+        require(pair.factory.read(RADIOS+332, "I") == (280*role,), "Window after update")
+    for instant in (0, 1, 32767, 32768, 65535):
+        pair.call("le_after_event", 0x1E1AC70, link, FAILED, instant)
+        pair.call("le_at_event", 0x1E1AC4C, link, APPLY_CHANNELS, instant)
+        pair.call("le_link_event", 0x1E1AB96, link, 65534)
+    for flags in (0, 1, 2, 3):
+        for cpu in pair.both:
+            cpu.write(link+108, "I", flags)
+        pair.call("le_apply_update", 0x1E1A924, link)
+        require(pair.factory.read(link+108, "I") == (flags & ~1,), "Pending update bit")
+        require(pair.factory.read(link+220, "I") != (link+220,), "Missing window callback")
+        pair.call("le_link_received", 0x1E1AAD2, link, PAYLOAD)
+        require(pair.factory.read(link+220, "I") == (link+220,), "Window callback retained")
+    pair.call("le_close", 0x1E1B26C, link, budget=40000)
+    require(pair.factory.read(LAYER+32, "HB") == (0, 0), "Connection handle released")
+    require(pair.factory.read(SLOTS, "I") == (0,), "Slot released")
+    # A request with the heap marker set fails before mapping any pages.
+    # Follow the allocator into the real assertion handler and stop there.
+    for cpu in pair.both:
+        core = cpu.cpu
+        cpu.tracing = True
+        core.pc = cpu.symbols.get("le_alloc_checked", 0x1E0E624)
+        core.set_reg("sp", cpu.call_stack)
+        core.set_reg("rets", RETURN)
+        core.set_reg(0, 0x5A5A0000)
+        require(cpu.run(1024) == 1024 and core.status == OK, "LE allocation failure")
+        handler = cpu.symbols.get("cpu_assert_debug", 0x1E003AC)
+        require(handler in cpu.visited, "Missing controller assertion")
+        spin = core.pc
+        require(core.step() == 1 and core.pc == spin, "LE allocation halt")
+    pair.check("LE allocation assertion")
+    return pair.results()
+
+
+def start_advertising(pair, policy):
+    from diff_le_adv import command, PEER
+    from struct import pack
+
+    command(pair, 6, pack("<HHBBB6sBB", 32, 160, 0, 0, 0, PEER, 7, policy))
+    command(pair, 10, b"\1")
+    return pair.factory.read(RADIOS+472, "I")[0]
+
+
+def connect_request(cpu, packet, kind, address, accuracy):
+    from diff_le_adv import LOCAL
+    from struct import pack
+
+    ll = pack("<4s3sBHHHH5sB", b"abcd", b"xyz", 1, 2, 40, 2, 100, b"\xff"*4+b"\x1f",
+              accuracy << 5 | 5)
+    cpu.write(packet+8, "HB", 5 | kind << 7, 34)
+    cpu.store(packet+25, address+LOCAL+ll)
+
+
+def compare_requests(elf, app):
+    from diff_le_adv import command, LOCAL, PEER
+
+    pair = link_pair(elf, app)
+    pair.call("le_accept_init", 0x1E1BEFC)
+    command(pair, 17, b"\1"+PEER)
+    packet = PAYLOAD+96
+    for policy in range(4):
+        sender = start_advertising(pair, policy)
+        for kind, address in ((0, PEER), (1, PEER), (1, PEER[::-1])):
+            for cpu in pair.both:
+                cpu.write(packet+8, "HB", 3 | (kind << 7), 12)
+                cpu.store(packet+25, address+LOCAL)
+            pair.call("le_adv_received", 0x1E1BDAA, sender, packet)
+            matched = kind and address == PEER
+            require(pair.factory.read(0xF1D8, "B") == (bool(policy & 1 and not matched),),
+                    "Scan request policy")
+            if policy & 2 and not matched:
+                for cpu in pair.both:
+                    connect_request(cpu, packet, kind, address, 1)
+                pair.call("le_adv_received", 0x1E1BDAA, sender, packet, budget=80000)
+                require(pair.factory.read(0xF1D8, "B") == (1,), "Connection rejected")
+                require(pair.factory.read(RADIOS+472, "II") == (sender, 0x1E1A8F0), "Advertising resumed")
+        command(pair, 10, b"\0")
+
+    for accuracy, ppm in enumerate((500, 250, 150, 100, 75, 50, 30, 20)):
+        sender = start_advertising(pair, 3)
+        index = 2*accuracy
+        for cpu in pair.both:
+            connect_request(cpu, packet, 1, PEER, accuracy)
+            cpu.write(LAYER+32, "HB", (1 << index)-1, 0)
+            cpu.write(0x4E00, "HH", 251, 2120)
+            cpu.write(0x4D5F, "B", 0x20)
+            cpu.write(0x4E04, "B", 0x41)
+        pair.call("le_adv_received", 0x1E1BDAA, sender, packet, budget=30000)
+        link, callbacks = pair.factory.read(RADIOS+472, "II")
+        require(link and callbacks == CALLBACKS, "Transition to connection callbacks")
+        require(pair.factory.load(link, 304) == pair.rebuilt.load(link, 304), "Connection state")
+        require(pair.factory.read(link+40, "H") == (2 * ((500+ppm)*40*3//800+1),),
+                "SCA window widening")
+        require(pair.factory.read(link+52, "BB") == (6, 1), "Peripheral awaiting first data")
+        pair.call("le_peripheral_connected", 0x1E1BA66, link, packet, budget=30000)
+        require(pair.factory.read(link+112, "H") == (0x50+index,), "Lowest available handle")
+        require(pair.factory.read(LAYER+32, "HB") == ((2 << index)-1, 255), "Registration byte")
+        require(pair.factory.read(link+284, "HH") == (27, 64), "Negotiated octets")
+        require(pair.factory.read(link+296, "HH") == (328, 328), "Negotiated time")
+        pair.call("le_length_changed", 0x1E1B530, link)
+        for subevent, size in ((1, 19), (7, 11)):
+            event = pair.call("packet_pop", 0x1E0E8DE, LAYER+44, result=True)
+            require(event and pair.factory.read(event, "BBB") == (62, size, subevent), "LE event")
+            pair.call("packet_release", 0x1E0E4FE, event)
+        pair.call("le_close", 0x1E1B26C, link, budget=30000)
+        require(pair.factory.read(LAYER+32, "HB") == ((1 << index)-1, 254), "Teardown byte")
+    return pair.results()

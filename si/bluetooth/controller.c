@@ -1,0 +1,124 @@
+#include "bluetooth/controller.h"
+#include "bluetooth/bytes.h"
+#include "bluetooth/classic_radio.h"
+#include "bluetooth/le_worker.h"
+#include "bluetooth/capabilities.h"
+#include "bluetooth/dispatch.h"
+#include "bluetooth/le_link.h"
+#include "bluetooth/lmp.h"
+#include "bluetooth/transport.h"
+#include "system/fault.h"
+#include "system/message.h"
+#include "system/task_config.h"
+
+#include <string.h>
+
+volatile uint8_t controller_pending;
+HciController hci_controller;
+static uint8_t command_memory[512];
+static const char hci_worker_name[] = "hci_controller";
+
+/* These workers share the existing btctrler task. The first registration
+ * and last removal therefore require no RTOS task creation or deletion. */
+static int controller_start(WorkerDispatch run, unsigned id)
+{
+    (void)run;
+    (void)id;
+    return 0;
+}
+
+static int controller_stop(unsigned id)
+{
+    (void)id;
+    return 0;
+}
+
+static int controller_wait(unsigned id, uint8_t delay)
+{
+    (void)id;
+    (void)delay;
+    controller_pending = 0;
+    return 0;
+}
+
+static int controller_wake(void)
+{
+    controller_pending = 1;
+    task_post(controller_name, 255, 0, NULL);
+    return 0;
+}
+
+WorkerGroup controller_workers = {
+    .start = controller_start,
+    .stop = controller_stop,
+    .wait = controller_wait,
+    .wake = controller_wake,
+};
+
+void controller_prepare(void)
+{
+    ListHead *head = &controller_workers.workers;
+    head->next = head->previous = head;
+    if (hci_transport) {
+        if (hci_transport->init)
+            hci_transport->init(NULL);
+        if (hci_transport->open)
+            hci_transport->open();
+        if (hci_transport->set_sender)
+            hci_transport->set_sender(controller_receive);
+    }
+    hci_controller.memory = command_memory;
+    hci_controller.commands = packet_pool_init(command_memory, sizeof command_memory);
+    if (!hci_controller.commands) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    worker_register(&hci_controller.worker, hci_worker_name, controller_process,
+                    &controller_workers);
+}
+
+void controller_start_layers(void)
+{
+    controller_prepare();
+    bulk_start();
+    classic_radio_start();
+    classic_state_reset();
+    lmp_reset_connections();
+    le_start();
+}
+
+void controller_receive(unsigned type, const uint8_t *packet, unsigned size)
+{
+    if (type == HCI_COMMAND) {
+        if (size >= 255) {
+            cpu_assert_debug();
+            for (;;) {
+            }
+        }
+        HciRequest *request = packet_alloc(hci_controller.commands, sizeof *request + size);
+        if (!request)
+            return;
+        request->length = size;
+        memcpy(request->bytes, packet, size);
+        packet_push(request);
+        worker_wake(&hci_controller.worker);
+    } else {
+        unsigned handle = bt_read16(packet, 0) & HANDLE_MASK;
+        if (le_find(handle))
+            le_push_acl(packet);
+        else if (lmp_by_handle(handle))
+            lmp_send_acl(packet, size);
+    }
+}
+
+/* The secondary ACL entry point queries both handle spaces. The direct
+ * transport callback above stops after the first LE match. */
+void controller_route_acl(const uint8_t *packet, unsigned size)
+{
+    unsigned handle = bt_read16(packet, 0) & HANDLE_MASK;
+    if (le_find(handle))
+        le_push_acl(packet);
+    if (lmp_by_handle(handle))
+        lmp_send_acl(packet, size);
+}

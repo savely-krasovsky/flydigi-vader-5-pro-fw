@@ -1,0 +1,55 @@
+#ifndef SI_TIMER_LIST_H
+#define SI_TIMER_LIST_H
+
+#include "base/list.h"
+#include "system/timer.h"
+#include <stdbool.h>
+#include <stddef.h>
+
+typedef struct {
+    ListHead high, normal, user;
+} TimerQueues;
+
+_Static_assert(sizeof(TimerQueues) == 24 && offsetof(TimerQueues, user) == 16, "timer queues");
+extern TimerQueues timer_queues;
+
+typedef struct {
+    ListHead link;
+    TimerCallback callback;
+    void *argument;
+    const char *task;
+    uint32_t deadline;
+    unsigned interval : 24;
+    unsigned cancelled : 1;
+    unsigned once : 1;
+    uint16_t id;
+    volatile uint8_t posting;
+    uint8_t allocated;
+} Timer;
+
+_Static_assert(sizeof(Timer) == 32 && offsetof(Timer, callback) == 8, "timer callback");
+_Static_assert(offsetof(Timer, deadline) == 20 && offsetof(Timer, id) == 28 &&
+                   offsetof(Timer, allocated) == 31,
+               "timer allocation");
+
+static inline Timer *task_timer_find(uint16_t id)
+{
+    ListHead *head = &timer_queues.normal;
+    for (ListHead *link = head->next; link != head; link = link->next) {
+        Timer *timer = (Timer *)link;
+        if (timer->id == id)
+            return timer;
+    }
+    return NULL;
+}
+
+void timer_cancel_pending(uint16_t id);
+Timer *timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once,
+                    bool high_priority);
+void timer_assign_id(Timer *timer, ListHead *head);
+bool timer_release_slot(Timer *timer);
+void timer_remove(Timer *timer);
+void timer_append(Timer *timer, ListHead *head);
+void timer_unlink(ListHead *next, ListHead *previous);
+
+#endif

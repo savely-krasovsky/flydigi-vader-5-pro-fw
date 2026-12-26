@@ -1,0 +1,151 @@
+"""USB setup routing at the primary and secondary HID interfaces."""
+
+from itertools import product
+from random import Random
+
+from board import CONTROLLER
+from diff_endpoint import DATA, Endpoint
+from diff_usb import UsbCallbacks
+from machine import require
+from usb import DEVICE, WORK
+
+REQUEST = WORK+536
+INDEX = DATA+160
+
+
+def compare(elf, app):
+    pair = UsbCallbacks(elf, app, ((CONTROLLER, 6712), (DATA, 164)), Endpoint)
+    rng = Random(0x1E003D2)
+    for mode, interface in product((10, 11, 12, 18), range(4)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+92, "B", mode)
+            cpu.write(CONTROLLER+328, "I", 0xffffffff)
+            cpu.store(DATA, bytes([0xa5])*160)
+            cpu.write(INDEX, "I", interface)
+        size = pair.call("hid_configure", 0x1E003D2, 0, DATA, INDEX, result=True)
+        require(size == (130 if mode == 10 else 32), "HID interface length")
+        require(pair.factory.read(INDEX, "I")[0] == interface+1+(mode == 12), "HID slots")
+        pair.call("hid_reset", 0x1E00788, DEVICE, interface)
+
+    def setup(kind, command, value, length, index=0, state=4):
+        initial = rng.randbytes(512)
+        flags = rng.getrandbits(32)
+        for cpu in pair.both:
+            cpu.store(WORK, initial)
+            cpu.write(CONTROLLER+328, "I", flags)
+            cpu.write(CONTROLLER+48, "B", 1)
+            cpu.write(DEVICE, "BBHIIIIBBBB", 7, 3, 0x5454, WORK, WORK+64, 0, 0, state, 2, 0, 0)
+            cpu.write(REQUEST, "BBHHH", kind, command, value, index, length)
+        try:
+            pair.call(name, address, DEVICE, REQUEST, result=True)
+        except AssertionError as error:
+            raise AssertionError(f"{mode=} {kind=:x} {command=:x} {value=:x} {length=} "
+                                 f"{index=} {state=}") from error
+
+    for (name, address), mode in product((("hid_setup", 0x1E004EE), ("hid_aux_setup", 0x1E007A2)),
+                                          (10, 11, 12, 18)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+92, "B", mode)
+        for state, length, request in product((1, 2, 3, 4), (0, 1), range(13)):
+            setup(0x81, request, 0, length, state=state)
+        for desc, index, length in product((0x21, 0x22, 0x23), (0, 1, 3, 5), (0, 1, 9, 120, 187, 203, 255)):
+            setup(0x81, 6, desc << 8, length, index)
+        for command, length in product(range(12), (0, 1, 64)):
+            setup(0x21, command, 0x0201, length)
+        for report, length in product(range(5), (0, 1, 8, 9, 63, 64, 65)):
+            setup(0xa1, 1, report << 8, length)
+        for command, value, length in product((1, 2, 0x90), (0, 0x100, 0x200),
+                                              (0, 7, 8, 19, 20, 39, 40, 255, 256, 0xffff)):
+            setup(0xc1, command, value, length)
+        setup(0xe1, 1, 0, 64)
+    return pair.results()
+
+
+def compare_standard(elf, app):
+    from diff_endpoint import STATE
+
+    pair = UsbCallbacks(elf, app, ((CONTROLLER, 6712), (STATE, 512)), Endpoint)
+    for cpu in pair.both:
+        cpu.write(DEVICE+4, "I", WORK)
+        cpu.write(CONTROLLER+384, "I", STATE)
+        for symbol, pc in (("p33_reset", 0x198), ("task_delay", 0x1908),
+                           ("bluetooth_disconnect", 0x1E01D38)):
+            def observe(arg, *_, c=cpu, name=symbol):
+                c.events.append((name, arg if name == "task_delay" else None))
+            cpu.hook(cpu.symbols.get(symbol, pc), observe)
+    for power in (0, 1, 64, 255):
+        pair.call("usb_write_power", 0x1E0192C, power)
+        pair.call("usb_read_power", 0x1E01D52, result=True)
+        pair.call("usb_enable_events", 0x1E01944, power)
+
+    def request(kind, command, value=0, index=0, length=2, state=4):
+        for cpu in pair.both:
+            cpu.write(DEVICE+1, "B", 0)
+            cpu.write(DEVICE+20, "B", state)
+            cpu.write(REQUEST, "BBHHH", kind, command, value, index, length)
+        return pair.call("usb_standard", 0x1E01D6A, DEVICE, REQUEST, result=True)
+
+    for mode, pending, connected, length in product((10, 11, 12, 18), range(2), range(2),
+                                                      (0, 8, 18, 63, 64, 255)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+92, "B", mode)
+            cpu.write(CONTROLLER+340, "B", pending)
+            cpu.write(CONTROLLER+440, "B", connected)
+        request(0x80, 6, 0x100, length=length)
+        reset = (length == 8 and mode != 18) or (length == 64 and pending)
+        expected = ([("bluetooth_disconnect", None)] if connected else []) + [
+            ("task_delay", 1), ("p33_reset", None)]
+        require(pair.factory.events == (expected if reset else []), "USB mode detection")
+
+    for state, value, length in product((2, 3, 4), (0, 0x304, 0x307, 0x308, 0x309, 0x30a),
+                                        (0, 1, 16, 40, 255)):
+        request(0x80, 6, value, length=length, state=state)
+    for state, direction, ep, cmd in product(range(6), (0, 128), range(16), (0, 1, 2, 3, 6)):
+        request(0x82, cmd, index=ep | direction, state=state)
+    for kind, cmd, length in product((0, 0x80, 0x81, 0x9f), (0, 1, 8, 9), (0, 1, 4)):
+        for mode in (10, 11, 12, 18):
+            for cpu in pair.both:
+                cpu.write(CONTROLLER+92, "B", mode)
+                cpu.write(CONTROLLER+328, "I", 0)
+            request(kind, cmd, length=length)
+    return pair.results()
+
+
+def compare_config(elf, app):
+    pair = UsbCallbacks(elf, app, ((CONTROLLER, 6712), (DATA, 640)), Endpoint)
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("p33_reset", 0x198), lambda *_, c=cpu: c.events.append("reset"))
+
+    for slot in (*range(8), 0xffffffff):
+        pair.call("usb_set_part", 0x1E01864, 0, slot, 0x1df0240, result=True)
+    for mode, members in product((10, 11, 12, 18), ((), ("hid",), ("mass",),
+                                                    ("hid", "mass"), ("mass", "hid"))):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+92, "B", mode)
+            cpu.store(DATA, bytes([0xff])*640)
+            cpu.store(WORK, bytes(584))
+        pair.call("usb_set_part", 0x1E01864, 0, 6, 0, result=True)
+        for index, member in enumerate(members):
+            factory = 0x1E003D2 if member == "hid" else 0x1E00B18
+            rebuilt = pair.rebuilt.symbols[member+"_configure"]
+            pair.factory.call(0x1E01864, 0, index, factory)
+            pair.rebuilt.call("usb_set_part", 0, index, rebuilt)
+            pair.check("install USB configuration part")
+        length = pair.call("usb_configuration", 0x1E018BC, 0, DATA, result=True)
+        total, interfaces = pair.factory.read(DATA+2, "HB")
+        require(total == length and interfaces == len(members)+(mode == 12 and "hid" in members),
+                "Configuration descriptor header")
+        offset = 0
+        while offset < total:
+            size, = pair.factory.read(DATA+offset, "B")
+            require(size >= 2, "USB descriptor size")
+            offset += size
+        require(offset == total, "Interface descriptor boundary")
+    for amount in (0, 503, 504):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+880, "II", 0x1df0280, 0)
+            cpu.hook(0x1df0280, lambda *_, n=amount: n)
+        size = pair.call("usb_configuration", 0x1E018BC, 0, DATA, result=True)
+        require(size == (512 if amount == 503 else 0), "Configuration limit")
+        require(pair.factory.events == ([] if amount else ["reset"]), "Empty descriptor reset")
+    return pair.results()

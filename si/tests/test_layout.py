@@ -1,0 +1,107 @@
+"""Use symbol offsets and sizes to place complete compiler input sections."""
+
+import unittest
+from pathlib import Path
+
+from machine import ELF, load_elf
+
+from tools.image import assemble
+from tools.place import Input, gaps, place
+from tools.layout import Range, constant_pool, local_section, module_address, provider
+
+
+class ImageTests(unittest.TestCase):
+    def test_ram_load_address(self):
+        segments = [(0x1012, 2, b"xy"), (0x1000, 0x1000, b"ok")]
+        self.assertEqual(assemble(segments, 0x1000, 0x1010, 4), b"ok" + bytes(16) + b"xy")
+
+    def test_bad_loads(self):
+        start, end = (0x1000, 0x1000, b"ok"), (0x1012, 2, b"xy")
+        for segments in ([], [start], [end], [start, start, end],
+                         [start, (0x1012, 3, b"xy")], [start, (0x100f, 0x100f, b"xy"), end],
+                         [start, (0x1012, 2, b"xyz")], [start, (0x1008, 0, b"x"), end]):
+            with self.subTest(segments=segments), self.assertRaises(ValueError):
+                assemble(segments, 0x1000, 0x1010, 4)
+
+
+class PlacementTests(unittest.TestCase):
+    def test_flash_imports_do_not_alias_loaded_bytes(self):
+        _, loaded, _, imports = load_elf(Path(ELF).read_bytes())
+        for address, name in imports.items():
+            with self.subTest(service=name):
+                self.assertFalse(any(start < address + 2 and address < start + len(data)
+                                     for start, data in loaded))
+
+    def test_reserve_anchors_before_best_fit(self):
+        # A short neighbour leaves space to keep the start of a long body.
+        holes = list(gaps([(120, 10), (144, 2)], 100, 156))
+        first = Input("first", 12, 2, ".text.first", 108)
+        second = Input("second", 14, 2)
+        pool = Input("pool", 4, 8)
+        self.assertEqual(list(place(holes, [pool, second, first])),
+                         [(108, first), (130, second), (104, pool)])
+        self.assertEqual(holes, [(100, 104), (146, 156)])
+
+    def test_long_neighbour_does_not_displace_fitting_lto_input(self):
+        # The bus handler grew by two bytes. The pending test still fits.
+        long = Input("bus", 122, 2, ".text.bus_select", 100, 120)
+        fits = Input("pending", 24, 2, ".text.spi_pending", 220, 24)
+        holes = [(100, 244), (300, 424)]
+        self.assertEqual(list(place(holes, [long, fits])), [(220, fits), (300, long)])
+        self.assertEqual(holes, [(100, 220), (422, 424)])
+
+    def test_fail_closed(self):
+        with self.assertRaises(ValueError):
+            list(gaps([(32, 16), (46, 8)], 0, 64))
+        with self.assertRaises(ValueError):
+            list(place([(22, 32)], [Input("pool", 10, 4)]))
+
+
+class LayoutTests(unittest.TestCase):
+    def test_intact_module(self):
+        slots = [(0, Range(100, 140, "body", "open"), 30), (30, Range(140, 144, "one", "open"), 4),
+                 (34, Range(144, 148, "two", "open"), 4)]
+        self.assertEqual(module_address(slots, 38, 2), 110)
+        self.assertEqual(module_address(slots, 38, 4), 100)
+        self.assertEqual(module_address(slots, 40, 2), 100)
+        self.assertIsNone(module_address(slots, 50, 2))
+
+    def test_file_local_copies(self):
+        local = ".text.list_insert_tail"
+        first = local_section("out/sdk/system/buffer.o", local)
+        self.assertEqual(first, local_section("system/buffer.c", local))
+        self.assertNotEqual(first, local_section("bluetooth/packet_pool.c", local))
+
+    def test_provider(self):
+        # A definition in the fallback section counts as source. An
+        # absent function or an imported linker alias does not.
+        native = Range(10, 20, ".text.work", "open")
+        self.assertEqual(provider(native, {".text.work"}, False), "c")
+        self.assertIsNone(provider(native, set(), False))
+        irq = Range(20, 24, ".text.context_irq", "exact")
+        self.assertEqual(provider(irq, {irq.section}, True), "assembly")
+        reset = Range(24, 32, ".text.si_reset", "exact")
+        self.assertEqual(provider(reset, {reset.section}, True), "assembly")
+        sdk = Range(32, 44, ".text.format", "exact", True)
+        self.assertEqual(provider(sdk, {sdk.section}, True), "sdk")
+        runtime = Range(80, 120, ".runtime.text.libc", "exact")
+        self.assertEqual(provider(runtime, set(), True), "runtime")
+        self.assertIsNone(provider(Range(44, 46, ".rodata.id", "open"), set(), True))
+
+    def test_constant_pool_requires_complete_objects_in_link_order(self):
+        first = Range(100, 116, ".rodata.notify", "open")
+        second = Range(116, 132, ".rodata.write", "open")
+        entries = [(16, second, 16), (0, first, 16)]
+        self.assertEqual(constant_pool(entries, 32), first)
+        self.assertIsNone(constant_pool(entries, 48))
+        self.assertIsNone(constant_pool([(0, first, 16)], 32))
+        self.assertIsNone(constant_pool([(0, second, 16), (16, first, 16)], 32))
+        self.assertIsNone(constant_pool([(0, first, 12), (16, second, 16)], 32))
+
+    def test_tie_prefers_same_size(self):
+        slots = [(0, Range(100, 140, "first", "open"), 30),
+                 (30, Range(140, 150, "next", "open"), 10)]
+        self.assertEqual(module_address(slots, 40, 2), 110)
+        # Both anchors have a length discrepancy. Keep the first.
+        slots[1] = (30, slots[1][1], 8)
+        self.assertEqual(module_address(slots, 38, 2), 100)

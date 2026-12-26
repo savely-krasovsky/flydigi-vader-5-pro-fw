@@ -1,0 +1,201 @@
+"""Query the factory and reconstructed GATT profiles over identical ACL frames."""
+
+from itertools import product
+from struct import pack, unpack_from
+
+from board import CONTROLLER, HCI_SEND
+from diff_le_acl import LeHost, LePair
+from machine import require
+
+
+class Server(LeHost):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.write(0xE578, "I", HCI_SEND)
+        self.hook(HCI_SEND, self.transmit)
+        self.hook(self.symbols.get("task_delay", 0x1908),
+                  lambda ticks, *_: self.events.append(("delay", ticks)))
+
+    def transmit(self, kind, address, size, _):
+        require(kind == 2 and size <= 256, "GATT HCI ACL")
+        self.events.append(("hci", self.load(address, size)))
+
+
+def compare(elf, app):
+    pair = LePair(elf, app, Server)
+    pair.prepare()
+
+    def query(opcode, start, end, *words):
+        request = pack("<B" + "H"*(2+len(words)), opcode, start, end, *words)
+        try:
+            effects = pair.receive(4, request, 0x2350)
+        except AssertionError as error:
+            raise AssertionError(f"Profile {profile} request {request.hex()} {error}") from error
+        if not effects:
+            return None
+        kind, frame = effects[0]
+        require(kind == "hci" and unpack_from("<4H", frame) == (0x350, len(frame)-4, len(frame)-8, 4),
+                "Attribute response transport")
+        return frame[8:]
+
+    for profile in (0, 1, 4):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+1326, "B", profile)
+            cpu.write(CONTROLLER+460, "B", 0)
+        require(query(2, 127, 0) == bytes([3, 133 if profile == 4 else 23, 0]), "Advertised MTU")
+        require(query(8, 1, 65535, 0x2a00) == b"\x09\x15\x03\0Flydigi Vader 5 Pro", "GAP name")
+        for start in range(1, 54):
+            for end in (*range(start, 54), 65535):
+                query(4, start, end)
+                query(8, start, end, 0x2803)
+            for end, type_id in product((40, 65535), (0x2802, 0x2a00, 0x2a50, 0x2b3a, 0x2a20)):
+                query(8, start, end, type_id)
+            for type_id in (0x2800, 0x2801, 0x2803):
+                query(16, start, 65535, type_id)
+        for start, end, uuid in product((1, 8, 12, 50), (10, 65535), (0x1800, 0x1801, 0x180a)):
+            query(6, start, end, 0x2800, uuid)
+            query(6, start, end, 0x2801, uuid)
+        for start, end in ((1, 7), (1, 11), (8, 11), (22, 40), (42, 46)):
+            query(16, start, end, 0x2800)
+    return pair.results()
+
+
+def compare_reads(elf, app):
+    from diff_hid import report_widths
+
+    pair = LePair(elf, app, Server)
+    pair.windows += ((0x29CC, 17),)
+
+    def post(cpu, task, code, count, pointer):
+        cpu.events.append(("post", cpu.load(task, cpu.strlen(task)), code, count, pointer))
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("task_post", 0x259E), lambda *args, c=cpu: post(c, *args))
+
+    def read(handle):
+        return pair.receive(4, pack("<BH", 10, handle))
+
+    for profile, enabled in product((0, 1, 4), (0, 1)):
+        pair.prepare()
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+1326, "B", profile)
+            cpu.write(CONTROLLER+464, "B", enabled)
+            cpu.write(CONTROLLER+1376, "BB19s", 20, 9, b"Flydigi Vader 5 Pro")
+        for handle in range(1, 54):
+            effects = read(handle)
+            if profile == 1 and handle == 3:
+                require(effects[0] == ("post", b"btmainstack", 0x40000f, 0, 0), "Notify LE connection")
+                require(effects[1][1][8:] == b"\x0bFlydigi Vader 5 Pro", "Advertised name")
+            if profile == 1 and handle == 49:
+                require(effects[0][1][9:] == bytes([100*enabled])+b"mg Block\0", "Battery read")
+            if profile == 0:
+                require(not effects, "Inactive HID attributes")
+
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+1326, "B", 1)
+    for version in (0, 0x7121, 0x7228, 0x1234, 0x9999, 0xabcd):
+        for cpu in pair.both:
+            cpu.write(0x2964, "H", version)
+        digits = b".".join(bytes([0x30 | (version >> shift & 15)]) for shift in (12, 8, 4, 0))
+        require(read(14)[0][1][9:] == digits, "Main version formatting")
+
+    first = read(21)[0][1][9:]
+    require(first == read(28)[0][1][9:] and len(first) == 22, "Report map prefix")
+    report = bytearray(first)
+    while len(report) < 196:
+        fragment = pair.receive(4, pack("<BHH", 12, 21, len(report)))[0][1]
+        require(fragment[8] == 13 and 9 < len(fragment) <= 31, "Read Blob response")
+        report.extend(fragment[9:])
+    require(len(report) == 196 and report_widths(report) == {("in", 0): 128}, "Three touch contacts")
+    for offset in range(197):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+90, "B", 0)
+        fragment = pair.receive(4, pack("<BHH", 12, 21, offset))[0][1]
+        require(fragment[9:] == report[offset:offset+22], "Read Blob offset")
+        require(pair.factory.read(CONTROLLER+90, "B") == (int(offset >= 174),),
+                "Control state after final read")
+    require(not pair.receive(4, pack("<BHH", 12, 28, 0)), "No second blob path")
+    return pair.results()
+
+
+def compare_writes(elf, app):
+    pair = LePair(elf, app, Server)
+    mapping = 0x2a35
+    motors = 0x299c + 45
+    pair.windows += ((mapping, 1024), (motors, 2))
+
+    def notify(cpu, address, size, *_):
+        cpu.events.append(("input", cpu.load(address, size)))
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("att_notify_input", 0x1E0F594), lambda *a, c=cpu: notify(c, *a))
+
+    for profile, handle, pending in product((0, 1), range(1, 54), (0, 1)):
+        pair.prepare()
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+1326, "B", profile)
+            cpu.write(CONTROLLER+460, "B", pending)
+        events = pair.receive(4, pack("<BHH", 18, handle, 1))
+        if profile:
+            require(events[0][1][8:] == b"\x13", "Write Response")
+            flag = {41: 91, 50: 90}.get(handle, 99)
+            require(pair.factory.read(CONTROLLER+flag, "B") == (1,), "HID state")
+        require(events[profile] == ("delay", 1), "Delay before updating LE parameters")
+        require(len(events) == 2+profile-pending, "Only one pending parameter update")
+
+    def send(value):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+5, "B", 0)
+        try:
+            events = pair.receive(4, b"\x52\x27\x00"+value)
+        except AssertionError as error:
+            raise AssertionError(f"Flashplay {value.hex()} {error}") from error
+        require(pair.factory.load(CONTROLLER+2532, len(value)) == value, "Flashplay mailbox")
+        return events[0][1] if events else None
+
+    def checked(data):
+        return data + bytes([sum(data) & 255])
+
+    def block(opcode, page=0, part=0, data=bytes(16)):
+        request = checked(bytes([opcode, page, part])+data)
+        reply = send(request)
+        if opcode != 0x5f:
+            require(reply == b"\xaa\xcc"+request[-2:], "Block acknowledgement")
+        return reply
+
+    pair.prepare()
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+1326, "B", 1)
+        cpu.write(CONTROLLER+91, "B", 1)
+        cpu.write(CONTROLLER+944, "B", 0x59)
+        cpu.write(CONTROLLER+3026, "B", 2)
+    serial = pair.factory.load(CONTROLLER+682, 13)
+    require(send(b"\xa5\xa0\0\0") == checked(b"\xa5\xa0"+serial), "Main serial number")
+    require(send(b"\xa5\x01") == checked(b"\xa5\x01"+bytes(4)+b"\x36\x05"+bytes(11)), "SI version")
+    for mode in range(4):
+        response = b"\xac\xc0\x11\x22\x33\x44\xff\xff\x09\0" + bytes([mode & 1, 1, 2, 130, 105, 0, 54, 5, 253, 16])
+        require(send(bytes([0xac, mode])) == send(b"\xba\xc0") == response, "Profile status")
+    require(not send(b"\x11\x29\x8a") and pair.factory.load(motors, 2) == b"\x29\x8a", "Motor command")
+    for size in range(24):
+        require(not send(bytes([0x77])*size), "Unrecognized or incomplete data")
+    for mode in (0, 1, 2, 3, 4, 255):
+        block(0x40, mode)
+        block(0x41, mode)
+    block(0x55, data=pair.rng.randbytes(16))
+    block(0x52)
+    require(pair.factory.load(mapping, 900) == bytes([255])*900, "Clear mapping")
+    wire = b"\xfd\xcc"+pair.rng.randbytes(1022)
+    for i in range(64):
+        block(0x51, i//8, i%8, wire[16*i:16*(i+1)])
+    native = (wire[:34]+wire[874:883]+wire[34:114]+wire[754:794]+wire[114:274]+
+              wire[794:874]+wire[274:754]+bytes([255])*17)
+    require(pair.factory.load(mapping, 900) == native, "Flashplay slot order")
+    block(0x53)
+    for page, part in product(range(9), repeat=2):
+        reply = block(0x5f, page, part)
+        if page < 8 and part < 8:
+            data = pair.factory.load(mapping+page*128+part*16, 16)
+            require(reply == checked(bytes([0xbb, 0x30+page, part])+data), "Native block read")
+        else:
+            require(reply is None, "Outside profile window")
+    return pair.results()

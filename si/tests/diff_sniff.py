@@ -1,0 +1,158 @@
+"""BR/EDR clock domains, sniff intervals and LMP negotiation."""
+
+from itertools import product
+
+from diff_discovery import CONNECTIONS, DATA, PEER, event, setup as discovery_setup
+from diff_classic_clock import CLOCK, STATE
+from diff_exchange import FRAMES
+from machine import require
+
+SNIFF = 0x4EBC
+FIRST, SECOND = CONNECTIONS, CONNECTIONS + 144
+LINKS = 0x18C00
+
+
+def setup(elf, app):
+    pair = discovery_setup(elf, app)
+    pair.windows += ((LINKS, 1024), (SNIFF, 8), (DATA, 256))
+    for i, connection in enumerate((FIRST, SECOND)):
+        link = LINKS + 320*i
+        for cpu in pair.both:
+            cpu.write(connection+88, "H", 8+i)
+            cpu.write(connection+116, "I", link)
+            cpu.write(link+228, "I", FRAMES+180*i)
+            cpu.store(link+187, PEER[::-1] if i else PEER)
+            for head in (link+232, link+240, link+248):
+                cpu.write(head, "II", head, head)
+            cpu.write(link+43, "B", 4)
+    return pair
+
+
+def pop(pair, link=LINKS):
+    packet = pair.call("transmit_front", 0x1E1CF02, link+240, result=True)
+    if not packet:
+        return None
+    length, = pair.factory.read(packet+8, "H")
+    data = pair.rebuilt.load(packet+24, length)
+    require(data == pair.factory.load(packet+24, length), "Outgoing LMP packet")
+    pair.call("transmit_release", 0x1E1CC3C, packet)
+    return data
+
+
+def compare(elf, app):
+    pair = setup(elf, app)
+    for now, shift in product((0, 1, 0x4000000, 0x7ffffff), (0, 1, 17, -30, -1, 0x7fffffe)):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = now
+            cpu.write(FRAMES+48, "I", shift & 0xffffffff)
+        for dst, native in product((0, DATA+8), (0, DATA+12)):
+            pair.call("radio_link_clocks", 0x1E2208A, LINKS, dst, native)
+        value = pair.call("radio_link_clock", 0x1E225C6, LINKS, result=True)
+        require(value == ((now+shift) & 0x7ffffff), "Piconet clock")
+    for cpu in pair.both:
+        cpu.regs[CLOCK] = 0
+        cpu.write(FRAMES+48, "I", 0)
+    for connection in (FIRST, SECOND):
+        ptr = pair.call("sniff_open", 0x1E2741A, connection, result=True)
+        require(ptr and ptr == pair.call("sniff_open", 0x1E2741A, connection, result=True),
+                "Repeated sniff allocation")
+        pair.windows += ((ptr, 32),)
+        primary = pair.call("sniff_primary", 0x1E26DE4, connection, result=True)
+        require(bool(primary) == (connection == FIRST), "First sniff link")
+    require(pair.factory.read(STATE+96, "B") == (3,), "Two dedicated timers")
+    a, = pair.factory.read(FIRST+120, "I")
+    b, = pair.factory.read(SECOND+120, "I")
+    for interval in (32, 64, 100, 150, 800):
+        for delta in (-65, -64, -36, -35, -1, 0, 1, 5, 32, 35, 36, 64, 65):
+            for phase in (0, 1, interval//2, interval-1):
+                for cpu in pair.both:
+                    cpu.write(a+6, "HH", phase, interval)
+                    cpu.write(b+6, "HH", (phase+delta) % interval, interval)
+                pair.call("sniff_next", 0x1E27468, FIRST, result=True)
+                try:
+                    pair.call("sniff_separation", 0x1E274AA, FIRST, SECOND, result=True)
+                except AssertionError as error:
+                    raise AssertionError((interval, delta, phase)) from error
+    return pair.results()
+
+
+def compare_requests(elf, app):
+    pair = setup(elf, app)
+    pair.call("sniff_request", 0x1E29522, 0, 64, 1, 0)
+    for policy, mode, flags in product((0, 4), (0, 2), (0, 8)):
+        for cpu in pair.both:
+            cpu.write(FIRST+45, "B", policy)
+            cpu.write(FIRST+75, "B", mode)
+            cpu.write(FIRST+80, "I", flags)
+        pair.call("sniff_request", 0x1E29522, FIRST, 64, 5, 6)
+        if not policy or mode or flags:
+            reply = event(pair)
+            require(reply == bytes([20, 6, 0 if policy else 12, 8, 0, mode, 0, 0]), "Mode change")
+        else:
+            require(pop(pair) == bytes.fromhex("2e 00 0000 4000 0500 0600"), "Sniff request")
+    for cpu in pair.both:
+        cpu.write(FIRST+75, "B", 0)
+        cpu.write(FIRST+80, "I", 0)
+        cpu.write(SECOND+45, "B", 4)
+    for interval in (80, 799, 800, 801, 0xffff):
+        for now in (0, 0x4000000, 0x7ffffff):
+            for cpu in pair.both:
+                cpu.regs[CLOCK] = now
+            for i, connection in enumerate((FIRST, SECOND)):
+                pair.call("sniff_request", 0x1E29522, connection, interval, 3, 4)
+                payload = pop(pair, LINKS+320*i)
+                require(payload and int.from_bytes(payload[4:6], "little") == min(interval, 800),
+                        "Sniff interval limit")
+    state, = pair.factory.read(FIRST+120, "I")
+    for flags in (0, 1, 4, 8, 16, 32, 128):
+        for cpu in pair.both:
+            cpu.write(FIRST+75, "B", 2)
+            cpu.write(state, "B", flags)
+        pair.call("sniff_exit", 0x1E26FE2, FIRST)
+        require(pop(pair) == (None if flags & 0x19 else b"\x30"), "Unsniff request")
+    return pair.results()
+
+
+def compare_policy(elf, app):
+    from diff_baseband_commands import complete
+    from diff_discovery import command
+
+    pair = setup(elf, app)
+    for address, expected in ((None, FIRST), (PEER, FIRST), (PEER[::-1], SECOND), (bytes(6), 0)):
+        if address:
+            for cpu in pair.both:
+                cpu.store(DATA, address)
+        result = pair.call("lmp_by_address", 0x1E1FD88, DATA if address else 0, result=True)
+        require(result == expected, "Connection by address")
+    silent = {5, 6, 16, 17}
+    for index in range(19):
+        opcode = 0x0800 + index
+        fields = PEER+b"\0" if index == 11 else b"\x08\x00" + bytes(range(2, 20))
+        command(pair, opcode, fields)
+        if index in silent:
+            require(not event(pair), "Silent policy command")
+        elif index in (3, 4, 7, 11):
+            require(event(pair) == bytes([15, 4, 0, 1, index, 8]), "Command status")
+            reply = event(pair)
+            require(reply and reply[0] == {3: 20, 4: 20, 7: 1, 11: 18}[index], "Policy event")
+        elif index in (9, 12, 13, 14, 15):
+            require(event(pair)[0] == 14, "Policy completion")
+        else:
+            complete(pair, opcode, status=1)
+    for handle in (8, 9, 10, 0xf008, 0x7fff):
+        short = (handle & 0xfff).to_bytes(2, "little")
+        value = handle.to_bytes(2, "little")
+        command(pair, 0x080d, value+b"\x04\x01")
+        present = handle & 0xfff in (8, 9)
+        complete(pair, 0x080d, short, 0 if present else 12)
+        command(pair, 0x080c, value)
+        complete(pair, 0x080c, short+bytes([4 if present else 0]), 0 if present else 12)
+        command(pair, 0x0809, value)
+        complete(pair, 0x0809, short+b"\0", 0 if present else 12)
+    command(pair, 0x0803, bytes.fromhex("0800 8000 2000 0200 0300"))
+    require(event(pair) == bytes.fromhex("0f 04 00 01 03 08"), "Sniff command status")
+    require(pop(pair) == bytes.fromhex("2e 00 0000 8000 0200 0300"), "Queued LMP sniff")
+    command(pair, 0x080b, PEER+b"\1")
+    require(event(pair) == bytes.fromhex("0f 04 00 01 0b 08"), "Role change status")
+    require(pair.factory.read(FIRST+43, "B") == (1,), "Deferred role change")
+    return pair.results()

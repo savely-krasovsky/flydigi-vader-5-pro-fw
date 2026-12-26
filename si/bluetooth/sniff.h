@@ -1,0 +1,37 @@
+#ifndef SI_SNIFF_H
+#define SI_SNIFF_H
+
+#include "bluetooth/lmp.h"
+
+typedef struct SniffConnection {
+    uint8_t state, negotiations;
+    int8_t wake_offset;
+    uint8_t timer, timing;
+    uint16_t offset, interval, attempts, timeout;
+    uint16_t maximum_latency, minimum_remote_timeout, minimum_local_timeout;
+    uint32_t remote_timeout, local_timeout, wake_instant;
+} SniffConnection;
+
+_Static_assert(sizeof(SniffConnection) == 32 && offsetof(SniffConnection, timer) == 3 &&
+                   offsetof(SniffConnection, offset) == 6 &&
+                   offsetof(SniffConnection, interval) == 8 &&
+                   offsetof(SniffConnection, timeout) == 12,
+               "Sniff parameters");
+
+extern LmpConnection *sniff_links[BR_EDR_LINKS];
+bool sniff_primary(LmpConnection *connection);
+bool sniff_allowed(LmpConnection *connection);
+SniffConnection *sniff_open(LmpConnection *connection);
+unsigned sniff_next(LmpConnection *connection);
+unsigned sniff_separation(LmpConnection *first, LmpConnection *second);
+void sniff_request(LmpConnection *connection, unsigned interval, unsigned attempts,
+                   unsigned timeout);
+void sniff_close(LmpConnection *connection, bool resume);
+void sniff_detach(LmpConnection *connection);
+void sniff_exit(LmpConnection *connection);
+void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters);
+void sniff_peer_exit(LmpConnection *connection);
+void sniff_request_exit(LmpConnection *connection);
+void mode_change(uint8_t mode, uint16_t handle, unsigned interval);
+
+#endif

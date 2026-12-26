@@ -1,0 +1,54 @@
+#ifndef SI_BOOT_H
+#define SI_BOOT_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* BR23 bootloader handoff. The application fills in the VM partition
+ * after mounting the flash filesystem. The trim word comes from eFuse. */
+typedef struct {
+    uint8_t alignment;
+    uint32_t start, reserved, size;
+} VmPartition;
+
+typedef struct {
+    uint32_t physical;
+    uintptr_t mapped;
+} FlashMap;
+
+typedef struct {
+    uint8_t bytes[6];
+    uint16_t crc;
+} BootAddress;
+
+typedef struct {
+    VmPartition vm;
+    FlashMap map;
+    uint32_t flash_size;
+    uint16_t chip_id, trim;
+    BootAddress address;
+} BootInfo;
+
+_Static_assert(sizeof(FlashMap) == 8 && sizeof(BootAddress) == 8, "boot fields");
+_Static_assert(sizeof(VmPartition) == 16 && offsetof(VmPartition, size) == 12, "VM partition");
+_Static_assert(sizeof(BootInfo) == 40 && offsetof(BootInfo, map) == 16 &&
+                   offsetof(BootInfo, trim) == 30 && offsetof(BootInfo, address) == 32,
+               "bootloader handoff");
+
+typedef struct {
+    const struct SdEntry *image;
+    FlashMap map;
+    uint16_t chip_id, trim;
+    BootAddress address;
+} BootParameters;
+
+_Static_assert(sizeof(BootParameters) == 24 && offsetof(BootParameters, chip_id) == 12 &&
+                   offsetof(BootParameters, address) == 16,
+               "boot parameters");
+
+extern BootInfo boot_info;
+void boot_accept(const BootParameters *parameters);
+void board_early_init(void);
+int board_boot_check(void);
+
+#endif

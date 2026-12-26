@@ -1,0 +1,138 @@
+#ifndef SI_BLUETOOTH_LMP_H
+#define SI_BLUETOOTH_LMP_H
+
+#include <stdarg.h>
+#include <stdbool.h>
+#include "bluetooth/baseband.h"
+#include "bluetooth/voice.h"
+
+typedef struct LmpConnection LmpConnection;
+
+typedef struct {
+    uint8_t handle, state, link_type, reserved, reason, timer;
+    EscoParameters parameters;
+    const struct EscoCodec *codec;
+    LmpConnection *owner;
+} EscoConnection;
+
+typedef struct {
+    uint32_t opcode;
+    union {
+        uint32_t option;
+        uint8_t key[16];
+        struct {
+            uint32_t length;
+            uint8_t data[16];
+        } pin;
+        struct {
+            uint32_t capability, oob, authentication;
+        } io;
+        struct {
+            uint32_t tx_bandwidth, rx_bandwidth;
+            uint16_t setting, max_latency, packet_types;
+            uint8_t retransmission_effort;
+        } voice;
+        struct {
+            uint32_t maximum, minimum, attempts, timeout;
+        } sniff;
+    };
+} LmpRequest;
+
+_Static_assert(sizeof(LmpRequest) == 24 && offsetof(LmpRequest, pin.data) == 8 &&
+                   offsetof(LmpRequest, voice.setting) == 12,
+               "Link control request");
+
+typedef int (*LmpHandler)(LmpConnection *connection, ReceivePacket *packet,
+                          const LmpRequest *request);
+
+struct PairingState {
+    uint8_t local_capability, local_oob, local_authentication, local_key_size;
+    uint8_t local_key[48], local_random[16], local_commitment[16], shared_key[24];
+    uint8_t remote_capability, remote_oob, remote_authentication, remote_key_size;
+    uint8_t remote_key[48], remote_random[16], remote_commitment[16];
+    uint8_t major_type, minor_type, length, state, protocol, passkey_bit;
+    uint8_t local_confirm, remote_confirm;
+    uint32_t passkey;
+    void *workspace;
+};
+
+_Static_assert(sizeof(struct PairingState) == 208 &&
+                   offsetof(struct PairingState, shared_key) == 84 &&
+                   offsetof(struct PairingState, remote_key) == 112 &&
+                   offsetof(struct PairingState, major_type) == 192 &&
+                   offsetof(struct PairingState, protocol) == 196 &&
+                   offsetof(struct PairingState, passkey) == 200 &&
+                   offsetof(struct PairingState, workspace) == 204,
+               "Pairing workspace");
+
+struct LmpConnection {
+    uint8_t transaction, error, capability, sniff_timer;
+    uint8_t detaching, early_remove, audio_open, rx_full;
+    uint8_t busy, codec;
+    uint16_t timer, encryption_timer, audio_channel;
+    uint16_t audio_packet_size, audio_discard;
+    char *remote_name;
+    Semaphore *audio_ready;
+    ReceivePacket *fragment;
+    ListHead pending_acl;
+    struct {
+        uint8_t stage, step, role, switch_role, suspend, policy;
+        uint8_t cipher_offset[12], link_key[16];
+        uint8_t key_size, mode, mode_sync, esco_state, encryption, encryption_flags;
+        uint32_t state;
+        uint8_t accuracy_retries;
+    };
+    uint16_t handle;
+    uint8_t features[8], extended_features[16];
+    RadioLink *link;
+    struct SniffConnection *sniff;
+    EscoConnection *esco;
+    struct EncryptionState *cipher;
+    struct RoleSwitch *role_switch;
+    struct PairingState *pairing;
+    LmpHandler role_handler;
+};
+
+_Static_assert(sizeof(EscoConnection) == 28 && offsetof(EscoConnection, parameters) == 6 &&
+                   offsetof(EscoConnection, owner) == 24,
+               "eSCO");
+_Static_assert(
+    sizeof(LmpConnection) == 144 && offsetof(LmpConnection, audio_packet_size) == 16 &&
+        offsetof(LmpConnection, audio_discard) == 18 &&
+        offsetof(LmpConnection, audio_ready) == 24 && offsetof(LmpConnection, fragment) == 28 &&
+        offsetof(LmpConnection, pending_acl) == 32 && offsetof(LmpConnection, stage) == 40 &&
+        offsetof(LmpConnection, role) == 42 && offsetof(LmpConnection, encryption_flags) == 79 &&
+        offsetof(LmpConnection, state) == 80 && offsetof(LmpConnection, accuracy_retries) == 84 &&
+        offsetof(LmpConnection, handle) == 88 && offsetof(LmpConnection, link) == 116 &&
+        offsetof(LmpConnection, esco) == 124 && offsetof(LmpConnection, pairing) == 136 &&
+        offsetof(LmpConnection, role_handler) == 140,
+    "Link manager connection");
+
+enum { DETACH_SENT = 1 << 3 };
+extern const char extended_reject_fields[];
+extern LmpConnection connections[BR_EDR_LINKS];
+
+void lmp_reset_connections(void);
+void lmp_command(const uint32_t *arguments);
+void lmp_connection_command(const uint32_t *arguments);
+void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args);
+void lmp_request(LmpConnection *connection, const char *format, ...);
+void lmp_response(LmpConnection *connection, const char *format, ...);
+void lmp_process(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request);
+void lmp_request_features(LmpConnection *connection);
+void lmp_request_version(LmpConnection *connection);
+void lmp_request_extended_features(LmpConnection *connection);
+void lmp_read_version(unsigned handle);
+int classic_disconnect(unsigned handle, uint8_t reason);
+void lmp_detach(LmpConnection *connection, uint8_t reason);
+void lmp_setup_complete(LmpConnection *connection);
+LmpConnection *lmp_find(RadioLink *link);
+LmpConnection *lmp_by_address(const uint8_t *address);
+LmpConnection *lmp_by_handle(unsigned handle);
+LmpConnection *lmp_by_esco(unsigned handle);
+void lmp_send_acl(const uint8_t *packet, unsigned size);
+bool lmp_has_esco(void);
+bool lmp_active_esco(void);
+bool lmp_detach_idle(void);
+
+#endif

@@ -1,0 +1,156 @@
+"""Exercise the BR23 endpoint banks, transfer completion and timeouts."""
+
+from itertools import product
+from random import Random
+
+from board import CONTROLLER
+from context import JIFFIES
+from diff_usb import UsbPair
+from machine import require
+from usb import COMMAND, INDEX, READ, Usb
+
+STATE, BUFFER, DATA = 0x18100, 0x18200, 0x18400
+COUNT, ADDRESS = 0x1E1808, 0x1E181C
+TX, RX = 17, 20
+
+
+class Endpoint(Usb):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.regs.update(dict.fromkeys(range(COUNT, ADDRESS+36, 4), 0))
+        self.packets = []
+        self.advance = False
+        self.auto_ack = False
+
+    def mmio(self, address, width, write, value):
+        if write and address == COUNT+4:
+            self.packets.append(self.load(self.regs[ADDRESS+4], value))
+        if not write and address == COMMAND and self.pending is not None and not self.delay:
+            reg = self.pending >> 8 & 63
+            endpoint = self.usb.get(INDEX, 0)
+            if self.pending & READ:
+                if reg in (TX, RX) and self.advance:
+                    now, = self.read(JIFFIES, "I")
+                    self.write(JIFFIES, "I", (now+1) & 0xffffffff)
+                if reg == RX and self.usb.get((endpoint, RX), 0) & 0x10:
+                    # The FIFO flush consumes this completion, including
+                    # short reads that return to poll RXCSR once more.
+                    self.usb[endpoint, RX] &= ~1
+                if reg == TX and self.auto_ack:
+                    self.usb[endpoint, TX] &= ~1
+        return super().mmio(address, width, write, value)
+
+
+def compare(elf, app):
+    pair = UsbPair(elf, app, ((CONTROLLER+384, 4), (STATE, 1024), (JIFFIES, 4)), Endpoint)
+    rng = Random(0x1E00C7E)
+    for cpu in pair.both:
+        cpu.store(DATA, bytes(range(256)))
+    for present in (False, True):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+384, "I", STATE if present else 0)
+        pair.call("usb_assign_rx", 0x1E001E4, 0, 0, BUFFER)
+        pair.call("usb_take_rx", 0x1E00216, 0, result=True)
+        for ep, kind, irq, direction in product(range(1, 5), range(1, 4), (0, 1), (0, 128)):
+            pair.call("usb_open_endpoint", 0x1E00C7E, ep | direction, kind, irq, BUFFER)
+            if direction:
+                continue
+            for turn in range(3):
+                ptr = pair.call("usb_take_rx", 0x1E00216, ep, result=True)
+                expected = BUFFER+68 if kind == 2 and turn == 1 else BUFFER
+                require(ptr == (expected if present else 0), "Alternate bulk DMA banks")
+    for endpoint in (0, 1, 3, 4, 7, 8, 15):
+        pair.call("usb_enable_tx", 0x1E00B78, endpoint)
+        pair.call("usb_enable_rx", 0x1E00C06, endpoint)
+        for disabled in (endpoint, -1):
+            pair.call("usb_disable_tx", 0x1E00BB0, disabled)
+            pair.call("usb_disable_rx", 0x1E00C3E, disabled)
+    for ep, length, bank, wait, discard in product((1, 4), (0, 1, 3, 63, 64), (0, 1), (0, 1), (0, 1)):
+        pair.call("usb_open_endpoint", 0x1E00C7E, ep, 2, 1, BUFFER)
+        if bank:
+            pair.call("usb_take_rx", 0x1E00216, ep, result=True)
+        payload = rng.randbytes(length)
+        for cpu in pair.both:
+            cpu.store(BUFFER+bank*68, payload)
+            cpu.usb[ep, RX] = 1
+            cpu.usb[ep, RX+1] = 0
+            cpu.usb[ep, RX+2] = length
+            cpu.usb[ep, RX+3] = 0
+            cpu.advance = True
+        count = pair.call("usb_read_packet", 0x1E00292, ep, 0 if discard else DATA, length, wait, result=True)
+        require(count == length, "Read length")
+        if not discard:
+            require(pair.factory.load(DATA, length) == payload, "Received packet")
+    for wait in (0, 1):
+        for cpu in pair.both:
+            cpu.usb[1, RX] = 0
+        count = pair.call("usb_read_packet", 0x1E00292, 1, DATA, 64, wait, result=True)
+        require(count == 0, "No receive packet")
+
+    pair.call("usb_open_endpoint", 0x1E00C7E, 129, 2, 0, BUFFER)
+    for length, status, provide in product((0, 1, 63, 64, 65, 128, 155), (0, 1, 3, 7, 0x4001), (0, 1)):
+        payload = rng.randbytes(length)
+        for cpu in pair.both:
+            cpu.store(DATA, payload)
+            cpu.store(BUFFER, bytes(64))
+            cpu.advance = status == 1
+            cpu.auto_ack = status != 1
+            cpu.usb[1, TX] = status & 255
+            cpu.usb[1, TX+1] = status >> 8
+            cpu.packets.clear()
+        size = pair.call("usb_send", 0x1E00E6A, DATA if provide else 0, length, result=True, budget=24000)
+        require(size == (0 if status == 1 else length), "Send result")
+        packets = pair.factory.packets
+        require(packets == pair.rebuilt.packets, "Transmit counts and data")
+        if status != 1:
+            require(b"".join(packets) == (payload if provide else bytes(length)), "USB DMA content")
+            require(len(packets) == max(1, (length+63)//64), "USB packet count")
+    for now in (0x7ffffffe, 0x7fffffff, 0xfffffffe, 0xffffffff):
+        for cpu in pair.both:
+            cpu.write(JIFFIES, "I", now)
+            cpu.usb[1, TX] = 0
+            cpu.usb[1, TX+1] = 0
+        size = pair.call("usb_send", 0x1E00E6A, DATA, 32, result=True)
+        require(size == (0 if now == 0x7fffffff else 32), "Signed deadline comparison")
+    for suspend, link in product((0, 1, 2), range(4)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+96, "B", suspend)
+            cpu.write(CONTROLLER+224, "B", link)
+            cpu.packets.clear()
+        pair.call("usb_send_report", 0x1E05068, DATA, 32)
+        require(pair.factory.packets == pair.rebuilt.packets, "USB report")
+        require(bool(pair.factory.packets) == (suspend != 1 and bool(link & 1)), "Link gate")
+    return pair.results()
+
+
+def compare_xinput(elf, app):
+    from struct import pack_into
+
+    pair = UsbPair(elf, app, ((CONTROLLER, 1756), (STATE, 512)), Endpoint)
+    rng = Random(0x1E05088)
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+384, "I", STATE)
+        cpu.auto_ack = True
+    pair.call("usb_open_endpoint", 0x1E00C7E, 129, 3, 0, BUFFER)
+    for hat, link, suspend in product((*range(10), 15, 127, 128, 255), range(4), (0, 1, 2)):
+        data = bytearray(rng.randbytes(1756))
+        data[11], data[224], data[96] = hat, link, suspend
+        pack_into("<I", data, 384, STATE)
+        pack_into("<4H", data, 650, 0, 32767, 32768, 65535)
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, data)
+            cpu.packets.clear()
+        pair.call("xinput_update", 0x1E05088)
+        a, b = pair.both
+        require(a.packets == b.packets and len(a.packets) == int(bool(link & 1) and suspend != 1),
+                "XInput report delivery")
+        require(a.read(CONTROLLER+1634, "4h") == (-32768, -1, 0, 32767), "Signed stick range")
+        require(a.load(CONTROLLER+1500, 20) == a.load(CONTROLLER+1628, 20), "History updated")
+        for cpu in pair.both:
+            cpu.packets.clear()
+            cpu.write(CONTROLLER+224, "B", 1)
+            cpu.write(CONTROLLER+96, "B", 0)
+        pair.call("xinput_update", 0x1E05088)
+        require(not a.packets and not b.packets and not a.read(CONTROLLER+332, "I")[0] & 0x8000,
+                "Identical report suppressed after resume")
+    return pair.results()

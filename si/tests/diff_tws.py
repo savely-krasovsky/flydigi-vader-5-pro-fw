@@ -1,0 +1,304 @@
+"""Exercise the TWS channel callbacks without assuming the board enables them."""
+
+from pathlib import Path
+from struct import pack
+
+from board import CONTROLLER
+from diff_event import setup, read
+from diff_kernel import KernelPair
+from events import DISPATCHER
+from machine import require
+
+DATA, OUTPUT = 0x18300, 0x18380
+KEYS = CONTROLLER+1216
+SBC, STATE, BANK = 0x6E70, 0x6EB8, 0x72FC
+
+
+def compare_keys(elf, app):
+    pair = setup(elf, app)
+    pair.windows += ((DATA, 192), (CONTROLLER+81, 5), (CONTROLLER+174, 2), (KEYS, 32))
+    pair.call("event_queue_create", 0x1E2A0C2, result=True, budget=30000)
+    queue, = pair.factory.read(DISPATCHER+16, "I")
+    pair.windows += ((queue, 292),)
+    pair.call("tws_keys_event", 0x1E29708, 0, 22)
+    pair.call("tws_keys_sent", 0x1E2966C, 0)
+    pair.call("tws_keys_build", 0x1E29624, 0, OUTPUT, 0, result=True)
+    for cpu in pair.both:
+        cpu.store(KEYS, bytes(range(32)))
+        cpu.write(CONTROLLER+174, "BB", 16, 8)
+        cpu.store(DATA, bytes([1, 2, 40, 3, 50])+bytes(12))
+    for bank, size in ((0, 16), (1, 8)):
+        length = pair.call("tws_keys_exchange", 0x1E296EE, 0, DATA, 17, OUTPUT, result=True)
+        expected = bytes([bank+1])+bytes(range(16*bank, 16*bank+size))
+        require(length == size+1 and pair.factory.load(OUTPUT, length) == expected, "Key frame")
+        pair.call("tws_keys_sent", 0x1E2966C, 0)
+    for action, key in ((2, 40), (3, 50)):
+        read(pair, queue, pack("<B3xIxBB9x", 1, 0x54575300, action, key))
+    read(pair, queue, b"")
+    for cpu in pair.both:
+        cpu.write(DATA, "B", 2)
+    pair.call("tws_keys_exchange", 0x1E296EE, 0, DATA, 9, 0, result=True)
+    read(pair, queue, pack("<B3xIxBB9x", 1, 0x54575300, 2, 40))
+    pair.call("tws_keys_exchange", 0x1E296EE, 0, 0, 0, OUTPUT, result=True)
+    pair.call("tws_keys_event", 0x1E29708, 0, 21)
+    return pair.results()
+
+
+def compare_sbc(elf, app):
+    pair = KernelPair(elf, app, ((DATA, 192), (SBC, 73), (BANK, 1)))
+    pair.call("tws_sbc_sent", 0x1E29366, 0)
+    pair.call("tws_sbc_build", 0x1E29306, 0, OUTPUT, 0, result=True)
+    for seq, length in enumerate((0, 1, 8, 9, 31, 32)):
+        command = (seq+9) & 15
+        flags = 1 | ((seq & 1) << 2) | (command << 3) | (length << 7)
+        for cpu in pair.both:
+            cpu.store(SBC+36*(seq & 1), pack("<I", flags)+bytes(range(32)))
+            cpu.write(DATA, "B3xB", seq & 1, 0x40 | seq)
+        size = pair.call("tws_sbc_exchange", 0x1E293A6, 0, DATA, 5, OUTPUT, result=True)
+        require(size == length+4 and pair.factory.load(OUTPUT, size) ==
+                bytes((command, seq & 1, 0, 0))+bytes(range(length)), "SBC channel format")
+        pair.call("tws_sbc_sent", 0x1E29366, 0)
+        pair.call("tws_sbc_event", 0x1E293BE, 0, seq+33)
+    pair.call("tws_sbc_exchange", 0x1E293A6, 0, 0, 0, 0, result=True)
+    return pair.results()
+
+
+def check_channels(pair):
+    # Account for functions that still live outside their factory slots.
+    # This verifies dispatch only. The byte matcher compares raw pointers.
+    targets = {0: 0}
+    for line in Path("reconstruction/layout.map").read_text().splitlines():
+        if not line.startswith("0x"):
+            continue
+        address, _, section, _ = line.split()
+        if section.startswith(".text.tws_"):
+            targets[int(address, 16)] = pair.rebuilt.symbols[section.removeprefix(".text.")]
+    table = pair.rebuilt.symbols["tws_channels"]
+    for index in range(10):
+        tag, *callbacks = pair.factory.read(0x1E2972C + 28*index, "7I")
+        actual = pair.rebuilt.read(table + 28*index, "7I")
+        require(actual == (tag, *(targets[pc] for pc in callbacks)), f"TWS channel {index}")
+
+
+def compare_link(elf, app):
+    from diff_classic_clock import CLOCK
+    from diff_exchange import FRAMES
+    from diff_sniff import FIRST, LINKS, pop, setup as connect
+
+    pair = connect(elf, app)
+    check_channels(pair)
+    payload = OUTPUT
+    pair.windows += ((CONTROLLER+564, 8), (0x7308, 5))
+    for cpu in pair.both:
+        cpu.regs[CLOCK] = 1600
+        cpu.write(LINKS+9, "B", 255)
+        cpu.write(LINKS+60, "I", 0)
+        cpu.write(LINKS+100, "I", 64)
+        cpu.store(LINKS+29, bytes(range(10)))
+        cpu.write(FRAMES+12, "BB", 8, 64)
+        cpu.write(FRAMES+32, "H", 0x8080)
+        cpu.store(FRAMES+60, bytes(range(16)))
+        cpu.store(payload, b"\xa5"*44)
+
+    def build(option):
+        return pair.call("tws_link_build", 0x1E28774, FIRST, payload, option, result=True)
+
+    require(build(0) == 44, "Initial link state")
+    require(pair.factory.load(payload, 44) ==
+            pack("<4BHH10sh16sII", 1, 1, 1, 1, 2, 0, bytes(range(10)), 0, bytes(range(16)), 64, 0),
+            "Link state on the wire")
+    require(build(1) == 44, "Repeat pending data")
+    for _ in range(29):
+        require(not build(0), "Suppress unchanged state")
+    require(build(0) == 44, "Periodic refresh")
+    for cpu in pair.both:
+        cpu.write(FIRST+124, "I", DATA)
+        cpu.write(0x730c, "B", 12)
+    require(not build(1), "Skip eSCO repetition")
+    for n in range(12):
+        require(build(0) == (44 if n in (1, 6, 11) else 0), "eSCO countdown")
+    require(not build(0), "Countdown complete")
+    for cpu in pair.both:
+        cpu.write(FIRST+124, "I", 0)
+        cpu.store(FRAMES+60, bytes(16))
+        cpu.store(payload+1, bytes(3))
+    for now, age, instant in ((0, 2, 4), (1600, 2, 24), (2200, 1, 86), (4000, 0, 68)):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = now
+            cpu.write(payload+4, "H", age)
+            cpu.write(payload+36, "I", instant)
+        pair.call("tws_link_exchange", 0x1E2887C, FIRST, payload, 44, 0, result=True)
+    require(pair.factory.load(FRAMES+60, 16) == bytes(range(16)), "State restored to exchange RAM")
+
+    pair.call("tws_slot_build", 0x1E28928, FIRST, payload, 0, result=True)
+    pair.call("tws_slot_exchange", 0x1E2892C, FIRST, payload, 0, payload, result=True)
+    for active, code in ((0, 92), (1, 30), (1, 92), (1, 62)):
+        for cpu in pair.both:
+            cpu.write(payload, "IH", active, code)
+        pair.call("tws_slot_receive", 0x1E28930, FIRST, payload, 6)
+        if active and code == 92:
+            require(pop(pair, LINKS) == bytes([8, 46, 30]), "Reject slot request")
+    return pair.results()
+
+
+def compare_power(elf, app):
+    ticks, sequence = 0x6EBA, 0x6EBC
+    pair = KernelPair(elf, app, ((ticks, 3), (DATA, 192), (CONTROLLER+81, 1),
+                                 (CONTROLLER+3146, 1)))
+    for counter in (0, 1, 998, 999, 1000, 0xffff):
+        for length in (0, 2):
+            for output in (0, OUTPUT):
+                for cpu in pair.both:
+                    cpu.write(ticks, "H", counter)
+                    cpu.store(OUTPUT, b"abc")
+                size = pair.call("tws_power_exchange", 0x1E293E8, 0, DATA, length, output, result=True)
+                expected = output and (length or (counter+1) % 65536 >= 1000)
+                require(size == (2 if expected else 0), "Power response period")
+    for sample in (0, 9, 10, 11, 255, 256, 65535, 10, 0):
+        for cpu in pair.both:
+            cpu.write(DATA, "H", sample)
+        pair.call("tws_power_receive", 0x1E29414, 0, DATA, 2)
+        pair.call("tws_power_build", 0x1E293D6, 0, OUTPUT, 0, result=True)
+    require(pair.factory.read(CONTROLLER+3146, "B") == (0,), "Low power resets balance")
+
+    pair.call("tws_call_sent", 0x1E2944E, 0)
+    pair.call("tws_call_build", 0x1E2944A, 0, OUTPUT, 0, result=True)
+    require(pair.rebuilt.symbols["tws_calls_begin"] == pair.rebuilt.symbols["tws_calls_end"],
+            "No registered calls")
+    for ids, expected in (((1, 5, 9), 9), ((9, 8, 2), 9), ((1, 255, 0), 0), ((13,), 13), ((), 13)):
+        data = b"".join(pack("<B3xIII", i, 2, 0, 20) for i in ids)
+        for cpu in pair.both:
+            if data:
+                cpu.store(DATA, data)
+        pair.call("tws_call_exchange", 0x1E294DE, 0, DATA, len(data), OUTPUT, result=True)
+        require(pair.factory.read(sequence, "B") == (expected,), "Sequence history")
+    for code in (21, 22):
+        pair.call("tws_call_event", 0x1E294E8, 0, code)
+    require(pair.factory.read(sequence, "B") == (0,), "Call history reset")
+    return pair.results()
+
+
+def compare_media(elf, app):
+    from diff_sniff import setup as classic
+
+    pair = classic(elf, app)
+    head, pool, frames = 0x294C, 0x19000, 0x19400
+    require(pair.factory.read(CONTROLLER+3280, "I") == (0,), "No media pool at startup")
+    pair.windows += ((head, 8), (pool, 2048), (CONTROLLER+3136, 148))
+    pair.call("buffer_init", 0x1E2AFD6, pool, 1024, result=True)
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+3280, "I", pool)
+        cpu.write(DATA, "B", 1)
+        cpu.store(OUTPUT, b"\x5a"*8)
+    space = pair.call("tws_tx_space", 0x1E294F8, result=True)
+    require(not pair.call("tws_tx_alloc", 0x1E28E9A, space, result=True), "Oversized frame")
+    pair.call("tws_media_build", 0x1E0EC72, 0, OUTPUT, 0, result=True)
+    pair.call("tws_media_sent", 0x1E0EC76, 0)
+    pair.call("tws_media_receive", 0x1E0ECA4, 0, DATA, 1)
+    require(pair.factory.read(CONTROLLER+3161, "B") == (4,), "Media polling")
+    for cpu in pair.both:
+        cpu.write(DATA, "B", 0)
+        cpu.write(CONTROLLER+3161, "B", 0)
+    nodes = [frames+128*i for i in range(4)]
+    for seq, node in enumerate(nodes):
+        for cpu in pair.both:
+            cpu.write(node+32, "H2xB3x", 20, seq)
+            cpu.store(node+40, bytes(range(seq, seq+20)))
+        pair.call("tws_list_append", 0x1E0EC66, node, head)
+    for cpu in pair.both:
+        cpu.write(frames+32, "H", space)
+    pair.call("tws_media_receive", 0x1E0ECA4, 0, DATA, 1)
+    require(pair.factory.read(CONTROLLER+3161, "B") == (0,), "Window must fit")
+    # The disabled link releases a freshly cleared list node. Watch the
+    # writes through its two zero links in isolated emulator RAM.
+    pair.windows += ((0, 8),)
+    for cpu in pair.both:
+        cpu.store(0, b"\x55"*8)
+        cpu.write(frames+32, "H", 20)
+        cpu.write(OUTPUT+4, "I", pool+64)
+    pair.call("tws_media_receive", 0x1E0ECA4, 0, DATA, 1)
+    require(pair.factory.load(0, 8) == bytes(8), "Unlinked packet release")
+    require([pair.factory.load(n+38, 1)[0] for n in nodes] == [1, 1, 1, 0], "Media window")
+    for cpu in pair.both:
+        cpu.write(frames+39, "B", 1)
+    pair.call("tws_media_receive", 0x1E0ECA4, 0, DATA, 1)
+    require(pair.factory.read(nodes[-1]+38, "B") == (1,), "Send final packet")
+    for event in (50, 51, 52, 53):
+        pair.call("tws_media_event", 0x1E0ED62, 0, event, OUTPUT+4)
+    require(pair.call("task_post", 0x259E, 0x1E1645A, 53, 0, 0, result=True) == 14,
+            "Missing TWS task")
+    n = pair.call("tws_media_exchange", 0x1E0EC78, 0, DATA, 1, OUTPUT, result=True)
+    require(n == 2 and pair.factory.load(OUTPUT, 4) == b"\0\0ZZ", "Media reply")
+    require(all(pair.factory.read(node+39, "B") == (1,) for node in nodes), "Acknowledge queue")
+    pair.call("tws_list_join", 0x1E0EC60, head, head)
+    return pair.results()
+
+
+PENDING = CONTROLLER + 3260
+
+
+def tws_setup(elf, app):
+    from diff_acl_receive import prepare
+    from diff_sniff import FIRST
+
+    pair = prepare(elf, app)
+    pair.windows += ((CONTROLLER+3136, 148),)
+    for cpu in pair.both:
+        cpu.write(PENDING, "II", PENDING, PENDING)
+        cpu.write(CONTROLLER+3276, "I", FIRST)
+    return pair
+
+
+def compare_lmp(elf, app):
+    from diff_acl_receive import enqueue
+    from diff_classic_clock import CLOCK, fire, SLOTS, STATE as CLOCK_STATE
+    from diff_discovery import DESCRIPTOR, READY
+    from diff_radio_rx import notification
+    from diff_sniff import FIRST
+
+    pair = tws_setup(elf, app)
+    pair.call("tws_afh_build", 0x1E28ACE, FIRST, OUTPUT, 0, result=True)
+    pair.call("tws_afh_sent", 0x1E28AD2, FIRST)
+    pair.call("tws_afh_exchange", 0x1E28AD4, FIRST, DATA, 10, OUTPUT, result=True)
+    pair.call("tws_afh_receive", 0x1E28AD8, FIRST, DATA, 10)
+    for esco in (0, 3):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+3155, "B", 1)
+            cpu.store(DATA, bytes(range(48)))
+            cpu.write(FIRST+77, "B", esco)
+        pair.call("tws_lmp_exchange", 0x1E289E0, FIRST, DATA, 48, 0, result=True)
+        length = pair.call("tws_lmp_build", 0x1E2895E, FIRST, OUTPUT, 1, result=True)
+        expected = bytearray(range(48))
+        expected[37] = esco or 37
+        require(length == 48 and pair.factory.load(OUTPUT, length) == expected, "LMP snapshot")
+        pair.call("tws_lmp_sent", 0x1E289CE, FIRST)
+        require(not pair.call("tws_lmp_build", 0x1E2895E, FIRST, OUTPUT, 1, result=True),
+                "Snapshot consumed")
+    for initiator, interval, delay in ((1, 7, 24), (0, 1, 2), (0, 11, 10)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+3138, "BB", initiator, 0x13)
+            cpu.write(CONTROLLER+3147, "B", 2)
+            cpu.write(CONTROLLER+3156, "B", interval)
+            cpu.write(CONTROLLER+3248, "I", READY)
+            cpu.write(DATA, "I", interval)
+        enqueue(pair, 2, b"first", queue=PENDING)
+        enqueue(pair, 1, b"more", queue=PENDING)
+        for _ in range(2):
+            if initiator:
+                length = pair.call("tws_lmp_build", 0x1E2895E, FIRST, OUTPUT, 1, result=True)
+                require(length == 4 and pair.factory.read(OUTPUT, "I") == (delay,), "Local delay")
+            else:
+                pair.call("tws_lmp_exchange", 0x1E289E0, FIRST, DATA, 4, 0, result=True)
+        require(pair.factory.read(CLOCK_STATE+96, "B") == (1,), "One timeout")
+        require(pair.factory.regs[SLOTS+4] == delay, "Timeout in slots")
+        fire(pair, delay, 1)
+        require(pair.factory.read(PENDING, "II") == (PENDING, PENDING), "Pending packets freed")
+        require(pair.factory.read(CONTROLLER+3244, "I") == (0,), "Timer cleared")
+        if initiator:
+            require(pair.factory.read(READY+56, "I") == (1,), "Wake initiating task")
+        else:
+            notification(pair, 13)
+            require(pair.factory.read(DESCRIPTOR+12, "I") == (0x13,), "Detach reason")
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = 0
+    return pair.results()

@@ -1,0 +1,55 @@
+#include "lighting/led.h"
+#include "driver/spi.h"
+#include "reconstruction/ram.h"
+#include "system/semaphore.h"
+#include <string.h>
+
+enum {
+    CHANNEL_BITS = 8,
+    PULSE_ZERO = 0xc0,
+    PULSE_ONE = 0xfc,
+    PULSE_COUNT = LED_COUNT * sizeof(LedColor) * CHANNEL_BITS,
+    LED_HZ = 8000000
+};
+
+/* The SPI engine requires a word-aligned base. The last low byte is
+ * outside the encoded pixels and is part of every transfer. */
+static _Alignas(uint32_t) uint8_t led_dma[PULSE_COUNT + 1];
+
+/* One SPI byte per LED bit, most significant bit first. */
+static void encode_channel(uint8_t out[CHANNEL_BITS], uint8_t value)
+{
+    out[0] = value & 0x80 ? PULSE_ONE : PULSE_ZERO;
+    out[1] = value & 0x40 ? PULSE_ONE : PULSE_ZERO;
+    out[2] = value & 0x20 ? PULSE_ONE : PULSE_ZERO;
+    out[3] = value & 0x10 ? PULSE_ONE : PULSE_ZERO;
+    out[4] = value & 0x08 ? PULSE_ONE : PULSE_ZERO;
+    out[5] = value & 0x04 ? PULSE_ONE : PULSE_ZERO;
+    out[6] = value & 0x02 ? PULSE_ONE : PULSE_ZERO;
+    out[7] = value & 0x01 ? PULSE_ONE : PULSE_ZERO;
+}
+
+void led_submit(void)
+{
+    /* Expand before waiting. The in-flight transfer owns led_dma until
+     * the completion interrupt posts the semaphore. */
+    uint8_t pulses[sizeof controller.leds][CHANNEL_BITS];
+    const uint8_t *channels = (const uint8_t *)controller.leds;
+    for (unsigned i = 0; i < sizeof controller.leds; ++i)
+        encode_channel(pulses[i], channels[i]);
+    (void)semaphore_wait(&controller.led_ready, 0);
+    spi_interrupt(SPI_LEDS, true);
+    memcpy(led_dma, pulses, sizeof pulses);
+    led_dma[PULSE_COUNT] = 0;
+    spi_set_rate(SPI_LEDS, LED_HZ);
+    spi_dma(SPI_LEDS, led_dma, sizeof led_dma, SPI_TRANSMIT);
+}
+
+/* Dock colours arrive in strip order, already suitable for the LEDs. */
+void led_upload(const uint8_t *data, uint16_t size)
+{
+    if (size != sizeof controller.leds)
+        return;
+    memcpy(controller.leds, data, size);
+    led_submit();
+}

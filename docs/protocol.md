@@ -168,6 +168,98 @@ read.
 | `A1` to `A4`, `A7`, `AF` | profile list, select, read, write, save, reset |
 | `FA`, `FE` | factory command, change model |
 
+## Main and SI
+
+[Main's client](../main/display/board_client.c) and
+[SI's dispatcher](../si/link/command.c) exchange 32-byte frames over SPI.
+Bytes 0 and 1 are `5A A5`. Byte 2 names the command, byte 3 is `20` hex,
+bytes 4 through 30 carry the payload and byte 31 is the low byte of the sum
+of bytes 2 through 30, including padding.
+
+[Main](../main/driver/display_bus.c) sets PB5 (MOSI) before pulling PA15
+(chip select) low. [SI](../si/link/bus.c) sees this on PC3 and PC2.
+SPI1 uses PC4 for the clock and PC5 for MISO. SI requests a 6 MHz divider
+when setting up this slave port. Main supplies the actual clock. SPI2 uses
+a different route with just PB10 as output and an initial 8 MHz setting.
+
+A low MOSI starts a request. After receiving 32 bytes, SI checks the two
+sync bytes. Bad sync releases PC5 (MISO) immediately. Good sync clears
+the transmit buffer and starts command processing. A bad size, checksum
+or unknown command leaves a zero-filled reply. A high MOSI selects
+a read without a request. SI stops DMA and releases PC5 if Main raises
+chip select early. The receive, report and reply callbacks have separate
+enable checks. An action can take effect with no reply.
+
+| Command | Request payload from Main | Reply payload from SI 3.6.0.5 |
+| --- | --- | --- |
+| `20` | Group and action, then serial | `01` even for an ignored group or action |
+| `22` | Action, 2 for pairing | `01` even for other actions |
+| `23` | Little-endian Main version, model and 13 serial bytes | `05 36 00` |
+| `24` | 24-byte sample including IMU and triggers | Pairing byte, four button bytes, power, link, zero, two motor levels |
+| `31` | Animation chunk | Accepted index or `FF` |
+| `32` | Transport, link, enable, battery and display mode | `01` for enable 0 or 1, otherwise no reply |
+| `33` | Colour chunk | Accepted index or `FF` |
+
+When pairing requires closing a current Bluetooth link, SI issues
+[HCI Disconnect](../si/bluetooth/hci.c) before saving record 121. The
+command bytes are `06 04 03 hh 00 13`, with `hh` from the one-byte
+connection handle. SI requests a one-tick delay after issuing the command.
+
+SI also prepares a `24` report on a read without a request. It samples
+active-low pins in sequence. PA8 low gives power code 1, otherwise PA9 low
+gives 2. Both high give 0. SI takes the motor levels from its controller
+state on receipt of a sample in Switch mode. A poll uses the previous pair.
+A zero Main version in `23` selects the fallback `7121` hex. SI caches the
+model in a 32-byte record with key 21 and updates it only on a change.
+
+The four bytes of buttons in a request follow [Main's button numbering](../main/base/buttons.h).
+[SI's gamepad update](../si/input/gamepad.c) places Y, B, A, X in bits 0–3,
+LB, RB, LT, RT in 4–7, Select, Start, LS, RS in 8–11 and Left, Down,
+Right, Up in 12–15. Home and Menu move to bits 16 and 17. The analog
+triggers remain separate. Holding PA15 low for 18 consecutive updates
+enables the display and posts event `40000a` to `btmainstack`.
+
+In the pairing byte the high nibble is 1 for cable or 3 for wireless.
+SI initializes the low nibble to 3 at bus startup. A link sets it to 1.
+Losing the link clears 1 to 0 but preserves other values. This explains why
+[Main](../main/display/board_pairing.c) can receive `33` on the first poll.
+
+The link byte is separate from the pairing byte and the PA8/PA9 power
+code. With the low bit of SI's link state clear, filtered input power
+gives link 1, even if the USB host flag is set. Otherwise SI reports 2
+for a USB host and 0 without that flag. The [charger](../si/driver/charger.c)
+sets the input power flag on sample 51 with the P33 voltage comparator
+asserted. The poll runs at 2 ms intervals. With both the comparator and
+5 V detector low, the flag clears immediately, before the filtered removal
+event. The 5 V detector alone takes a separate hold path. These observations
+do not identify which physical accessories drive the comparator.
+
+The two uploads have separate cursors. Each chunk starts with a zero-based
+index, a count and a length from 1 to 24. SI uses the count from the latest
+chunk. A bad length, zero count, wrong index or overflow clears the cursor.
+SI calls the completion routine before clearing the cursor.
+
+Command `31` replaces the first of 22 animation banks. Each holds a 20-byte
+header and ten frames of ten RGB pixels. SI reads byte 3 as the first frame,
+byte 4 as the inclusive last frame, byte 5 as the interval in tens of ticks
+and byte 6 as the brightness percentage. It interpolates between frames,
+then swaps red and green. In dock mode it suspends playback. Command `33`
+sends 30 bytes straight to the strip in GRB order, without that swap.
+
+SPI2 expands each bit, most significant first, into one byte. A one sends
+`FC` and a zero sends `C0`. After 240 such bytes SI clocks out a zero byte.
+The DMA completion interrupt disables the SPI2 interrupt, acknowledges the
+transfer and posts a semaphore. The wait in command `33` returns the
+interrupt-context error. SI still sends the frame and the completion
+interrupt increments the semaphore without a preceding decrement.
+
+Group 3 of `20` is the service path. With the host flag set, SI stages
+the acknowledgement, asks the mask ROM to set boot state 2, issues P33
+AND with `FF` to `P3_ANA_LAT` and requests a CPU reset. This mask preserves
+the register value in the peripheral model. The action byte does not
+gate this path. This describes execution up to the reset in the emulator.
+What the ROM does next and whether Main gets the reply are unverified.
+
 ## Radio
 
 One packet is a length byte, a kind byte and a body.
@@ -291,11 +383,9 @@ the way to settle them.
 
 On the wire:
 
-- Service request `2` of command `1F` (`main/system/stage.h`). The code calls
-  it a power off, a name from the reconstruction. Its sequence powers the
-  display board, sends it a request, waits until the board answers again and
-  restarts the controller, which looks like an update of the board's chip.
-  Nobody has tried it.
+- Service request `2` of command `1F` (`main/system/stage.h`). Main powers
+  the board, sends [group 3](#main-and-si), waits for the board to answer
+  again and restarts. The purpose of boot state 2 has yet to be confirmed.
 - Command `D0`, which Main drops without a reply (`main/protocol/transport.c`).
   On Flydigi pads with a screen it starts the upload of a picture
   (openflydigi). Whether the PC software sends it to this model is not known.
@@ -305,10 +395,6 @@ On the wire:
   (`main/system/device.c`). They may be the types of the chips.
 - The first two bytes of the serial number, `14 20`. Other Flydigi models have
   the same two (openflydigi; `main/system/device.c`).
-- Link state 3 in the pairing byte of the display board
-  (`main/system/modes.h`). Main treats it as not connected.
-- Cable state 1 of the display board (`main/system/companion_power.h`). 0 is
-  nothing on the cable and 2 is a USB host.
 - The commands `00`, `04`, `31` to `35` and `3F`, which Main carries
   out only for an injection (`main/protocol/radio_commands.c`): what sent them
   in the factory's design, and why only every 50th `04` is looked at.

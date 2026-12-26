@@ -1,0 +1,202 @@
+"""Run matched pin changes, partial clocks and interrupt pulses through both SPI stacks."""
+
+import itertools
+import random
+from collections import Counter
+
+from board import BOARD, CONTROLLER, RX, packet
+from bus import CLOCKS, Bus, DMA_IRQ, EDGE, PHASE, PORT_IRQ, REGISTERS, SPI
+from machine import IRQ_CONTROL, VECTORS, require
+
+
+def compare(elf, app):
+    factory, rebuilt = Bus(app=app), Bus(elf=elf)
+    rng = random.Random(0x1E0413A)
+    count = Counter()
+
+    def check(label, run, *, phase=0, gates=31, initial=None):
+        regs = {a: rng.getrandbits(32) for a in sorted(REGISTERS)}
+        regs[SPI] &= 0x3FFF
+        pins = [rng.getrandbits(16) for _ in range(3)]
+        state = [(addr, rng.randbytes(size)) for addr, size in
+                 ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, 5008))]
+        statuses = []
+        for bus in (factory, rebuilt):
+            bus.io.clear()
+            bus.regs = regs.copy()
+            bus.pins = pins.copy()
+            for addr, data in state:
+                bus.cpu.poke(addr, data)
+            bus.write(PHASE, "I", phase)
+            bus.start()
+            # No other callbacks for the chunk ports are installed here.
+            bus.write(BOARD + 60, "8I", *([0] * 8))
+            for bit, offset in enumerate((260, 264, 276, 372)):
+                if not gates & (1 << bit):
+                    bus.write(CONTROLLER + offset, "I", 0)
+            bus.write(CONTROLLER + 380, "B", int(bool(gates & 16)))
+            if initial:
+                bus.cpu.poke(RX, initial)
+            result = run(bus)
+            statuses.append((result, *bus.state()))
+        left, right = statuses
+        for field, actual, expected in zip(("result", "registers", "I/O", "events", "DMA", "memory"),
+                                           right, left):
+            if actual != expected:
+                where = f"{label} {count[label]} phase {phase} gates {gates}, {field}"
+                if isinstance(actual, list):
+                    at = next((i for i, pair in enumerate(zip(actual, expected)) if pair[0] != pair[1]),
+                              min(len(actual), len(expected)))
+                    actual, expected = actual[at:at+1], expected[at:at+1]
+                    where += f" at index {at}"
+                raise AssertionError(f"{where}: {str(actual)[:240]} != {str(expected)[:240]}")
+        count[label] += 1
+
+    for _ in range(16):
+        check("bus setup", lambda bus: None, phase=rng.getrandbits(32))
+    for gates in range(32):
+        for phase, pending in itertools.product((0, 1, 2, 3, 4, 0xFFFFFFFF), (False, True)):
+            check("DMA IRQ", lambda bus: bus.irq(DMA_IRQ, pending), phase=phase, gates=gates,
+                  initial=packet(0x24, rng.randbytes(24)))
+        for active, read, pending in itertools.product((False, True), repeat=3):
+            def edge(bus):
+                bus.pins[2] = (bus.pins[2] & ~12) | (not active) << 2 | read << 3
+                bus.regs[EDGE] = (bus.regs[EDGE] & ~1) | active
+                bus.irq(PORT_IRQ, pending)
+            check("port IRQ", edge, phase=rng.randrange(4), gates=gates)
+    for length in range(65):
+        def truncate(bus):
+            bus.select(True)
+            data = packet(0x24, bytes(range(24))) + bytes(32)
+            result = bytes(bus.clock(b) for b in data[:length])
+            bus.select(False)
+            return result
+        check("clock count", truncate)
+    for _ in range(64):
+        frame = bytearray(packet(0x23, rng.randbytes(16)))
+        frame[rng.randrange(32)] ^= 1 << rng.randrange(8)
+        check("corrupt transfer", lambda bus: bus.transaction(frame))
+    for command in (None, 0x20, 0x22, 0x23, 0x24, 0x31, 0x32, 0x33, 0xFF):
+        for gates in range(8):
+            frame = None if command is None else packet(command, bytes(range(24)))
+            check("SPI transaction", lambda bus: bus.transaction(frame), gates=gates | 24)
+    return count, factory.coverage()
+
+
+def compare_drivers(elf, app):
+    factory, rebuilt = Bus(app=app), Bus(elf=elf)
+    rng = random.Random(0x1E016EE)
+    counts = Counter()
+    pins = {
+        "gpio_input": 0x1E01706,
+        "gpio_direction": 0x1E027AA,
+        "gpio_pullup": 0x1E0175C,
+        "gpio_pulldown": 0x1E017AE,
+        "gpio_digital": 0x1E01800,
+    }
+    for name, pc in pins.items():
+        for pin, on in itertools.product(range(63), (0, 1)):
+            initial = {a: rng.getrandbits(32) for a in REGISTERS}
+            for bus, entry in ((factory, pc), (rebuilt, name)):
+                bus.io.clear()
+                bus.regs = initial.copy()
+                bus.call(entry, pin, on)
+            require(factory.io == rebuilt.io, f"{name}({pin}, {on}) I/O diverged")
+            require(factory.regs == rebuilt.regs, f"{name}({pin}, {on}) state diverged")
+            counts["GPIO"] += 1
+
+    for device, role in enumerate((0xFF, 1, 0)):
+        require(factory.call(0x1E02794, device) == rebuilt.call("spi_role", device) == role,
+                f"SPI{device} board role")
+        counts["SPI role"] += 1
+    for pin, direction in itertools.product((0, 13, 26, 36, 255), (0, 1, 2, 255)):
+        for bus, entry in ((factory, 0x1E027F4), (rebuilt, "spi_pin")):
+            bus.io.clear()
+            bus.call(entry, pin, direction)
+        require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "SPI pin direction")
+        counts["SPI pin"] += 1
+
+    for device, rate in itertools.product((1, 2), (0, 1, 5999999, 6000000, 7999999, 8000000,
+                                                   12000000, 24000000, 48000000, 96000000)):
+        regs = {a: rng.getrandbits(32) for a in REGISTERS}
+        for name, pc, args in (("spi_open", 0x1E028D0, (device,)),
+                               ("spi_set_rate", 0x1E02820, (device, 3000000))):
+            values = []
+            for bus, entry in ((factory, pc), (rebuilt, name)):
+                bus.regs = regs.copy()
+                bus.io.clear()
+                bus.write(CLOCKS, "III", 96000000, rate, 24000000)
+                values.append(bus.call(entry, *args))
+            require(values[0] == values[1], f"{name}({device}) LSB {rate}: {values}")
+            require(factory.io == rebuilt.io, f"{name}({device}) LSB {rate}: "
+                    f"{factory.io[:24]} != {rebuilt.io[:24]}")
+            require(factory.regs == rebuilt.regs, f"{name}({device}) SPI registers")
+            counts[name] += 1
+    for depth in (0, 1, 2, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF):
+        for enable in (0, 0x100, 0x200, 0x300):
+            for bus in (factory, rebuilt):
+                bus.cpu.set_reg("icfg", enable)
+                bus.write(0x11964, "I", depth)
+            for name, pc in (("interrupt_lock", 0xD5E), ("interrupt_lock", 0xD5E),
+                             ("interrupt_unlock", 0xD70), ("interrupt_unlock", 0xD70)):
+                factory.call(pc)
+                rebuilt.call(name)
+                require(factory.read(0x11964, "I") == rebuilt.read(0x11964, "I"), "IRQ depth")
+                require(factory.cpu.get_reg("icfg") == rebuilt.cpu.get_reg("icfg"), "IRQ mask")
+            counts["nested IRQ masks"] += 1
+    for line, priority in itertools.product(range(64), range(8)):
+        initial = rng.getrandbits(32)
+        slot = IRQ_CONTROL + line // 8 * 4
+        handler = 0x1E01234 + line * 2
+        for bus, entry in ((factory, 0x1E299D2), (rebuilt, "interrupt_register")):
+            bus.io.clear()
+            bus.regs[slot] = initial
+            bus.write(0x11964, "I", line % 2)
+            bus.cpu.poke(VECTORS, bytes(256))
+            bus.call(entry, line, priority, handler)
+            require(bus.read(VECTORS + line * 4, "I") == (handler,), "Vector not installed")
+            require(bus.read(0x11964, "I") == (line % 2,), "Unbalanced IRQ registration")
+        require(factory.io == rebuilt.io, f"IRQ {line}, priority {priority}")
+        require(factory.cpu.peek(VECTORS, 256) == rebuilt.cpu.peek(VECTORS, 256),
+                f"Vector table mismatch for IRQ {line}")
+        counts["IRQ setup"] += 1
+
+    # SPI0 is reserved for the flash driver. Its board route is absent.
+    # Misaligned DMA and invalid device indices enter the same fatal path.
+    for name, pc, args in (("spi_open", 0x1E028D0, (0,)),
+                           ("spi_enable", 0x1E03E22, (3,)),
+                           ("spi_dma", 0x1E03E38, (1, RX + 2, 32, 0))):
+        for machine, entry in ((factory, pc), (rebuilt, name)):
+            machine.cpu.set_reg("icfg", 0x300)
+            machine.write(0x11964, "I", 0)
+            machine.io.clear()
+            try:
+                machine.call(entry, *args, budget=256)
+            except AssertionError as error:
+                if not str(error).startswith("Execution budget exhausted"):
+                    raise
+            else:
+                raise AssertionError("SPI assertion returned")
+            wait = machine.cpu.pc
+            require(machine.run(1) == 1 and machine.cpu.pc == wait, "Missing fault wait")
+            require(machine.read(0x11964, "I") == (1,), "Missing interrupt lock")
+            require(not machine.cpu.get_reg("icfg") & 0x200, "Interrupts still enabled")
+            require(not machine.io, "SPI side effect before assertion")
+        counts["SPI assertions"] += 1
+
+    # The board selects group A on SPI2. Supply group B at the configuration
+    # boundary to exercise the dormant D+/D- mux path on each CPU.
+    for bus in (factory, rebuilt):
+        bus.hook(bus.symbols.get("spi_group", 0x1E0275C), lambda *_: ord("B"))
+        bus.write(0x11964, "I", 0)
+        bus.cpu.set_reg("icfg", 0x300)
+        bus.write(CLOCKS, "III", 96000000, 48000000, 24000000)
+    for initial in (0, 0xFFFFFFFF):
+        for bus, entry in ((factory, 0x1E028D0), (rebuilt, "spi_open")):
+            bus.regs[0x1E5100] = initial
+            bus.io.clear()
+            require(bus.call(entry, 2) == 0, "SPI2 alternate route")
+            require(bus.regs[0x1E5100] == (initial | 0xE00) & ~12, "USB pad direction")
+        require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "SPI2 USB pad trace")
+        counts["SPI2 alternate group"] += 1
+    return counts, factory.coverage()

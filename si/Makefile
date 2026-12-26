@@ -1,0 +1,151 @@
+SHELL := sh
+.DELETE_ON_ERROR:
+F5_TOOLS ?= ../work/toolchain
+PI32_CLANG ?= $(abspath $(F5_TOOLS)/jieli-linux-toolchains-20260730.1/pi32v2/bin/clang)
+export PI32_CLANG
+WORK := ../work/si
+PYTHON ?= $(WORK)/venv/bin/python
+REF ?= $(WORK)/app.bin
+
+.PHONY: venv reference audit
+venv:
+	python3 -m venv $(WORK)/venv
+	$(PYTHON) -m pip install -r tools/requirements.txt
+
+reference:
+	PYTHON="$(abspath $(PYTHON))" sh tools/reference.sh $(if $(UFW),"$(UFW)")
+
+audit:
+	$(PYTHON) research/audit.py "$(REF)"
+
+.DEFAULT_GOAL := all
+BIN := $(dir $(PI32_CLANG))
+ifneq ($(filter image check-image compare-image,$(MAKECMDGOALS)),)
+SDK ?= 1
+endif
+include sdk/Makefile.inc
+OUT ?= out
+# Optimize through the IRQ gates and SPI error path in both builds.
+LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o driver/spi_route.o driver/spi_dma.o)
+LINK = $(BIN)lto-wrapper --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
+       --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
+       --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
+OPT := -Oz
+CFLAGS := -target pi32v2 -mcpu=r3 -g -fdebug-prefix-map=$(abspath ..)=. \
+          -std=c11 -ffreestanding -fno-common -fdata-sections -mllvm -pi32v2-enable-rep-memop \
+          -Wall -Wextra -Werror -I. -isystem $(BIN)../include
+DIRS := base bluetooth driver feedback input lighting link profile reconstruction storage switch system usb
+SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
+HEADERS := $(sort $(wildcard $(addsuffix /*.h,$(DIRS))))
+OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(SDK_REPLACED),$(SOURCES))) $(OUT)/system/switch.o
+OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
+# Keep short calls within complete, contiguous translation units. Other
+# modules still have independently placed functions in the partial link.
+MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc bluetooth/le_disconnect \
+           bluetooth/le_meta bluetooth/le_release bluetooth/le_watchdog bluetooth/le_window \
+           bluetooth/lmp_encryption_timer bluetooth/lmp_name \
+           bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/scan_retry bluetooth/scan_stop \
+           bluetooth/slots bluetooth/tws_call bluetooth/tws_keys bluetooth/tws_sbc \
+           driver/board_io driver/wake_source lighting/animation lighting/led_transfer link/frame \
+           profile/mapping storage/update_events storage/vm_write system/heap_release \
+           system/task_config system/timer_cancel usb/controller
+# Keep the fixed button sequence as direct GPIO accesses.
+$(OUT)/driver/buttons.o: OPT := -Os
+$(LTO): CFLAGS += -flto
+$(OUT)/driver/board_io.o: CFLAGS += -mllvm -enable-ipra
+$(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
+# Load the R3 archive members before assigning the mask ROM aliases.
+RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
+LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixdfsi \
+            __fixunsdfsi __floatsidf __floatunsidf __muldf3 __subdf3
+LDLIBS := $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME)
+LINK_SCRIPTS := $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld)
+ELF := $(OUT)/component.elf
+.PHONY: all
+all: $(ELF)
+
+$(ELF): $(OBJECTS) $(SDK_INPUTS) $(RUNTIME) reconstruction/component.ld reconstruction/data.ld reconstruction/imports.ld $(LINK_SCRIPTS)
+	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T reconstruction/component.ld \
+	    -Map $(OUT)/component.map -o $@ $(OBJECTS) $(SDK_INPUTS)
+
+$(OUT)/%.o: %.c Makefile
+	@mkdir -p $(@D)
+	$(PI32_CLANG) $(CFLAGS) $(OPT) -MMD -MP -c $< -o $@
+
+$(OUT)/%.o: %.S Makefile
+	@mkdir -p $(@D)
+	$(PI32_CLANG) -target pi32v2 -mcpu=r3 -MMD -MP -c $< -o $@
+
+-include $(OBJECTS:.o=.d)
+
+export PI32V2_EMU_BUILD := $(abspath $(WORK)/emu-build)
+CLANG_FORMAT ?= ../work/venv/bin/clang-format
+
+.PHONY: diff format format-check
+format:
+	$(CLANG_FORMAT) -i $(SOURCES) $(HEADERS) sdk/*.c sdk/*.h
+
+format-check:
+	$(CLANG_FORMAT) --dry-run -Werror $(SOURCES) $(HEADERS) sdk/*.c sdk/*.h
+
+diff: $(OUT)/layout.elf
+	$(PYTHON) tests/diff.py $< "$(REF)" $(SDK_MODE) $(if $(DIFF_JOBS),-j $(DIFF_JOBS))
+
+.PHONY: check check-main
+check: $(ELF) $(OUT)/layout.elf
+	SI_ELF=$(ELF) $(PYTHON) -m unittest discover -s tests
+	SI_ELF=$(OUT)/layout.elf $(PYTHON) -m unittest discover -s tests
+
+check-main: $(ELF) $(OUT)/layout.elf
+	$(MAKE) -C ../main OUT=../out/main all ../out/main/layout.txt
+	$(PYTHON) tests/interop.py ../out/main/main.elf $(ELF)
+	$(PYTHON) tests/interop.py ../out/main/main.elf $(OUT)/layout.elf
+
+LAYOUT_OBJECTS := $(OBJECTS) $(OUT)/system/reset.o
+.PHONY: layout match
+layout: $(OUT)/layout.elf
+
+$(OUT)/probe.ld: $(LAYOUT_OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
+	$(PYTHON) tools/layout.py plan $(SDK_MODE) $@ $(filter-out $(LTO),$(LAYOUT_OBJECTS))
+
+$(OUT)/layout.ld: $(OUT)/probe.elf tools/place.py
+	$(PYTHON) tools/layout.py place $(SDK_MODE) $< $@
+
+$(OUT)/probe.elf $(OUT)/layout.elf: $(OUT)/%.elf: $(OUT)/%.ld reconstruction/imports.ld reconstruction/reset.ld \
+                                  $(LINK_SCRIPTS) $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME)
+	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T $< -Map $(@:.elf=.map) -o $@ $(LAYOUT_OBJECTS) $(SDK_INPUTS)
+
+match: $(OUT)/layout.elf
+	$(PYTHON) tools/layout.py check $(SDK_MODE) $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)
+
+.PHONY: diff-axis
+diff-axis: $(OUT)/layout.elf
+	$(PYTHON) tests/diff_axis.py $< "$(REF)"
+
+.PHONY: diff-rumble
+diff-rumble: $(OUT)/layout.elf
+	$(PYTHON) tests/diff_rumble.py $< "$(REF)"
+
+.PHONY: regions
+regions: match diff
+	PYTHONPATH=tests $(PYTHON) research/regions.py "$(REF)" $(OUT)
+
+ifeq ($(SDK),1)
+.PHONY: image check-image compare-image
+IMAGE ?= layout
+image: $(OUT)/$(IMAGE).bin
+
+$(OUT)/application.elf: $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME) $(LINK_SCRIPTS) \
+                         reconstruction/application.ld reconstruction/reset.ld reconstruction/data.ld
+	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T reconstruction/application.ld \
+	    -Map $(OUT)/application.map -o $@ $(LAYOUT_OBJECTS) $(SDK_INPUTS)
+
+$(OUT)/%.bin: $(OUT)/%.elf tools/image.py
+	$(PYTHON) tools/image.py $< $@
+
+check-image: $(OUT)/$(IMAGE).bin
+	$(PYTHON) tests/image_boot.py $(OUT)/$(IMAGE).elf $<
+
+compare-image: $(OUT)/$(IMAGE).bin
+	$(PYTHON) tests/image_boot.py $(OUT)/$(IMAGE).elf $< "$(REF)"
+endif

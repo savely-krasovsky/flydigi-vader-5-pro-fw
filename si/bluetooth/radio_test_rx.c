@@ -1,0 +1,212 @@
+#include "bluetooth/radio_test.h"
+#include "bluetooth/controller_mail.h"
+#include "bluetooth/exchange.h"
+#include "bluetooth/commands.h"
+#include "bluetooth/lmp_event.h"
+#include "bluetooth/lmp_opcode.h"
+#include "bluetooth/radio_link.h"
+#include "bluetooth/transport.h"
+#include "driver/br23.h"
+#include <string.h>
+
+enum {
+    RX_GOOD = 0x8f,
+    RX_SYNC = 2,
+    TEST_PATTERN = 4,
+    TEST_OFF = 255,
+    TEST_COMPLETE = 250,
+    APPLY_TEST = 2,
+    CHANGE_ENCRYPTION = 4,
+    POWER_UPDATED = 1,
+    SLAVE = 8,
+    TEST_EDR = 32,
+};
+
+static const uint8_t test_pattern[] = {0, 0, 1, 0xaa, 0, 0, 0, 0, 0, 0x0f};
+
+static void queue_payload(RadioLink *link, unsigned size, const uint8_t *payload)
+{
+    TestMode *test = link->test;
+    TransmitPacket *packet = transmit_alloc(size);
+    if (!packet)
+        return;
+    memset(packet, 0, sizeof *packet);
+    packet->packet_type = test->base_type;
+    packet->length = size;
+    packet->llid = ACL_START;
+    if (payload)
+        memcpy(packet->data, payload, size);
+    else if (test->scenario != TEST_PATTERN)
+        memset(packet->data, test_pattern[test->scenario], size);
+    radio_test_enqueue(&packet->queue, &link->user);
+}
+
+static void transmit_pattern(RadioLink *link)
+{
+    TestMode *test = link->test;
+    if (!test || !test->started)
+        return;
+    switch (test->scenario) {
+        case 1:
+        case 2:
+        case 3:
+        case TEST_PATTERN:
+        case 9:
+            queue_payload(link, test->data_length ? test->data_length : test->packet_length, NULL);
+            break;
+    }
+}
+
+static void test_edr(RadioFrame *frame, bool enable)
+{
+    for (unsigned bank = 0; bank < 2; bank++) {
+        if (enable)
+            frame->link_control[bank] |= TEST_EDR;
+        else
+            frame->link_control[bank] &= ~TEST_EDR;
+    }
+}
+
+static void finish_packet(RadioLink *link, TransmitPacket *packet)
+{
+    if (packet->actions & APPLY_TEST) {
+        radio_test_configure(link);
+        if (link->test->scenario == TEST_OFF) {
+            lmp_emit_event(TEST_COMPLETE, opcode_only, 0);
+            lmp_free(link->test);
+            link->test = NULL;
+        }
+    }
+    if (packet->llid == ACL_CONTROL) {
+        if (packet->data[0] >= LMP_ESCAPE_EXTENDED && packet->data[1] == 1 && packet->data[3] == 11)
+            radio_frame_edr(link->frame, true);
+        if (link->test) {
+            if (link->test->scenario == TEST_PATTERN)
+                BT_TEST_PATTERN |= 1;
+            if (link->test->started && !link->test_connection)
+                test_edr(link->frame, true);
+        }
+    }
+    unsigned mode = packet->encryption_after;
+    if (mode & CHANGE_ENCRYPTION)
+        radio_frame_encryption(link->frame, (mode >> 1) & 1, mode & 1);
+    if (packet->event_after)
+        controller_post_link(link, 1, packet->event_after);
+    if (packet->actions & POWER_UPDATED)
+        link->power_limits &= ~4u;
+    transmit_release(packet);
+}
+
+static void submit_test(RadioLink *link, unsigned bank)
+{
+    RadioFrame *frame = link->frame;
+    TransmitPacket *packet = link->tx[bank];
+    if (packet && packet != link->tx[bank ^ 1] && packet->offset == packet->length)
+        finish_packet(link, packet);
+    transmit_pattern(link);
+    packet = transmit_front(&link->control);
+    if (packet) {
+        BT_TEST_PATTERN &= ~1u;
+        if (!link->test_connection)
+            test_edr(frame, false);
+        frame->tx_control[bank != 0] |= 1;
+    } else {
+        packet = transmit_front(&link->user);
+    }
+    if (packet) {
+        unsigned mode = packet->encryption_before;
+        if (mode & CHANGE_ENCRYPTION)
+            radio_frame_encryption(frame, (mode >> 1) & 1, mode & 1);
+        if (packet->event_before)
+            controller_post_link(link, 1, packet->event_before);
+        radio_tx_prepare(frame, bank, packet->data, packet->length, packet->llid,
+                         packet->packet_type);
+        packet->offset = packet->length;
+        list_unlink(&packet->queue);
+        radio_tx_clear(frame, bank);
+    }
+    link->tx[bank] = packet;
+}
+
+static void fill_banks(RadioLink *link)
+{
+    RadioFrame *frame = link->frame;
+    unsigned first = frame->tx_toggle & 1;
+    bool available[2];
+    for (unsigned i = 0; i < 2; ++i) {
+        unsigned bank = first ^ i;
+        available[bank] = (frame->tx_control[bank] & 1) || !(frame->link_control[bank] & 14);
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        unsigned bank = first ^ i;
+        if (available[bank])
+            submit_test(link, bank);
+    }
+}
+
+static ReceivePacket *copy_rx(RadioLink *link, unsigned bank, unsigned length, unsigned llid)
+{
+    ReceivePacket *packet = receive_alloc(0, length);
+    if (packet) {
+        packet->length = length;
+        packet->llid = llid;
+        memcpy(packet->data, link->rx_buffer[bank], length);
+    }
+    return packet;
+}
+
+static bool receive_data(RadioLink *link, unsigned bank, unsigned status, unsigned header)
+{
+    unsigned type = status & 15;
+    unsigned length = (header >> 3) & 1023;
+    unsigned llid = header & 3;
+    if (type < 3 || !length)
+        return false;
+    if (llid == ACL_CONTROL) {
+        if (type != 3 || (status >> 8) != RX_GOOD)
+            return false;
+        ReceivePacket *packet = copy_rx(link, bank, length, llid);
+        radio_enable_rx(link->frame, bank);
+        if (link->received.next == &link->received)
+            controller_post_link(link, 1, LINK_PACKET_RECEIVED);
+        receive_enqueue(&link->received, packet);
+        return true;
+    }
+    ReceivePacket *packet = copy_rx(link, bank, length, llid);
+    TestMode *test = link->test;
+    if (test->started && test->scenario >= 5 && test->scenario <= 8) {
+        if (length > test->packet_length)
+            length = test->packet_length;
+        queue_payload(link, length, packet->data);
+    }
+    receive_release(packet);
+    return false;
+}
+
+void radio_test_receive(RadioLink *link)
+{
+    RadioFrame *frame = link->frame;
+    uint8_t ready[] = {frame->rx_control[0], frame->rx_control[1]};
+    unsigned first = frame->rx_toggle & 1;
+    bool rearm = true;
+    for (unsigned i = 0; i < 2; ++i) {
+        unsigned bank = first ^ i;
+        if (!(ready[bank] & 1))
+            continue;
+        radio_link_enable(frame, bank, false);
+        unsigned status = frame->rx_status[bank];
+        unsigned flags = status >> 8;
+        if ((link->mode_flags & 1) && (flags & RX_SYNC) && (link->link_flags & SLAVE))
+            radio_sync_rx(link);
+        if (flags == RX_GOOD || ((flags & RX_SYNC) && link->test->started)) {
+            if (receive_data(link, bank, status, frame->rx_header[bank]))
+                rearm = false;
+            radio_refresh_supervision(link);
+        } else if ((flags & 0x12) == RX_SYNC) {
+            radio_refresh_supervision(link);
+        }
+        if (rearm)
+            radio_enable_rx(frame, bank);
+        fill_banks(link);
+    }
+}

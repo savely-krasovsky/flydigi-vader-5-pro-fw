@@ -1,0 +1,185 @@
+#include "profile/axis.h"
+#include "profile/track.h"
+#include "reconstruction/ram.h"
+
+enum { CHORD_WINDOW = 3, KEEP_BUTTON = 0x80, DIRECTION_SOURCE = 64 };
+
+static uint32_t chord_buttons(uint32_t buttons, unsigned index)
+{
+    Chord *chord = &controller.chords[index];
+    unsigned a = chord->first & ~KEEP_BUTTON;
+    unsigned b = chord->second & ~KEEP_BUTTON;
+    if (a >= BUTTON_SOURCES || b >= BUTTON_SOURCES)
+        return buttons;
+
+    unsigned first = controller.hold_ticks[a], second = controller.hold_ticks[b];
+    uint32_t left = 1u << a, right = 1u << b;
+    bool keep = (chord->first | chord->second) & KEEP_BUTTON;
+    if (chord->active) {
+        if (!first || !second) {
+            /* Do not create a fresh press for the surviving half of the chord. */
+            chord->active = 0;
+            controller.mapping.buttons |= first ? left : right;
+            return buttons;
+        }
+        if (!keep)
+            return buttons & ~(left | right);
+    } else {
+        if (first && second) {
+            chord->active = 1;
+            mapping_press(BUTTON_SOURCES + index);
+        }
+        if (!keep) {
+            if (first <= CHORD_WINDOW)
+                buttons &= ~left;
+            if (second <= CHORD_WINDOW)
+                buttons &= ~right;
+            return buttons;
+        }
+    }
+    if (chord->active == 1) {
+        if (!(chord->first & KEEP_BUTTON))
+            buttons &= ~left;
+        if (!(chord->second & KEEP_BUTTON))
+            buttons &= ~right;
+    }
+    return buttons;
+}
+
+static void buttons_update(uint32_t buttons)
+{
+    MappingState *state = &controller.mapping;
+    for (unsigned i = 0; i < BUTTON_SOURCES; i++) {
+        uint8_t *held = &controller.hold_ticks[i];
+        if (!(buttons & (1u << i)))
+            *held = 0;
+        else if (*held <= CHORD_WINDOW)
+            (*held)++;
+    }
+    for (unsigned i = 0; i < CHORD_SOURCES; i++)
+        buttons = chord_buttons(buttons, i);
+
+    for (unsigned i = 0; i < BUTTON_SOURCES; i++) {
+        uint32_t bit = 1u << i;
+        if (!(buttons & bit) || (state->buttons & bit))
+            continue;
+        if (i == 13 && state->motion_lock == 1)
+            continue;
+        if (i == 6 || i == 14)
+            state->direct_ticks = 2;
+        mapping_press(i);
+    }
+    state->buttons = buttons;
+}
+
+static bool blocks_follow(unsigned axis)
+{
+    for (unsigned i = 0; i < TRACK_COUNT; i++) {
+        const MotionTrack *track = &controller.tracks[i];
+        if ((track->type == MAP_LEFT_AXIS + axis || track->type == MAP_AXIS_SWITCH) &&
+            (track->duration & 2))
+            return true;
+        if (!axis && track->type >= MAP_SEQUENCE && track->type <= MAP_SEQUENCE_HELD &&
+            (track->step == STEP_LEFT_EXCLUSIVE || track->step == STEP_LEFT_REVERSE_EXCLUSIVE) &&
+            track->active == 1)
+            return true;
+    }
+    return false;
+}
+
+static void follow_axis(unsigned axis)
+{
+    MappingState *state = &controller.mapping;
+    uint8_t *cooldown = &state->cooldown[axis], *ticks = &state->active_ticks[axis];
+    if (blocks_follow(axis)) {
+        if (!axis)
+            state->left_block = 6;
+        *ticks = *cooldown = 0;
+        return;
+    }
+    if (!axis && state->left_block) {
+        state->left_block--;
+        *ticks = *cooldown = 0;
+        return;
+    }
+    if (*cooldown)
+        (*cooldown)--;
+    for (unsigned i = 0; i < TRACK_COUNT; i++) {
+        const MotionTrack *track = &controller.tracks[i];
+        if (track->type == MAP_FOLLOW && track->source == AXIS_SOURCE + axis)
+            *cooldown = 3;
+    }
+    if (state->activity[axis] > 0) {
+        if (!*cooldown)
+            track_start_axis(AXIS_SOURCE + axis);
+        *ticks = 5;
+    } else if (*ticks) {
+        (*ticks)--;
+    }
+}
+
+static void direction_buttons(unsigned axis)
+{
+    const MappingState *state = &controller.mapping;
+    /* The right stick owns sources 64..67, the left 68..71. */
+    unsigned group = 1 - axis;
+    uint8_t *last = &controller.axis_directions[group];
+    if (state->activity[axis] < 81) {
+        *last = 0;
+        return;
+    }
+    unsigned bit = axis_direction(state->filtered_x[axis], state->filtered_y[axis]) + 4 * group;
+    uint8_t mask = 1u << bit;
+    if (*last != mask)
+        mapping_press(DIRECTION_SOURCE + bit);
+    *last = mask;
+}
+
+static void ease_right(bool moving)
+{
+    MappingState *state = &controller.mapping;
+    for (unsigned i = 0; i < TRACK_COUNT; i++) {
+        unsigned type = controller.tracks[i].type;
+        if (type >= MAP_RIGHT_AXIS && type <= MAP_PAN)
+            moving = true;
+    }
+    if (state->activity[1] > 0) {
+        if (!moving)
+            track_start_axis(AXIS_SOURCE + 1);
+        state->active_ticks[1] = 1;
+    } else if (state->active_ticks[1]) {
+        state->active_ticks[1]--;
+    }
+}
+
+void mapping_controls(void)
+{
+    const FlashplayInput *input = &controller.flashplay_input;
+    MappingState *state = &controller.mapping;
+    controller.touch_alternate++;
+    state->use_bank = 0;
+    buttons_update(input->buttons);
+
+    bool moving = state->activity[1] != 0;
+    for (unsigned i = 0; i < 2; i++) {
+        state->x[i] = input->axes[2 * i] - 128;
+        state->y[i] = input->axes[2 * i + 1] - 128;
+        axis_normalize(i);
+    }
+    state->x[2] = state->y[2] = state->magnitude[2] = 0;
+    state->filtered_x[2] = state->filtered_y[2] = state->activity[2] = 0;
+    for (unsigned i = 0; i < 2; i++) {
+        switch (mapping.axes[i].type) {
+            case MAP_FOLLOW:
+                follow_axis(i);
+                break;
+            case MAP_DIRECTION:
+                direction_buttons(i);
+                break;
+            case MAP_EASE:
+                if (i == 1)
+                    ease_right(moving);
+                break;
+        }
+    }
+}

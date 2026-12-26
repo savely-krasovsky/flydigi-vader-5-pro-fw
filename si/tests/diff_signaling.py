@@ -1,0 +1,106 @@
+"""Exercise Classic channel state and inspect all HCI packets after each PDU."""
+
+from itertools import product
+from random import Random
+from struct import pack, pack_into
+
+from board import Board, CONTROLLER
+from diff_kernel import KernelPair
+from machine import require
+
+PACKET = 0x18C00
+SDP, CONTROL, INTERRUPT = 1, 17, 19
+HOST_ACL = 0x1E10B7E
+
+
+class ClassicHost(Board):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.hook(self.symbols.get("usb_disable", 0x1E01C16), lambda *_: self.event("detach"))
+
+
+class ClassicPair(KernelPair):
+    def __init__(self, elf, app, model=ClassicHost):
+        super().__init__(elf, app, ((CONTROLLER, 6712), (PACKET, 256)), model)
+        self.rng = Random(0x1E10B7E)
+
+    def prepare(self, service=CONTROL, incoming=0, mode=18, flags=0):
+        state = bytearray(self.rng.randbytes(6712))
+        state[88:90] = bytes([0x30, 255])
+        state[92], state[100], state[101] = mode, service, incoming
+        state[103] = 0
+        pack_into("<7H", state, 176, 66, 64, 0x1250, 0x1251, 0x1252, 65, 66)
+        pack_into("<I", state, 328, flags)
+        for cpu in self.both:
+            cpu.store(CONTROLLER, state)
+
+    def execute(self, name, address, *args):
+        self.call(name, address, *args, budget=50000)
+        expected = self.factory.events
+        require(self.rebuilt.events == expected,
+                f"{name}{args} effects {expected} != {self.rebuilt.events}")
+        return expected
+
+    def receive(self, name, channel, payload):
+        data = pack("<4H", 0x2030, len(payload)+4, len(payload), channel) + payload
+        tail = self.rng.randbytes(256 - len(data))
+        for cpu in self.both:
+            cpu.store(PACKET, data + tail)
+        return self.execute(name, HOST_ACL, PACKET, len(data))
+
+    def signal(self, code, target, source=0, result=0, size=8):
+        pdu = pack("<BBHHHHH", code, 13, size, target, source, result, 0)
+        return self.receive("host_acl", 1, pdu)
+
+
+def compare(elf, app):
+    pair = ClassicPair(elf, app)
+    for service in (*range(24), 255):
+        pair.prepare()
+        events = pair.execute("channels_configure", 0x1E107E2, service)
+        channel = {1: 0x1250, 3: 0, 17: 0x1251, 19: 0x1252}.get(service, 64)
+        expected = pack("<4HBB3HBBH", 0x2030, 16, 12, 1, 4, 0, 8, channel, 0, 1, 2, 800)
+        require(events == [("hci", 2, expected)], "Configure with MTU and wrapped identifier")
+    for result in (0, 1, 2, 4, 255):
+        events = pair.execute("hid_handshake", 0x1E10B20, result)
+        expected = pack("<4HB", 0x2030, 5, 1, 0x1251, result)
+        require(events == [("hci", 2, expected)], "Control handshake")
+
+    for service, incoming, last in product((SDP, CONTROL, INTERRUPT, 3, 0, 2), (0, 1), (63, 255, 65535)):
+        pair.prepare(service, incoming)
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+176, "H", last)
+        pair.signal(2, service, 0x1456)
+        for result in (0, 1, 2, 0x100):
+            pair.prepare(service, incoming, flags=1 << 20)
+            pair.signal(3, 0x1457, result=result)
+    for target in (64, 65, 66, 0x1234):
+        pair.prepare()
+        pair.signal(4, target)
+        for incoming, ready, dirty, flags in product((0, 1), (0, 1, 2), (0, 1, 2), (0, 0x8080)):
+            pair.prepare(CONTROL, incoming, flags=flags)
+            for cpu in pair.both:
+                cpu.write(CONTROLLER+103, "B", ready)
+                cpu.write(CONTROLLER+324, "B", dirty)
+            pair.signal(5, target)
+    for remote, incoming, state, flags in product(
+            (0x1250, 0x1251, 0x1252), (0, 1), (0, 1), (0, 128, 1 << 19)):
+        pair.prepare(CONTROL, incoming, flags=flags)
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+224, "B", state)
+        pair.signal(6, 65, remote)
+    for size, info in product((0, 1, 2, 3), (1, 2, 3, 4, 0x102)):
+        pair.prepare()
+        pair.signal(10, info, size=size)
+    for code in (0, 1, 7, 8, 9, 11, 255):
+        pair.signal(code, 65)
+
+    pair.prepare()
+    pair.signal(2, CONTROL, 0x1571)
+    pair.signal(4, 67)
+    pair.signal(5, 67)
+    pair.signal(2, INTERRUPT, 0x1572)
+    pair.signal(4, 68)
+    pair.signal(5, 68)
+    require(pair.factory.read(CONTROLLER+444, "B") == (1,), "HID link ready")
+    return pair.results()

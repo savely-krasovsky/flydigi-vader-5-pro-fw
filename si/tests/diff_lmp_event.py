@@ -1,0 +1,146 @@
+"""Radio-to-controller notifications including live connections and slot limits."""
+
+from struct import pack
+
+from diff_discovery import DATA, INFO, PEER, REQUEST, event, intervals, setup
+from diff_lmp_release import IDLE, connected, delays
+from diff_radio_link import open_link
+from diff_sniff import FIRST, SECOND, pop
+from machine import require
+
+
+def notify(pair, link, kind, value=0, size=0):
+    for cpu in pair.both:
+        cpu.write(DATA+96, "4I", link, kind, value, size)
+    pair.call("lmp_event", 0x1E1F980, DATA+96, budget=100000)
+
+
+def compare(elf, app):
+    pair = setup(elf, app)
+    first = open_link(pair, 0, 0)
+    second = open_link(pair, 1, 1)
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("task_delay", 0x1908),
+                 lambda ticks, *_, m=cpu: m.events.append(("delay", ticks)))
+        cpu.write(REQUEST+6, "B", 1)
+        cpu.write(INFO+146, "B", 5)
+    notify(pair, first, 1)
+    require(pair.factory.read(FIRST+88, "H") == (48,), "First ACL handle")
+    require(pair.factory.read(FIRST+40, "3B") == (0, 2, 0), "Requesting features")
+    require(pair.factory.read(FIRST+140, "I") == (0x1E1F0EC,), "Remote name handler")
+    require(intervals(pair) == [5000], "Remote name timeout")
+    require(pop(pair, first) == b"\x4e" + pair.factory.load(INFO+121, 8), "Exchange features")
+    notify(pair, second, 1, 1)
+    delays(pair, 2)
+    require(pair.factory.read(SECOND+88, "H") == (49,), "Second ACL handle")
+    require(pair.factory.read(SECOND+40, "3B") == (0, 62, 1), "Incoming link")
+    require(pair.factory.read(SECOND+45, "B") == (5,), "Default policy")
+    require(pair.factory.read(0x114C4, "B") == (60,), "First link limited")
+    notify(pair, first, 6, 3)
+    require(pop(pair, first) == b"\x5a\x03", "Local max slots")
+    notify(pair, first, 7, 1)
+    require(pop(pair, second) == b"\x5b\x01", "Peer max slots")
+    notify(pair, first, 5)
+    notify(pair, first, 10)
+    require(event(pair) == bytes.fromhex("13 05 01 3000 0100"), "One packet completed")
+    for enhanced in (False, True):
+        for cpu in pair.both:
+            cpu.write(FIRST+97, "B", 4)
+            cpu.write(INFO+128, "B", 4*enhanced)
+        for kind in (0, 1, 2, 3):
+            notify(pair, first, 11, kind)
+            expected = None
+            if kind in (1, 2):
+                expected = bytes([254, 31, kind-1]) if enhanced else bytes([66-kind*2, 0])
+            require(pop(pair, first) == expected, "Power negotiation")
+    notify(pair, first, 2, DATA, 6)
+    require(event(pair) == PEER, "Raw HCI event")
+    for kind in (0, 8, 12, 14):
+        notify(pair, second, kind)
+    notify(pair, first, 13, 22)
+    delays(pair, 40)
+    require(event(pair) == IDLE, "Silent detach after name request")
+    notify(pair, second, 3)
+    delays(pair, 1, 40)
+    require(event(pair) == bytes.fromhex("03 0b 08 0000") + PEER[::-1] + b"\1\0", "Incoming timeout")
+    require(event(pair) == IDLE, "All links released")
+    notify(pair, first, 3)
+    return pair.results()
+
+
+def compare_voice(elf, app):
+    pair, link = connected(elf, app)
+    pair.call("lmp_key_request", 0x1E1DD74, link)
+    require(event(pair) == b"\x17\6"+PEER, "Key request")
+    for cpu in pair.both:
+        cpu.store(FIRST+58, bytes(range(16)))
+    pair.call("lmp_key_notification", 0x1E1DD50, FIRST)
+    require(event(pair) == b"\x18\x17"+PEER+bytes(range(16))+b"\0", "Key notification")
+    class UnsupportedMode(Exception):
+        pass
+
+    def stop(*_):
+        raise UnsupportedMode
+
+    for kind, air in ((0, 2), (2, 3), (2, 2), (2, 0), (2, 1)):
+        esco = pair.call("lmp_malloc", 0x1E1CD82, 28, result=True)
+        for cpu in pair.both:
+            cpu.write(FIRST+124, "I", esco)
+            cpu.write(esco, "BBB", 0x21, 0, kind)
+            cpu.write(esco+6, "10BHH", 9, 2, 0, 2, 12, 4, 7 if kind else 1,
+                      12 if kind else 2, air, 0, 32, 60)
+        if air <= 1:
+            for cpu in pair.both:
+                cpu.write(DATA+96, "4I", link, 9, 0, 0)
+                cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), stop)
+                try:
+                    cpu.call(cpu.symbols.get("lmp_event", 0x1E1F980), DATA+96, budget=50000)
+                except UnsupportedMode:
+                    continue
+                raise AssertionError("Expected an unsupported voice mode assertion")
+            pair.check("Unsupported voice mode after radio setup")
+        else:
+            notify(pair, link, 9)
+        require(event(pair) == bytes.fromhex("14 06 00 0800 00 0000"), "Exit sniff first")
+        if air > 1:
+            if kind:
+                expected = bytes.fromhex("2c 11 00 2100") + PEER + pack("<3BHHB", 2, 12, 4, 32, 60, air)
+            else:
+                expected = bytes.fromhex("03 0b 00 2100") + PEER + b"\0\0"
+            require(event(pair) == expected, "Voice connection complete")
+        notify(pair, link, 9)
+        require(event(pair) is None, "Already active")
+        pair.call("lmp_voice_stop", 0x1E1E0CC, FIRST, 0, budget=50000)
+        require(pop(pair, link) == b"\x5a\5", "Restore slots")
+    return pair.results()
+
+
+def compare_switch(elf, app):
+    pair, link = connected(elf, app)
+    # Exercise retries during setup and both role handlers after setup.
+    for stage, role, result, retries in (
+            (0, 0, 3, 0), (0, 0, 3, 2), (2, 1, 3, 0), (4, 0, 2, 0),
+            (5, 1, 2, 0), (9, 0, 2, 0), (9, 1, 2, 0), (10, 0, 2, 0), (10, 1, 2, 0)):
+        pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+        change, = pair.factory.read(FIRST+132, "I")
+        for cpu in pair.both:
+            cpu.write(FIRST+40, "BBB", stage, 61, role)
+            cpu.write(FIRST+78, "BBI", 0, 1, 1 << 14)
+            cpu.write(change+10, "BB", retries, result)
+        notify(pair, link, 4)
+        if stage < 9 and not role and result != 2 and retries < 2:
+            require(event(pair) is None, "Retry without a status event")
+            require(pop(pair, link)[0] == 38, "Role switch request")
+            continue
+        expected = bytes((18, 8, 0 if result == 2 else 53)) + PEER + bytes([role])
+        if result == 2:
+            require(event(pair) == expected, "Successful role change")
+        if stage < 9:
+            if role == (result == 2):
+                require(event(pair) == b"\x17\6"+PEER, "Pending key request")
+            else:
+                require(pop(pair, link) == b"\x06\x33", "Accepted switch")
+        if result != 2:
+            require(event(pair) == expected, "Failed role change")
+        require(pair.factory.read(FIRST+132, "I") == (0,), "Switch completed")
+    return pair.results()

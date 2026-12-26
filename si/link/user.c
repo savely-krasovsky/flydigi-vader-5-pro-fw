@@ -1,0 +1,215 @@
+#include "link/user.h"
+#include "link/bluetooth.h"
+#include "bluetooth/hci.h"
+#include "bluetooth/random_page.h"
+#include "driver/br23.h"
+#include "input/battery.h"
+#include "input/gamepad.h"
+#include "input/motion.h"
+#include "lighting/render.h"
+#include "reconstruction/ram.h"
+#include "system/message.h"
+#include "system/task_config.h"
+
+enum {
+    USER_START = 0x400001,
+    USER_TICK = 0x400003,
+    USER_STOP = 0x400007,
+    CHARGE_PIN = 1u << 8,
+    CHARGE_FULL_LEVEL = 2,
+    INDICATOR_DISABLED = 1u << 25,
+};
+
+/* The board's indicator hook samples the shared report and link flags
+ * without driving a local LED on this model. */
+void indicator_refresh(void)
+{
+    const volatile Controller *pad = &controller;
+    if (!(pad->report_flags & (1u << 9)))
+        (void)pad->flags;
+}
+
+static void toggle_indicator(void)
+{
+    controller.indicator_reverse = !controller.indicator_reverse;
+    if (controller.indicator_reverse)
+        indicator_refresh();
+}
+
+static void indicator_tick(void)
+{
+    ++controller.indicator_ticks;
+    if (controller.flags & INDICATOR_DISABLED)
+        return;
+    ++controller.indicator_time;
+    if (controller.pending_mode == WAKE_MODE || (controller.indicator_mode & 1))
+        return;
+
+    if (!(controller.flags & PEER_LINKED)) {
+        if (controller.pending_mode == IDLE_MODE) {
+            if (controller.charge_active && controller.charge_level != CHARGE_FULL_LEVEL &&
+                controller.indicator_ticks >= 51) {
+                controller.indicator_ticks = 0;
+                controller.indicator_reverse = !controller.indicator_reverse;
+            }
+            return;
+        }
+        if (controller.indicator_ticks <= controller.indicator_period)
+            return;
+        controller.indicator_ticks = 0;
+        if (controller.mode != MODE_SWITCH) {
+            toggle_indicator();
+        } else if (controller.indicator_reverse) {
+            controller.indicator_mask >>= 1;
+            if (!controller.indicator_mask) {
+                controller.indicator_mask = 2;
+                controller.indicator_reverse = 0;
+            }
+        } else {
+            controller.indicator_mask <<= 1;
+            if (controller.indicator_mask == 16) {
+                controller.indicator_mask = 4;
+                controller.indicator_reverse = 1;
+            }
+        }
+        return;
+    }
+
+    if (controller.charge_active) {
+        if (controller.charge_level == CHARGE_FULL_LEVEL)
+            indicator_refresh();
+        else if (controller.indicator_ticks >= 51) {
+            controller.indicator_ticks = 0;
+            toggle_indicator();
+        }
+    } else if (controller.profile_mask < 16) {
+        if (controller.battery_level > 1)
+            indicator_refresh();
+        else if (controller.indicator_ticks >= 26) {
+            controller.indicator_ticks = 0;
+            controller.indicator_reverse = !controller.indicator_reverse;
+            if (!controller.indicator_reverse)
+                indicator_refresh();
+        }
+    } else if (controller.indicator_ticks >= 26) {
+        controller.indicator_ticks = 0;
+        toggle_indicator();
+    }
+}
+
+static void switch_retry(void)
+{
+    if (controller.mode != MODE_SWITCH || controller.mode_request == INCOMING_CONNECTION)
+        return;
+
+    if (controller.retry_phase >= RETRY_CONNECT && controller.retry_phase <= RETRY_WAIT &&
+        controller.retry_ticks && !--controller.retry_ticks) {
+        if (controller.retry_phase == RETRY_PAGE) {
+            bluetooth_connect();
+            controller.retry_phase = RETRY_CONNECT;
+        } else if (controller.retry_phase == RETRY_CONNECT ||
+                   !(controller.disconnect_pending & 1)) {
+            bluetooth_disconnect();
+            controller.flags |= RETRY_DISCONNECT;
+            controller.retry_action =
+                controller.retry_phase == RETRY_CONNECT ? RETRY_PAGE : RETRY_CONNECT;
+            controller.retry_phase = 0;
+            controller.retry_delay = 40;
+        }
+    }
+    if (controller.retry_delay && !--controller.retry_delay) {
+        if (controller.retry_action == RETRY_PAGE) {
+            controller.mode_flags |= CONNECT_REQUEST;
+            uint8_t peer[6];
+            for (unsigned i = 0; i < sizeof peer; i++)
+                peer[i] = controller.peer_address[sizeof peer - 1 - i];
+            radio_random_page(peer, 1000);
+            controller.retry_phase = RETRY_PAGE;
+            controller.retry_ticks = 150;
+        } else {
+            bluetooth_connect();
+            controller.retry_phase = RETRY_CONNECT;
+            controller.retry_ticks = 400;
+        }
+    }
+}
+
+static void charge_tick(void)
+{
+    if (!controller.charge_active) {
+        controller.charge_level = 0;
+    } else if (!(GPIO_A->input & CHARGE_PIN)) {
+        if (controller.charge_samples)
+            --controller.charge_samples;
+        else
+            controller.charge_level = 1;
+    } else if (++controller.charge_samples >= 10) {
+        controller.charge_samples = 10;
+        controller.charge_level = CHARGE_FULL_LEVEL;
+    }
+}
+
+static void service_tick(void)
+{
+    if (++controller.service_divider < 10)
+        return;
+    controller.service_divider = 0;
+    ++controller.service_time;
+    unsigned elapsed = ++controller.reconnect_time;
+    if (controller.pending_mode == IDLE_MODE) {
+        unsigned limit = controller.service_requested ? 600 : 0;
+        if (elapsed > limit)
+            controller.reconnect_time = limit + 1;
+    } else if (controller.pending_mode == RECONNECT_MODE) {
+        if (controller.disconnect_pending || controller.peer_state) {
+            controller.reconnect_time = 0;
+            controller.service_requested = 1;
+        } else if (controller.service_requested && elapsed <= 600 && !(elapsed % 100) &&
+                   !(controller.flags & SWITCH_PAGE) && controller.mode != MODE_FLASHPLAY) {
+            bluetooth_connect();
+        }
+    }
+}
+
+static void service_inputs(void)
+{
+    battery_tick();
+    motion_push();
+    indicator_tick();
+    switch_retry();
+    charge_tick();
+    service_tick();
+    gamepad_service();
+    render_tick();
+}
+
+void user_task(void)
+{
+    for (;;) {
+        Message message;
+        if (task_wait(&message) != MESSAGE_RECEIVED)
+            continue;
+        if (message.type == USER_START) {
+            controller.stopping = 0;
+            task_delay(1);
+        } else if (message.type == USER_TICK) {
+            task_delay(1);
+            if (controller.stopping) {
+                task_post(user_name, USER_STOP, 0, NULL);
+                continue;
+            }
+            if (controller.usb_suspended) {
+                task_delay(2);
+                if (++controller.suspend_ticks >= 101) {
+                    controller.suspend_ticks = 0;
+                    controller.usb_suspended = 0;
+                }
+            } else {
+                service_inputs();
+            }
+        } else {
+            continue;
+        }
+        task_post(user_name, USER_TICK, 0, NULL);
+    }
+}

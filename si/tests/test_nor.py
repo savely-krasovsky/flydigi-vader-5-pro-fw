@@ -1,0 +1,96 @@
+"""Check page programming without an image or a physical flash device."""
+
+import unittest
+
+from machine import ELF
+from nor import BASE, LIMIT, MAPPED, Nor
+from storage import BUFFER
+
+
+class NorTests(unittest.TestCase):
+    def setUp(self):
+        self.si = Nor(elf=ELF)
+
+    def test_boundary(self):
+        body = bytes(range(256)) + b"abcd"
+        self.si.store(BUFFER, body)
+        self.assertEqual(self.si.call("flash_write", BUFFER, BASE + 254, len(body)), len(body))
+        self.assertEqual(self.si.events, [("program", BASE + 254, body[:2]),
+                                          ("program", BASE + 256, body[2:258]),
+                                          ("program", BASE + 512, body[258:])])
+        self.assertEqual(self.si.load(MAPPED + 254, len(body)), body)
+        self.assertEqual(self.si.call("flash_read", BUFFER, BASE + 256, 4), 4)
+        self.assertEqual(self.si.load(BUFFER, 4), body[2:6])
+
+    def test_capacity(self):
+        self.assertEqual(self.si.call("flash_write_at", BUFFER, 2, LIMIT - 1), 0)
+        self.assertEqual(self.si.call("flash_write", BUFFER, LIMIT - 1, 2), 2)
+        self.assertEqual(self.si.events, [])
+
+    def test_id_cache(self):
+        self.si.call("flash_control", 100, BUFFER)
+        self.assertEqual(self.si.events, [("read ID",)])
+        self.assertEqual(self.si.read(BUFFER, "I"), (self.si.jedec,))
+        self.si.call("flash_control", 100, BUFFER)
+        self.assertEqual(self.si.events, [])
+
+
+class CacheTests(unittest.TestCase):
+    def test_inclusive_lines(self):
+        from flash_port import ACTIVE, CLOCK, HZ, TAGS, FlashPort
+        si = FlashPort(elf=ELF)
+        si.seed_cache(MAPPED >> 12)
+        si.call("nor_invalidate", BASE + 32, 32, budget=15000)
+        for i in range(128):
+            tag, other = si.read(TAGS + 16*i, "II")
+            self.assertEqual(tag, 0 if i <= 2 else 0xC0000000 | (MAPPED >> 12))
+            self.assertEqual(other, 0xC0000000 | (MAPPED >> 12) + 1)
+        self.assertEqual(si.read(CLOCK, "I"), (HZ,))
+        self.assertEqual(si.read(ACTIVE, "B"), (0,))
+        self.assertEqual(si.events, [("suspend",), ("resume",)])
+
+
+class SpiReadTests(unittest.TestCase):
+    def test_quad_continuous(self):
+        from flash_port import SFC, SpiFlash
+        si = SpiFlash(elf=ELF)
+        si.regs[SFC] = 0x701
+        si.responses = iter([0, 0, 1, 2, 3])
+        self.assertEqual(si.call("nor_read", BUFFER, 0x123456, 3), 3)
+        self.assertEqual(si.load(BUFFER, 3), b"\1\2\3")
+        tx = [(4, False, byte) for byte in (0x12, 0x34, 0x56, 0xA0)]
+        rx = [(4, True, byte) for byte in (0, 0, 1, 2, 3)]
+        self.assertEqual(si.events, [("suspend",), ("SPI0", tx + rx), ("resume",)])
+
+    def test_id(self):
+        from flash_port import SFC, SpiFlash
+        si = SpiFlash(elf=ELF)
+        si.regs[SFC] = 0x601
+        si.responses = iter([0xC8, 0x40, 0x13, 0])
+        si.call("flash_control", 100, BUFFER)
+        self.assertEqual(si.read(BUFFER, "I"), (0xC84013,))
+        self.assertEqual(si.events[1][1], [(1, False, 255)]*2)
+        self.assertEqual(si.events[2][1][0], (1, False, 0x9F))
+        self.assertEqual(si.events[3][1], [(1, False, 0xBB)]
+                         + [(2, False, byte) for byte in (0, 0, 0, 0xA0)] + [(2, True, 0)])
+
+
+class SpiWriteTests(unittest.TestCase):
+    def test_dma_page_split(self):
+        from flash_port import SpiFlash
+        si = SpiFlash(elf=ELF)
+        data = bytes(range(256))*2
+        si.store(BUFFER, data)
+        si.call("flash_program", BUFFER, len(data), BASE + 252, 1, budget=80000)
+        self.assertEqual(si.load(MAPPED + 252, len(data)), data)
+        ops = [len(e[1])-4 for e in si.events if e[0] == "SPI0" and e[1][0][2] == 2]
+        self.assertEqual(ops, [4, 256, 252])
+        self.assertEqual(si.call("nor_erase", 204, BASE + 267, budget=15000), 0)
+        self.assertEqual(si.load(MAPPED + 252, 512), data[:4] + b"\xff"*256 + data[260:])
+
+    def test_limit(self):
+        from flash_port import SpiFlash
+        si = SpiFlash(elf=ELF)
+        for command in (200, 201, 204):
+            self.assertEqual(si.call("nor_erase", command, LIMIT + 1), 0xFFFFFFFF)
+            self.assertEqual(si.events, [])

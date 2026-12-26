@@ -1,0 +1,127 @@
+"""Compare independent PI32v2 runs of the factory and reconstructed dispatchers."""
+
+import itertools
+import random
+from collections import Counter
+
+from board import BOARD, BUFFER, COMPLETE, CONTROLLER, INPUT, MODE, TX, Board, packet
+from machine import require
+
+# Guard both ends of the RAM windows, including the upload destination.
+WINDOWS = [(BOARD - 8, 128), (TX - 32, 72), (MODE - 8, 20), (CONTROLLER - 8, 5016),
+           (INPUT - 8, 48), (BUFFER - 8, 432)]
+
+
+class Comparison:
+    def __init__(self, elf, app):
+        self.original = Board(app=app)
+        self.rebuilt = Board(elf=elf)
+        self.rng = random.Random(0x3605)
+        self.count = Counter()
+
+    def run(self, family, frame, *, length=32, gate=1, mode=18, connected=0, state=0,
+            pending=0, disconnect=0, flags=0, cached=0, model=130, read=32, write=None,
+            upload=None, display=None, direct=False):
+        initial = [(addr, self.rng.randbytes(length)) for addr, length in WINDOWS]
+        model_record = self.rng.randbytes(16) + bytes([model]) + self.rng.randbytes(15)
+        reads = [self.rng.getrandbits(32) for _ in range(26)]
+        triggers = self.rng.randrange(4)
+
+        def execute(device):
+            for addr, buf in initial:
+                device.cpu.poke(addr, buf)
+            device.write(CONTROLLER + 276, "I", gate)
+            device.write(CONTROLLER + 92, "B", mode)
+            device.write(CONTROLLER + 348, "B", connected)
+            device.write(CONTROLLER + 224, "B", state)
+            device.write(CONTROLLER + 500, "I", pending)
+            device.write(CONTROLLER + 440, "B", disconnect)
+            device.write(CONTROLLER + 328, "I", flags)
+            device.write(CONTROLLER + 284, "B", cached)
+            device.write(CONTROLLER + 1136, "B", model)
+            device.model_record = model_record
+            device.read_size = read
+            device.write_result = write
+            device.reads = iter(reads)
+            device.trigger = triggers
+            if upload:
+                slot, ptr, capacity, index, used, callback = upload
+                device.write(BOARD + slot, "IHBBHHI", ptr, capacity, index, 0, used, 0, callback)
+            if display:
+                device.cpu.poke(BOARD + 100, display)
+            if direct:
+                result = device.call(device.report)
+            else:
+                result = device.transfer(frame, length)
+            return (result, device.events, device.terminated,
+                    [device.cpu.peek(addr, size) for addr, size in WINDOWS])
+
+        context = f"{family} case {self.count[family]}, frame={frame!r}, length={length}"
+        try:
+            expected = execute(self.original)
+            actual = execute(self.rebuilt)
+            require(expected[:3] == actual[:3], f"{expected[:3]!r} != {actual[:3]!r}")
+            for (addr, _), before, after in zip(WINDOWS, expected[3], actual[3]):
+                if before != after:
+                    i = next(i for i, (x, y) in enumerate(zip(before, after)) if x != y)
+                    raise AssertionError(f"RAM {addr+i:#x}: {before[i]:#x} != {after[i]:#x}")
+        except Exception as error:
+            raise AssertionError(context) from error
+        self.count[family] += 1
+
+    def cases(self):
+        self.run("invalid", None)
+        frame = packet(0x23, bytes([5, 0x36, 130]))
+        for size in (0, 1, 2, 3, 4, 31, 33, 255, 0xFFFFFFFF):
+            self.run("invalid", frame, length=size)
+        for i in range(32):
+            for bit in range(8):
+                bad = bytearray(frame)
+                bad[i] ^= 1 << bit
+                self.run("invalid", bad)
+        for command in set(range(256)) - {0x20, 0x22, 0x23, 0x24, 0x31, 0x32, 0x33}:
+            self.run("unsupported", packet(command, self.rng.randbytes(27)))
+
+        for group, action, pending, conn, state, disc, flags, gate in itertools.product(
+                (0, 1, 2, 3, 4, 5, 6, 255), (0, 1, 2, 3, 255), (0, 3), (0, 1),
+                (0, 1), (0, 1), (0, 128), (0, 1)):
+            self.run("select", packet(0x20, bytes([group, action])), pending=pending,
+                     connected=conn, state=state, disconnect=disc, flags=flags, gate=gate)
+        for action, disc, gate in itertools.product(range(256), (0, 1), (0, 1)):
+            self.run("pair", packet(0x22, bytes([action])), disconnect=disc, gate=gate)
+        for version, model, cached, stored, read, gate in itertools.product(
+                (0, 0x7228), (0, 128, 130, 144, 145, 146, 255), (0, 1), (128, 130, 145, 255),
+                (-1, 0, 31, 32), (0, 1)):
+            data = version.to_bytes(2, "little") + bytes([model]) + self.rng.randbytes(13)
+            self.run("identify", packet(0x23, data), cached=cached, model=stored,
+                     read=read, write=-1 if model == 144 else None, gate=gate)
+        for direct, mode, flags, conn, state, gate in itertools.product(
+                (False, True), (15, 18, 19, 20), (0, 128, 0x2000, 0x2080), (0, 1),
+                (0, 1, 2, 255), (0, 1)):
+            self.run("poll" if direct else "exchange", packet(0x24, self.rng.randbytes(27)),
+                     mode=mode, flags=flags, connected=conn, state=state, gate=gate, direct=direct)
+        for command, slot in [(0x31, 60), (0x33, 76)]:
+            for index, total, size, used in itertools.product(
+                    (0, 1, 2, 254, 255), (0, 1, 2, 3, 255), (0, 1, 23, 24, 25, 255),
+                    (0, 1, 376, 377, 400, 65535)):
+                data = bytes([index, total, size]) + self.rng.randbytes(24)
+                self.run("upload", packet(command, data),
+                         upload=(slot, BUFFER, 400, index, used, COMPLETE))
+            for ptr, callback, index in [(0, COMPLETE, 0), (BUFFER, 0, 0), (BUFFER, COMPLETE, 3)]:
+                self.run("upload", packet(command, bytes([0, 1, 1, 42])),
+                         upload=(slot, ptr, 400, index, 0, callback))
+        for icon, link, enabled, battery, mode in itertools.product(
+                (0x31, 0x32, 0x23, 0x14, 0xFF), (0, 1, 2, 3, 4), (0, 1, 2),
+                (0, 1, 2, 4, 0x10, 0x12, 0x14, 0x2F, 0xFF), (0, 1, 2, 3, 4, 5, 6)):
+            status = bytes([icon, link, enabled, battery, mode])
+            self.run("display", packet(0x32, status), cached=1,
+                     model=self.rng.choice([130, 144, 145]))
+        for mode in range(6):
+            status = bytes([1, 1, 1, 2, mode])
+            self.run("display", packet(0x32, status), display=status)
+
+
+def compare(elf, app):
+    comparison = Comparison(elf, app)
+    comparison.cases()
+    return comparison.count, comparison.original.coverage()

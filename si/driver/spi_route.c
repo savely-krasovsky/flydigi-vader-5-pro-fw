@@ -1,0 +1,42 @@
+#include "driver/spi_pins.h"
+#include "driver/gpio.h"
+#include "system/fault.h"
+
+/* Each cell is a BR23 pad number. The second SPI2 route uses D+ and D-.
+ * Only the output pin of SPI2 is configured in the selected route. */
+const SpiRoutes spi_routes[SPI_COUNT] = {
+    [SPI_FLASH] = {1, {{PD(3), PD(2), PD(1), PD(0), PB(7), PD(5)}}},
+    [SPI_MAIN] = {2,
+                  {{SPI_NO_PIN, PB(2), PB(1), PB(0), SPI_NO_PIN, SPI_NO_PIN},
+                   {SPI_NO_PIN, PC(3), PC(5), PC(4), SPI_NO_PIN, SPI_NO_PIN}}},
+    [SPI_LEDS] = {2,
+                  {{SPI_NO_PIN, SPI_NO_PIN, PB(10), SPI_NO_PIN, SPI_NO_PIN, SPI_NO_PIN},
+                   {SPI_NO_PIN, PA(13), USB_DM, USB_DP, SPI_NO_PIN, SPI_NO_PIN}}}};
+
+uint8_t spi_index(int device)
+{
+    if (device >= SPI_COUNT) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    return device;
+}
+
+uint8_t spi_group(int device)
+{
+    uint8_t index = spi_index(device);
+    uint8_t group = index == SPI_MAIN ? 'B' : index == SPI_LEDS ? 'A' : UINT8_MAX;
+    if ((unsigned)(group - 'A') >= spi_routes[index].count) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    return group;
+}
+
+uint8_t spi_role(int device)
+{
+    uint8_t index = spi_index(device);
+    return index == SPI_MAIN ? SPI_SLAVE_ROLE : index == SPI_LEDS ? SPI_MASTER_ROLE : SPI_NO_ROLE;
+}

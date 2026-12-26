@@ -1,0 +1,186 @@
+#ifndef SI_MAPPING_H
+#define SI_MAPPING_H
+
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+
+enum {
+    MAPPING_SIGNATURE = 0xfd,
+    MAPPING_LEGACY = 0xbb,
+    MAPPING_CURRENT = 0xcc,
+    UNBOUND = 0xff,
+    BUTTON_SOURCES = 32,
+    CHORD_SOURCES = 12,
+    AXIS_BINDINGS = 3,
+    MOTION_BINDINGS = 15,
+    BUTTON_BINDINGS = 60,
+    STEP_COUNT = 60,
+    TRACK_COUNT = 6
+};
+
+enum {
+    MAP_DIRECT = 1,
+    MAP_TAP = 2,
+    MAP_DELAYED = 3,
+    MAP_REPLACE = 4,
+    MAP_CANCEL_MOTION = 5,
+    MAP_MODIFIER = 6,
+    MAP_RELEASE = 7,
+    MAP_CHORD = 8,
+    MAP_FOLLOW = 10,
+    MAP_MOTION = 11,
+    MAP_EASE = 13,
+    MAP_DIRECTION = 14,
+    MAP_TOGGLE = 15,
+    MAP_LEFT_AXIS = 20,
+    MAP_RIGHT_AXIS = 21,
+    MAP_AXIS_SWITCH = 22,
+    MAP_PAN = 23,
+    MAP_THRESHOLD = 24,
+    MAP_LOCK_AXIS = 27,
+    MAP_REPEAT = 30,
+    MAP_MOTION_HELD = 31,
+    MAP_CENTER = 32,
+    MAP_DRAG = 33,
+    MAP_MOTION_PRIORITY = 34,
+    MAP_HOLD = 35,
+    MAP_CENTER_HELD = 36,
+    MAP_SEQUENCE = 40,
+    MAP_SEQUENCE_RELEASE = 41,
+    MAP_SEQUENCE_HELD = 42,
+    MAP_AUXILIARY = 50,
+    MAP_PULSE = 51
+};
+
+typedef struct {
+    uint8_t type, x, y, scale_x, scale_y, ramp, delay, options, threshold;
+} AxisBinding;
+
+typedef struct {
+    uint8_t source, type, x, y, scale_x, scale_y, curve_x, curve_y;
+} MotionBinding;
+
+typedef struct {
+    uint8_t source, type, first, second;
+} ButtonBinding;
+
+enum {
+    STEP_TOUCH = 1,
+    STEP_DRAG,
+    STEP_LEFT,
+    STEP_RIGHT,
+    STEP_LEFT_REVERSE,
+    STEP_RIGHT_REVERSE,
+    STEP_LEFT_EXCLUSIVE,
+    STEP_LEFT_REVERSE_EXCLUSIVE
+};
+
+typedef struct {
+    uint8_t type, x, y;
+    int8_t dx, dy;
+    uint8_t duration, delay, next;
+} MotionStep;
+
+typedef struct {
+    uint8_t signature, version, header[13], axis_mode;
+    AxisBinding axes[AXIS_BINDINGS];
+    MotionBinding motion[MOTION_BINDINGS];
+    ButtonBinding buttons[BUTTON_BINDINGS];
+    MotionStep steps[STEP_COUNT];
+    uint8_t tail[17];
+} Mapping;
+
+typedef struct {
+    uint8_t first, second, active;
+} Chord;
+
+typedef struct {
+    uint8_t source, scale;
+} AuxiliaryBinding;
+
+typedef struct {
+    uint8_t id, x_low, x_high, y_low, y_high;
+} Contact;
+
+typedef struct {
+    uint32_t buttons;
+    int8_t x[AXIS_BINDINGS], y[AXIS_BINDINGS], magnitude[AXIS_BINDINGS];
+    int8_t filtered_x[AXIS_BINDINGS], filtered_y[AXIS_BINDINGS], activity[AXIS_BINDINGS];
+    uint8_t active_ticks[AXIS_BINDINGS];
+    uint8_t cooldown[AXIS_BINDINGS], left_block, before_motion_timeout;
+    uint8_t motion_cooldown, held_cooldown, motion_ticks, before_delta;
+    int16_t motion_dx, motion_dy;
+    uint8_t output;
+    uint8_t priority[TRACK_COUNT], toggle, has_replacement, suppression;
+    uint32_t bank[4];
+    uint8_t before_motion[2];
+    int16_t gyro_x, gyro_y;
+    uint8_t motion_lock, motion_pressed;
+    uint16_t origin_x, origin_y;
+    uint8_t modifier;
+    Contact contacts[TRACK_COUNT];
+    uint8_t repeats[TRACK_COUNT];
+    uint8_t before_output[20];
+    uint8_t direct_ticks, motion_enabled, use_bank;
+    AuxiliaryBinding auxiliary[3];
+    uint8_t pulse_ticks, tail[5];
+} MappingState;
+
+typedef struct {
+    uint8_t active, released, source, type;
+    uint16_t x, y, target_x, target_y;
+    uint8_t scale_x, scale_y;
+    union {
+        uint8_t duration;
+        int8_t curve_x;
+    };
+    union {
+        uint8_t step, threshold;
+        int8_t curve_y;
+    };
+    union {
+        int16_t dx, held_ticks;
+    };
+    int16_t dy;
+    uint16_t ticks;
+    uint8_t delay, engaged, triggered;
+    int8_t held_x, held_y, held_magnitude;
+    uint8_t followed, direction;
+    uint8_t next, cancel, remaining, start_delay, binding, reserved;
+} MotionTrack;
+
+_Static_assert(sizeof(AxisBinding) == 9 && sizeof(MotionBinding) == 8 && sizeof(ButtonBinding) == 4,
+               "mapping records");
+_Static_assert(sizeof(MotionStep) == 8 && offsetof(MotionStep, duration) == 5, "macro step");
+_Static_assert(sizeof(Mapping) == 900 && offsetof(Mapping, axes) == 16 &&
+                   offsetof(Mapping, motion) == 43 && offsetof(Mapping, buttons) == 163 &&
+                   offsetof(Mapping, steps) == 403,
+               "mapped profile");
+_Static_assert(
+    sizeof(MappingState) == 148 && offsetof(MappingState, x) == 4 &&
+        offsetof(MappingState, filtered_x) == 13 && offsetof(MappingState, activity) == 19 &&
+        offsetof(MappingState, cooldown) == 25 && offsetof(MappingState, motion_dx) == 34 &&
+        offsetof(MappingState, output) == 38 && offsetof(MappingState, priority) == 39 &&
+        offsetof(MappingState, bank) == 48 && offsetof(MappingState, gyro_x) == 66 &&
+        offsetof(MappingState, motion_lock) == 70 && offsetof(MappingState, modifier) == 76 &&
+        offsetof(MappingState, contacts) == 77 && offsetof(MappingState, repeats) == 107 &&
+        offsetof(MappingState, auxiliary) == 136 && offsetof(MappingState, pulse_ticks) == 142,
+    "active profile");
+_Static_assert(sizeof(MotionTrack) == 36 && offsetof(MotionTrack, dx) == 16 &&
+                   offsetof(MotionTrack, delay) == 22 && offsetof(MotionTrack, next) == 30 &&
+                   offsetof(MotionTrack, binding) == 34,
+               "motion track");
+
+extern Mapping mapping;
+void mapping_controls(void);
+void mapping_motion(void);
+void mapping_tick(void);
+void mapping_clear(void);
+void mapping_validate(const Mapping *profile);
+void mapping_index(void);
+void mapping_press(int source);
+bool mapping_bank(uint8_t source);
+bool mapping_active(int source);
+
+#endif

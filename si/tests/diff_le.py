@@ -1,0 +1,796 @@
+"""BR23 LE exchange RAM, indirect anchor registers and event masks."""
+
+import random
+
+from diff_ccm import Accelerator, PORT as CCM_PORT
+from diff_kernel import KernelPair
+from machine import IRQ_CONTROL, VECTORS, require
+from memory import POOL_WINDOWS, Stacks
+
+EXCHANGE = 0xF1E0
+SLOTS = EXCHANGE + 16
+RADIOS = SLOTS + 56
+PAYLOAD = 0x12000
+PORT = 0x1C801C
+PHASE = 0x1CFC6C - PORT
+WAKE = PHASE + 4
+POWER = 0x11520
+LE_ENABLE = 0x1CFC80 - PORT
+LE_BASE = 0x1CFC84 - PORT
+LE_END = 0x1CFCBC - PORT
+LE_REGISTERS = (-28, -20, -16, -12, -8, -4, *range(0, 56, 4),
+                PHASE, WAKE, LE_ENABLE, LE_BASE, LE_END)
+
+
+class LePort(Stacks):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.regs.update(dict.fromkeys(LE_REGISTERS, 0))
+        self.regs.update(dict.fromkeys(range(IRQ_CONTROL, IRQ_CONTROL+32, 4), 0))
+        self.anchors = {}
+        self.reads = {}
+        self.accesses = []
+        self.busy = 0
+        self.p33.regs[0x35] = 0
+
+    def p33_access(self, op, address, value):
+        from p33 import READ
+        if address != 0x35 or op != READ:
+            return super().p33_access(op, address, value)
+
+    def mmio(self, address, width, write, value):
+        if write and IRQ_CONTROL <= address < IRQ_CONTROL + 32:
+            for slot in range(8):
+                flags = value >> (4 * slot)
+                self.cpu.irq_config(2 * (address - IRQ_CONTROL) + slot, flags & 1, flags >> 1 & 7)
+        reg = address - PORT
+        if reg not in LE_REGISTERS:
+            return super().mmio(address, width, write, value)
+        require(reg in self.regs and width == 4, f"LE access {address:#x}")
+        if write:
+            self.regs[reg] = value
+            if reg == 0:
+                key = (value >> 4 & 63, value >> 10)
+                if value & 15 == 5:
+                    self.anchors[key] = self.regs[4]
+                else:
+                    require(value & 15 == 2, "LE command")
+                    self.regs[8] = self.anchors[key]
+        else:
+            value = self.reads[reg].pop(0) if self.reads.get(reg) else self.regs[reg]
+            if reg == 28 and self.busy:
+                self.busy -= 1
+                value |= 2
+        self.accesses.append((reg, write, value))
+        return value
+
+
+class LePair(KernelPair):
+    def check(self, name):
+        super().check(name)
+        a, b = self.both
+        if a.accesses != b.accesses:
+            index = next((i for i, (x, y) in enumerate(zip(a.accesses, b.accesses)) if x != y),
+                         min(len(a.accesses), len(b.accesses)))
+            raise AssertionError(f"{name} LE port access {index}: "
+                                 f"{a.accesses[index:index+3]} != {b.accesses[index:index+3]}")
+        require(a.p33.accesses == b.p33.accesses, f"{name} power timer")
+        require(a.reads == b.reads, f"{name} scripted reads")
+        require(a.anchors == b.anchors, f"{name} anchor registers")
+        require(a.regs == b.regs and a.writes == b.writes, f"{name} controller registers")
+        for machine in self.both:
+            machine.accesses.clear()
+
+
+def compare_radio(elf, app):
+    pair = LePair(elf, app, ((EXCHANGE, 1272), (PAYLOAD, 512)), LePort)
+    rng = random.Random(0x1E18530)
+    for i in range(2):
+        slot = pair.call("le_slot_alloc", 0x1E1A0C4, result=True)
+        radio = pair.call("le_radio_alloc", 0x1E1A108, result=True)
+        require(slot == SLOTS + i*28 and radio == RADIOS + i*596, "LE exchange layout")
+        for cpu in pair.both:
+            cpu.write(slot, "I", radio)
+        pair.call("le_attach", 0x1E1A148, i, radio)
+        pair.call("le_set_callbacks", 0x1E1A0BA, radio, PAYLOAD, PAYLOAD+128)
+        require(pair.factory.read(EXCHANGE+2*i, "H") == (0x8000 | (radio-EXCHANGE),), "Instance")
+        for index in range(17):
+            value = rng.getrandbits(32)
+            pair.call("le_anchor_write", 0x1E18530, slot, index, value)
+            read = pair.call("le_anchor_read", 0x1E18678, slot, index, result=True)
+            require(read == value, "Indirect anchor data")
+        pair.call("le_latency_disable", 0x1E188CE, slot)
+        for start in (0, 1, 2, 65536, 65537, 0xFFFFFF, 0xFFFFFFFF):
+            pair.call("le_enable", 0x1E18790, slot, start)
+            now = pair.call("le_clock", 0x1E188F8, slot, result=True)
+            require(now == (max(0, start-1) & 0xFFFFFF), "LE start clock")
+        for name, pc in (("le_suspend", 0x1E186DA), ("le_resume", 0x1E187A0),
+                         ("le_standby", 0x1E1A160), ("le_disable", 0x1E186A4)):
+            for _ in range(2):
+                for cpu in pair.both:
+                    cpu.busy = 3
+                pair.call(name, pc, slot)
+        for held in range(0, 256, 32):
+            for priority in (1, 31, 0, 7, 2):
+                for cpu in pair.both:
+                    cpu.write(radio+591, "B", held)
+                pair.call("le_set_priority", 0x1E18624, radio, priority)
+                pair.call("le_hold", 0x1E188C2, radio, priority)
+        for index in range(2):
+            for length in (0, 1, 2, 27, 251, 255):
+                for header in (*range(0, 1024, 47), 0xFFFF):
+                    control = rng.randbytes(12)
+                    sequence, override = rng.randrange(2), rng.randrange(2)
+                    for cpu in pair.both:
+                        cpu.store(radio+18, control)
+                        cpu.write(slot+16, "B", sequence)
+                        cpu.write(slot+24, "B", override)
+                        cpu.write(PAYLOAD+12, "HB", header, length)
+                    pair.call("le_prepare_tx", 0x1E18576, slot, PAYLOAD, index)
+    for address in (0, RADIOS, RADIOS+596):
+        pair.call("le_radio_free", 0x1E19FDA, address)
+    for _ in range(128):
+        values = [rng.getrandbits(32) for _ in range(4)]
+        for cpu in pair.both:
+            cpu.regs.update(zip((12, 20, 48, 52), values))
+        pending = pair.call("le_event_pending", 0x1E18646, result=True)
+        a, b, c, d = values
+        require(pending == bool((a & b | c & d) & 255), "LE events")
+    return pair.results()
+
+
+DMA = ((EXCHANGE, 0x2140), (0x7310+420, 8))
+RX_POOL, TX_POOL = EXCHANGE+0x4F0, EXCHANGE+0xEAC
+
+
+def start_dma(pair):
+    # Isolated queue tests have no radio port. The slot tests execute the
+    # complete radio startup, including the pool and vector setup.
+    for device in pair.both:
+        device.store(EXCHANGE, bytes(16))
+    for offset, pool, size in ((420, RX_POOL, 2492), (424, TX_POOL, 4756)):
+        ptr = pair.call("packet_pool_init", 0x1E0ED9E, pool, size, result=True)
+        require(ptr == pool, "LE DMA pool")
+        for device in pair.both:
+            device.write(0x7310+offset, "I", ptr)
+    pair.check("LE pool setup")
+
+
+def compare_queue(elf, app):
+    queue, flag = 0x18000, 0x18010
+    pair = KernelPair(elf, app, (*DMA, (queue, 20)))
+    content = random.Random(0x1E1A710).randbytes(0x2140)
+    for machine in pair.both:
+        machine.store(EXCHANGE, content)
+        machine.write(queue, "II", queue, queue)
+    start_dma(pair)
+    for transmit in (0, 1):
+        for size in (1, 37, 259, 271):
+            allocated = []
+            while True:
+                packet = pair.call("le_dma_alloc", 0x1E0E4D2, transmit, size+8, result=True)
+                if not packet:
+                    break
+                require((packet >= TX_POOL) == transmit, "DMA direction")
+                allocated.append(packet)
+                pair.call("le_queue_push", 0x1E0E598, queue, packet)
+            require(allocated, "Empty DMA pool")
+            for expected in allocated[:len(allocated)//2]:
+                first = pair.call("le_queue_pop", 0x1E0E5D6, queue, result=True)
+                require(first == expected, "DMA FIFO")
+                pair.call("le_dma_release", 0x1E0E596, first)
+            pair.call("le_queue_clear", 0x1E0EA7C, queue, budget=100000)
+            pair.call("le_set_flag", 0x1E0E5B4, flag, size)
+            require(pair.call("le_queue_pop", 0x1E0E5D6, queue, result=True) == 0, "Clear DMA")
+    return pair.results()
+
+
+PROBE, SENT = 0x1DFE010, 0x1DFE012
+CALLBACKS = PAYLOAD+256
+
+
+def prepare_tx(pair):
+    start_dma(pair)
+    for cpu in pair.both:
+        cpu.write(SLOTS, "I", RADIOS)
+        cpu.write(RADIOS+490, "H", 251)
+        cpu.write(RADIOS+472, "II", 123, CALLBACKS)
+        cpu.write(CALLBACKS, "III", 0, PROBE, 0)
+        for head in (RADIOS+400, RADIOS+408):
+            cpu.write(head, "II", head, head)
+        cpu.hook(PROBE, lambda context, packet, *_, m=cpu: m.events.append(("probe", context, packet)))
+        cpu.hook(SENT, lambda context, *_, m=cpu: m.events.append(("sent", context)))
+        cpu.store(PAYLOAD, bytes(range(256)))
+
+
+def compare_tx(elf, app):
+    pair = LePair(elf, app, (*DMA, (PAYLOAD, 272)), LePort)
+    prepare_tx(pair)
+    rng = random.Random(0x1E191A4)
+    for cpu in pair.both:
+        cpu.anchors[0, 2] = 0xFFFF
+
+    def service():
+        pair.call("le_tx_service", 0x1E191A4, SLOTS)
+        require(pair.factory.events == pair.rebuilt.events, "Radio completion order")
+
+    for i in range(64):
+        for cpu in pair.both:
+            cpu.write(RADIOS+338, "B", (0, 2, 5, 8)[i % 4])
+            cpu.write(RADIOS+342, "B", i & 1)
+        for n in (0, 1, 27, 251):
+            pair.call("le_send_data", 0x1E1A7CC, SLOTS, i % 4, PAYLOAD, n)
+            pair.call("le_send_control", 0x1E19F5C, SLOTS, SENT, 3, PAYLOAD, n)
+        for _ in range(5):
+            state = rng.choice((6, 7))
+            toggle, first, second, data, control, lock = (rng.randrange(2) for _ in range(6))
+            for cpu in pair.both:
+                cpu.write(RADIOS+338, "B", state)
+                cpu.write(RADIOS+14, "H", toggle)
+                cpu.write(RADIOS+100, "BB", first, second)
+                cpu.write(RADIOS+492, "I", lock)
+                cpu.write(RADIOS+500, "BB", data, control)
+            service()
+        for _ in range(6):
+            for cpu in pair.both:
+                cpu.write(RADIOS+100, "BB", 1, 1)
+                cpu.write(RADIOS+492, "I", 0)
+                cpu.write(RADIOS+500, "BB", 0, 0)
+            service()
+        require(pair.factory.read(RADIOS+384, "2I") == (0, 0), "Busy transmitter")
+    return pair.results()
+
+
+class RadioDma(Accelerator):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.regs.update({52: 0x11223344, 56: 0, 60: 0, 64: 0})
+
+    def mmio(self, address, width, write, value):
+        response = super().mmio(address, width, write, value)
+        if write and address == CCM_PORT and value & 0x50000 and not value & (1 << 30):
+            source, destination, length = (self.regs[k] for k in (36, 40, 44))
+            self.events.append(("dma", source, self.load(source, length)))
+            self.store(destination, bytes(range(255, 255-length, -1)))
+        return response
+
+    def check_dma(self, other):
+        require(self.events == other.events, "CCM input and callbacks")
+        # The destination is a temporary on each implementation's own stack.
+        traces = [[r for r in cpu.io if r[0] != 40] for cpu in (self, other)]
+        require(traces[0] == traces[1], "CCM transfer parameters")
+
+
+def compare_tx_dma(elf, app):
+    pair = KernelPair(elf, app, (*DMA, (PAYLOAD, 272)), RadioDma)
+    prepare_tx(pair)
+    for machine in pair.both:
+        machine.write(RADIOS+417, "BB", 1, 7)
+        machine.write(RADIOS+420, "I", 0x12345678)
+        machine.store(RADIOS+428, bytes(range(24)))
+    for state in (6, 7):
+        for llid in (1, 2):
+            for length in (0, 1, 27, 251):
+                for cpu in pair.both:
+                    cpu.write(RADIOS+338, "B", state)
+                    cpu.write(RADIOS+100, "BB", 1, 1)
+                    cpu.io.clear()
+                pair.call("le_send_data", 0x1E1A7CC, SLOTS, llid, PAYLOAD, length)
+                packet, = pair.factory.read(RADIOS+384, "I")
+                require(packet and pair.factory.read(packet+14, "B") == (length+4,), "LE MIC size")
+                require(pair.factory.load(packet+16+length, 4) == bytes.fromhex("11223344"),
+                        "LE result placement")
+                pair.factory.check_dma(pair.rebuilt)
+    return pair.results()
+
+
+LAYER = 0xEFAC
+LINK = 0x18800
+ACL = PAYLOAD + 512
+
+
+def register_link(machine, handle=0x50):
+    machine.write(LAYER+34, "B", 1)
+    machine.write(LAYER+36, "II", LINK+44, LINK+44)
+    machine.write(LINK, "I", SLOTS)
+    machine.write(LINK+44, "II", LAYER+36, LAYER+36)
+    machine.write(LINK+112, "H", handle)
+    machine.write(LINK+124, "II", LINK+124, LINK+124)
+
+
+def compare_link(elf, app):
+    from diff_memory import MemoryPair
+    from memory import Stacks
+
+    windows = (*DMA, (LAYER, 44), (LINK, 304), (ACL, 512),
+               (0x4FB8, 12), (0x117A8, 8), (0x28000, 0x3F00), (0x2CC00, 0x3380))
+    pair = MemoryPair(elf, app, windows, Stacks)
+    for machine in pair.both:
+        machine.start_stacks()
+    prepare_tx(pair)
+    pair.call("le_find", 0x1E1AF84, 0x50, result=True)
+    for cpu in pair.both:
+        register_link(cpu)
+        cpu.store(ACL+4, bytes(range(256))*2)
+    for instant in (0, 1, 0x100, 0x7FFE, 0xFFFF):
+        for distance in (-4, -1, 0, 1, 2, 0x7FFE, 0x7FFF, 0x8000, 0xFFFF):
+            pair.call("le_instant_passed", 0x1E1B480, instant,
+                      (instant - distance) & 0xFFFF, result=True)
+    for handle in (0, 0x50, 0x51, 0xFFF):
+        pair.call("le_find", 0x1E1AF84, handle, result=True)
+        if handle != 0x50:
+            pair.call("le_send_acl", 0x1E1C338, handle, ACL, 27)
+    for flag in range(16):
+        for limit in (27, 64, 251):
+            for length in (0, 1, limit-1, limit, limit+1, 297):
+                for cpu in pair.both:
+                    cpu.write(ACL, "HH", flag << 12 | 0x50, length)
+                    cpu.write(LINK+284, "H", limit)
+                pair.call("le_push_acl", 0x1E1C6D0, ACL, budget=50000)
+                pending, = pair.factory.read(LINK+124, "I")
+                count = max(1, (length+limit-1)//limit)
+                require(pair.factory.read(pending+8, "B") == (count,), "LE fragment accounting")
+                require(pair.rebuilt.load(pending, 12) == pair.factory.load(pending, 12),
+                        "Outstanding ACL descriptor")
+                for i in range(count):
+                    p = pair.call("le_queue_pop", 0x1E0E5D6, RADIOS+408, result=True)
+                    size = min(length-i*limit, limit)
+                    head = 1 if i or flag & 1 else 2
+                    require(pair.factory.read(p+12, "HB") == (head << 4, size), "LE fragment")
+                    require(pair.factory.load(p+16, size) ==
+                            pair.factory.load(ACL+4+i*limit, size), "LE payload")
+                    pair.call("le_dma_release", 0x1E0E596, p)
+                for cpu in pair.both:
+                    cpu.write(LINK+124, "II", LINK+124, LINK+124)
+                pair.call("free", 0x1E2E340, pending)
+    return pair.results()
+
+
+def compare_receive(elf, app):
+    from diff_tasks import boot
+
+    pair = boot(elf, app)
+    pair.windows += (*DMA, (LINK, 304), (PAYLOAD, 128), (LAYER, 44))
+    start_dma(pair)
+    pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1486C)
+    for cpu in pair.both:
+        cpu.write(0xE570, "I", 0x1E17BE8)
+        register_link(cpu, 0x345)
+    for llid in range(4):
+        for length in (0, 1, 27, 251):
+            packet = pair.call("le_dma_alloc", 0x1E0E4D2, 0, 25+length, result=True)
+            for cpu in pair.both:
+                cpu.write(packet+8, "HB", llid << 4 | 0x30F, length)
+                cpu.store(packet+21, b"abcd"+bytes(range(length)))
+            pair.call("le_receive_data", 0x1E1C50A, LINK, packet)
+            if length and llid in (1, 2):
+                pair.call("task_wait", 0x2646, PAYLOAD, result=True)
+                require(pair.factory.read(PAYLOAD, "III") ==
+                        (0x400002, packet+21, length+4), "Received ACL message")
+                require(pair.factory.read(packet+21, "HH") ==
+                        (0x345 | llid << 12, length), "Received ACL header")
+            pair.call("le_release_acl", 0x1E1A880, packet+21)
+    return pair.results()
+
+
+def compare_routing(elf, app):
+    from baseband import FRAME, USER, LINK as CLASSIC
+    from diff_memory import MemoryPair
+    from memory import Stacks
+
+    classic = 0x11394
+    windows = (*DMA, (LAYER, 44), (LINK, 304), (CLASSIC, 1024), (0xA95C, 15360),
+               (classic, 376), (0x4FB8, 12), (0x117A8, 8), (0x2CC00, 0x3380))
+    pair = MemoryPair(elf, app, windows, Stacks)
+    for machine in pair.both:
+        machine.start_stacks()
+    prepare_tx(pair)
+    pair.call("bulk_start", 0x1E1F90C)
+    for cpu in pair.both:
+        register_link(cpu)
+        cpu.write(LINK+284, "H", 27)
+        cpu.write(classic+88, "H", 0x50)
+        cpu.write(classic+116, "I", CLASSIC)
+        cpu.write(CLASSIC+228, "I", FRAME)
+        cpu.write(USER, "II", USER, USER)
+        cpu.write(ACL, "HH4s", 0x2050, 4, b"Test")
+    pair.call("controller_receive", 0x1E181D8, 2, ACL, 8)
+    require(pair.factory.read(USER, "I") == (USER,), "LE takes precedence")
+    pair.call("controller_route_acl", 0x1E184DC, ACL, 8)
+    require(pair.factory.read(USER, "I") != (USER,), "Shared handle route")
+    for cpu in pair.both:
+        cpu.write(LAYER+34, "B", 0)
+    pair.call("controller_receive", 0x1E181D8, 2, ACL, 8)
+    for cpu in pair.both:
+        cpu.write(classic+88, "H", 0)
+    pair.call("controller_receive", 0x1E181D8, 2, ACL, 8)
+    return pair.results()
+
+
+def compare_events(elf, app):
+    from board import CONTROLLER
+    from diff_hci import start_controller
+
+    pair = start_controller(elf, app)
+    config, hci, layer = 0x4E04, 0x4D58, 0xEFAC
+    link, packet, fields, message = 0x18200, 0x18400, 0x18500, 0x18580
+    host, pool, events = 0x18600, 0x18700, 0xEFD8
+    pair.windows += ((hci, 160), (config, 168), (layer, 560), (link, 0x800), (0xF1DC, 1))
+    pair.call("packet_pool_init", 0x1E0ED9E, events, 512, result=True)
+    pair.call("buffer_init", 0x1E2AFD6, pool, 512, result=True)
+    for cpu in pair.both:
+        cpu.write(layer, "II", events, events)
+        cpu.write(layer+16, "I", 0x4D40)
+        cpu.write(CONTROLLER+508, "I", host)
+        cpu.write(host, "III", pool, pool, 1)
+        cpu.write(link+112, "H", 0x245)
+        cpu.write(link+28, "HHH", 36, 2, 300)
+        cpu.store(packet+25, bytes(range(16)))
+        cpu.store(fields, b"1Hc08\0")
+        cpu.write(0xF1DC, "B", 25)
+    pair.call("le_accept_init", 0x1E1BEFC)
+
+    def notified():
+        require(pair.factory.read(layer+29, "BB") == (1, 0), "LE worker readiness")
+        pair.call("task_wait", 0x2646, message, result=True)
+        require(pair.factory.read(message, "I") == (255,), "LE controller wake")
+        for cpu in pair.both:
+            cpu.write(layer+29, "BB", 0, 2)
+
+    def meta(payload):
+        notified()
+        event = pair.call("packet_pop", 0x1E0E8DE, events, result=True)
+        require(event and pair.factory.load(event, len(payload)+2) == bytes([62, len(payload)])+payload,
+                "LE meta event")
+        pair.call("packet_release", 0x1E0E4FE, event)
+
+    def h4(payload):
+        event = pair.call("buffer_pop", 0x1E2B12A, pool, result=True)
+        if payload:
+            require(event and pair.factory.load(event+1, len(payload)) == payload, "HCI event")
+            pair.call("buffer_release", 0x1E2AD56, event)
+        else:
+            require(not event, "Suppressed event")
+
+    for enabled in (False, True):
+        for subevent in range(1, 65):
+            mask = (1 << (subevent-1)).to_bytes(8, "little")
+            for cpu in pair.both:
+                cpu.write(hci+7, "B", 0x20 if enabled else 0xDF)
+                cpu.store(config, mask)
+            for number in (subevent % 64+1, subevent):
+                sent = pair.call("le_meta_event", 0x1E1A964, number, fields,
+                                 0x22, 0x245, packet+26, result=True)
+                require(sent == (enabled and number == subevent), "LE event mask")
+                if sent:
+                    meta(bytes([number, 0x22, 0x45, 2])+bytes(range(1, 9)))
+    for cpu in pair.both:
+        cpu.store(config, bytes([255])*8)
+    pair.call("le_connection_complete", 0x1E1BA02, 0, 2)
+    meta(b"\x01\x02"+bytes(17))
+    for cpu in pair.both:
+        cpu.write(link+11, "B6s", 1, b"123456")
+        cpu.write(link+53, "BB", 1, 4)
+    pair.call("le_connection_complete", 0x1E1BA02, link, 0)
+    meta(bytes.fromhex("01 00 4502 01 01")+b"123456"+bytes.fromhex("2400 0200 2c01 04"))
+    pair.call("le_update_success", 0x1E1AA3A, link)
+    meta(bytes.fromhex("03 00 4502 2400 0200 2c01"))
+    for result, status in enumerate((0, 1, 2, 0x1A, 0x22)):
+        if result < 4:
+            pair.call("le_update_complete", 0x1E1A9F0, link, packet, result)
+            meta(bytes([3, status])+bytes.fromhex("4502 2400 0200 2c01"))
+        if result in (0, 3):
+            pair.call("le_features_complete", 0x1E1AC94, link, packet, result)
+            meta(bytes([4, status, 0x45, 2])+bytes(range(1, 9)))
+        pair.call("le_refresh_complete", 0x1E1AD26, link, packet, result)
+        h4(bytes([48, 3, status, 0x45, 2]))
+        for encrypted, secure in ((0, 0), (2, 0), (1, 1)):
+            for cpu in pair.both:
+                cpu.write(link+59, "B", encrypted)
+                cpu.write(hci+145, "B", secure)
+            pair.call("le_encryption_change", 0x1E1ACCA, link, packet, result)
+            h4(None if secure else bytes([8, 4, status, 0x45, 2, int(bool(encrypted))]))
+    for cpu in pair.both:
+        cpu.write(link+52, "B", 6)
+    pair.call("le_connection_failed", 0x1E1AACE, link)
+    notified()
+    h4(bytes.fromhex("05 04 00 4500 3e"))
+    pair.call("le_disconnected", 0x1E1AAA6, link, 0x13)
+    h4(None)
+    return pair.results()
+
+
+def compare_config(elf, app):
+    from diff_memory import MemoryPair
+    from memory import Stacks
+
+    config, count = 0x4E04, 0xF1DC
+    pair = MemoryPair(elf, app, ((config-8, 176), (count, 1), (0x6EC4, 18), (LAYER, 44),
+                                 (LINK, 304), (PAYLOAD, 40), (0x4FB8, 12), (0x117A8, 8),
+                                 (0x28000, 0x3F00), (0x2CC00, 0x3380)), Stacks)
+    for cpu in pair.both:
+        cpu.start_stacks()
+        register_link(cpu)
+        cpu.store(LINK+34, b"abcde")
+    for handle in (0, 0x50, 0xF050, 0x51):
+        for cpu in pair.both:
+            cpu.write(PAYLOAD, "HH", handle, 0x456)
+            cpu.store(PAYLOAD+8, bytes(5))
+        pair.call("le_write_default_length", 0x1E1C4E6, PAYLOAD)
+        status = pair.call("le_read_channels", 0x1E1C4B8, PAYLOAD+8, PAYLOAD, result=True)
+        require(status == (0 if handle & 4095 == 0x50 else 2), "Channel map handle")
+        require(pair.factory.load(PAYLOAD+8, 5) == (bytes(5) if status else b"abcde"), "Channel map")
+
+    pair.call("le_accept_init", 0x1E1BEFC)
+
+    def address(kind, number):
+        for cpu in pair.both:
+            cpu.write(PAYLOAD, "B6s5s", kind, number.to_bytes(6, "big"), b"abcde")
+
+    def add(kind, number):
+        address(kind, number)
+        pair.call("le_accept_add", 0x1E1C3EC, PAYLOAD, budget=20000)
+
+    def remove(kind, number, expected):
+        address(kind, number)
+        status = pair.call("le_accept_remove", 0x1E1C440, PAYLOAD, result=True, budget=20000)
+        require(status == expected, f"Accept list removal {kind}/{number} returned {status}")
+
+    remove(1, 1, 0x12)
+    add(1, 1)
+    remove(0, 1, 0x12)
+    require(pair.factory.read(count, "B") == (0,), "Address removed despite type mismatch")
+    for number in range(26):
+        add(number % 2, number)
+    require(pair.factory.read(count, "B") == (25,), "Accept list capacity")
+    remove(1, 25, 0x12)
+    for number in (8, 22, 0, 24):
+        remove(number % 2, number, 0x12)
+    add(0, 21)
+    remove(1, 21, 0x12)
+    require(pair.factory.read(count, "B") == (20,), "Mixed address types")
+    pair.call("le_accept_init", 0x1E1BEFC)
+    remove(1, 1, 0x12)
+    return pair.results()
+
+
+def compare_commands(elf, app):
+    from diff_ccm import BlockPort
+
+    config, table, capture = 0x4E04, 0x18300, 0x1DF8400
+    pair = KernelPair(elf, app, ((config-8, 176), (PAYLOAD, 64), (LAYER, 44), (LINK, 304),
+                                 (0xF1DC, 1)), BlockPort)
+    for cpu in pair.both:
+        register_link(cpu)
+        cpu.store(LINK+34, b"abcde")
+        cpu.write(0xE570, "I", table)
+        cpu.write(table+24, "I", capture)
+        cpu.hook(capture, lambda kind, data, length, _, m=cpu:
+                 m.events.append((kind, m.load(data, length))))
+        cpu.write(config+64, "BxH", 8, 27)
+        cpu.store(config+34, b"\x21"+bytes(7))
+        cpu.samples = list(reversed(range(8)))
+        for i in range(4):
+            cpu.regs[12+i*4] = int.from_bytes(bytes(range(4*i, 4*i+4)), "little")
+
+    def execute(command, data):
+        for cpu in pair.both:
+            cpu.store(PAYLOAD, data)
+            cpu.io.clear()
+        opcode = 0x2000+command
+        result = pair.call("le_command", 0x1E1C6F4, opcode, PAYLOAD, len(data), result=True)
+        events = pair.factory.events
+        require(events == pair.rebuilt.events, f"LE {opcode:#x} response")
+        require(pair.factory.io == pair.rebuilt.io, f"LE {opcode:#x} register order")
+        require(result == (0 < command <= 0x34 and command not in (4, 48, 49, 50)), "LE support")
+        return events
+
+    args = {1: b"\xff"*8, 5: b"ABCDEF", 0x15: b"\x50\xf0", 0x17: bytes(range(32)),
+            0x24: bytes.fromhex("fb00 4808")}
+    replies = {1: b"\0", 2: bytes.fromhex("00 1b00 08"), 3: b"\0\x21"+bytes(7), 5: b"\0",
+               7: b"\0\x01", 11: b"\x0c", 12: b"\x0c", 14: b"\x0c", 15: b"\0\x19", 16: b"\0",
+               0x15: b"\x00\x50\x00abcde", 0x17: b"\0"+bytes(range(16)),
+               0x18: b"\0"+bytes(range(8)), 0x1C: bytes.fromhex("00 ffffff1f 00000000"),
+               0x1E: b"\0", 0x23: bytes(5), 0x24: b"\0", 0x2F: bytes.fromhex("00 fb00 4808 fb00 4808")}
+    for command in range(0x37):
+        if command in (6, 8, 9, 10, 17, 18, 0x16, 0x19, 0x1A, 0x1B, 0x22):
+            continue  # Exercise the local LE queries and commands here.
+        events = execute(command, args.get(command, b""))
+        if command in replies:
+            body = replies[command]
+            expected = bytes([14, len(body)+3, 1, command, 0x20])+body
+        elif command in (13, 0x25, 0x26):
+            expected = bytes([15, 4, 12 if command == 13 else 0, 1, command, 0x20])
+        else:
+            require(not events, f"LE {command:#x} silent")
+            continue
+        require(events == [(4, expected)], f"LE reply {command:#x}")
+    require(execute(0x23, b"") == [(4, bytes.fromhex("0e 08 01 23 20 00 fb00 4808"))],
+            "Suggested length readback")
+    return pair.results()
+
+
+def compare_timing(elf, app):
+    rng = random.Random(0x1E19754)
+    pair = LePair(elf, app, ((EXCHANGE, 1272), (PAYLOAD, 64), (0x493C, 1028)), LePort)
+    for i in range(2):
+        slot, radio = SLOTS+i*28, RADIOS+i*596
+        initial = rng.randbytes(596)
+        for cpu in pair.both:
+            cpu.write(slot, "I", radio)
+            cpu.store(radio, initial)
+        for channels in (0, (1 << 37)-1, (1 << 40)-1, *(1 << n for n in range(37)),
+                         *(rng.getrandbits(40) for _ in range(64))):
+            for cpu in pair.both:
+                cpu.store(PAYLOAD, channels.to_bytes(5, "little"))
+            pair.call("le_set_channels", 0x1E19754, radio, PAYLOAD)
+            enabled = (channels & ((1 << 37)-1)).bit_count()
+            require(pair.factory.read(radio+50, "H")[0] >> 5 == enabled, "Channel table size")
+        for policy in (0, 1, 2, 3, 4, 255):
+            for cpu in pair.both:
+                cpu.write(radio+60, "H", 0xFFFF)
+            pair.call("le_set_filter", 0x1E1A2E8, radio, policy)
+        for mask in range(8):
+            pair.call("le_set_adv_channels", 0x1E1A324, slot, mask)
+        for duration in (0, 1, 624, 625, 626, 65535, 0x123456, 0xFFFFFFFF):
+            pair.call("le_set_window", 0x1E19740, radio, 50, duration)
+            pair.call("le_set_widening", 0x1E19822, radio, duration)
+            pair.call("le_set_interval", 0x1E19848, slot, duration)
+            pair.call("le_set_instant", 0x1E19722, slot, duration)
+        for mode in range(8):
+            pair.call("le_set_mode", 0x1E197FE, slot, mode, mode & 1, mode * 27)
+        for offset in (-32768, -200, -1, 0, 1, 200, 32767):
+            for cpu in pair.both:
+                cpu.write(0x493C+16, "h", offset)
+            pair.call("le_update_compensation", 0x1E1A09C, slot)
+        for bank in (0, 1, 2):
+            pair.call("le_prepare_rx", 0x1E1A380, radio, RX_POOL+48+bank*300, bank)
+        pair.call("le_clear_timeout", 0x1E19840, slot)
+        pair.call("le_adv_timeout", 0x1E1A31A, slot)
+    return pair.results()
+
+
+def radio_pair(elf, app, model=LePort):
+    windows = (*DMA, *POOL_WINDOWS, (POWER, 372), (0x11320, 4), (0x493C, 1028), (0x4FB8, 12),
+               (0x117A8, 8), (0x28000, 0x3F00), (0x2CC00, 0x3380))
+    pair = LePair(elf, app, windows, model)
+    for cpu in pair.both:
+        cpu.start_stacks()
+        cpu.write(POWER, "II", POWER, POWER)
+        for offset in (-28, -20, -16, -12, -8, -4, LE_ENABLE):
+            cpu.regs[offset] = 0x1234FEFE
+    return pair
+
+
+def slot_pair(elf, app, model=LePort):
+    pair = radio_pair(elf, app, model)
+    pair.call("le_radio_start", 0x1E1A6E6, budget=20000)
+    for cpu in pair.both:
+        require(cpu.read(VECTORS+38*4, "II") == (0x1E1927A, 0x1E18916), "LE vectors")
+        require((cpu.regs[LE_BASE], cpu.regs[LE_END]) == (EXCHANGE, EXCHANGE+0x2140),
+                "LE exchange memory bounds")
+    return pair
+
+
+def compare_slots(elf, app):
+    pair = slot_pair(elf, app)
+    for power in (0, 4, 9, 15):
+        for cpu in pair.both:
+            cpu.write(0x493C, "H", power << 12)
+            cpu.write(0x493C+16, "h", 200 - 25*power)
+        first, second = (pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+                         for _ in range(2))
+        require((first, second) == (SLOTS, SLOTS+28), "Both radio slots allocated")
+        for bank in range(2):
+            for tx, offset in ((0, 376), (1, 384)):
+                packet = pair.call("le_dma_alloc", 0x1E0E4D2, tx, 48, result=True)
+                for cpu in pair.both:
+                    cpu.write(RADIOS+offset+4*bank, "I", packet)
+        for offset in (392, 400, 408):
+            for _ in range(3):
+                packet = pair.call("le_dma_alloc", 0x1E0E4D2, int(offset != 392), 60, result=True)
+                pair.call("le_queue_push", 0x1E0E598, RADIOS+offset, packet)
+        request = pair.call("le_allocate", 0x1E0E602, 24, result=True)
+        for cpu in pair.both:
+            cpu.write(first+20, "I", request)
+            cpu.write(request, "II", PAYLOAD, PAYLOAD)
+            cpu.write(PAYLOAD, "II", request, request)
+            cpu.write(RADIOS+596+338, "BB", 1 if power < 9 else 3, 1)
+        pair.call("le_slot_close", 0x1E19FE8, first, budget=20000)
+        require(pair.factory.read(PAYLOAD, "II") == (PAYLOAD, PAYLOAD), "Power request released")
+        require(pair.factory.read(RADIOS+596+339, "B") == (2,), "Resume suspended slot")
+        pair.call("le_slot_close", 0x1E19FE8, second, budget=20000)
+        require(pair.factory.read(0x11320, "B") == (0,), "LE active slot count")
+    return pair.results()
+
+
+def compare_control(elf, app):
+    pair = slot_pair(elf, app)
+    pair.windows += ((0x4EAC, 4), (PAYLOAD, 64))
+    rng = random.Random(0x1E19960)
+    for index in range(2):
+        slot = pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+        radio = RADIOS+596*index
+
+        def control(command, *args):
+            try:
+                pair.call("le_control", 0x1E19960, slot, command, *args, budget=10000)
+            except AssertionError as exc:
+                raise AssertionError(f"Slot {index} command {command}, {args}: {exc}") from exc
+
+        content = rng.randbytes(64)
+        for cpu in pair.both:
+            cpu.store(PAYLOAD, content)
+            cpu.write(radio+18, "HH", 0x1000, 0x1100)
+            cpu.store(radio+416, bytes(range(12)))
+        control(0, PAYLOAD)
+        control(1, PAYLOAD+8)
+        for kind in (0, 1, 4, 256):
+            for command in (2, 3, 9, 13):
+                control(command, kind, PAYLOAD+kind % 7)
+        control(4, 249)
+        control(5, 70, 0x11458)
+        control(8, PAYLOAD)
+        for command in (10, 11, 12, 14, 15, 16, 17, 18, 23, 24, 100):
+            for value in (1, 251, 0, 0x123456):
+                control(command, value)
+        for valid in (0, 1):
+            for cpu in pair.both:
+                cpu.write(radio+392, "I", PAYLOAD if valid else radio+392)
+                cpu.regs[-28] = valid
+            control(19, PAYLOAD)
+            control(20, 0x13456)
+        for size in (0, 1, 4, 13, 31, 2):
+            for cpu in pair.both:
+                cpu.write(PAYLOAD, "B", size)
+            control(21, PAYLOAD)
+            control(22, PAYLOAD)
+        for mode in (3, 1):
+            for latency in (0, 23):
+                for offset in (0, 1, 5):
+                    for clock in (0, 2044, 2045, 2046, 2047, 2122):
+                        for cpu in pair.both:
+                            cpu.write(slot+14, "B", latency != 0)
+                            cpu.write(radio+338, "B", mode)
+                            cpu.write(PAYLOAD, "4s3sBHHHH5sBHH", b"ABCD", b"abc", 1, offset,
+                                      32, latency, 200, b"\xff"*5, 0xE5, 1000, 125)
+                            cpu.anchors[index, 0] = clock
+                            cpu.anchors[index, 14] = 0
+                            cpu.regs[44] = 123
+                        control(6, PAYLOAD)
+                        control(7, PAYLOAD)
+        for cpu in pair.both:
+            cpu.anchors[index, 0] = 2046
+            cpu.anchors[index, 14] = 0
+            cpu.regs[44] = 101
+        pair.call("le_schedule_wrap", 0x1E19890, 2045, 424, slot, PAYLOAD)
+    return pair.results()
+
+
+def compare_sleep_clock(elf, app):
+    pair = slot_pair(elf, app)
+    rc = 0x7310 + 540
+    for source, enabled in ((0, 0), (1, 1), (0, 1)):
+        for hz, shift in ((32000, 0), (31250, 1), (32768, 3)):
+            nominal = (32 << shift) * 480000000 // hz
+            for error in (-481, 0, 239, 480):
+                for usec in (0, 624, 625, 12499, 12500, 12501, 62500, 500000, 0xFFFFFFFE):
+                    phase = (usec + error) & 0x7FF
+                    for cpu in pair.both:
+                        cpu.write(POWER+60, "B", source)
+                        cpu.write(rc, "B3xB7xII", enabled, shift, nominal+error, hz)
+                        cpu.regs[PHASE] = phase
+                    elapsed = pair.call("radio_elapsed", 0x1E1694C, usec, result=True)
+                    if source or not enabled:
+                        require(elapsed == (usec + phase//12) & 0xFFFFFFFF, "Untrimmed phase")
+    for i in range(2):
+        slot = pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+        client = pair.call("radio_power_register", 0x1E0EB1E, slot, PAYLOAD, result=True)
+        require(pair.factory.read(client+8, "II") == (slot, PAYLOAD), "Sleep client binding")
+        require(pair.factory.read(POWER+4, "I") == (client,), "Client order")
+        for cpu in pair.both:
+            cpu.write(slot+20, "I", client)
+    for slot in (SLOTS, SLOTS+28):
+        pair.call("le_slot_close", 0x1E19FE8, slot, budget=20000)
+    require(pair.factory.read(POWER, "II") == (POWER, POWER), "Power list after slot close")
+    return pair.results()

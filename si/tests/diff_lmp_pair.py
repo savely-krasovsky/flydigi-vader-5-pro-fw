@@ -1,0 +1,116 @@
+"""BR/EDR Secure Simple Pairing on an allocated ACL link."""
+
+from itertools import product
+
+from diff_discovery import DATA, PEER, RANDOM, event
+from diff_kernel import KernelPair
+from diff_lmp_legacy import RANDOM_WORD
+from diff_lmp_release import connected
+from diff_sniff import FIRST, pop
+from machine import require
+
+PAIR = 0x19100
+
+
+def compare(elf, app):
+    pair = KernelPair(elf, app, ((PAIR-4, 216),))
+    for local, remote, flags, oob in product(range(5), range(5), range(4), range(4)):
+        # The unsupported extended capability with no mutual OOB
+        # information would enter the firmware's assertion loop.
+        if flags and 4 in (local, remote) and not {2, 3}.intersection((local, remote)) and oob != 3:
+            continue
+        for cpu in pair.both:
+            cpu.write(PAIR, "BBB", local, oob & 1, flags & 1)
+            cpu.write(PAIR+108, "BBB", remote, oob >> 1, flags >> 1)
+            cpu.write(PAIR+196, "BB", 0xff, 9)
+        pair.call("lmp_select_protocol", 0x1E1DD84, PAIR)
+        protocol, bit = pair.factory.read(PAIR+196, "BB")
+        if not flags or 3 in (local, remote) or max(local, remote) < 2:
+            require((protocol, bit) == (0, 0), "Confirmation")
+        elif 2 in (local, remote):
+            require((protocol, bit) == (2, 9), "Passkey entry")
+        else:
+            require((protocol, bit) == (1, 9), "Out of band")
+    return pair.results()
+
+
+def setup(elf, app):
+    pair, link = connected(elf, app)
+    pair.windows += ((PAIR-4, 216),)
+    for cpu in pair.both:
+        cpu.write(FIRST+136, "I", PAIR)
+        cpu.regs[RANDOM] = RANDOM_WORD
+    return pair, link
+
+
+def compare_key(elf, app):
+    pair, link = setup(elf, app)
+    pair.call("lmp_prepare_public_key", 0x1E1DEC0, FIRST, budget=20000000)
+    require(pair.factory.read(PAIR+192, "BBB") == (1, 1, 48), "Encapsulated header")
+    for offset in (0, 16, 32):
+        for cpu in pair.both:
+            cpu.store(DATA, cpu.load(PAIR+4+offset, 16))
+        pair.call("lmp_receive_public_key", 0x1E1CFAA, FIRST, DATA, budget=20000000)
+        require(pop(pair, link) == bytes([6, 62]), "Accept public key fragment")
+        require(pair.factory.read(PAIR+111, "B") == (offset+16,), "Received key length")
+        require(any(pair.factory.load(PAIR+84, 24)) == (offset == 32), "Complete key")
+    return pair.results()
+
+
+def compare_checks(elf, app):
+    pair, link = setup(elf, app)
+    local_address = 0x4DCB
+    for method in range(3):
+        for cpu in pair.both:
+            cpu.store(PAIR, bytes(range(208)))
+            cpu.write(PAIR+196, "BB", method, 0)
+            cpu.write(PAIR+200, "I", 123456)
+            cpu.write(DATA, "I", 123456 if method == 2 else 0)
+            cpu.store(DATA+4, bytes(12))
+            cpu.store(DATA+16, cpu.load(PAIR+108, 3))
+        pair.call("lmp_local_check", 0x1E1DF0E, FIRST, DATA+32, budget=50000)
+        output = pair.factory.load(DATA+32, 16)
+        pair.call("lmp_accept_check", 0x1E1DF7A, FIRST, budget=50000)
+        require(pop(pair, link) == bytes([6, 65]), "Accept peer check")
+        require(pop(pair, link) == b"\x82"+output, "Local check response")
+        pair.call("lmp_request_check", 0x1E1E9AC, FIRST, budget=50000)
+        require(pop(pair, link) == b"\x82"+output, "Local check request")
+        pair.call("f3_function", 0x1E2E036, PAIR+84, PAIR+160, PAIR+52, DATA, DATA+16,
+                  link+187, local_address, DATA+48, budget=50000)
+        for valid in (1, 0):
+            if not valid:
+                for cpu in pair.both:
+                    cpu.write(DATA+48, "B", cpu.read(DATA+48, "B")[0] ^ 1)
+            result = pair.call("lmp_verify_check", 0x1E1DFAA, FIRST, DATA+48, result=True,
+                               budget=50000)
+            require(result == valid, "Verify peer check")
+    return pair.results()
+
+
+def compare_numbers(elf, app):
+    pair, link = setup(elf, app)
+    code = 123456
+    for cpu in pair.both:
+        cpu.store(PAIR+4, bytes(range(188)))
+        cpu.write(PAIR+196, "BB", 0, 0)
+        cpu.write(PAIR+200, "I", code)
+    pair.call("lmp_verify_number", 0x1E1E9CE, FIRST, result=True, budget=50000)
+    require(pop(pair, link) == bytes([8, 64, 5]), "Incorrect confirmation")
+    for bit in range(-1, 20):
+        for cpu in pair.both:
+            if bit == 0:
+                cpu.write(PAIR+196, "B", 2)
+            cpu.write(DATA, "B", 0 if bit < 0 else 0x80 | ((code >> bit) & 1))
+        pair.call("f1_function", 0x1E2DED4, PAIR+112, PAIR+4, PAIR+160, DATA, PAIR+176,
+                  budget=50000)
+        action = pair.call("lmp_verify_number", 0x1E1E9CE, FIRST, result=True, budget=100000)
+        require(pop(pair, link) == bytes([6, 64]), "Accept peer number")
+        if bit < 0:
+            require(action == 3 and event(pair)[:8] == b"\x33\x0a"+PEER, "Confirm with host")
+        elif bit < 19:
+            require(action == 2 and pop(pair, link) == b"\x7e"+pair.factory.load(PAIR+68, 16),
+                    "Next passkey bit")
+        else:
+            require(action == 1 and pop(pair, link)[0] == 0x82, "Start DHKey check")
+            require(pair.factory.read(PAIR+197, "B") == (0,), "Round reset")
+    return pair.results()

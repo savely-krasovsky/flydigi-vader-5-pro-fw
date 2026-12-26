@@ -1,0 +1,11 @@
+#ifndef SI_HOST_H
+#define SI_HOST_H
+
+#include <stdint.h>
+
+void host_task(void);
+void le_acl(uint8_t *packet, uint16_t length);
+void classic_acl(uint8_t *packet, uint16_t length);
+void host_acl(uint8_t *packet, uint16_t length);
+
+#endif

@@ -1,0 +1,240 @@
+"""Execute the two kernels independently. Check the same RAM after each call."""
+
+import itertools
+import random
+from collections import Counter
+
+from kernel import ITEMS, LIST, LOCK_DEPTH, QUEUE, STORAGE, members
+from machine import Machine, require
+
+
+class KernelPair:
+    def __init__(self, elf, app, windows, model=Machine):
+        self.factory = model(app=app)
+        self.rebuilt = model(elf=elf)
+        self.both = self.factory, self.rebuilt
+        self.counts = Counter()
+        self.windows = (*windows, (LOCK_DEPTH, 4))
+
+    def call(self, name, address, *args, result=False, budget=5000):
+        left = self.factory.call(address, *args, budget=budget)
+        right = self.rebuilt.call(name, *args, budget=budget)
+        if result:
+            require(left == right, f"{name}{args}: {left} != {right}")
+        self.check(name)
+        return left
+
+    def snapshot(self, cpu, start, size):
+        return cpu.load(start, size)
+
+    def check(self, name):
+        a = self.factory.cpu
+        b = self.rebuilt.cpu
+        require(a.get_reg("icfg") == b.get_reg("icfg"), f"{name}: interrupt mask")
+        require(a.get_reg("swi_pending") == b.get_reg("swi_pending"), f"{name}: SWI")
+        for start, size in self.windows:
+            before, after = (self.snapshot(cpu, start, size) for cpu in self.both)
+            if before != after:
+                offset = next(i for i in range(size) if before[i] != after[i])
+                raise AssertionError(f"{name} RAM at {start+offset:#x}: "
+                                     f"{before[offset]} != {after[offset]}")
+        self.counts[name] += 1
+
+    def results(self):
+        return self.counts, self.factory.coverage()
+
+
+def compare(elf, app):
+    pair = KernelPair(elf, app, ((LIST - 16, 1024),))
+    rng = random.Random(0x2152)
+    for n in range(1, 17):
+        # Reuse the records with nonzero padding and stale list pointers.
+        initial = rng.randbytes(1024)
+        for machine in pair.both:
+            machine.cpu.poke(LIST - 16, initial)
+        pair.call("list_init", 0x2152, LIST)
+        keys = [rng.choice((0, 1, 2, 3, 0x80000000, 0xFFFFFFFF)) for _ in range(n)]
+        for i, key in enumerate(keys):
+            node = ITEMS + 20 * i
+            for machine in pair.both:
+                machine.write(node, "I", key)
+                machine.write(node + 12, "I", i)
+            pair.call("list_insert", 0x1804, LIST, node)
+        expected = sorted(range(n), key=keys.__getitem__)
+        require(list(members(pair.factory, LIST)) == expected, "Delay list ordering")
+        # Append and remove at and around the round-robin cursor.
+        for machine in pair.both:
+            machine.write(LIST + 4, "I", ITEMS + 20 * (n // 2))
+        for i in range(n, n + 3):
+            pair.call("list_append", 0x1282, LIST, ITEMS + 20 * i)
+        nodes = list(range(n + 3))
+        rng.shuffle(nodes)
+        while nodes:
+            pair.call("list_remove", 0x1254, ITEMS + 20 * nodes.pop(), result=True)
+            list(members(pair.factory, LIST))
+
+    for count, width in itertools.product((1, 2, 8, 255), (0, 1, 4, 23)):
+        data = rng.randbytes(96)
+        for machine in pair.both:
+            machine.cpu.poke(QUEUE - 8, data)
+        kind = 2 if not width else 0
+        pair.call("queue_init", 0x2164, count, width, STORAGE, QUEUE, kind, result=True)
+    for count in (0, 1, 2, 254, 255, 256, 0xFFFFFFFF):
+        pair.call("semaphore_create", 0x2424, QUEUE, count)
+    return pair.results()
+
+
+def compare_scheduler(elf, app):
+    from kernel import (MAX, SCHEDULER_WINDOWS, TICKS, TIMER, WRAPS, empty,
+                        seed_scheduler, switch)
+
+    pair = KernelPair(elf, app, (*SCHEDULER_WINDOWS, (LIST, 20)))
+    for priorities in ((0,), (0, 1), (0, 1, 1), (0, 7, 7, 7), tuple(range(8))):
+        for machine in pair.both:
+            seed_scheduler(machine, priorities)
+        pair.call("task_current", 0x17EC, result=True)
+        for _ in range(2 * len(priorities)):
+            pair.call("scheduler_select", 0x13A8, result=True)
+        for name in (b"thread0", b"thread1", b"thread2", b"thread7", b"", b"thread"):
+            for machine in pair.both:
+                machine.write(TIMER, "12s", name)
+            pair.call("task_find", 0x14EA, TIMER, result=True)
+        for _ in range(2):
+            pair.call("scheduler_suspend", 0x11F0)
+            pair.call("scheduler_select", 0x13A8, result=True)
+            pair.call("scheduler_tick", 0x12BA, result=True)
+        for _ in range(2):
+            pair.call("scheduler_resume", 0x140A, result=True)
+
+    for start, delta, budget, abort in itertools.product(
+            (0, 0xFFFFFFFD, MAX), (0, 1, 3, 10, 1 << 32), (1, 3, 10, MAX), (0, 1)):
+        for machine in pair.both:
+            tasks = seed_scheduler(machine, now=start)
+            machine.write(tasks[-1] + 89, "B", abort)
+            machine.write(TIMER + 8, "I", budget)
+        pair.call("timeout_start", 0x1976, TIMER)
+        for machine in pair.both:
+            machine.write(TICKS, "I", (start + delta) & MAX)
+            machine.write(WRAPS, "I", (start + delta) >> 32)
+        pair.call("timeout_expired", 0x198C, TIMER, TIMER + 8, result=True)
+
+    for start, duration, action in itertools.product(
+            (0, MAX - 1, MAX), (1, 2, 3, MAX), ("sleep", "timeout", "wake", "defer")):
+        for machine in pair.both:
+            seed_scheduler(machine, now=start)
+            empty(machine, LIST)
+        if action == "sleep":
+            pair.call("task_delay", 0x1908, duration)
+        else:
+            pair.call("scheduler_suspend", 0x11F0)
+            pair.call("scheduler_wait", 0x1A1C, LIST, duration)
+            pair.call("scheduler_resume", 0x140A, result=True)
+            pair.call("task_delay", 0x1908, 0)
+        for machine in pair.both:
+            switch(machine)
+        if action == "defer":
+            pair.call("scheduler_suspend", 0x11F0)
+        if action in ("wake", "defer"):
+            pair.call("scheduler_wake", 0x1630, LIST, result=True)
+        if action == "defer":
+            pair.call("scheduler_resume", 0x140A, result=True)
+        for _ in range(5):
+            pair.call("scheduler_tick", 0x12BA, result=True)
+    return pair.results()
+
+
+def compare_queues(elf, app):
+    from kernel import MAX, SCHEDULER_WINDOWS, seed_scheduler
+
+    pair = KernelPair(elf, app, (*SCHEDULER_WINDOWS, (QUEUE - 8, 768)))
+    rng = random.Random(0x1AAE)
+    source, target, preempt = STORAGE + 256, STORAGE + 288, STORAGE + 320
+    for capacity, width in itertools.product((1, 2, 7), (1, 4, 12, 23)):
+        initial = rng.randbytes(768)
+        for machine in pair.both:
+            seed_scheduler(machine)
+            machine.cpu.poke(QUEUE - 8, initial)
+        pair.call("queue_init", 0x2164, capacity, width, STORAGE, QUEUE, 0, result=True)
+        expected = []
+        for i in range(50):
+            action = rng.randrange(5)
+            data = rng.randbytes(width)
+            for machine in pair.both:
+                machine.cpu.poke(source, data)
+            if action < 2:
+                if action == 0:
+                    result = pair.call("queue_send", 0x1D78, QUEUE, source, result=True)
+                    require(result == (len(expected) < capacity), "Queue full")
+                else:
+                    pair.call("queue_send_irq", 0x16BC, QUEUE, source, preempt)
+                if len(expected) < capacity:
+                    expected.append(data)
+            else:
+                if action == 2:
+                    pair.call("queue_receive_irq", 0x1D4A, QUEUE, target)
+                else:
+                    result = pair.call("queue_receive", 0x1AAE, QUEUE, target, 0,
+                                       int(action == 4), result=True)
+                    require(result == bool(expected), "Queue empty")
+                if expected:
+                    require(pair.factory.cpu.peek(target, width) == expected[0], "FIFO order")
+                    if action != 4:
+                        expected.pop(0)
+            pair.call("queue_empty", 0x1A02, QUEUE, result=True)
+            count = pair.call("queue_count", 0x1D36, QUEUE, result=True)
+            require(count == len(expected), "Queue length")
+
+    for flags, tokens, ticks in itertools.product((0x300, 0x100, 0x201, 0x280),
+                                                   (0, 1, 2, 254, 255), (0, 1, MAX)):
+        for machine in pair.both:
+            task = seed_scheduler(machine)[-1]
+            if not tokens:
+                machine.write(task + 89, "B", 1)
+        pair.call("semaphore_create", 0x2424, QUEUE, tokens)
+        for machine in pair.both:
+            machine.cpu.set_reg("icfg", flags)
+        status = pair.call("semaphore_wait", 0x2442, QUEUE, ticks, result=True)
+        require(status == (3 if flags & 255 else 0 if tokens else 11), "Wait status")
+        pair.call("semaphore_post", 0x1EF2, QUEUE)
+
+    for lock in (-1, 0, 1, 126, 127):
+        for machine in pair.both:
+            seed_scheduler(machine)
+        pair.call("queue_init", 0x2164, 4, 4, STORAGE, QUEUE, 0, result=True)
+        for machine in pair.both:
+            machine.write(QUEUE + 68, "bb", lock, lock)
+        pair.call("queue_send_irq", 0x16BC, QUEUE, source, 0)
+        pair.call("queue_receive_irq", 0x1D4A, QUEUE, target)
+        pair.call("queue_unlock", 0x1A46, QUEUE)
+    return pair.results()
+
+
+def compare_mutex(elf, app):
+    from kernel import RUNNING, SCHEDULER_WINDOWS, seed_scheduler
+
+    pair = KernelPair(elf, app, (*SCHEDULER_WINDOWS, (QUEUE - 8, 96)))
+    for flags, depth in itertools.product((0, 0x100, 0x200, 0x300, 0x301, 0x380), (1, 2, 4)):
+        for machine in pair.both:
+            idle, owner, other = seed_scheduler(machine, (0, 1, 5))
+            machine.write(RUNNING, "I", owner)
+        pair.call("mutex_create", 0x21C2, QUEUE)
+        for _ in range(depth):
+            pair.call("mutex_lock", 0x2080, QUEUE, 0, result=True)
+        for machine in pair.both:
+            machine.cpu.set_reg("icfg", flags)
+        pair.call("interrupt_masked", 0x206E, result=True)
+        pair.call("mutex_lock", 0x2080, QUEUE, 1, result=True)
+        pair.call("mutex_unlock", 0x2112, QUEUE)
+        for machine in pair.both:
+            machine.cpu.set_reg("icfg", 0x300)
+            machine.write(RUNNING, "I", other)
+            machine.write(other + 89, "B", 1)
+        pair.call("mutex_unlock", 0x2112, QUEUE)
+        pair.call("mutex_lock", 0x2080, QUEUE, 7, result=True)
+        for machine in pair.both:
+            machine.write(RUNNING, "I", owner)
+        for _ in range(depth):
+            pair.call("mutex_unlock", 0x2112, QUEUE)
+        require(pair.factory.read(owner + 80, "I") == (0,), "Held mutexes")
+        require(pair.factory.read(QUEUE + 56, "I") == (1,), "Mutex was not released")
+    return pair.results()

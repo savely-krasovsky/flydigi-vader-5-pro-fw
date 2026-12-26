@@ -1,0 +1,96 @@
+"""Compare charger register shadows, timed filters, device events and reports."""
+
+import itertools
+
+from board import CONTROLLER
+from charging import Charging, DETECT, INPUT_POWER, LDO5V, LVCMP, SOURCE
+from diff_memory import MemoryPair
+from machine import require
+from timers import TIMER_RAM
+
+
+class ChargePair(MemoryPair):
+    def __init__(self, elf, app):
+        super().__init__(elf, app, (*TIMER_RAM, (0x2934, 2), (CONTROLLER, 1000)), Charging)
+        for device in self.both:
+            device.prepare()
+
+    def check(self, name):
+        super().check(name)
+        a, b = self.both
+        require(a.p33.regs == b.p33.regs, f"{name}: P33")
+        require(a.p33.accesses == b.p33.accesses, f"{name}: SPI")
+        require(a.events == b.events, f"{name}: device events")
+        for device in self.both:
+            device.p33.accesses.clear()
+
+    def poll(self, name):
+        for device in self.both:
+            device.poll()
+        self.check(name)
+
+
+def compare(elf, app):
+    pair = ChargePair(elf, app)
+    for addr, shift in itertools.product(range(23, 30), range(8)):
+        pair.call("charger_update", 0x1E0B1A0, addr, shift, 8 - shift, 0xED)
+    for off_filter in (0, 3):
+        for device in pair.both:
+            device.prepare(off_filter)
+        for comparator, supply in ((1, 1), (1, 0), (0, 1), (0, 0), (1, 1), (0, 0)):
+            for device in pair.both:
+                device.p33.regs.update({LDO5V: supply * DETECT, LVCMP: comparator * DETECT})
+            pair.call("charger_input_wake", 0x1E0B24C)
+            pair.call("charger_input_wake", 0x1E0B24C)
+            polls = 51 if comparator or supply else 11 + off_filter
+            for _ in range(polls):
+                pair.poll("input filter")
+            require(pair.factory.read(INPUT_POWER, "B") == (comparator,), "Input power")
+            pair.poll("input timer cleanup")
+            for flags, state in itertools.product((0, 128), (0, 1)):
+                left, right = (device.link(flags, state) for device in pair.both)
+                require(left == right, "Main link")
+                require(left == (1 if comparator and not state else 2 if flags else 0),
+                        "Unexpected link precedence")
+                pair.check("comparator to Main")
+    for source, voltage in ((0, 1), (1, 0), (1, 1)):
+        for device in pair.both:
+            device.p33.regs.update({SOURCE: source * 64, LVCMP: voltage * DETECT})
+        pair.call("charger_full_wake", 0x1E0B26A)
+        pair.call("charger_full_wake", 0x1E0B26A)
+        for _ in range(27):
+            pair.poll("full filter")
+    return pair.results()
+
+
+def compare_start(elf, app):
+    import random
+
+    from charger_start import BOARD_CHARGER, ONLINE, ChargerStart
+    from context import RATE
+    from wakeup import PIN_TABLE
+
+    pair = MemoryPair(elf, app, (*TIMER_RAM, (BOARD_CHARGER, 16), (0x2934, 2),
+                                 (CONTROLLER, 404),
+                                 (CONTROLLER + 756, 16), (PIN_TABLE, 44)), ChargerStart)
+    rng = random.Random(0x1E0C5F0)
+    for i, (trim, target) in enumerate(itertools.product(range(16), (0, 4, 8, 10, 15, 255))):
+        samples = [rng.randrange(1, 4) for _ in range((0, 5, 6, 7, 20)[i % 5])]
+        online = len(samples) >= 6
+        samples += [0] * (20 - len(samples))
+        rng.shuffle(samples)
+        rate = (24000000, 32768, 12500000, 96000000)[i % 4]
+        settings = (1, 0, target, rng.randrange(8), rng.randrange(16), i % 2, 100)
+        for device in pair.both:
+            device.write(RATE + 8, "I", rate)
+            device.write(BOARD_CHARGER, "6BH", *settings)
+            device.prepare(samples, trim | 0xAD00)
+        pair.call("charger_start", 0x1E0C5F0, 0, BOARD_CHARGER, result=True, budget=30000)
+        a, b = pair.both
+        require(a.io == b.io and a.p33.regs == b.p33.regs, f"Charger startup {i}")
+        for device in pair.both:
+            require(device.periods == [rate // 1000000 * 1000] * 20, "Comparator sample clock")
+            require(device.read(ONLINE, "BB") == (int(online), 1), "Detection threshold")
+            device.io.clear()
+            device.p33.accesses.clear()
+    return pair.results()

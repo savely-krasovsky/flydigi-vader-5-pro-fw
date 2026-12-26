@@ -1,0 +1,30 @@
+#include "system/task_timer.h"
+#include "reconstruction/ram.h"
+#include "system/interrupt.h"
+#include "system/message.h"
+#include "system/task_config.h"
+#include "system/timer_list.h"
+
+/* Cancellation waits for an in-flight post, then removes the queued
+ * callback. The timer task releases the record on its next pass. */
+void timer_cancel_pending(uint16_t id)
+{
+    interrupt_lock();
+    Timer *timer = task_timer_find(id);
+    if (timer) {
+        interrupt_unlock();
+        while (timer->posting)
+            task_delay(1);
+        interrupt_lock();
+        timer->cancelled = 1;
+    }
+    interrupt_unlock();
+    const char *name = task_current_name();
+    task_cancel(name ? name : core_name, MESSAGE_CALLBACK | id);
+    semaphore_post(&controller.timer_ready);
+}
+
+void timer_cancel_once(uint16_t id)
+{
+    timer_cancel_pending(id);
+}

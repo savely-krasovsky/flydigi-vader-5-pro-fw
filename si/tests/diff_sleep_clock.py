@@ -1,0 +1,106 @@
+"""Measure the RC timer through IRQ 26 and the P33 timing registers."""
+
+from context import Contexts
+from diff_kernel import KernelPair
+from machine import require
+from sleep import POWER
+
+CONTROL, COUNT = 0x1E3600, 0x1E3604
+CONTROLLER = 0x7310
+IRQ = 26
+CLOCK_WINDOWS = ((POWER, 372), (CONTROLLER + 79, 1), (CONTROLLER + 540, 24),
+                 (CONTROLLER + 3280, 84))
+
+
+class Clock(Contexts):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.regs.update({CONTROL: 0, COUNT: 0})
+
+
+class ClockPair(KernelPair):
+    def check(self, name):
+        super().check(name)
+        a, b = self.both
+        require(a.regs == b.regs and a.writes == b.writes, f"{name}: timer registers")
+        require(a.p33.accesses == b.p33.accesses and a.p33.regs == b.p33.regs,
+                f"{name}: P33 timing")
+        for device in self.both:
+            device.p33.accesses.clear()
+            device.writes.clear()
+
+
+def compare(elf, app):
+    pair = ClockPair(elf, app, CLOCK_WINDOWS, Clock)
+    for hz in (16000, 32000, 32768, 100000, 128000, 999999, 1000000, 1000001,
+               12000000, 24000000, 48000000):
+        pair.call("sleep_clock_set", 0x1E0CC24, hz)
+    for device in pair.both:
+        device.call(device.symbols.get("interrupt_register", 0x1E299D2), IRQ, 2,
+                    device.symbols.get("rc_timer_irq", 0x1E0CD5C))
+
+    for source in (0, 1):
+        for device in pair.both:
+            device.write(CONTROLLER + 79, "B", 0)
+            device.write(CONTROLLER + 540, "B3xB3xB3xIII", 1, source, 1, 0, 0, 0x1E0CCDA)
+            device.store(CONTROLLER + 3280, bytes(84))
+        history = []
+        for index in range(25):
+            sample = (468750 << source) + (index - 12) * 17 if index != 5 else 0
+            if sample:
+                history = history[1:] + [sample] if history else [sample] * 20
+            for device in pair.both:
+                device.regs[COUNT] = sample
+                device.interrupt(IRQ, budget=20000)
+                require(device.read(CONTROLLER + 552, "I") == (sum(history) // 20,),
+                        "RC rolling average")
+            pair.check("RC measurement")
+        for device in pair.both:
+            require(device.read(CONTROLLER + 79, "B") == (255,) and
+                    device.read(CONTROLLER + 560, "I") == (0,), "One-shot calibration")
+            device.write(CONTROLLER + 548, "B", 0)
+            device.interrupt(IRQ)
+        pair.check("RC averaging disabled")
+        pair.call("rc_timer_enable", 0x1E0CD22, 0)
+    return pair.results()
+
+
+def compare_requests(elf, app):
+    first, ops, callbacks = 0x18800, 0x18C00, 0x1DF1000
+    pair = ClockPair(elf, app, (*CLOCK_WINDOWS, (first, 32)), Clock)
+    for device in pair.both:
+        device.write(POWER, "2I", POWER, POWER)
+        device.write(POWER + 46, "B", 1)
+    pair.call("power_request_sleep", 0x1E0E2FE)
+    pair.call("power_cancel_sleep", 0xC8E)
+    for device in pair.both:
+        device.write(POWER + 46, "B", 0)
+        device.write(POWER + 48, "B", 4)
+        device.write(CONTROLLER + 540, "B3xB3xB3xI", 1, 1, 1, 937500)
+        device.write(ops + 4, "3I", callbacks, callbacks + 2, callbacks + 4)
+        for phase in range(3):
+            def callback(context, duration, *_, step=phase, board=device):
+                board.events.append((step, context, duration if step == 2 else None))
+                if not step:
+                    return board.timeout if not context else 45000
+            device.hook(callbacks + 2 * phase, callback)
+    pair.call("power_request_sleep", 0x1E0E2FE)
+    for index in range(2):
+        for device in pair.both:
+            device.write(first + index * 16 + 8, "2I", index, ops)
+        pair.call("list_add_tail", 0x1E0E274, first + index * 16, POWER)
+    for source, active in ((0, 2), (2, 0), (2, 2), (1, 1), (1, 2)):
+        for usec in (0, 1501, 1502, 4000, 8000, 15001, 100000):
+            for device in pair.both:
+                device.write(POWER + 28, "4I", 50, 20, 200, 1500)
+                device.write(POWER + 60, "BB", source, active)
+                device.write(POWER + 328, "3I", 32768, 24000000, 204)
+                device.timeout = usec
+            pair.call("power_request_sleep", 0x1E0E2FE, budget=24000)
+            require(pair.factory.events == pair.rebuilt.events, "Client sleep callbacks")
+            if (source, active) == (1, 2) and usec > 1501:
+                require(pair.factory.read(POWER + 328, "I") == (0,) and
+                        len(pair.factory.events) == 2, "Source 1 selection has no rate")
+            elif usec > 10000:
+                require(len(pair.factory.events) == 6, "Clients did not suspend")
+    return pair.results()

@@ -1,0 +1,196 @@
+"""The shared LMP decoder, including transaction IDs and vendor commands."""
+
+from diff_discovery import DATA, DEVICE, INFO, PEER, event, setup
+from diff_lmp_event import notify
+from diff_lmp_release import connected, delays
+from diff_radio_link import open_link
+from diff_sniff import FIRST, pop
+from machine import require
+
+
+def receive(pair, pdu):
+    for cpu in pair.both:
+        cpu.write(DATA+8, "H", len(pdu))
+        cpu.store(DATA+32, pdu.ljust(17, b"\0"))
+        cpu.store(DATA+80, bytes(3))
+    try:
+        pair.call("lmp_decode", 0x1E1D04E, FIRST, DATA, DATA+80, DATA+81, DATA+82, budget=150000)
+    except AssertionError as error:
+        raise AssertionError(f"Packet {pdu.hex()}: {error}") from error
+    require(pair.factory.read(FIRST, "B") == (pdu[0] & 1,), "Transaction ID")
+    return pair.factory.read(DATA+80, "BBB")
+
+
+def compare(elf, app):
+    pair, link = connected(elf, app)
+    for transaction in (0, 1):
+        for opcode in (0, 2, 6, 8, 10, 12, 16, 18, 28, 30, 32, 36, 38, 46, 48, 62, 64, 66, 68,
+                       70, 72, 74, 76, 78, 80, 84, 88, 90, 92, 94, 96, 110, 114, 116, 120, 122,
+                       130, 248, 250):
+            pdu = bytes([opcode | transaction])+bytes(range(16))
+            receive(pair, pdu)
+            pop(pair, link)
+            event(pair)
+        for opcode in (20, 26, 40, 42, 44, 50, 52, 54, 56, 58, 60, 82, 100, 106, 108, 118, 132,
+                       134, 164, 226, 246):
+            receive(pair, bytes([opcode | transaction]))
+            require(pop(pair, link) == bytes([8 | transaction, opcode//2, 26]), "Unknown opcode")
+    for reason in (8, 19, 34, 5):
+        receive(pair, bytes([14, reason]))
+        delays(pair, 20)
+    return pair.results()
+
+
+def compare_extended(elf, app):
+    pair, link = connected(elf, app)
+    for page in (0, 1, 2):
+        features = bytes(range(page, 8+page))
+        pdu = bytes([255, 3, page, 2])+features
+        require(receive(pair, pdu) == (254, 3, 0), "Feature request page")
+        expected = bytes([255, 4, page, 2])+pair.factory.load(INFO+121+8*page, 8)
+        require(pop(pair, link) == expected, "Local extended features")
+        for cpu in pair.both:
+            cpu.write(FIRST+80, "I", 0)
+        receive(pair, bytes([255, 4, page, 2])+features)
+        if page:
+            require(event(pair) == b"\x3d\x0e"+PEER+pair.factory.load(FIRST+98, 8), "Remote feature event")
+    for kind in (0, 1):
+        receive(pair, bytes([254, 11, kind]))
+        expected = bytes([254, 1, 127, 11]) if kind else bytes([254, 2, 127, 11, 30])
+        require(pop(pair, link) == expected, "Packet type table")
+    for opcode in (1, 2):
+        for request in (11, 12, 13, 25):
+            require(receive(pair, bytes([254, opcode, 127, request, 7])) == (254, opcode, request),
+                    "Extended response")
+            event(pair)
+    for opcode in (0, *range(5, 11), *range(13, 25), *range(26, 35), 255):
+        receive(pair, bytes([254, opcode]))
+        pop(pair, link)
+    receive(pair, bytes([255, 25, 2, 0, 5]))
+    require(event(pair) == b"\x32\x09"+PEER+bytes([2, 0, 5]), "Remote IO capability")
+    require(event(pair) == b"\x31\x06"+PEER, "Local IO capability request")
+    for opcode in (126, 128):
+        receive(pair, bytes([opcode])+bytes(range(16)))
+    return pair.results()
+
+
+def compare_vendor(elf, app):
+    pair, link = connected(elf, app)
+    pair.windows += ((0x4EC8, 8),)
+    for opcode in (1, 2, 3, 100, 101, 102, 103, 105, 120, 3, 121):
+        receive(pair, bytes([253, opcode, 0, 102]))
+        pop(pair, link)
+        event(pair)
+    for calibrated in (0, 1):
+        for cpu in pair.both:
+            cpu.write(0x493C+18, "B", calibrated)
+        receive(pair, bytes([252, 99, 27, 0, 0, 0]))
+        pop(pair, link)
+        receive(pair, bytes([252, 105]))
+        pop(pair, link)
+    receive(pair, bytes([252, 104, 3]))
+    require(event(pair) == bytes([253, 2, 3, 1]), "Vendor update")
+    receive(pair, bytes([0, 4, 0, pair.factory.read(INFO+114, "B")[0]]))
+    require(pop(pair, link) == bytes([1, 4, 0, 0]), "Address sum")
+    receive(pair, bytes([0, 0, 50, 21]))
+    require(pop(pair, link) == bytes([0, 1, 50, 29])+bytes(6), "Calibration response")
+    return pair.results()
+
+
+def compare_name(elf, app):
+    pair, link = connected(elf, app)
+    address = b"Flydigi Controller 5"
+    for cpu in pair.both:
+        cpu.store(DEVICE+7, address.ljust(32, b"\0"))
+    for offset in (0, 14):
+        receive(pair, bytes([3, offset]))
+        expected = bytes([5, offset, len(address)])+address[offset:offset+14].ljust(14, b"\0")
+        require(pop(pair, link) == expected, "Local name fragment")
+    for offset in (0, 14, 28):
+        receive(pair, bytes([5, offset, 42])+bytes(range(offset, offset+14)))
+        if offset < 28:
+            require(pop(pair, link) == bytes([3, offset+14]), "Next request")
+    require(event(pair) == b"\x07\x47\0"+PEER+bytes(range(42))+bytes(22), "Remote name")
+    require(pair.factory.read(FIRST+20, "I") == (0,), "Name released")
+    return pair.results()
+
+
+def compare_roles(elf, app):
+    pair, link = connected(elf, app)
+    for role in (0, 1):
+        for cpu in pair.both:
+            cpu.write(FIRST+42, "B", role)
+            cpu.write(FIRST+45, "B", 1)
+            cpu.write(FIRST+40, "B", 10)
+        if role:
+            receive(pair, bytes([102]))
+            event(pair)
+        for enabled in (0, 32):
+            for cpu in pair.both:
+                cpu.write(INFO+121, "B", enabled)
+            receive(pair, bytes([39, 100, 0, 0, 0]))
+            pop(pair, link)
+            pop(pair, link)
+            event(pair)
+        receive(pair, bytes([104, 0x34, 0x12]))
+        receive(pair, bytes([6, 19]))
+        receive(pair, bytes([8, 19, 33]))
+        event(pair)
+        pop(pair, link)
+        pop(pair, link)
+        receive(pair, bytes([98]))
+        event(pair)
+        event(pair)
+    return pair.results()
+
+
+def compare_outgoing(elf, app):
+    pair = setup(elf, app)
+    pair.windows += ((DATA, 128),)
+    link = open_link(pair, 0, 0)
+    notify(pair, link, 1)
+    require(pop(pair, link)[0] == 78, "Outgoing link")
+
+    def process(pdu, command=0):
+        for cpu in pair.both:
+            cpu.write(DATA+8, "H", len(pdu))
+            cpu.store(DATA+32, pdu)
+            cpu.write(DATA+64, "I", command)
+        pair.call("lmp_process", 0x1E1F182, FIRST, DATA, DATA+64, budget=50000)
+
+    process(bytes([80, 3, 0, 0, 0, 0, 0, 8, 128]), 0x411)
+    require(pop(pair, link)[0] == 74, "Read peer version")
+    process(bytes([76, 9, 4, 0, 10, 0]))
+    require(event(pair) == bytes.fromhex("0c 08 00 3000 09 0400 0a00"), "Version notification")
+    require(pop(pair, link)[:4] == bytes([254, 3, 1, 1]), "First extended page")
+    process(bytes([254, 4, 1, 2, 1])+bytes(7))
+    require(pop(pair, link) == bytes([102]), "Host connection request")
+    process(bytes([6, 51]))
+    require(event(pair) == bytes([249, 1, 0]), "Connection accepted")
+    require(pop(pair, link) == bytes([254, 11, 1]), "EDR table")
+    process(bytes([254, 1, 127, 11]))
+    require(pop(pair, link) == bytes([94, 250, 10]), "Timing accuracy request")
+    process(bytes([96, 50, 5]))
+    require(pop(pair, link) == bytes([90, 5]), "Maximum slots")
+    require(pop(pair, link) == bytes([92, 5]), "Request five slots")
+    process(bytes([6, 46]))
+    require(event(pair) == bytes.fromhex("1b 03 3000 05"), "Five slots confirmed")
+    require(event(pair) == b"\x17\6"+PEER, "Host key request")
+    require(pair.factory.read(FIRST+41, "B") == (26,), "Awaiting link key")
+    return pair.results()
+
+
+def compare_replies(elf, app):
+    pair, link = connected(elf, app)
+    pair.call("lmp_cipher_open", 0x1E276AE, FIRST)
+    for request in (8, 11, 23, 24, 51, 65):
+        for cpu in pair.both:
+            cpu.write(FIRST+80, "I", 0)
+        receive(pair, bytes([9, request, 5]))
+        event(pair)
+        pop(pair, link)
+    for request in (17, 17, 18, 23, 24, 46, 51):
+        receive(pair, bytes([7, request]))
+        event(pair)
+        pop(pair, link)
+    return pair.results()

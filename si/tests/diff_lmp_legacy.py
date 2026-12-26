@@ -1,0 +1,84 @@
+"""Saved-key and PIN workflows through the real BR/EDR dispatcher and SDK."""
+
+from struct import pack
+
+from diff_discovery import DATA, PEER, RANDOM, event, intervals
+from diff_lmp_release import connected, delays
+from diff_sniff import FIRST, pop
+from machine import require
+
+REQUEST = DATA+64
+RANDOM_WORD = 0x45230167
+
+
+def setup(elf, app):
+    pair, link = connected(elf, app)
+    for cpu in pair.both:
+        cpu.regs[RANDOM] = RANDOM_WORD
+        cpu.write(FIRST+40, "BB", 0, 26)
+        cpu.write(FIRST+79, "B", 1)
+        cpu.write(FIRST+140, "I", 0x1E1EAE0)
+    return pair, link
+
+
+def process(pair, packet=b"", command=0, parameters=b"", *, budget=300000):
+    for cpu in pair.both:
+        cpu.store(REQUEST, pack("<I", command) + parameters.ljust(20, b"\0"))
+        if packet:
+            cpu.write(DATA+8, "H", len(packet))
+            cpu.store(DATA+32, packet)
+    pair.call("lmp_process", 0x1E1F182, FIRST, DATA if packet else 0, REQUEST, budget=budget)
+    return pair.factory.read(FIRST+40, "BB")
+
+
+def compare_key(elf, app):
+    pair, link = setup(elf, app)
+    require(process(pair, command=0x40b, parameters=bytes(range(16))) == (1, 35), "Use saved key")
+    require(pop(pair, link) == b"\x16"+pack("<I", RANDOM_WORD)*4, "Challenge")
+    cipher, = pair.factory.read(FIRST+128, "I")
+    reply = pair.factory.load(cipher+64, 4)
+    require(process(pair, b"\x18"+reply) == (7, 44), "Key accepted")
+    require(event(pair) == bytes.fromhex("06 03 00 0800"), "Authentication succeeded")
+    require(intervals(pair) == [200], "Encryption timeout active")
+    require(process(pair, command=0x413) == (7, 39), "Host starts encryption")
+    require(pop(pair, link) == b"\x1e\1", "Mode request")
+    require(intervals(pair) == [], "Timeout cancelled")
+    require(process(pair, bytes([6, 15])) == (7, 41), "Negotiate key size")
+    require(pop(pair, link) == b"\x20\x10", "Full key size")
+    require(process(pair, bytes([6, 16])) == (7, 43), "Start encryption")
+    require(pop(pair, link) == b"\x22"+pack("<I", RANDOM_WORD)*4, "Start request")
+    require(process(pair, bytes([6, 17])) == (10, 0), "Encrypted link")
+    require(event(pair) == bytes.fromhex("08 04 00 0800 01"), "Encryption event")
+    return pair.results()
+
+
+def compare_pin(elf, app):
+    pair, link = setup(elf, app)
+    require(process(pair, command=0x40c) == (3, 65), "Request PIN if no stored key")
+    require(event(pair) == b"\x16\x06"+PEER, "PIN event")
+    require(process(pair, command=0x40d, parameters=pack("<I", 4)+b"1234") == (3, 31), "PIN reply")
+    require(pop(pair, link)[0] == 16, "Initial random")
+    require(process(pair, bytes([6, 8])) == (3, 33), "Initial value accepted")
+    require(pop(pair, link)[0] == 18, "Local combination key")
+    require(process(pair, b"\x12"+bytes(range(16))) == (3, 35), "Remote combination key")
+    require(pop(pair, link)[0] == 22, "Challenge")
+    cipher, = pair.factory.read(FIRST+128, "I")
+    reply = pair.factory.load(cipher+64, 4)
+    require(process(pair, b"\x18"+reply) == (3, 36), "Peer response")
+    require(process(pair, b"\x17"+bytes(range(16))) == (7, 44), "Mutual authentication")
+    require(pop(pair, link)[0] == 25, "Slave transaction response")
+    require(event(pair) == bytes.fromhex("06 03 00 0800"), "Authenticated")
+    require(event(pair) == bytes([24, 23])+PEER+pair.factory.load(FIRST+58, 16)+b"\0", "New link key")
+    return pair.results()
+
+
+def compare_failure(elf, app):
+    pair, link = setup(elf, app)
+    process(pair, command=0x40b, parameters=bytes(range(16)))
+    pop(pair, link)
+    process(pair, bytes([24, 7, 1, 3, 4]))
+    delays(pair, 1, 20)
+    require(event(pair) == bytes.fromhex("06 03 05 0800"), "Failed authentication")
+    require(event(pair) == bytes.fromhex("03 0b 05 0800")+PEER+b"\1\0", "Failed connection")
+    require(pop(pair, link) == bytes([14, 5]), "Detach")
+    return pair.results()

@@ -1,0 +1,1276 @@
+# Vader 5 Pro SI 3.6.0.5
+
+SI is the AC695X (BR23, PI32v2) companion that Main talks to over SPI. The
+application starts at `0x1e000c0`. The offline build boots from reset in
+the emulator. The reconstruction is incomplete. Production builds, updates
+and hardware tests do not use this directory.
+
+## Tools and reference
+
+On Linux x86-64 with curl, tar, Make, GCC and Python 3.11 or newer, run from
+the repository root.
+
+```sh
+sh si/tools/setup.sh
+make -C si venv
+make -C si reference
+make -C si audit
+```
+
+The first command installs JieLi's Linux tools 20260730.1 in
+`work/toolchain` and verifies both the archive and the compiler. The virtual
+environment under `work/si` is for tests and analysis. No SDK is needed for
+these commands. For the register and ROM names see the
+[BR23 SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/fdc018de81629e21e594d677cf05f87d288be0f0/cpu/br23).
+The ROM addresses for copying, comparing and clearing memory agree with
+the experiments. The precise SDK build is unknown.
+
+Only `reference` fetches the
+[factory container](https://github.com/AltMugen/flydigi-vader-5-pro-stock-firmware/releases/tag/stock-7.2.2.8).
+To supply a local copy instead, pass `UFW=/path/to/si_chip_V3605.ufw`.
+The original member is `app/firmware/bin/controller/f5/5.0/si_chip_V3605.ufw`
+in Space Station 4.2.2.3. The script checks the container before running
+[jl-misctools](https://github.com/kagaimiq/jl-misctools) and keeps just
+`work/si/app.bin`. Both files belong to their respective owners. Keep them
+outside version control. To skip extraction, pass `REF=/path/to/app.bin`
+to `audit`, `diff` or `match`.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| UFW | 355104 | `4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53` |
+| Application | 217948 | `a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c` |
+
+## Standalone application
+
+After `setup.sh` and `venv`, build and run the flat application with no
+factory files. These targets select the pinned BR23 SDK libraries.
+
+```sh
+make -C si image
+make -C si check-image
+```
+
+The [two-pass link](tools/place.py) resolves the application from the
+recovered modules, runtime and SDK. Only mask ROM calls, hardware and shared
+RAM addresses remain external. The [image builder](tools/image.py) checks for
+unresolved symbols, absolute imports into application flash and overlapping
+loads. It places
+the ELF segments by physical address and clears gaps, including the beginning
+of RAM. The output `si/out/sdk/layout.bin` is a 217,948-byte raw program
+for offline tests. It has no update container or hardware validation.
+
+The [boot test](tests/image_boot.py) executes only the flat file. It uses ELF
+symbols for breakpoints and checks. It boots eight times with simulated ROM,
+peripherals, trims and populated VM records. Each run exercises HCI startup,
+four Main transactions and forty gamepad frames. Run `make -C si compare-image`
+after `reference` to compare with a second CPU running the original. The test
+checks peripheral activity, HCI and SPI traffic, input and LED frames, and
+selected RAM windows. It checks relocated pointers against the expected
+symbols on both CPUs. See the [startup tests](tests/diff_dongle.py) and
+limitations below.
+
+`compare-image` also counts equal byte positions in the two flat files,
+including coincident zeros. This number depends on placement and includes
+partial matches. `make -C si SDK=1 match` measures whole ranges at their
+original addresses in the same link. Do not add these counts or infer a
+percentage of functional equivalence from either.
+
+For a second build independent of the function map, run
+`make -C si IMAGE=application image check-image`. The simpler
+[linker script](reconstruction/application.ld) groups modules by subsystem
+and writes `si/out/sdk/application.bin`. The event registry computes IDs
+over pointers, so both links retain the addresses of the two listeners and
+their task name. The same `compare-image` test accepts either build.
+
+## Build and test the recovered code
+
+```sh
+make -C si
+make -C si check
+make -C si check-main
+make -C si diff
+make -C si match V=1
+```
+
+The [BR23 HID project](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/apps/hid/board/br23/Makefile)
+uses `-Oz -g`. On the pinned compiler, debug information also affects code
+generation. For example, the four [slot mask routines](bluetooth/slots.c)
+use a loop test before the first iteration. All 168 bytes match with the
+SDK settings. Dropping `-g` moves the initial tests and shortens the routines.
+DWARF stays in the ELF for analysis. It contributes no bytes to the match.
+The slot scheduler also demonstrates why translation units matter. In one
+module the compiler emits a short call from `slot_timer_set` to
+`slot_timer_schedule` and a longer one to the more distant `classic_clock`.
+Placing every function in a separate section lengthens the first call and
+moves the timer entry point out of its original slot.
+The compiler uses the HID project's `-pi32v2-enable-rep-memop` backend option
+for the native C modules. It enables hardware repeat loops for memory
+operations such as clearing a system event.
+
+Both percentages use the full 217,948-byte application as the denominator.
+`match` reports completely identical ranges, with separate code and data
+totals in `si/out/matches.json`. `diff` reports distinct factory instruction
+bytes reached across all passing comparisons in `si/out/execution.json`.
+The measures overlap. Neither estimates how much maintainable source is
+complete or proves equivalence outside the tested cases.
+
+A PI32v2 parallel pair produces one trace PC. The [trace decoder](tests/trace_slots.py)
+counts both slots, once each, even if a second slot also occurs as a trace
+PC. `pc_bytes` retains the earlier measure based on the first instruction
+at each PC. `parallel_bytes` counts the additional bytes. Their sum is
+`instruction_bytes`. The trace precedes predication, so reaching an
+instruction in a conditional block does not prove its side effects ran.
+
+The differential suite runs serially by default. Set `DIFF_JOBS=4` on
+`make -C si diff` or `make -C si regions` to run comparisons in four separate
+emulator processes. Both modes report results in the same order and merge
+coverage before counting distinct bytes.
+
+Run `make -C si regions` or `make -C si SDK=1 regions` to break both results
+down by area. This additional [survey](research/regions.py) uses **instruction
+bytes** as its denominator. It decodes candidate code ranges, skips inline
+switch tables, checks direct and switch targets against instruction boundaries
+or ROM, and checks that the factory traces stay within the map. The per-area
+exact column counts only instructions inside a fully matched range. Thus
+tables embedded in a matched function count toward the image total but are
+outside that column. The execution report stores half-open file offsets.
+
+The `C spans` column sums the mapped instruction bytes in original function
+ranges with a corresponding compiled C function in this link. A misplaced
+function still counts. An import, an absent symbol and an inlined helper
+without a separate body do not. Reset, exception and context assembly, SDK objects and
+compiler runtime have separate totals. A C span can include conditional
+paths that no test exercises or code that still differs in behavior.
+These counts measure the extent of the mapping. They cannot certify the
+completeness of the source. The per-region totals in `regions.json` include
+the intersections of C spans with executed and identical instructions.
+
+The map contains 188,452 candidate instruction bytes and 29,496 other bytes,
+including 2,398 bytes in jump tables. It is a static estimate. Padding and
+unreferenced code can decode, and indirect targets can be missing. It differs
+by 350 bytes from the PASS262 decoded union. No PASS262 total or boundaries
+are used to construct it.
+
+| Factory area | Instruction bytes | Share of mapped code |
+| --- | ---: | ---: |
+| HCI controller, LE and Classic through the TWS handlers | 69,370 | 36.81% |
+| HCI host and profiles | 16,890 | 8.96% |
+| Radio and clock support | 4,848 | 2.57% |
+| Pairing libraries | 5,310 | 2.82% |
+| Kernel, RAM drivers, system services and C runtime | 29,826 | 15.83% |
+| Shared utilities | 4,690 | 2.49% |
+| Board, USB and storage | 57,518 | 30.52% |
+
+These groups describe location and purpose. They cannot establish authorship
+or how much an unmodified SDK can supply. The controller band starts with
+the HCI encoder at `0x1e17c10` and ends before tables at `0x1e2972c`.
+Constants, including the Classic authentication data, are excluded. The
+host band runs from the HCI startup state machine at `0x1e0f6be` to the
+runtime helpers at `0x1e139fc`. It includes product-specific code. The
+board region also contains vendor drivers.
+
+The default target builds `si/out/component.elf` from the C and
+assembly modules and the pinned compiler libraries. It needs no factory
+files, research experiments or SDK. It places code at
+a separate address for testing. [imports.ld](reconstruction/imports.ld)
+lists fallback services for builds without the SDK. [rom.ld](reconstruction/rom.ld)
+defines mask ROM and shared memory addresses. The test CPU traps on an imported
+flash service unless the test explicitly models its effects. A matched caller can still refer to an
+unimplemented service at its known address. [ram.h](reconstruction/ram.h) checks offsets
+in the partial task and board state layouts.
+
+For a module with short internal branches the layout places the entire
+compiled text section at once. It maximizes the number of function starts
+at their original addresses. Ties favor more bytes in same-size functions
+at those addresses, then the first candidate. Only ELF symbols and the
+range map enter that choice. The reference is read separately by the
+comparison step.
+
+Both links use the R3 toolchain's `libc.a` and `libcompiler-rt.a`.
+The linker loads the library members before assigning the BR23 mask ROM
+addresses for six C library functions. This keeps the flash implementations
+in the image even when calls go to ROM. The layout checks the two archives'
+complete linked text spans (602 and 1,828 bytes) including the relocation
+from double subtraction to addition. The runtime subtotal is part of the
+exact code count. It measures library reuse, separate from both the vendor
+Bluetooth SDK and locally reconstructed C.
+
+### Include the BR23 Bluetooth libraries
+
+```sh
+make -C si sdk
+make -C si SDK=1 all check check-main diff match
+```
+
+The optional profile writes to `si/out/sdk`. It fetches three unmodified
+compiler IR archives from the official AC63 0.4.0 release, verifies their
+SHA-256 digests and runs JieLi's LTO linker for the R3 core. For an offline
+build place the matching `crypto_toolbox_Osize.a`, `system.a` and `btctrler.a` in
+`work/si/lib`. See
+[the pinned input](sdk/Makefile.inc) and the [SDK comparison](research/sdk/).
+No SDK archive is distributed here.
+
+The [SSP](sdk/ssp.c) and [Classic](sdk/classic.c) adapters expose the library
+interfaces. The Classic role handlers call the latter during legacy
+pairing and authentication. Secure Simple Pairing now selects the association
+model and transfers both coordinates in three 16-byte packets. Tests check
+355 capability combinations, the acknowledgements on an open ACL link,
+all 20 passkey rounds, and accepted and rejected checks in each mode.
+The [role handlers](bluetooth/lmp_pair_role.c) also run together. In the SDK
+profile neither test ELF requires a service at an absolute address in the
+factory application. This says nothing about omitted code with no incoming
+references or the position of the routines in flash.
+
+The [key agreement adapter](sdk/curve.c) calls the SDK's P-192 implementation.
+The linker retains the controller's parameter section from `lmp.o` separately
+so that unrelated stereo audio policy is left out. Its 24 bytes match. The
+toolbox code is larger and occupies a different address. A loopback test compares both
+outputs and all 24 reads from the random number register in each emulator.
+
+The link pulls `authentication.o` and `vsprintf.o` from `btctrler.a`. The reconstructed C
+code supplies the assertion handler, byte order conversion and allocation
+from the receive pool. See `si/out/sdk/layout.map` for library membership.
+
+[The SDK layout](reconstruction/sdk.map) places entire compiler sections.
+The linker places the adapters in free space. As in the native modules, each match
+requires a complete named function or section at its original address.
+The SDK subtotal of 4,410 code bytes and 1,672 data bytes comes from vendor
+IR. The same toolbox appears in thirteen releases. This match alone cannot
+identify the SDK version. Two arithmetic helpers differ in size and shift
+later functions in their section. No space is inserted to compensate.
+
+The [diagnostic formatter](tests/diff_printf.py) still counts characters
+with serial output disabled. The HID project's LTO export policy drops unused
+libc entry points from `printf-stdarg.o` in `system.a`. The linker shares the
+terminator of the formatter's `(null)` string with empty HCI command formats.
+The decimal width parser matches exactly. The next function is two bytes
+shorter, shifting the three following functions as a group. All 430 formatting
+calls agree, including the low-word handling of long long arguments.
+
+The tests compare both sets of four adapter calls against the original
+library ABI with synthetic inputs, including the receive pool contents
+after each Classic operation. They also check SHA-256 against Python's
+hashlib at padding boundaries. The SDK profile uses the same RAM and ROM
+definitions as the default link.
+
+### Main and SI
+
+The [link](link/) accepts all seven requests from
+[Main](../main/display/board_client.c). See [the protocol](../docs/protocol.md#main-and-si)
+for the fields and reset path. The component tests use
+[pi32v2-emu](https://github.com/pskillen/pi32v2-emu). The second test
+also needs the [Main build tools](../main/README.md) and runs the linked
+ARM client against both `component.elf` and `layout.elf`. Each link starts
+with fresh emulators. Both SPI drivers run against a model of GPIO and byte clocks,
+including the port and DMA interrupts on SI. It covers both uploads, version,
+selection, pairing, display, exchange and polling. Install the repository's formatting tools with
+`make venv` at the root for `make -C si format-check`.
+
+[Board startup](driver/board_io.c) reads PA15 after the
+[button setup](driver/buttons.c). A low level drives PA14 high and low
+for one Timer 1 tick each. Both paths release PA14 as a digital input with
+the pulls off. The button driver uses `-Os` for direct accesses to each
+GPIO port. It configures PR0 before PR1 and reads the triggers in reverse
+order. The power switch pins PA8 and PA9 become outputs during power-off.
+
+The [SPI2 transfer](lighting/led_transfer.c) expands each colour byte
+most significant bit first. At 8 MHz a zero uses two high clocks and a
+one uses six. The DMA buffer holds the 240 pulses and one final zero byte.
+Its word alignment is required by [the DMA driver](driver/spi_dma.c).
+The [lighting tests](tests/test_lighting.py) check every channel value
+and the ownership transfer through the completion interrupt.
+
+The [board routes](driver/spi_route.c) put SPI1 in slave mode on group B
+for Main and SPI2 in master mode on group A for the LEDs. SPI0 has no role
+in this driver. Opening it hits the assertion before any pad writes.
+[Driver tests](tests/diff_bus.py) also supply group B at the SPI2 route
+lookup in both emulators. This exercises the alternate D+/D− output path
+without changing the firmware's selection.
+
+The [gamepad service](input/service.c) takes a Main sample, updates Home
+button timing, motor feedback and inactivity counters, then dispatches
+the current report mode. The USB XInput path refreshes the sticks and
+report nine times before taking that sample. [Loop tests](tests/diff_gamepad.py)
+compare RAM, USB endpoint data, HCI packets, queued messages and defined
+Flashplay fields. They also inject the local profile gesture at the sample
+boundary. The Main button map does not produce that gesture on its own.
+
+[Input](input/) expands the eight-bit sticks to the full 16-bit range,
+decodes the triggers and signed IMU readings and keeps three samples
+per axis. The tests also follow a sample from a `24` request through the
+history to the Switch report. [Lighting](lighting/) holds the 22 power-on
+patterns, each with ten RGB frames. The ARM interoperation test decodes
+Main's default LGHT record and checks all 320 bytes against the first
+bank. It then sends an edited profile through `31` and sends direct colours
+through `33`. SI uses the completion pointers in its RAM initializers.
+The test checks the stored pattern, all 241 bytes sent to the strip and the
+completion IRQ. Creation, waiting and posting run on the target CPU.
+The SPI1 interrupt handler for command 33 gets the RTOS interrupt error
+when it waits. It continues with the transfer. The completion interrupt
+then increases the count from one to two. A task sending a frame consumes
+a token before starting the transfer.
+
+[Rumble](feedback/rumble.c) gives the left motor a ten-tick kick and the
+right one five ticks before scaling the requested amplitudes. Their
+latched outputs reach Main through the next Switch exchange. This SI
+revision's local motor output function returns immediately. The ARM
+test runs the amplitude update and the two hold counters before asking
+for the resulting levels. The [Switch decoders](switch/rumble.c) have
+separate USB and wireless acceptance rules. Both channels on a given
+transport share a history byte. `make -C si diff-rumble` sweeps all 65,536
+bit patterns for each two-byte field in isolation. This does not cover
+all four-byte combinations.
+
+[Switch reports](switch/report.c) carry button and stick state, charging
+indicators and motion history. Report 31 also carries a 312-byte
+[MCU response](switch/mcu.c) and its CRC-8. The [tests](tests/diff_switch_report.py)
+check USB and wireless packets, simulate polling and reassemble a synthetic
+540-byte NFC tag from two replies of 245 and 295 data bytes. A nonzero
+selector requests a single four-byte page, starting at page one.
+
+[Switch subcommands](switch/subcommand.c) share a 49-byte reply on USB
+and Bluetooth. The wireless request includes nine bytes before the report.
+The USB path leaves the reply in the work buffer for the endpoint task.
+[Tests](tests/diff_subcommand.py) sweep all 256 command IDs on both routes,
+then exercise pairing, LED and IMU controls and in-range transfers on the
+factory and user calibration pages. The IMU enable handler finishes with
+the flag set even when the requested value was zero.
+
+[Control transfers](usb/control.c) stage the smaller of the request length
+and the available data. A shorter reply schedules a final status write
+after the data packets. [Tests](tests/diff_usb.py) check EP0 status,
+busy retries, DMA counts and the registration boundary for the five
+interface slots. [HID report descriptors](usb/reports.c) are exposed
+at indices zero and three. The report tests compare both byte streams
+and parse the HID items to check the 112-bit XInput payload and seven
+Switch report IDs with 63 bytes of payload each.
+
+[USB IRQ tests](tests/diff_usb_irq.py) deliver IRQ 9 through the PI32v2
+interrupt controller, including register saves and RTI. A host model
+enumerates each of modes 10, 11, 12 and 18 using the control DMA buffer.
+It verifies the VID/PID and UTF-16 product string, deferred address,
+configuration length, report descriptor packets and both control and
+interrupt OUT paths. Bus tests vary the enabled and pending masks
+independently. Reset requests and scheduler delays are recorded by hooks.
+
+[Port initialization](usb/mode.c) allocates 104 bytes of endpoint state
+and 584 bytes for the control workspace as one heap block. The port tests
+start with no workspace or interrupt vector. They exercise HID, mass
+storage and both classes together, then verify that disconnect releases
+the buffers. The original retains a second configuration builder when
+switching from both classes to HID without clearing the table. The test
+checks this transition as well as failure to allocate the port block.
+
+[Device events](usb/events.c) select SD slots and handle OTG slave
+insertion and removal. Even the HID-only configuration starts the
+storage task. The [event tests](tests/diff_usb_events.py) post commands
+through the task mailbox, run the worker on a separate stack at the
+semaphore wait, then verify that the dispatcher consumes the completion
+and removes the task. The clock change is recorded at the driver boundary.
+
+The [mass storage task](usb/scsi.c) uses a [pair of 2 KiB banks](usb/transfer.c).
+[Tests](tests/diff_scsi.py) supply messages at the task wait boundary and
+feed bulk packets through the EP1 DMA registers. The backing store is a
+32-sector memory disk. Tests compare command status, contents, buffer
+selection and media calls, including a final zero-length read. READ(10)
+subtracts the size of the next batch from the residue. WRITE(10)
+accounts for the current batch. All command bytes are exercised, with
+the three service requests stopping at a simulated reset.
+
+The primary and secondary [HID setup paths](usb/setup.c) use a common
+dispatcher in C. The original has two separate bodies. Only the primary
+path treats a 187-byte report request in mode 12 as a probe and clears
+the mode hold. [Tests](tests/diff_setup.py) cover standard, class and
+vendor requests at both entries. They compare the full control buffer
+and resolve registered callbacks by symbol. [SET_REPORT](usb/features.c)
+handles motor levels and peer records. Tests supply synthetic data
+through the control DMA buffer.
+
+The [EP1 output handler](usb/hid.c) publishes two receive banks. The
+first bank takes priority. A short transfer retains the old tail, and
+even an empty transfer marks a bank ready. [Endpoint tests](tests/diff_hid.py)
+supply OUT data in DMA memory, compare register accesses and capture
+the IN packets for the Switch handshake, subcommands and color readback.
+They also compare rumble requests in modes 10 and 11. The two unused bytes
+in the stored color record depend on the stack and are excluded from the
+write comparison.
+
+[System](system/) includes the intrusive task lists and static queue layout.
+The RTOS critical section issues a PI32v2 synchronization barrier after
+masking interrupts. Tests check cursor movement, duplicate priorities,
+the end marker, links in both directions and the fifth queue argument on
+the target stack. The scheduler has eight ready lists, two delay lists
+for tick rollover and a separate pending list. Its tests compare the
+selected task, wait and timeout state, preemption flag and software
+interrupt request. Scheduler unit tests can acknowledge SWI 0 at the switch
+boundary. The [context tests](tests/diff_context.py) deliver the tick and
+SWI 0 interrupts through the actual vectors, then run until the CPU returns
+to a task. They cover time slicing, a blocking wait with both timeout and
+post, and priority inheritance. The LED startup delay is still modelled
+separately.
+
+The [idle tests](tests/diff_idle.py) start the scheduler, enter the first
+configured task, delete it and check reclamation by the idle thread. The
+CPU executes its idle instruction and services the watchdog on wakeup.
+The tick suspend and resume callbacks use a 100 Hz clock. The original
+resume path multiplies the entire sleep duration by the clock rate with
+32-bit wraparound. An indefinite sleep reuses the last cycle adjustment.
+The tests check these effects against MMIO writes and all three counters.
+
+The [sleep tests](tests/diff_power_cycle.py) exercise the actual client
+list, scheduler, PMU timers, board pins, [USB controller](usb/controller.c)
+and flash shutdown together. While the serial flash controller is off,
+the trace must stay in internal RAM. A 30-tick request at 32,768 Hz gives
+9,830 counter cycles. SI converts this back to 299,987 microseconds and
+advances 29 ticks. On early wake it reads the elapsed count instead.
+The tests supply oscillator, comparator and counter values. They cannot
+establish electrical timing or current consumption.
+
+The [shutdown path](driver/shutdown.c) stops the user task, signals the
+RTC pin, selects the regulator and invokes the board power-off callback.
+The final loop runs in RAM. Tests check the 5 V input condition and trace
+the shutdown of USB, flash, SPI, SD and I²C to the first PMU power-down
+write. The model cuts power there. It does not test the retry loop or the
+fallback reset if power stays on.
+
+The [reset entry](system/reset.S) switches from the loader stack to the
+interrupt stack and uses PI32v2 REP blocks to clear BSS and copy the RAM
+image. The [reset test](tests/diff_reset.py) starts each CPU with dirty RAM,
+checks both ends of the cleared area and stops on entry to the kernel.
+For the layout link, the RAM image comes from the ELF load segments
+at their physical flash addresses. Unrecovered RAM sections remain empty.
+The component link has no reset vector.
+
+The reverse handoff to BR23 ROM also runs from RAM. It disables the MMU,
+changes the peripheral divider and calls the ROM flash suspend service.
+The two stacks, 228-byte workspace, SPI port and boot arguments agree
+with the labels in the SDK's `cpu/br23/tools/rom.lst`. The assembly
+switches stacks and clears the register file before returning through
+RTI. Tests enter this routine directly and stop at the ROM entry. They
+check both guards around each area and the 24 MHz oscillator argument.
+No ROM code is included in the build.
+
+The [cold boot test](tests/diff_startup.py) continues through page and
+stack allocation, the [clock tree](driver/clock_plan.c), hardware debug
+bounds and both timer sources. It follows the first RTI into `systimer`
+and the context switch to `app_core`. It checks the scheduler and page
+tables before comparing exception entry and the P33 reset request. The
+exception assembly saves both stack pointers, special registers and the
+interrupted register set. The board does not return from this handler.
+
+[Board startup](tests/diff_board_start.py) continues on the task stack with
+a synthetic SDFILE volume and SPI0 device. At the entry to `app_core` the
+test runs the recovered initialization sequence through wake pin setup.
+It checks five debug port configurations, including the extra PB1/PB2
+write, and the system event task blocking on its first message.
+
+The original task reserves 320 bytes up front. C stack frames still differ,
+so the test verifies each saved stack pointer against its reservation.
+It compares every other allocated heap word, the page table outside the
+core stack, and the exact set of physical pages and virtual slots in that
+stack. Pages lent to another task during a context switch can return in
+a different order. Neither stack contents nor saved PCs count as equal.
+
+The [application test](tests/diff_application.py) runs the boot path through
+`app_core` to the first `dongle` transition. The core initializes the
+[ADC](driver/adc.c), loads the [user records](storage/user_config.c),
+starts the charger and registers a system event listener. A separate
+lifecycle test supplies the results of the dongle transition so that it
+can force a failed pause or resume. It checks the active application list,
+message completion, and OTG events posted by the charger handler.
+
+The [dongle boot test](tests/diff_dongle.py) continues from reset to the
+first gamepad service call on tick eight. It runs the scheduler, record
+stores, radio setup, controller mailbox handshake, SPI1 initialization
+and [mapping index](profile/mapping.c). The emulator supplies peripheral
+responses and raises a tick interrupt when the CPU idles. The test checks
+the radio exchange areas, board state, I/O sequence and both directions
+of HCI traffic for pairing and reconnect in four modes. It checks relocated
+callbacks against their symbols in each build. Switch reconnect and Xbox
+pairing are still waiting on delays in the startup sequence at this point.
+
+The [frame test](tests/loop_io.py) then clocks four Main requests into
+SPI1 using the live interrupt vectors and task stacks. It follows each
+input through ten service iterations and SPI2 LED transfers, for 320
+frames over the eight boots. After the first gamepad call, different
+stack depths can change the number of MMU page transfers. For each
+switch the test checks the frame bounds and the sequence of MMU control
+accesses required by that CPU's saved pointers. It compares the resulting
+task order and the other peripheral events directly.
+
+This path uses populated synthetic VM records and valid oscillator and RF
+trims. On an empty VM, several startup reads leave their destination
+untouched. The factory code then consumes old stack bytes, including for
+peer history and host selection. Stack layouts differ between builds, so
+equivalence on an empty store remains open. The test reaches the first
+mailbox wait and delay in [user_main](link/user.c) before dispatching
+the host. The [message tests](tests/diff_user_task.py) separately observe
+the gamepad, render and random page requests at their call boundaries.
+They exercise battery hysteresis, charge debounce, indicator timing,
+suspended ticks and Switch reconnects.
+
+[Clock tests](tests/diff_clock.py) compare voltage and PLL selection, all
+16 flash modes and both timer clients during system clock changes. They
+check register transactions. The emulated timer supplies the completion
+flag for the three eFuse reads. There is no analog PLL or crystal model.
+
+The [MMU driver](driver/mmu.c) manages 941 physical pages in two RAM
+extents. The comparison covers the startup phase that initializes the
+table, a complete allocation and release, and moves between virtual
+stack ranges. It checks the two levels of the page bitmap, each table
+entry and ordered writes to the BR23 MMU registers.
+The [heap](system/heap.c) uses a page-based variant of `sbrk`. Its two
+sentinels map the first and last pages of the virtual arena. A negative
+increment returns pages to the pool after [coalescing](system/heap_release.c). A zero-byte request
+still reserves eight bytes in 3.6.0.5. The pinned SDK's `heap_mmu.c.o`
+enters an assertion loop on that input, so the SDK build keeps the C
+allocator too. [The heap tests](tests/diff_memory.py) also exercise all
+six release orders for three neighbouring blocks, with the first split
+leaving eight, four or zero bytes before a page boundary. A second trace
+checks which pages remain mapped as four blocks merge in stages.
+
+The [reset hooks](system/fault.c) distinguish failures in the MMU, heap,
+stack, buffer pool and wake pin controller. The [fault tests](tests/diff_memory.py) check which handler ran
+and compare all P33 writes through the first reset request. They enter the
+layout and stack guard hooks directly. Other cases exercise page exhaustion,
+a duplicate mapping, inconsistent page ownership and stack exhaustion. The
+remaining tests invalidate each of the four pool and allocation guards in
+turn, then check the first invalid pin of each short GPIO port and unused
+wake codes.
+
+The [BR23 diagnostics](system/trace.h) read the PI32v2 return register
+even with the log sink disabled. The memory and timer objects in
+`system.a` still contain these volatile reads in their LLVM IR. They
+also appear on the packet release paths and after a failed event enqueue.
+With bit 7 of the wake source set, [the driver](driver/wake_source.c)
+samples the interrupt return address and stack pointers before halting.
+[The wake tests](tests/diff_wakeup.py) check the last sampled pointer and
+the terminal loop in addition to the returning paths.
+
+[Task stacks](system/stack.c) reserve virtual space in a 480-page arena.
+Only the top page is initially backed. A switch retains the live frames
+and transfers the unused pages below the outgoing stack pointer. Tests
+compare the initial 19-word frame and switches between unequal stacks.
+[The PI32v2 port](system/switch.S) needs assembly to change the active
+stack, save and restore all registers and issue RTI. The C code owns page
+management, task selection and interrupt acknowledgement.
+Only `diff` and `match` need the reference in this sequence.
+
+`make -C si layout` links the available code at the recovered addresses.
+[The layout](reconstruction/layout.map) lists half-open ranges. When a module
+occupies one contiguous span, it keeps the compiler's short calls between
+neighbours. The linker plan chooses the base that puts the most symbols at
+their known addresses within that span, using only object offsets and the
+map. For instance, the VM write entry points fit but their shared append
+routine is shorter and starts later. Other functions use separate sections.
+A static helper emitted in multiple objects can be named by source path,
+as in `.text.system.buffer.list_insert_tail`. The planner selects the
+individual object and the checker verifies the local ELF symbol against its
+source file.
+
+The first link, `probe.elf`, measures the sizes of these sections after LTO
+and merging. The second pass reads section ownership and alignment from the
+link map and object headers. A body that outgrows its slot can keep its
+start if the adjacent space is free. Other inputs go into the smallest
+remaining gaps that fit, largest inputs first. The linker resolves each
+call and relocation from the original objects. An overlap, missing input
+or exhausted space stops the build. The planner reads no reference bytes.
+`check` runs against the component link and the final layout.
+
+The [serial flash driver](driver/sfc.c) suspends instruction fetches from
+external flash while changing the divider or releasing the port D pins.
+Both links keep these routines, P33 transactions and interrupt locks in
+internal RAM. The probe collects leftover RAM inputs at `0x5000`. The
+second pass places them, including the SPI0 constant pool, in the code
+area below `0x28de`. The [flash tests](tests/flash.py) trace
+every instruction while SFC is off and reject fetches outside internal RAM.
+
+Both builds use the toolchain's LTO wrapper for the [P33 bus](driver/p33.c),
+[interrupt masks](system/interrupt.c), fault handlers, SPI routing and
+[SPI transfers](driver/spi_dma.c). The SDK's interprocedural register
+allocation option (`-enable-ipra`) lets callers preserve operands across
+these short calls without saving extra registers. The `.ram_code.p33`
+section keeps the P33 bus in internal RAM when the compiler merges objects.
+The interrupt gates use their own RAM entries. Their compiler fences keep
+ordinary memory accesses in the masked interval and emit no instructions.
+PMU timer reads and writes use the same [bus protocol](driver/p33_bus.h).
+
+LTO function sizes first appear in the probe. When two entries contend for
+an address, [placement](tools/place.py) reserves the ones that fit their
+original spans before trying longer neighbours. This preserves the SPI
+pending test used by both the LED and Main interrupts.
+
+The compiler also groups constants of equal width. The plan keeps a
+constant pool together when every object has a matching size and relative
+offset. The comparison checks the linked address, length and bytes of each
+symbol independently. This covers both PLL divisor tables and the two
+serial characteristic UUIDs without splitting the object sections.
+
+`match` checks each placed function and data section against the application.
+The address, length and every byte must agree. Function lengths come from
+the linked symbol table, excluding any space between bodies. The target fails if an
+`exact` entry regresses. `open` marks a known boundary still under study.
+`si/out/matches.json` reports code and data separately. The ranges cover
+only part of the program. Exclude the separate research results below
+when assessing this build.
+
+`diff` compares the layout link and factory PI32v2
+implementations in separate memories with identical initial conditions.
+The harness models I/O, flash records, task messages, reset and selected
+upload callbacks. It compares the bus setup inside the factory
+startup routine, transfers truncated at every byte boundary, spurious
+interrupts, malformed requests and pin changes. The emulator delivers IRQs
+through the PI32v2 vector table. The BR23 interrupt attribute gives the
+handlers their hardware calling convention. SPI DMA requires word-aligned
+buffer addresses. Only the DMA objects carry that alignment. A match covers the observed state and ordered
+calls for those cases. It says nothing about interrupt timing, the code
+behind a modelled call or the number of source bytes recovered.
+
+The [flash device](driver/flash.c) distinguishes direct reads below the
+mapped area from loads through the flash window. Its write path splits
+transfers on 256-byte boundaries. The VM wrapper returns the requested
+length even if the device rejects a write past the configured limit.
+The [NOR model](tests/nor.py) tracks every page request, enforces page
+boundaries and programs synthetic bytes by clearing bits only.
+
+The [update storage path](storage/update_flash.c) processes 32-byte
+directory entries and continues the image CRC across successive chunks.
+The [update tests](tests/diff_update.py) compare erase addresses and sizes,
+watchdog strobes and scheduler delays on a synthetic NOR device. They cover
+page and sector prefixes, multiple full blocks and a partial last page.
+
+The [download task](storage/update_task.c) receives start, write, verify and
+commit messages. The [submitter](storage/update.c) selects the other slot
+from the two application directory entries. A write waits for a semaphore
+and the host then polls a separate acknowledgement. The original posts the
+semaphore twice on an invalid first header. Tests run the worker on a second
+stack, check the bytes programmed into the simulated NOR and observe the
+two-second reset timer. The timer never fires in this test.
+
+The [cache driver](driver/flash_cache.c) scans 128 sets of four tags.
+Invalidation includes adjacent lines touching the rounded interval.
+The [port tests](tests/flash_port.py) compare tag memory, the controller
+registers and the tick delay across a reload. They model the two mask ROM
+calls that relinquish and restore the serial flash controller and check
+every instruction fetch between them. The emulator treats the CPU trigger
+as a no-op. Its effect on hardware remains untested.
+
+The [SPI0 path](driver/nor_spi.c) reads the mode from the SFC while
+the port is suspended. Dual and quad continuous reads omit the opcode.
+Reading the JEDEC ID exits continuous mode and issues a dummy read to
+restore it. Register-level tests compare CS, clock widths, byte traffic,
+acknowledgements and output for all 16 mode values. The wrapper reports
+the requested size even if a mode is unsupported or a transfer count
+has been truncated to 16 bits.
+
+Page programming uses either byte writes or hardware DMA. The SPI0 model
+applies writes and erasures at chip deselection and demands a write-enable
+command for each page. Tests exercise the status polling delay and all
+three erase sizes. The driver rejects an erase if its aligned address
+equals the aligned flash limit. That equality test is not a general bounds
+check.
+
+The [VM store](storage/vm.c) splits up to 16 KiB into two equal banks.
+The in-memory index contains one 16-bit offset per key. Startup scans
+records until the first failed CRC, including the 4095-byte body implied
+by an erased header. A dirty tail or more than 80 percent occupancy
+triggers copying of live records to the other bank in key order. The
+[recovery tests](tests/diff_vm.py) compare the index, bank contents,
+erase and programming sequence for different combinations of bank marks.
+The [writer](storage/vm_write.c) tests for a duplicate using a read of the
+requested size. A shorter, identical prefix can suppress a write. Both
+write entry points program the header normally. Only the second uses DMA
+for the body.
+
+The coupled ARM and SI test sends model 130 and requests Switch pairing.
+Both records reach synthetic NOR through the SPI1 interrupt, record router,
+VM, flash driver and SPI0 registers. No record, page programming or erase
+routine is intercepted on this path. The differential test also changes the model, issues
+pairing requests for both wireless modes and reads back keys 21 and 121
+from fresh instances initialized with only the retained NOR banks.
+
+The [record router](storage/router.c) uses three backends in link order.
+Keys 1 through 99 go directly to VM, and 512 through 700 to the file.
+Other reads fall back to the file on a nonpositive result, even if the
+first lookup also used that file. Key 102 first checks the six-byte
+bootloader address and its big-endian CRC. The [routing tests](tests/diff_storage.py)
+replace each backend separately and compare the calls and CRC register
+traffic. They assume CRC-16/XMODEM for the peripheral. Higher-level
+[record tests](tests/records.py) supply individual record bodies directly.
+
+The [address store](storage/address.c) maps two fixed six-byte slots in
+`mnt/sdfile/app/btif`. Each has a four-byte header with an eight-bit check
+value, a twelve-bit key and a twelve-bit size. Reads use the slot position
+to identify the key. Writes require an erased header. A malformed slot at
+startup can trigger erasure of both slots. The tests intercept file and
+erase operations on synthetic data and exercise the allocator and mutexes.
+
+The first slot stores the Bluetooth address (102). The second stores the
+[oscillator correction](bluetooth/radio_config.c) (110). The latter wraps a
+signed 32-bit value in its own little-endian CRC16. The radio checks all
+four bytes and uses the low half as a signed correction. Values outside
+−200 through 200 become zero, but a valid CRC still sets the calibrated
+flag and blocks later adjustments. [Calibration tests](tests/diff_radio.py)
+compare the inline restore path, adjustment, record writes and register
+tables shared by Classic and LE.
+
+The [PLL tables](bluetooth/radio_pll.c) use a 48 MHz reference.
+The compiler evaluates the divider for each 1 MHz channel, including
+rounding to 24 fractional bits. Both constant arrays have 83 entries.
+The radio consumes 81 triples of control, divider and settling time in
+RAM. [Differential tests](tests/diff_radio_pll.py) vary the analog trim
+record and bank thresholds and restore all channels after carrier mode.
+The [bank scan](bluetooth/radio_scan.c) probes three positions per group
+and averages adjacent boundaries to obtain 31 frequency thresholds. Tests
+supply lock indications through the analog port. The test of this inline
+part of radio setup ends before the first record read. Physical RF output
+is untested.
+
+[Radio startup](bluetooth/radio_start.c) reads oscillator record 110 and
+the twenty-byte I/Q trim record 93. With a valid CRC, the test follows
+startup from the first clock selection to the status pins. It checks
+all 128 data writes to the [gain controller](bluetooth/agc.c) in reverse
+entry order, the analog power limits and the selected PLL bank. A short
+read or a bad CRC instead starts [I/Q measurements](bluetooth/radio_measure.c).
+The controller sweeps the transmit DC offsets twice, then measures transmit
+imbalance, receive DC and receive imbalance. For [receive DC](bluetooth/radio_dc.c)
+it discards ten captures, filters 63 of each 64 DMA words in reverse order
+and adjusts each channel until convergence or the 2,002-attempt limit.
+[Cold-start tests](tests/diff_radio_measure.py) supply synthetic port data,
+exercise the limit and compare the entire resulting record and its CRC.
+The DMA destination is checked against each CPU's own live stack frame.
+
+The [file configuration reader](storage/config.c) checks a list starting
+at offset 512 of `btif` before using the defaults in `cfg_tool.bin`. Its
+first record determines whether the list is enabled. A failed lookup,
+including a later checksum error, falls back to the defaults. Key 101 has
+twenty Bluetooth names, each with an enable byte and a 32-byte payload.
+As in the application, the reader assumes a well-formed mapped region and
+does not validate every span against the file size.
+
+The [packet allocator](system/buffer.c) stores a pool header and the
+free list in the supplied memory. It scans forward from the last allocation
+and keeps the best fit on wrap. Reading a queued packet clears its channel
+bit. Only the last release unlinks it and coalesces the adjacent free blocks.
+The [differential test](tests/diff_buffer.py) compares all pool memory,
+including the headers and bytes left over from previous allocations.
+
+### Host and controller boundary
+
+The [host command encoder](bluetooth/hci.c) uses 40 [HCI command
+descriptors](bluetooth/commands.c). Tests compare packets at the transport
+callback for every descriptor. They also cover the create and disconnect
+paths with all 256 mode byte values. Create Connection reverses the six
+address bytes. Mode 15 uses packet types `cc18`, scan repetition 1 and
+clock offset `e433`. Mode 19 uses `3318`. All other modes use `3306`.
+The ARM test sends a pairing request while a connection is pending and
+checks the HCI Disconnect command before the nonvolatile write and reset.
+
+The [Bluetooth main task](link/bluetooth.c) consumes the one-shot mode
+record, schedules pairing or reconnection, and switches between cable,
+Classic and Flashplay operation. [Mailbox tests](tests/diff_bt_main.py)
+compare delays, records, outgoing HCI commands and input reports. In the
+Flashplay shutdown path the factory passes the address of a local handle
+to Disconnect. The encoder emits the low 16 bits of that address. Tests
+check that the address points to the handle on each task's own stack.
+The two bytes differ when the stack frames differ.
+
+The [host task](bluetooth/host.c) shares its H4 event queue with the
+controller. The [startup sequence](bluetooth/host_init.c) normally sends
+one command and waits for an event. Advertising parameters and data go out
+together. A restart reuses the existing pool. The [host tests](tests/diff_host.py)
+inject events through the real transport and observe commands, delays and
+outbound ACL packets. They also cover the Switch report interval in sniff
+mode, Classic HID channel setup and LE key distribution. On receipt,
+the [host](bluetooth/host.c) routes by the low handle byte. It uses the
+full twelve-bit handle to choose the packet pool on release. Tests deliver
+both transports to the running host task and observe the release calls.
+
+The original inbound ACL routine spans 9,630 bytes including jump tables.
+Its C implementation is split across the dispatch, signaling, SDP, HID,
+SMP, ATT, GATT and profile modules. The region report attributes the
+original range to the common entry. This is a source mapping only.
+
+[Classic signaling](bluetooth/signaling.c) handles incoming and outgoing
+SDP and HID channels. [Tests](tests/diff_signaling.py) compare the
+signaling branch directly with the factory ACL entry on CID 1. They
+follow the control and interrupt channels through configuration and check
+that a peer disconnect requests the correct link or cable transition.
+
+The [Classic ACL dispatcher](bluetooth/classic_acl.c) routes by local
+CID. [Tests](tests/diff_classic_acl.py) submit complete ACL frames, check
+SDP transactions and compare both HID channels. In mode 19 the next
+Main exchange returns the Xbox rumble percentages scaled to 0–255. In
+mode 18 a Switch MCU request retains the entire ACL header in the mailbox.
+
+The Classic [service database](bluetooth/services.c) describes the HID
+and PnP records in modes 18 and 19. The [SDP tests](tests/diff_sdp.py)
+reassemble 64-byte fragments, parse the data elements and verify both
+report maps, channel numbers and device IDs. Nine queries complete.
+For a Switch search restricted to the HID service, the original did
+not return from the final one-byte fragment in the emulator. Only the
+preceding six fragments are compared for that query. The [response
+builder](bluetooth/sdp.c) preserves the original length arithmetic.
+
+[GATT discovery](bluetooth/gatt.c) selects prebuilt responses by profile
+and handle range. The serial profile advertises MTU 133. HID uses MTU 23.
+[Discovery tests](tests/diff_gatt.py) exercise every nonempty subrange
+of handles 1 through 53 and the open end 65535 for Find Information and
+characteristic discovery. The tests compare returned packets, silence,
+request identifiers, delays and the request for LE connection parameters.
+
+The [attribute reader](bluetooth/attributes.c) exposes Main's BCD version
+as the GATT Firmware Revision string. The ARM interoperation test sends
+`0x7228` via the SPI client and reads `7.2.2.8` from an emulated LE peer.
+The touch report map contains three contacts and an eight-bit count.
+Tests reassemble its 196 bytes and check every Read Blob offset from 0
+through 196, including the final update to the control state.
+
+[Flashplay commands](profile/command.c) return the Main serial number and
+SI revision, select the reporting mode, drive the motors and transfer a
+profile in 16-byte blocks. The upload order adds a third axis, five motions
+and twenty buttons after the macro steps. Reads follow native slot order.
+The [write tests](tests/diff_gatt.py) check all 64 blocks in both directions,
+feedback, checksums, subscriptions and the subsequent parameter request.
+The frame loop consumes the received length before resuming input reports.
+
+The [serial profile](bluetooth/serial.c) carries product information,
+rumble settings and image downloads. [Serial tests](tests/diff_serial.py)
+compare partial and full fragment groups, rejected sums and timeouts.
+A synthetic 731-byte image travels through ATT writes, the task mailbox
+model, the actual update worker and the simulated NOR. Tests capture the
+notification payloads before HCI allocation. No device is involved.
+
+The [ATT replies](bluetooth/att.c) carry the active handle and CID.
+[Packet tests](tests/diff_att.py) check every transmitted byte, including
+MTU exchange, discovery, errors and long reads. The two-byte read helper
+returns the high input octet followed by zero for both real callers
+and for synthetic values. The LE parameter request bypasses the host
+transport and uses a separate signaling identifier.
+
+Flashplay sends [direct input and touch reports](profile/report.c) on
+separate [ATT characteristics](bluetooth/notification.c). Both share
+five outstanding credits. The touch path skips its first 30 attempts.
+The direct input path checks the subscription after reserving two
+512-byte buffers. With the interrupt channel enabled and no subscription,
+only the first buffer is freed. [Tests](tests/diff_flashplay.py) also run
+the real PI32v2 heap. In that state both builds retain 520 bytes including
+overhead for each of the first five attempts, then stop at the credit
+limit. This measurement uses synthetic state and does not establish how
+often that combination occurs on hardware.
+
+A [mapping](profile/mapping.h) holds three axis bindings, fifteen motion
+bindings, sixty button bindings and sixty sequence steps. At most six
+[contacts](profile/track.c) can move at once. A release occupies its slot
+until the report producer acknowledges it. [Analog movement](profile/follow.c)
+uses separate ramps for continuous movement and triggered movement.
+`make -C si diff-axis` compares [normalization](profile/axis.c) for all
+65,536 signed stick pairs on one axis binding. This checks both the raw
+and filtered coordinates. At a radius of 115, the second pass uses the
+intermediate level of 128 even though the stored magnitude is 127.
+
+The [Flashplay frame](profile/frame.c) reads the uncalibrated Main axes
+and forwards the selected feedback levels to the SPI reply. During
+[output](profile/output.c) a contact packet carries three five-byte
+records and a count. The builder overwrites only the selected slots.
+[Tests](tests/diff_controls.py) compare all 17 workspace bytes when the
+initial contents are identical. Across whole frames they compare the
+count and populated records because unused bytes depend on stack history.
+A direct report always has 20 defined bytes.
+
+The [LE host](bluetooth/smp.c) uses [software AES-128](bluetooth/aes128.c)
+for legacy pairing and private address resolution. This is separate from
+the radio's AES and CCM peripherals. Tests use the FIPS 197 block example,
+the Bluetooth Core `c1` and `ah` examples, and synthetic peer records.
+[LE ACL tests](tests/diff_le_acl.py) compare signaling and SMP traffic,
+including the update and reload of the ten-slot peer record. The incoming
+address is compared against the first slot even when the saved index
+points elsewhere. The test supplies both matching and distinct addresses.
+
+The controller's [packet formatter](bluetooth/format.c) packs little-endian
+integers, connection handles, addresses and byte strings. The SDK build
+replaces both C functions with the vendor's binary packet routines
+`__vsprintf_len` and `__vsprintf`. These have a different ABI from the
+standard C text formatter. A `bNN` list resets the size accumulator, even
+when the encoder has already written fields. The tests check both results.
+
+The [controller packet pool](bluetooth/packet_pool.c) has two circular
+lists. Packets remain in the queue after a consumer claims them. A second
+push makes a packet available again at its original position. Releasing
+it unlinks the packet, returns its extent to a sorted free list and joins
+adjacent extents. Differential tests compare the entire pool at all four
+starting alignments, including the guards and the free block headers.
+
+[Controller startup](tests/diff_classic_start.py) runs from transport
+initialization through the first mailbox wait. It compares the HCI and LE
+workers, Classic and LE packet pools, voice bank offsets, timer reset and
+power registration. It also delivers IRQ 28 using the installed vector.
+The [receive tests](tests/diff_classic_irq.py) deliver IRQ 27 separately.
+A second startup test enters the [controller task](bluetooth/controller_task.c)
+before radio calibration, then [delivers queued messages](tests/diff_controller_task.py)
+to acknowledge startup, run both workers and start and stop LE advertising.
+The two update requests reach the same empty board callback. The test
+also sends a scan command and opens an incoming Classic link through the
+mailbox. The [radio event handler](bluetooth/lmp_event.c) assigns handles
+starting at 48. A name query uses a separate handler from the two regular
+roles. [Event tests](tests/diff_lmp_event.py) cover slot limits,
+role changes, power requests and the order of synchronous link events.
+For voice modes 0 and 1 the controller asserts after programming the DMA
+banks. The tests compare both machines at entry to the assertion handler.
+
+### Classic discovery and link control
+
+[Baseband commands](bluetooth/classic_device.c) maintain the local name,
+scan parameters, event masks, class of device and response data.
+The [scan policy](bluetooth/lmp_scan.c) cancels the retry timer before
+asking the radio to [release its scan](bluetooth/scan_stop.c). Internal
+radio transitions use the same release code without cancelling the retry.
+Both timer cancellation entries [wait for a pending post](system/timer_cancel.c)
+and remove the callback from the current task's queue. The timer task
+reclaims the record on its next pass.
+[Reset](tests/diff_discovery.py) cancels a pending page, both scans and
+the supervision timer. The controller sends the cancellation event before
+Command Complete. The [scheduler](bluetooth/activity.c) shares three frames
+between discovery and established links. The [idle activity](bluetooth/radio_idle.c)
+uses a separate deadline when an upcoming radio event limits sleep.
+
+[Inquiry](bluetooth/inquiry.c) uses 1.28 second units at the HCI boundary.
+The [result tests](tests/diff_inquiry.py) check the short and extended
+forms separately. In the short form an extra zero before the class of
+device shifts the subsequent arguments. The low clock-offset byte reaches
+the RSSI field. The extended event reports the signed RSSI and the 48 bytes
+of response data in their expected positions. The duplicate filter compares
+30 CRCs but increments the index before writing a new signature. The 30th
+write overlaps the count and limit. The test checks both resulting bytes.
+
+[IRQ 27](bluetooth/classic_rx.c) checks each allocated frame once per
+receive clock. [Discovery](bluetooth/discovery_irq.c) decodes the 18-byte
+FHS packet, adjusts the piconet clock and passes the frame to the new link.
+The tests follow paging in both roles, clock wrap, alarms, extended results,
+[role switches](bluetooth/role_rx.c), control traffic, fragmented ACL packets
+and [test-mode loopback](bluetooth/radio_test_rx.c) on both DMA banks.
+
+The vendor search timeout clears its global request pointer before computing
+the address for event `0xef`. The resulting six bytes at `0x5c` come from the
+start of `p33_and` in RAM. The layout link reproduces them from C. The IRQ
+test compares the entire event, including that address. A different link
+layout can still change the packet. The search path retains the vendor
+behavior.
+
+[Link control](bluetooth/link_control.c) distinguishes an existing link
+from a peer that needs paging for a name request. The tests enter through
+the HCI queue and through the controller task interface. They also check
+the role callback arguments, the fixed first page returned for extended
+features and the two clock-offset paths. [Policy commands](bluetooth/link_policy.c)
+control role changes and [sniff negotiation](bluetooth/sniff.c). The
+[receive window](bluetooth/sniff_window.c) grows around its nominal centre.
+The controller carries a borrow from the bit offset into the slot clock.
+
+### Classic link establishment
+
+The [common decoder](bluetooth/lmp_receive.c) reads the transaction bit
+before dispatching a packet to any of the role handlers. The primary
+opcode is still shifted at this boundary. The argument of an Accepted
+packet uses the unshifted number. The [decoder tests](tests/diff_lmp_receive.py)
+exercise both transaction IDs, vendor commands, feature pages and the
+outgoing connection sequence up to the link key request.
+
+The [master](bluetooth/lmp_machine.c) and [slave](bluetooth/lmp_slave.c)
+dispatchers advance through multiple steps for one input. A role change
+can pass the same input to the newly installed handler. The [role tests](tests/diff_lmp_role.py)
+drive the slot timers through IRQ 28. The [sniff scheduler](bluetooth/sniff_schedule.c)
+works in both native and link clocks and accounts for a second link.
+
+The [incoming tests](tests/diff_lmp_slave.py) start at a radio link event,
+wait for the HCI host to accept, then submit a peer challenge. The
+controller defers its answer until the host supplies the key. A negative
+reply rejects the challenge and allows the peer to initiate PIN pairing
+on the same link. The SDK profile follows both paths to the encryption
+change event. It also exercises the [outgoing paths](tests/diff_lmp_legacy.py)
+through encryption with a stored key, a link key notification after PIN
+pairing and a detach on an incorrect response. Both CPUs receive synthetic
+addresses, challenges and keys. The tests compare the protocol, timer and
+memory effects. They do not establish radio interoperability.
+
+The [numeric comparison test](tests/diff_lmp_association.py) connects an
+initiator and a responder with different addresses and random inputs.
+Each endpoint runs in two emulators. Before each transfer the test compares
+the outgoing LMP packet byte for byte and forwards the rebuilt packet.
+The 31 packets cover capability exchange, public key fragmentation, the
+number shown on both displays, host confirmation, DHKey checks and mutual
+authentication. The test checks key notifications and workspace release.
+The responder draws two nonces before sending its first commitment.
+
+### TWS channels
+
+The [BR23 channel numbers](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/include_lib/btctrler/classic/tws_event.h)
+identify a [ten-entry callback table](bluetooth/tws_channels.c) after
+the Classic link manager. Tests resolve the original pointers to symbols
+and check all six callback slots per channel. The raw table still differs
+where a callback lives outside its original slot.
+The [key channel](bluetooth/tws_keys.c) alternates two 16-byte banks and
+suppresses repeated sequence numbers. On receive, the original advances
+by two bytes for every eight bytes counted. The test delivers distinct
+actions to the system event queue, including this cursor behavior. The
+[SBC channel](bluetooth/tws_sbc.c) retains a message until acknowledgement.
+Tests invoke these callbacks directly. Their presence does not establish
+that this gamepad uses a TWS peer.
+
+[Link synchronization](bluetooth/tws_link.c) snapshots a 44-byte record.
+It suppresses unchanged state until a refresh and uses a separate countdown
+for eSCO. Tests check both repetition rules, the map and exchange-memory
+updates, and handling of power and slot requests. The sender always clears
+the optional clock offset. With a nonzero offset the receiver would read
+a frame pointer at the offset of `RadioLink.frame` from zero, inside RAM
+code on this board. That branch has not been exercised.
+
+[Link manager synchronization](bluetooth/tws_lmp.c) transfers 48 bytes
+from the connection, preserving any active eSCO state. A four-byte
+message starts a slot timer instead. The IRQ wakes the initiator or
+posts a detach event for the peer, then drains pending receive packets.
+The separate AFH channel has empty callbacks in this image.
+
+[Power balance](bluetooth/tws_power.c) takes five consecutive high readings
+to change state. The sender responds to a peer or a thousand empty polls.
+The [synchronous call channel](bluetooth/tws_call.c) rejects repeats in an
+eight-sequence window. The board links no callbacks into its registry.
+The tests exercise history and reset only, without scheduling a callback.
+
+The [data channel](bluetooth/tws_data.c) announces queued packets by
+length, clock and sequence. A request can list up to eleven missing clocks.
+At twelve it carries the count alone. A count of 255 flushes one audio
+channel. Differential tests also check the eight-poll stall counter and
+the 2, 4 and 5 KiB thresholds for switching between queues.
+
+The [transfer callbacks](bluetooth/tws_transfer.c) fragment retransmissions
+at 679 bytes including headers. Tests reassemble a 1,540-byte payload,
+check offsets and completion order, and run out of transmit space. The
+peer link is absent here. To exercise this code in isolation the test puts
+an empty user queue at the offset of `RadioLink.user` from zero, in place
+of eight bytes of P33 code that the test never calls. This setup changes
+neither firmware binary. It does not model a working TWS radio.
+
+The [local media queue](bluetooth/tws_media.c) allows three outstanding
+frames. An acknowledgement covers every queued frame. In this build the
+transmit path passes a null radio link. The resulting release of a fresh
+packet writes through two zero list links into the first eight bytes of
+RAM. The completion handler also posts to a missing `tws` task. Tests
+check both effects in isolated emulator memory. The board does not set
+up the TWS transmit pool in the controller startup test.
+
+### Classic packet ownership
+
+BR/EDR uses [separate pools](bluetooth/bulk.c) for transmission (3 KiB)
+and reception (12 KiB). The link manager also takes memory from the
+receive pool. The two links have independent percentage limits. A receive
+allocation checks the current usage before charging the complete block to
+the link, so a single packet can push usage over the limit. With the transmit
+pool full, the packet allocator waits on a semaphore. The test stops at
+that wait and checks its arguments. It does not simulate radio transmission.
+
+The [audio queue](bluetooth/audio_queue.c) counts announced L2CAP payloads
+and completed packets held for the codec. Flushing a channel discards its
+continuation fragments across intervening control packets, preserving other
+traffic. The receive-space query returns zero every tenth pending retry.
+
+The [link manager](bluetooth/lmp.c) uses two 144-byte connections. Its
+request and response paths select the transaction bit from the local role
+and the incoming transaction, respectively. Setup and detach requests set
+separate flags before allocating a packet. The tests follow those requests
+into the [control queue](bluetooth/baseband.c), including the 20-tick delay
+on detach. Exchange-memory tests compare both TX descriptors, the control
+and user queues, and cleanup of shared packets in test mode. Some fields
+of the radio scheduler and link state are still unidentified.
+
+The [Classic RX path](bluetooth/radio_rx.c) drains two DMA banks in toggle
+order. It handles hopping and exit from sniff mode before the controller
+mailbox. For ordinary ACL input it can keep a partial L2CAP frame on the
+radio link. [Radio tests](tests/diff_radio_rx.py) split a packet at every
+byte after its header, observe its delivery through the link manager and
+retry blocked banks after releasing memory. Separate cases exercise
+receive status, supervision time, oscillator feedback and power requests.
+
+[ACL reception](bluetooth/acl_receive.c) retains the first fragment until
+the L2CAP length is met. A new start replaces it. An oversized continuation
+discards both buffers. Ready packets carry an HCI header in the last four
+bytes of the receive descriptor. [Tests](tests/diff_acl_receive.py) check
+the packet pointer, payload, queue links and the separate audio owner.
+[Disconnect](bluetooth/lmp_release.c) can release timers and synchronous
+resources while a host packet still holds up the final radio release.
+[Two-link tests](tests/diff_radio_link.py) check both shared and independent
+transmit descriptors and restore the remaining link's receive quota.
+
+[Voice setup](bluetooth/voice.c) allocates two pairs of DMA buffers,
+programs packet types and lengths, and arms the first anchor. The
+[emulated timer](tests/diff_voice.py) drives the [periodic handler](bluetooth/voice_packet.c)
+through the clock interrupt. Tests compare packet lengths, the receive
+status, CVSD and mSBC silence, alternating DMA banks, queue trimming and
+[retry scheduling](bluetooth/voice_schedule.c) with one and two links.
+Presence of these routines does not establish a product audio feature.
+
+[Radio test modes](bluetooth/radio_test.c) use four packet limit tables.
+The lookup falls back to the last entry of the selected group. The
+[factory command tests](tests/diff_radio_test.py) compare both DMA banks,
+the synthesizer configuration and the register sequence for all nine
+packet choices. All radio ports are simulated.
+
+### Classic radio timing
+
+Classic [exchange memory](bluetooth/exchange.h) starts at `0x8d54`. Sixteen
+schedule words select one of three 180-byte frames. Each active link owns
+two 1 KiB receive banks. Frame pointers in the schedule and DMA descriptors
+are offsets from the programmed exchange base. The [exchange tests](tests/diff_exchange.py)
+check frame ownership through release, frequency order, gain limits, and
+the slot mask the controller restores after an LE reservation.
+
+[Adaptive frequency hopping](bluetooth/afh.c) maps up to three active
+frames to hardware channel banks. The remapping table lists enabled even
+channels first, followed by odd channels. The mask registers retain the
+original bit order. [Tests](tests/diff_afh.py) compare register writes,
+sniff timing, clock rollover and the slot interrupt that installs the map.
+The [receiver](bluetooth/radio_sync.c) adjusts the slot offset when a
+packet moves across a slot boundary.
+
+The [Classic clock interrupt](bluetooth/classic_clock.c) checks link
+supervision before dispatching the eight hardware timers. The radio raises
+transmit power after 1,000 clock ticks without a packet. Sniff mode adds
+6,400 ticks of grace to the timeout. [IRQ 28 tests](tests/diff_classic_clock.py)
+follow delivery to the controller task and check the low bit of the callback
+pointer that marks a timer for release.
+
+The [Classic sleep client](bluetooth/classic_sleep.c) uses wrap-aware
+ordering but an absolute difference for the sleep budget. Wakeup backs
+the fractional clock off by one microsecond at phases 311 and 624.
+[Power tests](tests/diff_classic_sleep.py) cover each phase boundary,
+the interrupt handshake and overdue timers on both sides of a 16-bit wrap.
+The linker merges the file mode `"r"` with the suffix of the sleep
+client name `"edr"`. The match report counts the four bytes only once.
+
+### Low Energy
+
+The radio and link layer use different entry points to [allocate](bluetooth/le_alloc.c)
+and [release](bluetooth/le_release.c) objects on the same system heap.
+[Link tests](tests/diff_le_link.py) write a pattern through the radio
+interface, return the block, then check that the link layer reuses the
+address and clears the payload. Both emulated CPUs reach the controller
+assertion loop when the heap rejects a marked size.
+
+The [LE advertiser](bluetooth/le_adv.c) handles HCI commands 0x2006 and
+0x2008 through 0x200a. The 15-byte HCI parameter record has no tail
+padding. [Address selection](bluetooth/le_adv_address.c) stores the kind
+before looking up the address. An unknown kind leaves the six address
+bytes alone. For directed advertisements the identity kinds 2 and 3
+also override the peer kind. [Scheduling](bluetooth/le_adv_schedule.c)
+passes a separate 32-byte snapshot of each payload to the controller.
+All five defined modes feed the same [radio scheduler](bluetooth/le_adv_radio.c). Two transmit banks carry either
+an advertisement and a scan response or two directed advertisements.
+[Tests](tests/diff_le_adv.py) follow high duty cycle directed advertising
+through the timer task, cancellation, slot release and LE Connection
+Complete with status 0x3c after 128 ticks. Tests use valid HCI modes and
+payload lengths.
+
+The [peripheral](bluetooth/le_peripheral.c) receives scan and connection
+requests. A matching connection keeps the advertising slot, switches to
+link callbacks and schedules a six-event deadline. The [link tests](tests/diff_le_link.py)
+exercise the filter policies, all eight sleep clock accuracy classes, handle
+allocation, data length negotiation and release. Starting with a zero count
+byte at `0xefce`, the factory worker writes 255 on registration and 254 on
+teardown. The list and bitmap still reflect ownership. The same sequence
+occurs when starting from the registered link layer and delivering the
+request through IRQ 38.
+
+The [receive interrupt](bluetooth/le_rx.c) replaces each completed DMA
+buffer before delivering the old packet to the active radio callbacks.
+It returns the unused portion to the packet pool. [IRQ 38 tests](tests/diff_le_rx.py)
+drive scan requests, connection setup and both receive banks through RTI.
+The BR23 frame counter goes to offset 12 of the receive descriptor. The
+payload starts at offset 25. These differ from the public SDK layout.
+
+The [link-layer worker](bluetooth/le_worker.c) drains one queued HCI event
+per pass and one received packet per active slot. A host ACL write can span
+multiple radio fragments. The worker reports a completed packet only after
+the last fragment has been acknowledged. In the [worker tests](tests/diff_le_worker.py),
+a 62-byte write and a 9-byte write occupy four fragments at the initial
+27-byte limit. The first two acknowledgements produce no HCI event. The
+next two produce a single event with a count of two.
+
+There are two routes into the [LE commands](bluetooth/le_command.c).
+The HCI transport carries a packed byte stream. A controller task message
+of type `0x400006` contains word arguments and sometimes a pointer. For
+example, advertising changes on that route produce no HCI completion.
+The [link command tables](bluetooth/le_link_command.c) describe procedures
+as a sequence of outgoing packets, peer responses and transmit notifications.
+The [procedure tests](tests/diff_le_procedure.py) check the five-slot queue,
+40-second response timer, rejection paths and completion events.
+
+The [peripheral packet handler](bluetooth/le_receive.c) schedules changes to
+the connection parameters and channel map for the event preceding the instant.
+An instant of zero must therefore match event 65535. The [packet tests](tests/diff_le_packet.py)
+also check the vendor oscillator adjustment. With the save flag set, the
+controller writes the old offset to record 110 before applying the delta.
+The tests model the random number and block cipher ports and the radio's DMA
+completion flags. They do not establish over-the-air interoperability.
+
+An [LE sleep client](bluetooth/le_sleep.c) can veto sleep if an event is
+pending or a link update is imminent. It reserves four slots of 625 µs
+before the next radio deadline. On resume the [shared radio clock](bluetooth/radio_sleep.c)
+corrects the elapsed time using the RC calibration and the 12 MHz phase
+counter. The LE port takes a signed slot adjustment and a separate
+fractional remainder. The [sleep comparison](tests/diff_le_sleep.py) calls
+the operations through a registered client and compares the complete
+register trace, including countdown rollover, latency, channel hopping
+and the 16-bit event counter. Hardware acknowledgements come from the test.
+
+The [task table](system/task_config.c) gives stack sizes in words and
+queue sizes in bytes. The task tests instantiate all nine configurations
+in a fresh [heap](system/heap.c), compare their stack and mailbox allocations
+and remove them again. They use test entry points to isolate scheduling
+from the nine task bodies. Mailbox tests exercise callback arguments,
+results, semaphore notifications and cancellation. The ARM test follows
+the Switch connect request through both SPI controllers to the real
+`btmainstack` queue and checks the event consumed by the SI reader.
+
+The [high resolution timer](system/timer.c) runs callbacks every two
+milliseconds or a multiple of that interval. The separate [timer task](system/task_timer.c)
+posts callbacks to their owning task on the 100 Hz time base. Both use
+the same two preallocated records before falling back to the heap. The
+tests follow messages through real queues. With a missing owner queue,
+the timer task posts to `app_core` and retries on the next scan. Two
+successful posts deliver a one-shot callback twice in this scenario.
+The tests switch the current task to drain the queue and make no claim
+about the scheduling of this case on hardware.
+
+## Published experiments
+
+[AltMugen's PASS262 notes](research/PASS262.md) describe the external
+workspace. The checkout at `c17d300` preserves the contribution as received.
+`make -C si audit` checks every range against the factory application,
+checks the source hashes, compiles each experiment separately and links
+the 92 named symbols for comparison.
+`si/out/research/inventory.json` lists competing definitions and unresolved
+names with their source paths.
+
+* All 565 disjoint range hashes agree with 21,902 bytes in the reference.
+  92 rows covering 3,702 bytes identify available source files. The remaining
+  473 rows covering 18,200 bytes have no public source binding.
+* All 92 named symbols match byte for byte after normal relocation. Of the
+  3,702 bytes, 1,210 come from maintainable sources, 936 from typed sources
+  and 1,556 from low-level compiler experiments. These are isolated links
+  with fixed addresses for their dependencies. No complete subsystem or
+  execution coverage follows from this result.
+* 91 maintainable, 115 typed and 22 direct experiments compile for PI32v2.
+  Four more units are host models. Of 596 global names defined on target,
+  145 have competing definitions. Six variants implement
+  `board_dispatch_native`, with different command sets.
+* 365 external names have no provider across the target objects. These include
+  aliases for the same RAM, ROM entry points, hardware, callbacks and test
+  boundaries. The count does not say how many functions remain to write.
+
+A reference hash verifies the input. A compiler match requires comparing
+linked code at the correct address. A behaviour test needs a separate check
+of the observable results and side effects. None of these measures can be
+added to another. The external mixed link and execution totals have not been
+reproduced by this audit.
+
+For the missing inputs and the scope of the historical replay scripts see
+[the audit notes](research/README.md).

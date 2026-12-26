@@ -4,9 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* What the display board reports as its link. Only two values are told apart
- * here: 0 is taken as nothing on the cable and 2 as a host on it. What 1
- * stands for is not known. */
+/* Main distinguishes no link and a USB host. SI can also report 1 for
+ * filtered input power while its link-state bit is clear. See docs/protocol.md. */
 typedef enum { COMPANION_LINK_NONE = 0, COMPANION_LINK_HOST = 2 } CompanionLink;
 
 /* What the display board reports about power and about a host on the cable,

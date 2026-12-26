@@ -1,0 +1,183 @@
+"""Time sharing between LE slots and the Classic radio."""
+
+import itertools
+
+from baseband import FRAME, LINK
+from diff_kernel import KernelPair
+from diff_le import RADIOS, slot_pair
+from machine import require
+
+TURN, PAGE, INQUIRY, LINKS = 0x4EB0, 0x4F5C, 0x4F64, 0x11328
+CLASSIC_WINDOWS = ((PAGE, 12), (LINKS, 8), (LINK, 1024))
+
+
+def classic_links(pair):
+    for device in pair.both:
+        device.write(LINKS, "2I", LINKS, LINKS)
+    for link in (LINK, LINK+320):
+        pair.call("list_add_tail", 0x1E0E274, link, LINKS)
+
+
+def compare_sniff(elf, app):
+    pair = KernelPair(elf, app, CLASSIC_WINDOWS)
+    classic_links(pair)
+    for page, inquiry, frames, flags in itertools.product(range(2), range(2), range(4), range(4)):
+        for device in pair.both:
+            device.write(PAGE, "I", page)
+            device.write(INQUIRY, "I", inquiry)
+            for index in range(2):
+                link = LINK + 320*index
+                device.write(link+228, "I", FRAME if frames & (1 << index) else 0)
+                device.write(link+43, "B", 0xFF if flags & (1 << index) else 0xFD)
+        sleeping = pair.call("radio_all_sleeping", 0x1E1693C, result=True)
+        require(sleeping == int(not page and not inquiry and frames != 0 and
+                                flags & frames == frames), "BR/EDR sniff eligibility")
+    return pair.results()
+
+
+def compare(elf, app):
+    pair = slot_pair(elf, app)
+    pair.windows += ((TURN, 1),)
+    for _ in range(2):
+        pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+        pair.call("le_arbitrate", 0x1E187B8)
+    for a, b in itertools.product((0, 1, 2, 3, 6, 7), repeat=2):
+        for clock, pending in ((0, 0), (3, 0), (13, 0), (14, 0), (100, 1), (65536, 0)):
+            for device in pair.both:
+                device.write(RADIOS+338, "B", a)
+                device.write(RADIOS+596+338, "B", b)
+                device.regs[12] = 3
+                device.regs[20] = pending
+                for slot in range(2):
+                    device.anchors[slot, 0] = clock & 0xffff
+                    device.anchors[slot, 14] = 0x8000 | clock >> 16
+            pair.call("le_arbitrate", 0x1E187B8, budget=12000)
+    return pair.results()
+
+
+EVENT_IRQ = 39
+EXTRA = 0x4EB4
+
+
+def enable_irq(pair):
+    pair.windows += (*CLASSIC_WINDOWS, (TURN, 8))
+    classic_links(pair)
+    for device in pair.both:
+        device.regs.update({12: 1, 20: 1, 48: 1, 52: 1})
+        for i in (0, 1):
+            for address in range(17):
+                device.anchors[i, address] = 0
+
+
+def event(pair):
+    for device in pair.both:
+        device.interrupt(EVENT_IRQ, budget=30000)
+    pair.check("LE end of event")
+
+
+def compare_events(elf, app):
+    from diff_le import POWER, SLOTS
+    from diff_le_link import link_pair, new_link, start_advertising
+
+    advertising = link_pair(elf, app)
+    start_advertising(advertising, 0)
+    enable_irq(advertising)
+    for bank, enabled, pending, wake in itertools.product(range(2), (0, 1), (0, 1), (0, 128)):
+        for device in advertising.both:
+            device.write(RADIOS+14, "H", bank)
+            device.write(POWER+46, "B", 1)
+            device.regs.update({12: enabled, 20: pending, 28: wake, 48: 3, 52: 2})
+        event(advertising)
+
+    pair = link_pair(elf, app)
+    new_link(pair)
+    enable_irq(pair)
+    for device in pair.both:
+        device.write(SLOTS+20, "I", POWER)
+        device.write(POWER+46, "B", 1)
+        device.write(RADIOS+502, "BB", 255, 7)
+        device.write(RADIOS+328, "II", 60, 280)
+    for i, (priority, received, state) in enumerate(itertools.product(
+            (0, 19, 20, 25, 26, 28, 30, 31, 62, 0xff), (0, 1, 2, 3, 6, 8, 254), (6, 7))):
+        for device in pair.both:
+            device.write(RADIOS+591, "B", priority)
+            device.write(RADIOS+338, "B", state)
+            device.write(RADIOS+326, "B", received)
+            device.write(RADIOS+349, "BH", 1, (i + (0, 1, 2, 65535)[i % 4]) & 65535)
+            device.write(RADIOS+88, "H", i)
+            device.write(LINK+228, "I", FRAME if i % 5 == 1 else 0)
+            device.write(LINK+43, "B", 2)
+            device.anchors[0, 0] = 10
+            device.regs[28] = 0x80 if i & 1 else 0
+        event(pair)
+        require(pair.factory.read(POWER+44, "B") == (1 - i % 2,), "Radio power request")
+    for latency, hold, received, queued in itertools.product(
+            (0, 1), (0, 1, 2), (0, 1), (0, 384, 388, 400, 408)):
+        for device in pair.both:
+            device.write(RADIOS+342, "BB", 1, latency)
+            device.write(RADIOS+346, "H", hold)
+            device.write(RADIOS+326, "B", received)
+            for offset in (384, 388, 400, 408):
+                empty = RADIOS + offset if offset >= 400 else 0
+                device.write(RADIOS+offset, "I", LINK if offset == queued else empty)
+            device.anchors[0, 2] = 0xA55A
+            device.anchors[0, 9] = 0x5AA5
+        event(pair)
+    for offset, clock, phase in itertools.product(
+            (-2048, -626, -526, -525, -1, 0, 1, 100, 725, 2047), (0, 1, 10), (0, 10, 625, 626)):
+        for device in pair.both:
+            device.write(RADIOS+326, "B", 0)
+            device.write(EXTRA, "I", 100)
+            device.anchors[0, 0] = clock
+            device.anchors[0, 7] = offset & 0xfff
+            device.regs[-16] = phase
+        event(pair)
+    for i in range(25):
+        for device in pair.both:
+            device.write(RADIOS+326, "B", int(i == 24))
+            device.regs[-16] = 50
+            device.regs[-8] = 30
+            device.anchors[0, 7] = 0
+        event(pair)
+    require(pair.factory.read(EXTRA, "I") == (0,) and
+            pair.factory.read(RADIOS+34, "HH") == (280, 0), "Restore the nominal window")
+    pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+    for mask, extended, state in itertools.product((2, 3), (0, 1), (1, 3, 6, 7)):
+        for device in pair.both:
+            device.write(RADIOS+596+338, "B", state)
+            device.write(SLOTS+28+4, "I", LINK if extended else 0)
+            device.write(SLOTS+28+20, "I", POWER)
+            device.regs.update({12: 3, 20: mask, 28: 0x80, 48: 3, 52: mask})
+        event(pair)
+    counts, coverage = pair.results()
+    return counts + advertising.counts, coverage | advertising.factory.coverage()
+
+
+def compare_deadline(elf, app):
+    pair = slot_pair(elf, app)
+
+    def deadline():
+        return pair.call("le_next_slot", 0x1E1A5EC, result=True)
+
+    require(deadline() == 0xFFFFFFFF, "No active slot")
+    for _ in range(2):
+        pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+
+    for first, second, clock, busy in itertools.product(
+            (0, 19, 30, 31, 32, 62, 64, 128), (0, 30, 63), (0, 1, 4, 5, 7, 17, 18, 256), (0, 1)):
+        for device in pair.both:
+            device.write(RADIOS+591, "B", first)
+            device.write(RADIOS+596+591, "B", second)
+            device.anchors[0, 0] = clock
+            device.anchors[1, 0] = 20
+            device.anchors[0, 14] = device.anchors[1, 14] = 0x8000
+            device.busy = busy
+        deadline()
+    for device in pair.both:
+        device.busy = 0
+        for radio in (RADIOS, RADIOS+596):
+            device.write(radio+591, "B", 19)
+        device.reads[8] = [0, 0, 15, 0]
+        device.anchors[0, 0] = 13
+    require(deadline() == 9, "Clock reload during the first sample")
+    return pair.results()

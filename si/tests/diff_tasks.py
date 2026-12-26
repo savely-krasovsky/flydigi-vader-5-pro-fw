@@ -1,0 +1,137 @@
+"""Run the configured SI tasks through creation, lookup and teardown."""
+
+from diff_memory import MemoryPair
+from machine import require
+from memory import Stacks
+
+TASK_WINDOWS = ((0x4FB8, 12), (0x28E4, 52), (0x11694, 0x1E8),
+                (0x2CC00, 0x3380), (0x28000, 0x3F00))
+NAMES = (b"app_core", b"sys_event", b"btctrler", b"btstack", b"systimer",
+         b"usb_msd", b"user_main", b"btmainstack", b"dw_update")
+NAME = 0x7200
+HANDLE = NAME + 32
+
+
+def boot(elf, app):
+    pair = MemoryPair(elf, app, (*TASK_WINDOWS, (NAME, 256)), Stacks)
+    for machine in pair.both:
+        machine.start_stacks()
+    pair.call("mailbox_init", 0x279C)
+    return pair
+
+
+def compare(elf, app):
+    pair = boot(elf, app)
+    for i, name in enumerate(NAMES):
+        for machine in pair.both:
+            machine.write(NAME, "16s", name)
+        canonical = pair.call("task_name", 0x1E29960, NAME, result=True)
+        require(pair.factory.load(canonical, len(name) + 1) == name + b"\0", "Canonical task name")
+        pair.call("task_launch", 0x1E29986, 0x1DF0000 + 2 * i, NAME)
+        task = pair.call("task_find", 0x14EA, NAME, result=True)
+        queue = pair.call("mailbox_find", 0x1552, task, result=True)
+        require(bool(queue) == (name not in (b"sys_event", b"systimer")), "Task mailbox")
+        pair.call("task_current_name", 0x20E0, result=True)
+    for machine in pair.both:
+        machine.write(NAME, "16s", b"another-thread")
+    pair.call("task_name", 0x1E29960, NAME, result=True)
+    pair.call("task_create", 0x21EA, 0x1DF0400, NAME, 512, 255, HANDLE, result=True)
+    task, = pair.factory.read(HANDLE, "I")
+    require(pair.factory.load(task + 8, 12) == b"another-thr\0", "Task truncation")
+    require(pair.factory.read(task + 60, "I") == (7,), "Priority cap")
+    for name in (b"not-alive", *reversed(NAMES), b"another-thr"):
+        for machine in pair.both:
+            machine.write(NAME, "16s", name)
+        pair.call("task_delete", 0x248A, NAME, budget=20000)
+    return pair.results()
+
+
+def compare_messages(elf, app):
+    pair = boot(elf, app)
+    args, message, result, sem = NAME + 16, NAME + 64, NAME + 120, NAME + 128
+    callback = 0x1DF0800
+    called = [[], []]
+    for index, machine in enumerate(pair.both):
+        def invoke(first, second, rest, *_, log=called[index], cpu=machine):
+            mode = cpu.read(message + 8, "I")[0]
+            if mode & 0x400 or mode & 255 > 2:
+                log.append((first, *cpu.read(rest, f"{second}I")))
+            elif mode & 255 == 2:
+                log.append((first, second))
+            else:
+                log.append((first,))
+            return sum(log[-1])
+        machine.hook(callback, invoke)
+
+    def name(value):
+        for device in pair.both:
+            device.write(NAME, "12s", value)
+
+    def send(kind, *words):
+        for device in pair.both:
+            device.write(args, "I" * len(words), *words)
+        return pair.call("task_post", 0x259E, NAME, kind, len(words), args, result=True)
+
+    name(b"app_core")
+    pair.call("task_launch", 0x1E29986, 0x1DF0100, NAME)
+    for _ in range(4):
+        for i in range(8):
+            require(send(0x400000 + i, i, 0, 8) == 0, "Send")
+        require(send(0x400008) == 21, "Queue full")
+        pair.call("task_cancel", 0x2806, NAME, 0x400003, result=True, budget=50000)
+        pair.call("task_cancel", 0x2806, NAME, 0x400003, result=True, budget=50000)
+        for i in (0, 1, 2, 4, 5, 6, 7):
+            pair.call("task_wait", 0x2646, message, result=True)
+            require(pair.factory.read(message, "4I") == (0x400000 + i, i, 0, 8), "Retained message")
+    for words, vector in (((7,), 0), ((6, 3), 0), ((6, 3), 0x400), ((1, 2, 3, 4), 0)):
+        for flags in (0, 0x100, 0x200, 0x300):
+            pair.call("semaphore_create", 0x2424, sem, 0)
+            pointers = ([result] if flags & 0x100 else []) + ([sem] if flags & 0x200 else [])
+            send(0x300000, callback, vector | flags | len(words), *words, *pointers)
+            send(0x400007)
+            pair.call("task_wait", 0x2646, message, result=True, budget=20000)
+            require(called[0] == called[1] and called[0][-1] == words, "Callback argument ABI")
+            if flags & 0x100:
+                require(pair.factory.read(result, "I") == (sum(words),), "Callback return")
+            require(pair.factory.read(sem + 56, "I") == (int(bool(flags & 0x200)),), "Notify")
+    for flush in (False, True):
+        pair.call("semaphore_create", 0x2424, sem, 0)
+        send(0x300001, callback, 0x301, 3, result, sem)
+        if flush:
+            pair.call("task_flush", 0x25A2)
+        else:
+            pair.call("task_cancel", 0x2806, NAME, 0x300001, result=True)
+        require(pair.factory.read(result, "i") == (-14,), "Cancelled result")
+        require(pair.factory.read(sem + 56, "I") == (1,), "Cancelled notify")
+    name(b"sys_event")
+    pair.call("task_launch", 0x1E29986, 0x1DF0200, NAME)
+    require(send(0x400000) == 4, "No queue")
+    name(b"not-alive")
+    require(send(0x400000) == 14, "No task")
+    pair.call("task_cancel", 0x2806, NAME, 0x400000, result=True)
+    return pair.results()
+
+
+def compare_connect(elf, app):
+    from board import CONTROLLER, packet
+    from collections import Counter
+    from led import Lights
+
+    factory = Lights(app=app, queue_events=True)
+    rebuilt = Lights(elf=elf, queue_events=True)
+    counts = Counter()
+    for device in (factory, rebuilt):
+        device.start()
+    for group, action, kind in ((1, 1, 0x400007), (2, 1, 0x400007),
+                                (4, 1, 0x400004), (4, 2, 0x400004)):
+        states = []
+        for device in (factory, rebuilt):
+            device.write(CONTROLLER + 500, "I", 0)
+            reply = device.transaction(packet(0x20, bytes([group, action])))
+            queue = device.load(device.mailbox, 80 + 768)
+            delivered = device.take_event()
+            require(delivered == kind, f"Wrong event for group {group}")
+            states.append((reply, queue, device.load(device.mailbox, 80 + 768)))
+        require(states[0] == states[1], "SPI to task queue")
+        counts["SPI to btmainstack"] += 1
+    return counts, factory.coverage()

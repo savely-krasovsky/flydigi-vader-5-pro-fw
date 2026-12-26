@@ -1,0 +1,122 @@
+"""Check the flash device API and every low-level request it issues."""
+
+from diff_storage import StoragePair, WINDOWS
+from nor import BASE, LIMIT, GEOMETRY, MAPPED, PARTITION, STATE, Nor
+from storage import BUFFER
+
+
+def compare(elf, app):
+    pair = StoragePair(elf, app, (*WINDOWS, *GEOMETRY, (BUFFER, 1024), (MAPPED, 2048)), Nor)
+    for machine in pair.both:
+        machine.write(BUFFER, "7I", 1, PARTITION, 0, 0x4000, BASE, MAPPED, LIMIT)
+    pair.call("flash_control", 0x1E0CE2C, 0x40045601, BUFFER, result=True)
+    for command in (0x40045602, 0, 99, 100, 100, 101, 102, 103, 104, 202, 203, 205):
+        pair.call("flash_control", 0x1E0CE2C, command, BUFFER, result=True)
+    for density in (14, 16, 17, 19, 24):
+        for machine in pair.both:
+            machine.jedec = 0xC84000 | density
+            machine.write(STATE, "3I", 0, 0, 0)
+        for command in (103, 103, 100):
+            pair.call("flash_control", 0x1E0CE2C, command, BUFFER, result=True)
+    for machine in pair.both:
+        machine.write(STATE + 4, "I", LIMIT)
+        machine.store(BUFFER, bytes(range(256))*4)
+        machine.erase_status = 9
+    for command in (200, 201, 204):
+        pair.call("flash_control", 0x1E0CE2C, command, BASE + 5, result=True)
+    for offset in (0, BASE - 1, BASE, BASE + 1, LIMIT - 1):
+        pair.call("flash_address", 0x862, offset, result=True)
+        pair.call("flash_offset", 0x9A0, MAPPED + offset - BASE, result=True)
+    for length in (0, 1, 2, 4, 255, 256, 257, 600):
+        for offset in (BASE, BASE+1, BASE+254, BASE+255, LIMIT-1):
+            pair.call("flash_write_at", 0x1E0CFDA, BUFFER, length, offset, result=True)
+            pair.call("flash_write", 0x1E0D04C, BUFFER, offset, length, result=True)
+        for offset in (BASE, BASE + 254, 0x200):
+            if length or offset >= BASE:
+                pair.call("flash_read_at", 0x1E0CF74, BUFFER, length, offset,
+                          result=True, budget=50000)
+                pair.call("flash_read", 0x1E0CFCC, BUFFER, offset, length,
+                          result=True, budget=50000)
+    return pair.results()
+
+
+def compare_cache(elf, app):
+    from flash_port import ACTIVE, CLOCK, HZ, TAGS, TICKS, FlashPort
+    pair = StoragePair(elf, app, (*WINDOWS, *GEOMETRY, (TAGS, 2048),
+                                  (CLOCK, 4), (ACTIVE, 1)), FlashPort)
+    for ways in range(4):
+        for machine in pair.both:
+            machine.seed_cache(MAPPED >> 12)
+        pair.call("flash_cache_configure", 0xB66, ways)
+
+    for offset in (0, 1, 31, 32, 33, 4095, 4096, 4128):
+        for size in (0, 1, 2, 31, 32, 33, 256, 4096):
+            for machine in pair.both:
+                machine.seed_cache((MAPPED >> 12) - 1)
+            pair.call("nor_invalidate", 0x9BC, BASE + offset, size, budget=15000)
+    for start in (0, 12000, HZ//100 - 96, HZ//100 - 64):
+        for delay in (0, 1, 10, 100):
+            for machine in pair.both:
+                machine.regs[TICKS] = start
+            pair.call("nor_delay", 0x6E0, delay, budget=15000)
+    return pair.results()
+
+
+def compare_port(elf, app):
+    from flash_port import ACTIVE, CLOCK, SFC, SpiFlash
+    from machine import require
+
+    pair = StoragePair(elf, app, (*WINDOWS, *GEOMETRY, (CLOCK, 4), (ACTIVE, 1)), SpiFlash)
+
+    def setup(mode):
+        for machine in pair.both:
+            machine.cycles.clear()
+            machine.regs[SFC] = 1 | (mode << 8)
+            machine.responses = iter(range(256))
+            machine.store(BUFFER, b"?"*64)
+
+    def check():
+        require(pair.factory.cycles == pair.rebuilt.cycles, "SPI0 register access order")
+
+    for mode in range(16):
+        for size in (0, 1, 2, 31, 0x10002):
+            setup(mode)
+            pair.call("nor_read", 0x7E6, BUFFER, 0x123456, size, result=True, budget=30000)
+            check()
+        setup(mode)
+        pair.call("nor_read_id", 0xB04, budget=30000)
+        check()
+    return pair.results()
+
+
+def compare_program(elf, app):
+    from flash_port import ACTIVE, CLOCK, SFC, TAGS, SpiFlash
+    from machine import require
+    pair = StoragePair(elf, app, (*WINDOWS, *GEOMETRY, (CLOCK, 4), (ACTIVE, 1),
+                                  (TAGS, 2048), (MAPPED, 65536)), SpiFlash)
+    for mode in (0, 3, 5, 6, 7):
+        def run(name, pc, *args, result=True):
+            for machine in pair.both:
+                machine.seed_cache(MAPPED >> 12)
+                machine.regs[SFC] = 1 | (mode << 8)
+                machine.responses = iter([1, 3, 0, 0, 0, 0])
+                machine.cycles.clear()
+            pair.call(name, pc, *args, result=result, budget=50000)
+            require(pair.factory.cycles == pair.rebuilt.cycles, "SPI0 program order")
+
+        for machine in pair.both:
+            machine.store(BUFFER, bytes(range(256)))
+        for dma in (0, 1):
+            for size in (0, 1, 64, 256):
+                run("nor_program", 0x938, BUFFER, BASE + dma*256, size, dma)
+        for command in range(199, 206):
+            for offset in (BASE + 123, LIMIT, LIMIT + 1):
+                run("nor_erase", 0xA06, command, offset)
+        run("nor_sleep", 0x9DE, result=False)
+        run("nor_wake", 0xA92, result=False)
+        pair.call("nor_enter", 0x720)
+        pair.call("nor_suspend", 0xAF0)
+        pair.call("nor_busy", 0xABC, result=True)
+        pair.call("nor_resume", 0xADC)
+        pair.call("nor_leave", 0x7CE, 0)
+    return pair.results()
