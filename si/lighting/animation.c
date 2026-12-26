@@ -18,11 +18,17 @@ void animation_load_header(void)
     controller.animation_tick = 0;
 }
 
+static void start_playback(AnimationMode mode, AnimationPhase phase)
+{
+    controller.animation_mode = mode;
+    controller.phase = phase;
+}
+
 void animation_select(AnimationBank bank, AnimationMode mode)
 {
     /* SI checks the byte stored as the bank number. The separate bounds
      * check on the full argument below protects the table lookup. */
-    if ((uint8_t)bank >= BANK_COUNT)
+    if (!animation_bank_valid(bank))
         return;
     Pattern *active = &controller.active_pattern;
     if (controller.bank == bank &&
@@ -36,10 +42,12 @@ void animation_select(AnimationBank bank, AnimationMode mode)
         return;
     }
     controller.bank = bank;
-    memcpy(active, &patterns[bank < BANK_COUNT ? bank : PROFILE], sizeof *active);
+    memcpy(active, bank < BANK_COUNT ? &patterns[bank] : &patterns[PROFILE], sizeof *active);
     animation_load_header();
-    controller.animation_mode = mode;
-    controller.phase = mode == ANIMATION_ONCE ? FINISHING : PLAYING;
+    if (mode == ANIMATION_ONCE)
+        start_playback(mode, FINISHING);
+    else
+        start_playback(mode, PLAYING);
 }
 
 void animation_loop(AnimationBank bank)
