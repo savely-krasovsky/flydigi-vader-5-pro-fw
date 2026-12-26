@@ -125,13 +125,18 @@ def compare_clock(elf, app):
 
     counts = Counter()
     covered = set()
-    for rate in (32000, 128000, 129000, 24000000, 48000000, 96000000, 192000000):
+    # Exercise the excluded 0x7fff count after both /4 and /16.
+    for rate in (32000, 128000, 129000, 24000000, 48000000, 96000000, 192000000,
+                 65533999, 65534000, 65535000, 65536000,
+                 262135999, 262136000, 262143999, 262144000):
         windows = (*TIMER_RAM, (READY, 80), (COUNTERS, 12), (PRESCALER, 8))
         pair = MemoryPair(elf, app, windows, Contexts)
         for device in pair.both:
             start_timer_clock(device, rate)
             device.write(COUNTERS, "3I", 21, 0xFFFFFFFE, 480)
         pair.check("Timer 1 start")
+        pair.call("timer_clock_stop", 0x1E0C9B6)
+        pair.call("timer_clock_restart", 0x1E0C9C2)
         pair.call("timer_high_add", 0x1E2A6D8, 7, HANDLER, 12, 0, result=True)
         pair.call("timer_high_once", 0x1E2ABE8, 8, HANDLER, 43, result=True)
         for _ in range(50):

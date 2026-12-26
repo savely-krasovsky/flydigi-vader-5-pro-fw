@@ -35,12 +35,15 @@ void timer_clock_stop(void)
 
 static unsigned timer_setup(void)
 {
+    /* The hardware search excludes both endpoints. If all divisors
+     * miss, the counter retains the last period and index becomes 16. */
+    enum { MIN_COUNT = 0x100, MAX_COUNT = 0x7fff };
     unsigned period = 0;
-    unsigned index;
+    uint8_t index;
     for (index = 0; index < sizeof timer_divisors / sizeof *timer_divisors; index++) {
         unsigned cycles = clock_rate("timer") / 1000 * HIGH_TICK_MS;
         period = cycles / timer_divisors[index];
-        if (period > 256 && period < 32768)
+        if (period > MIN_COUNT && period < MAX_COUNT)
             break;
     }
     controller.timer_prescaler = index;
