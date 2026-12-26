@@ -3,13 +3,21 @@
 #include "system/scheduler_port.h"
 #include <string.h>
 
+KERNEL_RAM(queue_init)
 Queue *queue_init(unsigned capacity, unsigned item_size, uint8_t *storage, Queue *queue,
                   QueueType type)
 {
+    /* The static queue API checks its reserved storage against the internal
+     * queue type even with assertion reporting disabled. */
+    volatile size_t allocated = QUEUE_CONTROL_BYTES;
+    kernel_assert(allocated == sizeof *queue);
     queue->is_static = 1;
     /* A counting semaphore stores no payload. Reserve a null head for
      * mutexes, which track ownership in place of the end pointer. */
-    queue->head = item_size ? storage : (uint8_t *)queue;
+    if (item_size == 0)
+        queue->head = (uint8_t *)queue;
+    else
+        queue->head = storage;
     queue->capacity = capacity;
     queue->item_size = item_size;
 

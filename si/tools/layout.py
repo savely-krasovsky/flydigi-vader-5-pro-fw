@@ -30,6 +30,9 @@ RAM_GROUPS = {
     ".text.scheduler_wake": "os.queue_irq",
     ".text.timeout_start": "os.timeout",
     ".text.queue_unlock": "os.queue_receive",
+    ".text.list_init": "os.queue_init",
+    ".text.task_create": "os.task_init",
+    ".text.task_release": "os.task_delete",
 }
 RUNTIME = {
     ".runtime.text.libc": "*libc.a:*(.text)",

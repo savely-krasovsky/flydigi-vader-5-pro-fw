@@ -25,7 +25,7 @@ extern Task *idle_task;
 
 /* The active and overflow delay lists exchange roles on tick wrap. */
 extern TaskList ready_lists[PRIORITIES];
-extern TaskList delay_lists[2];
+extern TaskList delay_bank_a, delay_bank_b;
 extern TaskList pending_ready;
 extern TaskList terminated_tasks;
 extern TaskList suspended_tasks;

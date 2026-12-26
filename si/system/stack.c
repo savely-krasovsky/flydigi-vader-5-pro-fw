@@ -100,31 +100,6 @@ void stack_release(uint32_t *base)
     mmu_unmap((uintptr_t)base, pages * PAGE_SIZE);
 }
 
-/* PI32v2 exception return consumes these three words before restoring
- * the general registers. The register pattern identifies an unused
- * register in a post-mortem stack trace. */
-typedef struct {
-    void (*entry)(void);
-    uint32_t return_address, status;
-    uint32_t general[16];
-} Context;
-
-_Static_assert(sizeof(Context) == 76 && offsetof(Context, general) == 12, "PI32v2 context");
-
-uint32_t *stack_prepare(uint32_t *top, void (*entry)(void))
-{
-    Context *frame = (Context *)(top + 1 - sizeof(Context) / sizeof *top);
-    frame->entry = entry;
-    frame->return_address = 0x5555aaa3;
-    frame->status = 0;
-    frame->general[0] = 0;
-    for (unsigned i = 1; i < 16; i++) {
-        unsigned marker = (i / 10) * 16 + i % 10;
-        frame->general[i] = marker * 0x01010101u;
-    }
-    return (uint32_t *)frame;
-}
-
 uint32_t *stack_base(Task *task)
 {
     return task->stack;

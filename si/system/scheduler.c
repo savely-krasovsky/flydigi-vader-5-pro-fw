@@ -335,54 +335,66 @@ bool scheduler_release(Task *owner)
     return true;
 }
 
-static void init_lists(void)
+static KERNEL_RAM(task_init) void init_lists(void)
 {
     for (unsigned i = 0; i < PRIORITIES; i++)
         list_init(&ready_lists[i]);
-    list_init(&delay_lists[0]);
-    list_init(&delay_lists[1]);
+    list_init(&delay_bank_a);
+    list_init(&delay_bank_b);
     list_init(&pending_ready);
     list_init(&terminated_tasks);
     list_init(&suspended_tasks);
-    delayed_tasks = &delay_lists[0];
-    overflow_tasks = &delay_lists[1];
+    delayed_tasks = &delay_bank_a;
+    overflow_tasks = &delay_bank_b;
 }
 
-void scheduler_add(Task *task)
+KERNEL_RAM(task_init) void scheduler_add(Task *task)
 {
     critical_enter();
     task_count++;
-    if (!task_current()) {
+    Task *current;
+    READ_CURRENT(current);
+    if (!current) {
         running_tasks[0] = task;
         if (task_count == 1)
             init_lists();
-    } else if (!scheduler_running && task_current()->priority <= task->priority) {
-        running_tasks[0] = task;
+    } else if (!scheduler_running) {
+        READ_CURRENT(current);
+        if (current->priority <= task->priority)
+            running_tasks[0] = task;
     }
     task->sequence = ++task_sequence;
     MAKE_READY(task);
     interrupt_unlock();
 
-    if (scheduler_running && task_current()->priority < task->priority)
-        PORT_YIELD();
+    if (scheduler_running) {
+        READ_CURRENT(current);
+        if (current->priority < task->priority)
+            PORT_YIELD();
+    }
 }
 
-void scheduler_remove(Task *task)
+KERNEL_RAM(task_delete) void scheduler_remove(Task *task)
 {
     critical_enter();
+    if (!task)
+        READ_CURRENT(task);
+    uintptr_t identity = (uintptr_t)task;
     REMOVE_READY(task);
     if (task->event.list)
         list_remove(&task->event);
     task_sequence++;
-    if (task == running_tasks[0]) {
+    if (identity == (uintptr_t)running_tasks[0]) {
         list_append(&terminated_tasks, &task->state);
         deleted_count++;
-        if (scheduler_running)
-            PORT_YIELD();
     } else {
         task_count--;
         task_release(task);
         update_deadline();
+    }
+    if (scheduler_running && identity == (uintptr_t)running_tasks[0]) {
+        kernel_assert(!suspend_depth);
+        PORT_YIELD();
     }
     interrupt_unlock();
 }

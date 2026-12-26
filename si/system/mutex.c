@@ -1,8 +1,9 @@
+#include "system/context.h"
 #include "system/mutex.h"
 #include "system/interrupt.h"
 #include "system/task.h"
 
-void mutex_create(Mutex *mutex)
+KERNEL_RAM(queue_init) void mutex_create(Mutex *mutex)
 {
     Queue *queue = queue_init(1, 0, NULL, mutex, QUEUE_MUTEX);
     if (queue) {

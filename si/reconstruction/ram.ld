@@ -46,11 +46,12 @@ ASSERT(SIZEOF(.bss.scheduler) == 52 && running_tasks == 0x28e8 &&
        selected_tasks == 0x2914, "Scheduler ABI")
 .bss.mailboxes 0x11694 (NOLOAD) : { *(.bss.mailboxes) }
 .bss.task_lists 0x1169c (NOLOAD) : {
-    *(.bss.ready_lists) *(.bss.delay_lists) *(.bss.pending_ready)
+    *(.bss.ready_lists) *(.bss.delay_bank_a) *(.bss.delay_bank_b) *(.bss.pending_ready)
     *(.bss.terminated_tasks) *(.bss.suspended_tasks)
     *(.bss.delayed_tasks) *(.bss.overflow_tasks)
 }
 ASSERT(SIZEOF(.bss.task_lists) == 268 && pending_ready == 0x11764 &&
+       delay_bank_a == 0x1173c && delay_bank_b == 0x11750 &&
        delayed_tasks == 0x117a0, "Scheduler list ABI")
 
 /* Physical page pool, after the task stack reservations. */

@@ -2,7 +2,7 @@
 
 from diff_memory import MemoryPair
 from machine import require
-from memory import Stacks
+from memory import PAGE, STACKS, Stacks
 
 TASK_WINDOWS = ((0x4FB8, 12), (0x28E4, 52), (0x11694, 0x1E8),
                 (0x2CC00, 0x3380), (0x28000, 0x3F00))
@@ -43,6 +43,26 @@ def compare(elf, app):
         for machine in pair.both:
             machine.write(NAME, "16s", name)
         pair.call("task_delete", 0x248A, NAME, budget=20000)
+
+    # Each ownership mode controls which allocations the idle task reclaims.
+    # Allocate both resources so we can check that borrowed storage survives.
+    for mode in (0, 1, 2):
+        available, = pair.factory.read(0x4FC0, "I")
+        used, = pair.factory.read(STACKS + 200, "B")
+        base = pair.call("stack_allocate", 0x1E2E54A, 4 * PAGE, result=True)
+        task = pair.call("heap_allocate", 0x1E2E342, 92, result=True)
+        for machine in pair.both:
+            machine.write(task + 64, "I", base)
+            machine.write(task + 88, "B", mode)
+        pair.call("task_release", 0x246A, task)
+        require(pair.factory.read(STACKS + 200, "B") == (used + (mode != 0),),
+                "Stack ownership")
+        require((pair.factory.read(0x4FC0, "I") == (available,)) == (mode != 2),
+                "Control block ownership")
+        if mode:
+            pair.call("stack_release", 0x1E2E636, base)
+        if mode == 2:
+            pair.call("heap_release", 0x1E2E22A, task)
     return pair.results()
 
 
