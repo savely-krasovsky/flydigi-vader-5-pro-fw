@@ -3,10 +3,30 @@
 import unittest
 
 from machine import ELF
-from timers import HANDLER, HIGH, HIGH_TICKS, POOL, SEQUENCE, Timers, timers
+from timers import HANDLER, HIGH, HIGH_TICKS, NORMAL, POOL, SEQUENCE, USER, Timers, timers
 
 
 class TimerTests(unittest.TestCase):
+    def test_timer_lists_and_sleep_vote(self):
+        si = Timers(elf=ELF)
+        self.assertEqual(si.symbols["static_hi_timer_begin"], 0x4F74)
+        self.assertEqual(si.symbols["static_hi_timer_end"], 0x4F74)
+        for head in (HIGH, NORMAL, USER):
+            self.assertEqual(si.read(head, "2I"), (head, head))
+        si.prepare()
+        si.call("timer_user_start")
+        user, = timers(si, USER)
+        self.assertEqual(si.call("timer_high_idle"), 1)
+        poll = si.call("timer_high_poll", HANDLER)
+        self.assertEqual(si.call("timer_high_idle"), 0)
+        si.call("timer_high_cancel", poll)
+        si.call("timer_high_dispatch")
+        self.assertEqual(si.call("timer_high_idle"), 1)
+        self.assertEqual(list(timers(si, USER)), [user])
+        si.call("timer_user_cancel", si.read(user + 28, "H")[0])
+        si.call("timer_high_dispatch")
+        self.assertEqual(list(timers(si, USER)), [])
+
     def test_lifetime(self):
         si = Timers(elf=ELF)
         si.prepare()

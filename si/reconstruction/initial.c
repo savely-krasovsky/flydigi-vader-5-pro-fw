@@ -8,4 +8,10 @@ RuntimeState runtime = {
     .main_version = MAIN_FALLBACK,
     .jiffies = 10,
     .high_ticks = 10,
+    .timers =
+        {
+            .high = {&runtime.timers.high, &runtime.timers.high},
+            .normal = {&runtime.timers.normal, &runtime.timers.normal},
+            .user = {&runtime.timers.user, &runtime.timers.user},
+        },
 };

@@ -12,7 +12,6 @@
 .data.tws_media_queue 0x294c : AT(__ram_load + ADDR(.data.tws_media_queue)) { *(.data.tws_media_queue) }
 .data.idle_timer 0x2954 : AT(__ram_load + ADDR(.data.idle_timer)) { *(.data.idle_timer) }
 .data.runtime 0x2960 : AT(__ram_load + ADDR(.data.runtime)) { *(.data.runtime) }
-.data.timer_queues 0x2970 : AT(__ram_load + ADDR(.data.timer_queues)) { *(.data.timer_queues) }
 .data.activities 0x2988 : AT(__ram_load + ADDR(.data.activities)) { *(.data.activities) }
 .data.sniff_window 0x2990 : AT(__ram_load + ADDR(.data.sniff_window)) { *(.data.sniff_window) }
 .data.board 0x299c : AT(__ram_load + ADDR(.data.board)) { *(.data.board) }
@@ -28,5 +27,6 @@
 .data.last_sync_handle 0x4ec4 : AT(__ram_load + ADDR(.data.last_sync_handle)) { *(.data.last_sync_handle) }
 .data.classic_device 0x4ee0 : AT(__ram_load + ADDR(.data.classic_device)) { *(.data.classic_device) }
 .data.voice_state 0x4f70 : AT(__ram_load + ADDR(.data.voice_state)) { *(.data.voice_state) }
+INCLUDE reconstruction/timers.ld
 .data.applications 0x4f74 : AT(__ram_load + ADDR(.data.applications)) { *(.data.applications) }
 .data.clock_limits 0x6144 : AT(__ram_load + ADDR(.data.clock_limits)) { *(.data.clock_limits) }

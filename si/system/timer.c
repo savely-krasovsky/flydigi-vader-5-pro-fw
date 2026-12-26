@@ -6,15 +6,15 @@
 
 uint8_t timer_high_idle(void)
 {
-    return timer_queues.high.next == &timer_queues.high;
+    return runtime.timers.high.next == &runtime.timers.high;
 }
 
-static Timer *high_timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once)
+Timer *high_timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once)
 {
     return timer_create(argument, callback, ms, once, true);
 }
 
-static uint16_t schedule(ListHead *head, Timer *timer)
+uint16_t timer_enqueue(ListHead *head, Timer *timer)
 {
     if (!timer)
         return 0;
@@ -28,7 +28,7 @@ static uint16_t schedule(ListHead *head, Timer *timer)
 
 uint16_t timer_high_add(void *argument, TimerCallback callback, uint32_t ms, unsigned once)
 {
-    return schedule(&timer_queues.high, high_timer_create(argument, callback, ms, once));
+    return timer_enqueue(&runtime.timers.high, high_timer_create(argument, callback, ms, once));
 }
 
 uint16_t timer_high_once(void *argument, TimerCallback callback, uint32_t ms)
@@ -42,39 +42,9 @@ uint16_t timer_high_poll(TimerCallback callback)
     return timer_high_add(NULL, callback, HIGH_TICK_MS, 0);
 }
 
-/* The board installs an empty periodic callback on the user list.
- * Only the high-priority list vetoes sleep. */
-static void user_tick(void *argument)
-{
-    (void)argument;
-}
-
-void timer_user_start(void)
-{
-    schedule(&timer_queues.user, high_timer_create(NULL, user_tick, HIGH_TICK_MS, 0));
-}
-
-static void cancel(ListHead *head, uint16_t id)
-{
-    interrupt_lock();
-    for (ListHead *link = head->next; link != head; link = link->next) {
-        Timer *timer = (Timer *)link;
-        if (timer->id == id) {
-            timer->cancelled = 1;
-            break;
-        }
-    }
-    interrupt_unlock();
-}
-
 void timer_high_cancel(uint16_t id)
 {
-    cancel(&timer_queues.high, id);
-}
-
-void timer_user_cancel(uint16_t id)
-{
-    cancel(&timer_queues.user, id);
+    timer_mark_cancelled(&runtime.timers.high, id);
 }
 
 static void dispatch(ListHead *head)
@@ -101,10 +71,29 @@ static void dispatch(ListHead *head)
     }
 }
 
+/* Link-time high-priority timers precede the dynamically allocated lists.
+ * This board has no static registrations. */
+typedef struct {
+    TimerCallback callback;
+    void *argument;
+    uint32_t interval, deadline;
+} StaticTimer;
+
+_Static_assert(sizeof(StaticTimer) == 16 && offsetof(StaticTimer, deadline) == 12,
+               "BR23 static timer");
+extern StaticTimer static_hi_timer_begin[], static_hi_timer_end[];
+
 void timer_high_dispatch(void)
 {
+    for (StaticTimer *timer = static_hi_timer_begin; timer < static_hi_timer_end; ++timer) {
+        if ((int32_t)runtime.high_ticks < (int32_t)timer->deadline)
+            continue;
+        if (timer->callback)
+            timer->callback(timer->argument);
+        timer->deadline = runtime.high_ticks + timer->interval / HIGH_TICK_MS;
+    }
     interrupt_lock();
-    dispatch(&timer_queues.high);
-    dispatch(&timer_queues.user);
+    dispatch(&runtime.timers.high);
+    dispatch(&runtime.timers.user);
     interrupt_unlock();
 }

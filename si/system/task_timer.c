@@ -15,9 +15,9 @@ static uint16_t schedule_task_timer(void *argument, TimerCallback callback, uint
     if (!timer)
         return 0;
     interrupt_lock();
-    timer_assign_id(timer, &timer_queues.normal);
+    timer_assign_id(timer, &runtime.timers.normal);
     uint16_t id = timer->id;
-    timer_append(timer, &timer_queues.normal);
+    timer_append(timer, &runtime.timers.normal);
     interrupt_unlock();
     semaphore_post(&controller.timer_ready);
     return id;
@@ -58,7 +58,7 @@ void timer_restart(uint16_t id)
 void timer_set_argument(uint16_t id, void *argument)
 {
     interrupt_lock();
-    ListHead *head = &timer_queues.normal;
+    ListHead *head = &runtime.timers.normal;
     for (ListHead *link = head->next; link != head; link = link->next) {
         Timer *timer = (Timer *)link;
         if (timer->id == id)
@@ -92,7 +92,7 @@ static void post_timer(Timer *timer)
 static uint32_t dispatch_timers(void)
 {
     interrupt_lock();
-    ListHead *head = &timer_queues.normal;
+    ListHead *head = &runtime.timers.normal;
     ListHead *link = head->next;
     while (link != head) {
         Timer *timer = (Timer *)link;
