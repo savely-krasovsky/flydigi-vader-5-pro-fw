@@ -18,6 +18,7 @@ LAYOUT = Path("reconstruction/layout.map")
 # Keep mergeable string sections together. The linker folds the file
 # mode "r" into the suffix of the power client name "edr".
 STRING_POOLS = {
+    ".rodata.no_fields": "*/bluetooth/commands.o(.rodata.str1.1) */sdk/printf.o(.rodata.str1.1)",
     ".rodata.classic_names": "*/bluetooth/classic_sleep.o(.rodata.str1.1) */storage/file.o(.rodata.str1.1)",
 }
 RUNTIME = {
@@ -76,7 +77,11 @@ def ranges(sdk=False):
         # profile. Reject partial overlaps and never count both bodies.
         vendor = list(source_ranges(Path("reconstruction/sdk.map"), True))
         replaced = {(row.start, row.end) for row in vendor}
-        entries = [r for r in entries if (r.start, r.end) not in replaced] + vendor
+        # A mergeable string from the SDK can include a shorter native
+        # suffix. Its terminator is also the empty HCI command format.
+        suffixes = {(row.section, row.end): row.start for row in vendor if row.section in STRING_POOLS}
+        entries = [r for r in entries if (r.start, r.end) not in replaced and
+                   suffixes.get((r.section, r.end), r.end) > r.start] + vendor
     previous = 0
     for entry in sorted(entries, key=lambda item: item.start):
         if entry.start < previous:

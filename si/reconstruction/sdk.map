@@ -3,6 +3,7 @@
 # Start     End         Section                        Expected Input
 0x1e0e63e   0x1e0e71e   .text.__vsprintf_len           exact    *(.text.__vsprintf_len)
 0x1e0e71e   0x1e0e878   .text.__vsprintf               exact    *(.text.__vsprintf)
+0x1e163f4   0x1e163fb   .rodata.no_fields              exact
 0x1e1648a   0x1e16492   .sdk.data.hash_name            exact    *.lto.o(.rodata.str1.1)
 0x1e1c930   0x1e1c948   .sdk.data.ssp                  exact    *(.classic_lmp_const)
 0x1e20b88   0x1e21078   .sdk.data.auth                 exact    *(.classic_lmp_auth_const)
@@ -15,6 +16,11 @@
 0x1e2159c   0x1e215ae   .text.function_E1              exact
 0x1e215ae   0x1e2165c   .text.function_E22             exact
 0x1e2165c   0x1e216c4   .text.function_E21             exact
+0x1e2c7b8   0x1e2c7de   .text.skip_atoi                exact    *(.system.printf.text)
+0x1e2c7de   0x1e2c83a   .text.prints                   open
+0x1e2c83a   0x1e2c8cc   .text.printi                   open
+0x1e2c8cc   0x1e2cab2   .text.vprintf                  open
+0x1e2cab2   0x1e2cab6   .text.perror                   open
 0x1e2cb98   0x1e2cbb8   .text.more_comps               exact    *(.crypto_bigint_code)
 0x1e2cbb8   0x1e2cc06   .text.alloc                    exact
 0x1e2cc06   0x1e2cc32   .text.bi_initialize            exact
