@@ -38,15 +38,18 @@ static void toggle_indicator(void)
 
 static void indicator_tick(void)
 {
+    /* The radio can change link state between the disable, connection
+     * and idle checks. Each check samples the shared flags. */
+    const volatile Controller *pad = &controller;
     ++controller.indicator_ticks;
-    if (controller.flags & INDICATOR_DISABLED)
+    if (pad->flags & INDICATOR_DISABLED)
         return;
     ++controller.indicator_time;
     if (controller.pending_mode == WAKE_MODE || (controller.indicator_mode & 1))
         return;
 
-    if (!(controller.flags & PEER_LINKED)) {
-        if (controller.pending_mode == IDLE_MODE) {
+    if (!(pad->flags & PEER_LINKED)) {
+        if (controller.pending_mode == IDLE_MODE && !(pad->flags & PEER_LINKED)) {
             if (controller.charge_active && controller.charge_level != CHARGE_FULL_LEVEL &&
                 controller.indicator_ticks >= 51) {
                 controller.indicator_ticks = 0;
