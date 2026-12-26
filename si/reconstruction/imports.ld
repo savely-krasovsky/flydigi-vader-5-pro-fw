@@ -17,9 +17,10 @@ controller = 0x7310;
 /* Unrecovered services. The test runner must account for each call. */
 lmp_master_pair = 0x1e2848a;
 lmp_slave_pair = 0x1e27af2;
-lmp_receive_public_key = 0x1e1cfaa;
 
 /* The optional SDK supplies these adapters in the full controller tests. */
+PROVIDE(ssp_public_key = 0x1e2ddf0);
+PROVIDE(ssp_shared_secret = 0x1e2dd4e);
 PROVIDE(classic_authenticate = 0x1e2159c);
 PROVIDE(classic_encryption_key = 0x1e214ea);
 PROVIDE(classic_initialization_key = 0x1e215ae);

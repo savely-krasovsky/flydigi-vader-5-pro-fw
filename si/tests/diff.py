@@ -49,6 +49,7 @@ import diff_lmp_cipher
 import diff_lmp_event
 import diff_lmp_legacy
 import diff_lmp_master
+import diff_lmp_pair
 import diff_lmp_receive
 import diff_lmp_release
 import diff_lmp_role
@@ -229,7 +230,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_lmp_release.compare_timeout,
                     diff_lmp_role.compare, diff_lmp_role.compare_timeout,
                     diff_lmp_event.compare, diff_lmp_event.compare_voice, diff_lmp_event.compare_switch,
-                    diff_lmp_cipher.compare,
+                    diff_lmp_cipher.compare, diff_lmp_pair.compare,
                     diff_lmp_master.compare, diff_lmp_master.compare_switch,
                     diff_lmp_receive.compare, diff_lmp_receive.compare_extended,
                     diff_lmp_receive.compare_vendor, diff_lmp_receive.compare_name,
@@ -280,7 +281,8 @@ def run(elf, application, *, sdk=False, jobs=1):
     if sdk:
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_curve,
                         diff_bluetooth.compare_classic,
-                        diff_lmp_cipher.compare_sdk, diff_lmp_legacy.compare_key,
+                        diff_lmp_cipher.compare_sdk, diff_lmp_pair.compare_key,
+                        diff_lmp_legacy.compare_key,
                         diff_lmp_legacy.compare_pin, diff_lmp_legacy.compare_failure,
                         diff_lmp_slave.compare_key, diff_lmp_slave.compare_pin)
     results = compare_all(comparisons, elf, app, jobs)

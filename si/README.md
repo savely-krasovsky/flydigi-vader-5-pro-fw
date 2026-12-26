@@ -160,8 +160,10 @@ No SDK archive is distributed here.
 
 The [SSP](sdk/ssp.c) and [Classic](sdk/classic.c) adapters expose the library
 interfaces. The Classic role handlers call the latter during legacy
-pairing and authentication. Secure Simple Pairing still needs its role
-handlers, including the encapsulated public key exchange.
+pairing and authentication. Secure Simple Pairing now selects the association
+model and transfers both coordinates in three 16-byte packets. Tests check
+355 capability combinations and the acknowledgements on an open ACL link.
+The full pairing state machines are still in progress.
 The [key agreement adapter](sdk/curve.c) calls the SDK's P-192 implementation.
 The linker retains the controller's parameter section from `lmp.o` separately
 so that unrelated stereo audio policy is left out. Its 24 bytes match. The
