@@ -88,10 +88,11 @@ class LinkTests(unittest.TestCase):
     def test_mode(self):
         si = self.si
         si.write(CONTROLLER + 440, "B", 1)
+        si.write(CONTROLLER + 88, "B", 0x7F)
         si.write(MODE + 2, "B", 0xAC)
         ack = packet(0x20, b"\1")
         self.assertEqual(si.transfer(packet(0x20, b"\x02\x02")), ack)
-        self.assertEqual(si.events, [("disconnect",), ("delay", 1),
+        self.assertEqual(si.events, [("hci", 1, bytes.fromhex("0604037f0013")), ("delay", 1),
                                      ("write", 121, b"S\x13\xac\1", ack), ("reset",)])
         self.assertEqual(si.transfer(packet(0x20, b"\xff\xff")), ack)
         self.assertEqual(si.events, [])

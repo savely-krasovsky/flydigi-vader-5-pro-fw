@@ -301,6 +301,15 @@ bit. Only the last release unlinks it and coalesces the adjacent free blocks.
 The [differential test](tests/diff_buffer.py) compares all pool memory,
 including the headers and bytes left over from previous allocations.
 
+The [host command encoder](bluetooth/hci.c) uses 40 [HCI command
+descriptors](bluetooth/commands.c). Tests compare packets at the transport
+callback for every descriptor. They also cover the create and disconnect
+paths with all 256 mode byte values. Create Connection reverses the six
+address bytes. Mode 15 uses packet types `cc18`, scan repetition 1 and
+clock offset `e433`. Mode 19 uses `3318`. All other modes use `3306`.
+The ARM test sends a pairing request while a connection is pending and
+checks the HCI Disconnect command before the nonvolatile write and reset.
+
 The controller's [packet formatter](bluetooth/format.c) packs little-endian
 integers, connection handles, addresses and byte strings. The SDK build
 replaces both C functions with the vendor's binary packet routines

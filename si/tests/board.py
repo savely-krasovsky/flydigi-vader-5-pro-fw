@@ -12,6 +12,7 @@ CONTROLLER = 0x7310
 INPUT = 0x18000
 BUFFER = 0x18100
 COMPLETE = 0x1DFF000
+HCI_SEND = 0x1DFF010
 PORTS = (0x1E5004, 0x1E5044, 0x1E5084)
 POWER_CONTROL = 0x1E0000
 DISPATCH = 0x1E0436E
@@ -32,7 +33,8 @@ class Board(Stacks):
         if mock_records:
             self.hook(self.symbols.get("records_read", 0x1E29A7E), self.record_read)
             self.hook(self.symbols.get("records_write", 0x1E29B48), self.record_write)
-        self.hook(0x1E01D38, lambda *_: self.event("disconnect"))
+        self.hook(HCI_SEND, self.hci_send)
+        self.write(0xE578, "I", HCI_SEND)
         self.hook(self.symbols.get("task_delay", 0x1908), lambda ticks, *_: self.event("delay", ticks))
         self.queue_events = queue_events
         if not queue_events:
@@ -49,6 +51,10 @@ class Board(Stacks):
 
     def event(self, *fields):
         self.events.append(fields)
+
+    def hci_send(self, kind, address, size, _):
+        require(size <= 256, "HCI packet size")
+        self.event("hci", kind, self.load(address, size))
 
     def post(self, task, event, arg, value):
         name = self.cpu.peek(task, 12).partition(b"\0")[0]
