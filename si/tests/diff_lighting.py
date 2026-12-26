@@ -46,10 +46,22 @@ def compare(elf, app):
         for current in (bank & 255, 0, 17):
             run(SELECT, "animation_select", (bank, mode), current, phase)
         run(LOOP, "animation_loop", (bank,), 0, phase, same=True)
+        run(0x1E042CC, "display_loop", (bank,), 0, phase)
     for length, phase, current, same in itertools.product((0, 30, 319, 320, 321, 65535),
                                                           (0, 1, 2), (0, 1), (False, True)):
         data = defaults[:LENGTH] if same else None
         run(UPLOAD, "patterns_upload", (INPUT, length), current, phase, source=data)
+    # The display wrapper checks the low byte, then forwards the full bank
+    # number. The callee's own range check can hide a missing wrapper guard.
+    factory.hook(SELECT, lambda bank, mode, *_: factory.events.append((bank, mode)))
+    rebuilt.hook(rebuilt.symbols["animation_select"],
+                 lambda bank, mode, *_: rebuilt.events.append((bank, mode)))
+    for bank in (0, 21, 22, 255, 256, 257, 0xffffffff):
+        factory.call(0x1E042CC, bank)
+        rebuilt.call("display_loop", bank)
+        expected = [(bank, 0)] if bank & 255 < BANKS else []
+        require(factory.events == rebuilt.events == expected, "Display bank guard")
+        counts["Display bank guard"] += 1
     return counts, factory.coverage()
 
 

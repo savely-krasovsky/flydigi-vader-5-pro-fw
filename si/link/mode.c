@@ -1,6 +1,5 @@
 #include "link/mode.h"
 #include "link/bluetooth.h"
-#include "driver/board_power.h"
 #include "driver/p33.h"
 #include "reconstruction/ram.h"
 #include "storage/records.h"
@@ -14,7 +13,7 @@ void mode_update(UpdateMode mode)
     (void)mode;
 }
 
-void mode_reset(void)
+void pairing_reset(void)
 {
     p33_reset();
 }
@@ -26,55 +25,43 @@ void mode_pair(void)
         task_delay(1);
     }
     records_save_mode(PENDING_PAIR);
-    p33_reset();
+    pairing_reset();
 }
 
-static void select_wireless(Group group, PendingMode pending)
+void select_wireless(Group group, PendingMode pending)
 {
     controller.wireless_selected = 0;
     if (controller.pending_mode && (!controller.input_power || (controller.link_state & 1)))
         return;
 
-    if (group == GROUP_FLASHPLAY) {
-        controller.mode = MODE_FLASHPLAY;
-        controller.flashplay.pair = 1;
-        controller.flashplay.connect = 1;
-        controller.mode_request = INCOMING_CONNECTION;
-        controller.service_requested = 1;
-        controller.pending_mode = PENDING_PAIR;
-        task_post(bt_main_name, BT_PAIR, 0, NULL);
-        return;
+    switch (group) {
+        case GROUP_SWITCH:
+            controller.mode = MODE_SWITCH;
+            break;
+        case GROUP_BLUETOOTH:
+            controller.mode = MODE_BLUETOOTH;
+            break;
+        case GROUP_FLASHPLAY:
+            controller.mode = MODE_FLASHPLAY;
+            controller.flashplay.pair = 1;
+            controller.flashplay.connect = 1;
+            controller.mode_request = INCOMING_CONNECTION;
+            controller.service_requested = 1;
+            controller.pending_mode = PENDING_PAIR;
+            task_post(bt_main_name, BT_PAIR, 0, NULL);
+            return;
+        default:
+            return;
     }
 
-    controller.mode = group == GROUP_SWITCH ? MODE_SWITCH : MODE_BLUETOOTH;
     controller.wireless_selected = 1;
     if (pending == PENDING_PAIR)
         mode_pair();
-    else {
+    else if (pending == PENDING_CONNECT) {
         controller.mode_flags |= CONNECT_REQUEST;
         controller.mode_request = OUTGOING_CONNECTION;
         controller.service_requested = 1;
         controller.pending_mode = PENDING_CONNECT;
         task_post(bt_main_name, BT_CONNECT, 0, NULL);
-    }
-}
-
-void mode_select(Group group, Action action)
-{
-    switch (group) {
-        case GROUP_SWITCH:
-        case GROUP_BLUETOOTH:
-        case GROUP_FLASHPLAY:
-            if (action == ACTION_CONNECT || action == ACTION_PAIR)
-                select_wireless(group, action == ACTION_CONNECT ? PENDING_CONNECT : PENDING_PAIR);
-            break;
-        case GROUP_SERVICE:
-            if (controller.flags & USB_HOST)
-                board_boot_service();
-            break;
-        case GROUP_WIRED:
-            if (controller.input_power)
-                controller.wired_requested = 1;
-            break;
     }
 }
