@@ -95,6 +95,7 @@ import diff_timers
 import diff_user_config
 import diff_user_task
 import diff_usb
+import diff_endpoint
 import diff_vfs
 import diff_vm
 import diff_wakeup
@@ -131,7 +132,7 @@ def run(elf, application, *, sdk=False):
                     diff_sleep_timer.compare_interrupts, diff_sleep.compare_peripherals,
                     diff_flash.compare, diff_flash.compare_standby, diff_timers.compare,
                     diff_timers.compare_tasks, diff_timers.compare_clock, diff_charge.compare,
-                    diff_wakeup.compare, diff_usb.compare, diff_power_cycle.compare,
+                    diff_wakeup.compare, diff_usb.compare, diff_endpoint.compare, diff_power_cycle.compare,
                     diff_power_cycle.compare_off, diff_power_cycle.compare_shutdown,
                     diff_power_cycle.compare_power_down, diff_board_io.compare,
                     diff_input.compare_gamepad, diff_records.compare, diff_profiles.compare, diff_stick.compare,
