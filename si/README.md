@@ -501,8 +501,9 @@ pairing are still waiting on delays in the startup sequence at this point.
 
 The [frame test](tests/loop_io.py) then clocks four Main requests into
 SPI1 using the live interrupt vectors and task stacks. It follows each
-input through ten service iterations and SPI2 LED transfers, for 320
-frames over the eight boots. After the first gamepad call, different
+input through ten service iterations and SPI2 LED transfers. The eight
+mode and action combinations cover 320 frames. The differential suite runs
+another 40 frames after a cold start without oscillator or RF trims. After the first gamepad call, different
 stack depths can change the number of MMU page transfers. For each
 switch the test checks the frame bounds and the sequence of MMU control
 accesses required by that CPU's saved pointers. It compares the resulting
@@ -511,7 +512,11 @@ task order and the other peripheral events directly.
 This path uses synthetic records. The RF trim lives in VM record 93.
 The oscillator offset belongs to the second fixed slot in `btif`, beside
 the Bluetooth address. The tests check the calibrated flag as well as the
-offset because the default offset is also zero.
+offset because the default offset is also zero. When both records are
+missing, the [measurement model](tests/diff_radio_measure.py) supplies
+I/Q readings and sample DMA on the scheduled task's stack. The test checks
+the trim checksum and the full record appended to the emulated flash
+before comparing host startup and input frames.
 
 On an empty VM, several startup reads leave their destination
 untouched. The factory code then consumes old stack bytes, including for

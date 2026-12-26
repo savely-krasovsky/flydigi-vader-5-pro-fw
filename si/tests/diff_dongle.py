@@ -1,6 +1,7 @@
 """Run SI from board identification through scheduled gamepad frames."""
 
 import itertools
+from binascii import crc_hqx
 import random
 
 from board import BOARD, CONTROLLER
@@ -75,26 +76,37 @@ def boot_model():
     from diff_boot import BTIF
     from diff_radio import CONFIG as RADIO
     from diff_discovery import DiscoveryPort
-    from diff_radio_pll import RadioHardware
+    from diff_radio_measure import MeasurementHardware, TX, RX
+    from diff_radio_pll import RadioHardware, TRIM
     from files import entry
     from kernel import RUNNING
     from machine import IDLE, VECTORS
     from nor import VM_DATA
 
-    class Boot(FrameLoop, AppBoot, RadioHardware, DiscoveryPort):
+    class Boot(MeasurementHardware, FrameLoop, AppBoot, RadioHardware, DiscoveryPort):
+        def stack_top(self):
+            task, = self.read(RUNNING, "I")
+            base, = self.read(task+64, "I")
+            words, = self.read(task+4, "I")
+            require(base <= self.cpu.get_reg("sp") < base+4*words, "Calibration task stack")
+            return base+4*words
+
         def tick(self):
             self.pulse(3)
 
-        def launch(self, mode, action):
+        def launch(self, mode, action, *, calibrated=True):
             from bus import REGISTERS
+            lengths = ((21, 32), (104, 382), (125, 16), (122, 192), (126, 52), (116, 22),
+                       (119, 88), (120, 4), (123, 24), (118, 54), (117, 2))
+            records = {k: bytes((k+i) & 255 for i in range(n)) for k, n in lengths}
             # Record 110 belongs to the second fixed slot in btif. A copy
             # in the VM is ignored by the firmware's storage router.
-            self.store(BTIF+10, entry(110, bytes(6)))
-            lengths = ((21, 32), (104, 382), (125, 16), (122, 192), (126, 52), (116, 22),
-                       (119, 88), (120, 4), (123, 24), (118, 54), (117, 2), (93, 20))
-            records = {k: bytes((k+i) & 255 for i in range(n)) for k, n in lengths}
-            records.update({93: bytes(20), 121: bytes((0x53, mode, 0, action))})
-            self.store(VM_DATA+4, b"".join(entry(k, data) for k, data in records.items()))
+            if calibrated:
+                self.store(BTIF+10, entry(110, bytes(6)))
+                records[93] = bytes(20)
+            records[121] = bytes((0x53, mode, 0, action))
+            payload = b"".join(entry(k, data) for k, data in records.items())
+            self.store(VM_DATA+4, payload)
             self.start()
             c = self.cpu
             c.del_breakpoint(c.pc)
@@ -103,8 +115,9 @@ def boot_model():
                 self.regs.setdefault(address, 0)
             target = self.symbols.get("user_task", 0x1E0A76E)
             c.add_breakpoint(target)
+            budget = 3000000 if calibrated else 9000000
             for tick in range(8):
-                if self.resume(c.pc, 3000000, (target,), allow_idle=True) == target:
+                if self.resume(c.pc, budget, (target,), allow_idle=True) == target:
                     break
                 require(c.status == IDLE, "Expected idle before system tick")
                 self.tick()
@@ -128,7 +141,18 @@ def boot_model():
                 require(self.read(VECTORS+4*line, "I") == (self.symbols.get(name, pc),), name)
             require(self.read(CONTROLLER+372, "I") == (self.symbols.get("bus_select", 0x1E0413A),),
                     "Main selection callback")
-            require(self.read(RADIO+16, "hB") == (0, 1), "Restored oscillator calibration")
+            require(self.read(RADIO+16, "hB") == (0, calibrated), "Oscillator calibration")
+            if calibrated:
+                require(not self.captures and not self.readings, "Unnecessary RF calibration")
+            else:
+                require(self.readings[TX, 0] == 920 and self.readings[RX, 0] == 1876,
+                        "Scheduled radio measurement")
+                require(self.captures == {0: 15, 1: 1}, "Scheduled sample DMA")
+                trim = self.load(TRIM, 20)
+                require(int.from_bytes(trim[:2], "little") == crc_hqx(trim[2:], 0),
+                        "Measured trim checksum")
+                require(self.load(VM_DATA+4+len(payload), 24) == entry(93, trim),
+                        "Measured trim not appended to VM")
             require(self.load(CONTROLLER+5368, 380) == records[104][2:], "Persistent peer history")
             require(self.load(CONTROLLER+626, 6) == records[119][38:44], "Switch peer")
             require(self.read(CONTROLLER+3122, "B") == (1,), "Motion enabled")
@@ -204,11 +228,12 @@ def compare_boot(elf, app):
         check_peripherals(a, b)
 
     counts, coverage = Counter(), set()
-    for mode, action in itertools.product((15, 18, 19, 20), (1, 3)):
+    populated = itertools.product((15, 18, 19, 20), (1, 3), (True,))
+    for mode, action, calibrated in itertools.chain(populated, [(18, 3, False)]):
         a, b = Boot(app=app), Boot(elf=elf)
         load_image(b, elf)
         for cpu in (a, b):
-            cpu.launch(mode, action)
+            cpu.launch(mode, action, calibrated=calibrated)
         check_startup(a, b)
         trace = a.start_host(mode, action)
         require(trace == b.start_host(mode, action), f"Host initialization {mode}/{action}")
@@ -227,6 +252,6 @@ def compare_boot(elf, app):
                 check_startup(a, b)
                 counts["boot input frames"] += 1
         require(a.switches == b.switches and a.switches >= 40, "Context switches after startup")
-        counts["dongle_boot"] += 1
+        counts["dongle_boot" if calibrated else "boot without trims"] += 1
         coverage.update(a.coverage())
     return counts, coverage
