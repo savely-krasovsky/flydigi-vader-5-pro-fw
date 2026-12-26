@@ -151,3 +151,62 @@ def compare_reset(elf, app):
     require(pair.factory.read(SLOTS+28, "I") == (0,), "Radio stop retained the secondary slot")
     pair.call("le_slot_close", 0x1E19FE8, SLOTS, budget=30000)
     return pair.results()
+
+
+def compare_messages(elf, app):
+    from diff_ccm import PORT
+    from diff_le_adv import LOCAL
+    from diff_le_packet import RANDOM
+
+    pair = start(elf, app)
+    for cpu in pair.both:
+        cpu.store(0x7588, LOCAL)
+        cpu.store(INFO+8, bytes(6))
+        cpu.regs[RANDOM] = 0xA5
+        cpu.regs.update({PORT+offset: offset for offset in range(0, 28, 4)})
+    pair.call("le_set_public_address", 0x1E1C524)
+    require(pair.factory.load(INFO+8, 6) == LOCAL, "Board LE address")
+    pair.call("le_wake", 0x1E1BDA0)
+
+    def message(opcode, args=b"", response=None):
+        for cpu in pair.both:
+            cpu.write(PAYLOAD, "I", opcode)
+            cpu.store(PAYLOAD+4, args)
+        pair.call("le_message", 0x1E1C536, PAYLOAD, budget=50000)
+        events = pair.factory.events
+        expected = [(4, response)] if response else []
+        require(events == pair.rebuilt.events == expected, f"LE mailbox {opcode:#x} {events}")
+
+    for code in (1, 5, 7, *range(11, 23), 28, 0x27, 0x82, 0x85):
+        message(0x2000 + code)
+    message(0x2006, pack("<HHBBB6sBB", 32, 160, 0, 0, 0, PEER, 7, 0))
+    message(0x2008, bytes([31])+bytes(range(31)))
+    message(0x2009, bytes([10])+bytes(reversed(range(31))))
+    message(0x200A, pack("<I", 1))
+    require(pair.factory.read(SLOTS, "I") == (RADIOS,), "Mailbox advertising")
+    message(0x200A, pack("<I", 0))
+    require(pair.factory.read(SLOTS, "I") == (0,), "Mailbox advertising stopped")
+    message(0x2017, bytes(range(32)), bytes.fromhex("0e1401172000")+pack("<4I", 12, 16, 20, 24))
+    message(0x2018, response=bytes.fromhex("0e0c01182000")+b"\xa5"*8)
+    handle = 0xF142
+    for opcode in (0x201A, 0x201B):
+        message(opcode, pack("<I", handle)+bytes(16), pack("<BBBHBH", 14, 6, 1, opcode, 2,
+                                                       handle & 0xfff))
+    for cpu in pair.both:
+        cpu.write(PAYLOAD+64, "H", handle)
+    for opcode in (0x0406, 0x2019, 0x2025, 0x2026, 0xF883, 0xF884):
+        args = (PAYLOAD+64, 0) if opcode == 0x2019 else (handle, 0x13)
+        status = 0 if opcode in (0x2025, 0x2026) else 2
+        message(opcode, pack("<II", *args), pack("<BBBBH", 15, 4, status, 1, opcode))
+
+    link = connect(pair)
+    pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1645E, budget=30000)
+    pair.call("le_hold_connection", 0x1E1C90E, 0x50)
+    pair.call("task_wait", 0x2646, PAYLOAD, result=True, budget=10000)
+    require(pair.factory.read(PAYLOAD, "4I") == (0x400006, 0xF884, 0x50, 65535), "Hold message")
+    pair.call("le_message", 0x1E1C536, PAYLOAD+4)
+    require(pair.factory.read(RADIOS+346, "H") == (65535,), "Hold duration")
+    require(pair.factory.events == pair.rebuilt.events == [(4, bytes.fromhex("0f04000184f8"))],
+            "Hold status")
+    pair.call("le_close", 0x1E1B26C, link, budget=30000)
+    return pair.results()

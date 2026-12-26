@@ -3,6 +3,17 @@
 
 #include "bluetooth/le_link.h"
 
+/* HCI LE Set Advertising Parameters has no padding after its last byte. */
+typedef struct {
+    uint8_t minimum[2], maximum[2], mode, address_kind;
+    LeAddress peer;
+    uint8_t channels, filter;
+} AdvParameters;
+
+typedef struct {
+    uint8_t length, bytes[31];
+} AdvData;
+
 typedef struct {
     LeSlot *slot;
     LeAddress local, peer;
