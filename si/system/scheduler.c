@@ -177,7 +177,7 @@ KERNEL_RAM(core) Task *task_find(const char *name)
             ready_mask &= ~(1u << queued->priority);                                               \
     } while (0)
 
-KERNEL_RAM(queue_receive) void scheduler_inherit(Task *owner)
+KERNEL_RAM(core) void scheduler_inherit(Task *owner)
 {
     critical_enter();
     if (owner) {
@@ -223,7 +223,7 @@ KERNEL_RAM(core) bool scheduler_release(Task *owner)
     return true;
 }
 
-static KERNEL_RAM(task_init) void init_lists(void)
+static KERNEL_RAM(core) void init_lists(void)
 {
     for (unsigned i = 0; i < PRIORITIES; i++)
         list_init(&ready_lists[i]);
@@ -236,7 +236,7 @@ static KERNEL_RAM(task_init) void init_lists(void)
     overflow_tasks = &delay_bank_b;
 }
 
-KERNEL_RAM(task_init) void scheduler_add(Task *task)
+KERNEL_RAM(core) void scheduler_add(Task *task)
 {
     critical_enter();
     task_count++;
@@ -262,7 +262,7 @@ KERNEL_RAM(task_init) void scheduler_add(Task *task)
     }
 }
 
-KERNEL_RAM(task_delete) void scheduler_remove(Task *task)
+KERNEL_RAM(core) void scheduler_remove(Task *task)
 {
     critical_enter();
     if (!task)

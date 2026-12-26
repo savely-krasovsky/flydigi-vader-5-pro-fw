@@ -27,14 +27,6 @@ RAM_GROUPS = {
     ".text.p33_transfer": "p33",
     ".text.nor_wait": "nor",
     ".text.list_remove": "os.core",
-    ".text.queue_send": "os.queue_send",
-    ".text.queue_unlock": "os.queue_receive",
-    ".text.mailbox_receive": "os.mailbox_receive",
-    ".text.interrupt_masked": "os.mutex",
-    ".text.list_init": "os.queue_init",
-    ".text.task_create": "os.task_init",
-    ".text.queue_destroy": "os.queue_destroy",
-    ".text.task_release": "os.task_delete",
     ".text.idle_ticks": "os.idle",
 }
 RUNTIME = {

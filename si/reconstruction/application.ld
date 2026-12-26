@@ -12,14 +12,10 @@ SECTIONS
     .kernel : AT(__ram_load + ADDR(.kernel)) {
         *(.text.mmu_map .text.mmu_unmap .text.mmu_trim .text.mmu_move .text.mmu_extend)
         *(.text.context_irq .text.stack_switch .text.stack_base)
-        /* scheduler_switched runs from flash. The radio receive queue
-         * also shares a name prefix with the kernel queue functions. */
-        *.lto.o(.text.scheduler_suspend .text.scheduler_start .text.task_*)
-        *.lto.o(.text.find_in_list .text.queue_count .text.queue_receive_irq)
-        *.lto.o(.text.mutex_*)
-        */system/semaphore.o(.text.*)
-        *.lto.o(.text.mailbox_*)
-        *.lto.o(.text.idle_ticks .text.idle_state .text.idle_run .text.reclaim_tasks)
+        /* The RAM queue, mutex and message paths share the scheduler's
+         * section. Only the remaining RTOS entry points need selection. */
+        *.lto.o(.text.scheduler_suspend .text.scheduler_start .text.task_cancel)
+        *.lto.o(.text.find_in_list .text.mailbox_init .text.idle_state)
         *(.text.idle_advance)
     }
     ASSERT(. <= 0x28de, "Kernel overlaps scheduler data")

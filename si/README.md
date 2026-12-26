@@ -446,6 +446,14 @@ to a task. They cover time slicing, a blocking wait with both timeout and
 post, and priority inheritance. The LED startup delay is still modelled
 separately.
 
+The [kernel](system/context.h) keeps its list, queue, mutex and task
+services in one contiguous RAM section. In the factory layout this covers
+`0x1254` through `0x2647`. Both `mass_wait` and `task_wait` are short
+branches to the same [mailbox reader](system/message.c). The interrupt
+reader wakes blocked senders as soon as space becomes available. A queue
+lock defers the wakeup itself, while a scheduler suspension moves the
+awakened task to the pending list until resume.
+
 The task and interrupt queue senders share the same payload copy. At the
 ROM copy entry the task sender uses 76 bytes of stack, the IRQ sender 36.
 The [queue tests](tests/diff_kernel.py) check both depths. Even nonblocking

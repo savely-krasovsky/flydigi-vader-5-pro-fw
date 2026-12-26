@@ -264,33 +264,41 @@ def compare_queues(elf, app):
             require(pair.factory.read(QUEUE + 69, "B") == (lock + accepted,),
                     "Deferred semaphore wake count")
 
-    # An interrupt may wake a higher-priority receiver while a task has
-    # suspended scheduling. The IRQ only sets the caller's preemption flag.
-    for suspended, notify in itertools.product((False, True), repeat=2):
+    # An unlocked queue can wake a blocked sender or receiver even while
+    # the scheduler is suspended. Only the send IRQ takes a preemption flag.
+    for suspended, duration, operation in itertools.product(
+            (False, True), (3, MAX), ("receive", "send", "send_notify")):
+        receiving = operation == "receive"
+        notify = operation == "send_notify"
         for machine in pair.both:
-            idle, receiver = seed_scheduler(machine)
+            idle, waiting = seed_scheduler(machine)
             machine.write(preempt, "I", 0)
         pair.call("queue_init", 0x2164, 1, 4, STORAGE, QUEUE, 0, result=True)
+        if receiving:
+            pair.call("queue_send", 0x1D78, QUEUE, source, result=True)
         pair.call("scheduler_suspend", 0x11F0)
-        pair.call("scheduler_wait", 0x1A1C, QUEUE + 36, MAX)
+        pair.call("scheduler_wait", 0x1A1C, QUEUE + (16 if receiving else 36), duration)
         pair.call("scheduler_resume", 0x140A, result=True)
         pair.call("task_delay", 0x1908, 0)
         for machine in pair.both:
             switch(machine)
-        require(pair.factory.read(RUNNING, "I") == (idle,), "Receiver did not block")
+        require(pair.factory.read(RUNNING, "I") == (idle,), "Task did not block")
         if suspended:
             pair.call("scheduler_suspend", 0x11F0)
-        pair.call("queue_send_irq", 0x16BC, QUEUE, source, preempt if notify else 0)
+        if receiving:
+            pair.call("queue_receive_irq", 0x1D4A, QUEUE, target)
+        else:
+            pair.call("queue_send_irq", 0x16BC, QUEUE, source, preempt if notify else 0)
+        require(list(members(pair.factory, PENDING_READY)) == ([waiting] if suspended else []),
+                "Deferred IRQ wakeup")
         require(pair.factory.read(preempt, "I") == (int(notify),), "Preemption request")
-        require(list(members(pair.factory, PENDING_READY)) == ([receiver] if suspended else []),
-                "Deferred queue receiver")
         if suspended:
             pair.call("scheduler_resume", 0x140A, result=True)
         else:
             pair.call("task_delay", 0x1908, 0)
         for machine in pair.both:
             switch(machine)
-        require(pair.factory.read(RUNNING, "I") == (receiver,), "Woken receiver")
+        require(pair.factory.read(RUNNING, "I") == (waiting,), "Woken task")
 
     # A locked queue accumulates transfers, one wakeup apiece. The two
     # lock bytes use opposite event lists. An extra transfer has no waiter.

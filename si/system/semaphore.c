@@ -1,14 +1,15 @@
+#include "system/context.h"
 #include "system/semaphore.h"
 #include "system/interrupt.h"
 
-void semaphore_create(Semaphore *sem, unsigned count)
+KERNEL_RAM(core) void semaphore_create(Semaphore *sem, unsigned count)
 {
     Queue *queue = queue_init(UINT8_MAX, 0, NULL, sem, QUEUE_COUNTING);
     if (queue)
         queue->count = count;
 }
 
-WaitResult semaphore_wait(Semaphore *sem, unsigned ticks)
+KERNEL_RAM(core) WaitResult semaphore_wait(Semaphore *sem, unsigned ticks)
 {
     if (interrupt_active())
         return WAIT_IN_INTERRUPT;

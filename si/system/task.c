@@ -5,7 +5,7 @@
 #include "system/stack.h"
 #include "system/task_config.h"
 
-KERNEL_RAM(task_init)
+KERNEL_RAM(core)
 int task_create(TaskEntry entry, const char *name, uint16_t words, unsigned priority, Task **handle)
 {
     uint32_t *stack = stack_allocate(words * sizeof *stack);
@@ -47,7 +47,7 @@ int task_create(TaskEntry entry, const char *name, uint16_t words, unsigned prio
     return 1;
 }
 
-KERNEL_RAM(task_init)
+KERNEL_RAM(core)
 int task_spawn(TaskEntry entry, unsigned priority, unsigned words, int queue_bytes,
                const char *name)
 {
@@ -58,44 +58,4 @@ int task_spawn(TaskEntry entry, unsigned priority, unsigned words, int queue_byt
     if (queue_bytes)
         mailbox_attach(&task, queue_bytes);
     return 0;
-}
-
-KERNEL_RAM(task_delete) void task_release(Task *task)
-{
-    switch (task->allocation) {
-        case TASK_STATIC:
-            break;
-        case TASK_DYNAMIC:
-        default:
-            stack_release(task->stack);
-            /* Fall through to release the dynamically allocated control block. */
-        case TASK_STATIC_STACK:
-            heap_release(task);
-            break;
-    }
-}
-
-KERNEL_RAM(task_delete) void task_delete(const char *name)
-{
-    Task *task = task_find(name);
-    if (!task)
-        return;
-    Queue *queue = mailbox_find(task);
-    /* The registry stores the task address as its key. A task deleting
-     * itself leaves its live stack for the idle task to reclaim. */
-    uintptr_t owner = (uintptr_t)task;
-    scheduler_remove(task);
-    if (queue)
-        mailbox_detach(owner, queue);
-}
-
-const char *task_current_name(void)
-{
-    critical_enter();
-    Task *task = task_current();
-    if (!task)
-        READ_CURRENT(task);
-    const char *name = task_name(task->name);
-    interrupt_unlock();
-    return name;
 }

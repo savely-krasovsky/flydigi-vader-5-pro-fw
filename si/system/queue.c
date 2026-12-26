@@ -1,49 +1,7 @@
 #include "system/queue.h"
 #include "system/semaphore.h"
-#include "system/heap.h"
 #include "system/scheduler_port.h"
 #include <string.h>
-
-KERNEL_RAM(queue_init)
-Queue *queue_init(unsigned capacity, unsigned item_size, uint8_t *storage, Queue *queue,
-                  QueueType type)
-{
-    /* The static queue API checks its reserved storage against the internal
-     * queue type even with assertion reporting disabled. */
-    volatile size_t allocated = QUEUE_CONTROL_BYTES;
-    kernel_assert(allocated == sizeof *queue);
-    queue->is_static = 1;
-    /* A counting semaphore stores no payload. Reserve a null head for
-     * mutexes, which track ownership in place of the end pointer. */
-    if (item_size == 0)
-        queue->head = (uint8_t *)queue;
-    else
-        queue->head = storage;
-    queue->capacity = capacity;
-    queue->item_size = item_size;
-
-    critical_enter();
-    queue->end = queue->head + queue->capacity * queue->item_size;
-    queue->count = 0;
-    queue->write = queue->head;
-    queue->last_read = queue->head + (queue->capacity - 1) * queue->item_size;
-    queue->read_lock = QUEUE_UNLOCKED;
-    queue->write_lock = QUEUE_UNLOCKED;
-    list_init(&queue->senders);
-    list_init(&queue->receivers);
-    interrupt_unlock();
-
-    queue->type = type;
-    return queue;
-}
-
-unsigned queue_count(const Queue *queue)
-{
-    critical_enter();
-    unsigned count = queue->count;
-    interrupt_unlock();
-    return count;
-}
 
 static KERNEL_RAM(core) void dequeue(Queue *queue, void *item)
 {
@@ -53,24 +11,6 @@ static KERNEL_RAM(core) void dequeue(Queue *queue, void *item)
     if (queue->last_read >= queue->end)
         queue->last_read = queue->head;
     memcpy(item, queue->last_read, queue->item_size);
-}
-
-/* The interrupt-side caller already holds the mask. */
-void queue_receive_irq(Queue *queue, void *item)
-{
-    unsigned count = queue->count;
-    if (!count)
-        return;
-    int8_t lock = queue->read_lock;
-    TaskList *senders = &queue->senders;
-    dequeue(queue, item);
-    queue->count = count - 1;
-    if (lock == QUEUE_UNLOCKED) {
-        if (senders->count)
-            scheduler_wake(senders);
-    } else {
-        queue->read_lock = lock + 1;
-    }
 }
 
 KERNEL_RAM(core) void timeout_start(Timeout *timer)
@@ -144,7 +84,7 @@ KERNEL_RAM(core) void scheduler_wait(TaskList *events, uint32_t duration)
         interrupt_unlock();                                                                        \
     } while (0)
 
-KERNEL_RAM(queue_receive) void queue_unlock(Queue *queue)
+KERNEL_RAM(core) void queue_unlock(Queue *queue)
 {
     WAKE_WAITERS(queue, receivers, write_lock);
     WAKE_WAITERS(queue, senders, read_lock);
@@ -158,7 +98,7 @@ static bool queue_full(const Queue *queue)
     return full;
 }
 
-static KERNEL_RAM(queue_send) bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
+static KERNEL_RAM(core) bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
 {
     Timeout timer;
     unsigned timing = 0;
@@ -209,14 +149,14 @@ static KERNEL_RAM(queue_send) bool queue_send_wait(Queue *queue, const void *ite
 }
 
 /* Every sender on this board requests a nonblocking append. */
-KERNEL_RAM(queue_send) bool queue_send(Queue *queue, const void *item)
+KERNEL_RAM(core) bool queue_send(Queue *queue, const void *item)
 {
     return queue_send_wait(queue, item, 0);
 }
 
 /* The task path appends an empty item. The interrupt path can update
  * the count directly because a semaphore has no storage or mutex owner. */
-KERNEL_RAM(queue_send) void semaphore_post(Semaphore *sem)
+KERNEL_RAM(core) void semaphore_post(Semaphore *sem)
 {
     if (!interrupt_active()) {
         queue_send(sem, NULL);
@@ -237,7 +177,7 @@ KERNEL_RAM(queue_send) void semaphore_post(Semaphore *sem)
     PORT_YIELD();
 }
 
-KERNEL_RAM(queue_receive) int queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek)
+KERNEL_RAM(core) int queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek)
 {
     TaskList *receivers = &queue->receivers;
     Timeout timer;
@@ -282,28 +222,48 @@ KERNEL_RAM(queue_receive) int queue_receive(Queue *queue, void *item, uint32_t t
 
         scheduler_suspend();
         QUEUE_LOCK(queue);
-        if (timeout_expired(&timer, &ticks)) {
+        if (!timeout_expired(&timer, &ticks)) {
+            if (queue_empty(queue)) {
+                if (!queue->head)
+                    scheduler_inherit(queue->holder);
+                scheduler_wait(receivers, ticks);
+                queue_unlock(queue);
+                if (!scheduler_resume())
+                    PORT_YIELD();
+            } else {
+                queue_unlock(queue);
+                scheduler_resume();
+            }
+        } else {
             queue_unlock(queue);
             scheduler_resume();
             if (queue_empty(queue))
                 return 0;
-        } else if (queue_empty(queue)) {
-            if (!queue->head)
-                scheduler_inherit(queue->holder);
-            scheduler_wait(receivers, ticks);
-            queue_unlock(queue);
-            if (!scheduler_resume())
-                PORT_YIELD();
-        } else {
-            queue_unlock(queue);
-            scheduler_resume();
         }
     }
 }
 
-KERNEL_RAM(queue_destroy) void queue_destroy(Queue *queue)
+KERNEL_RAM(core) unsigned queue_count(const Queue *queue)
 {
-    queue->type = QUEUE_DATA;
-    if (!queue->is_static)
-        heap_release(queue);
+    critical_enter();
+    unsigned count = queue->count;
+    interrupt_unlock();
+    return count;
+}
+
+/* The interrupt-side caller already holds the mask. */
+KERNEL_RAM(core) void queue_receive_irq(Queue *queue, void *item)
+{
+    unsigned count = queue->count;
+    if (!count)
+        return;
+    int8_t lock = queue->read_lock;
+    dequeue(queue, item);
+    queue->count = count - 1;
+    if (lock == QUEUE_UNLOCKED) {
+        if (queue->senders.count)
+            scheduler_wake(&queue->senders);
+    } else {
+        queue->read_lock = lock + 1;
+    }
 }
