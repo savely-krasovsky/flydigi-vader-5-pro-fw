@@ -23,6 +23,27 @@ typedef struct {
     LmpConnection *owner;
 } EscoConnection;
 
+typedef struct {
+    uint32_t opcode;
+    union {
+        uint32_t option;
+        uint8_t key[16];
+        struct {
+            uint32_t length;
+            uint8_t data[16];
+        } pin;
+        struct {
+            uint32_t capability, oob, authentication;
+        } io;
+        struct {
+            uint32_t maximum, minimum, attempts, timeout;
+        } sniff;
+    };
+} LmpRequest;
+
+_Static_assert(sizeof(LmpRequest) == 24 && offsetof(LmpRequest, pin.data) == 8,
+               "Link control request");
+
 struct LmpConnection {
     uint8_t transaction, error, capability, sniff_timer;
     uint8_t detaching, early_remove, audio_open, rx_full;
@@ -44,7 +65,8 @@ struct LmpConnection {
     struct EncryptionState *cipher;
     struct RoleSwitch *role_switch;
     struct PairingState *pairing;
-    void (*role_handler)(LmpConnection *connection);
+    int (*role_handler)(LmpConnection *connection, ReceivePacket *packet,
+                        const LmpRequest *request);
 };
 
 _Static_assert(sizeof(EscoParameters) == 14 && sizeof(EscoConnection) == 28 &&
@@ -54,7 +76,9 @@ _Static_assert(sizeof(EscoParameters) == 14 && sizeof(EscoConnection) == 28 &&
 _Static_assert(sizeof(LmpConnection) == 144 && offsetof(LmpConnection, stage) == 40 &&
                    offsetof(LmpConnection, role) == 42 && offsetof(LmpConnection, state) == 80 &&
                    offsetof(LmpConnection, handle) == 88 && offsetof(LmpConnection, link) == 116 &&
-                   offsetof(LmpConnection, esco) == 124 && offsetof(LmpConnection, pairing) == 136,
+                   offsetof(LmpConnection, esco) == 124 &&
+                   offsetof(LmpConnection, pairing) == 136 &&
+                   offsetof(LmpConnection, role_handler) == 140,
                "Link manager connection");
 
 enum { DETACH_SENT = 1 << 3 };
@@ -67,6 +91,8 @@ void lmp_connection_command(const uint32_t *arguments);
 void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args);
 void lmp_request(LmpConnection *connection, const char *format, ...);
 void lmp_response(LmpConnection *connection, const char *format, ...);
+void lmp_process(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request);
+void lmp_request_name(LmpConnection *connection);
 void lmp_request_features(LmpConnection *connection);
 void lmp_request_version(LmpConnection *connection);
 void lmp_request_extended_features(LmpConnection *connection);
