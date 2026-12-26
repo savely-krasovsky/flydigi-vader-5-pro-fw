@@ -259,6 +259,14 @@ core stack, and the exact set of physical pages and virtual slots in that
 stack. Pages lent to another task during a context switch can return in
 a different order. Neither stack contents nor saved PCs count as equal.
 
+The [application test](tests/diff_application.py) runs the boot path through
+`app_core` to the first `dongle` transition. The core initializes the
+[ADC](driver/adc.c), loads the [user records](storage/user_config.c),
+starts the charger and registers a system event listener. A separate
+lifecycle test supplies the results of the dongle transition so that it
+can force a failed pause or resume. It checks the active application list,
+message completion, and OTG events posted by the charger handler.
+
 [Clock tests](tests/diff_clock.py) compare voltage and PLL selection, all
 16 flash modes and both timer clients during system clock changes. They
 check register transactions. The emulated timer supplies the completion
