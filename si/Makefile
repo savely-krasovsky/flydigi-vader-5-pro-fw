@@ -23,13 +23,13 @@ OUT ?= out
 BIN := $(dir $(PI32_CLANG))
 CFLAGS := -target pi32v2 -mcpu=r3 -Oz -std=c11 -ffreestanding -fno-common -fdata-sections \
           -Wall -Wextra -Werror -I. -isystem $(BIN)../include
-DIRS := base driver input lighting link reconstruction storage system
+DIRS := base driver input lighting link reconstruction storage system usb
 SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
 HEADERS := $(sort $(wildcard $(addsuffix /*.h,$(DIRS))))
 OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(SOURCES)) $(OUT)/system/switch.o
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
-MODULES := lighting/animation
+MODULES := lighting/animation usb/controller
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 ELF := $(OUT)/component.elf
 .PHONY: all

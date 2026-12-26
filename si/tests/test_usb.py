@@ -1,0 +1,36 @@
+"""Independent expectations for endpoint selection and power restoration."""
+
+import unittest
+
+from machine import ELF
+from usb import CONTROL, DEVICE, INDEX, IO, Usb
+
+
+class UsbTests(unittest.TestCase):
+    def test_access(self):
+        si = Usb(elf=ELF)
+        si.usb[(2, 20)] = 0x57
+        si.usb[(2, 21)] = 0x13
+        self.assertEqual(si.call("usb_rx_count", 2), 0x1357)
+        si.call("usb_stall")
+        self.assertEqual(si.usb[INDEX], 0)
+        self.assertEqual(si.usb[(0, 17)], 0x60)
+        si.regs[CONTROL] = 1
+        self.assertEqual(si.call("usb_rx_count", 2), 0)
+        self.assertEqual(si.usb[INDEX], 0)
+
+    def test_power(self):
+        si = Usb(elf=ELF)
+        si.write(DEVICE, "B", 57)
+        si.call("usb_bus_reset", DEVICE)
+        self.assertEqual(si.read(DEVICE + 20, "B"), (2,))
+        self.assertEqual(si.regs[CONTROL], 0xF00005)
+        self.assertEqual(si.usb[0], 0)
+        si.call("usb_suspend")
+        self.assertEqual(si.regs[IO], 0x944)
+        self.assertFalse(si.regs[CONTROL] & 1)
+        si.call("usb_resume")
+        self.assertEqual(si.regs[IO], 0x44)
+        self.assertTrue(si.regs[CONTROL] & 1)
+        self.assertEqual(si.usb[0], 57)
+        self.assertEqual(si.read(DEVICE + 20, "B"), (3,))
