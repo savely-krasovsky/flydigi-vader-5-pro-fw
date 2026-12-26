@@ -2,16 +2,11 @@
 #define SI_TIMER_LIST_H
 
 #include "base/list.h"
+#include "system/interrupt.h"
+#include "reconstruction/initial.h"
 #include "system/timer.h"
 #include <stdbool.h>
 #include <stddef.h>
-
-typedef struct {
-    ListHead high, normal, user;
-} TimerQueues;
-
-_Static_assert(sizeof(TimerQueues) == 24 && offsetof(TimerQueues, user) == 16, "timer queues");
-extern TimerQueues timer_queues;
 
 typedef struct {
     ListHead link;
@@ -34,7 +29,7 @@ _Static_assert(offsetof(Timer, deadline) == 20 && offsetof(Timer, id) == 28 &&
 
 static inline Timer *task_timer_find(uint16_t id)
 {
-    ListHead *head = &timer_queues.normal;
+    ListHead *head = &runtime.timers.normal;
     for (ListHead *link = head->next; link != head; link = link->next) {
         Timer *timer = (Timer *)link;
         if (timer->id == id)
@@ -46,10 +41,25 @@ static inline Timer *task_timer_find(uint16_t id)
 void timer_cancel_pending(uint16_t id);
 Timer *timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once,
                     bool high_priority);
+Timer *high_timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once);
+uint16_t timer_enqueue(ListHead *head, Timer *timer);
 void timer_assign_id(Timer *timer, ListHead *head);
 bool timer_release_slot(Timer *timer);
 void timer_remove(Timer *timer);
 void timer_append(Timer *timer, ListHead *head);
 void timer_unlink(ListHead *next, ListHead *previous);
+
+static inline void timer_mark_cancelled(ListHead *head, uint16_t id)
+{
+    interrupt_lock();
+    for (ListHead *link = head->next; link != head; link = link->next) {
+        Timer *timer = (Timer *)link;
+        if (timer->id == id) {
+            timer->cancelled = 1;
+            break;
+        }
+    }
+    interrupt_unlock();
+}
 
 #endif

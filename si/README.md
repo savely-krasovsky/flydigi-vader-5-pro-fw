@@ -1375,7 +1375,13 @@ the Switch connect request through both SPI controllers to the real
 `btmainstack` queue and checks the event consumed by the SI reader.
 
 The [high resolution timer](system/timer.c) runs callbacks every two
-milliseconds or a multiple of that interval. The separate [timer task](system/task_timer.c)
+milliseconds or a multiple of that interval. Before walking the dynamic
+queues, it checks the SDK [static timer registry](reconstruction/timers.ld).
+This board has no static entries. The [user timer](system/user_timer.c)
+uses the same clock but leaves the sleep vote unchanged. A cancelled
+high-priority timer still prevents sleep until the next dispatch.
+
+The separate [timer task](system/task_timer.c)
 posts callbacks to their owning task on the 100 Hz time base. Both use
 the same two preallocated records before falling back to the heap. The
 tests follow messages through real queues. With a missing owner queue,

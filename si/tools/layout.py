@@ -203,6 +203,7 @@ def plan(objects, output, sdk=False):
     lines = [f"INCLUDE reconstruction/{interface}.ld", "INCLUDE reconstruction/reset.ld",
              "ENTRY(si_reset)", "EXTERN(spi_ports spi_mux spi_routes)", "SECTIONS", "{",
              "  INCLUDE reconstruction/ram.ld"]
+    lines.append("  INCLUDE reconstruction/timers.ld")
     # The TWS synchronous call registry is empty on this board.
     lines.append("  .tws_calls 0x1e2972c : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }")
     catalog = []

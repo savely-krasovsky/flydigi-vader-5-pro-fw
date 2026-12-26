@@ -31,6 +31,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
                    driver/buttons.o link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
+                   system/timer.o system/user_timer.o system/task_timer.o \
                    system/app_task.o storage/user_config.o system/list.o system/queue.o \
                    system/scheduler.o system/idle.o system/mailbox.o \
                    system/mutex.o system/task.o system/stack_frame.o \
@@ -40,9 +41,9 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/bulk.o)
-# Keep the public voice and buffer controls available to the emulator under LTO.
+# Keep the public voice, timer and buffer controls available to the emulator under LTO.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u receive_limit -u receive_capacity \
-       -u buffer_size -u buffer_capacity -u buffer_shrink \
+       -u timer_user_cancel -u buffer_size -u buffer_capacity -u buffer_shrink \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
@@ -88,7 +89,7 @@ RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
 LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixdfsi \
             __fixunsdfsi __floatsidf __floatunsidf __muldf3 __subdf3
 LDLIBS := $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME)
-LINK_SCRIPTS := $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld) $(OUT)/catalog.ld
+LINK_SCRIPTS := $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld timers.ld) $(OUT)/catalog.ld
 ELF := $(OUT)/component.elf
 .PHONY: all
 all: $(ELF)

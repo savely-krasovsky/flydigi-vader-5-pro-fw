@@ -6,12 +6,6 @@
 #include "system/task_config.h"
 #include "system/tick.h"
 
-TimerQueues timer_queues = {
-    .high = {&timer_queues.high, &timer_queues.high},
-    .normal = {&timer_queues.normal, &timer_queues.normal},
-    .user = {&timer_queues.user, &timer_queues.user},
-};
-
 static Timer timer_pool[2];
 
 static Timer *allocate_timer(void)
