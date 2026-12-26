@@ -5,6 +5,8 @@
 .bss.color_buffer 0x6bdc (NOLOAD) : { *(.bss.color_buffer) }
 .bss.led_dma 0x6c40 (NOLOAD) : { *(.bss.led_dma) }
 .bss.lock_depth 0x11964 (NOLOAD) : { *(.bss.lock_depth) }
+__irq_stack_top = 0x69b0;
+.bss.os_ticks 0x11968 (NOLOAD) : { *(.bss.os_ticks) }
 .bss.rates 0x119a4 (NOLOAD) : { *(.bss.rates) }
 
 /* The scheduler variables start at zero. Reserve their RAM locations
