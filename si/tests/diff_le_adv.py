@@ -2,7 +2,7 @@
 
 import itertools
 
-from diff_le import EXCHANGE, PAYLOAD, RADIOS, SLOTS, slot_pair
+from diff_le import LePort, EXCHANGE, PAYLOAD, RADIOS, SLOTS, slot_pair
 from machine import require
 
 LOCAL = b"local!"
@@ -76,10 +76,10 @@ def compare(elf, app):
     return pair.results()
 
 
-def advertising_pair(elf, app):
+def advertising_pair(elf, app, model=LePort):
     from timers import NAME, READY, TIMER_RAM
 
-    pair = slot_pair(elf, app)
+    pair = slot_pair(elf, app, model)
     pair.windows += (*TIMER_RAM, (READY, 80), (0x11694, 276), (0x4DF8, 180), (0x6EC4, 18),
                      (0xF1D8, 5), (PAYLOAD, 256))
     pair.call("mailbox_init", 0x279C)
