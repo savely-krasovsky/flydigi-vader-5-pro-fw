@@ -101,7 +101,7 @@ int address_start(void)
     return 0;
 }
 
-int address_read(RecordKey key, void *data, unsigned size)
+int address_read(RecordKey key, void *data, uint16_t size)
 {
     AddressRecord record;
     record.key = key;
@@ -145,7 +145,7 @@ static int write_slot(AddressRecord *record, const void *data, unsigned size)
     return result;
 }
 
-int address_write(RecordKey key, const void *data, unsigned size)
+int address_write(RecordKey key, const void *data, uint16_t size)
 {
     AddressRecord record;
     record.key = key;

@@ -22,7 +22,7 @@ static void prepare_write(VmState *vm)
     }
 }
 
-static bool unchanged(RecordKey key, const void *data, unsigned size)
+static bool unchanged(RecordKey key, const void *data, uint16_t size)
 {
     void *previous = malloc(size);
     if (!previous)
@@ -41,7 +41,7 @@ static unsigned free_space(VmState *vm)
     return bank->start + bank->size - vm->next;
 }
 
-static int vm_append(RecordKey key, const void *data, unsigned size, bool dma)
+static int vm_append(RecordKey key, const void *data, uint16_t size, bool dma)
 {
     VmState *vm = &controller.vm;
     if (!vm->open)
@@ -78,12 +78,12 @@ static int vm_append(RecordKey key, const void *data, unsigned size, bool dma)
     return result;
 }
 
-int vm_write(RecordKey key, const void *data, unsigned size)
+int vm_write(RecordKey key, const void *data, uint16_t size)
 {
     return vm_append(key, data, size, false);
 }
 
-int vm_write_dma(RecordKey key, const void *data, unsigned size)
+int vm_write_dma(RecordKey key, const void *data, uint16_t size)
 {
     return vm_append(key, data, size, true);
 }

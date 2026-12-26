@@ -94,6 +94,7 @@ def compare_config(elf, app):
                                     (defaults, preferred, len(preferred)),
                                     (defaults, bad, len(bad)), (defaults, preferred, 2048),
                                     (defaults, entry(700, b"test") + bad, len(bad) + 8),
+                                    (defaults, entry(121, bytes(800)), 804),
                                     (defaults, entry(121, bytes(801)), 805),
                                     (bad, preferred, 0), (entry(121, bytes(800)), preferred, 0),
                                     (entry(121, bytes(801)), preferred, 0)):

@@ -11,6 +11,20 @@ class NorTests(unittest.TestCase):
     def setUp(self):
         self.si = Nor(elf=ELF)
 
+    def test_direct_transfer_whitening(self):
+        # Check the bit taps against the polynomial recurrence for each
+        # possible initial one-bit state and the two constant seeds.
+        body = bytes(range(256)) * 2
+        for seed in (0, 0xFFFF, *(1 << bit for bit in range(16))):
+            state = seed
+            expected = bytearray()
+            for byte in body:
+                expected.append(byte ^ (state & 255))
+                state = ((state << 1) ^ (0x1021 if state & 0x8000 else 0)) & 0xFFFF
+            self.si.store(BUFFER, body)
+            self.si.call("flash_whiten", seed, BUFFER, len(body), budget=20000)
+            self.assertEqual(self.si.load(BUFFER, len(body)), expected)
+
     def test_boundary(self):
         body = bytes(range(256)) + b"abcd"
         self.si.store(BUFFER, body)

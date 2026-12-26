@@ -86,6 +86,22 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(si.call("config_read", 121, BUFFER, 32), 4)
         self.assertEqual(si.load(BUFFER, 4), b"base")
 
+    def test_override_length_limit(self):
+        from files import Files, CONFIG, BTIF, entry
+
+        for length in (800, 801):
+            si = Files(elf=ELF)
+            defaults = entry(121, b"base")
+            si.size[CONFIG] = 4 + len(defaults)
+            si.store(CONFIG + 4, defaults)
+            override = entry(121, bytes(length))
+            si.write(BTIF + 512, "I", len(override))
+            si.store(BTIF + 516, override)
+            self.assertEqual(si.call("config_start", budget=50000), 0)
+            actual = si.call("config_read", 121, BUFFER, 800, budget=50000)
+            self.assertEqual(actual, 800 if length == 800 else 4)
+            self.assertEqual(si.load(BUFFER, actual), bytes(800) if length == 800 else b"base")
+
     def test_indexed_names(self):
         from files import Files, CONFIG, entry
         si = Files(elf=ELF)

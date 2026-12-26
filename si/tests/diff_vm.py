@@ -25,6 +25,20 @@ def compare(elf, app):
             pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
             for key, size in ((0, 3), (21, 0), (21, 32), (121, 2), (121, 16), (128, 1)):
                 pair.call("vm_read", 0x1E0D5C4, key, BUFFER, size, result=True)
+    # A prefix read still checks bytes beyond the requested size. The
+    # key and length share the third header byte even at an odd address.
+    prefix = entry(21, b"x")
+    long_body = bytes(range(256)) + bytes(range(35))
+    for machine in pair.both:
+        machine.prepare(CURRENT, EMPTY, prefix + entry(121, long_body))
+    pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
+    header = VM_DATA + 4 + len(prefix)
+    for machine in pair.both:
+        machine.write(header + 2, "B", (len(long_body) & 15) << 4 | 15)
+    pair.call("vm_read", 0x1E0D5C4, 121, BUFFER, 65535, result=True, budget=50000)
+    for machine in pair.both:
+        machine.store(header + 4 + len(long_body) - 1, b"!")
+    pair.call("vm_read", 0x1E0D5C4, 121, BUFFER, 3, result=True, budget=50000)
     for size, alignment in ((1024, 1), (4096, 1), (8192, 1), (16384, 0), (32768, 1)):
         # Force collection by exceeding the threshold or leaving a bad tail.
         capacity = min(size, 16384)//2

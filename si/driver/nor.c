@@ -26,14 +26,6 @@ void nor_invalidate(uint32_t offset, unsigned length)
     nor_leave(0);
 }
 
-unsigned nor_read(void *data, uint32_t offset, unsigned length)
-{
-    nor_enter();
-    nor_read_data(data, offset, length, false);
-    nor_leave(0);
-    return length;
-}
-
 void nor_read_id(void)
 {
     nor_enter();

@@ -4,7 +4,6 @@
 #include "reconstruction/ram.h"
 #include "driver/crc.h"
 #include "storage/header.h"
-#include "system/interrupt.h"
 #include <string.h>
 
 enum { MAX_PARTITION = 16384, MIN_SECTORS = 8192, COLLECT_PERCENT = 80 };
@@ -173,47 +172,4 @@ int vm_start(void)
     mutex_create(&vm->lock);
     vm->open = 1;
     return 0;
-}
-
-void vm_enter(void)
-{
-    interrupt_lock();
-    controller.vm_busy = 1;
-    interrupt_unlock();
-    mutex_lock(&controller.vm.lock, UINT32_MAX);
-}
-
-void vm_leave(void)
-{
-    interrupt_lock();
-    controller.vm_busy = 0;
-    interrupt_unlock();
-    mutex_unlock(&controller.vm.lock);
-}
-
-int vm_read(RecordKey key, void *data, unsigned size)
-{
-    VmState *vm = &controller.vm;
-    if (!vm->open)
-        return VM_CLOSED;
-    if (key >= VM_KEYS)
-        return VM_BAD_KEY;
-    if (!size)
-        return 0;
-    vm_enter();
-    int result = VM_NO_RECORD;
-    if (vm->offsets[key]) {
-        uint32_t offset = vm->banks[vm->active].start + vm->offsets[key];
-        RecordHeader header;
-        flash_read(&header, offset, sizeof header);
-        offset += sizeof header;
-        if ((uint8_t)crc16(flash_address(offset), header.length) == header.crc) {
-            if (size > header.length)
-                size = header.length;
-            flash_read(data, offset, size);
-            result = size;
-        }
-    }
-    vm_leave();
-    return result;
 }

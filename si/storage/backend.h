@@ -7,10 +7,10 @@
 typedef struct {
     int (*start)(void);
     int (*accept)(RecordKey key);
-    int (*read)(RecordKey key, void *data, unsigned size);
-    int (*write)(RecordKey key, const void *data, unsigned size);
-    int (*write_dma)(RecordKey key, const void *data, unsigned size);
-    int (*read_index)(RecordKey key, void *data, unsigned size, unsigned index);
+    int (*read)(RecordKey key, void *data, uint16_t size);
+    int (*write)(RecordKey key, const void *data, uint16_t size);
+    int (*write_dma)(RecordKey key, const void *data, uint16_t size);
+    int (*read_index)(RecordKey key, void *data, uint16_t size, uint8_t index);
 } RecordBackend;
 
 _Static_assert(sizeof(RecordBackend) == 24 && offsetof(RecordBackend, read_index) == 20,
