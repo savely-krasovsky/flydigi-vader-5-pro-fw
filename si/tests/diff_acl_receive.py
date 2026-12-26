@@ -114,3 +114,52 @@ def compare_queue(elf, app):
     pair.call("lmp_resume_acl", 0x1E1F1A2, FIRST)
     require(pair.factory.read(PENDING, "II") == (PENDING, PENDING), "Pending queue drained")
     return pair.results()
+
+
+def compare_audio(elf, app):
+    from diff_radio_rx import setup
+
+    pair = setup(elf, app)
+    audio = pack("<HH", 310, 0x41) + b"music"
+    control = pack("<HH", 4, 0x42) + b"data"
+    for cpu in pair.both:
+        cpu.write(FIRST+14, "HHH", 0x41, 100, 1)
+    orphan = enqueue(pair, 1, b"orphan")
+    enqueue(pair, 2, audio)
+    enqueue(pair, 1, b"fragment")
+    command = enqueue(pair, 3, b"\x06\x20")
+    enqueue(pair, 1, b"tail")
+    other = enqueue(pair, 2, control)
+    last = enqueue(pair, 1, b"next")
+    held = enqueue(pair, 2, audio, queue=PENDING)
+    keep = enqueue(pair, 2, control, queue=PENDING)
+    for cpu in pair.both:
+        cpu.write(held+14, "B", 1)
+        cpu.write(keep+14, "B", 2)
+    for enabled, state, total in ((0, 0, 0), (1, 8, 0), (1, 0, 315)):
+        for cpu in pair.both:
+            cpu.write(FIRST+6, "B", enabled)
+            cpu.write(FIRST+80, "I", state)
+        size = pair.call("lmp_audio_queued", 0x1E1F840, FIRST, result=True)
+        require(size == total, "Announced and retained audio bytes")
+    pair.call("lmp_discard_audio", 0x1E1F7B6, FIRST)
+    require(pair.factory.read(PENDING, "II") == (keep, keep), "Preserve host packets")
+    for node, following in zip((RECEIVED, orphan, command, other, last),
+                               (orphan, command, other, last, RECEIVED)):
+        require(pair.factory.read(node, "I") == (following,), "Preserve non-audio fragments")
+    pair.call("lmp_audio_queued", 0x1E1F840, FIRST, result=True)
+    for address in (0, FIRST+144):
+        require(not pair.call("lmp_audio_space", 0x1E1F8B8, address, result=True), "Inactive link")
+    available = pair.call("lmp_audio_space", 0x1E1F8B8, FIRST, result=True)
+    require(available > 2048, "Free RX space")
+    for cpu in pair.both:
+        cpu.write(LINKS+276, "I", LINKS+320)
+        cpu.write(LINKS+25, "B", 1)
+    for retry in range(12):
+        size = pair.call("lmp_audio_space", 0x1E1F8B8, FIRST, result=True)
+        require(size == (0 if retry == 9 else available), "Occasional backpressure")
+    for cpu in pair.both:
+        cpu.write(LINKS+25, "B", 0)
+    pair.call("lmp_audio_space", 0x1E1F8B8, FIRST, result=True)
+    require(pair.factory.read(FIRST+7, "B") == (0,), "Refill clears the retry count")
+    return pair.results()

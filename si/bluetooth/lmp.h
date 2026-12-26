@@ -70,7 +70,7 @@ struct LmpConnection {
     uint8_t detaching, early_remove, audio_open, rx_full;
     uint8_t busy, codec;
     uint16_t timer, encryption_timer, audio_channel;
-    uint32_t audio_discard;
+    uint16_t audio_packet_size, audio_discard;
     char *remote_name;
     Semaphore *audio_ready;
     ReceivePacket *fragment;
@@ -97,13 +97,15 @@ _Static_assert(sizeof(EscoConnection) == 28 && offsetof(EscoConnection, paramete
                    offsetof(EscoConnection, owner) == 24,
                "eSCO");
 _Static_assert(
-    sizeof(LmpConnection) == 144 && offsetof(LmpConnection, audio_ready) == 24 &&
-        offsetof(LmpConnection, fragment) == 28 && offsetof(LmpConnection, pending_acl) == 32 &&
-        offsetof(LmpConnection, stage) == 40 && offsetof(LmpConnection, role) == 42 &&
-        offsetof(LmpConnection, encryption_flags) == 79 && offsetof(LmpConnection, state) == 80 &&
-        offsetof(LmpConnection, accuracy_retries) == 84 && offsetof(LmpConnection, handle) == 88 &&
-        offsetof(LmpConnection, link) == 116 && offsetof(LmpConnection, esco) == 124 &&
-        offsetof(LmpConnection, pairing) == 136 && offsetof(LmpConnection, role_handler) == 140,
+    sizeof(LmpConnection) == 144 && offsetof(LmpConnection, audio_packet_size) == 16 &&
+        offsetof(LmpConnection, audio_discard) == 18 &&
+        offsetof(LmpConnection, audio_ready) == 24 && offsetof(LmpConnection, fragment) == 28 &&
+        offsetof(LmpConnection, pending_acl) == 32 && offsetof(LmpConnection, stage) == 40 &&
+        offsetof(LmpConnection, role) == 42 && offsetof(LmpConnection, encryption_flags) == 79 &&
+        offsetof(LmpConnection, state) == 80 && offsetof(LmpConnection, accuracy_retries) == 84 &&
+        offsetof(LmpConnection, handle) == 88 && offsetof(LmpConnection, link) == 116 &&
+        offsetof(LmpConnection, esco) == 124 && offsetof(LmpConnection, pairing) == 136 &&
+        offsetof(LmpConnection, role_handler) == 140,
     "Link manager connection");
 
 enum { DETACH_SENT = 1 << 3 };

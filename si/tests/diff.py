@@ -241,6 +241,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_lmp_voice.compare, diff_lmp_voice.compare_parameters,
                     diff_lmp_slave.compare, diff_lmp_slave.compare_voice,
                     diff_acl_receive.compare, diff_acl_receive.compare_queue,
+                    diff_acl_receive.compare_audio,
                     diff_inquiry.compare, diff_discovery.compare, diff_discovery.compare_reset,
                     diff_discovery.compare_scan, diff_discovery.compare_scan_pause, diff_discovery.compare_page,
                     diff_discovery_rx.compare, diff_discovery_rx.compare_scan,
