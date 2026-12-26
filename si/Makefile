@@ -19,8 +19,10 @@ audit:
 	$(PYTHON) research/audit.py "$(REF)"
 
 .DEFAULT_GOAL := all
-OUT ?= out
 BIN := $(dir $(PI32_CLANG))
+LINK = $(BIN)ld
+include sdk/Makefile.inc
+OUT ?= out
 CFLAGS := -target pi32v2 -mcpu=r3 -Oz -std=c11 -ffreestanding -fno-common -fdata-sections \
           -Wall -Wextra -Werror -I. -isystem $(BIN)../include
 DIRS := base bluetooth driver feedback input lighting link reconstruction storage switch system usb
@@ -35,9 +37,9 @@ ELF := $(OUT)/component.elf
 .PHONY: all
 all: $(ELF)
 
-$(ELF): $(OBJECTS) reconstruction/component.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld
-	$(BIN)ld --dont-complain-call-overflow -T reconstruction/component.ld \
-	    -Map $(OUT)/component.map -o $@ $(OBJECTS)
+$(ELF): $(OBJECTS) $(SDK_INPUTS) reconstruction/component.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld
+	$(LINK) --dont-complain-call-overflow -T reconstruction/component.ld \
+	    -Map $(OUT)/component.map -o $@ $(OBJECTS) $(SDK_INPUTS)
 
 $(OUT)/%.o: %.c Makefile
 	@mkdir -p $(@D)
@@ -54,13 +56,13 @@ CLANG_FORMAT ?= ../work/venv/bin/clang-format
 
 .PHONY: diff format format-check
 format:
-	$(CLANG_FORMAT) -i $(SOURCES) $(HEADERS)
+	$(CLANG_FORMAT) -i $(SOURCES) $(HEADERS) sdk/*.c sdk/*.h
 
 format-check:
-	$(CLANG_FORMAT) --dry-run -Werror $(SOURCES) $(HEADERS)
+	$(CLANG_FORMAT) --dry-run -Werror $(SOURCES) $(HEADERS) sdk/*.c sdk/*.h
 
 diff: $(OUT)/layout.elf
-	$(PYTHON) tests/diff.py $< "$(REF)"
+	$(PYTHON) tests/diff.py $< "$(REF)" $(SDK_MODE)
 
 .PHONY: check check-main
 check: $(ELF) $(OUT)/layout.elf
@@ -75,13 +77,13 @@ check-main: $(ELF)
 layout: $(OUT)/layout.elf
 
 $(OUT)/layout.ld: $(OBJECTS) tools/layout.py reconstruction/layout.map
-	$(PYTHON) tools/layout.py plan $@ $(OBJECTS)
+	$(PYTHON) tools/layout.py plan $(SDK_MODE) $@ $(OBJECTS)
 
-$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld $(OBJECTS)
-	$(BIN)ld --dont-complain-call-overflow -T $< -Map $(OUT)/layout.map -o $@ $(OBJECTS)
+$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld $(OBJECTS) $(SDK_INPUTS)
+	$(LINK) --dont-complain-call-overflow -T $< -Map $(OUT)/layout.map -o $@ $(OBJECTS) $(SDK_INPUTS)
 
 match: $(OUT)/layout.elf
-	$(PYTHON) tools/layout.py check $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)
+	$(PYTHON) tools/layout.py check $(SDK_MODE) $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)
 
 .PHONY: diff-rumble
 diff-rumble: $(OUT)/layout.elf

@@ -1,7 +1,7 @@
 """Compare independent SI implementations and count each executed byte once."""
 
+import argparse
 import json
-import sys
 from pathlib import Path
 
 import diff_bluetooth
@@ -33,11 +33,11 @@ import diff_wakeup
 from machine import reference
 
 
-def run(elf, application):
+def run(elf, application, *, sdk=False):
     app = reference(application)
     visited = set()
     cases = 0
-    for compare in (diff_link.compare, diff_input.compare, diff_bus.compare, diff_bus.compare_drivers,
+    comparisons = (diff_link.compare, diff_input.compare, diff_bus.compare, diff_bus.compare_drivers,
                     diff_lighting.compare, diff_lighting.compare_output,
                     diff_lighting.compare_transfers, diff_kernel.compare,
                     diff_kernel.compare_scheduler, diff_kernel.compare_queues,
@@ -57,7 +57,10 @@ def run(elf, application):
                     diff_device.compare, diff_storage.compare, diff_storage.compare_addresses,
                     diff_storage.compare_config, diff_nor.compare, diff_nor.compare_cache,
                     diff_nor.compare_port, diff_nor.compare_program, diff_vm.compare,
-                    diff_vm.compare_writes, diff_vm.compare_bus, diff_bluetooth.compare):
+                    diff_vm.compare_writes, diff_vm.compare_bus, diff_bluetooth.compare)
+    if sdk:
+        comparisons += (diff_bluetooth.compare_pairing,)
+    for compare in comparisons:
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())
@@ -71,4 +74,8 @@ def run(elf, application):
 
 
 if __name__ == "__main__":
-    run(*sys.argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("elf", type=Path)
+    parser.add_argument("application", type=Path)
+    parser.add_argument("--sdk", action="store_true")
+    run(**vars(parser.parse_args()))

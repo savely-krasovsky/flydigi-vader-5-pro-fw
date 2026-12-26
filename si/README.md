@@ -63,6 +63,35 @@ lists the remaining services, mask ROM and shared memory. No code is
 supplied for the services. [ram.h](reconstruction/ram.h) checks offsets
 in the partial task and board state layouts.
 
+### Include the BR23 pairing library
+
+```sh
+make -C si sdk
+make -C si SDK=1 all check check-main diff match
+```
+
+The optional profile writes to `si/out/sdk`. It fetches one unmodified
+compiler IR archive from the official AC63 0.4.0 release, verifies its
+SHA-256 digest and runs JieLi's LTO linker for the R3 core. For an offline
+build place the matching `crypto_toolbox_Osize.a` in `work/si/lib`. See
+[the pinned input](sdk/Makefile.inc) and the [SDK comparison](research/sdk/).
+No SDK archive is distributed here.
+
+[The adapter](sdk/ssp.c) groups the two peers' inputs for the four BR/EDR
+Secure Simple Pairing operations. The controller state machine that invokes
+these functions is still missing. The adapter lives in the unplaced code.
+The linker places the archive's two complete code sections and two constant
+sections at their application addresses. The matcher counts 1,918 library
+code bytes and 377 library data bytes separately within its totals. These
+bytes came from SDK IR, not recovered C. The same archive occurs in multiple
+releases, so a match does not identify the rest of the SDK.
+
+The tests compare the four adapter calls against the original library ABI
+and check SHA-256 against Python's hashlib, including padding boundaries.
+The SDK profile uses the same RAM and ROM definitions as the default link.
+
+### Main and SI
+
 The [link](link/) accepts all seven requests from
 [Main](../main/display/board_client.c). See [the protocol](../docs/protocol.md#main-and-si)
 for the fields and reset path. The component tests use
