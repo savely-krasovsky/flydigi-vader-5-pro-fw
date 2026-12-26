@@ -65,7 +65,16 @@ typedef struct {
     uint8_t source, type, first, second;
 } ButtonBinding;
 
-enum { STEP_DRAG = 2 };
+enum {
+    STEP_TOUCH = 1,
+    STEP_DRAG,
+    STEP_LEFT,
+    STEP_RIGHT,
+    STEP_LEFT_REVERSE,
+    STEP_RIGHT_REVERSE,
+    STEP_LEFT_EXCLUSIVE,
+    STEP_LEFT_REVERSE_EXCLUSIVE
+};
 
 typedef struct {
     uint8_t type, x, y;
@@ -130,7 +139,10 @@ typedef struct {
         uint8_t step, threshold;
         int8_t curve_y;
     };
-    int16_t dx, dy;
+    union {
+        int16_t dx, held_ticks;
+    };
+    int16_t dy;
     uint16_t ticks;
     uint8_t delay, engaged, triggered;
     int8_t held_x, held_y, held_magnitude;
@@ -163,6 +175,7 @@ _Static_assert(sizeof(MotionTrack) == 36 && offsetof(MotionTrack, dx) == 16 &&
 extern Mapping mapping;
 void mapping_controls(void);
 void mapping_motion(void);
+void mapping_tick(void);
 void mapping_clear(void);
 void mapping_validate(const Mapping *profile);
 void mapping_index(void);

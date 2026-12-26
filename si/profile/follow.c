@@ -2,12 +2,6 @@
 #include "profile/track.h"
 #include "reconstruction/ram.h"
 
-static void advance(MotionTrack *track)
-{
-    if (track->ticks < UINT8_MAX)
-        track->ticks++;
-}
-
 static void position(MotionTrack *track, int x, int y, int scale_x, int scale_y)
 {
     track->x = track->target_x + x * scale_x / 4;
@@ -60,7 +54,7 @@ void track_follow(unsigned index, unsigned axis)
         track->active = state->pulse_ticks >= 7 && state->pulse_ticks <= 12;
         state->pulse_ticks--;
     }
-    advance(track);
+    track_advance(track);
 }
 
 void track_ease(unsigned index, unsigned axis)
@@ -96,7 +90,7 @@ void track_ease(unsigned index, unsigned axis)
     track->dx = x;
     track->dy = y;
     track->active = 1;
-    advance(track);
+    track_advance(track);
 }
 
 static void engage(MotionTrack *track, unsigned axis)
@@ -171,5 +165,5 @@ void track_trigger(unsigned index, unsigned invert, unsigned axis)
     }
     position(track, x, y, sx, sy);
     track->active = 1;
-    advance(track);
+    track_advance(track);
 }
