@@ -6,6 +6,7 @@
 #include "bluetooth/le_queue.h"
 #include "bluetooth/le_timing.h"
 #include "driver/br23.h"
+#include "driver/ccm.h"
 #include "system/fault.h"
 #include <string.h>
 
@@ -182,4 +183,42 @@ INTERRUPT void le_rx_irq(void)
             le_rx_frame(slot, previous[bank], bank);
         le_tx_service(slot);
     }
+}
+
+static void receive_payload(LeRadio *radio, struct LeReceive *packet)
+{
+    enum { MIC_SIZE = 4 };
+    uint8_t result[16] = {0};
+    uint8_t plain[sizeof *packet + LE_RX_CAPACITY] = {0};
+    uint8_t header = (packet->header >> LE_LLID_SHIFT) & 3;
+    uint8_t nonce[13];
+    for (unsigned i = 0; i < 4; ++i)
+        nonce[i] = radio->rx_counter >> (8 * i);
+    nonce[4] = radio->rx_counter_high;
+    if (radio->state == LE_PERIPHERAL)
+        nonce[4] |= 0x80;
+    memcpy(nonce + 5, radio->iv, sizeof radio->iv);
+    if (++radio->rx_counter == UINT32_MAX) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    packet->length -= MIC_SIZE;
+    ccm_transfer(radio->session_key, nonce, &header, 1, plain, packet->length, packet->payload,
+                 result, MIC_SIZE, CCM_RECEIVE);
+    memcpy(packet->payload, plain, packet->length);
+}
+
+void le_rx_deliver(LeRadio *radio, LeDelivery deliver)
+{
+    struct LeReceive *packet = (struct LeReceive *)le_queue_pop(&radio->received);
+    if (!packet)
+        return;
+    if (radio->rx_enabled && packet->length)
+        receive_payload(radio, packet);
+    deliver(radio->context, packet);
+    /* The HCI transport retains the DMA buffer for both ACL fragment types. */
+    unsigned llid = (packet->header >> LE_LLID_SHIFT) & 3;
+    if (llid != 1 && llid != 2)
+        le_dma_release(packet);
 }

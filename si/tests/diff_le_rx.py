@@ -115,3 +115,45 @@ def compare_irq(elf, app):
     require(pair.factory.read(link+52, "B") == (7,), "Established")
     pair.call("le_close", 0x1E1B26C, link, budget=30000)
     return pair.results()
+
+
+def compare_delivery(elf, app):
+    import itertools
+    from diff_kernel import KernelPair
+    from diff_le import DMA, LINK, RadioDma, start_dma
+
+    pair = KernelPair(elf, app, DMA, RadioDma)
+    start_dma(pair)
+    queue, callback = RADIOS+392, 0x1DF4200
+    for cpu in pair.both:
+        cpu.write(queue, "II", queue, queue)
+        cpu.write(RADIOS+472, "I", LINK)
+        cpu.write(RADIOS+419, "B", 7)
+        cpu.write(RADIOS+424, "I", 0x12345678)
+        cpu.store(RADIOS+428, bytes(range(24)))
+
+        def receive(context, packet, *_, device=cpu):
+            length, = device.read(packet+10, "B")
+            device.events.append((context, packet, device.load(packet+25, length)))
+        cpu.hook(callback, receive)
+    pair.call("le_rx_deliver", 0x1E19E34, RADIOS, callback)
+    require(not pair.factory.events, "Delivery on an empty queue")
+    for role, llid, enabled, size in itertools.product((6, 7), range(4), range(2),
+                                                       (0, 1, 27, 251)):
+        length = size + 4 if size and enabled else size
+        packet = pair.call("le_rx_alloc", 0x1E18CAE, length, result=True)
+        data = bytes(range(length))
+        for cpu in pair.both:
+            cpu.write(RADIOS+338, "B", role)
+            cpu.write(RADIOS+416, "B", enabled)
+            cpu.write(packet+8, "HB", llid << 4, length)
+            cpu.store(packet+25, data)
+            cpu.io.clear()
+        pair.call("le_queue_push", 0x1E0E598, queue, packet)
+        pair.call("le_rx_deliver", 0x1E19E34, RADIOS, callback)
+        pair.factory.check_dma(pair.rebuilt)
+        output = bytes(range(255, 255-size, -1)) if enabled else data
+        require(pair.factory.events[-1] == (LINK, packet, output), "RX callback payload")
+        if llid in (1, 2):
+            pair.call("le_dma_release", 0x1E0E596, packet)
+    return pair.results()

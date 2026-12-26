@@ -2,6 +2,7 @@
 
 import random
 
+from diff_ccm import Accelerator, PORT as CCM_PORT
 from diff_kernel import KernelPair
 from machine import IRQ_CONTROL, VECTORS, require
 from memory import POOL_WINDOWS, Stacks
@@ -240,22 +241,30 @@ def compare_tx(elf, app):
     return pair.results()
 
 
+class RadioDma(Accelerator):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.regs.update({52: 0x11223344, 56: 0, 60: 0, 64: 0})
+
+    def mmio(self, address, width, write, value):
+        response = super().mmio(address, width, write, value)
+        if write and address == CCM_PORT and value & 0x50000 and not value & (1 << 30):
+            source, destination, length = (self.regs[k] for k in (36, 40, 44))
+            self.events.append(("dma", source, self.load(source, length)))
+            self.store(destination, bytes(range(255, 255-length, -1)))
+        return response
+
+    def check_dma(self, other):
+        require(self.events == other.events, "CCM input and callbacks")
+        # The destination is a temporary on each implementation's own stack.
+        traces = [[r for r in cpu.io if r[0] != 40] for cpu in (self, other)]
+        require(traces[0] == traces[1], "CCM transfer parameters")
+
+
 def compare_tx_dma(elf, app):
-    from diff_ccm import Accelerator
-
-    class TxDma(Accelerator):
-        def mmio(self, address, width, write, value):
-            response = super().mmio(address, width, write, value)
-            if write and address == 0x1E4300 and value & (1 << 16) and not value & (1 << 30):
-                source, destination, length = (self.regs[k] for k in (36, 40, 44))
-                self.events.append(("dma", source, self.load(source, length)))
-                self.store(destination, bytes(range(255, 255-length, -1)))
-            return response
-
-    pair = KernelPair(elf, app, (*DMA, (PAYLOAD, 272)), TxDma)
+    pair = KernelPair(elf, app, (*DMA, (PAYLOAD, 272)), RadioDma)
     prepare_tx(pair)
     for machine in pair.both:
-        machine.regs.update({52: 0x11223344, 56: 0, 60: 0, 64: 0})
         machine.write(RADIOS+417, "BB", 1, 7)
         machine.write(RADIOS+420, "I", 0x12345678)
         machine.store(RADIOS+428, bytes(range(24)))
@@ -271,10 +280,7 @@ def compare_tx_dma(elf, app):
                 require(packet and pair.factory.read(packet+14, "B") == (length+4,), "LE MIC size")
                 require(pair.factory.load(packet+16+length, 4) == bytes.fromhex("11223344"),
                         "LE result placement")
-                require(pair.factory.events == pair.rebuilt.events, "CCM input buffer")
-                # The destination is a temporary on each implementation's own stack.
-                traces = [[r for r in cpu.io if r[0] != 40] for cpu in pair.both]
-                require(traces[0] == traces[1], "CCM transfer parameters")
+                pair.factory.check_dma(pair.rebuilt)
     return pair.results()
 
 

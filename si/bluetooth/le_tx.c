@@ -5,7 +5,7 @@
 #include "system/interrupt.h"
 #include <string.h>
 
-enum { LE_MASTER = 6, LE_SLAVE = 7, MIC_SIZE = 4, TX_HOLD = 3, BUFFER_FREE = 1 };
+enum { MIC_SIZE = 4, TX_HOLD = 3, BUFFER_FREE = 1 };
 
 LePacket *le_tx_alloc(unsigned size)
 {
@@ -30,7 +30,7 @@ static void protect_packet(LeRadio *radio, LePacket *packet)
     for (unsigned i = 0; i < 4; ++i)
         nonce[i] = radio->tx_counter >> (8 * i);
     nonce[4] = radio->tx_counter_high;
-    if (radio->state == LE_MASTER)
+    if (radio->state == LE_CENTRAL)
         nonce[4] |= 0x80;
     memcpy(nonce + 5, radio->iv, sizeof radio->iv);
     ccm_transfer(radio->session_key, nonce, &header, 1, packet->payload, packet->length, output,
@@ -99,7 +99,7 @@ static unsigned tx_status(const LeFrame *frame)
 void le_tx_service(LeSlot *slot)
 {
     LeRadio *radio = slot->radio;
-    if (radio->state != LE_MASTER && radio->state != LE_SLAVE)
+    if (radio->state != LE_CENTRAL && radio->state != LE_PERIPHERAL)
         return;
     critical_enter();
     /* The radio path adds a second barrier before sampling the shared lock. */
