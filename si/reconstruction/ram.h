@@ -9,6 +9,7 @@
 #include "link/bus.h"
 #include "link/frame.h"
 #include "storage/records.h"
+#include "switch/calibration.h"
 #include "system/semaphore.h"
 #include "usb/device.h"
 
@@ -98,7 +99,8 @@ typedef struct {
     MotionHistory history;
     uint8_t before_serial[68];
     uint8_t serial[SERIAL_SIZE];
-    uint8_t before_config[61];
+    SwitchColors colors;
+    uint8_t before_config[48];
     const ChargerConfig *charger;
     uint8_t charger_online, charger_ready;
     uint32_t input_timer, full_timer;
@@ -112,7 +114,9 @@ typedef struct {
     ModelRecord identity;
     uint8_t before_pairing[174];
     uint8_t flashplay_pair, flashplay_connect;
-    uint8_t before_playback[564];
+    uint8_t before_user_calibration[428];
+    SwitchUser switch_user;
+    uint8_t before_playback[72];
     Playback playback;
     Color rendered[LED_COUNT];
     LedColor leds[LED_COUNT];
@@ -122,7 +126,9 @@ typedef struct {
     Semaphore led_ready;
     uint8_t before_timer_ready[160];
     Semaphore timer_ready;
-    uint8_t before_pattern[2233];
+    uint8_t before_factory_calibration[1000];
+    SwitchFactory switch_factory;
+    uint8_t before_pattern[1041];
     Pattern active_pattern;
 } Controller;
 
@@ -185,6 +191,9 @@ _Static_assert(offsetof(Controller, rc_enabled) == 540 && offsetof(Controller, r
 _Static_assert(offsetof(Controller, motion) == 140 && offsetof(Controller, history) == 578,
                "motion");
 _Static_assert(offsetof(Controller, serial) == 682 && offsetof(Controller, sample) == 944, "Main");
+_Static_assert(offsetof(Controller, colors) == 695 && offsetof(Controller, switch_user) == 1756 &&
+                   offsetof(Controller, switch_factory) == 3444,
+               "Switch flash");
 _Static_assert(offsetof(Controller, animation_tick) == 134 &&
                    offsetof(Controller, bank_pending) == 280,
                "animation");
