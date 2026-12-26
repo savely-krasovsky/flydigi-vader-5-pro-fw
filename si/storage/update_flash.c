@@ -111,9 +111,23 @@ int update_validate(const SdEntry *entry)
 
 #pragma code_seg()
 
+/* The directory passes one complete entry to the SDK chunk loop.
+ * The offset advances in bytes, the per-chunk seed uses a word index. */
+static void transform_chunks(uint16_t seed, uint8_t *data, uint16_t remaining, uint32_t offset,
+                             uint8_t unit)
+{
+    while (remaining) {
+        unsigned chunk = remaining < unit ? remaining : unit;
+        flash_whiten(seed ^ (offset >> 2), data, chunk);
+        data += chunk;
+        offset += chunk;
+        remaining -= chunk;
+    }
+}
+
 void update_transform(uint16_t seed, void *header, uint32_t offset)
 {
-    flash_whiten(seed ^ (offset >> 2), header, sizeof(SdEntry));
+    transform_chunks(seed, header, sizeof(SdEntry), offset, sizeof(SdEntry));
 }
 
 uint32_t update_base(void)

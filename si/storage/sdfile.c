@@ -1,5 +1,4 @@
 #include "storage/sdfile.h"
-#include "reconstruction/literals.h"
 #include "driver/flash.h"
 #include "system/heap.h"
 #include <string.h>
@@ -22,9 +21,15 @@ static int sd_mount(Mount *mount, unsigned options)
     if (res)
         app->next = res;
     app->offset = (uintptr_t)sd_image.app;
-    memcpy(app->name, literals.app_volume, sizeof literals.app_volume);
+    app->name[0] = 'a';
+    app->name[1] = 'p';
+    app->name[2] = 'p';
+    app->name[3] = '\0';
     res->offset = (uintptr_t)sd_image.resources;
-    memcpy(res->name, literals.res_volume, sizeof literals.res_volume);
+    res->name[0] = 'r';
+    res->name[1] = 'e';
+    res->name[2] = 's';
+    res->name[3] = '\0';
     mount->volume_count = 2;
     return 0;
 }
