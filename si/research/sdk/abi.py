@@ -81,6 +81,22 @@ def inventory(repo):
             yield entry.split()[0]
 
 
+def tree_archives(repo, revision):
+    """Find the controllers in a single tree, including SDKs under a subdirectory."""
+    listing = subprocess.check_output(["git", "-C", repo, "ls-tree", "-rz", revision])
+    seen = set()
+    for entry in listing.split(b"\0"):
+        if not entry.endswith(b"/btctrler.a"):
+            continue
+        meta, path = entry.split(b"\t", 1)
+        _, kind, blob = meta.split()
+        if kind == b"blob" and blob not in seen:
+            seen.add(blob)
+            yield path.decode(), blob.decode()
+    if not seen:
+        raise ValueError(f"No controller archive in {revision}")
+
+
 def show(label, values):
     print(label, *("-" if v is None else f"{v[0]}/{v[1]}" for v in values), flush=True)
 
@@ -91,13 +107,18 @@ if __name__ == "__main__":
     parser.add_argument("--tools", type=Path,
                         default=DEFAULT / "toolchain/jieli-linux-toolchains-20260730.1/pi32v2")
     parser.add_argument("--le", action="store_true", help="show radio and link layer metadata")
-    parser.add_argument("--history", action="store_true",
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--history", action="store_true",
                         help="inspect every distinct AC63 controller blob across targets")
+    source.add_argument("--tree", metavar="REVISION", help="inspect a revision of another SDK")
     args = parser.parse_args()
     groups = [("RF_ble", RADIO), ("link_layer", LINK)] if args.le else [("lmp", CLASSIC)]
-    print("Blob" if args.history else "Release",
+    print("Path Blob" if args.tree else "Blob" if args.history else "Release",
           *(f"{s}/{m}" for _, group in groups for s, m in group))
-    if args.history:
+    if args.tree:
+        for path, blob in tree_archives(args.sdk, args.tree):
+            show(f"{path} {blob}", inspect(args.sdk, args.tools, blob, groups, strict=False))
+    elif args.history:
         for blob in inventory(args.sdk):
             show(blob, inspect(args.sdk, args.tools, blob, groups, strict=False))
     else:
