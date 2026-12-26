@@ -33,6 +33,7 @@
 #include "system/semaphore.h"
 #include "usb/bus.h"
 #include "usb/mass.h"
+#include "usb/media.h"
 
 /* The argument shared with the original tasks and interrupt handlers.
  * Gaps reserve their existing addresses. Recovered code never indexes a gap.
@@ -206,7 +207,8 @@ typedef struct {
     SwitchState switch_input;
     uint8_t switch_vibration[2], before_switch_rumble[4];
     RumblePacket switch_rumble;
-    uint8_t before_completions[26];
+    uint8_t before_mass_transfer[6];
+    MassTransfer mass_transfer;
     UsbCompletion usb_tx_done[USB_ENDPOINTS + 1], usb_rx[USB_ENDPOINTS + 1];
     UsbPart usb_parts[USB_INTERFACES];
     Device flash_device;
@@ -328,6 +330,7 @@ _Static_assert(offsetof(Controller, on_input_wake) == 404 &&
                "charger polling");
 _Static_assert(offsetof(Controller, timer_id) == 172, "timer sequence");
 _Static_assert(offsetof(Controller, mass) == 228 && offsetof(Controller, mass_running) == 232 &&
+                   offsetof(Controller, mass_transfer) == 820 &&
                    offsetof(Controller, usb_tx_done) == 840 &&
                    offsetof(Controller, usb_rx) == 860 && offsetof(Controller, usb_parts) == 880 &&
                    offsetof(Controller, mass_lock) == 2044,
