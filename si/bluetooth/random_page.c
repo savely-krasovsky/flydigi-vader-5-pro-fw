@@ -25,23 +25,28 @@ uint8_t radio_search_channel(uint8_t frequency)
     return radio_frequency_index(frequency);
 }
 
-static void search_offset(RadioFrame *frame, unsigned target)
+static void search_offset(RadioFrame *frame, uint8_t channel, unsigned target)
 {
-    if (random_page->channel < 2)
+    if (channel < 2)
         radio_set_offset(frame, 0);
-    else if (random_page->channel == 2)
+    else if (channel == 2)
         radio_set_offset(frame, target - classic_clock());
 }
 
 static void send_address(RadioFrame *frame)
 {
+    (void)frame_clock_offset(frame);
     int delta = (int)(frame->rx_bit & 1023) - 83;
+    uint8_t channel = random_page->channel;
     frame->bit_offset = delta < 0 ? delta + BT_SLOT_US : delta;
     unsigned phase = frame->rx_clock_low & 1;
     radio_frame_select(frame, delta < 0 ? phase : !phase);
-    search_offset(frame, 11);
+    search_offset(frame, channel, 11);
     random_page->found = SEARCH_REPLY;
     discovery_alarm(2);
+    /* The channel belongs to the incoming slot. Both TX banks belong
+     * to the frame selected when the response alarm is armed. */
+    frame = random_page->frame;
     frame->link_control[0] = 0x4003;
     frame->link_control[1] = 0x4003;
     frame->tx_header[0] = 99;
@@ -70,13 +75,14 @@ void random_page_received(RadioFrame *frame, unsigned status)
 static void listen(RadioFrame *frame)
 {
     random_page->found = SEARCH_LISTEN;
+    uint8_t channel = random_page->channel;
     frame->bit_offset = 0x4000;
     radio_frame_select(frame, 2);
-    if (random_page->channel < 2)
+    if (channel < 2)
         BT_CONTROL |= 1u << 19;
-    else if (random_page->channel == 2)
+    else if (channel == 2)
         BT_CONTROL &= ~(1u << 19);
-    search_offset(frame, 13);
+    search_offset(frame, channel, 13);
     BT_TEST_PATTERN &= ~4u;
     BT_CONTROL |= 1u << 26;
     BT_CONTROL |= 1u << 31;
@@ -105,12 +111,13 @@ static void next_probe(RadioFrame *frame)
     discovery_alarm(64);
 }
 
-static void accept_response(RadioFrame *frame)
+static void accept_response(struct RandomPage *request)
 {
+    RadioFrame *frame = request->frame;
+    FhsInfo *remote = &request->remote;
     unsigned bank = frame->tx_toggle & 1;
     radio_frame_suspend(frame);
     discovery_cancel_alarm();
-    FhsInfo *remote = &random_page->remote;
     const uint8_t *packet = random_page->received;
     remote->lt_address = packet[0];
     memcpy(remote->peer.address, packet + 1, sizeof remote->peer.address);
@@ -154,12 +161,12 @@ void random_page_timeout(void)
             next_probe(frame);
             break;
         case SEARCH_REPLY:
-            search_offset(frame, 10);
+            search_offset(frame, random_page->channel, 10);
             random_page->found = SEARCH_LISTEN;
             discovery_alarm(16);
             break;
         case SEARCH_ACCEPT:
-            accept_response(frame);
+            accept_response(random_page);
             break;
     }
     if (random_page && random_page->timeout &&

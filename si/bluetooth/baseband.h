@@ -48,6 +48,12 @@ _Static_assert(sizeof(RadioFrame) == 180 && offsetof(RadioFrame, primary) == 108
                    offsetof(RadioFrame, rx_clock_high) == 54 &&
                    offsetof(RadioFrame, tx_control) == 90,
                "BR/EDR control frame");
+_Static_assert(offsetof(RadioFrame, rx_toggle) == 14 && offsetof(RadioFrame, tx_toggle) == 15 &&
+                   offsetof(RadioFrame, rx_status) == 40 && offsetof(RadioFrame, rx_header) == 44 &&
+                   offsetof(RadioFrame, clock_offset_low) == 48 &&
+                   offsetof(RadioFrame, clock_offset_high) == 50 &&
+                   offsetof(RadioFrame, rx_bit) == 58 && offsetof(RadioFrame, rx_control) == 92,
+               "BR/EDR receive descriptor");
 
 typedef struct {
     ListHead entry;

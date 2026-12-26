@@ -4,10 +4,10 @@ from collections import Counter
 from itertools import product
 
 from diff_classic_clock import CLOCK, STATE
-from diff_classic_sleep import CLEAR, STATUS
+from diff_classic_sleep import CLEAR, CONTROL, STATUS
 from diff_discovery import (ALARM, DATA, DESCRIPTOR, DEVICE, INFO, INQUIRY_SCAN, PAGE, PAGE_SCAN, PEER,
                             REQUEST, RSSI, event, setup)
-from diff_exchange import ALLOCATED, EXCHANGE, FRAMES
+from diff_exchange import ALLOCATED, BASE, EXCHANGE, FRAMES
 from diff_inquiry import INQUIRY
 from diff_lmp_release import connected
 from diff_sniff import FIRST
@@ -189,6 +189,39 @@ def compare_page(elf, app):
     return pair.results()
 
 
+def search_handoff(pair, search, frame):
+    # The clock adjustment belongs to the channel sampled before the
+    # scheduler changes frames. The first alarm can change the TX owner.
+    replacement = pair.call("radio_frame_alloc", 0x1E21888, result=True)
+    require(replacement and replacement != frame, "Spare discovery frame")
+    for cpu in pair.both:
+        cpu.write(search+5, "B", 2)
+
+        def switch(address, width, write, value, cpu=cpu):
+            if address == BASE and not write:
+                cpu.write(search+5, "B", 0)
+            if address == ALARM and write and value == 42:
+                cpu.write(search+116, "I", replacement)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    fire(pair, TIMEOUT, 36)
+    for cpu in pair.both:
+        require(cpu.read(frame+48, "i") == (13-36,) and not cpu.regs[CONTROL] & (1 << 19),
+                "Listening uses the channel sampled before selection")
+        cpu.write(search+5, "B", 2)
+    receive(pair, frame, GOOD, 40)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(frame+48, "i") == (11-40,), "Reply uses the previous channel")
+        require(cpu.read(search+116, "I") == (replacement,), "Search owner changed")
+        require(cpu.read(replacement+32, "4H") == (0x4003, 0x4003, 99, 99), "New TX owner")
+        cpu.write(search+116, "I", frame)
+    pair.call("radio_frame_release", 0x1E21AC0, replacement)
+    receive(pair, frame, 0x8000, 41)
+    fire(pair, TIMEOUT, 42)
+
+
 def compare_search(elf, app):
     pair = setup(elf, app)
     for freq in range(79):
@@ -201,6 +234,7 @@ def compare_search(elf, app):
         fire(pair, TIMEOUT, 2*i+1)
         fire(pair, TIMEOUT, 2*i+2)
         require(pair.factory.read(search+5, "B") == ((i+1) % 3,), "Search frequency cycle")
+    search_handoff(pair, search, frame)
     for i, bit in enumerate((0, 83, 84, 450)):
         receive(pair, frame, GOOD, 50+3*i, bit=bit)
         require(pair.factory.read(search+3, "BB") == (4, 1), "Search reply")
