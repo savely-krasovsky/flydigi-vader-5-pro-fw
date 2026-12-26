@@ -1,0 +1,62 @@
+"""Exercise the TWS channel callbacks without assuming the board enables them."""
+
+from struct import pack
+
+from board import CONTROLLER
+from diff_event import setup, read
+from diff_kernel import KernelPair
+from events import DISPATCHER
+from machine import require
+
+DATA, OUTPUT = 0x18300, 0x18380
+KEYS = CONTROLLER+1216
+SBC, STATE, BANK = 0x6E70, 0x6EB8, 0x72FC
+
+
+def compare_keys(elf, app):
+    pair = setup(elf, app)
+    pair.windows += ((DATA, 192), (CONTROLLER+81, 5), (CONTROLLER+174, 2), (KEYS, 32))
+    pair.call("event_queue_create", 0x1E2A0C2, result=True, budget=30000)
+    queue, = pair.factory.read(DISPATCHER+16, "I")
+    pair.windows += ((queue, 292),)
+    pair.call("tws_keys_event", 0x1E29708, 0, 22)
+    pair.call("tws_keys_sent", 0x1E2966C, 0)
+    pair.call("tws_keys_build", 0x1E29624, 0, OUTPUT, 0, result=True)
+    for cpu in pair.both:
+        cpu.store(KEYS, bytes(range(32)))
+        cpu.write(CONTROLLER+174, "BB", 16, 8)
+        cpu.store(DATA, bytes([1, 2, 40, 3, 50])+bytes(12))
+    for bank, size in ((0, 16), (1, 8)):
+        length = pair.call("tws_keys_exchange", 0x1E296EE, 0, DATA, 17, OUTPUT, result=True)
+        expected = bytes([bank+1])+bytes(range(16*bank, 16*bank+size))
+        require(length == size+1 and pair.factory.load(OUTPUT, length) == expected, "Key frame")
+        pair.call("tws_keys_sent", 0x1E2966C, 0)
+    for action, key in ((2, 40), (3, 50)):
+        read(pair, queue, pack("<B3xIxBB9x", 1, 0x54575300, action, key))
+    read(pair, queue, b"")
+    for cpu in pair.both:
+        cpu.write(DATA, "B", 2)
+    pair.call("tws_keys_exchange", 0x1E296EE, 0, DATA, 9, 0, result=True)
+    read(pair, queue, pack("<B3xIxBB9x", 1, 0x54575300, 2, 40))
+    pair.call("tws_keys_exchange", 0x1E296EE, 0, 0, 0, OUTPUT, result=True)
+    pair.call("tws_keys_event", 0x1E29708, 0, 21)
+    return pair.results()
+
+
+def compare_sbc(elf, app):
+    pair = KernelPair(elf, app, ((DATA, 192), (SBC, 73), (BANK, 1)))
+    pair.call("tws_sbc_sent", 0x1E29366, 0)
+    pair.call("tws_sbc_build", 0x1E29306, 0, OUTPUT, 0, result=True)
+    for seq, length in enumerate((0, 1, 8, 9, 31, 32)):
+        command = (seq+9) & 15
+        flags = 1 | ((seq & 1) << 2) | (command << 3) | (length << 7)
+        for cpu in pair.both:
+            cpu.store(SBC+36*(seq & 1), pack("<I", flags)+bytes(range(32)))
+            cpu.write(DATA, "B3xB", seq & 1, 0x40 | seq)
+        size = pair.call("tws_sbc_exchange", 0x1E293A6, 0, DATA, 5, OUTPUT, result=True)
+        require(size == length+4 and pair.factory.load(OUTPUT, size) ==
+                bytes((command, seq & 1, 0, 0))+bytes(range(length)), "SBC channel format")
+        pair.call("tws_sbc_sent", 0x1E29366, 0)
+        pair.call("tws_sbc_event", 0x1E293BE, 0, seq+33)
+    pair.call("tws_sbc_exchange", 0x1E293A6, 0, 0, 0, 0, result=True)
+    return pair.results()

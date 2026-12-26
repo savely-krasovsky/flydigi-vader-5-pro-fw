@@ -70,7 +70,8 @@ typedef struct {
     uint8_t vd13_level;
     uint8_t rc_warmup;
     volatile uint8_t vm_busy;
-    uint8_t before_handle[4], update_alignment, le_peer_slot, advertising_step;
+    uint8_t tws_power_samples, tws_key_rx, tws_key_tx, tws_key_bank;
+    uint8_t update_alignment, le_peer_slot, advertising_step;
     uint8_t connection_handle;
     uint8_t signal_id, control_state, interrupt_state;
     uint8_t mode;
@@ -97,7 +98,7 @@ typedef struct {
     uint16_t off_samples, keep_samples, input_samples, full_samples;
     uint16_t app_sequence;
     uint16_t timer_id;
-    uint8_t before_channels[2];
+    uint8_t tws_key_length[2];
     Channels channels;
     uint16_t channel_argument, source_channel;
     uint16_t le_handle;
@@ -238,7 +239,7 @@ typedef struct {
     int16_t axis_history[STICK_AXES][STICK_SAMPLES];
     uint8_t radio_idle_active;
     RadioActivity radio_idle;
-    uint8_t before_chords[32];
+    uint8_t tws_keys[2][16];
     Chord chords[CHORD_SOURCES];
     uint8_t flash_ready;
     FlashState flash;
@@ -309,6 +310,10 @@ typedef enum {
     MODE_FLASHPLAY
 } ControllerMode;
 
+_Static_assert(offsetof(Controller, tws_key_rx) == 82 &&
+                   offsetof(Controller, tws_key_length) == 174 &&
+                   offsetof(Controller, tws_keys) == 1216,
+               "TWS key exchange");
 _Static_assert(offsetof(Controller, connection_handle) == 88 &&
                    offsetof(Controller, peer_address) == 626 &&
                    offsetof(Controller, le_address) == 632,
