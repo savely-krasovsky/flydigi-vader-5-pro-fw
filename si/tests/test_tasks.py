@@ -46,3 +46,17 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(si.read(SCHEDULER, "I"), (1,))
         self.assertEqual(si.read(STACKS + 200, "B"), (1,))
         self.assertEqual(self.launch(b"app_core"), old)
+
+    def test_cancel_keeps_fifo_order(self):
+        si = self.si
+        self.launch(b"app_core")
+        args = NAME + 32
+        message = NAME + 64
+        for index, kind in enumerate((0x400004, 0x400007, 0x400004, 0x400008)):
+            si.write(args, "I", index)
+            self.assertEqual(si.call("task_post", NAME, kind, 1, args), 0)
+        self.assertEqual(si.call("task_cancel", NAME, 0x400004), 0)
+        for kind, index in ((0x400007, 1), (0x400008, 3)):
+            self.assertEqual(si.call("task_wait", message), 13)
+            self.assertEqual(si.read(message, "II"), (kind, index))
+        self.assertEqual(si.call("task_cancel", NAME, 0x400004), 23)

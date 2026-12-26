@@ -141,7 +141,10 @@ The [task table](system/task_config.c) gives stack sizes in words and
 queue sizes in bytes. The task tests instantiate all nine configurations
 in a fresh [heap](system/heap.c), compare their stack and mailbox allocations
 and remove them again. They use test entry points to isolate scheduling
-from the nine task bodies.
+from the nine task bodies. Mailbox tests exercise callback arguments,
+results, semaphore notifications and cancellation. The ARM test follows
+the Switch connect request through both SPI controllers to the real
+`btmainstack` queue and checks the event consumed by the SI reader.
 
 ## Published experiments
 

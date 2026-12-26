@@ -1,6 +1,7 @@
 """Memory and observable service calls of the Main/SI link."""
 
-from machine import Machine, require
+from machine import require
+from memory import Stacks
 
 BOARD = 0x2960
 RX = 0x6A0C
@@ -22,8 +23,8 @@ def packet(command, payload=b""):
     return data + bytes([sum(data[2:]) & 255])
 
 
-class Board(Machine):
-    def __init__(self, **kwargs):
+class Board(Stacks):
+    def __init__(self, *, queue_events=False, **kwargs):
         super().__init__(**kwargs)
         self.dispatch = self.symbols.get("command_receive", DISPATCH)
         self.report = self.symbols.get("exchange_report", REPORT)
@@ -31,7 +32,9 @@ class Board(Machine):
         self.hook(0x1E29B48, self.record_write)
         self.hook(0x1E01D38, lambda *_: self.event("disconnect"))
         self.hook(self.symbols.get("task_delay", 0x1908), lambda ticks, *_: self.event("delay", ticks))
-        self.hook(0x259E, self.post)
+        self.queue_events = queue_events
+        if not queue_events:
+            self.hook(self.symbols.get("task_post", 0x259E), self.post)
         self.hook(0x198, lambda *_: self.event("reset"))
         self.hook(0x1127F0, lambda state, *_: self.event("boot", state))
         self.hook(0x58, lambda reg, value, *_: self.event("p33", reg, value))

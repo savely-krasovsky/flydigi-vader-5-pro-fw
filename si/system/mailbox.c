@@ -1,6 +1,8 @@
 #include "system/mailbox.h"
 #include "system/heap.h"
 #include "system/interrupt.h"
+#include "system/scheduler.h"
+#include "system/semaphore.h"
 
 typedef struct MailLink MailLink;
 struct MailLink {
@@ -70,4 +72,33 @@ void mailbox_detach(Queue *queue)
         }
     }
     interrupt_unlock();
+}
+
+MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, const uint32_t *args)
+{
+    Task *task = task_find(name);
+    if (!task)
+        return MESSAGE_NO_TASK;
+    critical_enter();
+    Queue *queue = mailbox_find(task);
+    if (!queue) {
+        interrupt_unlock();
+        return MESSAGE_NO_QUEUE;
+    }
+
+    uint32_t header = (type << 8) | (uint8_t)count;
+    critical_enter();
+    unsigned space = queue->capacity - queue->count;
+    interrupt_unlock();
+    if (space < 1 + count) {
+        interrupt_unlock();
+        return MESSAGE_FULL;
+    }
+    unsigned preempt = 0;
+    queue_send_irq(queue, &header, &preempt);
+    for (unsigned i = 0; i < count; i++)
+        queue_send_irq(queue, &args[i], &preempt);
+    interrupt_unlock();
+    scheduler_yield();
+    return MESSAGE_OK;
 }
