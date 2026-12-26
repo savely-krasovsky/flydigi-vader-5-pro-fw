@@ -1,6 +1,7 @@
 #include "storage/backend.h"
 #include "storage/address.h"
 #include "storage/config.h"
+#include "storage/vm.h"
 
 const RecordBackend stores[STORE_COUNT] = {
     [STORE_ADDRESS] = {address_start, address_accept, address_read, address_write, NULL, NULL},

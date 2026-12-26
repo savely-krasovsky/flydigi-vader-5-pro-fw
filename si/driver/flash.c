@@ -134,3 +134,14 @@ unsigned flash_write(const void *data, uint32_t offset, unsigned size)
     flash_write_at(data, size, offset);
     return size;
 }
+
+static const uint32_t erase_masks[] = {0xffff0000, 0xfffff000, 0xffffff00};
+static const unsigned erase_commands[] = {ERASE_BLOCK, ERASE_SECTOR, ERASE_PAGE};
+
+int flash_erase(EraseUnit unit, uint32_t offset)
+{
+    if (unit < FLASH_BLOCK || unit > FLASH_PAGE)
+        return 0;
+    flash_control(erase_commands[unit - 1], offset & erase_masks[unit - 1]);
+    return 1;
+}

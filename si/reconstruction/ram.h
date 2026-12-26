@@ -12,6 +12,7 @@
 #include "link/bus.h"
 #include "link/frame.h"
 #include "storage/records.h"
+#include "storage/vm.h"
 #include "switch/calibration.h"
 #include "switch/rumble.h"
 #include "system/semaphore.h"
@@ -39,7 +40,9 @@ typedef struct {
     uint8_t input_state;
     FlashPins flash_pins;
     uint8_t vd13_level;
-    uint8_t before_mode[13];
+    uint8_t before_vm;
+    volatile uint8_t vm_busy;
+    uint8_t before_mode[11];
     uint8_t mode;
     uint8_t before_request[4];
     uint8_t mode_request;
@@ -151,12 +154,13 @@ typedef struct {
     SwitchFactory switch_factory;
     uint8_t before_pattern[1041];
     Pattern active_pattern;
+    VmState vm;
 } Controller;
 
 enum { USB_HOST = 1u << 7, PEER_LINKED = 1u << 13, CONNECT_REQUEST = 1u << 16 };
 typedef enum { MODE_SWITCH = 18, MODE_BLUETOOTH, MODE_FLASHPLAY } ControllerMode;
 
-_Static_assert(sizeof(Controller) == 5000 && offsetof(Controller, mode) == 92, "controller");
+_Static_assert(sizeof(Controller) == 5368 && offsetof(Controller, mode) == 92, "controller");
 _Static_assert(offsetof(Controller, lt) == 12 && offsetof(Controller, rt) == 13 &&
                    offsetof(Controller, buttons) == 288 && offsetof(Controller, wake_delay) == 152,
                "gamepad");
@@ -241,6 +245,8 @@ _Static_assert(offsetof(Controller, identity) == 1120, "model cache");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash) == 1288 && offsetof(Controller, flash_lock) == 2204,
                "flash and access lock");
+
+_Static_assert(offsetof(Controller, vm_busy) == 80 && offsetof(Controller, vm) == 5000, "VM");
 
 extern Controller controller;
 extern ModeRecord next_mode;
