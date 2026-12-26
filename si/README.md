@@ -150,10 +150,10 @@ make -C si sdk
 make -C si SDK=1 all check check-main diff match
 ```
 
-The optional profile writes to `si/out/sdk`. It fetches two unmodified
+The optional profile writes to `si/out/sdk`. It fetches three unmodified
 compiler IR archives from the official AC63 0.4.0 release, verifies their
 SHA-256 digests and runs JieLi's LTO linker for the R3 core. For an offline
-build place the matching `crypto_toolbox_Osize.a` and `btctrler.a` in
+build place the matching `crypto_toolbox_Osize.a`, `system.a` and `btctrler.a` in
 `work/si/lib`. See
 [the pinned input](sdk/Makefile.inc) and the [SDK comparison](research/sdk/).
 No SDK archive is distributed here.
@@ -182,10 +182,18 @@ from the receive pool. See `si/out/sdk/layout.map` for library membership.
 [The SDK layout](reconstruction/sdk.map) places entire compiler sections.
 The adapters remain in unplaced code. As in the native modules, each match
 requires a complete named function or section at its original address.
-The SDK subtotal of 4,372 code bytes and 1,665 data bytes comes from vendor
+The SDK subtotal of 4,410 code bytes and 1,672 data bytes comes from vendor
 IR. The same toolbox appears in thirteen releases. This match alone cannot
 identify the SDK version. Two arithmetic helpers differ in size and shift
 later functions in their section. No space is inserted to compensate.
+
+The [diagnostic formatter](tests/diff_printf.py) still counts characters
+with serial output disabled. The HID project's LTO export policy drops unused
+libc entry points from `printf-stdarg.o` in `system.a`. The linker shares the
+terminator of the formatter's `(null)` string with empty HCI command formats.
+The decimal width parser matches exactly. The next function is two bytes
+shorter, shifting the three following functions as a group. All 430 formatting
+calls agree, including the low-word handling of long long arguments.
 
 The tests compare both sets of four adapter calls against the original
 library ABI with synthetic inputs, including the receive pool contents
