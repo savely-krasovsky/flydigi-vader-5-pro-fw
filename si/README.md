@@ -383,6 +383,10 @@ It verifies the VID/PID and UTF-16 product string, deferred address,
 configuration length, report descriptor packets and both control and
 interrupt OUT paths. Bus tests vary the enabled and pending masks
 independently. Reset requests and scheduler delays are recorded by hooks.
+When a callback selects another workspace, the IRQ keeps its original
+device pointer but reads the new setup request and interface table.
+After shutdown a pending completion still carries the device offset
+from the cleared workspace base. EP0 skips the disabled port.
 
 [Port initialization](usb/mode.c) allocates 104 bytes of endpoint state
 and 584 bytes for the control workspace as one heap block. The port tests

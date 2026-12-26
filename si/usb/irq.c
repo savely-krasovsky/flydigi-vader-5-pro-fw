@@ -63,11 +63,10 @@ static void finish_setup(UsbDevice *device)
         usb_control_tx(device);
 }
 
-static void control_irq(UsbWorkspace *usb)
+static void control_irq(UsbDevice *device)
 {
-    UsbDevice *device = &usb->device;
     if (device->flags & USB_APPLY_ADDRESS) {
-        device->state = USB_ADDRESSED;
+        controller.usb->device.state = USB_ADDRESSED;
         usb_set_address(device->address);
         device->flags &= ~USB_APPLY_ADDRESS;
     }
@@ -86,7 +85,7 @@ static void control_irq(UsbWorkspace *usb)
     switch (device->phase) {
         case USB_IDLE:
             if (status & USB_RX_READY) {
-                usb_dispatch_setup(usb);
+                usb_dispatch_setup(device);
                 finish_setup(device);
             }
             break;
@@ -97,7 +96,7 @@ static void control_irq(UsbWorkspace *usb)
             if (!(status & USB_RX_READY))
                 break;
             if (device->receive) {
-                device->phase = device->receive(device, &usb->request);
+                device->phase = device->receive(device, &controller.usb->request);
                 if (device->phase != USB_DATA_OUT)
                     device->receive = NULL;
             } else
@@ -124,8 +123,10 @@ INTERRUPT void usb_irq(void)
     unsigned bus = pending.bus & enabled.bus;
     unsigned tx = pending.tx & enabled.tx;
     unsigned rx = pending.rx & enabled.rx;
-    UsbWorkspace *usb = controller.usb;
-    UsbDevice *device = usb ? &usb->device : NULL;
+    /* Latched completions retain the device offset even when shutdown
+     * has cleared the workspace. EP0 checks the active port separately. */
+    uintptr_t base = (uintptr_t)controller.usb;
+    UsbDevice *device = (UsbDevice *)(base + offsetof(UsbWorkspace, device));
     USB_IO |= ENABLE_IO;
     if (bus & BUS_RESET) {
         usb_bus_reset(device);
@@ -149,7 +150,7 @@ INTERRUPT void usb_irq(void)
         controller.usb_idle = 1;
     }
     if ((tx & 1) && controller.usb)
-        control_irq(usb);
+        control_irq(device);
     complete(device, tx, controller.usb_tx_done);
     complete(device, rx, controller.usb_rx);
 }
