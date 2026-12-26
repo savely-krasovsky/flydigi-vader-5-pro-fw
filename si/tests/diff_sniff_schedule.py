@@ -2,6 +2,7 @@
 
 from itertools import product
 
+from board import CONTROLLER
 from diff_classic_clock import CLOCK, SLOTS, STATE, fire
 from diff_discovery import DATA, event
 from diff_lmp_release import connected
@@ -84,13 +85,27 @@ def compare_cycle(elf, app):
         require(event(pair) == bytes.fromhex("14 06 00 0800 00 0000"), "Active mode event")
         require(pair.factory.read(ACTIVE, "B") == (0,), "Awake")
         sniff = pair.call("sniff_open", 0x1E2741A, FIRST, result=True)
+    for sent in (False, True):
+        accept(pair, FIRST, sniff, 0, 96)
+        for cpu in pair.both:
+            if sent:
+                flags, = cpu.read(link+43, "B")
+                cpu.write(link+43, "B", flags | 4)
+                cpu.write(sniff, "B", 9)
+            else:
+                cpu.write(FIRST+75, "B", 0)
+        tick(pair, sniff, 0x1E26FFE)
+        require(event(pair) == bytes.fromhex("14 06 00 0800 00 0000"), "Exit on window close")
+        require(pair.factory.read(ACTIVE, "B") == (0,), "Sniff owner released")
+        sniff = pair.call("sniff_open", 0x1E2741A, FIRST, result=True)
+        require(not pair.factory.read(link+43, "B")[0] & 4, "New window clears unsniff")
     pair.call("sniff_stopped", 0x1E27354, FIRST)
     pair.call("sniff_stopped", 0x1E27354, FIRST)
     pair.call("sniff_accepted", 0x1E2732A, FIRST)
     return pair.results()
 
 
-def compare_pair(elf, app):
+def pair_cycle(elf, app, reassign):
     pair, _, sniff = setup(elf, app)
     other = open_link(pair, 1, 1)
     for cpu in pair.both:
@@ -102,14 +117,59 @@ def compare_pair(elf, app):
     accept(pair, FIRST, sniff, 0, 100)
     accept(pair, SECOND, second, 1, 110)
     require(pair.factory.read(ACTIVE, "B") == (2,), "Two sleeping links")
+    if not reassign:
+        tick(pair, sniff, 0x1E26FFE)
+        tick(pair, second, 0x1E26FFE)
+        return pair.results()
+
+    # Replace the second link's window while the first deadline is armed.
+    timer, = pair.factory.read(sniff+3, "B")
+    for cpu in pair.both:
+        cpu.store(DATA, cpu.load(second, 32))
+        cpu.write(DATA+28, "I", 50)
+
+        def replace(address, width, write, value, cpu=cpu):
+            if write and address == SLOTS+4+4*timer:
+                cpu.write(SECOND+120, "I", DATA)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(replace)
     tick(pair, sniff, 0x1E26FFE)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(CONTROLLER+416, "I") == (38,), "Idle margin before new second window")
+        cpu.write(SECOND+120, "I", second)
     tick(pair, second, 0x1E26FFE)
     return pair.results()
+
+
+def compare_pair(elf, app):
+    calls, coverage = pair_cycle(elf, app, False)
+    extra, changed = pair_cycle(elf, app, True)
+    return calls + extra, coverage | changed
 
 
 def compare_wrap(elf, app):
     pair, link, sniff = setup(elf, app)
     accept(pair, FIRST, sniff, 0, 100)
+    # An extension belongs to the current listen window. The next timer
+    # uses the updated attempt count even when the extension was cleared.
+    timer, = pair.factory.read(sniff+3, "B")
+    for cpu in pair.both:
+        cpu.regs[CLOCK] = 512
+        cpu.write(sniff, "B", 0x11)
+
+        def update(address, width, write, value, cpu=cpu):
+            if address == CLOCK and not write:
+                cpu.write(sniff, "B", 1)
+                cpu.write(sniff+10, "H", 5)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(update)
+    pair.call("sniff_listen", 0x1E2710A, FIRST)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.regs[SLOTS+4+4*timer] == 512+2*5+4, "Listen deadline with extension")
     for now in (0x7ffed3f, 0x7ffed40, 0x7ffed41, MASK):
         for cpu in pair.both:
             cpu.regs[CLOCK] = now

@@ -36,7 +36,7 @@ static void complete(RadioLink *link, TransmitPacket *packet)
     if (packet->actions & POWER_UPDATED)
         link->power_limits &= ~4u;
     if (packet->actions & UNSNIFF)
-        link->mode_flags |= 4;
+        link->mode_flags |= MODE_UNSNIFF_SENT;
     uint8_t mode = packet->encryption_after;
     if (mode & CHANGE_ENCRYPTION)
         radio_frame_encryption(link->frame, (mode >> 1) & 1, mode & 1);

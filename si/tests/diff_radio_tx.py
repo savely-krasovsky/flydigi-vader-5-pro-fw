@@ -100,6 +100,7 @@ def compare_control(elf, app):
     require(fill(pair, link, frame) == (packet, queued), "Control precedes data")
     require(fill(pair, link, frame, ready=1) == (0, queued), "Control completed first")
     require(pair.factory.read(link+185, "B") == (5,), "Slot count after send")
+    require(pair.factory.read(link+43, "B")[0] & 4, "Unsniff completion signaled to timer")
     require(pair.factory.read(frame+12, "B")[0] & 8, "EDR enabled")
     require(fill(pair, link, frame, 1, 2) == (0, 0), "User completion")
     for _ in range(2):

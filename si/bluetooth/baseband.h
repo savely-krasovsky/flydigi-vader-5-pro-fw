@@ -108,6 +108,7 @@ _Static_assert(
     "BR/EDR transmit queues");
 
 enum { LINK_TWS = 1 << 2 };
+enum { MODE_UNSNIFF_SENT = 1 << 2 };
 
 enum {
     BASEBAND_PAGING = 1,
