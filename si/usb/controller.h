@@ -1,0 +1,35 @@
+#ifndef SI_USB_CONTROLLER_H
+#define SI_USB_CONTROLLER_H
+
+#include <stdint.h>
+
+/* Indirect register addresses. Registers from CSR0 onwards refer to
+ * the endpoint selected by INDEX. */
+enum {
+    USB_FADDR = 0,
+    USB_INTRUSB = 6,
+    USB_INDEX = 14,
+    USB_CSR0 = 17,
+    USB_RXCOUNT_L = 20,
+    USB_RXCOUNT_H = 21
+};
+
+enum {
+    USB_RX_READY = 1,
+    USB_TX_READY = 2,
+    USB_SENT_STALL = 4,
+    USB_DATA_END = 8,
+    USB_SETUP_END = 16,
+    USB_SEND_STALL = 32,
+    USB_CLEAR_RX = 64,
+    USB_CLEAR_SETUP = 128
+};
+
+enum { USB_PHY_ON = 1, USB_RELEASE_RESET = 4, USB_PIN_MODE = (1u << 8) | (1u << 11) };
+
+void usb_write(unsigned reg, unsigned value);
+void usb_select(unsigned endpoint);
+unsigned usb_read(unsigned reg);
+uint16_t usb_rx_count(unsigned endpoint);
+
+#endif

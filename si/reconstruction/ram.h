@@ -10,6 +10,7 @@
 #include "link/frame.h"
 #include "storage/records.h"
 #include "system/semaphore.h"
+#include "usb/device.h"
 
 /* The argument shared with the original tasks and interrupt handlers.
  * Gaps reserve their existing addresses. Recovered code never indexes a gap.
@@ -72,7 +73,8 @@ typedef struct {
     uint32_t saved_divider;
     void (*on_input_wake)(void);
     void (*on_full_wake)(void);
-    uint8_t before_disconnect[28];
+    UsbWorkspace *usb;
+    uint8_t before_disconnect[24];
     uint8_t disconnect_pending;
     uint8_t before_wired[55];
     uint8_t wired_requested;
@@ -145,6 +147,7 @@ _Static_assert(offsetof(Controller, on_input_wake) == 404 &&
                "charger polling");
 _Static_assert(offsetof(Controller, timer_id) == 172, "timer sequence");
 _Static_assert(offsetof(Controller, usb_idle) == 236, "USB idle vote");
+_Static_assert(offsetof(Controller, usb) == 412, "USB control workspace");
 _Static_assert(offsetof(Controller, transfer) == 256 && offsetof(Controller, stage) == 276,
                "SPI gates");
 _Static_assert(offsetof(Controller, report) == 260 && offsetof(Controller, receive) == 264,
