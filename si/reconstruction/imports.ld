@@ -22,7 +22,6 @@ file_close = 0x1e2b54e;
 file_flash_offset = 0x1e2b5d4;
 file_seek = 0x1e2b5e4;
 file_write = 0x1e2b630;
-le_link_control = 0x1e1c02c;
 le_reset = 0x1e1c3aa;
 classic_link_control = 0x1e20106;
 classic_link_policy = 0x1e203d6;

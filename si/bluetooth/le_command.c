@@ -4,6 +4,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/dispatch.h"
+#include "bluetooth/le_link_command.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_event.h"
 #include "bluetooth/transport.h"

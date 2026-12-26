@@ -23,6 +23,8 @@ typedef struct {
     uint8_t step;
 } LeProcedure;
 
+enum { LE_PROCEDURE_SLOTS = 5 };
+
 typedef struct LeLink {
     LeSlot *slot;
     LeAddress local, peer;
@@ -31,7 +33,7 @@ typedef struct LeLink {
     uint8_t state, role, accuracy;
     uint16_t event_count;
     uint8_t last_opcode, encrypted, disconnect, blocking;
-    LeProcedure procedures[5];
+    LeProcedure procedures[LE_PROCEDURE_SLOTS];
     uint8_t read, write;
     uint32_t pending;
     uint16_t handle, instant;
