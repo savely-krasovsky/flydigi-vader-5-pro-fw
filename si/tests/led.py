@@ -1,7 +1,8 @@
-"""SPI2 byte and DMA completion, with an observable RTOS boundary."""
+"""SPI2 byte and DMA completion, using target-side RTOS synchronization."""
 
 from bus import Bus, LED_SPI, PENDING
 from machine import VECTORS, require
+from kernel import seed_scheduler
 
 READY = 0x7B5C
 LED_IRQ = 44
@@ -12,19 +13,12 @@ LED_HANDLER = 0x1E0492A
 class Lights(Bus):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.hook(0x2442, self.wait)
-        self.hook(0x1EF2, self.post_ready)
+        self.tasks = seed_scheduler(self)
         self.waveform = None
-        self.wait_result = 0
 
-    def wait(self, sem, ticks, *_):
-        require(sem == READY, "Wrong LED semaphore")
-        self.event("wait", ticks, self.cpu.peek(LED_DMA, 241))
-        return self.wait_result
-
-    def post_ready(self, sem, *_):
-        require(sem == READY, "Wrong LED semaphore")
-        self.event("ready", self.regs[LED_SPI])
+    @property
+    def tokens(self):
+        return self.read(READY + 56, "I")[0]
 
     def mmio(self, address, width, write, value):
         result = super().mmio(address, width, write, value)

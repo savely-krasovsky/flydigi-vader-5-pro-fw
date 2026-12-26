@@ -54,7 +54,8 @@ def compare(elf, app):
 
 
 def compare_output(elf, app):
-    from led import LED_DMA, Lights
+    from led import LED_DMA, Lights, READY
+    from kernel import SCHEDULER_WINDOWS, seed_scheduler
 
     factory, rebuilt = Lights(app=app), Lights(elf=elf)
     rng = random.Random(0x1E0A59C)
@@ -62,7 +63,7 @@ def compare_output(elf, app):
     windows = ((CONTROLLER - 8, 5016), (LED_DMA - 4, 252), (INPUT - 4, 44))
 
     def compare_state(name):
-        for a, size in windows:
+        for a, size in (*windows, *SCHEDULER_WINDOWS):
             before = factory.cpu.peek(a, size)
             after = rebuilt.cpu.peek(a, size)
             if before != after:
@@ -70,7 +71,7 @@ def compare_output(elf, app):
                 raise AssertionError(f"{name} {counts[name]} at {a+i:#x}: {before[i]} != {after[i]}")
         require(factory.regs == rebuilt.regs, f"{name} peripheral registers")
         require(factory.io == rebuilt.io, f"{name} {counts[name]} I/O")
-        require(factory.events == rebuilt.events, f"{name} semaphore calls")
+        require(factory.events == rebuilt.events, f"{name} system calls")
         require(factory.waveform == rebuilt.waveform, f"{name} waveform")
         counts[name] += 1
 
@@ -84,9 +85,14 @@ def compare_output(elf, app):
         for device, target in ((factory, address), (rebuilt, name)):
             device.io.clear()
             device.waveform = None
-            device.wait_result = result
             for a, data in initial:
                 device.cpu.poke(a, data)
+            task = seed_scheduler(device)[-1]
+            device.call(device.symbols.get("semaphore_create", 0x2424), READY, int(result != 11))
+            if result == 3:
+                device.cpu.set_reg("icfg", 0x208)
+            if result == 11:
+                device.write(task + 89, "B", 1)
             device.write(CONTROLLER + 9, "BB", bank, next_bank)
             device.write(CONTROLLER + 134, "H", tick)
             device.write(CONTROLLER + 280, "B", pending)
@@ -125,6 +131,8 @@ def compare_output(elf, app):
             machine.cpu.poke(CONTROLLER, bytes(5000))
             machine.write(BOARD + 104, "B", 0)
             machine.write(CONTROLLER + 9, "B", 255)
+            seed_scheduler(machine)
+            machine.call(machine.symbols.get("semaphore_create", 0x2424), READY, 1)
             machine.call(machine.symbols.get("animation_loop", LOOP), bank)
         last, interval = factory.read(ACTIVE + 4, "BB")
         for frame in range(last + 1):

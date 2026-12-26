@@ -263,3 +263,41 @@ Task *task_find(const char *name)
     scheduler_resume();
     return task;
 }
+
+static void remove_ready(Task *task)
+{
+    if (!list_remove(&task->state) && !task_lists.ready[task->priority].count)
+        scheduler.ready_mask &= ~(1u << task->priority);
+}
+
+void scheduler_inherit(Task *owner)
+{
+    critical_enter();
+    if (owner && owner->priority < task_current()->priority) {
+        unsigned priority = task_current()->priority;
+        /* An event group may own the sort key while its high bit is set. */
+        if (!(owner->event.link.key & (1u << 31)))
+            owner->event.link.key = PRIORITIES - priority;
+        if (owner->state.list == &task_lists.ready[owner->priority]) {
+            remove_ready(owner);
+            owner->priority = priority;
+            make_ready(owner);
+        } else {
+            owner->priority = priority;
+        }
+    }
+    interrupt_unlock();
+}
+
+bool scheduler_release(Task *owner)
+{
+    if (!owner || --owner->mutexes || owner->priority == owner->base_priority)
+        return false;
+    critical_enter();
+    remove_ready(owner);
+    owner->priority = owner->base_priority;
+    owner->event.link.key = PRIORITIES - owner->priority;
+    make_ready(owner);
+    interrupt_unlock();
+    return true;
+}

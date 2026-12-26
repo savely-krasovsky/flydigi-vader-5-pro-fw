@@ -61,9 +61,10 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(si.cpu.peek(CONTROLLER + 1898, 30), bytes([76, 179, 7]) * 10)
         self.assertEqual(si.cpu.peek(CONTROLLER + 1928, 30), bytes([179, 76, 7]) * 10)
         self.assertTrue(si.regs[LED_SPI] & ENABLE_IRQ)
+        self.assertEqual(si.tokens, 0)
         si.finish_leds()
         self.assertFalse(si.regs[LED_SPI] & ENABLE_IRQ)
-        self.assertEqual(si.events[-1][0], "ready")
+        self.assertEqual(si.tokens, 1)
 
     def test_direct_color_bits(self):
         si = self.si
