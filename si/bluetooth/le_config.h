@@ -56,6 +56,7 @@ _Static_assert(sizeof(LeInfo) == 168 && offsetof(LeInfo, features) == 34 &&
 
 extern LeInfo le_info;
 extern uint8_t le_accept_count;
+void le_set_public_address(void);
 void le_accept_init(void);
 const LeAddress *le_accepted(unsigned kind, const uint8_t address[6]);
 void le_accept_add(const uint8_t *parameters);

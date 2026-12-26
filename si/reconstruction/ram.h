@@ -129,7 +129,8 @@ typedef struct {
     MotionHistory history;
     uint8_t before_peer[12];
     uint8_t peer_address[6];
-    uint8_t before_serial[50];
+    uint8_t le_address[6];
+    uint8_t before_serial[44];
     uint8_t serial[SERIAL_SIZE];
     SwitchColors colors;
     uint8_t before_config[48];
@@ -182,7 +183,8 @@ enum {
 typedef enum { MODE_SWITCH = 18, MODE_BLUETOOTH, MODE_FLASHPLAY } ControllerMode;
 
 _Static_assert(offsetof(Controller, connection_handle) == 88 &&
-                   offsetof(Controller, peer_address) == 626,
+                   offsetof(Controller, peer_address) == 626 &&
+                   offsetof(Controller, le_address) == 632,
                "HCI peer");
 _Static_assert(sizeof(Controller) == 5368 && offsetof(Controller, mode) == 92, "controller");
 _Static_assert(offsetof(Controller, lt) == 12 && offsetof(Controller, rt) == 13 &&

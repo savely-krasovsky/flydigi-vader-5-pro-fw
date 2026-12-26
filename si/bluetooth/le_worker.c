@@ -93,6 +93,11 @@ void le_process(Worker *worker)
     }
 }
 
+void le_wake(void)
+{
+    worker_wake(&le_layer.worker);
+}
+
 void le_start(void)
 {
     enum { MAX_TIME = 2120 };
