@@ -2,6 +2,7 @@
 #define SI_RAM_H
 
 #include "base/wire.h"
+#include "bluetooth/transport.h"
 #include "driver/charger.h"
 #include "driver/flash.h"
 #include "system/mutex.h"
@@ -106,7 +107,8 @@ typedef struct {
     uint8_t wired_requested;
     uint8_t before_pending[3];
     uint32_t pending_mode;
-    uint8_t before_service[8];
+    uint8_t host_ready;
+    HciHost *host;
     uint8_t service_requested;
     uint8_t before_charge[3];
     uint8_t charge_active;
@@ -225,6 +227,8 @@ _Static_assert(offsetof(Controller, model_loaded) == 284 && offsetof(Controller,
 _Static_assert(offsetof(Controller, disconnect_pending) == 440 &&
                    offsetof(Controller, wired_requested) == 496,
                "requests");
+_Static_assert(offsetof(Controller, host_ready) == 504 && offsetof(Controller, host) == 508,
+               "HCI host state");
 _Static_assert(offsetof(Controller, service_requested) == 512 &&
                    offsetof(Controller, flashplay_pair) == 1326,
                "service");
