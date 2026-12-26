@@ -39,7 +39,7 @@
  * Only the prefix through the last field used here is described. */
 typedef struct {
     uint8_t hid_ready_mask, hid_bank, usb_port, before_le_outstanding[2], le_outstanding,
-        before_animation[3];
+        touch_alternate, axis_directions[2];
     uint8_t bank, next_bank;
     uint8_t hat;
     uint8_t lt, rt;

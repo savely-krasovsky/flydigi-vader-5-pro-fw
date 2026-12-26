@@ -2,6 +2,7 @@
 #define SI_MAPPING_H
 
 #include <stdint.h>
+#include <stdbool.h>
 #include <stddef.h>
 
 enum {
@@ -91,7 +92,9 @@ typedef struct {
 
 typedef struct {
     uint32_t buttons;
-    uint8_t before_cooldown[21];
+    int8_t x[AXIS_BINDINGS], y[AXIS_BINDINGS], magnitude[AXIS_BINDINGS];
+    int8_t filtered_x[AXIS_BINDINGS], filtered_y[AXIS_BINDINGS], activity[AXIS_BINDINGS];
+    uint8_t active_ticks[AXIS_BINDINGS];
     uint8_t cooldown[AXIS_BINDINGS], before_priority[11];
     uint8_t priority[TRACK_COUNT], toggle, has_replacement;
     uint32_t bank[4];
@@ -124,7 +127,10 @@ _Static_assert(sizeof(Mapping) == 900 && offsetof(Mapping, axes) == 16 &&
                    offsetof(Mapping, motion) == 43 && offsetof(Mapping, buttons) == 163 &&
                    offsetof(Mapping, steps) == 403,
                "mapped profile");
-_Static_assert(sizeof(MappingState) == 148 && offsetof(MappingState, cooldown) == 25 &&
+_Static_assert(sizeof(MappingState) == 148 && offsetof(MappingState, x) == 4 &&
+                   offsetof(MappingState, filtered_x) == 13 &&
+                   offsetof(MappingState, activity) == 19 &&
+                   offsetof(MappingState, cooldown) == 25 &&
                    offsetof(MappingState, priority) == 39 && offsetof(MappingState, bank) == 48 &&
                    offsetof(MappingState, motion_lock) == 70 &&
                    offsetof(MappingState, modifier) == 76 &&
@@ -141,5 +147,7 @@ void mapping_clear(void);
 void mapping_validate(const Mapping *profile);
 void mapping_index(void);
 void mapping_press(int source);
+bool mapping_bank(uint8_t source);
+bool mapping_active(int source);
 
 #endif
