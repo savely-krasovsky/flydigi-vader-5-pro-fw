@@ -28,6 +28,27 @@ def export(sdk, tree, commit, modern):
             raise RuntimeError(f"Missing SDK revision {commit}")
 
 
+def enable_assertions(tree, modern):
+    """Keep failed assertions in the IRQ lock, independently of debug output."""
+    rules = tree / ("apps/hid/board/br23/Makefile" if modern else "tools/platform/Makefile.br23")
+    data = rules.read_bytes()
+    release = b"-DCONFIG_RELEASE_ENABLE"
+    if data.count(release) != 1:
+        raise ValueError("Unexpected release configuration")
+    rules.write_bytes(data.replace(release, b""))
+
+    # In this example disabling log output also changes the assertion
+    # handler to a reset. The board instead leaves interrupts masked.
+    setup = tree / "cpu/br23/setup.c"
+    code = setup.read_bytes()
+    start = code.index(b"void cpu_assert_debug(")
+    end = code.index(b"\n}", start)
+    if b"local_irq_disable" not in code[start:end]:
+        raise ValueError("Unexpected assertion handler")
+    handler = b"void cpu_assert_debug()\n{\n    local_irq_disable();\n    while (1);"
+    setup.write_bytes(code[:start] + handler + code[end:])
+
+
 def compile_hid(tree, modern, tools, log, jobs):
     env = dict(os.environ, PATH=f"{tools}/bin:{os.environ['PATH']}")
     make = ["make", "--no-print-directory", f"-j{jobs}"]
@@ -64,6 +85,8 @@ def build(args, version):
     with tempfile.TemporaryDirectory(dir=destination) as temporary:
         tree = Path(temporary)
         export(args.sdk, tree, commit, modern)
+        if args.assertions:
+            enable_assertions(tree, modern)
         if not args.debug:
             config = tree / "apps/hid/include/app_config.h"
             lines = config.read_bytes().splitlines(keepends=True)
@@ -78,7 +101,8 @@ def build(args, version):
             compile_hid(tree, modern, tools, log, args.jobs)
         for name in ("sdk.elf", "sdk.elf.o", "sdk.map", "sdk.elf.resolution.txt"):
             (tree / "cpu/br23/tools" / name).replace(destination / name)
-        manifest = dict(version=version, commit=commit, debug=args.debug, libraries=hashes,
+        manifest = dict(version=version, commit=commit, debug=args.debug,
+                        assertions=args.assertions, libraries=hashes,
                         clang=sha256(tools / "bin/clang"), plugin=sha256(tools / "bin/LLVMgold.so"))
         (destination / "build.json").write_text(json.dumps(manifest, indent=2) + "\n")
         print(f"{version} linked in {destination}", flush=True)
@@ -91,6 +115,8 @@ if __name__ == "__main__":
                         default=DEFAULT / "toolchain/jieli-linux-toolchains-20260730.1/pi32v2")
     parser.add_argument("--out", type=Path, default=DEFAULT / "si/sdk")
     parser.add_argument("--debug", action="store_true", help="keep the HID example's logging")
+    parser.add_argument("--assertions", action="store_true",
+                        help="keep library assertions and use the board's interrupt stop")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--version", action="append", choices=RELEASES)
     options = parser.parse_args()
