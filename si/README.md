@@ -161,6 +161,16 @@ results, semaphore notifications and cancellation. The ARM test follows
 the Switch connect request through both SPI controllers to the real
 `btmainstack` queue and checks the event consumed by the SI reader.
 
+The [high resolution timer](system/timer.c) runs callbacks every two
+milliseconds or a multiple of that interval. The separate [timer task](system/task_timer.c)
+posts callbacks to their owning task on the 100 Hz time base. Both use
+the same two preallocated records before falling back to the heap. The
+tests follow messages through real queues. With a missing owner queue,
+the timer task posts to `app_core` and retries on the next scan. Two
+successful posts deliver a one-shot callback twice in this scenario.
+The tests switch the current task to drain the queue and make no claim
+about the scheduling of this case on hardware.
+
 ## Published experiments
 
 [AltMugen's PASS262 notes](research/PASS262.md) describe the external

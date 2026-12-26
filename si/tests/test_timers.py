@@ -35,3 +35,23 @@ class TimerTests(unittest.TestCase):
         for i in range(3):
             si.write(SEQUENCE, "H", 65535)
             self.assertEqual(si.call("timer_high_poll", HANDLER), (HANDLER & 65535) + i)
+
+    def test_post_to_owner(self):
+        from context import JIFFIES
+        from timers import MESSAGE, NAME, TaskTimers
+
+        si = TaskTimers(elf=ELF)
+        si.prepare()
+        self.assertEqual(si.process(), 0)
+        timer = si.call("timer_add", 1, HANDLER, 100)
+        si.call("timer_modify", timer, 29)
+        si.call("timer_set_argument", timer, 2)
+        si.call("timer_once", 3, HANDLER, 5)
+        self.assertEqual(si.process(), 2)
+        si.write(JIFFIES, "I", 12)
+        self.assertEqual(si.process(), 2)
+        self.assertEqual(si.call("task_post", NAME, 0x400002, 0, 0), 0)
+        self.assertEqual(si.call("task_wait", MESSAGE), 13)
+        self.assertEqual(si.events, [3, 2])
+        si.call("timer_cancel", timer)
+        self.assertEqual(si.process(), 0)
