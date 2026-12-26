@@ -5,7 +5,8 @@ import unittest
 from pi32v2_emu import Core
 from pi32v2_emu.encoding import TABLE, enc
 
-from diff import byte_ranges
+from machine import DATA, FLASH
+from trace_slots import byte_ranges, parallel_slots
 from research.regions import branch_target, implementation_map, switch_table
 
 
@@ -38,6 +39,27 @@ class RegionTests(unittest.TestCase):
         self.assertEqual(offsets["sdk"], {10, 11})
         with self.assertRaises(AssertionError):
             implementation_map(rows + [rows[0]], code)
+
+    def test_parallel_trace(self):
+        cpu = Core()
+        cpu.map(0, 128)
+        cpu.map(FLASH, 128)
+        pair = enc("add.s14.rri.p", d=0, s=1, n=7) + enc("add.rr", d=2, s=0)
+        for start, offset in ((FLASH, 0), (0, DATA-FLASH)):
+            cpu.poke(start, pair)
+            cpu.pc = start
+            cpu.set_reg(0, 3)
+            cpu.set_reg(1, 4)
+            cpu.set_reg(2, 5)
+            count, rows = cpu.run_raw_trace(1)
+            self.assertEqual((count, rows[0], cpu.pc), (1, start, start+len(pair)))
+            # The second addition sees the first slot's old destination.
+            self.assertEqual((cpu.r[0], cpu.r[2]), (11, 8))
+            traced = set(range(offset, offset+4))
+            self.assertEqual(parallel_slots(cpu, traced), {offset+4, offset+5})
+            self.assertEqual(parallel_slots(cpu, traced | {offset+4, offset+5}), set())
+            with self.assertRaises(AssertionError):
+                parallel_slots(cpu, {offset, offset+1})
 
     def test_ranges(self):
         self.assertEqual(byte_ranges(set()), [])

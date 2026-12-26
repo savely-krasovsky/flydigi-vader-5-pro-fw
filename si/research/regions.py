@@ -120,6 +120,9 @@ def report(app, output):
     execution = json.loads((output / "execution.json").read_text())
     visited = {i for start, end in execution["ranges"] for i in range(start, end)}
     require(len(visited) == execution["instruction_bytes"] and visited <= mapped, "Execution map")
+    paired = {i for start, end in execution["parallel_ranges"] for i in range(start, end)}
+    require(paired <= visited and len(paired) == execution["parallel_bytes"] and
+            len(visited - paired) == execution["pc_bytes"], "Parallel slot accounting")
     identical = set()
     for row in matches["ranges"]:
         if row["status"] == "exact":
@@ -132,6 +135,7 @@ def report(app, output):
     for title, offsets in [*regions.items(), ("All instruction regions", mapped)]:
         counts = {name: len(offsets & entries) for name, entries in providers.items()}
         counts.update(bytes=len(offsets), visited=len(offsets & visited),
+                      parallel_bytes=len(offsets & paired),
                       exact=len(offsets & identical), c_visited=len(offsets & native & visited),
                       c_exact=len(offsets & native & identical))
         areas[title] = counts

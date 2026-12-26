@@ -63,6 +63,13 @@ bytes reached across all passing comparisons in `si/out/execution.json`.
 The measures overlap. Neither estimates how much maintainable source is
 complete or proves equivalence outside the tested cases.
 
+A PI32v2 parallel pair produces one trace PC. The [trace decoder](tests/trace_slots.py)
+counts both slots, once each, even if a second slot also occurs as a trace
+PC. `pc_bytes` retains the earlier measure based on the first instruction
+at each PC. `parallel_bytes` counts the additional bytes. Their sum is
+`instruction_bytes`. The trace precedes predication, so reaching an
+instruction in a conditional block does not prove its side effects ran.
+
 Run `make -C si regions` or `make -C si SDK=1 regions` to break both results
 down by area. This additional [survey](research/regions.py) uses **instruction
 bytes** as its denominator. It decodes candidate code ranges, skips inline

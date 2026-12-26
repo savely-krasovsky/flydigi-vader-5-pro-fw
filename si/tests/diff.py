@@ -1,4 +1,4 @@
-"""Compare independent SI implementations and count each executed byte once."""
+"""Compare independent SI implementations and count each visited instruction byte once."""
 
 import argparse
 import json
@@ -111,18 +111,8 @@ import diff_vfs
 import diff_vm
 import diff_wakeup
 import diff_workers
-from machine import reference
-
-
-def byte_ranges(offsets):
-    """Merge adjacent visited bytes into half-open application file ranges."""
-    ranges = []
-    for pos in sorted(offsets):
-        if not ranges or pos != ranges[-1][1]:
-            ranges.append([pos, pos+1])
-        else:
-            ranges[-1][1] += 1
-    return ranges
+from machine import Machine, reference
+from trace_slots import byte_ranges, parallel_slots
 
 
 def run(elf, application, *, sdk=False):
@@ -244,12 +234,16 @@ def run(elf, application, *, sdk=False):
         cases += sum(counts.values())
         visited.update(offsets)
     size = len(app)
-    executed = len(visited)
-    summary = dict(application_bytes=size, cases=cases, instruction_bytes=executed,
-                   ranges=byte_ranges(visited))
+    extra = parallel_slots(Machine(app=app).cpu, visited)
+    reached = visited | extra
+    summary = dict(application_bytes=size, cases=cases, instruction_bytes=len(reached),
+                   pc_bytes=len(visited), parallel_bytes=len(extra),
+                   parallel_ranges=byte_ranges(extra), ranges=byte_ranges(reached))
     Path(elf).with_name("execution.json").write_text(json.dumps(summary, indent=2) + "\n")
-    print(f"{cases} cases agree, {executed}/{size} distinct factory instruction bytes visited "
-          f"({executed / size:.2%} of application)")
+    print(f"Trace PCs cover {len(visited)} bytes ({len(visited)/size:.2%}), "
+          f"paired slots add {len(extra)} bytes")
+    print(f"{cases} cases agree, {len(reached)}/{size} distinct factory instruction bytes visited "
+          f"({len(reached) / size:.2%} of application)")
 
 
 if __name__ == "__main__":
