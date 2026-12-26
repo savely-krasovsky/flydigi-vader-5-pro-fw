@@ -14,7 +14,7 @@ void le_defer_window(LeLink *link)
         }
     }
     request->action = le_narrow_window;
-    list_add_tail(&request->entry, &link->on_receive);
+    le_add_tail(&request->entry, &link->on_receive);
 }
 
 void le_apply_update(LeLink *link)

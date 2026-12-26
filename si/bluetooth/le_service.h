@@ -2,8 +2,10 @@
 #define SI_LE_SERVICE_H
 
 #include "system/timer.h"
+#include "base/list.h"
 
 void *le_alloc_checked(unsigned size);
+void le_add_tail(ListHead *entry, ListHead *head);
 void le_free(void *memory);
 void le_count_sent(volatile unsigned *count);
 void le_consume_sent(volatile unsigned *count);

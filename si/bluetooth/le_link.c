@@ -1,6 +1,7 @@
 #include "bluetooth/le_link.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/le_queue.h"
+#include "bluetooth/le_service.h"
 #include "bluetooth/le_tx.h"
 #include "bluetooth/transport.h"
 #include "system/fault.h"
@@ -42,17 +43,22 @@ LeLink *le_find(unsigned handle)
     return NULL;
 }
 
-void le_send_acl(unsigned handle, const uint8_t *packet, unsigned length)
+void le_send_acl(unsigned handle, const uint8_t *packet, int length)
 {
     LeLink *link = le_find(handle);
     if (!link)
         return;
     unsigned continuation = packet[1] & 0x10;
-    LeTransfer *transfer = le_allocate(sizeof *transfer);
+    LeTransfer *transfer = le_alloc_checked(sizeof *transfer);
+    if (!transfer) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
     transfer->fragments = 0;
     const uint8_t *payload = packet + ACL_HEADER;
     do {
-        unsigned limit = link->length.tx;
+        int limit = link->length.tx;
         uint8_t size = length < limit ? length : limit;
         unsigned llid = (continuation || transfer->fragments) ? CONTINUATION : FIRST;
         le_send_data(link->slot, llid, payload, size);
@@ -61,7 +67,7 @@ void le_send_acl(unsigned handle, const uint8_t *packet, unsigned length)
         payload += size;
     } while (length);
     critical_enter();
-    list_add_tail(&transfer->entry, &link->outstanding);
+    le_add_tail(&transfer->entry, &link->outstanding);
     interrupt_unlock();
 }
 
