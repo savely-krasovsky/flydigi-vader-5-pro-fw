@@ -1,18 +1,10 @@
 #include "bluetooth/att.h"
+#include "bluetooth/att_packet.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/hci.h"
 #include "reconstruction/ram.h"
 
-enum { ATT_CID = 4, LE_SIGNALING = 5, PARAMETER_REQUEST = 0x12 };
-enum { GATT_DECLARATION = 0x2803, CLIENT_CONFIGURATION = 0x2902 };
-
-/* H4 templates have a default handle. The host supplies the current
- * handle and channel before passing the ACL part to the transport. */
-#define WORD(x)              ((x) & 0xff), ((x) >> 8)
-#define LE_PACKET(cid, size) HCI_ACL, 0x4a, 0, WORD((size) + 4), WORD(size), WORD(cid)
-#define ATT_PACKET(size)     LE_PACKET(ATT_CID, size)
-#define SERIAL_UUID(id)                                                                            \
-    0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0, 0x93, 0xf3, 0xa3, 0xb5, id, 0, 0x40, 0x6e
+enum { LE_SIGNALING = 5, PARAMETER_REQUEST = 0x12 };
 
 static const uint8_t parameter_request[] = {LE_PACKET(LE_SIGNALING, 12),
                                             PARAMETER_REQUEST,
@@ -192,4 +184,17 @@ void att_blob(const uint8_t *value, unsigned length)
     for (uint8_t i = 0; i < length + 1; i++)
         reply[ATT_VALUE + i] = value[i];
     hci_send_acl(reply + 1, length + 9);
+}
+
+void att_send_template(const uint8_t *packet)
+{
+    uint8_t reply[ATT_TEMPLATE_CAPACITY];
+    unsigned size = packet[ACL_SIZE] + 5;
+    for (unsigned i = 0; i < size; i++)
+        reply[i] = packet[i];
+    reply[H4_HANDLE] = controller.le_handle;
+    reply[H4_HANDLE + 1] = controller.le_handle >> 8;
+    reply[L2CAP_CHANNEL] = controller.att_channel;
+    reply[L2CAP_CHANNEL + 1] = controller.att_channel >> 8;
+    hci_send_acl(reply + 1, size - 1);
 }
