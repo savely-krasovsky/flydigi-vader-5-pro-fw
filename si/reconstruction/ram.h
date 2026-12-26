@@ -3,6 +3,7 @@
 
 #include "base/wire.h"
 #include "bluetooth/transport.h"
+#include "bluetooth/packet_pool.h"
 #include "driver/charger.h"
 #include "driver/flash.h"
 #include "system/mutex.h"
@@ -101,7 +102,9 @@ typedef struct {
     void (*on_input_wake)(void);
     void (*on_full_wake)(void);
     UsbWorkspace *usb;
-    uint8_t before_disconnect[24];
+    uint8_t before_le_dma[4];
+    PacketPool *le_rx, *le_tx;
+    uint8_t before_disconnect[12];
     uint8_t disconnect_pending;
     uint8_t before_wired[55];
     uint8_t wired_requested;
@@ -224,6 +227,8 @@ _Static_assert(offsetof(Controller, mode_request) == 97 && offsetof(Controller, 
                "mode");
 _Static_assert(offsetof(Controller, model_loaded) == 284 && offsetof(Controller, mode_flags) == 360,
                "flags");
+_Static_assert(offsetof(Controller, le_rx) == 420 && offsetof(Controller, le_tx) == 424,
+               "LE DMA pools");
 _Static_assert(offsetof(Controller, disconnect_pending) == 440 &&
                    offsetof(Controller, wired_requested) == 496,
                "requests");

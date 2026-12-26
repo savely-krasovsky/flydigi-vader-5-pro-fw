@@ -88,6 +88,7 @@ typedef struct {
     volatile uint16_t instances[8];
     LeSlot slots[LE_SLOTS];
     LeRadio radios[LE_SLOTS];
+    uint8_t receive_pool[2492], transmit_pool[4756];
 } LeExchange;
 
 _Static_assert(sizeof(LeFrame) == 324 && offsetof(LeFrame, tx_pointer) == 18 &&
@@ -105,6 +106,9 @@ _Static_assert(sizeof(LeRadio) == 596 && offsetof(LeRadio, state) == 338 &&
                    offsetof(LeRadio, in_use) == 592,
                "LE radio state");
 
+_Static_assert(offsetof(LeExchange, receive_pool) == 0x4f0 &&
+                   offsetof(LeExchange, transmit_pool) == 0xeac && sizeof(LeExchange) == 0x2140,
+               "LE DMA memory");
 extern LeExchange le_exchange;
 unsigned le_offset(const void *memory);
 void le_anchor_write(LeSlot *slot, unsigned index, unsigned value);

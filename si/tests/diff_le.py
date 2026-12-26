@@ -106,3 +106,49 @@ def compare_radio(elf, app):
         a, b, c, d = values
         require(pending == bool((a & b | c & d) & 255), "LE events")
     return pair.results()
+
+
+DMA = ((EXCHANGE, 0x2140), (0x7310+420, 8))
+RX_POOL, TX_POOL = EXCHANGE+0x4F0, EXCHANGE+0xEAC
+
+
+def start_dma(pair):
+    from machine import RETURN
+
+    # Execute the memory setup in le_start up to IRQ registration.
+    image = pair.factory
+    image.hook(0x1E1A73E, lambda *_: image.cpu.set_reg("rets", RETURN))
+    image.cpu.set_reg(4, EXCHANGE)
+    image.call(0x1E1A710, EXCHANGE)
+    pair.rebuilt.call("le_dma_init")
+    require(image.read(0x7310+420, "II") == (RX_POOL, TX_POOL), "LE DMA memory")
+    pair.check("LE pool setup")
+
+
+def compare_queue(elf, app):
+    queue, flag = 0x18000, 0x18010
+    pair = KernelPair(elf, app, (*DMA, (queue, 20)))
+    content = random.Random(0x1E1A710).randbytes(0x2140)
+    for machine in pair.both:
+        machine.store(EXCHANGE, content)
+        machine.write(queue, "II", queue, queue)
+    start_dma(pair)
+    for transmit in (0, 1):
+        for size in (1, 37, 259, 271):
+            allocated = []
+            while True:
+                packet = pair.call("le_dma_alloc", 0x1E0E4D2, transmit, size+8, result=True)
+                if not packet:
+                    break
+                require((packet >= TX_POOL) == transmit, "DMA direction")
+                allocated.append(packet)
+                pair.call("le_queue_push", 0x1E0E598, queue, packet)
+            require(allocated, "Empty DMA pool")
+            for expected in allocated[:len(allocated)//2]:
+                first = pair.call("le_queue_pop", 0x1E0E5D6, queue, result=True)
+                require(first == expected, "DMA FIFO")
+                pair.call("le_dma_release", 0x1E0E596, first)
+            pair.call("le_queue_clear", 0x1E0EA7C, queue, budget=100000)
+            pair.call("le_set_flag", 0x1E0E5B4, flag, size)
+            require(pair.call("le_queue_pop", 0x1E0E5D6, queue, result=True) == 0, "Clear DMA")
+    return pair.results()
