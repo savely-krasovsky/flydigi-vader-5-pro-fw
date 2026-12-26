@@ -33,6 +33,7 @@ import diff_buffer
 import diff_bus
 import diff_ccm
 import diff_clock
+import diff_classic_acl
 import diff_classic_clock
 import diff_classic_sleep
 import diff_classic_start
@@ -190,6 +191,7 @@ def run(elf, application, *, sdk=False):
                     diff_sniff_schedule.compare_pair, diff_sniff_schedule.compare_wrap,
                     diff_sniff_schedule.compare_peer, diff_sniff_schedule.compare_counterproposal,
                     diff_sniff.compare, diff_sniff.compare_requests, diff_sniff.compare_policy,
+                    diff_classic_acl.compare, diff_classic_acl.compare_sdp,
                     diff_baseband.compare_acl, diff_classic_clock.compare,
                     diff_classic_clock.compare_irq, diff_classic_clock.compare_supervision,
                     diff_voice.compare, diff_voice.compare_links,

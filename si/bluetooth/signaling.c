@@ -234,9 +234,6 @@ static void information(uint8_t type)
 
 void channels_signal(uint8_t *packet)
 {
-    controller.classic_channel = bt_read16(packet, 6);
-    controller.request_id = packet[9];
-    controller.channel_argument = bt_read16(packet, 12);
     switch (packet[8]) {
         case CONNECTION_REQUEST:
             packet[8] = 0;
