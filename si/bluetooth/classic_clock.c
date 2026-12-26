@@ -1,5 +1,6 @@
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/slot_timer.h"
+#include "system/timer.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/radio_config.h"
@@ -67,4 +68,14 @@ INTERRUPT void classic_clock_irq(void)
         BT_SLOT_TIMERS->control &= ~mask;
         slot_timer_fire(i);
     }
+}
+
+void classic_cancel_supervision(void)
+{
+    interrupt_lock();
+    if (baseband.supervision_timer) {
+        timer_user_cancel(baseband.supervision_timer);
+        baseband.supervision_timer = 0;
+    }
+    interrupt_unlock();
 }

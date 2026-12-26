@@ -1,5 +1,6 @@
 #include "bluetooth/activity.h"
 #include "bluetooth/slot_timer.h"
+#include "bluetooth/radio_idle.h"
 
 ListHead activities = {&activities, &activities};
 uint8_t activity_timer = UINT8_MAX;
@@ -266,5 +267,27 @@ void activity_restart(void)
         item->credit = item->priority;
     }
     activate(NULL);
+    interrupt_unlock();
+}
+
+void activity_close_all(void)
+{
+    interrupt_lock();
+    radio_idle_disable();
+    ListHead *entry = activities.next;
+    while (entry != &activities) {
+        ListHead *next = entry->next;
+        RadioActivity *item = activity_owner(entry);
+        detach_activity(entry);
+        if (current_activity == item) {
+            item->ops->stop(item);
+            current_activity = NULL;
+        }
+        entry = next;
+    }
+    if (activity_timer != UINT8_MAX) {
+        slot_timer_release(activity_timer);
+        activity_timer = UINT8_MAX;
+    }
     interrupt_unlock();
 }
