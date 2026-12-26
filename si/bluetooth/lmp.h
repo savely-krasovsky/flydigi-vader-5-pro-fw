@@ -47,6 +47,10 @@ _Static_assert(sizeof(LmpConnection) == 144 && offsetof(LmpConnection, stage) ==
 void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args);
 void lmp_request(LmpConnection *connection, const char *format, ...);
 void lmp_response(LmpConnection *connection, const char *format, ...);
+void lmp_request_features(LmpConnection *connection);
+void lmp_request_version(LmpConnection *connection);
+void lmp_request_extended_features(LmpConnection *connection);
+void lmp_read_version(unsigned handle);
 void lmp_detach(LmpConnection *connection, uint8_t reason);
 void lmp_setup_complete(LmpConnection *connection);
 LmpConnection *lmp_find(RadioLink *link);

@@ -109,6 +109,18 @@ def compare_lmp(elf, app):
                     opcode, = pair.factory.read(packet+24, "B")
                     require(opcode == args[0] | bit, "LMP transaction")
                 pair.call("transmit_release", 0x1E1CC3C, packet)
+    for cpu in pair.both:
+        cpu.write(first+88, "H", 9)
+        cpu.write(first+42, "B", 0)
+        cpu.store(0x4DD9, bytes(range(8)))
+    for name, pc, arg, payload in (
+            ("lmp_request_features", 0x1E1E952, first, b"\x4e"+pair.factory.load(0x4DD1, 8)),
+            ("lmp_read_version", 0x1E200BC, 9, bytes.fromhex("4a 0a d605 bb22")),
+            ("lmp_request_extended_features", 0x1E1E988, first, b"\xfe\x03\x01\x01"+bytes(range(8)))):
+        pair.call(name, pc, arg)
+        packet = pair.call("transmit_front", 0x1E1CF02, CONTROL, result=True)
+        require(packet and pair.factory.load(packet+24, len(payload)) == payload, name)
+        pair.call("transmit_release", 0x1E1CC3C, packet)
     for _ in range(2):
         pair.call("lmp_setup_complete", 0x1E1CE9C, first)
         pair.call("lmp_detach", 0x1E1CE70, first, 0x13)
