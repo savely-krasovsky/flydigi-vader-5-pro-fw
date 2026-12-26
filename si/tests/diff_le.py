@@ -335,3 +335,37 @@ def compare_receive(elf, app):
                         (0x345 | llid << 12, length), "Received ACL header")
             pair.call("le_release_acl", 0x1E1A880, packet+21)
     return pair.results()
+
+
+def compare_routing(elf, app):
+    from baseband import FRAME, USER, LINK as CLASSIC
+    from diff_memory import MemoryPair
+    from memory import Stacks
+
+    classic = 0x11394
+    windows = (*DMA, (LAYER, 44), (LINK, 304), (CLASSIC, 1024), (0xA95C, 15360),
+               (classic, 376), (0x4FB8, 12), (0x117A8, 8), (0x2CC00, 0x3380))
+    pair = MemoryPair(elf, app, windows, Stacks)
+    for machine in pair.both:
+        machine.start_stacks()
+    prepare_tx(pair)
+    pair.call("bulk_start", 0x1E1F90C)
+    for cpu in pair.both:
+        register_link(cpu)
+        cpu.write(LINK+284, "H", 27)
+        cpu.write(classic+88, "H", 0x50)
+        cpu.write(classic+116, "I", CLASSIC)
+        cpu.write(CLASSIC+228, "I", FRAME)
+        cpu.write(USER, "II", USER, USER)
+        cpu.write(ACL, "HH4s", 0x2050, 4, b"Test")
+    pair.call("controller_receive", 0x1E181D8, 2, ACL, 8)
+    require(pair.factory.read(USER, "I") == (USER,), "LE takes precedence")
+    pair.call("controller_route_acl", 0x1E184DC, ACL, 8)
+    require(pair.factory.read(USER, "I") != (USER,), "Shared handle route")
+    for cpu in pair.both:
+        cpu.write(LAYER+34, "B", 0)
+    pair.call("controller_receive", 0x1E181D8, 2, ACL, 8)
+    for cpu in pair.both:
+        cpu.write(classic+88, "H", 0)
+    pair.call("controller_receive", 0x1E181D8, 2, ACL, 8)
+    return pair.results()
