@@ -14,6 +14,7 @@ enum {
     CONTROLLER_READY = 0x40000c
 };
 
+void controller_voice_request(void);
 void controller_post(uint32_t type, unsigned count, ...);
 MessageResult controller_post_link(RadioLink *link, unsigned count, ...);
 int controller_link_command(unsigned handle, unsigned count, ...);
