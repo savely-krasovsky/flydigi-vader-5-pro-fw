@@ -30,7 +30,11 @@ typedef struct {
 
 _Static_assert(sizeof(LeRequest) == 6, "LE request fields");
 
+enum { LE_HID_PROFILE = 1, LE_SERIAL_PROFILE = 4 };
+
 extern uint8_t le_signal_id;
+void att_discover(const uint8_t *pdu);
+void att_update_parameters(void);
 
 void att_mtu(unsigned mtu);
 void att_services(void);

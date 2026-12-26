@@ -32,5 +32,8 @@ void le_acl(uint8_t *packet, uint16_t length)
             if (packet[8] == UPDATE_REQUEST)
                 parameter_update(packet[9]);
             break;
+        default:
+            att_discover(packet + 8);
+            break;
     }
 }
