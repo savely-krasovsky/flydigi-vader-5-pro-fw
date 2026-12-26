@@ -58,6 +58,9 @@ _Static_assert(sizeof(LmpConnection) == 144 && offsetof(LmpConnection, stage) ==
                "Link manager connection");
 
 void lmp_reset_connections(void);
+void lmp_event(const uint32_t *arguments);
+void lmp_command(const uint32_t *arguments);
+void lmp_connection_command(const uint32_t *arguments);
 void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args);
 void lmp_request(LmpConnection *connection, const char *format, ...);
 void lmp_response(LmpConnection *connection, const char *format, ...);

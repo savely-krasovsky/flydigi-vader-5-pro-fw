@@ -92,3 +92,8 @@ void workers_run(WorkerGroup *group)
     }
     group->wait(0, delay);
 }
+
+void workers_dispatch(WorkerGroup *group)
+{
+    workers_run(group);
+}
