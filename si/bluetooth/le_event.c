@@ -6,7 +6,6 @@
 #include "system/fault.h"
 
 enum {
-    DISCONNECTION_COMPLETE = 5,
     ENCRYPTION_CHANGE = 8,
     KEY_REFRESH_COMPLETE = 48,
     LE_META = 62,
@@ -14,7 +13,7 @@ enum {
     READ_REMOTE_FEATURES = 4
 };
 
-enum { UNSUPPORTED_REMOTE_FEATURE = 0x1a, RESPONSE_TIMEOUT = 0x22, FAILED_TO_ESTABLISH = 0x3e };
+enum { UNSUPPORTED_REMOTE_FEATURE = 0x1a, RESPONSE_TIMEOUT = 0x22 };
 
 static const char update_fields[] = "1H222";
 static const char remote_feature_fields[] = "1Hc08";
@@ -110,27 +109,6 @@ void le_encryption_change(LeLink *link, const struct LeReceive *packet, LeResult
 void le_refresh_complete(LeLink *link, const struct LeReceive *packet, LeResult result)
 {
     hci_event(KEY_REFRESH_COMPLETE, refresh_fields, procedure_status(packet, result), link->handle);
-}
-
-void le_disconnect_complete(unsigned handle, uint8_t reason)
-{
-    hci_event(DISCONNECTION_COMPLETE, status_fields, 0, handle, reason);
-}
-
-void le_disconnected(LeLink *link, uint8_t reason)
-{
-    enum { DISCONNECTED = 8 };
-    if (link->state == DISCONNECTED)
-        return;
-    uint8_t handle = link->handle;
-    link->state = DISCONNECTED;
-    worker_wake(&le_layer.worker);
-    le_disconnect_complete(handle, reason);
-}
-
-void le_connection_failed(LeLink *link)
-{
-    le_disconnected(link, FAILED_TO_ESTABLISH);
 }
 
 static const char connection_fields[] = "1H11A2221";
