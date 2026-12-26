@@ -16,6 +16,15 @@ void radio_idle_set_deadline(uint32_t clock)
     interrupt_unlock();
 }
 
+void classic_request_sleep(uint32_t delay)
+{
+    if (baseband.power.state & 1)
+        return;
+    uint32_t end = classic_clock() + delay;
+    baseband.power.deadline = end > CLASSIC_CLOCK_WRAP ? end - CLASSIC_CLOCK_WRAP : end;
+    power_request_sleep();
+}
+
 uint32_t classic_sleep_timeout(void *context)
 {
     ClassicPower *client = context;

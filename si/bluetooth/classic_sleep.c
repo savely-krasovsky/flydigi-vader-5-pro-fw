@@ -15,16 +15,6 @@ enum {
     RESUME_CLOCK = 8,
 };
 
-void classic_request_sleep(uint32_t delay)
-{
-    enum { CLOCK_WRAP = 1 << 27 };
-    if (baseband.power.state & 1)
-        return;
-    uint32_t end = classic_clock() + delay;
-    baseband.power.deadline = end > CLOCK_WRAP ? end - CLOCK_WRAP : end;
-    power_request_sleep();
-}
-
 static void classic_sleep_prepare(void *context)
 {
     (void)context;
