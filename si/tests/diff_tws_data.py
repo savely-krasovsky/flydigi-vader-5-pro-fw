@@ -42,6 +42,17 @@ def exchange(pair, length, output=OUTPUT):
 
 def compare_requests(elf, app):
     pair = setup(elf, app)
+    dirty = bytes(range(76))
+    for cpu in pair.both:
+        cpu.store(STATE, dirty)
+    for event in (21, 23, 28, 30, 32, 0x116):
+        pair.call("tws_data_event", 0x1E292CA, FIRST, event, 0)
+        require(pair.factory.load(STATE, 76) == dirty, "Unexpected TWS event")
+    for _ in range(2):
+        pair.call("tws_data_event", 0x1E292CA, FIRST, 22, 0)
+        require(pair.factory.load(STATE, 76) == b"\x01" + bytes(75), "Reset all data state")
+        require(build(pair) == 4 and pair.factory.load(OUTPUT, 4) == bytes(4),
+                "No stale acknowledgement after reset")
     for count in (0, 1, 3, 11, 12, 255):
         for cpu in pair.both:
             cpu.write(STATE+2, "B", count)

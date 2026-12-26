@@ -70,8 +70,8 @@ def compare_sbc(elf, app):
 
 
 def check_channels(pair):
-    # Account for functions that still live outside their factory slots.
-    # This verifies dispatch only. The byte matcher compares raw pointers.
+    # Resolve callbacks by name in both links. The layout matcher also
+    # verifies all raw pointers at their factory addresses.
     targets = {0: 0}
     for line in Path("reconstruction/layout.map").read_text().splitlines():
         if not line.startswith("0x"):
