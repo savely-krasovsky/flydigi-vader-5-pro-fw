@@ -1,4 +1,4 @@
-"""Read controller ABI metadata from unmodified AC63 archives."""
+"""Check controller layouts and kernel configuration in unmodified AC63 archives."""
 
 import argparse
 import re
@@ -49,44 +49,60 @@ def metadata(text, fields, strict=True):
         yield definitions.pop()
 
 
-def inspect(repo, tools, blob, groups, strict=True):
+def modules(repo, tools, blob, names):
+    """Decode only named members, keeping the vendor archive out of the tree."""
     with tempfile.TemporaryDirectory() as directory:
-        archive = Path(directory) / "btctrler.a"
+        archive = Path(directory) / "library.a"
         with archive.open("wb") as dest:
             subprocess.run(["git", "-C", repo, "cat-file", "blob", blob],
                            stdout=dest, check=True)
         ar = tools / "bin/ar"
         members = subprocess.check_output([ar, "t", archive], text=True).splitlines()
-        for module, fields in groups:
-            names = [m for m in members if m in (module+".o", module+".c.o")]
-            if not names and not strict:
-                yield from [None] * len(fields)
+        for module in names:
+            member = next((m for m in members if m in (module+".o", module+".c.o")), None)
+            if member is None:
+                yield None
                 continue
-            if not names:
-                raise ValueError(f"No {module} in {blob}")
             # Some archives repeat the same member name. Select the first
             # occurrence, as the archive lookup does for a single root.
-            content = subprocess.check_output([ar, "p", archive, names[0]])
+            content = subprocess.check_output([ar, "p", archive, member])
             ir = subprocess.check_output([tools / "bin/clang", "-target", "pi32v2", "-mcpu=r3",
                                           "-S", "-emit-llvm", "-x", "ir", "-", "-o", "-"],
                                          input=content)
-            yield from metadata(ir.decode(), fields, strict)
+            yield ir.decode()
 
 
-def inventory(repo):
+def inspect(repo, tools, blob, groups, strict=True):
+    sources = modules(repo, tools, blob, [module for module, _ in groups])
+    for (module, fields), ir in zip(groups, sources):
+        if ir is None:
+            if strict:
+                raise ValueError(f"No {module} in {blob}")
+            yield from [None] * len(fields)
+        else:
+            yield from metadata(ir, fields, strict)
+
+
+def archive_history(repo, name):
     entries = subprocess.check_output(
         ["git", "-C", repo, "rev-list", "--objects", HISTORY], text=True)
     for entry in entries.splitlines():
-        if entry.endswith("/btctrler.a"):
-            yield entry.split()[0]
+        if entry.endswith("/" + name):
+            blob, path = entry.split(" ", 1)
+            yield path, blob
 
 
-def tree_archives(repo, revision):
-    """Find the controllers in a single tree, including SDKs under a subdirectory."""
+def inventory(repo):
+    for _, blob in archive_history(repo, "btctrler.a"):
+        yield blob
+
+
+def tree_archives(repo, revision, name="btctrler.a"):
+    """Find archives in a single tree, including SDKs under a subdirectory."""
     listing = subprocess.check_output(["git", "-C", repo, "ls-tree", "-rz", revision])
     seen = set()
     for entry in listing.split(b"\0"):
-        if not entry.endswith(b"/btctrler.a"):
+        if not entry.endswith(b"/" + name.encode()):
             continue
         meta, path = entry.split(b"\t", 1)
         _, kind, blob = meta.split()
@@ -94,7 +110,7 @@ def tree_archives(repo, revision):
             seen.add(blob)
             yield path.decode(), blob.decode()
     if not seen:
-        raise ValueError(f"No controller archive in {revision}")
+        raise ValueError(f"No {name} archive in {revision}")
 
 
 def show(label, values):
