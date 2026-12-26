@@ -100,6 +100,13 @@ _Static_assert(
 
 enum { LINK_TWS = 1 << 2 };
 
+enum {
+    BASEBAND_PAGING = 1,
+    BASEBAND_PAGE_SCAN = 4,
+    BASEBAND_INQUIRY_SCAN = 8,
+    BASEBAND_ROLE_SWITCH = 32
+};
+
 enum { CLASSIC_TIMERS = 8 };
 
 typedef struct {

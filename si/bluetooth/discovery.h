@@ -95,6 +95,10 @@ void discovery_cancel_alarm(void);
 extern PageRequest page_request;
 void radio_release_address(uint8_t address);
 void radio_stop_page(bool release_address);
+/* Link manager requests and internal radio transitions have separate
+ * entry points. Both paths release the same scan resources. */
+void radio_cancel_page_scan(void);
+void radio_cancel_inquiry_scan(void);
 void radio_stop_page_scan(void);
 void radio_stop_inquiry_scan(void);
 void radio_start_page(uint8_t repetition, uint32_t offset);

@@ -32,21 +32,10 @@ uint16_t timer_once(void *argument, TimerCallback callback, uint32_t ms)
     return schedule_task_timer(argument, callback, ms < 3 ? 3 : ms, 1);
 }
 
-static Timer *find_timer(uint16_t id)
-{
-    ListHead *head = &timer_queues.normal;
-    for (ListHead *link = head->next; link != head; link = link->next) {
-        Timer *timer = (Timer *)link;
-        if (timer->id == id)
-            return timer;
-    }
-    return NULL;
-}
-
 void timer_modify(uint16_t id, uint32_t ms)
 {
     interrupt_lock();
-    Timer *timer = find_timer(id);
+    Timer *timer = task_timer_find(id);
     if (timer) {
         timer->interval = ms;
         timer->deadline = jiffies + ms / TICK_MS;
@@ -58,27 +47,10 @@ void timer_modify(uint16_t id, uint32_t ms)
 void timer_restart(uint16_t id)
 {
     interrupt_lock();
-    Timer *timer = find_timer(id);
+    Timer *timer = task_timer_find(id);
     if (timer)
         timer->deadline = jiffies + timer->interval / TICK_MS;
     interrupt_unlock();
-    semaphore_post(&controller.timer_ready);
-}
-
-void timer_cancel(uint16_t id)
-{
-    interrupt_lock();
-    Timer *timer = find_timer(id);
-    if (timer) {
-        interrupt_unlock();
-        while (timer->posting)
-            task_delay(1);
-        interrupt_lock();
-        timer->cancelled = 1;
-    }
-    interrupt_unlock();
-    const char *name = task_current_name();
-    task_cancel(name ? name : core_name, MESSAGE_CALLBACK | id);
     semaphore_post(&controller.timer_ready);
 }
 
@@ -157,7 +129,7 @@ void timer_task(void)
     }
 }
 
-void timer_cancel_once(uint16_t id)
+void timer_cancel(uint16_t id)
 {
-    timer_cancel(id);
+    timer_cancel_pending(id);
 }
