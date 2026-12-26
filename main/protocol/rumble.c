@@ -11,7 +11,12 @@
 #include <stddef.h>
 
 enum {
-    HOLD_TICKS = 100,        /* how long a rumble level lasts without a new request */
+    HOLD_TICKS = 100, /* how long a rumble level lasts without a new request */
+    /* How long the levels of CMD_VIBRATION last once it has given the
+     * triggers theirs. The factory image 7.1.5.4 held them for 2 s, and SDL
+     * repeats a level that goes on every 2 s, so a repeat that comes a little
+     * late does not find the motors stopped. */
+    DIRECT_HOLD_MS = 2250,
     STARTUP_DELAY_MS = 1500, /* no rumble this soon after power-on */
     TRACED_RUMBLE = 64,      /* every 64th rumble request is traced */
     TRACED_TIMED = 250       /* every 250th timed request is traced */
@@ -19,8 +24,8 @@ enum {
 
 /* The payload of CMD_VIBRATION. */
 typedef struct {
-    uint8_t left, right;
-    uint8_t unknown[2]; /* only traced */
+    uint8_t left, right; /* the grips */
+    uint8_t lt, rt;      /* the trigger motors */
 } VibrationRequest;
 
 /* The whole CMD_XINPUT_RUMBLE frame. */
@@ -46,7 +51,15 @@ static struct {
      * written into them at once. */
     Inputs *inputs;
     uint8_t left, right;
-    /* Ticks until the levels fall back to 0. */
+    /* The triggers' own levels, and that a CMD_VIBRATION gave them: one of
+     * its two was not 0, in this request or in one before it that the levels
+     * have not ended since. Until then the triggers follow the grips. */
+    uint8_t lt, rt;
+    bool direct;
+    /* When the last such CMD_VIBRATION came; its levels end DIRECT_HOLD_MS
+     * later. */
+    uint32_t direct_start;
+    /* Ticks until the levels of any other request fall back to 0. */
     uint16_t hold;
     /* The next non-zero rumble request is traced. Set by a request of all
      * zeroes. */
@@ -57,28 +70,45 @@ static struct {
     uint16_t timed_requests;
 } rumble = {.trace_next = true};
 
+static void copy_levels(Inputs *inputs)
+{
+    if (!inputs)
+        return;
+    inputs->feedback.left = rumble.left;
+    inputs->feedback.right = rumble.right;
+    inputs->feedback.lt = rumble.lt;
+    inputs->feedback.rt = rumble.rt;
+    inputs->feedback.direct = rumble.direct;
+}
+
 void clear_output(void)
 {
     rumble.hold = 0;
     rumble.left = 0;
     rumble.right = 0;
-    if (rumble.inputs) {
-        rumble.inputs->feedback.left = 0;
-        rumble.inputs->feedback.right = 0;
-    }
+    rumble.lt = 0;
+    rumble.rt = 0;
+    rumble.direct = false;
+    copy_levels(rumble.inputs);
 }
 
-static void set_levels(uint8_t left, uint8_t right)
+/* The levels of a request. direct says that it gave the triggers theirs. */
+static void set_levels(uint8_t left, uint8_t right, uint8_t lt, uint8_t rt, bool direct)
 {
-    if ((left || right) && ticks() < STARTUP_DELAY_MS)
+    if ((left || right || lt || rt) && ticks() < STARTUP_DELAY_MS)
         return;
-    rumble.hold = HOLD_TICKS;
     rumble.left = left;
     rumble.right = right;
-    if (rumble.inputs) {
-        rumble.inputs->feedback.left = left;
-        rumble.inputs->feedback.right = right;
+    rumble.lt = lt;
+    rumble.rt = rt;
+    rumble.direct = direct;
+    if (direct) {
+        rumble.direct_start = ticks();
+        rumble.hold = 0;
+    } else {
+        rumble.hold = HOLD_TICKS;
     }
+    copy_levels(rumble.inputs);
 }
 
 RAM_CODE void rumble_update(Inputs *inputs)
@@ -86,27 +116,30 @@ RAM_CODE void rumble_update(Inputs *inputs)
     rumble.inputs = inputs;
     if (!device_status()->active || power_state() == DEVICE_STANDBY)
         clear_output();
-    if (rumble.hold && !--rumble.hold) {
+    if (rumble.direct) {
+        /* The triggers go back to following the grips, as in 7.1.5.4. */
+        if ((uint32_t)(ticks() - rumble.direct_start) >= DIRECT_HOLD_MS)
+            clear_output();
+    } else if (rumble.hold && !--rumble.hold) {
         rumble.left = 0;
         rumble.right = 0;
     }
-    inputs->feedback.left = rumble.left;
-    inputs->feedback.right = rumble.right;
+    copy_levels(inputs);
 }
 
-static void request_levels(uint8_t left, uint8_t right)
+static void request_levels(uint8_t left, uint8_t right, uint8_t lt, uint8_t rt, bool direct)
 {
     if (power_state() == DEVICE_STANDBY || !device_status()->active) {
         clear_output();
         return;
     }
-    set_levels(left, right);
+    set_levels(left, right, lt, rt, direct);
 }
 
 void apply_rumble(const uint8_t *frame)
 {
     const RumbleFrame *rumble_frame = (const RumbleFrame *)frame;
-    request_levels(rumble_frame->low_frequency, rumble_frame->high_frequency);
+    request_levels(rumble_frame->low_frequency, rumble_frame->high_frequency, 0, 0, false);
 }
 
 int set_rumble(uint8_t cmd, const uint8_t *data, uint8_t size, uint8_t *reply)
@@ -114,15 +147,19 @@ int set_rumble(uint8_t cmd, const uint8_t *data, uint8_t size, uint8_t *reply)
     const VibrationRequest *request = (const VibrationRequest *)data;
     if (size < sizeof *request)
         return 0;
-    request_levels(request->left, request->right);
-    if (!(request->left | request->right | request->unknown[0] | request->unknown[1])) {
+    /* A host that knows nothing of the trigger motors leaves their levels at
+     * 0 and has the triggers follow the grips, as in 7.2.2.8. One that has
+     * driven them keeps them, so that its 0 stops a trigger while a grip goes
+     * on. */
+    bool direct = rumble.direct || request->lt || request->rt;
+    request_levels(request->left, request->right, request->lt, request->rt, direct);
+    if (!(request->left | request->right | request->lt | request->rt)) {
         rumble.trace_next = true;
         rumble.requests = 0;
     } else if (rumble.trace_next || ++rumble.requests >= TRACED_RUMBLE) {
         rumble.requests = 0;
         rumble.trace_next = false;
-        trace_log("M12 %u,%u,%u,%u", request->left, request->right, request->unknown[0],
-                  request->unknown[1]);
+        trace_log("M12 %u,%u,%u,%u", request->left, request->right, request->lt, request->rt);
     }
     return 0;
 }

@@ -279,9 +279,9 @@ static void expect_duty(uint8_t l, uint8_t r, uint8_t travel, unsigned steps)
 {
     const uint8_t rest[SIDES] = {0, 0}, level[SIDES] = {l, r}, at[SIDES] = {travel, travel};
     uint8_t out[SIDES][STEP_SAMPLES];
-    triggers_update(rest, at, out);
+    triggers_update(rest, at, false, out);
     for (unsigned step = 0; step < steps; ++step) {
-        triggers_update(level, at, out);
+        triggers_update(level, at, false, out);
         for (Side side = LEFT; side < SIDES; ++side) {
             uint8_t own = level[side] ? level[side] : level[!side];
             unsigned want = travel < WAVE_THRESHOLD ? 0 : steady_duty(own);
@@ -308,6 +308,72 @@ static void check_trigger_duty(void)
     }
 }
 
+/* The duty a TRIGGER_WAVE motor runs at for a level of its own, as the
+ * factory image 7.1.5.4 has it: none for 0, otherwise 30% and up to 60% more
+ * for the full level, of which the motor takes 90%. */
+static unsigned direct_steady_duty(unsigned level)
+{
+    return level ? (30 + level * 60 / 255) * 90 / 100 : 0;
+}
+
+static void expect_now(Side side, unsigned want, const uint8_t out[SIDES][STEP_SAMPLES],
+                       const char *what, unsigned level, unsigned step)
+{
+    if (trigger_duty_now[side] != want || out[side][0] != want || out[side][1] != want) {
+        printf("%s for %u, step %u: side %u has %u, not %u\n", what, level, step, side,
+               trigger_duty_now[side], want);
+        exit(1);
+    }
+}
+
+/* The triggers' own levels: each side takes its own and never the other
+ * one's, whether or not the trigger is pressed, with 100 more for its first
+ * thirty steps, and 0 stops it at once. */
+static void check_direct_duty(void)
+{
+    const uint8_t wave[] = {0, GAIN_UNITY, WAVE_THRESHOLD};
+    const uint8_t rest[SIDES] = {0, 0};
+    uint8_t out[SIDES][STEP_SAMPLES];
+    set_channel_mode(HAPTIC_BOTH, TRIGGER_WAVE, wave, sizeof wave);
+    for (unsigned level = 0; level <= 255; ++level) {
+        for (Side side = LEFT; side < SIDES; ++side) {
+            uint8_t own[SIDES] = {0, 0};
+            const uint8_t at[SIDES] = {level & 1 ? 255 : 0, 0};
+            own[side] = level;
+            triggers_update(rest, at, true, out);
+            for (unsigned step = 0; step < 33; ++step) {
+                triggers_update(own, at, true, out);
+                unsigned want = direct_steady_duty(level);
+                if (want && step < 30)
+                    want += 100;
+                expect_now(side, want, out, "own duty", level, step);
+                expect_now(!side, 0, out, "other side's duty", level, step);
+            }
+            triggers_update(rest, at, true, out);
+            expect_now(side, 0, out, "stop", level, 0);
+        }
+    }
+
+    /* A motor that goes back to following a grip while it starts has no more
+     * of the boost left than a grip's level gives: three steps. */
+    const uint8_t full[SIDES] = {255, 255}, pressed[SIDES] = {255, 255};
+    triggers_update(rest, pressed, true, out);
+    triggers_update(full, pressed, true, out);
+    expect_now(LEFT, direct_steady_duty(255) + 100, out, "boost", 255, 0);
+    for (unsigned step = 0; step < 5; ++step) {
+        triggers_update(full, pressed, false, out);
+        expect_now(LEFT, steady_duty(255) + (step < 3 ? 100 : 0), out, "grip's level", 255, step);
+    }
+    triggers_update(rest, pressed, false, out);
+
+    /* A side that does not follow the rumble plays no level of its own. */
+    set_channel_mode(HAPTIC_BOTH, TRIGGER_OFF, NULL, 0);
+    trigger_duty_now[LEFT] = trigger_duty_now[RIGHT] = 0xaa;
+    triggers_update(full, pressed, true, out);
+    assert(trigger_duty_now[LEFT] == 0xaa && trigger_duty_now[RIGHT] == 0xaa);
+    set_channel_mode(HAPTIC_BOTH, TRIGGER_WAVE, wave, sizeof wave);
+}
+
 int main(void)
 {
     uint16_t size = 0;
@@ -324,7 +390,8 @@ int main(void)
     check_inactive();
     check_grip_levels();
     check_trigger_duty();
-    puts("Host rumble, pulses, the long cue, a missing host, the grip levels and the trigger "
-         "duty passed");
+    check_direct_duty();
+    puts("Host rumble, pulses, the long cue, a missing host, the grip levels, the trigger "
+         "duty and the triggers' own levels passed");
     return 0;
 }

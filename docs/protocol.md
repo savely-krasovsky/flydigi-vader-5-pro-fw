@@ -116,10 +116,23 @@ third axis of the accelerometer.
 
 | Command | Payload from byte 4 | Notes |
 | --- | --- | --- |
-| `12` vibration | left, right, two more bytes | No reply. |
+| `12` vibration | left and right grip, left and right trigger | No reply. The levels last 100 ticks without a repeat, or 2250 ms once a trigger had one (main). |
 | `53` haptic mode | area, channel, mode, parameters | Reply carries a status. |
 | `57` haptic stream | flags, then samples | At least 25 payload bytes, so byte 3 is 27. No reply. |
 | `BA` XInput rumble | low and high frequency motor at bytes 3 and 4 | Main stops the motors itself after 100 ticks without a repeat (main). |
+
+The factory image 7.1.5.4 drove the trigger motors by the last two bytes of `12`,
+and 7.2.2.8 reads them and does nothing with them, so a trigger only repeats a
+grip. SDL sends all four levels to either. Main takes a trigger's level for the
+side whose mode in the profile is the one that follows the rumble, through that
+side's curve, and plays it whether or not the trigger is pressed: 27% of the duty
+for the lowest level to 81% for the highest, with a boost for the first 30 ms, as
+7.1.5.4 did, and 0 stops the motor. A trigger that is off or plays a program in the
+profile stays as the profile has it, where 7.1.5.4 let the host's level through.
+While a host sends 0 for both triggers they repeat the grips, as in 7.2.2.8, so a
+game that knows nothing of them loses nothing. Its first level for a trigger makes
+0 a stop, until the levels end. `BA` has no levels for the triggers, and after it
+they repeat the grips again.
 
 Fields of `53` (main):
 

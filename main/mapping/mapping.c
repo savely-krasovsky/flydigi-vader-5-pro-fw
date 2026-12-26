@@ -14,15 +14,18 @@
 enum { REQUEST_SLOTS = 4 };
 
 /* The rumble asked for over this link and by the radio module. remote says
- * that the module's counts. */
+ * that the module's counts. direct says that this link's request gave the
+ * triggers levels of their own, lt and rt. */
 typedef struct {
     uint8_t left, right;
     uint8_t remote_left, remote_right;
     uint8_t remote;
+    uint8_t lt, rt, direct;
 } FeedbackSources;
 
-/* The levels of the source that counts. local_left and local_right are 0
- * when that is the radio module. */
+/* The levels of the source that counts. local_left and local_right are for
+ * the trigger motors: the grips' levels, or the triggers' own when the
+ * request gave them, and 0 when the source is the radio module. */
 typedef struct {
     uint8_t left, right, local_left, local_right, active;
 } ChosenFeedback;
@@ -124,8 +127,8 @@ static void select_feedback(const FeedbackSources *sources, ChosenFeedback *out)
     } else {
         out->left = sources->left;
         out->right = sources->right;
-        out->local_left = sources->left;
-        out->local_right = sources->right;
+        out->local_left = sources->direct ? sources->lt : sources->left;
+        out->local_right = sources->direct ? sources->rt : sources->right;
     }
     out->active = (out->left | out->right) != 0;
 }
@@ -228,8 +231,14 @@ RAM_CODE void mapping_update(uint16_t elapsed, const CompanionInput *companion, 
     mapping_drain();
     if (!mapping.loaded)
         return;
-    FeedbackSources sources = {feedback->left, feedback->right, companion->feedback.left,
-                               companion->feedback.right, companion->feedback_enabled};
+    FeedbackSources sources = {feedback->left,
+                               feedback->right,
+                               companion->feedback.left,
+                               companion->feedback.right,
+                               companion->feedback_enabled,
+                               feedback->lt,
+                               feedback->rt,
+                               feedback->direct};
     ChosenFeedback chosen;
     select_feedback(&sources, &chosen);
     controls->left = chosen.left;
@@ -242,4 +251,11 @@ RAM_CODE void mapping_update(uint16_t elapsed, const CompanionInput *companion, 
         controls->mapped.left = 0;
     if (!chosen.right)
         controls->mapped.right = 0;
+    /* A trigger's own level of 0 is a stop, whatever its curve makes of 0. */
+    if (feedback->direct && !companion->feedback_enabled) {
+        if (!chosen.local_left)
+            controls->mapped.status[LEFT] = 0;
+        if (!chosen.local_right)
+            controls->mapped.status[RIGHT] = 0;
+    }
 }

@@ -11,9 +11,15 @@
 #include <string.h>
 
 enum {
-    STEPS_AHEAD = 3,     /* the steps queued in advance when a waveform starts */
-    DUTY_BOOST = 100,    /* added to a duty while a channel starts */
-    DUTY_BOOST_STEPS = 3 /* the steps a channel takes the boost for */
+    STEPS_AHEAD = 3,      /* the steps queued in advance when a waveform starts */
+    DUTY_BOOST = 100,     /* added to a duty while a channel starts */
+    DUTY_BOOST_STEPS = 3, /* the steps a channel takes the boost for */
+    /* For a trigger's own level, as the factory image 7.1.5.4 drove it: the
+     * boost lasted three of its 10 ms updates, and the duty went from
+     * DIRECT_DUTY_MIN to DIRECT_DUTY_MAX percent, less a tenth. */
+    DIRECT_BOOST_STEPS = 30,
+    DIRECT_DUTY_MIN = 30,
+    DIRECT_DUTY_MAX = 90
 };
 
 /* A duty channel's start-up boost, for each side. filter_duty() keeps it. */
@@ -41,17 +47,31 @@ static uint8_t trigger_duty(Side side, uint8_t left, uint8_t right, uint8_t valu
     return duty_percent * 90 / 100;
 }
 
+/* The duty a TRIGGER_WAVE motor takes for a level of its own. It does not
+ * wait for the trigger to be pressed, and 0 stops it. */
+static uint8_t direct_duty(uint8_t level)
+{
+    if (!level)
+        return 0;
+    uint32_t duty_percent = DIRECT_DUTY_MIN + (DIRECT_DUTY_MAX - DIRECT_DUTY_MIN) * level / 255;
+    return duty_percent * 90 / 100;
+}
+
 /* Adds DUTY_BOOST to the first duties after a channel starts, so the motor
- * gets going. */
-static uint8_t filter_duty(Side side, uint8_t level)
+ * gets going. direct says that the level is the trigger's own. */
+static uint8_t filter_duty(Side side, uint8_t level, bool direct)
 {
     if (side >= SIDES)
         return 0;
     if (level) {
         if (!duty.running[side]) {
             duty.running[side] = true;
-            duty.boost[side] = DUTY_BOOST_STEPS;
+            duty.boost[side] = direct ? DIRECT_BOOST_STEPS : DUTY_BOOST_STEPS;
         }
+        /* A motor that goes back to following a grip while it starts takes
+         * no more of the boost than it would have had. */
+        if (!direct && duty.boost[side] > DUTY_BOOST_STEPS)
+            duty.boost[side] = DUTY_BOOST_STEPS;
         if (duty.boost[side]) {
             --duty.boost[side];
             uint16_t value = level + DUTY_BOOST;
@@ -69,14 +89,15 @@ static uint8_t filter_duty(Side side, uint8_t level)
 /* Drives the sides that play a duty, and reports the duty in place of their
  * samples. */
 static void drive_duties(const bool on[SIDES], const uint8_t level[SIDES],
-                         const uint8_t travel[SIDES], uint8_t out[SIDES][STEP_SAMPLES])
+                         const uint8_t travel[SIDES], bool direct, uint8_t out[SIDES][STEP_SAMPLES])
 {
     for (Side side = LEFT; side < SIDES; ++side) {
         if (!on[side])
             continue;
-        uint8_t value =
-            trigger_duty(side, level[LEFT], level[RIGHT], travel[side], trigger_threshold(side));
-        value = filter_duty(side, value);
+        uint8_t value = direct ? direct_duty(level[side])
+                               : trigger_duty(side, level[LEFT], level[RIGHT], travel[side],
+                                              trigger_threshold(side));
+        value = filter_duty(side, value, direct);
         drive_trigger(side, value);
         memset(out[side], value, STEP_SAMPLES);
     }
@@ -146,7 +167,7 @@ static void queue_ahead(const TriggerStep *step, const uint8_t travel[SIDES])
     }
 }
 
-RAM_CODE void triggers_update(const uint8_t level[SIDES], const uint8_t travel[SIDES],
+RAM_CODE void triggers_update(const uint8_t level[SIDES], const uint8_t travel[SIDES], bool direct,
                               uint8_t out[SIDES][STEP_SAMPLES])
 {
     const TriggerStep step = plan_step(travel);
@@ -170,7 +191,7 @@ RAM_CODE void triggers_update(const uint8_t level[SIDES], const uint8_t travel[S
         if (started)
             queue_ahead(&step, travel);
     }
-    drive_duties(step.duty, level, travel, out);
+    drive_duties(step.duty, level, travel, direct, out);
 }
 
 void triggers_write(const uint8_t *left, const uint8_t *right, uint32_t count)

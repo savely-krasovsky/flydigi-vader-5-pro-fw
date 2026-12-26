@@ -144,6 +144,12 @@ typedef struct {
     /* Set by mapping_update(): the source it chose, these levels or the
      * display board's, has one other than 0. */
     uint8_t active;
+    /* The levels of the two trigger motors, which CMD_VIBRATION gives apart
+     * from the grips'. They count while direct is set, which a level other
+     * than 0 does; without it a trigger that follows the rumble takes the
+     * level of a grip. */
+    uint8_t lt, rt;
+    uint8_t direct;
 } Feedback;
 
 /* The scheduler keeps one across passes and hands it, or the group a step

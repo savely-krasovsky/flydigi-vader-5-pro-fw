@@ -259,7 +259,7 @@ def test_trigger_output(fw):
         modes[:] = (left_mode, right_mode)
         writes.clear()
         fw.cpu.mem_write(BUFFER, b"!" * 6 + bytes((80, 160, 255, 245)))
-        fw.call(sym("triggers_update"), BUFFER + 6, BUFFER + 8, BUFFER + 1)
+        fw.call(sym("triggers_update"), BUFFER + 6, BUFFER + 8, 0, BUFFER + 1)
         report = fw.cpu.mem_read(BUFFER, 6)
         assert report[0] == report[-1] == ord("!")
         return list(report[1:5])

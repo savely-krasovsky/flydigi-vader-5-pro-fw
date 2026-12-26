@@ -197,7 +197,7 @@ static void check_feedback(void)
     for (unsigned i = 0; i < 8; ++i) {
         uint8_t left = levels[i / 2][0], right = levels[i / 2][1];
         bool remote = i % 2;
-        Feedback feedback = {left, right, 0xcc};
+        Feedback feedback = {.left = left, .right = right, .active = 0xcc};
         CompanionInput companion = {.feedback = {right, left}, .feedback_enabled = remote};
         mapping_update(1, &companion, &feedback, &controls);
         uint8_t a = remote ? right : left, b = remote ? left : right;
@@ -207,7 +207,27 @@ static void check_feedback(void)
         assert(seen.left == a && seen.right == b);
         assert(controls.mapped.left == (a ? 0x23 : 0) && controls.mapped.right == (b ? 0x42 : 0));
     }
-    puts("Local and companion feedback selection, including independent mute, passed");
+
+    /* The triggers' own levels take the place of the grips' for the trigger
+     * motors, and a level of 0 stops a motor whatever its curve answers. */
+    static const uint8_t own[][2] = {{0, 0}, {0, 9}, {30, 0}, {40, 50}};
+    answer = (FrameResult){.extra.feedback = {0x23, 0x42, 0x55, 0x66}};
+    for (unsigned i = 0; i < 16; ++i) {
+        uint8_t lt = own[i / 4][0], rt = own[i / 4][1];
+        bool remote = i % 2, direct = i / 2 % 2;
+        Feedback feedback = {100, 200, 0xcc, lt, rt, direct};
+        CompanionInput companion = {.feedback = {1, 2}, .feedback_enabled = remote};
+        mapping_update(1, &companion, &feedback, &controls);
+        uint8_t left = remote ? 0 : direct ? lt : 100, right = remote ? 0 : direct ? rt : 200;
+        assert(feedback.active == 1 && feedback.lt == lt && feedback.rt == rt);
+        assert(controls.left == (remote ? 1 : 100) && controls.right == (remote ? 2 : 200));
+        assert(controls.local_left == left && controls.local_right == right);
+        bool stopped = direct && !remote;
+        assert(controls.mapped.status[0] == (stopped && !lt ? 0 : 0x55));
+        assert(controls.mapped.status[1] == (stopped && !rt ? 0 : 0x66));
+    }
+    puts("Local and companion feedback selection, including independent mute and the "
+         "triggers' own levels, passed");
 }
 
 int main(void)
