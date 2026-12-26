@@ -27,6 +27,7 @@
 #include "storage/vm.h"
 #include "switch/calibration.h"
 #include "switch/rumble.h"
+#include "switch/report.h"
 #include "system/semaphore.h"
 #include "usb/device.h"
 #include "usb/endpoint.h"
@@ -69,8 +70,8 @@ typedef struct {
     uint8_t mode_request;
     uint8_t before_peer_state, peer_state, channel_service, incoming_link;
     uint8_t retry_phase, control_ready, retry_action, retry_delay, outstanding, indicator_period;
-    uint8_t before_usb_phase[12], usb_phase, before_sample_time[3];
-    uint8_t sample_time, battery_code, before_rumble_level[4];
+    uint8_t before_usb_phase[12], usb_phase, switch_mode, hid_length, before_sample_time;
+    uint8_t sample_time, battery_code, before_rumble_level[2], switch_startup, imu_enabled;
     uint8_t rumble_level;
     uint8_t mapping_mode, before_tick[2];
     uint16_t animation_tick;
@@ -123,7 +124,7 @@ typedef struct {
     uint8_t before_stop[3], stopping;
     uint32_t suspend_ticks;
     uint32_t mode_flags;
-    uint8_t before_full[4];
+    int32_t acl_timeout;
     uint8_t full_retry;
     uint8_t before_select[3];
     void (*on_select)(void);
@@ -183,7 +184,9 @@ typedef struct {
     uint8_t charger_online, charger_ready;
     uint32_t input_timer, full_timer;
     uint8_t link_key[16];
-    uint8_t before_switch_rumble[16];
+    uint8_t before_switch_input;
+    SwitchState switch_input;
+    uint8_t before_switch_rumble[6];
     RumblePacket switch_rumble;
     uint8_t before_flash_device[86];
     Device flash_device;
@@ -228,7 +231,8 @@ typedef struct {
     uint8_t before_factory_calibration[80];
     SwitchFactory switch_factory;
     MotionTrack tracks[TRACK_COUNT];
-    uint8_t before_pattern[825];
+    uint8_t before_mcu[512];
+    uint8_t mcu[MCU_DATA_SIZE], before_pattern;
     Pattern active_pattern;
     VmState vm;
     LePeer le_peers[LE_PEERS];
@@ -439,6 +443,13 @@ _Static_assert(offsetof(Controller, le_outstanding) == 5 &&
                    offsetof(Controller, outstanding) == 106 &&
                    offsetof(Controller, le_subscribed) == 468,
                "host event state");
+_Static_assert(offsetof(Controller, switch_mode) == 121 &&
+                   offsetof(Controller, hid_length) == 122 &&
+                   offsetof(Controller, switch_startup) == 128 &&
+                   offsetof(Controller, imu_enabled) == 129 &&
+                   offsetof(Controller, acl_timeout) == 364 &&
+                   offsetof(Controller, switch_input) == 789 && offsetof(Controller, mcu) == 4364,
+               "Switch reports");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,
