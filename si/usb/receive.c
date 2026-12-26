@@ -1,0 +1,71 @@
+#include "usb/endpoint.h"
+#include "reconstruction/initial.h"
+#include "reconstruction/ram.h"
+#include "system/interrupt.h"
+#include "usb/controller.h"
+#include "usb/hid.h"
+#include <string.h>
+
+/* The receive path shares the controller's short calls to DMA and CSR access. */
+#pragma code_seg(".text")
+
+enum { RX_STATUS_CLEAR = 0x174 };
+
+static unsigned received(unsigned endpoint)
+{
+    critical_enter();
+    usb_select(endpoint);
+    unsigned count = 0;
+    if (usb_read(USB_RXCSR_L) & USB_RX_READY) {
+        count = usb_read(USB_RXCOUNT_L);
+        count |= usb_read(USB_RXCOUNT_H) << 8;
+    }
+    interrupt_unlock();
+    return count;
+}
+
+unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, UsbReadMode mode)
+{
+    uint32_t deadline = runtime.jiffies + length / USB_PACKET_SIZE + 1;
+    unsigned total = 0;
+    unsigned remaining = length;
+    bool more;
+    if (!remaining)
+        return 0;
+    do {
+        if ((int32_t)deadline < (int32_t)runtime.jiffies)
+            return 0;
+        unsigned count = received(endpoint);
+        if (count) {
+            unsigned status = usb_rx_status(endpoint);
+            uint8_t *packet = usb_take_rx(endpoint);
+            usb_write_rx_csr(endpoint, (status & ~RX_STATUS_CLEAR) | USB_RX_FLUSH);
+            if (buffer) {
+                memcpy(buffer, packet, count);
+                buffer += count;
+            }
+            remaining -= count;
+            total += count;
+            more = true;
+        } else {
+            more = mode != USB_READ_POLL;
+        }
+    } while (remaining && more);
+    return total;
+}
+
+void hid_receive(UsbDevice *device, unsigned endpoint)
+{
+    (void)device;
+    unsigned count = usb_read_packet(endpoint, NULL, USB_PACKET_SIZE, USB_READ_POLL);
+    uint8_t ready = controller.hid_ready_mask;
+    if (!ready)
+        controller.hid_bank = 0;
+    unsigned bank = controller.hid_bank;
+    /* Even an empty completion publishes a bank. A short packet keeps
+     * the rest of the previous transfer in that bank. */
+    for (unsigned i = 0; i < count; ++i)
+        controller.hid_mailbox[bank][i] = hid_rx[i];
+    controller.hid_ready_mask = ready | (!bank ? HID_FIRST_READY : HID_SECOND_READY);
+    controller.hid_bank = !bank;
+}

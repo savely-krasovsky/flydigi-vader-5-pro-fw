@@ -11,48 +11,9 @@ enum { PACKET_READY = 1, FIFO_BUSY = 2, UNDERRUN = 4 };
 
 uint8_t usb_tx[2 * USB_DMA_STRIDE];
 
-static unsigned received(unsigned endpoint)
-{
-    critical_enter();
-    usb_select(endpoint);
-    unsigned count = 0;
-    if (usb_read(USB_RXCSR_L) & PACKET_READY) {
-        count = usb_read(USB_RXCOUNT_L);
-        count |= usb_read(USB_RXCOUNT_H) << 8;
-    }
-    interrupt_unlock();
-    return count;
-}
-
 static bool expired(uint32_t deadline)
 {
     return (int32_t)deadline < (int32_t)runtime.jiffies;
-}
-
-unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, bool wait)
-{
-    uint32_t deadline = runtime.jiffies + length / USB_PACKET_SIZE + 1;
-    unsigned total = 0;
-    while (length) {
-        if (expired(deadline))
-            return 0;
-        unsigned count = received(endpoint);
-        if (!count) {
-            if (!wait)
-                break;
-            continue;
-        }
-        unsigned status = usb_rx_status(endpoint);
-        uint8_t *packet = usb_take_rx(endpoint);
-        usb_write_rx_csr(endpoint, (status & ~0x174u) | USB_RX_FLUSH);
-        if (buffer) {
-            memcpy(buffer, packet, count);
-            buffer += count;
-        }
-        total += count;
-        length -= count;
-    }
-    return total;
 }
 
 static unsigned usb_tx_status(void)

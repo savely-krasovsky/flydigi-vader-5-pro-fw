@@ -179,7 +179,7 @@ static void receive_command(void)
     usb_disable_rx(1);
     MassStorage *mass = controller.mass;
     memset(&mass->request, 0, sizeof mass->request);
-    if (usb_read_packet(1, (uint8_t *)&mass->request, sizeof mass->request, true) &&
+    if (usb_read_packet(1, (uint8_t *)&mass->request, sizeof mass->request, USB_READ_WAIT) &&
         mass->request.signature == COMMAND_SIGNATURE) {
         execute(mass);
         usb_enable_rx(1);
