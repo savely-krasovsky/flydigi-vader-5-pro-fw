@@ -41,7 +41,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o)
 # Keep the public per-channel control available to the emulator under LTO.
-LINK = $(BIN)lto-wrapper -u radio_voice_disable --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
+LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
 OPT := -Oz
@@ -82,7 +82,7 @@ RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
 LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixdfsi \
             __fixunsdfsi __floatsidf __floatunsidf __muldf3 __subdf3
 LDLIBS := $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME)
-LINK_SCRIPTS := $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld)
+LINK_SCRIPTS := $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld) $(OUT)/catalog.ld
 ELF := $(OUT)/component.elf
 .PHONY: all
 all: $(ELF)
@@ -135,8 +135,8 @@ LAYOUT_OBJECTS := $(OBJECTS) $(OUT)/system/reset.o
 .PHONY: layout match
 layout: $(OUT)/layout.elf
 
-$(OUT)/probe.ld: $(LAYOUT_OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
-	$(PYTHON) tools/layout.py plan $(SDK_MODE) $@ $(filter-out $(LTO),$(LAYOUT_OBJECTS))
+$(OUT)/probe.ld $(OUT)/catalog.ld &: $(LAYOUT_OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
+	$(PYTHON) tools/layout.py plan $(SDK_MODE) $(OUT)/probe.ld $(filter-out $(LTO),$(LAYOUT_OBJECTS))
 
 $(OUT)/layout.ld: $(OUT)/probe.elf tools/place.py
 	$(PYTHON) tools/layout.py place $(SDK_MODE) $< $@

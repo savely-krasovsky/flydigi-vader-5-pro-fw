@@ -3,12 +3,14 @@
 INCLUDE reconstruction/imports.ld
 ENTRY(command_receive)
 __ram_load = 0;
+EXTERN(spi_ports spi_mux spi_routes)
 SECTIONS
 {
     INCLUDE reconstruction/data.ld
     . = 0x40;
     INCLUDE reconstruction/ramcode.ld
     INCLUDE reconstruction/ram.ld
+    INCLUDE catalog.ld
     .text 0x1e40000 : { *(.text .text.* .spi_code .crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code .system.printf.text) }
     .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }
     .rodata : { *(.rodata .rodata.* .crypto_const .classic_lmp_auth_const .classic_lmp_const .uECC_const) }

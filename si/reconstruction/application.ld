@@ -3,6 +3,7 @@
 INCLUDE reconstruction/rom.ld
 INCLUDE reconstruction/reset.ld
 ENTRY(si_reset)
+EXTERN(spi_ports spi_mux spi_routes)
 SECTIONS
 {
     INCLUDE reconstruction/ram.ld
@@ -32,7 +33,7 @@ SECTIONS
     }
     /* Listener IDs are CRCs over the registration record. Its callback
      * and registering task name are part of that record on this board. */
-    .core_name 0x1e1488f : AT(ADDR(.core_name)) { *(.rodata.core_name) }
+    INCLUDE catalog.ld
     .application 0x1e01c54 : AT(ADDR(.application)) {
         *(.text.usb_device_dispatch)
         *(.text.mass_wake .text.mass_shutdown)
@@ -51,7 +52,7 @@ SECTIONS
     }
     ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,
            "Listener CRC uses the USB callback and the application task name")
-    .radio (ADDR(.core_name) + SIZEOF(.core_name)) : AT(ADDR(.radio)) {
+    .radio catalog_end : AT(ADDR(.radio)) {
         */bluetooth/*.o(.text .text.*)
         *.lto.o(.text.radio_* .text.classic_* .text.slot_* .text.lmp_* .text.ssp_*)
         *(.crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
