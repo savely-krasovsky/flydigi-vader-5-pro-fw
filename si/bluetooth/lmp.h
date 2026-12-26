@@ -79,6 +79,7 @@ _Static_assert(
     "Link manager connection");
 
 enum { DETACH_SENT = 1 << 3 };
+extern const char extended_reject_fields[];
 extern LmpConnection connections[BR_EDR_LINKS];
 
 void lmp_reset_connections(void);
