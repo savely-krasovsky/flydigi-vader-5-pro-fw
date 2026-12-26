@@ -91,6 +91,7 @@ import diff_radio_pll
 import diff_radio_test
 import diff_radio_link
 import diff_radio_switch
+import diff_radio_rx
 import diff_radio_tx
 import diff_random_page
 import diff_records
@@ -233,6 +234,8 @@ def run(elf, application, *, sdk=False):
                     diff_le.compare_config, diff_le.compare_commands, diff_radio.compare,
                     diff_radio_test.compare, diff_radio_test.compare_fcc, diff_radio_link.compare,
                     diff_radio_tx.compare, diff_radio_tx.compare_control,
+                    diff_radio_rx.compare, diff_radio_rx.compare_status,
+                    diff_radio_rx.compare_power, diff_radio_rx.compare_pending,
                     diff_radio_switch.compare, diff_radio_switch.compare_timing,
                     diff_random_page.compare,
                     diff_radio_pll.compare, diff_radio_pll.compare_analog,
