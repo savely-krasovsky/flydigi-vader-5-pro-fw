@@ -56,6 +56,19 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(self.si.read(start, "25I"),
                          tuple(symbols[name] if name else 0 for name in operations))
 
+    def test_component_clips_name_and_advances_past_full_path_segment(self):
+        self.si.store(BUFFER, b"/aBcdefghijklmnopqr/next\0")
+        self.si.store(BUFFER+32, b"?"*17)
+        cursor = self.si.call("sd_path_component", BUFFER, BUFFER+32)
+        self.assertEqual(self.si.load(BUFFER+32, 17), b"ABCDEFGHIJKLMNO\0?")
+        self.assertEqual(self.si.load(cursor, 5), b"next\0")
+
+    def test_wildcard_consumes_pattern_positions_through_dot(self):
+        for pattern, status in ((b"t?sT.AbC", 0), (b"*----abc", 0), (b"*.abc", -1)):
+            self.si.write(BUFFER, "16s16s", b"test.abc", pattern)
+            actual = self.si.call("sd_name_compare", BUFFER, BUFFER+16)
+            self.assertEqual(actual, status & 0xFFFFFFFF)
+
     def test_acceptance_recheck(self):
         self.si.response = 4
         self.si.script_accept("address", [2, 2])
