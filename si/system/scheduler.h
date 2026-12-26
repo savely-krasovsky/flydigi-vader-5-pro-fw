@@ -52,6 +52,8 @@ bool scheduler_select(void);
 void scheduler_yield(void);
 void scheduler_wait(TaskList *events, uint32_t ticks);
 bool scheduler_wake(TaskList *events);
+void scheduler_inherit(Task *owner);
+bool scheduler_release(Task *owner);
 void timeout_start(Timeout *timer);
 bool timeout_expired(Timeout *timer, uint32_t *remaining);
 

@@ -17,6 +17,3 @@ task_post = 0x259e;
 bluetooth_disconnect = 0x1e01d38;
 records_read = 0x1e29a7e;
 records_write = 0x1e29b48;
-semaphore_wait = 0x2442;
-semaphore_post = 0x1ef2;
-led_ready = 0x7b5c;

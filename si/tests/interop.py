@@ -116,8 +116,11 @@ def check(main, component):
     require(len(seen) == 21 and si.polls == 2, "Unexpected transfer count")
     require(bridge.clocks == 64 * len(seen) + 32 * si.polls, "SPI transfer sizes")
     require(si.cpu.get_reg("irq_entries") == 4 * len(seen) + 3 * si.polls, "SI interrupt count")
+    # Command 33 runs in the SPI1 IRQ. The wait returns an interrupt
+    # error, so the transfer does not consume the initial token.
+    require(si.tokens == 1, "Unexpected LED semaphore wait in IRQ")
     si.finish_leds()
-    require(si.events[-1][0] == "ready", "LED completion")
+    require(si.tokens == 2, "LED completion")
     require(set(seen) == {0x20, 0x22, 0x23, 0x24, 0x31, 0x32, 0x33}, "Incomplete command set")
     print(f"Main ARM to SI PI32v2: {len(seen)} requests, {si.polls} polls, "
           f"{bridge.clocks} bytes clocked and {si.cpu.get_reg('irq_entries')} IRQs")

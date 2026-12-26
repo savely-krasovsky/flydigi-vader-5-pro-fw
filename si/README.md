@@ -75,8 +75,11 @@ Main's default LGHT record and checks all 320 bytes against the first
 bank. It then sends an edited profile through `31` and sends direct colours
 through `33`. SI uses the completion pointers in its RAM initializers.
 The test checks the stored pattern, all 241 bytes sent to the strip and the
-completion IRQ. The target creates the RTOS semaphore in place. The tests
-currently model the wait and post calls.
+completion IRQ. Creation, waiting and posting run on the target CPU.
+The SPI1 interrupt handler for command 33 gets the RTOS interrupt error
+when it waits. It continues with the transfer. The completion interrupt
+then increases the count from one to two. A task sending a frame consumes
+a token before starting the transfer.
 
 [System](system/) includes the intrusive task lists and static queue layout.
 The RTOS critical section issues a PI32v2 synchronization barrier after

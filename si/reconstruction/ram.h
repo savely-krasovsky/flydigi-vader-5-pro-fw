@@ -7,6 +7,7 @@
 #include "link/bus.h"
 #include "link/frame.h"
 #include "storage/records.h"
+#include "system/semaphore.h"
 
 /* The argument shared with the original tasks and interrupt handlers.
  * Gaps reserve their existing addresses. Recovered code never indexes a gap.
@@ -76,7 +77,9 @@ typedef struct {
     LedColor leds[LED_COUNT];
     AnimationMode animation_mode;
     AnimationPhase phase;
-    uint8_t before_pattern[2709];
+    uint8_t before_led_ready[156];
+    Semaphore led_ready;
+    uint8_t before_pattern[2473];
     Pattern active_pattern;
 } Controller;
 
@@ -121,6 +124,7 @@ _Static_assert(offsetof(Controller, leds) == 1928 && offsetof(Controller, animat
                "LEDs");
 _Static_assert(offsetof(Controller, phase) == 1964 && offsetof(Controller, active_pattern) == 4677,
                "active pattern");
+_Static_assert(offsetof(Controller, led_ready) == 2124, "LED DMA semaphore");
 _Static_assert(offsetof(Controller, identity) == 1120, "model cache");
 /* These are linker symbols until the full RAM layout has owners. */
 extern Controller controller;
