@@ -17,7 +17,8 @@ def run(elf, application):
     for compare in (diff_link.compare, diff_input.compare, diff_bus.compare, diff_bus.compare_drivers,
                     diff_lighting.compare, diff_lighting.compare_output,
                     diff_lighting.compare_transfers, diff_kernel.compare,
-                    diff_kernel.compare_scheduler, diff_kernel.compare_queues):
+                    diff_kernel.compare_scheduler, diff_kernel.compare_queues,
+                    diff_kernel.compare_mutex):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())
