@@ -72,7 +72,7 @@ static void route_wake(unsigned index, unsigned port, unsigned bit)
     p33_update(P3_WKUP_MAP + index, 0, 6, port | bit);
 }
 
-static void wake_pin_configure(unsigned index, const WakePin *pin)
+void wake_pin_configure(unsigned index, const WakePin *pin)
 {
     wake_pins[index] = *pin;
     unsigned number = pin->pin;

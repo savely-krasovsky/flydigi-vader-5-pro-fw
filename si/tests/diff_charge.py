@@ -61,3 +61,36 @@ def compare(elf, app):
         for _ in range(27):
             pair.poll("full filter")
     return pair.results()
+
+
+def compare_start(elf, app):
+    import random
+
+    from charger_start import BOARD_CHARGER, ONLINE, ChargerStart
+    from context import RATE
+    from wakeup import PIN_TABLE
+
+    pair = MemoryPair(elf, app, (*TIMER_RAM, (BOARD_CHARGER, 16), (0x2934, 2),
+                                 (CONTROLLER, 404),
+                                 (CONTROLLER + 756, 16), (PIN_TABLE, 44)), ChargerStart)
+    rng = random.Random(0x1E0C5F0)
+    for i, (trim, target) in enumerate(itertools.product(range(16), (0, 4, 8, 10, 15, 255))):
+        samples = [rng.randrange(1, 4) for _ in range((0, 5, 6, 7, 20)[i % 5])]
+        online = len(samples) >= 6
+        samples += [0] * (20 - len(samples))
+        rng.shuffle(samples)
+        rate = (24000000, 32768, 12500000, 96000000)[i % 4]
+        settings = (1, 0, target, rng.randrange(8), rng.randrange(16), i % 2, 100)
+        for device in pair.both:
+            device.write(RATE + 8, "I", rate)
+            device.write(BOARD_CHARGER, "6BH", *settings)
+            device.prepare(samples, trim | 0xAD00)
+        pair.call("charger_start", 0x1E0C5F0, 0, BOARD_CHARGER, result=True, budget=30000)
+        a, b = pair.both
+        require(a.io == b.io and a.p33.regs == b.p33.regs, f"Charger startup {i}")
+        for device in pair.both:
+            require(device.periods == [rate // 1000000 * 1000] * 20, "Comparator sample clock")
+            require(device.read(ONLINE, "BB") == (int(online), 1), "Detection threshold")
+            device.io.clear()
+            device.p33.accesses.clear()
+    return pair.results()
