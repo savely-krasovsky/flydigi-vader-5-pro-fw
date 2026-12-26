@@ -29,6 +29,7 @@
 #include "switch/rumble.h"
 #include "system/semaphore.h"
 #include "usb/device.h"
+#include "usb/endpoint.h"
 
 /* The argument shared with the original tasks and interrupt handlers.
  * Gaps reserve their existing addresses. Recovered code never indexes a gap.
@@ -129,7 +130,8 @@ typedef struct {
     uint8_t select_enabled;
     uint8_t before_edge[3];
     uint8_t both_edges;
-    uint8_t before_countdown[7];
+    uint8_t before_endpoints[3];
+    UsbEndpoints *endpoints[1];
     volatile uint32_t countdown, centiseconds, subsecond;
 
     uint32_t saved_divider;
@@ -288,7 +290,8 @@ _Static_assert(offsetof(Controller, on_input_wake) == 404 &&
                "charger polling");
 _Static_assert(offsetof(Controller, timer_id) == 172, "timer sequence");
 _Static_assert(offsetof(Controller, usb_idle) == 236, "USB idle vote");
-_Static_assert(offsetof(Controller, usb) == 412, "USB control workspace");
+_Static_assert(offsetof(Controller, endpoints) == 384 && offsetof(Controller, usb) == 412,
+               "USB control workspace");
 _Static_assert(offsetof(Controller, transfer) == 256 && offsetof(Controller, stage) == 276,
                "SPI gates");
 _Static_assert(offsetof(Controller, report) == 260 && offsetof(Controller, receive) == 264,
