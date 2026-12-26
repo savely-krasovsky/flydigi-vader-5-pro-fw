@@ -3,6 +3,7 @@
 #include "system/buffer.h"
 #include "system/fault.h"
 #include "system/interrupt.h"
+#include "system/trace.h"
 #include "system/semaphore.h"
 
 typedef struct {
@@ -53,6 +54,7 @@ void *bt_malloc(unsigned size)
 
 void bt_free(void *data)
 {
+    trace_caller();
     buffer_check(data);
     buffer_release(data);
 }
@@ -74,6 +76,7 @@ void *lmp_malloc(unsigned size)
 
 void lmp_free(void *data)
 {
+    trace_caller();
     buffer_check(data);
     buffer_release(data);
 }
@@ -109,6 +112,7 @@ void transmit_shrink(TransmitPacket *packet, unsigned length)
 
 void transmit_release(TransmitPacket *packet)
 {
+    trace_caller();
     buffer_check(packet);
     interrupt_lock();
     ListHead *link = &packet->queue;
@@ -153,6 +157,7 @@ ReceivePacket *receive_alloc(unsigned link, unsigned size)
 void receive_release(ReceivePacket *packet)
 {
     LinkQuota *quota = &bulk.quotas[packet->link];
+    trace_caller();
     buffer_check(packet);
     quota->used -= buffer_size(packet);
     if (quota->used < 0)

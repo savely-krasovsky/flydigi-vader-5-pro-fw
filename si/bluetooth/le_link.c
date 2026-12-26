@@ -7,6 +7,7 @@
 #include "system/fault.h"
 #include "system/heap.h"
 #include "system/interrupt.h"
+#include "system/trace.h"
 #include <string.h>
 
 LeLayer le_layer;
@@ -17,6 +18,7 @@ void *le_allocate(unsigned size)
 {
     void *data = malloc(size);
     if (!data) {
+        trace_caller();
         cpu_assert_debug();
         for (;;) {
         }

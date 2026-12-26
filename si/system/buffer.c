@@ -1,6 +1,7 @@
 #include "system/buffer.h"
 #include "driver/p33.h"
 #include "system/interrupt.h"
+#include "system/trace.h"
 #include <stdbool.h>
 
 enum {
@@ -178,6 +179,7 @@ static void return_block(BufferPool *pool, FreeBlock *block)
 
 void buffer_release(void *data)
 {
+    trace_caller();
     if (!data)
         return;
     Buffer *buffer = (Buffer *)data - 1;
