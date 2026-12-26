@@ -39,8 +39,10 @@ typedef struct {
 
 enum { LE_TYPE = 15, LE_LLID_SHIFT = 4, LE_ADDRESSES = 0xc0, LE_MORE_DATA = 1 << 9 };
 
+struct LeReceive;
+
 typedef struct {
-    void (*received)(void *context);
+    void (*received)(void *context, struct LeReceive *packet);
     void (*transmitted)(void *context);
     void (*event)(void *context);
 } LeCallbacks;
