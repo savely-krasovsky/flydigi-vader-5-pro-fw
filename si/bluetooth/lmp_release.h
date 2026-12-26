@@ -11,7 +11,11 @@ typedef struct RoleSwitch {
     uint32_t clock;
 } RoleSwitch;
 
-_Static_assert(sizeof(RoleSwitch) == 20 && offsetof(RoleSwitch, timer) == 12, "Role switch timers");
+_Static_assert(sizeof(RoleSwitch) == 20 && offsetof(RoleSwitch, instant) == 4 &&
+                   offsetof(RoleSwitch, offset) == 8 && offsetof(RoleSwitch, state) == 11 &&
+                   offsetof(RoleSwitch, timer) == 12 && offsetof(RoleSwitch, timeout) == 13 &&
+                   offsetof(RoleSwitch, changed) == 15,
+               "Role switch timing");
 
 void lmp_role_open(LmpConnection *connection);
 void lmp_role_close(LmpConnection *connection);
