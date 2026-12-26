@@ -1,0 +1,120 @@
+"""Sniff timer ownership and radio activity over complete sleep/wake cycles."""
+
+from itertools import product
+
+from diff_classic_clock import CLOCK, SLOTS, STATE, fire
+from diff_discovery import event
+from diff_lmp_release import connected
+from diff_radio_link import open_link
+from diff_sniff import FIRST, SECOND, pop
+from machine import require
+
+ACTIVE = 0x4EB8
+MASK = (1 << 27)-1
+
+
+def setup(elf, app):
+    pair, link = connected(elf, app)
+    pair.call("radio_sniff_init", 0x1E21DCC)
+    sniff = pair.call("sniff_open", 0x1E2741A, FIRST, result=True)
+    pair.windows += ((sniff, 32),)
+    return pair, link, sniff
+
+
+def compare(elf, app):
+    pair, _, sniff = setup(elf, app)
+    timer, = pair.factory.read(sniff+3, "B")
+    for interval, phase, now, timing in product((1, 63, 64, 65, 128, 800, 0xfffe),
+                                                 (0, 1, 32, 64), (0, 1, 255, MASK), (0, 2)):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = now
+            cpu.write(sniff+4, "B", timing)
+            cpu.write(sniff+6, "HH", phase % interval, interval)
+        pair.call("sniff_schedule", 0x1E272A4, FIRST)
+        if interval < 64:
+            require(pair.factory.read(sniff+28, "I") == (0,), "Short interval ignored")
+        else:
+            deadline = pair.factory.regs[SLOTS+4+timer*4]
+            require(pair.factory.read(sniff+28, "I") == (deadline & MASK,), "Wrapped wake clock")
+
+    for cpu in pair.both:
+        cpu.write(SECOND+124, "I", SECOND)
+    for _ in range(2):
+        pair.call("sniff_schedule", 0x1E272A4, FIRST)
+        require(pair.factory.read(sniff+3, "B") == (255,), "No timer with eSCO")
+    return pair.results()
+
+
+def tick(pair, sniff, expected):
+    timer, = pair.factory.read(sniff+3, "B")
+    require(pair.factory.read(STATE+20+8*timer, "I") == (expected,), "Installed sniff callback")
+    next_clock = pair.factory.regs[SLOTS+4+4*timer] & MASK
+    fire(pair, next_clock, 1 << timer)
+
+
+def accept(pair, connection, sniff, role, phase):
+    for cpu in pair.both:
+        cpu.write(connection+42, "B", role)
+        cpu.write(sniff+1, "B", 5)
+        cpu.write(sniff+6, "HHHH", phase, 128, 3, 1)
+    pair.call("sniff_accepted", 0x1E2732A, connection)
+    handle, = pair.factory.read(connection+88, "H")
+    require(event(pair) == bytes([20, 6, 0, handle, 0, 2, 128, 0]), "Sniff mode event")
+    tick(pair, sniff, 0x1E26E00)
+
+
+def compare_cycle(elf, app):
+    pair, link, sniff = setup(elf, app)
+    for role in (0, 1):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = 0
+            cpu.write(link+39, "B", role << 3)
+        accept(pair, FIRST, sniff, role, 96)
+        require(pair.factory.read(ACTIVE, "B") == (1,), "One link sleeping")
+        for cycle in range(3):
+            tick(pair, sniff, 0x1E26FFE)
+            if not role:
+                tick(pair, sniff, 0x1E270E6)
+            if cycle == 2:
+                pair.call("sniff_exit", 0x1E26FE2, FIRST)
+            tick(pair, sniff, 0x1E27190)
+            tick(pair, sniff, 0x1E2710A)
+        require(pop(pair, link) == bytes([48 | role]), "Exit at next listen window")
+        pair.call("sniff_stopped", 0x1E27354, FIRST)
+        require(event(pair) == bytes.fromhex("14 06 00 0800 00 0000"), "Active mode event")
+        require(pair.factory.read(ACTIVE, "B") == (0,), "Awake")
+        sniff = pair.call("sniff_open", 0x1E2741A, FIRST, result=True)
+    pair.call("sniff_stopped", 0x1E27354, FIRST)
+    pair.call("sniff_stopped", 0x1E27354, FIRST)
+    pair.call("sniff_accepted", 0x1E2732A, FIRST)
+    return pair.results()
+
+
+def compare_pair(elf, app):
+    pair, _, sniff = setup(elf, app)
+    other = open_link(pair, 1, 1)
+    for cpu in pair.both:
+        cpu.write(SECOND+88, "H", 9)
+        cpu.write(SECOND+116, "I", other)
+        cpu.regs[CLOCK] = 0
+    second = pair.call("sniff_open", 0x1E2741A, SECOND, result=True)
+    pair.windows += ((second, 32),)
+    accept(pair, FIRST, sniff, 0, 100)
+    accept(pair, SECOND, second, 1, 110)
+    require(pair.factory.read(ACTIVE, "B") == (2,), "Two sleeping links")
+    tick(pair, sniff, 0x1E26FFE)
+    tick(pair, second, 0x1E26FFE)
+    return pair.results()
+
+
+def compare_wrap(elf, app):
+    pair, link, sniff = setup(elf, app)
+    accept(pair, FIRST, sniff, 0, 100)
+    for now in (0x7ffed3f, 0x7ffed40, 0x7ffed41, MASK):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = now
+            cpu.write(sniff, "B", 1)
+        pair.call("sniff_listen", 0x1E2710A, FIRST)
+        expected = b"\x30" if now >= 0x7ffed41 else None
+        require(pop(pair, link) == expected, "Exit before clock wrap")
+    return pair.results()
