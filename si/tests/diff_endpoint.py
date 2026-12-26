@@ -117,3 +117,36 @@ def compare(elf, app):
         require(pair.factory.packets == pair.rebuilt.packets, "USB report")
         require(bool(pair.factory.packets) == (suspend != 1 and bool(link & 1)), "Link gate")
     return pair.results()
+
+
+def compare_xinput(elf, app):
+    from struct import pack_into
+
+    pair = UsbPair(elf, app, ((CONTROLLER, 1756), (STATE, 512)), Endpoint)
+    rng = Random(0x1E05088)
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+384, "I", STATE)
+        cpu.auto_ack = True
+    pair.call("usb_open_endpoint", 0x1E00C7E, 129, 3, 0, BUFFER)
+    for hat, link, suspend in product((*range(10), 15, 127, 128, 255), range(4), (0, 1, 2)):
+        data = bytearray(rng.randbytes(1756))
+        data[11], data[224], data[96] = hat, link, suspend
+        pack_into("<I", data, 384, STATE)
+        pack_into("<4H", data, 650, 0, 32767, 32768, 65535)
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, data)
+            cpu.packets.clear()
+        pair.call("xinput_update", 0x1E05088)
+        a, b = pair.both
+        require(a.packets == b.packets and len(a.packets) == int(bool(link & 1) and suspend != 1),
+                "XInput report delivery")
+        require(a.read(CONTROLLER+1634, "4h") == (-32768, -1, 0, 32767), "Signed stick range")
+        require(a.load(CONTROLLER+1500, 20) == a.load(CONTROLLER+1628, 20), "History updated")
+        for cpu in pair.both:
+            cpu.packets.clear()
+            cpu.write(CONTROLLER+224, "B", 1)
+            cpu.write(CONTROLLER+96, "B", 0)
+        pair.call("xinput_update", 0x1E05088)
+        require(not a.packets and not b.packets and not a.read(CONTROLLER+332, "I")[0] & 0x8000,
+                "Identical report suppressed after resume")
+    return pair.results()

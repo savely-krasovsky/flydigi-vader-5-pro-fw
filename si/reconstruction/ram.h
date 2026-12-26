@@ -16,6 +16,7 @@
 #include "storage/user_config.h"
 #include "feedback/rumble.h"
 #include "input/motion.h"
+#include "input/reports.h"
 #include "input/stick.h"
 #include "lighting/animation.h"
 #include "link/bus.h"
@@ -38,7 +39,7 @@
 typedef struct {
     uint8_t before_port[2], usb_port, before_le_outstanding[2], le_outstanding, before_animation[3];
     uint8_t bank, next_bank;
-    uint8_t before_triggers;
+    uint8_t hat;
     uint8_t lt, rt;
     uint8_t stick_warmup, sticks_calibrated;
     uint8_t stick_index, stick_bytes[STICK_AXES];
@@ -208,7 +209,8 @@ typedef struct {
     FlashState flash;
     FlashplayProfile flashplay;
     AdvertisedName advertisement;
-    uint8_t before_user_calibration[359];
+    uint8_t before_reports[103];
+    GamepadReport report_previous, report_simple, report_current, report_work;
     SwitchUser switch_user;
     AdcScan adc_scan;
     Playback playback;
@@ -450,6 +452,11 @@ _Static_assert(offsetof(Controller, switch_mode) == 121 &&
                    offsetof(Controller, acl_timeout) == 364 &&
                    offsetof(Controller, switch_input) == 789 && offsetof(Controller, mcu) == 4364,
                "Switch reports");
+_Static_assert(offsetof(Controller, hat) == 11 && offsetof(Controller, report_previous) == 1500 &&
+                   offsetof(Controller, report_simple) == 1564 &&
+                   offsetof(Controller, report_current) == 1628 &&
+                   offsetof(Controller, report_work) == 1692,
+               "gamepad reports");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,
