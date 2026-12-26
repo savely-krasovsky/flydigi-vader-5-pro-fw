@@ -710,9 +710,15 @@ that archive. Even a constant query runs ROM string comparisons. The
 [clock tests](tests/test_bus.py) check the order and the address of every
 name in the [literal pool](reconstruction/literals.h).
 
-The exact link models two groups formed by the compiler. Clock names,
-protocol formats and small descriptors share a read-only base. The
-[initialized counters](reconstruction/initial.h) include the Main
+The [constant table](reconstruction/catalog.h) starts at 0x1e14570.
+Clock lookups use the first three-byte name eight bytes into the table.
+ATT packet builders and SPI setup index other fields from the same base.
+Each module supplies its own constants. The link plan writes their section
+rules to `catalog.ld` for all three links and checks each size. The
+[layout tests](tests/test_layout.py) verify the address of every member.
+The grouped output rule requires GNU Make 4.3 or later.
+
+The [initialized counters](reconstruction/initial.h) include the Main
 version and both tick sources. These C objects have checked field
 offsets and initializers. The comparison covers each group as a whole,
 including its internal padding. The PIN reply, startup clocks and tick

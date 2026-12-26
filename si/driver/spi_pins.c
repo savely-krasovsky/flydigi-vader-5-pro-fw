@@ -34,7 +34,7 @@ static void led_mux(int device)
     }
 }
 
-static void (*const spi_mux[SPI_COUNT])(int) = {flash_mux, main_mux, led_mux};
+void (*const spi_mux[SPI_COUNT])(int) = {flash_mux, main_mux, led_mux};
 
 void spi_configure_pins(int device)
 {

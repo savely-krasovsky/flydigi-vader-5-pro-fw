@@ -200,9 +200,11 @@ def plan(objects, output, sdk=False):
     # First measure the fixed sections together, including LTO and runtime.
     interface = "rom" if sdk else "imports"
     lines = [f"INCLUDE reconstruction/{interface}.ld", "INCLUDE reconstruction/reset.ld",
-             "ENTRY(si_reset)", "SECTIONS", "{", "  INCLUDE reconstruction/ram.ld"]
+             "ENTRY(si_reset)", "EXTERN(spi_ports spi_mux spi_routes)", "SECTIONS", "{",
+             "  INCLUDE reconstruction/ram.ld"]
     # The TWS synchronous call registry is empty on this board.
     lines.append("  .tws_calls 0x1e2972c : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }")
+    catalog = []
     for item in ranges(sdk):
         address = item.start
         selector = STRING_POOLS.get(item.section, item.selector)
@@ -226,9 +228,22 @@ def plan(objects, output, sdk=False):
             address, selector = inputs.get(item.section, (None, ""))
         if address is not None:
             load = f"__ram_load + {address:#x}" if address < FLASH else f"{address:#x}"
-            lines.append(f"  {item.section} {address:#x} : AT({load}) {{ {selector} }}")
+            rule = f"  {item.section} {address:#x} : AT({load}) {{ {selector} }}"
+            # The BR23 global merge pass uses a shared base for the small
+            # descriptors in otherwise independent translation units.
+            if 0x1E14570 <= address < 0x1E152E8:
+                catalog.append(rule)
+                catalog.append(f'  ASSERT(SIZEOF({item.section}) == {item.size}, '
+                               f'"Wrong size for {item.section}")')
+            else:
+                lines.append(rule)
         if item.section == ".rodata.power_intervals":
             lines.append(f'  ASSERT(SIZEOF({item.section}) == {item.size}, "Unexpected LTO interval pool")')
+    catalog.extend(["  catalog = ADDR(.rodata.address_fields);",
+                    "  catalog_end = ADDR(.rodata.spi_routes) + SIZEOF(.rodata.spi_routes);",
+                    '  ASSERT(catalog_end - catalog == 3448, "BR23 constant table size")'])
+    output.with_name("catalog.ld").write_text("\n".join(catalog) + "\n")
+    lines.append("  INCLUDE catalog.ld")
     # Collect the other inputs in scratch sections in the probe only.
     lines.extend(["  /* Measure remaining inputs */", "  . = 0x5000;", "  INCLUDE reconstruction/ramcode.ld",
                   '  ASSERT(. <= 0x6000, "Unplaced RAM helpers overlap stack reservation")',
