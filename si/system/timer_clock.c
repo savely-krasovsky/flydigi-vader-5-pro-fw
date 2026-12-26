@@ -61,10 +61,3 @@ void timer_clock_start(void)
     interrupt_register(IRQ_TIMER1, 3, timer_clock_irq);
     TIMER1->control = control;
 }
-
-void timer_clock_delay(unsigned ticks)
-{
-    controller.countdown = ticks;
-    while (controller.countdown) {
-    }
-}

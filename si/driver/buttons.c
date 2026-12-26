@@ -1,5 +1,6 @@
 #include "driver/buttons.h"
 #include "driver/br23.h"
+#include "driver/board_io.h"
 #include "driver/p33.h"
 #include "driver/rtc_gpio.h"
 
@@ -56,19 +57,48 @@ static void input_pullup(Gpio *port, unsigned bit)
     port->digital |= mask;
 }
 
+static inline void init_key(Button button)
+{
+    input_pullup(pins[button].port, pins[button].bit);
+}
+
+static inline void init_trigger(unsigned channel)
+{
+    rtc_digital(channel, true);
+    rtc_pullup(channel, true);
+    rtc_pulldown_disable(channel);
+    rtc_input(channel);
+}
+
 void buttons_init(void)
 {
-    for (unsigned i = UP; i <= RB; i++)
-        input_pullup(pins[i].port, pins[i].bit);
-    /* Configure PR0 first. Sampling below starts with PR1. */
-    for (unsigned i = 0; i < 2; i++) {
-        rtc_digital(i, true);
-        rtc_pullup(i, true);
-        rtc_pulldown_disable(i);
-        rtc_input(i);
-    }
-    for (unsigned i = LS; i <= MODE; i++)
-        input_pullup(pins[i].port, pins[i].bit);
+    init_key(UP);
+    init_key(RIGHT);
+    init_key(DOWN);
+    init_key(LEFT);
+    init_key(A);
+    init_key(B);
+    init_key(SELECT_BUTTON);
+    init_key(X);
+    init_key(Y);
+    init_key(START);
+    init_key(LB);
+    init_key(RB);
+    /* Configure PR0 first. Sampling starts with PR1. */
+    init_trigger(0);
+    init_trigger(1);
+    init_key(LS);
+    init_key(RS);
+    init_key(C);
+    init_key(Z);
+    init_key(M1);
+    init_key(M2);
+    init_key(M3);
+    init_key(M4);
+    init_key(M5);
+    init_key(M6);
+    init_key(MENU);
+    init_key(MODE);
 }
 
 uint32_t buttons_read(void)
@@ -97,4 +127,52 @@ uint8_t buttons_power(void)
     if (!(GPIO_A->input & (1u << 8)))
         return 1;
     return GPIO_A->input & (1u << 9) ? 0 : 2;
+}
+
+static inline void switch_low(unsigned mask)
+{
+    GPIO_A->pulldown &= ~mask;
+    GPIO_A->pullup &= ~mask;
+    GPIO_A->output &= ~mask;
+    GPIO_A->direction &= ~mask;
+    GPIO_A->digital |= mask;
+}
+
+void buttons_power_off(void)
+{
+    switch_low(1u << 8);
+    switch_low(1u << 9);
+}
+
+enum { HOLD_SAMPLES = 18 };
+
+void board_wake_init(void)
+{
+    GPIO_A->pulldown &= ~WAKE_PIN;
+    GPIO_A->pullup &= ~WAKE_PIN;
+    GPIO_A->direction |= WAKE_PIN;
+    GPIO_A->digital |= WAKE_PIN;
+}
+
+static uint8_t wake_samples;
+
+bool board_wake_held(void)
+{
+    if (GPIO_A->input & WAKE_PIN) {
+        wake_samples = 0;
+        return false;
+    }
+    if (wake_samples < HOLD_SAMPLES - 1) {
+        wake_samples++;
+        return false;
+    }
+    wake_samples = 0;
+    return true;
+}
+
+/* The companion receives Home over SPI. Its local active-low key
+ * callback always returns the released level on this board. */
+bool board_home_released(void)
+{
+    return true;
 }
