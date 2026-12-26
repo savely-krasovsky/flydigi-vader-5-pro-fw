@@ -5,7 +5,7 @@ from diff_activity import IDLE_WINDOWS, TIMER, CURRENT, bind, define
 from context import JIFFIES
 from diff_classic_clock import CLOCK, fire
 from diff_classic_start import ControllerPort, STATE, start
-from diff_exchange import ALLOCATED
+from diff_exchange import ALLOCATED, BASE, EXCHANGE
 from machine import require
 from timers import NORMAL, READY, TIMER_RAM, USER, TaskTimers, timers
 
@@ -170,6 +170,36 @@ def deliver(pair, now):
     return waits[0]
 
 
+def switch_scan_buffer(pair):
+    # The FHS transfer starts on one scan. During the first RX pointer
+    # update a new scan takes ownership of the second receive bank.
+    replacement = pair.call("bt_malloc", 0x1E1C952, 124, result=True)
+    previous = []
+    for cpu in pair.both:
+        samples = []
+
+        def switch(address, width, write, value, cpu=cpu, samples=samples):
+            if address == BASE and not write:
+                scan, = cpu.read(PAGE_SCAN, "I")
+                if scan:
+                    samples.append(scan)
+                    if len(samples) == 3:
+                        previous.append(scan)
+                        cpu.write(PAGE_SCAN, "I", replacement)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    pair.call("radio_start_page_scan", 0x1E235FC)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+    require(len(previous) == 2 and previous[0] == previous[1], "Both initial scan owners agree")
+    frame, = pair.factory.read(replacement+120, "I")
+    old = previous[0]+31-EXCHANGE
+    require(pair.factory.read(frame+80, "HH") == (old, old), "LMP offsets share one FHS buffer")
+    require(pair.factory.read(frame+28, "HH") == (old, replacement+31-EXCHANGE),
+            "Bank one resamples the page scan")
+
+
 def compare_scan(elf, app):
     pair = setup(elf, app)
     for mask, length in ((3, 0), (2, 12), (1, 16), (3, 17), (1, 128)):
@@ -201,6 +231,7 @@ def compare_scan(elf, app):
             cpu.reads.clear()
         fire(pair, 4200, 2)
         require(pair.factory.read(STATE+96, "B") == (0,), "Final idle interrupt")
+    switch_scan_buffer(pair)
     return pair.results()
 
 

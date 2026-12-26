@@ -3,7 +3,8 @@
 from itertools import product
 
 from diff_classic_clock import CLOCK, SLOTS, fire
-from diff_discovery import INFO
+from diff_discovery import ALARM, INFO
+from diff_exchange import BASE, EXCHANGE
 from diff_lmp_release import connected
 from diff_sniff import FIRST
 from machine import require
@@ -30,10 +31,21 @@ def compare(elf, app):
     for rx, tx in product((0, 1, 255), repeat=2):
         for cpu in pair.both:
             cpu.write(frame+12, "BBBB", 0x2b, 0, rx, tx)
+            cpu.write(frame+92, "BB", 0x81, 0x41)
+            cpu.reads[BASE] = [EXCHANGE+i*4 for i in range(4)]
+            cpu.regs[CLOCK] = 0x7fffff0
             cpu.store(INFO+115, bytes.fromhex("12 34 56 78 9a bc"))
         pair.call("radio_role_scan", 0x1E23312, link, 104, budget=50000)
         require(pair.factory.read(link+50, "h") == (-35,), "Window centered on old piconet")
         require(pair.factory.read(frame+56, "H") == (590,), "Sub-slot borrow")
+        change, = pair.factory.read(link+272, "I")
+        scan, = pair.factory.read(change+8, "I")
+        offset = scan + 31 - EXCHANGE
+        require(pair.factory.read(frame+80, "HH") == (offset, offset-4), "LMP scan buffers")
+        require(pair.factory.read(frame+28, "HH") == (offset-8, offset-12), "ACL scan buffers")
+        banks = (0x80, 0x41) if rx & 1 else (0x81, 0x40)
+        require(pair.factory.read(frame+92, "BB") == banks, "Only the opposite bank is armed")
+        require(pair.factory.regs[ALARM] == 0x8000010, "Alarm retains the clock carry")
         release()
 
     for now, before, offset in product((0, 0x7ffffff), (-1, 0, 311, 312), (0, 15, 16, 327, 328, 641, 642)):

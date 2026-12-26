@@ -3,6 +3,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_device.h"
+#include "bluetooth/classic_port.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/exchange.h"
 #include "system/fault.h"
@@ -15,7 +16,24 @@ void radio_set_lt_address(RadioFrame *frame, uint8_t address)
     frame->mode = (frame->mode & ~7u) | (address & 7);
 }
 
-void radio_role_scan_prepare(RadioLink *link)
+/* A slot boundary changes the parity of the local piconet. */
+unsigned radio_slot_offset(const RadioLink *link)
+{
+    uint32_t clock = frame_clock_offset(link->frame);
+    int16_t offset = radio_bit_offset(link);
+    if (clock & 1) {
+        if (offset <= SLOT_US)
+            return SLOT_US - offset;
+        return 2 * SLOT_US - offset % SLOT_US;
+    }
+    if (offset <= SLOT_US)
+        return 2 * SLOT_US - offset;
+    return SLOT_US - offset % SLOT_US;
+}
+
+/* The role change and scan setup are adjacent in the controller's Classic RF section. */
+#define ROLE_SCAN_CODE __attribute__((section(".text.classic_rf_code.scan")))
+ROLE_SCAN_CODE void radio_role_scan_prepare(RadioLink *link)
 {
     RadioFrame *frame = link->frame;
     struct PageScan *scan = link->role_switch->scan;
@@ -36,7 +54,10 @@ void radio_role_scan_prepare(RadioLink *link)
         radio_frame_phase(frame, 0);
     }
     link->last_bit_offset = offset;
-    discovery_prepare_fhs(frame, scan->fhs);
+    frame->lmp_rx_pointer[0] = RADIO_DMA_OFFSET(scan->fhs);
+    frame->lmp_rx_pointer[1] = RADIO_DMA_OFFSET(scan->fhs);
+    radio_rx_pointer(frame, 0, scan->fhs);
+    radio_rx_pointer(frame, 1, scan->fhs);
     memcpy(scan->address[0], hci_info.address, 6);
     radio_access_parity(scan->parity[0], hci_info.address);
     radio_set_lt_address(frame, scan->backup_address);
@@ -52,31 +73,35 @@ void radio_role_scan_prepare(RadioLink *link)
     frame->tx_control[1] |= 1;
     link->role_switch->timeout = 1;
     discovery_alarm(32);
-    radio_enable_rx(frame, rx ^ 1);
-    frame->rx_control[rx] |= 1;
+    if (rx == 0) {
+        radio_enable_rx(frame, 1);
+        frame->rx_control[0] |= 1;
+    } else {
+        radio_enable_rx(frame, 0);
+        frame->rx_control[1] |= 1;
+    }
     radio_set_power(link, false, FULL_POWER);
 }
 
-static void *allocate(unsigned size)
+ROLE_SCAN_CODE void radio_role_scan(RadioLink *link, uint16_t offset)
 {
-    void *data = bt_malloc(size);
-    if (!data) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    return data;
-}
-
-void radio_role_scan(RadioLink *link, uint16_t offset)
-{
-    struct PageScan *scan = allocate(sizeof *scan);
-    RadioRoleSwitch *change = allocate(sizeof *change);
+    struct PageScan *scan = bt_malloc(sizeof *scan);
+    if (!scan)
+        goto failed;
+    RadioRoleSwitch *change = bt_malloc(sizeof *change);
+    if (!change)
+        goto failed;
     change->slot_offset = offset;
     change->scan = scan;
     link->role_switch = change;
     scan->backup_address = link->frame->mode & 7;
     radio_role_scan_prepare(link);
+    return;
+
+failed:
+    cpu_assert_debug();
+    for (;;) {
+    }
 }
 
 /* Reconcile the old signed bit offset with the new piconet, allowing
@@ -101,8 +126,12 @@ static void page_offset(RadioLink *link, struct Page *request)
 
 void radio_role_page(RadioLink *link, uint16_t offset)
 {
-    struct Page *request = allocate(sizeof *request);
-    RadioRoleSwitch *change = allocate(sizeof *change);
+    struct Page *request = bt_malloc(sizeof *request);
+    if (!request)
+        goto failed;
+    RadioRoleSwitch *change = bt_malloc(sizeof *change);
+    if (!change)
+        goto failed;
     change->slot_offset = offset;
     change->page = request;
     link->role_switch = change;
@@ -132,10 +161,19 @@ void radio_role_page(RadioLink *link, uint16_t offset)
     frame->tx_header[tx ^ 1] = 2;
     radio_tx_clear(frame, tx);
     radio_tx_clear(frame, tx ^ 1);
-    discovery_prepare_fhs(frame, request->fhs);
+    frame->lmp_rx_pointer[0] = RADIO_DMA_OFFSET(request->fhs);
+    frame->lmp_rx_pointer[1] = RADIO_DMA_OFFSET(request->fhs);
+    radio_rx_pointer(frame, 0, request->fhs);
+    radio_rx_pointer(frame, 1, request->fhs);
     radio_enable_rx(frame, 0);
     radio_enable_rx(frame, 1);
     link->role_switch->timeout = 1;
     discovery_alarm(16);
     radio_set_power(link, false, FULL_POWER);
+    return;
+
+failed:
+    cpu_assert_debug();
+    for (;;) {
+    }
 }

@@ -3,6 +3,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_device.h"
+#include "bluetooth/classic_port.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/radio_config.h"
@@ -43,10 +44,10 @@ enum {
     PAGE_DURATION = 18,
 };
 
-void discovery_alarm(unsigned delay)
+CLASSIC_RF_CODE void discovery_alarm(unsigned delay)
 {
     BT_INTERRUPT_CLEAR |= DISCOVERY_ALARM;
-    BT_DISCOVERY_CLOCK = classic_clock() + delay;
+    BT_DISCOVERY_CLOCK = classic_latch_clock() + delay;
     BT_INTERRUPT_MASK |= DISCOVERY_ALARM;
 }
 
@@ -62,14 +63,6 @@ static void setup_scan(RadioFrame *frame)
     frame->window = SCAN_WINDOW;
     frame->bit_offset = 0;
     radio_set_offset(frame, 0);
-}
-
-void discovery_prepare_fhs(RadioFrame *frame, uint8_t *packet)
-{
-    frame->lmp_rx_pointer[0] = (uintptr_t)packet - BT_EXCHANGE_BASE;
-    frame->lmp_rx_pointer[1] = (uintptr_t)packet - BT_EXCHANGE_BASE;
-    radio_rx_pointer(frame, 0, packet);
-    radio_rx_pointer(frame, 1, packet);
 }
 
 static void scan_start(RadioFrame *frame, uint8_t *gain)
@@ -132,7 +125,10 @@ void radio_start_page_scan(void)
         radio_frame_release(frame);
         return;
     }
-    discovery_prepare_fhs(frame, page_scan->fhs);
+    frame->lmp_rx_pointer[0] = RADIO_DMA_OFFSET(page_scan->fhs);
+    frame->lmp_rx_pointer[1] = RADIO_DMA_OFFSET(page_scan->fhs);
+    radio_rx_pointer(frame, 0, page_scan->fhs);
+    radio_rx_pointer(frame, 1, page_scan->fhs);
     memcpy(page_scan->address[0], hci_info.address, 6);
     radio_access_parity(page_scan->parity[0], hci_info.address);
     page_scan->substate = 0;
@@ -214,12 +210,12 @@ void radio_start_inquiry_scan(unsigned mode)
     InquiryResponse *response = &classic_device.response;
     memcpy(inquiry_scan->eir, response->data, response->length);
     if (response->enabled) {
-        if ((uintptr_t)inquiry_scan->eir - BT_EXCHANGE_BASE >= 0xffff) {
+        if (RADIO_DMA_OFFSET(inquiry_scan->eir) >= 0xffff) {
             cpu_assert_debug();
             for (;;) {
             }
         }
-        BT_INQUIRY_RESPONSE = ((uintptr_t)inquiry_scan->eir - BT_EXCHANGE_BASE) |
+        BT_INQUIRY_RESPONSE = (RADIO_DMA_OFFSET(inquiry_scan->eir)) |
                               (unsigned)response->packet_type << 16 |
                               (unsigned)response->length << 20;
         frame->tx_header[0] = frame->tx_header[1] = (response->length << 3) | 3;
@@ -313,7 +309,10 @@ void radio_start_page(uint8_t repetition, uint32_t offset)
         return;
     }
     radio_frame_power(frame, radio_config.maximum.page);
-    discovery_prepare_fhs(frame, page->fhs);
+    frame->lmp_rx_pointer[0] = RADIO_DMA_OFFSET(page->fhs);
+    frame->lmp_rx_pointer[1] = RADIO_DMA_OFFSET(page->fhs);
+    radio_rx_pointer(frame, 0, page->fhs);
+    radio_rx_pointer(frame, 1, page->fhs);
     memcpy(page->remote.peer.address, page_request.address, 6);
     memcpy(page->address, hci_info.address, 6);
     radio_access_parity(page->remote.peer.parity, page_request.address);
