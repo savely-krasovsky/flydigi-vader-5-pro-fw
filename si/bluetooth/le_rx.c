@@ -159,7 +159,7 @@ INTERRUPT void le_rx_irq(void)
         if (!((LE_PORT->enable & bit) & LE_PORT->pending))
             continue;
         LE_PORT->clear |= bit;
-        LeSlot *slot = &le_exchange.slots[index];
+        LeSlot *slot = &le_controller.exchange.slots[index];
         if (slot->extended)
             continue;
         LeRadio *radio = slot->radio;

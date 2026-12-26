@@ -1,17 +1,18 @@
 #pragma code_seg(".text.le.radio")
 
 #include "bluetooth/le_radio.h"
+#include "bluetooth/le_slot.h"
 #include "driver/br23.h"
 #include "system/fault.h"
 #include <string.h>
 
-LeExchange le_exchange;
+LeController le_controller;
 
 enum { ANCHOR_LOW = 0, ANCHOR_MODE = 2, ANCHOR_INTERVAL = 7, ANCHOR_HIGH = 14, ANCHOR_COUNT = 17 };
 enum { ANCHOR_READ = 2, ANCHOR_WRITE = 5, ANCHOR_BUSY = 2, ANCHOR_ENABLE = 1 << 15 };
 enum { SUSPENDED = 1, RESUMED = 2 };
 
-#define SLOT_INDEX(slot) ((uint8_t)((slot) - le_exchange.slots))
+#define SLOT_INDEX(slot) ((uint8_t)((slot) - le_controller.exchange.slots))
 
 /* Synchronize the CPU write buffer between the data and command accesses
  * on this indirect port. Reads issue the command first. */
@@ -24,7 +25,7 @@ void le_anchor_write(LeSlot *slot, uint8_t index, unsigned value)
 
 unsigned le_offset(const void *memory)
 {
-    uintptr_t offset = (uintptr_t)memory - (uintptr_t)&le_exchange;
+    uintptr_t offset = (uintptr_t)memory - (uintptr_t)&le_controller.exchange;
     if (offset >= UINT16_MAX) {
         cpu_assert_debug();
         for (;;) {
@@ -80,7 +81,7 @@ void le_set_priority(LeRadio *radio, uint8_t priority)
 
 bool le_event_pending(void)
 {
-    for (unsigned i = 0; i < 8; ++i) {
+    for (unsigned i = 0; i < LE_INSTANCES; ++i) {
         if ((LE_PORT->enable & (1u << i)) & LE_PORT->pending)
             return true;
         if ((LE_PORT->event_enable & (1u << i)) & LE_PORT->event_pending)
@@ -160,7 +161,88 @@ void le_resume(LeSlot *slot)
     }
 }
 
-#pragma code_seg()
+static unsigned free_slots(LeSlot *slot)
+{
+    enum { GUARD = 3 };
+    if ((LE_PORT->status & ANCHOR_BUSY) || le_event_pending())
+        return 0;
+    unsigned clock = (uint16_t)le_anchor_read(slot, ANCHOR_LOW);
+    clock |= (le_anchor_read(slot, ANCHOR_HIGH) & 255) << 16;
+    /* The anchor register holds the start time minus one slot. */
+    return clock + 1 <= GUARD ? 0 : clock - GUARD;
+}
+
+static uint8_t scan_turn;
+
+void le_arbitrate(void)
+{
+    enum { SCAN_TIME = 11 };
+    enum { SCAN = 1 << LE_SCANNING, INITIATE = 1 << LE_INITIATING };
+    if (le_controller.active_slots < 2)
+        return;
+
+    uint8_t states = 0;
+    unsigned remaining = UINT32_MAX;
+    unsigned available = UINT32_MAX;
+
+    /* All eight hardware flags participate. An enabled flag always
+     * belongs to one of the two slots allocated by le_slot_alloc. */
+    LeExchange *memory = &le_controller.exchange;
+    for (unsigned i = 0; i < LE_INSTANCES; ++i) {
+        if (memory->instances[i]) {
+            LeSlot *slot = &memory->slots[i];
+            if (!slot->radio)
+                continue;
+            uint8_t state = slot->radio->state;
+            states |= 1u << state;
+            switch (state) {
+                case LE_ADVERTISING:
+                case LE_CENTRAL:
+                case LE_PERIPHERAL:
+                    remaining = free_slots(slot);
+                    break;
+                case LE_SCANNING:
+                    le_suspend(slot);
+                    remaining = SCAN_TIME;
+                    break;
+                case LE_INITIATING:
+                    le_suspend(slot);
+                    remaining = SCAN_TIME;
+                    break;
+            }
+        }
+        available = available < remaining ? available : remaining;
+    }
+
+    /* Alternate scanning and initiating even when a pending event
+     * keeps both requests suspended for this pass. */
+    switch (states & (SCAN | INITIATE)) {
+        case SCAN:
+            scan_turn = LE_SCANNING;
+            break;
+        case INITIATE:
+            scan_turn = LE_INITIATING;
+            break;
+        case SCAN | INITIATE:
+            scan_turn = scan_turn == LE_SCANNING ? LE_INITIATING : LE_SCANNING;
+            break;
+    }
+    for (unsigned i = 0; i < LE_INSTANCES; ++i) {
+        if (!memory->instances[i])
+            continue;
+        LeSlot *slot = &memory->slots[i];
+        if (!slot->radio || available < SCAN_TIME)
+            continue;
+        if (slot->radio->state == LE_SCANNING && scan_turn == LE_SCANNING) {
+            le_resume(slot);
+            return;
+        }
+        if (slot->radio->state == LE_INITIATING && scan_turn == LE_INITIATING) {
+            le_resume(slot);
+            return;
+        }
+    }
+}
 
 void le_hold(LeRadio *radio, unsigned count)
 {
@@ -181,6 +263,8 @@ unsigned le_clock(LeSlot *slot)
     return low | ((le_anchor_read(slot, ANCHOR_HIGH) & 255) << 16);
 }
 
+#pragma code_seg()
+
 void le_radio_free(LeRadio *radio)
 {
     if (radio)
@@ -196,9 +280,9 @@ void le_set_callbacks(LeRadio *radio, void *context, const LeCallbacks *callback
 LeSlot *le_slot_alloc(void)
 {
     for (int i = 0; i < LE_SLOTS; ++i) {
-        if (le_exchange.instances[i])
+        if (le_controller.exchange.instances[i])
             continue;
-        LeSlot *slot = &le_exchange.slots[i];
+        LeSlot *slot = &le_controller.exchange.slots[i];
         memset(slot, 0, sizeof *slot);
         for (uint8_t word = 0; word < ANCHOR_COUNT; ++word)
             le_anchor_write(slot, word, 0);
@@ -212,7 +296,7 @@ LeSlot *le_slot_alloc(void)
 LeRadio *le_radio_alloc(void)
 {
     for (int i = 0; i < LE_SLOTS; ++i) {
-        LeRadio *radio = &le_exchange.radios[i];
+        LeRadio *radio = &le_controller.exchange.radios[i];
         if (!radio->in_use) {
             memset(radio, 0, sizeof *radio);
             radio->in_use = 1;
@@ -226,7 +310,7 @@ LeRadio *le_radio_alloc(void)
 
 void le_attach(unsigned index, LeRadio *radio)
 {
-    le_exchange.instances[index] = le_offset(radio) | ANCHOR_ENABLE;
+    le_controller.exchange.instances[index] = le_offset(radio) | ANCHOR_ENABLE;
 }
 
 void le_standby(LeSlot *slot)

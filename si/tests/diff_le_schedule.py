@@ -4,7 +4,7 @@ import itertools
 
 from baseband import FRAME, LINK
 from diff_kernel import KernelPair
-from diff_le import RADIOS, slot_pair
+from diff_le import EXCHANGE, RADIOS, slot_pair
 from machine import require
 
 TURN, PAGE, INQUIRY, LINKS = 0x4EB0, 0x4F5C, 0x4F64, 0x11328
@@ -38,9 +38,22 @@ def compare_sniff(elf, app):
 def compare(elf, app):
     pair = slot_pair(elf, app)
     pair.windows += ((TURN, 1),)
-    for _ in range(2):
+    for count in (1, 2):
         pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+        require(pair.factory.read(EXCHANGE+0x2140, "B") == (count,), "Active LE slot count")
+        require(pair.factory.read(EXCHANGE+4, "6H") == (0,) * 6, "Unused LE instance flags")
         pair.call("le_arbitrate", 0x1E187B8)
+    for device in pair.both:
+        device.write(TURN, "B", 0)
+        device.write(RADIOS+338, "BB", 1, 0)
+        device.write(RADIOS+596+338, "BB", 3, 0)
+    for state in (1, 3, 1, 3):
+        pair.call("le_arbitrate", 0x1E187B8)
+        require(pair.factory.read(TURN, "B") == (state,), "Alternate scanning and initiating")
+        for index, role in enumerate((1, 3)):
+            expected = 2 if state == role else 1
+            require(pair.factory.read(RADIOS+596*index+339, "B") == (expected,),
+                    "Resume only the selected LE role")
     for a, b in itertools.product((0, 1, 2, 3, 6, 7), repeat=2):
         for clock, pending in ((0, 0), (3, 0), (13, 0), (14, 0), (100, 1), (65536, 0)):
             for device in pair.both:
@@ -180,4 +193,18 @@ def compare_deadline(elf, app):
         device.reads[8] = [0, 0, 15, 0]
         device.anchors[0, 0] = 13
     require(deadline() == 9, "Clock reload during the first sample")
+
+    # The highest priority belongs to the later slot. The reservation
+    # still goes to the first deadline, including both lead-time bounds.
+    for lead in (2, 3, 13, 14):
+        for device in pair.both:
+            device.write(RADIOS+591, "B", 19 | 32)
+            device.write(RADIOS+596+591, "B", 30)
+            device.anchors[0, 0] = lead + 4
+            device.anchors[1, 0] = 100
+        reserved = 3 <= lead <= 13
+        require(deadline() == (0 if reserved else 0x55AA), "Held LE deadline")
+        require(pair.factory.read(RADIOS+591, "B") == (19 | 32 | (64 if reserved else 0),),
+                "Reserve the earliest slot without changing its priority")
+        require(pair.factory.read(RADIOS+596+591, "B") == (30,), "Later slot priority")
     return pair.results()

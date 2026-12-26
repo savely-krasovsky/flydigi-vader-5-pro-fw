@@ -17,6 +17,22 @@ class ByteOrderTests(unittest.TestCase):
             self.assertEqual(si.load(DATA, size + 2), b"[" + data[::-1] + b"]")
 
 
+class ExchangeTests(unittest.TestCase):
+    def test_radio_offsets(self):
+        si = Machine(elf=ELF)
+        base = si.symbols["le_controller"]
+        self.assertEqual(base, 0xF1E0)
+        count = base + 0x2140
+        si.write(count, "B", 2)
+        for slot in (0, 1):
+            radio = si.call("le_radio_alloc")
+            self.assertEqual(radio, base + 72 + 596 * slot)
+            si.call("le_attach", slot, radio)
+            self.assertEqual(si.read(base + 2*slot, "H"), (0x8000 | (radio - base),))
+        self.assertEqual(si.read(base + 4, "6H"), (0,) * 6)
+        self.assertEqual(si.read(count, "B"), (2,))
+
+
 class LibraryTests(unittest.TestCase):
     def test_sdk(self):
         import hashlib

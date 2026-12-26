@@ -6,7 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { LE_SLOTS = 2, LE_CHANNELS = 40, LE_MAX_PAYLOAD = 251 };
+enum { LE_INSTANCES = 8, LE_SLOTS = 2, LE_CHANNELS = 40, LE_MAX_PAYLOAD = 251 };
 enum {
     LE_SCANNING = 1,
     LE_ADVERTISING = 2,
@@ -104,11 +104,19 @@ typedef struct {
 } LeSlot;
 
 typedef struct {
-    volatile uint16_t instances[8];
+    volatile uint16_t instances[LE_INSTANCES];
     LeSlot slots[LE_SLOTS];
     LeRadio radios[LE_SLOTS];
     uint8_t receive_pool[2492], transmit_pool[4756];
 } LeExchange;
+
+typedef struct {
+    LeExchange exchange;
+    uint8_t active_slots;
+} LeController;
+
+_Static_assert(offsetof(LeController, active_slots) == 0x2140 && sizeof(LeController) == 0x2144,
+               "LE software state follows exchange RAM");
 
 _Static_assert(offsetof(LeFrame, tx0_pointer) == 18 && offsetof(LeFrame, tx1_pointer) == 20 &&
                    offsetof(LeFrame, tx0_adv) == 22 && offsetof(LeFrame, tx1_adv) == 24 &&
@@ -142,7 +150,7 @@ static inline void le_advertising_access(LeFrame *frame)
     frame->crc[1] = ADVERTISING_CRC >> 16;
 }
 
-extern LeExchange le_exchange;
+extern LeController le_controller;
 unsigned le_offset(const void *memory);
 void le_anchor_write(LeSlot *slot, uint8_t index, unsigned value);
 unsigned le_anchor_read(LeSlot *slot, uint8_t index);
