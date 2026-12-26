@@ -25,6 +25,12 @@ static const uint8_t address_reply[USB_PACKET_SIZE] = {
 static const uint8_t confirm_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_CONFIRM};
 static const uint8_t baud_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_BAUD};
 
+void hid_expect_report(UsbDevice *device)
+{
+    if (controller.usb)
+        device->receive = hid_set_report;
+}
+
 static void send_reply(void)
 {
     usb_send_report(controller.report_work.bytes, USB_PACKET_SIZE);
