@@ -273,7 +273,7 @@ typedef struct {
     uint8_t before_tws_balance[6], tws_power_balance, tws_state;
     uint8_t before_lmp_pending[7], tws_lmp_pending, tws_interval;
     uint8_t before_tws_timer[2], tws_timer, before_tws_requests, tws_requests;
-    uint8_t before_tws_delay[82];
+    uint8_t before_tws_rx, tws_rx_state, before_tws_delay[80];
     uint32_t tws_delay;
     Semaphore *tws_ready;
     uint8_t before_tws_pending[8];
@@ -332,11 +332,12 @@ _Static_assert(
         offsetof(Controller, tws_power_balance) == 3146 && offsetof(Controller, tws_data) == 1968 &&
         offsetof(Controller, tws_role) == 3138 && offsetof(Controller, tws_lmp_pending) == 3155 &&
         offsetof(Controller, tws_timer) == 3159 && offsetof(Controller, tws_requests) == 3161 &&
-        offsetof(Controller, tws_delay) == 3244 && offsetof(Controller, tws_ready) == 3248 &&
-        offsetof(Controller, tws_pending) == 3260 && offsetof(Controller, tws_connection) == 3276 &&
-        offsetof(Controller, tws_tx) == 3280 && offsetof(Controller, tws_key_rx) == 82 &&
-        offsetof(Controller, tws_key_length) == 174 && offsetof(Controller, tws_keys) == 1216 &&
-        offsetof(Controller, tws_link_pending) == 564 && offsetof(Controller, tws_link_hash) == 568,
+        offsetof(Controller, tws_rx_state) == 3163 && offsetof(Controller, tws_delay) == 3244 &&
+        offsetof(Controller, tws_ready) == 3248 && offsetof(Controller, tws_pending) == 3260 &&
+        offsetof(Controller, tws_connection) == 3276 && offsetof(Controller, tws_tx) == 3280 &&
+        offsetof(Controller, tws_key_rx) == 82 && offsetof(Controller, tws_key_length) == 174 &&
+        offsetof(Controller, tws_keys) == 1216 && offsetof(Controller, tws_link_pending) == 564 &&
+        offsetof(Controller, tws_link_hash) == 568,
     "TWS key exchange");
 _Static_assert(offsetof(Controller, connection_handle) == 88 &&
                    offsetof(Controller, peer_address) == 626 &&
