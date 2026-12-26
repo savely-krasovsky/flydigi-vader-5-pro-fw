@@ -41,6 +41,22 @@ class InputTests(unittest.TestCase):
             self.assertEqual(self.si.read(CONTROLLER + 288, "I"), (expected,))
             self.assertEqual(self.si.read(CONTROLLER + 12, "BB"), (11, 237))
 
+    def test_stick_history_rotation(self):
+        si = self.si
+        history = [[-32768, -1, 0, 7], [1, 2, 3, 4],
+                   [32767, 1600, 0, 2], [4, 5, 6, -7]]
+        for axis, samples in enumerate(history):
+            si.write(CONTROLLER + 1152 + 8 * axis, "4h", *samples)
+        si.write(CONTROLLER + 16, "B", 2)
+        for index in (2, 3, 0, 1, 2):
+            si.call("stick_filter")
+            for axis, samples in enumerate(history):
+                samples[index] = 1024
+                self.assertEqual(si.read(CONTROLLER + 1152 + 8 * axis, "4h"), tuple(samples))
+            means = tuple(int(sum(samples) / 4) & 0xffff for samples in history)
+            self.assertEqual(si.read(CONTROLLER + 650, "4H"), means)
+            self.assertEqual(si.read(CONTROLLER + 16, "B"), ((index + 1) % 4,))
+
     def test_axis_history(self):
         si = self.si
         history = deque([(0,) * 6] * 3, maxlen=3)
