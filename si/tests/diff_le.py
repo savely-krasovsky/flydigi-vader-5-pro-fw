@@ -516,3 +516,59 @@ def compare_config(elf, app):
     pair.call("le_accept_init", 0x1E1BEFC)
     remove(1, 1, 0x12)
     return pair.results()
+
+
+def compare_commands(elf, app):
+    from diff_ccm import BlockPort
+
+    config, table, capture = 0x4E04, 0x18300, 0x1DF8400
+    pair = KernelPair(elf, app, ((config-8, 176), (PAYLOAD, 64), (LAYER, 44), (LINK, 304),
+                                 (0xF1DC, 1)), BlockPort)
+    for cpu in pair.both:
+        register_link(cpu)
+        cpu.store(LINK+34, b"abcde")
+        cpu.write(0xE570, "I", table)
+        cpu.write(table+24, "I", capture)
+        cpu.hook(capture, lambda kind, data, length, _, m=cpu:
+                 m.events.append((kind, m.load(data, length))))
+        cpu.write(config+64, "BxH", 8, 27)
+        cpu.store(config+34, b"\x21"+bytes(7))
+        cpu.samples = list(reversed(range(8)))
+        for i in range(4):
+            cpu.regs[12+i*4] = int.from_bytes(bytes(range(4*i, 4*i+4)), "little")
+
+    def execute(command, data):
+        for cpu in pair.both:
+            cpu.store(PAYLOAD, data)
+            cpu.io.clear()
+        opcode = 0x2000+command
+        result = pair.call("le_command", 0x1E1C6F4, opcode, PAYLOAD, len(data), result=True)
+        events = pair.factory.events
+        require(events == pair.rebuilt.events, f"LE {opcode:#x} response")
+        require(pair.factory.io == pair.rebuilt.io, f"LE {opcode:#x} register order")
+        require(result == (0 < command <= 0x34 and command not in (4, 48, 49, 50)), "LE support")
+        return events
+
+    args = {1: b"\xff"*8, 5: b"ABCDEF", 0x15: b"\x50\xf0", 0x17: bytes(range(32)),
+            0x24: bytes.fromhex("fb00 4808")}
+    replies = {1: b"\0", 2: bytes.fromhex("00 1b00 08"), 3: b"\0\x21"+bytes(7), 5: b"\0",
+               7: b"\0\x01", 11: b"\x0c", 12: b"\x0c", 14: b"\x0c", 15: b"\0\x19", 16: b"\0",
+               0x15: b"\x00\x50\x00abcde", 0x17: b"\0"+bytes(range(16)),
+               0x18: b"\0"+bytes(range(8)), 0x1C: bytes.fromhex("00 ffffff1f 00000000"),
+               0x1E: b"\0", 0x23: bytes(5), 0x24: b"\0", 0x2F: bytes.fromhex("00 fb00 4808 fb00 4808")}
+    for command in range(0x37):
+        if command in (6, 8, 9, 10, 17, 18, 0x16, 0x19, 0x1A, 0x1B, 0x22):
+            continue  # Exercise the local LE queries and commands here.
+        events = execute(command, args.get(command, b""))
+        if command in replies:
+            body = replies[command]
+            expected = bytes([14, len(body)+3, 1, command, 0x20])+body
+        elif command in (13, 0x25, 0x26):
+            expected = bytes([15, 4, 12 if command == 13 else 0, 1, command, 0x20])
+        else:
+            require(not events, f"LE {command:#x} silent")
+            continue
+        require(events == [(4, expected)], f"LE reply {command:#x}")
+    require(execute(0x23, b"") == [(4, bytes.fromhex("0e 08 01 23 20 00 fb00 4808"))],
+            "Suggested length readback")
+    return pair.results()

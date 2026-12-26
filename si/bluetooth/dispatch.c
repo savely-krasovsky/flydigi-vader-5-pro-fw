@@ -3,6 +3,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller.h"
+#include "bluetooth/le_command.h"
 #include "bluetooth/le_link.h"
 #include "bluetooth/lmp.h"
 #include "bluetooth/transport.h"
@@ -26,9 +27,14 @@ enum { COMMAND_STATUS = 15, COMMAND_CREDITS = 1 };
 static const char command_status_fields[] = "112";
 static const char local_version_fields[] = "112122";
 static const char supported_command_fields[] = "1c64";
-static const char local_feature_fields[] = "1c08";
+const char local_feature_fields[] = "1c08";
 static const char feature_page_fields[] = "111c08";
 static const char local_address_fields[] = "1A";
+
+void hci_command_status(uint16_t opcode, int status)
+{
+    hci_event(COMMAND_STATUS, command_status_fields, status, COMMAND_CREDITS, opcode);
+}
 
 static int link_control(uint16_t opcode, uint8_t *parameters)
 {
@@ -50,7 +56,7 @@ static int link_control(uint16_t opcode, uint8_t *parameters)
         lmp_read_version(handle);
         status = SUCCESS;
     }
-    hci_event(COMMAND_STATUS, command_status_fields, status, COMMAND_CREDITS, opcode);
+    hci_command_status(opcode, status);
     return 1;
 }
 
