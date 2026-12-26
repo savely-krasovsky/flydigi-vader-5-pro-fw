@@ -62,3 +62,4 @@ __heap_start = 0x11b8e;
 .bss.page_scan 0x4f5c (NOLOAD) : { *(.bss.page_scan) }
 .bss.inquiry_scan 0x4f64 (NOLOAD) : { *(.bss.inquiry_scan) }
 .bss.radio_links 0x11328 (NOLOAD) : { *(.bss.radio_links) }
+.bss.extra_window 0x4eb4 (NOLOAD) : { *(.bss.extra_window) }

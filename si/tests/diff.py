@@ -97,6 +97,7 @@ def run(elf, application, *, sdk=False):
                     diff_le_adv.compare, diff_le_adv.compare_commands, diff_le_adv.compare_timeout,
                     diff_le_link.compare, diff_le_link.compare_requests,
                     diff_le_schedule.compare_sniff, diff_le_schedule.compare,
+                    diff_le_schedule.compare_events,
                     diff_le_rx.compare, diff_le_rx.compare_irq)
     if sdk:
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic)
