@@ -1,4 +1,5 @@
 #include "bluetooth/le_command.h"
+#include "bluetooth/le_adv.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"

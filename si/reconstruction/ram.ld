@@ -49,6 +49,7 @@ __heap_start = 0x11b8e;
 .bss.send_packet 0xe578 (NOLOAD) : { *(.bss.send_packet) }
 .bss.hci_controller 0xe57c (NOLOAD) : { *(.bss.hci_controller) }
 .bss.command_memory 0xe5ac (NOLOAD) : { *(.bss.command_memory) }
+.bss.advertising 0x4df8 (NOLOAD) : { *(.bss.advertising) }
 .bss.le_default_length 0x4dfc (NOLOAD) : { *(.bss.le_default_length) }
 .bss.le_current_radio 0x4eac (NOLOAD) : { *(.bss.le_current_radio) }
 .bss.le_layer 0xefac (NOLOAD) : { *(.bss.le_layer) }
