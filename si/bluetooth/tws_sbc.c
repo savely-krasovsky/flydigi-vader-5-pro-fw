@@ -51,6 +51,6 @@ void tws_sbc_event(LmpConnection *link, int event, void *context)
 {
     (void)context;
     (void)link;
-    if ((event == 36 || event == 37) && sbc_state)
+    if (event >= 36 && event <= 37 && sbc_state)
         sbc_state = 0;
 }
