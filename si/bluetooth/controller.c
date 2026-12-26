@@ -1,6 +1,7 @@
 #include "bluetooth/controller.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
+#include "bluetooth/dispatch.h"
 #include "bluetooth/le_link.h"
 #include "bluetooth/lmp.h"
 #include "bluetooth/transport.h"
@@ -52,7 +53,7 @@ WorkerGroup controller_workers = {
     .wake = controller_wake,
 };
 
-void controller_prepare(WorkerHandler command)
+void controller_prepare(void)
 {
     ListHead *head = &controller_workers.workers;
     head->next = head->previous = head;
@@ -71,7 +72,8 @@ void controller_prepare(WorkerHandler command)
         for (;;) {
         }
     }
-    worker_register(&hci_controller.worker, hci_worker_name, command, &controller_workers);
+    worker_register(&hci_controller.worker, hci_worker_name, controller_process,
+                    &controller_workers);
 }
 
 void controller_receive(unsigned type, const uint8_t *packet, unsigned size)

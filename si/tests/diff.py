@@ -82,7 +82,7 @@ def run(elf, application, *, sdk=False):
                     diff_baseband.compare_acl, diff_le.compare_radio, diff_le.compare_queue,
                     diff_le.compare_tx, diff_le.compare_tx_dma, diff_le.compare_link,
                     diff_le.compare_receive, diff_ccm.compare, diff_hci.compare_controller,
-                    diff_hci.compare_controller_mail,
+                    diff_hci.compare_controller_mail, diff_hci.compare_dispatch,
                     diff_le.compare_routing)
     if sdk:
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic)
