@@ -24,6 +24,26 @@ class UsbPair(MemoryPair):
             device.io.clear()
 
 
+class UsbCallbacks(UsbPair):
+    """Compare function identities at pointer fields in a partial link."""
+
+    callbacks = {0x1E00A12: "hid_set_report"}
+
+    def snapshot(self, cpu, start, size):
+        data = cpu.load(start, size)
+        if cpu is self.factory:
+            return data
+        for address in (DEVICE+16, CONTROLLER+920+16):
+            offset = address - start
+            if 0 <= offset <= size - 4:
+                pc, = self.factory.read(address, "I")
+                if pc in self.callbacks:
+                    actual, = cpu.read(address, "I")
+                    require(actual == cpu.symbols[self.callbacks[pc]], f"USB callback at {address:#x}")
+                    data = data[:offset] + pc.to_bytes(4, "little") + data[offset+4:]
+        return data
+
+
 def compare(elf, app):
     pair = UsbPair(elf, app)
     rng = random.Random(0x1E0015A)

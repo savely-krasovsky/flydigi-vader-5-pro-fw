@@ -205,7 +205,7 @@ typedef struct {
     RumblePacket switch_rumble;
     uint8_t before_flash_device[86];
     Device flash_device;
-    uint8_t before_sample[24];
+    UsbDevice hid_control;
     MainSample sample;
     uint8_t before_timer[4];
     uint32_t timer_prescaler, timer_period;
@@ -320,7 +320,8 @@ _Static_assert(offsetof(Controller, on_input_wake) == 404 &&
                    offsetof(Controller, full_timer) == 768,
                "charger polling");
 _Static_assert(offsetof(Controller, timer_id) == 172, "timer sequence");
-_Static_assert(offsetof(Controller, usb_idle) == 236, "USB idle vote");
+_Static_assert(offsetof(Controller, usb_idle) == 236 && offsetof(Controller, hid_control) == 920,
+               "USB idle vote");
 _Static_assert(offsetof(Controller, endpoints) == 384 && offsetof(Controller, usb) == 412,
                "USB control workspace");
 _Static_assert(offsetof(Controller, transfer) == 256 && offsetof(Controller, stage) == 276,
