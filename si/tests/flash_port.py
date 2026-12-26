@@ -121,6 +121,8 @@ class SpiFlash(FlashPort):
                 require(not self.regs[PINS + 8] & SELECT, "Select still an input")
                 if value & SELECT:
                     require(self.selected_bytes is not None, "Unbalanced CS")
+                    require(not self.polls and not self.regs[SPI] & DONE,
+                            "CS released before SPI0 completion and acknowledgement")
                     self.apply()
                     self.events.append(("SPI0", self.selected_bytes))
                     self.selected_bytes = None

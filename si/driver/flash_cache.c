@@ -6,7 +6,7 @@
 
 enum { CACHE_ENABLE = 1u << 8, CACHE_ACCESS = 7u << 8, WAY_SELECT = 3u << 12 };
 
-static CacheSet *const tags = (CacheSet *)0xfc000;
+static uint32_t *const tags = (uint32_t *)0xfc000;
 
 void flash_cache_drop(const void *address, unsigned length)
 {
@@ -15,17 +15,18 @@ void flash_cache_drop(const void *address, unsigned length)
 
     uintptr_t first = (uintptr_t)address & -CACHE_LINE;
     unsigned offset = (uintptr_t)address - first;
-    if (length > CACHE_LINE - offset)
+    if (offset && length > CACHE_LINE - offset)
         length += offset;
     uintptr_t end = first + ((length + CACHE_LINE - 1) & -CACHE_LINE);
 
     /* The scan includes both adjoining lines if they touch the interval. */
+    volatile uint32_t *tag = tags;
     for (unsigned set = 0; set < CACHE_SETS; set++) {
-        for (unsigned way = 0; way < CACHE_WAYS; way++) {
-            volatile uint32_t *tag = &tags[set][way];
+        for (uint8_t way = 0; way < CACHE_WAYS; ++way) {
             uintptr_t line = ((*tag & 0x1fff) << 12) + set * CACHE_LINE;
             if (line <= end && line + CACHE_LINE >= first)
                 *tag = 0;
+            ++tag;
         }
     }
     CACHE_CONTROL = saved;
@@ -36,7 +37,7 @@ void flash_cache_configure(unsigned ways)
     critical_enter();
     sfc_stop();
     CACHE_CONTROL &= ~CACHE_ENABLE;
-    memset(tags, 0, CACHE_SETS * sizeof *tags);
+    memset(tags, 0, CACHE_SETS * sizeof(CacheSet));
     CACHE_CONTROL &= ~WAY_SELECT;
     CACHE_CONTROL |= ways << 12;
     CACHE_CONTROL |= CACHE_ENABLE;

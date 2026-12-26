@@ -50,6 +50,22 @@ class NorTests(unittest.TestCase):
 
 
 class CacheTests(unittest.TestCase):
+    def test_unaligned_page_crossing_reaches_all_cache_ways(self):
+        from flash_port import CACHE, TAGS, FlashPort
+        si = FlashPort(elf=ELF)
+        page = MAPPED >> 12
+        saved = si.regs[CACHE]
+        si.seed_cache(page - 2)
+        si.call("flash_cache_drop", MAPPED + 4095, 2, budget=15000)
+        for index in range(128):
+            expected = [0xC0000000 | (page - 2 + way) for way in range(4)]
+            if index >= 126:
+                expected[2] = 0
+            if index <= 1:
+                expected[3] = 0
+            self.assertEqual(si.read(TAGS + index*16, "4I"), tuple(expected))
+        self.assertEqual(si.regs[CACHE], saved)
+
     def test_inclusive_lines(self):
         from flash_port import ACTIVE, CLOCK, HZ, TAGS, FlashPort
         si = FlashPort(elf=ELF)
@@ -104,7 +120,7 @@ class SpiReadTests(unittest.TestCase):
 class SpiWriteTests(unittest.TestCase):
     def test_dma_page_split(self):
         from files import entry
-        from flash_port import SpiFlash
+        from flash_port import SPI, SpiFlash
         from nor import PARTITION, VM_DATA
         from vm import CURRENT, EMPTY, Vm
 
@@ -119,10 +135,17 @@ class SpiWriteTests(unittest.TestCase):
         self.assertEqual(si.call("vm_start", budget=500000), 0)
         data = bytes(range(256))*2
         si.store(BUFFER, data)
+        si.cycles.clear()
         self.assertEqual(si.call("vm_write_dma", 121, BUFFER, len(data), budget=120000), len(data))
         self.assertEqual(si.load(VM_DATA + 248, len(data) + 4), entry(121, data))
         ops = [len(e[1])-4 for e in si.events if e[0] == "SPI0" and e[1][0][2] == 2]
         self.assertEqual(ops, [4, 4, 256, 252])
+        dma = [(reg, value) for reg, write, value in si.cycles
+               if write and reg in (SPI + 12, SPI + 16)]
+        self.assertEqual(dma, [(SPI + 12, BUFFER), (SPI + 16, 4),
+                               (SPI + 12, BUFFER + 4), (SPI + 16, 256),
+                               (SPI + 12, BUFFER + 260), (SPI + 16, 252)])
+        self.assertEqual(si.load(BUFFER, len(data)), data)
         self.assertEqual(si.call("nor_erase", 204, PARTITION + 267, budget=15000), 0)
         self.assertEqual(si.load(VM_DATA + 252, 512), data[:4] + b"\xff"*256 + data[260:])
 

@@ -104,6 +104,26 @@ def compare_port(elf, app):
     def check():
         require(pair.factory.cycles == pair.rebuilt.cycles, "SPI0 register access order")
 
+    # The byte primitives must leave direction and width under caller control.
+    for width in (0, 1, 2):
+        for read in (False, True):
+            setup(0)
+            control = 1 | (width << 10) | (READ if read else 0)
+            for machine in pair.both:
+                machine.regs[SFC] &= ~1
+                machine.regs[SPI] = control
+                machine.responses = iter([0xA5])
+                machine.selected_bytes = []
+            if read:
+                require(pair.call("nor_read_lane", 0x4C2, result=True) == 0xA5, "Lane byte")
+            else:
+                pair.call("nor_send_lane", 0x54A, 0xA5)
+            check()
+            for machine in pair.both:
+                require(machine.selected_bytes == [(1 << width, read, 0xA5)], "Byte transfer")
+                require(machine.regs[SPI] == control, "Byte transfer changed SPI mode")
+                machine.selected_bytes = None
+
     for offset in (0, 0xff, 0x100, 0xffff, 0x10000, 0xffffff, 0xfe123456):
         setup(0)
         pair.call("nor_read", 0x7E6, BUFFER, offset, 1, result=True, budget=30000)
@@ -163,7 +183,7 @@ def compare_port(elf, app):
 
 
 def compare_program(elf, app):
-    from flash_port import ACTIVE, CLOCK, SFC, TAGS, SpiFlash
+    from flash_port import ACTIVE, CLOCK, SFC, SPI, TAGS, SpiFlash
     from machine import require
     pair = StoragePair(elf, app, (*WINDOWS, *GEOMETRY, (CLOCK, 4), (ACTIVE, 1),
                                   (TAGS, 2048), (MAPPED, 65536)), SpiFlash)
@@ -182,6 +202,10 @@ def compare_program(elf, app):
         for dma in (0, 1):
             for size in (0, 1, 64, 256):
                 run("nor_program", 0x938, BUFFER, BASE + dma*256, size, dma)
+                transfers = [(reg, value) for reg, write, value in pair.factory.cycles
+                             if write and reg in (SPI + 12, SPI + 16)]
+                expected = [(SPI + 12, BUFFER), (SPI + 16, size)] if dma and size else []
+                require(transfers == expected, "SPI0 DMA source and count")
         for command in range(199, 206):
             for offset in (BASE + 123, LIMIT, LIMIT + 1):
                 run("nor_erase", 0xA06, command, offset)

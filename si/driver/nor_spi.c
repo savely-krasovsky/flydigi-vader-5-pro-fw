@@ -31,6 +31,8 @@ bool nor_exit_continuous(void)
 
 void nor_dma(const void *data, unsigned length)
 {
+    /* SPI0 reads the caller's buffer directly. Complete the page transfer
+     * before the caller releases chip select and advances the source. */
     SPI0->address = (uintptr_t)data;
     SPI0->count = length;
     nor_wait();
