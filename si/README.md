@@ -90,6 +90,12 @@ for tick rollover and a separate pending list. Its tests compare the
 selected task, wait and timeout state, preemption flag and software
 interrupt request. The harness currently acknowledges SWI 0 at the task
 switch boundary. The LED startup delay is still modelled separately.
+
+The [MMU driver](driver/mmu.c) manages 941 physical pages in two RAM
+extents. The comparison covers the startup phase that initializes the
+table, a complete allocation and release, and moves between virtual
+stack ranges. It checks the two levels of the page bitmap, each table
+entry and ordered writes to the BR23 MMU registers.
 Only `diff` and `match` need the reference in this sequence.
 
 `make -C si layout` builds a second, partial link at the recovered addresses.

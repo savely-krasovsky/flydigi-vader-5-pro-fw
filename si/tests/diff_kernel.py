@@ -9,16 +9,16 @@ from machine import Machine, require
 
 
 class KernelPair:
-    def __init__(self, elf, app, windows):
-        self.factory = Machine(app=app)
-        self.rebuilt = Machine(elf=elf)
+    def __init__(self, elf, app, windows, model=Machine):
+        self.factory = model(app=app)
+        self.rebuilt = model(elf=elf)
         self.both = self.factory, self.rebuilt
         self.counts = Counter()
         self.windows = (*windows, (LOCK_DEPTH, 4))
 
-    def call(self, name, address, *args, result=False):
-        left = self.factory.call(address, *args)
-        right = self.rebuilt.call(name, *args)
+    def call(self, name, address, *args, result=False, budget=5000):
+        left = self.factory.call(address, *args, budget=budget)
+        right = self.rebuilt.call(name, *args, budget=budget)
         if result:
             require(left == right, f"{name}{args}: {left} != {right}")
         self.check(name)

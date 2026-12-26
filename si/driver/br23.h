@@ -19,6 +19,13 @@ typedef struct {
 _Static_assert(sizeof(Wakeup) == 16 && offsetof(Wakeup, pending) == 12, "BR23 wakeup");
 _Static_assert(offsetof(Gpio, pullup) == 16 && offsetof(Gpio, pulldown) == 20, "BR23 pulls");
 _Static_assert(offsetof(Gpio, input) == 4 && offsetof(Gpio, direction) == 8, "BR23 GPIO");
+typedef struct {
+    volatile uint32_t control, begin, end;
+} Mmu;
+
+_Static_assert(sizeof(Mmu) == 12 && offsetof(Mmu, end) == 8, "BR23 MMU");
+
+#define MMU           ((Mmu *)0x100300)
 #define GPIO_A        ((Gpio *)0x1e5000)
 #define GPIO_B        ((Gpio *)0x1e5040)
 #define GPIO_C        ((Gpio *)0x1e5080)
