@@ -81,3 +81,58 @@ def compare(elf, app):
         require(bool(pair.factory.events) == (240 <= source <= 242 and kind == 10 and first < 6),
                 "Only follow tracks add position jitter")
     return pair.results()
+
+
+def compare_actions(elf, app):
+    pair = TrackPair(elf, app)
+    rng = Random(0x1E07608)
+    sources = (-16, 0, 6, 13, 24, 36, 43)
+
+    def press(source):
+        pair.call("mapping_press", 0x1E07608, source & 0xffffffff, budget=22000)
+
+    for short, kind, first, lock in product((0, 1), (*range(53), 128, 255), (0, 1, 5, 6), (0, 1)):
+        pair.initialize(rng, first)
+        source = rng.choice(sources)
+        row = rng.randrange(60 if short else 15)
+        data = bytearray(b"\xff"*900)
+        if short:
+            step = rng.choice((0, 1, 59, 60, 255))
+            data[163+row*4:167+row*4] = bytes((source & 255, kind, step, 8))
+            if step < 60:
+                data[403+step*8:411+step*8] = bytes((2, 4, 240, 0x80, 0x7f, 4, 2, 255))
+        else:
+            data[43+row*8:51+row*8] = bytes((source & 255, kind, 5, 21, 255, 128, rng.randrange(8), 6))
+        previous = rng.choice((11, 13, 23, 24, 30, 31, 33, 34, 35, 41))
+        for cpu in pair.both:
+            cpu.store(MAPPING, data)
+            cpu.write(STATE+70, "B", lock)
+            cpu.write(STATE+134, "B", 1)
+            if first:
+                cpu.write(TRACKS+2, "BB", source & 255, previous)
+                cpu.write(TRACKS+34, "B", row)
+        press(source)
+    for stop in (False, True):
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.store(MAPPING, b"\xff"*900)
+            cpu.store(BUTTONS, bytes((6, 1, 10, 20, 6, 0 if stop else 2, 12, 22)))
+            cpu.store(MOTION, bytes((6, 15))+bytes(6))
+            cpu.write(STATE+45, "B", 0)
+        press(6)
+        require(pair.factory.read(TRACKS+3, "B") == (1,), "First matching binding")
+        require(pair.factory.read(TRACKS+39, "B") == ((255,) if stop else (2,)), "Second binding")
+        require(pair.factory.read(STATE+45, "B") == (int(not stop),), "Disabled entry ends both scans")
+    for _ in range(200):
+        pair.initialize(rng)
+        data = bytearray(b"\xff"*900)
+        for i in range(12):
+            data[163+i*4:167+i*4] = bytes((rng.randrange(3), rng.choice((0, 1, 3, 4, 5, 40, 51)), i, 6))
+            data[43+i*8:51+i*8] = bytes((rng.randrange(3), rng.randrange(14, 37))) + rng.randbytes(6)
+        for cpu in pair.both:
+            cpu.store(MAPPING, data)
+            cpu.write(STATE+70, "B", 0)
+            cpu.write(STATE+134, "B", 1)
+        for source in (0, 1, 2):
+            press(source)
+    return pair.results()
