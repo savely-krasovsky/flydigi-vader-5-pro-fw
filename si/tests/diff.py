@@ -162,6 +162,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_kernel.compare_scheduler, diff_kernel.compare_queues,
                     diff_kernel.compare_mutex, diff_memory.compare, diff_memory.compare_stacks,
                     diff_context.compare, diff_context.compare_blocking, diff_memory.compare_heap,
+                    diff_memory.compare_faults,
                     diff_tasks.compare, diff_tasks.compare_messages, diff_tasks.compare_connect,
                     diff_event.compare, diff_event.compare_keys, diff_event.compare_service,
                     diff_p33.compare, diff_idle.compare, diff_idle.compare_startup,

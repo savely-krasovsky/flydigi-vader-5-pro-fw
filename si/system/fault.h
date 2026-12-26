@@ -2,5 +2,10 @@
 #define SI_FAULT_H
 
 void cpu_assert_debug(void);
+void memory_layout_fault(void);
+void page_map_fault(void);
+void page_release_fault(void);
+void allocation_fault(void);
+void stack_fault(void);
 
 #endif

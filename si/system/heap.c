@@ -1,5 +1,5 @@
 #include "system/heap.h"
-#include "driver/p33.h"
+#include "system/fault.h"
 #include "driver/mmu.h"
 #include "system/interrupt.h"
 #include "system/stack.h"
@@ -70,13 +70,13 @@ static void take_block(Block *previous, Block *block, unsigned bytes)
     if (limit != split && limit != last)
         limit += PAGE_SIZE;
     if (limit > first && mmu_map(first, limit - first) == MAP_FAILED)
-        p33_reset();
+        allocation_fault();
 
     previous->next = block->next;
     unsigned remainder = block->size - bytes;
     if (remainder >= sizeof(Block)) {
         if (page_start(split) == split && split != last && mmu_map(split, PAGE_SIZE) == MAP_FAILED)
-            p33_reset();
+            allocation_fault();
         Block *unused = (Block *)split;
         unused->size = remainder;
         unused->next = previous->next;

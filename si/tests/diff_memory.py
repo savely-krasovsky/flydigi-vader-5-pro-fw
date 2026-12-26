@@ -121,3 +121,51 @@ def compare_heap(elf, app):
         pair.call("heap_release", 0x1E2E22A, address)
     require(pair.factory.read(0x4FC0, "I") == (0x20FF8,), "Heap did not coalesce")
     return pair.results()
+
+
+def compare_faults(elf, app):
+    """Stop each CPU on the first reset write, before it could fall through."""
+    from collections import Counter
+    from memory import STACKS, VALID, Stacks
+    from p33 import WRITE
+
+    class Reset(Exception):
+        pass
+
+    class Faults(Stacks):
+        def p33_access(self, op, address, value):
+            if op == WRITE and address == 0xA0 and value & 16:
+                raise Reset
+
+    counts = Counter()
+    reached = set()
+    cases = (
+        ("memory_layout_fault", 0x1E299C2, (), "memory_layout_fault", 0x1E299C2),
+        ("mmu_map", 0xD86, (BASE, 942 * PAGE), "page_map_fault", 0x1E299C6),
+        ("mmu_extend", 0x107C, (BASE, 942 * PAGE), "page_map_fault", 0x1E299C6),
+        ("mmu_map", 0xD86, (BASE, PAGE), "page_map_fault", 0x1E299C6),
+        ("mmu_unmap", 0xE86, (BASE, PAGE), "page_release_fault", 0x1E299CA),
+        ("mmu_trim", 0xF8A, (BASE, PAGE), "page_release_fault", 0x1E299CA),
+        ("stack_allocate", 0x1E2E54A, (481 * PAGE,), "allocation_fault", 0x1E299CE),
+        ("stack_fault", 0x1E29A16, (), "stack_fault", 0x1E29A16),
+    )
+    for name, address, args, fault, entry in cases:
+        pair = MemoryPair(elf, app, ((STACKS, 204),), Faults)
+        for cpu in pair.both:
+            cpu.start_stacks()
+            if args == (BASE, PAGE):
+                # A valid translation to a page still in the free bitmap.
+                cpu.write(TABLE, "H", VALID | 0x5E0)
+            cpu.tracing = True
+            cpu.visited.clear()
+            try:
+                cpu.call(cpu.symbols.get(name, address), *args, budget=23000)
+            except Reset:
+                require(cpu.symbols.get(fault, entry) in cpu.visited, f"Wrong reset path for {name}")
+            else:
+                raise AssertionError(f"Expected a reset from {name}")
+        pair.check(fault)
+        require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "P33 reset sequence")
+        counts.update(pair.counts)
+        reached.update(pair.factory.coverage())
+    return counts, reached
