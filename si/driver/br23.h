@@ -127,19 +127,31 @@ _Static_assert(offsetof(AesRegisters, nonce) == 28 && offsetof(AesRegisters, tag
 #define CLOCK_CONTROL0 (*(volatile uint32_t *)0x1e000c)
 #define PLED_CONTROL   (*(volatile uint32_t *)0x1e5200)
 typedef struct {
-    volatile uint32_t control, deadline[8];
+    volatile uint32_t control;
+    union {
+        volatile uint32_t clock;
+        volatile const uint16_t low;
+    } deadline[8];
 } SlotTimerPort;
 
-#define BT_SLOT_TIMERS   ((SlotTimerPort *)0x1cfd40)
-#define BT_CLOCK_LATCH   (*(volatile uint32_t *)0x1c001c)
-#define BT_NATIVE_CLOCK  (*(volatile const uint32_t *)0x1c0020)
-#define BT_BIT_CLOCK     (*(volatile const uint32_t *)0x1c0024)
-#define BT_PHASE         (*(volatile const uint32_t *)0x1cfc6c)
-#define BT_WAKE_CONTROL  (*(volatile uint32_t *)0x1cfc70)
-#define BT_EXCHANGE_BASE (*(volatile uint32_t *)0x1cfc44)
-#define PMU_CONTROL      (*(volatile uint32_t *)0x1e3e00)
-#define RTC_CONTROL      (*(volatile uint32_t *)0x1e3e04)
-#define P33              ((P33Bus *)0x1e3e08)
+#define BT_CONTROL          (*(volatile uint32_t *)0x1c0000)
+#define BT_INTERRUPT_MASK   (*(volatile uint32_t *)0x1c000c)
+#define BT_INTERRUPT_STATUS (*(volatile const uint32_t *)0x1c0010)
+#define BT_INTERRUPT_CLEAR  (*(volatile uint32_t *)0x1c0018)
+#define BT_SLEEP_CONTROL    (*(volatile uint32_t *)0x1c0030)
+#define BT_PHASE_ADJUST     (*(volatile uint32_t *)0x1c0040)
+#define BT_CLOCK_ADJUST     (*(volatile uint32_t *)0x1c0044)
+#define BT_COMMON_CONTROL   (*(volatile uint32_t *)0x1cfc40)
+#define BT_SLOT_TIMERS      ((SlotTimerPort *)0x1cfd40)
+#define BT_CLOCK_LATCH      (*(volatile uint32_t *)0x1c001c)
+#define BT_NATIVE_CLOCK     (*(volatile const uint32_t *)0x1c0020)
+#define BT_BIT_CLOCK        (*(volatile const uint32_t *)0x1c0024)
+#define BT_PHASE            (*(volatile const uint32_t *)0x1cfc6c)
+#define BT_WAKE_CONTROL     (*(volatile uint32_t *)0x1cfc70)
+#define BT_EXCHANGE_BASE    (*(volatile uint32_t *)0x1cfc44)
+#define PMU_CONTROL         (*(volatile uint32_t *)0x1e3e00)
+#define RTC_CONTROL         (*(volatile uint32_t *)0x1e3e04)
+#define P33                 ((P33Bus *)0x1e3e08)
 
 enum { RESET_CPU = 1u << 4 };
 void nvram_set_boot_state(unsigned state);

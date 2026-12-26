@@ -414,6 +414,14 @@ transmit power after 1,000 clock ticks without a packet. Sniff mode adds
 follow delivery to the controller task and check the low bit of the callback
 pointer that marks a timer for release.
 
+The [Classic sleep client](bluetooth/classic_sleep.c) uses wrap-aware
+ordering but an absolute difference for the sleep budget. Wakeup backs
+the fractional clock off by one microsecond at phases 311 and 624.
+[Power tests](tests/diff_classic_sleep.py) cover each phase boundary,
+the interrupt handshake and overdue timers on both sides of a 16-bit wrap.
+The linker merges the file mode `"r"` with the suffix of the sleep
+client name `"edr"`. The match report counts the four bytes only once.
+
 The [LE advertiser](bluetooth/le_adv.c) handles HCI commands 0x2006 and
 0x2008 through 0x200a. All five defined modes feed the same [radio
 scheduler](bluetooth/le_adv_radio.c). Two transmit banks carry either

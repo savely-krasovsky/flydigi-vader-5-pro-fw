@@ -1,10 +1,8 @@
 #include "storage/file.h"
 
-static const char read_mode[] = "r";
-
 StorageFile *record_file_open(const char *path)
 {
-    return file_open(path, read_mode);
+    return file_open(path, "r");
 }
 
 void record_file_close(StorageFile *file)
