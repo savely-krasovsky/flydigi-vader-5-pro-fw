@@ -53,6 +53,7 @@ SECTIONS
            "Listener CRC uses the USB callback and the application task name")
     .radio (ADDR(.core_name) + SIZEOF(.core_name)) : AT(ADDR(.radio)) {
         */bluetooth/*.o(.text .text.*)
+        *.lto.o(.text.radio_* .text.classic_* .text.slot_* .text.lmp_* .text.ssp_*)
         *(.crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
     }
     .system 0x1e2b18c : AT(ADDR(.system)) {

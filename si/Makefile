@@ -25,7 +25,8 @@ SDK ?= 1
 endif
 include sdk/Makefile.inc
 OUT ?= out
-# Optimize the IRQ gates, SPI, PLL handoff, task startup and queue primitives together.
+# Optimize the IRQ gates, SPI, PLL handoff and kernel calls together.
+# Put the Classic slot operations before their callers in radio_idle.
 LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    driver/spi_route.o driver/spi_dma.o driver/pll.o \
                    driver/buttons.o link/exchange.o link/command.o link/display.o \
@@ -34,8 +35,10 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    system/scheduler.o system/idle.o system/mailbox.o \
                    system/mutex.o system/task.o system/stack_frame.o \
                    system/message.o usb/events.o \
-                   bluetooth/access_code.o bluetooth/audio_queue.o bluetooth/radio_fcc.o \
-                   bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o)
+                   bluetooth/slots.o bluetooth/access_code.o bluetooth/audio_queue.o \
+                   bluetooth/radio_fcc.o \
+                   bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
+                   bluetooth/radio_rx.o bluetooth/radio_link.o bluetooth/classic_clock.o)
 LINK = $(BIN)lto-wrapper --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
@@ -55,7 +58,7 @@ MODULES := bluetooth/address_text bluetooth/classic_irq bluetooth/hid_input \
            bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_release bluetooth/le_watchdog \
            bluetooth/le_window bluetooth/lmp_encryption_timer bluetooth/lmp_name \
            bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/radio_test bluetooth/rx_control \
-           bluetooth/scan_retry bluetooth/scan_stop bluetooth/slots bluetooth/tws_call \
+           bluetooth/scan_retry bluetooth/scan_stop bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/clock_divider \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
            lighting/animation lighting/led_transfer link/frame link/wireless \
