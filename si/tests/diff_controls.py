@@ -98,3 +98,54 @@ def compare_motion(elf, app):
                 cpu.write(TRACKS+2, "BB", source, existing)
             pair.tick()
     return pair.results()
+
+
+def compare_tick(elf, app):
+    pair = FramePair(elf, app, TICK, OUTPUT, "mapping_tick")
+    rng = Random(TICK)
+    for kind, time, held, delay in product((*range(43), 255), (0, 1, 2, 3, 4, 5, 6, 7, 15, 254, 255),
+                                           (0, 1), (0, 2)):
+        index = rng.randrange(6)
+        track = TRACKS + index*36
+        pair.initialize(rng)
+        source = rng.choice((240, 241)) if kind in (10, 13) else 0
+        level = rng.choice((0, 64, 127))
+        x, y = rng.randrange(8200), rng.randrange(8200)
+        duration = rng.choice((1, 2, 5, 10))
+        for cpu in pair.both:
+            cpu.write(STATE, "I", held)
+            cpu.write(STATE+20, "b", level)
+            cpu.write(STATE+22, "BB", 1, 1)
+            cpu.write(STATE+32, "B", 1)
+            cpu.write(STATE+34, "hh", 123, -123)
+            cpu.write(STATE+47, "B", 0)
+            cpu.write(STATE+70, "B", held)
+            cpu.write(STATE+135, "B", 0)
+            cpu.write(track, "BBBB4H4BhhHBBB", time != 0, 0, source, kind, x, y, x+8, y+10,
+                      8, 6, duration, 3, 20, -51, time, delay, 0, 0)
+            cpu.write(track+30, "BBBB", 255, 255, 3, delay)
+        pair.tick()
+        if time < 2:
+            pair.tick()
+    for kind, step, cancel in product((40, 41, 42), (*range(11), 255), (0, 1)):
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.write(STATE+135, "B", 0)
+            cpu.write(TRACKS, "BBBB", 0, 0, 0, kind)
+            cpu.write(TRACKS+20, "H", 0)
+            cpu.write(TRACKS+30, "BBBB", 0, 1, 0, 1)
+            cpu.write(MAPPING+403, "BBBBBBBB", step, 12, 210, 64, 128, 4, 1, 255)
+        for tick in range(12):
+            for cpu in pair.both:
+                cpu.write(STATE, "I", (int(tick == 0 or kind == 42) | (cancel << 1 if tick == 6 else 0)))
+            pair.tick()
+    for _ in range(220):
+        pair.initialize(rng)
+        for i in range(6):
+            kind = rng.choice((1, 3, 5, 7, 10, 11, 13, 20, 21, 22, 23, 30, 31, 33, 35, 36))
+            for cpu in pair.both:
+                cpu.write(TRACKS+36*i, "BBBB", 1, 0, i, kind)
+                cpu.write(STATE, "I", 63)
+                cpu.write(STATE+135, "B", 0)
+        pair.tick()
+    return pair.results()

@@ -1,0 +1,313 @@
+#include "profile/track.h"
+#include "reconstruction/ram.h"
+
+static bool pressed(const MotionTrack *track)
+{
+    return mapping_active((int8_t)track->source);
+}
+
+static bool owns_stick(unsigned type)
+{
+    return type == MAP_LEFT_AXIS || type == MAP_RIGHT_AXIS || type == MAP_AXIS_SWITCH ||
+           type == MAP_THRESHOLD || type == MAP_LOCK_AXIS;
+}
+
+static void cancel(unsigned index)
+{
+    MotionTrack *track = &controller.tracks[index];
+    if (!track->ticks) {
+        track->active = 1;
+        track->ticks = 1;
+        return;
+    }
+    track_release(index);
+    for (unsigned i = 0; i < TRACK_COUNT; i++) {
+        switch (controller.tracks[i].type) {
+            case MAP_MOTION:
+                track_release(i);
+                controller.mapping.motion_cooldown = 30;
+                break;
+            case MAP_FOLLOW:
+                track_release(i);
+                controller.mapping.cooldown[0] = 30;
+                break;
+        }
+    }
+}
+
+static void center(unsigned index)
+{
+    MappingState *state = &controller.mapping;
+    MotionTrack *track = &controller.tracks[index];
+    int x = state->gyro_x * track->scale_x / 6;
+    int y = state->gyro_y * track->scale_y / 6;
+    if (state->activity[1] > 0) {
+        x += state->filtered_x[1] * track->duration / 80;
+        y += state->filtered_y[1] * track->step / 80;
+    }
+    track->x += x;
+    track->y += y;
+    track_clamp(index);
+    state->origin_x = (int16_t)track->x / 4;
+    state->origin_y = (int16_t)track->y / 4;
+    track->active = state->motion_pressed = (state->buttons >> 13) & 1;
+}
+
+static bool near_target(const MotionTrack *track)
+{
+    int dx = (int16_t)track->x - track->target_x;
+    int dy = (int16_t)track->y - track->target_y;
+    return dx > -200 && dx < 200 && dy > -200 && dy < 200;
+}
+
+static void hold(unsigned index)
+{
+    MotionTrack *track = &controller.tracks[index];
+    const MappingState *state = &controller.mapping;
+    if (track->source >= BUTTON_SOURCES) {
+        track_release(index);
+        return;
+    }
+    /* A hold counts pressed frames in the horizontal delta slot. The
+     * ordinary tick counter measures time since release. */
+    if (state->buttons & (1u << track->source)) {
+        if (track->ticks) {
+            track->ticks = 0;
+            track->held_ticks = 0;
+        }
+        track->held_ticks++;
+    } else {
+        if (!track->ticks && track->held_ticks < 12 && near_target(track)) {
+            track_release(index);
+            return;
+        }
+        track->ticks++;
+    }
+    if (track->ticks > track->duration * 10) {
+        track_release(index);
+        return;
+    }
+    if (track->delay) {
+        track->delay--;
+        return;
+    }
+    if (!track->active) {
+        track->held_ticks = 0;
+        track->active = 1;
+    }
+    if (track->ticks)
+        return;
+    track->x += state->gyro_x * (int8_t)track->scale_x / 48;
+    track->y += state->gyro_y * (int8_t)track->scale_y / 48;
+    track_clamp(index);
+}
+
+static int pan_limit(int16_t position)
+{
+    if (position < -4095)
+        return -4096;
+    if (position >= 12284)
+        return 12284;
+    return position;
+}
+
+static void pan(MotionTrack *track)
+{
+    const MappingState *state = &controller.mapping;
+    if (!track->active) {
+        if (state->activity[1] <= 0)
+            return;
+        track->active = 1;
+    }
+    for (unsigned i = 0; i < TRACK_COUNT; i++) {
+        if (owns_stick(controller.tracks[i].type)) {
+            track->engaged = 1;
+            return;
+        }
+    }
+    if (track->engaged == 1) {
+        if (state->activity[1])
+            return;
+        track->engaged = 0;
+    }
+    track->x = pan_limit(track->x + state->filtered_x[1] * track->scale_x / 80);
+    track->y = pan_limit(track->y + state->filtered_y[1] * track->scale_y / 80);
+    track->active = 1;
+    track_advance(track);
+}
+
+static void drag(MotionTrack *track)
+{
+    int dx = track->dx, dy = track->dy;
+    if (track->ticks <= 3) {
+        int scale = track->ticks == 0 ? 0 : track->ticks == 1 ? 2 : track->ticks == 2 ? 16 : 48;
+        dx = dx * scale / 128;
+        dy = dy * scale / 128;
+    }
+    track->x += dx;
+    track->y += dy;
+    track->active = 1;
+    track_advance(track);
+}
+
+static void tick(unsigned index)
+{
+    MappingState *state = &controller.mapping;
+    MotionTrack *track = &controller.tracks[index];
+    switch (track->type) {
+        case MAP_DIRECT:
+        case MAP_DELAYED:
+            if (!pressed(track))
+                break;
+            if (track->type == MAP_DIRECT && track->delay)
+                track->delay--;
+            else
+                track->active = 1;
+            return;
+        case MAP_TAP: {
+            uint8_t sample;
+            controller.random_bytes(&sample, 1);
+            if (track->ticks >= 4 + (sample >> 6))
+                break;
+            track->active = 1;
+            track_advance(track);
+            return;
+        }
+        case MAP_REPLACE:
+            if (!pressed(track))
+                break;
+            if (track->ticks <= 4) {
+                track->x++;
+                track->y++;
+            }
+            track->active = 1;
+            track_advance(track);
+            return;
+        case MAP_CANCEL_MOTION:
+            cancel(index);
+            return;
+        case MAP_RELEASE:
+            if (pressed(track)) {
+                track->active = 0;
+                track->ticks = 0;
+            } else if (!track->active) {
+                track->active = 1;
+                track->ticks = 1;
+            } else {
+                if (track->ticks >= 4)
+                    track_release(index);
+                track_advance(track);
+            }
+            return;
+        case MAP_FOLLOW:
+        case MAP_EASE:
+            if (track->source != AXIS_SOURCE && track->source != AXIS_SOURCE + 1)
+                break;
+            if (track->type == MAP_FOLLOW)
+                track_follow(index, track->source - AXIS_SOURCE);
+            else
+                track_ease(index, track->source - AXIS_SOURCE);
+            return;
+        case MAP_MOTION:
+            if (!state->motion_ticks)
+                break;
+            track->x += state->motion_dx;
+            track->y += state->motion_dy;
+            if (track_clamp(index))
+                track_release(index);
+            else
+                track->active = 1;
+            track_advance(track);
+            return;
+        case MAP_LEFT_AXIS:
+        case MAP_RIGHT_AXIS:
+            track_trigger(index, track->duration & 1, track->type == MAP_RIGHT_AXIS);
+            return;
+        case MAP_AXIS_SWITCH:
+            if (!track->triggered && state->activity[1] > 0)
+                track->triggered = 1;
+            track_trigger(index, track->duration & 1, track->triggered != 0);
+            return;
+        case MAP_PAN:
+            if (!pressed(track))
+                break;
+            pan(track);
+            return;
+        case MAP_REPEAT:
+            if (!pressed(track))
+                break;
+            track->active = track->ticks <= track->scale_x;
+            track->ticks = track->ticks <= track->scale_x + track->scale_y ? track->ticks + 1 : 0;
+            return;
+        case MAP_MOTION_HELD:
+            if (!pressed(track))
+                break;
+            if (track->delay) {
+                track->delay--;
+                return;
+            }
+            track->x += state->motion_dx;
+            track->y += state->motion_dy;
+            if (track_clamp(index)) {
+                track->active = 0;
+                track->ticks = 0;
+                track->delay = 2;
+                track->x = track->target_x;
+                track->y = track->target_y;
+            } else {
+                track->active = 1;
+            }
+            return;
+        case MAP_CENTER:
+            if (!state->motion_lock)
+                break;
+            center(index);
+            return;
+        case MAP_CENTER_HELD:
+            if (!pressed(track)) {
+                state->motion_lock = 0;
+                break;
+            }
+            center(index);
+            return;
+        case MAP_DRAG:
+            if (track->ticks < track->duration)
+                drag(track);
+            else if (!pressed(track))
+                break;
+            return;
+        case MAP_HOLD:
+            hold(index);
+            return;
+        case MAP_SEQUENCE:
+        case MAP_SEQUENCE_RELEASE:
+        case MAP_SEQUENCE_HELD:
+            track_sequence(index);
+            return;
+    }
+    track_release(index);
+}
+
+void mapping_tick(void)
+{
+    MappingState *state = &controller.mapping;
+    for (unsigned i = 0; i < TRACK_COUNT; i++)
+        tick(i);
+
+    if (state->suppression)
+        state->suppression--;
+    for (unsigned i = 0; i < TRACK_COUNT; i++) {
+        unsigned type = controller.tracks[i].type;
+        if (type == MAP_EASE || owns_stick(type)) {
+            state->suppression = 8;
+            break;
+        }
+    }
+    if (state->suppression) {
+        for (unsigned i = 0; i < TRACK_COUNT; i++) {
+            MotionTrack *track = &controller.tracks[i];
+            if (track->type == MAP_REPEAT || track->type == MAP_DELAYED)
+                track->active = 0;
+        }
+    }
+}

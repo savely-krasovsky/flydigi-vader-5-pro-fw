@@ -5,6 +5,13 @@
 
 enum { AXIS_SOURCE = 0xf0, MOTION_SOURCE = 0xf3, TRACK_SCALE = 32 };
 
+static inline void track_advance(MotionTrack *track)
+{
+    if (track->ticks < UINT8_MAX)
+        track->ticks++;
+}
+
+void track_sequence(unsigned index);
 unsigned track_available(void);
 void track_release(unsigned index);
 bool track_clamp(unsigned index);
