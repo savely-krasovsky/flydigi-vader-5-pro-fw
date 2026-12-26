@@ -273,6 +273,13 @@ the pulls off. The button driver uses `-Os` for direct accesses to each
 GPIO port. It configures PR0 before PR1 and reads the triggers in reverse
 order. The power switch pins PA8 and PA9 become outputs during power-off.
 
+The [SPI2 transfer](lighting/led_transfer.c) expands each colour byte
+most significant bit first. At 8 MHz a zero uses two high clocks and a
+one uses six. The DMA buffer holds the 240 pulses and one final zero byte.
+Its word alignment is required by [the DMA driver](driver/spi_dma.c).
+The [lighting tests](tests/test_lighting.py) check every channel value
+and the ownership transfer through the completion interrupt.
+
 The [board routes](driver/spi_route.c) put SPI1 in slave mode on group B
 for Main and SPI2 in master mode on group A for the LEDs. SPI0 has no role
 in this driver. Opening it hits the assertion before any pad writes.
