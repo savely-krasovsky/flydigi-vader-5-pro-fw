@@ -7,6 +7,14 @@
 #include <stdint.h>
 
 enum { LE_SLOTS = 2, LE_CHANNELS = 40, LE_MAX_PAYLOAD = 251 };
+enum {
+    LE_SCANNING = 1,
+    LE_ADVERTISING = 2,
+    LE_INITIATING = 3,
+    LE_CENTRAL = 6,
+    LE_PERIPHERAL = 7,
+    LE_CLOSED = 8
+};
 
 typedef struct {
     uint8_t kind, address[6];

@@ -41,23 +41,21 @@ static bool address_matches(const LeAddress *address, unsigned kind, const uint8
     return address->kind == kind && !memcmp(address->address, data, sizeof address->address);
 }
 
-enum { SCANNING = 1, ADVERTISING = 2, INITIATING = 3 };
-
 static bool receive_allowed(LeRadio *radio, const struct LeReceive *packet)
 {
     unsigned type = packet->header & LE_TYPE;
     unsigned sender = (packet->header >> 7) & 1;
     switch (radio->state) {
-        case SCANNING:
+        case LE_SCANNING:
             return type != SCAN_REQ && type != CONNECT_IND;
-        case ADVERTISING:
+        case LE_ADVERTISING:
             if (type <= ADV_SCAN_IND && type != SCAN_REQ && type != CONNECT_IND)
                 return false;
             if (type == CONNECT_IND && !radio->privacy &&
                 (radio->tx[0]->header & LE_TYPE) == ADV_DIRECT_IND)
                 return address_matches(&radio->peer, sender, packet->payload);
             break;
-        case INITIATING:
+        case LE_INITIATING:
             switch (type) {
                 case ADV_IND:
                 case ADV_NONCONN_IND:
@@ -127,7 +125,7 @@ void le_rx_frame(LeSlot *slot, struct LeReceive *packet, unsigned bank)
             le_dma_release(packet);
             return;
         }
-        if (radio->state == ADVERTISING)
+        if (radio->state == LE_ADVERTISING)
             received_request(radio, packet);
     } else if (status & EMPTY) {
         packet->length = 0;

@@ -1,4 +1,5 @@
 #include "bluetooth/radio_sleep.h"
+#include "bluetooth/baseband.h"
 #include "driver/sleep_timer.h"
 #include "reconstruction/ram.h"
 #include "system/heap.h"
@@ -39,4 +40,9 @@ uint32_t radio_elapsed(uint32_t usec)
         correction = drift - (usec / 12500 - 2.5);
     }
     return usec + correction + radio_phase_us();
+}
+
+bool radio_all_sleeping(void)
+{
+    return classic_all_sniff() != 0;
 }

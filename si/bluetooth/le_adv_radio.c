@@ -38,7 +38,6 @@ void le_adv_packet(const LeRadio *radio, LePacket *packet, unsigned type, unsign
 int le_adv_start(LeSlot *slot, const LeAdvSchedule *schedule)
 {
     enum {
-        ADVERTISING_MODE = 2,
         ADV_PRIORITY = 26,
         ADDRESS_AND_DATA = 37,
         NO_BUFFER = -2,
@@ -52,7 +51,7 @@ int le_adv_start(LeSlot *slot, const LeAdvSchedule *schedule)
     le_advertising_access(frame);
     le_set_window(radio, 50, 50);
     le_set_period(slot, schedule->interval * BT_SLOT_US, 1);
-    le_set_mode(slot, ADVERTISING_MODE, 0, 0);
+    le_set_mode(slot, LE_ADVERTISING, 0, 0);
     le_set_filter(slot->radio, schedule->filter);
     frame->adv_index = (schedule->spacing * BT_SLOT_US) | schedule->count << 14;
     if (schedule->type != ADV_NONCONN_IND && schedule->interval >= 11)

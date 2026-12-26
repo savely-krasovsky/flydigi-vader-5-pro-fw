@@ -29,8 +29,6 @@ typedef enum {
     LE_SET_HOLD
 } LeControl;
 
-enum { LE_CENTRAL = 6, LE_PERIPHERAL = 7, LE_CLOSED = 8 };
-
 extern LeRadio *le_current_radio;
 
 void le_control(LeSlot *slot, LeControl command, ...);
