@@ -39,6 +39,13 @@ class PlacementTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(symbols[name], symbols["startup"] + offset)
 
+    def test_allocator_reset_data(self):
+        _, loaded, symbols, _ = load_elf(Path(ELF).read_bytes())
+        start = symbols["memory_ready"]
+        self.assertEqual(start, 0x4FB4)
+        self.assertEqual(symbols["heap"], start + 4)
+        self.assertIn((start, bytes(16)), loaded)
+
     def test_constant_catalog(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
         for table, base, size in (("catalog", 0x1E14570, 4949), ("report_catalog", 0x1E1557C, 841)):

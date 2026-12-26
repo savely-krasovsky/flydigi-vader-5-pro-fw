@@ -59,15 +59,13 @@ ASSERT(SIZEOF(.bss.task_lists) == 268 && pending_ready == 0x11764 &&
        delayed_tasks == 0x117a0, "Scheduler list ABI")
 
 /* Physical page pool, after the task stack reservations. */
-.bss.memory_ready 0x4fb4 (NOLOAD) : { *(.bss.memory_ready) }
-.bss.heap 0x4fb8 (NOLOAD) : { *(.bss.heap) }
 .bss.free_list 0x117a8 (NOLOAD) : { *(.bss.free_list) }
 .bss.stacks 0x117b0 (NOLOAD) : { *(.bss.stacks) }
 .bss.translated 0x1187c (NOLOAD) : { *(.bss.translated) }
 .bss.page_table 0x11880 (NOLOAD) : { *(.bss.page_table) }
 .bss.page_limit 0x11884 (NOLOAD) : { *(.bss.page_limit) }
 .bss.page_pool 0x11888 (NOLOAD) : { *(.bss.page_pool) }
-ASSERT(memory_ready == 0x4fb4 && stacks == 0x117b0 && page_pool == 0x11888, "Kernel startup state")
+ASSERT(stacks == 0x117b0 && page_pool == 0x11888, "Kernel startup state")
 ASSERT(page_table == 0x11880 && page_limit == 0x11884, "MMU translation window")
 __heap_start = 0x11b8e;
 __mmu_table = 0x2c000;

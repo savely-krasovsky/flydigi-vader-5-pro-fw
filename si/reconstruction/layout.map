@@ -150,6 +150,7 @@
 0x0004ee0   0x0004f58   .data.classic_device                  exact
 0x0004f70   0x0004f72   .data.voice_state                     exact
 0x0004f74   0x0004fb4   .data.applications                    exact
+0x0004fb4   0x0004fc4   .data.allocator                       exact
 0x0006144   0x0006194   .data.clock_limits                    exact
 0x1e000c0   0x1e0015a   .text.si_reset                        exact
 0x1e0015a   0x1e00184   .text.usb_write                       exact

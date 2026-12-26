@@ -649,6 +649,15 @@ kernel on both CPUs and stop at the first interrupt stack guard fill.
 A second entry must preserve an existing mapping without writing the
 MMU registers. The tests also check both bitmap levels, each table entry,
 the order of MMU writes and transfers between virtual stack ranges.
+
+The allocator's initialization flag and three heap words occupy 16 bytes
+immediately after the application registry. The reset copy covers them
+before the BSS clear starts at `0x6a00`. The BR23 SDK places these objects
+in `.mem_data`. The [kernel state](system/kernel_state.c) keeps them in
+one initialized section so a load from flash resets them even on a warm
+start. The [layout tests](tests/test_layout.py) require actual load bytes
+and verify the word boundary after the byte flag.
+
 The [heap](system/heap.c) uses a page-based variant of `sbrk`. Its two
 sentinels map the first and last pages of the virtual arena. A negative
 increment returns pages to the pool after [coalescing](system/heap_release.c). A zero-byte request
