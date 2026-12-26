@@ -1,7 +1,9 @@
 #ifndef SI_SEMAPHORE_H
 #define SI_SEMAPHORE_H
 
-typedef struct Queue Semaphore;
+#include "system/queue.h"
+
+typedef Queue Semaphore;
 
 void semaphore_create(Semaphore *sem, unsigned count);
 int semaphore_wait(Semaphore *sem, unsigned ticks);

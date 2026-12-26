@@ -12,15 +12,10 @@ LED_HANDLER = 0x1E0492A
 class Lights(Bus):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.hook(0x2424, self.create)
         self.hook(0x2442, self.wait)
         self.hook(0x1EF2, self.post_ready)
         self.waveform = None
         self.wait_result = 0
-
-    def create(self, sem, count, *_):
-        require(sem == READY, "Wrong LED semaphore")
-        self.event("create", count)
 
     def wait(self, sem, ticks, *_):
         require(sem == READY, "Wrong LED semaphore")
