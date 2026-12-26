@@ -33,12 +33,17 @@ OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(SDK_REPLACED),$(SOURCES))) $
 # modules still have independently placed functions in the partial link.
 MODULES := lighting/animation storage/vm_write usb/controller
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
+# Load the R3 archive members before assigning the mask ROM aliases.
+RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
+LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixdfsi \
+            __fixunsdfsi __floatsidf __floatunsidf __muldf3 __subdf3
+LDLIBS := $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME)
 ELF := $(OUT)/component.elf
 .PHONY: all
 all: $(ELF)
 
-$(ELF): $(OBJECTS) $(SDK_INPUTS) reconstruction/component.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld
-	$(LINK) --dont-complain-call-overflow -T reconstruction/component.ld \
+$(ELF): $(OBJECTS) $(SDK_INPUTS) $(RUNTIME) reconstruction/component.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld
+	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T reconstruction/component.ld \
 	    -Map $(OUT)/component.map -o $@ $(OBJECTS) $(SDK_INPUTS)
 
 $(OUT)/%.o: %.c Makefile
@@ -79,8 +84,8 @@ layout: $(OUT)/layout.elf
 $(OUT)/layout.ld: $(OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
 	$(PYTHON) tools/layout.py plan $(SDK_MODE) $@ $(filter-out $(LTO),$(OBJECTS))
 
-$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld $(OBJECTS) $(SDK_INPUTS)
-	$(LINK) --dont-complain-call-overflow -T $< -Map $(OUT)/layout.map -o $@ $(OBJECTS) $(SDK_INPUTS)
+$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld $(OBJECTS) $(SDK_INPUTS) $(RUNTIME)
+	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T $< -Map $(OUT)/layout.map -o $@ $(OBJECTS) $(SDK_INPUTS)
 
 match: $(OUT)/layout.elf
 	$(PYTHON) tools/layout.py check $(SDK_MODE) $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)

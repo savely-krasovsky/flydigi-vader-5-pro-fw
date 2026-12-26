@@ -89,12 +89,22 @@ host band runs from the HCI startup state machine at `0x1e0f6be` to the
 runtime helpers at `0x1e139fc`. It includes product-specific code. The
 board region also contains vendor drivers.
 
-The default target builds `si/out/component.elf` entirely from source,
-without the factory files, research experiments or SDK. It places code at
+The default target builds `si/out/component.elf` from the C and
+assembly modules and the pinned compiler libraries. It needs no factory
+files, research experiments or SDK. It places code at
 a separate address for testing. [imports.ld](reconstruction/imports.ld)
 lists the remaining services, mask ROM and shared memory. No code is
 supplied for the services. [ram.h](reconstruction/ram.h) checks offsets
 in the partial task and board state layouts.
+
+Both links use the R3 toolchain's `libc.a` and `libcompiler-rt.a`.
+The linker loads the library members before assigning the BR23 mask ROM
+addresses for six C library functions. This keeps the flash implementations
+in the image even when calls go to ROM. The layout checks the two archives'
+complete linked text spans (602 and 1,828 bytes) including the relocation
+from double subtraction to addition. The runtime subtotal is part of the
+exact code count. It measures library reuse, separate from both the vendor
+Bluetooth SDK and locally reconstructed C.
 
 ### Include the BR23 Bluetooth libraries
 
