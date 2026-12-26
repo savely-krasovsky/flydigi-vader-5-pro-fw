@@ -51,7 +51,8 @@ typedef struct {
 } P33Bus;
 
 _Static_assert(sizeof(P33Bus) == 8 && offsetof(P33Bus, data) == 4, "P33 SPI");
-#define P33 ((P33Bus *)0x1e3e08)
+#define PMU_CONTROL (*(volatile uint32_t *)0x1e3e00)
+#define P33         ((P33Bus *)0x1e3e08)
 
 enum { RESET_CPU = 1u << 4 };
 void nvram_set_boot_state(unsigned state);
