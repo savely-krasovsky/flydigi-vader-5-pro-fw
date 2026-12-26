@@ -46,7 +46,8 @@ typedef struct {
     uint8_t before_variant[2];
     uint8_t wake_variant;
     uint8_t report_enabled, mode_hold, report_delay, indicator_mask;
-    uint8_t before_feedback[7];
+    uint8_t indicator_time, charge_samples, charge_level;
+    uint8_t indicator_ticks, indicator_reverse, service_divider, before_feedback;
     uint8_t motors[MOTOR_COUNT];
     uint8_t reserved;
     uint8_t wireless_selected;
@@ -64,26 +65,30 @@ typedef struct {
     uint8_t mode;
     uint8_t before_request[3], usb_suspended;
     uint8_t mode_request;
-    uint8_t before_peer_state, peer_state, before_period[7], indicator_period;
+    uint8_t before_peer_state, peer_state, channel_service, incoming_link;
+    uint8_t retry_phase, control_ready, retry_action, retry_delay, before_period, indicator_period;
     uint8_t before_usb_phase[12], usb_phase, before_sample_time[3];
     uint8_t sample_time, battery_code, before_rumble_level[4];
     uint8_t rumble_level;
     uint8_t mapping_mode, before_tick[2];
     uint16_t animation_tick;
-    uint8_t before_motion[4];
+    uint8_t before_service[2];
+    uint16_t service_time;
     MotionReading motion;
     uint16_t mode_delay;
     uint16_t wake_delay;
     uint16_t connect_delay;
     uint8_t saved_options[2];
-    uint8_t before_adc_result[2];
+    uint16_t reconnect_time;
     volatile uint16_t adc_result;
     uint16_t off_samples, keep_samples, input_samples, full_samples;
     uint16_t app_sequence;
     uint16_t timer_id;
     uint8_t before_channels[2];
     Channels channels;
-    uint8_t before_link[34];
+    uint8_t before_retry[28];
+    uint16_t retry_ticks;
+    uint8_t before_link[4];
     uint8_t link_state;
     uint8_t before_usb[11];
     volatile uint32_t usb_idle;
@@ -111,7 +116,8 @@ typedef struct {
     uint32_t charge_status;
     uint8_t link_pending, before_report[3], report_pending, before_connection[3];
     uint8_t input_power;
-    uint8_t before_mode_flags[11];
+    uint8_t before_stop[3], stopping;
+    uint32_t suspend_ticks;
     uint32_t mode_flags;
     uint8_t before_full[4];
     uint8_t full_retry;
@@ -396,6 +402,13 @@ _Static_assert(offsetof(Controller, low_windows) == 23 &&
                    offsetof(Controller, battery_code) == 125 &&
                    offsetof(Controller, battery_sum) == 292,
                "battery history");
+_Static_assert(
+    offsetof(Controller, indicator_time) == 51 && offsetof(Controller, service_divider) == 56 &&
+        offsetof(Controller, retry_phase) == 102 && offsetof(Controller, retry_delay) == 105 &&
+        offsetof(Controller, service_time) == 138 && offsetof(Controller, reconnect_time) == 158 &&
+        offsetof(Controller, retry_ticks) == 218 && offsetof(Controller, stopping) == 352 &&
+        offsetof(Controller, suspend_ticks) == 356,
+    "user task");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,

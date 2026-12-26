@@ -1,0 +1,96 @@
+"""Supply messages to user_main and observe all outbound requests."""
+
+import itertools
+import random
+from struct import pack_into
+
+from board import Board, CONTROLLER
+from diff_kernel import KernelPair
+from machine import RETURN, require
+
+START, TICK, STOP = 0x400001, 0x400003, 0x400007
+
+
+class User(Board):
+    def start(self):
+        self.hook(self.symbols.get("gamepad_service", 0x1E084B8), lambda *_: self.event("gamepad"))
+        self.hook(self.symbols.get("render_tick", 0x1E0A59C), lambda *_: self.event("render"))
+        self.hook(self.symbols.get("radio_random_page", 0x1E21C3E), self.page)
+        wait = self.symbols.get("task_wait", 0x2646)
+        self.stops = (wait, wait+0x2000000)
+        for pc in self.stops:
+            self.cpu.add_breakpoint(pc)
+        self.cpu.set_reg("sp", self.call_stack)
+        self.cpu.set_reg("rets", RETURN)
+        self.terminated = False
+        self.cpu.pc = self.symbols.get("user_task", 0x1E0A76E)
+        self.resume(self.cpu.pc, 2000, self.stops)
+
+    def page(self, peer, timeout, *_):
+        self.event("page", self.load(peer, 6), timeout)
+
+    def deliver(self, code, result):
+        c = self.cpu
+        self.events.clear()
+        require(c.pc in self.stops, "User mailbox wait")
+        self.write(c.r[0], "I", code)
+        c.set_reg(0, result)
+        c.pc = c.get_reg("rets")
+        self.resume(c.pc, 30000, self.stops)
+        require(c.pc in self.stops, "Return to mailbox")
+
+
+def compare(elf, app):
+    pair = KernelPair(elf, app, ((CONTROLLER, 1900),), User)
+    rng = random.Random(0x1E0A76E)
+    for cpu in pair.both:
+        cpu.start()
+
+    def tick(state, code=TICK, result=13, pin=0):
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, state)
+            cpu.pins[0] = pin
+            cpu.deliver(code, result)
+        pair.check("user_task")
+        a, b = pair.both
+        require(a.events == b.events, f"Service sequence {a.events} != {b.events}")
+        return a.events
+
+    data = bytearray(1900)
+    data[352] = 1
+    again = ("post", b"user_main", TICK, 0, 0)
+    require(tick(data, START) == [("delay", 1), again], "First tick")
+    require(tick(data) == [("delay", 1), ("post", b"user_main", STOP, 0, 0)], "Stop request")
+    require(not tick(data, STOP) and not tick(data, result=22), "Ignored messages")
+    data[352], data[96] = 0, 1
+    for count in (0, 99, 100, 101, 0xffffffff):
+        pack_into("<I", data, 356, count)
+        require(tick(data) == [("delay", 1), ("delay", 2), again], "USB suspension")
+
+    for phase, timeout, delay, action, pending in itertools.product(
+            range(5), (0, 1, 2), (0, 1, 2), (0, 1, 2), (0, 1)):
+        data = bytearray(1900)
+        data[92], data[102], data[104], data[105], data[440] = 18, phase, action, delay, pending
+        data[626:632] = b"ABCDEF"
+        pack_into("<H", data, 218, timeout)
+        events = tick(data)
+        if phase == 0 and delay == 1 and action == 2:
+            require(("page", b"FEDCBA", 1000) in events, "Vendor page in controller byte order")
+
+    for linked, charging, pending, level, fast in itertools.product(
+            (0, 1), (0, 1), (0, 2, 4, 7), (0, 1, 2, 3, 4), (0, 1)):
+        for n in range(10):
+            data = bytearray(rng.randbytes(1900))
+            data[352] = data[96] = data[536] = 0
+            data[92] = rng.choice((15, 18, 19, 20))
+            data[22], data[516] = level, charging
+            data[43] = rng.choice((3, 15, 16))
+            data[50:57] = bytes((1 << (n % 4), n, n, n % 3, rng.choice((0, 25, 50, 255)), n % 2, 9))
+            data[107] = 25
+            data[99], data[440], data[512] = 0, 0, fast
+            pack_into("<I", data, 328, linked << 13)
+            pack_into("<I", data, 500, pending)
+            pack_into("<H", data, 158, rng.choice((0, 99, 599, 600, 699, 65535)))
+            events = tick(data, pin=(n % 2) << 8)
+            require(events[-3:] == [("gamepad",), ("render",), again], "Tick order")
+    return pair.results()
