@@ -9,8 +9,18 @@ void cpu_assert_debug(void)
     }
 }
 
-/* The kernel provides a separate hook for each memory failure. On this
- * board each hook requests a warm reset through the P33 power controller. */
+/* The wake driver, buffer pool and kernel each have their own failure
+ * hooks. All request a warm reset through the P33 power controller. */
+void wake_pin_fault(void)
+{
+    p33_reset();
+}
+
+void buffer_fault(void)
+{
+    p33_reset();
+}
+
 void memory_layout_fault(void)
 {
     p33_reset();

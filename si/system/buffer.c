@@ -1,5 +1,5 @@
 #include "system/buffer.h"
-#include "driver/p33.h"
+#include "system/fault.h"
 #include "system/interrupt.h"
 #include "system/trace.h"
 #include <stdbool.h>
@@ -90,9 +90,9 @@ static BufferPool *owner(Buffer *buffer)
 {
     BufferPool *pool = (BufferPool *)((uint8_t *)buffer - buffer->offset);
     if (buffer->guard != BUFFER_MAGIC || buffer->end_guard != BUFFER_END)
-        p33_reset();
+        buffer_fault();
     if (pool->guard != POOL_MAGIC || pool->end_guard != POOL_END)
-        p33_reset();
+        buffer_fault();
     return pool;
 }
 
@@ -220,7 +220,7 @@ void buffer_shrink(void *data, int length)
     BufferPool *pool = owner(buffer);
     length += padding(length, pool->alignment);
     if (length > buffer->size)
-        p33_reset();
+        buffer_fault();
     int remaining = buffer->size - length;
     unsigned header = overhead(pool);
     if (remaining < (int)sizeof(FreeBlock) || remaining < 2 * (int)header)
@@ -275,13 +275,13 @@ void buffer_push(void *data)
     if (buffer->links.next == &buffer->links) {
         owner(buffer);
         if ((uintptr_t)buffer->links.next & 3)
-            p33_reset();
+            buffer_fault();
         if ((uintptr_t)buffer->links.previous & 3)
-            p33_reset();
+            buffer_fault();
         if ((uintptr_t)pool->queue.previous & 3)
-            p33_reset();
+            buffer_fault();
         if ((uintptr_t)pool->queue.next & 3)
-            p33_reset();
+            buffer_fault();
         list_insert_tail(&buffer->links, &pool->queue);
     }
     owner(buffer);
