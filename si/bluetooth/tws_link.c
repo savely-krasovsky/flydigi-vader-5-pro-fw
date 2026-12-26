@@ -1,0 +1,130 @@
+#include "bluetooth/tws.h"
+#include "bluetooth/access_code.h"
+#include "bluetooth/afh.h"
+#include "bluetooth/bytes.h"
+#include "bluetooth/classic_clock.h"
+#include "bluetooth/exchange.h"
+#include "bluetooth/format.h"
+#include "bluetooth/lmp_opcode.h"
+#include "bluetooth/lmp_receive.h"
+#include "reconstruction/ram.h"
+#include <string.h>
+
+enum { SUPERVISION_UNIT = 800, REFRESH_INTERVAL = 30, SLOT_US = 625 };
+
+static uint8_t tws_repeats;
+uint8_t tws_esco_countdown;
+
+int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
+{
+    RadioLink *link = connection->link;
+    RadioFrame *frame = link->frame;
+    TwsLinkState *state = (TwsLinkState *)output;
+    state->edr = (frame->mode >> 3) & 1;
+    state->rx_enabled = frame->link_control[0] >> 15;
+    state->tx_enabled = (frame->link_control[0] >> 7) & 1;
+    state->afh = (frame->format >> 6) & 1;
+    state->instant = link->link_clock;
+    state->supervision =
+        classic_clock_elapsed(link->supervision_start, radio_native_clock()) / SUPERVISION_UNIT;
+    memcpy(state->channels, link->channel_map, sizeof state->channels);
+    memcpy(state->key, (const void *)link->frame->key, sizeof state->key);
+    state->offset = 0;
+    state->phase = 0;
+    state->reserved = 0;
+    if (connection->esco) {
+        if (option || !tws_esco_countdown)
+            return 0;
+        return --tws_esco_countdown % 5 ? 0 : sizeof *state;
+    }
+
+    uint32_t hash = 5381;
+    for (unsigned i = 0; i < sizeof *state; ++i)
+        hash = hash * 33 + output[i];
+    if (hash != controller.tws_link_hash || tws_repeats >= REFRESH_INTERVAL) {
+        controller.tws_link_hash = hash;
+        controller.tws_link_pending = 1;
+        tws_repeats = 0;
+        return sizeof *state;
+    }
+    ++tws_repeats;
+    if (!controller.tws_link_pending)
+        return 0;
+    if (option)
+        return sizeof *state;
+    controller.tws_link_pending = 0;
+    return 0;
+}
+
+static void synchronize_offset(RadioFrame *frame, const TwsLinkState *state)
+{
+    (void)frame->bit_offset;
+    (void)frame->clock_offset_high;
+    (void)frame->clock_offset_low;
+    /* This build has no sibling link. The remaining offset path loads
+     * the frame pointer at the frame member's offset from address zero. */
+    const RadioFrame *peer = *(RadioFrame *volatile *)offsetof(RadioLink, frame);
+    uint32_t offset = (uint32_t)peer->clock_offset_high << 16;
+    offset |= peer->clock_offset_low;
+    offset += state->offset;
+    int phase = (peer->bit_offset & 0x3ff) + state->phase;
+    if (phase >= SLOT_US) {
+        --offset;
+        phase -= SLOT_US;
+    }
+    frame->bit_offset = phase;
+    radio_set_offset(frame, offset);
+}
+
+int tws_link_exchange(LmpConnection *connection, uint8_t *data, int length, uint8_t *reply)
+{
+    (void)length;
+    (void)reply;
+    RadioLink *link = connection->link;
+    const TwsLinkState *state = (const TwsLinkState *)data;
+    radio_frame_edr(link->frame, state->edr);
+    radio_frame_encryption(link->frame, state->rx_enabled, state->tx_enabled);
+    memcpy((void *)link->frame->key, state->key, sizeof state->key);
+    int32_t now = radio_native_clock();
+    int32_t elapsed = state->supervision * SUPERVISION_UNIT;
+    if (now >= elapsed && classic_clock_ahead(now - elapsed, link->supervision_start))
+        link->supervision_start = now - elapsed;
+    if (classic_clock_ahead(state->instant, link->link_clock) || !link->link_clock)
+        afh_schedule(link, state->instant, state->afh, state->channels);
+    if (state->offset)
+        synchronize_offset(link->frame, state);
+    return 0;
+}
+
+int tws_slot_build(LmpConnection *connection, uint8_t *output, int option)
+{
+    (void)connection;
+    (void)output;
+    (void)option;
+    return 0;
+}
+
+int tws_slot_exchange(LmpConnection *connection, uint8_t *data, int length, uint8_t *reply)
+{
+    (void)connection;
+    (void)data;
+    (void)length;
+    (void)reply;
+    return 0;
+}
+
+void tws_slot_receive(LmpConnection *connection, uint8_t *data, int length)
+{
+    (void)length;
+    if (!bt_read32(data, 0))
+        return;
+    switch (bt_read16(data, 4)) {
+        case LMP_INCREASE_POWER:
+            lmp_power_increase(connection);
+            break;
+        case LMP_MAX_SLOTS_REQUEST:
+            lmp_response(connection, ll_vendor_fields, LMP_REJECTED, LMP_MAX_SLOTS_REQUEST >> 1,
+                         30);
+            break;
+    }
+}

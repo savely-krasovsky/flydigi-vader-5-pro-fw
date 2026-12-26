@@ -868,6 +868,14 @@ actions to the system event queue, including this cursor behavior. The
 Tests invoke these callbacks directly. Their presence does not establish
 that this gamepad uses a TWS peer.
 
+[Link synchronization](bluetooth/tws_link.c) snapshots a 44-byte record.
+It suppresses unchanged state until a refresh and uses a separate countdown
+for eSCO. Tests check both repetition rules, the map and exchange-memory
+updates, and handling of power and slot requests. The sender always clears
+the optional clock offset. With a nonzero offset the receiver would read
+a frame pointer at the offset of `RadioLink.frame` from zero, inside RAM
+code on this board. That branch has not been exercised.
+
 ### Classic packet ownership
 
 BR/EDR uses [separate pools](bluetooth/bulk.c) for transmission (3 KiB)
