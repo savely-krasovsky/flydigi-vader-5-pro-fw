@@ -62,3 +62,55 @@ def compare(elf, app):
         largest = pair.call("buffer_largest", 0x1E2AF84, EXCHANGE, result=True)
         require(largest == 3000, "TX packets leaked")
     return pair.results()
+
+
+def compare_lmp(elf, app):
+    import itertools
+
+    first, second = 0x11394, 0x11424
+    fmt, data = LINK+1024, LINK+1152
+    pair = KernelPair(elf, app, (*WINDOWS, (first, 288)), Radio)
+    for case in itertools.product(range(4), repeat=4):
+        handles, sync, flags, detaching = case
+        for machine in pair.both:
+            for index, address in enumerate((first, second)):
+                bit = 1 << index
+                machine.write(address+4, "B", detaching & bit)
+                machine.write(address+80, "I", 8 if flags & bit else 4)
+                machine.write(address+88, "H", handles & bit)
+                machine.write(address+116, "I", LINK if handles & bit else 0)
+                machine.write(address+124, "I", data if sync & bit else 0)
+        pair.call("lmp_has_esco", 0x1E1CE4E, result=True)
+        pair.call("lmp_active_esco", 0x1E1CED8, result=True)
+        pair.call("lmp_detach_idle", 0x1E1F058, result=True)
+        pair.call("lmp_find", 0x1E1DDE6, LINK, result=True)
+    for machine in pair.both:
+        machine.store(first, bytes(288))
+        machine.write(first+116, "I", LINK)
+        machine.store(data, bytes(range(64)))
+    pair.call("bulk_start", 0x1E1F90C)
+    for role, transaction in itertools.product((0, 1, 2), (0, 1)):
+        for machine in pair.both:
+            machine.write(first, "B", transaction)
+            machine.write(first+42, "B", role)
+        for op, pc, bit in (("lmp_request", 0x1E1CC72, role == 1),
+                            ("lmp_response", 0x1E1CCBA, transaction)):
+            for descriptor, args in (
+                    ("1", (0x62,)), ("V11", (5, 0x0E, 0x13)), ("P111", (1, 5, 6)),
+                    ("D11", (2, 3)), ("S11", (4, 5)), ("A1c08", (6, data)),
+                    ("eEvVMPSDGA1C016", (0, 1, 0xFE, 4, 5, 0x82, data)),
+                    ("Vb04", (4, 2, 3, 4, 5)), ("v1LB", (5, 0x32, 16, data))):
+                for machine in pair.both:
+                    machine.store(fmt, descriptor.encode()+b"\0")
+                pair.call(op, pc, first, fmt, *args)
+                packet = pair.call("transmit_front", 0x1E1CF02, CONTROL, result=True)
+                require(packet, "Missing LMP packet")
+                if descriptor == "1":
+                    opcode, = pair.factory.read(packet+24, "B")
+                    require(opcode == args[0] | bit, "LMP transaction")
+                pair.call("transmit_release", 0x1E1CC3C, packet)
+    for _ in range(2):
+        pair.call("lmp_setup_complete", 0x1E1CE9C, first)
+        pair.call("lmp_detach", 0x1E1CE70, first, 0x13)
+        pair.call("lmp_detach", 0x1E1CE70, second, 0x16)
+    return pair.results()

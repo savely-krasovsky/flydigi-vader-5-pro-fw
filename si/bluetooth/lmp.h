@@ -1,0 +1,57 @@
+#ifndef SI_BLUETOOTH_LMP_H
+#define SI_BLUETOOTH_LMP_H
+
+#include <stdarg.h>
+#include <stdbool.h>
+#include "bluetooth/baseband.h"
+
+typedef struct LmpConnection LmpConnection;
+
+typedef struct {
+    uint8_t handle, state, reason;
+    uint8_t negotiation[21];
+    LmpConnection *owner;
+} EscoConnection;
+
+struct LmpConnection {
+    uint8_t transaction, error, capability, sniff_timer;
+    uint8_t detaching, early_remove, audio_open, rx_full;
+    uint8_t busy, codec;
+    uint16_t timer, audio_channel, audio_packet_size;
+    uint32_t audio_discard;
+    char *remote_name;
+    uint8_t receive_state[16];
+    uint8_t stage, step, role, switch_role, suspend, policy;
+    uint8_t cipher_offset[12], link_key[16];
+    uint8_t key_size, mode, mode_sync, esco_state, encryption;
+    uint32_t state;
+    uint32_t options;
+    uint16_t handle;
+    uint8_t features[8], extended_features[16];
+    RadioLink *link;
+    struct SniffConnection *sniff;
+    EscoConnection *esco;
+    struct EncryptionState *cipher;
+    struct RoleSwitch *role_switch;
+    struct PairingState *pairing;
+    void (*role_handler)(LmpConnection *connection);
+};
+
+_Static_assert(sizeof(EscoConnection) == 28 && offsetof(EscoConnection, owner) == 24, "eSCO");
+_Static_assert(sizeof(LmpConnection) == 144 && offsetof(LmpConnection, stage) == 40 &&
+                   offsetof(LmpConnection, role) == 42 && offsetof(LmpConnection, state) == 80 &&
+                   offsetof(LmpConnection, handle) == 88 && offsetof(LmpConnection, link) == 116 &&
+                   offsetof(LmpConnection, esco) == 124 && offsetof(LmpConnection, pairing) == 136,
+               "Link manager connection");
+
+void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args);
+void lmp_request(LmpConnection *connection, const char *format, ...);
+void lmp_response(LmpConnection *connection, const char *format, ...);
+void lmp_detach(LmpConnection *connection, uint8_t reason);
+void lmp_setup_complete(LmpConnection *connection);
+LmpConnection *lmp_find(RadioLink *link);
+bool lmp_has_esco(void);
+bool lmp_active_esco(void);
+bool lmp_detach_idle(void);
+
+#endif

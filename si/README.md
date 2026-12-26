@@ -316,6 +316,15 @@ the link, so a single packet can push usage over the limit. With the transmit
 pool full, the packet allocator waits on a semaphore. The test stops at
 that wait and checks its arguments. It does not simulate radio transmission.
 
+The [link manager](bluetooth/lmp.c) uses two 144-byte connections. Its
+request and response paths select the transaction bit from the local role
+and the incoming transaction, respectively. Setup and detach requests set
+separate flags before allocating a packet. The tests follow those requests
+into the [control queue](bluetooth/baseband.c), including the 20-tick delay
+on detach. Exchange-memory tests compare both TX descriptors, the control
+and user queues, and cleanup of shared packets in test mode. Some fields
+of the radio scheduler and link state are still unidentified.
+
 The [task table](system/task_config.c) gives stack sizes in words and
 queue sizes in bytes. The task tests instantiate all nine configurations
 in a fresh [heap](system/heap.c), compare their stack and mailbox allocations

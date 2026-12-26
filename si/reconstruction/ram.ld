@@ -43,3 +43,4 @@ __heap_start = 0x11b8e;
 .bss.tx_memory 0xa95c (NOLOAD) : { *(.bss.tx_memory) }
 .bss.rx_memory 0xb55c (NOLOAD) : { *(.bss.rx_memory) }
 .bss.bulk 0x114c4 (NOLOAD) : { *(.bss.bulk) }
+.bss.connections 0x11394 (NOLOAD) : { *(.bss.connections) }
