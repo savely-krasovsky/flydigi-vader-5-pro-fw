@@ -1,28 +1,68 @@
 #include "bluetooth/access_code.h"
 #include "bluetooth/classic_device.h"
-#include "bluetooth/exchange.h"
 #include "driver/br23.h"
 #include "system/fault.h"
 
-/* BR/EDR access code. Append the six-bit Barker sequence to the LAP,
- * apply the PN sequence and calculate the 34 parity bits of the sync word. */
-void radio_access_parity(uint8_t parity[5], const uint8_t address[6])
+enum { SYNC_PARITY_BITS = 34 };
+
+/* Divide the extended LAP by the BR/EDR sync-word generator in GF(2).
+ * Both Barker sequences differ from the PN prefix, so the leading bit
+ * is always in the top six. Keep the divisor fixed and shift past zeros. */
+static uint64_t sync_remainder(uint64_t remainder)
 {
     const uint64_t generator = 0x585713da9ULL;
+    int top = 63;
+    while (!(remainder & (1ULL << top)))
+        --top;
+    int distance = top - SYNC_PARITY_BITS;
+    uint64_t divisor = generator << distance;
+    int bit = 0;
+    for (;;) {
+        remainder ^= divisor;
+        if (bit >= distance)
+            return remainder >> distance;
+        for (;;) {
+            remainder <<= 1;
+            ++bit;
+            if (remainder & (1ULL << top))
+                break;
+            if (bit >= distance)
+                return remainder >> distance;
+        }
+    }
+}
+
+/* Extend the LAP with the six-bit Barker sequence and spread the
+ * information and parity fields with the Bluetooth PN sequence. */
+static void sync_parity(uint8_t result[5], const uint8_t network[6])
+{
     const uint64_t pn = 0x83848d96bbcc54fcULL;
-    uint32_t lap = address[0] | address[1] << 8 | address[2] << 16;
-    uint32_t barker = lap & (1 << 23) ? 0x13 : 0x2c;
-    uint64_t word = (uint64_t)(lap | barker << 24) << 34;
-    uint64_t remainder = word ^ (pn & (~0ULL << 34));
-    for (int bit = 63; bit >= 34; --bit) {
-        if (remainder & (1ULL << bit))
-            remainder ^= generator << (bit - 34);
+    uint64_t lap = 0;
+    for (unsigned i = 0; i < 3; ++i)
+        lap = (lap << 8) | network[3 + i];
+    uint64_t barker = (lap & (1 << 23)) == 0 ? 0x2c000000 : 0x13000000;
+    uint64_t mask = (1ULL << SYNC_PARITY_BITS) - 1;
+    uint64_t word = ((lap | barker) << SYNC_PARITY_BITS) ^ (pn & ~mask);
+    uint64_t code = (sync_remainder(word) ^ pn) & mask;
+    for (int i = 0; i < 5; ++i) {
+        result[4 - i] = code;
+        code >>= 8;
     }
-    remainder ^= pn & ((1ULL << 34) - 1);
-    for (unsigned i = 0; i < 5; ++i) {
-        parity[i] = remainder;
-        remainder >>= 8;
-    }
+}
+
+/* The controller stores addresses and parity least significant byte
+ * first. The sync encoder consumes and produces network byte order. */
+void radio_access_parity(uint8_t parity[5], const uint8_t address[6])
+{
+    const uint8_t network[6] = {address[5], address[4], address[3],
+                                address[2], address[1], address[0]};
+    uint8_t result[5];
+    sync_parity(result, network);
+    parity[0] = result[4];
+    parity[1] = result[3];
+    parity[2] = result[2];
+    parity[3] = result[1];
+    parity[4] = result[0];
 }
 
 /* Frequency hop synchronization payload. The baseband adds the clock

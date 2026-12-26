@@ -11,12 +11,25 @@ ADDRESS, PARITY, PACKET, GAIN = LINK + 1, LINK + 9, LINK + 17, LINK + 41
 GIAC = bytes.fromhex("338b9e000000")
 
 
+def sync_parity(address):
+    # Direct polynomial division, moving the generator one bit at a time.
+    lap = int.from_bytes(address[:3], "little")
+    barker = 0x13 if lap & 0x800000 else 0x2c
+    word = ((barker << 24 | lap) << 34) ^ 0x83848d96bbcc54fc
+    for bit in range(63, 33, -1):
+        if word & (1 << bit):
+            word ^= 0x585713da9 << (bit-34)
+    return word.to_bytes(5, "little")
+
+
 def compare(elf, app):
     pair = setup(elf, app)
     pair.windows += ((DEVICE, 120),)
     rng = random.Random(0x9E8B33)
+    addresses = (GIAC, bytes(6), b"\xff"*6, bytes.fromhex("ffff7f000000"),
+                 bytes.fromhex("000080000000"), GIAC[:3] + b"\xff"*3)
     for i in range(512):
-        address = (GIAC, bytes(6), b"\xff"*6, rng.randbytes(6))[min(i, 3)]
+        address = addresses[i] if i < len(addresses) else rng.randbytes(6)
         device_class = rng.getrandbits(32)
         initial = rng.randbytes(180)
         for cpu in pair.both:
@@ -29,6 +42,7 @@ def compare(elf, app):
         pair.call("radio_fhs", 0x1E23348, ADDRESS, device_class, i & 255, PACKET)
         packet = pair.factory.load(PACKET, 20)
         parity = pair.factory.load(PARITY, 5)
+        require(parity == sync_parity(address), "Sync-word polynomial remainder")
         if not i:
             require(parity == bytes.fromhex("e23a1a3302"), "General inquiry access code")
         require((int.from_bytes(packet[:5], "little") & 0x3ffffffff) == int.from_bytes(parity, "little"),
