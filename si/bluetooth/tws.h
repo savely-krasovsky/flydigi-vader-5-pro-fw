@@ -53,13 +53,13 @@ int tws_call_build(LmpConnection *link, uint8_t *output, int option);
 void tws_call_sent(LmpConnection *link);
 void tws_call_receive(LmpConnection *link, uint8_t *data, int length);
 int tws_call_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply);
-void tws_call_event(LmpConnection *link, int event);
+void tws_call_event(LmpConnection *link, int event, void *context);
 
 int tws_keys_build(LmpConnection *link, uint8_t *output, int option);
 void tws_keys_sent(LmpConnection *link);
 void tws_keys_receive(LmpConnection *link, uint8_t *data, int length);
 int tws_keys_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply);
-void tws_keys_event(LmpConnection *link, int event);
+void tws_keys_event(LmpConnection *link, int event, void *context);
 
 typedef struct {
     unsigned pending : 1;
@@ -78,6 +78,6 @@ int tws_sbc_build(LmpConnection *link, uint8_t *output, int option);
 void tws_sbc_sent(LmpConnection *link);
 void tws_sbc_receive(LmpConnection *link, uint8_t *data, int length);
 int tws_sbc_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply);
-void tws_sbc_event(LmpConnection *link, int event);
+void tws_sbc_event(LmpConnection *link, int event, void *context);
 
 #endif

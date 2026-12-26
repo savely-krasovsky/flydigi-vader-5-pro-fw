@@ -62,8 +62,9 @@ int tws_keys_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *r
     return reply ? tws_keys_build(link, reply, 0) : 0;
 }
 
-void tws_keys_event(LmpConnection *link, int event)
+void tws_keys_event(LmpConnection *link, int event, void *context)
 {
+    (void)context;
     (void)link;
     if (event == TWS_RESET) {
         controller.tws_key_rx = 0;
