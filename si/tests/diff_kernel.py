@@ -156,7 +156,8 @@ def compare_scheduler(elf, app):
 
 
 def compare_queues(elf, app):
-    from kernel import MAX, SCHEDULER_WINDOWS, seed_scheduler
+    from kernel import (MAX, PENDING_READY, RUNNING, SCHEDULER_WINDOWS, seed_scheduler,
+                        switch)
 
     pair = KernelPair(elf, app, (*SCHEDULER_WINDOWS, (QUEUE - 8, 768)))
     rng = random.Random(0x1AAE)
@@ -208,6 +209,34 @@ def compare_queues(elf, app):
         status = pair.call("semaphore_wait", 0x2442, QUEUE, ticks, result=True)
         require(status == (3 if flags & 255 else 0 if tokens else 11), "Wait status")
         pair.call("semaphore_post", 0x1EF2, QUEUE)
+
+    # An interrupt may wake a higher-priority receiver while a task has
+    # suspended scheduling. The IRQ only sets the caller's preemption flag.
+    for suspended, notify in itertools.product((False, True), repeat=2):
+        for machine in pair.both:
+            idle, receiver = seed_scheduler(machine)
+            machine.write(preempt, "I", 0)
+        pair.call("queue_init", 0x2164, 1, 4, STORAGE, QUEUE, 0, result=True)
+        pair.call("scheduler_suspend", 0x11F0)
+        pair.call("scheduler_wait", 0x1A1C, QUEUE + 36, MAX)
+        pair.call("scheduler_resume", 0x140A, result=True)
+        pair.call("task_delay", 0x1908, 0)
+        for machine in pair.both:
+            switch(machine)
+        require(pair.factory.read(RUNNING, "I") == (idle,), "Receiver did not block")
+        if suspended:
+            pair.call("scheduler_suspend", 0x11F0)
+        pair.call("queue_send_irq", 0x16BC, QUEUE, source, preempt if notify else 0)
+        require(pair.factory.read(preempt, "I") == (int(notify),), "Preemption request")
+        require(list(members(pair.factory, PENDING_READY)) == ([receiver] if suspended else []),
+                "Deferred queue receiver")
+        if suspended:
+            pair.call("scheduler_resume", 0x140A, result=True)
+        else:
+            pair.call("task_delay", 0x1908, 0)
+        for machine in pair.both:
+            switch(machine)
+        require(pair.factory.read(RUNNING, "I") == (receiver,), "Woken receiver")
 
     for lock in (-1, 0, 1, 126, 127):
         for machine in pair.both:

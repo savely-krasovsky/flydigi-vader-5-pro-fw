@@ -31,8 +31,7 @@ SleepState idle_state(void)
 
 void idle_advance(uint32_t ticks)
 {
-    /* The port still evaluates the deadline check with assertions off. */
-    (void)(scheduler_ticks + ticks <= next_deadline);
+    kernel_assert(scheduler_ticks + ticks <= next_deadline);
     scheduler_ticks += ticks;
 }
 

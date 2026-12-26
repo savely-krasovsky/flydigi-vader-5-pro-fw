@@ -1,11 +1,9 @@
 #include "system/scheduler.h"
+#include "system/context.h"
 #include "system/interrupt.h"
 #include "driver/br23.h"
 
-static Task *first(const TaskList *list)
-{
-    return ((TaskNode *)list->end.next)->task;
-}
+#define FIRST_TASK(list) (((TaskNode *)(list)->end.next)->task)
 
 /* Move the round-robin cursor past the sentinel before reading an owner. */
 #define NEXT_TASK(target, list)                                                                    \
@@ -17,22 +15,29 @@ static Task *first(const TaskList *list)
         (target) = ((TaskNode *)queue->cursor)->task;                                              \
     } while (0)
 
-static void make_ready(Task *task)
-{
-    ready_mask |= 1u << task->priority;
-    list_append(&ready_lists[task->priority], &task->state);
-}
+#define MAKE_READY(task)                                                                           \
+    do {                                                                                           \
+        Task *const queued = (task);                                                               \
+        ready_mask |= 1u << queued->priority;                                                      \
+        list_append(&ready_lists[queued->priority], &queued->state);                               \
+    } while (0)
 
-static void update_deadline(void)
+#define READ_CURRENT(task)                                                                         \
+    do {                                                                                           \
+        critical_enter();                                                                          \
+        (task) = running_tasks[0];                                                                 \
+        interrupt_unlock();                                                                        \
+    } while (0)
+
+static KERNEL_RAM(tick) void update_deadline(void)
 {
-    next_deadline = delayed_tasks->count ? first(delayed_tasks)->state.link.key : UINT32_MAX;
+    next_deadline = delayed_tasks->count ? FIRST_TASK(delayed_tasks)->state.link.key : UINT32_MAX;
 }
 
 Task *task_current(void)
 {
-    critical_enter();
-    Task *task = running_tasks[0];
-    interrupt_unlock();
+    Task *task;
+    READ_CURRENT(task);
     return task;
 }
 
@@ -68,13 +73,15 @@ void scheduler_suspend(void)
 bool scheduler_resume(void)
 {
     bool yielded = false;
-    if (!--suspend_depth && task_count) {
+    kernel_assert(suspend_depth != 0);
+    suspend_depth--;
+    if (!suspend_depth && task_count) {
         Task *task = NULL;
         while (pending_ready.count) {
-            task = first(&pending_ready);
+            task = FIRST_TASK(&pending_ready);
             list_remove(&task->event);
             list_remove(&task->state);
-            make_ready(task);
+            MAKE_READY(task);
             if (task->priority >= running_tasks[0]->priority)
                 yield_pending = 1;
         }
@@ -98,14 +105,15 @@ bool scheduler_resume(void)
     return yielded;
 }
 
-bool scheduler_tick(void)
+KERNEL_RAM(tick) unsigned scheduler_tick(void)
 {
-    bool reschedule = false;
+    unsigned reschedule = 0;
     if (suspend_depth) {
         deferred_ticks++;
     } else {
         uint32_t now = ++scheduler_ticks;
         if (!now) {
+            kernel_assert(delayed_tasks->count == 0);
             TaskList *expired = delayed_tasks;
             delayed_tasks = overflow_tasks;
             overflow_tasks = expired;
@@ -114,24 +122,34 @@ bool scheduler_tick(void)
         }
         if (now >= next_deadline) {
             critical_enter();
-            while (delayed_tasks->count) {
-                Task *task = first(delayed_tasks);
-                if (task->state.link.key > now)
+            for (;;) {
+                if (!delayed_tasks->count) {
+                    next_deadline = UINT32_MAX;
                     break;
+                }
+                Task *task = FIRST_TASK(delayed_tasks);
+                uint32_t deadline = task->state.link.key;
+                if (now < deadline) {
+                    next_deadline = deadline;
+                    break;
+                }
                 list_remove(&task->state);
                 if (task->event.list)
                     list_remove(&task->event);
-                make_ready(task);
+                MAKE_READY(task);
                 if (task->priority >= running_tasks[0]->priority)
-                    reschedule = true;
+                    reschedule = 1;
             }
-            update_deadline();
             interrupt_unlock();
         }
-        if (ready_lists[task_current()->priority].count > 1)
-            reschedule = true;
+        Task *current;
+        READ_CURRENT(current);
+        if (ready_lists[current->priority].count > 1)
+            reschedule = 1;
     }
-    return reschedule || yield_pending;
+    if (yield_pending)
+        reschedule = 1;
+    return reschedule;
 }
 
 static void delay_current(uint32_t duration, bool allow_forever)
@@ -175,47 +193,56 @@ void scheduler_wait(TaskList *events, uint32_t duration)
     delay_current(duration, true);
 }
 
-bool scheduler_wake(TaskList *events)
+KERNEL_RAM(queue_irq) bool scheduler_wake(TaskList *events)
 {
     critical_enter();
-    Task *task = first(events);
+    Task *task = FIRST_TASK(events);
     list_remove(&task->event);
     if (suspend_depth) {
         list_append(&pending_ready, &task->event);
     } else {
         list_remove(&task->state);
-        make_ready(task);
+        MAKE_READY(task);
     }
     interrupt_unlock();
 
-    bool preempt = task->priority > task_current()->priority;
-    if (preempt)
+    unsigned priority = task->priority;
+    Task *current;
+    READ_CURRENT(current);
+    bool preempt = false;
+    if (priority > current->priority) {
+        preempt = true;
         yield_pending = 1;
+    }
     update_deadline();
     return preempt;
 }
 
-void timeout_start(Timeout *timer)
+KERNEL_RAM(timeout) void timeout_start(Timeout *timer)
 {
     timer->wraps = tick_wraps;
     timer->start = scheduler_ticks;
 }
 
-bool timeout_expired(Timeout *timer, uint32_t *remaining)
+KERNEL_RAM(timeout) bool timeout_expired(Timeout *timer, uint32_t *remaining)
 {
     critical_enter();
     uint32_t now = scheduler_ticks;
     bool expired = false;
-    if (task_current()->delay_aborted) {
-        task_current()->delay_aborted = 0;
+    Task *current;
+    READ_CURRENT(current);
+    if (current->delay_aborted) {
+        READ_CURRENT(current);
+        current->delay_aborted = 0;
         expired = true;
     } else if (*remaining != UINT32_MAX) {
-        uint32_t elapsed = now - timer->start;
-        if ((tick_wraps != timer->wraps && now >= timer->start) || elapsed >= *remaining) {
+        if (tick_wraps != timer->wraps && now >= timer->start) {
             expired = true;
-        } else {
-            *remaining -= elapsed;
+        } else if (now - timer->start < *remaining) {
+            *remaining -= now - timer->start;
             timeout_start(timer);
+        } else {
+            expired = true;
         }
     }
     interrupt_unlock();
@@ -246,9 +273,13 @@ static Task *find_in_list(TaskList *list, const char *name)
 Task *task_find(const char *name)
 {
     scheduler_suspend();
-    Task *task = NULL;
-    for (unsigned i = PRIORITIES; i && !task; i--)
-        task = find_in_list(&ready_lists[i - 1], name);
+    Task *task;
+    unsigned i = PRIORITIES;
+    do {
+        task = find_in_list(&ready_lists[--i], name);
+        if (task)
+            break;
+    } while (i);
     if (!task)
         task = find_in_list(delayed_tasks, name);
     if (!task)
@@ -278,7 +309,7 @@ void scheduler_inherit(Task *owner)
         if (owner->state.list == &ready_lists[owner->priority]) {
             remove_ready(owner);
             owner->priority = priority;
-            make_ready(owner);
+            MAKE_READY(owner);
         } else {
             owner->priority = priority;
         }
@@ -294,7 +325,7 @@ bool scheduler_release(Task *owner)
     remove_ready(owner);
     owner->priority = owner->base_priority;
     owner->event.link.key = PRIORITIES - owner->priority;
-    make_ready(owner);
+    MAKE_READY(owner);
     interrupt_unlock();
     return true;
 }
@@ -324,7 +355,7 @@ void scheduler_add(Task *task)
         running_tasks[0] = task;
     }
     task->sequence = ++task_sequence;
-    make_ready(task);
+    MAKE_READY(task);
     interrupt_unlock();
 
     if (scheduler_running && task_current()->priority < task->priority)
