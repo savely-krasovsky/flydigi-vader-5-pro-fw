@@ -55,3 +55,20 @@ class TimerTests(unittest.TestCase):
         self.assertEqual(si.events, [3, 2])
         si.call("timer_cancel", timer)
         self.assertEqual(si.process(), 0)
+
+    def test_timer1(self):
+        from context import Contexts
+        from timers import COUNTERS, LINE, PRESCALER, TIMER1, start_timer_clock
+
+        si = Contexts(elf=ELF)
+        start_timer_clock(si, 24000000)
+        self.assertEqual(si.read(PRESCALER, "2I"), (1, 12000))
+        self.assertEqual(si.regs[TIMER1], 0x19)
+        self.assertEqual(si.regs[TIMER1 + 8], 12000)
+        si.call("timer_high_once", 34, HANDLER, 25)
+        si.write(COUNTERS, "I", 77)
+        for _ in range(500):
+            si.interrupt(LINE)
+        self.assertEqual(si.read(COUNTERS, "3I"), (0, 100, 0))
+        self.assertEqual(si.read(HIGH_TICKS, "I"), (510,))
+        self.assertEqual(si.events, [34])

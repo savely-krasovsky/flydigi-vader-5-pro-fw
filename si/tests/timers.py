@@ -8,8 +8,8 @@ HIGH_TICKS, HIGH, NORMAL, USER = 0x296C, 0x2970, 0x2978, 0x2980
 POOL = 0x6E18
 SEQUENCE = 0x7310 + 172
 HANDLER = 0x1DF0102
-WINDOWS = ((HIGH_TICKS, 28), (POOL, 64), (SEQUENCE, 2), (0x4FB8, 12), (0x117A8, 8),
-           (0x2F000, 0xF80))
+TIMER_RAM = ((HIGH_TICKS, 28), (POOL, 64), (SEQUENCE, 2), (0x4FB8, 12), (0x117A8, 8))
+WINDOWS = (*TIMER_RAM, (0x2F000, 0xF80))
 
 
 def timers(device, head):
@@ -68,3 +68,28 @@ class TaskTimers(Stacks):
         finally:
             for stop in stops:
                 c.del_breakpoint(stop)
+
+
+TIMER1 = 0x1E0500
+PRESCALER = 0x7310 + 972
+COUNTERS = 0x7310 + 388
+LINE = 5
+
+
+def start_timer_clock(device, rate):
+    from context import RATE
+    from kernel import RUNNING
+    from machine import VECTORS
+
+    device.regs.update(dict.fromkeys(range(TIMER1, TIMER1 + 12, 4), 0))
+    device.start_stacks()
+    device.call(device.symbols.get("mailbox_init", 0x279C))
+    device.write(RATE + 8, "I", rate)
+    device.call(device.symbols.get("timer_clock_start", 0x1E2A85A), budget=30000)
+    task, = device.read(RUNNING, "I")
+    frame, = device.read(task, "I")
+    require(device.read(frame, "I") == (device.symbols.get("timer_task", 0x1E2A9D4),),
+            "Wrong task entry point")
+    require(device.read(VECTORS + LINE * 4, "I") == (device.symbols.get("timer_clock_irq", 0x1E0CAAC),),
+            "Wrong Timer 1 vector")
+    device.hook(HANDLER, lambda arg, *_: device.events.append(arg))

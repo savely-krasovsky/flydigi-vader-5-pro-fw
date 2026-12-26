@@ -106,3 +106,31 @@ def compare_tasks(elf, app):
         device.write(NAME, "16s", b"app_core")
     require(drain() == [99, 99], "Second delivery after a missing queue")
     return pair.results()
+
+
+def compare_clock(elf, app):
+    from collections import Counter
+    from context import Contexts
+    from timers import COUNTERS, LINE, PRESCALER, READY, TIMER_RAM, start_timer_clock
+
+    counts = Counter()
+    covered = set()
+    for rate in (32000, 128000, 129000, 24000000, 48000000, 96000000, 192000000):
+        windows = (*TIMER_RAM, (READY, 80), (COUNTERS, 12), (PRESCALER, 8))
+        pair = MemoryPair(elf, app, windows, Contexts)
+        for device in pair.both:
+            start_timer_clock(device, rate)
+            device.write(COUNTERS, "3I", 21, 0xFFFFFFFE, 480)
+        pair.check("Timer 1 start")
+        pair.call("timer_high_add", 0x1E2A6D8, 7, HANDLER, 12, 0, result=True)
+        pair.call("timer_high_once", 0x1E2ABE8, 8, HANDLER, 43, result=True)
+        for _ in range(50):
+            for device in pair.both:
+                device.events.clear()
+                device.interrupt(LINE)
+            require(pair.factory.events == pair.rebuilt.events, "Expired handlers")
+            pair.check("Timer 1 IRQ")
+        cases, visited = pair.results()
+        counts.update(cases)
+        covered.update(visited)
+    return counts, covered
