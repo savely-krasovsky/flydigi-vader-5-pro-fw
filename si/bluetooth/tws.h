@@ -3,7 +3,19 @@
 
 #include "bluetooth/lmp.h"
 
-enum { TWS_RESET = 22 };
+enum { TWS_RESET = 22, TWS_MEDIA_CHANNEL = 12 };
+
+void tws_list_join(ListHead *next, ListHead *previous);
+void tws_list_append(ListHead *entry, ListHead *head);
+TransmitPacket *tws_tx_alloc(unsigned size);
+unsigned tws_tx_space(void);
+void tws_request(unsigned task);
+
+int tws_media_build(LmpConnection *link, uint8_t *output, int option);
+void tws_media_sent(LmpConnection *link);
+int tws_media_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply);
+void tws_media_receive(LmpConnection *link, uint8_t *data, int length);
+void tws_media_event(LmpConnection *link, int event, void *context);
 
 typedef struct {
     uint8_t edr, afh, rx_enabled, tx_enabled;

@@ -268,8 +268,14 @@ typedef struct {
     uint8_t hid_mailbox[2][USB_PACKET_SIZE];
     uint16_t adc_samples[ADC_CHANNELS][ADC_SAMPLES];
     MappingState mapping;
-    uint8_t before_tws_balance[10], tws_power_balance, before_rc_samples[133];
-    uint32_t rc_last;
+    uint8_t before_tws_balance[10], tws_power_balance, before_tws_requests[14];
+    uint8_t tws_requests, before_rc_samples[118];
+    /* Without an averaging window the RC interrupt writes the word
+     * immediately preceding the sample array, also used by TWS. */
+    union {
+        uint32_t rc_last;
+        BufferPool *tws_tx;
+    };
     uint32_t rc_samples[20];
     uint8_t before_factory_calibration[80];
     SwitchFactory switch_factory;
@@ -313,7 +319,8 @@ typedef enum {
 
 _Static_assert(offsetof(Controller, tws_power_samples) == 81 &&
                    offsetof(Controller, tws_power_balance) == 3146 &&
-                   offsetof(Controller, tws_key_rx) == 82 &&
+                   offsetof(Controller, tws_requests) == 3161 &&
+                   offsetof(Controller, tws_tx) == 3280 && offsetof(Controller, tws_key_rx) == 82 &&
                    offsetof(Controller, tws_key_length) == 174 &&
                    offsetof(Controller, tws_keys) == 1216 &&
                    offsetof(Controller, tws_link_pending) == 564 &&

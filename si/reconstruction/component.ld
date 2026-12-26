@@ -15,6 +15,7 @@ SECTIONS
     .data.nor_clock 0x2938 : { *(.data.nor_clock) }
     .data.active_apps 0x293c : { *(.data.active_apps) }
     .data.mounts 0x2944 : { *(.data.mounts) }
+    .data.tws_media_queue 0x294c : { *(.data.tws_media_queue) }
     .data.idle_timer 0x2954 : { *(.data.idle_timer) }
     .data.startup_slot 0x2960 : { *(.data.startup_slot) }
     .data.activity_timer 0x2961 : { *(.data.activity_timer) }

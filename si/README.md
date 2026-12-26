@@ -882,6 +882,14 @@ The [synchronous call channel](bluetooth/tws_call.c) rejects repeats in an
 eight-sequence window. The board links no callbacks into its registry.
 The tests exercise history and reset only, without scheduling a callback.
 
+The [local media queue](bluetooth/tws_media.c) allows three outstanding
+frames. An acknowledgement covers every queued frame. In this build the
+transmit path passes a null radio link. The resulting release of a fresh
+packet writes through two zero list links into the first eight bytes of
+RAM. The completion handler also posts to a missing `tws` task. Tests
+check both effects in isolated emulator memory. The board does not set
+up the TWS transmit pool in the controller startup test.
+
 ### Classic packet ownership
 
 BR/EDR uses [separate pools](bluetooth/bulk.c) for transmission (3 KiB)
