@@ -112,6 +112,13 @@ def plan(probe, output, slots, flash, data):
         if pool:
             rom.append(Input("*(.rodata .rodata.* .uECC_const)", pool["sh_size"], pool["sh_addralign"]))
         used = [(s["sh_addr"], s["sh_size"]) for s in elf.iter_sections() if s["sh_flags"] & 2]
+        # Without the SDK, some controller calls resolve to absolute
+        # service addresses. Keep the emulator's entry points outside
+        # every relocated body, including the middle of a long instruction.
+        imports = {s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()
+                   if s["st_shndx"] == "SHN_ABS" and flash <= s["st_value"] < data
+                   and s.name != "__flash_start"}
+        used.extend((address, 2) for address in imports)
     for low, high, inputs in ((0x40, first_data, ram), (flash, data, rom)):
         free = list(gaps(((a, n) for a, n in used if low <= a < high), low, high))
         for address, item in sorted(place(free, inputs)):
