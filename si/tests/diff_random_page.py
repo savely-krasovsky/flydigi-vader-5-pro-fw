@@ -3,19 +3,19 @@
 from collections import Counter
 
 from diff_classic_clock import CLOCK
-from diff_discovery import ALARM, CURRENT, DATA, INFO, PEER, command, event, setup
-from diff_exchange import ALLOCATED
+from diff_discovery import ALARM, CURRENT, DATA, INFO, PATTERN, PEER, command, event, setup
+from diff_exchange import ALLOCATED, BASE, EXCHANGE
 from diff_radio_link import open_link
 from machine import require
 
-SEARCH = 0x4F6C
+SEARCH, SEARCH_OPS = 0x4F6C, 0x1E21798
 
 
 def compare(elf, app):
     counts, coverage = Counter(), set()
     for now, timeout in ((0, 0), (23, 1), (0x7fffff0, 1200), (400, 0xffffffff)):
         pair = setup(elf, app)
-        pair.windows += ((0x1E21798, 8), (DATA, 24))
+        pair.windows += ((SEARCH_OPS, 8), (DATA, 24))
         for cpu in pair.both:
             cpu.regs[CLOCK] = now
             cpu.store(INFO+115, PEER[::-1])
@@ -33,6 +33,7 @@ def compare(elf, app):
         require(pair.factory.regs[ALARM] == now+64, "Search alarm")
         pair.call("radio_random_page", 0x1E21C3E, DATA, 4)
         require(pair.factory.read(ALLOCATED, "B") == (1,), "Duplicate request")
+        change_gain_owner(pair, item)
         for _ in range(6):
             pair.call("search_pause", 0x1E2644A, item+60, result=True)
             pair.call("search_start", 0x1E2636C, item+60, result=True)
@@ -45,8 +46,77 @@ def compare(elf, app):
         counts += pair.counts
         coverage.update(pair.factory.coverage())
     pair = setup(elf, app)
+    pair.windows += ((SEARCH_OPS, 8),)
+    change_search_owner(pair, BASE)
+    change_search_owner(pair, CLOCK)
     for index in range(2):
         open_link(pair, index, index)
     pair.call("radio_random_page", 0x1E21C3E, DATA, 100)
     require(pair.factory.read(SEARCH, "I") == (0,), "Two links exclude search")
     return counts+pair.counts, coverage | pair.factory.coverage()
+
+
+def change_gain_owner(pair, item):
+    # Gain belongs to the request which set the search channel. The
+    # current owner receives the active indication after frame selection.
+    pair.call("search_pause", 0x1E2644A, item+60, result=True)
+    replacement = pair.call("bt_malloc", 0x1E1C952, 120, result=True)
+    gain, = pair.factory.read(item, "B")
+    for cpu in pair.both:
+        cpu.store(replacement, cpu.load(item, 120))
+
+        def switch(address, width, write, value, cpu=cpu):
+            if address == PATTERN and not write:
+                cpu.write(SEARCH, "I", replacement)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    pair.call("search_start", 0x1E2636C, item+60, result=True)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        cpu.write(SEARCH, "I", item)
+    require(pair.factory.read(item, "B") == ((gain+1) % 6,), "Original search gain advanced")
+    require(pair.factory.read(replacement, "B") == (gain,), "New search gain unchanged")
+    require(pair.factory.read(replacement+2, "B") == (2,), "New search active")
+    pair.call("bt_free", 0x1E1E05C, replacement)
+
+
+def change_search_owner(pair, register):
+    # Reassign during DMA setup or during the subsequent clock read.
+    replacement = pair.call("bt_malloc", 0x1E1C952, 120, result=True)
+    previous = []
+    for cpu in pair.both:
+        cpu.reads.clear()
+        cpu.regs[CLOCK] = 512
+
+        def switch(address, width, write, value, cpu=cpu):
+            if address == register and not write:
+                item, = cpu.read(SEARCH, "I")
+                if item and item != replacement:
+                    previous.append(item)
+                    if register == CLOCK:
+                        # The new owner already has a pending search activity.
+                        cpu.store(replacement, cpu.load(item, 120))
+                        cpu.write(replacement+60, "6B3H4I", 1, 0, 0, 1, 1, 0, 512, 100, 0,
+                                  0, 0, 0, SEARCH_OPS)
+                    cpu.write(SEARCH, "I", replacement)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    pair.call("radio_random_page", 0x1E21C3E, DATA, 100)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        cpu.reads[CLOCK] = list(range(1000, 1012))
+    require(len(previous) == 2 and previous[0] == previous[1], "Initial search owners agree")
+    if register == BASE:
+        frame, = pair.factory.read(replacement+116, "I")
+        old = previous[0]+17-EXCHANGE
+        require(pair.factory.read(frame+80, "HH") == (old, old), "Search LMP buffer")
+        require(pair.factory.read(frame+28, "HH") == (old, replacement+17-EXCHANGE),
+                "Search RX buffer change")
+    else:
+        require(pair.factory.read(previous[0]+56, "I") == (672,), "Pending search timeout")
+        require(pair.factory.read(replacement+56, "I") == (0,), "New search has no timeout")
+    require(pair.factory.read(CURRENT, "I") == (replacement+60,), "Replacement now owns radio")
+    pair.call("radio_stop_random_page", 0x1E23F06, budget=50000)
+    pair.call("bt_free", 0x1E1E05C, previous[0])

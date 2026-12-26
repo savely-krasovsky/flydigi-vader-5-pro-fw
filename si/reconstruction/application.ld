@@ -79,7 +79,7 @@ SECTIONS
         *.lto.o(.text.link_task_code .text.activity_*)
         *.lto.o(.text.detach_activity)
         *.lto.o(.text.radio_* .text.classic_* .text.slot_* .text.lmp_* .text.ssp_*)
-        *.lto.o(.text.discovery_* .text.listen_for_* .text.pause_* .text.send_page)
+        *.lto.o(.text.discovery_* .text.search_* .text.listen_for_* .text.pause_* .text.send_page)
         *.lto.o(.text.transmit_* .text.receive_* .text.queue_received)
         *(.crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
     }
