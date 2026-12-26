@@ -42,7 +42,7 @@ def compare(elf, app):
         counts[name] += 1
 
     for bank, phase, mode in itertools.product((*range(BANKS + 1), 255, 256, 257, 0xFFFFFFFF),
-                                               (0, 1, 2), (0, 1, 2)):
+                                               (0, 1, 2), (0, 1, 2, 0x101, 0xFFFFFFFF)):
         for current in (bank & 255, 0, 17):
             run(SELECT, "animation_select", (bank, mode), current, phase)
         run(LOOP, "animation_loop", (bank,), 0, phase, same=True)
