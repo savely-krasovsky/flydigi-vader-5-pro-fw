@@ -24,13 +24,16 @@ class KernelPair:
         self.check(name)
         return left
 
+    def snapshot(self, cpu, start, size):
+        return cpu.load(start, size)
+
     def check(self, name):
         a = self.factory.cpu
         b = self.rebuilt.cpu
         require(a.get_reg("icfg") == b.get_reg("icfg"), f"{name}: interrupt mask")
         require(a.get_reg("swi_pending") == b.get_reg("swi_pending"), f"{name}: SWI")
         for start, size in self.windows:
-            before, after = self.factory.load(start, size), self.rebuilt.load(start, size)
+            before, after = (self.snapshot(cpu, start, size) for cpu in self.both)
             if before != after:
                 offset = next(i for i in range(size) if before[i] != after[i])
                 raise AssertionError(f"{name} RAM at {start+offset:#x}: "

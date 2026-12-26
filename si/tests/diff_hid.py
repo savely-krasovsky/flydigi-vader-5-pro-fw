@@ -6,7 +6,7 @@ from struct import pack_into
 
 from board import CONTROLLER, HCI_SEND
 from diff_endpoint import BUFFER, RX, STATE, Endpoint
-from diff_usb import UsbPair
+from diff_usb import UsbCallbacks, UsbPair
 from machine import require
 
 DMA = 0x11B08
@@ -162,4 +162,39 @@ def compare_reports(elf, app):
                 **{("out", n): 504 for n in (1, 0x10, 0x80, 0x82)},
             }
             require(report_widths(data) == expected, "HID report sizes")
+    return pair.results()
+
+
+def compare_features(elf, app):
+    from usb import DEVICE, WORK
+
+    request = WORK + 536
+    pair = UsbCallbacks(elf, app, ((CONTROLLER, 6712), (STATE, 1024)), Endpoint)
+    for cpu in pair.both:
+        cpu.write(STATE, "I", BUFFER)
+        cpu.write(DEVICE+4, "I", WORK)
+    for workspace in (0, WORK):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+412, "I", workspace)
+        pair.call("hid_expect_report", 0x1E004D8, DEVICE)
+    rng = Random(0x1E00A12)
+    for present, count in product((0, STATE), (0, 1, 23, 63, 64)):
+        data = rng.randbytes(64)
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+384, "I", present)
+            cpu.store(BUFFER, data)
+        pair.call("usb_control_read", 0x1E009FA, WORK, count)
+
+    for value, length, first, mode, level in product(
+            (0, 0x201, 0x313, 0x3f4, 0x3f5), (23, 64), (0, 1), (1, 11), (0, 63, 64, 255)):
+        packet = bytes([first, mode, 0x55 if first else 0, 0xaa, level]) + rng.randbytes(59)
+        for cpu in pair.both:
+            cpu.store(BUFFER, packet)
+            cpu.write(CONTROLLER+324, "B", 1)
+            cpu.write(CONTROLLER+328, "I", first * 0xffffffff)
+            cpu.write(request, "BBHHH", 0x21, 9, value, 0, length)
+        pair.call("hid_set_report", 0x1E00A12, DEVICE, request, result=True)
+        if value == 0x313:
+            require(pair.factory.load(CONTROLLER+626, 6) == packet[1:7][::-1], "USB peer address")
+            require(pair.factory.load(CONTROLLER+772, 16) == packet[7:23], "USB pairing record")
     return pair.results()

@@ -136,7 +136,7 @@ def run(elf, application, *, sdk=False):
                     diff_wakeup.compare, diff_usb.compare, diff_usb.compare_control,
                     diff_endpoint.compare,
                     diff_endpoint.compare_xinput, diff_hid.compare,
-                    diff_hid.compare_reports, diff_power_cycle.compare,
+                    diff_hid.compare_reports, diff_hid.compare_features, diff_power_cycle.compare,
                     diff_power_cycle.compare_off, diff_power_cycle.compare_shutdown,
                     diff_power_cycle.compare_power_down, diff_board_io.compare,
                     diff_input.compare_gamepad, diff_records.compare, diff_profiles.compare, diff_stick.compare,
