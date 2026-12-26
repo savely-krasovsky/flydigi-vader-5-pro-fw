@@ -3,6 +3,7 @@
 
 #include "base/wire.h"
 #include "bluetooth/activity.h"
+#include "bluetooth/att.h"
 #include "bluetooth/channels.h"
 #include "bluetooth/smp.h"
 #include "bluetooth/services.h"
@@ -67,7 +68,7 @@ typedef struct {
     uint8_t vd13_level;
     uint8_t rc_warmup;
     volatile uint8_t vm_busy;
-    uint8_t before_handle[6], advertising_step;
+    uint8_t before_handle[5], le_peer_slot, advertising_step;
     uint8_t connection_handle;
     uint8_t signal_id, control_state, interrupt_state;
     uint8_t mode;
@@ -100,7 +101,8 @@ typedef struct {
     uint16_t le_handle;
     SdpTransfer sdp;
     uint16_t att_channel;
-    uint8_t before_classic_channel[10];
+    uint8_t before_le_request[4];
+    LeRequest le_request;
     uint16_t classic_channel;
     uint16_t retry_ticks;
     uint16_t spi_address;
@@ -493,7 +495,9 @@ _Static_assert(offsetof(Controller, connect_enabled) == 62 &&
                    offsetof(Controller, incoming_link) == 101 &&
                    offsetof(Controller, host_pending) == 460,
                "host setup");
-_Static_assert(offsetof(Controller, advertising_step) == 87 &&
+_Static_assert(offsetof(Controller, le_peer_slot) == 86 &&
+                   offsetof(Controller, advertising_step) == 87 &&
+                   offsetof(Controller, le_request) == 210 &&
                    offsetof(Controller, le_handle) == 194 &&
                    offsetof(Controller, wireless_ready) == 488 &&
                    offsetof(Controller, wired_requested) == 496,

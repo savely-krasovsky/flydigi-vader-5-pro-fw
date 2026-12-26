@@ -5,11 +5,6 @@
 #include <string.h>
 
 typedef struct {
-    uint8_t signature, last;
-    LePeer peers[LE_PEERS];
-} PeerHistory;
-
-typedef struct {
     uint8_t signature, mode, option, alternate;
 } Profile;
 
@@ -19,7 +14,6 @@ typedef struct {
     uint8_t tail[4];
 } StickRecord;
 
-_Static_assert(sizeof(PeerHistory) == 382 && offsetof(PeerHistory, peers) == 2, "LE peer history");
 _Static_assert(sizeof(Profile) == 4 && sizeof(ClassicPeer[PROFILE_COUNT]) == 88,
                "profile selection");
 _Static_assert(sizeof(StickRecord) == 54 && offsetof(StickRecord, center) == 26,

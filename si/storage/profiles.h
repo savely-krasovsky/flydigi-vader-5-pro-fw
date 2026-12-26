@@ -15,6 +15,13 @@ typedef struct {
 } LePeer;
 
 typedef struct {
+    uint8_t signature, last;
+    LePeer peers[LE_PEERS];
+} PeerHistory;
+
+_Static_assert(sizeof(PeerHistory) == 382 && offsetof(PeerHistory, peers) == 2, "LE peer history");
+
+typedef struct {
     uint8_t signature, flags, pair, connect;
     uint8_t local_key[16], identity_key[16], peer_key[16];
 } FlashplayProfile;
