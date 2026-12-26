@@ -93,9 +93,6 @@ void p33_or(uint16_t address, uint8_t mask);
 void p33_update(uint16_t address, unsigned shift, unsigned width, uint8_t value);
 void p33_reset(void);
 
-uint32_t p33_read_period(uint8_t address);
-uint32_t p33_read_counter(uint8_t select);
 void p33_set_delays(const uint8_t delays[7]);
-void p33_program_timer(uint8_t address, uint32_t wake, uint32_t period);
 
 #endif

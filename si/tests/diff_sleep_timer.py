@@ -4,8 +4,26 @@ import itertools
 import random
 
 from diff_p33 import PowerPair
+from kernel import LOCK_DEPTH
 from machine import require
+from p33 import P33, WRITE
 from sleep import POWER
+
+
+class TimerPort(P33):
+    """Change the wake settings at the end of the address phase."""
+
+    def __init__(self, device):
+        super().__init__(device.p33_access)
+        self.device = device
+        self.control = 0xC0
+
+    def exchange(self):
+        super().exchange()
+        if self.frame == [WRITE, 0x40]:
+            require(self.device.read(LOCK_DEPTH, "I") == (1,), "Unlocked timer burst")
+            self.device.write(POWER + 28, "I", 23)
+            self.device.store(POWER + 348, bytes((1, 3, 5)))
 
 
 def compare(elf, app):
@@ -44,6 +62,19 @@ def compare(elf, app):
         pair.call("sleep_timer_period", 0x1E0DB88, base + 4, result=True)
         pair.call("sleep_timer_elapsed", 0x1E0DFD0, 2 if i % 2 else 4, result=True)
         pair.call("sleep_timer_remaining", 0x1E0DA0C, result=True)
+    # The period is decided before selecting the PMU. Read the actual
+    # wake overhead and stabilization exponents inside that transaction.
+    for device in pair.both:
+        device.p33 = TimerPort(device)
+        device.write(POWER + 328, "I", 32768)
+        device.write(POWER + 28, "I", 5)
+        device.store(POWER + 348, bytes(3))
+    pair.call("sleep_timer_set", 0x1E0DAC2, 0x40, 1000000, result=True)
+    for device in pair.both:
+        burst = bytes(device.p33.regs[address] for address in range(0x40, 0x48))
+        wake = 32768 - 23 - 2 - 8 - 32
+        require(burst == wake.to_bytes(4, "big") + (32768).to_bytes(4, "big"),
+                "Wake and period words")
     return pair.results()
 
 
