@@ -57,12 +57,12 @@ def ranges():
 
 def plan(objects, output):
     inputs = {}
-    wanted = {item.section for item in ranges()}
+    wanted = {item.section: item for item in ranges()}
 
-    def add(name, size, selector):
+    def add(name, size, selector, limit=None):
         if name in inputs:
             raise ValueError(f"Ambiguous input section {name}")
-        inputs[name] = size, selector
+        inputs[name] = size, selector, limit or wanted[name].size
 
     for obj in objects:
         with obj.open("rb") as f:
@@ -70,9 +70,22 @@ def plan(objects, output):
             for section in elf.iter_sections():
                 if section.name in wanted:
                     add(section.name, section["sh_size"], f"*({section.name})")
+            # Default .text gives functions in a complete module short
+            # calls to their neighbours. Keep the linker input intact.
+            symbols = list(elf.get_section_by_name(".symtab").iter_symbols())
+            text = elf.get_section_by_name(".text")
+            if text and text["sh_size"]:
+                functions = sorted((s["st_value"], ".text." + s.name) for s in symbols
+                                   if s["st_info"]["type"] == "STT_FUNC"
+                                   and elf.get_section(s["st_shndx"]).name == ".text")
+                slots = [wanted[name] for _, name in functions]
+                if not slots or any(a.end != b.start for a, b in zip(slots, slots[1:])):
+                    raise ValueError(f"Non-contiguous .text in {obj}")
+                add(slots[0].section, text["sh_size"], f'"{obj}"(.text)',
+                    slots[-1].end - slots[0].start)
             # Clang pools some small constants by size, even with data
             # sections. Only place a pool if one symbol occupies all of it.
-            for symbol in elf.get_section_by_name(".symtab").iter_symbols():
+            for symbol in symbols:
                 name = ".rodata." + symbol.name
                 if name not in wanted or symbol["st_info"]["type"] != "STT_OBJECT":
                     continue
@@ -86,8 +99,8 @@ def plan(objects, output):
     lines = ["INCLUDE reconstruction/imports.ld", "ENTRY(command_receive)", "SECTIONS", "{"]
     for item in ranges():
         if item.section in inputs:
-            size, selector = inputs[item.section]
-            if size <= item.size:
+            size, selector, limit = inputs[item.section]
+            if size <= limit:
                 lines.append(f"  {item.section} {item.start:#x} : {{ {selector} }}")
     lines.extend(["  INCLUDE reconstruction/ram.ld",
                   "  .unplaced 0x1e40000 : { *(.text .text.*) }",
@@ -105,11 +118,30 @@ def check(linked, reference, report, verbose):
     totals = Counter()
     with linked.open("rb") as f:
         elf = ELFFile(f)
+        bodies = {}
+        for symbol in elf.get_section_by_name(".symtab").iter_symbols():
+            if symbol["st_info"]["type"] != "STT_FUNC" or not symbol["st_size"]:
+                continue
+            containing = elf.get_section(symbol["st_shndx"])
+            if not containing.name.startswith(".text."):
+                continue
+            start = symbol["st_value"]
+            pos = start - containing["sh_addr"]
+            end = pos + symbol["st_size"]
+            name = ".text." + symbol.name
+            if pos < 0 or end > containing["sh_size"] or name in bodies:
+                raise ValueError(f"Invalid or ambiguous function {name}")
+            bodies[name] = start, containing.data()[pos:end]
         for item in ranges():
-            section = elf.get_section_by_name(item.section)
-            actual = section.data() if section else b""
+            code = item.section.startswith(".text.")
+            if code:
+                address, actual = bodies.get(item.section, (None, b""))
+            else:
+                section = elf.get_section_by_name(item.section)
+                address = section["sh_addr"] if section else None
+                actual = section.data() if section else b""
             original = app[item.offset:item.offset + item.size]
-            if not section or section["sh_addr"] != item.start:
+            if address != item.start:
                 status = "unplaced"
             elif len(actual) != item.size:
                 status = "size"
@@ -117,7 +149,7 @@ def check(linked, reference, report, verbose):
                 status = "bytes"
             else:
                 status = "exact"
-                totals["code" if section["sh_flags"] & 4 else "data"] += item.size
+                totals["code" if code else "data"] += item.size
             if item.expected == "exact" and status != "exact":
                 failed.append(item.section)
             if verbose:
@@ -126,12 +158,12 @@ def check(linked, reference, report, verbose):
                                 size=item.size, status=status, placed_bytes=len(actual)))
             totals[status] += 1
     report.write_text(json.dumps({"counts": totals, "ranges": results}, indent=2) + "\n")
-    print(f"SI partial link: {totals['exact']} exact sections, {totals['code']} code bytes, "
+    print(f"SI partial link: {totals['exact']} exact ranges, {totals['code']} code bytes, "
           f"{totals['data']} data bytes in a {len(app)}-byte application")
     print(f"Unmatched layout entries: {totals['size']} size, {totals['bytes']} content, "
           f"{totals['unplaced']} unplaced. See {report}")
     if failed:
-        raise SystemExit("Regressed sections: " + ", ".join(failed))
+        raise SystemExit("Regressed ranges: " + ", ".join(failed))
 
 
 if __name__ == "__main__":

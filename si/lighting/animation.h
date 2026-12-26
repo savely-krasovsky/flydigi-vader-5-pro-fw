@@ -18,6 +18,5 @@ _Static_assert(offsetof(Playback, brightness) == 4, "animation scale");
 void animation_load_header(void);
 void animation_select(AnimationBank bank, AnimationMode mode);
 void animation_loop(AnimationBank bank);
-void animation_upload(const uint8_t *data, uint16_t size);
 
 #endif

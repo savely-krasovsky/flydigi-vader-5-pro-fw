@@ -59,5 +59,6 @@ _Static_assert(offsetof(Pattern, frames) == 20, "animation frames");
 
 /* PROFILE is writable. The other banks keep their power-on patterns. */
 extern Pattern patterns[BANK_COUNT];
+void patterns_upload(const uint8_t *data, uint16_t size);
 
 #endif
