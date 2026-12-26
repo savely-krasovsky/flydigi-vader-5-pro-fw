@@ -6,7 +6,7 @@
 
 typedef struct {
     uint32_t tx_power, rx_gain, tx_settings, rx_settings, pll, modem;
-    uint16_t rssi[4];
+    volatile uint16_t rssi[4];
     uint32_t analog;
 } RadioSettings;
 
@@ -45,7 +45,9 @@ typedef struct {
     uint8_t before_supervision[14];
     uint16_t supervision_timeout;
     uint32_t supervision_start;
-    uint8_t link_timing[120]; /* Radio timing and power state still under study. */
+    uint8_t before_rx_buffer[28];
+    uint8_t *rx_buffer[2];
+    uint8_t link_timing[84]; /* Radio timing and power state still under study. */
     uint8_t power, max_slots, page_scan;
     uint8_t address[6];
     uint32_t device_class;
@@ -61,10 +63,11 @@ typedef struct {
 
 _Static_assert(sizeof(RadioLink) == 280 && offsetof(RadioLink, supervision_timeout) == 58 &&
                    offsetof(RadioLink, supervision_start) == 60 &&
-                   offsetof(RadioLink, power) == 184 && offsetof(RadioLink, mode_flags) == 43 &&
-                   offsetof(RadioLink, address) == 187 && offsetof(RadioLink, frame) == 228 &&
-                   offsetof(RadioLink, control) == 240 && offsetof(RadioLink, user) == 248 &&
-                   offsetof(RadioLink, tx) == 264 && offsetof(RadioLink, test) == 276,
+                   offsetof(RadioLink, rx_buffer) == 92 && offsetof(RadioLink, power) == 184 &&
+                   offsetof(RadioLink, mode_flags) == 43 && offsetof(RadioLink, address) == 187 &&
+                   offsetof(RadioLink, frame) == 228 && offsetof(RadioLink, control) == 240 &&
+                   offsetof(RadioLink, user) == 248 && offsetof(RadioLink, tx) == 264 &&
+                   offsetof(RadioLink, test) == 276,
                "BR/EDR transmit queues");
 
 enum { CLASSIC_TIMERS = 8 };

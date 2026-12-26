@@ -63,4 +63,7 @@ __heap_start = 0x11b8e;
 .bss.page_scan 0x4f5c (NOLOAD) : { *(.bss.page_scan) }
 .bss.inquiry_scan 0x4f64 (NOLOAD) : { *(.bss.inquiry_scan) }
 .bss.baseband 0x11328 (NOLOAD) : { *(.bss.baseband) }
+.bss.classic_exchange 0x8d54 (NOLOAD) : { *(.bss.classic_exchange) }
+.bss.schedule_flags 0x4f58 (NOLOAD) : { *(.bss.schedule_flags) }
+.bss.coexistence_timer 0x11324 (NOLOAD) : { *(.bss.coexistence_timer) }
 .bss.extra_window 0x4eb4 (NOLOAD) : { *(.bss.extra_window) }

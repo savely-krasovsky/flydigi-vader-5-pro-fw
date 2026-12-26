@@ -11,6 +11,7 @@ import diff_buffer
 import diff_bus
 import diff_ccm
 import diff_classic_clock
+import diff_exchange
 import diff_charge
 import diff_context
 import diff_device
@@ -93,6 +94,7 @@ def run(elf, application, *, sdk=False):
                     diff_workers.compare, diff_hci.compare_transport, diff_bluetooth.compare_bytes,
                     diff_baseband.compare_acl, diff_classic_clock.compare,
                     diff_classic_clock.compare_irq, diff_classic_clock.compare_supervision,
+                    diff_exchange.compare, diff_exchange.compare_receive, diff_exchange.compare_coexistence,
                     diff_le.compare_radio, diff_le.compare_queue,
                     diff_le.compare_tx, diff_le.compare_tx_dma, diff_le.compare_link,
                     diff_le.compare_receive, diff_ccm.compare, diff_ccm.compare_block, diff_hci.compare_controller,

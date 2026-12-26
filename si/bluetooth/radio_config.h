@@ -42,5 +42,7 @@ uint8_t radio_calibrated(void);
 void radio_restore_offset(void);
 void radio_adjust_offset(int delta);
 void radio_save_offset(void);
+unsigned radio_read_trim(void);
+unsigned radio_next_slot(void);
 
 #endif

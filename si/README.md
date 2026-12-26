@@ -49,6 +49,13 @@ make -C si diff
 make -C si match V=1
 ```
 
+The [BR23 HID project](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/apps/hid/board/br23/Makefile)
+uses `-Oz -g`. On the pinned compiler, debug information also affects code
+generation. For example, the four [slot mask routines](bluetooth/slot_mask.c)
+use a loop test before the first iteration. All 168 bytes match with the
+SDK settings. Dropping `-g` moves the initial tests and shortens the routines.
+DWARF stays in the ELF for analysis. It contributes no bytes to the match.
+
 Both percentages use the full 217,948-byte application as the denominator.
 `match` reports completely identical ranges, with separate code and data
 totals in `si/out/matches.json`. `diff` reports distinct factory instruction
@@ -392,6 +399,20 @@ into the [control queue](bluetooth/baseband.c), including the 20-tick delay
 on detach. Exchange-memory tests compare both TX descriptors, the control
 and user queues, and cleanup of shared packets in test mode. Some fields
 of the radio scheduler and link state are still unidentified.
+
+Classic [exchange memory](bluetooth/exchange.h) starts at `0x8d54`. Sixteen
+schedule words select one of three 180-byte frames. Each active link owns
+two 1 KiB receive banks. Frame pointers in the schedule and DMA descriptors
+are offsets from the programmed exchange base. The [exchange tests](tests/diff_exchange.py)
+check frame ownership through release, frequency order, gain limits, and
+the slot mask the controller restores after an LE reservation.
+
+The [Classic clock interrupt](bluetooth/classic_clock.c) checks link
+supervision before dispatching the eight hardware timers. The radio raises
+transmit power after 1,000 clock ticks without a packet. Sniff mode adds
+6,400 ticks of grace to the timeout. [IRQ 28 tests](tests/diff_classic_clock.py)
+follow delivery to the controller task and check the low bit of the callback
+pointer that marks a timer for release.
 
 The [LE advertiser](bluetooth/le_adv.c) handles HCI commands 0x2006 and
 0x2008 through 0x200a. All five defined modes feed the same [radio
