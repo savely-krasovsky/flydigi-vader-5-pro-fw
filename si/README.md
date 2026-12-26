@@ -88,8 +88,12 @@ the end marker, links in both directions and the fifth queue argument on
 the target stack. The scheduler has eight ready lists, two delay lists
 for tick rollover and a separate pending list. Its tests compare the
 selected task, wait and timeout state, preemption flag and software
-interrupt request. The harness currently acknowledges SWI 0 at the task
-switch boundary. The LED startup delay is still modelled separately.
+interrupt request. Scheduler unit tests can acknowledge SWI 0 at the switch
+boundary. The [context tests](tests/diff_context.py) deliver the tick and
+SWI 0 interrupts through the actual vectors, then run until the CPU returns
+to a task. They cover time slicing, a blocking wait with both timeout and
+post, and priority inheritance. The LED startup delay is still modelled
+separately.
 
 The [MMU driver](driver/mmu.c) manages 941 physical pages in two RAM
 extents. The comparison covers the startup phase that initializes the
@@ -100,6 +104,9 @@ entry and ordered writes to the BR23 MMU registers.
 Only the top page is initially backed. A switch retains the live frames
 and transfers the unused pages below the outgoing stack pointer. Tests
 compare the initial 19-word frame and switches between unequal stacks.
+[The PI32v2 port](system/switch.S) needs assembly to change the active
+stack, save and restore all registers and issue RTI. The C code owns page
+management, task selection and interrupt acknowledgement.
 Only `diff` and `match` need the reference in this sequence.
 
 `make -C si layout` builds a second, partial link at the recovered addresses.

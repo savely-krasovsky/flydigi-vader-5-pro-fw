@@ -25,6 +25,13 @@ typedef struct {
 
 _Static_assert(sizeof(Mmu) == 12 && offsetof(Mmu, end) == 8, "BR23 MMU");
 
+typedef struct {
+    volatile uint32_t control, count, period;
+} TickTimer;
+
+_Static_assert(sizeof(TickTimer) == 12 && offsetof(TickTimer, period) == 8, "tick timer");
+
+#define TICK_TIMER    ((TickTimer *)0x10f0ec)
 #define SWI_CLEAR     (*(volatile uint32_t *)0x10f1a4)
 #define MMU           ((Mmu *)0x100300)
 #define GPIO_A        ((Gpio *)0x1e5000)
