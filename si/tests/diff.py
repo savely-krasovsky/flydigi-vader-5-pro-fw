@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import diff_access_code
@@ -131,7 +132,21 @@ from machine import Machine, reference
 from trace_slots import byte_ranges, parallel_slots
 
 
-def run(elf, application, *, sdk=False):
+def compare_all(comparisons, elf, app, jobs):
+    if jobs == 1:
+        for compare in comparisons:
+            yield compare(elf, app)
+        return
+
+    # The emulator maintains native state. Give each worker a separate
+    # process and consume results in the same order as a serial run.
+    with ProcessPoolExecutor(max_workers=jobs) as workers:
+        pending = [workers.submit(compare, elf, app) for compare in comparisons]
+        for result in pending:
+            yield result.result()
+
+
+def run(elf, application, *, sdk=False, jobs=1):
     app = reference(application)
     visited = set()
     cases = 0
@@ -260,8 +275,8 @@ def run(elf, application, *, sdk=False):
                         diff_lmp_cipher.compare_sdk, diff_lmp_legacy.compare_key,
                         diff_lmp_legacy.compare_pin, diff_lmp_legacy.compare_failure,
                         diff_lmp_slave.compare_key, diff_lmp_slave.compare_pin)
-    for compare in comparisons:
-        counts, offsets = compare(elf, app)
+    results = compare_all(comparisons, elf, app, jobs)
+    for compare, (counts, offsets) in zip(comparisons, results, strict=True):
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())
         visited.update(offsets)
@@ -283,4 +298,5 @@ if __name__ == "__main__":
     parser.add_argument("elf", type=Path)
     parser.add_argument("application", type=Path)
     parser.add_argument("--sdk", action="store_true")
+    parser.add_argument("-j", "--jobs", type=int, default=1, help="number of emulator processes")
     run(**vars(parser.parse_args()))
