@@ -102,3 +102,36 @@ void gpio_direction(unsigned pin, bool input)
             port->direction &= ~(1u << (pin & 15));
     }
 }
+
+/* Keep the active debug port and the external memory pins connected
+ * while disabling unused input buffers. */
+void gpio_start(void)
+{
+    unsigned route = UINT32_MAX;
+    if (DEBUG_CONTROL & 1)
+        route = (IO_MAP1 >> 21) & 3;
+
+    GPIO_A->digital = PSRAM_CONTROL & 1 ? 0x1dc : 0;
+    GPIO_A->digital_high = 0;
+    /* The debug pair on PB1/PB2 gets an additional high-threshold
+     * write before the two writes common to all routes. */
+    if (route == 2) {
+        GPIO_B->digital = 6;
+        GPIO_B->digital_high = 2;
+    } else {
+        GPIO_B->digital = route == 3 ? 0xc0 : 0;
+    }
+    GPIO_B->digital_high = 2;
+    GPIO_B->digital_high = 2;
+    GPIO_C->digital = 0;
+    GPIO_C->digital_high = 0;
+    GPIO_D->digital = 0x36;
+    GPIO_D->digital_high = 0;
+    if (route != 1) {
+        USB_CONTROL = 0;
+        USB_IO &= ~(1u << 10);
+        USB_IO &= ~(1u << 14);
+        USB_IO &= ~(1u << 9);
+        USB_IO &= ~(1u << 13);
+    }
+}

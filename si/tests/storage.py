@@ -15,6 +15,8 @@ class Storage(Stacks):
     def __init__(self, *, seed=True, **kwargs):
         super().__init__(**kwargs)
         self.regs.update({CRC: 0, CRC + 4: 0})
+        if not self.split_startup:
+            return
         if seed:
             seed_scheduler(self)
         if self.tracing:

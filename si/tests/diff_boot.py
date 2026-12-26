@@ -21,7 +21,8 @@ FLASH_DEVICE, READY = CONTROLLER+900, CONTROLLER+1284
 class BootPort(SpiFlash):
     def __init__(self, **options):
         super().__init__(**options)
-        self.start_stacks()
+        if self.split_startup:
+            self.start_stacks()
         self.regs.update({ROUTE: 0, SECONDARY: 3, PORT_B: 0, SPI: 0xc09, PINS+8: 0})
         self.store(STATE, bytes(36))
         self.seed_cache(VM_DATA >> 12)

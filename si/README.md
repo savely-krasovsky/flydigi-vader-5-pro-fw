@@ -246,6 +246,19 @@ tables before comparing exception entry and the P33 reset request. The
 exception assembly saves both stack pointers, special registers and the
 interrupted register set. The board does not return from this handler.
 
+[Board startup](tests/diff_board_start.py) continues on the task stack with
+a synthetic SDFILE volume and SPI0 device. At the entry to `app_core` the
+test runs the recovered initialization sequence through wake pin setup.
+It checks five debug port configurations, including the extra PB1/PB2
+write, and the system event task blocking on its first message.
+
+The original task reserves 320 bytes up front. C stack frames still differ,
+so the test verifies each saved stack pointer against its reservation.
+It compares every other allocated heap word, the page table outside the
+core stack, and the exact set of physical pages and virtual slots in that
+stack. Pages lent to another task during a context switch can return in
+a different order. Neither stack contents nor saved PCs count as equal.
+
 [Clock tests](tests/diff_clock.py) compare voltage and PLL selection, all
 16 flash modes and both timer clients during system clock changes. They
 check register transactions. The emulated timer supplies the completion
