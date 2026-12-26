@@ -7,8 +7,7 @@
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/transport.h"
-#include "driver/br23.h"
-#include "driver/delay.h"
+#include "driver/random.h"
 #include "sdk/classic.h"
 #include "system/fault.h"
 #include "system/task_timer.h"
@@ -30,21 +29,9 @@ static const char pause_fields[] = "G11";
 static const char start_fields[] = "e1C016";
 static const char response_fields[] = "1C004";
 
-void lmp_random_bytes(uint8_t *output, uint8_t size)
-{
-    while (size) {
-        uint32_t word = RANDOM_NUMBER;
-        uint8_t n = size >= sizeof word ? sizeof word : size;
-        memcpy(output, &word, n);
-        delay(10);
-        output += n;
-        size -= n;
-    }
-}
-
 void lmp_random(uint8_t output[16])
 {
-    lmp_random_bytes(output, 16);
+    random_fill_words(output, 16);
 }
 
 void lmp_cipher_open(LmpConnection *connection)
