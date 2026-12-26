@@ -41,22 +41,6 @@ static unsigned inquiry_pause(RadioActivity *activity)
 
 static const ActivityOps inquiry_ops = {inquiry_resume, inquiry_pause};
 
-void radio_stop_inquiry(void)
-{
-    if (!inquiry)
-        return;
-    discovery_cancel_alarm();
-    activity_remove(&inquiry->activity);
-    radio_idle_enable();
-    if (inquiry->result.eir) {
-        bt_free(inquiry->result.eir);
-        inquiry->result.eir = NULL;
-    }
-    radio_frame_release(inquiry->frame);
-    bt_free(inquiry);
-    inquiry = NULL;
-}
-
 void inquiry_cancel(void)
 {
     radio_stop_inquiry();
