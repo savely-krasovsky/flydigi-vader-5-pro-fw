@@ -21,9 +21,9 @@ typedef struct {
     ListHead queue;
     uint16_t length;
     uint8_t llid, discard, hold, sent, audio, link;
-    uint16_t header_offset, offset;
-    uint32_t clock;
-    uint16_t status, reserved;
+    uint8_t tws_flags, reserved;
+    uint16_t offset;
+    uint32_t clock, tws_sequence;
     uint8_t hci[4];
     uint8_t data[];
 } ReceivePacket;
@@ -32,8 +32,11 @@ _Static_assert(sizeof(TransmitPacket) == 24 && offsetof(TransmitPacket, llid) ==
                    offsetof(TransmitPacket, length) == 8 && offsetof(TransmitPacket, queue) == 12,
                "BR/EDR transmit header");
 _Static_assert(sizeof(ReceivePacket) == 32 && offsetof(ReceivePacket, length) == 8 &&
-                   offsetof(ReceivePacket, link) == 15 && offsetof(ReceivePacket, hci) == 28 &&
-                   offsetof(ReceivePacket, data) == 32,
+                   offsetof(ReceivePacket, link) == 15 &&
+                   offsetof(ReceivePacket, tws_flags) == 16 &&
+                   offsetof(ReceivePacket, offset) == 18 && offsetof(ReceivePacket, clock) == 20 &&
+                   offsetof(ReceivePacket, tws_sequence) == 24 &&
+                   offsetof(ReceivePacket, hci) == 28 && offsetof(ReceivePacket, data) == 32,
                "BR/EDR receive header");
 
 void bulk_start(void);
