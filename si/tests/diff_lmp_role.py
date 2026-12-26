@@ -36,7 +36,10 @@ def compare(elf, app):
     pair.call("lmp_resume_encryption", 0x1E1E0EC, FIRST)
     pair.call("lmp_resume_encryption", 0x1E1E0EC, FIRST)
     require(pop(pair) == b"\xfe\x18" and pop(pair) is None, "Single resume")
-    for now in (0, 1, 2, 0x7ffff04, 0x7ffff05, 0x7ffff06, 0x7ffffff):
+    # At 0x7ffff05, rounding the final odd slot reaches 0x8000000.
+    # The request keeps that value. The timeout always uses native slots.
+    change = None
+    for now in (0, 1, 2, 0x7ffff04, 0x7ffff05, 0x7ffff06, 0x7ffff07, 0x7ffffff):
         for cpu in pair.both:
             cpu.regs[CLOCK] = now
             cpu.write(FIRST+42, "B", 0)
@@ -44,6 +47,12 @@ def compare(elf, app):
         instant = (now + 250) & 0x7ffffff
         instant += instant & 1
         require(pop(pair) == b"\x26" + instant.to_bytes(4, "little"), "Even switch instant")
+        if change is None:
+            change, = pair.factory.read(FIRST+132, "I")
+            pair.windows += ((change, 20),)
+        require(pair.factory.read(FIRST+132, "I") == (change,), "Reuse pending switch")
+        require(pair.factory.read(change+4, "I") == (instant,), "Instant retained for scheduling")
+        require(pair.factory.read(change+11, "BBB") == (1, 0, 255), "One active timer")
         require(pair.factory.regs[SLOTS+4] == now+256, "Switch timeout")
     for cpu in pair.both:
         cpu.write(FIRST+42, "B", 1)
@@ -55,6 +64,9 @@ def compare(elf, app):
     local = pair.factory.load(INFO+115, 6)
     require(pop(pair) == b"\x69" + (1250-11).to_bytes(2, "little") + local, "Slot offset")
     require(pop(pair) == b"\x27" + (352).to_bytes(4, "little"), "Switch on piconet clock")
+    require(pair.factory.read(FIRST+41, "B") == (60,), "Wait for switch acceptance")
+    require(pair.factory.read(change+4, "I") == (352,), "Peer clock shared with scheduler")
+    require(pair.factory.regs[SLOTS+4] == 0x7ffffff+256, "Slave request leaves timeout intact")
     pair.call("lmp_role_close", 0x1E1E10C, FIRST)
     return pair.results()
 
@@ -63,15 +75,25 @@ def compare_timeout(elf, app):
     pair = setup(elf, app)
     pair.call("lmp_role_request", 0x1E1DC38, FIRST)
     change, = pair.factory.read(FIRST+132, "I")
+    pair.windows += ((change, 20),)
+    pending, done, other = 1 << 5, 1 << 13, 1 << 8
     for cpu in pair.both:
-        cpu.write(FIRST+80, "I", 32)
+        cpu.write(FIRST+80, "I", pending | other)
     fire(pair, 256, 1)
     require(pair.factory.read(change+11, "B") == (3,), "Timed out")
+    require(pair.factory.read(change+15, "B") == (1,), "Failure ready for the controller")
+    require(pair.factory.read(FIRST+80, "I") == (other,), "Drop only the pending bit on timeout")
+    require(pair.factory.read(FIRST+43, "B") == (1,), "Allow another switch")
     pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
     require(pair.factory.read(DESCRIPTOR, "4I") == (0x400001, LINKS, 4, 1), "Role event in mailbox")
     for target in (1, 0):
+        for cpu in pair.both:
+            cpu.write(FIRST+80, "I", pending | other)
+            cpu.write(change+15, "B", 0)
         pair.call("lmp_role_result", 0x1E1E8EE, LINKS, 0)
         require(pair.factory.read(FIRST+42, "B") == (target,), "New role")
         require(pair.factory.read(FIRST, "B") == (target,), "New transaction")
         require(pair.factory.read(change+11, "B") == (2,), "Complete")
+        require(pair.factory.read(change+15, "B") == (1,), "Publish completion")
+        require(pair.factory.read(FIRST+80, "I") == (done | other,), "Replace pending with done")
     return pair.results()

@@ -220,6 +220,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.system.lbuf.query)"
         elif item.section == ".text.activate":
             selector = "*.lto.o(.text.link_task_code)"
+        elif item.section == ".text.lmp_role_result":
+            selector = "*.lto.o(.text.classic_lmp_code.result)"
         elif item.section == ".text.lmp_switch_prepare":
             selector = "*.lto.o(.text.classic_lmp_code.switch)"
         elif item.section == ".text.sniff_primary":
