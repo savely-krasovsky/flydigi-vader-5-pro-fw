@@ -3,7 +3,7 @@
 import itertools
 
 from board import CONTROLLER
-from charging import Charging, DETECT, INPUT_POWER, LDO5V, LVCMP, SOURCE
+from charging import Charging, DETECT, FULL_TIMER, INPUT_POWER, INPUT_TIMER, LDO5V, LVCMP, SOURCE
 from diff_memory import MemoryPair
 from machine import require
 from timers import TIMER_RAM
@@ -73,7 +73,49 @@ def compare(elf, app):
         pair.call("charger_full_wake", 0x1E0B26A)
         for _ in range(27):
             pair.poll("full filter")
+    compare_cancellation(pair)
     return pair.results()
+
+
+def compare_cancellation(pair):
+    # The timer service receives a 16-bit ID. The wake ISR can still see
+    # the previous 32-bit handle until cancellation returns.
+    def observe(device):
+        def cancel(timer, *_):
+            device.events.append((timer, device.read(INPUT_TIMER, "2I"),
+                                  device.read(CONTROLLER + 162, "4H")))
+
+        device.hook(device.symbols.get("timer_high_cancel", 0x1E2A716), cancel)
+
+    for device in pair.both:
+        observe(device)
+        device.prepare(3)
+
+    # Preload the last stable state to avoid posting a duplicate event.
+    for voltage, supply, state in ((1, 1, 1), (1, 0, 1), (0, 0, 2), (0, 1, 4)):
+        for handle in (0xFFFF0001, 0xABCD0000, 0x1234FFFF):
+            for device in pair.both:
+                device.events.clear()
+                device.write(CONTROLLER + 70, "B", state)
+                device.write(CONTROLLER + 162, "4H", 13, 50, 50, 9)
+                device.write(INPUT_TIMER, "2I", handle, 0)
+                device.p33.regs.update({LVCMP: voltage * DETECT, LDO5V: supply * DETECT})
+            pair.call("charger_sample_input", 0x1E0C33E, 0)
+            require(pair.factory.events == [(handle & 0xFFFF, (handle, 0), (0, 0, 0, 9))],
+                    "Input debounce state at cancellation")
+            require(pair.factory.read(INPUT_TIMER, "I") == (0,), "Input handle released")
+
+    for source, retry in ((1, 0), (0, 1)):
+        for device in pair.both:
+            device.events.clear()
+            device.write(CONTROLLER + 168, "H", 25)
+            device.write(CONTROLLER + 368, "B", retry)
+            device.write(FULL_TIMER, "I", 0xABCD0042)
+            device.p33.regs.update({SOURCE: source * 64, LVCMP: DETECT})
+        pair.call("charger_sample_full", 0x1E0C52A, 0, budget=20000)
+        require(pair.factory.events[0] == (0x42, (0, 0xABCD0042), (0, 0, 0, 0)),
+                "Full debounce state at cancellation")
+        require(pair.factory.read(FULL_TIMER, "I") == (0,), "Full handle released")
 
 
 def compare_start(elf, app):

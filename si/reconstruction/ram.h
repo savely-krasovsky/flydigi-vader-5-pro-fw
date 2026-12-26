@@ -218,7 +218,7 @@ typedef struct {
     ProductInfo product;
     const ChargerConfig *charger;
     uint8_t charger_online, charger_ready;
-    uint32_t input_timer, full_timer;
+    volatile uint32_t input_timer, full_timer;
     uint8_t link_key[16];
     uint8_t before_switch_input;
     SwitchState switch_input;
