@@ -144,8 +144,11 @@ _Static_assert(offsetof(BtModem, tx_dc) == 8 && offsetof(BtModem, rx_iq) == 20 &
                    offsetof(BtModem, divider) == 32,
                "BR23 modem");
 
-#define BT_MODEM    ((BtModem *)0x1cfc00)
-#define BT_PLL_BASE (*(volatile uint32_t *)0x1cfc88)
+#define BT_MODEM        ((BtModem *)0x1cfc00)
+#define BT_PLL_BASE     (*(volatile uint32_t *)0x1cfc88)
+#define BT_MODEM_DELAY  (*(volatile uint32_t *)0x1cfc98)
+#define BT_MODEM_PHASE  (*(volatile uint32_t *)0x1cfc9c)
+#define BT_MODEM_OFFSET (*(volatile uint32_t *)0x1cfca0)
 
 /* Two synchronous voice channels share the BR/EDR clock. */
 typedef struct {

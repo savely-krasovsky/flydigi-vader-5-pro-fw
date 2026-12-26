@@ -11,7 +11,8 @@ from storage import Storage
 MODEM, ANALOG, BASE = 0x1CFC00, 0x1E1900, 0x1CFC88
 TRIM = 0xE55C
 PLL = CONFIG+56
-PORTS = (*range(MODEM, MODEM+44, 4), *range(ANALOG, ANALOG+88, 4), BASE)
+PORTS = (*range(MODEM, MODEM+44, 4), *range(ANALOG, ANALOG+88, 4), BASE,
+         0x1CFC48, 0x1CFC98, 0x1CFC9C, 0x1CFCA0)
 
 
 class RadioPort(Records, Storage):
@@ -73,4 +74,25 @@ def compare(elf, app):
         pair.call("radio_pll_restore", 0x1E17A86, budget=100000)
         require(pair.factory.regs[MODEM+8] == normal, "Restored DC")
         require(pair.factory.load(PLL, 81*12) == original, "Restored PLL")
+    return pair.results()
+
+
+def compare_analog(elf, app):
+    pair = radio_pair(elf, app)
+    rng = random.Random(0x1E16A6A)
+    for enabled in (0, 1):
+        for bias in (0, 9, 31, 32, 255):
+            for ldo in range(5):
+                settings = bytes((ldo, bias))+rng.randbytes(3)
+                registers = {address: rng.getrandbits(32) for address in PORTS}
+                for cpu in pair.both:
+                    cpu.store(CONFIG+4, settings)
+                    cpu.regs.update(registers)
+                pair.call("radio_modem_start", 0x1E16A6A)
+                pair.call("radio_analog_enable", 0x1E16B24, enabled)
+                pair.call("radio_analog_start", 0x1E16B40)
+                require(pair.factory.regs[ANALOG+32] & (1 << 26) == registers[ANALOG+32] & (1 << 26),
+                        "Analog retention bit")
+                pair.call("radio_rx_trim_start", 0x1E16CA6)
+                pair.call("radio_test_power", 0x1E17ACE, enabled)
     return pair.results()
