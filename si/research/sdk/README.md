@@ -195,6 +195,41 @@ uses priority 4 and a 256-byte queue. SI uses priority 5 and 512 bytes.
 A shared task name or a single matching structure size cannot establish
 binary compatibility.
 
+## Kernel timer pool and allocation guard
+
+[The kernel probe](kernel.py) reads the size of the timer array and its
+element type from debug metadata. It also checks two properties of the IR.
+A zero-length request must branch directly to the assertion before the
+heap lock for the probe to report `assert`. The last column records a
+direct reference to `timer1_run` inside `__usr_timer_add`, which need
+not survive LTO.
+
+```sh
+python3 si/research/sdk/kernel.py work/si/ac63
+python3 si/research/sdk/kernel.py work/si/gamepad --tree 1c0acc969cd89b8285404361c92a0d5c74f7aeab
+```
+
+The AC63 history above contains 96 distinct `system.a` blobs. Use
+`--tree` on each of the five additional revisions in the preceding table
+to repeat the second scan. All 101 have a 32-byte timer record.
+
+| Source | Archives | Records per pool | Zero allocation | Direct timer programming call |
+| --- | ---: | ---: | --- | --- |
+| AC63 BR23 | 18 | 10 | assert | yes |
+| AC63 other targets | 75 | 10 | assert | yes |
+| AC63 BD29 and BR25 | 3 | 2 | assert | yes |
+| Additional BR23 projects | 5 | 15 | assert | yes |
+| SI 3.6.0.5 | | 2 | eight-byte block | no |
+
+Only `2f205d842`, `67aafb8b5` (BD29) and `8f3e1ac53` (BR25) have
+a two-record pool. Both SI allocation loops at `0x1e2a576` and
+`0x1e2a64c` stride by 32 bytes from `0x6e18` and fall back to the
+heap after two busy slots. The high timer path at `0x1e2a6d8` inserts
+the timer into a list serviced on a fixed tick. The [heap comparison](../../tests/diff_memory.py)
+checks the address and size returned by the zero-length request.
+These differences rule out a direct replacement of the two kernel
+modules. They do not identify the revision of any other SDK component.
+
 ## Bluetooth host source comparison
 
 ```sh
