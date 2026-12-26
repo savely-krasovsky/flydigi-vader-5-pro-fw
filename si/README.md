@@ -286,6 +286,13 @@ twenty Bluetooth names, each with an enable byte and a 32-byte payload.
 As in the application, the reader assumes a well-formed mapped region and
 does not validate every span against the file size.
 
+The [packet allocator](system/buffer.c) stores a pool header and the
+free list in the supplied memory. It scans forward from the last allocation
+and keeps the best fit on wrap. Reading a queued packet clears its channel
+bit. Only the last release unlinks it and coalesces the adjacent free blocks.
+The [differential test](tests/diff_buffer.py) compares all pool memory,
+including the headers and bytes left over from previous allocations.
+
 The [task table](system/task_config.c) gives stack sizes in words and
 queue sizes in bytes. The task tests instantiate all nine configurations
 in a fresh [heap](system/heap.c), compare their stack and mailbox allocations
