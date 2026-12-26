@@ -159,11 +159,26 @@ static unsigned adc_average(uint32_t channel)
     return sum / TRIM_SAMPLES;
 }
 
+uint16_t adc_sum(uint32_t channel)
+{
+    for (int i = 0; i < ADC_CHANNELS; i++)
+        if (controller.adc_scan.slots[i].channel == channel)
+            return controller.adc_scan.slots[i].sum;
+    return 0;
+}
+
 static unsigned bandgap_mv(void)
 {
     unsigned trim = boot_info.trim >> 4;
     double correction = (trim & 31) * 3.2;
     return 1168.0 + (trim & 32 ? -correction : correction);
+}
+
+unsigned adc_battery_mv(void)
+{
+    unsigned reference = adc_sum(BANDGAP);
+    unsigned battery = adc_sum(BATTERY);
+    return reference ? (bandgap_mv() * battery / reference) * 4 : 0;
 }
 
 /* Step the weak regulator up until the measured voltage exceeds 700 mV.
