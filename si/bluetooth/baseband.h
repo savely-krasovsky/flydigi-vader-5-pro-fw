@@ -26,12 +26,13 @@ typedef struct {
     volatile uint16_t link_control[2], tx_header[2];
     uint16_t rx_status[2], rx_header[2];
     volatile uint16_t clock_offset_low, clock_offset_high;
-    uint32_t rx_clock;
+    volatile uint32_t rx_clock;
     volatile uint16_t bit_offset;
     uint16_t rx_bit;
     volatile uint16_t key[8];
     uint16_t esco_rx_status[2], lmp_rx_pointer[2];
-    uint16_t acl_priority, esco_priority, buffer_control;
+    uint16_t acl_priority, esco_priority;
+    volatile uint16_t buffer_control;
     volatile uint8_t tx_control[2], rx_control[2], rx_buffer_status[2];
     uint16_t tws_control, tws_word[4];
     uint8_t tws_status[2];

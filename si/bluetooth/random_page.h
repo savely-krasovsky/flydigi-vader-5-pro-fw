@@ -21,6 +21,9 @@ _Static_assert(sizeof(struct RandomPage) == 120 && offsetof(struct RandomPage, r
                "Vendor discovery request");
 
 void radio_stop_random_page(void);
+unsigned radio_search_channel(unsigned frequency);
+void random_page_received(RadioFrame *frame, unsigned status);
+void random_page_timeout(void);
 void radio_random_page(const uint8_t *address, uint32_t timeout_ms);
 
 #endif

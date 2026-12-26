@@ -1,0 +1,51 @@
+#include "bluetooth/classic_radio.h"
+#include "bluetooth/discovery.h"
+#include "bluetooth/exchange.h"
+#include "bluetooth/radio_link.h"
+#include "bluetooth/radio_switch.h"
+#include "driver/br23.h"
+
+enum {
+    TX_COMPLETE = 1,
+    RX_COMPLETE = 2,
+    FRAME_END = 4,
+    DISCOVERY_ALARM = 1 << 9,
+    SLOT_END = 1 << 10,
+    WAKE = 1 << 11,
+};
+
+static void receive_frames(void)
+{
+    for (unsigned index = 0; index < RADIO_FRAMES; index++) {
+        if (!(classic_exchange.allocated & (1u << index)))
+            continue;
+        RadioFrame *frame = &classic_exchange.frames[index];
+        uint32_t clock = frame->rx_clock;
+        if (clock == classic_exchange.last_clock[index])
+            continue;
+        classic_exchange.last_clock[index] = clock;
+        if (!discovery_receive(frame))
+            radio_receive_frame(frame);
+    }
+}
+
+INTERRUPT void classic_rx_irq(void)
+{
+    if (BT_INTERRUPT_STATUS & TX_COMPLETE)
+        BT_INTERRUPT_CLEAR |= TX_COMPLETE;
+    if (BT_INTERRUPT_STATUS & RX_COMPLETE) {
+        BT_INTERRUPT_CLEAR |= RX_COMPLETE;
+        receive_frames();
+    }
+    if (BT_INTERRUPT_STATUS & SLOT_END)
+        BT_INTERRUPT_CLEAR |= SLOT_END;
+    if (BT_INTERRUPT_STATUS & DISCOVERY_ALARM) {
+        BT_INTERRUPT_CLEAR |= DISCOVERY_ALARM;
+        discovery_timeout();
+        radio_role_timeout();
+    }
+    if (BT_INTERRUPT_STATUS & WAKE)
+        BT_INTERRUPT_CLEAR |= WAKE;
+    if (BT_INTERRUPT_STATUS & FRAME_END)
+        BT_INTERRUPT_CLEAR |= FRAME_END;
+}
