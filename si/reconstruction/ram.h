@@ -35,7 +35,8 @@ typedef struct {
     uint8_t before_triggers;
     uint8_t lt, rt;
     uint8_t stick_warmup, sticks_calibrated;
-    uint8_t before_option[11];
+    uint8_t stick_index, stick_bytes[STICK_AXES];
+    uint8_t before_option[6];
     uint8_t startup_option;
     Rumble rumble;
     uint8_t alternate_peer, peer_option, profile_mask;
@@ -170,7 +171,7 @@ typedef struct {
     UserSettings settings;
     uint8_t before_identity[32];
     ModelRecord identity;
-    uint8_t before_radio_idle[32];
+    int16_t axis_history[STICK_AXES][STICK_SAMPLES];
     uint8_t radio_idle_active;
     RadioActivity radio_idle;
     uint8_t before_flash[68];
@@ -344,6 +345,9 @@ _Static_assert(offsetof(Controller, link_key) == 772 && offsetof(Controller, pee
                    offsetof(Controller, local_key) == 5890 &&
                    offsetof(Controller, identity_key) == 5906,
                "saved peers");
+_Static_assert(offsetof(Controller, stick_index) == 16 && offsetof(Controller, stick_bytes) == 17 &&
+                   offsetof(Controller, axis_history) == 1152,
+               "local stick filter");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,

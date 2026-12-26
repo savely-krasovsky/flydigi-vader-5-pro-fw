@@ -73,6 +73,7 @@ import diff_radio_tx
 import diff_random_page
 import diff_records
 import diff_profiles
+import diff_stick
 import diff_rumble
 import diff_sleep
 import diff_sleep_clock
@@ -123,7 +124,7 @@ def run(elf, application, *, sdk=False):
                     diff_timers.compare_tasks, diff_timers.compare_clock, diff_charge.compare,
                     diff_wakeup.compare, diff_usb.compare, diff_power_cycle.compare,
                     diff_power_cycle.compare_off, diff_board_io.compare,
-                    diff_input.compare_gamepad, diff_records.compare, diff_profiles.compare,
+                    diff_input.compare_gamepad, diff_records.compare, diff_profiles.compare, diff_stick.compare,
                     diff_rumble.compare,
                     diff_rumble.compare_bands, diff_rumble.compare_packets,
                     diff_power_cycle.compare_settings, diff_charge.compare_start,
