@@ -385,6 +385,10 @@ interrupt OUT paths. Bus tests vary the enabled and pending masks
 independently. Reset requests and scheduler delays are recorded by hooks.
 When a callback selects another workspace, the IRQ keeps its original
 device pointer but reads the new setup request and interface table.
+GET_CONFIGURATION reads the original device state. SET_CONFIGURATION
+validates and updates the selected port. A setup filter can also change
+the EP0 phase before passing a request to the generic handler. Tests
+distinguish requests which keep the filter's choice from explicit stalls.
 After shutdown a pending completion still carries the device offset
 from the cleared workspace base. EP0 skips the disabled port.
 

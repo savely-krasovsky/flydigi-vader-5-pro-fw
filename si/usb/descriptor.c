@@ -58,8 +58,9 @@ static const DeviceDescriptor switch_device = {sizeof(DeviceDescriptor),
                                                3,
                                                1};
 
-static unsigned string_descriptor(uint8_t *buffer, uint8_t index)
+static unsigned string_descriptor(UsbDevice *device, uint8_t index)
 {
+    uint8_t *buffer = device->buffer;
     switch (index) {
         case 0:
             memcpy(buffer, literals.language_id, sizeof literals.language_id);
@@ -80,6 +81,7 @@ static unsigned string_descriptor(uint8_t *buffer, uint8_t index)
             memcpy(buffer, &usb_os_string, sizeof usb_os_string);
             break;
         default:
+            device->phase = USB_STALL;
             buffer[0] = 0;
             break;
     }
@@ -100,7 +102,7 @@ void usb_descriptor(UsbDevice *device, const UsbRequest *request)
             length = usb_configuration(0, buffer);
             break;
         case USB_DESC_STRING:
-            length = string_descriptor(buffer, request->value);
+            length = string_descriptor(device, request->value);
             break;
         default:
             return;

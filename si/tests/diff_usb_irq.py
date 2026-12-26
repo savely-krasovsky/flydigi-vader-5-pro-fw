@@ -150,6 +150,27 @@ def compare_setup(elf, app):
         setup(3, 0x80, 6, value, 0, length)
     for kind, index in product((1, 0x81, 0x83, 0x1f), (0, 1, 4, 5, 255)):
         setup(4, kind, 6, 0x2200, index, 0x200)
+    # A filter can change phase and still ask the generic handler to
+    # run. Invalid requests can either leave that phase alone or stall.
+    def defer(cpu, device, *_):
+        require(cpu.read(device + 1, "B") == (3,), "Initial stall phase")
+        cpu.write(device + 1, "B", phase)
+        return 0
+
+    for cpu in pair.both:
+        cpu.write(DEVICE + 12, "I", 0x1DF0A40)
+        cpu.hook(0x1DF0A40, lambda *args, cpu=cpu: defer(cpu, *args))
+
+    for phase, state in product((0, 2), range(1, 6)):
+        for command, value in product((1, 3, 9), (0, 1, 2)):
+            setup(state, 0, command, value, 0, 0)
+        for command, value in ((0, 0), (5, 7), (5, 128), (6, 0x304), (6, 0x500), (8, 0)):
+            setup(state, 0, command, value, 0, 2 if command != 5 else 0)
+        setup(state, 0, 9, 1, 1, 0)
+        setup(state, 0, 9, 1, 0, 1)
+        for command, endpoint, feature in product((0, 1, 3), (0, 1, 0x81), (0, 1)):
+            setup(state, 2, command, feature, endpoint, 2)
+
     for phase in (0, 1, 2, 3, 0x100, 0x102):
         for cpu in pair.both:
             cpu.write(DEVICE+1, "B", 2)
