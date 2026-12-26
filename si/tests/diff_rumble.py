@@ -3,7 +3,7 @@
 import itertools
 import random
 
-from board import CONTROLLER, packet
+from board import CONTROLLER, INPUT, packet
 from diff_kernel import KernelPair
 from machine import Machine, require
 from rumble import Feedback, LATCHES, LEVELS, PROFILE, RUMBLE
@@ -104,7 +104,6 @@ def band_vectors(exhaustive=False):
 
 def compare_bands(elf, app, exhaustive=False):
     from collections import Counter
-    from board import INPUT
 
     a, b = Machine(app=app), Machine(elf=elf)
     counts = Counter()
@@ -127,8 +126,32 @@ def compare_bands(elf, app, exhaustive=False):
     return counts, a.coverage()
 
 
+class PacketObserver(Machine):
+    """Capture the writes visible while an incoming vibration request is copied."""
+    def run(self, count):
+        steps = super().run(1)
+        packet = self.load(CONTROLLER + 804, 10)
+        if not self.frames or packet != self.frames[-1]:
+            self.frames.append(packet)
+        return steps
+
+    def receive(self, usb, request):
+        self.store(CONTROLLER, bytes(844))
+        self.write(CONTROLLER + 520, "B", usb)
+        self.write(CONTROLLER + 312, "B", 1)
+        self.store(INPUT, (b"" if usb else b"?" * 9) + request)
+        self.frames = []
+        self.call(self.symbols.get("switch_rumble_receive", 0x1E05E04), INPUT)
+        return self.frames
+
+
 def compare_packets(elf, app):
-    from board import INPUT
+    factory, rebuilt = PacketObserver(app=app), PacketObserver(elf=elf)
+    request = bytes(range(1, 11))
+    expected = [request[:i] + bytes(10 - i) for i in range(11)]
+    for usb in (0, 1):
+        require(factory.receive(usb, request) == expected, "Factory vibration copy order")
+        require(rebuilt.receive(usb, request) == expected, "Switch vibration byte order")
 
     pair = KernelPair(elf, app, ((CONTROLLER, 844), (0x72D8, 2), (INPUT, 20)), Feedback)
     rng = random.Random(0x1E0574C)
