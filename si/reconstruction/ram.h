@@ -20,6 +20,7 @@
 #include "link/bus.h"
 #include "link/dongle.h"
 #include "link/frame.h"
+#include "profile/mapping.h"
 #include "storage/profiles.h"
 #include "storage/records.h"
 #include "storage/vm.h"
@@ -177,12 +178,13 @@ typedef struct {
     uint8_t before_blend[16];
     Color blend_end[LED_COUNT], blend_start[LED_COUNT];
     UserSettings settings;
-    uint8_t before_identity[32];
+    uint8_t hold_ticks[BUTTON_SOURCES];
     ModelRecord identity;
     int16_t axis_history[STICK_AXES][STICK_SAMPLES];
     uint8_t radio_idle_active;
     RadioActivity radio_idle;
-    uint8_t before_flash[68];
+    uint8_t before_chords[32];
+    Chord chords[CHORD_SOURCES];
     uint8_t flash_ready;
     FlashState flash;
     FlashplayProfile flashplay;
@@ -203,12 +205,14 @@ typedef struct {
     ClassicPeer peers[PROFILE_COUNT];
     uint8_t before_adc_samples[328];
     uint16_t adc_samples[ADC_CHANNELS][ADC_SAMPLES];
-    uint8_t before_rc_samples[292];
+    MappingState mapping;
+    uint8_t before_rc_samples[144];
     uint32_t rc_last;
     uint32_t rc_samples[20];
     uint8_t before_factory_calibration[80];
     SwitchFactory switch_factory;
-    uint8_t before_pattern[1041];
+    MotionTrack tracks[TRACK_COUNT];
+    uint8_t before_pattern[825];
     Pattern active_pattern;
     VmState vm;
     LePeer le_peers[LE_PEERS];
@@ -375,6 +379,9 @@ _Static_assert(
         offsetof(Controller, reconnect) == 436 && offsetof(Controller, host_enabled) == 464 &&
         offsetof(Controller, report_mode) == 532 && offsetof(Controller, indicator_mode) == 536,
     "dongle startup");
+_Static_assert(offsetof(Controller, hold_ticks) == 1088 && offsetof(Controller, chords) == 1248 &&
+                   offsetof(Controller, mapping) == 2988 && offsetof(Controller, tracks) == 3636,
+               "mapping cache");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,
