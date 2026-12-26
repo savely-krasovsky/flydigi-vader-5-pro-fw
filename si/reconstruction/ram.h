@@ -29,7 +29,9 @@ typedef struct {
     MotionReading motion;
     uint8_t before_link[74];
     uint8_t link_state;
-    uint8_t before_spi[31];
+    uint8_t before_usb[11];
+    volatile uint32_t usb_idle;
+    uint8_t before_spi[16];
     volatile BusPhase transfer;
     /* Startup installs one target per slot. The linked factory code tests
      * each slot and calls the corresponding function directly. */
@@ -87,6 +89,7 @@ enum { USB_HOST = 1u << 7, PEER_LINKED = 1u << 13, CONNECT_REQUEST = 1u << 16 };
 typedef enum { MODE_SWITCH = 18, MODE_BLUETOOTH, MODE_FLASHPLAY } ControllerMode;
 
 _Static_assert(sizeof(Controller) == 5000 && offsetof(Controller, mode) == 92, "controller");
+_Static_assert(offsetof(Controller, usb_idle) == 236, "USB idle vote");
 _Static_assert(offsetof(Controller, transfer) == 256 && offsetof(Controller, stage) == 276,
                "SPI gates");
 _Static_assert(offsetof(Controller, report) == 260 && offsetof(Controller, receive) == 264,

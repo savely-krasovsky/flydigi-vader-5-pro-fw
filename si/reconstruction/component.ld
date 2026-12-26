@@ -7,6 +7,7 @@ SECTIONS
     .data.idle_name 0x28de : { *(.data.idle_name) }
     .data.main_version 0x2964 : { *(.data.main_version) }
     .data.jiffies 0x2968 : { *(.data.jiffies) }
+    .data.high_timers 0x2970 : { *(.data.high_timers) }
     .data.board 0x299c : { *(.data.board) }
     .data.patterns 0x2db9 : { *(.data.patterns) }
     INCLUDE reconstruction/ram.ld
