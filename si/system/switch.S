@@ -1,3 +1,5 @@
+#include "context.h"
+
 /* PI32v2 moves to SSP on the first interrupt. Save the complete preempted
  * context on its own stack before calling C on the interrupt stack. The
  * frame order also defines the initial stack in stack_prepare(). */
@@ -9,10 +11,16 @@ context_irq:
     sp = usp
     [--sp] = {r15-r0}
     [--sp] = {psr, rets, reti}
-    r0 = sp
+    /* Publish the saved USP before we release the outgoing stack. */
+    r0 = scheduler + SCHEDULER_RUNNING_OFFSET
+    r1 = [r0]
+    r2 = sp
+    [r1] = r2
     sp = __irq_stack_top
-    call context_exchange
-    sp = r0
+    call stack_switch
+    /* The selected task owns the incoming frame at Task.stack_pointer. */
+    r1 = [r0]
+    sp = r1
     {psr, rets, reti} = [sp++]
     {r15-r0} = [sp++]
     usp = sp

@@ -4,14 +4,6 @@
 #include "system/stack.h"
 #include "system/tick.h"
 
-/* Run this part on the interrupt stack. Only the entry and return paths
- * need direct access to USP, SSP and the saved interrupt registers. */
-uint32_t *context_exchange(uint32_t *saved)
-{
-    scheduler.running->stack_pointer = saved;
-    return stack_switch()->stack_pointer;
-}
-
 _Noreturn void context_start(void)
 {
     tick_start();
