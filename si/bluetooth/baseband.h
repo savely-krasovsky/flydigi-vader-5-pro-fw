@@ -18,14 +18,16 @@ typedef struct {
     volatile uint16_t address[3], parity[2];
     uint8_t parity_high, channel;
     uint8_t mode, format, rx_toggle, tx_toggle;
-    uint16_t window, rx_limit;
+    volatile uint16_t window;
+    uint16_t rx_limit;
     uint8_t tx_power, tx_frequency, rssi, rx_frequency;
     volatile uint16_t tx_pointer[2], rx_pointer[2];
     volatile uint16_t link_control[2], tx_header[2];
     uint16_t rx_status[2], rx_header[2];
     volatile uint16_t clock_offset_low, clock_offset_high;
     uint32_t rx_clock;
-    uint16_t bit_offset, rx_bit;
+    volatile uint16_t bit_offset;
+    uint16_t rx_bit;
     uint8_t key[16];
     uint16_t esco_rx_status[2], lmp_rx_pointer[2];
     uint16_t acl_priority, esco_priority, buffer_control;
@@ -45,15 +47,16 @@ _Static_assert(sizeof(RadioFrame) == 180 && offsetof(RadioFrame, primary) == 108
 typedef struct {
     ListHead entry;
     uint8_t index, afh_timer, state, esco_address;
-    uint8_t before_rx_state[3], rx_blocked, rx_state, discard_acl;
-    uint8_t test_connection, acl_enabled, sequence_error, suspend_voice;
-    uint8_t previous_clock, current_clock, window_count, stable_count, rx_pending, packet_offset;
+    uint8_t wide_window, sync_train, broadcast_train, rx_blocked, rx_state, discard_acl;
+    uint8_t test_connection, acl_enabled, sequence_error, previous_clock;
+    uint8_t current_clock, window_count, stable_count, rx_pending, packet_offset, delay_count;
     uint8_t schedule_delay, channel_map[10], link_flags;
     uint8_t before_mode[3], mode_flags;
     uint8_t before_supervision[14];
     uint16_t supervision_timeout;
     uint32_t supervision_start;
-    uint8_t before_rx_buffer[28];
+    uint16_t extra_window, window_samples[10];
+    uint8_t before_rx_buffer[6];
     uint8_t *rx_buffer[2];
     uint32_t link_clock;
     Semaphore voice_ready;
@@ -72,6 +75,7 @@ typedef struct {
 
 _Static_assert(sizeof(RadioLink) == 280 && offsetof(RadioLink, supervision_timeout) == 58 &&
                    offsetof(RadioLink, supervision_start) == 60 &&
+                   offsetof(RadioLink, extra_window) == 64 &&
                    offsetof(RadioLink, rx_blocked) == 15 &&
                    offsetof(RadioLink, discard_acl) == 17 && offsetof(RadioLink, rx_buffer) == 92 &&
                    offsetof(RadioLink, power) == 184 && offsetof(RadioLink, link_flags) == 39 &&

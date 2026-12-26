@@ -189,6 +189,7 @@ _Static_assert(sizeof(VoicePort) == 48 && offsetof(VoicePort, tx) == 12 &&
                "Synchronous channel registers");
 
 #define BT_VOICE            ((VoicePort *)0x1c0120)
+#define BT_RX_WINDOW        (*(volatile const uint32_t *)0x1c0028)
 #define BT_SLOT_TIMING      (*(volatile uint32_t *)0x1c002c)
 #define BT_WINDOW           (*(volatile uint32_t *)0x1c0058)
 #define BT_WINDOW_OFFSET    (*(volatile uint32_t *)0x1c005c)
