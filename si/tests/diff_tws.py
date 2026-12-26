@@ -60,6 +60,12 @@ def compare_sbc(elf, app):
         pair.call("tws_sbc_sent", 0x1E29366, 0)
         pair.call("tws_sbc_event", 0x1E293BE, 0, seq+33)
     pair.call("tws_sbc_exchange", 0x1E293A6, 0, 0, 0, 0, result=True)
+    for event in (35, 36, 37, 38, 0x124, 0xffffff25):
+        for cpu in pair.both:
+            cpu.write(STATE, "B", 0x81)
+        pair.call("tws_sbc_event", 0x1E293BE, 0, event)
+        expected = 0 if event in (36, 37) else 0x81
+        require(pair.factory.read(STATE, "B") == (expected,), "SBC state reset events")
     return pair.results()
 
 
