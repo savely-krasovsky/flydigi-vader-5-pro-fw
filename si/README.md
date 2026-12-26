@@ -821,9 +821,12 @@ The [VM store](storage/vm.c) splits up to 16 KiB into two equal banks.
 The in-memory index contains one 16-bit offset per key. Startup scans
 records until the first failed CRC, including the 4095-byte body implied
 by an erased header. A dirty tail or more than 80 percent occupancy
-triggers copying of live records to the other bank in key order. The
-[recovery tests](tests/diff_vm.py) compare the index, bank contents,
-erase and programming sequence for different combinations of bank marks.
+triggers [compaction](storage/vm_collect.c). The collector copies live
+records to the other bank in key order through a 256-byte stack buffer.
+It leaves a pending spare untouched. If a record no longer fits after
+indexing, it formats both banks. The [recovery tests](tests/diff_vm.py)
+compare the index, bank contents, erase and programming sequence for
+different combinations of bank marks and partial transfers.
 The [writer](storage/vm_write.c) tests for a duplicate using a read of the
 requested size. A shorter, identical prefix can suppress a write. Both
 write entry points program the header normally. Only the second uses DMA

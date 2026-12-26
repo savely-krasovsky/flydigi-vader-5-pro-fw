@@ -39,6 +39,22 @@ def compare(elf, app):
     for machine in pair.both:
         machine.store(header + 4 + len(long_body) - 1, b"!")
     pair.call("vm_read", 0x1E0D5C4, 121, BUFFER, 3, result=True, budget=50000)
+    # The spare bank can be pending, and a header can change after
+    # indexing. Exercise the early return, reformat, and page boundaries.
+    for length in (251, 252, 253, 512):
+        latest = entry(21, bytes(i & 255 for i in range(length)))
+        for machine in pair.both:
+            machine.prepare(CURRENT, EMPTY, entry(121, b"model") + entry(21, b"old") + latest)
+        pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
+        for machine in pair.both:
+            machine.write(VM + 20, "H", 1)
+        pair.call("vm_collect", 0x1E0D148)
+        for machine in pair.both:
+            machine.write(VM + 20, "H", 0)
+        pair.call("vm_collect", 0x1E0D148, budget=500000)
+        for machine in pair.both:
+            machine.write(VM_DATA + 4096 + 6, "H", 0xFFF0)
+        pair.call("vm_collect", 0x1E0D148, budget=500000)
     for size, alignment in ((1024, 1), (4096, 1), (8192, 1), (16384, 0), (32768, 1)):
         # Force collection by exceeding the threshold or leaving a bad tail.
         capacity = min(size, 16384)//2

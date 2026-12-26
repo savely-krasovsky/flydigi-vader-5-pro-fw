@@ -9,13 +9,13 @@
 
 const uint8_t *flash_address(uint32_t offset)
 {
-    FlashMap *map = &controller.flash.map;
-    return (const uint8_t *)(map->mapped + offset - map->physical);
+    const FlashMap *map = &controller.flash.map;
+    return (const uint8_t *)(offset - map->physical + map->mapped);
 }
 
 uint32_t flash_offset(const void *address)
 {
-    FlashMap *map = &controller.flash.map;
+    const FlashMap *map = &controller.flash.map;
     return map->physical + (uintptr_t)address - map->mapped;
 }
 

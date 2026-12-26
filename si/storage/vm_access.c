@@ -40,9 +40,9 @@ int vm_read(RecordKey key, void *data, uint16_t size)
         /* Resolve the active bank and slot again after each flash or
          * CRC operation. The CRC covers the entire stored record even
          * when the caller only requests a prefix. */
-        flash_read(&header, vm->banks[vm->active].start + *slot, sizeof header);
-        uint16_t length = vm_header_length(&header);
-        if (header.crc ==
+        flash_read(header, vm->banks[vm->active].start + *slot, sizeof header);
+        uint16_t length = vm_header_length(header);
+        if (header[VM_HEADER_CRC] ==
             (uint8_t)crc16(flash_address(vm->banks[vm->active].start + *slot + sizeof header),
                            length)) {
             if (length > size)
