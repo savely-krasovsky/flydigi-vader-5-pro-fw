@@ -21,6 +21,19 @@ static inline void list_insert_tail(ListHead *entry, ListHead *head)
     previous->next = entry;
 }
 
+static inline void list_connect(ListHead *next, ListHead *previous)
+{
+    next->previous = previous;
+    previous->next = next;
+}
+
+static inline void list_unlink(ListHead *entry)
+{
+    ListHead *previous = entry->previous, *next = entry->next;
+    list_connect(next, previous);
+    entry->previous = entry->next = entry;
+}
+
 ListHead *list_add_tail(ListHead *entry, ListHead *head);
 void list_join(ListHead *next, ListHead *previous);
 ListHead *list_detach(ListHead *entry);

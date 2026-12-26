@@ -141,6 +141,9 @@ void radio_link_control(RadioFrame *frame, unsigned slot, unsigned type);
 void radio_tx_prepare(RadioFrame *frame, unsigned slot, const void *payload, unsigned length,
                       unsigned llid, unsigned type);
 void radio_tx_clear(RadioFrame *frame, unsigned slot);
+void radio_queue_add(ListHead *entry, ListHead *head);
+void radio_queue_join(ListHead *next, ListHead *previous);
+void radio_queue_detach(ListHead *entry);
 void radio_enqueue(RadioLink *link, TransmitPacket *packet);
 
 #endif
