@@ -30,3 +30,49 @@ of the compiler, linker plugin and four main archives. The SDK's ELF, LTO
 object, resolution list, map and build log are private local outputs.
 The archives contain compiler IR. Code generated from a member in isolation
 can differ from the same code linked with the application.
+
+## Search the LTO output
+
+```sh
+work/si/venv/bin/python si/research/sdk/test_compare.py
+work/si/venv/bin/python si/research/sdk/compare.py
+```
+
+The search uses named functions in executable sections of `sdk.elf.o`.
+Each candidate must have a single halfword-aligned occurrence in the
+reference application, with at least ten fixed bytes including a run of
+six. Only the operand bits in the ELF relocations for long calls, jumps
+and absolute loads may differ. Calls cannot match jumps or vice versa.
+No firmware bytes, objects or addresses are written back into the build.
+
+Each local `candidates.json` lists the name, input section, object and
+application offsets, length, and relocation count. The table below is
+from fresh builds with logging disabled under Linux 20260730.1. Each
+column counts a union of byte ranges. The columns overlap. The Bluetooth
+subset uses the `.bt_`, `.ble_`, `.classic_` and `.hci_` section prefixes.
+The denominator is 217,948 bytes.
+
+| AC63 | Symbols | No relocations | Bluetooth | All candidates | Share |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.4.0 | 151 | 3414 | 3198 | 8656 | 3.97% |
+| 0.5.0 | 147 | 3388 | 3198 | 8434 | 3.87% |
+| 0.6.0 | 152 | 3526 | 3198 | 8258 | 3.79% |
+| 0.7.0 | 151 | 3502 | 3174 | 8234 | 3.78% |
+| 0.7.1 | 151 | 3502 | 3174 | 8234 | 3.78% |
+| 0.8.0 | 148 | 3492 | 3164 | 7618 | 3.50% |
+| 0.9.0 | 143 | 3492 | 3126 | 7430 | 3.41% |
+| 0.9.1 | 141 | 3492 | 3126 | 7306 | 3.35% |
+| 0.9.2 | 140 | 3492 | 2956 | 7136 | 3.27% |
+| 1.0.0 | 139 | 3502 | 2980 | 7150 | 3.28% |
+| 2.0.0 | 139 | 3440 | 3086 | 7066 | 3.24% |
+| 2.1.0 | 140 | 3440 | 3086 | 7058 | 3.24% |
+| 2.2.1 | 139 | 3410 | 3056 | 7028 | 3.22% |
+| 2.3.0 | 131 | 3182 | 3006 | 6344 | 2.91% |
+| 2.4.0 | 128 | 3126 | 3006 | 6144 | 2.82% |
+
+A candidate need not be at the address used in the sample ELF. Relocation
+targets, neighbouring functions, build configuration and actual library
+versions remain to be verified. In particular, the three earliest builds
+have the same Bluetooth total. The overall ranking does not establish which
+Bluetooth archive was linked by Flydigi. None of these bytes count towards
+the SI `match` or `diff` results.
