@@ -19,4 +19,6 @@ _Static_assert(offsetof(Board, display) == 40 && offsetof(Board, left) == 45, "f
 
 extern Board board;
 
+void board_update_pairing(void);
+
 #endif

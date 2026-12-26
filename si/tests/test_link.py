@@ -2,8 +2,14 @@
 
 import unittest
 
-from board import BOARD, BUFFER, COMPLETE, CONTROLLER, INPUT, MODE, TX, Board, packet
+from board import BOARD, BUFFER, COMPLETE, CONTROLLER, INPUT, MODE, PORTS, TX, Board, packet
 from machine import ELF
+
+# Active-low A/B/C pins and PR1, PR0 in wire order.
+BUTTON_PINS = [(0, 3), (0, 1), (0, 5), (0, 6), (1, 11), (1, 6), (1, 2), (1, 7),
+               (1, 9), (1, 1), (1, 3), (1, 5), (3, 1), (3, 0), (2, 0), (2, 7),
+               (0, 12), (1, 4), (0, 13), (0, 0), (0, 7), (2, 6), (2, 1), (1, 8),
+               (0, 4), (0, 2)]
 
 
 class LinkTests(unittest.TestCase):
@@ -63,18 +69,35 @@ class LinkTests(unittest.TestCase):
 
     def test_buttons(self):
         si = self.si
-        # Active-low A/B/C pins and PR1, PR0 in wire order.
-        pins = [(0, 3), (0, 1), (0, 5), (0, 6), (1, 11), (1, 6), (1, 2), (1, 7),
-                (1, 9), (1, 1), (1, 3), (1, 5), (3, 1), (3, 0), (2, 0), (2, 7),
-                (0, 12), (1, 4), (0, 13), (0, 0), (0, 7), (2, 6), (2, 1), (1, 8),
-                (0, 4), (0, 2)]
-        for bit, (port, pin) in enumerate(pins):
+        for bit, (port, pin) in enumerate(BUTTON_PINS):
             registers = [0xFFFFFFFF] * 4
             registers[port] ^= 1 << pin
             si.pins, si.trigger = registers[:3], registers[3]
             si.call(si.report)
             self.assertEqual(si.read(TX + 5, "I"), (1 << bit,))
         self.assertEqual(si.call("buttons_trigger", 2), (-22) & 0xFFFFFFFF)
+
+    def test_live_samples(self):
+        si = self.si
+        # A fresh read sees only the current button pressed. PR1 goes high
+        # and PR0 goes low immediately after the first RTC read.
+        def after_read(op, address, value):
+            si.p33_access(op, address, value)
+            if address == 0x8098:
+                si.trigger = 2
+
+        si.p33.observe = after_read
+        keys = [0xFFFFFFFF ^ (1 << pin) for port, pin in BUTTON_PINS if port != 3]
+        events = [("trigger", 0x8098) if port == 3 else ("input", PORTS[port])
+                  for port, _ in BUTTON_PINS]
+        # PA8 takes priority, so there is no PA9 read when both are low.
+        for contacts, expected in [(0, 1), (1, 2), (2, 1), (3, 0)]:
+            si.trigger = 1
+            reads = 2 if contacts & 1 else 1
+            si.reads = iter(keys + [contacts << 8] * reads)
+            si.call(si.report)
+            self.assertEqual(si.events, events + [("input", PORTS[0])] * reads)
+            self.assertEqual(si.read(TX + 5, "IB"), ((1 << len(BUTTON_PINS)) - 1, expected))
 
     def test_exchange(self):
         si = self.si
