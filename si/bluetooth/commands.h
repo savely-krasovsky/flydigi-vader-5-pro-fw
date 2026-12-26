@@ -50,5 +50,6 @@ extern const HciCommand create_connection;
 extern const HciCommand hci_commands[HCI_DESCRIPTOR_COUNT];
 extern const char opcode_only[];
 extern const char opcode_reason[];
+extern const char handle_four_words[];
 
 #endif

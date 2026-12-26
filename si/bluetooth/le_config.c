@@ -89,3 +89,14 @@ void le_write_default_length(const uint8_t *parameters)
     le_default_length.octets = bt_read16(parameters, 0);
     le_default_length.time = bt_read16(parameters, 2);
 }
+
+const LeAddress *le_accepted(unsigned kind, const uint8_t address[6])
+{
+    ListHead *head = &le_info.accept_list;
+    for (ListHead *item = head->next; item != head; item = item->next) {
+        const AcceptEntry *entry = (AcceptEntry *)((uint8_t *)item - offsetof(AcceptEntry, entry));
+        if (!memcmp(address, entry->peer.address, 6) && entry->peer.kind == kind)
+            return &entry->peer;
+    }
+    return NULL;
+}

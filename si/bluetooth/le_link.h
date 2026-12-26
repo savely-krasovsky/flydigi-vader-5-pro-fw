@@ -78,7 +78,8 @@ _Static_assert(sizeof(LeTransfer) == 12 && offsetof(LeTransfer, fragments) == 8,
 _Static_assert(sizeof(struct LeReceive) == 28 && offsetof(struct LeReceive, acl_header) == 21 &&
                    offsetof(struct LeReceive, payload) == 25,
                "LE in-place ACL framing");
-_Static_assert(sizeof(LeParameters) == 26 && offsetof(LeParameters, interval) == 10,
+_Static_assert(sizeof(LeParameters) == 26 && offsetof(LeParameters, interval) == 10 &&
+                   offsetof(LeParameters, widening) == 22,
                "LE parameters");
 _Static_assert(sizeof(LeLink) == 304 && offsetof(LeLink, entry) == 44 &&
                    offsetof(LeLink, state) == 52 && offsetof(LeLink, procedures) == 64 &&

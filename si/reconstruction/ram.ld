@@ -53,6 +53,7 @@ __heap_start = 0x11b8e;
 .bss.le_default_length 0x4dfc (NOLOAD) : { *(.bss.le_default_length) }
 .bss.le_current_radio 0x4eac (NOLOAD) : { *(.bss.le_current_radio) }
 .bss.le_layer 0xefac (NOLOAD) : { *(.bss.le_layer) }
+.bss.le_request_rejected 0xf1d8 (NOLOAD) : { *(.bss.le_request_rejected) }
 .bss.le_accept_count 0xf1dc (NOLOAD) : { *(.bss.le_accept_count) }
 .bss.le_exchange 0xf1e0 (NOLOAD) : { *(.bss.le_exchange) }
 .bss.le_active_slots 0x11320 (NOLOAD) : { *(.bss.le_active_slots) }

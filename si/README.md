@@ -399,8 +399,17 @@ scheduler](bluetooth/le_adv_radio.c). Two transmit banks carry either
 an advertisement and a scan response or two directed advertisements.
 [Tests](tests/diff_le_adv.py) follow high duty cycle directed advertising
 through the timer task, cancellation, slot release and LE Connection
-Complete with status 0x3c after 128 ticks. Incoming radio packets still
-enter an imported callback. Tests use valid HCI modes and payload lengths.
+Complete with status 0x3c after 128 ticks. Tests use valid HCI modes and
+payload lengths.
+
+The [peripheral](bluetooth/le_peripheral.c) receives scan and connection
+requests. A matching connection keeps the advertising slot, switches to
+link callbacks and schedules a six-event deadline. The [link tests](tests/diff_le_link.py)
+exercise the filter policies, all eight sleep clock accuracy classes, handle
+allocation, data length negotiation and release. Starting with a zero count
+byte at `0xefce`, the factory worker writes 255 on registration and 254 on
+teardown. The list and bitmap still reflect ownership. This observation
+concerns the individual paths in the emulator.
 
 An [LE sleep client](bluetooth/le_sleep.c) can veto sleep if an event is
 pending or a link update is imminent. It reserves four slots of 625 µs

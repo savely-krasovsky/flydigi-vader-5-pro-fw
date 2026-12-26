@@ -222,6 +222,10 @@ void le_control(LeSlot *slot, LeControl command, ...)
             if (!radio->rx_enabled)
                 radio->rx_counter = radio->rx_counter_high = 0;
             break;
+        case LE_ACCEPT_REQUEST:
+        case LE_SET_RX_LENGTH:
+            /* No register operation for this command on BR23. */
+            break;
         case LE_SET_TX_LENGTH:
             radio->tx_limit = va_arg(args, unsigned);
             break;
@@ -240,11 +244,11 @@ void le_control(LeSlot *slot, LeControl command, ...)
                 LE_PORT->event_trigger = (uint16_t)event << 8 | 1;
             break;
         }
-        case LE_SET_ADV_DATA:
-        case LE_SET_SCAN_RESPONSE: {
+        case LE_LOAD_ADV_DATA:
+        case LE_LOAD_SCAN_RESPONSE: {
             const uint8_t *data = va_arg(args, const uint8_t *);
             uint8_t length = *data++;
-            if (command == LE_SET_ADV_DATA) {
+            if (command == LE_LOAD_ADV_DATA) {
                 memcpy(radio->adv_data, data, length);
                 radio->adv_length = length;
             } else {

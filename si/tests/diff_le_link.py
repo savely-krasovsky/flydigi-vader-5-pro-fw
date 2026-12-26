@@ -87,3 +87,78 @@ def compare(elf, app):
     require(pair.factory.read(LAYER+32, "HB") == (0, 0), "Connection handle released")
     require(pair.factory.read(SLOTS, "I") == (0,), "Slot released")
     return pair.results()
+
+
+def start_advertising(pair, policy):
+    from diff_le_adv import command, PEER
+    from struct import pack
+
+    command(pair, 6, pack("<HHBBB6sBB", 32, 160, 0, 0, 0, PEER, 7, policy))
+    command(pair, 10, b"\1")
+    return pair.factory.read(RADIOS+472, "I")[0]
+
+
+def connect_request(cpu, packet, kind, address, accuracy):
+    from diff_le_adv import LOCAL
+    from struct import pack
+
+    ll = pack("<4s3sBHHHH5sB", b"abcd", b"xyz", 1, 2, 40, 2, 100, b"\xff"*4+b"\x1f",
+              accuracy << 5 | 5)
+    cpu.write(packet+8, "HB", 5 | kind << 7, 34)
+    cpu.store(packet+25, address+LOCAL+ll)
+
+
+def compare_requests(elf, app):
+    from diff_le_adv import command, LOCAL, PEER
+
+    pair = link_pair(elf, app)
+    pair.call("le_accept_init", 0x1E1BEFC)
+    command(pair, 17, b"\1"+PEER)
+    packet = PAYLOAD+96
+    for policy in range(4):
+        sender = start_advertising(pair, policy)
+        for kind, address in ((0, PEER), (1, PEER), (1, PEER[::-1])):
+            for cpu in pair.both:
+                cpu.write(packet+8, "HB", 3 | (kind << 7), 12)
+                cpu.store(packet+25, address+LOCAL)
+            pair.call("le_adv_received", 0x1E1BDAA, sender, packet)
+            matched = kind and address == PEER
+            require(pair.factory.read(0xF1D8, "B") == (bool(policy & 1 and not matched),),
+                    "Scan request policy")
+            if policy & 2 and not matched:
+                for cpu in pair.both:
+                    connect_request(cpu, packet, kind, address, 1)
+                pair.call("le_adv_received", 0x1E1BDAA, sender, packet, budget=80000)
+                require(pair.factory.read(0xF1D8, "B") == (1,), "Connection rejected")
+                require(pair.factory.read(RADIOS+472, "II") == (sender, 0x1E1A8F0), "Advertising resumed")
+        command(pair, 10, b"\0")
+
+    for accuracy, ppm in enumerate((500, 250, 150, 100, 75, 50, 30, 20)):
+        sender = start_advertising(pair, 3)
+        index = 2*accuracy
+        for cpu in pair.both:
+            connect_request(cpu, packet, 1, PEER, accuracy)
+            cpu.write(LAYER+32, "HB", (1 << index)-1, 0)
+            cpu.write(0x4E00, "HH", 251, 2120)
+            cpu.write(0x4D5F, "B", 0x20)
+            cpu.write(0x4E04, "B", 0x41)
+        pair.call("le_adv_received", 0x1E1BDAA, sender, packet, budget=30000)
+        link, callbacks = pair.factory.read(RADIOS+472, "II")
+        require(link and callbacks == CALLBACKS, "Transition to connection callbacks")
+        require(pair.factory.load(link, 304) == pair.rebuilt.load(link, 304), "Connection state")
+        require(pair.factory.read(link+40, "H") == (2 * ((500+ppm)*40*3//800+1),),
+                "SCA window widening")
+        require(pair.factory.read(link+52, "BB") == (6, 1), "Peripheral awaiting first data")
+        pair.call("le_peripheral_connected", 0x1E1BA66, link, packet, budget=30000)
+        require(pair.factory.read(link+112, "H") == (0x50+index,), "Lowest available handle")
+        require(pair.factory.read(LAYER+32, "HB") == ((2 << index)-1, 255), "Registration byte")
+        require(pair.factory.read(link+284, "HH") == (27, 64), "Negotiated octets")
+        require(pair.factory.read(link+296, "HH") == (328, 328), "Negotiated time")
+        pair.call("le_length_changed", 0x1E1B530, link)
+        for subevent, size in ((1, 19), (7, 11)):
+            event = pair.call("packet_pop", 0x1E0E8DE, LAYER+44, result=True)
+            require(event and pair.factory.read(event, "BBB") == (62, size, subevent), "LE event")
+            pair.call("packet_release", 0x1E0E4FE, event)
+        pair.call("le_close", 0x1E1B26C, link, budget=30000)
+        require(pair.factory.read(LAYER+32, "HB") == ((1 << index)-1, 254), "Teardown byte")
+    return pair.results()
