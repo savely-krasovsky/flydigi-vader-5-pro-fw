@@ -68,7 +68,7 @@ void radio_enqueue(RadioLink *link, TransmitPacket *packet)
     interrupt_unlock();
 }
 
-ListHead radio_links;
+Baseband baseband;
 struct PageScan *page_scan;
 struct InquiryScan *inquiry_scan;
 
@@ -78,7 +78,7 @@ int classic_all_sniff(void)
     if (page_scan || inquiry_scan)
         return 0;
     uint8_t active = 0, sleeping = 0;
-    for (ListHead *entry = radio_links.next; entry != &radio_links; entry = entry->next) {
+    for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {
         RadioLink *link = (RadioLink *)entry;
         if (!link->frame)
             continue;
@@ -86,4 +86,16 @@ int classic_all_sniff(void)
         ++active;
     }
     return active == sleeping && active;
+}
+
+unsigned radio_allocate_address(void)
+{
+    for (int address = 1; address <= 7; ++address) {
+        if (!(baseband.addresses & (1 << address))) {
+            baseband.addresses |= 1 << address;
+            return address;
+        }
+    }
+    /* The controller increments the entire mask on exhaustion. */
+    return baseband.addresses++;
 }

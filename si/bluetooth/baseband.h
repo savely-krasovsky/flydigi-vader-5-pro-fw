@@ -2,8 +2,15 @@
 #define SI_BLUETOOTH_BASEBAND_H
 
 #include "bluetooth/bulk.h"
+#include <stdbool.h>
 
-/* Prefix of a control frame in BR/EDR exchange memory. The baseband owns
+typedef struct {
+    uint32_t tx_power, rx_gain, tx_settings, rx_settings, pll, modem;
+    uint16_t rssi[4];
+    uint32_t analog;
+} RadioSettings;
+
+/* A control frame in BR/EDR exchange memory. The baseband owns
  * its buffer flags and consumes two alternating TX descriptors. */
 typedef struct {
     uint8_t address[6], parity[5], channel;
@@ -19,9 +26,15 @@ typedef struct {
     uint16_t esco_rx_status[2], lmp_rx_pointer[2];
     uint16_t acl_priority, esco_priority, buffer_control;
     volatile uint8_t tx_control[2], rx_control[2], rx_buffer_status[2];
+    uint16_t tws_control, tws_word[4];
+    uint8_t tws_status[2];
+    RadioSettings primary, secondary;
 } RadioFrame;
 
-_Static_assert(offsetof(RadioFrame, tx_pointer) == 24 && offsetof(RadioFrame, link_control) == 32 &&
+_Static_assert(sizeof(RadioFrame) == 180 && offsetof(RadioFrame, primary) == 108 &&
+                   offsetof(RadioFrame, secondary) == 144 &&
+                   offsetof(RadioFrame, tx_pointer) == 24 &&
+                   offsetof(RadioFrame, link_control) == 32 &&
                    offsetof(RadioFrame, tx_header) == 36 && offsetof(RadioFrame, tx_control) == 90,
                "BR/EDR control frame");
 
@@ -29,7 +42,10 @@ typedef struct {
     ListHead entry;
     uint8_t index, afh_timer, state, esco_address;
     uint8_t before_mode[31], mode_flags;
-    uint8_t link_timing[140]; /* Radio timing and power state still under study. */
+    uint8_t before_supervision[14];
+    uint16_t supervision_timeout;
+    uint32_t supervision_start;
+    uint8_t link_timing[120]; /* Radio timing and power state still under study. */
     uint8_t power, max_slots, page_scan;
     uint8_t address[6];
     uint32_t device_class;
@@ -43,17 +59,49 @@ typedef struct {
     struct TestMode *test;
 } RadioLink;
 
-_Static_assert(offsetof(RadioLink, mode_flags) == 43 && offsetof(RadioLink, address) == 187 &&
-                   offsetof(RadioLink, frame) == 228 && offsetof(RadioLink, control) == 240 &&
-                   offsetof(RadioLink, user) == 248 && offsetof(RadioLink, tx) == 264 &&
-                   offsetof(RadioLink, test) == 276,
+_Static_assert(sizeof(RadioLink) == 280 && offsetof(RadioLink, supervision_timeout) == 58 &&
+                   offsetof(RadioLink, supervision_start) == 60 &&
+                   offsetof(RadioLink, power) == 184 && offsetof(RadioLink, mode_flags) == 43 &&
+                   offsetof(RadioLink, address) == 187 && offsetof(RadioLink, frame) == 228 &&
+                   offsetof(RadioLink, control) == 240 && offsetof(RadioLink, user) == 248 &&
+                   offsetof(RadioLink, tx) == 264 && offsetof(RadioLink, test) == 276,
                "BR/EDR transmit queues");
 
-extern ListHead radio_links;
+enum { CLASSIC_TIMERS = 8 };
+
+typedef struct {
+    void *context;
+    uintptr_t handler; /* Bit zero releases the timer after the callback. */
+} SlotTimer;
+
+typedef struct {
+    ListHead *client;
+    uint32_t deadline, clock;
+    uint8_t state;
+} ClassicPower;
+
+typedef struct {
+    ListHead links;
+    struct SniffWindow *window;
+    RadioLink *test_link;
+    SlotTimer timers[CLASSIC_TIMERS];
+    ClassicPower power;
+    uint8_t timers_used, last_sequence, addresses, state;
+    uint16_t supervision_timer;
+    uint8_t peer_state, esco_used;
+} Baseband;
+
+_Static_assert(sizeof(Baseband) == 104 && offsetof(Baseband, timers) == 16 &&
+                   offsetof(Baseband, power) == 80 && offsetof(Baseband, timers_used) == 96,
+               "Classic radio state");
+
+extern Baseband baseband;
 extern struct PageScan *page_scan;
 extern struct InquiryScan *inquiry_scan;
 
 int classic_all_sniff(void);
+unsigned radio_set_power(RadioLink *link, bool relative, int level);
+unsigned radio_allocate_address(void);
 void radio_link_control(RadioFrame *frame, unsigned slot, unsigned type);
 void radio_tx_prepare(RadioFrame *frame, unsigned slot, const void *payload, unsigned length,
                       unsigned llid, unsigned type);

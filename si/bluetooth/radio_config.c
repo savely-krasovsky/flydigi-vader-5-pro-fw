@@ -1,4 +1,5 @@
 #include "bluetooth/radio_config.h"
+#include "bluetooth/baseband.h"
 #include "driver/crc.h"
 #include "storage/router.h"
 
@@ -34,6 +35,31 @@ uint32_t radio_tx_power(unsigned level)
 uint32_t radio_tx_settings(unsigned level)
 {
     return settings_table[level < RADIO_LEVELS ? level : RADIO_LEVELS - 1];
+}
+
+unsigned radio_set_power(RadioLink *link, bool relative, int level)
+{
+    enum { NORMAL, MINIMUM, MAXIMUM };
+    if (relative)
+        level += link->power;
+    int8_t requested = level;
+    link->power = requested;
+    unsigned result = NORMAL;
+    if (requested < 0) {
+        link->power = 0;
+        result = MINIMUM;
+    } else if (requested >= RADIO_LEVELS) {
+        link->power = RADIO_LEVELS - 1;
+        result = MAXIMUM;
+    }
+    int limit = radio_config.maximum.classic;
+    if (link->power >= limit) {
+        link->power = limit;
+        result = MAXIMUM;
+    }
+    link->frame->primary.tx_power = radio_tx_power(link->power);
+    link->frame->primary.tx_settings = radio_tx_settings(link->power);
+    return result;
 }
 
 void radio_set_fixed_power(void)

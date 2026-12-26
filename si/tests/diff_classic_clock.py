@@ -1,0 +1,143 @@
+"""Classic clock latching, supervision and the eight slot timers."""
+
+from baseband import LINK, FRAME
+from diff_le import LePair, LePort, radio_pair
+from diff_radio import CONFIG
+from machine import require
+
+STATE, SLOTS = 0x11328, 0x1CFD40
+LATCH, CLOCK, PHASE = 0x1C001C, 0x1C0020, 0x1C0024
+IRQ, CALLBACK, MESSAGE = 28, 0x1DF6000, 0x7200
+WINDOWS = ((STATE, 108), (LINK, 1024), (CONFIG, 1028), (MESSAGE, 80))
+
+
+class ClassicPort(LePort):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.regs.update({LATCH: 0, CLOCK: 0, PHASE: 0})
+        self.regs.update(dict.fromkeys(range(SLOTS, SLOTS+36, 4), 0))
+        self.latching = 0
+        self.hook(CALLBACK, lambda context, *_: self.events.append(context))
+
+    def mmio(self, address, width, write, value):
+        if address not in (LATCH, CLOCK, PHASE) and not SLOTS <= address < SLOTS+36:
+            return super().mmio(address, width, write, value)
+        require(width == 4, "Classic clock register width")
+        if address == LATCH and write:
+            self.latching = 2
+        if address == LATCH and not write:
+            self.regs[LATCH] = int(self.latching > 0)
+            self.latching -= 1
+        if not write:
+            value = self.regs[address]
+        elif address == SLOTS:
+            pending = (self.regs[SLOTS] >> 16) & ~(value >> 8)
+            self.regs[SLOTS] = (pending << 16) | (value & 255)
+        else:
+            self.regs[address] = value
+        self.accesses.append((address, write, value))
+        return value
+
+
+def compare(elf, app):
+    pair = LePair(elf, app, WINDOWS, ClassicPort)
+    for now in (0, 1, 0xfffe, 0x41eb000, 0x7fffffe, 0x7ffffff):
+        for cpu in pair.both:
+            cpu.regs[CLOCK], cpu.regs[PHASE] = now, now & 1023
+        pair.call("classic_clock", 0x1E21A76, result=True)
+        pair.call("classic_bit_clock", 0x1E26724, result=True)
+        for delta in (-5, -2, -1, 0, 1, 2, 3, 0x41eafff, 0x41eb000, 0x41eb001):
+            other = (now+delta) & 0x7ffffff
+            pair.call("classic_clock_ahead", 0x1E1C97C, other, now, result=True)
+            pair.call("classic_clock_elapsed", 0x1E1F6B6, other, now, result=True)
+    for mask in range(256):
+        for cpu in pair.both:
+            cpu.write(STATE+98, "B", mask)
+            cpu.write(STATE+96, "B", mask)
+        address = pair.call("radio_allocate_address", 0x1E21B3A, result=True)
+        expected = next((i for i in range(1, 8) if not mask & 1 << i), mask)
+        require(address == expected, "LT_ADDR selection")
+        if mask != 255:
+            index = pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
+            require(index == next(i for i in range(8) if not mask & 1 << i), "Timer selection")
+
+    for limit in (0, 5, 9, 15):
+        for relative in range(2):
+            for level in (0, 1, 5, 8, 9, 10, 127, 128, 254, 255):
+                for cpu in pair.both:
+                    cpu.write(CONFIG, "H", limit)
+                    cpu.write(LINK+228, "I", FRAME)
+                    cpu.write(LINK+184, "B", 4)
+                pair.call("radio_set_power", 0x1E22226, LINK, relative, level, result=True)
+    return pair.results()
+
+
+def setup(elf, app):
+    pair = radio_pair(elf, app, ClassicPort)
+    pair.windows += WINDOWS
+    for cpu in pair.both:
+        cpu.write(STATE, "II", STATE, STATE)
+        cpu.call(cpu.symbols.get("interrupt_register", 0x1E299D2), IRQ, 2,
+                 cpu.symbols.get("classic_clock_irq", 0x1E26480))
+    return pair
+
+
+def fire(pair, now, pending):
+    for cpu in pair.both:
+        cpu.regs[CLOCK] = now
+        cpu.regs[SLOTS] |= pending << 16
+        cpu.events.clear()
+        cpu.interrupt(IRQ, budget=30000)
+    pair.check("Classic clock interrupt")
+    require(pair.factory.events == pair.rebuilt.events, "Slot timer callbacks")
+    return pair.factory.events.copy()
+
+
+def compare_irq(elf, app):
+    pair = setup(elf, app)
+    for index in range(8):
+        require(index == pair.call("slot_timer_allocate", 0x1E21C0A, result=True), "Timer index")
+        callback = CALLBACK | (index & 1)
+        pair.call("slot_timer_schedule", 0x1E21B9A, index, callback, LINK+index, 21, 65526)
+        require(pair.factory.regs[SLOTS+4+4*index] == 65547, "Explicit timer start")
+        pair.call("slot_timer_disable", 0x1E266E4, index)
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = 0x7fffffe
+        pair.call("slot_timer_set", 0x1E21BCA, index, callback, LINK+index, 30)
+        pair.call("slot_timer_reset", 0x1E21BE2, index, 3)
+        require(pair.factory.regs[SLOTS+4+4*index] == 0x8000001, "Native slot deadline")
+    require(fire(pair, 1, 0xaa) == [LINK+i for i in range(1, 8, 2)], "Release-on-fire timers")
+    require(pair.factory.read(STATE+96, "B") == (0x55,), "Reserved timer mask")
+    require(fire(pair, 2, 0xff) == [LINK+i for i in range(0, 8, 2)], "Repeated flags")
+    require(not fire(pair, 3, 0xff), "Disabled timers")
+    for index in range(8):
+        pair.call("slot_timer_release", 0x1E21B6A, index)
+    require(pair.factory.read(STATE+96, "B") == (0,), "Slot timer leaked")
+    return pair.results()
+
+
+def compare_supervision(elf, app):
+    pair = setup(elf, app)
+    pair.call("mailbox_init", 0x279C)
+    pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1645E, budget=20000)
+    pair.call("list_add_tail", 0x1E0E274, LINK, STATE)
+    for cpu in pair.both:
+        cpu.write(CONFIG, "H", 7)
+        cpu.write(LINK+228, "I", FRAME)
+    for sniff in (0, 2):
+        for cpu in pair.both:
+            cpu.write(STATE+84, "I", 42000)
+            cpu.write(LINK+43, "B", sniff)
+            cpu.write(LINK+58, "HI", 2000, 0x7ffff00)
+            cpu.write(LINK+184, "B", 1)
+        deadline = 2000 + (6400 if sniff else 0)
+        for elapsed in (998, 1000, deadline-1, deadline):
+            fire(pair, elapsed-256, 0)
+            require(pair.factory.read(LINK+184, "B") == (7 if elapsed >= 1000 else 1,),
+                    "Supervision power boost")
+            expected = 2000 if elapsed < deadline else 0
+            require(pair.factory.read(LINK+58, "H") == (expected,), "Supervision timeout")
+        pair.call("task_wait", 0x2646, MESSAGE, result=True)
+        require(pair.factory.read(MESSAGE, "III") == (0x400001, LINK, 3), "Timeout event")
+        require(pair.factory.read(STATE+84, "I") == (0,), "Sleep deadline retained")
+    return pair.results()
