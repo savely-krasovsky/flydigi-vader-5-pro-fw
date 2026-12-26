@@ -6,6 +6,7 @@ from random import Random
 from board import CONTROLLER
 from diff_boot import BOOT
 from diff_kernel import KernelPair
+from diff_user_task import TICK
 from machine import Machine, RETURN, require
 
 CHANNELS = CONTROLLER+1820
@@ -14,26 +15,37 @@ REFERENCE, DIVIDER = 15, 0x50000f
 
 
 class Battery(Machine):
+    def prepare(self):
+        self.task = self.symbols.get("user_task", 0x1E0A76E)
+        self.motion = self.symbols.get("motion_push", 0x1E0499E)
+        wait = self.symbols.get("task_wait", 0x2646)
+        self.stops = (wait, wait + 0x2000000)
+        for pc in (*self.stops, self.motion):
+            self.cpu.add_breakpoint(pc)
+        self.hook(self.symbols.get("task_delay", 0x1908), lambda *_: None)
+
     def tick(self):
-        if not self.tracing:
-            self.call("battery_tick")
-            return
+        # Run both implementations from the task entry. Stop before motion
+        # sampling so only the battery window has touched the report.
+        self.write(CONTROLLER + 96, "B", 0)
+        self.write(CONTROLLER + 352, "B", 0)
         c = self.cpu
-        c.set_reg("sp", self.call_stack-44)
+        c.set_reg("sp", self.call_stack)
         c.set_reg("rets", RETURN)
-        c.set_reg(9, 0)
-        c.set_reg(13, CONTROLLER)
-        c.pc = 0x1E0A7F0
+        c.pc = self.task
         self.terminated = False
-        stop = 0x1E0A934
-        c.add_breakpoint(stop)
-        require(self.resume(c.pc, 5000, (stop,)) == stop, "Motion sampler")
+        require(self.resume(c.pc, 1000, self.stops) in self.stops, "User inbox")
+        self.write(c.r[0], "I", TICK)
+        c.set_reg(0, 13)
+        c.pc = c.get_reg("rets")
+        require(self.resume(c.pc, 5000, (self.motion,)) == self.motion, "Motion sampler")
 
 
 def compare(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 1900),), Battery)
     rng = Random(0x1E0A7F0)
     for cpu in pair.both:
+        cpu.prepare()
         cpu.store(CONTROLLER, bytes(1900))
         cpu.store(CHANNELS, b"\xff"*64)
         cpu.write(CHANNELS+8, "IH", REFERENCE, 1168)
@@ -64,4 +76,18 @@ def compare(elf, app):
             cpu.write(CHANNELS+12, "H", reference)
             cpu.write(CHANNELS+52, "H", reading)
         tick()
+
+    # Before the first complete scan either channel may be absent.
+    for has_reference, has_battery in product((False, True), repeat=2):
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(1900))
+            cpu.write(BOOT + 30, "H", 0)
+            cpu.store(CHANNELS, b"\xff" * 64)
+            if has_reference:
+                cpu.write(CHANNELS, "IH", REFERENCE, 1168)
+            if has_battery:
+                cpu.write(CHANNELS + 8, "IH", DIVIDER, 875)
+        tick()
+        expected = 3500 if has_reference and has_battery else 0
+        require(pair.factory.read(TOTAL, "I") == (expected,), "Partial ADC scan")
     return pair.results()

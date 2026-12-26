@@ -618,7 +618,10 @@ The boot test reaches the first mailbox wait and delay in
 the host. The [message tests](tests/diff_user_task.py) separately observe
 the gamepad, render and random page requests at their call boundaries.
 They exercise battery hysteresis, charge debounce, indicator timing,
-suspended ticks and Switch reconnects.
+suspended ticks and Switch reconnects. The [battery tests](tests/diff_battery.py)
+run each task from its entry to the motion sampler. A missing ADC reference
+makes the BR23 divider return zero. The [scan tests](tests/diff_adc.py)
+check the eight-sample history and 16-bit sum for every channel.
 
 [Clock tests](tests/diff_clock.py) compare voltage and PLL selection, all
 16 flash modes, the bus divider boundaries and both timer clients during

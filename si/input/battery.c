@@ -1,5 +1,5 @@
 #include "input/battery.h"
-#include "driver/adc.h"
+#include "driver/adc_voltage.h"
 #include "reconstruction/ram.h"
 
 enum { WINDOW = 64, FULL = 4 };

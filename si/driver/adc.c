@@ -1,12 +1,12 @@
 #include "driver/adc.h"
 #include "driver/adc_conversion.h"
+#include "driver/adc_voltage.h"
 #include "driver/br23.h"
 #include "driver/clock.h"
 #include "driver/delay.h"
 #include "driver/p33.h"
 #include "driver/power.h"
 #include "reconstruction/ram.h"
-#include "system/boot.h"
 #include "system/interrupt.h"
 #include "system/timer.h"
 #include <string.h>
@@ -47,20 +47,6 @@ uint16_t adc_sum(uint32_t channel)
     return 0;
 }
 
-static unsigned bandgap_mv(void)
-{
-    unsigned trim = boot_info.trim >> 4;
-    double correction = (trim & 31) * 3.2;
-    return 1168.0 + (trim & 32 ? -correction : correction);
-}
-
-unsigned adc_battery_mv(void)
-{
-    unsigned reference = adc_sum(ADC_BANDGAP);
-    unsigned battery = adc_sum(ADC_BATTERY);
-    return reference ? (bandgap_mv() * battery / reference) * 4 : 0;
-}
-
 /* Step the weak regulator up until the measured voltage exceeds 700 mV.
  * The exhausted setting (8) is also passed to the sleep driver. */
 static void calibrate_weak_supply(void)
@@ -75,8 +61,7 @@ static void calibrate_weak_supply(void)
         adc_enable_pmu();
         unsigned reference = adc_average(ADC_BANDGAP);
         unsigned measured = adc_average(ADC_WEAK_SUPPLY);
-        /* PI32v2 emulation yields zero when the reference is absent. */
-        unsigned mv = reference ? bandgap_mv() * measured / reference : 0;
+        unsigned mv = adc_measure_mv(measured, reference);
         if (mv > 700)
             break;
     } while (++controller.weak_level < 8);

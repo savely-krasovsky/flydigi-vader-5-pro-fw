@@ -115,11 +115,12 @@ __attribute__((section(".text.adc_timer_irq"))) INTERRUPT void adc_timer_irq(voi
     unsigned slot = controller.adc_slot;
     uint16_t *samples = controller.adc_samples[slot];
     unsigned sum = 0;
-    for (unsigned i = 1; i < ADC_SAMPLES; i++) {
-        samples[i - 1] = samples[i];
+    unsigned i;
+    for (i = 0; i < ADC_SAMPLES - 1; i++) {
+        samples[i] = samples[i + 1];
         sum += samples[i];
     }
-    samples[ADC_SAMPLES - 1] = result;
+    samples[i] = result;
     controller.adc_scan.slots[slot].sum = sum + result;
     controller.adc_slot = next;
 }
