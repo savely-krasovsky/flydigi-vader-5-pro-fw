@@ -103,6 +103,15 @@ resume path multiplies the entire sleep duration by the clock rate with
 32-bit wraparound. An indefinite sleep reuses the last cycle adjustment.
 The tests check these effects against MMIO writes and all three counters.
 
+The [sleep tests](tests/diff_power_cycle.py) exercise the actual client
+list, scheduler, PMU timers, board pins, [USB controller](usb/controller.c)
+and flash shutdown together. While the serial flash controller is off,
+the trace must stay in internal RAM. A 30-tick request at 32,768 Hz gives
+9,830 counter cycles. SI converts this back to 299,987 microseconds and
+advances 29 ticks. On early wake it reads the elapsed count instead.
+The tests supply oscillator, comparator and counter values. They cannot
+establish electrical timing or current consumption.
+
 The [MMU driver](driver/mmu.c) manages 941 physical pages in two RAM
 extents. The comparison covers the startup phase that initializes the
 table, a complete allocation and release, and moves between virtual

@@ -5,6 +5,7 @@ from pi32v2_emu import IDLE
 from context import Contexts, TASK_ENTRY
 from kernel import DEPTH, RUNNING, SCHEDULER
 from machine import require
+from sleep import POWER
 
 IDLE_HANDLE = 0x2918
 NAME = 0x7200
@@ -39,9 +40,9 @@ class Startup(Contexts):
         require(self.read(task + 4, "I") == (256,), "Idle stack size")
 
     def wake(self):
-        # Bound this test at the board-specific power manager.
-        calls = []
-        self.hook(0x1E2E720, lambda *_: calls.append(self.read(DEPTH, "I")[0]))
+        # The idle task tries to sleep. No power clients are registered yet.
+        self.write(POWER + 20, "I", 0xFFFFFFFF)
         self.resume(self.cpu.pc, 5000, self.entries, allow_idle=True)
-        require(self.cpu.status == IDLE and calls == [1], "Sleep without scheduler suspension")
+        require(self.cpu.status == IDLE and self.read(DEPTH, "I") == (0,), "Idle resume")
+        require(self.read(POWER + 20, "I") == (0,), "Missing sleep attempt")
         require(self.p33.regs[0x80] & 64, "Missing watchdog clear")
