@@ -9,7 +9,7 @@ const RecordBackend stores[STORE_COUNT] = {
     [STORE_FILE] = {config_start, config_accept, config_read, NULL, NULL, config_read_index}};
 
 const char address_path[] = "mnt/sdfile/app/btif";
-const AddressSlot address_slots[] = {{RECORD_ADDRESS, 6}, {RECORD_SECOND_ADDRESS, 6}, {0, 0}};
+const AddressSlot address_slots[] = {{RECORD_ADDRESS, 6}, {RECORD_OSCILLATOR, 6}, {0, 0}};
 
 const char config_path[] = "mnt/sdfile/app/cfg_tool.bin";
 

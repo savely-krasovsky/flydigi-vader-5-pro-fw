@@ -17,6 +17,7 @@ SECTIONS
     .data.timer_queues 0x2970 : { *(.data.timer_queues) }
     .data.board 0x299c : { *(.data.board) }
     .data.patterns 0x2db9 : { *(.data.patterns) }
+    .data.radio_config 0x493c : { *(.data.radio_config) }
     .data.controller_workers 0x4d40 : { *(.data.controller_workers) }
     .data.hci_info 0x4d58 : { *(.data.hci_info) }
     .data.le_info 0x4e04 : { *(.data.le_info) }
