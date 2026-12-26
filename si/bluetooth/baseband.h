@@ -28,7 +28,8 @@ _Static_assert(offsetof(RadioFrame, tx_pointer) == 24 && offsetof(RadioFrame, li
 typedef struct {
     ListHead entry;
     uint8_t index, afh_timer, state, esco_address;
-    uint8_t link_timing[172]; /* Radio timing and power state still under study. */
+    uint8_t before_mode[31], mode_flags;
+    uint8_t link_timing[140]; /* Radio timing and power state still under study. */
     uint8_t power, max_slots, page_scan;
     uint8_t address[6];
     uint32_t device_class;
@@ -42,11 +43,17 @@ typedef struct {
     struct TestMode *test;
 } RadioLink;
 
-_Static_assert(offsetof(RadioLink, address) == 187 && offsetof(RadioLink, frame) == 228 &&
-                   offsetof(RadioLink, control) == 240 && offsetof(RadioLink, user) == 248 &&
-                   offsetof(RadioLink, tx) == 264 && offsetof(RadioLink, test) == 276,
+_Static_assert(offsetof(RadioLink, mode_flags) == 43 && offsetof(RadioLink, address) == 187 &&
+                   offsetof(RadioLink, frame) == 228 && offsetof(RadioLink, control) == 240 &&
+                   offsetof(RadioLink, user) == 248 && offsetof(RadioLink, tx) == 264 &&
+                   offsetof(RadioLink, test) == 276,
                "BR/EDR transmit queues");
 
+extern ListHead radio_links;
+extern struct PageScan *page_scan;
+extern struct InquiryScan *inquiry_scan;
+
+int classic_all_sniff(void);
 void radio_link_control(RadioFrame *frame, unsigned slot, unsigned type);
 void radio_tx_prepare(RadioFrame *frame, unsigned slot, const void *payload, unsigned length,
                       unsigned llid, unsigned type);

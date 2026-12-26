@@ -67,3 +67,23 @@ void radio_enqueue(RadioLink *link, TransmitPacket *packet)
     }
     interrupt_unlock();
 }
+
+ListHead radio_links;
+struct PageScan *page_scan;
+struct InquiryScan *inquiry_scan;
+
+int classic_all_sniff(void)
+{
+    enum { SNIFF = 1 << 1 };
+    if (page_scan || inquiry_scan)
+        return 0;
+    uint8_t active = 0, sleeping = 0;
+    for (ListHead *entry = radio_links.next; entry != &radio_links; entry = entry->next) {
+        RadioLink *link = (RadioLink *)entry;
+        if (!link->frame)
+            continue;
+        sleeping += !!(link->mode_flags & SNIFF);
+        ++active;
+    }
+    return active == sleeping && active;
+}
