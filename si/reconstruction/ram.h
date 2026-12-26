@@ -56,7 +56,7 @@ typedef struct {
     uint8_t wake_variant;
     uint8_t report_interval, mode_hold, report_delay, indicator_mask;
     uint8_t indicator_time, charge_samples, charge_level;
-    uint8_t indicator_ticks, indicator_reverse, service_divider, skip_feedback;
+    uint8_t indicator_ticks, indicator_reverse, service_divider, flashplay_length;
     uint8_t motors[MOTOR_COUNT];
     uint8_t mcu_length;
     uint8_t wireless_selected;
@@ -168,8 +168,8 @@ typedef struct {
     uint32_t acl_completed, acl_sent;
     const uint8_t *sdp_record;
     uint8_t host_pending, before_host_enabled[3], host_enabled, before_subscribed[3], le_subscribed,
-        before_wireless_ready[19], wireless_ready, before_touch_read[3], touch_report_read,
-        before_wired[3];
+        before_received[3], le_received, before_wireless_ready[15], wireless_ready,
+        before_touch_read[3], touch_report_read, before_wired[3];
     uint8_t wired_requested;
     uint8_t before_pending[3];
     uint32_t pending_mode;
@@ -252,7 +252,7 @@ typedef struct {
     Mutex app_lock;
     Semaphore timer_ready;
     ClassicPeer peers[PROFILE_COUNT];
-    uint8_t before_mailbox[100];
+    uint8_t flashplay_mailbox[100];
     uint8_t mcu_mailbox[100];
     uint8_t hid_mailbox[2][USB_PACKET_SIZE];
     uint16_t adc_samples[ADC_CHANNELS][ADC_SAMPLES];
@@ -263,7 +263,7 @@ typedef struct {
     uint8_t before_factory_calibration[80];
     SwitchFactory switch_factory;
     MotionTrack tracks[TRACK_COUNT];
-    uint8_t before_mcu[512];
+    uint8_t le_write[256], le_reply[256];
     McuResponse mcu;
     uint8_t before_pattern;
     Pattern active_pattern;
@@ -553,6 +553,12 @@ _Static_assert(offsetof(Controller, flash) == 1288 && offsetof(Controller, flash
                "flash and access lock");
 
 _Static_assert(offsetof(Controller, vm_busy) == 80 && offsetof(Controller, vm) == 5000, "VM");
+
+_Static_assert(offsetof(Controller, flashplay_length) == 57 &&
+                   offsetof(Controller, flashplay_mailbox) == 2532 &&
+                   offsetof(Controller, le_received) == 472 &&
+                   offsetof(Controller, le_write) == 3852 && offsetof(Controller, le_reply) == 4108,
+               "GATT command buffers");
 
 extern Controller controller;
 extern ModeRecord next_mode;

@@ -4,7 +4,7 @@
 #include "storage/records.h"
 #include <string.h>
 
-enum { MAIN_FALLBACK = 0x7121, SI_VERSION = 0x3605 };
+enum { MAIN_FALLBACK = 0x7121 };
 
 uint8_t identity_model(void)
 {

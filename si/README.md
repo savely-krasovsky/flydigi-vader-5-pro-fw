@@ -638,6 +638,14 @@ The touch report map contains three contacts and an eight-bit count.
 Tests reassemble its 196 bytes and check every Read Blob offset from 0
 through 196, including the final update to the control state.
 
+[Flashplay commands](profile/command.c) return the Main serial number and
+SI revision, select the reporting mode, drive the motors and transfer a
+profile in 16-byte blocks. The upload order adds a third axis, five motions
+and twenty buttons after the macro steps. Reads follow native slot order.
+The [write tests](tests/diff_gatt.py) check all 64 blocks in both directions,
+feedback, checksums, subscriptions and the subsequent parameter request.
+The frame loop consumes the received length before resuming input reports.
+
 The [ATT replies](bluetooth/att.c) carry the active handle and CID.
 [Packet tests](tests/diff_att.py) check every transmitted byte, including
 MTU exchange, discovery, errors and long reads. The two-byte read helper
