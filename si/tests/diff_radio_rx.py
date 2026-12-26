@@ -1,0 +1,179 @@
+"""Inject completed RX banks into the Classic link controller."""
+
+from itertools import product
+from struct import pack
+
+from diff_acl_receive import RECEIVED, delivery, prepare, receive
+from diff_classic_clock import CLOCK
+from diff_discovery import DESCRIPTOR
+from diff_exchange import FRAMES
+from diff_sniff import FIRST, LINKS
+from machine import require
+
+RESUMED = 0x11390
+GOOD = 0x8f03
+ERROR = 0x1CFC18
+
+
+def setup(elf, app):
+    pair = prepare(elf, app)
+    pair.call("radio_sniff_init", 0x1E21DCC)
+    pair.windows += ((RESUMED, 1), (DESCRIPTOR, 52))
+    for cpu in pair.both:
+        cpu.store(FRAMES, bytes(180))
+        cpu.write(LINKS+9, "B", 255)
+        cpu.write(LINKS+39, "B", 0)
+        cpu.write(LINKS+43, "B", 0)
+    for bank in (0, 1):
+        pair.call("radio_prepare_rx", 0x1E23F6C, LINKS, bank)
+    return pair
+
+
+def fill(pair, bank, llid, data, status=GOOD):
+    for cpu in pair.both:
+        address, = cpu.read(LINKS+92+4*bank, "I")
+        cpu.store(address, data)
+        cpu.write(FRAMES+40+2*bank, "H", status)
+        cpu.write(FRAMES+44+2*bank, "H", (len(data) << 3) | llid)
+        cpu.write(FRAMES+92+bank, "B", 1)
+
+
+def drain(pair, toggle=0, slot=0):
+    for cpu in pair.both:
+        cpu.write(FRAMES+14, "B", toggle)
+    pair.call("radio_drain_rx", 0x1E229EA, LINKS, slot, budget=50000)
+
+
+def notification(pair, code=5):
+    result = pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
+    require(result == 13, "Controller mailbox")
+    require(pair.factory.read(DESCRIPTOR, "III") == (0x400001, LINKS, code), "Packet event")
+
+
+def deliver(pair, data):
+    notification(pair)
+    packet, = pair.factory.read(RECEIVED, "I")
+    require(packet != RECEIVED, "Queued receive packet")
+    receive(pair, delivery(packet, data))
+    pair.call("classic_release_acl", 0x1E20B66, packet+28)
+
+
+def compare(elf, app):
+    pair = setup(elf, app)
+    data = pack("<HH", 37, 0x41) + bytes(range(37))
+    for toggle, split in product((0, 1), range(4, len(data)+1)):
+        fill(pair, toggle, 2, data[:split])
+        if split != len(data):
+            fill(pair, toggle ^ 1, 1, data[split:])
+        drain(pair, toggle)
+        require(pair.factory.read(LINKS+260, "I") == (0,), "Reassembled in the radio")
+        deliver(pair, data)
+
+    for first, second in ((data[:8], data), (data[:8], data[8:]+b"x")):
+        fill(pair, 0, 2, first)
+        drain(pair)
+        require(pair.factory.read(LINKS+260, "I") != (0,), "First fragment saved")
+        fill(pair, 1, 2 if second == data else 1, second)
+        drain(pair)
+        if second == data:
+            deliver(pair, data)
+        else:
+            require(pair.factory.read(LINKS+260, "I") == (0,), "Excess continuation released")
+
+    for bank in (0, 1):
+        fill(pair, bank, 1, b"orphan")
+        drain(pair)
+        fill(pair, bank, 2, pack("<HH", 2044, 65))
+        drain(pair)
+        pair.call("radio_block_rx", 0x1E2262E, LINKS)
+        fill(pair, bank, 2, data)
+        drain(pair)
+        deliver(pair, data)
+        require(pair.factory.read(LINKS+16, "B") == (1 << bank,), "Bank held")
+        pair.call("radio_resume_rx", 0x1E22F98, LINKS)
+        require(pair.factory.read(FRAMES+92+bank, "B") == (0,), "Bank re-enabled")
+
+    for cpu in pair.both:
+        cpu.write(LINKS+17, "B", 1)
+    fill(pair, 0, 2, data)
+    drain(pair)
+    notification(pair)
+    receive(pair)
+    return pair.results()
+
+
+def compare_status(elf, app):
+    pair = setup(elf, app)
+    for slot, status in product((0, 1, 2), range(256)):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = 0x12345
+            cpu.regs[ERROR] = (status-128) & 0xffffffff
+            cpu.write(LINKS+20, "B", 6 if slot == 2 else 0xff)
+            cpu.write(LINKS+27, "B", status % 64)
+            cpu.write(LINKS+48, "H", 0)
+            cpu.write(FRAMES+136, "H", ((status%33) << 8) | status)
+        fill(pair, 0, 0, b"", status << 8)
+        try:
+            drain(pair, slot=slot)
+        except AssertionError as error:
+            raise AssertionError(f"Slot {slot} status {status:#x} {error}") from error
+    for flags, mode, window in product((0, 4, 8, 12), (0, 1, 8, 9), (0, 1)):
+        for cpu in pair.both:
+            cpu.write(LINKS+12, "B", window)
+            cpu.write(LINKS+39, "B", flags)
+            cpu.write(LINKS+43, "B", mode)
+            cpu.write(LINKS+27, "B", 1)
+            cpu.write(LINKS+48, "H", 0)
+            cpu.write(FRAMES+58, "H", 430)
+        fill(pair, 0, 2, b"", GOOD)
+        fill(pair, 1, 2, b"", GOOD)
+        drain(pair, slot=1)
+    return pair.results()
+
+
+def compare_power(elf, app):
+    pair = setup(elf, app)
+    for count, reading, flags in product((0, 5, 6, 11, 12, 17, 18, 255),
+                                         (0, 7, 8, 9, 27, 28, 32 << 8), (0, 1, 2, 4, 8, 16, 24)):
+        for cpu in pair.both:
+            cpu.write(LINKS+44, "BBBxH", flags, count, count, 5000)
+            cpu.write(FRAMES+136, "H", reading)
+        fill(pair, 0, 0, b"", GOOD)
+        try:
+            drain(pair, slot=1)
+        except AssertionError as error:
+            raise AssertionError(f"Power {count} {reading} {flags} {error}") from error
+        if not flags & 4 and pair.factory.read(LINKS+44, "B")[0] & 4:
+            notification(pair, 11)
+    return pair.results()
+
+
+def compare_pending(elf, app):
+    from diff_classic_clock import STATE
+
+    pair = setup(elf, app)
+    pair.call("list_add_tail", 0x1E0E274, LINKS, STATE)
+    pair.call("receive_limit", 0x1E1F346, 0, 1)
+    data = pack("<HH", 3, 0x41) + b"abc"
+    for bank in (0, 1):
+        held = pair.call("receive_alloc", 0x1E1DE40, 0, 256, result=True)
+        for cpu in pair.both:
+            cpu.write(RESUMED, "B", 1)
+        fill(pair, bank, 2, data)
+        drain(pair)
+        require(pair.factory.read(LINKS+25, "B") == (1 << bank,), "Pending allocation")
+        pair.call("radio_release_packet", 0x1E23830, held, budget=50000)
+        require(pair.factory.read(LINKS+25, "B") == (0,), "Retried allocation")
+        deliver(pair, data)
+
+    for control in (b"\x06\x18", b"\x31", b"\x78"+pack("<IB", 500, 1)+bytes(10),
+                    b"\x79"+pack("<IB", 0, 0)+bytes(10)):
+        fill(pair, 0, 3, control)
+        drain(pair)
+        require(pair.factory.read(RECEIVED, "I") == (RECEIVED,), "Consumed by radio")
+    fill(pair, 1, 3, b"\x02\0")
+    drain(pair)
+    notification(pair)
+    packet, = pair.factory.read(RECEIVED, "I")
+    receive(pair, (FIRST, packet, (0,)))
+    return pair.results()

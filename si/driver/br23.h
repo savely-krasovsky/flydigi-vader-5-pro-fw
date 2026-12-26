@@ -245,6 +245,7 @@ _Static_assert(sizeof(AfhBank) == 12, "AFH register bank");
 #define BT_BIT_CLOCK        (*(volatile const uint32_t *)0x1c0024)
 #define BT_PHASE            (*(volatile const uint32_t *)0x1cfc6c)
 #define BT_WAKE_CONTROL     (*(volatile uint32_t *)0x1cfc70)
+#define BT_FREQUENCY_ERROR  (*(volatile const uint32_t *)0x1cfc18)
 #define BT_EXCHANGE_BASE    (*(volatile uint32_t *)0x1cfc44)
 #define PMU_CONTROL         (*(volatile uint32_t *)0x1e3e00)
 #define RTC_CONTROL         (*(volatile uint32_t *)0x1e3e04)

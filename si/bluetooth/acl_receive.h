@@ -5,6 +5,8 @@
 
 extern volatile uint8_t classic_rx_resumed;
 void classic_release_acl(uint8_t *data);
+void radio_block_rx(RadioLink *link);
+void radio_resume_rx(RadioLink *link);
 void radio_drain_rx(RadioLink *link, unsigned slot);
 void radio_release_packet(ReceivePacket *packet);
 void lmp_resume_acl(LmpConnection *connection);
