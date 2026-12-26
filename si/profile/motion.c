@@ -50,7 +50,7 @@ static const MotionBinding *selected_binding(void)
         if (index >= MOTION_BINDINGS)
             continue;
         const MotionBinding *binding = &mapping.motion[index];
-        if (state->motion_lock == 1 && binding->source == 13)
+        if (state->anchor.locked == 1 && binding->source == 13)
             continue;
         if (state->toggle == 1 && binding->type == MAP_TOGGLE)
             return binding;
@@ -80,7 +80,7 @@ static void bound_motion(Movement *movement, const MotionBinding *binding)
 
 static bool stick_suppressed(void)
 {
-    if (controller.mapping.motion_lock)
+    if (controller.mapping.anchor.locked)
         return true;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         const MotionTrack *track = &controller.tracks[i];

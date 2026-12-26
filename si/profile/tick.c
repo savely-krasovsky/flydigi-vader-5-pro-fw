@@ -48,9 +48,9 @@ static void center(unsigned index)
     track->x += x;
     track->y += y;
     track_clamp(index);
-    state->origin_x = (int16_t)track->x / 4;
-    state->origin_y = (int16_t)track->y / 4;
-    track->active = state->motion_pressed = (state->buttons >> 13) & 1;
+    state->anchor.x = (int16_t)track->x / 4;
+    state->anchor.y = (int16_t)track->y / 4;
+    track->active = state->anchor.pressed = (state->buttons >> 13) & 1;
 }
 
 static bool near_target(const MotionTrack *track)
@@ -259,13 +259,13 @@ static void tick(unsigned index)
             }
             return;
         case MAP_CENTER:
-            if (!state->motion_lock)
+            if (!state->anchor.locked)
                 break;
             center(index);
             return;
         case MAP_CENTER_HELD:
             if (!pressed(track)) {
-                state->motion_lock = 0;
+                state->anchor.locked = 0;
                 break;
             }
             center(index);

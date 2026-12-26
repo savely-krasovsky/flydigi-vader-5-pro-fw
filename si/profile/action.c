@@ -58,8 +58,8 @@ static void start_sequence(unsigned row)
 
 static void lock_center(void)
 {
-    controller.mapping.origin_x = 1024;
-    controller.mapping.origin_y = 1024;
+    controller.mapping.anchor.x = 1024;
+    controller.mapping.anchor.y = 1024;
     MotionTrack *track = &controller.tracks[TRACK_COUNT - 1];
     track->active = 0;
     track->type = MAP_CENTER;
@@ -106,8 +106,8 @@ static void motion_action(unsigned row, int source)
         case MAP_REPEAT:
             break;
         case MAP_LOCK_AXIS:
-            if (!state->motion_lock) {
-                state->motion_lock = 1;
+            if (!state->anchor.locked) {
+                state->anchor.locked = 1;
                 if (state->motion_enabled == 1)
                     lock_center();
             }
@@ -123,11 +123,11 @@ static void motion_action(unsigned row, int source)
             break;
         case MAP_CENTER:
         case MAP_CENTER_HELD:
-            state->motion_lock = !state->motion_lock;
-            if (state->motion_lock && state->motion_enabled == 1) {
+            state->anchor.locked = !state->anchor.locked;
+            if (state->anchor.locked && state->motion_enabled == 1) {
                 track_start_motion(row, 0);
-                state->origin_x = motion->x * 8;
-                state->origin_y = motion->y * 8;
+                state->anchor.x = motion->x * 8;
+                state->anchor.y = motion->y * 8;
             }
             return;
         case MAP_DRAG:

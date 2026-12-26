@@ -41,7 +41,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/
                    usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
                    driver/buttons.o driver/button_scan.o link/bus_start.o link/dongle.o \
-                   input/sample.o input/stick.o \
+                   input/sample.o input/stick.o profile/index.o \
                    link/board.o link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
                    $(TIMERS) \
