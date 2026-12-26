@@ -2,7 +2,7 @@
 #include "profile/track.h"
 #include "reconstruction/ram.h"
 
-enum { CHORD_WINDOW = 3, KEEP_BUTTON = 0x80, DIRECTION_SOURCE = 64 };
+enum { CHORD_WINDOW = 3, KEEP_BUTTON = 0x80 };
 
 static uint32_t chord_buttons(uint32_t buttons, unsigned index)
 {
@@ -128,10 +128,11 @@ static void direction_buttons(unsigned axis)
         *last = 0;
         return;
     }
-    unsigned bit = axis_direction(state->filtered_x[axis], state->filtered_y[axis]) + 4 * group;
+    unsigned bit =
+        axis_direction(state->filtered_x[axis], state->filtered_y[axis]) + AXIS_DIRECTIONS * group;
     uint8_t mask = 1u << bit;
     if (*last != mask)
-        mapping_press(DIRECTION_SOURCE + bit);
+        mapping_press(RIGHT_DIRECTIONS + bit);
     *last = mask;
 }
 

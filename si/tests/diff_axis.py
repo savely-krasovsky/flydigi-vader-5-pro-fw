@@ -62,6 +62,23 @@ def compare(elf, app):
                 pair.call("mapping_bank", 0x1E07B74, source, result=True)
             signed = source if source < 128 else source-256
             pair.call("mapping_active", 0x1E07BBA, signed & 0xffffffff, result=True)
+    # Each 32-bit bank has its own bit zero. The signed API rejects
+    # negative sources even when the low seven bits name an active bank bit.
+    for cpu in pair.both:
+        cpu.write(STATE+135, "B", 1)
+        cpu.write(STATE+48, "4I", 1, 2, 4, 8)
+    for source in (0, 1, 31, 32, 33, 63, 64, 66, 95, 96, 99, 127, 128, 161, 194, 227, 255):
+        signed = source if source < 128 else source-256
+        actual = pair.call("mapping_active", 0x1E07BBA, signed & 0xffffffff, result=True)
+        require(actual == (source in (0, 33, 66, 99)), "Input bank bit")
+
+    for bit, source in product(range(8), range(64, 72)):
+        mask = 1 << bit
+        for cpu in pair.both:
+            cpu.write(STATE+135, "B", 0)
+            cpu.write(CONTROLLER+7, "BB", mask & 15, mask & 240)
+        active = pair.call("mapping_active", 0x1E07BBA, source, result=True)
+        require(active == (source == 64+bit), "Stick direction bit")
     return pair.results()
 
 

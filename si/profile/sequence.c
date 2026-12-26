@@ -23,12 +23,12 @@ static void stick_step(MotionTrack *track, unsigned axis, bool invert)
 void track_sequence(unsigned index)
 {
     MotionTrack *track = &controller.tracks[index];
-    if (mapping_active((int8_t)track->cancel) ||
-        (track->type == MAP_SEQUENCE_HELD && !mapping_active((int8_t)track->source))) {
+    if (mapping_active(track->cancel) ||
+        (track->type == MAP_SEQUENCE_HELD && !mapping_active(track->source))) {
         track_release(index);
         return;
     }
-    if (track->type == MAP_SEQUENCE_RELEASE && mapping_active((int8_t)track->source)) {
+    if (track->type == MAP_SEQUENCE_RELEASE && mapping_active(track->source)) {
         track->ticks = 0;
         return;
     }

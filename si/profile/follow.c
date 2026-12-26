@@ -116,7 +116,7 @@ void track_trigger(unsigned index, unsigned invert, unsigned axis)
         track->delay--;
         return;
     }
-    bool pressed = mapping_active((int8_t)track->source);
+    bool pressed = mapping_active(track->source);
     int8_t x = 0, y = 0, level = 0;
     if (pressed) {
         if (!track->engaged)
@@ -157,7 +157,7 @@ void track_trigger(unsigned index, unsigned invert, unsigned axis)
     int sx = track->scale_x, sy = track->scale_y;
     for (unsigned i = 0; i < 3; i++) {
         const AuxiliaryBinding *aux = &state->auxiliary[i];
-        if (mapping_active((int8_t)aux->source)) {
+        if (mapping_active(aux->source)) {
             sx = sx * aux->scale / 256;
             sy = sy * aux->scale / 256;
             break;

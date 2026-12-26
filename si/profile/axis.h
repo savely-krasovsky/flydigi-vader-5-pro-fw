@@ -4,7 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { AXIS_UP, AXIS_RIGHT, AXIS_DOWN, AXIS_LEFT };
+enum { AXIS_UP, AXIS_RIGHT, AXIS_DOWN, AXIS_LEFT, AXIS_DIRECTIONS };
+enum { RIGHT_DIRECTIONS = 64, LEFT_DIRECTIONS = RIGHT_DIRECTIONS + AXIS_DIRECTIONS };
 
 int16_t axis_magnitude(int16_t x, int16_t y);
 int8_t axis_clamp(int16_t value);

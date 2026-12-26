@@ -31,7 +31,7 @@ static bool available(unsigned axis)
 
 static void held_motion(Movement *movement, const MotionTrack *track)
 {
-    if (!mapping_active((int8_t)track->source))
+    if (!mapping_active(track->source))
         return;
     const AxisBinding *right = &mapping.axes[1];
     /* While held, a nonzero threshold selects the right stick even at rest. */
@@ -54,7 +54,7 @@ static const MotionBinding *selected_binding(void)
             continue;
         if (state->toggle == 1 && binding->type == MAP_TOGGLE)
             return binding;
-        if (mapping_active((int8_t)binding->source))
+        if (mapping_active(binding->source))
             return binding;
     }
     return NULL;
