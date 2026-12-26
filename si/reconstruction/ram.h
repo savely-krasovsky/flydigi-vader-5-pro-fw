@@ -3,6 +3,8 @@
 
 #include "base/wire.h"
 #include "driver/charger.h"
+#include "driver/flash.h"
+#include "system/mutex.h"
 #include "driver/sfc.h"
 #include "feedback/rumble.h"
 #include "input/motion.h"
@@ -128,7 +130,9 @@ typedef struct {
     Color blend_end[LED_COUNT], blend_start[LED_COUNT];
     uint8_t before_identity[64];
     ModelRecord identity;
-    uint8_t before_pairing[174];
+    uint8_t before_flash[136];
+    FlashState flash;
+    uint8_t before_pairing[2];
     uint8_t flashplay_pair, flashplay_connect;
     uint8_t before_user_calibration[428];
     SwitchUser switch_user;
@@ -140,7 +144,8 @@ typedef struct {
     AnimationPhase phase;
     uint8_t before_led_ready[156];
     Semaphore led_ready;
-    uint8_t before_timer_ready[160];
+    Mutex flash_lock;
+    uint8_t before_timer_ready[80];
     Semaphore timer_ready;
     uint8_t before_factory_calibration[1000];
     SwitchFactory switch_factory;
@@ -234,6 +239,9 @@ _Static_assert(offsetof(Controller, phase) == 1964 && offsetof(Controller, activ
 _Static_assert(offsetof(Controller, led_ready) == 2124, "LED DMA semaphore");
 _Static_assert(offsetof(Controller, identity) == 1120, "model cache");
 /* These are linker symbols until the full RAM layout has owners. */
+_Static_assert(offsetof(Controller, flash) == 1288 && offsetof(Controller, flash_lock) == 2204,
+               "flash and access lock");
+
 extern Controller controller;
 extern ModeRecord next_mode;
 
