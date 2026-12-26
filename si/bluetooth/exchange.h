@@ -31,6 +31,11 @@ void radio_coexistence(void *context);
 
 void radio_gain(RadioFrame *frame, bool automatic, int gain);
 void radio_frame_power(RadioFrame *frame, unsigned level);
+void radio_frame_calibrate(RadioFrame *frame);
+void radio_frame_edr(RadioFrame *frame, bool enable);
+void radio_frame_key(RadioFrame *frame, const uint8_t *key);
+void radio_frame_encryption(RadioFrame *frame, uint8_t rx, uint8_t tx);
+bool radio_multiple_links(void);
 RadioFrame *radio_frame_alloc(void);
 void radio_frame_release(RadioFrame *frame);
 uint8_t radio_hop_index(RadioFrame *frame);

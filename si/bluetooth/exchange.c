@@ -28,6 +28,48 @@ void radio_gain(RadioFrame *frame, bool automatic, int gain)
     frame->primary.rx_gain = level < 0 ? 0 : level >= MAX_GAIN ? MAX_GAIN : level;
 }
 
+void radio_frame_calibrate(RadioFrame *frame)
+{
+    int32_t scaled = (0u - (uint16_t)radio_config.oscillator_offset) << 20;
+    frame->primary.pll = scaled / 24000;
+}
+
+void radio_frame_edr(RadioFrame *frame, bool enable)
+{
+    if (enable)
+        frame->mode |= 8;
+    else
+        frame->mode &= ~8u;
+}
+
+void radio_frame_key(RadioFrame *frame, const uint8_t *key)
+{
+    for (unsigned i = 0; i < 8; ++i)
+        frame->key[i] = key[2 * i] | (key[2 * i + 1] << 8);
+}
+
+void radio_frame_encryption(RadioFrame *frame, uint8_t rx, uint8_t tx)
+{
+    enum { RX_ENABLE = 1 << 15, TX_ENABLE = 1 << 7 };
+    frame->link_control[0] &= ~(TX_ENABLE | RX_ENABLE);
+    frame->link_control[1] &= ~(TX_ENABLE | RX_ENABLE);
+    unsigned mode = (rx << 15) | (tx << 7);
+    frame->link_control[0] |= mode;
+    frame->link_control[1] |= mode;
+}
+
+bool radio_multiple_links(void)
+{
+    enum { DETACHED = 4 };
+    uint8_t count = 0;
+    for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
+        RadioLink *link = (RadioLink *)item;
+        if (link->frame && !(link->link_flags & DETACHED))
+            ++count;
+    }
+    return count > 1;
+}
+
 RadioFrame *radio_frame_alloc(void)
 {
     interrupt_lock();
@@ -45,8 +87,7 @@ RadioFrame *radio_frame_alloc(void)
         frame->acl_priority = 0x1414;
         frame->esco_priority = 0x1d1d;
         frame->buffer_control = 0x206c;
-        int32_t scaled = (0u - (uint16_t)radio_config.oscillator_offset) << 20;
-        frame->primary.pll = scaled / 24000;
+        radio_frame_calibrate(frame);
         radio_gain(frame, false, 15);
         radio_frame_power(frame, 15);
         interrupt_unlock();
