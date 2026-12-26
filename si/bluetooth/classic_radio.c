@@ -59,10 +59,10 @@ void classic_state_reset(void)
     baseband.addresses = 0;
     baseband.supervision_timer = 0;
     baseband.peer_state = 0;
-    page_scan = NULL;
     page = NULL;
-    inquiry_scan = NULL;
+    page_scan = NULL;
     inquiry = NULL;
+    inquiry_scan = NULL;
     random_page = NULL;
     baseband.links.next = &baseband.links;
     baseband.links.previous = &baseband.links;
