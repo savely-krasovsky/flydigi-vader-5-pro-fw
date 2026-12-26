@@ -17,18 +17,18 @@ PAGE, PAGE_SCAN, INQUIRY_SCAN = 0x4F5C, 0x4F60, 0x4F68
 
 
 DEVICE, EIR, RX_EIR = 0x4EE0, 0x1C00C0, 0x1C00C4
-ALARM, RANDOM = 0x1C00E4, 0x1E3B00
+ALARM, RANDOM, PATTERN = 0x1C00E4, 0x1E3B00, 0x1C00D0
 
 
 class DiscoveryPort(ControllerPort):
     def __init__(self, **options):
         super().__init__(**options)
-        self.regs.update({EIR: 0, RX_EIR: 0, ALARM: 0, RANDOM: 0})
+        self.regs.update({EIR: 0, RX_EIR: 0, ALARM: 0, RANDOM: 0, PATTERN: 0})
 
     def mmio(self, address, width, write, value):
-        if address not in (EIR, RX_EIR, ALARM, RANDOM):
+        if address not in (EIR, RX_EIR, ALARM, RANDOM, PATTERN):
             return super().mmio(address, width, write, value)
-        require(width == 4 and write == (address != RANDOM), "Discovery register access")
+        require(width == 4 and (address == PATTERN or write == (address != RANDOM)), "Discovery register access")
         if write:
             self.regs[address] = value
         else:
