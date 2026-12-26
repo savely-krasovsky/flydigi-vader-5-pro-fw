@@ -16,6 +16,7 @@ import diff_ccm
 import diff_classic_clock
 import diff_classic_sleep
 import diff_classic_start
+import diff_voice
 import diff_discovery
 import diff_inquiry
 import diff_link_control
@@ -112,6 +113,7 @@ def run(elf, application, *, sdk=False):
                     diff_sniff.compare, diff_sniff.compare_requests, diff_sniff.compare_policy,
                     diff_baseband.compare_acl, diff_classic_clock.compare,
                     diff_classic_clock.compare_irq, diff_classic_clock.compare_supervision,
+                    diff_voice.compare, diff_voice.compare_links,
                     diff_classic_sleep.compare, diff_classic_start.compare, diff_controller_task.compare,
                     diff_link_control.compare, diff_link_control.compare_requests,
                     diff_link_control.compare_commands,

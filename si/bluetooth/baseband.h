@@ -3,6 +3,7 @@
 
 #include "bluetooth/activity.h"
 #include "bluetooth/bulk.h"
+#include "system/semaphore.h"
 #include <stdbool.h>
 
 typedef struct {
@@ -45,14 +46,17 @@ typedef struct {
     ListHead entry;
     uint8_t index, afh_timer, state, esco_address;
     uint8_t before_rx_state[3], rx_blocked, rx_state, discard_acl;
-    uint8_t before_link_flags[21], link_flags;
+    uint8_t test_connection, acl_enabled, sequence_error, suspend_voice;
+    uint8_t previous_clock, current_clock, window_count, stable_count, rx_pending, packet_offset;
+    uint8_t schedule_delay, channel_map[10], link_flags;
     uint8_t before_mode[3], mode_flags;
     uint8_t before_supervision[14];
     uint16_t supervision_timeout;
     uint32_t supervision_start;
     uint8_t before_rx_buffer[28];
     uint8_t *rx_buffer[2];
-    uint8_t link_timing[84]; /* Radio timing and power state still under study. */
+    uint32_t link_clock;
+    Semaphore voice_ready;
     uint8_t power, max_slots, page_scan;
     uint8_t address[6];
     uint32_t device_class;
