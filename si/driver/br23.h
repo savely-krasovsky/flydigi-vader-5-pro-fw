@@ -104,6 +104,7 @@ typedef struct {
 
 _Static_assert(offsetof(AesRegisters, nonce) == 28 && offsetof(AesRegisters, tag) == 52,
                "BR23 AES DMA");
+#define RANDOM_NUMBER    (*(volatile const uint32_t *)0x1e3b00)
 #define AES              ((AesRegisters *)0x1e4300)
 #define LE_PORT          ((LeRegisters *)0x1c801c)
 #define FLASH_WINDOW     ((FlashWindow *)0x1f0300)
