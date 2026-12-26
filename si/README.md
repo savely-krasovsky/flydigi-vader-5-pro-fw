@@ -529,6 +529,17 @@ outbound ACL packets. They also cover the Switch report interval in sniff
 mode, Classic HID channel setup and LE key distribution. The inbound ACL
 handler is still an import.
 
+Flashplay sends [direct input and touch reports](profile/report.c) on
+separate [ATT characteristics](bluetooth/notification.c). Both share
+five outstanding credits. The touch path skips its first 30 attempts.
+The direct input path checks the subscription after reserving two
+512-byte buffers. With the interrupt channel enabled and no subscription,
+only the first buffer is freed. [Tests](tests/diff_flashplay.py) also run
+the real PI32v2 heap. In that state both builds retain 520 bytes including
+overhead for each of the first five attempts, then stop at the credit
+limit. This measurement uses synthetic state and does not establish how
+often that combination occurs on hardware.
+
 The [LE host](bluetooth/smp.c) uses [software AES-128](bluetooth/aes128.c)
 for legacy pairing and private address resolution. This is separate from
 the radio's AES and CCM peripherals. Tests use the FIPS 197 block example,

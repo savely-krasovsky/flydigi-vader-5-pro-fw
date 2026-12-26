@@ -107,6 +107,7 @@ void mapping_index(void)
     memset(controller.tracks, 0, sizeof controller.tracks);
     state->toggle = 0;
     state->motion_lock = 0;
+    state->motion_pressed = 0;
     state->origin_x = 0;
     state->origin_y = 0;
     if (mapping.axis_mode >= 4)

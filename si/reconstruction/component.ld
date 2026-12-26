@@ -8,6 +8,7 @@ SECTIONS
     .data.idle_name 0x28de : { *(.data.idle_name) }
     .data.charger_config 0x2920 : { *(.data.charger_config) }
     .data.board_pins 0x2928 : { *(.data.board_pins) }
+    .data.touch_delay 0x2930 : { *(.data.touch_delay) }
     .data.reference_count 0x2932 : { *(.data.reference_count) }
     .data.charger_control 0x2934 : { *(.data.charger_control) }
     .data.wake_mask 0x2935 : { *(.data.wake_mask) }
