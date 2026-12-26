@@ -45,6 +45,8 @@ _Static_assert(sizeof(Contact) == 5 && offsetof(TouchReport, count) == 15 &&
 
 unsigned flashplay_contacts(TouchReport *report, unsigned filter);
 
+void flashplay_command(const uint8_t *value, unsigned length);
+void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t minor);
 void flashplay_frame(void);
 void flashplay_output(TouchReport *report);
 void flashplay_send(const uint8_t *data, unsigned length);
