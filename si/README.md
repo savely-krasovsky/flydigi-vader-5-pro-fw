@@ -466,6 +466,12 @@ length even if the device rejects a write past the configured limit.
 The [NOR model](tests/nor.py) tracks every page request, enforces page
 boundaries and programs synthetic bytes by clearing bits only.
 
+The [update storage path](storage/update_flash.c) processes 32-byte
+directory entries and continues the image CRC across successive chunks.
+The [update tests](tests/diff_update.py) compare erase addresses and sizes,
+watchdog strobes and scheduler delays on a synthetic NOR device. They cover
+page and sector prefixes, multiple full blocks and a partial last page.
+
 The [cache driver](driver/flash_cache.c) scans 128 sets of four tags.
 Invalidation includes adjacent lines touching the rounded interval.
 The [port tests](tests/flash_port.py) compare tag memory, the controller
