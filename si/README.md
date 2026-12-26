@@ -345,6 +345,14 @@ flag and blocks later adjustments. [Calibration tests](tests/diff_radio.py)
 compare the inline restore path, adjustment, record writes and register
 tables shared by Classic and LE.
 
+The [PLL tables](bluetooth/radio_pll.c) use a 48 MHz reference.
+The compiler evaluates the divider for each 1 MHz channel, including
+rounding to 24 fractional bits. Both constant arrays have 83 entries.
+The radio consumes 81 triples of control, divider and settling time in
+RAM. [Differential tests](tests/diff_radio_pll.py) vary the analog trim
+record and bank thresholds and restore all channels after carrier mode.
+Physical RF output is untested.
+
 The [file configuration reader](storage/config.c) checks a list starting
 at offset 512 of `btif` before using the defaults in `cfg_tool.bin`. Its
 first record determines whether the list is enabled. A failed lookup,
