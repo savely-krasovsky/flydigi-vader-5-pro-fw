@@ -31,6 +31,23 @@ class BufferTests(unittest.TestCase):
         self.assertEqual(call("buffer_pop", POOL), 0)
         self.assertEqual(call("buffer_largest", POOL), 440)
 
+    def test_alignment_and_split_threshold(self):
+        call = self.si.call
+        pool = call("buffer_init", POOL + 1, 256)
+        self.assertEqual(pool, POOL + 4)
+        self.assertEqual(call("buffer_largest", pool), 180)
+        packet = call("buffer_alloc", pool, 100)
+        self.assertEqual(packet, pool + 72)
+        # A 24-byte tail cannot hold a second packet header. At 28
+        # bytes it can be returned and merged with the next free block.
+        call("buffer_shrink", packet, 73)
+        self.assertEqual(call("buffer_size", packet), 128)
+        call("buffer_shrink", packet, 72)
+        self.assertEqual(call("buffer_size", packet), 100)
+        self.assertEqual(call("buffer_largest", pool), 80)
+        call("buffer_release", packet)
+        self.assertEqual(call("buffer_largest", pool), 180)
+
     def test_tail_and_wrap(self):
         call = self.si.call
         self.assertEqual(call("buffer_capacity", POOL, 100), 3)

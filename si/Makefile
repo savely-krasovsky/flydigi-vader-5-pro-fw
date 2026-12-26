@@ -34,7 +34,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    system/app_task.o storage/user_config.o system/list.o system/queue.o \
                    system/scheduler.o system/idle.o system/mailbox.o \
                    system/mutex.o system/task.o system/stack_frame.o \
-                   system/message.o usb/events.o usb/power.o \
+                   system/message.o system/buffer.o usb/events.o usb/power.o \
                    bluetooth/slots.o bluetooth/voice_port.o bluetooth/baseband.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o bluetooth/radio_fcc.o \
                    bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
@@ -42,6 +42,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    bluetooth/classic_clock.o bluetooth/bulk.o)
 # Keep the public voice and buffer controls available to the emulator under LTO.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u receive_limit -u receive_capacity \
+       -u buffer_size -u buffer_capacity -u buffer_shrink \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
@@ -66,7 +67,7 @@ MODULES := bluetooth/address_text bluetooth/classic_irq bluetooth/hid_input \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
            lighting/animation lighting/led_transfer link/frame link/wireless \
            profile/mapping storage/config storage/update_events storage/vm_write \
-           system/application system/heap_release \
+           system/application system/buffer_check system/heap_release \
            system/task_config system/timer_cancel usb/bus usb/controller
 # Inline both voice port setup sequences during Classic startup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os

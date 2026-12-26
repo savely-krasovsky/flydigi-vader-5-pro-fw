@@ -221,8 +221,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.gpio_ram)"
         elif item.section == ".text.spi_index":
             selector = "*.lto.o(.spi_code)"
-        elif item.section == ".text.cpu_assert_debug":
-            selector = "*.lto.o(.text.cpu_assert_debug)"
+        elif item.section in (".text.cpu_assert_debug", ".text.list_insert_tail"):
+            selector = f"*.lto.o({item.section})"
         elif (not selector and item.section not in inputs
               and item.section.startswith((".data.", ".rodata."))):
             # Named LTO data appears only during the probe link. Keep
