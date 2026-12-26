@@ -194,6 +194,7 @@
 0x1e02e20   0x1e02e58   .text.board_io_start                  open
 0x1e02e58   0x1e02e74   .text.sample_buttons                  exact
 0x1e02e74   0x1e02f5e   .text.gamepad_sample                  open
+0x1e02f5e   0x1e02f84   .text.profiles_load_peers             open
 0x1e02f84   0x1e02fe6   .text.switch_load_colors              open
 0x1e02fe6   0x1e03092   .text.switch_load_calibration         open
 0x1e03092   0x1e0310a   .text.records_load_settings           open
