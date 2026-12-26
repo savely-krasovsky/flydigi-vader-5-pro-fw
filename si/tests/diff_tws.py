@@ -124,8 +124,16 @@ def compare_link(elf, app):
     for n in range(12):
         require(build(0) == (44 if n in (1, 6, 11) else 0), "eSCO countdown")
     require(not build(0), "Countdown complete")
+    for count in (1, 4, 5, 6, 127, 128, 251, 255):
+        for cpu in pair.both:
+            cpu.write(0x730c, "B", count)
+        require(not build(1) and pair.factory.read(0x730c, "B") == (count,),
+                "A repeated request must leave the eSCO countdown alone")
+        require(build(0) == (44 if (count - 1) % 5 == 0 else 0), "Unsigned eSCO interval")
+        require(pair.factory.read(0x730c, "B") == (count - 1,), "One eSCO tick per request")
     for cpu in pair.both:
         cpu.write(FIRST+124, "I", 0)
+        cpu.write(0x730c, "B", 0)
         cpu.store(FRAMES+60, bytes(16))
         cpu.store(payload+1, bytes(3))
     for now, age, instant in ((0, 2, 4), (1600, 2, 24), (2200, 1, 86), (4000, 0, 68)):
