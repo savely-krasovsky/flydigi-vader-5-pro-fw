@@ -1,0 +1,127 @@
+"""Hardware events delivered between two consecutive user task iterations."""
+
+from board import CONTROLLER, PORTS, RX, TX
+from bus import ACK, ADDRESS, CLEAR, COUNT, DMA_IRQ, EDGE, LED_SPI, PENDING, PORT_IRQ, SPI, STATUS
+from kernel import RUNNING, SCHEDULER
+from led import LED_DMA, LED_IRQ
+from machine import IDLE, require
+from memory import MMU, PAGE, SWI_CLEAR
+
+
+class FrameLoop:
+    waveform = None
+    tracking = False
+    reschedule = None
+    switches = 0
+
+    def mmio(self, address, width, write, value):
+        if self.tracking and address == MMU and self.cpu.get_reg("icfg") & 1:
+            self.track_switch()
+        result = super().mmio(address, width, write, value)
+        if not write:
+            return result
+        if address == LED_SPI + 8:
+            self.regs[LED_SPI] |= PENDING
+        elif address == LED_SPI + 16:
+            require(value == 241 and self.regs[LED_SPI+12] == LED_DMA, "LED DMA range")
+            self.waveform = self.load(LED_DMA, value)
+        elif address in (LED_SPI, SPI) and value & CLEAR:
+            self.regs[address] &= ~(PENDING | CLEAR)
+        elif address == ACK:
+            self.regs[STATUS] &= ~value
+        elif address == SWI_CLEAR and self.reschedule is not None:
+            self.check_switch()
+        return result
+
+    def track_switch(self):
+        if self.reschedule is not None:
+            return
+        old, = self.read(RUNNING, "I")
+        new, = self.read(SCHEDULER+48, "I")
+        if old == new:
+            return
+
+        def spare(task):
+            pointer, words = self.read(task, "II")
+            base, = self.read(task+64, "I")
+            require(base+PAGE <= pointer < base+words*4, "Task stack bounds")
+            return (pointer-base)//PAGE - 1
+
+        self.reschedule = len(self.io), old, new, spare(old), spare(new)
+
+    def check_switch(self):
+        # A suspended function's stack depth can change by a page between
+        # builds. Check the exact MMU operations each switch requires before
+        # comparing the scheduler's task order and all remaining I/O.
+        start, old, new, before, after = self.reschedule
+        self.reschedule = None
+        update = [(MMU, 4, False, None), (MMU, 4, True, 17),
+                  (MMU, 4, False, None), (MMU, 4, True, 1)]
+        require(self.io[start:-1] == update * (1 + (before != after)), "Stack page updates")
+        self.io[start:-1] = [("switch", old, new)]
+        self.switches += 1
+
+    def pulse(self, line):
+        c = self.cpu
+        entries = c.get_reg("irq_entries")
+        c.irq_line(line, 1)
+        self.run(1)
+        c.irq_line(line, 0)
+        require(c.get_reg("irq_entries") == entries+1, f"IRQ {line} not taken")
+
+    def transaction(self, frame):
+        # Deliver the SPI IRQs on the running scheduler's real stacks.
+        c = self.cpu
+        gamepad = c.pc
+
+        def edge(line):
+            if line == PORT_IRQ:
+                self.regs[STATUS] |= 1
+            else:
+                self.regs[SPI] |= PENDING
+            self.pulse(line)
+            require(self.resume(c.pc, 50000, (gamepad,)) == gamepad, "SPI handler return")
+
+        require(self.regs[EDGE] & 1, "Missing chip select edge")
+        self.regs[PORTS[1]] = 0xffffffff
+        self.regs[PORTS[2]] = 0
+        edge(PORT_IRQ)
+        require(self.regs[ADDRESS] == RX and self.regs[COUNT] == len(frame), "Main request DMA")
+        self.store(RX, frame)
+        edge(DMA_IRQ)
+        require(self.regs[ADDRESS] == TX and self.regs[COUNT] == 32, "SI response DMA")
+        reply = self.load(TX, 32)
+        edge(DMA_IRQ)
+        self.regs[PORTS[2]] = 4
+        edge(PORT_IRQ)
+        require(self.read(CONTROLLER+256, "I") == (0,), "SPI did not become idle")
+        return reply
+
+    def next_frame(self):
+        c = self.cpu
+        self.tracking = True
+        gamepad = self.symbols.get("gamepad_service", 0x1E084B8)
+        port = self.symbols.get("controller_receive", 0x1E181D8)
+        reply = self.symbols.get("transport_send", 0x1E17EA4)
+        packets = []
+        ticks = 0
+        for _ in range(64):
+            pc = self.resume(c.pc, 300000, (port, reply, gamepad), allow_idle=True)
+            if pc == gamepad:
+                require(ticks == 1, "Expected one tick per frame")
+                return packets
+            elif pc in (port, reply):
+                kind, packet, length = c.r[:3]
+                require(2 <= length <= 258, "HCI transfer")
+                packets.append((kind, self.load(packet, length)))
+            else:
+                require(c.status == IDLE, "Expected idle during input")
+                if self.waveform is not None:
+                    packets.append(("led", self.waveform))
+                    self.waveform = None
+                    self.regs[LED_SPI] |= PENDING
+                    self.pulse(LED_IRQ)
+                else:
+                    self.tick()
+                    ticks += 1
+        raise AssertionError("Gamepad service did not recur")

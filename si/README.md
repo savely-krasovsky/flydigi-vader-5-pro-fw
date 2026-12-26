@@ -330,6 +330,15 @@ of HCI traffic for pairing and reconnect in four modes. It checks relocated
 callbacks against their symbols in each build. Switch reconnect and Xbox
 pairing are still waiting on delays in the startup sequence at this point.
 
+The [frame test](tests/loop_io.py) then clocks four Main requests into
+SPI1 using the live interrupt vectors and task stacks. It follows each
+input through ten service iterations and SPI2 LED transfers, for 320
+frames over the eight boots. After the first gamepad call, different
+stack depths can change the number of MMU page transfers. For each
+switch the test checks the frame bounds and the sequence of MMU control
+accesses required by that CPU's saved pointers. It compares the resulting
+task order and the other peripheral events directly.
+
 This path uses populated synthetic VM records and valid oscillator and RF
 trims. On an empty VM, several startup reads leave their destination
 untouched. The factory code then consumes old stack bytes, including for

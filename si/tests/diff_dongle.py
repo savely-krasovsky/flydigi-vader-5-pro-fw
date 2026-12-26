@@ -1,4 +1,4 @@
-"""Compare the board identity, USB pads and persisted state before task launch."""
+"""Run SI from board identification through scheduled gamepad frames."""
 
 import itertools
 import random
@@ -70,7 +70,9 @@ def compare(elf, app):
 
 def compare_boot(elf, app):
     from collections import Counter
-    from bus import DMA_HANDLER, DMA_IRQ, LED_SPI, PENDING, PORT_HANDLER, PORT_IRQ
+    from board import packet
+    from bus import DMA_HANDLER, DMA_IRQ, PORT_HANDLER, PORT_IRQ
+    from loop_io import FrameLoop
     from diff_application import AppBoot, load_image
     from diff_classic_start import EXCHANGE
     from diff_discovery import DiscoveryPort
@@ -81,17 +83,9 @@ def compare_boot(elf, app):
     from machine import IDLE, VECTORS
     from nor import VM_DATA
 
-    class Boot(AppBoot, RadioHardware, DiscoveryPort):
-        def mmio(self, address, width, write, value):
-            result = super().mmio(address, width, write, value)
-            if write and address == LED_SPI+8:
-                self.regs[LED_SPI] |= PENDING
-            return result
-
+    class Boot(FrameLoop, AppBoot, RadioHardware, DiscoveryPort):
         def tick(self):
-            self.cpu.irq_line(3, 1)
-            self.run(1)
-            self.cpu.irq_line(3, 0)
+            self.pulse(3)
 
         def launch(self, mode, action):
             from bus import REGISTERS
@@ -138,7 +132,6 @@ def compare_boot(elf, app):
             require(self.load(CONTROLLER+5368, 380) == records[104][2:], "Persistent peer history")
             require(self.load(CONTROLLER+626, 6) == records[119][38:44], "Switch peer")
             require(self.read(CONTROLLER+3122, "B") == (1,), "Motion enabled")
-
 
         def start_host(self, mode, action):
             c = self.cpu
@@ -202,6 +195,18 @@ def compare_boot(elf, app):
         require([int.from_bytes(packet[:2], "little") for packet in packets[16:]]
                 == ([] if mode == 20 else tail), "Mode-specific HCI commands")
         require(a.read(CONTROLLER+92, "B") == (mode,), "Restored mode")
+        for frame in range(4):
+            sample = bytes((8, 3, 40, 136, 255, 1 << frame)) + bytes(18)
+            request = packet(0x24, sample)
+            require(a.transaction(request) == b.transaction(request), "Boot SPI transfer")
+            require(a.load(CONTROLLER+944, 24) == sample, "Main sample received")
+            for _ in range(10):
+                result = a.next_frame()
+                require(result == b.next_frame(), "Input service trace")
+                require(sum(kind == "led" for kind, _ in result) == 1, "LED update count")
+                check_startup(a, b)
+                counts["boot input frames"] += 1
+        require(a.switches == b.switches and a.switches >= 40, "Context switches after startup")
         counts["dongle_boot"] += 1
         coverage.update(a.coverage())
     return counts, coverage
