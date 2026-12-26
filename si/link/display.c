@@ -45,12 +45,18 @@ static AnimationBank search_bank(const DisplayState *state)
     }
 }
 
+void display_loop(AnimationBank bank)
+{
+    if ((uint8_t)bank < BANK_COUNT)
+        animation_select(bank, ANIMATION_LOOP);
+}
+
 static void apply(const DisplayState *state)
 {
     AnimationBank bank = PROFILE;
     switch (state->mode) {
         case DISPLAY_OFF:
-            animation_select(BANK_OFF, ANIMATION_LOOP);
+            display_loop(BANK_OFF);
             return;
         case DISPLAY_TRANSITION:
             play_once(false);
@@ -61,7 +67,7 @@ static void apply(const DisplayState *state)
         case DISPLAY_DOCK:
             return;
         case DISPLAY_CALIBRATION:
-            animation_select(CALIBRATION, ANIMATION_LOOP);
+            display_loop(CALIBRATION);
             return;
     }
 

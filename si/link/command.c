@@ -6,6 +6,28 @@
 #include "link/mode.h"
 #include "link/upload.h"
 #include "link/board.h"
+#include "driver/board_power.h"
+#include "reconstruction/ram.h"
+
+static void mode_select(Group group, Action action)
+{
+    switch (group) {
+        case GROUP_SWITCH:
+        case GROUP_BLUETOOTH:
+        case GROUP_FLASHPLAY:
+            if (action == ACTION_CONNECT || action == ACTION_PAIR)
+                select_wireless(group, action == ACTION_CONNECT ? PENDING_CONNECT : PENDING_PAIR);
+            break;
+        case GROUP_SERVICE:
+            if (controller.flags & USB_HOST)
+                board_boot_service();
+            break;
+        case GROUP_WIRED:
+            if (controller.input_power)
+                controller.wired_requested = 1;
+            break;
+    }
+}
 
 static void upload(const Frame *frame, Upload *transfer)
 {
