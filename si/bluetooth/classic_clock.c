@@ -108,3 +108,22 @@ uint32_t radio_link_clock(RadioLink *link)
     radio_link_clocks(link, &clock, NULL);
     return clock;
 }
+
+uint32_t radio_clock_offset(const RadioLink *link)
+{
+    uint32_t offset = (uint32_t)link->frame->clock_offset_high << 16;
+    return offset | link->frame->clock_offset_low;
+}
+
+int16_t radio_bit_offset(const RadioLink *link)
+{
+    int offset = link->frame->bit_offset;
+    if (link->link_flags & 8)
+        offset += ((link->frame->window >> 1) & 0x7ff) - 16;
+    return offset;
+}
+
+uint32_t radio_native_clock(void)
+{
+    return classic_clock();
+}

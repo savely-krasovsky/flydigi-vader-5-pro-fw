@@ -48,7 +48,7 @@ typedef struct {
     uint8_t delay_scale;
     uint8_t before_source[2];
     uint8_t source, active_source;
-    uint8_t before_shunt[2];
+    uint8_t sleep_clock, before_shunt;
     uint8_t shunt, weak_level, before_saved[2];
     SavedPeripherals saved;
     uint8_t before_rate[112];
@@ -65,6 +65,7 @@ _Static_assert(offsetof(PowerState, system) == 12 && offsetof(PowerState, suspen
                    offsetof(PowerState, defer_sleep) == 46 && offsetof(PowerState, flags) == 48,
                "power state");
 _Static_assert(offsetof(PowerState, delay_scale) == 57 && offsetof(PowerState, source) == 60 &&
+                   offsetof(PowerState, sleep_clock) == 62 &&
                    offsetof(PowerState, weak_level) == 65,
                "sleep supplies");
 _Static_assert(offsetof(PowerState, saved) == 68, "power backup");
