@@ -298,6 +298,7 @@
 0x1e051fc   0x1e0535c   .text.rumble_level                    open
 0x1e0535c   0x1e0540e   .text.rumble_update                   open
 0x1e0540e   0x1e05454   .text.rumble_override                 open
+0x1e05454   0x1e05464   .text.switch_end_write                exact
 0x1e05464   0x1e0564a   .text.switch_rumble_usb               open
 0x1e0564a   0x1e0574c   .text.switch_rumble_wireless          open
 0x1e0574c   0x1e057f0   .text.switch_rumble_apply             open
