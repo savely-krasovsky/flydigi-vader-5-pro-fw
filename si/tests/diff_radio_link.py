@@ -2,7 +2,7 @@
 
 from diff_classic_clock import CLOCK, STATE
 from diff_discovery import DATA, DESCRIPTOR, DEVICE, PEER, define, setup
-from diff_exchange import ALLOCATED
+from diff_exchange import ALLOCATED, BASE
 from machine import require
 
 
@@ -102,7 +102,7 @@ def compare(elf, app):
 def compare_open(elf, app):
     pair = setup(elf, app)
     pair.windows += ((DATA, 28), (DESCRIPTOR, 52))
-    for role in (0, 1):
+    for role, tws in ((0, False), (1, False), (1, True)):
         for cpu in pair.both:
             cpu.write(DEVICE+60, "H", 1500)
             cpu.regs[CLOCK] = 511
@@ -111,17 +111,43 @@ def compare_open(elf, app):
             frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
             peer = PEER if not index else PEER[::-1]
             delta = -101 if role else 255
+            timeout = 1 if index else 1500
+            slots = timeout * 1000 // 625
+            if index:
+                pair.call("radio_receive_limit", 0x1E23996, 0, 100)
+            clocked, published = {}, {}
             for cpu in pair.both:
                 cpu.write(DATA, "B", index+1)
                 cpu.store(DATA+4, peer)
                 cpu.write(DATA+24, "I", 0x2508)
                 cpu.write(frame+12, "B", index+1)
+                if index and tws:
+                    cpu.write(links[0]+39, "B", (role << 3) | 4)
+
+                def sample(address, width, write, value, cpu=cpu):
+                    # The link enters the live list disarmed. A new timeout
+                    # arriving with the clock sample applies to both RX banks.
+                    if not write and address in (CLOCK, BASE):
+                        link, = cpu.read(STATE+4, "I")
+                        if address == CLOCK and cpu not in clocked:
+                            clocked[cpu] = cpu.read(link+58, "HI")
+                            cpu.write(DEVICE+60, "H", timeout)
+                        if address == BASE and cpu not in published:
+                            published[cpu] = cpu.read(link+58, "HI")
+                    return cpu.mmio(address, width, write, value)
+
+                cpu.cpu.set_mmio(sample)
             pair.call("radio_open_link", 0x1E23FF6, frame, DATA, role, delta & 0xffffffff, budget=50000)
+            for cpu in pair.both:
+                cpu.cpu.set_mmio(cpu.mmio)
+            require(list(clocked.values()) == [(0, 0)] * 2, "Fresh link supervision disarmed")
+            require(list(published.values()) == [(slots, 511)] * 2,
+                    "Supervision active before RX starts")
             link, = pair.factory.read(STATE+4, "I")
             links.append(link)
             require(pair.factory.read(link+8, "BBB") == (index, 255, 2), "Link index and state")
             require(pair.factory.read(link+50, "h") == (delta,), "Bit offset")
-            require(pair.factory.read(link+58, "HI") == (2400, 511), "Supervision clock")
+            require(pair.factory.read(link+58, "HI") == (slots, 511), "Supervision clock")
             require(pair.factory.load(link+187, 6) == peer, "Peer address")
             require(pair.factory.read(link+196, "I") == (0x2508,), "Class of device")
             require(pair.factory.read(link+228, "I") == (frame,), "Frame ownership")
@@ -129,7 +155,8 @@ def compare_open(elf, app):
                     "Link open notification")
             require(pair.factory.read(DESCRIPTOR, "IIII") == (0x400001, link, 1, role), "Link role")
             if index:
-                require(pair.factory.read(0x114C4, "B") == (70,), "Second connection reduces quota")
+                expected = 100 if tws else 70
+                require(pair.factory.read(0x114C4, "B") == (expected,), "Non-TWS quota reduction")
 
         for cpu in pair.both:
             cpu.regs[CLOCK] = 1025

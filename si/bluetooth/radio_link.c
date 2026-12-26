@@ -14,7 +14,6 @@
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/voice.h"
 #include "driver/br23.h"
-#include "system/fault.h"
 #include "system/heap.h"
 #include <stdlib.h>
 #include <string.h>
@@ -118,29 +117,6 @@ RADIO_LINK_CODE void radio_link_release(RadioLink *link)
     restore_quotas();
 }
 
-static RadioLink *allocate_link(void)
-{
-    RadioLink *link = malloc(sizeof *link);
-    if (!link)
-        return NULL;
-    memset(link, 0, sizeof *link);
-    unsigned used = 0;
-    for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
-        RadioLink *other = (RadioLink *)item;
-        used |= 1u << other->index;
-    }
-    for (unsigned index = 0; index < BR_EDR_LINKS; index++) {
-        if (!(used & (1u << index))) {
-            link->index = index;
-            radio_queue_add(&link->entry, &baseband.links);
-            return link;
-        }
-    }
-    cpu_assert_debug();
-    for (;;) {
-    }
-}
-
 static void finish_discovery(unsigned role)
 {
     radio_stop_random_page();
@@ -178,11 +154,8 @@ void radio_refresh_supervision(RadioLink *link)
     link->supervision_start = classic_clock();
 }
 
-void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, int16_t bit_offset)
+static void initialize_link(RadioLink *link)
 {
-    RadioLink *link = allocate_link();
-    if (!link)
-        return;
     link->state = 2;
     link->acl_enabled = 1;
     link->max_slots = 5;
@@ -196,12 +169,19 @@ void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, in
     activity->priority = 2;
     activity->ops = &connection_ops;
     activity->profile = 1;
-    activity->entry.next = activity->entry.previous = &activity->entry;
-    link->control.next = link->control.previous = &link->control;
-    link->user.next = link->user.previous = &link->user;
-    link->received.next = link->received.previous = &link->received;
+    activity->entry.previous = activity->entry.next = &activity->entry;
+    link->control.previous = link->control.next = &link->control;
+    link->user.previous = link->user.next = &link->user;
+    link->received.previous = link->received.next = &link->received;
     memset(link->channel_map, 0xff, sizeof link->channel_map);
+}
 
+void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, int16_t bit_offset)
+{
+    RadioLink *link = radio_allocate_link();
+    if (!link)
+        return;
+    initialize_link(link);
     link->link_flags = (link->link_flags & ~SLAVE) | ((role & 1) << 3);
     link->frame = frame;
     link->last_bit_offset = bit_offset;
@@ -222,9 +202,9 @@ void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, in
     radio_idle_disable();
     for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
         RadioLink *other = (RadioLink *)item;
-        if (other->frame && other != link && !(other->link_flags & LINK_TWS))
+        if (other->frame && !(other->link_flags & LINK_TWS) && other != link)
             radio_receive_limit(other->index, 70);
     }
-    activity_add(activity);
+    activity_add(&link->activity);
     controller_post_link(link, 2, LINK_OPEN, role);
 }

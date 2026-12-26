@@ -1,5 +1,8 @@
 #include "bluetooth/baseband.h"
 #include "bluetooth/access_code.h"
+#include "system/fault.h"
+#include <stdlib.h>
+#include <string.h>
 
 void radio_tx_prepare(RadioFrame *frame, unsigned slot, const void *payload, unsigned length,
                       unsigned llid, unsigned type)
@@ -55,4 +58,27 @@ void radio_queue_join(ListHead *next, ListHead *previous)
 void radio_queue_detach(ListHead *entry)
 {
     list_unlink(entry);
+}
+
+RadioLink *radio_allocate_link(void)
+{
+    RadioLink *link = malloc(sizeof *link);
+    if (!link)
+        return NULL;
+    memset(link, 0, sizeof *link);
+    unsigned used = 0;
+    for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
+        RadioLink *other = (RadioLink *)item;
+        used |= 1u << other->index;
+    }
+    for (int index = 0; index < BR_EDR_LINKS; index++) {
+        if (!(used & (1u << index))) {
+            link->index = index;
+            radio_queue_add(&link->entry, &baseband.links);
+            return link;
+        }
+    }
+    cpu_assert_debug();
+    for (;;) {
+    }
 }
