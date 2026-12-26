@@ -2,9 +2,13 @@
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/slot_timer.h"
 
+/* In BR23 classic_lmp_code the accepted handler calls the timer
+ * preset directly, with interrupts masked through the mode event. */
+#define SNIFF_SCHEDULE_CODE __attribute__((section(".text.classic_lmp_code.schedule")))
+
 enum { MINIMUM_INTERVAL = 64 };
 
-void sniff_schedule(LmpConnection *connection)
+SNIFF_SCHEDULE_CODE void sniff_schedule(LmpConnection *connection)
 {
     SniffConnection *sniff = connection->sniff;
     if (sniff->interval < MINIMUM_INTERVAL)
@@ -31,7 +35,7 @@ void sniff_schedule(LmpConnection *connection)
     slot_timer_schedule(sniff->timer, sniff_begin, connection, delay, native);
 }
 
-void sniff_accepted(LmpConnection *connection)
+SNIFF_SCHEDULE_CODE void sniff_accepted(LmpConnection *connection)
 {
     SniffConnection *sniff = connection->sniff;
     interrupt_lock();
@@ -39,18 +43,8 @@ void sniff_accepted(LmpConnection *connection)
         sniff->negotiations = 0;
         sniff_schedule(connection);
         connection->mode = MODE_SNIFF;
-        mode_change(MODE_SNIFF, connection->handle, sniff->interval);
+        uint16_t interval = sniff->interval;
+        mode_change(connection->mode, connection->handle, interval);
     }
     interrupt_unlock();
-}
-
-void sniff_stopped(LmpConnection *connection)
-{
-    SniffConnection *sniff = connection->sniff;
-    if (sniff) {
-        sniff->state |= SNIFF_STOPPING;
-        sniff_close(connection, sniff->state & SNIFF_ACTIVE);
-        connection->mode = 0;
-        mode_change(0, connection->handle, 0);
-    }
 }

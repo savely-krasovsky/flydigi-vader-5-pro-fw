@@ -38,6 +38,26 @@ def compare(elf, app):
             deadline = pair.factory.regs[SLOTS+4+timer*4]
             require(pair.factory.read(sniff+28, "I") == (deadline & MASK,), "Wrapped wake clock")
 
+    # Subsequent windows keep at least half an interval between the
+    # current slot and preparation, including across the 27-bit wrap.
+    for role, interval, now, timing in product((0, 1), (64, 66, 128),
+                                                (0, 1, 2, 3, 31, 32, 33, MASK), (0, 2)):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = now
+            cpu.write(FIRST+42, "B", role)
+            cpu.write(sniff+4, "B", timing)
+            cpu.write(sniff+6, "HH", 2, interval)
+        pair.call("schedule_next", 0x1E26F16, FIRST, 0)
+        clock = now ^ (timing << 25)
+        delay = (-clock) % interval  # Offset and preparation both take two slots.
+        if delay < interval // 2:
+            delay += interval
+        wake = 0x1E27190 if role else 0x1E270E6
+        require(pair.factory.read(STATE+20+8*timer, "I") == (wake,), "Role-specific callback")
+        require(pair.factory.read(sniff+2, "b") == (2,), "Preparation time")
+        require(pair.factory.read(sniff+28, "I") == ((now+delay) & MASK,), "Next sniff anchor")
+        require(pair.factory.regs[SLOTS+4+4*timer] == now+delay, "Unwrapped hardware deadline")
+
     for cpu in pair.both:
         cpu.write(SECOND+124, "I", SECOND)
     for _ in range(2):

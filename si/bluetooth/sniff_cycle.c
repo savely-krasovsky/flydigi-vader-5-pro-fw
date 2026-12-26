@@ -15,7 +15,7 @@ enum {
     IDLE_MARGIN = 12,
 };
 
-static void schedule_next(LmpConnection *connection, bool adjust)
+static void schedule_next(LmpConnection *connection, uint8_t adjust)
 {
     SniffConnection *sniff = connection->sniff;
     uint32_t clock, native;
@@ -25,18 +25,27 @@ static void schedule_next(LmpConnection *connection, bool adjust)
     int remaining = sniff->offset - (int)(clock % sniff->interval);
     if (remaining < 0)
         remaining += sniff->interval;
-    int lead = PREPARE_SLOTS;
+    int lead;
     if (adjust) {
         radio_sniff_window(connection->link, SNIFF_SUSPEND);
         lead = radio_sniff_window(connection->link, SNIFF_ADJUST);
+    } else {
+        lead = PREPARE_SLOTS;
     }
-    int delay = remaining - lead;
+    /* Roll past a missed anchor before enforcing the half-interval guard. */
+    int delay;
+    if (remaining <= lead)
+        delay = remaining + sniff->interval - lead;
+    else
+        delay = remaining - lead;
     while (delay < sniff->interval / 2)
         delay += sniff->interval;
     sniff->wake_offset = lead;
     sniff->wake_instant = (native + delay) & (CLASSIC_CLOCK_WRAP - 1);
-    slot_timer_schedule(sniff->timer, connection->role ? sniff_wake : sniff_prepare, connection,
-                        delay, native);
+    if (connection->role == 0)
+        slot_timer_schedule(sniff->timer, sniff_prepare, connection, delay, native);
+    else
+        slot_timer_schedule(sniff->timer, sniff_wake, connection, delay, native);
 }
 
 SNIFF_CODE void sniff_request_exit(LmpConnection *connection)

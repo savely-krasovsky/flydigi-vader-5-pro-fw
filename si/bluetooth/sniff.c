@@ -150,6 +150,20 @@ void sniff_close(LmpConnection *connection, bool resume)
     interrupt_unlock();
 }
 
+void sniff_stopped(LmpConnection *connection)
+{
+    SniffConnection *sniff = connection->sniff;
+    if (sniff) {
+        sniff->state |= SNIFF_STOPPING;
+        if (sniff->state & SNIFF_ACTIVE)
+            sniff_close(connection, true);
+        else
+            sniff_close(connection, false);
+        connection->mode = 0;
+        mode_change(0, connection->handle, 0);
+    }
+}
+
 void sniff_detach(LmpConnection *connection)
 {
     if (connection->mode == MODE_SNIFF) {
