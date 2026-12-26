@@ -4,6 +4,7 @@ import sys
 
 import diff_bus
 import diff_input
+import diff_lighting
 import diff_link
 from machine import reference
 
@@ -12,7 +13,8 @@ def run(elf, application):
     app = reference(application)
     visited = set()
     cases = 0
-    for compare in (diff_link.compare, diff_input.compare, diff_bus.compare, diff_bus.compare_drivers):
+    for compare in (diff_link.compare, diff_input.compare, diff_bus.compare, diff_bus.compare_drivers,
+                    diff_lighting.compare):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())
