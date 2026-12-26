@@ -56,7 +56,8 @@ def load_elf(data):
         if (symbol["st_shndx"] == "SHN_ABS" and FLASH <= address < DATA
                 and symbol.name != "__flash_start"):
             imports[address] = symbol.name
-    return high, contents, symbols, imports
+    # Reserve flash for the load image of the RAM segments as well.
+    return max(high, DATA + DATA_SIZE), contents, symbols, imports
 
 
 class Machine:

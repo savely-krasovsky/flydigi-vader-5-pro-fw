@@ -91,11 +91,15 @@ LAYOUT_OBJECTS := $(OBJECTS) $(OUT)/system/reset.o
 .PHONY: layout match
 layout: $(OUT)/layout.elf
 
-$(OUT)/layout.ld: $(LAYOUT_OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
+$(OUT)/probe.ld: $(LAYOUT_OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
 	$(PYTHON) tools/layout.py plan $(SDK_MODE) $@ $(filter-out $(LTO),$(LAYOUT_OBJECTS))
 
-$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/reset.ld $(LINK_SCRIPTS) $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME)
-	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T $< -Map $(OUT)/layout.map -o $@ $(LAYOUT_OBJECTS) $(SDK_INPUTS)
+$(OUT)/layout.ld: $(OUT)/probe.elf tools/place.py
+	$(PYTHON) tools/layout.py place $(SDK_MODE) $< $@
+
+$(OUT)/probe.elf $(OUT)/layout.elf: $(OUT)/%.elf: $(OUT)/%.ld reconstruction/imports.ld reconstruction/reset.ld \
+                                  $(LINK_SCRIPTS) $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME)
+	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T $< -Map $(@:.elf=.map) -o $@ $(LAYOUT_OBJECTS) $(SDK_INPUTS)
 
 match: $(OUT)/layout.elf
 	$(PYTHON) tools/layout.py check $(SDK_MODE) $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)
@@ -114,19 +118,20 @@ regions: match diff
 
 ifeq ($(SDK),1)
 .PHONY: image check-image compare-image
-image: $(OUT)/application.bin
+IMAGE ?= layout
+image: $(OUT)/$(IMAGE).bin
 
 $(OUT)/application.elf: $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME) $(LINK_SCRIPTS) \
                          reconstruction/application.ld reconstruction/reset.ld reconstruction/data.ld
 	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T reconstruction/application.ld \
 	    -Map $(OUT)/application.map -o $@ $(LAYOUT_OBJECTS) $(SDK_INPUTS)
 
-$(OUT)/application.bin: $(OUT)/application.elf tools/image.py
+$(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 	$(PYTHON) tools/image.py $< $@
 
-check-image: $(OUT)/application.bin
-	$(PYTHON) tests/image_boot.py $(OUT)/application.elf $<
+check-image: $(OUT)/$(IMAGE).bin
+	$(PYTHON) tests/image_boot.py $(OUT)/$(IMAGE).elf $<
 
-compare-image: $(OUT)/application.bin
-	$(PYTHON) tests/image_boot.py $(OUT)/application.elf $< "$(REF)"
+compare-image: $(OUT)/$(IMAGE).bin
+	$(PYTHON) tests/image_boot.py $(OUT)/$(IMAGE).elf $< "$(REF)"
 endif

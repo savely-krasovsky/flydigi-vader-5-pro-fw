@@ -3,6 +3,7 @@
 import unittest
 
 from tools.image import assemble
+from tools.place import Input, gaps, place
 from tools.layout import Range, local_section, module_address, provider
 
 
@@ -18,6 +19,24 @@ class ImageTests(unittest.TestCase):
                          [start, (0x1012, 2, b"xyz")], [start, (0x1008, 0, b"x"), end]):
             with self.subTest(segments=segments), self.assertRaises(ValueError):
                 assemble(segments, 0x1000, 0x1010, 4)
+
+
+class PlacementTests(unittest.TestCase):
+    def test_reserve_anchors_before_best_fit(self):
+        # A short neighbour leaves space to keep the start of a long body.
+        holes = list(gaps([(120, 10), (144, 2)], 100, 156))
+        first = Input("first", 12, 2, ".text.first", 108)
+        second = Input("second", 14, 2)
+        pool = Input("pool", 4, 8)
+        self.assertEqual(list(place(holes, [pool, second, first])),
+                         [(108, first), (130, second), (104, pool)])
+        self.assertEqual(holes, [(100, 104), (146, 156)])
+
+    def test_fail_closed(self):
+        with self.assertRaises(ValueError):
+            list(gaps([(32, 16), (46, 8)], 0, 64))
+        with self.assertRaises(ValueError):
+            list(place([(22, 32)], [Input("pool", 10, 4)]))
 
 
 class LayoutTests(unittest.TestCase):
