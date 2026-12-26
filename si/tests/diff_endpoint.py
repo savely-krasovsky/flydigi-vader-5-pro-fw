@@ -59,6 +59,16 @@ def compare(elf, app):
                 ptr = pair.call("usb_take_rx", 0x1E00216, ep, result=True)
                 expected = BUFFER+68 if kind == 2 and turn == 1 else BUFFER
                 require(ptr == (expected if present else 0), "Alternate bulk DMA banks")
+    # The previous DMA address selects a bank. Only an exact match with
+    # bank zero selects the first packet, even if DMA was reassigned.
+    for ep in range(1, 5):
+        pair.call("usb_open_endpoint", 0x1E00C7E, ep, 2, 1, BUFFER)
+        for previous in (0, BUFFER + 16, DATA):
+            pair.call("usb_assign_rx", 0x1E001E4, 0, ep, previous)
+            for expected in (BUFFER + 68, BUFFER):
+                ptr = pair.call("usb_take_rx", 0x1E00216, ep, result=True)
+                require(ptr == expected, "Bulk bank after DMA reassignment")
+
     for endpoint in (0, 1, 3, 4, 7, 8, 15):
         pair.call("usb_enable_tx", 0x1E00B78, endpoint)
         pair.call("usb_enable_rx", 0x1E00C06, endpoint)

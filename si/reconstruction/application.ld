@@ -31,6 +31,7 @@ SECTIONS
         *libc.a:*(.text)
         *libcompiler-rt.a:*(.text)
     }
+    .usb_controller : AT(ADDR(.usb_controller)) { *.lto.o(.text) }
     .gpio : AT(ADDR(.gpio)) { *(.gpio_ram) }
     /* Listener IDs are CRCs over the registration record. Its callback
      * and registering task name are part of that record on this board. */

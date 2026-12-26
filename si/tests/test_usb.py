@@ -11,13 +11,24 @@ class UsbTests(unittest.TestCase):
         si = Usb(elf=ELF)
         si.usb[(2, 20)] = 0x57
         si.usb[(2, 21)] = 0x13
-        self.assertEqual(si.call("usb_rx_count", 2), 0x1357)
+        self.assertEqual(si.call("usb_rx_status", 2), 0x1357)
         si.call("usb_stall")
         self.assertEqual(si.usb[INDEX], 0)
         self.assertEqual(si.usb[(0, 17)], 0x60)
         si.regs[CONTROL] = 1
-        self.assertEqual(si.call("usb_rx_count", 2), 0)
+        self.assertEqual(si.call("usb_rx_status", 2), 0)
         self.assertEqual(si.usb[INDEX], 0)
+
+    def test_endpoint_interrupt_masks(self):
+        si = Usb(elf=ELF)
+        for direction, reg in (("tx", 7), ("rx", 9)):
+            si.usb[reg], si.usb[reg + 1] = 3, 0xA0
+            si.call("usb_enable_" + direction, 8)
+            self.assertEqual((si.usb[reg], si.usb[reg + 1]), (3, 0xA1))
+            si.call("usb_disable_" + direction, 1)
+            self.assertEqual((si.usb[reg], si.usb[reg + 1]), (1, 0xA1))
+            si.call("usb_disable_" + direction, -1)
+            self.assertEqual((si.usb[reg], si.usb[reg + 1]), (0, 0))
 
     def test_power(self):
         si = Usb(elf=ELF)

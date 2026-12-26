@@ -8,13 +8,8 @@
 #include <string.h>
 
 enum {
-    TX_INTERRUPT = 7,
-    RX_INTERRUPT = 9,
     TX_MAX_PACKET = 16,
-    TX_CONTROL = 17,
     RX_MAX_PACKET = 19,
-    RX_CONTROL = 20,
-    RX_COUNT = 22,
     PACKET_READY = 1,
     FIFO_BUSY = 2,
     UNDERRUN = 4,
@@ -27,98 +22,10 @@ enum {
 
 uint8_t usb_tx[2 * USB_DMA_STRIDE];
 
-void usb_assign_rx(unsigned port, unsigned endpoint, uint8_t *buffer)
-{
-    UsbEndpoints *endpoints = controller.endpoints[port];
-    if (!endpoints)
-        return;
-    if (!endpoint) {
-        USB_CONTROL_ADDRESS = (uintptr_t)buffer;
-        endpoints->control = buffer;
-    } else {
-        USB_DMA[endpoint - 1].rx = (uintptr_t)buffer;
-        endpoints->rx[endpoint - 1] = buffer;
-    }
-}
-
-uint8_t *usb_take_rx(unsigned endpoint)
-{
-    UsbEndpoints *endpoints = controller.endpoints[0];
-    if (!endpoints)
-        return NULL;
-    if (!endpoint)
-        return endpoints->control;
-    unsigned slot = endpoint - 1;
-    uint8_t *packet = endpoints->rx[slot];
-    uint8_t *first = endpoints->rx_bank[slot];
-    if (first)
-        usb_assign_rx(0, endpoint, packet == first ? first + USB_DMA_STRIDE : first);
-    return packet;
-}
-
 void usb_set_rx_bank(unsigned endpoint, uint8_t *buffer)
 {
     if (controller.endpoints[0])
-        controller.endpoints[0]->rx_bank[endpoint - 1] = buffer;
-}
-
-void usb_write_rx_csr(unsigned endpoint, unsigned value)
-{
-    critical_enter();
-    usb_select(endpoint);
-    usb_write(RX_CONTROL, (uint8_t)value);
-    usb_write(RX_CONTROL + 1, value >> 8);
-    interrupt_unlock();
-}
-
-void usb_write_tx_csr(unsigned endpoint, unsigned value)
-{
-    critical_enter();
-    usb_select(endpoint);
-    usb_write(TX_CONTROL, (uint8_t)value);
-    usb_write(TX_CONTROL + 1, value >> 8);
-    interrupt_unlock();
-}
-
-static void enable_interrupt(unsigned reg, unsigned endpoint)
-{
-    critical_enter();
-    unsigned low = usb_read(reg) | (1u << endpoint);
-    unsigned high = usb_read(reg + 1);
-    usb_write(reg, (uint8_t)low);
-    usb_write(reg + 1, high | (low >> 8));
-    interrupt_unlock();
-}
-
-static void disable_interrupt(unsigned reg, int endpoint)
-{
-    critical_enter();
-    unsigned mask = usb_read(reg);
-    mask |= usb_read(reg + 1) << 8;
-    mask = endpoint == -1 ? 0 : mask & ~(1u << endpoint);
-    usb_write(reg, (uint8_t)mask);
-    usb_write(reg + 1, mask >> 8);
-    interrupt_unlock();
-}
-
-void usb_enable_tx(unsigned endpoint)
-{
-    enable_interrupt(TX_INTERRUPT, endpoint);
-}
-
-void usb_disable_tx(int endpoint)
-{
-    disable_interrupt(TX_INTERRUPT, endpoint);
-}
-
-void usb_enable_rx(unsigned endpoint)
-{
-    enable_interrupt(RX_INTERRUPT, endpoint);
-}
-
-void usb_disable_rx(int endpoint)
-{
-    disable_interrupt(RX_INTERRUPT, endpoint);
+        controller.endpoints[0]->rx_bank[endpoint - 1] = (uintptr_t)buffer;
 }
 
 void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint8_t *buffer)
@@ -167,9 +74,9 @@ static unsigned received(unsigned endpoint)
     critical_enter();
     usb_select(endpoint);
     unsigned count = 0;
-    if (usb_read(RX_CONTROL) & PACKET_READY) {
-        count = usb_read(RX_COUNT);
-        count |= usb_read(RX_COUNT + 1) << 8;
+    if (usb_read(USB_RXCSR_L) & PACKET_READY) {
+        count = usb_read(USB_RXCOUNT_L);
+        count |= usb_read(USB_RXCOUNT_H) << 8;
     }
     interrupt_unlock();
     return count;
@@ -193,8 +100,7 @@ unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, bo
                 break;
             continue;
         }
-        /* EP0's count registers are RXCSR on the other endpoints. */
-        unsigned status = usb_rx_count(endpoint);
+        unsigned status = usb_rx_status(endpoint);
         uint8_t *packet = usb_take_rx(endpoint);
         usb_write_rx_csr(endpoint, (status & ~0x174u) | RX_FLUSH);
         if (buffer) {
@@ -211,8 +117,8 @@ static unsigned usb_tx_status(void)
 {
     critical_enter();
     usb_select(1);
-    unsigned status = usb_read(TX_CONTROL);
-    status |= usb_read(TX_CONTROL + 1) << 8;
+    unsigned status = usb_read(USB_TXCSR_L);
+    status |= usb_read(USB_TXCSR_H) << 8;
     interrupt_unlock();
     return status;
 }

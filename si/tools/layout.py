@@ -220,6 +220,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.classic_rf_code.voice)"
         elif item.section == ".text.mask_even_slots":
             selector = "*.lto.o(.text.classic_rf_code)"
+        elif item.section == ".text.usb_write":
+            selector = "*.lto.o(.text)"
         elif item.section == ".text.usb_pad_input":
             selector = "*.lto.o(.gpio_ram)"
         elif item.section == ".text.spi_index":
