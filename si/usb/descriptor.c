@@ -106,5 +106,5 @@ void usb_descriptor(UsbDevice *device, const UsbRequest *request)
             return;
     }
     if (length)
-        usb_stage(device, request->length, buffer, length);
+        usb_stage(device, request, buffer, length);
 }

@@ -38,11 +38,13 @@ void usb_disable(void)
     USB_IO1 = 0;
 }
 
-uint8_t *usb_stage(UsbDevice *device, unsigned requested, const void *data, unsigned size)
+/* Only wLength is consumed. BR23 LTO passes the field directly to the
+ * shared EP0 helper after seeing all request handlers. */
+uint8_t *usb_stage(UsbDevice *device, const UsbRequest *request, const void *data, unsigned size)
 {
     device->phase = USB_DATA_IN;
     uint8_t *buffer = device->buffer;
-    device->remaining = requested;
+    device->remaining = request->length;
     device->cursor = buffer;
     if (device->remaining > size) {
         device->remaining = size;

@@ -43,11 +43,17 @@ def compare(elf, app):
         pair.call("mass_configure", 0x1E00B18, 0, DATA, INDEX, result=True)
         pair.call("mass_reset", 0x1E00E14, DEVICE, interface)
 
-    for kind, command, length in product((1, 0x21, 0xa1, 0xc1), (0, 1, 10, 11, 254, 255), (0, 1, 64)):
+    for kind, command, length in product((1, 0x21, 0xa1, 0xc1), (0, 1, 10, 11, 254, 255),
+                                         (0, 1, 64, 65535)):
         for cpu in pair.both:
             cpu.write(REQUEST, "BBHHH", kind, command, 0, 0, length)
             cpu.write(DEVICE+1, "B", 3)
         pair.call("mass_setup", 0x1E00D74, DEVICE, REQUEST, result=True)
+        if kind in (0x21, 0xa1) and command == 254:
+            require(pair.factory.read(STATE + 8, "I") == (0x119f8,), "EP1 transmit DMA")
+            require(pair.factory.read(STATE + 40, "I") == (0x11a80,), "EP1 receive DMA")
+            require(pair.factory.read(STATE + 56, "I") == (0x11a80,), "First bulk OUT bank")
+            require(pair.factory.read(DEVICE + 2, "H") == (min(1, length),), "LUN reply length")
     require(pair.factory.read(CONTROLLER+864, "I") == (0x1E00E20,), "Bulk OUT installation")
     pair.windows = pair.windows[:-1]
     for _ in range(2):

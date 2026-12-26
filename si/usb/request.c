@@ -4,12 +4,12 @@
 #include "usb/endpoint.h"
 #include "usb/interface.h"
 
-enum { APPLY_ADDRESS = 2, REMOTE_WAKEUP = 1 };
+enum { REMOTE_WAKEUP = 1 };
 
 static void status_reply(UsbDevice *device, const UsbRequest *request)
 {
     device->buffer[0] = device->buffer[1] = 0;
-    usb_stage(device, request->length, device->buffer, 2);
+    usb_stage(device, request, device->buffer, 2);
 }
 
 static void endpoint_request(UsbDevice *device, const UsbRequest *request)
@@ -58,7 +58,7 @@ static void device_request(UsbDevice *device, const UsbRequest *request)
             if (request->index || request->length)
                 device->phase = USB_ADDRESS_PENDING;
             else {
-                device->flags |= APPLY_ADDRESS;
+                device->flags |= USB_APPLY_ADDRESS;
                 device->phase = USB_IDLE;
             }
             break;
@@ -68,7 +68,7 @@ static void device_request(UsbDevice *device, const UsbRequest *request)
         case USB_GET_CONFIGURATION:
             if (device->state != USB_DEFAULT) {
                 device->buffer[0] = device->state == USB_CONFIGURED;
-                usb_stage(device, request->length, device->buffer, 1);
+                usb_stage(device, request, device->buffer, 1);
             }
             break;
         case USB_SET_CONFIGURATION:
@@ -87,38 +87,7 @@ static void device_request(UsbDevice *device, const UsbRequest *request)
     }
 }
 
-static void finish_setup(UsbDevice *device)
-{
-    switch (device->phase) {
-        case USB_IDLE:
-            usb_ack_status();
-            break;
-        case USB_DATA_IN:
-        case USB_DATA_OUT:
-            usb_ack_data();
-            break;
-        case USB_STALL:
-            device->phase = USB_IDLE;
-            usb_stall();
-            break;
-        case USB_ADDRESS_PENDING: {
-            uint8_t address = device->address;
-            usb_stall();
-            while (!(usb_control_status() & USB_SENT_STALL)) {
-            }
-            while (USB_CONTROL & 0x30000) {
-            }
-            USB_IO |= USB_PIN_MODE | 0x0c;
-            usb_set_address(address);
-            device->address = 0;
-            break;
-        }
-    }
-    if (device->phase == USB_DATA_IN)
-        usb_control_tx(device);
-}
-
-static void setup_request(UsbWorkspace *usb)
+void usb_dispatch_setup(UsbWorkspace *usb)
 {
     UsbDevice *device = &usb->device;
     UsbRequest *request = &usb->request;
@@ -140,58 +109,5 @@ static void setup_request(UsbWorkspace *usb)
                 endpoint_request(device, request);
                 break;
         }
-    }
-    finish_setup(device);
-}
-
-void usb_control_irq(UsbWorkspace *usb)
-{
-    UsbDevice *device = &usb->device;
-    if (device->flags & APPLY_ADDRESS) {
-        device->state = USB_ADDRESSED;
-        usb_set_address(device->address);
-        device->flags &= ~APPLY_ADDRESS;
-    }
-    unsigned status = usb_control_status();
-    if (status & USB_SENT_STALL) {
-        usb_control_write(0);
-        if (device->phase != USB_ADDRESS_PENDING)
-            device->phase = USB_IDLE;
-        return;
-    }
-    if (status & USB_SETUP_END) {
-        usb_control_write(USB_CLEAR_SETUP);
-        if (device->phase != USB_ADDRESS_PENDING)
-            device->phase = USB_IDLE;
-    }
-    switch (device->phase) {
-        case USB_IDLE:
-            if (status & USB_RX_READY)
-                setup_request(usb);
-            break;
-        case USB_DATA_IN:
-            usb_control_tx(device);
-            break;
-        case USB_DATA_OUT:
-            if (!(status & USB_RX_READY))
-                break;
-            if (device->receive) {
-                device->phase = device->receive(device, &usb->request);
-                if (device->phase != USB_DATA_OUT)
-                    device->receive = NULL;
-            } else
-                device->phase = USB_IDLE;
-            if (device->phase)
-                usb_ack_data();
-            else
-                usb_ack_status();
-            break;
-        case USB_ADDRESS_PENDING:
-            if (status & USB_RX_READY) {
-                device->phase = USB_IDLE;
-                usb_set_address(0);
-                USB_IO &= ~USB_PIN_MODE;
-            }
-            break;
     }
 }

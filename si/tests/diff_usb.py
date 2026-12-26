@@ -120,6 +120,7 @@ def compare_control(elf, app):
             cpu.write(CONTROLLER+384, "I", present)
             cpu.store(WORK, bytes([0x5a]) * 512)
             cpu.usb[0, TX] = 2
+        # LTO passes the promoted SETUP wLength as the second argument.
         pair.call("usb_stage", 0x1E00460, DEVICE, requested, source, length, result=True)
         pair.call("usb_control_tx", 0x1E020B8, DEVICE)
         total = min(requested & 65535, length)

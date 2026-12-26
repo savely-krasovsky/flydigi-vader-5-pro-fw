@@ -155,7 +155,6 @@ ASSERT(idle_task == 0x2918, "Idle task slot")
 .bss.lmp_vendor 0x4ec8 (NOLOAD) : { *(.bss.lmp_vendor) }
 .bss.active_sniff_links 0x4eb8 (NOLOAD) : { *(.bss.active_sniff_links) }
 .bss.control_dma 0x119b4 (NOLOAD) : { *(.bss.control_dma) }
-.bss.usb_tx 0x119f8 (NOLOAD) : { *(.bss.usb_tx) }
-.bss.mass_rx 0x11a80 (NOLOAD) : { *(.bss.mass_rx) }
+.bss.usb_bulk 0x119f8 (NOLOAD) : { *(.bss.usb_bulk) }
 .bss.hid_rx 0x11b08 (NOLOAD) : { *(.bss.hid_rx) }
 .bss.usb_aux_tx 0x11b4c (NOLOAD) : { *(.bss.usb_aux_tx) }

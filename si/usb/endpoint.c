@@ -8,8 +8,6 @@
 
 enum { PACKET_READY = 1, FIFO_BUSY = 2, UNDERRUN = 4 };
 
-uint8_t usb_tx[2 * USB_DMA_STRIDE];
-
 void usb_send_report(const uint8_t *buffer, uint8_t length)
 {
     if (controller.usb_suspended != 1 && (controller.link_state & 1))

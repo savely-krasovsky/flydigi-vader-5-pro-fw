@@ -39,6 +39,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    system/mutex.o system/task.o system/stack_frame.o \
                    system/message.o system/buffer.o usb/controller.o usb/receive.o \
                    usb/endpoint.o usb/control.o usb/events.o usb/power.o \
+                   usb/device.o usb/mass_setup.o usb/standard.o usb/request.o usb/descriptor.o usb/setup.o \
                    bluetooth/slots.o bluetooth/voice_port.o bluetooth/baseband.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o bluetooth/radio_fcc.o \
                    bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
