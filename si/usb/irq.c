@@ -119,6 +119,9 @@ static void control_irq(UsbDevice *device)
 
 INTERRUPT void usb_irq(void)
 {
+    /* BR23 synchronizes stores before reading pending interrupt sources
+     * and completes the controller accesses before RTI. */
+    __asm__ volatile("ssync;");
     UsbInterrupts pending = snapshot(USB_INTRUSB, USB_INTRTX, USB_INTRRX);
     UsbInterrupts enabled = snapshot(USB_INTRUSBE, USB_INTRTXE, USB_INTRRXE);
     unsigned bus = pending.bus & enabled.bus;
@@ -128,11 +131,12 @@ INTERRUPT void usb_irq(void)
      * has cleared the workspace. EP0 checks the active port separately. */
     uintptr_t base = (uintptr_t)controller.usb;
     UsbDevice *device = (UsbDevice *)(base + offsetof(UsbWorkspace, device));
+    volatile uint32_t *flags = &controller.flags;
     USB_IO |= ENABLE_IO;
     if (bus & BUS_RESET) {
         usb_bus_reset(device);
         usb_read_power();
-        if (controller.flags & USB_HOST) {
+        if (*flags & USB_HOST) {
             controller.usb_idle = 0;
             usb_resume_reset();
         }
@@ -144,8 +148,8 @@ INTERRUPT void usb_irq(void)
         usb_resume_reset();
     }
     if (bus & SUSPEND) {
-        if (!controller.disconnect_pending || !(controller.flags & PEER_LINKED))
-            controller.flags &= ~PEER_LINKED;
+        if (!controller.disconnect_pending || !(*flags & PEER_LINKED))
+            *flags &= ~PEER_LINKED;
         usb_bus_reset(device);
         usb_suspend();
         controller.usb_idle = 1;
@@ -154,4 +158,5 @@ INTERRUPT void usb_irq(void)
         control_irq(device);
     complete(device, tx, controller.usb_tx_done);
     complete(device, rx, controller.usb_rx);
+    __builtin_pi32v2_csync();
 }

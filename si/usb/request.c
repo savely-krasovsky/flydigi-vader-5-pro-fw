@@ -78,11 +78,14 @@ static void device_request(UsbDevice *device, const UsbRequest *request)
                 device->phase = USB_STALL;
                 break;
             }
-            device->address = value;
-            if (request->index || request->length)
+            if (request->index || request->length) {
+                device->address = value;
                 device->phase = USB_ADDRESS_PENDING;
-            else {
+            } else {
                 device->flags |= USB_APPLY_ADDRESS;
+                /* The deferred path resamples the low byte of wValue
+                 * after setting the flag in the shared control block. */
+                device->address = *(const volatile uint8_t *)&request->value;
                 device->phase = USB_IDLE;
             }
             break;

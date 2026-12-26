@@ -18,11 +18,22 @@ class UsbIrq(Endpoint):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.control_packets = []
+        self.next_address = None
         self.hook(self.symbols.get("p33_reset", 0x198), lambda *_: self.events.append("reset"))
         self.hook(self.symbols.get("task_delay", 0x1908),
                   lambda ticks, *_: self.events.append(("delay", ticks)))
         self.hook(self.symbols.get("bluetooth_disconnect", 0x1E01D38),
                   lambda *_: self.events.append("disconnect"))
+
+    def run(self, count):
+        # Update wValue as soon as the deferred-address flag becomes visible.
+        if self.next_address is None:
+            return super().run(count)
+        steps = super().run(1)
+        if self.read(DEVICE + 22, "B")[0] & 2:
+            self.write(WORK + 538, "B", self.next_address)
+            self.next_address = None
+        return steps
 
     def install(self):
         self.write(CONTROLLER+384, "I", STATE)
@@ -150,6 +161,13 @@ def compare_setup(elf, app):
         setup(3, 0x80, 6, value, 0, length)
     for kind, index in product((1, 0x81, 0x83, 0x1f), (0, 1, 4, 5, 255)):
         setup(4, kind, 6, 0x2200, index, 0x200)
+    for address in (0, 1, 127, 128, 255):
+        for cpu in pair.both:
+            cpu.next_address = address
+        setup(3, 0, 5, 7, 0, 0)
+        require(pair.factory.next_address is None, "SET_ADDRESS set the deferred flag")
+        require(pair.factory.read(DEVICE, "B") == (address,), "Resample deferred address")
+
     # A filter can change phase and still ask the generic handler to
     # run. Invalid requests can either leave that phase alone or stall.
     def defer(cpu, device, *_):
