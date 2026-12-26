@@ -75,7 +75,14 @@ Main's default LGHT record and checks all 320 bytes against the first
 bank. It then sends an edited profile through `31` and sends direct colours
 through `33`. SI uses the completion pointers in its RAM initializers.
 The test checks the stored pattern, all 241 bytes sent to the strip and the
-completion IRQ. The RTOS semaphore calls are modelled at this boundary.
+completion IRQ. The target creates the RTOS semaphore in place. The tests
+currently model the wait and post calls.
+
+[System](system/) includes the intrusive task lists and static queue layout.
+The RTOS critical section issues a PI32v2 synchronization barrier after
+masking interrupts. Tests check cursor movement, duplicate priorities,
+the end marker, links in both directions and the fifth queue argument on
+the target stack.
 Only `diff` and `match` need the reference in this sequence.
 
 `make -C si layout` builds a second, partial link at the recovered addresses.
