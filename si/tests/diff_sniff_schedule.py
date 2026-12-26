@@ -202,7 +202,8 @@ def compare_wrap(elf, app):
 
 def compare_peer(elf, app):
     pair, link = connected(elf, app)
-    for role in (0, 1):
+    pair.call("radio_sniff_init", 0x1E21DCC)
+    for role, active in product((0, 1), (False, True)):
         for cpu in pair.both:
             cpu.write(FIRST, "B", role ^ 1)
             cpu.write(FIRST+42, "B", role)
@@ -216,11 +217,16 @@ def compare_peer(elf, app):
             cpu.write(FIRST, "B", role)
         pair.call("sniff_peer_request", 0x1E2750C, FIRST, DATA)
         require(pop(pair, link) == bytes([8+role, 23, 12]), "Conflicting transaction")
+        if active:
+            sniff, = pair.factory.read(FIRST+120, "I")
+            tick(pair, sniff, 0x1E26E00)
+            require(pair.factory.read(ACTIVE, "B") == (1,), "Active before peer exit")
         pair.call("sniff_peer_exit", 0x1E27634, FIRST)
         require(pop(pair, link) == bytes([6+role, 24]), "Unsniff response")
         if not role:
             pair.call("sniff_stopped", 0x1E27354, FIRST)
         require(event(pair) == bytes.fromhex("14 06 00 0800 00 0000"), "Unsniff complete")
+        require(pair.factory.read(ACTIVE, "B") == (0,), "Peer exit releases the window")
         pair.call("sniff_peer_exit", 0x1E27634, FIRST)
     return pair.results()
 

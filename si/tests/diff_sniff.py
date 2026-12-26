@@ -39,6 +39,19 @@ def pop(pair, link=LINKS):
     return data
 
 
+def replace_window(cpu, connection, original, interval):
+    cpu.store(DATA, cpu.load(original, 32))
+    cpu.write(DATA+4, "B", 0)
+    cpu.write(DATA+6, "HH", 0, interval)
+
+    def replace(address, width, write, value):
+        if address == CLOCK and not write:
+            cpu.write(connection+120, "I", DATA)
+        return cpu.mmio(address, width, write, value)
+
+    cpu.cpu.set_mmio(replace)
+
+
 def compare(elf, app):
     pair = setup(elf, app)
     for now, shift in product((0, 1, 0x4000000, 0x7ffffff), (0, 1, 17, -30, -1, 0x7fffffe)):
@@ -78,11 +91,24 @@ def compare(elf, app):
                 for cpu in pair.both:
                     cpu.write(a+6, "HH", phase, interval)
                     cpu.write(b+6, "HH", (phase+delta) % interval, interval)
-                pair.call("sniff_next", 0x1E27468, FIRST, result=True)
-                try:
-                    pair.call("sniff_separation", 0x1E274AA, FIRST, SECOND, result=True)
-                except AssertionError as error:
-                    raise AssertionError((interval, delta, phase)) from error
+                anchor = pair.call("sniff_next", 0x1E27468, FIRST, result=True)
+                require(anchor == phase, "Next anchor at clock zero")
+                delay = pair.call("sniff_separation", 0x1E274AA, FIRST, SECOND, result=True)
+                gap = phase - (phase+delta) % interval
+                if abs(gap) > interval // 2:
+                    gap += interval if gap < 0 else -interval
+                expected = 64+gap if abs(gap) < 36 else 0
+                require(delay == expected, f"Sniff separation {interval}, {delta}, {phase}")
+    # While sampling both clocks, keep using the original first interval.
+    for cpu in pair.both:
+        cpu.write(a+6, "HH", 1, 128)
+        cpu.write(b+6, "HH", 112, 128)
+        replace_window(cpu, FIRST, a, 320)
+    delay = pair.call("sniff_separation", 0x1E274AA, FIRST, SECOND, result=True)
+    require(delay == 81, "Separation across the original 128-slot boundary")
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        cpu.write(FIRST+120, "I", a)
     return pair.results()
 
 
@@ -113,7 +139,22 @@ def compare_requests(elf, app):
                 payload = pop(pair, LINKS+320*i)
                 require(payload and int.from_bytes(payload[4:6], "little") == min(interval, 800),
                         "Sniff interval limit")
+    # The request is composed in the original window, but the interval
+    # comparison uses the owner visible after reading the piconet clock.
     state, = pair.factory.read(FIRST+120, "I")
+    other, = pair.factory.read(SECOND+120, "I")
+    for cpu in pair.both:
+        cpu.regs[CLOCK] = 0
+        cpu.write(state+4, "B", 0)
+        cpu.write(state+6, "HH", 0, 128)
+        replace_window(cpu, SECOND, other, 128)
+    pair.call("sniff_request", 0x1E29522, SECOND, 96, 3, 4)
+    require(pop(pair, LINKS+320) == bytes.fromhex("2e 00 4000 6000 0300 0400"),
+            "Counterproposal uses the updated owner")
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        cpu.write(SECOND+120, "I", other)
+
     for flags in (0, 1, 4, 8, 16, 32, 128):
         for cpu in pair.both:
             cpu.write(FIRST+75, "B", 2)
