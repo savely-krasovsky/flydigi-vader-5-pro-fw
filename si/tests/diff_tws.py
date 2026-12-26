@@ -60,3 +60,63 @@ def compare_sbc(elf, app):
         pair.call("tws_sbc_event", 0x1E293BE, 0, seq+33)
     pair.call("tws_sbc_exchange", 0x1E293A6, 0, 0, 0, 0, result=True)
     return pair.results()
+
+
+def compare_link(elf, app):
+    from diff_classic_clock import CLOCK
+    from diff_exchange import FRAMES
+    from diff_sniff import FIRST, LINKS, pop, setup as connect
+
+    pair = connect(elf, app)
+    payload = OUTPUT
+    pair.windows += ((CONTROLLER+564, 8), (0x7308, 5))
+    for cpu in pair.both:
+        cpu.regs[CLOCK] = 1600
+        cpu.write(LINKS+9, "B", 255)
+        cpu.write(LINKS+60, "I", 0)
+        cpu.write(LINKS+100, "I", 64)
+        cpu.store(LINKS+29, bytes(range(10)))
+        cpu.write(FRAMES+12, "BB", 8, 64)
+        cpu.write(FRAMES+32, "H", 0x8080)
+        cpu.store(FRAMES+60, bytes(range(16)))
+        cpu.store(payload, b"\xa5"*44)
+
+    def build(option):
+        return pair.call("tws_link_build", 0x1E28774, FIRST, payload, option, result=True)
+
+    require(build(0) == 44, "Initial link state")
+    require(pair.factory.load(payload, 44) ==
+            pack("<4BHH10sh16sII", 1, 1, 1, 1, 2, 0, bytes(range(10)), 0, bytes(range(16)), 64, 0),
+            "Link state on the wire")
+    require(build(1) == 44, "Repeat pending data")
+    for _ in range(29):
+        require(not build(0), "Suppress unchanged state")
+    require(build(0) == 44, "Periodic refresh")
+    for cpu in pair.both:
+        cpu.write(FIRST+124, "I", DATA)
+        cpu.write(0x730c, "B", 12)
+    require(not build(1), "Skip eSCO repetition")
+    for n in range(12):
+        require(build(0) == (44 if n in (1, 6, 11) else 0), "eSCO countdown")
+    require(not build(0), "Countdown complete")
+    for cpu in pair.both:
+        cpu.write(FIRST+124, "I", 0)
+        cpu.store(FRAMES+60, bytes(16))
+        cpu.store(payload+1, bytes(3))
+    for now, age, instant in ((0, 2, 4), (1600, 2, 24), (2200, 1, 86), (4000, 0, 68)):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = now
+            cpu.write(payload+4, "H", age)
+            cpu.write(payload+36, "I", instant)
+        pair.call("tws_link_exchange", 0x1E2887C, FIRST, payload, 44, 0, result=True)
+    require(pair.factory.load(FRAMES+60, 16) == bytes(range(16)), "State restored to exchange RAM")
+
+    pair.call("tws_slot_build", 0x1E28928, FIRST, payload, 0, result=True)
+    pair.call("tws_slot_exchange", 0x1E2892C, FIRST, payload, 0, payload, result=True)
+    for active, code in ((0, 92), (1, 30), (1, 92), (1, 62)):
+        for cpu in pair.both:
+            cpu.write(payload, "IH", active, code)
+        pair.call("tws_slot_receive", 0x1E28930, FIRST, payload, 6)
+        if active and code == 92:
+            require(pop(pair, LINKS) == bytes([8, 46, 30]), "Reject slot request")
+    return pair.results()
