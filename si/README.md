@@ -164,7 +164,11 @@ pairing and authentication. Secure Simple Pairing now selects the association
 model and transfers both coordinates in three 16-byte packets. Tests check
 355 capability combinations, the acknowledgements on an open ACL link,
 all 20 passkey rounds, and accepted and rejected checks in each mode.
-The full pairing state machines are still in progress.
+The [role handlers](bluetooth/lmp_pair_role.c) also run together. In the SDK
+profile neither test ELF requires a service at an absolute address in the
+factory application. This says nothing about omitted code with no incoming
+references or the position of the routines in flash.
+
 The [key agreement adapter](sdk/curve.c) calls the SDK's P-192 implementation.
 The linker retains the controller's parameter section from `lmp.o` separately
 so that unrelated stereo audio policy is left out. Its 24 bytes match. The
@@ -831,6 +835,15 @@ through encryption with a stored key, a link key notification after PIN
 pairing and a detach on an incorrect response. Both CPUs receive synthetic
 addresses, challenges and keys. The tests compare the protocol, timer and
 memory effects. They do not establish radio interoperability.
+
+The [numeric comparison test](tests/diff_lmp_association.py) connects an
+initiator and a responder with different addresses and random inputs.
+Each endpoint runs in two emulators. Before each transfer the test compares
+the outgoing LMP packet byte for byte and forwards the rebuilt packet.
+The 31 packets cover capability exchange, public key fragmentation, the
+number shown on both displays, host confirmation, DHKey checks and mutual
+authentication. The test checks key notifications and workspace release.
+The responder draws two nonces before sending its first commitment.
 
 ### Classic packet ownership
 

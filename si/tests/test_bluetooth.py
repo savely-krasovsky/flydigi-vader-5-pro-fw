@@ -23,6 +23,7 @@ class LibraryTests(unittest.TestCase):
         si = Machine(elf=ELF)
         if "ssp_confirm" not in si.symbols:
             self.skipTest("Build with SDK=1 to include the BR23 toolbox")
+        self.assertFalse(si.imports, "Unexpected call into the factory flash layout")
         output = DATA + 512
         for n in (0, 1, 3, 55, 56, 57, 63, 64, 65, 119, 120, 127, 128, 256):
             message = bytes(range(n))
