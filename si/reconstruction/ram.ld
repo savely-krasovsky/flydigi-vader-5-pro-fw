@@ -53,4 +53,5 @@ __heap_start = 0x11b8e;
 .bss.le_layer 0xefac (NOLOAD) : { *(.bss.le_layer) }
 .bss.le_accept_count 0xf1dc (NOLOAD) : { *(.bss.le_accept_count) }
 .bss.le_exchange 0xf1e0 (NOLOAD) : { *(.bss.le_exchange) }
+.bss.le_active_slots 0x11320 (NOLOAD) : { *(.bss.le_active_slots) }
 .bss.connections 0x11394 (NOLOAD) : { *(.bss.connections) }
