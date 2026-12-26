@@ -1,8 +1,9 @@
 # Vader 5 Pro SI 3.6.0.5
 
 SI is the AC695X (BR23, PI32v2) companion that Main talks to over SPI. The
-application starts at `0x1e000c0`. There is no complete link or flashable image
-yet. The production build, updates and hardware tests do not use this directory.
+application starts at `0x1e000c0`. The offline build boots from reset in
+the emulator. The reconstruction is incomplete. Production builds, updates
+and hardware tests do not use this directory.
 
 ## Tools and reference
 
@@ -38,6 +39,42 @@ to `audit`, `diff` or `match`.
 | --- | ---: | --- |
 | UFW | 355104 | `4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53` |
 | Application | 217948 | `a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c` |
+
+## Standalone application
+
+After `setup.sh` and `venv`, build and run the flat application with no
+factory files. These targets select the pinned BR23 SDK libraries.
+
+```sh
+make -C si image
+make -C si check-image
+```
+
+The [linker script](reconstruction/application.ld) resolves the application
+from the recovered modules, runtime and SDK. Only mask ROM calls, hardware
+and shared RAM addresses remain external. The event registry computes IDs
+over pointers, so the two listeners and their task name retain their original
+addresses. The [image builder](tools/image.py) checks for unresolved symbols,
+absolute imports into application flash and overlapping loads. It places
+the ELF segments by physical address and clears gaps, including the beginning
+of RAM. The output `si/out/sdk/application.bin` is a 217,948-byte raw program
+for offline tests. It has no update container or hardware validation.
+
+The [boot test](tests/image_boot.py) executes only the flat file. It uses ELF
+symbols for breakpoints and checks. It boots eight times with simulated ROM,
+peripherals, trims and populated VM records. Each run exercises HCI startup,
+four Main transactions and forty gamepad frames. Run `make -C si compare-image`
+after `reference` to compare with a second CPU running the original. The test
+checks peripheral activity, HCI and SPI traffic, input and LED frames, and
+selected RAM windows. It checks relocated pointers against the expected
+symbols on both CPUs. See the [startup tests](tests/diff_dongle.py) and
+limitations below.
+
+`compare-image` also counts equal byte positions in the two flat files,
+including coincident zeros. This number depends on placement and includes
+partial matches. The separate `match` link below measures whole ranges at
+their original addresses. Do not add these counts or infer a percentage
+of functional equivalence from either.
 
 ## Build and test the recovered code
 
@@ -130,8 +167,9 @@ The default target builds `si/out/component.elf` from the C and
 assembly modules and the pinned compiler libraries. It needs no factory
 files, research experiments or SDK. It places code at
 a separate address for testing. [imports.ld](reconstruction/imports.ld)
-lists the remaining services, mask ROM and shared memory. The test CPU traps on an imported flash service unless the test
-explicitly models its effects. A matched caller can still refer to an
+lists fallback services for builds without the SDK. [rom.ld](reconstruction/rom.ld)
+defines mask ROM and shared memory addresses. The test CPU traps on an imported
+flash service unless the test explicitly models its effects. A matched caller can still refer to an
 unimplemented service at its known address. [ram.h](reconstruction/ram.h) checks offsets
 in the partial task and board state layouts.
 
