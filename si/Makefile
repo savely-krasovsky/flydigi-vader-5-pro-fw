@@ -31,6 +31,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
                    driver/buttons.o link/bus_start.o link/dongle.o \
+                   input/sample.o input/stick.o \
                    link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
                    system/timer_list.o system/timer.o system/user_timer.o \
@@ -76,7 +77,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_irq b
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep \
            driver/clock_divider driver/flash driver/flash_read driver/nor_bus driver/nor_program \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
-           input/gamepad input/stick lighting/animation lighting/led_transfer link/frame link/wireless \
+           input/gamepad lighting/animation lighting/led_transfer link/frame link/wireless \
            profile/mapping storage/address storage/config storage/router storage/update_events storage/vm_access storage/vm_flash storage/vm_write \
            switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
            system/task_config system/timer_cancel usb/bus usb/endpoint_config usb/features
