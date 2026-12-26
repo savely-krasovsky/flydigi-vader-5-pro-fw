@@ -76,7 +76,10 @@ class P33:
         if write:
             require(not self.busy, "P33 control while busy")
             if self.control & SELECT and not value & SELECT:
-                require(len(self.frame) == self.length, "Short P33 transaction")
+                # Timer setup bursts through four stability registers.
+                # Power-off clears each with a separate byte transaction.
+                single = self.frame[:2] == [WRITE, 0x38] and len(self.frame) == 3
+                require(single or len(self.frame) == self.length, "Short P33 transaction")
                 self.frame.clear()
                 self.length = 3
             self.control = value & ~START

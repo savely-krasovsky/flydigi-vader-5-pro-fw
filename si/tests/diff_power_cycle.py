@@ -122,3 +122,30 @@ def compare_settings(elf, app):
             require(device.read(CONTROLLER + 34, "B") == (184,), "Forced motor profile")
         pair.check("board_power_setup")
     return pair.results()
+
+
+def compare_shutdown(elf, app):
+    from kernel import LOCK_DEPTH
+    from usb import COMMAND, CONTROL, IO
+    from wakeup import PIN_TABLE
+
+    pair = UsbPair(elf, app, ((POWER, 352), (CONTROLLER, 360), (PIN_TABLE, 44)), PowerCycle)
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("task_delay", 0x1908),
+                 lambda ticks, *_, cpu=cpu: cpu.events.append(("delay", ticks)))
+        cpu.p33.regs.update({addr: 255 for addr in range(0x8099, 0x809E)})
+    pair.call("shutdown_signal", 0x1E0AE08)
+    require(pair.factory.events == [("delay", 1)], "Stop tick before trigger")
+    pair.call("usb_disable", 0x1E01C16)
+    require(all(pair.factory.regs[addr] == 0 for addr in (CONTROL, COMMAND, IO, IO+4)), "USB off")
+    for installed, variant, source in itertools.product((False, True), (198, 255), (0, 2, 64)):
+        for cpu in pair.both:
+            cpu.write(LOCK_DEPTH, "I", 0)
+            cpu.cpu.set_reg("icfg", 0x300)
+            cpu.board_setup(bytes([85, 0, 0, 0, 0, variant])+bytes(18))
+            if not installed:
+                cpu.write(POWER+368, "I", 0)
+            cpu.p33.regs.update({0xA8: source, 0x93: 4})
+        pair.call("shutdown_prepare", 0x1E0B396, result=True, budget=50000)
+        require(pair.factory.read(LOCK_DEPTH, "I") == (1,), "Remain in critical section")
+    return pair.results()

@@ -38,6 +38,7 @@ _Static_assert(sizeof(UsbWorkspace) == 584 && offsetof(UsbWorkspace, device) == 
                    offsetof(UsbWorkspace, request) == 536 && offsetof(UsbWorkspace, reset) == 564,
                "USB workspace");
 
+void usb_disable(void);
 void usb_set_address(unsigned address);
 void usb_bus_reset(UsbDevice *device);
 void usb_resume(void);
