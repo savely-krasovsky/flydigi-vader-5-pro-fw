@@ -113,6 +113,15 @@ _Static_assert(sizeof(LeRadio) == 596 && offsetof(LeRadio, state) == 338 &&
 _Static_assert(offsetof(LeExchange, receive_pool) == 0x4f0 &&
                    offsetof(LeExchange, transmit_pool) == 0xeac && sizeof(LeExchange) == 0x2140,
                "LE DMA memory");
+static inline void le_advertising_access(LeFrame *frame)
+{
+    enum { ADVERTISING_ACCESS = 0x8e89bed6, ADVERTISING_CRC = 0x555555 };
+    frame->access_address[0] = (uint16_t)ADVERTISING_ACCESS;
+    frame->access_address[1] = ADVERTISING_ACCESS >> 16;
+    frame->crc[0] = (uint16_t)ADVERTISING_CRC;
+    frame->crc[1] = ADVERTISING_CRC >> 16;
+}
+
 extern LeExchange le_exchange;
 unsigned le_offset(const void *memory);
 void le_anchor_write(LeSlot *slot, unsigned index, unsigned value);

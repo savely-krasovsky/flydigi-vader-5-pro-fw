@@ -75,7 +75,7 @@ struct LeReceive {
 
 _Static_assert(sizeof(LeLayer) == 44 && offsetof(LeLayer, links) == 36, "LE link registry");
 _Static_assert(sizeof(LeTransfer) == 12 && offsetof(LeTransfer, fragments) == 8, "ACL accounting");
-_Static_assert(offsetof(struct LeReceive, acl_header) == 21 &&
+_Static_assert(sizeof(struct LeReceive) == 28 && offsetof(struct LeReceive, acl_header) == 21 &&
                    offsetof(struct LeReceive, payload) == 25,
                "LE in-place ACL framing");
 _Static_assert(sizeof(LeParameters) == 26 && offsetof(LeParameters, interval) == 10,
