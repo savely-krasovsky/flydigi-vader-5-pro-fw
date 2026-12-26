@@ -37,7 +37,17 @@ class Range:
         raise ValueError(f"Invalid range {self}")
 
 
-def ranges():
+# Place the complete LTO input sections. The library entry adapters stay
+# with the unplaced code. In particular, never count the entire LTO object.
+SDK_SECTIONS = {
+    Range(0x1e1648a, 0x1e16492, ".sdk.data.hash_name", "exact"): "*.lto.o(.rodata.str1.1)",
+    Range(0x1e2cf86, 0x1e2d3ae, ".sdk.text.hash", "exact"): "*(.crypto_code)",
+    Range(0x1e2d3b0, 0x1e2d521, ".sdk.data.hash", "exact"): "*(.crypto_const)",
+    Range(0x1e2ded4, 0x1e2e22a, ".sdk.text.pairing", "exact"): "*(.hmac_code)",
+}
+
+
+def source_ranges():
     seen = set()
     last = 0
     for row in LAYOUT.read_text().splitlines():
@@ -55,6 +65,18 @@ def ranges():
         yield item
 
 
+def ranges(sdk=False):
+    entries = list(source_ranges())
+    if sdk:
+        entries.extend(SDK_SECTIONS)
+    previous = 0
+    for entry in sorted(entries, key=lambda item: item.start):
+        if entry.start < previous:
+            raise ValueError(f"Overlapping input at {entry}")
+        previous = entry.end
+        yield entry
+
+
 def module_address(functions, size, alignment):
     """Fit an intact translation unit in its span using symbol offsets only."""
     first = functions[0][1].start
@@ -69,7 +91,7 @@ def module_address(functions, size, alignment):
     return candidates.most_common(1)[0][0] if candidates else None
 
 
-def plan(objects, output):
+def plan(objects, output, sdk=False):
     inputs = {}
     wanted = {item.section: item for item in ranges()}
 
@@ -115,8 +137,10 @@ def plan(objects, output):
     # A body too large for its original slot stays with the unplaced code.
     # Its callers still resolve to the actual definition in this one ELF.
     lines = ["INCLUDE reconstruction/imports.ld", "ENTRY(command_receive)", "SECTIONS", "{"]
-    for item in ranges():
-        if item.section in inputs:
+    for item in ranges(sdk):
+        if item in SDK_SECTIONS:
+            lines.append(f"  {item.section} {item.start:#x} : {{ {SDK_SECTIONS[item]} }}")
+        elif item.section in inputs:
             address, selector = inputs[item.section]
             if address is not None:
                 lines.append(f"  {item.section} {address:#x} : {{ {selector} }}")
@@ -133,7 +157,7 @@ def plan(objects, output):
     output.write_text("\n".join(lines) + "\n")
 
 
-def check(linked, reference, report, verbose):
+def check(linked, reference, report, verbose, sdk=False):
     app = reference.read_bytes()
     if len(app) != END - FLASH or hashlib.sha256(app).hexdigest() != APPLICATION_SHA:
         raise ValueError("Wrong factory application")
@@ -155,9 +179,9 @@ def check(linked, reference, report, verbose):
             if pos < 0 or end > containing["sh_size"] or name in bodies:
                 raise ValueError(f"Invalid or ambiguous function {name}")
             bodies[name] = start, containing.data()[pos:end]
-        for item in ranges():
-            code = item.section.startswith(".text.")
-            if code:
+        for item in ranges(sdk):
+            code = item.section.startswith((".text.", ".sdk.text."))
+            if item.section.startswith(".text."):
                 address, actual = bodies.get(item.section, (None, b""))
             else:
                 section = elf.get_section_by_name(item.section)
@@ -172,7 +196,10 @@ def check(linked, reference, report, verbose):
                 status = "bytes"
             else:
                 status = "exact"
-                totals["code" if code else "data"] += item.size
+                category = "code" if code else "data"
+                totals[category] += item.size
+                if item in SDK_SECTIONS:
+                    totals["sdk_" + category] += item.size
             if item.expected == "exact" and status != "exact":
                 failed.append(item.section)
             if verbose:
@@ -187,6 +214,8 @@ def check(linked, reference, report, verbose):
     print(f"SI partial link: {totals['exact']} exact ranges, {exact}/{size} ({exact / size:.2%})")
     print(f"Exact code: {totals['code']} bytes ({totals['code'] / size:.2%} of application), "
           f"exact data: {totals['data']} bytes ({totals['data'] / size:.2%})")
+    if sdk:
+        print(f"SDK subset: {totals['sdk_code']} code and {totals['sdk_data']} data bytes")
     print(f"Unmatched layout entries: {totals['size']} size, {totals['bytes']} content, "
           f"{totals['unplaced']} unplaced. See {report}")
     if failed:
@@ -197,10 +226,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(required=True)
     generate = sub.add_parser("plan")
+    generate.add_argument("--sdk", action="store_true")
     generate.add_argument("output", type=Path)
     generate.add_argument("objects", type=Path, nargs="+")
     generate.set_defaults(run=plan)
     verify = sub.add_parser("check")
+    verify.add_argument("--sdk", action="store_true")
     verify.add_argument("linked", type=Path)
     verify.add_argument("reference", type=Path)
     verify.add_argument("report", type=Path)
