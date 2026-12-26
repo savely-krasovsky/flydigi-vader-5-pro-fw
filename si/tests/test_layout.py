@@ -2,7 +2,22 @@
 
 import unittest
 
+from tools.image import assemble
 from tools.layout import Range, local_section, module_address, provider
+
+
+class ImageTests(unittest.TestCase):
+    def test_ram_load_address(self):
+        segments = [(0x1012, 2, b"xy"), (0x1000, 0x1000, b"ok")]
+        self.assertEqual(assemble(segments, 0x1000, 0x1010, 4), b"ok" + bytes(16) + b"xy")
+
+    def test_bad_loads(self):
+        start, end = (0x1000, 0x1000, b"ok"), (0x1012, 2, b"xy")
+        for segments in ([], [start], [end], [start, start, end],
+                         [start, (0x1012, 3, b"xy")], [start, (0x100f, 0x100f, b"xy"), end],
+                         [start, (0x1012, 2, b"xyz")], [start, (0x1008, 0, b"x"), end]):
+            with self.subTest(segments=segments), self.assertRaises(ValueError):
+                assemble(segments, 0x1000, 0x1010, 4)
 
 
 class LayoutTests(unittest.TestCase):

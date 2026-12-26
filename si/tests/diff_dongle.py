@@ -68,15 +68,11 @@ def compare(elf, app):
     return pair.results()
 
 
-def compare_boot(elf, app):
-    from collections import Counter
-    from board import packet
+def boot_model():
     from bus import DMA_HANDLER, DMA_IRQ, PORT_HANDLER, PORT_IRQ
     from loop_io import FrameLoop
-    from diff_application import AppBoot, load_image
-    from diff_classic_start import EXCHANGE
+    from diff_application import AppBoot
     from diff_discovery import DiscoveryPort
-    from diff_le import EXCHANGE as LE_EXCHANGE
     from diff_radio_pll import RadioHardware
     from files import entry
     from kernel import RUNNING
@@ -168,15 +164,40 @@ def compare_boot(elf, app):
             require(self.read(host+8, "BB") == ((1, 32) if waiting else (2, 36)), "Host state")
             return packets
 
+    return Boot
+
+
+def check_peripherals(a, b):
+    require(a.regs == b.regs and a.io == b.io and a.cycles == b.cycles, "Startup peripherals")
+    require(a.accesses == b.accesses and a.anchors == b.anchors, "Classic and LE radio state")
+    require(a.events == b.events and a.p33.accesses == b.p33.accesses, "Power and flash")
+
+
+def check_hci(trace, mode, action):
+    packets = [packet for kind, packet in trace if kind == 1]
+    require(len(trace) > len(packets) >= 16, "HCI commands and replies")
+    require(packets[0] == b"\x03\x0c\x00", "HCI Reset")
+    tail = {(19, 1): [0xC45], (19, 3): [0xC1A, 0x405]}.get((mode, action), [0xC1A])
+    require([int.from_bytes(packet[:2], "little") for packet in packets[16:]]
+            == ([] if mode == 20 else tail), "Mode-specific HCI commands")
+
+
+def compare_boot(elf, app):
+    from collections import Counter
+    from board import packet
+    from diff_reset import load_image
+    from diff_classic_start import EXCHANGE
+    from diff_le import EXCHANGE as LE_EXCHANGE
+
+    Boot = boot_model()
+
     def check_startup(a, b):
         # The SPI callback in the gap is checked by symbol on each CPU.
         for start, size in ((CONTROLLER, 372), (CONTROLLER+376, 5624), (0x2A35, 900),
                             (0x493C, 1028), (0x4D40, 0x218), (0x4F74, 64), (0x6A0C, 64),
                             (0x11694, 0x1E8), (0xE570, 8), (EXCHANGE, 5128), (LE_EXCHANGE, 0x2140)):
             require(a.load(start, size) == b.load(start, size), f"Startup RAM at {start:#x}")
-        require(a.regs == b.regs and a.io == b.io and a.cycles == b.cycles, "Startup peripherals")
-        require(a.accesses == b.accesses and a.anchors == b.anchors, "Classic and LE radio state")
-        require(a.events == b.events and a.p33.accesses == b.p33.accesses, "Power and flash")
+        check_peripherals(a, b)
 
     counts, coverage = Counter(), set()
     for mode, action in itertools.product((15, 18, 19, 20), (1, 3)):
@@ -188,12 +209,7 @@ def compare_boot(elf, app):
         trace = a.start_host(mode, action)
         require(trace == b.start_host(mode, action), f"Host initialization {mode}/{action}")
         check_startup(a, b)
-        packets = [packet for kind, packet in trace if kind == 1]
-        require(len(trace) > len(packets) >= 16, "HCI commands and replies")
-        require(packets[0] == b"\x03\x0c\x00", "HCI Reset")
-        tail = {(19, 1): [0xC45], (19, 3): [0xC1A, 0x405]}.get((mode, action), [0xC1A])
-        require([int.from_bytes(packet[:2], "little") for packet in packets[16:]]
-                == ([] if mode == 20 else tail), "Mode-specific HCI commands")
+        check_hci(trace, mode, action)
         require(a.read(CONTROLLER+92, "B") == (mode,), "Restored mode")
         for frame in range(4):
             sample = bytes((8, 3, 40, 136, 255, 1 << frame)) + bytes(18)
