@@ -20,7 +20,7 @@ void mailbox_init(void)
     mailboxes.previous = &mailboxes;
 }
 
-Queue *mailbox_find(Task *task)
+KERNEL_RAM(core) Queue *mailbox_find(Task *task)
 {
     critical_enter();
     for (ListHead *link = mailboxes.next; link != &mailboxes; link = link->next) {
@@ -68,35 +68,4 @@ KERNEL_RAM(task_delete) void mailbox_detach(uintptr_t owner, Queue *queue)
         }
     }
     interrupt_unlock();
-}
-
-KERNEL_RAM(queue_irq)
-MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, const uint32_t *args)
-{
-    Task *task = task_find(name);
-    if (!task)
-        return MESSAGE_NO_TASK;
-    critical_enter();
-    Queue *queue = mailbox_find(task);
-    if (!queue) {
-        interrupt_unlock();
-        return MESSAGE_NO_QUEUE;
-    }
-
-    MessageHeader header = {.count = count, .type = type};
-    critical_enter();
-    unsigned space = queue->capacity - queue->count;
-    interrupt_unlock();
-    if (space < 1 + count) {
-        interrupt_unlock();
-        return MESSAGE_FULL;
-    }
-    /* The interrupt API only sets this output. Mailbox posts always yield. */
-    unsigned preempt;
-    queue_send_irq(queue, &header, &preempt);
-    for (int i = 0; i < (int)count; i++)
-        queue_send_irq(queue, &args[i], &preempt);
-    interrupt_unlock();
-    PORT_YIELD();
-    return MESSAGE_OK;
 }

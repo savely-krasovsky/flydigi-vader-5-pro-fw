@@ -44,7 +44,6 @@ void scheduler_suspend(void);
 bool scheduler_resume(void);
 unsigned scheduler_tick(void);
 bool scheduler_select(void);
-void scheduler_yield(void);
 void scheduler_switched(void);
 void scheduler_wait(TaskList *events, uint32_t ticks);
 bool scheduler_wake(TaskList *events);

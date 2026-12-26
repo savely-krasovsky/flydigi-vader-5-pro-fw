@@ -89,13 +89,20 @@ int nor_erase(unsigned command, uint32_t offset)
     return 0;
 }
 
+/* Suspend and resume run inside an existing bus transaction. Power
+ * transitions also have to detach and restore mapped reads. */
+static void nor_command(uint8_t command)
+{
+    nor_select(false);
+    nor_send_byte(command);
+    nor_select(true);
+}
+
 static void power_command(uint8_t command)
 {
     nor_enter();
     bool resume = nor_exit_continuous();
-    nor_select(false);
-    nor_send_byte(command);
-    nor_select(true);
+    nor_command(command);
     if (resume)
         nor_resume_continuous();
     nor_leave(0);
@@ -113,16 +120,12 @@ void nor_wake(void)
 
 void nor_resume(void)
 {
-    nor_select(false);
-    nor_send_byte(0x7a);
-    nor_select(true);
+    nor_command(0x7a);
 }
 
 void nor_suspend(void)
 {
-    nor_select(false);
-    nor_send_byte(0x75);
-    nor_select(true);
+    nor_command(0x75);
 }
 
 /* The SDK reserves one sector for an optional SPI overlay. */

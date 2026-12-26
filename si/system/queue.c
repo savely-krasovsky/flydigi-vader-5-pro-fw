@@ -45,34 +45,7 @@ unsigned queue_count(const Queue *queue)
     return count;
 }
 
-bool queue_empty(const Queue *queue)
-{
-    critical_enter();
-    bool empty = !queue->count;
-    interrupt_unlock();
-    return empty;
-}
-
-/* Called with interrupts masked. For a mutex, releasing the last lock
- * can lower the priority of its holder even if no task was waiting. */
-static bool enqueue(Queue *queue, const void *item)
-{
-    unsigned count = queue->count;
-    bool reschedule = false;
-    if (queue->item_size) {
-        memcpy(queue->write, item, queue->item_size);
-        queue->write += queue->item_size;
-        if (queue->write >= queue->end)
-            queue->write = queue->head;
-    } else if (!queue->head) {
-        reschedule = scheduler_release(queue->holder);
-        queue->holder = NULL;
-    }
-    queue->count = count + 1;
-    return reschedule;
-}
-
-static void dequeue(Queue *queue, void *item)
+static KERNEL_RAM(core) void dequeue(Queue *queue, void *item)
 {
     if (!queue->item_size)
         return;
@@ -80,20 +53,6 @@ static void dequeue(Queue *queue, void *item)
     if (queue->last_read >= queue->end)
         queue->last_read = queue->head;
     memcpy(item, queue->last_read, queue->item_size);
-}
-
-KERNEL_RAM(queue_irq) void queue_send_irq(Queue *queue, const void *item, unsigned *preempt)
-{
-    critical_enter();
-    if (queue->count < queue->capacity) {
-        int lock = queue->write_lock;
-        enqueue(queue, item);
-        if (lock != QUEUE_UNLOCKED)
-            queue->write_lock = lock + 1;
-        else if (queue->receivers.count && scheduler_wake(&queue->receivers) && preempt)
-            *preempt = 1;
-    }
-    interrupt_unlock();
 }
 
 /* The interrupt-side caller already holds the mask. */
@@ -112,6 +71,52 @@ void queue_receive_irq(Queue *queue, void *item)
     } else {
         queue->read_lock = lock + 1;
     }
+}
+
+KERNEL_RAM(core) void timeout_start(Timeout *timer)
+{
+    STAMP_TIMEOUT(timer);
+}
+
+KERNEL_RAM(core) bool timeout_expired(Timeout *timer, uint32_t *remaining)
+{
+    critical_enter();
+    uint32_t now = scheduler_ticks;
+    bool expired = false;
+    Task *current;
+    READ_CURRENT(current);
+    if (current->delay_aborted) {
+        READ_CURRENT(current);
+        current->delay_aborted = 0;
+        expired = true;
+    } else if (*remaining != UINT32_MAX) {
+        if (tick_wraps != timer->wraps && now >= timer->start) {
+            expired = true;
+        } else if (now - timer->start < *remaining) {
+            *remaining -= now - timer->start;
+            timeout_start(timer);
+        } else {
+            expired = true;
+        }
+    }
+    interrupt_unlock();
+    return expired;
+}
+
+KERNEL_RAM(core) bool queue_empty(const Queue *queue)
+{
+    critical_enter();
+    bool empty = !queue->count;
+    interrupt_unlock();
+    return empty;
+}
+
+KERNEL_RAM(core) void scheduler_wait(TaskList *events, uint32_t duration)
+{
+    Task *task;
+    READ_CURRENT(task);
+    list_insert(events, &task->event);
+    delay_current(duration, true);
 }
 
 /* While the scheduler is suspended, interrupts may still transfer data.

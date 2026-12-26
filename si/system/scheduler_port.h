@@ -37,4 +37,16 @@
         stamp->start = scheduler_ticks;                                                            \
     } while (0)
 
+#define FIRST_TASK(list) (((TaskNode *)(list)->end.next)->task)
+
+#define MAKE_READY(task)                                                                           \
+    do {                                                                                           \
+        Task *const queued = (task);                                                               \
+        ready_mask |= 1u << queued->priority;                                                      \
+        list_append(&ready_lists[queued->priority], &queued->state);                               \
+    } while (0)
+
+void update_deadline(void);
+void delay_current(uint32_t duration, bool allow_forever);
+
 #endif

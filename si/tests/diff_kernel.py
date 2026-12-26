@@ -130,6 +130,17 @@ def compare_scheduler(elf, app):
             machine.write(WRAPS, "I", (start + delta) >> 32)
         pair.call("timeout_expired", 0x198C, TIMER, TIMER + 8, result=True)
 
+    # Exercise the two delay lists and the special event-only infinite wait
+    # while another ready task may still own the same priority bit.
+    for start, duration, forever, priorities in itertools.product(
+            (0, 1, MAX - 1, MAX), (0, 1, 2, MAX), (0, 1), ((0, 3), (0, 3, 3))):
+        for machine in pair.both:
+            running = seed_scheduler(machine, priorities, now=start)[-1]
+            machine.write(running + 89, "B", 1)
+        pair.call("scheduler_suspend", 0x11F0)
+        pair.call("delay_current", 0x182E, duration, forever)
+        require(pair.factory.read(running + 89, "B") == (0,), "Delay abort flag reset")
+
     for start, duration, action in itertools.product(
             (0, MAX - 1, MAX), (1, 2, 3, MAX), ("sleep", "timeout", "wake", "defer")):
         for machine in pair.both:

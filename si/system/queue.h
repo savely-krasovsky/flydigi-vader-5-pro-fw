@@ -51,4 +51,8 @@ void queue_receive_irq(Queue *queue, void *item);
 void queue_unlock(Queue *queue);
 bool queue_empty(const Queue *queue);
 
+/* Internal ring update shared with the interrupt-side sender.
+ * Requires masked interrupts and room for one item. */
+bool enqueue(Queue *queue, const void *item);
+
 #endif
