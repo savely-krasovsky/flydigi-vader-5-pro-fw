@@ -302,6 +302,12 @@ def compare_dispatch(elf, app):
             result = {0x1403: b"\x00\x2a\x00\x64", 0x1405: b"\x00\x2a\x00\x00"}.get(opcode, b"\1")
             process(complete(opcode, result))
 
+    for opcode, args, reply in ((0x2001, mask, b"\0"), (0x2004, b"", b"\1"),
+                                (0x200F, b"", b"\x00\x19"), (0x2010, b"", b"\0"),
+                                (0x202F, b"", bytes.fromhex("00 fb00 4808 fb00 4808"))):
+        submit(opcode, args)
+        process(complete(opcode, reply))
+
     for selector, item in ((0, 0), (0x19, 0), (0x1A, 0), (0x59, 0), (3, 0x8C),
                            (3, 0x28C), (3, 0x25C), (3, 0x5C), (3, 0)):
         request = bytearray(range(32))
