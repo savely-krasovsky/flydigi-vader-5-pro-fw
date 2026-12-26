@@ -1,6 +1,6 @@
 """LE link callbacks across the ISR, controller worker and timer task."""
 
-from diff_le import LAYER, PAYLOAD, RADIOS, SLOTS
+from diff_le import LePort, LAYER, PAYLOAD, RADIOS, SLOTS
 from diff_le_adv import advertising_pair
 from machine import require
 
@@ -9,8 +9,8 @@ FAILED = 0x1E1AACE
 APPLY_CHANNELS = 0x1E1AA40
 
 
-def link_pair(elf, app):
-    pair = advertising_pair(elf, app)
+def link_pair(elf, app, model=LePort):
+    pair = advertising_pair(elf, app, model)
     pair.windows += ((LAYER, 556), (0x4EAC, 4))
     for cpu in pair.both:
         cpu.write(LAYER+16, "I", 0x4D40)

@@ -12,7 +12,7 @@
 #include "bluetooth/le_service.h"
 #include <string.h>
 
-static const uint16_t sleep_accuracy_ppm[] = {500, 250, 150, 100, 75, 50, 30, 20};
+const uint16_t sleep_accuracy_ppm[] = {500, 250, 150, 100, 75, 50, 30, 20};
 
 uint16_t le_window_widening(const LeParameters *parameters)
 {

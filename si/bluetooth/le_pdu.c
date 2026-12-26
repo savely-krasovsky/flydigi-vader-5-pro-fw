@@ -2,39 +2,26 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
-#include "bluetooth/format.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_control.h"
-#include "bluetooth/le_tx.h"
 #include "driver/crypto.h"
 #include "system/fault.h"
 #include <string.h>
 
-static const char ll_feature_fields[] = "c08";
-static const char ll_vendor_fields[] = "111";
-static const char ll_version_fields[] = "122";
-static const char ll_length_fields[] = "2222";
+const char ll_feature_fields[] = "c08";
+const char ll_vendor_fields[] = "111";
+const char ll_version_fields[] = "122";
+const char ll_length_fields[] = "2222";
 
 void le_control_pdu(LeLink *link, unsigned opcode, const char *format, ...)
 {
-    enum { CONTROL_LLID = 3 };
     va_list args;
     va_start(args, format);
-    unsigned size = packet_size(format, args);
+    le_check_pdu(link, format, args);
     va_end(args);
-    if (size >= sizeof link->control_packet) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    link->control_packet[0] = opcode;
-    unsigned length = 1;
-    if (format) {
-        va_start(args, format);
-        length += packet_encode(link->control_packet + 1, format, args);
-        va_end(args);
-    }
-    le_send_control(link->slot, NULL, CONTROL_LLID, link->control_packet, length);
+    va_start(args, format);
+    le_send_pdu(link, NULL, opcode, format, args);
+    va_end(args);
 }
 
 static void start_key_reply(LeLink *link)

@@ -106,7 +106,7 @@ void le_release_acl(uint8_t *acl)
     le_dma_release(acl - offsetof(struct LeReceive, acl_header));
 }
 
-bool le_instant_passed(unsigned instant, unsigned current)
+bool le_instant_passed(uint16_t instant, uint16_t current)
 {
     return instant == current || (uint16_t)(instant - current) >= 0x7fff;
 }
