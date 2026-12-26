@@ -1,4 +1,5 @@
 #include "bluetooth/le_command.h"
+#include "bluetooth/format.h"
 #include "bluetooth/le_adv.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
@@ -55,11 +56,9 @@ enum {
 enum { DISALLOWED = 0x0c, MAX_TIME = 2120 };
 
 static const char buffer_size_fields[] = "121";
-static const char length_fields[] = "122";
 static const char max_length_fields[] = "12222";
 static const char channel_fields[] = "1Hc05";
 static const char block_fields[] = "1c16";
-static const char handle_fields[] = "12";
 
 int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
 {
@@ -145,7 +144,7 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
         case KEY_REJECT:
         case SET_LENGTH:
             status = le_link_control(opcode, parameters);
-            hci_command_complete(opcode, handle_fields, status,
+            hci_command_complete(opcode, byte_word_fields, status,
                                  bt_read16(parameters, 0) & HANDLE_MASK);
             return 1;
         case READ_STATES:
@@ -154,7 +153,7 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
         case TX_TEST:
             break;
         case READ_DEFAULT_LENGTH:
-            hci_command_complete(opcode, length_fields, 0, le_default_length.octets,
+            hci_command_complete(opcode, byte_two_words, 0, le_default_length.octets,
                                  le_default_length.time);
             return 1;
         case WRITE_DEFAULT_LENGTH:
@@ -242,7 +241,7 @@ void le_message(const uint32_t *message)
             if ((opcode & 0x3ff) == KEY_REPLY)
                 memcpy(reply.key, args + 1, sizeof reply.key);
             int status = le_link_control(opcode, (uint8_t *)&reply);
-            hci_command_complete(opcode, handle_fields, status,
+            hci_command_complete(opcode, byte_word_fields, status,
                                  bt_read16(reply.handle, 0) & HANDLE_MASK);
             break;
         }

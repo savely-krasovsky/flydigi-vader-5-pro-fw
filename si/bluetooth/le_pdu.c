@@ -1,4 +1,5 @@
 #include "bluetooth/le_pdu.h"
+#include "bluetooth/format.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -10,7 +11,6 @@
 
 const char ll_feature_fields[] = "c08";
 const char ll_vendor_fields[] = "111";
-const char ll_version_fields[] = "122";
 const char ll_length_fields[] = "2222";
 
 void le_control_pdu(LeLink *link, unsigned opcode, const char *format, ...)
@@ -73,7 +73,7 @@ void le_run_procedure(LeLink *link, const struct LeReceive *packet)
         case LL_VERSION_IND:
             target = le_find(bt_read16(hci_info.version_handle, 0));
             if (target)
-                le_control_pdu(target, opcode, ll_version_fields, le_info.version,
+                le_control_pdu(target, opcode, byte_two_words, le_info.version,
                                le_info.manufacturer, le_info.subversion);
             break;
         case LL_LENGTH_REQ:

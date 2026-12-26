@@ -1,4 +1,5 @@
 #include "bluetooth/le_receive.h"
+#include "bluetooth/format.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller_mail.h"
@@ -178,7 +179,7 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             le_info.peer_company = bt_read16(data, 1);
             le_info.peer_subversion = bt_read16(data, 3);
             if (!link->procedures[link->read].actions)
-                le_control_pdu(link, LL_VERSION_IND, ll_version_fields, le_info.version,
+                le_control_pdu(link, LL_VERSION_IND, byte_two_words, le_info.version,
                                le_info.manufacturer, le_info.subversion);
             break;
         case LL_LENGTH_REQ:

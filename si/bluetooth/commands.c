@@ -1,4 +1,5 @@
 #include "bluetooth/commands.h"
+#include "bluetooth/format.h"
 
 static const char create_fields[] = "B21121";
 static const char handle_byte[] = "H1";
@@ -22,6 +23,10 @@ static const char word_field[] = "2";
 static const char interval_window[] = "22";
 const char opcode_only[] = "1";
 const char opcode_reason[] = "11";
+const char byte_word_fields[] = "12";
+const char byte_two_words[] = "122";
+const char byte_handle_fields[] = "1H";
+const char byte_handle_word[] = "1H2";
 
 const HciCommand create_connection = {0x0405, create_fields};
 
