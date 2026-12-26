@@ -132,20 +132,24 @@ static void release_services(LmpConnection *connection)
     lmp_role_close(connection);
 }
 
-static bool release_pending(LmpConnection *connection)
+static int release_pending(LmpConnection *connection)
 {
-    bool ready = true;
+    int ready = 1;
     interrupt_lock();
+    /* The static RX pool returns the block header to its free list.
+     * Packet links remain intact until the next allocation, which the
+     * interrupt lock excludes throughout this walk. */
     ListHead *head = &connection->pending_acl;
-    for (ListHead *entry = head->next, *next; entry != head; entry = next) {
-        next = entry->next;
+    for (ListHead *entry = head->next; entry != head; entry = entry->next) {
         ReceivePacket *packet = (ReceivePacket *)entry;
-        if (packet->discard || packet->audio == 1) {
-            list_join(next, entry->previous);
-            receive_release(packet);
-        } else if (!packet->audio) {
-            ready = false;
+        if (!packet->discard) {
+            if (!packet->audio)
+                ready = 0;
+            if (packet->audio != 1)
+                continue;
         }
+        list_join(entry->next, entry->previous);
+        receive_release(packet);
     }
     interrupt_unlock();
     return ready;
@@ -165,13 +169,19 @@ static void report_detach(LmpConnection *connection)
     } else if (connection->state & CONNECTING) {
         connection->detaching = 1;
         connection->state &= ~CONNECTING;
-        lmp_connection_complete(connection->link, connection->error, 0, 1);
+        uint8_t reason = connection->error;
+        lmp_connection_complete(connection->link, reason, 0, 1);
     }
+}
+
+static inline bool list_empty(const ListHead *head)
+{
+    return head->next == head;
 }
 
 void lmp_release_connections(void)
 {
-    for (LmpConnection *connection = connections; connection != connections + BR_EDR_LINKS;
+    for (LmpConnection *connection = connections; connection < connections + BR_EDR_LINKS;
          ++connection) {
         if (!connection->handle || !(connection->state & DETACH_SENT))
             continue;
@@ -182,7 +192,7 @@ void lmp_release_connections(void)
         }
         report_detach(connection);
         RadioLink *link = connection->link;
-        if (!link || link->received.next != &link->received)
+        if (!link || !list_empty(&link->received))
             continue;
         task_delay(40);
         link = connection->link;

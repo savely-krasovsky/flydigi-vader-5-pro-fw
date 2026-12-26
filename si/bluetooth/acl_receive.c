@@ -24,8 +24,8 @@ void radio_release_packet(ReceivePacket *packet)
 void lmp_resume_acl(LmpConnection *connection)
 {
     interrupt_lock();
-    ListHead *queue = &connection->pending_acl;
-    for (ListHead *item = queue->next, *next; item != queue; item = next) {
+    for (ListHead *item = connection->pending_acl.next, *next; item != &connection->pending_acl;
+         item = next) {
         next = item->next;
         ReceivePacket *packet = (ReceivePacket *)item;
         if (packet->discard) {

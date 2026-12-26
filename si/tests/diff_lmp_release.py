@@ -89,7 +89,10 @@ def compare_pending(elf, app):
     pair.call("sniff_open", 0x1E2741A, FIRST, result=True)
     name, esco, cipher, pairing, workspace = [
         pair.call("lmp_malloc", 0x1E1CD82, n, result=True) for n in (32, 28, 72, 208, 36)]
-    held, audio, rejected = [enqueue(pair, 2, b"\0\0\1\0", queue=PENDING) for _ in range(3)]
+    # Keep host credits outstanding on both sides of a consecutive run
+    # of discardable packets, including a released packet at the tail.
+    held, audio, rejected, second, tail = [
+        enqueue(pair, 2, b"\0\0\1\0", queue=PENDING) for _ in range(5)]
     for cpu in pair.both:
         cpu.write(change+12, "BB", *timers)
         cpu.write(FIRST+1, "B", 0x16)
@@ -103,14 +106,18 @@ def compare_pending(elf, app):
         cpu.write(esco, "BBB", 32, 0, 2)
         cpu.write(audio+14, "B", 1)
         cpu.write(rejected+11, "B", 1)
+        cpu.write(tail+14, "B", 1)
     pair.call("lmp_release_connections", 0x1E1F41A, budget=100000)
     delays(pair, 2)
-    require(pair.factory.read(PENDING, "II") == (held, held), "Still waiting for host")
+    require(pair.factory.read(PENDING, "II") == (held, second), "Still waiting for host")
+    require(pair.factory.read(held, "II") == (second, PENDING), "Retain host queue order")
+    require(pair.factory.read(second, "II") == (PENDING, held), "Repair the tail link")
     require(pair.factory.read(FIRST+120, "5I") == (0,)*5, "Services released")
     require(event(pair) == bytes.fromhex("05 0b 00 2000 16 02") + PEER, "Voice released")
     require(event(pair) == bytes.fromhex("14 06 00 0800 00 0000"), "Sniff released")
     for cpu in pair.both:
         cpu.write(held+11, "B", 1)
+        cpu.write(second+11, "B", 1)
     pair.call("lmp_release_connections", 0x1E1F41A, budget=100000)
     delays(pair, 1, 40)
     require(event(pair) == bytes.fromhex("03 0b 16 0000") + PEER + b"\1\0", "Connection failed")
