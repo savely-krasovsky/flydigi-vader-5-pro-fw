@@ -7,6 +7,7 @@ from pathlib import Path
 import diff_access_code
 import diff_activity
 import diff_baseband
+import diff_baseband_commands
 import diff_bluetooth
 import diff_board_io
 import diff_buffer
@@ -101,6 +102,8 @@ def run(elf, application, *, sdk=False):
                     diff_baseband.compare, diff_baseband.compare_lmp, diff_hci.compare,
                     diff_workers.compare, diff_hci.compare_transport, diff_bluetooth.compare_bytes,
                     diff_access_code.compare, diff_activity.compare, diff_activity.compare_schedule, diff_activity.compare_idle,
+                    diff_baseband_commands.compare, diff_baseband_commands.compare_settings,
+                    diff_baseband_commands.compare_bounds,
                     diff_baseband.compare_acl, diff_classic_clock.compare,
                     diff_classic_clock.compare_irq, diff_classic_clock.compare_supervision,
                     diff_classic_sleep.compare, diff_classic_start.compare, diff_controller_task.compare,
