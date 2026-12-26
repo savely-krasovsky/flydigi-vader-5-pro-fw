@@ -1,3 +1,5 @@
+#pragma code_seg(".text.le.radio")
+
 #include "bluetooth/le_radio.h"
 #include "driver/br23.h"
 #include "system/fault.h"
@@ -9,24 +11,15 @@ enum { ANCHOR_LOW = 0, ANCHOR_MODE = 2, ANCHOR_INTERVAL = 7, ANCHOR_HIGH = 14, A
 enum { ANCHOR_READ = 2, ANCHOR_WRITE = 5, ANCHOR_BUSY = 2, ANCHOR_ENABLE = 1 << 15 };
 enum { SUSPENDED = 1, RESUMED = 2 };
 
-static inline uint8_t slot_number(LeSlot *slot)
-{
-    return slot - le_exchange.slots;
-}
+#define SLOT_INDEX(slot) ((uint8_t)((slot) - le_exchange.slots))
 
-void le_anchor_write(LeSlot *slot, unsigned index, unsigned value)
+/* Synchronize the CPU write buffer between the data and command accesses
+ * on this indirect port. Reads issue the command first. */
+void le_anchor_write(LeSlot *slot, uint8_t index, unsigned value)
 {
     LE_PORT->write_data = value;
-    unsigned command = (index << 10) | (slot_number(slot) << 4) | ANCHOR_WRITE;
-    __builtin_pi32v2_csync();
-    LE_PORT->command = command;
-}
-
-unsigned le_anchor_read(LeSlot *slot, unsigned index)
-{
-    LE_PORT->command = (index << 10) | (slot_number(slot) << 4) | ANCHOR_READ;
-    __builtin_pi32v2_csync();
-    return LE_PORT->read_data;
+    __asm__ volatile("csync;");
+    LE_PORT->command = (index << 10) | (SLOT_INDEX(slot) << 4) | ANCHOR_WRITE;
 }
 
 unsigned le_offset(const void *memory)
@@ -44,18 +37,37 @@ void le_prepare_tx(LeSlot *slot, const LePacket *packet, unsigned index)
 {
     enum { SEQUENCE = 4, MORE = 8, ADDRESS = 16 };
     LeFrame *frame = &slot->radio->frame;
-    unsigned bank = index != 0;
-    if (packet->length)
-        frame->tx_pointer[bank] = le_offset(packet->payload);
-    frame->tx_adv[bank] = (packet->header & LE_TYPE) | ((packet->header & LE_ADDRESSES) >> 2);
-    frame->tx_data[bank] = (packet->length << 8) | (frame->tx_data[bank] & SEQUENCE) |
-                           ((packet->header & LE_MORE_DATA) ? MORE : 0) |
-                           ((packet->header >> LE_LLID_SHIFT) & 3);
-    if (slot->override_sequence)
-        frame->tx_data[bank] = (frame->tx_data[bank] & ~ADDRESS) | ((slot->sequence & 1) << 4);
+    uint16_t length = 0;
+    /* Exchange RAM has a pair of words for each field. An empty packet
+     * leaves its bank's DMA address untouched. */
+    if (!index) {
+        if (packet->length) {
+            frame->tx0_pointer = le_offset(packet->payload);
+            length = packet->length << 8;
+        }
+        frame->tx0_adv = (packet->header & LE_TYPE) | ((packet->header & LE_ADDRESSES) >> 2);
+        frame->tx0_data = length | (frame->tx0_data & SEQUENCE) |
+                          ((packet->header & LE_MORE_DATA) ? MORE : 0) |
+                          ((packet->header >> LE_LLID_SHIFT) & 3);
+    } else {
+        if (packet->length) {
+            frame->tx1_pointer = le_offset(packet->payload);
+            length = packet->length << 8;
+        }
+        frame->tx1_adv = (packet->header & LE_TYPE) | ((packet->header & LE_ADDRESSES) >> 2);
+        frame->tx1_data = length | (frame->tx1_data & SEQUENCE) |
+                          ((packet->header & LE_MORE_DATA) ? MORE : 0) |
+                          ((packet->header >> LE_LLID_SHIFT) & 3);
+    }
+    if (slot->override_sequence) {
+        if (!index)
+            frame->tx0_data = (frame->tx0_data & ~ADDRESS) | ((slot->sequence & 1) << 4);
+        else
+            frame->tx1_data = (frame->tx1_data & ~ADDRESS) | ((slot->sequence & 1) << 4);
+    }
 }
 
-void le_set_priority(LeRadio *radio, unsigned priority)
+void le_set_priority(LeRadio *radio, uint8_t priority)
 {
     enum { HELD = 1 << 5, LEVEL = 31 };
     if (priority)
@@ -77,6 +89,13 @@ bool le_event_pending(void)
     return false;
 }
 
+unsigned le_anchor_read(LeSlot *slot, uint8_t index)
+{
+    LE_PORT->command = (index << 10) | (SLOT_INDEX(slot) << 4) | ANCHOR_READ;
+    __asm__ volatile("csync;");
+    return LE_PORT->read_data;
+}
+
 void le_anchor_stop(LeSlot *slot)
 {
     le_anchor_write(slot, ANCHOR_HIGH, 0);
@@ -87,9 +106,11 @@ void le_disable(LeSlot *slot)
     le_anchor_stop(slot);
     while (LE_PORT->status & ANCHOR_BUSY) {
     }
-    unsigned mask = 1u << slot_number(slot);
+    uint8_t index = SLOT_INDEX(slot);
+    unsigned mask = 1u << index;
+    unsigned next = 0x100u << index;
     LE_PORT->enable &= ~mask;
-    LE_PORT->enable &= ~(mask << 8);
+    LE_PORT->enable &= ~next;
     LE_PORT->event_enable &= ~mask;
 }
 
@@ -103,13 +124,16 @@ void le_suspend(LeSlot *slot)
 
 void le_enable_interrupts(LeSlot *slot)
 {
-    unsigned mask = 1u << slot_number(slot);
-    LE_PORT->clear |= mask;
-    LE_PORT->clear |= mask << 8;
-    LE_PORT->event_enable |= mask << 8;
-    LE_PORT->enable |= mask;
-    LE_PORT->enable |= mask << 8;
-    LE_PORT->event_enable |= mask;
+    uint8_t index = SLOT_INDEX(slot);
+    unsigned mask = 1u << index;
+    unsigned next = 0x100u << index;
+    /* Acknowledge both sources before enabling delivery for this slot. */
+    LE_PORT->clear = (LE_PORT->clear & ~mask) | mask;
+    LE_PORT->clear = (LE_PORT->clear & ~next) | next;
+    LE_PORT->event_enable = (LE_PORT->event_enable & ~next) | next;
+    LE_PORT->enable = (LE_PORT->enable & ~mask) | mask;
+    LE_PORT->enable = (LE_PORT->enable & ~next) | next;
+    LE_PORT->event_enable = (LE_PORT->event_enable & ~mask) | mask;
 }
 
 void le_schedule(LeSlot *slot, unsigned start)
@@ -117,10 +141,9 @@ void le_schedule(LeSlot *slot, unsigned start)
     le_anchor_write(slot, ANCHOR_INTERVAL, 0);
     le_anchor_write(slot, ANCHOR_LOW, 0);
     le_anchor_write(slot, ANCHOR_HIGH, 0);
-    if (start)
-        --start;
-    le_anchor_write(slot, ANCHOR_LOW, (uint16_t)start);
-    le_anchor_write(slot, ANCHOR_HIGH, (start >> 16) | ANCHOR_ENABLE);
+    unsigned anchor = start ? start - 1 : 0;
+    le_anchor_write(slot, ANCHOR_LOW, (uint16_t)anchor);
+    le_anchor_write(slot, ANCHOR_HIGH, (anchor >> 16) | ANCHOR_ENABLE);
 }
 
 void le_enable(LeSlot *slot, unsigned start)
@@ -136,6 +159,8 @@ void le_resume(LeSlot *slot)
         le_enable(slot, 0);
     }
 }
+
+#pragma code_seg()
 
 void le_hold(LeRadio *radio, unsigned count)
 {

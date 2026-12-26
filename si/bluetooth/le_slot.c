@@ -20,7 +20,7 @@ static void setup_frame(LeSlot *slot)
     frame->widen[1] = 0x51e7;
     le_advertising_access(frame);
     frame->options = 40;
-    frame->tx_pointer[0] = frame->tx_pointer[1] = 1;
+    frame->tx0_pointer = frame->tx1_pointer = 1;
     frame->options |= 1 << 9;
     frame->interframe |= 6;
     frame->rx_control[0] &= ~1;
@@ -37,10 +37,10 @@ static void setup_frame(LeSlot *slot)
     frame->priority = 282;
     frame->priority_status = 26;
     frame->tx_toggle = frame->rx_toggle = 0;
-    for (unsigned bank = 0; bank < 2; ++bank) {
-        frame->tx_adv[bank] = 0;
-        frame->tx_data[bank] = 1;
-    }
+    frame->tx0_adv = 0;
+    frame->tx0_data = 1;
+    frame->tx1_adv = 0;
+    frame->tx1_data = 1;
     frame->rx_limit = 255;
     frame->frame_spacing = 0x8295;
     frame->filter = 0;

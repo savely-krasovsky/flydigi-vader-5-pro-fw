@@ -51,8 +51,8 @@ static void set_local(LeRadio *radio, unsigned kind, const uint8_t *address, boo
     memcpy(radio->local.address, address, 6);
     if (replace) {
         uint8_t *base = (uint8_t *)&le_exchange;
-        for (unsigned i = 0; i < 2; ++i)
-            memcpy(base + radio->frame.tx_pointer[i], address, 6);
+        memcpy(base + radio->frame.tx0_pointer, address, 6);
+        memcpy(base + radio->frame.tx1_pointer, address, 6);
     } else {
         set_address(radio->frame.local, address);
     }
