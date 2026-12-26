@@ -104,3 +104,59 @@ def compare_transport(elf, app):
                     "HCI queue length and payload")
             pair.call("buffer_release", 0x1E2AD56, event)
     return pair.results()
+
+
+def start_controller(elf, app):
+    from diff_memory import MemoryPair
+    from diff_tasks import TASK_WINDOWS
+    from machine import RETURN
+    from storage import Storage
+
+    class Controller(Storage):
+        def __init__(self, **options):
+            super().__init__(seed=False, **options)
+            self.start_stacks()
+
+    pair = MemoryPair(elf, app, (*TASK_WINDOWS, (0x4D40, 24), (0xE570, 8),
+                                 (0xE57C, 40), (0xE5A8, 516), (DESCRIPTOR, 1024)), Controller)
+    pair.call("mailbox_init", 0x279C)
+    pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1645E)
+    for cpu in pair.both:
+        cpu.write(0xE570, "I", 0x1E17BE8)
+    factory = pair.factory
+    factory.hook(0x1E18098, lambda *_: factory.cpu.set_reg("rets", RETURN))
+    factory.call(0x1E18038)
+    pair.rebuilt.call("controller_prepare", 0x1DF0002)
+    for cpu in pair.both:
+        require(cpu.read(0xE578, "I") == (cpu.symbols.get("controller_receive", 0x1E181D8),),
+                "HCI callback registration")
+    pair.check("HCI queue startup")
+    return pair
+
+
+def compare_controller(elf, app):
+    pair = start_controller(elf, app)
+    rng = random.Random(0x1E181D8)
+    pool, message = 0xE5AC, DESCRIPTOR
+    for length in (0, 1, 3, 4, 5, 17, 32, 127, 226, 240, 254):
+        packets = []
+        for _ in range(20):
+            packet = rng.randbytes(length)
+            for cpu in pair.both:
+                cpu.store(DATA, packet)
+                cpu.write(0xE574, "B", 0)
+                cpu.write(0xE594+21, "BB", 0, 3)
+            pair.call("controller_receive", 0x1E181D8, 1, DATA, length)
+            if not pair.factory.read(0xE574, "B")[0]:
+                break
+            require(pair.factory.read(0xE594+21, "BB") == (1, 0), "Ready HCI worker")
+            packets.append(packet)
+        require(0 < len(packets) < 20, "HCI queue capacity")
+        for packet in packets:
+            pair.call("task_wait", 0x2646, message, result=True)
+            require(pair.factory.read(message, "I") == (255,), "Controller notification")
+            item = pair.call("packet_pop", 0x1E0E8DE, pool, result=True)
+            require(pair.factory.read(item, "H") == (length,), "HCI command length")
+            require(pair.factory.load(item+2, length) == packet, "HCI command FIFO")
+            pair.call("packet_release", 0x1E0E4FE, item)
+    return pair.results()
