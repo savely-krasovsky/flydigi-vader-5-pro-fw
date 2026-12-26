@@ -1,3 +1,6 @@
+/* The BR23 DUT routines share a Classic RF section. Packet lookup
+ * and channel selection use local calls from test configuration. */
+#pragma code_seg(".text.classic_rf_code.dut")
 #include "bluetooth/radio_test_mode.h"
 
 static const PacketLimit basic_limits[] = {
@@ -22,8 +25,8 @@ uint8_t radio_test_channel(uint8_t frequency)
 
 const PacketLimit *radio_packet_limit(unsigned type, uint8_t group)
 {
-    const PacketLimit *limits;
-    uint8_t count;
+    unsigned count = sizeof basic_voice_limits / sizeof *basic_voice_limits;
+    const PacketLimit *limits = basic_voice_limits;
     switch (group) {
         case 0:
             limits = basic_limits;
@@ -37,18 +40,12 @@ const PacketLimit *radio_packet_limit(unsigned type, uint8_t group)
             limits = enhanced_voice_limits;
             count = sizeof enhanced_voice_limits / sizeof *limits;
             break;
-        default:
-            limits = basic_voice_limits;
-            count = sizeof basic_voice_limits / sizeof *limits;
-            break;
     }
-    uint8_t i;
+    unsigned i;
     for (i = 0; i < count; ++i)
         if (limits[i].type == type)
-            break;
-    if (i == count)
-        i = count - 1;
-    return &limits[i];
+            return &limits[i];
+    return &limits[i - 1];
 }
 
 void radio_test_configure(RadioLink *link)

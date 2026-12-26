@@ -68,7 +68,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/
                    usb/mass_setup.o usb/standard.o usb/request.o usb/descriptor.o \
                    usb/report_select.o usb/setup.o \
                    bluetooth/voice_port.o bluetooth/baseband.o \
-                   bluetooth/access_code.o bluetooth/audio_queue.o bluetooth/radio_fcc.o \
+                   bluetooth/access_code.o bluetooth/audio_queue.o \
+                   bluetooth/radio_test.o bluetooth/radio_fcc.o \
                    bluetooth/activity.o bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
                    bluetooth/radio_start.o bluetooth/radio_scan.o bluetooth/radio_measure.o \
                    bluetooth/radio_dc.o bluetooth/agc.o \
@@ -108,7 +109,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            bluetooth/le_window bluetooth/lmp_encryption_timer bluetooth/lmp_handle \
            bluetooth/lmp_command bluetooth/lmp_name bluetooth/lmp_role_request bluetooth/lmp_scan \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_wake \
-           bluetooth/lmp_slots bluetooth/radio_test bluetooth/rx_control bluetooth/tws_call \
+           bluetooth/lmp_slots bluetooth/rx_control bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
            driver/clock_divider driver/flash driver/flash_read \
            driver/regulator driver/regulator_sleep driver/sfc driver/soft_off driver/standby driver/wake_source \
