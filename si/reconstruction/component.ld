@@ -5,6 +5,7 @@ ENTRY(command_receive)
 SECTIONS
 {
     .data.idle_name 0x28de : { *(.data.idle_name) }
+    .data.board_pins 0x2928 : { *(.data.board_pins) }
     .data.charger_control 0x2934 : { *(.data.charger_control) }
     .data.wake_mask 0x2935 : { *(.data.wake_mask) }
     .data.main_version 0x2964 : { *(.data.main_version) }

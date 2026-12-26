@@ -1,0 +1,55 @@
+"""Differential GPIO setup, peripheral wake sources and RTC status handling."""
+
+import itertools
+import random
+
+from board import CONTROLLER
+from diff_memory import MemoryPair
+from machine import require
+from timers import TIMER_RAM
+from wakeup import IRQ, PIN_TABLE, RTC, Wakeup
+
+
+class WakePair(MemoryPair):
+    def __init__(self, elf, app):
+        super().__init__(elf, app, (*TIMER_RAM, (CONTROLLER, 780), (PIN_TABLE, 44), (0x6D90, 4)),
+                         Wakeup)
+
+    def check(self, name):
+        super().check(name)
+        a, b = self.both
+        require(a.p33.regs == b.p33.regs, f"{name}: P33 state")
+        require(a.io == b.io, f"{name}: MMIO transaction order")
+        for device in self.both:
+            device.p33.accesses.clear()
+            device.io.clear()
+
+
+def compare(elf, app):
+    pair = WakePair(elf, app)
+    for variant in range(2):
+        for device in pair.both:
+            device.configure(variant)
+        pair.check("board wake profile")
+    pins = (*range(16), *range(16, 28), *range(32, 40), *range(48, 53), *range(61, 65))
+    for pin, edge, pull in itertools.product(pins, (0, 1), (0, 1)):
+        for device in pair.both:
+            device.write(0x7100, "4B", pull, edge, 2, pin)
+            device.write(0x7080, "8I", *(0x7100 if i == pin % 8 else 0 for i in range(8)))
+        pair.call("wake_pins_configure", 0x1E0B168, 0x7080)
+    rng = random.Random(0x1E0CB10)
+    for source in range(128):
+        flags = rng.randrange(256)
+        sub = rng.randrange(8)
+        for device in pair.both:
+            device.p33.regs.update({0xA8: source, 0xA9: sub, 0x93: flags})
+        pair.call("wake_sources", 0x1E0B38C, result=True)
+    for source in range(256):
+        for device in pair.both:
+            device.regs[RTC] = 0x11 | (source & 0xE0)
+            device.write(0, "B", source % 3)
+            device.p33.regs[0x80A8] = source
+            device.p33.regs[0xA8] = source & 0x4A
+            device.interrupt(IRQ, budget=10000)
+        pair.check("RTC IRQ")
+    return pair.results()

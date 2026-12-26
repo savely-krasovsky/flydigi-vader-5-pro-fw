@@ -10,6 +10,7 @@ typedef void (*InterruptHandler)(void);
 enum {
     IRQ_TICK = 3,
     IRQ_TIMER1 = 5,
+    IRQ_RTC = 10,
     IRQ_PORT = 13,
     IRQ_SPI1 = 15,
     IRQ_LP_TIMER0 = 34,
