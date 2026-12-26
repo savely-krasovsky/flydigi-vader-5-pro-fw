@@ -7,7 +7,7 @@ from struct import pack
 from board import CONTROLLER
 from diff_endpoint import ADDRESS, BUFFER, COUNT, STATE, TX, Endpoint
 from diff_usb import UsbCallbacks
-from machine import VECTORS, require
+from machine import MEMSET, VECTORS, require
 from usb import COMMAND, DEVICE, INDEX, READ, WORK
 
 IRQ = 9
@@ -235,4 +235,45 @@ def compare_port(elf, app):
     pair.call("usb_mode", 0x1E0195C, 0, 8, budget=60000)
     require(pair.factory.read(CONTROLLER+412, "I") == (0,), "USB allocation failure")
     pair.call("usb_mode", 0x1E0195C, 0, 0, budget=60000)
+
+    verify_port_buffers(pair)
     return pair.results()
+
+
+def verify_port_buffers(pair):
+    # A preemption during either ROM fill can replace the published USB
+    # storage. The endpoint table and EP0 state each have their own owner.
+    first, second, control = 0x19000, 0x19400, 0x19800
+    pair.windows = (*pair.windows, (first, 688), (second, 688), (control, 584))
+    for cpu in pair.both:
+        def fill(dst, value, size, extra, c=cpu):
+            result = c.fill(dst, value, size, extra)
+            if size == 104:
+                c.write(CONTROLLER+240, "I", allocation)
+            elif size == 584:
+                c.write(CONTROLLER+412, "I", workspace)
+            c.events.append(("clear", dst, size))
+            return result
+
+        def configure(port, output, *_, c=cpu):
+            c.events.append(("configure", port, output))
+            return 0
+
+        cpu.hook(MEMSET, fill)
+        cpu.hook(cpu.symbols.get("usb_configuration", 0x1E018BC), configure)
+
+    for allocation, replace_control in product((first, second), (False, True)):
+        workspace = control if replace_control else allocation + 104
+        for cpu in pair.both:
+            cpu.store(first, bytes([0xa5])*688)
+            cpu.store(second, bytes([0x5a])*688)
+            cpu.store(control, bytes(584))
+            cpu.write(CONTROLLER+240, "I", first)
+        pair.call("usb_mode", 0x1E0195C, 0, 8, budget=60000)
+        expected = [("clear", CONTROLLER+860, 20), ("clear", CONTROLLER+840, 20),
+                    ("clear", first, 104), ("clear", allocation+104, 584),
+                    ("configure", 0, workspace)]
+        require(pair.factory.events == expected, "USB port initialization order")
+        require(pair.factory.read(CONTROLLER+384, "I") == (first,), "Published endpoint storage")
+        require(pair.factory.read(workspace+516, "I") == (workspace,) and
+                pair.factory.read(workspace+532, "B") == (2,), "EP0 initialization after preemption")
