@@ -864,7 +864,10 @@ The responder draws two nonces before sending its first commitment.
 ### TWS channels
 
 The [BR23 channel numbers](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/include_lib/btctrler/classic/tws_event.h)
-identify a ten-entry callback table after the Classic link manager.
+identify a [ten-entry callback table](bluetooth/tws_channels.c) after
+the Classic link manager. Tests resolve the original pointers to symbols
+and check all six callback slots per channel. The raw table still differs
+where a callback lives outside its original slot.
 The [key channel](bluetooth/tws_keys.c) alternates two 16-byte banks and
 suppresses repeated sequence numbers. On receive, the original advances
 by two bytes for every eight bytes counted. The test delivers distinct

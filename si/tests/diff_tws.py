@@ -1,5 +1,6 @@
 """Exercise the TWS channel callbacks without assuming the board enables them."""
 
+from pathlib import Path
 from struct import pack
 
 from board import CONTROLLER
@@ -62,12 +63,30 @@ def compare_sbc(elf, app):
     return pair.results()
 
 
+def check_channels(pair):
+    # Account for functions that still live outside their factory slots.
+    # This verifies dispatch only. The byte matcher compares raw pointers.
+    targets = {0: 0}
+    for line in Path("reconstruction/layout.map").read_text().splitlines():
+        if not line.startswith("0x"):
+            continue
+        address, _, section, _ = line.split()
+        if section.startswith(".text.tws_"):
+            targets[int(address, 16)] = pair.rebuilt.symbols[section.removeprefix(".text.")]
+    table = pair.rebuilt.symbols["tws_channels"]
+    for index in range(10):
+        tag, *callbacks = pair.factory.read(0x1E2972C + 28*index, "7I")
+        actual = pair.rebuilt.read(table + 28*index, "7I")
+        require(actual == (tag, *(targets[pc] for pc in callbacks)), f"TWS channel {index}")
+
+
 def compare_link(elf, app):
     from diff_classic_clock import CLOCK
     from diff_exchange import FRAMES
     from diff_sniff import FIRST, LINKS, pop, setup as connect
 
     pair = connect(elf, app)
+    check_channels(pair)
     payload = OUTPUT
     pair.windows += ((CONTROLLER+564, 8), (0x7308, 5))
     for cpu in pair.both:
