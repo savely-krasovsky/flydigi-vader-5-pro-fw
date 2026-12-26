@@ -15,7 +15,10 @@ next_mode = 0x6d38;
 controller = 0x7310;
 
 /* Unrecovered services. The test runner must account for each call. */
-dongle_transition = 0x1e034d2;
+usb_device_dispatch = 0x1e01c54;
+user_task = 0x1e0a76e;
+host_task = 0x1e1311c;
+bluetooth_task = 0x1e0b4c6;
 classic_rx_irq = 0x1e2432a;
 radio_drain_rx = 0x1e229ea;
 radio_voice_tick = 0x1e2605a;

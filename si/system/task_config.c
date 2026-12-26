@@ -18,7 +18,7 @@ const char controller_name[] = "btctrler";
 const char stack_name[] = "btstack";
 const char timer_name[] = "systimer";
 const char usb_msd_name[] = "usb_msd";
-static const char user_name[] = "user_main";
+const char user_name[] = "user_main";
 const char bt_main_name[] = "btmainstack";
 static const char update_name[] = "dw_update";
 
