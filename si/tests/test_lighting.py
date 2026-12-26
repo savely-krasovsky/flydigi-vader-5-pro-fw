@@ -37,7 +37,6 @@ class LightingTests(unittest.TestCase):
     def test_replace_profile(self):
         si = self.si
         data = si.cpu.peek(self.patterns + 320 * 4, 320)
-        si.write(BOARD + 60, "IHBBHHI", BUFFER, 400, 0, 0, 0, 0, si.symbols["animation_upload"])
         for index, start in enumerate(range(0, 320, 24)):
             part = data[start:start + 24]
             chunk = bytes([index, 14, len(part)]) + part

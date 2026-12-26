@@ -2,6 +2,7 @@
 #include "lighting/animation.h"
 #include "link/frame.h"
 #include "link/identity.h"
+#include "link/board.h"
 #include "reconstruction/ram.h"
 #include <stdbool.h>
 #include <string.h>
