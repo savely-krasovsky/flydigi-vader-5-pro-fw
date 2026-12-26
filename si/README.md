@@ -96,6 +96,10 @@ extents. The comparison covers the startup phase that initializes the
 table, a complete allocation and release, and moves between virtual
 stack ranges. It checks the two levels of the page bitmap, each table
 entry and ordered writes to the BR23 MMU registers.
+[Task stacks](system/stack.c) reserve virtual space in a 480-page arena.
+Only the top page is initially backed. A switch retains the live frames
+and transfers the unused pages below the outgoing stack pointer. Tests
+compare the initial 19-word frame and switches between unequal stacks.
 Only `diff` and `match` need the reference in this sequence.
 
 `make -C si layout` builds a second, partial link at the recovered addresses.
