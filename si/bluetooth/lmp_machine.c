@@ -5,6 +5,7 @@
 #include "bluetooth/commands.h"
 #include "bluetooth/format.h"
 #include "bluetooth/lmp_event.h"
+#include "bluetooth/lmp_encryption_timer.h"
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/lmp_role.h"
 #include "bluetooth/transport.h"
@@ -185,6 +186,80 @@ static void check_stop(uint8_t opcode)
     }
 }
 
+void lmp_set_handler(LmpConnection *connection, LmpHandler handler)
+{
+    connection->role_handler = handler;
+}
+
+static void finish_switch(LmpConnection *connection, bool change_handler)
+{
+    lmp_encryption_enabled(connection->handle);
+    connection->step = LMP_IDLE;
+    connection->stage = LMP_CONNECTED;
+    if (change_handler && connection->role)
+        lmp_set_handler(connection, lmp_slave);
+    RoleSwitch *change = connection->role_switch;
+    if (change && change->changed) {
+        change->changed = 0;
+        lmp_role_changed(connection->role, connection->link,
+                         change->state == 2 ? 0 : ROLE_SWITCH_FAILED);
+        lmp_role_close(connection);
+    }
+}
+
+int lmp_master_encrypt(LmpConnection *connection, uint8_t opcode, uint8_t extended,
+                       const LmpRequest *request)
+{
+    enum { REMOTE_REQUEST = 32, KEY_SIZE = 16, SWITCH_HANDLER = 2 };
+    switch (connection->step) {
+        case WAIT_MODE_REQUEST:
+            if (opcode == LMP_ENCRYPTION_MODE_REQUEST) {
+                cpu_assert_debug();
+                for (;;) {
+                }
+            }
+            if (request->opcode != 0x413)
+                break;
+            /* fall through */
+        case SEND_ENCRYPTION_MODE:
+            lmp_request_encryption(connection);
+            connection->step = WAIT_ENCRYPTION_MODE;
+            break;
+        case WAIT_ENCRYPTION_MODE:
+            if (extended != LMP_ENCRYPTION_MODE_REQUEST)
+                break;
+            if (connection->role == 1) {
+                connection->stage = LMP_REMOTE_ENCRYPTION;
+                connection->step = WAIT_KEY_SIZE_REQUEST;
+                lmp_set_handler(connection, lmp_slave);
+                return SWITCH_HANDLER;
+            }
+            /* fall through */
+        case SEND_KEY_SIZE:
+            connection->key_size = KEY_SIZE;
+            if (connection->encryption & REMOTE_REQUEST)
+                lmp_response(connection, opcode_reason, LMP_KEY_SIZE_REQUEST, KEY_SIZE);
+            else
+                lmp_request(connection, opcode_reason, LMP_KEY_SIZE_REQUEST, KEY_SIZE);
+            connection->step = WAIT_KEY_SIZE;
+            break;
+        case WAIT_KEY_SIZE:
+            if (opcode != LMP_KEY_SIZE_REQUEST &&
+                (opcode == LMP_REJECTED || extended != LMP_KEY_SIZE_REQUEST))
+                break;
+            /* fall through */
+        case SEND_START_ENCRYPTION:
+            lmp_start_encryption(connection);
+            connection->step = WAIT_START_ACCEPTED;
+            break;
+        case WAIT_START_ACCEPTED:
+            if (opcode != LMP_REJECTED && extended == LMP_START_ENCRYPTION)
+                finish_switch(connection, true);
+            break;
+    }
+    return 0;
+}
+
 static void encrypted_switch(LmpConnection *connection, uint8_t opcode, uint8_t extended)
 {
     switch (connection->step) {
@@ -194,16 +269,7 @@ static void encrypted_switch(LmpConnection *connection, uint8_t opcode, uint8_t 
         case WAIT_START_ACCEPTED: {
             if (opcode == LMP_REJECTED || extended != LMP_START_ENCRYPTION)
                 break;
-            lmp_encryption_enabled(connection->handle);
-            connection->step = LMP_IDLE;
-            connection->stage = LMP_CONNECTED;
-            RoleSwitch *change = connection->role_switch;
-            if (change && change->changed) {
-                change->changed = 0;
-                lmp_role_changed(connection->role, connection->link,
-                                 change->state == 2 ? 0 : ROLE_SWITCH_FAILED);
-                lmp_role_close(connection);
-            }
+            finish_switch(connection, false);
             break;
         }
         case SEND_PAUSE_ENCRYPTION:

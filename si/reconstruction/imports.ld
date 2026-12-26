@@ -25,13 +25,12 @@ file_write = 0x1e2b630;
 classic_rx_irq = 0x1e2432a;
 radio_drain_rx = 0x1e229ea;
 radio_voice_tick = 0x1e2605a;
-lmp_master_key = 0x1e280b2;
-lmp_master_pin = 0x1e282d0;
 lmp_master_pair = 0x1e2848a;
-lmp_master_encrypt = 0x1e281e8;
 lmp_slave = 0x1e1e152;
 lmp_receive_public_key = 0x1e1cfaa;
 
 /* The optional SDK supplies these adapters in the full controller tests. */
 PROVIDE(classic_authenticate = 0x1e2159c);
 PROVIDE(classic_encryption_key = 0x1e214ea);
+PROVIDE(classic_initialization_key = 0x1e215ae);
+PROVIDE(classic_combination_key = 0x1e2165c);

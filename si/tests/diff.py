@@ -22,6 +22,7 @@ import diff_inquiry
 import diff_link_control
 import diff_lmp_cipher
 import diff_lmp_event
+import diff_lmp_legacy
 import diff_lmp_master
 import diff_lmp_receive
 import diff_lmp_release
@@ -176,7 +177,8 @@ def run(elf, application, *, sdk=False):
                     diff_le_worker.compare_messages)
     if sdk:
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic,
-                        diff_lmp_cipher.compare_sdk)
+                        diff_lmp_cipher.compare_sdk, diff_lmp_legacy.compare_key,
+                        diff_lmp_legacy.compare_pin, diff_lmp_legacy.compare_failure)
     for compare in comparisons:
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
