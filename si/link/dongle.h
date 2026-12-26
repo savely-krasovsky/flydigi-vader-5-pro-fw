@@ -24,6 +24,4 @@ _Static_assert(sizeof(ProductLabel) == 15 && sizeof(ProductInfo) == 16 &&
                "product information");
 _Static_assert(sizeof(AdvertisedName) == 21, "GAP complete local name");
 
-void dongle_restore(void);
-
 #endif

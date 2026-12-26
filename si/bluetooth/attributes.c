@@ -53,11 +53,6 @@ ATT_REPLY(manufacturer_name, ATT_READ_REPLY, 'g','h','i','c','b','l','e','-','0'
 ATT_REPLY(empty_report, ATT_READ_REPLY, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 // clang-format on
 
-typedef struct {
-    uint8_t header[10];
-    char text[7];
-} VersionReply;
-
 static VersionReply firmware_revision = {{ATT_PACKET(8), ATT_READ_REPLY}, "0.0.0.0"};
 _Static_assert(sizeof(VersionReply) == 17 && offsetof(VersionReply, text) == 10,
                "GATT firmware revision");

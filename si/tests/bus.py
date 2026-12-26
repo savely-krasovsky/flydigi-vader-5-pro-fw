@@ -1,7 +1,8 @@
 """BR23 pin edges and one-byte SPI clocks. All handlers run on the target CPU."""
 
 from board import BOARD, CONTROLLER, PORTS, REPORT, RX, TX, Board
-from machine import IRQ_CONTROL, RETURN, VECTORS, require
+from dongle_start import run_stage
+from machine import IRQ_CONTROL, VECTORS, require
 
 PORT_IRQ, DMA_IRQ = 13, 15
 PORT_HANDLER, DMA_HANDLER = 0x1E0C8D4, 0x1E046A0
@@ -19,33 +20,20 @@ REGISTERS = (set(range(0x1E5000, 0x1E5108, 4)) - set(PORTS)
              | set(range(IRQ_CONTROL, IRQ_CONTROL + 32, 4))
              | {WAKE, EDGE, ACK, STATUS, MUX, 0x1E1800, ADDRESS, COUNT})
 
-# The factory inlines initialization into a larger startup routine.
-START, READY = 0x1E038D8, 0x1E039BC
-
 
 class Bus(Board):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
+    def __init__(self, *, elf=None, app=None, **kwargs):
+        super().__init__(elf=elf, app=app, **kwargs)
         self.regs.update(dict.fromkeys(REGISTERS, 0))
         self.io = []
         self.remaining = 0
         self.requests = []
         self.polls = 0
         self.write(CLOCKS, "III", 96000000, 48000000, 24000000)
-        if self.tracing:
-            self.hook(READY, self.ready)
-
-    def ready(self, *_):
-        self.cpu.set_reg("rets", RETURN)
+        self.startup_image = dict(elf=elf, app=app)
 
     def start(self):
-        if self.tracing:
-            self.cpu.set_reg(5, CONTROLLER)
-            self.cpu.set_reg(10, BOARD)
-            self.cpu.set_reg(11, DIRECTION)
-            self.call(START)
-        else:
-            self.call("bus_start")
+        run_stage(self, self.startup_image, "controller_wait_ready", "mapping_validate", result=1)
         for line, symbol, address in ((PORT_IRQ, "bus_port_irq", PORT_HANDLER),
                                       (DMA_IRQ, "bus_dma_irq", DMA_HANDLER)):
             target, = self.read(VECTORS + 4 * line, "I")
@@ -54,6 +42,8 @@ class Bus(Board):
             require(slot & 15 == 7, f"Wrong enable or priority for IRQ {line}")
         for offset, symbol, address in ((260, "exchange_report", REPORT),
                                         (264, "command_receive", self.dispatch),
+                                        (268, "mapping_validate", 0x1E031B2),
+                                        (272, "dongle_random", 0x1E03DBC),
                                         (276, "frame_stage", 0x1E03EE6),
                                         (372, "bus_select", 0x1E0413A)):
             require(self.read(CONTROLLER + offset, "I")[0] == self.symbols.get(symbol, address),

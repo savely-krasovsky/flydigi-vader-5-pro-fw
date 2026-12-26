@@ -30,6 +30,15 @@ class PlacementTests(unittest.TestCase):
         self.assertEqual(symbols["_SPI_CODE_START"], symbols["_SPI_CODE_END"])
         self.assertEqual(symbols["_SPI_CODE_END"], symbols["clock_clients"])
 
+    def test_startup_data(self):
+        _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
+        self.assertEqual(symbols["startup"], 0x2960)
+        for name, offset in (("runtime", 0), ("sniff_window", 48), ("board", 60),
+                             ("firmware_revision", 108), ("events", 128),
+                             ("bluetooth_settings", 164), ("mapping", 213)):
+            with self.subTest(name=name):
+                self.assertEqual(symbols[name], symbols["startup"] + offset)
+
     def test_constant_catalog(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
         for table, base, size in (("catalog", 0x1E14570, 3980), ("report_catalog", 0x1E1557C, 841)):

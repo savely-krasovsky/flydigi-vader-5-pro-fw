@@ -3,7 +3,7 @@
 INCLUDE reconstruction/rom.ld
 INCLUDE reconstruction/reset.ld
 ENTRY(si_reset)
-EXTERN(spi_ports spi_mux spi_routes)
+EXTERN(spi_ports spi_mux spi_routes usb_device_dispatch)
 SECTIONS
 {
     INCLUDE reconstruction/ram.ld
@@ -51,6 +51,7 @@ SECTIONS
         */storage/*.o(.text .text.*)
         */switch/*.o(.text .text.*)
         */usb/*.o(.text .text.*)
+        *.lto.o(.text.dongle_*)
         *.lto.o(.text.usb_* .text.hid_* .text.mass_setup)
         /* Link the host profiles alongside the application HID handlers. */
         */bluetooth/host*.o(.text .text.*)

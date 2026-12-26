@@ -29,7 +29,8 @@ OUT ?= out
 # Put the Classic slot operations before their callers in radio_idle.
 LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
-                   driver/buttons.o link/exchange.o link/command.o link/display.o \
+                   driver/buttons.o link/bus_start.o link/dongle.o \
+                   link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
                    system/timer_list.o system/timer.o system/user_timer.o \
                    system/task_timer.o \
