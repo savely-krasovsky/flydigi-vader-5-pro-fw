@@ -1,3 +1,5 @@
+/* The application registry ends where the allocator state begins. */
+applications_end = ADDR(.data.applications) + SIZEOF(.data.applications);
 /* Keep the shared addresses visible to DMA and the IRQ handlers. */
 .bss.feedback_ticks 0x6a00 (NOLOAD) : { *(.bss.feedback_ticks) }
 .bss.feedback_left 0x6a04 (NOLOAD) : { *(.bss.feedback_left) }
