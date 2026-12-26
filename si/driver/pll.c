@@ -3,7 +3,8 @@
 #include "driver/clock_plan.h"
 #include "driver/delay.h"
 #include "driver/p33.h"
-#include "driver/sfc.h"
+#include "driver/sfc_bus.h"
+#include "system/interrupt.h"
 
 enum {
     PLL_ENABLE = 1u,
@@ -15,11 +16,12 @@ enum {
     PLL_OUTPUT_480 = 1u << 24
 };
 
-static const uint8_t system_voltage[CLOCK_PROFILES] = {7, 8, 10, 12};
-
 void pll_voltage(void)
 {
-    p33_update(P3_ANA_CON9, 0, 4, scale_voltage ? system_voltage[clock_profile] : 0);
+    if (scale_voltage)
+        p33_update(P3_ANA_CON9, 0, 4, system_voltage[clock_profile]);
+    else
+        p33_update(P3_ANA_CON9, 0, 4, 0);
     p33_update(P3_ANA_CON6, 0, 3, 5);
 }
 
@@ -45,6 +47,17 @@ void pll_outputs_enable(void)
     PLL_CONTROL1 |= PLL_OUTPUT_192;
     PLL_CONTROL1 |= PLL_OUTPUT_320;
     PLL_CONTROL1 |= PLL_OUTPUT_480;
+}
+
+/* ramcode.ld places this routine in internal RAM. LTO must not inline
+ * the flash-off interval into pll_apply_dividers, which runs from flash. */
+__attribute__((noinline)) void sfc_set_rate(uint8_t divider)
+{
+    critical_enter();
+    sfc_stop();
+    SFC->divider = divider;
+    SFC->control |= SFC_ENABLE;
+    interrupt_unlock();
 }
 
 void pll_apply_dividers(void)

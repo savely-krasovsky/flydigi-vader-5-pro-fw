@@ -6,6 +6,7 @@
     */driver/nor_transfer.o(.text .text.*)
     */driver/nor_spi.o(.text .text.* .rodata .rodata.*)
     */driver/flash_cache.o(.text .text.*)
+    *(.text.sfc_set_rate .text.sfc_stop)
     */driver/sfc.o(.text .text.*)
     */driver/standby.o(.text .text.*)
     *(.ram_code.p33)

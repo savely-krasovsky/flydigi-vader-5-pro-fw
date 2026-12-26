@@ -9,12 +9,10 @@ typedef struct {
 
 _Static_assert(sizeof(FlashPins) == 7, "retained flash pins");
 
-enum { SFC_ENABLE = 1 };
+enum { SFC_ENABLE = 1, SFC_HOLD_PINS = 1u << 14 };
 unsigned flash_route(void);
-void sfc_stop(void);
 void sfc_set_rate(uint8_t divider);
 void sfc_suspend(void);
-void sfc_resume(void);
 void sfc_prepare_rom(void);
 
 #endif

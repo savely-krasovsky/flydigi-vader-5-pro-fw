@@ -14,6 +14,7 @@ typedef struct {
 _Static_assert(sizeof(ClockLimits) == 20 && offsetof(ClockLimits, flash) == 12,
                "BR23 clock limits");
 
+extern const uint8_t system_voltage[CLOCK_PROFILES];
 extern ClockLimits clock_limits[CLOCK_PROFILES];
 extern uint32_t pll_rate, source_rate;
 extern uint32_t system_rate, peripheral_rate, timer_rate;
