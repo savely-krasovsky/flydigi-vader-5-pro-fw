@@ -28,10 +28,12 @@ enum {
 };
 enum { USB_INTERFACES = 5, USB_CONTROL_PACKET = 64 };
 
+/* SETUP packets are wire data. The three little-endian words must
+ * also be readable from a byte-aligned control buffer. */
 typedef struct {
     uint8_t type, request;
     uint16_t value, index, length;
-} UsbRequest;
+} __attribute__((packed)) UsbRequest;
 
 typedef struct UsbDevice UsbDevice;
 typedef unsigned (*UsbHandler)(UsbDevice *, UsbRequest *);
@@ -55,7 +57,10 @@ typedef struct {
     UsbReset reset[USB_INTERFACES];
 } UsbWorkspace;
 
-_Static_assert(sizeof(UsbRequest) == 8 && offsetof(UsbRequest, length) == 6, "setup request");
+_Static_assert(sizeof(UsbRequest) == 8 && _Alignof(UsbRequest) == 1 &&
+                   offsetof(UsbRequest, value) == 2 && offsetof(UsbRequest, index) == 4 &&
+                   offsetof(UsbRequest, length) == 6,
+               "setup request");
 _Static_assert(sizeof(UsbDevice) == 24 && offsetof(UsbDevice, state) == 20 &&
                    offsetof(UsbDevice, flags) == 22,
                "EP0 state");
