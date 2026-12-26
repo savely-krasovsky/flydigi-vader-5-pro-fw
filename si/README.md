@@ -319,6 +319,15 @@ to identify the key. Writes require an erased header. A malformed slot at
 startup can trigger erasure of both slots. The tests intercept file and
 erase operations on synthetic data and exercise the allocator and mutexes.
 
+The first slot stores the Bluetooth address (102). The second stores the
+[oscillator correction](bluetooth/radio_config.c) (110). The latter wraps a
+signed 32-bit value in its own little-endian CRC16. The radio checks all
+four bytes and uses the low half as a signed correction. Values outside
+−200 through 200 become zero, but a valid CRC still sets the calibrated
+flag and blocks later adjustments. [Calibration tests](tests/diff_radio.py)
+compare the inline restore path, adjustment, record writes and register
+tables shared by Classic and LE.
+
 The [file configuration reader](storage/config.c) checks a list starting
 at offset 512 of `btif` before using the defaults in `cfg_tool.bin`. Its
 first record determines whether the list is enabled. A failed lookup,
