@@ -17,7 +17,5 @@ p33_reset = 0x198;
 task_delay = 0x1908;
 task_post = 0x259e;
 bluetooth_disconnect = 0x1e01d38;
-animation_select = 0x1e02a42;
-animation_loop = 0x1e02ac0;
 records_read = 0x1e29a7e;
 records_write = 0x1e29b48;

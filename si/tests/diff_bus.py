@@ -19,7 +19,7 @@ def compare(elf, app):
         regs[SPI] &= 0x3FFF
         pins = [rng.getrandbits(16) for _ in range(3)]
         state = [(addr, rng.randbytes(size)) for addr, size in
-                 ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, 1346))]
+                 ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, 5008))]
         statuses = []
         for bus in (factory, rebuilt):
             bus.io.clear()
