@@ -14,9 +14,11 @@
 #include "storage/user_config.h"
 #include "feedback/rumble.h"
 #include "input/motion.h"
+#include "input/stick.h"
 #include "lighting/animation.h"
 #include "link/bus.h"
 #include "link/frame.h"
+#include "storage/profiles.h"
 #include "storage/records.h"
 #include "storage/vm.h"
 #include "switch/calibration.h"
@@ -32,12 +34,16 @@ typedef struct {
     uint8_t bank, next_bank;
     uint8_t before_triggers;
     uint8_t lt, rt;
-    uint8_t before_option[13];
+    uint8_t stick_warmup, sticks_calibrated;
+    uint8_t before_option[11];
     uint8_t startup_option;
     Rumble rumble;
-    uint8_t before_variant[5];
+    uint8_t alternate_peer, peer_option, profile_mask;
+    uint8_t before_variant[2];
     uint8_t wake_variant;
-    uint8_t before_feedback[11];
+    uint8_t before_input[3];
+    uint8_t input_enabled;
+    uint8_t before_feedback[7];
     uint8_t motors[MOTOR_COUNT];
     uint8_t reserved;
     uint8_t wireless_selected;
@@ -63,7 +69,9 @@ typedef struct {
     MotionReading motion;
     uint8_t before_wake_delay[2];
     uint16_t wake_delay;
-    uint8_t before_adc_result[6];
+    uint8_t before_options[2];
+    uint8_t saved_options[2];
+    uint8_t before_adc_result[2];
     volatile uint16_t adc_result;
     uint16_t off_samples, keep_samples, input_samples, full_samples;
     uint16_t app_sequence;
@@ -139,14 +147,17 @@ typedef struct {
     uint8_t before_peer[6];
     uint8_t peer_address[6];
     uint8_t le_address[6];
-    uint8_t before_serial[44];
+    uint8_t remote_address[6], local_address[6];
+    uint16_t axes[STICK_AXES];
+    StickCalibration sticks;
     uint8_t serial[SERIAL_SIZE];
     SwitchColors colors;
     uint8_t before_config[48];
     const ChargerConfig *charger;
     uint8_t charger_online, charger_ready;
     uint32_t input_timer, full_timer;
-    uint8_t before_switch_rumble[32];
+    uint8_t link_key[16];
+    uint8_t before_switch_rumble[16];
     RumblePacket switch_rumble;
     uint8_t before_flash_device[86];
     Device flash_device;
@@ -165,9 +176,8 @@ typedef struct {
     uint8_t before_flash[68];
     uint8_t flash_ready;
     FlashState flash;
-    uint8_t before_pairing[2];
-    uint8_t flashplay_pair, flashplay_connect;
-    uint8_t before_user_calibration[428];
+    FlashplayProfile flashplay;
+    uint8_t before_user_calibration[380];
     SwitchUser switch_user;
     AdcScan adc_scan;
     Playback playback;
@@ -180,7 +190,8 @@ typedef struct {
     Mutex flash_lock;
     Mutex app_lock;
     Semaphore timer_ready;
-    uint8_t before_adc_samples[416];
+    ClassicPeer peers[PROFILE_COUNT];
+    uint8_t before_adc_samples[328];
     uint16_t adc_samples[ADC_CHANNELS][ADC_SAMPLES];
     uint8_t before_rc_samples[292];
     uint32_t rc_last;
@@ -190,6 +201,9 @@ typedef struct {
     uint8_t before_pattern[1041];
     Pattern active_pattern;
     VmState vm;
+    LePeer le_peers[LE_PEERS];
+    uint8_t before_le_keys[142];
+    uint8_t local_key[16], identity_key[16];
 } Controller;
 
 enum {
@@ -198,13 +212,18 @@ enum {
     CONNECT_REQUEST = 1u << 16,
     PEER_CONNECTING = 1u << 20
 };
-typedef enum { MODE_SWITCH = 18, MODE_BLUETOOTH, MODE_FLASHPLAY } ControllerMode;
+typedef enum {
+    MODE_FIXED_CLOCK = 15,
+    MODE_SWITCH = 18,
+    MODE_BLUETOOTH,
+    MODE_FLASHPLAY
+} ControllerMode;
 
 _Static_assert(offsetof(Controller, connection_handle) == 88 &&
                    offsetof(Controller, peer_address) == 626 &&
                    offsetof(Controller, le_address) == 632,
                "HCI peer");
-_Static_assert(sizeof(Controller) == 5368 && offsetof(Controller, mode) == 92, "controller");
+_Static_assert(sizeof(Controller) == 5924 && offsetof(Controller, mode) == 92, "controller");
 _Static_assert(offsetof(Controller, lt) == 12 && offsetof(Controller, rt) == 13 &&
                    offsetof(Controller, buttons) == 288 && offsetof(Controller, wake_delay) == 152,
                "gamepad");
@@ -266,7 +285,7 @@ _Static_assert(offsetof(Controller, disconnect_pending) == 440 &&
 _Static_assert(offsetof(Controller, host_ready) == 504 && offsetof(Controller, host) == 508,
                "HCI host state");
 _Static_assert(offsetof(Controller, service_requested) == 512 &&
-                   offsetof(Controller, flashplay_pair) == 1326,
+                   offsetof(Controller, flashplay.pair) == 1326,
                "service");
 _Static_assert(offsetof(Controller, pending_mode) == 500, "mode request");
 _Static_assert(offsetof(Controller, rc_warmup) == 79 && offsetof(Controller, rc_enabled) == 540 &&
@@ -312,6 +331,19 @@ _Static_assert(offsetof(Controller, radio_idle_until) == 416 &&
                    offsetof(Controller, radio_idle_active) == 1184 &&
                    offsetof(Controller, radio_idle) == 1188,
                "Classic idle activity");
+_Static_assert(offsetof(Controller, alternate_peer) == 41 &&
+                   offsetof(Controller, profile_mask) == 43 &&
+                   offsetof(Controller, input_enabled) == 50 &&
+                   offsetof(Controller, saved_options) == 156,
+               "profile selection");
+_Static_assert(offsetof(Controller, stick_warmup) == 14 && offsetof(Controller, axes) == 650 &&
+                   offsetof(Controller, sticks) == 658,
+               "stick samples and calibration");
+_Static_assert(offsetof(Controller, link_key) == 772 && offsetof(Controller, peers) == 2444 &&
+                   offsetof(Controller, le_peers) == 5368 &&
+                   offsetof(Controller, local_key) == 5890 &&
+                   offsetof(Controller, identity_key) == 5906,
+               "saved peers");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash_device) == 900 &&
                    offsetof(Controller, flash_ready) == 1284,
