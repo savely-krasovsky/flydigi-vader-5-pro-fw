@@ -8,65 +8,8 @@
 #include "system/tick.h"
 #include "system/timer_list.h"
 
-uint16_t timer_add(void *argument, TimerCallback callback, uint32_t ms)
-{
-    return schedule_task_timer(argument, callback, ms, 0);
-}
-
-#define FOR_EACH_TASK_TIMER(link)                                                                  \
-    for (ListHead *link = runtime.timers.normal.next; link != &runtime.timers.normal;              \
-         link = link->next)
-
-void timer_modify(uint16_t id, uint32_t ms)
-{
-    interrupt_lock();
-    FOR_EACH_TASK_TIMER(link)
-    {
-        Timer *timer = (Timer *)link;
-        if (timer->id != id)
-            continue;
-        timer->interval = ms;
-        timer->deadline = runtime.jiffies + ms / TICK_MS;
-        break;
-    }
-    interrupt_unlock();
-    semaphore_post(&controller.timer_ready);
-}
-
-void timer_restart(uint16_t id)
-{
-    interrupt_lock();
-    FOR_EACH_TASK_TIMER(link)
-    {
-        Timer *timer = (Timer *)link;
-        if (timer->id != id)
-            continue;
-        timer->deadline = runtime.jiffies + timer->interval / TICK_MS;
-        break;
-    }
-    interrupt_unlock();
-    semaphore_post(&controller.timer_ready);
-}
-
-void timer_set_argument(uint16_t id, void *argument)
-{
-    interrupt_lock();
-    FOR_EACH_TASK_TIMER(link)
-    {
-        Timer *timer = (Timer *)link;
-        if (timer->id == id)
-            timer->argument = argument;
-    }
-    interrupt_unlock();
-}
-
-void timer_cancel(uint16_t id)
-{
-    timer_cancel_pending(id);
-}
-
 /* Keep the timer task and its local release path in the SDK timer section. */
-#pragma code_seg(".text.system.timer.task")
+#pragma code_seg(".text.system.timer")
 #include "system/timer_release.h"
 
 static void task_timer_remove(Timer *timer)
@@ -152,4 +95,35 @@ void timer_task(void)
                 semaphore_wait(&controller.timer_ready, 2);
         }
     }
+}
+
+void timer_modify(uint16_t id, uint32_t ms)
+{
+    interrupt_lock();
+    FOR_EACH_TASK_TIMER(link)
+    {
+        Timer *timer = (Timer *)link;
+        if (timer->id != id)
+            continue;
+        timer->interval = ms;
+        timer->deadline = runtime.jiffies + ms / TICK_MS;
+        break;
+    }
+    interrupt_unlock();
+    semaphore_post(&controller.timer_ready);
+}
+
+void timer_restart(uint16_t id)
+{
+    interrupt_lock();
+    FOR_EACH_TASK_TIMER(link)
+    {
+        Timer *timer = (Timer *)link;
+        if (timer->id != id)
+            continue;
+        timer->deadline = runtime.jiffies + timer->interval / TICK_MS;
+        break;
+    }
+    interrupt_unlock();
+    semaphore_post(&controller.timer_ready);
 }

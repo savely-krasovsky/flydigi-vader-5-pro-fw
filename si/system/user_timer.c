@@ -9,6 +9,7 @@ static void user_tick(void *argument)
     (void)argument;
 }
 
+#pragma code_seg(".text.system.timer")
 void timer_user_start(void)
 {
     Timer *timer = high_timer_create(NULL, user_tick, HIGH_TICK_MS, 0);
@@ -20,7 +21,10 @@ void timer_user_start(void)
     interrupt_unlock();
 }
 
-void timer_user_cancel(uint16_t id)
+uint8_t timer_high_idle(void)
 {
-    timer_mark_cancelled(&runtime.timers.user, id);
+    ListHead *head = &runtime.timers.high;
+    if (head->next != head)
+        return 0;
+    return 1;
 }

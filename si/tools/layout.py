@@ -252,11 +252,7 @@ def plan(objects, output, sdk=False):
         elif item.section == ".text.mask_even_slots":
             selector = "*.lto.o(.text.classic_rf_code)"
         elif item.section == ".text.timer_assign_id":
-            selector = "*.lto.o(.text.system.timer.create)"
-        elif item.section == ".text.timer_unlink":
-            selector = "*.lto.o(.text.system.timer.remove)"
-        elif item.section == ".text.task_timer_remove":
-            selector = "*.lto.o(.text.system.timer.task)"
+            selector = "*.lto.o(.text.system.timer)"
         elif item.section == ".text.usb_write":
             selector = "*.lto.o(.text)"
         elif item.section == ".text.usb_pad_input":

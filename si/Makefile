@@ -25,6 +25,10 @@ SDK ?= 1
 endif
 include sdk/Makefile.inc
 OUT ?= out
+# The BR23 timer services share one section. Keep dispatch before the
+# task loop and the public API entries that branch back to both queues.
+TIMERS := system/timer_list.o system/timer.o system/timer_dispatch.o system/user_timer.o \
+          system/task_timer.o system/timer_cancel.o system/timer_api.o
 # Optimize the IRQ gates, SPI, PLL handoff and kernel calls together.
 # Keep the Classic slot, search and sniff operations together ahead of
 # their startup and idle callers so the native clock uses a local branch.
@@ -35,8 +39,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
                    input/sample.o input/stick.o \
                    link/board.o link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
-                   system/timer_list.o system/timer.o system/user_timer.o \
-                   system/task_timer.o system/boot.o driver/charger_start.o \
+                   $(TIMERS) \
+                   system/boot.o driver/charger_start.o \
                    bluetooth/slots.o bluetooth/search.o bluetooth/sniff_window.o \
                    system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
                    storage/user_config.o storage/vfs.o storage/sd_path.o storage/sdfile.o \
@@ -58,7 +62,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o \
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u classic_request_sleep \
        -u radio_rx_pointer -u radio_sniff_init -u receive_limit -u receive_capacity \
-       -u sdfile_ops -u sd_path_component -u timer_user_cancel -u buffer_size -u buffer_shrink \
+       -u sdfile_ops -u sd_path_component -u timer_clock_start -u timer_user_cancel \
+       -u buffer_size -u buffer_shrink \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
        -u queue_send -u usb_rx_status -u usb_send_status \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
@@ -89,7 +94,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            profile/mapping storage/address storage/config storage/file_open storage/router \
            storage/update_events storage/vm_access storage/vm_flash storage/vm_write \
            switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
-           system/task_config system/timer_cancel usb/bus usb/endpoint_config usb/features
+           system/task_config usb/bus usb/endpoint_config usb/features
 # Specialize left and right motor updates before linking the override.
 $(OUT)/feedback/request.o: OPT := -Os
 # Inline the fixed Switch sample and dual motor fields.
@@ -107,7 +112,7 @@ $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/rtc_gpio.o \
 $(OUT)/driver/button_scan.o: OPT := -O2
 # The BR23 SDK allows ordinary helpers in its kernel RAM and timer sections.
 $(OUT)/system/queue.o $(OUT)/system/interrupt.o $(OUT)/system/mutex.o \
-$(OUT)/system/timer_list.o $(OUT)/system/timer.o: CFLAGS += -mllvm -inline-normal-into-special-section=true
+$(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-section=true
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
