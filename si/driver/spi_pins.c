@@ -36,18 +36,6 @@ static void led_mux(int device)
 
 static void (*const spi_mux[SPI_COUNT])(int) = {flash_mux, main_mux, led_mux};
 
-typedef enum { PIN_OUTPUT, PIN_INPUT } PinDirection;
-
-static void spi_pin(uint8_t pin, PinDirection direction)
-{
-    if (pin == SPI_NO_PIN)
-        return;
-    gpio_direction(pin, direction == PIN_INPUT);
-    gpio_digital(pin, true);
-    gpio_pullup(pin, false);
-    gpio_pulldown(pin, false);
-}
-
 void spi_configure_pins(int device)
 {
     unsigned index = spi_index(device);

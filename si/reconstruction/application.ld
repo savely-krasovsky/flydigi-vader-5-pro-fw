@@ -37,7 +37,7 @@ SECTIONS
         *(.text.usb_device_dispatch)
         *(.text.mass_wake .text.mass_shutdown)
         */base/*.o(.text .text.*)
-        */driver/*.o(.text .text.*)
+        */driver/*.o(.text .text.* .spi_code)
         */feedback/*.o(.text .text.*)
         */input/*.o(.text .text.*)
         */lighting/*.o(.text .text.*)

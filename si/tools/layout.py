@@ -161,7 +161,7 @@ def plan(objects, output, sdk=False):
             # Keep each module or SDK code group intact so calls between
             # neighbours retain their original reach.
             symbols = list(elf.get_section_by_name(".symtab").iter_symbols())
-            for group in (".text", ".text.classic_rf_code"):
+            for group in (".text", ".text.classic_rf_code", ".spi_code"):
                 text = elf.get_section_by_name(group)
                 if not text or not text["sh_size"]:
                     continue
