@@ -37,10 +37,11 @@ static void mode_select(Group group, Action action)
     }
 }
 
-static void upload(const Frame *frame, Upload *transfer)
+static void upload(Command command, Upload *transfer, const Chunk *chunk)
 {
-    UploadResult result = upload_append(transfer, &frame->chunk);
-    command_ack(frame->command, result == UPLOAD_REJECTED ? REJECTED_INDEX : frame->chunk.index);
+    UploadResult result = upload_append(transfer, chunk);
+    /* The command comes from dispatch. SI reads the index after the callback. */
+    command_ack(command, result == UPLOAD_REJECTED ? REJECTED_INDEX : chunk->index);
 }
 
 void command_receive(const Frame *frame, unsigned length)
@@ -69,13 +70,13 @@ void command_receive(const Frame *frame, unsigned length)
             exchange_receive(frame);
             break;
         case ANIMATION:
-            upload(frame, &board.animation);
+            upload(ANIMATION, &board.animation, &frame->chunk);
             break;
         case DISPLAY:
             display_receive(&frame->display);
             break;
         case COLORS:
-            upload(frame, &board.colors);
+            upload(COLORS, &board.colors, &frame->chunk);
             break;
     }
 }

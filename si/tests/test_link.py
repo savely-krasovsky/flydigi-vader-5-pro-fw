@@ -131,6 +131,16 @@ class LinkTests(unittest.TestCase):
                 self.assertEqual(si.read(CONTROLLER + 134, "H"), (17,))
                 self.assertEqual(si.events, [])
 
+    def test_upload_reply_fields(self):
+        si = self.si
+        for command, slot in [(0x31, 60), (0x33, 76)]:
+            # A synthetic destination rewrites the command and index in RX.
+            # Only the new index reaches the reply.
+            si.write(BOARD + slot, "IHBBHHI", INPUT+2, 3, 0, 0, 0, 0, COMPLETE)
+            frame = packet(command, bytes([0, 1, 3, 0x21, 32, 42]))
+            self.assertEqual(si.transfer(frame), packet(command, bytes([42])))
+            self.assertEqual(si.events[0][:2], ("complete", bytes([0x21, 32, 42])))
+
     def test_upload(self):
         si = self.si
         for command, slot in [(0x31, 60), (0x33, 76)]:
