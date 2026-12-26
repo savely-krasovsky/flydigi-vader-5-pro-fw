@@ -6,6 +6,7 @@
 
 extern uint8_t hid_rx[USB_DMA_STRIDE];
 
+enum { USB_ADDRESS_SET = 1u << 0 };
 unsigned hid_descriptor_length(unsigned interface);
 const uint8_t *hid_descriptor(unsigned interface);
 void hid_expect_report(UsbDevice *device);

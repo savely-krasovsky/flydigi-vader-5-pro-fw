@@ -245,6 +245,15 @@ at indices zero and three. The report tests compare both byte streams
 and parse the HID items to check the 112-bit XInput payload and seven
 Switch report IDs with 63 bytes of payload each.
 
+The primary and secondary [HID setup paths](usb/setup.c) use a common
+dispatcher in C. The original has two separate bodies. Only the primary
+path treats a 187-byte report request in mode 12 as a probe and clears
+the mode hold. [Tests](tests/diff_setup.py) cover standard, class and
+vendor requests at both entries. They compare the full control buffer
+and resolve registered callbacks by symbol. [SET_REPORT](usb/features.c)
+handles motor levels and peer records. Tests supply synthetic data
+through the control DMA buffer.
+
 The [EP1 output handler](usb/hid.c) publishes two receive banks. The
 first bank takes priority. A short transfer retains the old tail, and
 even an empty transfer marks a bank ready. [Endpoint tests](tests/diff_hid.py)
