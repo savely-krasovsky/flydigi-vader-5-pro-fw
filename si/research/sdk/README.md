@@ -128,3 +128,37 @@ All fifteen public releases disagree with the application on these
 boundaries. Changing a compiler flag cannot move a field in an existing
 IR structure. The link therefore reuses compatible members of the
 archive and implements the board's packet and link layouts in C.
+
+## Bluetooth host source comparison
+
+```sh
+git clone --no-checkout https://github.com/bluekitchen/btstack.git work/si/bluekitchen
+work/si/venv/bin/python si/research/sdk/hosts.py work/si/bluekitchen
+```
+
+This is a separate, local source comparison. Review BlueKitchen's
+[licence](https://github.com/bluekitchen/btstack/blob/v1.8.3/LICENSE)
+before use. No source or object from this experiment enters the SI build.
+The script exports only selected modules and headers from [13 pinned
+commits](hosts.json), compiles each module in isolation for R3, and
+resolves the format pointer in each HCI descriptor using the object's
+relocations. Early Subversion version headers use revision zero. Compiler
+diagnostics and JSON reports stay in `work/si/hosts`. To compare a different
+optimisation level use `--opt s` or `--opt 2` with a separate `--out`.
+
+The default run builds 148 translation units across those snapshots. These
+include HCI, L2CAP, SDP, HID device, ATT and common utilities where available.
+All thirteen use `1A` for LE advertising data and scan response data
+(opcodes `2008` and `2009`). SI uses `1LV` and passes an explicit copy
+length. Version 1.8.3 shares 39 of SI's 40 opcodes and 37 format strings
+by opcode. It lacks the SI command for connection accept timeout (`0c16`).
+
+At `-Oz` the most candidate bytes in one snapshot are 90, in the 2016,
+2017 and 2018 builds. These are two little-endian reads, a byte reversal
+and a hexadecimal digit conversion. No HCI, L2CAP or HID function passed
+the candidate filter. The 16-byte `des_iterator_has_more` candidate from
+1.8.3 is a useful false positive. The call at `0x1e1693e` resolves to
+`0x1e21ddc`, which walks the radio link list at `0x11328` and ignores
+the caller's iterator. This rules out that SDP interpretation. These
+results constrain the tested configurations. They cannot exclude a fork,
+an older code base or different LTO decisions.
