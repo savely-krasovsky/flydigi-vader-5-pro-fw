@@ -97,18 +97,21 @@ def compare_directory(elf, app):
 
     counts = Counter()
     visited = set()
-    for index in (1, 4, 8, 31):
+    for index, name in ((1, b"vm"), (4, b"VM"), (8, b"vM"), (31, b"Vm")):
         pair = setup(elf, app)
         length = 0x5000 + 512*index
         for cpu in pair.both:
             cpu.store(IMAGE, bytes([0xa5])*24)
             cpu.store(MAPPED, header(b"root", 0, length, 3))
             cpu.store(MAPPED+32, header(b"file", 8192, 4096)*(index-1))
-            cpu.store(MAPPED+32*index, header(b"vm", PARTITION, 8192, 16))
-            cpu.store(MAPPED+32*(index+1), header(b"end", 0, 0, 0, True))
+            cpu.store(MAPPED+32*index, header(name, PARTITION, 8192, 16))
+            # A second match must not override the first, even if its case
+            # is an exact copy of the lookup string.
+            cpu.store(MAPPED+32*(index+1), header(b"vm", PARTITION+4096, 4096, 16))
+            cpu.store(MAPPED+32*(index+2), header(b"end", 0, 0, 0, True))
         status = pair.call("sd_start", 0x1E2BBC8, result=True, budget=100000)
         require(status == 0 and pair.factory.read(BOOT+4, "III") == (PARTITION, 0, 8192),
-                "VM volume not found")
+                "Select the first VM volume")
         require(pair.factory.read(IMAGE, "6I") == (BASE, MAPPED, MAPPED, MAPPED+length, 0, 0),
                 "SDFILE resource root")
         counts.update(pair.counts)

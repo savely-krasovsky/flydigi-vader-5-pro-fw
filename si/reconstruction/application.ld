@@ -50,7 +50,7 @@ SECTIONS
         */link/*.o(.text .text.*)
         */profile/*.o(.text .text.*)
         */storage/*.o(.text .text.*)
-        *.lto.o(.text.file_*)
+        *.lto.o(.text.file_* .text.sd.path .text.sd_*)
         */switch/*.o(.text .text.*)
         */usb/*.o(.text .text.*)
         *.lto.o(.text.dongle_*)

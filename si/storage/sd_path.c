@@ -4,6 +4,10 @@
 #include "system/heap.h"
 #include <string.h>
 
+/* Keep the short calls between name parsing, lookup and opening in
+ * one code section while LTO shares the SDFILE address converters. */
+#pragma code_seg(".text.sd.path")
+
 enum {
     ABSOLUTE_OFFSET = 16,
     BAD_HEADER = -251,

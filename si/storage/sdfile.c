@@ -50,25 +50,35 @@ static int sd_write(StorageFile *file, const void *data, unsigned length)
     if (!file || !file->context)
         return 0;
     SdFile *state = file->context;
-    uint32_t offset = file_flash_offset((void *)(state->entry.start + state->position));
-    unsigned unit = boot_info.vm.alignment == 1 ? 256 : 4096;
     unsigned left = state->entry.size - state->position;
     if (length > left)
         length = left;
-    const uint8_t *input = data;
-    unsigned done = 0;
+    uint32_t offset = file_flash_offset((void *)(state->entry.start + state->position));
+    unsigned unit = boot_info.vm.alignment == 1 ? FLASH_PAGE_BYTES : FLASH_SECTOR_BYTES;
+    /* Validate the entire write before programming any page. Setting
+     * a flash bit back to one would require an erase. */
+    unsigned remaining = length;
+    uint32_t at = offset;
+    unsigned size = 0;
     do {
-        unsigned size = length - done < unit ? length - done : unit;
-        const uint8_t *stored = (const uint8_t *)sd_mapped_address(offset + done);
-        for (unsigned i = 0; i < size; ++i)
-            if ((stored[i] | input[done + i]) != stored[i])
-                return INVALID_WRITE;
-        done += size;
-    } while (done < length);
+        const uint8_t *input = (const uint8_t *)((uintptr_t)data + (at - offset));
+        remaining -= size;
+        size = remaining < unit ? remaining : unit;
+        const uint8_t *stored = (const uint8_t *)sd_mapped_address(at);
+        unsigned i;
+        for (i = 0; i < size; ++i)
+            if ((stored[i] | input[i]) != stored[i])
+                break;
+        if (i != size)
+            goto incompatible;
+        at += size;
+    } while (at < offset + length);
     int written = flash_write_at(data, length, offset);
     if (written == (int)length)
         state->position += length;
     return written;
+incompatible:
+    return INVALID_WRITE;
 }
 
 static int sd_seek(StorageFile *file, int offset, int origin)

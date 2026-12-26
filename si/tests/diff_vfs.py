@@ -149,6 +149,8 @@ def compare_write(elf, app):
             cpu.store(BTIF, b"\xff"*4096)
             cpu.store(BUFFER, bytes(range(256))*17)
         seek(pair, file, 0)
+        require(write(0) == 0 and pair.factory.events == [(PHYSICAL+4096, 0)],
+                "Zero-length programming reaches the flash port")
         require(write(513) == 513 and pair.factory.events == [(PHYSICAL+4096, 513)], "Program")
         seek(pair, file, 0)
         for cpu in pair.both:
