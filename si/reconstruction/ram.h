@@ -283,10 +283,9 @@ typedef struct {
     /* Without an averaging window the RC interrupt writes the word
      * immediately preceding the sample array, also used by TWS. */
     union {
-        uint32_t rc_last;
+        uint32_t rc_history[21];
         BufferPool *tws_tx;
     };
-    uint32_t rc_samples[20];
     uint8_t before_factory_calibration[80];
     SwitchFactory switch_factory;
     MotionTrack tracks[TRACK_COUNT];
@@ -429,8 +428,9 @@ _Static_assert(offsetof(Controller, rc_warmup) == 79 && offsetof(Controller, rc_
                    offsetof(Controller, rc_period) == 552 &&
                    offsetof(Controller, rc_frequency) == 556 &&
                    offsetof(Controller, rc_average) == 548 &&
-                   offsetof(Controller, rc_ready) == 560 && offsetof(Controller, rc_last) == 3280 &&
-                   offsetof(Controller, rc_samples) == 3284,
+                   offsetof(Controller, rc_ready) == 560 &&
+                   offsetof(Controller, rc_history) == 3280 &&
+                   offsetof(Controller, rc_history[1]) == 3284,
                "RC measurement");
 _Static_assert(offsetof(Controller, motion) == 140 &&
                    offsetof(Controller, previous_active) == 572 &&

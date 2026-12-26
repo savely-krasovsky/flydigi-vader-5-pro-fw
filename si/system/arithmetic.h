@@ -1,0 +1,14 @@
+#ifndef SI_ARITHMETIC_H
+#define SI_ARITHMETIC_H
+
+#include <stdint.h>
+
+/* PI32v2 unsigned division returns zero for a zero divisor. Clock source
+ * transitions can reach this case, which ordinary C division leaves
+ * undefined. Use the core operation only where that behavior is required. */
+#define PI32_DIVIDE(result, numerator, denominator)                                                \
+    __asm__("%0 = %1 / %2 (u)"                                                                     \
+            : "=r"(result)                                                                         \
+            : "r"((uint32_t)(numerator)), "r"((uint32_t)(denominator)))
+
+#endif
