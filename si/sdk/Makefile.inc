@@ -21,7 +21,6 @@ ifeq ($(SDK),1)
 OUT ?= out/sdk
 SDK_MODE := --sdk
 SDK_REPLACED := bluetooth/format.c
-LTO := $(OUT)/system/fault.o
 ADAPTERS := $(addprefix $(OUT)/sdk/,config.o ssp.o classic.o curve.o)
 SDK_INPUTS := $(ADAPTERS) $(OUT)/sdk/params.o $(OUT)/sdk/printf.o $(CONTROLLER) $(TOOLBOX)
 # Link only the controller's pairing parameter. A relocatable LTO link
@@ -43,11 +42,10 @@ $(OUT)/sdk/printf.o: $(OUT)/sdk/log.o $(OUT)/sdk/printf-stdarg.o | sdk
 	    --plugin-opt=-dont-used-symbol-list=malloc,free,sprintf,printf,puts,putchar \
 	    --plugin-opt=obj-path=$@ -u vprintf -u perror -e vprintf -o $@.elf $^
 
-$(LTO) $(ADAPTERS) $(OUT)/sdk/log.o: CFLAGS += -flto
-$(LTO) $(ADAPTERS) $(OUT)/sdk/log.o: sdk/Makefile.inc | sdk
+$(ADAPTERS) $(OUT)/sdk/log.o: CFLAGS += -flto
+$(ADAPTERS) $(OUT)/sdk/log.o: sdk/Makefile.inc | sdk
 -include $(ADAPTERS:.o=.d)
-LINK = $(BIN)lto-wrapper --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
-       --plugin-opt=obj-path=$@.lto.o -u ssp_public_key -u ssp_shared_secret \
+SDK_LINK := -u ssp_public_key -u ssp_shared_secret \
        -u ssp_confirm -u ssp_compare -u ssp_check -u ssp_link_key \
        -u classic_encryption_key -u classic_authenticate -u classic_initialization_key \
        -u classic_combination_key -u __vsprintf_len -u __vsprintf \

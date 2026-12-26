@@ -169,8 +169,10 @@ def plan(objects, output, sdk=False):
     for item in ranges(sdk):
         address = item.start
         selector = STRING_POOLS.get(item.section, item.selector)
-        if sdk and item.section == ".text.cpu_assert_debug":
-            # The common assertion handler participates in SDK LTO.
+        if item.section == ".text.p33_transfer":
+            selector = "*(.ram_code.p33)"
+        elif item.section in (".text.cpu_assert_debug", ".rodata.spi_ports", ".rodata.spi_routes"):
+            # LTO produces these inputs during the link, after planning.
             selector = f"*({item.section})"
         elif not selector:
             address, selector = inputs.get(item.section, (None, ""))

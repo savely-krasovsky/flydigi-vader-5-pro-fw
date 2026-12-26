@@ -14,6 +14,7 @@ class Input:
     alignment: int
     section: str = ""
     target: int | None = None
+    capacity: int = 0
 
 
 def gaps(sections, start, end):
@@ -40,13 +41,15 @@ def reserve(free, address, size):
 def place(free, inputs):
     """Prefer original starts, then use best fit in decreasing size order."""
     pending = []
-    for item in sorted(inputs, key=lambda item: -item.size):
+    # Keep entries that fit their original span ahead of larger neighbours.
+    # LTO code first becomes measurable in the probe, after native objects.
+    for item in sorted(inputs, key=lambda item: (item.size > item.capacity, -item.size)):
         target = item.target
         if target is not None and target % item.alignment == 0 and reserve(free, target, item.size):
             yield target, item
         else:
             pending.append(item)
-    for item in pending:
+    for item in sorted(pending, key=lambda item: -item.size):
         choices = []
         for start, end in free:
             address = (start + item.alignment - 1) & -item.alignment
@@ -101,7 +104,7 @@ def plan(probe, output, slots, flash, data):
                 obj = "*.lto.o" if path.endswith(".lto.o") else f'"{path}"'
                 slot = slots.get(name)
                 target = slot.start if slot else None
-                item = Input(f"{obj}({name})", size, alignments[path][name], name, target)
+                item = Input(f"{obj}({name})", size, alignments[path][name], name, target, slot.size if slot else 0)
                 if group == ".ram_code" or (slot and slot.start < first_data):
                     ram.append(item)
                 else:

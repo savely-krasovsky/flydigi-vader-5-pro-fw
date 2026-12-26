@@ -1,12 +1,15 @@
 #ifndef SI_SPI_REGS_H
 #define SI_SPI_REGS_H
 
+#include "driver/spi.h"
 #include <stddef.h>
 #include <stdint.h>
 
 typedef struct {
     volatile uint32_t control, baud, data, address, count;
 } Spi;
+
+extern Spi *const spi_ports[SPI_COUNT];
 
 _Static_assert(offsetof(Spi, address) == 12 && offsetof(Spi, count) == 16, "BR23 SPI DMA");
 

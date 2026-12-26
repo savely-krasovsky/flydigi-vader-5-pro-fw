@@ -20,12 +20,16 @@ audit:
 
 .DEFAULT_GOAL := all
 BIN := $(dir $(PI32_CLANG))
-LINK = $(BIN)ld
 ifneq ($(filter image check-image compare-image,$(MAKECMDGOALS)),)
 SDK ?= 1
 endif
 include sdk/Makefile.inc
 OUT ?= out
+# Optimize through the IRQ gates and SPI error path in both builds.
+LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o driver/spi_route.o driver/spi_dma.o)
+LINK = $(BIN)lto-wrapper --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
+       --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
+       --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
 OPT := -Oz
 CFLAGS := -target pi32v2 -mcpu=r3 -g -fdebug-prefix-map=$(abspath ..)=. \
           -std=c11 -ffreestanding -fno-common -fdata-sections -mllvm -pi32v2-enable-rep-memop \
@@ -34,6 +38,7 @@ DIRS := base bluetooth driver feedback input lighting link profile reconstructio
 SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
 HEADERS := $(sort $(wildcard $(addsuffix /*.h,$(DIRS))))
 OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(SDK_REPLACED),$(SOURCES))) $(OUT)/system/switch.o
+OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
 MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc bluetooth/le_disconnect \
@@ -41,13 +46,13 @@ MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc bluet
            bluetooth/lmp_encryption_timer bluetooth/lmp_name \
            bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/scan_retry bluetooth/scan_stop \
            bluetooth/slots bluetooth/tws_call bluetooth/tws_keys bluetooth/tws_sbc \
-           driver/board_io driver/spi_route driver/wake_source lighting/animation profile/mapping \
-           storage/update_events storage/vm_write system/heap_release system/ram_port \
+           driver/board_io driver/wake_source lighting/animation profile/mapping \
+           storage/update_events storage/vm_write system/heap_release \
            system/task_config system/timer_cancel usb/controller
 # Keep the fixed button sequence as direct GPIO accesses.
 $(OUT)/driver/buttons.o: OPT := -Os
-# The SDK allocates registers across calls in the RAM port and PA14 handshake.
-$(OUT)/driver/board_io.o $(OUT)/system/ram_port.o: CFLAGS += -mllvm -enable-ipra
+$(LTO): CFLAGS += -flto
+$(OUT)/driver/board_io.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)

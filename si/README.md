@@ -576,14 +576,20 @@ second pass places them, including the SPI0 constant pool, in the code
 area below `0x28de`. The [flash tests](tests/flash.py) trace
 every instruction while SFC is off and reject fetches outside internal RAM.
 
-The [RAM port](system/ram_port.c) keeps the P33 register operations and
-the two interrupt gates in one translation unit. It uses the BR23 SDK's
-interprocedural register allocation option (`-enable-ipra`) so the bus can
-keep its operands in registers across the mask calls. The two section
-attributes keep both gates independently reachable in internal RAM.
-A compiler fence at mask acquisition and release orders ordinary memory
-accesses. It emits no instructions. The timer uses the same
-[select and release sequence](driver/p33_bus.h) for multi-byte transfers.
+Both builds use the toolchain's LTO wrapper for the [P33 bus](driver/p33.c),
+[interrupt masks](system/interrupt.c), fault handlers, SPI routing and
+[SPI transfers](driver/spi_dma.c). The SDK's interprocedural register
+allocation option (`-enable-ipra`) lets callers preserve operands across
+these short calls without saving extra registers. The `.ram_code.p33`
+section keeps the P33 bus in internal RAM when the compiler merges objects.
+The interrupt gates use their own RAM entries. Their compiler fences keep
+ordinary memory accesses in the masked interval and emit no instructions.
+PMU timer reads and writes use the same [bus protocol](driver/p33_bus.h).
+
+LTO function sizes first appear in the probe. When two entries contend for
+an address, [placement](tools/place.py) reserves the ones that fit their
+original spans before trying longer neighbours. This preserves the SPI
+pending test used by both the LED and Main interrupts.
 
 `match` checks each placed function and data section against the application.
 The address, length and every byte must agree. Function lengths come from
