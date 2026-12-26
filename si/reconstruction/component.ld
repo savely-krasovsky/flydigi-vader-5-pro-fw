@@ -30,6 +30,7 @@ SECTIONS
     .data.le_info 0x4e04 : { *(.data.le_info) }
     .data.last_sync_handle 0x4ec4 : { *(.data.last_sync_handle) }
     .data.classic_device 0x4ee0 : { *(.data.classic_device) }
+    .data.clock_limits 0x6144 : { *(.data.clock_limits) }
     . = 0x40;
     INCLUDE reconstruction/ramcode.ld
     INCLUDE reconstruction/ram.ld
