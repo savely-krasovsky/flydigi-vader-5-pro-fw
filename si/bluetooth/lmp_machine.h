@@ -3,6 +3,72 @@
 
 #include "bluetooth/lmp.h"
 
+enum LmpStage {
+    LMP_CONNECT,
+    LMP_LOCAL_KEY,
+    LMP_REMOTE_KEY,
+    LMP_LOCAL_PIN,
+    LMP_REMOTE_PIN,
+    LMP_LOCAL_SSP,
+    LMP_REMOTE_SSP,
+    LMP_LOCAL_ENCRYPTION,
+    LMP_REMOTE_ENCRYPTION,
+    LMP_ENCRYPTED_SWITCH,
+    LMP_CONNECTED,
+};
+
+enum LmpStep {
+    LMP_IDLE,
+    SEND_FEATURES,
+    WAIT_FEATURES,
+    SEND_VERSION,
+    WAIT_VERSION,
+    SEND_EXTENDED_FEATURES,
+    WAIT_EXTENDED_FEATURES,
+    SEND_CONNECTION = 10,
+    WAIT_CONNECTION,
+    SEND_PACKET_TABLE = 14,
+    WAIT_PACKET_TABLE,
+    SEND_SUPERVISION_TIMEOUT,
+    SEND_TIMING = 18,
+    WAIT_TIMING,
+    SEND_MAX_SLOTS = 21,
+    REQUEST_MAX_SLOTS,
+    WAIT_MAX_SLOTS,
+    REQUEST_LINK_KEY = 25,
+    WAIT_LINK_KEY,
+    SEND_IO_CAPABILITY,
+    WAIT_IO_CAPABILITY,
+    REQUEST_PIN,
+    SEND_CHALLENGE = 34,
+    SEND_START_ENCRYPTION = 42,
+    WAIT_START_ACCEPTED,
+    SEND_PAUSE_ENCRYPTION = 47,
+    SEND_STOP_ENCRYPTION = 49,
+    WAIT_STOP_ACCEPTED,
+    WAIT_START_ENCRYPTION = 52,
+    WAIT_SETUP_COMPLETE,
+    WAIT_PAUSE_ENCRYPTION,
+    SEND_ROLE_SWITCH = 58,
+    WAIT_SLOT_OFFSET,
+    WAIT_SWITCH_ACCEPTED,
+    WAIT_SWITCH_COMPLETE,
+    WAIT_HOST_CONNECTION,
+    WAIT_HOST_ACCEPTED,
+    WAIT_AUTHENTICATION,
+};
+
+bool lmp_supports_ssp(const LmpConnection *connection);
+void lmp_pause_encryption(LmpConnection *connection);
+void lmp_stop_encryption(LmpConnection *connection);
+void lmp_encryption_enabled(unsigned handle);
+void lmp_master_key(LmpConnection *connection, uint8_t opcode);
+void lmp_master_pin(LmpConnection *connection, uint8_t opcode, uint8_t extended,
+                    ReceivePacket *packet, const LmpRequest *request);
+int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
+                    ReceivePacket *packet, const LmpRequest *request);
+int lmp_master_encrypt(LmpConnection *connection, uint8_t opcode, uint8_t extended,
+                       const LmpRequest *request);
 int lmp_master(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request);
 int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request);
 void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcode,

@@ -46,11 +46,13 @@ struct LmpConnection {
     Semaphore *audio_ready;
     ReceivePacket *fragment;
     ListHead pending_acl;
-    uint8_t stage, step, role, switch_role, suspend, policy;
-    uint8_t cipher_offset[12], link_key[16];
-    uint8_t key_size, mode, mode_sync, esco_state, encryption, encryption_flags;
-    uint32_t state;
-    uint32_t options;
+    struct {
+        uint8_t stage, step, role, switch_role, suspend, policy;
+        uint8_t cipher_offset[12], link_key[16];
+        uint8_t key_size, mode, mode_sync, esco_state, encryption, encryption_flags;
+        uint32_t state;
+        uint8_t accuracy_retries;
+    };
     uint16_t handle;
     uint8_t features[8], extended_features[16];
     RadioLink *link;
@@ -66,16 +68,15 @@ struct LmpConnection {
 _Static_assert(sizeof(EscoConnection) == 28 && offsetof(EscoConnection, parameters) == 6 &&
                    offsetof(EscoConnection, owner) == 24,
                "eSCO");
-_Static_assert(sizeof(LmpConnection) == 144 && offsetof(LmpConnection, audio_ready) == 24 &&
-                   offsetof(LmpConnection, fragment) == 28 &&
-                   offsetof(LmpConnection, pending_acl) == 32 &&
-                   offsetof(LmpConnection, stage) == 40 && offsetof(LmpConnection, role) == 42 &&
-                   offsetof(LmpConnection, encryption_flags) == 79 &&
-                   offsetof(LmpConnection, state) == 80 && offsetof(LmpConnection, handle) == 88 &&
-                   offsetof(LmpConnection, link) == 116 && offsetof(LmpConnection, esco) == 124 &&
-                   offsetof(LmpConnection, pairing) == 136 &&
-                   offsetof(LmpConnection, role_handler) == 140,
-               "Link manager connection");
+_Static_assert(
+    sizeof(LmpConnection) == 144 && offsetof(LmpConnection, audio_ready) == 24 &&
+        offsetof(LmpConnection, fragment) == 28 && offsetof(LmpConnection, pending_acl) == 32 &&
+        offsetof(LmpConnection, stage) == 40 && offsetof(LmpConnection, role) == 42 &&
+        offsetof(LmpConnection, encryption_flags) == 79 && offsetof(LmpConnection, state) == 80 &&
+        offsetof(LmpConnection, accuracy_retries) == 84 && offsetof(LmpConnection, handle) == 88 &&
+        offsetof(LmpConnection, link) == 116 && offsetof(LmpConnection, esco) == 124 &&
+        offsetof(LmpConnection, pairing) == 136 && offsetof(LmpConnection, role_handler) == 140,
+    "Link manager connection");
 
 enum { DETACH_SENT = 1 << 3 };
 extern LmpConnection connections[BR_EDR_LINKS];
