@@ -86,17 +86,20 @@ def ranges(sdk=False):
 
 
 def module_address(functions, size, alignment):
-    """Fit an intact translation unit in its span using symbol offsets only."""
+    """Fit an intact translation unit in its span using ELF offsets and sizes."""
     first = functions[0][1].start
     last = functions[-1][1].end
     candidates = Counter()
-    for offset, slot in functions:
+    sized = Counter()
+    for offset, slot, length in functions:
         base = slot.start - offset
         if first <= base and base + size <= last and base % alignment == 0:
             candidates[base] += 1
-    # Give the most functions their intended address, preferring the first
-    # anchor on ties. Never pad, reorder or split the input section.
-    return candidates.most_common(1)[0][0] if candidates else None
+            if length == slot.size:
+                sized[base] += length
+    # Maximize the number of anchored entries. On a tie prefer the most
+    # same-size code at its intended address, then the first anchor.
+    return max(candidates, key=lambda base: (candidates[base], sized[base]), default=None)
 
 
 def plan(objects, output, sdk=False):
@@ -121,11 +124,12 @@ def plan(objects, output, sdk=False):
             symbols = list(elf.get_section_by_name(".symtab").iter_symbols())
             text = elf.get_section_by_name(".text")
             if text and text["sh_size"]:
-                functions = sorted((s["st_value"], ".text." + s.name) for s in symbols
+                functions = sorted((s["st_value"], ".text." + s.name, s["st_size"]) for s in symbols
                                    if s["st_info"]["type"] == "STT_FUNC"
                                    and elf.get_section(s["st_shndx"]).name == ".text")
-                anchors = [(offset, wanted[name]) for offset, name in functions if name in wanted]
-                slots = [slot for _, slot in anchors]
+                anchors = [(offset, wanted[name], length)
+                           for offset, name, length in functions if name in wanted]
+                slots = [slot for _, slot, _ in anchors]
                 if not slots or any(a.end != b.start for a, b in zip(slots, slots[1:])):
                     raise ValueError(f"Non-contiguous .text in {obj}")
                 base = module_address(anchors, text["sh_size"], text["sh_addralign"])

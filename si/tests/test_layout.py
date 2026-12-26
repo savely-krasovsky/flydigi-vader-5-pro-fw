@@ -1,4 +1,4 @@
-"""Use only symbol offsets to place complete compiler input sections."""
+"""Use symbol offsets and sizes to place complete compiler input sections."""
 
 import unittest
 
@@ -7,8 +7,8 @@ from tools.layout import Range, module_address, provider
 
 class LayoutTests(unittest.TestCase):
     def test_intact_module(self):
-        slots = [(0, Range(100, 140, "body", "open")), (30, Range(140, 144, "one", "open")),
-                 (34, Range(144, 148, "two", "open"))]
+        slots = [(0, Range(100, 140, "body", "open"), 30), (30, Range(140, 144, "one", "open"), 4),
+                 (34, Range(144, 148, "two", "open"), 4)]
         self.assertEqual(module_address(slots, 38, 2), 110)
         self.assertEqual(module_address(slots, 38, 4), 100)
         self.assertEqual(module_address(slots, 40, 2), 100)
@@ -30,6 +30,10 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(provider(runtime, set(), True), "runtime")
         self.assertIsNone(provider(Range(44, 46, ".rodata.id", "open"), set(), True))
 
-    def test_tie_prefers_first(self):
-        slots = [(0, Range(100, 140, "first", "open")), (30, Range(140, 150, "next", "open"))]
-        self.assertEqual(module_address(slots, 40, 2), 100)
+    def test_tie_prefers_same_size(self):
+        slots = [(0, Range(100, 140, "first", "open"), 30),
+                 (30, Range(140, 150, "next", "open"), 10)]
+        self.assertEqual(module_address(slots, 40, 2), 110)
+        # Both anchors have a length discrepancy. Keep the first.
+        slots[1] = (30, slots[1][1], 8)
+        self.assertEqual(module_address(slots, 38, 2), 100)

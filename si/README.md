@@ -115,6 +115,13 @@ explicitly models its effects. A matched caller can still refer to an
 unimplemented service at its known address. [ram.h](reconstruction/ram.h) checks offsets
 in the partial task and board state layouts.
 
+For a module with short internal branches the layout places the entire
+compiled text section at once. It maximizes the number of function starts
+at their original addresses. Ties favor more bytes in same-size functions
+at those addresses, then the first candidate. Only ELF symbols and the
+range map enter that choice. The reference is read separately by the
+comparison step.
+
 Both links use the R3 toolchain's `libc.a` and `libcompiler-rt.a`.
 The linker loads the library members before assigning the BR23 mask ROM
 addresses for six C library functions. This keeps the flash implementations
