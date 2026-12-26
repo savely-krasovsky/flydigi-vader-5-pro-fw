@@ -62,7 +62,7 @@ typedef struct {
     void *context;
     const LeCallbacks *callbacks;
     uint32_t connection_started;
-    void *registers;
+    uint32_t *registers;
     uint8_t privacy, stop_after_tx;
     uint16_t tx_limit;
     volatile unsigned tx_lock;
@@ -80,7 +80,7 @@ typedef struct {
     struct LeExtended *extended;
     struct LeScan *scan;
     uint8_t phy[4], sequence, options[3];
-    void *power_control;
+    ListHead *power_control;
     uint8_t override_sequence;
 } LeSlot;
 
