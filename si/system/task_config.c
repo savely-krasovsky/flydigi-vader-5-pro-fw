@@ -1,6 +1,5 @@
 #include "system/task_config.h"
 #include "driver/p33.h"
-#include "system/interrupt.h"
 #include <string.h>
 
 typedef struct {
@@ -34,21 +33,17 @@ static const TaskConfig task_configs[] = {
 
 const char *task_name(const char *name)
 {
-    for (const TaskConfig *config = task_configs; config->name; config++)
-        if (!strcmp(config->name, name))
-            return config->name;
+    const TaskConfig *config = task_configs;
+    const char *candidate;
+    while ((candidate = config++->name))
+        if (!strcmp(candidate, name))
+            return candidate;
     return name;
 }
 
-const char *task_current_name(void)
+void task_launch_failed(void)
 {
-    critical_enter();
-    Task *task = task_current();
-    if (!task)
-        task = task_current();
-    const char *name = task_name(task->name);
-    interrupt_unlock();
-    return name;
+    p33_reset();
 }
 
 void task_launch(TaskEntry entry, const char *name)
@@ -60,5 +55,5 @@ void task_launch(TaskEntry entry, const char *name)
                 return;
             break;
         }
-    p33_reset();
+    task_launch_failed();
 }
