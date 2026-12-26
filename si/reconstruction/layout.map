@@ -524,6 +524,7 @@
 0x1e19890   0x1e1994e   .text.le_schedule_wrap                open
 0x1e1994e   0x1e19960   .text.le_set_offset                   open
 0x1e19960   0x1e19e34   .text.le_control                      open
+0x1e19e34   0x1e19f20   .text.le_rx_deliver                   open
 0x1e19f20   0x1e19f3a   .text.le_tx_alloc                     exact
 0x1e19f3a   0x1e19f5c   .text.le_tx_wake                      open
 0x1e19f5c   0x1e19fb8   .text.le_send_control                 open
