@@ -371,8 +371,15 @@ is untested.
 the twenty-byte I/Q trim record 93. With a valid CRC, the test follows
 startup from the first clock selection to the status pins. It checks
 all 128 data writes to the [gain controller](bluetooth/agc.c) in reverse
-entry order, the analog power limits and the selected PLL bank. Measuring
-a fresh trim after a failed read is a separate path.
+entry order, the analog power limits and the selected PLL bank. A short
+read or a bad CRC instead starts [I/Q measurements](bluetooth/radio_measure.c).
+The controller sweeps the transmit DC offsets twice, then measures transmit
+imbalance, receive DC and receive imbalance. For [receive DC](bluetooth/radio_dc.c)
+it discards ten captures, filters 63 of each 64 DMA words in reverse order
+and adjusts each channel until convergence or the 2,002-attempt limit.
+[Cold-start tests](tests/diff_radio_measure.py) supply synthetic port data,
+exercise the limit and compare the entire resulting record and its CRC.
+The DMA destination is checked against each CPU's own live stack frame.
 
 The [file configuration reader](storage/config.c) checks a list starting
 at offset 512 of `btif` before using the defaults in `cfg_tool.bin`. Its
