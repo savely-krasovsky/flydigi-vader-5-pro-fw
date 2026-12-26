@@ -20,7 +20,7 @@ static const char adc_clock_name[] = "adc";
 static const char mcpwm_clock_name[] = "mcpwm";
 static const char timer_clock_name[] = "timer";
 
-unsigned clock_rate(const char *name)
+int clock_rate(const char *name)
 {
     enum { NO_CLOCK = -22 };
     if (!strcmp(name, system_clock))

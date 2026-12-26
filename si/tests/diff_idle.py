@@ -33,7 +33,7 @@ def compare(elf, app):
             device.write(DEADLINE, "I", 5)
         pair.call("idle_ticks", 0x2648, result=True)
     for rate, saved, duration in itertools.product(
-            (24000000, 96000000, 123456789), (0, 1000, 959998, 959999),
+            (24000000, 96000000, 123456789, 0x80000000, 0xFFFFFFFF), (0, 1000, 959998, 959999),
             (0, 1, 45, 100, 9999, 10000, 10001, 803456, FOREVER, 0xFFFFFFFF)):
         for device in pair.both:
             device.write(TICKS, "I", 0xFFFFFFF0)
@@ -41,6 +41,11 @@ def compare(elf, app):
             device.regs[TIMER + 4] = saved
         pair.call("tick_pause", 0x1E2EA22, 0, duration)
         pair.call("tick_resume", 0x1E2EA42, 0, duration)
+        signed = rate if rate < 1 << 31 else rate - (1 << 32)
+        period = abs(signed) // 100
+        if signed < 0:
+            period = -period
+        require(pair.factory.regs[TIMER + 8] == (period - 1) & 0xFFFFFFFF, "Signed tick period")
     return pair.results()
 
 

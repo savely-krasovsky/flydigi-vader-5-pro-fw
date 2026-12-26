@@ -42,7 +42,8 @@ def compare(elf, app):
             require(pair.factory.cpu.r == pair.rebuilt.cpu.r, "Task register file")
             require(pair.factory.cpu.get_reg("irq_entries") == pair.rebuilt.cpu.get_reg("irq_entries"),
                     "IRQ count")
-        for rate in (24000000, 48000000, 96000000, 123456789):
+        # Exercise the signed rate returned by the BR23 clock driver.
+        for rate in (24000000, 48000000, 96000000, 123456789, 0x80000000, 0xFFFFFFFF):
             for cpu in pair.both:
                 cpu.write(RATE, "I", rate)
             pair.call("tick_stop", 0x1E2E878)
