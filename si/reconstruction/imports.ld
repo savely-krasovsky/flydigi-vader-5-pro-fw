@@ -27,7 +27,6 @@ lmp_command = 0x1e1fe4a;
 lmp_connection_command = 0x1e1fef2;
 classic_link_control = 0x1e20106;
 classic_link_policy = 0x1e203d6;
-classic_baseband_command = 0x1e206d4;
 classic_rx_irq = 0x1e2432a;
 radio_random_page = 0x1e21c3e;
 radio_fcc_parameters = 0x1e26c2a;
