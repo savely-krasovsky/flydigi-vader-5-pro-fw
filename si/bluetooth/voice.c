@@ -60,7 +60,7 @@ unsigned radio_voice_delay(RadioLink *link)
     if (distance < 0)
         distance += interval;
     if (distance <= VOICE_LEAD)
-        distance += interval;
+        return distance + (interval - VOICE_LEAD);
     return distance - VOICE_LEAD;
 }
 

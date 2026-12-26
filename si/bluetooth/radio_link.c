@@ -66,9 +66,9 @@ static void release_queues(RadioLink *link)
     if (link->tx[1])
         transmit_release(link->tx[1]);
     link->tx[1] = NULL;
-    while (link->control.next != &link->control)
+    while (!radio_queue_empty(&link->control))
         transmit_release(transmit_front(&link->control));
-    while (link->user.next != &link->user)
+    while (!radio_queue_empty(&link->user))
         transmit_release(transmit_front(&link->user));
 }
 
