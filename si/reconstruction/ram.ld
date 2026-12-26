@@ -13,6 +13,7 @@
 .bss.task_lists 0x1169c (NOLOAD) : { *(.bss.task_lists) }
 
 /* Physical page pool, after the task stack reservations. */
+.bss.stacks 0x117b0 (NOLOAD) : { *(.bss.stacks) }
 .bss.page_window 0x1187c (NOLOAD) : { *(.bss.page_window) }
 .bss.page_pool 0x11888 (NOLOAD) : { *(.bss.page_pool) }
 __heap_start = 0x11b8e;

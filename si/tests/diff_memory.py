@@ -44,3 +44,45 @@ def compare(elf, app):
     pair.call("mmu_unmap", 0xE86, BASE, 941 * PAGE, budget=200000)
     pair.call("mmu_disable", 0x1E2E6C0)
     return pair.results()
+
+
+def compare_stacks(elf, app):
+    from kernel import RUNNING, SCHEDULER_WINDOWS, SELECTED, TASKS
+    from memory import STACKS, Stacks
+
+    pair = MemoryPair(elf, app, ((STACKS, 204), (0x2D000, 0x3000), *SCHEDULER_WINDOWS), Stacks)
+    for machine in pair.both:
+        machine.start_stacks()
+    pair.check("stack setup")
+
+    # Fragment and reuse the pool. Include reservations spanning bitmap words.
+    allocations = []
+    for pages in (2, 4, 19, 15, 3, 11, 31, 7, 32, 17, 5, 53, 60, 8, 5):
+        base = pair.call("stack_allocate", 0x1E2E54A, pages * PAGE, result=True)
+        allocations.append(base)
+    rng = random.Random(0x1E2E54A)
+    rng.shuffle(allocations)
+    while allocations:
+        pair.call("stack_release", 0x1E2E636, allocations.pop())
+
+    contexts = []
+    for i, pages in enumerate((5, 12, 8, 8, 17)):
+        base = pair.call("stack_allocate", 0x1E2E54A, pages * PAGE, result=True)
+        top = base + pages * PAGE - 4
+        sp = pair.call("stack_prepare", 0x1E2E6CC, top, 0x1E00100 + i * 2, result=True)
+        task = TASKS + 92 * i
+        for machine in pair.both:
+            machine.write(task, "II", sp, pages * PAGE // 4)
+            machine.write(task + 64, "I", base)
+        pair.call("stack_base", 0x2748, task, result=True)
+        contexts.append(task)
+    for machine in pair.both:
+        machine.write(RUNNING, "I", contexts[0])
+    pair.call("stack_activate", 0x1E2E92A, contexts[0])
+    for i in (0, 1, 2, 3, 4, 1, 0, 4, 3):
+        for machine in pair.both:
+            machine.write(SELECTED, "I", contexts[i])
+            machine.cpu.set_reg("swi_pending", 1)
+        selected = pair.call("stack_switch", 0x114A, result=True)
+        require(selected == contexts[i], "Chosen task")
+    return pair.results()
