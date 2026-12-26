@@ -29,7 +29,7 @@ OUT ?= out
 LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    driver/spi_route.o driver/spi_dma.o driver/pll.o \
                    system/app_task.o storage/user_config.o system/list.o system/queue.o \
-                   system/scheduler.o system/idle.o \
+                   system/scheduler.o system/idle.o system/mailbox.o \
                    bluetooth/access_code.o bluetooth/radio_fcc.o)
 LINK = $(BIN)lto-wrapper --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \

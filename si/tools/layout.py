@@ -29,6 +29,7 @@ RAM_GROUPS = {
     ".text.list_remove": "os.tick",
     ".text.scheduler_wake": "os.queue_irq",
     ".text.timeout_start": "os.timeout",
+    ".text.queue_unlock": "os.queue_receive",
 }
 RUNTIME = {
     ".runtime.text.libc": "*libc.a:*(.text)",

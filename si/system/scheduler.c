@@ -1,6 +1,4 @@
-#include "system/scheduler.h"
-#include "system/context.h"
-#include "system/interrupt.h"
+#include "system/scheduler_port.h"
 #include "driver/br23.h"
 
 #define FIRST_TASK(list) (((TaskNode *)(list)->end.next)->task)
@@ -20,13 +18,6 @@
         Task *const queued = (task);                                                               \
         ready_mask |= 1u << queued->priority;                                                      \
         list_append(&ready_lists[queued->priority], &queued->state);                               \
-    } while (0)
-
-#define READ_CURRENT(task)                                                                         \
-    do {                                                                                           \
-        critical_enter();                                                                          \
-        (task) = running_tasks[0];                                                                 \
-        interrupt_unlock();                                                                        \
     } while (0)
 
 static KERNEL_RAM(tick) void update_deadline(void)
@@ -97,7 +88,7 @@ bool scheduler_resume(void)
             deferred_ticks = 0;
         }
         if (yield_pending) {
-            scheduler_yield();
+            PORT_YIELD();
             yielded = true;
         }
     }
@@ -220,8 +211,7 @@ KERNEL_RAM(queue_irq) bool scheduler_wake(TaskList *events)
 
 KERNEL_RAM(timeout) void timeout_start(Timeout *timer)
 {
-    timer->wraps = tick_wraps;
-    timer->start = scheduler_ticks;
+    STAMP_TIMEOUT(timer);
 }
 
 KERNEL_RAM(timeout) bool timeout_expired(Timeout *timer, uint32_t *remaining)
@@ -292,26 +282,35 @@ Task *task_find(const char *name)
     return task;
 }
 
-static void remove_ready(Task *task)
-{
-    if (!list_remove(&task->state) && !ready_lists[task->priority].count)
-        ready_mask &= ~(1u << task->priority);
-}
+#define REMOVE_READY(task)                                                                         \
+    do {                                                                                           \
+        Task *const queued = (task);                                                               \
+        if (!list_remove(&queued->state) && !ready_lists[queued->priority].count)                  \
+            ready_mask &= ~(1u << queued->priority);                                               \
+    } while (0)
 
-void scheduler_inherit(Task *owner)
+KERNEL_RAM(queue_receive) void scheduler_inherit(Task *owner)
 {
     critical_enter();
-    if (owner && owner->priority < task_current()->priority) {
-        unsigned priority = task_current()->priority;
-        /* An event group may own the sort key while its high bit is set. */
-        if (!(owner->event.link.key & (1u << 31)))
-            owner->event.link.key = PRIORITIES - priority;
-        if (owner->state.list == &ready_lists[owner->priority]) {
-            remove_ready(owner);
-            owner->priority = priority;
-            MAKE_READY(owner);
-        } else {
-            owner->priority = priority;
+    if (owner) {
+        unsigned priority = owner->priority;
+        Task *current;
+        READ_CURRENT(current);
+        if (priority < current->priority) {
+            /* An event group may own the sort key while its high bit is set. */
+            if (!(owner->event.link.key & (1u << 31))) {
+                READ_CURRENT(current);
+                owner->event.link.key = PRIORITIES - current->priority;
+            }
+            if (owner->state.list == &ready_lists[owner->priority]) {
+                REMOVE_READY(owner);
+                READ_CURRENT(current);
+                owner->priority = current->priority;
+                MAKE_READY(owner);
+            } else {
+                READ_CURRENT(current);
+                owner->priority = current->priority;
+            }
         }
     }
     interrupt_unlock();
@@ -319,10 +318,16 @@ void scheduler_inherit(Task *owner)
 
 bool scheduler_release(Task *owner)
 {
-    if (!owner || --owner->mutexes || owner->priority == owner->base_priority)
+    if (!owner)
+        return false;
+    Task *current;
+    READ_CURRENT(current);
+    kernel_assert(owner == current);
+    kernel_assert(owner->mutexes);
+    if (--owner->mutexes || owner->priority == owner->base_priority)
         return false;
     critical_enter();
-    remove_ready(owner);
+    REMOVE_READY(owner);
     owner->priority = owner->base_priority;
     owner->event.link.key = PRIORITIES - owner->priority;
     MAKE_READY(owner);
@@ -359,13 +364,13 @@ void scheduler_add(Task *task)
     interrupt_unlock();
 
     if (scheduler_running && task_current()->priority < task->priority)
-        scheduler_yield();
+        PORT_YIELD();
 }
 
 void scheduler_remove(Task *task)
 {
     critical_enter();
-    remove_ready(task);
+    REMOVE_READY(task);
     if (task->event.list)
         list_remove(&task->event);
     task_sequence++;
@@ -373,7 +378,7 @@ void scheduler_remove(Task *task)
         list_append(&terminated_tasks, &task->state);
         deleted_count++;
         if (scheduler_running)
-            scheduler_yield();
+            PORT_YIELD();
     } else {
         task_count--;
         task_release(task);

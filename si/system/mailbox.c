@@ -1,8 +1,7 @@
 #include "system/mailbox.h"
 #include "base/list.h"
 #include "system/heap.h"
-#include "system/interrupt.h"
-#include "system/scheduler.h"
+#include "system/scheduler_port.h"
 #include "system/semaphore.h"
 
 typedef struct {
@@ -70,6 +69,7 @@ void mailbox_detach(Queue *queue)
     interrupt_unlock();
 }
 
+KERNEL_RAM(queue_irq)
 MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, const uint32_t *args)
 {
     Task *task = task_find(name);
@@ -90,11 +90,12 @@ MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, cons
         interrupt_unlock();
         return MESSAGE_FULL;
     }
-    unsigned preempt = 0;
+    /* The interrupt API only sets this output. Mailbox posts always yield. */
+    unsigned preempt;
     queue_send_irq(queue, &header, &preempt);
-    for (unsigned i = 0; i < count; i++)
+    for (int i = 0; i < (int)count; i++)
         queue_send_irq(queue, &args[i], &preempt);
     interrupt_unlock();
-    scheduler_yield();
+    PORT_YIELD();
     return MESSAGE_OK;
 }
