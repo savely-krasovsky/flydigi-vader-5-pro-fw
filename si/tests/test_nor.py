@@ -11,6 +11,15 @@ class NorTests(unittest.TestCase):
     def setUp(self):
         self.si = Nor(elf=ELF)
 
+    def test_flash_placement(self):
+        symbols = self.si.symbols
+        self.assertGreaterEqual(symbols["flash_open"], 0x1E00000)
+        for name in ("flash_address", "nor_invalidate", "nor_read_id", "nor_busy", "nor_erase",
+                     "nor_sleep", "nor_wake", "nor_suspend", "nor_resume", "nor_program"):
+            with self.subTest(name=name):
+                self.assertGreaterEqual(symbols[name], symbols["__ram_code_start"])
+                self.assertLess(symbols[name], symbols["__ram_code_end"])
+
     def test_direct_transfer_whitening(self):
         # Check the bit taps against the polynomial recurrence for each
         # possible initial one-bit state and the two constant seeds.

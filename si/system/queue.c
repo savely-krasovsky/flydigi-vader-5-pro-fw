@@ -232,7 +232,7 @@ KERNEL_RAM(queue_send) void semaphore_post(Semaphore *sem)
     PORT_YIELD();
 }
 
-KERNEL_RAM(queue_receive) bool queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek)
+KERNEL_RAM(queue_receive) int queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek)
 {
     TaskList *receivers = &queue->receivers;
     Timeout timer;
@@ -263,11 +263,11 @@ KERNEL_RAM(queue_receive) bool queue_receive(Queue *queue, void *item, uint32_t 
                     PORT_YIELD();
             }
             interrupt_unlock();
-            return true;
+            return QUEUE_RECEIVED;
         }
         if (!ticks) {
             interrupt_unlock();
-            return false;
+            return 0;
         }
         if (!timing) {
             STAMP_TIMEOUT(&timer);
@@ -281,7 +281,7 @@ KERNEL_RAM(queue_receive) bool queue_receive(Queue *queue, void *item, uint32_t 
             queue_unlock(queue);
             scheduler_resume();
             if (queue_empty(queue))
-                return false;
+                return 0;
         } else if (queue_empty(queue)) {
             if (!queue->head)
                 scheduler_inherit(queue->holder);
@@ -296,7 +296,7 @@ KERNEL_RAM(queue_receive) bool queue_receive(Queue *queue, void *item, uint32_t 
     }
 }
 
-void queue_destroy(Queue *queue)
+KERNEL_RAM(queue_destroy) void queue_destroy(Queue *queue)
 {
     queue->type = QUEUE_DATA;
     if (!queue->is_static)

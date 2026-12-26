@@ -25,7 +25,7 @@ MessageResult task_post(const char *name, uint32_t type, unsigned count, const u
 
 /* Callback words begin with a function and flags. Optional storage for the
  * return value and a completion semaphore follow the function arguments. */
-static void dispatch(Message *message, unsigned length)
+static KERNEL_RAM(mailbox_receive) void dispatch(Message *message, unsigned length)
 {
     uint32_t *words = message->arguments;
     unsigned flags = words[1];
@@ -54,7 +54,7 @@ static void dispatch(Message *message, unsigned length)
         semaphore_post((Semaphore *)message->words[1 + CALLBACK_PREFIX + count]);
 }
 
-MessageResult mailbox_receive(Message *message)
+KERNEL_RAM(mailbox_receive) MessageResult mailbox_receive(Message *message)
 {
     Task *task = task_current();
     Queue *queue;

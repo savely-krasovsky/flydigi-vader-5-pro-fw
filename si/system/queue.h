@@ -6,7 +6,7 @@
 
 typedef enum { QUEUE_DATA, QUEUE_MUTEX, QUEUE_COUNTING, QUEUE_TASK = 5 } QueueType;
 typedef enum { WAIT_OK, WAIT_IN_INTERRUPT = 3, WAIT_TIMEOUT = 11 } WaitResult;
-enum { QUEUE_UNLOCKED = -1 };
+enum { QUEUE_UNLOCKED = -1, QUEUE_RECEIVED = 1 };
 
 typedef struct Queue {
     uint8_t *head;
@@ -44,7 +44,8 @@ Queue *queue_init(unsigned capacity, unsigned item_size, uint8_t *storage, Queue
 void queue_destroy(Queue *queue);
 unsigned queue_count(const Queue *queue);
 bool queue_send(Queue *queue, const void *item);
-bool queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek);
+/* This RTOS service returns a full word, with one denoting a successful read. */
+int queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek);
 void queue_send_irq(Queue *queue, const void *item, unsigned *preempt);
 void queue_receive_irq(Queue *queue, void *item);
 void queue_unlock(Queue *queue);

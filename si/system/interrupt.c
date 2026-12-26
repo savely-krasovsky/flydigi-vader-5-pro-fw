@@ -1,3 +1,4 @@
+#include "system/context.h"
 #include "system/interrupt.h"
 
 static volatile unsigned lock_depth;
@@ -38,7 +39,7 @@ void interrupt_register(uint8_t source, uint8_t priority, InterruptHandler handl
     interrupt_unlock();
 }
 
-int interrupt_masked(void)
+KERNEL_RAM(mutex) int interrupt_masked(void)
 {
     /* Both interrupt enable bits must be set to block on a mutex. */
     enum { ENABLE = 3u << 8 };
