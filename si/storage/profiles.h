@@ -28,5 +28,6 @@ _Static_assert(sizeof(FlashplayProfile) == 52 && offsetof(FlashplayProfile, loca
 
 void profiles_load_peers(void);
 void profiles_restore(void);
+void profiles_save(void);
 
 #endif
