@@ -5,7 +5,7 @@ import unittest
 from context import TIMER
 from kernel import DEADLINE, SCHEDULER, seed_scheduler
 from machine import ELF
-from sleep import POWER, SYSTEM, TIMERS, USB_IDLE, Sleep
+from sleep import IRQ_CLIENTS, PMU_CONTROL, POWER, SYSTEM, TIMERS, USB_IDLE, LowPower, Sleep
 
 
 class SleepTests(unittest.TestCase):
@@ -41,3 +41,14 @@ class SleepTests(unittest.TestCase):
         si.p33.counters[2] = 8192
         self.assertEqual(si.call("sleep_timer_elapsed", 2), 250000)
         self.assertEqual(si.call("sleep_timer_remaining"), 24576)
+
+    def test_client_wakeup(self):
+        si = LowPower(elf=ELF)
+        si.start_timers(enabled=False)
+        self.assertEqual(si.regs[PMU_CONTROL], 12)
+        self.assertEqual(si.read(SYSTEM, "2I"), (SYSTEM, SYSTEM))
+        si.write(POWER + 44, "B", 1)
+        si.p33.regs.update({9: 0xD6, 0x58: 0xA0})
+        si.interrupt(IRQ_CLIENTS)
+        self.assertEqual(si.p33.regs[9], 0xD6)
+        self.assertEqual(si.read(POWER + 44, "B"), (0,))
