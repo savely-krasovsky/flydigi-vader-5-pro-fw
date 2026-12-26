@@ -60,3 +60,30 @@ def compare_cache(elf, app):
                 machine.regs[TICKS] = start
             pair.call("nor_delay", 0x6E0, delay, budget=15000)
     return pair.results()
+
+
+def compare_port(elf, app):
+    from flash_port import ACTIVE, CLOCK, SFC, SpiFlash
+    from machine import require
+
+    pair = StoragePair(elf, app, (*WINDOWS, *GEOMETRY, (CLOCK, 4), (ACTIVE, 1)), SpiFlash)
+
+    def setup(mode):
+        for machine in pair.both:
+            machine.cycles.clear()
+            machine.regs[SFC] = 1 | (mode << 8)
+            machine.responses = iter(range(256))
+            machine.store(BUFFER, b"?"*64)
+
+    def check():
+        require(pair.factory.cycles == pair.rebuilt.cycles, "SPI0 register access order")
+
+    for mode in range(16):
+        for size in (0, 1, 2, 31, 0x10002):
+            setup(mode)
+            pair.call("nor_read", 0x7E6, BUFFER, 0x123456, size, result=True, budget=30000)
+            check()
+        setup(mode)
+        pair.call("nor_read_id", 0xB04, budget=30000)
+        check()
+    return pair.results()

@@ -55,8 +55,7 @@ def run(elf, application):
                     diff_power_cycle.compare_settings, diff_charge.compare_start,
                     diff_device.compare, diff_storage.compare, diff_storage.compare_addresses,
                     diff_storage.compare_config, diff_nor.compare, diff_nor.compare_cache,
-                    diff_vm.compare,
-                    diff_vm.compare_writes, diff_vm.compare_bus):
+                    diff_nor.compare_port, diff_vm.compare, diff_vm.compare_writes, diff_vm.compare_bus):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())

@@ -3,6 +3,7 @@
 .ram_code : {
     */driver/nor.o(.text .text.*)
     */driver/nor_bus.o(.text .text.*)
+    */driver/nor_spi.o(.text .text.* .rodata .rodata.*)
     */driver/flash_cache.o(.text .text.*)
     */driver/sfc.o(.text .text.*)
     */driver/standby.o(.text .text.*)
