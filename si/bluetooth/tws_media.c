@@ -91,8 +91,9 @@ void tws_media_receive(LmpConnection *link, uint8_t *data, int length)
         bool last = next == &tws_media_queue;
         packet->event_after = last ? MEDIA_LAST : MEDIA_SENT;
         out->last = last;
-        packet->length = frame->length + sizeof *out;
-        out->length = frame->length + 4;
+        unsigned payload = frame->length;
+        packet->length = payload + sizeof *out;
+        out->length = payload + 4;
         /* The gamepad build supplies no TWS radio link. */
         radio_enqueue(NULL, packet);
         if (++in_flight)

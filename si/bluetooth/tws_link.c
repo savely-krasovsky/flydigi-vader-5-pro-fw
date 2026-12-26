@@ -9,7 +9,7 @@
 #include "reconstruction/ram.h"
 #include <string.h>
 
-enum { SUPERVISION_UNIT = 800, REFRESH_INTERVAL = 30, SLOT_US = 625 };
+enum { SUPERVISION_UNIT = 800, REFRESH_INTERVAL = 30, ESCO_INTERVAL = 5, SLOT_US = 625 };
 
 static uint8_t tws_repeats;
 uint8_t tws_esco_countdown;
@@ -34,7 +34,9 @@ int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
     if (connection->esco) {
         if (option || !tws_esco_countdown)
             return 0;
-        return --tws_esco_countdown % 5 ? 0 : sizeof *state;
+        if (--tws_esco_countdown % ESCO_INTERVAL == 0)
+            return sizeof *state;
+        return 0;
     }
 
     uint32_t hash = 5381;
