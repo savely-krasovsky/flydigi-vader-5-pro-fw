@@ -4,7 +4,7 @@ import random
 import struct
 from collections import Counter
 
-from board import CONTROLLER, INPUT
+from board import Board, CONTROLLER, INPUT, packet
 from machine import Machine, require
 
 GETTERS = {
@@ -48,8 +48,31 @@ def compare(elf, app):
     return count, factory.coverage()
 
 
+def trigger_updates(device):
+    """Observe shared trigger bytes at every instruction up to the Home read."""
+    device.transfer(packet(0x24, bytes(22) + bytes([11, 237])))
+    address = CONTROLLER + 12
+    device.write(address, "BB", 15, 37)
+    updates = [(15, 37)]
+    c = device.cpu
+    c.set_reg("sp", device.call_stack)
+    c.pc = device.symbols.get("gamepad_sample", 0x1E02E74)
+    snapshot = device.symbols.get("sample_buttons", 0x1E02E58)
+    stop = device.symbols.get("board_home_released", 0x1E03DB8)
+    for _ in range(256):
+        if c.pc == stop:
+            return updates
+        if c.pc == snapshot:
+            require(updates[-1] == (0, 0), "Triggers before button scan")
+            require(device.call_stack - c.get_reg("sp") == 16, "Input scan frame")
+        require(c.step() == 1, "Input sampling stalled")
+        value = device.read(address, "BB")
+        if value != updates[-1]:
+            updates.append(value)
+    raise AssertionError("Home read missing")
+
+
 def compare_gamepad(elf, app):
-    from board import packet
     from board_io import DISPLAY, WAKE_SAMPLES
     from led import Lights
 
@@ -58,6 +81,10 @@ def compare_gamepad(elf, app):
     for device in devices:
         device.start()
     counts = Counter()
+    for cpu in (Board(app=app), Board(elf=elf)):
+        require(trigger_updates(cpu) == [(15, 37), (0, 37), (0, 0), (11, 0), (11, 237)],
+                "Trigger update order")
+    counts["trigger sampling"] += 1
     masks = [1 << i for i in range(32)] + [rng.getrandbits(32) for _ in range(128)]
     for i, mask in enumerate(masks):
         sample = rng.randbytes(5) + mask.to_bytes(4, "little") + rng.randbytes(15)
