@@ -66,3 +66,10 @@ void sfc_resume(void)
     }
     SFC->control |= SFC_ENABLE;
 }
+
+void sfc_prepare_rom(void)
+{
+    enum { PERIPHERAL_DIVIDER = 3 };
+    SYSTEM_DIVIDER = (SYSTEM_DIVIDER & ~(7u << 8)) | (PERIPHERAL_DIVIDER << 8);
+    rom_sfc_suspend(0);
+}

@@ -375,6 +375,15 @@ For the partial layout link, the RAM image comes from the ELF load segments
 at their physical flash addresses. Unrecovered RAM sections remain empty.
 The component link has no reset vector.
 
+The reverse handoff to BR23 ROM also runs from RAM. It disables the MMU,
+changes the peripheral divider and calls the ROM flash suspend service.
+The two stacks, 228-byte workspace, SPI port and boot arguments agree
+with the labels in the SDK's `cpu/br23/tools/rom.lst`. The assembly
+switches stacks and clears the register file before returning through
+RTI. Tests enter this routine directly and stop at the ROM entry. They
+check both guards around each area and the 24 MHz oscillator argument.
+No ROM code is included in the build.
+
 The [cold boot test](tests/diff_startup.py) continues through page and
 stack allocation, the [clock tree](driver/clock_plan.c), hardware debug
 bounds and both timer sources. It follows the first RTI into `systimer`

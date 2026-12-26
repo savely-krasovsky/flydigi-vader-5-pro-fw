@@ -15,5 +15,6 @@ void sfc_stop(void);
 void sfc_set_rate(uint8_t divider);
 void sfc_suspend(void);
 void sfc_resume(void);
+void sfc_prepare_rom(void);
 
 #endif
