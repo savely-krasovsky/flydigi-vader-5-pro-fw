@@ -3,7 +3,7 @@
 from itertools import product
 
 from diff_classic_clock import CLOCK, SLOTS, fire
-from diff_discovery import ALARM, INFO
+from diff_discovery import ALARM, DATA, INFO
 from diff_exchange import BASE, EXCHANGE
 from diff_lmp_release import connected
 from diff_sniff import FIRST
@@ -91,6 +91,10 @@ def compare_timing(elf, app):
     pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
     change, = pair.factory.read(FIRST+132, "I")
     pair.windows += ((change, 20),)
+    require(pair.factory.load(change, 20) == bytes(12)+b"\xff\xff"+bytes(6),
+            "Role change starts with two unassigned timers")
+    pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+    require(pair.factory.read(FIRST+132, "I") == (change,), "Reuse the pending role change")
     timer = pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
     for role, now, lead in product((0, 1), (20, 0x7fffff0), (-3, 0, 1, 2, 5, 6, 8, 9, 120)):
         instant = (now + lead) & 0x7ffffff
@@ -103,6 +107,13 @@ def compare_timing(elf, app):
         pair.call("lmp_switch_schedule", 0x1E1EF70, FIRST, budget=40000)
         timeout, = pair.factory.read(change+13, "B")
         when = pair.factory.regs[SLOTS+4+4*timer]
+        # The slave link clock leads the native clock by one slot here.
+        if role:
+            expected = lead if lead > 1 else 3
+        else:
+            expected = lead-2 if lead > 2 else 2
+        require(when == now+expected, "Switch deadline in the old master's clock")
+        require((timeout != 255) == (expected >= 7), "Immediate or timed preparation")
         if timeout != 255:
             before = pair.factory.regs[SLOTS+4+4*timeout]
             require(when-before == 2, "Prepare two slots before switching")
@@ -119,4 +130,27 @@ def compare_timing(elf, app):
             for cpu in pair.both:
                 cpu.write(link+272, "I", 0)
             timer = pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
+
+    # Publish a different switch instant during the native clock sample.
+    for cpu in pair.both:
+        cpu.regs[CLOCK] = 100
+        cpu.write(FIRST+42, "B", 0)
+        cpu.write(change+4, "I", 130)
+        cpu.write(change+12, "BB", timer, 255)
+
+        def replace(address, width, write, value, cpu=cpu):
+            if address == CLOCK and not write and cpu.read(FIRST+132, "I") == (change,):
+                cpu.store(DATA, cpu.load(change, 20))
+                cpu.write(DATA+4, "I", 180)
+                cpu.write(FIRST+132, "I", DATA)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(replace)
+    pair.call("lmp_switch_schedule", 0x1E1EF70, FIRST)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.regs[SLOTS+4+4*timer] == 178, "Updated instant before switch scheduling")
+        cpu.write(FIRST+132, "I", change)
+    pair.call("lmp_role_close", 0x1E1E10C, FIRST)
+    require(pair.factory.read(FIRST+132, "I") == (0,), "Release role change after both timers")
     return pair.results()

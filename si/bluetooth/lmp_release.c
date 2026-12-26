@@ -60,31 +60,30 @@ void lmp_role_open(LmpConnection *connection)
 {
     if (connection->role_switch)
         return;
-    RoleSwitch *change = malloc(sizeof *change);
-    connection->role_switch = change;
-    if (!change) {
+    connection->role_switch = malloc(sizeof *connection->role_switch);
+    if (!connection->role_switch) {
         cpu_assert_debug();
         for (;;) {
         }
     }
-    memset(change, 0, sizeof *change);
-    change->timer = change->timeout = UINT8_MAX;
+    memset(connection->role_switch, 0, sizeof *connection->role_switch);
+    connection->role_switch->timer = UINT8_MAX;
+    connection->role_switch->timeout = UINT8_MAX;
 }
 
 void lmp_role_close(LmpConnection *connection)
 {
     interrupt_lock();
-    RoleSwitch *change = connection->role_switch;
-    if (change) {
-        if (change->timer != UINT8_MAX) {
-            slot_timer_release(change->timer);
-            change->timer = UINT8_MAX;
+    if (connection->role_switch) {
+        if (connection->role_switch->timer != UINT8_MAX) {
+            slot_timer_release(connection->role_switch->timer);
+            connection->role_switch->timer = UINT8_MAX;
         }
-        if (change->timeout != UINT8_MAX) {
-            slot_timer_release(change->timeout);
-            change->timeout = UINT8_MAX;
+        if (connection->role_switch->timeout != UINT8_MAX) {
+            slot_timer_release(connection->role_switch->timeout);
+            connection->role_switch->timeout = UINT8_MAX;
         }
-        free(change);
+        free(connection->role_switch);
         connection->role_switch = NULL;
         connection->switch_role = 0;
     }
