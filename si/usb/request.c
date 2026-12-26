@@ -72,19 +72,23 @@ static void device_request(UsbDevice *device, const UsbRequest *request)
                 usb_stage(device, request, device->buffer, 1);
             }
             break;
-        case USB_SET_CONFIGURATION:
-            if (request->index || request->length || device->state == USB_DEFAULT)
+        case USB_SET_CONFIGURATION: {
+            /* A port change redirects the configuration, but the status
+             * stage still belongs to the device that received SETUP. */
+            UsbDevice *active = &controller.usb->device;
+            if (request->index || request->length || active->state == USB_DEFAULT)
                 break;
             if (value == 1) {
-                device->state = USB_CONFIGURED;
+                active->state = USB_CONFIGURED;
                 device->phase = USB_IDLE;
             } else if (!value) {
-                device->state = USB_ADDRESSED;
+                active->state = USB_ADDRESSED;
                 device->phase = USB_IDLE;
                 for (unsigned ep = 1; ep <= USB_ENDPOINTS; ++ep)
                     USB_CONTROL |= USB_EP_DISABLE(ep);
             }
             break;
+        }
     }
 }
 

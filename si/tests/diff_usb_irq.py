@@ -150,13 +150,16 @@ def compare_setup(elf, app):
         setup(3, 0x80, 6, value, 0, length)
     for kind, index in product((1, 0x81, 0x83, 0x1f), (0, 1, 4, 5, 255)):
         setup(4, kind, 6, 0x2200, index, 0x200)
-    for phase in (0, 1, 2, 3):
+    for phase in (0, 1, 2, 3, 0x100, 0x102):
         for cpu in pair.both:
             cpu.write(DEVICE+1, "B", 2)
             address = 0x1df00e0+phase*2
             cpu.write(DEVICE+16, "I", address)
             cpu.hook(address, lambda *_, result=phase: result)
         pair.pulse("EP0 OUT", 1)
+        expected = address if phase == 2 else 0
+        require(pair.factory.read(DEVICE + 16, "I") == (expected,), "Full OUT callback result")
+        require(pair.factory.read(DEVICE + 1, "B") == (phase & 255,), "Byte-sized EP0 phase")
 
     check_workspace(pair)
     return pair.results()
@@ -197,6 +200,28 @@ def check_workspace(pair):
         pair.setup(kind, 0xff, 0, 0, 0, "Workspace after setup callback")
         require(pair.factory.events == [("setup", DEVICE, WORK + 536)], "Original setup request")
         require(pair.factory.control_packets == [expected], "Replacement setup request")
+
+    # GET_CONFIGURATION observes the IRQ device. SET_CONFIGURATION uses
+    # the selected port for both its state check and its transition.
+    for initial, active in product((2, 3, 4), repeat=2):
+        reset()
+        for cpu in pair.both:
+            cpu.write(DEVICE + 20, "B", initial)
+            cpu.write(other + 532, "B", active)
+            cpu.write(other + 536, "BBHHH", 0x80, 8, 0, 0, 1)
+        pair.setup(0x80, 8, 0, 0, 1, "Read configuration after port change")
+        packets = [] if initial == 2 else [bytes([initial == 4])]
+        require(pair.factory.control_packets == packets, "Read IRQ device state")
+        for value in (0, 1, 2):
+            reset()
+            for cpu in pair.both:
+                cpu.write(DEVICE + 20, "B", initial)
+                cpu.write(other + 532, "B", active)
+                cpu.write(other + 536, "BBHHH", 0, 9, value, 0, 0)
+            pair.setup(0, 9, value, 0, 0, "Set configuration after port change")
+            expected = active if active == 2 or value > 1 else 3 + value
+            require(pair.factory.read(DEVICE + 20, "B") == (initial,), "Preserve IRQ device state")
+            require(pair.factory.read(other + 532, "B") == (expected,), "Configure selected port")
 
     for index in range(5):
         reset()
