@@ -161,7 +161,7 @@ def plan(objects, output, sdk=False):
             # Keep each module or SDK code group intact so calls between
             # neighbours retain their original reach.
             symbols = list(elf.get_section_by_name(".symtab").iter_symbols())
-            for group in (".text", ".text.classic_rf_code", ".spi_code"):
+            for group in (".text", ".text.classic_rf_code"):
                 text = elf.get_section_by_name(group)
                 if not text or not text["sh_size"]:
                     continue
@@ -217,6 +217,10 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.classic_rf_code.voice)"
         elif item.section == ".text.mask_even_slots":
             selector = "*.lto.o(.text.classic_rf_code)"
+        elif item.section == ".text.usb_pad_input":
+            selector = "*.lto.o(.gpio_ram)"
+        elif item.section == ".text.spi_index":
+            selector = "*.lto.o(.spi_code)"
         elif item.section == ".text.cpu_assert_debug":
             selector = "*.lto.o(.text.cpu_assert_debug)"
         elif (not selector and item.section not in inputs

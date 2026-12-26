@@ -31,6 +31,7 @@ SECTIONS
         *libc.a:*(.text)
         *libcompiler-rt.a:*(.text)
     }
+    .gpio : AT(ADDR(.gpio)) { *(.gpio_ram) }
     /* Listener IDs are CRCs over the registration record. Its callback
      * and registering task name are part of that record on this board. */
     INCLUDE catalog.ld
@@ -38,7 +39,8 @@ SECTIONS
         *(.text.usb_device_dispatch)
         *(.text.mass_wake .text.mass_shutdown)
         */base/*.o(.text .text.*)
-        */driver/*.o(.text .text.* .spi_code)
+        */driver/*.o(.text .text.*)
+        *(.spi_code .text.spi_open)
         */feedback/*.o(.text .text.*)
         */input/*.o(.text .text.*)
         */lighting/*.o(.text .text.*)

@@ -28,7 +28,7 @@ OUT ?= out
 # Optimize the IRQ gates, SPI, PLL handoff and kernel calls together.
 # Put the Classic slot operations before their callers in radio_idle.
 LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
-                   driver/spi_route.o driver/spi_dma.o driver/pll.o \
+                   driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
                    driver/buttons.o link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
                    system/app_task.o storage/user_config.o system/list.o system/queue.o \
@@ -61,7 +61,7 @@ MODULES := bluetooth/address_text bluetooth/classic_irq bluetooth/hid_input \
            bluetooth/le_window bluetooth/lmp_encryption_timer bluetooth/lmp_name \
            bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/radio_test bluetooth/rx_control \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/tws_call \
-           driver/adc_conversion driver/board_io driver/clock_divider driver/gpio driver/nor_program \
+           driver/adc_conversion driver/board_io driver/clock_divider driver/nor_program \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
            lighting/animation lighting/led_transfer link/frame link/wireless \
            profile/mapping storage/config storage/update_events storage/vm_write \
@@ -75,7 +75,7 @@ $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/rtc_gpio.o \
 $(OUT)/link/exchange.o: OPT := -O2
 $(LTO): CFLAGS += -flto
-$(OUT)/driver/board_io.o $(OUT)/driver/gpio.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
+$(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)

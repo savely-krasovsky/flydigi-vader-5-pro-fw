@@ -1,7 +1,10 @@
 #ifndef SI_GPIO_H
 #define SI_GPIO_H
 
+#include "driver/br23.h"
 #include <stdbool.h>
+
+extern Gpio *const gpio_ports[4];
 
 #define PA(pin) (pin)
 #define PB(pin) (16 + (pin))

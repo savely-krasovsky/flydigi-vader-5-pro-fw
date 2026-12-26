@@ -9,7 +9,6 @@ typedef enum { SPI_TRANSMIT, SPI_RECEIVE } SpiDirection;
 
 uint8_t spi_index(int device);
 int spi_open(int device);
-void spi_full_duplex(int device);
 int spi_set_rate(int device, unsigned hz);
 void spi_interrupt(int device, uint8_t enabled);
 void spi_disable(int device);

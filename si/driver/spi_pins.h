@@ -26,6 +26,5 @@ extern const SpiRoutes spi_routes[SPI_COUNT];
 uint8_t spi_group(int device);
 uint8_t spi_role(int device);
 void spi_pin(uint8_t pin, PinDirection direction);
-void spi_configure_pins(int device);
 
 #endif

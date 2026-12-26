@@ -66,6 +66,26 @@ class BusTests(unittest.TestCase):
         self.assertEqual(bus.call("spi_set_rate", 1, 6000000), (-22 & 0xFFFFFFFF))
         self.assertEqual(bus.regs[SPI + 4], 7)
 
+    def test_spi_divider(self):
+        bus = self.bus
+        # SPI uses the peripheral clock and truncates a fractional divider.
+        # An invalid rate must leave the last programmed divider untouched.
+        for device, port in enumerate((SPI - 0x100, SPI, LED_SPI)):
+            for clock, rate in ((48000000, 7000000), (8000000, 8000000), (7999999, 8000000)):
+                with self.subTest(device=device, clock=clock, rate=rate):
+                    bus.write(CLOCKS, "III", 96000000, clock, 24000000)
+                    bus.regs[port + 4] = 123
+                    bus.io.clear()
+                    status = bus.call("spi_set_rate", device, rate)
+                    if clock < rate:
+                        self.assertEqual(status, -22 & 0xFFFFFFFF)
+                        self.assertEqual(bus.regs[port + 4], 123)
+                        self.assertFalse(bus.io)
+                    else:
+                        self.assertEqual(status, 0)
+                        self.assertEqual(bus.regs[port + 4], clock // rate - 1)
+                        self.assertEqual(len(bus.io), 1)
+
     def test_roundtrip(self):
         bus = self.bus
         bus.select(True)

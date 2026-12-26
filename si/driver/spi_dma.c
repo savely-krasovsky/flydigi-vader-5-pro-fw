@@ -52,10 +52,3 @@ void spi_ack(int device)
 {
     spi_ports[spi_index(device)]->control |= SPI_CLEAR;
 }
-
-void spi_full_duplex(int device)
-{
-    Spi *spi = spi_ports[spi_index(device)];
-    spi->control |= SPI_BIDIRECTIONAL;
-    spi->control &= ~SPI_WIDTH_MASK;
-}

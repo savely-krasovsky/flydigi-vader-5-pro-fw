@@ -2,16 +2,19 @@
 #include "driver/br23.h"
 #include "driver/spi_pins.h"
 
-static Gpio *const gpio_ports[] = {GPIO_A, GPIO_B, GPIO_C, GPIO_D};
-
 enum { USB_GPIO_MODE = (1u << 11) | (1u << 8), USB_ENABLE = 1u };
+
+/* BR23 gpio.c.o places the GPIO helpers in .gpio_ram (in flash when
+ * LED7 is disabled) and specializes calls with constant arguments. */
+#pragma code_seg(".gpio_ram")
+#define GPIO_API __attribute__((always_inline_when_const_args))
 
 /* The USB pair follows the P33 lines in the auxiliary GPIO bank. Each
  * function controls one pair of bits in the shared USB pad register. */
 enum { DP = USB_DP - FIRST_RTC_PIN, INPUT = 2, PULLDOWN = 4, PULLUP = 6, DIGITAL = 9 };
 
 #define USB_PAD(name, first_bit)                                                                   \
-    void name(unsigned pad, bool on)                                                               \
+    GPIO_API void name(unsigned pad, bool on)                                                      \
     {                                                                                              \
         unsigned mask = 1u << (pad - DP + (first_bit));                                            \
         if (on)                                                                                    \
@@ -27,7 +30,7 @@ static Gpio *gpio_port(unsigned pin)
     return pin <= FIRST_RTC_PIN ? gpio_ports[pin >> 4] : NULL;
 }
 
-void gpio_input(unsigned pin)
+GPIO_API void gpio_input(unsigned pin)
 {
     if (pin >= FIRST_RTC_PIN) {
         if (pin >= USB_DP) {
@@ -45,7 +48,7 @@ void gpio_input(unsigned pin)
 
 USB_PAD(usb_pad_pullup, PULLUP)
 
-void gpio_pullup(unsigned pin, bool on)
+GPIO_API void gpio_pullup(unsigned pin, bool on)
 {
     if (pin >= FIRST_RTC_PIN) {
         if (pin >= USB_DP) {
@@ -65,7 +68,7 @@ void gpio_pullup(unsigned pin, bool on)
 
 USB_PAD(usb_pad_pulldown, PULLDOWN)
 
-void gpio_pulldown(unsigned pin, bool on)
+GPIO_API void gpio_pulldown(unsigned pin, bool on)
 {
     if (pin >= FIRST_RTC_PIN) {
         if (pin >= USB_DP) {
@@ -85,7 +88,7 @@ void gpio_pulldown(unsigned pin, bool on)
 
 USB_PAD(usb_pad_digital, DIGITAL)
 
-void gpio_digital(unsigned pin, bool on)
+GPIO_API void gpio_digital(unsigned pin, bool on)
 {
     if (pin >= FIRST_RTC_PIN) {
         if (pin >= USB_DP) {
@@ -105,9 +108,9 @@ void gpio_digital(unsigned pin, bool on)
 
 /* BR23 puts SPI setup code between _SPI_CODE_START and _SPI_CODE_END.
  * The SPI pin helper uses this bidirectional variant of gpio_input. */
-#define SPI_CODE __attribute__((section(".spi_code")))
+#pragma code_seg(".spi_code")
 
-SPI_CODE void gpio_direction(unsigned pin, bool input)
+GPIO_API void gpio_direction(unsigned pin, bool input)
 {
     if (pin >= FIRST_RTC_PIN) {
         if (pin < USB_DP)
@@ -127,7 +130,7 @@ SPI_CODE void gpio_direction(unsigned pin, bool input)
         port->direction &= ~(1u << (pin & 15));
 }
 
-SPI_CODE void spi_pin(uint8_t pin, PinDirection direction)
+void spi_pin(uint8_t pin, PinDirection direction)
 {
     if (pin == SPI_NO_PIN)
         return;
