@@ -48,6 +48,7 @@ import diff_power_cycle
 import diff_radio
 import diff_radio_measure
 import diff_radio_pll
+import diff_radio_test
 import diff_records
 import diff_rumble
 import diff_sleep
@@ -123,6 +124,7 @@ def run(elf, application, *, sdk=False):
                     diff_le.compare_receive, diff_ccm.compare, diff_ccm.compare_block, diff_hci.compare_controller,
                     diff_hci.compare_controller_mail, diff_hci.compare_dispatch, diff_le.compare_events,
                     diff_le.compare_config, diff_le.compare_commands, diff_radio.compare,
+                    diff_radio_test.compare, diff_radio_test.compare_fcc,
                     diff_radio_pll.compare, diff_radio_pll.compare_analog,
                     diff_radio_pll.compare_scan, diff_radio_pll.compare_start, diff_radio_measure.compare,
                     diff_le.compare_timing,
