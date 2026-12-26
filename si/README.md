@@ -408,12 +408,15 @@ subtracts the size of the next batch from the residue. WRITE(10)
 accounts for the current batch. All command bytes are exercised, with
 the three service requests stopping at a simulated reset.
 
-The primary and secondary [HID setup paths](usb/setup.c) use a common
-dispatcher in C. The original has two separate bodies. Only the primary
-path treats a 187-byte report request in mode 12 as a probe and clears
-the mode hold. [Tests](tests/diff_setup.py) cover standard, class and
-vendor requests at both entries. They compare the full control buffer
-and resolve registered callbacks by symbol. [SET_REPORT](usb/features.c)
+The primary and secondary interfaces specialize the same
+[HID setup dispatcher](usb/hid_setup.h). Both entries match the original
+code. Only the primary interface treats a 187-byte report request in
+mode 12 as a probe and clears the mode hold. Its calls to the
+[report selectors](usb/report_select.c) use short branches.
+[Tests](tests/diff_setup.py) cover standard, class and vendor requests
+on both interfaces, including overlapping EP0 request and reply storage.
+They check which fields are read again after the copy and resolve
+registered callbacks by symbol. [SET_REPORT](usb/features.c)
 handles motor levels and peer records. Tests supply synthetic data
 through the control DMA buffer.
 

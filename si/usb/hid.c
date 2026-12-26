@@ -27,12 +27,6 @@ static const uint8_t address_reply[USB_PACKET_SIZE] = {
 const uint8_t confirm_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_CONFIRM};
 const uint8_t baud_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_BAUD};
 
-void hid_expect_report(UsbDevice *device)
-{
-    if (controller.usb)
-        device->receive = hid_set_report;
-}
-
 void hid_send_address(void)
 {
     controller.motors[MOTOR_LEFT] = 0;
