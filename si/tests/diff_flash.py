@@ -10,13 +10,16 @@ from machine import require
 def compare(elf, app):
     pair = MemoryPair(elf, app, ((PINS, 7),), Flash)
     rng = random.Random(0x1F0200)
-    for rate in (0, 1, 3, 25, 127, 255):
+    for rate in range(256):
         for device in pair.both:
             device.regs[SFC] = 0x7123
-            device.cache_delay = 4
-            device.busy_delay = 5
+            device.cache_delay = rate % 5
+            device.busy_delay = rate % 6
+            device.io.clear()
         pair.call("sfc_set_rate", 0x1A2, rate)
         require(pair.factory.io == pair.rebuilt.io, "Clock update order")
+        require(pair.factory.regs[SFC+4] == rate and pair.factory.regs[SFC] == 0x7123,
+                f"Flash divider {rate}")
     for route in range(4):
         for _ in range(8):
             pins = [rng.getrandbits(32) for _ in range(7)]

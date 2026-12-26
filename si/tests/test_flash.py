@@ -2,26 +2,35 @@
 
 import unittest
 
-from flash import Flash, PORT_D, ROUTE, SFC
+from flash import Flash, PORT_D, ROUTE, SFC, Standby
 from machine import ELF
 
 
 class FlashTests(unittest.TestCase):
     def test_flash_pins(self):
-        si = Flash(elf=ELF)
         for route in range(4):
+            si = Flash(elf=ELF)
             si.regs[ROUTE] = route << 16
             pins = {PORT_D + i * 4: i + 0x30 for i in range(7)}
             si.regs.update(pins)
             si.call("sfc_suspend")
             self.assertEqual(si.regs[SFC] & 1, 0)
             self.assertEqual(si.regs[PORT_D], 0x30 if route else 0x3F)
-            si.call("sfc_resume")
+            # Resume runs inside the standby sequence. Verify a full cycle
+            # with the same initial pin values and flash route.
+            si = Standby(elf=ELF)
+            si.regs[ROUTE] = route << 16
+            si.regs.update(pins)
+            si.p33.regs[0x35] = 1
+            si.pmu_delay = 2
+            si.call("standby_enter")
             self.assertEqual(si.regs[SFC] & 1, 1)
             self.assertEqual({a: si.regs[a] for a in pins}, pins)
 
     def test_serial_divider(self):
         si = Flash(elf=ELF)
+        for name in ("sfc_set_rate", "sfc_suspend", "flash_cache_configure", "standby_enter"):
+            self.assertLess(si.symbols[name], 0x30000, name)
         si.cache_delay, si.busy_delay = 1, 2
         si.call("sfc_set_rate", 4)
         self.assertEqual(si.regs[SFC + 4], 4)
@@ -29,7 +38,7 @@ class FlashTests(unittest.TestCase):
         self.assertEqual(si.cache_delay + si.busy_delay, 0)
 
     def test_standby(self):
-        from flash import CLOCK, DIVIDER, Standby
+        from flash import CLOCK, DIVIDER
         from sleep import PMU_CONTROL, POWER
 
         si = Standby(elf=ELF)

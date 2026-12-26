@@ -1,27 +1,8 @@
 #include "driver/sfc.h"
-#include "driver/br23.h"
+#include "driver/sfc_bus.h"
 #include "reconstruction/ram.h"
-#include "system/interrupt.h"
 
-enum { CACHE_READY = 1u << 5, SFC_BUSY = 1u << 31, HOLD_PINS = 1u << 14, FLASH_LINES = 15 };
-
-void sfc_stop(void)
-{
-    while (!(CACHE_CONTROL & CACHE_READY)) {
-    }
-    while (SFC->control & SFC_BUSY) {
-    }
-    SFC->control &= ~SFC_ENABLE;
-}
-
-void sfc_set_rate(uint8_t divider)
-{
-    critical_enter();
-    sfc_stop();
-    SFC->divider = divider;
-    SFC->control |= SFC_ENABLE;
-    interrupt_unlock();
-}
+enum { FLASH_LINES = 15 };
 
 unsigned flash_route(void)
 {
@@ -48,28 +29,5 @@ void sfc_suspend(void)
         GPIO_D->high_drive |= 1u << 4;
         GPIO_D->drive |= 1u << 4;
     }
-    PMU_CONTROL |= HOLD_PINS;
-}
-
-void sfc_resume(void)
-{
-    PMU_CONTROL &= ~HOLD_PINS;
-    if (!flash_route()) {
-        const FlashPins *pins = &controller.flash_pins;
-        GPIO_D->direction = pins->direction;
-        GPIO_D->drive = pins->drive;
-        GPIO_D->high_drive = pins->high_drive;
-        GPIO_D->pullup = pins->pullup;
-        GPIO_D->pulldown = pins->pulldown;
-        GPIO_D->digital = pins->digital;
-        GPIO_D->digital_high = pins->digital_high;
-    }
-    SFC->control |= SFC_ENABLE;
-}
-
-void sfc_prepare_rom(void)
-{
-    enum { PERIPHERAL_DIVIDER = 3 };
-    SYSTEM_DIVIDER = (SYSTEM_DIVIDER & ~(7u << 8)) | (PERIPHERAL_DIVIDER << 8);
-    rom_sfc_suspend(0);
+    PMU_CONTROL |= SFC_HOLD_PINS;
 }

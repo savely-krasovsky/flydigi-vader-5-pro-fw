@@ -1,6 +1,6 @@
 #include "driver/flash_cache.h"
 #include "driver/br23.h"
-#include "driver/sfc.h"
+#include "driver/sfc_bus.h"
 #include "system/interrupt.h"
 #include <string.h>
 
@@ -42,4 +42,11 @@ void flash_cache_configure(unsigned ways)
     CACHE_CONTROL |= CACHE_ENABLE;
     SFC->control |= SFC_ENABLE;
     interrupt_unlock();
+}
+
+void sfc_prepare_rom(void)
+{
+    enum { PERIPHERAL_DIVIDER = 3 };
+    SYSTEM_DIVIDER = (SYSTEM_DIVIDER & ~(7u << 8)) | (PERIPHERAL_DIVIDER << 8);
+    rom_sfc_suspend(0);
 }

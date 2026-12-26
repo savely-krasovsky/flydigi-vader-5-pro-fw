@@ -566,9 +566,14 @@ They exercise battery hysteresis, charge debounce, indicator timing,
 suspended ticks and Switch reconnects.
 
 [Clock tests](tests/diff_clock.py) compare voltage and PLL selection, all
-16 flash modes and both timer clients during system clock changes. They
-check register transactions. The emulated timer supplies the completion
-flag for the three eFuse reads. There is no analog PLL or crystal model.
+16 flash modes, the bus divider boundaries and both timer clients during
+system clock changes. [Flash tests](tests/diff_flash.py) check all 256
+serial flash divider values and the order of the cache and bus polls.
+The divider routine must stay in RAM across the clock write. Inlining
+it into the PLL code would fetch instructions from the disabled flash.
+The emulator checks every fetch while SFC is off. Its timer supplies the
+completion flag for the three eFuse reads. There is no analog PLL or
+crystal model.
 
 The [MMU driver](driver/mmu.c) manages 941 physical pages in two RAM
 extents. The comparison covers the startup phase that initializes the
