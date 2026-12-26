@@ -603,6 +603,15 @@ outbound ACL packets. They also cover the Switch report interval in sniff
 mode, Classic HID channel setup and LE key distribution. The inbound ACL
 handler is still an import.
 
+The Classic [service database](bluetooth/services.c) describes the HID
+and PnP records in modes 18 and 19. The [SDP tests](tests/diff_sdp.py)
+reassemble 64-byte fragments, parse the data elements and verify both
+report maps, channel numbers and device IDs. Nine queries complete.
+For a Switch search restricted to the HID service, the original did
+not return from the final one-byte fragment in the emulator. Only the
+preceding six fragments are compared for that query. The [response
+builder](bluetooth/sdp.c) preserves the original length arithmetic.
+
 The [ATT replies](bluetooth/att.c) carry the active handle and CID.
 [Packet tests](tests/diff_att.py) check every transmitted byte, including
 MTU exchange, discovery, errors and long reads. The two-byte read helper
