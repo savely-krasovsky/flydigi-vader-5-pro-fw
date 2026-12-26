@@ -93,6 +93,10 @@ $(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/res
 match: $(OUT)/layout.elf
 	$(PYTHON) tools/layout.py check $(SDK_MODE) $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)
 
+.PHONY: diff-axis
+diff-axis: $(OUT)/layout.elf
+	$(PYTHON) tests/diff_axis.py $< "$(REF)"
+
 .PHONY: diff-rumble
 diff-rumble: $(OUT)/layout.elf
 	$(PYTHON) tests/diff_rumble.py $< "$(REF)"

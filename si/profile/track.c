@@ -116,7 +116,7 @@ void track_start_axis(uint8_t source)
     start(track, entry->type, source, entry->x, entry->y, entry->type == MAP_FOLLOW);
     track->scale_x = entry->scale_x;
     track->scale_y = entry->scale_y;
-    track->delay = entry->options[1];
+    track->delay = entry->delay;
     track->followed = 0;
     track->direction = 0;
     controller.mapping.cooldown[axis] = 3;
