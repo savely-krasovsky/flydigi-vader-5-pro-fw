@@ -10,6 +10,8 @@ from diff_usb import UsbCallbacks, UsbPair
 from machine import require
 
 DMA = 0x11B08
+REPLY = CONTROLLER + 1692
+PRIOR_REPORT = bytes(range(64))
 
 
 class Hid(Endpoint):
@@ -17,6 +19,7 @@ class Hid(Endpoint):
         super().__init__(**kwargs)
         self.auto_ack = True
         self.replace_request = False
+        self.first_color_write = None
         self.records = {122: bytes(192), 125: bytes(16)}
         self.hook(self.symbols.get("records_read", 0x1E29A7E), self.read_record)
         self.hook(self.symbols.get("records_write", 0x1E29B48), self.write_record)
@@ -34,6 +37,16 @@ class Hid(Endpoint):
         if self.replace_request:
             self.store(CONTROLLER + 1436, b"\x00" * 5)
         return size
+
+    def run(self, count):
+        # Observe the first change to the shared header without relying on instruction addresses.
+        if not self.replace_request or self.first_color_write is not None:
+            return super().run(count)
+        ran = super().run(1)
+        header = self.load(REPLY, 5)
+        if header != PRIOR_REPORT[:5]:
+            self.first_color_write = header
+        return ran
 
     def write_record(self, key, src, size, _):
         require(key == 125 and size == 16, "Color record")
@@ -124,13 +137,18 @@ def compare(elf, app):
             require(a.records[125] == b.records[125] == expected, "Color record stack tail")
         receive(b"\x55\xaa\xa1\x60\x50")
         for cpu in pair.both:
+            cpu.store(REPLY, PRIOR_REPORT)
+            cpu.first_color_write = None
             cpu.replace_request = True
         packets = process()
         for cpu in pair.both:
             cpu.replace_request = False
+            initial = b"\x55" + PRIOR_REPORT[1:5] if enabled else None
+            require(cpu.first_color_write == initial, "Separate color report ID store")
         require(bool(packets) == enabled, "Vendor session gate")
         if enabled:
-            require(packets[0][:18] == b"\x55\xaa\xa0\x60\x50" + colors, "Color readback")
+            expected = b"\x55\xaa\xa0\x60\x50" + colors + PRIOR_REPORT[18:]
+            require(packets[0] == expected, "Color readback and preserved report tail")
     for command in (0xa0, 0xa1, 0xa2):
         for address in (b"\x60\x51", b"\x61\x50", b"\x50\x60"):
             receive(b"\x55\xaa" + bytes([command]) + address + rng.randbytes(13))

@@ -16,6 +16,10 @@ enum {
     HANDSHAKE_BAUD = 3,
     HANDSHAKE_TIMEOUT = 5,
     TIMEOUT_REQUEST = 1u << 17,
+    VENDOR_REPORT = 0x55,
+    VENDOR_SYNC = 0xaa,
+    COLOR_PAGE = 0x60,
+    COLOR_OFFSET = 0x50,
     SET_COLORS = 0xa0,
     GET_COLORS = 0xa1
 };
@@ -76,10 +80,10 @@ static void handshake(const uint8_t *report)
 static bool color_request(const uint8_t *request)
 {
     const volatile uint32_t *flags = &controller.flags;
-    if (!(*flags & VENDOR_SESSION) || request[0] != 0x55 || request[1] != 0xaa)
+    if (!(*flags & VENDOR_SESSION) || request[0] != VENDOR_REPORT || request[1] != VENDOR_SYNC)
         return false;
     if (request[2] == SET_COLORS) {
-        if (request[3] != 0x60 || request[4] != 0x50)
+        if (request[3] != COLOR_PAGE || request[4] != COLOR_OFFSET)
             return false;
         uint8_t *colors = (uint8_t *)&controller.colors;
         for (unsigned i = 0; i < sizeof controller.colors; ++i)
@@ -87,19 +91,21 @@ static bool color_request(const uint8_t *request)
         switch_save_colors(&controller.colors);
         switch_load_calibration();
     } else if (request[2] == GET_COLORS) {
-        if (request[3] != 0x60 || request[4] != 0x50)
+        if (request[3] != COLOR_PAGE || request[4] != COLOR_OFFSET)
             return false;
-        volatile uint8_t *reply = controller.report_work.bytes;
+        uint8_t *reply = controller.report_work.bytes;
         switch_load_colors();
-        reply[0] = 0x55;
-        reply[1] = 0xaa;
+        /* The shared report ID is written separately before the vendor payload. */
+        volatile uint8_t *report_id = reply;
+        *report_id = VENDOR_REPORT;
+        reply[1] = VENDOR_SYNC;
         reply[2] = SET_COLORS;
-        reply[3] = 0x60;
-        reply[4] = 0x50;
+        reply[3] = COLOR_PAGE;
+        reply[4] = COLOR_OFFSET;
         const uint8_t *colors = (const uint8_t *)&controller.colors;
         for (unsigned i = 0; i < sizeof controller.colors; ++i)
             reply[5 + i] = colors[i];
-        usb_send_report(controller.report_work.bytes, USB_PACKET_SIZE);
+        usb_send_report(reply, USB_PACKET_SIZE);
         return true;
     }
     return false;
