@@ -120,3 +120,129 @@ def compare_recovery(elf, app):
     require(pair.factory.read(STATE+4, "BB") == (0, 0), "End audio recovery")
     build(pair)
     return pair.results()
+
+
+# In this image the TWS peer is null. These callbacks use its user queue
+# at offset 248. Supply a list head in isolated RAM in place of P33 code.
+QUEUE, REPLY, CONTEXT, POOL = 248, 0x19800, 0x19F00, 0x1A000
+
+
+def transfer(elf, app, pool_size=8192):
+    pair = setup(elf, app)
+    for cpu in pair.both:
+        cpu.write(QUEUE, "II", QUEUE, QUEUE)
+        cpu.write(CONTROLLER+3280, "I", POOL)
+        cpu.store(STATE, b"\xee"*76)
+    pair.windows += ((QUEUE, 8), (POOL, pool_size), (REPLY, 512), (CONTEXT, 4))
+    pair.call("buffer_init", 0x1E2AFD6, POOL, pool_size, result=True)
+    pair.call("tws_data_event", 0x1E292CA, FIRST, 22, 0)
+    require(pair.factory.load(STATE, 76) == b"\x01"+bytes(75), "Channel reset")
+    return pair
+
+
+def respond(pair, clocks=(), ready=1, received=0, offset=0):
+    reply = pack("<BBHI", len(clocks), ready, offset, received)
+    for i, clock in enumerate(clocks):
+        reply += pack("<H2xII", 44, clock, 1000+i)
+    for cpu in pair.both:
+        cpu.store(REPLY, reply)
+    pair.call("tws_data_receive", 0x1E2905C, FIRST, REPLY, len(reply), budget=100000)
+
+
+def packets(pair):
+    node, = pair.factory.read(QUEUE, "I")
+    result = []
+    while node != QUEUE:
+        require(POOL < node < POOL+8192 and len(result) < 50, "Transmit queue")
+        ptr = node-12
+        size, = pair.factory.read(ptr+8, "H")
+        require(pair.factory.read(ptr+24, "HBB") == (size-4, 6, 1), "Data channel header")
+        result.append((ptr, pair.factory.load(ptr+24, size)))
+        node, = pair.factory.read(node, "I")
+    return result
+
+
+def complete(pair, ptr):
+    event, = pair.factory.read(ptr+3, "B")
+    for cpu in pair.both:
+        cpu.write(CONTEXT, "I", ptr)
+    pair.call("tws_data_event", 0x1E292CA, FIRST, event, CONTEXT, budget=50000)
+    pair.call("transmit_release", 0x1E1CC3C, ptr)
+
+
+def compare_transfer(elf, app):
+    pair = transfer(elf, app)
+    first = pending(pair, 100, 1)
+    payload = bytes(range(256))*6
+    second = pending(pair, 200, 2, payload=payload, size=len(payload))
+    respond(pair, ready=0)
+    require(pair.factory.read(first+16, "B") == (0,), "Peer not ready")
+    idle, frame = packets(pair)[0]
+    require(len(frame) == 12, "Empty response")
+    complete(pair, idle)
+    respond(pair, (100,))
+    fragments = packets(pair)
+    require([len(data) for _, data in fragments] == [679, 679, 278], "Fragment lengths")
+    received = bytearray()
+    for i, (ptr, data) in enumerate(fragments):
+        last = i == 2
+        require(data[4] == last and data[12:14] == bytes([0, 2]), "Fragment flags")
+        require(pair.factory.read(ptr+3, "B") == (31 if last else 0,), "Completion event")
+        require(pair.factory.read(ptr+38, "HH") == (1540-len(received), len(received)),
+                "Fragment extent")
+        require(pair.factory.read(ptr+44, "III") == (200, 2, 0 if i else 100), "Clock chain")
+        received += data[32:]
+    require(received == pack("<HH", len(payload), AUDIO)+payload, "Reassembled data")
+    require(pair.factory.read(second+18, "H") == (1540,), "Copied packet")
+    for ptr, _ in fragments:
+        complete(pair, ptr)
+    require(pair.factory.read(PENDING, "II") == (PENDING, PENDING), "Completed sequence")
+    require(pair.factory.read(RECEIVED, "II") == (first, second), "Return in order")
+    notification(pair)
+    return pair.results()
+
+
+def compare_missing(elf, app):
+    pair = transfer(elf, app)
+    first = pending(pair, 22, 8)
+    second = pending(pair, 23, 9)
+    pending(pair, 24, 10)
+    respond(pair, (20, 21, 22, 23, 24, 25, 26, 27))
+    ptr, frame = packets(pair)[0]
+    require(pair.factory.read(REPLY, "B") == (2,), "Reserve last two descriptors")
+    require(frame[12:] == pack("<BB2xIII", 1, 3, 20, 21, 25), "Clock gaps")
+    require(pair.factory.read(STATE+68, "I") == (1004,), "Last matching descriptor")
+    respond(pair, (24,), received=9, offset=2)
+    require(pair.factory.read(second+18, "H") == (2,), "Partial acknowledgement")
+    require(pair.factory.read(RECEIVED, "II") == (first, first), "First packet delivered")
+    notification(pair)
+    complete(pair, ptr)
+    respond(pair, range(18))
+    require(pair.factory.read(STATE+2, "B") == (12,), "Clock list full")
+    require(pair.factory.read(REPLY, "B") == (6,), "Stop at twelve missing entries")
+    return pair.results()
+
+
+def compare_retransmit(elf, app):
+    pair = transfer(elf, app)
+    first = pending(pair, 17, 31, payload=b"hello")
+    second = pending(pair, 18, 32, payload=b"world")
+    respond(pair)
+    (start, a), (end, b) = packets(pair)
+    require(a[32:] == b"\x0c\x00@\x00hello" and b[32:] == b"\x0c\x00@\x00world",
+            "Separate retransmissions")
+    require(pair.factory.read(start+3, "B") == (29,), "Intermediate sequence")
+    complete(pair, start)
+    require(pair.factory.read(RECEIVED, "II") == (first, first), "Complete one packet")
+    require(pair.factory.read(PENDING, "II") == (second, second), "Retain next sequence")
+    notification(pair)
+    complete(pair, end)
+    require(not packets(pair), "No duplicate after completion")
+    # With no room for the initial response, announced data stays pending.
+    for cpu in pair.both:
+        cpu.store(CONTROLLER+3163, bytes(1))
+    pair.call("buffer_init", 0x1E2AFD6, POOL, 512, result=True)
+    waiting = pending(pair, 19, 33)
+    respond(pair)
+    require(not packets(pair) and pair.factory.read(waiting+16, "B") == (3,), "No TX space")
+    return pair.results()
