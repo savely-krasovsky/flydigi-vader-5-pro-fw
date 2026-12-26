@@ -32,9 +32,17 @@ class ClockPair(KernelPair):
 
 def compare(elf, app):
     pair = ClockPair(elf, app, CLOCK_WINDOWS, Clock)
-    for hz in (16000, 32000, 32768, 100000, 128000, 999999, 1000000, 1000001,
-               12000000, 24000000, 48000000):
+    for hz in (0, 1, 16000, 32000, 32768, 100000, 128000, 999999, 1000000, 1000001,
+               12000000, 24000000, 48000000, 0xFFFFFFFF):
         pair.call("sleep_clock_set", 0x1E0CC24, hz)
+        rate = hz >> 6 if hz > 1000000 else hz
+        period = 10**9 // rate if rate else 0
+        delays = []
+        for ns in [10000] * 5 + [1000000, 100000]:
+            ticks = (ns // period) & 0xFFFF if period else 0
+            delays.append(min(15, max(0, ticks - 1).bit_length()))
+        for device in pair.both:
+            require(device.load(POWER + 344, 7) == bytes(delays), "PMU delay exponents")
     for device in pair.both:
         device.call(device.symbols.get("interrupt_register", 0x1E299D2), IRQ, 2,
                     device.symbols.get("rc_timer_irq", 0x1E0CD5C))
@@ -59,7 +67,12 @@ def compare(elf, app):
             require(device.read(CONTROLLER + 79, "B") == (255,) and
                     device.read(CONTROLLER + 560, "I") == (0,), "One-shot calibration")
             device.write(CONTROLLER + 548, "B", 0)
+            previous = device.load(CONTROLLER + 3284, 80)
+            device.regs[COUNT] = 0x12345678
             device.interrupt(IRQ)
+            require(device.read(CONTROLLER + 3280, "I") == (0x12345678,) and
+                    device.load(CONTROLLER + 3284, 80) == previous,
+                    "Disabled averaging must write before the sample window")
         pair.check("RC averaging disabled")
         pair.call("rc_timer_enable", 0x1E0CD22, 0)
     return pair.results()
