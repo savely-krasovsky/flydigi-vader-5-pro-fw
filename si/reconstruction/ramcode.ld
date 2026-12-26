@@ -2,6 +2,8 @@
  * changing. Include all local helpers as well as the public entry points. */
 .ram_code : {
     */driver/nor.o(.text .text.*)
+    */driver/nor_bus.o(.text .text.*)
+    */driver/flash_cache.o(.text .text.*)
     */driver/sfc.o(.text .text.*)
     */driver/standby.o(.text .text.*)
     */driver/p33.o(.text .text.*)

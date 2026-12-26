@@ -81,7 +81,7 @@ typedef struct {
 _Static_assert(offsetof(FlashWindow, start) == 12, "flash window");
 
 #define FLASH_WINDOW   ((FlashWindow *)0x1f0300)
-#define CACHE_STATUS   (*(volatile const uint32_t *)0x101000)
+#define CACHE_CONTROL  (*(volatile uint32_t *)0x101000)
 #define SFC            ((SerialFlash *)0x1f0200)
 #define SYSTEM_DIVIDER (*(volatile uint32_t *)0x1e0008)
 #define CLOCK_CONTROL0 (*(volatile uint32_t *)0x1e000c)
@@ -92,5 +92,7 @@ _Static_assert(offsetof(FlashWindow, start) == 12, "flash window");
 
 enum { RESET_CPU = 1u << 4 };
 void nvram_set_boot_state(unsigned state);
+void rom_sfc_suspend(unsigned mode);
+void rom_sfc_resume(unsigned mode);
 
 #endif

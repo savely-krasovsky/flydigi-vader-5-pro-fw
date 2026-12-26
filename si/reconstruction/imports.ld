@@ -4,6 +4,8 @@ memcmp = 0x1127b0;
 memset = 0x1127b4;
 strcmp = 0x1127b8;
 nvram_set_boot_state = 0x1127f0;
+rom_sfc_suspend = 0x1127d4;
+rom_sfc_resume = 0x1127d8;
 
 /* Shared addresses in the 3.6.0.5 RAM layout. */
 boot_info = 0x69c0;
@@ -21,6 +23,5 @@ file_seek = 0x1e2b5e4;
 file_write = 0x1e2b630;
 nor_read = 0x7e6;
 nor_program = 0x938;
-nor_invalidate = 0x9bc;
 nor_erase = 0xa06;
 nor_read_id = 0xb04;
