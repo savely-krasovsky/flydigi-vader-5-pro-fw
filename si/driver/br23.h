@@ -46,6 +46,16 @@ _Static_assert(sizeof(TickTimer) == 12 && offsetof(TickTimer, period) == 8, "tic
 #define INPUT_MAP     (*(volatile uint32_t *)0x1e5120)
 #define POWER_CONTROL (*(volatile uint32_t *)0x1e0000)
 
+#define USB_CONTROL1    (*(volatile uint32_t *)0x1e1804)
+#define USB_IO1         (*(volatile uint32_t *)0x1e5104)
+#define WIRELESS_ANALOG ((volatile uint32_t *)0x1e1900)
+#define DAC_CONTROL7    (*(volatile uint32_t *)0x1e19dc)
+#define AUDIO_ADC       ((volatile uint32_t *)0x1e19e0)
+#define ADC_CONTROL     (*(volatile uint32_t *)0x1e3100)
+#define RC_CONTROL      (*(volatile uint32_t *)0x1e3600)
+#define TOUCH_CONTROL   ((volatile uint32_t *)0x1e3c00)
+#define LCD_CONTROL     (*(volatile uint32_t *)0x1e5300)
+
 typedef struct {
     volatile uint32_t control, data;
 } P33Bus;
