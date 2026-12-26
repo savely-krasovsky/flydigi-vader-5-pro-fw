@@ -35,7 +35,7 @@ ELF := $(OUT)/component.elf
 .PHONY: all
 all: $(ELF)
 
-$(ELF): $(OBJECTS) reconstruction/component.ld reconstruction/imports.ld reconstruction/ram.ld
+$(ELF): $(OBJECTS) reconstruction/component.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld
 	$(BIN)ld --dont-complain-call-overflow -T reconstruction/component.ld \
 	    -Map $(OUT)/component.map -o $@ $(OBJECTS)
 
@@ -77,7 +77,7 @@ layout: $(OUT)/layout.elf
 $(OUT)/layout.ld: $(OBJECTS) tools/layout.py reconstruction/layout.map
 	$(PYTHON) tools/layout.py plan $@ $(OBJECTS)
 
-$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/ram.ld $(OBJECTS)
+$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld $(OBJECTS)
 	$(BIN)ld --dont-complain-call-overflow -T $< -Map $(OUT)/layout.map -o $@ $(OBJECTS)
 
 match: $(OUT)/layout.elf
