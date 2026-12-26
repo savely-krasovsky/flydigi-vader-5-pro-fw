@@ -5,17 +5,15 @@
 
 enum { FIRST_EDGE = 88, HALF_SLOT = 312, BIT_MASK = 1023, PAGE_WINDOW = 46 };
 
-unsigned discovery_sync_bit(RadioFrame *frame)
+uint16_t discovery_sync_bit(RadioFrame *frame)
 {
-    unsigned bit = frame->rx_bit & BIT_MASK;
-    unsigned phase;
+    uint16_t bit = frame->rx_bit & BIT_MASK;
     if (bit < FIRST_EDGE)
-        phase = bit + HALF_SLOT - FIRST_EDGE;
-    else if (bit < FIRST_EDGE + HALF_SLOT)
-        phase = bit - FIRST_EDGE;
+        frame->bit_offset = (bit + HALF_SLOT - FIRST_EDGE) & BIT_MASK;
+    else if (bit >= FIRST_EDGE + HALF_SLOT)
+        frame->bit_offset = (bit - FIRST_EDGE - HALF_SLOT) & BIT_MASK;
     else
-        phase = bit - FIRST_EDGE - HALF_SLOT;
-    frame->bit_offset = phase & BIT_MASK;
+        frame->bit_offset = (bit - FIRST_EDGE) & BIT_MASK;
     return bit;
 }
 

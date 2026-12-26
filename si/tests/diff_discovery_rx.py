@@ -46,18 +46,25 @@ def compare_scan(elf, app):
     pair.call("radio_start_page_scan", 0x1E235FC)
     scan, = pair.factory.read(PAGE_SCAN, "I")
     frame, = pair.factory.read(scan+120, "I")
-    for bank, previous, bit in product((0, 1), (0, 87, 88, 399, 400), (0, 87, 100, 101, 102, 624)):
+    for toggle, previous, bit in product((0, 1, 254, 255), (0, 87, 88, 399, 400),
+                                         (0, 87, 100, 101, 102, 624)):
+        bank = toggle & 1
         for cpu in pair.both:
             cpu.write(scan+52, "H", previous)
             cpu.write(scan+112, "I", 42)
-            cpu.write(frame+14, "BB", 1, bank)
+            cpu.write(frame+14, "BB", 1, toggle)
+            cpu.write(frame+40, "HH", 0x4001, 0x0020)
             cpu.write(frame+58, "H", 0xfc00 | bit)
             cpu.regs[CLOCK] = 119
         pair.call("discovery_accept_page", 0x1E23E54)
         delta = bit - 101
+        require(pair.factory.read(frame+14, "BB") == (0, toggle), "Reset only the RX toggle")
+        require(pair.factory.read(frame+40, "HH") == (0x4081, 0x00a0), "Arm both RX banks")
+        require(pair.factory.read(frame+56, "H") == (delta % 625,), "Sub-slot phase")
         require(pair.factory.read(scan+58, "h") == (delta,), "Page response phase")
         require(pair.factory.read(scan+112, "I") == (42 + (delta < 0 and previous >= 88),),
                 "Page clock borrow")
         require(pair.factory.read(frame+32+bank*2, "H") == (0x4010,), "Page response bank")
+        require(pair.factory.read(frame+36+bank*2, "H") == (2,), "FHS response header")
         require(pair.factory.regs[ALARM] == 169, "Page response timeout")
     return pair.results()
