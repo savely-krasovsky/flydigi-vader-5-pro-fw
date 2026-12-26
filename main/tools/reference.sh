@@ -8,6 +8,11 @@
 # when the ELF is missing. A relative path counts from the root of the checkout.
 set -eu
 output=$1
+if [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]; then
+    echo "The factory image builds on Linux x86-64 only. Run make diff there once, WSL" >&2
+    echo "included: it keeps the ELF in work/, where this checkout finds it." >&2
+    exit 1
+fi
 cd "$(dirname "$0")/../.."
 . tools/toolchain.env
 tag=main-reconstruction-v1

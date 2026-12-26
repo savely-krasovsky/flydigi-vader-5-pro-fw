@@ -51,7 +51,7 @@ for part in gcc12/bin/arm-none-eabi-gcc EasyFlash/easyflash STM32F10x/Libraries;
     elif [ -e "../$part" ]; then
         ok "${part%%/*} next to the checkout"
     else
-        optional "${part%%/*} in $F5_TOOLS" "Run tools/setup.sh. It needs Linux x86-64; on Windows use WSL."
+        optional "${part%%/*} in $F5_TOOLS" "$setup"
     fi
 done
 

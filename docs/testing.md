@@ -13,8 +13,7 @@ factory files. `make venv` installs the packages, and `make help` lists the targ
 | `make lint` | clang-tidy; for `main/` also the [layers](../main/README.md#layers) and GCC's analyzer |
 | `make format-check` | Formatting |
 
-`TARGET` narrows `build`, `verify`, `check` and `lint` to one image. On Windows
-they leave Main out, which builds on Linux only.
+`TARGET` narrows `build`, `verify`, `check` and `lint` to one image.
 
 GitHub Actions runs all of these for every pull request.
 
@@ -42,7 +41,8 @@ images against each other and waits for both: `make check` runs it last.
 - **Native tests**, `main/tests/native/test_*.c`, build code that touches no hardware
   for the host, with the address and undefined-behaviour sanitizers. The
   [Makefile](../main/Makefile) names the sources each one links. The two of the USB
-  loader need Linux on x86-64.
+  loader need Linux on x86-64, and on Windows four more are left out, which count on
+  how the linker for Linux puts a stand-in in place of a function.
 
 A native test marked `expected_failure` stands for a known defect and has to fail.
 There are two, both in the USB loader: a data packet shorter than announced counts as

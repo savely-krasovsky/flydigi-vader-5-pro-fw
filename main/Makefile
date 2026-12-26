@@ -135,8 +135,13 @@ diff: $(BIN)
 ifneq ($(ACCEPT),)
 .NOTPARALLEL:
 endif
+# The suites import what tests/ and tests/diff hold, beside whatever the
+# machine has on PYTHONPATH already. Windows separates the entries otherwise,
+# and the shell of Git for Windows rewrites a list that has a relative one.
+PATH_SEPARATOR := $(if $(filter Windows_NT,$(OS)),;,:)
+DIFF_PATH := $(abspath tests)$(PATH_SEPARATOR)$(abspath tests/diff)$(addprefix $(PATH_SEPARATOR),$(PYTHONPATH))
 $(DIFF_TARGETS): diff-%:
-	@PYTHONPATH=tests:tests/diff DIFF_ACCEPT="$(ACCEPT)" \
+	@PYTHONPATH="$(DIFF_PATH)" DIFF_ACCEPT="$(ACCEPT)" \
 		DIFF_PART=$(if $(filter .all,$(suffix $*)),1/1,$(patsubst .%,%,$(suffix $*))/$(DIFF_PARTS)) \
 		$(PYTHON) -B tests/diff/test_diff_$(basename $*).py "$(ELF)" "$(REF_ELF)"
 
@@ -159,6 +164,16 @@ HOSTFLAGS ?= -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Werror -fno-
              -fsanitize=address,undefined -fno-sanitize-recover=all
 NATIVE := $(OUT)/native
 NATIVE_TESTS := $(patsubst tests/native/test_%.c,$(NATIVE)/test_%,$(wildcard tests/native/test_*.c))
+# Six tests run on Linux only. The two of usb/ map memory at the chip's
+# addresses and fork to watch a failure, neither of which Windows has. The
+# four that put a stand-in in place of a function with --wrap count on a call
+# from the function's own file staying with it, where the linker for Windows
+# gives that call to the stand-in as well.
+ifeq ($(OS),Windows_NT)
+NATIVE_SKIPPED := $(addprefix $(NATIVE)/test_,usb_image usb_requests mapping_frame mapping_load \
+                    axis_curves engine_stages)
+NATIVE_TESTS := $(filter-out $(NATIVE_SKIPPED),$(NATIVE_TESTS))
+endif
 INPUT_ALONE := $(wildcard input/*.c) tests/native/trace.c tests/native/board.c
 $(NATIVE)/test_shortcuts: input/shortcuts.c input/remap.c
 $(NATIVE)/test_calibration: $(INPUT_ALONE)
@@ -220,6 +235,7 @@ $(NATIVE)/test_%: tests/native/test_%.c FORCE
 .PHONY: native
 native: $(NATIVE_TESTS)
 	@set -e; for test in $(NATIVE_TESTS); do $$test; done
+	@$(if $(NATIVE_SKIPPED),echo "Skipped on Windows: $(notdir $(NATIVE_SKIPPED))")
 
 # GCC's static analyzer, then clang-tidy with the project's checks. clang
 # reads the same sources as Thumb code and takes the C library headers from
@@ -244,6 +260,6 @@ lint:
 	$(PYTHON) -B tools/test_compare_functions.py
 	$(PYTHON) -B tools/test_dinput_capture.py
 	@set -e; for source in $(LINTED); do \
-		$(CC) $(CFLAGS) $(WARNINGS) -Istorage -I$(EF_DIR)/inc -fanalyzer -c $$source -o /dev/null; \
+		$(CC) $(CFLAGS) $(WARNINGS) -Istorage -I$(EF_DIR)/inc -fanalyzer -c $$source -o $(OUT)/analyzed.o; \
 	done
 	$(CLANG_TIDY) --quiet --warnings-as-errors='*' $(LINTED) -- $(TIDY_FLAGS)

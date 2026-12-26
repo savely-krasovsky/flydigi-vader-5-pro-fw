@@ -40,21 +40,15 @@ ifeq ($(strip $(OUT)),)
 $(error OUT is empty)
 endif
 
-# The compiler and the libraries of the main MCU exist for Linux only, so on
-# Windows the goals leave it out unless TARGET names it.
 TELINK := controller dongle
-ifeq ($(OS),Windows_NT)
-EVERY := $(TELINK)
-else
 EVERY := main $(TELINK)
-endif
 TARGET ?=
 ifneq ($(filter-out main $(TELINK),$(TARGET)),)
 $(error Unknown TARGET. Choose main, controller or dongle)
 endif
 CHOSEN := $(or $(TARGET),$(EVERY))
-# One file of tests is one image's.
-ifneq ($(T),)
+# One file of tests is one image's. For diff, T names a suite of the main MCU.
+ifneq ($(and $(T),$(filter check,$(MAKECMDGOALS))),)
 ifneq ($(words $(CHOSEN)),1)
 $(error T names a file of tests of one image. Say which, as in "make check TARGET=dongle T=update")
 endif
@@ -158,9 +152,8 @@ ONE_TELINK := $(or $(filter $(TELINK),$(TARGET)),controller)
 inspect:
 	+$(TELINK_MAKE) TARGET=$(ONE_TELINK) inspect
 
-# All three images, wherever the machine builds: an editor reads the sources
-# of the main MCU on Windows too. TARGET=dongle shows the sources that the
-# two Telink images share as the receiver builds them.
+# All three images. TARGET=dongle shows the sources that the two Telink
+# images share as the receiver builds them.
 compile-commands:
 	+$(TELINK_MAKE) TARGET=$(ONE_TELINK) compile-commands
 	+$(MAIN_MAKE) compile-commands

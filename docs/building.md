@@ -34,9 +34,8 @@ The Makefile at the top runs the ones in [main/](../main/Makefile) and
 
 ## Windows
 
-This builds the two Telink images, and the goals leave Main out; for Main use WSL. Install
-[Git for Windows](https://git-scm.com/download/win) first, whose shell the Makefile
-uses. Then, in PowerShell:
+Install [Git for Windows](https://git-scm.com/download/win) first, whose shell the
+Makefile uses. Then, in PowerShell:
 
 ```powershell
 git clone https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw.git
@@ -47,6 +46,11 @@ cd flydigi-vader-5-pro-fw
 
 `setup.ps1` also installs LLVM-MinGW for GNU Make, the host compiler and clang-tidy;
 `-NoHostTools` skips it. Where the documentation says `make`, use `.\make.ps1`.
+
+The images work the same but are not the ones Linux builds byte for byte: the linker
+lays out its own stubs in another order. Three things need Linux, WSL included: the
+factory image that `make diff` compares with is built there, as are six of Main's
+native tests, which `make check` names when it leaves them out, and the release.
 
 ## Settings
 
@@ -69,9 +73,7 @@ needs Python 3.11 or later.
 
 `make compile-commands` writes `compile_commands.json` for the sources of all three
 images, which clangd and CLion read. It describes TC32 as Thumb code, so findings
-about code generation do not apply to the Telink sources. On Windows the entries of
-the main MCU name libraries that only `tools/setup.sh` installs, so its own headers
-resolve there and the libraries' do not.
+about code generation do not apply to the Telink sources.
 `TARGET=dongle` shows the sources in `telink/common/` as the receiver sees them.
 
 ## Releases

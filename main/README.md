@@ -9,7 +9,8 @@ byte for byte; later commits do not match it. See
 ## Build
 
 The [quick start](../README.md#build) sets up all three images. For this one
-alone, on Linux x86-64 or WSL with GNU Make, curl and a host C compiler, run
+alone, on Linux x86-64 or WSL with GNU Make, curl and a host C compiler, or on
+Windows as [Building](../docs/building.md#windows) says, run
 from the top of the repository:
 
 ```sh

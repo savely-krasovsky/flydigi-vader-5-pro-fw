@@ -57,8 +57,9 @@ make -j4
 ```
 
 The build needs no hardware and no factory files. `make help` lists the targets.
-Windows builds the two Telink images natively, see
-[Building](docs/building.md#windows).
+Windows builds all three natively as well, see
+[Building](docs/building.md#windows). The images of a release are the ones CI
+builds on Linux.
 
 ## Changes from the factory firmware
 

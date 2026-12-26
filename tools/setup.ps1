@@ -1,6 +1,7 @@
-# Install the Telink SDK, the TC32 compiler and LLVM-MinGW (GNU Make, a host C
-# compiler, clang-tidy) for Windows x86-64 at the versions in
-# tools\toolchain.env. They go to work\toolchain, or to F5_TOOLS if set.
+# Install what all three images need on Windows x86-64 at the versions in
+# tools\toolchain.env: the Telink SDK and the TC32 compiler, the Arm compiler
+# and the libraries of the main MCU's firmware, and LLVM-MinGW (GNU Make, a
+# host C compiler, clang-tidy). They go to work\toolchain, or to F5_TOOLS if set.
 # Whatever is already there is kept, so the script can be run again.
 # Git for Windows supplies the POSIX shell the Makefile needs.
 param(
@@ -70,6 +71,23 @@ try {
         if (-not $gcc) { throw 'The archive holds no tc32-elf-gcc.exe' }
         if (Test-Path -LiteralPath "$tools\tc32") { Remove-Item -Recurse -Force -LiteralPath "$tools\tc32" }
         Move-Item -LiteralPath $gcc.Directory.Parent.FullName -Destination "$tools\tc32"
+    }
+
+    # The main MCU's parts, each an archive with one directory in it.
+    foreach ($part in @(
+            @{ Name = 'gcc12'; Url = $pin.F5_GCC12_WINDOWS_URL; Hash = $pin.F5_GCC12_WINDOWS_SHA256; File = 'gcc12.zip' },
+            @{ Name = 'EasyFlash'; Url = $pin.F5_EASYFLASH_URL; Hash = $pin.F5_EASYFLASH_SHA256; File = 'EasyFlash.tar.gz' },
+            @{ Name = 'STM32F10x'; Url = $pin.F5_STM32F10X_URL; Hash = $pin.F5_STM32F10X_SHA256; File = 'STM32F10x.tar.gz' })) {
+        $folder = Join-Path $tools $part.Name
+        if (Test-Path -LiteralPath $folder) {
+            Write-Host "$($part.Name): already in $folder"
+            continue
+        }
+        Write-Host "$($part.Name): downloading"
+        $file = Join-Path $tmp $part.File
+        Get-Download $part.Url $file $part.Hash
+        Expand-Tar $file "$tmp\$($part.Name)" '--strip-components=1'
+        Move-Item -LiteralPath "$tmp\$($part.Name)" -Destination $folder
     }
 
     if ($NoHostTools) {
