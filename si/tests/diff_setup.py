@@ -58,6 +58,30 @@ def compare(elf, app):
                                               (0, 7, 8, 19, 20, 39, 40, 255, 256, 0xffff)):
             setup(0xc1, command, value, length)
         setup(0xe1, 1, 0, 64)
+
+    class InvalidSlot(Exception):
+        pass
+
+    def stop(*_):
+        raise InvalidSlot
+
+    # Slot five still accepts the primary handler and reset callback.
+    # Composite HID then tries slot six and stops inside the assertion hook.
+    for mode, interface in ((10, 6), (12, 5)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+92, "B", mode)
+            cpu.write(INDEX, "I", interface)
+            cpu.write(WORK+584, "I", 0)
+            cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), stop)
+            try:
+                cpu.call(cpu.symbols.get("hid_configure", 0x1E003D2), 0, DATA, INDEX)
+            except InvalidSlot:
+                require(cpu.read(INDEX, "I") == (6,), "Rejected HID interface")
+                reset = cpu.symbols.get("hid_reset", 0x1E00788) if interface == 5 else 0
+                require(cpu.read(WORK+584, "I") == (reset,), "Last accepted reset slot")
+            else:
+                raise AssertionError("HID registration accepted interface six")
+        pair.check("Rejected HID slot")
     return pair.results()
 
 

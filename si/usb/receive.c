@@ -69,3 +69,5 @@ void hid_receive(UsbDevice *device, unsigned endpoint)
     controller.hid_ready_mask = ready | (!bank ? HID_FIRST_READY : HID_SECOND_READY);
     controller.hid_bank = !bank;
 }
+
+#pragma code_seg()
