@@ -2,6 +2,7 @@
 #define SI_RAM_H
 
 #include "base/wire.h"
+#include "bluetooth/activity.h"
 #include "bluetooth/transport.h"
 #include "bluetooth/packet_pool.h"
 #include "driver/charger.h"
@@ -102,7 +103,7 @@ typedef struct {
     void (*on_input_wake)(void);
     void (*on_full_wake)(void);
     UsbWorkspace *usb;
-    uint8_t before_le_dma[4];
+    uint32_t radio_idle_until;
     PacketPool *le_rx, *le_tx;
     uint8_t before_disconnect[12];
     uint8_t disconnect_pending;
@@ -147,7 +148,10 @@ typedef struct {
     Color blend_end[LED_COUNT], blend_start[LED_COUNT];
     uint8_t before_identity[64];
     ModelRecord identity;
-    uint8_t before_flash[136];
+    uint8_t before_radio_idle[32];
+    uint8_t radio_idle_active;
+    RadioActivity radio_idle;
+    uint8_t before_flash[72];
     FlashState flash;
     uint8_t before_pairing[2];
     uint8_t flashplay_pair, flashplay_connect;
@@ -278,6 +282,10 @@ _Static_assert(offsetof(Controller, phase) == 1964 && offsetof(Controller, activ
                "active pattern");
 _Static_assert(offsetof(Controller, led_ready) == 2124, "LED DMA semaphore");
 _Static_assert(offsetof(Controller, identity) == 1120, "model cache");
+_Static_assert(offsetof(Controller, radio_idle_until) == 416 &&
+                   offsetof(Controller, radio_idle_active) == 1184 &&
+                   offsetof(Controller, radio_idle) == 1188,
+               "Classic idle activity");
 /* These are linker symbols until the full RAM layout has owners. */
 _Static_assert(offsetof(Controller, flash) == 1288 && offsetof(Controller, flash_lock) == 2204,
                "flash and access lock");
