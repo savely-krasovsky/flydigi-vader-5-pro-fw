@@ -33,6 +33,7 @@ import diff_timers
 import diff_usb
 import diff_vm
 import diff_wakeup
+import diff_workers
 from machine import reference
 
 
@@ -63,7 +64,8 @@ def run(elf, application, *, sdk=False):
                     diff_vm.compare_writes, diff_vm.compare_bus, diff_bluetooth.compare,
                     diff_buffer.compare, diff_buffer.compare_bulk, diff_buffer.compare_packets,
                     diff_bluetooth.compare_format,
-                    diff_baseband.compare, diff_baseband.compare_lmp, diff_hci.compare)
+                    diff_baseband.compare, diff_baseband.compare_lmp, diff_hci.compare,
+                    diff_workers.compare)
     if sdk:
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic)
     for compare in comparisons:
