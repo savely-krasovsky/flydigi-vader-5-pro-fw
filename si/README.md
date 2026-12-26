@@ -228,7 +228,7 @@ filled in from the reference. `check` runs against both links.
 The [serial flash driver](driver/sfc.c) suspends instruction fetches from
 external flash while changing the divider or releasing the port D pins.
 Both links keep these routines, P33 transactions and interrupt locks in
-internal RAM. The offline layout reserves temporary RAM at `0x10000` for
+internal RAM. The offline layout reserves temporary RAM at `0x5000` for
 unplaced helpers and the SPI0 constant pool. This is only available while
 the remaining application state is absent from the link.
 The matcher excludes that section. The [flash tests](tests/flash.py) trace
