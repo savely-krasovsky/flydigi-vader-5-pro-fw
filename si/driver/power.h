@@ -43,8 +43,8 @@ typedef struct {
     uint32_t overhead_us;
     uint8_t suspended, reset_on_wake;
     uint8_t before_flags[2];
-    uint8_t flags;
-    uint8_t before_delay[8];
+    uint8_t flags, off_mode;
+    uint8_t before_delay[7];
     uint8_t delay_scale;
     uint8_t before_source[2];
     uint8_t source, active_source;
@@ -57,6 +57,8 @@ typedef struct {
     uint8_t stabilization[3];
     void (*enter)(unsigned stage);
     void (*exit)(uint32_t usec);
+    uint8_t before_power_off[8];
+    void (*power_off)(void);
 } PowerState;
 
 _Static_assert(offsetof(PowerState, system) == 12 && offsetof(PowerState, suspended) == 44 &&
@@ -68,7 +70,8 @@ _Static_assert(offsetof(PowerState, delay_scale) == 57 && offsetof(PowerState, s
 _Static_assert(offsetof(PowerState, saved) == 68, "power backup");
 _Static_assert(offsetof(PowerState, frequency) == 328 &&
                    offsetof(PowerState, stabilization) == 348 &&
-                   offsetof(PowerState, enter) == 352 && sizeof(PowerState) == 360,
+                   offsetof(PowerState, enter) == 352 && offsetof(PowerState, power_off) == 368 &&
+                   sizeof(PowerState) == 372,
                "sleep timing");
 
 extern PowerState power;
