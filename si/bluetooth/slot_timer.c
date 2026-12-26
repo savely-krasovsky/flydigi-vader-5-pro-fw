@@ -20,7 +20,7 @@ void slot_timer_release(uint8_t index)
 {
     BT_SLOT_TIMERS->control |= 1u << (index + TIMER_ACK);
     BT_SLOT_TIMERS->control &= ~(1u << index);
-    BT_SLOT_TIMERS->deadline[index] = 0;
+    BT_SLOT_TIMERS->deadline[index].clock = 0;
     baseband.timers_used &= ~(1u << index);
 }
 
@@ -29,7 +29,7 @@ void slot_timer_schedule(uint8_t index, SlotCallback callback, void *context, ui
 {
     baseband.timers[index].context = context;
     baseband.timers[index].handler = (uintptr_t)callback;
-    BT_SLOT_TIMERS->deadline[index] = start + delay;
+    BT_SLOT_TIMERS->deadline[index].clock = start + delay;
     BT_SLOT_TIMERS->control |= 1u << (index + TIMER_ACK);
     BT_SLOT_TIMERS->control |= 1u << index;
 }
@@ -41,7 +41,7 @@ void slot_timer_set(uint8_t index, SlotCallback callback, void *context, uint32_
 
 void slot_timer_reset(uint8_t index, uint32_t delay)
 {
-    BT_SLOT_TIMERS->deadline[index] = classic_clock() + delay;
+    BT_SLOT_TIMERS->deadline[index].clock = classic_clock() + delay;
     BT_SLOT_TIMERS->control |= 1u << (index + TIMER_ACK);
     BT_SLOT_TIMERS->control |= 1u << index;
 }

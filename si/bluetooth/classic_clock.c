@@ -65,12 +65,6 @@ INTERRUPT void classic_clock_irq(void)
         if (!(BT_SLOT_TIMERS->control & mask))
             continue;
         BT_SLOT_TIMERS->control &= ~mask;
-        SlotTimer *timer = &baseband.timers[i];
-        if (timer->handler) {
-            SlotCallback callback = (SlotCallback)(timer->handler & ~(uintptr_t)RELEASE_ON_FIRE);
-            callback(timer->context);
-            if (timer->handler & RELEASE_ON_FIRE)
-                baseband.timers_used &= ~mask;
-        }
+        slot_timer_fire(i);
     }
 }

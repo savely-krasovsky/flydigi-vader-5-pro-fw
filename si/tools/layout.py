@@ -15,6 +15,11 @@ DATA = 0x1E2F288
 END = 0x1E3541C
 APPLICATION_SHA = "a567adda45609308eb4a190b43fc5af1f61669362ddbbd1b10dcc2b72cf9b62c"
 LAYOUT = Path("reconstruction/layout.map")
+# Keep mergeable string sections together. The linker folds the file
+# mode "r" into the suffix of the power client name "edr".
+STRING_POOLS = {
+    ".rodata.classic_names": "*/bluetooth/classic_sleep.o(.rodata.str1.1) */storage/file.o(.rodata.str1.1)",
+}
 RUNTIME = {
     ".runtime.text.libc": "*libc.a:*(.text)",
     ".runtime.text.compiler_rt": "*libcompiler-rt.a:*(.text)",
@@ -141,7 +146,9 @@ def plan(objects, output, sdk=False):
     # Its callers still resolve to the actual definition in this one ELF.
     lines = ["INCLUDE reconstruction/imports.ld", "ENTRY(command_receive)", "SECTIONS", "{"]
     for item in ranges(sdk):
-        if item.selector:
+        if item.section in STRING_POOLS:
+            lines.append(f"  {item.section} {item.start:#x} : {{ {STRING_POOLS[item.section]} }}")
+        elif item.selector:
             lines.append(f"  {item.section} {item.start:#x} : {{ {item.selector} }}")
         elif sdk and item.section == ".text.cpu_assert_debug":
             # The common assertion handler participates in SDK LTO.
