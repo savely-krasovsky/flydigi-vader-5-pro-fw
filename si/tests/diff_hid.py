@@ -16,6 +16,7 @@ class Hid(Endpoint):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.auto_ack = True
+        self.replace_request = False
         self.records = {122: bytes(192), 125: bytes(16)}
         self.hook(self.symbols.get("records_read", 0x1E29A7E), self.read_record)
         self.hook(self.symbols.get("records_write", 0x1E29B48), self.write_record)
@@ -30,13 +31,14 @@ class Hid(Endpoint):
     def read_record(self, key, dst, size, _):
         self.events.append(("read", key, size))
         self.store(dst, self.records[key])
+        if self.replace_request:
+            self.store(CONTROLLER + 1436, b"\x00" * 5)
         return size
 
     def write_record(self, key, src, size, _):
         require(key == 125 and size == 16, "Color record")
         record = self.load(src, size)
-        # The last two bytes are unused stack residue.
-        self.events.append(("write", key, record[:14]))
+        self.events.append(("write", key, record))
         self.records[key] = record
         return size
 
@@ -111,12 +113,29 @@ def compare(elf, app):
             cpu.write(CONTROLLER+328, "I", enabled << 15)
         colors = rng.randbytes(13)
         receive(b"\x55\xaa\xa0\x60\x50" + colors)
+        # The caller saves five words above the 16-byte color record.
+        # Bytes 14 and 15 of that record keep their previous stack values.
+        stack = rng.randbytes(64)
+        for cpu in pair.both:
+            cpu.store(cpu.call_stack - len(stack), stack)
         process()
+        if enabled:
+            expected = b"\x35" + colors + stack[-22:-20]
+            require(a.records[125] == b.records[125] == expected, "Color record stack tail")
         receive(b"\x55\xaa\xa1\x60\x50")
+        for cpu in pair.both:
+            cpu.replace_request = True
         packets = process()
+        for cpu in pair.both:
+            cpu.replace_request = False
         require(bool(packets) == enabled, "Vendor session gate")
         if enabled:
             require(packets[0][:18] == b"\x55\xaa\xa0\x60\x50" + colors, "Color readback")
+    for command in (0xa0, 0xa1, 0xa2):
+        for address in (b"\x60\x51", b"\x61\x50", b"\x50\x60"):
+            receive(b"\x55\xaa" + bytes([command]) + address + rng.randbytes(13))
+            require(not process(), "Unknown vendor color request")
+            require(not a.events and not b.events, "Unexpected color record access")
     return pair.results()
 
 

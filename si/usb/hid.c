@@ -1,5 +1,6 @@
 #include "usb/hid.h"
 #include "feedback/rumble.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "switch/color_record.h"
 #include "switch/subcommand.h"
@@ -23,18 +24,13 @@ uint8_t hid_rx[USB_DMA_STRIDE];
 
 static const uint8_t address_reply[USB_PACKET_SIZE] = {
     0x81, HANDSHAKE_ADDRESS, 0, 3, 0x92, 0x5b, 0, 0xff, 0xff, 0xff};
-static const uint8_t confirm_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_CONFIRM};
-static const uint8_t baud_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_BAUD};
+const uint8_t confirm_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_CONFIRM};
+const uint8_t baud_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_BAUD};
 
 void hid_expect_report(UsbDevice *device)
 {
     if (controller.usb)
         device->receive = hid_set_report;
-}
-
-static void send_reply(void)
-{
-    usb_send_report(controller.report_work.bytes, USB_PACKET_SIZE);
 }
 
 void hid_send_address(void)
@@ -43,34 +39,34 @@ void hid_send_address(void)
     controller.motors[MOTOR_RIGHT] = 0;
     controller.usb_phase = 2;
     uint8_t *reply = controller.report_work.bytes;
-    memcpy(reply, address_reply, sizeof address_reply);
-    memcpy(reply + 4, controller.local_address, sizeof controller.local_address);
+    for (unsigned i = 0; i < sizeof address_reply; i++)
+        reply[i] = address_reply[i];
+    for (unsigned i = 0; i < sizeof controller.local_address; i++)
+        reply[4 + i] = controller.local_address[i];
     controller.switch_mode = SWITCH_STANDARD;
-    send_reply();
+    usb_send_report(reply, USB_PACKET_SIZE);
 }
 
-static void baud_rate(void)
+static void handshake(const uint8_t *report)
 {
-    memcpy(controller.report_work.bytes, baud_reply, sizeof baud_reply);
-    send_reply();
-    controller.flags |= RESUME_CLASSIC;
-}
-
-static void handshake(uint8_t request)
-{
+    uint8_t *reply = controller.report_work.bytes;
     controller.flags &= ~RESUME_CLASSIC;
-    switch (request) {
+    switch (report[1]) {
         case HANDSHAKE_ADDRESS:
             hid_send_address();
             break;
         case HANDSHAKE_CONFIRM:
-            memcpy(controller.report_work.bytes, confirm_reply, sizeof confirm_reply);
+            for (unsigned i = 0; i < sizeof confirm_reply; ++i)
+                reply[i] = catalog.confirm_reply[i];
             controller.usb_phase = 3;
             controller.switch_usb = 1;
-            send_reply();
+            usb_send_report(reply, USB_PACKET_SIZE);
             break;
         case HANDSHAKE_BAUD:
-            baud_rate();
+            for (unsigned i = 0; i < sizeof baud_reply; ++i)
+                reply[i] = catalog.baud_reply[i];
+            usb_send_report(reply, USB_PACKET_SIZE);
+            controller.flags |= RESUME_CLASSIC;
             if (controller.report_flags & TIMEOUT_REQUEST) {
                 controller.report_flags &= ~TIMEOUT_REQUEST;
                 controller.report_flags |= SWITCH_DETACH;
@@ -82,22 +78,34 @@ static void handshake(uint8_t request)
     }
 }
 
-static bool colors(const uint8_t *request)
+/* The vendor command targets the Switch SPI color block at 0x6050. */
+static bool color_request(const uint8_t *request)
 {
-    if (!(controller.flags & VENDOR_SESSION) || request[0] != 0x55 || request[1] != 0xaa ||
-        request[3] != 0x60 || request[4] != 0x50)
+    const volatile uint32_t *flags = &controller.flags;
+    if (!(*flags & VENDOR_SESSION) || request[0] != 0x55 || request[1] != 0xaa)
         return false;
     if (request[2] == SET_COLORS) {
-        memcpy(&controller.colors, request + 5, sizeof controller.colors);
+        if (request[3] != 0x60 || request[4] != 0x50)
+            return false;
+        uint8_t *colors = (uint8_t *)&controller.colors;
+        for (unsigned i = 0; i < sizeof controller.colors; ++i)
+            colors[i] = request[5 + i];
         switch_save_colors(&controller.colors);
         switch_load_calibration();
     } else if (request[2] == GET_COLORS) {
-        uint8_t *reply = controller.report_work.bytes;
+        if (request[3] != 0x60 || request[4] != 0x50)
+            return false;
+        volatile uint8_t *reply = controller.report_work.bytes;
         switch_load_colors();
-        memcpy(reply, request, 5);
+        reply[0] = 0x55;
+        reply[1] = 0xaa;
         reply[2] = SET_COLORS;
-        memcpy(reply + 5, &controller.colors, sizeof controller.colors);
-        send_reply();
+        reply[3] = 0x60;
+        reply[4] = 0x50;
+        const uint8_t *colors = (const uint8_t *)&controller.colors;
+        for (unsigned i = 0; i < sizeof controller.colors; ++i)
+            reply[5 + i] = colors[i];
+        usb_send_report(controller.report_work.bytes, USB_PACKET_SIZE);
         return true;
     }
     return false;
@@ -105,7 +113,7 @@ static bool colors(const uint8_t *request)
 
 static void switch_output(const uint8_t *report)
 {
-    if (colors(report))
+    if (color_request(report))
         return;
     switch (report[0]) {
         case SWITCH_COMMAND:
@@ -116,21 +124,28 @@ static void switch_output(const uint8_t *report)
             switch_subcommand(report);
             if (controller.reply_pending) {
                 controller.reply_pending = 0;
-                send_reply();
+                usb_send_report(controller.report_work.bytes, USB_PACKET_SIZE);
             }
             break;
         case SWITCH_HANDSHAKE:
-            handshake(report[1]);
+            handshake(report);
             break;
         case SWITCH_VIBRATION:
-            memcpy(&controller.switch_rumble, report, sizeof controller.switch_rumble);
+            for (unsigned i = 0; i < sizeof controller.switch_rumble; ++i)
+                ((uint8_t *)&controller.switch_rumble)[i] = report[i];
             switch_rumble_apply();
             return;
     }
+    /* A sleep request gets the baud acknowledgement after a tick, even
+     * if the command itself already sent an IN report. */
     if (controller.suspend_reply) {
+        uint8_t *reply = controller.report_work.bytes;
         task_delay(1);
         controller.suspend_reply = 0;
-        baud_rate();
+        for (unsigned i = 0; i < sizeof baud_reply; ++i)
+            reply[i] = catalog.baud_reply[i];
+        usb_send_report(reply, USB_PACKET_SIZE);
+        controller.flags |= RESUME_CLASSIC;
         controller.report_flags |= SWITCH_SUSPEND;
     }
 }
