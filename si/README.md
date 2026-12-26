@@ -162,6 +162,12 @@ The [SSP](sdk/ssp.c) and [Classic](sdk/classic.c) adapters expose the library
 interfaces. The Classic role handlers call the latter during legacy
 pairing and authentication. Secure Simple Pairing still needs its role
 handlers, including the encapsulated public key exchange.
+The [key agreement adapter](sdk/curve.c) calls the SDK's P-192 implementation.
+The linker retains the controller's parameter section from `lmp.o` separately
+so that unrelated stereo audio policy is left out. Its 24 bytes match. The
+toolbox code is larger and remains unplaced. A loopback test compares both
+outputs and all 24 reads from the random number register in each emulator.
+
 The link pulls `authentication.o` and `vsprintf.o` from `btctrler.a`. The reconstructed C
 code supplies the assertion handler, byte order conversion and allocation
 from the receive pool. See `si/out/sdk/layout.map` for library membership.
@@ -169,7 +175,7 @@ from the receive pool. See `si/out/sdk/layout.map` for library membership.
 [The SDK layout](reconstruction/sdk.map) places entire compiler sections.
 The adapters remain in unplaced code. As in the native modules, each match
 requires a complete named function or section at its original address.
-The SDK subtotal of 4,372 code bytes and 1,641 data bytes comes from vendor
+The SDK subtotal of 4,372 code bytes and 1,665 data bytes comes from vendor
 IR. The same toolbox appears in thirteen releases. This match alone cannot
 identify the SDK version. Two arithmetic helpers differ in size and shift
 later functions in their section. No space is inserted to compensate.

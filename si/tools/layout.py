@@ -166,8 +166,8 @@ def plan(objects, output, sdk=False):
     # application is linked, a collision must fail at link time.
     lines.extend(["  . = 0x5000;", "  INCLUDE reconstruction/ramcode.ld",
                   '  ASSERT(. <= 0x6000, "Unplaced RAM helpers overlap stack reservation")',
-                  "  .unplaced 0x1e40000 : AT(0x1e40000) { *(.text .text.*) }",
-                  "  .constants : { *(.rodata .rodata.*) }",
+                  "  .unplaced 0x1e40000 : AT(0x1e40000) { *(.text .text.* .uECC_code) }",
+                  "  .constants : { *(.rodata .rodata.* .uECC_const) }",
                   "  . = 0x18000;", "  .variables : { *(.data .data.*) }",
                   "  .zero (NOLOAD) : { *(.bss .bss.* COMMON) }", "}"])
     output.write_text("\n".join(lines) + "\n")
