@@ -1,6 +1,7 @@
 """Run dinput_capture.py over made-up reports and captures."""
 import importlib.util
 import struct
+import sys
 import tempfile
 from pathlib import Path
 
@@ -107,12 +108,26 @@ def check_summary():
         assert dinput_capture.read_csv(path) == capture
 
 
+def check_vibration():
+    # vibrate.py imports the frame from dinput_capture.py, which stands beside it.
+    sys.path.insert(0, str(HERE))
+    import vibrate
+
+    command = vibrate.command((1, 2, 3, 255))
+    # No report ID, the sync bytes, the command, four bytes and two for the
+    # length, the levels, and the sum of all but the sync bytes.
+    assert command == b"\0\x5a\xa5\x12\x06\x01\x02\x03\xff" + bytes(23) + bytes([(0x12 + 6 + 6 + 255) & 255])
+    assert len(command) == 33
+
+
 def main():
     check_parse()
     check_intervals()
     check_motion()
     check_summary()
-    print("DInput capture: frames, intervals, spikes, held samples, turns and kept captures passed")
+    check_vibration()
+    print("DInput capture: frames, intervals, spikes, held samples, turns, kept captures and the "
+          "vibration command passed")
 
 
 if __name__ == "__main__":

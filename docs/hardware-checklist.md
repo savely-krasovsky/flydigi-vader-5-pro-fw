@@ -128,6 +128,8 @@ over the cable or the receiver, and P1 over Bluetooth as well.
 | V3 | A game with constant rumble for ten minutes | Input lags, or the controller restarts |
 | V4 | Trigger vibration in the profile: off, and each kind the software offers, on both triggers | The wrong side or nothing plays, it goes on with the trigger released, or the trigger's value is stuck |
 | V5 | Change the grip level in the software, wait 40 s, restart | The rumble is not weaker or stronger, or the level is not kept |
+| V6 | With trigger vibration in the profile set to follow the rumble, drive each trigger motor alone with `python main/tools/vibrate.py 0 0 255 0` and `0 0 0 255`, then at level 1, released and pressed, over the cable and over the receiver | The other trigger or a grip runs, nothing runs, level 1 does not start the motor, or it goes on after the script ends |
+| V7 | The same with trigger vibration off in the profile, and with a program on the trigger | A trigger motor runs when it is off, or the program stops playing |
 
 ## Lights, display and dock
 
