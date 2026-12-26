@@ -2,7 +2,7 @@
 
 from flash import CACHE, SFC
 from machine import require
-from nor import Nor
+from nor import BASE, LIMIT, MAPPED, Nor
 
 TAGS = 0xFC000
 CLOCK = 0x2938
@@ -65,7 +65,8 @@ class SpiFlash(FlashPort):
                           SPI + 12: 0, SPI + 16: 0})
         self.transaction = None
         self.polls = 0
-        self.responses = iter(())
+        self.responses = None
+        self.write_enabled = False
         self.cycles = []
 
     def exchange(self, byte):
@@ -75,10 +76,40 @@ class SpiFlash(FlashPort):
         receive = bool(control & READ)
         if receive:
             require(byte == 255, "Missing read strobe")
-            byte = next(self.responses)
+            if self.responses is None:
+                require(self.transaction == [(1, False, 5)], "Unspecified input on SPI0")
+                byte = 0
+            else:
+                byte = next(self.responses)
         self.transaction.append((lanes, receive, byte))
         self.polls = 2
         return byte
+
+    def apply(self):
+        """Apply program and erase commands when the chip is deselected."""
+        if any(read or lanes != 1 for lanes, read, _ in self.transaction):
+            return
+        opcode, *data = (b for _, _, b in self.transaction)
+        if opcode == 6:
+            self.write_enabled = True
+            return
+        sizes = {0x20: 4096, 0x81: 256, 0xD8: 65536}
+        if opcode not in sizes and opcode != 2:
+            return
+        require(self.write_enabled, "NOR write missing WREN")
+        self.write_enabled = False
+        offset = int.from_bytes(data[:3], "big")
+        require(BASE <= offset < LIMIT, "Unexpected flash offset")
+        address = MAPPED + offset - BASE
+        if opcode == 2:
+            payload = data[3:]
+            require((offset & 255) + len(payload) <= 256, "SPI0 crossed a page")
+            old = self.load(address, len(payload))
+            self.store(address, bytes(a & b for a, b in zip(old, payload)))
+        else:
+            size = sizes[opcode]
+            require(len(data) == 3 and not offset % size, "Unaligned erase")
+            self.store(address, b"\xff"*size)
 
     def mmio(self, address, width, write, value):
         if address not in (PINS, PINS + 8, SPI, SPI + 8, SPI + 12, SPI + 16):
@@ -90,6 +121,7 @@ class SpiFlash(FlashPort):
                 require(not self.regs[PINS + 8] & SELECT, "Select still an input")
                 if value & SELECT:
                     require(self.transaction is not None, "Unbalanced CS")
+                    self.apply()
                     self.events.append(("SPI0", self.transaction))
                     self.transaction = None
                 else:
@@ -100,6 +132,9 @@ class SpiFlash(FlashPort):
                 value &= ~(DONE | ACK)
             elif address == SPI + 8:
                 value = self.exchange(value)
+            elif address == SPI + 16:
+                for byte in self.load(self.regs[SPI + 12], value):
+                    self.exchange(byte)
             self.regs[address] = value
         elif address == SPI and self.polls:
             self.polls -= 1
