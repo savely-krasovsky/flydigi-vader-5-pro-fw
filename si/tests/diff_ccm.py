@@ -71,3 +71,54 @@ def compare(elf, app):
                     require((a.regs[36], a.regs[40]) == addresses, "DMA direction")
                     require(a.regs[44] == length and a.regs[48] == 4, "DMA lengths")
     return pair.results()
+
+
+class BlockPort(Accelerator):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.samples = []
+
+    def mmio(self, address, width, write, value):
+        if address == 0x1E3B00:
+            require(width == 4 and not write, "Random sample")
+            value = self.samples.pop()
+            self.io.append((address, write, value))
+            return value
+        if address == PORT and write and value == 1:
+            self.dma_wait = self.delay
+        if address == PORT and not write and self.regs[0] == 1 and self.dma_wait:
+            self.dma_wait -= 1
+            self.io.append((0, False, 5))
+            return 5
+        return super().mmio(address, width, write, value)
+
+
+def compare_block(elf, app):
+    pair = KernelPair(elf, app, ((DATA, 128),), BlockPort)
+    rng = random.Random(0x1E0E91C)
+    for count in (0, 1, 8, 16, 31, 128):
+        samples = [rng.getrandbits(32) for _ in range(count)]
+        for cpu in pair.both:
+            cpu.samples = samples.copy()
+        pair.call("random_bytes", 0x1E0EAB2, DATA, count)
+        require(pair.factory.io == pair.rebuilt.io and not pair.factory.samples, "RNG reads")
+        require(pair.factory.load(DATA, count) == bytes(v & 255 for v in reversed(samples)),
+                "RNG byte selection")
+    for delay in (0, 1, 7):
+        for offset in range(4):
+            data = rng.randbytes(128)
+            result = rng.randbytes(16)
+            for cpu in pair.both:
+                cpu.store(DATA, data)
+                cpu.io.clear()
+                cpu.delay = delay
+                for i in range(4):
+                    cpu.regs[12+4*i] = int.from_bytes(result[i*4:i*4+4], "little")
+            pair.call("aes_encrypt_block", 0x1E0E91C, DATA+offset, DATA+offset+16, DATA+offset+32)
+            require(pair.factory.io == pair.rebuilt.io, "Block register order")
+            require(pair.factory.load(DATA+offset+32, 16) == result, "Block result")
+            for port, begin in ((8, offset), (4, offset+16)):
+                written = [v for reg, write, v in pair.factory.io if write and reg == port]
+                expected = [int.from_bytes(data[i:i+4], "big") for i in range(begin+12, begin-1, -4)]
+                require(written == expected, "Block input order")
+    return pair.results()
