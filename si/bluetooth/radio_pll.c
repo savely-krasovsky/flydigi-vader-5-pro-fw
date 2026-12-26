@@ -27,23 +27,23 @@ void radio_pll_start(void)
 {
     BT_PLL_BASE = (uintptr_t)radio_config.pll;
     for (unsigned i = 0; i < RADIO_CHANNELS; ++i) {
-        RadioPll *entry = &radio_config.pll[i];
         unsigned bank = radio_pll_bank(i + FIRST_BANK);
         int32_t fraction = pll_fraction[i];
         unsigned divider = pll_integer[i];
-        if (fraction >= 0x400000 && fraction < 0xc00000) {
-            entry->control = PLL_ENABLE | HALF_STEP | (bank << 2);
-            if (fraction >= 0x800000)
-                fraction -= 0x800000;
-            else {
-                fraction += 0x800000;
-                --divider;
-            }
+        if (fraction < 0x400000 || fraction >= 0xc00000) {
+            radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] = PLL_ENABLE | (bank << 2);
         } else {
-            entry->control = PLL_ENABLE | (bank << 2);
+            radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] =
+                PLL_ENABLE | HALF_STEP | (bank << 2);
+            if (fraction < 0x800000) {
+                --divider;
+                fraction += 0x800000;
+            } else {
+                fraction -= 0x800000;
+            }
         }
-        entry->divider = divider << 20 | fraction >> 4;
-        entry->settle = SETTLE;
+        radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_DIVIDER] = divider << 20 | fraction >> 4;
+        radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_SETTLE] = SETTLE;
     }
 }
 
@@ -55,11 +55,12 @@ void radio_pll_carrier(void)
     BT_MODEM->tx_dc |= 0x380 << 10;
     BT_MODEM->modulation = 0;
     for (unsigned i = 0; i < RADIO_CHANNELS; ++i) {
-        RadioPll *entry = &radio_config.pll[i];
-        entry->control = radio_pll_bank(i + FIRST_BANK) << 2;
+        radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] = radio_pll_bank(i + FIRST_BANK)
+                                                                    << 2;
         int32_t fraction = pll_fraction[i] - PLL_FRACTION(0);
-        entry->divider = pll_integer[i] << 20 | fraction >> 4;
-        entry->settle = SETTLE;
+        radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_DIVIDER] =
+            pll_integer[i] << 20 | fraction >> 4;
+        radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_SETTLE] = SETTLE;
     }
 }
 

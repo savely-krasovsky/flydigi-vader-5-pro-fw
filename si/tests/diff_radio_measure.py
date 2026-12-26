@@ -10,6 +10,7 @@ from machine import require
 CAPTURE, DESTINATION = 0x1CFCB4, 0x1CFCB8
 CALIBRATION = 0x1CFDC0
 TX, RX = CALIBRATION+12, CALIBRATION+24
+RX_AMPLITUDE_READS = (180-64) * (10+1)
 
 
 def signed(value, bits):
@@ -23,6 +24,7 @@ class MeasurementHardware:
     tx_i, tx_q = -61, 62
     tx_amplitude, tx_phase = 32, -1
     rx_amplitude, rx_phase = 85, 1
+    wrapped_phase = False
     levels = ((45, 28, 17, 5, 0), (1,))
 
     def __init__(self, **options):
@@ -56,7 +58,12 @@ class MeasurementHardware:
             i = (setting & 255) - self.rx_amplitude
             q = signed(setting >> 8, 8) - self.rx_phase
             i = i*8 + n % 5 - 2
-            q = q*4 + (n % 3 - 1 if n >= 1276 else 0)
+            q = q*4 + (n % 3 - 1 if n >= RX_AMPLITUDE_READS else 0)
+            if self.wrapped_phase and n >= RX_AMPLITUDE_READS:
+                # The energy of ten samples sums to 2**32 - 10. Signed division
+                # yields -1, which ties the initial unsigned minimum on every step.
+                samples = (-32768, -32768, -32768, 32767, 255, 22, 4, 0, 0, 0)
+                i, q = samples[(n - RX_AMPLITUDE_READS) % len(samples)], 0
         elif self.regs[CALIBRATION+8] & 63 == 0x20:
             setting = self.regs[MODEM+8]
             i = signed(setting, 10) - self.tx_i
@@ -110,7 +117,7 @@ class MeasuringPort(MeasurementHardware, RadioPort):
 
 def compare(elf, app):
     counts, visited = Counter(), set()
-    sweeps = ((30, -30), (32, -1), (33, 1), (63, 10), (64, 15), (89, 29), (55, 0))
+    sweeps = ((30, -30), (32, -1), (33, 1), (63, 10), (64, 15), (89, 29), (55, 0), (72, 3))
     for index, (gain, phase) in enumerate(sweeps):
         stuck = index == 6
         i = index % 6
@@ -121,6 +128,7 @@ def compare(elf, app):
             cpu.records[110] = bytes(6)
             cpu.records[93] = b"\xff"*20
             cpu.missing = i & 1
+            cpu.wrapped_phase = index == 7
             cpu.tx_i, cpu.tx_q = -100+39*i, 99-37*i
             cpu.tx_amplitude, cpu.tx_phase = gain, phase
             cpu.rx_amplitude, cpu.rx_phase = 65+20*i, min(29, -phase)
@@ -137,7 +145,9 @@ def compare(elf, app):
         require(crc == crc_hqx(data[2:], 0), "Trim CRC")
         require((tx_i, tx_q, ps3) == (factory.tx_i, factory.tx_q, phase), "Transmit corrections")
         require((pu1, pu2) == (60 if gain <= 32 else 120, 120), "Transmit ratio")
-        require((rx_pu, rx_ps) == (factory.rx_amplitude, factory.rx_phase), f"Receive corrections {i} {rx_pu} {rx_ps}")
+        expected_phase = factory.rx_amplitude if factory.wrapped_phase else factory.rx_phase
+        require((rx_pu, rx_ps) == (factory.rx_amplitude, expected_phase),
+                f"Receive corrections {i} {rx_pu} {rx_ps}")
         require(factory.readings[TX, 0] == 920 and factory.readings[RX, 0] == 1876,
                 "Calibration sweeps")
         counts += pair.counts
