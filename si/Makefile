@@ -31,7 +31,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
                    driver/buttons.o link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
-                   system/timer.o system/user_timer.o system/task_timer.o \
+                   system/timer_list.o system/timer.o system/user_timer.o \
+                   system/task_timer.o \
                    system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
                    storage/user_config.o system/list.o system/queue.o \
                    system/scheduler.o system/idle.o system/mailbox.o \

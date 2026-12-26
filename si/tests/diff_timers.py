@@ -121,7 +121,19 @@ def compare_tasks(elf, app):
 def compare_clock(elf, app):
     from collections import Counter
     from context import Contexts
+    from machine import STRCMP
     from timers import COUNTERS, LINE, PRESCALER, READY, TIMER_RAM, start_timer_clock
+
+    # Each attempted prescaler performs a new ROM clock lookup.
+    def trace_lookup(device):
+        calls = []
+
+        def compare(left, right, *_):
+            calls.append((left, right))
+            return device.strcmp(left, right)
+
+        device.hook(STRCMP, compare)
+        return calls
 
     counts = Counter()
     covered = set()
@@ -136,7 +148,11 @@ def compare_clock(elf, app):
             device.write(COUNTERS, "3I", 21, 0xFFFFFFFE, 480)
         pair.check("Timer 1 start")
         pair.call("timer_clock_stop", 0x1E0C9B6)
+        original, rebuilt = (trace_lookup(device) for device in pair.both)
         pair.call("timer_clock_restart", 0x1E0C9C2)
+        divisor, = pair.factory.read(PRESCALER, "I")
+        require(rebuilt == original and len(original) == 4 * min(divisor + 1, 16),
+                "Timer 1 ROM clock lookup sequence")
         pair.call("timer_high_add", 0x1E2A6D8, 7, HANDLER, 12, 0, result=True)
         pair.call("timer_high_once", 0x1E2ABE8, 8, HANDLER, 43, result=True)
         for _ in range(50):

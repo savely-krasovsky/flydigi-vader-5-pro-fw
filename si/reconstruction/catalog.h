@@ -9,6 +9,8 @@
 #include "reconstruction/literals.h"
 #include "storage/address.h"
 #include "switch/calibration.h"
+#include "switch/report.h"
+#include "switch/subcommand.h"
 
 /* BR23 addresses small constants from a common base. The objects are
  * defined by their respective drivers and protocol implementations.
@@ -89,13 +91,20 @@ typedef struct {
     uint32_t rcon[11];
     WakeConfig wake_profiles[2];
     SpiRoutes spi_routes[SPI_COUNT];
+    SwitchReply pairing_reply, command_reply, device_reply, mcu_reply;
+    SwitchReport standard_report;
+    uint8_t touch_values[53], image_values[53], gamepad_values[53];
+    uint8_t hid_feature_reply[64];
+    unsigned timer_divisors[16];
 } FirmwareCatalog;
 
 _Static_assert(offsetof(FirmwareCatalog, literals) == 8 &&
                    offsetof(FirmwareCatalog, core_name) == 799 &&
                    offsetof(FirmwareCatalog, spi_ports) == 948 &&
                    offsetof(FirmwareCatalog, spi_mux) == 960 &&
-                   offsetof(FirmwareCatalog, spi_routes) == 3400 && sizeof(FirmwareCatalog) == 3448,
+                   offsetof(FirmwareCatalog, spi_routes) == 3400 &&
+                   offsetof(FirmwareCatalog, timer_divisors) == 3916 &&
+                   sizeof(FirmwareCatalog) == 3980,
                "BR23 merged constant table");
 
 extern const FirmwareCatalog catalog;

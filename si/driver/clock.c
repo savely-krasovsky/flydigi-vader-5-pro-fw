@@ -8,6 +8,7 @@
 #include "reconstruction/literals.h"
 #include "system/interrupt.h"
 #include "system/timer_clock.h"
+#include "system/timer_clock_config.h"
 #include "system/tick.h"
 #include <string.h>
 
@@ -152,4 +153,14 @@ void clock_set(const char *name, unsigned hz)
     p33_read(P3_ANA_CON9);
     p33_read(P3_ANA_CON6);
     requested_rate = hz;
+}
+
+void timer_clock_stop(void)
+{
+    TIMER1->control = 0;
+}
+
+void timer_clock_restart(void)
+{
+    TIMER1->control = timer_setup();
 }

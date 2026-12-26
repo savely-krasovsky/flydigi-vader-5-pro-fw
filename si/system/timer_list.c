@@ -63,6 +63,17 @@ void timer_append(Timer *timer, ListHead *head)
     list_insert_tail(&timer->link, head);
 }
 
+/* The high-priority path shares a section with both list helpers. */
+#pragma code_seg(".text.system.timer.remove")
+#include "system/timer_release.h"
+
+void timer_unlink(ListHead *entry)
+{
+    ListHead *next = entry->next, *previous = entry->previous;
+    next->previous = previous;
+    previous->next = next;
+}
+
 bool timer_release_slot(Timer *timer)
 {
     uintptr_t address = (uintptr_t)timer;
@@ -72,17 +83,7 @@ bool timer_release_slot(Timer *timer)
     return true;
 }
 
-void timer_unlink(ListHead *next, ListHead *previous)
-{
-    list_connect(next, previous);
-}
-
 void timer_remove(Timer *timer)
 {
-    interrupt_lock();
-    timer_unlink(timer->link.next, timer->link.previous);
-    bool pooled = timer_release_slot(timer);
-    interrupt_unlock();
-    if (!pooled)
-        free(timer);
+    timer_release(timer);
 }

@@ -714,13 +714,20 @@ The BR23 SDK optimizes clock queries with constant names. The
 `clk_get` in the [AC63 SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/fdc018de81629e21e594d677cf05f87d288be0f0).
 In `cpu/br23/liba/cpu.a`, the LLVM function in `clock.c.o` has the
 `always-inline-when-const-args` attribute. The build has no dependency on
-that archive. Even a constant query runs ROM string comparisons. The
+that archive. This object also declares `strcmp` as `readonly`. Our
+freestanding C headers omit that information, so the ROM declaration in
+the clock interface uses the C compiler's `pure` attribute. It can read
+memory, including both strings, but does not change the clock registers
+or write memory. Even a constant query runs ROM comparisons. The
 [clock tests](tests/test_bus.py) check the order and the address of every
 name in the [literal pool](reconstruction/literals.h).
 
 The [constant table](reconstruction/catalog.h) starts at 0x1e14570.
 Clock lookups use the first three-byte name eight bytes into the table.
-ATT packet builders and SPI setup index other fields from the same base.
+ATT packet builders, SPI setup, Switch replies and Timer 1 divisors use
+the same base. The first table ends at 0x1e154fc. A [second table](reconstruction/report_catalog.h)
+holds the USB report maps and three constants between them. Its last
+member is 203 bytes, so the table ends on an odd address.
 Each module supplies its own constants. The link plan writes their section
 rules to `catalog.ld` for all three links and checks each size. The
 [layout tests](tests/test_layout.py) verify the address of every member.
@@ -1384,14 +1391,22 @@ This board has no static entries. The [user timer](system/user_timer.c)
 uses the same clock but leaves the sleep vote unchanged. A cancelled
 high-priority timer still prevents sleep until the next dispatch.
 
-The separate [timer task](system/task_timer.c)
-posts callbacks to their owning task on the 100 Hz time base. Both use
-the same two preallocated records before falling back to the heap. The
+The [timer task](system/task_timer.c) posts callbacks to their owning
+task on the 100 Hz time base. Both schedulers share two preallocated
+records before falling back to the heap. The
 tests follow messages through real queues. With a missing owner queue,
 the timer task posts to `app_core` and retries on the next scan. Two
 successful posts deliver a one-shot callback twice in this scenario.
 The tests switch the current task to drain the queue and make no claim
 about the scheduling of this case on hardware.
+
+The task and high-priority handlers use the same [release operation](system/timer_release.h).
+Each BR23 timer group keeps a local copy. Both unlink under the interrupt
+lock, return a static slot in the critical section and free a heap record
+only after unlocking. The calls to the shared list and slot helpers
+are short in the high-priority group and long in the more distant task
+group. Tests check both paths, including removal of a queued callback
+and reuse of a released slot.
 
 ## Published experiments
 

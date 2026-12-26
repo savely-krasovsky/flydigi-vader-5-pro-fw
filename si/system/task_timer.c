@@ -67,24 +67,50 @@ void timer_set_argument(uint16_t id, void *argument)
     interrupt_unlock();
 }
 
+void timer_cancel(uint16_t id)
+{
+    timer_cancel_pending(id);
+}
+
+/* Keep the timer task and its local release path in the SDK timer section. */
+#pragma code_seg(".text.system.timer.task")
+#include "system/timer_release.h"
+
+static void task_timer_remove(Timer *timer)
+{
+    timer_release(timer);
+}
+
 static void post_timer(Timer *timer)
 {
     timer->posting = 1;
     interrupt_unlock();
-    uint32_t args[] = {(uintptr_t)timer->callback, 1, (uintptr_t)timer->argument};
+    /* The SDK reserves four words but submits only the three callback fields. */
+    uint32_t args[4];
+    args[0] = (uintptr_t)timer->callback;
+    args[1] = 1;
+    args[2] = (uintptr_t)timer->argument;
     MessageResult result = task_post(timer->task, MESSAGE_CALLBACK | timer->id, 3, args);
     timer->posting = 0;
 
-    if (result == MESSAGE_NO_QUEUE || result == MESSAGE_NO_TASK) {
-        /* Fall back to the core queue. The original leaves the timer
-         * due, even if this second post succeeds. */
-        timer->task = core_name;
-        task_post(core_name, MESSAGE_CALLBACK | timer->id, 3, args);
-    } else if (result != MESSAGE_FULL) {
-        if (result == MESSAGE_OK && !timer->once)
-            timer->deadline = runtime.jiffies + timer->interval / TICK_MS;
-        else
-            timer_remove(timer);
+    switch (result) {
+        case MESSAGE_OK:
+            if (timer->once)
+                task_timer_remove(timer);
+            else
+                timer->deadline = runtime.jiffies + timer->interval / TICK_MS;
+            break;
+        case MESSAGE_NO_TASK:
+        case MESSAGE_NO_QUEUE:
+            /* Leave the timer due even if the fallback post succeeds. */
+            timer->task = core_name;
+            task_post(core_name, MESSAGE_CALLBACK | timer->id, 3, args);
+            break;
+        case MESSAGE_FULL:
+            break;
+        default:
+            task_timer_remove(timer);
+            break;
     }
     interrupt_lock();
 }
@@ -98,7 +124,7 @@ static uint32_t dispatch_timers(void)
         Timer *timer = (Timer *)link;
         link = link->next;
         if (timer->cancelled) {
-            timer_unlink(link, timer->link.previous);
+            timer_unlink(&timer->link);
             if (!timer_release_slot(timer)) {
                 interrupt_unlock();
                 free(timer);
@@ -112,25 +138,25 @@ static uint32_t dispatch_timers(void)
     uint32_t earliest = UINT32_MAX;
     for (link = head->next; link != head; link = link->next) {
         Timer *timer = (Timer *)link;
-        if (timer->deadline < earliest)
+        if (earliest > timer->deadline)
             earliest = timer->deadline;
     }
     interrupt_unlock();
-    if (earliest == UINT32_MAX)
-        return 0;
-    uint32_t wait = earliest - runtime.jiffies;
-    return (int32_t)wait < 1 ? 2 : wait;
+    return earliest;
 }
 
 void timer_task(void)
 {
     for (;;) {
-        uint32_t wait = dispatch_timers();
-        semaphore_wait(&controller.timer_ready, wait);
+        uint32_t next = dispatch_timers();
+        if (next == UINT32_MAX) {
+            semaphore_wait(&controller.timer_ready, 0);
+        } else {
+            int32_t wait = next - runtime.jiffies;
+            if (wait > 0)
+                semaphore_wait(&controller.timer_ready, wait);
+            else
+                semaphore_wait(&controller.timer_ready, 2);
+        }
     }
-}
-
-void timer_cancel(uint16_t id)
-{
-    timer_cancel_pending(id);
 }
