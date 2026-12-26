@@ -2,7 +2,7 @@
 
 import unittest
 
-from tools.layout import Range, module_address
+from tools.layout import Range, module_address, provider
 
 
 class LayoutTests(unittest.TestCase):
@@ -13,6 +13,20 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(module_address(slots, 38, 4), 100)
         self.assertEqual(module_address(slots, 40, 2), 100)
         self.assertIsNone(module_address(slots, 50, 2))
+
+    def test_provider(self):
+        # A definition in the fallback section counts as source. An
+        # absent function or an imported linker alias does not.
+        native = Range(10, 20, ".text.work", "open")
+        self.assertEqual(provider(native, {".text.work"}, False), "c")
+        self.assertIsNone(provider(native, set(), False))
+        irq = Range(20, 24, ".text.context_irq", "exact")
+        self.assertEqual(provider(irq, {irq.section}, True), "assembly")
+        sdk = Range(32, 44, ".text.format", "exact", True)
+        self.assertEqual(provider(sdk, {sdk.section}, True), "sdk")
+        runtime = Range(80, 120, ".runtime.text.libc", "exact")
+        self.assertEqual(provider(runtime, set(), True), "runtime")
+        self.assertIsNone(provider(Range(44, 46, ".rodata.id", "open"), set(), True))
 
     def test_tie_prefers_first(self):
         slots = [(0, Range(100, 140, "first", "open")), (30, Range(140, 150, "next", "open"))]
