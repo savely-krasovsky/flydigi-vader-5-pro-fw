@@ -15,6 +15,14 @@ typedef struct {
 } LePeer;
 
 typedef struct {
+    uint8_t signature, mode, option, alternate;
+} SavedProfile;
+
+_Static_assert(sizeof(SavedProfile) == 4 && offsetof(SavedProfile, option) == 2,
+               "profile selection");
+_Static_assert(sizeof(ClassicPeer[PROFILE_COUNT]) == 88, "Classic slot table");
+
+typedef struct {
     uint8_t signature, last;
     LePeer peers[LE_PEERS];
 } PeerHistory;
@@ -34,8 +42,7 @@ _Static_assert(sizeof(FlashplayProfile) == 52 && offsetof(FlashplayProfile, loca
                "Flashplay pairing");
 
 void profiles_load_peers(void);
-void profiles_restore(void);
-void profiles_select_peer(void);
+ClassicPeer *profiles_lookup(uint8_t mode, uint8_t alternate);
 void profiles_save(void);
 
 #endif

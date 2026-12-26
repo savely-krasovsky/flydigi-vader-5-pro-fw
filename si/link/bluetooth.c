@@ -13,6 +13,7 @@
 #include "input/gamepad.h"
 #include "link/board.h"
 #include "link/mode.h"
+#include "link/peer.h"
 #include "reconstruction/ram.h"
 #include "storage/profiles.h"
 #include "storage/records.h"
@@ -253,8 +254,13 @@ static void cable_tick(void)
 static void open_link(bool pair)
 {
     board.pairing = pair ? 2 : PAIRING_INITIAL;
-    if (!pair)
-        profiles_select_peer();
+    if (!pair) {
+        const ClassicPeer *peer = profiles_lookup(controller.mode, controller.alternate_peer);
+        if (peer)
+            copy_peer(peer);
+        if (controller.mode == MODE_FIXED_CLOCK && !controller.alternate_peer)
+            controller.peer_option = 0;
+    }
     controller.peer_state = 0;
     controller.control_ready = 0;
     if (controller.mode == MODE_FLASHPLAY) {

@@ -16,24 +16,42 @@ LE_ADDRESS = 0x4E0C
 
 
 class Dongle(Bus):
-    def record_read(self, *args):
-        return Records.read_record(self, *args)
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        if self.tracing:
+            self.stop = 0x1E038B0
+            self.cpu.add_breakpoint(self.stop)
+        else:
+            # Identification is inlined. Skip the preceding clock and pin
+            # setup in this fixture, then stop at the first delay.
+            for name in ("clock_set", "clock_rate", "radio_set_clock", "p33_or", "board_io_start"):
+                self.hook(self.symbols[name], lambda *_: 0)
+            self.stop = self.symbols["task_delay"] + 0x2000000
+
+    def record_read(self, key, dst, size, unused):
+        offsets = {104: 578, 116: 186, 119: 186, 120: 186, 123: 220, 118: 98}
+        if key in offsets:
+            require(dst == self.call_stack-offsets[key], f"Stack buffer for record {key}")
+        return Records.read_record(self, key, dst, size, unused)
 
     def startup(self):
-        if not self.tracing:
-            self.call("dongle_identify")
-            self.call("dongle_restore", budget=30000)
-            return
         c = self.cpu
-        c.set_reg("sp", self.call_stack-188)
+        if self.tracing:
+            c.set_reg("sp", self.call_stack-188)
+            c.set_reg(8, 0x1E14578)
+            c.pc = 0x1E03594
+        else:
+            intent = 0x18D00
+            self.write(intent, "4I", 0, 1, 0, 0)
+            c.set_reg("sp", self.call_stack)
+            c.set_reg(1, 1)
+            c.set_reg(2, intent)
+            c.pc = self.symbols["dongle_transition"]
         c.set_reg("rets", RETURN)
-        c.set_reg(8, 0x1E14578)
-        c.pc = 0x1E03594
-        c.add_breakpoint(0x1E038B0)
         self.events.clear()
         self.terminated = False
-        self.resume(c.pc, 30000, (0x1E038B0,))
-        require(c.pc == 0x1E038B0, "Completed boot records")
+        self.resume(c.pc, 30000, (self.stop,))
+        require(c.pc == self.stop, "Completed boot records")
 
 
 def compare(elf, app):

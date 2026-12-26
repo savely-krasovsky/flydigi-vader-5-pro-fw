@@ -87,23 +87,35 @@ def compare_settings(elf, app):
 
 
 class Profiles(Records):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        # Input scanning and Switch calibration have their own hardware
+        # fixtures. Keep both peer reads and all of the startup defaults.
+        self.hook(self.symbols.get("gamepad_sample", 0x1E02E74), lambda *_: None)
+        self.hook(self.symbols.get("switch_load_calibration", 0x1E02FE6), lambda *_: None)
+        self.stop = self.symbols.get("channels_reset", 0x1E038AC)
+        self.cpu.add_breakpoint(self.stop)
+
     def restore(self):
-        if not self.tracing:
-            self.call("profiles_restore")
-            return
-        # The reads are inlined between boot defaults and the HCI reset.
+        # The factory inlines the restore in the 188-byte transition frame.
+        # The separate caller in the partial link has already saved 4 words.
         c = self.cpu
-        c.set_reg("sp", self.call_stack-188)
+        if self.tracing:
+            c.set_reg("sp", self.call_stack-188)
+            c.set_reg(5, CONTROLLER)
+            c.set_reg(7, CONTROLLER+436)
+            c.set_reg(9, CONTROLLER+1324)
+            c.set_reg(10, 0x2960)
+            c.set_reg(12, CONTROLLER+504)
+            c.pc = 0x1E03648
+        else:
+            c.set_reg("sp", self.call_stack-16)
+            c.pc = self.symbols["dongle_restore"]
         c.set_reg("rets", RETURN)
-        c.set_reg(5, CONTROLLER)
-        c.set_reg(9, CONTROLLER+1324)
-        c.set_reg(1, CONTROLLER+1324)
-        c.pc = 0x1E03708
-        c.add_breakpoint(0x1E038AC)
         self.events.clear()
         self.terminated = False
-        self.resume(c.pc, 5000, (0x1E038AC,))
-        require(c.pc == 0x1E038AC, "Completed profile reads")
+        self.resume(c.pc, 5000, (self.stop,))
+        require(c.pc == self.stop, "Completed profile reads")
 
 
 def compare_peer_fallback(elf, app):
@@ -122,11 +134,14 @@ def compare_peer_fallback(elf, app):
         for cpu in pair.both:
             cpu.store(CONTROLLER, bytes(6000))
             cpu.store(cpu.call_stack-512, bytes([fill])*512)
-            cpu.records = {126: b"", 116: last[:first], 119: peers[:count],
+            cpu.records = {104: bytes(382), 126: b"", 116: last[:first], 119: peers[:count],
                            120: profile[:length], 123: b"", 118: b"", 117: b""}
             cpu.restore()
             reads = {key: dst for key, dst, _ in cpu.events}
-            require(reads[116] == reads[119] == reads[120], "Shared profile record")
+            require(reads[104] == cpu.call_stack-578, "LE peer history buffer")
+            require(reads[116] == reads[119] == reads[120] == cpu.call_stack-186,
+                    "Shared profile record")
+            require(reads[118] == cpu.call_stack-98, "Separate stick calibration buffer")
         pair.check("partial profile reads")
         previous = last[:first] + bytes([fill])*(88-first)
         slots = peers[:count] + previous[count:]
@@ -163,7 +178,7 @@ def compare(elf, app):
             cpu.restore()
         pair.check("profiles_restore")
         a, b = pair.both
-        require(a.events == b.events and [e[1] for e in a.events] == [126, 116, 119, 120, 123, 118, 117],
+        require(a.events == b.events and [e[1] for e in a.events] == [104, 126, 116, 119, 120, 123, 118, 117],
                 "Startup reads")
         selected = mode if valid else 18
         slot = {19: 0, 18: 1, 15: 3 if alternate else 2}.get(selected)

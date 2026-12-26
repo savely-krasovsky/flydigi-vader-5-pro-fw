@@ -557,16 +557,19 @@ seeds both stacks identically at entry and checks all 383 read lengths.
 The routine copies all ten slots even on a zero-length read. The settings
 test also observes the stored startup option and rumble profile before SI
 overrides both. The last Classic peer, list of four peers and profile
-selection share a buffer. A missing mode can therefore select a host
-using the first bytes of a previous read. The tests check truncated
-records with three stack fill patterns. Stack contents at entry can
+selection share a buffer in [startup](link/restore.c). A missing mode can
+therefore select a host using the first bytes of a previous read. The tests
+check truncated records with three stack fill patterns. Stack contents can
 differ between full boots, so equivalence on an empty store remains open.
 
 The separate [empty boot diagnostic](tests/first_boot.py) in
 `compare-image` erases both VM banks, the two address slots and the
 configuration fallback in the simulated flash. Breakpoints capture the
 caller buffers before and after the failed reads of records 104, 116,
-119 and 120. The test predicts the two sets of peer fields from those
+119 and 120. Both builds must place the LE and Classic buffers 990 and
+598 bytes below the top of the application task stack. The isolated
+transition test also checks the separate settings and stick calibration
+buffers. The test predicts the two sets of peer fields from the observed
 buffers and reports the number of differing RAM bytes. Any other mismatch
 in the checked windows fails the test. Four SPI transfers and 40 input
 frames still agree. Without a startup request the host has not opened by
