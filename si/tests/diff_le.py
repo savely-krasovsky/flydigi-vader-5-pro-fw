@@ -22,6 +22,7 @@ class LePort(Stacks):
         self.regs.update(dict.fromkeys((-28, 0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40,
                                       44, 48, 52, PHASE, WAKE), 0))
         self.anchors = {}
+        self.reads = {}
         self.accesses = []
         self.busy = 0
         self.p33.regs[0x35] = 0
@@ -46,7 +47,7 @@ class LePort(Stacks):
                     require(value & 15 == 2, "LE command")
                     self.regs[8] = self.anchors[key]
         else:
-            value = self.regs[reg]
+            value = self.reads[reg].pop(0) if self.reads.get(reg) else self.regs[reg]
             if reg == 28 and self.busy:
                 self.busy -= 1
                 value |= 2
@@ -58,8 +59,13 @@ class LePair(KernelPair):
     def check(self, name):
         super().check(name)
         a, b = self.both
-        require(a.accesses == b.accesses, f"{name} LE port: {a.accesses[-12:]} != {b.accesses[-12:]}")
+        if a.accesses != b.accesses:
+            index = next((i for i, (x, y) in enumerate(zip(a.accesses, b.accesses)) if x != y),
+                         min(len(a.accesses), len(b.accesses)))
+            raise AssertionError(f"{name} LE port access {index}: "
+                                 f"{a.accesses[index:index+3]} != {b.accesses[index:index+3]}")
         require(a.p33.accesses == b.p33.accesses, f"{name} power timer")
+        require(a.reads == b.reads, f"{name} scripted reads")
         require(a.anchors == b.anchors, f"{name} anchor registers")
         require(a.regs == b.regs and a.writes == b.writes, f"{name} controller registers")
         for machine in self.both:

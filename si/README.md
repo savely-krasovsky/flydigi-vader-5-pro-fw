@@ -393,6 +393,16 @@ on detach. Exchange-memory tests compare both TX descriptors, the control
 and user queues, and cleanup of shared packets in test mode. Some fields
 of the radio scheduler and link state are still unidentified.
 
+An [LE sleep client](bluetooth/le_sleep.c) can veto sleep if an event is
+pending or a link update is imminent. It reserves four slots of 625 µs
+before the next radio deadline. On resume the [shared radio clock](bluetooth/radio_sleep.c)
+corrects the elapsed time using the RC calibration and the 12 MHz phase
+counter. The LE port takes a signed slot adjustment and a separate
+fractional remainder. The [sleep comparison](tests/diff_le_sleep.py) calls
+the operations through a registered client and compares the complete
+register trace, including countdown rollover, latency, channel hopping
+and the 16-bit event counter. Hardware acknowledgements come from the test.
+
 The [task table](system/task_config.c) gives stack sizes in words and
 queue sizes in bytes. The task tests instantiate all nine configurations
 in a fresh [heap](system/heap.c), compare their stack and mailbox allocations
