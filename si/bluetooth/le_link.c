@@ -24,6 +24,11 @@ void *le_allocate(unsigned size)
     return data;
 }
 
+void le_release(void *data)
+{
+    free(data);
+}
+
 LeLink *le_find(unsigned handle)
 {
     if (le_layer.count) {
