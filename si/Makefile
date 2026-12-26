@@ -80,14 +80,15 @@ check-main: $(ELF)
 	$(MAKE) -C ../main OUT=../out/main all ../out/main/layout.txt
 	$(PYTHON) tests/interop.py ../out/main/main.elf $(ELF)
 
+LAYOUT_OBJECTS := $(OBJECTS) $(OUT)/system/reset.o
 .PHONY: layout match
 layout: $(OUT)/layout.elf
 
-$(OUT)/layout.ld: $(OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
-	$(PYTHON) tools/layout.py plan $(SDK_MODE) $@ $(filter-out $(LTO),$(OBJECTS))
+$(OUT)/layout.ld: $(LAYOUT_OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
+	$(PYTHON) tools/layout.py plan $(SDK_MODE) $@ $(filter-out $(LTO),$(LAYOUT_OBJECTS))
 
-$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/ram.ld reconstruction/ramcode.ld $(OBJECTS) $(SDK_INPUTS) $(RUNTIME)
-	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T $< -Map $(OUT)/layout.map -o $@ $(OBJECTS) $(SDK_INPUTS)
+$(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/reset.ld reconstruction/ram.ld reconstruction/ramcode.ld $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME)
+	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T $< -Map $(OUT)/layout.map -o $@ $(LAYOUT_OBJECTS) $(SDK_INPUTS)
 
 match: $(OUT)/layout.elf
 	$(PYTHON) tools/layout.py check $(SDK_MODE) $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)
