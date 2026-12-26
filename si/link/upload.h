@@ -13,6 +13,9 @@ typedef struct {
     UploadComplete complete;
 } Upload;
 
+_Static_assert(sizeof(Upload) == 16 && offsetof(Upload, complete) == 12, "PI32 upload");
+_Static_assert(offsetof(Upload, next) == 6 && offsetof(Upload, used) == 8, "upload progress");
+
 typedef enum { UPLOAD_REJECTED = 1, UPLOAD_MORE, UPLOAD_COMPLETE } UploadResult;
 
 UploadResult upload_append(Upload *upload, const Chunk *chunk);

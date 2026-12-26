@@ -13,11 +13,13 @@ uint8_t identity_model(void)
     return controller.identity.model;
 }
 
+uint16_t main_version = MAIN_FALLBACK;
+
 void identity_receive(const Frame *frame)
 {
     const uint8_t *version = frame->identify.version;
-    uint16_t main_version = version[0] | (version[1] << 8);
-    board.main_version = main_version ? main_version : MAIN_FALLBACK;
+    uint16_t reported = version[0] | (version[1] << 8);
+    main_version = reported ? reported : MAIN_FALLBACK;
     uint8_t model = frame->identify.model;
     if (model <= MODEL_LAST && identity_model() != model) {
         controller.identity.model = model;

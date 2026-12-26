@@ -1,6 +1,8 @@
 # Start     End         Section                               Expected
 0x0000d5e   0x0000d6e   .text.interrupt_lock                  open
 0x0000d70   0x0000d84   .text.interrupt_unlock                open
+0x0002964   0x0002966   .data.main_version                    exact
+0x000299c   0x00029cc   .data.board                           open
 0x0002db9   0x0004939   .data.patterns                        exact
 0x1e003ac   0x1e003b2   .text.fault_stop                      exact
 0x1e016ee   0x1e01706   .text.gpio_port                       exact

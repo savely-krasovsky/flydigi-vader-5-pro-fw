@@ -4,6 +4,7 @@
 #include "driver/spi.h"
 #include "link/command.h"
 #include "link/exchange.h"
+#include "link/board.h"
 #include "reconstruction/ram.h"
 #include "system/interrupt.h"
 #include <string.h>
@@ -99,7 +100,6 @@ static INTERRUPT void bus_port_irq(void)
 
 void bus_start(void)
 {
-    enum { PAIRING_INITIAL = 3 };
     board.pairing = PAIRING_INITIAL;
     board.left = board.right = 0;
     memset(&controller.sample, 0, sizeof controller.sample);

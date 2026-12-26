@@ -6,7 +6,6 @@
 #include "lighting/animation.h"
 #include "link/bus.h"
 #include "link/frame.h"
-#include "link/upload.h"
 #include "storage/records.h"
 
 /* The argument shared with the original tasks and interrupt handlers.
@@ -81,22 +80,9 @@ typedef struct {
     Pattern active_pattern;
 } Controller;
 
-typedef struct {
-    uint8_t before_version[4];
-    uint16_t main_version;
-    uint8_t before_uploads[54];
-    Upload animation, colors;
-    uint8_t pairing;
-    uint32_t display_enabled;
-    DisplayState display;
-    uint8_t left, right;
-} Board;
-
 enum { USB_HOST = 1u << 7, PEER_LINKED = 1u << 13, CONNECT_REQUEST = 1u << 16 };
 typedef enum { MODE_SWITCH = 18, MODE_BLUETOOTH, MODE_FLASHPLAY } ControllerMode;
 
-_Static_assert(sizeof(Upload) == 16 && offsetof(Upload, complete) == 12, "PI32 upload");
-_Static_assert(offsetof(Upload, next) == 6 && offsetof(Upload, used) == 8, "upload progress");
 _Static_assert(sizeof(Controller) == 5000 && offsetof(Controller, mode) == 92, "controller");
 _Static_assert(offsetof(Controller, transfer) == 256 && offsetof(Controller, stage) == 276,
                "SPI gates");
@@ -136,14 +122,8 @@ _Static_assert(offsetof(Controller, leds) == 1928 && offsetof(Controller, animat
 _Static_assert(offsetof(Controller, phase) == 1964 && offsetof(Controller, active_pattern) == 4677,
                "active pattern");
 _Static_assert(offsetof(Controller, identity) == 1120, "model cache");
-_Static_assert(sizeof(Board) == 108 && offsetof(Board, main_version) == 4, "board");
-_Static_assert(offsetof(Board, animation) == 60 && offsetof(Board, colors) == 76, "uploads");
-_Static_assert(offsetof(Board, pairing) == 92 && offsetof(Board, display) == 100, "status");
-_Static_assert(offsetof(Board, left) == 105 && offsetof(Board, right) == 106, "feedback");
-
 /* These are linker symbols until the full RAM layout has owners. */
 extern Controller controller;
-extern Board board;
 extern ModeRecord next_mode;
 
 #endif

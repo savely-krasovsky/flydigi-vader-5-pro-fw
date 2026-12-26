@@ -135,3 +135,53 @@ def compare_output(elf, app):
                 machine.finish_leds()
             compare_state("built-in keyframes")
     return counts, factory.coverage()
+
+
+def compare_transfers(elf, app):
+    from board import RX, packet
+    from led import LED_DMA, Lights
+
+    factory, rebuilt = Lights(app=app), Lights(elf=elf)
+    rng = random.Random(0x1E04824)
+    counts = Counter()
+    for machine in (factory, rebuilt):
+        machine.start_leds()
+        machine.start()
+        for offset, data, cap, func, address in ((60, 0x6A4C, 400, "animation_upload", 0x1E04824),
+                                                 (76, 0x6BDC, 100, "led_upload", 0x1E04910)):
+            expected = (data, cap, 0, 0, machine.symbols.get(func, address))
+            require(machine.read(BOARD + offset, "IHBxHxxI") == expected,
+                    f"Wrong initial {func} descriptor")
+
+    def chunks(command, data):
+        total = (len(data) + 23) // 24
+        for i in range(total):
+            block = data[i * 24:i * 24 + 24]
+            yield packet(command, bytes([i, total, len(block)]) + block)
+
+    def transfer(frame):
+        responses = []
+        for machine in (factory, rebuilt):
+            machine.io.clear()
+            machine.waveform = None
+            reply = machine.transaction(frame)
+            if machine.waveform:
+                machine.finish_leds()
+            # The two callback pointers were checked against their respective
+            # ELF entry points above. Compare everything on either side.
+            state = [machine.cpu.peek(a, n) for a, n in
+                     ((BOARD + 60, 12), (BOARD + 76, 12), (BOARD + 92, 16),
+                      (PATTERNS, BANKS * LENGTH), (RX, LED_DMA + 244 - RX),
+                      (CONTROLLER, 260), (CONTROLLER + 280, 92), (CONTROLLER + 376, 4632))]
+            responses.append((reply, state, machine.io, machine.events, machine.waveform))
+        require(responses[0] == responses[1], f"Upload mismatch after {frame[:7]!r}")
+
+    for n, m in ((320, 30), (319, 30), (321, 31), (400, 100), (401, 101), (320, 29)):
+        pattern = rng.randbytes(n)
+        colors = rng.randbytes(m)
+        for pair in itertools.zip_longest(chunks(0x31, pattern), chunks(0x33, colors)):
+            for frame in pair:
+                if frame:
+                    transfer(frame)
+        counts["interleaved uploads"] += 1
+    return counts, factory.coverage()

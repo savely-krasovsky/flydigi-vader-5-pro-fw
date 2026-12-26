@@ -72,7 +72,10 @@ per axis. The tests also follow a sample from a `24` request through the
 history to the Switch report. [Lighting](lighting/) holds the 22 power-on
 patterns, each with ten RGB frames. The ARM interoperation test decodes
 Main's default LGHT record and checks all 320 bytes against the first
-bank. A new profile can replace this bank through command `31`.
+bank. It then sends an edited profile through `31` and sends direct colours
+through `33`. SI uses the completion pointers in its RAM initializers.
+The test checks the stored pattern, all 241 bytes sent to the strip and the
+completion IRQ. The RTOS semaphore calls are modelled at this boundary.
 Only `diff` and `match` need the reference in this sequence.
 
 `make -C si layout` builds a second, partial link at the recovered addresses.

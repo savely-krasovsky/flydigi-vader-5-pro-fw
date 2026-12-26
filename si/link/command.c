@@ -5,7 +5,7 @@
 #include "link/identity.h"
 #include "link/mode.h"
 #include "link/upload.h"
-#include "reconstruction/ram.h"
+#include "link/board.h"
 
 static void upload(const Frame *frame, Upload *transfer)
 {
