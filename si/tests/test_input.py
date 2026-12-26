@@ -27,6 +27,20 @@ class InputTests(unittest.TestCase):
                 self.assertEqual(self.si.call("sample_" + name), value)
             self.assertEqual(self.si.call("sample_battery"), value & 15)
 
+    def test_gamepad(self):
+        # Source indices follow main/base/buttons.h. Only Home and Menu
+        # survive from the two high bytes of Main's button word.
+        target = {0: 15, 1: 14, 2: 13, 3: 12, 4: 2, 5: 1, 6: 8, 7: 3,
+                  8: 0, 9: 9, 10: 4, 11: 5, 12: 6, 13: 7, 14: 10, 15: 11,
+                  24: 17, 27: 16}
+        for bit in range(32):
+            sample = struct.pack("<5xI13xBB", 1 << bit, 11, 237)
+            self.si.transfer(packet(0x24, sample))
+            self.si.call("gamepad_sample")
+            expected = 1 << target[bit] if bit in target else 0
+            self.assertEqual(self.si.read(CONTROLLER + 288, "I"), (expected,))
+            self.assertEqual(self.si.read(CONTROLLER + 12, "BB"), (11, 237))
+
     def test_axis_history(self):
         si = self.si
         history = deque([(0,) * 6] * 3, maxlen=3)

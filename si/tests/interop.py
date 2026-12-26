@@ -105,6 +105,11 @@ def check(main, component):
         report = bytes([0x33, 16, 0, 0, 0, 0, 0, 0, 88, 55])
         require(arm.cpu.mem_read(BUFFER, 10) == report, "Board report")
 
+    si.call("gamepad_sample")
+    require(si.read(CONTROLLER + 12, "BB") == (22, 23), "Mapped analog triggers")
+    # Main sends 05 06 07 08. Up, Down, Start, LB and Home reach the SI state.
+    require(si.read(CONTROLLER + 288, "I") == (0x1A210,), "Mapped Main buttons")
+
     # Send a different brightness so a no-op cannot pass the replacement test.
     pattern = gradient[:6] + bytes([55]) + gradient[7:]
     arm.cpu.mem_write(PACKET, pattern)

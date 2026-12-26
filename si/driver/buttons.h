@@ -30,7 +30,9 @@ typedef enum {
     M5,
     M6,
     MENU,
-    MODE
+    MODE,
+    BACK,
+    HOME
 } Button;
 
 void buttons_init(void);

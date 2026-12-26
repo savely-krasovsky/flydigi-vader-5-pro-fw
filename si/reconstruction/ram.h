@@ -18,7 +18,9 @@
 typedef struct {
     uint8_t before_animation[9];
     uint8_t bank, next_bank;
-    uint8_t before_feedback[47];
+    uint8_t before_triggers;
+    uint8_t lt, rt;
+    uint8_t before_feedback[44];
     uint8_t left, right;
     uint8_t reserved;
     uint8_t wireless_selected;
@@ -35,7 +37,9 @@ typedef struct {
     uint16_t animation_tick;
     uint8_t before_motion[4];
     MotionReading motion;
-    uint8_t before_filter[12];
+    uint8_t before_wake_delay[2];
+    uint16_t wake_delay;
+    uint8_t before_filter[8];
     uint16_t off_samples, keep_samples, input_samples, full_samples;
     uint8_t before_timer_id[2];
     uint16_t timer_id;
@@ -54,7 +58,9 @@ typedef struct {
     uint8_t bank_pending;
     uint8_t before_model[3];
     uint8_t model_loaded;
-    uint8_t before_flags[43];
+    uint8_t before_buttons[3];
+    uint32_t buttons;
+    uint8_t before_flags[36];
     uint32_t flags;
     uint8_t before_connection[16];
     uint8_t input_power;
@@ -124,6 +130,9 @@ enum { USB_HOST = 1u << 7, PEER_LINKED = 1u << 13, CONNECT_REQUEST = 1u << 16 };
 typedef enum { MODE_SWITCH = 18, MODE_BLUETOOTH, MODE_FLASHPLAY } ControllerMode;
 
 _Static_assert(sizeof(Controller) == 5000 && offsetof(Controller, mode) == 92, "controller");
+_Static_assert(offsetof(Controller, lt) == 12 && offsetof(Controller, rt) == 13 &&
+                   offsetof(Controller, buttons) == 288 && offsetof(Controller, wake_delay) == 152,
+               "gamepad");
 _Static_assert(offsetof(Controller, charger_wakeup) == 69 &&
                    offsetof(Controller, flash_pins) == 71 &&
                    offsetof(Controller, vd13_level) == 78 &&
