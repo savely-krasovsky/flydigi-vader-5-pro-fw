@@ -134,6 +134,19 @@ typedef struct {
     } deadline[8];
 } SlotTimerPort;
 
+typedef struct {
+    volatile uint32_t control, timing;
+    volatile uint32_t tx_dc, modulation, tx_iq, rx_iq;
+    volatile uint32_t rx_control, tx_control, divider, filter, gain;
+} BtModem;
+
+_Static_assert(offsetof(BtModem, tx_dc) == 8 && offsetof(BtModem, rx_iq) == 20 &&
+                   offsetof(BtModem, divider) == 32,
+               "BR23 modem");
+
+#define BT_MODEM    ((BtModem *)0x1cfc00)
+#define BT_PLL_BASE (*(volatile uint32_t *)0x1cfc88)
+
 /* Two synchronous voice channels share the BR/EDR clock. */
 typedef struct {
     volatile uint32_t control, timing, length, tx, rx, interval, format;
