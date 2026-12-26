@@ -3,6 +3,8 @@
 import hashlib
 import os
 import struct
+from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
 
 from elftools.elf.elffile import ELFFile
@@ -36,6 +38,19 @@ def reference(path):
     return data
 
 
+@lru_cache(maxsize=2)
+def load_elf(data):
+    """Decode each build once. Only immutable load bytes enter a new CPU."""
+    image = ELFFile(BytesIO(data))
+    sections = [s for s in image.iter_sections() if s["sh_flags"] & 2 and s["sh_size"]]
+    high = max(s["sh_addr"] + s["sh_size"] for s in sections)
+    require(FLASH < high <= 0x2000000, "Invalid PI32v2 flash bounds")
+    contents = tuple((s["sh_addr"], s.data()) for s in sections if s["sh_type"] != "SHT_NOBITS")
+    symbols = {s.name: s["st_value"] for s in image.get_section_by_name(".symtab").iter_symbols()
+               if s.name and s["st_shndx"] != "SHN_UNDEF"}
+    return high, contents, symbols
+
+
 class Machine:
     """Model mask ROM and stop before every unimplemented service."""
 
@@ -60,21 +75,12 @@ class Machine:
             c.poke(FLASH, app)
             c.poke(0, app[DATA - FLASH:DATA - FLASH + DATA_SIZE])
         else:
-            with Path(elf).open("rb") as f:
-                image = ELFFile(f)
-                # The partial link can have hundreds of distinct flash
-                # sections. Map the flash once, then load only ELF contents.
-                sections = [s for s in image.iter_sections() if s["sh_flags"] & 2 and s["sh_size"]]
-                high = max(s["sh_addr"] + s["sh_size"] for s in sections)
-                require(FLASH < high <= 0x2000000, "Invalid PI32v2 flash bounds")
-                # Fetch regions consist of halfwords. A trailing string may end on an odd byte.
-                c.map(FLASH, (high - FLASH + 1) & ~1, writable=False)
-                for section in sections:
-                    if section["sh_type"] != "SHT_NOBITS":
-                        c.poke(section["sh_addr"], section.data())
-                for symbol in image.get_section_by_name(".symtab").iter_symbols():
-                    if symbol.name and symbol["st_shndx"] != "SHN_UNDEF":
-                        self.symbols[symbol.name] = symbol["st_value"]
+            high, contents, symbols = load_elf(Path(elf).read_bytes())
+            # Fetch regions consist of halfwords. A trailing string may end on an odd byte.
+            c.map(FLASH, (high - FLASH + 1) & ~1, writable=False)
+            for address, data in contents:
+                c.poke(address, data)
+            self.symbols.update(symbols)
         c.add_breakpoint(RETURN)
         c.set_mmio(self.mmio)
         self.hook(MEMCPY, self.copy)
@@ -226,8 +232,13 @@ class Machine:
                 return c.pc
             if c.status == OK:
                 require(ran > 0, f"Execution stalled at {c.pc:#x}")
-                continue
-            require(c.status == BREAK, f"{start:#x} stopped at {c.pc:#x}: {c.error}")
+                # The core skips the initial breakpoint when resuming. If
+                # the last instruction in a chunk jumped to a hook, handle
+                # it here before the next run tries to fetch the target.
+                if c.pc not in self.hooks and c.pc not in stops:
+                    continue
+            else:
+                require(c.status == BREAK, f"{start:#x} stopped at {c.pc:#x}: {c.error}")
             if c.pc == RETURN:
                 break
             if c.pc in stops:

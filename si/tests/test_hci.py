@@ -20,7 +20,12 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(si.events, [("hci", 1, packet)])
 
     def test_command_fields(self):
-        si = Board(elf=ELF)
+        class SingleStepBoard(Board):
+            def run(self, count):
+                # Force every call to a ROM or transport hook onto a chunk boundary.
+                return super().run(1)
+
+        si = SingleStepBoard(elf=ELF)
         si.store(0x18030, b"Adv")
         si.store(0x18010, b"1LV\0")
         si.write(0x18000, "II", 0x2008, 0x18010)
