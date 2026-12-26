@@ -756,11 +756,13 @@ ordinary memory accesses in the masked interval and emit no instructions.
 PMU timer reads and writes use the same [bus protocol](driver/p33_bus.h).
 
 The [sleep clock](driver/sleep_clock.c) can receive a zero rate while
-changing sources. PI32v2 unsigned division returns zero on a zero divisor,
-as recorded for `div.u.rrr` in the
-[PI32v2 hardware measurements](https://github.com/jvitkauskas/pi32v2-isa/blob/252f224d3f35598d65120ec32558a6cc2166785e/isa/pi32v2.toml#L4497).
-The [divider](system/arithmetic.h) uses that instruction for this case
-because C leaves division by zero undefined. The [clock tests](tests/diff_sleep_clock.py)
+changing sources. PI32v2 integer division returns zero on a zero divisor.
+Both `div.u.rrr` and `div.s.rrr` have this behavior in the
+[PI32v2 hardware measurements](https://github.com/jvitkauskas/pi32v2-isa/blob/252f224d3f35598d65120ec32558a6cc2166785e/isa/pi32v2.toml#L4497-L4541).
+The [divider wrappers](system/arithmetic.h) use those operations because C
+leaves division by zero undefined. The [contact tests](tests/diff_track.py)
+also check that zero-duration drag steps produce no motion on either axis.
+The [clock tests](tests/diff_sleep_clock.py)
 check all seven stabilization delays and the RC measurement window.
 When averaging is disabled after a valid sample, the interrupt writes the
 preceding word. The TWS transmit queue pointer occupies that same word.

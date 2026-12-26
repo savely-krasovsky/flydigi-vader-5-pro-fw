@@ -220,6 +220,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.le.queue)"
         elif item.section == ".text.packet_release":
             selector = "*.lto.o(.text.le.release)"
+        elif item.section == ".text.track_release":
+            selector = "*/profile/track.o(.text.profile.step)"
         elif item.section == ".text.watchdog_command":
             selector = "*/driver/power.o(.text.power.watchdog)"
         elif item.section == ".text.update_submit":

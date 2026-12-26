@@ -11,4 +11,10 @@
             : "=r"(result)                                                                         \
             : "r"((uint32_t)(numerator)), "r"((uint32_t)(denominator)))
 
+/* Drag steps use signed deltas and may specify a zero duration. */
+#define PI32_DIVIDE_SIGNED(result, numerator, denominator)                                         \
+    __asm__("%0 = %1 / %2 (s)"                                                                     \
+            : "=r"(result)                                                                         \
+            : "r"((int32_t)(numerator)), "r"((int32_t)(denominator)))
+
 #endif
