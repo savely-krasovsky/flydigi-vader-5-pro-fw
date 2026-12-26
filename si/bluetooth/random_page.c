@@ -7,6 +7,7 @@
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/radio_sleep.h"
 #include "driver/br23.h"
+#include "system/interrupt.h"
 #include <string.h>
 
 enum { SEARCH_PENDING = 1, SEARCH_ACTIVE = 2, SEARCH_PAUSED = 3 };
@@ -21,9 +22,9 @@ static unsigned search_start(RadioActivity *activity)
     random_page->attempts = 0;
     random_page->found = 0;
     random_page->clock_offset = classic_device.clock_base;
-    radio_set_offset(frame, random_page->peer.clock_offset);
-    radio_set_address(frame, random_page->peer.address);
-    radio_set_parity(frame, random_page->peer.parity);
+    radio_set_offset(frame, random_page->remote.peer.clock_offset);
+    radio_set_address(frame, random_page->remote.peer.address);
+    radio_set_parity(frame, random_page->remote.peer.parity);
     frame->mode = 0;
     frame->window = 0x8010;
     frame->bit_offset = 0x4000;
@@ -87,20 +88,20 @@ void radio_random_page(const uint8_t *address, uint32_t timeout_ms)
     }
     radio_frame_power(frame, 4);
     discovery_prepare_fhs(frame, random_page->received);
-    memcpy(random_page->peer.address, address, 6);
+    memcpy(random_page->remote.peer.address, address, 6);
     memcpy(random_page->address, hci_info.address, 6);
-    radio_access_parity(random_page->peer.parity, address);
+    radio_access_parity(random_page->remote.peer.parity, address);
     radio_access_parity(random_page->parity, hci_info.address);
     /* Vendor search complements only the low 32 of the 34 parity bits. */
     for (unsigned i = 0; i < 4; ++i)
-        random_page->peer.parity[i] ^= 0xff;
+        random_page->remote.peer.parity[i] ^= 0xff;
     random_page->found = 0;
     random_page->lt_address = radio_allocate_address();
     random_page->clock_offset = classic_device.clock_base;
     random_page->frame = frame;
     random_page->state = SEARCH_PENDING;
     memset(random_page->response, 0, sizeof random_page->response);
-    memcpy(random_page->response, random_page->peer.parity, 4);
+    memcpy(random_page->response, random_page->remote.peer.parity, 4);
     if (timeout_ms)
         random_page->timeout = classic_clock_add(classic_clock(), timeout_ms * 1000 / BT_SLOT_US);
     baseband.state |= 0x80;
@@ -112,4 +113,23 @@ void radio_random_page(const uint8_t *address, uint32_t timeout_ms)
     random_page->activity.profile = 1;
     radio_idle_disable();
     activity_add(&random_page->activity);
+}
+
+void radio_stop_random_page(void)
+{
+    interrupt_lock();
+    if (random_page) {
+        radio_release_address(random_page->lt_address);
+        BT_TEST_PATTERN &= ~4u;
+        BT_CONTROL &= ~(1u << 19);
+        BT_CONTROL &= ~(1u << 16);
+        activity_remove(&random_page->activity);
+        radio_idle_enable();
+        baseband.state &= ~0x80u;
+        if (random_page->frame)
+            radio_frame_release(random_page->frame);
+        bt_free(random_page);
+        random_page = NULL;
+    }
+    interrupt_unlock();
 }

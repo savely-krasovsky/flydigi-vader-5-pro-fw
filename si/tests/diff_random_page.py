@@ -36,6 +36,12 @@ def compare(elf, app):
         for _ in range(6):
             pair.call("search_pause", 0x1E2644A, item+60, result=True)
             pair.call("search_start", 0x1E2636C, item+60, result=True)
+        for cpu in pair.both:
+            cpu.reads[CLOCK] = [(now+i) & 0x7ffffff for i in range(12)]
+        for _ in range(2):
+            pair.call("radio_stop_random_page", 0x1E23F06, budget=50000)
+        require(pair.factory.read(SEARCH, "I") == (0,), "Search cancelled")
+        require(pair.factory.read(ALLOCATED, "B") == (0,), "Search frame released")
         counts += pair.counts
         coverage.update(pair.factory.coverage())
     pair = setup(elf, app)

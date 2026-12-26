@@ -4,9 +4,7 @@
 #include "bluetooth/discovery.h"
 
 typedef struct {
-    uint8_t repetition, extended, lt_address;
-    int8_t rssi;
-    RadioPeer peer;
+    FhsInfo remote;
     uint8_t *eir;
     unsigned length;
 } InquiryResult;

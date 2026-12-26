@@ -24,11 +24,11 @@ void radio_role_scan_prepare(RadioLink *link)
     frame->window = SWITCH_WINDOW;
     int offset = 5 - (int)((frame->window >> 1) & 0x7ff);
     link->last_bit_offset = 0;
-    scan->peer.role_clock = 0;
+    scan->remote.peer.clock_offset = 0;
     scan->substate = 0;
     if (offset < 0) {
         frame->bit_offset = (offset + SLOT_US) & 0x3ff;
-        scan->peer.role_clock = 1;
+        scan->remote.peer.clock_offset = 1;
         radio_set_offset(frame, 1);
         radio_frame_phase(frame, 1);
     } else {
@@ -45,7 +45,7 @@ void radio_role_scan_prepare(RadioLink *link)
     frame->link_control[tx ^ 1] = 0x4010;
     radio_set_address(frame, hci_info.address);
     radio_set_parity(frame, scan->parity[0]);
-    radio_set_offset(frame, scan->peer.role_clock);
+    radio_set_offset(frame, scan->remote.peer.clock_offset);
     frame->tx_header[tx] = 2;
     frame->tx_header[tx ^ 1] = 2;
     frame->tx_control[0] |= 1;
@@ -86,15 +86,15 @@ static void page_offset(RadioLink *link, struct Page *request)
     RadioFrame *frame = link->frame;
     int16_t offset = frame->bit_offset + ((frame->window >> 1) & 0x7ff) - 16;
     if (offset == SLOT_US) {
-        ++request->peer.clock_offset;
+        ++request->remote.peer.clock_offset;
         offset = 0;
     }
     frame->bit_offset = (offset < 0 ? offset + SLOT_US : offset) & 0x3ff;
     if (offset < 0) {
         if ((uint16_t)link->last_bit_offset < HALF_SLOT_US)
-            radio_set_offset(frame, ++request->peer.clock_offset);
+            radio_set_offset(frame, ++request->remote.peer.clock_offset);
     } else if (offset < HALF_SLOT_US && link->last_bit_offset < 0) {
-        radio_set_offset(frame, --request->peer.clock_offset);
+        radio_set_offset(frame, --request->remote.peer.clock_offset);
     }
     link->last_bit_offset = offset;
 }
@@ -109,16 +109,16 @@ void radio_role_page(RadioLink *link, uint16_t offset)
     RadioFrame *frame = link->frame;
     request->backup_address = frame->mode & 7;
     unsigned tx = frame->tx_toggle & 1;
-    memcpy(request->peer.address, link->address, 6);
+    memcpy(request->remote.peer.address, link->address, 6);
     memcpy(request->address, hci_info.address, 6);
-    radio_access_parity(request->peer.parity, link->address);
+    radio_access_parity(request->remote.peer.parity, link->address);
     radio_access_parity(request->parity, request->address);
     request->substate = 0;
     request->train_clock = classic_clock();
     request->lt_address = radio_allocate_address();
     request->clock_offset = classic_device.clock_base;
-    request->repetition = link->page_scan;
-    request->peer.clock_offset = 0;
+    request->remote.repetition = link->page_scan;
+    request->remote.peer.clock_offset = 0;
     request->frame = frame;
     request->state = 1;
     radio_fhs(request->address, classic_device.device_class, request->lt_address, request->fhs);
