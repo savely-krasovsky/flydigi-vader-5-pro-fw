@@ -126,3 +126,12 @@ void p33_program_timer(uint8_t address, uint32_t wake, uint32_t period)
     write_word(period);
     end();
 }
+
+void p33_set_delays(const uint8_t delays[7])
+{
+    begin(P3_LP_STB0_STB1, WRITE);
+    for (unsigned i = 0; i < 6; i += 2)
+        p33_transfer(delays[i] | delays[i + 1] << 4);
+    p33_transfer(delays[6]);
+    end();
+}

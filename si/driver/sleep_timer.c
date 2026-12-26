@@ -27,7 +27,7 @@ bool sleep_timer_set(uint8_t address, uint32_t usec)
     /* Start clock recovery before the deadline. The three stabilization
      * delays are encoded as exponents in the board power configuration. */
     uint32_t wake = period - power.overhead;
-    for (unsigned i = 0; i < sizeof power.stabilization; i++)
+    for (unsigned i = 4; i < sizeof power.stabilization; i++)
         wake -= 1u << power.stabilization[i];
     p33_program_timer(address, wake, period);
     return true;
