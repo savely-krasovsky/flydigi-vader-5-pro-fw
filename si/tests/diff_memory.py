@@ -86,3 +86,38 @@ def compare_stacks(elf, app):
         selected = pair.call("stack_switch", 0x114A, result=True)
         require(selected == contexts[i], "Chosen task")
     return pair.results()
+
+
+def compare_heap(elf, app):
+    from memory import Stacks
+
+    # Include the physical pages touched by these traces. The test call stack
+    # resides below the pool. The MMU windows include unmapped pages as well.
+    pair = MemoryPair(elf, app, ((0x4FB8, 12), (0x117A8, 8),
+                                 (0x20000, 0xBF00), (0x2CC00, 0x3380)), Stacks)
+    for machine in pair.both:
+        machine.start_stacks()
+    rng = random.Random(0x1E2E342)
+    blocks = []
+    for length in (0, 1, 4, 8, 16, 120, 124, 127, 128, 129, 255, 4096, 0x5A5A0000, 0xFFFFFFFF):
+        address = pair.call("heap_allocate", 0x1E2E342, length, result=True, budget=30000)
+        pair.call("heap_release", 0x1E2E22A, address, budget=30000)
+    for _ in range(512):
+        if blocks and (len(blocks) > 24 or rng.randrange(2)):
+            address = blocks.pop(rng.randrange(len(blocks)))
+            pair.call("free", 0x1E2E340, address)
+        else:
+            name, pc = rng.choice((("malloc", 0x1E2E53E), ("heap_zero", 0x1E2E520)))
+            length = rng.randrange(1, 1300)
+            address = pair.call(name, pc, length, result=True)
+            require(address != 0, "Unexpected exhaustion in heap trace")
+            if name == "heap_zero":
+                require(pair.factory.load(address, length) == bytes(length), "Zeroed allocation")
+            data = rng.randbytes(length)
+            for machine in pair.both:
+                machine.store(address, data)
+            blocks.append(address)
+    for address in blocks:
+        pair.call("heap_release", 0x1E2E22A, address)
+    require(pair.factory.read(0x4FC0, "I") == (0x20FF8,), "Heap did not coalesce")
+    return pair.results()
