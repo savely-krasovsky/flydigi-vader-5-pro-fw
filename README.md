@@ -75,6 +75,12 @@ Main:
   firmware hangs there until its power is cut.
 - A profile past the limits of a layer is refused whole instead of being misread.
 - Writing the settings and a USB update no longer disturb each other.
+- The gyroscope of the DInput report is in the accelerometer's axes, so that a
+  host which reads both with one mapping, as SDL does, gets the turns right.
+- A host can drive each trigger motor by a level of its own with the vibration
+  command, as the factory firmware 7.1.5.4 let it. Until it does, the triggers follow
+  the grips.
+- A burst of motion samples that looks wrong no longer switches the gyroscope off.
 
 [Divergences](main/tests/diff/divergences.toml) lists every answer that differs, with
 the reason.
@@ -86,6 +92,7 @@ Controller radio and receiver:
   flash slot.
 - State shared with interrupts is read and cleared with interrupts off.
 - Reports that find their line or endpoint busy wait instead of being lost.
+- A stop of the rumble gets through when the queue of commands is full.
 
 Two tags keep the sources that reproduce the factory images byte for byte:
 [reconstruction-v1](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/tree/reconstruction-v1)
