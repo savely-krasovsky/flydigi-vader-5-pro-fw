@@ -1,6 +1,12 @@
 # Start     End         Section                               Expected
 0x0000d5e   0x0000d6e   .text.interrupt_lock                  open
 0x0000d70   0x0000d84   .text.interrupt_unlock                open
+0x0001254   0x0001282   .text.list_remove                     open
+0x0001282   0x0001298   .text.list_append                     exact
+0x0001804   0x000182e   .text.list_insert                     open
+0x0002152   0x0002164   .text.list_init                       exact
+0x0002164   0x00021c2   .text.queue_init                      open
+0x0002424   0x0002442   .text.semaphore_create                exact
 0x0002964   0x0002966   .data.main_version                    exact
 0x000299c   0x00029cc   .data.board                           open
 0x0002db9   0x0004939   .data.patterns                        exact

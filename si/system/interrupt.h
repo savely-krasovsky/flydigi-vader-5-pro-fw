@@ -12,4 +12,12 @@ void interrupt_register(unsigned source, unsigned priority, InterruptHandler han
 void interrupt_lock(void);
 void interrupt_unlock(void);
 
+/* The BR23 RTOS port drains the pipeline after masking interrupts and
+ * before accessing a scheduler or queue object. */
+static inline void critical_enter(void)
+{
+    interrupt_lock();
+    __asm__ volatile("csync" ::: "memory");
+}
+
 #endif

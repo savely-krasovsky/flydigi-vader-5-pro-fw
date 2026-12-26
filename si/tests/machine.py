@@ -174,7 +174,10 @@ class Machine:
         c.pc = start
         c.set_reg("sp", STACK)
         c.set_reg("rets", RETURN)
-        for i, value in enumerate(args):
+        # PI32v2 passes the first four word arguments in registers.
+        if len(args) > 4:
+            self.write(STACK, "I" * (len(args) - 4), *args[4:])
+        for i, value in enumerate(args[:4]):
             c.set_reg(i, value)
         self.events.clear()
         self.terminated = False
