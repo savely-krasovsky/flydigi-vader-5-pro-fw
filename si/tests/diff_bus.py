@@ -105,6 +105,17 @@ def compare_drivers(elf, app):
             require(factory.regs == rebuilt.regs, f"{name}({pin}, {on}) state diverged")
             counts["GPIO"] += 1
 
+    for device, role in enumerate((0xFF, 1, 0)):
+        require(factory.call(0x1E02794, device) == rebuilt.call("spi_role", device) == role,
+                f"SPI{device} board role")
+        counts["SPI role"] += 1
+    for pin, direction in itertools.product((0, 13, 26, 36, 255), (0, 1, 2, 255)):
+        for bus, entry in ((factory, 0x1E027F4), (rebuilt, "spi_pin")):
+            bus.io.clear()
+            bus.call(entry, pin, direction)
+        require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "SPI pin direction")
+        counts["SPI pin"] += 1
+
     for device, rate in itertools.product((1, 2), (0, 1, 5999999, 6000000, 7999999, 8000000,
                                                    12000000, 24000000, 48000000, 96000000)):
         regs = {a: rng.getrandbits(32) for a in REGISTERS}
@@ -150,16 +161,17 @@ def compare_drivers(elf, app):
                 f"Vector table mismatch for IRQ {line}")
         counts["IRQ setup"] += 1
 
-    # Misaligned DMA and invalid device indices enter the same fatal
-    # path, disabling delivery before waiting in a self branch.
-    for name, pc, args in (("spi_enable", 0x1E03E22, (3,)),
+    # SPI0 is reserved for the flash driver. Its board route is absent.
+    # Misaligned DMA and invalid device indices enter the same fatal path.
+    for name, pc, args in (("spi_open", 0x1E028D0, (0,)),
+                           ("spi_enable", 0x1E03E22, (3,)),
                            ("spi_dma", 0x1E03E38, (1, RX + 2, 32, 0))):
         for machine, entry in ((factory, pc), (rebuilt, name)):
             machine.cpu.set_reg("icfg", 0x300)
             machine.write(0x11964, "I", 0)
             machine.io.clear()
             try:
-                machine.call(entry, *args, budget=64)
+                machine.call(entry, *args, budget=256)
             except AssertionError as error:
                 if not str(error).startswith("Execution budget exhausted"):
                     raise
@@ -171,4 +183,20 @@ def compare_drivers(elf, app):
             require(not machine.cpu.get_reg("icfg") & 0x200, "Interrupts still enabled")
             require(not machine.io, "SPI side effect before assertion")
         counts["SPI assertions"] += 1
+
+    # The board selects group A on SPI2. Supply group B at the configuration
+    # boundary to exercise the dormant D+/D- mux path on each CPU.
+    for bus in (factory, rebuilt):
+        bus.hook(bus.symbols.get("spi_group", 0x1E0275C), lambda *_: ord("B"))
+        bus.write(0x11964, "I", 0)
+        bus.cpu.set_reg("icfg", 0x300)
+        bus.write(CLOCKS, "III", 96000000, 48000000, 24000000)
+    for initial in (0, 0xFFFFFFFF):
+        for bus, entry in ((factory, 0x1E028D0), (rebuilt, "spi_open")):
+            bus.regs[0x1E5100] = initial
+            bus.io.clear()
+            require(bus.call(entry, 2) == 0, "SPI2 alternate route")
+            require(bus.regs[0x1E5100] == (initial | 0xE00) & ~12, "USB pad direction")
+        require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "SPI2 USB pad trace")
+        counts["SPI2 alternate group"] += 1
     return counts, factory.coverage()

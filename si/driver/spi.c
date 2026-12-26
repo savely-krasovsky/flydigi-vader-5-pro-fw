@@ -6,16 +6,6 @@
 
 static Spi *const spi_ports[SPI_COUNT] = {SPI0, SPI1, SPI2};
 
-uint8_t spi_index(int device)
-{
-    if (device >= SPI_COUNT) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    return device;
-}
-
 void spi_interrupt(int device, bool enabled)
 {
     Spi *spi = spi_ports[spi_index(device)];
@@ -63,11 +53,6 @@ void spi_ack(int device)
     spi_ports[spi_index(device)]->control |= SPI_CLEAR;
 }
 
-static bool spi_slave(int device)
-{
-    return spi_index(device) == SPI_MAIN;
-}
-
 void spi_full_duplex(int device)
 {
     Spi *spi = spi_ports[spi_index(device)];
@@ -90,20 +75,20 @@ int spi_open(int device)
 {
     enum { MAIN_HZ = 6000000, LED_HZ = 8000000 };
     Spi *spi = spi_ports[spi_index(device)];
-    bool slave = spi_slave(device);
-    spi_configure_pins(device, slave);
+    uint8_t role = spi_role(device);
+    spi_configure_pins(device);
     /* PC2 is a GPIO interrupt. Neither bus uses automatic chip select. */
     spi->control &= ~SPI_AUTO_SELECT;
-    if (slave)
+    if (role == SPI_SLAVE_ROLE)
         spi->control |= SPI_SLAVE;
-    else
+    else if (role == SPI_MASTER_ROLE)
         spi->control &= ~SPI_SLAVE;
     spi->control &= ~SPI_SAMPLE_FALLING;
     spi->control |= SPI_UPDATE_FALLING;
     spi->control |= SPI_SELECT_IDLE_HIGH;
     spi->control &= ~SPI_CLOCK_IDLE_HIGH;
     spi->control |= SPI_CLEAR;
-    int error = spi_set_rate(device, slave ? MAIN_HZ : LED_HZ);
+    int error = spi_set_rate(device, role == SPI_SLAVE_ROLE ? MAIN_HZ : LED_HZ);
     if (!error)
         spi->control |= SPI_ENABLE;
     return error;

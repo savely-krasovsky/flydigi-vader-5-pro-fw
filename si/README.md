@@ -265,6 +265,13 @@ including the port and DMA interrupts on SI. It covers both uploads, version,
 selection, pairing, display, exchange and polling. Install the repository's formatting tools with
 `make venv` at the root for `make -C si format-check`.
 
+The [board routes](driver/spi_route.c) put SPI1 in slave mode on group B
+for Main and SPI2 in master mode on group A for the LEDs. SPI0 has no role
+in this driver. Opening it hits the assertion before any pad writes.
+[Driver tests](tests/diff_bus.py) also supply group B at the SPI2 route
+lookup in both emulators. This exercises the alternate D+/D− output path
+without changing the firmware's selection.
+
 The [gamepad service](input/service.c) takes a Main sample, updates Home
 button timing, motor feedback and inactivity counters, then dispatches
 the current report mode. The USB XInput path refreshes the sticks and
