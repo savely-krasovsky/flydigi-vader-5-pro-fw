@@ -97,6 +97,12 @@ def compare_schedule(elf, app):
     call("activity_run", 0x1E0EBA2, other)
     call("activity_run_for", 0x1E0EBB6, other, 83)
     require(pair.factory.regs[SLOTS+12] == 3083, "Forced window")
+    first, second = items[2:]
+    for current, peer in ((first, second), (second, first)):
+        call("activity_run", 0x1E0EBA2, current)
+        call("activity_run_others", 0x1E0EC20, current, 21)
+        require(pair.factory.read(CURRENT, "I") == (peer,), "Yield to the other ACL link")
+        require(pair.factory.regs[SLOTS+12] == 3021, "Override the peer's normal window")
     for item in items:
         call("activity_enable", 0x1E0EB86, item, 0)
     fire(pair, 4000, 4)
