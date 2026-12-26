@@ -11,7 +11,14 @@ SECTIONS
     INCLUDE reconstruction/ramcode.ld
     INCLUDE reconstruction/ram.ld
     INCLUDE catalog.ld
-    .text 0x1e40000 : { *(.text .text.* .gpio_ram .spi_code .crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code .system.printf.text) }
+    .text 0x1e40000 : {
+        *.lto.o(.spi_code)
+        *(.text .text.* .gpio_ram .crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code .system.printf.text)
+    }
     .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }
-    .rodata : { *(.rodata .rodata.* .crypto_const .classic_lmp_auth_const .classic_lmp_const .uECC_const) }
+    .rodata : {
+        INCLUDE reconstruction/spi.ld
+        *(.rodata.clock_clients)
+        *(.rodata .rodata.* .crypto_const .classic_lmp_auth_const .classic_lmp_const .uECC_const)
+    }
 }

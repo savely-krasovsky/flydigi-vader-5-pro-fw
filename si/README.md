@@ -661,8 +661,8 @@ Only `diff` and `match` need the reference in this sequence.
 occupies one contiguous span, it keeps the compiler's short calls between
 neighbours. The linker plan chooses the base that puts the most symbols at
 their known addresses within that span, using only object offsets and the
-map. For instance, the VM write entry points fit but their shared append
-routine is shorter and starts later. Other functions use separate sections.
+map. For example, both VM write entry points branch directly to a shared
+append routine in the same module. Other functions use separate sections.
 A static helper emitted in multiple objects can be named by source path,
 as in `.text.bluetooth.packet_pool.list_insert_tail`. The planner selects the
 individual object and the checker verifies the local ELF symbol against its
@@ -765,10 +765,15 @@ buffer addresses. Only the DMA objects carry that alignment. A match covers the 
 calls for those cases. It says nothing about interrupt timing, the code
 behind a modelled call or the number of source bytes recovered.
 
-The [flash device](driver/flash.c) distinguishes direct reads below the
-mapped area from loads through the flash window. Its write path splits
-transfers on 256-byte boundaries. The VM wrapper returns the requested
-length even if the device rejects a write past the configured limit.
+The [flash device](driver/flash.c) derives capacity from the low byte of
+the JEDEC ID. Opening the device checks the size of an optional SPI
+overlay. The BR23 [linker bounds](reconstruction/spi.ld) coincide at
+the clock callback table because this board links SPI code earlier.
+The [read path](driver/flash_read.c) removes whitening on direct reads
+below the mapped area and uses ordinary loads within the flash window.
+The [page writer](driver/flash_program.h) finishes the first page before
+advancing in 256-byte steps. The [VM wrapper](storage/vm_flash.c) returns
+the requested length even if the device rejects a write past its limit.
 The [NOR model](tests/nor.py) tracks every page request, enforces page
 boundaries and programs synthetic bytes by clearing bits only.
 
@@ -822,7 +827,9 @@ erase and programming sequence for different combinations of bank marks.
 The [writer](storage/vm_write.c) tests for a duplicate using a read of the
 requested size. A shorter, identical prefix can suppress a write. Both
 write entry points program the header normally. Only the second uses DMA
-for the body.
+for the body. If the header fits and the device rejects the body, the
+writer still publishes the new offset. A subsequent [record read](storage/vm_access.c)
+checks the entire stored body against the CRC byte, even for a prefix.
 
 The coupled ARM and SI test sends model 130 and requests Switch pairing.
 Both records reach synthetic NOR through the SPI1 interrupt, record router,

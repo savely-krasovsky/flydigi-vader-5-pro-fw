@@ -4,7 +4,7 @@ import unittest
 
 from files import entry
 from machine import ELF
-from nor import PARTITION, VM_DATA
+from nor import PARTITION, STATE, VM_DATA
 from storage import BUFFER
 from vm import CURRENT, EMPTY, VM, Vm
 
@@ -71,3 +71,14 @@ class VmTests(unittest.TestCase):
         self.assertEqual([op for op, *_ in self.si.events],
                          ["program", "program DMA", "program DMA", "program DMA"])
         self.assertEqual(self.si.load(VM_DATA + 4, 516), entry(125, bytes(512)))
+
+    def test_dma_body_rejected_after_header(self):
+        self.si.start_stacks()
+        self.start()
+        self.si.write(STATE + 4, "I", PARTITION + 8)
+        self.si.store(BUFFER, b"abc")
+        self.assertEqual(self.si.call("vm_write_dma", 121, BUFFER, 3, budget=50000), 3)
+        self.assertEqual(self.si.events, [("program", PARTITION + 4, entry(121, b"abc")[:4])])
+        self.assertEqual(self.si.read(VM + 24 + 121*2, "H"), (4,))
+        self.assertEqual(self.si.read(VM + 360, "I"), (PARTITION + 11,))
+        self.assertEqual(self.si.call("vm_read", 121, BUFFER, 3), (-252) & 0xFFFFFFFF)

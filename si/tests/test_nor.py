@@ -103,16 +103,28 @@ class SpiReadTests(unittest.TestCase):
 
 class SpiWriteTests(unittest.TestCase):
     def test_dma_page_split(self):
+        from files import entry
         from flash_port import SpiFlash
-        si = SpiFlash(elf=ELF)
+        from nor import PARTITION, VM_DATA
+        from vm import CURRENT, EMPTY, Vm
+
+        class SpiVm(SpiFlash, Vm):
+            pass
+
+        si = SpiVm(elf=ELF)
+        si.start_stacks()
+        # The preceding record leaves room for a header and four body
+        # bytes on the first page. Only body transfers may use DMA.
+        si.prepare(CURRENT, EMPTY, entry(21, bytes(240)))
+        self.assertEqual(si.call("vm_start", budget=500000), 0)
         data = bytes(range(256))*2
         si.store(BUFFER, data)
-        si.call("flash_program", BUFFER, len(data), BASE + 252, 1, budget=80000)
-        self.assertEqual(si.load(MAPPED + 252, len(data)), data)
+        self.assertEqual(si.call("vm_write_dma", 121, BUFFER, len(data), budget=120000), len(data))
+        self.assertEqual(si.load(VM_DATA + 248, len(data) + 4), entry(121, data))
         ops = [len(e[1])-4 for e in si.events if e[0] == "SPI0" and e[1][0][2] == 2]
-        self.assertEqual(ops, [4, 256, 252])
-        self.assertEqual(si.call("nor_erase", 204, BASE + 267, budget=15000), 0)
-        self.assertEqual(si.load(MAPPED + 252, 512), data[:4] + b"\xff"*256 + data[260:])
+        self.assertEqual(ops, [4, 4, 256, 252])
+        self.assertEqual(si.call("nor_erase", 204, PARTITION + 267, budget=15000), 0)
+        self.assertEqual(si.load(VM_DATA + 252, 512), data[:4] + b"\xff"*256 + data[260:])
 
     def test_limit(self):
         from flash_port import SpiFlash
