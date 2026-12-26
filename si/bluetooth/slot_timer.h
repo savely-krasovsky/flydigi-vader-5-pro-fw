@@ -16,4 +16,15 @@ void slot_timer_schedule(uint8_t index, SlotCallback callback, void *context, ui
 void slot_timer_set(uint8_t index, SlotCallback callback, void *context, uint32_t delay);
 void slot_timer_reset(uint8_t index, uint32_t delay);
 
+static inline void slot_timer_fire(unsigned index)
+{
+    SlotTimer *timer = &baseband.timers[index];
+    if (timer->handler) {
+        SlotCallback callback = (SlotCallback)(timer->handler & ~(uintptr_t)RELEASE_ON_FIRE);
+        callback(timer->context);
+        if (timer->handler & RELEASE_ON_FIRE)
+            baseband.timers_used &= ~(1u << index);
+    }
+}
+
 #endif
