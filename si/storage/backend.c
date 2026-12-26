@@ -17,9 +17,3 @@ int vm_accept(RecordKey key)
 {
     return key >= 1 && key <= 127;
 }
-
-int config_accept(RecordKey key)
-{
-    (void)key;
-    return 1;
-}
