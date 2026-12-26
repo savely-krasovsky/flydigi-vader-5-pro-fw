@@ -38,8 +38,9 @@ class UsbCallbacks(UsbPair):
         data = cpu.load(start, size)
         if cpu is self.factory:
             return data
-        for address in (DEVICE+12, DEVICE+16, CONTROLLER+932, CONTROLLER+936, *range(WORK+544, WORK+584, 4),
-                        *range(CONTROLLER+840, CONTROLLER+900, 4)):
+        workspace, = self.factory.read(CONTROLLER+412, "I")
+        for address in (workspace+524, workspace+528, CONTROLLER+932, CONTROLLER+936,
+                        *range(workspace+544, workspace+584, 4), *range(CONTROLLER+840, CONTROLLER+900, 4)):
             offset = address - start
             if 0 <= offset <= size - 4:
                 pc, = self.factory.read(address, "I")
