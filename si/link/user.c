@@ -102,20 +102,35 @@ static void switch_retry(void)
     if (controller.mode != MODE_SWITCH || controller.mode_request == INCOMING_CONNECTION)
         return;
 
-    if (controller.retry_phase >= RETRY_CONNECT && controller.retry_phase <= RETRY_WAIT &&
-        controller.retry_ticks && !--controller.retry_ticks) {
-        if (controller.retry_phase == RETRY_PAGE) {
-            bluetooth_connect();
-            controller.retry_phase = RETRY_CONNECT;
-        } else if (controller.retry_phase == RETRY_CONNECT ||
-                   !(controller.disconnect_pending & 1)) {
-            bluetooth_disconnect();
-            controller.flags |= RETRY_DISCONNECT;
-            controller.retry_action =
-                controller.retry_phase == RETRY_CONNECT ? RETRY_PAGE : RETRY_CONNECT;
-            controller.retry_phase = 0;
-            controller.retry_delay = 40;
-        }
+    /* A radio callback can update the retry state. Choose the action before
+     * calling out and restart the timer for the selected phase afterwards. */
+    switch (controller.retry_phase) {
+        case RETRY_CONNECT:
+            if (controller.retry_ticks && !--controller.retry_ticks) {
+                bluetooth_disconnect();
+                controller.flags |= RETRY_DISCONNECT;
+                controller.retry_phase = 0;
+                controller.retry_action = RETRY_PAGE;
+                controller.retry_delay = 40;
+            }
+            break;
+        case RETRY_PAGE:
+            if (controller.retry_ticks && !--controller.retry_ticks) {
+                bluetooth_connect();
+                controller.retry_phase = RETRY_CONNECT;
+                controller.retry_ticks = 0;
+            }
+            break;
+        case RETRY_WAIT:
+            if (controller.retry_ticks && !--controller.retry_ticks &&
+                !(controller.disconnect_pending & 1)) {
+                bluetooth_disconnect();
+                controller.flags |= RETRY_DISCONNECT;
+                controller.retry_action = RETRY_CONNECT;
+                controller.retry_delay = 40;
+                controller.retry_phase = 0;
+            }
+            break;
     }
     if (controller.retry_delay && !--controller.retry_delay) {
         if (controller.retry_action == RETRY_PAGE) {

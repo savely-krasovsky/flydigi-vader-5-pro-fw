@@ -29,6 +29,13 @@ class User(Board):
     def page(self, peer, timeout, *_):
         self.event("page", self.load(peer, 6), timeout)
 
+    def interrupt_retry(self, name, phase, timeout, action):
+        # A link notification may arrive before the radio request returns.
+        self.event(name, *self.read(CONTROLLER + 102, "B"), *self.read(CONTROLLER + 218, "H"))
+        self.write(CONTROLLER + 102, "B", phase)
+        self.write(CONTROLLER + 218, "H", timeout)
+        self.write(CONTROLLER + 104, "B", action)
+
     def deliver(self, code, result):
         c = self.cpu
         self.events.clear()
@@ -93,4 +100,25 @@ def compare(elf, app):
             pack_into("<H", data, 158, rng.choice((0, 99, 599, 600, 699, 65535)))
             events = tick(data, pin=(n % 2) << 8)
             require(events[-3:] == [("gamepad",), ("render",), again], "Tick order")
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("bluetooth_disconnect", 0x1E01D38),
+                 lambda *_, cpu=cpu: cpu.interrupt_retry("disconnect", 1, 37, 3))
+        cpu.hook(cpu.symbols.get("bluetooth_connect", 0x1E04A2E),
+                 lambda *_, cpu=cpu: cpu.interrupt_retry("connect", 3, 37, 3))
+    for phase, pending in itertools.product((3, 2, 1), (0, 1, 2)):
+        data = bytearray(1900)
+        data[92], data[102], data[440] = 18, phase, pending
+        pack_into("<H", data, 218, 1)
+        events = tick(data)
+        if phase == 3 and pending & 1:
+            require(events == [("delay", 1), ("gamepad",), ("render",), again], "Pending disconnect")
+            continue
+        name = "connect" if phase == 2 else "disconnect"
+        require(events[1] == (name, phase, 0), "Expired retry timer at radio call")
+        if phase == 2:
+            require(pair.factory.read(CONTROLLER + 218, "H") == (0,), "Page timeout cleared again")
+        else:
+            action = 2 if phase == 1 else 1
+            require(pair.factory.read(CONTROLLER + 104, "BB") == (action, 39), "Next retry phase")
     return pair.results()
