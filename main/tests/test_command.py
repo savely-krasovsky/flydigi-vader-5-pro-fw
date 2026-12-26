@@ -77,9 +77,10 @@ def test_requests(fw):
             result = fw.call(sym("parse_request"), PACKET, BUFFER, BUFFER + 4, BUFFER + 1)
             assert fw.cpu.mem_read(PACKET, 32) == packet
             outputs = fw.cpu.mem_read(BUFFER, 8)
-            if corrupt is None and 2 <= size <= 29:
+            if corrupt is None and (size == 0 or 2 <= size <= 29):
                 assert result == 1
-                assert outputs == struct.pack("<BBHI", packet[2], size - 2, 0xcccc, PACKET + 4)
+                expected_size = 0 if size == 0 else size - 2
+                assert outputs == struct.pack("<BBHI", packet[2], expected_size, 0xcccc, PACKET + 4)
             else:
                 assert result == 0 and outputs == sentinel
     print("1,024 request cases passed")

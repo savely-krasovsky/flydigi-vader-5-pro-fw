@@ -66,8 +66,10 @@ bool parse_request(const uint8_t *frame, uint8_t *command, const uint8_t **paylo
     if (frame_checksum(frame) != request->checksum)
         return false;
 
-    /* A length below two wraps around and is refused with the long ones. */
-    uint8_t size = request->length - 2;
+    /* Wire length includes the command and length fields. Accept 0 as an empty
+     * payload for hosts (such as SDL before 07ac0417) that omit the length byte;
+     * length 1 still wraps around and is refused with the long ones. */
+    uint8_t size = request->length ? request->length - 2 : 0;
     if (size > MAX_REQUEST)
         return false;
     *command = request->command;

@@ -64,6 +64,11 @@ Windows builds the two Telink images natively, see
 
 Main:
 
+- `parse_request()` accepts commands with wire length `0` as an empty payload
+  (matching factory firmware `7.1.5.4`), fixing Steam and older SDL builds
+  (prior to SDL commit `07ac0417`) that omit the length byte on `0x07` and
+  `0x10` discovery queries so all extra buttons (`LM`, `RM`, `C`, `Z`,
+  `Function`, and `M1`–`M4`) are exposed and labeled in Steam.
 - An update cannot write outside its flash slot, and a report that the host broke off
   or sent under a wrong ID is not carried out.
 - The functions that the main loop spends most of its time in run from SRAM. On the
