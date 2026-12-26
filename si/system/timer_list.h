@@ -32,6 +32,18 @@ _Static_assert(offsetof(Timer, deadline) == 20 && offsetof(Timer, id) == 28 &&
                    offsetof(Timer, allocated) == 31,
                "timer allocation");
 
+static inline Timer *task_timer_find(uint16_t id)
+{
+    ListHead *head = &timer_queues.normal;
+    for (ListHead *link = head->next; link != head; link = link->next) {
+        Timer *timer = (Timer *)link;
+        if (timer->id == id)
+            return timer;
+    }
+    return NULL;
+}
+
+void timer_cancel_pending(uint16_t id);
 Timer *timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once,
                     bool high_priority);
 void timer_assign_id(Timer *timer, ListHead *head);
