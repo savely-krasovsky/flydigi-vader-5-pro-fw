@@ -95,3 +95,36 @@ Versions 2.3.0 and 2.4.0 also give incompatible bases for the constant
 pool used by `lmp_tx_version_req` and `lmp_tx_features_req_ext`.
 The candidate counts above include these conflicts to keep search and
 validation distinct.
+
+## Assertion policy and controller ABI
+
+```sh
+python3 si/research/sdk/build.py work/si/ac63 --assertions --out work/si/sdk-assertions
+work/si/venv/bin/python si/research/sdk/compare.py --builds work/si/sdk-assertions
+python3 si/research/sdk/abi.py work/si/ac63
+```
+
+The second profile removes the example's release define and keeps failed
+assertions in the interrupt lock with logging off. This resembles the
+handler at `0x1e003ac`. Building all fifteen versions gives the most
+candidate bytes in 0.4.0 again, 10,112 bytes (4.64%) including 4,390 bytes
+in Bluetooth sections. The `bd_base` conflict remains. Two references to
+the same LE object now also disagree by four bytes.
+
+The ABI check reads the debug types of the link manager directly from
+each pinned controller archive. It reports structure size and the byte
+offset of one member. No source checkout or HID build is necessary.
+
+| Object or member | AC63 BR23 0.4.0 through 2.4.0 | SI 3.6.0.5 | SI evidence |
+| --- | ---: | ---: | --- |
+| TX payload offset | 28 | 24 | Allocation at `0x1e1cb4c`, formatter at `0x1e1cb86` |
+| TX length offset | 10 | 8 | Halfword store at `0x1e1cc36` |
+| RX header size | 28 | 32 | Allocation and zeroing at `0x1e1de7c` |
+| LMP connection stride | 216–280 | 144 | Two entries starting at `0x11394`, lookup at `0x1e1dde6` |
+| LMP link pointer offset | 188–220 | 116 | Same lookup |
+| Radio frame pointer offset | 160–196 | 228 | Queue selection at `0x1e220de` |
+
+All fifteen public releases disagree with the application on these
+boundaries. Changing a compiler flag cannot move a field in an existing
+IR structure. The link therefore reuses compatible members of the
+archive and implements the board's packet and link layouts in C.
