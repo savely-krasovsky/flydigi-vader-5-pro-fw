@@ -47,11 +47,13 @@ def compare(elf, app):
             cpu.regs[TRIM] = 0xFFF80000 | value << 13
         trim = pair.call("radio_read_trim", 0x1E16A54, result=True)
         require(trim == value & 63, "Analog trim")
-    for zero_based in (0, 1):
+    unused = pair.factory.load(EXCHANGE+32+79, 1)
+    for zero_based in range(256):
         pair.call("radio_fill_channels", 0x1E2672E, zero_based)
         offset = 0 if zero_based else 2
         order = (*range(0, 80, 2), *range(1, 79, 2))
         require(pair.factory.load(EXCHANGE+32, 79) == bytes(i+offset for i in order), "RF channels")
+        require(pair.factory.load(EXCHANGE+32+79, 1) == unused, "RF channel table padding")
     for index, offset in enumerate((-200, 0, 200)):
         for cpu in pair.both:
             cpu.write(CONFIG+16, "h", offset)

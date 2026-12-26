@@ -136,15 +136,15 @@ void radio_prepare_rx(RadioLink *link, unsigned bank)
     link->rx_buffer[bank] = buffer;
 }
 
-void radio_fill_channels(bool zero_based)
+void radio_fill_channels(uint8_t zero_based)
 {
-    unsigned offset = zero_based ? 0 : 2;
-    int8_t channel = 0;
-    for (unsigned i = 0; i < 40; ++i, channel += 2)
-        classic_exchange.frequencies[0][i] = channel + offset;
-    channel = 1;
-    for (unsigned i = 0; i < 39; ++i, channel += 2)
-        classic_exchange.frequencies[0][i + 40] = channel + offset;
+    /* The carrier test uses MHz above 2400, normal operation above 2402. */
+    uint8_t *table = classic_exchange.frequencies[0];
+    unsigned offset = 2 * !zero_based;
+    for (int8_t channel = 0; channel < 79; channel += 2)
+        *table++ = channel + offset;
+    for (int8_t channel = 1; channel < 79; channel += 2)
+        *table++ = channel + offset;
 }
 
 void radio_coexistence(void *context)
