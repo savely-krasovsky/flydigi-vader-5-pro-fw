@@ -13,10 +13,14 @@ SECTIONS
         *(.text.mmu_map .text.mmu_unmap .text.mmu_trim .text.mmu_move .text.mmu_extend)
         *(.text.context_irq .text.stack_switch .text.stack_base .text.interrupt_masked)
         *(.text.scheduler_yield)
-        *.lto.o(.text.scheduler_* .text.task_*)
+        /* scheduler_switched runs from flash. The radio receive queue
+         * also shares a name prefix with the kernel queue functions. */
+        *.lto.o(.text.scheduler_suspend .text.scheduler_select .text.scheduler_resume)
+        *.lto.o(.text.scheduler_wait .text.scheduler_start .text.task_*)
         *.lto.o(.text.delay_current .text.find_in_list)
         *.lto.o(.text.list_insert)
-        *.lto.o(.text.queue_* .text.enqueue .text.dequeue)
+        *.lto.o(.text.enqueue .text.dequeue .text.queue_empty .text.queue_count)
+        *.lto.o(.text.queue_receive_irq .text.queue_send .text.queue_destroy)
         *.lto.o(.text.mutex_*)
         */system/semaphore.o(.text.*)
         *.lto.o(.text.mailbox_*)
@@ -76,7 +80,7 @@ SECTIONS
         *.lto.o(.text.detach_activity)
         *.lto.o(.text.radio_* .text.classic_* .text.slot_* .text.lmp_* .text.ssp_*)
         *.lto.o(.text.discovery_* .text.listen_for_* .text.pause_* .text.send_page)
-        *.lto.o(.text.transmit_* .text.receive_*)
+        *.lto.o(.text.transmit_* .text.receive_* .text.queue_received)
         *(.crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
     }
     .system 0x1e2b18c : AT(ADDR(.system)) {

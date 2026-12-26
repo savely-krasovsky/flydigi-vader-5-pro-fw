@@ -159,6 +159,7 @@ static bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
 
     kernel_assert(!(scheduler_running && suspend_depth && ticks));
 
+    TaskList *senders = &queue->senders;
     for (;;) {
         critical_enter();
         if (queue->count < queue->capacity) {
@@ -177,7 +178,7 @@ static bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
             return false;
         }
         if (!timing) {
-            timeout_start(&timer);
+            STAMP_TIMEOUT(&timer);
             timing = 1;
         }
         interrupt_unlock();
@@ -190,7 +191,7 @@ static bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
             return false;
         }
         if (queue_full(queue)) {
-            scheduler_wait(&queue->senders, ticks);
+            scheduler_wait(senders, ticks);
             queue_unlock(queue);
             if (!scheduler_resume())
                 PORT_YIELD();
