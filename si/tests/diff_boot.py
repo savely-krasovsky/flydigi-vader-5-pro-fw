@@ -42,10 +42,10 @@ class BootPort(SpiFlash):
         return super().mmio(address, width, write, value)
 
 
-def setup(elf, app):
+def setup(elf, app, model=BootPort):
     pair = StoragePair(elf, app, (*VM_WINDOWS, (BOOT, 40), (IMAGE, 24), (MOUNTS, 8),
                                   (0x6D98, 84), (0x6E58, 24), (READY, 4), (FLASH_DEVICE, 20),
-                                  (DISPATCHER, 36), (MAPPED, 0x4000), (0x493C, 32)), BootPort)
+                                  (DISPATCHER, 36), (MAPPED, 0x4000), (0x493C, 32)), model)
     pair.call("boot_accept", 0x1E2BC56, PARAMETERS)
     require(pair.factory.read(BOOT+16, "IIIHH8s") ==
             (BASE, MAPPED, 0x6000, 0x1234, 0x3210, bytes(range(8))), "Boot parameter block")
@@ -81,6 +81,45 @@ def compare(elf, app):
     require(pair.factory.load(BTIF, 10) == entry(102, b"123456"), "Address programmed through SPI0")
     require(pair.factory.cycles == pair.rebuilt.cycles, "SPI0 cycles")
     return pair.results()
+
+
+def compare_missing_vm(elf, app):
+    from collections import Counter
+    from p33 import WRITE
+
+    class Reset(Exception):
+        pass
+
+    class MissingVolume(BootPort):
+        def p33_access(self, op, address, value):
+            if op == WRITE and address == 0xA0 and value & 16:
+                raise Reset
+
+    counts = Counter()
+    visited = set()
+    # The directory terminator is checked before the name. Even a "vm"
+    # record in that slot must request a reset without touching the NOR.
+    for name in (b"vm", b"end"):
+        pair = setup(elf, app, MissingVolume)
+        for cpu in pair.both:
+            cpu.store(MAPPED+64, header(name, PARTITION, 8192, 16, True))
+            cpu.store(IMAGE, bytes([0xa5])*24)
+            cpu.p33.regs[0xA0] = 0x81
+            try:
+                cpu.call(cpu.symbols.get("sd_start", 0x1E2BBC8), budget=10000)
+            except Reset:
+                require(cpu.p33.regs[0xA0] == 0x91, "Other P33 power bits changed")
+                require(cpu.read(BOOT+4, "III") == (0, 0, 0), "Terminator used as a volume")
+                require(cpu.read(IMAGE, "6I") == (BASE, MAPPED, MAPPED, MAPPED+0x6000, 0, 0),
+                        "Partial SDFILE initialization")
+                require(not cpu.cycles, "Unexpected flash access without a VM volume")
+            else:
+                raise AssertionError("Missing VM volume did not request a reset")
+        pair.check("missing VM volume")
+        require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "SDFILE reset sequence")
+        counts.update(pair.counts)
+        visited.update(pair.factory.coverage())
+    return counts, visited
 
 
 def compare_services(elf, app):
