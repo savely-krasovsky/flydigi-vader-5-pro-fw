@@ -81,14 +81,12 @@ enum { DETACH_SENT = 1 << 3 };
 extern LmpConnection connections[BR_EDR_LINKS];
 
 void lmp_reset_connections(void);
-void lmp_event(const uint32_t *arguments);
 void lmp_command(const uint32_t *arguments);
 void lmp_connection_command(const uint32_t *arguments);
 void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args);
 void lmp_request(LmpConnection *connection, const char *format, ...);
 void lmp_response(LmpConnection *connection, const char *format, ...);
 void lmp_process(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request);
-void lmp_request_name(LmpConnection *connection);
 void lmp_request_features(LmpConnection *connection);
 void lmp_request_version(LmpConnection *connection);
 void lmp_request_extended_features(LmpConnection *connection);

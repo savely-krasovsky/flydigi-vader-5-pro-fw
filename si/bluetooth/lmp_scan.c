@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_scan.h"
+#include "bluetooth/lmp_name.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/inquiry.h"
 #include "bluetooth/capabilities.h"

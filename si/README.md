@@ -429,9 +429,15 @@ This test verifies only the vector for IRQ 27, whose receive handler
 remains an import. A second test enters the [controller task](bluetooth/controller_task.c)
 before radio calibration, then [delivers queued messages](tests/diff_controller_task.py)
 to acknowledge startup, run both workers and start and stop LE advertising.
-The two update requests reach the same empty board callback. Classic commands
-and connection requests have separate handlers. The radio event dispatch
-and the receive interrupt are still external at this boundary.
+The two update requests reach the same empty board callback. The test
+also sends a scan command and opens an incoming Classic link through the
+mailbox. The [radio event handler](bluetooth/lmp_event.c) assigns handles
+starting at 48. A name query uses a separate handler from the two regular
+roles. The full role machines, common packet decoder and encryption start
+remain imports. [Event tests](tests/diff_lmp_event.py) cover slot limits,
+role changes, power requests and the order of synchronous link events.
+For voice modes 0 and 1 the controller asserts after programming the DMA
+banks. The tests compare both machines at entry to the assertion handler.
 
 ### Classic discovery and link control
 

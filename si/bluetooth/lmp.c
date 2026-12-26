@@ -199,11 +199,6 @@ void lmp_process(LmpConnection *connection, ReceivePacket *packet, const LmpRequ
     }
 }
 
-void lmp_request_name(LmpConnection *connection)
-{
-    lmp_request(connection, opcode_reason, 2, 0);
-}
-
 void lmp_request_features(LmpConnection *connection)
 {
     enum { FEATURES_REQ = 39 };
