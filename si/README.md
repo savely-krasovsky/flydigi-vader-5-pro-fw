@@ -110,8 +110,9 @@ The default target builds `si/out/component.elf` from the C and
 assembly modules and the pinned compiler libraries. It needs no factory
 files, research experiments or SDK. It places code at
 a separate address for testing. [imports.ld](reconstruction/imports.ld)
-lists the remaining services, mask ROM and shared memory. No code is
-supplied for the services. [ram.h](reconstruction/ram.h) checks offsets
+lists the remaining services, mask ROM and shared memory. The test CPU traps on an imported flash service unless the test
+explicitly models its effects. A matched caller can still refer to an
+unimplemented service at its known address. [ram.h](reconstruction/ram.h) checks offsets
 in the partial task and board state layouts.
 
 Both links use the R3 toolchain's `libc.a` and `libcompiler-rt.a`.
@@ -139,7 +140,9 @@ build place the matching `crypto_toolbox_Osize.a` and `btctrler.a` in
 No SDK archive is distributed here.
 
 The [SSP](sdk/ssp.c) and [Classic](sdk/classic.c) adapters expose the library
-interfaces. The controller state machine that invokes them is still missing.
+interfaces. The Classic role handlers call the latter during legacy
+pairing and authentication. Secure Simple Pairing still needs its role
+handlers, including the encapsulated public key exchange.
 The link pulls `authentication.o` and `vsprintf.o` from `btctrler.a`. The reconstructed C
 code supplies the assertion handler, byte order conversion and allocation
 from the receive pool. See `si/out/sdk/layout.map` for library membership.
@@ -433,8 +436,7 @@ The two update requests reach the same empty board callback. The test
 also sends a scan command and opens an incoming Classic link through the
 mailbox. The [radio event handler](bluetooth/lmp_event.c) assigns handles
 starting at 48. A name query uses a separate handler from the two regular
-roles. The full role machines, common packet decoder and encryption start
-remain imports. [Event tests](tests/diff_lmp_event.py) cover slot limits,
+roles. [Event tests](tests/diff_lmp_event.py) cover slot limits,
 role changes, power requests and the order of synchronous link events.
 For voice modes 0 and 1 the controller asserts after programming the DMA
 banks. The tests compare both machines at entry to the assertion handler.
@@ -464,6 +466,32 @@ features and the two clock-offset paths. [Policy commands](bluetooth/link_policy
 control role changes and [sniff negotiation](bluetooth/sniff.c). The
 [receive window](bluetooth/sniff_window.c) grows around its nominal centre.
 The controller carries a borrow from the bit offset into the slot clock.
+
+### Classic link establishment
+
+The [common decoder](bluetooth/lmp_receive.c) reads the transaction bit
+before dispatching a packet to any of the role handlers. The primary
+opcode is still shifted at this boundary. The argument of an Accepted
+packet uses the unshifted number. The [decoder tests](tests/diff_lmp_receive.py)
+exercise both transaction IDs, vendor commands, feature pages and the
+outgoing connection sequence up to the link key request.
+
+The [master](bluetooth/lmp_machine.c) and [slave](bluetooth/lmp_slave.c)
+dispatchers advance through multiple steps for one input. A role change
+can pass the same input to the newly installed handler. The [role tests](tests/diff_lmp_role.py)
+drive the slot timers through IRQ 28. The [sniff scheduler](bluetooth/sniff_schedule.c)
+works in both native and link clocks and accounts for a second link.
+
+The [incoming tests](tests/diff_lmp_slave.py) start at a radio link event,
+wait for the HCI host to accept, then submit a peer challenge. The
+controller defers its answer until the host supplies the key. A negative
+reply rejects the challenge and allows the peer to initiate PIN pairing
+on the same link. The SDK profile follows both paths to the encryption
+change event. It also exercises the [outgoing paths](tests/diff_lmp_legacy.py)
+through encryption with a stored key, a link key notification after PIN
+pairing and a detach on an incorrect response. Both CPUs receive synthetic
+addresses, challenges and keys. The tests compare the protocol, timer and
+memory effects. They do not establish radio interoperability.
 
 ### Classic packet ownership
 
