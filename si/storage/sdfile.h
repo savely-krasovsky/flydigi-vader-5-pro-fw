@@ -7,10 +7,10 @@ enum { FILE_SYSTEMS = 1 };
 extern const FileSystem file_systems[FILE_SYSTEMS];
 extern const char sdfile_name[];
 
-typedef struct {
+typedef struct SdEntry {
     uint16_t header_crc, data_crc;
     uint32_t start, size;
-    uint8_t flags, reserved;
+    uint8_t flags, alignment;
     uint16_t last;
     char name[16];
 } SdEntry;

@@ -8,6 +8,7 @@
 #include "driver/charger.h"
 #include "driver/flash.h"
 #include "system/mutex.h"
+#include "system/device.h"
 #include "driver/sfc.h"
 #include "feedback/rumble.h"
 #include "input/motion.h"
@@ -140,7 +141,9 @@ typedef struct {
     uint32_t input_timer, full_timer;
     uint8_t before_switch_rumble[32];
     RumblePacket switch_rumble;
-    uint8_t before_sample[130];
+    uint8_t before_flash_device[86];
+    Device flash_device;
+    uint8_t before_sample[24];
     MainSample sample;
     uint8_t before_timer[4];
     uint32_t timer_prescaler, timer_period;
@@ -151,7 +154,8 @@ typedef struct {
     uint8_t before_radio_idle[32];
     uint8_t radio_idle_active;
     RadioActivity radio_idle;
-    uint8_t before_flash[72];
+    uint8_t before_flash[68];
+    uint8_t flash_ready;
     FlashState flash;
     uint8_t before_pairing[2];
     uint8_t flashplay_pair, flashplay_connect;
@@ -287,6 +291,9 @@ _Static_assert(offsetof(Controller, radio_idle_until) == 416 &&
                    offsetof(Controller, radio_idle) == 1188,
                "Classic idle activity");
 /* These are linker symbols until the full RAM layout has owners. */
+_Static_assert(offsetof(Controller, flash_device) == 900 &&
+                   offsetof(Controller, flash_ready) == 1284,
+               "flash device");
 _Static_assert(offsetof(Controller, flash) == 1288 && offsetof(Controller, flash_lock) == 2204,
                "flash and access lock");
 
