@@ -21,13 +21,13 @@ def setup(elf, app):
     return pair, link
 
 
-def process(pair, packet=b"", command=0, parameters=b""):
+def process(pair, packet=b"", command=0, parameters=b"", *, budget=300000):
     for cpu in pair.both:
         cpu.store(REQUEST, pack("<I", command) + parameters.ljust(20, b"\0"))
         if packet:
             cpu.write(DATA+8, "H", len(packet))
             cpu.store(DATA+32, packet)
-    pair.call("lmp_process", 0x1E1F182, FIRST, DATA if packet else 0, REQUEST, budget=300000)
+    pair.call("lmp_process", 0x1E1F182, FIRST, DATA if packet else 0, REQUEST, budget=budget)
     return pair.factory.read(FIRST+40, "BB")
 
 

@@ -33,7 +33,8 @@ def pop(pair, link=LINKS):
     if not packet:
         return None
     length, = pair.factory.read(packet+8, "H")
-    data = pair.factory.load(packet+24, length)
+    data = pair.rebuilt.load(packet+24, length)
+    require(data == pair.factory.load(packet+24, length), "Outgoing LMP packet")
     pair.call("transmit_release", 0x1E1CC3C, packet)
     return data
 
