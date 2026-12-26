@@ -1,0 +1,275 @@
+#include "bluetooth/activity.h"
+#include "bluetooth/slot_timer.h"
+
+ListHead activities = {&activities, &activities};
+uint8_t activity_timer = UINT8_MAX;
+static RadioActivity *current_activity;
+
+enum { PAUSED = 2, PROFILE_IDLE = 1, PROFILE_SBC = 2 };
+
+static RadioActivity *owner(ListHead *entry)
+{
+    return (RadioActivity *)((uint8_t *)entry - offsetof(RadioActivity, entry));
+}
+
+static void detach_activity(ListHead *entry)
+{
+    entry->next->previous = entry->previous;
+    entry->previous->next = entry->next;
+    entry->next = entry;
+    entry->previous = entry;
+}
+
+static void append_activity(ListHead *entry)
+{
+    list_insert_tail(entry, &activities);
+}
+
+static bool is_link(const RadioActivity *activity)
+{
+    return activity->kind == RADIO_CONNECTION || activity->kind == RADIO_TWS_SCAN;
+}
+
+static void restore_slots(RadioActivity *activity, unsigned slots, unsigned default_slots)
+{
+    if (activity->profile == PROFILE_IDLE) {
+        if (activity->default_slots)
+            activity->slots = activity->default_slots;
+    } else if (activity->profile == PROFILE_SBC) {
+        activity->slots = slots;
+        activity->default_slots = default_slots;
+    }
+}
+
+/* Inquiry and paging windows share the scheduler with up to two links.
+ * The search count determines how many turns a link gets in each round. */
+void activity_adjust(RadioActivity *activity)
+{
+    RadioActivity *link = NULL;
+    unsigned links = 0, searches = 0;
+    bool tws = activity->kind == RADIO_TWS_PAGE || activity->kind == RADIO_TWS_SCAN;
+    for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+        RadioActivity *item = owner(entry);
+        if (item->kind == RADIO_TWS_PAGE || item->kind == RADIO_TWS_SCAN)
+            tws = true;
+        if (is_link(item)) {
+            link = item;
+            ++links;
+        } else if (item->kind != RADIO_IDLE) {
+            ++searches;
+        }
+    }
+
+    unsigned window = activity->kind == RADIO_INQUIRY_SCAN ? 26
+                      : activity->kind == RADIO_PAGE       ? 128
+                                                           : 32;
+    if (!links) {
+        if (activity->kind != RADIO_IDLE)
+            activity->slots = is_link(activity) ? 72 : window;
+        return;
+    }
+    if (links > 1) {
+        if (!tws && links == 2)
+            restore_slots(activity, 128, 48);
+        return;
+    }
+
+    if (is_link(activity)) {
+        if (activity == link) {
+            unsigned slots = tws ? 350 : 128;
+            restore_slots(activity, slots, slots);
+        } else if (tws) {
+            RadioActivity *scan = activity->kind == RADIO_TWS_SCAN ? activity : link;
+            RadioActivity *connection = scan == activity ? link : activity;
+            scan->slots = scan->default_slots = 32;
+            link->quota = 1;
+            connection->slots = connection->default_slots = 64;
+        } else {
+            if (link->profile == PROFILE_SBC) {
+                link->default_slots = 48;
+                link->slots = 128;
+            } else {
+                link->quota = 1;
+                link->slots = 48;
+            }
+            activity->slots = 48;
+        }
+        return;
+    }
+
+    link->quota = searches + 1;
+    if (activity->kind != RADIO_IDLE)
+        activity->slots = window;
+    if (tws) {
+        if (activity->kind == RADIO_PAGE) {
+            link->default_slots = link->profile == PROFILE_SBC ? 350 : 32;
+            link->slots = link->profile == PROFILE_SBC ? 128 : 32;
+        } else {
+            link->default_slots = link->slots = 350;
+        }
+    } else if (activity->kind == RADIO_PAGE) {
+        link->slots = link->profile == PROFILE_SBC ? 128 : 48;
+    } else if (activity->kind != RADIO_IDLE && activity->kind != RADIO_INQUIRY_SCAN) {
+        link->slots = 128;
+    }
+}
+
+static bool activate(RadioActivity *next)
+{
+    if (current_activity == next)
+        return true;
+    if (current_activity) {
+        unsigned delay = current_activity->ops->stop(current_activity);
+        if (delay) {
+            slot_timer_reset(activity_timer, delay);
+            return false;
+        }
+    }
+    if (next)
+        next->ops->start(next);
+    current_activity = next;
+    return true;
+}
+
+void activity_schedule(void *forced)
+{
+    RadioActivity *next = forced;
+    if (next && next == current_activity)
+        goto rearm;
+    while (!next) {
+        for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+            RadioActivity *item = owner(entry);
+            if (!(item->state & PAUSED) && item->runs < item->quota &&
+                (!next || item->credit > next->credit))
+                next = item;
+        }
+        if (next)
+            break;
+        bool ready = false;
+        for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+            RadioActivity *item = owner(entry);
+            item->runs = 0;
+            item->credit = item->priority;
+            if (!(item->state & PAUSED))
+                ready = true;
+        }
+        if (!ready) {
+            activate(NULL);
+            slot_timer_reset(activity_timer, 8);
+            return;
+        }
+    }
+
+    if (!activate(next))
+        return;
+    detach_activity(&next->entry);
+    --next->credit;
+    ++next->runs;
+    for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+        RadioActivity *item = owner(entry);
+        if (item->credit < item->priority)
+            ++item->credit;
+    }
+    append_activity(&next->entry);
+rearm:
+    slot_timer_set(activity_timer, activity_schedule, NULL, next->slots);
+}
+
+static void add_activity(RadioActivity *activity)
+{
+    interrupt_lock();
+    for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+        if (owner(entry) == activity)
+            goto done;
+    }
+    activity->runs = 0;
+    activity->credit = activity->priority;
+    activity->state &= ~PAUSED;
+    activity_adjust(activity);
+    append_activity(&activity->entry);
+    if (activity_timer == UINT8_MAX) {
+        activity_timer = slot_timer_allocate();
+        activity_schedule(NULL);
+    } else if (is_link(activity)) {
+        activity_schedule(activity);
+    }
+done:
+    interrupt_unlock();
+}
+
+void activity_add(RadioActivity *activity)
+{
+    interrupt_lock();
+    add_activity(activity);
+    interrupt_unlock();
+}
+
+static void remove_activity(RadioActivity *activity)
+{
+    interrupt_lock();
+    detach_activity(&activity->entry);
+    if (is_link(activity)) {
+        for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+            RadioActivity *item = owner(entry);
+            if (is_link(item)) {
+                activity_adjust(item);
+                break;
+            }
+        }
+    }
+    if (activity == current_activity) {
+        activity->ops->stop(activity);
+        current_activity = NULL;
+        if (activities.next == &activities) {
+            slot_timer_release(activity_timer);
+            activity_timer = UINT8_MAX;
+        } else {
+            activity_schedule(NULL);
+        }
+    }
+    interrupt_unlock();
+}
+
+void activity_remove(RadioActivity *activity)
+{
+    interrupt_lock();
+    remove_activity(activity);
+    interrupt_unlock();
+}
+
+void activity_enable(RadioActivity *activity, bool enable)
+{
+    interrupt_lock();
+    if (enable)
+        activity->state &= ~PAUSED;
+    else
+        activity->state |= PAUSED;
+    interrupt_unlock();
+}
+
+void activity_run(RadioActivity *activity)
+{
+    interrupt_lock();
+    activity_schedule(activity);
+    interrupt_unlock();
+}
+
+void activity_run_for(RadioActivity *activity, unsigned slots)
+{
+    interrupt_lock();
+    activity_schedule(activity);
+    slot_timer_reset(activity_timer, slots);
+    interrupt_unlock();
+}
+
+void activity_restart(void)
+{
+    interrupt_lock();
+    for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+        RadioActivity *item = owner(entry);
+        item->runs = 0;
+        item->credit = item->priority;
+    }
+    activate(NULL);
+    interrupt_unlock();
+}
