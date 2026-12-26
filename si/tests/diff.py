@@ -14,6 +14,7 @@ import diff_kernel
 import diff_lighting
 import diff_link
 import diff_memory
+import diff_nor
 import diff_p33
 import diff_power_cycle
 import diff_records
@@ -50,7 +51,7 @@ def run(elf, application):
                     diff_rumble.compare_bands, diff_rumble.compare_packets,
                     diff_power_cycle.compare_settings, diff_charge.compare_start,
                     diff_device.compare, diff_storage.compare, diff_storage.compare_addresses,
-                    diff_storage.compare_config):
+                    diff_storage.compare_config, diff_nor.compare):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())

@@ -1,6 +1,7 @@
 /* The flash controller cannot fetch code while its clock and pins are
  * changing. Include all local helpers as well as the public entry points. */
 .ram_code : {
+    */driver/nor.o(.text .text.*)
     */driver/sfc.o(.text .text.*)
     */driver/standby.o(.text .text.*)
     */driver/p33.o(.text .text.*)

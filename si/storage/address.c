@@ -94,9 +94,9 @@ int address_start(void)
             continue;
         uint32_t offset = file_flash_offset(addresses.base);
         bool small_pages = boot_info.vm.alignment == 1;
-        flash_erase(small_pages ? ERASE_PAGE : ERASE_SECTOR, offset);
+        flash_control(small_pages ? ERASE_PAGE : ERASE_SECTOR, offset);
         if (small_pages)
-            flash_erase(ERASE_PAGE, offset + 256);
+            flash_control(ERASE_PAGE, offset + 256);
     }
     return 0;
 }

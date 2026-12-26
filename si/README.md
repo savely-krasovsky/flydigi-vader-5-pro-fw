@@ -172,6 +172,13 @@ buffer addresses. Only the DMA objects carry that alignment. A match covers the 
 calls for those cases. It says nothing about interrupt timing, the code
 behind a modelled call or the number of source bytes recovered.
 
+The [flash device](driver/flash.c) distinguishes direct reads below the
+mapped area from loads through the flash window. Its write path splits
+transfers on 256-byte boundaries. The VM wrapper returns the requested
+length even if the device rejects a write past the configured limit.
+The [NOR model](tests/nor.py) tracks every page request, enforces page
+boundaries and programs synthetic bytes by clearing bits only.
+
 The [record router](storage/router.c) uses three backends in link order.
 Keys 1 through 99 go directly to VM, and 512 through 700 to the file.
 Other reads fall back to the file on a nonpositive result, even if the

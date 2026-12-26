@@ -74,6 +74,13 @@ typedef struct {
 } SerialFlash;
 
 _Static_assert(offsetof(SerialFlash, divider) == 4, "serial flash controller");
+typedef struct {
+    volatile uint32_t control, reserved, end, start;
+} FlashWindow;
+
+_Static_assert(offsetof(FlashWindow, start) == 12, "flash window");
+
+#define FLASH_WINDOW   ((FlashWindow *)0x1f0300)
 #define CACHE_STATUS   (*(volatile const uint32_t *)0x101000)
 #define SFC            ((SerialFlash *)0x1f0200)
 #define SYSTEM_DIVIDER (*(volatile uint32_t *)0x1e0008)

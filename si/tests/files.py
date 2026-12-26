@@ -31,7 +31,7 @@ class Files(Storage):
         for name, address in (("file_open", 0x1E2B43A), ("file_attributes", 0x1E2B51A),
                               ("file_close", 0x1E2B54E), ("file_flash_offset", 0x1E2B5D4),
                               ("file_seek", 0x1E2B5E4), ("file_write", 0x1E2B630),
-                              ("flash_erase", 0x1E0CE2C)):
+                              ("flash_control", 0x1E0CE2C)):
             self.hook(self.symbols.get(name, address), getattr(self, name))
 
     def file_open(self, path, mode, *_):
@@ -81,7 +81,7 @@ class Files(Storage):
         self.store(self.opened + self.position, payload)
         return size
 
-    def flash_erase(self, command, offset, *_):
+    def flash_control(self, command, offset, *_):
         require(command in (200, 204), "Unexpected erase command")
         self.events.append(("erase", command, offset))
         self.store(offset + 0x1E00000, ERASED[:256 if command == 204 else 4096])
