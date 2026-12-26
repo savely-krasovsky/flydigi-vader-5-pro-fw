@@ -44,9 +44,3 @@ void rtc_input(unsigned pin)
     if (pin <= 1)
         p33_write(R3_PR_DIR, p33_read(R3_PR_DIR) | (1u << pin));
 }
-
-void rtc_trigger_low(void)
-{
-    p33_write(R3_PR_OUT, p33_read(R3_PR_OUT) & ~1u);
-    p33_write(R3_PR_DIR, p33_read(R3_PR_DIR) & ~1u);
-}
