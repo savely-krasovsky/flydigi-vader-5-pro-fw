@@ -1,0 +1,47 @@
+#ifndef SI_CLASSIC_EXCHANGE_H
+#define SI_CLASSIC_EXCHANGE_H
+
+#include "bluetooth/baseband.h"
+
+enum { RADIO_SLOTS = 16, RADIO_FRAMES = 3, RADIO_RX_BANKS = 2, RADIO_RX_SIZE = 1024 };
+
+typedef struct {
+    volatile uint16_t schedule[RADIO_SLOTS];
+    uint8_t frequencies[4][80], cipher_work[16];
+    RadioFrame frames[RADIO_FRAMES];
+    uint8_t rx[BR_EDR_LINKS][RADIO_RX_BANKS][RADIO_RX_SIZE];
+    uint8_t voice[80], update[20];
+    RadioFrame *current;
+    uint8_t hopping[RADIO_FRAMES];
+    uint32_t last_clock[RADIO_FRAMES];
+    uint8_t running, invert, allocated, phase;
+} ClassicExchange;
+
+_Static_assert(sizeof(ClassicExchange) == 5128 && offsetof(ClassicExchange, frames) == 368 &&
+                   offsetof(ClassicExchange, rx) == 908 &&
+                   offsetof(ClassicExchange, voice) == 5004 &&
+                   offsetof(ClassicExchange, current) == 5104 &&
+                   offsetof(ClassicExchange, last_clock) == 5112 &&
+                   offsetof(ClassicExchange, allocated) == 5126,
+               "Classic radio exchange memory");
+
+extern ClassicExchange classic_exchange;
+extern uint8_t coexistence_timer;
+void radio_coexistence(void *context);
+
+void radio_gain(RadioFrame *frame, bool automatic, int gain);
+void radio_frame_power(RadioFrame *frame, unsigned level);
+RadioFrame *radio_frame_alloc(void);
+void radio_frame_release(RadioFrame *frame);
+uint8_t radio_hop_index(RadioFrame *frame);
+void radio_frame_select(RadioFrame *frame, uint8_t phase);
+void radio_frame_suspend(RadioFrame *frame);
+void radio_frame_phase(RadioFrame *frame, uint8_t phase);
+void radio_schedule_enable(bool enable);
+void radio_enable_rx(RadioFrame *frame, unsigned bank);
+void radio_link_enable(RadioFrame *frame, unsigned bank, bool enable);
+void radio_rx_pointer(RadioFrame *frame, unsigned bank, const void *buffer);
+void radio_prepare_rx(RadioLink *link, unsigned bank);
+void radio_fill_channels(bool zero_based);
+
+#endif

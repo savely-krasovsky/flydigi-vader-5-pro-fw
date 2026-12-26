@@ -23,7 +23,8 @@ BIN := $(dir $(PI32_CLANG))
 LINK = $(BIN)ld
 include sdk/Makefile.inc
 OUT ?= out
-CFLAGS := -target pi32v2 -mcpu=r3 -Oz -std=c11 -ffreestanding -fno-common -fdata-sections \
+CFLAGS := -target pi32v2 -mcpu=r3 -Oz -g -fdebug-prefix-map=$(abspath ..)=. \
+          -std=c11 -ffreestanding -fno-common -fdata-sections \
           -Wall -Wextra -Werror -I. -isystem $(BIN)../include
 DIRS := base bluetooth driver feedback input lighting link reconstruction storage switch system usb
 SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))

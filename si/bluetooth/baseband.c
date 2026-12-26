@@ -1,4 +1,5 @@
 #include "bluetooth/baseband.h"
+#include "bluetooth/exchange.h"
 #include "driver/br23.h"
 #include "system/fault.h"
 #include "system/interrupt.h"
@@ -98,4 +99,17 @@ unsigned radio_allocate_address(void)
     }
     /* The controller increments the entire mask on exhaustion. */
     return baseband.addresses++;
+}
+
+void radio_link_enable(RadioFrame *frame, unsigned bank, bool enable)
+{
+    enum { ENABLE = 1 << 14 };
+    uint16_t control = frame->link_control[bank];
+    frame->link_control[bank] = enable ? control | ENABLE : control & ~ENABLE;
+}
+
+void radio_enable_rx(RadioFrame *frame, unsigned bank)
+{
+    frame->rx_control[bank != 0] &= ~1u;
+    radio_link_enable(frame, bank, true);
 }
