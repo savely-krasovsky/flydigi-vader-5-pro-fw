@@ -4,6 +4,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_device.h"
+#include "bluetooth/classic_port.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/format.h"
 #include "bluetooth/radio_idle.h"
@@ -92,7 +93,10 @@ void radio_random_page(const uint8_t *address, uint32_t timeout_ms)
         return;
     }
     radio_frame_power(frame, 4);
-    discovery_prepare_fhs(frame, random_page->received);
+    frame->lmp_rx_pointer[0] = RADIO_DMA_OFFSET(random_page->received);
+    frame->lmp_rx_pointer[1] = RADIO_DMA_OFFSET(random_page->received);
+    radio_rx_pointer(frame, 0, random_page->received);
+    radio_rx_pointer(frame, 1, random_page->received);
     memcpy(random_page->remote.peer.address, address, 6);
     memcpy(random_page->address, hci_info.address, 6);
     radio_access_parity(random_page->remote.peer.parity, address);

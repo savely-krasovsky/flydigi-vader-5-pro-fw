@@ -79,7 +79,6 @@ _Static_assert(sizeof(PageRequest) == 16 && offsetof(PageRequest, timer) == 12, 
 
 extern const uint8_t general_inquiry_address[6];
 extern const uint8_t general_inquiry_parity[5];
-void discovery_prepare_fhs(RadioFrame *frame, uint8_t *packet);
 unsigned discovery_sync_bit(RadioFrame *frame);
 FhsInfo *discovery_read_fhs(FhsInfo *remote, const uint8_t *packet);
 void discovery_accept_page(void);

@@ -2,6 +2,7 @@
 #include "bluetooth/access_code.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_device.h"
+#include "bluetooth/classic_port.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/radio_config.h"
@@ -95,30 +96,37 @@ void radio_start_inquiry(const uint8_t *lap, int milliseconds, uint8_t limit)
     radio_frame_power(frame, radio_config.maximum.inquiry);
     memset(inquiry->history, 0, sizeof inquiry->history);
     inquiry->received = 0;
-    uint8_t address[6] = {lap[0], lap[1], lap[2]};
+    uint8_t address[6] = {lap[0], lap[1], lap[2], 0, 0, 0};
     unsigned tx = frame->tx_toggle & 1;
-    BT_INQUIRY_BUFFER = ((uintptr_t)inquiry->eir - BT_EXCHANGE_BASE) | (1u << 31);
+    BT_INQUIRY_BUFFER = RADIO_DMA_OFFSET(inquiry->eir) | (1u << 31);
     frame->window = 70;
-    discovery_prepare_fhs(frame, inquiry->fhs);
+    frame->lmp_rx_pointer[0] = RADIO_DMA_OFFSET(inquiry->fhs);
+    frame->lmp_rx_pointer[1] = RADIO_DMA_OFFSET(inquiry->fhs);
+    radio_rx_pointer(frame, 0, inquiry->fhs);
+    radio_rx_pointer(frame, 1, inquiry->fhs);
     radio_set_offset(frame, 0);
     radio_set_address(frame, address);
     radio_set_parity(frame, general_inquiry_parity);
     radio_set_format(frame, inquiry->train, 8);
     frame->link_control[tx] = 0x4000;
-    inquiry->results.next = inquiry->results.previous = &inquiry->results;
-    inquiry->substate = 0;
-    inquiry->timeout = classic_clock() + milliseconds * 1000 / BT_SLOT_US;
-    inquiry->complete = inquiry_complete;
-    inquiry->limit = limit;
-    inquiry->clock_offset = classic_device.clock_base;
-    inquiry->frame = frame;
-    inquiry->state = 1;
-    inquiry->activity.kind = RADIO_INQUIRY;
-    inquiry->activity.slots = 32;
-    inquiry->activity.quota = 1;
-    inquiry->activity.priority = 1;
-    inquiry->activity.ops = &inquiry_ops;
-    inquiry->activity.profile = 1;
+
+    /* Finish this request even if a clock interrupt changes the active procedure. */
+    struct Inquiry *request = inquiry;
+    request->results.next = &request->results;
+    request->results.previous = &request->results;
+    request->substate = 0;
+    request->timeout = classic_clock() + milliseconds * 1000 / BT_SLOT_US;
+    request->complete = inquiry_complete;
+    request->limit = limit;
+    request->clock_offset = classic_device.clock_base;
+    request->frame = frame;
+    request->state = 1;
+    request->activity.kind = RADIO_INQUIRY;
+    request->activity.slots = 32;
+    request->activity.quota = 1;
+    request->activity.priority = 1;
+    request->activity.ops = &inquiry_ops;
+    request->activity.profile = 1;
     radio_idle_disable();
     activity_add(&inquiry->activity);
 }

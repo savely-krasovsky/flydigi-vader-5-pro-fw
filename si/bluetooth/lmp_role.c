@@ -10,23 +10,10 @@
 #include "bluetooth/transport.h"
 
 enum {
-    SLOT_US = 625,
     SWITCH_DELAY = 250,
     SWITCH_TIMEOUT = 256,
     ROLE_CHANGE = 18,
 };
-
-unsigned radio_slot_offset(RadioLink *link)
-{
-    uint32_t clock = radio_clock_offset(link);
-    int offset = radio_bit_offset(link);
-    unsigned duration = clock & 1 ? SLOT_US : 2 * SLOT_US;
-    if (offset > SLOT_US) {
-        duration = clock & 1 ? 2 * SLOT_US : SLOT_US;
-        offset %= SLOT_US;
-    }
-    return duration - offset;
-}
 
 void lmp_role_changed(unsigned role, RadioLink *link, unsigned status)
 {

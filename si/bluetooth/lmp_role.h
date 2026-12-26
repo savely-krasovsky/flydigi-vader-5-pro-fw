@@ -3,7 +3,6 @@
 
 #include "bluetooth/lmp.h"
 
-unsigned radio_slot_offset(RadioLink *link);
 void lmp_role_changed(unsigned role, RadioLink *link, unsigned status);
 void lmp_role_request(LmpConnection *connection);
 void lmp_role_switch(LmpConnection *connection);

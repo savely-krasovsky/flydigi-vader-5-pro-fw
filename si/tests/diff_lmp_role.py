@@ -19,7 +19,14 @@ def compare(elf, app):
             cpu.write(FRAMES+56, "H", fraction)
             cpu.write(FRAMES+16, "H", 0)
             cpu.write(LINKS+39, "B", role)
-        pair.call("radio_slot_offset", 0x1E225D8, LINKS, result=True)
+        offset = pair.call("radio_slot_offset", 0x1E225D8, LINKS, result=True)
+        phase = fraction - 16 if role else fraction
+        phase = (phase + 0x8000) % 0x10000 - 0x8000
+        duration = 625 if shift & 1 else 1250
+        if phase > 625:
+            duration = 1875 - duration
+            phase %= 625
+        require(offset == duration - phase, "Signed phase and odd/even slot transition")
 
     for role, status in product((0, 1), (0, 53)):
         pair.call("lmp_role_changed", 0x1E1CEBA, role, LINKS, status)

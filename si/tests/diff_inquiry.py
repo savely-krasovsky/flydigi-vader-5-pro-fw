@@ -38,6 +38,12 @@ def compare(elf, app):
         require(item and pair.factory.read(CURRENT, "I") == (item+336,), "Inquiry owns radio")
         require(pair.factory.read(item+332, "I") == (250+length*1000//625,), "Inquiry timeout")
         require(pair.factory.regs[RX_EIR] == 0x80000000 | (item+24-EXCHANGE), "EIR destination")
+        frame, = pair.factory.read(item+364, "I")
+        require(pair.factory.load(frame, 6) == lap.to_bytes(6, "little"), "Zero-extended LAP")
+        fhs = item + 4 - EXCHANGE
+        for offset in (28, 80):
+            require(pair.factory.read(frame+offset, "HH") == (fhs, fhs), "Shared inquiry FHS buffer")
+        require(pair.factory.read(item+368, "II") == (item+368, item+368), "Empty results list")
         require(pair.factory.regs[ALARM] == 268, "Inquiry alarm")
         result(pair, item+376, False)
         result(pair, item+376, True)

@@ -1,5 +1,6 @@
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/classic_clock.h"
+#include "bluetooth/classic_port.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/slot_mask.h"
 #include "driver/br23.h"
@@ -58,17 +59,13 @@ CLASSIC_RF_CODE void radio_schedule_enable(bool enable)
 
 CLASSIC_RF_CODE void radio_frame_suspend(RadioFrame *frame)
 {
-    if ((classic_exchange.schedule[0] & (RADIO_FRAME_LIMIT - 1)) ==
-        (uintptr_t)frame - BT_EXCHANGE_BASE)
+    if ((classic_exchange.schedule[0] & (RADIO_FRAME_LIMIT - 1)) == RADIO_DMA_OFFSET(frame))
         radio_schedule_enable(false);
 }
 
 CLASSIC_RF_CODE uint32_t classic_clock(void)
 {
-    BT_CLOCK_LATCH = 1;
-    while (BT_CLOCK_LATCH) {
-    }
-    return BT_NATIVE_CLOCK;
+    return classic_latch_clock();
 }
 
 CLASSIC_RF_CODE uint8_t radio_hop_index(RadioFrame *frame)
@@ -101,7 +98,7 @@ CLASSIC_RF_CODE void radio_frame_release(RadioFrame *frame)
 
 CLASSIC_RF_CODE void radio_rx_pointer(RadioFrame *frame, unsigned bank, const void *buffer)
 {
-    frame->rx_pointer[bank] = buffer ? (uintptr_t)buffer - BT_EXCHANGE_BASE : 0x8000;
+    frame->rx_pointer[bank] = buffer ? RADIO_DMA_OFFSET(buffer) : 0x8000;
 }
 
 CLASSIC_RF_CODE unsigned radio_allocate_address(void)

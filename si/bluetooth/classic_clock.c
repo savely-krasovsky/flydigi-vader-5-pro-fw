@@ -61,14 +61,14 @@ uint32_t radio_clock_offset(const RadioLink *link)
     return frame_clock_offset(link->frame);
 }
 
-int16_t radio_bit_offset(const RadioLink *link)
+int32_t radio_bit_offset(const RadioLink *link)
 {
     enum { SLAVE = 1 << 3 };
     unsigned flags = link->link_flags;
     int offset = link->frame->bit_offset;
     if (flags & SLAVE)
         offset += ((link->frame->window >> 1) & 0x7ff) - 16;
-    return offset;
+    return (int16_t)offset;
 }
 
 uint32_t radio_native_clock(void)
