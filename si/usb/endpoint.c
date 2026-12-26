@@ -3,7 +3,6 @@
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
 #include "system/interrupt.h"
-#include "system/tick.h"
 #include "usb/controller.h"
 #include <string.h>
 
@@ -11,9 +10,25 @@ enum { PACKET_READY = 1, FIFO_BUSY = 2, UNDERRUN = 4 };
 
 uint8_t usb_tx[2 * USB_DMA_STRIDE];
 
-static bool expired(uint32_t deadline)
+void usb_send_report(const uint8_t *buffer, uint8_t length)
 {
-    return (int32_t)deadline < (int32_t)runtime.jiffies;
+    if (controller.usb_suspended != 1 && (controller.link_state & 1))
+        usb_send(buffer, length);
+}
+
+/* Both status reads use short calls within the EP1 transmit path. */
+#pragma code_seg(".text.usb_tx_status")
+
+static inline uint8_t *tx_buffer(void)
+{
+    UsbEndpoints *endpoints = controller.endpoints[0];
+    return endpoints ? (uint8_t *)endpoints->tx[0] : NULL;
+}
+
+static inline unsigned tx_capacity(void)
+{
+    UsbEndpoints *endpoints = controller.endpoints[0];
+    return endpoints ? endpoints->tx_size[0] : 0;
 }
 
 static unsigned usb_tx_status(void)
@@ -28,13 +43,12 @@ static unsigned usb_tx_status(void)
 
 unsigned usb_send(const uint8_t *buffer, unsigned length)
 {
-    UsbEndpoints *endpoints = controller.endpoints[0];
-    uint8_t *dma = endpoints ? (uint8_t *)endpoints->tx[0] : NULL;
-    unsigned capacity = endpoints ? endpoints->tx_size[0] : 0;
+    uint8_t *dma = tx_buffer();
     uint32_t deadline = runtime.jiffies + length / USB_PACKET_SIZE + 1;
+    unsigned capacity = tx_capacity();
     unsigned remaining = length;
     for (;;) {
-        if (expired(deadline))
+        if ((int32_t)deadline < (int32_t)runtime.jiffies)
             return 0;
         unsigned status = usb_tx_status();
         if (!(status & USB_CSR_ISO)) {
@@ -49,7 +63,7 @@ unsigned usb_send(const uint8_t *buffer, unsigned length)
             if (status & PACKET_READY)
                 continue;
         }
-        unsigned count = remaining < capacity ? remaining : capacity;
+        unsigned count = capacity < remaining ? capacity : remaining;
         if (buffer) {
             memcpy(dma, buffer, count);
             buffer += count;
@@ -60,10 +74,4 @@ unsigned usb_send(const uint8_t *buffer, unsigned length)
         if (!remaining)
             return length;
     }
-}
-
-void usb_send_report(const uint8_t *buffer, uint8_t length)
-{
-    if (controller.usb_suspended != 1 && (controller.link_state & 1))
-        usb_send(buffer, length);
 }
