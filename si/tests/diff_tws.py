@@ -120,3 +120,40 @@ def compare_link(elf, app):
         if active and code == 92:
             require(pop(pair, LINKS) == bytes([8, 46, 30]), "Reject slot request")
     return pair.results()
+
+
+def compare_power(elf, app):
+    ticks, sequence = 0x6EBA, 0x6EBC
+    pair = KernelPair(elf, app, ((ticks, 3), (DATA, 192), (CONTROLLER+81, 1),
+                                 (CONTROLLER+3146, 1)))
+    for counter in (0, 1, 998, 999, 1000, 0xffff):
+        for length in (0, 2):
+            for output in (0, OUTPUT):
+                for cpu in pair.both:
+                    cpu.write(ticks, "H", counter)
+                    cpu.store(OUTPUT, b"abc")
+                size = pair.call("tws_power_exchange", 0x1E293E8, 0, DATA, length, output, result=True)
+                expected = output and (length or (counter+1) % 65536 >= 1000)
+                require(size == (2 if expected else 0), "Power response period")
+    for sample in (0, 9, 10, 11, 255, 256, 65535, 10, 0):
+        for cpu in pair.both:
+            cpu.write(DATA, "H", sample)
+        pair.call("tws_power_receive", 0x1E29414, 0, DATA, 2)
+        pair.call("tws_power_build", 0x1E293D6, 0, OUTPUT, 0, result=True)
+    require(pair.factory.read(CONTROLLER+3146, "B") == (0,), "Low power resets balance")
+
+    pair.call("tws_call_sent", 0x1E2944E, 0)
+    pair.call("tws_call_build", 0x1E2944A, 0, OUTPUT, 0, result=True)
+    require(pair.rebuilt.symbols["tws_calls_begin"] == pair.rebuilt.symbols["tws_calls_end"],
+            "No registered calls")
+    for ids, expected in (((1, 5, 9), 9), ((9, 8, 2), 9), ((1, 255, 0), 0), ((13,), 13), ((), 13)):
+        data = b"".join(pack("<B3xIII", i, 2, 0, 20) for i in ids)
+        for cpu in pair.both:
+            if data:
+                cpu.store(DATA, data)
+        pair.call("tws_call_exchange", 0x1E294DE, 0, DATA, len(data), OUTPUT, result=True)
+        require(pair.factory.read(sequence, "B") == (expected,), "Sequence history")
+    for code in (21, 22):
+        pair.call("tws_call_event", 0x1E294E8, 0, code)
+    require(pair.factory.read(sequence, "B") == (0,), "Call history reset")
+    return pair.results()

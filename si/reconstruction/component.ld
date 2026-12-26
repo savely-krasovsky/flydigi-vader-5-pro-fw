@@ -44,5 +44,6 @@ SECTIONS
     INCLUDE reconstruction/ramcode.ld
     INCLUDE reconstruction/ram.ld
     .text 0x1e40000 : { *(.text .text.* .crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code .system.printf.text) }
+    .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }
     .rodata : { *(.rodata .rodata.* .crypto_const .classic_lmp_auth_const .classic_lmp_const .uECC_const) }
 }
