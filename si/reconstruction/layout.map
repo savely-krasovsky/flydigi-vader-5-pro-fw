@@ -331,6 +331,7 @@
 0x1e16458   0x1e1645a   .rodata.read_mode                     exact
 0x1e1645e   0x1e16467   .rodata.controller_name               exact
 0x1e164c0   0x1e164d0   .rodata.gpio_ports                    exact
+0x1e1ce2a   0x1e1ce4e   .text.endian_change                   exact
 0x1e29874   0x1e29880   .rodata.devices                       exact
 0x1e29880   0x1e2988e   .text.device_control                  exact
 0x1e2988e   0x1e298a4   .text.device_read                     exact
