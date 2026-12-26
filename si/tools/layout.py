@@ -120,13 +120,11 @@ def plan(objects, output):
             address, selector = inputs[item.section]
             if address is not None:
                 lines.append(f"  {item.section} {address:#x} : {{ {selector} }}")
-    # Keep helpers without a matching slot in internal RAM too. Use the
-    # largest remaining gap in the RAM code area and never count this
-    # provisional section as evidence for a match.
-    ram = [item for item in wanted.values() if item.start < FLASH and item.section.startswith(".text.")]
-    gap, start = max((b.start - a.end, a.end) for a, b in zip(ram, ram[1:]))
-    lines.extend([f"  . = {start:#x};", "  INCLUDE reconstruction/ramcode.ld",
-                  f'  ASSERT(SIZEOF(.ram_code) <= {gap:#x}, "RAM helpers exceed gap")',
+    # Reserve temporary space below the power state in the offline link.
+    # No part of this section qualifies for an exact match. As more of the
+    # application is linked, a collision must fail at link time.
+    lines.extend(["  . = 0x10000;", "  INCLUDE reconstruction/ramcode.ld",
+                  '  ASSERT(. <= 0x11520, "Unplaced RAM helpers overlap power state")',
                   "  INCLUDE reconstruction/ram.ld",
                   "  .unplaced 0x1e40000 : { *(.text .text.*) }",
                   "  .constants : { *(.rodata .rodata.*) }",

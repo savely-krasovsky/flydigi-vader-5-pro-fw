@@ -21,7 +21,5 @@ file_close = 0x1e2b54e;
 file_flash_offset = 0x1e2b5d4;
 file_seek = 0x1e2b5e4;
 file_write = 0x1e2b630;
-nor_read = 0x7e6;
 nor_program = 0x938;
 nor_erase = 0xa06;
-nor_read_id = 0xb04;

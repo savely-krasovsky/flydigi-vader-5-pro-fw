@@ -48,3 +48,28 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(si.read(CLOCK, "I"), (HZ,))
         self.assertEqual(si.read(ACTIVE, "B"), (0,))
         self.assertEqual(si.events, [("suspend",), ("resume",)])
+
+
+class SpiReadTests(unittest.TestCase):
+    def test_quad_continuous(self):
+        from flash_port import SFC, SpiFlash
+        si = SpiFlash(elf=ELF)
+        si.regs[SFC] = 0x701
+        si.responses = iter([0, 0, 1, 2, 3])
+        self.assertEqual(si.call("nor_read", BUFFER, 0x123456, 3), 3)
+        self.assertEqual(si.load(BUFFER, 3), b"\1\2\3")
+        tx = [(4, False, byte) for byte in (0x12, 0x34, 0x56, 0xA0)]
+        rx = [(4, True, byte) for byte in (0, 0, 1, 2, 3)]
+        self.assertEqual(si.events, [("suspend",), ("SPI0", tx + rx), ("resume",)])
+
+    def test_id(self):
+        from flash_port import SFC, SpiFlash
+        si = SpiFlash(elf=ELF)
+        si.regs[SFC] = 0x601
+        si.responses = iter([0xC8, 0x40, 0x13, 0])
+        si.call("flash_control", 100, BUFFER)
+        self.assertEqual(si.read(BUFFER, "I"), (0xC84013,))
+        self.assertEqual(si.events[1][1], [(1, False, 255)]*2)
+        self.assertEqual(si.events[2][1][0], (1, False, 0x9F))
+        self.assertEqual(si.events[3][1], [(1, False, 0xBB)]
+                         + [(2, False, byte) for byte in (0, 0, 0, 0xA0)] + [(2, True, 0)])

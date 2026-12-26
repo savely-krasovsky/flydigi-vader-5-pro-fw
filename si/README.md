@@ -158,7 +158,9 @@ filled in from the reference. `check` runs against both links.
 The [serial flash driver](driver/sfc.c) suspends instruction fetches from
 external flash while changing the divider or releasing the port D pins.
 Both links keep these routines, P33 transactions and interrupt locks in
-internal RAM. The partial link uses a gap in RAM code for unplaced helpers.
+internal RAM. The offline layout reserves temporary RAM at `0x10000` for
+unplaced helpers and the SPI0 constant pool. This is only available while
+the remaining application state is absent from the link.
 The matcher excludes that section. The [flash tests](tests/flash.py) trace
 every instruction while SFC is off and reject fetches outside internal RAM.
 
@@ -196,6 +198,14 @@ registers and the tick delay across a reload. They model the two mask ROM
 calls that relinquish and restore the serial flash controller and check
 every instruction fetch between them. The emulator treats the CPU trigger
 as a no-op. Its effect on hardware remains untested.
+
+The [SPI0 path](driver/nor_spi.c) reads the mode from the SFC while
+the port is suspended. Dual and quad continuous reads omit the opcode.
+Reading the JEDEC ID exits continuous mode and issues a dummy read to
+restore it. Register-level tests compare CS, clock widths, byte traffic,
+acknowledgements and output for all 16 mode values. The wrapper reports
+the requested size even if a mode is unsupported or a transfer count
+has been truncated to 16 bits.
 
 The [VM store](storage/vm.c) splits up to 16 KiB into two equal banks.
 The in-memory index contains one 16-bit offset per key. Startup scans
