@@ -2,11 +2,9 @@
 
 import random
 
-from diff_radio import CONFIG
+from diff_radio import CONFIG, Calibration
 from diff_storage import StoragePair, WINDOWS
-from machine import RETURN, require
-from records import Records
-from storage import Storage
+from machine import require
 
 MODEM, ANALOG, BASE = 0x1CFC00, 0x1E1900, 0x1CFC88
 TRIM = 0xE55C
@@ -22,6 +20,9 @@ class RadioHardware:
         self.regs.update(dict.fromkeys(PORTS, 0))
         self.accesses = []
         self.group = 3
+        self.lock_offset = 0
+        self.lock_sample = None
+        self.lock_reads = 0
         self.slope = 1
 
     def lock_status(self):
@@ -29,7 +30,11 @@ class RadioHardware:
         frequency = self.regs[ANALOG+48] & 255
         first, = self.read(CONFIG+55, "B")
         if first == 255:
-            return 1 if self.group is not None and bank == self.group*16 else 0
+            sample = self.lock_reads % 3
+            self.lock_reads += 1
+            if self.group is None or bank != self.group*16 + self.lock_offset:
+                return 0
+            return int(self.lock_sample in (None, sample))
         if self.slope == 3:
             return 2
         distance = frequency - 74 - ((first-bank) & 127) * self.slope
@@ -53,7 +58,7 @@ class RadioHardware:
         return value
 
 
-class RadioPort(RadioHardware, Records, Storage):
+class RadioPort(RadioHardware, Calibration):
     pass
 
 
@@ -142,18 +147,23 @@ def compare_analog(elf, app):
 def compare_scan(elf, app):
     pair = radio_pair(elf, app)
     factory = pair.factory
-    factory.hook(0x1E16FF8, lambda *_: factory.cpu.set_reg("rets", RETURN))
     for group in (*range(8), None):
         for slope in (0, 1, 2, 3):
             for cpu in pair.both:
                 cpu.group = group
+                # Expose each of the three lock reads in isolation and
+                # move the transition between the center and both ends.
+                cpu.lock_offset = (7, 0, 15, 0)[slope]
+                cpu.lock_sample = (0, 1, 2, None)[slope]
+                cpu.lock_reads = 0
                 cpu.slope = slope
                 cpu.write(CONFIG+11, "B", slope)
                 cpu.store(CONFIG+24, b"\xff"*32)
-            factory.cpu.set_reg(12, CONFIG)
-            factory.cpu.set_reg(9, 0)
-            factory.cpu.set_reg(8, 0xffff)
-            pair.call("radio_scan_banks", 0x1E16E46, budget=250000)
+                cpu.records[110] = bytes(6)
+                cpu.records[93] = bytes(20)
+            pair.call("radio_start", 0x1E16D90, budget=400000)
+            groups = 8 if group is None else group + 1
+            require(factory.lock_reads == groups * 9, "Three lock samples per probe")
             first, = factory.read(CONFIG+55, "B")
             require(first == (group or 0)*16 + 15, "First bank with a lock transition")
     return pair.results()
