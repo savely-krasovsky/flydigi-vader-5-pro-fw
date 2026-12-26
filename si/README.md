@@ -49,6 +49,13 @@ make -C si diff
 make -C si match V=1
 ```
 
+Both percentages use the full 217,948-byte application as the denominator.
+`match` reports completely identical ranges, with separate code and data
+totals in `si/out/matches.json`. `diff` reports distinct factory instruction
+bytes reached across all passing comparisons in `si/out/execution.json`.
+The measures overlap. Neither estimates how much maintainable source is
+complete or proves equivalence outside the tested cases.
+
 The default target builds `si/out/component.elf` entirely from source,
 without the factory files, research experiments or SDK. It places code at
 a separate address for testing. [imports.ld](reconstruction/imports.ld)

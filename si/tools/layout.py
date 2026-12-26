@@ -182,9 +182,13 @@ def check(linked, reference, report, verbose):
             results.append(dict(section=item.section, address=item.start, offset=item.offset,
                                 size=item.size, status=status, placed_bytes=len(actual)))
             totals[status] += 1
-    report.write_text(json.dumps({"counts": totals, "ranges": results}, indent=2) + "\n")
-    print(f"SI partial link: {totals['exact']} exact ranges, {totals['code']} code bytes, "
-          f"{totals['data']} data bytes in a {len(app)}-byte application")
+    size = len(app)
+    exact = totals["code"] + totals["data"]
+    summary = dict(application_bytes=size, exact_bytes=exact, counts=totals, ranges=results)
+    report.write_text(json.dumps(summary, indent=2) + "\n")
+    print(f"SI partial link: {totals['exact']} exact ranges, {exact}/{size} ({exact / size:.2%})")
+    print(f"Exact code: {totals['code']} bytes ({totals['code'] / size:.2%} of application), "
+          f"exact data: {totals['data']} bytes ({totals['data'] / size:.2%})")
     print(f"Unmatched layout entries: {totals['size']} size, {totals['bytes']} content, "
           f"{totals['unplaced']} unplaced. See {report}")
     if failed:
