@@ -21,7 +21,7 @@ class Comparison:
 
     def run(self, family, frame, *, length=32, gate=1, mode=18, connected=0, state=0,
             pending=0, disconnect=0, flags=0, cached=0, model=130, read=32, write=None,
-            upload=None, display=None, direct=False):
+            upload=None, display=None, direct=False, wireless=None):
         initial = [(addr, self.rng.randbytes(length)) for addr, length in WINDOWS]
         model_record = self.rng.randbytes(16) + bytes([model]) + self.rng.randbytes(15)
         reads = [self.rng.getrandbits(32) for _ in range(26)]
@@ -49,7 +49,10 @@ class Comparison:
                 device.write(BOARD + slot, "IHBBHHI", ptr, capacity, index, 0, used, 0, callback)
             if display:
                 device.cpu.poke(BOARD + 100, display)
-            if direct:
+            if wireless:
+                device.call(device.symbols.get("select_wireless", 0x1E04202), *wireless)
+                result = None
+            elif direct:
                 result = device.call(device.report)
             else:
                 result = device.transfer(frame, length)
@@ -87,6 +90,12 @@ class Comparison:
                 (0, 1), (0, 1), (0, 128), (0, 1)):
             self.run("select", packet(0x20, bytes([group, action])), pending=pending,
                      connected=conn, state=state, disconnect=disc, flags=flags, gate=gate)
+        # The dispatcher filters out unknown groups and actions. Reach the
+        # selector directly to check its own defaults and link bit test.
+        for group, request, pending, state in itertools.product(
+                (0, 1, 2, 3, 4, 5, 0x101), (0, 1, 2, 3, 0x103), (0, 1), (0, 1, 2, 255)):
+            self.run("wireless selector", None, wireless=(group, request),
+                     connected=1, pending=pending, state=state)
         for action, disc, gate in itertools.product(range(256), (0, 1), (0, 1)):
             self.run("pair", packet(0x22, bytes([action])), disconnect=disc, gate=gate)
         for version, model, cached, stored, read, gate in itertools.product(
@@ -101,6 +110,10 @@ class Comparison:
             self.run("poll" if direct else "exchange", packet(0x24, self.rng.randbytes(27)),
                      mode=mode, flags=flags, connected=conn, state=state, gate=gate, direct=direct)
         for command, slot in [(0x31, 60), (0x33, 76)]:
+            # Place a short destination over the request header, clear of
+            # the source bytes. This reveals which fields SI reloads.
+            self.run("upload header reuse", packet(command, bytes([0, 1, 3, 0x21, 32, 42])),
+                     upload=(slot, INPUT+2, 3, 0, 0, COMPLETE))
             for index, total, size, used in itertools.product(
                     (0, 1, 2, 254, 255), (0, 1, 2, 3, 255), (0, 1, 23, 24, 25, 255),
                     (0, 1, 376, 377, 400, 65535)):
