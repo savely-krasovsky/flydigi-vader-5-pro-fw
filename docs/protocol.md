@@ -101,9 +101,16 @@ The radio chip forwards it without reading it.
 | 3 to 10 | left X, left Y, right X, right Y, signed 16 bits |
 | 11 to 14 | buttons |
 | 15, 16 | triggers |
-| 17 to 22 | gyroscope, three axes |
-| 23 to 28 | accelerometer, three axes |
+| 17 to 22 | gyroscope: the turn about each of the accelerometer's axes |
+| 23 to 28 | accelerometer: across the controller, along it, up |
 | 30 | flags: 1 raw axes, 2 right trigger digital, 4 left trigger digital |
+
+SDL reads both sensors with one mapping, so they have to share their axes. The
+factory image sends the gyroscope as the sensor's sample has it, the turn about the
+vertical first, and a host takes it for a turn about another axis. Measured with
+[dinput_capture.py](../main/tools/dinput_capture.py): a quarter turn flat on a table
+shows on the first gyroscope axis of the factory order, while gravity stays on the
+third axis of the accelerometer.
 
 ### Haptics
 

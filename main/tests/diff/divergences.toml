@@ -690,3 +690,13 @@ The factory image compares each sample with the last one it accepted, so after a
 that lasts it rejects every sample that follows: the accelerometer stays at its old reading \
 and the gyro decays to zero. This image drops a single jump, accepts one that the next sample \
 confirms, and accepts the fourth ready outlier whatever it holds."""
+
+[DV-74]
+title = "the DInput report has the gyroscope in the accelerometer's axes"
+commit = "Send the gyroscope of the DInput report in the accelerometer's axes"
+why = """\
+The factory image copies the gyroscope as the sample has it: the turn about the vertical \
+first, then the one about the axis across the controller and the one along it. The \
+accelerometer of the same report is across, along and up, and a host reads both the same \
+way, so it took a turn about one axis for a turn about another. This image sends the \
+gyroscope in the accelerometer's order, with the turn about the vertical negated."""

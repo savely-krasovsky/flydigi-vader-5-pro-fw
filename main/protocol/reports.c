@@ -1,4 +1,5 @@
 #include "protocol/reports.h"
+#include "base/axis_math.h"
 #include "base/buttons.h"
 #include "base/ram_code.h"
 #include "base/side.h"
@@ -189,7 +190,13 @@ bool build_dinput(uint8_t *frame, const Inputs *inputs)
     if (!controls->rt_analog)
         report->flags |= DINPUT_RT_DIGITAL;
 
-    memcpy(report->gyro, sample->gyro, sizeof report->gyro);
+    /* A host reads both sensors of this report in the accelerometer's axes:
+     * across the controller, along it and up. The sample has the turn about
+     * the vertical first, then the one about the axis across and the one
+     * about the axis along, and the first with the other sign. */
+    report->gyro[0] = sample->gyro[1];
+    report->gyro[1] = sample->gyro[2];
+    report->gyro[2] = clamp_axis(-(int32_t)sample->gyro[0]);
     memcpy(report->accel, sample->accel, sizeof report->accel);
     finish_frame(frame);
     return true;

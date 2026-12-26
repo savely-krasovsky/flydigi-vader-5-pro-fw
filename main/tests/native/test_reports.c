@@ -151,7 +151,9 @@ static void check_dinput(void)
             out[12] |= (level > 64) << 4 | (255 - level > 64) << 5;
             out[15] = level;
             out[16] = 255 - level;
-            memcpy(out + 17, in.raw.gyro, 6);
+            /* The gyroscope in the accelerometer's axes. The first axis is
+             * negated, and at its lowest it stays in range. */
+            memcpy(out + 17, (int16_t[]){INT16_MAX, 27, INT16_MAX}, 6);
             memcpy(out + 23, in.raw.accel, 6);
             out[30] = raw | !(level & 2) << 1 | !(level & 1) << 2;
             expect_frame(build_dinput, &in, out);

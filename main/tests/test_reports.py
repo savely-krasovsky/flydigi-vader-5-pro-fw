@@ -97,7 +97,10 @@ def test_input_frames(fw):
         assert fw.cpu.mem_read(PACKET, 33) == frame + b"!"
 
     # Both triggers count as digital. Only RT is past the travel of a button.
-    check(sym("build_dinput"), b"\xef" + sticks[:8] + b"\x11\x62\x84\0" + sticks[8:] + motion + b"\0\6")
+    # The gyroscope goes out in the accelerometer's axes: its second and third
+    # axis first, then the first one negated, which at its limit stays in range.
+    turned = struct.pack("<6h", 32767, 27, 32767, -23, -4, 0)
+    check(sym("build_dinput"), b"\xef" + sticks[:8] + b"\x11\x62\x84\0" + sticks[8:] + turned + b"\0\6")
 
     # Without a mapping there is neither of the other two.
     fw.cpu.mem_write(PACKET, b"!" * 32)
