@@ -23,7 +23,7 @@ static const PacketLimit enhanced_voice_limits[] = {
 };
 static const PacketLimit basic_voice_limits[] = {{30, 7}, {120, 12}, {180, 13}};
 
-unsigned radio_test_channel(unsigned frequency)
+uint8_t radio_test_channel(uint8_t frequency)
 {
     return radio_frequency_index(frequency);
 }

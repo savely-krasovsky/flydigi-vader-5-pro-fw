@@ -149,7 +149,7 @@ enum {
 };
 static const uint8_t search_frequencies[] = {0, 0, 78};
 
-unsigned radio_search_channel(unsigned frequency)
+uint8_t radio_search_channel(uint8_t frequency)
 {
     return radio_frequency_index(frequency);
 }
