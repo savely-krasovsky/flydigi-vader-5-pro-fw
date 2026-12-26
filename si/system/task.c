@@ -4,6 +4,7 @@
 #include "system/mailbox.h"
 #include "system/scheduler.h"
 #include "system/stack.h"
+#include "system/task_config.h"
 
 int task_create(TaskEntry entry, const char *name, unsigned words, unsigned priority, Task **handle)
 {
@@ -75,4 +76,15 @@ void task_delete(const char *name)
     scheduler_remove(task);
     if (queue)
         mailbox_detach(queue);
+}
+
+const char *task_current_name(void)
+{
+    critical_enter();
+    Task *task = task_current();
+    if (!task)
+        task = task_current();
+    const char *name = task_name(task->name);
+    interrupt_unlock();
+    return name;
 }
