@@ -85,3 +85,38 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(list(members(si, PENDING_READY)), [])
         self.assertEqual(list(members(si, SUSPENDED)), [])
         self.assertEqual(si.read(LOCK_DEPTH, "I"), (0,))
+
+
+class QueueTests(unittest.TestCase):
+    def test_isr_does_not_consume(self):
+        from kernel import seed_scheduler
+        si = Machine(elf=ELF)
+        seed_scheduler(si)
+        si.call("semaphore_create", QUEUE, 1)
+        si.cpu.set_reg("icfg", 0x208)
+        self.assertEqual(si.call("semaphore_wait", QUEUE, 0), 3)
+        self.assertEqual(si.call("queue_count", QUEUE), 1)
+        for _ in range(260):
+            si.call("semaphore_post", QUEUE)
+        self.assertEqual(si.call("queue_count", QUEUE), 255)
+        si.cpu.set_reg("icfg", 0x300)
+        self.assertEqual(si.call("semaphore_wait", QUEUE, 0), 0)
+        self.assertEqual(si.call("queue_count", QUEUE), 254)
+
+    def test_fifo_wrap_and_peek(self):
+        si = Machine(elf=ELF)
+        si.call("queue_init", 2, 4, STORAGE, QUEUE, 0)
+        src, dest = STORAGE + 32, STORAGE + 64
+        si.write(src, "3I", 10, 11, 12)
+        self.assertEqual(si.call("queue_send", QUEUE, src), 1)
+        self.assertEqual(si.call("queue_send", QUEUE, src + 4), 1)
+        self.assertEqual(si.call("queue_send", QUEUE, src + 8), 0)
+        self.assertEqual(si.call("queue_receive", QUEUE, dest, 0, 1), 1)
+        self.assertEqual(si.read(dest, "I"), (10,))
+        self.assertEqual(si.call("queue_count", QUEUE), 2)
+        self.assertEqual(si.call("queue_receive", QUEUE, dest, 0, 0), 1)
+        self.assertEqual(si.call("queue_send", QUEUE, src + 8), 1)
+        for expected in (11, 12):
+            self.assertEqual(si.call("queue_receive", QUEUE, dest, 0, 0), 1)
+            self.assertEqual(si.read(dest, "I"), (expected,))
+        self.assertEqual(si.call("queue_receive", QUEUE, dest, 0, 0), 0)

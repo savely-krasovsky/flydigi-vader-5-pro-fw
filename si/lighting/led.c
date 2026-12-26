@@ -19,7 +19,6 @@ enum {
 /* The SPI engine requires a word-aligned base. The last low byte is
  * outside the encoded pixels and is part of every transfer. */
 static _Alignas(uint32_t) uint8_t led_dma[PULSE_COUNT + 1];
-extern Semaphore led_ready;
 
 void led_submit(void)
 {
@@ -32,7 +31,7 @@ void led_submit(void)
         for (unsigned bit = 0; bit < CHANNEL_BITS; bit++)
             pulses[CHANNEL_BITS * i + bit] = value & (0x80u >> bit) ? PULSE_ONE : PULSE_ZERO;
     }
-    (void)semaphore_wait(&led_ready, 0);
+    (void)semaphore_wait(&controller.led_ready, 0);
     spi_interrupt(SPI_LEDS, true);
     memcpy(led_dma, pulses, sizeof pulses);
     led_dma[PULSE_COUNT] = 0;
@@ -55,7 +54,7 @@ static INTERRUPT void led_irq(void)
         return;
     spi_interrupt(SPI_LEDS, false);
     spi_ack(SPI_LEDS);
-    semaphore_post(&led_ready);
+    semaphore_post(&controller.led_ready);
 }
 
 void led_start(void)
@@ -64,6 +63,6 @@ void led_start(void)
     spi_write_byte(SPI_LEDS, 0);
     task_delay(1);
     interrupt_register(IRQ_SPI2, LED_PRIORITY, led_irq);
-    semaphore_create(&led_ready, 1);
+    semaphore_create(&controller.led_ready, 1);
     animation_loop(BANK_OFF);
 }
