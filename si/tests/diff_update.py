@@ -50,6 +50,11 @@ def compare(elf, app):
                 "Entry validation")
     for offset in range(0, 512, 32):
         pair.call("update_transform", 0x1E29844, rng.randrange(65536), BUFFER+offset, offset)
+    for offset in (1, 3, 4, 31, 33, 0xffff, 0x10000, 0x3ffff, 0x40000, 0xffffffff):
+        pair.call("update_transform", 0x1E29844, rng.randrange(65536), BUFFER+513, offset)
+        for cpu in pair.both:
+            require(cpu.load(BUFFER+512, 1) == body[512:513] and
+                    cpu.load(BUFFER+545, 1) == body[545:546], "One 32-byte directory entry")
     pair.call("update_read", 0x1E0F2B4, BUFFER, 0x10000, 32, result=True)
     for align, length in product((1, 2, 4, 8, 16, 255), (0, 1, 255, 256, 257, 4095, 4096, 65535)):
         for cpu in pair.both:

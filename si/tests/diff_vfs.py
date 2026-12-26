@@ -100,6 +100,18 @@ def compare(elf, app):
         seek(pair, file, 777, 3)
         require(pair.call("sd_tell", 0x1E2BAB6, file, result=True) == size-2, "Relative cursor")
         require(close(pair, file) == 0 and pair.factory.read(mount+72, "I") == (1,), "Close")
+
+    # Normal mounts start zeroed. A prefilled descriptor exposes the
+    # exact part of the 16-byte volume label that SDFILE owns.
+    for cpu in pair.both:
+        cpu.store(BUFFER, b"?"*160)
+    require(pair.call("sd_mount", 0x1E2B6A8, BUFFER, 0, result=True) == 0, "Mount volumes")
+    for cpu in pair.both:
+        res, app_base = cpu.read(BUFFER+24, "II")
+        require(app_base == MAPPED and cpu.load(BUFFER+41, 16) == b"app\0"+b"?"*12,
+                "Application volume label")
+        require(res and cpu.read(res+4, "I") == (RESOURCES,) and
+                cpu.load(res+17, 16) == b"res"+bytes(13), "Zeroed resource volume")
     return pair.results()
 
 

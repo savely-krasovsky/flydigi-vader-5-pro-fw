@@ -525,7 +525,9 @@ The first case-insensitive match wins when the directory repeats a name.
 The [path parser](storage/sd_path.c) counts only invalid CRCs against its
 32-entry retry budget. The [write path](storage/sdfile.c) checks every
 requested byte against the mapped NOR contents before issuing any write.
-The [tests](tests/diff_vfs.py) include a zero-length request.
+The [tests](tests/diff_vfs.py) include a zero-length request and a prefilled
+mount descriptor. SDFILE writes just the three letters and terminator of
+each volume label. The resource volume starts in zeroed heap storage.
 
 Both versions of `app_core` reserve 320 bytes on entry. The application
 task in the SDK's `system.a(init.o)` uses a 32-word inbox. The remaining
@@ -830,6 +832,8 @@ boundaries and programs synthetic bytes by clearing bits only.
 
 The [update storage path](storage/update_flash.c) processes 32-byte
 directory entries and continues the image CRC across successive chunks.
+The SDK header loop consumes one entry per call. Tests cover unaligned
+buffers and word offsets on both sides of the 16-bit seed boundary.
 The [update tests](tests/diff_update.py) compare erase addresses and sizes,
 watchdog strobes and scheduler delays on a synthetic NOR device. They cover
 page and sector prefixes, multiple full blocks and a partial last page.
