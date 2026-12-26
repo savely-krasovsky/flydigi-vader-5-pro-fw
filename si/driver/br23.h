@@ -197,6 +197,7 @@ _Static_assert(sizeof(VoicePort) == 48 && offsetof(VoicePort, tx) == 12 &&
 #define BT_RADIO_DELAY      (*(volatile uint32_t *)0x1c0084)
 #define BT_INQUIRY_RESPONSE (*(volatile uint32_t *)0x1c00c0)
 #define BT_INQUIRY_BUFFER   (*(volatile uint32_t *)0x1c00c4)
+#define BT_TEST_PATTERN     (*(volatile uint32_t *)0x1c00d0)
 #define BT_DISCOVERY_CLOCK  (*(volatile uint32_t *)0x1c00e4)
 #define BT_TEST_CONTROL     (*(volatile uint32_t *)0x1c00f0)
 #define BT_TEST_DATA        (*(volatile uint32_t *)0x1c00f4)

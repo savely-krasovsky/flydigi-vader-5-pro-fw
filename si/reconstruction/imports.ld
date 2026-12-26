@@ -26,5 +26,4 @@ lmp_event = 0x1e1f980;
 lmp_connection_command = 0x1e1fef2;
 classic_rx_irq = 0x1e2432a;
 radio_random_page = 0x1e21c3e;
-radio_fcc_parameters = 0x1e26c2a;
 radio_drain_rx = 0x1e229ea;
