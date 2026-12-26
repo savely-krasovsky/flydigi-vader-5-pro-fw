@@ -8,8 +8,18 @@
 typedef struct LmpConnection LmpConnection;
 
 typedef struct {
-    uint8_t handle, state, reason;
-    uint8_t negotiation[21];
+    uint8_t handle;
+    uint8_t lt_address : 4;
+    uint8_t twin_address : 4;
+    uint8_t timing, offset, interval, window;
+    uint8_t tx_type, rx_type, air_mode, negotiation;
+    uint16_t tx_length, rx_length;
+} EscoParameters;
+
+typedef struct {
+    uint8_t handle, state, link_type, reserved, reason, timer;
+    EscoParameters parameters;
+    const struct EscoCodec *codec;
     LmpConnection *owner;
 } EscoConnection;
 
@@ -37,7 +47,10 @@ struct LmpConnection {
     void (*role_handler)(LmpConnection *connection);
 };
 
-_Static_assert(sizeof(EscoConnection) == 28 && offsetof(EscoConnection, owner) == 24, "eSCO");
+_Static_assert(sizeof(EscoParameters) == 14 && sizeof(EscoConnection) == 28 &&
+                   offsetof(EscoConnection, parameters) == 6 &&
+                   offsetof(EscoConnection, owner) == 24,
+               "eSCO");
 _Static_assert(sizeof(LmpConnection) == 144 && offsetof(LmpConnection, stage) == 40 &&
                    offsetof(LmpConnection, role) == 42 && offsetof(LmpConnection, state) == 80 &&
                    offsetof(LmpConnection, handle) == 88 && offsetof(LmpConnection, link) == 116 &&
@@ -51,6 +64,7 @@ void lmp_request_features(LmpConnection *connection);
 void lmp_request_version(LmpConnection *connection);
 void lmp_request_extended_features(LmpConnection *connection);
 void lmp_read_version(unsigned handle);
+int classic_disconnect(unsigned handle, uint8_t reason);
 void lmp_detach(LmpConnection *connection, uint8_t reason);
 void lmp_setup_complete(LmpConnection *connection);
 LmpConnection *lmp_find(RadioLink *link);

@@ -1,11 +1,12 @@
 #include "bluetooth/lmp.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
-#include <string.h>
 #include "bluetooth/commands.h"
+#include "bluetooth/controller_mail.h"
 #include "bluetooth/format.h"
 #include "system/fault.h"
 #include "system/task.h"
+#include <string.h>
 
 enum {
     LMP_POWER = 1 << 0,
@@ -18,7 +19,7 @@ enum {
     LMP_PAYLOAD = 17,
 };
 
-enum { DETACH = 7, SETUP_COMPLETE = 49 };
+enum { DETACH = 7, SETUP_COMPLETE = 49, ESCAPE_4 = 127 };
 enum { SETUP_SENT = 1 << 2, DETACH_SENT = 1 << 3 };
 
 static LmpConnection connections[BR_EDR_LINKS];
@@ -203,7 +204,7 @@ void lmp_request_version(LmpConnection *connection)
 
 void lmp_request_extended_features(LmpConnection *connection)
 {
-    enum { ESCAPE_4 = 127, FEATURES_REQ_EXT = 3 };
+    enum { FEATURES_REQ_EXT = 3 };
     lmp_request(connection, extended_fields, ESCAPE_4 << 1, FEATURES_REQ_EXT, 1, 1,
                 hci_info.features[1]);
 }
@@ -211,4 +212,36 @@ void lmp_request_extended_features(LmpConnection *connection)
 void lmp_read_version(unsigned handle)
 {
     lmp_request_version(lmp_by_handle(handle));
+}
+
+static const char remove_sco_fields[] = "b03";
+static const char remove_esco_fields[] = "b04";
+
+int classic_disconnect(unsigned handle, uint8_t reason)
+{
+    enum { DISCONNECT_COMMAND = 0x0406, LOCAL_HOST = 0x16, ESCO = 2 };
+    enum { REMOVE_SCO = 44, REMOVE_ESCO = 13, WAIT_REMOVE_SCO = 83, WAIT_REMOVE_ESCO = 85 };
+
+    if (lmp_by_handle(handle))
+        return controller_link_command(handle, 2, DISCONNECT_COMMAND, reason);
+    if (!handle)
+        return 1;
+
+    /* Synchronous links use a local termination reason independently of
+     * the reason in the host command. The PDU carries the air handle. */
+    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c) {
+        EscoConnection *audio = c->esco;
+        if (!audio || audio->handle != handle)
+            continue;
+        if (audio->link_type == ESCO) {
+            lmp_request(c, remove_esco_fields, ESCAPE_4 << 1, REMOVE_ESCO, audio->parameters.handle,
+                        LOCAL_HOST);
+            c->step = WAIT_REMOVE_ESCO;
+        } else {
+            lmp_request(c, remove_sco_fields, REMOVE_SCO << 1, audio->parameters.handle,
+                        LOCAL_HOST);
+            c->step = WAIT_REMOVE_SCO;
+        }
+    }
+    return 0;
 }
