@@ -62,7 +62,6 @@ EXTRA = 0x4EB4
 def enable_irq(pair):
     pair.windows += (*CLASSIC_WINDOWS, (TURN, 8))
     classic_links(pair)
-    pair.call("interrupt_register", 0x1E299D2, EVENT_IRQ, 2, 0x1E18916)
     for device in pair.both:
         device.regs.update({12: 1, 20: 1, 48: 1, 52: 1})
         for i in (0, 1):
@@ -152,3 +151,33 @@ def compare_events(elf, app):
         event(pair)
     counts, coverage = pair.results()
     return counts + advertising.counts, coverage | advertising.factory.coverage()
+
+
+def compare_deadline(elf, app):
+    pair = slot_pair(elf, app)
+
+    def deadline():
+        return pair.call("le_next_slot", 0x1E1A5EC, result=True)
+
+    require(deadline() == 0xFFFFFFFF, "No active slot")
+    for _ in range(2):
+        pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+
+    for first, second, clock, busy in itertools.product(
+            (0, 19, 30, 31, 32, 62, 64, 128), (0, 30, 63), (0, 1, 4, 5, 7, 17, 18, 256), (0, 1)):
+        for device in pair.both:
+            device.write(RADIOS+591, "B", first)
+            device.write(RADIOS+596+591, "B", second)
+            device.anchors[0, 0] = clock
+            device.anchors[1, 0] = 20
+            device.anchors[0, 14] = device.anchors[1, 14] = 0x8000
+            device.busy = busy
+        deadline()
+    for device in pair.both:
+        device.busy = 0
+        for radio in (RADIOS, RADIOS+596):
+            device.write(radio+591, "B", 19)
+        device.reads[8] = [0, 0, 15, 0]
+        device.anchors[0, 0] = 13
+    require(deadline() == 9, "Clock reload during the first sample")
+    return pair.results()

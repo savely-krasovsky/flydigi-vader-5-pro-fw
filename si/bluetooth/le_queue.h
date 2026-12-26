@@ -4,7 +4,6 @@
 #include "base/list.h"
 #include <stdbool.h>
 
-void le_dma_init(void);
 void *le_dma_alloc(bool transmit, unsigned size);
 void le_dma_release(void *data);
 void le_queue_push(ListHead *queue, ListHead *entry);

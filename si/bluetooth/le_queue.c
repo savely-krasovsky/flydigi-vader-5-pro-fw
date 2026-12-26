@@ -1,18 +1,8 @@
 #include "bluetooth/le_queue.h"
-#include "bluetooth/le_radio.h"
 #include "bluetooth/packet_pool.h"
 #include "reconstruction/ram.h"
 #include "system/fault.h"
 #include "system/interrupt.h"
-#include <string.h>
-
-void le_dma_init(void)
-{
-    memset((void *)le_exchange.instances, 0, sizeof le_exchange.instances);
-    controller.le_rx = packet_pool_init(le_exchange.receive_pool, sizeof le_exchange.receive_pool);
-    controller.le_tx =
-        packet_pool_init(le_exchange.transmit_pool, sizeof le_exchange.transmit_pool);
-}
 
 void *le_dma_alloc(bool transmit, unsigned size)
 {

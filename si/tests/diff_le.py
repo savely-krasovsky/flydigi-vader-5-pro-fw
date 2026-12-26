@@ -3,7 +3,7 @@
 import random
 
 from diff_kernel import KernelPair
-from machine import IRQ_CONTROL, require
+from machine import IRQ_CONTROL, VECTORS, require
 from memory import POOL_WINDOWS, Stacks
 
 EXCHANGE = 0xF1E0
@@ -14,13 +14,17 @@ PORT = 0x1C801C
 PHASE = 0x1CFC6C - PORT
 WAKE = PHASE + 4
 POWER = 0x11520
+LE_ENABLE = 0x1CFC80 - PORT
+LE_BASE = 0x1CFC84 - PORT
+LE_END = 0x1CFCBC - PORT
+LE_REGISTERS = (-28, -20, -16, -12, -8, -4, *range(0, 56, 4),
+                PHASE, WAKE, LE_ENABLE, LE_BASE, LE_END)
 
 
 class LePort(Stacks):
     def __init__(self, **options):
         super().__init__(**options)
-        self.regs.update(dict.fromkeys((-28, -16, -8, 0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40,
-                                      44, 48, 52, PHASE, WAKE), 0))
+        self.regs.update(dict.fromkeys(LE_REGISTERS, 0))
         self.regs.update(dict.fromkeys(range(IRQ_CONTROL, IRQ_CONTROL+32, 4), 0))
         self.anchors = {}
         self.reads = {}
@@ -39,7 +43,7 @@ class LePort(Stacks):
                 flags = value >> (4 * slot)
                 self.cpu.irq_config(2 * (address - IRQ_CONTROL) + slot, flags & 1, flags >> 1 & 7)
         reg = address - PORT
-        if reg not in (-28, -16, -8, PHASE, WAKE) and not 0 <= reg <= 52:
+        if reg not in LE_REGISTERS:
             return super().mmio(address, width, write, value)
         require(reg in self.regs and width == 4, f"LE access {address:#x}")
         if write:
@@ -139,15 +143,15 @@ RX_POOL, TX_POOL = EXCHANGE+0x4F0, EXCHANGE+0xEAC
 
 
 def start_dma(pair):
-    from machine import RETURN
-
-    # Execute the memory setup in le_start up to IRQ registration.
-    image = pair.factory
-    image.hook(0x1E1A73E, lambda *_: image.cpu.set_reg("rets", RETURN))
-    image.cpu.set_reg(4, EXCHANGE)
-    image.call(0x1E1A710, EXCHANGE)
-    pair.rebuilt.call("le_dma_init")
-    require(image.read(0x7310+420, "II") == (RX_POOL, TX_POOL), "LE DMA memory")
+    # Isolated queue tests have no radio port. The slot tests execute the
+    # complete radio startup, including the pool and vector setup.
+    for device in pair.both:
+        device.store(EXCHANGE, bytes(16))
+    for offset, pool, size in ((420, RX_POOL, 2492), (424, TX_POOL, 4756)):
+        ptr = pair.call("packet_pool_init", 0x1E0ED9E, pool, size, result=True)
+        require(ptr == pool, "LE DMA pool")
+        for device in pair.both:
+            device.write(0x7310+offset, "I", ptr)
     pair.check("LE pool setup")
 
 
@@ -647,7 +651,13 @@ def slot_pair(elf, app):
     for cpu in pair.both:
         cpu.start_stacks()
         cpu.write(POWER, "II", POWER, POWER)
-    start_dma(pair)
+        for offset in (-28, -20, -16, -12, -8, -4, LE_ENABLE):
+            cpu.regs[offset] = 0x1234FEFE
+    pair.call("le_radio_start", 0x1E1A6E6, budget=20000)
+    for cpu in pair.both:
+        require(cpu.read(VECTORS+38*4, "II") == (0x1E1927A, 0x1E18916), "LE vectors")
+        require((cpu.regs[LE_BASE], cpu.regs[LE_END]) == (EXCHANGE, EXCHANGE+0x2140),
+                "LE exchange memory bounds")
     return pair
 
 
