@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 enum { USB_DEFAULT = 2, USB_ADDRESSED = 3, USB_CONFIGURED = 4 };
+enum { USB_IDLE, USB_DATA_IN, USB_DATA_OUT };
 enum { USB_INTERFACES = 5, USB_CONTROL_PACKET = 64 };
 
 typedef struct {
@@ -38,6 +39,8 @@ _Static_assert(sizeof(UsbWorkspace) == 584 && offsetof(UsbWorkspace, device) == 
                    offsetof(UsbWorkspace, request) == 536 && offsetof(UsbWorkspace, reset) == 564,
                "USB workspace");
 
+unsigned usb_register_setup(unsigned interface, UsbHandler handler);
+unsigned usb_register_reset(unsigned interface, UsbReset handler);
 void usb_disable(void);
 void usb_set_address(unsigned address);
 void usb_bus_reset(UsbDevice *device);
