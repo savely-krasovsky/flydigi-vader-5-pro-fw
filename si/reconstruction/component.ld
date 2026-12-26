@@ -12,6 +12,7 @@ SECTIONS
     .data.charger_control 0x2934 : { *(.data.charger_control) }
     .data.wake_mask 0x2935 : { *(.data.wake_mask) }
     .data.nor_clock 0x2938 : { *(.data.nor_clock) }
+    .data.active_apps 0x293c : { *(.data.active_apps) }
     .data.mounts 0x2944 : { *(.data.mounts) }
     .data.idle_timer 0x2954 : { *(.data.idle_timer) }
     .data.startup_slot 0x2960 : { *(.data.startup_slot) }
@@ -32,6 +33,7 @@ SECTIONS
     .data.le_info 0x4e04 : { *(.data.le_info) }
     .data.last_sync_handle 0x4ec4 : { *(.data.last_sync_handle) }
     .data.classic_device 0x4ee0 : { *(.data.classic_device) }
+    .data.applications 0x4f74 : { *(.data.applications) }
     .data.clock_limits 0x6144 : { *(.data.clock_limits) }
     . = 0x40;
     INCLUDE reconstruction/ramcode.ld

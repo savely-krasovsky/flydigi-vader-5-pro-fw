@@ -66,7 +66,7 @@ typedef struct {
     uint8_t before_adc_result[6];
     volatile uint16_t adc_result;
     uint16_t off_samples, keep_samples, input_samples, full_samples;
-    uint8_t before_timer_id[2];
+    uint16_t app_sequence;
     uint16_t timer_id;
     uint8_t before_link[50];
     uint8_t link_state;
@@ -90,7 +90,9 @@ typedef struct {
     uint8_t rumble_override;
     uint8_t before_flags[15];
     uint32_t flags;
-    uint8_t before_connection[16];
+    uint8_t before_charge_status[4];
+    uint32_t charge_status;
+    uint8_t before_connection[8];
     uint8_t input_power;
     uint8_t before_mode_flags[11];
     uint32_t mode_flags;
@@ -176,7 +178,7 @@ typedef struct {
     uint8_t before_led_ready[156];
     Semaphore led_ready;
     Mutex flash_lock;
-    uint8_t before_timer_ready[80];
+    Mutex app_lock;
     Semaphore timer_ready;
     uint8_t before_adc_samples[416];
     uint16_t adc_samples[ADC_CHANNELS][ADC_SAMPLES];
@@ -213,6 +215,10 @@ _Static_assert(offsetof(Controller, charger_wakeup) == 69 &&
                "power retention");
 _Static_assert(offsetof(Controller, countdown) == 388 && offsetof(Controller, subsecond) == 396,
                "timer counters");
+_Static_assert(offsetof(Controller, app_sequence) == 170 &&
+                   offsetof(Controller, charge_status) == 336 &&
+                   offsetof(Controller, app_lock) == 2284,
+               "application manager");
 _Static_assert(offsetof(Controller, timer_prescaler) == 972 &&
                    offsetof(Controller, timer_ready) == 2364,
                "timer service");
