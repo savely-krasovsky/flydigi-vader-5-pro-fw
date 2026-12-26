@@ -40,3 +40,6 @@ __heap_start = 0x11b8e;
 .bss.crc_lock 0x6d3c (NOLOAD) : { *(.bss.crc_lock) }
 .bss.addresses 0x6d98 (NOLOAD) : { *(.bss.addresses) }
 .bss.config_regions 0x6e58 (NOLOAD) : { *(.bss.config_regions) }
+.bss.tx_memory 0xa95c (NOLOAD) : { *(.bss.tx_memory) }
+.bss.rx_memory 0xb55c (NOLOAD) : { *(.bss.rx_memory) }
+.bss.bulk 0x114c4 (NOLOAD) : { *(.bss.bulk) }
