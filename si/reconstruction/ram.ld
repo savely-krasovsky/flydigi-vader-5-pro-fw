@@ -97,8 +97,17 @@ ASSERT(idle_task == 0x2918, "Idle task slot")
 .bss.sbc_bank 0x72fc (NOLOAD) : { *(.bss.sbc_bank) }
 .bss.current_activity 0x6ec0 (NOLOAD) : { *(.bss.current_activity) }
 .bss.bt_address_text 0x6ec4 (NOLOAD) : { *(.bss.bt_address_text) }
-.bss.tx_memory 0xa95c (NOLOAD) : { *(.bss.tx_memory) }
-.bss.rx_memory 0xb55c (NOLOAD) : { *(.bss.rx_memory) }
+/* Word-addressed bulk buffers shared with the Classic radio. */
+.bss.tx_memory 0xa95c (NOLOAD) : {
+    acl_tx_pool = .;
+    . += 3072;
+    acl_tx_pool_end = .;
+}
+.bss.rx_memory 0xb55c (NOLOAD) : {
+    acl_rx_pool = .;
+    . += 12288;
+    acl_rx_pool_end = .;
+}
 .bss.bulk 0x114c4 (NOLOAD) : { *(.bss.bulk) }
 .bss.hci_transport 0xe570 (NOLOAD) : { *(.bss.hci_transport) }
 .bss.controller_pending 0xe574 (NOLOAD) : { *(.bss.controller_pending) }

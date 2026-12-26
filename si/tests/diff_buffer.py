@@ -65,6 +65,10 @@ def compare_bulk(elf, app):
         machine.store(0xA95C, data)
         machine.write(0x18000, "II", 0x18000, 0x18000)
     pair.call("bulk_start", 0x1E1F90C)
+    for length in (0, 1, 3, 4, 5, 30, 31, 32, 33, 513, 8192, 12288):
+        slots = pair.call("receive_capacity", 0x1E2AE5C, length, result=True)
+        stride = (28 + length + 3) & ~3
+        require(slots == (12288-44) // stride, "Empty receive pool capacity")
     for kind, alloc, release in (("bt", 0x1E1C952, 0x1E1E05C), ("lmp", 0x1E1CD82, 0x1E1CD08)):
         for size in (0, 1, 10, 28, 272, 4096, 16384):
             data = pair.call(kind+"_malloc", alloc, size, result=True, budget=20000)
@@ -94,6 +98,7 @@ def compare_bulk(elf, app):
         packets = []
         for i in range(32):
             size = rng.choice((1, 32, 64, 80, 160, 256, 512, 1024))
+            pair.call("receive_capacity", 0x1E2AE5C, size+32, result=True)
             pair.call("receive_available", 0x1E1F6D0, i % 2, size, result=True)
             ptr = pair.call("receive_alloc", 0x1E1DE40, i % 2, size, result=True)
             if ptr:
