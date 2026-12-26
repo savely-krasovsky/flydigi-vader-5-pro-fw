@@ -58,6 +58,7 @@ import diff_context
 import diff_controller_task
 import diff_device
 import diff_flash
+import diff_gatt
 import diff_hci
 import diff_bt_main
 import diff_host
@@ -182,7 +183,7 @@ def run(elf, application, *, sdk=False):
                     diff_channels.compare, diff_sdp.compare, diff_signaling.compare,
                     diff_switch_report.compare, diff_switch_report.compare_mcu, diff_switch_report.compare_requests, diff_subcommand.compare,
                     diff_bt_main.compare,
-                    diff_att.compare, diff_host.compare, diff_host_init.compare, diff_host_init.compare_restart,
+                    diff_att.compare, diff_gatt.compare, diff_host.compare, diff_host_init.compare, diff_host_init.compare_restart,
                     diff_workers.compare, diff_hci.compare_transport, diff_bluetooth.compare_bytes,
                     diff_access_code.compare, diff_activity.compare, diff_activity.compare_schedule, diff_activity.compare_idle,
                     diff_baseband_commands.compare, diff_baseband_commands.compare_settings,

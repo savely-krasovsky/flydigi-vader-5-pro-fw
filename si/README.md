@@ -624,6 +624,13 @@ not return from the final one-byte fragment in the emulator. Only the
 preceding six fragments are compared for that query. The [response
 builder](bluetooth/sdp.c) preserves the original length arithmetic.
 
+[GATT discovery](bluetooth/gatt.c) selects prebuilt responses by profile
+and handle range. The serial profile advertises MTU 133. HID uses MTU 23.
+[Discovery tests](tests/diff_gatt.py) exercise every nonempty subrange
+of handles 1 through 53 and the open end 65535 for Find Information and
+characteristic discovery. The tests compare returned packets, silence,
+request identifiers, delays and the request for LE connection parameters.
+
 The [ATT replies](bluetooth/att.c) carry the active handle and CID.
 [Packet tests](tests/diff_att.py) check every transmitted byte, including
 MTU exchange, discovery, errors and long reads. The two-byte read helper
