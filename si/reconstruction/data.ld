@@ -12,7 +12,6 @@
 .data.tws_media_queue 0x294c : AT(__ram_load + ADDR(.data.tws_media_queue)) { *(.data.tws_media_queue) }
 .data.idle_timer 0x2954 : AT(__ram_load + ADDR(.data.idle_timer)) { *(.data.idle_timer) }
 .data.runtime 0x2960 : AT(__ram_load + ADDR(.data.runtime)) { *(.data.runtime) }
-.data.activities 0x2988 : AT(__ram_load + ADDR(.data.activities)) { *(.data.activities) }
 .data.sniff_window 0x2990 : AT(__ram_load + ADDR(.data.sniff_window)) { *(.data.sniff_window) }
 .data.board 0x299c : AT(__ram_load + ADDR(.data.board)) { *(.data.board) }
 .data.firmware_revision 0x29cc : AT(__ram_load + ADDR(.data.firmware_revision)) { *(.data.firmware_revision) }

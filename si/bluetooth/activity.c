@@ -3,22 +3,18 @@
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/radio_idle.h"
 
-ListHead activities = {&activities, &activities};
 static RadioActivity *current_activity;
 
 enum { PAUSED = 2, PROFILE_IDLE = 1, PROFILE_SBC = 2 };
 
 static void detach_activity(ListHead *entry)
 {
-    entry->next->previous = entry->previous;
-    entry->previous->next = entry->next;
-    entry->next = entry;
-    entry->previous = entry;
+    list_unlink(entry);
 }
 
 static void append_activity(ListHead *entry)
 {
-    list_insert_tail(entry, &activities);
+    list_insert_tail(entry, &runtime.activities);
 }
 
 static bool is_link(const RadioActivity *activity)
@@ -44,7 +40,8 @@ void activity_adjust(RadioActivity *activity)
     RadioActivity *link = NULL;
     unsigned links = 0, searches = 0;
     bool tws = activity->kind == RADIO_TWS_PAGE || activity->kind == RADIO_TWS_SCAN;
-    for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+    for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
+         entry = entry->next) {
         RadioActivity *item = activity_owner(entry);
         if (item->kind == RADIO_TWS_PAGE || item->kind == RADIO_TWS_SCAN)
             tws = true;
@@ -130,30 +127,34 @@ static bool activate(RadioActivity *next)
 void activity_schedule(void *forced)
 {
     RadioActivity *next = forced;
-    if (next && next == current_activity)
+    if (!next) {
+        for (;;) {
+            for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
+                 entry = entry->next) {
+                RadioActivity *item = activity_owner(entry);
+                if (!(item->state & PAUSED) && item->runs < item->quota &&
+                    (!next || item->credit > next->credit))
+                    next = item;
+            }
+            if (next)
+                break;
+            bool ready = false;
+            for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
+                 entry = entry->next) {
+                RadioActivity *item = activity_owner(entry);
+                item->runs = 0;
+                item->credit = item->priority;
+                if (!(item->state & PAUSED))
+                    ready = true;
+            }
+            if (!ready) {
+                activate(NULL);
+                slot_timer_reset(runtime.activity_timer, 8);
+                return;
+            }
+        }
+    } else if (next == current_activity) {
         goto rearm;
-    while (!next) {
-        for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
-            RadioActivity *item = activity_owner(entry);
-            if (!(item->state & PAUSED) && item->runs < item->quota &&
-                (!next || item->credit > next->credit))
-                next = item;
-        }
-        if (next)
-            break;
-        bool ready = false;
-        for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
-            RadioActivity *item = activity_owner(entry);
-            item->runs = 0;
-            item->credit = item->priority;
-            if (!(item->state & PAUSED))
-                ready = true;
-        }
-        if (!ready) {
-            activate(NULL);
-            slot_timer_reset(runtime.activity_timer, 8);
-            return;
-        }
     }
 
     if (!activate(next))
@@ -161,7 +162,8 @@ void activity_schedule(void *forced)
     detach_activity(&next->entry);
     --next->credit;
     ++next->runs;
-    for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+    for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
+         entry = entry->next) {
         RadioActivity *item = activity_owner(entry);
         if (item->credit < item->priority)
             ++item->credit;
@@ -174,7 +176,8 @@ rearm:
 void activity_enqueue(RadioActivity *activity)
 {
     interrupt_lock();
-    for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+    for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
+         entry = entry->next) {
         if (activity_owner(entry) == activity)
             goto done;
     }
@@ -205,7 +208,8 @@ void activity_dequeue(RadioActivity *activity)
     interrupt_lock();
     detach_activity(&activity->entry);
     if (is_link(activity)) {
-        for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+        for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
+             entry = entry->next) {
             RadioActivity *item = activity_owner(entry);
             if (is_link(item)) {
                 activity_adjust(item);
@@ -216,7 +220,7 @@ void activity_dequeue(RadioActivity *activity)
     if (activity == current_activity) {
         activity->ops->stop(activity);
         current_activity = NULL;
-        if (activities.next == &activities) {
+        if (runtime.activities.next == &runtime.activities) {
             slot_timer_release(runtime.activity_timer);
             runtime.activity_timer = UINT8_MAX;
         } else {
@@ -261,7 +265,8 @@ void activity_run_for(RadioActivity *activity, unsigned slots)
 void activity_restart(void)
 {
     interrupt_lock();
-    for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+    for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
+         entry = entry->next) {
         RadioActivity *item = activity_owner(entry);
         item->runs = 0;
         item->credit = item->priority;
@@ -274,8 +279,8 @@ void activity_close_all(void)
 {
     interrupt_lock();
     radio_idle_disable();
-    ListHead *entry = activities.next;
-    while (entry != &activities) {
+    ListHead *entry = runtime.activities.next;
+    while (entry != &runtime.activities) {
         ListHead *next = entry->next;
         RadioActivity *item = activity_owner(entry);
         detach_activity(entry);
@@ -295,7 +300,7 @@ void activity_close_all(void)
 void activity_run_others(RadioActivity *current, unsigned slots)
 {
     interrupt_lock();
-    for (ListHead *item = activities.next; item != &activities; item = item->next) {
+    for (ListHead *item = runtime.activities.next; item != &runtime.activities; item = item->next) {
         RadioActivity *other = activity_owner(item);
         if (other != current && other->kind == RADIO_CONNECTION) {
             activity_schedule(other);
