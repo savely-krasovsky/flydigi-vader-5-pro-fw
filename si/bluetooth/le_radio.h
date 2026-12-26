@@ -43,8 +43,8 @@ struct LeReceive;
 
 typedef struct {
     void (*received)(void *context, struct LeReceive *packet);
-    void (*transmitted)(void *context);
-    void (*event)(void *context);
+    void (*transmitted)(void *context, const LePacket *packet);
+    void (*event)(void *context, unsigned event);
 } LeCallbacks;
 
 typedef struct {

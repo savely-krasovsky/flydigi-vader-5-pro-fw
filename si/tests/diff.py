@@ -20,6 +20,7 @@ import diff_input
 import diff_kernel
 import diff_le
 import diff_le_adv
+import diff_le_link
 import diff_le_sleep
 import diff_lighting
 import diff_link
@@ -89,7 +90,8 @@ def run(elf, application, *, sdk=False):
                     diff_le.compare_config, diff_le.compare_commands, diff_radio.compare, diff_le.compare_timing,
                     diff_le.compare_slots, diff_le.compare_control,
                     diff_le.compare_routing, diff_le.compare_sleep_clock, diff_le_sleep.compare,
-                    diff_le_adv.compare, diff_le_adv.compare_commands, diff_le_adv.compare_timeout)
+                    diff_le_adv.compare, diff_le_adv.compare_commands, diff_le_adv.compare_timeout,
+                    diff_le_link.compare)
     if sdk:
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic)
     for compare in comparisons:
