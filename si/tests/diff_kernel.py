@@ -28,6 +28,7 @@ class KernelPair:
         a = self.factory.cpu
         b = self.rebuilt.cpu
         require(a.get_reg("icfg") == b.get_reg("icfg"), f"{name}: interrupt mask")
+        require(a.get_reg("swi_pending") == b.get_reg("swi_pending"), f"{name}: SWI")
         for start, size in self.windows:
             before, after = a.peek(start, size), b.peek(start, size)
             if before != after:
@@ -77,4 +78,63 @@ def compare(elf, app):
         pair.call("queue_init", 0x2164, count, width, STORAGE, QUEUE, kind, result=True)
     for count in (0, 1, 2, 254, 255, 256, 0xFFFFFFFF):
         pair.call("semaphore_create", 0x2424, QUEUE, count)
+    return pair.results()
+
+
+def compare_scheduler(elf, app):
+    from kernel import (MAX, SCHEDULER_WINDOWS, TICKS, TIMER, WRAPS, empty,
+                        seed_scheduler, switch)
+
+    pair = KernelPair(elf, app, (*SCHEDULER_WINDOWS, (LIST, 20)))
+    for priorities in ((0,), (0, 1), (0, 1, 1), (0, 7, 7, 7), tuple(range(8))):
+        for machine in pair.both:
+            seed_scheduler(machine, priorities)
+        pair.call("task_current", 0x17EC, result=True)
+        for _ in range(2 * len(priorities)):
+            pair.call("scheduler_select", 0x13A8, result=True)
+        for name in (b"thread0", b"thread1", b"thread2", b"thread7", b"", b"thread"):
+            for machine in pair.both:
+                machine.write(TIMER, "12s", name)
+            pair.call("task_find", 0x14EA, TIMER, result=True)
+        for _ in range(2):
+            pair.call("scheduler_suspend", 0x11F0)
+            pair.call("scheduler_select", 0x13A8, result=True)
+            pair.call("scheduler_tick", 0x12BA, result=True)
+        for _ in range(2):
+            pair.call("scheduler_resume", 0x140A, result=True)
+
+    for start, delta, budget, abort in itertools.product(
+            (0, 0xFFFFFFFD, MAX), (0, 1, 3, 10, 1 << 32), (1, 3, 10, MAX), (0, 1)):
+        for machine in pair.both:
+            tasks = seed_scheduler(machine, now=start)
+            machine.write(tasks[-1] + 89, "B", abort)
+            machine.write(TIMER + 8, "I", budget)
+        pair.call("timeout_start", 0x1976, TIMER)
+        for machine in pair.both:
+            machine.write(TICKS, "I", (start + delta) & MAX)
+            machine.write(WRAPS, "I", (start + delta) >> 32)
+        pair.call("timeout_expired", 0x198C, TIMER, TIMER + 8, result=True)
+
+    for start, duration, action in itertools.product(
+            (0, MAX - 1, MAX), (1, 2, 3, MAX), ("sleep", "timeout", "wake", "defer")):
+        for machine in pair.both:
+            seed_scheduler(machine, now=start)
+            empty(machine, LIST)
+        if action == "sleep":
+            pair.call("task_delay", 0x1908, duration)
+        else:
+            pair.call("scheduler_suspend", 0x11F0)
+            pair.call("scheduler_wait", 0x1A1C, LIST, duration)
+            pair.call("scheduler_resume", 0x140A, result=True)
+            pair.call("task_delay", 0x1908, 0)
+        for machine in pair.both:
+            switch(machine)
+        if action == "defer":
+            pair.call("scheduler_suspend", 0x11F0)
+        if action in ("wake", "defer"):
+            pair.call("scheduler_wake", 0x1630, LIST, result=True)
+        if action == "defer":
+            pair.call("scheduler_resume", 0x140A, result=True)
+        for _ in range(5):
+            pair.call("scheduler_tick", 0x12BA, result=True)
     return pair.results()
