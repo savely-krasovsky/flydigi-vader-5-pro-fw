@@ -12,6 +12,8 @@ LED_HANDLER = 0x1E0492A
 
 class Lights(Bus):
     def __init__(self, **kwargs):
+        self.priming = False
+        self.delay_reads = self.busy_reads = 0
         super().__init__(**kwargs)
         if self.queue_events:
             self.start_stacks()
@@ -38,9 +40,17 @@ class Lights(Bus):
         return self.read(READY + 56, "I")[0]
 
     def mmio(self, address, width, write, value):
+        if self.priming and address == LED_SPI and not write:
+            if self.busy_reads < self.delay_reads:
+                # Count a long wait without retaining a million identical reads.
+                self.busy_reads += 1
+                return self.regs[LED_SPI]
+            self.priming = False
+            self.regs[LED_SPI] |= PENDING
         result = super().mmio(address, width, write, value)
         if write and address == LED_SPI + 8:
-            self.regs[LED_SPI] |= PENDING
+            self.priming = True
+            self.busy_reads = 0
         if write and address == LED_SPI + 16:
             addr = self.regs[LED_SPI + 12]
             require(addr == LED_DMA and value == 241, "LED DMA range")
@@ -48,8 +58,10 @@ class Lights(Bus):
             self.io.append(("led", self.waveform))
         return result
 
-    def start_leds(self):
-        self.call(self.symbols.get("led_start", 0x1E02AC4))
+    def start_leds(self, delay_reads=0):
+        self.priming = False
+        self.delay_reads = delay_reads
+        self.call(self.symbols.get("led_start", 0x1E02AC4), budget=5000 + delay_reads * 6)
         handler = self.read(VECTORS + 4 * LED_IRQ, "I")[0]
         require(handler == self.symbols.get("led_irq", LED_HANDLER), "LED vector")
 

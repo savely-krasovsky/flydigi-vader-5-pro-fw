@@ -94,9 +94,17 @@ def compare_output(elf, app):
         require(factory.waveform == rebuilt.waveform, f"{name} waveform")
         counts[name] += 1
 
-    for machine in (factory, rebuilt):
-        machine.start_leds()
-    compare_state("LED startup")
+    # A stalled prime byte times out. Startup still initializes the DMA
+    # interrupt, semaphore and initial bank.
+    limit = (1 << 20) - 1
+    for latency in (limit + 1, 7, 0):
+        for machine in (factory, rebuilt):
+            machine.io.clear()
+            machine.start_leds(latency)
+            require(machine.busy_reads == min(limit, latency), "LED SPI poll count")
+            require(machine.priming == (latency >= limit), "LED SPI timeout")
+            require(machine.tokens == 1, "LED semaphore")
+        compare_state("LED startup")
 
     def run(name, address, args, *, bank=0, phase=0, pending=0, next_bank=0,
             cursor=0, first=0, last=9, level=100, interval=40, tick=0, dock=0, result=0):

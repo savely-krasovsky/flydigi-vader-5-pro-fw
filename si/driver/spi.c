@@ -36,17 +36,3 @@ int spi_open(int device)
         spi->control |= SPI_ENABLE;
     return error;
 }
-
-void spi_write_byte(int device, uint8_t value)
-{
-    enum { WAIT_LIMIT = (1u << 20) - 1 };
-    Spi *spi = spi_ports[spi_index(device)];
-    spi->control &= ~SPI_READ;
-    spi->data = value;
-    for (unsigned i = 0; i < WAIT_LIMIT; i++) {
-        if (spi->control & SPI_PENDING) {
-            spi->control |= SPI_CLEAR;
-            break;
-        }
-    }
-}

@@ -5,7 +5,7 @@ import random
 from collections import Counter
 
 from board import BOARD, CONTROLLER, RX, packet
-from bus import CLOCKS, Bus, DMA_IRQ, EDGE, PHASE, PORT_IRQ, REGISTERS, SPI
+from bus import CLOCKS, Bus, DMA_IRQ, EDGE, ENABLE_IRQ, PENDING, PHASE, PORT_IRQ, REGISTERS, SPI
 from machine import IRQ_CONTROL, VECTORS, require
 
 
@@ -109,6 +109,22 @@ def compare_drivers(elf, app):
         require(factory.call(0x1E02794, device) == rebuilt.call("spi_role", device) == role,
                 f"SPI{device} board role")
         counts["SPI role"] += 1
+    # An IRQ mask update leaves the pending bit untouched. Any nonzero
+    # enable byte selects the enabled branch, even with bit zero clear.
+    for device, pending, enable in itertools.product(range(3), (0, PENDING), (0, 1, 2, 255)):
+        port = SPI + (device - 1) * 0x100
+        prior = rng.getrandbits(13) | pending | (0 if enable else ENABLE_IRQ)
+        for bus in (factory, rebuilt):
+            bus.io.clear()
+            bus.regs[port] = prior
+            bus.call(bus.symbols.get("spi_interrupt", 0x1E03142), device, enable)
+            expected = prior ^ ENABLE_IRQ
+            require(bus.regs[port] == expected, "SPI interrupt mask")
+            status = bus.call(bus.symbols.get("spi_pending", 0x1E041B2), device)
+            require(status == bool(pending), "SPI pending bit")
+        require(factory.io == rebuilt.io, "SPI IRQ access sequence")
+        counts["SPI IRQ control"] += 1
+
     for pin, direction in itertools.product((0, 13, 26, 36, 255), (0, 1, 2, 255)):
         for bus, entry in ((factory, 0x1E027F4), (rebuilt, "spi_pin")):
             bus.io.clear()
