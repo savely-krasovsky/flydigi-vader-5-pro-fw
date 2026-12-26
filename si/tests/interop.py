@@ -5,8 +5,8 @@ from pathlib import Path
 
 import unicorn as uc
 
-from board import BOARD, BUFFER as CHUNK_BUFFER, COMPLETE, CONTROLLER
-from bus import Bus
+from board import CONTROLLER
+from led import Lights
 from machine import require
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "main/tests"))
@@ -58,7 +58,8 @@ class ArmBus:
 
 def check(main, component):
     arm = Firmware(Path(main).read_bytes())
-    si = Bus(elf=component)
+    si = Lights(elf=component)
+    si.start_leds()
     si.start()
     bridge = ArmBus(arm.cpu, si)
 
@@ -66,7 +67,8 @@ def check(main, component):
     size = int.from_bytes(arm.cpu.mem_read(BUFFER, 2), "little")
     require(arm.call(sym("decode_lighting"), record, size, BUFFER, limit=50000) == 1,
             "Main failed to decode the default profile")
-    require(arm.cpu.mem_read(BUFFER, 320) == si.cpu.peek(si.symbols["patterns"], 320),
+    gradient = bytes(arm.cpu.mem_read(BUFFER, 320))
+    require(gradient == si.cpu.peek(si.symbols["patterns"], 320),
             "SI's power-on gradient differs from Main's default")
 
     def call(name, *args):
@@ -98,17 +100,24 @@ def check(main, component):
         report = bytes([0x33, 16, 0, 0, 0, 0, 0, 0, 88, 55])
         require(arm.cpu.mem_read(BUFFER, 10) == report, "Board report")
 
-    for name, offset, length in (("upload_animation", 60, 320), ("upload_colors", 76, 30)):
-        si.write(BOARD + offset, "IHBBHHI", CHUNK_BUFFER, length, 0, 0, 0, 0, COMPLETE)
-        data = bytes(i % 251 for i in range(length))
-        arm.cpu.mem_write(PACKET, data)
-        require(call(name, PACKET, length) == 1, name)
-        require(si.events[0][:2] == ("complete", data), "Reassembled payload")
+    # Send a different brightness so a no-op cannot pass the replacement test.
+    pattern = gradient[:6] + bytes([55]) + gradient[7:]
+    arm.cpu.mem_write(PACKET, pattern)
+    require(call("upload_animation", PACKET, len(pattern)) == 1, "Profile chunks")
+    require(si.cpu.peek(si.symbols["patterns"], len(pattern)) == pattern, "Stored profile")
+    colors = bytes(range(30))
+    arm.cpu.mem_write(PACKET, colors)
+    require(call("upload_colors", PACKET, len(colors)) == 1, "Colour chunks")
+    require(si.cpu.peek(CONTROLLER + 1928, 30) == colors, "Strip data")
+    expected = bytes(0xFC if b == "1" else 0xC0 for x in colors for b in f"{x:08b}")
+    require(si.waveform == expected + b"\0", "SPI2 waveform")
 
     seen = [request[2] for request in si.requests]
     require(len(seen) == 21 and si.polls == 2, "Unexpected transfer count")
     require(bridge.clocks == 64 * len(seen) + 32 * si.polls, "SPI transfer sizes")
     require(si.cpu.get_reg("irq_entries") == 4 * len(seen) + 3 * si.polls, "SI interrupt count")
+    si.finish_leds()
+    require(si.events[-1][0] == "ready", "LED completion")
     require(set(seen) == {0x20, 0x22, 0x23, 0x24, 0x31, 0x32, 0x33}, "Incomplete command set")
     print(f"Main ARM to SI PI32v2: {len(seen)} requests, {si.polls} polls, "
           f"{bridge.clocks} bytes clocked and {si.cpu.get_reg('irq_entries')} IRQs")

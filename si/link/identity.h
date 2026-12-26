@@ -3,6 +3,8 @@
 
 #include "base/wire.h"
 
+extern uint16_t main_version;
+
 uint8_t identity_model(void);
 void identity_receive(const Frame *frame);
 

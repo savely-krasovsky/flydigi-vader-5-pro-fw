@@ -1,6 +1,7 @@
 #include "lighting/render.h"
 #include "lighting/animation.h"
 #include "lighting/led.h"
+#include "link/board.h"
 #include "reconstruction/ram.h"
 #include <stdbool.h>
 #include <string.h>

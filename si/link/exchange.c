@@ -1,5 +1,6 @@
 #include "link/exchange.h"
 #include "driver/buttons.h"
+#include "link/board.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 
