@@ -11,29 +11,29 @@ UsbPart *usb_set_part(unsigned port, unsigned slot, UsbPart builder)
 {
     UsbPart *parts = controller.usb_parts + port * USB_INTERFACES;
     /* Slot five aliases the next word, as in setup registration. */
-    if (slot <= USB_INTERFACES) {
-        uintptr_t address = (uintptr_t)parts + slot * sizeof(builder);
-        *(UsbPart *)address = builder;
-    } else
-        memset(parts, 0, sizeof controller.usb_parts);
+    if (slot > USB_INTERFACES)
+        return memset(parts, 0, sizeof controller.usb_parts);
+    uintptr_t address = (uintptr_t)parts + slot * sizeof(builder);
+    *(UsbPart *)address = builder;
     return parts;
 }
 
 unsigned usb_configuration(unsigned port, uint8_t *output)
 {
     unsigned interfaces = 0;
-    const uint8_t *header = configuration_headers[controller.mode != MODE_USB_COMPOSITE];
+    const uint8_t *header =
+        controller.mode == MODE_USB_COMPOSITE ? configuration_headers[0] : configuration_headers[1];
     memcpy(output, header, sizeof configuration_headers[0]);
     uint8_t *next = output + sizeof configuration_headers[0];
     UsbPart *parts = controller.usb_parts + port * USB_INTERFACES;
-    for (unsigned i = 0; i < USB_INTERFACES && parts[i]; ++i) {
+    for (int i = 0; i < USB_INTERFACES && parts[i]; ++i) {
         unsigned size = parts[i](port, next, &interfaces);
         if (!size) {
             p33_reset();
             return 0;
         }
         next += size;
-        if (next - output > (int)sizeof controller.usb->data)
+        if ((unsigned)(next - output) > sizeof controller.usb->data)
             return 0;
     }
     unsigned length = next - output;
