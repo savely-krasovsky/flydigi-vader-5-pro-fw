@@ -1,10 +1,70 @@
 #ifndef SI_POWER_H
 #define SI_POWER_H
 
+#include "base/list.h"
+#include <stddef.h>
 #include <stdint.h>
 
 #define POWER_FOREVER (UINT32_MAX - 1)
 
+typedef struct {
+    const char *name;
+    uint32_t (*timeout)(void *context);
+    void (*prepare)(void *context);
+    void (*suspend)(void *context, uint32_t usec);
+    void (*resume)(void *context, uint32_t usec);
+    void (*finish)(void *context, uint32_t usec);
+    void (*prepare_off)(void *context);
+    void (*power_off)(void *context, uint32_t usec);
+    void (*power_on)(void *context);
+} PowerOps;
+
+typedef struct {
+    ListHead link;
+    void *context;
+    const PowerOps *ops;
+} PowerClient;
+
+_Static_assert(sizeof(PowerOps) == 36 && offsetof(PowerOps, resume) == 16, "power operations");
+_Static_assert(sizeof(PowerClient) == 16 && offsetof(PowerClient, ops) == 12, "power client");
+
+/* The two lists have separate roles. The scheduler registers in the
+ * second list and may veto sleep even when the first list is idle. */
+typedef struct {
+    ListHead clients;
+    uint8_t before_system[4];
+    ListHead system;
+    uint32_t duration;
+    uint8_t before_overhead[4];
+    uint32_t overhead;
+    uint8_t before_minimum[4];
+    uint32_t minimum;
+    uint8_t before_suspended[4];
+    uint8_t suspended, reset_on_wake;
+    uint8_t before_flags[2];
+    uint8_t flags;
+    uint8_t before_rate[279];
+    uint32_t frequency;
+    uint8_t before_stabilization[16];
+    uint8_t stabilization[3];
+    void (*enter)(unsigned stage);
+    void (*exit)(uint32_t usec);
+} PowerState;
+
+_Static_assert(offsetof(PowerState, system) == 12 && offsetof(PowerState, suspended) == 44 &&
+                   offsetof(PowerState, flags) == 48,
+               "power state");
+_Static_assert(offsetof(PowerState, frequency) == 328 &&
+                   offsetof(PowerState, stabilization) == 348 &&
+                   offsetof(PowerState, enter) == 352 && sizeof(PowerState) == 360,
+               "sleep timing");
+
+extern PowerState power;
+
+void watchdog_set(uint8_t value);
+uint32_t power_timeout(ListHead *head);
+void power_suspend(ListHead *head, uint32_t usec);
+void power_resume(uint32_t usec);
 void power_sleep(void);
 
 #endif
