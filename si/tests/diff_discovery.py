@@ -319,4 +319,24 @@ def compare_page(elf, app):
         cpu.write(ALLOCATED, "B", 7)
     pair.call("radio_start_page", 0x1E23B8E, 0, 0)
     require(pair.factory.read(PAGE, "I") == (0,), "No free frame")
+
+    # The host can change its page timeout while the radio is setting
+    # up FHS receive DMA. Only the next request sees that change.
+    for cpu in pair.both:
+        cpu.write(ALLOCATED, "B", 0)
+        cpu.write(DEVICE+62, "H", 2000)
+        cpu.regs[CLOCK] = 100
+
+        def change_timeout(address, width, write, value, cpu=cpu):
+            if address == BASE and not write and cpu.read(PAGE, "I")[0]:
+                cpu.write(DEVICE+62, "H", 750)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(change_timeout)
+    pair.call("radio_start_page", 0x1E23B8E, 0, 0)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+    item, = pair.factory.read(PAGE, "I")
+    require(item and pair.factory.read(DEVICE+62, "H") == (750,), "Timeout updated during paging")
+    require(pair.factory.read(item+44, "I") == (3300,), "Use the original page timeout")
     return pair.results()

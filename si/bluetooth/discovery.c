@@ -36,7 +36,6 @@ void radio_stop_page(bool release_address)
 }
 
 enum {
-    DISCOVERY_ALARM = 1 << 9,
     ACTIVE = 2,
     SUSPENDED = 3,
     SCAN_WINDOW = 0x8022,
@@ -44,17 +43,10 @@ enum {
     PAGE_DURATION = 18,
 };
 
-CLASSIC_RF_CODE void discovery_alarm(unsigned delay)
-{
-    BT_INTERRUPT_CLEAR |= DISCOVERY_ALARM;
-    BT_DISCOVERY_CLOCK = classic_latch_clock() + delay;
-    BT_INTERRUPT_MASK |= DISCOVERY_ALARM;
-}
-
 void discovery_cancel_alarm(void)
 {
-    BT_INTERRUPT_CLEAR |= DISCOVERY_ALARM;
-    BT_INTERRUPT_MASK &= ~DISCOVERY_ALARM;
+    BT_INTERRUPT_CLEAR |= BT_DISCOVERY_ALARM;
+    BT_INTERRUPT_MASK &= ~BT_DISCOVERY_ALARM;
 }
 
 static void setup_scan(RadioFrame *frame)
@@ -113,7 +105,7 @@ static unsigned pause_page_scan(RadioActivity *activity)
 
 static const ActivityOps page_scan_ops = {listen_for_page, pause_page_scan};
 
-void radio_start_page_scan(void)
+static void start_page_scan(const uint8_t (*addresses)[6], unsigned count, uint8_t random)
 {
     if (page_scan)
         return;
@@ -129,24 +121,36 @@ void radio_start_page_scan(void)
     frame->lmp_rx_pointer[1] = RADIO_DMA_OFFSET(page_scan->fhs);
     radio_rx_pointer(frame, 0, page_scan->fhs);
     radio_rx_pointer(frame, 1, page_scan->fhs);
-    memcpy(page_scan->address[0], hci_info.address, 6);
-    radio_access_parity(page_scan->parity[0], hci_info.address);
-    page_scan->substate = 0;
-    page_scan->clock_offset = 0;
-    page_scan->frame = frame;
-    page_scan->random = 0;
-    page_scan->count = 1;
-    page_scan->index = 0;
-    page_scan->state = 1;
-    page_scan->activity.kind = RADIO_PAGE_SCAN;
-    page_scan->activity.slots = 32;
-    page_scan->activity.quota = 1;
-    page_scan->activity.priority = 1;
-    page_scan->activity.ops = &page_scan_ops;
-    page_scan->activity.profile = 1;
+    memcpy(page_scan->address, addresses, sizeof *addresses * count);
+    struct PageScan *scan = page_scan;
+    unsigned used = 0;
+    while (count) {
+        radio_access_parity(scan->parity[used], addresses[used]);
+        --count;
+        ++used;
+    }
+    scan->substate = 0;
+    scan->clock_offset = 0;
+    scan->frame = frame;
+    scan->random = random;
+    scan->count = used;
+    scan->index = 0;
+    scan->state = 1;
+    scan->activity.kind = RADIO_PAGE_SCAN;
+    scan->activity.slots = 32;
+    scan->activity.quota = 1;
+    scan->activity.priority = 1;
+    scan->activity.ops = &page_scan_ops;
+    scan->activity.profile = 1;
     baseband.state |= BASEBAND_PAGE_SCAN;
-    activity_add(&page_scan->activity);
+    activity_add(&scan->activity);
     radio_idle_enable();
+}
+
+void radio_start_page_scan(void)
+{
+    /* This controller listens on its own address only. */
+    start_page_scan(&hci_info.address, 1, 0);
 }
 
 static unsigned listen_for_inquiry(RadioActivity *activity)
@@ -287,11 +291,11 @@ static unsigned pause_page(RadioActivity *activity)
 static const ActivityOps page_ops = {send_page, pause_page};
 static const uint16_t train_repetitions[] = {1, 128, 256};
 
-void radio_start_page(uint8_t repetition, uint32_t offset)
+static void start_page(uint8_t repetition, uint32_t peer_offset, uint16_t timeout)
 {
     if (page)
         return;
-    unsigned active = 0;
+    int active = 0;
     for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {
         RadioLink *link = (RadioLink *)entry;
         if (link->frame)
@@ -315,31 +319,40 @@ void radio_start_page(uint8_t repetition, uint32_t offset)
     radio_rx_pointer(frame, 1, page->fhs);
     memcpy(page->remote.peer.address, page_request.address, 6);
     memcpy(page->address, hci_info.address, 6);
-    radio_access_parity(page->remote.peer.parity, page_request.address);
-    radio_access_parity(page->parity, hci_info.address);
+    struct Page *request = page;
+    radio_access_parity(request->remote.peer.parity, page_request.address);
+    radio_access_parity(request->parity, hci_info.address);
 
-    page->substate = 0;
-    page->train_clock = classic_clock();
-    page->lt_address = radio_allocate_address();
+    request->substate = 0;
+    request->train_clock = classic_clock();
+    request->lt_address = radio_allocate_address();
     /* The repetition counter wraps after 256 trains in mode R2. */
-    page->train_limit = train_repetitions[repetition];
-    page->clock_offset = classic_device.clock_base;
-    page->remote.repetition = repetition;
-    page->remote.peer.clock_offset = offset & 0x8000 ? (uint16_t)(offset << 1) : 0;
-    page->frame = frame;
-    page->random = 0;
-    page->complete = lmp_page_complete;
-    page->timeout =
-        classic_clock_add(classic_clock(), classic_device.page_timeout * 1000 / BT_SLOT_US);
-    page->state = 1;
-    radio_fhs(page->address, classic_device.device_class, page->lt_address, page->fhs);
+    request->train_limit = train_repetitions[repetition];
+    request->clock_offset = classic_device.clock_base;
+    request->remote.repetition = repetition;
+    request->remote.peer.clock_offset = peer_offset;
+    request->frame = frame;
+    request->random = 0;
+    request->complete = lmp_page_complete;
+    request->timeout = classic_clock_add(classic_clock(), timeout * 1000 / BT_SLOT_US);
+    request->state = 1;
+    radio_fhs(request->address, classic_device.device_class, request->lt_address, request->fhs);
     baseband.state |= BASEBAND_PAGING;
-    page->activity.kind = RADIO_PAGE;
-    page->activity.slots = 32;
-    page->activity.quota = 1;
-    page->activity.priority = 1;
-    page->activity.ops = &page_ops;
-    page->activity.profile = 1;
+    request->activity.kind = RADIO_PAGE;
+    request->activity.slots = 32;
+    request->activity.quota = 1;
+    request->activity.priority = 1;
+    request->activity.ops = &page_ops;
+    request->activity.profile = 1;
     radio_idle_disable();
     activity_add(&page->activity);
+}
+
+void radio_start_page(uint8_t repetition, uint32_t offset)
+{
+    /* The host's valid bit is outside the 15-bit slot offset. Take
+     * the timeout with the request, before allocating radio resources. */
+    uint16_t peer_offset = offset & 0x8000 ? (uint16_t)(offset << 1) : 0;
+    uint16_t timeout = classic_device.page_timeout;
+    start_page(repetition, peer_offset, timeout);
 }
