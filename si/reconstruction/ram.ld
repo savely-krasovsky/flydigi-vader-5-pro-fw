@@ -25,7 +25,9 @@ __irq_stack_top = 0x69b0;
 .bss.scale_voltage 0x11998 (NOLOAD) : { *(.bss.scale_voltage) }
 .bss.clock_profile 0x1199c (NOLOAD) : { *(.bss.clock_profile) }
 .bss.source_rate 0x119a0 (NOLOAD) : { *(.bss.source_rate) }
-.bss.rates 0x119a4 (NOLOAD) : { *(.bss.rates) }
+.bss.system_rate 0x119a4 (NOLOAD) : { *(.bss.system_rate) }
+.bss.peripheral_rate 0x119a8 (NOLOAD) : { *(.bss.peripheral_rate) }
+.bss.timer_rate 0x119ac (NOLOAD) : { *(.bss.timer_rate) }
 .bss.requested_rate 0x119b0 (NOLOAD) : { *(.bss.requested_rate) }
 
 /* The scheduler variables start at zero. Reserve their RAM locations

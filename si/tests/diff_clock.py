@@ -32,12 +32,43 @@ def compare(elf, app):
                 hz = source*MHZ//pre//post
                 pair.call("clock_find_pll", 0x1E2EDC8, hz)
                 require(pair.factory.read(PLL, "I") == (hz,), "PLL combination")
+    # Each field stores the divisor minus one. An exhausted search on the
+    # three-bit bus returns 8. Exercise the last valid full-width code too.
+    for maximum in (7, 255):
+        for divisor in range(1, maximum + 2):
+            for offset in (-1, 0, 1):
+                source = divisor * (MHZ + 1) + offset
+                if maximum == 255 and source >= 256 * (MHZ + 1):
+                    continue  # An eight-bit counter would wrap forever.
+                status = pair.call("clock_divider", 0x1E2EE3E, source, MHZ, maximum,
+                                   result=True)
+                require(status == (divisor - 1 if offset < 0 else divisor),
+                        f"Divider at {source} Hz with maximum {maximum}")
     for profile in range(4):
         for cpu in pair.both:
             cpu.write(PROFILE, "B", profile)
+        limit = (96, 120, 160, 192)[profile]*MHZ
+        for source in (0, limit, limit+1, 2*limit+1, 2*limit+2, 0xFFFFFFFF):
+            value = pair.call("system_min_divider", 0x1E2EE5A, source, result=True)
+            require(value == source // (limit+1), f"Profile {profile}, {source} Hz")
         for source in (96, 120, 160, 192, 320, 480):
             for target in (1, 12, 24, 48, 96, 160, 192):
                 pair.call("clock_plan", 0x1E2EE74, source*MHZ, target*MHZ)
+
+    class ChipReset(Exception):
+        pass
+
+    def reset(*args):
+        raise ChipReset
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("p33_reset", 0x198), reset)
+        try:
+            cpu.call(cpu.symbols.get("clock_plan", 0x1E2EE74), 192*MHZ, 0)
+        except ChipReset:
+            continue
+        raise AssertionError("A zero system clock request must reset the chip")
+    pair.check("Zero system clock")
     return pair.results()
 
 

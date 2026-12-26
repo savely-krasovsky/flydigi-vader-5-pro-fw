@@ -16,6 +16,7 @@ _Static_assert(sizeof(ClockLimits) == 20 && offsetof(ClockLimits, flash) == 12,
 
 extern ClockLimits clock_limits[CLOCK_PROFILES];
 extern uint32_t pll_rate, source_rate;
+extern uint32_t system_rate, peripheral_rate, timer_rate;
 extern uint8_t source_divider, flash_divider, peripheral_divider;
 extern uint16_t system_divider;
 extern uint8_t pll_source, pll_divider, clock_profile;
@@ -25,6 +26,7 @@ void clock_enable_scaling(void);
 void clock_select_profile(unsigned hz);
 unsigned clock_target(unsigned hz);
 void clock_find_pll(unsigned hz);
+uint8_t system_min_divider(unsigned hz);
 void clock_plan(unsigned source, unsigned hz);
 
 #endif
