@@ -1,0 +1,51 @@
+"""Active Classic discovery, duplicate requests and both inquiry result formats."""
+
+from diff_classic_clock import CLOCK
+from diff_discovery import ALARM, CURRENT, DATA, PEER, RX_EIR, event, setup
+from diff_exchange import ALLOCATED, EXCHANGE
+from machine import require
+
+INQUIRY = 0x4F64
+
+
+def result(pair, address, extended):
+    ptr = pair.call("bt_malloc", 0x1E1C952, 48, result=True) if extended else 0
+    for cpu in pair.both:
+        cpu.write(address, "BBBb6s", 1, extended, 2, -46, PEER)
+        cpu.write(address+20, "III", 0x2233, 0x123456, ptr)
+        if ptr:
+            cpu.store(ptr, bytes(range(48)))
+    pair.call("inquiry_complete", 0x1E25C12, address, result=True)
+    if extended:
+        expected = bytes.fromhex("2f 3f 01") + PEER + bytes.fromhex("00 00 563412 3322 d2")
+        expected += bytes(range(48))
+    else:
+        # The extra scalar before the class shifts both following fields.
+        expected = bytes.fromhex("22 0f 01") + PEER + bytes.fromhex("00 00 000000 5634 33")
+    require(event(pair) == expected, "Inquiry event fields")
+    require(pair.factory.read(address+28, "I") == (0,), "Inquiry extension released")
+
+
+def compare(elf, app):
+    pair = setup(elf, app)
+    for lap, length, count in ((0x9e8b33, 1280, 1), (0x9e8b00, 2560, 2), (0x9e8b33, 0, 0)):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = 250
+            cpu.write(DATA, "I", lap)
+        for _ in range(2):
+            pair.call("radio_start_inquiry", 0x1E26A8A, DATA, length, count)
+        item, = pair.factory.read(INQUIRY, "I")
+        require(item and pair.factory.read(CURRENT, "I") == (item+336,), "Inquiry owns radio")
+        require(pair.factory.read(item+332, "I") == (250+length*1000//625,), "Inquiry timeout")
+        require(pair.factory.regs[RX_EIR] == 0x80000000 | (item+24-EXCHANGE), "EIR destination")
+        require(pair.factory.regs[ALARM] == 268, "Inquiry alarm")
+        result(pair, item+376, False)
+        result(pair, item+376, True)
+        for cpu in pair.both:
+            cpu.reads[CLOCK] = list(range(1000, 1010))
+        pair.call("inquiry_complete", 0x1E25C12, 0, result=True, budget=50000)
+        require(event(pair) == b"\1\1\0", "Inquiry complete")
+        require(pair.factory.read(ALLOCATED, "B") == (0,), "Inquiry frame released")
+        for cpu in pair.both:
+            cpu.reads.clear()
+    return pair.results()
