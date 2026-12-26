@@ -9,6 +9,5 @@ void frame_init(Frame *frame, Command command);
 uint8_t frame_checksum(const uint8_t *body);
 void frame_stage(const void *frame, unsigned length);
 FrameResult frame_send(Frame *frame);
-void frame_ack(Command command, uint8_t value);
 
 #endif
