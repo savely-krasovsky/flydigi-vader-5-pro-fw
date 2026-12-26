@@ -6,6 +6,8 @@
 
 extern uint8_t hid_rx[USB_DMA_STRIDE];
 
+unsigned hid_descriptor_length(unsigned interface);
+const uint8_t *hid_descriptor(unsigned interface);
 unsigned hid_receive(UsbDevice *device, unsigned endpoint);
 void hid_send_address(void);
 void hid_process(void);

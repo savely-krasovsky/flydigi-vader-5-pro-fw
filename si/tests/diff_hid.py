@@ -118,3 +118,48 @@ def compare(elf, app):
         if enabled:
             require(packets[0][:18] == b"\x55\xaa\xa0\x60\x50" + colors, "Color readback")
     return pair.results()
+
+
+def report_widths(data):
+    """Count the payload bits that a USB host allocates to each report."""
+    widths = {}
+    report = size = count = 0
+    offset = 0
+    while offset < len(data):
+        item = data[offset]
+        offset += 1
+        length = (0, 1, 2, 4)[item & 3]
+        value = int.from_bytes(data[offset:offset+length], "little")
+        offset += length
+        if item == 0x85:
+            report = value
+        elif item == 0x75:
+            size = value
+        elif item == 0x95:
+            count = value
+        elif item in (0x81, 0x91):
+            key = ("in" if item == 0x81 else "out", report)
+            widths[key] = widths.get(key, 0) + size * count
+    require(offset == len(data), "Truncated HID item")
+    return widths
+
+
+def compare_reports(elf, app):
+    pair = UsbPair(elf, app)
+    for mode in (0, 10, 11, 12, 18):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+92, "B", mode)
+        for interface in (*range(6), 0x100, 0xffff):
+            length = pair.call("hid_descriptor_length", 0x1E00492, interface, result=True)
+            address = pair.call("hid_descriptor", 0x1E004B0, interface, result=True)
+            if not length:
+                require(not address and interface not in (0, 3), "Unsupported HID index")
+                continue
+            data = pair.rebuilt.load(address, length)
+            require(data == pair.factory.load(address, length), "USB report descriptor")
+            expected = {("in", 0): 112} if mode == 10 else {
+                **{("in", n): 504 for n in (0x30, 0x21, 0x81)},
+                **{("out", n): 504 for n in (1, 0x10, 0x80, 0x82)},
+            }
+            require(report_widths(data) == expected, "HID report sizes")
+    return pair.results()
