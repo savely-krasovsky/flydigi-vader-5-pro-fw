@@ -5,6 +5,7 @@
 #include "bluetooth/activity.h"
 #include "bluetooth/transport.h"
 #include "bluetooth/packet_pool.h"
+#include "driver/adc.h"
 #include "driver/charger.h"
 #include "driver/flash.h"
 #include "system/mutex.h"
@@ -39,7 +40,8 @@ typedef struct {
     uint8_t motors[MOTOR_COUNT];
     uint8_t reserved;
     uint8_t wireless_selected;
-    uint8_t before_charger[5];
+    uint8_t before_adc[3];
+    uint8_t adc_slot, weak_level;
     uint8_t charger_control1, charger_control2, charger_wakeup;
     uint8_t input_state;
     FlashPins flash_pins;
@@ -60,7 +62,8 @@ typedef struct {
     MotionReading motion;
     uint8_t before_wake_delay[2];
     uint16_t wake_delay;
-    uint8_t before_filter[8];
+    uint8_t before_adc_result[6];
+    volatile uint16_t adc_result;
     uint16_t off_samples, keep_samples, input_samples, full_samples;
     uint8_t before_timer_id[2];
     uint16_t timer_id;
@@ -161,7 +164,7 @@ typedef struct {
     uint8_t flashplay_pair, flashplay_connect;
     uint8_t before_user_calibration[428];
     SwitchUser switch_user;
-    uint8_t before_playback[72];
+    AdcScan adc_scan;
     Playback playback;
     Color rendered[LED_COUNT];
     LedColor leds[LED_COUNT];
@@ -172,7 +175,9 @@ typedef struct {
     Mutex flash_lock;
     uint8_t before_timer_ready[80];
     Semaphore timer_ready;
-    uint8_t before_rc_samples[836];
+    uint8_t before_adc_samples[416];
+    uint16_t adc_samples[ADC_CHANNELS][ADC_SAMPLES];
+    uint8_t before_rc_samples[292];
     uint32_t rc_last;
     uint32_t rc_samples[20];
     uint8_t before_factory_calibration[80];
@@ -278,6 +283,12 @@ _Static_assert(offsetof(Controller, animation_tick) == 134 &&
                "animation");
 _Static_assert(offsetof(Controller, blend_end) == 996 && offsetof(Controller, blend_start) == 1026,
                "interpolation");
+_Static_assert(offsetof(Controller, adc_slot) == 65 && offsetof(Controller, weak_level) == 66 &&
+                   offsetof(Controller, adc_result) == 160 &&
+                   offsetof(Controller, adc_scan.slots) == 1820 &&
+                   offsetof(Controller, adc_scan.exclusive) == 1884 &&
+                   offsetof(Controller, adc_samples) == 2860,
+               "ADC scan and sample history");
 _Static_assert(offsetof(Controller, playback) == 1892 && offsetof(Controller, rendered) == 1898,
                "playback");
 _Static_assert(offsetof(Controller, leds) == 1928 && offsetof(Controller, animation_mode) == 1960,

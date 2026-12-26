@@ -10,6 +10,7 @@
     */driver/p33.o(.text .text.*)
     *(.text.power_cancel_sleep)
     *(.text.fault_entry)
+    *(.text.adc_timer_irq)
     *(.text.radio_clock_offset .text.radio_bit_offset)
     *(.text.interrupt_lock .text.interrupt_unlock)
 }

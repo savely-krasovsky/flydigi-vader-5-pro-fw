@@ -33,6 +33,7 @@ _Static_assert(sizeof(TickTimer) == 12 && offsetof(TickTimer, period) == 8, "tic
 
 #define TIMER0        ((TickTimer *)0x1e0400)
 #define TIMER1        ((TickTimer *)0x1e0500)
+#define TIMER3        ((TickTimer *)0x1e0700)
 #define TICK_TIMER    ((TickTimer *)0x10f0ec)
 #define SWI_CLEAR     (*(volatile uint32_t *)0x10f1a4)
 #define MMU           ((Mmu *)0x100300)
@@ -54,6 +55,9 @@ _Static_assert(sizeof(TickTimer) == 12 && offsetof(TickTimer, period) == 8, "tic
 #define DAC_CONTROL7    (*(volatile uint32_t *)0x1e19dc)
 #define AUDIO_ADC       ((volatile uint32_t *)0x1e19e0)
 #define ADC_CONTROL     (*(volatile uint32_t *)0x1e3100)
+#define ADC_RESULT      (*(volatile const uint32_t *)0x1e3104)
+#define ADC_AUDIO_MUX   (*(volatile uint32_t *)0x1e19ec)
+#define ADC_FM_MUX      (*(volatile uint32_t *)0x1e1964)
 #define CRC             ((Crc *)0x1e3500)
 #define RC_COUNT        (*(volatile const uint32_t *)0x1e3604)
 #define RC_CONTROL      (*(volatile uint32_t *)0x1e3600)
