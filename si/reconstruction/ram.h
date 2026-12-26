@@ -9,6 +9,7 @@
 #include "bluetooth/serial.h"
 #include "bluetooth/services.h"
 #include "bluetooth/transport.h"
+#include "bluetooth/tws_data.h"
 #include "bluetooth/packet_pool.h"
 #include "driver/adc.h"
 #include "driver/charger.h"
@@ -256,7 +257,7 @@ typedef struct {
     LedColor leds[LED_COUNT];
     AnimationMode animation_mode;
     AnimationPhase phase;
-    uint8_t before_mass_lock[76];
+    TwsDataState tws_data;
     Mutex mass_lock;
     Semaphore led_ready;
     Mutex flash_lock;
@@ -328,14 +329,14 @@ typedef enum {
 
 _Static_assert(
     offsetof(Controller, tws_power_samples) == 81 &&
-        offsetof(Controller, tws_power_balance) == 3146 && offsetof(Controller, tws_role) == 3138 &&
-        offsetof(Controller, tws_lmp_pending) == 3155 && offsetof(Controller, tws_timer) == 3159 &&
-        offsetof(Controller, tws_requests) == 3161 && offsetof(Controller, tws_delay) == 3244 &&
-        offsetof(Controller, tws_ready) == 3248 && offsetof(Controller, tws_pending) == 3260 &&
-        offsetof(Controller, tws_connection) == 3276 && offsetof(Controller, tws_tx) == 3280 &&
-        offsetof(Controller, tws_key_rx) == 82 && offsetof(Controller, tws_key_length) == 174 &&
-        offsetof(Controller, tws_keys) == 1216 && offsetof(Controller, tws_link_pending) == 564 &&
-        offsetof(Controller, tws_link_hash) == 568,
+        offsetof(Controller, tws_power_balance) == 3146 && offsetof(Controller, tws_data) == 1968 &&
+        offsetof(Controller, tws_role) == 3138 && offsetof(Controller, tws_lmp_pending) == 3155 &&
+        offsetof(Controller, tws_timer) == 3159 && offsetof(Controller, tws_requests) == 3161 &&
+        offsetof(Controller, tws_delay) == 3244 && offsetof(Controller, tws_ready) == 3248 &&
+        offsetof(Controller, tws_pending) == 3260 && offsetof(Controller, tws_connection) == 3276 &&
+        offsetof(Controller, tws_tx) == 3280 && offsetof(Controller, tws_key_rx) == 82 &&
+        offsetof(Controller, tws_key_length) == 174 && offsetof(Controller, tws_keys) == 1216 &&
+        offsetof(Controller, tws_link_pending) == 564 && offsetof(Controller, tws_link_hash) == 568,
     "TWS key exchange");
 _Static_assert(offsetof(Controller, connection_handle) == 88 &&
                    offsetof(Controller, peer_address) == 626 &&
