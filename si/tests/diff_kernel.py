@@ -238,6 +238,43 @@ def compare_queues(elf, app):
             switch(machine)
         require(pair.factory.read(RUNNING, "I") == (receiver,), "Woken receiver")
 
+    # A locked queue accumulates transfers, one wakeup apiece. The two
+    # lock bytes use opposite event lists. An extra transfer has no waiter.
+    for receiving, transfers in itertools.product((False, True), (1, 2, 3)):
+        for machine in pair.both:
+            idle, low, high = seed_scheduler(machine, (0, 3, 6))
+        pair.call("queue_init", 0x2164, 3, 4, STORAGE, QUEUE, 0, result=True)
+        if not receiving:
+            for _ in range(3):
+                pair.call("queue_send", 0x1D78, QUEUE, source, result=True)
+        waiters = QUEUE + (36 if receiving else 16)
+        for task in (high, low):
+            require(pair.factory.read(RUNNING, "I") == (task,), "Blocking task")
+            pair.call("scheduler_suspend", 0x11F0)
+            pair.call("scheduler_wait", 0x1A1C, waiters, MAX)
+            pair.call("scheduler_resume", 0x140A, result=True)
+            pair.call("task_delay", 0x1908, 0)
+            for machine in pair.both:
+                switch(machine)
+        pair.call("scheduler_suspend", 0x11F0)
+        for machine in pair.both:
+            machine.write(QUEUE + 68, "bb", 0, 0)
+        for _ in range(transfers):
+            if receiving:
+                pair.call("queue_send_irq", 0x16BC, QUEUE, source, 0)
+            else:
+                pair.call("queue_receive_irq", 0x1D4A, QUEUE, target)
+        require(list(members(pair.factory, waiters)) == [high, low], "Locked waiters")
+        pair.call("queue_unlock", 0x1A46, QUEUE)
+        require(pair.factory.read(QUEUE + 68, "bb") == (-1, -1), "Released queue locks")
+        require(list(members(pair.factory, PENDING_READY)) == [high, low][:transfers],
+                "Pending wake order")
+        require(pair.factory.read(RUNNING, "I") == (idle,), "Preemption before resume")
+        pair.call("scheduler_resume", 0x140A, result=True)
+        for machine in pair.both:
+            switch(machine)
+        require(pair.factory.read(RUNNING, "I") == (high,), "First woken task")
+
     for lock in (-1, 0, 1, 126, 127):
         for machine in pair.both:
             seed_scheduler(machine)

@@ -1,8 +1,6 @@
 #include "system/queue.h"
 #include "system/heap.h"
-#include "system/context.h"
-#include "system/interrupt.h"
-#include "system/scheduler.h"
+#include "system/scheduler_port.h"
 #include <string.h>
 
 Queue *queue_init(unsigned capacity, unsigned item_size, uint8_t *storage, Queue *queue,
@@ -106,30 +104,33 @@ void queue_receive_irq(Queue *queue, void *item)
 
 /* While the scheduler is suspended, interrupts may still transfer data.
  * The lock bytes count wakeups to process when the lists are safe again. */
-static void queue_lock(Queue *queue)
-{
-    critical_enter();
-    if (queue->read_lock == QUEUE_UNLOCKED)
-        queue->read_lock = 0;
-    if (queue->write_lock == QUEUE_UNLOCKED)
-        queue->write_lock = 0;
-    interrupt_unlock();
-}
+#define QUEUE_LOCK(target)                                                                         \
+    do {                                                                                           \
+        Queue *const locked = (target);                                                            \
+        critical_enter();                                                                          \
+        if (locked->read_lock == QUEUE_UNLOCKED)                                                   \
+            locked->read_lock = 0;                                                                 \
+        if (locked->write_lock == QUEUE_UNLOCKED)                                                  \
+            locked->write_lock = 0;                                                                \
+        interrupt_unlock();                                                                        \
+    } while (0)
 
-static void wake_waiters(TaskList *waiters, volatile int8_t *lock)
-{
-    critical_enter();
-    for (int pending = *lock; pending > 0 && waiters->count; pending--)
-        if (scheduler_wake(waiters))
-            yield_pending = 1;
-    *lock = QUEUE_UNLOCKED;
-    interrupt_unlock();
-}
+#define WAKE_WAITERS(queue, waiters, lock)                                                         \
+    do {                                                                                           \
+        Queue *const target = (queue);                                                             \
+        critical_enter();                                                                          \
+        for (int8_t pending = target->lock; pending > 0 && target->waiters.count; pending--) {     \
+            if (scheduler_wake(&target->waiters))                                                  \
+                yield_pending = 1;                                                                 \
+        }                                                                                          \
+        target->lock = QUEUE_UNLOCKED;                                                             \
+        interrupt_unlock();                                                                        \
+    } while (0)
 
-void queue_unlock(Queue *queue)
+KERNEL_RAM(queue_receive) void queue_unlock(Queue *queue)
 {
-    wake_waiters(&queue->receivers, &queue->write_lock);
-    wake_waiters(&queue->senders, &queue->read_lock);
+    WAKE_WAITERS(queue, receivers, write_lock);
+    WAKE_WAITERS(queue, senders, read_lock);
 }
 
 static bool queue_full(const Queue *queue)
@@ -143,7 +144,7 @@ static bool queue_full(const Queue *queue)
 static bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
 {
     Timeout timer;
-    bool timing = false;
+    unsigned timing = 0;
 
     kernel_assert(!(scheduler_running && suspend_depth && ticks));
 
@@ -153,9 +154,9 @@ static bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
             bool reschedule = enqueue(queue, item);
             if (queue->receivers.count) {
                 if (scheduler_wake(&queue->receivers))
-                    scheduler_yield();
+                    PORT_YIELD();
             } else if (reschedule) {
-                scheduler_yield();
+                PORT_YIELD();
             }
             interrupt_unlock();
             return true;
@@ -166,12 +167,12 @@ static bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
         }
         if (!timing) {
             timeout_start(&timer);
-            timing = true;
+            timing = 1;
         }
         interrupt_unlock();
 
         scheduler_suspend();
-        queue_lock(queue);
+        QUEUE_LOCK(queue);
         if (timeout_expired(&timer, &ticks)) {
             queue_unlock(queue);
             scheduler_resume();
@@ -181,7 +182,7 @@ static bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
             scheduler_wait(&queue->senders, ticks);
             queue_unlock(queue);
             if (!scheduler_resume())
-                scheduler_yield();
+                PORT_YIELD();
         } else {
             queue_unlock(queue);
             scheduler_resume();
@@ -195,32 +196,36 @@ bool queue_send(Queue *queue, const void *item)
     return queue_send_wait(queue, item, 0);
 }
 
-bool queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek)
+KERNEL_RAM(queue_receive) bool queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek)
 {
+    TaskList *receivers = &queue->receivers;
     Timeout timer;
-    bool timing = false;
+    unsigned timing = 0;
     for (;;) {
         critical_enter();
         unsigned count = queue->count;
         if (count) {
             uint8_t *position = queue->last_read;
             dequeue(queue, item);
-            TaskList *waiters;
-            if (peek) {
-                queue->last_read = position;
-                waiters = &queue->receivers;
-            } else {
+            if (!peek) {
                 queue->count = count - 1;
                 if (!queue->head) {
-                    Task *owner = task_current();
-                    if (owner)
+                    Task *owner;
+                    READ_CURRENT(owner);
+                    if (owner) {
+                        READ_CURRENT(owner);
                         owner->mutexes++;
+                    }
+                    READ_CURRENT(owner);
                     queue->holder = owner;
                 }
-                waiters = &queue->senders;
+                if (queue->senders.count && scheduler_wake(&queue->senders))
+                    PORT_YIELD();
+            } else {
+                queue->last_read = position;
+                if (receivers->count && scheduler_wake(receivers))
+                    PORT_YIELD();
             }
-            if (waiters->count && scheduler_wake(waiters))
-                scheduler_yield();
             interrupt_unlock();
             return true;
         }
@@ -229,13 +234,13 @@ bool queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek)
             return false;
         }
         if (!timing) {
-            timeout_start(&timer);
-            timing = true;
+            STAMP_TIMEOUT(&timer);
+            timing = 1;
         }
         interrupt_unlock();
 
         scheduler_suspend();
-        queue_lock(queue);
+        QUEUE_LOCK(queue);
         if (timeout_expired(&timer, &ticks)) {
             queue_unlock(queue);
             scheduler_resume();
@@ -244,10 +249,10 @@ bool queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek)
         } else if (queue_empty(queue)) {
             if (!queue->head)
                 scheduler_inherit(queue->holder);
-            scheduler_wait(&queue->receivers, ticks);
+            scheduler_wait(receivers, ticks);
             queue_unlock(queue);
             if (!scheduler_resume())
-                scheduler_yield();
+                PORT_YIELD();
         } else {
             queue_unlock(queue);
             scheduler_resume();
