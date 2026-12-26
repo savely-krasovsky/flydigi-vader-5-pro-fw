@@ -48,7 +48,7 @@ MODULES := bluetooth/hid_input bluetooth/le_adv_address bluetooth/le_alloc bluet
            bluetooth/slots bluetooth/tws_call \
            driver/board_io driver/nor_transfer driver/regulator driver/soft_off driver/wake_source \
            lighting/animation lighting/led_transfer link/frame \
-           profile/mapping storage/update_events storage/vm_write system/heap_release \
+           profile/mapping storage/config storage/update_events storage/vm_write system/heap_release \
            system/task_config system/timer_cancel usb/controller
 # Unroll the fixed register sequences in the board I/O drivers.
 $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o: OPT := -O2

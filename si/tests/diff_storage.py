@@ -75,7 +75,13 @@ def compare_addresses(elf, app):
 
 def compare_config(elf, app):
     from files import BTIF, CONFIG, Files, entry
-    pair = StoragePair(elf, app, (*WINDOWS, (0x6E58, 24), (BUFFER, 1024)), Files)
+
+    class MappedFiles(Files):
+        def file_close(self, handle, *args):
+            self.events.append(("regions at close", self.load(0x6E58, 24)))
+            return super().file_close(handle, *args)
+
+    pair = StoragePair(elf, app, (*WINDOWS, (0x6E58, 24), (BUFFER, 1024)), MappedFiles)
     names = b"".join(bytes([i % 3]) + bytes([i + 10])*32 for i in range(20))
     defaults = entry(121, b"abc") + entry(101, names) + entry(700, b"end")
     preferred = entry(121, b"preferred")
@@ -98,6 +104,23 @@ def compare_config(elf, app):
             machine.write(BTIF + 512, "I", length)
             machine.store(BTIF + 516, overrides)
         pair.call("config_start", 0x1E29E6E, result=True, budget=20000)
+        if body == defaults and not length:
+            for index in (*range(21), 255):
+                for size in (31, 32, 33):
+                    guard = b"\xa5" * 33
+                    for machine in pair.both:
+                        machine.store(BUFFER, guard)
+                    status = pair.call("config_read_index", 0x1E29FE0, 101, BUFFER,
+                                       size, index, result=True, budget=20000)
+                    if index >= 20:
+                        expected = -250
+                    elif size < 32:
+                        expected = -254
+                    else:
+                        expected = 32 if index % 3 else -251
+                    require(status == expected & 0xFFFFFFFF, f"Name {index}, capacity {size}")
+                    output = bytes([index + 10])*32 + guard[32:] if expected == 32 else guard
+                    require(pair.factory.load(BUFFER, 33) == output, f"Name {index} bytes")
         for key in (0, 101, 121, 700):
             for size in (0, 3, 31, 32, 64, 800):
                 pair.call("config_read", 0x1E2A066, key, BUFFER, size, result=True, budget=20000)

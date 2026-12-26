@@ -31,18 +31,24 @@ const IndexedRecord indexed_records[] = {{RECORD_BT_NAME, 32, 20}};
 
 int config_start(void)
 {
+    uint32_t length = 0;
     FileAttributes info = {.flags = 0};
-    if (!record_file_attributes(config_path, &info))
+    StorageFile *file = record_file_open(config_path);
+    if (!file)
         return NO_FILE;
+    file_attributes(file, &info);
     config_regions.defaults.present = 1;
     config_regions.defaults.data = info.start + sizeof(uint32_t);
     config_regions.defaults.length = info.size - sizeof(uint32_t);
+    record_file_close(file);
 
     config_regions.overrides.present = 0;
-    if (!record_file_attributes(address_path, &info))
+    file = record_file_open(address_path);
+    if (!file)
         return NO_FILE;
+    file_attributes(file, &info);
+    record_file_close(file);
     config_regions.overrides.data = info.start + OVERRIDE_OFFSET;
-    uint32_t length;
     memcpy(&length, config_regions.overrides.data, sizeof length);
     if (!length || length > MAX_OVERRIDE)
         return 0;
@@ -54,17 +60,24 @@ int config_start(void)
     if (header.length <= MAX_BODY &&
         (uint8_t)crc16(first + sizeof header, header.length) == header.crc) {
         config_regions.overrides.present = 1;
-        config_regions.overrides.data = first;
+        config_regions.overrides.data += sizeof length;
         config_regions.overrides.length = length;
     }
     return 0;
 }
 
+int config_accept(RecordKey key)
+{
+    (void)key;
+    return 1;
+}
+
 static const IndexedRecord *config_index(RecordKey key)
 {
-    for (unsigned i = 0; i < sizeof indexed_records / sizeof *indexed_records; i++)
-        if (indexed_records[i].key == key)
-            return &indexed_records[i];
+    const IndexedRecord *item = indexed_records;
+    for (unsigned i = 0; i < sizeof indexed_records / sizeof *indexed_records; i++, item++)
+        if (item->key == key)
+            return item;
     return NULL;
 }
 
@@ -74,27 +87,46 @@ static int config_scan(const uint8_t *data, unsigned length, ConfigRecord *recor
     do {
         RecordHeader header;
         memcpy(&header, data, sizeof header);
-        data += sizeof header;
         if (header.length > MAX_BODY)
             return BAD_LENGTH;
         if (header.key == record->key) {
+            data += sizeof header;
             if ((uint8_t)crc16(data, header.length) != header.crc)
                 return BAD_CRC;
             record->length = header.length;
             record->data = data;
             return 0;
         }
-        data += header.length;
+        data += sizeof header + header.length;
     } while (data < end);
     return NOT_FOUND;
 }
 
 static int config_find(ConfigRecord *record)
 {
-    if (config_regions.overrides.present == 1 &&
-        !config_scan(config_regions.overrides.data, config_regions.overrides.length, record))
-        return 0;
-    return config_scan(config_regions.defaults.data, config_regions.defaults.length, record);
+    int status = NOT_FOUND;
+    if (config_regions.overrides.present == 1)
+        status =
+            config_scan(config_regions.overrides.data, config_regions.overrides.length, record);
+    if (status)
+        status = config_scan(config_regions.defaults.data, config_regions.defaults.length, record);
+    return status;
+}
+
+static inline int config_item(ConfigRecord *record, unsigned index)
+{
+    uint8_t present = 0;
+    /* The caller validated the key and index before scanning either file. */
+    uintptr_t body = (uintptr_t)record->data;
+    const IndexedRecord *format = config_index(record->key);
+    uint16_t stride = format->width + sizeof present;
+    const uint8_t *item = (const uint8_t *)(body + index * stride);
+    memcpy(&present, item, sizeof present);
+    if (!present)
+        return NOT_FOUND;
+    record->length = format->width;
+    record->data = item + sizeof present;
+    return 0;
 }
 
 int config_read_index(RecordKey key, void *data, unsigned size, unsigned index)
@@ -112,11 +144,13 @@ int config_read_index(RecordKey key, void *data, unsigned size, unsigned index)
     int status = config_find(&record);
     if (status)
         return status;
-    const uint8_t *item = record.data + index * (format->width + 1);
-    if (!*item)
-        return NOT_FOUND;
-    memcpy(data, item + 1, format->width);
-    return format->width;
+    status = config_item(&record, index);
+    if (status)
+        return status;
+    if (record.length > size)
+        return TOO_SMALL;
+    memcpy(data, record.data, record.length);
+    return record.length;
 }
 
 int config_read(RecordKey key, void *data, unsigned size)
