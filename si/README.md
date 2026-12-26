@@ -513,6 +513,10 @@ starts the charger and registers a system event listener. A separate
 lifecycle test supplies the results of the dongle transition so that it
 can force a failed pause or resume. It checks the active application list,
 message completion, and OTG events posted by the charger handler.
+The [startup path](system/app_start.c) also supports requests from other
+tasks. A scheduler fixture checks the four words sent from a five-word
+buffer. It advances the shared request sequence while the caller sleeps
+and verifies that retries and cancellation use the updated value.
 
 The [dongle boot test](tests/diff_dongle.py) continues from reset to the
 first gamepad service call on tick eight. It runs the scheduler, record

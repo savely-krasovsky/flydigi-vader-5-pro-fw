@@ -154,8 +154,13 @@ def plan(objects, output, sdk=False):
                 functions = sorted((s["st_value"], ".text." + s.name, s["st_size"]) for s in symbols
                                    if s["st_info"]["type"] == "STT_FUNC"
                                    and elf.get_section(s["st_shndx"]).name == ".text")
-                anchors = [(offset, wanted[name], length)
-                           for offset, name, length in functions if name in wanted]
+                anchors = []
+                for offset, name, length in functions:
+                    local = local_section(obj, name)
+                    if local in wanted:
+                        name = local
+                    if name in wanted:
+                        anchors.append((offset, wanted[name], length))
                 slots = [slot for _, slot, _ in anchors]
                 if not slots or any(a.end != b.start for a, b in zip(slots, slots[1:])):
                     raise ValueError(f"Non-contiguous .text in {obj}")

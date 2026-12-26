@@ -11,7 +11,7 @@ from diff_tasks import NAME
 from diff_user_config import RANDOM, SettingsBoot, check
 from events import CURRENT, DISPATCHER
 from kernel import RUNNING
-from machine import require
+from machine import Machine, require
 
 APPS, ACTIVE, LOCK = 0x4F74, 0x293C, CONTROLLER+2284
 DONGLE, IDLE = 0x1E146AA, 0x1E1639C
@@ -47,11 +47,14 @@ class AppPort(EventPort):
     def __init__(self, **options):
         super().__init__(**options)
         self.fail = None
+        self.redirect = False
         self.hook(self.symbols.get("dongle_transition", 0x1E034D2), self.transition)
 
     def transition(self, app, state, intent, _):
         require(app == APPS, "Application handle")
         action = self.read(intent+4, "I")[0] if intent else None
+        if self.redirect:
+            self.write(EVENT+16, "I", RESULT+4)
         self.events.append((state, action))
         return 17 if self.fail == state else 0
 
@@ -116,4 +119,98 @@ def compare(elf, app):
     pair.call("application_message", 0x1E2B41A, EVENT)
     for cpu in pair.both:
         require(cpu.read(SEM+56, "I") == (1,) and cpu.read(RESULT, "I") == (0,), "Completion")
-    return pair.results()
+    # The dispatcher fetches the completion address after the transition.
+    for cpu in pair.both:
+        cpu.write(RESULT, "II", 5, 7)
+        cpu.redirect = True
+    pair.call("application_message", 0x1E2B41A, EVENT)
+    for cpu in pair.both:
+        require(cpu.read(RESULT, "II") == (5, 0), "Completion after transition")
+    counts, visited = pair.results()
+    for steps in (("post",), ("post", "wait"), ("post", "wait", "cancel"),
+                  ("post", "delay", "post", "wait", "cancel", "wait"),
+                  ("post", "wait", "cancel", "wait", "wait")):
+        a, b = RemoteStart(app=app), RemoteStart(elf=elf)
+        for cpu in (a, b):
+            cpu.start(steps)
+        require(a.events == b.events, "Remote start sequence")
+        visited.update(a.coverage())
+        counts["remote_start"] += 1
+    return counts, visited
+
+
+class RemoteStart(Machine):
+    """Run application_start outside app_core with scripted scheduler replies."""
+
+    SEQUENCE = CONTROLLER+170
+
+    def __init__(self, **options):
+        super().__init__(**options)
+        services = (
+            ("mutex_create", 0x21C2, lambda *_: 0),
+            ("event_register", 0x1E2A152, lambda *_: 1),
+            ("task_current_name", 0x20E0, lambda *_: IDLE),
+            ("malloc", 0x1E2E53E, lambda size, *_: SEM if size == 80 else 0),
+            ("semaphore_create", 0x2424, lambda *_: 0),
+            ("task_post", 0x259E, self.post),
+            ("task_delay", 0x1908, self.delay),
+            ("semaphore_wait", 0x2442, self.wait),
+            ("task_cancel", 0x2806, self.cancel),
+            ("free", 0x1E2E340, self.release),
+        )
+        for name, target, callback in services:
+            self.hook(self.symbols.get(name, target), callback)
+
+    def start(self, steps):
+        self.steps = list(steps)
+        self.sequence = 0xFFFE
+        self.write(self.SEQUENCE, "H", self.sequence)
+        self.call(self.symbols.get("application_start", 0x1E2B32E))
+        require(not self.steps, "Incomplete submission")
+        require(self.read(self.SEQUENCE, "H") == ((self.sequence+1) & 0xFFFF,), "Final sequence")
+        require(("free" in self.events) == (len(steps) > 1), "Semaphore lifetime")
+
+    def step(self, name):
+        require(self.steps and self.steps.pop(0) == name, f"Unexpected {name}")
+        self.events.append(name)
+        return self.steps[0] if self.steps else None
+
+    def check_type(self, target, kind):
+        require(self.load(target, 9) == b"app_core\0", "Submission target")
+        require(kind == 0x400000 | self.sequence, "Stale application request type")
+
+    def advance(self):
+        # Another sender can run while the current one is blocked.
+        self.sequence = (self.sequence+1) & 0xFFFF
+        self.write(self.SEQUENCE, "H", self.sequence)
+
+    def post(self, target, kind, count, args):
+        self.check_type(target, kind)
+        code, intent, done, result = self.read(args, "4I")
+        require((count, code, done) == (4, 32, SEM), "Request arguments")
+        require(self.read(intent, "4I") == (DONGLE, 1, 0, 0), "Startup intent")
+        require(self.read(result, "i") == (-14,), "Initial result")
+        require((intent, args, result) == (self.call_stack-56, intent+16, intent+36),
+                "Caller-owned request")
+        return {"delay": 21, "wait": 0, None: 14}[self.step("post")]
+
+    def delay(self, ticks, *_):
+        require(ticks == 1, "Queue backoff")
+        self.step("delay")
+        self.advance()
+
+    def wait(self, done, timeout, *_):
+        expected = 0 if self.events[-1] == "cancel" else 200
+        require((done, timeout) == (SEM, expected), "Completion timeout")
+        if self.step("wait"):
+            self.advance()
+            return 1
+        return 0
+
+    def cancel(self, target, kind, *_):
+        self.check_type(target, kind)
+        return 23 if self.step("cancel") else 0
+
+    def release(self, address, *_):
+        require(address == SEM and not self.steps, "Release before completion")
+        self.events.append("free")
