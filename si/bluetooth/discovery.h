@@ -54,8 +54,8 @@ struct InquiryScan {
     RadioFrame *frame;
 };
 
-_Static_assert(sizeof(struct Page) == 116 && offsetof(struct Page, fhs) == 19 &&
-                   offsetof(struct Page, timeout) == 44 &&
+_Static_assert(sizeof(struct Page) == 116 && offsetof(struct Page, train) == 5 &&
+                   offsetof(struct Page, fhs) == 19 && offsetof(struct Page, timeout) == 44 &&
                    offsetof(struct Page, train_clock) == 48 &&
                    offsetof(struct Page, activity) == 52 &&
                    offsetof(struct Page, remote.peer) == 84 &&
@@ -70,7 +70,9 @@ _Static_assert(sizeof(struct PageScan) == 124 && offsetof(struct PageScan, addre
                    offsetof(struct PageScan, remote.peer.clock_offset) == 112 &&
                    offsetof(struct PageScan, frame) == 120,
                "Page scan");
-_Static_assert(sizeof(struct InquiryScan) == 304 && offsetof(struct InquiryScan, eir) == 24 &&
+_Static_assert(sizeof(struct InquiryScan) == 304 && offsetof(struct InquiryScan, fhs) == 4 &&
+                   offsetof(struct InquiryScan, eir) == 24 &&
+                   offsetof(struct InquiryScan, rx_clock) == 264 &&
                    offsetof(struct InquiryScan, activity) == 272 &&
                    offsetof(struct InquiryScan, frame) == 300,
                "Inquiry scan");
@@ -87,6 +89,7 @@ extern const uint8_t general_inquiry_parity[5];
 unsigned discovery_sync_bit(RadioFrame *frame);
 FhsInfo *discovery_read_fhs(FhsInfo *remote, const uint8_t *packet);
 void discovery_accept_page(void);
+void radio_scan_gain(RadioFrame *frame, uint8_t *index);
 unsigned listen_for_page(RadioActivity *activity);
 bool discovery_receive(RadioFrame *frame);
 void discovery_enable_link(RadioFrame *frame, bool initiator);

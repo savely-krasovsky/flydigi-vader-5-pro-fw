@@ -85,14 +85,3 @@ void radio_tx_pointer(RadioFrame *frame, unsigned bank, const void *buffer)
     }
     frame->tx_pointer[bank] = (uintptr_t)buffer - BT_EXCHANGE_BASE;
 }
-
-static const int8_t scan_gains[] = {8, 8, 21, 21, 27, 27};
-
-void radio_scan_gain(RadioFrame *frame, uint8_t *index)
-{
-    uint8_t next = *index + 1;
-    if (next >= sizeof scan_gains)
-        next = 0;
-    *index = next;
-    radio_gain(frame, false, scan_gains[next]);
-}
