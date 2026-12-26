@@ -54,3 +54,13 @@ class CycleTests(unittest.TestCase):
         self.assertEqual(si.p33.regs[0x809B], 0xFD)
         self.assertEqual(si.p33.regs[0x809C], 0xFC)
         self.assertEqual(si.p33.regs[0x809D], 0xFC)
+
+    def test_settings(self):
+        si = PowerCycle(elf=ELF)
+        si.p33.regs.update({0x94: 7, 0xC0: 58})
+        record = bytes([0x55, 7, 8, 224, 0, 198]) + bytes(18)
+        si.board_setup(record)
+        self.assertEqual(si.read(0x2960, "B"), (8,))
+        self.assertEqual(si.read(0x7310 + 27, "B6xB11xB"), (4, 184, 198))
+        self.assertEqual(si.read(0x6D90, "I"), (si.symbols["wake_profiles"],))
+        self.assertEqual(si.p33.regs[0x94], 3)

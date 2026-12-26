@@ -35,6 +35,7 @@ enum {
     P3_WKUP_EDGE = 0x91,
     P3_WKUP_CPND = 0x92,
     P3_WKUP_PND = 0x93,
+    P3_PINR_CON = 0x94,
     P3_WKUP_FLEN = 0x95,
     P3_PR_PWR = 0xa0,
     P3_LDO5V_CON = 0xa1,

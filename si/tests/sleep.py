@@ -44,6 +44,8 @@ class LowPower(Sleep):
             self.cpu.set_reg(4, PMU_CONTROL)
             self.cpu.set_reg(8, POWER)
             self.call(0x1E2C254)
+            self.cpu.del_breakpoint(0x1E2C2B8)
+            del self.hooks[0x1E2C2B8]
         else:
             self.call("sleep_timer_start")
         for line, name, target in ((IRQ_CLIENTS, "sleep_clients_irq", 0x1E0D938),

@@ -1,5 +1,6 @@
 #include "storage/records.h"
 #include "reconstruction/ram.h"
+#include <stdbool.h>
 #include <string.h>
 
 void records_load_model(void)
@@ -22,4 +23,28 @@ int records_save_mode(PendingMode action)
     next_mode.mode = controller.mode;
     next_mode.action = action;
     return records_write(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
+}
+
+typedef struct {
+    uint8_t signature, option, slot, rumble, reserved, wake;
+    uint8_t tail[18];
+} SettingsRecord;
+
+_Static_assert(sizeof(SettingsRecord) == 24 && offsetof(SettingsRecord, wake) == 5,
+               "stored settings");
+
+uint8_t startup_slot = 0xff;
+
+void records_load_settings(void)
+{
+    SettingsRecord settings;
+    records_read(RECORD_SETTINGS, &settings, sizeof settings);
+    bool valid = settings.signature == 0x55;
+    startup_slot = valid && settings.slot <= 8 ? settings.slot : 0;
+    controller.wake_variant =
+        valid && settings.wake == WAKE_ALTERNATE ? WAKE_ALTERNATE : WAKE_STANDARD;
+
+    /* SI overwrites the two stored settings even on a valid read. */
+    controller.startup_option = 4;
+    controller.rumble.profile = RUMBLE_DEFAULT;
 }

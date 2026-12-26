@@ -99,3 +99,26 @@ def compare_off(elf, app):
             device.p33.regs.update(port)
         pair.call("board_power_off", 0x1E03CFE)
     return pair.results()
+
+
+def compare_settings(elf, app):
+    from board import BOARD
+    from wakeup import PIN_TABLE
+
+    windows = ((POWER, 352), (CONTROLLER, 100), (BOARD, 4), (PIN_TABLE, 44), (0x6D90, 4))
+    pair = UsbPair(elf, app, windows, PowerCycle)
+    rng = random.Random(0x1E03092)
+    for signature, slot, wake, reset, pin in itertools.product((0, 85), (0, 1, 8, 9, 255),
+                                                               (198, 255), (2, 3, 6, 7), (57, 58)):
+        record = bytearray(rng.randbytes(24))
+        record[0], record[2], record[5] = signature, slot, wake
+        for device in pair.both:
+            device.store(BOARD, b"\xaa" * 4)
+            device.write(POWER + 49, "B", 0xFF)
+            device.p33.regs.update({0x94: reset, 0xC0: pin})
+            device.board_setup(record)
+            require(device.events == [("read", 123, 24)], "Settings key")
+            require(device.read(BOARD, "B") == (slot if signature and slot <= 8 else 0,), "Slot")
+            require(device.read(CONTROLLER + 34, "B") == (184,), "Forced motor profile")
+        pair.check("board_power_setup")
+    return pair.results()

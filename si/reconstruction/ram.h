@@ -23,9 +23,12 @@ typedef struct {
     uint8_t bank, next_bank;
     uint8_t before_triggers;
     uint8_t lt, rt;
-    uint8_t before_rumble[14];
+    uint8_t before_option[13];
+    uint8_t startup_option;
     Rumble rumble;
-    uint8_t before_feedback[17];
+    uint8_t before_variant[5];
+    uint8_t wake_variant;
+    uint8_t before_feedback[11];
     uint8_t motors[MOTOR_COUNT];
     uint8_t reserved;
     uint8_t wireless_selected;
@@ -186,6 +189,9 @@ _Static_assert(offsetof(Controller, on_select) == 372 &&
                "chip select");
 _Static_assert(offsetof(Controller, flags) == 328 && offsetof(Controller, input_power) == 348,
                "link");
+_Static_assert(offsetof(Controller, startup_option) == 27 &&
+                   offsetof(Controller, wake_variant) == 46,
+               "startup settings");
 _Static_assert(offsetof(Controller, rumble) == 28 && offsetof(Controller, motor) == 304 &&
                    offsetof(Controller, rumble_override) == 312,
                "motor state");
