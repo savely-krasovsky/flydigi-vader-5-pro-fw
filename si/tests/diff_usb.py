@@ -66,7 +66,7 @@ def compare(elf, app):
             pair.call("usb_write", 0x1E0015A, 20, 250 + endpoint)
             pair.call("usb_write", 0x1E0015A, 21, 128 + endpoint)
         for endpoint in reversed(range(5)):
-            pair.call("usb_rx_count", 0x1E001BE, endpoint, result=True)
+            pair.call("usb_rx_status", 0x1E001BE, endpoint, result=True)
         for command in range(0, 256, 17):
             pair.call("usb_control_write", 0x1E0208A, command)
             pair.call("usb_control_status", 0x1E0206C, result=True)

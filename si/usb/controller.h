@@ -16,8 +16,12 @@ enum {
     USB_INTRUSBE = 11,
     USB_INDEX = 14,
     USB_CSR0 = 17,
-    USB_RXCOUNT_L = 20,
-    USB_RXCOUNT_H = 21
+    USB_TXCSR_L = 17,
+    USB_TXCSR_H = 18,
+    USB_RXCSR_L = 20,
+    USB_RXCSR_H = 21,
+    USB_RXCOUNT_L = 22,
+    USB_RXCOUNT_H = 23
 };
 
 enum {
@@ -39,6 +43,6 @@ enum { USB_PHY_ON = 1, USB_RELEASE_RESET = 4, USB_PIN_MODE = (1u << 8) | (1u << 
 void usb_write(unsigned reg, unsigned value);
 void usb_select(unsigned endpoint);
 unsigned usb_read(unsigned reg);
-uint16_t usb_rx_count(unsigned endpoint);
+unsigned usb_rx_status(unsigned endpoint);
 
 #endif
