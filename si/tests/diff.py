@@ -39,6 +39,17 @@ import diff_workers
 from machine import reference
 
 
+def byte_ranges(offsets):
+    """Merge adjacent visited bytes into half-open application file ranges."""
+    ranges = []
+    for pos in sorted(offsets):
+        if not ranges or pos != ranges[-1][1]:
+            ranges.append([pos, pos+1])
+        else:
+            ranges[-1][1] += 1
+    return ranges
+
+
 def run(elf, application, *, sdk=False):
     app = reference(application)
     visited = set()
@@ -78,7 +89,8 @@ def run(elf, application, *, sdk=False):
         visited.update(offsets)
     size = len(app)
     executed = len(visited)
-    summary = dict(application_bytes=size, cases=cases, instruction_bytes=executed)
+    summary = dict(application_bytes=size, cases=cases, instruction_bytes=executed,
+                   ranges=byte_ranges(visited))
     Path(elf).with_name("execution.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(f"{cases} cases agree, {executed}/{size} distinct factory instruction bytes visited "
           f"({executed / size:.2%} of application)")
