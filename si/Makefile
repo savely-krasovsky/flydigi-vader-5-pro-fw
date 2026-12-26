@@ -21,12 +21,16 @@ audit:
 .DEFAULT_GOAL := all
 OUT ?= out
 BIN := $(dir $(PI32_CLANG))
-CFLAGS := -target pi32v2 -mcpu=r3 -Oz -std=c11 -ffreestanding -fno-common -ffunction-sections -fdata-sections \
+CFLAGS := -target pi32v2 -mcpu=r3 -Oz -std=c11 -ffreestanding -fno-common -fdata-sections \
           -Wall -Wextra -Werror -I. -isystem $(BIN)../include
 DIRS := base driver input lighting link reconstruction storage system
 SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
 HEADERS := $(sort $(wildcard $(addsuffix /*.h,$(DIRS))))
 OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(SOURCES))
+# Keep short calls within complete, contiguous translation units. Other
+# modules still have independently placed functions in the partial link.
+MODULES := lighting/animation
+$(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 ELF := $(OUT)/component.elf
 .PHONY: all
 all: $(ELF)
