@@ -1,4 +1,7 @@
 /* Keep the shared addresses visible to DMA and the IRQ handlers. */
+.bss.feedback_ticks 0x6a00 (NOLOAD) : { *(.bss.feedback_ticks) }
+.bss.feedback_left 0x6a04 (NOLOAD) : { *(.bss.feedback_left) }
+.bss.feedback_right 0x6a08 (NOLOAD) : { *(.bss.feedback_right) }
 .bss.main_rx 0x6a0c (NOLOAD) : { *(.bss.main_rx) }
 .bss.main_tx 0x6a2c (NOLOAD) : { *(.bss.main_tx) }
 .bss.pattern_buffer 0x6a4c (NOLOAD) : { *(.bss.pattern_buffer) }
