@@ -12,7 +12,7 @@
 
 enum { RESPONSE_MS = 40000 };
 enum { REMOTE_VERSION = 12, LOCAL_TERMINATION = 0x16, RESPONSE_TIMEOUT = 0x22 };
-static const char remote_version_fields[] = "1H122";
+const char remote_version_fields[] = "1H122";
 
 _Static_assert(sizeof(LeProcedure) == 8 && offsetof(LeProcedure, step) == 4 &&
                    offsetof(LeLink, read) == 104 && offsetof(LeLink, write) == 105 &&

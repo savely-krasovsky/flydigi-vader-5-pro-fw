@@ -16,7 +16,7 @@ enum {
 };
 
 static const char switch_fields[] = "14";
-static const char offset_fields[] = "12A";
+const char offset_fields[] = "12A";
 
 unsigned radio_slot_offset(RadioLink *link)
 {

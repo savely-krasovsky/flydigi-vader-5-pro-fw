@@ -4,6 +4,16 @@
 #include <stdarg.h>
 #include <stdint.h>
 
+extern const char interval_window[];
+extern const char word_field[];
+extern const char buffer_size_fields[];
+extern const char remote_version_fields[];
+extern const char offset_fields[];
+extern const char address_fields[];
+extern const char extended_fields[];
+extern const char remove_esco_fields[];
+extern const char version_fields[];
+extern const char feature_fields[];
 extern const char remote_feature_fields[];
 extern const char page_complete_fields[];
 extern const char role_fields[];

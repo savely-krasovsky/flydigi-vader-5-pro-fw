@@ -38,15 +38,9 @@ def compare_parameters(elf, app):
         cpu.hook(0x1E2A1F8, notify)
 
     def receive(header, parameters):
-        # Compare a single branch of the original LMP dispatcher with
-        # its standalone C handler. Use the same peer transaction ID.
         for cpu in pair.both:
             cpu.store(DATA+32, header+parameters)
-        pair.factory.call(0x1E1D04E, FIRST, DATA, DATA+80, DATA+81, DATA+82)
-        pair.rebuilt.store(DATA+80, header)
-        handler = "lmp_voice_request" if len(header) == 1 else "lmp_extended_voice_request"
-        pair.rebuilt.call(handler, FIRST, DATA+32+len(header))
-        pair.check(handler)
+        pair.call("lmp_decode", 0x1E1D04E, FIRST, DATA, DATA+80, DATA+81, DATA+82)
         require(pair.factory.events == pair.rebuilt.events, "Controller voice event")
         return pair.factory.read(FIRST+124, "I")[0]
 

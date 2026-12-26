@@ -32,7 +32,7 @@ enum {
     MAX_SLOTS = 90,
 };
 
-static const char address_fields[] = "A";
+const char address_fields[] = "A";
 static const char notification_fields[] = "Ac161";
 static const char slots_fields[] = "M11";
 static const char power_fields[] = "P11";

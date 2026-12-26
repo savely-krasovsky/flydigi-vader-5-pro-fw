@@ -55,7 +55,7 @@ enum {
 };
 enum { DISALLOWED = 0x0c, MAX_TIME = 2120 };
 
-static const char buffer_size_fields[] = "121";
+const char buffer_size_fields[] = "121";
 static const char max_length_fields[] = "12222";
 static const char channel_fields[] = "1Hc05";
 static const char block_fields[] = "1c16";
