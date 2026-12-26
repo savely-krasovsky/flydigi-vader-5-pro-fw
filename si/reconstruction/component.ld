@@ -11,10 +11,12 @@ SECTIONS
     .data.wake_mask 0x2935 : { *(.data.wake_mask) }
     .data.nor_clock 0x2938 : { *(.data.nor_clock) }
     .data.startup_slot 0x2960 : { *(.data.startup_slot) }
+    .data.activity_timer 0x2961 : { *(.data.activity_timer) }
     .data.main_version 0x2964 : { *(.data.main_version) }
     .data.jiffies 0x2968 : { *(.data.jiffies) }
     .data.high_ticks 0x296c : { *(.data.high_ticks) }
     .data.timer_queues 0x2970 : { *(.data.timer_queues) }
+    .data.activities 0x2988 : { *(.data.activities) }
     .data.board 0x299c : { *(.data.board) }
     .data.patterns 0x2db9 : { *(.data.patterns) }
     .data.radio_config 0x493c : { *(.data.radio_config) }

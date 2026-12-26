@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+import diff_activity
 import diff_baseband
 import diff_bluetooth
 import diff_board_io
@@ -97,6 +98,7 @@ def run(elf, application, *, sdk=False):
                     diff_bluetooth.compare_format,
                     diff_baseband.compare, diff_baseband.compare_lmp, diff_hci.compare,
                     diff_workers.compare, diff_hci.compare_transport, diff_bluetooth.compare_bytes,
+                    diff_activity.compare, diff_activity.compare_schedule,
                     diff_baseband.compare_acl, diff_classic_clock.compare,
                     diff_classic_clock.compare_irq, diff_classic_clock.compare_supervision,
                     diff_classic_sleep.compare, diff_classic_start.compare, diff_controller_task.compare,
