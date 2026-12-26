@@ -15,7 +15,7 @@ next_mode = 0x6d38;
 controller = 0x7310;
 
 /* Unrecovered services. The test runner must account for each call. */
-kernel_start = 0x1e2bc8a;
+app_core = 0x1e2bfa4;
 classic_rx_irq = 0x1e2432a;
 radio_drain_rx = 0x1e229ea;
 radio_voice_tick = 0x1e2605a;

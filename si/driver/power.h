@@ -80,6 +80,8 @@ _Static_assert(offsetof(PowerState, frequency) == 328 &&
 extern PowerState power;
 
 void power_reset(void);
+void watchdog_command(uint8_t mask);
+void watchdog_feed(void);
 void watchdog_set(uint8_t value);
 uint32_t power_timeout(ListHead *head);
 void power_suspend(ListHead *head, uint32_t usec);

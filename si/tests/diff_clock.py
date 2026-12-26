@@ -1,7 +1,9 @@
 """Check BR23 PLL selection, bus dividers and voltage profile transitions."""
 
 from diff_kernel import KernelPair
+from flash import CLOCK, SFC, Standby
 from machine import require
+from timers import TIMER1
 
 LIMITS, PLL, PROFILE, RATES = 0x6144, 0x1197C, 0x1199C, 0x119A4
 WINDOWS = ((LIMITS, 80), (PLL, 56))
@@ -39,18 +41,16 @@ def compare(elf, app):
     return pair.results()
 
 
+class ClockPort(Standby):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.regs.update(dict.fromkeys((CLOCK+4, CLOCK+8, 0x1E0040, 0x1E0044, 0x1E0200,
+                                        SFC+16, TIMER1, TIMER1+4, TIMER1+8), 0xA535DC69))
+        self.store(0x18700, b"sys\0spi\0")
+        self.write(RATES, "III", 0, 0, 0)
+
+
 def compare_switch(elf, app):
-    from flash import CLOCK, SFC, Standby
-    from timers import TIMER1
-
-    class ClockPort(Standby):
-        def __init__(self, **options):
-            super().__init__(**options)
-            self.regs.update(dict.fromkeys((CLOCK+4, CLOCK+8, 0x1E0040, 0x1E0044, 0x1E0200,
-                                            SFC+16, TIMER1, TIMER1+4, TIMER1+8), 0xA535DC69))
-            self.store(0x18700, b"sys\0spi\0")
-            self.write(RATES, "III", 0, 0, 0)
-
     class ClockPair(KernelPair):
         def check(self, name):
             super().check(name)

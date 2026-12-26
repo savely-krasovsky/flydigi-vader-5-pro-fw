@@ -53,7 +53,8 @@ def load_elf(data):
             continue
         address = symbol["st_value"]
         symbols[symbol.name] = address
-        if symbol["st_shndx"] == "SHN_ABS" and FLASH <= address < DATA:
+        if (symbol["st_shndx"] == "SHN_ABS" and FLASH <= address < DATA
+                and symbol.name != "__flash_start"):
             imports[address] = symbol.name
     return high, contents, symbols, imports
 

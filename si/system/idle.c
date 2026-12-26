@@ -1,12 +1,11 @@
 #include "system/idle.h"
-#include "driver/p33.h"
 #include "driver/power.h"
 #include "system/context.h"
 #include "system/interrupt.h"
 #include "system/scheduler.h"
 #include "system/tick.h"
 
-enum { IDLE_STACK_WORDS = 256, MIN_SLEEP_TICKS = 2, WATCHDOG_CLEAR = 1u << 6 };
+enum { IDLE_STACK_WORDS = 256, MIN_SLEEP_TICKS = 2 };
 
 static char idle_name[] = "IDLE";
 static Task *idle_task;
@@ -62,7 +61,7 @@ static void idle_run(void)
 
         /* Wait for an interrupt. The PI32v2 compiler has no working idle builtin. */
         __asm__ volatile("idle" ::: "memory");
-        p33_or(P3_WDT_CON, WATCHDOG_CLEAR);
+        watchdog_feed();
         if (idle_ticks() >= MIN_SLEEP_TICKS) {
             scheduler_suspend();
             if (idle_ticks() >= MIN_SLEEP_TICKS)

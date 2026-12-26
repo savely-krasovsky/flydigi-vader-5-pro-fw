@@ -18,13 +18,14 @@ POOL_WINDOWS = ((WINDOW, 232), (TABLE, 3072))
 class Memory(Machine):
     # Keep the harness stack out of the pool being exercised.
     call_stack = IRQ_STACK
+    split_startup = True
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.regs = {MMU: 0, MMU + 4: 0, MMU + 8: 0}
         self.writes = []
         self.p33 = P33(self.p33_access)
-        if self.tracing:
+        if self.tracing and self.split_startup:
             self.hook(STACK_INIT, self.ready)
 
     def p33_access(self, op, address, value):
@@ -65,7 +66,7 @@ SWI_CLEAR = 0x10F1A4
 class Stacks(Memory):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        if self.tracing:
+        if self.tracing and self.split_startup:
             self.hook(STACKS_READY, self.ready)
 
     def start_stacks(self):
