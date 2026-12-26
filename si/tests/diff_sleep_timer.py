@@ -45,3 +45,56 @@ def compare(elf, app):
         pair.call("sleep_timer_elapsed", 0x1E0DFD0, 2 if i % 2 else 4, result=True)
         pair.call("sleep_timer_remaining", 0x1E0DA0C, result=True)
     return pair.results()
+
+
+def compare_interrupts(elf, app):
+    from diff_memory import MemoryPair
+    from sleep import CLIENT, IRQ_CLIENTS, IRQ_SYSTEM, LowPower
+
+    pair = MemoryPair(elf, app, ((POWER, 360), (CLIENT, 4)), LowPower)
+    for device in pair.both:
+        device.start_timers()
+        device.p33.regs[9] = 0xC5
+        device.write(POWER + 8, "I", 14321)
+        device.write(POWER + 28, "I", 20)
+        device.write(POWER + 40, "I", 600)
+        first, ops = 0x18800, 0x18C00
+        for i in range(2):
+            device.write(first + i * 16 + 8, "2I", i, ops)
+            device.call(device.symbols.get("list_add_tail", 0x1E0E274), first + i * 16, POWER)
+        device.write(ops + 16, "2I", 0x1DF2000, 0x1DF2002)
+        for i in range(2):
+            def callback(arg, usec, *_, index=i, board=device):
+                board.events.append((index, arg, usec, board.p33.regs[9]))
+            device.hook(0x1DF2000 + 2 * i, callback)
+    pair.check("LP timer setup")
+
+    def check(name):
+        a, b = pair.both
+        require(a.p33.accesses == b.p33.accesses and a.p33.regs == b.p33.regs, f"{name}: P33")
+        require(a.events == b.events, f"{name}: callback order")
+        for device in pair.both:
+            device.p33.accesses.clear()
+            device.events.clear()
+
+    check("setup")
+    for line, flags in itertools.product((IRQ_CLIENTS, IRQ_SYSTEM), (0, 32, 128, 160)):
+        for device in pair.both:
+            device.p33.regs[0x58 + line - IRQ_CLIENTS] = flags
+            device.write(POWER + 44, "B", 1)
+            device.interrupt(line)
+            expected = [(phase, i, 14321, 0xCC) for phase in range(2) for i in range(2)]
+            require(device.events == (expected if line == IRQ_CLIENTS and flags & 32 else []),
+                    "Timer IRQ phases")
+            require(device.p33.regs[9] == 0xC5, "Lost analog settings")
+        pair.check("LP timer IRQ")
+        check("IRQ")
+    for active, count, wake in itertools.product((0, 2), (0, 65535, 0xFFFFFFFE), (0, 32, 160)):
+        for device in pair.both:
+            device.p33.regs.update({0x35: active, 0x58: wake})
+            device.p33.regs.update(enumerate((65536).to_bytes(4, "big"), 0x44))
+            device.p33.counters[2] = count
+            device.status = iter((0, 0x80))
+        pair.call("sleep_timer_rearm", 0x1E0E0A6, budget=20000)
+        check("rearm")
+    return pair.results()

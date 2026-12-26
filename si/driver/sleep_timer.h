@@ -6,6 +6,8 @@
 
 enum { TIMER_CLIENTS = 2, TIMER_SYSTEM = 4 };
 
+void sleep_timer_start(void);
+void sleep_timer_rearm(void);
 bool sleep_timer_active(unsigned index);
 uint32_t sleep_timer_remaining(void);
 bool sleep_timer_set(uint8_t address, uint32_t usec);
