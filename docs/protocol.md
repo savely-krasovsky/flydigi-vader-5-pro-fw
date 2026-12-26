@@ -187,6 +187,13 @@ state on receipt of a sample in Switch mode. A poll uses the previous pair.
 A zero Main version in `23` selects the fallback `7121` hex. SI caches the
 model in a 32-byte record with key 21 and updates it only on a change.
 
+The four bytes of buttons in a request follow [Main's button numbering](../main/base/buttons.h).
+[SI's gamepad update](../si/input/gamepad.c) places Y, B, A, X in bits 0–3,
+LB, RB, LT, RT in 4–7, Select, Start, LS, RS in 8–11 and Left, Down,
+Right, Up in 12–15. Home and Menu move to bits 16 and 17. The analog
+triggers remain separate. Holding PA15 low for 18 consecutive updates
+enables the display and posts event `40000a` to `btmainstack`.
+
 In the pairing byte the high nibble is 1 for cable or 3 for wireless.
 SI initializes the low nibble to 3 at bus startup. A link sets it to 1.
 Losing the link clears 1 to 0 but preserves other values. This explains why

@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 
+uint32_t sample_buttons(void);
 unsigned sample_battery(void);
 unsigned sample_lx(void);
 unsigned sample_ly(void);
