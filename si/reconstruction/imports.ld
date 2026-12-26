@@ -13,3 +13,4 @@ controller = 0x7310;
 bluetooth_disconnect = 0x1e01d38;
 records_read = 0x1e29a7e;
 records_write = 0x1e29b48;
+power_sleep = 0x1e2e720;
