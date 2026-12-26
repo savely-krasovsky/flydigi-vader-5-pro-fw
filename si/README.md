@@ -899,6 +899,14 @@ At twelve it carries the count alone. A count of 255 flushes one audio
 channel. Differential tests also check the eight-poll stall counter and
 the 2, 4 and 5 KiB thresholds for switching between queues.
 
+The [transfer callbacks](bluetooth/tws_transfer.c) fragment retransmissions
+at 679 bytes including headers. Tests reassemble a 1,540-byte payload,
+check offsets and completion order, and run out of transmit space. The
+peer link is absent here. To exercise this code in isolation the test puts
+an empty user queue at the offset of `RadioLink.user` from zero, in place
+of eight bytes of P33 code that the test never calls. This setup changes
+neither firmware binary. It does not model a working TWS radio.
+
 The [local media queue](bluetooth/tws_media.c) allows three outstanding
 frames. An acknowledgement covers every queued frame. In this build the
 transmit path passes a null radio link. The resulting release of a fresh
