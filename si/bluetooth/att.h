@@ -24,6 +24,12 @@ enum {
     ATT_WRITE_COMMAND = 0x52
 };
 
+typedef struct {
+    uint16_t channel, start, end;
+} LeRequest;
+
+_Static_assert(sizeof(LeRequest) == 6, "LE request fields");
+
 extern uint8_t le_signal_id;
 
 void att_mtu(unsigned mtu);

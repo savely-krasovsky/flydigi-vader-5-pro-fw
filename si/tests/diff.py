@@ -67,6 +67,7 @@ import diff_idle
 import diff_input
 import diff_kernel
 import diff_le
+import diff_le_acl
 import diff_le_adv
 import diff_le_link
 import diff_le_packet
@@ -218,7 +219,7 @@ def run(elf, application, *, sdk=False):
                     diff_le.compare_radio, diff_le.compare_queue,
                     diff_le.compare_tx, diff_le.compare_tx_dma, diff_le.compare_link,
                     diff_le.compare_receive, diff_ccm.compare, diff_ccm.compare_block,
-                    diff_aes128.compare, diff_smp.compare, diff_hci.compare_controller,
+                    diff_aes128.compare, diff_smp.compare, diff_le_acl.compare, diff_hci.compare_controller,
                     diff_hci.compare_controller_mail, diff_hci.compare_dispatch, diff_le.compare_events,
                     diff_le.compare_config, diff_le.compare_commands, diff_radio.compare,
                     diff_radio_test.compare, diff_radio_test.compare_fcc, diff_radio_link.compare,

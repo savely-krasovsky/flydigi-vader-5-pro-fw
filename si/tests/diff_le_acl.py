@@ -1,0 +1,99 @@
+"""Check LE channel routing and pairing with synthetic identities and storage."""
+
+from itertools import product
+from random import Random
+from struct import pack, unpack_from
+
+from board import CONTROLLER
+from diff_kernel import KernelPair
+from machine import require
+from records import Records
+
+PACKET = 0x18C00
+HOST_ACL = 0x1E10B7E
+SIGNAL_ID = 0x2962
+SIGNALING, SECURITY = 5, 6
+HISTORY = 104
+PEER = 38
+
+
+class LeHost(Records):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.hook(self.symbols.get("controller_route_acl", 0x1E184DC), self.route)
+
+    def route(self, address, size, *_):
+        self.events.append(("acl", self.load(address, size)))
+
+
+class LePair(KernelPair):
+    def __init__(self, elf, app, model=LeHost):
+        super().__init__(elf, app, ((CONTROLLER, 6712), (PACKET, 512), (SIGNAL_ID, 1)), model)
+        self.rng = Random(0x1E10C50)
+
+    def prepare(self):
+        state = bytearray(self.rng.randbytes(6712))
+        state[88] = 48
+        for cpu in self.both:
+            cpu.store(CONTROLLER, state)
+
+    def receive(self, channel, payload, handle=0x50):
+        data = pack("<4H", handle, len(payload)+4, len(payload), channel) + payload
+        tail = self.rng.randbytes(512 - len(data))
+        for cpu in self.both:
+            cpu.store(PACKET, data + tail)
+        self.call("le_acl", HOST_ACL, PACKET, len(data), budget=200000)
+        require(self.factory.events == self.rebuilt.events, f"LE effects on CID {channel}, opcode {payload[0]}")
+        require(self.factory.read(CONTROLLER+194, "H") == (handle & 0xfff,), "Host connection handle")
+        return self.factory.events
+
+
+def compare(elf, app):
+    pair = LePair(elf, app)
+    for handle, identifier, code in product((0x50, 0x2351, 0x4abc, 0xffff), (0, 1, 255), (0, 18, 19)):
+        pair.prepare()
+        request = pack("<BB5H", code, identifier, 8, 9, 9, 99, 600)
+        events = pair.receive(SIGNALING, request, handle)
+        expected = pack("<4HBBHH", handle & 0xfff, 10, 6, 5, 19, identifier, 2, 0)
+        require(events == ([("acl", expected)] if code == 18 else []), "LE signaling response")
+        if code == 18:
+            require(pair.factory.read(SIGNAL_ID, "B") == (identifier,), "Request identifier")
+
+    for address_type, has_key in product((0, 1), (0, 1)):
+        pair.prepare()
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+95, "B", address_type)
+            cpu.write(CONTROLLER+5809, "B", has_key)
+        for code, length in ((1, 6), (3, 16), (4, 16)):
+            pdu = bytes([code]) + pair.rng.randbytes(length)
+            (_, reply), = pair.receive(SECURITY, pdu)
+            require(unpack_from("<4HB", reply) ==
+                    (80, length+5, length+1, 6, 2 if code == 1 else code), "Pairing response")
+            if code == 1:
+                require(reply[9:] == bytes([3, 0, 1, 16, 3, 3]), "Peripheral features")
+
+    for code in (0, 2, 5, 6, 7, 10, 11, 255):
+        require(not pair.receive(SECURITY, bytes([code])+pair.rng.randbytes(16)), "Unused SMP PDU")
+
+    for signature, last, match in product((0, 0x55), (0, 1, 8, 9, 255), (False, True)):
+        pair.prepare()
+        history = bytes([signature, last])+pair.rng.randbytes(10*PEER)
+        for cpu in pair.both:
+            cpu.records[HISTORY] = history
+        address = history[2:8] if match else pair.rng.randbytes(6)
+        identity = pair.rng.randbytes(16)
+        pair.receive(SECURITY, b"\x08"+identity)
+        events = pair.receive(SECURITY, b"\x09\x01"+address)
+        require(events[0] == ("read", HISTORY, 382) and events[1][:2] == ("write", HISTORY),
+                "LE history transaction")
+        index = last+1 if signature == 0x55 and not match and last < 9 else 0
+        result = bytearray(history)
+        result[:2] = bytes([0x55, index])
+        start = 2 + PEER*index
+        result[start:start+PEER] = address + identity + pair.factory.load(CONTROLLER+5890, 16)
+        require(pair.factory.records[HISTORY] == result, "Updated history slot")
+        for cpu in pair.both:
+            cpu.store(CONTROLLER+5368, bytes(380))
+        pair.call("profiles_load_peers", 0x1E02F5E)
+        require(pair.factory.load(CONTROLLER+5368, 380) == result[2:], "Restore LE history")
+    return pair.results()
