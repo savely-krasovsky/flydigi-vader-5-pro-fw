@@ -79,8 +79,20 @@ def compare(elf, app):
             machine.cpu.poke(QUEUE - 8, data)
         kind = 2 if not width else 0
         pair.call("queue_init", 0x2164, count, width, STORAGE, QUEUE, kind, result=True)
+    # Queue inspection and list removal often run under a caller's lock.
+    # Only the outermost exit may restore interrupts.
     for count in (0, 1, 2, 254, 255, 256, 0xFFFFFFFF):
         pair.call("semaphore_create", 0x2424, QUEUE, count)
+        pair.call("interrupt_lock", 0xD5E)
+        mask = pair.factory.cpu.get_reg("icfg")
+        pair.call("list_append", 0x1282, LIST, ITEMS)
+        pair.call("list_remove", 0x1254, ITEMS, result=True)
+        require(pair.call("queue_count", 0x1D36, QUEUE, result=True) == count, "Semaphore count")
+        require(pair.call("queue_empty", 0x1A02, QUEUE, result=True) == (not count),
+                "Semaphore empty")
+        require(pair.factory.read(LOCK_DEPTH, "I") == (1,) and
+                pair.factory.cpu.get_reg("icfg") == mask, "Outer interrupt mask")
+        pair.call("interrupt_unlock", 0xD70)
     return pair.results()
 
 

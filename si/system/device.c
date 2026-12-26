@@ -27,7 +27,8 @@ unsigned device_name_compare(const char *name, const char *pattern)
 
 Device *device_open(const char *name, void *argument)
 {
-    for (const DeviceNode *node = devices; node < devices + DEVICE_COUNT; node++) {
+    for (unsigned i = 0; i < DEVICE_COUNT; i++) {
+        const DeviceNode *node = &devices[i];
         if (device_name_compare(node->name, name))
             continue;
         Device *device;

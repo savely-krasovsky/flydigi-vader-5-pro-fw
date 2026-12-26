@@ -25,12 +25,14 @@ void list_append(TaskList *list, TaskNode *node)
 /* Delay and event lists preserve FIFO order for identical keys. */
 void list_insert(TaskList *list, TaskNode *node)
 {
-    ListLink *previous = &list->end;
+    ListLink *previous;
     if (node->link.key == UINT32_MAX)
         previous = list->end.previous;
-    else
+    else {
+        previous = &list->end;
         while (previous->next->key <= node->link.key)
             previous = previous->next;
+    }
 
     node->link.next = previous->next;
     node->link.next->previous = &node->link;

@@ -36,11 +36,11 @@ int interrupt_masked(void);
 
 /* The BR23 RTOS port drains the pipeline after masking interrupts and
  * before accessing a scheduler or queue object. */
-static inline void critical_enter(void)
-{
-    interrupt_lock();
-    __builtin_pi32v2_csync();
-}
+#define critical_enter()                                                                           \
+    do {                                                                                           \
+        interrupt_lock();                                                                          \
+        __builtin_pi32v2_csync();                                                                  \
+    } while (0)
 
 /* The low byte of ICFG records active interrupt priorities. */
 static inline unsigned interrupt_config(void)

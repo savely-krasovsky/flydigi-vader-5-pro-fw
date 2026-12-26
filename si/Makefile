@@ -25,10 +25,10 @@ SDK ?= 1
 endif
 include sdk/Makefile.inc
 OUT ?= out
-# Optimize the IRQ gates, SPI and PLL handoff and application startup together.
+# Optimize the IRQ gates, SPI, PLL handoff, task startup and queue primitives together.
 LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    driver/spi_route.o driver/spi_dma.o driver/pll.o \
-                   system/kernel.o storage/user_config.o)
+                   system/kernel.o storage/user_config.o system/list.o system/queue.o)
 LINK = $(BIN)lto-wrapper --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
