@@ -8,8 +8,22 @@ from diff_endpoint import BUFFER, STATE, Endpoint
 from diff_usb import UsbPair
 from machine import require
 
+REPORT_BUFFER = 0x18000
+
 
 class Reports(Endpoint):
+    toggle_imu = False
+
+    def run(self, count):
+        if not self.toggle_imu:
+            return super().run(count)
+        steps = super().run(1)
+        if self.read(REPORT_BUFFER+10, "B") == (0x30,):
+            imu, = self.read(CONTROLLER+129, "B")
+            self.write(CONTROLLER+129, "B", imu ^ 1)
+            self.toggle_imu = False
+        return steps
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.auto_ack = True
@@ -65,6 +79,22 @@ def compare(elf, app):
         if standard:
             require(standard[0] == 0x30 and standard[1:13] == report[1:13], "Shared input")
             require(standard[13:49] == (report[13:49] if imu else bytes(36)), "Motion history")
+
+    # Change the motion setting just as SI starts the report copy. The
+    # setting sampled before that copy determines the entire frame.
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E), lambda *_: REPORT_BUFFER)
+        cpu.hook(cpu.symbols.get("free", 0x1E2E340), lambda *_: None)
+    for imu in (0, 1):
+        for cpu in pair.both:
+            cpu.store(REPORT_BUFFER, bytes(100))
+            cpu.write(CONTROLLER+520, "B", 0)
+            cpu.write(CONTROLLER+129, "B", imu)
+            cpu.toggle_imu = True
+        pair.call("switch_send_standard", 0x1E0724A, budget=50000)
+        for cpu in pair.both:
+            require(not cpu.toggle_imu and bool(any(cpu.events[0][22:58])) == bool(imu),
+                    "Motion setting is latched before the report copy")
     return pair.results()
 
 

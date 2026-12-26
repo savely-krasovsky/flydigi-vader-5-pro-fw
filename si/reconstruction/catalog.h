@@ -109,7 +109,8 @@ _Static_assert(offsetof(FirmwareCatalog, literals) == 8 &&
                    offsetof(FirmwareCatalog, timer_divisors) == 3916 &&
                    offsetof(FirmwareCatalog, baud_reply) == 3980 &&
                    offsetof(FirmwareCatalog, reports) == 4108 &&
-                   offsetof(FirmwareCatalog, reports.factory_defaults) == 4358,
+                   offsetof(FirmwareCatalog, reports.factory_defaults) == 4358 &&
+                   offsetof(FirmwareCatalog, reports.crc8_table) == 5973,
                "BR23 merged constant table");
 
 extern const FirmwareCatalog catalog;

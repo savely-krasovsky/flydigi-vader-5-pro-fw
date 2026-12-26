@@ -353,7 +353,10 @@ bit patterns for each two-byte field in isolation. This does not cover
 all four-byte combinations.
 
 [Switch reports](switch/report.c) carry button and stick state, charging
-indicators and motion history. Report 31 also carries a 312-byte
+indicators and motion history. Report 30 checks the IMU setting before
+the first template byte is copied. The tests toggle that setting during
+the copy and compare the three motion samples. [Report 31](switch/extended.c)
+also carries a 312-byte
 [MCU response](switch/mcu.c) and its CRC-8. The [tests](tests/diff_switch_report.py)
 check USB and wireless packets, simulate polling and reassemble a synthetic
 540-byte NFC tag from two replies of 245 and 295 data bytes. A nonzero
@@ -811,8 +814,10 @@ the same base. Two USB handshake packets precede the
 [report maps](reconstruction/report_catalog.h) at 0x1e1557c. The USB
 descriptor selector uses that second base. The Switch startup code reads
 the factory page between the maps using the first base. The last report
-descriptor ends at 0x1e158c5. The link covers the 4,949 bytes up to that
-address and omits the trailing C structure padding.
+descriptor ends at 0x1e158c5. The four Bluetooth inquiry responses start
+there, without any alignment gap. The Switch MCU checksum lookup uses
+the first base plus 5,973 bytes. The linked table ends at 0x1e15dc5,
+covering 6,229 bytes and omitting the trailing C structure padding.
 Each module supplies its own constants. The link plan writes their section
 rules to `catalog.ld` for all three links and checks each size. The
 [layout tests](tests/test_layout.py) verify the address of every member.
