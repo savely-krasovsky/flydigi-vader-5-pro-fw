@@ -29,37 +29,6 @@ void nor_select(bool high)
     GPIO_D->output = high ? pins | SELECT : pins & ~SELECT;
 }
 
-static void nor_wait(void)
-{
-    __builtin_pi32v2_csync();
-    while (!(SPI0->control & SPI_PENDING)) {
-    }
-    SPI0->control |= SPI_CLEAR;
-}
-
-void nor_send_byte(uint8_t value)
-{
-    SPI0->control |= SPI_BIDIRECTIONAL;
-    SPI0->control &= ~SPI_READ;
-    SPI0->data = value;
-    nor_wait();
-    SPI0->control &= ~SPI_BIDIRECTIONAL;
-}
-
-void nor_send_address(uint32_t offset)
-{
-    nor_send_byte(offset >> 16);
-    nor_send_byte(offset >> 8);
-    nor_send_byte(offset);
-}
-
-static uint8_t receive_lane_byte(void)
-{
-    SPI0->data = 0xff;
-    nor_wait();
-    return SPI0->data;
-}
-
 static void set_width(unsigned mode)
 {
     switch (mode) {
@@ -84,7 +53,7 @@ static void receive_lanes(uint8_t *data, uint16_t length)
     SPI0->control |= SPI_READ;
     set_width(mode);
     while (length--)
-        *data++ = receive_lane_byte();
+        *data++ = nor_read_lane();
     SPI0->control &= ~SPI_WIDTH_MASK;
 }
 
@@ -92,9 +61,7 @@ uint8_t nor_receive_byte(void)
 {
     SPI0->control |= SPI_BIDIRECTIONAL;
     SPI0->control |= SPI_READ;
-    SPI0->data = 0xff;
-    nor_wait();
-    uint8_t value = SPI0->data;
+    uint8_t value = nor_read_lane();
     SPI0->control &= ~SPI_BIDIRECTIONAL;
     return value;
 }
