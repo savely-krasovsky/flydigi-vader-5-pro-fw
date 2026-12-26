@@ -96,11 +96,12 @@ typedef struct {
     uint16_t timer_id;
     uint8_t before_channels[2];
     Channels channels;
-    uint8_t before_le[4];
+    uint16_t channel_argument, source_channel;
     uint16_t le_handle;
     SdpTransfer sdp;
     uint16_t att_channel;
-    uint8_t before_retry[12];
+    uint8_t before_classic_channel[10];
+    uint16_t classic_channel;
     uint16_t retry_ticks;
     uint16_t spi_address;
     uint8_t before_link[2];
@@ -447,6 +448,9 @@ _Static_assert(offsetof(Controller, request_id) == 93 && offsetof(Controller, sd
                    offsetof(Controller, sdp) == 196 && offsetof(Controller, sdp_record) == 456,
                "SDP session");
 _Static_assert(offsetof(Controller, signal_id) == 89 && offsetof(Controller, channels) == 176 &&
+                   offsetof(Controller, channel_argument) == 190 &&
+                   offsetof(Controller, source_channel) == 192 &&
+                   offsetof(Controller, classic_channel) == 216 &&
                    offsetof(Controller, hid_ready) == 444 &&
                    offsetof(Controller, acl_completed) == 448 &&
                    offsetof(Controller, acl_sent) == 452,

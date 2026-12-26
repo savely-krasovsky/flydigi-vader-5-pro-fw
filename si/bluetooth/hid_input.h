@@ -12,6 +12,7 @@ _Static_assert(sizeof(HidInputHeader) == 10 && offsetof(HidInputHeader, channel)
                "H4 HID input header");
 
 void hid_input_header(unsigned payload, HidInputHeader *header);
+void hid_handshake(uint8_t result);
 void hid_send_status(uint8_t status);
 
 #endif
