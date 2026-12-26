@@ -21,6 +21,9 @@ typedef enum {
     CHARGE_OFF
 } ChargeEvent;
 
+struct DeviceNode;
+extern ChargerConfig charger_config;
+int charger_start(const struct DeviceNode *node, const void *config);
 extern uint8_t charger_control;
 
 void charger_update(uint8_t address, unsigned shift, unsigned width, uint8_t value);

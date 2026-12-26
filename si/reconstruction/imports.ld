@@ -6,6 +6,7 @@ strcmp = 0x1127b8;
 nvram_set_boot_state = 0x1127f0;
 
 /* Shared addresses in the 3.6.0.5 RAM layout. */
+boot_info = 0x69c0;
 next_mode = 0x6d38;
 controller = 0x7310;
 
