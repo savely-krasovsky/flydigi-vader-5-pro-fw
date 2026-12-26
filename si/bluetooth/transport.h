@@ -1,0 +1,38 @@
+#ifndef SI_BLUETOOTH_TRANSPORT_H
+#define SI_BLUETOOTH_TRANSPORT_H
+
+#include "bluetooth/hci.h"
+#include "system/buffer.h"
+
+enum { HOST_EVENT = 0x400001, HOST_ACL = 0x400002 };
+
+typedef struct {
+    void *memory;
+    BufferPool *events;
+    uint8_t state, command;
+} HciHost;
+
+typedef struct {
+    const char *name;
+    void (*init)(const void *config);
+    int (*open)(void);
+    int (*close)(void);
+    void (*set_sender)(HciSend send);
+    int (*can_send)(uint8_t type);
+    int (*write)(unsigned type, const uint8_t *packet, unsigned size);
+    int (*set_baud)(uint32_t rate);
+    void (*reset)(void);
+    void (*sco_config)(uint16_t voice, int links);
+} HciTransport;
+
+_Static_assert(sizeof(HciHost) == 12 && offsetof(HciHost, command) == 9, "HCI host");
+_Static_assert(sizeof(HciTransport) == 40 && offsetof(HciTransport, write) == 24,
+               "HCI transport callbacks");
+
+extern const HciTransport h4_controller;
+extern const HciTransport *hci_transport;
+void transport_send(unsigned type, const uint8_t *data, unsigned size);
+void hci_event(unsigned event, const char *format, ...);
+void hci_command_complete(unsigned opcode, const char *format, ...);
+
+#endif
