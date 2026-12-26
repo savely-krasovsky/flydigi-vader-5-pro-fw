@@ -152,3 +152,97 @@ def compare_queue(elf, app):
             pair.call("le_set_flag", 0x1E0E5B4, flag, size)
             require(pair.call("le_queue_pop", 0x1E0E5D6, queue, result=True) == 0, "Clear DMA")
     return pair.results()
+
+
+PROBE, SENT = 0x1DFE010, 0x1DFE012
+CALLBACKS = PAYLOAD+256
+
+
+def prepare_tx(pair):
+    start_dma(pair)
+    for cpu in pair.both:
+        cpu.write(SLOTS, "I", RADIOS)
+        cpu.write(RADIOS+490, "H", 251)
+        cpu.write(RADIOS+472, "II", 123, CALLBACKS)
+        cpu.write(CALLBACKS, "III", 0, PROBE, 0)
+        for head in (RADIOS+400, RADIOS+408):
+            cpu.write(head, "II", head, head)
+        cpu.hook(PROBE, lambda context, *_, m=cpu: m.events.append(("probe", context)))
+        cpu.hook(SENT, lambda context, *_, m=cpu: m.events.append(("sent", context)))
+        cpu.store(PAYLOAD, bytes(range(256)))
+
+
+def compare_tx(elf, app):
+    pair = LePair(elf, app, (*DMA, (PAYLOAD, 272)), LePort)
+    prepare_tx(pair)
+    rng = random.Random(0x1E191A4)
+    for cpu in pair.both:
+        cpu.anchors[0, 2] = 0xFFFF
+
+    def service():
+        pair.call("le_tx_service", 0x1E191A4, SLOTS)
+        require(pair.factory.events == pair.rebuilt.events, "Radio completion order")
+
+    for i in range(64):
+        for cpu in pair.both:
+            cpu.write(RADIOS+338, "B", (0, 2, 5, 8)[i % 4])
+            cpu.write(RADIOS+342, "B", i & 1)
+        for n in (0, 1, 27, 251):
+            pair.call("le_send_data", 0x1E1A7CC, SLOTS, i % 4, PAYLOAD, n)
+            pair.call("le_send_control", 0x1E19F5C, SLOTS, SENT, 3, PAYLOAD, n)
+        for _ in range(5):
+            state = rng.choice((6, 7))
+            toggle, first, second, data, control, lock = (rng.randrange(2) for _ in range(6))
+            for cpu in pair.both:
+                cpu.write(RADIOS+338, "B", state)
+                cpu.write(RADIOS+14, "H", toggle)
+                cpu.write(RADIOS+100, "BB", first, second)
+                cpu.write(RADIOS+492, "I", lock)
+                cpu.write(RADIOS+500, "BB", data, control)
+            service()
+        for _ in range(6):
+            for cpu in pair.both:
+                cpu.write(RADIOS+100, "BB", 1, 1)
+                cpu.write(RADIOS+492, "I", 0)
+                cpu.write(RADIOS+500, "BB", 0, 0)
+            service()
+        require(pair.factory.read(RADIOS+384, "2I") == (0, 0), "Busy transmitter")
+    return pair.results()
+
+
+def compare_tx_dma(elf, app):
+    from diff_ccm import Accelerator
+
+    class TxDma(Accelerator):
+        def mmio(self, address, width, write, value):
+            response = super().mmio(address, width, write, value)
+            if write and address == 0x1E4300 and value & (1 << 16) and not value & (1 << 30):
+                source, destination, length = (self.regs[k] for k in (36, 40, 44))
+                self.events.append(("dma", source, self.load(source, length)))
+                self.store(destination, bytes(range(255, 255-length, -1)))
+            return response
+
+    pair = KernelPair(elf, app, (*DMA, (PAYLOAD, 272)), TxDma)
+    prepare_tx(pair)
+    for machine in pair.both:
+        machine.regs.update({52: 0x11223344, 56: 0, 60: 0, 64: 0})
+        machine.write(RADIOS+417, "BB", 1, 7)
+        machine.write(RADIOS+420, "I", 0x12345678)
+        machine.store(RADIOS+428, bytes(range(24)))
+    for state in (6, 7):
+        for llid in (1, 2):
+            for length in (0, 1, 27, 251):
+                for cpu in pair.both:
+                    cpu.write(RADIOS+338, "B", state)
+                    cpu.write(RADIOS+100, "BB", 1, 1)
+                    cpu.io.clear()
+                pair.call("le_send_data", 0x1E1A7CC, SLOTS, llid, PAYLOAD, length)
+                packet, = pair.factory.read(RADIOS+384, "I")
+                require(packet and pair.factory.read(packet+14, "B") == (length+4,), "LE MIC size")
+                require(pair.factory.load(packet+16+length, 4) == bytes.fromhex("11223344"),
+                        "LE result placement")
+                require(pair.factory.events == pair.rebuilt.events, "CCM input buffer")
+                # The destination is a temporary on each implementation's own stack.
+                traces = [[r for r in cpu.io if r[0] != 40] for cpu in pair.both]
+                require(traces[0] == traces[1], "CCM transfer parameters")
+    return pair.results()
