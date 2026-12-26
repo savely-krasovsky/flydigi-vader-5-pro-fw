@@ -1,5 +1,8 @@
 #include "bluetooth/radio_config.h"
 #include "bluetooth/baseband.h"
+#include "bluetooth/exchange.h"
+#include "bluetooth/le_scheduler.h"
+#include "driver/br23.h"
 #include "driver/crc.h"
 #include "storage/router.h"
 
@@ -128,4 +131,22 @@ void radio_save_offset(void)
         record.crc = crc16(&record.low, 4);
         records_write(RECORD_OSCILLATOR, &record, sizeof record);
     }
+}
+
+void radio_frame_power(RadioFrame *frame, unsigned level)
+{
+    if (level >= RADIO_LEVELS)
+        level = RADIO_LEVELS - 1;
+    frame->primary.tx_power = radio_tx_power(level);
+    frame->primary.tx_settings = radio_tx_settings(level);
+}
+
+unsigned radio_read_trim(void)
+{
+    return (WIRELESS_ANALOG[8] >> 13) & 63;
+}
+
+unsigned radio_next_slot(void)
+{
+    return le_next_slot();
 }
