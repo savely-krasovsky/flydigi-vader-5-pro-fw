@@ -44,7 +44,8 @@ _Static_assert(sizeof(RadioFrame) == 180 && offsetof(RadioFrame, primary) == 108
 typedef struct {
     ListHead entry;
     uint8_t index, afh_timer, state, esco_address;
-    uint8_t before_link_flags[27], link_flags;
+    uint8_t before_rx_state[3], rx_blocked, rx_state, discard_acl;
+    uint8_t before_link_flags[21], link_flags;
     uint8_t before_mode[3], mode_flags;
     uint8_t before_supervision[14];
     uint16_t supervision_timeout;
@@ -67,12 +68,13 @@ typedef struct {
 
 _Static_assert(sizeof(RadioLink) == 280 && offsetof(RadioLink, supervision_timeout) == 58 &&
                    offsetof(RadioLink, supervision_start) == 60 &&
-                   offsetof(RadioLink, rx_buffer) == 92 && offsetof(RadioLink, power) == 184 &&
-                   offsetof(RadioLink, link_flags) == 39 && offsetof(RadioLink, mode_flags) == 43 &&
-                   offsetof(RadioLink, address) == 187 && offsetof(RadioLink, activity) == 200 &&
-                   offsetof(RadioLink, frame) == 228 && offsetof(RadioLink, control) == 240 &&
-                   offsetof(RadioLink, user) == 248 && offsetof(RadioLink, tx) == 264 &&
-                   offsetof(RadioLink, test) == 276,
+                   offsetof(RadioLink, rx_blocked) == 15 &&
+                   offsetof(RadioLink, discard_acl) == 17 && offsetof(RadioLink, rx_buffer) == 92 &&
+                   offsetof(RadioLink, power) == 184 && offsetof(RadioLink, link_flags) == 39 &&
+                   offsetof(RadioLink, mode_flags) == 43 && offsetof(RadioLink, address) == 187 &&
+                   offsetof(RadioLink, activity) == 200 && offsetof(RadioLink, frame) == 228 &&
+                   offsetof(RadioLink, control) == 240 && offsetof(RadioLink, user) == 248 &&
+                   offsetof(RadioLink, tx) == 264 && offsetof(RadioLink, test) == 276,
                "BR/EDR transmit queues");
 
 enum { CLASSIC_TIMERS = 8 };
