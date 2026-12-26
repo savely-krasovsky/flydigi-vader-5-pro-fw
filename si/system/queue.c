@@ -1,4 +1,5 @@
 #include "system/queue.h"
+#include "system/semaphore.h"
 #include "system/heap.h"
 #include "system/scheduler_port.h"
 #include <string.h>
@@ -152,7 +153,7 @@ static bool queue_full(const Queue *queue)
     return full;
 }
 
-static bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
+static KERNEL_RAM(queue_send) bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
 {
     Timeout timer;
     unsigned timing = 0;
@@ -203,9 +204,32 @@ static bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
 }
 
 /* Every sender on this board requests a nonblocking append. */
-bool queue_send(Queue *queue, const void *item)
+KERNEL_RAM(queue_send) bool queue_send(Queue *queue, const void *item)
 {
     return queue_send_wait(queue, item, 0);
+}
+
+/* The task path appends an empty item. The interrupt path can update
+ * the count directly because a semaphore has no storage or mutex owner. */
+KERNEL_RAM(queue_send) void semaphore_post(Semaphore *sem)
+{
+    if (!interrupt_active()) {
+        queue_send(sem, NULL);
+        return;
+    }
+
+    critical_enter();
+    unsigned count = sem->count;
+    if (count < sem->capacity) {
+        int lock = sem->write_lock;
+        sem->count = count + 1;
+        if (lock != QUEUE_UNLOCKED)
+            sem->write_lock = lock + 1;
+        else if (sem->receivers.count)
+            scheduler_wake(&sem->receivers);
+    }
+    interrupt_unlock();
+    PORT_YIELD();
 }
 
 KERNEL_RAM(queue_receive) bool queue_receive(Queue *queue, void *item, uint32_t ticks, bool peek)
