@@ -1,29 +1,15 @@
 #include "system/buffer.h"
-#include "system/buffer_geometry.h"
-#include "system/fault.h"
+#include "system/buffer_guard.h"
 #include "system/interrupt.h"
 #include "system/trace.h"
 #include <stdbool.h>
 
-enum {
-    POOL_MAGIC = 0x87654321,
-    POOL_END = 0x98765432,
-    BUFFER_MAGIC = 0x12345678,
-    BUFFER_END = 0x23456789,
-    BUFFER_RELEASED = 0x01234567,
-    CHANNEL = 1
-};
+enum { WORD_BYTES = sizeof(uint32_t), BUFFER_RELEASED = 0x01234567, CHANNEL = 1 };
 
 static unsigned padding(unsigned value, unsigned alignment)
 {
     unsigned remainder = value & (alignment - 1);
     return remainder ? alignment - remainder : 0;
-}
-
-static unsigned overhead(const BufferPool *pool)
-{
-    unsigned header = sizeof(Buffer) + pool->prefix;
-    return header + padding(header, pool->alignment);
 }
 
 static void clear_link(ListHead *link)
@@ -60,16 +46,6 @@ static void *prepare_buffer(BufferPool *pool, Buffer *buffer, unsigned size)
     buffer->end_guard = BUFFER_END;
     clear_link(&buffer->links);
     return buffer + 1;
-}
-
-static BufferPool *owner(Buffer *buffer)
-{
-    BufferPool *pool = (BufferPool *)((uint8_t *)buffer - buffer->offset);
-    if (buffer->guard != BUFFER_MAGIC || buffer->end_guard != BUFFER_END)
-        buffer_fault();
-    if (pool->guard != POOL_MAGIC || pool->end_guard != POOL_END)
-        buffer_fault();
-    return pool;
 }
 
 void *buffer_alloc(BufferPool *pool, unsigned length)
@@ -114,12 +90,6 @@ void *buffer_alloc(BufferPool *pool, unsigned length)
     return result;
 }
 
-void buffer_check(void *data)
-{
-    if (data)
-        owner((Buffer *)data - 1);
-}
-
 static void return_block(BufferPool *pool, FreeBlock *block)
 {
     ListHead *head = &pool->available;
@@ -159,11 +129,12 @@ void buffer_release(void *data)
     if (!data)
         return;
     Buffer *buffer = (Buffer *)data - 1;
-    BufferPool *pool = owner(buffer);
+    BufferPool *pool = BUFFER_OWNER(buffer);
+    CHECK_HEADERS(pool, buffer);
+    unsigned size = buffer->size;
     unsigned gap = padding(sizeof(Buffer) + pool->prefix, pool->alignment);
     interrupt_lock();
     if (!--buffer->references) {
-        unsigned size = buffer->size;
         buffer->guard = BUFFER_RELEASED;
         unlink(&buffer->links);
         FreeBlock *block = (FreeBlock *)((uint8_t *)buffer - gap);
@@ -186,18 +157,36 @@ unsigned buffer_capacity(BufferPool *pool, unsigned length)
 void buffer_shrink(void *data, int length)
 {
     Buffer *buffer = (Buffer *)data - 1;
-    BufferPool *pool = owner(buffer);
-    length += padding(length, pool->alignment);
+    BufferPool *pool = BUFFER_OWNER(buffer);
+    CHECK_HEADERS(pool, buffer);
+    int misalignment = length & (pool->alignment - 1);
+    if (misalignment)
+        length += pool->alignment - misalignment;
     if (length > buffer->size)
         buffer_fault();
-    int remaining = buffer->size - length;
-    unsigned header = overhead(pool);
-    if (remaining < (int)sizeof(FreeBlock) || remaining < 2 * (int)header)
+    int old = buffer->size;
+    if (old <= length)
         return;
-    unsigned old = buffer->size;
+    int prefix = pool->prefix;
+    int alignment = pool->alignment;
+    int header = prefix + sizeof(Buffer);
+    int remainder = header & (alignment - 1);
+    int gap = remainder ? alignment - remainder : 0;
+    header += gap;
+    /* Splitting must leave a complete second header behind the payload. */
+    int remaining = old - length;
+    if ((unsigned)remaining < sizeof(FreeBlock) || remaining < 2 * header)
+        return;
     buffer->size = header + length;
-    Buffer *tail = (Buffer *)((uint8_t *)buffer + buffer->size);
-    buffer_release(prepare_buffer(pool, tail, old - buffer->size));
+    Buffer *tail = (Buffer *)((uint8_t *)data + pool->prefix + length + gap);
+    tail->channels = 0;
+    tail->references = 1;
+    tail->size = old - buffer->size;
+    tail->offset = (uintptr_t)tail - (uintptr_t)pool;
+    tail->guard = BUFFER_MAGIC;
+    tail->end_guard = BUFFER_END;
+    clear_link(&tail->links);
+    buffer_release(tail + 1);
 }
 
 unsigned buffer_largest(BufferPool *pool)
@@ -207,21 +196,31 @@ unsigned buffer_largest(BufferPool *pool)
     ListHead *head = &pool->available;
     for (ListHead *entry = head->next; entry != head; entry = entry->next) {
         unsigned size = ((FreeBlock *)entry)->size;
-        if (size > largest)
+        if (largest < size)
             largest = size;
     }
     interrupt_unlock();
-    unsigned header = overhead(pool);
-    return largest < header ? 0 : (largest - header) & -pool->alignment;
+    int prefix = pool->prefix;
+    int alignment = pool->alignment;
+    int header = prefix + sizeof(Buffer);
+    int remainder = header & (alignment - 1);
+    int gap = remainder ? alignment - remainder : 0;
+    int size = (int)sizeof(Buffer) + gap + prefix;
+    return (int)largest < size ? 0 : (largest - size) & -alignment;
 }
 
 BufferPool *buffer_init(void *storage, unsigned size)
 {
-    uint8_t *base = storage;
-    BufferPool *pool = (BufferPool *)(base + padding((uintptr_t)base, sizeof(uint32_t)));
-    FreeBlock *block = (FreeBlock *)(pool + 1);
-    block->size = base + size - (uint8_t *)block;
-    pool->alignment = sizeof(uint32_t);
+    uintptr_t start = (uintptr_t)storage;
+    uintptr_t skew = start & (WORD_BYTES - 1);
+    BufferPool *pool = (BufferPool *)(start + (skew ? WORD_BYTES - skew : 0));
+    /* The first free block has its own alignment, even though this board
+     * requests the same word alignment as the pool header. */
+    uintptr_t first = (uintptr_t)(pool + 1);
+    skew = first & (WORD_BYTES - 1);
+    FreeBlock *block = (FreeBlock *)(first + (skew == 0 ? 0 : WORD_BYTES - skew));
+    block->size = start + size - (uintptr_t)block;
+    pool->alignment = WORD_BYTES;
     pool->prefix = 0;
     pool->last = 0;
     pool->guard = POOL_MAGIC;
@@ -237,12 +236,17 @@ BufferPool *buffer_init(void *storage, unsigned size)
 void buffer_push(void *data)
 {
     Buffer *buffer = (Buffer *)data - 1;
-    BufferPool *pool = owner(buffer);
+    BufferPool *pool = BUFFER_OWNER(buffer);
+    CHECK_HEADERS(pool, buffer);
     interrupt_lock();
-    buffer->references = 1;
+    /* One reference per destination. Only channel zero is active here. */
+    buffer->references = 0;
+    for (unsigned bit = 0; bit < 8; ++bit)
+        if (CHANNEL & (1u << bit))
+            ++buffer->references;
     buffer->channels = CHANNEL;
     if (buffer->links.next == &buffer->links) {
-        owner(buffer);
+        CHECK_HEADERS(pool, buffer);
         if ((uintptr_t)buffer->links.next & 3)
             buffer_fault();
         if ((uintptr_t)buffer->links.previous & 3)
@@ -253,7 +257,7 @@ void buffer_push(void *data)
             buffer_fault();
         list_insert_tail(&buffer->links, &pool->queue);
     }
-    owner(buffer);
+    CHECK_HEADERS(pool, buffer);
     interrupt_unlock();
 }
 
@@ -266,7 +270,7 @@ void *buffer_pop(BufferPool *pool)
         if (buffer->channels & CHANNEL) {
             buffer->channels &= ~CHANNEL;
             interrupt_unlock();
-            owner(buffer);
+            CHECK_HEADERS(pool, buffer);
             return buffer + 1;
         }
     }
