@@ -106,8 +106,65 @@ void le_slot_close(LeSlot *slot)
             continue;
         LeSlot *other = &le_exchange.slots[i];
         LeRadio *peer = other->radio;
-        if ((peer->state == 1 || peer->state == 3) && peer->substate == 1) {
+        if ((peer->state == LE_SCANNING || peer->state == LE_INITIATING) && peer->substate == 1) {
             le_resume(other);
+            return;
+        }
+    }
+}
+
+static uint8_t scan_turn;
+
+void le_arbitrate(void)
+{
+    enum { GUARD = 3, SCAN_TIME = 11, ANCHOR_BUSY = 2 };
+    if (le_active_slots < 2)
+        return;
+
+    unsigned available = UINT32_MAX;
+    bool scanning = false, initiating = false;
+    for (unsigned i = 0; i < LE_SLOTS; ++i) {
+        LeSlot *slot = &le_exchange.slots[i];
+        if (!le_exchange.instances[i] || !slot->radio)
+            continue;
+        switch (slot->radio->state) {
+            case LE_SCANNING:
+            case LE_INITIATING:
+                scanning |= slot->radio->state == LE_SCANNING;
+                initiating |= slot->radio->state == LE_INITIATING;
+                le_suspend(slot);
+                if (available > SCAN_TIME)
+                    available = SCAN_TIME;
+                break;
+            case LE_ADVERTISING:
+            case LE_CENTRAL:
+            case LE_PERIPHERAL: {
+                unsigned remaining = 0;
+                if (!(LE_PORT->status & ANCHOR_BUSY) && !le_event_pending()) {
+                    unsigned clock = le_clock(slot);
+                    if (clock > GUARD)
+                        remaining = clock - GUARD;
+                }
+                if (remaining < available)
+                    available = remaining;
+                break;
+            }
+        }
+    }
+
+    /* Alternate a scan and a connection attempt even if a pending event
+     * forces both to stay suspended this time. */
+    if (scanning || initiating)
+        scan_turn =
+            initiating && (!scanning || scan_turn == LE_SCANNING) ? LE_INITIATING : LE_SCANNING;
+    if (available < SCAN_TIME)
+        return;
+    for (unsigned i = 0; i < LE_SLOTS; ++i) {
+        LeSlot *slot = &le_exchange.slots[i];
+        if (le_exchange.instances[i] && slot->radio &&
+            (slot->radio->state == LE_SCANNING || slot->radio->state == LE_INITIATING) &&
+            slot->radio->state == scan_turn) {
+            le_resume(slot);
             return;
         }
     }
