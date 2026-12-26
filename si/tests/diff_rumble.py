@@ -48,3 +48,74 @@ def compare(elf, app):
             tick()
         pair.call("rumble_override", 0x1E0540E, 0, result=True)
     return pair.results()
+
+
+def band_vectors(exhaustive=False):
+    # Isolate the two pairs. With the other pair silent, sweep all 16
+    # wire bits in extended runs, including the two frequency extension bits.
+    if exhaustive:
+        for word in range(65536):
+            yield word.to_bytes(4, "little")
+            if word:
+                yield (word << 16).to_bytes(4, "little")
+        return
+    for frequency, level in itertools.product(range(0, 512, 4), (0, 2, 4, 24, 32, 34, 56, 88,
+                                                                  140, 200, 202)):
+        yield bytes((frequency & 255, level | (frequency >> 8), 0, 0))
+    for frequency, level in itertools.product(range(128), (64, 65, 67, 74, 75, 78, 79, 82, 87,
+                                                           90, 91, 96, 109, 110, 114, 115)):
+        yield bytes((0, 0, frequency, level))
+
+
+def compare_bands(elf, app, exhaustive=False):
+    from collections import Counter
+    from board import INPUT
+    from machine import Machine
+
+    a, b = Machine(app=app), Machine(elf=elf)
+    counts = Counter()
+    rng = random.Random(0x1E05464)
+    special = [bytes(data) for data in ((3, 24, 0, 0), (26, 24, 0, 0), (194, 3, 0, 0),
+                                        (194, 0, 15, 0), (194, 0, 14, 0), (0, 0, 128, 96))]
+    for name, address in (("switch_rumble_wireless", 0x1E0564A), ("switch_rumble_usb", 0x1E05464)):
+        for band in itertools.chain(special, band_vectors(exhaustive), (rng.randbytes(4)
+                                                                       for _ in range(256))):
+            history = rng.randbytes(2)
+            for device in (a, b):
+                device.store(0x72D8, history)
+                device.store(INPUT, band)
+            left = a.call(address, INPUT)
+            right = b.call(name, INPUT)
+            require((left, a.load(0x72D8, 2), a.load(INPUT, 4)) ==
+                    (right, b.load(0x72D8, 2), b.load(INPUT, 4)),
+                    f"{name} {band.hex()} history {history.hex()}: {left} != {right}")
+            counts[name] += 1
+    return counts, a.coverage()
+
+
+def compare_packets(elf, app):
+    from board import INPUT
+
+    pair = KernelPair(elf, app, ((CONTROLLER, 844), (0x72D8, 2), (INPUT, 20)), Feedback)
+    rng = random.Random(0x1E0574C)
+    for usb, override, profile, timeout, kick, flags in itertools.product(
+            (0, 1), (0, 1), (0, 96, 144, 184, 224, 7), (0, 1, 4, 5, 20), (0, 1), range(4)):
+        initial = rng.randbytes(844)
+        data = (rng.randbytes(2) + (bytes((128, 100, 0, 0)) if flags & 1 else bytes(4)) +
+                (bytes((194, 0, 15, 0)) if flags & 2 else bytes(4)))
+        for device in pair.both:
+            device.store(CONTROLLER, initial)
+            device.write(CONTROLLER + 520, "B", usb)
+            device.write(LATCHES, "B3xB3xB", flags & 1, flags >> 1, override)
+            device.write(RUMBLE, "4B2xB", kick, kick, timeout, timeout, profile)
+            device.store(INPUT, (b"" if usb else bytes(9)) + data)
+        pair.call("switch_rumble_receive", 0x1E05E04, INPUT)
+    return pair.results()
+
+
+if __name__ == "__main__":
+    import sys
+    from machine import reference
+
+    cases, visited = compare_bands(sys.argv[1], reference(sys.argv[2]), exhaustive=True)
+    print(f"Rumble field sweeps {dict(cases)}, {len(visited)} instruction bytes visited")

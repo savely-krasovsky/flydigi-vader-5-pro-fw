@@ -11,6 +11,7 @@
 #include "link/frame.h"
 #include "storage/records.h"
 #include "switch/calibration.h"
+#include "switch/rumble.h"
 #include "system/semaphore.h"
 #include "usb/device.h"
 
@@ -37,7 +38,9 @@ typedef struct {
     uint8_t mode;
     uint8_t before_request[4];
     uint8_t mode_request;
-    uint8_t before_tick[36];
+    uint8_t before_rumble_level[32];
+    uint8_t rumble_level;
+    uint8_t before_tick[3];
     uint16_t animation_tick;
     uint8_t before_motion[4];
     MotionReading motion;
@@ -97,7 +100,9 @@ typedef struct {
     uint8_t service_requested;
     uint8_t before_charge[3];
     uint8_t charge_active;
-    uint8_t before_rc[23];
+    uint8_t before_switch_usb[3];
+    uint8_t switch_usb;
+    uint8_t before_rc[19];
     uint8_t rc_enabled;
     uint8_t before_rc_source[3];
     uint8_t rc_source;
@@ -110,7 +115,9 @@ typedef struct {
     const ChargerConfig *charger;
     uint8_t charger_online, charger_ready;
     uint32_t input_timer, full_timer;
-    uint8_t before_sample[172];
+    uint8_t before_switch_rumble[32];
+    RumblePacket switch_rumble;
+    uint8_t before_sample[130];
     MainSample sample;
     uint8_t before_timer[4];
     uint32_t timer_prescaler, timer_period;
@@ -199,6 +206,10 @@ _Static_assert(offsetof(Controller, rc_enabled) == 540 && offsetof(Controller, r
                "RC measurement");
 _Static_assert(offsetof(Controller, motion) == 140 && offsetof(Controller, history) == 578,
                "motion");
+_Static_assert(offsetof(Controller, rumble_level) == 130 &&
+                   offsetof(Controller, switch_usb) == 520 &&
+                   offsetof(Controller, switch_rumble) == 804,
+               "Switch rumble");
 _Static_assert(offsetof(Controller, serial) == 682 && offsetof(Controller, sample) == 944, "Main");
 _Static_assert(offsetof(Controller, colors) == 695 && offsetof(Controller, switch_user) == 1756 &&
                    offsetof(Controller, switch_factory) == 3444,

@@ -86,7 +86,11 @@ right one five ticks before scaling the requested amplitudes. Their
 latched outputs reach Main through the next Switch exchange. This SI
 revision's local motor output function returns immediately. The ARM
 test runs the amplitude update and the two hold counters before asking
-for the resulting levels.
+for the resulting levels. The [Switch decoders](switch/rumble.c) have
+separate USB and wireless acceptance rules. Both channels on a given
+transport share a history byte. `make -C si diff-rumble` sweeps all 65,536
+bit patterns for each two-byte field in isolation. This does not cover
+all four-byte combinations.
 
 [System](system/) includes the intrusive task lists and static queue layout.
 The RTOS critical section issues a PI32v2 synchronization barrier after

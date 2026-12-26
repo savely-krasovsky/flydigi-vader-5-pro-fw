@@ -82,3 +82,7 @@ $(OUT)/layout.elf: $(OUT)/layout.ld reconstruction/imports.ld reconstruction/ram
 
 match: $(OUT)/layout.elf
 	$(PYTHON) tools/layout.py check $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)
+
+.PHONY: diff-rumble
+diff-rumble: $(OUT)/layout.elf
+	$(PYTHON) tests/diff_rumble.py $< "$(REF)"
