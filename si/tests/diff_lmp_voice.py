@@ -5,6 +5,7 @@ from struct import pack
 from diff_discovery import DATA, INFO, PEER, event
 from diff_lmp_release import connected
 from diff_sniff import FIRST, pop
+from events import prepare_events, take_event
 from machine import require
 
 HANDLE = 0x4EC4
@@ -30,18 +31,12 @@ def compare_parameters(elf, app):
     pair, link = connected(elf, app)
     pair.windows += ((HANDLE, 1),)
     for cpu in pair.both:
-        def notify(ptr, *_, m=cpu):
-            fields = (m.load(ptr, 1), m.load(ptr+4, 5))
-            require(fields == (b"\x10", b"\0RTC\1"), "Controller voice event")
-            m.events.append("eSCO")
-
-        cpu.hook(0x1E2A1F8, notify)
+        prepare_events(cpu)
 
     def receive(header, parameters):
         for cpu in pair.both:
             cpu.store(DATA+32, header+parameters)
         pair.call("lmp_decode", 0x1E1D04E, FIRST, DATA, DATA+80, DATA+81, DATA+82)
-        require(pair.factory.events == pair.rebuilt.events, "Controller voice event")
         return pair.factory.read(FIRST+124, "I")[0]
 
     for kind in range(3):
@@ -55,7 +50,9 @@ def compare_parameters(elf, app):
                     cpu.write(INFO+126, "B", features)
                 parameters = pack("<8BHHBB", 4, 0xa7, 1, 2, interval, 4, 55, kind, 180, 120, 2, 0)
                 voice = receive(b"\xfe\x0c", parameters)
-                require("eSCO" in pair.factory.events, "New synchronous link")
+                for cpu in pair.both:
+                    require(take_event(cpu)[:3] == (16, 0x43545200, 1), "New synchronous link")
+                    require(take_event(cpu) is None, "One event per allocation")
                 require(pair.factory.read(voice+7, "B") == (7,), "Transport address")
                 error = 0
                 if (kind in (38, 44) and not features & 32) or (kind in (55, 61) and not features & 64):

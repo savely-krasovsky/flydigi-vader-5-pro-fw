@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 enum {
+    EVENT_KEY = 1,
     EVENT_DEVICE = 4,
     EVENT_BLUETOOTH = 16,
     SOURCE_CHARGER = 0x43484700,
@@ -22,6 +23,9 @@ typedef struct {
     uint32_t source;
     union {
         DeviceEvent device;
+        struct {
+            uint8_t source, action, value;
+        } key;
         uint8_t payload[12];
     };
 } SystemEvent;
@@ -30,6 +34,7 @@ _Static_assert(sizeof(DeviceEvent) == 8 && offsetof(SystemEvent, source) == 4 &&
                    offsetof(SystemEvent, device) == 8 && sizeof(SystemEvent) == 20,
                "device event");
 
+int event_queue_create(void);
 void event_post(const SystemEvent *event);
 
 #endif

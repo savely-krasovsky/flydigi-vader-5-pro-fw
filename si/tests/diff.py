@@ -30,6 +30,7 @@ import diff_lmp_role
 import diff_lmp_slave
 import diff_lmp_voice
 import diff_acl_receive
+import diff_event
 import diff_exchange
 import diff_charge
 import diff_context
@@ -103,6 +104,7 @@ def run(elf, application, *, sdk=False):
                     diff_kernel.compare_mutex, diff_memory.compare, diff_memory.compare_stacks,
                     diff_context.compare, diff_context.compare_blocking, diff_memory.compare_heap,
                     diff_tasks.compare, diff_tasks.compare_messages, diff_tasks.compare_connect,
+                    diff_event.compare, diff_event.compare_keys,
                     diff_p33.compare, diff_idle.compare, diff_idle.compare_startup,
                     diff_sleep.compare, diff_sleep.compare_clients, diff_sleep_timer.compare,
                     diff_sleep_clock.compare, diff_sleep_clock.compare_requests,

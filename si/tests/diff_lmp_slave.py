@@ -8,6 +8,7 @@ from diff_lmp_legacy import RANDOM_WORD, process
 from diff_lmp_release import connected
 from diff_radio_link import open_link
 from diff_sniff import FIRST, pop
+from events import prepare_events, take_event
 from machine import require
 
 BLOCK = bytes(range(16))
@@ -95,8 +96,7 @@ def compare_voice(elf, app):
         cpu.write(FIRST+40, "BBB", 10, 0, 1)
         cpu.write(FIRST+140, "I", 0x1E1E152)
         cpu.write(link+39, "B", 8)
-        cpu.hook(0x1E2A1F8, lambda ptr, *_, m=cpu: m.events.append(m.load(ptr+4, 5)))
-
+        prepare_events(cpu)
     sco = bytes([86, 4, 2, 4, 6, 2, 2])
     esco = bytes([254, 12])+pack("<8BHHBB", 4, 7, 1, 2, 6, 2, 7, 7, 30, 30, 2, 0)
     for pdu, kind, state, reply in ((sco, 0, (13, 11), bytes([8, 43, 13])),
@@ -122,4 +122,8 @@ def compare_voice(elf, app):
         adjusted = pack("<8BHHBB", 4, 7, 1, 2, interval, 2, kind, 7, length, length, 2, 1)
         require(pop(pair, link) == b"\xfe\x0c"+adjusted, "Reduced retransmission window")
         pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
+    for cpu in pair.both:
+        for _ in range(4):
+            require(take_event(cpu)[:3] == (16, 0x43545200, 1), "eSCO allocation")
+        require(take_event(cpu) is None, "SCO sends no allocation event")
     return pair.results()
