@@ -125,6 +125,13 @@ its slot stays with the unplaced code. All calls bind to the
 actual definitions in this ELF, or to the explicit imports. No bytes are
 filled in from the reference. `check` runs against both links.
 
+The [serial flash driver](driver/sfc.c) suspends instruction fetches from
+external flash while changing the divider or releasing the port D pins.
+Both links keep these routines, P33 transactions and interrupt locks in
+internal RAM. The partial link uses a gap in RAM code for unplaced helpers.
+The matcher excludes that section. The [flash tests](tests/flash.py) trace
+every instruction while SFC is off and reject fetches outside internal RAM.
+
 `match` checks each placed function and data section against the application.
 The address, length and every byte must agree. Function lengths come from
 the linked symbol table, excluding any space between bodies. The target fails if an

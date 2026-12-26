@@ -102,10 +102,17 @@ def plan(objects, output):
             size, selector, limit = inputs[item.section]
             if size <= limit:
                 lines.append(f"  {item.section} {item.start:#x} : {{ {selector} }}")
-    lines.extend(["  INCLUDE reconstruction/ram.ld",
+    # Keep helpers without a matching slot in internal RAM too. Use the
+    # largest remaining gap in the RAM code area and never count this
+    # provisional section as evidence for a match.
+    ram = [item for item in wanted.values() if item.start < FLASH and item.section.startswith(".text.")]
+    gap, start = max((b.start - a.end, a.end) for a, b in zip(ram, ram[1:]))
+    lines.extend([f"  . = {start:#x};", "  INCLUDE reconstruction/ramcode.ld",
+                  f'  ASSERT(SIZEOF(.ram_code) <= {gap:#x}, "RAM helpers exceed gap")',
+                  "  INCLUDE reconstruction/ram.ld",
                   "  .unplaced 0x1e40000 : { *(.text .text.*) }",
                   "  .constants : { *(.rodata .rodata.*) }",
-                  "  .variables 0x18000 : { *(.data .data.*) }",
+                  "  . = 0x18000;", "  .variables : { *(.data .data.*) }",
                   "  .zero (NOLOAD) : { *(.bss .bss.* COMMON) }", "}"])
     output.write_text("\n".join(lines) + "\n")
 

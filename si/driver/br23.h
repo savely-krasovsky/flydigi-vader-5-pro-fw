@@ -61,8 +61,18 @@ typedef struct {
 } P33Bus;
 
 _Static_assert(sizeof(P33Bus) == 8 && offsetof(P33Bus, data) == 4, "P33 SPI");
-#define PMU_CONTROL (*(volatile uint32_t *)0x1e3e00)
-#define P33         ((P33Bus *)0x1e3e08)
+typedef struct {
+    volatile uint32_t control, divider, command, base, queued;
+} SerialFlash;
+
+_Static_assert(offsetof(SerialFlash, divider) == 4, "serial flash controller");
+#define CACHE_STATUS   (*(volatile const uint32_t *)0x101000)
+#define SFC            ((SerialFlash *)0x1f0200)
+#define SYSTEM_DIVIDER (*(volatile uint32_t *)0x1e0008)
+#define CLOCK_CONTROL0 (*(volatile uint32_t *)0x1e000c)
+#define PLED_CONTROL   (*(volatile uint32_t *)0x1e5200)
+#define PMU_CONTROL    (*(volatile uint32_t *)0x1e3e00)
+#define P33            ((P33Bus *)0x1e3e08)
 
 enum { RESET_CPU = 1u << 4 };
 void nvram_set_boot_state(unsigned state);

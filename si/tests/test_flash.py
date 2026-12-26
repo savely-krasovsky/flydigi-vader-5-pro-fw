@@ -1,0 +1,29 @@
+"""Check the flash-off path without a factory binary."""
+
+import unittest
+
+from flash import Flash, PORT_D, ROUTE, SFC
+from machine import ELF
+
+
+class FlashTests(unittest.TestCase):
+    def test_flash_pins(self):
+        si = Flash(elf=ELF)
+        for route in range(4):
+            si.regs[ROUTE] = route << 16
+            pins = {PORT_D + i * 4: i + 0x30 for i in range(7)}
+            si.regs.update(pins)
+            si.call("sfc_suspend")
+            self.assertEqual(si.regs[SFC] & 1, 0)
+            self.assertEqual(si.regs[PORT_D], 0x30 if route else 0x3F)
+            si.call("sfc_resume")
+            self.assertEqual(si.regs[SFC] & 1, 1)
+            self.assertEqual({a: si.regs[a] for a in pins}, pins)
+
+    def test_serial_divider(self):
+        si = Flash(elf=ELF)
+        si.cache_delay, si.busy_delay = 1, 2
+        si.call("sfc_set_rate", 4)
+        self.assertEqual(si.regs[SFC + 4], 4)
+        self.assertEqual(si.regs[SFC], 1)
+        self.assertEqual(si.cache_delay + si.busy_delay, 0)

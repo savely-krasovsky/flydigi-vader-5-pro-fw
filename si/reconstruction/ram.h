@@ -2,6 +2,7 @@
 #define SI_RAM_H
 
 #include "base/wire.h"
+#include "driver/sfc.h"
 #include "input/motion.h"
 #include "lighting/animation.h"
 #include "link/bus.h"
@@ -19,7 +20,12 @@ typedef struct {
     uint8_t left, right;
     uint8_t reserved;
     uint8_t wireless_selected;
-    uint8_t before_mode[30];
+    uint8_t before_charger[5];
+    uint8_t charger_control1, charger_control2, charger_wakeup;
+    uint8_t before_flash;
+    FlashPins flash_pins;
+    uint8_t vd13_level;
+    uint8_t before_mode[13];
     uint8_t mode;
     uint8_t before_request[4];
     uint8_t mode_request;
@@ -53,7 +59,9 @@ typedef struct {
     uint8_t select_enabled;
     uint8_t before_edge[3];
     uint8_t both_edges;
-    uint8_t before_disconnect[59];
+    uint8_t before_divider[19];
+    uint32_t saved_divider;
+    uint8_t before_disconnect[36];
     uint8_t disconnect_pending;
     uint8_t before_wired[55];
     uint8_t wired_requested;
@@ -93,6 +101,11 @@ enum { USB_HOST = 1u << 7, PEER_LINKED = 1u << 13, CONNECT_REQUEST = 1u << 16 };
 typedef enum { MODE_SWITCH = 18, MODE_BLUETOOTH, MODE_FLASHPLAY } ControllerMode;
 
 _Static_assert(sizeof(Controller) == 5000 && offsetof(Controller, mode) == 92, "controller");
+_Static_assert(offsetof(Controller, charger_wakeup) == 69 &&
+                   offsetof(Controller, flash_pins) == 71 &&
+                   offsetof(Controller, vd13_level) == 78 &&
+                   offsetof(Controller, saved_divider) == 400,
+               "power retention");
 _Static_assert(offsetof(Controller, usb_idle) == 236, "USB idle vote");
 _Static_assert(offsetof(Controller, transfer) == 256 && offsetof(Controller, stage) == 276,
                "SPI gates");
