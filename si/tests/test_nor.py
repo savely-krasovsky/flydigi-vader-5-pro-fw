@@ -73,3 +73,24 @@ class SpiReadTests(unittest.TestCase):
         self.assertEqual(si.events[2][1][0], (1, False, 0x9F))
         self.assertEqual(si.events[3][1], [(1, False, 0xBB)]
                          + [(2, False, byte) for byte in (0, 0, 0, 0xA0)] + [(2, True, 0)])
+
+
+class SpiWriteTests(unittest.TestCase):
+    def test_dma_page_split(self):
+        from flash_port import SpiFlash
+        si = SpiFlash(elf=ELF)
+        data = bytes(range(256))*2
+        si.store(BUFFER, data)
+        si.call("flash_program", BUFFER, len(data), BASE + 252, 1, budget=80000)
+        self.assertEqual(si.load(MAPPED + 252, len(data)), data)
+        ops = [len(e[1])-4 for e in si.events if e[0] == "SPI0" and e[1][0][2] == 2]
+        self.assertEqual(ops, [4, 256, 252])
+        self.assertEqual(si.call("nor_erase", 204, BASE + 267, budget=15000), 0)
+        self.assertEqual(si.load(MAPPED + 252, 512), data[:4] + b"\xff"*256 + data[260:])
+
+    def test_limit(self):
+        from flash_port import SpiFlash
+        si = SpiFlash(elf=ELF)
+        for command in (200, 201, 204):
+            self.assertEqual(si.call("nor_erase", command, LIMIT + 1), 0xFFFFFFFF)
+            self.assertEqual(si.events, [])
