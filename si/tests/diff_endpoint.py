@@ -151,6 +151,22 @@ def compare(elf, app):
         if status != 1:
             require(b"".join(packets) == (payload if provide else bytes(length)), "USB DMA content")
             require(len(packets) == max(1, (length+63)//64), "USB packet count")
+    # The driver uses the configured endpoint limit, even for interfaces
+    # advertising a smaller maximum packet size than the DMA stride.
+    payload = rng.randbytes(67)
+    for capacity in (8, 16, 32):
+        for cpu in pair.both:
+            cpu.store(DATA, payload)
+            cpu.write(STATE + 72, "I", capacity)
+            cpu.auto_ack = True
+            cpu.advance = False
+            cpu.usb[1, TX] = cpu.usb[1, TX + 1] = 0
+            cpu.packets.clear()
+        size = pair.call("usb_send", 0x1E00E6A, DATA, len(payload), result=True, budget=24000)
+        require(size == len(payload), "Endpoint capacity result")
+        packets = [payload[i:i+capacity] for i in range(0, len(payload), capacity)]
+        require(pair.factory.packets == pair.rebuilt.packets == packets, "Endpoint capacity")
+    pair.call("usb_open_endpoint", 0x1E00C7E, 129, 2, 0, BUFFER)
     for now in (0x7ffffffe, 0x7fffffff, 0xfffffffe, 0xffffffff):
         for cpu in pair.both:
             cpu.write(JIFFIES, "I", now)

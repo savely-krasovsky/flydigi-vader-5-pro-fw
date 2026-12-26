@@ -5,6 +5,9 @@
 #include "usb/controller.h"
 #include <string.h>
 
+/* Keep EP0 status, command wrappers and the transmit path in short-call range. */
+#pragma code_seg(".text.usb_control_status")
+
 unsigned usb_control_status(void)
 {
     critical_enter();

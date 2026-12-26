@@ -37,7 +37,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    storage/user_config.o system/list.o system/queue.o \
                    system/scheduler.o system/idle.o system/mailbox.o \
                    system/mutex.o system/task.o system/stack_frame.o \
-                   system/message.o system/buffer.o usb/controller.o usb/receive.o usb/events.o usb/power.o \
+                   system/message.o system/buffer.o usb/controller.o usb/receive.o \
+                   usb/endpoint.o usb/control.o usb/events.o usb/power.o \
                    bluetooth/slots.o bluetooth/voice_port.o bluetooth/baseband.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o bluetooth/radio_fcc.o \
                    bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
@@ -46,7 +47,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
 # Keep public voice, timer, buffer, scheduler and USB APIs available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u receive_limit -u receive_capacity \
        -u timer_user_cancel -u buffer_size -u buffer_shrink \
-       -u kernel_start -u mailbox_init -u scheduler_start -u usb_rx_status \
+       -u kernel_start -u mailbox_init -u scheduler_start -u usb_rx_status -u usb_send_status \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
@@ -72,7 +73,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_irq b
            lighting/animation lighting/led_transfer link/frame link/wireless \
            profile/mapping storage/config storage/update_events storage/vm_write \
            system/application system/buffer_check system/heap_release system/scheduler_boot \
-           system/task_config system/timer_cancel usb/bus usb/control usb/endpoint_config
+           system/task_config system/timer_cancel usb/bus usb/endpoint_config
 # Specialize the HID interface descriptor selectors.
 $(OUT)/usb/reports.o: OPT := -Os
 # Expand the constant switch and USB pad settings in the power-off hook.
