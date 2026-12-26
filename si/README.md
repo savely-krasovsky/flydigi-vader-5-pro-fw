@@ -504,6 +504,15 @@ and compare all P33 writes through the first reset request. They enter the
 layout and guard hooks directly. The other cases exercise page exhaustion,
 a duplicate mapping, inconsistent page ownership or stack exhaustion.
 
+The [BR23 diagnostics](system/trace.h) read the PI32v2 return register
+even with the log sink disabled. The memory and timer objects in
+`system.a` still contain these volatile reads in their LLVM IR. They
+also appear on the packet release paths and after a failed event enqueue.
+With bit 7 of the wake source set, [the driver](driver/wake_source.c)
+samples the interrupt return address and stack pointers before halting.
+[The wake tests](tests/diff_wakeup.py) check the last sampled pointer and
+the terminal loop in addition to the returning paths.
+
 [Task stacks](system/stack.c) reserve virtual space in a 480-page arena.
 Only the top page is initially backed. A switch retains the live frames
 and transfers the unused pages below the outgoing stack pointer. Tests

@@ -6,6 +6,7 @@
 #include "system/event_queue.h"
 #include "system/heap.h"
 #include "system/interrupt.h"
+#include "system/trace.h"
 #include "system/message.h"
 #include "system/semaphore.h"
 #include "system/task_config.h"
@@ -62,7 +63,8 @@ void event_post(const SystemEvent *event)
         interrupt_unlock();
     }
     /* A full ring still wakes the consumer. */
-    event_enqueue(events.queue, event);
+    if (event_enqueue(events.queue, event) != sizeof *event)
+        trace_caller();
     if (events.ready)
         semaphore_post(events.ready);
 }
