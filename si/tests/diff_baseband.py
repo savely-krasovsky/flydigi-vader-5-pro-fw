@@ -26,6 +26,21 @@ def compare(elf, app):
                     pair.call("radio_tx_clear", 0x1E222BC, FRAME, slot)
     require(pair.factory.reads == pair.rebuilt.reads == 360, "Exchange base reads")
 
+    # A remap between range checking and programming the DMA descriptor
+    # affects the pointer stored in both slots.
+    for machine in pair.both:
+        def remap(address, width, write, value, machine=machine):
+            base = machine.mmio(address, width, write, value)
+            return base if machine.reads & 1 else base+32
+
+        machine.cpu.set_mmio(remap)
+    for slot in (0, 1):
+        pair.call("radio_tx_prepare", 0x1E22280, FRAME, slot, EXCHANGE+80, 17, 3, 6)
+    for machine in pair.both:
+        machine.cpu.set_mmio(machine.mmio)
+        require(machine.reads == 364 and machine.read(FRAME+24, "HH") == (48, 48),
+                "TX descriptors use the second exchange base")
+
     pair.call("bulk_start", 0x1E1F90C)
 
     def allocate(channel):

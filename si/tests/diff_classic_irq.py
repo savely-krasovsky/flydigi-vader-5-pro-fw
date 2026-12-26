@@ -253,6 +253,33 @@ def compare_search(elf, app):
     return pair.results()
 
 
+def search_deadline_handoff(pair):
+    # When the alarm is rearmed, a pending search supplies the deadline.
+    # Extend its deadline as the clock is read and return ownership to
+    # the active search, whose own timeout has already expired.
+    active, = pair.factory.read(SEARCH, "I")
+    pending = pair.call("bt_malloc", 0x1E1C952, 120, result=True)
+    require(active and pending, "Two search requests")
+    for cpu in pair.both:
+        cpu.store(pending, cpu.load(active, 120))
+
+        def switch(address, width, write, value, cpu=cpu):
+            if address == ALARM and write:
+                cpu.write(SEARCH, "I", pending)
+            if address == CLOCK and not write and cpu.read(SEARCH, "I") == (pending,):
+                cpu.write(pending+56, "I", 500)
+                cpu.write(SEARCH, "I", active)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    fire(pair, TIMEOUT, 300, advance=True)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(pending+56, "I") == (500,) and cpu.read(SEARCH, "I") == (active,),
+                "Clock read keeps the pending deadline owner")
+    pair.call("bt_free", 0x1E1E05C, pending)
+
+
 def compare_timeouts(elf, app):
     pair = setup(elf, app)
     for cpu in pair.both:
@@ -266,7 +293,8 @@ def compare_timeouts(elf, app):
     fire(pair, TIMEOUT, 200, advance=True)
     require(event(pair) == b"\1\1\0", "Inquiry timeout event")
     pair.call("radio_random_page", 0x1E21C3E, DATA, 1)
-    fire(pair, TIMEOUT, 300, advance=True)
+    search_deadline_handoff(pair)
+    fire(pair, TIMEOUT, 400, advance=True)
     # The search pointer was cleared before the address was read. Check
     # the complete event against the six bytes at offset 92 in low RAM.
     expected = bytes.fromhex("ef0b040000") + pair.factory.load(92, 6) + b"\1\0"
