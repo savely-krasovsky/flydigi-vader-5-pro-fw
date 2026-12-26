@@ -9,6 +9,7 @@
 #include "usb/endpoint.h"
 #include "driver/br23.h"
 #include "driver/shutdown.h"
+#include "driver/p33.h"
 #include "input/gamepad.h"
 #include "link/board.h"
 #include "link/mode.h"
@@ -20,6 +21,11 @@
 #include "system/message.h"
 #include "system/task_config.h"
 #include <stdbool.h>
+
+static void mode_reset(void)
+{
+    p33_reset();
+}
 
 enum {
     ALTERNATE_WAKE = 1u << 22,
