@@ -6,7 +6,7 @@ from random import Random
 from board import CONTROLLER
 from context import JIFFIES
 from diff_usb import UsbPair
-from machine import require
+from machine import Machine, require
 from usb import COMMAND, INDEX, READ, Usb
 
 STATE, BUFFER, DATA = 0x18100, 0x18200, 0x18400
@@ -183,6 +183,43 @@ def compare(elf, app):
         require(pair.factory.packets == pair.rebuilt.packets, "USB report")
         require(bool(pair.factory.packets) == (suspend != 1 and bool(link & 1)), "Link gate")
     return pair.results()
+
+
+class XInputObserver(Machine):
+    """Model a second task acknowledging a change during the report scan."""
+
+    def run(self, count):
+        steps = super().run(1)
+        flags, = self.read(CONTROLLER + 332, "I")
+        if flags & 0x8000 and self.remaining:
+            self.write(CONTROLLER + 332, "I", flags & ~0x8000)
+            self.remaining -= 1
+        return steps
+
+    def scan(self, acknowledgments):
+        sent = []
+        self.hook(self.symbols.get("usb_send_report", 0x1E05068),
+                  lambda source, size, *_: sent.append(self.load(source, size)))
+        self.store(CONTROLLER, bytes(1756))
+        self.store(CONTROLLER + 1500, b"\xff"*20)
+        self.remaining = acknowledgments
+        self.call(self.symbols.get("xinput_update", 0x1E05088))
+        return (self.remaining, self.read(CONTROLLER + 332, "I")[0],
+                self.load(CONTROLLER + 1500, 20), sent)
+
+
+def compare_xinput_ack(elf, app):
+    a, b = XInputObserver(app=app), XInputObserver(elf=elf)
+    for acknowledgments in range(21):
+        expected = a.scan(acknowledgments)
+        remaining, flags, previous, sent = expected
+        require(remaining == 0, "Missed XInput difference")
+        if acknowledgments < 20:
+            require(flags == 0x8000 and sent == [previous], "Publish pending change")
+        else:
+            require(flags == 0 and previous == b"\xff"*20 and not sent, "Last change acknowledged")
+        require(b.scan(acknowledgments) == expected, f"XInput acknowledgment {acknowledgments}")
+    return {"XInput acknowledgments": 21}, a.coverage()
 
 
 def compare_xinput(elf, app):

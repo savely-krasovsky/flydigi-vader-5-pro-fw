@@ -38,8 +38,13 @@ void xinput_update(void)
     XInputReport *previous = &controller.report_previous.xinput;
     memcpy(current, report, sizeof *current);
     controller.report_flags &= ~REPORT_CHANGED;
-    if (memcmp(current, previous, sizeof *current)) {
-        controller.report_flags |= REPORT_CHANGED;
+    /* The flag is shared with the report consumers. Acknowledging one
+     * difference does not prevent a later byte from publishing another. */
+    for (unsigned i = 0; i < sizeof *current; ++i) {
+        if (controller.report_current.bytes[i] != controller.report_previous.bytes[i])
+            controller.report_flags |= REPORT_CHANGED;
+    }
+    if (controller.report_flags & REPORT_CHANGED) {
         memcpy(previous, current, sizeof *previous);
         usb_send_report((const uint8_t *)current, sizeof *current);
     }

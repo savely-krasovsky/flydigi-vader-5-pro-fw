@@ -179,7 +179,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_usb_events.compare_media, diff_usb_events.compare,
                     diff_usb_irq.compare, diff_usb_irq.compare_setup,
                     diff_usb_irq.compare_enumeration, diff_usb_irq.compare_port, diff_endpoint.compare,
-                    diff_endpoint.compare_xinput, diff_hid.compare,
+                    diff_endpoint.compare_xinput, diff_endpoint.compare_xinput_ack, diff_hid.compare,
                     diff_hid.compare_reports, diff_hid.compare_features, diff_power_cycle.compare,
                     diff_power_cycle.compare_off, diff_power_cycle.compare_shutdown,
                     diff_power_cycle.compare_power_down, diff_board_io.compare,
