@@ -20,6 +20,7 @@ import diff_voice
 import diff_discovery
 import diff_inquiry
 import diff_link_control
+import diff_lmp_release
 import diff_acl_receive
 import diff_exchange
 import diff_charge
@@ -120,6 +121,8 @@ def run(elf, application, *, sdk=False):
                     diff_classic_sleep.compare, diff_classic_start.compare, diff_controller_task.compare,
                     diff_link_control.compare, diff_link_control.compare_requests,
                     diff_link_control.compare_commands,
+                    diff_lmp_release.compare, diff_lmp_release.compare_pending,
+                    diff_lmp_release.compare_timeout,
                     diff_acl_receive.compare, diff_acl_receive.compare_queue,
                     diff_inquiry.compare, diff_discovery.compare, diff_discovery.compare_reset,
                     diff_discovery.compare_scan, diff_discovery.compare_scan_pause, diff_discovery.compare_page,

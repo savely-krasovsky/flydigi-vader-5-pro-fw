@@ -6,7 +6,6 @@
 #include "bluetooth/le_tx.h"
 
 extern const char ll_feature_fields[];
-extern const char ll_vendor_fields[];
 extern const char ll_length_fields[];
 
 static inline void le_check_pdu(const LeLink *link, const char *format, va_list args)
