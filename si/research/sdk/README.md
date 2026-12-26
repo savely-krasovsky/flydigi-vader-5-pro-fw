@@ -129,6 +129,40 @@ boundaries. Changing a compiler flag cannot move a field in an existing
 IR structure. The link therefore reuses compatible members of the
 archive and implements the board's packet and link layouts in C.
 
+## LE and cross-target checks
+
+```sh
+python3 si/research/sdk/abi.py work/si/ac63 --le
+python3 si/research/sdk/abi.py work/si/ac63 --history
+python3 si/research/sdk/abi.py work/si/ac63 --history --le
+```
+
+The history scan walks every distinct `btctrler.a` blob reachable from
+`fdc018de81629e21e594d677cf05f87d288be0f0` in the full AC63 repository.
+It includes untagged changes, patch folders and other chips. A row is
+identified by Git blob ID. Columns show size/member offset in bytes.
+A dash means no usable definition. Some targets trigger a Clang warning
+about overriding the target triple. Only existing debug records are read.
+The scan does not generate target code or assume binary compatibility.
+
+The 104 blobs agree on a 28-byte LE slot. 22 have a 592-byte radio state
+with the normal transmit queue at 408 and the packet limit at 490. The SI
+allocator at `0x1e1a108` adds a busy flag at 592 and uses a 596-byte stride.
+Both queue offsets 400 and 408 can be checked at `0x1e19f9a` and
+`0x1e1a80e`. The following differences prevent wholesale substitution.
+
+| Member | All AC63 blobs | SI | Evidence |
+| --- | ---: | ---: | --- |
+| LE TX callback offset | 8 | 4 | `0x1e1900e` |
+| LE connection handle offset | 168, 192, 240, 248 | 112 | `0x1e1afa2` loads 68 bytes past the list entry at 44 |
+| LE outstanding ACL list offset | 180, 204, 252, 260 | 124 | `0x1e1c362` and `0x1e1c398` |
+| Classic TX header size | 28, 32 | 24 | `0x1e1cb4e` |
+| Classic RX header size | 20, 24, 28 | 32 | `0x1e1de7c` |
+
+The three early BD29 and BR25 blobs with a 140-byte LMP connection come
+closest to SI's 144-byte stride. Their link pointer is at 112 and their
+radio frame pointer at 156. Neither matches the offsets above.
+
 ## Bluetooth host source comparison
 
 ```sh
