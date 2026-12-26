@@ -3,5 +3,6 @@
 
 int early_init(void);
 void system_init(void);
+void board_init(void);
 
 #endif
