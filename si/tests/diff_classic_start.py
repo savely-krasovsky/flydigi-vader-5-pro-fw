@@ -10,7 +10,8 @@ from storage import Storage
 
 VOICE = 0x1C0120
 STARTUP = (0x1C0028, 0x1C002C, 0x1C0058, 0x1C005C, 0x1C007C, 0x1C0080, 0x1C0084, 0x1C00F0, 0x1C00F4,
-           0x1CFC48, 0x1CFC50, *range(VOICE, VOICE+96, 4))
+           0x1CFC48, 0x1CFC50, *range(VOICE, VOICE+96, 4),
+           *range(0x1C0090, 0x1C00B4, 4))
 
 
 class ControllerPort(SleepPort, Storage):
