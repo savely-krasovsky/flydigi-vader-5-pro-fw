@@ -39,3 +39,21 @@ class RumbleTests(unittest.TestCase):
         self.assertEqual(si.read(LATCHES + 8, "B"), (1,))
         si.advance()
         self.assertEqual(si.read(LATCHES + 8, "B"), (0,))
+
+    def test_switch_transport(self):
+        from board import INPUT
+
+        for wired in (False, True):
+            si = Feedback(elf=ELF)
+            si.write(PROFILE, "B", 184)
+            si.write(CONTROLLER + 520, "B", wired)
+            # Both transports recognize this special right channel and
+            # change the working copy of its amplitude to 170.
+            prefix = b"" if wired else bytes(9)
+            frame = bytes([16, 5, 128, 56, 0, 0, 194, 0, 15, 0])
+            si.store(INPUT, prefix + frame)
+            si.call("switch_rumble_receive", INPUT)
+            self.assertEqual(si.load(INPUT, len(prefix + frame)), prefix + frame)
+            self.assertEqual(si.read(CONTROLLER + 811, "B"), (170,))
+            self.assertEqual(si.read(LEVELS, "BB"), (204 if wired else 0, 204))
+            self.assertEqual(si.read(CONTROLLER + 30, "BB"), (20 if wired else 0, 20))
