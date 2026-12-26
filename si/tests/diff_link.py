@@ -113,7 +113,13 @@ class Comparison:
         # byte. Check both values of the host flag for every input byte.
         for state, flags in itertools.product(range(256), (0, 0x80)):
             self.run("report link", None, direct=True, connected=1, state=state, flags=flags)
-        for command, slot in [(0x31, 60), (0x33, 76)]:
+        for command, slot, capacity in [(0x31, 60, 400), (0x33, 76, 100)]:
+            # A full final payload fits exactly. Exercise every length byte
+            # with an in-progress transfer on the real port capacity.
+            for size in range(256):
+                data = bytes([3, 4, size]) + self.rng.randbytes(24)
+                self.run("upload length", packet(command, data),
+                         upload=(slot, BUFFER, capacity, 3, capacity - 24, COMPLETE))
             # Place a short destination over the request header, clear of
             # the source bytes. This reveals which fields SI reloads.
             self.run("upload header reuse", packet(command, bytes([0, 1, 3, 0x21, 32, 42])),

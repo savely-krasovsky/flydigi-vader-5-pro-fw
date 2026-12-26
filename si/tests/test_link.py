@@ -154,6 +154,21 @@ class LinkTests(unittest.TestCase):
                 self.assertEqual(si.read(CONTROLLER + 134, "H"), (17,))
                 self.assertEqual(si.events, [])
 
+    def test_upload_rejection(self):
+        # An unconfigured transfer leaves the cursor alone. Once the port is
+        # configured, a malformed chunk cancels the partial upload.
+        si = self.si
+        slot = BOARD + 60
+        si.cpu.poke(INPUT, bytes([3, 4, 0]))
+        for buffer, callback, chunk in [(0, COMPLETE, INPUT), (BUFFER, 0, INPUT),
+                                        (BUFFER, COMPLETE, 0), (BUFFER, COMPLETE, INPUT)]:
+            si.write(slot, "IHBBHHI", buffer, 400, 3, 0, 72, 0, callback)
+            self.assertEqual(si.call("upload_append", slot, chunk), 1)
+            expected = (0, 0) if buffer and callback and chunk else (3, 72)
+            self.assertEqual(si.read(slot + 6, "BxH"), expected)
+            self.assertEqual(si.events, [])
+        self.assertEqual(si.call("upload_append", 0, INPUT), 1)
+
     def test_upload_reply_fields(self):
         si = self.si
         for command, slot in [(0x31, 60), (0x33, 76)]:
