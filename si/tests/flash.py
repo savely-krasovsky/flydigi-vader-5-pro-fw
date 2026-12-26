@@ -40,7 +40,7 @@ class Flash(Peripherals):
                 if not active:
                     require((pc & 0x1FFFFFF) < 0x30000, f"Fetch at {pc:#x} while flash is off")
                 active = self.changes.get(step, active)
-        return self.record(trace) if self.tracing else n
+        return self.record(trace)
 
 
 DIVIDER = 0x1E0008

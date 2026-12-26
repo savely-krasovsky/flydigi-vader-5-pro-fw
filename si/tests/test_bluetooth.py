@@ -34,7 +34,9 @@ class LibraryTests(unittest.TestCase):
     def test_classic_uses_receive_pool(self):
         from kernel import seed_scheduler
         si = Machine(elf=ELF)
-        if "classic_authenticate" not in si.symbols:
+        if si.symbols["classic_authenticate"] in si.imports:
+            with self.assertRaisesRegex(AssertionError, "Unimplemented service classic_authenticate"):
+                si.call("classic_authenticate")
             self.skipTest("Build with SDK=1 to include the controller archive")
         seed_scheduler(si)
         si.call("bulk_start")

@@ -156,3 +156,8 @@ void timer_task(void)
         semaphore_wait(&controller.timer_ready, wait);
     }
 }
+
+void timer_cancel_once(uint16_t id)
+{
+    timer_cancel(id);
+}

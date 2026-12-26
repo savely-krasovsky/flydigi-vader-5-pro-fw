@@ -31,4 +31,7 @@ lmp_master_pair = 0x1e2848a;
 lmp_master_encrypt = 0x1e281e8;
 lmp_slave = 0x1e1e152;
 lmp_decode = 0x1e1d04e;
-lmp_start_encryption = 0x1e28188;
+
+/* The optional SDK supplies these adapters in the full controller tests. */
+PROVIDE(classic_authenticate = 0x1e2159c);
+PROVIDE(classic_encryption_key = 0x1e214ea);

@@ -40,7 +40,7 @@ struct LmpConnection {
     uint8_t transaction, error, capability, sniff_timer;
     uint8_t detaching, early_remove, audio_open, rx_full;
     uint8_t busy, codec;
-    uint16_t timer, audio_timer, audio_channel;
+    uint16_t timer, encryption_timer, audio_channel;
     uint32_t audio_discard;
     char *remote_name;
     Semaphore *audio_ready;
