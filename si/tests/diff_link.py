@@ -109,6 +109,10 @@ class Comparison:
                 (0, 1, 2, 255), (0, 1)):
             self.run("poll" if direct else "exchange", packet(0x24, self.rng.randbytes(27)),
                      mode=mode, flags=flags, connected=conn, state=state, gate=gate, direct=direct)
+        # With power present the report tests only bit zero of the link
+        # byte. Check both values of the host flag for every input byte.
+        for state, flags in itertools.product(range(256), (0, 0x80)):
+            self.run("report link", None, direct=True, connected=1, state=state, flags=flags)
         for command, slot in [(0x31, 60), (0x33, 76)]:
             # Place a short destination over the request header, clear of
             # the source bytes. This reveals which fields SI reloads.

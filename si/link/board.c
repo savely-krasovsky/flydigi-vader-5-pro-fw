@@ -1,4 +1,5 @@
 #include "link/board.h"
+#include "reconstruction/ram.h"
 #include "lighting/patterns.h"
 #include "lighting/led.h"
 
@@ -18,3 +19,14 @@ Board board = {
     /* Out-of-range sentinels make the first valid display request a change. */
     .display = {.link = 4, .enabled = 2, .mode = 6},
 };
+
+void board_update_pairing(void)
+{
+    enum { PAIR_SEARCHING = 0, PAIR_LINKED = 1 };
+    const volatile Controller *pad = &controller;
+    /* Preserve a pending reset code while the link is down. */
+    if (pad->flags & PEER_LINKED)
+        board.pairing = PAIR_LINKED;
+    else if (board.pairing == PAIR_LINKED)
+        board.pairing = PAIR_SEARCHING;
+}

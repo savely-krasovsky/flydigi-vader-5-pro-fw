@@ -1,16 +1,7 @@
 #include "driver/buttons.h"
 #include "driver/br23.h"
 #include "driver/board_io.h"
-#include "driver/p33.h"
 #include "driver/rtc_gpio.h"
-
-int buttons_trigger(unsigned channel)
-{
-    enum { INVALID_CHANNEL = -22 };
-    if (channel > 1)
-        return INVALID_CHANNEL;
-    return (p33_read(R3_PR_IN) >> channel) & 1;
-}
 
 /* The report is also the physical sampling order. The two trigger
  * switches are on the RTC port and have no low-speed bus address. */
@@ -101,32 +92,26 @@ void buttons_init(void)
     init_key(MODE);
 }
 
-uint32_t buttons_read(void)
+bool buttons_pressed(Button button)
 {
-    uint32_t mask = 0;
-    for (unsigned i = UP; i <= MODE; i++) {
-        const ButtonPin *pin = &pins[i];
-        bool high =
-            pin->port ? (pin->port->input & (1u << pin->bit)) != 0 : buttons_trigger(pin->bit) != 0;
-        if (!high)
-            mask |= 1u << i;
-    }
-    return mask;
+    if (button > MODE)
+        return false;
+    const ButtonPin *pin = &pins[button];
+    if (!pin->port)
+        return !buttons_trigger(pin->bit);
+    return !(pin->port->input & (1u << pin->bit));
+}
+
+bool buttons_power_active(PowerPin pin)
+{
+    return !(GPIO_A->input & (1u << pin));
 }
 
 void buttons_power_init(void)
 {
-    input_pullup(GPIO_A, 8);
-    input_pullup(GPIO_A, 9);
+    input_pullup(GPIO_A, POWER_FIRST);
+    input_pullup(GPIO_A, POWER_SECOND);
     buttons_power();
-}
-
-uint8_t buttons_power(void)
-{
-    /* PA8 takes priority over PA9. Main passes these codes on to the display. */
-    if (!(GPIO_A->input & (1u << 8)))
-        return 1;
-    return GPIO_A->input & (1u << 9) ? 0 : 2;
 }
 
 static inline void switch_low(unsigned mask)
@@ -140,8 +125,8 @@ static inline void switch_low(unsigned mask)
 
 void buttons_power_off(void)
 {
-    switch_low(1u << 8);
-    switch_low(1u << 9);
+    switch_low(1u << POWER_FIRST);
+    switch_low(1u << POWER_SECOND);
 }
 
 enum { HOLD_SAMPLES = 18 };
