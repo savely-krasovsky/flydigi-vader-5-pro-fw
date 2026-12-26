@@ -16,22 +16,18 @@
 
 enum {
     ALLOW_SNIFF = 4,
-    MODE_CHANGE = 20,
     COMMAND_DISALLOWED = 12,
     SNIFF_REQUEST = 23,
 };
 
 static const char sniff_fields[] = "112222";
-LmpConnection *sniff_links[BR_EDR_LINKS];
-
-void mode_change(uint8_t mode, uint16_t handle, unsigned interval)
-{
-    lmp_emit_event(MODE_CHANGE, literals.mode_fields, 0, handle, mode, interval);
-}
+LmpConnection *primary_sniff, *secondary_sniff;
 
 bool sniff_primary(LmpConnection *connection)
 {
-    return sniff_links[0] && sniff_links[0] == connection;
+    bool assigned = primary_sniff != NULL;
+    bool owner = primary_sniff == connection;
+    return assigned && owner;
 }
 
 bool sniff_allowed(LmpConnection *connection)
@@ -51,7 +47,10 @@ SniffConnection *sniff_open(LmpConnection *connection)
         memset(connection->sniff, 0, sizeof *connection->sniff);
         connection->sniff->timer = slot_timer_allocate();
         connection->link->mode_flags &= ~4u;
-        sniff_links[sniff_links[0] != NULL] = connection;
+        if (primary_sniff)
+            secondary_sniff = connection;
+        else
+            primary_sniff = connection;
     }
     return connection->sniff;
 }
@@ -103,8 +102,8 @@ void sniff_request(LmpConnection *connection, unsigned interval, unsigned attemp
     if (!connection || !connection->link)
         return;
     if (!sniff_allowed(connection)) {
-        lmp_emit_event(MODE_CHANGE, literals.mode_fields, COMMAND_DISALLOWED, connection->handle,
-                       connection->mode, 0);
+        lmp_emit_event(HCI_MODE_CHANGE, literals.mode_fields, COMMAND_DISALLOWED,
+                       connection->handle, connection->mode, 0);
         return;
     }
     if (connection->mode == MODE_SNIFF || connection->state & DETACH_SENT) {
@@ -119,8 +118,8 @@ void sniff_request(LmpConnection *connection, unsigned interval, unsigned attemp
     sniff->offset = 0;
     sniff->attempts = attempts;
     sniff->timeout = timeout;
-    if (!sniff_primary(connection) && sniff_links[0]->sniff->interval == sniff->interval) {
-        unsigned delay = sniff_separation(sniff_links[0], connection);
+    if (!sniff_primary(connection) && primary_sniff->sniff->interval == sniff->interval) {
+        unsigned delay = sniff_separation(primary_sniff, connection);
         if (delay)
             sniff->offset = (uint16_t)(sniff->offset + delay) % sniff->interval;
     }
@@ -169,11 +168,11 @@ void sniff_close(LmpConnection *connection, bool resume)
         slot_timer_release(sniff->timer);
     free(sniff);
     connection->sniff = NULL;
-    if (sniff_links[0] == connection) {
-        sniff_links[0] = sniff_links[1];
-        sniff_links[1] = NULL;
-    } else if (sniff_links[1] == connection) {
-        sniff_links[1] = NULL;
+    if (primary_sniff == connection) {
+        primary_sniff = secondary_sniff;
+        secondary_sniff = NULL;
+    } else if (secondary_sniff == connection) {
+        secondary_sniff = NULL;
     }
     radio_idle_set_deadline(0);
     activity_enable(&connection->link->activity, true);
@@ -214,8 +213,8 @@ void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters)
 
     /* Compare the previous proposals before committing the new parameters. */
     unsigned delay = 0;
-    if (!sniff_primary(connection) && sniff_links[0]->sniff->interval == interval)
-        delay = sniff_separation(sniff_links[0], connection);
+    if (!sniff_primary(connection) && primary_sniff->sniff->interval == interval)
+        delay = sniff_separation(primary_sniff, connection);
     if (delay)
         offset = (uint16_t)(offset + delay) % interval;
     sniff->timing = timing;

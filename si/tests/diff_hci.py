@@ -87,6 +87,15 @@ def compare_transport(elf, app):
     require(pair.factory.read(message, "3I") == (0x400002, DATA, 0x1234), "Host ACL message")
     for kind in (0, 1, 3, 5, 255):
         pair.call("h4_write", 0x1E18172, kind, DATA, 12, result=True)
+
+    def check_event(packet):
+        pair.call("task_wait", 0x2646, message, result=True)
+        require(pair.factory.read(message, "I") == (0x400001,), "Host event message")
+        event = pair.call("buffer_pop", 0x1E2B12A, pool, result=True)
+        require(pair.factory.load(event, 1+len(packet)) == bytes([len(packet) & 255])+packet,
+                "HCI queue length and payload")
+        pair.call("buffer_release", 0x1E2AD56, event)
+
     for count in (0, 1, 5, 16, 127, 244, 248):
         for sender in ('hci_event', 'lmp_emit_event', 'hci_command_complete'):
             args = (FORMAT, 0xA5, 0x1234, count, DATA)
@@ -97,12 +106,11 @@ def compare_transport(elf, app):
                 pair.call(sender, 0x1E17EB8 if sender == "hci_event" else 0x1E1CAFC, 0xFF, *args)
                 packet = bytes([0xFF, count+4])
             packet += bytes([0xA5, 0x34, 0x12, count]) + bytes(range(count))
-            pair.call("task_wait", 0x2646, message, result=True)
-            require(pair.factory.read(message, "I") == (0x400001,), "Host event message")
-            event = pair.call("buffer_pop", 0x1E2B12A, pool, result=True)
-            require(pair.factory.load(event, 1+len(packet)) == bytes([len(packet) & 255])+packet,
-                    "HCI queue length and payload")
-            pair.call("buffer_release", 0x1E2AD56, event)
+            check_event(packet)
+    for mode, handle, interval in ((0, 0x42, 0), (2, 0xEFF, 800)):
+        pair.call("mode_change", 0x1E1CB2E, mode, handle, interval)
+        check_event(bytes([20, 6, 0]) + handle.to_bytes(2, "little") + bytes([mode]) +
+                    interval.to_bytes(2, "little"))
     pair.windows += ((0x4D58, 160),)
     for cpu in pair.both:
         cpu.write(0x4D60, "BxxxB", 1, 2)

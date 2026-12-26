@@ -140,7 +140,7 @@ LmpConnection *lmp_find(RadioLink *link)
     return NULL;
 }
 
-bool lmp_has_esco(void)
+uint8_t lmp_has_esco(void)
 {
     for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c)
         if (c->esco)

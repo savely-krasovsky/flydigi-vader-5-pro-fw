@@ -151,7 +151,8 @@ ASSERT(idle_task == 0x2918, "Idle task slot")
 .bss.page_request 0x4ed0 (NOLOAD) : { *(.bss.page_request) }
 .bss.pending_page_scan 0x114b4 (NOLOAD) : { *(.bss.pending_page_scan) }
 .bss.pending_inquiry_scan 0x114bc (NOLOAD) : { *(.bss.pending_inquiry_scan) }
-.bss.sniff_links 0x4ebc (NOLOAD) : { *(.bss.sniff_links) }
+.bss.sniff_links 0x4ebc (NOLOAD) : { *(.bss.primary_sniff) *(.bss.secondary_sniff) }
+ASSERT(primary_sniff == 0x4ebc && secondary_sniff == 0x4ec0, "Classic sniff owners")
 .bss.lmp_vendor 0x4ec8 (NOLOAD) : { *(.bss.lmp_vendor) }
 .bss.active_sniff_links 0x4eb8 (NOLOAD) : { *(.bss.active_sniff_links) }
 .bss.control_dma 0x119b4 (NOLOAD) : { *(.bss.control_dma) }

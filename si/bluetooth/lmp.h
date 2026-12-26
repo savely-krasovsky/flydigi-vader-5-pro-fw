@@ -130,7 +130,7 @@ LmpConnection *lmp_by_address(const uint8_t *address);
 LmpConnection *lmp_by_handle(unsigned handle);
 LmpConnection *lmp_by_esco(unsigned handle);
 void lmp_send_acl(const uint8_t *packet, unsigned size);
-bool lmp_has_esco(void);
+uint8_t lmp_has_esco(void);
 bool lmp_active_esco(void);
 bool lmp_detach_idle(void);
 
