@@ -68,8 +68,8 @@ void flashplay_frame(void)
                          .battery = sample_battery()};
     if (controller.peer_state != 1)
         return;
-    if (controller.skip_feedback) {
-        controller.skip_feedback = 0;
+    if (controller.flashplay_length) {
+        controller.flashplay_length = 0;
         return;
     }
     feedback(controller.flashplay_input.buttons);

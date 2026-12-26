@@ -3,7 +3,9 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/smp.h"
+#include "profile/report.h"
 #include "reconstruction/ram.h"
+#include <string.h>
 
 enum { LE_SIGNALING = 5, SECURITY = 6, UPDATE_REQUEST = 18, UPDATE_RESPONSE = 19 };
 
@@ -14,6 +16,30 @@ static void parameter_update(uint8_t identifier)
     uint8_t reply[] = {handle, handle >> 8,     10,         0, 6, 0, LE_SIGNALING,
                        0,      UPDATE_RESPONSE, identifier, 2, 0, 0, 0};
     controller_route_acl(reply, sizeof reply);
+}
+
+static void write_request(unsigned handle)
+{
+    if (controller.flashplay.pair == LE_HID_PROFILE) {
+        att_write_complete();
+        if (handle == 50) {
+            controller.control_state = 1;
+        } else {
+            controller.peer_state = 1;
+            if (handle == 41)
+                controller.interrupt_state = 1;
+        }
+    }
+    att_update_parameters();
+}
+
+static void write_command(const uint8_t *value, unsigned length)
+{
+    memcpy(controller.le_write, value, length);
+    controller.le_received = 1;
+    controller.le_subscribed = 1;
+    controller.peer_state = 1;
+    flashplay_command(controller.le_write, length);
 }
 
 void le_acl(uint8_t *packet, uint16_t length)
@@ -37,6 +63,10 @@ void le_acl(uint8_t *packet, uint16_t length)
                 att_read(controller.le_request.start);
             else if (packet[8] == ATT_READ_BLOB)
                 att_read_blob(controller.le_request.start, controller.le_request.end);
+            else if (packet[8] == ATT_WRITE)
+                write_request(controller.le_request.start);
+            else if (packet[8] == ATT_WRITE_COMMAND)
+                write_command(packet + 11, packet[4] - 3);
             else
                 att_discover(packet + 8);
             break;

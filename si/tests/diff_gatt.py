@@ -116,3 +116,86 @@ def compare_reads(elf, app):
                 "Control state after final read")
     require(not pair.receive(4, pack("<BHH", 12, 28, 0)), "No second blob path")
     return pair.results()
+
+
+def compare_writes(elf, app):
+    pair = LePair(elf, app, Server)
+    mapping = 0x2a35
+    motors = 0x299c + 45
+    pair.windows += ((mapping, 1024), (motors, 2))
+
+    def notify(cpu, address, size, *_):
+        cpu.events.append(("input", cpu.load(address, size)))
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("att_notify_input", 0x1E0F594), lambda *a, c=cpu: notify(c, *a))
+
+    for profile, handle, pending in product((0, 1), range(1, 54), (0, 1)):
+        pair.prepare()
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+1326, "B", profile)
+            cpu.write(CONTROLLER+460, "B", pending)
+        events = pair.receive(4, pack("<BHH", 18, handle, 1))
+        if profile:
+            require(events[0][1][8:] == b"\x13", "Write Response")
+            flag = {41: 91, 50: 90}.get(handle, 99)
+            require(pair.factory.read(CONTROLLER+flag, "B") == (1,), "HID state")
+        require(events[profile] == ("delay", 1), "Delay before updating LE parameters")
+        require(len(events) == 2+profile-pending, "Only one pending parameter update")
+
+    def send(value):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+5, "B", 0)
+        try:
+            events = pair.receive(4, b"\x52\x27\x00"+value)
+        except AssertionError as error:
+            raise AssertionError(f"Flashplay {value.hex()} {error}") from error
+        require(pair.factory.load(CONTROLLER+2532, len(value)) == value, "Flashplay mailbox")
+        return events[0][1] if events else None
+
+    def checked(data):
+        return data + bytes([sum(data) & 255])
+
+    def block(opcode, page=0, part=0, data=bytes(16)):
+        request = checked(bytes([opcode, page, part])+data)
+        reply = send(request)
+        if opcode != 0x5f:
+            require(reply == b"\xaa\xcc"+request[-2:], "Block acknowledgement")
+        return reply
+
+    pair.prepare()
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+1326, "B", 1)
+        cpu.write(CONTROLLER+91, "B", 1)
+        cpu.write(CONTROLLER+944, "B", 0x59)
+        cpu.write(CONTROLLER+3026, "B", 2)
+    serial = pair.factory.load(CONTROLLER+682, 13)
+    require(send(b"\xa5\xa0\0\0") == checked(b"\xa5\xa0"+serial), "Main serial number")
+    require(send(b"\xa5\x01") == checked(b"\xa5\x01"+bytes(4)+b"\x36\x05"+bytes(11)), "SI version")
+    for mode in range(4):
+        response = b"\xac\xc0\x11\x22\x33\x44\xff\xff\x09\0" + bytes([mode & 1, 1, 2, 130, 105, 0, 54, 5, 253, 16])
+        require(send(bytes([0xac, mode])) == send(b"\xba\xc0") == response, "Profile status")
+    require(not send(b"\x11\x29\x8a") and pair.factory.load(motors, 2) == b"\x29\x8a", "Motor command")
+    for size in range(24):
+        require(not send(bytes([0x77])*size), "Unrecognized or incomplete data")
+    for mode in (0, 1, 2, 3, 4, 255):
+        block(0x40, mode)
+        block(0x41, mode)
+    block(0x55, data=pair.rng.randbytes(16))
+    block(0x52)
+    require(pair.factory.load(mapping, 900) == bytes([255])*900, "Clear mapping")
+    wire = b"\xfd\xcc"+pair.rng.randbytes(1022)
+    for i in range(64):
+        block(0x51, i//8, i%8, wire[16*i:16*(i+1)])
+    native = (wire[:34]+wire[874:883]+wire[34:114]+wire[754:794]+wire[114:274]+
+              wire[794:874]+wire[274:754]+bytes([255])*17)
+    require(pair.factory.load(mapping, 900) == native, "Flashplay slot order")
+    block(0x53)
+    for page, part in product(range(9), repeat=2):
+        reply = block(0x5f, page, part)
+        if page < 8 and part < 8:
+            data = pair.factory.load(mapping+page*128+part*16, 16)
+            require(reply == checked(bytes([0xbb, 0x30+page, part])+data), "Native block read")
+        else:
+            require(reply is None, "Outside profile window")
+    return pair.results()
