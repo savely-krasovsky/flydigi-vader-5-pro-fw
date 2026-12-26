@@ -19,7 +19,7 @@ def advance(pair, opcode=0, extended=0, reason=0, command=0):
             m.write(ext, "B", extended)
             m.write(dst, "B", reason)
 
-        cpu.hook(0x1E1D04E, decode)
+        cpu.hook(cpu.symbols.get("lmp_decode", 0x1E1D04E), decode)
         cpu.write(DATA, "I", command)
     result = pair.call("lmp_master", 0x1E1EAE0, FIRST, DATA+40 if opcode else 0, DATA,
                        result=True, budget=50000)

@@ -25,21 +25,6 @@ enum {
     CONNECTION_TIMEOUT = 8,
 };
 
-struct PairingState {
-    uint8_t local_capability, local_oob, local_authentication, local_key_size;
-    uint8_t local_key[48], local_random[16], local_commitment[16], shared_key[24];
-    uint8_t remote_capability, remote_oob, remote_authentication, remote_key_size;
-    uint8_t remote_key[48], remote_random[16], remote_commitment[16];
-    uint8_t major_type, minor_type, length, state, protocol, passkey_bit;
-    uint8_t local_confirm, remote_confirm;
-    uint32_t passkey;
-    void *workspace;
-};
-
-_Static_assert(sizeof(struct PairingState) == 208 &&
-                   offsetof(struct PairingState, workspace) == 204,
-               "Pairing workspace");
-
 static const char esco_disconnect_fields[] = "1H11A";
 
 void lmp_esco_close(LmpConnection *connection, uint8_t reason)

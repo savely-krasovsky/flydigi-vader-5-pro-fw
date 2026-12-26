@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_machine.h"
+#include "bluetooth/lmp_opcode.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/classic_device.h"
 #include "bluetooth/commands.h"
@@ -11,21 +12,6 @@
 #include <string.h>
 
 enum {
-    ACCEPTED = 6,
-    REJECTED = 8,
-    AU_RAND = 22,
-    START_ENCRYPTION = 34,
-    STOP_ENCRYPTION = 36,
-    SWITCH_REQUEST = 38,
-    VERSION_RESPONSE = 76,
-    FEATURES_RESPONSE = 80,
-    MAX_SLOTS = 90,
-    MAX_SLOTS_REQUEST = 92,
-    TIMING_REQUEST = 94,
-    TIMING_RESPONSE = 96,
-    HOST_CONNECTION = 102,
-    SLOT_OFFSET = 104,
-    EXTENDED = 254,
     EXT_FEATURES_RESPONSE = 4,
     EXT_PACKET_TABLE = 11,
     EXT_PAUSE = 23,
@@ -56,12 +42,12 @@ void lmp_encryption_enabled(unsigned handle)
 void lmp_pause_encryption(LmpConnection *connection)
 {
     if (connection->encryption & ENCRYPTED)
-        lmp_request(connection, opcode_reason, EXTENDED, EXT_PAUSE);
+        lmp_request(connection, opcode_reason, LMP_ESCAPE_EXTENDED, EXT_PAUSE);
 }
 
 void lmp_stop_encryption(LmpConnection *connection)
 {
-    lmp_response(connection, stop_fields, 1, 8, STOP_ENCRYPTION);
+    lmp_response(connection, stop_fields, 1, 8, LMP_STOP_ENCRYPTION);
 }
 
 /* The dispatcher repeats immediately on a transition which needs no new
@@ -77,7 +63,7 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             connection->step = WAIT_FEATURES;
             break;
         case WAIT_FEATURES:
-            if (opcode != FEATURES_RESPONSE)
+            if (opcode != LMP_FEATURES_RESPONSE)
                 break;
             /* fall through */
         case SEND_VERSION:
@@ -85,7 +71,7 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             connection->step = WAIT_VERSION;
             break;
         case WAIT_VERSION:
-            if (opcode != VERSION_RESPONSE)
+            if (opcode != LMP_VERSION_RESPONSE)
                 break;
             if (!(connection->features[7] & 0x80)) {
                 connection->step = SEND_CONNECTION;
@@ -102,16 +88,16 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             /* fall through */
         case SEND_CONNECTION:
             connection->state |= CONNECTING;
-            lmp_request(connection, opcode_only, HOST_CONNECTION);
+            lmp_request(connection, opcode_only, LMP_HOST_CONNECTION_REQUEST);
             connection->step = WAIT_CONNECTION;
             break;
         case WAIT_CONNECTION:
-            if (extended != HOST_CONNECTION || opcode == REJECTED)
+            if (extended != LMP_HOST_CONNECTION_REQUEST || opcode == LMP_REJECTED)
                 break;
             connection->state |= CONNECTION_ACCEPTED;
             /* fall through */
         case SEND_PACKET_TABLE:
-            lmp_request(connection, ll_vendor_fields, EXTENDED, EXT_PACKET_TABLE, 1);
+            lmp_request(connection, ll_vendor_fields, LMP_ESCAPE_EXTENDED, EXT_PACKET_TABLE, 1);
             connection->step = WAIT_PACKET_TABLE;
             break;
         case WAIT_PACKET_TABLE:
@@ -122,14 +108,14 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
         case SEND_TIMING:
             if (!(connection->state & TIMING_SENT)) {
                 connection->state |= TIMING_SENT;
-                lmp_request(connection, ll_vendor_fields, TIMING_REQUEST, classic_device.drift,
+                lmp_request(connection, ll_vendor_fields, LMP_TIMING_REQUEST, classic_device.drift,
                             classic_device.jitter);
             }
             connection->step = WAIT_TIMING;
             connection->accuracy_retries = 2;
             break;
         case WAIT_TIMING:
-            if (opcode != TIMING_RESPONSE && connection->accuracy_retries) {
+            if (opcode != LMP_TIMING_RESPONSE && connection->accuracy_retries) {
                 --connection->accuracy_retries;
                 break;
             }
@@ -138,14 +124,15 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             connection->link->max_slots = (connection->features[0] & 2)   ? 5
                                           : (connection->features[0] & 1) ? 3
                                                                           : 1;
-            lmp_request(connection, opcode_reason, MAX_SLOTS, connection->link->max_slots);
+            lmp_request(connection, opcode_reason, LMP_MAX_SLOTS, connection->link->max_slots);
             /* fall through */
         case REQUEST_MAX_SLOTS:
-            lmp_request(connection, opcode_reason, MAX_SLOTS_REQUEST, connection->link->max_slots);
+            lmp_request(connection, opcode_reason, LMP_MAX_SLOTS_REQUEST,
+                        connection->link->max_slots);
             connection->step = WAIT_MAX_SLOTS;
             break;
         case WAIT_MAX_SLOTS:
-            if (extended != MAX_SLOTS_REQUEST)
+            if (extended != LMP_MAX_SLOTS_REQUEST)
                 break;
             connection->step = REQUEST_LINK_KEY;
             /* fall through */
@@ -160,7 +147,7 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             }
             goto request_key;
         case WAIT_SWITCH_COMPLETE:
-            if (opcode != REJECTED || extended != SWITCH_REQUEST)
+            if (opcode != LMP_REJECTED || extended != LMP_SWITCH_REQUEST)
                 break;
         request_key:
             if (connection->encryption_flags & AUTHENTICATE) {
@@ -191,7 +178,7 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
 
 static void check_stop(uint8_t opcode)
 {
-    if (opcode == REJECTED) {
+    if (opcode == LMP_REJECTED) {
         cpu_assert_debug();
         for (;;) {
         }
@@ -205,7 +192,7 @@ static void encrypted_switch(LmpConnection *connection, uint8_t opcode, uint8_t 
             lmp_start_encryption(connection);
             break;
         case WAIT_START_ACCEPTED: {
-            if (opcode == REJECTED || extended != START_ENCRYPTION)
+            if (opcode == LMP_REJECTED || extended != LMP_START_ENCRYPTION)
                 break;
             lmp_encryption_enabled(connection->handle);
             connection->step = LMP_IDLE;
@@ -233,7 +220,7 @@ static void encrypted_switch(LmpConnection *connection, uint8_t opcode, uint8_t 
             connection->step = WAIT_STOP_ACCEPTED;
             break;
         case WAIT_STOP_ACCEPTED:
-            if (extended != STOP_ENCRYPTION)
+            if (extended != LMP_STOP_ENCRYPTION)
                 break;
             check_stop(opcode);
             /* fall through */
@@ -242,10 +229,10 @@ static void encrypted_switch(LmpConnection *connection, uint8_t opcode, uint8_t 
             connection->step = WAIT_SWITCH_ACCEPTED;
             break;
         case WAIT_SWITCH_ACCEPTED:
-            if (extended == SWITCH_REQUEST) {
-                if (opcode == ACCEPTED)
+            if (extended == LMP_SWITCH_REQUEST) {
+                if (opcode == LMP_ACCEPTED)
                     connection->step = WAIT_START_ACCEPTED;
-                if (opcode == REJECTED)
+                if (opcode == LMP_REJECTED)
                     connection->step = SEND_START_ENCRYPTION;
             }
             break;
@@ -266,7 +253,7 @@ static bool connected(LmpConnection *connection, uint8_t opcode, uint8_t extende
                 lmp_role_request(connection);
                 connection->step = WAIT_SLOT_OFFSET;
             }
-            if (opcode == AU_RAND)
+            if (opcode == LMP_AU_RAND)
                 lmp_cipher_close(connection);
             break;
         case SEND_STOP_ENCRYPTION:
@@ -274,16 +261,16 @@ static bool connected(LmpConnection *connection, uint8_t opcode, uint8_t extende
             connection->step = WAIT_STOP_ACCEPTED;
             break;
         case WAIT_STOP_ACCEPTED:
-            if (extended == STOP_ENCRYPTION)
+            if (extended == LMP_STOP_ENCRYPTION)
                 check_stop(opcode);
             else
                 connection->step = LMP_IDLE;
             break;
         case WAIT_SLOT_OFFSET:
-            if (opcode == REJECTED && extended == SWITCH_REQUEST) {
+            if (opcode == LMP_REJECTED && extended == LMP_SWITCH_REQUEST) {
                 connection->switch_role = 0;
                 connection->step = LMP_IDLE;
-            } else if (opcode == SLOT_OFFSET) {
+            } else if (opcode == LMP_SLOT_OFFSET) {
                 connection->step = WAIT_SWITCH_ACCEPTED;
             }
             break;
