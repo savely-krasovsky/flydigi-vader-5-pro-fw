@@ -11,7 +11,7 @@
 #include <string.h>
 
 /* The early clock setup publishes the rates in Hz. */
-volatile ClockRates rates;
+uint32_t system_rate, peripheral_rate, timer_rate;
 static const char system_clock[] = "sys";
 static const char lsb_clock_name[] = "lsb";
 static const char sd_clock_name[] = "sd";
@@ -24,15 +24,15 @@ unsigned clock_rate(const char *name)
 {
     enum { NO_CLOCK = -22 };
     if (!strcmp(name, system_clock))
-        return rates.system;
+        return system_rate;
     if (!strcmp(name, lsb_clock_name))
-        return rates.peripheral;
+        return peripheral_rate;
     if (!strcmp(name, shared_literals.uart) || !strcmp(name, timer_clock_name))
-        return rates.timer;
+        return timer_rate;
     if (!strcmp(name, sd_clock_name) || !strcmp(name, spi_clock_name) ||
         !strcmp(name, adc_clock_name) || !strcmp(name, mcpwm_clock_name) ||
         !strcmp(name, shared_literals.plnk))
-        return rates.peripheral;
+        return peripheral_rate;
     return NO_CLOCK;
 }
 
@@ -94,7 +94,7 @@ void clock_start(void)
     flash_clock_limit();
     read_trim();
     CLOCK_CONTROL0 &= ~(3u << 4);
-    rates.timer = CRYSTAL;
+    timer_rate = CRYSTAL;
     plan_frequency(BOOT_FREQUENCY);
 
     critical_enter();

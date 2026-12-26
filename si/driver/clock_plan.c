@@ -1,6 +1,4 @@
 #include "driver/clock_plan.h"
-#include "driver/clock.h"
-#include "driver/p33.h"
 
 ClockLimits clock_limits[CLOCK_PROFILES] = {
     {96000000, 96000000, 32000000, 100000000, 32000000},
@@ -68,40 +66,4 @@ void clock_find_pll(unsigned hz)
                 }
             }
     pll_rate = UINT32_MAX;
-}
-
-/* Each register holds the divisor minus one. */
-static uint8_t clock_divider(unsigned source, unsigned limit, unsigned maximum)
-{
-    uint8_t divider;
-    for (divider = 0; divider <= maximum; ++divider)
-        if (source / (divider + 1) <= limit)
-            break;
-    return divider;
-}
-
-static uint8_t system_min_divider(unsigned hz)
-{
-    return clock_divider(hz, clock_limits[clock_profile].system, UINT8_MAX);
-}
-
-void clock_plan(unsigned source, unsigned hz)
-{
-    if (!hz) {
-        p33_reset();
-        return;
-    }
-    const ClockLimits *limits = &clock_limits[clock_profile];
-    source_divider = clock_divider(source, limits->source, 7);
-    source_rate = source / (source_divider + 1);
-    flash_divider = clock_divider(source_rate, limits->flash, UINT8_MAX);
-    uint8_t divide = source_rate / hz;
-    if (divide)
-        divide--;
-    uint8_t minimum = system_min_divider(source_rate);
-    system_divider = divide > minimum ? divide : minimum;
-    unsigned system = source_rate / (system_divider + 1);
-    rates.system = system;
-    peripheral_divider = clock_divider(system, limits->peripheral, 7);
-    rates.peripheral = system / (peripheral_divider + 1);
 }
