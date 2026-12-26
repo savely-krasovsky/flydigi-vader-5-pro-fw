@@ -4,7 +4,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef enum { RECORD_MODEL = 21, RECORD_NEXT_MODE = 121 } RecordKey;
+typedef enum {
+    RECORD_MODEL = 21,
+    RECORD_NEXT_MODE = 121,
+    RECORD_SWITCH_FACTORY = 122,
+    RECORD_SWITCH_COLORS = 125
+} RecordKey;
 enum { MODE_SIGNATURE = 0x53, MODEL_DEFAULT = 128, MODEL_LAST = 145 };
 
 typedef enum { PENDING_PAIR = 1, PENDING_CONNECT = 3 } PendingMode;
