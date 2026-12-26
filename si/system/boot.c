@@ -19,3 +19,8 @@ int board_boot_check(void)
 {
     return 0;
 }
+
+uint16_t battery_trim(void)
+{
+    return boot_info.trim & 15;
+}

@@ -45,6 +45,8 @@ SECTIONS
         *(.text.mass_wake .text.mass_shutdown)
         */base/*.o(.text .text.*)
         */driver/*.o(.text .text.*)
+        /* Keep the LTO board drivers with the other device initializers. */
+        *.lto.o(.text.board_* .text.buttons_* .text.charger_* .text.pll_*)
         *.lto.o(.spi_code)
         *(.text.spi_open)
         */feedback/*.o(.text .text.*)
