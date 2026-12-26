@@ -163,6 +163,38 @@ The three early BD29 and BR25 blobs with a 140-byte LMP connection come
 closest to SI's 144-byte stride. Their link pointer is at 112 and their
 radio frame pointer at 156. Neither matches the offsets above.
 
+## Other BR23 projects
+
+Five more public controller archives have different Git blob IDs from all
+104 in the AC63 history scan. Inspect a single tree without checking out,
+building or running the other project's firmware.
+
+```sh
+git clone --no-checkout https://github.com/PING020903/AC695N-jieli--demo-GamePad.git work/si/gamepad
+python3 si/research/sdk/abi.py work/si/gamepad --tree 1c0acc969cd89b8285404361c92a0d5c74f7aeab
+python3 si/research/sdk/abi.py work/si/gamepad --tree 1c0acc969cd89b8285404361c92a0d5c74f7aeab --le
+```
+
+The links pin the trees. Sizes, member offsets and strides are in bytes.
+The SI row comes from the disassembly and the corresponding C assertions.
+
+| Tree | Controller blob | TX/RX headers | LMP stride | Radio stride | LE entry/handle/ACL offsets |
+| --- | --- | ---: | ---: | ---: | ---: |
+| SI 3.6.0.5 | | 24/32 | 144 | 596 | 44/112/124 |
+| [GamePad](https://github.com/PING020903/AC695N-jieli--demo-GamePad/tree/1c0acc969cd89b8285404361c92a0d5c74f7aeab) | 6506b3faa8 | 28/28 | 228 | 608 | 52/248/260 |
+| [AC6951](https://github.com/qqq5127/AC6951/tree/95f0c16ae5d7c8af9f9f5e5c3320510eb152b6e7) | 0b1a27d633 | 28/28 | 216 | 596 | 44/240/252 |
+| [RLCD](https://github.com/ggvchen/RLCD_AC695N/tree/ce36e277162c8daa892440b390547fd48806b86d) | 1c0eb308ea | 28/28 | 216 | 612 | 52/248/260 |
+| [Soundbox](https://github.com/USMI-Tech/ac695n_soundbox_sdk-sdk_3.1.0/tree/8309c23c065247bf5d6a39710e6dd7f5abf89781) | c0aab9aa35 | 28/28 | 220 | 612 | 52/248/260 |
+| [AC6951B8](https://github.com/voidobserve/project-2025-08-11-AC6951B8-LQFP48/tree/3b9f18cd872a0f1c03edc83a1189c2c30a492ee9) | aad0e08afe | 28/28 | 216 | 612 | 52/248/260 |
+
+AC6951 matches the radio stride, TX queue offset (408) and limit offset
+(490). The link handle and outstanding ACL fields still differ by 128 bytes
+each. The gamepad demo has the same task configuration as SI for
+`app_core`, `sys_event`, `systimer` and `usb_msd`. Its Bluetooth controller
+uses priority 4 and a 256-byte queue. SI uses priority 5 and 512 bytes.
+A shared task name or a single matching structure size cannot establish
+binary compatibility.
+
 ## Bluetooth host source comparison
 
 ```sh
