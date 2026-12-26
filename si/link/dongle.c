@@ -1,5 +1,6 @@
 #include "link/dongle.h"
 #include "bluetooth/channels.h"
+#include "bluetooth/host.h"
 #include "bluetooth/controller_task.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/radio_config.h"
@@ -20,7 +21,6 @@
 
 /* Remaining task entries in the partial link. */
 void usb_device_dispatch(SystemEvent *event, void *context);
-void host_task(void);
 void bluetooth_task(void);
 
 static const ProductInfo product_info = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A", 2};
@@ -61,7 +61,7 @@ static void defaults(void)
     controller.peer_state = 0;
     controller.wake_delay = 0;
     controller.reconnect = 0;
-    controller.report_enabled = 1;
+    controller.report_interval = 1;
     controller.buttons = 0;
     controller.usb_suspended = 0;
     controller.alternate_peer = 0;
