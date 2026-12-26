@@ -47,3 +47,21 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(si.load(DATA + 80, 48), contents[80:])
         self.assertNotEqual(si.read(0xB55C + 32, "I"), (0,))
         self.assertEqual(si.call("buffer_largest", 0xB55C), 12216)
+
+
+class FormatTests(unittest.TestCase):
+    def test_fields(self):
+        si = Machine(elf=ELF)
+        args, block, out = DATA + 64, DATA + 128, DATA + 161
+        si.store(block, bytes(range(16)))
+        for fmt, words, expected, size in (
+                ("1H3", (0x101, 0x1234, 0xCDEF12), bytes.fromhex("01341212efcd"), 6),
+                ("AlB", (block, 3, block+8), bytes.fromhex("0001020304050308090a"), 10),
+                ("C002c03", (block, block+8), bytes.fromhex("000108090a"), 5),
+                ("1b03", (1, 2, 3, 4), bytes((1, 2, 3, 4)), 3)):
+            si.store(DATA, fmt.encode() + b"\0")
+            si.write(args, "I"*len(words), *words)
+            si.store(out-1, b"[" + bytes(len(expected)) + b"]")
+            self.assertEqual(si.call("packet_size", DATA, args), size)
+            self.assertEqual(si.call("packet_encode", out, DATA, args), len(expected))
+            self.assertEqual(si.load(out-1, len(expected)+2), b"[" + expected + b"]")
