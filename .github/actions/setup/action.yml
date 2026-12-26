@@ -1,0 +1,19 @@
+name: Set up the tools
+description: >
+  The toolchains and the Python environment that every job of CI builds and
+  tests with. The checkout comes first, since this action is part of it.
+
+runs:
+  using: composite
+  steps:
+    # The setup scripts download pinned versions and keep what is there.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: work/toolchain
+        key: toolchain-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/setup.sh', 'main/tools/setup.sh') }}
+    - run: tools/setup.sh
+      shell: bash
+    - run: make venv
+      shell: bash
+    - run: make doctor
+      shell: bash

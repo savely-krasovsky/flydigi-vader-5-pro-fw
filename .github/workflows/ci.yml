@@ -10,34 +10,57 @@ on:
 permissions:
   contents: read
 
+env:
+  CLANG_TIDY: clang-tidy-18
+
+# The jobs share nothing but the checkout: each one builds what it tests, which
+# takes seconds, so that they run side by side and a failure names its part.
+# The release builds these images too, so the distribution is pinned.
 jobs:
-  build:
-    # The release builds these images too, so the distribution is pinned.
+  images:
+    name: Images
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      CLANG_TIDY: clang-tidy-18
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The setup scripts download pinned versions and keep what is there.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: work/toolchain
-          key: toolchain-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/setup.sh', 'main/tools/setup.sh') }}
-      - run: tools/setup.sh
-      - run: make venv
-      - run: make doctor
-
+      - uses: ./.github/actions/setup
       - name: Build the images
         run: make -j4 dist
-      - name: Test the images
-        run: make -j4 verify check-all
-      # The image that times its passes is built only for a measurement on a
-      # controller. This keeps it building, and its tests passing.
-      - name: Test the main MCU's image that times its passes
-        run: make -j4 check-main PASS_TIMING=1 OUT=out/timing
+      - name: Check the Telink images
+        run: make -j4 verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firmware
+          path: out/dist
+          if-no-files-found: error
 
+  test:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: make -j4 check-all
+
+  # The image that times its passes is built only for a measurement on a
+  # controller. This keeps it building, and its tests passing.
+  timing:
+    name: Tests of the image that times its passes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: make -j4 check-main PASS_TIMING=1 OUT=out/timing
+
+  diff:
+    name: Comparison with the factory image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
       # The checkout has no tags. The factory image to compare with is built
       # from this one, and it stays the same for as long as the tag does.
       - name: Fetch the tag of the factory image
@@ -50,16 +73,16 @@ jobs:
         with:
           path: work/main-reconstruction-v1.elf
           key: reference-${{ runner.os }}-${{ steps.reference.outputs.tag }}
-      - name: Compare the main MCU's image with the factory one
-        run: make -j4 diff-main
+      - run: make -j4 diff-main
 
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
       # make venv installed the clang-format that the sources are formatted with.
       - run: make format-check
       - run: make lint-both
       - run: make lint-main
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: firmware
-          path: out/dist
-          if-no-files-found: error
