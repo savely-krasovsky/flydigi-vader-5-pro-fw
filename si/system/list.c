@@ -1,4 +1,5 @@
 #include "system/list.h"
+#include "system/context.h"
 #include "system/interrupt.h"
 
 void list_init(TaskList *list)
@@ -10,8 +11,22 @@ void list_init(TaskList *list)
     list->count = 0;
 }
 
+KERNEL_RAM(tick) unsigned list_remove(TaskNode *node)
+{
+    critical_enter();
+    TaskList *list = node->list;
+    node->link.next->previous = node->link.previous;
+    node->link.previous->next = node->link.next;
+    if (list->cursor == &node->link)
+        list->cursor = node->link.previous;
+    node->list = NULL;
+    list->count--;
+    interrupt_unlock();
+    return list->count;
+}
+
 /* Put the new task last in the current round, before the cursor. */
-void list_append(TaskList *list, TaskNode *node)
+KERNEL_RAM(tick) void list_append(TaskList *list, TaskNode *node)
 {
     ListLink *cursor = list->cursor;
     node->link.next = cursor;
@@ -40,18 +55,4 @@ void list_insert(TaskList *list, TaskNode *node)
     previous->next = &node->link;
     node->list = list;
     list->count++;
-}
-
-unsigned list_remove(TaskNode *node)
-{
-    critical_enter();
-    TaskList *list = node->list;
-    node->link.next->previous = node->link.previous;
-    node->link.previous->next = node->link.next;
-    if (list->cursor == &node->link)
-        list->cursor = node->link.previous;
-    node->list = NULL;
-    list->count--;
-    interrupt_unlock();
-    return list->count;
 }

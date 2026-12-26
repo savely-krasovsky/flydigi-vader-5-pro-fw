@@ -25,6 +25,14 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(list(members(si, LIST)), [4, 0, 1, 2, 3, 5])
         self.assertEqual(si.read(LOCK_DEPTH, "I"), (0,))
 
+    def test_scheduler_ram(self):
+        for name in ("list_remove", "list_append", "update_deadline", "scheduler_tick",
+                     "scheduler_wake", "queue_send_irq", "timeout_start", "timeout_expired"):
+            with self.subTest(name=name):
+                address = self.si.symbols[name]
+                self.assertGreaterEqual(address, self.si.symbols["__ram_code_start"])
+                self.assertLess(address, self.si.symbols["__ram_code_end"])
+
     def test_static_queue(self):
         si = self.si
         self.assertEqual(si.call("queue_init", 3, 8, STORAGE, QUEUE, 0), QUEUE)

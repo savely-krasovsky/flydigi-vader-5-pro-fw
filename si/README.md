@@ -687,6 +687,12 @@ The interrupt gates use their own RAM entries. Their compiler fences keep
 ordinary memory accesses in the masked interval and emit no instructions.
 PMU timer reads and writes use the same [bus protocol](driver/p33_bus.h).
 
+The BR23 RTOS also uses internal RAM for the IRQ queue send path,
+the tick and list operations, and timeout accounting. Each group stays
+in a single input section so the assembler can use local branches.
+Both links check the RAM location of every member in
+[the kernel tests](tests/test_kernel.py).
+
 LTO function sizes first appear in the probe. When two entries contend for
 an address, [placement](tools/place.py) reserves the ones that fit their
 original spans before trying longer neighbours. This preserves the SPI

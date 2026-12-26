@@ -1,5 +1,6 @@
 #include "system/queue.h"
 #include "system/heap.h"
+#include "system/context.h"
 #include "system/interrupt.h"
 #include "system/scheduler.h"
 #include <string.h>
@@ -74,7 +75,7 @@ static void dequeue(Queue *queue, void *item)
     memcpy(item, queue->last_read, queue->item_size);
 }
 
-void queue_send_irq(Queue *queue, const void *item, unsigned *preempt)
+KERNEL_RAM(queue_irq) void queue_send_irq(Queue *queue, const void *item, unsigned *preempt)
 {
     critical_enter();
     if (queue->count < queue->capacity) {
@@ -144,8 +145,7 @@ static bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
     Timeout timer;
     bool timing = false;
 
-    if (scheduler_running && suspend_depth && ticks)
-        return false;
+    kernel_assert(!(scheduler_running && suspend_depth && ticks));
 
     for (;;) {
         critical_enter();

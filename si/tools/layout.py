@@ -22,6 +22,14 @@ STRING_POOLS = {
     ".rodata.no_fields": "*/bluetooth/commands.o(.rodata.str1.1) */sdk/printf.o(.rodata.str1.1)",
     ".rodata.classic_names": "*/bluetooth/classic_sleep.o(.rodata.str1.1) */storage/file.o(.rodata.str1.1)",
 }
+# Anchor a complete RAM section at the first function of each group.
+RAM_GROUPS = {
+    ".text.p33_transfer": "p33",
+    ".text.nor_wait": "nor",
+    ".text.list_remove": "os.tick",
+    ".text.scheduler_wake": "os.queue_irq",
+    ".text.timeout_start": "os.timeout",
+}
 RUNTIME = {
     ".runtime.text.libc": "*libc.a:*(.text)",
     ".runtime.text.compiler_rt": "*libcompiler-rt.a:*(.text)",
@@ -192,10 +200,8 @@ def plan(objects, output, sdk=False):
     for item in ranges(sdk):
         address = item.start
         selector = STRING_POOLS.get(item.section, item.selector)
-        if item.section == ".text.p33_transfer":
-            selector = "*(.ram_code.p33)"
-        elif item.section == ".text.nor_wait":
-            selector = "*(.ram_code.nor)"
+        if item.section in RAM_GROUPS:
+            selector = f"*(.ram_code.{RAM_GROUPS[item.section]})"
         elif item.section == ".text.cpu_assert_debug":
             selector = "*.lto.o(.text.cpu_assert_debug)"
         elif (not selector and item.section not in inputs

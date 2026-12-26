@@ -42,7 +42,7 @@ void scheduler_add(Task *task);
 void scheduler_remove(Task *task);
 void scheduler_suspend(void);
 bool scheduler_resume(void);
-bool scheduler_tick(void);
+unsigned scheduler_tick(void);
 bool scheduler_select(void);
 void scheduler_yield(void);
 void scheduler_switched(void);
