@@ -23,13 +23,6 @@ enum {
 static const char sniff_fields[] = "112222";
 LmpConnection *primary_sniff, *secondary_sniff;
 
-bool sniff_primary(LmpConnection *connection)
-{
-    bool assigned = primary_sniff != NULL;
-    bool owner = primary_sniff == connection;
-    return assigned && owner;
-}
-
 bool sniff_allowed(LmpConnection *connection)
 {
     return connection->policy & ALLOW_SNIFF;
@@ -46,7 +39,7 @@ SniffConnection *sniff_open(LmpConnection *connection)
         }
         memset(connection->sniff, 0, sizeof *connection->sniff);
         connection->sniff->timer = slot_timer_allocate();
-        connection->link->mode_flags &= ~4u;
+        connection->link->mode_flags &= ~MODE_UNSNIFF_SENT;
         if (primary_sniff)
             secondary_sniff = connection;
         else
@@ -126,30 +119,6 @@ void sniff_request(LmpConnection *connection, unsigned interval, unsigned attemp
     sniff->state |= LOCAL_REQUEST;
     lmp_request(connection, sniff_fields, SNIFF_REQUEST << 1, sniff->timing, sniff->offset,
                 sniff->interval, sniff->attempts, sniff->timeout);
-}
-
-void sniff_request_exit(LmpConnection *connection)
-{
-    if (connection->link->link_flags & LINK_TWS || !connection->mode)
-        return;
-    SniffConnection *sniff = connection->sniff;
-    if (!sniff || sniff->state & TRANSITION)
-        return;
-    sniff->state |= EXIT_PENDING;
-    if (!(sniff->state & SNIFF_ACTIVE))
-        lmp_request(connection, opcode_only, UNSNIFF_REQUEST << 1);
-}
-
-void sniff_exit(LmpConnection *connection)
-{
-    if (connection->mode) {
-        if (connection->sniff) {
-            sniff_request_exit(connection);
-            return;
-        }
-        connection->mode = 0;
-    }
-    mode_change(0, connection->handle, 0);
 }
 
 void sniff_close(LmpConnection *connection, bool resume)
