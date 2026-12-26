@@ -33,6 +33,7 @@
 #include "system/semaphore.h"
 #include "usb/device.h"
 #include "usb/endpoint.h"
+#include "usb/mass.h"
 
 /* The argument shared with the original tasks and interrupt handlers.
  * Gaps reserve their existing addresses. Recovered code never indexes a gap.
@@ -103,7 +104,9 @@ typedef struct {
     uint16_t spi_address;
     uint8_t before_link[2];
     uint8_t link_state;
-    uint8_t before_usb[11];
+    uint8_t before_mass[3];
+    MassStorage *mass;
+    uint8_t mass_running, before_usb[3];
     volatile uint32_t usb_idle;
     uint8_t before_spi[12];
     uint32_t feedback_buttons;
@@ -203,7 +206,9 @@ typedef struct {
     SwitchState switch_input;
     uint8_t switch_vibration[2], before_switch_rumble[4];
     RumblePacket switch_rumble;
-    uint8_t before_flash_device[86];
+    uint8_t before_completions[26];
+    UsbCompletion usb_tx_done[USB_ENDPOINTS + 1], usb_rx[USB_ENDPOINTS + 1];
+    UsbPart usb_parts[USB_INTERFACES];
     Device flash_device;
     UsbDevice hid_control;
     MainSample sample;
@@ -233,7 +238,8 @@ typedef struct {
     LedColor leds[LED_COUNT];
     AnimationMode animation_mode;
     AnimationPhase phase;
-    uint8_t before_led_ready[156];
+    uint8_t before_mass_lock[76];
+    Mutex mass_lock;
     Semaphore led_ready;
     Mutex flash_lock;
     Mutex app_lock;
@@ -321,6 +327,11 @@ _Static_assert(offsetof(Controller, on_input_wake) == 404 &&
                    offsetof(Controller, full_timer) == 768,
                "charger polling");
 _Static_assert(offsetof(Controller, timer_id) == 172, "timer sequence");
+_Static_assert(offsetof(Controller, mass) == 228 && offsetof(Controller, mass_running) == 232 &&
+                   offsetof(Controller, usb_tx_done) == 840 &&
+                   offsetof(Controller, usb_rx) == 860 && offsetof(Controller, usb_parts) == 880 &&
+                   offsetof(Controller, mass_lock) == 2044,
+               "USB class and endpoint dispatch");
 _Static_assert(offsetof(Controller, usb_idle) == 236 && offsetof(Controller, hid_control) == 920,
                "USB idle vote");
 _Static_assert(offsetof(Controller, endpoints) == 384 && offsetof(Controller, usb) == 412,

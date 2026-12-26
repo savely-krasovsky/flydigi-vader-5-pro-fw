@@ -27,7 +27,7 @@ static const uint8_t address_reply[USB_PACKET_SIZE] = {
 static const uint8_t confirm_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_CONFIRM};
 static const uint8_t baud_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_BAUD};
 
-unsigned hid_receive(UsbDevice *device, unsigned endpoint)
+void hid_receive(UsbDevice *device, unsigned endpoint)
 {
     (void)device;
     unsigned count = usb_read_packet(endpoint, NULL, USB_PACKET_SIZE, false);
@@ -40,7 +40,6 @@ unsigned hid_receive(UsbDevice *device, unsigned endpoint)
     memcpy(controller.hid_mailbox[bank], hid_rx, count);
     controller.hid_ready_mask = ready | (bank ? SECOND_READY : FIRST_READY);
     controller.hid_bank = !bank;
-    return controller.hid_bank;
 }
 
 static void send_reply(void)
