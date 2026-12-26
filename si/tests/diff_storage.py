@@ -68,6 +68,16 @@ def compare_addresses(elf, app):
                 machine.store(BTIF, data)
             pair.call("address_start", 0x1E29C86, result=True)
 
+    for key in (0, 102, 103, 110, 65535):
+        pair.call("address_accept", 0x1E29D14, key, result=True)
+    for data in (valid + entry(110, b"abcde"), valid + valid[:9] + b"x", ERASED[:20]):
+        for machine in pair.both:
+            machine.store(BTIF, data)
+            machine.store(BUFFER, b"abcdefg")
+        for key in (102, 110):
+            pair.call("address_write", 0x1E29D7C, key, BUFFER, 65535, result=True, budget=50000)
+            pair.call("address_read", 0x1E29D2C, key, BUFFER, 6, result=True)
+
     for key in (102, 110, 103):
         for size in (0, 1, 5, 6, 7, 16):
             for machine in pair.both:

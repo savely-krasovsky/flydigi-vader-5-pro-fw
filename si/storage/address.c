@@ -1,6 +1,7 @@
 #include "storage/address.h"
 #include "driver/crc.h"
 #include "driver/flash.h"
+#include "reconstruction/catalog.h"
 #include "storage/file.h"
 #include "storage/header.h"
 #include "system/boot.h"
@@ -36,18 +37,23 @@ typedef struct {
 
 _Static_assert(sizeof(AddressRecord) == 8 && offsetof(AddressRecord, data) == 4, "address lookup");
 
-int address_accept(RecordKey key)
+StorageFile *record_file_open(const char *path)
 {
-    for (const AddressSlot *slot = address_slots; slot->key; slot++)
-        if (slot->key == key)
-            return 1;
-    return 0;
+    StorageFile *file = file_open(path, "r");
+    return file;
+}
+
+void record_file_close(StorageFile *file)
+{
+    if (file)
+        file_close(file);
 }
 
 static int address_find(AddressRecord *record)
 {
+    const AddressSlot *slot = catalog.address_slots;
     unsigned offset = 0;
-    for (const AddressSlot *slot = address_slots; slot->key; slot++) {
+    for (; slot->key; slot++) {
         if (slot->key == record->key) {
             record->length = slot->length;
             record->offset = offset;
@@ -65,14 +71,16 @@ static int address_lookup(AddressRecord *record)
     const uint8_t *entry = addresses.base + record->offset;
     RecordHeader header;
     memcpy(&header, entry, sizeof header);
-    uint32_t erased = UINT32_MAX;
+    uint32_t erased;
+    memset(&erased, 0xff, sizeof erased);
     if (!memcmp(&header, &erased, sizeof erased))
         return ERASED;
 
     /* The slot position identifies the address. Only the stored length
      * and the low byte of the body CRC participate in validation. */
     const uint8_t *data = entry + sizeof header;
-    if (header.length != record->length || (uint8_t)crc16(data, header.length) != header.crc)
+    uint16_t length = header.length;
+    if (record->length != length || (uint8_t)crc16(data, length) != header.crc)
         return BAD_RECORD;
     record->data = data;
     return 0;
@@ -80,30 +88,41 @@ static int address_lookup(AddressRecord *record)
 
 int address_start(void)
 {
+    AddressRecord record;
     mutex_create(&addresses.lock);
-    FileAttributes info = {.flags = 0};
-    if (!record_file_attributes(address_path, &info))
+    StorageFile *file = record_file_open(catalog.address_path);
+    if (!file)
         return NO_FILE;
+    FileAttributes info = {.flags = 0};
+    file_attributes(file, &info);
     addresses.base = info.start;
+    record_file_close(file);
 
-    for (const AddressSlot *slot = address_slots; slot->key; slot++) {
-        AddressRecord record;
+    for (const AddressSlot *slot = catalog.address_slots; slot->key; slot++) {
         record.key = slot->key;
         int status = address_lookup(&record);
         if (status == ERASED || !status)
             continue;
         uint32_t offset = file_flash_offset(addresses.base);
-        bool small_pages = boot_info.vm.alignment == 1;
-        flash_control(small_pages ? ERASE_PAGE : ERASE_SECTOR, offset);
-        if (small_pages)
-            flash_control(ERASE_PAGE, offset + 256);
+        unsigned command = boot_info.vm.alignment == 1 ? ERASE_PAGE : ERASE_SECTOR;
+        flash_control(command, offset);
+        if (command == ERASE_PAGE)
+            flash_control(command, offset + FLASH_PAGE_BYTES);
     }
+    return 0;
+}
+
+int address_accept(RecordKey key)
+{
+    for (const AddressSlot *slot = catalog.address_slots; slot->key; slot++)
+        if (slot->key == key)
+            return 1;
     return 0;
 }
 
 int address_read(RecordKey key, void *data, uint16_t size)
 {
-    AddressRecord record;
+    AddressRecord record = {.length = 0};
     record.key = key;
     mutex_lock(&addresses.lock, UINT32_MAX);
     int result = address_lookup(&record);
@@ -118,20 +137,24 @@ int address_read(RecordKey key, void *data, uint16_t size)
     return result;
 }
 
-static int write_slot(AddressRecord *record, const void *data, unsigned size)
+static int write_slot(AddressRecord *record, const void *data, uint16_t size)
 {
+    RecordHeader header = {.crc = 0};
     address_find(record);
-    unsigned length = sizeof(RecordHeader) + record->length;
+    uint16_t capacity = record->length;
+    unsigned length = sizeof header + capacity;
     uint8_t *entry = malloc(length);
     if (!entry)
         return NO_MEMORY;
     int result = NO_FILE;
-    StorageFile *file = record_file_open(address_path);
+    StorageFile *file = record_file_open(catalog.address_path);
     if (file) {
-        if (size > record->length)
-            size = record->length;
+        if (size > capacity)
+            size = capacity;
         memset(entry, 0, length);
-        RecordHeader header = {.key = record->key, .length = record->length};
+        header.key = record->key;
+        header.length = capacity;
+        memcpy(entry, &header, sizeof header);
         uint8_t *body = entry + sizeof header;
         memcpy(body, data, size);
         header.crc = crc16(body, header.length);
@@ -148,11 +171,13 @@ static int write_slot(AddressRecord *record, const void *data, unsigned size)
 int address_write(RecordKey key, const void *data, uint16_t size)
 {
     AddressRecord record;
-    record.key = key;
     mutex_lock(&addresses.lock, UINT32_MAX);
-    int result = NOT_EMPTY;
-    if (address_lookup(&record) == ERASED)
-        result = write_slot(&record, data, size);
+    record.key = key;
+    if (address_lookup(&record) != ERASED) {
+        mutex_unlock(&addresses.lock);
+        return NOT_EMPTY;
+    }
+    int result = write_slot(&record, data, size);
     mutex_unlock(&addresses.lock);
     return result;
 }

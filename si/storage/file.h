@@ -1,7 +1,6 @@
 #ifndef SI_FILE_H
 #define SI_FILE_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -26,6 +25,5 @@ uint32_t file_flash_offset(const void *address);
 
 StorageFile *record_file_open(const char *path);
 void record_file_close(StorageFile *file);
-bool record_file_attributes(const char *path, FileAttributes *info);
 
 #endif
