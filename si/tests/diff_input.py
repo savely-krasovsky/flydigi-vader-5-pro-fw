@@ -5,7 +5,7 @@ import struct
 from collections import Counter
 
 from board import Board, CONTROLLER, INPUT, packet
-from machine import Machine, require
+from machine import Machine, RETURN, require
 
 GETTERS = {
     "battery": 0x1E0472C, "lx": 0x1E04740, "ly": 0x1E04754,
@@ -16,6 +16,34 @@ GETTERS = {
 }
 PUSH = 0x1E0499E
 PACK = 0x1E057F0
+
+
+def replace_motion_frame(device, split):
+    """Replace Main's six IMU words after a prefix of the SI readings."""
+    names = ("accel_x", "accel_y", "accel_z", "gyro_x", "gyro_y", "gyro_z")
+    getters = tuple(device.symbols.get("sample_" + name, GETTERS[name]) for name in names)
+    address = CONTROLLER + 944 + 10
+    device.write(address, "6h", 4, -5, 6, 1, -2, 3)
+    cpu = device.cpu
+    for target in getters:
+        cpu.add_breakpoint(target)
+    cpu.pc = device.symbols.get("motion_push", PUSH)
+    cpu.set_reg("sp", device.call_stack)
+    cpu.set_reg("rets", RETURN)
+    device.terminated = False
+    for index, target in enumerate(getters):
+        device.resume(cpu.pc, 500, getters)
+        require(cpu.pc == target, "IMU access order")
+        if index == split:
+            device.write(address, "6h", 14, -15, 16, 11, -12, 13)
+    device.resume(cpu.pc, 500)
+    for target in getters:
+        cpu.del_breakpoint(target)
+    device.call(device.symbols.get("motion_pack", PACK), INPUT)
+    expected = tuple(i + (0 if i <= split else 10) for i in range(1, 7))
+    require(device.read(INPUT + 23 + 24, "6h") == expected, f"Mixed IMU frame at {split}")
+    require(device.read(CONTROLLER + 140, "5h") == tuple(expected[i] for i in (0, 2, 3, 1, 4)),
+            "Motion cache order")
 
 
 def compare(elf, app):
@@ -45,6 +73,11 @@ def compare(elf, app):
                 require(factory.cpu.peek(addr, size) == rebuilt.cpu.peek(addr, size),
                         f"Motion {'pack' if result else 'push'} at {i}, region {addr:#x}")
         count["sample to Switch"] += 1
+    for split in range(7):
+        for device in (factory, rebuilt):
+            replace_motion_frame(device, split)
+        require(factory.load(INPUT, 64) == rebuilt.load(INPUT, 64), "All three IMU samples")
+        count["IMU frame changes"] += 1
     return count, factory.coverage()
 
 

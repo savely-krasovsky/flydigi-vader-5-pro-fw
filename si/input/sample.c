@@ -36,38 +36,6 @@ unsigned sample_ry(void)
     return axis | (axis << 8);
 }
 
-int sample_gyro_x(void)
-{
-    return controller.sample.gyro[0];
-}
-
-/* The board and Main have opposite Y axes. Narrow after negation so
- * that the most negative sample still represents -32768. */
-int sample_gyro_y(void)
-{
-    return (int16_t)-controller.sample.gyro[1];
-}
-
-int sample_gyro_z(void)
-{
-    return controller.sample.gyro[2];
-}
-
-int sample_accel_x(void)
-{
-    return controller.sample.accel[0];
-}
-
-int sample_accel_y(void)
-{
-    return (int16_t)-controller.sample.accel[1];
-}
-
-int sample_accel_z(void)
-{
-    return controller.sample.accel[2];
-}
-
 unsigned sample_lt(void)
 {
     return controller.sample.lt;
