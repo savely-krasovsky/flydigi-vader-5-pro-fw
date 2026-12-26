@@ -735,9 +735,10 @@ RAM and send the low 24 bits of the flash offset, most significant byte
 first. Dual and quad continuous reads omit the opcode.
 Reading the JEDEC ID exits continuous mode and issues a dummy read to
 restore it. Register-level tests compare CS, clock widths, byte traffic,
-acknowledgements and output for all 16 mode values. The wrapper reports
-the requested size even if a mode is unsupported or a transfer count
-has been truncated to 16 bits.
+acknowledgements and output for all 16 mode values. The SPI0 lane helpers
+use two lines in mode 8 and four in mode 9. The read dispatcher accepts
+only modes 0 through 7. Its caller reports the requested size even if a
+mode is unsupported or a transfer count has been truncated to 16 bits.
 
 Page programming uses either byte writes or hardware DMA. The SPI0 model
 applies writes and erasures at chip deselection and demands a write-enable

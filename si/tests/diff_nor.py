@@ -63,7 +63,7 @@ def compare_cache(elf, app):
 
 
 def compare_port(elf, app):
-    from flash_port import ACTIVE, CLOCK, SFC, SpiFlash
+    from flash_port import ACTIVE, CLOCK, READ, SFC, SPI, SpiFlash
     from machine import require
 
     pair = StoragePair(elf, app, (*WINDOWS, *GEOMETRY, (CLOCK, 4), (ACTIVE, 1)), SpiFlash)
@@ -90,6 +90,37 @@ def compare_port(elf, app):
         setup(mode)
         pair.call("nor_read_id", 0xB04, budget=30000)
         check()
+
+        for restart in (0, 1):
+            setup(mode)
+            for machine in pair.both:
+                machine.regs[SFC] &= ~1
+            status = pair.call("nor_read_data", 0x5A8, BUFFER, 0x123456, 7, restart,
+                               result=True, budget=30000)
+            require(status == (7 if mode < 8 else 0xFFFFFFFF), f"Read mode {mode}")
+            check()
+
+        # The lane helpers also handle modes 8 and 9. Enter with CS asserted
+        # and check each strobe, direction change and final width reset.
+        lanes = (2 if mode % 2 == 0 else 4) if 2 <= mode <= 9 else 1
+        for size in (0, 1, 2, 31):
+            for read in (False, True):
+                setup(mode)
+                for machine in pair.both:
+                    machine.regs[SFC] &= ~1
+                    machine.regs[SPI] = 1 if read else 1 | READ
+                    machine.selected_bytes = []
+                function = ("nor_receive_lanes", 0x4D6) if read else ("nor_send_lanes", 0x554)
+                status = pair.call(*function, BUFFER, size, result=True)
+                require(status == 0, f"Lane status in mode {mode}")
+                check()
+                payload = bytes(range(size)) if read else b"?" * size
+                for machine in pair.both:
+                    require(machine.selected_bytes == [(lanes, read, b) for b in payload],
+                            f"SPI0 payload in mode {mode}")
+                    require(machine.regs[SPI] == (1 | READ if read else 1), "SPI0 width reset")
+                    require(machine.load(BUFFER, size+1) == payload + b"?", "SPI0 buffer end")
+                    machine.selected_bytes = None
     return pair.results()
 
 
