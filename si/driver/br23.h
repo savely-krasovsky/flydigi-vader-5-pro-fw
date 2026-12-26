@@ -86,8 +86,7 @@ typedef struct {
     volatile uint32_t enable, clear;
     volatile const uint32_t pending;
     volatile uint32_t event_trigger;
-    volatile const uint32_t status;
-    uint32_t reserved_registers[3];
+    volatile uint32_t status, sleep_remainder, sleep_slots, sleep_slots_high;
     volatile const uint32_t bit_count;
     volatile uint32_t event_enable;
     volatile const uint32_t event_pending;
@@ -116,6 +115,8 @@ _Static_assert(offsetof(AesRegisters, nonce) == 28 && offsetof(AesRegisters, tag
 #define SYSTEM_DIVIDER   (*(volatile uint32_t *)0x1e0008)
 #define CLOCK_CONTROL0   (*(volatile uint32_t *)0x1e000c)
 #define PLED_CONTROL     (*(volatile uint32_t *)0x1e5200)
+#define BT_PHASE         (*(volatile const uint32_t *)0x1cfc6c)
+#define BT_WAKE_CONTROL  (*(volatile uint32_t *)0x1cfc70)
 #define BT_EXCHANGE_BASE (*(volatile uint32_t *)0x1cfc44)
 #define PMU_CONTROL      (*(volatile uint32_t *)0x1e3e00)
 #define RTC_CONTROL      (*(volatile uint32_t *)0x1e3e04)

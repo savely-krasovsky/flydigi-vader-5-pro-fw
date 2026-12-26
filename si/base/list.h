@@ -10,6 +10,6 @@ struct ListHead {
 
 _Static_assert(sizeof(ListHead) == 8, "list head");
 
-void list_add_tail(ListHead *entry, ListHead *head);
+ListHead *list_add_tail(ListHead *entry, ListHead *head);
 
 #endif
