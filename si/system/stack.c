@@ -1,5 +1,4 @@
 #include "system/stack.h"
-#include "driver/br23.h"
 #include "system/fault.h"
 #include "driver/mmu.h"
 #include "system/scheduler.h"
@@ -149,12 +148,6 @@ void stack_activate(Task *task)
     memset((void *)begin, GUARD_BYTE, sizeof(uint32_t));
 }
 
-static void switch_complete(void)
-{
-    scheduler.running = scheduler.selected;
-    SWI_CLEAR = 1;
-}
-
 Task *stack_switch(void)
 {
     Task *next = scheduler.selected;
@@ -181,6 +174,6 @@ Task *stack_switch(void)
         if (new_size > sizeof(uint32_t))
             memset((void *)to, GUARD_BYTE, sizeof(uint32_t));
     }
-    switch_complete();
+    scheduler_switched();
     return next;
 }

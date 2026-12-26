@@ -1,5 +1,6 @@
 #include "system/scheduler.h"
 #include "system/interrupt.h"
+#include "driver/br23.h"
 
 Scheduler scheduler;
 TaskLists task_lists;
@@ -50,6 +51,13 @@ bool scheduler_select(void)
     scheduler.selected = advance(&task_lists.ready[priority]);
     interrupt_unlock();
     return true;
+}
+
+/* Publish the incoming task before acknowledging the software IRQ. */
+void scheduler_switched(void)
+{
+    scheduler.running = scheduler.selected;
+    SWI_CLEAR = 1;
 }
 
 void scheduler_yield(void)
