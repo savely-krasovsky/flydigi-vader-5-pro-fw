@@ -8,15 +8,11 @@ ListHead *list_add_tail(ListHead *entry, ListHead *head)
 
 void list_join(ListHead *next, ListHead *previous)
 {
-    next->previous = previous;
-    previous->next = next;
+    list_connect(next, previous);
 }
 
 ListHead *list_detach(ListHead *entry)
 {
-    ListHead *previous = entry->previous, *next = entry->next;
-    next->previous = previous;
-    previous->next = next;
-    entry->previous = entry->next = entry;
+    list_unlink(entry);
     return entry;
 }
