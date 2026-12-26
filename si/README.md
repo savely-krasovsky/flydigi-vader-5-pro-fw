@@ -260,7 +260,8 @@ The [link](link/) accepts all seven requests from
 for the fields and reset path. The component tests use
 [pi32v2-emu](https://github.com/pskillen/pi32v2-emu). The second test
 also needs the [Main build tools](../main/README.md) and runs the linked
-ARM client. Both SPI drivers run against a model of GPIO and byte clocks,
+ARM client against both `component.elf` and `layout.elf`. Each link starts
+with fresh emulators. Both SPI drivers run against a model of GPIO and byte clocks,
 including the port and DMA interrupts on SI. It covers both uploads, version,
 selection, pairing, display, exchange and polling. Install the repository's formatting tools with
 `make venv` at the root for `make -C si format-check`.
