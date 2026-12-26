@@ -265,3 +265,18 @@ void le_radio_start(void)
     LE_GUARD = (LE_GUARD & ~255u) | 10;
     LE_GUARD = (LE_GUARD & ~0xff00u) | (10u << 8);
 }
+
+void le_radio_stop(void)
+{
+    /* The hardware has eight instance registers. Only indices 0 and 1
+     * have backing slots on this board. Shutdown skips the first. */
+    for (unsigned i = 1; i < sizeof le_exchange.instances / sizeof le_exchange.instances[0]; ++i) {
+        if (le_exchange.instances[i])
+            le_slot_close(&le_exchange.slots[i]);
+    }
+    if (controller.le_tx && controller.le_rx) {
+        packet_pool_clear(controller.le_tx);
+        packet_pool_clear(controller.le_rx);
+    }
+    LE_CONTROL = 0;
+}

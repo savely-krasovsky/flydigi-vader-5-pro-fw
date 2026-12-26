@@ -1,4 +1,5 @@
 #include "bluetooth/dispatch.h"
+#include "bluetooth/le_worker.h"
 #include "bluetooth/le_link_command.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"

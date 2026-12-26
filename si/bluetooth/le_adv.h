@@ -10,6 +10,7 @@ typedef struct {
 } Advertiser;
 
 extern uint8_t le_request_rejected;
+LeSlot *le_advertising_slot(void);
 void le_filter_request(const struct LeReceive *packet);
 uint8_t le_adv_restart(void);
 void le_adv_handoff(void);

@@ -76,10 +76,9 @@ def compare(elf, app):
     return pair.results()
 
 
-def advertising_pair(elf, app, model=LePort):
+def prepare_advertising(pair):
     from timers import NAME, READY, TIMER_RAM
 
-    pair = slot_pair(elf, app, model)
     pair.windows += (*TIMER_RAM, (READY, 80), (0x11694, 276), (0x4DF8, 180), (0x6EC4, 18),
                      (0xF1D8, 5), (PAYLOAD, 256))
     pair.call("mailbox_init", 0x279C)
@@ -93,6 +92,10 @@ def advertising_pair(elf, app, model=LePort):
                  m.events.append((kind, m.load(data, length))))
     pair.call("task_launch", 0x1E29986, 0x1DF0700, NAME, budget=30000)
     return pair
+
+
+def advertising_pair(elf, app, model=LePort):
+    return prepare_advertising(slot_pair(elf, app, model))
 
 
 def command(pair, code, body, status=0):

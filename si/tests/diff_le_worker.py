@@ -1,0 +1,153 @@
+"""Host-facing LE traffic through the registered link-layer worker."""
+
+from struct import pack
+
+from diff_le import LAYER, RADIOS, SLOTS, PAYLOAD, radio_pair
+from diff_le_adv import PEER, prepare_advertising
+from diff_le_link import connect_request, start_advertising
+from diff_le_packet import FEATURES, INFO, RadioRecords, reply
+from diff_le_rx import descriptor, enable_rx, interrupt, receive_buffer
+from machine import require
+
+GROUP = 0x4D40
+WORKER = LAYER+8
+DEFAULTS = 0x4DFC
+
+
+def start(elf, app):
+    pair = prepare_advertising(radio_pair(elf, app, RadioRecords))
+    pair.windows += ((GROUP, 184), (LAYER, 556), (0xE574, 4))
+    for cpu in pair.both:
+        cpu.write(GROUP, "II", GROUP, GROUP)
+        cpu.write(0x4D5F, "BB", 0x20, 9)
+        cpu.write(0x4D68, "H", 0x1234)
+        cpu.write(INFO, "B", 127)
+        cpu.write(DEFAULTS, "HH", 0, 0)
+    pair.call("le_start", 0x1E1BF1A, budget=50000)
+    require(pair.factory.read(LAYER, "II") == (LAYER+44, LAYER+44), "LE event memory")
+    require(pair.factory.read(WORKER+8, "III") == (GROUP, 0x1E148E7, 0x1E1B290), "LE worker")
+    require(pair.factory.read(DEFAULTS+4, "HH") == (251, 2120), "Initial data length")
+    require(pair.factory.load(INFO+34, 8) == FEATURES, "Local LE features")
+    require(pair.factory.read(INFO+50, "BxH") == (9, 0x1234), "Shared version")
+    require(pair.factory.read(INFO+64, "BxH") == (8, 27), "LE ACL capacity")
+    return pair
+
+
+def run(pair, ready=False):
+    pair.call("workers_run", 0x1E0EE76, GROUP, budget=60000)
+    require(pair.factory.read(WORKER+21, "BB") == (ready, 0), "LE work remaining")
+    require(pair.factory.events == pair.rebuilt.events, "HCI forwarding")
+    return pair.factory.events.copy()
+
+
+def connect(pair):
+    enable_rx(pair)
+    start_advertising(pair, 0)
+    for cpu in pair.both:
+        cpu.write(RADIOS+16, "H", 0)
+        packet = receive_buffer(cpu, 1)
+        descriptor(cpu, 1, 1, 0x45, 34 << 8)
+        connect_request(cpu, packet, 1, PEER, 5)
+    interrupt(pair)
+    link, = pair.factory.read(RADIOS+472, "I")
+    require(not run(pair, True), "Connection completion must wait for the next pass")
+    require(pair.factory.read(link+112, "H") == (0x50,), "First LE handle")
+    events = run(pair)
+    require(len(events) == 1 and events[0][1][:6] == bytes.fromhex("3e1301005000"),
+            f"Connection event {events}")
+    return link
+
+
+def frame(pair, llid, data, bank=0):
+    for cpu in pair.both:
+        cpu.write(RADIOS+16, "H", bank)
+        cpu.write(RADIOS+102+bank, "B", 1)
+        packet = receive_buffer(cpu, bank)
+        descriptor(cpu, bank, 0x101, 0, (len(data) << 8) | llid)
+        cpu.store(packet+25, data)
+    interrupt(pair)
+    return packet
+
+
+def compare(elf, app):
+    pair = start(elf, app)
+    require(not run(pair), "Empty link layer")
+    link = connect(pair)
+    packet = frame(pair, 2, b"abcd")
+    events = run(pair)
+    require(events == [(2, bytes.fromhex("50200400")+b"abcd")], f"ACL from IRQ {events}")
+    pair.call("le_release_acl", 0x1E1A880, packet+21)
+    frame(pair, 3, b"\x08"+bytes(range(8)), 1)
+    require(not run(pair), "Feature request should reply over the air")
+    reply(pair, b"\x09"+FEATURES)
+    require(pair.factory.read(link+52, "B") == (7,), "Active peripheral")
+    frame(pair, 3, b"\x02\x13")
+    events = run(pair)
+    require(events == [(4, bytes.fromhex("050400500013")), (4, bytes.fromhex("fe020000"))],
+            f"Link release {events}")
+    require(pair.factory.read(SLOTS, "I") == (0,), "Radio slot retained")
+    require(pair.factory.read(LAYER+32, "HB") == (0, 254), "Released registry")
+    return pair.results()
+
+
+def compare_tx(elf, app):
+    pair = start(elf, app)
+    link = connect(pair)
+    pair.windows += ((link, 304),)
+    for cpu in pair.both:
+        cpu.write(RADIOS+100, "BB", 1, 1)
+    # Two host writes occupy four radio fragments at the initial 27-byte limit.
+    for size in (62, 9):
+        for cpu in pair.both:
+            cpu.store(PAYLOAD, pack("<HH", 0x2050, size) + bytes(range(size)))
+        pair.call("controller_receive", 0x1E181D8, 2, PAYLOAD, size+4, budget=30000)
+    for expected in ((27, 27), (8, 9)):
+        packets = pair.factory.read(RADIOS+384, "II")
+        sizes = tuple(pair.factory.read(packet+14, "B")[0] for packet in packets)
+        require(sizes == expected, f"LL fragments {sizes}")
+        for cpu in pair.both:
+            cpu.write(RADIOS+100, "BB", 1, 1)
+        interrupt(pair)
+        require(pair.factory.read(link+116, "I") == (2,), "Two TX acknowledgements")
+        events = run(pair)
+        if expected[0] == 27:
+            require(not events, "Partial packet acknowledged as a full packet")
+        else:
+            require(events == [(4, bytes.fromhex("13050150000200"))], "HCI completion count")
+    require(pair.factory.read(link+124, "II") == (link+124, link+124), "ACL transfer leaked")
+    frame(pair, 3, pack("<B4H", 20, 99, 1000, 88, 990))
+    require(not run(pair, True), "Queued length event")
+    require(run(pair) == [(4, bytes.fromhex("3e0b0750006300e8035800de03"))], "Length negotiated")
+    interrupt(pair)
+    for cpu in pair.both:
+        cpu.write(RADIOS+100, "BB", 1, 1)
+    interrupt(pair)
+    require(pair.factory.read(link+120, "I") == (1,), "Control TX acknowledgement")
+    require(not run(pair) and pair.factory.read(link+120, "I") == (0,), "Control ACK accounting")
+    return pair.results()
+
+
+def compare_reset(elf, app):
+    pair = start(elf, app)
+    for size, time in ((27, 328), (251, 2120), (252, 2121), (65535, 65535), (0, 0)):
+        if size == 27:
+            start_advertising(pair, 0)
+        if size == 251:
+            connect(pair)
+        for cpu in pair.both:
+            cpu.write(DEFAULTS, "HH", size, time)
+        pair.call("le_reset", 0x1E1C3AA, budget=60000)
+        require(pair.factory.read(DEFAULTS+4, "HH") ==
+                (min(size or 251, 251), min(time or 2120, 2120)), "Length clamp")
+        require(pair.factory.read(GROUP, "II") == (WORKER, WORKER), "Worker registration")
+        require(pair.factory.read(WORKER, "II") == (GROUP, GROUP), "Duplicate worker")
+        require(pair.factory.read(LAYER+36, "II") == (LAYER+36, LAYER+36), "Reset retained links")
+        require(not run(pair), "Stale event after reset")
+    for index in range(2):
+        slot = pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+        require(slot == SLOTS + 28*index, "Radio allocation order")
+    pair.call("le_radio_stop", 0x1E1A834, budget=30000)
+    require(pair.factory.read(SLOTS, "I") == (RADIOS,), "Radio stop altered the primary slot")
+    require(pair.factory.read(SLOTS+28, "I") == (0,), "Radio stop retained the secondary slot")
+    pair.call("le_slot_close", 0x1E19FE8, SLOTS, budget=30000)
+    return pair.results()
