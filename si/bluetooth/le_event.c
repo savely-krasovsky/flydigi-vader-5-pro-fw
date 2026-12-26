@@ -1,91 +1,20 @@
 #include "bluetooth/le_event.h"
 #include "bluetooth/capabilities.h"
-#include "bluetooth/format.h"
+#include "bluetooth/le_meta.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/transport.h"
 #include "system/fault.h"
 
-enum {
-    ENCRYPTION_CHANGE = 8,
-    KEY_REFRESH_COMPLETE = 48,
-    LE_META = 62,
-    CONNECTION_UPDATE = 3,
-    READ_REMOTE_FEATURES = 4
-};
+enum { ENCRYPTION_CHANGE = 8, KEY_REFRESH_COMPLETE = 48, READ_REMOTE_FEATURES = 4 };
 
-enum { UNSUPPORTED_REMOTE_FEATURE = 0x1a, RESPONSE_TIMEOUT = 0x22 };
+enum { RESPONSE_TIMEOUT = 0x22 };
 
-static const char update_fields[] = "1H222";
 static const char remote_feature_fields[] = "1Hc08";
 static const char refresh_fields[] = "1H";
 
-int le_meta_event(int subevent, const char *format, ...)
-{
-    if (!(hci_info.event_mask[7] & (1 << 5)))
-        return 0;
-    int bit = subevent - 1;
-    if (!(le_info.event_mask[bit / 8] & (1 << (bit & 7))))
-        return 0;
-
-    va_list args;
-    va_start(args, format);
-    unsigned length = packet_size(format, args);
-    va_end(args);
-    uint8_t *event = packet_alloc(le_layer.events, length + 3);
-    if (!event) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    event[0] = LE_META;
-    event[1] = length + 1;
-    event[2] = subevent;
-    va_start(args, format);
-    packet_encode(event + 3, format, args);
-    va_end(args);
-    packet_push(event);
-    worker_wake(&le_layer.worker);
-    return 1;
-}
-
 static unsigned procedure_status(const struct LeReceive *packet, LeResult result)
 {
-    switch (result) {
-        case LE_SUCCESS:
-            return 0;
-        case LE_REJECT:
-            if (packet)
-                return packet->payload[1];
-            break;
-        case LE_REJECT_EXTENDED:
-            if (packet)
-                return packet->payload[2];
-            break;
-        case LE_UNKNOWN_RESPONSE:
-            return UNSUPPORTED_REMOTE_FEATURE;
-        case LE_RESPONSE_TIMEOUT:
-            return RESPONSE_TIMEOUT;
-    }
-    cpu_assert_debug();
-    for (;;) {
-    }
-}
-
-void le_update_complete(LeLink *link, const struct LeReceive *packet, LeResult result)
-{
-    if (result > LE_UNKNOWN_RESPONSE) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    const LeParameters *parameters = &link->parameters;
-    le_meta_event(CONNECTION_UPDATE, update_fields, procedure_status(packet, result), link->handle,
-                  parameters->interval, parameters->latency, parameters->timeout);
-}
-
-void le_update_success(LeLink *link)
-{
-    le_update_complete(link, NULL, LE_SUCCESS);
+    return result == LE_RESPONSE_TIMEOUT ? RESPONSE_TIMEOUT : le_peer_status(packet, result);
 }
 
 void le_features_complete(LeLink *link, const struct LeReceive *packet, LeResult result)
