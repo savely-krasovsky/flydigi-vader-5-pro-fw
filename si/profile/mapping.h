@@ -99,17 +99,21 @@ typedef struct {
     int8_t x[AXIS_BINDINGS], y[AXIS_BINDINGS], magnitude[AXIS_BINDINGS];
     int8_t filtered_x[AXIS_BINDINGS], filtered_y[AXIS_BINDINGS], activity[AXIS_BINDINGS];
     uint8_t active_ticks[AXIS_BINDINGS];
-    uint8_t cooldown[AXIS_BINDINGS], before_priority[11];
-    uint8_t priority[TRACK_COUNT], toggle, has_replacement;
+    uint8_t cooldown[AXIS_BINDINGS], left_block, before_motion_timeout;
+    uint8_t motion_cooldown, held_cooldown, motion_ticks, before_delta;
+    int16_t motion_dx, motion_dy;
+    uint8_t output;
+    uint8_t priority[TRACK_COUNT], toggle, has_replacement, suppression;
     uint32_t bank[4];
-    uint8_t before_motion[6];
+    uint8_t before_motion[2];
+    int16_t gyro_x, gyro_y;
     uint8_t motion_lock, motion_pressed;
     uint16_t origin_x, origin_y;
     uint8_t modifier;
     Contact contacts[TRACK_COUNT];
     uint8_t repeats[TRACK_COUNT];
     uint8_t before_output[20];
-    uint8_t last_output, motion_enabled, use_bank;
+    uint8_t direct_ticks, motion_enabled, use_bank;
     AuxiliaryBinding auxiliary[3];
     uint8_t pulse_ticks, tail[5];
 } MappingState;
@@ -139,11 +143,12 @@ _Static_assert(sizeof(Mapping) == 900 && offsetof(Mapping, axes) == 16 &&
 _Static_assert(
     sizeof(MappingState) == 148 && offsetof(MappingState, x) == 4 &&
         offsetof(MappingState, filtered_x) == 13 && offsetof(MappingState, activity) == 19 &&
-        offsetof(MappingState, cooldown) == 25 && offsetof(MappingState, priority) == 39 &&
-        offsetof(MappingState, bank) == 48 && offsetof(MappingState, motion_lock) == 70 &&
-        offsetof(MappingState, modifier) == 76 && offsetof(MappingState, contacts) == 77 &&
-        offsetof(MappingState, repeats) == 107 && offsetof(MappingState, auxiliary) == 136 &&
-        offsetof(MappingState, pulse_ticks) == 142,
+        offsetof(MappingState, cooldown) == 25 && offsetof(MappingState, motion_dx) == 34 &&
+        offsetof(MappingState, output) == 38 && offsetof(MappingState, priority) == 39 &&
+        offsetof(MappingState, bank) == 48 && offsetof(MappingState, gyro_x) == 66 &&
+        offsetof(MappingState, motion_lock) == 70 && offsetof(MappingState, modifier) == 76 &&
+        offsetof(MappingState, contacts) == 77 && offsetof(MappingState, repeats) == 107 &&
+        offsetof(MappingState, auxiliary) == 136 && offsetof(MappingState, pulse_ticks) == 142,
     "active profile");
 _Static_assert(sizeof(MotionTrack) == 36 && offsetof(MotionTrack, dx) == 16 &&
                    offsetof(MotionTrack, delay) == 22 && offsetof(MotionTrack, next) == 30 &&
@@ -151,6 +156,7 @@ _Static_assert(sizeof(MotionTrack) == 36 && offsetof(MotionTrack, dx) == 16 &&
                "motion track");
 
 extern Mapping mapping;
+void mapping_controls(void);
 void mapping_clear(void);
 void mapping_validate(const Mapping *profile);
 void mapping_index(void);
