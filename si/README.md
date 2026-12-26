@@ -876,6 +876,12 @@ the optional clock offset. With a nonzero offset the receiver would read
 a frame pointer at the offset of `RadioLink.frame` from zero, inside RAM
 code on this board. That branch has not been exercised.
 
+[Power balance](bluetooth/tws_power.c) takes five consecutive high readings
+to change state. The sender responds to a peer or a thousand empty polls.
+The [synchronous call channel](bluetooth/tws_call.c) rejects repeats in an
+eight-sequence window. The board links no callbacks into its registry.
+The tests exercise history and reset only, without scheduling a callback.
+
 ### Classic packet ownership
 
 BR/EDR uses [separate pools](bluetooth/bulk.c) for transmission (3 KiB)
