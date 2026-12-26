@@ -170,6 +170,37 @@ def compare_scan(elf, app):
     return counts, reached
 
 
+def page_train_handoff(pair, page, now):
+    # An outgoing retry still owns the old frame and LT_ADDR. Once that
+    # address is released, the new page chooses its next address.
+    previous = pair.call("bt_malloc", 0x1E1C952, 116, result=True)
+    frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
+    address = pair.call("radio_allocate_address", 0x1E21B3A, result=True)
+    current, = pair.factory.read(page+1, "B")
+    require(previous and frame and address == current+1, "Previous page has the next address")
+    for cpu in pair.both:
+        cpu.store(previous, cpu.load(page, 116))
+        cpu.write(previous+1, "B", address)
+        cpu.write(previous+108, "I", frame)
+        cpu.write(PAGE, "I", previous)
+
+        def switch(register, width, write, value, cpu=cpu):
+            if register == CLOCK and not write:
+                cpu.write(PAGE, "I", page)
+            return cpu.mmio(register, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    fire(pair, TIMEOUT, now)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(previous+48, "I") == (now,) and cpu.read(frame+32, "H") == (0x4002,),
+                "Retry the original frame")
+        require(cpu.read(page+1, "B") == (address,), "New page claims the released LT_ADDR")
+    pair.call("radio_release_address", 0x1E2386A, current)
+    pair.call("radio_frame_release", 0x1E21AC0, frame)
+    pair.call("bt_free", 0x1E1E05C, previous)
+
+
 def compare_page(elf, app):
     pair = setup(elf, app)
     for cpu in pair.both:
@@ -179,7 +210,8 @@ def compare_page(elf, app):
     pair.call("radio_start_page", 0x1E23B8E, 2, 0x8444)
     page, = pair.factory.read(PAGE, "I")
     frame, = pair.factory.read(page+108, "I")
-    for i in range(1, 9):
+    page_train_handoff(pair, page, 2200)
+    for i in range(2, 10):
         fire(pair, TIMEOUT, i*2200)
         require(pair.factory.read(page+1, "B") == (i % 7 + 1,), "Next transport address")
     for i, status in enumerate((0x8001, GOOD, GOOD | 1, GOOD, GOOD)):
@@ -253,30 +285,65 @@ def compare_search(elf, app):
     return pair.results()
 
 
-def search_deadline_handoff(pair):
-    # When the alarm is rearmed, a pending search supplies the deadline.
+def deadline_handoff(pair, owner, size, timeout, now):
+    # When the alarm is rearmed, a pending request supplies the deadline.
     # Extend its deadline as the clock is read and return ownership to
-    # the active search, whose own timeout has already expired.
-    active, = pair.factory.read(SEARCH, "I")
-    pending = pair.call("bt_malloc", 0x1E1C952, 120, result=True)
-    require(active and pending, "Two search requests")
+    # the active request, whose own timeout has already expired.
+    active, = pair.factory.read(owner, "I")
+    pending = pair.call("bt_malloc", 0x1E1C952, size, result=True)
+    require(active and pending, "Two discovery requests")
     for cpu in pair.both:
-        cpu.store(pending, cpu.load(active, 120))
+        cpu.store(pending, cpu.load(active, size))
 
         def switch(address, width, write, value, cpu=cpu):
             if address == ALARM and write:
-                cpu.write(SEARCH, "I", pending)
-            if address == CLOCK and not write and cpu.read(SEARCH, "I") == (pending,):
-                cpu.write(pending+56, "I", 500)
-                cpu.write(SEARCH, "I", active)
+                cpu.write(owner, "I", pending)
+            if address == CLOCK and not write and cpu.read(owner, "I") == (pending,):
+                cpu.write(pending+timeout, "I", now+500)
+                cpu.write(owner, "I", active)
             return cpu.mmio(address, width, write, value)
 
         cpu.cpu.set_mmio(switch)
-    fire(pair, TIMEOUT, 300, advance=True)
+    if owner == INQUIRY:
+        frame, = pair.factory.read(active+364, "I")
+        receive(pair, frame, GOOD | 1, now, advance=True)
+    else:
+        fire(pair, TIMEOUT, now, advance=True)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
-        require(cpu.read(pending+56, "I") == (500,) and cpu.read(SEARCH, "I") == (active,),
+        require(cpu.read(pending+timeout, "I") == (now+500,) and cpu.read(owner, "I") == (active,),
                 "Clock read keeps the pending deadline owner")
+    pair.call("bt_free", 0x1E1E05C, pending)
+
+
+def inquiry_train_handoff(pair):
+    # The train calculation keeps the request and the frame sampled
+    # before the clock read. The deadline is checked after the alarm.
+    active, = pair.factory.read(INQUIRY, "I")
+    pending = pair.call("bt_malloc", 0x1E1C952, 416, result=True)
+    frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
+    require(active and pending and frame, "Pending inquiry with its own frame")
+    for cpu in pair.both:
+        cpu.store(pending, cpu.load(active, 416))
+        cpu.write(pending+332, "I", 6000)
+        cpu.write(pending+364, "I", frame)
+
+        def switch(address, width, write, value, cpu=cpu):
+            if address == CLOCK and not write:
+                cpu.write(INQUIRY, "I", pending)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    fire(pair, TIMEOUT, 5000)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(INQUIRY, "I") == (pending,), "New inquiry deadline is still ahead")
+        require(cpu.read(active+328, "I") == (5000,) and cpu.read(active+2, "B") == (0,),
+                "Advance the previous inquiry train")
+        require(cpu.read(pending+328, "I") != (5000,) and cpu.read(frame+13, "B") == (0,),
+                "Preserve the new inquiry train")
+        cpu.write(INQUIRY, "I", active)
+    pair.call("radio_frame_release", 0x1E21AC0, frame)
     pair.call("bt_free", 0x1E1E05C, pending)
 
 
@@ -286,15 +353,18 @@ def compare_timeouts(elf, app):
         cpu.write(DEVICE+62, "H", 5)
         cpu.store(REQUEST, PEER)
     pair.call("radio_start_page", 0x1E23B8E, 1, 0)
-    fire(pair, TIMEOUT, 99, advance=True)
+    deadline_handoff(pair, PAGE, 116, 44, 99)
+    fire(pair, TIMEOUT, 145, advance=True)
     require(pair.factory.read(PAGE, "I") == (0,), "Page timed out")
     require(event(pair) == bytes.fromhex("030b040000")+PEER+b"\1\0", "Page timeout event")
     pair.call("radio_start_inquiry", 0x1E26A8A, DATA, 2, 0)
-    fire(pair, TIMEOUT, 200, advance=True)
+    deadline_handoff(pair, INQUIRY, 416, 332, 200)
+    inquiry_train_handoff(pair)
+    fire(pair, TIMEOUT, 5200, advance=True)
     require(event(pair) == b"\1\1\0", "Inquiry timeout event")
     pair.call("radio_random_page", 0x1E21C3E, DATA, 1)
-    search_deadline_handoff(pair)
-    fire(pair, TIMEOUT, 400, advance=True)
+    deadline_handoff(pair, SEARCH, 120, 56, 5300)
+    fire(pair, TIMEOUT, 5400, advance=True)
     # The search pointer was cleared before the address was read. Check
     # the complete event against the six bytes at offset 92 in low RAM.
     expected = bytes.fromhex("ef0b040000") + pair.factory.load(92, 6) + b"\1\0"
