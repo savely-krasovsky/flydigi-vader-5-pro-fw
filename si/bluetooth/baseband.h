@@ -14,14 +14,16 @@ typedef struct {
 /* A control frame in BR/EDR exchange memory. The baseband owns
  * its buffer flags and consumes two alternating TX descriptors. */
 typedef struct {
-    uint8_t address[6], parity[5], channel;
+    volatile uint16_t address[3], parity[2];
+    uint8_t parity_high, channel;
     uint8_t mode, format, rx_toggle, tx_toggle;
     uint16_t window, rx_limit;
     uint8_t tx_power, tx_frequency, rssi, rx_frequency;
     volatile uint16_t tx_pointer[2], rx_pointer[2];
     volatile uint16_t link_control[2], tx_header[2];
     uint16_t rx_status[2], rx_header[2];
-    uint32_t clock_offset, rx_clock;
+    volatile uint16_t clock_offset_low, clock_offset_high;
+    uint32_t rx_clock;
     uint16_t bit_offset, rx_bit;
     uint8_t key[16];
     uint16_t esco_rx_status[2], lmp_rx_pointer[2];

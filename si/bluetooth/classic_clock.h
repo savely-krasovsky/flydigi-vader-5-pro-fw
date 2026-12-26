@@ -6,6 +6,7 @@
 
 uint32_t classic_clock(void);
 uint32_t classic_bit_clock(void);
+uint32_t classic_clock_add(uint32_t clock, uint32_t slots);
 bool classic_clock_ahead(uint32_t target, uint32_t now);
 int32_t classic_clock_elapsed(uint32_t start, uint32_t now);
 

@@ -79,3 +79,9 @@ void classic_cancel_supervision(void)
     }
     interrupt_unlock();
 }
+
+uint32_t classic_clock_add(uint32_t clock, uint32_t slots)
+{
+    uint32_t end = clock + slots;
+    return (int32_t)end < CLOCK_WRAP ? end : end - CLOCK_WRAP;
+}

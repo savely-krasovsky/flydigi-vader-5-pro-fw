@@ -24,6 +24,7 @@ SECTIONS
     .data.controller_workers 0x4d40 : { *(.data.controller_workers) }
     .data.hci_info 0x4d58 : { *(.data.hci_info) }
     .data.le_info 0x4e04 : { *(.data.le_info) }
+    .data.classic_device 0x4ee0 : { *(.data.classic_device) }
     . = 0x40;
     INCLUDE reconstruction/ramcode.ld
     INCLUDE reconstruction/ram.ld
