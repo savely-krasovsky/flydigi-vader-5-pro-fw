@@ -282,6 +282,7 @@ def run(elf, application, *, sdk=False, jobs=1):
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_curve,
                         diff_bluetooth.compare_classic,
                         diff_lmp_cipher.compare_sdk, diff_lmp_pair.compare_key,
+                        diff_lmp_pair.compare_checks, diff_lmp_pair.compare_numbers,
                         diff_lmp_legacy.compare_key,
                         diff_lmp_legacy.compare_pin, diff_lmp_legacy.compare_failure,
                         diff_lmp_slave.compare_key, diff_lmp_slave.compare_pin)
