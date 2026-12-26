@@ -474,6 +474,7 @@
 0x1e16bfc   0x1e16ca6   .text.radio_apply_trim                open
 0x1e16ca6   0x1e16d0c   .text.radio_rx_trim_start             exact
 0x1e16d0c   0x1e16d90   .text.radio_pll_start                 open
+0x1e16d90   0x1e17a12   .text.radio_start                     open
 0x1e17a12   0x1e17a86   .text.radio_pll_carrier               open
 0x1e17a86   0x1e17ace   .text.radio_pll_restore               open
 0x1e17ace   0x1e17b06   .text.radio_test_power                exact

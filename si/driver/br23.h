@@ -151,6 +151,21 @@ typedef struct {
 
 _Static_assert(offsetof(GainControl, data) == 28, "AGC programming port");
 
+typedef struct {
+    volatile const uint32_t status, i, q;
+} IqMeasurement;
+
+typedef struct {
+    volatile uint32_t control, clock, source;
+    IqMeasurement tx, rx;
+} CalibrationPort;
+
+_Static_assert(offsetof(CalibrationPort, tx) == 12 && offsetof(CalibrationPort, rx) == 24,
+               "I/Q measurement port");
+
+#define BT_CALIBRATION   ((CalibrationPort *)0x1cfdc0)
+#define BT_CAPTURE       (*(volatile uint32_t *)0x1cfcb4)
+#define BT_CAPTURE_BASE  (*(volatile uint32_t *)0x1cfcb8)
 #define BT_AGC           ((GainControl *)0x1cfd80)
 #define CLOCK_CONTROL1   (*(volatile uint32_t *)0x1e0010)
 #define BT_CLOCK_CONTROL (*(volatile uint32_t *)0x1f1800)

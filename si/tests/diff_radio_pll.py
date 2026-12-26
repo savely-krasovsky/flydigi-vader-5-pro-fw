@@ -156,14 +156,7 @@ def compare_start(elf, app):
                 for key, size in ((93, 20), (110, 6)):
                     body = bytes(range(1, size-1))
                     cpu.records[key] = crc_hqx(body, 0).to_bytes(2, "little")+body
-            pair.factory.call(0x1E16D90, budget=250000)
-            pair.rebuilt.call("radio_prepare", budget=250000)
-            events = pair.rebuilt.events.copy()
-            require(pair.rebuilt.call("radio_restore_trim"), "Load valid trim")
-            events += pair.rebuilt.events
-            pair.rebuilt.call("radio_run", budget=100000)
-            pair.rebuilt.events[:0] = events
-            pair.check("Radio startup with stored trim")
+            pair.call("radio_start", 0x1E16D90, budget=400000)
             require(pair.factory.events == [("read", 110, 6), ("read", 93, 20)], "Calibration records")
             require(pair.factory.load(TRIM, 20) == pair.factory.records[93], "Analog trim")
             levels = (pair.factory.regs[ANALOG+32] >> 11) & 255
