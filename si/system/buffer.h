@@ -25,6 +25,7 @@ _Static_assert(offsetof(BufferPool, prefix) == 26 && offsetof(BufferPool, last) 
 
 BufferPool *buffer_init(void *storage, unsigned size);
 void *buffer_alloc(BufferPool *pool, unsigned length);
+void buffer_inspect(BufferPool *pool);
 void buffer_check(void *data);
 void buffer_release(void *data);
 void buffer_shrink(void *data, int length);

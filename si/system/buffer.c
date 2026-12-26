@@ -302,3 +302,16 @@ void *buffer_pop(BufferPool *pool)
     interrupt_unlock();
     return NULL;
 }
+
+/* The release build walks both lists on exhaustion with logging disabled. */
+void buffer_inspect(BufferPool *pool)
+{
+    interrupt_lock();
+    ListHead *head = &pool->available;
+    for (ListHead *entry = head->next; entry != head; entry = entry->next) {
+    }
+    head = &pool->queue;
+    for (ListHead *entry = head->next; entry != head; entry = entry->next) {
+    }
+    interrupt_unlock();
+}

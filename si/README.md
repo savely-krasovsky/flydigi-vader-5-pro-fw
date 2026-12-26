@@ -293,6 +293,14 @@ bit. Only the last release unlinks it and coalesces the adjacent free blocks.
 The [differential test](tests/diff_buffer.py) compares all pool memory,
 including the headers and bytes left over from previous allocations.
 
+BR/EDR uses [separate pools](bluetooth/bulk.c) for transmission (3 KiB)
+and reception (12 KiB). The link manager also takes memory from the
+receive pool. The two links have independent percentage limits. A receive
+allocation checks the current usage before charging the complete block to
+the link, so a single packet can push usage over the limit. With the transmit
+pool full, the packet allocator waits on a semaphore. The test stops at
+that wait and checks its arguments. It does not simulate radio transmission.
+
 The [task table](system/task_config.c) gives stack sizes in words and
 queue sizes in bytes. The task tests instantiate all nine configurations
 in a fresh [heap](system/heap.c), compare their stack and mailbox allocations

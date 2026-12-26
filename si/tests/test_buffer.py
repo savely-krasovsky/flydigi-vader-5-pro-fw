@@ -52,3 +52,40 @@ class BufferTests(unittest.TestCase):
         self.assertEqual(call("buffer_alloc", POOL, 1), 0)
         call("buffer_release", first)
         self.assertEqual(call("buffer_largest", POOL), 440)
+
+
+class ControllerPoolTests(unittest.TestCase):
+    def setUp(self):
+        from kernel import seed_scheduler
+        self.si = Machine(elf=ELF)
+        seed_scheduler(self.si)
+        self.si.call("bulk_start")
+
+    def test_quota(self):
+        call = self.si.call
+        call("receive_limit", 0, 1)
+        self.assertEqual(call("receive_available", 0, 100), 0)
+        packet = call("receive_alloc", 0, 100)
+        self.assertEqual(self.si.read(0x114C4, "BxH"), (1, 160))
+        self.assertEqual(call("receive_alloc", 0, 1), 0)
+        self.assertTrue(call("receive_alloc", 1, 1))
+        call("receive_release", packet)
+        self.assertEqual(self.si.read(0x114C4, "BxH"), (1, 0))
+
+    def test_full_tx_pool(self):
+        from machine import RETURN
+        call = self.si.call
+        packet = call("transmit_alloc", 2976)
+        self.assertEqual(packet, 0xA95C + 72)
+        self.assertEqual(call("bt_malloc", 1), 0)
+        self.assertGreaterEqual(call("lmp_malloc", 272), POOL)
+        cpu = self.si.cpu
+        wait = self.si.symbols["semaphore_wait"]
+        targets = (wait, wait + 0x2000000) if wait < 0x30000 else (wait,)
+        for target in targets:
+            cpu.add_breakpoint(target)
+        cpu.pc = self.si.symbols["transmit_alloc"]
+        cpu.set_reg("rets", RETURN)
+        cpu.set_reg(0, 17)
+        self.assertIn(self.si.resume(cpu.pc, 5000, targets), targets)
+        self.assertEqual(tuple(cpu.r[:2]), (0x114CC, 0))
