@@ -188,6 +188,14 @@ to identify the key. Writes require an erased header. A malformed slot at
 startup can trigger erasure of both slots. The tests intercept file and
 erase operations on synthetic data and exercise the allocator and mutexes.
 
+The [file configuration reader](storage/config.c) checks a list starting
+at offset 512 of `btif` before using the defaults in `cfg_tool.bin`. Its
+first record determines whether the list is enabled. A failed lookup,
+including a later checksum error, falls back to the defaults. Key 101 has
+twenty Bluetooth names, each with an enable byte and a 32-byte payload.
+As in the application, the reader assumes a well-formed mapped region and
+does not validate every span against the file size.
+
 The [task table](system/task_config.c) gives stack sizes in words and
 queue sizes in bytes. The task tests instantiate all nine configurations
 in a fresh [heap](system/heap.c), compare their stack and mailbox allocations

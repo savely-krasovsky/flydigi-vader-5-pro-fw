@@ -1,5 +1,6 @@
 #include "storage/backend.h"
 #include "storage/address.h"
+#include "storage/config.h"
 
 const RecordBackend stores[STORE_COUNT] = {
     [STORE_ADDRESS] = {address_start, address_accept, address_read, address_write, NULL, NULL},
@@ -8,6 +9,8 @@ const RecordBackend stores[STORE_COUNT] = {
 
 const char address_path[] = "mnt/sdfile/app/btif";
 const AddressSlot address_slots[] = {{RECORD_ADDRESS, 6}, {RECORD_SECOND_ADDRESS, 6}, {0, 0}};
+
+const char config_path[] = "mnt/sdfile/app/cfg_tool.bin";
 
 int vm_accept(RecordKey key)
 {
