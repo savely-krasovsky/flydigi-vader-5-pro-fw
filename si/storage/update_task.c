@@ -6,6 +6,10 @@
 #include "system/message.h"
 #include <string.h>
 
+const uint32_t directory_offsets[] = {0, UPDATE_BLOCK};
+const char primary_image[] = "app_dir_head";
+const char secondary_image[] = "app_dir_head2";
+
 typedef struct {
     uint16_t header_crc, reserved, image_crc, sequence;
     uint32_t length;

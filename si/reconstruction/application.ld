@@ -47,7 +47,7 @@ SECTIONS
         */profile/*.o(.text .text.*)
         *.lto.o(.text.mapping_index .text.track_start_*)
         */storage/*.o(.text .text.*)
-        *.lto.o(.text.file_* .text.sd.path .text.sd_* .text.vm.access)
+        *.lto.o(.text.file_* .text.sd.path .text.sd_* .text.vm.access .text.update.client)
         */switch/*.o(.text .text.*)
         */usb/*.o(.text .text.*)
         *.lto.o(.text.dongle_*)

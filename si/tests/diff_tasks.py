@@ -89,16 +89,19 @@ def compare_messages(elf, app):
         for device in pair.both:
             device.write(NAME, "12s", value)
 
-    def send(kind, *words):
+    def send(kind, *words, offset=0):
+        address = args + offset
         for device in pair.both:
-            device.write(args, "I" * len(words), *words)
-        return pair.call("task_post", 0x259E, NAME, kind, len(words), args, result=True)
+            device.write(address, "I" * len(words), *words)
+        return pair.call("task_post", 0x259E, NAME, kind, len(words), address, result=True)
 
     name(b"app_core")
     pair.call("task_launch", 0x1E29986, 0x1DF0100, NAME)
-    for _ in range(4):
+    # Each word is copied from the caller's byte buffer, even when it
+    # begins partway through a naturally aligned word.
+    for offset in range(4):
         for i in range(8):
-            require(send(0x400000 + i, i, 0, 8) == 0, "Send")
+            require(send(0x400000 + i, i, 0, 8, offset=offset) == 0, "Send")
         require(send(0x400008) == 21, "Queue full")
         pair.call("task_cancel", 0x2806, NAME, 0x400003, result=True, budget=50000)
         pair.call("task_cancel", 0x2806, NAME, 0x400003, result=True, budget=50000)

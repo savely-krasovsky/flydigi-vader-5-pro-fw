@@ -2,6 +2,7 @@
 #define SI_UPDATE_H
 
 #include "system/semaphore.h"
+#include <stdbool.h>
 
 enum { UPDATE_BUFFER = 512 };
 enum { UPDATE_WRITE, UPDATE_START, UPDATE_VERIFY, UPDATE_COMMIT };
@@ -27,12 +28,19 @@ typedef struct {
     int (*complete)(int error);
 } Update;
 
-_Static_assert(offsetof(UpdateRequest, chunk_size) == 8, "Update request");
-_Static_assert(sizeof(Update) == 196 && offsetof(Update, chunk_size) == 16 &&
+_Static_assert(sizeof(UpdateRequest) == 12 && offsetof(UpdateRequest, crc) == 4 &&
+                   offsetof(UpdateRequest, chunk_size) == 8,
+               "Update request");
+_Static_assert(sizeof(Update) == 196 && offsetof(Update, size) == 4 &&
+                   offsetof(Update, erased_until) == 8 && offsetof(Update, written) == 12 &&
+                   offsetof(Update, chunk_size) == 16 && offsetof(Update, expected_crc) == 18 &&
                    offsetof(Update, length) == 20 && offsetof(Update, buffer) == 88 &&
-                   offsetof(Update, ready) == 96 && offsetof(Update, accepted) == 176 &&
-                   offsetof(Update, complete) == 192,
+                   offsetof(Update, capacity) == 92 && offsetof(Update, ready) == 96,
                "Update task context");
+_Static_assert(offsetof(Update, accepted) == 176 && offsetof(Update, begin_check) == 180 &&
+                   offsetof(Update, compute) == 184 && offsetof(Update, verified) == 188 &&
+                   offsetof(Update, complete) == 192,
+               "Update callbacks");
 
 void update_task(void);
 void update_cancel(void);
@@ -41,7 +49,11 @@ int update_ack(int error);
 int update_checked(int match);
 int update_complete(int error);
 void update_restart(void *argument);
-int update_submit(unsigned action, const void *data, uint16_t length);
+
+bool update_begin(uint32_t crc, uint32_t length, uint16_t capacity);
+bool update_fits(unsigned length);
+int update_write_chunk(const void *data, uint16_t length);
+int update_submit(unsigned action, const void *data, unsigned length);
 int update_wait(void);
 
 #endif

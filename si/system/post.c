@@ -3,7 +3,7 @@
 #include <stdarg.h>
 
 KERNEL_RAM(core)
-MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, const uint32_t *args)
+MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, const void *args)
 {
     Task *task = task_find(name);
     if (!task)
@@ -26,8 +26,9 @@ MessageResult mailbox_send(const char *name, uint32_t type, unsigned count, cons
     /* The interrupt API only sets this output. Mailbox posts always yield. */
     unsigned preempt;
     queue_send_irq(queue, &header, &preempt);
+    const uint8_t *payload = args;
     for (int i = 0; i < (int)count; i++)
-        queue_send_irq(queue, &args[i], &preempt);
+        queue_send_irq(queue, payload + i * sizeof(uint32_t), &preempt);
     interrupt_unlock();
     PORT_YIELD();
     return MESSAGE_OK;

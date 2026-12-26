@@ -2,8 +2,13 @@
 #define SI_UPDATE_FLASH_H
 
 #include "storage/sdfile.h"
+#include <stdbool.h>
 
 enum { UPDATE_PAGE = 256, UPDATE_SECTOR = 4096, UPDATE_BLOCK = 65536 };
+
+void update_find_directory(void);
+void update_read_alignment(void);
+bool update_select_image(uint8_t *buffer, uint32_t *base, uint32_t *size);
 
 uint32_t update_base(void);
 unsigned update_read(void *data, uint32_t address, unsigned length);
