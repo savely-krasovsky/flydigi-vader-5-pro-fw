@@ -1,6 +1,8 @@
 #include "bluetooth/smp.h"
 #include "bluetooth/aes128.h"
 #include "bluetooth/controller.h"
+#include "bluetooth/bytes.h"
+#include "storage/records.h"
 #include "system/task.h"
 #include "reconstruction/ram.h"
 #include <string.h>
@@ -89,6 +91,10 @@ void smp_select_peer(void)
 
 enum {
     SMP_CID = 6,
+    PAIRING_REQUEST = 1,
+    PAIRING_RESPONSE,
+    PAIRING_CONFIRM,
+    PAIRING_RANDOM,
     ENCRYPTION_INFORMATION = 6,
     CENTRAL_IDENTIFICATION,
     IDENTITY_INFORMATION,
@@ -137,4 +143,84 @@ void smp_distribute(void)
     memcpy(identity + 1, controller.le_address, sizeof controller.le_address);
     send_security(IDENTITY_ADDRESS_INFORMATION, identity, sizeof identity);
     task_delay(1);
+}
+
+static void pairing_request(const uint8_t *features)
+{
+    SmpState *state = &controller.smp;
+    memcpy(&state->peer, features, sizeof state->peer);
+    state->temporary_key_set = 0;
+    bt_reverse(controller.peer_address, state->address, sizeof state->address);
+    memset(state->local_random, 0, sizeof state->local_random);
+    state->local = (PairingFeatures){
+        .io = 3, .authentication = 1, .key_size = 16, .initiator_keys = 3, .responder_keys = 3};
+    state->request = (PairingPacket){PAIRING_REQUEST, state->peer};
+    state->response = (PairingPacket){PAIRING_RESPONSE, state->local};
+    memset(state->temporary_key, 0, sizeof state->temporary_key);
+    smp_confirm(state->local_random, controller.peer_address_type, state->local_confirm);
+    send_security(PAIRING_RESPONSE, &state->local, sizeof state->local);
+}
+
+static void pairing_random(const uint8_t *random)
+{
+    SmpState *state = &controller.smp;
+    memcpy(state->peer_random, random, sizeof state->peer_random);
+    /* Bluetooth legacy s1 uses the low eight octets of each random. */
+    memcpy(controller.local_key, state->peer_random, 8);
+    memcpy(controller.local_key + 8, state->local_random, 8);
+    smp_encrypt(controller.local_key, controller.local_key);
+    uint8_t confirm[16];
+    smp_confirm(state->peer_random, controller.peer_address_type, confirm);
+    send_security(PAIRING_RANDOM, state->local_random, sizeof state->local_random);
+}
+
+static void save_identity(const uint8_t *address)
+{
+    PeerHistory history;
+    memcpy(controller.remote_address, address, sizeof controller.remote_address);
+    records_read(RECORD_LE_PEERS, &history, sizeof history);
+    memcpy(controller.le_peers, history.peers, sizeof history.peers);
+    uint8_t slot = 0;
+    /* SI compares the supplied address with slot zero only. */
+    if (history.signature == 0x55 &&
+        memcmp(controller.remote_address, controller.le_peers[0].address,
+               sizeof controller.remote_address)) {
+        slot = history.last + 1;
+        if (slot >= LE_PEERS)
+            slot = 0;
+    }
+    controller.le_peer_slot = slot;
+    LePeer *peer = &controller.le_peers[slot];
+    memcpy(peer->address, controller.remote_address, sizeof peer->address);
+    memcpy(peer->peer_key, controller.flashplay.peer_key, sizeof peer->peer_key);
+    memcpy(peer->local_key, controller.local_key, sizeof peer->local_key);
+    history.signature = 0x55;
+    history.last = slot;
+    memcpy(history.peers, controller.le_peers, sizeof history.peers);
+    records_write(RECORD_LE_PEERS, &history, sizeof history);
+}
+
+void smp_receive(const uint8_t *pdu)
+{
+    const uint8_t *value = pdu + 1;
+    SmpState *state = &controller.smp;
+    switch (pdu[0]) {
+        case PAIRING_REQUEST:
+            pairing_request(value);
+            break;
+        case PAIRING_CONFIRM:
+            memcpy(state->peer_confirm, value, sizeof state->peer_confirm);
+            send_security(PAIRING_CONFIRM, state->local_confirm, sizeof state->local_confirm);
+            break;
+        case PAIRING_RANDOM:
+            pairing_random(value);
+            break;
+        case IDENTITY_INFORMATION:
+            memcpy(controller.flashplay.peer_key, value, sizeof controller.flashplay.peer_key);
+            controller.profile_dirty = 1;
+            break;
+        case IDENTITY_ADDRESS_INFORMATION:
+            save_identity(value + 1);
+            break;
+    }
 }
