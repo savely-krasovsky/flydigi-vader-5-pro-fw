@@ -8,7 +8,10 @@ typedef struct {
     uint8_t parity[5];
     uint8_t reserved[5];
     uint32_t clock_offset;
-    uint32_t device_class;
+    union {
+        uint32_t device_class;
+        uint32_t role_clock;
+    };
 } RadioPeer;
 
 typedef void (*PageCallback)(const uint8_t *address, int reason);
@@ -51,6 +54,7 @@ _Static_assert(sizeof(struct Page) == 116 && offsetof(struct Page, activity) == 
                "Outgoing page");
 _Static_assert(sizeof(struct PageScan) == 124 && offsetof(struct PageScan, fhs) == 31 &&
                    offsetof(struct PageScan, activity) == 64 &&
+                   offsetof(struct PageScan, peer.role_clock) == 112 &&
                    offsetof(struct PageScan, frame) == 120,
                "Page scan");
 _Static_assert(sizeof(struct InquiryScan) == 304 && offsetof(struct InquiryScan, eir) == 24 &&

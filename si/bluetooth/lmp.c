@@ -260,7 +260,7 @@ void classic_reset(void)
 {
     unsigned active = 0;
     for (LmpConnection *item = connections; item != connections + BR_EDR_LINKS; ++item) {
-        if (item->handle && !(item->link->link_flags & 4))
+        if (item->handle && !(item->link->link_flags & LINK_TWS))
             ++active;
     }
     if (active) {
