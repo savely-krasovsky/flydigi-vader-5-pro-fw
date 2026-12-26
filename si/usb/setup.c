@@ -21,7 +21,19 @@ static const uint8_t hid_feature_reply[USB_CONTROL_PACKET] = {
     0x26, 255,  0, 0x35, 0,    0x46, 255,  0,    0x75, 8,    0x95, 1,    0x91, 0x82, 9,    0x44,
     0x91, 0x82, 9, 0x45, 0x91, 0x82, 9,    0x46, 0x91, 0x82, 5,    12,   9,    0,    0x15, 0x80};
 
-static void vendor_request(UsbDevice *device, const UsbRequest *request)
+/* For reports and XInput vendor requests the data is already in EP0.
+ * The host length is sampled again after the copy, before the IN phase. */
+static void reply_ready(UsbDevice *device, const UsbRequest *request, unsigned size)
+{
+    device->cursor = device->buffer;
+    device->remaining = request->length;
+    device->send_zero = device->remaining > size;
+    if (device->send_zero)
+        device->remaining = size;
+    device->phase = USB_DATA_IN;
+}
+
+static void vendor_request(UsbDevice *device, const UsbRequest *request, uint8_t *buffer)
 {
     const uint8_t *data;
     unsigned size;
@@ -38,13 +50,15 @@ static void vendor_request(UsbDevice *device, const UsbRequest *request)
         device->phase = USB_STALL;
         return;
     }
+    /* Only the low byte of wLength limits the first copy. */
     uint8_t count = request->length;
     if (count > size)
         count = size;
-    usb_stage(device, request, data, count);
+    memcpy(buffer, data, count);
+    reply_ready(device, request, count);
 }
 
-static void class_request(UsbDevice *device, const UsbRequest *request)
+static void class_request(UsbDevice *device, const UsbRequest *request, uint8_t *buffer)
 {
     unsigned size;
     switch (request->request) {
@@ -52,19 +66,19 @@ static void class_request(UsbDevice *device, const UsbRequest *request)
             /* The full template is copied even on a short host read. */
             if (request->value >> 8 == HID_INPUT) {
                 size = sizeof hid_input_reply;
-                memcpy(device->buffer, hid_input_reply, size);
+                memcpy(buffer, hid_input_reply, size);
             } else if (request->value >> 8 == HID_FEATURE) {
                 size = sizeof hid_feature_reply;
-                memcpy(device->buffer, hid_feature_reply, size);
+                memcpy(buffer, hid_feature_reply, size);
             } else {
                 device->phase = USB_IDLE;
                 return;
             }
-            usb_stage(device, request, device->buffer, size);
+            reply_ready(device, request, size);
             break;
         case HID_GET_IDLE:
-            device->buffer[0] = 0;
-            usb_stage(device, request, device->buffer, 1);
+            buffer[0] = 0;
+            usb_stage(device, request, buffer, 1);
             break;
         case HID_SET_REPORT:
             device->phase = USB_DATA_OUT;
@@ -78,18 +92,18 @@ static void class_request(UsbDevice *device, const UsbRequest *request)
 
 static void get_descriptor(UsbDevice *device, const UsbRequest *request, bool primary)
 {
-    unsigned interface = request->index;
-    unsigned length = hid_descriptor_length(interface);
     switch (request->value >> 8) {
         case USB_DESC_HID: {
             const uint8_t *config =
                 controller.mode == MODE_XINPUT ? xinput_interfaces : hid_interface;
             uint8_t *descriptor = usb_stage(device, request, config + 9, 9);
-            descriptor[7] = length;
-            descriptor[8] = length >> 8;
+            /* Each byte uses the interface still present after staging. */
+            descriptor[7] = hid_descriptor_length(request->index);
+            descriptor[8] = hid_descriptor_length(request->index) >> 8;
             break;
         }
-        case USB_DESC_REPORT:
+        case USB_DESC_REPORT: {
+            unsigned length;
             if (primary && controller.mode == MODE_USB_COMPOSITE) {
                 if (request->length == COMPOSITE_PROBE) {
                     controller.mode_hold = 0;
@@ -97,21 +111,25 @@ static void get_descriptor(UsbDevice *device, const UsbRequest *request, bool pr
                 } else {
                     controller.flags |= PEER_LINKED;
                     controller.mode_hold = 2;
+                    length = hid_descriptor_length(request->index);
                 }
-            }
-            usb_stage(device, request, hid_descriptor(interface), length);
+            } else
+                length = hid_descriptor_length(request->index);
+            usb_stage(device, request, hid_descriptor(request->index), length);
             break;
+        }
     }
 }
 
 static unsigned hid_setup_request(UsbDevice *device, UsbRequest *request, bool primary)
 {
+    uint8_t *buffer = device->buffer;
     switch (request->type & USB_TYPE_MASK) {
         case USB_VENDOR:
-            vendor_request(device, request);
+            vendor_request(device, request, buffer);
             break;
         case USB_CLASS:
-            class_request(device, request);
+            class_request(device, request, buffer);
             break;
         case USB_STANDARD:
             switch (request->request) {
@@ -128,8 +146,8 @@ static unsigned hid_setup_request(UsbDevice *device, UsbRequest *request, bool p
                     if (request->length)
                         device->phase = USB_STALL;
                     else if (device->state == USB_CONFIGURED) {
-                        device->buffer[0] = 0;
-                        usb_stage(device, request, device->buffer, 1);
+                        buffer[0] = 0;
+                        usb_stage(device, request, buffer, 1);
                     } else if (device->state == USB_ADDRESSED || device->state == USB_DEFAULT)
                         device->phase = USB_STALL;
                     break;

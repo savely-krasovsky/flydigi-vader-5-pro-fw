@@ -27,7 +27,7 @@ def compare(elf, app):
         require(pair.factory.read(INDEX, "I")[0] == interface+1+(mode == 12), "HID slots")
         pair.call("hid_reset", 0x1E00788, DEVICE, interface)
 
-    def setup(kind, command, value, length, index=0, state=4):
+    def setup(kind, command, value, length, index=0, state=4, request=REQUEST):
         initial = rng.randbytes(512)
         flags = rng.getrandbits(32)
         for cpu in pair.both:
@@ -35,12 +35,12 @@ def compare(elf, app):
             cpu.write(CONTROLLER+328, "I", flags)
             cpu.write(CONTROLLER+48, "B", 1)
             cpu.write(DEVICE, "BBHIIIIBBBB", 7, 3, 0x5454, WORK, WORK+64, 0, 0, state, 2, 0, 0)
-            cpu.write(REQUEST, "BBHHH", kind, command, value, index, length)
+            cpu.write(request, "BBHHH", kind, command, value, index, length)
         try:
-            pair.call(name, address, DEVICE, REQUEST, result=True)
+            pair.call(name, address, DEVICE, request, result=True)
         except AssertionError as error:
             raise AssertionError(f"{mode=} {kind=:x} {command=:x} {value=:x} {length=} "
-                                 f"{index=} {state=}") from error
+                                 f"{index=} {state=} {request=:x}") from error
 
     for (name, address), mode in product((("hid_setup", 0x1E004EE), ("hid_aux_setup", 0x1E007A2)),
                                           (10, 11, 12, 18)):
@@ -58,6 +58,15 @@ def compare(elf, app):
                                               (0, 7, 8, 19, 20, 39, 40, 255, 256, 0xffff)):
             setup(0xc1, command, value, length)
         setup(0xe1, 1, 0, 64)
+
+        # Use the same EP0 storage for the request and reply to expose which
+        # fields SI samples before and after the template copy.
+        for length in (0, 7, 8, 9, 20, 40, 64, 255, 256, 263, 511):
+            setup(0x81, 6, 0x2100, length, index=3, request=WORK)
+            for report in (1, 3):
+                setup(0xa1, 1, report << 8, length, request=WORK)
+            for command, value in ((1, 0), (1, 0x100), (0x90, 0)):
+                setup(0xc1, command, value, length, request=WORK)
 
     class InvalidSlot(Exception):
         pass

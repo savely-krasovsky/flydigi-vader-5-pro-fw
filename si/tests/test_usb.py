@@ -2,6 +2,7 @@
 
 import unittest
 
+from board import CONTROLLER
 from machine import ELF
 from usb import CONTROL, DEVICE, INDEX, IO, WORK, Usb
 
@@ -40,6 +41,24 @@ class UsbTests(unittest.TestCase):
             self.assertEqual(si.read(DEVICE + 2, "HII"), (count, WORK, WORK))
             self.assertEqual(si.read(DEVICE + 21, "B"), (short,))
             self.assertEqual(si.load(WORK, 6), b"reply"[:count].ljust(6, b"."))
+
+    def test_hid_setup_buffer(self):
+        si = Usb(elf=ELF)
+        si.write(CONTROLLER + 92, "B", 10)
+        si.write(DEVICE + 4, "I", WORK)
+        for handler in ("hid_setup", "hid_aux_setup"):
+            for request in (WORK + 536, WORK):
+                # Copying seven bytes overwrites wIndex in the shared buffer.
+                si.write(request, "BBHHH", 0x81, 6, 0x2100, 3, 7)
+                si.call(handler, DEVICE, request)
+                self.assertEqual(si.read(WORK + 7, "H"), (0 if request == WORK else 120,))
+
+                # The vibration template clears the low byte of wLength.
+                si.write(request, "BBHHH", 0xc1, 1, 0, 0, 7)
+                si.call(handler, DEVICE, request)
+                self.assertEqual(si.load(WORK, 7), bytes([0, 8, 0, 255, 255, 0, 0]))
+                self.assertEqual(si.read(DEVICE + 2, "H"), (0 if request == WORK else 7,))
+                self.assertEqual(si.read(DEVICE + 21, "B"), (0,))
 
     def test_power(self):
         si = Usb(elf=ELF)
