@@ -41,7 +41,7 @@ static void clear_test_data(RadioLink *link)
     ListHead *entry = link->user.next;
     while (entry != &link->user) {
         ListHead *next = entry->next;
-        transmit_release((TransmitPacket *)((uint8_t *)entry - offsetof(TransmitPacket, queue)));
+        transmit_release(TRANSMIT_FROM_QUEUE(entry));
         entry = next;
     }
     radio_link_control(link->frame, 0, 0);

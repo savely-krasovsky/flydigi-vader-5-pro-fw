@@ -67,7 +67,7 @@ VOICE_PORT_CODE void radio_voice_close(RadioLink *link)
     for (ListHead *item = link->esco->transmit.next, *next; item != &link->esco->transmit;
          item = next) {
         next = item->next;
-        transmit_release((TransmitPacket *)((uint8_t *)item - offsetof(TransmitPacket, queue)));
+        transmit_release(TRANSMIT_FROM_QUEUE(item));
     }
     for (ListHead *item = link->esco->receive.next, *next; item != &link->esco->receive;
          item = next) {

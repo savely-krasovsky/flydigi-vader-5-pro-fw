@@ -97,7 +97,7 @@ TransmitPacket *transmit_front(ListHead *queue)
 {
     if (queue->next == queue)
         return NULL;
-    return (TransmitPacket *)((uint8_t *)queue->next - offsetof(TransmitPacket, queue));
+    return TRANSMIT_FROM_QUEUE(queue->next);
 }
 
 TransmitPacket *transmit_alloc(unsigned size)

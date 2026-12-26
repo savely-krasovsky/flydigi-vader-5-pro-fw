@@ -39,6 +39,10 @@ _Static_assert(sizeof(ReceivePacket) == 32 && offsetof(ReceivePacket, length) ==
                    offsetof(ReceivePacket, hci) == 28 && offsetof(ReceivePacket, data) == 32,
                "BR/EDR receive header");
 
+/* TX packets embed their queue link after the fragment descriptor. */
+#define TRANSMIT_FROM_QUEUE(item)                                                                  \
+    ((TransmitPacket *)((uint8_t *)(item) - offsetof(TransmitPacket, queue)))
+
 void bulk_start(void);
 void *bt_malloc(unsigned size);
 void bt_free(void *data);

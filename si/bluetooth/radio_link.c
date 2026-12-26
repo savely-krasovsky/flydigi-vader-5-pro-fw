@@ -21,12 +21,16 @@
 
 enum { LINK_ACTIVE = 1 << 4, SLAVE = 1 << 3 };
 
-void radio_receive_limit(unsigned index, uint8_t percent)
+/* The receive quota and link teardown form a contiguous part of the
+ * Classic RF section. The queue primitives live in the common text. */
+#define RADIO_LINK_CODE __attribute__((section(".text.classic_rf_code.link")))
+
+RADIO_LINK_CODE void radio_receive_limit(unsigned index, uint8_t percent)
 {
     receive_limit((uint8_t)index, percent);
 }
 
-static void restore_quotas(void)
+static RADIO_LINK_CODE void restore_quotas(void)
 {
     for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
         RadioLink *link = (RadioLink *)item;
@@ -35,24 +39,25 @@ static void restore_quotas(void)
     }
 }
 
-static void release_role_switch(RadioRoleSwitch *change)
+static RADIO_LINK_CODE void release_role_switch(RadioLink *link)
 {
-    if (change->page)
-        bt_free(change->page);
-    if (change->scan)
-        bt_free(change->scan);
-    bt_free(change);
+    if (link->role_switch->page)
+        bt_free(link->role_switch->page);
+    if (link->role_switch->scan)
+        bt_free(link->role_switch->scan);
+    bt_free(link->role_switch);
+    link->role_switch = NULL;
 }
 
-static void release_queues(RadioLink *link)
+static RADIO_LINK_CODE void release_queues(RadioLink *link)
 {
     if (link->rx) {
         receive_release(link->rx);
         link->rx = NULL;
     }
-    while (link->received.next != &link->received) {
-        ListHead *item = link->received.next;
-        radio_queue_join(item->next, item->previous);
+    for (ListHead *item = link->received.next, *next; item != &link->received; item = next) {
+        next = item->next;
+        radio_queue_join(next, item->previous);
         receive_release((ReceivePacket *)item);
     }
 
@@ -66,13 +71,17 @@ static void release_queues(RadioLink *link)
     if (link->tx[1])
         transmit_release(link->tx[1]);
     link->tx[1] = NULL;
-    while (!radio_queue_empty(&link->control))
-        transmit_release(transmit_front(&link->control));
-    while (!radio_queue_empty(&link->user))
-        transmit_release(transmit_front(&link->user));
+    for (ListHead *item = link->control.next, *next; item != &link->control; item = next) {
+        next = item->next;
+        transmit_release(TRANSMIT_FROM_QUEUE(item));
+    }
+    for (ListHead *item = link->user.next, *next; item != &link->user; item = next) {
+        next = item->next;
+        transmit_release(TRANSMIT_FROM_QUEUE(item));
+    }
 }
 
-void radio_link_release(RadioLink *link)
+RADIO_LINK_CODE void radio_link_release(RadioLink *link)
 {
     if (link) {
         baseband.state &= ~LINK_ACTIVE;
@@ -88,10 +97,8 @@ void radio_link_release(RadioLink *link)
             slot_timer_release(link->afh_timer);
             link->afh_timer = UINT8_MAX;
         }
-        if (link->role_switch) {
-            release_role_switch(link->role_switch);
-            link->role_switch = NULL;
-        }
+        if (link->role_switch)
+            release_role_switch(link);
         if (link->test && link->frame) {
             link->test->scenario = UINT8_MAX;
             radio_test_configure(link);
