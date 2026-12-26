@@ -26,7 +26,7 @@ START, READY = 0x1E038D8, 0x1E039BC
 class Bus(Board):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.regs = dict.fromkeys(REGISTERS, 0)
+        self.regs.update(dict.fromkeys(REGISTERS, 0))
         self.io = []
         self.remaining = 0
         self.requests = []
