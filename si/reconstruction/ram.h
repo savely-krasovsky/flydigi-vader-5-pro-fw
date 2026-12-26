@@ -73,7 +73,7 @@ typedef struct {
     uint8_t retry_phase, control_ready, retry_action, retry_delay, outstanding, indicator_period;
     NfcTransfer nfc;
     uint8_t usb_phase, switch_mode, hid_length, subcommand;
-    uint8_t sample_time, battery_code, before_rumble_level[2], switch_startup, imu_enabled;
+    uint8_t sample_time, battery_code, spi_length, mcu_mode, switch_startup, imu_enabled;
     uint8_t rumble_level;
     uint8_t mapping_mode, before_tick[2];
     uint16_t animation_tick;
@@ -95,7 +95,8 @@ typedef struct {
     uint16_t le_handle;
     uint8_t before_retry[22];
     uint16_t retry_ticks;
-    uint8_t before_link[4];
+    uint16_t spi_address;
+    uint8_t before_link[2];
     uint8_t link_state;
     uint8_t before_usb[11];
     volatile uint32_t usb_idle;
@@ -161,7 +162,8 @@ typedef struct {
     uint8_t charge_active;
     uint8_t before_switch_usb[3];
     uint8_t switch_usb;
-    uint8_t before_report_mode[11], report_mode, before_indicator[3], indicator_mode, before_rc[3];
+    uint8_t before_reply[3], reply_pending, before_suspend_reply[3], suspend_reply;
+    uint8_t before_report_mode[3], report_mode, before_indicator[3], indicator_mode, before_rc[3];
     uint8_t rc_enabled;
     uint8_t before_rc_source[3];
     uint8_t rc_source;
@@ -458,6 +460,13 @@ _Static_assert(offsetof(Controller, switch_mode) == 121 &&
                    offsetof(Controller, switch_input) == 789 && offsetof(Controller, mcu) == 4364 &&
                    offsetof(Controller, nfc) == 108 && offsetof(Controller, tag) == 6172,
                "Switch reports");
+_Static_assert(offsetof(Controller, spi_address) == 220 &&
+                   offsetof(Controller, spi_length) == 126 &&
+                   offsetof(Controller, mcu_mode) == 127 &&
+                   offsetof(Controller, subcommand) == 123 &&
+                   offsetof(Controller, reply_pending) == 524 &&
+                   offsetof(Controller, suspend_reply) == 528,
+               "Switch subcommands");
 _Static_assert(offsetof(Controller, hat) == 11 && offsetof(Controller, report_previous) == 1500 &&
                    offsetof(Controller, report_simple) == 1564 &&
                    offsetof(Controller, report_current) == 1628 &&

@@ -213,6 +213,14 @@ check USB and wireless packets, simulate polling and reassemble a synthetic
 540-byte NFC tag from two replies of 245 and 295 data bytes. A nonzero
 selector requests a single four-byte page, starting at page one.
 
+[Switch subcommands](switch/subcommand.c) share a 49-byte reply on USB
+and Bluetooth. The wireless request includes nine bytes before the report.
+The USB path leaves the reply in the work buffer for the endpoint task.
+[Tests](tests/diff_subcommand.py) sweep all 256 command IDs on both routes,
+then exercise pairing, LED and IMU controls and in-range transfers on the
+factory and user calibration pages. The IMU enable handler finishes with
+the flag set even when the requested value was zero.
+
 [System](system/) includes the intrusive task lists and static queue layout.
 The RTOS critical section issues a PI32v2 synchronization barrier after
 masking interrupts. Tests check cursor movement, duplicate priorities,
