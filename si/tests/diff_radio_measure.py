@@ -1,0 +1,134 @@
+"""Cold-start calibration through the BR23 measurement and sample DMA ports."""
+
+import struct
+from binascii import crc_hqx
+from collections import Counter
+
+from diff_radio_pll import CONFIG, MODEM, TRIM, WINDOWS, RadioPair, RadioPort
+from machine import require
+
+CAPTURE, DESTINATION = 0x1CFCB4, 0x1CFCB8
+CALIBRATION = 0x1CFDC0
+TX, RX = CALIBRATION+12, CALIBRATION+24
+
+
+def signed(value, bits):
+    shift = 1 << (bits-1)
+    return (value & (shift*2-1)) - (shift*2 if value & shift else 0)
+
+
+class MeasuringPort(RadioPort):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.regs.update(dict.fromkeys(range(CALIBRATION, RX+12, 4), 0))
+        self.busy = Counter()
+        self.readings = Counter()
+        self.captures = Counter()
+        self.target = None
+
+    def read_record(self, key, dst, size, unused):
+        if key == 93 and self.missing:
+            self.events.append(("missing", key))
+            return 0xffffffff
+        return super().read_record(key, dst, size, unused)
+
+    def capture(self, channel):
+        require(channel in (0, 1) and self.target, "ADC destination")
+        sample = self.captures[channel]
+        if not any(self.captures.values()):
+            require(not any(self.load(self.target, 256)), "Capture buffer not cleared")
+        self.captures[channel] += 1
+        if not channel:
+            sample = max(0, sample-10)
+        signal = self.levels[channel]
+        level = signal[min(sample, len(signal)-1)]
+        data = struct.pack("<hh", level, level+1)
+        # An outlier in the first word must not affect the offset.
+        self.store(self.target, bytes.fromhex("0080ff7f")+data*63)
+        self.busy[CAPTURE] = 1
+
+    def reading(self, port, component):
+        n = self.readings[port, component]
+        self.readings[port, component] += 1
+        if port == RX:
+            setting = self.regs[MODEM+20]
+            i = (setting & 255) - self.rx_amplitude
+            q = signed(setting >> 8, 8) - self.rx_phase
+            i = i*8 + n % 5 - 2
+            q = q*4 + (n % 3 - 1 if n >= 1276 else 0)
+        elif self.regs[CALIBRATION+8] & 63 == 0x20:
+            setting = self.regs[MODEM+8]
+            i = signed(setting, 10) - self.tx_i
+            q = signed(setting >> 10, 10) - self.tx_q
+        else:
+            setting = self.regs[MODEM+16]
+            i = (setting & 255) - self.tx_amplitude
+            q = signed(setting >> 16, 8) - self.tx_phase
+        value = (i, q)[component]
+        return 0xa500005a | ((value & 65535) << 8)
+
+    def mmio(self, address, width, write, value):
+        if address not in (CAPTURE, DESTINATION) and not CALIBRATION <= address < RX+12:
+            return super().mmio(address, width, write, value)
+        require(width == 4, "Calibration port width")
+        if address == DESTINATION:
+            require(write and value % 4 == 0 and
+                    self.cpu.get_reg("sp") <= value <= self.call_stack-256, "Live DMA buffer")
+            self.target = value
+            # The two compilers can lay out their stack frames differently.
+            self.accesses.append((address, write, "samples"))
+            return
+        if write:
+            if address == CAPTURE:
+                require(value >> 16 == 64, "DMA length")
+                self.capture(value & 65535)
+            if address == CALIBRATION:
+                self.busy[TX] = self.busy[RX] = 1
+            self.regs[address] = value
+        elif address in (TX, RX, CAPTURE):
+            value = 1 << 26 if self.busy[address] else 0
+            self.busy[address] = 0
+        elif address > TX:
+            port = RX if address > RX else TX
+            value = self.reading(port, (address-port)//4-1)
+        else:
+            value = self.regs[address]
+        self.accesses.append((address, write, value))
+        return value
+
+
+def compare(elf, app):
+    counts, visited = Counter(), set()
+    sweeps = ((30, -30), (32, -1), (33, 1), (63, 10), (64, 15), (89, 29), (55, 0))
+    for index, (gain, phase) in enumerate(sweeps):
+        stuck = index == 6
+        i = index % 6
+        pair = RadioPair(elf, app, (*WINDOWS, (CONFIG, 1028), (TRIM, 20), (0x4D58, 160)), MeasuringPort)
+        for cpu in pair.both:
+            cpu.write(CONFIG+11, "B", 1)
+            cpu.store(CONFIG+24, b"\xff"*32)
+            cpu.records[110] = bytes(6)
+            cpu.records[93] = b"\xff"*20
+            cpu.missing = i & 1
+            cpu.tx_i, cpu.tx_q = -100+39*i, 99-37*i
+            cpu.tx_amplitude, cpu.tx_phase = gain, phase
+            cpu.rx_amplitude, cpu.rx_phase = 65+20*i, min(29, -phase)
+            cpu.levels = ((45, 28, 17, 5, 0), (1,)) if i & 1 else ((-49, -31, -20, 5), (-12, -1))
+            if stuck:
+                cpu.levels = ((80,), (0,))
+        pair.call("radio_start", 0x1E16D90, budget=9000000)
+        factory = pair.factory
+        if stuck:
+            require(factory.captures[0] == 10+2002, "Receive trim retry limit")
+        data = factory.records[93]
+        require(data == factory.load(TRIM, 20), "Fresh trim storage")
+        crc, tx_i, tx_q, pu1, pu2, ps3, _, _, rx_pu, rx_ps = struct.unpack("<H9h", data)
+        require(crc == crc_hqx(data[2:], 0), "Trim CRC")
+        require((tx_i, tx_q, ps3) == (factory.tx_i, factory.tx_q, phase), "Transmit corrections")
+        require((pu1, pu2) == (60 if gain <= 32 else 120, 120), "Transmit ratio")
+        require((rx_pu, rx_ps) == (factory.rx_amplitude, factory.rx_phase), f"Receive corrections {i} {rx_pu} {rx_ps}")
+        require(factory.readings[TX, 0] == 920 and factory.readings[RX, 0] == 1876,
+                "Calibration sweeps")
+        counts += pair.counts
+        visited.update(factory.coverage())
+    return counts, visited

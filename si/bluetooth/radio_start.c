@@ -4,6 +4,8 @@
 #include "bluetooth/radio_analog.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/radio_pll.h"
+#include "bluetooth/radio_dc.h"
+#include "bluetooth/radio_measure.h"
 #include "bluetooth/radio_scan.h"
 #include "bluetooth/radio_trim.h"
 #include "driver/br23.h"
@@ -17,7 +19,7 @@ static void radio_settle(void)
     delay(10 * radio_config.cycles_per_us);
 }
 
-void radio_prepare(void)
+static void radio_prepare(void)
 {
     hci_init_version();
     CLOCK_CONTROL1 &= ~(3u << 14);
@@ -45,7 +47,7 @@ void radio_prepare(void)
     radio_restore_offset();
 }
 
-bool radio_restore_trim(void)
+static bool radio_restore_trim(void)
 {
     RadioTrim record;
     if ((uint8_t)records_read(RECORD_RADIO_TRIM, &record, sizeof record) != sizeof record)
@@ -57,7 +59,7 @@ bool radio_restore_trim(void)
     return true;
 }
 
-void radio_run(void)
+static void radio_run(void)
 {
     WIRELESS_ANALOG[11] &= ~(1u << 10);
     radio_analog_enable(true);
@@ -78,4 +80,26 @@ void radio_run(void)
         BT_CLOCK_CONTROL |= 16;
         GPIO_A->direction &= ~0x600u;
     }
+}
+
+static void radio_calibrate(void)
+{
+    radio_measure_tx_dc();
+    radio_measure_tx_iq();
+    radio_measure_rx_dc();
+    radio_measure_rx_iq();
+    radio_analog_start();
+    radio_apply_trim();
+    radio_trim.crc = crc16(&radio_trim.tx_i, sizeof radio_trim - sizeof radio_trim.crc);
+    RadioTrim record;
+    memcpy(&record, &radio_trim, sizeof record);
+    records_write(RECORD_RADIO_TRIM, &record, sizeof record);
+}
+
+void radio_start(void)
+{
+    radio_prepare();
+    if (!radio_restore_trim())
+        radio_calibrate();
+    radio_run();
 }
