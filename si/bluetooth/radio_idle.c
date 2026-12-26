@@ -3,6 +3,7 @@
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/slot_timer.h"
+#include "reconstruction/initial.h"
 #include "reconstruction/ram.h"
 
 enum { IDLE_WINDOW = 336, IDLE_DELAY = 8, IDLE_SLEEP = 322, SNIFF = 2 };
@@ -90,7 +91,8 @@ void radio_idle_enable(void)
     }
 
     uint16_t busy = 0;
-    for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+    for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
+         entry = entry->next) {
         RadioActivity *item = activity_owner(entry);
         busy |= item->kind;
     }
@@ -100,7 +102,8 @@ void radio_idle_enable(void)
 
     /* Paging may have started between the two critical sections. */
     interrupt_lock();
-    for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
+    for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
+         entry = entry->next) {
         RadioActivity *item = activity_owner(entry);
         if (item->kind & RADIO_PAGE)
             goto done;

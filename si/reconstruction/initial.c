@@ -14,4 +14,5 @@ RuntimeState runtime = {
             .normal = {&runtime.timers.normal, &runtime.timers.normal},
             .user = {&runtime.timers.user, &runtime.timers.user},
         },
+    .activities = {&runtime.activities, &runtime.activities},
 };

@@ -43,8 +43,6 @@ static inline RadioActivity *activity_owner(ListHead *entry)
     return (RadioActivity *)((uint8_t *)entry - offsetof(RadioActivity, entry));
 }
 
-extern ListHead activities;
-
 void activity_adjust(RadioActivity *activity);
 void activity_schedule(void *forced);
 void activity_enqueue(RadioActivity *activity);

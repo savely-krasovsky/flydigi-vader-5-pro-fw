@@ -19,6 +19,9 @@ def define(cpu, address, profile, kind, priority=3, quota=2):
 
 def compare(elf, app):
     pair = LePair(elf, app, WINDOWS, ClassicPort)
+    for cpu in pair.both:
+        require(cpu.read(TIMER, "B") == (255,), "No activity timer at reset")
+        require(cpu.read(HEAD, "II") == (HEAD, HEAD), "Empty activity queue at reset")
     # Select both new and already scheduled activities. A second link
     # changes the slot assignment, as does a simultaneous TWS scan.
     groups = ((), (1, 2, 4), (32,), (32, 2, 4), (32, 64), (128,), (128, 4),

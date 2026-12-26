@@ -18,12 +18,15 @@ typedef struct {
     uint16_t main_version;
     volatile uint32_t jiffies, high_ticks;
     TimerQueues timers;
+    ListHead activities;
 } RuntimeState;
 
-_Static_assert(sizeof(RuntimeState) == 40 && offsetof(RuntimeState, main_version) == 4 &&
+_Static_assert(sizeof(RuntimeState) == 48 && offsetof(RuntimeState, activity_timer) == 1 &&
+                   offsetof(RuntimeState, main_version) == 4 &&
                    offsetof(RuntimeState, jiffies) == 8 &&
-                   offsetof(RuntimeState, high_ticks) == 12 && offsetof(RuntimeState, timers) == 16,
-               "Initialized counters");
+                   offsetof(RuntimeState, high_ticks) == 12 &&
+                   offsetof(RuntimeState, timers) == 16 && offsetof(RuntimeState, activities) == 40,
+               "Initialized counters and queue heads");
 
 extern RuntimeState runtime;
 
