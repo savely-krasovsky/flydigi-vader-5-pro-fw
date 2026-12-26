@@ -24,7 +24,9 @@ typedef struct {
  * first 324 bytes of each frame are shared directly with the radio. */
 typedef struct {
     uint16_t anchor, bit_offset, adv_index, format, options, access_address[2];
-    volatile uint16_t tx_toggle, rx_toggle, tx_pointer[2], tx_adv[2], tx_data[2], rx_pointer[2];
+    volatile uint16_t tx_toggle, rx_toggle;
+    volatile uint16_t tx0_pointer, tx1_pointer, tx0_adv, tx1_adv, tx0_data, tx1_data;
+    volatile uint16_t rx_pointer[2];
     uint16_t window[2];
     volatile uint16_t rx_adv[2], rx_data[2];
     uint16_t channel_map[3], last_channel, rx_limit;
@@ -108,11 +110,13 @@ typedef struct {
     uint8_t receive_pool[2492], transmit_pool[4756];
 } LeExchange;
 
-_Static_assert(sizeof(LeFrame) == 324 && offsetof(LeFrame, tx_pointer) == 18 &&
-                   offsetof(LeFrame, tx_adv) == 22 && offsetof(LeFrame, tx_data) == 26 &&
-                   offsetof(LeFrame, rx_adv) == 38 && offsetof(LeFrame, rx_data) == 42 &&
-                   offsetof(LeFrame, rx_status) == 56 && offsetof(LeFrame, event_count) == 88 &&
-                   offsetof(LeFrame, tx_control) == 100,
+_Static_assert(offsetof(LeFrame, tx0_pointer) == 18 && offsetof(LeFrame, tx1_pointer) == 20 &&
+                   offsetof(LeFrame, tx0_adv) == 22 && offsetof(LeFrame, tx1_adv) == 24 &&
+                   offsetof(LeFrame, tx0_data) == 26 && offsetof(LeFrame, tx1_data) == 28,
+               "LE transmit banks");
+_Static_assert(sizeof(LeFrame) == 324 && offsetof(LeFrame, rx_adv) == 38 &&
+                   offsetof(LeFrame, rx_data) == 42 && offsetof(LeFrame, rx_status) == 56 &&
+                   offsetof(LeFrame, event_count) == 88 && offsetof(LeFrame, tx_control) == 100,
                "LE control frame");
 _Static_assert(sizeof(LeSlot) == 28 && offsetof(LeSlot, override_sequence) == 24 &&
                    offsetof(LeExchange, slots) == 16 && offsetof(LeExchange, radios) == 72,
@@ -140,8 +144,8 @@ static inline void le_advertising_access(LeFrame *frame)
 
 extern LeExchange le_exchange;
 unsigned le_offset(const void *memory);
-void le_anchor_write(LeSlot *slot, unsigned index, unsigned value);
-unsigned le_anchor_read(LeSlot *slot, unsigned index);
+void le_anchor_write(LeSlot *slot, uint8_t index, unsigned value);
+unsigned le_anchor_read(LeSlot *slot, uint8_t index);
 unsigned le_clock(LeSlot *slot);
 void le_anchor_stop(LeSlot *slot);
 void le_enable_interrupts(LeSlot *slot);
@@ -152,7 +156,7 @@ void le_suspend(LeSlot *slot);
 void le_resume(LeSlot *slot);
 void le_standby(LeSlot *slot);
 void le_latency_disable(LeSlot *slot);
-void le_set_priority(LeRadio *radio, unsigned priority);
+void le_set_priority(LeRadio *radio, uint8_t priority);
 void le_hold(LeRadio *radio, unsigned count);
 bool le_event_pending(void);
 void le_prepare_tx(LeSlot *slot, const LePacket *packet, unsigned index);

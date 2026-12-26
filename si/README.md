@@ -1403,6 +1403,15 @@ client name `"edr"`. The match report counts the four bytes only once.
 
 ### Low Energy
 
+The [radio](bluetooth/le_radio.c) addresses its 17 anchor words through
+a command port. A PI32v2 `csync` separates the write data from its
+command or the read command from its result. Each [frame](bluetooth/le_radio.h)
+holds two transmit banks in field order. Empty packets update the header
+and retain the previous DMA offset. The [radio tests](tests/diff_le.py)
+compare both slots, port access order, held priorities and bank selection
+against the factory image. They exercise the register interface without
+simulating over-the-air timing.
+
 The radio and link layer use different entry points to [allocate](bluetooth/le_alloc.c)
 and [release](bluetooth/le_release.c) objects on the same system heap.
 [Link tests](tests/diff_le_link.py) write a pattern through the radio

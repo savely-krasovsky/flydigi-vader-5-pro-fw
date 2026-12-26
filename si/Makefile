@@ -57,7 +57,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/
                    link/identity.o link/mode.o \
                    $(TIMERS) \
                    system/boot.o driver/charger_start.o driver/sleep_timer.o driver/sleep_clock.o \
-                   bluetooth/packet_pool.o bluetooth/le_queue.o \
+                   bluetooth/packet_pool.o bluetooth/le_queue.o bluetooth/le_radio.o \
                    bluetooth/slots.o bluetooth/search.o bluetooth/sniff_window.o \
                    system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
                    storage/user_config.o storage/vfs.o storage/sd_path.o storage/sdfile.o \
@@ -86,6 +86,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u 
        -u radio_rx_pointer -u radio_sniff_init -u receive_limit -u receive_capacity \
        -u sdfile_ops -u sd_path_component -u timer_clock_start -u timer_user_cancel \
        -u buffer_size -u buffer_shrink \
+       -u le_anchor_stop -u le_enable_interrupts \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
        -u list_remove -u list_append -u queue_send -u mass_shutdown \
        -u usb_rx_status -u usb_send_status $(addprefix -u ,$(NOR_API)) \

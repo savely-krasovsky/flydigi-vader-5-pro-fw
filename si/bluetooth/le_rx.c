@@ -89,10 +89,10 @@ static void received_request(LeRadio *radio, const struct LeReceive *packet)
              * are returned before switching to connection callbacks. */
             LeFrame *frame = &radio->frame;
             unsigned sequence = (frame->tx_toggle & 1) << 2;
-            frame->tx_adv[0] = (packet->header >> 2) & 16;
-            frame->tx_data[0] = sequence | 1;
-            frame->tx_adv[1] = (packet->header >> 2) & 16;
-            frame->tx_data[1] = sequence ^ 5;
+            frame->tx0_adv = (packet->header >> 2) & 16;
+            frame->tx0_data = sequence | 1;
+            frame->tx1_adv = (packet->header >> 2) & 16;
+            frame->tx1_data = sequence ^ 5;
             radio->tx_sequence = 0;
             le_dma_release(radio->tx[0]);
             le_dma_release(radio->tx[1]);

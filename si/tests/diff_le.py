@@ -99,6 +99,12 @@ def compare_radio(elf, app):
             pair.call("le_anchor_write", 0x1E18530, slot, index, value)
             read = pair.call("le_anchor_read", 0x1E18678, slot, index, result=True)
             require(read == value, "Indirect anchor data")
+        pair.call("le_anchor_stop", 0x1E1869E, slot)
+        require(pair.factory.anchors[i, 14] == 0, "Stop clears the high anchor word")
+        pair.call("le_enable_interrupts", 0x1E186F0, slot)
+        for reg in (12, 16, 48):
+            mask = 0x101 << i
+            require(pair.factory.regs[reg] & mask == mask, "LE slot interrupt sources")
         pair.call("le_latency_disable", 0x1E188CE, slot)
         for start in (0, 1, 2, 65536, 65537, 0xFFFFFF, 0xFFFFFFFF):
             pair.call("le_enable", 0x1E18790, slot, start)
@@ -111,12 +117,18 @@ def compare_radio(elf, app):
                     cpu.busy = 3
                 pair.call(name, pc, slot)
         for held in range(0, 256, 32):
-            for priority in (1, 31, 0, 7, 2):
+            for priority in (1, 31, 0, 7, 2, 32, 127, 255):
                 for cpu in pair.both:
-                    cpu.write(radio+591, "B", held)
+                    cpu.write(radio+591, "B", held | 9)
+                    cpu.write(radio+94, "HH", 3, 4)
                 pair.call("le_set_priority", 0x1E18624, radio, priority)
+                level = priority & 31 if priority else 9
+                require(pair.factory.read(radio+591, "B") == (held | level,), "LE priority level")
+                fields = (3, 4) if held & 32 else (priority, priority)
+                require(pair.factory.read(radio+94, "HH") == fields, "LE frame priority hold")
                 pair.call("le_hold", 0x1E188C2, radio, priority)
-        for index in range(2):
+        for index in (0, 1, 2, 255):
+            bank = int(index != 0)
             for length in (0, 1, 2, 27, 251, 255):
                 for header in (*range(0, 1024, 47), 0xFFFF):
                     control = rng.randbytes(12)
@@ -127,6 +139,15 @@ def compare_radio(elf, app):
                         cpu.write(slot+24, "B", override)
                         cpu.write(PAYLOAD+12, "HB", header, length)
                     pair.call("le_prepare_tx", 0x1E18576, slot, PAYLOAD, index)
+                    other = 2 * (1 - bank)
+                    for field in (0, 4, 8):
+                        offset = field + other
+                        require(pair.factory.load(radio+18+offset, 2) == control[offset:offset+2],
+                                "Inactive transmit bank")
+                    address = control[2*bank:2*bank+2]
+                    if length:
+                        address = (PAYLOAD+16-EXCHANGE).to_bytes(2, "little")
+                    require(pair.factory.load(radio+18+2*bank, 2) == address, "Transmit DMA offset")
     for address in (0, RADIOS, RADIOS+596):
         pair.call("le_radio_free", 0x1E19FDA, address)
     for _ in range(128):
