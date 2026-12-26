@@ -26,13 +26,11 @@ class PowerCycle(Usb, Records):
                                  (368, "board_power_off", 0x1E03CFE)):
             require(self.read(POWER + offset, "I") == (self.symbols.get(name, pc),), name)
 
-
     def prepare_sleep(self):
         self.start_timers()
         self.board_setup()
         seed_scheduler(self, (0,))
-        self.write(CONTROLLER + 404, "2I", self.symbols.get("charger_input_wake", 0x1E0B24C),
-                   self.symbols.get("charger_full_wake", 0x1E0B26A))
+        self.call(self.symbols.get("charger_start", 0x1E0C5F0), 0, 0x2920, budget=30000)
         self.write(DEVICE, "B", 41)
         self.write(SCHEDULER, "I", 2)
         self.write(DEADLINE, "I", 30)

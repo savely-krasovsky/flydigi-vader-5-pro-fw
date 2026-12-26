@@ -23,6 +23,7 @@ void wake_clear(unsigned index);
 void wake_enable(unsigned index);
 void wake_disable_charger(void);
 void wake_configure(const WakeConfig *config);
+void wake_pin_configure(unsigned index, const WakePin *pin);
 void wake_pins_configure(const WakeConfig *config);
 uint8_t wake_sources(void);
 
