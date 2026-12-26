@@ -19,5 +19,7 @@ _Static_assert(sizeof(Channels) == 14 && offsetof(Channels, remote_interrupt) ==
 
 void channels_reset(void);
 void channels_connect(unsigned service);
+void channels_configure(unsigned service);
+void channels_signal(uint8_t *packet);
 
 #endif

@@ -1,0 +1,275 @@
+#include "bluetooth/channels.h"
+#include "bluetooth/bytes.h"
+#include "bluetooth/commands.h"
+#include "bluetooth/hci.h"
+#include "link/bluetooth.h"
+#include "reconstruction/ram.h"
+#include "system/message.h"
+#include "system/task_config.h"
+#include "usb/device.h"
+#include <string.h>
+
+enum {
+    CONNECTION_REQUEST = 2,
+    CONNECTION_RESPONSE,
+    CONFIGURE_REQUEST,
+    CONFIGURE_RESPONSE,
+    DISCONNECT_REQUEST,
+    DISCONNECT_RESPONSE,
+    INFORMATION_REQUEST = 10,
+    INFORMATION_RESPONSE
+};
+enum { PSM_RFCOMM = 3, EXTENDED_FEATURES = 2, FIXED_CHANNELS = 3 };
+enum { HOST_MTU = 800 };
+
+typedef struct {
+    uint8_t type, handle, flags, acl_size[2], length[2], channel[2];
+    uint8_t code, identifier, size[2], value[12];
+} SignalPacket;
+
+_Static_assert(sizeof(SignalPacket) == 25 && offsetof(SignalPacket, value) == 13,
+               "H4 signaling packet");
+
+#define SIGNAL(code, id, size)                                                                     \
+    HCI_ACL, 0x32, HCI_ACL_FIRST, (size) + 8, 0, (size) + 4, 0, 1, 0, code, id, size, 0
+static const uint8_t configure_request[] = {
+    SIGNAL(CONFIGURE_REQUEST, 1, 8), 64, 0, 0, 0, 1, 2, 48, 0};
+static const uint8_t connect_response[] = {
+    SIGNAL(CONNECTION_RESPONSE, 1, 8), 64, 0, 65, 0, 0, 0, 0, 0};
+static const uint8_t feature_response[] = {
+    SIGNAL(INFORMATION_RESPONSE, 2, 8), 2, 0, 0, 0, 0x80, 2, 0, 0};
+static const uint8_t configure_response[] = {
+    SIGNAL(CONFIGURE_RESPONSE, 1, 10), 64, 0, 0, 0, 0, 0, 1, 2, 0xa0, 2};
+static const uint8_t fixed_response[] = {
+    SIGNAL(INFORMATION_RESPONSE, 2, 12), 3, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0};
+static const uint8_t disconnect_response[] = {SIGNAL(DISCONNECT_RESPONSE, 1, 4), 71, 0, 70, 0};
+
+static void put_word(uint8_t *field, unsigned value)
+{
+    field[0] = value;
+    field[1] = value >> 8;
+}
+
+static void prepare_signal(SignalPacket *packet, const uint8_t *form, unsigned length)
+{
+    memcpy(packet, form, length);
+    packet->handle = controller.connection_handle;
+    packet->identifier = controller.request_id;
+}
+
+static void send_signal(const SignalPacket *packet)
+{
+    hci_send_acl((const uint8_t *)packet + 1, packet->acl_size[0] + 4);
+    controller.acl_sent++;
+}
+
+static uint16_t remote_channel(unsigned service, uint16_t fallback)
+{
+    switch (service) {
+        case PSM_SDP:
+            return controller.channels.remote_sdp;
+        case PSM_RFCOMM:
+            return 0;
+        case PSM_HID_CONTROL:
+            return controller.channels.remote_control;
+        case PSM_HID_INTERRUPT:
+            return controller.channels.remote_interrupt;
+        default:
+            return fallback;
+    }
+}
+
+void channels_configure(unsigned service)
+{
+    uint8_t packet[100];
+    for (unsigned i = 0; i < sizeof configure_request; i++)
+        packet[i] = configure_request[i];
+    packet[1] = controller.connection_handle;
+    packet[7] = 1;
+    packet[8] = 0;
+    packet[10] = ++controller.signal_id;
+    put_word(packet + 13, remote_channel(service, 64));
+    put_word(packet + 19, HOST_MTU);
+    hci_send_acl(packet + 1, sizeof configure_request - 1);
+    controller.acl_sent++;
+}
+
+static void incoming_channel(uint16_t source)
+{
+    Channels *channels = &controller.channels;
+    if (++channels->last > UINT8_MAX)
+        channels->last = 0x44;
+    switch (controller.channel_argument) {
+        case PSM_SDP:
+            controller.channel_service = PSM_SDP;
+            channels->remote_sdp = source;
+            channels->local_sdp = channels->last;
+            break;
+        case PSM_HID_CONTROL:
+            channels->remote_control = source;
+            controller.channel_service = PSM_HID_CONTROL;
+            channels->local_control = channels->last;
+            if (controller.incoming_link != 1)
+                controller.incoming_link = 1;
+            break;
+        case PSM_HID_INTERRUPT:
+            if (controller.incoming_link == 1)
+                hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
+            channels->remote_interrupt = source;
+            controller.channel_service = PSM_HID_INTERRUPT;
+            channels->local_interrupt = channels->last;
+            break;
+    }
+
+    SignalPacket reply;
+    prepare_signal(&reply, connect_response, sizeof connect_response);
+    put_word(reply.value, channels->last);
+    put_word(reply.value + 2, remote_channel(controller.channel_service, 65));
+    send_signal(&reply);
+    task_delay(1);
+    channels_configure(controller.channel_service);
+}
+
+static void outgoing_channel(uint8_t result)
+{
+    if (result) {
+        controller.retry_phase = RETRY_WAIT;
+        controller.retry_ticks = 5;
+        return;
+    }
+    controller.flags &= ~PEER_CONNECTING;
+    Channels *channels = &controller.channels;
+    switch (controller.channel_service) {
+        case PSM_SDP:
+            channels->remote_sdp = controller.channel_argument;
+            channels->local_sdp = channels->last;
+            break;
+        case PSM_HID_CONTROL:
+            channels->remote_control = controller.channel_argument;
+            channels->local_control = channels->last;
+            break;
+        case PSM_HID_INTERRUPT:
+            channels->remote_interrupt = controller.channel_argument;
+            channels->local_interrupt = channels->last;
+            break;
+    }
+    channels_configure(controller.channel_service);
+}
+
+static void configuration_complete(void)
+{
+    if (controller.incoming_link != 1 && controller.channel_service == PSM_HID_CONTROL) {
+        controller.channel_service = PSM_HID_INTERRUPT;
+        channels_connect(PSM_HID_INTERRUPT);
+        controller.control_ready = 1;
+    }
+    if (controller.channel_argument == controller.channels.local_control) {
+        controller.control_ready = 1;
+        return;
+    }
+    if (controller.channel_argument != controller.channels.local_interrupt ||
+        controller.control_ready != 1)
+        return;
+
+    if (controller.incoming_link == 1 && !(controller.profile_dirty & 1)) {
+        controller.profile_dirty = 1;
+        memset(controller.link_key, 1, sizeof controller.link_key);
+    }
+    controller.control_ready = 2;
+    controller.wireless_ready = 1;
+    controller.hid_ready = 1;
+    controller.incoming_link = 0;
+    controller.retry_phase = 0;
+    controller.retry_ticks = 0;
+    if ((controller.flags & VENDOR_SESSION) && (controller.flags & USB_HOST)) {
+        controller.flags &= ~USB_HOST;
+        usb_disable();
+    }
+}
+
+static void disconnect_channel(uint16_t source)
+{
+    controller.source_channel = source;
+    SignalPacket reply;
+    prepare_signal(&reply, disconnect_response, sizeof disconnect_response);
+    put_word(reply.value, controller.channel_argument);
+    put_word(reply.value + 2, source);
+    send_signal(&reply);
+    if (source == controller.channels.remote_control) {
+        bluetooth_disconnect();
+        if (controller.link_state) {
+            if (controller.flags & USB_HOST) {
+                controller.pending_mode = IDLE_MODE;
+                task_post(bt_main_name, BT_CABLE, 0, NULL);
+            }
+        } else {
+            controller.hid_ready = 0;
+            controller.disconnect_pending = 0;
+            controller.wireless_ready = 0;
+            if (controller.flags & SWITCH_PAGE) {
+                controller.flags |= RETRY_DISCONNECT;
+                controller.retry_action = RETRY_CONNECT;
+                controller.retry_delay = 10;
+            } else
+                controller.wired_requested = 1;
+        }
+    } else if (source == controller.channels.remote_sdp && controller.incoming_link != 1) {
+        controller.channels.last = 0x3f;
+        controller.channel_service = PSM_HID_CONTROL;
+        channels_connect(PSM_HID_CONTROL);
+    }
+}
+
+static void information(uint8_t type)
+{
+    SignalPacket reply;
+    if (type == EXTENDED_FEATURES) {
+        prepare_signal(&reply, feature_response, sizeof feature_response);
+    } else if (type == FIXED_CHANNELS) {
+        prepare_signal(&reply, fixed_response, sizeof fixed_response);
+    } else
+        return;
+    send_signal(&reply);
+}
+
+void channels_signal(uint8_t *packet)
+{
+    controller.classic_channel = bt_read16(packet, 6);
+    controller.request_id = packet[9];
+    controller.channel_argument = bt_read16(packet, 12);
+    switch (packet[8]) {
+        case CONNECTION_REQUEST:
+            packet[8] = 0;
+            incoming_channel(bt_read16(packet, 14));
+            break;
+        case CONNECTION_RESPONSE:
+            packet[8] = 0;
+            outgoing_channel(packet[16]);
+            break;
+        case CONFIGURE_REQUEST: {
+            packet[8] = 0;
+            uint16_t remote = controller.channel_argument == controller.channels.local_control
+                                  ? controller.channels.remote_control
+                              : controller.channel_argument == controller.channels.local_interrupt
+                                  ? controller.channels.remote_interrupt
+                                  : controller.channels.remote_sdp;
+            SignalPacket reply;
+            prepare_signal(&reply, configure_response, sizeof configure_response);
+            put_word(reply.value, remote);
+            send_signal(&reply);
+            break;
+        }
+        case CONFIGURE_RESPONSE:
+            packet[8] = 0;
+            configuration_complete();
+            break;
+        case DISCONNECT_REQUEST:
+            packet[8] = 0;
+            disconnect_channel(bt_read16(packet, 14));
+            break;
+        case INFORMATION_REQUEST:
+            if (packet[10] >= 2)
+                information(packet[12]);
+            break;
+    }
+}

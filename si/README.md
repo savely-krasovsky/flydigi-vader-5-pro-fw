@@ -603,6 +603,12 @@ outbound ACL packets. They also cover the Switch report interval in sniff
 mode, Classic HID channel setup and LE key distribution. The inbound ACL
 handler is still an import.
 
+[Classic signaling](bluetooth/signaling.c) handles incoming and outgoing
+SDP and HID channels. [Tests](tests/diff_signaling.py) compare the
+signaling branch directly with the factory ACL entry on CID 1. They
+follow the control and interrupt channels through configuration and check
+that a peer disconnect requests the correct link or cable transition.
+
 The Classic [service database](bluetooth/services.c) describes the HID
 and PnP records in modes 18 and 19. The [SDP tests](tests/diff_sdp.py)
 reassemble 64-byte fragments, parse the data elements and verify both
