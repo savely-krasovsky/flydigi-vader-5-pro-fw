@@ -515,8 +515,11 @@ peer history and host selection. The [peer history test](tests/diff_profiles.py)
 seeds both stacks identically at entry and checks all 383 read lengths.
 The routine copies all ten slots even on a zero-length read. The settings
 test also observes the stored startup option and rumble profile before SI
-overrides both. Stack contents at entry can differ between full boots, so
-equivalence on an empty store remains open.
+overrides both. The last Classic peer, list of four peers and profile
+selection share a buffer. A missing mode can therefore select a host
+using the first bytes of a previous read. The tests check truncated
+records with three stack fill patterns. Stack contents at entry can
+differ between full boots, so equivalence on an empty store remains open.
 
 The boot test reaches the first mailbox wait and delay in
 [user_main](link/user.c) before dispatching
