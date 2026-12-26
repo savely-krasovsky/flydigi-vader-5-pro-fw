@@ -29,6 +29,8 @@ void sniff_request(LmpConnection *connection, unsigned interval, unsigned attemp
 void sniff_close(LmpConnection *connection, bool resume);
 void sniff_detach(LmpConnection *connection);
 void sniff_exit(LmpConnection *connection);
+void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters);
+void sniff_peer_exit(LmpConnection *connection);
 void sniff_request_exit(LmpConnection *connection);
 void mode_change(uint8_t mode, uint16_t handle, unsigned interval);
 

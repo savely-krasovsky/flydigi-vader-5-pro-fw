@@ -121,6 +121,7 @@ def run(elf, application, *, sdk=False):
                     diff_sniff_window.compare,
                     diff_sniff_schedule.compare, diff_sniff_schedule.compare_cycle,
                     diff_sniff_schedule.compare_pair, diff_sniff_schedule.compare_wrap,
+                    diff_sniff_schedule.compare_peer, diff_sniff_schedule.compare_counterproposal,
                     diff_sniff.compare, diff_sniff.compare_requests, diff_sniff.compare_policy,
                     diff_baseband.compare_acl, diff_classic_clock.compare,
                     diff_classic_clock.compare_irq, diff_classic_clock.compare_supervision,
