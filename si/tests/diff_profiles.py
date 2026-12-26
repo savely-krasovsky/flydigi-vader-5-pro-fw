@@ -42,6 +42,50 @@ def compare_history(elf, app):
     return pair.results()
 
 
+def compare_settings(elf, app):
+    slot = 0x2960
+
+    class Settings(PartialRecords):
+        changes = None
+
+        def run(self, count):
+            if self.changes is None:
+                return super().run(count)
+            # The startup overrides hide the stored values on return.
+            ran = super().run(1)
+            fields = self.load(CONTROLLER+27, 20)
+            state = (fields[0], fields[7], fields[19], self.load(slot, 1)[0])
+            if not self.changes or state != self.changes[-1]:
+                self.changes.append(state)
+            return ran
+
+    pair = MemoryPair(elf, app, ((CONTROLLER, 48), (slot, 1)), Settings)
+    previous = bytes([0x55, 9, 8, 42, 1, 0xc6]) + bytes(18)
+    records = [bytes([signature, 7, index, 23, 0, wake]) + bytes(18)
+               for signature, index, wake in itertools.product((0, 0x55), (0, 8, 9, 255),
+                                                               (0xc6, 0, 255))]
+    partial = bytes([0x55, 7, 9, 23, 0, 0x80]) + bytes(18)
+    records.extend(partial[:length] for length in range(len(partial)))
+    for record in records:
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, b"!"*48)
+            cpu.write(slot, "B", 0xee)
+            cpu.store(cpu.call_stack-8-len(previous), previous)
+            cpu.records[123] = record
+            cpu.changes = []
+        pair.call("records_load_settings", 0x1E03092)
+        a, b = pair.both
+        require(a.changes == b.changes, "Settings restore order")
+        data = record + previous[len(record):]
+        valid = data[0] == 0x55
+        selected = data[2] if valid and data[2] <= 8 else 0
+        source = 0xc6 if valid and data[5] == 0xc6 else 0xff
+        require(a.changes[-1] == (4, 184, source, selected), "Settings defaults")
+        if valid:
+            require((data[1], data[3], data[5], selected) in a.changes, "Startup overrides")
+    return pair.results()
+
+
 class Profiles(Records):
     def restore(self):
         if not self.tracing:

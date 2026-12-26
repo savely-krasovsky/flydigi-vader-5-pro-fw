@@ -1,6 +1,5 @@
 #include "storage/records.h"
 #include "reconstruction/ram.h"
-#include <stdbool.h>
 #include <string.h>
 
 void records_load_model(void)
@@ -25,6 +24,8 @@ int records_save_mode(PendingMode action)
     return records_write(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
 }
 
+enum { SETTINGS_SIGNATURE = 0x55, LAST_SLOT = 8, DEFAULT_OPTION = 4 };
+
 typedef struct {
     uint8_t signature, option, slot, rumble, reserved, wake;
     uint8_t tail[18];
@@ -40,7 +41,7 @@ void records_save_wake(void)
     /* The writer populates only the five fields used at startup. The
      * remaining record bytes retain their previous stack contents. */
     SettingsRecord settings;
-    settings.signature = 0x55;
+    settings.signature = SETTINGS_SIGNATURE;
     settings.option = controller.startup_option;
     settings.slot = startup_slot;
     settings.rumble = controller.rumble.profile;
@@ -52,12 +53,21 @@ void records_load_settings(void)
 {
     SettingsRecord settings;
     records_read(RECORD_SETTINGS, &settings, sizeof settings);
-    bool valid = settings.signature == 0x55;
-    startup_slot = valid && settings.slot <= 8 ? settings.slot : 0;
-    controller.wake_variant =
-        valid && settings.wake == WAKE_ALTERNATE ? WAKE_ALTERNATE : WAKE_STANDARD;
+    if (settings.signature == SETTINGS_SIGNATURE) {
+        controller.startup_option = settings.option;
+        startup_slot = settings.slot > LAST_SLOT ? 0 : settings.slot;
+        controller.rumble.profile = settings.rumble;
+        controller.wake_variant = settings.wake;
+        if (controller.wake_variant != WAKE_ALTERNATE)
+            controller.wake_variant = WAKE_STANDARD;
+    } else {
+        controller.startup_option = DEFAULT_OPTION;
+        startup_slot = 0;
+        controller.rumble.profile = RUMBLE_DEFAULT;
+        controller.wake_variant = WAKE_STANDARD;
+    }
 
     /* SI overwrites the two stored settings even on a valid read. */
-    controller.startup_option = 4;
+    controller.startup_option = DEFAULT_OPTION;
     controller.rumble.profile = RUMBLE_DEFAULT;
 }
