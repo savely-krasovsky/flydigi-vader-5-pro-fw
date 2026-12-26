@@ -4,6 +4,7 @@
 #include <stdarg.h>
 #include <stdbool.h>
 #include "bluetooth/baseband.h"
+#include "system/semaphore.h"
 
 typedef struct LmpConnection LmpConnection;
 
@@ -48,10 +49,12 @@ struct LmpConnection {
     uint8_t transaction, error, capability, sniff_timer;
     uint8_t detaching, early_remove, audio_open, rx_full;
     uint8_t busy, codec;
-    uint16_t timer, audio_channel, audio_packet_size;
+    uint16_t timer, audio_timer, audio_channel;
     uint32_t audio_discard;
     char *remote_name;
-    uint8_t receive_state[16];
+    Semaphore *audio_ready;
+    ReceivePacket *fragment;
+    ListHead pending_acl;
     uint8_t stage, step, role, switch_role, suspend, policy;
     uint8_t cipher_offset[12], link_key[16];
     uint8_t key_size, mode, mode_sync, esco_state, encryption;
@@ -73,10 +76,12 @@ _Static_assert(sizeof(EscoParameters) == 14 && sizeof(EscoConnection) == 28 &&
                    offsetof(EscoConnection, parameters) == 6 &&
                    offsetof(EscoConnection, owner) == 24,
                "eSCO");
-_Static_assert(sizeof(LmpConnection) == 144 && offsetof(LmpConnection, stage) == 40 &&
-                   offsetof(LmpConnection, role) == 42 && offsetof(LmpConnection, state) == 80 &&
-                   offsetof(LmpConnection, handle) == 88 && offsetof(LmpConnection, link) == 116 &&
-                   offsetof(LmpConnection, esco) == 124 &&
+_Static_assert(sizeof(LmpConnection) == 144 && offsetof(LmpConnection, audio_ready) == 24 &&
+                   offsetof(LmpConnection, fragment) == 28 &&
+                   offsetof(LmpConnection, pending_acl) == 32 &&
+                   offsetof(LmpConnection, stage) == 40 && offsetof(LmpConnection, role) == 42 &&
+                   offsetof(LmpConnection, state) == 80 && offsetof(LmpConnection, handle) == 88 &&
+                   offsetof(LmpConnection, link) == 116 && offsetof(LmpConnection, esco) == 124 &&
                    offsetof(LmpConnection, pairing) == 136 &&
                    offsetof(LmpConnection, role_handler) == 140,
                "Link manager connection");
