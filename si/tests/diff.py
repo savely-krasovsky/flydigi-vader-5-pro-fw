@@ -20,6 +20,7 @@ import diff_voice
 import diff_discovery
 import diff_inquiry
 import diff_link_control
+import diff_lmp_cipher
 import diff_lmp_event
 import diff_lmp_master
 import diff_lmp_release
@@ -134,6 +135,7 @@ def run(elf, application, *, sdk=False):
                     diff_lmp_release.compare_timeout,
                     diff_lmp_role.compare, diff_lmp_role.compare_timeout,
                     diff_lmp_event.compare, diff_lmp_event.compare_voice, diff_lmp_event.compare_switch,
+                    diff_lmp_cipher.compare,
                     diff_lmp_master.compare, diff_lmp_master.compare_switch,
                     diff_lmp_voice.compare, diff_lmp_voice.compare_parameters,
                     diff_acl_receive.compare, diff_acl_receive.compare_queue,
@@ -164,7 +166,8 @@ def run(elf, application, *, sdk=False):
                     diff_le_worker.compare, diff_le_worker.compare_tx, diff_le_worker.compare_reset,
                     diff_le_worker.compare_messages)
     if sdk:
-        comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic)
+        comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_classic,
+                        diff_lmp_cipher.compare_sdk)
     for compare in comparisons:
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)

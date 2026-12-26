@@ -38,7 +38,7 @@ class FlashPort(Nor):
         n, rows = trace
         for pc in rows[:n * 20:20]:
             require((pc & 0x1FFFFFF) < 0x30000, f"Flash access with SFC off at {pc:#x}")
-        return self.record(trace) if self.tracing else n
+        return self.record(trace)
 
     def mmio(self, address, width, write, value):
         if address == TICKS and not write:

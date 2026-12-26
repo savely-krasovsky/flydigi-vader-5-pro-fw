@@ -127,9 +127,9 @@ static void release_services(LmpConnection *connection)
         connection->pairing = NULL;
     }
     lmp_cipher_close(connection);
-    if (connection->audio_timer) {
-        timer_cancel(connection->audio_timer);
-        connection->audio_timer = 0;
+    if (connection->encryption_timer) {
+        timer_cancel(connection->encryption_timer);
+        connection->encryption_timer = 0;
     }
     if (connection->timer) {
         timer_cancel(connection->timer);
