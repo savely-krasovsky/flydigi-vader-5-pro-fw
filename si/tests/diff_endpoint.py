@@ -51,6 +51,25 @@ def compare(elf, app):
             cpu.write(CONTROLLER+384, "I", STATE if present else 0)
         pair.call("usb_assign_rx", 0x1E001E4, 0, 0, BUFFER)
         pair.call("usb_take_rx", 0x1E00216, 0, result=True)
+        # EP0 always uses the shared control address. The data endpoint
+        # sizes, and the OUT bank when selected, reach the last word of
+        # the preceding table.
+        for direction, kind, irq in product((0, 128), range(4), (0, 1)):
+            for cpu in pair.both:
+                cpu.store(STATE, bytes([0xa5]) * 104)
+            pair.call("usb_open_endpoint", 0x1E00C7E, direction, kind, irq, BUFFER)
+            if not present:
+                require(pair.factory.load(STATE, 104) == bytes([0xa5]) * 104, "Inactive EP0")
+                continue
+            require(pair.factory.regs[ADDRESS] == BUFFER, "Control DMA address")
+            require(pair.factory.read(STATE, "I") == (BUFFER,), "Shared control buffer")
+            offset = 68 if direction else 84
+            require(pair.factory.read(STATE + offset, "I") == (64,), "Control packet size")
+            if not direction:
+                bank = BUFFER if kind == 2 else 0
+                require(pair.factory.read(STATE + 52, "I") == (bank,), "EP0 bank selection")
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(104))
         for ep, kind, irq, direction in product(range(1, 5), range(1, 4), (0, 1), (0, 128)):
             pair.call("usb_open_endpoint", 0x1E00C7E, ep | direction, kind, irq, BUFFER)
             if direction:
