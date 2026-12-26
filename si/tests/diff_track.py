@@ -22,6 +22,17 @@ class Profile(Machine):
         self.hook(RANDOM, self.adjust)
         self.adjustment = b"\x80\x7f"
 
+    release_trace = None
+
+    def run(self, count):
+        if self.release_trace is None:
+            return super().run(count)
+        steps = super().run(1)
+        flags = self.read(TRACKS, "4B")
+        if not self.release_trace or flags != self.release_trace[-1]:
+            self.release_trace.append(flags)
+        return steps
+
     def adjust(self, dst, size, *_):
         require(size in (1, 2), "Motion adjustment length")
         self.events.append(self.adjustment[:size])
@@ -90,6 +101,18 @@ def compare(elf, app):
     require(pair.call("track_start_motion", 0x1E07558, 0, 3, result=True) == 0,
             "Acknowledged release frees the first slot")
 
+    # A contact leaves the report before it gives up its binding. The
+    # release latch is the last write, consumed by the next report.
+    for cpu in pair.both:
+        cpu.write(TRACKS, "4B", 1, 0, 23, 11)
+        cpu.release_trace = []
+    pair.call("track_release", 0x1E074A4, 0)
+    for cpu in pair.both:
+        require(cpu.release_trace == [(1, 0, 23, 11), (0, 0, 23, 11), (0, 0, 23, 255),
+                                      (0, 0, 255, 255), (0, 1, 255, 255)],
+                f"Contact release order {cpu.release_trace}")
+        cpu.release_trace = None
+
     for index, step, kind in product(range(6), (0, 1, 17, 59, 60, 127, 255), (0, 1, 2, 3, 7, 255)):
         pair.initialize(rng)
         if step < 60:
@@ -97,6 +120,14 @@ def compare(elf, app):
             for cpu in pair.both:
                 cpu.write(STEPS+8*step, "BBBBBB", kind, 0, 255, 128, 127, duration)
         pair.call("track_load_step", 0x1E074C8, index, step)
+    # A profile can carry a zero-duration drag step. The signed PI32v2
+    # divider returns zero on both axes for either sign of the delta.
+    for horizontal, vertical in ((-128, 127), (1, -1), (0, 0)):
+        for cpu in pair.both:
+            cpu.write(STEPS, "3B2b3B", 2, 3, 7, horizontal, vertical, 0, 9, 255)
+        pair.call("track_load_step", 0x1E074C8, 0, 0)
+        require(pair.factory.read(TRACKS + 16, "2h") == (0, 0), "Zero-duration movement")
+
     for first, source, kind in product(range(7), (0, 1, 239, 240, 241, 242, 243, 255), (0, 10, 11, 13, 255)):
         pair.initialize(rng, first)
         for cpu in pair.both:
