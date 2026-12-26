@@ -62,7 +62,7 @@ static int link_control(uint16_t opcode, uint8_t *parameters)
     return 1;
 }
 
-static int baseband(uint16_t opcode, uint8_t *parameters)
+static int dispatch_baseband(uint16_t opcode, uint8_t *parameters)
 {
     switch (opcode) {
         case 0x0c01:
@@ -135,7 +135,7 @@ static int dispatch(uint16_t opcode, uint8_t *parameters, unsigned length)
         case LINK_POLICY:
             return classic_link_policy(opcode, parameters);
         case BASEBAND:
-            return baseband(opcode, parameters);
+            return dispatch_baseband(opcode, parameters);
         case INFORMATION:
             return information(opcode, parameters);
         case STATUS:
