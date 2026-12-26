@@ -8,6 +8,10 @@
 
 enum { LE_SLOTS = 2, LE_CHANNELS = 40, LE_MAX_PAYLOAD = 251 };
 
+typedef struct {
+    uint8_t kind, address[6];
+} LeAddress;
+
 /* The slot table uses offsets from the start of LE exchange RAM. The
  * first 324 bytes of each frame are shared directly with the radio. */
 typedef struct {
@@ -50,7 +54,7 @@ typedef struct {
     uint8_t reserved, instant_valid;
     uint16_t instant;
     uint32_t clock, interval;
-    uint8_t local[7], peer[7];
+    LeAddress local, peer;
     struct LeReceive *rx[2];
     LePacket *tx[2];
     ListHead received, control, data;

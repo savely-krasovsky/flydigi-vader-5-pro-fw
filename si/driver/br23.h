@@ -85,14 +85,16 @@ typedef struct {
     volatile const uint32_t read_data;
     volatile uint32_t enable, clear;
     volatile const uint32_t pending;
-    uint32_t reserved;
+    volatile uint32_t event_trigger;
     volatile const uint32_t status;
-    uint32_t reserved_registers[4];
+    uint32_t reserved_registers[3];
+    volatile const uint32_t bit_count;
     volatile uint32_t event_enable;
     volatile const uint32_t event_pending;
 } LeRegisters;
 
 _Static_assert(offsetof(LeRegisters, enable) == 12 && offsetof(LeRegisters, status) == 28 &&
+                   offsetof(LeRegisters, bit_count) == 44 &&
                    offsetof(LeRegisters, event_enable) == 48,
                "LE anchor and event port");
 
@@ -106,6 +108,7 @@ _Static_assert(offsetof(AesRegisters, nonce) == 28 && offsetof(AesRegisters, tag
                "BR23 AES DMA");
 #define RANDOM_NUMBER    (*(volatile const uint32_t *)0x1e3b00)
 #define AES              ((AesRegisters *)0x1e4300)
+#define LE_CONTROL       (*(volatile uint32_t *)0x1c8000)
 #define LE_PORT          ((LeRegisters *)0x1c801c)
 #define FLASH_WINDOW     ((FlashWindow *)0x1f0300)
 #define CACHE_CONTROL    (*(volatile uint32_t *)0x101000)
