@@ -37,10 +37,10 @@ class Nor(Storage):
         return size
 
     def nor_program(self, data, address, size, dma):
-        require(not dma and BASE <= address and address + size <= LIMIT, "Programming range")
+        require(dma in (0, 1) and BASE <= address and address + size <= LIMIT, "Programming range")
         require((address & 255) + size <= 256, "Page boundary crossed")
         body = self.load(data, size)
-        self.events.append(("program", address, body))
+        self.events.append(("program DMA" if dma else "program", address, body))
         mapped = MAPPED + address - BASE
         old = self.load(mapped, size)
         self.store(mapped, bytes(a & b for a, b in zip(body, old)))

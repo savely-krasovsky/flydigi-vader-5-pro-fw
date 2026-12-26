@@ -37,3 +37,24 @@ class VmTests(unittest.TestCase):
         self.assertEqual(self.si.read(VM_DATA + 4096, "I"), (CURRENT,))
         self.assertEqual(self.si.load(VM_DATA + 4100, len(latest)), latest)
         self.assertEqual(self.si.read(VM + 360, "IBB"), (PARTITION + 4100 + len(latest), 80, 3))
+
+    def test_identical_prefix(self):
+        self.si.start_stacks()
+        self.start()
+        self.si.store(BUFFER, b"abcdef")
+        self.assertEqual(self.si.call("vm_write", 121, BUFFER, 6, budget=50000), 6)
+        next_write = self.si.read(VM + 360, "I")
+        self.assertEqual(self.si.call("vm_write", 121, BUFFER, 3, budget=50000), 3)
+        self.assertEqual(self.si.events, [])
+        self.assertEqual(self.si.read(VM + 360, "I"), next_write)
+        self.assertEqual(self.si.call("records_read", 121, BUFFER, 6), 6)
+        self.assertEqual(self.si.load(BUFFER, 6), b"abcdef")
+
+    def test_dma_body_only(self):
+        self.si.start_stacks()
+        self.start()
+        self.si.store(BUFFER, bytes(512))
+        self.assertEqual(self.si.call("vm_write_dma", 125, BUFFER, 512, budget=50000), 512)
+        self.assertEqual([op for op, *_ in self.si.events],
+                         ["program", "program DMA", "program DMA", "program DMA"])
+        self.assertEqual(self.si.load(VM_DATA + 4, 516), entry(125, bytes(512)))

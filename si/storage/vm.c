@@ -1,4 +1,5 @@
 #include "storage/vm.h"
+#include "storage/vm_write.h"
 #include "driver/flash.h"
 #include "reconstruction/ram.h"
 #include "driver/crc.h"
@@ -6,22 +7,13 @@
 #include "system/interrupt.h"
 #include <string.h>
 
-enum {
-    MAX_PARTITION = 16384,
-    MIN_SECTORS = 8192,
-    COLLECT_PERCENT = 80,
-    VM_CLOSED = -250,
-    VM_NO_SPACE = -251,
-    VM_NO_RECORD = -252,
-    VM_TOO_LONG = -254,
-    VM_BAD_KEY = -256
-};
+enum { MAX_PARTITION = 16384, MIN_SECTORS = 8192, COLLECT_PERCENT = 80 };
 
 /* The mark can advance from COPYING to COPIED to CURRENT with only
  * one-to-zero bit transitions. The other bank is erased after COPIED. */
 enum { COPYING = 0xddeebb77, COPIED = 0xddeeaa55, CURRENT = 0x55aaaa55 };
 
-static void vm_erase_bank(VmBank *bank)
+void vm_erase_bank(VmBank *bank)
 {
     bool small = controller.vm.small_pages;
     unsigned unit = small ? 256 : 4096;
@@ -60,7 +52,7 @@ static bool vm_erased(uint32_t offset, unsigned size)
     return true;
 }
 
-static void vm_collect(void)
+void vm_collect(void)
 {
     VmState *vm = &controller.vm;
     VmBank *source = &vm->banks[vm->active];
@@ -98,7 +90,7 @@ static void vm_collect(void)
     mark_bank(spare, CURRENT);
 }
 
-static int vm_needs_collection(void)
+int vm_needs_collection(void)
 {
     VmState *vm = &controller.vm;
     VmBank *active = &vm->banks[vm->active];
@@ -183,7 +175,7 @@ int vm_start(void)
     return 0;
 }
 
-static void vm_enter(void)
+void vm_enter(void)
 {
     interrupt_lock();
     controller.vm_busy = 1;
@@ -191,7 +183,7 @@ static void vm_enter(void)
     mutex_lock(&controller.vm.lock, UINT32_MAX);
 }
 
-static void vm_leave(void)
+void vm_leave(void)
 {
     interrupt_lock();
     controller.vm_busy = 0;
