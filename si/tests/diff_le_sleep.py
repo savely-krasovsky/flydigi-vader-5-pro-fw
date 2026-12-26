@@ -1,0 +1,77 @@
+"""Use the power manager to suspend and resume a live LE slot."""
+
+from diff_le import PHASE, POWER, RADIOS, SLOTS, WAKE, slot_pair
+from machine import require
+
+
+def compare(elf, app):
+    pair = slot_pair(elf, app)
+    slot = pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+    pair.call("le_register_power", 0x1E1A42A, slot)
+    client, = pair.factory.read(POWER, "I")
+    require(pair.factory.read(client+8, "II") == (SLOTS, 0x1E1850C), "Registered BLE operations")
+
+    def prepare(clock, period, latency, event, instant, state=0):
+        for cpu in pair.both:
+            cpu.regs.update({28: 0, 20: 0, 52: 0, 44: 0, PHASE: 0, WAKE: 0x80})
+            cpu.write(RADIOS+342, "BBH", bool(latency), state, latency)
+            cpu.write(RADIOS+349, "B", instant is not None)
+            cpu.anchors.update({
+                (0, 0): clock & 65535, (0, 14): 0x8000 | (clock >> 16),
+                (0, 1): 0x8000 | (period & 32767), (0, 15): period >> 16,
+                (0, 2): 0x7800 | latency, (0, 3): event, (0, 5): instant or 0,
+                (0, 6): 0x0F23, (0, 9): 5 | (latency << 7),
+            })
+
+    def timeout():
+        return pair.call("power_timeout", 0x1E0D9C0, POWER, result=True)
+
+    for status, pending, alternate in ((2, 0, 0), (0, 1, 0), (0, 0, 1)):
+        prepare(10, 12, 0, 8, None)
+        for cpu in pair.both:
+            cpu.regs.update({28: status, 12: 1, 20: pending, 48: 1, 52: alternate})
+        require(timeout() == 0, "Pending event must inhibit sleep")
+
+    # The first clock read sees zero. A new countdown begins between
+    # the two reads, so the sleep budget must be recomputed.
+    prepare(30, 12, 0, 8, None)
+    for cpu in pair.both:
+        cpu.reads[8] = [0, 0x8000]
+    require(timeout() == 26*625, "Countdown rollover")
+
+    for clock in (0, 1, 4, 5, 13, 65537):
+        for latency, state in ((0, 0), (9, 0), (9, 1), (511, 2)):
+            for instant in (None, 0xFFFF, 0, 1, 8, 9, 10, 500):
+                prepare(clock, 24, latency, 0xFFFF, instant, state)
+                duration = timeout()
+                if clock < 5 or instant == 0xFFFF:
+                    require(not duration, "Imminent event")
+                elif not latency or state == 1:
+                    require(duration == (clock-4)*625, "No skipped events")
+                if duration:
+                    for cpu in pair.both:
+                        cpu.regs[28] = 0x1904
+                        cpu.reads[PHASE] = [0x800, 0x800, 0]
+                        cpu.reads[28] = [0x1904, 0x1900, 0x1920, 0x1921, 0x1921, 0x1921, 0x1929]
+                    pair.call("power_suspend", 0x1E0DBE8, POWER, duration)
+                    for cpu in pair.both:
+                        require(not any(cpu.reads.values()), "Handshake incomplete")
+                        cpu.regs[28] |= 0x80
+                    pair.call("power_resume_clients", 0x1E0D8F2, duration)
+                    require(pair.factory.regs[WAKE] == 0x82, "Wake request")
+
+    for period in (6, 22, 0x10002):
+        for clock in (1, 5, 6, 20, 0x10003):
+            for latency in (0, 1, 37, 511):
+                for usec in (0, 624, 625, 1249, 3750, 12500, 475001, 0xFFFFFFFD):
+                    prepare(clock, period, latency, 65535, None)
+                    for cpu in pair.both:
+                        cpu.regs[44] = (625 - usec % 625) % 625
+                    pair.call("power_resume_clients", 0x1E0D8F2, usec)
+                    require(pair.factory.regs[32] == usec % 625, "Fractional correction")
+                    offset = pair.factory.regs[36]
+                    high = (offset >> 16) | (0xFFFF0000 if offset & 0x80000000 else 0)
+                    require(pair.factory.regs[40] == high, "Signed high clock")
+    pair.call("le_slot_close", 0x1E19FE8, slot, budget=20000)
+    require(pair.factory.read(POWER, "II") == (POWER, POWER), "BLE power release")
+    return pair.results()

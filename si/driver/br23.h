@@ -93,6 +93,8 @@ typedef struct {
 } LeRegisters;
 
 _Static_assert(offsetof(LeRegisters, enable) == 12 && offsetof(LeRegisters, status) == 28 &&
+                   offsetof(LeRegisters, sleep_remainder) == 32 &&
+                   offsetof(LeRegisters, sleep_slots_high) == 40 &&
                    offsetof(LeRegisters, bit_count) == 44 &&
                    offsetof(LeRegisters, event_enable) == 48,
                "LE anchor and event port");
