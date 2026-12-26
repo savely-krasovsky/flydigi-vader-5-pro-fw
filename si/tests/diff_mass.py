@@ -67,3 +67,47 @@ def compare(elf, app):
         counts.update(extra)
         coverage.update(visited)
     return counts, coverage
+
+
+def compare_media(elf, app):
+    from diff_device import HANDLE
+    from kernel import SCHEDULER_WINDOWS
+    from media import MASS_LOCK, NAME, STORAGE, Media
+
+    pair = UsbCallbacks(elf, app, ((CONTROLLER, 6712), (STORAGE, 64), (HANDLE, 128),
+                                    (STATE, 256), (0x119f8, 272), *SCHEDULER_WINDOWS), Media)
+    pair.call("mutex_create", 0x21C2, MASS_LOCK)
+    for context, present in product((0, STORAGE), (False, True)):
+        for cpu in pair.both:
+            cpu.write(MASS, "I", context)
+            cpu.store(NAME, b"sd0\0")
+            cpu.present = present
+        for _ in range(2):
+            pair.call("mass_open_media", 0x1E01C2C, NAME)
+        for _ in range(2):
+            pair.call("mass_close_media", 0x1E01BAC)
+
+    for online, ejected, mounted, handle in product((0, 1), (0, 1), (0, HANDLE), (0, HANDLE)):
+        for cpu in pair.both:
+            cpu.online = online
+            cpu.write(STORAGE+48, "B", ejected)
+            cpu.write(STORAGE+52, "I", mounted)
+        pair.call("mass_ready", 0x1E00F08, handle, result=True)
+    for sector, count in product((0, 1, 0xfffe, 0xffff, 0x10001), range(5)):
+        for cpu in pair.both:
+            cpu.write(NAME, "I", sector)
+        pair.call("mass_read_be32", 0x1E00F4C, NAME, result=True)
+        pair.call("mass_stage", 0x1E00FA8, sector, count, NAME)
+
+    for cpu in pair.both:
+        cpu.write(REQUEST, "BBHHH", 0xa1, 254, 0, 0, 1)
+        cpu.store(NAME, bytes(range(256)))
+    pair.call("mass_setup", 0x1E00D74, DEVICE, REQUEST, result=True)
+    for size in (0, 1, 31, 64, 65, 192):
+        pair.call("mass_send", 0x1E00F06, NAME, size, result=True)
+        require(pair.factory.packets == pair.rebuilt.packets, "USB mass storage packets")
+    for direction, error in product((0, 1), (0, 2, 3, 15)):
+        for cpu in pair.both:
+            cpu.write(STORAGE+39, "I", 0x11223344)
+        pair.call("mass_error", 0x1E00F62, direction, error)
+    return pair.results()

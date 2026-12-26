@@ -5,7 +5,7 @@
 #include "usb/control.h"
 #include <string.h>
 
-enum { GET_MAX_LUN = 0xfe, BULK_RESET = 0xff, SECTOR_BUFFER = 4096 };
+enum { GET_MAX_LUN = 0xfe, BULK_RESET = 0xff, SECTOR_BUFFER = 2 * BANK_SIZE };
 
 static const uint8_t mass_interface[] = {USB_INTERFACE(0, 2, 8, 6, 0x50, 0),
                                          USB_ENDPOINT(USB_IN | 1, USB_BULK, USB_PACKET_SIZE, 1),
