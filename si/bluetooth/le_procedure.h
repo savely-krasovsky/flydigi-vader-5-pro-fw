@@ -26,8 +26,17 @@ typedef enum {
     LL_PING_RSP,
     LL_LENGTH_REQ,
     LL_LENGTH_RSP,
+    LL_PHY_REQ,
+    LL_PHY_RSP,
+    LL_PHY_UPDATE_IND,
+    LL_CALIBRATION_REQ = 0x40,
+    LL_CALIBRATION_RSP,
+    LL_VENDOR_STATUS,
     LL_VENDOR_CONTROL = 0x44,
-    LL_VENDOR_REQUEST = 0x48
+    LL_VENDOR_READY,
+    LL_VENDOR_REQUEST = 0x48,
+    LL_OFFSET_IND,
+    LL_OFFSET_ACK = 0x50
 } LeOpcode;
 
 /* A procedure alternates control PDUs with peer responses or a local

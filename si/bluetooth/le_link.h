@@ -99,6 +99,6 @@ void le_push_acl(const uint8_t *packet);
 void le_deliver_acl(LeLink *link, struct LeReceive *packet);
 void le_receive_data(LeLink *link, struct LeReceive *packet);
 void le_release_acl(uint8_t *acl);
-bool le_instant_passed(unsigned instant, unsigned current);
+bool le_instant_passed(uint16_t instant, uint16_t current);
 
 #endif
