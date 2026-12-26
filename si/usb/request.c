@@ -5,7 +5,7 @@
 #include "usb/endpoint.h"
 #include "usb/interface.h"
 
-enum { REMOTE_WAKEUP = 1 };
+enum { REMOTE_WAKEUP = 1, TEST_MODE = 2 };
 
 static void status_reply(UsbDevice *device, const UsbRequest *request)
 {
@@ -18,22 +18,32 @@ static void endpoint_request(UsbDevice *device, const UsbRequest *request)
     unsigned endpoint = request->index & 15;
     switch (request->request) {
         case USB_GET_STATUS:
-            if (device->state != USB_DEFAULT && (device->state != USB_ADDRESSED || !endpoint))
+            if (device->state == USB_DEFAULT || (device->state == USB_ADDRESSED && endpoint))
+                device->phase = USB_STALL;
+            else
                 status_reply(device, request);
             break;
         case USB_CLEAR_FEATURE:
-            if (device->state == USB_CONFIGURED && !(uint8_t)request->value) {
-                if (request->index & USB_IN)
-                    usb_write_tx_csr(endpoint, 0x40);
-                else
-                    usb_write_rx_csr(endpoint, 0x80);
-                device->phase = USB_IDLE;
-            } else if (device->state == USB_ADDRESSED && !endpoint)
-                device->phase = USB_IDLE;
+            if (device->state == USB_DEFAULT)
+                device->phase = USB_STALL;
+            else if (device->state == USB_CONFIGURED) {
+                if (!(uint8_t)request->value) {
+                    if (request->index & USB_IN)
+                        usb_write_tx_csr(endpoint, 0x40);
+                    else
+                        usb_write_rx_csr(endpoint, 0x80);
+                    device->phase = USB_IDLE;
+                }
+            } else if (device->state == USB_ADDRESSED)
+                device->phase = endpoint ? USB_STALL : USB_IDLE;
             break;
         case USB_SET_FEATURE:
-            if (device->state == USB_CONFIGURED || (device->state == USB_ADDRESSED && !endpoint))
+            if (device->state == USB_DEFAULT)
+                device->phase = USB_STALL;
+            else if (device->state == USB_CONFIGURED)
                 device->phase = USB_IDLE;
+            else if (device->state == USB_ADDRESSED)
+                device->phase = endpoint ? USB_STALL : USB_IDLE;
             break;
     }
 }
@@ -43,18 +53,31 @@ static void device_request(UsbDevice *device, const UsbRequest *request)
     uint8_t value = request->value;
     switch (request->request) {
         case USB_GET_STATUS:
-            if (device->state != USB_DEFAULT)
+            if (device->state == USB_DEFAULT)
+                device->phase = USB_STALL;
+            else
                 status_reply(device, request);
             break;
         case USB_CLEAR_FEATURE:
+            if (value == TEST_MODE) {
+                if (device->state >= USB_DEFAULT && device->state <= USB_CONFIGURED)
+                    device->phase = USB_STALL;
+                break;
+            }
+            /* fall through */
         case USB_SET_FEATURE:
-            if (value == REMOTE_WAKEUP &&
-                (device->state == USB_ADDRESSED || device->state == USB_CONFIGURED))
-                device->phase = USB_IDLE;
+            if (value == REMOTE_WAKEUP) {
+                if (device->state == USB_ADDRESSED || device->state == USB_CONFIGURED)
+                    device->phase = USB_IDLE;
+                else if (device->state == USB_DEFAULT)
+                    device->phase = USB_STALL;
+            }
             break;
         case USB_SET_ADDRESS:
-            if (device->state == USB_CONFIGURED || value == 128)
+            if (device->state == USB_CONFIGURED || value == 128) {
+                device->phase = USB_STALL;
                 break;
+            }
             device->address = value;
             if (request->index || request->length)
                 device->phase = USB_ADDRESS_PENDING;
@@ -67,7 +90,9 @@ static void device_request(UsbDevice *device, const UsbRequest *request)
             usb_descriptor(device, request);
             break;
         case USB_GET_CONFIGURATION:
-            if (device->state != USB_DEFAULT) {
+            if (device->state == USB_DEFAULT)
+                device->phase = USB_STALL;
+            else {
                 device->buffer[0] = device->state == USB_CONFIGURED;
                 usb_stage(device, request, device->buffer, 1);
             }
@@ -77,16 +102,17 @@ static void device_request(UsbDevice *device, const UsbRequest *request)
              * stage still belongs to the device that received SETUP. */
             UsbDevice *active = &controller.usb->device;
             if (request->index || request->length || active->state == USB_DEFAULT)
-                break;
-            if (value == 1) {
+                device->phase = USB_STALL;
+            else if (value == 1) {
+                device->phase = USB_IDLE;
                 active->state = USB_CONFIGURED;
-                device->phase = USB_IDLE;
             } else if (!value) {
-                active->state = USB_ADDRESSED;
                 device->phase = USB_IDLE;
+                active->state = USB_ADDRESSED;
                 for (unsigned ep = 1; ep <= USB_ENDPOINTS; ++ep)
                     USB_CONTROL |= USB_EP_DISABLE(ep);
-            }
+            } else
+                device->phase = USB_STALL;
             break;
         }
     }
