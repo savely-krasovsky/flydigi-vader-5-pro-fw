@@ -1,6 +1,7 @@
 #ifndef SI_BLUETOOTH_BASEBAND_H
 #define SI_BLUETOOTH_BASEBAND_H
 
+#include "bluetooth/activity.h"
 #include "bluetooth/bulk.h"
 #include <stdbool.h>
 
@@ -51,7 +52,7 @@ typedef struct {
     uint8_t power, max_slots, page_scan;
     uint8_t address[6];
     uint32_t device_class;
-    uint8_t schedule[28];
+    RadioActivity activity;
     RadioFrame *frame;
     ListHead received, control, user;
     struct EscoLink *esco;
@@ -65,9 +66,9 @@ _Static_assert(sizeof(RadioLink) == 280 && offsetof(RadioLink, supervision_timeo
                    offsetof(RadioLink, supervision_start) == 60 &&
                    offsetof(RadioLink, rx_buffer) == 92 && offsetof(RadioLink, power) == 184 &&
                    offsetof(RadioLink, mode_flags) == 43 && offsetof(RadioLink, address) == 187 &&
-                   offsetof(RadioLink, frame) == 228 && offsetof(RadioLink, control) == 240 &&
-                   offsetof(RadioLink, user) == 248 && offsetof(RadioLink, tx) == 264 &&
-                   offsetof(RadioLink, test) == 276,
+                   offsetof(RadioLink, activity) == 200 && offsetof(RadioLink, frame) == 228 &&
+                   offsetof(RadioLink, control) == 240 && offsetof(RadioLink, user) == 248 &&
+                   offsetof(RadioLink, tx) == 264 && offsetof(RadioLink, test) == 276,
                "BR/EDR transmit queues");
 
 enum { CLASSIC_TIMERS = 8 };

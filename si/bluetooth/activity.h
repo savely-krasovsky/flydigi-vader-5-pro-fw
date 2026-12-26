@@ -8,7 +8,7 @@
 
 typedef struct RadioActivity RadioActivity;
 typedef struct {
-    void (*start)(RadioActivity *activity);
+    unsigned (*start)(RadioActivity *activity);
     unsigned (*stop)(RadioActivity *activity);
 } ActivityOps;
 
@@ -21,7 +21,8 @@ enum {
     RADIO_CONNECTION = 32,
     RADIO_TWS_PAGE = 64,
     RADIO_TWS_SCAN = 128,
-    RADIO_RANDOM_PAGE = 1024,
+    RADIO_TWS_CONNECTION = 256,
+    RADIO_TWS_SEARCH = 512,
 };
 
 struct RadioActivity {
@@ -37,11 +38,18 @@ _Static_assert(sizeof(RadioActivity) == 28 && offsetof(RadioActivity, entry) == 
                    offsetof(RadioActivity, ops) == 24,
                "Classic radio activity");
 
+static inline RadioActivity *activity_owner(ListHead *entry)
+{
+    return (RadioActivity *)((uint8_t *)entry - offsetof(RadioActivity, entry));
+}
+
 extern ListHead activities;
 extern uint8_t activity_timer;
 
 void activity_adjust(RadioActivity *activity);
 void activity_schedule(void *forced);
+void activity_enqueue(RadioActivity *activity);
+void activity_dequeue(RadioActivity *activity);
 void activity_add(RadioActivity *activity);
 void activity_remove(RadioActivity *activity);
 void activity_enable(RadioActivity *activity, bool enable);

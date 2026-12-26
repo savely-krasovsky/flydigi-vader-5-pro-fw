@@ -108,3 +108,55 @@ def compare_schedule(elf, app):
     require(pair.factory.read(TIMER, "B") == (255,), "Released slot timer")
     require(pair.factory.read(STATE+96, "B") == (3,), "Timer ownership")
     return pair.results()
+
+IDLE = 0x7310 + 1184
+UNTIL = 0x7310 + 416
+IDLE_WINDOWS = (*WINDOWS, (0x2954, 1), (UNTIL, 4), (IDLE, 32), (0x1E144B0, 8))
+
+
+def compare_idle(elf, app):
+    pair = setup(elf, app)
+    pair.windows += IDLE_WINDOWS
+    # Active links and outgoing operations exclude the idle activity.
+    for cpu in pair.both:
+        cpu.write(STATE, "II", LINK, LINK)
+        cpu.write(LINK, "II", STATE, STATE)
+        cpu.write(LINK+228, "I", LINK+512)
+    pair.call("radio_idle_enable", 0x1E21FF2)
+    require(not pair.factory.load(IDLE, 1)[0], "Active link")
+    for kind in (8, 16, 256, 512, 1024):
+        for cpu in pair.both:
+            cpu.write(LINK+43, "B", 2)
+            define(cpu, LINK+320, 1, kind)
+            cpu.write(HEAD, "II", LINK+336, LINK+336)
+            cpu.write(LINK+336, "II", HEAD, HEAD)
+        pair.call("radio_idle_enable", 0x1E21FF2)
+        require(not pair.factory.load(IDLE, 1)[0], "Busy radio")
+    for cpu in pair.both:
+        cpu.write(HEAD, "II", HEAD, HEAD)
+
+    for now, end in ((20, 0), (10, 74), (10, 75), (100, 80),
+                     (0x7fffffe, 1), (0x8000000-330, 0), (0x7fffffe, 0)):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = now
+        pair.call("radio_idle_set_deadline", 0x1E0EB6E, end)
+        for _ in range(2):
+            pair.call("radio_idle_enable", 0x1E21FF2)
+        require(pair.factory.read(CURRENT, "I") == (IDLE+4,), "Idle owner")
+        if not end or end-now > 64:
+            require(pair.factory.regs[SLOTS] == 3, "Sleep and rotation timers")
+            fire(pair, (now+8) & 0x7ffffff, 2)
+        else:
+            require(pair.factory.regs[SLOTS] == 1, "Short idle window")
+        pair.call("radio_idle_disable", 0x1E04DBE)
+    pair.call("radio_idle_set_deadline", 0x1E0EB6E, 0)
+    pair.call("radio_idle_enable", 0x1E21FF2)
+    pair.call("radio_idle_disable", 0x1E04DBE)
+    fire(pair, 101, 2)
+    require(pair.factory.read(STATE+84, "I") == (0,), "Late idle callback")
+    for enabled, now, delay in product((0, 1), (0, 0x7fffffe), (0, 1, 2, 3, 200)):
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = now
+            cpu.write(STATE+92, "B", enabled)
+        pair.call("classic_request_sleep", 0x1E26DB8, delay)
+    return pair.results()

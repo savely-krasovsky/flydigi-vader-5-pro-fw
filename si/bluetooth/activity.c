@@ -7,11 +7,6 @@ static RadioActivity *current_activity;
 
 enum { PAUSED = 2, PROFILE_IDLE = 1, PROFILE_SBC = 2 };
 
-static RadioActivity *owner(ListHead *entry)
-{
-    return (RadioActivity *)((uint8_t *)entry - offsetof(RadioActivity, entry));
-}
-
 static void detach_activity(ListHead *entry)
 {
     entry->next->previous = entry->previous;
@@ -49,7 +44,7 @@ void activity_adjust(RadioActivity *activity)
     unsigned links = 0, searches = 0;
     bool tws = activity->kind == RADIO_TWS_PAGE || activity->kind == RADIO_TWS_SCAN;
     for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
-        RadioActivity *item = owner(entry);
+        RadioActivity *item = activity_owner(entry);
         if (item->kind == RADIO_TWS_PAGE || item->kind == RADIO_TWS_SCAN)
             tws = true;
         if (is_link(item)) {
@@ -138,7 +133,7 @@ void activity_schedule(void *forced)
         goto rearm;
     while (!next) {
         for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
-            RadioActivity *item = owner(entry);
+            RadioActivity *item = activity_owner(entry);
             if (!(item->state & PAUSED) && item->runs < item->quota &&
                 (!next || item->credit > next->credit))
                 next = item;
@@ -147,7 +142,7 @@ void activity_schedule(void *forced)
             break;
         bool ready = false;
         for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
-            RadioActivity *item = owner(entry);
+            RadioActivity *item = activity_owner(entry);
             item->runs = 0;
             item->credit = item->priority;
             if (!(item->state & PAUSED))
@@ -166,7 +161,7 @@ void activity_schedule(void *forced)
     --next->credit;
     ++next->runs;
     for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
-        RadioActivity *item = owner(entry);
+        RadioActivity *item = activity_owner(entry);
         if (item->credit < item->priority)
             ++item->credit;
     }
@@ -175,11 +170,11 @@ rearm:
     slot_timer_set(activity_timer, activity_schedule, NULL, next->slots);
 }
 
-static void add_activity(RadioActivity *activity)
+void activity_enqueue(RadioActivity *activity)
 {
     interrupt_lock();
     for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
-        if (owner(entry) == activity)
+        if (activity_owner(entry) == activity)
             goto done;
     }
     activity->runs = 0;
@@ -200,17 +195,17 @@ done:
 void activity_add(RadioActivity *activity)
 {
     interrupt_lock();
-    add_activity(activity);
+    activity_enqueue(activity);
     interrupt_unlock();
 }
 
-static void remove_activity(RadioActivity *activity)
+void activity_dequeue(RadioActivity *activity)
 {
     interrupt_lock();
     detach_activity(&activity->entry);
     if (is_link(activity)) {
         for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
-            RadioActivity *item = owner(entry);
+            RadioActivity *item = activity_owner(entry);
             if (is_link(item)) {
                 activity_adjust(item);
                 break;
@@ -233,7 +228,7 @@ static void remove_activity(RadioActivity *activity)
 void activity_remove(RadioActivity *activity)
 {
     interrupt_lock();
-    remove_activity(activity);
+    activity_dequeue(activity);
     interrupt_unlock();
 }
 
@@ -266,7 +261,7 @@ void activity_restart(void)
 {
     interrupt_lock();
     for (ListHead *entry = activities.next; entry != &activities; entry = entry->next) {
-        RadioActivity *item = owner(entry);
+        RadioActivity *item = activity_owner(entry);
         item->runs = 0;
         item->credit = item->priority;
     }
