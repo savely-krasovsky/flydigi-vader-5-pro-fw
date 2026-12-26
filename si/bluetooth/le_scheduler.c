@@ -1,8 +1,12 @@
 #include "bluetooth/le_scheduler.h"
 #include "bluetooth/le_slot.h"
+#include "bluetooth/le_rx.h"
+#include "bluetooth/packet_pool.h"
 #include "bluetooth/radio_sleep.h"
 #include "driver/br23.h"
 #include "driver/power.h"
+#include "reconstruction/ram.h"
+#include <string.h>
 
 enum { VALID = 1, HELD = 32, LEVEL = 31, HIGH = 30, LOW = 19 };
 
@@ -173,4 +177,91 @@ INTERRUPT void le_event_irq(void)
             if (le_exchange.instances[i] && le_exchange.slots[i].power_control)
                 power_cancel_sleep();
     }
+}
+
+unsigned le_next_slot(void)
+{
+    enum { RESERVED = 1 << 6, GUARD = 4, ANCHOR_BUSY = 2, HELD_SLOT = 0x55aa };
+    if (!le_active_slots)
+        return UINT32_MAX;
+    unsigned blocked = 0, highest = 0;
+    for (unsigned i = 0; i < LE_SLOTS; ++i) {
+        if (!le_exchange.instances[i])
+            continue;
+        unsigned priority = le_exchange.slots[i].radio->priority;
+        if (priority >= RESERVED)
+            return 0;
+        if (priority & HELD)
+            blocked = HELD_SLOT;
+        if ((priority & LEVEL) > highest)
+            highest = priority & LEVEL;
+    }
+
+    unsigned available = UINT32_MAX;
+    LeRadio *first = NULL;
+    /* The clock may reload between two reads. In that case retry the
+     * scan and retain the tightest deadline seen so far. */
+    bool reloaded;
+    do {
+        if (LE_PORT->status & ANCHOR_BUSY)
+            return blocked;
+        reloaded = false;
+        for (unsigned i = 0; i < LE_SLOTS; ++i) {
+            if (!le_exchange.instances[i])
+                continue;
+            LeSlot *slot = &le_exchange.slots[i];
+            unsigned start = le_clock(slot);
+            if (start && start <= GUARD)
+                return blocked;
+            unsigned now = le_clock(slot);
+            if (!start && now) {
+                reloaded = true;
+                break;
+            }
+            if (now <= GUARD)
+                return blocked;
+            if (now - GUARD < available) {
+                first = slot->radio;
+                available = now - GUARD;
+            }
+        }
+    } while (reloaded);
+
+    if (!first)
+        return UINT32_MAX;
+    if (blocked) {
+        if (highest != HIGH || available < 3 || available > 13 || (LE_PORT->status & ANCHOR_BUSY))
+            return blocked;
+    } else if (highest != HIGH || available > 13)
+        return (LE_PORT->status & ANCHOR_BUSY) ? 0 : available;
+    first->priority = (first->priority & (HELD | LEVEL)) | RESERVED;
+    return 0;
+}
+
+void le_radio_start(void)
+{
+    BT_LE_ENABLE |= 1;
+    LE_CONTROL = 1;
+    LE_PORT->event_trigger = 0x1801;
+    BT_LE_BASE = (uintptr_t)&le_exchange;
+    BT_LE_END = (uintptr_t)(&le_exchange + 1);
+    memset((void *)le_exchange.instances, 0, sizeof le_exchange.instances);
+    controller.le_rx = packet_pool_init(le_exchange.receive_pool, sizeof le_exchange.receive_pool);
+    controller.le_tx =
+        packet_pool_init(le_exchange.transmit_pool, sizeof le_exchange.transmit_pool);
+    interrupt_register(IRQ_LE_EVENT, 2, le_event_irq);
+    interrupt_register(IRQ_LE_RX, 2, le_rx_irq);
+
+    LE_CONTROL |= 1u << 13;
+    LE_CONTROL |= 1u << 14;
+    LE_CONTROL &= ~(1u << 4);
+    LE_CONTROL = (LE_CONTROL & ~0x1f00u) | 0xc00;
+    LE_TX_PHASE = (LE_TX_PHASE & ~1023u) | 120;
+    LE_TX_PHASE |= 0xf000;
+    LE_SLOT_PHASE = (LE_SLOT_PHASE & ~1023u) | 100;
+    LE_TURNAROUND = (LE_TURNAROUND & ~255u) | 90;
+    LE_TURNAROUND = (LE_TURNAROUND & ~0xff00u) | (120u << 8);
+    LE_RX_DELAY = (LE_RX_DELAY & ~255u) | 30;
+    LE_GUARD = (LE_GUARD & ~255u) | 10;
+    LE_GUARD = (LE_GUARD & ~0xff00u) | (10u << 8);
 }
