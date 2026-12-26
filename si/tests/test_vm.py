@@ -6,7 +6,7 @@ from files import entry
 from machine import ELF
 from nor import PARTITION, STATE, VM_DATA
 from storage import BUFFER
-from vm import COPIED, COPYING, CURRENT, EMPTY, VM, Vm
+from vm import BUSY, COPIED, COPYING, CURRENT, EMPTY, VM, Vm
 
 
 class VmTests(unittest.TestCase):
@@ -22,6 +22,23 @@ class VmTests(unittest.TestCase):
         self.assertEqual(self.si.read(VM_DATA, "I"), (CURRENT,))
         self.assertEqual(self.si.read(VM + 360, "IBB"), (PARTITION + 4, 80, 1))
         self.assertEqual(self.si.call("vm_read", 121, BUFFER, 32), (-252) & 0xFFFFFFFF)
+
+    def test_recursive_access(self):
+        self.start(CURRENT, EMPTY, entry(21, b"ready"))
+        lock = VM + 280
+        self.si.call("vm_enter")
+        self.assertEqual(self.si.read(BUSY, "B"), (1,))
+        self.assertEqual(self.si.read(lock + 12, "I"), (1,))
+
+        # The busy flag is separate from the recursive mutex. The nested
+        # read clears it, but the caller still holds the outer lock.
+        self.assertEqual(self.si.call("vm_read", 21, BUFFER, 5), 5)
+        self.assertEqual(self.si.read(BUSY, "B"), (0,))
+        self.assertEqual(self.si.read(lock + 12, "I"), (1,))
+        self.assertEqual(self.si.read(lock + 56, "I"), (0,))
+        self.si.call("vm_leave")
+        self.assertEqual(self.si.read(lock + 12, "I"), (0,))
+        self.assertEqual(self.si.read(lock + 56, "I"), (1,))
 
     def test_last_wins(self):
         old = entry(21, b"xyz")

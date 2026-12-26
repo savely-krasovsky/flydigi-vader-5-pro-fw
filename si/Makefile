@@ -49,7 +49,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/
                    bluetooth/slots.o bluetooth/search.o bluetooth/sniff_window.o \
                    system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
                    storage/user_config.o storage/vfs.o storage/sd_path.o storage/sdfile.o \
-                   storage/update_flash.o \
+                   storage/update_flash.o storage/vm_access.o \
                    system/idle.o system/stack_frame.o system/buffer.o \
                    usb/endpoint.o usb/control.o usb/events.o usb/power.o \
                    usb/mass_setup.o usb/standard.o usb/request.o usb/descriptor.o \
@@ -96,7 +96,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
            feedback/request input/gamepad lighting/animation lighting/led_transfer link/frame link/wireless \
            profile/axis profile/mapping storage/address storage/config storage/file_open storage/router \
-           storage/update_events storage/vm_access storage/vm_flash storage/vm_write \
+           storage/update_events storage/vm_flash storage/vm_write \
            switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
            system/task_config usb/bus usb/endpoint_config usb/features
 # Specialize left and right motor updates before linking the override.
