@@ -121,6 +121,14 @@ at each PC. `parallel_bytes` counts the additional bytes. Their sum is
 `instruction_bytes`. The trace precedes predication, so reaching an
 instruction in a conditional block does not prove its side effects ran.
 
+The test targets [stage a local copy](tools/emulator.py) of the pinned
+emulator under `work/si/test-cpu`. The JieLi assembler counts a parallel
+pair as one step in a conditional block. Upstream revision `2b37a8b`
+counts two and executes the back edge of the flash `memset` alignment
+loop even for an aligned destination. A synthetic then/else test checks
+both paths and the store's use of the old register. This adjusts the
+host CPU model only. The installed package and firmware stay unchanged.
+
 The differential suite runs serially by default. Set `DIFF_JOBS=4` on
 `make -C si diff` or `make -C si regions` to run comparisons in four separate
 emulator processes. Both modes report results in the same order and merge

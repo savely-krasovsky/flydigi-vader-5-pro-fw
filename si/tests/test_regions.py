@@ -61,6 +61,23 @@ class RegionTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 parallel_slots(cpu, {offset, offset+1})
 
+    def test_predicated_pair(self):
+        # JieLi 20260730.1 emits two then steps and one else step. The
+        # store in the first step reads r0 before the parallel increment.
+        code = (enc("if.eq.rr", r=2, s=3, t=1, e=1) +
+                enc("add.s14.rri.p", d=0, s=0, n=7) + enc("st.b", b=1, d=0) +
+                enc("li.u8", r=4, n=7) + enc("li.u8", r=4, n=8))
+        for match, expected in ((True, (12, 5, 7)), (False, (5, 0, 8))):
+            cpu = Core()
+            cpu.map(0, 128)
+            cpu.poke(0, code)
+            cpu.set_reg(0, 5)
+            cpu.set_reg(1, 64)
+            cpu.set_reg(2, int(not match))
+            cpu.run(4)
+            self.assertEqual(cpu.pc, len(code))
+            self.assertEqual((cpu.r[0], cpu.peek(64, 1)[0], cpu.r[4]), expected)
+
     def test_ranges(self):
         self.assertEqual(byte_ranges(set()), [])
         self.assertEqual(byte_ranges({1, 2, 3, 5, 8, 9}), [[1, 4], [5, 6], [8, 10]])
