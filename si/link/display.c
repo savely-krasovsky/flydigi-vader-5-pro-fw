@@ -45,9 +45,15 @@ static AnimationBank search_bank(const DisplayState *state)
     }
 }
 
+/* The display checks a byte but passes the full number to the player. */
+static bool valid_bank(uint8_t bank)
+{
+    return bank < BANK_COUNT;
+}
+
 void display_loop(AnimationBank bank)
 {
-    if ((uint8_t)bank < BANK_COUNT)
+    if (valid_bank(bank))
         animation_select(bank, ANIMATION_LOOP);
 }
 

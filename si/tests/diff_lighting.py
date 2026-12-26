@@ -56,12 +56,19 @@ def compare(elf, app):
     factory.hook(SELECT, lambda bank, mode, *_: factory.events.append((bank, mode)))
     rebuilt.hook(rebuilt.symbols["animation_select"],
                  lambda bank, mode, *_: rebuilt.events.append((bank, mode)))
-    for bank in (0, 21, 22, 255, 256, 257, 0xffffffff):
+    for bank in (*range(512), 0xFFFFFF00, 0xFFFFFFFF):
         factory.call(0x1E042CC, bank)
         rebuilt.call("display_loop", bank)
         expected = [(bank, 0)] if bank & 255 < BANKS else []
         require(factory.events == rebuilt.events == expected, "Display bank guard")
         counts["Display bank guard"] += 1
+
+    # Interpolation can overshoot both ends when a tick outlives its frame.
+    for value in (-(1 << 31), -65536, *range(-2, 258), 65536, (1 << 31) - 1):
+        expected = min(255, max(0, value))
+        for cpu, entry in ((factory, 0x1E0A588), (rebuilt, "clamp_channel")):
+            require(cpu.call(entry, value & 0xFFFFFFFF) == expected, "Channel saturation")
+        counts["clamp_channel"] += 1
     return counts, factory.coverage()
 
 
