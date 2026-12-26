@@ -5,8 +5,36 @@
 #include "bluetooth/lmp.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/radio_start.h"
+#include "bluetooth/transport.h"
 #include "link/mode.h"
+#include "system/fault.h"
+#include "system/heap.h"
 #include "system/semaphore.h"
+#include "system/task_config.h"
+
+void controller_launch(void)
+{
+    hci_transport = &h4_controller;
+    task_launch(controller_task, controller_name);
+}
+
+bool controller_wait_ready(void)
+{
+    Semaphore *ready = malloc(sizeof *ready);
+    if (!ready) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+
+    semaphore_create(ready, 0);
+    uint32_t argument = (uintptr_t)ready;
+    bool posted = task_post(controller_name, CONTROLLER_READY, 1, &argument) == MESSAGE_OK;
+    if (posted)
+        semaphore_wait(ready, 0);
+    free(ready);
+    return posted;
+}
 
 static void process(const Message *message)
 {
