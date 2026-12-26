@@ -7,7 +7,7 @@ from machine import ELF, load_elf
 
 from tools.image import assemble
 from tools.place import Input, gaps, place
-from tools.layout import Range, local_section, module_address, provider
+from tools.layout import Range, constant_pool, local_section, module_address, provider
 
 
 class ImageTests(unittest.TestCase):
@@ -87,6 +87,16 @@ class LayoutTests(unittest.TestCase):
         runtime = Range(80, 120, ".runtime.text.libc", "exact")
         self.assertEqual(provider(runtime, set(), True), "runtime")
         self.assertIsNone(provider(Range(44, 46, ".rodata.id", "open"), set(), True))
+
+    def test_constant_pool_requires_complete_objects_in_link_order(self):
+        first = Range(100, 116, ".rodata.notify", "open")
+        second = Range(116, 132, ".rodata.write", "open")
+        entries = [(16, second, 16), (0, first, 16)]
+        self.assertEqual(constant_pool(entries, 32), first)
+        self.assertIsNone(constant_pool(entries, 48))
+        self.assertIsNone(constant_pool([(0, first, 16)], 32))
+        self.assertIsNone(constant_pool([(0, second, 16), (16, first, 16)], 32))
+        self.assertIsNone(constant_pool([(0, first, 12), (16, second, 16)], 32))
 
     def test_tie_prefers_same_size(self):
         slots = [(0, Range(100, 140, "first", "open"), 30),

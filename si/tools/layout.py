@@ -4,10 +4,11 @@ import argparse
 import hashlib
 import json
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+from elftools.elf.constants import SH_FLAGS
 from elftools.elf.elffile import ELFFile
 
 FLASH = 0x1E000C0
@@ -107,6 +108,18 @@ def module_address(functions, size, alignment):
     return max(candidates, key=lambda base: (candidates[base], sized[base]), default=None)
 
 
+def constant_pool(entries, length):
+    """Accept a whole constant section only when all its objects line up."""
+    start, used = None, 0
+    for offset, slot, size in sorted(entries, key=lambda item: item[0]):
+        if start is None:
+            start = slot
+        if offset != used or slot.start != start.start + offset or slot.size != size:
+            return None
+        used += size
+    return start if used == length else None
+
+
 def local_section(path, section):
     """Disambiguate out-of-line copies of the same static header function."""
     source = Path(path)
@@ -149,16 +162,21 @@ def plan(objects, output, sdk=False):
                 base = module_address(anchors, text["sh_size"], text["sh_addralign"])
                 if base is not None:
                     add(slots[0].section, text["sh_size"], f'"{obj}"(.text)', base)
-            # Clang pools some small constants by size, even with data
-            # sections. Only place a pool if one symbol occupies all of it.
+            # Clang pools small constants by size, even with data sections.
+            # Leave the entire SHF_MERGE input intact, including symbol order.
+            pools = defaultdict(list)
             for symbol in symbols:
                 name = ".rodata." + symbol.name
                 if name not in wanted or symbol["st_info"]["type"] != "STT_OBJECT":
                     continue
-                section = elf.get_section(symbol["st_shndx"])
-                if (section.name.startswith(".rodata.cst") and symbol["st_value"] == 0
-                        and symbol["st_size"] == section["sh_size"]):
-                    add(name, section["sh_size"], f'"{obj}"({section.name})')
+                index = symbol["st_shndx"]
+                if isinstance(index, int) and elf.get_section(index).name.startswith(".rodata.cst"):
+                    pools[index].append((symbol["st_value"], wanted[name], symbol["st_size"]))
+            for index, entries in pools.items():
+                section = elf.get_section(index)
+                first = constant_pool(entries, section["sh_size"])
+                if first:
+                    add(first.section, section["sh_size"], f'"{obj}"({section.name})', first.start)
 
     # First measure the fixed sections together, including LTO and runtime.
     interface = "rom" if sdk else "imports"
@@ -225,30 +243,39 @@ def check(linked, reference, report, verbose, sdk=False):
         for symbol in elf.get_section_by_name(".symtab").iter_symbols():
             if symbol["st_info"]["type"] == "STT_FILE":
                 source = symbol.name
-            if symbol["st_info"]["type"] != "STT_FUNC" or not symbol["st_size"]:
+            kind = symbol["st_info"]["type"]
+            if kind not in ("STT_FUNC", "STT_OBJECT") or not symbol["st_size"]:
                 continue
             # ROM aliases may retain STT_FUNC and the archive symbol size.
             if not isinstance(symbol["st_shndx"], int):
                 continue
             containing = elf.get_section(symbol["st_shndx"])
-            name = ".text." + symbol.name
-            if source and symbol["st_info"]["bind"] == "STB_LOCAL":
-                local = local_section(source, name)
-                if local in wanted:
-                    name = local
-            if containing["sh_flags"] & 4:
-                functions.add(name)
-            if not containing.name.startswith(".text."):
-                continue
+            if kind == "STT_FUNC":
+                name = ".text." + symbol.name
+                if source and symbol["st_info"]["bind"] == "STB_LOCAL":
+                    local = local_section(source, name)
+                    if local in wanted:
+                        name = local
+                if containing["sh_flags"] & SH_FLAGS.SHF_EXECINSTR:
+                    functions.add(name)
+                if not containing.name.startswith(".text."):
+                    continue
+            else:
+                name = ".rodata." + symbol.name
+                flags = containing["sh_flags"]
+                if name not in wanted or not containing.name.startswith(".rodata."):
+                    continue
+                if not flags & SH_FLAGS.SHF_MERGE or flags & SH_FLAGS.SHF_STRINGS:
+                    continue
             start = symbol["st_value"]
             pos = start - containing["sh_addr"]
             end = pos + symbol["st_size"]
             if pos < 0 or end > containing["sh_size"] or name in bodies:
-                raise ValueError(f"Invalid or ambiguous function {name}")
+                raise ValueError(f"Invalid or ambiguous symbol {name}")
             bodies[name] = start, containing.data()[pos:end]
         for item in ranges(sdk):
             code = item.section in RUNTIME or item.section.startswith((".text.", ".sdk.text."))
-            if item.section.startswith(".text."):
+            if item.section.startswith(".text.") or item.section in bodies:
                 address, actual = bodies.get(item.section, (None, b""))
             else:
                 section = elf.get_section_by_name(item.section)

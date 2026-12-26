@@ -591,6 +591,12 @@ an address, [placement](tools/place.py) reserves the ones that fit their
 original spans before trying longer neighbours. This preserves the SPI
 pending test used by both the LED and Main interrupts.
 
+The compiler also groups constants of equal width. The plan keeps a
+constant pool together when every object has a matching size and relative
+offset. The comparison checks the linked address, length and bytes of each
+symbol independently. This covers both PLL divisor tables and the two
+serial characteristic UUIDs without splitting the object sections.
+
 `match` checks each placed function and data section against the application.
 The address, length and every byte must agree. Function lengths come from
 the linked symbol table, excluding any space between bodies. The target fails if an
