@@ -17,6 +17,16 @@ void power_reset(void)
     p33_reset();
 }
 
+void watchdog_command(uint8_t mask)
+{
+    p33_or(P3_WDT_CON, mask);
+}
+
+void watchdog_feed(void)
+{
+    watchdog_command(1u << 6);
+}
+
 void watchdog_set(uint8_t value)
 {
     p33_write(P3_WDT_CON, value);

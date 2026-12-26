@@ -13,6 +13,7 @@ enum {
     P3_ANA_CON9 = 9,
     P3_L5V_CON0 = 0x0c,
     P3_VLVD_CON = 0x11,
+    P3_RST_SRC = 0x12,
     P3_ANA_KEEP = 0x16,
     P3_VLD_KEEP = 0x17,
     P3_CHG_WKUP = 0x18,

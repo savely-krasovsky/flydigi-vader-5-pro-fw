@@ -5,6 +5,11 @@
 .bss.color_buffer 0x6bdc (NOLOAD) : { *(.bss.color_buffer) }
 .bss.led_dma 0x6c40 (NOLOAD) : { *(.bss.led_dma) }
 .bss.lock_depth 0x11964 (NOLOAD) : { *(.bss.lock_depth) }
+__flash_start = 0x1e000c0;
+__flash_end = 0x1e2f288;
+__ram_code_start = 0;
+__ram_code_end = 0x291c;
+__irq_stack_guard = 0x61a0;
 __irq_stack_top = 0x69b0;
 .bss.os_ticks 0x11968 (NOLOAD) : { *(.bss.os_ticks) }
 .bss.pll_rate 0x1197c (NOLOAD) : { *(.bss.pll_rate) }
@@ -27,6 +32,7 @@ __irq_stack_top = 0x69b0;
 .bss.task_lists 0x1169c (NOLOAD) : { *(.bss.task_lists) }
 
 /* Physical page pool, after the task stack reservations. */
+.bss.memory_ready 0x4fb4 (NOLOAD) : { *(.bss.memory_ready) }
 .bss.heap 0x4fb8 (NOLOAD) : { *(.bss.heap) }
 .bss.free_list 0x117a8 (NOLOAD) : { *(.bss.free_list) }
 .bss.stacks 0x117b0 (NOLOAD) : { *(.bss.stacks) }
