@@ -33,7 +33,12 @@ void le_acl(uint8_t *packet, uint16_t length)
                 parameter_update(packet[9]);
             break;
         default:
-            att_discover(packet + 8);
+            if (packet[8] == ATT_READ)
+                att_read(controller.le_request.start);
+            else if (packet[8] == ATT_READ_BLOB)
+                att_read_blob(controller.le_request.start, controller.le_request.end);
+            else
+                att_discover(packet + 8);
             break;
     }
 }
