@@ -23,6 +23,16 @@ class BusTests(unittest.TestCase):
         for line, name in ((PORT_IRQ, "bus_port_irq"), (DMA_IRQ, "bus_dma_irq")):
             self.assertEqual(bus.read(VECTORS + 4 * line, "I"), (bus.symbols[name],))
 
+    def test_clock_names(self):
+        bus = self.bus
+        bus.write(CLOCKS, "III", 192000000, 64000000, 24000000)
+        for rate, names in ((192000000, ("sys",)), (24000000, ("timer", "uart")),
+                            (64000000, ("lsb", "spi", "adc", "sd", "plnk", "mcpwm")),
+                            (-22 & 0xffffffff, ("UART", "sys1", ""))):
+            for name in names:
+                bus.store(0x18000, name.encode() + b"\0")
+                self.assertEqual(bus.call("clock_rate", 0x18000), rate, name)
+
     def test_clock_and_route(self):
         bus = self.bus
         self.assertEqual(bus.regs[SPI + 4], 7)

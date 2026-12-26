@@ -4,6 +4,7 @@
 #include "driver/delay.h"
 #include "driver/p33.h"
 #include "driver/pll.h"
+#include "reconstruction/literals.h"
 #include "system/interrupt.h"
 #include "system/timer_clock.h"
 #include "system/tick.h"
@@ -12,18 +13,25 @@
 /* The early clock setup publishes the rates in Hz. */
 volatile ClockRates rates;
 static const char system_clock[] = "sys";
+static const char lsb_clock_name[] = "lsb";
+static const char sd_clock_name[] = "sd";
+static const char spi_clock_name[] = "spi";
+static const char adc_clock_name[] = "adc";
+static const char mcpwm_clock_name[] = "mcpwm";
+static const char timer_clock_name[] = "timer";
 
 unsigned clock_rate(const char *name)
 {
     enum { NO_CLOCK = -22 };
     if (!strcmp(name, system_clock))
         return rates.system;
-    if (!strcmp(name, "lsb"))
+    if (!strcmp(name, lsb_clock_name))
         return rates.peripheral;
-    if (!strcmp(name, "uart") || !strcmp(name, "timer"))
+    if (!strcmp(name, shared_literals.uart) || !strcmp(name, timer_clock_name))
         return rates.timer;
-    if (!strcmp(name, "sd") || !strcmp(name, "spi") || !strcmp(name, "adc") ||
-        !strcmp(name, "mcpwm") || !strcmp(name, "plnk"))
+    if (!strcmp(name, sd_clock_name) || !strcmp(name, spi_clock_name) ||
+        !strcmp(name, adc_clock_name) || !strcmp(name, mcpwm_clock_name) ||
+        !strcmp(name, shared_literals.plnk))
         return rates.peripheral;
     return NO_CLOCK;
 }

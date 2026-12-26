@@ -2,6 +2,7 @@
 #include "driver/wake_source.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
+#include "reconstruction/literals.h"
 #include "reconstruction/ram.h"
 #include "system/fault.h"
 #include "system/interrupt.h"
@@ -74,18 +75,44 @@ static void route_wake(unsigned index, unsigned port, unsigned bit)
     p33_update(P3_WKUP_MAP + index, 0, 6, port | bit);
 }
 
-void wake_pin_configure(unsigned index, const WakePin *pin)
+/* The BR23 port lists contain bit numbers local to each GPIO bank. */
+static const uint8_t wake_pa[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+static const uint8_t wake_pb[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+static const uint8_t wake_pc[] = {0, 1, 2, 3, 4, 5, 6, 7};
+
+static void check_pin(const uint8_t *pins, unsigned count, unsigned bit)
+{
+    for (unsigned i = 0; i < count; ++i)
+        if (pins[i] == bit)
+            return;
+    wake_pin_fault();
+}
+
+static Gpio *wake_port(unsigned group, unsigned bit)
+{
+    switch (group) {
+        case 0:
+            check_pin(wake_pa, sizeof wake_pa, bit);
+            return GPIO_A;
+        case 1:
+            check_pin(wake_pb, sizeof wake_pb, bit);
+            return GPIO_B;
+        case 2:
+            check_pin(wake_pc, sizeof wake_pc, bit);
+            return GPIO_C;
+        default:
+            check_pin(shared_literals.wake_pd, sizeof shared_literals.wake_pd, bit);
+            return GPIO_D;
+    }
+}
+
+void wake_pin_configure(uint8_t index, const WakePin *pin)
 {
     wake_pins[index] = *pin;
     unsigned number = pin->pin;
     if (number < FIRST_RTC_PIN) {
-        static Gpio *const ports[] = {GPIO_A, GPIO_B, GPIO_C, GPIO_D};
-        static const uint8_t widths[] = {16, 12, 8, 5};
-        unsigned group = number >> 4;
         unsigned bit = number & 15;
-        if (bit >= widths[group])
-            wake_pin_fault();
-        Gpio *port = ports[group];
+        Gpio *port = wake_port(number >> 4, bit);
         uint32_t mask = 1u << bit;
         port->direction |= mask;
         port->digital_high |= mask;
