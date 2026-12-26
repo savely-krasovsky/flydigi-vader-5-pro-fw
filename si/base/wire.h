@@ -46,6 +46,15 @@ typedef struct {
     uint8_t left, right;
 } BoardReport;
 
+enum {
+    DISPLAY_OFF,
+    DISPLAY_TRANSITION,
+    DISPLAY_PROFILE,
+    DISPLAY_IDLE,
+    DISPLAY_DOCK,
+    DISPLAY_CALIBRATION
+};
+
 typedef struct {
     uint8_t transport, link, enabled, battery, mode;
 } DisplayState;

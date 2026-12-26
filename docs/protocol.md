@@ -197,6 +197,18 @@ index, a count and a length from 1 to 24. SI uses the count from the latest
 chunk. A bad length, zero count, wrong index or overflow clears the cursor.
 SI calls the completion routine before clearing the cursor.
 
+Command `31` replaces the first of 22 animation banks. Each holds a 20-byte
+header and ten frames of ten RGB pixels. SI reads byte 3 as the first frame,
+byte 4 as the inclusive last frame, byte 5 as the interval in tens of ticks
+and byte 6 as the brightness percentage. It interpolates between frames,
+then swaps red and green. In dock mode it suspends playback. Command `33`
+sends 30 bytes straight to the strip in GRB order, without that swap.
+
+SPI2 expands each bit, most significant first, into one byte. A one sends
+`FC` and a zero sends `C0`. After 240 such bytes SI clocks out a zero byte.
+The DMA completion interrupt disables the SPI2 interrupt, acknowledges the
+transfer and posts a semaphore.
+
 Group 3 of `20` is the service path. With the host flag set, SI stages
 the acknowledgement, asks the mask ROM to set boot state 2, writes
 `FF` to `P3_ANA_LAT` and requests a CPU reset. The action byte does not

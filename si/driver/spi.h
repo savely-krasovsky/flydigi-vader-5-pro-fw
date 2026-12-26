@@ -14,6 +14,7 @@ int spi_set_rate(int device, unsigned hz);
 void spi_interrupt(int device, bool enabled);
 void spi_disable(int device);
 void spi_enable(int device);
+void spi_write_byte(int device, uint8_t value);
 void spi_dma(int device, void *buffer, unsigned count, SpiDirection direction);
 bool spi_pending(int device);
 void spi_ack(int device);

@@ -4,7 +4,7 @@ import itertools
 import random
 from collections import Counter
 
-from board import CONTROLLER, INPUT
+from board import BOARD, CONTROLLER, INPUT
 from machine import Machine, require
 
 PATTERNS = 0x2DB9
@@ -50,4 +50,88 @@ def compare(elf, app):
                                                           (0, 1, 2), (0, 1), (False, True)):
         data = defaults[:LENGTH] if same else None
         run(UPLOAD, "animation_upload", (INPUT, length), current, phase, source=data)
+    return counts, factory.coverage()
+
+
+def compare_output(elf, app):
+    from led import LED_DMA, Lights
+
+    factory, rebuilt = Lights(app=app), Lights(elf=elf)
+    rng = random.Random(0x1E0A59C)
+    counts = Counter()
+    windows = ((CONTROLLER - 8, 5016), (LED_DMA - 4, 252), (INPUT - 4, 44))
+
+    def compare_state(name):
+        for a, size in windows:
+            before = factory.cpu.peek(a, size)
+            after = rebuilt.cpu.peek(a, size)
+            if before != after:
+                i = next(i for i, (x, y) in enumerate(zip(before, after)) if x != y)
+                raise AssertionError(f"{name} {counts[name]} at {a+i:#x}: {before[i]} != {after[i]}")
+        require(factory.regs == rebuilt.regs, f"{name} peripheral registers")
+        require(factory.io == rebuilt.io, f"{name} {counts[name]} I/O")
+        require(factory.events == rebuilt.events, f"{name} semaphore calls")
+        require(factory.waveform == rebuilt.waveform, f"{name} waveform")
+        counts[name] += 1
+
+    for machine in (factory, rebuilt):
+        machine.start_leds()
+    compare_state("LED startup")
+
+    def run(name, address, args, *, bank=0, phase=0, pending=0, next_bank=0,
+            cursor=0, first=0, last=9, level=100, interval=40, tick=0, dock=0, result=0):
+        initial = [(a, rng.randbytes(n)) for a, n in windows]
+        for device, target in ((factory, address), (rebuilt, name)):
+            device.io.clear()
+            device.waveform = None
+            device.wait_result = result
+            for a, data in initial:
+                device.cpu.poke(a, data)
+            device.write(CONTROLLER + 9, "BB", bank, next_bank)
+            device.write(CONTROLLER + 134, "H", tick)
+            device.write(CONTROLLER + 280, "B", pending)
+            device.write(CONTROLLER + 1892, "BBHB", cursor, last, interval, level)
+            device.write(CONTROLLER + 1964, "I", phase)
+            device.write(ACTIVE + 3, "B", first)
+            device.write(BOARD + 104, "B", dock)
+            device.call(target, *args, budget=10000)
+        compare_state(name)
+
+    for size in (0, 1, 29, 30, 31, 240, 255, 320):
+        run("led_upload", 0x1E04910, (INPUT, size))
+    for result in (0, 3, 11):
+        run("led_submit", 0x1E0485C, (), result=result)
+        for pending in (False, True):
+            for machine in (factory, rebuilt):
+                machine.io.clear()
+                machine.finish_leds(pending)
+            compare_state("LED IRQ")
+
+    for phase, pending, successor, dock in itertools.product(range(3), (0, 1), (*range(22), 22, 255),
+                                                            (0, 4)):
+        run("render_tick", 0x1E0A59C, (), phase=phase, pending=pending, next_bank=successor, dock=dock)
+    for interval, level, phase in itertools.product((0, 1, 2, 10, 100, 2550, 65535),
+                                                    (0, 1, 20, 99, 100, 255), (0, 1)):
+        for tick in sorted({0, 1, max(0, interval - 1), interval, 65534, 65535}):
+            last = rng.randrange(10)
+            first = rng.randrange(last + 1)
+            for cursor in (first, last):
+                run("render_tick", 0x1E0A59C, (), phase=phase, cursor=cursor, first=first, last=last,
+                    interval=interval, level=level, tick=tick)
+
+    # Let all built-in profiles run through a complete keyframe cycle.
+    for bank in range(BANKS):
+        for machine in (factory, rebuilt):
+            machine.cpu.poke(CONTROLLER, bytes(5000))
+            machine.write(BOARD + 104, "B", 0)
+            machine.write(CONTROLLER + 9, "B", 255)
+            machine.call(machine.symbols.get("animation_loop", LOOP), bank)
+        last, interval = factory.read(ACTIVE + 4, "BB")
+        for frame in range(last + 1):
+            for machine in (factory, rebuilt):
+                machine.io.clear()
+                machine.write(CONTROLLER + 134, "H", 10 * interval - 1)
+                machine.call(machine.symbols.get("render_tick", 0x1E0A59C), budget=10000)
+                machine.finish_leds()
+            compare_state("built-in keyframes")
     return counts, factory.coverage()
