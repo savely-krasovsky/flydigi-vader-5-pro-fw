@@ -96,6 +96,15 @@ _Static_assert(offsetof(LeRegisters, enable) == 12 && offsetof(LeRegisters, stat
                    offsetof(LeRegisters, event_enable) == 48,
                "LE anchor and event port");
 
+typedef struct {
+    volatile uint32_t control, input, key, block[4], nonce, header;
+    volatile uint32_t source, destination, length, mic_length;
+    volatile const uint32_t tag[4];
+} AesRegisters;
+
+_Static_assert(offsetof(AesRegisters, nonce) == 28 && offsetof(AesRegisters, tag) == 52,
+               "BR23 AES DMA");
+#define AES              ((AesRegisters *)0x1e4300)
 #define LE_PORT          ((LeRegisters *)0x1c801c)
 #define FLASH_WINDOW     ((FlashWindow *)0x1f0300)
 #define CACHE_CONTROL    (*(volatile uint32_t *)0x101000)
