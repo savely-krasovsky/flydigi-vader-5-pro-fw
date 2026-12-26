@@ -261,6 +261,15 @@ the buffers. The original retains a second configuration builder when
 switching from both classes to HID without clearing the table. The test
 checks this transition as well as failure to allocate the port block.
 
+The [mass storage task](usb/scsi.c) uses a [pair of 2 KiB banks](usb/transfer.c).
+[Tests](tests/diff_scsi.py) supply messages at the task wait boundary and
+feed bulk packets through the EP1 DMA registers. The backing store is a
+32-sector memory disk. Tests compare command status, contents, buffer
+selection and media calls, including a final zero-length read. READ(10)
+subtracts the size of the next batch from the residue. WRITE(10)
+accounts for the current batch. All command bytes are exercised, with
+the three service requests stopping at a simulated reset.
+
 The primary and secondary [HID setup paths](usb/setup.c) use a common
 dispatcher in C. The original has two separate bodies. Only the primary
 path treats a 187-byte report request in mode 12 as a probe and clears

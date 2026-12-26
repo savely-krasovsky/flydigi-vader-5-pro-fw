@@ -2,6 +2,7 @@
 #define SI_USB_MASS_H
 
 #include "system/device.h"
+#include "system/message.h"
 #include "usb/interface.h"
 
 /* USB Mass Storage Bulk-Only Transport has no padding between its fields.
@@ -37,6 +38,9 @@ _Static_assert(sizeof(MassStorage) == 64 && offsetof(MassStorage, reply) == 31 &
                    offsetof(MassStorage, notify) == 56 && offsetof(MassStorage, buffer) == 60,
                "mass storage context");
 
+enum { MASS_COMMAND = 0x81, MASS_STOP = 0x82 };
+MessageResult mass_wait(Message *message);
+void mass_task(void);
 int mass_start(void);
 int mass_stop(void);
 unsigned mass_notify(MassNotify notify);
