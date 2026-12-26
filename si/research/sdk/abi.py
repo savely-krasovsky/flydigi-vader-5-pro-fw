@@ -8,11 +8,16 @@ from pathlib import Path
 
 from build import DEFAULT, RELEASES
 
-FIELDS = (("bredr_tx_bulk", "len"), ("bredr_rx_bulk", "entry"),
-          ("lmp_connection", "link"), ("link_connection", "frame"))
+HISTORY = "fdc018de81629e21e594d677cf05f87d288be0f0"
+CLASSIC = (("bredr_tx_bulk", "len"), ("bredr_rx_bulk", "entry"),
+           ("lmp_connection", "link"), ("link_connection", "frame"))
+RADIO = (("ble_hw", "ble4_hw"), ("ble4_hw", "tx_head"), ("ble4_hw", "tx_octets"),
+         ("ble_handler", "tx_probe_handler"), ("ble_tx", "len"))
+LINK = (("le_link", "entry"), ("le_link", "handle"), ("le_link", "acl_packet_head"),
+        ("link_layer_handle", "le_links"))
 
 
-def metadata(text):
+def metadata(text, fields, strict=True):
     records = dict(re.findall(r"^(!\d+) = (.+)$", text, re.MULTILINE))
 
     def attribute(record, name, default=None):
@@ -24,7 +29,7 @@ def metadata(text):
             raise ValueError(f"Expected a whole byte count, got {value} bits")
         return int(value) // 8
 
-    for structure, member in FIELDS:
+    for structure, member in fields:
         definitions = set()
         for record in records.values():
             if ("DICompositeType(tag: DW_TAG_structure_type" not in record or
@@ -36,26 +41,48 @@ def metadata(text):
                 if attribute(field, "name") == member:
                     definitions.add((byte(attribute(record, "size")),
                                      byte(attribute(field, "offset", 0))))
+        if not definitions and not strict:
+            yield None
+            continue
         if len(definitions) != 1:
             raise ValueError(f"Missing or ambiguous {structure}.{member} in debug metadata")
         yield definitions.pop()
 
 
-def inspect(repo, tools, version, revision):
-    folder = "cpu/br23/liba" if version.startswith("2.") else "include_lib/liba/br23"
+def inspect(repo, tools, blob, groups, strict=True):
     with tempfile.TemporaryDirectory() as directory:
         archive = Path(directory) / "btctrler.a"
         with archive.open("wb") as dest:
-            subprocess.run(["git", "-C", repo, "show", f"{revision}:{folder}/btctrler.a"],
+            subprocess.run(["git", "-C", repo, "cat-file", "blob", blob],
                            stdout=dest, check=True)
         ar = tools / "bin/ar"
         members = subprocess.check_output([ar, "t", archive], text=True).splitlines()
-        name, = [m for m in members if m in ("lmp.o", "lmp.c.o")]
-        module = subprocess.check_output([ar, "p", archive, name])
-        ir = subprocess.check_output([tools / "bin/clang", "-target", "pi32v2", "-mcpu=r3",
-                                      "-S", "-emit-llvm", "-x", "ir", "-", "-o", "-"],
-                                     input=module)
-    return tuple(metadata(ir.decode()))
+        for module, fields in groups:
+            names = [m for m in members if m in (module+".o", module+".c.o")]
+            if not names and not strict:
+                yield from [None] * len(fields)
+                continue
+            if not names:
+                raise ValueError(f"No {module} in {blob}")
+            # Some archives repeat the same member name. Select the first
+            # occurrence, as the archive lookup does for a single root.
+            content = subprocess.check_output([ar, "p", archive, names[0]])
+            ir = subprocess.check_output([tools / "bin/clang", "-target", "pi32v2", "-mcpu=r3",
+                                          "-S", "-emit-llvm", "-x", "ir", "-", "-o", "-"],
+                                         input=content)
+            yield from metadata(ir.decode(), fields, strict)
+
+
+def inventory(repo):
+    entries = subprocess.check_output(
+        ["git", "-C", repo, "rev-list", "--objects", HISTORY], text=True)
+    for entry in entries.splitlines():
+        if entry.endswith("/btctrler.a"):
+            yield entry.split()[0]
+
+
+def show(label, values):
+    print(label, *("-" if v is None else f"{v[0]}/{v[1]}" for v in values), flush=True)
 
 
 if __name__ == "__main__":
@@ -63,8 +90,17 @@ if __name__ == "__main__":
     parser.add_argument("sdk", type=Path)
     parser.add_argument("--tools", type=Path,
                         default=DEFAULT / "toolchain/jieli-linux-toolchains-20260730.1/pi32v2")
+    parser.add_argument("--le", action="store_true", help="show radio and link layer metadata")
+    parser.add_argument("--history", action="store_true",
+                        help="inspect every distinct AC63 controller blob across targets")
     args = parser.parse_args()
-    print("Release    TX/len RX/entry LMP/link RF/frame")
-    for release, commit in RELEASES.items():
-        fields = inspect(args.sdk, args.tools, release, commit)
-        print(f"{release:7}", *(f"{size:4}/{offset:<3}" for size, offset in fields))
+    groups = [("RF_ble", RADIO), ("link_layer", LINK)] if args.le else [("lmp", CLASSIC)]
+    print("Blob" if args.history else "Release",
+          *(f"{s}/{m}" for _, group in groups for s, m in group))
+    if args.history:
+        for blob in inventory(args.sdk):
+            show(blob, inspect(args.sdk, args.tools, blob, groups, strict=False))
+    else:
+        for release, commit in RELEASES.items():
+            folder = "cpu/br23/liba" if release.startswith("2.") else "include_lib/liba/br23"
+            show(release, inspect(args.sdk, args.tools, f"{commit}:{folder}/btctrler.a", groups))
