@@ -139,4 +139,24 @@ def compare_scan(elf, app):
         window = pair.factory.read(HISTORY+16*slot, "8H")
         require(window[-1] == sample, "ADC sample appended")
         require(pair.factory.read(CHANNELS+8*slot+4, "H") == (sum(window),), "ADC window sum")
+
+    # Exercise every history row, including the transition back to slot 0.
+    # A previous conversion can still carry the 16-bit pending marker.
+    for slot in range(8):
+        history = (1, 0xffff, 2, 3, 4, 5, 6, 7)
+        sample = 300 + slot
+        for cpu in pair.both:
+            for index in range(8):
+                cpu.write(CHANNELS + 8 * index, "I", index)
+            cpu.write(SLOT, "B", slot)
+            cpu.write(HISTORY + 16 * slot, "8H", *history)
+            cpu.regs[RESULT] = sample
+            cpu.interrupt(READY)
+            cpu.interrupt(TICK)
+        pair.check("ADC full scan")
+        expected = (*history[1:], sample)
+        require(pair.factory.read(HISTORY + 16 * slot, "8H") == expected, "Newest sample last")
+        require(pair.factory.read(CHANNELS + 8 * slot + 4, "H") == (sum(expected) & 0xffff,),
+                "16-bit sample sum")
+        require(pair.factory.read(SLOT, "B") == ((slot + 1) % 8,), "Next channel")
     return pair.results()
