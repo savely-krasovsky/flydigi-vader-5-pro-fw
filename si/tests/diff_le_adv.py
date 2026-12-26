@@ -113,6 +113,15 @@ def compare_commands(elf, app):
     from timers import NORMAL, timers
 
     pair = advertising_pair(elf, app)
+    # The address kind is stored first. Unknown kinds leave the address
+    # bytes untouched, even if the low byte names a supported kind.
+    for identity in (*range(6), 255, 256, 0x10003):
+        for cpu in pair.both:
+            cpu.store(PAYLOAD, b"\xa5" * 8)
+        pair.call("le_local_address", 0x1E1BC3A, PAYLOAD, identity)
+        address = (LOCAL, LOCAL[::-1])[identity & 1] if identity < 4 else b"\xa5" * 6
+        require(pair.factory.load(PAYLOAD, 8) == bytes([identity & 255]) + address + b"\xa5",
+                "LE address selection")
     command(pair, 10, b"\0")
     for kind, address_kind in itertools.product(range(5), range(4)):
         maximum = (60, 160, 161, 1024)[address_kind]
@@ -128,7 +137,12 @@ def compare_commands(elf, app):
         require(active and pair.factory.read(sender, "I") == (SLOTS,), "Advertising state")
         require(pair.factory.read(RADIOS+472, "II") == (sender, 0x1E1A8F0), "Radio callback")
         address = LOCAL[::-1] if address_kind & 1 else LOCAL
-        require(pair.factory.load(sender+5, 6) == address, "Local identity")
+        require(pair.factory.read(sender+4, "B6s") == (address_kind, address), "Local identity")
+        if kind in (1, 4):
+            peer_kind = address_kind if address_kind in (2, 3) else 0
+            require(pair.factory.read(sender+11, "B6s") == (peer_kind, PEER), "Directed identity")
+        require(pair.factory.load(RADIOS+527, 31) == ADVERT, "Initial advertising snapshot")
+        require(pair.factory.load(RADIOS+559, 16) == SCAN[:16], "Initial scan response snapshot")
         period = (maximum, 6, max(160, maximum), maximum, 32)[kind]
         spacing = (2, 2, 2, 1, 3)[kind]
         require(pair.factory.anchors[0, 1] == period, "Advertising interval")
