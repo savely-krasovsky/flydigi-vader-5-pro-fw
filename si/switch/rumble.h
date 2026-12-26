@@ -4,6 +4,9 @@
 #include "feedback/rumble.h"
 #include <stdbool.h>
 
+/* Wireless output frames arrive after removal of the H4 packet type. */
+enum { SWITCH_ACL_PREFIX = 9 };
+
 typedef struct {
     uint8_t high_frequency, high_amplitude, low_frequency, low_amplitude;
 } RumbleBand;

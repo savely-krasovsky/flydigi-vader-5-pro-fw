@@ -1,6 +1,5 @@
 #include "switch/rumble.h"
 #include "reconstruction/ram.h"
-#include <string.h>
 
 /* Each transport keeps one low-band history byte, shared by both motors.
  * SI turns a matching frequency/amplitude pair into a full-strength request. */
@@ -165,42 +164,4 @@ bool switch_rumble_wireless(RumbleBand *band)
     }
     wireless_level = expand(amplitude);
     return true;
-}
-
-static void extend(Motor motor)
-{
-    Rumble *rumble = &controller.rumble;
-    if (!rumble->timeout[motor])
-        rumble->timeout[motor] = 20;
-    else if (rumble->timeout[motor] <= 4 && !rumble->kick[motor])
-        rumble->timeout[motor] += 5;
-    rumble->request[motor] = 255;
-}
-
-void switch_rumble_apply(void)
-{
-    if (controller.rumble_override)
-        return;
-    RumblePacket *packet = &controller.switch_rumble;
-    controller.rumble_level = 0;
-    bool (*decode)(RumbleBand *) =
-        controller.switch_usb ? switch_rumble_usb : switch_rumble_wireless;
-    bool left = decode(&packet->motor[MOTOR_LEFT]);
-    controller.rumble_level = left;
-    bool right = decode(&packet->motor[MOTOR_RIGHT]);
-    if (left) {
-        extend(MOTOR_LEFT);
-        controller.rumble_level = 255;
-    }
-    if (right)
-        extend(MOTOR_RIGHT);
-    rumble_update(left ? 255 : 0, right ? 255 : 0);
-}
-
-void switch_rumble_receive(const uint8_t *data)
-{
-    if (!controller.switch_usb)
-        data += 9;
-    memcpy(&controller.switch_rumble, data, sizeof controller.switch_rumble);
-    switch_rumble_apply();
 }

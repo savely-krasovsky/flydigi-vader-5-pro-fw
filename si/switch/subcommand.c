@@ -23,7 +23,6 @@ enum {
     IMU_ENABLE = 0x40,
     READ_IMU = 0x43,
     RUMBLE_ENABLE = 0x48,
-    ACL_PREFIX = 9,
     FACTORY_DIRTY = 1u << 18,
 };
 
@@ -208,7 +207,7 @@ static void select_report(uint8_t mode)
 void switch_subcommand(const uint8_t *frame)
 {
     const SwitchOutput *output =
-        (const SwitchOutput *)(frame + (controller.switch_usb ? 0 : ACL_PREFIX));
+        (const SwitchOutput *)(frame + (controller.switch_usb ? 0 : SWITCH_ACL_PREFIX));
     const uint8_t *request = output->data;
     SwitchReplyPacket packet = {.reply = command_reply};
     packet.reply.command = controller.subcommand;

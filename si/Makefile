@@ -86,8 +86,8 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_irq b
            system/task_config system/timer_cancel usb/bus usb/endpoint_config usb/features
 # Specialize left and right motor updates before linking the override.
 $(OUT)/feedback/request.o: OPT := -Os
-# Inline the six little-endian axis fields of each Switch sample.
-$(OUT)/switch/motion.o: OPT := -Os
+# Inline the fixed Switch sample and dual motor fields.
+$(OUT)/switch/motion.o $(OUT)/switch/rumble_packet.o: OPT := -Os
 # Specialize the HID interface descriptor selectors.
 $(OUT)/usb/reports.o: OPT := -Os
 # Expand the constant switch and USB pad settings in the power-off hook.
