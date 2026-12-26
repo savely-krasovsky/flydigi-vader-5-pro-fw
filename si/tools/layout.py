@@ -144,26 +144,25 @@ def plan(objects, output, sdk=False):
 
     # A body too large for its original slot stays with the unplaced code.
     # Its callers still resolve to the actual definition in this one ELF.
-    lines = ["INCLUDE reconstruction/imports.ld", "ENTRY(command_receive)", "SECTIONS", "{"]
+    lines = ["INCLUDE reconstruction/imports.ld", "INCLUDE reconstruction/reset.ld",
+             "ENTRY(si_reset)", "SECTIONS", "{", "  INCLUDE reconstruction/ram.ld"]
     for item in ranges(sdk):
-        if item.section in STRING_POOLS:
-            lines.append(f"  {item.section} {item.start:#x} : {{ {STRING_POOLS[item.section]} }}")
-        elif item.selector:
-            lines.append(f"  {item.section} {item.start:#x} : {{ {item.selector} }}")
-        elif sdk and item.section == ".text.cpu_assert_debug":
+        address = item.start
+        selector = STRING_POOLS.get(item.section, item.selector)
+        if sdk and item.section == ".text.cpu_assert_debug":
             # The common assertion handler participates in SDK LTO.
-            lines.append(f"  {item.section} {item.start:#x} : {{ *({item.section}) }}")
-        elif item.section in inputs:
-            address, selector = inputs[item.section]
-            if address is not None:
-                lines.append(f"  {item.section} {address:#x} : {{ {selector} }}")
+            selector = f"*({item.section})"
+        elif not selector:
+            address, selector = inputs.get(item.section, (None, ""))
+        if address is not None:
+            load = f"__ram_load + {address:#x}" if address < FLASH else f"{address:#x}"
+            lines.append(f"  {item.section} {address:#x} : AT({load}) {{ {selector} }}")
     # Reserve space in the zeroed gap below the offline interrupt stack.
     # No part of this section qualifies for an exact match. As more of the
     # application is linked, a collision must fail at link time.
     lines.extend(["  . = 0x5000;", "  INCLUDE reconstruction/ramcode.ld",
                   '  ASSERT(. <= 0x6000, "Unplaced RAM helpers overlap stack reservation")',
-                  "  INCLUDE reconstruction/ram.ld",
-                  "  .unplaced 0x1e40000 : { *(.text .text.*) }",
+                  "  .unplaced 0x1e40000 : AT(0x1e40000) { *(.text .text.*) }",
                   "  .constants : { *(.rodata .rodata.*) }",
                   "  . = 0x18000;", "  .variables : { *(.data .data.*) }",
                   "  .zero (NOLOAD) : { *(.bss .bss.* COMMON) }", "}"])
@@ -180,7 +179,7 @@ def provider(item, functions, linked_section):
         return None
     if item.sdk:
         return "sdk"
-    if item.section in (".text.context_irq", ".text.context_enter"):
+    if item.section in (".text.si_reset", ".text.context_irq", ".text.context_enter"):
         return "assembly"
     return "c"
 

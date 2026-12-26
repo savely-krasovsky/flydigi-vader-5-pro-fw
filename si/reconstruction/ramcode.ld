@@ -1,6 +1,6 @@
 /* The flash controller cannot fetch code while its clock and pins are
  * changing. Include all local helpers as well as the public entry points. */
-.ram_code : {
+.ram_code : AT(__ram_load + ADDR(.ram_code)) {
     */driver/nor.o(.text .text.*)
     */driver/nor_bus.o(.text .text.*)
     */driver/nor_spi.o(.text .text.* .rodata .rodata.*)
