@@ -38,9 +38,8 @@ def start(elf, app, model=ControllerPort):
                      (EXCHANGE, 5128), (STATE, 104), (0x11394, 288),
                      (0x114C4, 88), (0xA95C, 15360))
     pair.call("mailbox_init", 0x279C)
-    pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1645E, budget=30000)
+    pair.call("controller_launch", 0x1E17E2A, budget=30000)
     for cpu in pair.both:
-        cpu.write(0xE570, "I", 0x1E17BE8)
         cpu.store(EXCHANGE, b"\xa5"*5128)
         cpu.store(STATE, b"\xdd"*104)
         cpu.store(0x11394, b"\x5a"*288)
