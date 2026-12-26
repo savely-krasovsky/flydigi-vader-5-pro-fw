@@ -42,6 +42,14 @@ def compare(elf, app):
             pair.call("timer_high_idle", 0x1E2A99A, result=True)
         require(not list(timers(pair.factory, HIGH)) and not list(timers(pair.factory, USER)),
                 "Leaked timers")
+
+    # Each collision restarts the search from the head. The final timer
+    # encounters three occupied IDs in reverse list order, including zero.
+    for sequence, expected in ((0xFFFF, 0), (0xFFFE, 0xFFFF), (0xFFFD, 0xFFFE), (0xFFFD, 1)):
+        for device in pair.both:
+            device.write(SEQUENCE, "H", sequence)
+        assigned = pair.call("timer_high_add", 0x1E2A6D8, 0, 0, 2, 0, result=True)
+        require(assigned == expected, "Repeated timer ID collision across zero")
     return pair.results()
 
 
