@@ -14,7 +14,7 @@ _Static_assert(sizeof(TaskConfig) == 12 && offsetof(TaskConfig, stack_words) == 
                "task configuration");
 
 const char core_name[] = "app_core";
-static const char event_name[] = "sys_event";
+const char event_name[] = "sys_event";
 const char controller_name[] = "btctrler";
 const char stack_name[] = "btstack";
 const char timer_name[] = "systimer";
