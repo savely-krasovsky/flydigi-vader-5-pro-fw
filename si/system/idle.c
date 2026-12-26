@@ -8,27 +8,32 @@
 enum { IDLE_STACK_WORDS = 256, MIN_SLEEP_TICKS = 2 };
 
 static char idle_name[] = "IDLE";
-static Task *idle_task;
 
 uint32_t idle_ticks(void)
 {
-    unsigned ready = scheduler.ready_mask;
-    Task *current = task_current();
-    if (current->priority || (ready & ~1u) || task_lists.ready[0].count > 1)
+    unsigned ready = ready_mask;
+    critical_enter();
+    Task *current = running_tasks[0];
+    interrupt_unlock();
+    /* Bit zero represents the idle priority. Any other bit means either
+     * a higher priority is ready or more than one idle-priority task is. */
+    if (current->priority | ((ready | ready_lists[0].count) & ~1u))
         return 0;
-    return scheduler.next_deadline - scheduler.ticks;
+    return next_deadline - scheduler_ticks;
 }
 
 SleepState idle_state(void)
 {
-    if (task_lists.pending.count || scheduler.yield_pending)
+    if (pending_ready.count || yield_pending)
         return SLEEP_ABORT;
-    return task_lists.suspended.count == scheduler.task_count - 1 ? SLEEP_INDEFINITE : SLEEP_TIMED;
+    return suspended_tasks.count == task_count - 1 ? SLEEP_INDEFINITE : SLEEP_TIMED;
 }
 
 void idle_advance(uint32_t ticks)
 {
-    scheduler.ticks += ticks;
+    /* The port still evaluates the deadline check with assertions off. */
+    (void)(scheduler_ticks + ticks <= next_deadline);
+    scheduler_ticks += ticks;
 }
 
 /* A task cannot free the stack on which it is still running. Keep the
@@ -36,15 +41,15 @@ void idle_advance(uint32_t ticks)
  * protects the list only. */
 static void reclaim_tasks(void)
 {
-    while (scheduler.deleted) {
+    while (deleted_count) {
         scheduler_suspend();
-        if (task_lists.terminated.count) {
+        if (terminated_tasks.count) {
             critical_enter();
-            TaskNode *node = (TaskNode *)task_lists.terminated.end.next;
+            TaskNode *node = (TaskNode *)terminated_tasks.end.next;
             Task *task = node->task;
             list_remove(&task->state);
-            scheduler.task_count--;
-            scheduler.deleted--;
+            task_count--;
+            deleted_count--;
             interrupt_unlock();
             task_release(task);
         }
@@ -56,7 +61,7 @@ static void idle_run(void)
 {
     for (;;) {
         reclaim_tasks();
-        if (task_lists.ready[0].count > 1)
+        if (ready_lists[0].count > 1)
             scheduler_yield();
 
         /* Wait for an interrupt. The PI32v2 compiler has no working idle builtin. */
@@ -75,10 +80,10 @@ void scheduler_start(void)
 {
     if (task_create(idle_run, idle_name, IDLE_STACK_WORDS, 0, &idle_task) != 1)
         return;
-    scheduler.next_deadline = UINT32_MAX;
-    scheduler.started = 1;
-    scheduler.ticks = 0;
-    scheduler.suspend_depth = 0;
+    next_deadline = UINT32_MAX;
+    scheduler_running = 1;
+    scheduler_ticks = 0;
+    suspend_depth = 0;
     os_ticks = 0;
     context_start();
 }

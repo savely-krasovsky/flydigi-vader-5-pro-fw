@@ -142,18 +142,22 @@ class MutexTests(unittest.TestCase):
             self.assertEqual(si.read(owner + 80, "I"), (int(bool(depth)),))
 
     def test_priority_inheritance(self):
-        from kernel import READY, RUNNING, seed_scheduler
-        si = Machine(elf=ELF)
-        _, owner, high = seed_scheduler(si, (0, 1, 7))
-        si.write(RUNNING, "I", owner)
-        si.call("mutex_create", QUEUE)
-        si.call("mutex_lock", QUEUE, 0)
-        si.write(RUNNING, "I", high)
-        si.call("scheduler_inherit", owner)
+        from context import Contexts
+        from kernel import READY
+        si = Contexts(elf=ELF)
+        si.prepare((0, 1, 7))
+        _, owner, high = si.tasks
+        self.assertEqual(si.start(), high)
+        si.invoke("mutex_create", None, QUEUE)
+        self.assertEqual(si.invoke("task_delay", None, 1), owner)
+        si.invoke("mutex_lock", None, QUEUE, 0)
+        self.assertEqual(si.tick(), high)
+        self.assertEqual(si.invoke("mutex_lock", None, QUEUE, 0), owner)
         self.assertEqual(si.read(owner + 60, "I"), (7,))
-        self.assertEqual(list(members(si, READY + 140)), [high, owner])
-        si.write(RUNNING, "I", owner)
-        si.call("mutex_unlock", QUEUE)
+        self.assertEqual(list(members(si, READY + 140)), [owner])
+        self.assertEqual(list(members(si, QUEUE + 36)), [high])
+        self.assertEqual(si.invoke("mutex_unlock", None, QUEUE), high)
         self.assertEqual(si.read(owner + 60, "I"), (1,))
         self.assertEqual(list(members(si, READY + 140)), [high])
         self.assertEqual(list(members(si, READY + 20)), [owner])
+        self.assertEqual(si.read(QUEUE + 4, "I"), (high,))

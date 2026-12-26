@@ -150,8 +150,8 @@ void stack_activate(Task *task)
 
 Task *stack_switch(void)
 {
-    Task *next = scheduler.selected;
-    Task *running = scheduler.running;
+    Task *next = selected_tasks[0];
+    Task *running = running_tasks[0];
     if (running != next) {
         uintptr_t from = spare_begin(running);
         if ((uintptr_t)running->stack_pointer < from)

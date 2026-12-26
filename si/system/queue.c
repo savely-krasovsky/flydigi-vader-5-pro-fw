@@ -120,7 +120,7 @@ static void wake_waiters(TaskList *waiters, volatile int8_t *lock)
     critical_enter();
     for (int pending = *lock; pending > 0 && waiters->count; pending--)
         if (scheduler_wake(waiters))
-            scheduler.yield_pending = 1;
+            yield_pending = 1;
     *lock = QUEUE_UNLOCKED;
     interrupt_unlock();
 }
@@ -144,7 +144,7 @@ static bool queue_send_wait(Queue *queue, const void *item, uint32_t ticks)
     Timeout timer;
     bool timing = false;
 
-    if (scheduler.started && scheduler.suspend_depth && ticks)
+    if (scheduler_running && suspend_depth && ticks)
         return false;
 
     for (;;) {

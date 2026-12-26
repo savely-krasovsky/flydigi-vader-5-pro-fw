@@ -34,9 +34,24 @@ __irq_stack_top = 0x69b0;
 
 /* The scheduler variables start at zero. Reserve their RAM locations
  * separately from the two delay lists initialized by the first task. */
-.bss.scheduler 0x28e4 (NOLOAD) : { *(.bss.scheduler) }
+.bss.scheduler 0x28e4 (NOLOAD) : {
+    *(.bss.task_count) *(.bss.running_tasks) *(.bss.scheduler_running)
+    *(.bss.task_sequence) *(.bss.ready_mask) *(.bss.deleted_count)
+    *(.bss.suspend_depth) *(.bss.next_deadline) *(.bss.scheduler_ticks)
+    *(.bss.yield_pending) *(.bss.deferred_ticks) *(.bss.tick_wraps)
+    *(.bss.selected_tasks)
+}
+ASSERT(SIZEOF(.bss.scheduler) == 52 && running_tasks == 0x28e8 &&
+       ready_mask == 0x28f4 && scheduler_ticks == 0x2904 &&
+       selected_tasks == 0x2914, "Scheduler ABI")
 .bss.mailboxes 0x11694 (NOLOAD) : { *(.bss.mailboxes) }
-.bss.task_lists 0x1169c (NOLOAD) : { *(.bss.task_lists) }
+.bss.task_lists 0x1169c (NOLOAD) : {
+    *(.bss.ready_lists) *(.bss.delay_lists) *(.bss.pending_ready)
+    *(.bss.terminated_tasks) *(.bss.suspended_tasks)
+    *(.bss.delayed_tasks) *(.bss.overflow_tasks)
+}
+ASSERT(SIZEOF(.bss.task_lists) == 268 && pending_ready == 0x11764 &&
+       delayed_tasks == 0x117a0, "Scheduler list ABI")
 
 /* Physical page pool, after the task stack reservations. */
 .bss.memory_ready 0x4fb4 (NOLOAD) : { *(.bss.memory_ready) }
@@ -47,6 +62,7 @@ __irq_stack_top = 0x69b0;
 .bss.page_pool 0x11888 (NOLOAD) : { *(.bss.page_pool) }
 __heap_start = 0x11b8e;
 .bss.idle_task 0x2918 (NOLOAD) : { *(.bss.idle_task) }
+ASSERT(idle_task == 0x2918, "Idle task slot")
 .bss.sleep_timer 0x11970 (NOLOAD) : { *(.bss.sleep_timer) }
 .bss.tick_paused 0x11978 (NOLOAD) : { *(.bss.tick_paused) }
 .bss.power 0x11520 (NOLOAD) : { *(.bss.power) }

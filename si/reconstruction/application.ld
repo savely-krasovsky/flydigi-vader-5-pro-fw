@@ -11,7 +11,9 @@ SECTIONS
     .kernel : AT(__ram_load + ADDR(.kernel)) {
         *(.text.mmu_map .text.mmu_unmap .text.mmu_trim .text.mmu_move .text.mmu_extend)
         *(.text.context_irq .text.stack_switch .text.stack_base .text.interrupt_masked)
-        */system/scheduler.o(.text.*)
+        *(.text.scheduler_yield)
+        *.lto.o(.text.scheduler_* .text.timeout_* .text.task_current .text.task_find .text.task_delay)
+        *.lto.o(.text.delay_current .text.make_ready .text.update_deadline .text.find_in_list .text.remove_ready)
         *.lto.o(.text.list_init .text.list_insert .text.list_append .text.list_remove)
         */system/task.o(.text.*)
         *.lto.o(.text.queue_* .text.enqueue .text.dequeue .text.wake_waiters)
@@ -19,7 +21,7 @@ SECTIONS
         */system/semaphore.o(.text.*)
         */system/mailbox.o(.text.*)
         */system/message.o(.text.*)
-        */system/idle.o(.text.*)
+        *.lto.o(.text.idle_* .text.reclaim_tasks)
         *(.text.mass_wait .text.mass_lock_destroy)
     }
     ASSERT(. <= 0x28de, "Kernel overlaps scheduler data")
