@@ -6,7 +6,7 @@ import struct
 from pathlib import Path
 
 from elftools.elf.elffile import ELFFile
-from pi32v2_emu import BREAK, OK, Core
+from pi32v2_emu import BREAK, IDLE, OK, Core
 
 ELF = os.environ.get("SI_ELF", "out/component.elf")
 FLASH = 0x1E000C0
@@ -199,7 +199,7 @@ class Machine:
         self.terminated = False
         return self.resume(start, budget)
 
-    def resume(self, start, budget, stops=()):
+    def resume(self, start, budget, stops=(), *, allow_idle=False):
         c = self.cpu
         while c.pc != RETURN and not self.terminated:
             require(budget > 0, f"Execution budget exhausted at {c.pc:#x}")
@@ -214,6 +214,8 @@ class Machine:
                 require(c.status == OK and c.step() == 1 and c.pc == spin,
                         "Expected the reset wait loop")
                 break
+            if allow_idle and c.status == IDLE:
+                return c.pc
             if c.status == OK:
                 require(ran > 0, f"Execution stalled at {c.pc:#x}")
                 continue

@@ -43,15 +43,18 @@ class Contexts(Stacks):
             self.write(task, "II", sp, pages * PAGE // 4)
             self.write(task + 64, "I", base)
 
-    def start(self):
+    def start(self, *, scheduler=False):
         c = self.cpu
         c.irq_setup(VECTORS, SWITCH)
         c.set_reg("icfg", 0x300)
         c.set_reg("sp", STACK)
         c.set_reg("ssp", IRQ_STACK)
         c.set_reg("rets", RETURN)
-        c.pc = self.symbols.get("context_start", 0x1E2EC8A)
-        self.resume(c.pc, 10000, self.entries)
+        if scheduler:
+            c.pc = self.symbols.get("scheduler_start", 0x27A8)
+        else:
+            c.pc = self.symbols.get("context_start", 0x1E2EC8A)
+        self.resume(c.pc, 30000, self.entries)
         for number, name, pc in ((TICK, "tick_irq", 0x1E2E96C), (SWITCH, "context_irq", 0xF52)):
             require(self.read(VECTORS + number * 4, "I") == (self.symbols.get(name, pc),),
                     f"Wrong {name} vector")

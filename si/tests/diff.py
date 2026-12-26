@@ -4,6 +4,7 @@ import sys
 
 import diff_bus
 import diff_context
+import diff_idle
 import diff_input
 import diff_kernel
 import diff_lighting
@@ -25,7 +26,7 @@ def run(elf, application):
                     diff_kernel.compare_mutex, diff_memory.compare, diff_memory.compare_stacks,
                     diff_context.compare, diff_context.compare_blocking, diff_memory.compare_heap,
                     diff_tasks.compare, diff_tasks.compare_messages, diff_tasks.compare_connect,
-                    diff_p33.compare):
+                    diff_p33.compare, diff_idle.compare, diff_idle.compare_startup):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())
