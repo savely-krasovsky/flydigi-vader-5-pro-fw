@@ -259,6 +259,7 @@ lint:
 	$(PYTHON) -B tools/test_check_layers.py
 	$(PYTHON) -B tools/test_compare_functions.py
 	$(PYTHON) -B tools/test_dinput_capture.py
+	@mkdir -p $(OUT)
 	@set -e; for source in $(LINTED); do \
 		$(CC) $(CFLAGS) $(WARNINGS) -Istorage -I$(EF_DIR)/inc -fanalyzer -c $$source -o $(OUT)/analyzed.o; \
 	done
