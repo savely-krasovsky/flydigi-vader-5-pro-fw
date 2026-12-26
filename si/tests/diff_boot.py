@@ -83,7 +83,7 @@ def compare(elf, app):
     return pair.results()
 
 
-def compare_missing_vm(elf, app):
+def compare_directory(elf, app):
     from collections import Counter
     from p33 import WRITE
 
@@ -97,6 +97,23 @@ def compare_missing_vm(elf, app):
 
     counts = Counter()
     visited = set()
+    for index in (1, 4, 8, 31):
+        pair = setup(elf, app)
+        length = 0x5000 + 512*index
+        for cpu in pair.both:
+            cpu.store(IMAGE, bytes([0xa5])*24)
+            cpu.store(MAPPED, header(b"root", 0, length, 3))
+            cpu.store(MAPPED+32, header(b"file", 8192, 4096)*(index-1))
+            cpu.store(MAPPED+32*index, header(b"vm", PARTITION, 8192, 16))
+            cpu.store(MAPPED+32*(index+1), header(b"end", 0, 0, 0, True))
+        status = pair.call("sd_start", 0x1E2BBC8, result=True, budget=100000)
+        require(status == 0 and pair.factory.read(BOOT+4, "III") == (PARTITION, 0, 8192),
+                "VM volume not found")
+        require(pair.factory.read(IMAGE, "6I") == (BASE, MAPPED, MAPPED, MAPPED+length, 0, 0),
+                "SDFILE resource root")
+        counts.update(pair.counts)
+        visited.update(pair.factory.coverage())
+
     # The directory terminator is checked before the name. Even a "vm"
     # record in that slot must request a reset without touching the NOR.
     for name in (b"vm", b"end"):

@@ -2,6 +2,7 @@
 #define SI_SDFILE_H
 
 #include "storage/vfs.h"
+#include "system/boot.h"
 
 enum { FILE_SYSTEMS = 1 };
 extern const FileSystem file_systems[FILE_SYSTEMS];
@@ -20,12 +21,14 @@ _Static_assert(sizeof(SdEntry) == 32 && offsetof(SdEntry, last) == 14 &&
                "SDFILE directory record");
 
 typedef struct {
-    uint32_t physical, mapped;
+    FlashMap map;
     const SdEntry *app, *resources;
     uint32_t reserved[2];
 } SdImage;
 
-_Static_assert(sizeof(SdImage) == 24 && offsetof(SdImage, resources) == 12, "SDFILE mapping");
+_Static_assert(sizeof(SdImage) == 24 && offsetof(SdImage, app) == 8 &&
+                   offsetof(SdImage, resources) == 12,
+               "SDFILE mapping");
 
 extern SdImage sd_image;
 int sd_name_compare(const char *name, const char *pattern);

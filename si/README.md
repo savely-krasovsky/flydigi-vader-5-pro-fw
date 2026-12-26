@@ -467,6 +467,13 @@ test runs the recovered initialization sequence through wake pin setup.
 It checks five debug port configurations, including the extra PB1/PB2
 write, and the system event task blocking on its first message.
 
+The [SDFILE setup](storage/sd_mount.c) reuses the bootloader flash mapping.
+The [directory tests](tests/diff_boot.py) vary the app size and VM record
+position. A terminal entry named `vm` still requests a reset. The test
+stops on the P33 write and checks that the VM partition is untouched.
+All three service pointers match. The SDFILE function fits its original
+span but still differs in instruction selection.
+
 The original task reserves 320 bytes up front. C stack frames still differ,
 so the test verifies each saved stack pointer against its reservation.
 It compares every other allocated heap word, the page table outside the
