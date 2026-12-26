@@ -68,7 +68,7 @@ typedef struct {
     uint8_t vd13_level;
     uint8_t rc_warmup;
     volatile uint8_t vm_busy;
-    uint8_t before_handle[5], le_peer_slot, advertising_step;
+    uint8_t before_handle[4], update_alignment, le_peer_slot, advertising_step;
     uint8_t connection_handle;
     uint8_t signal_id, control_state, interrupt_state;
     uint8_t mode;
@@ -554,6 +554,7 @@ _Static_assert(offsetof(Controller, flash) == 1288 && offsetof(Controller, flash
 
 _Static_assert(offsetof(Controller, vm_busy) == 80 && offsetof(Controller, vm) == 5000, "VM");
 
+_Static_assert(offsetof(Controller, update_alignment) == 85, "Update alignment");
 _Static_assert(offsetof(Controller, flashplay_length) == 57 &&
                    offsetof(Controller, flashplay_mailbox) == 2532 &&
                    offsetof(Controller, le_received) == 472 &&
