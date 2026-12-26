@@ -46,9 +46,16 @@ def load_elf(data):
     high = max(s["sh_addr"] + s["sh_size"] for s in sections)
     require(FLASH < high <= 0x2000000, "Invalid PI32v2 flash bounds")
     contents = tuple((s["sh_addr"], s.data()) for s in sections if s["sh_type"] != "SHT_NOBITS")
-    symbols = {s.name: s["st_value"] for s in image.get_section_by_name(".symtab").iter_symbols()
-               if s.name and s["st_shndx"] != "SHN_UNDEF"}
-    return high, contents, symbols
+    symbols = {}
+    imports = {}
+    for symbol in image.get_section_by_name(".symtab").iter_symbols():
+        if not symbol.name or symbol["st_shndx"] == "SHN_UNDEF":
+            continue
+        address = symbol["st_value"]
+        symbols[symbol.name] = address
+        if symbol["st_shndx"] == "SHN_ABS" and FLASH <= address < DATA:
+            imports[address] = symbol.name
+    return high, contents, symbols, imports
 
 
 class Machine:
@@ -66,6 +73,7 @@ class Machine:
         c.code_alias(0xFFE00000, 0x200000, 0x1E00000)
         c.alias(0x2000000, 0)
         self.symbols = {}
+        self.imports = {}
         self.hooks = {}
         self.visited = set()
         self.events = []
@@ -75,7 +83,7 @@ class Machine:
             c.poke(FLASH, app)
             c.poke(0, app[DATA - FLASH:DATA - FLASH + DATA_SIZE])
         else:
-            high, contents, symbols = load_elf(Path(elf).read_bytes())
+            high, contents, symbols, self.imports = load_elf(Path(elf).read_bytes())
             # Fetch regions consist of halfwords. A trailing string may end on an odd byte.
             c.map(FLASH, (high - FLASH + 1) & ~1, writable=False)
             for address, data in contents:
@@ -88,6 +96,9 @@ class Machine:
         self.hook(MEMSET, self.fill)
         self.hook(STRCMP, self.strcmp)
         self.hook(STRLEN, self.strlen)
+
+    def missing_import(self, address):
+        raise AssertionError(f"Unimplemented service {self.imports[address]} at {address:#x}")
 
     def hook(self, address, callback):
         self.hooks[address] = callback
@@ -146,8 +157,17 @@ class Machine:
 
     def record(self, traced):
         n, rows = traced
-        self.visited.update(pc - 0x2000000 if 0x2000000 <= pc < 0x2030000 else pc
-                            for pc in rows[0:n * 20:20])
+        pcs = rows[0:n * 20:20]
+        if self.tracing:
+            self.visited.update(pc - 0x2000000 if 0x2000000 <= pc < 0x2030000 else pc
+                                for pc in pcs)
+        elif self.imports:
+            # An absolute flash symbol declares a missing service. Check
+            # executed PCs so an unhooked call cannot run through a zero
+            # filled gap. The core has only 32 hardware breakpoints.
+            unexpected = self.imports.keys() & pcs
+            if unexpected:
+                self.missing_import(min(unexpected))
         return n
 
     def coverage(self):
@@ -196,12 +216,14 @@ class Machine:
 
     def run(self, count):
         c = self.cpu
-        return self.record(c.run_raw_trace(count)) if self.tracing else c.run(count)
+        return self.record(c.run_raw_trace(count)) if self.tracing or self.imports else c.run(count)
 
     def call(self, function, *args, budget=5000):
         c = self.cpu
         start = self.symbols[function] if isinstance(function, str) else function
         c.pc = start
+        if start in self.imports:
+            self.missing_import(start)
         c.set_reg("sp", self.call_stack)
         c.set_reg("rets", RETURN)
         # PI32v2 passes the first four word arguments in registers.
