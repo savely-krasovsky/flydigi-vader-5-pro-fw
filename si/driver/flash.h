@@ -41,6 +41,8 @@ _Static_assert(sizeof(FlashState) == 36 && offsetof(FlashState, partition) == 12
 
 const uint8_t *flash_address(uint32_t offset);
 uint32_t flash_offset(const void *address);
+typedef enum { FLASH_BLOCK = 1, FLASH_SECTOR, FLASH_PAGE } EraseUnit;
+int flash_erase(EraseUnit unit, uint32_t offset);
 void flash_reset(void);
 int flash_control(unsigned command, uintptr_t argument);
 unsigned flash_read_at(void *data, unsigned size, uint32_t offset);

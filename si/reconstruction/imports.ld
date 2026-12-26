@@ -24,7 +24,5 @@ nor_program = 0x938;
 nor_invalidate = 0x9bc;
 nor_erase = 0xa06;
 nor_read_id = 0xb04;
-vm_start = 0x1e0d322;
-vm_read = 0x1e0d5c4;
 vm_write = 0x1e0d8ea;
 vm_rewrite = 0x1e0d8ee;

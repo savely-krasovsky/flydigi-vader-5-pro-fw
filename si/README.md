@@ -179,6 +179,14 @@ length even if the device rejects a write past the configured limit.
 The [NOR model](tests/nor.py) tracks every page request, enforces page
 boundaries and programs synthetic bytes by clearing bits only.
 
+The [VM store](storage/vm.c) splits up to 16 KiB into two equal banks.
+The in-memory index contains one 16-bit offset per key. Startup scans
+records until the first failed CRC, including the 4095-byte body implied
+by an erased header. A dirty tail or more than 80 percent occupancy
+triggers copying of live records to the other bank in key order. The
+[recovery tests](tests/diff_vm.py) compare the index, bank contents,
+erase and programming sequence for different combinations of bank marks.
+
 The [record router](storage/router.c) uses three backends in link order.
 Keys 1 through 99 go directly to VM, and 512 through 700 to the file.
 Other reads fall back to the file on a nonpositive result, even if the
