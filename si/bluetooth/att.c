@@ -3,6 +3,7 @@
 #include "bluetooth/controller.h"
 #include "bluetooth/hci.h"
 #include "reconstruction/ram.h"
+#include <string.h>
 
 enum { LE_SIGNALING = 5, PARAMETER_REQUEST = 0x12 };
 
@@ -197,4 +198,16 @@ void att_send_template(const uint8_t *packet)
     reply[L2CAP_CHANNEL] = controller.att_channel;
     reply[L2CAP_CHANNEL + 1] = controller.att_channel >> 8;
     hci_send_acl(reply + 1, size - 1);
+}
+
+void att_read_enabled(void)
+{
+    att_send_template(word_reply);
+}
+
+void att_read_value(const void *value, uint8_t length)
+{
+    uint8_t reply[ATT_TEMPLATE_CAPACITY] = {ATT_PACKET(length + 1), ATT_READ_REPLY};
+    memcpy(reply + ATT_VALUE, value, length);
+    att_send_template(reply);
 }

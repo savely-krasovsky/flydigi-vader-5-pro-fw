@@ -95,6 +95,18 @@ def check(main, component):
     require(si.cpu.peek(CONTROLLER + 682, 13) == bytes(range(13)), "Serial")
     require(si.cycles, "Model did not reach SPI0")
     model_cycles = len(si.cycles)
+
+    # Read Firmware Revision from a synthetic LE peer after Main has
+    # sent its BCD version to SI through the physical SPI register model.
+    request = 0x18c00
+    profile, = si.read(CONTROLLER+1326, "B")
+    si.write(CONTROLLER+1326, "B", 1)
+    si.write(request, "4HBH", 0x2050, 7, 3, 4, 10, 14)
+    si.call("le_acl", request, 11)
+    require(si.events == [("hci", 2, bytes.fromhex("50 00 0c 00 08 00 04 00 0b")+b"7.2.2.8")],
+            "GATT firmware revision differs from the version provided by Main")
+    si.write(CONTROLLER+1326, "B", profile)
+
     require(call("board_select", 1, 1, serial, 13) == 1, "Select Switch")
     require(si.take_event() == 0x400007, "Bluetooth task did not receive the connect event")
     si.call("task_launch", 0x1DF0210, si.symbols["stack_name"])

@@ -631,6 +631,13 @@ of handles 1 through 53 and the open end 65535 for Find Information and
 characteristic discovery. The tests compare returned packets, silence,
 request identifiers, delays and the request for LE connection parameters.
 
+The [attribute reader](bluetooth/attributes.c) exposes Main's BCD version
+as the GATT Firmware Revision string. The ARM interoperation test sends
+`0x7228` via the SPI client and reads `7.2.2.8` from an emulated LE peer.
+The touch report map contains three contacts and an eight-bit count.
+Tests reassemble its 196 bytes and check every Read Blob offset from 0
+through 196, including the final update to the control state.
+
 The [ATT replies](bluetooth/att.c) carry the active handle and CID.
 [Packet tests](tests/diff_att.py) check every transmitted byte, including
 MTU exchange, discovery, errors and long reads. The two-byte read helper
