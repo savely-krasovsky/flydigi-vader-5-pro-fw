@@ -81,3 +81,31 @@ class StackTests(unittest.TestCase):
         self.assertEqual(si.physical(BASE + 7 * PAGE), spare)
         self.assertEqual(si.read(POOL + 216, "H"), (10,))
         self.assertEqual(si.cpu.peek(TABLE, 10), bytes(10))
+
+
+class HeapTests(unittest.TestCase):
+    def test_zero_size_and_rounding(self):
+        from memory import Stacks
+        si = Stacks(elf=ELF)
+        si.start_stacks()
+        base = 0x20F000
+        empty = si.call("malloc", 0)
+        small = si.call("malloc", 4)
+        self.assertEqual((empty, small), (base + 4, base + 12))
+        self.assertEqual(si.read(small - 4, "I"), (0x5A5A000C,))
+        self.assertEqual(si.call("malloc", 0x5A5A0000), 0)
+
+    def test_coalescing_and_zero_fill(self):
+        from memory import Stacks
+        si = Stacks(elf=ELF)
+        si.start_stacks()
+        blocks = [si.call("malloc", size) for size in (44, 512, 122, 127)]
+        si.store(blocks[1], b"\xFF" * 512)
+        si.call("free", blocks[1])
+        self.assertEqual(si.call("heap_zero", 512), blocks[1])
+        self.assertEqual(si.load(blocks[1], 512), bytes(512))
+        for index in (0, 2, 3, 1):
+            si.call("free", blocks[index])
+        self.assertEqual(si.read(0x4FC0, "I"), (0x20FF8,))
+        self.assertEqual(si.read(POOL + 216, "H"), (2,))
+        self.assertEqual(si.read(0x20F000, "II"), (0x20FF8, 0x22FFF8))

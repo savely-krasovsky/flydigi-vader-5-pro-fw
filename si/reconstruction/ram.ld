@@ -15,6 +15,8 @@ __irq_stack_top = 0x69b0;
 .bss.task_lists 0x1169c (NOLOAD) : { *(.bss.task_lists) }
 
 /* Physical page pool, after the task stack reservations. */
+.bss.heap 0x4fb8 (NOLOAD) : { *(.bss.heap) }
+.bss.free_list 0x117a8 (NOLOAD) : { *(.bss.free_list) }
 .bss.stacks 0x117b0 (NOLOAD) : { *(.bss.stacks) }
 .bss.page_window 0x1187c (NOLOAD) : { *(.bss.page_window) }
 .bss.page_pool 0x11888 (NOLOAD) : { *(.bss.page_pool) }

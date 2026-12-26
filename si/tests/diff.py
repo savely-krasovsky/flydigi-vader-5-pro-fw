@@ -21,7 +21,7 @@ def run(elf, application):
                     diff_lighting.compare_transfers, diff_kernel.compare,
                     diff_kernel.compare_scheduler, diff_kernel.compare_queues,
                     diff_kernel.compare_mutex, diff_memory.compare, diff_memory.compare_stacks,
-                    diff_context.compare, diff_context.compare_blocking):
+                    diff_context.compare, diff_context.compare_blocking, diff_memory.compare_heap):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())
