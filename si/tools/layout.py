@@ -221,6 +221,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.system.lbuf.query)"
         elif item.section == ".text.activate":
             selector = "*.lto.o(.text.link_task_code)"
+        elif item.section == ".text.radio_scan_gain":
+            selector = "*.lto.o(.text.classic_rf_code.discovery)"
         elif item.section == ".text.radio_role_scan_prepare":
             selector = "*.lto.o(.text.classic_rf_code.scan)"
         elif item.section == ".text.radio_receive_limit":

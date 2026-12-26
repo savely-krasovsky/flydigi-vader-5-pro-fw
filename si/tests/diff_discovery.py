@@ -5,7 +5,7 @@ from diff_activity import IDLE_WINDOWS, TIMER, CURRENT, bind, define
 from context import JIFFIES
 from diff_classic_clock import CLOCK, fire
 from diff_classic_start import ControllerPort, STATE, start
-from diff_exchange import ALLOCATED, BASE, EXCHANGE
+from diff_exchange import ALLOCATED, BASE, EXCHANGE, FLAGS
 from machine import require
 from timers import NORMAL, READY, TIMER_RAM, USER, TaskTimers, timers
 
@@ -237,8 +237,28 @@ def compare_scan(elf, app):
 
 def compare_scan_pause(elf, app):
     pair = setup(elf, app)
+    # Response metadata belongs to the payload already copied into the
+    # inquiry buffer, even if a new EIR arrives while setting up DMA.
+    for cpu in pair.both:
+        cpu.store(DATA+160, bytes(range(16)))
+        cpu.write(DEVICE+96, "4BI", 1, 1, 16, 3, DATA+160)
+
+        def update_eir(address, width, write, value, cpu=cpu):
+            if address == BASE and not write and cpu.read(INQUIRY_SCAN, "I")[0]:
+                cpu.write(DEVICE+98, "BB", 8, 2)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(update_eir)
     pair.call("radio_start_inquiry_scan", 0x1E236C6, 25)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
     scan, = pair.factory.read(INQUIRY_SCAN, "I")
+    frame, = pair.factory.read(scan+300, "I")
+    require(pair.factory.read(DEVICE+98, "BB") == (8, 2), "EIR changed during DMA setup")
+    require(pair.factory.regs[EIR] == (16 << 20 | 3 << 16 | (scan+24-EXCHANGE)),
+            "Program the response already copied")
+    header = (16 << 3) | 3
+    require(pair.factory.read(frame+36, "HH") == (header, header), "Both EIR bank lengths")
     for now in (0, 5, 33, 0x3ffffff, 0x4000001, 0x7ffffff):
         for delta in (-40, -33, -32, -31, -25, -24, -23, -1, 0, 1, 12):
             for cpu in pair.both:
@@ -260,7 +280,32 @@ def compare_scan_pause(elf, app):
         pair.call("listen_for_page", 0x1E2425C, item+64, result=True)
         pair.call("pause_page_scan", 0x1E25BCA, item+64, result=True)
         require(pair.factory.read(item+72, "H") == (32 << (value & 1),), "Random scan window")
+    switch_inquiry(pair, scan, item)
     return pair.results()
+
+
+def switch_inquiry(pair, scan, page_scan):
+    # The clock latch can complete after a new scan has taken over. Stop
+    # the old frame and report suspension to the new owner.
+    pair.call("listen_for_inquiry", 0x1E25B1E, scan+272, result=True)
+    replacement = pair.call("bt_malloc", 0x1E1C952, 304, result=True)
+    other, = pair.factory.read(page_scan+120, "I")
+    require(pair.factory.read(FLAGS, "B")[0] & 1, "Inquiry frame active")
+    for cpu in pair.both:
+        cpu.store(replacement, cpu.load(scan, 304))
+        cpu.write(replacement+300, "I", other)
+
+        def switch(address, width, write, value, cpu=cpu):
+            if address == CLOCK and not write:
+                cpu.write(INQUIRY_SCAN, "I", replacement)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    pair.call("pause_inquiry_scan", 0x1E25B54, scan+272, result=True)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+    require(not pair.factory.read(FLAGS, "B")[0] & 1, "Suspend the original frame")
+    require(pair.factory.read(replacement, "B") == (3,), "Report to the new inquiry owner")
 
 
 def compare_page(elf, app):
@@ -339,4 +384,33 @@ def compare_page(elf, app):
     item, = pair.factory.read(PAGE, "I")
     require(item and pair.factory.read(DEVICE+62, "H") == (750,), "Timeout updated during paging")
     require(pair.factory.read(item+44, "I") == (3300,), "Use the original page timeout")
+    switch_page(pair, item)
     return pair.results()
+
+
+def switch_page(pair, item):
+    # The outgoing FHS address is latched before DMA. The train, gain
+    # index and active state use the owner current after that transfer.
+    replacement = pair.call("bt_malloc", 0x1E1C952, 116, result=True)
+    frame, = pair.factory.read(item+108, "I")
+    bank = pair.factory.read(frame+15, "B")[0] & 1
+    for cpu in pair.both:
+        cpu.write(item+5, "B", 0)
+        cpu.store(replacement, cpu.load(item, 116))
+        cpu.write(replacement, "B", 3)
+        cpu.write(replacement+3, "B", 3)
+        cpu.write(replacement+5, "B", 1)
+
+        def switch(address, width, write, value, cpu=cpu):
+            if address == BASE and not write:
+                cpu.write(PAGE, "I", replacement)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    pair.call("send_page", 0x1E25CCC, item+52, result=True)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+    require(pair.factory.read(frame+24+2*bank, "H") == (item+19-EXCHANGE,), "Original FHS")
+    require(pair.factory.read(frame+13, "B")[0] & 128, "New page train")
+    require(pair.factory.read(replacement, "B") == (4,), "Advance the current gain index")
+    require(pair.factory.read(replacement+3, "B") == (2,), "Activate the current page")
