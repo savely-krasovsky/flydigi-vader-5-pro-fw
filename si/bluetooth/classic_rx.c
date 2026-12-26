@@ -1,4 +1,5 @@
 #include "bluetooth/classic_radio.h"
+#include "bluetooth/classic_port.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/radio_link.h"
@@ -9,7 +10,6 @@ enum {
     TX_COMPLETE = 1,
     RX_COMPLETE = 2,
     FRAME_END = 4,
-    DISCOVERY_ALARM = 1 << 9,
     SLOT_END = 1 << 10,
     WAKE = 1 << 11,
 };
@@ -39,8 +39,8 @@ INTERRUPT void classic_rx_irq(void)
     }
     if (BT_INTERRUPT_STATUS & SLOT_END)
         BT_INTERRUPT_CLEAR |= SLOT_END;
-    if (BT_INTERRUPT_STATUS & DISCOVERY_ALARM) {
-        BT_INTERRUPT_CLEAR |= DISCOVERY_ALARM;
+    if (BT_INTERRUPT_STATUS & BT_DISCOVERY_ALARM) {
+        BT_INTERRUPT_CLEAR |= BT_DISCOVERY_ALARM;
         discovery_timeout();
         radio_role_timeout();
     }

@@ -2,6 +2,7 @@
 #include "bluetooth/access_code.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_device.h"
+#include "bluetooth/classic_port.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/inquiry.h"
 #include "bluetooth/radio_link.h"
@@ -18,6 +19,13 @@ enum {
     PAGE_TIMEOUT = -35,
     CLOCK_WRAP = 1 << 27,
 };
+
+CLASSIC_RF_CODE void discovery_alarm(unsigned delay)
+{
+    BT_INTERRUPT_CLEAR |= BT_DISCOVERY_ALARM;
+    BT_DISCOVERY_CLOCK = classic_latch_clock() + delay;
+    BT_INTERRUPT_MASK |= BT_DISCOVERY_ALARM;
+}
 
 void discovery_enable_link(RadioFrame *frame, bool initiator)
 {

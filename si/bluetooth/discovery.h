@@ -54,11 +54,16 @@ struct InquiryScan {
     RadioFrame *frame;
 };
 
-_Static_assert(sizeof(struct Page) == 116 && offsetof(struct Page, activity) == 52 &&
+_Static_assert(sizeof(struct Page) == 116 && offsetof(struct Page, fhs) == 19 &&
+                   offsetof(struct Page, timeout) == 44 &&
+                   offsetof(struct Page, train_clock) == 48 &&
+                   offsetof(struct Page, activity) == 52 &&
                    offsetof(struct Page, remote.peer) == 84 &&
                    offsetof(struct Page, frame) == 108 && offsetof(struct Page, complete) == 112,
                "Outgoing page");
-_Static_assert(sizeof(struct PageScan) == 124 && offsetof(struct PageScan, fhs) == 31 &&
+_Static_assert(sizeof(struct PageScan) == 124 && offsetof(struct PageScan, address) == 9 &&
+                   offsetof(struct PageScan, parity) == 21 &&
+                   offsetof(struct PageScan, fhs) == 31 &&
                    offsetof(struct PageScan, activity) == 64 &&
                    offsetof(struct PageScan, rx_bit) == 52 &&
                    offsetof(struct PageScan, bit_offset) == 58 &&
