@@ -301,6 +301,7 @@
 0x1e0574c   0x1e057f0   .text.switch_rumble_apply             open
 0x1e057f0   0x1e058a2   .text.motion_pack                     open
 0x1e058a2   0x1e05986   .text.switch_send_extended            open
+0x1e05986   0x1e05c84   .text.switch_mcu_response             open
 0x1e05e04   0x1e05e50   .text.switch_rumble_receive           open
 0x1e0724a   0x1e0733a   .text.switch_send_standard            open
 0x1e0a588   0x1e0a59c   .text.clamp_channel                   open

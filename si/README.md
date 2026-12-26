@@ -206,6 +206,13 @@ transport share a history byte. `make -C si diff-rumble` sweeps all 65,536
 bit patterns for each two-byte field in isolation. This does not cover
 all four-byte combinations.
 
+[Switch reports](switch/report.c) carry button and stick state, charging
+indicators and motion history. Report 31 also carries a 312-byte
+[MCU response](switch/mcu.c) and its CRC-8. The [tests](tests/diff_switch_report.py)
+check USB and wireless packets, simulate polling and reassemble a synthetic
+540-byte NFC tag from two replies of 245 and 295 data bytes. A nonzero
+selector requests a single four-byte page, starting at page one.
+
 [System](system/) includes the intrusive task lists and static queue layout.
 The RTOS critical section issues a PI32v2 synchronization barrier after
 masking interrupts. Tests check cursor movement, duplicate priorities,

@@ -66,3 +66,37 @@ def compare(elf, app):
             require(standard[0] == 0x30 and standard[1:13] == report[1:13], "Shared input")
             require(standard[13:49] == (report[13:49] if imu else bytes(36)), "Motion history")
     return pair.results()
+
+
+def compare_mcu(elf, app):
+    from diff_kernel import KernelPair
+
+    rng = Random(0x1E05986)
+    pair = KernelPair(elf, app, ((CONTROLLER, 6712),))
+    buffer = CONTROLLER+4364
+
+    def response():
+        pair.call("switch_mcu_response", 0x1E05986, budget=7000)
+        return pair.factory.load(buffer, 312)
+
+    for command, phase, flags, block in product(
+            (*range(9), 0xff), (0, 1, 2, 3, 4, 5), range(4), (0, 1, 134, 135)):
+        data = bytearray(rng.randbytes(6712))
+        data[108], data[109], data[113] = command, rng.randrange(9), rng.randrange(8)
+        data[114], data[115], data[332] = block, phase, flags << 4
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, data)
+        result = response()
+        if command == 6 and phase == 2 and block:
+            start = 6172 + (block-1)*4
+            require(result[67:71] == data[start:start+4], "One-based page selector")
+    data = bytearray(rng.randbytes(6712))
+    data[108], data[114], data[115] = 6, 0, 0
+    for cpu in pair.both:
+        cpu.store(CONTROLLER, data)
+    for _ in range(2):
+        require(response()[7] == 2, "Polling before tag data")
+    first, second = response(), response()
+    require(first[67:] + second[7:302] == data[6172:], "Complete synthetic 135-page tag")
+    require(response()[7] == 4, "Read complete")
+    return pair.results()
