@@ -4,6 +4,7 @@ import json
 import sys
 from pathlib import Path
 
+import diff_bluetooth
 import diff_board_io
 import diff_bus
 import diff_charge
@@ -56,7 +57,7 @@ def run(elf, application):
                     diff_device.compare, diff_storage.compare, diff_storage.compare_addresses,
                     diff_storage.compare_config, diff_nor.compare, diff_nor.compare_cache,
                     diff_nor.compare_port, diff_nor.compare_program, diff_vm.compare,
-                    diff_vm.compare_writes, diff_vm.compare_bus):
+                    diff_vm.compare_writes, diff_vm.compare_bus, diff_bluetooth.compare):
         counts, offsets = compare(elf, app)
         print(compare.__module__, dict(counts), flush=True)
         cases += sum(counts.values())
