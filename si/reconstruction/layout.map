@@ -322,6 +322,7 @@
 0x1e0eece   0x1e0eee6   .text.bt_read32                       exact
 0x1e0eee6   0x1e0ef0c   .text.worker_remove                   open
 0x1e0ef0c   0x1e0ef2e   .text.packet_pool_clear               open
+0x1e0efd4   0x1e0f160   .text.ccm_transfer                    open
 0x1e143ec   0x1e14464   .rodata.task_configs                  exact
 0x1e14464   0x1e14466   .rodata.wake_policy                   exact
 0x1e14474   0x1e1447c   .rodata.create_connection             exact
