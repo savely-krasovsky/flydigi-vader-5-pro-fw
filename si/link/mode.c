@@ -1,5 +1,6 @@
 #include "link/mode.h"
 #include "driver/br23.h"
+#include "driver/p33.h"
 #include "reconstruction/ram.h"
 #include "storage/records.h"
 #include "system/services.h"
@@ -65,7 +66,7 @@ void mode_select(Group group, Action action)
         case GROUP_SERVICE:
             if (controller.flags & USB_HOST) {
                 nvram_set_boot_state(BOOT_SERVICE);
-                p33_write(P3_ANA_LAT, 0xff);
+                p33_and(P3_ANA_LAT, 0xff);
                 POWER_CONTROL |= RESET_CPU;
                 for (;;) {
                 }

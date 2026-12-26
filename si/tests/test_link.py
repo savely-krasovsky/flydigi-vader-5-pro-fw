@@ -98,8 +98,11 @@ class LinkTests(unittest.TestCase):
         si.transfer(packet(0x20, b"\x03"))
         self.assertEqual(si.events, [])
         si.write(CONTROLLER + 328, "I", 0x80)
-        self.assertEqual(si.transfer(packet(0x20, b"\x03")), ack)
-        self.assertEqual(si.events, [("boot", 2), ("p33", 0xAF, 255), ("power", 0xA510, ack)])
+        for prior in (0, 0x36, 0x80, 0xFF):
+            si.p33.regs[0xAF] = prior
+            self.assertEqual(si.transfer(packet(0x20, b"\x03")), ack)
+            self.assertEqual(si.events, [("boot", 2), ("and", 0xAF, 255), ("power", 0xA510, ack)])
+            self.assertEqual(si.p33.regs[0xAF], prior)
 
     def test_display(self):
         si = self.si
