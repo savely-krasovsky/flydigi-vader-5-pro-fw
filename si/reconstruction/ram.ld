@@ -158,3 +158,6 @@ ASSERT(idle_task == 0x2918, "Idle task slot")
 .bss.usb_bulk 0x119f8 (NOLOAD) : { *(.bss.usb_bulk) }
 .bss.hid_rx 0x11b08 (NOLOAD) : { *(.bss.hid_rx) }
 .bss.usb_aux_tx 0x11b4c (NOLOAD) : { *(.bss.usb_aux_tx) }
+
+/* The startup path uses the beginning of initialized data as a base. */
+startup = ADDR(.data.runtime);

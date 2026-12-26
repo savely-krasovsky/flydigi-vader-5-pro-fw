@@ -1,4 +1,5 @@
 #include "system/event.h"
+#include "system/event_dispatch.h"
 #include "reconstruction/initial.h"
 #include "base/list.h"
 #include "driver/crc.h"
@@ -16,21 +17,6 @@
 #include <string.h>
 
 enum { KEY_LONG = 1, KEY_UP = 3, NO_KEY = 255, NO_MEMORY = -12 };
-
-typedef struct {
-    uint8_t initialized, selected_types, broadcast, filter_keys;
-    uint8_t key_busy, suppressed_key;
-    int timeout_ms;
-    const char *owner;
-    EventQueue *queue;
-    Semaphore *ready;
-    unsigned sequence;
-    ListHead handlers;
-} EventDispatcher;
-
-_Static_assert(sizeof(EventDispatcher) == 36 && offsetof(EventDispatcher, queue) == 16 &&
-                   offsetof(EventDispatcher, handlers) == 28,
-               "event dispatcher");
 
 EventDispatcher events = {.filter_keys = 1, .timeout_ms = 40000};
 

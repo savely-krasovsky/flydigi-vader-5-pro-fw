@@ -5,7 +5,8 @@ import random
 
 from board import CONTROLLER
 from diff_memory import MemoryPair
-from machine import RETURN, require
+from dongle_start import run_stage
+from machine import require
 from records import Records
 
 
@@ -91,31 +92,11 @@ class Profiles(Records):
         super().__init__(**kwargs)
         # Input scanning and Switch calibration have their own hardware
         # fixtures. Keep both peer reads and all of the startup defaults.
-        self.hook(self.symbols.get("gamepad_sample", 0x1E02E74), lambda *_: None)
+        self.startup_image = kwargs
         self.hook(self.symbols.get("switch_load_calibration", 0x1E02FE6), lambda *_: None)
-        self.stop = self.symbols.get("channels_reset", 0x1E038AC)
-        self.cpu.add_breakpoint(self.stop)
 
     def restore(self):
-        # The factory inlines the restore in the 188-byte transition frame.
-        # The separate caller in the partial link has already saved 4 words.
-        c = self.cpu
-        if self.tracing:
-            c.set_reg("sp", self.call_stack-188)
-            c.set_reg(5, CONTROLLER)
-            c.set_reg(7, CONTROLLER+436)
-            c.set_reg(9, CONTROLLER+1324)
-            c.set_reg(10, 0x2960)
-            c.set_reg(12, CONTROLLER+504)
-            c.pc = 0x1E03648
-        else:
-            c.set_reg("sp", self.call_stack-16)
-            c.pc = self.symbols["dongle_restore"]
-        c.set_reg("rets", RETURN)
-        self.events.clear()
-        self.terminated = False
-        self.resume(c.pc, 5000, (self.stop,))
-        require(c.pc == self.stop, "Completed profile reads")
+        run_stage(self, self.startup_image, "gamepad_sample", "channels_reset")
 
 
 def compare_peer_fallback(elf, app):

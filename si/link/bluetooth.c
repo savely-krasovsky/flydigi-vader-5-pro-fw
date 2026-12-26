@@ -1,4 +1,5 @@
 #include "link/bluetooth.h"
+#include "link/dongle.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hid_input.h"
@@ -22,6 +23,8 @@
 #include "system/message.h"
 #include "system/task_config.h"
 #include <stdbool.h>
+
+const AdvertisedName advertised_name = {20, 9, "Flydigi Vader 5 Pro"};
 
 static void mode_reset(void)
 {

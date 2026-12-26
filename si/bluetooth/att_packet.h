@@ -18,4 +18,9 @@ enum { GATT_DECLARATION = 0x2803, CLIENT_CONFIGURATION = 0x2902 };
 
 void att_send_template(const uint8_t *packet);
 
+typedef struct {
+    uint8_t header[10];
+    char text[7];
+} VersionReply;
+
 #endif

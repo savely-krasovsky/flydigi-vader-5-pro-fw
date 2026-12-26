@@ -9,25 +9,14 @@ from board_io import WAKE_SAMPLES
 from bus import Bus
 from diff_memory import MemoryPair
 from diff_user_config import BT
-from machine import RETURN, require
+from dongle_start import run_stage
+from machine import require
 from records import Records
 
 LE_ADDRESS = 0x4E0C
 
 
 class Dongle(Bus):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        if self.tracing:
-            self.stop = 0x1E038B0
-            self.cpu.add_breakpoint(self.stop)
-        else:
-            # Identification is inlined. Skip the preceding clock and pin
-            # setup in this fixture, then stop at the first delay.
-            for name in ("clock_set", "clock_rate", "radio_set_clock", "p33_or", "board_io_start"):
-                self.hook(self.symbols[name], lambda *_: 0)
-            self.stop = self.symbols["task_delay"] + 0x2000000
-
     def record_read(self, key, dst, size, unused):
         offsets = {104: 578, 116: 186, 119: 186, 120: 186, 123: 220, 118: 98}
         if key in offsets:
@@ -35,23 +24,7 @@ class Dongle(Bus):
         return Records.read_record(self, key, dst, size, unused)
 
     def startup(self):
-        c = self.cpu
-        if self.tracing:
-            c.set_reg("sp", self.call_stack-188)
-            c.set_reg(8, 0x1E14578)
-            c.pc = 0x1E03594
-        else:
-            intent = 0x18D00
-            self.write(intent, "4I", 0, 1, 0, 0)
-            c.set_reg("sp", self.call_stack)
-            c.set_reg(1, 1)
-            c.set_reg(2, intent)
-            c.pc = self.symbols["dongle_transition"]
-        c.set_reg("rets", RETURN)
-        self.events.clear()
-        self.terminated = False
-        self.resume(c.pc, 30000, (self.stop,))
-        require(c.pc == self.stop, "Completed boot records")
+        run_stage(self, self.startup_image, "board_io_start", "task_delay")
 
 
 def compare(elf, app):
