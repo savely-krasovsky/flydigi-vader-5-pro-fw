@@ -29,12 +29,12 @@ static const char res_volume[] = "res";
 
 uint32_t file_flash_offset(const void *address)
 {
-    return (uintptr_t)address - sd_image.mapped + sd_image.physical;
+    return (uintptr_t)address - sd_image.map.mapped + sd_image.map.physical;
 }
 
 uint32_t sd_mapped_address(uint32_t offset)
 {
-    return offset - sd_image.physical + sd_image.mapped;
+    return offset - sd_image.map.physical + sd_image.map.mapped;
 }
 
 static int sd_mount(Mount *mount, unsigned options)
@@ -188,7 +188,7 @@ static int sd_open(StorageFile *file, const char *path, const char *mode)
     if (!strcmp(volume, app_volume)) {
         SdFile root;
         memcpy(&root.entry, sd_image.app, sizeof root.entry);
-        root.entry.start = sd_image.mapped;
+        root.entry.start = sd_image.map.mapped;
         result = find_child(state, &root, name);
     } else if (!strcmp(volume, res_volume)) {
         result = open_resource(state, name, remaining);

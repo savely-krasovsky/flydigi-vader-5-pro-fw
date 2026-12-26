@@ -2,7 +2,7 @@
 #include "driver/flash.h"
 #include "driver/p33.h"
 #include "storage/sdfile.h"
-#include <string.h>
+#include <stddef.h>
 
 static const char vm_name[] = "vm";
 static const char sd_root[] = "mnt/sdfile";
@@ -15,13 +15,16 @@ unsigned sd_default_offset(unsigned index)
 
 int sd_start(void)
 {
-    memset(&sd_image, 0, sizeof sd_image);
-    sd_image.physical = boot_info.map.physical;
-    sd_image.mapped = boot_info.map.mapped;
-    sd_image.app = (const SdEntry *)sd_image.mapped;
-    sd_image.resources = (const SdEntry *)(sd_image.mapped + sd_image.app->size);
+    const FlashMap map = boot_info.map;
+    const SdEntry *app = (const SdEntry *)map.mapped;
+    sd_image = (SdImage){
+        .map = map,
+        .app = app,
+        .resources = (const SdEntry *)(map.mapped + app->size),
+    };
 
-    const SdEntry *volume = sd_image.app + 1;
+    /* A terminator with a matching name is still the end of the directory. */
+    const SdEntry *volume = app + 1;
     for (;; ++volume) {
         if (volume->last) {
             p33_reset();
