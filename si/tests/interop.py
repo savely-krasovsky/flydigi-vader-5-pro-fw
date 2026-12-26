@@ -102,7 +102,7 @@ def check(main, component):
     profile, = si.read(CONTROLLER+1326, "B")
     si.write(CONTROLLER+1326, "B", 1)
     si.write(request, "4HBH", 0x2050, 7, 3, 4, 10, 14)
-    si.call("le_acl", request, 11)
+    si.call("host_acl", request, 11)
     require(si.events == [("hci", 2, bytes.fromhex("50 00 0c 00 08 00 04 00 0b")+b"7.2.2.8")],
             "GATT firmware revision differs from the version provided by Main")
     si.write(CONTROLLER+1326, "B", profile)

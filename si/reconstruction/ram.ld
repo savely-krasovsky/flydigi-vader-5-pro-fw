@@ -58,6 +58,7 @@ __heap_start = 0x11b8e;
 .bss.charge_attributes 0x7300 (NOLOAD) : { *(.bss.charge_attributes) }
 .bss.input_attributes 0x7304 (NOLOAD) : { *(.bss.input_attributes) }
 .bss.wake_samples 0x6a09 (NOLOAD) : { *(.bss.wake_samples) }
+.bss.update_buffer 0x6ed8 (NOLOAD) : { *(.bss.update_buffer) }
 .bss.wireless_level 0x72d8 (NOLOAD) : { *(.bss.wireless_level) }
 .bss.usb_level 0x72d9 (NOLOAD) : { *(.bss.usb_level) }
 .bss.crc_lock 0x6d3c (NOLOAD) : { *(.bss.crc_lock) }

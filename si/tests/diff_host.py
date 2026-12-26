@@ -14,14 +14,20 @@ POOL, PACKET = 0x18400, 0x18C00
 
 
 class HostTask(Host):
-    def launch(self):
+    def launch(self, acl_only=False):
         self.write(0xE570, "I", self.symbols.get("h4_controller", 0x1E17BE8))
         self.hook(self.symbols.get("malloc", 0x1E2E53E), self.allocate)
         self.hook(self.symbols.get("controller_route_acl", 0x1E184DC), self.acl)
-        self.hook(self.symbols.get("le_hold_connection", 0x1E1C90E),
-                  lambda handle, *_: self.event("hold", handle))
-        self.hook(self.symbols.get("semaphore_post", 0x1EF2),
-                  lambda pointer, *_: self.event("signal", pointer))
+        if acl_only:
+            self.hook(self.symbols.get("classic_release_acl", 0x1E20B66),
+                      lambda pointer, *_: self.event("classic release", pointer))
+            self.hook(self.symbols.get("le_release_acl", 0x1E1A880),
+                      lambda pointer, *_: self.event("le release", pointer))
+        else:
+            self.hook(self.symbols.get("le_hold_connection", 0x1E1C90E),
+                      lambda handle, *_: self.event("hold", handle))
+            self.hook(self.symbols.get("semaphore_post", 0x1EF2),
+                      lambda pointer, *_: self.event("signal", pointer))
         wait = self.symbols.get("task_wait", 0x2646)
         self.stops = (wait, wait+0x2000000)
         for pc in self.stops:
@@ -145,4 +151,32 @@ def compare(elf, app):
         event(62, bytes.fromhex("01 00 50 f0 01 01 aa fb 0d 94 81 70") + bytes(7))
         require(pair.factory.load(CONTROLLER+1328, 48) == local + local + irk, "Resolved LE peer")
         require(pair.factory.read(CONTROLLER+194, "H") == (80,), "Masked LE handle")
+    return pair.results()
+
+
+def compare_acl(elf, app):
+    pair = KernelPair(elf, app, ((CONTROLLER, 6712), (PACKET, 256), (0x2962, 1)), HostTask)
+    for cpu in pair.both:
+        cpu.launch(acl_only=True)
+        cpu.write(CONTROLLER+88, "B", 48)
+        cpu.write(CONTROLLER+1326, "B", 1)
+    for handle, channel, pdu in (
+            (48, 1, pack("<BBHH", 10, 1, 2, 2)),
+            (80, 5, pack("<BB5H", 18, 25, 8, 9, 9, 99, 600)),
+            (80, 4, pack("<BH", 10, 14)),
+            (80, 4, pack("<BHH", 18, 41, 1)),
+            (80, 4, b"\x52\x27\x00\x11\x24\x33")):
+        packet = pack("<4H", handle | 0x2000, len(pdu)+4, len(pdu), channel) + pdu
+        for cpu in pair.both:
+            cpu.store(PACKET, packet)
+            cpu.deliver(ACL, argument=PACKET, length=len(packet))
+        pair.check("host_task")
+        events = pair.factory.events
+        require(events == pair.rebuilt.events, "Host ACL effects")
+        require(events[-1] == ("classic release" if handle == 48 else "le release", PACKET),
+                "Return to the correct packet pool")
+        if channel == 5:
+            require(events[0][0] == "acl" and events[0][1][8:10] == bytes([19, 25]), "Signaling")
+    for cpu in pair.both:
+        require(cpu.load(0x299c+45, 2) == b"\x24\x33", "Host task to motor feedback")
     return pair.results()
