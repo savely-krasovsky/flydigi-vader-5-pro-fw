@@ -114,3 +114,35 @@ def compare_lmp(elf, app):
         pair.call("lmp_detach", 0x1E1CE70, first, 0x13)
         pair.call("lmp_detach", 0x1E1CE70, second, 0x16)
     return pair.results()
+
+
+def compare_acl(elf, app):
+    first, second = 0x11394, 0x11424
+    packet = LINK+1024
+    pair = KernelPair(elf, app, (*WINDOWS, (first, 288)), Radio)
+    pair.call("bulk_start", 0x1E1F90C)
+    for machine in pair.both:
+        machine.write(second+88, "H", 0x356)
+        machine.write(second+116, "I", LINK)
+        machine.write(second+124, "I", LINK+384)
+        machine.write(LINK+384, "B", 0x42)
+    for handle in (0, 1, 0x42, 0x356, 0x1356, 0xFFFF):
+        pair.call("lmp_by_handle", 0x1E1FF94, handle, result=True)
+        pair.call("lmp_by_esco", 0x1E2000E, handle, result=True)
+    rng = random.Random(0x1E1FFBA)
+    for flags in range(16):
+        for length in (0, 1, 27, 251, 672):
+            data = rng.randbytes(length)
+            for handle in (0, 0x333, 0x356):
+                for machine in pair.both:
+                    machine.write(packet, "HH", flags << 12 | handle, length)
+                    machine.store(packet+4, data)
+                pair.call("lmp_send_acl", 0x1E1FFBA, packet, length+4)
+                tx = pair.call("transmit_front", 0x1E1CF02, USER, result=True)
+                require(bool(tx) == (handle == 0x356), "BR/EDR connection lookup")
+                if tx:
+                    require(pair.factory.read(tx+3, "BxxBxHH") ==
+                            (10, 1 if flags == 1 else 2, length, 0), "TX descriptor")
+                    require(pair.factory.load(tx+24, length) == data, "ACL payload")
+                    pair.call("transmit_release", 0x1E1CC3C, tx)
+    return pair.results()
