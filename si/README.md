@@ -351,7 +351,11 @@ rounding to 24 fractional bits. Both constant arrays have 83 entries.
 The radio consumes 81 triples of control, divider and settling time in
 RAM. [Differential tests](tests/diff_radio_pll.py) vary the analog trim
 record and bank thresholds and restore all channels after carrier mode.
-Physical RF output is untested.
+The [bank scan](bluetooth/radio_scan.c) probes three positions per group
+and averages adjacent boundaries to obtain 31 frequency thresholds. Tests
+supply lock indications through the analog port. The test of this inline
+part of radio setup ends before the first record read. Physical RF output
+is untested.
 
 The [file configuration reader](storage/config.c) checks a list starting
 at offset 512 of `btif` before using the defaults in `cfg_tool.bin`. Its

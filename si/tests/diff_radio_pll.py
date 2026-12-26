@@ -4,14 +4,14 @@ import random
 
 from diff_radio import CONFIG
 from diff_storage import StoragePair, WINDOWS
-from machine import require
+from machine import RETURN, require
 from records import Records
 from storage import Storage
 
 MODEM, ANALOG, BASE = 0x1CFC00, 0x1E1900, 0x1CFC88
 TRIM = 0xE55C
 PLL = CONFIG+56
-PORTS = (*range(MODEM, MODEM+44, 4), *range(ANALOG, ANALOG+88, 4), BASE,
+PORTS = (*range(MODEM, MODEM+44, 4), *range(ANALOG, ANALOG+124, 4), BASE,
          0x1CFC48, 0x1CFC98, 0x1CFC9C, 0x1CFCA0)
 
 
@@ -20,6 +20,23 @@ class RadioPort(Records, Storage):
         super().__init__(**options)
         self.regs.update(dict.fromkeys(PORTS, 0))
         self.accesses = []
+        self.group = 3
+        self.slope = 1
+
+    def lock_status(self):
+        bank = self.regs[ANALOG+44] >> 22 & 127
+        frequency = self.regs[ANALOG+48] & 255
+        first, = self.read(CONFIG+55, "B")
+        if first == 255:
+            return 1 if self.group is not None and bank == self.group*16 else 0
+        if self.slope == 3:
+            return 2
+        distance = frequency - 74 - ((first-bank) & 127) * self.slope
+        if distance < 0:
+            return 2
+        if distance >= self.slope:
+            return 1
+        return 3 if distance else 0
 
     def mmio(self, address, width, write, value):
         if address not in PORTS:
@@ -27,6 +44,8 @@ class RadioPort(Records, Storage):
         require(width == 4, f"Radio port {address:#x}")
         if write:
             self.regs[address] = value
+        elif address == ANALOG+120:
+            value = self.lock_status() << 1
         else:
             value = self.regs[address]
         self.accesses.append((address, write, value))
@@ -95,4 +114,24 @@ def compare_analog(elf, app):
                         "Analog retention bit")
                 pair.call("radio_rx_trim_start", 0x1E16CA6)
                 pair.call("radio_test_power", 0x1E17ACE, enabled)
+    return pair.results()
+
+
+def compare_scan(elf, app):
+    pair = radio_pair(elf, app)
+    factory = pair.factory
+    factory.hook(0x1E16FF8, lambda *_: factory.cpu.set_reg("rets", RETURN))
+    for group in (*range(8), None):
+        for slope in (0, 1, 2, 3):
+            for cpu in pair.both:
+                cpu.group = group
+                cpu.slope = slope
+                cpu.write(CONFIG+11, "B", slope)
+                cpu.store(CONFIG+24, b"\xff"*32)
+            factory.cpu.set_reg(12, CONFIG)
+            factory.cpu.set_reg(9, 0)
+            factory.cpu.set_reg(8, 0xffff)
+            pair.call("radio_scan_banks", 0x1E16E46, budget=250000)
+            first, = factory.read(CONFIG+55, "B")
+            require(first == (group or 0)*16 + 15, "First bank with a lock transition")
     return pair.results()
