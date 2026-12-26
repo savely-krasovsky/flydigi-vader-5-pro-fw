@@ -282,12 +282,14 @@ can force a failed pause or resume. It checks the active application list,
 message completion, and OTG events posted by the charger handler.
 
 The [dongle boot test](tests/diff_dongle.py) continues from reset to the
-first dispatch of `btmainstack`. It runs the scheduler, record stores,
-radio setup, controller mailbox handshake, SPI1 initialization and
-[mapping index](profile/mapping.c). The emulator supplies the peripheral
-responses and raises a tick interrupt when the CPU idles. The comparison
-checks the radio exchange areas, board state and I/O sequence. Relocated
-callbacks are checked against their symbols in each build.
+first gamepad service call on tick eight. It runs the scheduler, record
+stores, radio setup, controller mailbox handshake, SPI1 initialization
+and [mapping index](profile/mapping.c). The emulator supplies peripheral
+responses and raises a tick interrupt when the CPU idles. The test checks
+the radio exchange areas, board state, I/O sequence and both directions
+of HCI traffic for pairing and reconnect in four modes. It checks relocated
+callbacks against their symbols in each build. Switch reconnect and Xbox
+pairing are still waiting on delays in the startup sequence at this point.
 
 This path uses populated synthetic VM records and valid oscillator and RF
 trims. On an empty VM, several startup reads leave their destination
