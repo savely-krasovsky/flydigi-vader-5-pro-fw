@@ -33,7 +33,9 @@ typedef struct {
     uint16_t animation_tick;
     uint8_t before_motion[4];
     MotionReading motion;
-    uint8_t before_link[74];
+    uint8_t before_timer_id[22];
+    uint16_t timer_id;
+    uint8_t before_link[50];
     uint8_t link_state;
     uint8_t before_usb[11];
     volatile uint32_t usb_idle;
@@ -106,6 +108,7 @@ _Static_assert(offsetof(Controller, charger_wakeup) == 69 &&
                    offsetof(Controller, vd13_level) == 78 &&
                    offsetof(Controller, saved_divider) == 400,
                "power retention");
+_Static_assert(offsetof(Controller, timer_id) == 172, "timer sequence");
 _Static_assert(offsetof(Controller, usb_idle) == 236, "USB idle vote");
 _Static_assert(offsetof(Controller, transfer) == 256 && offsetof(Controller, stage) == 276,
                "SPI gates");
