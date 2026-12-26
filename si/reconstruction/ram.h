@@ -4,6 +4,7 @@
 #include "base/wire.h"
 #include "driver/charger.h"
 #include "driver/sfc.h"
+#include "feedback/rumble.h"
 #include "input/motion.h"
 #include "lighting/animation.h"
 #include "link/bus.h"
@@ -21,8 +22,10 @@ typedef struct {
     uint8_t bank, next_bank;
     uint8_t before_triggers;
     uint8_t lt, rt;
-    uint8_t before_feedback[44];
-    uint8_t left, right;
+    uint8_t before_rumble[14];
+    Rumble rumble;
+    uint8_t before_feedback[17];
+    uint8_t motors[MOTOR_COUNT];
     uint8_t reserved;
     uint8_t wireless_selected;
     uint8_t before_charger[5];
@@ -61,7 +64,10 @@ typedef struct {
     uint8_t model_loaded;
     uint8_t before_buttons[3];
     uint32_t buttons;
-    uint8_t before_flags[36];
+    uint8_t before_latches[12];
+    MotorLatch motor[MOTOR_COUNT];
+    uint8_t rumble_override;
+    uint8_t before_flags[15];
     uint32_t flags;
     uint8_t before_connection[16];
     uint8_t input_power;
@@ -173,7 +179,10 @@ _Static_assert(offsetof(Controller, on_select) == 372 &&
                "chip select");
 _Static_assert(offsetof(Controller, flags) == 328 && offsetof(Controller, input_power) == 348,
                "link");
-_Static_assert(offsetof(Controller, left) == 58 && offsetof(Controller, wireless_selected) == 61,
+_Static_assert(offsetof(Controller, rumble) == 28 && offsetof(Controller, motor) == 304 &&
+                   offsetof(Controller, rumble_override) == 312,
+               "motor state");
+_Static_assert(offsetof(Controller, motors) == 58 && offsetof(Controller, wireless_selected) == 61,
                "feedback");
 _Static_assert(offsetof(Controller, mode_request) == 97 && offsetof(Controller, link_state) == 224,
                "mode");
