@@ -1,4 +1,5 @@
 #include "system/buffer.h"
+#include "system/buffer_geometry.h"
 #include "system/fault.h"
 #include "system/interrupt.h"
 #include "system/trace.h"
@@ -13,25 +14,6 @@ enum {
     CHANNEL = 1
 };
 
-typedef struct {
-    ListHead links;
-    unsigned size;
-} FreeBlock;
-
-typedef struct {
-    uint32_t guard;
-    ListHead links;
-    uint16_t size, offset;
-    uint8_t references, channels;
-    uint32_t end_guard;
-    uintptr_t caller;
-} Buffer;
-
-_Static_assert(sizeof(FreeBlock) == 12 && offsetof(FreeBlock, size) == 8, "free block");
-_Static_assert(sizeof(Buffer) == 28 && offsetof(Buffer, size) == 12, "buffer header");
-_Static_assert(offsetof(Buffer, references) == 16 && offsetof(Buffer, end_guard) == 20,
-               "buffer bookkeeping");
-
 static unsigned padding(unsigned value, unsigned alignment)
 {
     unsigned remainder = value & (alignment - 1);
@@ -42,12 +24,6 @@ static unsigned overhead(const BufferPool *pool)
 {
     unsigned header = sizeof(Buffer) + pool->prefix;
     return header + padding(header, pool->alignment);
-}
-
-static unsigned allocation_size(const BufferPool *pool, unsigned length)
-{
-    unsigned size = overhead(pool) + length;
-    return size + padding(size, pool->alignment);
 }
 
 static void clear_link(ListHead *link)
@@ -98,7 +74,7 @@ static BufferPool *owner(Buffer *buffer)
 
 void *buffer_alloc(BufferPool *pool, unsigned length)
 {
-    unsigned size = allocation_size(pool, length);
+    unsigned size = buffer_allocation_size(pool, length);
     FreeBlock *best = NULL;
 
     /* Prefer the first fit after the last allocation. If the scan wraps,
@@ -204,14 +180,7 @@ unsigned buffer_size(const void *data)
 
 unsigned buffer_capacity(BufferPool *pool, unsigned length)
 {
-    interrupt_lock();
-    unsigned size = allocation_size(pool, length);
-    unsigned count = 0;
-    ListHead *head = &pool->available;
-    for (ListHead *entry = head->next; entry != head; entry = entry->next)
-        count += ((FreeBlock *)entry)->size / size;
-    interrupt_unlock();
-    return count;
+    return buffer_count_packets(pool, length);
 }
 
 void buffer_shrink(void *data, int length)

@@ -53,6 +53,7 @@ ReceivePacket *receive_alloc(unsigned link, unsigned size);
 void receive_release(ReceivePacket *packet);
 void receive_enqueue(ListHead *queue, ReceivePacket *packet);
 void receive_limit(int link, uint8_t percent);
+unsigned receive_capacity(unsigned size);
 unsigned receive_available(unsigned link, unsigned size);
 
 #endif

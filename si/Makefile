@@ -39,9 +39,10 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o bluetooth/radio_fcc.o \
                    bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/radio_link.o \
-                   bluetooth/classic_clock.o)
-# Keep the public per-channel control available to the emulator under LTO.
-LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
+                   bluetooth/classic_clock.o bluetooth/bulk.o)
+# Keep the public voice and buffer controls available to the emulator under LTO.
+LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u receive_limit -u receive_capacity \
+       --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
 OPT := -Oz
