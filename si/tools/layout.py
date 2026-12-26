@@ -212,6 +212,8 @@ def plan(objects, output, sdk=False):
         selector = STRING_POOLS.get(item.section, item.selector)
         if item.section in RAM_GROUPS:
             selector = f"*(.ram_code.{RAM_GROUPS[item.section]})"
+        elif item.section == ".rodata.stores":
+            selector = "INCLUDE reconstruction/stores.ld"
         elif item.section == ".rodata.power_intervals":
             # The LTO unit emits all four intervals as one constant.
             selector = "*.lto.o(.rodata.cst8)"

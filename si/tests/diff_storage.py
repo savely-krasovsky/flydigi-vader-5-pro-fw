@@ -28,7 +28,7 @@ def compare(elf, app):
             machine.response = status
         pair.call("records_start", 0x1E29BB0, result=True)
         for key in (0, 1, 21, 49, 50, 99, 100, 102, 110, 121, 127, 128, 511, 512, 700, 701, 65535):
-            for size in (0, 5, 6, 32):
+            for size in (0, 5, 6, 32, 65535):
                 pair.call("records_read", 0x1E29A7E, key, BUFFER, size, result=True)
                 pair.call("records_write", 0x1E29B48, key, BUFFER, size, result=True)
     for address in (bytes(6), b"\0\0\0\0\0\1", b"abcdef", b"\xff"*6):
@@ -38,6 +38,17 @@ def compare(elf, app):
                 machine.store(BUFFER, b"?"*64)
             for size in (5, 6, 7):
                 pair.call("records_read", 0x1E29A7E, 102, BUFFER, size, result=True)
+    # The read helper validates the chosen store a second time. Writes
+    # dispatch immediately after the first return value of one.
+    for machine in pair.both:
+        machine.script_accept("address", [2, 2, 2])
+        machine.script_accept("vm", [1, 0, 1, 0])
+        machine.script_accept("config", [1, 1, 1, 1])
+    pair.call("records_read", 0x1E29A7E, 121, BUFFER, 32, result=True)
+    pair.call("records_write", 0x1E29B48, 121, BUFFER, 32, result=True)
+    for machine in pair.both:
+        machine.response = -1
+    pair.call("records_read", 0x1E29A7E, 121, BUFFER, 32, result=True)
     return pair.results()
 
 
