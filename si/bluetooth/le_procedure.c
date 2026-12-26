@@ -10,7 +10,7 @@
 #include "bluetooth/transport.h"
 #include "system/fault.h"
 
-enum { PROCEDURE_SLOTS = 5, RESPONSE_MS = 40000 };
+enum { RESPONSE_MS = 40000 };
 enum { REMOTE_VERSION = 12, LOCAL_TERMINATION = 0x16, RESPONSE_TIMEOUT = 0x22 };
 static const char remote_version_fields[] = "1H122";
 
@@ -83,7 +83,7 @@ void le_finish_procedure(LeLink *link, const struct LeReceive *packet, LeResult 
             break;
     }
     procedure->actions = NULL;
-    link->read = link->read == PROCEDURE_SLOTS - 1 ? 0 : link->read + 1;
+    link->read = link->read == LE_PROCEDURE_SLOTS - 1 ? 0 : link->read + 1;
 }
 
 void le_response_expired(void *context)

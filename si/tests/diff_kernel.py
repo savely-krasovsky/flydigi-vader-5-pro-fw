@@ -30,7 +30,7 @@ class KernelPair:
         require(a.get_reg("icfg") == b.get_reg("icfg"), f"{name}: interrupt mask")
         require(a.get_reg("swi_pending") == b.get_reg("swi_pending"), f"{name}: SWI")
         for start, size in self.windows:
-            before, after = a.peek(start, size), b.peek(start, size)
+            before, after = self.factory.load(start, size), self.rebuilt.load(start, size)
             if before != after:
                 offset = next(i for i in range(size) if before[i] != after[i])
                 raise AssertionError(f"{name} RAM at {start+offset:#x}: "

@@ -81,3 +81,83 @@ def compare(elf, app):
     require(pair.factory.read(link+244, "I") == (0,), "Response timer not cancelled")
     pair.call("le_close", 0x1E1B26C, link, budget=30000)
     return pair.results()
+
+
+def compare_commands(elf, app):
+    from collections import Counter
+    from struct import pack
+    from diff_ccm import PORT
+
+    counts, coverage = Counter(), set()
+    for opcode, role, encrypted, table, control in (
+        (0x2016, 0, 0, 0x1E1A8A8, 8),
+        (0x0406, 1, 0, 0x1E1A8AE, 2),
+        (0x041D, 0, 0, 0x1E1A8B4, 12),
+        (0x2019, 0, 0, 0x1E1A8CE, None),
+        (0x2019, 0, 1, 0x1E1A8BA, None),
+        (0x201A, 1, 1, 0x1E1A8DA, 5),
+        (0x201A, 1, 0, 0x1E1A8E2, 5),
+        (0x201B, 1, 0, 0, 13),
+        (0x2022, 1, 0, 0x1E1A8EA, 20),
+        (0xF883, 1, 0, 0, 0x44),
+        (0xF884, 0, 0, 0, None),
+    ):
+        pair, link = setup(elf, app)
+        pair.windows += ((0x4D58, 160), (link, 304))
+        for cpu in pair.both:
+            cpu.write(link+53, "B", role)
+            cpu.write(link+59, "B", encrypted)
+            cpu.write(link+278, "H", 251)
+            cpu.write(link+290, "H", 2120)
+            cpu.write(RADIOS+338, "B", role+6)
+            cpu.write(RADIOS+490, "H", 251)
+            cpu.write(ACTIONS, "H", HANDLE+1)
+            cpu.store(link+148, bytes(range(24)))
+            # Simulate a completed single-block operation for a key reply.
+            cpu.regs.update({PORT+offset: offset for offset in range(0, 28, 4)})
+        status = pair.call("le_link_control", 0x1E1C02C, opcode, ACTIONS, result=True)
+        require(status == 2, "Unknown LE handle")
+        body = pack("<HHH", HANDLE, 80, 1000) + bytes(range(22))
+        for cpu in pair.both:
+            cpu.store(ACTIONS, body)
+        status = pair.call("le_link_control", 0x1E1C02C, opcode, ACTIONS,
+                           result=True, budget=20000)
+        require(status == 0, "Accepted link command")
+        require(pair.factory.read(link+64, "I") == (table,), "Procedure selection")
+        packet, = pair.factory.read(RADIOS+400, "I")
+        if control is not None:
+            require(packet != RADIOS+400 and pair.factory.read(packet+16, "B") == (control,),
+                    "Control packet opcode")
+            if control == 20:
+                require(pair.factory.load(packet+17, 8) == pack("<4H", 251, 2120, 80, 1000),
+                        "Length request parameters")
+        else:
+            require(packet == RADIOS+400, "Unexpected control packet")
+        if opcode == 0xF884:
+            require(pair.factory.read(RADIOS+346, "H") == (80,), "Hold count")
+        status = pair.call("le_link_control", 0x1E1C02C, 0x201D, 0, result=True)
+        require(status == 1, "Unsupported link command")
+        pair.windows = pair.windows[:-1]  # The MMU unmaps the link on close.
+        pair.call("le_close", 0x1E1B26C, link, budget=30000)
+        counts += pair.counts
+        coverage.update(pair.factory.coverage())
+    return counts, coverage
+
+
+def compare_queue(elf, app):
+    pair, link = setup(elf, app)
+    for cpu in pair.both:
+        cpu.write(link+104, "BB", 3, 3)
+        cpu.write(link+284, "H", 27)
+        cpu.write(RADIOS+490, "H", 251)
+        cpu.write(0x4E04+141, "3H", HANDLE, 27, 328)
+    for _ in range(5):
+        pair.call("le_queue_procedure", 0x1E1BFDA, link, 0x1E1A8EA)
+    require(pair.factory.read(link+104, "BB") == (3, 3), "Five queued requests")
+    for index in (3, 4, 0, 1, 2):
+        require(pair.factory.read(link+64+8*index, "IB") == (0x1E1A8EA, 1), "Waiting for response")
+        pair.call("le_control_action", 0x1E1AEE6, 0x4015, link, PACKET)
+        pair.call("le_run_procedure", 0x1E1B002, link, PACKET)
+    require(pair.factory.read(link+104, "BB") == (3, 3), "Drained request ring")
+    pair.call("le_close", 0x1E1B26C, link, budget=30000)
+    return pair.results()
