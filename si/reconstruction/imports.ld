@@ -23,7 +23,6 @@ file_flash_offset = 0x1e2b5d4;
 file_seek = 0x1e2b5e4;
 file_write = 0x1e2b630;
 classic_rx_irq = 0x1e2432a;
-radio_random_page = 0x1e21c3e;
 radio_drain_rx = 0x1e229ea;
 radio_voice_tick = 0x1e2605a;
 lmp_master = 0x1e1eae0;

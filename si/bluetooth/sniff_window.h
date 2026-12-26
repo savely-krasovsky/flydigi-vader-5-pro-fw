@@ -21,6 +21,7 @@ typedef enum {
 _Static_assert(offsetof(SniffWindow, low_power) == 4 && offsetof(SniffWindow, policy) == 8,
                "Sniff clock policy");
 
+void radio_sniff_init(void);
 unsigned radio_sniff_window(RadioLink *link, SniffAction action);
 
 #endif
