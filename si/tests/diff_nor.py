@@ -104,6 +104,35 @@ def compare_port(elf, app):
     def check():
         require(pair.factory.cycles == pair.rebuilt.cycles, "SPI0 register access order")
 
+    # The BR23 delay hook stores its volatile parameter without counting
+    # down. Chip select also contains the inlined store on both edges.
+    setup(0)
+    pair.call("nor_cache_prime", 0x9DC)
+    check()
+    for ticks in (0, 1, 10, 0x12345678, 0xffffffff):
+        for machine in pair.both:
+            machine.store(machine.call_stack-8, b"?"*8)
+        pair.call("nor_select_delay", 0xB5E, ticks)
+        for machine in pair.both:
+            require(machine.read(machine.call_stack-8, "II") == (0x3f3f3f3f, ticks),
+                    "Chip select delay slot")
+    require(not pair.factory.cycles and not pair.rebuilt.cycles, "RAM hooks leave SPI idle")
+
+    for high in (1, 2, 0xff):
+        setup(0)
+        for machine in pair.both:
+            machine.regs[SFC] &= ~1
+        for level in (0, high):
+            for machine in pair.both:
+                machine.write(machine.call_stack-4, "I", 0)
+            pair.call("nor_select", 0x45C, level)
+            for machine in pair.both:
+                require(machine.read(machine.call_stack-4, "I") == (10,), "Inlined delay")
+            if not level:
+                pair.call("nor_send_byte", 0x492, 0x9f)
+        check()
+        require(pair.factory.events == [("SPI0", [(1, False, 0x9f)])], "Chip select edges")
+
     # The byte primitives must leave direction and width under caller control.
     for width in (0, 1, 2):
         for read in (False, True):

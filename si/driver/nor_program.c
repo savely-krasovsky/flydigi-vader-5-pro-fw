@@ -1,3 +1,5 @@
+#pragma code_seg(".ram_code.nor")
+
 #include "driver/nor.h"
 #include "driver/flash.h"
 #include "driver/flash_cache.h"

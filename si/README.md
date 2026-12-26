@@ -863,13 +863,21 @@ semaphore twice on an invalid first header. Tests run the worker on a second
 stack, check the bytes programmed into the simulated NOR and observe the
 two-second reset timer. The timer never fires in this test.
 
-The [cache driver](driver/flash_cache.c) scans 128 sets of four tags.
+The [cache driver](driver/flash_window.c) scans 128 sets of four tags.
 Invalidation includes adjacent lines touching the rounded interval.
 The [port tests](tests/flash_port.py) compare tag memory, the controller
 registers and the tick delay across a reload. They model the two mask ROM
 calls that relinquish and restore the serial flash controller and check
 every instruction fetch between them. The emulator treats the CPU trigger
 as a no-op. Its effect on hardware remains untested.
+
+The BR23 SPI0 routines share a RAM section because SFC cannot fetch
+instructions while it has released the flash pins. The link retains the
+same RAM entry points as the BR23 `cpu.a` SPI driver. In the AC63 SDK
+2.0.0 `vm.c` object, `load_spi_code2cache` returns immediately and
+`sfc_nop_delay` only stores its volatile argument. SI has both hooks.
+Chip select also writes the inlined delay value of 10 on each edge.
+The [port tests](tests/diff_nor.py) check the stack writes and bus activity.
 
 The [SPI0 path](driver/nor_spi.c) reads the mode from the SFC while
 the port is suspended. Its [byte transfers](driver/nor_transfer.c) run in

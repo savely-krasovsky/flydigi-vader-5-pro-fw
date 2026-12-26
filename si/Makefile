@@ -29,6 +29,17 @@ OUT ?= out
 # task loop and the public API entries that branch back to both queues.
 TIMERS := system/timer_list.o system/timer.o system/timer_dispatch.o system/user_timer.o \
           system/task_timer.o system/timer_cancel.o system/timer_api.o
+# SPI0 helpers and the NOR command path must remain in RAM after SFC
+# hands the flash pins to SPI0. Keep their short branches in one section.
+NOR := driver/nor_transfer.o driver/nor_bus.o driver/nor_spi.o driver/flash_window.o \
+       driver/nor_program.o driver/nor.o
+# BR23 cpu.a retains its RAM SPI API even when a client inlines a call.
+NOR_API := flash_address flash_cache_drop flash_offset nor_busy nor_cache_prime nor_delay \
+           nor_dma nor_enter nor_erase nor_exit_continuous nor_invalidate nor_leave \
+           nor_program nor_read nor_read_data nor_read_id nor_read_lane nor_receive_byte \
+           nor_receive_lanes nor_resume nor_resume_continuous nor_select nor_select_delay \
+           nor_send_address nor_send_byte nor_send_lane nor_send_lanes nor_sleep \
+           nor_suspend nor_wait nor_wait_ready nor_wake nor_write_enable
 # The RAM scheduler, queue and posting services share short calls.
 # Keep their objects together ahead of the application and USB clients.
 # Keep the Classic slot, search and sniff operations together ahead of
@@ -37,7 +48,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/
                    system/queue_irq.o system/post.o usb/mass_sync.o \
                    system/delay.o system/queue.o system/interrupt.o system/mutex.o \
                    system/queue_init.o system/task.o usb/mass_shutdown.o system/semaphore.o \
-                   system/task_exit.o system/message.o \
+                   system/task_exit.o system/message.o $(NOR) \
                    usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
                    driver/buttons.o driver/button_scan.o link/bus_start.o link/dongle.o \
@@ -75,7 +86,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u 
        -u buffer_size -u buffer_shrink \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
        -u list_remove -u list_append -u queue_send -u mass_shutdown \
-       -u usb_rx_status -u usb_send_status \
+       -u usb_rx_status -u usb_send_status $(addprefix -u ,$(NOR_API)) \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra --plugin-opt=-pi32v2-enable-rep-memop \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
@@ -98,7 +109,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_wake \
            bluetooth/lmp_slots bluetooth/radio_test bluetooth/rx_control bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
-           driver/clock_divider driver/flash driver/flash_read driver/nor_bus driver/nor_program \
+           driver/clock_divider driver/flash driver/flash_read \
            driver/regulator driver/regulator_sleep driver/sfc driver/soft_off driver/standby driver/wake_source \
            feedback/request input/gamepad lighting/animation lighting/led_transfer lighting/render \
            link/frame link/wireless \

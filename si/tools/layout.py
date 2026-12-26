@@ -25,7 +25,7 @@ STRING_POOLS = {
 # Anchor a complete RAM section at the first function of each group.
 RAM_GROUPS = {
     ".text.p33_transfer": "p33",
-    ".text.nor_wait": "nor",
+    ".text.nor_select": "nor",
     ".text.list_remove": "os.core",
     ".text.idle_ticks": "os.idle",
 }
