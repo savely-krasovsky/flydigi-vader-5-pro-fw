@@ -7,16 +7,19 @@ import unicorn as uc
 
 from board import CONTROLLER
 from charging import CONFIG, DETECT, LVCMP, Charging
+from files import entry
 from led import Lights
 from machine import require
+from nor import VM_DATA
+from vm import Vm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "main/tests"))
 from elf import field, sym
 from test_command import BUFFER, PACKET, Firmware
 
 
-class Companion(Lights, Charging):
-    """One SI instance sharing the actual SPI, charger and LED state."""
+class Companion(Lights, Charging, Vm):
+    """One SI instance sharing the SPI, charger, record store and LED state."""
 
 
 class ArmBus:
@@ -63,7 +66,8 @@ class ArmBus:
 
 def check(main, component):
     arm = Firmware(Path(main).read_bytes())
-    si = Companion(elf=component, queue_events=True)
+    si = Companion(elf=component, queue_events=True, seed=False, mock_records=False)
+    require(si.call("vm_start", budget=500000) == 0, "VM initialization")
     si.start_leds()
     si.start()
     bridge = ArmBus(arm.cpu, si)
@@ -91,6 +95,9 @@ def check(main, component):
     require(call("board_select", 1, 1, serial, 13) == 1, "Select Switch")
     require(si.take_event() == 0x400007, "Bluetooth task did not receive the connect event")
     require(call("board_pair", 2) == 1 and si.events[-1] == ("reset",), "Pairing")
+    model = entry(21, bytes(16) + bytes([130]) + bytes(15))
+    mode = entry(121, b"\x53\x12\x00\x01")
+    require(si.load(VM_DATA + 4, len(model + mode)) == model + mode, "Persistent model and pairing")
     arm.cpu.mem_write(PACKET, b"\x33\x02\x01\x04\x03")
     require(call("board_display", PACKET) == 1, "Indicator")
     require(si.read(CONTROLLER + 9, "B") == (4,), "Switch pairing indicator")

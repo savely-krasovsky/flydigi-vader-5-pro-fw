@@ -201,6 +201,12 @@ requested size. A shorter, identical prefix can suppress a write. Both
 write entry points program the header normally. Only the second uses DMA
 for the body.
 
+The coupled ARM and SI test sends model 130 and requests Switch pairing.
+Both records reach the NOR model through the SPI interrupt, record router,
+VM and flash driver. The differential test also changes the model, issues
+pairing requests for both wireless modes and reads back keys 21 and 121
+from fresh instances initialized with only the retained NOR banks.
+
 The [record router](storage/router.c) uses three backends in link order.
 Keys 1 through 99 go directly to VM, and 512 through 700 to the file.
 Other reads fall back to the file on a nonpositive result, even if the

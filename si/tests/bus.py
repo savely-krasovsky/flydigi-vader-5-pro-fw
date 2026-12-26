@@ -64,7 +64,7 @@ class Bus(Board):
             pin = self.pins[PORTS.index(address)]
             self.io.append(("pin", address, pin))
             return pin
-        if address not in self.regs or width != 4:
+        if address not in REGISTERS or width != 4:
             return super().mmio(address, width, write, value)
         if not write:
             self.io.append(("read", address, self.regs[address]))
@@ -102,7 +102,7 @@ class Bus(Board):
                 self.regs[SPI] |= PENDING
             elif line == PORT_IRQ:
                 self.regs[STATUS] |= 1
-        self.interrupt(line)
+        self.interrupt(line, budget=80000)
 
     def select(self, active, read=False):
         if active:

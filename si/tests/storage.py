@@ -12,10 +12,11 @@ BUFFER = 0x1D000
 
 
 class Storage(Stacks):
-    def __init__(self, **kwargs):
+    def __init__(self, *, seed=True, **kwargs):
         super().__init__(**kwargs)
         self.regs.update({CRC: 0, CRC + 4: 0})
-        seed_scheduler(self)
+        if seed:
+            seed_scheduler(self)
         if self.tracing:
             self.call(0x21C2, CRC_LOCK)
         else:
