@@ -13,11 +13,6 @@
 
 PowerState power;
 
-void power_reset(void)
-{
-    p33_reset();
-}
-
 void watchdog_command(uint8_t mask)
 {
     p33_or(P3_WDT_CON, mask);

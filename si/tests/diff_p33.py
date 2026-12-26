@@ -6,6 +6,7 @@ from diff_kernel import KernelPair
 from kernel import LOCK_DEPTH
 from machine import require
 from memory import Memory
+from sleep import POWER
 
 
 class Power(Memory):
@@ -46,4 +47,32 @@ def compare(elf, app):
                 pair.call("p33_update", 0x170, addr, shift, width, 0xB3)
         pair.call("p33_reset", 0x198)
         pair.call("power_reset", 0x1E0AE3A)
+    return pair.results()
+
+
+def compare_regulator(elf, app):
+    # Observe the DCDC reset request on the wire. As for p33_reset above,
+    # let the CPU finish the register sequence in the model.
+    pair = PowerPair(elf, app)
+    pmu = 0x1E3E00
+    pair.windows += ((POWER+24, 1),)
+    for before, mode in itertools.product(range(4), repeat=2):
+        for cpu in pair.both:
+            cpu.write(POWER+24, "B", before)
+            cpu.write(POWER+57, "B", 1)
+            cpu.regs[pmu] = 0x1200
+            cpu.p33.control = 0xC0
+            cpu.p33.regs.update({0: 0x88, 1: 0x82, 7: 0xC0, 0xA0: 0})
+        pair.call("regulator_select", 0x1E0AE3E, mode, budget=10000)
+        for cpu in pair.both:
+            require(cpu.read(POWER+24, "B") == (mode,), "Selected regulator")
+            dcdc = before != mode and mode == 3
+            require(cpu.regs[pmu] == (0x9600 if dcdc else 0x1200), "Clock retention")
+            require(cpu.p33.regs[0xA0] == (16 if dcdc else 0), "DCDC reset request")
+            if before == mode or mode < 2:
+                require(not cpu.events, "Unchanged or passive mode touched P33")
+            elif dcdc:
+                require(cpu.p33.regs[7] == 0xE6, "DCDC trims")
+            else:
+                require(cpu.p33.regs[0] == 0x84, "Select LDO")
     return pair.results()

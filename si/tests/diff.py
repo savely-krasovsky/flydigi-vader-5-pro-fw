@@ -166,7 +166,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_memory.compare_faults,
                     diff_tasks.compare, diff_tasks.compare_messages, diff_tasks.compare_connect,
                     diff_event.compare, diff_event.compare_keys, diff_event.compare_service,
-                    diff_p33.compare, diff_idle.compare, diff_idle.compare_startup,
+                    diff_p33.compare, diff_p33.compare_regulator, diff_idle.compare, diff_idle.compare_startup,
                     diff_sleep.compare, diff_sleep.compare_clients, diff_sleep_timer.compare,
                     diff_sleep_clock.compare, diff_sleep_clock.compare_requests,
                     diff_sleep_timer.compare_interrupts, diff_sleep.compare_peripherals,
