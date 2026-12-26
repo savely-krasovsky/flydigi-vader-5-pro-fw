@@ -14,6 +14,7 @@ enum {
     AXIS_BINDINGS = 3,
     MOTION_BINDINGS = 15,
     BUTTON_BINDINGS = 60,
+    STEP_COUNT = 60,
     TRACK_COUNT = 6
 };
 
@@ -22,7 +23,9 @@ enum {
     MAP_REPLACE = 4,
     MAP_MODIFIER = 6,
     MAP_CHORD = 8,
+    MAP_FOLLOW = 10,
     MAP_MOTION = 11,
+    MAP_EASE = 13,
     MAP_TOGGLE = 15,
     MAP_MOTION_PRIORITY = 34,
     MAP_AUXILIARY = 50
@@ -40,12 +43,20 @@ typedef struct {
     uint8_t source, type, first, second;
 } ButtonBinding;
 
+enum { STEP_DRAG = 2 };
+
+typedef struct {
+    uint8_t type, x, y;
+    int8_t dx, dy;
+    uint8_t duration, delay, next;
+} MotionStep;
+
 typedef struct {
     uint8_t signature, version, header[13], axis_mode;
     AxisBinding axes[AXIS_BINDINGS];
     MotionBinding motion[MOTION_BINDINGS];
     ButtonBinding buttons[BUTTON_BINDINGS];
-    MotionBinding steps[60];
+    MotionStep steps[STEP_COUNT];
     uint8_t tail[17];
 } Mapping;
 
@@ -59,7 +70,8 @@ typedef struct {
 
 typedef struct {
     uint32_t buttons;
-    uint8_t before_priority[35];
+    uint8_t before_cooldown[21];
+    uint8_t cooldown[AXIS_BINDINGS], before_priority[11];
     uint8_t priority[TRACK_COUNT], toggle, has_replacement;
     uint32_t bank[4];
     uint8_t before_motion[6];
@@ -73,28 +85,32 @@ typedef struct {
 } MappingState;
 
 typedef struct {
-    uint8_t phase, status, source, type;
+    uint8_t active, released, source, type;
     uint16_t x, y, target_x, target_y;
     uint8_t scale_x, scale_y, duration, step;
     int16_t dx, dy;
     uint16_t ticks;
-    uint8_t before_sequence[8];
-    uint8_t sequence, repeat, curve_x, curve_y, binding, reserved;
+    uint8_t delay, engaged, triggered;
+    int8_t held_x, held_y, held_magnitude;
+    uint8_t followed, direction;
+    uint8_t next, cancel, remaining, start_delay, binding, reserved;
 } MotionTrack;
 
 _Static_assert(sizeof(AxisBinding) == 9 && sizeof(MotionBinding) == 8 && sizeof(ButtonBinding) == 4,
                "mapping records");
+_Static_assert(sizeof(MotionStep) == 8 && offsetof(MotionStep, duration) == 5, "macro step");
 _Static_assert(sizeof(Mapping) == 900 && offsetof(Mapping, axes) == 16 &&
                    offsetof(Mapping, motion) == 43 && offsetof(Mapping, buttons) == 163 &&
                    offsetof(Mapping, steps) == 403,
                "mapped profile");
-_Static_assert(sizeof(MappingState) == 148 && offsetof(MappingState, priority) == 39 &&
-                   offsetof(MappingState, bank) == 48 &&
+_Static_assert(sizeof(MappingState) == 148 && offsetof(MappingState, cooldown) == 25 &&
+                   offsetof(MappingState, priority) == 39 && offsetof(MappingState, bank) == 48 &&
                    offsetof(MappingState, motion_lock) == 70 &&
                    offsetof(MappingState, modifier) == 76 &&
                    offsetof(MappingState, auxiliary) == 136,
                "active profile");
 _Static_assert(sizeof(MotionTrack) == 36 && offsetof(MotionTrack, dx) == 16 &&
+                   offsetof(MotionTrack, delay) == 22 && offsetof(MotionTrack, next) == 30 &&
                    offsetof(MotionTrack, binding) == 34,
                "motion track");
 

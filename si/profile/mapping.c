@@ -17,7 +17,7 @@ Mapping mapping = {.signature = MAPPING_SIGNATURE,
                                {2, MAP_DIRECT, 175, 115},
                                {0, MAP_DIRECT, 215, 234},
                                [6 ... BUTTON_BINDINGS - 1] = {.source = UNBOUND, .type = UNBOUND}},
-                   .steps = {[0 ... 59] = {.source = UNBOUND, .type = UNBOUND}}};
+                   .steps = {[0 ... STEP_COUNT - 1] = {.type = UNBOUND, .x = UNBOUND}}};
 
 void mapping_clear(void)
 {
