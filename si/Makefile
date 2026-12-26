@@ -43,7 +43,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/interrupt.o system/fault.o \
                    bluetooth/classic_clock.o bluetooth/bulk.o)
 # Keep the public voice, timer and buffer controls available to the emulator under LTO.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u receive_limit -u receive_capacity \
-       -u timer_user_cancel -u buffer_size -u buffer_capacity -u buffer_shrink \
+       -u timer_user_cancel -u buffer_size -u buffer_shrink \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
@@ -61,7 +61,7 @@ OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 MODULES := bluetooth/address_text bluetooth/classic_irq bluetooth/hid_input \
            bluetooth/le_adv_address bluetooth/le_alloc \
            bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_release bluetooth/le_watchdog \
-           bluetooth/le_window bluetooth/lmp_encryption_timer bluetooth/lmp_name \
+           bluetooth/le_window bluetooth/lmp_alloc bluetooth/lmp_encryption_timer bluetooth/lmp_name \
            bluetooth/lmp_role_result bluetooth/lmp_scan bluetooth/radio_test bluetooth/rx_control \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep \

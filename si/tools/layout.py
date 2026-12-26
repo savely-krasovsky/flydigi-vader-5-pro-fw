@@ -215,6 +215,8 @@ def plan(objects, output, sdk=False):
         elif item.section == ".rodata.power_intervals":
             # The LTO unit emits all four intervals as one constant.
             selector = "*.lto.o(.rodata.cst8)"
+        elif item.section == ".text.buffer_size":
+            selector = "*.lto.o(.text.system.lbuf.query)"
         elif item.section == ".text.radio_receive_limit":
             selector = "*.lto.o(.text.classic_rf_code.link)"
         elif item.section == ".text.radio_voice_disable":

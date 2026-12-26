@@ -108,7 +108,8 @@ ASSERT(idle_task == 0x2918, "Idle task slot")
     . += 12288;
     acl_rx_pool_end = .;
 }
-.bss.bulk 0x114c4 (NOLOAD) : { *(.bss.bulk) }
+.bss.acl_rx_quotas 0x114c4 (NOLOAD) : { *(.bss.acl_rx_quotas) }
+.bss.acl_tx_ready 0x114cc (NOLOAD) : { *(.bss.acl_tx_ready) }
 .bss.hci_transport 0xe570 (NOLOAD) : { *(.bss.hci_transport) }
 .bss.controller_pending 0xe574 (NOLOAD) : { *(.bss.controller_pending) }
 .bss.send_packet 0xe578 (NOLOAD) : { *(.bss.send_packet) }

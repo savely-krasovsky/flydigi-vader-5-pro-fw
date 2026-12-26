@@ -13,11 +13,13 @@ enum {
 
 /* A queued buffer belongs to the pool being walked. Only operations
  * starting from the payload need to recover its owner by displacement. */
-#define BUFFER_OWNER(buffer) ((BufferPool *)((uint8_t *)(buffer) - (buffer)->offset))
+#define BUFFER_OWNER(buffer) ((BufferPool *)((uint8_t *)(buffer) - (buffer)->entry.offset))
 
-#define CHECK_HEADERS(pool, buffer)                                                                \
+#define BUFFER_HEADER(item) ((Buffer *)((uint8_t *)(item) - offsetof(Buffer, entry)))
+
+#define CHECK_HEADERS(pool, item)                                                                  \
     do {                                                                                           \
-        if ((buffer)->guard != BUFFER_MAGIC || (buffer)->end_guard != BUFFER_END)                  \
+        if (BUFFER_HEADER(item)->guard != BUFFER_MAGIC || (item)->end_guard != BUFFER_END)         \
             buffer_fault();                                                                        \
         if ((pool)->guard != POOL_MAGIC || (pool)->end_guard != POOL_END)                          \
             buffer_fault();                                                                        \

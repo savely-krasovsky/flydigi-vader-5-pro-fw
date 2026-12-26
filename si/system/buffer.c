@@ -38,19 +38,23 @@ static bool in_pool(const BufferPool *pool, const void *block)
 
 static void *prepare_buffer(BufferPool *pool, Buffer *buffer, unsigned size)
 {
-    buffer->size = size;
-    buffer->offset = (uintptr_t)buffer - (uintptr_t)pool;
-    buffer->channels = 0;
-    buffer->references = 1;
+    buffer->entry.size = size;
+    buffer->entry.offset = (uintptr_t)buffer - (uintptr_t)pool;
+    buffer->entry.channels = 0;
+    buffer->entry.references = 1;
     buffer->guard = BUFFER_MAGIC;
-    buffer->end_guard = BUFFER_END;
-    clear_link(&buffer->links);
+    buffer->entry.end_guard = BUFFER_END;
+    clear_link(&buffer->entry.links);
     return buffer + 1;
 }
 
 void *buffer_alloc(BufferPool *pool, unsigned length)
 {
-    unsigned size = buffer_allocation_size(pool, length);
+    unsigned header = sizeof(Buffer) + pool->prefix;
+    unsigned alignment = pool->alignment;
+    unsigned gap = padding(header, alignment);
+    unsigned size = header + gap + length;
+    size += padding(size, alignment);
     FreeBlock *best = NULL;
 
     /* Prefer the first fit after the last allocation. If the scan wraps,
@@ -83,7 +87,6 @@ void *buffer_alloc(BufferPool *pool, unsigned length)
             size = best->size;
             unlink(&best->links);
         }
-        unsigned gap = padding(sizeof(Buffer) + pool->prefix, pool->alignment);
         result = prepare_buffer(pool, (Buffer *)((uint8_t *)best + gap), size);
     }
     interrupt_unlock();
@@ -130,13 +133,13 @@ void buffer_release(void *data)
         return;
     Buffer *buffer = (Buffer *)data - 1;
     BufferPool *pool = BUFFER_OWNER(buffer);
-    CHECK_HEADERS(pool, buffer);
-    unsigned size = buffer->size;
+    CHECK_HEADERS(pool, &buffer->entry);
+    unsigned size = buffer->entry.size;
     unsigned gap = padding(sizeof(Buffer) + pool->prefix, pool->alignment);
     interrupt_lock();
-    if (!--buffer->references) {
+    if (!--buffer->entry.references) {
         buffer->guard = BUFFER_RELEASED;
-        unlink(&buffer->links);
+        unlink(&buffer->entry.links);
         FreeBlock *block = (FreeBlock *)((uint8_t *)buffer - gap);
         block->size = size;
         return_block(pool, block);
@@ -144,27 +147,22 @@ void buffer_release(void *data)
     interrupt_unlock();
 }
 
-unsigned buffer_size(const void *data)
+BUFFER_QUERY_CODE unsigned buffer_size(const void *data)
 {
-    return ((const Buffer *)data - 1)->size;
-}
-
-unsigned buffer_capacity(BufferPool *pool, unsigned length)
-{
-    return buffer_count_packets(pool, length);
+    return ((const Buffer *)data - 1)->entry.size;
 }
 
 void buffer_shrink(void *data, int length)
 {
     Buffer *buffer = (Buffer *)data - 1;
     BufferPool *pool = BUFFER_OWNER(buffer);
-    CHECK_HEADERS(pool, buffer);
+    CHECK_HEADERS(pool, &buffer->entry);
     int misalignment = length & (pool->alignment - 1);
     if (misalignment)
         length += pool->alignment - misalignment;
-    if (length > buffer->size)
+    if (length > buffer->entry.size)
         buffer_fault();
-    int old = buffer->size;
+    int old = buffer->entry.size;
     if (old <= length)
         return;
     int prefix = pool->prefix;
@@ -177,15 +175,15 @@ void buffer_shrink(void *data, int length)
     int remaining = old - length;
     if ((unsigned)remaining < sizeof(FreeBlock) || remaining < 2 * header)
         return;
-    buffer->size = header + length;
+    buffer->entry.size = header + length;
     Buffer *tail = (Buffer *)((uint8_t *)data + pool->prefix + length + gap);
-    tail->channels = 0;
-    tail->references = 1;
-    tail->size = old - buffer->size;
-    tail->offset = (uintptr_t)tail - (uintptr_t)pool;
+    tail->entry.channels = 0;
+    tail->entry.references = 1;
+    tail->entry.size = old - buffer->entry.size;
+    tail->entry.offset = (uintptr_t)tail - (uintptr_t)pool;
     tail->guard = BUFFER_MAGIC;
-    tail->end_guard = BUFFER_END;
-    clear_link(&tail->links);
+    tail->entry.end_guard = BUFFER_END;
+    clear_link(&tail->entry.links);
     buffer_release(tail + 1);
 }
 
@@ -237,27 +235,28 @@ void buffer_push(void *data)
 {
     Buffer *buffer = (Buffer *)data - 1;
     BufferPool *pool = BUFFER_OWNER(buffer);
-    CHECK_HEADERS(pool, buffer);
+    CHECK_HEADERS(pool, &buffer->entry);
     interrupt_lock();
+    BufferEntry *entry = (BufferEntry *)data - 1;
     /* One reference per destination. Only channel zero is active here. */
-    buffer->references = 0;
+    entry->references = 0;
     for (unsigned bit = 0; bit < 8; ++bit)
         if (CHANNEL & (1u << bit))
-            ++buffer->references;
-    buffer->channels = CHANNEL;
-    if (buffer->links.next == &buffer->links) {
-        CHECK_HEADERS(pool, buffer);
-        if ((uintptr_t)buffer->links.next & 3)
+            ++entry->references;
+    entry->channels = CHANNEL;
+    if (entry->links.next == &entry->links) {
+        CHECK_HEADERS(pool, entry);
+        if ((uintptr_t)entry->links.next & 3)
             buffer_fault();
-        if ((uintptr_t)buffer->links.previous & 3)
+        if ((uintptr_t)entry->links.previous & 3)
             buffer_fault();
         if ((uintptr_t)pool->queue.previous & 3)
             buffer_fault();
         if ((uintptr_t)pool->queue.next & 3)
             buffer_fault();
-        list_insert_tail(&buffer->links, &pool->queue);
+        list_insert_tail(&entry->links, &pool->queue);
     }
-    CHECK_HEADERS(pool, buffer);
+    CHECK_HEADERS(pool, entry);
     interrupt_unlock();
 }
 
@@ -266,12 +265,12 @@ void *buffer_pop(BufferPool *pool)
     interrupt_lock();
     ListHead *head = &pool->queue;
     for (ListHead *link = head->next; link != head; link = link->next) {
-        Buffer *buffer = (Buffer *)((uint8_t *)link - offsetof(Buffer, links));
-        if (buffer->channels & CHANNEL) {
-            buffer->channels &= ~CHANNEL;
+        BufferEntry *entry = (BufferEntry *)link;
+        if (entry->channels & CHANNEL) {
+            entry->channels &= ~CHANNEL;
             interrupt_unlock();
-            CHECK_HEADERS(pool, buffer);
-            return buffer + 1;
+            CHECK_HEADERS(pool, entry);
+            return entry + 1;
         }
     }
     interrupt_unlock();
