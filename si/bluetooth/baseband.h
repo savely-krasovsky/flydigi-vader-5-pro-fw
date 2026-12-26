@@ -50,11 +50,12 @@ typedef struct {
     uint8_t index, afh_timer, state, esco_address;
     uint8_t wide_window, sync_train, broadcast_train, rx_blocked, rx_state, discard_acl;
     uint8_t test_connection, acl_enabled, sequence_error, previous_clock;
-    uint8_t current_clock, window_count, stable_count, rx_pending, packet_offset, delay_count;
+    uint8_t current_clock, window_count, stable_count, rx_pending, packet_offset, frequency_samples;
     uint8_t schedule_delay, channel_map[10], link_flags;
     uint8_t before_mode[3], mode_flags;
     uint8_t power_limits;
-    uint8_t before_offset[5];
+    uint8_t decreases, increases, before_power_samples;
+    uint16_t power_samples;
     int16_t last_bit_offset;
     uint16_t slot_phase;
     int16_t slot_correction;
@@ -62,7 +63,9 @@ typedef struct {
     uint16_t supervision_timeout;
     uint32_t supervision_start;
     uint16_t extra_window, window_samples[10];
-    uint8_t before_rx_buffer[6];
+    uint8_t before_error[2];
+    int16_t frequency_error;
+    uint8_t before_rx_buffer[2];
     uint8_t *rx_buffer[2];
     uint32_t link_clock;
     Semaphore voice_ready;
@@ -79,21 +82,20 @@ typedef struct {
     struct TestMode *test;
 } RadioLink;
 
-_Static_assert(sizeof(RadioLink) == 280 && offsetof(RadioLink, supervision_timeout) == 58 &&
-                   offsetof(RadioLink, supervision_start) == 60 &&
-                   offsetof(RadioLink, extra_window) == 64 &&
-                   offsetof(RadioLink, rx_blocked) == 15 &&
-                   offsetof(RadioLink, power_limits) == 44 &&
-                   offsetof(RadioLink, last_bit_offset) == 50 &&
-                   offsetof(RadioLink, slot_phase) == 52 &&
-                   offsetof(RadioLink, slot_correction) == 54 &&
-                   offsetof(RadioLink, discard_acl) == 17 && offsetof(RadioLink, rx_buffer) == 92 &&
-                   offsetof(RadioLink, power) == 184 && offsetof(RadioLink, link_flags) == 39 &&
-                   offsetof(RadioLink, mode_flags) == 43 && offsetof(RadioLink, address) == 187 &&
-                   offsetof(RadioLink, activity) == 200 && offsetof(RadioLink, frame) == 228 &&
-                   offsetof(RadioLink, control) == 240 && offsetof(RadioLink, user) == 248 &&
-                   offsetof(RadioLink, tx) == 264 && offsetof(RadioLink, test) == 276,
-               "BR/EDR transmit queues");
+_Static_assert(
+    sizeof(RadioLink) == 280 && offsetof(RadioLink, supervision_timeout) == 58 &&
+        offsetof(RadioLink, supervision_start) == 60 && offsetof(RadioLink, extra_window) == 64 &&
+        offsetof(RadioLink, rx_blocked) == 15 && offsetof(RadioLink, frequency_samples) == 27 &&
+        offsetof(RadioLink, power_limits) == 44 && offsetof(RadioLink, power_samples) == 48 &&
+        offsetof(RadioLink, frequency_error) == 88 && offsetof(RadioLink, last_bit_offset) == 50 &&
+        offsetof(RadioLink, slot_phase) == 52 && offsetof(RadioLink, slot_correction) == 54 &&
+        offsetof(RadioLink, discard_acl) == 17 && offsetof(RadioLink, rx_buffer) == 92 &&
+        offsetof(RadioLink, power) == 184 && offsetof(RadioLink, link_flags) == 39 &&
+        offsetof(RadioLink, mode_flags) == 43 && offsetof(RadioLink, address) == 187 &&
+        offsetof(RadioLink, activity) == 200 && offsetof(RadioLink, frame) == 228 &&
+        offsetof(RadioLink, control) == 240 && offsetof(RadioLink, user) == 248 &&
+        offsetof(RadioLink, tx) == 264 && offsetof(RadioLink, test) == 276,
+    "BR/EDR transmit queues");
 
 enum { LINK_TWS = 1 << 2 };
 

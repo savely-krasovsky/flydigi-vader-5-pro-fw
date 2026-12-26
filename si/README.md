@@ -822,6 +822,14 @@ on detach. Exchange-memory tests compare both TX descriptors, the control
 and user queues, and cleanup of shared packets in test mode. Some fields
 of the radio scheduler and link state are still unidentified.
 
+The [Classic RX path](bluetooth/radio_rx.c) drains two DMA banks in toggle
+order. It handles hopping and exit from sniff mode before the controller
+mailbox. For ordinary ACL input it can keep a partial L2CAP frame on the
+radio link. [Radio tests](tests/diff_radio_rx.py) split a packet at every
+byte after its header, observe its delivery through the link manager and
+retry blocked banks after releasing memory. Separate cases exercise
+receive status, supervision time, oscillator feedback and power requests.
+
 [ACL reception](bluetooth/acl_receive.c) retains the first fragment until
 the L2CAP length is met. A new start replaces it. An oversized continuation
 discards both buffers. Ready packets carry an HCI header in the last four
