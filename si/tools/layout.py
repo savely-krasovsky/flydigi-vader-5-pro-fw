@@ -23,6 +23,8 @@ class Range:
     end: int
     section: str
     expected: str
+    sdk: bool = False
+    selector: str = ""
 
     @property
     def size(self):
@@ -37,26 +39,19 @@ class Range:
         raise ValueError(f"Invalid range {self}")
 
 
-# Place the complete LTO input sections. The library entry adapters stay
-# with the unplaced code. In particular, never count the entire LTO object.
-SDK_SECTIONS = {
-    Range(0x1e1648a, 0x1e16492, ".sdk.data.hash_name", "exact"): "*.lto.o(.rodata.str1.1)",
-    Range(0x1e2cf86, 0x1e2d3ae, ".sdk.text.hash", "exact"): "*(.crypto_code)",
-    Range(0x1e2d3b0, 0x1e2d521, ".sdk.data.hash", "exact"): "*(.crypto_const)",
-    Range(0x1e2ded4, 0x1e2e22a, ".sdk.text.pairing", "exact"): "*(.hmac_code)",
-}
-
-
-def source_ranges():
+def source_ranges(path=LAYOUT, sdk=False):
     seen = set()
     last = 0
-    for row in LAYOUT.read_text().splitlines():
+    for row in path.read_text().splitlines():
         if not row or row.startswith("#"):
             continue
-        start, end, section, expected = row.split()
-        item = Range(int(start, 0), int(end, 0), section, expected)
+        start, end, section, expected, *inputs = row.split()
+        selector = " ".join(inputs)
+        if selector and (not sdk or not re.fullmatch(r"\*(?:\.lto\.o)?\(\.[\w.]+\)", selector)):
+            raise ValueError(f"Invalid input selector {selector}")
+        item = Range(int(start, 0), int(end, 0), section, expected, sdk, selector)
         if (item.start < last or section in seen or expected not in ("open", "exact")
-                or not re.fullmatch(r"\.(text|rodata|data)\.[.a-zA-Z0-9_]+", section)):
+                or not re.fullmatch(r"\.(text|rodata|data|sdk)\.[.a-zA-Z0-9_]+", section)):
             raise ValueError(f"Overlapping, unsorted or invalid layout at {item}")
         if item.offset + item.size > END - FLASH:
             raise ValueError(f"Out of bounds {item}")
@@ -68,7 +63,7 @@ def source_ranges():
 def ranges(sdk=False):
     entries = list(source_ranges())
     if sdk:
-        entries.extend(SDK_SECTIONS)
+        entries.extend(source_ranges(Path("reconstruction/sdk.map"), True))
     previous = 0
     for entry in sorted(entries, key=lambda item: item.start):
         if entry.start < previous:
@@ -138,8 +133,11 @@ def plan(objects, output, sdk=False):
     # Its callers still resolve to the actual definition in this one ELF.
     lines = ["INCLUDE reconstruction/imports.ld", "ENTRY(command_receive)", "SECTIONS", "{"]
     for item in ranges(sdk):
-        if item in SDK_SECTIONS:
-            lines.append(f"  {item.section} {item.start:#x} : {{ {SDK_SECTIONS[item]} }}")
+        if item.selector:
+            lines.append(f"  {item.section} {item.start:#x} : {{ {item.selector} }}")
+        elif sdk and item.section == ".text.cpu_assert_debug":
+            # The common assertion handler participates in SDK LTO.
+            lines.append(f"  {item.section} {item.start:#x} : {{ *({item.section}) }}")
         elif item.section in inputs:
             address, selector = inputs[item.section]
             if address is not None:
@@ -198,7 +196,7 @@ def check(linked, reference, report, verbose, sdk=False):
                 status = "exact"
                 category = "code" if code else "data"
                 totals[category] += item.size
-                if item in SDK_SECTIONS:
+                if item.sdk:
                     totals["sdk_" + category] += item.size
             if item.expected == "exact" and status != "exact":
                 failed.append(item.section)

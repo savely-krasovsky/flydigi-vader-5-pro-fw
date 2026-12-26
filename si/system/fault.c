@@ -1,7 +1,7 @@
 #include "system/fault.h"
 #include "system/interrupt.h"
 
-void fault_stop(void)
+void cpu_assert_debug(void)
 {
     interrupt_lock();
     for (;;) {

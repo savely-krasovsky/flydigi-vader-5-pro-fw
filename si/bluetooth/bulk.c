@@ -57,13 +57,18 @@ void bt_free(void *data)
     buffer_release(data);
 }
 
+void lmp_dump(void)
+{
+    buffer_inspect(rx_pool());
+}
+
 void *lmp_malloc(unsigned size)
 {
     void *data = buffer_alloc(rx_pool(), size);
     if (data)
         memset(data, 0, size);
     else
-        buffer_inspect(rx_pool());
+        lmp_dump();
     return data;
 }
 
@@ -112,7 +117,7 @@ void transmit_release(TransmitPacket *packet)
 void receive_limit(int link, uint8_t percent)
 {
     if (link >= BR_EDR_LINKS) {
-        fault_stop();
+        cpu_assert_debug();
         for (;;) {
         }
     }
