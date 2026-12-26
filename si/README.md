@@ -261,6 +261,13 @@ the buffers. The original retains a second configuration builder when
 switching from both classes to HID without clearing the table. The test
 checks this transition as well as failure to allocate the port block.
 
+[Device events](usb/events.c) select SD slots and handle OTG slave
+insertion and removal. Even the HID-only configuration starts the
+storage task. The [event tests](tests/diff_usb_events.py) post commands
+through the task mailbox, run the worker on a separate stack at the
+semaphore wait, then verify that the dispatcher consumes the completion
+and removes the task. The clock change is recorded at the driver boundary.
+
 The [mass storage task](usb/scsi.c) uses a [pair of 2 KiB banks](usb/transfer.c).
 [Tests](tests/diff_scsi.py) supply messages at the task wait boundary and
 feed bulk packets through the EP1 DMA registers. The backing store is a

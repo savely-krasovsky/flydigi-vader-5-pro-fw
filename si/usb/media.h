@@ -28,6 +28,7 @@ _Static_assert(sizeof(MassTransfer) == 20 && offsetof(MassTransfer, sector) == 8
 
 void mass_read(uint32_t sector, uint16_t remaining);
 void mass_write(uint32_t sector, uint16_t remaining);
+void mass_lock_destroy(void);
 void mass_open_media(const char *name);
 void mass_close_media(void);
 unsigned mass_ready(Device *media);

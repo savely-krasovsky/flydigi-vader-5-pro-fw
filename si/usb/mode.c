@@ -16,7 +16,6 @@ enum {
     DM_PULLDOWN = 1u << 5,
     PULLDOWNS = 3u << 4,
     PULLUPS = 3u << 6,
-    USB_CONNECT = 1u << 11,
     USB_DEVICE_ENABLE = 0x3c,
     USB_HIGH_SPEED_ENABLE = 1u << 6
 };
