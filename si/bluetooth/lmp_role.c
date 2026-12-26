@@ -32,7 +32,7 @@ unsigned radio_slot_offset(RadioLink *link)
 
 void lmp_role_changed(unsigned role, RadioLink *link, unsigned status)
 {
-    hci_event(ROLE_CHANGE, role_fields, status, link->address, (uint8_t)role);
+    lmp_emit_event(ROLE_CHANGE, role_fields, status, link->address, (uint8_t)role);
 }
 
 static void request_switch(LmpConnection *connection, uint32_t clock)

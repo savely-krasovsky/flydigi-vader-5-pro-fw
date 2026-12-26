@@ -81,6 +81,20 @@ void hci_event(unsigned event, const char *format, ...)
     transport_send(HCI_EVENT, packet, packet[1] + EVENT_HEADER);
 }
 
+/* The Classic link manager builds the entire event in a 256-byte
+ * buffer. The command and LE paths reserve a larger HCI buffer. */
+void lmp_emit_event(unsigned event, const char *format, ...)
+{
+    uint8_t packet[256];
+    va_list args;
+    packet[0] = event;
+    va_start(args, format);
+    uint8_t length = packet_encode(packet + EVENT_HEADER, format, args);
+    packet[1] = length;
+    va_end(args);
+    transport_send(HCI_EVENT, packet, length + EVENT_HEADER);
+}
+
 void hci_command_complete(unsigned opcode, const char *format, ...)
 {
     enum { COMMAND_CREDITS = 1, PREFIX = 3 };

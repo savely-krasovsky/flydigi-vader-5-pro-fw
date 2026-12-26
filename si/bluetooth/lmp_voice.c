@@ -46,8 +46,8 @@ EscoConnection *lmp_esco_open(LmpConnection *connection)
 
 void lmp_connection_request(RadioLink *link, uint8_t link_type)
 {
-    hci_event(CONNECTION_REQUEST, connection_request_fields, link->address, link->device_class,
-              link_type);
+    lmp_emit_event(CONNECTION_REQUEST, connection_request_fields, link->address, link->device_class,
+                   link_type);
 }
 
 void lmp_voice_request(LmpConnection *connection, const uint8_t *payload)

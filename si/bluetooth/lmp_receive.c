@@ -74,7 +74,7 @@ void lmp_receive_capability(LmpConnection *connection, const uint8_t *io)
     pair->remote_authentication = io[2];
     pair->remote_key_size = 0;
     pair->protocol = pair->passkey_bit = 0;
-    hci_event(50, io_fields, connection->link->address, io[0], io[1], io[2]);
+    lmp_emit_event(50, io_fields, connection->link->address, io[0], io[1], io[2]);
 }
 
 void lmp_power_increase(LmpConnection *connection)
@@ -120,7 +120,8 @@ static void name_response(LmpConnection *connection, const uint8_t *payload)
     if (payload[1] > offset + NAME_FRAGMENT) {
         lmp_response(connection, opcode_reason, 2, offset + NAME_FRAGMENT);
     } else {
-        hci_event(7, name_complete_fields, 0, connection->link->address, connection->remote_name);
+        lmp_emit_event(7, name_complete_fields, 0, connection->link->address,
+                       connection->remote_name);
         lmp_free(connection->remote_name);
         connection->remote_name = NULL;
     }
@@ -204,14 +205,15 @@ static void accepted(LmpConnection *connection, unsigned opcode)
             sniff_stopped(connection);
             break;
         case LMP_MAX_SLOTS_REQUEST:
-            hci_event(27, handle_slots_fields, connection->handle, connection->link->max_slots);
+            lmp_emit_event(27, handle_slots_fields, connection->handle,
+                           connection->link->max_slots);
             break;
         case LMP_HOST_CONNECTION_REQUEST:
             if (connection->state & DETACH_SENT) {
                 connection->error = 22;
                 lmp_request(connection, opcode_reason, 14, 22);
             } else {
-                hci_event(249, opcode_only, 0);
+                lmp_emit_event(249, opcode_only, 0);
                 connection->state = (connection->state & ~3u) | CONNECTED;
             }
             break;
@@ -261,7 +263,7 @@ static void vendor(LmpConnection *connection, const uint8_t *packet, uint8_t *re
             if (!packet[2]) {
                 if (connection->capability) {
                     connection->capability = 0;
-                    hci_event(251, word_field, radio_read_trim());
+                    lmp_emit_event(251, word_field, radio_read_trim());
                 }
                 if (lmp_vendor.calibrating)
                     radio_save_offset();
@@ -284,10 +286,10 @@ static void vendor(LmpConnection *connection, const uint8_t *packet, uint8_t *re
                          opcode);
             if (opcode == 100)
                 connection->link->test_connection = 1;
-            hci_event(opcode == 100 ? 254 : 252, opcode_reason, packet[2], 1);
+            lmp_emit_event(opcode == 100 ? 254 : 252, opcode_reason, packet[2], 1);
             return;
         case 104:
-            hci_event(253, opcode_reason, packet[2], 1);
+            lmp_emit_event(253, opcode_reason, packet[2], 1);
             controller_post(0x400009, 0);
             return;
         case 105: {
@@ -338,8 +340,8 @@ static void extended_command(LmpConnection *connection, const uint8_t *packet, u
             if (packet[2]) {
                 memcpy(connection->extended_features + (packet[2] - 1) * 8, packet + 4, 8);
                 if (!(connection->state & CONNECTING))
-                    hci_event(61, remote_page_fields, connection->link->address,
-                              connection->extended_features);
+                    lmp_emit_event(61, remote_page_fields, connection->link->address,
+                                   connection->extended_features);
             }
             break;
         case PACKET_TYPE_TABLE:
@@ -365,7 +367,7 @@ static void extended_command(LmpConnection *connection, const uint8_t *packet, u
                 failed();
             connection->pairing->state |= 4;
             lmp_receive_capability(connection, packet + 2);
-            hci_event(49, address_fields, connection->link->address);
+            lmp_emit_event(49, address_fields, connection->link->address);
             break;
         case 13:
         case 16:
@@ -447,7 +449,7 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
                          (radio_clock_offset(link) >> 1) & 0x7fff);
             break;
         case LMP_CLOCK_OFFSET_RESPONSE:
-            hci_event(28, byte_two_words, 0, connection->handle, bt_read16(payload, 0));
+            lmp_emit_event(28, byte_two_words, 0, connection->handle, bt_read16(payload, 0));
             break;
         case LMP_DETACH:
             if (payload[0] == 34)
@@ -471,7 +473,7 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
             lmp_receive_response(connection, payload);
             break;
         case LMP_TEMP_KEY:
-            hci_event(10, buffer_size_fields, 0, connection->handle, 1);
+            lmp_emit_event(10, buffer_size_fields, 0, connection->handle, 1);
             break;
         case LMP_ENCRYPTION_MODE_REQUEST:
             lmp_receive_mode(connection);
@@ -515,8 +517,8 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
                          hci_info.manufacturer, hci_info.lmp_subversion);
             break;
         case LMP_VERSION_RESPONSE:
-            hci_event(12, remote_version_fields, 0, connection->handle, payload[0],
-                      bt_read16(payload, 1), bt_read16(payload, 3));
+            lmp_emit_event(12, remote_version_fields, 0, connection->handle, payload[0],
+                           bt_read16(payload, 1), bt_read16(payload, 3));
             break;
         case LMP_FEATURES_REQUEST:
             memcpy(connection->features, payload, 8);
@@ -556,12 +558,12 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
             lmp_connection_complete(link, 0, connection->handle, 1);
             if (connection->role == 1 || connection->state & SWITCH_DONE) {
                 connection->state = (connection->state & ~0x43u) | 0x42;
-                hci_event(32, peer_scan_fields, link->address, link->page_scan);
+                lmp_emit_event(32, peer_scan_fields, link->address, link->page_scan);
             }
             break;
         case LMP_HOST_CONNECTION_REQUEST:
             connection->state |= CONNECTING;
-            hci_event(249, opcode_only, 0);
+            lmp_emit_event(249, opcode_only, 0);
             if (connection->role != 1)
                 failed();
             break;
@@ -571,7 +573,7 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
                 connection->role_switch->offset = bt_read16(payload, 0);
             break;
         case LMP_SUPERVISION_TIMEOUT:
-            hci_event(56, interval_window, connection->handle, bt_read16(payload, 0));
+            lmp_emit_event(56, interval_window, connection->handle, bt_read16(payload, 0));
             break;
         case LMP_TEST_ACTIVATE:
             lmp_response(connection, ll_vendor_fields, LMP_REJECTED, 56, INVALID_PARAMETERS);

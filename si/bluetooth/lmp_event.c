@@ -41,13 +41,13 @@ static const char synchronous_fields[] = "1HA111221";
 
 void lmp_key_notification(LmpConnection *connection)
 {
-    hci_event(KEY_NOTIFICATION, notification_fields, connection->link->address,
-              connection->link_key, 0);
+    lmp_emit_event(KEY_NOTIFICATION, notification_fields, connection->link->address,
+                   connection->link_key, 0);
 }
 
 void lmp_key_request(RadioLink *link)
 {
-    hci_event(KEY_REQUEST, address_fields, link->address);
+    lmp_emit_event(KEY_REQUEST, address_fields, link->address);
 }
 
 void lmp_limit_peers(LmpConnection *connection, uint8_t slots)
@@ -136,9 +136,9 @@ static void voice_open(LmpConnection *connection)
     }
     EscoParameters *parameters = &connection->esco->parameters;
     if (connection->esco->link_type) {
-        hci_event(SYNCHRONOUS_COMPLETE, synchronous_fields, 0, esco->handle,
-                  connection->link->address, 2, parameters->interval, parameters->window,
-                  parameters->tx_length, parameters->rx_length, parameters->air_mode);
+        lmp_emit_event(SYNCHRONOUS_COMPLETE, synchronous_fields, 0, esco->handle,
+                       connection->link->address, 2, parameters->interval, parameters->window,
+                       parameters->tx_length, parameters->rx_length, parameters->air_mode);
     } else {
         lmp_connection_complete(connection->link, 0, esco->handle, 0);
     }
@@ -255,7 +255,7 @@ void lmp_event(const uint32_t *arguments)
             voice_open(connection);
             break;
         case LINK_PACKET_SENT:
-            hci_event(PACKETS_COMPLETED, byte_two_words, 1, connection->handle, 1);
+            lmp_emit_event(PACKETS_COMPLETED, byte_two_words, 1, connection->handle, 1);
             break;
         case LINK_POWER_REQUEST:
             power_request(connection, arguments[2]);

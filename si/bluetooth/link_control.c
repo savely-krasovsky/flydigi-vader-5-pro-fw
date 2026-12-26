@@ -76,7 +76,7 @@ static void read_clock_offset(uint16_t opcode, unsigned handle)
         RadioFrame *frame = connection->link->frame;
         uint32_t offset = (uint32_t)frame->clock_offset_high << 16;
         offset |= frame->clock_offset_low;
-        hci_event(CLOCK_OFFSET, byte_two_words, 0, handle, offset);
+        lmp_emit_event(CLOCK_OFFSET, byte_two_words, 0, handle, offset);
     } else {
         lmp_request(connection, opcode_only, CLOCK_OFFSET_REQUEST << 1);
     }

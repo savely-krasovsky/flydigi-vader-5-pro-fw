@@ -33,8 +33,8 @@ void lmp_esco_close(LmpConnection *connection, uint8_t reason)
     if (!esco)
         return;
     if (reason)
-        hci_event(DISCONNECTION_COMPLETE, esco_disconnect_fields, 0, esco->handle, reason,
-                  esco->link_type, connection->link->address);
+        lmp_emit_event(DISCONNECTION_COMPLETE, esco_disconnect_fields, 0, esco->handle, reason,
+                       esco->link_type, connection->link->address);
     interrupt_lock();
     lmp_free(connection->esco);
     connection->esco = NULL;
@@ -45,12 +45,13 @@ void lmp_esco_close(LmpConnection *connection, uint8_t reason)
 
 void lmp_authentication_complete(unsigned handle, unsigned status)
 {
-    hci_event(AUTHENTICATION_COMPLETE, byte_handle_fields, status, (uint16_t)handle);
+    lmp_emit_event(AUTHENTICATION_COMPLETE, byte_handle_fields, status, (uint16_t)handle);
 }
 
 void lmp_connection_complete(RadioLink *link, uint8_t status, unsigned handle, unsigned type)
 {
-    hci_event(CONNECTION_COMPLETE, page_complete_fields, status, handle, link->address, type, 0);
+    lmp_emit_event(CONNECTION_COMPLETE, page_complete_fields, status, handle, link->address, type,
+                   0);
     task_delay(1);
 }
 
@@ -158,7 +159,8 @@ static void report_detach(LmpConnection *connection)
     } else if (connection->state & CONNECTED) {
         connection->state &= ~CONNECTED;
         connection->detaching = 1;
-        hci_event(DISCONNECTION_COMPLETE, status_fields, 0, connection->handle, connection->error);
+        lmp_emit_event(DISCONNECTION_COMPLETE, status_fields, 0, connection->handle,
+                       connection->error);
         task_delay(2);
     } else if (connection->state & CONNECTING) {
         connection->detaching = 1;
@@ -191,7 +193,7 @@ void lmp_release_connections(void)
         connection->link = NULL;
         connection->detaching = 0;
         lmp_scan_enable(hci_info.scan_enable);
-        hci_event(0xfe, opcode_reason, 0, 0);
+        lmp_emit_event(0xfe, opcode_reason, 0, 0);
     }
 }
 
