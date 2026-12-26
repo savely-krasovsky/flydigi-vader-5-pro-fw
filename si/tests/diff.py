@@ -76,6 +76,7 @@ import diff_storage
 import diff_tasks
 import diff_timers
 import diff_usb
+import diff_vfs
 import diff_vm
 import diff_wakeup
 import diff_workers
@@ -117,6 +118,8 @@ def run(elf, application, *, sdk=False):
                     diff_rumble.compare_bands, diff_rumble.compare_packets,
                     diff_power_cycle.compare_settings, diff_charge.compare_start,
                     diff_device.compare, diff_storage.compare, diff_storage.compare_addresses,
+                    diff_vfs.compare, diff_vfs.compare_names, diff_vfs.compare_records,
+                    diff_vfs.compare_write, diff_vfs.compare_release,
                     diff_storage.compare_config, diff_nor.compare, diff_nor.compare_cache,
                     diff_nor.compare_port, diff_nor.compare_program, diff_vm.compare,
                     diff_vm.compare_writes, diff_vm.compare_bus, diff_bluetooth.compare,
