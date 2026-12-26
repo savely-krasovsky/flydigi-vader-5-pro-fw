@@ -11,6 +11,7 @@ import diff_smp
 import diff_adc
 import diff_battery
 import diff_application
+import diff_att
 import diff_dongle
 import diff_mapping
 import diff_track
@@ -176,7 +177,7 @@ def run(elf, application, *, sdk=False):
                     diff_baseband.compare, diff_baseband.compare_lmp, diff_hci.compare,
                     diff_channels.compare, diff_switch_report.compare, diff_switch_report.compare_mcu, diff_switch_report.compare_requests, diff_subcommand.compare,
                     diff_bt_main.compare,
-                    diff_host.compare, diff_host_init.compare, diff_host_init.compare_restart,
+                    diff_att.compare, diff_host.compare, diff_host_init.compare, diff_host_init.compare_restart,
                     diff_workers.compare, diff_hci.compare_transport, diff_bluetooth.compare_bytes,
                     diff_access_code.compare, diff_activity.compare, diff_activity.compare_schedule, diff_activity.compare_idle,
                     diff_baseband_commands.compare, diff_baseband_commands.compare_settings,

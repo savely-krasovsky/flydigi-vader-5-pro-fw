@@ -603,6 +603,13 @@ outbound ACL packets. They also cover the Switch report interval in sniff
 mode, Classic HID channel setup and LE key distribution. The inbound ACL
 handler is still an import.
 
+The [ATT replies](bluetooth/att.c) carry the active handle and CID.
+[Packet tests](tests/diff_att.py) check every transmitted byte, including
+MTU exchange, discovery, errors and long reads. The two-byte read helper
+returns the high input octet followed by zero for both real callers
+and for synthetic values. The LE parameter request bypasses the host
+transport and uses a separate signaling identifier.
+
 Flashplay sends [direct input and touch reports](profile/report.c) on
 separate [ATT characteristics](bluetooth/notification.c). Both share
 five outstanding credits. The touch path skips its first 30 attempts.

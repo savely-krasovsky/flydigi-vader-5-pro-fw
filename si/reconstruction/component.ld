@@ -18,6 +18,7 @@ SECTIONS
     .data.idle_timer 0x2954 : { *(.data.idle_timer) }
     .data.startup_slot 0x2960 : { *(.data.startup_slot) }
     .data.activity_timer 0x2961 : { *(.data.activity_timer) }
+    .data.le_signal_id 0x2962 : { *(.data.le_signal_id) }
     .data.main_version 0x2964 : { *(.data.main_version) }
     .data.jiffies 0x2968 : { *(.data.jiffies) }
     .data.high_ticks 0x296c : { *(.data.high_ticks) }
