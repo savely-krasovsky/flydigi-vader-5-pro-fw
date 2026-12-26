@@ -53,3 +53,12 @@ void led_upload(const uint8_t *data, uint16_t size)
     memcpy(controller.leds, data, size);
     led_submit();
 }
+
+INTERRUPT void led_irq(void)
+{
+    if (!spi_pending(SPI_LEDS))
+        return;
+    spi_interrupt(SPI_LEDS, false);
+    spi_ack(SPI_LEDS);
+    semaphore_post(&controller.led_ready);
+}

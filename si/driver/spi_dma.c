@@ -4,13 +4,15 @@
 
 Spi *const spi_ports[SPI_COUNT] = {SPI0, SPI1, SPI2};
 
-void spi_interrupt(int device, bool enabled)
+void spi_interrupt(int device, uint8_t enabled)
 {
     Spi *spi = spi_ports[spi_index(device)];
+    uint32_t flags = spi->control;
     if (enabled)
-        spi->control |= SPI_INTERRUPT_ENABLE;
+        flags |= SPI_INTERRUPT_ENABLE;
     else
-        spi->control &= ~SPI_INTERRUPT_ENABLE;
+        flags &= ~SPI_INTERRUPT_ENABLE;
+    spi->control = flags;
 }
 
 void spi_disable(int device)
@@ -41,9 +43,9 @@ void spi_dma(int device, void *buffer, unsigned count, SpiDirection direction)
     spi->count = count;
 }
 
-bool spi_pending(int device)
+uint8_t spi_pending(int device)
 {
-    return spi_ports[spi_index(device)]->control & SPI_PENDING;
+    return (spi_ports[spi_index(device)]->control & SPI_PENDING) != 0;
 }
 
 void spi_ack(int device)
