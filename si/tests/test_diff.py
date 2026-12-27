@@ -25,6 +25,7 @@ class ExecutionReportTests(unittest.TestCase):
         self.enterContext(patch.object(diff, "Machine"))
         self.enterContext(patch.object(diff, "parallel_slots", return_value=set()))
         self.enterContext(patch.object(diff, "print"))
+        self.enterContext(patch.object(diff, "survey", return_value=({"Test": set(range(6))}, 3, 0)))
 
     def test_only_public_calls_contribute_to_standalone_coverage(self):
         def count(probes, app, jobs):
@@ -53,6 +54,8 @@ class ExecutionReportTests(unittest.TestCase):
         self.assertEqual(standalone["instruction_bytes"], 2)
         self.assertEqual(standalone["elf_sha256"], hashlib.sha256(self.application.read_bytes()).hexdigest())
         self.assertNotIn("component", standalone)
+        self.assertEqual(standalone["mapped_bytes"], 6)
+        self.assertEqual(standalone["areas"]["Test"]["unvisited_ranges"], [[2, 6]])
 
     def test_changing_input_invalidates_previous_report(self):
         self.report.write_text("old result")

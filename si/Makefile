@@ -409,6 +409,7 @@ $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 # Run every comparison with a public entry point on the same ELF.
 .PHONY: practical
 practical: $(OUT)/application.bin | main-elf
+	$(RM) $(OUT)/application-execution.json
 	SI_ELF=$(OUT)/application.elf $(PYTHON) -m unittest discover -s tests
 	$(PYTHON) tests/interop.py ../out/main/main.elf $(OUT)/application.elf
 	$(PYTHON) tests/image_boot.py $(OUT)/application.elf $< "$(REF)"

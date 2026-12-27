@@ -7,6 +7,57 @@ offsets** under `ranges`. The PCs below are **execution addresses** in
 the [factory map](../reconstruction/layout.map). These observations apply
 to the paths described here. They add no bytes to measured coverage.
 
+## Standalone application
+
+`make -C si practical` writes the execution report for the independently
+linked application. The current factory instruction map contains 188,452
+bytes. The public entry points and full gamepad loop reach 183,792 bytes
+(97.53% of that map). The remaining 4,660 bytes break down as follows.
+These are factory spans, so an exact match here refers to the layout
+comparison, not to the file offsets of the independent image.
+
+| Provider | In exact ranges | In other ranges |
+| --- | ---: | ---: |
+| C | 3,254 | 74 |
+| PI32v2 assembly | 10 | 0 |
+| SDK | 596 | 718 |
+| Compiler runtime | 0 | 0 |
+| Between RAM functions | 0 | 8 |
+
+The eight bytes between RAM functions are at PCs `0xd6e`, `0xd84`, `0xf88`
+and `0x11ee`. The map includes each two-byte slot in the denominator.
+SDK gaps include whole library routines. A provider count alone says
+nothing about whether a routine is reachable from this application.
+
+### C code outside exact ranges
+
+The following accounts for all 74 bytes. These observations explain why a
+test can miss a path. None grant additional execution or matching credit.
+
+* [Wake pin selection](#wake-pin-selection) accounts for 14 bytes and
+  [the Bluetooth task](#home-and-the-shutdown-exit) for 16 bytes.
+* [Flashplay direction handling](../docs/flashplay.md) has two four-byte
+  defaults at `0x1e09340` and `0x1e094c8`. All 65,536 input pairs give
+  values in 0–3. Only component probes supply an out-of-range direction.
+* For a [channel configuration request](../bluetooth/signaling.c),
+  `host_acl` sets the channel selector to 8 for HID control, 9 for HID
+  interrupt and 0 otherwise. At `0x1e11368` a selector of 1 would load
+  the RFCOMM channel at `0x1e11cf4` (10 bytes). None of those assignments
+  can select it. RFCOMM is a valid choice in the separate outgoing path.
+* For [inquiry reception](../bluetooth/inquiry_rx.c) in `classic_rx_irq`,
+  the comparison at `0x1e24f80` needs action 2 to reload the inquiry at
+  `0x1e24f86` (10 bytes). The path through `0x1e24f16` carries 0 or 3.
+  The other predecessor assigns 1 at `0x1e24f72`. Retries go straight
+  to `0x1e2533a` or `0x1e25330` and skip the reload.
+* Five self-branches follow a call to `cpu_assert_debug` in `lmp_decode`,
+  `lmp_slave`, `lmp_master`, `classic_link_control` and `radio_drain_rx`.
+  They occupy two bytes each at `0x1e1dc16`, `0x1e1e8ec`, `0x1e1ec98`,
+  `0x1e203d4` and `0x1e22f96`. The callee masks interrupts and loops
+  at `0x1e003b0`.
+* In [the pairing handler](../bluetooth/lmp_pair.c) an SDK failure would
+  call the same assertion at `0x1e1d048` and loop at `0x1e1d04c`. This
+  six-byte error path has no observed execution.
+
 ## Fixed clock names
 
 Each inlined [clock query](../driver/clock_lookup.h) compares names until
