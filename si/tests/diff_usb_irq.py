@@ -400,11 +400,24 @@ def verify_port_buffers(pair):
     first, second, control = 0x19000, 0x19400, 0x19800
     pair.windows = (*pair.windows, (first, 688), (second, 688), (control, 584))
     for cpu in pair.both:
+        def allocate(size, *_, c=cpu):
+            c.events.append(("allocate", size))
+            c.store(first, bytes(size))
+            return first
+
+        def release(ptr, *_, c=cpu):
+            # Both consumers have been detached, but the slot is still live.
+            c.events.append(("free", ptr, c.read(CONTROLLER+240, "I")[0],
+                             c.read(CONTROLLER+384, "I")[0], c.read(CONTROLLER+412, "I")[0]))
+
         def fill(dst, value, size, extra, c=cpu):
             result = c.fill(dst, value, size, extra)
             if size == 104:
+                require(c.read(CONTROLLER+240, "I") == (dst,) and
+                        c.read(CONTROLLER+384, "I") == (dst,), "Endpoint owner before clear")
                 c.write(CONTROLLER+240, "I", allocation)
             elif size == 584:
+                require(c.read(CONTROLLER+412, "I") == (dst,), "EP0 owner before clear")
                 c.write(CONTROLLER+412, "I", workspace)
             c.events.append(("clear", dst, size))
             return result
@@ -413,21 +426,29 @@ def verify_port_buffers(pair):
             c.events.append(("configure", port, output))
             return 0
 
+        cpu.hook(cpu.symbols.get("heap_zero", 0x1E2E520), allocate)
+        cpu.hook(cpu.symbols.get("free", 0x1E2E340), release)
         cpu.hook(MEMSET, fill)
         cpu.hook(cpu.symbols.get("usb_configuration", 0x1E018BC), configure)
 
-    for allocation, replace_control in product((first, second), (False, True)):
+    for reuse, allocation, replace_control in product((False, True), (first, second), (False, True)):
         workspace = control if replace_control else allocation + 104
         for cpu in pair.both:
             cpu.store(first, bytes([0xa5])*688)
             cpu.store(second, bytes([0x5a])*688)
             cpu.store(control, bytes(584))
-            cpu.write(CONTROLLER+240, "I", first)
+            cpu.write(CONTROLLER+240, "I", first if reuse else 0)
         pair.call("usb_mode", 0x1E0195C, 0, 8, budget=60000)
         expected = [("clear", CONTROLLER+860, 20), ("clear", CONTROLLER+840, 20),
                     ("clear", first, 104), ("clear", allocation+104, 584),
                     ("configure", 0, workspace)]
+        if not reuse:
+            expected.insert(2, ("allocate", 688))
         require(pair.factory.events == expected, "USB port initialization order")
         require(pair.factory.read(CONTROLLER+384, "I") == (first,), "Published endpoint storage")
         require(pair.factory.read(workspace+516, "I") == (workspace,) and
                 pair.factory.read(workspace+532, "B") == (2,), "EP0 initialization after preemption")
+        pair.call("usb_mode", 0x1E0195C, 0, 0, budget=60000)
+        require(pair.factory.events == [("delay", 15), ("free", allocation, allocation, 0, 0)],
+                "Release current allocation after unbinding both consumers")
+        require(pair.factory.read(CONTROLLER+240, "I") == (0,), "Released USB storage")

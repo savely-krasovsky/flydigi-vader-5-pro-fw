@@ -1,14 +1,11 @@
 #include "usb/bus.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
-#include "driver/p33.h"
 #include "reconstruction/ram.h"
-#include "system/heap.h"
 #include "system/task.h"
 #include "usb/controller.h"
 #include "usb/interface.h"
 #include "usb/mass.h"
-#include <string.h>
 
 enum {
     USB_IO_ENABLE = 1u << 12,
@@ -23,24 +20,20 @@ enum {
 
 static uint8_t control_dma[USB_DMA_STRIDE];
 
-void usb_request_reset(void)
-{
-    p33_reset();
-}
-
-static void release_pin(unsigned pin)
-{
-    gpio_input(pin);
-    gpio_pullup(pin, false);
-    gpio_pulldown(pin, false);
-    gpio_digital(pin, false);
-}
-
-static void disconnect(unsigned port)
+#pragma code_seg(".text.mass_start")
+static void disconnect(uint8_t port)
 {
     unsigned dm = USB_DM + 2 * port, dp = USB_DP + 2 * port;
-    release_pin(dm);
-    release_pin(dp);
+    gpio_input(dm);
+    gpio_pullup(dm, false);
+    gpio_pulldown(dm, false);
+    gpio_digital(dm, false);
+
+    gpio_input(dp);
+    gpio_pullup(dp, false);
+    gpio_pulldown(dp, false);
+    gpio_digital(dp, false);
+
     task_delay(15);
     gpio_digital(dm, true);
     gpio_digital(dp, true);
@@ -53,15 +46,10 @@ static void disconnect(unsigned port)
     USB_IO &= ~PULLUPS;
     USB_CONTROL |= USB_PHY_ON | (1u << 9);
     USB_CONTROL &= ~USB_CONNECT;
-    controller.endpoints[port] = NULL;
-    controller.usb = NULL;
-    if (controller.usb_memory[port]) {
-        free(controller.usb_memory[port]);
-        controller.usb_memory[port] = NULL;
-    }
+    usb_release_port(&controller.usb_port_state, port);
 }
 
-static void prepare(unsigned port, unsigned classes)
+static void select_classes(uint8_t port, unsigned classes)
 {
     unsigned slot = 0;
     usb_set_part(port, USB_INTERFACES, NULL);
@@ -71,34 +59,16 @@ static void prepare(unsigned port, unsigned classes)
     }
     if (classes & USB_HID)
         usb_set_part(port, slot, hid_configure);
-    unsigned first = port * (USB_ENDPOINTS + 1);
-    memset(controller.usb_rx + first, 0, sizeof controller.usb_rx);
-    memset(controller.usb_tx_done + first, 0, sizeof controller.usb_tx_done);
-
-    if (!controller.usb_memory[port]) {
-        controller.usb_memory[port] = heap_zero(sizeof(UsbAllocation));
-        if (!controller.usb_memory[port])
-            return;
-    }
-
-    /* Each stage publishes its buffer before clearing it. Resume from
-     * the current allocation and EP0 workspace after the ROM calls. */
-    controller.endpoints[port] = &controller.usb_memory[port]->endpoints;
-    memset(controller.endpoints[port], 0, sizeof *controller.endpoints[port]);
-    controller.usb = &controller.usb_memory[port]->workspace;
-    memset(controller.usb, 0, sizeof *controller.usb);
-    controller.usb->device.buffer = controller.usb->data;
-    controller.usb->device.state = USB_DEFAULT;
-    usb_configuration(port, controller.usb->data);
 }
 
-void usb_mode(unsigned port, unsigned classes)
+void usb_mode(uint8_t port, unsigned classes)
 {
     if (!classes) {
         disconnect(port);
         return;
     }
-    prepare(port, classes);
+    select_classes(port, classes);
+    usb_prepare_port(&controller.usb_port_state, port);
     gpio_digital(USB_DM + 2 * port, true);
     gpio_digital(USB_DP + 2 * port, true);
     USB_IO &= ~USB_GPIO;
@@ -115,8 +85,12 @@ void usb_mode(unsigned port, unsigned classes)
     usb_disable_tx(-1);
     usb_disable_rx(-1);
     USB_CONTROL |= USB_CONNECT;
-    for (unsigned endpoint = 0; endpoint <= USB_ENDPOINTS; ++endpoint)
-        usb_assign_rx(port, endpoint, control_dma);
+    /* All DMA channels start on the control endpoint buffer. */
+    usb_assign_rx(port, 0, control_dma);
+    usb_assign_rx(port, 1, control_dma);
+    usb_assign_rx(port, 2, control_dma);
+    usb_assign_rx(port, 3, control_dma);
+    usb_assign_rx(port, 4, control_dma);
     usb_enable_events(7);
     usb_enable_tx(0);
     usb_enable_rx(0);
@@ -125,3 +99,4 @@ void usb_mode(unsigned port, unsigned classes)
     if (controller.usb)
         controller.usb->device.setup = usb_standard;
 }
+#pragma code_seg()

@@ -73,7 +73,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    storage/update_flash.o storage/update_session.o storage/update_directory.o \
                    storage/update.o storage/vm_access.o \
                    system/idle.o system/stack_frame.o system/buffer.o \
-                   usb/endpoint.o usb/control.o usb/events.o usb/power.o \
+                   usb/endpoint.o usb/control.o usb/events.o \
+                   usb/memory.o usb/config.o usb/power.o usb/port.o usb/mode.o \
                    usb/mass_setup.o usb/mass_worker.o usb/standard.o usb/request.o usb/descriptor.o \
                    usb/report_select.o usb/setup.o \
                    bluetooth/voice_port.o bluetooth/voice_schedule.o bluetooth/voice_packet.o \
@@ -110,6 +111,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
        -u list_remove -u list_append -u queue_send -u mass_shutdown -u mass_wait \
        -u mass_send -u mass_task -u usb_read_packet -u usb_take_rx \
+       -u mass_start -u mass_stop -u gpio_input -u gpio_digital \
        -u usb_rx_status -u usb_send_status $(addprefix -u ,$(NOR_API)) \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra --plugin-opt=-pi32v2-enable-rep-memop \

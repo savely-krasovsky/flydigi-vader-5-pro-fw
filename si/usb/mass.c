@@ -1,43 +1,12 @@
 #include "usb/mass.h"
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
-#include "system/heap.h"
 #include "usb/controller.h"
 #include <string.h>
-
-enum { SECTOR_BUFFER = 2 * BANK_SIZE };
 
 static const uint8_t mass_interface[] = {USB_INTERFACE(0, 2, 8, 6, 0x50, 0),
                                          USB_ENDPOINT(USB_IN | 1, USB_BULK, USB_PACKET_SIZE, 1),
                                          USB_ENDPOINT(1, USB_BULK, USB_PACKET_SIZE, 1)};
-
-int mass_start(void)
-{
-    if (controller.mass)
-        return 0;
-
-    controller.mass = heap_zero(sizeof(MassStorage));
-    if (!controller.mass)
-        return -1;
-    controller.mass->buffer = malloc(SECTOR_BUFFER);
-    if (!controller.mass->buffer)
-        return -1;
-    controller.mass->media = NULL;
-    return 0;
-}
-
-int mass_stop(void)
-{
-    if (controller.mass) {
-        if (controller.mass->buffer) {
-            free(controller.mass->buffer);
-            controller.mass->buffer = NULL;
-        }
-        free(controller.mass);
-        controller.mass = NULL;
-    }
-    return 0;
-}
 
 unsigned mass_notify(MassNotify notify)
 {

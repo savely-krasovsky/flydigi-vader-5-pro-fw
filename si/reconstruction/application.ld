@@ -54,7 +54,7 @@ SECTIONS
         *.lto.o(.text.switch.reports .text.switch_end_write)
         */usb/*.o(.text .text.*)
         *.lto.o(.text.dongle_*)
-        *.lto.o(.text.usb_* .text.hid_* .text.mass_setup .text.mass_task)
+        *.lto.o(.text.usb_* .text.hid_* .text.mass_setup .text.mass_task .text.mass_start)
         /* Link the host profiles alongside the application HID handlers. */
         */bluetooth/host*.o(.text .text.*)
         */bluetooth/hid_*.o(.text .text.*)

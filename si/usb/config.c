@@ -17,6 +17,7 @@ void usb_set_part(uint8_t port, unsigned slot, UsbPart builder)
     slots[slot] = builder;
 }
 
+#pragma code_seg(".text.mass_start")
 unsigned usb_configuration(unsigned port, uint8_t *output)
 {
     unsigned interfaces = 0;
@@ -41,3 +42,4 @@ unsigned usb_configuration(unsigned port, uint8_t *output)
     output[4] = interfaces;
     return length;
 }
+#pragma code_seg()

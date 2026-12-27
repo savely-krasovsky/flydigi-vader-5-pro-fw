@@ -117,7 +117,7 @@ typedef struct {
     MassStorage *mass;
     uint8_t mass_running, before_usb[3];
     volatile uint32_t usb_idle;
-    UsbAllocation *usb_memory[1];
+    UsbPort usb_port_state;
     volatile uint8_t update_ready;
     uint8_t before_update_chunks[3];
     uint32_t update_chunks;
@@ -389,7 +389,8 @@ _Static_assert(offsetof(Controller, mass) == 228 && offsetof(Controller, mass_ru
 _Static_assert(offsetof(Controller, usb_registration[USB_INTERFACES]) ==
                    offsetof(Controller, flash_device.references),
                "USB registration and flash reference overlap");
-_Static_assert(offsetof(Controller, usb_idle) == 236 && offsetof(Controller, usb_memory) == 240 &&
+_Static_assert(offsetof(Controller, usb_idle) == 236 &&
+                   offsetof(Controller, usb_port_state) == 240 &&
                    offsetof(Controller, hid_control) == 920,
                "USB idle vote");
 _Static_assert(offsetof(Controller, endpoints) == 384 && offsetof(Controller, usb) == 412,
