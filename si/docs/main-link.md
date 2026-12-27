@@ -114,17 +114,22 @@ interrupts, clocks out the full SPI reply and completes the SPI2 LED DMA.
 
 ## Sampling on XInput ticks
 
-The separate [XInput timing diagnostic](../tests/xinput_sampling.py) clocks
-the last Main byte at fixed instruction counts from the first active timer
-interrupt. On this path the first call to `usb_send` runs one emulator
-step earlier in the reconstruction. The following button and trigger reads
-also move one step earlier. Completing SPI after 6,226 steps gives B in
-the factory reports and A in the rebuilt reports. At 6,284 or 6,290 steps
-the difference is in LT or RT. The next tick uses the complete new sample.
-For the A/B case the reconstruction also sends an extra report on that
-tick because it sees a button change. The six adjacent timings agree.
-Hardware cycle counts remain unverified. The diagnostic runs outside the
-parity suite and exits with status 1 on differences.
+The [XInput timing diagnostic](../tests/xinput_sampling.py) clocks the last
+Main byte at fixed instruction counts from the first active timer interrupt.
+The first XInput packet reaches `usb_send` after 2,097 guest steps.
+The next two reports take A or B at step 6,226, LT at 6,284 and RT at 6,290.
+For each boundary the diagnostic checks the exact step and the two adjacent
+steps. It compares the complete reports and any extra transfer needed on
+the next tick. All nine timings agree. These are emulator observations.
+Hardware cycle counts remain unverified.
+
+[USB report delivery](../usb/endpoint.c) reads the pause byte first. If it
+equals 1, the compiled code skips the configuration byte. Otherwise bit 0
+of the configuration byte selects transmission. Both builds reach the
+send at the same guest step as the factory code. With input active but USB
+unconfigured, the rebuilt path returns in eight steps instead of nine.
+
+Run this check on its own from the repository root or as part of `make -C si practical`.
 
 ```sh
 PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
