@@ -20,33 +20,37 @@ enum {
     HAT_NEUTRAL = 15
 };
 
+/* Connection flags may change in the USB IRQ between button tests. */
+static volatile uint32_t *const link_flags = &controller.flags;
+
 static void home_button(void)
 {
     if (!(controller.buttons & (1u << PAD_HOME))) {
-        if ((controller.flags & HOME_RELEASED) && controller.home_ticks >= 2 &&
+        if ((*link_flags & HOME_RELEASED) && controller.home_ticks >= 2 &&
             controller.home_ticks < 400 && (controller.disconnect_pending & 1) &&
             controller.mode == MODE_BLUETOOTH)
             hid_send_status(0);
-        controller.flags |= HOME_RELEASED;
+        *link_flags |= HOME_RELEASED;
         controller.home_ticks = 0;
         return;
     }
 
     controller.home_ticks++;
-    if ((controller.flags & VENDOR_SESSION) && (controller.flags & USB_HOST) &&
-        !(controller.flags & HOME_CONNECT)) {
-        controller.flags |= HOME_CONNECT;
+    if ((*link_flags & VENDOR_SESSION) && (*link_flags & USB_HOST) &&
+        !(*link_flags & HOME_CONNECT)) {
+        *link_flags |= HOME_CONNECT;
         controller.pending_mode = PENDING_CONNECT;
         task_post(bt_main_name, BT_CONNECT, 0, NULL);
     }
-    if (controller.disconnect_pending && controller.mode == MODE_BLUETOOTH) {
-        if (controller.home_ticks == 2)
+    if (controller.home_ticks == 2) {
+        if (controller.disconnect_pending && controller.mode == MODE_BLUETOOTH)
             hid_send_status(1);
-        else if (controller.home_ticks == 10)
+    } else if (controller.home_ticks == 10) {
+        if (controller.disconnect_pending && controller.mode == MODE_BLUETOOTH)
             hid_send_status(0);
-    }
-    if (controller.home_ticks > 10000)
+    } else if (controller.home_ticks > 10000) {
         controller.home_ticks = 10000;
+    }
 }
 
 /* The shared gamepad loop includes a local profile gesture. The normal
@@ -55,7 +59,8 @@ static void profile_gesture(void)
 {
     if (!(controller.buttons & PROFILE_BUTTON)) {
         controller.gesture_latch = 0;
-        controller.gesture_changed = 0;
+        if (controller.gesture_changed)
+            controller.gesture_changed = 0;
         return;
     }
     unsigned y = controller.stick_bytes[1];
@@ -67,7 +72,8 @@ static void profile_gesture(void)
     if (y >= 64 && y <= 192)
         return;
     controller.gesture_latch = 1;
-    unsigned level = controller.rumble.profile;
+    unsigned previous = controller.rumble.profile;
+    unsigned level = previous;
     if (y < 64) {
         if (!level)
             return;
@@ -87,16 +93,17 @@ static void profile_gesture(void)
         else
             level = RUMBLE_DEFAULT;
     }
-    if (level != controller.rumble.profile)
-        controller.gesture_changed = 1;
     controller.rumble.profile = level;
+    if (level != previous)
+        controller.gesture_changed = 1;
     rumble_override(level);
 }
 
 static void feedback(void)
 {
-    if (!controller.hid_ready && !(controller.flags & USB_HOST)) {
-        controller.motors[MOTOR_LEFT] = controller.motors[MOTOR_RIGHT] = 0;
+    if (!controller.hid_ready && !(*link_flags & USB_HOST)) {
+        controller.motors[MOTOR_LEFT] = 0;
+        controller.motors[MOTOR_RIGHT] = 0;
         return;
     }
     profile_gesture();
@@ -106,7 +113,7 @@ static void feedback(void)
 static void activity(void)
 {
     controller.service_time = 0;
-    controller.flags |= INPUT_CHANGED;
+    *link_flags |= INPUT_CHANGED;
 }
 
 static void input_changes(void)
@@ -115,11 +122,15 @@ static void input_changes(void)
         controller.previous_buttons = controller.buttons;
         activity();
     }
-    if (memcmp(controller.previous_sticks, controller.stick_bytes, STICK_AXES)) {
+    /* Take one unaligned snapshot. A second change accepts all four
+     * axes together, including the values that did not move. */
+    uint32_t sticks;
+    __builtin_memcpy(&sticks, controller.stick_bytes, sizeof sticks);
+    if (sticks != controller.previous_sticks) {
         if (controller.stick_changed) {
-            controller.stick_changed = 0;
-            memcpy(controller.previous_sticks, controller.stick_bytes, STICK_AXES);
+            controller.previous_sticks = sticks;
             activity();
+            controller.stick_changed = 0;
         } else {
             controller.stick_changed = 1;
         }
@@ -136,23 +147,36 @@ static void input_changes(void)
 
 static uint8_t direction(uint32_t buttons)
 {
-    unsigned pad = (buttons >> PAD_LEFT) & 15;
+    /* The shared hat byte holds the directional switches in clockwise
+     * order before the conversion to an eight-way report value. */
+    enum { UP = 1, RIGHT = 2, DOWN = 4, LEFT = 8 };
+    unsigned pad = 0;
+    if (buttons & (1u << PAD_UP))
+        pad |= UP;
+    if (buttons & (1u << PAD_RIGHT))
+        pad |= RIGHT;
+    if (buttons & (1u << PAD_DOWN))
+        pad |= DOWN;
+    if (buttons & (1u << PAD_LEFT))
+        pad |= LEFT;
+    volatile uint8_t *hat = &controller.hat;
+    *hat = pad;
     switch (pad) {
-        case 8:
+        case UP:
             return 0;
-        case 12:
+        case UP | RIGHT:
             return 1;
-        case 4:
+        case RIGHT:
             return 2;
-        case 6:
+        case DOWN | RIGHT:
             return 3;
-        case 2:
+        case DOWN:
             return 4;
-        case 3:
+        case DOWN | LEFT:
             return 5;
-        case 1:
+        case LEFT:
             return 6;
-        case 9:
+        case UP | LEFT:
             return 7;
         default:
             return HAT_NEUTRAL;
@@ -166,9 +190,9 @@ static void switch_service(void)
         switch_requests();
     if (controller.hid_ready_mask) {
         hid_process();
-    } else if (controller.flags & USB_HOST) {
-        if (controller.flags & ADDRESS_PENDING) {
-            controller.flags &= ~ADDRESS_PENDING;
+    } else if (*link_flags & USB_HOST) {
+        if (*link_flags & ADDRESS_PENDING) {
+            *link_flags &= ~ADDRESS_PENDING;
             hid_send_address();
             controller.report_interval = 1;
         }
@@ -187,7 +211,7 @@ static void switch_service(void)
 
 void gamepad_service(void)
 {
-    if (controller.mode == MODE_XINPUT && (controller.flags & USB_HOST)) {
+    if (controller.mode == MODE_XINPUT && (*link_flags & USB_HOST)) {
         /* The wired path takes nine snapshots before polling the buttons. */
         for (unsigned i = 0; i < 9; i++) {
             uint16_t previous[STICK_AXES];
@@ -207,7 +231,7 @@ void gamepad_service(void)
         case MODE_XINPUT:
             hid_process();
             xinput_update();
-            if (controller.flags & USB_HOST)
+            if (*link_flags & USB_HOST)
                 usb_send_report(controller.report_work.bytes, sizeof(XInputReport));
             break;
         case MODE_SWITCH:

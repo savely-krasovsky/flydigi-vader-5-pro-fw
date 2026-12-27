@@ -21,7 +21,7 @@ def compare_reports(elf, app):
                              ("switch_update", 0x1E08976, 0x1E08A58)):
         pair.factory.hook(end, lambda *_: pair.factory.cpu.set_reg("rets", RETURN))
         for mask, hat, y in product((0, *(1 << i for i in range(18)), 0xffffffff),
-                                    (*range(8), 15), (0, 0x7fff, 0x8000, 0xffff)):
+                                    range(16), (0, 0x7fff, 0x8000, 0xffff)):
             initial = rng.randbytes(6712)
             lt, rt = rng.randrange(256), rng.randrange(256)
             for cpu in pair.both:
@@ -57,6 +57,17 @@ def compare(elf, app):
             self.hook(RANDOM, self.adjust)
             self.hook(self.symbols.get("att_notify_input", 0x1E0F594), self.notify)
             self.hook(self.symbols.get("att_notify_touch", 0x1E0F62E), self.notify)
+
+        hats = None
+
+        def run(self, count):
+            if self.hats is None:
+                return super().run(count)
+            steps = super().run(1)
+            hat, = self.read(CONTROLLER+11, "B")
+            if not self.hats or self.hats[-1] != hat:
+                self.hats.append(hat)
+            return steps
 
         def post(self, name, event, count, _):
             self.events.append(("post", self.load(name, 12), event, count))
@@ -145,4 +156,15 @@ def compare(elf, app):
             cpu.write(CONTROLLER+320, "B", 0)
             cpu.write(CONTROLLER+946, "B", 255-y)
         service()
+
+    # The shared byte exposes the four switches before the hat conversion.
+    # Observe the intermediate value even for diagonals and opposite pairs.
+    for switches in range(16):
+        for cpu in pair.both:
+            cpu.hook(cpu.symbols.get("gamepad_sample", 0x1E02E74),
+                     lambda *_, cpu=cpu: cpu.write(CONTROLLER+288, "I", switches << 12))
+            cpu.write(CONTROLLER+11, "B", 255)
+            cpu.hats = []
+        service()
+        require(pair.factory.hats == pair.rebuilt.hats, f"D-pad transitions {switches:#x}")
     return pair.results()

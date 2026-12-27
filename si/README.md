@@ -320,7 +320,10 @@ advance both levels every instruction to check the observed order.
 The [gamepad service](input/service.c) takes a Main sample, updates Home
 button timing, motor feedback and inactivity counters, then dispatches
 the current report mode. The USB XInput path refreshes the sticks and
-report nine times before taking that sample. [Loop tests](tests/diff_gamepad.py)
+report nine times before taking that sample. The shared hat byte first
+holds a four-bit direction mask in clockwise order. It then takes the
+corresponding eight-way value or 15 for neutral. The Bluetooth Xbox report
+maps the entire upper half of the nibble to neutral. [Loop tests](tests/diff_gamepad.py)
 compare RAM, USB endpoint data, HCI packets, queued messages and defined
 Flashplay fields. They also inject the local profile gesture at the sample
 boundary. The Main button map does not produce that gesture on its own.

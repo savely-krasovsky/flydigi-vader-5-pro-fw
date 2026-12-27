@@ -138,7 +138,7 @@ typedef struct {
     uint32_t buttons;
     uint32_t battery_sum;
     uint32_t previous_buttons;
-    uint8_t previous_sticks[STICK_AXES];
+    uint32_t previous_sticks;
     MotorLatch motor[MOTOR_COUNT];
     uint8_t rumble_override;
     uint8_t before_gesture[3], gesture_latch, before_gesture_changed[3];
