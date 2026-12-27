@@ -193,6 +193,7 @@ def run(elf, application, *, component, sdk=False, jobs=1):
                     diff_endpoint.compare_xinput, diff_endpoint.compare_xinput_ack, diff_hid.compare,
                     diff_hid.compare_reports, diff_hid.compare_features, diff_power_cycle.compare,
                     diff_power_cycle.compare_sleep_entry, diff_power_cycle.compare_wake_time,
+                    diff_power_cycle.compare_scheduled,
                     diff_power_cycle.compare_off, diff_power_cycle.compare_shutdown,
                     diff_power_cycle.compare_power_down, diff_board_io.compare,
                     diff_input.compare_gamepad, diff_records.compare, diff_records.compare_short_reads,

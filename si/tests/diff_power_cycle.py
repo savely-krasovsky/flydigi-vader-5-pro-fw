@@ -5,14 +5,15 @@ import random
 from collections import Counter
 
 from board import CONTROLLER
-from context import ELAPSED, JIFFIES, TIMER
+from context import ELAPSED, JIFFIES, TASK_ENTRY, TIMER
 from diff_usb import UsbPair
 from flash import SFC
-from kernel import DEADLINE, SCHEDULER, SCHEDULER_WINDOWS, TICKS
+from idle import IDLE_HANDLE, Startup
+from kernel import DEADLINE, DEPTH, LOCK_DEPTH, RUNNING, SCHEDULER, SCHEDULER_WINDOWS, TICKS
 from machine import require
 from p33 import MASK, READ, SET, WRITE
-from power_cycle import PowerCycle
-from sleep import PMU_CONTROL, POWER, USB_IDLE
+from power_cycle import BOARD_CALLBACKS, PowerCycle
+from sleep import IRQ_SYSTEM, PMU_CONTROL, POWER, USB_IDLE
 from timers import TIMER_RAM
 from wakeup import PIN_TABLE, bind_charger_wake, check_board_wake
 
@@ -170,6 +171,12 @@ class PinSleep(PowerCycle):
 
     ordered_windows = ((POWER, 352), (PAUSED - 8, 12), (PIN_TABLE, 32), (TICKS, 4), (JIFFIES, 4))
 
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.acks = []
+        self.timer_writes = []
+        self.expire_on_ack = False
+
     def p33_access(self, op, address, value):
         super().p33_access(op, address, value)
         regs = self.p33.regs
@@ -222,8 +229,6 @@ def compare_wake_time(elf, app):
         pair = UsbPair(elf, app, windows, PinSleep)
         for device in pair.both:
             device.release = release
-            device.acks = []
-            device.timer_writes = []
             device.expire_on_ack = expire_on_ack
             device.prepare_sleep()
             device.regs[PA_INPUT] = PA15
@@ -253,6 +258,92 @@ def compare_wake_time(elf, app):
             # The firmware multiplies by the 96 MHz clock in 32 bits.
             cycles = (96000000 * usec & 0xFFFFFFFF) // 1000000
             require(device.regs[TIMER + 4] == cycles, "Wrapped tick counter adjustment")
+        calls, seen = pair.results()
+        counts.update(calls)
+        reached.update(seen)
+    return counts, reached
+
+
+class ScheduledSleep(PinSleep, Startup):
+    """Latch a PMU period IRQ during standby and drop the line on acknowledgement."""
+
+    ordered_windows = ((POWER, 372), (PIN_TABLE, 32), (SCHEDULER, 52), (JIFFIES, 4),
+                       (LOCK_DEPTH, 8), (PAUSED - 8, 12))
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.period_acks = []
+
+    def p33_access(self, op, address, value):
+        regs = self.p33.regs
+        busy = regs.get(0x35, 0) & 1
+        super().p33_access(op, address, value)
+        if op == READ and address == 0x35 and busy and not regs[0x35]:
+            require(not self.regs[SFC] & 1 and self.read(LOCK_DEPTH, "I")[0], "Masked expiry")
+            self.expiry = self.cpu.get_reg("irq_entries")
+            regs[0x59] |= 0xA0
+            self.cpu.irq_line(IRQ_SYSTEM, 1)
+        elif op == SET and address == 0x59 and regs[0x59] & 0xA0:
+            require(self.regs[SFC] & 1 and self.read(DEPTH, "I") == (0,) and
+                    self.cpu.get_reg("irq_entries") == self.expiry + 1, "IRQ after resume")
+            self.period_acks.append(value)
+            regs[0x59] &= ~(value << 1)
+            if not regs[0x59] & 0xA0:
+                self.cpu.irq_line(IRQ_SYSTEM, 0)
+
+
+def compare_scheduled(elf, app):
+    windows = (*SCHEDULER_WINDOWS, (POWER, 372), (PIN_TABLE, 32), (PAUSED - 8, 9),
+               (JIFFIES, 4), (ELAPSED, 4))
+    counts, reached = Counter(), set()
+    # The idle task advances time during sleep. Only a real tick unblocks
+    # sys_event, including when sleep reached its deadline exactly.
+    for hz, delay, release, timeline in (
+            (32768, 2, None, (1, 2)),
+            (32768, 3, None, (2, 3)),
+            (32768, 30, None, (29, 30)),
+            (32000, 30, None, (30, 31)),
+            (32768, 30, 328, (2, 29, 30))):
+        pair = UsbPair(elf, app, windows, ScheduledSleep)
+        for offset, name, pc in BOARD_CALLBACKS:
+            pair.bind_pointer(POWER + offset, pc, name)
+        for device in pair.both:
+            device.release = release
+            device.start_timers()
+            device.board_setup()
+            device.enable_sleep()
+            device.regs[PA_INPUT] = PA15
+            device.call(device.symbols.get("sleep_clock_set", 0x1E0CC24), hz)
+            device.start_event()
+            require(device.invoke("task_delay", 0x1908, delay, allow_idle=True) is None,
+                    "Event delay should leave the idle task running")
+            require(device.read(DEADLINE, "I") == (delay,), "Event deadline")
+        pair.check("scheduled sleep entry")
+        for pulse, now in enumerate(timeline, 1):
+            done = pulse == len(timeline)
+            sleep = not done and delay > 2
+            early = pulse == 1 and release is not None
+            for device in pair.both:
+                device.period_acks.clear()
+                current = device.tick(allow_idle=True)
+                require(current == (device.entries[TASK_ENTRY] if done else None),
+                        "Event task resume")
+                require(device.read(TICKS, "I") == (now,) and
+                        device.read(JIFFIES, "I") == (10 + now,) and
+                        device.read(ELAPSED, "I") == (pulse,), "Scheduled tick accounting")
+                if not done:
+                    require(device.read(RUNNING, "I") == device.read(IDLE_HANDLE, "I"),
+                            "Idle task while waiting for next tick")
+                states = [value & 1 for reg, value in device.writes if reg == SFC]
+                require(states == ([0, 1] if sleep else []), "Standby interval")
+                require(device.period_acks == ([0x40, 0x10] if sleep and not early else []),
+                        "Deferred period and wake acknowledgements")
+                require(device.acks == ([2] if early else []), "PA15 acknowledgement")
+                if early:
+                    device.acks.clear()
+                    device.release = None
+                    device.p33.regs[0xA8] = 0
+            pair.check("scheduled sleep tick")
         calls, seen = pair.results()
         counts.update(calls)
         reached.update(seen)

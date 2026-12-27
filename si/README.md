@@ -834,6 +834,15 @@ advances 29 ticks. On early wake it reads the elapsed count instead.
 The tests supply oscillator, comparator and counter values. They cannot
 establish electrical timing or current consumption.
 
+A scheduled test delays `sys_event` for 30 ticks. The first tick wakes
+the idle thread, leaving 29 ticks until the event deadline. At 32 kHz
+the sleep callback advances the clock to tick 30, but only the next
+tick interrupt wakes the task at tick 31. At 32,768 Hz conversion to
+whole cycles leaves the clock at tick 29, and the task runs at tick 30.
+The test also releases PA15 during sleep and follows the second sleep
+interval. A simulated PMU expiry while flash is off stays pending until
+the scheduler resumes.
+
 The [shutdown path](driver/shutdown.c) stops the user task, signals the
 RTC pin and enters [soft off](driver/soft_off.c). The preparation step
 selects the LDO, invokes the board power-off callback and samples the

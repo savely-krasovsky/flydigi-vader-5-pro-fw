@@ -14,6 +14,9 @@ NAME = 0x7200
 class Startup(Contexts):
     def boot(self):
         self.start_stacks()
+        self.start_event()
+
+    def start_event(self):
         self.call(self.symbols.get("mailbox_init", 0x279C))
         self.write(NAME, "12s", b"sys_event")
         self.call(self.symbols.get("task_launch", 0x1E29986), TASK_ENTRY, NAME)
