@@ -1,0 +1,126 @@
+#include "switch/rumble_band.h"
+
+/* Both motors share the most recent low-band level on this transport. */
+static uint8_t usb_level;
+
+static inline bool usb_high(const RumbleBand *band, uint16_t frequency, uint8_t amplitude)
+{
+    if (amplitude > 200 || !frequency || frequency > 287)
+        return false;
+    if (amplitude <= 32) {
+        if (frequency != 240)
+            return false;
+    } else {
+        switch (frequency) {
+            case 12:
+            case 24:
+            case 100:
+            case 104:
+            case 108:
+            case 112:
+            case 116:
+            case 124:
+            case 132:
+            case 136:
+            case 140:
+            case 144:
+            case 148:
+            case 152:
+            case 156:
+            case 160:
+            case 164:
+            case 224:
+            case 236:
+            case 248:
+            case 256:
+            case 268:
+            case 276:
+            case 280:
+                return false;
+            case 120:
+                if (amplitude != 88)
+                    return false;
+                break;
+            default:
+                break;
+        }
+    }
+    return !(band->high_frequency == 128 && band->high_amplitude == 140);
+}
+
+static inline bool usb_low(const RumbleBand *band)
+{
+    uint16_t low = band->low_frequency;
+    uint8_t level = band->low_amplitude;
+    usb_level = level;
+    if (low & 0x80)
+        low -= 128;
+    if (!low || low > 127 || level < 65 || level > 114)
+        return false;
+    if (low_preset(band->low_frequency, level, &usb_level, true))
+        return true;
+    if (level >= 79 && level <= 109) {
+        bool active = false;
+        if ((level == 91 && (low == 27 || low == 23)) ||
+            (level == 87 && (low == 75 || low == 71))) {
+            level = expand_level(level);
+            usb_level = level;
+            active = true;
+        }
+        if (low == 23 && level == 90) {
+            usb_level = expand_level(usb_level);
+            return true;
+        }
+        return active;
+    }
+    if (low == 54 && level == 67)
+        return false;
+    switch (low) {
+        case 1:
+        case 49:
+        case 50:
+        case 51:
+        case 52:
+        case 53:
+        case 54:
+        case 55:
+            if (level > 74)
+                return false;
+            break;
+        case 60:
+        case 62:
+        case 66:
+        case 67:
+        case 93:
+        case 94:
+        case 95:
+        case 96:
+        case 97:
+        case 98:
+        case 99:
+        case 100:
+        case 101:
+        case 102:
+        case 103:
+            return false;
+    }
+    usb_level = expand_level(level);
+    return true;
+}
+
+bool switch_rumble_usb(RumbleBand *band)
+{
+    uint16_t frequency = band->high_frequency;
+    uint8_t amplitude = band->high_amplitude;
+    /* The high frequency extends into bit zero of the next byte. */
+    if (amplitude & 1) {
+        frequency += 256;
+        --amplitude;
+    }
+    if (!(frequency & 3) && amplitude >= 2) {
+        if (usb_high(band, frequency, amplitude))
+            return true;
+    } else if (special_band(band, &usb_level))
+        return true;
+    return usb_low(band);
+}
