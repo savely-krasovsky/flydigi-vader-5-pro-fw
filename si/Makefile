@@ -57,6 +57,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    storage/update_events.o system/task_stop.o \
                    system/task_exit.o system/message.o system/heap.o system/heap_release.o $(NOR) \
                    usb/receive.o usb/device.o system/fault.o usb/interface.o \
+                   driver/crypto.o driver/ccm.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/pll.o \
                    driver/clock_switch.o driver/clock_boot.o \
                    driver/buttons.o driver/button_scan.o link/bus_start.o link/dongle.o \
@@ -120,7 +121,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
 USB_CONTROL_API := usb_control_status usb_control_write usb_ack_status usb_ack_data \
                    usb_stall usb_send_status usb_control_tx
 # Keep public APIs and the SDFILE registry available to the emulator.
-LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u radio_voice_yield \
+LINK = $(BIN)lto-wrapper -L$(OUT) -u ccm_transfer -u aes_encrypt_block \
+       -u radio_voice_disable -u radio_voice_slots -u radio_voice_yield \
        -u classic_baseband_command -u classic_link_policy -u classic_link_control \
        -u packet_alloc -u le_dma_alloc -u le_rx_alloc -u le_tx_alloc -u le_set_filter -u le_adv_timeout \
        -u le_set_adv_channels -u le_register_power \
@@ -229,6 +231,8 @@ $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 # Unroll the fixed register sequences in the board I/O drivers and input report.
 $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/power_restore.o $(OUT)/driver/rtc_gpio.o \
 $(OUT)/driver/button_scan.o: OPT := -O2
+# The fixed-width BR23 peripheral ports transfer four words per block.
+$(OUT)/driver/crypto.o $(OUT)/driver/ccm.o: OPT := -O2
 # Inline Classic peer selection and the fixed six-byte paging address reversal.
 $(OUT)/storage/profiles.o $(OUT)/link/bluetooth.o: OPT := -O2
 # The BR23 SDK allows ordinary helpers in kernel RAM, controller, timer and clock sections.

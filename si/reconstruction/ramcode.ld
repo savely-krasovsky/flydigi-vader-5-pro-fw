@@ -13,6 +13,6 @@
     *(.text.fault_entry .text.rom_restart)
     *(.text.adc_timer_irq)
     *(.text.radio_clock_offset .text.radio_bit_offset)
-    *(.text.interrupt_lock .text.interrupt_unlock)
+    *(.ram_code.os.lock .ram_code.os.unlock)
     *(.ram_code.os.*)
 }
