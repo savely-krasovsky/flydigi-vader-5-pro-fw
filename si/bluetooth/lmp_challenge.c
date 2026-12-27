@@ -20,14 +20,7 @@ void lmp_initial_random(LmpConnection *connection, const uint8_t *random)
 
 void lmp_cipher_open(LmpConnection *connection)
 {
-    if (connection->cipher)
-        return;
-    connection->cipher = lmp_malloc(sizeof *connection->cipher);
-    if (!connection->cipher) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    lmp_prepare_cipher(connection);
 }
 
 void lmp_respond_to_challenge(LmpConnection *connection, uint8_t *random)

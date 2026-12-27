@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_legacy.h"
+#include "bluetooth/lmp_authentication.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/format.h"
@@ -23,7 +24,7 @@ enum {
 
 const char lmp_block_fields[] = "1C016";
 
-static void authentication_complete(LmpConnection *connection, bool notify)
+static inline void authentication_complete(LmpConnection *connection, bool notify)
 {
     connection->state |= AUTHENTICATED;
     lmp_authentication_complete(connection->handle, 0);
@@ -38,8 +39,7 @@ void lmp_master_key(LmpConnection *connection, uint8_t opcode)
 {
     switch (connection->step) {
         case SEND_CHALLENGE:
-            lmp_cipher_open(connection);
-            lmp_random(connection->cipher->random);
+            lmp_random(lmp_prepare_cipher(connection)->random);
             lmp_request(connection, lmp_block_fields, LMP_AU_RAND, connection->cipher->random);
             lmp_expect_response(connection);
             connection->step = WAIT_RESPONSE;
@@ -48,8 +48,8 @@ void lmp_master_key(LmpConnection *connection, uint8_t opcode)
             if (opcode != LMP_SRES)
                 break;
             if (connection->cipher->match == RESPONSE_INCORRECT) {
-                lmp_connection_complete(connection->link, AUTHENTICATION_FAILURE,
-                                        connection->handle, 1);
+                unsigned handle = connection->handle;
+                lmp_connection_complete(connection->link, AUTHENTICATION_FAILURE, handle, 1);
                 lmp_detach(connection, AUTHENTICATION_FAILURE);
                 break;
             }
@@ -109,7 +109,7 @@ static void send_combination(LmpConnection *connection)
     connection->step = WAIT_COMBINATION;
 }
 
-void lmp_finish_combination(LmpConnection *connection, const uint8_t *packet)
+static inline void finish_combination(LmpConnection *connection, const uint8_t *packet)
 {
     EncryptionState *cipher = connection->cipher;
     uint8_t random[16], combination[16];
@@ -145,7 +145,7 @@ void lmp_master_pin(LmpConnection *connection, uint8_t opcode, uint8_t extended,
                 break;
             lmp_random(connection->cipher->random);
             lmp_request(connection, lmp_block_fields, LMP_AU_RAND, connection->cipher->random);
-            lmp_finish_combination(connection, packet->data + 1);
+            finish_combination(connection, packet->data + 1);
             lmp_expect_response(connection);
             connection->step = WAIT_RESPONSE;
             break;

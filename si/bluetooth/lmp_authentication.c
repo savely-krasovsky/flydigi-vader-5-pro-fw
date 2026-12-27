@@ -4,11 +4,6 @@
 
 enum { AUTHENTICATION_FAILURE = 5, TRANSACTION_COLLISION = 35 };
 
-inline void lmp_expect_response(LmpConnection *connection)
-{
-    lmp_authenticate(connection, connection->link->address, connection->cipher->random);
-}
-
 void lmp_receive_response(LmpConnection *connection, const uint8_t *response)
 {
     lmp_expect_response(connection);
