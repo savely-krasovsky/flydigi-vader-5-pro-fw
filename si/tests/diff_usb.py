@@ -25,7 +25,7 @@ class UsbPair(MemoryPair):
 
 
 class UsbCallbacks(UsbPair):
-    """Compare function identities at pointer fields in a partial link."""
+    """Check each USB callback against its linked symbol before comparing RAM."""
 
     callbacks = {
         0x1E0033E: "hid_receive", 0x1E003D2: "hid_configure", 0x1E00B18: "mass_configure",
@@ -34,21 +34,17 @@ class UsbCallbacks(UsbPair):
         0x1E00E20: "mass_receive", 0x1E01D6A: "usb_standard",
     }
 
-    def snapshot(self, cpu, start, size):
-        data = cpu.load(start, size)
-        if cpu is self.factory:
-            return data
+    def check(self, name):
+        # Keep each binding after unbind. The test allocator can still expose
+        # the old workspace even when the port has released its pointer.
         workspace, = self.factory.read(CONTROLLER+412, "I")
         for address in (workspace+524, workspace+528, CONTROLLER+932, CONTROLLER+936,
                         *range(workspace+544, workspace+584, 4), *range(CONTROLLER+840, CONTROLLER+900, 4)):
-            offset = address - start
-            if 0 <= offset <= size - 4:
+            if any(start <= address <= start + size - 4 for start, size in self.windows):
                 pc, = self.factory.read(address, "I")
                 if pc in self.callbacks:
-                    actual, = cpu.read(address, "I")
-                    require(actual == cpu.symbols[self.callbacks[pc]], f"USB callback at {address:#x}")
-                    data = data[:offset] + pc.to_bytes(4, "little") + data[offset+4:]
-        return data
+                    self.bind_pointer(address, pc, self.callbacks[pc])
+        super().check(name)
 
 
 def compare(elf, app):
