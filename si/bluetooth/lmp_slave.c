@@ -21,8 +21,6 @@
 
 enum {
     AUTHENTICATED = 1 << 4,
-    AUTHENTICATE = 1,
-    PAUSING = 1 << 6,
     PIN_REQUEST = 22,
     KEY_REQUEST = 23,
     AUTHENTICATION_FAILURE = 5,
@@ -68,7 +66,7 @@ void lmp_calculate_key(LmpConnection *connection, uint8_t opcode)
 }
 
 static int establish(LmpConnection *connection, uint8_t opcode, uint8_t extended,
-                     const LmpRequest *request)
+                     const uint32_t *command)
 {
     switch (connection->step) {
         case WAIT_HOST_CONNECTION:
@@ -80,9 +78,9 @@ static int establish(LmpConnection *connection, uint8_t opcode, uint8_t extended
             }
             break;
         case WAIT_HOST_ACCEPTED:
-            if (request->opcode != 0x409)
+            if (*command != 0x409)
                 break;
-            if (!request->option) {
+            if (!lmp_host_request(command)->option) {
                 lmp_role_switch(connection);
                 break;
             }
@@ -105,14 +103,14 @@ static int establish(LmpConnection *connection, uint8_t opcode, uint8_t extended
                 connection->stage = LMP_REMOTE_PIN;
                 return 1;
             }
-            if (request->opcode == 0x411) {
-                connection->encryption_flags |= AUTHENTICATE;
+            if (*command == 0x411) {
+                connection->encryption_status |= AUTHENTICATE_ON_CONNECT << 8;
                 lmp_emit_event(KEY_REQUEST, address_fields, connection->link->address);
                 connection->step = WAIT_LINK_KEY;
             }
             break;
         case WAIT_LINK_KEY:
-            if (request->opcode == 0x40c) {
+            if (*command == 0x40c) {
                 if (lmp_supports_ssp(connection)) {
                     connection->step = SEND_IO_CAPABILITY;
                     connection->stage = LMP_LOCAL_SSP;
@@ -120,10 +118,11 @@ static int establish(LmpConnection *connection, uint8_t opcode, uint8_t extended
                     connection->step = REQUEST_PIN;
                     connection->stage = LMP_LOCAL_PIN;
                 }
-            } else if (request->opcode == 0x40b) {
+            } else if (*command == 0x40b) {
                 connection->step = SEND_CHALLENGE;
                 connection->stage = LMP_LOCAL_KEY;
-                memcpy(connection->link_key, request->key, sizeof connection->link_key);
+                memcpy(connection->link_key, lmp_host_request(command)->key,
+                       sizeof connection->link_key);
             } else {
                 break;
             }
@@ -133,7 +132,7 @@ static int establish(LmpConnection *connection, uint8_t opcode, uint8_t extended
 }
 
 static void remote_pin(LmpConnection *connection, uint8_t opcode, ReceivePacket *packet,
-                       const LmpRequest *request)
+                       const uint32_t *command)
 {
     switch (connection->step) {
         case REQUEST_PIN:
@@ -141,7 +140,8 @@ static void remote_pin(LmpConnection *connection, uint8_t opcode, ReceivePacket 
             connection->step = WAIT_PIN_REPLY;
             break;
         case WAIT_PIN_REPLY:
-            if (request->opcode == 0x40d) {
+            if (*command == 0x40d) {
+                const LmpRequest *request = lmp_host_request(command);
                 lmp_slave_initial(connection, request->pin.data, request->pin.length);
                 connection->step = WAIT_COMBINATION;
             }
@@ -172,7 +172,7 @@ static void encrypted_switch(LmpConnection *connection, uint8_t opcode, uint8_t 
 {
     switch (connection->step) {
         case SEND_PAUSE_ENCRYPTION:
-            connection->encryption |= PAUSING;
+            connection->encryption_status |= RESTART_AFTER_SWITCH;
             lmp_pause_encryption(connection);
             connection->step = WAIT_STOP_ENCRYPTION;
             break;
@@ -247,7 +247,7 @@ static EscoParameters *local_parameters(LmpConnection *connection, uint8_t type)
 }
 
 static void sco(LmpConnection *connection, uint8_t opcode, uint8_t extended, ReceivePacket *packet,
-                const LmpRequest *request)
+                const uint32_t *command)
 {
     switch (connection->step) {
         case SEND_SCO: {
@@ -270,11 +270,11 @@ static void sco(LmpConnection *connection, uint8_t opcode, uint8_t extended, Rec
             connection->step = WAIT_CONNECTION;
             break;
         case WAIT_CONNECTION:
-            if (request->opcode == 0x40a) {
+            if (*command == 0x40a) {
                 lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED,
-                             LMP_SCO_LINK_REQUEST >> 1, request->option);
+                             LMP_SCO_LINK_REQUEST >> 1, lmp_host_request(command)->option);
                 lmp_esco_close(connection, 0);
-            } else if (request->opcode == 0x409) {
+            } else if (*command == 0x409) {
                 lmp_response(connection, literals.accept_sco_fields, LINK_VOICE_OPEN, LMP_ACCEPTED,
                              LMP_SCO_LINK_REQUEST >> 1);
                 connection->esco->state = SYNC_ACCEPTED;
@@ -348,7 +348,7 @@ static void accept_esco(LmpConnection *connection)
 }
 
 static void esco(LmpConnection *connection, uint8_t extended, uint8_t reason, ReceivePacket *packet,
-                 const LmpRequest *request)
+                 const uint32_t *command)
 {
     switch (connection->step) {
         case REQUEST_HOST_ACCEPTANCE:
@@ -360,11 +360,12 @@ static void esco(LmpConnection *connection, uint8_t extended, uint8_t reason, Re
             connection->step = WAIT_HOST_ESCO;
             break;
         case WAIT_HOST_ESCO:
-            if (request->opcode == 0x40a) {
+            if (*command == 0x40a) {
                 lmp_response(connection, literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
-                             EXT_NOT_ACCEPTED, 127, EXT_ESCO_REQUEST, request->option);
+                             EXT_NOT_ACCEPTED, 127, EXT_ESCO_REQUEST,
+                             lmp_host_request(command)->option);
                 lmp_esco_close(connection, 0);
-            } else if (request->opcode == 0x429) {
+            } else if (*command == 0x429) {
                 if (connection->esco && adjust_esco(connection, &connection->esco->parameters))
                     break;
                 if (!connection->esco_state)
@@ -396,7 +397,7 @@ static void esco(LmpConnection *connection, uint8_t extended, uint8_t reason, Re
             lmp_voice_stop(connection, packet->data[3]);
             break;
         case SEND_ESCO:
-            request_esco(connection, request);
+            request_esco(connection, lmp_host_request(command));
             break;
     }
 }
@@ -442,8 +443,6 @@ static int connected(LmpConnection *connection, uint8_t opcode, ReceivePacket *p
 
 int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command)
 {
-    const LmpRequest *request =
-        command && !*command ? &(const LmpRequest){.opcode = 0} : (const LmpRequest *)command;
     uint8_t opcode = 0, extended = 0, reason = 0;
     if (packet)
         lmp_decode(connection, packet, &opcode, &extended, &reason);
@@ -451,22 +450,22 @@ int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const uint32_t *
     do {
         switch (connection->stage) {
             case LMP_CONNECT:
-                repeat = establish(connection, opcode, extended, request);
+                repeat = establish(connection, opcode, extended, command);
                 break;
             case LMP_LOCAL_KEY:
                 lmp_master_key(connection, opcode);
                 return 0;
             case LMP_REMOTE_KEY:
-                repeat = lmp_slave_key(connection, opcode, request);
+                repeat = lmp_slave_key(connection, opcode, command);
                 break;
             case LMP_REMOTE_PIN:
-                remote_pin(connection, opcode, packet, request);
+                remote_pin(connection, opcode, packet, command);
                 return 0;
             case LMP_REMOTE_SSP:
-                lmp_slave_pair(connection, opcode, extended, packet, request);
+                lmp_slave_pair(connection, opcode, extended, packet, command);
                 return 0;
             case LMP_LOCAL_ENCRYPTION:
-                repeat = lmp_master_encrypt(connection, opcode, extended, request);
+                repeat = lmp_master_encrypt(connection, opcode, extended, command);
                 break;
             case LMP_REMOTE_ENCRYPTION:
                 repeat = lmp_slave_encrypt(connection, opcode, extended);
@@ -481,10 +480,10 @@ int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const uint32_t *
                 lmp_calculate_key(connection, opcode);
                 return 0;
             case LMP_REMOTE_SCO:
-                sco(connection, opcode, extended, packet, request);
+                sco(connection, opcode, extended, packet, command);
                 return 0;
             case LMP_REMOTE_ESCO:
-                esco(connection, extended, reason, packet, request);
+                esco(connection, extended, reason, packet, command);
                 return 0;
             case LMP_DISCONNECT:
                 break;

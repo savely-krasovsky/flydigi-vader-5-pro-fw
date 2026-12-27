@@ -4,6 +4,10 @@
 #include "bluetooth/lmp.h"
 #include "bluetooth/lmp_opcode.h"
 
+/* Role changes update the status halfword. During connection setup
+ * the controller also tests the authentication flag in its high byte. */
+enum { RESTART_AFTER_SWITCH = 1 << 6, AUTHENTICATE_ON_CONNECT = 1 };
+
 enum LmpStage {
     LMP_CONNECT,
     LMP_LOCAL_KEY,
@@ -108,11 +112,11 @@ void lmp_stop_encryption(LmpConnection *connection);
 void lmp_encryption_enabled(unsigned handle);
 void lmp_master_key(LmpConnection *connection, uint8_t opcode);
 void lmp_master_pin(LmpConnection *connection, uint8_t opcode, uint8_t extended,
-                    ReceivePacket *packet, const LmpRequest *request);
+                    ReceivePacket *packet, const uint32_t *command);
 int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
-                    ReceivePacket *packet, const LmpRequest *request);
+                    ReceivePacket *packet, const uint32_t *command);
 int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigned extended,
-                       const LmpRequest *request);
+                       const uint32_t *command);
 int lmp_master(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command);
 int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command);
 void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcode,

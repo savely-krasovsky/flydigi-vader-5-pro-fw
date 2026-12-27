@@ -49,6 +49,14 @@ _Static_assert(sizeof(LmpRequest) == 24 && offsetof(LmpRequest, opcode) == 0 &&
 typedef int (*LmpHandler)(LmpConnection *connection, ReceivePacket *packet,
                           const uint32_t *command);
 
+/* Only commands carrying parameters have a containing request.
+ * Access the opcode through the borrowed word until dispatch selects
+ * a host operation with a payload. */
+static inline const LmpRequest *lmp_host_request(const uint32_t *command)
+{
+    return (const LmpRequest *)command;
+}
+
 struct PairingState {
     uint8_t local_capability, local_oob, local_authentication, local_key_size;
     uint8_t local_key[48], local_random[16], local_commitment[16], shared_key[24];

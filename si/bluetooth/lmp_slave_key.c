@@ -16,7 +16,7 @@ void lmp_cipher_close(LmpConnection *connection)
     }
 }
 
-int lmp_slave_key(LmpConnection *connection, uint8_t opcode, const LmpRequest *request)
+int lmp_slave_key(LmpConnection *connection, uint8_t opcode, const uint32_t *command)
 {
     switch (connection->step) {
         case REQUEST_LINK_KEY:
@@ -24,8 +24,9 @@ int lmp_slave_key(LmpConnection *connection, uint8_t opcode, const LmpRequest *r
             connection->step = WAIT_LINK_KEY;
             break;
         case WAIT_LINK_KEY:
-            if (request->opcode == HCI_LINK_KEY_REPLY) {
-                memcpy(connection->link_key, request->key, sizeof connection->link_key);
+            if (*command == HCI_LINK_KEY_REPLY) {
+                memcpy(connection->link_key, lmp_host_request(command)->key,
+                       sizeof connection->link_key);
                 if (connection->encryption_status & LOCAL_CHALLENGE) {
                     uint8_t random[16];
                     lmp_random(random);
@@ -40,7 +41,7 @@ int lmp_slave_key(LmpConnection *connection, uint8_t opcode, const LmpRequest *r
                 lmp_wait_mode(connection);
                 lmp_cipher_close(connection);
                 return 1;
-            } else if (request->opcode == HCI_LINK_KEY_NEGATIVE_REPLY) {
+            } else if (*command == HCI_LINK_KEY_NEGATIVE_REPLY) {
                 lmp_response(connection, catalog.literals.ll_vendor_fields, LMP_REJECTED,
                              LMP_AU_RAND >> 1, KEY_MISSING);
                 connection->step = WAIT_AUTHENTICATION;

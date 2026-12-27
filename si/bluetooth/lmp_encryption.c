@@ -18,7 +18,7 @@ void lmp_start_encryption(LmpConnection *connection)
 }
 
 int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigned extended,
-                       const LmpRequest *request)
+                       const uint32_t *command)
 {
     enum { REMOTE_REQUEST = 32, KEY_SIZE = 16, SWITCH_HANDLER = 2 };
     switch (connection->step) {
@@ -28,7 +28,7 @@ int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigne
                 for (;;) {
                 }
             }
-            if (request->opcode != 0x413)
+            if (*command != 0x413)
                 break;
             /* fall through */
         case SEND_ENCRYPTION_MODE:

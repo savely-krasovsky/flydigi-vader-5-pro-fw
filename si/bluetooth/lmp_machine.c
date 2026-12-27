@@ -23,9 +23,7 @@ enum {
     CONNECTING = 1,
     TIMING_SENT = 1 << 8,
     CONNECTION_ACCEPTED = 1 << 14,
-    AUTHENTICATE = 1,
     ENCRYPTED = 4,
-    PAUSING = 1 << 6,
 };
 
 static const char stop_fields[] = "ev1";
@@ -57,10 +55,10 @@ void lmp_stop_encryption(LmpConnection *connection)
 /* The dispatcher repeats immediately on a transition which needs no new
  * host command or packet. All other steps wait for the next event. */
 static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extended, uint8_t reason,
-                      const LmpRequest *request)
+                      const uint32_t *command)
 {
-    if (request->opcode == 0x411)
-        connection->encryption_flags |= AUTHENTICATE;
+    if (*command == 0x411)
+        connection->encryption_status |= AUTHENTICATE_ON_CONNECT << 8;
     switch (connection->step) {
         case SEND_FEATURES:
             lmp_request_features(connection);
@@ -156,17 +154,18 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             if (opcode != LMP_REJECTED || extended != LMP_SWITCH_REQUEST)
                 break;
         request_key:
-            if (connection->encryption_flags & AUTHENTICATE) {
+            if (connection->encryption_flags & AUTHENTICATE_ON_CONNECT) {
                 lmp_key_request(connection->link);
                 connection->step = WAIT_LINK_KEY;
             }
             break;
         case WAIT_LINK_KEY:
-            if (request->opcode == 0x40b) {
+            if (*command == 0x40b) {
                 connection->step = SEND_CHALLENGE;
                 connection->stage = LMP_LOCAL_KEY;
-                memcpy(connection->link_key, request->key, sizeof connection->link_key);
-            } else if (request->opcode == 0x40c) {
+                memcpy(connection->link_key, lmp_host_request(command)->key,
+                       sizeof connection->link_key);
+            } else if (*command == 0x40c) {
                 if (lmp_supports_ssp(connection)) {
                     connection->step = SEND_IO_CAPABILITY;
                     connection->stage = LMP_LOCAL_SSP;
@@ -209,7 +208,7 @@ static void encrypted_switch(LmpConnection *connection, uint8_t opcode, uint8_t 
             break;
         }
         case SEND_PAUSE_ENCRYPTION:
-            connection->encryption |= PAUSING;
+            connection->encryption_status |= RESTART_AFTER_SWITCH;
             lmp_pause_encryption(connection);
             connection->step = WAIT_PAUSE_ENCRYPTION;
             break;
@@ -282,8 +281,6 @@ static bool connected(LmpConnection *connection, uint8_t opcode, uint8_t extende
 
 int lmp_master(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command)
 {
-    const LmpRequest *request =
-        command && !*command ? &(const LmpRequest){.opcode = 0} : (const LmpRequest *)command;
     uint8_t opcode = 0, extended = 0, reason = 0;
     if (packet)
         lmp_decode(connection, packet, &opcode, &extended, &reason);
@@ -291,19 +288,19 @@ int lmp_master(LmpConnection *connection, ReceivePacket *packet, const uint32_t 
     do {
         switch (connection->stage) {
             case LMP_CONNECT:
-                repeat = establish(connection, opcode, extended, reason, request);
+                repeat = establish(connection, opcode, extended, reason, command);
                 break;
             case LMP_LOCAL_KEY:
                 lmp_master_key(connection, opcode);
                 return 0;
             case LMP_LOCAL_PIN:
-                lmp_master_pin(connection, opcode, extended, packet, request);
+                lmp_master_pin(connection, opcode, extended, packet, command);
                 return 0;
             case LMP_LOCAL_SSP:
-                repeat = lmp_master_pair(connection, opcode, extended, packet, request);
+                repeat = lmp_master_pair(connection, opcode, extended, packet, command);
                 break;
             case LMP_LOCAL_ENCRYPTION:
-                repeat = lmp_master_encrypt(connection, opcode, extended, request);
+                repeat = lmp_master_encrypt(connection, opcode, extended, command);
                 break;
             case LMP_ENCRYPTED_SWITCH:
                 encrypted_switch(connection, opcode, extended);

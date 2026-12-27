@@ -2,9 +2,9 @@
 
 from struct import pack
 
-from diff_discovery import DATA, PEER, RANDOM, event, intervals, setup
+from diff_discovery import DATA, PEER, RANDOM, DiscoveryPort, event, intervals, setup
 from diff_lmp_event import notify
-from diff_lmp_legacy import RANDOM_WORD, process
+from diff_lmp_legacy import RANDOM_WORD, REQUEST, process
 from diff_lmp_release import connected
 from diff_radio_link import open_link
 from diff_sniff import FIRST, pop
@@ -12,6 +12,35 @@ from events import prepare_events, take_event
 from machine import require
 
 BLOCK = bytes(range(16))
+
+
+class RoleDispatchPort(DiscoveryPort):
+    ordered_windows = ((FIRST+40, 4), (FIRST+76, 4), (REQUEST, 24))
+
+
+def compare_roles(elf, app):
+    pair, _ = connected(elf, app, RoleDispatchPort)
+    for role, handler, step in ((0, 0x1E1EAE0, 2), (1, 0x1E1E152, 64)):
+        for cpu in pair.both:
+            cpu.write(FIRST+140, "I", handler)
+            cpu.write(FIRST+40, "BBB", 10, 0, role)
+        for command in (0, 0x409, 0x40a, 0x428):
+            require(process(pair, command=command) == (10, 0), "No host word needed while idle")
+
+        # Both role handlers borrow this word. A packet decoder can
+        # publish an authentication request before the current step runs.
+        for cpu in pair.both:
+            def decode(connection, packet, opcode, extended, machine=cpu):
+                require((connection, packet) == (FIRST, DATA), "Role packet decoder")
+                machine.write(REQUEST, "I", 0x411)
+
+            cpu.write(FIRST+40, "BBB", 0, step, role)
+            cpu.write(FIRST+78, "H", 0)
+            cpu.hook(cpu.symbols.get("lmp_decode", 0x1E1D04E), decode)
+        require(process(pair, b"\0") == (0, 26 if role else 2), "Read command after decoding")
+        require(pair.factory.read(FIRST+79, "B") == (1,), "Authentication requested")
+
+    return pair.results()
 
 
 def incoming(elf, app):
