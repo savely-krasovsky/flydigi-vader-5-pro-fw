@@ -65,21 +65,28 @@ static void le_link_sent(void *context, const LePacket *packet)
     worker_wake(&le_layer.worker);
 }
 
+static bool after_event_due(const LeLink *link, unsigned event)
+{
+    const ListHead *head = &link->after_event;
+    for (const ListHead *item = head->next; item != head; item = item->next) {
+        const EventAction *pending = (const EventAction *)item;
+        if (le_event_due(le_event_distance(pending->event, event)))
+            return true;
+    }
+    return false;
+}
+
 static void le_link_event(void *context, unsigned event)
 {
     LeLink *link = context;
-    if (!link)
+    if (link) {
+        link->event_count = event;
+        le_run_due(link, &link->on_event, event);
+    } else {
         cpu_assert_debug();
-    link->event_count = event;
-    le_run_due(link, &link->on_event, event);
-    ListHead *head = &link->after_event;
-    for (ListHead *item = head->next; item != head; item = item->next) {
-        EventAction *pending = (EventAction *)item;
-        if (le_event_due(le_event_distance(pending->event, event))) {
-            worker_wake(&le_layer.worker);
-            break;
-        }
     }
+    if (after_event_due(link, event))
+        worker_wake(&le_layer.worker);
 }
 
 const LeCallbacks le_link_callbacks = {

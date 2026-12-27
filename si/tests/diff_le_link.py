@@ -92,6 +92,25 @@ def check_event_snapshot(pair):
     pair.call("le_close", 0x1E1B26C, link, budget=40000)
 
 
+def check_deferred_boundary(pair):
+    link = new_link(pair)
+    for cpu in pair.both:
+        cpu.write(LAYER+29, "BB", 0, 5)
+
+    # A distance of 0x7ffe is still in the future. At 0x7fff the worker
+    # must wake even if the first queued action is still pending. The
+    # radio leaves both entries for the worker.
+    head = link+236
+    for distance, state in ((0x7ffe, (0, 5)), (0x7fff, (1, 0))):
+        pair.call("le_after_event", 0x1E1AC70, link, FAILED, distance)
+        queue = pair.factory.read(head, "II")
+        pair.call("le_link_event", 0x1E1AB96, link, 0)
+        for cpu in pair.both:
+            require(cpu.read(LAYER+29, "BB") == state, "Deferred LE action boundary")
+            require(cpu.read(head, "II") == queue, "Radio consumed a worker action")
+    pair.call("le_close", 0x1E1B26C, link, budget=40000)
+
+
 def compare(elf, app):
     pair = link_pair(elf, app)
     # The radio and link layer share the heap. Reuse a dirty record across
@@ -166,6 +185,7 @@ def compare(elf, app):
     require(pair.factory.read(SLOTS, "I") == (0,), "Slot released")
     check_pending_close(pair)
     check_event_snapshot(pair)
+    check_deferred_boundary(pair)
     # A request with the heap marker set fails before mapping any pages.
     # Follow the allocator into the real assertion handler and stop there.
     for cpu in pair.both:
