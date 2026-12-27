@@ -69,7 +69,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    storage/update.o storage/vm_access.o \
                    system/idle.o system/stack_frame.o system/buffer.o \
                    usb/endpoint.o usb/control.o usb/events.o usb/power.o \
-                   usb/mass_setup.o usb/standard.o usb/request.o usb/descriptor.o \
+                   usb/mass_setup.o usb/mass_worker.o usb/standard.o usb/request.o usb/descriptor.o \
                    usb/report_select.o usb/setup.o \
                    bluetooth/voice_port.o bluetooth/voice_schedule.o bluetooth/baseband.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o \
@@ -86,7 +86,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/sniff_schedule.o bluetooth/sniff_request.o \
                    bluetooth/lmp_switch.o bluetooth/lmp_role_result.o \
                    bluetooth/lmp_free.o bluetooth/lmp_alloc.o \
-                   input/battery.o link/user.o)
+                   input/battery.o link/user.o usb/transfer.o usb/scsi.o)
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u radio_voice_yield \
        -u radio_bit_offset -u classic_request_sleep \
@@ -100,7 +100,8 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u power_cancel_sleep -u le_arbitrate -u le_hold -u le_latency_disable \
        -u le_cancel_power -u le_radio_free \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
-       -u list_remove -u list_append -u queue_send -u mass_shutdown \
+       -u list_remove -u list_append -u queue_send -u mass_shutdown -u mass_wait \
+       -u mass_send -u mass_task -u usb_read_packet -u usb_take_rx \
        -u usb_rx_status -u usb_send_status $(addprefix -u ,$(NOR_API)) \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra --plugin-opt=-pi32v2-enable-rep-memop \

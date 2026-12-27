@@ -71,3 +71,30 @@ void hid_receive(UsbDevice *device, unsigned endpoint)
 }
 
 #pragma code_seg()
+
+unsigned usb_read_blocks(unsigned endpoint, uint8_t *data, unsigned length)
+{
+    uint32_t deadline = runtime.jiffies + length / USB_PACKET_SIZE + 1;
+    unsigned done = 0;
+    while (length) {
+        if ((int32_t)deadline < (int32_t)runtime.jiffies)
+            return 0;
+        critical_enter();
+        usb_select(endpoint);
+        unsigned status = usb_read(USB_RXCSR_L);
+        if (status & USB_RX_READY) {
+            uint8_t *packet = usb_take_rx(endpoint);
+            usb_write(USB_RXCSR_L, (status & (uint8_t)~RX_STATUS_CLEAR) | USB_RX_FLUSH);
+            interrupt_unlock();
+            if (data) {
+                memcpy(data, packet, USB_PACKET_SIZE);
+                data += USB_PACKET_SIZE;
+            }
+            length -= USB_PACKET_SIZE;
+            done += USB_PACKET_SIZE;
+        } else {
+            interrupt_unlock();
+        }
+    }
+    return done;
+}

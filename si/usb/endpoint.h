@@ -51,6 +51,8 @@ void usb_set_rx_bank(unsigned endpoint, uint8_t *buffer);
 /* Use EP1..4 for data endpoints. The control endpoint normally has its own setup path. */
 void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint8_t *buffer);
 unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, UsbReadMode mode);
+/* Read whole 64-byte packets from a double-buffered OUT endpoint. */
+unsigned usb_read_blocks(unsigned endpoint, uint8_t *data, unsigned length);
 unsigned usb_send(const uint8_t *buffer, unsigned length);
 void usb_send_report(const uint8_t *buffer, uint8_t length);
 

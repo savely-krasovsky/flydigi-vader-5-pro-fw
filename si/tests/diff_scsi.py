@@ -17,6 +17,8 @@ from usb import COMMAND, DEVICE, INDEX, READ
 
 DISK_SECTORS = 32
 SECTOR_SIZE = 512
+FIRST_SECTOR = 3
+BANK_SIZE = 4 * SECTOR_SIZE
 STOPPED = 0x1c800
 TASK_STACK = 0x21000
 OTHER_STORAGE = STORAGE + 64
@@ -147,12 +149,14 @@ class Disk(Media):
                     self.ready = False
         return super().mmio(address, width, write, value)
 
-    def submit(self, cbw, payload, *, message=0x81, kind=0x100000, result=13):
+    def submit(self, cbw, payload, *, split=0, message=0x81, kind=0x100000, result=13):
         self.events.clear()
         self.packets.clear()
         self.out.clear()
         self.ready = False
-        if cbw:
+        if split:
+            self.out.extend((cbw[:split], cbw[split:]))
+        elif cbw:
             self.out.append(cbw)
         self.out.extend(payload[i:i+64] for i in range(0, len(payload), 64))
         c = self.cpu
@@ -174,17 +178,18 @@ def compare(elf, app):
     pair = create(elf, app)
     seq = 0
 
-    def command(op, length=0, *, flags=0x80, option=0, count=0, payload=b"", valid=True):
+    def command(op, length=0, *, flags=0x80, option=0, count=0, payload=b"", valid=True,
+                split=0):
         nonlocal seq
         seq += 1
         cdb = bytearray(16)
         cdb[0], cdb[4] = op, option
         if op in (0x28, 0x2a):
-            pack_into(">I", cdb, 2, 3)
+            pack_into(">I", cdb, 2, FIRST_SECTOR)
             pack_into(">H", cdb, 7, count)
         cbw = pack("<4sIIBBB16s", b"USBC" if valid else b"bad!", seq, length, flags, 0, 10, cdb)
         for cpu in pair.both:
-            cpu.submit(cbw, payload)
+            cpu.submit(cbw, payload, split=split)
         try:
             pair.check("SCSI command")
         except AssertionError as error:
@@ -276,7 +281,47 @@ def compare(elf, app):
         cpu.online = True
         cpu.write(STORAGE+48, "B", 0)
     require(command(0x25, 8) == pack(">II", DISK_SECTORS-1, SECTOR_SIZE), "Capacity")
+    # The command reader accumulates bytes across ordinary RX packets.
+    # Exercise splits inside the signature, tag, transfer length and CDB.
+    inquiry = command(0x12, 36)
+    for split in (1, 3, 4, 5, 8, 10, 12, 15, 16, 30):
+        require(command(0x12, 36, split=split) == inquiry, "Split command block")
+    cbw = pack("<4sIIBBB16s", b"USBC", 1, 36, 0x80, 0, 6, b"\x12")
+    for size in (0, 1, 4, 15, 30):
+        for cpu in pair.both:
+            cpu.submit(cbw[:size], b"")
+            require(not cpu.packets and not cpu.out, "Incomplete command timed out")
+        pair.check("Incomplete command")
+
     rng = Random(0x1E01232)
+    start = FIRST_SECTOR * SECTOR_SIZE
+    # Bulk writes use a separate, fixed-size packet loop. It compares
+    # signed ticks against a deadline nine ticks ahead for a single sector.
+    for now, expired in ((0x7ffffff6, False), (0x7ffffff7, True),
+                         (0x80000000, False), (0xfffffffa, False)):
+        data = rng.randbytes(SECTOR_SIZE)
+        for cpu in pair.both:
+            cpu.write(JIFFIES, "I", now)
+        before = bytes(pair.factory.disk)
+        command(0x2a, len(data), flags=0, count=1, payload=data)
+        if expired:
+            require(bytes(pair.factory.disk) == before and len(pair.factory.out) == 8,
+                    "Signed bulk deadline expired before reading the first packet")
+        else:
+            require(not pair.factory.out and pair.factory.disk[start:start + SECTOR_SIZE] == data,
+                    "Bulk write before deadline")
+
+    # Missing packets abort only the unfinished bank. A completed first
+    # bank has already reached the disk when the second bank times out.
+    for count, packets in ((1, 1), (1, 7), (5, 31), (5, 32), (5, 39)):
+        for cpu in pair.both:
+            cpu.write(JIFFIES, "I", 100)
+        data = rng.randbytes(packets * 64)
+        expected = bytearray(pair.factory.disk)
+        if len(data) >= BANK_SIZE:
+            expected[start:start + BANK_SIZE] = data[:BANK_SIZE]
+        command(0x2a, count * SECTOR_SIZE, flags=0, count=count, payload=data)
+        require(pair.factory.disk == expected and not pair.factory.out, "Incomplete bulk write")
     for count in (0, 1, 2, 3, 4, 5, 8, 9):
         data = rng.randbytes(512*count)
         command(0x2a, len(data), flags=0, count=count, payload=data)
