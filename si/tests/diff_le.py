@@ -731,7 +731,7 @@ def slot_pair(elf, app, model=LePort):
 
 def compare_slots(elf, app):
     pair = slot_pair(elf, app)
-    for power in (0, 4, 9, 15):
+    for power, state, substate in ((0, 1, 1), (4, 3, 1), (9, 1, 0), (15, 6, 1), (4, 3, 2)):
         for cpu in pair.both:
             cpu.write(0x493C, "H", power << 12)
             cpu.write(0x493C+16, "h", 200 - 25*power)
@@ -752,10 +752,11 @@ def compare_slots(elf, app):
             cpu.write(first+20, "I", request)
             cpu.write(request, "II", PAYLOAD, PAYLOAD)
             cpu.write(PAYLOAD, "II", request, request)
-            cpu.write(RADIOS+596+338, "BB", 1 if power < 9 else 3, 1)
+            cpu.write(RADIOS+596+338, "BB", state, substate)
         pair.call("le_slot_close", 0x1E19FE8, first, budget=20000)
         require(pair.factory.read(PAYLOAD, "II") == (PAYLOAD, PAYLOAD), "Power request released")
-        require(pair.factory.read(RADIOS+596+339, "B") == (2,), "Resume suspended slot")
+        resumed = 2 if state in (1, 3) and substate == 1 else substate
+        require(pair.factory.read(RADIOS+596+339, "B") == (resumed,), "Resume suspended slot")
         pair.call("le_slot_close", 0x1E19FE8, second, budget=20000)
         require(pair.factory.read(0x11320, "B") == (0,), "LE active slot count")
     return pair.results()
@@ -816,11 +817,27 @@ def compare_control(elf, app):
                             cpu.regs[44] = 123
                         control(6, PAYLOAD)
                         control(7, PAYLOAD)
-        for cpu in pair.both:
-            cpu.anchors[index, 0] = 2046
-            cpu.anchors[index, 14] = 0
-            cpu.regs[44] = 101
-        pair.call("le_schedule_wrap", 0x1E19890, 2045, 424, slot, PAYLOAD)
+        # At the exact endpoint the controller wraps its unsigned
+        # remaining count and advances by one more interval.
+        for clock, bits, offset, expected, skip in (
+                (2044, 423, 1, 63, True), (2045, 423, 1, 0, False),
+                (2046, 423, 1, 1, False), (2047, 423, 1, 66, True),
+                (2045, 424, 0, 63, True), (2045, 423, 0xFFFF, 0x1FFFC, False)):
+            for cpu in pair.both:
+                cpu.write(PAYLOAD+8, "HH", offset, 32)
+                cpu.write(PAYLOAD+21, "B", 0xE5)
+                cpu.anchors[index, 0] = 2046
+                cpu.anchors[index, 14] = 0
+                cpu.anchors[index, 3] = 8
+                cpu.anchors[index, 4] = 0xF234
+                cpu.anchors[index, 6] = 0
+                cpu.regs[44] = 101
+            pair.call("le_schedule_wrap", 0x1E19890, clock, bits, slot, PAYLOAD)
+            anchor = pair.factory.anchors
+            require(anchor[index, 0] == expected and anchor[index, 14] == 0x8000 | (expected >> 16),
+                    "Connection anchor after advertising clock rollover")
+            require(anchor[index, 4] == 0x7234 and anchor[index, 3] == (1 if skip else 8)
+                    and anchor[index, 6] == (0x850A if skip else 0), "Skip first window")
     return pair.results()
 
 

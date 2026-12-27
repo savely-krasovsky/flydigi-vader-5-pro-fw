@@ -6,22 +6,9 @@
 #include <string.h>
 
 enum { ANCHOR_VALID = 1 << 15, SLOT_US = 625, INTERVAL_US = 1250, WINDOW_LEAD = 50 };
-enum { OFFSET = 4, HOP = 6, PERIOD_LOW = 1, PERIOD_HIGH = 15 };
+enum { OFFSET = 4 };
 
 LeRadio *le_current_radio;
-
-void le_set_period(LeSlot *slot, int duration, unsigned enable)
-{
-    /* The anchor port takes a signed slot count, split after division. */
-    int period = duration / SLOT_US;
-    le_anchor_write(slot, PERIOD_LOW, (uint16_t)period);
-    le_anchor_write(slot, PERIOD_HIGH, (enable << 15) | (period >> 16));
-}
-
-void le_set_hop(LeSlot *slot, unsigned hop)
-{
-    le_anchor_write(slot, HOP, hop | ANCHOR_VALID);
-}
 
 void le_set_offset(LeSlot *slot, unsigned slots)
 {
@@ -61,29 +48,6 @@ static void set_local(LeRadio *radio, unsigned kind, const uint8_t *address, boo
         memcpy(base + radio->frame.tx1_pointer, address, 6);
     } else {
         set_address(radio->frame.local, address);
-    }
-}
-
-/* When a connection starts in the last three slots of the 11-bit
- * advertising clock, move the first anchor past the rollover. */
-void le_schedule_wrap(unsigned clock, unsigned bits, LeSlot *slot, const LeParameters *parameters)
-{
-    while (bits >= 424) {
-        clock = le_clock(slot);
-        bits = (uint16_t)LE_PORT->bit_count;
-    }
-    le_anchor_write(slot, OFFSET, le_anchor_read(slot, OFFSET) & 0x7fff);
-    unsigned first = parameters->window_offset * 2;
-    bool skip = first <= 2046 - clock;
-    if (skip)
-        first += parameters->interval * 2;
-    unsigned start = first + clock - 2047;
-    le_anchor_write(slot, 0, start);
-    le_anchor_write(slot, 14, (start >> 16) | ANCHOR_VALID);
-    if (skip) {
-        le_set_interval(slot, 1);
-        unsigned hop = parameters->hop_and_accuracy & 31;
-        le_set_hop(slot, hop << 8 | hop << 1);
     }
 }
 

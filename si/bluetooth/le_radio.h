@@ -188,4 +188,7 @@ LeSlot *le_slot_alloc(void);
 void le_attach(unsigned index, LeRadio *radio);
 void le_set_callbacks(LeRadio *radio, void *context, const LeCallbacks *callbacks);
 
+LeSlot *le_slot(unsigned index);
+void le_complete_event(LeSlot *slot);
+
 #endif
