@@ -33,7 +33,7 @@ static void role_discovery(uint16_t handle)
 {
     LmpConnection *connection = lmp_by_handle(handle);
     if (connection) {
-        unsigned role = (connection->link->link_flags >> 3) & 1;
+        unsigned role = (connection->link->link_flags >> LINK_ROLE_SHIFT) & 1;
         hci_command_complete(ROLE_DISCOVERY, catalog.literals.status_fields, 0, handle, role);
     } else {
         hci_command_complete(ROLE_DISCOVERY, catalog.literals.status_fields, COMMAND_DISALLOWED,

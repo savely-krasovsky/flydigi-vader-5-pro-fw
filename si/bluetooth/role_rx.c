@@ -11,7 +11,7 @@
 #include "bluetooth/radio_sleep.h"
 #include "driver/br23.h"
 
-enum { ROLE_WINDOW = 80, FHS = 2, SLAVE = 8, BIT_MASK = 1023 };
+enum { ROLE_WINDOW = 80, FHS = 2, BIT_MASK = 1023 };
 
 enum RoleSide { ROLE_PAGE, ROLE_SCAN };
 
@@ -28,9 +28,9 @@ static inline void role_complete(RadioLink *link, enum RoleSide side, bool faile
     link->role_switch = NULL;
     if (!failed) {
         if (side == ROLE_SCAN)
-            link->link_flags |= SLAVE;
+            link->link_flags |= LINK_SLAVE;
         else
-            link->link_flags &= ~SLAVE;
+            link->link_flags &= ~LINK_SLAVE;
         for (unsigned bank = 0; bank < RADIO_RX_BANKS; ++bank)
             radio_prepare_rx(link, bank);
     }

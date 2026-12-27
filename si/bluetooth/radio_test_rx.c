@@ -20,7 +20,6 @@ enum {
     APPLY_TEST = 2,
     CHANGE_ENCRYPTION = 4,
     POWER_UPDATED = 1,
-    SLAVE = 8,
     TEST_EDR = 32,
 };
 
@@ -212,7 +211,7 @@ void radio_test_receive(RadioLink *link)
         unsigned status = frame->rx_status[bank];
         unsigned header = frame->rx_header[bank];
         unsigned flags = status >> 8;
-        if ((link->mode_flags & 1) && (flags & RX_SYNC) && (link->link_flags & SLAVE))
+        if ((link->mode_flags & 1) && (flags & RX_SYNC) && (link->link_flags & LINK_SLAVE))
             radio_sync_rx(link);
         if (flags == RX_GOOD || ((flags & RX_SYNC) && link->test->started)) {
             if (receive_data(link, bank, status, header))

@@ -10,7 +10,6 @@ enum {
     AWAKE = 1,
     SLEEPING = 2,
     EXTEND_WINDOW = 8,
-    SLAVE = 8,
     LOW_POWER_CLOCK = 2,
     MAX_WINDOW = 4075,
     SLOT_US = 625,
@@ -75,7 +74,7 @@ static CLASSIC_RF_CODE unsigned adjust_window(RadioLink *link, RadioFrame *frame
     const SniffWindow *settings = baseband.window;
     uint8_t source = power.sleep_clock;
     choose_clock(settings, source);
-    if (!(link->link_flags & SLAVE))
+    if (!(link->link_flags & LINK_SLAVE))
         return 4;
 
     link->previous_clock = link->current_clock;

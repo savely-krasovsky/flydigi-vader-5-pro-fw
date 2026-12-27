@@ -19,7 +19,6 @@
 
 enum {
     RX_BUSY = 2,
-    RX_TEST = 8,
     VALID_PACKET = 0x8f,
     SYNC_RECEIVED = 2,
     L2CAP_HEADER = 4,
@@ -124,16 +123,19 @@ static void power_control(RadioLink *link)
 
 static void update_link(RadioLink *link)
 {
+    /* A role switch can complete while the receiver samples clock error.
+     * Recheck the role before taking a power sample as master. */
+    const volatile RadioLink *active = link;
     uint8_t mode = link->mode_flags;
-    if ((mode & 1) && (link->link_flags & RX_TEST)) {
+    if ((mode & 1) && (active->link_flags & LINK_SLAVE)) {
         if (mode & 8)
             link->extra_window = baseband.window->normal.initial;
         link->window_count = 0;
         radio_sync_rx(link);
     }
-    if ((link->link_flags & (LINK_TWS | RX_TEST)) != LINK_TWS)
+    if ((active->link_flags & (LINK_TWS | LINK_SLAVE)) != LINK_TWS)
         track_clock(link);
-    if (!link->test_connection && !link->test && !(link->link_flags & RX_TEST))
+    if (!active->test_connection && !active->test && !(active->link_flags & LINK_SLAVE))
         power_control(link);
     link->mode_flags &= ~8u;
 }

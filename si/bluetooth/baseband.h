@@ -115,7 +115,7 @@ _Static_assert(
         offsetof(RadioLink, tx) == 264 && offsetof(RadioLink, test) == 276,
     "BR/EDR transmit queues");
 
-enum { LINK_TWS = 1 << 2 };
+enum { LINK_TWS = 1 << 2, LINK_ROLE_SHIFT = 3, LINK_SLAVE = 1 << LINK_ROLE_SHIFT };
 enum { MODE_UNSNIFF_SENT = 1 << 2 };
 
 enum {
