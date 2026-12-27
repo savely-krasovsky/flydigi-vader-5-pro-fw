@@ -7,13 +7,17 @@ from diff_kernel import KernelPair
 from diff_lmp_legacy import RANDOM_WORD
 from diff_lmp_release import connected
 from diff_sniff import FIRST, pop
-from machine import require
+from machine import Machine, require
 
 PAIR = 0x19100
 
 
+class PairingPort(Machine):
+    ordered_windows = ((PAIR, 4), (PAIR+108, 4), (PAIR+196, 4))
+
+
 def compare(elf, app):
-    pair = KernelPair(elf, app, ((PAIR-4, 216),))
+    pair = KernelPair(elf, app, ((PAIR-4, 216),), PairingPort)
     for local, remote, flags, oob in product(range(5), range(5), range(4), range(4)):
         # The unsupported extended capability with no mutual OOB
         # information would enter the firmware's assertion loop.
