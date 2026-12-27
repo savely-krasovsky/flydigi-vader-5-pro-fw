@@ -596,6 +596,8 @@ _Static_assert(offsetof(Controller, hat) == 11 && offsetof(Controller, report_pr
                "gamepad reports");
 _Static_assert(offsetof(Controller, restored_action) == 45 &&
                    offsetof(Controller, report_interval) == 47 &&
+                   offsetof(Controller, report_delay) == 49 &&
+                   offsetof(Controller, report_pending) == 344 &&
                    offsetof(Controller, switch_divider) == 63 &&
                    offsetof(Controller, mode_delay) == 150,
                "Bluetooth task");
