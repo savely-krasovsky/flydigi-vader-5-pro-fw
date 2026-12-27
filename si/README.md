@@ -1189,7 +1189,11 @@ SMP, ATT, GATT and profile modules. The region report attributes the
 original range to the common entry. This is a source mapping only.
 
 [Classic signaling](bluetooth/signaling.c) handles incoming and outgoing
-SDP and HID channels. [Tests](tests/diff_signaling.py) compare the
+SDP and HID channels. When configuring RFCOMM the host reads the two
+bytes at offset six of the constant table, between the HCI format strings
+and the device names. They are zero in the image. Changing only this pair
+in the emulator changes the outgoing channel ID in both builds.
+[Tests](tests/diff_signaling.py) compare the
 signaling branch directly with the factory ACL entry on CID 1. They
 follow the control and interrupt channels through configuration and check
 that a peer disconnect requests the correct link or cable transition.
