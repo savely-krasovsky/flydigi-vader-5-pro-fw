@@ -6,7 +6,7 @@ from diff_classic_start import VOICE
 from diff_classic_clock import CLOCK, STATE, SLOTS, fire
 from diff_discovery import DATA
 from diff_exchange import BASE, EXCHANGE, FRAMES
-from diff_sniff import LINKS, setup
+from diff_sniff import FIRST, LINKS, SECOND, setup
 from machine import require
 
 
@@ -27,7 +27,47 @@ def compare(elf, app):
             for cpu in pair.both:
                 cpu.regs[CLOCK] = now
             pair.call("radio_voice_delay", 0x1E2601C, LINKS, result=True)
+    trim_shared_queues(pair)
     return pair.results()
+
+
+def trim_shared_queues(pair):
+    # Each synchronous radio link has its own queue. The controller
+    # counts packets and consumes its drop budget across both links.
+    heads = DATA+24, DATA+104+24
+    for i, connection in enumerate((FIRST, SECOND)):
+        voice = heads[i]-24
+        for cpu in pair.both:
+            cpu.store(voice, bytes(104))  # EscoLink and EscoConnection
+            cpu.write(connection+124, "I", voice+76)
+            cpu.write(voice+100, "I", connection)
+            cpu.write(LINKS+320*i+256, "I", voice)
+            cpu.write(heads[i], "II", heads[i], heads[i])
+
+    def queue(i):
+        packet = pair.call("receive_alloc", 0x1E1DE40, i, 32, result=True)
+        require(packet, "Synchronous RX packet")
+        pair.call("receive_enqueue", 0x1E1DEA6, heads[i], packet)
+        return packet
+
+    def trim(first, second):
+        pair.call("radio_voice_trim", 0x1E1F734, budget=50000)
+        for head, remaining in zip(heads, (first, second)):
+            entries = (head, *remaining)
+            for pos, entry in enumerate(entries):
+                expected = entries[(pos+1) % len(entries)], entries[pos-1]
+                require(pair.factory.read(entry, "II") == expected, "Shared voice drop budget")
+
+    queue(0)
+    next_pair = queue(1), queue(1)
+    trim((), next_pair)
+    trim((), ())
+    queue(0)
+    queue(0)
+    retained, other = queue(0), queue(1)
+    trim((retained,), (other,))
+    trim((), (other,))
+    trim((), ())
 
 
 def open_voice(pair, link_type, transmit, receive, *, bases=(EXCHANGE,)*4):

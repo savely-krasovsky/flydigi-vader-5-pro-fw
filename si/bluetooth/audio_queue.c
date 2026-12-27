@@ -3,10 +3,42 @@
 
 enum { L2CAP_HEADER = 4, AUDIO_HIGH_WATER = 2048, FULL_RETRIES = 10 };
 
-static uint16_t channel_id(const ReceivePacket *packet)
+/* The BR23 Classic link manager keeps synchronous queue trimming
+ * next to the ACL audio queue and backpressure routines. */
+#pragma code_seg(".text.classic_lmp_code.audio")
+
+/* The drop budget and the packet count span both synchronous links. */
+void radio_voice_trim(void)
 {
-    return packet->data[2] | packet->data[3] << 8;
+    LmpConnection *connection = connections;
+    unsigned dropped = 0;
+    uint8_t limit = 2;
+    unsigned queued = 0;
+    for (; connection < connections + BR_EDR_LINKS; ++connection) {
+        if (!connection->esco)
+            continue;
+        interrupt_lock();
+        EscoLink *voice = connection->link->esco;
+        ListHead *queue = &voice->receive;
+        for (ListHead *item = queue->next; item != queue; item = item->next)
+            queued++;
+        if (queued == 1)
+            limit = 1;
+        for (ListHead *item = queue->next, *next; dropped != limit && item != &voice->receive;
+             item = next) {
+            /* The next item survives the release, but the eSCO
+             * queue owner may change before the following visit. */
+            next = item->next;
+            list_join(next, item->previous);
+            receive_release((ReceivePacket *)item);
+            dropped++;
+            voice = connection->link->esco;
+        }
+        interrupt_unlock();
+    }
 }
+
+#define L2CAP_CHANNEL(packet) ((packet)->data[2] | (packet)->data[3] << 8)
 
 void lmp_discard_audio(LmpConnection *connection)
 {
@@ -16,11 +48,15 @@ void lmp_discard_audio(LmpConnection *connection)
     for (ListHead *entry = head->next, *next; entry != head; entry = next) {
         next = entry->next;
         ReceivePacket *packet = (ReceivePacket *)entry;
-        if (packet->llid == ACL_START)
-            audio = channel_id(packet) == connection->audio_channel;
-        else if (!audio || packet->llid != ACL_CONTINUATION)
-            continue;
-        if (audio) {
+        if (packet->llid == ACL_START) {
+            if (connection->audio_channel != L2CAP_CHANNEL(packet)) {
+                audio = false;
+                continue;
+            }
+            list_join(next, entry->previous);
+            receive_release(packet);
+            audio = true;
+        } else if (audio && packet->llid == ACL_CONTINUATION) {
             list_join(next, entry->previous);
             receive_release(packet);
         }
@@ -41,19 +77,21 @@ unsigned lmp_audio_queued(LmpConnection *connection)
 {
     unsigned received = 0, pending = 0;
     interrupt_lock();
-    if (!(connection->state & DETACH_SENT) && connection->audio_open) {
-        ListHead *head = &connection->link->received;
-        for (ListHead *entry = head->next; entry != head; entry = entry->next) {
-            ReceivePacket *packet = (ReceivePacket *)entry;
-            if (packet->llid == ACL_START && channel_id(packet) == connection->audio_channel)
-                received += packet->data[0] | packet->data[1] << 8;
-        }
-        head = &connection->pending_acl;
-        for (ListHead *entry = head->next; entry != head; entry = entry->next) {
-            ReceivePacket *packet = (ReceivePacket *)entry;
-            if (packet->audio == 1)
-                pending += packet->length - L2CAP_HEADER;
-        }
+    if ((connection->state & DETACH_SENT) || !connection->audio_open) {
+        interrupt_unlock();
+        return 0;
+    }
+    const ListHead *head = &connection->link->received;
+    for (const ReceivePacket *packet = (const ReceivePacket *)head->next;
+         (const ListHead *)packet != head; packet = (const ReceivePacket *)packet->queue.next) {
+        if (packet->llid == ACL_START && connection->audio_channel == L2CAP_CHANNEL(packet))
+            received += packet->data[0] | packet->data[1] << 8;
+    }
+    head = &connection->pending_acl;
+    for (const ReceivePacket *packet = (const ReceivePacket *)head->next;
+         (const ListHead *)packet != head; packet = (const ReceivePacket *)packet->queue.next) {
+        if (packet->audio == 1)
+            pending += packet->length - L2CAP_HEADER;
     }
     interrupt_unlock();
     return received + pending;
@@ -63,9 +101,9 @@ unsigned lmp_audio_space(LmpConnection *connection)
 {
     if (!connection || !connection->link)
         return 0;
-    RadioLink *link = connection->link;
-    unsigned available = radio_voice_space(link->index, connection->audio_packet_size);
-    if (radio_rx_ready(link)) {
+    unsigned size = connection->audio_packet_size;
+    int available = radio_voice_space(connection->link->index, size);
+    if (radio_rx_ready(connection->link)) {
         if (available > AUDIO_HIGH_WATER)
             connection->rx_full = 0;
     } else if (++connection->rx_full >= FULL_RETRIES) {
@@ -74,6 +112,8 @@ unsigned lmp_audio_space(LmpConnection *connection)
     }
     return available;
 }
+
+#pragma code_seg()
 
 bool radio_rx_ready(RadioLink *link)
 {
