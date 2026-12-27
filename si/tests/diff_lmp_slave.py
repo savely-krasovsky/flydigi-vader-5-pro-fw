@@ -6,6 +6,7 @@ from diff_discovery import DATA, PEER, RANDOM, DiscoveryPort, event, intervals, 
 from diff_lmp_event import notify
 from diff_lmp_legacy import RANDOM_WORD, REQUEST, process
 from diff_lmp_release import connected
+from diff_lmp_role import advance
 from diff_radio_link import open_link
 from diff_sniff import FIRST, pop
 from machine import require
@@ -147,4 +148,48 @@ def compare_pin(elf, app):
     require(process(pair, b"\x18"+pair.factory.load(DATA+104, 4)) == (8, 44), "Both sides agreed")
     require(event(pair) == bytes([24, 23])+PEER+pair.factory.load(FIRST+58, 16)+b"\0", "New key")
     enable(pair, link)
+    return pair.results()
+
+
+def compare_switch(elf, app):
+    pair, link = connected(elf, app, RoleDispatchPort)
+
+    def expect(stage, step, opcode=0, extended=0):
+        state = advance(pair, opcode, extended, slave=True)
+        require(state == (stage, step), f"Incoming switch {opcode}/{extended}: {state}")
+
+    def configure(step, status):
+        for cpu in pair.both:
+            cpu.write(FIRST+40, "4B", 9 if step else 10, step, 1, not step)
+            cpu.write(FIRST+78, "H", status)
+
+    def switch_packets():
+        offset = pop(pair, link)
+        require(len(offset) == 9 and offset[0] == 105, "Send slot offset before switching")
+        require(pop(pair, link)[0] == 39, "Request role switch from the responding side")
+
+    configure(0, 0x1004)
+    expect(9, 48)
+    require(pair.factory.read(FIRST+78, "H") == (0x1044,), "Mark restart without losing resume")
+    require(pop(pair, link) == bytes((255, 23)), "Request a pause")
+    expect(9, 48, 6, 34)
+    expect(9, 60, 36)
+    switch_packets()
+    expect(9, 60, 8, 36)
+    expect(10, 0, 8, 38)
+    require(pair.factory.read(FIRST+78, "H") == (0x44,), "Clear pending resume on rejection")
+    require(pop(pair, link) == bytes((254, 24)), "Resume after rejection")
+
+    configure(58, 4)
+    expect(9, 60)
+    switch_packets()
+    expect(9, 43, 6, 38)
+    configure(52, 4)
+    expect(9, 52, 36)
+    expect(10, 0, 34)
+    require(event(pair) == bytes.fromhex("08 04 00 0800 01"), "Encryption enabled")
+
+    configure(0, 0)
+    expect(9, 59)
+    require(pop(pair, link)[0] == 39, "Switch without a pause")
     return pair.results()
