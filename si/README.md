@@ -732,8 +732,14 @@ test also observes the stored startup option and rumble profile before SI
 overrides both. The last Classic peer, list of four peers and profile
 selection share a buffer in [startup](link/dongle.c). A missing mode can
 therefore select a host using the first bytes of a previous read. The tests
-check truncated records with three stack fill patterns. Stack contents can
-differ between full boots, so equivalence on an empty store remains open.
+check truncated records with three stack fill patterns.
+
+The [address writer](storage/address.c) uses 56 bytes of task stack,
+including the saved registers. File lookup runs below this frame. With
+empty storage its stack residue reaches the subsequent Classic peer
+reads. [Storage tests](tests/diff_storage.py) check the depth at file
+open and the encoded header at write time. Full boot comparisons report
+the remaining differences in unwritten bytes separately.
 
 On save, [profiles_save](storage/profiles.c) writes the last peer and
 selection through one 22-byte buffer. Only its first four bytes change

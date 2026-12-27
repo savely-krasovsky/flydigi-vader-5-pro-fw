@@ -139,26 +139,29 @@ int address_read(RecordKey key, void *data, uint16_t size)
 
 static int write_slot(AddressRecord *record, const void *data, uint16_t size)
 {
-    RecordHeader header = {.crc = 0};
+    RecordHeader wire = {.crc = 0};
     address_find(record);
-    uint16_t capacity = record->length;
-    unsigned length = sizeof header + capacity;
+    unsigned capacity = record->length;
+    size = size < capacity ? size : capacity;
+    unsigned length = sizeof wire + capacity;
     uint8_t *entry = malloc(length);
     if (!entry)
         return NO_MEMORY;
     int result = NO_FILE;
     StorageFile *file = record_file_open(catalog.address_path);
     if (file) {
-        if (size > capacity)
-            size = capacity;
         memset(entry, 0, length);
+        /* The first copy reserves the header with a zero check byte.
+         * The second seals the same key and length over the padded body. */
+        RecordHeader header = {.length = capacity};
         header.key = record->key;
-        header.length = capacity;
-        memcpy(entry, &header, sizeof header);
-        uint8_t *body = entry + sizeof header;
+        wire = header;
+        memcpy(entry, &wire, sizeof wire);
+        uint8_t *body = entry + sizeof wire;
         memcpy(body, data, size);
         header.crc = crc16(body, header.length);
-        memcpy(entry, &header, sizeof header);
+        wire = header;
+        memcpy(entry, &wire, sizeof wire);
 
         file_seek(file, record->offset, 0);
         result = file_write(file, entry, length) == (int)length ? (int)size : WRITE_FAILED;
