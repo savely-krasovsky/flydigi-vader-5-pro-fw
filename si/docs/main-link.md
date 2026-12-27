@@ -68,34 +68,20 @@ code section. When preparing the [reply](../link/exchange.c), the interrupt
 samples the right motor before the left. [Link tests](../tests/diff_link.py)
 advance both levels together once per emulator step. Both implementations
 read the left level three steps after the right, including with PA8 and
-PA9 pressed together. With input power present, the sample times agree
-from report entry. Without it, the rebuilt preamble takes one more step,
-so the test starts the producer at the pairing call for that path.
-The rebuilt handler also samples input power and, when powered, USB link
-state one guest step later. These are emulator steps, independent of hardware
-cycle counts.
+PA9 pressed together. The times from report entry and the full report
+duration agree both with and without input power.
 
-## Changes during a reply
-
-A separate [SPI sampling diagnostic](../tests/spi_sampling.py) changes a shared
-field between the two reads. Run it from the repository root after the SDK
-build and differential tests.
-
-```sh
-PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
-  work/si/venv/bin/python si/tests/spi_sampling.py si/out/sdk/application.elf work/si/app.bin
-```
-
-For both command 0x24 and a direct poll, a power transition after 255 steps
-from report entry can change byte 10 from 2 (host) to 1 (power only).
-If power is already present, a link transition after 259 steps can change it
-from 1 to 2. PA8 low brings both boundaries forward by five steps. Without
-power, later updates can also change the host status in byte 10, the pairing
-code in byte 4 or the motor levels in bytes 12 and 13. Each reply has a valid
-checksum at byte 31. The diagnostic currently exits with status 1 for 28
-different replies across these deliberately timed changes. The same writes
-one step earlier and one step later give identical replies. These diagnostic
-cases are excluded from the differential totals.
+The [SPI sampling test](../tests/spi_sampling.py) changes each input one
+guest step before, at and after its sampling point. It checks 216 complete
+replies, including the checksum, for command 0x24 and a direct poll.
+With both power contacts released, PA8 and PA9 are sampled at steps 243
+and 248. The input power flag follows at step 255. If set, the handler
+checks the USB link at step 259. Holding PA8 low skips PA9 and brings
+these checks forward by five steps. The test also varies the host flags,
+pairing state and both motor levels. The link test uses a different
+instruction sequence in the reconstruction. The observed timing agrees
+in emulator steps. Synthetic writes between instructions locate the
+reads but cannot establish which updates can overlap on the board.
 
 ## Scheduled input and USB interrupts
 

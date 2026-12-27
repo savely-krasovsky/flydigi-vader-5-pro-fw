@@ -5,10 +5,9 @@
 #pragma code_seg(".text.buttons_trigger")
 static inline uint8_t buttons_power(void)
 {
-    uint8_t power = buttons_power_active(POWER_FIRST);
-    if (!power && buttons_power_active(POWER_SECOND))
-        power = 2;
-    return power;
+    if (buttons_power_active(POWER_FIRST))
+        return 1;
+    return buttons_power_active(POWER_SECOND) ? 2 : 0;
 }
 
 static void sample(uint32_t *buttons, Button key)

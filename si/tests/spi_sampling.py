@@ -1,4 +1,4 @@
-"""Locate SPI response differences at individual guest steps, outside the parity suite."""
+"""Change GPIO levels and shared SPI inputs at the original guest sampling boundaries."""
 
 import argparse
 from itertools import product
@@ -8,7 +8,7 @@ from bus import Bus
 from machine import reference, require
 
 # The zero-based offsets refer to the complete 32-byte frame.
-PAIRING, LINK, LEFT, RIGHT = 4, 10, 12, 13
+PAIRING, CONTACT, LINK, LEFT, RIGHT = 4, 9, 10, 12, 13
 EXCHANGE = packet(0x24, bytes(range(24)))
 
 
@@ -29,15 +29,18 @@ class SamplingBus(Bus):
             if remaining:
                 count = min(count, remaining)
             else:
-                self.write(*self.change)
+                if isinstance(self.change, int):
+                    self.pins[0] &= ~(1 << self.change)
+                else:
+                    self.write(*self.change)
                 self.deadline = None
                 self.changed = True
         return super().run(count)
 
-    def sample(self, request, first, power, delay, change):
+    def sample(self, request, first, power, configured, delay, change):
         self.pins[0] = 0xffff ^ (first << 8)
         self.write(CONTROLLER + 348, "B", power)
-        self.write(CONTROLLER + 224, "B", 0)
+        self.write(CONTROLLER + 224, "B", configured)
         self.write(CONTROLLER + 328, "I", 0x80)
         self.write(BOARD + 105, "BB", 3, 7)
         self.write(BOARD + 92, "B", 1)
@@ -48,39 +51,48 @@ class SamplingBus(Bus):
         return reply
 
 
-def edges(poll):
-    # A request updates and clears the old pairing state before exchange_report.
-    # A pure poll encounters that transition inside the report, one step later.
-    yield "input_power", 0, 255, (CONTROLLER + 348, "B", 1), LINK, 2, 1
-    yield "link_state", 1, 259, (CONTROLLER + 224, "B", 1), LINK, 1, 2
-    yield "host status", 0, 259, (CONTROLLER + 328, "I", 0), LINK, 2, 0
-    yield "pairing", 0, 264, (CONTROLLER + 328, "I", 0x2080), PAIRING, 16, 17
-    yield "right motor", 0, 273 + poll, (BOARD + 106, "B", 9), RIGHT, 7, 9
-    yield "left motor", 0, 276 + poll, (BOARD + 105, "B", 15), LEFT, 3, 15
-    yield "host kind", 0, 292 + poll, (CONTROLLER + 328, "I", 0), PAIRING, 16, 48
+def edges(poll, first, powered, configured):
+    # With both pins high, drive either one low at the sampling boundary.
+    if not first and not powered:
+        yield "PA8", 243, 8, CONTACT, 0, 1
+        yield "PA9", 248, 9, CONTACT, 0, 2
+
+    # PA8 takes priority and skips the five steps used to sample PA9.
+    shift = -5 * first
+    if not powered:
+        yield "input power", 255 + shift, (CONTROLLER + 348, "B", 1), LINK, 2, 1
+    else:
+        before, after = (2, 1) if configured else (1, 2)
+        yield "USB link", 259 + shift, (CONTROLLER + 224, "B", 1-configured), LINK, before, after
+        # The configured path also reads the host flags.
+        shift += 4 if configured else 1
+    if not powered or configured:
+        yield "host status", 259 + shift, (CONTROLLER + 328, "I", 0), LINK, 2, 0
+    yield "pairing", 264 + shift, (CONTROLLER + 328, "I", 0x2080), PAIRING, 16, 17
+
+    # A request already cleared the previous pairing state. A pure poll
+    # takes one more step to clear it inside the report.
+    shift += poll
+    yield "right motor", 273 + shift, (BOARD + 106, "B", 9), RIGHT, 7, 9
+    yield "left motor", 276 + shift, (BOARD + 105, "B", 15), LEFT, 3, 15
+    yield "host kind", 292 + shift, (CONTROLLER + 328, "I", 0), PAIRING, 16, 48
 
 
 def compare(elf, app):
     buses = SamplingBus(app=app), SamplingBus(elf=elf)
-    differences = 0
-    for poll, first in product((False, True), repeat=2):
-        for name, power, step, change, index, old, new in edges(poll):
-            # PA8 has priority and skips the five steps used to sample PA9.
-            step -= 5 * first
+    cases = 0
+    for poll, first, state in product((False, True), (False, True), ((0, 0), (1, 0), (1, 1))):
+        frame = None if poll else EXCHANGE
+        for name, step, change, index, old, new in edges(poll, first, *state):
             for offset in (-1, 0, 1):
                 when = step + offset
-                factory, built = (bus.sample(None if poll else EXCHANGE, first, power, when, change)
-                                  for bus in buses)
-                where = f"{'poll' if poll else 'exchange'}, PA8 {'low' if first else 'high'}, {name}"
+                factory, built = (bus.sample(frame, first, *state, when, change) for bus in buses)
+                where = (f"{'poll' if poll else 'exchange'}, PA8 {'low' if first else 'high'}, "
+                         f"power={state[0]} configured={state[1]}, {name} after {when} steps")
                 require(factory[index] == (new if offset < 0 else old), f"Factory boundary: {where}")
-                if factory != built:
-                    changed = [i for i, (a, b) in enumerate(zip(factory, built)) if a != b]
-                    require(not offset and changed == [index, 31] and built[index] == new,
-                            f"Unexpected response difference: {where} after {when} steps")
-                    print(f"{where} after {when} steps: byte {index} "
-                          f"factory {factory[index]}, rebuilt {built[index]} (checksum follows)")
-                    differences += 1
-    return differences
+                require(built == factory, f"SPI reply at {where}: {built.hex()} != {factory.hex()}")
+                cases += 1
+    return cases
 
 
 if __name__ == "__main__":
@@ -89,5 +101,4 @@ if __name__ == "__main__":
     parser.add_argument("reference")
     args = parser.parse_args()
     count = compare(args.elf, reference(args.reference))
-    print(f"SPI replies with different samples: {count}")
-    raise SystemExit(int(count != 0))
+    print(f"SPI sampling: {count} replies agree")
