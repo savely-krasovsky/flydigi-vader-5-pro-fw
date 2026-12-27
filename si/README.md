@@ -361,6 +361,10 @@ also carries a 312-byte
 check USB and wireless packets, simulate polling and reassemble a synthetic
 540-byte NFC tag from two replies of 245 and 295 data bytes. A nonzero
 selector requests a single four-byte page, starting at page one.
+The [NFC mailbox](switch/mcu.h) holds up to four pairs of inclusive page
+numbers before the first fragment. Write status samples the completion
+flag before publishing the first response byte. The test flips that
+flag during publication and checks each intermediate header change.
 
 [Switch subcommands](switch/subcommand.c) share a 49-byte reply on USB
 and Bluetooth. The wireless request includes nine bytes before the report.

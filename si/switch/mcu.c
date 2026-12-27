@@ -1,72 +1,109 @@
 #include "switch/mcu.h"
 #include "switch/request.h"
 #include "reconstruction/ram.h"
-#include <string.h>
 
-enum { NFC_STATUS = 0x2a, NFC_DATA = 0x3a, FIRST_PART = 245, TAG_OFFSET = 60 };
+enum { NFC_STATUS = 0x2a, NFC_DATA = 0x3a };
+enum { POLL_FIRST, POLL_AGAIN, SEND_FIRST, SEND_REST, READ_COMPLETE };
 
-static void status(uint8_t state)
+/* Each status byte is published separately in the report mailbox. */
+#define SET_HEADER(frame, kind, code, part, page, high, low)                                       \
+    do {                                                                                           \
+        (frame)->type = (kind);                                                                    \
+        (frame)->reserved = 0;                                                                     \
+        (frame)->command = (code);                                                                 \
+        (frame)->sequence = (part);                                                                \
+        (frame)->block = (page);                                                                   \
+        (frame)->size_high = (high);                                                               \
+        (frame)->size_low = (low);                                                                 \
+    } while (0)
+
+#define SET_TAG_STATUS(frame, page, state)                                                         \
+    do {                                                                                           \
+        SET_HEADER(frame, NFC_STATUS, 5, 0, page, 9, 0x31);                                        \
+        (frame)->payload[0] = (state);                                                             \
+        (frame)->payload[1] = 0;                                                                   \
+        (frame)->payload[2] = 0;                                                                   \
+        (frame)->payload[3] = 0;                                                                   \
+        (frame)->payload[4] = 1;                                                                   \
+        (frame)->payload[5] = 1;                                                                   \
+        (frame)->payload[6] = 2;                                                                   \
+        (frame)->payload[7] = 0;                                                                   \
+        (frame)->payload[8] = 0;                                                                   \
+    } while (0)
+
+static void first_fragment(void)
 {
-    controller.mcu = (McuResponse){
-        .type = NFC_STATUS, .command = 5, .size_high = 9, .size_low = 0x31, .payload = {state}};
-}
+    volatile McuResponse *reply = &controller.mcu;
+    NfcReadPayload *part = &controller.mcu.read;
+    SET_HEADER(reply, NFC_DATA, 7, 1, 0, 1, 0x31);
+    reply->payload[0] = 2;
+    reply->payload[1] = 0;
+    reply->payload[2] = 0;
+    reply->payload[3] = 0;
+    reply->payload[4] = 1;
+    reply->payload[5] = 2;
+    reply->payload[6] = 0;
+    reply->payload[7] = 0;
+    /* These fixed fields are cleared in place. The freestanding build
+     * otherwise sends memset through the C library. */
+    __builtin_memset(part->metadata, 0, sizeof part->metadata);
+    for (unsigned i = 0; i < sizeof part->signature; i++)
+        part->signature[i] = 0;
 
-static void tag_status(uint8_t state)
-{
-    status(state);
-    controller.mcu.payload[4] = 1;
-    controller.mcu.payload[5] = 1;
-    controller.mcu.payload[6] = 2;
-}
-
-static void tag_data(uint8_t block)
-{
-    McuResponse *reply = &controller.mcu;
-    *reply = (McuResponse){.type = NFC_DATA,
-                           .command = 7,
-                           .sequence = 1,
-                           .size_high = 1,
-                           .size_low = 0x31,
-                           .payload = {2, 0, 0, 0, 1, 2}};
+    uint8_t block = controller.nfc.block;
     if (block) {
-        /* The page selector is one-based in the single-page request. */
-        static const uint8_t page[] = {1, 3, 3};
-        reply->size_high = 8;
-        reply->size_low = 0x40;
-        memcpy(reply->payload + 51, page, sizeof page);
-        memcpy(reply->payload + TAG_OFFSET, controller.tag + (block - 1) * NFC_PAGE_SIZE,
-               NFC_PAGE_SIZE);
-        controller.nfc.phase = 4;
+        /* A one-based request selects one page and skips the continuation. */
+        controller.mcu.size_high = 8;
+        controller.mcu.size_low = 0x40;
+        part->range_count = 1;
+        part->primary.first = 3;
+        part->primary.last = 3;
+        __builtin_memset(part->extra, 0, sizeof part->extra);
+        for (unsigned i = 0; i < NFC_PAGE_SIZE; i++)
+            part->data[i] = controller.tag[(block - 1) * NFC_PAGE_SIZE + i];
+        controller.nfc.phase = READ_COMPLETE;
     } else {
-        static const uint8_t ranges[] = {3, 0, 59, 60, 119, 120, 134, 0, 0};
-        memcpy(reply->payload + 51, ranges, sizeof ranges);
-        memcpy(reply->payload + TAG_OFFSET, controller.tag, FIRST_PART);
+        part->range_count = 3;
+        part->primary.first = 0;
+        part->primary.last = 59;
+        part->extra[0].first = 60;
+        part->extra[0].last = 119;
+        part->extra[1].first = 120;
+        part->extra[1].last = 134;
+        part->extra[2].first = 0;
+        part->extra[2].last = 0;
+        for (unsigned i = 0; i < sizeof part->data; i++)
+            part->data[i] = controller.tag[i];
     }
 }
 
 static void read_tag(void)
 {
     NfcTransfer *transfer = &controller.nfc;
+    volatile McuResponse *reply = &controller.mcu;
     switch (transfer->phase) {
-        case 0:
-        case 1:
-            transfer->phase++;
-            tag_status(2);
+        case POLL_FIRST:
+            transfer->phase = POLL_AGAIN;
+            SET_TAG_STATUS(reply, 0, 2);
             break;
-        case 2:
-            transfer->phase++;
-            tag_data(transfer->block);
+        case POLL_AGAIN:
+            transfer->phase = SEND_FIRST;
+            SET_TAG_STATUS(reply, 0, 2);
             break;
-        case 3:
-            transfer->phase++;
-            controller.mcu = (McuResponse){
-                .type = NFC_DATA, .command = 7, .sequence = 2, .size_high = 9, .size_low = 0x27};
-            memcpy(controller.mcu.payload, controller.tag + FIRST_PART, NFC_TAG_SIZE - FIRST_PART);
+        case SEND_FIRST:
+            transfer->phase = SEND_REST;
+            first_fragment();
             break;
-        case 4:
-            tag_status(4);
+        case READ_COMPLETE:
+            SET_TAG_STATUS(reply, 0, 4);
             if (transfer->write_delay)
                 transfer->write_delay--;
+            break;
+        case SEND_REST:
+            transfer->phase = READ_COMPLETE;
+            SET_HEADER(&controller.mcu, NFC_DATA, 7, 2, 0, 9, 0x27);
+            for (unsigned i = 0; i < NFC_TAG_SIZE - NFC_FIRST_PART; ++i)
+                controller.mcu.payload[i] = controller.tag[NFC_FIRST_PART + i];
             break;
     }
 }
@@ -74,34 +111,38 @@ static void read_tag(void)
 void switch_mcu_response(void)
 {
     NfcTransfer *transfer = &controller.nfc;
-    memset(&controller.mcu, 0, sizeof controller.mcu);
-    switch (transfer->command) {
-        case NFC_INITIALIZE:
-            if (transfer->poll_count <= 5) {
-                transfer->poll_count++;
-                status(0x0b);
-            } else {
-                transfer->poll_count = 8;
-                status(0);
-            }
-            break;
-        case NFC_POLL:
-            status(1);
-            break;
-        case NFC_IDLE:
-            status(0);
-            break;
-        case NFC_READ:
-            read_tag();
-            break;
-        case NFC_WRITE:
-            if (controller.report_flags & NFC_WRITE_ACTIVE) {
-                tag_status(3);
-                controller.mcu.block = transfer->block;
-                if (controller.report_flags & NFC_WRITE_COMPLETE)
-                    transfer->write_delay = 5;
-            }
-            break;
+    volatile McuResponse *reply = &controller.mcu;
+    uint8_t *buffer = (uint8_t *)&controller.mcu;
+    for (unsigned i = 0; i < sizeof controller.mcu; ++i)
+        buffer[i] = 0;
+
+    if (transfer->command == NFC_INITIALIZE) {
+        SET_HEADER(reply, NFC_STATUS, 5, 0, 0, 9, 0x31);
+        if (transfer->poll_count <= 5) {
+            transfer->poll_count++;
+            reply->payload[0] = 0x0b;
+        } else {
+            reply->payload[0] = 0;
+            transfer->poll_count = 8;
+        }
+    } else if (transfer->command == NFC_POLL) {
+        SET_HEADER(reply, NFC_STATUS, 5, 0, 0, 9, 0x31);
+        for (unsigned i = 0; i < 30; ++i)
+            reply->payload[i] = 0;
+        reply->payload[0] = 1;
+    } else if (transfer->command == NFC_IDLE) {
+        SET_HEADER(reply, NFC_STATUS, 5, 0, 0, 9, 0x31);
+        reply->payload[0] = 0;
+    } else if (transfer->command == NFC_WRITE) {
+        if (controller.report_flags & NFC_WRITE_ACTIVE) {
+            /* Recheck completion before the first status byte is visible. */
+            unsigned flags = controller.report_flags;
+            SET_TAG_STATUS(reply, transfer->block, 3);
+            if (flags & NFC_WRITE_COMPLETE)
+                transfer->write_delay = 5;
+        }
+    } else if (transfer->command == NFC_READ) {
+        read_tag();
     }
 }
 
