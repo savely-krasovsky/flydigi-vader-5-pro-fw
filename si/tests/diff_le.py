@@ -933,8 +933,59 @@ def compare_slots(elf, app):
     return pair.results()
 
 
+class ConnectionSetup(LePort):
+    # Single-step just one transition to observe intermediate DMA writes.
+    option_trace = None
+
+    def run(self, count):
+        if self.option_trace is None:
+            return super().run(count)
+        ran = super().run(1)
+        options, = self.read(RADIOS+8, "H")
+        if not self.option_trace or self.option_trace[-1] != options:
+            self.option_trace.append(options)
+        return ran
+
+    def read_parameter(self, data, offset, *_):
+        # Rebind the slot at the last parameter read. The PHY anchor is
+        # taken from the slot again, while the frame belongs to radio 0.
+        if data == PAYLOAD+4:
+            self.write(SLOTS, "I", RADIOS+596)
+        return self.read(data+offset, "H")[0]
+
+    def set_instant(self, slot, instant, *_):
+        require((slot, instant) == (SLOTS, 0), "Initial connection instant")
+        require(self.read(RADIOS+349, "B") == (0x5a,), "Instant cleared before hardware update")
+        require(self.read(RADIOS+596, "H") == (0x1204,), "PHY anchor after slot change")
+        self.write(slot, "I", RADIOS)
+        self.write(RADIOS+338, "B", 1)
+
+
+def check_connection_setup(pair):
+    for cpu in pair.both:
+        cpu.write(PAYLOAD, "4s3sBHHHH5sBHH", b"ABCD", b"abc", 1, 0, 32, 0, 200,
+                  b"\xff"*5, 0xE5, 1000, 125)
+        cpu.write(SLOTS+14, "B", 0)
+        cpu.write(RADIOS+8, "H", 0x200)
+        cpu.write(RADIOS+338, "B", 3)
+        cpu.write(RADIOS+349, "B", 0x5a)
+        cpu.write(RADIOS+596, "H", 0x1200)
+        cpu.anchors[0, 0] = 0
+        cpu.anchors[0, 14] = 0
+        cpu.regs[44] = 123
+        cpu.hook(cpu.symbols.get("bt_read16", 0x1E0E5F4), cpu.read_parameter)
+        cpu.hook(cpu.symbols.get("le_set_instant", 0x1E19722), cpu.set_instant)
+        cpu.option_trace = []
+    pair.call("le_control", 0x1E19960, SLOTS, 6, PAYLOAD, budget=10000)
+    for cpu in pair.both:
+        require(cpu.option_trace == [0x200, 0x204, 4, 0xC04, 0x1C04], "Frame option write order")
+        require(cpu.read(RADIOS+338, "B") == (7,), "Peripheral transition after instant update")
+        require(cpu.read(RADIOS+349, "B") == (0,), "Instant validity after hardware update")
+        cpu.option_trace = None
+
+
 def compare_control(elf, app):
-    pair = slot_pair(elf, app)
+    pair = slot_pair(elf, app, ConnectionSetup)
     pair.windows += ((0x4EAC, 4), (PAYLOAD, 64))
     rng = random.Random(0x1E19960)
     for index in range(2):
@@ -968,7 +1019,12 @@ def compare_control(elf, app):
                 cpu.write(radio+392, "I", PAYLOAD if valid else radio+392)
                 cpu.regs[-28] = valid
             control(19, PAYLOAD)
-            control(20, 0x13456)
+            for event in (0, 1, 0xFFFF, 0x10000, 0x13456, 0x89ABCDEF):
+                for cpu in pair.both:
+                    cpu.regs[24] = 0x12345678
+                control(20, event)
+                expected = ((event & 0xFFFF) << 8 | 1) if valid else 0x12345678
+                require(pair.factory.regs[24] == expected, "Trigger word and enable gate")
         for size in (0, 1, 4, 13, 31, 2):
             for cpu in pair.both:
                 cpu.write(PAYLOAD, "B", size)
@@ -1009,6 +1065,7 @@ def compare_control(elf, app):
                     "Connection anchor after advertising clock rollover")
             require(anchor[index, 4] == 0x7234 and anchor[index, 3] == (1 if skip else 8)
                     and anchor[index, 6] == (0x850A if skip else 0), "Skip first window")
+    check_connection_setup(pair)
     return pair.results()
 
 

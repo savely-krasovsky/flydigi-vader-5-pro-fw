@@ -6,7 +6,7 @@
 #include <string.h>
 
 enum { ANCHOR_VALID = 1 << 15, SLOT_US = 625, INTERVAL_US = 1250, WINDOW_LEAD = 50 };
-enum { OFFSET = 4 };
+enum { OFFSET = 4, USE_LOCAL = 8 };
 
 LeRadio *le_current_radio;
 
@@ -18,49 +18,59 @@ void le_set_offset(LeSlot *slot, unsigned slots)
         le_anchor_write(slot, OFFSET, 0);
 }
 
-static void set_address(volatile uint16_t words[3], const uint8_t address[6])
+static void set_local(LeRadio *radio, uint8_t kind, const uint8_t *address)
 {
-    for (unsigned i = 0; i < 3; ++i)
-        words[i] = address[i * 2] | address[i * 2 + 1] << 8;
+    volatile LeFrame *frame = &radio->frame;
+    frame->format |= USE_LOCAL;
+    radio->local.kind = kind != 0;
+    memcpy(radio->local.address, address, sizeof radio->local.address);
+    frame->local[0] = address[0] | address[1] << 8;
+    frame->local[1] = address[2] | address[3] << 8;
+    frame->local[2] = address[4] | address[5] << 8;
 }
 
-static void set_local(LeRadio *radio, unsigned kind, const uint8_t *address, bool replace)
+static void replace_address(LeRadio *radio, uint8_t kind, const uint8_t *address)
 {
-    enum { USE_LOCAL = 8 };
-    if (replace)
-        radio->frame.format &= ~USE_LOCAL;
-    else
-        radio->frame.format |= USE_LOCAL;
+    volatile LeFrame *frame = &radio->frame;
+    frame->format &= ~USE_LOCAL;
     radio->local.kind = kind != 0;
-    memcpy(radio->local.address, address, 6);
-    if (replace) {
-        uint8_t *base = (uint8_t *)&le_controller.exchange;
-        memcpy(base + radio->frame.tx0_pointer, address, 6);
-        memcpy(base + radio->frame.tx1_pointer, address, 6);
-    } else {
-        set_address(radio->frame.local, address);
-    }
+    memcpy(radio->local.address, address, sizeof radio->local.address);
+    uint8_t *base = (uint8_t *)&le_controller.exchange;
+    memcpy(base + frame->tx0_pointer, address, 6);
+    memcpy(base + frame->tx1_pointer, address, 6);
+}
+
+static void set_filter_address(LeRadio *radio, uint8_t kind, const uint8_t *address)
+{
+    volatile LeFrame *frame = &radio->frame;
+    frame->filter = (frame->filter & 0x7e) | ((kind != 0) << 8) | 1;
+    frame->filter |= 16;
+    frame->whitelist[0] = address[0] | address[1] << 8;
+    frame->whitelist[1] = address[2] | address[3] << 8;
+    frame->whitelist[2] = address[4] | address[5] << 8;
+    frame->options &= ~8;
 }
 
 static void start_peripheral(LeSlot *slot, const LeParameters *parameters)
 {
     unsigned clock = le_clock(slot);
     unsigned bits = LE_PORT->bit_count;
-    if (clock < 2045 || clock > 2047) {
-        unsigned offset = parameters->window_offset;
-        le_set_offset(slot, offset ? offset * 2 - 1 : 0);
-        clock = le_clock(slot);
-        bits = LE_PORT->bit_count;
-        if (clock < 2045 || clock > 2047)
-            return;
+    if (clock >= 2045 && clock <= 2047) {
+        le_schedule_wrap(clock, (uint16_t)bits, slot, parameters);
+        return;
     }
-    le_schedule_wrap(clock, (uint16_t)bits, slot, parameters);
+    unsigned offset = parameters->window_offset;
+    le_set_offset(slot, offset ? offset * 2 - 1 : 0);
+    clock = le_clock(slot);
+    bits = LE_PORT->bit_count;
+    if (clock >= 2045 && clock <= 2047)
+        le_schedule_wrap(clock, (uint16_t)bits, slot, parameters);
 }
 
 static void enter_connection(LeSlot *slot, const LeParameters *parameters)
 {
     LeRadio *radio = slot->radio;
-    LeFrame *frame = &radio->frame;
+    volatile LeFrame *frame = &radio->frame;
     le_current_radio = radio;
     le_set_priority(radio, 28);
     frame->anchor = ANCHOR_VALID;
@@ -70,20 +80,24 @@ static void enter_connection(LeSlot *slot, const LeParameters *parameters)
     frame->access_address[1] = bt_read16(parameters->access, 2);
     frame->crc[0] = bt_read16(parameters->crc, 0);
     frame->crc[1] = parameters->crc[2];
+    /* These four updates are visible separately in the live DMA frame. */
     frame->options |= 4;
     frame->options &= ~(1 << 9);
-    frame->options |= 0x1c00;
+    frame->options |= 0xc00;
+    frame->options |= 0x1000;
     frame->interframe = (frame->interframe & ~0x30) | 0x10;
     frame->tx0_control |= 1;
     frame->tx1_control |= 1;
     if (!slot->phy[2])
-        frame->anchor |= 4;
+        slot->radio->frame.anchor |= 4;
 
-    radio->instant_valid = 0;
-    if (radio->state == 3) {
+    /* Program the anchor before clearing its software validity flag.
+     * The radio may have changed state during that operation. */
+    if (radio->state == LE_INITIATING)
         le_set_instant(slot, 0);
-        radio->instant_valid = 0;
-        le_set_offset(slot, 0);
+    radio->instant_valid = 0;
+    if (radio->state == LE_INITIATING) {
+        le_anchor_write(slot, OFFSET, 0);
         le_schedule(slot, parameters->window_offset * 2 + 4);
         le_set_mode(slot, LE_CENTRAL, 0, parameters->latency);
     } else {
@@ -106,20 +120,36 @@ static void enter_connection(LeSlot *slot, const LeParameters *parameters)
 static void update_connection(LeSlot *slot, const LeParameters *parameters)
 {
     LeRadio *radio = slot->radio;
-    unsigned duration = parameters->window * INTERVAL_US + SLOT_US;
-    unsigned offset = parameters->window_offset * 2;
+    unsigned offset;
     if (radio->state == LE_CENTRAL) {
-        le_set_window(radio, WINDOW_LEAD, duration);
+        offset = parameters->window_offset * 2;
+        le_set_window(radio, WINDOW_LEAD, parameters->window * INTERVAL_US + SLOT_US);
         le_set_mode(slot, LE_CENTRAL, 0, parameters->latency);
     } else {
-        le_set_window(radio, WINDOW_LEAD, duration + parameters->widening_offset);
+        offset = parameters->window_offset;
+        if (offset)
+            offset = offset * 2 - 1;
+        le_set_window(radio, WINDOW_LEAD,
+                      parameters->window * INTERVAL_US + parameters->widening_offset + SLOT_US);
         le_set_mode(slot, LE_PERIPHERAL, !!parameters->latency, parameters->latency);
         le_set_widening(radio, parameters->widening);
-        if (offset)
-            --offset;
     }
     le_set_offset(slot, offset);
     le_set_period(slot, parameters->interval * INTERVAL_US, 1);
+}
+
+/* The BR23 trigger takes a little-endian halfword from a PI32v2 word
+ * slot. Read the field before sampling LE_CONTROL. Using va_arg with
+ * uint16_t would violate the default integer promotions. */
+_Static_assert(sizeof(va_list) == sizeof(char *) && sizeof(unsigned) == 4, "PI32v2 word slots");
+
+static uint16_t trigger_event(va_list *cursor)
+{
+    const unsigned *slot = (const unsigned *)*cursor;
+    uint16_t event;
+    *cursor += sizeof *slot;
+    __builtin_memcpy(&event, slot, sizeof event);
+    return event;
 }
 
 void le_control(LeSlot *slot, LeControl command, ...)
@@ -134,11 +164,9 @@ void le_control(LeSlot *slot, LeControl command, ...)
         case LE_SET_KEY:
             memcpy(radio->session_key, va_arg(args, const uint8_t *), sizeof radio->session_key);
             break;
-        case LE_SET_LOCAL:
-        case LE_REPLACE_ADDRESS: {
-            unsigned kind = va_arg(args, unsigned);
-            set_local(radio, (uint8_t)kind, va_arg(args, const uint8_t *),
-                      command == LE_REPLACE_ADDRESS);
+        case LE_SET_LOCAL: {
+            uint8_t kind = va_arg(args, unsigned);
+            set_local(radio, kind, va_arg(args, const uint8_t *));
             break;
         }
         case LE_SET_PEER: {
@@ -166,26 +194,36 @@ void le_control(LeSlot *slot, LeControl command, ...)
             break;
         case LE_SET_FILTER_ADDRESS: {
             uint8_t kind = va_arg(args, unsigned);
-            LeFrame *frame = &radio->frame;
-            frame->filter = (frame->filter & 0x7e) | (kind ? 0x100 : 0) | 1;
-            frame->filter |= 16;
-            set_address(frame->whitelist, va_arg(args, const uint8_t *));
-            frame->options &= ~8;
+            set_filter_address(radio, kind, va_arg(args, const uint8_t *));
             break;
         }
         case LE_TX_ENCRYPTION:
             radio->tx_enabled = va_arg(args, unsigned);
-            if (!radio->tx_enabled)
-                radio->tx_counter = radio->tx_counter_high = 0;
+            if (!radio->tx_enabled) {
+                radio->tx_counter = 0;
+                radio->tx_counter_high = 0;
+            }
             break;
         case LE_RX_ENCRYPTION:
             radio->rx_enabled = va_arg(args, unsigned);
-            if (!radio->rx_enabled)
-                radio->rx_counter = radio->rx_counter_high = 0;
+            if (!radio->rx_enabled) {
+                radio->rx_counter = 0;
+                radio->rx_counter_high = 0;
+            }
             break;
+        case LE_REPLACE_ADDRESS: {
+            uint8_t kind = va_arg(args, unsigned);
+            replace_address(radio, kind, va_arg(args, const uint8_t *));
+            break;
+        }
+        case LE_SET_PRIVACY:
         case LE_ACCEPT_REQUEST:
+            /* The BR23 privacy feature is disabled. Neither command
+             * consumes its arguments in this configuration. */
+            va_end(args);
+            return;
         case LE_SET_RX_LENGTH:
-            /* No register operation for this command on BR23. */
+            /* The negotiated RX length does not program this radio. */
             break;
         case LE_SET_TX_LENGTH:
             radio->tx_limit = va_arg(args, unsigned);
@@ -200,22 +238,25 @@ void le_control(LeSlot *slot, LeControl command, ...)
             *va_arg(args, unsigned *) = radio->received.next == &radio->received;
             break;
         case LE_TRIGGER: {
-            unsigned event = va_arg(args, unsigned);
+            /* The trigger field occupies bits 8 through 23. */
+            uint16_t event = trigger_event(&args);
             if (LE_CONTROL)
-                LE_PORT->event_trigger = (uint16_t)event << 8 | 1;
+                LE_PORT->event_trigger = event << 8 | 1;
             break;
         }
-        case LE_LOAD_ADV_DATA:
+        case LE_LOAD_ADV_DATA: {
+            const uint8_t *data = va_arg(args, const uint8_t *);
+            uint8_t length = *data++;
+            memcpy(radio->adv_data, data, length);
+            radio->adv_length = length;
+            radio->flush = 1;
+            break;
+        }
         case LE_LOAD_SCAN_RESPONSE: {
             const uint8_t *data = va_arg(args, const uint8_t *);
             uint8_t length = *data++;
-            if (command == LE_LOAD_ADV_DATA) {
-                memcpy(radio->adv_data, data, length);
-                radio->adv_length = length;
-            } else {
-                memcpy(radio->scan_response, data, length);
-                radio->scan_length = length;
-            }
+            memcpy(radio->scan_response, data, length);
+            radio->scan_length = length;
             radio->flush = 1;
             break;
         }
