@@ -46,7 +46,6 @@ typedef union {
 } MassPayload;
 
 void mass_execute(const MassPayload *payload);
-MessageResult mass_wait(void *message);
 void mass_wake(UsbDevice *device);
 void mass_shutdown(void);
 void mass_task(void);

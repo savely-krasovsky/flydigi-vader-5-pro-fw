@@ -33,7 +33,7 @@ class KernelTests(unittest.TestCase):
                      "task_delay", "dequeue", "timeout_start", "timeout_expired", "queue_empty",
                      "scheduler_wait", "queue_unlock", "queue_receive", "queue_count",
                      "queue_receive_irq", "queue_send", "semaphore_post", "mailbox_receive",
-                     "mass_wait", "interrupt_masked", "mutex_lock", "task_current_name",
+                     "application_wait", "interrupt_masked", "mutex_lock", "task_current_name",
                      "mutex_unlock", "list_init", "queue_init", "mutex_create", "task_create",
                      "task_spawn", "queue_destroy", "mass_lock_destroy", "semaphore_create",
                      "semaphore_wait", "task_release", "task_delete", "task_post", "task_flush",

@@ -44,7 +44,7 @@ class Disk(Media):
         self.call(self.symbols.get("mass_setup", 0x1E00D74), DEVICE, REQUEST)
         self.call(self.symbols.get("mutex_create", 0x21C2), MASS_LOCK)
         self.call(self.symbols.get("semaphore_create", 0x2424), STOPPED, 0)
-        wait = self.symbols.get("mass_wait", 0x206c)
+        wait = self.symbols.get("application_wait", 0x206c)
         self.stops = (wait, wait+0x2000000)
         for pc in self.stops:
             self.cpu.add_breakpoint(pc)
