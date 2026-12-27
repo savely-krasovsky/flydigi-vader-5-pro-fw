@@ -4,6 +4,7 @@ import random
 from pathlib import Path
 
 from board import Board, CONTROLLER, HCI_SEND
+from controller_start import GROUP, H4, bind_workers, check_transport
 from diff_kernel import KernelPair
 from diff_memory import MemoryPair
 from machine import DATA as FLASH_END, FLASH, require
@@ -141,43 +142,35 @@ def compare(elf, app):
 class TransportPair(MemoryPair):
     """Compare the H4 interface and resolve its single caller-owned pointer."""
 
-    table = 0x1E17BE8
+    table = H4
     pointer = 0xE570
 
     def __init__(self, elf, app, windows, model):
         super().__init__(elf, app, windows, model)
-        symbols = self.rebuilt.symbols
-        relocated = Path(elf).name == "application.elf"
-        self.linked = symbols["h4_controller"] if relocated else self.table
-        slots = ("h4_name", "h4_init", "h4_open", "h4_close", "hci_set_sender",
-                 "h4_can_send", "h4_write")
-        original = self.factory.read(self.table, "10I")
-        require(original == (0x1E16467, 0x1E1815A, 0x1E1815C, 0x1E18160, 0x1E18164,
-                             0x1E1816E, 0x1E18172, 0, 0, 0), "Factory H4 transport")
-        actual = self.rebuilt.read(self.linked, "10I")
-        require(actual == (*(symbols[name] for name in slots), 0, 0, 0), "H4 transport callbacks")
-        if not relocated:
-            require(actual == original, "H4 transport layout")
-        require(self.factory.load(original[0], 14) == self.rebuilt.load(actual[0], 14) ==
-                b"H4_Controller\0", "H4 transport name")
+        self.linked = check_transport(self)
 
-    def snapshot(self, cpu, start, size):
-        data = super().snapshot(cpu, start, size)
-        if cpu is self.rebuilt and (start, size) == (self.pointer, 4) and self.linked != self.table:
-            original, = self.factory.read(start, "I")
-            if original == self.table:
-                require(int.from_bytes(data, "little") == self.linked, "Linked H4 transport pointer")
-                return original.to_bytes(4, "little")
-        return data
+    def attach(self):
+        self.factory.write(self.pointer, "I", self.table)
+        self.rebuilt.write(self.pointer, "I", self.linked)
+
+
+def launch_hci_task(pair, *, controller=False):
+    if controller:
+        original, symbol, name = 0x1E1645E, "controller_name", b"btctrler\0"
+    else:
+        original, symbol, name = 0x1E1486C, "stack_name", b"btstack\0"
+    require(pair.factory.load(original, len(name)) ==
+            pair.rebuilt.load(pair.rebuilt.symbols[symbol], len(name)) == name, "HCI task name")
+    pair.call("task_launch", 0x1E29986, 0x1DF0000, pair.address(original, symbol))
 
 
 def compare_transport(elf, app):
     from diff_tasks import boot
 
     pair = boot(elf, app, pair_type=TransportPair)
-    host, pool, message, name = 0x18600, 0x18700, 0x18900, 0x1E1486C
+    host, pool, message = 0x18600, 0x18700, 0x18900
     pair.windows += ((pair.pointer, 4), (CONTROLLER+504, 8), (DESCRIPTOR, 0xA00))
-    pair.call("task_launch", 0x1E29986, 0x1DF0000, name)
+    launch_hci_task(pair)
     pair.call("buffer_init", 0x1E2AFD6, pool, 512, result=True)
     for machine in pair.both:
         machine.write(CONTROLLER+508, "I", host)
@@ -262,16 +255,20 @@ def start_controller(elf, app):
             super().__init__(seed=False, **options)
             self.start_stacks()
 
-    pair = MemoryPair(elf, app, (*TASK_WINDOWS, (0x4D40, 24), (0xE570, 8),
-                                 (0xE57C, 40), (0xE5A8, 516), (DESCRIPTOR, 1024)), Controller)
+    windows = (*TASK_WINDOWS, (GROUP, 24), (0xE570, 56),
+               (0xE5A8, 516), (DESCRIPTOR, 1024))
+    pair = TransportPair(elf, app, windows, Controller)
+    bind_workers(pair)
     pair.call("mailbox_init", 0x279C)
-    pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1645E)
-    for cpu in pair.both:
-        cpu.write(0xE570, "I", 0x1E17BE8)
+    launch_hci_task(pair, controller=True)
+    pair.attach()
     for cpu in pair.both:
         prepare_controller(cpu)
         require(cpu.read(0xE578, "I") == (cpu.symbols.get("controller_receive", 0x1E181D8),),
                 "HCI callback registration")
+        worker, = cpu.read(0xE5A0, "I")
+        require(worker == cpu.symbols.get("hci_worker_name", 0x1E16475) and
+                cpu.load(worker, 15) == b"hci_controller\0", "HCI worker name")
         require(cpu.read(0xE5A4, "I") == (cpu.symbols.get("controller_process", 0x1E182A2),),
                 "HCI worker registration")
     pair.check("HCI queue startup")
@@ -313,7 +310,7 @@ def compare_controller_mail(elf, app):
     message, link, connection = 0x7200, 0x18000, 0x11424
     pair.windows += ((0x11394, 288),)
     pair.call("controller_post", 0x1E17EEA, 255, 0)  # Task absent.
-    pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1645E)
+    launch_hci_task(pair, controller=True)
 
     def consume(*words):
         pair.call("task_wait", 0x2646, message, result=True, budget=15000)

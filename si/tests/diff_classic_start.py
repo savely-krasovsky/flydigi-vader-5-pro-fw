@@ -85,7 +85,7 @@ def start(elf, app, model=ControllerPort):
         start_layers(cpu)
     pair.check("HCI, Classic and LE startup")
     for cpu in pair.both:
-        check_layers(cpu)
+        check_layers(cpu, relocated=pair.relocated and cpu is pair.rebuilt)
     return pair
 
 
