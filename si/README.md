@@ -1276,7 +1276,10 @@ action before the delay. When saving a Flashplay profile it publishes the
 signature before the flags. The tests sample the intermediate state of
 both pairs. They also compare the order of the wired request and wireless
 selection changes. A remote user disconnect can request USB before the
-selection clears. Timeout processing clears the selection first.
+selection clears. Timeout processing clears the selection first. An LMP
+timeout also clears the pending disconnect. Toggling the retry flag as
+soon as USB is requested confirms a final flag read before advertising
+resumes. The host can still withdraw the wired request at this point.
 
 The host mailbox fits eight words before the address scratch space.
 When an LE connection opens, the task takes a separate six-byte address
