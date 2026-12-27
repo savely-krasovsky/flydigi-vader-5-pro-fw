@@ -15,6 +15,7 @@ SIGNAL_ID = 0x2962
 SIGNALING, SECURITY = 5, 6
 HISTORY = 104
 PEER = 38
+HISTORY_SIZE = 2 + 10*PEER
 
 
 class LeHost(Records):
@@ -42,6 +43,7 @@ class RoutingHost(LeHost):
     ordered_windows = ((CONTROLLER, 6712), (PACKET, 512))
     incoming_address = None
     reply_base = None
+    history_slot = None
 
     def route(self, address, size, *rest):
         base = address - 1
@@ -53,10 +55,22 @@ class RoutingHost(LeHost):
         require(base == self.reply_base, "Common LE signaling and pairing reply area")
         super().route(address, size, *rest)
 
-    def read_record(self, key, *args):
+    def read_record(self, key, dst, size, unused):
         if key == HISTORY:
             self.incoming_address = self.load(CONTROLLER+638, 6)
-        return super().read_record(key, *args)
+            self.history_slot = dst
+            prefix = self.records[key]
+            if len(prefix) < size:
+                self.events.append(("read", key, size))
+                if prefix:
+                    self.store(dst, prefix)
+                return len(prefix)
+        return super().read_record(key, dst, size, unused)
+
+    def write_record(self, key, src, size, unused):
+        if key == HISTORY:
+            require(src == self.history_slot and size == HISTORY_SIZE, "In-place LE history update")
+        return super().write_record(key, src, size, unused)
 
 
 class LePair(KernelPair):
@@ -151,7 +165,7 @@ def compare(elf, app):
         events = pair.receive(SECURITY, b"\x09\x01"+address)
         require(all(cpu.incoming_address == address for cpu in pair.both),
                 "Received address at history read")
-        require(events[0] == ("read", HISTORY, 382) and events[1][:2] == ("write", HISTORY),
+        require(events[0] == ("read", HISTORY, HISTORY_SIZE) and events[1][:2] == ("write", HISTORY),
                 "LE history transaction")
         index = last+1 if signature == 0x55 and not match and last < 9 else 0
         result = bytearray(history)
@@ -186,4 +200,30 @@ def compare(elf, app):
                     "Next LE history slot")
             start = 2 + 8*PEER
             require(cpu.records[HISTORY][start:start+6] == changed, "LE address at history write")
+    # The identity handler uses a different stack frame from startup.
+    # The preceding full update located its record slot on each build.
+    # When storage returns only a prefix, the unused slots and any
+    # missing header bytes come from that same local buffer.
+    require(pair.factory.history_slot == pair.factory.call_stack-52-872+78,
+            "SI history buffer in the ACL dispatcher")
+    for length in (0, 1, 2, 3, 2+PEER, 2+7*PEER, HISTORY_SIZE-1):
+        pair.prepare()
+        identity = pair.rng.randbytes(16)
+        pair.receive(SECURITY, b"\x08" + identity)
+        prefix = (b"\x55\x03" + pair.rng.randbytes(HISTORY_SIZE-2))[:length]
+        prior = b"\x55\x07" + pair.rng.randbytes(HISTORY_SIZE-2)
+        for cpu in pair.both:
+            require(cpu.history_slot + HISTORY_SIZE <= cpu.call_stack and
+                    (cpu.history_slot + HISTORY_SIZE <= cpu.reply_base or
+                     cpu.reply_base + 50 <= cpu.history_slot), "Separate H4 and history buffers")
+            cpu.store(cpu.history_slot, prior)
+            cpu.records[HISTORY] = prefix
+        result = bytearray(prefix + prior[length:])
+        slot = result[1] + 1
+        result[1] = slot
+        start = 2 + PEER*slot
+        result[start:start+PEER] = address + identity + pair.factory.load(CONTROLLER+5890, 16)
+        events = pair.receive(SECURITY, b"\x09\x01" + address)
+        require(events == [("read", HISTORY, HISTORY_SIZE), ("write", HISTORY, result)],
+                f"LE history after a {length}-byte read")
     return pair.results()
