@@ -98,6 +98,12 @@ Interrupting between the trigger getters combines the old LT with the new
 RT for one tick. The comparison also follows the mailbox, timer and software
 interrupts, clocks out the full SPI reply and completes the SPI2 LED DMA.
 
+With USB addressed but still unconfigured, the test raises the USB
+interrupt for SET_CONFIGURATION at the start of a Main reply. The USB
+handler runs only after SPI has armed the DMA for that response. The
+first reply reports power only. The next reports the USB host. Both
+command 0x24 and a poll follow this sequence under the modeled priorities.
+
 ## Sampling on XInput ticks
 
 The [XInput timing diagnostic](../tests/xinput_sampling.py) clocks the last

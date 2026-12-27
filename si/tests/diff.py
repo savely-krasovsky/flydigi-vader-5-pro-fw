@@ -180,7 +180,7 @@ def run(elf, application, *, component=None, sdk=False, jobs=1):
     cases = 0
     comparisons = (diff_link.compare, diff_input.compare, diff_bus.compare, diff_bus.compare_drivers,
                     diff_input_loop.compare, diff_input_loop.compare_switch,
-                    diff_input_loop.compare_update_pause,
+                    diff_input_loop.compare_update_pause, diff_input_loop.compare_pending_usb,
                     diff_lighting.compare, diff_lighting.compare_output,
                     diff_lighting.compare_transfers, diff_kernel.compare,
                     diff_kernel.compare_scheduler, diff_kernel.compare_send_stack,
