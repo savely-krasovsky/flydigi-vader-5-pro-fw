@@ -266,7 +266,10 @@ static void vendor(LmpConnection *connection, uint8_t opcode, const uint8_t *pac
                              REJECTED_EXT, 126, 99, 43);
                 return;
             }
-            int32_t delta = bt_load32(packet + 2);
+            /* The vendor command assembles its signed correction separately
+             * from the unsigned LMP instant. Read it before publishing the flag. */
+            int32_t delta =
+                (uint32_t)packet[5] << 24 | packet[4] << 16 | packet[3] << 8 | packet[2];
             lmp_vendor.calibrating = 1;
             radio_adjust_offset(delta);
             radio_frame_calibrate(connection->link->frame);

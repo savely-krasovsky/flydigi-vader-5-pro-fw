@@ -15,7 +15,7 @@ static inline uint16_t bt_load16(const uint8_t *field)
 
 static inline uint32_t bt_load32(const uint8_t *field)
 {
-    return (uint32_t)field[3] << 24 | field[2] << 16 | field[1] << 8 | field[0];
+    return field[0] | field[1] << 8 | field[2] << 16 | (uint32_t)field[3] << 24;
 }
 
 uint16_t bt_read16(const uint8_t *packet, unsigned offset);

@@ -25,10 +25,7 @@ uint32_t bt_read24(const uint8_t *packet, unsigned offset)
 
 uint32_t bt_read32(const uint8_t *packet, unsigned offset)
 {
-    /* The packet reader fetches the low bytes first. Inlined LMP
-     * fields have a different access order during RF calibration. */
-    const uint8_t *field = packet + offset;
-    return field[0] | field[1] << 8 | field[2] << 16 | (uint32_t)field[3] << 24;
+    return bt_load32(packet + offset);
 }
 
 void bt_reverse(const uint8_t *source, uint8_t *target, int length)
