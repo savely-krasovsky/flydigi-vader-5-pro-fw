@@ -143,7 +143,7 @@ static void hid_control(const uint8_t *packet, uint8_t report)
 
 static void xbox_output(const uint8_t *packet, ClassicRequest request)
 {
-    if (request.identifier != 3 || (controller.rumble_override & 1))
+    if (request.identifier != 3 || (controller.rumble_override.active & 1))
         return;
     controller.motors[MOTOR_LEFT] = request.argument[1] * 255 / 100;
     controller.motors[MOTOR_RIGHT] = packet[14] * 255 / 100;

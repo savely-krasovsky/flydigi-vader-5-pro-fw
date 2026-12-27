@@ -391,6 +391,19 @@ def compare(elf, app):
                     cpu.read(CONTROLLER+320, "B") == (level != profile,),
                     f"Local rumble gesture {profile}/{latch}/{y}")
 
+    # Only the left timeout holds the override. It reaches zero at the
+    # end of a tick, too late for that tick to release the latch.
+    for left, right, override in product((0, 1), (0, 2), (0, 1, 0xfe, 0xff)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+946, "B", 127)
+            cpu.write(CONTROLLER+30, "BB", left, right)
+            cpu.write(CONTROLLER+312, "B", override)
+        for tick in range(2):
+            service()
+            expected = 0 if tick >= left and override & 1 else override
+            require(pair.factory.read(CONTROLLER+312, "B") == (expected,),
+                    f"Override release {left}/{right}/{override} tick {tick}")
+
     # The shared byte exposes the four switches before the hat conversion.
     # Observe the intermediate value even for diagonals and opposite pairs.
     for switches in range(16):

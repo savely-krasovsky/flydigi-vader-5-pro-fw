@@ -135,28 +135,27 @@ advances both motor quiet counters on that tick. A request through step
 2245 still enables the first periodic EP1 report on the same tick. The
 test checks both sides of each cutoff and the next report in 11 cases.
 
-The separate [XInput output diagnostic](../tests/xinput_output.py) raises
-IRQ 9 with a vibration command in the EP2 DMA buffer. It checks the
-selected HID bank, both motor requests, the kick levels and the current
-and following EP1 reports. In 6 of 18 cases the rebuilt task defers
-consumption by one tick. It checks the pending bank two emulator steps
-earlier on each of the first three active ticks. These step counts are
-specific to the tested workloads and do not measure hardware cycles.
+The [XInput output test](../tests/xinput_output.py) raises IRQ 9 with
+a vibration command in the EP2 DMA buffer. It checks the selected HID
+bank, both motor requests, the kick levels and the current and following
+EP1 reports. The last arrival serviced on the current tick is at step
+6,641, 6,367 and 6,358 on the first three active ticks respectively.
+All 18 arrivals around those cutoffs agree. Both the configuration and
+output tests run in `practical`.
+
+The [override latch](../feedback/override.c) is released on the tick
+after the left timeout reaches zero. The factory inlines this check.
+The reconstruction calls it before advancing either motor. Inlining the
+simpler C test moved the pending bank check two emulator steps earlier
+and delayed six commands by a tick. Matching these observations does
+not establish hardware cycle counts.
 
 Each case also checks a poll and a new Main sample on both ticks. All
 72 replies agree, including the two zero motor bytes. XInput changes
 the requests and kick levels in SI. The [exchange handler](../link/exchange.c)
 copies those levels to the Main reply only in Switch mode. The
 [local output routine](../driver/motors.c) returns without driving
-a motor. The timing difference concerns the SI queue.
-
-The configuration checks run in `practical`. To reproduce the output
-timing discrepancy separately, run the following command at the repository root.
-
-```sh
-PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
-  work/si/venv/bin/python si/tests/xinput_output.py si/out/sdk/application.elf work/si/app.bin
-```
+a motor.
 
 ## Switch input during DMA
 
