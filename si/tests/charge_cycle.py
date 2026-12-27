@@ -1,0 +1,125 @@
+"""RTC comparator wakes on the booted board, with the real event and input tasks."""
+
+from copy import deepcopy
+
+from board import CONTROLLER, PORTS, packet
+from charger_start import ONLINE
+from charging import DETECT, FULL_TIMER, INPUT_TIMER, LDO5V, LVCMP, SOURCE
+from diff_dongle import compare_state
+from kernel import RUNNING
+from machine import require
+from timers import HIGH_TICKS, LINE as TIMER1_IRQ
+from usb import CONTROL
+from wakeup import IRQ, RTC
+
+SUBSOURCE = 0xA9
+PA8 = 1 << 8
+CHARGER, OTG = 0x43484700, 0x4F544700
+START, CLOSE, FULL, KEEP, INPUT, OFF = range(6)
+CONNECT, DISCONNECT = 2, 3
+
+
+def interrupt(cpu, line):
+    service = cpu.cpu.pc
+    cpu.pulse(line)
+    require(cpu.resume(cpu.cpu.pc, 120000, (service,)) == service, f"IRQ {line} return")
+
+
+def wake(cpu, above_battery, supply, *, full):
+    # The subsource bits indicate which comparator changed. Leave the
+    # full indication asserted while its timer samples the source.
+    regs = cpu.p33.regs
+    regs[SUBSOURCE] = 0
+    for index, (reg, active) in enumerate(((LVCMP, above_battery), (LDO5V, supply))):
+        if bool(regs[reg] & DETECT) != active:
+            regs[SUBSOURCE] |= 1 << index
+            regs[reg] ^= DETECT
+    regs[SOURCE] = 64 if full else 8
+    if full:
+        cpu.regs[PORTS[0]] |= PA8
+    else:
+        cpu.regs[PORTS[0]] &= ~PA8
+    cpu.regs[RTC] |= 1
+    interrupt(cpu, IRQ)
+    cpu.regs[RTC] &= ~1
+    timer, = cpu.read(FULL_TIMER if full else INPUT_TIMER, "I")
+    require(timer, "RTC wake started a timer")
+
+
+def watch_charge(cpu):
+    start, = cpu.read(HIGH_TICKS, "I")
+    notifications, delivered = [], []
+
+    def notify(code, *_):
+        notifications.append((cpu.read(HIGH_TICKS, "I")[0]-start, code))
+
+    def dispatch(event, *_):
+        kind, source, code = cpu.read(event, "B3xIB")
+        if kind == 4 and source in (CHARGER, OTG):
+            task, = cpu.read(RUNNING, "I")
+            require(cpu.load(task+8, 9) == b"app_core\0", "Device event task")
+            delivered.append((cpu.read(HIGH_TICKS, "I")[0]-start, source, code))
+
+    cpu.observe_call(cpu.symbols.get("charger_notify", 0x1E0C2FC), notify)
+    cpu.observe_call(cpu.symbols.get("application_event", 0x1E2B18C), dispatch)
+    return notifications, delivered
+
+
+def compare_charge(original, rebuilt, pointers):
+    pair = original, rebuilt
+    saved = original.contents()
+    pointers = deepcopy(pointers)
+    if pointers.fields:
+        pointers.bind(CONTROLLER+880, 0x1E003D2, rebuilt.symbols["hid_configure"])
+    events = [watch_charge(cpu) for cpu in pair]
+    config, = original.read(CONTROLLER+756, "I")
+    require(original.read(config+6, "H") == (100,), "Board input off filter")
+    sample = packet(0x24, bytes((78, 127, 127, 127, 127)) + bytes(19))
+
+    def run(frames, *, above_battery, supply, status, full=False):
+        for cpu in pair:
+            wake(cpu, above_battery, supply, full=full)
+        compare_state(*pair, pointers)
+        link = []
+        for _ in range(frames):
+            # Five 2 ms timer interrupts before each 10 ms input tick.
+            for _ in range(5):
+                for cpu in pair:
+                    interrupt(cpu, TIMER1_IRQ)
+                compare_state(*pair, pointers)
+            reply = original.transaction(sample)
+            require(reply == rebuilt.transaction(sample), "Input power over SPI")
+            link.append(reply[10])
+            outputs = original.next_frame()
+            require(outputs == rebuilt.next_frame() and [k for k, _ in outputs] == ["led"],
+                    "Input and LEDs while charging")
+            compare_state(*pair, pointers)
+            require(original.usb == rebuilt.usb and original.transfers == rebuilt.transfers,
+                    "USB bank and transaction order")
+        require(original.read(INPUT_TIMER, "2I") == (0, 0), "Charger timers stopped")
+        require(original.read(CONTROLLER+336, "I") == (status,), "Application charge status")
+        require(original.read(ONLINE, "B") == (supply,), "Charger online flag")
+        return link
+
+    require(run(11, above_battery=True, supply=True, status=1) == [0]*10 + [1], "USB attached")
+    require(original.read(CONTROLLER+880, "I") == (0x1E003D2,) and
+            original.read(CONTROLLER+412, "I") != (0,), "HID setup and USB work area")
+    require(original.regs[CONTROL] == 0x83D and len(original.transfers) == 19, "USB on")
+    require(run(10, above_battery=True, supply=True, status=4, full=True) == [1]*10, "Full charge")
+    require(original.read(CONTROLLER+52, "2B") == (10, 2), "Ten PA8 samples")
+    require(run(11, above_battery=False, supply=True, status=3) == [1]*10 + [0],
+            "Below the battery threshold")
+    require(original.regs[CONTROL] == 0x3C, "USB disconnect in progress")
+    require(run(23, above_battery=False, supply=False, status=6) == [0]*23, "USB detached")
+    require(original.regs[CONTROL] == 0 and len(original.transfers) == 27 and
+            original.read(CONTROLLER+412, "I") == (0,), "USB released")
+
+    require(events[0] == events[1], "Charger and OTG event order")
+    notified, delivered = events[0]
+    require(notified == [(51, INPUT), (51, START), (81, FULL), (156, KEEP),
+                         (271, CLOSE), (271, OFF)], "Timer 1 sample thresholds")
+    require(delivered == [(55, CHARGER, INPUT), (55, CHARGER, START), (55, OTG, CONNECT),
+                          (85, CHARGER, FULL), (160, CHARGER, KEEP), (235, OTG, DISCONNECT),
+                          (275, CHARGER, CLOSE), (275, CHARGER, OFF)], "Application events")
+    require(original.contents() == rebuilt.contents() == saved, "Charger changed NOR")
+    print("Four RTC wakes, 275 Timer 1 interrupts, 55 SPI frames and USB on/off match")

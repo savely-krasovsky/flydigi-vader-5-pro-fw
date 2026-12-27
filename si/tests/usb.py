@@ -4,6 +4,7 @@ from board import CONTROLLER
 from wakeup import Wakeup
 
 CONTROL, COMMAND = 0x1E1800, 0x1E1804
+COUNT, ADDRESS = 0x1E1808, 0x1E181C
 IO = 0x1E5100
 WORK = 0x1A000
 DEVICE = WORK + 512
@@ -11,16 +12,14 @@ READ, ACK = 1 << 14, 1 << 15
 INDEX = 14
 
 
-class Usb(Wakeup):
+class UsbRegisters:
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        self.regs.update(dict.fromkeys(range(COUNT, ADDRESS+36, 4), 0))
         self.usb = {}
         self.transfers = []
         self.delay = 0
         self.pending = None
-        self.regs[CONTROL] = 5
-        self.write(CONTROLLER + 412, "I", WORK)
-        self.regs[0x1E5000] = 0
 
     def mmio(self, address, width, write, value):
         if address == COMMAND and self.regs[CONTROL] & 4:
@@ -42,3 +41,13 @@ class Usb(Wakeup):
                     self.transfers.append((key, bool(request & READ), data))
                     self.regs[COMMAND] = (request & 0xFF00) | ACK | data
         return super().mmio(address, width, write, value)
+
+
+class Usb(UsbRegisters, Wakeup):
+    """Start an isolated USB test with the controller and work area ready."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.regs[CONTROL] = 5
+        self.write(CONTROLLER + 412, "I", WORK)
+        self.regs[0x1E5000] = 0

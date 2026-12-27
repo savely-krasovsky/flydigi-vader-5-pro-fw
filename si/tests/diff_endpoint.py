@@ -7,17 +7,15 @@ from board import CONTROLLER
 from context import JIFFIES
 from diff_usb import UsbPair
 from machine import Machine, require
-from usb import COMMAND, INDEX, READ, Usb
+from usb import ADDRESS, COMMAND, COUNT, INDEX, READ, Usb
 
 STATE, BUFFER, DATA = 0x18100, 0x18200, 0x18400
-COUNT, ADDRESS = 0x1E1808, 0x1E181C
 TX, RX = 17, 20
 
 
 class Endpoint(Usb):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.regs.update(dict.fromkeys(range(COUNT, ADDRESS+36, 4), 0))
         self.packets = []
         self.advance = False
         self.auto_ack = False

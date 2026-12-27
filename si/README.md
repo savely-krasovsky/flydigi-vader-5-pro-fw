@@ -1321,6 +1321,15 @@ wake handlers see the full timer handle during cancellation. The timer
 service receives the low 16 bits and the callback clears the handle
 only when the service returns.
 
+The [running board test](tests/charge_cycle.py) follows a restart and a
+Main identification request. Four P33 wakes drive 275 Timer 1 interrupts
+between 55 SPI and LED frames. With the board's off filter of 100, the
+charger reports input on sample 51, full on 26, low supply on 51 and loss
+of supply on 111 of the respective stages. The low supply event initiates
+USB disconnect while the charger still reports online. The test compares
+the order of events reaching `app_core`, the USB transactions and Main's
+input power bit. Comparator levels and interrupt timing are simulated.
+
 [Task stacks](system/stack.c) reserve virtual space in a 480-page arena.
 Only the top page is initially backed. A switch retains the live frames
 and transfers the unused pages below the outgoing stack pointer. Tests
