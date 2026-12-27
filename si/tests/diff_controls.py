@@ -18,10 +18,10 @@ class FramePair(TrackPair):
         self.start, self.name = start, name
         self.factory.hook(end, lambda *_: self.factory.cpu.set_reg("rets", RETURN))
 
-    def tick(self):
+    def tick(self, *args):
         # The application keeps its controller pointer in r9 for the whole loop.
         self.factory.cpu.set_reg(9, CONTROLLER)
-        self.call(self.name, self.start, budget=75000)
+        self.call(self.name, self.start, *args, budget=75000)
 
 
 class ControlPort(Profile):
@@ -803,7 +803,9 @@ def compare_frame(elf, app):
                            (BOARD, 112), (0x6A00, 12))
 
     pair = FramePair(elf, app, 0x1E08B1C, 0x1E08D5C, "flashplay_frame", FramePort)
-    pair.windows += ((0x6A00, 12), (BOARD+105, 2), (DELAY, 1))
+    # The extracted stage starts with the input record at the top of the stack.
+    snapshot = pair.factory.call_stack
+    pair.windows += ((0x6A00, 12), (BOARD+105, 2), (DELAY, 1), (snapshot, 16))
     rng = Random(0x1E08B1C)
     for cpu in pair.both:
         def notify(address, size, *_, cpu=cpu):
@@ -842,7 +844,7 @@ def compare_frame(elf, app):
             sample = rng.randbytes(24)
             for cpu in pair.both:
                 cpu.store(CONTROLLER+944, sample)
-            pair.tick()
+            pair.tick(snapshot)
 
     # The motor selection is latched before the duration is published.
     # The level is sampled once, between duration and the two outputs.
@@ -874,7 +876,7 @@ def compare_frame(elf, app):
             cpu.write(CONTROLLER+949, "I", int(not clear))
             cpu.write(0x6A00, "B3xB3xB", int(not clear), 32, 33)
             cpu.observe = trace_feedback
-        pair.tick()
+        pair.tick(snapshot)
         level = 0 if clear else 91 if change == "duration" else 90
         levels = bytes((0 if motor == 2 else level, 0 if motor == 1 else level))
         for cpu in pair.both:
@@ -904,7 +906,7 @@ def compare_frame(elf, app):
             cpu.write(CONTROLLER+949, "I", 0)
             cpu.store(0x6A00, bytes(12))
             cpu.observe = update_buttons
-        pair.tick()
+        pair.tick(snapshot)
         for cpu in pair.both:
             require(cpu.observe is None, "Previous mask sampled")
             require(cpu.load(BOARD+105, 2) == bytes((90, 90)), "Newly published button")
@@ -925,7 +927,7 @@ def compare_frame(elf, app):
         cpu.write(CONTROLLER+99, "B", 2)
         cpu.write(CONTROLLER+945, "4B", 1, 2, 3, 4)
         cpu.write(CONTROLLER+966, "2B", 0, 0)
-    pair.tick()
+    pair.tick(snapshot)
     for cpu in pair.both:
         require(cpu.load(INPUT+4, 6) == bytes(range(1, 7)), "Axes precede triggers")
     return pair.results()

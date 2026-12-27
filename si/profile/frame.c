@@ -65,20 +65,20 @@ static void feedback(void)
     controller.feedback_buttons = buttons;
 }
 
-void flashplay_frame(void)
+void flashplay_frame(FlashplayInput *input)
 {
     if (!controller.peer_state)
         return;
     const MainSample *sample = &controller.sample;
     /* Main can refresh the shared sample between the axis and trigger
      * transfers. Publish only after the sensor readings have joined it. */
-    FlashplayInput input = {.buttons = sample_buttons()};
-    memcpy(input.axes, sample->axes, sizeof input.axes);
-    memcpy(input.triggers, sample->triggers, sizeof input.triggers);
-    input.gyro_x = sample_gyro_x();
-    input.gyro_y = sample_gyro_y();
-    input.battery = sample_battery();
-    memcpy(&controller.flashplay_input, &input, sizeof input);
+    *input = (FlashplayInput){.buttons = sample_buttons()};
+    memcpy(input->axes, sample->axes, sizeof input->axes);
+    memcpy(input->triggers, sample->triggers, sizeof input->triggers);
+    input->gyro_x = sample_gyro_x();
+    input->gyro_y = sample_gyro_y();
+    input->battery = sample_battery();
+    memcpy(&controller.flashplay_input, input, sizeof *input);
     if (controller.peer_state != 1)
         return;
     if (controller.flashplay_length) {

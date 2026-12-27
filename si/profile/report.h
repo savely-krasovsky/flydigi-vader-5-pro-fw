@@ -53,7 +53,7 @@ enum { FLASHPLAY_SERIAL_SIZE = 16 };
 void flashplay_command(const uint8_t *value, uint16_t length,
                        uint8_t serial[FLASHPLAY_SERIAL_SIZE]);
 void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t minor);
-void flashplay_frame(void);
+void flashplay_frame(FlashplayInput *input);
 void flashplay_output(TouchReport *report);
 void flashplay_send(const uint8_t *data, unsigned length);
 void flashplay_send_direct(void);

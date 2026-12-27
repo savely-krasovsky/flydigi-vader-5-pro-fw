@@ -89,6 +89,11 @@ def compare(elf, app):
     from diff_usb import UsbPair
     from usb import WORK
 
+    # Thirteen saved words followed by 52 bytes of local storage.
+    frame_size = 104
+    touch_offset = 24
+    scratch = bytes(range(0xb0, 0xc0))
+
     class Gamepad(Hid):
         # Include the notification delay, board and mapping in one window.
         mapping_end = MAPPING - 1 + 904
@@ -127,10 +132,23 @@ def compare(elf, app):
             self.store(address, b"\x81\x30"[:size])
             return 1
 
+        def copy(self, dst, src, size, unused):
+            frame = self.call_stack - frame_size
+            if src == CONTROLLER + 650 and size == 8:
+                require(dst == frame + 16, "Wired stick snapshot")
+                self.snapshots.add("sticks")
+            if dst == CONTROLLER + 708 and size == 16:
+                require(src == frame, "Flashplay input snapshot")
+                self.snapshots.add("input")
+            return super().copy(dst, src, size, unused)
+
         def notify(self, data, size, *_):
             if size == 16:
                 count, = self.read(data+15, "B")
-                self.events.append(("touch", count, self.load(data, 5*count)))
+                require(data == self.call_stack - frame_size + touch_offset, "Touch report location")
+                self.snapshots.add("touch")
+                packet = self.load(data, size)
+                self.events.append(("touch", count, packet))
             else:
                 self.events.append(("input", self.load(data, size)))
 
@@ -138,6 +156,7 @@ def compare(elf, app):
                (STATE, 512), (DMA, 68), (0x72D8, 2), (0x28000, 0x3f00))
     pair = UsbPair(elf, app, windows, Gamepad)
     for cpu in pair.both:
+        cpu.snapshots = set()
         cpu.start_stacks()
         cpu.write(CONTROLLER+384, "I", STATE)
     pair.call("usb_open_endpoint", 0x1E00C7E, 129, 3, 0, BUFFER)
@@ -215,6 +234,9 @@ def compare(elf, app):
                     "Gyro and battery sampling order")
 
     def prepare_flashplay(cpu):
+        # Only the contacts in use and their count are initialized. Compare
+        # the whole transmitted report, including unused contact slots.
+        cpu.store(cpu.call_stack - frame_size + touch_offset, scratch)
         cpu.store(CONTROLLER, bytes(6712))
         cpu.write(CONTROLLER+14, "B", 32)
         cpu.write(CONTROLLER+91, "BB", 1, 20)
@@ -229,6 +251,20 @@ def compare(elf, app):
         cpu.store(MAPPING, b"\xff"*900)
         cpu.store(0x6A00, bytes(12))
         cpu.write(DELAY, "B", 0)
+
+    # Switching from touch to direct input releases the active slots once.
+    # Slots that have no release remain untouched in the full wire report.
+    for active in (1, 2):
+        for cpu in pair.both:
+            prepare_flashplay(cpu)
+            cpu.write(MAPPING_STATE+38, "B", 2)
+            cpu.store(CONTROLLER+572, b"\x01"*active)
+        service()
+        for cpu in pair.both:
+            reports = [item[2] for item in cpu.events if item[0] == "touch"]
+            require(len(reports) == 1 and reports[0][15] == active and
+                    reports[0][5*active:15] == scratch[5*active:15],
+                    f"Release {active} contacts with untouched slots")
 
     # Exercise a real contact and its feedback binding in the same pass.
     # Press and hold for two samples, then release for two. Direct reports
@@ -356,4 +392,7 @@ def compare(elf, app):
             cpu.observe = next_sample
         service()
         require(all(cpu.observe is None for cpu in pair.both), "Sample replaced during hat conversion")
+    for cpu in pair.both:
+        require(cpu.snapshots == {"sticks", "input", "touch"},
+                "Gamepad stack buffers")
     return pair.results()
