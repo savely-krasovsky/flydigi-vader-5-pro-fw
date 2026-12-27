@@ -548,8 +548,11 @@ address after one byte and check the resulting mixed values.
 Ordinary commands choose after sampling inputs. A link change at handoff
 can still redirect the rumble prefix. For example, an SPI read can queue
 its reply on USB and take the rumble sequence from the ACL frame.
-The IMU enable handler finishes with the flag set even when the
-requested value was zero.
+USB reads the requested report mode after handoff. ACL reads it before
+sending. Both routes read the HCI state argument after handoff and
+the player lights argument before. IMU enable publishes the requested
+state, then forces the flag on. Only USB checks for a new disconnect
+request between these two writes.
 
 [Control transfers](usb/control.c) stage the smaller of the request length
 and the available data. A shorter reply schedules a final status write

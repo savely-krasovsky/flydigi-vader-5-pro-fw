@@ -30,10 +30,18 @@ static inline void sample_input(SwitchReplyPacket *packet)
     switch_reply_input(packet);
 }
 
+/* A new output may replace this byte while the response is
+ * being handed to the endpoint or to the ACL queue. */
+static inline uint8_t read_argument(const volatile SwitchOutput *output)
+{
+    return output->data[0];
+}
+
 static inline void usb_reply(const SwitchReply *reply)
 {
     switch_copy_payload(controller.report_work.bytes, reply, sizeof *reply);
-    controller.reply_pending = 1;
+    volatile uint8_t *pending = &controller.reply_pending;
+    *pending = 1;
 }
 
 static inline void acl_reply(const SwitchReplyPacket *packet)
@@ -249,14 +257,15 @@ void switch_subcommand(const uint8_t *frame)
             sample_input(packet);
             if (controller.switch_usb) {
                 usb_reply(reply);
-                uint8_t mode = wired->data[0];
+                uint8_t mode = read_argument(wired);
                 if (mode == SWITCH_EXTENDED || mode == SWITCH_STANDARD)
                     controller.switch_mode = mode;
             } else {
-                if (wireless->data[0] == SWITCH_EXTENDED) {
+                uint8_t mode = read_argument(wireless);
+                if (mode == SWITCH_EXTENDED) {
                     controller.switch_mode = SWITCH_EXTENDED;
                     controller.report_flags |= EXTENDED_REQUEST;
-                } else if (wireless->data[0] == SWITCH_STANDARD) {
+                } else if (mode == SWITCH_STANDARD) {
                     controller.switch_mode = SWITCH_STANDARD;
                     controller.report_flags |= STANDARD_REQUEST;
                 }
@@ -276,11 +285,11 @@ void switch_subcommand(const uint8_t *frame)
             sample_input(packet);
             if (controller.switch_usb) {
                 usb_reply(reply);
-                if (!wired->data[0])
+                if (!read_argument(wired))
                     controller.suspend_reply = 1;
             } else {
                 acl_reply(packet);
-                if (!wireless->data[0]) {
+                if (!read_argument(wireless)) {
                     bluetooth_disconnect();
                     controller.wired_requested = 1;
                     controller.disconnect_pending = 0;
@@ -356,10 +365,10 @@ void switch_subcommand(const uint8_t *frame)
             begin_command(packet, PLAYER_LIGHTS);
             sample_input(packet);
             if (controller.switch_usb) {
-                controller.profile_mask = wired->data[0];
+                controller.profile_mask = read_argument(wired);
                 usb_reply(reply);
             } else {
-                controller.profile_mask = wireless->data[0];
+                controller.profile_mask = read_argument(wireless);
                 acl_reply(packet);
             }
             controller.flags |= PEER_LINKED;
@@ -376,15 +385,16 @@ void switch_subcommand(const uint8_t *frame)
             begin_command(packet, IMU_ENABLE);
             sample_input(packet);
             if (controller.switch_usb) {
-                controller.imu_enabled = wired->data[0] != 0;
+                volatile Controller *pad = &controller;
+                pad->imu_enabled = read_argument(wired) != 0;
                 usb_reply(reply);
-                if (controller.disconnect_pending) {
+                if (pad->disconnect_pending) {
                     controller.hid_ready = 0;
                     controller.disconnect_pending = 0;
                     bluetooth_disconnect();
                 }
             } else {
-                controller.imu_enabled = wireless->data[0] != 0;
+                controller.imu_enabled = read_argument(wireless) != 0;
                 acl_reply(packet);
             }
             controller.imu_enabled = 1;
