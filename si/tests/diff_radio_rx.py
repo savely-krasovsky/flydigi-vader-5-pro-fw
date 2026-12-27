@@ -300,6 +300,40 @@ def frequency_handoff(pair):
     require(pair.factory.read(DESCRIPTOR+12, "I") == (2,), "Increase power for the new frame")
 
 
+def control_header(pair):
+    # Mirror a completed bank through the emulator's read callback. The
+    # transaction bit and opcode belong to the same byte, even when the
+    # receive path looks up a connection before processing an unsniff.
+    window = 0x30000
+    for bank, transaction, opcode in product((0, 1), (0, 1), (0x30, 0x06)):
+        command = bytes([opcode | transaction])
+        if opcode == 0x06:
+            command += b"\x18"
+        fill(pair, bank, 3, command)
+        pointer = LINKS + 92 + 4*bank
+        original, = pair.factory.read(pointer, "I")
+        for cpu in pair.both:
+            require(cpu.read(pointer, "I") == (original,), "Current receive bank")
+            cpu.write(pointer, "I", window)
+            cpu.write(FIRST, "B", 1-transaction)
+
+            def observe(address, width, write, value, cpu=cpu):
+                offset = address-window
+                if 0 <= offset < len(command):
+                    require(width == 1 and not write, "LMP control byte read")
+                    cpu.events.append(offset)
+                    return cpu.read(original+offset, "B")[0]
+                return cpu.mmio(address, width, write, value)
+
+            cpu.cpu.set_mmio(observe)
+        drain(pair, bank)
+        for cpu in pair.both:
+            cpu.cpu.set_mmio(cpu.mmio)
+            cpu.write(pointer, "I", original)
+            require(cpu.events == list(range(len(command))), "LMP header sampled once")
+            require(cpu.read(FIRST, "B") == (transaction,), "Unsniff transaction ID")
+
+
 def compare_pending(elf, app):
     from diff_classic_clock import STATE
 
@@ -318,6 +352,7 @@ def compare_pending(elf, app):
         require(pair.factory.read(LINKS+25, "B") == (0,), "Retried allocation")
         deliver(pair, data)
 
+    control_header(pair)
     for control in (b"\x06\x18", b"\x31", b"\x78"+pack("<IB", 500, 1)+bytes(10),
                     b"\x79"+pack("<IB", 0, 0)+bytes(10)):
         fill(pair, 0, 3, control)

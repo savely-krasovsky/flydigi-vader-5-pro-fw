@@ -141,7 +141,10 @@ static void update_link(RadioLink *link)
 static bool consume_control(RadioLink *link, RadioFrame *frame, unsigned bank)
 {
     const uint8_t *data = link->rx_buffer[bank];
-    unsigned opcode = data[0] & 0xfe;
+    /* The transaction ID shares the opcode byte. Retain the same sample
+     * across the connection lookup. */
+    uint8_t header = data[0];
+    unsigned opcode = header & 0xfe;
     if (opcode == LMP_SET_AFH) {
         /* The AFH command belongs to the frame that reported the packet. */
         afh_schedule(link, bt_read32(data, 1), data[5], data + 6);
@@ -154,10 +157,10 @@ static bool consume_control(RadioLink *link, RadioFrame *frame, unsigned bank)
     if (!connection)
         return false;
     if (opcode == LMP_UNSNIFF_REQUEST) {
-        connection->transaction = data[0] & 1;
+        connection->transaction = header & 1;
         sniff_peer_exit(connection);
     } else if (opcode == LMP_ACCEPTED && data[1] == (LMP_UNSNIFF_REQUEST >> 1)) {
-        connection->transaction = data[0] & 1;
+        connection->transaction = header & 1;
         sniff_stopped(connection);
     } else {
         return false;
