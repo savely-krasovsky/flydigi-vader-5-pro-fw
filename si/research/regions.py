@@ -9,6 +9,7 @@ from pathlib import Path
 from pi32v2_emu.encoding import TABLE
 
 from machine import DATA, FLASH, Machine, reference, require
+from trace_slots import byte_ranges
 
 # Half-open CPU addresses. Keep mixed application / library sections
 # together. A name describes the code in the area, not its provenance.
@@ -112,6 +113,24 @@ def implementation_map(rows, instructions):
     return providers
 
 
+def execution_gaps(rows, instructions, visited):
+    """Group unvisited instruction bytes by their original link range."""
+    missing = instructions - visited
+    gaps = []
+    for row in rows:
+        start = row["offset"]
+        offsets = missing.intersection(range(start, start + row["size"]))
+        if offsets:
+            gaps.append(dict(section=row["section"], provider=row["provider"],
+                             status=row["status"], bytes=len(offsets), ranges=byte_ranges(offsets)))
+            missing.difference_update(offsets)
+    if missing:
+        # Instruction regions include a few alignment slots between functions.
+        gaps.append(dict(section=None, provider=None, status="unassigned", bytes=len(missing),
+                         ranges=byte_ranges(missing)))
+    return sorted(gaps, key=lambda g: (g["status"] == "exact", -g["bytes"], g["ranges"][0][0]))
+
+
 def report(app, output):
     regions, instructions, tables = survey(app)
     mapped = set().union(*regions.values())
@@ -138,6 +157,7 @@ def report(app, output):
                       parallel_bytes=len(offsets & paired),
                       exact=len(offsets & identical), c_visited=len(offsets & native & visited),
                       c_exact=len(offsets & native & identical))
+        counts["exact_visited"] = len(offsets & identical & visited)
         areas[title] = counts
         print(f"{title:26} {len(offsets):7} {len(offsets)/len(mapped):8.2%} "
               f"{counts['c']:8} {counts['visited']:8} {counts['exact']:8}")
@@ -146,8 +166,15 @@ def report(app, output):
               f"code), {len(entries & visited)} visited, {len(entries & identical)} exact")
     print(f"Outside instruction regions: {len(app)-len(mapped)} bytes "
           f"({len(identical-mapped)} exact)")
+    gaps = execution_gaps(matches["ranges"], mapped, visited)
+    unvisited = mapped - visited
+    require(sum(g["bytes"] for g in gaps) == len(unvisited), "Missing instruction count")
+    require(sum(g["bytes"] for g in gaps if g["status"] == "exact") ==
+            len(unvisited & identical), "Missing exact instruction count")
+    print(f"Unvisited instruction bytes: {len(unvisited)} "
+          f"({len(unvisited & identical)} exact, {len(unvisited - identical)} open)")
     summary = dict(instructions=instructions, table_bytes=tables, instruction_bytes=len(mapped),
-                   regions=areas)
+                   regions=areas, gaps=gaps)
     (output / "regions.json").write_text(json.dumps(summary, indent=2) + "\n")
 
 

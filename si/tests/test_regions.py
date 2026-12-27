@@ -7,7 +7,7 @@ from pi32v2_emu.encoding import TABLE, enc
 
 from machine import DATA, FLASH
 from trace_slots import byte_ranges, parallel_slots
-from research.regions import branch_target, implementation_map, switch_table
+from research.regions import branch_target, execution_gaps, implementation_map, switch_table
 
 
 class RegionTests(unittest.TestCase):
@@ -39,6 +39,25 @@ class RegionTests(unittest.TestCase):
         self.assertEqual(offsets["sdk"], {10, 11})
         with self.assertRaises(AssertionError):
             implementation_map(rows + [rows[0]], code)
+
+    def test_execution_gaps(self):
+        rows = [
+            dict(section="entry", provider="assembly", offset=0, size=8, status="exact"),
+            dict(section="switch", provider="c", offset=8, size=12, status="size"),
+            dict(section="data", provider="c", offset=20, size=4, status="exact"),
+            dict(section="handler", provider=None, offset=26, size=4, status="unplaced"),
+        ]
+        # Inline table at [12,16), data at [20,24), unassigned slot at [24,26).
+        code = set(range(30)) - set(range(12, 16)) - set(range(20, 24))
+        visited = {0, 1, 10, 11, 26, 27, 28, 29}
+        gaps = execution_gaps(rows, code, visited)
+        self.assertEqual(gaps, [
+            dict(section="switch", provider="c", status="size", bytes=6,
+                 ranges=[[8, 10], [16, 20]]),
+            dict(section=None, provider=None, status="unassigned", bytes=2, ranges=[[24, 26]]),
+            dict(section="entry", provider="assembly", status="exact", bytes=6, ranges=[[2, 8]]),
+        ])
+        self.assertEqual(execution_gaps(rows, code, code), [])
 
     def test_parallel_trace(self):
         cpu = Core()

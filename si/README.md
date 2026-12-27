@@ -177,6 +177,14 @@ These counts measure the extent of the mapping. They cannot certify the
 completeness of the source. The per-region totals in `regions.json` include
 the intersections of C spans with executed and identical instructions.
 
+Use `exact_visited` for the intersection of the two checks across all
+providers. The `gaps` list groups unvisited instruction bytes by original
+link range, with half-open file offsets in `ranges`. It lists open ranges
+first, largest gaps first within each group. A null section marks bytes
+between ranges. Inline tables and other data never appear in this list.
+An unvisited instruction may be unreachable, for instance after a fatal
+assertion. Inspect its incoming branches before adding a test.
+
 The map contains 188,452 candidate instruction bytes and 29,496 other bytes,
 including 2,398 bytes in jump tables. It is a static estimate. Padding and
 unreferenced code can decode, and indirect targets can be missing. It differs
