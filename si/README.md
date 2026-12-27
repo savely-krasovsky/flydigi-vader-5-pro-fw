@@ -2746,10 +2746,16 @@ for this profile. A Read By Type request for handles 22–40 still returns
 all six characteristic declarations in one 44-byte ATT response. The
 48-byte L2CAP packet occupies two radio fragments of 27 and 21 bytes.
 The test acknowledges them separately and checks for one HCI completion.
+After data length negotiation the peer accepts 100 bytes and sends up
+to 70. The same response then fits in one transmit bank. Feature, version
+and length replies wait on the control queue until the next radio IRQ.
+Their acknowledgements release the DMA buffers without returning ACL
+credits to the host.
 
 A UART subscription puts the host to sleep for one tick between the
 Write Response and the parameter update. Completing both TX banks
-reports two packets. The same version query is silent before subscription
+reports two packets. The simulated Central declines the requested interval
+on signaling CID 5. The same version query is silent before subscription
 and produces a notification afterward. Motor writes reach the two
 `CompanionFeedback` bytes read by [Main](../main/display/board_client.c)
 over SPI. The model supplies DMA data and completion flags at user-task

@@ -11,8 +11,10 @@ from struct import pack
 
 from board import CONTROLLER, packet as board_packet
 from diff_dongle import boot_pointers, compare_state
-from diff_le import LAYER, RADIOS, SLOTS, list_entries
+from diff_le import EXCHANGE, LAYER, RADIOS, SLOTS, list_entries
 from diff_le_adv import PEER
+from diff_le_packet import INFO, VERSION
+from diff_le_rx import receive_buffer
 from diff_reset import load_image
 from host_radio import ATT, TX, Peripheral, direct_report, input_notification, main_sample
 from kernel import RUNNING
@@ -109,6 +111,7 @@ def compare(elf, app):
         compare_mailboxes(a, b)
         require(a.load(host, 12) == b.load(host, 12) and
                 a.load(arena, 2048) == b.load(arena, 2048), "HCI host and event memory")
+        require(a.load(INFO, 168) == b.load(INFO, 168), "LE controller parameters")
         link, table = a.read(RADIOS+472, "II")
         if table == CALLBACKS:
             require(a.load(link, 304) == b.load(link, 304), "LE link state")
@@ -156,21 +159,44 @@ def compare(elf, app):
         require(pointer == b.prepare_rx(bank, llid, payload), "RX bank address")
         return pointer, interrupt()
 
-    def receive(bank, att):
-        payload = pack("<HH", len(att), ATT)+att
+    def receive(bank, data, channel=ATT):
+        payload = pack("<HH", len(data), channel)+data
         received = pack("<HH", 0x2050, len(payload))+payload
         pointer, packets = deliver(bank, 2, payload)
         require(original[:3] == [("H4", 2, pointer, received),
                                  ("post", 0x400002, (pointer, len(received))),
                                  ("receive", pointer, received)], "ACL packet handoff")
-        counts["LE scheduled ATT request"] += 1
+        counts["LE scheduled ATT request" if channel == ATT else "LE signaling response"] += 1
         return pointer, packets
 
     def bank_content(index, data, llid=2):
-        tx, = a.read(TX+4*index, "I")
-        header, size = a.read(tx+12, "HB")
-        require((header >> 4 & 3, size, a.load(tx+16, size)) ==
-                (llid, len(data), data), "TX bank content")
+        for cpu in (a, b):
+            tx, = cpu.read(TX+4*index, "I")
+            offset, = cpu.read(RADIOS+18+2*index, "H")
+            descriptor, = cpu.read(RADIOS+26+2*index, "H")
+            require(tx and EXCHANGE+offset == tx+16 and descriptor & 0xFF03 == (len(data)<<8 | llid),
+                    "Radio DMA pointer, length and LLID")
+            header, size = cpu.read(tx+12, "HB")
+            require((header >> 4 & 3, size, cpu.load(tx+16, size)) ==
+                    (llid, len(data), data), "TX bank content")
+
+    def control(bank, pdu, response, *events):
+        # Control replies wait on a separate queue until the next radio
+        # interrupt. Only ACL completions return HCI packet credits.
+        rx = receive_buffer(a, bank)
+        _, packets = deliver(bank, 3, pdu)
+        require(not packets and released[0] == [rx], "Control packet ownership")
+        check_events(*events)
+        queue = RADIOS+400
+        queued, = list_entries(a, queue)
+        require(list(list_entries(b, queue)) == [queued] and a.read(TX, "II") == (0, 0),
+                "Queued link control response")
+        require(not interrupt() and not original and a.read(TX, "I") == (queued,) and
+                not list(list_entries(a, queue)), "Link control service")
+        bank_content(0, response, llid=3)
+        acknowledge(0, completed=0)
+        require(released[0] == [queued], "Link control response ownership")
+        counts["LE scheduled control"] += 1
 
     def acknowledge(*banks, completed=1):
         for cpu in (a, b):
@@ -184,7 +210,7 @@ def compare(elf, app):
             check_events(event)
             require(a.read(link+124, "II") == (link+124, link+124), "Outstanding ACL leak")
         else:
-            require(not original and not packets, "Early ACL acknowledgement")
+            require(not original and not packets, "Unexpected HCI completion")
         counts["LE scheduled TX completion"] += 1
 
     def disconnect(bank):
@@ -209,13 +235,14 @@ def compare(elf, app):
                 require(released[0].count(packet) == 1, "Abandoned TX buffer was not freed once")
         counts["LE scheduled disconnect"] += 1
 
-    def request(bank, att, response, *, pending=False):
+    def request(bank, att, response, *, limit=27, pending=False):
         pointer, packets = receive(bank, att)
         reply = pack("<HH", len(response), ATT)+response
         require(packets == [(2, pack("<HH", 0x50, len(reply))+reply)], "ATT response")
         require(original[3:] == [("release", pointer)], "ACL released exactly once")
         transfer, = a.read(link+124, "I")
-        fragments = [reply[i:i+27] for i in range(0, len(reply), 27)]
+        require(a.read(link+284, "H") == (limit,), "Negotiated transmit limit")
+        fragments = [reply[i:i+limit] for i in range(0, len(reply), limit)]
         require(a.read(transfer+8, "B") == (len(fragments),), "Outstanding ACL fragments")
         for index, data in enumerate(fragments):
             bank_content(index, data, 1 if index else 2)
@@ -231,6 +258,11 @@ def compare(elf, app):
 
     check()
     link = connect(PEER, 1)
+    features = b"\x3f"+bytes(7)
+    control(0, b"\x08"+features, b"\x09\x21"+bytes(7))
+    control(1, b"\x0c"+VERSION, bytes.fromhex("0c 0a d605 7207"))
+    require(a.load(INFO+21, 8) == features and a.load(INFO+29, 5) == VERSION,
+            "Peer feature mask and version")
     request(0, b"\x02\x85\0", b"\x03\x17\0")
     request(1, b"\x0a\x0e\0", b"\x0b7.1.2.1")
     # The firmware returns all six characteristic declarations even though
@@ -277,6 +309,19 @@ def compare(elf, app):
     direct(pointer, advance(), pack("<HH", 0x50, len(update))+update, 20)
     bank_content(1, update)
     acknowledge(0, 1, completed=2)
+    # The Central declines the requested interval on CID 5. No further
+    # update is requested, including after a later reconnect.
+    pointer, packets = receive(1, pack("<BBHH", 19, 1, 2, 1), channel=5)
+    require(not packets and original[3:] == [("release", pointer)] and
+            a.read(CONTROLLER+460, "B") == (1,), "Connection parameter response")
+
+    # The peer's receive limits govern our transmitter and vice versa.
+    # The same declarations now fit in a single link-layer packet.
+    limits = pack("<4H", 100, 912, 70, 672)
+    control(0, b"\x14"+limits, pack("<B4H", 21, 251, 2120, 251, 2120),
+            bytes.fromhex("3e0b 075000")+limits)
+    require(a.read(link+286, "H") == (70,), "Negotiated receive limit")
+    request(1, discovery, declarations, limit=100)
 
     pointer, packets = receive(1, b"\x52\x27\0"+version)
     identity = version+bytes(4)+b"\x36\x05"+bytes(11)
