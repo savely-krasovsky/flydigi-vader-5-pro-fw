@@ -16,9 +16,10 @@ BLOCK = bytes(range(16))
 
 def compare_roles(elf, app):
     pair, _ = connected(elf, app, DecoderPort)
-    for role, handler, step in ((0, 0x1E1EAE0, 2), (1, 0x1E1E152, 64)):
-        for cpu in pair.both:
-            cpu.write(FIRST+140, "I", handler)
+    for role, handler, step in ((0, pair.address(0x1E1EAE0, "lmp_master"), 2),
+                                (1, pair.address(0x1E1E152, "lmp_slave"), 64)):
+        for cpu, target in zip(pair.both, handler, strict=True):
+            cpu.write(FIRST+140, "I", target)
             cpu.write(FIRST+40, "BBB", 10, 0, role)
         for command in (0, 0x409, 0x40a, 0x428):
             require(process(pair, command=command) == (10, 0), "No host word needed while idle")
@@ -71,7 +72,7 @@ def check_mode_handoff(pair):
             (46, 32, 0, 1, 8, 52), (46, 30, 0, 1, 8, 46), (52, 32, 0, 1, 8, 52)):
         for cpu in pair.both:
             cpu.write(FIRST+40, "BBB", 8, step, role)
-            cpu.write(FIRST+140, "I", 0x1E1E152)
+            cpu.write(FIRST+140, "I", cpu.symbols.get("lmp_slave", 0x1E1E152))
         result = pair.call("lmp_slave_encrypt", 0x1E28032, FIRST, opcode, extended, result=True)
         require(pair.factory.read(FIRST+40, "BB") == (stage, next_step), "Mode transition")
         require(result == (2 if stage == 7 else 0), "Mode dispatch result")
@@ -165,7 +166,7 @@ def compare_establishment(elf, app):
     pair, link = connected(elf, app, DecoderPort)
     for cpu in pair.both:
         cpu.write(FIRST+40, "4B", 0, 62, 1, 0)
-        cpu.write(FIRST+140, "I", 0x1E1E152)
+        cpu.write(FIRST+140, "I", cpu.symbols.get("lmp_slave", 0x1E1E152))
         cpu.write(link+39, "B", 8)
     require(process(pair, bytes((6, 45))) == (0, 62), "Unrelated acceptance")
     require(process(pair, bytes((6, 51))) == (0, 64), "Host connection accepted by peer")
@@ -191,7 +192,7 @@ def compare_connected(elf, app):
     pair, link = connected(elf, app, DecoderPort)
     for cpu in pair.both:
         cpu.write(FIRST+40, "4B", 10, 0, 1, 0)
-        cpu.write(FIRST+140, "I", 0x1E1E152)
+        cpu.write(FIRST+140, "I", cpu.symbols.get("lmp_slave", 0x1E1E152))
         cpu.write(link+39, "B", 8)
     # The connected handler checks byte two directly, unlike the common
     # decoder which reads the rejected extended opcode from byte three.

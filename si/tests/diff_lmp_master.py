@@ -209,7 +209,7 @@ def compare_mode(elf, app):
         require(change, "Pending role change")
         for cpu in pair.both:
             cpu.write(FIRST+40, "BBB", 7, 43, role)
-            cpu.write(FIRST+140, "I", 0x1E1EAE0)
+            cpu.write(FIRST+140, "I", cpu.symbols.get("lmp_master", 0x1E1EAE0))
             cpu.write(change+11, "B", state)
             cpu.write(change+15, "B", 1)
         pair.call("lmp_master_encrypt", 0x1E281E8, FIRST, 6, 34, DATA, budget=15000)

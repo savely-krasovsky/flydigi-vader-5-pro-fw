@@ -17,7 +17,7 @@ def setup(elf, app):
         cpu.regs[RANDOM] = RANDOM_WORD
         cpu.write(FIRST+40, "BB", 0, 26)
         cpu.write(FIRST+79, "B", 1)
-        cpu.write(FIRST+140, "I", 0x1E1EAE0)
+        cpu.write(FIRST+140, "I", cpu.symbols.get("lmp_master", 0x1E1EAE0))
     return pair, link
 
 

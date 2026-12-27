@@ -65,11 +65,34 @@ def bind(cpu):
     cpu.hook(STOP, stop)
 
 
+# The baseband uses eight physical slots. A released timer retains the
+# last context and handler until the scheduler reuses it.
+SLOT_HANDLERS = (
+    (0x1E04C80, "activity_schedule"),
+    (0x1E0EF2E, "idle_timeout"),
+    (0x1E1E936, "lmp_role_timeout"),
+    (0x1E1EF40, "lmp_switch_prepare"),
+    (0x1E1EF70, "lmp_switch_schedule"),
+    (0x1E1F01E, "lmp_switch_begin"),
+    (0x1E25A98, "radio_coexistence"),
+    (0x1E25DC4, "afh_timeout"),
+    (0x1E25E94, "radio_voice_retry"),
+    (0x1E2605A, "radio_voice_tick"),
+    (0x1E2633A, "radio_voice_anchor"),
+    (0x1E26E00, "sniff_begin"),
+    (0x1E26FFE, "sniff_sleep"),
+    (0x1E270E6, "sniff_prepare"),
+    (0x1E2710A, "sniff_listen"),
+    (0x1E27190, "sniff_wake"),
+    (0x1E28A3A, "tws_timeout"),
+)
+
+
 def watch_slot_timers(pair):
     for slot in range(8):
         handler = STATE+16+slot*8+4
-        pair.bind_pointer(handler, 0x1E04C80, "activity_schedule")
-        pair.bind_pointer(handler, 0x1E0EF2E, "idle_timeout")
+        for original, symbol in SLOT_HANDLERS:
+            pair.bind_pointer(handler, original, symbol)
 
 
 def compare_schedule(elf, app):

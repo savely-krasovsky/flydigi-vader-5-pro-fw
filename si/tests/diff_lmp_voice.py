@@ -215,7 +215,7 @@ def voice_link(elf, app):
     pair, link = connected(elf, app, VoicePort)
     for cpu in pair.both:
         cpu.write(FIRST+40, "BBB", 10, 0, 1)
-        cpu.write(FIRST+140, "I", 0x1E1E152)
+        cpu.write(FIRST+140, "I", cpu.symbols.get("lmp_slave", 0x1E1E152))
         cpu.write(link+39, "B", 8)
         prepare_events(cpu)
     return pair, link
