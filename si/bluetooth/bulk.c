@@ -12,38 +12,9 @@ TransmitPacket *transmit_front(ListHead *queue)
     return TRANSMIT_FROM_QUEUE(queue->next);
 }
 
-TransmitPacket *transmit_alloc(unsigned size)
-{
-    TransmitPacket *packet;
-    while (!(packet = buffer_alloc(tx_pool(), sizeof *packet + size)))
-        semaphore_wait(&acl_tx_ready, 0);
-    packet->offset = 0;
-    packet->encryption_before = 0;
-    packet->encryption_after = 0;
-    packet->event_before = 0;
-    packet->event_after = 0;
-    uint8_t actions = packet->actions;
-    packet->max_slots_after = 0;
-    packet->actions = actions & 0xe0;
-    packet->queue.next = &packet->queue;
-    packet->queue.previous = &packet->queue;
-    return packet;
-}
-
 void transmit_shrink(TransmitPacket *packet, unsigned length)
 {
     buffer_shrink(packet, length + sizeof *packet);
-}
-
-void transmit_release(TransmitPacket *packet)
-{
-    trace_caller();
-    buffer_check(packet);
-    interrupt_lock();
-    list_unlink(&packet->queue);
-    interrupt_unlock();
-    buffer_release(packet);
-    semaphore_post(&acl_tx_ready);
 }
 
 void receive_limit(int link, uint8_t percent)

@@ -1807,13 +1807,20 @@ up the TWS transmit pool in the controller startup test.
 
 ### Classic packet ownership
 
-BR/EDR uses [separate pools](bluetooth/bulk.c) for transmission (3 KiB)
-and reception (12 KiB). The link manager also takes memory from the
+BR/EDR uses separate [transmit](bluetooth/lmp_packet.c) (3 KiB) and
+[receive](bluetooth/bulk.c) (12 KiB) pools. The link manager also takes memory from the
 receive pool. The two links have independent percentage limits. A receive
 allocation checks the current usage before charging the complete block to
 the link, so a single packet can push usage over the limit. With the transmit
 pool full, the packet allocator waits on a semaphore. The test stops at
 that wait and checks its arguments. It does not simulate radio transmission.
+
+The common Classic section starts at the word-oriented random number
+reader. Its 17 functions share short branches across the event, packet
+and link manager modules. In particular the completion event jumps back
+to the event encoder and the fixed-length random request jumps back to
+the word reader. The layout link places the entire section at once.
+The comparison still checks each function separately.
 
 The [audio queue](bluetooth/audio_queue.c) counts announced L2CAP payloads
 and completed packets held for the codec. Flushing a channel discards its
