@@ -24,6 +24,7 @@ class User(Board):
         self.retry_interrupt = None
         self.page_change = None
         self.service_change = None
+        self.reconnect_target = None
         self.hook(self.symbols.get("gamepad_service", 0x1E084B8), lambda *_: self.event("gamepad"))
         self.hook(self.symbols.get("render_tick", 0x1E0A59C), lambda *_: self.event("render"))
         self.hook(self.symbols.get("radio_random_page", 0x1E21C3E), self.page)
@@ -40,6 +41,8 @@ class User(Board):
 
     def event(self, *fields):
         super().event(*fields)
+        if fields == ("gamepad",):
+            self.reconnect_target = None
         if self.delay_change is not None:
             ticks, offset, fmt, value = self.delay_change
             if fields == ("delay", ticks):
@@ -58,6 +61,14 @@ class User(Board):
         self.write(CONTROLLER + 104, "B", action)
 
     def run(self, count):
+        if self.reconnect_target is not None:
+            # Count executed instructions after the time update until
+            # gamepad_service. The radio callback itself is a hook.
+            armed = self.read(CONTROLLER + 158, "H") == (self.reconnect_target,)
+            steps = super().run(1)
+            if armed:
+                self.reconnect_steps += steps
+            return steps
         if self.after_sample is not None:
             steps = super().run(1)
             # Arm the marker at the indicator or reconnect clock update.
@@ -339,8 +350,15 @@ def compare(elf, app):
         data[56], data[512] = 9, requested
         pack_into("<H", data, 158, previous)
         pack_into("<I", data, 500, 4)
-        events = tick(data)
         elapsed = (previous + 1) & 65535
+        for cpu in pair.both:
+            cpu.reconnect_target = elapsed
+            cpu.reconnect_steps = 0
+        events = tick(data)
+        a, b = pair.both
+        require(a.reconnect_target is b.reconnect_target is None and
+                a.reconnect_steps == b.reconnect_steps > 0,
+                f"Gamepad dispatch after reconnect tick {elapsed} with request {requested}")
         expected = bool(requested) and elapsed <= 600 and elapsed % 100 == 0
         require(any(event[0] == "connect" for event in events) == expected, "Reconnect window")
 

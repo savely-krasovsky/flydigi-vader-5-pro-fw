@@ -1,5 +1,6 @@
 #include "link/user.h"
 #include "link/peer.h"
+#include "link/reconnect.h"
 #include "link/bluetooth.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/random_page.h"
@@ -25,7 +26,6 @@ enum {
     PAGE_WORKSPACE_BYTES = 8,
     RETRY_DELAY = 40,
     RECONNECT_PERIOD = 100,
-    RECONNECT_WINDOW = 600,
 };
 
 static void indicator_tick(void)
@@ -204,21 +204,14 @@ static void service_tick(void)
             controller.reconnect_time = 0;
             controller.service_requested = 1;
         } else {
-            /* Sample the radio request before the period check. A zero
-             * limit alone cannot reject a wrapped timer at tick zero. */
+            /* Keep the radio request sampled before the period check. */
             uint8_t requested = pad->service_requested;
-            uint16_t limit = 0;
-            if (requested)
-                limit = RECONNECT_WINDOW;
-            if (!(elapsed % RECONNECT_PERIOD) && elapsed <= limit && requested) {
-                uint32_t flags = pad->flags;
-                uint8_t mode = pad->mode;
-                if (!(flags & SWITCH_PAGE) && mode != MODE_FLASHPLAY)
-                    bluetooth_connect();
-            }
+            uint16_t limit = reconnect_window(requested);
+            if (!(elapsed % RECONNECT_PERIOD) && elapsed <= limit)
+                reconnect_if_requested(requested);
         }
     } else if (controller.pending_mode == IDLE_MODE) {
-        uint16_t limit = controller.service_requested ? RECONNECT_WINDOW : 0;
+        uint16_t limit = reconnect_window(controller.service_requested);
         if (elapsed > limit)
             controller.reconnect_time = limit + 1;
     }

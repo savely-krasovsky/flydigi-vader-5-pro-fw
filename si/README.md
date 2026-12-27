@@ -1015,8 +1015,11 @@ On a reconnect tick SI samples the disconnect and peer bytes in that
 order, even with a disconnect pending. A request arriving during the
 100-tick period check takes effect on a later tick. When due, the task
 reads the page flag and then the mode. Switching to Flashplay between
-those samples blocks the call. Instruction-step tests exercise these
-boundaries and timer wraparound.
+those samples blocks the call. Tests count instructions from the
+[reconnect timer](link/reconnect.c) update to gamepad dispatch, including
+the 600-tick boundary and timer wraparound. The Bluetooth callback is
+hooked. The branch after rendering can still delay the next mailbox
+post by one instruction.
 The [battery tests](tests/diff_battery.py) run each task from its entry
 to the motion sampler. A missing ADC reference
 makes the BR23 divider return zero. The [scan tests](tests/diff_adc.py)
