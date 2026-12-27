@@ -115,7 +115,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/radio_rx_dispatch.o bluetooth/radio_rx.o bluetooth/radio_tracking.o \
                    bluetooth/radio_tx.o bluetooth/handoff.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
-                   bluetooth/tws_link.o bluetooth/tws_media.o bluetooth/tws_data.o \
+                   bluetooth/tws_link.o bluetooth/tws_media.o bluetooth/tws_keys.o bluetooth/tws_data.o \
                    bluetooth/tws_transmit.o bluetooth/tws_transfer.o bluetooth/tws_complete.o \
                    bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/search_activity.o \
                    bluetooth/classic_rx.o bluetooth/discovery_irq.o bluetooth/random_page.o \
@@ -179,7 +179,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u ccm_transfer -u aes_encrypt_block \
        -u le_accepted -u le_filter_request -u le_initial_tx_octets -u le_initial_tx_time \
        -u le_cancel_power -u le_radio_free -u key_request_fields \
        -u le_slot_alloc -u le_radio_alloc -u le_attach -u le_standby \
-       -u radio_tx_power -u radio_tx_settings -u tws_esco_countdown -u tws_media_channel \
+       -u radio_tx_power -u radio_tx_settings -u tws_esco_countdown -u tws_media_channel -u tws_keys_channel \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
        -u list_remove -u list_append -u queue_send -u application_wait \
        -u mass_send -u mass_task -u usb_read_packet -u usb_take_rx \

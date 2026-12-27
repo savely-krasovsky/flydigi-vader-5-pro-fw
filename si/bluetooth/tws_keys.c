@@ -4,25 +4,37 @@
 #include "system/interrupt.h"
 #include <string.h>
 
-enum { KEY_BANK = 1, KEY_SENT = 2, KEY_RECORD_SIZE = 8 };
+enum { TWS_KEYS_CHANNEL = 8, KEY_BANK = 1, KEY_SENT = 2, KEY_RECORD_SIZE = 8 };
 
-int tws_keys_build(LmpConnection *link, uint8_t *output, int option)
+/* BR23 dispatches all five button callbacks in classic_tws_code.
+ * The exchange callback uses short calls within that group. */
+#pragma code_seg(".text.classic_tws_code.keys")
+static int tws_keys_build(LmpConnection *link, uint8_t *output, int option)
 {
     (void)link;
     (void)option;
     interrupt_lock();
     unsigned bank = controller.tws_key_bank & KEY_BANK;
-    if (controller.tws_key_length[bank]) {
+    unsigned count = controller.tws_key_length[bank];
+    if (count) {
         controller.tws_key_bank |= KEY_SENT;
         *output++ = controller.tws_key_tx;
-        memcpy(output, controller.tws_keys[bank], controller.tws_key_length[bank]);
+        memcpy(output, controller.tws_keys[bank], count);
     }
     interrupt_unlock();
-    unsigned length = controller.tws_key_length[bank];
-    return length ? length + 1 : 0;
+
+    /* A completion can switch banks as soon as interrupts resume. The
+     * result samples the original bank's live byte, even if it changed
+     * after the copy. */
+    const volatile uint8_t *slot =
+        &controller_memory.bytes[bank] + offsetof(Controller, tws_key_length);
+    unsigned length = *slot;
+    if (length)
+        return length + 1;
+    return 0;
 }
 
-void tws_keys_sent(LmpConnection *link)
+static void tws_keys_sent(LmpConnection *link)
 {
     (void)link;
     interrupt_lock();
@@ -35,7 +47,7 @@ void tws_keys_sent(LmpConnection *link)
     interrupt_unlock();
 }
 
-void tws_keys_receive(LmpConnection *link, uint8_t *data, int length)
+static void tws_keys_receive(LmpConnection *link, uint8_t *data, int length)
 {
     (void)link;
     SystemEvent event = {.type = 0};
@@ -55,14 +67,14 @@ void tws_keys_receive(LmpConnection *link, uint8_t *data, int length)
     }
 }
 
-int tws_keys_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
+static int tws_keys_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
 {
     if (length)
         tws_keys_receive(link, data, length);
     return reply ? tws_keys_build(link, reply, 0) : 0;
 }
 
-void tws_keys_event(LmpConnection *link, int event, void *context)
+static void tws_keys_event(LmpConnection *link, int event, void *context)
 {
     (void)context;
     (void)link;
@@ -74,3 +86,10 @@ void tws_keys_event(LmpConnection *link, int event, void *context)
         controller.tws_key_length[1] = 0;
     }
 }
+
+#pragma code_seg()
+
+const TwsChannel tws_keys_channel = {TWS_KEYS_CHANNEL,  1,
+                                     tws_keys_build,    tws_keys_sent,
+                                     tws_keys_exchange, tws_keys_sent,
+                                     tws_keys_receive,  tws_keys_event};
