@@ -336,15 +336,24 @@ definitions as the default link.
 The [link](link/) accepts all seven requests from
 [Main](../main/display/board_client.c). See [the protocol](../docs/protocol.md#main-and-si)
 for the fields and reset path. The component tests use
-[pi32v2-emu](https://github.com/pskillen/pi32v2-emu). The second test
-also needs the [Main build tools](../main/README.md) and runs the linked
-ARM client against both `component.elf` and `layout.elf`. Each link starts
-with fresh emulators. Both SPI drivers run against a model of GPIO and byte clocks,
+[pi32v2-emu](https://github.com/pskillen/pi32v2-emu). The `check-main` target
+uses the [Main build tools](../main/README.md) and runs the linked ARM client
+against `component.elf` and `layout.elf`. With `SDK=1` it also runs against
+the independently linked `application.elf`. Each link starts with fresh
+emulators. Both SPI drivers run against a model of GPIO and byte clocks,
 including the port and DMA interrupts on SI. It covers both uploads, version,
 selection, pairing, display, exchange and polling. The same test follows
 the 13-byte Main serial number and the SI version from `board_version`
 to two Flashplay notifications. It checks the serial bytes, reversed
 version octets and both checksums before the radio send.
+
+The [upload test](tests/interop.py) pauses a colour transfer after the first
+24 bytes. An animation can finish while SI waits for the remaining six.
+Restarting the colour transfer at chunk zero returns index `0xff` and
+resets that transfer. Main stops on this reply. The next attempt sends
+both chunks and drives SPI2. Empty uploads leave the bus idle. Main also
+polls all four combinations of PA8 and PA9 while USB is active. PA8 takes
+priority, independently of the cable state and pairing transport.
 
 Install the repository's formatting tools with
 `make venv` at the root for `make -C si format-check`.

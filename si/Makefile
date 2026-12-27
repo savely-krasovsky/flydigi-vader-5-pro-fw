@@ -342,10 +342,11 @@ check: $(ELF) $(OUT)/layout.elf
 	SI_ELF=$(ELF) $(PYTHON) -m unittest discover -s tests
 	SI_ELF=$(OUT)/layout.elf $(PYTHON) -m unittest discover -s tests
 
-check-main: $(ELF) $(OUT)/layout.elf
+check-main: $(ELF) $(OUT)/layout.elf $(if $(filter 1,$(SDK)),$(OUT)/application.elf)
 	$(MAKE) -C ../main OUT=../out/main all ../out/main/layout.txt
-	$(PYTHON) tests/interop.py ../out/main/main.elf $(ELF)
-	$(PYTHON) tests/interop.py ../out/main/main.elf $(OUT)/layout.elf
+	set -e; for elf in $^; do \
+	    $(PYTHON) tests/interop.py ../out/main/main.elf "$$elf"; \
+	done
 
 LAYOUT_OBJECTS := $(OBJECTS) $(OUT)/system/reset.o
 .PHONY: layout match
