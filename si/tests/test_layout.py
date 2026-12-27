@@ -55,7 +55,9 @@ class PlacementTests(unittest.TestCase):
         _, loaded, symbols, _ = load_elf(Path(ELF).read_bytes())
         start = symbols["memory_ready"]
         self.assertEqual(start, 0x4FB4)
-        self.assertEqual(symbols["heap"], start + 4)
+        self.assertEqual(symbols["heap_end"], start + 4)
+        self.assertEqual(symbols["heap_minimum"], start + 8)
+        self.assertEqual(symbols["heap_available"], start + 12)
         self.assertIn((start, bytes(16)), loaded)
 
     def test_constant_catalog(self):

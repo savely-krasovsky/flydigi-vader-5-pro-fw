@@ -50,7 +50,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    system/queue_irq.o system/post.o usb/mass_sync.o system/application_wait.o \
                    system/delay.o system/queue.o system/interrupt.o system/event_queue.o system/mutex.o \
                    system/queue_init.o system/task.o usb/mass_shutdown.o system/semaphore.o \
-                   system/task_exit.o system/message.o $(NOR) \
+                   system/task_exit.o system/message.o system/heap.o system/heap_release.o $(NOR) \
                    usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
                    driver/buttons.o driver/button_scan.o link/bus_start.o link/dongle.o \
@@ -152,10 +152,11 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            profile/axis profile/mapping profile/source storage/address storage/config storage/file_open storage/router \
            storage/update_events storage/vm_flash storage/vm_write \
            switch/calibration system/application system/buffer_check system/event_registry \
-           system/heap_release system/scheduler_boot \
-           system/task_config usb/bus usb/endpoint_config usb/features
+           system/scheduler_boot system/task_config usb/bus usb/endpoint_config usb/features
 # Inline the position and tick updates for each Flashplay movement mode.
 $(OUT)/profile/follow.o: OPT := -Os
+# Inline arena initialization and the split path in the BR23 heap manager.
+$(OUT)/system/heap.o: OPT := -Os
 # Specialize the two event queues for radio and worker callbacks.
 $(OUT)/bluetooth/le_watchdog.o: OPT := -Os
 # Specialize the peer result decoder at each HCI event.
@@ -185,7 +186,7 @@ $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/power_restore.o $(OUT)/driver/rtc_gpio.o \
 $(OUT)/driver/button_scan.o: OPT := -O2
 # The BR23 SDK allows ordinary helpers in its kernel RAM and timer sections.
-$(addprefix $(OUT)/system/,queue.o queue_irq.o scheduler.o interrupt.o mutex.o semaphore.o) \
+$(addprefix $(OUT)/system/,queue.o queue_irq.o scheduler.o interrupt.o mutex.o semaphore.o heap.o heap_release.o) \
 $(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-section=true
 # RF_ble.o uses Jieli's allow-nullptr-deref attribute. The TX failure
 # path writes the packet header in low RAM before asserting.

@@ -725,7 +725,10 @@ and verify the word boundary after the byte flag.
 
 The [heap](system/heap.c) uses a page-based variant of `sbrk`. Its two
 sentinels map the first and last pages of the virtual arena. A negative
-increment returns pages to the pool after [coalescing](system/heap_release.c). A zero-byte request
+increment returns pages to the pool after [coalescing](system/heap_release.c).
+The allocation marker is `0x5a5a0000`. A request with any of its bits set
+fails before mapping payload pages, even when the virtual arena has room.
+The first such size is 128 KiB. A zero-byte request
 still reserves eight bytes in 3.6.0.5. The pinned SDK's `heap_mmu.c.o`
 enters an assertion loop on that input, so the SDK build keeps the C
 allocator too. [The heap tests](tests/diff_memory.py) also exercise all

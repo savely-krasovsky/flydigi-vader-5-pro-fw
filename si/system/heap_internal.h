@@ -13,18 +13,13 @@ typedef struct Block {
     struct Block *next;
 } Block;
 
-typedef struct {
-    Block *end;
-    unsigned minimum, available;
-} Heap;
-
 _Static_assert(sizeof(Block) == 8 && offsetof(Block, next) == 4, "heap block");
-_Static_assert(sizeof(Heap) == 12 && offsetof(Heap, available) == 8, "heap counters");
 
 enum { ALLOCATED = 0x5a5a0000, HEADER = offsetof(Block, next) };
 
 extern Block free_list;
-extern Heap heap;
+extern Block *heap_end;
+extern unsigned heap_available, heap_minimum;
 
 static inline uintptr_t page_start(uintptr_t address)
 {
@@ -51,21 +46,23 @@ static inline uintptr_t end_of(const Block *block)
  * and returns its end address. Negative increments release whole pages. */
 static inline uintptr_t heap_adjust(uintptr_t base, ptrdiff_t increment)
 {
+    const bool top = base == UINTPTR_MAX;
     if (increment % PAGE_SIZE)
         memory_layout_fault();
-    if (base != UINTPTR_MAX && base % PAGE_SIZE)
+    if (!top && base % PAGE_SIZE)
         memory_layout_fault();
-    if (increment <= 0) {
+    if (increment > 0) {
+        if ((intptr_t)base > 0)
+            return mmu_map(base, increment);
+        if (!base)
+            return mmu_map(mmu_origin() + STACK_PAGES * PAGE_SIZE, increment);
+        if (top)
+            return mmu_map(mmu_limit() - PAGE_SIZE, increment) + PAGE_SIZE;
+        return MAP_FAILED;
+    } else {
         mmu_unmap(base, -increment);
         return 0;
     }
-    if ((intptr_t)base > 0)
-        return mmu_map(base, increment);
-    if (!base)
-        return mmu_map(mmu_origin() + STACK_PAGES * PAGE_SIZE, increment);
-    if (base == UINTPTR_MAX)
-        return mmu_map(mmu_limit() - PAGE_SIZE, increment) + PAGE_SIZE;
-    return MAP_FAILED;
 }
 
 #endif

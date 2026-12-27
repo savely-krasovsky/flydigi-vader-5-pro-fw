@@ -262,6 +262,10 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.input.stick)"
         elif item.section == ".text.buffer_size":
             selector = "*.lto.o(.text.system.lbuf.query)"
+        elif item.section == ".text.heap_allocate":
+            selector = "*.lto.o(.text.heap.allocate)"
+        elif item.section == ".text.heap_release":
+            selector = "*.lto.o(.text.heap.release)"
         elif item.section == ".text.worker_name_id":
             selector = "*.lto.o(.text.thread)"
         elif item.section == ".text.activate":

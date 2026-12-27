@@ -137,6 +137,13 @@ def compare_heap(elf, app):
             require(address == BASE + 480 * PAGE + 4, "First zero-length allocation")
             require(pair.factory.read(address - 4, "I") == (0x5A5A0008,), "Minimum heap block")
         pair.call("heap_release", 0x1E2E22A, address, budget=30000)
+    # Bit 17 belongs to the allocation marker. A request with only that
+    # bit set fits the virtual arena but must fail before mapping a page.
+    end, minimum, available = pair.factory.read(0x4FB8, "III")
+    require(available > 0x20000 and minimum == available - 4104, "Heap low watermark")
+    address = pair.call("heap_allocate", 0x1E2E342, 0x20000, result=True)
+    require(not address and pair.factory.read(0x4FB8, "III") == (end, minimum, available),
+            "Marked request changed the heap")
     # Leave 8, 4 or 0 bytes at the end of the first page. A split header
     # needs two words. Free its neighbours in both orders across the seam.
     for first in (112, 116, 120):
