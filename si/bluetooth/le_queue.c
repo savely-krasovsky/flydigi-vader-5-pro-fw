@@ -1,19 +1,6 @@
 #include "bluetooth/le_queue.h"
-#include "bluetooth/packet_pool.h"
-#include "reconstruction/ram.h"
-#include "system/fault.h"
 #include "system/interrupt.h"
-
-void *le_dma_alloc(bool transmit, unsigned size)
-{
-    PacketPool *pool = transmit ? controller.le_tx : controller.le_rx;
-    if (!pool) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    return packet_alloc(pool, size);
-}
+#include <stddef.h>
 
 void le_queue_push(ListHead *queue, ListHead *entry)
 {

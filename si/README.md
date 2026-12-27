@@ -1327,6 +1327,15 @@ it unlinks the packet, returns its extent to a sorted free list and joins
 adjacent extents. Differential tests compare the entire pool at all four
 starting alignments, including the guards and the free block headers.
 
+The allocator, deallocator and DMA wrappers form one short-call group.
+BR23 `lbuf.o` confirms the list operations. The SI variant adds guard
+words on both sides of each header, making a free header 20 bytes and a
+live header 24 bytes. Detaching a block leaves its own links intact so a
+coalescing walk can continue from the removed block. As in BR23
+`hw_dma.o`, only the selected direction needs an initialized pool. The
+[DMA queue tests](tests/diff_le.py) check both missing-pool assertions
+and successful allocation in the opposite direction.
+
 [Controller startup](tests/diff_classic_start.py) runs from transport
 initialization through the first mailbox wait. It compares the HCI and LE
 workers, Classic and LE packet pools, voice bank offsets, timer reset and

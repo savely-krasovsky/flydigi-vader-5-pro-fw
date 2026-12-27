@@ -258,8 +258,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.le.submit)"
         elif item.section == ".text.le_unlink":
             selector = "*.lto.o(.text.le.queue)"
-        elif item.section == ".text.packet_append":
-            selector = "*.lto.o(.text.le.release)"
+        elif item.section == ".text.packet_detach":
+            selector = "*.lto.o(.text.le.pool)"
         elif item.section == ".text.track_release":
             selector = "*.lto.o(.text.profile.step)"
         elif item.section == ".text.watchdog_command":

@@ -69,8 +69,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    $(TIMERS) \
                    system/boot.o driver/charger_start.o driver/sleep_clock.o driver/sleep_timer.o \
                    driver/power_io.o driver/regulator_sleep.o driver/power_restore.o driver/wake_timer.o \
-                   driver/power_wake.o driver/client_sleep.o bluetooth/le_event_irq.o bluetooth/le_slot_release.o \
-                   bluetooth/packet_pool.o bluetooth/le_queue.o bluetooth/le_radio.o \
+                   driver/power_wake.o driver/client_sleep.o bluetooth/le_event_irq.o bluetooth/packet_pool.o \
+                   bluetooth/le_slot_release.o bluetooth/le_queue.o bluetooth/le_radio.o \
                    bluetooth/le_deadline.o bluetooth/le_sleep.o \
                    bluetooth/radio_offset.o bluetooth/le_slot.o \
                    bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o bluetooth/le_submit.o \
@@ -120,7 +120,7 @@ USB_CONTROL_API := usb_control_status usb_control_write usb_ack_status usb_ack_d
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u radio_voice_yield \
        -u classic_baseband_command -u classic_link_policy -u classic_link_control \
-       -u le_rx_alloc -u le_tx_alloc -u le_set_filter -u le_adv_timeout \
+       -u packet_alloc -u le_dma_alloc -u le_rx_alloc -u le_tx_alloc -u le_set_filter -u le_adv_timeout \
        -u le_set_adv_channels -u le_register_power \
        -u le_adv_packet -u le_adv_start -u le_local_address -u le_adv_local -u le_adv_schedule \
        -u le_send_acl -u le_adv_enable -u le_adv_disable -u le_adv_parameters \
