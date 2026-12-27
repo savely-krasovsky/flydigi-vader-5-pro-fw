@@ -149,7 +149,8 @@ SECTIONS
         board_services_end = ALIGN(4);
     }
     ASSERT(board_end <= ADDR(.vm) &&
-           (board_services_start == flash_tail || board_services_end <= ADDR(.vm)),
+           (board_services_start == flash_tail || board_services_end <= ADDR(.vm) ||
+            (board_services_start == channels_end && board_services_end <= ADDR(.catalog))),
            "Device and input code overlaps record access")
     .profiles vm_end : AT(ADDR(.profiles)) {
         */profile/mapping.o(.text .text.*)
@@ -205,7 +206,15 @@ SECTIONS
         *.lto.o(.text.le_* .text.list_connect)
         *.lto.o(.text.discovery_* .text.search_* .text.listen_for_* .text.pause_* .text.send_page)
         *.lto.o(.text.transmit_* .text.receive_* .text.queue_received)
+        radio_end = .;
+    }
+    /* Keep the independent LTO library intact when radio code grows
+     * into the space before the fixed application event callback. */
+    .micro_ecc ecc_start : AT(ADDR(.micro_ecc)) {
         *.lto.o(.text.vli_* .text.EccPoint_* .text.XYcZ_* .text.muladd .text.apply_z)
+        ecc_end = .;
+    }
+    .controller_library controller_library_start : AT(ADDR(.controller_library)) {
         *(.crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code)
     }
     .apps : AT(ADDR(.apps)) {
@@ -235,11 +244,17 @@ SECTIONS
 INCLUDE reconstruction/reset.ld
 PROVIDE(__relocate_cfg = 0);
 ASSERT(__relocate_cfg == 0 || __relocate_cfg == 1, "Invalid cfg_tool.bin relocation mode")
-board_services_start = __relocate_cfg && board_end + SIZEOF(.board_services) > ADDR(.vm)
-                       ? flash_tail : board_end;
-constants_start = __relocate_cfg && channels_end + SIZEOF(.constants) > ADDR(.catalog)
-                  ? private_end : channels_end;
-__ram_load = MAX(__ram_load, MAX(flash_tail, board_services_end));
+move_board_services = __relocate_cfg && board_end + SIZEOF(.board_services) > ADDR(.vm);
+move_ecc = __relocate_cfg && radio_end + SIZEOF(.micro_ecc) + SIZEOF(.controller_library)
+           + SIZEOF(.apps) > ADDR(.services);
+/* Only one group fits at the end of flash. If both grow, use the space
+ * vacated by the read-only tables for the board services. */
+board_services_start = move_board_services ? (move_ecc ? channels_end : flash_tail) : board_end;
+move_constants = __relocate_cfg && channels_end + SIZEOF(.constants) > ADDR(.catalog);
+constants_start = move_constants || (move_board_services && move_ecc) ? private_end : channels_end;
+ecc_start = move_ecc ? flash_tail : radio_end;
+controller_library_start = move_ecc ? radio_end : ecc_end;
+__ram_load = MAX(__ram_load, ALIGN(MAX(flash_tail, MAX(board_services_end, ecc_end)), 4));
 __flash_end = __ram_load;
 __external_load = __ram_load + __ram_size;
 constants_load = constants_start < __ram_size ? __ram_load + constants_start : constants_start;

@@ -60,9 +60,11 @@ practical: $(OUT)/application.bin | main-elf
 	SI_RAM_ORDER=1 $(PYTHON) tests/diff.py $(OUT)/application.elf "$(REF)" --standalone $(DIFF_FLAGS)
 
 .PHONY: check-development
+DEV_OBJECTS := $(addprefix $(OUT)/tests/,link/development.o bluetooth/notification.o)
+-include $(DEV_OBJECTS:.o=.d)
 $(OUT)/tests/development.elf: private LINK += --defsym=__relocate_cfg=1
-$(OUT)/tests/development.elf: $(APPLICATION) $(OUT)/tests/link/development.o
-	$(call link,$(LAYOUT_OBJECTS) $(OUT)/tests/link/development.o)
+$(OUT)/tests/development.elf: $(APPLICATION) $(DEV_OBJECTS)
+	$(call link,$(LAYOUT_OBJECTS) $(DEV_OBJECTS))
 
 check-development: $(OUT)/tests/development.bin
 	$(PYTHON) tests/development.py $(OUT)/tests/development.elf $<
