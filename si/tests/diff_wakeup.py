@@ -10,6 +10,7 @@ from diff_memory import MemoryPair
 from machine import OK, RETURN, require
 from p33 import READ
 from timers import TIMER_RAM
+from usb import IO as USB_IO
 from wakeup import IRQ, PIN_TABLE, RTC, Wakeup
 
 
@@ -68,6 +69,9 @@ def profile_masks(pair):
     ports, records, enable_mask = 0x7080, 0x7100, 0x2935
     pins = (15, 27, 39, 52, 61, 62, 63, 64)
     lines = (15, 27, 39, 52, 56, 57, 58, 59)
+    # Pre-bias both USB pads against their requested edges. Keep an
+    # unrelated mode bit set to catch a write to the entire register.
+    initial_usb = (1 << 11) | (1 << 6) | (1 << 5)
     for mask in (0, 0x0F, 0xF0, 0x55, 0xAA, 0xFF):
         for cpu in pair.both:
             cpu.write(ports, "8I", *(records + 4 * i for i in range(8)))
@@ -75,6 +79,7 @@ def profile_masks(pair):
             cpu.store(PIN_TABLE, bytes(32))
             cpu.p33.regs.update({0x90: 0, 0x91: 0x55, 0x92: 0, 0x95: 0, 0xAA: 0x78})
             cpu.regs[RTC] = 0x40
+            cpu.regs[USB_IO] = initial_usb
             for i, pin in enumerate(pins):
                 cpu.write(records + 4 * i, "4B", 1, i % 2, 2, pin)
                 cpu.p33.regs[0xC0 + i] = 0xC0
@@ -90,6 +95,14 @@ def profile_masks(pair):
             require(p33[0x91] == mask ^ 0x55, "Preserve disabled wake edges")
             require(p33[0x95] == mask & 15, "Only GPIO uses the wake filter")
             require(p33[0xAA] == (0x7F if mask & 15 else 0x78), "GPIO filter width")
+            usb = initial_usb
+            if mask & (1 << 4):  # D+ rising
+                usb &= ~(1 << 6)
+                usb |= (1 << 13) | (1 << 2) | (1 << 4)
+            if mask & (1 << 5):  # D- falling
+                usb &= ~(1 << 5)
+                usb |= (1 << 14) | (1 << 3) | (1 << 7)
+            require(cpu.regs[USB_IO] == usb, "Wake pad bias and input enables")
             for i, line in enumerate(lines):
                 enabled = mask & (1 << i)
                 saved = cpu.load(records + 4 * i, 4) if enabled else bytes(4)

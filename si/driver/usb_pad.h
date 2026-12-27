@@ -5,7 +5,13 @@
 
 /* The USB pair follows the P33 lines in the auxiliary GPIO bank.
  * Each field spans adjacent D+ and D- bits in the USB pad register. */
-enum { USB_PAD_INPUT = 2, USB_PAD_PULLDOWN = 4, USB_PAD_PULLUP = 6, USB_PAD_DIGITAL = 9 };
+enum {
+    USB_PAD_INPUT = 2,
+    USB_PAD_PULLDOWN = 4,
+    USB_PAD_PULLUP = 6,
+    USB_PAD_DIGITAL = 9,
+    USB_PAD_DIGITAL_HIGH = 13
+};
 
 #define USB_PAD_SET(pin, field, on)                                                                \
     do {                                                                                           \
