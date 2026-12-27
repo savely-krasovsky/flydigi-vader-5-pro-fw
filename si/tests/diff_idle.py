@@ -52,12 +52,45 @@ def compare(elf, app):
 
 
 def compare_startup(elf, app):
-    from idle import IDLE_HANDLE, Startup
+    from context import TASK_ENTRY
+    from idle import IDLE_HANDLE, NAME, Startup
 
-    pair = MemoryPair(elf, app, ((SCHEDULER, 52), (IDLE_HANDLE, 4), (READY, 268),
-                                 (0x117B0, 204), (ELAPSED, 4), (JIFFIES, 4)), Startup)
+    windows = ((SCHEDULER, 52), (IDLE_HANDLE, 4), (READY, 268),
+               (0x117B0, 204), (ELAPSED, 4), (JIFFIES, 4))
+    pair = MemoryPair(elf, app, windows, Startup)
     for method in (Startup.boot, Startup.exit_task, Startup.wake_before_deadline, Startup.wake):
         for device in pair.both:
             method(device)
         pair.check(method.__name__)
-    return pair.results()
+    counts, coverage = pair.results()
+
+    # The SI application tasks all have higher priorities. Exercise the
+    # kernel API with one additional worker sharing the idle priority.
+    pair = MemoryPair(elf, app, windows, Startup)
+    entry, handle = TASK_ENTRY + 2, NAME + 32
+    for device in pair.both:
+        device.start_stacks()
+        device.write(NAME, "12s", b"worker")
+    require(pair.call("task_create", 0x21EA, entry, NAME, 256, 0, handle, result=True) == 1,
+            "Cannot create priority-zero task")
+    for device in pair.both:
+        worker, = device.read(handle, "I")
+        device.track_task(entry, worker)
+        device.start_event()
+        require(device.invoke("task_delay", 0x1908, 3) == worker, "First ready worker")
+    pair.check("shared idle priority")
+    for device in pair.both:
+        # A voluntary yield switches to idle, which yields straight back
+        # before reaching the halt instruction.
+        irqs = device.cpu.get_reg("irq_entries")
+        worker = device.entries[entry]
+        require(device.invoke("task_delay", 0x1908, 0) == worker, "Idle priority rotation")
+        require(device.cpu.get_reg("irq_entries") == irqs + 2, "Worker to idle and back")
+    pair.check("idle yield")
+    for device in pair.both:
+        require(device.invoke("task_delay", 0x1908, 1, allow_idle=True) is None,
+                "Idle should wait while both workers sleep")
+        require(device.tick() == device.entries[entry], "Wake priority-zero task on tick")
+    pair.check("idle worker delay")
+    calls, seen = pair.results()
+    return counts + calls, coverage | seen
