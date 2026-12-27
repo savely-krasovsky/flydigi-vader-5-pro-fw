@@ -257,7 +257,7 @@ void lmp_event(const uint32_t *arguments)
             voice_open(connection);
             break;
         case LINK_PACKET_SENT:
-            lmp_emit_event(PACKETS_COMPLETED, catalog.literals.byte_two_words, 1,
+            lmp_emit_event(PACKETS_COMPLETED, catalog.literals.byte_handle_word, 1,
                            connection->handle, 1);
             break;
         case LINK_POWER_REQUEST:

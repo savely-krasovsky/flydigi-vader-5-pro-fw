@@ -80,6 +80,7 @@ typedef struct {
 } FirmwareLiterals;
 
 _Static_assert(sizeof(FirmwareLiterals) == 252 && offsetof(FirmwareLiterals, system_clock) == 80 &&
+                   offsetof(FirmwareLiterals, byte_handle_word) == 160 &&
                    offsetof(FirmwareLiterals, pin_reply) == 164 &&
                    offsetof(FirmwareLiterals, timer_clock_name) == 240,
                "BR23 literal pool");

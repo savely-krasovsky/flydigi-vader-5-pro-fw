@@ -127,6 +127,26 @@ def compare(elf, app):
     return pair.results()
 
 
+def compare_completion(elf, app):
+    # H and 2 both encode a little-endian word. Check the descriptor
+    # at the HCI boundary as well as the complete event in compare().
+    pair, link = connected(elf, app, DecoderPort)
+    for cpu in pair.both:
+        def emit(code, fields, links, handle, machine=cpu):
+            count, = machine.read(machine.cpu.get_reg("sp"), "I")
+            machine.events.append((code, machine.load(fields, 4), links, handle, count))
+
+        cpu.hook(cpu.symbols.get("lmp_emit_event", 0x1E1CAFC), emit)
+    for handle in (0x30, 0x123):
+        for cpu in pair.both:
+            cpu.write(FIRST+88, "H", handle)
+        notify(pair, link, 10, reads=[(4, 4), (0, 4)])
+        for cpu in pair.both:
+            require((19, b"1H2\0", 1, handle, 1) in cpu.events,
+                    f"Completed packets for {handle:#x}: {cpu.events}")
+    return pair.results()
+
+
 def compare_page(elf, app):
     pair = setup(elf, app, DecoderPort)
     first = open_link(pair, 0, 1)
