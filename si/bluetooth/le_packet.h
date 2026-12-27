@@ -6,6 +6,10 @@
 
 enum { LE_SIGNALING = 5, SMP_CID = 6, UPDATE_REQUEST = 18, UPDATE_RESPONSE = 19 };
 
+/* H4, ACL and L2CAP precede the ATT or SMP payload. Both host services
+ * assemble short replies in a 50-byte buffer including the H4 type. */
+enum { H4_HANDLE = 1, L2CAP_CHANNEL = 7, SMP_VALUE = 10, SHORT_REPLY = 50 };
+
 /* H4 templates have a default handle. The host supplies the current
  * handle and channel before passing the ACL part to the transport. */
 #define WORD(x)              ((x) & 0xff), ((x) >> 8)

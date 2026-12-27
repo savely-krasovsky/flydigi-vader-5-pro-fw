@@ -1,18 +1,22 @@
 #include "bluetooth/host.h"
 #include "bluetooth/acl_receive.h"
+#include "bluetooth/aes128.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/commands.h"
+#include "bluetooth/controller.h"
 #include "bluetooth/host_init.h"
 #include "bluetooth/le_command.h"
 #include "bluetooth/le_link.h"
+#include "bluetooth/le_packet.h"
 #include "bluetooth/smp.h"
+#include "bluetooth/smp_block.h"
 #include "link/bluetooth.h"
-#include "reconstruction/literals.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "system/fault.h"
+#include "system/heap.h"
 #include "system/message.h"
 #include "system/task_config.h"
-#include "system/heap.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -45,6 +49,110 @@ static void connect_hid(void)
     channels_connect(PSM_HID_CONTROL);
 }
 
+static void set_peer_address(const uint8_t address[6])
+{
+    for (unsigned i = 0; i < 6; ++i)
+        controller.peer_address[5 - i] = address[i];
+}
+
+/* Resolvable private addresses are received least significant octet first.
+ * Each saved peer is tried against a fresh address snapshot. */
+static void select_le_peer(void)
+{
+    for (int i = 0; i < LE_PEERS; ++i) {
+        const LePeer *peer = &controller.le_peers[i];
+        uint8_t key[SMP_BLOCK_SIZE];
+        for (unsigned j = 0; j < sizeof key; ++j)
+            key[sizeof key - 1 - j] = peer->peer_key[j];
+        uint8_t address[6];
+        for (unsigned j = 0; j < sizeof address; ++j)
+            address[j] = controller.peer_address[j];
+        /* The three address bytes and the hash are compared in SMP order.
+         * The software AES interface expects most significant byte first. */
+        uint8_t expected[3] = {address[5], address[4], address[3]};
+        uint8_t input[SMP_BLOCK_SIZE];
+        memset(input, 0, sizeof input);
+        input[13] = address[0];
+        input[14] = address[1];
+        input[15] = address[2];
+        uint8_t hash[SMP_BLOCK_SIZE];
+        uint8_t block[SMP_BLOCK_SIZE];
+        Aes128 aes;
+        memcpy(block, key, sizeof block);
+        if (!aes128_init(&aes, block))
+            continue;
+        memcpy(block, input, sizeof block);
+        if (!aes128_encrypt(hash, block, &aes))
+            continue;
+        smp_reverse_block(hash);
+        uint8_t actual[3] = {hash[0], hash[1], hash[2]};
+        if (memcmp(expected, actual, sizeof actual))
+            continue;
+
+        FlashplayProfile *profile = &controller.flashplay;
+        for (unsigned j = 0; j < sizeof key; ++j)
+            profile->peer_key[sizeof key - 1 - j] = key[j];
+        for (unsigned j = 0; j < sizeof key; ++j)
+            controller.local_key[j] = peer->local_key[j];
+        memcpy(profile->local_key, controller.local_key, sizeof profile->local_key);
+        memcpy(profile->identity_key, controller.local_key, sizeof profile->identity_key);
+        return;
+    }
+}
+
+static inline void prepare_key_reply(uint8_t *reply, const uint8_t *packet, unsigned size)
+{
+    for (unsigned i = 0; i < size; ++i)
+        reply[i] = packet[i];
+    const uint8_t *handle = (const uint8_t *)&controller.le_handle.value;
+    reply[H4_HANDLE] = handle[0];
+    reply[H4_HANDLE + 1] = handle[1];
+    reply[L2CAP_CHANNEL] = SMP_CID;
+    reply[L2CAP_CHANNEL + 1] = 0;
+}
+
+static void send_key_reply(uint8_t *reply, unsigned size)
+{
+    controller_route_acl(reply + H4_HANDLE, size - H4_HANDLE);
+    task_delay(1);
+}
+
+static void distribute_keys(void)
+{
+    FlashplayProfile *profile = &controller.flashplay;
+    profile->signature = 0x55;
+    profile->flags = 0xaa;
+    memcpy(profile->local_key, controller.local_key, sizeof profile->local_key);
+    memcpy(profile->identity_key, controller.local_key, sizeof profile->identity_key);
+    controller.profile_dirty = 1;
+
+    /* This peripheral uses the same local value in the two key PDUs.
+     * The central identification has a zero EDIV and eight random octets. */
+    uint8_t reply[SHORT_REPLY];
+    prepare_key_reply(reply, catalog.smp_encryption_reply, sizeof catalog.smp_encryption_reply);
+    for (unsigned i = 0; i < sizeof controller.local_key; ++i)
+        reply[SMP_VALUE + i] = controller.local_key[i];
+    send_key_reply(reply, sizeof catalog.smp_encryption_reply);
+
+    prepare_key_reply(reply, catalog.smp_central_reply, sizeof catalog.smp_central_reply);
+    reply[SMP_VALUE] = 0;
+    reply[SMP_VALUE + 1] = 0;
+    for (unsigned i = 0; i < 8; ++i)
+        reply[SMP_VALUE + 2 + i] = controller.local_key[i];
+    send_key_reply(reply, sizeof catalog.smp_central_reply);
+
+    prepare_key_reply(reply, catalog.smp_identity_reply, sizeof catalog.smp_identity_reply);
+    for (unsigned i = 0; i < sizeof controller.local_key; ++i)
+        reply[SMP_VALUE + i] = controller.local_key[i];
+    send_key_reply(reply, sizeof catalog.smp_identity_reply);
+
+    prepare_key_reply(reply, catalog.smp_address_reply, sizeof catalog.smp_address_reply);
+    reply[SMP_VALUE] = 0;
+    for (unsigned i = 0; i < sizeof controller.le_address; ++i)
+        reply[SMP_VALUE + 1 + i] = controller.le_address[i];
+    send_key_reply(reply, sizeof catalog.smp_address_reply);
+}
+
 static void connection_complete(const uint8_t *event)
 {
     controller.connection_handle = event[3];
@@ -61,8 +169,9 @@ static void connection_complete(const uint8_t *event)
     controller.retry_phase = 0;
     if (controller.mode_request != OUTGOING_CONNECTION) {
         if (controller.mode == MODE_BLUETOOTH) {
-            hci_command(&hci_commands[CHANGE_PACKET_TYPE], controller.connection_handle, 0x3318);
-            hci_command(&hci_commands[WRITE_LINK_POLICY], controller.connection_handle, 5);
+            hci_command(&catalog.hci_commands[CHANGE_PACKET_TYPE], controller.connection_handle,
+                        0x3318);
+            hci_command(&catalog.hci_commands[WRITE_LINK_POLICY], controller.connection_handle, 5);
         }
         return;
     }
@@ -75,11 +184,11 @@ static void connection_complete(const uint8_t *event)
     }
     task_delay(6);
     if (controller.mode == MODE_BLUETOOTH) {
-        hci_command(&hci_commands[WRITE_LINK_POLICY], controller.connection_handle, 15);
+        hci_command(&catalog.hci_commands[WRITE_LINK_POLICY], controller.connection_handle, 15);
         task_delay(2);
     }
     if (controller.link_pending)
-        hci_command(&hci_commands[REQUEST_AUTHENTICATION], controller.connection_handle);
+        hci_command(&catalog.hci_commands[REQUEST_AUTHENTICATION], controller.connection_handle);
 }
 
 static void disconnected(const uint8_t *event)
@@ -91,7 +200,7 @@ static void disconnected(const uint8_t *event)
         LOCAL_HOST = 22,
         LMP_TIMEOUT = 34
     };
-    if (bt_read16(event, 3) == controller.le_handle.value) {
+    if (bt_load16(event + 3) == controller.le_handle.value) {
         controller.interrupt_state = 0;
         controller.control_state = 0;
         controller.le_subscribed = 0;
@@ -135,7 +244,7 @@ static void mode_changed(const uint8_t *event)
     } else if (event[5] == SNIFF) {
         controller.report_flags |= REPORT_SNIFF;
         if (controller.mode == MODE_SWITCH) {
-            unsigned interval = bt_read16(event, 6);
+            unsigned interval = bt_load16(event + 6);
             controller.report_interval = interval >= 25   ? 5
                                          : interval >= 17 ? 4
                                          : interval >= 16 ? 2
@@ -146,7 +255,7 @@ static void mode_changed(const uint8_t *event)
 
 static void completed_packets(const uint8_t *event)
 {
-    unsigned handle = bt_read16(event, 3);
+    unsigned handle = bt_load16(event + 3);
     if (handle == controller.le_handle.value) {
         if (controller.le_outstanding)
             controller.le_outstanding -= event[5];
@@ -175,11 +284,15 @@ static void le_event(const uint8_t *event)
 {
     enum { CONNECTED = 1, UPDATE_COMPLETE = 3, LONG_TERM_KEY_REQUEST = 5 };
     switch (event[2]) {
-        case CONNECTED:
+        case CONNECTED: {
             controller.peer_address_type = event[7];
-            bt_reverse(event + 8, controller.peer_address, 6);
-            smp_select_peer();
-            controller.le_handle.value = bt_read16(event, 4) & 0xfff;
+            set_peer_address(event + 8);
+            select_le_peer();
+            /* The second byte is visible before the handle flags are masked. */
+            uint8_t *handle = (uint8_t *)&controller.le_handle.value;
+            handle[0] = event[4];
+            handle[1] = event[5];
+            controller.le_handle.value &= 0xfff;
             task_delay(1);
             if (controller.flashplay.connect == 3) {
                 controller.wireless_ready = 1;
@@ -188,15 +301,16 @@ static void le_event(const uint8_t *event)
             }
             controller.host->state = HOST_ACTIVE;
             break;
+        }
         case UPDATE_COMPLETE:
-            le_hold_connection(bt_read16(event, 4));
+            le_hold_connection(bt_load16(event + 4));
             break;
         case LONG_TERM_KEY_REQUEST:
             controller.host->state = HOST_ACTIVE;
-            hci_command(&hci_commands[LE_LONG_TERM_KEY_REPLY], controller.le_handle.value,
+            hci_command(&catalog.hci_commands[LE_LONG_TERM_KEY_REPLY], controller.le_handle.value,
                         controller.local_key);
             if (controller.flashplay.connect == 1)
-                smp_distribute();
+                distribute_keys();
             break;
     }
 }
@@ -210,8 +324,8 @@ static void host_event(const uint8_t *event)
         case CONNECTION_REQUEST:
             if (event[11] == 1) {
                 controller.connect_delay = 0;
-                bt_reverse(event + 2, controller.peer_address, 6);
-                hci_command(&hci_commands[ACCEPT_CONNECTION], controller.peer_address, 1);
+                set_peer_address(event + 2);
+                hci_command(&catalog.hci_commands[ACCEPT_CONNECTION], controller.peer_address, 1);
             }
             break;
         case DISCONNECTION_COMPLETE:
@@ -219,10 +333,11 @@ static void host_event(const uint8_t *event)
             break;
         case AUTHENTICATION_COMPLETE:
             if (event[2])
-                hci_command(&hci_commands[LINK_KEY_NEGATIVE_REPLY], controller.peer_address);
+                hci_command(&catalog.hci_commands[LINK_KEY_NEGATIVE_REPLY],
+                            controller.peer_address);
             else
-                hci_command(&hci_commands[SET_CONNECTION_ENCRYPTION], controller.connection_handle,
-                            1);
+                hci_command(&catalog.hci_commands[SET_CONNECTION_ENCRYPTION],
+                            controller.connection_handle, 1);
             break;
         case ENCRYPTION_CHANGE:
             encryption_changed(event);
@@ -234,11 +349,12 @@ static void host_event(const uint8_t *event)
             mode_changed(event);
             break;
         case PIN_REQUEST:
-            hci_command(&hci_commands[PIN_CODE_REPLY], controller.peer_address,
-                        sizeof literals.pin_reply.pin, (const uint8_t *)&literals.pin_reply);
+            hci_command(&catalog.hci_commands[PIN_CODE_REPLY], controller.peer_address,
+                        sizeof catalog.literals.pin_reply.pin,
+                        (const uint8_t *)&catalog.literals.pin_reply);
             break;
         case KEY_REQUEST:
-            hci_command(&hci_commands[LINK_KEY_REPLY], controller.peer_address,
+            hci_command(&catalog.hci_commands[LINK_KEY_REPLY], controller.peer_address,
                         controller.link_key);
             break;
         case KEY_NOTIFICATION:
@@ -246,10 +362,11 @@ static void host_event(const uint8_t *event)
             controller.profile_dirty = 1;
             break;
         case IO_CAPABILITY_REQUEST:
-            hci_command(&hci_commands[IO_CAPABILITY_REPLY], controller.peer_address, 3, 0, 4);
+            hci_command(&catalog.hci_commands[IO_CAPABILITY_REPLY], controller.peer_address, 3, 0,
+                        4);
             break;
         case USER_CONFIRMATION_REQUEST:
-            hci_command(&hci_commands[USER_CONFIRMATION_REPLY], controller.peer_address);
+            hci_command(&catalog.hci_commands[USER_CONFIRMATION_REPLY], controller.peer_address);
             break;
         case LE_META:
             le_event(event);
@@ -298,11 +415,13 @@ void host_acl(uint8_t *packet, uint16_t length)
 
 void host_task(void)
 {
-    Message message;
+    /* The H4 mailbox, like the Bluetooth task mailbox, has eight words. */
+    enum { HOST_MESSAGE_WORDS = 8 };
+    uint32_t message[HOST_MESSAGE_WORDS];
     for (;;) {
-        if (task_wait(&message) != MESSAGE_RECEIVED)
+        if (task_wait(message) != MESSAGE_RECEIVED)
             continue;
-        switch (message.type) {
+        switch (message[0]) {
             case HOST_EVENT: {
                 uint8_t *packet = buffer_pop(controller.host->events);
                 host_event(packet + 1);
@@ -310,9 +429,9 @@ void host_task(void)
                 break;
             }
             case HOST_ACL: {
-                uint8_t *packet = (uint8_t *)message.arguments[0];
-                unsigned handle = bt_read16(packet, 0) & 0xfff;
-                host_acl(packet, message.arguments[1]);
+                uint8_t *packet = (uint8_t *)message[1];
+                unsigned handle = bt_load16(packet) & 0xfff;
+                host_acl(packet, message[2]);
                 if (handle < FIRST_LE_HANDLE)
                     classic_release_acl(packet);
                 else
@@ -321,17 +440,21 @@ void host_task(void)
             }
             case HOST_START: {
                 channels_reset();
-                bool first = !controller.host_ready;
-                HciHost *host = first ? new_host() : controller.host;
-                host->state = HOST_INITIALIZING;
-                host->command = 0;
-                host_initialize();
-                if (first)
+                if (controller.host_ready) {
+                    controller.host->state = HOST_INITIALIZING;
+                    controller.host->command = 0;
+                    host_initialize();
+                } else {
+                    HciHost *host = new_host();
+                    host->state = HOST_INITIALIZING;
+                    host->command = 0;
+                    host_initialize();
                     controller.host_ready = 1;
+                }
                 break;
             }
             case HOST_STOP:
-                semaphore_post((Semaphore *)message.arguments[0]);
+                semaphore_post((Semaphore *)message[1]);
                 task_delay(10000);
                 break;
         }

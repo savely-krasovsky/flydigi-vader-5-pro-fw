@@ -216,8 +216,8 @@ $(addprefix $(OUT)/bluetooth/,classic_rx.o discovery_irq.o random_page.o \
            inquiry_rx.o radio_test_rx.o role_rx.o): OPT := -Os
 # Inline both voice port setup sequences during Classic startup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
-# Decode little-endian fields at the LMP packet access sites.
-$(OUT)/bluetooth/lmp_receive.o: OPT := -Os
+# Decode little-endian fields at the HCI and LMP packet access sites.
+$(OUT)/bluetooth/host.o $(OUT)/bluetooth/lmp_receive.o: OPT := -Os
 # Inline the common switch request with either the native or piconet clock.
 $(OUT)/bluetooth/lmp_role_request.o: OPT := -Os
 # Inline allocation and connection checks at both Classic request entry points.

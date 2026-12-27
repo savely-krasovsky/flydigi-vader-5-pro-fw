@@ -1,34 +1,10 @@
 #include "bluetooth/smp.h"
-#include "bluetooth/smp_block.h"
 #include "bluetooth/le_packet.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/bytes.h"
 #include "storage/records.h"
-#include "system/task.h"
 #include "reconstruction/ram.h"
 #include <string.h>
-
-/* Bluetooth privacy ah. The address was converted to display order on
- * receipt. Paired identity keys in the peer history are in SMP order. */
-void smp_select_peer(void)
-{
-    const uint8_t *address = controller.peer_address;
-    uint8_t random[16] = {address[2], address[1], address[0]};
-    uint8_t hash[16];
-    for (unsigned i = 0; i < LE_PEERS; i++) {
-        const LePeer *peer = &controller.le_peers[i];
-        if (smp_encrypt_block(peer->peer_key, random, hash))
-            continue;
-        if (hash[0] != address[5] || hash[1] != address[4] || hash[2] != address[3])
-            continue;
-        FlashplayProfile *profile = &controller.flashplay;
-        memcpy(profile->peer_key, peer->peer_key, sizeof profile->peer_key);
-        memcpy(controller.local_key, peer->local_key, sizeof controller.local_key);
-        memcpy(profile->local_key, controller.local_key, sizeof profile->local_key);
-        memcpy(profile->identity_key, controller.local_key, sizeof profile->identity_key);
-        return;
-    }
-}
 
 enum {
     PAIRING_REQUEST = 1,
@@ -58,18 +34,16 @@ static const FeatureResponse pairing_features = {
 #define SAMPLE_IDENTIFIER SAMPLE_ADDRESS, 0x00, 0x7d, 0x2e
 #define SAMPLE_BLOCK      SAMPLE_IDENTIFIER, 0x2f, 0x89, 0x78, 0x5c, 0xeb, 0x22
 
-static const uint8_t smp_address_reply[] = {LE_PACKET(SMP_CID, 8), IDENTITY_ADDRESS_INFORMATION,
-                                            SAMPLE_ADDRESS};
-static const uint8_t smp_central_reply[] = {LE_PACKET(SMP_CID, 11), CENTRAL_IDENTIFICATION,
-                                            SAMPLE_IDENTIFIER};
-static const uint8_t smp_identity_reply[] = {LE_PACKET(SMP_CID, 17), IDENTITY_INFORMATION,
-                                             SAMPLE_BLOCK};
-static const uint8_t smp_encryption_reply[] = {LE_PACKET(SMP_CID, 17), ENCRYPTION_INFORMATION,
-                                               SAMPLE_BLOCK};
+const uint8_t smp_address_reply[] = {LE_PACKET(SMP_CID, 8), IDENTITY_ADDRESS_INFORMATION,
+                                     SAMPLE_ADDRESS};
+const uint8_t smp_central_reply[] = {LE_PACKET(SMP_CID, 11), CENTRAL_IDENTIFICATION,
+                                     SAMPLE_IDENTIFIER};
+const uint8_t smp_identity_reply[] = {LE_PACKET(SMP_CID, 17), IDENTITY_INFORMATION, SAMPLE_BLOCK};
+const uint8_t smp_encryption_reply[] = {LE_PACKET(SMP_CID, 17), ENCRYPTION_INFORMATION,
+                                        SAMPLE_BLOCK};
 static const uint8_t smp_random_reply[] = {LE_PACKET(SMP_CID, 17), PAIRING_RANDOM, SAMPLE_BLOCK};
 static const uint8_t smp_confirm_reply[] = {LE_PACKET(SMP_CID, 17), PAIRING_CONFIRM, SAMPLE_BLOCK};
 
-enum { H4_HANDLE = 1, SMP_VALUE = 10 };
 _Static_assert(sizeof(FeatureResponse) == 16 && offsetof(FeatureResponse, response) == 9,
                "SMP feature response");
 _Static_assert(sizeof(smp_address_reply) == SMP_VALUE + 7 &&
@@ -89,31 +63,6 @@ static void send_security(const void *packet, unsigned size, const void *value)
     if (value)
         memcpy(reply + SMP_VALUE, value, size - SMP_VALUE);
     controller_route_acl(reply + H4_HANDLE, size - H4_HANDLE);
-}
-
-void smp_distribute(void)
-{
-    FlashplayProfile *profile = &controller.flashplay;
-    profile->signature = 0x55;
-    profile->flags = 0xaa;
-    memcpy(profile->local_key, controller.local_key, sizeof profile->local_key);
-    memcpy(profile->identity_key, controller.local_key, sizeof profile->identity_key);
-    controller.profile_dirty = 1;
-
-    /* This peripheral uses the same local value in the two key PDUs.
-     * The central identification has a zero EDIV and eight random octets. */
-    send_security(smp_encryption_reply, sizeof smp_encryption_reply, controller.local_key);
-    task_delay(1);
-    uint8_t identification[10] = {0};
-    memcpy(identification + 2, controller.local_key, 8);
-    send_security(smp_central_reply, sizeof smp_central_reply, identification);
-    task_delay(1);
-    send_security(smp_identity_reply, sizeof smp_identity_reply, controller.local_key);
-    task_delay(1);
-    uint8_t identity[7] = {0};
-    memcpy(identity + 1, controller.le_address, sizeof controller.le_address);
-    send_security(smp_address_reply, sizeof smp_address_reply, identity);
-    task_delay(1);
 }
 
 static void pairing_request(const uint8_t *features)
