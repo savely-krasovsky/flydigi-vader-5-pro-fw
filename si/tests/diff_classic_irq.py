@@ -11,6 +11,7 @@ from diff_exchange import ALLOCATED, BASE, EXCHANGE, FRAMES, PHASE
 from diff_lmp_release import connected
 from diff_sniff import FIRST
 from machine import require
+from stack_trace import StackPair
 
 RX, TIMEOUT = 2, 512
 GOOD = 0x8f00
@@ -464,7 +465,9 @@ def page_completion_handoff(elf, app):
 
         cpu.hook(callback, complete)
         cpu.cpu.set_mmio(select)
+    stacks = StackPair(*pair.both, relocated=pair.relocated)
     receive(pair, frame, GOOD, 12)
+    stacks.finish(tasks=0)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
         require(("page", previous+84, 0) in cpu.events, "Complete the page that owned the alarm")
