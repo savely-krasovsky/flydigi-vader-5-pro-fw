@@ -18,6 +18,14 @@ class MotorFeedback(Feedback):
     # levels to Main, so observe both the controller and the SPI state.
     ordered_windows = ((BOARD, 120), (0x72D8, 4), (CONTROLLER, 844), (INPUT, 20))
 
+    def decode_band(self, address, *_):
+        self.event("decode", address - CONTROLLER, self.load(CONTROLLER + 130, 1)[0])
+        return next(self.activity)
+
+    def update_motors(self, left, right, *_):
+        self.event("update", left, right)
+        return 0
+
 
 class MotorObserver(Machine):
     """Record intermediate states visible to the other producer of motor requests."""
@@ -277,9 +285,25 @@ def compare_bands(elf, app, exhaustive=False):
                 device.store(0x72D8, history)
                 device.store(INPUT, band)
             try:
-                pair.call(name, address, INPUT, result=True)
+                active = pair.call(name, address, INPUT, result=True)
+                require(active in (0, 1), f"Unexpected decoder result {active}")
             except AssertionError as error:
                 raise AssertionError(f"{name} {band.hex()} history {history.hex()}") from error
+    # Wireless silence presets match the wire bytes. Bit zero extends
+    # the high frequency, so the next odd byte no longer mutes the band.
+    # Active high suppresses ordinary low expansion but not fixed presets.
+    muted = ((120, 24), (124, 24), (124, 56), (128, 56), (128, 140))
+    for (frequency, amplitude), extension in itertools.product(muted, (0, 1)):
+        high = (frequency, amplitude | extension)
+        for low, expected, last in (((0, 96), extension, 96 if extension else 0),
+                                    ((0, 75), 1, 75 if extension else 22),
+                                    ((3, 114), 1, 100)):
+            for device in pair.both:
+                device.store(INPUT, bytes(high + low))
+                device.write(0x72D8, "B", 0xAB)
+            active = pair.call("switch_rumble_wireless", 0x1E0564A, INPUT, result=True)
+            require(active == expected and pair.factory.read(0x72D8, "B") == (last,),
+                    f"Wireless high {high} and low {low}")
     sweeps, visited = pair.results()
     counts.update(sweeps)
     return counts, visited
@@ -329,6 +353,22 @@ def compare_packets(elf, app):
             device.write(RUMBLE, "4B2xB", kick, kick, timeout, timeout, profile)
             device.store(INPUT, (b"" if usb else bytes(9)) + data)
         pair.call("switch_rumble_receive", 0x1E05E04, INPUT)
+
+    # The decoder itself returns zero or one. Inject other byte values to
+    # distinguish the caller's intermediate store from its final on/off mix.
+    for device in pair.both:
+        device.hook(device.symbols.get("switch_rumble_wireless", 0x1E0564A), device.decode_band)
+        device.hook(device.symbols.get("rumble_update", 0x1E0535C), device.update_motors)
+    for left, right in itertools.product((0, 1, 2, 0x80, 0xFF), repeat=2):
+        for device in pair.both:
+            device.store(CONTROLLER, bytes(844))
+            device.write(CONTROLLER + 130, "B", 0xAB)
+            device.activity = iter((left, right))
+        pair.call("switch_rumble_apply", 0x1E0574C)
+        for device in pair.both:
+            require(device.events == [("decode", 806, 0), ("decode", 810, left),
+                                      ("update", 255 if left else 0, 255 if right else 0)],
+                    f"Wireless decoder byte results {left}/{right}")
     return pair.results()
 
 
