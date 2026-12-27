@@ -52,6 +52,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
                    driver/buttons.o driver/button_scan.o link/bus_start.o link/dongle.o \
+                   system/malloc.o switch/rumble_packet.o switch/motion.o switch/extended.o switch/mcu.o \
+                   switch/handshake.o switch/acknowledge.o switch/rumble_receive.o \
                    input/sample.o input/stick.o profile/index.o profile/start.o \
                    link/board.o link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
@@ -124,7 +126,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            link/frame link/wireless \
            profile/axis profile/mapping profile/source storage/address storage/config storage/file_open storage/router \
            storage/update_events storage/vm_flash storage/vm_write \
-           switch/acknowledge switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
+           switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
            system/task_config usb/bus usb/endpoint_config usb/features
 # Specialize left and right motor updates before linking the override.
 $(OUT)/feedback/request.o: OPT := -Os

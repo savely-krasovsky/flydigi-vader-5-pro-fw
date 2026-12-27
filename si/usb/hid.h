@@ -6,6 +6,8 @@
 
 extern uint8_t hid_rx[USB_DMA_STRIDE];
 
+enum { HANDSHAKE_ADDRESS = 1, HANDSHAKE_CONFIRM = 2, HANDSHAKE_BAUD = 3, HANDSHAKE_TIMEOUT = 5 };
+
 enum { HID_FIRST_READY = 1, HID_SECOND_READY = 2 };
 enum { USB_ADDRESS_SET = 1u << 0 };
 unsigned hid_descriptor_length(unsigned interface);

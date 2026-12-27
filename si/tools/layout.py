@@ -188,7 +188,7 @@ def plan(objects, output, sdk=False):
     # First measure the fixed sections together, including LTO and runtime.
     interface = "rom" if sdk else "imports"
     lines = [f"INCLUDE reconstruction/{interface}.ld", "INCLUDE reconstruction/reset.ld",
-             "ENTRY(si_reset)", "EXTERN(spi_ports spi_mux spi_routes)", "SECTIONS", "{",
+             "ENTRY(si_reset)", "EXTERN(spi_ports spi_mux spi_routes crc8_table)", "SECTIONS", "{",
              "  INCLUDE reconstruction/ram.ld"]
     lines.append("  INCLUDE reconstruction/timers.ld")
     # The TWS synchronous call registry is empty on this board.
@@ -218,6 +218,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.power.clock)"
         elif item.section == ".text.le_rx_alloc":
             selector = "*.lto.o(.text.le.rx)"
+        elif item.section == ".text.switch_rumble_apply":
+            selector = "*.lto.o(.text.switch.reports)"
         elif item.section == ".text.le_anchor_write":
             selector = "*.lto.o(.text.le.radio)"
         elif item.section == ".text.le_unlink":

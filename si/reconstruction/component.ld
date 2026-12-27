@@ -3,7 +3,7 @@
 INCLUDE reconstruction/imports.ld
 ENTRY(command_receive)
 __ram_load = 0;
-EXTERN(spi_ports spi_mux spi_routes)
+EXTERN(spi_ports spi_mux spi_routes crc8_table)
 SECTIONS
 {
     INCLUDE reconstruction/data.ld
