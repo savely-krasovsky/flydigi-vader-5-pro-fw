@@ -112,6 +112,35 @@ def compare_name(elf, app):
             require(pop(pair, link) == bytes([3, offset+14]), "Next request")
     require(event(pair) == b"\x07\x47\0"+PEER+bytes(range(42))+bytes(22), "Remote name")
     require(pair.factory.read(FIRST+20, "I") == (0,), "Name released")
+
+    def query(pdu, step):
+        for cpu in pair.both:
+            cpu.write(DATA+8, "H", len(pdu))
+            cpu.store(DATA+32, pdu)
+        pair.call("lmp_query_name", 0x1E1F0EC, FIRST, DATA if pdu else 0, 0,
+                  result=True, budget=100000)
+        require(pair.factory.read(FIRST+41, "B") == (step,), f"Name query step {step}")
+
+    # The dedicated name connection advances only after the matching
+    # reply. A partial name remains outstanding until the last fragment.
+    for cpu in pair.both:
+        cpu.write(FIRST+41, "B", 1)
+        cpu.write(FIRST+80, "I", 1)
+    query(b"", 2)
+    require(pop(pair, link) == b"\x4e"+pair.factory.load(INFO+121, 8), "Features requested")
+    query(bytes([80])+bytes(range(8)), 6)
+    require(pop(pair, link) == bytes([254, 3, 1, 1])+pair.factory.load(INFO+129, 8),
+            "Extended features requested")
+    query(bytes([80])+bytes(range(8)), 6)
+    require(not pop(pair, link), "Repeated features do not advance the query")
+    query(bytes([254, 4, 1, 1])+bytes(range(8)), 8)
+    require(pop(pair, link) == bytes([2, 0]), "First name request")
+    query(bytes([4, 0, 20])+address[:14], 8)
+    require(pop(pair, link) == bytes([2, 14]), "Next name request")
+    query(bytes([4, 14, 20])+address[14:].ljust(14, b"\0"), 0)
+    delays(pair, 20)
+    require(event(pair) == b"\x07\x47\0"+PEER+address.ljust(64, b"\0"), "Completed query")
+    require(pop(pair, link) == bytes([14, 0x13]), "Disconnect after name completion")
     return pair.results()
 
 

@@ -93,7 +93,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/sniff_schedule.o bluetooth/sniff_request.o \
                    bluetooth/lmp_switch.o bluetooth/lmp_role_result.o \
                    bluetooth/lmp_free.o bluetooth/lmp_alloc.o \
-                   bluetooth/lmp_handle.o bluetooth/controller_mail.o \
+                   bluetooth/lmp_handle.o bluetooth/lmp_name.o bluetooth/controller_mail.o \
                    input/battery.o link/user.o usb/transfer.o usb/scsi.o)
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u radio_voice_yield \
@@ -132,7 +132,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            bluetooth/hid_input bluetooth/inquiry_event bluetooth/le_adv_address bluetooth/le_alloc \
            bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
-           bluetooth/lmp_command bluetooth/lmp_name bluetooth/lmp_role_request bluetooth/lmp_scan \
+           bluetooth/lmp_command bluetooth/lmp_role_request bluetooth/lmp_scan \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_wake \
            bluetooth/lmp_slots bluetooth/radio_sync bluetooth/rx_control bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
