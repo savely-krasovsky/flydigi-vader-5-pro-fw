@@ -125,19 +125,20 @@ void channels_configure(unsigned service)
     controller.acl_sent++;
 }
 
-static void incoming_channel(uint16_t source)
+static void incoming_channel(uint8_t *packet)
 {
     Channels *channels = &controller.channels;
     if (++channels->last > UINT8_MAX)
         channels->last = 0x44;
+    packet[8] = 0;
     switch (controller.channel_argument) {
         case PSM_SDP:
             controller.channel_service = PSM_SDP;
-            channels->remote_sdp = source;
+            bt_copy16(&channels->remote_sdp, packet + 14);
             channels->local_sdp = channels->last;
             break;
         case PSM_HID_CONTROL:
-            channels->remote_control = source;
+            bt_copy16(&channels->remote_control, packet + 14);
             controller.channel_service = PSM_HID_CONTROL;
             channels->local_control = channels->last;
             if (controller.incoming_link != 1)
@@ -146,7 +147,8 @@ static void incoming_channel(uint16_t source)
         case PSM_HID_INTERRUPT:
             if (controller.incoming_link == 1)
                 hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
-            channels->remote_interrupt = source;
+            /* The source CID is still in the packet during the scan command. */
+            bt_copy16(&channels->remote_interrupt, packet + 14);
             controller.channel_service = PSM_HID_INTERRUPT;
             channels->local_interrupt = channels->last;
             break;
@@ -218,15 +220,19 @@ static void configuration_complete(void)
     }
 }
 
-static void disconnect_channel(uint16_t source)
+static void disconnect_channel(const uint8_t *source)
 {
-    controller.source_channel = source;
+    bt_copy16(&controller.source_channel, source);
     SignalPacket reply;
     prepare_signal(&reply, disconnect_response, sizeof disconnect_response);
     put_word(reply.value, controller.channel_argument);
-    put_word(reply.value + 2, source);
+    copy_channel(reply.value + 2, &controller.source_channel);
     send_signal(&reply);
-    if (source == controller.channels.remote_control) {
+
+    /* The completion path uses the current channel, even if the
+     * transport changed the request state while sending the reply. */
+    uint16_t remote = controller.source_channel;
+    if (remote == controller.channels.remote_control) {
         bluetooth_disconnect();
         if (controller.link_state) {
             if (controller.flags & USB_HOST) {
@@ -244,7 +250,7 @@ static void disconnect_channel(uint16_t source)
             } else
                 controller.wired_requested = 1;
         }
-    } else if (source == controller.channels.remote_sdp && controller.incoming_link != 1) {
+    } else if (remote == controller.channels.remote_sdp && controller.incoming_link != 1) {
         controller.channels.last = 0x3f;
         controller.channel_service = PSM_HID_CONTROL;
         channels_connect(PSM_HID_CONTROL);
@@ -267,8 +273,7 @@ void channels_signal(uint8_t *packet)
 {
     switch (packet[8]) {
         case CONNECTION_REQUEST:
-            packet[8] = 0;
-            incoming_channel(bt_load16(packet + 14));
+            incoming_channel(packet);
             break;
         case CONNECTION_RESPONSE:
             packet[8] = 0;
@@ -293,7 +298,7 @@ void channels_signal(uint8_t *packet)
             break;
         case DISCONNECT_REQUEST:
             packet[8] = 0;
-            disconnect_channel(bt_load16(packet + 14));
+            disconnect_channel(packet + 14);
             break;
         case INFORMATION_REQUEST:
             if (packet[10] >= 2)

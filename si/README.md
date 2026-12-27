@@ -1290,6 +1290,10 @@ in the emulator changes the outgoing channel ID in both builds.
 signaling branch directly with the factory ACL entry on CID 1. They
 follow the control and interrupt channels through configuration and check
 that a peer disconnect requests the correct link or cable transition.
+An incoming HID interrupt request reads its source channel after the scan
+command returns. A disconnect response echoes the incoming channel, then
+uses the current source channel to decide whether HID setup should start.
+The tests replace both values in the transport callback.
 
 The [Classic ACL dispatcher](bluetooth/classic_acl.c) routes by local
 CID. [Tests](tests/diff_classic_acl.py) submit complete ACL frames, check

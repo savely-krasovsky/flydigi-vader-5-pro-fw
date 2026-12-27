@@ -14,6 +14,16 @@ HOST_ACL = 0x1E10B7E
 
 
 class ClassicHost(Board):
+    handoff = None
+
+    def hci_send(self, kind, address, size, unused):
+        super().hci_send(kind, address, size, unused)
+        if self.handoff is not None:
+            expected, target, channel = self.handoff
+            require(kind == expected, "Channel handoff packet type")
+            self.write(target, "H", channel)
+            self.handoff = None
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.hook(self.symbols.get("usb_disable", 0x1E01C16), lambda *_: self.event("detach"))
@@ -106,6 +116,27 @@ def compare(elf, app):
         pair.signal(10, info, size=size)
     for code in (0, 1, 7, 8, 9, 11, 255):
         pair.signal(code, 65)
+
+    # The scan command precedes the incoming interrupt CID copy.
+    for source in (0x51, 0x1342, 0x2185):
+        pair.prepare(INTERRUPT, incoming=1)
+        for cpu in pair.both:
+            cpu.handoff = (1, PACKET+14, source)
+        events = pair.signal(2, INTERRUPT, 0x1456)
+        require(all(cpu.handoff is None and cpu.read(CONTROLLER+184, "H") == (source,)
+                    for cpu in pair.both), "Interrupt CID after scan command")
+        require(events[1][2][14:16] == pack("<H", source), "Connection reply uses updated CID")
+
+    # The disconnect response echoes the original CID. The subsequent
+    # HID connection decision follows the live source after the callback.
+    for pending, current in ((0x1250, 0x1342), (0x1342, 0x1250)):
+        pair.prepare()
+        for cpu in pair.both:
+            cpu.handoff = (2, CONTROLLER+192, current)
+        events = pair.signal(6, 65, pending)
+        require(all(cpu.handoff is None for cpu in pair.both), "Disconnect handoff")
+        require(events[0][2][14:16] == pack("<H", pending), "Echo disconnected CID")
+        require(len(events) == 1 + (current == 0x1250), "HID setup after SDP disconnect")
 
     pair.prepare()
     pair.signal(2, CONTROL, 0x1571)
