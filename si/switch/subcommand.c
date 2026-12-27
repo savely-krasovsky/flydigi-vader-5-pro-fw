@@ -5,24 +5,41 @@
 #include "reconstruction/ram.h"
 #include <stdbool.h>
 
+enum { REPLY = 0x21, FACTORY_DIRTY = 1u << 18 };
+
 enum {
-    REPLY = 0x21,
+    GET_CONTROLLER_STATE = 0x00,
     MANUAL_PAIRING = 0x01,
     DEVICE_INFO = 0x02,
     REPORT_MODE = 0x03,
     TRIGGER_TIME = 0x04,
+    GET_PAGE_LIST_STATE = 0x05,
     HCI_STATE = 0x06,
+    RESET_PAIRING = 0x07,
     SHIPMENT_STATE = 0x08,
     READ_SPI = 0x10,
     WRITE_SPI = 0x11,
+    ERASE_SPI = 0x12,
+    RESET_MCU = 0x20,
     MCU_CONFIG = 0x21,
     MCU_STATE = 0x22,
+    SET_DATA = 0x24,
+    RESET_DATA = 0x25,
+    SET_MCU_DATA = 0x28,
+    GET_MCU_DATA = 0x29,
+    WRITE_GPIO_PORT2 = 0x2a,
+    QUERY_MCU_DATA = 0x2b,
     PLAYER_LIGHTS = 0x30,
+    GET_PLAYER_LIGHTS = 0x31,
     HOME_LIGHT = 0x38,
     IMU_ENABLE = 0x40,
+    IMU_SENSITIVITY = 0x41,
+    WRITE_IMU = 0x42,
     READ_IMU = 0x43,
     RUMBLE_ENABLE = 0x48,
-    FACTORY_DIRTY = 1u << 18,
+    GET_VOLTAGE = 0x50,
+    WRITE_GPIO_PORT1 = 0x51,
+    READ_GPIO_PORT1 = 0x52,
 };
 
 const SwitchReply pairing_reply = {
@@ -122,13 +139,13 @@ static inline void send_reply(SwitchReplyPacket *packet)
         acl_reply(packet);
 }
 
-static inline void pair_address(SwitchReply *reply, const uint8_t *address)
+static inline void pair_address(SwitchReply *reply, const SwitchPairingRequest *request)
 {
     copy_template(reply, &catalog.pairing_reply);
     for (unsigned i = 0; i < sizeof controller.local_address; ++i)
         reply->data[1 + i] = controller.local_address[i];
     for (unsigned i = 0; i < sizeof controller.peer_address; ++i)
-        controller.peer_address[sizeof controller.peer_address - 1 - i] = address[i];
+        controller.peer_address[sizeof controller.peer_address - 1 - i] = request->address[i];
 }
 
 static inline void pairing_step(SwitchReply *reply, uint8_t step)
@@ -141,7 +158,7 @@ static inline void pairing_step(SwitchReply *reply, uint8_t step)
 
 /* Wired pairing exchanges addresses before the key and confirmation.
  * The wireless path only returns the final status. */
-static inline void pair(SwitchReplyPacket *packet, const uint8_t *request)
+static inline void pair(SwitchReplyPacket *packet, const SwitchPairingRequest *request)
 {
     SwitchReply *reply = &packet->reply;
     /* A concurrent report can replace the shared length while pairing
@@ -157,33 +174,36 @@ static inline void pair(SwitchReplyPacket *packet, const uint8_t *request)
         return;
     }
 
-    const uint8_t *address = request + 1;
-    switch (request[0]) {
+    uint8_t step = request->step;
+    switch (step) {
         case 1:
-            pair_address(reply, address);
+            pair_address(reply, request);
             break;
         case 2:
-            pairing_step(reply, 2);
+            pairing_step(reply, step);
             for (unsigned i = 0; i < sizeof controller.link_key; ++i)
                 reply->data[1 + i] = controller.link_key[sizeof controller.link_key - 1 - i] ^ 0xaa;
             controller.profile_dirty = 1;
             if (controller.peer_address[0] == 0x55 && controller.peer_address[1] == 0xaa)
                 controller.flags |= VENDOR_SESSION;
             break;
+        case 3:
+            pairing_step(reply, step);
+            break;
         case 4: {
             uint8_t remaining = sizeof controller.peer_address;
             for (unsigned i = 0; i < sizeof controller.peer_address; ++i) {
-                if (address[i] != controller.peer_address[sizeof controller.peer_address - 1 - i])
+                if (request->address[i] !=
+                    controller.peer_address[sizeof controller.peer_address - 1 - i])
                     break;
                 remaining--;
             }
             if (remaining)
-                pair_address(reply, address);
+                pair_address(reply, request);
             else
                 pairing_step(reply, 3);
             break;
         }
-        case 3:
         default:
             pairing_step(reply, 3);
             break;
@@ -282,13 +302,13 @@ void switch_subcommand(const uint8_t *frame)
     ReplyBuffer buffer;
     SwitchReplyPacket *packet = &buffer.packet;
     SwitchReply *reply = &packet->reply;
-    const uint8_t *args = frame + offsetof(SwitchOutput, data);
-    const uint8_t *acl_args = args + SWITCH_ACL_PREFIX;
+    const SwitchOutput *wired = (const SwitchOutput *)frame;
+    const SwitchOutput *wireless = (const SwitchOutput *)(frame + SWITCH_ACL_PREFIX);
     /* Dispatch once. A new output can replace the pending command while
      * the reply is being prepared. Each handler uses its own command ID. */
     switch (controller.subcommand) {
         case MANUAL_PAIRING:
-            pair(packet, args);
+            pair(packet, &wired->pairing);
             return;
 
         case DEVICE_INFO:
@@ -306,15 +326,15 @@ void switch_subcommand(const uint8_t *frame)
             sample_input(packet);
             if (controller.switch_usb) {
                 usb_reply(reply);
-                if (args[0] == SWITCH_EXTENDED)
+                if (wired->data[0] == SWITCH_EXTENDED)
                     controller.switch_mode = SWITCH_EXTENDED;
-                else if (args[0] == SWITCH_STANDARD)
+                else if (wired->data[0] == SWITCH_STANDARD)
                     controller.switch_mode = SWITCH_STANDARD;
             } else {
-                if (acl_args[0] == SWITCH_EXTENDED) {
+                if (wireless->data[0] == SWITCH_EXTENDED) {
                     controller.switch_mode = SWITCH_EXTENDED;
                     controller.report_flags |= EXTENDED_REQUEST;
-                } else if (acl_args[0] == SWITCH_STANDARD) {
+                } else if (wireless->data[0] == SWITCH_STANDARD) {
                     controller.switch_mode = SWITCH_STANDARD;
                     controller.report_flags |= STANDARD_REQUEST;
                 }
@@ -334,11 +354,11 @@ void switch_subcommand(const uint8_t *frame)
             sample_input(packet);
             if (controller.switch_usb) {
                 usb_reply(reply);
-                if (!args[0])
+                if (!wired->data[0])
                     controller.suspend_reply = 1;
             } else {
                 acl_reply(packet);
-                if (!acl_args[0]) {
+                if (!wireless->data[0]) {
                     bluetooth_disconnect();
                     controller.wired_requested = 1;
                     controller.disconnect_pending = 0;
@@ -380,8 +400,8 @@ void switch_subcommand(const uint8_t *frame)
             if (controller.switch_usb) {
                 usb_reply(reply);
             } else {
-                if (acl_args[0] == 0x21) {
-                    controller.mcu_mode = acl_args[2];
+                if (wireless->data[0] == 0x21) {
+                    controller.mcu_mode = wireless->data[2];
                     if (controller.mcu_mode == 4) {
                         const uint8_t *status = (const uint8_t *)&controller.mcu;
                         for (unsigned i = 0; i < 8; ++i)
@@ -398,9 +418,9 @@ void switch_subcommand(const uint8_t *frame)
             if (controller.switch_usb) {
                 usb_reply(reply);
             } else {
-                if (!acl_args[0])
+                if (!wireless->data[0])
                     controller.report_mode = 0;
-                else if (acl_args[0] == 1 && controller.switch_mode == SWITCH_EXTENDED) {
+                else if (wireless->data[0] == 1 && controller.switch_mode == SWITCH_EXTENDED) {
                     controller.report_flags |= MCU_RESUME;
                     controller.report_mode = 1;
                 }
@@ -412,10 +432,10 @@ void switch_subcommand(const uint8_t *frame)
             begin_command(packet, PLAYER_LIGHTS);
             sample_input(packet);
             if (controller.switch_usb) {
-                controller.profile_mask = args[0];
+                controller.profile_mask = wired->data[0];
                 usb_reply(reply);
             } else {
-                controller.profile_mask = acl_args[0];
+                controller.profile_mask = wireless->data[0];
                 acl_reply(packet);
             }
             controller.flags |= PEER_LINKED;
@@ -432,7 +452,7 @@ void switch_subcommand(const uint8_t *frame)
             begin_command(packet, IMU_ENABLE);
             sample_input(packet);
             if (controller.switch_usb) {
-                controller.imu_enabled = args[0] != 0;
+                controller.imu_enabled = wired->data[0] != 0;
                 usb_reply(reply);
                 if (controller.disconnect_pending) {
                     controller.hid_ready = 0;
@@ -440,7 +460,7 @@ void switch_subcommand(const uint8_t *frame)
                     bluetooth_disconnect();
                 }
             } else {
-                controller.imu_enabled = acl_args[0] != 0;
+                controller.imu_enabled = wireless->data[0] != 0;
                 acl_reply(packet);
             }
             controller.imu_enabled = 1;
@@ -454,7 +474,29 @@ void switch_subcommand(const uint8_t *frame)
             send_reply(packet);
             break;
 
+        /* SI acknowledges these commands without running a device operation. */
+        case GET_CONTROLLER_STATE:
+        case GET_PAGE_LIST_STATE:
+        case RESET_PAIRING:
+        case ERASE_SPI:
+        case RESET_MCU:
+        case SET_DATA:
+        case RESET_DATA:
+        case SET_MCU_DATA:
+        case GET_MCU_DATA:
+        case WRITE_GPIO_PORT2:
+        case QUERY_MCU_DATA:
+        case GET_PLAYER_LIGHTS:
+        case IMU_SENSITIVITY:
+        case WRITE_IMU:
+        case GET_VOLTAGE:
+        case WRITE_GPIO_PORT1:
+        case READ_GPIO_PORT1:
+            switch_acknowledge();
+            return;
+
         default:
+            /* Unknown IDs also receive an acknowledgement. */
             switch_acknowledge();
             return;
     }
