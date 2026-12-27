@@ -14,25 +14,6 @@ uint32_t pll_rate, source_rate;
 uint8_t source_divider, flash_divider, peripheral_divider;
 uint16_t system_divider;
 uint8_t pll_source, pll_divider, clock_profile;
-bool scale_voltage;
-
-void clock_enable_scaling(void)
-{
-    scale_voltage = true;
-}
-
-void clock_select_profile(unsigned hz)
-{
-    unsigned profile = CLOCK_PROFILES - 1;
-    if (scale_voltage) {
-        for (unsigned i = 0; i < CLOCK_PROFILES; ++i)
-            if (clock_limits[i].system >= hz) {
-                profile = i;
-                break;
-            }
-    }
-    clock_profile = profile;
-}
 
 unsigned clock_target(unsigned hz)
 {

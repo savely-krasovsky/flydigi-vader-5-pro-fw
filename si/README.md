@@ -775,7 +775,10 @@ makes the BR23 divider return zero. The [scan tests](tests/diff_adc.py)
 check the eight-sample history and 16-bit sum for every channel.
 
 [Clock startup](driver/clock_boot.c) reads the eFuse trim and configures
-the PLL for 192 MHz. Flash modes 3, 5, 7 and 9 lower the serial clock
+the PLL for 192 MHz. Once scaling is enabled, the [PLL driver](driver/pll.c)
+selects the first profile whose system limit covers the request. It uses
+the last profile if no row qualifies or scaling is disabled.
+Flash modes 3, 5, 7 and 9 lower the serial clock
 limit to 50 MHz in all four voltage profiles. The [runtime switch](driver/clock_switch.c)
 walks the clock clients before and after changing the dividers.
 [Clock tests](tests/diff_clock.py) compare voltage and PLL selection, all

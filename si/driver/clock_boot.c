@@ -18,6 +18,8 @@ enum {
     BOOT_FREQUENCY = 192000000
 };
 
+bool scale_voltage;
+
 /* The ROM leaves the flash read mode in SFC_CON. Four modes require
  * the lower serial clock limit in every voltage profile. */
 static void flash_clock_limit(void)
@@ -74,6 +76,11 @@ static void pll_start(void)
     delay(1);
     PLL_CONTROL |= PLL_RELEASE;
     delay(20);
+}
+
+void clock_enable_scaling(void)
+{
+    scale_voltage = true;
 }
 
 void clock_start(void)
