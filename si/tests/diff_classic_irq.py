@@ -424,9 +424,33 @@ def role_alarm_handoff(pair, link, switch, frame, bank):
     pair.call("bt_free", 0x1E1E05C, previous)
 
 
+def observe_role_release(pair, link, switch, scan):
+    # Hold the two frees at the allocator boundary. The first call releases
+    # the page or scan request. Move the owner record to another valid
+    # allocation during this call and inspect the second argument.
+    replacement = pair.call("bt_malloc", 0x1E1C952, 12, result=True)
+    request, = pair.factory.read(switch + (8 if scan else 4), "I")
+    require(replacement and request, "Role release allocations")
+    releases = []
+    for cpu in pair.both:
+        calls = []
+        releases.append(calls)
+
+        def release(data, *_, cpu=cpu, calls=calls):
+            calls.append(data)
+            if len(calls) == 1:
+                cpu.store(replacement, cpu.load(switch, 12))
+                cpu.write(link+272, "I", replacement)
+
+        cpu.hook(cpu.symbols.get("bt_free", 0x1E1E05C), release)
+    return releases, [request, replacement]
+
+
 def compare_roles(elf, app):
     counts, reached = Counter(), set()
-    for scan, timeout, bank, offset in product((0, 1), (0, 1), (0, 1), (0, 32, 33, 657, 658)):
+    timing = [(offset, False) for offset in (0, 32, 33, 657, 658)]
+    timing.append((32, True))
+    for scan, timeout, bank, (offset, handoff) in product((0, 1), (0, 1), (0, 1), timing):
         pair, link = connected(elf, app)
         frame, = pair.factory.read(link+228, "I")
         pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
@@ -442,6 +466,8 @@ def compare_roles(elf, app):
         else:
             pair.call("radio_role_page", 0x1E2340C, link, offset, budget=50000)
         switch, = pair.factory.read(link+272, "I")
+        if handoff:
+            releases, expected = observe_role_release(pair, link, switch, scan)
         if timeout:
             if not scan and not offset:
                 role_alarm_handoff(pair, link, switch, frame, bank)
@@ -463,6 +489,8 @@ def compare_roles(elf, app):
             receive(pair, frame, GOOD | 1, 30, bank=bank)
             receive(pair, frame, GOOD, 31, bank=bank)
             receive(pair, frame, GOOD, 32, bank=bank ^ 1)
+        if handoff:
+            require(releases == [expected, expected], f"Role owner release {releases} != {expected}")
         require(pair.factory.read(link+272, "I") == (0,), "Role change buffers released")
         require(pair.factory.read(change+11, "B") == (2+timeout,), "Role result")
         pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)

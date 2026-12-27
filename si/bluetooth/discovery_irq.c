@@ -178,7 +178,6 @@ bool discovery_receive(RadioFrame *frame)
     return true;
 }
 
-/* At equal timestamps the controller counts a full clock revolution. */
 static uint8_t next_address(uint8_t current)
 {
     unsigned first = current < 7 ? current + 1 : 1;

@@ -13,18 +13,21 @@
 
 enum { ROLE_WINDOW = 80, FHS = 2, SLAVE = 8, BIT_MASK = 1023 };
 
-static inline void role_complete(RadioLink *link, bool failed)
+enum RoleSide { ROLE_PAGE, ROLE_SCAN };
+
+static inline void role_complete(RadioLink *link, enum RoleSide side, bool failed)
 {
     RadioRoleSwitch *change = link->role_switch;
-    bool responder = change->scan != NULL;
-    if (responder)
+    if (side == ROLE_SCAN)
         bt_free(change->scan);
     else
         bt_free(change->page);
-    bt_free(change);
+    /* Re-read the owner after releasing its request. An interrupt can
+     * change the record without changing which side completed. */
+    bt_free(link->role_switch);
     link->role_switch = NULL;
     if (!failed) {
-        if (responder)
+        if (side == ROLE_SCAN)
             link->link_flags |= SLAVE;
         else
             link->link_flags &= ~SLAVE;
@@ -96,7 +99,7 @@ static void received_page(RadioLink *link, struct Page *request)
     if (request->substate >= 2) {
         discovery_cancel_alarm();
         discovery_enable_link(frame, true);
-        role_complete(link, false);
+        role_complete(link, ROLE_PAGE, false);
     }
 }
 
@@ -177,7 +180,7 @@ static void received_scan(RadioLink *link, struct PageScan *scan)
                 discovery_cancel_alarm();
                 discovery_enable_link(frame, false);
                 radio_release_address(scan->backup_address);
-                role_complete(link, false);
+                role_complete(link, ROLE_SCAN, false);
             }
             return;
         }
@@ -195,35 +198,14 @@ void radio_role_received(RadioLink *link)
         received_scan(link, change->scan);
 }
 
-static void restore_role(RadioLink *link, unsigned bank)
+/* Both rollback paths reopen the two RX banks. A responder also
+ * restores the scan window and enables the low buffer-control bits. */
+static inline void restore_receive(RadioLink *link, RadioFrame *frame, enum RoleSide side)
 {
-    RadioRoleSwitch *change = link->role_switch;
-    RadioFrame *frame = link->frame;
-    bool responder = !change->page;
-    radio_set_offset(frame, 0);
-    if (!responder) {
-        struct Page *request = change->page;
-        radio_set_lt_address(frame, request->remote.lt_address);
-        radio_set_format(frame, request->train, 2);
-        role_headers(frame, bank);
-    } else {
-        struct PageScan *scan = change->scan;
-        scan->remote.lt_address = scan->backup_address;
-        radio_set_lt_address(frame, scan->backup_address);
-        radio_set_format(frame, scan->train, 2);
-        /* Scan rollback uses fixed control banks. The TX header
-         * update still starts at the active bank. */
-        frame->link_control[0] = 0x4011;
-        frame->link_control[1] = 0x4001;
-        radio_set_address(frame, hci_info.address);
-        radio_set_parity(frame, scan->parity[0]);
-        frame->tx_header[bank] = FHS;
-        frame->tx_header[bank ^ 1] = FHS;
-    }
     for (unsigned i = 0; i < RADIO_RX_BANKS; ++i)
         radio_prepare_rx(link, i);
     frame->bit_offset = 0;
-    if (responder)
+    if (side == ROLE_SCAN)
         frame->window = ROLE_WINDOW;
     frame->tx_toggle = 0;
     frame->tx_control[0] |= 1;
@@ -231,10 +213,40 @@ static void restore_role(RadioLink *link, unsigned bank)
     discovery_cancel_alarm();
     frame->buffer_control &= ~0xf00u;
     frame->buffer_control |= 256;
-    if (responder)
+    if (side == ROLE_SCAN)
         frame->buffer_control |= 3;
+}
+
+static void restore_page(RadioLink *link, struct Page *request, unsigned bank)
+{
+    RadioFrame *frame = link->frame;
+    radio_set_offset(frame, 0);
+    radio_set_lt_address(frame, request->remote.lt_address);
+    radio_set_format(frame, request->train, 2);
+    role_headers(frame, bank);
+    restore_receive(link, frame, ROLE_PAGE);
     radio_frame_phase(frame, 0);
-    role_complete(link, true);
+    role_complete(link, ROLE_PAGE, true);
+}
+
+static void restore_scan(RadioLink *link, struct PageScan *scan, unsigned bank)
+{
+    RadioFrame *frame = link->frame;
+    radio_set_offset(frame, 0);
+    scan->remote.lt_address = scan->backup_address;
+    radio_set_lt_address(frame, scan->backup_address);
+    radio_set_format(frame, scan->train, 2);
+    /* Scan rollback uses fixed control banks. The TX header
+     * update still starts at the active bank. */
+    frame->link_control[0] = 0x4011;
+    frame->link_control[1] = 0x4001;
+    radio_set_address(frame, hci_info.address);
+    radio_set_parity(frame, scan->parity[0]);
+    frame->tx_header[bank] = FHS;
+    frame->tx_header[bank ^ 1] = FHS;
+    restore_receive(link, frame, ROLE_SCAN);
+    radio_frame_phase(frame, 0);
+    role_complete(link, ROLE_SCAN, true);
 }
 
 void radio_role_timeout(void)
@@ -247,7 +259,11 @@ void radio_role_timeout(void)
         RadioFrame *frame = link->frame;
         (void)frame->rx_toggle;
         unsigned bank = frame->tx_toggle & 1;
-        if (change->page && change->timeout) {
+        if (change->page) {
+            if (!change->timeout) {
+                restore_page(link, change->page, bank);
+                continue;
+            }
             change->timeout = 0;
             discovery_alarm(16);
             /* Rearming can replace the page and its DMA descriptor. */
@@ -261,13 +277,13 @@ void radio_role_timeout(void)
             radio_set_format(frame, request->train, 2);
             role_headers(frame, bank);
             radio_frame_phase(frame, 0);
-        } else if (change->scan && change->timeout == 2) {
+        } else if (change->timeout == 2) {
             radio_role_scan_prepare(link);
-        } else if (change->scan && change->timeout == 1) {
+        } else if (change->timeout == 1) {
             change->timeout = 0;
             discovery_alarm(8);
         } else {
-            restore_role(link, bank);
+            restore_scan(link, change->scan, bank);
         }
     }
 }
