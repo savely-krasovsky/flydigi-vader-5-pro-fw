@@ -203,6 +203,19 @@ def compare_queue(elf, app):
             pair.call("le_queue_clear", 0x1E0EA7C, queue, budget=100000)
             pair.call("le_set_flag", 0x1E0E5B4, flag, size)
             require(pair.call("le_queue_pop", 0x1E0E5D6, queue, result=True) == 0, "Clear DMA")
+    # The queue links are inside the DMA buffers. Release out of allocation
+    # order to leave holes on both sides before coalescing the pool again.
+    for transmit in (0, 1):
+        packets = [pair.call("le_dma_alloc", 0x1E0E4D2, transmit, 64, result=True)
+                   for _ in range(5)]
+        require(all(packets), "DMA fragment allocation")
+        for index in (1, 3, 0, 4, 2):
+            pair.call("le_queue_push", 0x1E0E598, queue, packets[index])
+        pair.call("le_queue_clear", 0x1E0EA7C, queue)
+        pair.call("le_queue_clear", 0x1E0EA7C, queue)
+        whole = pair.call("le_dma_alloc", 0x1E0E4D2, transmit, 512, result=True)
+        require(whole == packets[0], "Coalesced DMA storage")
+        pair.call("le_dma_release", 0x1E0E596, whole)
     return pair.results()
 
 
