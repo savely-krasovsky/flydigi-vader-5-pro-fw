@@ -427,6 +427,11 @@ from the residue. WRITE(10) accounts for the current batch.
 All command bytes are exercised, with the three service requests
 stopping at a simulated reset.
 
+The PI32v2 tests also step through changes to shared storage records.
+They check that the task clears the ready bit before resetting the byte
+count, then updates the transfer direction. They check the order of
+status and error writes and all three sense bytes.
+
 The capacity tests check separate result slots on the task stack.
 The media driver supplies a sector count even in the tested error
 case. READ CAPACITY sends that word unchanged on error. READ FORMAT

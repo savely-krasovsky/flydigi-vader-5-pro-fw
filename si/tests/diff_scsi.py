@@ -12,7 +12,7 @@ from diff_setup import REQUEST
 from diff_usb import UsbCallbacks
 from kernel import SCHEDULER_WINDOWS
 from machine import RETURN, require
-from media import MASS_LOCK, SECTORS, STORAGE, Media
+from media import MASS_LOCK, SECTORS, STORAGE, TRANSFER, Media
 from usb import COMMAND, DEVICE, INDEX, READ
 
 DISK_SECTORS = 32
@@ -31,6 +31,7 @@ class Disk(Media):
         self.short = False
         self.failed_capacity = False
         self.replace_at = None
+        self.watch = None
         self.out = deque()
         self.ready = False
         self.hook(DEV_READ, self.read_sectors)
@@ -49,6 +50,22 @@ class Disk(Media):
         self.cpu.set_reg("rets", RETURN)
         self.cpu.pc = self.symbols.get("mass_task", 0x1E00FBE)
         self.resume(self.cpu.pc, 3000, self.stops)
+
+    def observe(self, address, fmt, target):
+        self.watch = (address, fmt, target)
+        self.states = [self.read(address, fmt)]
+
+    def run(self, count):
+        if self.watch is None:
+            return super().run(count)
+        address, fmt, target = self.watch
+        steps = super().run(1)
+        state = self.read(address, fmt)
+        if state != self.states[-1]:
+            self.states.append(state)
+            if state == target:
+                self.watch = None
+        return steps
 
     def replace_storage(self, stage):
         if self.replace_at != stage:
@@ -206,6 +223,45 @@ def compare(elf, app):
         require(pair.factory.read(OTHER_STORAGE + 31, "I") == (0x53425355,), "Status owner")
     for cpu in pair.both:
         cpu.write(CONTROLLER + 228, "I", STORAGE)
+
+    # Watch the ready bit, completion count and transfer direction at
+    # instruction boundaries. Start with an unfinished opposite transfer.
+    for op, previous, current in ((0x28, 0x83, 0x80), (0x2a, 0x82, 0x81)):
+        for cpu in pair.both:
+            cpu.write(TRANSFER, "B", previous)
+            cpu.write(TRANSFER + 16, "I", 512)
+            cpu.observe(TRANSFER, "B15xI", (current, 0))
+        command(op)
+        expected = [(previous, 512), (previous & ~2, 512), (previous & ~2, 0), (current, 0)]
+        for cpu in pair.both:
+            require(cpu.states == expected, f"Transfer setup order {cpu.states}")
+
+    # PREVENT REMOVAL clears the previous status before rejecting the
+    # unsupported option. Watch the status byte and adjacent error byte.
+    for cpu in pair.both:
+        cpu.write(STORAGE + 43, "BB", 1, 15)
+        cpu.observe(STORAGE + 43, "BB", (1, 2))
+    command(0x1e, option=1)
+    for cpu in pair.both:
+        require(cpu.states == [(1, 15), (0, 15), (0, 2), (1, 2)], f"Removal status {cpu.states}")
+
+    # VERIFY leaves the error byte intact. The common status path
+    # translates recognized errors into key, code and qualifier in order.
+    sense = {0: (0, 0), 2: (5, 0x24), 3: (3, 3), 5: (2, 0x3a), 6: (11, 0x20), 15: (2, 0x3a)}
+    for error in (0, 1, 2, 3, 4, 5, 6, 7, 15, 255):
+        prior = (0xa3, 0xa4, 0xa5)
+        for cpu in pair.both:
+            cpu.write(STORAGE + 44, "4B", error, *prior)
+            if error in sense:
+                cpu.observe(STORAGE + 45, "3B", (*sense[error], 0))
+        command(0x2f)
+        for cpu in pair.both:
+            if error in sense:
+                key, code = sense[error]
+                require(cpu.states == [prior, (key, *prior[1:]), (key, code, prior[2]), (key, code, 0)],
+                        f"Sense update {error}: {cpu.states}")
+            else:
+                require(cpu.read(STORAGE + 45, "3B") == prior, "Unmapped sense code")
 
     command(0, valid=False)
     for op in range(0xfb):
