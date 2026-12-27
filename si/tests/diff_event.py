@@ -61,6 +61,23 @@ def compare(elf, app):
     while expected:
         read(pair, queue, expected.popleft())
     read(pair, queue, b"")
+
+    # A complete record can end exactly at the buffer limit. The producer
+    # and consumer keep that one-past pointer until the next operation.
+    begin = queue + 36
+    for offset in range(0, 257, 4):
+        event = pack("<5I", 4, 0x43484700, offset, offset + 1, offset + 2)
+        for cpu in pair.both:
+            cpu.write(queue + 8, "3I", *([begin + offset] * 3))
+            cpu.store(EVENT, event)
+        count = pair.call("event_enqueue", 0x1E2A45E, queue, EVENT, result=True)
+        require(count == len(event), "Complete event write")
+        read(pair, queue, event)
+        end = begin + offset + count
+        if end > begin + 256:
+            end -= 256
+        require(pair.factory.read(queue + 8, "5I") == (end, end, end, 0, 0),
+                "Read, write and pending cursors after draining a single event")
     return pair.results()
 
 
