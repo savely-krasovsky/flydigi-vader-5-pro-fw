@@ -9,6 +9,15 @@ def prepare_controller(machine, *, layers=False):
     Both images enter the controller task. Full calibration and task execution
     are covered separately by the radio and controller task tests.
     """
+    # WorkerGroup is initialized data. The four targets move with the
+    # executable, but the list head and callback slots stay at fixed offsets.
+    group = 0x4D40
+    callbacks = (0x1E18126, 0x1E1812A, 0x1E1812E, 0x1E1813C)
+    if machine.symbols:
+        require(machine.symbols["controller_workers"] == group, "Worker group address")
+        names = "controller_start", "controller_stop", "controller_wait", "controller_wake"
+        callbacks = tuple(machine.symbols[name] for name in names)
+    require(machine.read(group, "6I") == (0, 0, *callbacks), "Initial controller workers")
     core = machine.cpu
     core.pc = machine.symbols.get("controller_task", 0x1E18032)
     core.set_reg("sp", machine.call_stack)
@@ -31,7 +40,13 @@ def prepare_controller(machine, *, layers=False):
 
     stop_before("radio_start", 0x1E16D90)
     core.pc = core.get_reg("rets")
+    stop_before("controller_start", callbacks[0])
+    require(core.get_reg("r0") == machine.symbols.get("workers_run", 0x1E0EE76) and
+            core.get_reg("r1") == 0, "First worker start arguments")
     if layers:
         stop_before("task_wait", 0x2646)
     else:
         stop_before("bulk_start", 0x1E1F90C)
+    # The HCI worker registers first. The LE worker joins it during le_start.
+    require(machine.read(group, "6I") == (0xE594, 0xEFB4 if layers else 0xE594, *callbacks),
+            "Registered controller workers")

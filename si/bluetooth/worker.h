@@ -29,7 +29,9 @@ struct WorkerGroup {
 _Static_assert(sizeof(Worker) == 24 && offsetof(Worker, group) == 8 &&
                    offsetof(Worker, run) == 16 && offsetof(Worker, ready) == 21,
                "Controller worker");
-_Static_assert(sizeof(WorkerGroup) == 24 && offsetof(WorkerGroup, wake) == 20,
+_Static_assert(sizeof(WorkerGroup) == 24 && offsetof(WorkerGroup, workers) == 0 &&
+                   offsetof(WorkerGroup, start) == 8 && offsetof(WorkerGroup, stop) == 12 &&
+                   offsetof(WorkerGroup, wait) == 16 && offsetof(WorkerGroup, wake) == 20,
                "Controller task callbacks");
 
 uint32_t worker_name_id(const char *name);
