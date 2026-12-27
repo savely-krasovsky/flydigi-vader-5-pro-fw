@@ -81,7 +81,14 @@ struct LmpConnection {
     struct {
         uint8_t stage, step, role, switch_role, suspend, policy;
         uint8_t cipher_offset[12], link_key[16];
-        uint8_t key_size, mode, mode_sync, esco_state, encryption, encryption_flags;
+        uint8_t key_size, mode, mode_sync, esco_state;
+        /* Role changes and completion update both bytes together. */
+        union {
+            uint16_t encryption_status;
+            struct {
+                uint8_t encryption, encryption_flags;
+            };
+        };
         uint32_t state;
         uint8_t accuracy_retries;
     };
@@ -104,11 +111,12 @@ _Static_assert(
         offsetof(LmpConnection, audio_discard) == 18 &&
         offsetof(LmpConnection, audio_ready) == 24 && offsetof(LmpConnection, fragment) == 28 &&
         offsetof(LmpConnection, pending_acl) == 32 && offsetof(LmpConnection, stage) == 40 &&
-        offsetof(LmpConnection, role) == 42 && offsetof(LmpConnection, encryption_flags) == 79 &&
-        offsetof(LmpConnection, state) == 80 && offsetof(LmpConnection, accuracy_retries) == 84 &&
-        offsetof(LmpConnection, handle) == 88 && offsetof(LmpConnection, link) == 116 &&
-        offsetof(LmpConnection, esco) == 124 && offsetof(LmpConnection, pairing) == 136 &&
-        offsetof(LmpConnection, role_handler) == 140,
+        offsetof(LmpConnection, role) == 42 && offsetof(LmpConnection, encryption_status) == 78 &&
+        offsetof(LmpConnection, encryption) == 78 &&
+        offsetof(LmpConnection, encryption_flags) == 79 && offsetof(LmpConnection, state) == 80 &&
+        offsetof(LmpConnection, accuracy_retries) == 84 && offsetof(LmpConnection, handle) == 88 &&
+        offsetof(LmpConnection, link) == 116 && offsetof(LmpConnection, esco) == 124 &&
+        offsetof(LmpConnection, pairing) == 136 && offsetof(LmpConnection, role_handler) == 140,
     "Link manager connection");
 
 enum { DETACH_SENT = 1 << 3 };
