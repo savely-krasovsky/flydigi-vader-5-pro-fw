@@ -4,7 +4,7 @@
 #include "bluetooth/att_packet.h"
 #include "bluetooth/channels.h"
 
-enum { SIGNALING_CHANNEL = 1 };
+enum { SIGNALING_CHANNEL = 1, PSM_RFCOMM = 3 };
 enum {
     SIGNAL_CONNECTION_REQUEST = 2,
     SIGNAL_CONNECTION_RESPONSE,
@@ -16,6 +16,13 @@ enum {
     SIGNAL_INFORMATION_REQUEST = 10,
     SIGNAL_INFORMATION_RESPONSE
 };
+
+static inline void copy_channel(uint8_t destination[2], const void *channel)
+{
+    const uint8_t *bytes = channel;
+    destination[0] = bytes[0];
+    destination[1] = bytes[1];
+}
 
 struct SignalPacket {
     uint8_t type, handle, flags, acl_size[2], length[2], channel[2];

@@ -1,21 +1,10 @@
 #include "bluetooth/hci.h"
 #include "bluetooth/commands.h"
+#include "bluetooth/transport.h"
 #include "reconstruction/ram.h"
 #include "system/assert.h"
 #include <stdarg.h>
 #include <string.h>
-
-static HciSend send_packet;
-
-void hci_set_sender(HciSend send)
-{
-    send_packet = send;
-}
-
-void hci_send_acl(const uint8_t *data, uint16_t size)
-{
-    send_packet(HCI_ACL, data, size);
-}
 
 /* Each PI32v2 argument slot holds one word. The H format accepts an
  * integer for Classic links and the address of a by-value copy for

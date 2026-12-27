@@ -62,16 +62,14 @@ SECTIONS
         */usb/*.o(.text .text.*)
         *.lto.o(.text.dongle_*)
         *.lto.o(.text.usb_* .text.hid_*)
-        /* Group both inbound ACL paths and host profiles with the HID
-         * handlers. L2CAP signaling and channel setup use the transport. */
+        /* The inbound ACL frame spans the Classic and LE profiles.
+         * Group its dispatcher with the host and keep the separate ATT
+         * response builders alongside the controller transport. */
         */bluetooth/host*.o(.text .text.*)
-        */bluetooth/classic_acl.o(.text .text.*)
-        */bluetooth/le_acl.o(.text .text.*)
+        *.lto.o(.text.host_acl .text.search_empty .text.search_records)
+        *.lto.o(.text.send_security .text.save_peer)
         */bluetooth/smp*.o(.text .text.*)
         */bluetooth/hid_*.o(.text .text.*)
-        */bluetooth/att*.o(.text .text.*)
-        */bluetooth/gatt.o(.text .text.*)
-        */bluetooth/serial.o(.text .text.*)
         *.lto.o(.text.sdp.reply)
         INCLUDE reconstruction/devices.ld
         INCLUDE reconstruction/stores.ld

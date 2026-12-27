@@ -2,6 +2,7 @@
 #include "bluetooth/commands.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/notification.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "storage/update.h"
 #include "system/task.h"
@@ -40,7 +41,7 @@ static void start_image(void)
     if (!controller.usb_suspended) {
         controller.usb_suspended = 1;
         if (controller.mode_request == 1 && !(controller.disconnect_pending & 1))
-            hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
+            hci_command(&catalog.hci_commands[WRITE_SCAN_ENABLE], 0);
     }
     const SerialFrame *frame = controller.serial_request;
     SerialFrame *reply = &controller.le_reply;

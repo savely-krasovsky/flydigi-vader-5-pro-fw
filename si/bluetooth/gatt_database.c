@@ -1,0 +1,130 @@
+#include "bluetooth/gatt.h"
+#include "base/hid_items.h"
+#include "reconstruction/catalog.h"
+
+/* Serial and HID services occupy one H4 template table. */
+#define GROUP(first, last, uuid) WORD(first), WORD(last), WORD(uuid)
+#define CHARACTERISTIC(handle, properties, uuid)                                                   \
+    WORD(handle), properties, WORD((handle) + 1), WORD(uuid)
+#define DESCRIPTOR(handle, uuid) WORD(handle), WORD(uuid)
+#define IMAGE_UUID(id)           0, 0, 0, 0, 0, 0, 0, 0xb0, 0, 0x40, 0x51, 4, id, 0xff, 0, 0xf0
+#define GAMEPAD_UUID(id)                                                                           \
+    0xab, 0x89, 0x67, 0x45, 0x23, 1, 0x88, 0x88, 0x66, 0x66, 0x11, 0x11, id, 0, 0x68, 0x91
+#define PROFILE_UUID(id) 0x12, id, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0
+
+// clang-format off
+ATT_REPLY(found_gatt, ATT_FIND_BY_TYPE_REPLY, WORD(8), WORD(11));
+ATT_REPLY(found_gap, ATT_FIND_BY_TYPE_REPLY, WORD(1), WORD(7));
+ATT_REPLY(service_missing, ATT_ERROR, ATT_FIND_BY_TYPE, WORD(50), NOT_FOUND);
+ATT_REPLY(serial_groups, ATT_READ_GROUP_REPLY, 6, GROUP(1, 7, GAP), GROUP(8, 11, GATT));
+ATT_REPLY(hid_group, ATT_READ_GROUP_REPLY, 6, GROUP(17, 33, HID));
+ATT_REPLY(touch_group, ATT_READ_GROUP_REPLY, 6, GROUP(22, 40, HID));
+ATT_REPLY(battery_group, ATT_READ_GROUP_REPLY, 6, GROUP(47, 50, BATTERY));
+ATT_REPLY(uart_group, ATT_READ_GROUP_REPLY, 20, WORD(34), WORD(41), SERIAL_UUID(1));
+ATT_REPLY(profile_group, ATT_READ_GROUP_REPLY, 20, WORD(42), WORD(46), PROFILE_UUID(0x19));
+ATT_REPLY(image_group, ATT_READ_GROUP_REPLY, 20, WORD(41), WORD(49), IMAGE_UUID(0xc0));
+const uint8_t serial_service[] = {SERIAL_UUID(1)};
+_Static_assert(sizeof serial_service == sizeof catalog.serial_service, "serial service UUID");
+ATT_REPLY(serial_group, ATT_READ_GROUP_REPLY, 20, WORD(12), WORD(LAST_HANDLE), SERIAL_UUID(1));
+
+ATT_REPLY(battery_include, ATT_READ_BY_TYPE_REPLY, 8, WORD(16), GROUP(41, 44, BATTERY));
+ATT_REPLY(product_id, ATT_READ_BY_TYPE_REPLY, 9, WORD(16), 1, WORD(0xd7d7), WORD(0x41), WORD(0x101));
+ATT_REPLY(device_name, ATT_READ_BY_TYPE_REPLY, 21, WORD(3),
+          'F','l','y','d','i','g','i',' ','V','a','d','e','r',' ','5',' ','P','r','o');
+ATT_REPLY(gap_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(2, 10, DEVICE_NAME),
+          CHARACTERISTIC(4, 2, 0x2a01), CHARACTERISTIC(6, 2, 0x2a04));
+ATT_REPLY(gatt_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(9, 0x20, 0x2a05));
+ATT_REPLY(device_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(10, 2, 0x2a29),
+          CHARACTERISTIC(12, 2, 0x2a26), CHARACTERISTIC(14, 2, PNP_ID));
+ATT_REPLY(version_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(13, 2, 0x2a26),
+          CHARACTERISTIC(15, 2, PNP_ID));
+ATT_REPLY(input_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(18, 2, 0x2a4a),
+          CHARACTERISTIC(20, 2, 0x2a4b), CHARACTERISTIC(22, 0x12, 0x2a4d));
+ATT_REPLY(output_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(26, 14, 0x2a4d),
+          CHARACTERISTIC(30, 4, 0x2a4c), CHARACTERISTIC(32, 6, 0x2a4e));
+ATT_REPLY(touch_values, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(23, 2, 0x2a4a),
+          CHARACTERISTIC(25, 4, 0x2a4c), CHARACTERISTIC(27, 2, 0x2a4b),
+          CHARACTERISTIC(29, 0x1a, 0x2a4d), CHARACTERISTIC(33, 0x1a, 0x2a4d),
+          CHARACTERISTIC(37, 0x1a, 0x2a4d));
+ATT_REPLY(battery_value, ATT_READ_BY_TYPE_REPLY, 7, CHARACTERISTIC(48, 0x12, 0x2a19));
+ATT_REPLY(uart_rx, ATT_READ_BY_TYPE_REPLY, 21, WORD(35), 8, WORD(36), SERIAL_UUID(2));
+ATT_REPLY(uart_tx, ATT_READ_BY_TYPE_REPLY, 21, WORD(38), 16, WORD(39), SERIAL_UUID(3));
+ATT_REPLY(profile_value, ATT_READ_BY_TYPE_REPLY, 21, WORD(43), 0x16, WORD(44), PROFILE_UUID(0x2b));
+ATT_REPLY(image_values, ATT_READ_BY_TYPE_REPLY, 21, WORD(42), 0x1c, WORD(43), IMAGE_UUID(0xc1),
+          WORD(46), 0x1c, WORD(47), IMAGE_UUID(0xc2));
+ATT_REPLY(gamepad_values, ATT_READ_BY_TYPE_REPLY, 21, WORD(17), 4, WORD(18), GAMEPAD_UUID(2),
+          WORD(19), 0x12, WORD(20), GAMEPAD_UUID(3));
+
+_Static_assert(sizeof touch_values == ATT_TEMPLATE_CAPACITY &&
+                   sizeof image_values == ATT_TEMPLATE_CAPACITY &&
+                   sizeof gamepad_values == ATT_TEMPLATE_CAPACITY,
+               "Maximum ATT characteristic lists");
+
+#define PAIR(name, first, uuid1, uuid2) ATT_REPLY(name, ATT_FIND_INFORMATION_REPLY, 1, \
+                     DESCRIPTOR(first, uuid1), DESCRIPTOR((first)+1, uuid2))
+ATT_REPLY(gamepad_configuration, ATT_FIND_INFORMATION_REPLY, 1, DESCRIPTOR(21, CLIENT_CONFIGURATION));
+PAIR(service_descriptors, 10, 0x0a05, CLIENT_CONFIGURATION);
+PAIR(gamepad_descriptors, 19, CLIENT_CONFIGURATION, 0x2908);
+PAIR(input_descriptors, 24, CLIENT_CONFIGURATION, 0x2908);
+PAIR(output_descriptors, 28, CLIENT_CONFIGURATION, 0x2908);
+PAIR(first_contact_descriptors, 31, CLIENT_CONFIGURATION, 0x2908);
+PAIR(second_contact_descriptors, 32, CLIENT_CONFIGURATION, 0x2908);
+PAIR(third_contact_descriptors, 35, CLIENT_CONFIGURATION, 0x2908);
+PAIR(uart_descriptors, 39, CLIENT_CONFIGURATION, 0x2908);
+PAIR(serial_descriptors, 40, 0x2901, CLIENT_CONFIGURATION);
+PAIR(identify_descriptors, 44, CLIENT_CONFIGURATION, 0x2901);
+PAIR(profile_descriptors, 45, CLIENT_CONFIGURATION, 0x2901);
+PAIR(block_descriptors, 48, CLIENT_CONFIGURATION, 0x2901);
+// clang-format on
+
+enum {
+    DIGITIZERS = 13,
+    TOUCH_SCREEN = 4,
+    FINGER = 0x22,
+    TIP = 0x42,
+    IN_RANGE = 0x32,
+    CONTACT_ID = 0x51,
+    CONTACT_COUNT = 0x54,
+    CONTACT_LIMIT = 0x55
+};
+
+#define CONTACT_FLAGS                                                                              \
+    USAGE(TIP), LOGICAL(0, 1), BITS(1, 1), INPUT(VARIABLE), USAGE(IN_RANGE), INPUT(VARIABLE),      \
+        0x75, 6, USAGE(CONTACT_ID), 0x95, 1, INPUT(VARIABLE)
+#define POSITION                                                                                   \
+    PAGE(DESKTOP), 0x16, 0, 0, 0x26, 0xff, 0x0f, 0x75, 16, 0x55, 0, 0x65, 0, USAGE(X),             \
+        PHYSICAL_MAX(0), INPUT(VARIABLE), USAGE(Y)
+
+// clang-format off
+const uint8_t touch_report[] = {
+    PAGE(DIGITIZERS), USAGE(TOUCH_SCREEN), COLLECTION(APPLICATION),
+    USAGE(FINGER), COLLECTION(2), CONTACT_FLAGS, POSITION, INPUT(VARIABLE), END_COLLECTION,
+    COLLECTION(2), PAGE(DIGITIZERS), CONTACT_FLAGS, POSITION, INPUT(VARIABLE), END_COLLECTION,
+    COLLECTION(2), PAGE(DIGITIZERS), CONTACT_FLAGS, POSITION, 0x46, 0, 0, INPUT(VARIABLE), END_COLLECTION,
+    PAGE(DIGITIZERS), USAGE(CONTACT_COUNT), 0x95, 1, 0x75, 8, LOGICAL(0, 8), INPUT(VARIABLE),
+    USAGE(CONTACT_LIMIT), 0xb1, VARIABLE, END_COLLECTION
+};
+_Static_assert(sizeof touch_report == 196, "Flashplay touch report map");
+
+ATT_REPLY(touch_input_id, ATT_READ_REPLY, 0, 1);
+ATT_REPLY(touch_output_id, ATT_READ_REPLY, 1, 2);
+ATT_REPLY(gamepad_appearance, ATT_READ_REPLY, WORD(0x03c3));
+ATT_REPLY(hid_information, ATT_READ_REPLY, WORD(0x111), 0, 2);
+ATT_REPLY(pnp_value, ATT_READ_REPLY, 1, WORD(0x1949), WORD(0x0402), WORD(0));
+ATT_REPLY(first_contact, ATT_READ_REPLY, 0, 0, 0, 0, 0, 0, 0, 0);
+ATT_REPLY(second_contact, ATT_READ_REPLY, 0, 0, 0, 1, 0, 0, 0, 0);
+ATT_REPLY(third_contact, ATT_READ_REPLY, 0, 0, 0, 2, 0, 0, 0, 0);
+ATT_REPLY(preferred_parameters, ATT_READ_REPLY, WORD(12), WORD(12), WORD(0), WORD(200));
+ATT_REPLY(image_block_name, ATT_READ_REPLY, 'I','m','g',' ','B','l','o','c','k',0);
+ATT_REPLY(image_identity_name, ATT_READ_REPLY, 'I','m','g',' ','I','d','e','n','t','i','f','y',0);
+ATT_REPLY(manufacturer_name, ATT_READ_REPLY, 'g','h','i','c','b','l','e','-','0','0','0','0','0','0');
+ATT_REPLY(empty_report, ATT_READ_REPLY, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+// clang-format on
+
+VersionReply firmware_revision = {{ATT_PACKET(8), ATT_READ_REPLY}, "0.0.0.0"};
+_Static_assert(sizeof(VersionReply) == 17 && offsetof(VersionReply, text) == 10,
+               "GATT firmware revision");
+
+const SerialLiterals serial_literals = {
+    .product = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A"},
+    .accept_parameters = {LE_PACKET(LE_SIGNALING, 6), UPDATE_RESPONSE, 1, WORD(2), WORD(0)}};

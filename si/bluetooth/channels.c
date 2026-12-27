@@ -1,11 +1,12 @@
 #include "bluetooth/channels.h"
+#include "bluetooth/acl_reply.h"
+#include "reconstruction/catalog.h"
 #include "bluetooth/hci.h"
 #include "reconstruction/ram.h"
 
 enum {
     FIRST_DYNAMIC_CID = 0x40,
-    SIGNALING_CID = 1,
-    CONNECTION_REQUEST = 2,
+    HOST_MTU = 800,
 };
 
 void channels_reset(void)
@@ -37,8 +38,8 @@ static const ConnectionRequest connection_request = {.type = HCI_ACL,
                                                      .flags = HCI_ACL_FIRST,
                                                      .acl_size = {12},
                                                      .length = {8},
-                                                     .channel = {SIGNALING_CID},
-                                                     .code = CONNECTION_REQUEST,
+                                                     .channel = {SIGNALING_CHANNEL},
+                                                     .code = SIGNAL_CONNECTION_REQUEST,
                                                      .identifier = 2,
                                                      .size = {4},
                                                      .service = {PSM_HID_CONTROL},
@@ -85,5 +86,40 @@ void channels_connect(unsigned service)
     packet[SOURCE] = source[0];
     packet[SOURCE + 1] = source[1];
     hci_send_acl(packet + HANDLE, sizeof(ConnectionRequest) - HANDLE);
+    controller.acl_sent++;
+}
+
+static void put_word(uint8_t *field, unsigned value)
+{
+    field[0] = value;
+    field[1] = value >> 8;
+}
+
+void channels_configure(unsigned service)
+{
+    uint8_t packet[100];
+    for (unsigned i = 0; i < sizeof catalog.configure_request; i++)
+        packet[i] = catalog.configure_request[i];
+    packet[offsetof(SignalPacket, handle)] = controller.connection_handle;
+    packet[offsetof(SignalPacket, channel)] = SIGNALING_CHANNEL;
+    packet[offsetof(SignalPacket, channel) + 1] = 0;
+    packet[offsetof(SignalPacket, identifier)] = ++controller.signal_id;
+    enum { DESTINATION = offsetof(SignalPacket, configure.destination) };
+    switch (service) {
+        case PSM_HID_INTERRUPT:
+            copy_channel(packet + DESTINATION, &controller.channels.remote_interrupt);
+            break;
+        case PSM_HID_CONTROL:
+            copy_channel(packet + DESTINATION, &controller.channels.remote_control);
+            break;
+        case PSM_RFCOMM:
+            copy_channel(packet + DESTINATION, catalog.rfcomm_channel);
+            break;
+        case PSM_SDP:
+            copy_channel(packet + DESTINATION, &controller.channels.remote_sdp);
+            break;
+    }
+    put_word(packet + offsetof(SignalPacket, configure.mtu), HOST_MTU);
+    hci_send_acl(packet + 1, sizeof catalog.configure_request - 1);
     controller.acl_sent++;
 }
