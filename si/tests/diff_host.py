@@ -18,6 +18,9 @@ SECOND_POOL = 0x1A000
 class HostTask(Host):
     watch_disconnect = None
     handoff = False
+    next_address = None
+    advance_handle = False
+    reply_address = None
 
     def run(self, count):
         if self.watch_disconnect is None and not self.handoff:
@@ -39,6 +42,10 @@ class HostTask(Host):
 
     def fill(self, dst, value, size, unused):
         result = super().fill(dst, value, size, unused)
+        # Address resolution zeroes the input block after sampling a peer.
+        if self.next_address is not None and size == 16 and not value:
+            self.store(CONTROLLER+626, self.next_address)
+            self.next_address = None
         if self.handoff and dst == POOL:
             require((value, size) == (0, 2048), "Clear the allocated host arena")
             require(self.read(ARENA_OWNER, "I") == (POOL,), "Arena published to the new host")
@@ -78,6 +85,12 @@ class HostTask(Host):
 
     def acl(self, data, size, *_):
         self.event("acl", self.load(data, size))
+        if self.advance_handle:
+            if self.reply_address is None:
+                self.reply_address = data
+            require(data == self.reply_address, "One workspace for the four SMP packets")
+            handle, = self.read(CONTROLLER+194, "H")
+            self.write(CONTROLLER+194, "H", handle + 0x101)
 
     def enqueue(self, packet):
         # Give the controller its own stack and preserve the waiting task.
@@ -181,16 +194,44 @@ def compare(elf, app):
                         for code, value in enumerate(values, 6)]
             require([e[1] for e in effects if e[0] == "acl"] == expected,
                     "LE distribution packet order, lengths and values")
+    configure(connect=1)
+    for cpu in pair.both:
+        cpu.advance_handle = True
+    effects = event(62, bytes([5, 0, 80, 0, 1, 1])+bytes(16))
+    require([e[1][:2] for e in effects if e[0] == "acl"] ==
+            [pack("<H", 80 + 0x101*i) for i in range(4)], "Reload both handle bytes per reply")
+    for cpu in pair.both:
+        cpu.advance_handle = False
+
     # Core ah example. Test both ends of the ten-entry peer history.
+    irk = bytes.fromhex("ec0234a357c8ad05341010a60a397d9b")[::-1]
+    address = bytes.fromhex("aa fb 0d 94 81 70")
+    connected = bytes.fromhex("01 00 50 f0 01 01")
     for index in (0, 9):
         configure(connect=3)
-        irk = bytes.fromhex("ec0234a357c8ad05341010a60a397d9b")[::-1]
         local = rng.randbytes(16)
         for cpu in pair.both:
             cpu.store(CONTROLLER+5374+index*38, irk + local)
-        event(62, bytes.fromhex("01 00 50 f0 01 01 aa fb 0d 94 81 70") + bytes(7))
+        event(62, connected + address + bytes(7))
         require(pair.factory.load(CONTROLLER+1328, 48) == local + local + irk, "Resolved LE peer")
         require(pair.factory.read(CONTROLLER+194, "H") == (80,), "Masked LE handle")
+
+    # A changed address is visible on the next history entry. Changes to
+    # either half must not affect the snapshot for the current entry.
+    local = rng.randbytes(16)
+    for index, offset in product((0, 1, 9), range(6)):
+        configure(connect=3)
+        other = bytearray(address)
+        other[offset] ^= 1
+        original, following = (other, address) if index else (address, other)
+        for cpu in pair.both:
+            cpu.store(CONTROLLER+5374+index*38, irk + local)
+            cpu.next_address = following[::-1]
+        event(62, connected + original + bytes(7))
+        for cpu in pair.both:
+            require(cpu.next_address is None, "Address replaced during the first comparison")
+            require(cpu.load(CONTROLLER+1328, 48) == local + local + irk,
+                    "Peer lookup samples the whole address at each slot")
 
     configure()
     peer = bytes(range(6))

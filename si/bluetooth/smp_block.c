@@ -1,4 +1,5 @@
 #include "bluetooth/smp_block.h"
+#include "bluetooth/aes128.h"
 #include "bluetooth/smp.h"
 #include "reconstruction/ram.h"
 #include <string.h>
@@ -28,9 +29,26 @@ void smp_copy_reversed(uint8_t output[SMP_BLOCK_SIZE], const uint8_t input[SMP_B
         *output++ = *--input;
 }
 
+/* Bluetooth Core, Vol 3, Part H, e. HCI and SMP put the least significant
+ * octet first, while the software AES interface takes network byte order. */
+static int encrypt_block(const uint8_t key[SMP_BLOCK_SIZE], const uint8_t input[SMP_BLOCK_SIZE],
+                         uint8_t output[SMP_BLOCK_SIZE])
+{
+    Aes128 context;
+    uint8_t block[SMP_BLOCK_SIZE];
+    smp_copy_reversed(block, key);
+    if (!aes128_init(&context, block))
+        return -1;
+    smp_copy_reversed(block, input);
+    if (!aes128_encrypt(output, block, &context))
+        return -1;
+    smp_reverse_block(output);
+    return 0;
+}
+
 int smp_encrypt(const uint8_t input[SMP_BLOCK_SIZE], uint8_t output[SMP_BLOCK_SIZE])
 {
-    return smp_encrypt_block(controller.smp.temporary_key, input, output);
+    return encrypt_block(controller.smp.temporary_key, input, output);
 }
 
 /* c1 for the responder. Both seven-byte PDUs include the command code. */

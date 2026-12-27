@@ -1,4 +1,5 @@
 #include "bluetooth/att.h"
+#include "bluetooth/le_packet.h"
 #include "reconstruction/catalog.h"
 #include "reconstruction/initial.h"
 #include "bluetooth/att_packet.h"
@@ -28,15 +29,7 @@ const uint8_t serial_reply[] = {ATT_PACKET(23), ATT_READ_BY_TYPE_REPLY, 21, WORD
 const uint8_t serial_notify[] = {SERIAL_UUID(3)};
 const uint8_t serial_write[] = {SERIAL_UUID(2)};
 
-enum {
-    H4_HANDLE = 1,
-    ACL_SIZE = 3,
-    L2CAP_SIZE = 5,
-    L2CAP_CHANNEL = 7,
-    ATT_OPCODE = 9,
-    ATT_VALUE = 10,
-    SHORT_REPLY = 50
-};
+enum { ACL_SIZE = 3, L2CAP_SIZE = 5, ATT_OPCODE = 9, ATT_VALUE = 10 };
 
 /* Keep a private copy of the H4 template for each outgoing response.
  * The fields on the wire and the native PI32v2 words are little endian. */

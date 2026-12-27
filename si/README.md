@@ -1202,6 +1202,13 @@ boundary. They also compare the order of the wired request and wireless
 selection changes. A remote user disconnect can request USB before the
 selection clears. Timeout processing clears the selection first.
 
+The host mailbox fits eight words before the address scratch space.
+When an LE connection opens, the task takes a separate six-byte address
+snapshot for each of the ten saved peers. The tests change each octet
+between two history entries. When sending the four SMP replies the host
+reuses one short H4 buffer and reads both handle bytes for each packet.
+The tests change the handle after each transfer.
+
 The [startup sequence](bluetooth/host_init.c) normally sends
 one command and waits for an event. Advertising parameters and data go out
 together. The host calls the BR23 ROM copy routine even when the scan
