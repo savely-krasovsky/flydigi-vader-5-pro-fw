@@ -216,6 +216,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.power.resume)"
         elif item.section == ".text.delay_exponent":
             selector = "*.lto.o(.text.power.clock)"
+        elif item.section == ".text.le_rx_alloc":
+            selector = "*.lto.o(.text.le.rx)"
         elif item.section == ".text.le_anchor_write":
             selector = "*.lto.o(.text.le.radio)"
         elif item.section == ".text.le_unlink":

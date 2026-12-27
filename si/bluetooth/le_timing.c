@@ -19,30 +19,38 @@ void le_set_channels(LeRadio *radio, const uint8_t channels[5])
     /* The synthesizer offsets are in MHz relative to 2402 MHz. The
      * second table contains the enabled data channels in ascending order. */
     LeFrame *frame = &radio->frame;
-    unsigned enabled = 0;
-    for (unsigned i = 0; i < DATA_CHANNELS; ++i) {
-        unsigned offset = 2 * (i + 1) + (i >= 11 ? 2 : 0);
+    int i, gap = 0, enabled = 0;
+    for (i = 0; i < DATA_CHANNELS; ++i) {
+        /* The two data bands start above advertising channels 37 and 38. */
+        if (i == 0)
+            gap = 0;
+        else if (i == 11)
+            gap = 2;
         frame->frequency_index[0][i] = i;
+        int offset = gap + 2 * (i + 1);
         frame->frequencies[0][i] = offset;
-        if (channels[i / 8] & (1 << (i % 8))) {
+        if (channels[i >> 3] & (1 << (i & 7))) {
             frame->frequency_index[1][enabled] = i;
             frame->frequencies[1][enabled] = offset;
             ++enabled;
         }
     }
-    for (unsigned i = DATA_CHANNELS; i < LE_CHANNELS; ++i) {
-        unsigned offset = advertising_offsets[i - DATA_CHANNELS];
-        frame->frequency_index[0][i] = frame->frequency_index[1][i] = i;
-        frame->frequencies[0][i] = frame->frequencies[1][i] = offset;
+    for (i = 0; i < LE_CHANNELS - DATA_CHANNELS; ++i) {
+        int index = DATA_CHANNELS + i;
+        unsigned offset = advertising_offsets[i];
+        frame->frequency_index[0][index] = index;
+        frame->frequencies[0][index] = offset;
+        frame->frequency_index[1][index] = index;
+        frame->frequencies[1][index] = offset;
     }
     frame->channel_map[0] = channels[0] | channels[1] << 8;
     frame->channel_map[1] = channels[2] | channels[3] << 8;
     frame->channel_map[2] = (channels[4] & 31) | enabled << 5;
 }
 
-void le_set_adv_channels(LeSlot *slot, unsigned channels)
+void le_set_adv_channels(LeSlot *slot, uint8_t channels)
 {
-    unsigned first = 0, step = 0;
+    uint8_t first = 0, step = 0;
     for (unsigned i = 0; i < 3; ++i) {
         if (!(channels & (1 << i)))
             continue;
@@ -52,18 +60,31 @@ void le_set_adv_channels(LeSlot *slot, unsigned channels)
         }
         first = DATA_CHANNELS + i;
     }
-    unsigned flags = (channels & 1 ? 0 : 0x40) | (channels & 4 ? 0x80 : 0);
-    le_anchor_write(slot, ADV_CHANNEL, 0x4000 | step << 8 | flags | first);
+    uint8_t flags = (channels & 1 ? 0 : 0x40) | (channels & 4 ? 0x80 : 0);
+    uint8_t select = flags | first;
+    le_anchor_write(slot, ADV_CHANNEL, select | step << 8 | 0x4000);
 }
 
 void le_set_filter(LeRadio *radio, unsigned policy)
 {
+    enum { SCAN_LIST = 1, CONNECTION_LIST = 2 };
     enum { FILTER_SCAN = 8, FILTER_CONNECTION = 16 };
-    if (policy > 3)
-        policy = 0;
+    unsigned connection = 0, scan = 0;
+    switch (policy) {
+        case SCAN_LIST:
+            scan = FILTER_SCAN;
+            break;
+        case CONNECTION_LIST:
+            connection = FILTER_CONNECTION;
+            break;
+        case SCAN_LIST | CONNECTION_LIST:
+            scan = FILTER_SCAN;
+            connection = FILTER_CONNECTION;
+            break;
+    }
     LeFrame *frame = &radio->frame;
-    frame->filter = (frame->filter & (uint8_t)~FILTER_SCAN) | ((policy & 1) << 3);
-    frame->filter = (frame->filter & (uint8_t)~FILTER_CONNECTION) | ((policy & 2) << 3);
+    frame->filter = (frame->filter & (uint8_t)~FILTER_SCAN) | scan;
+    frame->filter = (frame->filter & (uint8_t)~FILTER_CONNECTION) | connection;
 }
 
 void le_set_instant(LeSlot *slot, unsigned event)
@@ -101,8 +122,9 @@ void le_set_widening(LeRadio *radio, int duration)
 
 void le_set_interval(LeSlot *slot, unsigned interval)
 {
+    LeRadio *radio = slot->radio;
     le_anchor_write(slot, INTERVAL, interval);
-    slot->radio->frame.event_count = 0;
+    radio->frame.event_count = 0;
 }
 
 void le_clear_timeout(LeSlot *slot)
@@ -124,5 +146,9 @@ void le_update_compensation(LeSlot *slot)
 
 void le_prepare_rx(LeRadio *radio, const struct LeReceive *packet, unsigned bank)
 {
-    radio->frame.rx_pointer[bank != 0] = le_offset(packet->payload);
+    uint16_t offset = le_offset(packet->payload);
+    if (!bank)
+        radio->frame.rx0_pointer = offset;
+    else
+        radio->frame.rx1_pointer = offset;
 }

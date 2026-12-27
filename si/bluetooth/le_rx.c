@@ -10,6 +10,8 @@
 #include "system/fault.h"
 #include <string.h>
 
+#pragma code_seg(".text.le.rx")
+
 struct LeReceive *le_rx_alloc(unsigned size)
 {
     struct LeReceive *packet = le_dma_alloc(false, size + sizeof *packet);
@@ -24,18 +26,21 @@ struct LeReceive *le_rx_alloc(unsigned size)
 bool le_rx_refill(LeRadio *radio, unsigned bank)
 {
     enum { BUFFER_FREE = 1 };
-    volatile uint8_t *control = &radio->frame.rx_control[bank];
+    volatile uint8_t *control = bank ? &radio->frame.rx1_control : &radio->frame.rx0_control;
     if (!(*control & BUFFER_FREE))
         return false;
 
     struct LeReceive *packet = le_rx_alloc(LE_RX_CAPACITY);
     radio->rx[bank] = packet;
     if (packet) {
-        le_prepare_rx(radio, packet, bank);
+        volatile uint16_t *pointer = bank ? &radio->frame.rx1_pointer : &radio->frame.rx0_pointer;
+        *pointer = le_offset(packet->payload);
         *control &= ~BUFFER_FREE;
     }
     return true;
 }
+
+#pragma code_seg()
 
 static bool address_matches(const LeAddress *address, unsigned kind, const uint8_t *data)
 {

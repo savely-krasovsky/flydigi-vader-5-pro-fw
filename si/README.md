@@ -1462,6 +1462,15 @@ of 3 through 13 slots after the guard interval. The
 [scheduling tests](tests/diff_le_schedule.py) check those bounds, a clock
 reload during sampling and the alternation of scanning and initiating.
 
+The [channel tables](bluetooth/le_timing.c) use offsets from 2402 MHz.
+Both tables end with the three advertising frequencies. Data channels
+skip 2426 MHz, which belongs to advertising channel 38. The [timing
+tests](tests/diff_le.py) compare both tables, the peer address comparator
+and signed 625 µs periods. [Receive tests](tests/diff_le_adv.py) exhaust
+the packet pool and retry each bank. A free bank reports that it needs
+service even when allocation fails. It keeps the old DMA offset and the
+processor retains ownership until a buffer is available.
+
 The radio and link layer use different entry points to [allocate](bluetooth/le_alloc.c)
 and [release](bluetooth/le_release.c) objects on the same system heap.
 [Link tests](tests/diff_le_link.py) write a pattern through the radio

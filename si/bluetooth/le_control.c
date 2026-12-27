@@ -12,9 +12,10 @@ LeRadio *le_current_radio;
 
 void le_set_period(LeSlot *slot, int duration, unsigned enable)
 {
-    unsigned period = duration / SLOT_US;
+    /* The anchor port takes a signed slot count, split after division. */
+    int period = duration / SLOT_US;
     le_anchor_write(slot, PERIOD_LOW, (uint16_t)period);
-    le_anchor_write(slot, PERIOD_HIGH, (period >> 16) | enable << 15);
+    le_anchor_write(slot, PERIOD_HIGH, (enable << 15) | (period >> 16));
 }
 
 void le_set_hop(LeSlot *slot, unsigned hop)
@@ -24,7 +25,10 @@ void le_set_hop(LeSlot *slot, unsigned hop)
 
 void le_set_offset(LeSlot *slot, unsigned slots)
 {
-    le_anchor_write(slot, OFFSET, slots ? ANCHOR_VALID | slots : 0);
+    if (slots)
+        le_anchor_write(slot, OFFSET, ANCHOR_VALID | slots);
+    else
+        le_anchor_write(slot, OFFSET, 0);
 }
 
 static void set_address(volatile uint16_t words[3], const uint8_t address[6])
@@ -37,7 +41,9 @@ void le_peer_address(LeRadio *radio, unsigned kind, const uint8_t address[6])
 {
     radio->peer.kind = kind != 0;
     memcpy(radio->peer.address, address, 6);
-    set_address(radio->frame.target, address);
+    radio->frame.target[0] = address[0] | address[1] << 8;
+    radio->frame.target[1] = address[2] | address[3] << 8;
+    radio->frame.target[2] = address[4] | address[5] << 8;
 }
 
 static void set_local(LeRadio *radio, unsigned kind, const uint8_t *address, bool replace)

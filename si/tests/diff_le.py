@@ -645,18 +645,54 @@ def compare_timing(elf, app):
             for cpu in pair.both:
                 cpu.store(PAYLOAD, channels.to_bytes(5, "little"))
             pair.call("le_set_channels", 0x1E19754, radio, PAYLOAD)
-            enabled = (channels & ((1 << 37)-1)).bit_count()
+            active = bytes(n for n in range(37) if channels & (1 << n))
+            enabled = len(active)
             require(pair.factory.read(radio+50, "H")[0] >> 5 == enabled, "Channel table size")
+            offsets = bytes((*range(2, 24, 2), *range(26, 78, 2), 0, 24, 78))
+            require(pair.factory.load(radio+104, 40) == bytes(range(40)), "LE channel numbers")
+            require(pair.factory.load(radio+184, 40) == offsets, "Data and advertising frequencies")
+            require(pair.factory.load(radio+144, enabled) == active, "Enabled channel order")
+            require(pair.factory.load(radio+224, enabled) == bytes(offsets[n] for n in active),
+                    "Enabled channel frequencies")
+            require(pair.factory.load(radio+261, 3) == offsets[-3:], "Advertising frequencies")
         for policy in (0, 1, 2, 3, 4, 255):
             for cpu in pair.both:
                 cpu.write(radio+60, "H", 0xFFFF)
             pair.call("le_set_filter", 0x1E1A2E8, radio, policy)
+            expected = 0xE7 | (policy << 3 if policy < 4 else 0)
+            require(pair.factory.read(radio+60, "H") == (expected,), "Scan and connection filters")
+        for kind in (0, 1, 2, 255):
+            address = rng.randbytes(6)
+            for cpu in pair.both:
+                cpu.store(PAYLOAD+1, address)
+            pair.call("le_peer_address", 0x1E18D0C, radio, kind, PAYLOAD+1)
+            require(pair.factory.load(radio+367, 7) == bytes([bool(kind)]) + address,
+                    "LE peer identity")
+            require(pair.factory.load(radio+76, 6) == address, "LE address comparator")
         for mask in range(8):
             pair.call("le_set_adv_channels", 0x1E1A324, slot, mask)
+            selected = [37+n for n in range(3) if mask & (1 << n)]
+            first = selected[0] if selected else 0
+            step = selected[1] - first if len(selected) > 1 else 0
+            flags = (0 if mask & 1 else 64) | (128 if mask & 4 else 0)
+            require(pair.factory.anchors[i, 6] == 0x4000 | step << 8 | flags | first,
+                    "Advertising channel order")
+        for offset in (0, 1, 3, 0x7FFF, 0x8000, 0xFFFFFFFF):
+            pair.call("le_set_offset", 0x1E1994E, slot, offset)
+            require(pair.factory.anchors[i, 4] == (0x8000 | offset if offset else 0),
+                    "A zero slot offset disables the anchor")
+        for usec in (-0x80000000, -626, -625, -624, 0, 624, 625, 0x7FFFFFFF):
+            period = (abs(usec) // 625) * (-1 if usec < 0 else 1)
+            for enable in (0, 1):
+                pair.call("le_set_period", 0x1E1985C, slot, usec & 0xFFFFFFFF, enable)
+                require(pair.factory.anchors[i, 1] == period & 0xFFFF, "Whole 625 us slots")
+                high = (period >> 16 | enable << 15) & 0xFFFFFFFF
+                require(pair.factory.anchors[i, 15] == high, "Signed period high word")
         for duration in (0, 1, 624, 625, 626, 65535, 0x123456, 0xFFFFFFFF):
             pair.call("le_set_window", 0x1E19740, radio, 50, duration)
             pair.call("le_set_widening", 0x1E19822, radio, duration)
             pair.call("le_set_interval", 0x1E19848, slot, duration)
+            require(pair.factory.read(radio+88, "H") == (0,), "Changing the interval resets events")
             pair.call("le_set_instant", 0x1E19722, slot, duration)
         for mode in range(8):
             pair.call("le_set_mode", 0x1E197FE, slot, mode, mode & 1, mode * 27)

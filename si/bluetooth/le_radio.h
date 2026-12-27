@@ -26,15 +26,20 @@ typedef struct {
     uint16_t anchor, bit_offset, adv_index, format, options, access_address[2];
     volatile uint16_t tx_toggle, rx_toggle;
     volatile uint16_t tx0_pointer, tx1_pointer, tx0_adv, tx1_adv, tx0_data, tx1_data;
-    volatile uint16_t rx_pointer[2];
-    uint16_t window[2];
+    volatile uint16_t rx0_pointer, rx1_pointer;
+    volatile uint16_t window[2];
     volatile uint16_t rx_adv[2], rx_data[2];
-    uint16_t channel_map[3], last_channel, rx_limit;
+    volatile uint16_t channel_map[3];
+    uint16_t last_channel, rx_limit;
     volatile uint16_t rx_status[2];
-    uint16_t filter, whitelist[3], crc[2], widen[2], target[3], local[3];
-    uint16_t event_count, rx_bit, frame_spacing, priority_status, priority, interframe;
-    volatile uint8_t tx_control[2], rx_control[2];
-    uint8_t frequency_index[2][LE_CHANNELS], frequencies[2][LE_CHANNELS];
+    volatile uint16_t filter;
+    volatile uint16_t whitelist[3];
+    uint16_t crc[2], widen[2];
+    volatile uint16_t target[3], local[3];
+    volatile uint16_t event_count;
+    uint16_t rx_bit, frame_spacing, priority_status, priority, interframe;
+    volatile uint8_t tx_control[2], rx0_control, rx1_control;
+    volatile uint8_t frequency_index[2][LE_CHANNELS], frequencies[2][LE_CHANNELS];
     uint16_t extended_phy[2], extended_spacing[2], extended_packet, extended_window;
     uint16_t extended_control[2], advertising_id, reserved[3];
     uint32_t tx_power, rx_gain, tx_settings, rx_settings, pll, modem;
@@ -122,10 +127,19 @@ _Static_assert(offsetof(LeFrame, tx0_pointer) == 18 && offsetof(LeFrame, tx1_poi
                    offsetof(LeFrame, tx0_adv) == 22 && offsetof(LeFrame, tx1_adv) == 24 &&
                    offsetof(LeFrame, tx0_data) == 26 && offsetof(LeFrame, tx1_data) == 28,
                "LE transmit banks");
+_Static_assert(offsetof(LeFrame, rx0_pointer) == 30 && offsetof(LeFrame, rx1_pointer) == 32 &&
+                   offsetof(LeFrame, window) == 34 && offsetof(LeFrame, rx0_control) == 102 &&
+                   offsetof(LeFrame, rx1_control) == 103,
+               "LE receive banks");
 _Static_assert(sizeof(LeFrame) == 324 && offsetof(LeFrame, rx_adv) == 38 &&
                    offsetof(LeFrame, rx_data) == 42 && offsetof(LeFrame, rx_status) == 56 &&
                    offsetof(LeFrame, event_count) == 88 && offsetof(LeFrame, tx_control) == 100,
                "LE control frame");
+_Static_assert(offsetof(LeFrame, channel_map) == 46 && offsetof(LeFrame, filter) == 60 &&
+                   offsetof(LeFrame, target) == 76 && offsetof(LeFrame, local) == 82 &&
+                   offsetof(LeFrame, frequency_index) == 104 &&
+                   offsetof(LeFrame, frequencies) == 184,
+               "LE channel and address tables");
 _Static_assert(sizeof(LeSlot) == 28 && offsetof(LeSlot, override_sequence) == 24 &&
                    offsetof(LeExchange, slots) == 16 && offsetof(LeExchange, radios) == 72,
                "LE exchange slots");

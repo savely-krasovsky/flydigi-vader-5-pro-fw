@@ -21,8 +21,8 @@ static void setup_frame(LeSlot *slot)
     frame->tx0_pointer = frame->tx1_pointer = 1;
     frame->options |= 1 << 9;
     frame->interframe |= 6;
-    frame->rx_control[0] &= ~1;
-    frame->rx_control[1] &= ~1;
+    frame->rx0_control &= ~1;
+    frame->rx1_control &= ~1;
 
     radio->configured_gain = (frame->rssi[2] >> 8) & 63;
     unsigned level = radio_config.maximum.le;

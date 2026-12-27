@@ -31,9 +31,28 @@ def compare(elf, app):
         else:
             require(pair.factory.load(packet, 64) == b"\xff"*64, "Unsupported PDU")
 
+    # A free bank still needs service when the packet pool is empty.
+    # The hardware must not receive ownership until a later retry succeeds.
+    allocated = []
+    for _ in range(10):
+        address = pair.call("le_rx_alloc", 0x1E18CAE, 255, result=True)
+        if not address:
+            break
+        allocated.append(address)
+    require(0 < len(allocated) < 10, "Receive pool exhausted")
     for bank in (0, 1):
         for cpu in pair.both:
             cpu.write(RADIOS+102+bank, "B", 0xA1)
+            cpu.write(RADIOS+30+2*bank, "H", 0xFFFF)
+        require(pair.call("le_rx_refill", 0x1E18CC8, RADIOS, bank, result=True) == 1,
+                "An unfilled bank remains eligible")
+        require(pair.factory.read(RADIOS+376+4*bank, "I") == (0,), "No receive packet")
+        require(pair.factory.read(RADIOS+102+bank, "B") == (0xA1,), "Retain software ownership")
+        require(pair.factory.read(RADIOS+30+2*bank, "H") == (0xFFFF,), "Retain DMA offset")
+    for address in reversed(allocated):
+        pair.call("le_dma_release", 0x1E0E596, address)
+
+    for bank in (0, 1):
         for expected in (1, 0):
             result = pair.call("le_rx_refill", 0x1E18CC8, RADIOS, bank, result=True)
             require(result == expected, "Receive DMA ownership")
