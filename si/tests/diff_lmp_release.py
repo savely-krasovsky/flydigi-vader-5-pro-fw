@@ -2,14 +2,23 @@
 
 from diff_acl_receive import enqueue
 from diff_discovery import DATA, INFO, PEER, READY, DiscoveryPort, event, setup
-from diff_exchange import ALLOCATED
+from diff_exchange import ALLOCATED, EXCHANGE
 from diff_link_control import ROLE
+from diff_radio import CONFIG
 from diff_radio_link import open_link
-from diff_sniff import FIRST, SNIFF, pop
+from diff_sniff import FIRST, LINKS, SNIFF, pop
 from machine import require
 
 PENDING = FIRST+32
 IDLE = bytes.fromhex("fe 02 0000")
+
+
+class DecoderPort(DiscoveryPort):
+    # Check both the PDU and the controller state across callbacks which
+    # can replace a link or recycle a packet while handling a request.
+    ordered_windows = (*DiscoveryPort.ordered_windows, (CONFIG, 0x4F74-CONFIG),
+                       (EXCHANGE, 5128), (0xA95C, 15360), (FIRST, 288),
+                       (DATA, LINKS+640-DATA))
 
 
 def connected(elf, app, port=DiscoveryPort):
