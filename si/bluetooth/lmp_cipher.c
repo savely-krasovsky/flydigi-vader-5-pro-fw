@@ -6,103 +6,22 @@
 #include "bluetooth/exchange.h"
 #include "bluetooth/format.h"
 #include "bluetooth/lmp_machine.h"
-#include "bluetooth/lmp_release.h"
 #include "bluetooth/transport.h"
 #include "driver/random.h"
 #include "sdk/classic.h"
-#include "system/fault.h"
-#include "system/task_timer.h"
-#include <string.h>
 
 enum {
     ACCEPTED = 6,
-    SRES = 24,
     START_ENCRYPTION = 34,
     ENCRYPTION_REFRESH = 48,
-    AUTHENTICATION_FAILURE = 5,
-    TRANSACTION_COLLISION = 35,
-    MODE_DELAY_MS = 200,
-    CHALLENGE_RECEIVED = 128,
 };
 
 static const char pause_fields[] = "G11";
 static const char start_fields[] = "e1C016";
-static const char response_fields[] = "1C004";
 
 void lmp_random(uint8_t output[16])
 {
     random_fill_words(output, 16);
-}
-
-void lmp_cipher_open(LmpConnection *connection)
-{
-    if (connection->cipher)
-        return;
-    connection->cipher = lmp_malloc(sizeof *connection->cipher);
-    if (!connection->cipher) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-}
-
-void lmp_initial_random(LmpConnection *connection, const uint8_t *random)
-{
-    lmp_cipher_open(connection);
-    memcpy(connection->cipher->random, random, 16);
-}
-
-static void authenticate(LmpConnection *connection, uint8_t *address, uint8_t *random)
-{
-    LinkResponse result;
-    classic_authenticate(address, random, connection->link_key, &result);
-    memcpy(connection->cipher->response, result.response, sizeof result.response);
-    memcpy(connection->cipher_offset, result.offset, sizeof result.offset);
-}
-
-void lmp_respond_to_challenge(LmpConnection *connection, uint8_t *random)
-{
-    lmp_cancel_encryption_timer(connection);
-    connection->encryption_timer = timer_once(connection, lmp_encryption_timeout, MODE_DELAY_MS);
-    authenticate(connection, hci_info.address, random);
-    lmp_response(connection, response_fields, SRES, connection->cipher->response);
-}
-
-void lmp_receive_challenge(LmpConnection *connection, const uint8_t *random)
-{
-    lmp_initial_random(connection, random);
-    connection->encryption |= CHALLENGE_RECEIVED;
-    if (connection->stage || connection->step != WAIT_AUTHENTICATION)
-        lmp_respond_to_challenge(connection, connection->cipher->random);
-}
-
-void lmp_expect_response(LmpConnection *connection)
-{
-    authenticate(connection, connection->link->address, connection->cipher->random);
-}
-
-void lmp_receive_response(LmpConnection *connection, const uint8_t *response)
-{
-    lmp_expect_response(connection);
-    lmp_cancel_encryption_timer(connection);
-    if (memcmp(connection->cipher->response, response, 4)) {
-        connection->cipher->match = RESPONSE_INCORRECT;
-        connection->error = AUTHENTICATION_FAILURE;
-        lmp_authentication_complete(connection->handle, AUTHENTICATION_FAILURE);
-    } else {
-        connection->encryption_timer =
-            timer_once(connection, lmp_encryption_timeout, MODE_DELAY_MS);
-        connection->cipher->match = RESPONSE_CORRECT;
-    }
-}
-
-void lmp_challenge_rejected(LmpConnection *connection, uint8_t reason)
-{
-    if (reason == TRANSACTION_COLLISION) {
-        connection->cipher->match = RESPONSE_CORRECT;
-        reason = 0;
-    }
-    lmp_authentication_complete(connection->handle, reason);
 }
 
 void lmp_receive_mode(LmpConnection *connection)
