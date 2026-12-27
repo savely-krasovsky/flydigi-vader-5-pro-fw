@@ -182,6 +182,21 @@ def compare(elf, app):
         pair.call("usb_send_report", 0x1E05068, DATA, 32)
         require(pair.factory.packets == pair.rebuilt.packets, "USB report")
         require(bool(pair.factory.packets) == (suspend != 1 and bool(link & 1)), "Link gate")
+
+    # After port release there is no EP1 table. An empty packet still
+    # works without a DMA buffer. A busy endpoint still times out.
+    for busy in (False, True):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER + 384, "I", 0)
+            cpu.write(JIFFIES, "I", 0)
+            cpu.usb[1, TX], cpu.usb[1, TX + 1] = int(busy), 0
+            cpu.auto_ack = False
+            cpu.advance = busy
+            cpu.packets.clear()
+        size = pair.call("usb_send", 0x1E00E6A, 0, 64 if busy else 0, result=True)
+        require(size == 0, "Released endpoint")
+        require(pair.factory.packets == pair.rebuilt.packets == ([] if busy else [b""]),
+                "Only the idle endpoint publishes a zero-length packet")
     return pair.results()
 
 
