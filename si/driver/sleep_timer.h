@@ -14,6 +14,6 @@ bool sleep_timer_set(uint8_t address, uint32_t usec);
 uint32_t sleep_timer_usec(uint32_t cycles);
 uint32_t sleep_timer_period(uint8_t address);
 uint32_t sleep_timer_elapsed(uint8_t select);
-uint64_t sleep_timer_cycles(uint32_t usec);
+uint32_t sleep_timer_cycles(uint32_t usec);
 
 #endif

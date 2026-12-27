@@ -3,7 +3,7 @@
 #include "driver/br23.h"
 #include "driver/regulator.h"
 #include "driver/sfc.h"
-#include "driver/sleep_clock.h"
+#include "driver/sleep_source.h"
 #include "driver/sleep_timer.h"
 #include "driver/standby.h"
 #include "driver/wakeup.h"
@@ -140,84 +140,6 @@ void power_sleep(void)
     interrupt_unlock();
 }
 
-enum { RC = 0, LOW_SPEED_XTAL = 1, SYSTEM_XTAL = 2 };
-
-static void rc_start(void)
-{
-    p33_write(P3_LRC_CON0, 0x41);
-    p33_write(P3_LRC_CON1, 0x3e);
-    controller.rc_enabled = 1;
-    controller.rc_source = true;
-    controller.rc_average = 1;
-    if (!(RC_CONTROL & 1))
-        rc_timer_enable(true);
-    interrupt_register(IRQ_RC_TIMER, 2, rc_timer_irq);
-    controller.rc_ready = rc_calibrate;
-}
-
-static void select_sleep_clock(bool startup)
-{
-    uint32_t hz = 0;
-    if (power.source == RC)
-        hz = controller.rc_frequency;
-    else if (power.source == SYSTEM_XTAL)
-        hz = power.oscillator_hz;
-    power.active_source = power.source;
-    sleep_clock_set(hz);
-    if (startup)
-        flash_route();
-    if (power.source == SYSTEM_XTAL)
-        power.frequency >>= 6;
-    if (startup) {
-        power.delay_scale = 192;
-        power.shunt = 0;
-    }
-
-    p33_write(P3_PMU_CON0, 9);
-    if (startup) {
-        PMU_CONTROL &= ~(1u << 8);
-        PMU_CONTROL |= 1u << 13;
-        PMU_CONTROL &= ~(1u << 12);
-        PMU_CONTROL |= 1u << 10;
-        PMU_CONTROL |= 1u << 15;
-    }
-    switch (power.source) {
-        case RC:
-            power.overhead_us = power.startup_us + 3500;
-            p33_write(P3_PMU_CON1, 0x44);
-            p33_write(P3_LP_TMR0_CLK, 0x44);
-            if (startup)
-                rc_start();
-            break;
-        case LOW_SPEED_XTAL:
-            power.overhead_us = 1500;
-            p33_write(P3_PMU_CON1, 0x43);
-            p33_write(P3_LP_TMR0_CLK, 0x43);
-            break;
-        case SYSTEM_XTAL:
-            power.overhead_us = 1500;
-            p33_write(P3_PMU_CON1, 0x71);
-            p33_write(P3_LP_TMR0_CLK, 0x71);
-            break;
-    }
-    if (startup) {
-        if (power.source != LOW_SPEED_XTAL)
-            p33_write(P3_OSL_CON, 0);
-        p33_write(R3_PR_DIE, 0);
-    }
-    p33_write(P3_PMU_CON2, 3);
-    power.overhead = sleep_timer_cycles(power.overhead_us);
-    if (startup) {
-        power.preparation = sleep_timer_cycles(1);
-        p33_write(P3_LP_PRP0, power.preparation >> 8);
-        p33_write(P3_LP_PRP1, power.preparation);
-    }
-    /* Round up each interval independently, including both margins. */
-    power.minimum = power.preparation + power.overhead + sleep_timer_cycles(1150);
-    power.minimum += sleep_timer_cycles(1500);
-    power.minimum += sleep_timer_cycles(1500);
-}
-
 void power_start(void)
 {
     power.flags = 0;
@@ -241,34 +163,4 @@ void power_start(void)
     p33_and(P3_ANA_CON1, 0xf7);
     standby_override(false);
     sleep_timer_start();
-}
-
-void power_request_sleep(void)
-{
-    if (power.defer_sleep) {
-        power.suspended = 1;
-        return;
-    }
-    if (!(power.flags & 4) || power.clients.next == &power.clients)
-        return;
-
-    critical_enter();
-    uint32_t timeout = power_timeout(&power.clients);
-    if (!power.source)
-        rc_calibrate();
-    if (timeout > power.overhead_us + 1) {
-        if (power.active_source != power.source)
-            select_sleep_clock(false);
-        /* Reprogramming a live counter is fatal in the original driver. */
-        if (sleep_timer_active(0))
-            for (;;) {
-            }
-        bool programmed = sleep_timer_set(P3_LP_RSC00, timeout);
-        p33_write(P3_PMU_CON4, 1u << 5);
-        if (programmed) {
-            power.client_duration = sleep_timer_period(P3_LP_PRD00);
-            power_suspend(&power.clients, power.client_duration);
-        }
-    }
-    interrupt_unlock();
 }
