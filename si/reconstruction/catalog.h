@@ -107,6 +107,7 @@ _Static_assert(offsetof(FirmwareCatalog, rfcomm_channel) == 6 &&
                    offsetof(FirmwareCatalog, configure_request) == 2100 &&
                    offsetof(FirmwareCatalog, opcode_only) == 4 &&
                    offsetof(FirmwareCatalog, page_complete_fields) == 302 &&
+                   offsetof(FirmwareCatalog, esco_fields) == 716 &&
                    offsetof(FirmwareCatalog, core_name) == 799 &&
                    offsetof(FirmwareCatalog, synchronous_fields) == 846 &&
                    offsetof(FirmwareCatalog, test_pattern) == 856 &&

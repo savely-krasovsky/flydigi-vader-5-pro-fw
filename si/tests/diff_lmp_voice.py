@@ -1,10 +1,13 @@
 """Synchronous connection allocation, negotiation and controller notifications."""
 
+from itertools import product
 from struct import pack
 
-from diff_discovery import DATA, INFO, PEER, event
+from diff_buffer import POOL
+from diff_discovery import DATA, INFO, PEER, DiscoveryPort, event
+from diff_lmp_legacy import REQUEST, process
 from diff_lmp_release import connected
-from diff_sniff import FIRST, pop
+from diff_sniff import FIRST, SECOND, pop
 from events import prepare_events, take_event
 from machine import require
 
@@ -75,4 +78,146 @@ def compare_parameters(elf, app):
                 expected = bytes([254, 2, 127, 12, error]) if error else None
                 require(pop(pair, link) == expected, "eSCO packet support")
                 pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
+    return pair.results()
+
+
+class VoiceRequestPort(DiscoveryPort):
+    ordered_windows = ((INFO, 160), (POOL, 256), (FIRST, 144), (REQUEST, 24))
+
+
+def voice_link(elf, app, port=DiscoveryPort):
+    pair, link = connected(elf, app, port)
+    for cpu in pair.both:
+        cpu.write(FIRST+40, "BBB", 10, 0, 1)
+        cpu.write(FIRST+140, "I", 0x1E1E152)
+        cpu.write(link+39, "B", 8)
+        prepare_events(cpu)
+    return pair, link
+
+
+def compare_local(elf, app):
+    pair, link = voice_link(elf, app, VoiceRequestPort)
+
+    def request(esco, local, peer, setting):
+        for cpu in pair.both:
+            cpu.write(FIRST+40, "BB", 14 if esco else 13, 87 if esco else 86)
+            cpu.write(INFO+126, "B", local)
+            cpu.write(FIRST+95, "B", peer)
+        voice = pack("<IIH", 8000, 8000, setting)
+        state = process(pair, command=0x428 if esco else 0x407, parameters=voice)
+        require(state == (10, 84 if esco else 82), "Wait for synchronous link removal")
+        return pop(pair, link)
+
+    for esco in (False, True):
+        # Local SCO uses fixed HV3. Extended voice needs EDR at both
+        # ends, and only the low two setting bits select transparent mode.
+        modes = product((0, 32), (0, 32), (0, 1, 2, 3, 0xff03)) if esco else [(32, 32, 3)]
+        for local, peer, setting in modes:
+            pdu = request(esco, local, peer, setting)
+            voice, = pair.factory.read(FIRST+124, "I")
+            require(voice and pair.factory.read(voice+1, "BB") == (2, 2 if esco else 0),
+                    "Allocate the requested bearer")
+            require(pair.factory.read(voice+24, "I") == (FIRST,), "Voice owner")
+            mode = 3 if esco and setting & 3 == 3 else 2
+            edr = esco and local and peer
+            interval, window, size = (12, 4, 60) if edr else (6, 2, 30)
+            kind = 38 if edr else 7 if esco else 2
+            common = bytes((0, 0, 0, 0, interval, window, kind, kind))
+            lengths = pack("<HH", size, size)
+            expected = common + bytes((mode, 0)) + lengths
+            require(pair.factory.load(voice+6, 14) == expected, "Negotiated parameters in RAM")
+            if esco:
+                frame = b"\xff\x0c" + common + lengths + bytes((mode, 0))
+            else:
+                frame = bytes((87, 0, 0, 0, 6, 2, 2))
+            require(pdu == frame, "Synchronous request on the air")
+            pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
+
+        # Reusing parameters clears only the local transport address.
+        voice = pair.call("lmp_esco_open", 0x1E1CDA8, FIRST, result=True)
+        for cpu in pair.both:
+            cpu.store(voice+6, bytes([0xab])*14)
+        request(esco, 0, 0, 0)
+        require(pair.factory.read(voice+6, "4B") == (0, 0xa0, 0, 0), "Preserve the twin address")
+        for cpu in pair.both:
+            cpu.write(voice+24, "I", SECOND)
+        before = pair.factory.load(voice, 28)
+        rejection = request(esco, 32, 32, 3)
+        require(pair.factory.load(voice, 28) == before, "Preserve parameters owned by a peer")
+        require(rejection == (bytes((254, 2, 127, 12, 10)) if esco else bytes((8, 43))),
+                f"Voice owner conflict {rejection}")
+        for cpu in pair.both:
+            cpu.write(voice+24, "I", FIRST)
+        pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
+
+    # With no host request the local eSCO setup defaults to CVSD.
+    for cpu in pair.both:
+        cpu.write(FIRST+40, "BB", 14, 87)
+    pair.call("lmp_process", 0x1E1F182, FIRST, 0, 0, budget=10000)
+    require(pop(pair, link)[-2:] == bytes((2, 0)), "Default voice setting")
+    return pair.results()
+
+
+def compare_incoming(elf, app):
+    pair, link = voice_link(elf, app)
+    sco = bytes([86, 4, 2, 4, 6, 2, 2])
+    esco = bytes([254, 12])+pack("<8BHHBB", 4, 7, 1, 2, 6, 2, 7, 7, 30, 30, 2, 0)
+    for pdu, kind, state, reply in ((sco, 0, (13, 11), bytes([8, 43, 13])),
+                                    (esco, 2, (14, 79), bytes([254, 2, 127, 12, 13]))):
+        require(process(pair, pdu) == state, "Host decides")
+        require(event(pair) == b"\4\x0a"+PEER+bytes([0, 0, 0, kind]), "Synchronous request")
+        process(pair, command=0x40a, parameters=pack("<I", 13))
+        require(pop(pair, link) == reply, "Reject synchronous link")
+        require(pair.factory.read(FIRST+124, "I") == (0,), "Release parameters")
+    for pdu, command, state, reply in ((sco, 0x409, (13, 82), bytes([6, 43])),
+                                        (esco, 0x429, (14, 84), bytes([254, 1, 127, 12]))):
+        process(pair, pdu)
+        event(pair)
+        require(process(pair, command=command) == state, "Accept synchronous link")
+        require(pop(pair, link) == reply, "Synchronous acceptance")
+        pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
+    for kind in (7, 12):
+        parameters = pack("<8BHHBB", 4, 7, 1, 2, 6, 8, kind, 7, 30, 30, 2, 0)
+        process(pair, b"\xfe\x0c"+parameters)
+        event(pair)
+        require(process(pair, command=0x429) == (14, 80), "Negotiate eSCO parameters")
+        interval, length = (6, 30) if kind == 7 else (16, 80)
+        adjusted = pack("<8BHHBB", 4, 7, 1, 2, interval, 2, kind, 7, length, length, 2, 1)
+        require(pop(pair, link) == b"\xfe\x0c"+adjusted, "Reduced retransmission window")
+        pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
+    for cpu in pair.both:
+        for _ in range(4):
+            require(take_event(cpu)[:3] == (16, 0x43545200, 1), "eSCO allocation")
+        require(take_event(cpu) is None, "SCO sends no allocation event")
+    return pair.results()
+
+
+def compare_remove(elf, app):
+    pair, link = voice_link(elf, app, VoiceRequestPort)
+    for esco, accepted in product((False, True), repeat=2):
+        voice = pair.call("lmp_esco_open", 0x1E1CDA8, FIRST, result=True)
+        handle, = pair.factory.read(voice, "B")
+        kind, step = (2, 84) if esco else (0, 82)
+        for cpu in pair.both:
+            cpu.write(voice+1, "BB", 3, kind)
+            cpu.write(FIRST+40, "BB", 14 if esco else 13, step + accepted)
+
+        if esco:
+            reply = bytes((254, 1, 127, 13))
+            packet = reply if accepted else bytes((254, 13, 5, 22))
+        else:
+            reply = bytes((6, 44))
+            packet = reply if accepted else bytes((88, 5, 22))
+        require(process(pair, packet) == (10, step + accepted), "Return to the ACL connection")
+        require(pair.factory.read(FIRST+124, "I") == (0,), "Free synchronous parameters")
+        if not accepted:
+            require(pop(pair, link) == reply, "Acknowledge peer removal first")
+        require(pop(pair, link) == bytes((91, 5)), "Restore five ACL slots")
+        require(pop(pair, link) is None, "No further slot negotiation")
+
+        # On the wire SCO and eSCO use different fields. The factory
+        # reports that same byte even when it contains an accepted opcode.
+        reason = packet[3 if esco else 1]
+        expected = bytes((5, 11, 0, handle, 0, reason, kind)) + PEER
+        require(event(pair) == expected, "Disconnection event from the incoming PDU")
     return pair.results()

@@ -8,7 +8,6 @@ from diff_lmp_legacy import RANDOM_WORD, REQUEST, process
 from diff_lmp_release import connected
 from diff_radio_link import open_link
 from diff_sniff import FIRST, pop
-from events import prepare_events, take_event
 from machine import require
 
 BLOCK = bytes(range(16))
@@ -148,43 +147,4 @@ def compare_pin(elf, app):
     require(process(pair, b"\x18"+pair.factory.load(DATA+104, 4)) == (8, 44), "Both sides agreed")
     require(event(pair) == bytes([24, 23])+PEER+pair.factory.load(FIRST+58, 16)+b"\0", "New key")
     enable(pair, link)
-    return pair.results()
-
-
-def compare_voice(elf, app):
-    pair, link = connected(elf, app)
-    for cpu in pair.both:
-        cpu.write(FIRST+40, "BBB", 10, 0, 1)
-        cpu.write(FIRST+140, "I", 0x1E1E152)
-        cpu.write(link+39, "B", 8)
-        prepare_events(cpu)
-    sco = bytes([86, 4, 2, 4, 6, 2, 2])
-    esco = bytes([254, 12])+pack("<8BHHBB", 4, 7, 1, 2, 6, 2, 7, 7, 30, 30, 2, 0)
-    for pdu, kind, state, reply in ((sco, 0, (13, 11), bytes([8, 43, 13])),
-                                    (esco, 2, (14, 79), bytes([254, 2, 127, 12, 13]))):
-        require(process(pair, pdu) == state, "Host decides")
-        require(event(pair) == b"\4\x0a"+PEER+bytes([0, 0, 0, kind]), "Synchronous request")
-        process(pair, command=0x40a, parameters=pack("<I", 13))
-        require(pop(pair, link) == reply, "Reject synchronous link")
-        require(pair.factory.read(FIRST+124, "I") == (0,), "Release parameters")
-    for pdu, command, state, reply in ((sco, 0x409, (13, 82), bytes([6, 43])),
-                                        (esco, 0x429, (14, 84), bytes([254, 1, 127, 12]))):
-        process(pair, pdu)
-        event(pair)
-        require(process(pair, command=command) == state, "Accept synchronous link")
-        require(pop(pair, link) == reply, "Synchronous acceptance")
-        pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
-    for kind in (7, 12):
-        parameters = pack("<8BHHBB", 4, 7, 1, 2, 6, 8, kind, 7, 30, 30, 2, 0)
-        process(pair, b"\xfe\x0c"+parameters)
-        event(pair)
-        require(process(pair, command=0x429) == (14, 80), "Negotiate eSCO parameters")
-        interval, length = (6, 30) if kind == 7 else (16, 80)
-        adjusted = pack("<8BHHBB", 4, 7, 1, 2, interval, 2, kind, 7, length, length, 2, 1)
-        require(pop(pair, link) == b"\xfe\x0c"+adjusted, "Reduced retransmission window")
-        pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
-    for cpu in pair.both:
-        for _ in range(4):
-            require(take_event(cpu)[:3] == (16, 0x43545200, 1), "eSCO allocation")
-        require(take_event(cpu) is None, "SCO sends no allocation event")
     return pair.results()
