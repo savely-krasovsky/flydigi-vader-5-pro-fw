@@ -148,6 +148,19 @@ def compare(elf, app):
     pair.prepare(3)
     events = pair.signal(2, 3, 0x1456)
     require(events[0][2][14:16] == bytes((0x96, 0x69)), "RFCOMM connection constant")
+    # Configuration replies select a remote CID by the request's local
+    # CID. The last allocated channel (67) has no HID binding.
+    for local, remote in ((65, 0x1251), (66, 0x1252), (67, 0x1250)):
+        reply = pair.signal(4, local)[0][2]
+        require(reply[12:14] == pack("<H", remote), "Configuration by local CID")
+
+    # Reconnect HID control on the last allocated CID while its old
+    # interrupt binding still exists. Only control claims the response.
+    pair.prepare(CONTROL)
+    pair.signal(3, 0x1251)
+    require(pair.factory.read(CONTROLLER+186, "HH") == (66, 66), "Reused HID CID")
+    require(pair.signal(4, 66)[0][2][12:14] == pack("<H", 0x1251), "Control CID takes priority")
+    require(pair.signal(4, 65)[0][2][12:14] == pack("<H", 0x1250), "Previous CID falls back to SDP")
     for cpu in pair.both:
         cpu.write(cpu.symbols.get("rfcomm_channel", 0x1E14576), "H", 0)
 

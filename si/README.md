@@ -1761,6 +1761,10 @@ in the emulator changes the outgoing channel ID in both builds.
 signaling branch directly with the factory ACL entry on CID 1. They
 follow the control and interrupt channels through configuration and check
 that a peer disconnect requests the correct link or cable transition.
+A Configuration Request selects the peer CID by matching HID control
+first, then interrupt. An unbound CID falls back to SDP even when
+RFCOMM was selected for the preceding connection. This explains the
+unvisited RFCOMM case in the factory configuration response.
 An incoming HID interrupt request reads its source channel after the scan
 command returns. A disconnect response echoes the incoming channel, then
 uses the current source channel to decide whether HID setup should start.
