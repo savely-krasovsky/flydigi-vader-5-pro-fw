@@ -78,7 +78,9 @@ typedef struct {
     uint8_t connection_handle;
     uint8_t signal_id, control_state, interrupt_state;
     uint8_t mode;
-    uint8_t request_id, sdp_phase, peer_address_type, usb_suspended;
+    uint8_t request_id, sdp_phase, peer_address_type;
+    /* Serial image transfer can pause the input loop while USB stays configured. */
+    uint8_t input_paused_for_update;
     uint8_t mode_request;
     uint8_t fragment_sum, peer_state, channel_service, incoming_link;
     uint8_t retry_phase, control_ready, retry_action, retry_delay, outstanding, indicator_period;
@@ -150,7 +152,7 @@ typedef struct {
     uint8_t link_pending, before_report[3], report_pending, before_connection[3];
     uint8_t input_power;
     uint8_t before_stop[3], stopping;
-    uint32_t suspend_ticks;
+    uint32_t update_pause_count;
     uint32_t mode_flags;
     int32_t acl_timeout;
     uint8_t full_retry;

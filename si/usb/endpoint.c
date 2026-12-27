@@ -11,7 +11,7 @@ enum { PACKET_READY = 1, FIFO_BUSY = 2, UNDERRUN = 4 };
 
 void usb_send_report(const uint8_t *buffer, uint8_t length)
 {
-    if (controller.usb_suspended != 1 && (controller.link_state & 1))
+    if (controller.input_paused_for_update != 1 && (controller.link_state & 1))
         usb_send(buffer, length);
 }
 

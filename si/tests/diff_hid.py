@@ -85,12 +85,12 @@ def compare(elf, app):
         receive(rng.randbytes(size))
         target = bank if ready else 0
         require(a.read(CONTROLLER, "BB") == (ready | 1 << target, 1-target), "Publish RX bank")
-    for mode, ready, suspended, link, request in product(
+    for mode, ready, paused, link, request in product(
             (10, 11, 18), (0, 1, 2, 3, 4), (0, 1), (0, 1),
             (b"\x00\x08", b"\x01", b"\x02", b"\x10", b"\x80\x01", b"\x80\x02",
              b"\x80\x03", b"\x80\x04", b"\x80\x05", b"\x80\xff")):
         state = bytearray(rng.randbytes(6712))
-        state[0], state[92], state[96], state[224] = ready, mode, suspended, link
+        state[0], state[92], state[96], state[224] = ready, mode, paused, link
         state[312], state[440], state[520], state[528] = 0, 0, 1, rng.randrange(2)
         pack_into("<I", state, 384, STATE)
         for offset in (1436, 2732, 2796):

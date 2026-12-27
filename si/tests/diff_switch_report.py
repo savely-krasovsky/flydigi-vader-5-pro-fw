@@ -51,11 +51,11 @@ def compare(elf, app):
         cpu.start_stacks()
         cpu.write(CONTROLLER+384, "I", STATE)
     pair.call("usb_open_endpoint", 0x1E00C7E, 129, 3, 0, BUFFER)
-    for charge, level, imu, wired, link, suspended in product(
+    for charge, level, imu, wired, link, paused in product(
             (0, 1), (0, 1, 2), (0, 1), (0, 1), (0, 1), (0, 1)):
         data = bytearray(rng.randbytes(5924))
         data[516], data[53], data[129] = charge, level, imu
-        data[520], data[224], data[96] = wired, link, suspended
+        data[520], data[224], data[96] = wired, link, paused
         for cpu in pair.both:
             cpu.store(CONTROLLER, data)
             cpu.write(CONTROLLER+384, "I", STATE)
@@ -64,7 +64,7 @@ def compare(elf, app):
         a, b = pair.both
         require(a.packets == b.packets, "Switch EP1 bytes")
         if wired:
-            require(not a.events and len(a.packets) == int(link and not suspended), "USB route")
+            require(not a.events and len(a.packets) == int(link and not paused), "USB route")
             standard = a.packets[0] if a.packets else None
             if standard:
                 require(len(standard) == 64 and standard[49:] == bytes(15), "USB padding")

@@ -41,7 +41,7 @@ class SerialHost(Server):
         return result
 
     def notify(self, address, length, *_):
-        self.suspended, = self.read(CONTROLLER+96, "B")
+        self.input_paused, = self.read(CONTROLLER+96, "B")
         self.events.append(("notify", self.load(address, length)))
         return 0
 
@@ -213,8 +213,8 @@ def compare(elf, app):
         require(all(cpu.replace_at is None and cpu.read(CONTROLLER+98, "B") == (expected,)
                     for cpu in pair.both), "Post-copy fragment sum")
 
-    # A rejected verification still reports the failure while USB is
-    # suspended. A completed verification can release USB before notifying.
+    # A rejected verification still reports the failure while input is
+    # paused. A completed verification can resume input before notifying.
     for error, outcome in product((0, 1), (0, 1, 2)):
         for cpu in pair.both:
             cpu.result = error
@@ -225,10 +225,10 @@ def compare(elf, app):
         require(reply[1] == 0x81 and reply[5:] == (bytes([1])*4 if error else b"fter"),
                 "Verification reply samples the live request")
         for cpu in pair.both:
-            require(cpu.replace_at is None and cpu.suspended == int(error or outcome == 1),
-                    "USB state at verification notification")
+            require(cpu.replace_at is None and cpu.input_paused == int(error or outcome == 1),
+                    "Input pause at verification notification")
             require(cpu.read(CONTROLLER+96, "B") == (int(not error and outcome == 1),),
-                    "USB state after verification notification")
+                    "Input pause after verification notification")
             if error:
                 require(cpu.load(CONTROLLER+4108+9, 4) == bytes([1])*4,
                         "Verification error fill beyond the transmitted data")
@@ -242,8 +242,8 @@ def compare(elf, app):
         cpu.write(CONTROLLER+4111, "B", 0)
         cpu.change = (4111, 5, CONTROLLER+4, b"\x01")
     require(pair.command(7, b"start")[4] == 0, "Completion while assembling verification reply")
-    require(all(cpu.change is None and cpu.suspended == 1 for cpu in pair.both),
-            "Late completion keeps USB suspended")
+    require(all(cpu.change is None and cpu.input_paused == 1 for cpu in pair.both),
+            "Late completion keeps input paused")
     return pair.results()
 
 

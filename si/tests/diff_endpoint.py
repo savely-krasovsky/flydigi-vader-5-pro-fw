@@ -172,14 +172,14 @@ def compare(elf, app):
             cpu.usb[1, TX+1] = 0
         size = pair.call("usb_send", 0x1E00E6A, DATA, 32, result=True)
         require(size == (0 if now == 0x7fffffff else 32), "Signed deadline comparison")
-    for suspend, link in product((0, 1, 2), range(4)):
+    for paused, link in product((0, 1, 2), range(4)):
         for cpu in pair.both:
-            cpu.write(CONTROLLER+96, "B", suspend)
+            cpu.write(CONTROLLER+96, "B", paused)
             cpu.write(CONTROLLER+224, "B", link)
             cpu.packets.clear()
         pair.call("usb_send_report", 0x1E05068, DATA, 32)
         require(pair.factory.packets == pair.rebuilt.packets, "USB report")
-        require(bool(pair.factory.packets) == (suspend != 1 and bool(link & 1)), "Link gate")
+        require(bool(pair.factory.packets) == (paused != 1 and bool(link & 1)), "Link gate")
 
     # After port release there is no EP1 table. An empty packet still
     # works without a DMA buffer. A busy endpoint still times out.
@@ -298,9 +298,9 @@ def compare_xinput(elf, app):
         cpu.write(CONTROLLER+384, "I", STATE)
         cpu.auto_ack = True
     pair.call("usb_open_endpoint", 0x1E00C7E, 129, 3, 0, BUFFER)
-    for hat, link, suspend in product((*range(10), 15, 127, 128, 255), range(4), (0, 1, 2)):
+    for hat, link, paused in product((*range(10), 15, 127, 128, 255), range(4), (0, 1, 2)):
         data = bytearray(rng.randbytes(1756))
-        data[11], data[224], data[96] = hat, link, suspend
+        data[11], data[224], data[96] = hat, link, paused
         pack_into("<I", data, 384, STATE)
         pack_into("<4H", data, 650, 0, 32767, 32768, 65535)
         for cpu in pair.both:
@@ -308,7 +308,7 @@ def compare_xinput(elf, app):
             cpu.packets.clear()
         pair.call("xinput_update", 0x1E05088)
         a, b = pair.both
-        require(a.packets == b.packets and len(a.packets) == int(bool(link & 1) and suspend != 1),
+        require(a.packets == b.packets and len(a.packets) == int(bool(link & 1) and paused != 1),
                 "XInput report delivery")
         require(a.read(CONTROLLER+1634, "4h") == (-32768, -1, 0, 32767), "Signed stick range")
         require(a.load(CONTROLLER+1500, 20) == a.load(CONTROLLER+1628, 20), "History updated")
@@ -318,5 +318,5 @@ def compare_xinput(elf, app):
             cpu.write(CONTROLLER+96, "B", 0)
         pair.call("xinput_update", 0x1E05088)
         require(not a.packets and not b.packets and not a.read(CONTROLLER+332, "I")[0] & 0x8000,
-                "Identical report suppressed after resume")
+                "Unchanged report stays suppressed when output resumes")
     return pair.results()

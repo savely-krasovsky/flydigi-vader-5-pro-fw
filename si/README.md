@@ -1172,7 +1172,7 @@ The boot test reaches the first mailbox wait and delay in
 the host. The [message tests](tests/diff_user_task.py) separately observe
 the gamepad, render and random page requests at their call boundaries.
 They exercise battery hysteresis, charge debounce, indicator timing,
-suspended ticks and Switch reconnects. During a Switch search the mask
+update pauses and Switch reconnects. During a Switch search the mask
 moves between 1 and 8. The test follows a full cycle, including the
 transient 16 and 0 before the mask and direction change at either end.
 A link notification six, seven or eight PI32 instructions after the
@@ -1186,6 +1186,18 @@ again. A Switch retry reads the disconnect flag on every countdown tick,
 so the radio can arm a new delay before the countdown expires.
 The page workspace occupies eight bytes above the inbox. Only its first
 six bytes are used.
+
+The [serial update](bluetooth/serial.c) can pause input while USB stays
+configured. The user task treats any nonzero pause byte as active, while
+[direct USB sends](usb/endpoint.c) check for exactly 1. The USB idle
+state is separate. A write request on the LE serial profile resets the
+pause counter. Each paused iteration waits one scheduler tick, checks
+the flag and waits two more ticks before incrementing the counter.
+The [scheduled test](tests/diff_input_loop.py) starts with input paused
+and no transfer in progress. After 101 iterations with no new writes
+the flag clears. This takes 303 interrupts at 100 Hz. A Main sample arriving
+during the last iteration still gets its SPI reply. Its controls appear
+in the first XInput reports on the next tick.
 A peer update can split the reversed address after its first two bytes.
 On a reconnect tick SI samples the disconnect and peer bytes in that
 order, even with a disconnect pending. A request arriving during the
