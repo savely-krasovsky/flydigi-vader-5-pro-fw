@@ -1,12 +1,9 @@
 #include "bluetooth/le_worker.h"
 #include "reconstruction/literals.h"
 #include "bluetooth/format.h"
-#include "bluetooth/capabilities.h"
-#include "bluetooth/commands.h"
-#include "bluetooth/controller.h"
+#include "bluetooth/hci.h"
 #include "bluetooth/le_adv.h"
 #include "bluetooth/le_callbacks.h"
-#include "bluetooth/le_config.h"
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_pdu.h"
 #include "bluetooth/le_peripheral.h"
@@ -15,10 +12,9 @@
 #include "bluetooth/le_scheduler.h"
 #include "bluetooth/le_service.h"
 #include "bluetooth/transport.h"
-#include <string.h>
 
-static const char le_worker_name[] = "link_layer";
-static uint8_t le_event_memory[512];
+/* The firmware catalog places this name beside the other worker names. */
+const char le_worker_name[] = "link_layer";
 
 static LeLink *link_from_entry(ListHead *entry)
 {
@@ -73,9 +69,9 @@ void le_process(Worker *worker)
         idle = empty & 1;
     }
     ListHead *head = &le_layer.links;
-    for (ListHead *item = head->next, *next; item != head; item = next) {
+    LIST_FOR_EACH_SAFE(item, head)
+    {
         LeLink *link = link_from_entry(item);
-        next = item->next;
         acknowledge(link);
         le_rx_deliver(link->slot->radio, link->role == 1 ? le_packet : le_receive_data);
         le_run_pending(link);
@@ -98,40 +94,13 @@ void le_wake(void)
     worker_wake(&le_layer.worker);
 }
 
-void le_start(void)
-{
-    enum { MAX_TIME = 2120 };
-    le_layer.event_memory = le_event_memory;
-    le_layer.links.next = le_layer.links.previous = &le_layer.links;
-    le_accept_init();
-    le_info.resolving_list.next = le_info.resolving_list.previous = &le_info.resolving_list;
-
-    unsigned octets = le_default_length.octets;
-    unsigned time = le_default_length.time;
-    le_default_length.max_octets = !octets || octets >= LE_MAX_PAYLOAD ? LE_MAX_PAYLOAD : octets;
-    le_default_length.max_time = !time || time >= MAX_TIME ? MAX_TIME : time;
-    le_layer.events = packet_pool_init(le_layer.event_memory, sizeof le_event_memory);
-    if (!le_layer.events) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    le_radio_start();
-    worker_register(&le_layer.worker, le_worker_name, le_process, &controller_workers);
-    memcpy(le_info.features, &literals.le_features, sizeof literals.le_features);
-    le_info.version = hci_info.hci_version;
-    le_info.manufacturer = hci_info.manufacturer;
-    le_info.acl_packets = 8;
-    le_info.acl_size = 27;
-}
-
 void le_reset(void)
 {
     le_adv_disable();
     if (le_layer.count) {
         ListHead *head = &le_layer.links;
-        for (ListHead *item = head->next, *next; item != head; item = next) {
-            next = item->next;
+        LIST_FOR_EACH_SAFE(item, head)
+        {
             le_close(link_from_entry(item));
         }
     }

@@ -54,7 +54,7 @@ enum {
     GENERATE_DHKEY,
     READ_MAX_LENGTH = 0x2f,
 };
-enum { DISALLOWED = 0x0c, MAX_TIME = 2120 };
+enum { DISALLOWED = 0x0c };
 
 static const char max_length_fields[] = "12222";
 
@@ -152,8 +152,9 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
         case TX_TEST:
             break;
         case READ_DEFAULT_LENGTH:
-            hci_command_complete(opcode, literals.byte_two_words, 0, le_default_length.octets,
-                                 le_default_length.time);
+            hci_command_complete(opcode, literals.byte_two_words, 0,
+                                 le_default_length.suggested_octets,
+                                 le_default_length.suggested_time);
             return 1;
         case WRITE_DEFAULT_LENGTH:
             le_write_default_length(parameters);
@@ -163,8 +164,8 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
             hci_command_status(opcode, 0);
             return 1;
         case READ_MAX_LENGTH:
-            hci_command_complete(opcode, max_length_fields, 0, LE_MAX_PAYLOAD, MAX_TIME,
-                                 LE_MAX_PAYLOAD, MAX_TIME);
+            hci_command_complete(opcode, max_length_fields, 0, LE_MAX_PAYLOAD, LE_MAX_TIME_US,
+                                 LE_MAX_PAYLOAD, LE_MAX_TIME_US);
             return 1;
         case 4:
         case 0x30:

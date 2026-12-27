@@ -70,7 +70,7 @@ void le_adv_received(void *context, struct LeReceive *packet)
 
 void le_peripheral_connected(LeLink *link, struct LeReceive *packet)
 {
-    enum { HANDLE_BASE = 0x50, HANDLES = 16, MAX_TIME = 2120, INITIAL_TIME = 328 };
+    enum { HANDLE_BASE = 0x50, HANDLES = 16, INITIAL_TIME = 328 };
     if ((packet->header & LE_TYPE) != CONNECT_IND)
         return;
     le_adv_handoff();
@@ -86,10 +86,10 @@ void le_peripheral_connected(LeLink *link, struct LeReceive *packet)
     le_layer.handles |= 1u << index;
     link->handle = HANDLE_BASE | index;
     LeDataLength *length = &link->length;
-    length->local_tx = le_default_length.max_octets;
+    length->local_tx = le_default_length.initial_octets;
     length->local_rx = LE_MAX_PAYLOAD;
-    length->local_tx_time = le_default_length.max_time;
-    length->local_rx_time = MAX_TIME;
+    length->local_tx_time = le_default_length.initial_time;
+    length->local_rx_time = LE_MAX_TIME_US;
     length->peer_tx = 64;
     length->peer_rx = 27;
     length->peer_tx_time = length->peer_rx_time = INITIAL_TIME;

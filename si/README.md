@@ -1623,6 +1623,14 @@ order. The controller saves each successor before detaching and freeing
 the current entry. The [link tests](tests/diff_le_link.py) close a link
 with three pending entries in each queue.
 
+[LE startup](bluetooth/le_config.c) clears the accept and resolving lists,
+initializes a 512-byte event pool and registers the link-layer worker.
+The four halfwords at `0x4dfc` hold two pairs of transmit limits. Write
+Suggested Default Data Length stores the requested octets and time without
+changing the pair used for new links. On reset the controller substitutes
+the supported maximum for each zero field and caps the two values at
+251 bytes and 2120 microseconds.
+
 The [link-layer worker](bluetooth/le_worker.c) drains one queued HCI event
 per pass and one received packet per active slot. A host ACL write can span
 multiple radio fragments. The worker reports a completed packet only after

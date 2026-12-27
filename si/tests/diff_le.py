@@ -668,6 +668,30 @@ def compare_config(elf, app):
     require(pair.factory.read(count, "B") == (20,), "Mixed address types")
     pair.call("le_accept_init", 0x1E1BEFC)
     remove(1, 1, 0x12)
+
+    # The normal allocator halts on failure. Force a NULL return here to
+    # check the accept list's own guard before it copies the command.
+    class AllocationFailed(Exception):
+        pass
+
+    def no_entry(size, *_):
+        require(size == 20, "Accept list allocation size")
+        return 0
+
+    def asserted(*_):
+        raise AllocationFailed
+
+    before = pair.factory.read(count, "B")
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("le_allocate", 0x1E0E602), no_entry)
+        cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserted)
+        try:
+            cpu.call(cpu.symbols.get("le_accept_add", 0x1E1C3EC), PAYLOAD)
+        except AllocationFailed:
+            require(cpu.read(count, "B") == before, "Failed allocation changed the accept list")
+            continue
+        raise AssertionError("Missing accept list allocation assertion")
+    pair.check("LE accept list allocation failure")
     return pair.results()
 
 
