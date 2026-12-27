@@ -256,6 +256,9 @@ _Static_assert(sizeof(AfhBank) == 12, "AFH register bank");
 #define P33                 ((P33Bus *)0x1e3e08)
 
 enum { RESET_CPU = 1u << 4 };
+/* The mask ROM transfer also accepts identical source and destination.
+ * Do not give that call the C library memcpy overlap contract. */
+void *rom_copy(void *dst, const void *src, size_t size);
 void nvram_set_boot_state(unsigned state);
 void rom_sfc_suspend(unsigned mode);
 void rom_sfc_resume(unsigned mode);

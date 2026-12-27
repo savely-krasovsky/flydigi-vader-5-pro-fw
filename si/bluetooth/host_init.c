@@ -4,6 +4,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/random_page.h"
+#include "driver/br23.h"
 #include "link/board.h"
 #include "link/bluetooth.h"
 #include "reconstruction/ram.h"
@@ -107,6 +108,13 @@ static void configure_scan(void)
     task_delay(1);
 }
 
+static inline void activate_host(void)
+{
+    volatile HciHost *host = controller.host;
+    host->command = HOST_FINISHED;
+    host->state = HOST_ACTIVE;
+}
+
 static void start_classic(void)
 {
     if (controller.incoming_link == 1) {
@@ -114,6 +122,9 @@ static void start_classic(void)
         if (controller.mode == MODE_BLUETOOTH)
             configure_scan();
         hci_command(&hci_commands[WRITE_SCAN_ENABLE], INQUIRY_AND_PAGE_SCAN);
+        /* Publish activation before the incoming link request. The
+         * final startup step publishes it again after the handoff. */
+        activate_host();
         controller.mode_request = INCOMING_CONNECTION;
         return;
     }
@@ -126,7 +137,9 @@ static void start_classic(void)
             bluetooth_connect();
     } else if (controller.mode == MODE_SWITCH) {
         task_delay(10);
-        controller.flags |= SWITCH_PAGE | PEER_CONNECTING;
+        volatile uint32_t *flags = &controller.flags;
+        *flags |= SWITCH_PAGE;
+        *flags |= PEER_CONNECTING;
         uint8_t peer[6];
         bt_reverse(controller.peer_address, peer, sizeof peer);
         radio_random_page(peer, 1400);
@@ -144,7 +157,8 @@ static void start_classic(void)
 
 static void advertising_parameters(void)
 {
-    uint8_t peer[6] = {0};
+    uint8_t peer[6];
+    memset(peer, 0, sizeof peer);
     hci_command(&hci_commands[LE_SET_ADV_PARAMETERS], ADV_INTERVAL, ADV_INTERVAL, 0, 0, 0, peer,
                 ALL_CHANNELS, 0);
 }
@@ -157,10 +171,14 @@ static void advertising_data(void)
 
 static void scan_response(void)
 {
+    /* A configured name is transferred in place. Its length may change
+     * during the ROM call, before HCI reads the scan response. */
+    const void *name = &controller.advertisement;
     if (!controller.name_size) {
         controller.name_size = sizeof fallback_name;
-        memcpy(&controller.advertisement, fallback_name, sizeof fallback_name);
+        name = fallback_name;
     }
+    rom_copy(&controller.advertisement, name, controller.name_size);
     hci_command(&hci_commands[LE_SET_SCAN_RESPONSE], controller.name_size, controller.name_size,
                 (const uint8_t *)&controller.advertisement);
 }
@@ -261,8 +279,7 @@ void host_initialize(void)
             if (!controller.flashplay.connect)
                 start_classic();
             controller.wired_requested = 0;
-            controller.host->command = HOST_FINISHED;
-            controller.host->state = HOST_ACTIVE;
+            activate_host();
             return;
         default:
             return;

@@ -1,5 +1,6 @@
 /* BR23 mask ROM. Calls from flash use the instruction bus alias. */
 memcpy = 0x1127a8;
+rom_copy = memcpy;
 memcmp = 0x1127b0;
 memset = 0x1127b4;
 strcmp = 0x1127b8;
