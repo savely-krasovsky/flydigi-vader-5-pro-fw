@@ -764,8 +764,13 @@ the host. The [message tests](tests/diff_user_task.py) separately observe
 the gamepad, render and random page requests at their call boundaries.
 They exercise battery hysteresis, charge debounce, indicator timing,
 suspended ticks and Switch reconnects. The indicator refresh runs on
-opposite blink edges for low battery and charging. The page workspace
-occupies eight bytes above the inbox. Only its first six bytes are used.
+opposite blink edges for low battery and charging. Wake mode still reads
+the shared indicator byte. In idle mode SI reads both charge bytes before
+testing the blink interval. The later debounce step samples the charger
+again. A Switch retry reads the disconnect flag on every countdown tick,
+so the radio can arm a new delay before the countdown expires.
+The page workspace occupies eight bytes above the inbox. Only its first
+six bytes are used.
 A peer update can split the reversed address after its first two bytes. A service request
 arriving during the 100-tick period check takes effect on a later service
 tick. Instruction-step tests exercise both boundaries and timer wraparound.

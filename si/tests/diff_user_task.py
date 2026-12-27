@@ -13,6 +13,7 @@ START, TICK, STOP = 0x400001, 0x400003, 0x400007
 
 class User(Board):
     def start(self):
+        self.after_sample = None
         self.indicator_edges = None
         self.retry_interrupt = None
         self.page_change = None
@@ -43,6 +44,20 @@ class User(Board):
         self.write(CONTROLLER + 104, "B", action)
 
     def run(self, count):
+        if self.after_sample is not None:
+            steps = super().run(1)
+            # Arm the marker at the indicator clock update. The register
+            # carrying it can differ between the two builds.
+            offset, value, change = self.after_sample
+            if not self.armed:
+                if self.read(CONTROLLER + 51, "B") == (1,):
+                    require(value not in self.cpu.r, "Unique sample marker")
+                    self.write(CONTROLLER + offset, "B", value)
+                    self.armed = True
+            elif value in self.cpu.r:
+                self.after_sample = None
+                change(self)
+            return steps
         if self.indicator_edges is not None:
             if self.cpu.pc == self.symbols.get("indicator_refresh", 0x1E04A1A):
                 self.indicator_edges.append(self.read(CONTROLLER + 54, "2B"))
@@ -186,6 +201,47 @@ def compare(elf, app):
                 require(cpu.indicator_edges == expected, f"Indicator edge {expected}")
                 require(cpu.read(CONTROLLER + 54, "2B") == (0, 1 - reverse), "Indicator phase")
                 cpu.indicator_edges = None
+
+    def sample(data, offset, marker, change):
+        for cpu in pair.both:
+            cpu.armed = False
+            cpu.after_sample = offset, marker, change
+        tick(data)
+        require(all(cpu.after_sample is None for cpu in pair.both), f"Shared sample at {offset}")
+
+    # Wake mode still samples the indicator byte. A mode change at that
+    # read affects the reconnect timer but comes too late for this blink.
+    for mode in (7, 0x107):
+        data = bytearray(1900)
+        data[56] = 9
+        pack_into("<I", data, 500, mode)
+        pack_into("<H", data, 158, 20)
+        sample(data, 536, 0xa4, lambda cpu: cpu.write(CONTROLLER + 500, "I", 2))
+        require(pair.factory.read(CONTROLLER + 158, "H") == (1,), "Idle reconnect timer")
+        phase = (1, 0) if mode == 7 else (0, 1)
+        require(pair.factory.read(CONTROLLER + 54, "BB") == phase, "Retained wake mode")
+
+    # Idle samples both charge fields even with the charger unplugged
+    # and before the first blink. Debounce observes the newer connection.
+    for charging, elapsed in itertools.product((0, 1), (0, 49, 50)):
+        data = bytearray(1900)
+        data[52], data[54], data[516] = 4, elapsed, charging
+        pack_into("<I", data, 500, 2)
+        sample(data, 53, 0xb7, lambda cpu: cpu.write(CONTROLLER + 516, "B", 1 - charging))
+        expected = (4, 0) if charging else (3, 0xb7)
+        require(pair.factory.read(CONTROLLER + 52, "2B") == expected, "Charge debounce")
+        require(pair.factory.read(CONTROLLER + 55, "B") == (charging and elapsed == 50,),
+                "Retained charge state")
+
+    # The radio can arm a new delay when the disconnect bit is sampled.
+    # The sample occurs on every countdown tick, including the last one.
+    for remaining in (1, 2, 3, 255, 65535):
+        data = bytearray(1900)
+        data[92], data[102] = 18, 3
+        pack_into("<H", data, 218, remaining)
+        sample(data, 440, 0xd9, lambda cpu: cpu.write(CONTROLLER + 105, "B", 4))
+        require(pair.factory.read(CONTROLLER + 105, "B") == (3,), "New retry delay")
+        require(pair.factory.read(CONTROLLER + 218, "H") == (remaining - 1,), "Retry count")
 
     for linked, charging, pending, level, fast in itertools.product(
             (0, 1), (0, 1), (0, 2, 4, 7), (0, 1, 2, 3, 4), (0, 1)):
