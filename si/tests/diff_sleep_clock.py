@@ -2,7 +2,7 @@
 
 from context import Contexts
 from diff_kernel import KernelPair
-from machine import require
+from machine import OK, RETURN, require
 from sleep import POWER
 
 CONTROL, COUNT = 0x1E3600, 0x1E3604
@@ -128,4 +128,26 @@ def compare_requests(elf, app):
                         len(pair.factory.events) == 2, "Source 1 selection has no rate")
             elif usec > 10000:
                 require(len(pair.factory.events) == 6, "Clients did not suspend")
+
+    # An active client counter blocks reprogramming after the timeout
+    # vote. Run past the status read and verify the stationary branch.
+    for device in pair.both:
+        device.write(POWER + 60, "BB", 2, 2)
+        device.p33.regs[0x35] = 2
+        device.timeout = 45000
+        device.events.clear()
+        entry = device.symbols.get("power_request_sleep", 0x1E0E2FE)
+        status = device.symbols.get("sleep_timer_active", 0x1E0D9F2)
+        core = device.cpu
+        core.pc = entry
+        core.set_reg("sp", device.call_stack)
+        core.set_reg("rets", RETURN)
+        core.add_breakpoint(status)
+        require(device.resume(entry, 5000, (status,)) == status, "Client timer status")
+        core.del_breakpoint(status)
+        require(device.run(512) == 512 and core.status == OK, "Active client timer")
+        spin = core.pc
+        require(core.step() == 1 and core.pc == spin, "Reprogramming a running counter")
+        require(device.events == [(0, 0, None), (0, 1, None)], "Timeout votes only")
+    pair.check("active timer reprogramming")
     return pair.results()

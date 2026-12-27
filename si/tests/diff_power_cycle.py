@@ -90,7 +90,16 @@ class SleepEntry(PowerCycle):
         pass
 
     expire_client = watch_reset = False
-    ordered_windows = ((POWER, 352), (PAUSED - 8, 12), (TICKS, 4), (JIFFIES, 4))
+    ordered_windows = ((POWER, 352), (PAUSED - 8, 12), (TICKS, 4), (JIFFIES, 4),
+                       (CONTROLLER + 540, 24))
+
+    def expect_restart(self, name, address):
+        self.watch_reset = True
+        try:
+            self.call(self.symbols.get(name, address), budget=50000)
+        except self.Restart:
+            return
+        raise AssertionError(f"Expected a restart request during {name}")
 
     def p33_access(self, op, address, value):
         if self.expire_client and op == READ and address == 0x47:
@@ -132,13 +141,7 @@ def compare_sleep_entry(elf, app):
         for device in pair.both:
             device.prepare_sleep()
             device.regs[PMU_CONTROL] |= flags
-            device.watch_reset = True
-            try:
-                device.call(device.symbols.get("power_sleep", 0x1E2E720), budget=50000)
-            except SleepEntry.Restart:
-                pass
-            else:
-                raise AssertionError("Expected a restart request after standby")
+            device.expect_restart("power_sleep", 0x1E2E720)
             require(device.read(POWER + 45, "B") == (1,), "Latched PMU restart")
             require(device.regs[SFC] & 1 and device.regs[0x1E5000] & 64, "Flash and PA6 restored")
             require(device.read(PAUSED, "B") == (1,) and device.read(TICKS, "I") == (0,),
@@ -147,7 +150,18 @@ def compare_sleep_entry(elf, app):
         calls, seen = pair.results()
         counts.update(calls)
         reached.update(seen)
-    return counts, reached
+    # Before the first RC sample, calibration requests a restart
+    # without replacing either the measured frequency or the active rate.
+    pair = UsbPair(elf, app, (*windows, (CONTROLLER + 540, 24)), SleepEntry)
+    for device in pair.both:
+        device.write(CONTROLLER + 540, "B3xB3xB3xII", 1, 0, 1, 0, 32000)
+        device.write(POWER + 328, "I", 32768)
+        device.expect_restart("rc_calibrate", 0x1E0CCDA)
+        require(device.read(CONTROLLER + 556, "I") == (32000,) and
+                device.read(POWER + 328, "I") == (32768,), "Awaiting first RC sample")
+    pair.check("RC restart before measurement")
+    calls, seen = pair.results()
+    return counts + calls, reached | seen
 
 
 class PinSleep(PowerCycle):
@@ -334,7 +348,12 @@ def compare_power_down(elf, app):
     class SupplyOff(Exception):
         pass
 
+    class RetryAtFlash(Exception):
+        pass
+
     class Shutdown(PowerCycle):
+        ordered_windows = ((0x6D8C, 4),)
+
         def __init__(self, **options):
             super().__init__(**options)
             self.regs.update(dict.fromkeys((control, control+64, control+68, 0x1E2400, 0x1E240C,
@@ -353,12 +372,24 @@ def compare_power_down(elf, app):
         def mmio(self, address, width, write, value):
             result = super().mmio(address, width, write, value)
             if write and address == control and value & 4:
-                raise SupplyOff
+                self.requests += 1
+                if not self.delayed:
+                    raise SupplyOff
             return result
 
+        def run(self, count):
+            # No cache model. Stop before the retry enters flash with SFC off.
+            pc = self.cpu.pc & 0x1FFFFFF
+            if self.requests and pc == self.symbols.get("board_disconnect_usb", 0x1E0ADA6):
+                raise RetryAtFlash
+            return super().run(1 if self.delayed else count)
+
     pair = UsbPair(elf, app, ((POWER, 352), (CONTROLLER, 360), (0x6D8C, 1)), Shutdown)
-    for adapter, route in itertools.product((0, 1, 9, 11, 41, 43), (0, 1)):
+    cases = itertools.product((0, 1, 9, 11, 41, 43), (0, 1), (False,))
+    for adapter, route, delayed in itertools.chain(cases, ((0, 0, True), (0, 1, True))):
         for cpu in pair.both:
+            cpu.requests = 0
+            cpu.delayed = delayed
             cpu.regs.update({SFC: 1, ROUTE: route << 16, control: 0})
             cpu.board_setup()
             cpu.p33.regs[0xA1] = adapter
@@ -366,11 +397,15 @@ def compare_power_down(elf, app):
             try:
                 cpu.call(cpu.symbols.get("shutdown_power_off", 0x272), budget=50000)
             except SupplyOff:
-                pass
+                require(not delayed, "Unexpected supply loss")
+            except RetryAtFlash:
+                require(delayed, "Unexpected shutdown retry")
             else:
                 raise AssertionError("Expected PMU power-off")
-            require(cpu.events == [("clear", 0x1E1900, 244)] and not cpu.regs[SFC] & 1,
-                    "Analog and flash shutdown")
+            require(cpu.requests == 1 and cpu.read(0x6D8C, "B") == (int(delayed),),
+                    "Count a retry only if the supply stays on")
+            clears = [("clear", 0x1E1900, 244)] * (1 + delayed)
+            require(cpu.events == clears and not cpu.regs[SFC] & 1, "Analog and flash shutdown")
             require(bool(cpu.p33.regs[0xA0] & 16) == (adapter in (11, 41)), "5 V edge check")
         pair.check("shutdown_power_off")
     return pair.results()
