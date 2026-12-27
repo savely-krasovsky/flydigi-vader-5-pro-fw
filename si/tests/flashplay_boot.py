@@ -36,9 +36,17 @@ def compare_flashplay(original, rebuilt, pointers):
     if pointers.fields:
         pointers.bind(RADIOS+476, CALLBACKS, rebuilt.symbols["le_link_callbacks"])
 
-    def step():
-        trace = original.next_frame()
-        require(trace == rebuilt.next_frame(), "Flashplay HCI and LEDs")
+    def step(poll=None):
+        if poll is None:
+            trace = original.next_frame()
+            require(trace == rebuilt.next_frame(), "Flashplay HCI and LEDs")
+        else:
+            sample, steps, levels = poll
+            trace, reply, delay = original.timed_transaction(sample, steps)
+            require(delay == 0 and (trace, reply, delay) == rebuilt.timed_transaction(sample, steps),
+                    "Flashplay HCI, LEDs, DMA timing and overlapping SPI reply")
+            require(reply == packet(0x24, reply[4:31]) and reply[12:14] == levels,
+                    "Main sampled a single changed motor")
         compare_state(*pair, pointers)
         return [(kind, data) for kind, data in trace if kind != "led"]
 
@@ -51,7 +59,6 @@ def compare_flashplay(original, rebuilt, pointers):
         for cpu in pair:
             cpu.prepare_rx(bank, 2, pack("<HH", len(att), ATT) + att)
         interrupt()
-        return step()
 
     def complete(count):
         for cpu in pair:
@@ -73,7 +80,8 @@ def compare_flashplay(original, rebuilt, pointers):
 
     # Enable the HID input CCCD, leaving the vendor UART unsubscribed.
     response = pack("<HHB", 1, ATT, 0x13)
-    require(receive(1, pack("<BHH", 0x12, 25, 1)) == [(2, pack("<HH", 0x50, 5) + response)],
+    receive(1, pack("<BHH", 0x12, 25, 1))
+    require(step() == [(2, pack("<HH", 0x50, 5) + response)],
             "HID Write Response")
     require(not step(), "Connection parameter request delay")
     for cpu in pair:
@@ -82,23 +90,40 @@ def compare_flashplay(original, rebuilt, pointers):
                 "Write Response and parameter request in TX banks")
     require(complete(2) == step(), "Two completed packets")
 
-    # Bind button zero to the left motor while held. The SPI reply carries
-    # the levels from the previous user task frame, including during warmup.
-    binding = bytes((0x55, 0, 0, 1, 0, 1, 73, 0, 1)) + b"\xff"*10
-    require(not receive(0, b"\x52\x27\0" + binding + bytes([sum(binding) & 255])),
-            "Feedback profile write command")
-    previous = False
+    def bind(bank, motor):
+        binding = bytes((0x55, 0, 0, 1, 0, 1, 73, 0, motor)) + b"\xff"*10
+        att = b"\x52\x27\0" + binding + bytes([sum(binding) & 255])
+        receive(bank, att)
+
+    # Hold both motors on button zero. This binding publishes its two
+    # levels in interruptible stores. Sample one old and one new output
+    # on both press and release, at the same guest step in both images.
+    bind(bank=0, motor=0)
+    require(not step(), "Feedback profile write command")
+    polls = {1: (537, bytes((73, 0))), 2: (522, bytes((0, 73)))}
+    levels = bytes((73, 73))
+    previous = bytes(2)
     for frame in range(51):
         events = complete(1) if 29 <= frame <= 49 else []
         pressed = frame < 42 and frame % 2 == 1
         x = 128 if frame >= 42 else 248 if pressed else 8
         sample = packet(0x24, bytes((74, x, 128, 128, 128, pressed)) + bytes(18))
+        if frame == 4:
+            bind(bank=1, motor=1)
+            levels = bytes((73, 0))
         reply = original.transaction(sample)
         require(reply == rebuilt.transaction(sample) == packet(0x24, reply[4:31]) and
-                reply[12:14] == bytes((73 if previous else 0, 0)), f"Main feedback {frame}")
+                reply[12:14] == previous, f"Main feedback {frame}")
         compare_state(*pair, pointers)
-        previous = pressed
-        require(events == step(), f"HCI completions in frame {frame}")
+        previous = levels if pressed else bytes(2)
+        poll = (sample, *polls[frame]) if frame in polls else None
+        require(events == step(poll), f"HCI completions in frame {frame}")
+        if frame == 4:
+            require(original.read(CONTROLLER+57, "B") == rebuilt.read(CONTROLLER+57, "B") == (20,),
+                    "New feedback profile pending")
+            require(not step(), "Consume the pending profile without moving contacts")
+            require(original.read(CONTROLLER+57, "B") == rebuilt.read(CONTROLLER+57, "B") == (0,),
+                    "Feedback profile applied")
         require(original.read(DELAY, "B") == rebuilt.read(DELAY, "B") == (max(27-frame, 0),),
                 "Touch startup delay")
         pending = 28 <= frame <= 48
@@ -111,4 +136,4 @@ def compare_flashplay(original, rebuilt, pointers):
             check_contacts(data, frame, pressed)
 
     require(original.contents() == rebuilt.contents() == saved, "Flashplay changed cold NOR")
-    print("Cold Flashplay selection, 51 Main samples, 21 HID reports and motor feedback match")
+    print("Cold Flashplay, 51 Main samples, two overlapping polls and 21 HID reports match")

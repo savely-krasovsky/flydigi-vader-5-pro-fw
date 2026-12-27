@@ -4,11 +4,59 @@ from board import CONTROLLER, PORTS, RX, TX
 from bus import ACK, ADDRESS, CLEAR, COUNT, DMA_IRQ, EDGE, LED_SPI, PENDING, PORT_IRQ, SPI, STATUS
 from kernel import RUNNING, SCHEDULER
 from led import LED_DMA, LED_IRQ
-from machine import IDLE, require
+from machine import IDLE, VECTORS, require
 from memory import MMU, PAGE, SWI_CLEAR
 
 
-class FrameLoop:
+class TimedFrame:
+    """Deliver one hardware event after a chosen number of guest steps."""
+    deadline = None
+    irq_times = None
+
+    def run(self, count):
+        if self.deadline is not None:
+            remaining = self.deadline - self.cpu.steps
+            require(remaining >= 0, "Missed input event")
+            if remaining:
+                count = min(count, remaining)
+            else:
+                self.deadline = None
+                self.deliver()
+        return super().run(count)
+
+    def run_with_event(self, frame, steps, deliver):
+        self.deadline = self.cpu.steps + steps
+        self.deliver = deliver
+        reports = frame()
+        self.deliver = None
+        require(self.deadline is None, "Expected a hardware event during input")
+        return reports
+
+    def run_with_irq(self, frame, steps, line, stage):
+        # A predicated instruction group can postpone entry. Keep the
+        # line high until the real interrupt vector starts executing.
+        def entered(*_):
+            self.cpu.irq_line(line, 0)
+            self.irq_times[line].append(self.cpu.steps)
+
+        def assert_line():
+            stage()
+            self.cpu.irq_line(line, 1)
+
+        if self.irq_times is None:
+            self.irq_times = {}
+        if line not in self.irq_times:
+            self.irq_times[line] = []
+            handler, = self.read(VECTORS + 4 * line, "I")
+            self.observe_call(handler, entered)
+        self.irq_times[line].clear()
+        deadline = self.cpu.steps + steps
+        reports = self.run_with_event(frame, steps, assert_line)
+        require(len(self.irq_times[line]) == 1, f"Expected one IRQ {line}")
+        return reports, self.irq_times[line][0] - deadline
+
+
+class FrameLoop(TimedFrame):
     waveform = None
     tracking = False
     reschedule = None
@@ -87,17 +135,32 @@ class FrameLoop:
         self.regs[PORTS[2]] = (0 if active else 4) | (8 if read else 0)
         self.spi_edge(PORT_IRQ)
 
-    def transaction(self, frame):
+    def begin_request(self, frame):
         self.spi_select(True)
         require(self.regs[ADDRESS] == RX and self.regs[COUNT] == len(frame), "Main request DMA")
         self.store(RX, frame)
-        self.spi_edge(DMA_IRQ)
+
+    def finish_reply(self):
         require(self.regs[ADDRESS] == TX and self.regs[COUNT] == 32, "SI response DMA")
         reply = self.load(TX, 32)
         self.spi_edge(DMA_IRQ)
         self.spi_select(False)
         require(self.read(CONTROLLER+256, "I") == (0,), "SPI did not become idle")
         return reply
+
+    def transaction(self, frame):
+        self.begin_request(frame)
+        self.spi_edge(DMA_IRQ)
+        return self.finish_reply()
+
+    def timed_transaction(self, sample, steps, advance=None):
+        """Assert RX DMA completion while an input frame is in progress."""
+        def complete():
+            self.regs[SPI] |= PENDING
+
+        self.begin_request(sample)
+        trace, delay = self.run_with_irq(advance or self.next_frame, steps, DMA_IRQ, complete)
+        return trace, self.finish_reply(), delay
 
     def next_frame(self):
         c = self.cpu

@@ -51,14 +51,22 @@ often that combination occurs on hardware.
 The [cold-boot test](../tests/flashplay_boot.py) starts with an erased VM.
 After calibration and IDENTIFY, a Main SELECT command starts LE advertising
 on the same scheduler. A simulated Central connects, enables the HID input
-CCCD at handle 25 and binds button zero to the left motor through the UART
-write characteristic. The test supplies 51 SPI samples, including nine
-centered samples at the end. It compares 21 complete notifications at
-handle 23, including unused contact slots, and acknowledges them through
-the radio DMA banks. Each contact reports release three times. SPI replies
-carry the previous input frame's motor levels. NOR contents stay unchanged
-after IDENTIFY. The test supplies Main packets and radio DMA events at
-frame boundaries and makes no claim about physical radio timing.
+CCCD at handle 25 and binds button zero to both motors through the UART
+write characteristic. It then changes the binding to the left motor alone.
+One input tick consumes that command without advancing the touch startup
+delay. The test supplies 51 SPI samples, including nine centered samples at
+the end. It compares 21 complete notifications at handle 23, including
+unused contact slots, and acknowledges them through the radio DMA banks.
+Each contact reports release three times. NOR contents stay unchanged
+after IDENTIFY.
+
+A poll at the start of each frame sees the previous motor levels. Two
+additional polls repeat the same button sample while the input task
+publishes the new levels. The model asserts the SPI DMA interrupt 537
+guest steps after chip select on press and 522 on release. Both images
+return `49 00` on press and `00 49` on release. The profile stores are
+interruptible. The short `0x11` command above publishes both levels in
+a single conditional block. These offsets describe the emulator only.
 
 ## Contact state and sequences
 

@@ -13,6 +13,7 @@ from diff_user_task import START as USER_START, TICK as USER_TICK
 from idle import IDLE_HANDLE, NAME, Startup
 from kernel import READY, RUNNING, SCHEDULER, TICKS
 from led import LED_DMA, LED_HANDLER, LED_IRQ, Lights
+from loop_io import TimedFrame
 from machine import IDLE, OK, VECTORS, require
 from memory import BASE, PAGE
 from p33 import SET
@@ -197,50 +198,12 @@ def controls(index):
     return packet(0x24, sample), pack("<BBHBB4H6x", 0, 20, buttons, lt, rt, *axes)
 
 
-class TimedInputLoop(InputLoop):
-    """Deliver one hardware event after a chosen number of guest steps."""
-    deadline = None
-    usb_entries = None
-
-    def run(self, count):
-        if self.deadline is not None:
-            remaining = self.deadline - self.cpu.steps
-            require(remaining >= 0, "Missed input event")
-            if remaining:
-                count = min(count, remaining)
-            else:
-                self.deadline = None
-                self.deliver()
-        return super().run(count)
-
+class TimedInputLoop(TimedFrame, InputLoop):
     def frame_at(self, steps, deliver):
-        self.deadline = self.cpu.steps + steps
-        self.deliver = deliver
-        reports = self.frame()
-        self.deliver = None
-        require(self.deadline is None, "Expected a hardware event during input")
-        return reports
+        return self.run_with_event(self.frame, steps, deliver)
 
     def usb_frame(self, steps, stage):
-        # A pending IRQ waits for the end of a predicated instruction
-        # group. Keep the line high until the actual USB vector is taken.
-        def entered(*_):
-            self.cpu.irq_line(USB_IRQ, 0)
-            self.usb_entries.append(self.cpu.steps)
-
-        def assert_line():
-            stage()
-            self.cpu.irq_line(USB_IRQ, 1)
-
-        if self.usb_entries is None:
-            self.usb_entries = []
-            handler, = self.read(VECTORS + 4 * USB_IRQ, "I")
-            self.observe_call(handler, entered)
-        self.usb_entries.clear()
-        deadline = self.cpu.steps + steps
-        reports = self.frame_at(steps, assert_line)
-        require(len(self.usb_entries) == 1, "Expected one USB interrupt")
-        return reports, self.usb_entries[0] - deadline
+        return self.run_with_irq(self.frame, steps, USB_IRQ, stage)
 
     def spi_frame(self, request, steps):
         def finish():
