@@ -229,9 +229,42 @@ class EventPort(Storage):
         raise AssertionError("Event task did not drain the ring")
 
 
+class EventPair(MemoryPair):
+    def __init__(self, elf, app, windows, model=EventPort):
+        super().__init__(elf, app, windows, model)
+        # Before dispatch the same six stack words hold saved return PCs,
+        # including two calls in the fixture's CRC mutex initialization.
+        self.bind_returns(16, "mutex_create", 0x21C2, 0x12, 0x24)
+        self.bind_returns(24, "task_launch", 0x1E29986, 0x2C)
+        self.bind_returns(24, "task_find", 0x14EA, 0x08, 0x1A, 0x64)
+        self.bind_returns(24, "event_start", 0x1E2A0E8, 0x2E, 0x4E, 0x5E)
+
+    def bind_returns(self, depth, caller, original, *offsets):
+        slot = self.factory.call_stack - depth
+        for offset in offsets:
+            self.bind_pointer(slot, original + offset, self.rebuilt.symbols[caller] + offset)
+
+    def check(self, name):
+        if name == "event_start":
+            # The scheduler selects sys_event before its first dispatch. The
+            # initial RTI will fetch the entry point from its saved frame.
+            task, = self.factory.read(RUNNING, "I")
+            frame, = self.factory.read(task, "I")
+            pc = self.bind_pointer(self.factory.physical(frame), 0x1E2A274, "event_task")
+            for cpu, entry in zip(self.both, pc, strict=True):
+                require(cpu.read(RUNNING, "I") == (task,) and
+                        cpu.load(task+8, 10) == b"sys_event\0" and
+                        cpu.read(task, "I") == (frame,) and cpu.read(frame, "I") == (entry,),
+                        "Initial system event context")
+        super().check(name)
+
+
 def compare_service(elf, app):
-    pair = MemoryPair(elf, app, (*TASK_WINDOWS, (DISPATCHER, 36), (CURRENT, 20),
-                                 (NAME, 256), (CRC_LOCK, 80)), EventPort)
+    pair = EventPair(elf, app, (*TASK_WINDOWS, (DISPATCHER, 36), (CURRENT, 20),
+                               (NAME, 256), (CRC_LOCK, 80)))
+    pair.bind_returns(16, "event_post", 0x1E2A1F8, 0x40, 0x68)
+    pair.bind_returns(20, "event_queue_create", 0x1E2A0C2, 0x0A)
+    pair.bind_returns(24, "malloc", 0x1E2E53E, 0x0A)
     pair.call("mailbox_init", 0x279C)
     for cpu in pair.both:
         cpu.write(NAME, "12s", b"app_core")
@@ -270,7 +303,8 @@ def compare_service(elf, app):
         post(pair, pack("<B3xIIII", 4, 0x43484700, value, 0, 0))
     for value in (12, 13):
         post(pair, pack("<B3xIIII", 16, 0x43545200, value, 0, 0))
-    dispatcher = pair.call("task_find", 0x14EA, 0x1E163EA, result=True)
+    event_name = pair.address(0x1E163EA, "event_name")
+    dispatcher = pair.call("task_find", 0x14EA, event_name, result=True)
     for cpu in pair.both:
         cpu.write(RUNNING, "I", dispatcher)
         # Device events initially have a selected type but no owner.
