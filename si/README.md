@@ -1297,9 +1297,14 @@ The tests replace both values in the transport callback.
 
 The [Classic ACL dispatcher](bluetooth/classic_acl.c) routes by local
 CID. [Tests](tests/diff_classic_acl.py) submit complete ACL frames, check
-SDP transactions and compare both HID channels. In mode 19 the next
-Main exchange returns the Xbox rumble percentages scaled to 0–255. In
-mode 18 a Switch MCU request retains the entire ACL header in the mailbox.
+SDP transactions and compare both HID channels. The dispatcher retains
+the request ID and the two argument bytes while publishing the header.
+In mode 19 the next Main exchange returns the Xbox rumble percentages
+scaled to 0–255. The left level comes from the saved header. The right
+level and both timeout decisions use later reads of the packet.
+In mode 18 the rumble report and MCU request are copied one byte at
+a time. Only the MCU mailbox includes the ACL header. The tests change
+the input between successive reads to check these boundaries.
 
 The Classic [service database](bluetooth/services.c) describes the HID
 and PnP records in modes 18 and 19. The [SDP tests](tests/diff_sdp.py)

@@ -15,6 +15,17 @@ HOST_ACL = 0x1E10B7E
 
 class ClassicHost(Board):
     handoff = None
+    replacement = None
+
+    def run(self, count):
+        if self.replacement is None:
+            return super().run(count)
+        steps = super().run(1)
+        field, value, address, data = self.replacement
+        if self.read(CONTROLLER+field, "B") == (value,):
+            self.store(address, data)
+            self.replacement = None
+        return steps
 
     def hci_send(self, kind, address, size, unused):
         super().hci_send(kind, address, size, unused)
@@ -44,8 +55,15 @@ class ClassicPair(KernelPair):
         for cpu in self.both:
             cpu.store(CONTROLLER, state)
 
+    def replace_after(self, field, value, address, data):
+        """Change the input as soon as the receiver publishes one byte."""
+        for cpu in self.both:
+            cpu.write(CONTROLLER+field, "B", value ^ 0xff)
+            cpu.replacement = field, value, address, data
+
     def execute(self, name, address, *args):
         self.call(name, address, *args, budget=50000)
+        require(all(cpu.replacement is None for cpu in self.both), "Classic field was published")
         expected = self.factory.events
         require(self.rebuilt.events == expected,
                 f"{name}{args} effects {expected} != {self.rebuilt.events}")

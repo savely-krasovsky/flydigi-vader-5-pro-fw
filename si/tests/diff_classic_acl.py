@@ -55,6 +55,35 @@ def compare(elf, app):
         receive(INTERRUPT, data)
         require(pair.factory.load(CONTROLLER+2632, length+8) == pair.factory.load(PACKET, length+8),
                 "ACL header retained in MCU queue")
+    # The dispatch key is retained even if the HCI buffer is reused
+    # after publishing the channel argument.
+    pair.prepare(mode=19)
+    pair.replace_after(191, 0, PACKET+9, bytes([0]))
+    (_, _, reply), = receive(CONTROL, bytes([0x41, 4, 0, 0, 0, 0]))
+    require(reply[-1] == 2, "GET_REPORT uses the saved report ID")
+
+    # The left level was captured with the header. The right level and
+    # both timeout decisions read from the current report.
+    for left, new_left in ((50, 0), (0, 50)):
+        pair.prepare(mode=19)
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+312, "B", 0)
+            cpu.write(CONTROLLER+30, "BB", 2, 3)
+        pair.replace_after(191, left, PACKET+9, bytes([1, 15, 0, 0, new_left, 80]))
+        receive(INTERRUPT, bytes([0xa2, 3, 15, 0, 0, left, 10, 100, 0, 0]))
+        require(pair.factory.read(CONTROLLER+30, "BB") == (30 if new_left else 2, 30),
+                "Xbox timer reads the updated report")
+        original, rebuilt = (cpu.transfer(packet(0x24)) for cpu in pair.both)
+        require(original == rebuilt and original[12:14] == bytes([left*255//100, 204]),
+                "Xbox level capture on the next Main poll")
+        pair.check("exchange_receive")
+
+    for report, field, first, offset in ((0x10, 804, 0x10, 9), (0x11, 2632, 0x30, 0)):
+        pair.prepare()
+        pair.replace_after(field, first, PACKET+offset+1, bytes([0x47]))
+        receive(INTERRUPT, bytes([0xa2, report])+bytes(20))
+        require(pair.factory.read(CONTROLLER+field+1, "B") == (0x47,),
+                "Switch output copies the next byte after writing the previous one")
     return pair.results()
 
 
@@ -78,6 +107,13 @@ def compare_sdp(elf, app):
             cpu.write(CONTROLLER+94, "B", 0)
         (_, _, reply), = receive(pdu)
         require(reply[8:11] == b"\7\x23\x45", "Attribute search transaction")
+
+    pair.prepare()
+    pair.replace_after(191, 0x35, PACKET+9, bytes([0, 0x61, 0, 12]))
+    request = bytes.fromhex("02 23 45 00 0a 35 03 19 00 00 01 00 00 00 00")
+    (_, _, reply), = receive(request)
+    require(reply[9:11] == bytes([0x23, 0x61]) and reply[14] == 2,
+            "Saved transaction prefix and service search length")
 
     for mode, record in product((18, 19), (0, 1)):
         pair.prepare(mode=mode)
