@@ -267,6 +267,18 @@ def compare(elf, app):
         if previous:
             require(pair.factory.read(CONTROLLER+104, "BB") == (1, 10), "Retry action and delay")
 
+    # Closing the HID control channel answers the old ACL handle first.
+    # The following HCI Disconnect samples the live byte after delivery.
+    for handle in (0x73, 0xa5):
+        pair.prepare()
+        for cpu in pair.both:
+            cpu.handoff = (2, CONTROLLER+88, 0xff00 | handle)
+        events = pair.signal(6, 65, 0x1251)
+        require(all(cpu.handoff is None for cpu in pair.both), "HID disconnect handle handoff")
+        require(events[0][2][:2] == pack("<H", 0x2030), "Reply on original ACL handle")
+        require(events[1] == ("hci", 1, pack("<HBHB", 0x0406, 3, handle, 0x13)),
+                "HCI Disconnect on current handle")
+
     # The disconnect response echoes the original CID. The subsequent
     # HID connection decision follows the live source after the callback.
     for pending, current in ((0x1250, 0x1342), (0x1342, 0x1250)):

@@ -36,7 +36,7 @@ static void copy_header(const SerialFrame *frame)
         controller.le_reply.bytes[i] = frame->bytes[i];
 }
 
-static void start_image(void)
+static uint16_t start_image(void)
 {
     if (!controller.usb_suspended) {
         controller.usb_suspended = 1;
@@ -63,7 +63,7 @@ static void start_image(void)
             reply->bytes[i] = frame->bytes[i];
     }
     reply->opcode = BEGIN_IMAGE + 1;
-    att_notify_input(reply->bytes, HEADER_SIZE + length);
+    return HEADER_SIZE + length;
 }
 
 static void product(void)
@@ -121,7 +121,9 @@ static void fragment(void)
     }
 }
 
-static void verify_image(void)
+/* Return the reply size for the shared notification path. A rejected
+ * update must send its own reply before resuming USB. */
+static uint16_t verify_image(void)
 {
     task_delay(100);
     const SerialFrame *frame = controller.serial_request;
@@ -134,10 +136,9 @@ static void verify_image(void)
             reply->data[i] = 1;
         reply->opcode = VERIFY_IMAGE + 1;
         reply->length = STATUS_SIZE;
-        /* A rejected submission resumes USB after the notification. */
         att_notify_input(reply->bytes, HEADER_SIZE + STATUS_SIZE);
         controller.usb_suspended = 0;
-        return;
+        return 0;
     }
     /* The update task can publish completion while the reply is being
      * assembled. Sample its status again after writing the header. */
@@ -155,10 +156,10 @@ static void verify_image(void)
     } else {
         reply->data[0] = 0;
     }
-    att_notify_input(reply->bytes, HEADER_SIZE + STATUS_SIZE);
+    return HEADER_SIZE + STATUS_SIZE;
 }
 
-static void profile(unsigned command)
+static uint16_t profile(unsigned command)
 {
     SerialFrame *reply = &controller.le_reply;
     if (command == SET_PROFILE)
@@ -179,7 +180,7 @@ static void profile(unsigned command)
             reply->data[i] = 0;
     }
     controller.serial_length = HEADER_SIZE + PROFILE_SIZE;
-    att_notify_input(reply->bytes, controller.serial_length);
+    return controller.serial_length;
 }
 
 void serial_receive(void)
@@ -188,22 +189,28 @@ void serial_receive(void)
         return;
     controller.le_received = 0;
     controller.serial_request = &controller.le_write;
+    uint16_t length;
     switch (controller.serial_request->opcode) {
         case BEGIN_IMAGE:
-            start_image();
+            length = start_image();
             break;
         case READ_PRODUCT:
             product();
-            break;
+            return;
         case WRITE_IMAGE:
             fragment();
-            break;
+            return;
         case VERIFY_IMAGE:
-            verify_image();
+            length = verify_image();
+            if (!length)
+                return;
             break;
         case READ_PROFILE:
         case SET_PROFILE:
-            profile(controller.serial_request->opcode);
+            length = profile(controller.serial_request->opcode);
             break;
+        default:
+            return;
     }
+    att_notify_input(controller.le_reply.bytes, length);
 }
