@@ -141,7 +141,7 @@ class HostTask(Host):
         cpu.set_reg(0, result)
         cpu.pc = cpu.get_reg("rets")
         self.resume(cpu.pc, 250000, self.stops)
-        require(cpu.pc in self.stops, "Host returned to mailbox")
+        require(cpu.pc in self.stops, "Host stop point")
 
 
 class AclHost(HostTask):
@@ -168,6 +168,16 @@ class EventHost(HostTask):
     # of the nested ACL record buffer when a read is incomplete.
     ordered_windows = ((CONTROLLER, 5924), (0x2968, 8), (HOST, 48), (POOL, 2048),
                        (HOST_INBOX, HOST_STACK_TOP - HOST_INBOX))
+
+    fail_size = None
+
+    def allocate(self, size, *_):
+        pointer = super().allocate(size)
+        return 0 if self.fail_size == size else pointer
+
+    def reject_pool(self, memory, size, *_):
+        self.event("pool", memory, size)
+        return 0
 
     def launch(self):
         super().launch()
@@ -376,6 +386,35 @@ def compare(elf, app):
         require(not cpu.handoff and cpu.load(HOST, 12) == bytes(12), "Superseded host stays empty")
         require(cpu.read(ACTIVE_HOST+4, "IBB") == (SECOND_POOL, 1, 1),
                 "Active host owns the event queue and first command")
+
+    # Each allocation is published before its null check. The assertion
+    # may return, in which case startup must stay in the fatal loop.
+    allocations = [("allocate", 12), ("allocate", 2048), ("pool", POOL, 512)]
+    for step, failed in enumerate((12, 2048, None), 1):
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(5924))
+            cpu.write(CONTROLLER+508, "I", ACTIVE_HOST)
+            cpu.store(HOST, b"\xa5"*12)
+            cpu.store(POOL, b"\xa5"*2048)
+            cpu.launch()
+            cpu.fail_size = failed
+            cpu.hook(cpu.symbols.get("buffer_init", 0x1E2AFD6), cpu.reject_pool)
+            assertion = cpu.symbols.get("cpu_assert_debug", 0x1E003AC)
+            cpu.cpu.add_breakpoint(assertion)
+            cpu.stops += (assertion,)
+        require(deliver(START) == allocations[:step], "No HCI reset after a failed allocation")
+        for cpu in pair.both:
+            require(cpu.cpu.pc == cpu.stops[-1], "Host startup assertion")
+            spin = cpu.cpu.get_reg("rets")
+            cpu.cpu.pc = spin
+            require(cpu.run(1) == 1 and cpu.cpu.pc == spin, "Fatal host wait loop")
+            require(cpu.read(CONTROLLER+504, "B") == (0,), "Incomplete host stays inactive")
+            require(cpu.read(CONTROLLER+508, "I") == (0 if step == 1 else HOST,),
+                    "Host allocation published")
+            expected = b"\xa5"*12 if step == 1 else pack("<III", POOL if step == 3 else 0, 0, 0)
+            require(cpu.load(HOST, 12) == expected, "Incomplete host allocation")
+            require(cpu.load(POOL, 2048) == (bytes(2048) if step == 3 else b"\xa5"*2048),
+                    "Only a successful allocation clears the arena")
     return pair.results()
 
 
