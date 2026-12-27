@@ -282,6 +282,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.tws_media_sync_code)"
         elif item.section == ".text.tws_discard_clocks":
             selector = "*.lto.o(.text.classic_tws_code.data)"
+        elif item.section == ".text.tws_tx_alloc":
+            selector = "*.lto.o(.text.classic_tws_code.transfer)"
         elif item.section == ".text.activate":
             selector = "*.lto.o(.text.link_task_code)"
         elif item.section == ".text.lmp_request_name":

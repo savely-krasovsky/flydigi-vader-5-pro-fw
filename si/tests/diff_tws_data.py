@@ -222,6 +222,25 @@ def compare_transfer(elf, app):
     require(pair.factory.read(PENDING, "II") == (PENDING, PENDING), "Completed sequence")
     require(pair.factory.read(RECEIVED, "II") == (first, second), "Return in order")
     notification(pair)
+
+    # A clock request and a retransmission can share the first response.
+    # Its eight extra bytes reduce the first fragment from 647 to 639.
+    payload = bytes(range(212))*3
+    pending(pair, 303, 3, payload=payload, size=len(payload))
+    respond(pair, (300, 301, 302))
+    (start, first_frame), (end, last_frame) = packets(pair)
+    require(len(first_frame) == 679 and len(last_frame) == 33, "Clock and fragment boundary")
+    require(first_frame[12:14] == bytes((1, 1)) and first_frame[16:20] == pack("<I", 300),
+            "Report the oldest missing clock")
+    require(start == fragments[0][0] and first_frame[14:16] == pack("<H", len(received)),
+            "Reserved clock-list bytes retain the old fragment length in a reused packet")
+    require(first_frame[20:26] == pack("<BBHH", 0, 2, 640, 0), "First fragment follows clocks")
+    require(last_frame[12:18] == pack("<BBHH", 0, 2, 1, 639), "One-byte continuation")
+    require(first_frame[40:]+last_frame[32:] == pack("<HH", len(payload), AUDIO)+payload,
+            "Reassemble the packet after its clock list")
+    complete(pair, start)
+    complete(pair, end)
+    require(pair.factory.read(PENDING, "II") == (PENDING, PENDING), "Retire the retransmission")
     return pair.results()
 
 

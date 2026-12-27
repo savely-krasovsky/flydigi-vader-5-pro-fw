@@ -96,6 +96,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/handoff.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
                    bluetooth/tws_link.o bluetooth/tws_media.o bluetooth/tws_data.o \
+                   bluetooth/tws_transmit.o bluetooth/tws_transfer.o bluetooth/tws_complete.o \
                    bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/search_activity.o \
                    bluetooth/classic_rx.o bluetooth/discovery_irq.o bluetooth/random_page.o \
                    bluetooth/inquiry_rx.o bluetooth/radio_test_rx.o bluetooth/role_rx.o \
