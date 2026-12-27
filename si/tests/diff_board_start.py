@@ -2,6 +2,7 @@
 
 from collections import Counter
 
+from app_stages import ADC_SETUP, FRAME, stage
 from diff_boot import BOOT, BTIF, SECONDARY, BootPort
 from diff_reset import load_image
 from diff_startup import Startup
@@ -27,12 +28,10 @@ class BoardStartup(Startup, BootPort):
     def setup_board(self):
         self.boot()
         self.call_stack = self.cpu.get_reg("sp")
-        if self.tracing:
-            end = 0x1E2C316
-            self.cpu.add_breakpoint(end)
-            require(self.resume(self.cpu.pc, 900000, (end,)) == end, "Original board setup")
-        else:
-            self.call("board_init", budget=900000)
+        end = stage(self, ADC_SETUP)
+        self.cpu.add_breakpoint(end)
+        require(self.resume(self.cpu.pc, 900000, (end,)) == end, "Board setup")
+        require(self.cpu.get_reg("sp") == self.call_stack - FRAME, "Core board frame")
         for line, name, irq in ((34, "sleep_clients_irq", 0x1E0D938),
                                 (35, "sleep_system_irq", 0x1E0D992)):
             require(self.read(VECTORS+4*line, "I") == (self.symbols.get(name, irq),), name)

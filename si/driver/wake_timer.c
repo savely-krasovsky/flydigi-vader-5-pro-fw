@@ -104,13 +104,15 @@ static INTERRUPT void sleep_system_irq(void)
 
 void sleep_timer_start(void)
 {
-    power.clients.next = power.clients.previous = &power.clients;
+    power.clients.next = &power.clients;
+    power.clients.previous = &power.clients;
     p33_write(P3_LP_TMR0_CON, ACK_PERIOD | ACK_WAKE);
     p33_write(P3_LP_TMR0_CON, ACK_PERIOD | 0x0d);
     interrupt_register(IRQ_LP_TIMER0, 3, sleep_clients_irq);
     PMU_CONTROL |= 1u << 2;
 
-    power.system.next = power.system.previous = &power.system;
+    power.system.next = &power.system;
+    power.system.previous = &power.system;
     p33_write(P3_LP_TMR1_CON, ACK_PERIOD | ACK_WAKE);
     p33_write(P3_LP_TMR1_CON, ACK_PERIOD | ACK_WAKE | 0x0d);
     interrupt_register(IRQ_LP_TIMER1, 3, sleep_system_irq);

@@ -1,7 +1,8 @@
 """Full sleep cycle from a scheduler vote to the restored tick timer."""
 
+from app_stages import ADC_SETUP, BOARD_POWER, call_stage
 from board import CONTROLLER
-from machine import RETURN, require
+from machine import require
 from records import Records
 from kernel import DEADLINE, SCHEDULER, seed_scheduler
 from sleep import POWER, USB_IDLE
@@ -11,16 +12,12 @@ from usb import DEVICE, Usb
 class PowerCycle(Usb, Records):
     def board_setup(self, settings=bytes(24)):
         self.records[123] = settings
-        if self.tracing:
-            self.cpu.set_reg(5, 0)
-            self.cpu.set_reg(7, CONTROLLER)
-            self.cpu.set_reg(8, POWER)
-            self.hook(0x1E2C316, lambda *_: self.cpu.set_reg("rets", RETURN))
-            self.call(0x1E2C2B8)
-            self.cpu.del_breakpoint(0x1E2C316)
-            del self.hooks[0x1E2C316]
-        else:
-            self.call("board_power_setup")
+        # The board installs callbacks with the power handle, controller
+        # and cleared off-mode byte live across the preceding timer setup.
+        self.cpu.set_reg(5, 0)
+        self.cpu.set_reg(7, CONTROLLER)
+        self.cpu.set_reg(8, POWER)
+        call_stage(self, BOARD_POWER, ADC_SETUP)
         for offset, name, pc in ((352, "board_sleep_enter", 0x1E03C14),
                                  (356, "board_sleep_exit", 0x1E03C90),
                                  (368, "board_power_off", 0x1E03CFE)):

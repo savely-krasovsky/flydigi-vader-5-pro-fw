@@ -2,6 +2,7 @@
 
 from collections import Counter
 
+from app_stages import ADC_SETUP, CONFIGURATION, FRAME, stage
 from board import CONTROLLER
 from diff_board_start import BoardStartup
 from diff_boot import BOOT
@@ -39,13 +40,11 @@ class Conversions(BoardStartup):
     def start_adc(self, trim, samples):
         self.write(BOOT+30, "H", trim)
         self.samples = iter(samples)
-        if self.tracing:
-            self.cpu.del_breakpoint(0x1E2C316)
-            stop = 0x1E2C562
-            self.cpu.add_breakpoint(stop)
-            require(self.resume(self.cpu.pc, 400000, (stop,)) == stop, "Calibration")
-        else:
-            self.call("adc_start", budget=400000)
+        self.cpu.del_breakpoint(stage(self, ADC_SETUP))
+        stop = stage(self, CONFIGURATION)
+        self.cpu.add_breakpoint(stop)
+        require(self.resume(self.cpu.pc, 400000, (stop,)) == stop, "Calibration")
+        require(self.cpu.get_reg("sp") == self.call_stack - FRAME, "Core ADC frame")
         require(next(self.samples, None) is None, "Unused trim samples")
         self.samples = None
         require(self.read(VECTORS+4*READY, "I") == (self.symbols.get("adc_irq", 0x1E0C2C6),),

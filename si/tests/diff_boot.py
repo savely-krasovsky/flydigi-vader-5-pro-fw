@@ -1,5 +1,6 @@
 """BR23 boot parameters and the storage initialization sequence in app_core."""
 
+from app_stages import ENTRY, FRAME, PORTS, stage
 from board import CONTROLLER
 from diff_storage import StoragePair
 from diff_vfs import IMAGE, MOUNTS, header
@@ -146,13 +147,14 @@ def compare_services(elf, app):
     pair = setup(elf, app)
     pair.call("mailbox_init", 0x279C)
     cpu = pair.factory
-    # Stop the original app_core task just before the board port setup.
-    cpu.cpu.set_reg("sp", cpu.call_stack)
-    cpu.cpu.set_reg("rets", RETURN)
-    cpu.cpu.pc = 0x1E2BFA4
-    cpu.cpu.add_breakpoint(0x1E2BFD6)
-    require(cpu.resume(cpu.cpu.pc, 500000, (0x1E2BFD6,)) == 0x1E2BFD6, "Service setup")
-    pair.rebuilt.call("system_init", budget=500000)
+    for device in pair.both:
+        device.cpu.set_reg("sp", device.call_stack)
+        device.cpu.set_reg("rets", RETURN)
+        device.cpu.pc = stage(device, ENTRY)
+        end = stage(device, PORTS)
+        device.cpu.add_breakpoint(end)
+        require(device.resume(device.cpu.pc, 500000, (end,)) == end, "Service setup")
+        require(device.cpu.get_reg("sp") == device.call_stack - FRAME, "Core service frame")
     pair.check("app_core service tables")
     require(cpu.read(DISPATCHER, "B") == (1,), "Event task started")
     require(cpu.read(0x493C+2, "BB") == (4, 4), "Radio defaults")
