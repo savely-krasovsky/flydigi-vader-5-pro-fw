@@ -20,13 +20,69 @@ from usb import COUNT
 from usb_start import SILENT, enumerate_switch, stage_output, start_reports, usb_irq
 
 from elf import field, sym
-from test_command import Firmware, PACKET
+from test_command import BUFFER, Firmware, PACKET
 
 IDENTIFY = packet(0x23, b"\x28\x72\x82\x14\x20" + bytes(range(11)))
-# The order in Main's MappedControls is A B X Y LB RB - + LS RS U D L R.
-# Each pair gives the SPI mask bit and the bit in the three Switch button bytes.
-BUTTONS = ((5, 2), (4, 3), (8, 0), (7, 1), (10, 22), (11, 6), (6, 8),
-           (9, 9), (14, 11), (15, 10), (0, 17), (2, 16), (3, 19), (1, 18))
+# A B X Y LB RB - + LS RS U D L R. The columns are the Main controls
+# before mapping, the SPI mask and the three Switch USB button bytes.
+BUTTONS = ((4, 5, 2), (5, 4, 3), (7, 8, 0), (8, 7, 1), (10, 10, 22), (11, 11, 6),
+           (6, 6, 8), (9, 9, 9), (14, 14, 11), (15, 15, 10), (0, 0, 17), (2, 2, 16),
+           (3, 3, 19), (1, 1, 18))
+TIM1 = 0x40012C00
+
+
+class MainControls:
+    """Run the default Main mapping and observe the two grip timer channels."""
+
+    def __init__(self, arm, inputs):
+        self.arm = arm
+        self.inputs = inputs
+        arm.call(sym("mapping_init"), limit=500000)
+        default = arm.call(sym("default_mapping"), BUFFER)
+        size = int.from_bytes(arm.cpu.mem_read(BUFFER, 2), "little")
+        arm.call(sym("mapping_enqueue"), 0, default, size, limit=500000)
+        self.put("controls.buttons_valid", b"\x01")
+        self.put("controls.axes_valid", b"\x01")
+        # A test period of 255 makes the two duty values directly visible.
+        arm.cpu.mem_map(TIM1 & ~4095, 4096)
+        arm.cpu.mem_write(TIM1+0x2C, pack("<H", 255))
+        arm.call(sym("grips_init"))
+        for side in (0, 1):
+            arm.call(sym("grips_enable_rumble"), side, 1)
+
+    def address(self, member):
+        return self.inputs + field("Inputs." + member)
+
+    def put(self, member, value):
+        self.arm.cpu.mem_write(self.address(member), value)
+
+    def update(self):
+        self.arm.call(sym("mapping_update"), 1, self.address("companion"),
+                      self.address("feedback"), self.address("controls"), limit=500000)
+
+    def sample(self, mask, triggers, motion):
+        self.put("controls.buttons", pack("<I", mask))
+        self.put("controls.lt", bytes(triggers))
+        self.put("controls.imu_valid", bytes([motion is not None]))
+        if motion is not None:
+            self.put("raw.gyro", pack("<6h", *motion))
+        # Hold the physical controls across three 1 ms mapping steps.
+        for _ in range(3):
+            self.update()
+        self.arm.call(sym("companion_reports_update"), self.inputs, limit=50000)
+
+    def grips(self, levels, expected):
+        self.update()
+        cpu = self.arm.cpu
+        pair = self.address("controls.mapped.left")
+        active = cpu.mem_read(self.address("feedback.active"), 1)[0]
+        require(cpu.mem_read(pair, 2) == levels and active == any(levels), "Main grip mapping")
+        self.arm.call(sym("grips_update"), pair, active, 0, BUFFER, limit=50000)
+        require(cpu.mem_read(BUFFER, 4) == bytes([levels[0]]*2 + [levels[1]]*2), "Grip samples")
+        # TIM1 CCR1 is inverted. CCR3 drives the complementary output.
+        compare = tuple(int.from_bytes(cpu.mem_read(TIM1+offset, 2), "little")
+                        for offset in (0x34, 0x3C))
+        require(compare == expected, f"Main grip PWM {compare}")
 
 
 def cable_tick(si):
@@ -109,7 +165,9 @@ def run(main, paired, early, **source):
             "Main output transition")
     require(waits == [500, 300] and arm.call(sym("board_output_mode")) == 3, "Switch power cycle")
     version = info + field("DeviceInfo.main_version")
-    require(arm.cpu.mem_read(version, 4) == b"\x28\x72\x05\x36", "Main and SI versions")
+    require(arm.cpu.mem_read(version, 2) == b"\x28\x72" and
+            arm.cpu.mem_read(info + field("DeviceInfo.board_version"), 2) == b"\x05\x36",
+            "Main and SI versions")
     action = 1 if paired else 2  # Main CONNECT or PAIR
     require(si.requests == [IDENTIFY, packet(0x20, bytes((1, action)))], "Main output selection")
     reset = not early and not paired
@@ -131,8 +189,7 @@ def run(main, paired, early, **source):
         enumerate_switch(si, pulse)
     saved = si.contents()
 
-    mapped = inputs + field("Inputs.controls.mapped")
-    arm.cpu.mem_write(inputs+field("Inputs.controls.mapped.valid"), b"\x01")
+    controls = MainControls(arm, inputs)
 
     def output(data):
         stage_output(si, data)
@@ -142,11 +199,7 @@ def run(main, paired, early, **source):
     def frame(mask=0, spi=0, *, triggers=(0, 0), motion=None, motors=bytes(2), report=True):
         cable_tick(si)
         ms = elapse()
-        arm.cpu.mem_write(mapped, pack("<H4hBB", mask, -256, 0, -256, 0, *triggers))
-        arm.cpu.mem_write(inputs + field("Inputs.controls.imu_valid"), bytes([motion is not None]))
-        if motion is not None:
-            arm.cpu.mem_write(inputs + field("Inputs.raw.gyro"), pack("<6h", *motion))
-        arm.call(sym("companion_reports_update"), inputs, limit=50000)
+        controls.sample(mask, triggers, motion)
         start = len(requests)
         arm.call(sym("display_poll"), inputs, limit=10000000)
         # CompanionInput comes first in the frame, immediately before the output.
@@ -161,7 +214,7 @@ def run(main, paired, early, **source):
             if motion is not None:
                 gx, gy, gz, ax, ay, az = motion
                 imu = pack("<6h", gz, gy, -gx, ay, ax, az)
-            sample = pack("<5BIB", 77, 127, 127, 127, 127, buttons, 0) + imu + bytes(triggers)
+            sample = pack("<5BIB", 77, 128, 127, 128, 127, buttons, 0) + imu + bytes(triggers)
             require(len(requests) > start and requests[-1] == packet(0x24, sample),
                     "Mapped controls and IMU in Main SPI request")
             reply = si.load(TX+4, 10)
@@ -179,21 +232,27 @@ def run(main, paired, early, **source):
     if not paired:
         while arm.call(sym("ticks")) < 900:
             require(frame()[0] == 0x30, "SI input while Main waits for pairing")
-    for bit, (spi, hid) in enumerate(BUTTONS):
+    for bit, spi, hid in BUTTONS:
         data = frame(1 << bit, 1 << spi)
         require(data[0] == 0x30 and data[3:6] == (0x8000 | 1 << hid).to_bytes(3, "little"),
                 f"Switch button {bit}")
     check_motion(output, frame)
+    controls.grips(bytes(2), (255, 0))
     output(bytes.fromhex("10 00 80 40 41 40") + SILENT)
     frame(report=False)
     frame(motors=b"\xcc\0")
+    controls.grips(bytes((141, 0)), (109, 0))
+    output(b"\x10\x01" + SILENT + bytes.fromhex("80 40 41 40"))
+    frame(motors=b"\xcc\0", report=False)
+    frame(motors=b"\xcc\xcc")
+    controls.grips(bytes((141, 179)), (109, 206))
     require(si.contents() == saved, "USB traffic changed NOR")
     hci = [event for event in events if event[0] != "led"]
     if early:
         require(not hci, "Configured cable opened Bluetooth")
     else:
         check_hci(hci, 18, 3 if paired else 1)  # SI PENDING_CONNECT or PENDING_PAIR
-    require(len(requests) == (33 if paired else 29) and bus.clocks == len(requests)*64,
+    require(len(requests) == (35 if paired else 31) and bus.clocks == len(requests)*64,
             "SPI transfer lengths")
     if reset:
         # A second boot with the cable removed must not start pairing again.
