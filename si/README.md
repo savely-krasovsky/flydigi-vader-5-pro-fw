@@ -1572,6 +1572,17 @@ Tests cover the signed phase boundaries and the refusal to advance
 when the carry would consume the remaining clock. The 920-byte event IRQ
 still differs from the factory image in register allocation and branches.
 
+The [radio command handler](bluetooth/le_control.c) updates the live
+connection options in four writes. For an initiating slot it programs the
+instant before clearing the software flag, then checks the radio state
+again. The [control tests](tests/diff_le.py) trace the writes, rebind the
+slot during the last parameter read, and change the state at the instant
+call. Commands 12 and 14 return without consuming arguments because the
+controller does not enable LE privacy. Command 20 takes the low halfword
+of a PI32v2 argument slot. The compiler emits a halfword read here. The
+original reads a word and narrows it after checking the enable register,
+so the 1236-byte handler remains open.
+
 The [channel tables](bluetooth/le_timing.c) use offsets from 2402 MHz.
 Both tables end with the three advertising frequencies. Data channels
 skip 2426 MHz, which belongs to advertising channel 38. The [timing

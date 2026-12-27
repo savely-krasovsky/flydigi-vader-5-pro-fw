@@ -133,6 +133,8 @@ typedef struct {
 _Static_assert(offsetof(LeController, active_slots) == 0x2140 && sizeof(LeController) == 0x2144,
                "LE software state follows exchange RAM");
 
+_Static_assert(offsetof(LeFrame, anchor) == 0 && offsetof(LeFrame, options) == 8,
+               "LE connection frame");
 _Static_assert(offsetof(LeFrame, tx0_pointer) == 18 && offsetof(LeFrame, tx1_pointer) == 20 &&
                    offsetof(LeFrame, tx0_adv) == 22 && offsetof(LeFrame, tx1_adv) == 24 &&
                    offsetof(LeFrame, tx0_data) == 26 && offsetof(LeFrame, tx1_data) == 28,
@@ -164,11 +166,11 @@ _Static_assert(sizeof(LePacket) == 16 && offsetof(LePacket, sent) == 8 &&
                    offsetof(LePacket, payload) == 16,
                "LE TX packet");
 _Static_assert(sizeof(LeRadio) == 596 && offsetof(LeRadio, state) == 338 &&
-                   offsetof(LeRadio, hold) == 346 && offsetof(LeRadio, tx) == 384 &&
-                   offsetof(LeRadio, control) == 400 && offsetof(LeRadio, data) == 408 &&
-                   offsetof(LeRadio, context) == 472 && offsetof(LeRadio, tx_limit) == 490 &&
-                   offsetof(LeRadio, consecutive) == 502 && offsetof(LeRadio, priority) == 591 &&
-                   offsetof(LeRadio, in_use) == 592,
+                   offsetof(LeRadio, hold) == 346 && offsetof(LeRadio, instant_valid) == 349 &&
+                   offsetof(LeRadio, tx) == 384 && offsetof(LeRadio, control) == 400 &&
+                   offsetof(LeRadio, data) == 408 && offsetof(LeRadio, context) == 472 &&
+                   offsetof(LeRadio, tx_limit) == 490 && offsetof(LeRadio, consecutive) == 502 &&
+                   offsetof(LeRadio, priority) == 591 && offsetof(LeRadio, in_use) == 592,
                "LE radio state");
 
 _Static_assert(offsetof(LeExchange, receive_pool) == 0x4f0 &&
