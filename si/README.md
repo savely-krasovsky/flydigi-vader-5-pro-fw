@@ -1499,6 +1499,12 @@ incrementing the touch report phase, then samples both sticks before
 normalizing either. Changing the input at each boundary tests which frame
 supplies the mask and the right stick, including phase wraparound.
 
+[Motion processing](profile/motion.c) samples both gyro axes before
+publishing either. Held and bound movement use this sample even when
+the published readings change. Stick and binding actions publish the
+movement before inspecting the contact cooldown and setting the timer.
+An idle frame also publishes the zero delta before decrementing the timer.
+
 The [Flashplay frame](profile/frame.c) reads the uncalibrated Main axes
 and forwards the selected feedback levels to the SPI reply. During
 [output](profile/output.c) a contact packet carries three five-byte
