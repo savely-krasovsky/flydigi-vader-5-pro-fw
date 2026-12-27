@@ -130,7 +130,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/classic_information.o bluetooth/classic_device.o \
                    bluetooth/lmp_forward.o bluetooth/link_control.o \
                    bluetooth/link_policy.o \
-                   input/battery.o lighting/indicator.o link/user.o \
+                   input/battery.o lighting/indicator.o link/reconnect.o link/user.o \
                    usb/status.o usb/transfer.o usb/scsi.o usb/irq.o)
 # The Classic decoder shares the packet readers and synchronous request handlers.
 LTO += $(OUT)/bluetooth/lmp_receive.o $(OUT)/bluetooth/lmp_voice.o
