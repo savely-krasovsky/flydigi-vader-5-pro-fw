@@ -1,6 +1,6 @@
 #include "input/reports.h"
 #include "input/gamepad.h"
-#include "reconstruction/ram.h"
+#include "reconstruction/controller.h"
 #include "usb/endpoint.h"
 #include <stdbool.h>
 #include <string.h>
@@ -22,24 +22,25 @@ static inline unsigned signed_axis_high(unsigned axis)
 
 void xinput_update(void)
 {
-    uint32_t buttons = controller.buttons;
+    Controller *pad = controller_workspace();
+    uint32_t buttons = pad->buttons;
     unsigned mapped = 0;
     for (unsigned i = 0; i < sizeof xinput_buttons; i++)
         if (buttons & (1u << i))
             mapped |= 1u << xinput_buttons[i];
 
-    int hat = (int8_t)controller.hat;
+    int hat = (int8_t)pad->hat;
     unsigned dpad = (unsigned)hat > 7 ? 0 : xinput_dpad[hat];
 
     /* Sample the shared axes from right Y down to left X before the
      * first report store. Each trigger is read when its byte is due. */
-    const volatile uint16_t *axes = controller.axes;
+    const uint16_t *axes = pad->axes;
     uint16_t right_y = axes[3];
     uint16_t right_x = axes[2];
     uint16_t left_y = axes[1];
     uint16_t left_x = axes[0];
 
-    XInputReport *report = &controller.report_work.xinput;
+    XInputReport *report = &pad->report_work.xinput;
     report->id = 0;
     report->size = sizeof *report;
     report->buttons[0] = mapped | dpad;
@@ -48,8 +49,8 @@ void xinput_update(void)
         report->buttons[1] |= 4;
     if (buttons & (1u << PAD_MENU))
         report->buttons[1] |= 8;
-    report->left_trigger = controller.lt;
-    report->right_trigger = controller.rt;
+    report->left_trigger = pad->lt;
+    report->right_trigger = pad->rt;
 
     report->axes[0][0] = left_x;
     report->axes[0][1] = signed_axis_high(left_x);
@@ -60,20 +61,21 @@ void xinput_update(void)
     report->axes[3][0] = right_y;
     report->axes[3][1] = signed_axis_high(right_y);
 
-    for (uint8_t *p = report->reserved; p < report->reserved + sizeof report->reserved; ++p)
-        *p = 0;
+    /* Keep the six reserved bytes in the same byte stream as the axes.
+     * A regular memset in the freestanding build calls the ROM. */
+    __builtin_memset(report->reserved, 0, sizeof report->reserved);
 
-    XInputReport *current = &controller.report_current.xinput;
-    XInputReport *previous = &controller.report_previous.xinput;
+    XInputReport *current = &pad->report_current.xinput;
+    XInputReport *previous = &pad->report_previous.xinput;
     memcpy(current, report, sizeof *current);
-    controller.report_flags &= ~REPORT_CHANGED;
+    pad->report_flags &= ~REPORT_CHANGED;
     /* The flag is shared with the report consumers. Acknowledging one
      * difference does not prevent a later byte from publishing another. */
     for (unsigned i = 0; i < sizeof *current; ++i) {
-        if (controller.report_previous.bytes[i] != controller.report_current.bytes[i])
-            controller.report_flags |= REPORT_CHANGED;
+        if (pad->report_previous.bytes[i] != pad->report_current.bytes[i])
+            pad->report_flags |= REPORT_CHANGED;
     }
-    bool unchanged = !(controller.report_flags & REPORT_CHANGED);
+    bool unchanged = !(pad->report_flags & REPORT_CHANGED);
     if (unchanged)
         return;
 

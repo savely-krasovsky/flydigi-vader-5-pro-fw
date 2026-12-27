@@ -13,4 +13,5 @@ rom_sfc_resume = 0x1127d8;
 /* Shared addresses in the 3.6.0.5 RAM layout. */
 boot_info = 0x69c0;
 next_mode = 0x6d38;
-controller = 0x7310;
+controller_memory = 0x7310;
+ASSERT((controller_memory & 3) == 0, "Controller RAM word alignment")

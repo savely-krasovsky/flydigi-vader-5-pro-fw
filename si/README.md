@@ -220,8 +220,11 @@ a separate address for testing. [imports.ld](reconstruction/imports.ld)
 lists fallback services for builds without the SDK. [rom.ld](reconstruction/rom.ld)
 defines mask ROM and shared memory addresses. The test CPU traps on an imported
 flash service unless the test explicitly models its effects. A matched caller can still refer to an
-unimplemented service at its known address. [ram.h](reconstruction/ram.h) checks offsets
-in the partial task and board state layouts.
+unimplemented service at its known address. The linker owns one controller
+workspace at `0x7310`. [controller.h](reconstruction/controller.h) describes
+the known fields and exposes the workspace address to packet writers.
+[ram.h](reconstruction/ram.h) defines its word-aligned storage for tasks
+and checks the field offsets. Both use the same `controller_memory` symbol.
 
 For a module with short internal branches the layout places the entire
 compiled text section at once. It maximizes the number of function starts
@@ -376,7 +379,10 @@ button timing, motor feedback and inactivity counters, then dispatches
 the current report mode. The USB XInput path refreshes the sticks and
 report nine times before taking that sample. The [XInput encoder](input/reports.c)
 reads right Y, right X, left Y and left X before writing the first report
-byte, then samples each trigger just before writing it.
+byte, then samples each trigger just before writing it. The six reserved
+bytes are cleared individually. The packet writer sees the workspace
+through the address of the incomplete storage type, so the compiler keeps
+byte accesses even at an even offset in the shared buffer.
 [Endpoint tests](tests/diff_endpoint.py) replace the inputs after each
 axis read and each of the 20 byte stores in turn. They check both the
 intermediate and published reports. The shared hat byte first
