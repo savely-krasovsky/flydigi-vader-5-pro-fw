@@ -157,3 +157,68 @@ def play_profiles(pair, prepare, service):
     frame()
     for start, size in ((RUMBLE+2, 4), (RUMBLE+11, 2), (LEVELS, 2)):
         require(cpu.load(start, size) == bytes(size), "Expired rumble state")
+
+    # A right stick override blocks the right follower immediately. The
+    # switch binding blocks both and also arms a seven-frame left hold.
+    for kind in (RIGHT, SWITCH):
+        load(motion=((0, kind, 103, 154, 8, 9, 2, 1),), axes=(follow, follow))
+        for mask in (0, 0, 1, 1, 1):
+            frame(mask, DEFLECTED)
+            left, right, left_wait, right_wait, block = cpu.read(STATE+22, "BBxBBxB")
+            require((right, right_wait) == ((0, 0) if mask else (5, 3)), "Right follow inhibit")
+            expected = (0, 0, 6) if mask and kind == SWITCH else (5, 3, 0)
+            require((left, left_wait, block) == expected, "Left follow inhibit")
+
+    load(motion=((0, AIM, 110, 80, 10, 14, 3, 5),), buttons=((1, CANCEL_MOTION, 90, 110),),
+         axes=(follow,))
+    frame(1, DEFLECTED)
+    frame(1, DEFLECTED)
+    require(frame(3, DEFLECTED) == [(1, FOLLOW), (1, AIM), (1, CANCEL_MOTION)], "Cancel armed")
+    for delay in (30, 29):
+        require(not frame(3, DEFLECTED), "Cancel did not release both contacts")
+        require(cpu.read(STATE+25, "B4xB") == (delay, delay), "Cancel cooldowns")
+
+    # Gyro motion away from the center prevents early release. Pressing
+    # again replaces the contact and delays the new one by two ticks.
+    for gyro in ((290, 0), (0, 290), (-300, 0), (0, -300)):
+        load(motion=((0, HOLD, 120, 120, 48, 48, 2, 0),))
+        frame(1, gyro=gyro)
+        frame(1, gyro=gyro)
+        require(frame() == [(1, HOLD)], "Displaced hold released early")
+        for expected in (0, 0, 1):
+            require(frame(1) == [(expected, HOLD)], "Replacement delay")
+
+    # A pan waits for the right stick to recenter after another stick
+    # binding has claimed it. Continue to the two signed clipping limits.
+    load(motion=((0, PAN, 128, 128, 255, 255, 1, 0), (1, LEFT, 80, 90, 50, 50, 0, 0)))
+    for i in range(116):
+        end = 255 if i < 46 else 0
+        axes = NEUTRAL if i == 15 else (128, 128, end, end)
+        frame(3 if 3 <= i <= 5 else 1, axes)
+        point = cpu.read(TRACKS+4, "hh")
+        if i == 3:
+            paused = point
+        if 3 < i <= 15:
+            require(point == paused, "Pan resumed before neutral")
+        if i == 45:
+            require(point == (12284, 12284), "Upper pan limit")
+    require(point == (-4096, -4096), "Lower pan limit")
+
+    load(motion=((0, CENTER, 110, 120, 3, 5, 0, 0),), output=2)
+    for i in range(10):
+        frame(int(i == 0))
+    require(cpu.read(STATE+70, "BB") == (1, 0), "Locked but untouched anchor")
+
+    # No stick engages during the six stick steps of this sequence.
+    load(buttons=((0, SEQUENCE, 0, 1),), steps=steps)
+    for i in range(65):
+        frame(int(i < 3))
+
+    load()
+    for device in pair.both:
+        device.write(CONTROLLER+132, "H", 600)
+        device.write(CONTROLLER+5, "B", 5)
+    for elapsed, pending in ((600, 5),)*4 + ((601, 5), (0, 0), (1, 0)):
+        frame()
+        require(cpu.read(CONTROLLER+132, "H") == (elapsed,), "Idle count with queued contacts")
+        require(cpu.read(CONTROLLER+5, "B") == (pending,), "Notification credit recovery")

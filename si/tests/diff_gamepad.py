@@ -253,21 +253,37 @@ def compare(elf, app):
         cpu.store(0x6A00, bytes(12))
         cpu.write(DELAY, "B", 0)
 
+    # Convert every direction combination from Main through the Xbox report.
+    for cpu in pair.both:
+        prepare_flashplay(cpu)
+        cpu.write(CONTROLLER+92, "B", 19)
+    hats = (15, 0, 2, 1, 4, 15, 3, 15, 6, 7, 15, 15, 5, 15, 15, 15)
+    for mask, hat in enumerate(hats):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+949, "I", mask)
+        service()
+        require(pair.factory.read(CONTROLLER+11, "B") == (hat,), "Clockwise hat")
+        require(pair.factory.read(CONTROLLER+1692+13, "B") == ((hat+1) & 15,), "Xbox hat")
+
     play_profiles(pair, prepare_flashplay, service)
 
-    # Switching from touch to direct input releases the active slots once.
-    # Slots that have no release remain untouched in the full wire report.
-    for active in (1, 2):
+    # Switching from touch to direct input releases each slot once. A
+    # report holds three contacts. Any remaining releases wait one frame.
+    for active in range(1, 7):
         for cpu in pair.both:
             prepare_flashplay(cpu)
             cpu.write(MAPPING_STATE+38, "B", 2)
             cpu.store(CONTROLLER+572, b"\x01"*active)
-        service()
-        for cpu in pair.both:
-            reports = [item[2] for item in cpu.events if item[0] == "touch"]
-            require(len(reports) == 1 and reports[0][15] == active and
-                    reports[0][5*active:15] == scratch[5*active:15],
-                    f"Release {active} contacts with untouched slots")
+        for first in range(0, active, 3):
+            service()
+            count = min(active-first, 3)
+            for cpu in pair.both:
+                reports = [item[2] for item in cpu.events if item[0] == "touch"]
+                require(len(reports) == 1 and reports[0][15] == count, "Touch release count")
+                ids = bytes(slot << 2 for slot in range(first, first+count))
+                require(reports[0][:5*count:5] == ids, "Touch release order")
+                if first == 0:
+                    require(reports[0][5*count:15] == scratch[5*count:15], "Untouched slots")
 
     # Exercise a real contact and its feedback binding in the same pass.
     # Press and hold for two samples, then release for two. Direct reports
