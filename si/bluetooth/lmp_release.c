@@ -66,14 +66,6 @@ void lmp_role_close(LmpConnection *connection)
     interrupt_unlock();
 }
 
-void lmp_cipher_close(LmpConnection *connection)
-{
-    if (connection->cipher) {
-        lmp_free(connection->cipher);
-        connection->cipher = NULL;
-    }
-}
-
 static void release_services(LmpConnection *connection)
 {
     lmp_receive(connection);

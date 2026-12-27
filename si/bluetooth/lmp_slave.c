@@ -22,13 +22,10 @@
 enum {
     AUTHENTICATED = 1 << 4,
     AUTHENTICATE = 1,
-    NOTIFY_KEY = 2,
-    LOCAL_CHALLENGE = 4,
     PAUSING = 1 << 6,
     PIN_REQUEST = 22,
     KEY_REQUEST = 23,
     AUTHENTICATION_FAILURE = 5,
-    KEY_MISSING = 6,
     EXT_NOT_ACCEPTED = 2,
     EXT_ESCO_REQUEST = 12,
     EXT_IO_CAPABILITY = 25,
@@ -51,55 +48,6 @@ void lmp_slave_combination(LmpConnection *connection, const uint8_t *data)
     classic_combination_key(connection->link->address, peer_random, theirs);
     classic_combination_key(hci_info.address, random, ours);
     lmp_combine(ours, theirs, connection->link_key);
-}
-
-static void wait_mode(LmpConnection *connection)
-{
-    connection->step = WAIT_MODE_REQUEST;
-    connection->stage = LMP_REMOTE_ENCRYPTION;
-}
-
-int lmp_slave_key(LmpConnection *connection, uint8_t opcode, const LmpRequest *request)
-{
-    switch (connection->step) {
-        case REQUEST_LINK_KEY:
-            lmp_key_request(connection->link);
-            connection->step = WAIT_LINK_KEY;
-            break;
-        case WAIT_LINK_KEY:
-            if (request->opcode == 0x40c) {
-                lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED, LMP_AU_RAND >> 1,
-                             KEY_MISSING);
-                connection->step = WAIT_AUTHENTICATION;
-                connection->stage = LMP_CONNECT;
-                break;
-            }
-            if (request->opcode != 0x40b)
-                break;
-            memcpy(connection->link_key, request->key, sizeof connection->link_key);
-            if (connection->encryption_flags & LOCAL_CHALLENGE) {
-                uint8_t random[16];
-                lmp_random(random);
-                lmp_request(connection, lmp_block_fields, LMP_AU_RAND, random);
-                connection->step = WAIT_RESPONSE;
-                break;
-            }
-            if (connection->encryption & NOTIFY_KEY)
-                lmp_key_notification(connection);
-            connection->transaction = !connection->role;
-            lmp_respond_to_challenge(connection, connection->cipher->random);
-            wait_mode(connection);
-            lmp_cipher_close(connection);
-            return 1;
-        case WAIT_RESPONSE:
-            if (opcode == LMP_SRES) {
-                if (connection->cipher->match == RESPONSE_CORRECT)
-                    wait_mode(connection);
-                lmp_cipher_close(connection);
-            }
-            break;
-    }
-    return 0;
 }
 
 static inline void challenge(LmpConnection *connection)
@@ -125,7 +73,7 @@ void lmp_calculate_key(LmpConnection *connection, uint8_t opcode)
             }
             connection->state |= AUTHENTICATED;
             lmp_key_notification(connection);
-            wait_mode(connection);
+            lmp_wait_mode(connection);
             lmp_cipher_close(connection);
             break;
     }
@@ -223,7 +171,7 @@ static void remote_pin(LmpConnection *connection, uint8_t opcode, ReceivePacket 
         case WAIT_RESPONSE:
             if (opcode == LMP_SRES) {
                 if (connection->cipher->match == RESPONSE_CORRECT) {
-                    wait_mode(connection);
+                    lmp_wait_mode(connection);
                     lmp_key_notification(connection);
                 }
                 lmp_cipher_close(connection);

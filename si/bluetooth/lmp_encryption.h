@@ -5,6 +5,12 @@
 #include "bluetooth/lmp_role.h"
 #include "bluetooth/lmp_slave.h"
 
+static inline void lmp_wait_mode(LmpConnection *connection)
+{
+    connection->step = WAIT_MODE_REQUEST;
+    connection->stage = LMP_REMOTE_ENCRYPTION;
+}
+
 /* The host sees the role change only after the controller has announced
  * encryption. The slave path publishes its connected state first. */
 static inline void lmp_finish_switch(LmpConnection *connection, bool change_handler)
