@@ -16,7 +16,6 @@ enum {
     HOME_CONNECT = 1u << 16,
     ADDRESS_PENDING = 1u << 21,
     HOME_RELEASED = 1u << 23,
-    PROFILE_BUTTON = 1u << 19,
     ADVERTISING_STOPPED = 1u << 16,
     HAT_NEUTRAL = 15
 };
@@ -52,68 +51,6 @@ static void home_button(void)
     } else if (controller.home_ticks > 10000) {
         controller.home_ticks = 10000;
     }
-}
-
-/* The shared gamepad loop includes a local profile gesture. The normal
- * Main button translation on this board never sets PROFILE_BUTTON. */
-static void profile_gesture(void)
-{
-    if (!(controller.buttons & PROFILE_BUTTON)) {
-        controller.gesture_latch = 0;
-        if (controller.gesture_changed)
-            controller.gesture_changed = 0;
-        return;
-    }
-    unsigned y = controller.stick_bytes[1];
-    if (controller.gesture_latch) {
-        if (y >= 113 && y <= 143)
-            controller.gesture_latch = 0;
-        return;
-    }
-    if (y >= 64 && y <= 192)
-        return;
-    controller.gesture_latch = 1;
-    /* The Bluetooth serial task can update this byte too. A request
-     * to reduce rumble at the lower limit still writes zero. */
-    volatile uint8_t *profile = &controller.rumble.profile;
-    unsigned previous = *profile;
-    unsigned level = previous;
-    if (y < 64) {
-        if (!level) {
-            *profile = 0;
-            return;
-        }
-        if (level == RUMBLE_LOW)
-            level = 0;
-        else if (level == RUMBLE_MEDIUM)
-            level = RUMBLE_LOW;
-        else if (level == RUMBLE_DEFAULT)
-            level = RUMBLE_MEDIUM;
-        else
-            level = RUMBLE_DEFAULT;
-    } else {
-        if (!level)
-            level = RUMBLE_LOW;
-        else if (level == RUMBLE_LOW)
-            level = RUMBLE_MEDIUM;
-        else
-            level = RUMBLE_DEFAULT;
-    }
-    *profile = level;
-    if (level != previous)
-        controller.gesture_changed = 1;
-    rumble_override(level);
-}
-
-static void feedback(void)
-{
-    if (!controller.hid_ready && !(*link_flags & USB_HOST)) {
-        controller.motors[MOTOR_LEFT] = 0;
-        controller.motors[MOTOR_RIGHT] = 0;
-        return;
-    }
-    profile_gesture();
-    rumble_tick();
 }
 
 typedef struct {
@@ -238,7 +175,7 @@ void gamepad_service(void)
     gamepad_sample();
     home_button();
     stick_update();
-    feedback();
+    gamepad_feedback();
     /* Use the same controls for activity detection and both HID formats.
      * The next Main sample can arrive during hat conversion. */
     PadControls sample = input_changes();

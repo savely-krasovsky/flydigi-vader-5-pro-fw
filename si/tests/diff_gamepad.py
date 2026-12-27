@@ -358,6 +358,19 @@ def compare(elf, app):
             cpu.write(CONTROLLER+320, "B", 0)
             cpu.write(CONTROLLER+946, "B", 255-y)
         service()
+        if latch:
+            level, held = profile, not 113 <= y <= 143
+        elif y < 64:
+            level, held = {0: 0, 96: 0, 144: 96, 184: 144}.get(profile, 184), True
+        elif y > 192:
+            level, held = {0: 96, 96: 144}.get(profile, 184), True
+        else:
+            level, held = profile, False
+        for cpu in pair.both:
+            require(cpu.read(CONTROLLER+34, "B") == (level,) and
+                    cpu.read(CONTROLLER+316, "B") == (held,) and
+                    cpu.read(CONTROLLER+320, "B") == (level != profile,),
+                    f"Local rumble gesture {profile}/{latch}/{y}")
 
     # The shared byte exposes the four switches before the hat conversion.
     # Observe the intermediate value even for diagonals and opposite pairs.

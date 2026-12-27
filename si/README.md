@@ -468,7 +468,11 @@ curve. Both arguments point into the same 52-byte local frame. An
 ordinary binding scales the selected stick. A priority binding can
 replace it with a later input and adds its curve bytes as offsets.
 
-The tests also inject the local profile gesture at the sample boundary. The Main button map does not produce that gesture on its own.
+The tests inject the [local profile gesture](input/feedback.c) at the
+sample boundary. The Main button map does not produce it on its own.
+Moving Y below 64 or above 192 latches the gesture until Y returns
+to 113 through 143 or the button is released. The upper stop still
+refreshes the override even if the level was already 184.
 A request to lower an already disabled rumble profile still writes
 zero to the byte shared with the Bluetooth command handler. It leaves
 the change flag and override alone. Ordered RAM checks include this
