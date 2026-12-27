@@ -5,15 +5,15 @@
 
 /* After LE disconnect the host issues the same four commands without
  * waiting for individual responses. The event starts at the HCI code. */
-void host_resume_advertising(const uint8_t *event)
+void host_resume_advertising(const HciDisconnection *event)
 {
     enum { CONNECTION_TIMEOUT = 8, ADVERTISING_FINALIZE = 4, ADVERTISING_FINISHED = 5 };
     uint8_t peer[6];
 
     if ((controller.incoming_link == 1 || startup.board.pairing == PAIRING_INITIAL) &&
-        event[5] == CONNECTION_TIMEOUT)
+        event->reason == CONNECTION_TIMEOUT)
         controller.wired_requested = 0;
-    uint16_t handle = event[3] | event[4] << 8;
+    uint16_t handle = event->link.handle[0] | event->link.handle[1] << 8;
     if (handle != controller.le_handle.value)
         return;
     controller.wired_requested = 0;
