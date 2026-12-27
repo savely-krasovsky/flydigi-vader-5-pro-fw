@@ -31,10 +31,12 @@ enum {
     ACCEPTED_EXT = 1,
     REJECTED_EXT = 2,
     PACKET_TYPE_TABLE = 11,
+    ESCO_LINK_REQUEST = 12,
     INVALID_PARAMETERS = 30,
     ROLE_CHANGE_NOT_ALLOWED = 33,
     TRANSACTION_COLLISION = 36,
     FEATURE_NOT_SUPPORTED = 26,
+    CONNECTION_REQUEST = 4,
     CONNECTING = 1,
     CONNECTED = 2,
     SWITCH_DONE = 1 << 13,
@@ -42,6 +44,7 @@ enum {
     NAME_FRAGMENT = 14,
 };
 
+static const char connection_request_fields[] = "A31";
 static const char remote_page_fields[] = "AC008";
 static const char name_complete_fields[] = "1AC064";
 static const char name_fragment_fields[] = "111C014";
@@ -49,13 +52,6 @@ static const char autotest_fields[] = "1111C0101";
 static const char autotest_name[10] = "autotest";
 static const char calibration_fields[] = "1111111111";
 LmpVendorState lmp_vendor;
-
-static void failed(void)
-{
-    cpu_assert_debug();
-    for (;;) {
-    }
-}
 
 void lmp_power_increase(LmpConnection *connection)
 {
@@ -80,17 +76,12 @@ void lmp_report_key_sizes(LmpConnection *connection)
                      FEATURE_NOT_SUPPORTED);
 }
 
-void lmp_random_rejected(LmpConnection *connection)
-{
-    lmp_detach(connection, 19);
-}
-
 static void name_response(LmpConnection *connection, const uint8_t *payload)
 {
     if (!connection->remote_name) {
         connection->remote_name = lmp_malloc(NAME_LENGTH);
         if (!connection->remote_name)
-            failed();
+            cpu_assert_debug();
         memset(connection->remote_name, 0, NAME_LENGTH);
     }
     memcpy(connection->remote_name + payload[0], payload + 2, NAME_FRAGMENT);
@@ -286,6 +277,82 @@ static void vendor(LmpConnection *connection, uint8_t opcode, const uint8_t *pac
                  opcode);
 }
 
+enum {
+    SCO = 0,
+    ESCO = 2,
+    NEGOTIATING = 1,
+    FAILED = 4,
+    INVALID_VOICE_PARAMETERS = 32,
+};
+
+static const uint16_t sco_lengths[] = {10, 20, 30};
+
+static void receive_sco(LmpConnection *connection, const uint8_t *payload)
+{
+    connection->stage = LMP_CONNECTED;
+    connection->esco_state = 0;
+    EscoConnection *voice = connection->esco;
+    if (!voice) {
+        voice = lmp_esco_open(connection);
+        connection->esco = voice;
+        voice->link_type = SCO;
+        voice->state = NEGOTIATING;
+    }
+    EscoParameters *parameters = &voice->parameters;
+    parameters->handle = payload[0];
+    parameters->timing = payload[1];
+    parameters->offset = payload[2];
+    parameters->interval = payload[3];
+    parameters->tx_type = payload[4];
+    parameters->rx_type = payload[4];
+    parameters->air_mode = payload[5];
+    parameters->tx_length = sco_lengths[payload[4]];
+    parameters->rx_length = sco_lengths[payload[4]];
+}
+
+static void receive_esco(LmpConnection *connection, const uint8_t *payload)
+{
+    EscoConnection *voice = connection->esco;
+    if (!voice) {
+        controller_voice_request();
+        voice = lmp_esco_open(connection);
+        connection->esco = voice;
+        voice->link_type = ESCO;
+        voice->state = NEGOTIATING;
+    }
+    connection->stage = LMP_CONNECTED;
+    connection->esco_state = 0;
+    EscoParameters *parameters = &voice->parameters;
+    parameters->handle = payload[0];
+    parameters->lt_address = payload[1];
+    parameters->timing = payload[2];
+    parameters->offset = payload[3];
+    uint8_t interval = payload[4];
+    parameters->interval = interval;
+    parameters->window = payload[5];
+    parameters->tx_type = payload[6];
+    uint8_t type = payload[7];
+    parameters->rx_type = type;
+    parameters->tx_length = bt_load16(payload + 8);
+    parameters->rx_length = bt_load16(payload + 10);
+    parameters->air_mode = payload[12];
+    parameters->negotiation = payload[13];
+
+    uint8_t features = hci_info.features[0][5];
+    uint8_t reason;
+    if ((type == ESCO_2_EV3 && !(features & ESCO_2_MBPS)) ||
+        (type == ESCO_3_EV3 && !(features & ESCO_3_MBPS)) ||
+        (type == ESCO_2_EV5 && !(features & ESCO_2_MBPS)) ||
+        (type == ESCO_3_EV5 && !(features & ESCO_3_MBPS)))
+        reason = FEATURE_NOT_SUPPORTED;
+    else if (type == ESCO_EV3 && interval != 6)
+        reason = INVALID_VOICE_PARAMETERS;
+    else
+        return;
+    lmp_response(connection, literals.extended_reject_fields, LMP_ESCAPE_EXTENDED, REJECTED_EXT,
+                 127, ESCO_LINK_REQUEST, reason);
+    connection->esco->state = FAILED;
+}
 static void extended_command(LmpConnection *connection, uint8_t opcode, const uint8_t *packet,
                              uint8_t *reason)
 {
@@ -303,7 +370,7 @@ static void extended_command(LmpConnection *connection, uint8_t opcode, const ui
                 radio_acl_enable(connection->link);
             else if (*reason == 25 && packet[4])
                 lmp_authentication_complete(connection->handle, packet[4]);
-            else if (*reason == 12)
+            else if (*reason == ESCO_LINK_REQUEST)
                 lmp_esco_close(connection, packet[4]);
             break;
         case 3: {
@@ -331,8 +398,8 @@ static void extended_command(LmpConnection *connection, uint8_t opcode, const ui
                 lmp_response(connection, literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
                              REJECTED_EXT, 127, opcode, INVALID_PARAMETERS);
             break;
-        case 12:
-            lmp_extended_voice_request(connection, packet + 2);
+        case ESCO_LINK_REQUEST:
+            receive_esco(connection, packet + 2);
             break;
         case 23:
             lmp_receive_pause(connection);
@@ -343,7 +410,7 @@ static void extended_command(LmpConnection *connection, uint8_t opcode, const ui
         case 25:
             connection->pairing = lmp_malloc(sizeof *connection->pairing);
             if (!connection->pairing)
-                failed();
+                cpu_assert_debug();
             connection->pairing->state |= 4;
             lmp_receive_capability(connection, packet + 2);
             lmp_emit_event(49, address_fields, connection->link->address);
@@ -370,7 +437,7 @@ static void test_control(LmpConnection *connection, const uint8_t *payload)
     if (!link->test) {
         link->test = lmp_malloc(sizeof *link->test);
         if (!link->test)
-            failed();
+            cpu_assert_debug();
     }
     TestMode *test = link->test;
     memset(test, 0, sizeof *test);
@@ -491,7 +558,7 @@ static void standard_command(LmpConnection *connection, uint8_t opcode, uint8_t 
             break;
         case LMP_VERSION_RESPONSE:
             lmp_emit_event(12, remote_version_fields, 0, connection->handle, payload[0],
-                           bt_load16(payload + 1), bt_load16(payload + 3));
+                           bt_read16(payload, 1), bt_read16(payload, 3));
             break;
         case LMP_FEATURES_REQUEST:
             memcpy(connection->features, payload, 8);
@@ -504,7 +571,7 @@ static void standard_command(LmpConnection *connection, uint8_t opcode, uint8_t 
             lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, 42);
             break;
         case LMP_SCO_LINK_REQUEST:
-            lmp_voice_request(connection, payload);
+            receive_sco(connection, payload);
             break;
         case LMP_MAX_SLOTS: {
             RadioLink *link = connection->link;
@@ -548,7 +615,7 @@ static void standard_command(LmpConnection *connection, uint8_t opcode, uint8_t 
             connection->state |= CONNECTING;
             lmp_emit_event(249, opcode_only, 0);
             if (connection->role != 1)
-                failed();
+                cpu_assert_debug();
             break;
         case LMP_SLOT_OFFSET:
             lmp_role_open(connection);
@@ -620,4 +687,10 @@ void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcod
             standard_command(connection, *opcode, data + 1, extended);
             break;
     }
+}
+
+void lmp_connection_request(RadioLink *link, uint8_t link_type)
+{
+    lmp_emit_event(CONNECTION_REQUEST, connection_request_fields, link->address, link->device_class,
+                   link_type);
 }

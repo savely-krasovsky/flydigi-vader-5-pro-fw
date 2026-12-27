@@ -21,6 +21,7 @@ void lmp_role_open(LmpConnection *connection);
 void lmp_role_close(LmpConnection *connection);
 void lmp_esco_close(LmpConnection *connection, uint8_t reason);
 void lmp_cipher_close(LmpConnection *connection);
+void lmp_random_rejected(LmpConnection *connection);
 void lmp_connection_complete(RadioLink *link, uint8_t status, unsigned handle, unsigned type);
 void lmp_authentication_complete(unsigned handle, unsigned status);
 void lmp_release_connections(void);
