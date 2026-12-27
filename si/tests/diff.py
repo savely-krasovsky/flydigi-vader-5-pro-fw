@@ -161,7 +161,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_lighting.compare, diff_lighting.compare_output,
                     diff_lighting.compare_transfers, diff_kernel.compare,
                     diff_kernel.compare_scheduler, diff_kernel.compare_send_stack,
-                    diff_kernel.compare_queues,
+                    diff_kernel.compare_queues, diff_printf.compare,
                     diff_kernel.compare_mutex, diff_memory.compare, diff_memory.compare_stacks,
                     diff_context.compare, diff_context.compare_blocking, diff_memory.compare_heap,
                     diff_memory.compare_faults,
@@ -302,7 +302,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                         diff_bluetooth.compare_classic,
                         diff_lmp_cipher.compare_sdk, diff_lmp_pair.compare_key,
                         diff_lmp_pair.compare_checks, diff_lmp_pair.compare_numbers,
-                        diff_lmp_association.compare, diff_printf.compare,
+                        diff_lmp_association.compare,
                         diff_lmp_legacy.compare_key,
                         diff_lmp_legacy.compare_pin, diff_lmp_legacy.compare_failure,
                         diff_lmp_slave.compare_key, diff_lmp_slave.compare_pin)

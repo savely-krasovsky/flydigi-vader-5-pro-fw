@@ -19,7 +19,7 @@ LAYOUT = Path("reconstruction/layout.map")
 # Keep mergeable string sections together. The linker folds the file
 # mode "r" into the suffix of the power client name "edr".
 STRING_POOLS = {
-    ".rodata.no_fields": "*/bluetooth/commands.o(.rodata.str1.1) */sdk/printf.o(.rodata.str1.1)",
+    ".rodata.no_fields": "*/bluetooth/commands.o(.rodata.str1.1) */system/diagnostic.o(.rodata.str1.1)",
     ".rodata.classic_names": "*/bluetooth/classic_sleep.o(.rodata.str1.1) */storage/address.o(.rodata.str1.1)",
 }
 # Anchor a complete RAM section at the first function of each group.
