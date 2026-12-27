@@ -68,7 +68,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    system/malloc.o switch/rumble_packet.o switch/motion.o switch/extended.o switch/mcu.o \
                    switch/handshake.o switch/acknowledge.o switch/rumble_receive.o \
                    switch/subcommand.o switch/payload.o feedback/profile.o feedback/level.o \
-                   feedback/rumble.o input/sample.o input/stick.o profile/index.o \
+                   feedback/rumble.o input/stick.o profile/index.o \
                    profile/start.o input/service.o input/hid_reports.o switch/request.o \
                    profile/frame.o profile/controls.o profile/motion.o profile/tick.o \
                    profile/output.o profile/sequence.o profile/track.o profile/action.o \
@@ -165,7 +165,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u ccm_transfer -u aes_encrypt_block \
        -u early_init -u gpio_ports -u timer_user_start \
        -u spi_enable -u spi_disable -u exchange_report \
        -u gamepad_service -u feedback_ticks -u feedback_left -u feedback_right \
-       -u sample_battery -u switch_end_write -u switch_send_extended -u switch_mcu_response \
+       -u switch_end_write -u switch_send_extended -u switch_mcu_response \
        -u hid_send_address -u hid_process -u track_load_step \
        -u buttons_trigger -u frame_checksum -u frame_stage -u frame_send -u frame_init -u board_update_pairing \
        -u sdp_services -u device_name_compare -u devices_start -u device_write \
