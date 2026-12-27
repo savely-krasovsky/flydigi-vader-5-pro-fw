@@ -43,7 +43,7 @@ static void measure_dc(volatile uint32_t *samples)
     int level = 0;
     uint16_t i_trim = 0, q_trim = 0;
     for (unsigned channel = 0; channel < 2; ++channel) {
-        for (unsigned attempt = 0;; ++attempt) {
+        for (int attempt = 0;; ++attempt) {
             int previous = level;
             ADC_CAPTURE(channel);
             level = dc_level(samples);
@@ -82,7 +82,7 @@ static void measure_dc(volatile uint32_t *samples)
                 }
                 break;
             }
-            if (attempt == LAST_ATTEMPT) {
+            if (attempt >= LAST_ATTEMPT) {
                 CLEAR_RX_TRIM();
                 break;
             }
