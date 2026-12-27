@@ -2,7 +2,7 @@
 
 from struct import pack
 
-from diff_discovery import READY
+from diff_discovery import READY, DiscoveryPort
 from diff_link_control import ROLE
 from diff_sniff import FIRST, LINKS, setup
 from machine import require
@@ -13,8 +13,8 @@ PENDING = FIRST + 32
 RECEIVED = LINKS + 232
 
 
-def prepare(elf, app):
-    pair = setup(elf, app)
+def prepare(elf, app, port=DiscoveryPort):
+    pair = setup(elf, app, port)
     for cpu in pair.both:
         cpu.write(PENDING, "II", PENDING, PENDING)
         cpu.write(0xE570, "I", TRANSPORT)
