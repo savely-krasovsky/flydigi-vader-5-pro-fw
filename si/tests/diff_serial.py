@@ -6,16 +6,20 @@ from struct import pack
 
 from board import CONTROLLER, HCI_SEND
 from diff_gatt import Server
-from diff_le_acl import LePair
+from diff_le_acl import LePair, PACKET
 from diff_update import BASE, MAPPED, SESSION, TARGET, Download, image
 from machine import require
 
 STAGING = 0x6ed8
 NOTIFY = 0x1E0F594
 HEADER = 0x52
+NEXT_FRAME = PACKET+512
 
 
 class SerialHost(Server):
+    ordered_windows = ((CONTROLLER, 6712), (STAGING, 1024), (PACKET, 512), (NEXT_FRAME, 256))
+    replace_at = None
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.status = 0
@@ -25,21 +29,36 @@ class SerialHost(Server):
         self.hook(self.symbols.get("update_wait", 0x1E10608), self.wait)
         self.hook(self.symbols.get("hci_command", 0x1E17C10), self.scan)
 
+    def replace(self, event):
+        if self.replace_at == event:
+            self.write(CONTROLLER+476, "I", NEXT_FRAME)
+            self.replace_at = None
+
+    def copy(self, dst, src, size, unused):
+        result = super().copy(dst, src, size, unused)
+        if STAGING <= dst < STAGING+1024:
+            self.replace("stage")
+        return result
+
     def notify(self, address, length, *_):
+        self.suspended, = self.read(CONTROLLER+96, "B")
         self.events.append(("notify", self.load(address, length)))
         return 0
 
     def submit(self, action, address, length, _):
         self.events.append(("submit", action, self.load(address, length)))
+        self.replace("submit")
         return self.result
 
     def wait(self, *_):
         self.events.append(("wait",))
+        self.replace("wait")
         return self.status
 
     def scan(self, command, enabled, *_):
         require(self.read(command, "H") == (0x0c1a,), "HCI scan control")
         self.events.append(("scan", enabled))
+        self.replace("scan")
 
 
 class SerialDownload(Download):
@@ -70,7 +89,7 @@ class SerialDownload(Download):
 class SerialPair(LePair):
     def __init__(self, elf, app, model=SerialHost):
         super().__init__(elf, app, model)
-        self.windows += ((STAGING, 1024),)
+        self.windows += ((STAGING, 1024), (NEXT_FRAME, 256))
         for cpu in self.both:
             cpu.write(CONTROLLER+88, "B", 48)
             cpu.write(CONTROLLER+1326, "B", 4)
@@ -97,7 +116,11 @@ def compare(elf, app):
     pair = SerialPair(elf, app)
     for opcode in (0, 2, 4, 6, 8, 10, 12, 255):
         require(pair.command(opcode) is None, "Unused serial command")
-    require(pair.command(3)[4:20] == b"0123456789abcdef", "Product metadata")
+    # READ_PRODUCT sends one octet beyond the 16-byte metadata. The
+    # value is retained in the common reply buffer.
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+4108+20, "B", 0xA7)
+    require(pair.command(3)[4:] == b"0123456789abcdef\xa7", "Product metadata")
     for profile in range(8):
         require(pair.command(11, bytes([profile])) == bytes([HEADER, 0, 12, 16])+bytes(16), "Set profile")
         require(pair.command(9) == bytes([HEADER, 0, 10, 16, 86, profile])+bytes(14), "Read profile")
@@ -128,6 +151,82 @@ def compare(elf, app):
                 cpu.write(CONTROLLER+4, "B", outcome)
             reply = pair.command(7, b"\x11\x22\x33\x44\x55")
             require(reply[2:5] == bytes([8, 5, int(error != 0 or outcome != 1)]), "Verification")
+
+    # Replace the reserved bytes just after the battery field is
+    # published. The final status pass clears seven of them.
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+4112, "B", 0)
+        cpu.change = (4112, 86, CONTROLLER+4114, bytes([0xA5])*8)
+    require(pair.command(9)[6:14] == bytes(7)+b"\xa5", "Profile status tail")
+    require(all(cpu.change is None for cpu in pair.both), "Battery field published")
+
+    def replace_at(event, command, data):
+        frame = bytes([HEADER, 0x81, command, len(data)]) + data
+        if command == 5:
+            frame += bytes([sum(data) & 255])
+        for cpu in pair.both:
+            cpu.store(NEXT_FRAME, frame)
+            cpu.replace_at = event
+
+    # Scan control can change the request before the staging copy.
+    # A change during submission only affects the acknowledgment.
+    alternate = pack("<IIH", 768, 0x4321, 512)
+    for event, error in product(("scan", "submit"), (0, 1)):
+        for cpu in pair.both:
+            cpu.result = error
+            cpu.write(CONTROLLER+96, "BB", 0, 1)
+            cpu.write(CONTROLLER+440, "B", 0)
+        replace_at(event, 1, alternate)
+        reply = pair.command(1, config)
+        submitted = alternate if event == "scan" else config
+        require(("submit", 1, submitted) in pair.factory.events, "Staged request before submission")
+        require(reply[1] == 0x81 and reply[4:] == (bytes(10) if error else alternate),
+                "Image start reply samples the request after submission")
+        require(all(cpu.replace_at is None for cpu in pair.both), "Replaced image start request")
+
+    for event in ("stage", "wait"):
+        for cpu in pair.both:
+            cpu.result = cpu.status = 0
+            cpu.write(CONTROLLER+206, "H", 0)
+        replace_at(event, 5, b"next")
+        reply = pair.command(5, b"tail", 0x80)
+        require(("submit", 2, b"tail") in pair.factory.events and reply[1] == 0x81,
+                "Fragment submission and sequence after completion")
+        expected = sum(b"next" if event == "stage" else b"tail") & 255
+        require(all(cpu.replace_at is None and cpu.read(CONTROLLER+98, "B") == (expected,)
+                    for cpu in pair.both), "Post-copy fragment sum")
+
+    # A rejected verification still reports the failure while USB is
+    # suspended. A completed verification can release USB before notifying.
+    for error, outcome in product((0, 1), (0, 1, 2)):
+        for cpu in pair.both:
+            cpu.result = error
+            cpu.write(CONTROLLER+96, "B", 1)
+            cpu.write(CONTROLLER+4, "B", outcome)
+        replace_at("submit", 7, b"after")
+        reply = pair.command(7, b"start")
+        require(reply[1] == 0x81 and reply[5:] == (bytes([1])*4 if error else b"fter"),
+                "Verification reply samples the live request")
+        for cpu in pair.both:
+            require(cpu.replace_at is None and cpu.suspended == int(error or outcome == 1),
+                    "USB state at verification notification")
+            require(cpu.read(CONTROLLER+96, "B") == (int(not error and outcome == 1),),
+                    "USB state after verification notification")
+            if error:
+                require(cpu.load(CONTROLLER+4108+9, 4) == bytes([1])*4,
+                        "Verification error fill beyond the transmitted data")
+
+    # The update worker completes between the last poll and publishing
+    # the status byte. The response reflects completion in that window.
+    for cpu in pair.both:
+        cpu.result = 0
+        cpu.write(CONTROLLER+4, "B", 0)
+        cpu.write(CONTROLLER+96, "B", 1)
+        cpu.write(CONTROLLER+4111, "B", 0)
+        cpu.change = (4111, 5, CONTROLLER+4, b"\x01")
+    require(pair.command(7, b"start")[4] == 0, "Completion while assembling verification reply")
+    require(all(cpu.change is None and cpu.suspended == 1 for cpu in pair.both),
+            "Late completion keeps USB suspended")
     return pair.results()
 
 
