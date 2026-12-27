@@ -1502,6 +1502,11 @@ Starting a new two-button chord can invoke the contact jitter callback.
 The host retains the two original keep flags. When neither is set it
 checks the updated hold counts against the three-frame chord window.
 
+An exclusive left track arms a seven-frame hold and consumes its first
+tick immediately. The left stick then stays blocked for six more frames.
+The right stick clears its follow timers without this delay. Tests trace
+the intermediate count and both timer resets, then release the blocker.
+
 [Motion processing](profile/motion.c) samples both gyro axes before
 publishing either. Held and bound movement use this sample even when
 the published readings change. Stick and binding actions publish the

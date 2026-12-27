@@ -97,22 +97,25 @@ static void follow_axis(unsigned axis)
 {
     MappingState *state = &controller.mapping;
     uint8_t *cooldown = &state->cooldown[axis], *ticks = &state->active_ticks[axis];
-    if (blocks_follow(axis)) {
-        if (!axis)
-            state->left_block = 6;
-        *ticks = *cooldown = 0;
-        return;
+    bool blocked = blocks_follow(axis);
+    if (!axis) {
+        /* The frame which arms the hold also consumes its first tick. */
+        if (blocked)
+            state->left_block = 7;
+        blocked = state->left_block != 0;
+        if (blocked)
+            state->left_block--;
     }
-    if (!axis && state->left_block) {
-        state->left_block--;
-        *ticks = *cooldown = 0;
+    if (blocked) {
+        *ticks = 0;
+        *cooldown = 0;
         return;
     }
     if (*cooldown)
         (*cooldown)--;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         const MotionTrack *track = &controller.tracks[i];
-        if (track->type == MAP_FOLLOW && track->source == AXIS_SOURCE + axis)
+        if (track->source == AXIS_SOURCE + axis && track->type == MAP_FOLLOW)
             *cooldown = 3;
     }
     if (state->activity[axis] > 0) {
