@@ -1,10 +1,7 @@
 #include "usb/mass.h"
-#include "reconstruction/literals.h"
+#include "reconstruction/catalog.h"
 #include "driver/board_power.h"
 #include "reconstruction/ram.h"
-#include "system/mutex.h"
-#include "system/semaphore.h"
-#include "system/task.h"
 #include "usb/media.h"
 #include <string.h>
 
@@ -22,11 +19,6 @@ enum {
     VERIFY_10 = 0x2f
 };
 enum { COMMAND_SIGNATURE = 0x43425355, STATUS_SIGNATURE = 0x53425355 };
-
-static const struct {
-    uint8_t peripheral, removable, version, format, length, reserved[3];
-    char vendor[8], product[16], revision[4];
-} disk_inquiry = {0, 0x80, 2, 2, 32, {0}, "BR23    ", "UDISK           ", "1.00"};
 
 static void sense_code(MassStorage *mass)
 {
@@ -55,9 +47,10 @@ static void sense_code(MassStorage *mass)
     mass->ascq = 0;
 }
 
-static void request_sense(void)
+static void request_sense(unsigned length)
 {
-    unsigned length = controller.mass->request.length;
+    uint8_t reply[18];
+    unsigned count = length < sizeof reply ? length : sizeof reply;
     if (!length) {
         mass_stall_tx();
         controller.mass->error = MASS_PHASE_ERROR;
@@ -65,17 +58,14 @@ static void request_sense(void)
         controller.mass->reply.status = 1;
         return;
     }
-    uint8_t reply[18];
-    if (length > sizeof reply)
-        length = sizeof reply;
     memset(reply, 0, sizeof reply);
     reply[2] = controller.mass->sense;
     reply[12] = controller.mass->asc;
     reply[13] = controller.mass->ascq;
     reply[0] = 0x70;
     reply[7] = 10;
-    mass_send(reply, length);
-    controller.mass->reply.residue -= length;
+    mass_send(reply, count);
+    controller.mass->reply.residue -= count;
     controller.mass->reply.status = 0;
 }
 
@@ -117,19 +107,26 @@ static void report_capacity(void)
     controller.mass->reply.status = 0;
 }
 
-static void execute(MassStorage *mass)
+static void execute_scsi(MassStorage *mass)
 {
     const BulkCommand *request = &mass->request;
     const uint8_t *command = request->command;
     BulkStatus *reply = &mass->reply;
     reply->tag = request->tag;
-    reply->residue = request->length;
-    switch (command[0]) {
+    uint32_t length = mass->request.length;
+    reply->residue = length;
+    unsigned operation = command[0];
+    switch (operation) {
+        case 0xfb:
+        case 0xfc:
+        case 0xfd:
+            board_boot_service();
+    }
+    switch (operation) {
         case INQUIRY: {
-            unsigned length = request->length;
-            if (length > sizeof disk_inquiry)
-                length = sizeof disk_inquiry;
-            mass_send((const uint8_t *)&disk_inquiry, length);
+            if (length > sizeof catalog.disk_inquiry)
+                length = sizeof catalog.disk_inquiry;
+            mass_send(catalog.disk_inquiry, length);
             controller.mass->reply.residue -= length;
             controller.mass->reply.status = 0;
             break;
@@ -143,20 +140,6 @@ static void execute(MassStorage *mass)
                 controller.mass->reply.status = 0;
             }
             break;
-        case REQUEST_SENSE:
-            request_sense();
-            break;
-        case MODE_SENSE:
-            mass_send(literals.mode_sense, sizeof literals.mode_sense);
-            controller.mass->reply.residue = 0;
-            controller.mass->reply.status = 0;
-            break;
-        case START_STOP:
-            if (mass->media)
-                mass->ejected = !command[4];
-            reply->residue = 0;
-            reply->status = 0;
-            break;
         case VERIFY_10:
             reply->residue = 0;
             reply->status = 0;
@@ -169,26 +152,37 @@ static void execute(MassStorage *mass)
             }
             reply->residue = 0;
             break;
+        case REQUEST_SENSE:
+            request_sense(length);
+            break;
+        case MODE_SENSE:
+            mass_send(catalog.literals.mode_sense, sizeof catalog.literals.mode_sense);
+            controller.mass->reply.residue = 0;
+            controller.mass->reply.status = 0;
+            break;
+        case READ_10: {
+            uint32_t sector = mass_read_be32(command + 2);
+            uint16_t count = ((uint16_t)command[7] << 8) | command[8];
+            mass_read(sector, count);
+            break;
+        }
+        case WRITE_10: {
+            uint32_t sector = mass_read_be32(command + 2);
+            uint16_t count = ((uint16_t)command[7] << 8) | command[8];
+            mass_write(sector, count);
+            break;
+        }
         case READ_CAPACITY:
             report_capacity();
             break;
         case READ_FORMAT_CAPACITIES:
             report_format_capacity();
             break;
-        case READ_10:
-        case WRITE_10: {
-            uint32_t sector = mass_read_be32(command + 2);
-            uint16_t count = ((uint16_t)command[7] << 8) | command[8];
-            if (command[0] == READ_10)
-                mass_read(sector, count);
-            else
-                mass_write(sector, count);
-            break;
-        }
-        case 0xfb:
-        case 0xfc:
-        case 0xfd:
-            board_boot_service();
+        case START_STOP:
+            if (mass->media)
+                mass->ejected = !command[4];
+            reply->residue = 0;
+            reply->status = 0;
             break;
         default:
             mass_error(false, request->flags & USB_IN ? MASS_UNSUPPORTED_IN : MASS_UNSUPPORTED_OUT);
@@ -197,9 +191,11 @@ static void execute(MassStorage *mass)
     sense_code(controller.mass);
 }
 
-static void receive_command(void)
+void mass_execute(const MassPayload *payload)
 {
-    mutex_lock(&controller.mass_lock, 0);
+    /* The SDK can pass a device with the command. SI has one USB port
+     * and queues only the command word, so the payload is never read. */
+    (void)payload;
     usb_disable_rx(1);
     /* USB and block-device callbacks can replace the active context.
      * Invalidate the old signature before clearing the command block. */
@@ -208,43 +204,10 @@ static void receive_command(void)
     if (usb_read_packet(1, (uint8_t *)&controller.mass->request, sizeof(BulkCommand),
                         USB_READ_WAIT) &&
         controller.mass->request.signature == COMMAND_SIGNATURE) {
-        execute(controller.mass);
+        execute_scsi(controller.mass);
         usb_enable_rx(1);
         controller.mass->reply.signature = STATUS_SIGNATURE;
         mass_send((const uint8_t *)&controller.mass->reply, sizeof(BulkStatus));
     } else
         usb_enable_rx(1);
-    mutex_unlock(&controller.mass_lock);
-}
-
-/* The mass-storage task receives up to sixteen words. The stop
- * message carries a semaphore for acknowledging task shutdown. */
-typedef union {
-    uint32_t words[16];
-    struct {
-        uint32_t type, command;
-        Semaphore *stopped;
-    };
-} MassInbox;
-
-_Static_assert(sizeof(MassInbox) == 64 && offsetof(MassInbox, command) == 4 &&
-                   offsetof(MassInbox, stopped) == 8,
-               "USB mass-storage task message");
-
-void mass_task(void)
-{
-    MassInbox message;
-    for (;;) {
-        if (mass_wait(message.words) != MESSAGE_RECEIVED || message.type != MESSAGE_USER)
-            continue;
-        switch (message.command) {
-            case MASS_COMMAND:
-                receive_command();
-                break;
-            case MASS_STOP:
-                semaphore_post(message.stopped);
-                for (;;)
-                    task_delay(10000);
-        }
-    }
 }

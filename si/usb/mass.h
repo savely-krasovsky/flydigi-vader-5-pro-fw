@@ -3,6 +3,7 @@
 
 #include "system/device.h"
 #include "system/message.h"
+#include "system/semaphore.h"
 #include "usb/interface.h"
 
 /* USB Mass Storage Bulk-Only Transport has no padding between its fields.
@@ -39,6 +40,12 @@ _Static_assert(sizeof(MassStorage) == 64 && offsetof(MassStorage, reply) == 31 &
                "mass storage context");
 
 enum { MASS_COMMAND = 0x81, MASS_STOP = 0x82 };
+typedef union {
+    UsbDevice *device;
+    Semaphore *stopped;
+} MassPayload;
+
+void mass_execute(const MassPayload *payload);
 MessageResult mass_wait(void *message);
 void mass_wake(UsbDevice *device);
 void mass_shutdown(void);

@@ -90,11 +90,17 @@ def compare(elf, app):
                 "OTG interrupt installation")
     task = pair.call("task_find", 0x14EA, WORKER_NAME, result=True)
     require(task, "Mass storage task")
-    pair.call("mass_wake", 0x1E00E36, 0)
+    # SI passes the device as a variadic argument but posts a single
+    # command word. Verify the optional payload slot is untouched.
+    for cpu in pair.both:
+        cpu.write(MESSAGE + 8, "I", 0x5a5a5a5a)
+    pair.call("mass_wake", 0x1E00E36, STORAGE)
     for cpu in pair.both:
         cpu.write(RUNNING, "I", task)
     pair.call("mass_wait", 0x206C, MESSAGE, result=True)
-    require(pair.factory.read(MESSAGE, "II") == (0x100000, 129), "Receive notification")
+    for cpu in pair.both:
+        require(cpu.read(MESSAGE, "III") == (0x100000, 129, 0x5a5a5a5a),
+                "One-word receive notification")
     for count in range(1, 9):
         words = tuple(range(1, count+1))
         pair.call("task_post_user", 0x17B0, WORKER_NAME, count, *words, result=True)
