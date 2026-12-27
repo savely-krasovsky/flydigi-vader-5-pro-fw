@@ -51,8 +51,9 @@ NOR_API := flash_address flash_cache_drop flash_offset nor_busy nor_cache_prime 
 LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/scheduler.o system/mailbox.o \
                    system/queue_irq.o system/post.o usb/mass_sync.o system/application_wait.o \
                    system/delay.o system/queue.o system/interrupt.o system/event_queue.o system/mutex.o \
-                   system/queue_init.o system/task.o usb/controller.o usb/events.o \
-                   usb/mass_shutdown.o system/semaphore.o system/device.o \
+                   system/queue_init.o system/task.o usb/controller.o \
+                   system/task_config.o system/event_registry.o usb/events.o \
+                   usb/mass_service.o system/semaphore.o system/device.o \
                    storage/update_events.o system/task_stop.o \
                    system/task_exit.o system/message.o system/heap.o system/heap_release.o $(NOR) \
                    usb/receive.o usb/device.o system/fault.o usb/interface.o \
@@ -154,6 +155,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
        -u list_remove -u list_append -u queue_send -u application_wait \
        -u mass_send -u mass_task -u usb_read_packet -u usb_take_rx \
+       -u append_listener -u task_spawn -u clock_set \
        -u mass_start -u mass_stop -u gpio_input -u gpio_digital \
        -u usb_rx_status $(addprefix -u ,$(USB_CONTROL_API) $(NOR_API)) \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
@@ -186,8 +188,8 @@ MODULES := bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq 
            profile/axis profile/mapping profile/report profile/source \
            storage/address storage/config storage/file_open storage/router \
            storage/vm_flash storage/vm_write \
-           switch/calibration system/application system/diagnostic system/event_registry \
-           system/scheduler_boot system/task_config usb/bus usb/endpoint_config usb/features
+           switch/calibration system/application system/diagnostic \
+           system/scheduler_boot usb/bus usb/endpoint_config usb/features
 # Inline the position and tick updates for each Flashplay movement mode.
 $(OUT)/profile/follow.o: OPT := -Os
 # Inline arena initialization and the split path in the BR23 heap manager.

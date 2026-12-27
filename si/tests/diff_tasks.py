@@ -77,6 +77,18 @@ def compare(elf, app):
         for _ in range(2):
             pair.call("task_terminate", 0x1E299BA, NAME, budget=20000)
             require(not pair.call("task_find", 0x14EA, NAME, result=True), "Worker still active")
+    # Call the five-argument spawn API directly. The name travels on the
+    # caller's stack and a zero capacity suppresses mailbox creation.
+    for capacity in (0, 96):
+        for machine in pair.both:
+            machine.write(NAME, "16s", b"test_worker")
+        require(not pair.call("task_spawn", 0x23A6, 0x1DF0080, 4, 256, capacity, NAME,
+                              result=True, budget=20000), "Spawn status")
+        task = pair.call("task_find", 0x14EA, NAME, result=True)
+        require(task, "Worker name")
+        queue = pair.call("mailbox_find", 0x1552, task, result=True)
+        require(bool(queue) == bool(capacity), "Spawn mailbox")
+        pair.call("task_terminate", 0x1E299BA, NAME, budget=20000)
     extra, visited = pair.results()
     counts.update(extra)
     coverage.update(visited)

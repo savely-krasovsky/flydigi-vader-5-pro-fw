@@ -4,7 +4,7 @@ INCLUDE reconstruction/rom.ld
 INCLUDE reconstruction/reset.ld
 ENTRY(si_reset)
 EXTERN(spi_ports spi_mux spi_routes crc8_table usb_device_dispatch)
-EXTERN(sniff_window bluetooth_settings)
+EXTERN(sniff_window bluetooth_settings core_name)
 SECTIONS
 {
     INCLUDE reconstruction/ram.ld
@@ -31,8 +31,8 @@ SECTIONS
     /* Listener IDs are CRCs over the registration record. Its callback
      * and registering task name are part of that record on this board. */
     INCLUDE catalog.ld
-    .application 0x1e01c54 : AT(ADDR(.application)) {
-        *(.text.usb_device_dispatch)
+    .application 0x1e01c16 : AT(ADDR(.application)) {
+        *(.text.usb_disable)
         *(.text.mass_wake .text.mass_shutdown)
         */base/*.o(.text .text.*)
         */driver/*.o(.text .text.*)

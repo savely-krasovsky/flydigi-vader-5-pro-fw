@@ -257,6 +257,27 @@ def compare_faults(elf, app):
                 cpu.write(TABLE, "H", VALID | 0x5E0)
         check(pair, name, address, args, fault, entry)
 
+    # A missing configuration must bypass the scheduler. A configured
+    # worker can also fail in task_spawn. Both paths request a warm reset.
+    name = 0x7200
+    for task in (b"missing", b"usb_msd"):
+        pair = start((name, 16))
+        for cpu in pair.both:
+            cpu.write(name, "16s", task)
+            cpu.spawn_requests = []
+
+            def fail(entry, priority, words, capacity, machine=cpu):
+                argument, = machine.read(machine.cpu.get_reg("sp"), "I")
+                machine.spawn_requests.append((entry, priority, words, capacity, argument))
+                return 1
+
+            cpu.hook(cpu.symbols.get("task_spawn", 0x23A6), fail)
+        check(pair, "task_launch", 0x1E29986, (0x1DF0080, name),
+              "task_launch_failed", 0x1E29982)
+        expected = [(0x1DF0080, 3, 1024, 512, name)] if task == b"usb_msd" else []
+        for cpu in pair.both:
+            require(cpu.spawn_requests == expected, "Task configuration lookup")
+
     # Reservation slots can run out while most virtual pages are still free.
     pair = start()
     for _ in range(15):
