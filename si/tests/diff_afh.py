@@ -5,7 +5,7 @@ from random import Random
 
 from diff_classic_clock import CLOCK, SLOTS, fire
 from diff_discovery import DATA
-from diff_exchange import EXCHANGE, FRAMES, HOP
+from diff_exchange import EXCHANGE, FRAMES, HOP, PHASE
 from diff_sniff import FIRST, SECOND, LINKS, setup
 from machine import require
 
@@ -111,11 +111,28 @@ def compare_sync(elf, app):
             cpu.write(FRAMES+58, "H", bit | (frame[59] & 224) << 8)
             cpu.regs[WINDOW] = frame[10] if wide else 0
         pair.call("radio_sync_rx", 0x1E22688, LINKS)
+    # Follow the selected frame through an early or late reception. A
+    # 324 us separation is still in the same slot. The next tick crosses it.
+    for previous, bit, correction in ((299, 701, 0), (299, 702, -1),
+                                      (325, 79, 0), (325, 78, 1)):
+        for cpu in pair.both:
+            cpu.write(FRAMES+48, "I", 0)
+            cpu.write(FRAMES+58, "H", bit)
+            cpu.write(LINKS+12, "BBB", 0, 0, 0)
+            cpu.write(LINKS+50, "hhh", previous, 0, 0)
+            cpu.regs[WINDOW] = 0
+        pair.call("resume_connection", 0x1E25DEA, LINKS+200, result=True)
+        pair.call("radio_sync_rx", 0x1E22688, LINKS)
+        require(pair.factory.read(LINKS+54, "h") == (correction,) and
+                pair.factory.read(FRAMES+48, "i") == (-correction,) and
+                pair.factory.read(PHASE, "B") == (correction & 1,),
+                "Clock correction and active frame phase at the slot boundary")
     for phase, testing in product((0, 1), (0, 1)):
         for cpu in pair.both:
-            cpu.write(FRAMES+48, "I", phase)
+            cpu.write(FRAMES+48, "HH", phase, phase ^ 1)
             cpu.write(LINKS+276, "I", DATA if testing else 0)
         pair.call("resume_connection", 0x1E25DEA, LINKS+200, result=True)
+        require(pair.factory.read(PHASE, "B") == (phase,), "Resume on low clock word parity")
         pair.call("pause_connection", 0x1E25E0C, LINKS+200, result=True)
         pair.call("pause_connection", 0x1E25E0C, LINKS+200, result=True)
     return pair.results()
