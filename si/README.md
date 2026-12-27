@@ -696,6 +696,10 @@ run each task from its entry to the motion sampler. A missing ADC reference
 makes the BR23 divider return zero. The [scan tests](tests/diff_adc.py)
 check the eight-sample history and 16-bit sum for every channel.
 
+[Clock startup](driver/clock_boot.c) reads the eFuse trim and configures
+the PLL for 192 MHz. Flash modes 3, 5, 7 and 9 lower the serial clock
+limit to 50 MHz in all four voltage profiles. The [runtime switch](driver/clock_switch.c)
+walks the clock clients before and after changing the dividers.
 [Clock tests](tests/diff_clock.py) compare voltage and PLL selection, all
 16 flash modes, the bus divider boundaries and both timer clients during
 system clock changes. [Flash tests](tests/diff_flash.py) check all 256

@@ -54,7 +54,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    system/queue_init.o system/task.o usb/mass_shutdown.o system/semaphore.o \
                    system/task_exit.o system/message.o system/heap.o system/heap_release.o $(NOR) \
                    usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
-                   driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o driver/clock_switch.o \
+                   driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
+                   driver/clock_switch.o driver/clock_boot.o \
                    driver/buttons.o driver/button_scan.o link/bus_start.o link/dongle.o \
                    system/malloc.o switch/rumble_packet.o switch/motion.o switch/extended.o switch/mcu.o \
                    switch/handshake.o switch/acknowledge.o switch/rumble_receive.o \
@@ -194,7 +195,8 @@ $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/power_restore.o $
 $(OUT)/driver/button_scan.o: OPT := -O2
 # The BR23 SDK allows ordinary helpers in kernel RAM, timer and clock sections.
 $(addprefix $(OUT)/system/,queue.o queue_irq.o scheduler.o interrupt.o mutex.o semaphore.o heap.o heap_release.o) \
-$(OUT)/driver/clock_switch.o $(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-section=true
+$(addprefix $(OUT)/driver/,clock_switch.o clock_boot.o) \
+$(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-section=true
 # RF_ble.o uses Jieli's allow-nullptr-deref attribute. The TX failure
 # path writes the packet header in low RAM before asserting.
 # ll_adv.o uses the same policy when releasing the advertising context.
