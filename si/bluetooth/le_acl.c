@@ -1,6 +1,6 @@
 #include "bluetooth/host.h"
 #include "bluetooth/le_packet.h"
-#include "reconstruction/initial.h"
+#include "reconstruction/startup.h"
 #include "bluetooth/acl_reply.h"
 #include "reconstruction/catalog.h"
 #include "bluetooth/bytes.h"
@@ -10,14 +10,10 @@
 #include "profile/report.h"
 #include "reconstruction/ram.h"
 
-const SerialLiterals serial_literals = {
-    .product = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A"},
-    .accept_parameters = {LE_PACKET(LE_SIGNALING, 6), UPDATE_RESPONSE, 1, WORD(2), WORD(0)}};
-
 static void parameter_update(uint16_t handle, uint8_t identifier, uint8_t *reply)
 {
     enum { SIGNAL_ID = 10 };
-    runtime.le_signal_id = identifier;
+    startup.runtime.le_signal_id = identifier;
     const uint8_t *form = catalog.serial_literals.accept_parameters;
     unsigned size = sizeof catalog.serial_literals.accept_parameters;
     for (unsigned i = 0; i < size; i++)

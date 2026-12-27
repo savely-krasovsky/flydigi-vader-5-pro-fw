@@ -102,6 +102,9 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    usb/report_select.o usb/setup.o \
                    bluetooth/acl_transmit.o bluetooth/radio_frame.o \
                    bluetooth/voice.o bluetooth/voice_port.o bluetooth/voice_schedule.o \
+                   bluetooth/host_acl.o bluetooth/classic_acl.o bluetooth/signaling.o \
+                   bluetooth/le_acl.o bluetooth/gatt.o bluetooth/attributes.o bluetooth/smp.o \
+                   bluetooth/serial.o profile/command.o \
                    bluetooth/voice_packet.o bluetooth/sdp.o bluetooth/services.o bluetooth/baseband.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o \
                    bluetooth/radio_test.o bluetooth/radio_fcc.o \
@@ -244,6 +247,10 @@ $(addprefix $(OUT)/bluetooth/,classic_rx.o discovery_irq.o random_page.o \
            inquiry_rx.o radio_tracking.o radio_test_rx.o role_rx.o): OPT := -Os
 # Inline both voice port setup sequences during Classic startup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
+# Share the inbound ACL frame across Classic, ATT and Flashplay.
+# The serial fragment loop uses the default -Oz for bytewise accumulation.
+$(addprefix $(OUT)/bluetooth/,host_acl.o classic_acl.o signaling.o le_acl.o gatt.o \
+           attributes.o smp.o) $(OUT)/profile/command.o: OPT := -Os
 # Decode little-endian fields at the HCI and LMP packet access sites.
 $(OUT)/bluetooth/host.o $(OUT)/bluetooth/lmp_io.o: OPT := -Os
 # Inline the common switch request with either the native or piconet clock.

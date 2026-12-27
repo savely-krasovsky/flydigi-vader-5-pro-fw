@@ -1463,8 +1463,9 @@ The [host tests](tests/diff_host.py)
 inject events through the real transport and observe commands, delays and
 outbound ACL packets. They also cover the Switch report interval in sniff
 mode, Classic HID channel setup and LE key distribution. On receipt,
-the [host](bluetooth/host.c) routes by the low handle byte. It uses the
-full twelve-bit handle to choose the packet pool on release. Tests deliver
+the [ACL dispatcher](bluetooth/host_acl.c) routes by the low handle byte.
+The host task uses the full twelve-bit handle to choose the packet pool
+on release. Tests deliver
 both transports to the running host task and observe the release calls.
 The task reads the low byte first, then the high byte. A test substitutes
 a different packet before dispatch. The dispatcher reads the low byte
@@ -1492,11 +1493,14 @@ but reads the opcode after publishing the channel. Tests change each
 field at this boundary and compare the reply and the saved identifier.
 
 The original inbound ACL routine spans 9,630 bytes including jump tables.
-Its C implementation is split across the dispatch, signaling, SDP, HID,
-SMP, ATT, GATT and profile modules. The region report attributes the
-original range to the common entry. This is a source mapping only.
+The [dispatcher](bluetooth/host_acl.c) and the Classic, LE, GATT, serial
+and Flashplay handlers use link-time optimization. The transport supplies
+a separate HCI sender for outgoing ACL packets. Channel configuration and
+Flashplay status replies retain their own call frames. The region report
+maps the inbound range to the common entry. Its code and private stack
+frame still differ from the original.
 
-The [host](bluetooth/host.c) owns the [reply buffers](bluetooth/acl_reply.h)
+The dispatcher owns the [reply buffers](bluetooth/acl_reply.h)
 for a single ACL dispatch. Immediate SDP search responses, Classic signaling
 and three ATT declaration lists share one slot. LE parameter updates use
 the primary ATT area. The channel configuration request has a separate
@@ -1567,8 +1571,8 @@ header call, then index bytes within that snapshot. The two SDP routines
 share a 658-byte code section for short calls to the header writer. The
 1,234-byte service database has a separate layout check.
 
-[GATT discovery](bluetooth/gatt.c) selects prebuilt responses by profile
-and handle range. The serial profile advertises MTU 133. HID uses MTU 23.
+[GATT discovery](bluetooth/gatt.c) selects [prebuilt responses](bluetooth/gatt_database.c)
+by profile and handle range. The serial profile advertises MTU 133. HID uses MTU 23.
 Find Information and most characteristic lists reuse the same H4 reply
 area. The revision and input/output lists at handles 12–16, 17–33 and
 23–33 use a second buffer. The largest primary replies need 53 bytes.
@@ -1606,6 +1610,7 @@ adjacent Switch descriptor in the [report catalog](reconstruction/report_catalog
 SI revision, select the reporting mode, drive the motors and transfer a
 profile in 16-byte blocks. The upload order adds a third axis, five motions
 and twenty buttons after the macro steps. Reads follow native slot order.
+Mode changes and status requests share a [20-byte status reply](profile/status.c).
 The [write tests](tests/diff_gatt.py) check all 64 blocks in both directions,
 feedback, checksums, subscriptions and the subsequent parameter request.
 Both serial Write Requests and Flashplay Write Commands copy the incoming

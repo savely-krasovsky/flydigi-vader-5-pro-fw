@@ -5,7 +5,7 @@
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
 #include "bluetooth/services.h"
-#include "link/board.h"
+#include "reconstruction/startup.h"
 #include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "switch/request.h"
@@ -146,9 +146,9 @@ static void xbox_output(const uint8_t *packet, ClassicRequest request)
         return;
     controller.motors[MOTOR_LEFT] = request.argument[1] * 255 / 100;
     controller.motors[MOTOR_RIGHT] = packet[14] * 255 / 100;
-    board.left = controller.motors[MOTOR_LEFT];
-    board.right = controller.motors[MOTOR_RIGHT];
-    rumble_update(board.left, board.right);
+    startup.board.left = controller.motors[MOTOR_LEFT];
+    startup.board.right = controller.motors[MOTOR_RIGHT];
+    rumble_update(startup.board.left, startup.board.right);
     if (packet[13])
         controller.rumble.timeout[MOTOR_LEFT] = 30;
     if (packet[14])

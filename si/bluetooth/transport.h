@@ -47,6 +47,8 @@ _Static_assert(sizeof(HciTransport) == 40 && offsetof(HciTransport, write) == 24
 
 extern const HciTransport h4_controller;
 extern const HciTransport *hci_transport;
+/* HCI commands and ACL frames use the sender supplied by the transport. */
+extern HciSend send_packet;
 void transport_send(unsigned type, const uint8_t *data, unsigned size);
 void hci_event(unsigned event, const char *format, ...);
 void lmp_emit_event(unsigned event, const char *format, ...);

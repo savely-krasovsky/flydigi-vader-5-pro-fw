@@ -1,6 +1,7 @@
 #include "profile/report.h"
-#include "link/board.h"
+#include "reconstruction/startup.h"
 #include "link/identity.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 
@@ -12,8 +13,6 @@ enum {
     APPLY_PROFILE = 0x53,
     SET_FEEDBACK = 0x55,
     READ_PROFILE = 0x5f,
-    READ_IDENTITY = 0xa5,
-    SET_MODE = 0xac,
     READ_STATUS = 0xba,
     SET_MOTORS = 0x11,
     BLOCK_SIZE = 16,
@@ -27,39 +26,12 @@ typedef struct {
 _Static_assert(sizeof(ProfileBlock) == 20 && offsetof(ProfileBlock, data) == 3,
                "Flashplay command");
 
-static const uint8_t profile_serial_reply[16] = {READ_IDENTITY, 0xa0};
-
 static uint8_t checksum(const uint8_t *data, unsigned length)
 {
     uint8_t sum = 0;
     for (unsigned i = 0; i < length; i++)
         sum += data[i];
     return sum;
-}
-
-void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t minor)
-{
-    uint8_t reply[] = {SET_MODE,
-                       0xc0,
-                       id[0],
-                       id[1],
-                       id[2],
-                       id[3],
-                       0xff,
-                       0xff,
-                       level,
-                       0,
-                       !!controller.mapping_mode,
-                       1,
-                       controller.mapping.output,
-                       0x82,
-                       0x69,
-                       0,
-                       major,
-                       minor,
-                       0xfd,
-                       0x10};
-    flashplay_send(reply, sizeof reply);
 }
 
 static inline void report_status(void)
@@ -73,30 +45,31 @@ static void command(const uint8_t *data, unsigned length)
 {
     /* The four-byte serial request is compared as a complete record
      * before the host dispatches individual short commands. */
-    uint8_t query[] = {READ_IDENTITY, 0xa0, 0, 0};
+    uint8_t query[] = {FLASHPLAY_READ_IDENTITY, 0xa0, 0, 0};
     if (length == sizeof query && !memcmp(data, query, sizeof query)) {
-        uint8_t reply[sizeof profile_serial_reply];
+        uint8_t reply[sizeof catalog.profile_serial_reply];
         for (unsigned i = 0; i < sizeof reply; ++i)
-            reply[i] = profile_serial_reply[i];
+            reply[i] = catalog.profile_serial_reply[i];
         memcpy(reply + 2, controller.serial, SERIAL_SIZE);
         reply[15] = checksum(reply, 15);
         flashplay_send(reply, sizeof reply);
     }
 
-    if (data[0] == SET_MODE) {
+    if (data[0] == FLASHPLAY_SET_MODE) {
         controller.mapping_mode = data[1] & 1;
         report_status();
     }
     if (data[0] == READ_STATUS && data[1] == 0xc0)
         report_status();
-    if (data[0] == READ_IDENTITY && data[1] == 1) {
-        uint8_t version[20] = {READ_IDENTITY, 1, [6] = SI_VERSION >> 8, SI_VERSION & 0xff};
+    if (data[0] == FLASHPLAY_READ_IDENTITY && data[1] == 1) {
+        uint8_t version[20] = {FLASHPLAY_READ_IDENTITY, 1, [6] = SI_VERSION >> 8,
+                               SI_VERSION & 0xff};
         version[19] = checksum(version, 19);
         flashplay_send(version, sizeof version);
     }
     if (data[0] == SET_MOTORS) {
-        board.left = data[1];
-        board.right = data[2];
+        startup.board.left = data[1];
+        startup.board.right = data[2];
     }
 }
 

@@ -10,14 +10,7 @@
 #include "system/task_config.h"
 #include "usb/device.h"
 
-enum { PSM_RFCOMM = 3, EXTENDED_FEATURES = 2, FIXED_CHANNELS = 3 };
-enum { HOST_MTU = 800 };
-
-static void put_word(uint8_t *field, unsigned value)
-{
-    field[0] = value;
-    field[1] = value >> 8;
-}
+enum { EXTENDED_FEATURES = 2, FIXED_CHANNELS = 3 };
 
 static void prepare_signal(SignalPacket *reply, const uint8_t *form, unsigned size)
 {
@@ -56,42 +49,6 @@ static const void *remote_channel(unsigned service)
     }
 }
 
-static inline void copy_channel(uint8_t destination[2], const void *channel)
-{
-    const uint8_t *bytes = channel;
-    destination[0] = bytes[0];
-    destination[1] = bytes[1];
-}
-
-void channels_configure(unsigned service)
-{
-    uint8_t packet[100];
-    for (unsigned i = 0; i < sizeof catalog.configure_request; i++)
-        packet[i] = catalog.configure_request[i];
-    packet[offsetof(SignalPacket, handle)] = controller.connection_handle;
-    packet[offsetof(SignalPacket, channel)] = SIGNALING_CHANNEL;
-    packet[offsetof(SignalPacket, channel) + 1] = 0;
-    packet[offsetof(SignalPacket, identifier)] = ++controller.signal_id;
-    enum { DESTINATION = offsetof(SignalPacket, configure.destination) };
-    switch (service) {
-        case PSM_HID_INTERRUPT:
-            copy_channel(packet + DESTINATION, &controller.channels.remote_interrupt);
-            break;
-        case PSM_HID_CONTROL:
-            copy_channel(packet + DESTINATION, &controller.channels.remote_control);
-            break;
-        case PSM_RFCOMM:
-            copy_channel(packet + DESTINATION, catalog.rfcomm_channel);
-            break;
-        case PSM_SDP:
-            copy_channel(packet + DESTINATION, &controller.channels.remote_sdp);
-            break;
-    }
-    put_word(packet + offsetof(SignalPacket, configure.mtu), HOST_MTU);
-    hci_send_acl(packet + 1, sizeof catalog.configure_request - 1);
-    controller.acl_sent++;
-}
-
 static void incoming_channel(uint8_t *packet, SignalPacket *reply)
 {
     Channels *channels = &controller.channels;
@@ -116,7 +73,7 @@ static void incoming_channel(uint8_t *packet, SignalPacket *reply)
             break;
         case PSM_HID_INTERRUPT:
             if (controller.incoming_link == 1) {
-                hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
+                hci_command(&catalog.hci_commands[WRITE_SCAN_ENABLE], 0);
                 local = channels->last;
             }
             /* The source CID is still in the packet during the scan command. */
@@ -230,7 +187,7 @@ static void disconnect_channel(const uint8_t *source, ClassicRequest request, Si
         if (state) {
             if (flags & USB_HOST) {
                 controller.pending_mode = IDLE_MODE;
-                task_post(bt_main_name, BT_CABLE, 0, NULL);
+                task_post(catalog.bt_main_name, BT_CABLE, 0, NULL);
             }
         } else {
             controller.hid_ready = 0;
