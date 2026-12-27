@@ -10,6 +10,7 @@
 #include "bluetooth/lmp_role.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/lmp_name.h"
+#include "bluetooth/lmp_opcode.h"
 #include "bluetooth/radio_link.h"
 #include "bluetooth/sniff.h"
 #include "bluetooth/transport.h"
@@ -25,7 +26,8 @@ enum {
     NAME_ONLY = 1 << 21,
     CONNECTION_TIMEOUT = 8,
     ROLE_SWITCH_FAILED = 53,
-    POWER_CONTROL = 4,
+    ENHANCED_POWER_CONTROL = 4,
+    EXT_POWER_REQUEST = 31,
     PACKETS_COMPLETED = 19,
     KEY_REQUEST = 23,
     KEY_NOTIFICATION = 24,
@@ -127,12 +129,15 @@ static void voice_open(LmpConnection *connection)
 
 static void power_request(LmpConnection *connection, uint8_t adjustment)
 {
-    if (adjustment != 1 && adjustment != 2)
+    if (adjustment != POWER_DECREASE && adjustment != POWER_INCREASE)
         return;
-    if (connection->features[7] & hci_info.features[0][7] & POWER_CONTROL)
-        lmp_request(connection, literals.enhanced_power_fields, 254, 31, adjustment - 1);
+    if ((connection->features[7] & ENHANCED_POWER_CONTROL) &&
+        (hci_info.features[0][7] & ENHANCED_POWER_CONTROL))
+        lmp_request(connection, literals.enhanced_power_fields, LMP_ESCAPE_EXTENDED,
+                    EXT_POWER_REQUEST, adjustment - POWER_DECREASE);
     else
-        lmp_request(connection, literals.power_fields, adjustment == 1 ? 64 : 62, 0);
+        lmp_request(connection, literals.power_fields,
+                    adjustment == POWER_DECREASE ? LMP_DECREASE_POWER : LMP_INCREASE_POWER, 0);
 }
 
 static void request_key_if_needed(LmpConnection *connection)
@@ -206,9 +211,9 @@ static void role_complete(LmpConnection *connection)
 
 void lmp_event(const uint32_t *arguments)
 {
-    RadioLink *link = (RadioLink *)arguments[0];
     LinkEvent event = arguments[1];
     if (event == LINK_OPEN) {
+        RadioLink *link = (RadioLink *)arguments[0];
         open_connection(link, arguments[2]);
         return;
     }
@@ -216,7 +221,7 @@ void lmp_event(const uint32_t *arguments)
         transport_send(HCI_EVENT, (const uint8_t *)arguments[2], (uint8_t)arguments[3]);
         return;
     }
-    LmpConnection *connection = lmp_find(link);
+    LmpConnection *connection = lmp_find((RadioLink *)arguments[0]);
     if (!connection)
         return;
     switch (event) {

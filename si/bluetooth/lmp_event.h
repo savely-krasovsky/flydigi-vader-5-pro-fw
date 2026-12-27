@@ -17,6 +17,11 @@ typedef enum {
     LINK_DETACH = 13,
 } LinkEvent;
 
+enum LinkPowerAdjustment {
+    POWER_DECREASE = 1,
+    POWER_INCREASE = 2,
+};
+
 void lmp_event(const uint32_t *arguments);
 void lmp_limit_peers(LmpConnection *connection, uint8_t slots);
 void lmp_limit_slots(LmpConnection *connection, uint8_t slots);
