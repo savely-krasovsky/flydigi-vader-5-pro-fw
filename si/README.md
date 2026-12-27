@@ -1554,8 +1554,11 @@ The tests model the random number and block cipher ports and the radio's DMA
 completion flags. They do not establish over-the-air interoperability.
 
 An [LE sleep client](bluetooth/le_sleep.c) can veto sleep if an event is
-pending or a link update is imminent. It reserves four slots of 625 µs
-before the next radio deadline. On resume the [shared radio clock](bluetooth/radio_sleep.c)
+pending or a link update is imminent. The [deadline calculation](bluetooth/le_deadline.c)
+limits skipped events to leave two events before an upcoming update.
+The client requests a four-slot margin of 625 µs per slot and samples
+the deadline again after the radio stops. On resume the
+[shared radio clock](bluetooth/radio_sleep.c)
 corrects the elapsed time using the RC calibration and the 12 MHz phase
 counter. The LE port takes a signed slot adjustment and a separate
 fractional remainder. The [sleep comparison](tests/diff_le_sleep.py) calls

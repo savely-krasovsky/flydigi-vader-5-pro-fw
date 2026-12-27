@@ -61,6 +61,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    system/boot.o driver/charger_start.o driver/sleep_timer.o driver/sleep_clock.o \
                    driver/power_wake.o bluetooth/le_event_irq.o bluetooth/le_slot_release.o \
                    bluetooth/packet_pool.o bluetooth/le_queue.o bluetooth/le_radio.o \
+                   bluetooth/le_deadline.o bluetooth/le_sleep.o \
                    bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o \
                    bluetooth/slots.o bluetooth/search.o bluetooth/sniff_window.o \
                    system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
