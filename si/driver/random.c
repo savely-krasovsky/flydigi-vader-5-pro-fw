@@ -7,10 +7,12 @@ void random_fill_words(uint8_t *output, uint8_t size)
 {
     while (size) {
         uint32_t word = RANDOM_NUMBER;
-        uint8_t n = size >= sizeof word ? sizeof word : size;
-        memcpy(output, &word, n);
+        uint8_t count = sizeof word;
+        if (count > size)
+            count = size;
+        memcpy(output, &word, count);
         delay(10);
-        output += n;
-        size -= n;
+        output += count;
+        size -= count;
     }
 }

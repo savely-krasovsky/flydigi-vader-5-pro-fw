@@ -2092,6 +2092,12 @@ The Classic and LE vendor commands share the [RF offset group](bluetooth/radio_o
 LE reads the four offset bytes before checking calibration and samples the
 save flag afterwards. With the flag set, the controller writes the old offset
 to record 110 before applying the delta.
+The [word reader](driver/random.c) copies up to four low bytes per
+hardware sample and delays for ten iterations even after the last word.
+[Port tests](tests/diff_bluetooth.py) vary the sample after each delay,
+check the corresponding output prefix and verify the adjacent bytes for
+every eight-bit length, including zero.
+
 The tests model the random number and block cipher ports and the radio's DMA
 completion flags. They do not establish over-the-air interoperability.
 

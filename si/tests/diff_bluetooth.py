@@ -148,6 +148,37 @@ def compare_bytes(elf, app):
     return pair.results()
 
 
+def compare_words(elf, app):
+    from diff_discovery import DiscoveryPort, RANDOM
+    from machine import require
+
+    pair = KernelPair(elf, app, ((DATA-1, 260),), model=DiscoveryPort)
+    samples = bytes(range(256))
+    guard = b"\xcd"*260
+    for length in range(256):
+        start = 1 + length % 4
+        for cpu in pair.both:
+            cpu.store(DATA-1, guard)
+            cpu.accesses.clear()
+            cpu.regs[RANDOM] = int.from_bytes(samples[:4], "little")
+
+            def pause(ticks, *_, cpu=cpu):
+                reads = len(cpu.accesses)
+                require(ticks == 10 and reads == len(cpu.events)+1, "Delay after each word")
+                end = min(4*reads, length)
+                require(cpu.load(DATA-1+start, end) == samples[:end], "Word copied before delay")
+                cpu.events.append(ticks)
+                cpu.regs[RANDOM] = int.from_bytes(samples[4*reads:4*reads+4], "little")
+
+            cpu.hook(cpu.symbols.get("delay", 0x1E0E224), pause)
+        pair.call("random_fill_words", 0x1E1CABC, DATA-1+start, length, budget=12000)
+        for cpu in pair.both:
+            require(len(cpu.accesses) == len(cpu.events) == (length+3)//4, "Word count")
+            expected = guard[:start] + samples[:length] + guard[start+length:]
+            require(cpu.load(DATA-1, 260) == expected, "Word output and tail guards")
+    return pair.results()
+
+
 def compare_curve(elf, app):
     from diff_discovery import DiscoveryPort, RANDOM
     from machine import require

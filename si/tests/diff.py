@@ -224,6 +224,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_host.compare, diff_host.compare_acl, diff_host.compare_headers,
                     diff_host_init.compare, diff_host_init.compare_restart,
                     diff_workers.compare, diff_hci.compare_transport, diff_bluetooth.compare_bytes,
+                    diff_bluetooth.compare_words,
                     diff_access_code.compare, diff_activity.compare, diff_activity.compare_schedule, diff_activity.compare_idle,
                     diff_baseband_commands.compare, diff_baseband_commands.compare_settings,
                     diff_baseband_commands.compare_bounds,
