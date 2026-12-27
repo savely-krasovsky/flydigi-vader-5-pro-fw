@@ -29,7 +29,7 @@ ifeq ($(SDK),1)
 OUT ?= out/sdk
 SDK_MODE := --sdk
 ADAPTERS := $(addprefix $(OUT)/sdk/,config.o ssp.o classic.o curve.o)
-SDK_INPUTS := $(ADAPTERS) $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o $(CONTROLLER) $(TOOLBOX)
+SDK_INPUTS := $(OUT)/sdk/uECC.o $(OUT)/sdk/params.o $(CONTROLLER) $(TOOLBOX)
 
 # Link only the controller's pairing parameter. A relocatable LTO link
 # exports all of lmp.o and would retain unrelated TWS policy tables.
@@ -52,9 +52,8 @@ $(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c sdk/br23-random.patch | sdk
 $(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h driver/br23.h sdk/Makefile.inc Makefile | sdk
 	$(PI32_CLANG) $(CFLAGS) $(OPT) -flto $(UECC_FLAGS) -MMD -MP -c $< -o $@
 
-$(ADAPTERS): CFLAGS += -flto
 $(ADAPTERS): sdk/Makefile.inc | sdk
--include $(ADAPTERS:.o=.d) $(OUT)/sdk/uECC.d
+-include $(OUT)/sdk/uECC.d
 SDK_LINK := -u ssp_public_key -u ssp_shared_secret \
        -u ssp_confirm -u ssp_compare -u ssp_check -u ssp_link_key \
        -u classic_encryption_key -u classic_authenticate -u classic_initialization_key \
