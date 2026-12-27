@@ -80,6 +80,29 @@ def compare_parameters(elf, app):
                 require(pop(pair, link) == expected, "eSCO packet support")
                 pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
 
+    # A counteroffer uses the existing record. Keep its twin address,
+    # replace the receive parameters and check only the receive EDR rate.
+    for features, allowed, denied in ((32, 44, 55), (64, 61, 38)):
+        for cpu in pair.both:
+            cpu.write(INFO+126, "B", features)
+        first = pack("<8BHHBB", 5, 1, 0, 2, 6, 4, 7, 7, 30, 30, 2, 0)
+        voice = receive(b"\xfe\x0c", first)
+        for cpu in pair.both:
+            require(take_event(cpu)[:3] == (16, 0x43545200, 1), "Initial voice request")
+            cpu.write(voice+7, "B", 0xb1)
+        for tx, rx, error in ((denied, allowed, 0), (allowed, denied, 26)):
+            offer = pack("<8BHHBB", 6, 0xe3, 1, 4, 12, 2, tx, rx, 0x123, 0x101, 3, 1)
+            require(receive(b"\xfe\x0c", offer) == voice, "Reuse synchronous record")
+            for cpu in pair.both:
+                require(take_event(cpu) is None, "No allocation event for counteroffer")
+                require(cpu.read(voice+6, "10BHH") ==
+                        (6, 0xb3, 1, 4, 12, 2, tx, rx, 3, 1, 0x123, 0x101),
+                        "Preserve twin address and both proposed lengths")
+                require(cpu.read(voice+1, "B") == (4 if error else 1,), "Counteroffer state")
+            expected = bytes([254, 2, 127, 12, error]) if error else None
+            require(pop(pair, link) == expected, "Check only the receive rate")
+        pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
+
     # Force a change of voice record while sending the rejection. The
     # decoder marks the record it finds after handing off the response.
     previous = pair.call("lmp_esco_open", 0x1E1CDA8, FIRST, result=True)
