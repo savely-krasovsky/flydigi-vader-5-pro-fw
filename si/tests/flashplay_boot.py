@@ -55,9 +55,12 @@ def compare_flashplay(original, rebuilt, pointers):
             cpu.radio_interrupt()
         compare_state(*pair, pointers)
 
+    def prepare_att(cpu, bank, att):
+        cpu.prepare_rx(bank, 2, pack("<HH", len(att), ATT) + att)
+
     def receive(bank, att):
         for cpu in pair:
-            cpu.prepare_rx(bank, 2, pack("<HH", len(att), ATT) + att)
+            prepare_att(cpu, bank, att)
         interrupt()
 
     def complete(count):
@@ -95,6 +98,20 @@ def compare_flashplay(original, rebuilt, pointers):
         att = b"\x52\x27\0" + binding + bytes([sum(binding) & 255])
         receive(bank, att)
 
+    def check_feedback(sample, expected):
+        reply = original.transaction(sample)
+        require(reply == rebuilt.transaction(sample) == packet(0x24, reply[4:31]) and
+                reply[12:14] == expected, f"Main feedback {expected.hex()}")
+        compare_state(*pair, pointers)
+
+    def consume(length):
+        def pending(cpu):
+            return cpu.read(CONTROLLER+57, "B")[0]
+
+        require(pending(original) == pending(rebuilt) == length, "Flashplay command pending")
+        require(not step(), "Consume the pending command without moving contacts")
+        require(pending(original) == pending(rebuilt) == 0, "Flashplay command applied")
+
     # Hold both motors on button zero. This binding publishes its two
     # levels in interruptible stores. Sample one old and one new output
     # on both press and release, at the same guest step in both images.
@@ -111,19 +128,12 @@ def compare_flashplay(original, rebuilt, pointers):
         if frame == 4:
             bind(bank=1, motor=1)
             levels = bytes((73, 0))
-        reply = original.transaction(sample)
-        require(reply == rebuilt.transaction(sample) == packet(0x24, reply[4:31]) and
-                reply[12:14] == previous, f"Main feedback {frame}")
-        compare_state(*pair, pointers)
+        check_feedback(sample, previous)
         previous = levels if pressed else bytes(2)
         poll = (sample, *polls[frame]) if frame in polls else None
         require(events == step(poll), f"HCI completions in frame {frame}")
         if frame == 4:
-            require(original.read(CONTROLLER+57, "B") == rebuilt.read(CONTROLLER+57, "B") == (20,),
-                    "New feedback profile pending")
-            require(not step(), "Consume the pending profile without moving contacts")
-            require(original.read(CONTROLLER+57, "B") == rebuilt.read(CONTROLLER+57, "B") == (0,),
-                    "Feedback profile applied")
+            consume(20)
         require(original.read(DELAY, "B") == rebuilt.read(DELAY, "B") == (max(27-frame, 0),),
                 "Touch startup delay")
         pending = 28 <= frame <= 48
@@ -135,5 +145,32 @@ def compare_flashplay(original, rebuilt, pointers):
             require(data == rebuilt.tx_payload(0), "Complete report including unused contacts")
             check_contacts(data, frame, pressed)
 
+    # With both sticks centered, issue two direct updates. During the
+    # first, SPI wins immediately before the conditional block. During
+    # the second, the four instructions of that block run before SPI.
+    def direct_update(cpu, bank, motors, steps):
+        prepare_att(cpu, bank, b"\x52\x27\0\x11" + motors)
+
+        def advance():
+            cpu.radio_interrupt()
+            return cpu.next_frame()
+
+        return cpu.timed_transaction(sample, steps, advance)
+
+    previous = bytes(2)
+    updates = ((b"\x29\x8a", 15224, 0, bytes(2)), (b"\x19\x06", 15206, 4, b"\x19\x06"))
+    for bank, (motors, steps, delay, expected) in enumerate(updates):
+        check_feedback(sample, previous)
+        trace, reply, irq_delay = direct_update(original, bank, motors, steps)
+        require((trace, reply, irq_delay) == direct_update(rebuilt, bank, motors, steps),
+                "Direct command HCI, LEDs, SPI timing and reply")
+        require(all(kind == "led" for kind, _ in trace) and irq_delay == delay and
+                reply == packet(0x24, reply[4:31]) and reply[12:14] == expected,
+                "Main observed direct motor publication")
+        compare_state(*pair, pointers)
+        check_feedback(sample, motors)
+        consume(3)
+        previous = motors
+
     require(original.contents() == rebuilt.contents() == saved, "Flashplay changed cold NOR")
-    print("Cold Flashplay, 51 Main samples, two overlapping polls and 21 HID reports match")
+    print("Cold Flashplay, 51 Main samples, four overlapping polls and 21 HID reports match")

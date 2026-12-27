@@ -1,14 +1,15 @@
+#include "driver/buttons.h"
 #include "profile/axis.h"
 #include "profile/track.h"
 #include "reconstruction/ram.h"
 
 enum { CHORD_WINDOW = 3, KEEP_BUTTON = 0x80 };
 
-static inline void release_chord(Chord *chord, uint32_t held)
+static inline void release_chord(Chord *chord, unsigned held)
 {
     /* Do not generate a fresh press for the surviving key. */
     chord->active = 0;
-    controller.mapping.buttons |= held;
+    controller.mapping.buttons |= 1u << held;
 }
 
 static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
@@ -28,15 +29,22 @@ static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
     const volatile Controller *input = &controller;
     uint8_t first_hold = input->hold_ticks[first];
     uint8_t active = input->chords[index].active;
-    uint32_t first_mask = 1u << first, second_mask = 1u << second;
+    if (active) {
+        if (!first_hold) {
+            release_chord(chord, second);
+            return buttons;
+        }
+        if (!controller.hold_ticks[second]) {
+            release_chord(chord, first);
+            return buttons;
+        }
+    }
+
     /* Withhold both keys for the three-tick window unless one passes through. */
     if (!((first_key | second_key) & KEEP_BUTTON)) {
         if (active) {
-            if (!first_hold || !controller.hold_ticks[second]) {
-                release_chord(chord, first_hold ? first_mask : second_mask);
-                return buttons;
-            }
-            return buttons & ~(first_mask | second_mask);
+            buttons &= ~(1u << first);
+            return buttons & ~(1u << second);
         }
         if (first_hold && controller.hold_ticks[second]) {
             chord->active = 1;
@@ -44,18 +52,13 @@ static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
             first_hold = controller.hold_ticks[first];
         }
         if (first_hold <= CHORD_WINDOW)
-            buttons &= ~first_mask;
+            buttons &= ~(1u << first);
         if (controller.hold_ticks[second] <= CHORD_WINDOW)
-            buttons &= ~second_mask;
+            buttons &= ~(1u << second);
         return buttons;
     }
 
-    if (active) {
-        if (!first_hold || !controller.hold_ticks[second]) {
-            release_chord(chord, first_hold ? first_mask : second_mask);
-            return buttons;
-        }
-    } else {
+    if (!active) {
         if (!first_hold || !controller.hold_ticks[second])
             return buttons;
         chord->active = 1;
@@ -63,9 +66,9 @@ static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
     }
     if (chord->active == 1) {
         if (!(first_key & KEEP_BUTTON))
-            buttons &= ~first_mask;
+            buttons &= ~(1u << first);
         if (!(second_key & KEEP_BUTTON))
-            buttons &= ~second_mask;
+            buttons &= ~(1u << second);
     }
     return buttons;
 }
@@ -83,15 +86,15 @@ static inline void buttons_update(uint32_t buttons)
     for (unsigned i = 0; i < CHORD_SOURCES; i++)
         buttons = chord_buttons(buttons, i);
 
-    for (unsigned i = 0; i < BUTTON_SOURCES; i++) {
-        uint32_t bit = 1u << i;
+    for (uint8_t source = 0; source < BUTTON_SOURCES; source++) {
+        uint32_t bit = 1u << source;
         if (!(buttons & bit) || (state->buttons & bit))
             continue;
-        if (i == 13 && state->anchor.locked == 1)
+        if (source == RT && state->anchor.locked == 1)
             continue;
-        if (i == 6 || i == 14)
+        if (source == SELECT_BUTTON || source == LS)
             state->direct_ticks = 2;
-        mapping_press(i);
+        mapping_press(source);
     }
     state->buttons = buttons;
 }
@@ -100,10 +103,12 @@ static inline bool blocks_follow(unsigned axis)
 {
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         const MotionTrack *track = &controller.tracks[i];
-        if ((track->type == MAP_LEFT_AXIS + axis || track->type == MAP_AXIS_SWITCH) &&
+        uint8_t type = track->type;
+        if (((axis == STICK_LEFT && type == MAP_LEFT_AXIS) ||
+             (axis == STICK_RIGHT && type == MAP_RIGHT_AXIS) || type == MAP_AXIS_SWITCH) &&
             (track->duration & 2))
             return true;
-        if (!axis && track->type >= MAP_SEQUENCE && track->type <= MAP_SEQUENCE_HELD &&
+        if (axis == STICK_LEFT && type >= MAP_SEQUENCE && type <= MAP_SEQUENCE_HELD &&
             (track->step == STEP_LEFT_EXCLUSIVE || track->step == STEP_LEFT_REVERSE_EXCLUSIVE) &&
             track->active == 1)
             return true;

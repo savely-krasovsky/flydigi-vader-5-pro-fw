@@ -5,6 +5,12 @@
 
 enum { AXIS_SOURCE = 0xf0, MOTION_SOURCE = 0xf3, TRACK_SCALE = 32 };
 
+/* Analog contacts that a button can reuse without lifting the finger.
+ * Pass a sampled type or a field with no side effects. */
+#define TRACK_REPLACEABLE(kind)                                                                    \
+    ((kind) == MAP_EASE || (kind) == MAP_LEFT_AXIS || (kind) == MAP_RIGHT_AXIS ||                  \
+     (kind) == MAP_AXIS_SWITCH || (kind) == MAP_THRESHOLD || (kind) == MAP_LOCK_AXIS)
+
 static inline void track_advance(MotionTrack *track)
 {
     if (track->ticks < UINT8_MAX)

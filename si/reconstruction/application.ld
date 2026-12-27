@@ -129,7 +129,7 @@ SECTIONS
         */lighting/*.o(.text .text.*)
         */link/*.o(.text .text.*)
         *.lto.o(.text.indicator_refresh .text.user_task)
-        */profile/*.o(.text .text.*)
+        */profile/*.o(EXCLUDE_FILE (*/profile/mapping.o) .text .text.*)
         *.lto.o(.text.mapping_index .text.mapping_press .text.track_* .text.profile.step)
         */switch/*.o(.text .text.*)
         *.lto.o(.text.switch.reports .text.switch_end_write)
@@ -152,6 +152,7 @@ SECTIONS
            (board_services_start == flash_tail || board_services_end <= ADDR(.vm)),
            "Device and input code overlaps record access")
     .profiles vm_end : AT(ADDR(.profiles)) {
+        */profile/mapping.o(.text .text.*)
         *.lto.o(.text.switch_subcommand)
         */usb/*.o(.text .text.*)
         *.lto.o(.text.dongle_*)
