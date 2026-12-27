@@ -8,6 +8,8 @@ from timers import POOL
 
 RTC = 0x1E3E04
 PIN_TABLE = 0x72DC
+ACTIVE_WAKE = 0x6D90
+BOARD_PINS = 0x2928
 PROFILES = 0x1E15258
 IRQ = 10
 CHARGER_WAKE = CONTROLLER + 404
@@ -24,6 +26,18 @@ def bind_charger_wake(pair, *, swapped=False):
     for slot in (POOL, POOL + 32):
         pair.bind_pointer(slot + 8, 0x1E0C33E, "charger_sample_input")
         pair.bind_pointer(slot + 8, 0x1E0C52A, "charger_sample_full")
+
+
+def check_board_wake(cpu, alternate):
+    # Record 123 chooses the profile. Both tables point to the same
+    # fixed pin records for PA15 and USB D+, even after a soft shutdown.
+    profile = cpu.symbols.get("wake_profiles", PROFILES) + (0 if alternate else 48)
+    require(cpu.read(ACTIVE_WAKE, "I") == (profile,), "Active wake profile")
+    require(cpu.read(profile, "8I") == (0, BOARD_PINS, BOARD_PINS + 4, 0, 0, 0, 0, 0),
+            "Board wake routes")
+    pins = bytes((0, 0, 2, 15, 1, 1, 2, 61))
+    require(cpu.load(BOARD_PINS, 8) == cpu.load(PIN_TABLE + 4, 8) == pins, "PA15 and D+ channels")
+    require(cpu.p33.regs[0xC1] & 63 == 15 and cpu.p33.regs[0xC2] & 63 == 56, "P33 pin selectors")
 
 
 class Wakeup(Standby):

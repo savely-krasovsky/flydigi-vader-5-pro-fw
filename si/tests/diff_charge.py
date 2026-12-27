@@ -155,6 +155,9 @@ def compare_start(elf, app):
             expected = [hz // 1000000 * 1000 for hz in (rate, next_rate) for _ in range(10)]
             require(device.periods == expected, "Comparator sample clock")
             require(device.read(ONLINE, "BB") == (int(online), 1), "Detection threshold")
+            require(device.read(PIN_TABLE + 7 * 4, "4B") == (0, 0, 0, 63), "Charger input on AUX0")
+            require(device.p33.regs[0xC7] & 63 == 58 and not device.p33.regs[0x90] & 128,
+                    "Route and mask the charger wake channel")
             device.io.clear()
             device.p33.accesses.clear()
     return pair.results()
