@@ -34,7 +34,11 @@ typedef struct {
 
 _Static_assert(sizeof(SearchReply) == 27 && offsetof(SearchReply, pdu) == 9, "SDP search response");
 
-static void search_reply(unsigned service, unsigned request)
+typedef struct {
+    uint8_t handle, transaction[2];
+} SearchRequest;
+
+static void search_reply(SearchRequest origin, unsigned service, unsigned request)
 {
     SearchReply reply;
     unsigned size;
@@ -58,22 +62,30 @@ static void search_reply(unsigned service, unsigned request)
                                                       : hid_handle;
         memcpy((uint8_t *)&reply + offsetof(SearchReply, pdu), handles, length);
     }
-    reply.handle = controller.connection_handle;
-    reply.channel[0] = controller.channels.remote_sdp;
-    reply.channel[1] = controller.channels.remote_sdp >> 8;
-    memcpy(reply.transaction, controller.sdp.transaction, 2);
+    reply.handle = origin.handle;
+    const uint8_t *channel = (const uint8_t *)&controller.channels.remote_sdp;
+    reply.channel[0] = channel[0];
+    reply.channel[1] = channel[1];
+    reply.transaction[0] = origin.transaction[0];
+    reply.transaction[1] = origin.transaction[1];
     hci_send_acl((const uint8_t *)&reply + 1, size - 1);
     controller.acl_sent++;
 }
 
 static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request)
 {
-    controller.sdp.transaction[0] = request.identifier;
-    controller.sdp.transaction[1] = packet[10];
+    /* Short search replies keep the transaction from this packet.
+     * The paged attribute sender uses the shared transfer state. */
+    SearchRequest origin = {.handle = request.handle};
+    origin.transaction[0] = request.identifier;
+    controller.sdp.transaction[0] = origin.transaction[0];
+    origin.transaction[1] = packet[10];
+    controller.sdp.transaction[1] = origin.transaction[1];
     switch (packet[8]) {
         case SERVICE_SEARCH:
             packet[8] = 0;
-            search_reply(bt_load16(packet + (request.argument[0] == 10 ? 18 : 16)), SERVICE_SEARCH);
+            search_reply(origin, bt_load16(packet + (request.argument[0] == 10 ? 18 : 16)),
+                         SERVICE_SEARCH);
             break;
         case SERVICE_ATTRIBUTE: {
             unsigned handle = packet[16] | packet[14] << 8;
@@ -95,7 +107,7 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
             if (service == SDP_ALL || service == SDP_HID || service == SDP_PNP)
                 sdp_attributes(service, SDP_SEARCH_ATTRIBUTE_REPLY);
             else
-                search_reply(service, SEARCH_ATTRIBUTE);
+                search_reply(origin, service, SEARCH_ATTRIBUTE);
             break;
         }
     }
