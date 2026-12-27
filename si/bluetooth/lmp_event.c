@@ -96,20 +96,23 @@ static void open_connection(RadioLink *link, uint8_t role)
 
 static void voice_open(LmpConnection *connection)
 {
-    EscoConnection *esco = connection->esco;
+    EscoParameters *negotiated = &connection->esco->parameters;
     RadioLink *link = connection->link;
-    link->esco_address = esco->parameters.lt_address;
+    link->esco_address = negotiated->lt_address;
     if (link->esco)
         return;
+    /* The initial negotiation survives sniff exit. Re-read the ACL and
+     * voice owners after each callback for setup and completion. */
     sniff_exit(connection);
-    radio_voice_open(link, &esco->parameters, connection->esco->link_type);
-    if (esco->parameters.air_mode <= 1) {
+    radio_voice_open(connection->link, negotiated, connection->esco->link_type);
+    if (negotiated->air_mode <= 1) {
         cpu_assert_debug();
         for (;;) {
         }
     }
-    EscoParameters *parameters = &connection->esco->parameters;
-    if (connection->esco->link_type) {
+    EscoConnection *esco = connection->esco;
+    EscoParameters *parameters = &esco->parameters;
+    if (esco->link_type) {
         lmp_emit_event(SYNCHRONOUS_COMPLETE, synchronous_fields, 0, esco->handle,
                        connection->link->address, 2, parameters->interval, parameters->window,
                        parameters->tx_length, parameters->rx_length, parameters->air_mode);

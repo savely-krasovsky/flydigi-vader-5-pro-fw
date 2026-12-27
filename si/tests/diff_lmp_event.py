@@ -141,6 +141,42 @@ def compare_voice(elf, app):
         require(event(pair) is None, "Already active")
         pair.call("lmp_voice_stop", 0x1E1E0CC, FIRST, 0, budget=50000)
         require(pop(pair, link) == b"\x5a\5", "Restore slots")
+    # The BR/EDR event snapshots its negotiation parameters. Both callbacks
+    # can change the connection used for subsequent work.
+    replacement = open_link(pair, 1, 1)
+    previous, active, complete = [
+        pair.call("lmp_malloc", 0x1E1CD82, 28, result=True) for _ in range(3)]
+    for cpu in pair.both:
+        cpu.write(previous, "BBB", 0x21, 0, 0)
+        cpu.write(previous+6, "10BHH", 9, 2, 0, 2, 12, 4, 7, 12, 3, 0, 32, 60)
+        cpu.write(active, "BBB", 0x22, 0, 2)
+        cpu.write(complete, "BBB", 0x23, 0, 2)
+        cpu.write(complete+6, "10BHH", 9, 2, 0, 2, 18, 6, 7, 12, 2, 0, 40, 48)
+        cpu.write(FIRST+124, "I", previous)
+
+        def resume(connection, *_, machine=cpu):
+            machine.write(connection+116, "I", replacement)
+            machine.write(connection+124, "I", active)
+
+        def activate(owner, parameters, kind, *_, machine=cpu):
+            machine.events.append(("voice open", owner, parameters, kind))
+            machine.write(FIRST+124, "I", complete)
+
+        cpu.hook(cpu.symbols.get("sniff_exit", 0x1E26FE2), resume)
+        cpu.hook(cpu.symbols.get("radio_voice_open", 0x1E26904), activate)
+    notify(pair, link, 9)
+    for cpu in pair.both:
+        require(("voice open", replacement, previous+6, 2) in cpu.events,
+                "Voice setup keeps the original parameters and reloads the current bearer")
+    expected = bytes.fromhex("2c 11 00 2300")+PEER[::-1]+pack("<3BHHB", 2, 18, 6, 40, 48, 2)
+    require(event(pair) == expected, "Completion reflects the owner after voice activation")
+    for cpu in pair.both:
+        cpu.write(FIRST+116, "I", link)
+        cpu.write(FIRST+124, "I", previous)
+        cpu.write(complete, "BBB", 0x24, 0, 0)
+    notify(pair, link, 9)
+    expected = bytes.fromhex("03 0b 00 2400")+PEER[::-1]+b"\0\0"
+    require(event(pair) == expected, "SCO completion uses the current voice handle")
     return pair.results()
 
 
