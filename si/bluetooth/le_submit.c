@@ -6,11 +6,9 @@
 #include "system/interrupt.h"
 #include <string.h>
 
-enum { MIC_SIZE = 4 };
-
 LePacket *le_tx_alloc(unsigned size)
 {
-    LePacket *packet = le_dma_alloc(true, sizeof *packet + size + MIC_SIZE);
+    LePacket *packet = le_dma_alloc(true, sizeof *packet + size + LE_MIC_SIZE);
     if (packet)
         memset(packet, 0, sizeof *packet);
     return packet;

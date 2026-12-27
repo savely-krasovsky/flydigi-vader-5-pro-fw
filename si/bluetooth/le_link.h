@@ -65,29 +65,8 @@ typedef struct {
     uint8_t fragments;
 } LeTransfer;
 
-struct LeReceive {
-    ListHead entry;
-    /* The RX and TX descriptors store the address flags in opposite orders. */
-    union {
-        uint16_t header;
-        struct {
-            uint8_t type : 4, llid : 2, rx_random : 1, tx_random : 1;
-            uint8_t next_sequence : 1, sequence : 1, more_data : 1;
-        };
-    };
-    uint8_t length, channel;
-    uint16_t event_count;
-    uint8_t dma_header[7], acl_header[4], payload[];
-};
-
 _Static_assert(sizeof(LeLayer) == 44 && offsetof(LeLayer, links) == 36, "LE link registry");
 _Static_assert(sizeof(LeTransfer) == 12 && offsetof(LeTransfer, fragments) == 8, "ACL accounting");
-_Static_assert(sizeof(struct LeReceive) == 28 && offsetof(struct LeReceive, header) == 8 &&
-                   offsetof(struct LeReceive, length) == 10 &&
-                   offsetof(struct LeReceive, event_count) == 12 &&
-                   offsetof(struct LeReceive, acl_header) == 21 &&
-                   offsetof(struct LeReceive, payload) == 25,
-               "LE in-place ACL framing");
 _Static_assert(sizeof(LeParameters) == 26 && offsetof(LeParameters, interval) == 10 &&
                    offsetof(LeParameters, widening) == 22,
                "LE parameters");

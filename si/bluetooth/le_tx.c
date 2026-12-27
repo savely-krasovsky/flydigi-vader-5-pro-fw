@@ -5,7 +5,7 @@
 #include "system/interrupt.h"
 #include <string.h>
 
-enum { MIC_SIZE = 4, BUFFER_FREE = 1 };
+enum { BUFFER_FREE = 1 };
 
 void le_send_data(LeSlot *slot, uint8_t llid, const uint8_t *payload, int length)
 {
@@ -45,15 +45,15 @@ static void protect_packet(LeRadio *radio, LePacket *packet)
         nonce[4] |= 0x80;
     memcpy(nonce + 5, radio->iv, sizeof radio->iv);
     ccm_transfer(radio->session_key, nonce, &header, 1, packet->payload, packet->length, output,
-                 result, MIC_SIZE, CCM_TRANSMIT);
+                 result, LE_MIC_SIZE, CCM_TRANSMIT);
     if (++radio->tx_counter == UINT32_MAX) {
         cpu_assert_debug();
         for (;;) {
         }
     }
     memcpy(packet->payload, output, packet->length);
-    memcpy(packet->payload + packet->length, result, MIC_SIZE);
-    packet->length += MIC_SIZE;
+    memcpy(packet->payload + packet->length, result, LE_MIC_SIZE);
+    packet->length += LE_MIC_SIZE;
 }
 
 void le_tx_refresh(LeSlot *slot, uint8_t index, uint8_t available)
