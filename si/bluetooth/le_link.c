@@ -7,19 +7,6 @@ LeLayer le_layer;
 
 enum { HANDLE_BITS = 0xfff };
 
-LeLink *le_find(unsigned handle)
-{
-    if (le_layer.count) {
-        ListHead *head = &le_layer.links;
-        for (ListHead *entry = head->next; entry != head; entry = entry->next) {
-            LeLink *link = le_link_from_entry(entry);
-            if (link->handle == handle)
-                return link;
-        }
-    }
-    return NULL;
-}
-
 void le_push_acl(const uint8_t *packet)
 {
     unsigned handle = bt_read16(packet, 0) & HANDLE_BITS;
@@ -35,9 +22,10 @@ void le_deliver_acl(LeLink *link, struct LeReceive *packet)
         return;
     uint8_t *acl = packet->acl_header;
     acl[0] = link->handle;
-    unsigned llid = (packet->header >> LE_LLID_SHIFT) & 3;
-    if (llid == LE_ACL_FIRST || llid == LE_ACL_CONTINUATION)
-        acl[1] = (link->handle >> 8) | (llid << 4);
+    if (packet->llid == LE_ACL_CONTINUATION)
+        acl[1] = (link->handle >> 8) | (LE_ACL_CONTINUATION << 4);
+    else if (packet->llid == LE_ACL_FIRST)
+        acl[1] = (link->handle >> 8) | (LE_ACL_FIRST << 4);
     acl[2] = length;
     acl[3] = 0;
     hci_transport->write(HCI_ACL, acl, length + LE_ACL_HEADER);
@@ -45,9 +33,12 @@ void le_deliver_acl(LeLink *link, struct LeReceive *packet)
 
 void le_receive_data(LeLink *link, struct LeReceive *packet)
 {
-    unsigned llid = (packet->header >> LE_LLID_SHIFT) & 3;
-    if (llid == LE_ACL_FIRST || llid == LE_ACL_CONTINUATION)
-        le_deliver_acl(link, packet);
+    switch (packet->llid) {
+        case LE_ACL_CONTINUATION:
+        case LE_ACL_FIRST:
+            le_deliver_acl(link, packet);
+            break;
+    }
 }
 
 void le_release_acl(uint8_t *acl)

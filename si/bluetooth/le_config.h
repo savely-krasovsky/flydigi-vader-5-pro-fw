@@ -6,8 +6,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* HCI command fields stay in wire order until the link procedure runs.
- * Several of the 16-bit fields start on odd addresses. */
+/* Incoming HCI handles and the pending version and disconnect handles
+ * may start at an odd address. The controller is little-endian. */
+#define LE_COMMAND_HANDLE(bytes) ((bytes)[0] | (bytes)[1] << 8)
+
 typedef struct {
     uint8_t handle[2], interval_min[2], interval_max[2], latency[2], timeout[2];
     uint8_t event_min[2], event_max[2];
@@ -18,12 +20,19 @@ typedef struct {
 } LeStartEncryption;
 
 typedef struct {
-    uint8_t handle[2], key[16];
+    uint16_t handle;
+    uint8_t key[16];
 } LeKeyReply;
 
+/* The saved length request starts at byte 141 of the controller state. */
 typedef struct {
-    uint8_t handle[2], octets[2], time[2];
-} LeLengthRequest;
+    uint16_t handle, octets, time;
+} __attribute__((packed)) LeLengthRequest;
+
+_Static_assert(sizeof(LeKeyReply) == 18 && offsetof(LeKeyReply, key) == 2, "LE key reply");
+_Static_assert(sizeof(LeLengthRequest) == 6 && offsetof(LeLengthRequest, octets) == 2 &&
+                   offsetof(LeLengthRequest, time) == 4,
+               "LE data length command");
 
 typedef struct {
     uint8_t event_mask[8], public_address[6], random_address[6], advertising;
@@ -35,7 +44,8 @@ typedef struct {
     uint16_t acl_size;
     int8_t tx_power;
     LeConnectionUpdate update;
-    uint8_t channels[5], feature_handle[2];
+    uint8_t channels[5];
+    uint16_t feature_handle;
     LeStartEncryption encryption;
     LeKeyReply key_reply;
     uint8_t key_reject_handle[2], parameter_reject_handle[2], parameter_reject_reason;

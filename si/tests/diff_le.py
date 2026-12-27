@@ -480,12 +480,21 @@ def compare_receive(elf, app):
                 cpu.write(packet+8, "HB", llid << 4 | 0x30F, length)
                 cpu.store(packet+21, b"abcd"+bytes(range(length)))
             pair.call("le_receive_data", 0x1E1C50A, LINK, packet)
-            if length and llid in (1, 2):
+            handle = 0x345 | llid << 12
+            if llid not in (1, 2):
+                # The dispatcher skips these packets. The lower-level
+                # delivery function keeps the second header byte intact.
+                require(pair.factory.load(packet+21, 4) == b"abcd", "Invalid ACL type forwarded")
+                pair.call("le_deliver_acl", 0x1E1B43A, LINK, packet)
+                handle = ord("b") << 8 | 0x45
+            if length:
                 pair.call("task_wait", 0x2646, PAYLOAD, result=True)
                 require(pair.factory.read(PAYLOAD, "III") ==
                         (0x400002, packet+21, length+4), "Received ACL message")
                 require(pair.factory.read(packet+21, "HH") ==
-                        (0x345 | llid << 12, length), "Received ACL header")
+                        (handle, length), "Received ACL header")
+            else:
+                require(pair.factory.load(packet+21, 4) == b"abcd", "Empty ACL header written")
             pair.call("le_release_acl", 0x1E1A880, packet+21)
     return pair.results()
 

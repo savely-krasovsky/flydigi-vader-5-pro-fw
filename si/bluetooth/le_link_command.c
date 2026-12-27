@@ -56,9 +56,6 @@ void le_start_response_timer(LeLink *link)
     le_timer_bind(link->response_timer, link);
 }
 
-/* The handle starts at byte zero of a packed HCI command. */
-#define COMMAND_HANDLE(bytes) ((bytes)[0] | (bytes)[1] << 8)
-
 int le_link_control(uint16_t opcode, uint8_t *parameters)
 {
     enum {
@@ -85,15 +82,15 @@ int le_link_control(uint16_t opcode, uint8_t *parameters)
     LeLink *link;
     switch (opcode) {
         case READ_FEATURES:
-            link = le_find(COMMAND_HANDLE(parameters));
+            link = le_find(LE_COMMAND_HANDLE(parameters));
             if (!link)
                 return NO_CONNECTION;
-            memcpy(le_info.feature_handle, parameters, sizeof le_info.feature_handle);
+            memcpy(&le_info.feature_handle, parameters, sizeof le_info.feature_handle);
             BR23_ASSERT(link->role != 1);
             le_queue_procedure(link, feature_exchange);
             break;
         case START_ENCRYPTION:
-            link = le_find(COMMAND_HANDLE(parameters));
+            link = le_find(LE_COMMAND_HANDLE(parameters));
             if (!link)
                 return NO_CONNECTION;
             BR23_ASSERT(link->role != 1);
@@ -102,7 +99,7 @@ int le_link_control(uint16_t opcode, uint8_t *parameters)
             le_queue_procedure(link, link->encrypted ? refresh_encryption : start_encryption);
             break;
         case KEY_REPLY:
-            link = le_find(COMMAND_HANDLE(parameters));
+            link = le_find(LE_COMMAND_HANDLE(parameters));
             if (!link)
                 return NO_CONNECTION;
             BR23_ASSERT(link->role == 1);
@@ -110,14 +107,14 @@ int le_link_control(uint16_t opcode, uint8_t *parameters)
             le_queue_procedure(link, link->encrypted ? refresh_reply : start_reply);
             break;
         case KEY_REJECT:
-            link = le_find(COMMAND_HANDLE(parameters));
+            link = le_find(LE_COMMAND_HANDLE(parameters));
             if (!link)
                 return NO_CONNECTION;
             BR23_ASSERT(link->role == 1);
             le_control_pdu(link, LL_REJECT_IND, opcode_only, KEY_MISSING);
             break;
         case SET_LENGTH:
-            link = le_find(COMMAND_HANDLE(parameters));
+            link = le_find(LE_COMMAND_HANDLE(parameters));
             if (!link)
                 return NO_CONNECTION;
             BR23_ASSERT(link->state == LE_ESTABLISHING || link->state == LE_ESTABLISHED);
@@ -125,7 +122,7 @@ int le_link_control(uint16_t opcode, uint8_t *parameters)
             le_queue_procedure(link, length_exchange);
             break;
         case READ_VERSION:
-            link = le_find(COMMAND_HANDLE(parameters));
+            link = le_find(LE_COMMAND_HANDLE(parameters));
             if (!link)
                 return NO_CONNECTION;
             le_start_response_timer(link);
@@ -134,7 +131,7 @@ int le_link_control(uint16_t opcode, uint8_t *parameters)
             break;
         case VENDOR_CONTROL:
             BR23_ASSERT(parameters);
-            link = le_find(COMMAND_HANDLE(parameters));
+            link = le_find(LE_COMMAND_HANDLE(parameters));
             if (!link)
                 return NO_CONNECTION;
             le_control_pdu(link, LL_VENDOR_CONTROL, opcode_only, parameters[2]);
@@ -150,7 +147,7 @@ int le_link_control(uint16_t opcode, uint8_t *parameters)
             break;
         }
         case DISCONNECT:
-            link = le_find(COMMAND_HANDLE(parameters));
+            link = le_find(LE_COMMAND_HANDLE(parameters));
             if (!link)
                 return NO_CONNECTION;
             BR23_ASSERT(link->state == LE_ESTABLISHING || link->state == LE_ESTABLISHED);

@@ -171,6 +171,47 @@ def compare_commands(elf, app):
             raise AssertionError(f"Missing link command assertion for {opcode:#x}")
         pair.check("LE link command assertion")
     require(pair.factory.read(link+105, "B") == (0,), "Rejected procedure was queued")
+
+    # Capture the payload before the radio takes ownership. The fifth
+    # argument to the submitter is the total length including the opcode.
+    slot, = pair.factory.read(link, "I")
+    features = bytes(range(8))
+    for cpu in pair.both:
+        def submit(owner, sent, llid, data, machine=cpu):
+            length, = machine.read(machine.cpu.get_reg("sp"), "I")
+            machine.events.append((owner, sent, llid, data, machine.load(data, length)))
+
+        cpu.hook(cpu.symbols.get("le_send_control", 0x1E19F5C), submit)
+        cpu.write(link+112, "H", 0xA50)
+        cpu.store(0x4E04+34, features)
+    for role, target, opcode in ((0, 0xA50, 8), (1, 0xA50, 14), (1, HANDLE, None)):
+        index = install(pair, link, (8, 0x4009, 0x06FF))
+        for cpu in pair.both:
+            cpu.write(link+53, "B", role)
+            cpu.write(0x4E04+88, "H", target)
+        pair.call("le_run_procedure", 0x1E1B002, link, PACKET)
+        expected = [] if opcode is None else [(slot, 0, 3, link+172, bytes([opcode])+features)]
+        require(pair.factory.events == pair.rebuilt.events == expected, "Feature request target")
+        require(pair.factory.read(link+68+8*index, "B") == (1,), "Outgoing step not consumed")
+
+    data = bytes(range(48))
+    for cpu in pair.both:
+        cpu.store(PACKET, data)
+        cpu.store(ACTIONS, b"c47\0")
+    for opcode, fields, expected in ((5, 0, b"\x05"), (0x48, ACTIONS, b"\x48"+data[:47])):
+        pair.call("le_control_pdu", 0x1E1AFB0, link, opcode, fields, PACKET)
+        require(pair.factory.events == pair.rebuilt.events == [(slot, 0, 3, link+172, expected)],
+                "Control payload length")
+    for cpu in pair.both:
+        cpu.store(ACTIONS, b"c48\0")
+        try:
+            cpu.call(cpu.symbols.get("le_control_pdu", 0x1E1AFB0), link, 8, ACTIONS, PACKET)
+        except CommandAssertion:
+            require(not cpu.events and cpu.load(link+172, 48) == b"\x48"+data[:47],
+                    "Oversize control packet changed the pending payload")
+            continue
+        raise AssertionError("Missing control packet size assertion")
+    pair.check("LE control payload bound")
     counts += pair.counts
     coverage.update(pair.factory.coverage())
     return counts, coverage

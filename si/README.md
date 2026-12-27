@@ -1681,6 +1681,25 @@ active links before removing the worker and restarting the link layer.
 The short branch from reset back to startup spans the link commands,
 advertising configuration and ACL transmit path.
 
+The [procedure dispatcher](bluetooth/le_pdu.c) uses two short calls
+to look up the pending handle. Feature requests and key replies use
+halfword loads from offsets 88 and 118 in the controller state.
+The saved length request starts at byte 141 and its three words are
+packed. The dispatcher advances the original link's queued step even
+when the saved handle no longer names a link. Tests check both roles
+and a stale handle with the same low byte as the live one.
+
+The two control PDU entry points have different fixed argument counts.
+Both size the fields first and restart the argument list only when
+encoding a payload. The 48-byte buffer includes the opcode. The tests
+capture all five radio submit arguments and verify that a 48-byte
+payload reaches the assertion before overwriting the previous packet.
+[ACL reception](bluetooth/le_link.c) writes a four-byte host header
+into the receive descriptor. Only the continuation and first fragment
+identifiers set the high byte of the handle. The dispatcher skips the
+other two values, and the tests exercise the delivery function directly
+to check that it preserves that byte.
+
 The [peripheral packet handler](bluetooth/le_receive.c) schedules changes to
 the connection parameters and channel map for the event preceding the instant.
 An instant of zero must therefore match event 65535. The [packet tests](tests/diff_le_packet.py)
