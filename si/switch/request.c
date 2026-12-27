@@ -2,7 +2,6 @@
 #include "reconstruction/ram.h"
 #include "switch/subcommand.h"
 #include "system/heap.h"
-#include <string.h>
 
 /* The wireless output report follows the nine-byte ACL and HID prefix. */
 typedef struct {
@@ -17,7 +16,11 @@ _Static_assert(sizeof(McuRequest) == 100 && offsetof(McuRequest, payload) == 25,
 static void empty_response(void)
 {
     controller.mcu.type = 0xff;
-    memset((uint8_t *)&controller.mcu + 1, 0, 7);
+    /* An empty response clears the rest of the eight-byte prefix,
+     * including the first payload byte. The remaining data survives. */
+    uint8_t *bytes = (uint8_t *)&controller.mcu;
+    for (unsigned i = 1; i < 8; i++)
+        bytes[i] = 0;
 }
 
 static void status_request(void)
@@ -55,7 +58,8 @@ static void start_write(const McuRequest *request)
     transfer->write_size = payload[23];
     transfer->write_section = 1;
     transfer->write_offset = 0;
-    memcpy(controller.tag + 4 * NFC_PAGE_SIZE, payload + 17, NFC_PAGE_SIZE);
+    for (unsigned i = 0; i < NFC_PAGE_SIZE; i++)
+        controller.tag[4 * NFC_PAGE_SIZE + i] = payload[17 + i];
     unsigned length = (uint8_t)(request->length - 24);
     for (unsigned i = 0; i < length; i++) {
         controller.tag[NFC_PAGE_SIZE * transfer->write_page + i] = payload[24 + i];
@@ -137,8 +141,18 @@ static void nfc_request(const McuRequest *request)
 static void handle_request(McuRequest *request)
 {
     controller.report_flags &= ~MCU_PENDING;
-    memcpy(request, controller.mcu_mailbox, controller.mcu_length);
-    controller.switch_rumble = request->vibration;
+    /* The HID callback can refill the mailbox as soon as MCU_PENDING
+     * is cleared. Latch the length once and read the bytes in order. */
+    const volatile uint8_t *mailbox = controller.mcu_mailbox;
+    uint8_t *bytes = (uint8_t *)request;
+    unsigned length = controller.mcu_length;
+    while (length--)
+        *bytes++ = *mailbox++;
+
+    const uint8_t *vibration = (const uint8_t *)&request->vibration;
+    uint8_t *motor = (uint8_t *)&controller.switch_rumble;
+    for (unsigned i = 0; i < sizeof controller.switch_rumble; i++)
+        motor[i] = vibration[i];
     switch_rumble_apply();
     switch (request->operation) {
         case 1:
@@ -166,7 +180,9 @@ void switch_requests(void)
         switch_end_write();
         controller.nfc.command = NFC_INITIALIZE;
         controller.nfc.poll_count = 0;
-        memset(&controller.mcu, 0, sizeof controller.mcu);
+        uint8_t *bytes = (uint8_t *)&controller.mcu;
+        for (unsigned i = 0; i < sizeof controller.mcu; ++i)
+            bytes[i] = 0;
         controller.report_mode = 0;
         empty_response();
         controller.report_flags &= ~MCU_READY;
