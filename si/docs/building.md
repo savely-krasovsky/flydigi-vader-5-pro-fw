@@ -114,26 +114,51 @@ ends at 0x39000. Space before VM at 0x7c000 is not assumed to be available.
 Use `make -C si IMAGE=development image check-image` to build and exercise
 `out/sdk/development.elf` and `out/sdk/development.bin`. This offline model
 allows the linker to reserve `cfg_tool.bin` after the new program, keeping
-both below 0x39000. This leaves 2164 bytes of possible program growth. The
-linker can move board services after the last flash tables and place
-read-only constants in unused space in the initialized RAM prefix. Each
-group moves as a whole, so the available space depends on which module
-grows, data size and alignment.
-Code never executes from the private data region. Use `check-image` for
-an expanded image. The stock comparison expects the original length.
+both below 0x39000. The program can grow by at most 2164 bytes. Use
+`check-image` for an expanded image. The stock comparison expects the
+original length.
+
+The linker can move either the board services or the micro-ecc library
+to the end of the code area. If both need space, the library goes last,
+the board services replace the constant tables in flash and the tables
+share the RAM copy with private C state. Code stays in executable regions.
+
+The following limits in bytes were measured with extra C objects and the
+20260730.1 compiler. Each single change started from the same application.
+The combined column gives one tested combination, with all groups expanded
+at once. Actual room depends on section alignment and compiler output.
+
+| Output group | Single change | Combined |
+| --- | ---: | ---: |
+| `.board` | 2018 | 2018 |
+| `.radio` | 2136 | 2136 |
+| `.profiles` | 2040 | 56 |
+| `.system` | 2348 | 232 |
+| `.application` | 26 | 26 |
+| `.tasks` | 88 | 88 |
+| `.usb_storage` | 84 | 84 |
+| `.constants` | 2477 | 2048 |
+| Private writable state | 4480 | 428 |
+
+The combined build reused existing gaps for part of the 4640 extra code
+bytes, 2048 table bytes and 428 bytes of zero-initialized state. Its flat
+image reached 220112 bytes, exactly the limit with the defaults included
+in the protected area.
 
 The separate development ELF and flat binary model only the program.
 The build does not move the real file, update the directory or produce a
 flashable package. A successful check proves neither physical boot support
 nor the availability of flash beyond that range.
 
-`make -C si check-development` links a separate test program with an
-[extra C module](../tests/link/development.c). It executes a cold start and
+`make -C si check-development` links a separate test program with a
+[sample history](../tests/link/development.c) and a
+[Bluetooth notification encoder](../tests/bluetooth/notification.c).
+It executes a cold start and
 a restart from the same [simulated NOR](storage.md#spi0-and-instruction-fetch)
 with the defaults following the linked program. Calls after startup exercise
-a 2 KiB lookup table, initialized state and a zero-initialized history.
-The test checks each size limit and one word beyond it. The module is
-absent from both regular images.
+a 2 KiB lookup table, initialized state, a zero-initialized history and
+the resulting ATT packets. The test checks both file size limits and one
+word beyond each. Neither test module enters the regular images.
 
 ## Build and test the recovered code
 

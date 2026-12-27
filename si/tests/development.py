@@ -2,6 +2,7 @@
 
 import sys
 from pathlib import Path
+from struct import pack
 
 from boot_contract import check_geometry
 from image_boot import load_flat
@@ -44,8 +45,12 @@ def check(elf, binary):
     for serial, index in enumerate(inputs, 1):
         history.append({0: 7, 511: 91, 1023: 4095}.get(index, 0))
         expected = serial << 16 | sum(history[-16:])
-        require(cpu.call("sample_report", index) == expected, "Sequence and running sum")
-        require(cpu.call("sample_mean", 3) == sum(history[-3:]) // 3, "History after report")
+        report = cpu.call("sample_report", index)
+        mean = cpu.call("sample_mean", 3)
+        require(report == expected, "Sequence and running sum")
+        require(mean == sum(history[-3:]) // 3, "History after report")
+        packet = cpu.call("sample_notification", 0x1234, report, mean)
+        require(cpu.load(packet, 9) == pack("<BHIH", 0x1B, 0x1234, report, mean), "ATT report")
     print(f"Development: NOR boot and restart, {len(history)} reports, {symbols['__ram_load'] - DATA} extra bytes")
 
 
