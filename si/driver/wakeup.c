@@ -123,27 +123,35 @@ static Gpio *wake_port(unsigned group, unsigned bit)
 
 void wake_pin_configure(uint8_t index, const WakePin *pin)
 {
-    wake_pins[index] = *pin;
-    unsigned number = pin->pin;
+    /* USB and auxiliary edges follow the saved description. GPIO
+     * samples the caller's pull and edge again after enabling input. */
+    WakePin *saved = &wake_pins[index];
+    saved->pull = pin->pull;
+    uint8_t falling = pin->falling;
+    saved->falling = falling;
+    saved->attributes = pin->attributes;
+    uint8_t number = pin->pin;
+    saved->pin = number;
     if (number < FIRST_RTC_PIN) {
         unsigned bit = number & 15;
         Gpio *port = wake_port(number >> 4, bit);
         uint32_t mask = 1u << bit;
         port->direction |= mask;
         port->digital_high |= mask;
-        if (pin->pull) {
-            if (pin->falling) {
+        uint8_t pull = pin->pull;
+        if (pin->falling) {
+            if (pull) {
                 port->pullup |= mask;
                 port->pulldown &= ~mask;
-            } else {
+            }
+            falling_edge(index);
+        } else {
+            if (pull) {
                 port->pullup &= ~mask;
                 port->pulldown |= mask;
             }
-        }
-        if (pin->falling)
-            falling_edge(index);
-        else
             rising_edge(index);
+        }
         wake_clear(index);
         wake_enable_pin(index);
         p33_or(P3_WKUP_FLEN, 1u << index);
@@ -156,7 +164,7 @@ void wake_pin_configure(uint8_t index, const WakePin *pin)
         unsigned line = number - USB_DP;
         USB_IO |= 1u << (13 + line);
         USB_IO |= 1u << (2 + line);
-        if (pin->falling) {
+        if (falling) {
             USB_IO |= 1u << (6 + line);
             USB_IO &= ~(1u << (4 + line));
         } else {
@@ -167,7 +175,7 @@ void wake_pin_configure(uint8_t index, const WakePin *pin)
         wake_pin_fault();
         return;
     }
-    if (pin->falling)
+    if (falling)
         falling_edge(index);
     else
         rising_edge(index);
