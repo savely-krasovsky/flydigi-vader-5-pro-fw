@@ -705,6 +705,25 @@ def compare_config(elf, app):
     pair.call("le_accept_init", 0x1E1BEFC)
     remove(1, 1, 0x12)
 
+    # Keep the released bytes intact to reach the successful second
+    # comparison. The first matching address has the other address type.
+    add(1, 42)
+    add(0, 42)
+    head = config+148
+    first, last = pair.factory.read(head, "II")
+    require(first != last and head not in (first, last), "Two accept-list records")
+    for cpu in pair.both:
+        def hold_record(record, *_, machine=cpu):
+            link = record+8
+            require(machine.read(link, "II") == (link, link), "Released record still linked")
+            machine.events.append((link, *machine.read(head, "II")))
+
+        cpu.hook(cpu.symbols.get("le_release", 0x1E0E8BE), hold_record)
+    remove(1, 42, 0)
+    require(pair.factory.events == pair.rebuilt.events == [(first, last, last), (last, head, head)],
+            "Accept-list successor and unlink order")
+    require(pair.factory.read(count, "B") == (0,), "Accept-list count after both removals")
+
     # The normal allocator halts on failure. Force a NULL return here to
     # check the accept list's own guard before it copies the command.
     class AllocationFailed(Exception):
