@@ -5,6 +5,8 @@ import random
 from board import CONTROLLER
 from diff_memory import MemoryPair
 from machine import require
+from memory import BASE
+from ram_order import RAM_SIZE
 from usb import CONTROL, DEVICE, IO, WORK, Usb
 
 
@@ -40,10 +42,15 @@ class UsbCallbacks(UsbPair):
         workspace, = self.factory.read(CONTROLLER+412, "I")
         for address in (workspace+524, workspace+528, CONTROLLER+932, CONTROLLER+936,
                         *range(workspace+544, workspace+584, 4), *range(CONTROLLER+840, CONTROLLER+900, 4)):
-            if any(start <= address <= start + size - 4 for start, size in self.windows):
+            # The live workspace can be a virtual heap allocation. Check
+            # callbacks in its virtual snapshot and its physical pages.
+            mapped = BASE <= address < BASE + RAM_SIZE
+            if mapped or any(start <= address <= start + size - 4 for start, size in self.windows):
                 pc, = self.factory.read(address, "I")
                 if pc in self.callbacks:
                     self.bind_pointer(address, pc, self.callbacks[pc])
+                    if mapped:
+                        self.bind_pointer(self.factory.physical(address), pc, self.callbacks[pc])
         super().check(name)
 
 
