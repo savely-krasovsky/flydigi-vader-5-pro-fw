@@ -15,6 +15,18 @@ def compare(elf, app):
     pair.call("clock_select_profile", 0x1E2ED4C, 48000000)
     require(pair.factory.read(PROFILE, "B") == (3,), "Fixed voltage")
     pair.call("clock_enable_scaling", 0x1E2F0BA)
+    # The system limit selects the first eligible row, independently of
+    # the source limit. If none qualify, the last row is used.
+    saved_limits = pair.factory.load(LIMITS, 80)
+    for cpu in pair.both:
+        for index, limit in enumerate((24, 96, 48, 72)):
+            cpu.write(LIMITS + 20*index + 4, "I", limit*MHZ)
+    for hz, profile in ((24*MHZ, 0), (24*MHZ + 1, 1), (48*MHZ, 1),
+                        (96*MHZ, 1), (96*MHZ + 1, 3), (0xFFFFFFFF, 3)):
+        pair.call("clock_select_profile", 0x1E2ED4C, hz)
+        require(pair.factory.read(PROFILE, "B") == (profile,), "PLL voltage profile")
+    for cpu in pair.both:
+        cpu.store(LIMITS, saved_limits)
     for flash in (100, 50):
         for cpu in pair.both:
             for index in range(4):

@@ -14,6 +14,20 @@ enum {
     PLL_OUTPUT_480 = 1u << 24
 };
 
+void clock_select_profile(unsigned hz)
+{
+    if (!scale_voltage) {
+        clock_profile = CLOCK_PROFILES - 1;
+        return;
+    }
+    int profile;
+    for (profile = 0; profile < CLOCK_PROFILES; ++profile) {
+        if (clock_limits[profile].system >= hz)
+            break;
+    }
+    clock_profile = profile == CLOCK_PROFILES ? CLOCK_PROFILES - 1 : profile;
+}
+
 void pll_voltage(void)
 {
     if (scale_voltage)
