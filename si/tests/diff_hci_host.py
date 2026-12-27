@@ -10,27 +10,23 @@ from pathlib import Path
 from struct import pack
 
 from board import CONTROLLER, packet as board_packet
-from diff_dongle import boot_model, boot_pointers, check_hci, compare_state
+from diff_dongle import boot_pointers, compare_state
 from diff_le import LAYER, RADIOS, SLOTS, list_entries
 from diff_le_adv import PEER
-from diff_le_link import connect_payload
-from diff_le_rx import RX_IRQ, descriptor, receive_buffer
 from diff_reset import load_image
+from host_radio import ATT, TX, Peripheral, direct_report, input_notification, main_sample
 from kernel import RUNNING
 from le_callbacks import CALLBACKS, check_tables
-from machine import DATA, FLASH, require
-
-TX = RADIOS+384
-ATT = 4
+from machine import require
 
 
-def observe_host(cpu):
+def observe_host(cpu, reports):
     """Observe the original calls, including who owns the received DMA buffer."""
     events = []
 
     def owner():
         task, = cpu.read(RUNNING, "I")
-        return cpu.load(task+8, 8)
+        return cpu.load(task+8, 12).split(b"\0", 1)[0]
 
     def write(kind, packet, size, _):
         require(owner() == b"btctrler", "H4 producer")
@@ -41,16 +37,20 @@ def observe_host(cpu):
             events.append(("post", kind, cpu.read(data, f"{count}I") if count else ()))
 
     def receive(packet, size, *_):
-        require(owner() == b"btstack\0", "Host ACL consumer")
+        require(owner() == b"btstack", "Host ACL consumer")
         events.append(("receive", packet, cpu.load(packet, size)))
 
     def route(packet, size, *_):
-        require(owner() == b"btstack\0", "Direct ACL producer")
         length, = cpu.read(packet+2, "H")
-        events.append(("route", packet, size, cpu.load(packet, length+4)))
+        data = cpu.load(packet, length+4)
+        if owner() == b"user_main":
+            reports.append((packet, size, data))
+        else:
+            require(owner() == b"btstack", "Direct ACL producer")
+            events.append(("route", packet, size, data))
 
     def release(packet, *_):
-        require(owner() == b"btstack\0", "Host DMA release")
+        require(owner() == b"btstack", "Host DMA release")
         events.append(("release", packet))
 
     for symbol, address, callback in (("h4_write", 0x1E18172, write),
@@ -83,8 +83,7 @@ def compare_mailboxes(a, b):
 
 
 def compare(elf, app):
-    Boot = boot_model()
-    a, b = Boot(app=app), Boot(elf=elf)
+    a, b = Peripheral(app=app), Peripheral(elf=elf)
     load_image(b, elf)
     relocated = Path(elf).name == "application.elf"
     pointers = boot_pointers(b.symbols, relocated=relocated)
@@ -93,16 +92,12 @@ def compare(elf, app):
     callbacks = b.symbols["le_link_callbacks"]
     require(relocated or callbacks == CALLBACKS, "LE callbacks moved in the layout link")
     pointers.bind(RADIOS+476, CALLBACKS, callbacks)
-    for cpu in (a, b):
-        require(not any(FLASH <= pc < DATA for pc in cpu.hooks), "Application hook")
-        cpu.launch(20, 1)
-    trace = a.start_host(20, 1)
-    require(trace == b.start_host(20, 1), "LE host setup")
-    check_hci(trace, 20, 1)
-    require(a.read(SLOTS, "I") == (RADIOS,), "Active advertiser")
+    trace = a.advertise()
+    require(trace == b.advertise(), "LE host setup")
     host, = a.read(CONTROLLER+508, "I")
     arena, = a.read(host, "I")
-    original, linked = observe_host(a), observe_host(b)
+    reports = ([], [])
+    original, linked = observe_host(a, reports[0]), observe_host(b, reports[1])
     released = ([], [])
     for cpu, log in zip((a, b), released, strict=True):
         cpu.observe_call(cpu.symbols.get("le_dma_release", 0x1E0E596),
@@ -119,7 +114,7 @@ def compare(elf, app):
             require(a.load(link, 304) == b.load(link, 304), "LE link state")
             for transfer in list_entries(a, link+124):
                 require(a.load(transfer, 12) == b.load(transfer, 12), "ACL transfer")
-        require(original == linked and released[0] == released[1],
+        require(original == linked and released[0] == released[1] and reports[0] == reports[1],
                 "H4, mailbox and DMA ownership trace")
 
     def check_events(*events):
@@ -135,11 +130,7 @@ def compare(elf, app):
         for log in released:
             log.clear()
         for cpu in (a, b):
-            cpu.tracking = True
-            cpu.regs[20] = 1 << 8
-            boundary = cpu.cpu.pc
-            cpu.pulse(RX_IRQ)
-            require(cpu.resume(cpu.cpu.pc, 50000, (boundary,)) == boundary, "LE ISR return")
+            cpu.radio_interrupt()
         check()
         return advance()
 
@@ -151,11 +142,7 @@ def compare(elf, app):
 
     def connect(peer, kind):
         for cpu in (a, b):
-            advertiser, = cpu.read(RADIOS+472, "I")
-            address = cpu.load(advertiser+5, 6)
-            packet = receive_buffer(cpu, 1)
-            descriptor(cpu, 1, 1, 5 | kind << 6, 34 << 8)
-            cpu.store(packet+25, connect_payload(peer, address, 5))
+            cpu.prepare_connect(peer, kind)
         require(not interrupt(), "Unexpected host response to connection")
         link, = a.read(RADIOS+472, "I")
         require(a.read(link+112, "H") == (0x50,), "Connected LE handle")
@@ -165,14 +152,9 @@ def compare(elf, app):
         return link
 
     def deliver(bank, llid, payload):
-        packet = receive_buffer(a, bank)
-        for cpu in (a, b):
-            cpu.write(RADIOS+16, "H", bank)
-            cpu.write(RADIOS+102+bank, "B", 1)
-            require(receive_buffer(cpu, bank) == packet, "RX bank address")
-            descriptor(cpu, bank, 0x101, 0, len(payload) << 8 | llid)
-            cpu.store(packet+25, payload)
-        return packet+21, interrupt()
+        pointer = a.prepare_rx(bank, llid, payload)
+        require(pointer == b.prepare_rx(bank, llid, payload), "RX bank address")
+        return pointer, interrupt()
 
     def receive(bank, att):
         payload = pack("<HH", len(att), ATT)+att
@@ -192,8 +174,7 @@ def compare(elf, app):
 
     def acknowledge(*banks, completed=1):
         for cpu in (a, b):
-            for index in banks:
-                cpu.write(RADIOS+100+index, "B", 1)
+            cpu.complete_tx(banks)
         packets = interrupt()
         for index in banks:
             require(a.read(TX+4*index, "I") == (0,), "TX bank still in use")
@@ -300,11 +281,61 @@ def compare(elf, app):
     pointer, packets = receive(1, b"\x52\x27\0"+version)
     identity = version+bytes(4)+b"\x36\x05"+bytes(11)
     value = identity+bytes([sum(identity) & 255])
-    notification = pack("<HHBH", 23, ATT, 0x1B, 39)+value
+    notification = input_notification(value)
     # The router sees a separate count one byte shorter than the ACL.
     direct(pointer, packets, pack("<HH", 0x2050, len(notification))+notification, 30)
     bank_content(0, notification)
     acknowledge(0)
+
+    def send_mode(bank, mode, battery):
+        pointer, packets = receive(bank, bytes((0x52, 39, 0, 0xAC, mode)))
+        value = (bytes.fromhex("acc011223344ffff")+bytes((battery & 15, 0, mode)) +
+                 bytes.fromhex("01008269003605fd10"))
+        reply = input_notification(value)
+        direct(pointer, packets, pack("<HH", 0x2050, len(reply))+reply, 30)
+        return reply
+
+    def pending(expected):
+        require(a.read(CONTROLLER+5, "B") == (len(expected),), "LE notification credit")
+        require(a.notifications() == expected, "Flashplay report queue order")
+        require(len(list(list_entries(a, link+124))) == len(expected), "Outstanding reports")
+
+    def retire(number, remaining):
+        for cpu in (a, b):
+            cpu.complete_tx(range(number))
+        packets = interrupt()
+        event = pack("<BBBHH", 0x13, 5, 1, 0x50, number)
+        require(packets == [(4, event)], "Report completion count")
+        check_events(event)
+        pending(remaining)
+        counts["LE scheduled TX completion"] += 1
+
+    # The mode command itself occupies a credit. One iteration consumes
+    # its length, then four input reports fill the two banks and the queue.
+    enabled = send_mode(1, 1, 80)
+    waiting = [enabled]
+    pending(waiting)
+    for axis in range(11, 17):
+        sample = main_sample(axis)
+        frame = board_packet(0x24, sample)
+        require(a.transaction(frame) == b.transaction(frame), "Main direct input SPI")
+        require(a.load(CONTROLLER+944, 24) == sample, "Direct input sample")
+        require(not advance(), "Unexpected HCI transport during direct input")
+        if 12 <= axis <= 15:
+            waiting.append(direct_report(axis))
+        pending(waiting)
+        counts["Main sample to LE"] += 1
+    # User input runs before the host returns the first two credits. It
+    # can submit sample 16 only in the next frame, before mode 0 arrives.
+    retire(2, waiting[2:])
+    disabled = send_mode(0, 0, 77)
+    waiting = waiting[2:]+[direct_report(16), disabled]
+    pending(waiting)
+    for count in (2, 2, 1):
+        waiting = waiting[count:]
+        retire(count, waiting)
+    expected = [(30, pack("<HH", 0x2050, 27)+direct_report(i)) for i in range(12, 17)]
+
     disconnect(0)
 
     # A different, public address gets the freed handle. The subscription
@@ -321,4 +352,5 @@ def compare(elf, app):
     # Terminate while the second DMA bank still owns the continuation.
     request(0, discovery, declarations, pending=True)
     disconnect(1)
+    require([entry[1:] for entry in reports[0]] == expected, "Direct input ACL reports")
     return counts, a.coverage()
