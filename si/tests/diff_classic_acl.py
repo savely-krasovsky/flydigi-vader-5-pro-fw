@@ -115,6 +115,21 @@ def compare_sdp(elf, app):
     require(reply[9:11] == bytes([0x23, 0x61]) and reply[14] == 2,
             "Saved transaction prefix and service search length")
 
+    # An immediate search response retains the handle and transaction,
+    # but looks up the live destination channel at reply time.
+    for pdu, service in ((2, 1), (2, 0x12), (2, 0x2411), (2, 0x1201), (6, 0x1201)):
+        for field, value in ((88, b"\x31"), (196, b"\x56\x78"), (180, b"\x21\x43")):
+            pair.prepare()
+            pair.replace_after(197, 0x45, CONTROLLER+field, value)
+            request = bytearray(17)
+            pack_into(">BHH", request, 0, pdu, 0x2345, 12)
+            pack_into("<H", request, 8, service)
+            (_, _, reply), = receive(request)
+            require(reply[0] == 0x30 and reply[9:11] == b"\x23\x45",
+                    "Search reply handle and transaction")
+            require(reply[6:8] == (value if field == 180 else pack("<H", 0x1250)),
+                    "Search reply destination")
+
     for mode, record in product((18, 19), (0, 1)):
         pair.prepare(mode=mode)
         request = bytearray.fromhex("04 00 01 00 0e 00 01 00 00 ff ff 35 05 0a 00 00 ff ff 00")

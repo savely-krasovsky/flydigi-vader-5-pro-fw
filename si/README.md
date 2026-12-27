@@ -1317,6 +1317,11 @@ In mode 18 the rumble report and MCU request are copied one byte at
 a time. Only the MCU mailbox includes the ACL header. The tests change
 the input between successive reads to check these boundaries.
 
+Immediate SDP search replies use the connection handle from ACL routing
+and the two transaction bytes received on this request. The destination
+channel is read when building the reply. The tests replace each field
+after both transaction bytes have been published.
+
 The Classic [service database](bluetooth/services.c) describes the HID
 and PnP records in modes 18 and 19. The [SDP tests](tests/diff_sdp.py)
 reassemble 64-byte fragments, parse the data elements and verify both
