@@ -1154,6 +1154,14 @@ the default model `0x80` in RAM and programs the four-byte header and
 The serial stays in RAM only. Probing again with the same model issues
 no storage request and leaves SPI0 idle.
 
+The [USB startup test](tests/usb_start.py) then raises the two P33
+comparators. SI attaches USB and allocates the 688-byte workspace and
+endpoint table. A simulated host drives IRQ 9 using the masks set by SI.
+It reads the default Switch identity `057e:2009`, configuration and HID
+report descriptor. The test follows Main directions to EP1 IN and an
+EP2 OUT vibration request back to Main. Both images report a motor level
+of 204 on the next SPI exchange and preserve NOR.
+
 If power is removed after the model header has been programmed, the
 following startup copies the complete 24-byte trim record into the spare
 bank before erasing the original bank. SI keeps the measured trim and

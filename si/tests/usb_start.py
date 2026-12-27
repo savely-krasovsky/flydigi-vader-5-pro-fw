@@ -1,0 +1,125 @@
+"""Enumerate the live USB device and exchange Switch reports after a cold restart."""
+
+from struct import pack
+
+from board import CONTROLLER, packet
+from charge_cycle import charge_frame, interrupt, power_pointers, wake
+from diff_dongle import compare_state
+from diff_endpoint import TX
+from diff_usb import UsbCallbacks
+from diff_usb_irq import IRQ, RX_DMA, TX_DMA
+from machine import VECTORS, require
+from usb import ADDRESS, COUNT
+
+
+def compare_usb(original, rebuilt, pointers):
+    pair = original, rebuilt
+    pointers = power_pointers(rebuilt, pointers)
+    saved = original.contents()
+
+    def sample(buttons=0):
+        return packet(0x24, bytes((78, 127, 127, 127, 127, buttons)) + bytes(18))
+
+    # Only the P33 comparators change. app_core must attach the controller,
+    # allocate its endpoints and workspace, arm EP0 and register the IRQ.
+    for cpu in pair:
+        wake(cpu, True, True, full=False)
+    for _ in range(11):
+        charge_frame(*pair, pointers, sample())
+    port, = original.read(CONTROLLER+240, "I")
+    work, = original.read(CONTROLLER+412, "I")
+    require(port and original.read(CONTROLLER+384, "I") == (port,) and work == port+104,
+            "USB allocation layout")
+    for cpu in pair:
+        handler = cpu.symbols.get("usb_irq", 0x1E0210E)
+        require(cpu.read(VECTORS+4*IRQ, "I") == (handler,), "USB interrupt vector")
+        require(cpu.regs[ADDRESS] == 0x119B4 and cpu.usb[7] == 1, "Control endpoint")
+    if pointers.fields:
+        for field, target in ((work+524, 0x1E01D6A), (work+544, 0x1E004EE),
+                              (work+564, 0x1E00788), (CONTROLLER+868, 0x1E0033E)):
+            pointers.bind(field, target, rebuilt.symbols[UsbCallbacks.callbacks[target]])
+
+    def check_port():
+        require(pointers.expected(port, original.load(port, 688)) == rebuilt.load(port, 688),
+                "USB endpoint table and workspace")
+        require(original.usb == rebuilt.usb and original.transfers == rebuilt.transfers,
+                "USB register transactions")
+
+    def pulse(*, bus=0, tx=1, rx=0, setup=None):
+        # Drive the pending bits only. The masks belong to the SI driver.
+        for cpu in pair:
+            cpu.control_packets.clear()
+            cpu.usb.update({2: tx, 3: 0, 4: rx, 5: 0, 6: bus})
+            if tx:
+                cpu.usb[0, TX] = int(setup is not None)
+            if setup is not None:
+                cpu.store(cpu.regs[ADDRESS], setup)
+            interrupt(cpu, IRQ)
+        compare_state(*pair, pointers)
+        check_port()
+        require(original.control_packets == rebuilt.control_packets, "Control DMA packets")
+        return b"".join(original.control_packets)
+
+    def request(kind, command, value, length):
+        data = pulse(setup=pack("<BBHHH", kind, command, value, 0, length))
+        for _ in range(10):
+            if original.read(work+513, "B") == (0,):
+                return data
+            data += pulse()
+        raise AssertionError("Unfinished control transfer")
+
+    check_port()
+    pulse(bus=4, tx=0)
+    device = request(0x80, 6, 0x100, 18)
+    require(len(device) == 18 and device[8:12] == pack("<HH", 0x57E, 0x2009), "Switch VID/PID")
+    request(0, 5, 17, 0)
+    require(original.usb[0] == 0, "Address applied before status")
+    pulse()
+    require(original.usb[0] == 17, "Device address")
+    header = request(0x80, 6, 0x200, 9)
+    size = int.from_bytes(header[2:4], "little")
+    config = request(0x80, 6, 0x200, size)
+    require(size == len(config) == 41 and header == config[:9], "USB configuration")
+    request(0, 9, 1, 0)
+    require(original.read(work+532, "B") == (4,), "Configured USB device")
+    require(len(request(0x81, 6, 0x2200, 255)) == 203, "HID descriptor")
+    require(original.regs[ADDRESS+4] == TX_DMA and original.regs[ADDRESS+16] == RX_DMA and
+            original.usb[9] & 4, "EP1 IN and EP2 OUT enabled")
+
+    def output(data):
+        for cpu in pair:
+            cpu.store(RX_DMA, data.ljust(64, b"\0"))
+            cpu.usb.update({(2, 20): 1, (2, 22): 64, (2, 23): 0})
+        pulse(tx=0, rx=4)
+        require(original.read(CONTROLLER, "B") == (1,), "Switch inbox")
+
+    def frame(buttons=0, *, motors=bytes(2), report=True):
+        reply = charge_frame(*pair, pointers, sample(buttons))
+        check_port()
+        require(reply[10] == 2 and reply[12:14] == motors, "USB link and Main vibration")
+        require(bool(original.usb[1, TX] & 1) == report, "EP1 packet ready")
+        if report:
+            require(original.regs[COUNT+4] == 64, "Switch packet size")
+            data = original.load(TX_DMA, 64)
+            require(data == rebuilt.load(TX_DMA, 64), "Switch IN packet")
+            for cpu in pair:
+                cpu.usb[1, TX] &= ~1  # The host consumed the DMA packet.
+            return data
+
+    require(frame()[:10] == b"\x81\x01\0\x03" + original.load(CONTROLLER+644, 6), "Address report")
+    for command in (2, 3):
+        output(bytes((0x80, command)))
+        require(frame()[:2] == bytes((0x81, command)), "Handshake")
+    silent = bytes.fromhex("00 01 40 40")
+    for counter, (command, value) in enumerate(((3, 0x30), (0x48, 1))):
+        output(bytes((1, counter)) + silent*2 + bytes((command, value)))
+        ack = frame()
+        require(ack[0] == 0x21 and ack[13:15] == bytes((0x80, command)), "Switch subcommand")
+    for buttons, bit in ((1, 2), (4, 1), (0, 0)):
+        data = frame(buttons)
+        require(data[0] == 0x30 and data[5] == bit, "Main direction on Switch USB")
+    output(bytes.fromhex("10 00 80 40 41 40") + silent)
+    frame(report=False)
+    frame(motors=bytes((204, 0)))
+    require(original.contents() == rebuilt.contents() == saved, "USB session changed NOR")
+    print("USB enumeration after charger wake, Switch directions and rumble back to Main match")

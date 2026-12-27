@@ -18,23 +18,12 @@ PORT_WINDOWS = ((CONTROLLER, 6712), (RX_DMA, 68), (0x119b4, 68), (0x2cc00, 0x338
 PORT_BUFFERS = ((0x19000, 688), (0x19400, 688), (0x19800, 584))
 
 
-class UsbPort(Endpoint):
-    """USB register and interrupt model shared with the scheduled gamepad task."""
-
-    ordered_windows = (*PORT_WINDOWS, (STATE, WORK + 1024 + 584 - STATE))
+class UsbControl:
+    """Record control IN packets and acknowledge the EP0 FIFO flush."""
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.control_packets = []
-
-    def install(self):
-        self.write(CONTROLLER+384, "I", STATE)
-        self.write(STATE, "I", BUFFER)
-        self.regs[ADDRESS] = BUFFER
-        self.write(DEVICE+4, "I", WORK)
-        self.write(DEVICE+20, "B", 2)
-        self.write(VECTORS+IRQ*4, "I", self.symbols.get("usb_irq", 0x1E0210E))
-        self.cpu.irq_config(IRQ, 1, 3)
 
     def mmio(self, address, width, write, value):
         if write and address == COUNT:
@@ -44,6 +33,21 @@ class UsbPort(Endpoint):
                 if self.usb.get((0, TX)) == 0x60:
                     self.usb[0, TX] = 4
         return super().mmio(address, width, write, value)
+
+
+class UsbPort(UsbControl, Endpoint):
+    """USB register and interrupt model shared with the scheduled gamepad task."""
+
+    ordered_windows = (*PORT_WINDOWS, (STATE, WORK + 1024 + 584 - STATE))
+
+    def install(self):
+        self.write(CONTROLLER+384, "I", STATE)
+        self.write(STATE, "I", BUFFER)
+        self.regs[ADDRESS] = BUFFER
+        self.write(DEVICE+4, "I", WORK)
+        self.write(DEVICE+20, "B", 2)
+        self.write(VECTORS+IRQ*4, "I", self.symbols.get("usb_irq", 0x1E0210E))
+        self.cpu.irq_config(IRQ, 1, 3)
 
     def pulse(self, bus=0, tx=1, rx=0, enabled=7, tx_mask=31, rx_mask=31):
         for reg, word in ((2, tx), (4, rx), (7, tx_mask), (9, rx_mask)):

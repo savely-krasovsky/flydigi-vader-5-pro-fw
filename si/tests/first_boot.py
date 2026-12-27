@@ -4,12 +4,14 @@ from board import BOARD, CONTROLLER, packet
 from charge_cycle import compare_charge
 from diff_boot import BTIF, CONFIG
 from diff_dongle import boot_model, compare_state
+from diff_usb_irq import UsbControl
 from files import entry
 from machine import DATA, FLASH, require
 from nor import BASE, LIMIT, MAPPED, VM_DATA
 from power_cycle import ShutdownHardware
 from power_button import compare_button
 from usb import UsbRegisters
+from usb_start import compare_usb
 
 BANK = 4096
 # Mapped destinations and payload lengths. A sector erase carries no payload.
@@ -18,7 +20,7 @@ ADDRESS = ((BTIF, 10),)
 TRIM = ((VM_DATA+4, 4), (VM_DATA+8, 20))
 
 
-class FirstBoot(ShutdownHardware, UsbRegisters, boot_model()):
+class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, boot_model()):
     read_entry = None
 
     def contents(self):
@@ -183,6 +185,7 @@ def compare_empty(app, image, symbols, pointers):
     restored = boot("After IDENTIFY", updated, ())
     require(identify(restored, pointers, first=False) == updated, "Repeated IDENTIFY changed NOR")
     print("Main model saved in VM 21, restored on restart and unchanged by a second probe")
+    compare_usb(*restored, pointers)
 
     # If the model header was the last completed write, only record 93
     # has a valid body. Copy its header and payload in one page program.
