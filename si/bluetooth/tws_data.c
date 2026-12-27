@@ -25,20 +25,23 @@ void tws_data_reset(void)
     state->enabled = 1;
 }
 
+/* BR23 groups the data synchronization callbacks in classic_tws_code.
+ * The request builder calls the adjacent discard routine with a short call. */
+#pragma code_seg(".text.classic_tws_code.data")
 static void tws_discard_clocks(void)
 {
     TwsDataState *state = &controller.tws_data;
     ListHead *head = &controller.tws_pending;
-    for (ListHead *entry = head->next, *next; entry != head; entry = next) {
-        next = entry->next;
-        ReceivePacket *packet = (ReceivePacket *)entry;
+    for (ReceivePacket *packet = (ReceivePacket *)head->next, *next; (ListHead *)packet != head;
+         packet = next) {
+        next = (ReceivePacket *)packet->queue.next;
         if (packet->tws_flags & TWS_ANNOUNCED)
             continue;
-        bool released;
+        int released = 0;
         do {
-            released = packet->clock == state->discard[0];
-            if (released) {
-                tws_list_join(next, entry->previous);
+            if (packet->clock == state->discard[0]) {
+                released = 1;
+                tws_list_join(packet->queue.next, packet->queue.previous);
                 receive_release(packet);
             }
             if (!--state->discard_count)
@@ -48,10 +51,7 @@ static void tws_discard_clocks(void)
     }
 }
 
-static inline unsigned audio_channel(const ReceivePacket *packet)
-{
-    return packet->data[2] | packet->data[3] << 8;
-}
+#define AUDIO_CHANNEL(packet) ((packet)->data[2] | (packet)->data[3] << 8)
 
 static inline int pending_audio(uint16_t channel)
 {
@@ -59,9 +59,10 @@ static inline int pending_audio(uint16_t channel)
     interrupt_lock();
     if (controller.tws_state == LINK_SYNCHRONIZED) {
         ListHead *head = &controller.tws_pending;
-        for (ListHead *entry = head->next; entry != head; entry = entry->next) {
+        LIST_FOR_EACH_SAFE(entry, head)
+        {
             ReceivePacket *packet = (ReceivePacket *)entry;
-            if (packet->llid == ACL_START && audio_channel(packet) == channel)
+            if (packet->llid == ACL_START && AUDIO_CHANNEL(packet) == channel)
                 queued += packet->data[0] | packet->data[1] << 8;
         }
     }
@@ -78,7 +79,7 @@ static inline void drain_audio(LmpConnection *link)
     for (ListHead *entry = head->next, *next; entry != head; entry = next) {
         next = entry->next;
         ReceivePacket *packet = (ReceivePacket *)entry;
-        if (packet->llid == ACL_START && audio_channel(packet) != link->audio_channel)
+        if (packet->llid == ACL_START && AUDIO_CHANNEL(packet) != link->audio_channel)
             continue;
         if (packet->llid == ACL_CONTROL && packet->clock)
             continue;
@@ -154,7 +155,7 @@ static inline void acknowledge_packets(const TwsDataRequest *request)
         next = entry->next;
         ReceivePacket *packet = (ReceivePacket *)entry;
         if (count == TWS_FLUSH_AUDIO) {
-            if (audio_channel(packet) != link->audio_channel)
+            if (link->audio_channel != AUDIO_CHANNEL(packet))
                 continue;
         } else {
             if (!(packet->tws_flags & TWS_ANNOUNCED))
@@ -182,22 +183,26 @@ int tws_data_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *r
     response->received = state->received;
     response->offset = state->offset;
     response->ready = radio_rx_ready(link->link);
+    TwsDataDescriptor *item = response->entries;
     if (state->discard_count)
         tws_discard_clocks();
     if (length > 4)
         acknowledge_packets(request);
-    TwsDataDescriptor *item = response->entries;
     ListHead *head = &controller.tws_pending;
-    for (ListHead *entry = head->next; entry != head; entry = entry->next) {
+    LIST_FOR_EACH_SAFE(entry, head)
+    {
         ReceivePacket *packet = (ReceivePacket *)entry;
-        if (acknowledged && packet->tws_sequence <= acknowledged)
+        uint32_t sequence = packet->tws_sequence;
+        if (acknowledged && sequence <= acknowledged)
             continue;
         packet->tws_flags |= TWS_ANNOUNCED;
         item->length = packet->length;
         item->clock = packet->clock;
-        item->sequence = packet->tws_sequence;
+        item->sequence = sequence;
         ++response->count;
         ++item;
     }
     return sizeof *response + response->count * sizeof *item;
 }
+
+#pragma code_seg()

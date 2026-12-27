@@ -276,6 +276,10 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.heap.release)"
         elif item.section == ".text.worker_name_id":
             selector = "*.lto.o(.text.thread)"
+        elif item.section == ".text.tws_media_build":
+            selector = "*.lto.o(.text.tws_media_sync_code)"
+        elif item.section == ".text.tws_discard_clocks":
+            selector = "*.lto.o(.text.classic_tws_code.data)"
         elif item.section == ".text.activate":
             selector = "*.lto.o(.text.link_task_code)"
         elif item.section == ".text.lmp_request_name":
