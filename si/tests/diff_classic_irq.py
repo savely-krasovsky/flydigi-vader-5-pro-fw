@@ -53,6 +53,34 @@ def fhs(peer=PEER, *, extended=False, clock=0x54321, address=3):
     return bits.to_bytes(18, "little")
 
 
+def inquiry_scan_handoff(pair, scan, frame, now):
+    # The response started on the active scan. A replacement selected
+    # during the clock latch must not inherit the previous timestamp.
+    pending = pair.call("bt_malloc", 0x1E1C952, 304, result=True)
+    next_frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
+    require(pending and next_frame, "Two inquiry scan frames")
+    for cpu in pair.both:
+        cpu.store(pending, cpu.load(scan, 304))
+        cpu.write(pending+264, "I", 0)
+        cpu.write(pending+300, "I", next_frame)
+
+        def select(address, width, write, value, cpu=cpu):
+            if address == CLOCK and not write:
+                cpu.write(INQUIRY_SCAN, "I", pending)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(select)
+    receive(pair, frame, GOOD, now)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(INQUIRY_SCAN, "I") == (pending,), "Replaced inquiry scan")
+        require(cpu.read(scan+264, "I") == (now,) and cpu.read(pending+264, "I") == (0,),
+                "Timestamp belongs to the responding scan")
+        cpu.write(INQUIRY_SCAN, "I", scan)
+    pair.call("radio_frame_release", 0x1E21AC0, next_frame)
+    pair.call("bt_free", 0x1E1E05C, pending)
+
+
 def compare(elf, app):
     pair = setup(elf, app)
     for flags in (0, 1, 2, 4, 512, 1024, 2048, 4095):
@@ -71,7 +99,8 @@ def compare(elf, app):
     receive(pair, frame, GOOD, next_clock)
     require(pair.factory.read(LAST + 4*((frame-FRAMES)//180), "I") == (next_clock,),
             "A new high half distinguishes completions with identical low bits")
-    fire(pair, TIMEOUT, next_clock+1)
+    inquiry_scan_handoff(pair, scan, frame, next_clock+1)
+    fire(pair, TIMEOUT, next_clock+2)
     require(pair.factory.read(scan, "B") == (3,), "Inquiry scan suspended")
 
     # Cancel only the discovery alarm. Leave the other completion
@@ -110,7 +139,7 @@ def compare_inquiry(elf, app):
     return pair.results()
 
 
-def inquiry_result_handoff(elf, app, extended):
+def inquiry_requests(elf, app, extended):
     pair = setup(elf, app)
     pair.call("radio_start_inquiry", 0x1E26A8A, DATA, 20000, 0)
     active, = pair.factory.read(INQUIRY, "I")
@@ -120,6 +149,35 @@ def inquiry_result_handoff(elf, app, extended):
     require(pending and next_frame, "Two inquiries with distinct frames")
     for cpu in pair.both:
         cpu.store(active+4, fhs(PEER, extended=extended))
+    return pair, active, frame, pending, next_frame
+
+
+def inquiry_agc_handoff(elf, app):
+    # Advance the existing request while the RSSI sample is taken.
+    # The receiver increments that state, even after the owner changes.
+    pair, active, frame, pending, next_frame = inquiry_requests(elf, app, True)
+    for cpu in pair.both:
+        cpu.store(pending, cpu.load(active, 416))
+        cpu.write(pending+364, "I", next_frame)
+
+        def select(address, width, write, value, cpu=cpu):
+            if address == RSSI and not write:
+                cpu.write(INQUIRY, "I", pending)
+                cpu.write(active+2, "B", 1)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(select)
+    receive(pair, frame, GOOD | 2, 19)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(INQUIRY, "I") == (pending,), "Replaced inquiry during RSSI sample")
+        require(cpu.read(active+2, "B") == (2,) and cpu.read(pending+2, "B") == (0,),
+                "Advance only the request that supplied the FHS")
+    return pair.results()
+
+
+def inquiry_result_handoff(elf, app, extended):
+    pair, active, frame, pending, next_frame = inquiry_requests(elf, app, extended)
     if extended:
         receive(pair, frame, GOOD | 2, 10)
 
@@ -188,6 +246,9 @@ def compare_extended(elf, app):
             require(packet is None, "Invalid extension")
         fire(pair, TIMEOUT, 32+3*kind)
     counts, reached = pair.results()
+    calls, covered = inquiry_agc_handoff(elf, app)
+    counts += calls
+    reached.update(covered)
     for extended in (False, True):
         calls, covered = inquiry_result_handoff(elf, app, extended)
         counts += calls

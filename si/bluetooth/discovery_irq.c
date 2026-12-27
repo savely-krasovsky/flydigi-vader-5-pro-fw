@@ -163,8 +163,10 @@ bool discovery_receive(RadioFrame *frame)
         unsigned status = frame->rx_status[bank];
         if ((status >> 8) == RX_GOOD) {
             if (!(status & 15)) {
-                inquiry_scan->substate = 1;
-                inquiry_scan->rx_clock = classic_clock();
+                /* The clock latch may outlive this scan's ownership. */
+                struct InquiryScan *scan = inquiry_scan;
+                scan->substate = 1;
+                scan->rx_clock = classic_clock();
             }
             radio_gain(frame, true, 0);
         }
