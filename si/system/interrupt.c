@@ -19,8 +19,17 @@ void interrupt_lock(void)
 void interrupt_unlock(void)
 {
     COMPILER_BARRIER();
-    if (--lock_depth == 0)
-        __builtin_pi32v2_sti();
+    unsigned depth = --lock_depth;
+    /* A pending IRQ saves the instruction immediately after STI in RETI.
+     * Keep the unsigned nesting check and unmask together at the return
+     * boundary. The saved PC can survive in an unread record on app_core's
+     * stack when the flash is empty. */
+    __asm__ volatile("if (%[depth] > 0) goto 1f\n"
+                     "sti\n"
+                     "1:"
+                     :
+                     : [depth] "r"(depth)
+                     : "memory");
 }
 
 /* BR23 stores vectors in the last 256 bytes of internal RAM. A control
