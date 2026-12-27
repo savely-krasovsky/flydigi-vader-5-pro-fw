@@ -473,31 +473,42 @@ def compare_update_pause(elf, app):
     return pair.results()
 
 
-def configure_during_reply(device, frame):
-    """An equal-priority setup IRQ must wait for SPI to arm the old response."""
+def usb_during_reply(device, frame, expected, stage, *, steps=None):
+    """An equal-priority USB IRQ must wait for SPI to arm the current response."""
     cpu = device.cpu
+    link = device.read(CONTROLLER + 224, "B")
     entered = []
 
-    def queue_configuration(*_):
+    def queue_usb(*_):
         if not entered:
             entered.append(cpu.get_reg("irq_entries"))
-            device.stage_setup(9, 1)  # SET_CONFIGURATION
+            stage()
             cpu.irq_line(USB_IRQ, 1)
 
     def before_usb(*_):
         cpu.irq_line(USB_IRQ, 0)
         require(entered and cpu.get_reg("irq_entries") == entered[0] + 1,
                 "Expected USB as the next interrupt after SPI")
-        require(device.regs[ADDRESS] == TX and device.load(TX, 32) == POWER_ONLY,
+        require(device.regs[ADDRESS] == TX and device.load(TX, 32) == expected,
                 "USB preempted the SPI response")
-        require(device.read(CONTROLLER + 224, "B") == (0,), "USB already configured")
+        require(device.read(CONTROLLER + 224, "B") == link, "USB configuration changed before IRQ")
         entered.append(cpu.get_reg("irq_entries"))
 
     handler, = device.read(VECTORS + 4 * USB_IRQ, "I")
-    device.observe_call(device.report, queue_configuration)
+    device.observe_call(device.report, queue_usb)
     device.observe_call(handler, before_usb)
-    require(device.transaction(frame) == POWER_ONLY, "Main saw USB before setup completed")
-    require(len(entered) == 2, "Missing or repeated USB setup")
+    if steps is None:
+        reports, reply = (), device.transaction(frame)
+    else:
+        reports, reply = device.spi_frame(frame, steps)
+    require(len(entered) == 2, "Missing or repeated USB interrupt")
+    require(reply == expected, "USB changed the pending SPI reply")
+    return reports
+
+
+def configure_during_reply(device, frame):
+    require(device.read(CONTROLLER + 224, "B") == (0,), "USB already configured")
+    usb_during_reply(device, frame, POWER_ONLY, lambda: device.stage_setup(9, 1))
     device.check_configuration()
     require(device.transaction(frame) == XINPUT_FEEDBACK, "Main missed the USB connection")
 

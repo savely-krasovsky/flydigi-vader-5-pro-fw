@@ -26,8 +26,8 @@ waits for Main to send IDENTIFY and SELECT. The ARM client selects group
 run connects a simulated LE peer.
 
 On Main, `device_init` builds a serial number from a synthetic STM32 UID.
-Only the ARM client runs, so its settings store is uninitialized and it selects the default
-model. The test follows Main's IDENTIFY request to a GATT read of version
+The ARM client uses the default model because its settings store remains
+uninitialized. The test follows Main's IDENTIFY request to a GATT read of version
 7.2.2.8 and checks the serial and SI version notifications in both LE
 transmit banks.
 
@@ -196,3 +196,17 @@ Later requests leave the standard report in place and start the motor
 on the next tick. The model defers IRQ 9 for up to four steps during
 the predicated call to `switch_send_standard`. These are emulator steps
 for this workload.
+
+Eight additional cases raise IRQ 9 while the SPI interrupt is preparing
+the Main reply. Both lines have the same priority. USB runs after SPI
+arms the response with the previous motor levels. A command serviced
+on that tick becomes visible on the next complete Main exchange.
+
+Four cases send a second vibration command while the task is removing
+the first one. The factory clears the first HID bank with a byte read,
+a mask and a write. At steps 2234 and 2235 the USB handler publishes
+the second packet and sets both ready bits. The interrupted task then
+writes zero from its earlier snapshot. The second packet remains in RAM
+but the task skips it. Main sees only the left motor start. At steps
+2233 and 2236 both commands take effect on successive ticks. The
+reconstruction preserves this behavior.
