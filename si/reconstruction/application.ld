@@ -62,7 +62,7 @@ SECTIONS
         */bluetooth/classic_acl.o(.text .text.*)
         */bluetooth/le_acl.o(.text .text.*)
         */bluetooth/signaling.o(.text .text.*)
-        */bluetooth/smp.o(.text .text.*)
+        */bluetooth/smp*.o(.text .text.*)
         */bluetooth/hid_*.o(.text .text.*)
         */bluetooth/att*.o(.text .text.*)
         */bluetooth/gatt.o(.text .text.*)
