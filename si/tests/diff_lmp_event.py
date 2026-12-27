@@ -21,8 +21,16 @@ def compare(elf, app):
     first = open_link(pair, 0, 0)
     second = open_link(pair, 1, 1)
     for cpu in pair.both:
-        cpu.hook(cpu.symbols.get("task_delay", 0x1908),
-                 lambda ticks, *_, m=cpu: m.events.append(("delay", ticks)))
+        def wait(ticks, *_, machine=cpu):
+            machine.events.append(("delay", ticks))
+            # Opening the second link yields after reserving its handle.
+            # Model a stale stage update while the receive limit takes effect.
+            if machine.read(SECOND+88, "H") == (49,) and not machine.read(SECOND+116, "I")[0]:
+                require(machine.read(SECOND+32, "II") == (SECOND+32, SECOND+32),
+                        "Initialize the pending queue before yielding")
+                machine.write(SECOND+40, "B", 10)
+
+        cpu.hook(cpu.symbols.get("task_delay", 0x1908), wait)
         cpu.write(REQUEST+6, "B", 1)
         cpu.write(INFO+146, "B", 5)
     notify(pair, first, 1)
@@ -208,4 +216,35 @@ def compare_switch(elf, app):
         if result != 2:
             require(event(pair) == expected, "Failed role change")
         require(pair.factory.read(FIRST+132, "I") == (0,), "Switch completed")
+
+    def role_handler(cpu, role):
+        if role:
+            return cpu.symbols.get("lmp_slave", 0x1E1E152)
+        return cpu.symbols.get("lmp_master", 0x1E1EAE0)
+
+    # On an established link the event still sees the previous role handler.
+    # Complete another role change while the event is being delivered.
+    for cpu in pair.both:
+        def changed(current, owner, status, _, machine=cpu):
+            active, = machine.read(FIRST+140, "I")
+            machine.events.append(("role", current, owner, status, active))
+            machine.write(FIRST+42, "B", 1-current)
+
+        cpu.hook(cpu.symbols.get("lmp_role_changed", 0x1E1CEBA), changed)
+    for role, result in ((0, 2), (1, 2), (1, 3)):
+        pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+        change, = pair.factory.read(FIRST+132, "I")
+        for cpu in pair.both:
+            cpu.write(FIRST+40, "BBB", 10, 0, role)
+            cpu.write(FIRST+140, "I", role_handler(cpu, 1-role))
+            cpu.write(change+11, "B", result)
+        notify(pair, link, 4)
+        for cpu in pair.both:
+            previous = role_handler(cpu, 1-role)
+            status = 0 if result == 2 else 53
+            require(("role", role, link, status, previous) in cpu.events,
+                    "Notify before selecting the new role handler")
+            require(cpu.read(FIRST+140, "I") == (previous,), "Reload role after notification")
+        if result != 2:
+            require(pair.factory.read(FIRST+88, "H") == (0,), "Release link after failed switch")
     return pair.results()

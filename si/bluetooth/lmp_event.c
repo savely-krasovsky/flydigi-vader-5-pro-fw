@@ -49,14 +49,14 @@ void lmp_key_request(RadioLink *link)
 
 static void open_connection(RadioLink *link, uint8_t role)
 {
-    for (unsigned index = 0; index < BR_EDR_LINKS; ++index) {
-        LmpConnection *connection = &connections[index];
+    for (LmpConnection *connection = connections; connection < connections + BR_EDR_LINKS;
+         ++connection) {
         if (connection->handle)
             continue;
         memset(connection, 0, sizeof *connection);
-        connection->handle = FIRST_HANDLE + index;
+        connection->handle = FIRST_HANDLE + (connection - connections);
         ListHead *queue = &connection->pending_acl;
-        queue->next = queue->previous = queue;
+        queue->previous = queue->next = queue;
         for (LmpConnection *peer = connections; peer < connections + BR_EDR_LINKS; ++peer) {
             if (peer != connection && peer->link) {
                 radio_receive_limit(peer->link->index, 60);
@@ -68,10 +68,14 @@ static void open_connection(RadioLink *link, uint8_t role)
         link->discard_acl = 0;
         connection->policy = hci_info.default_policy;
         connection->state = 0;
+        /* Limiting a peer yields to the scheduler. Publish the initial
+         * stage and step together after that delay. */
         if (role) {
             connection->role_handler = lmp_slave;
+            connection->stage = LMP_CONNECT;
             connection->step = WAIT_HOST_CONNECTION;
         } else {
+            connection->stage = LMP_CONNECT;
             connection->step = SEND_FEATURES;
             if (page_request.name_request) {
                 page_request.name_request = 0;
@@ -170,7 +174,8 @@ static void role_complete(LmpConnection *connection)
             lmp_role_changed(connection->role, connection->link, status);
         }
     } else {
-        if (connection->stage == LMP_ENCRYPTED_SWITCH && switched) {
+        bool established = connection->stage >= LMP_CONNECTED;
+        if (!established && switched) {
             if (connection->encryption & 0x40) {
                 connection->encryption &= ~0x40u;
                 if (connection->role) {
@@ -184,14 +189,17 @@ static void role_complete(LmpConnection *connection)
                 connection->step = LMP_IDLE;
                 connection->stage = LMP_CONNECTED;
             }
-        }
-        if (switched || connection->stage != 9)
             connection->role_handler = connection->role ? lmp_slave : lmp_master;
+        }
         lmp_role_changed(connection->role, connection->link, status);
         if (!switched) {
             connection->error = CONNECTION_TIMEOUT;
             connection->state |= DETACH_SENT;
         }
+        /* On established links the event callback can change the role
+         * before the next packet is dispatched. */
+        if (established)
+            connection->role_handler = connection->role ? lmp_slave : lmp_master;
     }
     lmp_role_close(connection);
 }
