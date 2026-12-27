@@ -1,14 +1,5 @@
 #include "driver/rtc_gpio.h"
 #include "driver/p33.h"
-#include "driver/buttons.h"
-
-int buttons_trigger(unsigned channel)
-{
-    enum { INVALID_CHANNEL = -22 };
-    if (channel > 1)
-        return INVALID_CHANNEL;
-    return (p33_read(R3_PR_IN) >> channel) & 1;
-}
 
 static void update(uint16_t reg, unsigned pin, bool enable)
 {

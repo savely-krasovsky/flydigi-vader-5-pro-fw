@@ -1,6 +1,8 @@
 #include "driver/buttons.h"
 
 /* Both contacts are active low. PA8 has priority over PA9. */
+
+#pragma code_seg(".text.buttons_trigger")
 static inline uint8_t buttons_power(void)
 {
     if (buttons_power_active(POWER_FIRST))
@@ -46,3 +48,5 @@ ButtonSample buttons_read(void)
     sample(&buttons, MODE);
     return (ButtonSample){.mask = buttons, .power = buttons_power()};
 }
+
+#pragma code_seg()

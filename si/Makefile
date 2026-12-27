@@ -54,14 +54,15 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    system/queue_init.o system/task.o usb/mass_shutdown.o system/semaphore.o \
                    system/task_exit.o system/message.o system/heap.o system/heap_release.o $(NOR) \
                    usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
-                   driver/spi_route.o driver/gpio.o driver/spi.o driver/spi_dma.o driver/pll.o \
+                   driver/spi_route.o driver/gpio.o driver/spi.o driver/pll.o \
                    driver/clock_switch.o driver/clock_boot.o \
                    driver/buttons.o driver/button_scan.o link/bus_start.o link/dongle.o \
                    system/malloc.o switch/rumble_packet.o switch/motion.o switch/extended.o switch/mcu.o \
                    switch/handshake.o switch/acknowledge.o switch/rumble_receive.o \
                    input/sample.o input/stick.o profile/index.o profile/start.o \
                    profile/track.o profile/action.o \
-                   link/board.o link/exchange.o link/command.o link/display.o \
+                   link/bus_idle.o driver/spi_dma.o driver/trigger.o link/board.o \
+                   link/frame.o link/exchange.o link/bus_select.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
                    $(TIMERS) \
                    system/boot.o driver/charger_start.o driver/sleep_clock.o driver/sleep_timer.o \
@@ -120,6 +121,8 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u radio_allocate_address -u radio_stop_random_page -u radio_prepare_rx \
        -u discovery_cancel_alarm -u radio_test_configure \
        -u early_init -u gpio_ports -u timer_user_start \
+       -u spi_enable -u spi_disable -u exchange_report \
+       -u buttons_trigger -u frame_checksum -u frame_stage -u frame_send -u frame_init -u board_update_pairing \
        -u sdfile_ops -u sd_path_component -u timer_clock_start -u timer_user_cancel -u timer_set_argument \
        -u buffer_size -u buffer_shrink \
        -u le_anchor_stop -u le_enable_interrupts -u le_suspend \
@@ -163,7 +166,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            driver/clock_divider driver/flash driver/flash_read \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
            feedback/request input/gamepad lighting/animation lighting/led_transfer lighting/render \
-           link/frame link/wireless \
+           link/wireless \
            profile/axis profile/mapping profile/report profile/source \
            storage/address storage/config storage/file_open storage/router \
            storage/update_events storage/vm_flash storage/vm_write \

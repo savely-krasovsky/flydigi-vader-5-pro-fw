@@ -3,7 +3,6 @@
 #include "driver/gpio.h"
 #include "driver/spi.h"
 #include "link/command.h"
-#include "link/exchange.h"
 #include "link/board.h"
 #include "reconstruction/ram.h"
 #include <string.h>
@@ -12,38 +11,6 @@
  * has byte alignment because it also describes on-wire data. */
 _Alignas(uint32_t) Frame main_rx;
 _Alignas(uint32_t) Frame main_tx;
-
-static void bus_finish(void)
-{
-    spi_interrupt(SPI_MAIN, false);
-    spi_disable(SPI_MAIN);
-    GPIO_C->direction |= MISO;
-    controller.transfer = BUS_IDLE;
-}
-
-/* Main drives MOSI as a GPIO during chip select setup. Low starts a
- * request and its reply. High clocks out just the latest input report. */
-void bus_select(void)
-{
-    if (GPIO_C->input & CHIP_SELECT) {
-        if (controller.transfer != BUS_IDLE)
-            bus_finish();
-        return;
-    }
-    GPIO_C->direction &= ~MISO;
-    spi_enable(SPI_MAIN);
-    spi_interrupt(SPI_MAIN, true);
-    if (!(GPIO_C->input & MOSI)) {
-        controller.transfer = BUS_REQUEST;
-        memset(&main_rx, 0, sizeof main_rx);
-        spi_dma(SPI_MAIN, &main_rx, sizeof main_rx, SPI_RECEIVE);
-    } else {
-        controller.transfer = BUS_POLL;
-        if (controller.report)
-            exchange_report();
-        spi_dma(SPI_MAIN, &main_tx, sizeof main_tx, SPI_TRANSMIT);
-    }
-}
 
 INTERRUPT void bus_dma_irq(void)
 {
