@@ -1,21 +1,86 @@
 """Host-facing LE traffic through the registered link-layer worker."""
 
+from pathlib import Path
 from struct import pack
 
-from diff_le import LAYER, RADIOS, SLOTS, PAYLOAD, radio_pair
+from controller_start import GROUP, initial_workers
+from diff_le import LePair, LAYER, RADIOS, SLOTS, PAYLOAD, radio_pair
 from diff_le_adv import PEER, prepare_advertising
 from diff_le_link import connect_request, start_advertising
 from diff_le_packet import FEATURES, INFO, RadioRecords, reply
 from diff_le_rx import descriptor, enable_rx, interrupt, receive_buffer
 from machine import require
 
-GROUP = 0x4D40
 WORKER = LAYER+8
 DEFAULTS = 0x4DFC
 
 
+def worker_pointers(cpu, relocated):
+    def target(name, original):
+        return cpu.symbols[name] if relocated else original
+
+    callbacks = initial_workers(cpu)
+    require(cpu.load(target("le_worker_name", 0x1E148E7), 11) == b"link_layer\0", "LE worker name")
+    advertising = target("advertiser_callbacks", 0x1E1A8F0)
+    connected = target("le_link_callbacks", 0x1E1A898)
+    power = target("le_power_ops", 0x1E1850C)
+    sleep_name = target("le_sleep_name", 0x1E16407)
+    require(cpu.read(advertising, "3I") == (target("le_adv_received", 0x1E1BDAA), 0, 0),
+            "LE advertising callbacks")
+    require(cpu.read(connected, "3I") == (target("le_link_received", 0x1E1AAD2),
+                                            target("le_link_sent", 0x1E1AB6C),
+                                            target("le_link_event", 0x1E1AB96)),
+            "LE connection callbacks")
+    require(cpu.load(sleep_name, 4) == b"ble\0", "LE power name")
+    require(cpu.read(power, "9I") ==
+            (sleep_name, target("le_sleep_timeout", 0x1E19406),
+             target("le_sleep_prepare", 0x1E194B8), target("le_sleep_suspend", 0x1E194E8),
+             target("le_sleep_resume", 0x1E19584), target("le_sleep_finish", 0x1E196FE), 0, 0, 0),
+            "LE power operations")
+
+    # The fixture uses one slot. The three heap fields are physical
+    # addresses of PowerClient.ops, EventAction.action and ReceiveAction.action.
+    # Keep comparing them after removal, until the allocator reuses the bytes.
+    return {
+        **{GROUP+8+4*i: (entry,) for i, entry in enumerate(callbacks)},
+        WORKER+16: (target("le_process", 0x1E1B290),),
+        RADIOS+476: (advertising, connected),
+        0x2FC18+12: (power,),
+        0x2FB68+8: (target("le_connection_failed", 0x1E1AACE),),
+        0x2FD4C+8: (target("le_narrow_window", 0x1E1AA64),),
+        0x6E18+8: (target("le_supervision_expired", 0x1E1AC18),),
+    }
+
+
+class LinkLayerPair(LePair):
+    def __init__(self, elf, app, windows, model):
+        super().__init__(elf, app, windows, model)
+        self.relocated = Path(elf).name == "application.elf"
+        original = worker_pointers(self.factory, False)
+        linked = worker_pointers(self.rebuilt, self.relocated)
+        self.targets = {address: dict(zip(values, linked[address], strict=True))
+                        for address, values in original.items()}
+
+    def snapshot(self, cpu, start, size):
+        # Leave both reference-layout builds byte-for-byte. An independent
+        # link may move a known target only at its own pointer field.
+        data = super().snapshot(cpu, start, size)
+        if not self.relocated or cpu is self.factory:
+            return data
+        for address, targets in self.targets.items():
+            offset = address - start
+            if not 0 <= offset <= size-4:
+                continue
+            old, = self.factory.read(address, "I")
+            if old in targets:
+                require(cpu.read(address, "I") == (targets[old],),
+                        f"LE worker pointer at {address:#x}")
+                data = data[:offset] + pack("<I", old) + data[offset+4:]
+        return data
+
+
 def start(elf, app):
-    pair = prepare_advertising(radio_pair(elf, app, RadioRecords))
+    pair = prepare_advertising(radio_pair(elf, app, RadioRecords, pair_type=LinkLayerPair))
     pair.windows += ((GROUP, 184), (LAYER, 556), (0xE574, 4))
     for cpu in pair.both:
         cpu.write(GROUP, "II", GROUP, GROUP)
@@ -169,10 +234,13 @@ def check_worker_pass(pair, link):
         for cpu in pair.both:
             cpu.write(WORKER+21, "BB", 1, 9)
         pair.call("le_process", 0x1E1B290, WORKER, budget=12000)
-        expected = [("rx", radio, 0x1E1BA66), ("empty", advertiser, 56),
-                    ("rx", RADIOS, 0x1E1B55A), *((action, link) for action in actions),
-                    ("empty", SLOTS, 60)]
         for cpu in pair.both:
+            moved = pair.relocated and cpu is pair.rebuilt
+            peripheral = cpu.symbols["le_peripheral_connected"] if moved else 0x1E1BA66
+            packet = cpu.symbols["le_packet"] if moved else 0x1E1B55A
+            expected = [("rx", radio, peripheral), ("empty", advertiser, 56),
+                        ("rx", RADIOS, packet), *((action, link) for action in actions),
+                        ("empty", SLOTS, 60)]
             require(cpu.events == expected, f"LE worker delivery order {cpu.events}")
             state = (0, 0) if adv & data & 1 else (1, 9)
             require(cpu.read(WORKER+21, "BB") == state, "LE worker idle decision")
@@ -302,7 +370,12 @@ def compare_messages(elf, app):
         message(opcode, pack("<II", *args), pack("<BBBBH", 15, 4, status, 1, opcode))
 
     link = connect(pair)
-    pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1645E, budget=30000)
+    for cpu in pair.both:
+        moved = pair.relocated and cpu is pair.rebuilt
+        name = cpu.symbols["controller_name"] if moved else 0x1E1645E
+        require(cpu.load(name, 9) == b"btctrler\0", "Controller task name")
+        cpu.call(cpu.symbols.get("task_launch", 0x1E29986), 0x1DF0000, name, budget=30000)
+    pair.check("task_launch")
     # The hold wrapper always posts a full 16-bit count. Only dispatch
     # the last message, which names the live link established above.
     for value in (0, 0x100, 0xfff, 0x1000, 0xffff, 0x50):
@@ -370,3 +443,15 @@ def compare_messages(elf, app):
             require(cpu.events == [(distance, payload+b"\xA5")], f"Mailbox snapshot {name}")
             require(cpu.load(PAYLOAD+4, size) == payload, f"Mailbox data ownership {name}")
     return pair.results()
+
+
+if __name__ == "__main__":
+    import sys
+    from machine import reference
+
+    image, factory = sys.argv[1], reference(sys.argv[2])
+    total = 0
+    for check in (compare, compare_tx, compare_reset, compare_messages):
+        calls, _ = check(image, factory)
+        total += sum(calls.values())
+    print(f"LE worker dispatch and mailbox matched {total} calls")

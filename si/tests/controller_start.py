@@ -2,6 +2,20 @@
 
 from machine import RETURN, require
 
+GROUP = 0x4D40
+
+
+def initial_workers(machine):
+    # WorkerGroup is initialized data. The four targets move with the
+    # executable, but the list head and callback slots stay at fixed offsets.
+    callbacks = (0x1E18126, 0x1E1812A, 0x1E1812E, 0x1E1813C)
+    if machine.symbols:
+        require(machine.symbols["controller_workers"] == GROUP, "Worker group address")
+        names = "controller_start", "controller_stop", "controller_wait", "controller_wake"
+        callbacks = tuple(machine.symbols[name] for name in names)
+    require(machine.read(GROUP, "6I") == (0, 0, *callbacks), "Initial controller workers")
+    return callbacks
+
 
 def prepare_controller(machine, *, layers=False):
     """Skip RF calibration and stop before the pools or the mailbox wait.
@@ -9,15 +23,7 @@ def prepare_controller(machine, *, layers=False):
     Both images enter the controller task. Full calibration and task execution
     are covered separately by the radio and controller task tests.
     """
-    # WorkerGroup is initialized data. The four targets move with the
-    # executable, but the list head and callback slots stay at fixed offsets.
-    group = 0x4D40
-    callbacks = (0x1E18126, 0x1E1812A, 0x1E1812E, 0x1E1813C)
-    if machine.symbols:
-        require(machine.symbols["controller_workers"] == group, "Worker group address")
-        names = "controller_start", "controller_stop", "controller_wait", "controller_wake"
-        callbacks = tuple(machine.symbols[name] for name in names)
-    require(machine.read(group, "6I") == (0, 0, *callbacks), "Initial controller workers")
+    callbacks = initial_workers(machine)
     core = machine.cpu
     core.pc = machine.symbols.get("controller_task", 0x1E18032)
     core.set_reg("sp", machine.call_stack)
@@ -48,5 +54,5 @@ def prepare_controller(machine, *, layers=False):
     else:
         stop_before("bulk_start", 0x1E1F90C)
     # The HCI worker registers first. The LE worker joins it during le_start.
-    require(machine.read(group, "6I") == (0xE594, 0xEFB4 if layers else 0xE594, *callbacks),
+    require(machine.read(GROUP, "6I") == (0xE594, 0xEFB4 if layers else 0xE594, *callbacks),
             "Registered controller workers")

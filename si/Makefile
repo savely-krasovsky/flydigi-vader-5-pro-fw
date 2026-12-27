@@ -406,5 +406,6 @@ ifeq ($(IMAGE),application)
 	$(PYTHON) tests/diff_classic_start.py $(OUT)/$(IMAGE).elf "$(REF)"
 	$(PYTHON) tests/diff_le_schedule.py $(OUT)/$(IMAGE).elf "$(REF)"
 	$(PYTHON) tests/diff_le.py $(OUT)/$(IMAGE).elf "$(REF)"
+	$(PYTHON) tests/diff_le_worker.py $(OUT)/$(IMAGE).elf "$(REF)"
 endif
 endif
