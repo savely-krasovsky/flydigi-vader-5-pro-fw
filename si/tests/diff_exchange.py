@@ -156,8 +156,17 @@ def compare_coexistence(elf, app):
     pair = setup(elf, app)
     pair.windows += ((RADIOS, 596),)
     for bit in (0, 2, 9, 12, 15):
-        for setting in (1, 0):
+        for setting in (1, 0, 2, 0):
             pair.call("radio_schedule_bit", 0x1E219C8, bit, setting)
+    # The BR23 slot interface accepts an integer enable. An outstanding
+    # LE reservation defers the phase update even when Classic is active.
+    for cpu in pair.both:
+        cpu.write(FLAGS, "B", 2)
+        cpu.write(PHASE, "B", 1)
+    before = pair.factory.load(EXCHANGE, 32)
+    pair.call("radio_schedule_enable", 0x1E21A08, 2)
+    require(pair.factory.read(FLAGS, "B") == (3,) and pair.factory.load(EXCHANGE, 32) == before,
+            "LE reservation preserves the slot mask")
     for phase in (0, 1, 2):
         for active in (0, 1):
             for timer in (0, 3):

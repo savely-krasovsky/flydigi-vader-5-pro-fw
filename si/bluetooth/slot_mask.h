@@ -9,7 +9,7 @@ extern uint8_t schedule_flags;
 void mask_even_slots(void);
 void mask_odd_slots(void);
 void unmask_slots(void);
-void radio_schedule_bit(unsigned bit, bool set);
+void radio_schedule_bit(int bit, int set);
 
 static inline CLASSIC_RF_CODE void radio_apply_phase(void)
 {

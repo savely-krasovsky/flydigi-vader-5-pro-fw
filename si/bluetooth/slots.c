@@ -32,7 +32,7 @@ CLASSIC_RF_CODE void unmask_slots(void)
         classic_exchange.schedule[i] &= ~SLOT_DISABLED;
 }
 
-CLASSIC_RF_CODE void radio_schedule_bit(unsigned bit, bool set)
+CLASSIC_RF_CODE void radio_schedule_bit(int bit, int set)
 {
     if (set) {
         for (unsigned i = 0; i < RADIO_SLOTS; ++i)
@@ -43,7 +43,7 @@ CLASSIC_RF_CODE void radio_schedule_bit(unsigned bit, bool set)
     }
 }
 
-CLASSIC_RF_CODE void radio_schedule_enable(bool enable)
+CLASSIC_RF_CODE void radio_schedule_enable(int enable)
 {
     interrupt_lock();
     if (enable) {
