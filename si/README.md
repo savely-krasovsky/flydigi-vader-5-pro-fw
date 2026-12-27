@@ -1515,9 +1515,10 @@ frame still differ from the original.
 
 The dispatcher owns the [reply buffers](bluetooth/acl_reply.h)
 for a single ACL dispatch. Immediate SDP search responses, Classic signaling
-and three ATT declaration lists share one slot. LE parameter updates use
-the primary ATT area. The channel configuration request has a separate
-frame. Tests compare the pointers during each transport call and change
+and three ATT declaration lists share one slot. LE parameter updates and
+all three pairing responses use the primary ATT area. The channel
+configuration request has a separate frame. Tests compare the pointers
+during each transport call and change
 the channel in the emulated templates to check that Classic and LE assign
 CIDs 1 and 5 respectively.
 

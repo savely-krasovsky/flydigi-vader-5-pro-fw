@@ -37,8 +37,8 @@ static void send_search(SearchReply *reply, SearchRequest origin, unsigned size)
 
 /* Empty replies contain their H4 header. For a match the catalog holds
  * just the SDP PDU, so the host builds the header before copying it. */
-static void search_empty(SearchReply *reply, SearchRequest origin, const uint8_t *packet,
-                         unsigned size)
+static inline void search_empty(SearchReply *reply, SearchRequest origin, const uint8_t *packet,
+                                unsigned size)
 {
     uint8_t *bytes = (uint8_t *)reply;
     for (unsigned i = 0; i < size; ++i)
@@ -47,8 +47,8 @@ static void search_empty(SearchReply *reply, SearchRequest origin, const uint8_t
     send_search(reply, origin, size);
 }
 
-static void search_records(SearchReply *reply, SearchRequest origin, const uint8_t *handles,
-                           unsigned length)
+static inline void search_records(SearchReply *reply, SearchRequest origin, const uint8_t *handles,
+                                  unsigned length)
 {
     reply->type = HCI_ACL;
     reply->flags = HCI_ACL_FIRST;
@@ -134,9 +134,10 @@ static void hid_control(const uint8_t *packet, uint8_t report)
     if (packet[8] == HID_SUSPEND) {
         controller.wired_requested = 1;
     } else if ((packet[8] & 0xa0) != 0xa0) {
-        unsigned unsupported =
-            packet[8] == HID_GET_REPORT && report == 4 && controller.mode == MODE_BLUETOOTH;
-        hid_handshake(unsupported ? 2 : 0);
+        if (packet[8] == HID_GET_REPORT && report == 4 && controller.mode == MODE_BLUETOOTH)
+            hid_handshake(2);
+        else
+            hid_handshake(0);
     }
 }
 

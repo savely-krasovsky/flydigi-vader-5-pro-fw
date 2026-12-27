@@ -96,7 +96,7 @@ void le_acl(const uint8_t *packet, uint8_t handle_low, AclReplies *replies)
     uint16_t handle_id = first | second << 8;
     switch (request->channel) {
         case SMP_CID:
-            smp_receive(packet + 8);
+            smp_receive(packet + 8, replies);
             break;
         case LE_SIGNALING:
             if (packet[8] == UPDATE_REQUEST)

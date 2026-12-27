@@ -1,24 +1,11 @@
 #include "bluetooth/smp.h"
+#include "bluetooth/acl_reply.h"
 #include "bluetooth/smp_packets.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/bytes.h"
 #include "storage/records.h"
 #include "reconstruction/ram.h"
 #include <string.h>
-
-typedef struct {
-    uint8_t header[9];
-    PairingPacket response;
-} FeatureResponse;
-
-static const FeatureResponse pairing_features = {
-    .header = {LE_PACKET(SMP_CID, sizeof(PairingPacket))},
-    .response = {
-        PAIRING_RESPONSE,
-        {.io = 3, .authentication = 1, .key_size = 16, .initiator_keys = 3, .responder_keys = 3}}};
-
-_Static_assert(sizeof(FeatureResponse) == 16 && offsetof(FeatureResponse, response) == 9,
-               "SMP feature response");
 
 /* The host copies individual wire fields one byte at a time. Keep these
  * distinct from the record and PDU snapshots taken by the ROM routines. */
@@ -30,9 +17,9 @@ static void copy_octets(void *output, const void *input, unsigned count)
         to[i] = from[i];
 }
 
-static void send_security(const void *packet, unsigned size, const void *value)
+static inline void send_security(uint8_t *reply, const void *packet, unsigned size,
+                                 const void *value)
 {
-    uint8_t reply[SHORT_REPLY];
     copy_octets(reply, packet, size);
     copy_octets(reply + H4_HANDLE, &controller.le_handle.value, sizeof controller.le_handle.value);
     if (value)
@@ -40,7 +27,7 @@ static void send_security(const void *packet, unsigned size, const void *value)
     controller_route_acl(reply + H4_HANDLE, size - H4_HANDLE);
 }
 
-static void pairing_request(const uint8_t *features)
+static void pairing_request(const uint8_t *features, uint8_t *reply)
 {
     SmpState *state = &controller.smp;
     copy_octets(&state->peer, features, sizeof state->peer);
@@ -58,10 +45,10 @@ static void pairing_request(const uint8_t *features)
     if (!state->temporary_key_set)
         memset(state->temporary_key, 0, sizeof state->temporary_key);
     smp_confirm(state->local_random, controller.peer_address_type, state->local_confirm);
-    send_security(&pairing_features, sizeof pairing_features, NULL);
+    send_security(reply, &pairing_features, sizeof pairing_features, NULL);
 }
 
-static void pairing_random(const uint8_t *random)
+static void pairing_random(const uint8_t *random, uint8_t *reply)
 {
     SmpState *state = &controller.smp;
     copy_octets(state->peer_random, random, sizeof state->peer_random);
@@ -71,7 +58,7 @@ static void pairing_random(const uint8_t *random)
     smp_encrypt(controller.local_key, controller.local_key);
     uint8_t confirm[16];
     smp_confirm(state->peer_random, controller.peer_address_type, confirm);
-    send_security(smp_random_reply, sizeof smp_random_reply, state->local_random);
+    send_security(reply, smp_random_reply, sizeof smp_random_reply, state->local_random);
 }
 
 static void save_peer(LePeer *peer)
@@ -108,20 +95,21 @@ static void save_identity(const uint8_t *address)
     records_write(RECORD_LE_PEERS, &history, sizeof history);
 }
 
-void smp_receive(const uint8_t *pdu)
+void smp_receive(const uint8_t *pdu, AclReplies *replies)
 {
     const uint8_t *value = pdu + 1;
     SmpState *state = &controller.smp;
     switch (pdu[0]) {
         case PAIRING_REQUEST:
-            pairing_request(value);
+            pairing_request(value, replies->standard);
             break;
         case PAIRING_CONFIRM:
             memcpy(state->peer_confirm, value, sizeof state->peer_confirm);
-            send_security(smp_confirm_reply, sizeof smp_confirm_reply, state->local_confirm);
+            send_security(replies->standard, smp_confirm_reply, sizeof smp_confirm_reply,
+                          state->local_confirm);
             break;
         case PAIRING_RANDOM:
-            pairing_random(value);
+            pairing_random(value, replies->standard);
             break;
         case IDENTITY_INFORMATION:
             copy_octets(controller.flashplay.peer_key, value, sizeof controller.flashplay.peer_key);
