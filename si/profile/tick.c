@@ -12,6 +12,16 @@ static bool owns_stick(unsigned type)
            type == MAP_THRESHOLD || type == MAP_LOCK_AXIS;
 }
 
+static void cancel_contacts(unsigned type, uint8_t *cooldown)
+{
+    for (unsigned i = 0; i < TRACK_COUNT; i++) {
+        if (controller.tracks[i].type == type) {
+            track_release(i);
+            *cooldown = 30;
+        }
+    }
+}
+
 static void cancel(unsigned index)
 {
     MotionTrack *track = &controller.tracks[index];
@@ -21,18 +31,9 @@ static void cancel(unsigned index)
         return;
     }
     track_release(index);
-    for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        switch (controller.tracks[i].type) {
-            case MAP_MOTION:
-                track_release(i);
-                controller.mapping.motion_cooldown = 30;
-                break;
-            case MAP_FOLLOW:
-                track_release(i);
-                controller.mapping.cooldown[0] = 30;
-                break;
-        }
-    }
+    /* Finish releasing motion contacts before any stick can be reused. */
+    cancel_contacts(MAP_MOTION, &controller.mapping.motion_cooldown);
+    cancel_contacts(MAP_FOLLOW, &controller.mapping.cooldown[0]);
 }
 
 static void center(unsigned index)
