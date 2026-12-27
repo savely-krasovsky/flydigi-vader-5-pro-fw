@@ -114,16 +114,17 @@ static uint8_t wake_samples;
 
 bool board_wake_held(void)
 {
-    if (GPIO_A->input & WAKE_PIN) {
+    bool pressed = !(GPIO_A->input & WAKE_PIN);
+    bool held = false;
+    if (pressed) {
+        if (wake_samples++ >= HOLD_SAMPLES - 1) {
+            wake_samples = 0;
+            held = true;
+        }
+    } else {
         wake_samples = 0;
-        return false;
     }
-    if (wake_samples < HOLD_SAMPLES - 1) {
-        wake_samples++;
-        return false;
-    }
-    wake_samples = 0;
-    return true;
+    return held;
 }
 
 /* The companion receives Home over SPI. Its local active-low key
