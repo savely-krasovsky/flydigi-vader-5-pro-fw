@@ -1,7 +1,9 @@
 #include "profile/report.h"
+#include "base/wire.h"
 #include "input/sample.h"
 #include "link/board.h"
 #include "reconstruction/ram.h"
+#include <string.h>
 
 uint8_t feedback_ticks, feedback_left, feedback_right;
 
@@ -59,13 +61,15 @@ void flashplay_frame(void)
     if (!controller.peer_state)
         return;
     const MainSample *sample = &controller.sample;
-    controller.flashplay_input =
-        (FlashplayInput){.buttons = sample_buttons(),
-                         .axes = {sample->lx, sample->ly, sample->rx, sample->ry},
-                         .triggers = {sample->lt, sample->rt},
-                         .gyro_x = sample_gyro_x(),
-                         .gyro_y = sample_gyro_y(),
-                         .battery = sample_battery()};
+    /* Main can refresh the shared sample between the axis and trigger
+     * transfers. Publish only after the sensor readings have joined it. */
+    FlashplayInput input = {.buttons = sample_buttons()};
+    memcpy(input.axes, sample->axes, sizeof input.axes);
+    memcpy(input.triggers, sample->triggers, sizeof input.triggers);
+    input.gyro_x = sample_gyro_x();
+    input.gyro_y = sample_gyro_y();
+    input.battery = sample_battery();
+    memcpy(&controller.flashplay_input, &input, sizeof input);
     if (controller.peer_state != 1)
         return;
     if (controller.flashplay_length) {

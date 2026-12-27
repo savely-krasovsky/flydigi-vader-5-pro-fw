@@ -5,7 +5,7 @@ from random import Random
 
 from board import CONTROLLER
 from diff_track import BUTTONS, MAPPING, STATE, TRACKS, TrackPair
-from machine import RETURN, require
+from machine import MEMCPY, RETURN, require
 
 CONTROLS, MOTION, TICK, OUTPUT = 0x1E08E78, 0x1E094FC, 0x1E09B6E, 0x1E0A438
 INPUT = CONTROLLER + 708
@@ -255,4 +255,24 @@ def compare_frame(elf, app):
             for cpu in pair.both:
                 cpu.store(CONTROLLER+944, sample)
             pair.tick()
+
+    # Refresh the sample after its axes have been captured and inspect
+    # the previous input while the new snapshot is still under construction.
+    for cpu in pair.both:
+        def refresh(dst, src, size, *rest, cpu=cpu):
+            result = cpu.copy(dst, src, size, *rest)
+            if src == CONTROLLER+945:
+                require(size == 4 and cpu.load(INPUT, 16) == bytes([0xcc])*16, "Early input publish")
+                cpu.write(CONTROLLER+945, "4B", 9, 9, 9, 9)
+                cpu.write(CONTROLLER+966, "2B", 5, 6)
+            return result
+
+        cpu.hook(MEMCPY, refresh)
+        cpu.store(INPUT, bytes([0xcc])*16)
+        cpu.write(CONTROLLER+99, "B", 2)
+        cpu.write(CONTROLLER+945, "4B", 1, 2, 3, 4)
+        cpu.write(CONTROLLER+966, "2B", 0, 0)
+    pair.tick()
+    for cpu in pair.both:
+        require(cpu.load(INPUT+4, 6) == bytes(range(1, 7)), "Axes precede triggers")
     return pair.results()
