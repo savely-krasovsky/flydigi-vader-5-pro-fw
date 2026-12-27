@@ -7,7 +7,7 @@ from struct import pack, pack_into
 from board import CONTROLLER, POWER_CONTROL
 from context import JIFFIES
 from diff_device import HANDLE, READ as DEV_READ, WRITE as DEV_WRITE
-from diff_endpoint import ADDRESS, COUNT, RX, STATE
+from diff_endpoint import ADDRESS, COUNT, RX, STATE, TX
 from diff_setup import REQUEST
 from diff_usb import UsbCallbacks
 from kernel import RUNNING, SCHEDULER_WINDOWS
@@ -141,6 +141,11 @@ class Disk(Media):
             reg = self.pending >> 8 & 63
             if reg == 9 and not self.pending & READ and self.pending & 2:
                 self.replace_storage("enable RX")
+            if (self.replace_at == "stall" and self.usb.get(INDEX) == 1
+                    and not self.pending & READ
+                    and (reg, self.pending & 255) in ((TX, 0x10), (RX, 0x20))):
+                self.events.append(("stall", reg, self.write_state()))
+                self.replace_storage("stall")
             if self.usb.get(INDEX) == 1 and reg == RX:
                 if self.pending & READ and not self.ready:
                     if self.out:
@@ -235,6 +240,38 @@ def compare(elf, app):
         require(pair.factory.read(OTHER_STORAGE + 31, "I") == (0x53425355,), "Status owner")
     for cpu in pair.both:
         cpu.write(CONTROLLER + 228, "I", STORAGE)
+
+    # Replace the storage context at the endpoint halt. REQUEST SENSE
+    # with a zero transfer length stalls before marking failure. The
+    # common error handler publishes failure to both sides of the switch.
+    for op, length, count, error in ((3, 0, 0, 2), (0x25, 8, 0, 15),
+                                     (0x28, 512, 1, 3), (0x2a, 512, 1, 3)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER + 228, "I", STORAGE)
+            cpu.write(STORAGE + 43, "BB", 0x55, 0xaa)
+            cpu.write(TRANSFER + 4, "I", 0)
+            cpu.write(JIFFIES, "I", 100)
+            cpu.usb[1, TX] = 0
+            cpu.online = False
+            cpu.replace_at = "stall"
+        command(op, length, flags=0 if op == 0x2a else 0x80, count=count,
+                payload=bytes(length) if op == 0x2a else b"")
+        for cpu in pair.both:
+            status = 0x55 if op == 3 else 1
+            owner = cpu.read(RUNNING, "I")[0] + 8 if count else 0
+            endpoint = RX if op == 0x2a else TX
+            require(("stall", endpoint, (owner, status, 0xaa)) in cpu.events,
+                    f"SCSI {op:#x} owner and status at stall")
+            residue = 0 if op == 0x2a else length
+            require(cpu.read(STORAGE + 39, "IBB") == (residue, status, 0xaa),
+                    "Original context after stall")
+            require(cpu.read(OTHER_STORAGE + 39, "IBB") == (0, 1, error),
+                    "Replacement context after stall")
+            # Only the initial READ(10) failure keeps the owner.
+            require(cpu.read(TRANSFER + 4, "I") == (owner if op == 0x28 else 0,),
+                    "Transfer owner after stall")
+            cpu.write(CONTROLLER + 228, "I", STORAGE)
+            cpu.online = True
 
     # Watch the ready bit, completion count and transfer direction at
     # instruction boundaries. Start with an unfinished opposite transfer.

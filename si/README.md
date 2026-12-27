@@ -474,6 +474,13 @@ task name published until the status and media error are visible.
 An exhausted residue changes the status alone. A bulk timeout, offline
 medium or short write also records a media error.
 
+The [bulk status path](usb/status.c) writes a failed command status
+before stalling the endpoint, then completes the status in the active
+storage context. A zero-length REQUEST SENSE stalls first. Tests switch
+the active context during the register write and verify both records.
+An offline medium on the first READ(10) leaves the task name published.
+WRITE(10) clears it after reporting the failure.
+
 The capacity tests check separate result slots on the task stack.
 The media driver supplies a sector count even in the tested error
 case. READ CAPACITY sends that word unchanged on error. READ FORMAT

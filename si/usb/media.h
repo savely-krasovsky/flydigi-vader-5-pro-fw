@@ -6,6 +6,8 @@
 enum { MEDIA_SELECT = 39, MEDIA_RELEASE = 40, MEDIA_SECTORS = 103, MEDIA_ONLINE = 108 };
 enum { SECTOR_SIZE = 512, BLOCKS_PER_BANK = 4, BANK_SIZE = SECTOR_SIZE * BLOCKS_PER_BANK };
 enum { MASS_WRITE = 1, MASS_READY = 2 };
+typedef enum { MASS_COMMAND_PASSED, MASS_COMMAND_FAILED } MassResult;
+
 enum {
     MASS_UNSUPPORTED_IN = 0,
     MASS_UNSUPPORTED_OUT = 1,
@@ -35,7 +37,7 @@ void mass_open_media(const char *name);
 void mass_close_media(void);
 unsigned mass_ready(Device *media);
 unsigned mass_send(const uint8_t *data, unsigned length);
-void mass_stall_tx(void);
+MassResult mass_stall_tx(void);
 void mass_error(bool out, uint8_t error);
 uint32_t mass_read_be32(const uint8_t *bytes);
 void mass_stage(uint16_t sector, uint16_t count, uint8_t *data);

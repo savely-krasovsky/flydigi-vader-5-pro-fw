@@ -44,7 +44,7 @@ void mass_read(uint32_t sector, uint16_t remaining)
         count = BANK_COUNT(remaining);
         /* READ(10) accounts for the next batch in dCSWDataResidue. */
         if (!controller.mass->reply.residue) {
-            controller.mass->reply.status = 1;
+            controller.mass->reply.status = MASS_COMMAND_FAILED;
             break;
         }
         if (controller.mass->reply.residue >= count * SECTOR_SIZE)
@@ -81,7 +81,7 @@ void mass_write(uint32_t sector, uint16_t remaining)
         /* A depleted CSW residue ends the write without stalling EP1
          * or replacing the previously recorded media error. */
         if (!residue) {
-            controller.mass->reply.status = 1;
+            controller.mass->reply.status = MASS_COMMAND_FAILED;
             transfer->task = NULL;
             return;
         }

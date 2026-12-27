@@ -52,10 +52,10 @@ static void request_sense(unsigned length)
     uint8_t reply[18];
     unsigned count = length < sizeof reply ? length : sizeof reply;
     if (!length) {
-        mass_stall_tx();
+        MassResult status = mass_stall_tx();
         controller.mass->error = MASS_PHASE_ERROR;
         controller.mass->reply.residue = 0;
-        controller.mass->reply.status = 1;
+        controller.mass->reply.status = status;
         return;
     }
     memset(reply, 0, sizeof reply);
@@ -66,7 +66,7 @@ static void request_sense(unsigned length)
     reply[7] = 10;
     mass_send(reply, count);
     controller.mass->reply.residue -= count;
-    controller.mass->reply.status = 0;
+    controller.mass->reply.status = MASS_COMMAND_PASSED;
 }
 
 static void report_format_capacity(void)
@@ -85,7 +85,7 @@ static void report_format_capacity(void)
     reply[10] = SECTOR_SIZE >> 8;
     mass_send(reply, sizeof reply);
     controller.mass->reply.residue -= sizeof reply;
-    controller.mass->reply.status = 0;
+    controller.mass->reply.status = MASS_COMMAND_PASSED;
 }
 
 static void report_capacity(void)
@@ -104,7 +104,7 @@ static void report_capacity(void)
     reply[6] = SECTOR_SIZE >> 8;
     mass_send(reply, sizeof reply);
     controller.mass->reply.residue = 0;
-    controller.mass->reply.status = 0;
+    controller.mass->reply.status = MASS_COMMAND_PASSED;
 }
 
 static void execute_scsi(MassStorage *mass)
@@ -128,27 +128,27 @@ static void execute_scsi(MassStorage *mass)
                 length = sizeof catalog.disk_inquiry;
             mass_send(catalog.disk_inquiry, length);
             controller.mass->reply.residue -= length;
-            controller.mass->reply.status = 0;
+            controller.mass->reply.status = MASS_COMMAND_PASSED;
             break;
         }
         case TEST_UNIT_READY:
             if (!mass_ready(mass->media)) {
-                controller.mass->reply.status = 1;
+                controller.mass->reply.status = MASS_COMMAND_FAILED;
                 controller.mass->error = MASS_NO_MEDIA;
             } else {
                 controller.mass->reply.residue = 0;
-                controller.mass->reply.status = 0;
+                controller.mass->reply.status = MASS_COMMAND_PASSED;
             }
             break;
         case VERIFY_10:
             reply->residue = 0;
-            reply->status = 0;
+            reply->status = MASS_COMMAND_PASSED;
             break;
         case PREVENT_REMOVAL:
-            reply->status = 0;
+            reply->status = MASS_COMMAND_PASSED;
             if (command[4]) {
                 mass->error = MASS_PHASE_ERROR;
-                reply->status = 1;
+                reply->status = MASS_COMMAND_FAILED;
             }
             reply->residue = 0;
             break;
@@ -158,7 +158,7 @@ static void execute_scsi(MassStorage *mass)
         case MODE_SENSE:
             mass_send(catalog.literals.mode_sense, sizeof catalog.literals.mode_sense);
             controller.mass->reply.residue = 0;
-            controller.mass->reply.status = 0;
+            controller.mass->reply.status = MASS_COMMAND_PASSED;
             break;
         case READ_10: {
             uint32_t sector = mass_read_be32(command + 2);
@@ -182,7 +182,7 @@ static void execute_scsi(MassStorage *mass)
             if (mass->media)
                 mass->ejected = !command[4];
             reply->residue = 0;
-            reply->status = 0;
+            reply->status = MASS_COMMAND_PASSED;
             break;
         default:
             mass_error(false, request->flags & USB_IN ? MASS_UNSUPPORTED_IN : MASS_UNSUPPORTED_OUT);
