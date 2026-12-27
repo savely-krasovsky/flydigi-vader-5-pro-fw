@@ -93,8 +93,11 @@ class Comparison:
                 device.write(BOARD + 96, "I", 1 - (display[2] & 1))
                 device.cpu.poke(BOARD + 100, display)
             if wireless:
+                # Compare elapsed guest steps too. The link bit test affects
+                # when a pending request returns to the SPI dispatcher.
+                start = device.cpu.steps
                 device.call(device.symbols.get("select_wireless", 0x1E04202), *wireless)
-                result = None
+                result = device.cpu.steps - start
             elif direct:
                 result = device.call(device.report)
             else:

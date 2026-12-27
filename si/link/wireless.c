@@ -6,6 +6,7 @@
 #include "link/pairing.h"
 #include "system/message.h"
 #include "system/task_config.h"
+#include <stdbool.h>
 
 void pairing_reset(void)
 {
@@ -15,8 +16,13 @@ void pairing_reset(void)
 void select_wireless(Group group, PendingMode pending)
 {
     controller.wireless_selected = 0;
-    if (controller.pending_mode && (!controller.input_power || (controller.link_state & 1)))
-        return;
+    if (controller.pending_mode) {
+        bool powered = controller.input_power;
+        bool configured = controller.link_state & 1;
+        bool blocked = !powered || configured;
+        if (blocked)
+            return;
+    }
 
     if (group == GROUP_SWITCH)
         controller.mode = MODE_SWITCH;
