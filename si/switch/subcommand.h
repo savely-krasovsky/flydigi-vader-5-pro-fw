@@ -12,10 +12,16 @@ typedef struct {
 } SwitchPageHeader;
 
 typedef struct {
+    uint8_t step;
+    uint8_t address[6];
+} SwitchPairingRequest;
+
+typedef struct {
     RumblePacket vibration;
     uint8_t command;
     union {
         uint8_t data[53];
+        SwitchPairingRequest pairing;
         struct {
             SwitchPageHeader header;
             uint8_t values[48];
@@ -41,11 +47,16 @@ typedef struct {
     SwitchReply reply;
 } SwitchReplyPacket;
 
+_Static_assert(sizeof(SwitchPairingRequest) == 7 && offsetof(SwitchOutput, pairing.step) == 11 &&
+                   offsetof(SwitchOutput, pairing.address) == 12,
+               "Wired Switch pairing");
 _Static_assert(sizeof(SwitchPageHeader) == 5 && offsetof(SwitchPageHeader, length) == 4 &&
                    offsetof(SwitchOutput, page.values) == 16 &&
                    offsetof(SwitchReply, page.values) == 20,
                "Switch SPI transfers");
-_Static_assert(sizeof(SwitchOutput) == 64 && offsetof(SwitchOutput, data) == 11, "Switch output");
+_Static_assert(sizeof(SwitchOutput) == 64 && _Alignof(SwitchOutput) == 1 &&
+                   offsetof(SwitchOutput, data) == 11,
+               "Switch output");
 _Static_assert(sizeof(SwitchReply) == 49 && offsetof(SwitchReply, data) == 15, "Switch 21");
 _Static_assert(sizeof(SwitchReplyPacket) == 59, "Switch ACL reply");
 

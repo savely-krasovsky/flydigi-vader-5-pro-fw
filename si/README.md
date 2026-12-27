@@ -447,10 +447,18 @@ and Bluetooth. The wireless request includes nine bytes before the report.
 The [acknowledgement](switch/acknowledge.c) publishes the input length
 before sampling the pending command. Both routes prepare the HID header.
 USB places only the reply in the endpoint mailbox. ACL sends the channel
-and reply without the H4 packet type. A recognized command keeps its ID
-even when the next request arrives during reply construction. In report
-mode selection, USB publishes the reply before changing modes. Bluetooth
-changes modes and raises the report flag before sending the reply.
+and reply without the H4 packet type.
+
+The [Switch command list](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_subcommands_notes.md)
+identifies 17 operations that SI only acknowledges, including SPI erase
+and GPIO read. They use the same generic reply as unknown IDs and can
+echo a replacement command. IMU register read receives no reply. The
+dedicated handlers keep their own IDs when the next request arrives
+during reply construction. In report mode selection, USB publishes the
+reply before changing modes. Bluetooth changes modes and raises the
+report flag before sending the reply. The two command tables span
+`00–38` and `40–52` as in the original. The handler layout still differs.
+
 [Tests](tests/diff_subcommand.py) sweep all 256 command IDs on both routes,
 compare the controller state at length publication, input sampling and
 handoff to each transport, then exercise pairing, LED and IMU controls
@@ -459,6 +467,9 @@ SI reads the SPI address low byte first. Replacing the request between
 reads can combine the new high byte with the old low byte. The transport
 stays fixed while the length is sampled after address publication.
 Pairing chooses USB or ACL between length publication and input sampling.
+The four wired pairing steps use a separate table. Replacing step 2 with
+step 3 or vice versa during the reply copy leaves the sampled step intact.
+Only wired step 2 marks the profile for saving.
 Ordinary commands choose after sampling inputs. A link change at handoff
 can still redirect the rumble prefix. For example, an SPI read can queue
 its reply on USB and take the rumble sequence from the ACL frame.

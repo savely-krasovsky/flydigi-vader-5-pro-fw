@@ -9,13 +9,18 @@ from diff_kernel import KernelPair
 from machine import require
 
 
+CUSTOM_REPLIES = (1, 2, 3, 4, 6, 8, 16, 17, 0x21, 0x22, 0x30, 0x38, 0x40, 0x48)
+
+
 class SwitchHost(Board):
     # The 100-byte reply follows ten saved registers on the descending stack.
+    reply_buffer = Board.call_stack - 140
     ordered_windows = ((CONTROLLER, 6712), (0x72D8, 4), (INPUT, 80),
-                       (Board.call_stack - 140, 100))
+                       (reply_buffer, 100))
     change_command = False
     observe = False
     interrupt_length = False
+    next_step = None
     address_delay = None
     page = None
     page_source = None
@@ -54,6 +59,10 @@ class SwitchHost(Board):
                     self.store(self.page_source, b"UPDATED!")
                     self.page_source = None
             steps = super().run(1)
+            if self.next_step is not None and self.read(self.reply_buffer + 10, "B") == (0x21,):
+                # The wired pairing step was sampled before the template copy.
+                self.write(INPUT + 11, "B", self.next_step)
+                self.next_step = None
             if self.page and self.read(CONTROLLER+220, "H") == (self.page,):
                 require(self.read(CONTROLLER+126, "B") == (0,), "SPI address precedes count")
                 # Change the transport and the request once SI has
@@ -84,7 +93,9 @@ class SwitchHost(Board):
 def compare_routes(pair):
     # Replace the active link while a report is being constructed. Pairing
     # selects a route after publishing its length. SPI selects it even earlier.
-    commands = (1, 2, 3, 4, 6, 8, 16, 17, 0x21, 0x22, 0x30, 0x38, 0x40, 0x48, 0x5a)
+    # Get player lights and GPIO read have no SI handler. Include an
+    # unassigned ID to check the fallback uses the same command sample.
+    commands = (*CUSTOM_REPLIES, 0x31, 0x52, 0x5a)
     for usb, command, phase in product((0, 1), commands, ("length", "input sample", "handoff")):
         for cpu in pair.both:
             cpu.store(CONTROLLER, bytes(6712))
@@ -126,7 +137,8 @@ def compare_routes(pair):
                     ((0x67, b"\x21\x43") if early else (0x98, b"\x45\x23")), "Latched ACL header")
             reply = packets[0][9:]
         require(reply[1:3] == (b"\x26\x40" if early else b"\x15\x60"), "Reply timestamp and battery")
-        require(reply[14] == (0x48 if command == 0x5a else command), "Pending command sample")
+        expected = command if command in CUSTOM_REPLIES else 0x48
+        require(reply[14] == expected, "Pending command sample")
         # Some handlers consume the rumble prefix after handing off their reply.
         rumble = command in (3, 16, 0x21, 0x22, 0x30, 0x40, 0x48)
         require(cpu.read(CONTROLLER + 805, "B") == (0x0d if rumble else 0,), "Rumble route")
@@ -138,11 +150,13 @@ def compare(elf, app):
     rng = Random(0x1E05E4E)
 
     def submit(usb, command, args, *, matching=False, extended=False, pending=False,
-               observe=False, interrupt_length=False, page=None):
+               observe=False, interrupt_length=False, page=None, next_step=None):
         state = bytearray(rng.randbytes(6712))
         state[121], state[123], state[312] = 0x31 if extended else 0x30, command, 0
         state[440], state[516], state[520], state[524] = pending, rng.randrange(2), usb, 0
         pack_into("<I", state, 336, rng.choice((0, 1, 4)))
+        if command == 1:
+            state[324] = 0
         if matching:
             state[626:632] = args[1:7][::-1]
         if observe:
@@ -162,6 +176,9 @@ def compare(elf, app):
             cpu.store(INPUT, frame)
             cpu.observe, cpu.pending, cpu.phases = observe, False, []
             cpu.interrupt_length = interrupt_length
+            cpu.next_step = next_step
+            if next_step is not None:
+                cpu.write(cpu.reply_buffer + 10, "B", 0)
             cpu.page = page
             if page:
                 cpu.page_usb, cpu.page_args = usb, parameters
@@ -173,6 +190,7 @@ def compare(elf, app):
             if observe:
                 for cpu in pair.both:
                     cpu.observe = False
+                    require(cpu.next_step is None, "Wired pairing template copied")
                 require([phase for phase, _ in a.phases] ==
                         ["length", "input sample", "USB ready" if usb else "ACL send"],
                         "Reply publication order")
@@ -201,20 +219,35 @@ def compare(elf, app):
                 require(reply[20:28] == b"ORIGINAL", "SPI read precedes input sample")
             else:
                 require(a.load(location, 8) == b"UPDATED!", "SPI write follows input sample")
+        if command == 1:
+            dirty = int(usb and args[0] == 2)
+            require(a.read(CONTROLLER + 324, "B") == (dirty,),
+                    "Only wired pairing step 2 marks the profile dirty")
         if command == 0x40:
             require(a.read(CONTROLLER+129, "B") == (1,), "IMU forced on")
         return reply
 
     for usb, command in product((0, 1), range(256)):
-        submit(usb, command, bytes((0x10, 0x60, 0, 0, 12)))
+        reply = submit(usb, command, bytes((0x10, 0x60, 0, 0, 12)))
+        if command not in CUSTOM_REPLIES and command != 0x43:
+            require(reply[13:16] == bytes((0x80, command, 3)), "Generic acknowledgement")
     for usb, code, arg, pending, extended in product(
             (0, 1), (3, 6, 0x21, 0x22, 0x30, 0x40, 0x48),
             (0, 1, 2, 0x21, 0x30, 0x31, 0x3f, 0xff), (0, 1), (0, 1)):
         submit(usb, code, bytes((arg, 0, 4)), pending=pending, extended=extended)
     for usb, step, matching in product((0, 1), range(6), (0, 1)):
         reply = submit(usb, 1, bytes((step,)) + rng.randbytes(6), matching=matching)
+        expected = 3
         if usb and (step == 1 or (step == 4 and not matching)):
+            expected = 1
             require(reply[25:39] == b"Pro Controller", "Wired pairing name")
+        elif usb and step == 2:
+            expected = 2
+        require(reply[13:16] == bytes((0x81, 1, expected)), "Pairing step")
+    for step, replacement in ((2, 3), (3, 2)):
+        reply = submit(1, 1, bytes((step,)), observe=True, next_step=replacement)
+        require(reply[15] == step, "Wired pairing keeps the sampled step through the reply copy")
+
     for usb, command, (addr, size) in product((0, 1), (16, 17),
             ((0, 1), (0x5fff, 1), (0x6000, 24), (0x6020, 24), (0x603d, 18),
              (0x6050, 13), (0x60a8, 24), (0x60a9, 1), (0x60bf, 1), (0x60c0, 1),
@@ -224,7 +257,7 @@ def compare(elf, app):
         if command == 16 and reply[13] == 0x90:
             require(reply[15:20] == header, "SPI address and length")
 
-    for usb, code in product((0, 1), (1, 2, 3, 4, 6, 8, 16, 17, 0x21, 0x22, 0x30, 0x38, 0x40, 0x48)):
+    for usb, code in product((0, 1), CUSTOM_REPLIES):
         args = bytes((0x31, 0x60, 0, 0, 8)) + rng.randbytes(8) if code in (16, 17) else bytes((0x31,))
         if code == 0x21:
             args = bytes((0x21, 0, 4))
