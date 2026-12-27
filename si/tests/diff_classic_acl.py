@@ -130,6 +130,18 @@ def compare_sdp(elf, app):
             require(reply[6:8] == (value if field == 180 else pack("<H", 0x1250)),
                     "Search reply destination")
 
+    # Publishing the idle transfer phase follows the lookup of the
+    # record handle or UUID, even for a new search with no continuation.
+    for request, offset, replacement in (
+            (bytes.fromhex("04 00 01 00 0e 00 01 00 00 ff ff 35 05 0a 00 00 ff ff 00"), 16, 1),
+            (bytes.fromhex("06 00 01 00 0c 35 03 19 11 24 ff ff 35 00 00 00 00"), 16, 0),
+            (bytes.fromhex("06 00 01 00 0c 35 03 19 00 00 11 24 35 00 00 00 00"), 18, 0)):
+        pair.prepare()
+        reference = receive(request)
+        pair.prepare()
+        pair.replace_after(94, 0, PACKET+offset, bytes([replacement]))
+        require(receive(request) == reference, "SDP selection before resetting continuation")
+
     for mode, record in product((18, 19), (0, 1)):
         pair.prepare(mode=mode)
         request = bytearray.fromhex("04 00 01 00 0e 00 01 00 00 ff ff 35 05 0a 00 00 ff ff 00")

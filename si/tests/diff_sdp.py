@@ -1,5 +1,6 @@
 """Reassemble the five SDP query variants for both Bluetooth HID modes."""
 
+from pathlib import Path
 from struct import pack, unpack_from
 
 from board import Board, CONTROLLER
@@ -90,8 +91,53 @@ def check_records(mode, data):
     return records
 
 
+class SdpPair(KernelPair):
+    """Only the independent application can relocate the Classic records."""
+
+    records = 0x1E15EC5
+    pointer = CONTROLLER+456
+
+    def __init__(self, elf, app, windows, model):
+        super().__init__(elf, app, windows, model)
+        self.relocated = Path(elf).name == "application.elf"
+        if self.relocated:
+            self.base = self.rebuilt.symbols["sdp_services"]
+            self.size = 0
+            for mode, length in ((18, 528), (19, 706)):
+                source = self.factory.load(self.records+self.size, length)
+                target = self.rebuilt.load(self.base+self.size, length)
+                require(source == target, f"Relocated SDP records for mode {mode}")
+                check_records(mode, source)
+                self.size += length
+
+    def check_record(self, original, current):
+        offset = original - self.records
+        expected = self.base + offset if 0 <= offset < self.size else original
+        require(current == expected, f"SDP record pointer {current:#x} != {expected:#x}")
+
+    def snapshot(self, cpu, start, size):
+        data = super().snapshot(cpu, start, size)
+        offset = self.pointer - start
+        if self.relocated and cpu is self.rebuilt and 0 <= offset <= size-4:
+            original, = self.factory.read(self.pointer, "I")
+            self.check_record(original, unpack_from("<I", data, offset)[0])
+            data = data[:offset] + pack("<I", original) + data[offset+4:]
+        return data
+
+    def check(self, name):
+        if self.relocated and self.factory.ram_order is not None:
+            # Compare every access to the pointer, including intermediate
+            # values. Keep the original address, width and order checks.
+            events = self.rebuilt.ram_order.events
+            for index, (a, b) in enumerate(zip(self.factory.ram_order.events, events)):
+                if a[1:3] == (self.pointer, 4) and a[:3] == b[:3]:
+                    self.check_record(a[3], b[3])
+                    events[index] = a
+        super().check(name)
+
+
 def compare(elf, app):
-    pair = KernelPair(elf, app, ((CONTROLLER, 5924), (REPLY-4, 108)), SdpBoard)
+    pair = SdpPair(elf, app, ((CONTROLLER, 5924), (REPLY-4, 108)), SdpBoard)
 
     for response in (ATTRIBUTE, SEARCH):
         for phase, count in ((1, 64), (2, 64), (255, 1), (255, 63), (255, 64)):
@@ -117,13 +163,13 @@ def compare(elf, app):
     for mode, base, size in ((18, 0, 382), (19, 528, 570)):
         for cpu in pair.both:
             cpu.write(CONTROLLER+92, "BxB", mode, 0)
-            address = cpu.symbols.get("sdp_services", 0x1E15EC5) + base + 4
+            address = cpu.symbols.get("sdp_services", pair.records) + base + 4
             cpu.store(address, pack(">H", size-4))
         pair.call("sdp_attributes", 0x1E10914, HID, ATTRIBUTE)
         require(pair.factory.events == pair.rebuilt.events, "HID record first fragment")
         require(pair.factory.read(CONTROLLER+202, "H") == (size-3,), "Fixed HID record length")
         for cpu in pair.both:
-            address = cpu.symbols.get("sdp_services", 0x1E15EC5) + base + 4
+            address = cpu.symbols.get("sdp_services", pair.records) + base + 4
             cpu.store(address, pack(">H", size-3))
 
     for length in (95, 160):

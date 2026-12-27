@@ -17,6 +17,7 @@ enum {
     CONFIGURE_RESPONSE,
     DISCONNECT_REQUEST,
     DISCONNECT_RESPONSE,
+    ECHO_REQUEST,
     INFORMATION_REQUEST = 10,
     INFORMATION_RESPONSE
 };
@@ -74,19 +75,19 @@ static void send_signal(const SignalPacket *packet)
     controller.acl_sent++;
 }
 
-static uint16_t remote_channel(unsigned service, uint16_t fallback)
+static const void *remote_channel(unsigned service)
 {
     switch (service) {
         case PSM_SDP:
-            return controller.channels.remote_sdp;
+            return &controller.channels.remote_sdp;
         case PSM_RFCOMM:
-            return 0;
+            return catalog.rfcomm_channel;
         case PSM_HID_CONTROL:
-            return controller.channels.remote_control;
+            return &controller.channels.remote_control;
         case PSM_HID_INTERRUPT:
-            return controller.channels.remote_interrupt;
+            return &controller.channels.remote_interrupt;
         default:
-            return fallback;
+            return NULL;
     }
 }
 
@@ -129,37 +130,50 @@ void channels_configure(unsigned service)
 static void incoming_channel(uint8_t *packet)
 {
     Channels *channels = &controller.channels;
-    if (++channels->last > UINT8_MAX)
-        channels->last = 0x44;
+    uint16_t local = channels->last + 1;
+    if (local > UINT8_MAX)
+        local = 0x44;
+    channels->last = local;
     packet[8] = 0;
-    switch (controller.channel_argument) {
+    unsigned service = controller.channel_argument;
+    switch (service) {
         case PSM_SDP:
             controller.channel_service = PSM_SDP;
             bt_copy16(&channels->remote_sdp, packet + 14);
-            channels->local_sdp = channels->last;
+            channels->local_sdp = local;
             break;
         case PSM_HID_CONTROL:
             bt_copy16(&channels->remote_control, packet + 14);
             controller.channel_service = PSM_HID_CONTROL;
-            channels->local_control = channels->last;
+            channels->local_control = local;
             if (controller.incoming_link != 1)
                 controller.incoming_link = 1;
             break;
         case PSM_HID_INTERRUPT:
-            if (controller.incoming_link == 1)
+            if (controller.incoming_link == 1) {
                 hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
+                local = channels->last;
+            }
             /* The source CID is still in the packet during the scan command. */
             bt_copy16(&channels->remote_interrupt, packet + 14);
             controller.channel_service = PSM_HID_INTERRUPT;
-            channels->local_interrupt = channels->last;
+            channels->local_interrupt = local;
+            break;
+        default:
+            service = controller.channel_service;
             break;
     }
 
     SignalPacket reply;
     prepare_signal(&reply, connect_response, sizeof connect_response, controller.connection_handle,
                    controller.request_id);
-    put_word(reply.value, channels->last);
-    put_word(reply.value + 2, remote_channel(controller.channel_service, 65));
+    const void *remote = remote_channel(service);
+    if (remote)
+        copy_channel(reply.value + 2, remote);
+    /* Retain the allocated low byte. The high byte is sampled again
+     * when the reply is assembled, after both remote CID octets. */
+    reply.value[0] = local;
+    reply.value[1] = ((const uint8_t *)&channels->last)[1];
     send_signal(&reply);
     task_delay(1);
     channels_configure(controller.channel_service);
@@ -174,7 +188,8 @@ static void outgoing_channel(uint8_t result, const uint8_t destination[2])
     }
     controller.flags &= ~PEER_CONNECTING;
     Channels *channels = &controller.channels;
-    switch (controller.channel_service) {
+    unsigned service = controller.channel_service;
+    switch (service) {
         case PSM_SDP:
             bt_copy16(&channels->remote_sdp, destination);
             channels->local_sdp = channels->last;
@@ -188,7 +203,7 @@ static void outgoing_channel(uint8_t result, const uint8_t destination[2])
             channels->local_interrupt = channels->last;
             break;
     }
-    channels_configure(controller.channel_service);
+    channels_configure(service);
 }
 
 static void configuration_complete(void)
@@ -208,7 +223,8 @@ static void configuration_complete(void)
 
     if (controller.incoming_link == 1 && !(controller.profile_dirty & 1)) {
         controller.profile_dirty = 1;
-        memset(controller.link_key, 1, sizeof controller.link_key);
+        for (unsigned i = 0; i < sizeof controller.link_key; ++i)
+            controller.link_key[i] = 1;
     }
     controller.control_ready = 2;
     controller.wireless_ready = 1;
@@ -216,8 +232,10 @@ static void configuration_complete(void)
     controller.incoming_link = 0;
     controller.retry_phase = 0;
     controller.retry_ticks = 0;
-    if ((controller.flags & VENDOR_SESSION) && (controller.flags & USB_HOST)) {
-        controller.flags &= ~USB_HOST;
+    /* The USB interrupt can change ownership between these two checks. */
+    volatile uint32_t *flags = &controller.flags;
+    if ((*flags & VENDOR_SESSION) && (*flags & USB_HOST)) {
+        *flags &= ~USB_HOST;
         usb_disable();
     }
 }
@@ -243,8 +261,11 @@ static void disconnect_channel(const uint8_t *source, ClassicRequest request)
     uint16_t remote = controller.source_channel;
     if (remote == controller.channels.remote_control) {
         bluetooth_disconnect();
-        if (controller.link_state) {
-            if (controller.flags & USB_HOST) {
+        volatile Controller *pad = &controller;
+        uint8_t state = pad->link_state;
+        uint32_t flags = pad->flags;
+        if (state) {
+            if (flags & USB_HOST) {
                 controller.pending_mode = IDLE_MODE;
                 task_post(bt_main_name, BT_CABLE, 0, NULL);
             }
@@ -252,10 +273,10 @@ static void disconnect_channel(const uint8_t *source, ClassicRequest request)
             controller.hid_ready = 0;
             controller.disconnect_pending = 0;
             controller.wireless_ready = 0;
-            if (controller.flags & SWITCH_PAGE) {
-                controller.flags |= RETRY_DISCONNECT;
-                controller.retry_action = RETRY_CONNECT;
-                controller.retry_delay = 10;
+            if (flags & SWITCH_PAGE) {
+                pad->flags |= RETRY_DISCONNECT;
+                pad->retry_action = RETRY_CONNECT;
+                pad->retry_delay = 10;
             } else
                 controller.wired_requested = 1;
         }
@@ -314,6 +335,9 @@ void channels_signal(uint8_t *packet, ClassicRequest request)
         case DISCONNECT_REQUEST:
             packet[8] = 0;
             disconnect_channel(packet + 14, request);
+            break;
+        case ECHO_REQUEST:
+            controller.request_id = request.identifier;
             break;
         case INFORMATION_REQUEST:
             if (packet[10] >= 2)

@@ -88,22 +88,32 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
                          SERVICE_SEARCH);
             break;
         case SERVICE_ATTRIBUTE: {
-            unsigned handle = packet[16] | packet[14] << 8;
-            if (!packet[21 + packet[20]])
+            /* Of the big-endian record handle only its second and fourth
+             * octets participate in the lookup. */
+            uint8_t size = packet[20];
+            uint8_t group = packet[14];
+            uint8_t continuation = packet[21 + size];
+            uint8_t record = packet[16];
+            if (!continuation)
                 controller.sdp_phase = SDP_IDLE;
-            if (handle == 0x100)
-                sdp_attributes(SDP_HID, SDP_ATTRIBUTE_REPLY);
-            else if (handle == 0x101)
-                sdp_attributes(SDP_PNP, SDP_ATTRIBUTE_REPLY);
+            if (group == 1) {
+                if (record == 0)
+                    sdp_attributes(SDP_HID, SDP_ATTRIBUTE_REPLY);
+                else if (record == 1)
+                    sdp_attributes(SDP_PNP, SDP_ATTRIBUTE_REPLY);
+            }
             break;
         }
         case SEARCH_ATTRIBUTE: {
             packet[8] = 0;
-            unsigned service = bt_load16(packet + 16);
-            if (!service)
-                service = bt_load16(packet + 18);
+            uint8_t low = packet[16], high = packet[17];
+            if (!low && !high) {
+                low = packet[18];
+                high = packet[19];
+            }
             if (packet[length - 3] != 2 && !packet[length - 1])
                 controller.sdp_phase = SDP_IDLE;
+            unsigned service = low | high << 8;
             if (service == SDP_ALL || service == SDP_HID || service == SDP_PNP)
                 sdp_attributes(service, SDP_SEARCH_ATTRIBUTE_REPLY);
             else
