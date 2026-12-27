@@ -22,7 +22,7 @@ from host_radio import ATT, TX, Peripheral, direct_report, input_notification, m
 from kernel import RUNNING
 from le_callbacks import CALLBACKS, check_tables
 from machine import require
-from switch_burst import pending_during_switch
+from switch_burst import guard_failure, pending_during_switch
 
 
 HOST_ACL = 0x400002
@@ -455,4 +455,6 @@ def compare(elf, app):
     disconnect(1)
     require([entry[1:] for entry in reports[0]] == expected, "Direct input ACL reports")
     rings.finish()
+    require(guard_failure(a) == guard_failure(b), "SWI reset sequence")
+    counts["SWI stack guard reset"] += 1
     return counts, a.coverage()
