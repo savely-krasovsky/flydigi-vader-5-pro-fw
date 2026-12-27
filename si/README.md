@@ -1259,6 +1259,13 @@ layout](reconstruction/literals.h) keeps that read within a single object.
 The clock and wake drivers use the same fields. The host test compares the
 complete wire reply, including the otherwise unused bytes.
 
+The Classic and LE paths write the low channel byte before reading the
+high byte. LE reuses the handle byte that selected the path, stores both
+bytes including the flags and then masks the handle to twelve bits.
+The request record receives the original channel even if the current
+channel has changed. [Header tests](tests/diff_host.py) change the packet
+and the shared fields between individual stores.
+
 The original inbound ACL routine spans 9,630 bytes including jump tables.
 Its C implementation is split across the dispatch, signaling, SDP, HID,
 SMP, ATT, GATT and profile modules. The region report attributes the

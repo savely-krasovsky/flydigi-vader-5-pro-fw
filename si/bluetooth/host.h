@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 void host_task(void);
-void le_acl(uint8_t *packet, uint16_t length);
+void le_acl(const uint8_t *packet, uint8_t handle_low);
 void classic_acl(uint8_t *packet, uint16_t length);
 void host_acl(uint8_t *packet, uint16_t length);
 

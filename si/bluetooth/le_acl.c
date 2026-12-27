@@ -58,15 +58,32 @@ static void write_command(const uint8_t *value, unsigned length)
     flashplay_command(controller.le_write.bytes, length);
 }
 
-void le_acl(uint8_t *packet, uint16_t length)
+void le_acl(const uint8_t *packet, uint8_t handle_low)
 {
-    (void)length;
-    controller.att_channel = bt_read16(packet, 6);
-    controller.le_handle.value = bt_read16(packet, 0) & 0xfff;
-    controller.le_request.channel = controller.att_channel;
-    controller.le_request.start = bt_read16(packet, 9);
-    controller.le_request.end = bt_read16(packet, 11);
-    switch (controller.le_request.channel) {
+    /* The two channel bytes are reused in the request record. The low
+     * handle byte is the one the host already used to choose this path. */
+    uint8_t *channel = (uint8_t *)&controller.att_channel;
+    uint8_t low = packet[6];
+    channel[0] = low;
+    uint8_t high = packet[7];
+    channel[1] = high;
+    uint8_t *handle = (uint8_t *)&controller.le_handle.value;
+    handle[0] = handle_low;
+    handle[1] = packet[1];
+    controller.le_handle.value &= 0xfff;
+
+    /* The first two payload bytes are latched before publishing the CID.
+     * A request with no handle range still updates these shared fields. */
+    LeRequest *request = &controller.le_request;
+    uint8_t first = packet[9], second = packet[10];
+    uint8_t *cid = (uint8_t *)&request->channel;
+    cid[0] = low;
+    cid[1] = high;
+    uint8_t *start = (uint8_t *)&request->start;
+    start[0] = first;
+    start[1] = second;
+    bt_copy16(&request->end, packet + 11);
+    switch (request->channel) {
         case SMP_CID:
             smp_receive(packet + 8);
             break;
@@ -76,11 +93,11 @@ void le_acl(uint8_t *packet, uint16_t length)
             break;
         default:
             if (packet[8] == ATT_READ)
-                att_read(controller.le_request.start);
+                att_read(request->start);
             else if (packet[8] == ATT_READ_BLOB)
-                att_read_blob(controller.le_request.start, controller.le_request.end);
+                att_read_blob(request->start, request->end);
             else if (packet[8] == ATT_WRITE)
-                write_request(controller.le_request.start, packet + 11, packet[4] - 3);
+                write_request(request->start, packet + 11, packet[4] - 3);
             else if (packet[8] == ATT_WRITE_COMMAND)
                 write_command(packet + 11, packet[4] - 3);
             else

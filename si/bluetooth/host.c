@@ -289,9 +289,7 @@ static void le_event(const uint8_t *event)
             set_peer_address(event + 8);
             select_le_peer();
             /* The second byte is visible before the handle flags are masked. */
-            uint8_t *handle = (uint8_t *)&controller.le_handle.value;
-            handle[0] = event[4];
-            handle[1] = event[5];
+            bt_copy16(&controller.le_handle.value, event + 4);
             controller.le_handle.value &= 0xfff;
             task_delay(1);
             if (controller.flashplay.connect == 3) {
@@ -407,10 +405,11 @@ static HciHost *new_host(void)
 
 void host_acl(uint8_t *packet, uint16_t length)
 {
-    if (packet[0] == controller.connection_handle)
+    uint8_t handle_low = packet[0];
+    if (handle_low == controller.connection_handle)
         classic_acl(packet, length);
     else
-        le_acl(packet, length);
+        le_acl(packet, handle_low);
 }
 
 void host_task(void)
