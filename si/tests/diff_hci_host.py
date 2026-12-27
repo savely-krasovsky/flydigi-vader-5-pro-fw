@@ -10,6 +10,7 @@ from pathlib import Path
 from struct import pack
 
 from board import CONTROLLER, packet as board_packet
+from bus import DMA_IRQ
 from diff_dongle import boot_pointers, compare_state
 from diff_le import EXCHANGE, LAYER, RADIOS, SLOTS, list_entries
 from diff_le_adv import PEER
@@ -21,6 +22,7 @@ from host_radio import ATT, TX, Peripheral, direct_report, input_notification, m
 from kernel import RUNNING
 from le_callbacks import CALLBACKS, check_tables
 from machine import require
+from switch_burst import pending_during_switch
 
 
 HOST_ACL = 0x400002
@@ -157,15 +159,26 @@ def compare(elf, app):
             require(data[:2] == ("H4", 4) and data[3] == expected and
                     post == ("post", 0x400001, ()), "H4 event and host mailbox wake")
 
-    def interrupt():
+    def interrupt(burst=None):
         original.clear()
         linked.clear()
         for log in released:
             log.clear()
-        for cpu in (a, b):
-            cpu.radio_interrupt()
+        if burst is not None:
+            require(pending_during_switch(a, *burst) == pending_during_switch(b, *burst),
+                    "Pending device interrupts during task switch")
+            counts["Concurrent SPI, LE and tick"] += 1
+        else:
+            for cpu in (a, b):
+                cpu.radio_interrupt()
         check()
-        return advance()
+        packets = advance()
+        if burst is not None:
+            for cpu in (a, b):
+                cpu.spi_edge(DMA_IRQ)
+                cpu.spi_select(False)
+            check()
+        return packets
 
     def advance():
         first = a.next_frame()
@@ -184,15 +197,15 @@ def compare(elf, app):
         counts["LE scheduled connection"] += 1
         return link
 
-    def deliver(bank, llid, payload):
+    def deliver(bank, llid, payload, burst=None):
         pointer = a.prepare_rx(bank, llid, payload)
         require(pointer == b.prepare_rx(bank, llid, payload), "RX bank address")
-        return pointer, interrupt()
+        return pointer, interrupt(burst)
 
-    def receive(bank, data, channel=ATT):
+    def receive(bank, data, channel=ATT, burst=None):
         payload = pack("<HH", len(data), channel)+data
         received = pack("<HH", 0x2050, len(payload))+payload
-        pointer, packets = deliver(bank, 2, payload)
+        pointer, packets = deliver(bank, 2, payload, burst)
         require(original[:3] == [("H4", 2, pointer, received),
                                  ("post", HOST_ACL, (pointer, len(received))),
                                  ("receive", pointer, received)], "ACL packet handoff")
@@ -266,8 +279,8 @@ def compare(elf, app):
                 require(released[0].count(packet) == 1, "Abandoned TX buffer was not freed once")
         counts["LE scheduled disconnect"] += 1
 
-    def request(bank, att, response=None, *, limit=27, pending=False, wait=False):
-        pointer, packets = receive(bank, att)
+    def request(bank, att, response=None, *, limit=27, pending=False, wait=False, burst=None):
+        pointer, packets = receive(bank, att, burst=burst)
         require(len(packets) == 1 and packets[0][0] == 2 and len(packets[0][1]) > 8,
                 "Expected a single ATT response")
         if response is None:
@@ -434,6 +447,9 @@ def compare(elf, app):
     require(not advance() and original[3:] == [("release", pointer)] and
             a.read(TX+4, "I") == (0,), "Duplicate connection parameter request")
     acknowledge(0)
+    for index in range(8):
+        burst = main_sample(76+index), index < 4
+        request(index & 1, b"\x0a\x0e\0", b"\x0b7.1.2.1", burst=burst)
     # Terminate while the second DMA bank still owns the continuation.
     request(0, discovery, declarations, pending=True)
     disconnect(1)

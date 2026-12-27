@@ -132,6 +132,16 @@ in a single input section so the assembler can use local branches.
 Both links check the RAM location of every member in
 [the kernel tests](../tests/test_kernel.py).
 
+The [switch test](../tests/switch_burst.py) raises SPI DMA, LE RX and tick
+interrupts together during a software context switch. It checks all 19
+saved words on the outgoing stack and the restored registers at each IRQ
+entry. With these handlers the pending interrupts wait for RTI and run in
+priority order before the incoming task's first instruction. IRQ entry
+closes bit 8 of ICFG in the emulator. STI opens only bit 9. This exercises
+pending lines during a handler, without forcing nested execution by
+changing the processor's mask. The test checks the SPI and ATT replies,
+the stack guards and the following scheduler switch.
+
 ## Heap and fault handling
 
 The allocator's initialization flag and three heap words occupy 16 bytes
