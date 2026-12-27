@@ -27,6 +27,9 @@ int update_complete(int error)
     return 0;
 }
 
+/* Cancellation and verification share the short abort path. */
+#pragma code_seg(".text.update_cancel")
+
 void update_cancel(void)
 {
     if (controller.update) {
@@ -55,3 +58,5 @@ int update_checked(int match)
     }
     return 0;
 }
+
+#pragma code_seg()

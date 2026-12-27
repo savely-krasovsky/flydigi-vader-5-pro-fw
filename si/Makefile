@@ -51,9 +51,11 @@ NOR_API := flash_address flash_cache_drop flash_offset nor_busy nor_cache_prime 
 LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/scheduler.o system/mailbox.o \
                    system/queue_irq.o system/post.o usb/mass_sync.o system/application_wait.o \
                    system/delay.o system/queue.o system/interrupt.o system/event_queue.o system/mutex.o \
-                   system/queue_init.o system/task.o usb/mass_shutdown.o system/semaphore.o system/device.o \
+                   system/queue_init.o system/task.o usb/controller.o usb/events.o \
+                   usb/mass_shutdown.o system/semaphore.o system/device.o \
+                   storage/update_events.o system/task_stop.o \
                    system/task_exit.o system/message.o system/heap.o system/heap_release.o $(NOR) \
-                   usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
+                   usb/receive.o usb/device.o system/fault.o usb/interface.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/pll.o \
                    driver/clock_switch.o driver/clock_boot.o \
                    driver/buttons.o driver/button_scan.o link/bus_start.o link/dongle.o \
@@ -84,7 +86,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    storage/update_flash.o storage/update_session.o storage/update_directory.o \
                    storage/update.o storage/vm_access.o \
                    system/idle.o system/task_state.o system/stack_frame.o system/buffer.o \
-                   usb/endpoint.o usb/control.o usb/events.o \
+                   usb/endpoint.o usb/control.o \
                    usb/memory.o usb/config.o usb/power.o usb/port.o usb/mode.o \
                    usb/mass_setup.o usb/mass_worker.o usb/standard.o usb/request.o usb/descriptor.o \
                    usb/report_select.o usb/setup.o \
@@ -150,7 +152,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u le_slot_alloc -u le_radio_alloc -u le_attach -u le_standby \
        -u radio_tx_power -u radio_tx_settings -u tws_esco_countdown \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
-       -u list_remove -u list_append -u queue_send -u mass_shutdown -u application_wait \
+       -u list_remove -u list_append -u queue_send -u application_wait \
        -u mass_send -u mass_task -u usb_read_packet -u usb_take_rx \
        -u mass_start -u mass_stop -u gpio_input -u gpio_digital \
        -u usb_rx_status $(addprefix -u ,$(USB_CONTROL_API) $(NOR_API)) \
@@ -183,7 +185,7 @@ MODULES := bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq 
            link/wireless \
            profile/axis profile/mapping profile/report profile/source \
            storage/address storage/config storage/file_open storage/router \
-           storage/update_events storage/vm_flash storage/vm_write \
+           storage/vm_flash storage/vm_write \
            switch/calibration system/application system/diagnostic system/event_registry \
            system/scheduler_boot system/task_config usb/bus usb/endpoint_config usb/features
 # Inline the position and tick updates for each Flashplay movement mode.

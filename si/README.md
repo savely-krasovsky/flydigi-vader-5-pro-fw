@@ -1852,7 +1852,11 @@ The [task table](system/task_config.c) gives stack sizes in words and
 queue sizes in bytes. The task tests instantiate all nine configurations
 in a fresh [heap](system/heap.c), compare their stack and mailbox allocations
 and remove them again. They use test entry points to isolate scheduling
-from the nine task bodies. Mailbox tests exercise callback arguments,
+from the nine task bodies. The [termination service](system/task_stop.c)
+propagates the SDK status from task deletion. The USB and update paths
+discard it. LTO removes the unused return values, so the teardown tests
+check scheduler and mailbox state without assuming a result in R0.
+Mailbox tests exercise callback arguments,
 results, semaphore notifications and cancellation. The ARM test follows
 the Switch connect request through both SPI controllers to the real
 `btmainstack` queue and checks the event consumed by the SI reader.

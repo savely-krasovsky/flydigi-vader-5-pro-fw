@@ -57,8 +57,3 @@ void task_launch(TaskEntry entry, const char *name)
         }
     task_launch_failed();
 }
-
-void task_terminate(const char *name)
-{
-    task_delete(name);
-}
