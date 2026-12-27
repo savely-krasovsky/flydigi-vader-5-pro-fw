@@ -1,9 +1,10 @@
 #include "bluetooth/aes128.h"
+#include "reconstruction/catalog.h"
 #include <string.h>
 
 /* FIPS 197, tables 4 and 5. The schedule stores each column as a word
  * with row zero in the high byte. The state itself is column-major. */
-static const uint8_t sbox[256] = {
+const uint8_t sbox[256] = {
     0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,
     0xca, 0x82, 0xc9, 0x7d, 0xfa, 0x59, 0x47, 0xf0, 0xad, 0xd4, 0xa2, 0xaf, 0x9c, 0xa4, 0x72, 0xc0,
     0xb7, 0xfd, 0x93, 0x26, 0x36, 0x3f, 0xf7, 0xcc, 0x34, 0xa5, 0xe5, 0xf1, 0x71, 0xd8, 0x31, 0x15,
@@ -21,70 +22,113 @@ static const uint8_t sbox[256] = {
     0xe1, 0xf8, 0x98, 0x11, 0x69, 0xd9, 0x8e, 0x94, 0x9b, 0x1e, 0x87, 0xe9, 0xce, 0x55, 0x28, 0xdf,
     0x8c, 0xa1, 0x89, 0x0d, 0xbf, 0xe6, 0x42, 0x68, 0x41, 0x99, 0x2d, 0x0f, 0xb0, 0x54, 0xbb, 0x16,
 };
-static const uint32_t rcon[] = {0,          0x01000000, 0x02000000, 0x04000000,
-                                0x08000000, 0x10000000, 0x20000000, 0x40000000,
-                                0x80000000, 0x1b000000, 0x36000000};
+const uint32_t rcon[] = {0,          0x01000000, 0x02000000, 0x04000000, 0x08000000, 0x10000000,
+                         0x20000000, 0x40000000, 0x80000000, 0x1b000000, 0x36000000};
 
 bool aes128_init(Aes128 *context, const uint8_t key[16])
 {
     if (!context || !key)
         return false;
     for (unsigned i = 0; i < 4; i++, key += 4)
-        context->round[0][i] = (uint32_t)key[0] << 24 | key[1] << 16 | key[2] << 8 | key[3];
+        context->words[i] = (uint32_t)key[0] << 24 | key[1] << 16 | key[2] << 8 | key[3];
 
-    for (unsigned round = 1; round <= 10; round++) {
-        uint32_t last = context->round[round - 1][3];
-        uint32_t word = (uint32_t)sbox[last >> 16 & 255] << 24 | sbox[last >> 8 & 255] << 16 |
-                        sbox[last & 255] << 8 | sbox[last >> 24];
-        word ^= rcon[round];
-        for (unsigned i = 0; i < 4; i++) {
-            word ^= context->round[round - 1][i];
-            context->round[round][i] = word;
+    for (unsigned i = 4; i < AES128_WORDS; ++i) {
+        uint32_t word = context->words[i - 1];
+        if (i % 4 == 0) {
+            word = (uint32_t)catalog.reports.sbox[word >> 16 & 255] << 24 |
+                   catalog.reports.sbox[word >> 8 & 255] << 16 |
+                   catalog.reports.sbox[word & 255] << 8 | catalog.reports.sbox[word >> 24];
+            word ^= catalog.rcon[i / 4];
         }
+        context->words[i] = context->words[i - 4] ^ word;
     }
     return true;
 }
 
+static void copy_block(uint8_t out[16], const uint8_t in[16])
+{
+    memcpy(out, in, 16);
+}
+
 static void add_round_key(uint8_t state[16], const uint32_t key[4])
 {
-    for (unsigned i = 0; i < 4; i++) {
-        state[4 * i] ^= key[i] >> 24;
-        state[4 * i + 1] ^= key[i] >> 16;
-        state[4 * i + 2] ^= key[i] >> 8;
-        state[4 * i + 3] ^= key[i];
-    }
+    /* The schedule stores big-endian words. The state is column-major. */
+#define ADD_COLUMN(i)                                                                              \
+    do {                                                                                           \
+        state[4 * (i)] ^= key[i] >> 24;                                                            \
+        state[4 * (i) + 1] ^= key[i] >> 16;                                                        \
+        state[4 * (i) + 2] ^= key[i] >> 8;                                                         \
+        state[4 * (i) + 3] ^= key[i];                                                              \
+    } while (0)
+    ADD_COLUMN(0);
+    ADD_COLUMN(1);
+    ADD_COLUMN(2);
+    ADD_COLUMN(3);
+#undef ADD_COLUMN
 }
 
-static uint8_t xtime(uint8_t value)
+static void shift_rows(uint8_t out[16], const uint8_t in[16])
 {
-    return (value << 1) ^ ((value & 0x80) ? 0x1b : 0);
+    /* ShiftRows rotates each row left by its row index. */
+    out[0] = in[0];
+    out[1] = in[5];
+    out[2] = in[10];
+    out[3] = in[15];
+    out[4] = in[4];
+    out[5] = in[9];
+    out[6] = in[14];
+    out[7] = in[3];
+    out[8] = in[8];
+    out[9] = in[13];
+    out[10] = in[2];
+    out[11] = in[7];
+    out[12] = in[12];
+    out[13] = in[1];
+    out[14] = in[6];
+    out[15] = in[11];
 }
 
-static void mix_column(const uint8_t in[4], uint8_t out[4])
+static unsigned xtime(uint8_t value)
 {
-    uint8_t sum = in[0] ^ in[1] ^ in[2] ^ in[3];
-    for (unsigned i = 0; i < 4; i++)
-        out[i] = in[i] ^ sum ^ xtime(in[i] ^ in[(i + 1) % 4]);
+    return (uint8_t)((value << 1) ^ ((value & 0x80) ? 0x1b : 0));
+}
+
+static void mix_column(uint8_t out[4], const uint8_t in[4])
+{
+    /* Each row uses the four input coefficients in matrix order. */
+    out[0] = xtime(in[0]) ^ xtime(in[1]) ^ in[1] ^ in[2] ^ in[3];
+    out[1] = in[0] ^ xtime(in[1]) ^ xtime(in[2]) ^ in[2] ^ in[3];
+    out[2] = in[0] ^ in[1] ^ xtime(in[2]) ^ xtime(in[3]) ^ in[3];
+    out[3] = xtime(in[0]) ^ in[0] ^ in[1] ^ in[2] ^ xtime(in[3]);
 }
 
 bool aes128_encrypt(uint8_t output[16], const uint8_t input[16], const Aes128 *context)
 {
     if (!output || !input || !context)
         return false;
-    uint8_t state[16], shifted[16];
-    memcpy(state, input, sizeof state);
-    add_round_key(state, context->round[0]);
-    for (unsigned round = 1; round <= 10; round++) {
-        for (unsigned i = 0; i < 16; i++)
-            shifted[i] = sbox[state[(i + 4 * (i % 4)) % 16]];
-        if (round == 10)
-            memcpy(state, shifted, sizeof state);
-        else
-            for (unsigned i = 0; i < 16; i += 4)
-                mix_column(shifted + i, state + i);
-        add_round_key(state, context->round[round]);
+
+    uint8_t scratch[16], state[16];
+    copy_block(state, input);
+    add_round_key(state, context->words);
+
+    unsigned round;
+    for (round = 0;; ++round) {
+        for (unsigned i = 0; i < sizeof state; ++i)
+            state[i] = catalog.reports.sbox[state[i]];
+        shift_rows(scratch, state);
+        copy_block(state, scratch);
+        /* The final round omits MixColumns. */
+        if (round >= AES128_ROUNDS - 1)
+            break;
+        mix_column(scratch, state);
+        mix_column(scratch + 4, state + 4);
+        mix_column(scratch + 8, state + 8);
+        mix_column(scratch + 12, state + 12);
+        copy_block(state, scratch);
+        add_round_key(state, context->words + 4 * (round + 1));
     }
-    memcpy(output, state, sizeof state);
+    add_round_key(state, context->words + 4 * (round + 1));
+    copy_block(output, state);
     memset(state, 0, sizeof state);
     return true;
 }

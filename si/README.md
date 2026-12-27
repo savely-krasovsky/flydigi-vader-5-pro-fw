@@ -984,8 +984,10 @@ descriptor selector uses that second base. The Switch startup code reads
 the factory page between the maps using the first base. The last report
 descriptor ends at 0x1e158c5. The four Bluetooth inquiry responses start
 there, without any alignment gap. The Switch MCU checksum lookup uses
-the first base plus 5,973 bytes. The linked table ends at 0x1e15dc5,
-covering 6,229 bytes and omitting the trailing C structure padding.
+the first base plus 5,973 bytes. The AES S-box follows the checksum table
+at 0x1e15dc5. Both the key schedule and the block transform index it from
+the first base. The linked table ends at 0x1e15ec5, covering 6,485 bytes
+and omitting the trailing C structure padding.
 Each module supplies its own constants. The link plan writes their section
 rules to `catalog.ld` for all three links and checks each size. The
 [layout tests](tests/test_layout.py) verify the address of every member.
@@ -1462,6 +1464,10 @@ The [LE host](bluetooth/smp.c) uses [software AES-128](bluetooth/aes128.c)
 for legacy pairing and private address resolution. This is separate from
 the radio's AES and CCM peripherals. Tests use the FIPS 197 block example,
 the Bluetooth Core `c1` and `ah` examples, and synthetic peer records.
+The six software AES functions occupy one 702-byte unit with local calls.
+[Transfer tests](tests/diff_aes128.py) check the 16-byte input copy, the
+ten ShiftRows and nine MixColumns copies, the output copy and the final
+clear. They check the same sequence with separate and in-place buffers.
 The [SMP block routines](bluetooth/smp_block.c) share the byte-order
 conversion used by both operations. The tests cover every byte alignment,
 in-place reversal and an XOR destination shared with either input.

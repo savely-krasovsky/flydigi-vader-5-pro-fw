@@ -6,8 +6,10 @@
 
 /* The host implements FIPS 197 in software, independently of the
  * controller's single-block and CCM peripherals. */
+enum { AES128_ROUNDS = 10, AES128_WORDS = 4 * (AES128_ROUNDS + 1) };
+
 typedef struct {
-    uint32_t round[11][4];
+    uint32_t words[AES128_WORDS];
 } Aes128;
 
 _Static_assert(sizeof(Aes128) == 176, "AES-128 expanded key");

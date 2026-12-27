@@ -108,12 +108,14 @@ _Static_assert(offsetof(FirmwareCatalog, rfcomm_channel) == 6 &&
                    offsetof(FirmwareCatalog, core_name) == 799 &&
                    offsetof(FirmwareCatalog, spi_ports) == 948 &&
                    offsetof(FirmwareCatalog, spi_mux) == 960 &&
+                   offsetof(FirmwareCatalog, rcon) == 3260 &&
                    offsetof(FirmwareCatalog, spi_routes) == 3400 &&
                    offsetof(FirmwareCatalog, timer_divisors) == 3916 &&
                    offsetof(FirmwareCatalog, baud_reply) == 3980 &&
                    offsetof(FirmwareCatalog, reports) == 4108 &&
                    offsetof(FirmwareCatalog, reports.factory_defaults) == 4358 &&
-                   offsetof(FirmwareCatalog, reports.crc8_table) == 5973,
+                   offsetof(FirmwareCatalog, reports.crc8_table) == 5973 &&
+                   offsetof(FirmwareCatalog, reports.sbox) == 6229,
                "BR23 merged constant table");
 
 extern const FirmwareCatalog catalog;
