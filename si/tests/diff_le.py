@@ -1041,6 +1041,7 @@ class ConnectionSetup(RadioExchange):
     # Single-step just one transition to observe intermediate DMA writes.
     option_trace = None
     debug_index = None
+    replace_parameters = False
 
     def mmio(self, address, width, write, value):
         if self.debug_index is not None and address == PORT-28 and not write:
@@ -1073,11 +1074,18 @@ class ConnectionSetup(RadioExchange):
         require((slot, instant) == (SLOTS, 0), "Initial connection instant")
         require(self.read(RADIOS+349, "B") == (0x5a,), "Instant cleared before hardware update")
         require(self.read(RADIOS+596, "H") == (0x1204,), "PHY anchor after slot change")
+        # The frame already owns its access address and CRC. The later
+        # window, period and channel reads use the live LLData record.
+        require(self.load(RADIOS+10, 4) == b"ABCD" and self.load(RADIOS+68, 4) == b"abc\0",
+                "Connection identifiers published before setting the instant")
+        if self.replace_parameters:
+            self.write(PAYLOAD, "4s3sBHHHH5sBHH", b"WXYZ", b"xyz", 2, 3, 31, 0, 400,
+                       bytes([1, 8, 0, 0, 16]), 0x69, 1000, 125)
         self.write(slot, "I", RADIOS)
         self.write(RADIOS+338, "B", 1)
 
 
-def check_connection_setup(pair):
+def check_connection_setup(pair, *, replace_parameters=False):
     for cpu in pair.both:
         cpu.write(PAYLOAD, "4s3sBHHHH5sBHH", b"ABCD", b"abc", 1, 0, 32, 0, 200,
                   b"\xff"*5, 0xE5, 1000, 125)
@@ -1092,11 +1100,19 @@ def check_connection_setup(pair):
         cpu.hook(cpu.symbols.get("bt_read16", 0x1E0E5F4), cpu.read_parameter)
         cpu.hook(cpu.symbols.get("le_set_instant", 0x1E19722), cpu.set_instant)
         cpu.option_trace = []
+        cpu.replace_parameters = replace_parameters
     pair.call("le_control", 0x1E19960, SLOTS, 6, PAYLOAD, budget=10000)
     for cpu in pair.both:
         require(cpu.option_trace == [0x200, 0x204, 4, 0xC04, 0x1C04], "Frame option write order")
         require(cpu.read(RADIOS+338, "B") == (7,), "Peripheral transition after instant update")
         require(cpu.read(RADIOS+349, "B") == (0,), "Instant validity after hardware update")
+        require(cpu.load(RADIOS+10, 4) == b"ABCD" and cpu.load(RADIOS+68, 4) == b"abc\0",
+                "Original connection identifiers after the instant")
+        if replace_parameters:
+            require(cpu.read(RADIOS+46, "3H") == (0x801, 0, 0x70)
+                    and cpu.load(RADIOS+144, 3) == bytes([0, 11, 36]), "Late channel map")
+            require(tuple(cpu.anchors[0, i] for i in (1, 4, 6)) == (62, 0x8005, 0x8909),
+                    "Late interval, window offset and hop")
         cpu.option_trace = None
 
 
@@ -1184,6 +1200,7 @@ def compare_control(elf, app):
             require(anchor[index, 4] == 0x7234 and anchor[index, 3] == (1 if skip else 8)
                     and anchor[index, 6] == (0x850A if skip else 0), "Skip first window")
     check_connection_setup(pair)
+    check_connection_setup(pair, replace_parameters=True)
     return pair.results()
 
 
@@ -1214,3 +1231,11 @@ def compare_sleep_clock(elf, app):
         pair.call("le_slot_close", 0x1E19FE8, slot, budget=20000)
     require(pair.factory.read(POWER, "II") == (POWER, POWER), "Power list after slot close")
     return pair.results()
+
+
+if __name__ == "__main__":
+    import sys
+    from machine import reference
+
+    calls, _ = compare_control(sys.argv[1], reference(sys.argv[2]))
+    print(f"LE radio control matched {sum(calls.values())} calls")

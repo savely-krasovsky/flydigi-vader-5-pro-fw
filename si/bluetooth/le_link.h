@@ -67,16 +67,25 @@ typedef struct {
 
 _Static_assert(sizeof(LeLayer) == 44 && offsetof(LeLayer, links) == 36, "LE link registry");
 _Static_assert(sizeof(LeTransfer) == 12 && offsetof(LeTransfer, fragments) == 8, "ACL accounting");
-_Static_assert(sizeof(LeParameters) == 26 && offsetof(LeParameters, interval) == 10 &&
-                   offsetof(LeParameters, widening) == 22,
-               "LE parameters");
+/* CONNECT_IND supplies the LLData prefix. Window widening is local. */
+_Static_assert(offsetof(LeParameters, access) == 0 && offsetof(LeParameters, crc) == 4 &&
+                   offsetof(LeParameters, window) == 7 &&
+                   offsetof(LeParameters, window_offset) == 8 &&
+                   offsetof(LeParameters, interval) == 10 &&
+                   offsetof(LeParameters, latency) == 12 && offsetof(LeParameters, timeout) == 14 &&
+                   offsetof(LeParameters, channels) == 16 &&
+                   offsetof(LeParameters, hop_and_accuracy) == 21,
+               "CONNECT_IND LLData");
+_Static_assert(offsetof(LeParameters, widening) == 22 &&
+                   offsetof(LeParameters, widening_offset) == 24 && sizeof(LeParameters) == 26,
+               "LE window widening");
 _Static_assert(sizeof(LeDataLength) == 26 && offsetof(LeDataLength, peer_rx) == 6 &&
                    offsetof(LeDataLength, peer_tx_time) == 16,
                "LE peer data limits");
-_Static_assert(sizeof(LeLink) == 304 && offsetof(LeLink, entry) == 44 &&
-                   offsetof(LeLink, state) == 52 && offsetof(LeLink, event_count) == 56 &&
-                   offsetof(LeLink, procedures) == 64 && offsetof(LeLink, handle) == 112 &&
-                   offsetof(LeLink, outstanding) == 124 &&
+_Static_assert(sizeof(LeLink) == 304 && offsetof(LeLink, parameters) == 18 &&
+                   offsetof(LeLink, entry) == 44 && offsetof(LeLink, state) == 52 &&
+                   offsetof(LeLink, event_count) == 56 && offsetof(LeLink, procedures) == 64 &&
+                   offsetof(LeLink, handle) == 112 && offsetof(LeLink, outstanding) == 124 &&
                    offsetof(LeLink, master_diversifier) == 148 &&
                    offsetof(LeLink, master_iv) == 164 && offsetof(LeLink, control_packet) == 172 &&
                    offsetof(LeLink, on_receive) == 220 && offsetof(LeLink, on_event) == 228 &&
