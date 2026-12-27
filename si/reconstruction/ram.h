@@ -227,8 +227,15 @@ typedef struct {
     uint8_t before_mass_transfer[6];
     MassTransfer mass_transfer;
     UsbCompletion usb_tx_done[USB_ENDPOINTS + 1], usb_rx[USB_ENDPOINTS + 1];
-    UsbPart usb_parts[USB_INTERFACES];
-    Device flash_device;
+    /* The descriptor builder reads five callbacks. Registration also
+     * accepts slot five, which shares the flash device's reference word. */
+    union {
+        struct {
+            UsbPart usb_parts[1][USB_INTERFACES];
+            Device flash_device;
+        };
+        UsbPart usb_registration[USB_INTERFACES + 1];
+    };
     UsbDevice hid_control;
     MainSample sample;
     uint8_t before_timer[4];
@@ -378,6 +385,9 @@ _Static_assert(offsetof(Controller, mass) == 228 && offsetof(Controller, mass_ru
                    offsetof(Controller, usb_rx) == 860 && offsetof(Controller, usb_parts) == 880 &&
                    offsetof(Controller, mass_lock) == 2044,
                "USB class and endpoint dispatch");
+_Static_assert(offsetof(Controller, usb_registration[USB_INTERFACES]) ==
+                   offsetof(Controller, flash_device.references),
+               "USB registration and flash reference overlap");
 _Static_assert(offsetof(Controller, usb_idle) == 236 && offsetof(Controller, usb_memory) == 240 &&
                    offsetof(Controller, hid_control) == 920,
                "USB idle vote");

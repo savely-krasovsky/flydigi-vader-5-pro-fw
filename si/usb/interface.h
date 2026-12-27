@@ -9,7 +9,7 @@
 #define USB_ENDPOINT(address, type, size, interval) 7, 5, address, type, size, 0, interval
 
 void usb_descriptor(UsbDevice *device, const UsbRequest *request);
-UsbPart *usb_set_part(unsigned port, unsigned slot, UsbPart builder);
+void usb_set_part(uint8_t port, unsigned slot, UsbPart builder);
 unsigned usb_configuration(unsigned port, uint8_t *output);
 
 unsigned hid_configure(unsigned port, uint8_t *output, unsigned *interface);
