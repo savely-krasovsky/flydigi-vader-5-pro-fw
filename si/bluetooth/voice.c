@@ -3,22 +3,12 @@
 #include "bluetooth/exchange.h"
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/voice_dma.h"
-#include "system/fault.h"
+#include "system/assert.h"
 #include <string.h>
-
-/* Standard mSBC silence, with the two-byte H2 header supplied separately.
- * Each group of four blocks occupies 104 bits. */
-#define SILENT_GROUP 0x77, 0x6d, 0xb6, 0xdd, 0xdb, 0x6d, 0xb7, 0x76, 0xdb, 0x6d, 0xdd, 0xb6, 0xdb
-const uint8_t msbc_silence[] = {
-    0xad, 0,    0,    0xc5, 0,    0,    0,    0,    SILENT_GROUP, SILENT_GROUP, SILENT_GROUP,
-    0x77, 0x6d, 0xb6, 0xdd, 0xdb, 0x6d, 0xb7, 0x76, 0xdb,         0x6c,         0};
-#undef SILENT_GROUP
-const uint16_t h2_sequence[] = {0, 3, 12, 15};
-_Static_assert(sizeof msbc_silence + 2 == 2 * VOICE_HALF, "Wideband voice payload");
 
 static const uint8_t sco_types[] = {5, 6, 7};
 
-CLASSIC_RF_CODE uint8_t radio_voice_type(uint8_t type)
+VOICE_SETUP_CODE uint8_t radio_voice_type(uint8_t type)
 {
     switch (type) {
         case 0:
@@ -39,14 +29,10 @@ CLASSIC_RF_CODE uint8_t radio_voice_type(uint8_t type)
     }
 }
 
-CLASSIC_RF_CODE void radio_voice_open(RadioLink *link, EscoParameters *parameters, unsigned type)
+VOICE_SETUP_CODE void radio_voice_open(RadioLink *link, EscoParameters *parameters, unsigned type)
 {
     EscoLink *voice = bt_malloc(sizeof *voice);
-    if (!voice) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    BR23_ASSERT(voice);
     link->esco = voice;
     link->schedule_delay = 115;
     voice->receive.previous = voice->receive.next = &voice->receive;
@@ -68,15 +54,12 @@ CLASSIC_RF_CODE void radio_voice_open(RadioLink *link, EscoParameters *parameter
         receive = radio_voice_type(rx_type);
     } else {
         parameters->lt_address = link->frame->mode & 7;
-        receive = sco_types[rx_type];
         transmit = sco_types[parameters->tx_type];
+        receive = sco_types[rx_type];
     }
-    uint8_t address = parameters->lt_address;
     VoicePort *port = &BT_VOICE[0];
-    port->interval = (enhanced << 4) | (enhanced << 5);
-    port->interval |= (address & 7) | ((type == 0) << 3);
-    port->format = (uint32_t)parameters->tx_length << 22 | transmit << 8 | receive << 4 |
-                   parameters->rx_length << 12;
+    voice_set_interval(port, enhanced, type == 0, parameters->lt_address);
+    voice_set_format(port, transmit, parameters->tx_length, receive, parameters->rx_length);
     port->control |= (uint32_t)parameters->interval << 24;
     link->frame->format |= VOICE_ACTIVE;
 
@@ -97,11 +80,7 @@ CLASSIC_RF_CODE void radio_voice_open(RadioLink *link, EscoParameters *parameter
 void radio_voice_anchor(void *context)
 {
     RadioLink *link = context;
-    if (!link->esco) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    BR23_ASSERT(link->esco);
     unsigned delay = radio_voice_delay(link);
     /* Request single-slot ACL traffic on the first received packet. */
     link->esco->slot_request_age = VOICE_SLOT_REQUEST_PERIOD - 1;
