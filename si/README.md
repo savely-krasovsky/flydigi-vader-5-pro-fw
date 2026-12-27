@@ -382,10 +382,15 @@ and Bluetooth. The wireless request includes nine bytes before the report.
 The [acknowledgement](switch/acknowledge.c) publishes the input length
 before sampling the pending command. Both routes prepare the HID header.
 USB places only the reply in the endpoint mailbox. ACL sends the channel
-and reply without the H4 packet type.
+and reply without the H4 packet type. A recognized command keeps its ID
+even when the next request arrives during reply construction. In report
+mode selection, USB publishes the reply before changing modes. Bluetooth
+changes modes and raises the report flag before sending the reply.
 [Tests](tests/diff_subcommand.py) sweep all 256 command IDs on both routes,
-then exercise pairing, LED and IMU controls and in-range transfers on the
-factory and user calibration pages. The IMU enable handler finishes with
+compare the controller state at length publication, input sampling and
+handoff to each transport, then exercise pairing, LED and IMU controls
+and in-range transfers on the factory and user calibration pages.
+The IMU enable handler finishes with
 the flag set even when the requested value was zero.
 
 [Control transfers](usb/control.c) stage the smaller of the request length

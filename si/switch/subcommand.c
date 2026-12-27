@@ -1,10 +1,9 @@
 #include "switch/subcommand.h"
 #include "switch/request.h"
-#include "bluetooth/bytes.h"
-#include "bluetooth/hci.h"
+#include "bluetooth/hid_packet.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include <stdbool.h>
-#include <string.h>
 
 enum {
     REPLY = 0x21,
@@ -26,7 +25,7 @@ enum {
     FACTORY_DIRTY = 1u << 18,
 };
 
-static const SwitchReply pairing_reply = {
+const SwitchReply pairing_reply = {
     .id = REPLY,
     .timestamp = 0x74,
     .battery = 0x60,
@@ -37,7 +36,7 @@ static const SwitchReply pairing_reply = {
     .data = {1, [8] = 0x25, 8, 'P', 'r', 'o', ' ', 'C', 'o', 'n', 't', 'r', 'o', 'l', 'l', 'e', 'r',
              [30] = 0x68}};
 
-static const SwitchReply command_reply = {
+const SwitchReply command_reply = {
     .id = REPLY,
     .timestamp = 0x74,
     .battery = 0x60,
@@ -46,7 +45,7 @@ static const SwitchReply command_reply = {
     .ack = 0x80,
     .command = SHIPMENT_STATE};
 
-static const SwitchReply device_reply = {
+const SwitchReply device_reply = {
     .id = REPLY,
     .timestamp = 0x15,
     .battery = 0x60,
@@ -56,7 +55,7 @@ static const SwitchReply device_reply = {
     .command = DEVICE_INFO,
     .data = {3, 0x48, 3, 2, 0x98, 0xb6, 0xe9, 0x7a, 0xf3, 0xc9, 1, 2}};
 
-static const SwitchReply mcu_reply = {
+const SwitchReply mcu_reply = {
     .id = REPLY,
     .timestamp = 0xb5,
     .battery = 0x60,
@@ -65,198 +64,387 @@ static const SwitchReply mcu_reply = {
     .command = MCU_CONFIG,
     .data = {1, 0, 0xff, 0, 3, 0, 5, 1, [33] = 0x5c}};
 
-static void send(SwitchReplyPacket *packet)
+typedef union {
+    SwitchReplyPacket packet;
+    uint8_t bytes[SWITCH_PACKET_CAPACITY];
+} ReplyBuffer;
+
+_Static_assert(sizeof(ReplyBuffer) == SWITCH_PACKET_CAPACITY, "Switch reply workspace");
+
+static inline void copy_template(SwitchReply *reply, const SwitchReply *pattern)
+{
+    const uint8_t *src = (const uint8_t *)pattern;
+    uint8_t *dst = (uint8_t *)reply;
+    for (unsigned i = 0; i < sizeof *reply; ++i)
+        dst[i] = src[i];
+}
+
+static inline void prepare(SwitchReplyPacket *packet, const SwitchReply *pattern)
+{
+    controller.hid_length = sizeof packet->reply;
+    hid_write_header(sizeof packet->reply, &packet->header);
+    copy_template(&packet->reply, pattern);
+}
+
+static inline void begin_command(SwitchReplyPacket *packet, uint8_t id)
+{
+    prepare(packet, &catalog.command_reply);
+    packet->reply.command = id;
+}
+
+static inline void sample_input(SwitchReplyPacket *packet)
+{
+    packet->reply.timestamp = controller.sample_time;
+    packet->reply.battery = controller.battery_code;
+    switch_reply_input(packet);
+}
+
+static inline void usb_reply(const SwitchReply *reply)
+{
+    const uint8_t *src = (const uint8_t *)reply;
+    for (unsigned i = 0; i < sizeof *reply; ++i)
+        controller.report_work.bytes[i] = src[i];
+    controller.reply_pending = 1;
+}
+
+static inline void acl_reply(const SwitchReplyPacket *packet)
+{
+    hci_send_acl((const uint8_t *)packet + 1, packet->header.acl_size[0] + 4);
+    controller.acl_sent++;
+}
+
+static inline void send_reply(SwitchReplyPacket *packet)
+{
+    sample_input(packet);
+    if (controller.switch_usb)
+        usb_reply(&packet->reply);
+    else
+        acl_reply(packet);
+}
+
+static inline void pair_address(SwitchReply *reply, const uint8_t *address)
+{
+    copy_template(reply, &catalog.pairing_reply);
+    for (unsigned i = 0; i < sizeof controller.local_address; ++i)
+        reply->data[1 + i] = controller.local_address[i];
+    for (unsigned i = 0; i < sizeof controller.peer_address; ++i)
+        controller.peer_address[sizeof controller.peer_address - 1 - i] = address[i];
+}
+
+static inline void pairing_step(SwitchReply *reply, uint8_t step)
+{
+    copy_template(reply, &catalog.command_reply);
+    reply->ack = 0x81;
+    reply->command = MANUAL_PAIRING;
+    reply->data[0] = step;
+}
+
+/* Wired pairing exchanges addresses before the key and confirmation.
+ * The wireless path only returns the final status. */
+static inline void pair(SwitchReplyPacket *packet, const uint8_t *request)
 {
     SwitchReply *reply = &packet->reply;
     controller.hid_length = sizeof *reply;
-    reply->timestamp = controller.sample_time;
-    reply->battery = controller.battery_code;
-    switch_reply_input(packet);
-    if (controller.switch_usb) {
-        memcpy(controller.report_work.bytes, reply, sizeof *reply);
-        controller.reply_pending = 1;
-    } else {
-        hid_input_header(sizeof *reply, &packet->header);
-        hci_send_acl((const uint8_t *)packet + 1, sizeof *packet - 1);
-        controller.acl_sent++;
+    if (!controller.switch_usb) {
+        hid_write_header(sizeof *reply, &packet->header);
+        pairing_step(reply, 3);
+        sample_input(packet);
+        acl_reply(packet);
+        return;
     }
-}
 
-static void pair(const uint8_t *request)
-{
-    SwitchReplyPacket packet = {.reply = command_reply};
-    SwitchReply *reply = &packet.reply;
-    reply->ack = 0x81;
-    reply->command = MANUAL_PAIRING;
-    reply->data[0] = 3;
-    if (controller.switch_usb) {
-        uint8_t address[6];
-        bt_reverse(request + 1, address, sizeof address);
-        if (request[0] == 1 ||
-            (request[0] == 4 && memcmp(controller.peer_address, address, sizeof address))) {
-            *reply = pairing_reply;
-            memcpy(reply->data + 1, controller.local_address, sizeof address);
-            memcpy(controller.peer_address, address, sizeof address);
-        } else if (request[0] == 2) {
-            reply->data[0] = 2;
-            for (unsigned i = 0; i < sizeof controller.link_key; i++)
+    const uint8_t *address = request + 1;
+    switch (request[0]) {
+        case 1:
+            pair_address(reply, address);
+            break;
+        case 2:
+            pairing_step(reply, 2);
+            for (unsigned i = 0; i < sizeof controller.link_key; ++i)
                 reply->data[1 + i] = controller.link_key[sizeof controller.link_key - 1 - i] ^ 0xaa;
             controller.profile_dirty = 1;
             if (controller.peer_address[0] == 0x55 && controller.peer_address[1] == 0xaa)
                 controller.flags |= VENDOR_SESSION;
+            break;
+        case 4: {
+            uint8_t remaining = sizeof controller.peer_address;
+            for (unsigned i = 0; i < sizeof controller.peer_address; ++i) {
+                if (address[i] != controller.peer_address[sizeof controller.peer_address - 1 - i])
+                    break;
+                remaining--;
+            }
+            if (remaining)
+                pair_address(reply, address);
+            else
+                pairing_step(reply, 3);
+            break;
         }
+        case 3:
+        default:
+            pairing_step(reply, 3);
+            break;
     }
-    send(&packet);
+    sample_input(packet);
+    usb_reply(reply);
 }
 
-/* Addresses refer to the two emulated Switch SPI pages in RAM. */
-static void spi_transfer(const uint8_t *request)
+/* The SPI pages are emulated in RAM. Reads and writes sample the
+ * transport once, before saving the absolute address and byte count. */
+typedef struct {
+    bool usb;
+    uint16_t address;
+    uint8_t length;
+    const uint8_t *values;
+} PageRequest;
+
+static inline PageRequest page_request(const uint8_t *data)
 {
-    bool read = controller.subcommand == READ_SPI;
-    uint16_t address = bt_read16(request, 0);
-    uint8_t length = request[4];
+    bool usb = controller.switch_usb;
+    const uint8_t *src = usb ? data : data + SWITCH_ACL_PREFIX;
+    uint16_t address = src[0] | (src[1] << 8);
     controller.spi_address = address;
+    uint8_t length = src[4];
     controller.spi_length = length;
+    return (PageRequest){usb, address, length, src + 5};
+}
 
-    bool user = address >= 0x8000 && address < 0x8040;
-    unsigned factory_end = read ? 0x60a8 : 0x60bf;
-    if (!user && (address < 0x6000 || address > factory_end)) {
-        switch_acknowledge();
-        return;
-    }
-    uint8_t *page =
-        user ? (uint8_t *)&controller.switch_user : (uint8_t *)&controller.switch_factory;
-    uint8_t *start = page + (uint8_t)address;
-    SwitchReplyPacket packet = {.reply = command_reply};
-    SwitchReply *reply = &packet.reply;
-    reply->command = controller.subcommand;
-    if (read || !user) {
-        reply->ack = 0x90;
-        reply->data[0] = address;
-        reply->data[1] = address >> 8;
-        reply->data[4] = length;
-    }
-    if (read)
-        memcpy(reply->data + 5, start, length);
+static inline void page_header(SwitchReplyPacket *packet, PageRequest page, uint8_t operation)
+{
+    prepare(packet, &catalog.command_reply);
+    SwitchReply *reply = &packet->reply;
+    reply->ack = 0x90;
+    reply->command = operation;
+    reply->data[0] = page.address;
+    reply->data[1] = page.address >> 8;
+    reply->data[4] = page.length;
+}
+
+static inline void read_page(SwitchReplyPacket *packet, PageRequest page, const uint8_t *base)
+{
+    page_header(packet, page, READ_SPI);
+    const uint8_t *src = base + (uint8_t)page.address;
+    for (unsigned i = 0; i < page.length; i++)
+        packet->reply.data[5 + i] = src[i];
+    sample_input(packet);
+    if (page.usb)
+        usb_reply(&packet->reply);
     else
-        memcpy(start, request + 5, length);
-    send(&packet);
-    if (!read && !user)
-        controller.flags |= FACTORY_DIRTY;
+        acl_reply(packet);
 }
 
-static void power_state(uint8_t state)
+static inline void write_user(SwitchReplyPacket *packet, PageRequest page)
 {
-    if (state)
-        return;
-    if (controller.switch_usb) {
-        controller.suspend_reply = 1;
-    } else {
-        bluetooth_disconnect();
-        controller.wired_requested = 1;
-        controller.disconnect_pending = 0;
-        controller.hid_ready = 0;
+    prepare(packet, &catalog.command_reply);
+    SwitchReply *reply = &packet->reply;
+    reply->ack = 0x80;
+    reply->command = WRITE_SPI;
+    reply->data[0] = 0;
+    reply->data[1] = 0;
+    reply->data[4] = 0;
+    sample_input(packet);
+
+    uint8_t *dest = (uint8_t *)&controller.switch_user + (uint8_t)page.address;
+    for (unsigned i = 0; i < page.length; i++) {
+        dest[i] = page.values[i];
+        reply->data[5 + i] = 0;
     }
+    if (page.usb)
+        usb_reply(reply);
+    else
+        acl_reply(packet);
 }
 
-static void enable_imu(uint8_t enable, SwitchReplyPacket *packet)
+static inline void write_factory(SwitchReplyPacket *packet, PageRequest page)
 {
-    controller.imu_enabled = enable != 0;
-    send(packet);
-    if (controller.switch_usb && controller.disconnect_pending) {
-        controller.hid_ready = 0;
-        controller.disconnect_pending = 0;
-        bluetooth_disconnect();
-    }
-    controller.imu_enabled = 1;
-}
-
-static void select_report(uint8_t mode)
-{
-    if (mode == SWITCH_EXTENDED) {
-        controller.switch_mode = SWITCH_EXTENDED;
-        if (!controller.switch_usb)
-            controller.report_flags |= EXTENDED_REQUEST;
-    } else if (mode == SWITCH_STANDARD) {
-        controller.switch_mode = SWITCH_STANDARD;
-        if (!controller.switch_usb)
-            controller.report_flags |= STANDARD_REQUEST;
-    }
+    page_header(packet, page, WRITE_SPI);
+    sample_input(packet);
+    uint8_t *dest = (uint8_t *)&controller.switch_factory + (uint8_t)page.address;
+    for (unsigned i = 0; i < page.length; i++)
+        dest[i] = page.values[i];
+    if (page.usb)
+        usb_reply(&packet->reply);
+    else
+        acl_reply(packet);
+    controller.flags |= FACTORY_DIRTY;
 }
 
 void switch_subcommand(const uint8_t *frame)
 {
-    const SwitchOutput *output =
-        (const SwitchOutput *)(frame + (controller.switch_usb ? 0 : SWITCH_ACL_PREFIX));
-    const uint8_t *request = output->data;
-    SwitchReplyPacket packet = {.reply = command_reply};
-    packet.reply.command = controller.subcommand;
+    ReplyBuffer buffer;
+    SwitchReplyPacket *packet = &buffer.packet;
+    SwitchReply *reply = &packet->reply;
+    const uint8_t *args = frame + offsetof(SwitchOutput, data);
+    const uint8_t *acl_args = args + SWITCH_ACL_PREFIX;
+    /* Dispatch once. A new output can replace the pending command while
+     * the reply is being prepared. Each handler uses its own command ID. */
     switch (controller.subcommand) {
         case MANUAL_PAIRING:
-            pair(request);
+            pair(packet, args);
             return;
+
         case DEVICE_INFO:
-            packet.reply = device_reply;
-            bt_reverse(controller.local_address, packet.reply.data + 4, 6);
-            send(&packet);
+            prepare(packet, &catalog.device_reply);
+            for (unsigned i = 0; i < sizeof controller.local_address; i++)
+                reply->data[4 + i] =
+                    controller.local_address[sizeof controller.local_address - 1 - i];
+            send_reply(packet);
             return;
+
         case REPORT_MODE:
-            select_report(request[0]);
-            send(&packet);
-            break;
-        case TRIGGER_TIME:
-            packet.reply.ack = 0x83;
-            send(&packet);
-            return;
-        case HCI_STATE:
-            send(&packet);
-            power_state(request[0]);
-            return;
-        case SHIPMENT_STATE:
-        case HOME_LIGHT:
-            send(&packet);
-            return;
-        case READ_SPI:
-            spi_transfer(request);
-            break;
-        case WRITE_SPI:
-            spi_transfer(request);
-            return;
-        case MCU_CONFIG:
-            packet.reply = mcu_reply;
-            if (!controller.switch_usb && request[0] == 0x21) {
-                controller.mcu_mode = request[2];
-                if (controller.mcu_mode == 4)
-                    memcpy(packet.reply.data, &controller.mcu, 8);
+            /* On USB the mailbox becomes ready before the mode changes.
+             * On ACL the report flags are set before sending. */
+            begin_command(packet, REPORT_MODE);
+            sample_input(packet);
+            if (controller.switch_usb) {
+                usb_reply(reply);
+                if (args[0] == SWITCH_EXTENDED)
+                    controller.switch_mode = SWITCH_EXTENDED;
+                else if (args[0] == SWITCH_STANDARD)
+                    controller.switch_mode = SWITCH_STANDARD;
+            } else {
+                if (acl_args[0] == SWITCH_EXTENDED) {
+                    controller.switch_mode = SWITCH_EXTENDED;
+                    controller.report_flags |= EXTENDED_REQUEST;
+                } else if (acl_args[0] == SWITCH_STANDARD) {
+                    controller.switch_mode = SWITCH_STANDARD;
+                    controller.report_flags |= STANDARD_REQUEST;
+                }
+                acl_reply(packet);
             }
-            send(&packet);
             break;
+
+        case TRIGGER_TIME:
+            prepare(packet, &catalog.command_reply);
+            reply->ack = 0x83;
+            reply->command = TRIGGER_TIME;
+            send_reply(packet);
+            return;
+
+        case HCI_STATE:
+            begin_command(packet, HCI_STATE);
+            sample_input(packet);
+            if (controller.switch_usb) {
+                usb_reply(reply);
+                if (!args[0])
+                    controller.suspend_reply = 1;
+            } else {
+                acl_reply(packet);
+                if (!acl_args[0]) {
+                    bluetooth_disconnect();
+                    controller.wired_requested = 1;
+                    controller.disconnect_pending = 0;
+                    controller.hid_ready = 0;
+                }
+            }
+            return;
+
+        case SHIPMENT_STATE:
+            begin_command(packet, SHIPMENT_STATE);
+            send_reply(packet);
+            return;
+
+        case READ_SPI: {
+            PageRequest page = page_request(args);
+            if (page.address >= 0x8000 && page.address < 0x8040)
+                read_page(packet, page, (const uint8_t *)&controller.switch_user);
+            else if (page.address >= 0x6000 && page.address <= 0x60a8)
+                read_page(packet, page, (const uint8_t *)&controller.switch_factory);
+            else
+                switch_acknowledge();
+            break;
+        }
+
+        case WRITE_SPI: {
+            PageRequest page = page_request(args);
+            if (page.address >= 0x8000 && page.address < 0x8040)
+                write_user(packet, page);
+            else if (page.address >= 0x6000 && page.address <= 0x60bf)
+                write_factory(packet, page);
+            else
+                switch_acknowledge();
+            return;
+        }
+
+        case MCU_CONFIG:
+            prepare(packet, &catalog.mcu_reply);
+            sample_input(packet);
+            if (controller.switch_usb) {
+                usb_reply(reply);
+            } else {
+                if (acl_args[0] == 0x21) {
+                    controller.mcu_mode = acl_args[2];
+                    if (controller.mcu_mode == 4) {
+                        const uint8_t *status = (const uint8_t *)&controller.mcu;
+                        for (unsigned i = 0; i < 8; ++i)
+                            reply->data[i] = status[i];
+                    }
+                }
+                acl_reply(packet);
+            }
+            break;
+
         case MCU_STATE:
-            if (!controller.switch_usb) {
-                if (request[0] == 0)
+            begin_command(packet, MCU_STATE);
+            sample_input(packet);
+            if (controller.switch_usb) {
+                usb_reply(reply);
+            } else {
+                if (!acl_args[0])
                     controller.report_mode = 0;
-                else if (request[0] == 1 && controller.switch_mode == SWITCH_EXTENDED) {
+                else if (acl_args[0] == 1 && controller.switch_mode == SWITCH_EXTENDED) {
                     controller.report_flags |= MCU_RESUME;
                     controller.report_mode = 1;
                 }
+                acl_reply(packet);
             }
-            send(&packet);
             break;
+
         case PLAYER_LIGHTS:
-            controller.profile_mask = request[0];
-            send(&packet);
+            begin_command(packet, PLAYER_LIGHTS);
+            sample_input(packet);
+            if (controller.switch_usb) {
+                controller.profile_mask = args[0];
+                usb_reply(reply);
+            } else {
+                controller.profile_mask = acl_args[0];
+                acl_reply(packet);
+            }
             controller.flags |= PEER_LINKED;
             controller.indicator_mode = 0;
             controller.switch_startup = 0;
             break;
+
+        case HOME_LIGHT:
+            begin_command(packet, HOME_LIGHT);
+            send_reply(packet);
+            return;
+
         case IMU_ENABLE:
-            enable_imu(request[0], &packet);
+            begin_command(packet, IMU_ENABLE);
+            sample_input(packet);
+            if (controller.switch_usb) {
+                controller.imu_enabled = args[0] != 0;
+                usb_reply(reply);
+                if (controller.disconnect_pending) {
+                    controller.hid_ready = 0;
+                    controller.disconnect_pending = 0;
+                    bluetooth_disconnect();
+                }
+            } else {
+                controller.imu_enabled = acl_args[0] != 0;
+                acl_reply(packet);
+            }
+            controller.imu_enabled = 1;
             break;
+
         case READ_IMU:
             return;
+
         case RUMBLE_ENABLE:
-            send(&packet);
+            begin_command(packet, RUMBLE_ENABLE);
+            send_reply(packet);
             break;
+
         default:
             switch_acknowledge();
             return;
