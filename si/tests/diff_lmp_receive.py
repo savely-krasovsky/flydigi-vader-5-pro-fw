@@ -280,6 +280,53 @@ def switch_timer_handoff(pair):
             require(cpu.regs[SLOTS+4+4*slot] == 404, "Role switch after four slots")
 
 
+def switch_rejection_handoff(elf, app):
+    pair, link = connected(elf, app)
+    # Keep three live requests so a slot release and a role notification
+    # can independently transfer ownership without recycling old storage.
+    owners = []
+    for _ in range(3):
+        for cpu in pair.both:
+            cpu.write(FIRST+132, "I", 0)
+        pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+        owner, = pair.factory.read(FIRST+132, "I")
+        owners.append(owner)
+        pair.windows += ((owner, 20),)
+    complete, active, previous = owners
+    slot = pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
+    for cpu in pair.both:
+        cpu.write(FIRST+42, "B", 1)
+        cpu.write(FIRST+80, "I", 2)
+        cpu.write(previous+12, "B", slot)
+        cpu.write(active+12, "B", slot)
+
+        def release(address, width, write, value, cpu=cpu):
+            if address == SLOTS+4+4*slot and write:
+                cpu.write(FIRST+132, "I", active)
+            return cpu.mmio(address, width, write, value)
+
+        def changed(role, owner, status, _, cpu=cpu):
+            cpu.events.append(("role", role, owner, status, cpu.read(active+11, "BBxxB")))
+            cpu.write(FIRST+132, "I", complete)
+
+        cpu.cpu.set_mmio(release)
+        cpu.hook(cpu.symbols.get("lmp_role_changed", 0x1E1CEBA), changed)
+    receive(pair, bytes([8, 19, 33]))
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(("role", 1, link, 33, (3, 255, 1)) in cpu.events, "Report active rejection")
+        require(cpu.read(previous+11, "BBxxB") == (0, slot, 0), "Leave the old request intact")
+        require(cpu.read(active+11, "BBxxB") == (3, 255, 1), "Leave the reported state intact")
+        require(cpu.read(complete+11, "B") == (4,), "Complete the current role request")
+
+    # A rejected host connection does consume the reason byte.
+    check_command_reads(pair, [8, 51, 19], [0, 0, 1, 1, 2])
+    delays(pair, 20)
+    packet = pop(pair, link)
+    require(packet == bytes([15, 19]), "Forward the refusal reason with the local role")
+    return pair.results()
+
+
 def complete_during_handoff(pair):
     replacement = open_link(pair, 1, 1)
     for cpu in pair.both:
@@ -328,11 +375,13 @@ def compare_roles(elf, app):
     for request in (23, 24):
         for cpu in pair.both:
             cpu.write(FIRST+75, "B", 2)
-        receive(pair, bytes([8, request, 30]))
+        check_command_reads(pair, [8, request, 30], [0, 0, 1, 1])
         require(pair.factory.read(FIRST+75, "B") == (0,), "Rejected sniff transition")
     switch_timer_handoff(pair)
     complete_during_handoff(pair)
-    return pair.results()
+    counts, covered = pair.results()
+    calls, reached = switch_rejection_handoff(elf, app)
+    return counts + calls, covered | reached
 
 
 def compare_outgoing(elf, app):
