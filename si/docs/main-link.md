@@ -143,6 +143,13 @@ consumption by one tick. It checks the pending bank two emulator steps
 earlier on each of the first three active ticks. These step counts are
 specific to the tested workloads and do not measure hardware cycles.
 
+Each case also checks a poll and a new Main sample on both ticks. All
+72 replies agree, including the two zero motor bytes. XInput changes
+the requests and kick levels in SI. The [exchange handler](../link/exchange.c)
+copies those levels to the Main reply only in Switch mode. The
+[local output routine](../driver/motors.c) returns without driving
+a motor. The timing difference concerns the SI queue.
+
 The configuration checks run in `practical`. To reproduce the output
 timing discrepancy separately, run the following command at the repository root.
 

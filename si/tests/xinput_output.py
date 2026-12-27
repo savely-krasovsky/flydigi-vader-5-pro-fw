@@ -47,10 +47,18 @@ class HostOutput(TimedUsb):
         pending, = self.read(CONTROLLER, "B")
         require(pending in (0, 1), "Unexpected HID bank")
         self.check_motors(not pending)
+        self.check_feedback()
         following = self.frame()
         require(self.read(CONTROLLER, "B") == (0,), "Pending command consumed")
         self.check_motors(True)
+        self.check_feedback()
         return pending, reports, following
+
+    def check_feedback(self):
+        # XInput updates the SI motor cache. Only Switch publishes those
+        # levels from exchange_receive on receipt of a new Main sample.
+        require(self.transaction() == XINPUT_FEEDBACK, "XInput SPI poll")
+        require(self.transaction(controls(0)[0]) == XINPUT_FEEDBACK, "XInput exchange")
 
     def check_motors(self, active):
         requests = VIBRATION[3:5] if active else bytes(2)
