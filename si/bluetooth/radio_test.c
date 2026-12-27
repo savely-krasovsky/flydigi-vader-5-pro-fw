@@ -2,6 +2,7 @@
  * and channel selection use local calls from test configuration. */
 #pragma code_seg(".text.classic_rf_code.dut")
 #include "bluetooth/radio_test_mode.h"
+#include "system/interrupt.h"
 
 static const PacketLimit basic_limits[] = {
     {10, 8}, {10, 5},   {17, 3},   {20, 6},   {27, 4},
@@ -94,4 +95,31 @@ void radio_test_configure(RadioLink *link)
     }
     test->correct_packets = 0;
     test_packet(frame, test, test->packet_type > 31);
+}
+
+#pragma code_seg(".text.classic_rf_code.tx")
+
+void radio_clear_test_data(RadioLink *link)
+{
+    if (!link->test)
+        return;
+    RadioFrame *frame = link->frame;
+    interrupt_lock();
+    if (link->tx[0]) {
+        transmit_release(link->tx[0]);
+        if (link->tx[1] == link->tx[0])
+            link->tx[1] = NULL;
+        link->tx[0] = NULL;
+    }
+    if (link->tx[1])
+        transmit_release(link->tx[1]);
+    link->tx[1] = NULL;
+
+    LIST_FOR_EACH_SAFE(entry, &link->user)
+    {
+        transmit_release(TRANSMIT_FROM_QUEUE(entry));
+    }
+    radio_link_control(frame, 0, 0);
+    radio_link_control(frame, 1, 0);
+    interrupt_unlock();
 }

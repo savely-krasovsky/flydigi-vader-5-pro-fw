@@ -1,5 +1,6 @@
-#include "bluetooth/exchange.h"
+#include "bluetooth/classic_port.h"
 #include "bluetooth/radio_config.h"
+#include "system/assert.h"
 #include "system/interrupt.h"
 #include <string.h>
 
@@ -21,31 +22,6 @@ uint32_t radio_tx_power(unsigned level)
 uint32_t radio_tx_settings(unsigned level)
 {
     return settings_table[level < RADIO_LEVELS ? level : RADIO_LEVELS - 1];
-}
-
-unsigned radio_set_power(RadioLink *link, bool relative, int8_t level)
-{
-    enum { NORMAL, MINIMUM, MAXIMUM };
-    if (relative)
-        level += link->power;
-    link->power = level;
-    unsigned result = NORMAL;
-    if (link->power < 0) {
-        link->power = 0;
-        result = MINIMUM;
-    } else if (link->power >= RADIO_LEVELS) {
-        link->power = RADIO_LEVELS - 1;
-        result = MAXIMUM;
-    }
-    int limit = radio_config.maximum.classic;
-    if (link->power >= limit) {
-        link->power = limit;
-        result = MAXIMUM;
-    }
-    uint8_t index = link->power;
-    link->frame->primary.tx_power = radio_tx_power(index);
-    link->frame->primary.tx_settings = radio_tx_settings(index);
-    return result;
 }
 
 /* BR23 uses short calls from frame allocation to gain and power setup. */
@@ -111,9 +87,80 @@ RadioFrame *radio_frame_alloc(void)
     return NULL;
 }
 
-#pragma code_seg()
+#pragma code_seg(".text.classic_rf_code.tx")
 
 void radio_frame_calibrate(RadioFrame *frame)
 {
     frame->primary.pll = RADIO_PLL_CORRECTION(radio_config.oscillator_offset);
+}
+
+void radio_frame_edr(RadioFrame *frame, uint8_t enable)
+{
+    if (enable)
+        frame->mode |= 8;
+    else
+        frame->mode &= ~8u;
+}
+
+void radio_frame_key(RadioFrame *frame, const uint8_t *key)
+{
+    for (unsigned i = 0; i < 8; ++i)
+        frame->key[i] = key[2 * i] | (key[2 * i + 1] << 8);
+}
+
+void radio_frame_encryption(RadioFrame *frame, uint8_t rx, uint8_t tx)
+{
+    enum { RX_ENABLE = 1 << 15, TX_ENABLE = 1 << 7 };
+    frame->link_control[0] &= ~(TX_ENABLE | RX_ENABLE);
+    frame->link_control[1] &= ~(TX_ENABLE | RX_ENABLE);
+    unsigned mode = (rx << 15) | (tx << 7);
+    frame->link_control[0] |= mode;
+    frame->link_control[1] |= mode;
+}
+
+int radio_multiple_links(void)
+{
+    uint8_t count = 0;
+    FOR_EACH_RADIO_LINK(link)
+    {
+        if (link->frame && !(link->link_flags & LINK_TWS))
+            ++count;
+    }
+    return count > 1;
+}
+
+unsigned radio_set_power(RadioLink *link, bool relative, int8_t level)
+{
+    enum { NORMAL, MINIMUM, MAXIMUM };
+    if (relative)
+        level += link->power;
+    link->power = level;
+    unsigned result = NORMAL;
+    if (link->power < 0) {
+        link->power = 0;
+        result = MINIMUM;
+    } else if (link->power >= RADIO_LEVELS) {
+        link->power = RADIO_LEVELS - 1;
+        result = MAXIMUM;
+    }
+    int limit = radio_config.maximum.classic;
+    if (link->power >= limit) {
+        link->power = limit;
+        result = MAXIMUM;
+    }
+    uint8_t index = link->power;
+    link->frame->primary.tx_power = radio_tx_power(index);
+    link->frame->primary.tx_settings = radio_tx_settings(index);
+    return result;
+}
+
+void radio_tx_prepare(RadioFrame *frame, unsigned slot, const void *payload, unsigned length,
+                      unsigned llid, unsigned type)
+{
+    /* Check the 15-bit DMA offset first, then sample the live exchange
+     * base again when publishing this packet to the selected bank. */
+    BR23_ASSERT(RADIO_DMA_OFFSET(payload) < 0x7fff);
+    frame->tx_pointer[slot] = RADIO_DMA_OFFSET(payload);
+    frame->tx_header[slot] = (length << 3) | 4 | llid;
+    radio_link_control(frame, slot, type);
 }
