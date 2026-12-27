@@ -99,7 +99,7 @@ static void finish_packet(RadioLink *link, RadioFrame *frame, TransmitPacket *pa
     if (packet->event_after)
         controller_post_link(link, 1, packet->event_after);
     if (packet->actions & POWER_UPDATED)
-        link->power_limits &= ~4u;
+        link->power_control.flags &= ~LINK_POWER_PENDING;
     transmit_release(packet);
 }
 

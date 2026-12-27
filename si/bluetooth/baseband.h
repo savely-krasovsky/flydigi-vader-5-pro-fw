@@ -57,6 +57,27 @@ _Static_assert(offsetof(RadioFrame, rx_toggle) == 14 && offsetof(RadioFrame, tx_
                    offsetof(RadioFrame, primary.rssi[3]) == 138,
                "BR/EDR receive descriptor");
 
+enum {
+    LINK_POWER_MINIMUM = 1,
+    LINK_POWER_MAXIMUM = 2,
+    LINK_POWER_PENDING = 4,
+    LINK_POWER_INTERVAL = 0x78,
+};
+
+typedef struct {
+    /* RX publishes a request before advancing the retry interval.
+     * TX completion and the peer's LMP responses also change these flags. */
+    volatile uint8_t flags;
+    uint8_t decreases, increases;
+    uint16_t samples;
+} RadioPowerControl;
+
+_Static_assert(sizeof(RadioPowerControl) == 6 && offsetof(RadioPowerControl, flags) == 0 &&
+                   offsetof(RadioPowerControl, decreases) == 1 &&
+                   offsetof(RadioPowerControl, increases) == 2 &&
+                   offsetof(RadioPowerControl, samples) == 4,
+               "Classic power control");
+
 typedef struct {
     ListHead entry;
     uint8_t index, afh_timer, state, esco_address;
@@ -68,11 +89,7 @@ typedef struct {
     /* The RX interrupt clears the extension request while the scheduler
      * selects the sniff clock. TX also updates the unsniff indication. */
     volatile uint8_t mode_flags;
-    /* RX publishes an outstanding power request before updating the
-     * retry interval. TX completion and LMP also change this byte. */
-    volatile uint8_t power_limits;
-    uint8_t decreases, increases, before_power_samples;
-    uint16_t power_samples;
+    RadioPowerControl power_control;
     int16_t last_bit_offset;
     uint16_t slot_phase;
     int16_t slot_correction;
@@ -106,7 +123,8 @@ _Static_assert(
     sizeof(RadioLink) == 280 && offsetof(RadioLink, supervision_timeout) == 58 &&
         offsetof(RadioLink, supervision_start) == 60 && offsetof(RadioLink, extra_window) == 64 &&
         offsetof(RadioLink, rx_blocked) == 15 && offsetof(RadioLink, frequency_samples) == 27 &&
-        offsetof(RadioLink, power_limits) == 44 && offsetof(RadioLink, power_samples) == 48 &&
+        offsetof(RadioLink, power_control) == 44 &&
+        offsetof(RadioLink, power_control.samples) == 48 &&
         offsetof(RadioLink, frequency_error) == 88 && offsetof(RadioLink, last_bit_offset) == 50 &&
         offsetof(RadioLink, slot_phase) == 52 && offsetof(RadioLink, slot_correction) == 54 &&
         offsetof(RadioLink, discard_acl) == 17 && offsetof(RadioLink, rx_buffer) == 92 &&

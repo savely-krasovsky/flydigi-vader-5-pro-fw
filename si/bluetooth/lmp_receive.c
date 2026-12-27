@@ -547,10 +547,10 @@ static void standard_command(LmpConnection *connection, uint8_t opcode, uint8_t 
                 lmp_response(connection, opcode_only, 68);
             break;
         case LMP_MAX_POWER:
-            connection->link->power_limits |= 2;
+            connection->link->power_control.flags |= LINK_POWER_MAXIMUM;
             break;
         case LMP_MIN_POWER:
-            connection->link->power_limits |= 1;
+            connection->link->power_control.flags |= LINK_POWER_MINIMUM;
             break;
         case LMP_VERSION_REQUEST:
             lmp_response(connection, literals.version_fields, 76, hci_info.lmp_version,
