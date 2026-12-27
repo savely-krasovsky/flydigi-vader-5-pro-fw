@@ -52,9 +52,9 @@ void le_run_procedure(LeLink *link, const struct LeReceive *packet)
     LeLink *target;
     switch (opcode) {
         case LL_TERMINATE_IND:
-            target = le_find(bt_read16(hci_info.disconnect_handle, 0));
+            target = le_find(bt_read16(hci_info.disconnect.handle, 0));
             if (target)
-                le_control_pdu(target, opcode, opcode_only, hci_info.disconnect_reason);
+                le_control_pdu(target, opcode, opcode_only, hci_info.disconnect.reason);
             break;
         case LL_START_ENC_REQ:
             target = le_find(bt_read16(le_info.key_reply.handle, 0));
@@ -90,13 +90,4 @@ void le_run_procedure(LeLink *link, const struct LeReceive *packet)
             break;
     }
     le_control_action(opcode, link, packet);
-}
-
-void le_queue_procedure(LeLink *link, const uint16_t *actions)
-{
-    LeProcedure *procedure = &link->procedures[link->write];
-    procedure->actions = actions;
-    procedure->step = 0;
-    link->write = link->write == LE_PROCEDURE_SLOTS - 1 ? 0 : link->write + 1;
-    le_run_procedure(link, NULL);
 }

@@ -100,6 +100,13 @@ _Static_assert(sizeof(LeLink) == 304 && offsetof(LeLink, entry) == 44 &&
                    offsetof(LeLink, length.tx) == 284,
                "LE link");
 
+enum { LE_ACL_HEADER = 4, LE_ACL_FIRST = 2, LE_ACL_CONTINUATION = 1 };
+
+static inline LeLink *le_link_from_entry(ListHead *entry)
+{
+    return (LeLink *)((uint8_t *)entry - offsetof(LeLink, entry));
+}
+
 extern LeLayer le_layer;
 LeLink *le_find(unsigned handle);
 void le_send_acl(unsigned handle, const uint8_t *packet, int length);

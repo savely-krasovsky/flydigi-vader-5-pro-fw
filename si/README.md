@@ -1577,7 +1577,7 @@ interface, return the block, then check that the link layer reuses the
 address and clears the payload. Both emulated CPUs reach the controller
 assertion loop when the heap rejects a marked size.
 
-The [LE advertiser](bluetooth/le_adv.c) handles HCI commands 0x2006 and
+The [LE advertiser](bluetooth/le_adv_command.c) handles HCI commands 0x2006 and
 0x2008 through 0x200a. The 15-byte HCI parameter record has no tail
 padding. [Address selection](bluetooth/le_adv_address.c) stores the kind
 before looking up the address. An unknown kind leaves the six address
@@ -1655,8 +1655,13 @@ of type `0x400006` contains word arguments and sometimes a pointer. For
 example, advertising changes on that route produce no HCI completion.
 The [link command tables](bluetooth/le_link_command.c) describe procedures
 as a sequence of outgoing packets, peer responses and transmit notifications.
-The [procedure tests](tests/diff_le_procedure.py) check the five-slot queue,
-40-second response timer, rejection paths and completion events.
+HCI sends packed handles, while the mailbox supplies two aligned halfwords
+for the hold command. The [procedure tests](tests/diff_le_procedure.py) check
+both layouts, the five-slot queue, 40-second response timer, role and state
+assertions and completion events. [Host reset](bluetooth/le_host.c) closes
+active links before removing the worker and restarting the link layer.
+The short branch from reset back to startup spans the link commands,
+advertising configuration and ACL transmit path.
 
 The [peripheral packet handler](bluetooth/le_receive.c) schedules changes to
 the connection parameters and channel map for the event preceding the instant.

@@ -233,7 +233,7 @@ def plan(objects, output, sdk=False):
         elif item.section == ".text.le_meta_event":
             selector = "*.lto.o(.text.le.meta)"
         elif item.section == ".text.le_accept_init":
-            selector = "*.lto.o(.text.le.start)"
+            selector = "*.lto.o(.text.le.host)"
         elif item.section == ".text.le_anchor_write":
             selector = "*.lto.o(.text.le.radio)"
         elif item.section == ".text.le_sleep_event":

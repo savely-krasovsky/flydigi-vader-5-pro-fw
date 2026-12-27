@@ -118,9 +118,12 @@ def compare_commands(elf, app):
         status = pair.call("le_link_control", 0x1E1C02C, opcode, ACTIONS, result=True)
         require(status == 2, "Unknown LE handle")
         body = pack("<HHH", HANDLE, 80, 1000) + bytes(range(22))
+        # Host commands can start on an odd byte after the HCI header.
+        # The mailbox's hold command instead carries two aligned halfwords.
+        parameters = ACTIONS if opcode == 0xF884 else ACTIONS+1
         for cpu in pair.both:
-            cpu.store(ACTIONS, body)
-        status = pair.call("le_link_control", 0x1E1C02C, opcode, ACTIONS,
+            cpu.store(parameters, body)
+        status = pair.call("le_link_control", 0x1E1C02C, opcode, parameters,
                            result=True, budget=20000)
         require(status == 0, "Accepted link command")
         require(pair.factory.read(link+64, "I") == (table,), "Procedure selection")
@@ -133,6 +136,8 @@ def compare_commands(elf, app):
                         "Length request parameters")
         else:
             require(packet == RADIOS+400, "Unexpected control packet")
+        if opcode == 0x0406:
+            require(pair.factory.load(0x4D58+157, 3) == body[:3], "Disconnect handle and reason")
         if opcode == 0xF884:
             require(pair.factory.read(RADIOS+346, "H") == (80,), "Hold count")
         status = pair.call("le_link_control", 0x1E1C02C, 0x201D, 0, result=True)
@@ -141,6 +146,33 @@ def compare_commands(elf, app):
         pair.call("le_close", 0x1E1B26C, link, budget=30000)
         counts += pair.counts
         coverage.update(pair.factory.coverage())
+
+    class CommandAssertion(Exception):
+        pass
+
+    def asserted(*_):
+        raise CommandAssertion
+
+    pair, link = setup(elf, app)
+    pair.windows += ((0x4E04, 168), (link, 304))
+    for cpu in pair.both:
+        cpu.write(ACTIONS, "H", HANDLE)
+        cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserted)
+    for opcode, role, state in ((0x2016, 1, 7), (0x2019, 1, 7), (0x201A, 0, 7),
+                                (0x201B, 0, 7), (0x2022, 1, 5), (0x0406, 1, 8),
+                                (0xF883, 1, 7)):
+        parameters = 0 if opcode == 0xF883 else ACTIONS
+        for cpu in pair.both:
+            cpu.write(link+52, "BB", state, role)
+            try:
+                cpu.call(cpu.symbols.get("le_link_control", 0x1E1C02C), opcode, parameters)
+            except CommandAssertion:
+                continue
+            raise AssertionError(f"Missing link command assertion for {opcode:#x}")
+        pair.check("LE link command assertion")
+    require(pair.factory.read(link+105, "B") == (0,), "Rejected procedure was queued")
+    counts += pair.counts
+    coverage.update(pair.factory.coverage())
     return counts, coverage
 
 
