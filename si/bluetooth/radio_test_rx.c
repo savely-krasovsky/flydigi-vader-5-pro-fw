@@ -1,3 +1,5 @@
+#pragma code_seg(".text.classic_rf_code.receive")
+
 #include "bluetooth/radio_test.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/exchange.h"
@@ -24,7 +26,7 @@ enum {
 
 static const uint8_t test_pattern[] = {0, 0, 1, 0xaa, 0, 0, 0, 0, 0, 0x0f};
 
-static void queue_payload(RadioLink *link, unsigned size, const uint8_t *payload)
+static inline void queue_payload(RadioLink *link, unsigned size, const uint8_t *payload)
 {
     TestMode *test = link->test;
     TransmitPacket *packet = transmit_alloc(size);
@@ -39,11 +41,6 @@ static void queue_payload(RadioLink *link, unsigned size, const uint8_t *payload
     else if (test->scenario != TEST_PATTERN)
         memset(packet->data, test_pattern[test->scenario], size);
     radio_test_enqueue(&packet->queue, &link->user);
-}
-
-void radio_test_enqueue(ListHead *entry, ListHead *queue)
-{
-    list_insert_tail(entry, queue);
 }
 
 static void transmit_pattern(RadioLink *link)
@@ -149,7 +146,7 @@ static void fill_banks(RadioLink *link)
     }
 }
 
-static ReceivePacket *copy_rx(RadioLink *link, unsigned bank, unsigned length, unsigned llid)
+static inline ReceivePacket *copy_rx(RadioLink *link, unsigned bank, unsigned length, unsigned llid)
 {
     ReceivePacket *packet = receive_alloc(0, length);
     if (packet) {

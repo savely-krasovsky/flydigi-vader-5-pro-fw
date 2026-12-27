@@ -76,6 +76,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/handoff.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
                    bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/search_activity.o \
+                   bluetooth/classic_rx.o bluetooth/discovery_irq.o bluetooth/random_page.o \
+                   bluetooth/inquiry_rx.o bluetooth/radio_test_rx.o bluetooth/role_rx.o \
                    bluetooth/bulk.o bluetooth/sniff_cycle.o bluetooth/sniff_start.o \
                    bluetooth/sniff_schedule.o bluetooth/sniff_request.o \
                    bluetooth/lmp_switch.o bluetooth/lmp_role_result.o \
@@ -84,6 +86,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u classic_request_sleep \
        -u radio_rx_pointer -u radio_sniff_init -u receive_limit -u receive_capacity \
+       -u radio_allocate_address -u radio_stop_random_page -u radio_prepare_rx \
+       -u discovery_cancel_alarm -u radio_test_configure \
        -u sdfile_ops -u sd_path_component -u timer_clock_start -u timer_user_cancel \
        -u buffer_size -u buffer_shrink \
        -u le_anchor_stop -u le_enable_interrupts -u le_suspend \
@@ -130,6 +134,9 @@ $(OUT)/usb/report_select.o: OPT := -Os
 $(OUT)/driver/board_off.o: OPT := -Os
 # Specialize the common sweep logic for each analog measurement port.
 $(addprefix $(OUT)/bluetooth/,radio_scan.o radio_measure.o radio_dc.o): OPT := -Os
+# The Classic receive IRQ specializes both DMA banks and discovery states.
+$(addprefix $(OUT)/bluetooth/,classic_rx.o discovery_irq.o random_page.o \
+           inquiry_rx.o radio_test_rx.o role_rx.o): OPT := -Os
 # Inline both voice port setup sequences during Classic startup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 # Inline the common switch request with either the native or piconet clock.

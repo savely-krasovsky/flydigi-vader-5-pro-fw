@@ -6,6 +6,10 @@
 #include "bluetooth/radio_switch.h"
 #include "driver/br23.h"
 
+/* The BR23 controller links the discovery, ACL, DUT and role
+ * receive paths into a single Classic RF interrupt handler. */
+#pragma code_seg(".text.classic_rf_code.receive")
+
 enum {
     TX_COMPLETE = 1,
     RX_COMPLETE = 2,

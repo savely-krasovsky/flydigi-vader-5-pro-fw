@@ -98,9 +98,6 @@ void discovery_accept_page(void);
 void radio_scan_gain(RadioFrame *frame, uint8_t *index);
 unsigned listen_for_page(RadioActivity *activity);
 bool discovery_receive(RadioFrame *frame);
-void discovery_enable_link(RadioFrame *frame, bool initiator);
-void discovery_update_train(RadioFrame *frame, uint8_t *train, uint32_t *last, uint32_t now,
-                            unsigned period);
 void discovery_timeout(void);
 void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, int16_t bit_offset);
 void discovery_alarm(unsigned delay);
