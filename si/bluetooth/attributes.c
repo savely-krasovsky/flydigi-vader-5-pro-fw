@@ -54,6 +54,13 @@ ATT_REPLY(manufacturer_name, ATT_READ_REPLY, 'g','h','i','c','b','l','e','-','0'
 ATT_REPLY(empty_report, ATT_READ_REPLY, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 // clang-format on
 
+_Static_assert(READ_PAYLOAD < sizeof touch_report && ATT_VALUE + READ_PAYLOAD < ATT_READ_CAPACITY,
+               "Report prefix and spare octet");
+_Static_assert(offsetof(Controller, advertisement.text) + sizeof controller.advertisement.text ==
+                       offsetof(Controller, before_reports) &&
+                   ATT_VALUE + sizeof controller.advertisement.text < ATT_READ_CAPACITY,
+               "Full name and spare octet");
+
 static VersionReply firmware_revision = {{ATT_PACKET(8), ATT_READ_REPLY}, "0.0.0.0"};
 _Static_assert(sizeof(VersionReply) == 17 && offsetof(VersionReply, text) == 10,
                "GATT firmware revision");

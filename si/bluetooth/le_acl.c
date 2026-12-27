@@ -102,18 +102,22 @@ void le_acl(const uint8_t *packet, uint8_t handle_low)
             if (packet[8] == UPDATE_REQUEST)
                 parameter_update(connection, first);
             break;
-        default:
-            if (packet[8] == ATT_READ) {
-                AttBearer bearer = {{connection, connection >> 8}, {low, high}};
+        default: {
+            uint8_t opcode = packet[8];
+            AttBearer bearer = {{connection, connection >> 8}, {low, high}};
+            if (opcode == ATT_READ)
                 att_read(handle_id, bearer);
-            } else if (packet[8] == ATT_READ_BLOB)
+            else if (opcode == ATT_READ_BLOB)
                 att_read_blob(handle_id);
-            else if (packet[8] == ATT_WRITE)
+            else if (opcode == ATT_WRITE)
                 write_request(handle_id, packet + 11, packet[4] - 3);
-            else if (packet[8] == ATT_WRITE_COMMAND)
+            else if (opcode == ATT_WRITE_COMMAND)
                 write_command(packet + 11, packet[4] - 3);
-            else
-                att_discover(packet + 8, type);
+            else {
+                AttQuery query = {packet + 8, bearer, handle_id, type, opcode};
+                att_discover(&query);
+            }
             break;
+        }
     }
 }
