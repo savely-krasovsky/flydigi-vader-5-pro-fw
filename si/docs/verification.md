@@ -14,7 +14,11 @@ make -C si practical DIFF_JOBS=4
 This builds `application.bin`, runs the unit tests and ARM interoperation
 on its ELF, and compares the flat image with the original from reset.
 It checks [SPI replies](main-link.md) and [XInput timing](main-link.md#sampling-on-xinput-ticks).
-It also exercises direction and normalization for all 65,536 signed byte
+The XInput configuration diagnostic reports two known differences on
+the first active tick. A successful run requires all other arrivals to
+agree and rejects any change to the two differing outcomes except a
+match. The diagnostic is separate from the differential case count.
+The suite also exercises direction and normalization for all 65,536 signed byte
 pairs and runs the differential suite with ordered RAM checks enabled.
 The [runner](../tests/diff.py) omits the eleven component probes that call
 internal stages of the gamepad loop. The complete loop runs as linked.
