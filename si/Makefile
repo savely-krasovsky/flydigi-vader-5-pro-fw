@@ -191,6 +191,7 @@ MODULES := bluetooth/aes128 bluetooth/classic_irq \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
            bluetooth/lmp_challenge bluetooth/lmp_command bluetooth/lmp_encryption bluetooth/lmp_forward \
+           bluetooth/lmp_pair_check bluetooth/lmp_pair_number \
            bluetooth/lmp_role_request bluetooth/lmp_scan bluetooth/lmp_slave_key \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/smp_block \
            bluetooth/sniff_offset bluetooth/sniff_wake \
@@ -235,7 +236,7 @@ $(OUT)/bluetooth/lmp_role_request.o: OPT := -Os
 # Share the epilogue between the two completion and packet dispatch paths.
 $(addprefix $(OUT)/bluetooth/,lmp_authentication.o lmp_cipher.o lmp_encryption.o): OPT := -Os
 # Inline the Classic link manager calls to the controller SDK.
-$(OUT)/bluetooth/lmp_slave.o $(OUT)/bluetooth/lmp_legacy.o: OPT := -Os
+$(addprefix $(OUT)/bluetooth/,lmp_slave.o lmp_legacy.o lmp_pair_number.o): OPT := -Os
 # Inline allocation and connection checks at both Classic request entry points.
 $(OUT)/bluetooth/lmp_tx.o $(OUT)/bluetooth/lmp_forward.o: OPT := -Os
 # Specialize model access and wireless actions before linking the dispatcher.
