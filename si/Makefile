@@ -259,6 +259,8 @@ $(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-sec
 # path writes the packet header in low RAM before asserting.
 # ll_adv.o uses the same policy when releasing the advertising context.
 $(addprefix $(OUT)/bluetooth/,le_tx.o le_submit.o le_connection.o): CFLAGS += -fallow-pointer-null
+# bredr_dut.o polls the started byte in low RAM after TEST_OFF.
+$(OUT)/bluetooth/radio_test_rx.o: CFLAGS += -fallow-pointer-null
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections

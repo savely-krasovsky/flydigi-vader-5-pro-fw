@@ -1704,12 +1704,26 @@ The tests follow paging in both roles, clock wrap, alarms, extended results,
 [role switches](bluetooth/role_rx.c), control traffic, fragmented ACL packets
 and [test-mode loopback](bluetooth/radio_test_rx.c) on both DMA banks.
 
+Test mode polls the transmit pattern after retiring each packet. On
+`TEST_OFF`, the context has already been cleared and the BR23 reads
+the `started` byte at physical address 10. This is RAM below the first
+routine at `0x40`. The SDK's `bredr_dut.o` uses `allow-nullptr-deref`
+for this handler. The corresponding `-fallow-pointer-null` applies to
+[the test receiver](bluetooth/radio_test_rx.c). With `SI_RAM_ORDER=1`,
+the control packet test checks both status reads against the original.
+
 The vendor search timeout clears its global request pointer before computing
 the address for event `0xef`. The resulting six bytes at `0x5c` come from the
 start of `p33_and` in RAM. The layout link reproduces them from C. The IRQ
 test compares the entire event, including that address. A different link
 layout can still change the packet. The search path retains the vendor
 behavior.
+
+One timing difference remains in [vendor paging](bluetooth/random_page.c).
+The original reads the phase bit after `radio_open_link` returns, at
+`0x1e2578e`. Opening a link may retire the search request. The reconstruction
+takes that bit before calling `radio_open_link`, while the request is live.
+A change in that slot during link setup could affect the chosen phase.
 
 [Link control](bluetooth/link_control.c) distinguishes an existing link
 from a peer that needs paging for a name request. Inquiry and Write Class

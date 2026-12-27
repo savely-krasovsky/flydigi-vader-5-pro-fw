@@ -24,6 +24,10 @@ RSSI = 0x1CFD8C
 
 
 class DiscoveryPort(ControllerPort):
+    # Watch the word containing the DUT status byte at address 10
+    # after the controller has cleared its test context.
+    ordered_windows = ((8, 4),)
+
     def __init__(self, **options):
         super().__init__(**options)
         self.regs.update({EIR: 0, RX_EIR: 0, ALARM: 0, RANDOM: 0, PATTERN: 0, RSSI: 0})
