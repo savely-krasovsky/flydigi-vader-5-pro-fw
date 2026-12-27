@@ -406,6 +406,10 @@ and in-range transfers on the factory and user calibration pages.
 SI reads the SPI address low byte first. Replacing the request between
 reads can combine the new high byte with the old low byte. The transport
 stays fixed while the length is sampled after address publication.
+Pairing chooses USB or ACL between length publication and input sampling.
+Ordinary commands choose after sampling inputs. A link change at handoff
+can still redirect the rumble prefix. For example, an SPI read can queue
+its reply on USB and take the rumble sequence from the ACL frame.
 The IMU enable handler finishes with the flag set even when the
 requested value was zero.
 
