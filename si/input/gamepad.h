@@ -24,6 +24,7 @@ typedef enum {
 } PadButton;
 
 void gamepad_sample(void);
+void gamepad_feedback(void);
 void gamepad_service(void);
 
 #endif

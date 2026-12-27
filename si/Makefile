@@ -69,7 +69,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    switch/handshake.o switch/acknowledge.o switch/rumble_receive.o \
                    switch/subcommand.o switch/payload.o feedback/profile.o feedback/level.o \
                    feedback/rumble.o input/stick.o profile/index.o \
-                   profile/start.o input/service.o input/hid_reports.o switch/request.o \
+                   profile/start.o input/service.o input/feedback.o input/hid_reports.o switch/request.o \
                    profile/frame.o profile/controls.o profile/motion.o profile/tick.o \
                    profile/output.o profile/sequence.o profile/track.o profile/action.o \
                    link/bus_idle.o driver/spi_dma.o driver/trigger.o link/board.o \
@@ -225,7 +225,8 @@ MODULES := bluetooth/aes128 bluetooth/classic_irq \
            switch/calibration system/application system/diagnostic \
            system/scheduler_boot usb/bus usb/endpoint_config usb/features
 # Share the report builders and sequence updates with the input loop.
-$(addprefix $(OUT)/,input/hid_reports.o profile/frame.o profile/output.o profile/sequence.o): OPT := -Os
+$(addprefix $(OUT)/,input/feedback.o input/hid_reports.o profile/frame.o \
+                    profile/output.o profile/sequence.o): OPT := -Os
 # Inline the position and tick updates for each Flashplay movement mode.
 $(OUT)/profile/follow.o $(OUT)/profile/tick.o: OPT := -Os
 # Inline the heap split path and the two charger event producers.
