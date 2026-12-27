@@ -88,7 +88,7 @@ def inquiry_scan_handoff(pair, scan, frame, now):
 
 
 def compare(elf, app):
-    pair = setup(elf, app)
+    pair = setup(elf, app, IrqPort)
     for flags in (0, 1, 2, 4, 512, 1024, 2048, 4095):
         fire(pair, flags, 123)
         require(pair.factory.regs[CLEAR] == flags & 0xe07, "Classic IRQ acknowledgement")
@@ -121,7 +121,7 @@ def compare(elf, app):
 
 
 def compare_inquiry(elf, app):
-    pair = setup(elf, app)
+    pair = setup(elf, app, IrqPort)
     for cpu in pair.both:
         cpu.write(DATA, "I", 0x9e8b33)
         cpu.regs[RSSI] = 0x0711
@@ -146,7 +146,7 @@ def compare_inquiry(elf, app):
 
 
 def inquiry_requests(elf, app, extended):
-    pair = setup(elf, app)
+    pair = setup(elf, app, IrqPort)
     pair.call("radio_start_inquiry", 0x1E26A8A, DATA, 20000, 0)
     active, = pair.factory.read(INQUIRY, "I")
     frame, = pair.factory.read(active+364, "I")
@@ -224,7 +224,7 @@ def inquiry_result_handoff(elf, app, extended):
 
 
 def compare_extended(elf, app):
-    pair = setup(elf, app)
+    pair = setup(elf, app, IrqPort)
     pair.call("radio_start_inquiry", 0x1E26A8A, DATA, 30000, 0)
     item, = pair.factory.read(INQUIRY, "I")
     frame, = pair.factory.read(item+364, "I")
@@ -274,7 +274,7 @@ def verify_link(pair, frame, peer, role):
 
 
 def scan_result_handoff(elf, app, accepting):
-    pair = setup(elf, app)
+    pair = setup(elf, app, IrqPort)
     pair.call("radio_start_page_scan", 0x1E235FC)
     active, = pair.factory.read(PAGE_SCAN, "I")
     frame, = pair.factory.read(active+120, "I")
@@ -323,7 +323,7 @@ def scan_result_handoff(elf, app, accepting):
 def compare_scan(elf, app):
     counts, reached = Counter(), set()
     for bit, alarm in product((0, 87, 88, 400), (0, 1)):
-        pair = setup(elf, app)
+        pair = setup(elf, app, IrqPort)
         for cpu in pair.both:
             cpu.store(INFO+115, PEER[::-1])
         pair.call("radio_start_page_scan", 0x1E235FC)
@@ -389,7 +389,7 @@ def page_train_handoff(pair, page, now):
 
 
 def page_completion_handoff(elf, app):
-    pair = setup(elf, app)
+    pair = setup(elf, app, IrqPort)
     for cpu in pair.both:
         cpu.store(REQUEST, PEER)
         cpu.store(INFO+115, PEER[::-1])
@@ -427,7 +427,7 @@ def page_completion_handoff(elf, app):
 
 
 def compare_page(elf, app):
-    pair = setup(elf, app)
+    pair = setup(elf, app, IrqPort)
     for cpu in pair.both:
         cpu.store(INFO+115, PEER[::-1])
         cpu.store(REQUEST, PEER)
@@ -780,7 +780,7 @@ def compare_roles(elf, app):
     timing = [(offset, False) for offset in (0, 32, 33, 657, 658)]
     timing.append((32, True))
     for scan, timeout, bank, (offset, handoff) in product((0, 1), (0, 1), (0, 1), timing):
-        pair, link = connected(elf, app)
+        pair, link = connected(elf, app, IrqPort)
         frame, = pair.factory.read(link+228, "I")
         pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
         change, = pair.factory.read(FIRST+132, "I")
@@ -857,8 +857,8 @@ def compare_acl(elf, app):
     return pair.results()
 
 
-def setup_test(elf, app, scenario):
-    pair, link = connected(elf, app)
+def setup_test(elf, app, scenario, port=IrqPort):
+    pair, link = connected(elf, app, port)
     frame, = pair.factory.read(link+228, "I")
     test = pair.call("lmp_malloc", 0x1E1CD82, 36, result=True)
     for cpu in pair.both:
@@ -1048,7 +1048,7 @@ def compare_test_control(elf, app):
         reached.update(pair.factory.coverage())
 
     for scenario, bank in product((0, 4, 7, 255), (0, 1)):
-        pair, link, frame, test = setup_test(elf, app, 0)
+        pair, link, frame, test = setup_test(elf, app, 0, DiscoveryPort)
         packet = pair.call("transmit_alloc", 0x1E1CB4C, 4, result=True)
         for cpu in pair.both:
             cpu.write(packet, "8BHH", 7, 4, 10, 6, 0, 3, 3, 3, 4, 0)

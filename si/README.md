@@ -1782,6 +1782,11 @@ FHS packet, adjusts the piconet clock and passes the frame to the new link.
 The tests follow paging in both roles, clock wrap, alarms, extended results,
 [role switches](bluetooth/role_rx.c), control traffic, fragmented ACL packets
 and [test-mode loopback](bluetooth/radio_test_rx.c) on both DMA banks.
+With `SI_RAM_ORDER=1`, they compare individual accesses to discovery
+owners, DMA descriptors, link records and both ACL pools. The inquiry
+result callback can replace its owner. Its remaining count and deadline
+use the same request after the callback. Role rollback retains the scan
+selected before sampling the DMA toggles.
 
 A test control packet marks the opposite TX bank empty on the frame
 that supplied the toggle, then submits to the selected bank on the

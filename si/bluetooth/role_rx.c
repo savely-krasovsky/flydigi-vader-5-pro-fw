@@ -265,20 +265,25 @@ void radio_role_timeout(void)
     for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {
         RadioLink *link = (RadioLink *)entry;
         RadioRoleSwitch *change = link->role_switch;
-        if (!change || !(change->page || change->scan))
+        if (!change)
+            continue;
+        /* Retain the pending role while sampling the DMA toggles. */
+        struct Page *request = change->page;
+        struct PageScan *scan = request ? NULL : change->scan;
+        if (!request && !scan)
             continue;
         RadioFrame *frame = link->frame;
         (void)frame->rx_toggle;
         unsigned bank = frame->tx_toggle & 1;
-        if (change->page) {
+        if (request) {
             if (!change->timeout) {
-                restore_page(link, change->page, bank);
+                restore_page(link, request, bank);
                 continue;
             }
             change->timeout = 0;
             discovery_alarm(16);
             /* Rearming can replace the page and its DMA descriptor. */
-            struct Page *request = link->role_switch->page;
+            request = link->role_switch->page;
             frame = link->frame;
             bank = frame->tx_toggle & 1;
             use_local_clock(frame, request);
@@ -294,7 +299,7 @@ void radio_role_timeout(void)
             change->timeout = 0;
             discovery_alarm(8);
         } else {
-            restore_scan(link, change->scan, bank);
+            restore_scan(link, scan, bank);
         }
     }
 }

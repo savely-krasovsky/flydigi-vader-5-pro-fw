@@ -13,9 +13,8 @@
 enum { WAIT_FHS, WAIT_EIR, RESULT_READY };
 enum { EIR_TYPES = 0xcc18, VALID_PACKET = 0x8f, INQUIRY_TRAIN = 4096 };
 
-static inline void inquiry_check_limit(void)
+static inline void inquiry_check_limit(struct Inquiry *request)
 {
-    struct Inquiry *request = inquiry;
     if (!request)
         return;
     uint32_t now = classic_clock();
@@ -94,15 +93,16 @@ void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
         request->substate = RESULT_READY;
         discovery_alarm(8);
     }
-    if (report) {
-        if (!report_result(result, length))
-            return;
-        if (inquiry->limit && !--inquiry->limit) {
-            inquiry->complete(NULL);
-            return;
-        }
+    if (report && !report_result(result, length))
+        return;
+    /* The result callback can change ownership. The remaining count and
+     * the subsequent deadline check use the same request. */
+    request = inquiry;
+    if (report && request->limit && !--request->limit) {
+        request->complete(NULL);
+        return;
     }
-    inquiry_check_limit();
+    inquiry_check_limit(request);
 }
 
 void inquiry_timeout(void)
