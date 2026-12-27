@@ -104,6 +104,8 @@ def compare_switch_status(elf, app):
     require(advance(pair, 104) == (10, 60), "Slot offset received")
     setup(10, 0)
     require(advance(pair, 22) == (10, 0), "Discard the previous cipher context")
+    setup(9, 48)
+    require(advance(pair) == (9, 48), "An incoming stop wait needs no host action")
     setup(10, 49)
     require(advance(pair) == (10, 50) and pop(pair, link) == b"\x24", "Stop outside a switch")
     require(advance(pair, 6, 36) == (10, 50), "Stop acknowledged")
@@ -148,8 +150,40 @@ def compare_switch_status(elf, app):
     return pair.results()
 
 
+def compare_stop_reply(elf, app):
+    pair, _ = connected(elf, app, DecoderPort)
+
+    class StopRejected(Exception):
+        pass
+
+    def stop(*_):
+        raise StopRejected
+
+    # A negative reply to a local stop reaches the assertion handler
+    # both during a role change and on an established connection.
+    for stage in (9, 10):
+        for cpu in pair.both:
+            cpu.write(FIRST+40, "BBB", stage, 50, 0)
+            cpu.write(DATA, "I", 0)
+            cpu.write(DATA+48, "H", 3)
+            cpu.store(DATA+72, bytes((8, 18, 12)))
+            cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), stop)
+            try:
+                cpu.call(cpu.symbols.get("lmp_master", 0x1E1EAE0), FIRST, DATA+40, DATA,
+                         budget=50000)
+            except StopRejected:
+                if cpu is pair.factory:
+                    require(cpu.cpu.get_reg("rets") == 0x1E1EC98, "Stop reply assertion site")
+                continue
+            raise AssertionError("Rejected stop did not reach the assertion handler")
+        pair.check("Rejected stop")
+        require(pair.factory.read(FIRST+40, "BB") == (stage, 50), "Keep pending stop")
+    return pair.results()
+
+
 def compare_mode(elf, app):
     pair, link = connected(elf, app, DecoderPort)
+    start = b"\x22"+bytes.fromhex("78563412")*4
     for opcode, extended, accepted in (
             (32, 0, True), (6, 32, True), (8, 32, False), (6, 34, False), (0, 0, False)):
         for cpu in pair.both:
@@ -161,8 +195,13 @@ def compare_mode(elf, app):
         require(result == 0, "No role handoff while waiting for the key size")
         step, = pair.factory.read(FIRST+41, "B")
         require(step == (43 if accepted else 41), "Direct and acknowledged key size")
-        start = b"\x22"+bytes.fromhex("78563412")*4
         require(pop(pair, link) == (start if accepted else None), "Conditional start packet")
+
+    for cpu in pair.both:
+        cpu.write(FIRST+40, "BBB", 9, 60, 0)
+    require(advance(pair, 8, 38) == (9, 42), "Restart requested on rejected switch")
+    require(advance(pair) == (9, 42), "Remain in the restart step after sending")
+    require(pop(pair, link) == start, "Restart packet uses the negotiated key size")
 
     for role, state, status in ((0, 2, 0), (1, 2, 0), (1, 1, 53)):
         pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
