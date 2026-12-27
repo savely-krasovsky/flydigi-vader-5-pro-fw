@@ -54,7 +54,7 @@ SECTIONS
         */storage/*.o(.text .text.*)
         *.lto.o(.text.file_* .text.sd.path .text.sd_* .text.vm.access .text.update.client)
         */switch/*.o(.text .text.*)
-        *.lto.o(.text.switch.reports .text.switch_end_write)
+        *.lto.o(.text.switch.reports .text.switch_end_write .text.switch_subcommand)
         */usb/*.o(.text .text.*)
         *.lto.o(.text.dongle_*)
         *.lto.o(.text.usb_* .text.hid_* .text.mass_setup .text.mass_task .text.mass_start)
@@ -83,7 +83,9 @@ SECTIONS
     INCLUDE reconstruction/init.ld
     .constants : AT(ADDR(.constants)) {
         INCLUDE reconstruction/tws_channels.ld
-        *(.rodata .rodata.*)
+        /* Keep the radio PLL tables in the device constants area after
+         * the system code, leaving room for the host and Switch profiles. */
+        *(.rodata EXCLUDE_FILE (*/bluetooth/radio_pll.o) .rodata.*)
     }
     ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,
            "Listener CRC uses the USB callback and the application task name")

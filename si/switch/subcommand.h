@@ -60,6 +60,10 @@ _Static_assert(sizeof(SwitchOutput) == 64 && _Alignof(SwitchOutput) == 1 &&
 _Static_assert(sizeof(SwitchReply) == 49 && offsetof(SwitchReply, data) == 15, "Switch 21");
 _Static_assert(sizeof(SwitchReplyPacket) == 59, "Switch ACL reply");
 
+_Static_assert(sizeof(SwitchReplyPacket) <= SWITCH_PACKET_CAPACITY &&
+                   _Alignof(SwitchReplyPacket) == 1,
+               "Switch HID reply buffer");
+
 void switch_reply_input(SwitchReplyPacket *packet);
 void switch_acknowledge(void);
 void switch_subcommand(const uint8_t *frame);
