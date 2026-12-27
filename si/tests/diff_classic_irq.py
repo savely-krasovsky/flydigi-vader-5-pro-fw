@@ -165,15 +165,19 @@ def compare_extended(elf, app):
     item, = pair.factory.read(INQUIRY, "I")
     frame, = pair.factory.read(item+364, "I")
     extension = bytes(range(240))
+    # The same two six-bit fields are used for an inquiry result and
+    # for the packet receiver. The other bits do not contribute.
+    samples = ((0x0711, -28), (0xC0C0, 8), (0xE0FF, -119), (0xFFFF07D1, -28))
     for kind in range(17):
+        reading, expected = samples[kind % len(samples)]
         peer = bytes([kind]) + PEER[1:]
         for cpu in pair.both:
             cpu.store(item+4, fhs(peer, extended=True))
             cpu.store(item+24, extension)
-            cpu.regs[RSSI] = 0x0711
+            cpu.regs[RSSI] = reading
         receive(pair, frame, GOOD | 2, 30+3*kind)
         require(pair.factory.read(item+2, "B") == (1,), "Awaiting extended result")
-        require(pair.factory.read(item+379, "b") == (-28,), "Measured RSSI")
+        require(pair.factory.read(item+379, "b") == (expected,), f"Measured RSSI {reading:#x}")
         status = GOOD | kind if kind < 16 else 0x8003
         receive(pair, frame, status, 31+3*kind, bank=1, header=240 << 3)
         packet = event(pair)
