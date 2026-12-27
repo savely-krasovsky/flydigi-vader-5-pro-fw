@@ -24,9 +24,13 @@ class FramePair(TrackPair):
         self.call(self.name, self.start, budget=75000)
 
 
+class ControlPort(Profile):
+    ordered_windows = ((CONTROLLER, 6712), (MAPPING-1, 904))
+
+
 def compare(elf, app):
     rng = Random(CONTROLS)
-    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls")
+    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls", ControlPort)
     for left, right, blocking in product((10, 13, 14, 255), (10, 13, 14, 255),
                                           (10, 20, 21, 22, 23, 40, 41, 42, 255)):
         pair.initialize(rng)
@@ -167,7 +171,7 @@ def compare(elf, app):
 
 
 def compare_easing(elf, app):
-    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls")
+    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls", ControlPort)
     rng = Random(CONTROLS)
     # At the start of the right contact, replace the original positive
     # input while the contact routine runs. The timer uses the new sample.
@@ -197,7 +201,7 @@ def compare_easing(elf, app):
 
 
 def compare_directions(elf, app):
-    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls")
+    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls", ControlPort)
     rng = Random(CONTROLS)
     # The real direction classifier always returns 0..3. Inject its return
     # value to distinguish the two default cases from a wrapped shift.
