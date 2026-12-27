@@ -2,6 +2,8 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/controller.h"
+#include "bluetooth/le_adv.h"
+#include "bluetooth/le_adv_radio.h"
 #include "bluetooth/le_link.h"
 #include "bluetooth/le_scheduler.h"
 #include "bluetooth/le_service.h"
@@ -143,6 +145,8 @@ void le_write_default_length(const uint8_t *parameters)
     le_suggested_tx_time = bt_read16(parameters, 2);
 }
 
+/* Both filter policies call the adjacent accept-list lookup. */
+#pragma code_seg(".text.le.filter")
 const LeAddress *le_accepted(unsigned kind, const uint8_t address[6])
 {
     ListHead *head = &le_info.accept_list;
@@ -152,4 +156,19 @@ const LeAddress *le_accepted(unsigned kind, const uint8_t address[6])
             return &entry->peer;
     }
     return NULL;
+}
+
+uint8_t le_request_rejected;
+
+void le_filter_request(const struct LeReceive *packet)
+{
+    unsigned kind = packet->header & LE_TYPE;
+    BR23_ASSERT(kind == SCAN_REQ || kind == CONNECT_IND);
+    le_request_rejected = 0;
+    if ((advertising->parameters.filter & 1) && (packet->header & LE_TYPE) == SCAN_REQ &&
+        !le_accepted((packet->header >> 7) & 1, packet->payload))
+        le_request_rejected = 1;
+    if ((advertising->parameters.filter & 2) && (packet->header & LE_TYPE) == CONNECT_IND &&
+        !le_accepted((packet->header >> 7) & 1, packet->payload))
+        le_request_rejected = 1;
 }

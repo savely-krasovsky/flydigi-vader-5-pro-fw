@@ -70,7 +70,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/le_deadline.o bluetooth/le_sleep.o \
                    bluetooth/radio_frame.o bluetooth/le_slot.o \
                    bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o bluetooth/le_submit.o \
-                   bluetooth/le_service.o bluetooth/bytes.o bluetooth/le_config.o \
+                   bluetooth/le_service.o bluetooth/bytes.o bluetooth/le_peripheral.o bluetooth/le_config.o \
                    bluetooth/le_link_command.o bluetooth/le_adv_command.o bluetooth/le_host.o \
                    bluetooth/le_meta.o bluetooth/le_event.o bluetooth/le_connection.o \
                    bluetooth/slots.o bluetooth/afh.o bluetooth/search.o bluetooth/sniff_config.o bluetooth/sniff_window.o \
@@ -122,7 +122,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u le_rx_frame -u le_rx_refill -u le_tx_service -u le_tx_wake \
        -u power_cancel_sleep -u le_arbitrate -u le_hold -u le_latency_disable \
        -u le_start -u le_set_public_address -u le_queue_procedure -u le_start_response_timer \
-       -u le_initial_tx_octets -u le_initial_tx_time \
+       -u le_accepted -u le_filter_request -u le_initial_tx_octets -u le_initial_tx_time \
        -u le_cancel_power -u le_radio_free \
        -u le_slot_alloc -u le_radio_alloc -u le_attach -u le_standby \
        -u radio_tx_power -u radio_tx_settings \
@@ -146,7 +146,7 @@ OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
 MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq \
-           bluetooth/hci_event bluetooth/hid_input bluetooth/inquiry_event bluetooth/le_adv_address bluetooth/le_alloc \
+           bluetooth/hci_event bluetooth/hid_input bluetooth/inquiry_event bluetooth/le_adv_schedule bluetooth/le_alloc \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
            bluetooth/lmp_command bluetooth/lmp_role_request bluetooth/lmp_scan \

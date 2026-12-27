@@ -1,25 +1,31 @@
 #include "bluetooth/le_adv.h"
-#include "bluetooth/le_config.h"
+#include "bluetooth/bytes.h"
 #include "bluetooth/le_control.h"
+#include "system/fault.h"
 #include <string.h>
 
-void le_local_address(LeAddress *local, unsigned kind)
+void le_directed_peer(Advertiser *sender)
 {
-    local->kind = kind;
-    switch (kind) {
-        case LE_PUBLIC:
-        case LE_PUBLIC_IDENTITY:
-            memcpy(local->address, le_info.public_address, sizeof local->address);
-            break;
-        case LE_RANDOM:
-        case LE_RANDOM_IDENTITY:
-            memcpy(local->address, le_info.random_address, sizeof local->address);
-            break;
-    }
-}
+    if (!advertising)
+        goto missing;
+    const AdvParameters *params = &advertising->parameters;
+    if (params->mode != LE_ADV_DIRECTED_HIGH && params->mode != LE_ADV_DIRECTED_LOW)
+        return;
+    sender->peer.kind = params->peer.kind;
+    memcpy(sender->peer.address, params->peer.address, sizeof sender->peer.address);
+    bt_format_address(sender->peer.address);
+    if (!advertising)
+        goto missing;
+    unsigned local = advertising->parameters.address_kind;
+    if (local >= LE_PUBLIC_IDENTITY && local <= LE_RANDOM_IDENTITY)
+        sender->peer.kind = local;
+    le_control(sender->slot, LE_SET_PEER, (unsigned)sender->peer.kind, sender->peer.address);
+    le_control(sender->slot, LE_SET_FILTER_ADDRESS, (unsigned)sender->peer.kind,
+               sender->peer.address);
+    return;
 
-void le_adv_local(LeSlot *slot, LeAddress *local, unsigned kind)
-{
-    le_local_address(local, kind);
-    le_control(slot, LE_SET_LOCAL, (unsigned)local->kind, local->address);
+missing:
+    cpu_assert_debug();
+    for (;;) {
+    }
 }

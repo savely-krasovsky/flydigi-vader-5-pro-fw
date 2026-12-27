@@ -231,11 +231,11 @@ def compare_requests(elf, app):
 
     # All handles are occupied. The connection still owns the radio slot
     # when allocation halts, and the advertising context is already gone.
-    class HandlesFull(Exception):
+    class ControllerAssert(Exception):
         pass
 
     def asserted(*_):
-        raise HandlesFull
+        raise ControllerAssert
 
     sender = start_advertising(pair, 3)
     for cpu in pair.both:
@@ -248,11 +248,26 @@ def compare_requests(elf, app):
         try:
             cpu.call(cpu.symbols.get("le_peripheral_connected", 0x1E1BA66),
                      link, packet, budget=30000)
-        except HandlesFull:
+        except ControllerAssert:
             require(cpu.read(0x4DF8, "I") == (0,), "Retained advertiser on handle exhaustion")
             require(cpu.read(SLOTS, "I") == (RADIOS,), "Lost connection slot")
             require(cpu.read(LAYER+32, "H") == (0xFFFF,), "Reused an occupied handle")
             continue
         raise AssertionError("Missing handle exhaustion assertion")
     pair.check("LE handle exhaustion")
+    # The RX callback ignores other advertising PDU types. The filter
+    # itself asserts before clearing the previous decision.
+    for kind in (0, 1, 2, 4, 6, 15):
+        for cpu in pair.both:
+            cpu.write(packet+8, "HB", kind | 0x10, 0)
+            cpu.write(0xF1D8, "I", 0xA5A5A501)
+        pair.call("le_adv_received", 0x1E1BDAA, 0, packet)
+        for cpu in pair.both:
+            try:
+                cpu.call(cpu.symbols.get("le_filter_request", 0x1E1BB7A), packet)
+            except ControllerAssert:
+                require(cpu.read(0xF1D8, "I") == (0xA5A5A501,), "Filter cleared on invalid PDU")
+                continue
+            raise AssertionError("Missing LE request type assertion")
+        pair.check("LE request type assertion")
     return pair.results()

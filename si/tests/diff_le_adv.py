@@ -203,6 +203,36 @@ def compare_commands(elf, app):
     for cpu in pair.both:
         require(cpu.events == [sender], "Advertising context released twice")
         require(cpu.load(0, 8) == bytes(1)+b"\xA5"*3+bytes(4), "Advertising release order")
+    # Probe the controller boundary separately. Replace the scan response
+    # during the first call so an eager snapshot of both records is visible.
+    initial = b"\x1f"+ADVERT
+    response = b"\x1f"+SCAN
+    for cpu in pair.both:
+        def control(slot, action, data, _, machine=cpu):
+            if action == 2:
+                return
+            machine.events.append((slot, action, machine.call_stack-data, machine.load(data, 32)))
+            if action == 21:
+                machine.store(context+55, response)
+
+        def schedule(slot, settings, *_, machine=cpu):
+            machine.events.append((slot, machine.call_stack-settings, machine.load(settings, 8)))
+            return 0
+
+        cpu.hook(cpu.symbols.get("le_control", 0x1E19960), control)
+        cpu.hook(cpu.symbols.get("le_adv_start", 0x1E1A444), schedule)
+        cpu.write(0x4DF8, "I", context)
+        cpu.write(context, "II", 0, sender)
+        cpu.write(sender, "I", SLOTS)
+    for mask in range(8):
+        for cpu in pair.both:
+            cpu.write(context+8, "HHBBB6sBB", 32, 64, 0, 0, 0, PEER, mask, 3)
+            cpu.store(context+23, initial+bytes(32))
+        status = pair.call("le_adv_schedule", 0x1E1BC7A, sender, result=True)
+        settings = pack("<HHBBBB", 64, 2, mask.bit_count(), mask, 3, 0)
+        expected = [(SLOTS, 21, 60, initial), (SLOTS, 22, 60, response), (SLOTS, 28, settings)]
+        require(status == 0 and pair.factory.events == pair.rebuilt.events == expected,
+                f"Advertising command snapshots {mask:#x}")
     return pair.results()
 
 

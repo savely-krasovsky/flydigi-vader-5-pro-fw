@@ -1583,11 +1583,15 @@ assertion loop when the heap rejects a marked size.
 
 The [LE advertiser](bluetooth/le_adv_command.c) handles HCI commands 0x2006 and
 0x2008 through 0x200a. The 15-byte HCI parameter record has no tail
-padding. [Address selection](bluetooth/le_adv_address.c) stores the kind
-before looking up the address. An unknown kind leaves the six address
-bytes alone. For directed advertisements the identity kinds 2 and 3
-also override the peer kind. [Scheduling](bluetooth/le_adv_schedule.c)
-passes a separate 32-byte snapshot of each payload to the controller.
+padding. [Local address selection](bluetooth/le_adv_schedule.c) stores
+the kind before looking up the address. An unknown kind leaves the six
+address bytes alone. For [directed advertisements](bluetooth/le_adv_address.c)
+the identity kinds 2 and 3 also override the peer kind. Two short calls
+connect the scheduler to the local address helpers. The scheduler copies
+each 32-byte payload into the same stack slot immediately before sending
+it to the controller. Its code still differs. The tests compare both
+payload addresses, modify the response during the first command and
+inspect all eight channel masks at the radio boundary.
 All five defined modes feed the same [radio scheduler](bluetooth/le_adv_radio.c).
 The PDU builder writes the low bit of the address kind into TxAdd.
 Only directed packets also replace RxAdd. The [packet tests](tests/diff_le_adv.py)
@@ -1600,8 +1604,12 @@ Complete with status 0x3c after 128 ticks. Tests use valid HCI modes and
 payload lengths.
 
 The [peripheral](bluetooth/le_peripheral.c) receives scan and connection
-requests. A matching connection keeps the advertising slot, switches to
-link callbacks and schedules a six-event deadline. During the
+requests. The [accept list](bluetooth/le_config.c) is queried separately
+for scan requests (policy bit 0) and connections (bit 1). The filter
+asserts on other PDU types before clearing the last decision. The RX
+callback skips filtering for those types. A matching connection keeps
+the advertising slot, switches to link callbacks and schedules a six-event
+deadline. During the
 [handoff](bluetooth/le_connection.c) the controller releases the sender
 before claiming the lowest free handle. The [link tests](tests/diff_le_link.py)
 exercise the filter policies, all eight sleep clock accuracy classes,
