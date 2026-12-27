@@ -78,13 +78,7 @@ static void pause_data(void *context)
 static void send_response(LeLink *link, void (*sent)(void *), unsigned opcode, const char *format,
                           ...)
 {
-    va_list args;
-    va_start(args, format);
-    le_check_pdu(link, format, args);
-    va_end(args);
-    va_start(args, format);
-    le_send_pdu(link, sent, opcode, format, args);
-    va_end(args);
+    LE_SEND_PDU(link, sent, opcode, format);
 }
 
 static void receive_key_request(LeLink *link, const uint8_t *data)

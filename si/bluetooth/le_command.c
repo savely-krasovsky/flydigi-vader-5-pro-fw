@@ -238,12 +238,12 @@ void le_message(const uint32_t *message)
             break;
         case KEY_REPLY:
         case KEY_REJECT: {
-            LeKeyReply reply = {.handle = {args[0], args[0] >> 8}};
+            LeKeyReply reply = {.handle = args[0]};
             if ((opcode & 0x3ff) == KEY_REPLY)
                 memcpy(reply.key, args + 1, sizeof reply.key);
             int status = le_link_control(opcode, (uint8_t *)&reply);
             hci_command_complete(opcode, catalog.literals.byte_word_fields, status,
-                                 bt_read16(reply.handle, 0) & HANDLE_MASK);
+                                 reply.handle & HANDLE_MASK);
             break;
         }
         case READ_PUBLIC_KEY:

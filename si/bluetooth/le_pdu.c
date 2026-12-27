@@ -1,29 +1,36 @@
+/* The first two handle lookups in the dispatcher use short calls. */
+#pragma code_seg(".text.le.requests")
+
 #include "bluetooth/le_pdu.h"
-#include "reconstruction/literals.h"
-#include "bluetooth/format.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
-#include "bluetooth/commands.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_control.h"
 #include "driver/crypto.h"
-#include "system/fault.h"
+#include "reconstruction/catalog.h"
 #include <string.h>
+
+LeLink *le_find(unsigned handle)
+{
+    if (le_layer.count) {
+        ListHead *head = &le_layer.links;
+        for (ListHead *entry = head->next; entry != head; entry = entry->next) {
+            LeLink *link = le_link_from_entry(entry);
+            if (link->handle == handle)
+                return link;
+        }
+    }
+    return NULL;
+}
 
 void le_control_pdu(LeLink *link, unsigned opcode, const char *format, ...)
 {
-    va_list args;
-    va_start(args, format);
-    le_check_pdu(link, format, args);
-    va_end(args);
-    va_start(args, format);
-    le_send_pdu(link, NULL, opcode, format, args);
-    va_end(args);
+    LE_SEND_PDU(link, NULL, opcode, format);
 }
 
 static void start_key_reply(LeLink *link)
 {
-    uint8_t iv[8], diversifier[16], result[16];
+    uint8_t result[16], diversifier[16], iv[8];
     memcpy(iv, link->master_iv, 4);
     memcpy(iv + 4, link->slave_iv, 4);
     le_control(link->slot, LE_SET_IV, iv);
@@ -52,41 +59,49 @@ void le_run_procedure(LeLink *link, const struct LeReceive *packet)
     LeLink *target;
     switch (opcode) {
         case LL_TERMINATE_IND:
-            target = le_find(bt_read16(hci_info.disconnect.handle, 0));
+            target = le_find(LE_COMMAND_HANDLE(hci_info.disconnect.handle));
             if (target)
-                le_control_pdu(target, opcode, opcode_only, hci_info.disconnect.reason);
+                le_control_pdu(target, LL_TERMINATE_IND, catalog.opcode_only,
+                               hci_info.disconnect.reason);
             break;
         case LL_START_ENC_REQ:
-            target = le_find(bt_read16(le_info.key_reply.handle, 0));
+            target = le_find(le_info.key_reply.handle);
             if (target)
                 start_key_reply(target);
             break;
         case LL_FEATURE_REQ:
-            target = le_find(bt_read16(le_info.feature_handle, 0));
-            if (target)
-                le_control_pdu(target, target->role == 1 ? LL_PERIPHERAL_FEATURE_REQ : opcode,
-                               literals.ll_feature_fields, le_info.features);
+            target = le_find(le_info.feature_handle);
+            if (target) {
+                if (target->role == 1)
+                    le_control_pdu(target, LL_PERIPHERAL_FEATURE_REQ,
+                                   catalog.literals.ll_feature_fields, le_info.features);
+                else
+                    le_control_pdu(target, LL_FEATURE_REQ, catalog.literals.ll_feature_fields,
+                                   le_info.features);
+            }
             break;
         case LL_VERSION_IND:
-            target = le_find(bt_read16(hci_info.version_handle, 0));
+            target = le_find(LE_COMMAND_HANDLE(hci_info.version_handle));
             if (target)
-                le_control_pdu(target, opcode, literals.byte_two_words, le_info.version,
-                               le_info.manufacturer, le_info.subversion);
+                le_control_pdu(target, LL_VERSION_IND, catalog.literals.byte_two_words,
+                               le_info.version, le_info.manufacturer, le_info.subversion);
             break;
         case LL_LENGTH_REQ:
-            target = le_find(bt_read16(le_info.length.handle, 0));
+            target = le_find(le_info.length.handle);
             if (target) {
                 LeDataLength *length = &target->length;
-                length->local_tx = bt_read16(le_info.length.octets, 0);
-                length->local_tx_time = bt_read16(le_info.length.time, 0);
-                le_control_pdu(target, opcode, literals.ll_length_fields, length->local_rx,
-                               length->local_rx_time, length->local_tx, length->local_tx_time);
+                length->local_tx = le_info.length.octets;
+                length->local_tx_time = le_info.length.time;
+                le_control_pdu(target, LL_LENGTH_REQ, catalog.literals.ll_length_fields,
+                               length->local_rx, length->local_rx_time, length->local_tx,
+                               length->local_tx_time);
             }
             break;
         case LL_VENDOR_REQUEST:
             target = le_find(1);
             if (target)
-                le_control_pdu(target, opcode, literals.ll_vendor_fields, 6, 1, 0);
+                le_control_pdu(target, LL_VENDOR_REQUEST, catalog.literals.ll_vendor_fields, 6, 1,
+                               0);
             break;
     }
     le_control_action(opcode, link, packet);
