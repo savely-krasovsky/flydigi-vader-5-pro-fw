@@ -152,7 +152,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u le_accepted -u le_filter_request -u le_initial_tx_octets -u le_initial_tx_time \
        -u le_cancel_power -u le_radio_free -u key_request_fields \
        -u le_slot_alloc -u le_radio_alloc -u le_attach -u le_standby \
-       -u radio_tx_power -u radio_tx_settings -u tws_esco_countdown \
+       -u radio_tx_power -u radio_tx_settings -u tws_esco_countdown -u tws_media_channel \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
        -u list_remove -u list_append -u queue_send -u application_wait \
        -u mass_send -u mass_task -u usb_read_packet -u usb_take_rx \
@@ -181,7 +181,7 @@ MODULES := bluetooth/address_text bluetooth/aes128 bluetooth/classic_event bluet
            bluetooth/lmp_command bluetooth/lmp_forward bluetooth/lmp_role_request bluetooth/lmp_scan \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/sdp bluetooth/smp_block \
            bluetooth/sniff_offset bluetooth/sniff_wake \
-           bluetooth/lmp_slots bluetooth/radio_sync bluetooth/rx_control bluetooth/tws_call \
+           bluetooth/lmp_slots bluetooth/radio_sync bluetooth/rx_control bluetooth/tws_call bluetooth/tws_sbc \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
            driver/clock_divider driver/flash driver/flash_read \
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
@@ -248,7 +248,7 @@ LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixd
             __fixunsdfsi __floatsidf __floatunsidf __muldf3 __subdf3
 LDLIBS := $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME)
 LINK_SCRIPTS := $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld file_systems.ld stores.ld timers.ld \
-                                        devices.ld init.ld) $(OUT)/catalog.ld
+                                        devices.ld init.ld tws_channels.ld) $(OUT)/catalog.ld
 ELF := $(OUT)/component.elf
 .PHONY: all
 all: $(ELF)

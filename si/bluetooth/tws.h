@@ -3,19 +3,27 @@
 
 #include "bluetooth/lmp.h"
 
-enum { TWS_RESET = 22, TWS_MEDIA_CHANNEL = 12 };
+enum { TWS_RESET = 22, TWS_SBC_CHANNEL = 7, TWS_MEDIA_CHANNEL = 12 };
+
+typedef struct {
+    uint8_t id, group;
+    int (*build)(LmpConnection *, uint8_t *, int);
+    void (*sent)(LmpConnection *);
+    int (*exchange)(LmpConnection *, uint8_t *, int, uint8_t *);
+    void (*acknowledged)(LmpConnection *);
+    void (*receive)(LmpConnection *, uint8_t *, int);
+    void (*event)(LmpConnection *, int, void *);
+} TwsChannel;
+
+_Static_assert(sizeof(TwsChannel) == 28 && offsetof(TwsChannel, build) == 4 &&
+                   offsetof(TwsChannel, exchange) == 12 && offsetof(TwsChannel, event) == 24,
+               "TWS channel registry");
 
 void tws_list_join(ListHead *next, ListHead *previous);
 void tws_list_append(ListHead *entry, ListHead *head);
 TransmitPacket *tws_tx_alloc(unsigned size);
 unsigned tws_tx_space(void);
 void tws_request(unsigned task);
-
-int tws_media_build(LmpConnection *link, uint8_t *output, int option);
-void tws_media_sent(LmpConnection *link);
-int tws_media_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply);
-void tws_media_receive(LmpConnection *link, uint8_t *data, int length);
-void tws_media_event(LmpConnection *link, int event, void *context);
 
 typedef struct {
     uint8_t edr, afh, rx_enabled, tx_enabled;
@@ -74,10 +82,5 @@ typedef struct {
 _Static_assert(sizeof(SbcMessage) == 36 && offsetof(SbcMessage, data) == 4, "SBC message");
 
 extern SbcMessage sbc_messages[2];
-int tws_sbc_build(LmpConnection *link, uint8_t *output, int option);
-void tws_sbc_sent(LmpConnection *link);
-void tws_sbc_receive(LmpConnection *link, uint8_t *data, int length);
-int tws_sbc_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply);
-void tws_sbc_event(LmpConnection *link, int event, void *context);
 
 #endif

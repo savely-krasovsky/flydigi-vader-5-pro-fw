@@ -80,6 +80,7 @@ SECTIONS
     }
     INCLUDE reconstruction/init.ld
     .constants : AT(ADDR(.constants)) {
+        INCLUDE reconstruction/tws_channels.ld
         *(.rodata .rodata.*)
     }
     ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,
