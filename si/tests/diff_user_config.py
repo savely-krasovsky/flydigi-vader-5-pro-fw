@@ -71,6 +71,28 @@ class Configuration(Records):
         require(self.resume(self.cpu.pc, 30000, (stop,)) == stop, "Configuration complete")
 
 
+class PowerRead(Configuration):
+    """Interrupt the first publication to distinguish fallback from override."""
+
+    watching = False
+
+    def read_record(self, key, dst, size, unused):
+        result = super().read_record(key, dst, size, unused)
+        if key == 601:
+            require(dst == SETTINGS+6 and size == 1, "RF record destination")
+            self.watching = True
+        return result
+
+    def run(self, count):
+        if not self.watching:
+            return super().run(count)
+        steps = super().run(1)
+        if self.read(SETTINGS+6, "B") == (10,):
+            self.write(SETTINGS+6, "B", 42)
+            self.watching = False
+        return steps
+
+
 def check(factory, rebuilt):
     for start, size in WINDOWS:
         require(factory.load(start, size) == rebuilt.load(start, size), f"User settings {start:#x}")
@@ -111,7 +133,18 @@ def compare(elf, app):
                 require(a.load(WINDOW, 9) == lrc.ljust(9, bytes([fill])), "Short LRC record")
             visited.update(a.coverage())
             partial += 1
-    return Counter(user_config_load=len(cases), partial_settings=partial), visited
+    power_cases = (({}, 10), ({601: b""}, 42), ({601: b"\x03"}, 42))
+    for records, expected in power_cases:
+        for cpu in (PowerRead(app=app), PowerRead(elf=elf)):
+            cpu.records.update(records)
+            cpu.write(SETTINGS+6, "B", 3)
+            cpu.load_config()
+            require(not cpu.watching and cpu.read(SETTINGS+6, "B") == (expected,),
+                    "RF record fallback and board override")
+            if cpu.tracing:
+                visited.update(cpu.coverage())
+    return Counter(user_config_load=len(cases), partial_settings=partial,
+                   rf_power_override=len(power_cases)), visited
 
 
 class SettingsBoot(Conversions):

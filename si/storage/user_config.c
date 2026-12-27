@@ -54,9 +54,13 @@ void user_config_load(void)
         code[0] = code[1] = 0x88;
 
     UserSettings *settings = &controller.settings;
-    /* The board reads the configured power but always selects level 10. */
-    records_read(RECORD_RF_POWER, &settings->rf_power, 1);
-    settings->rf_power = 10;
+    /* A failed read publishes the default before the unconditional
+     * board override. Both writes are visible to the radio service. */
+    enum { DEFAULT_RF_POWER = 10, BOARD_RF_POWER = 10 };
+    volatile uint8_t *rf_power = &settings->rf_power;
+    if (records_read(RECORD_RF_POWER, &settings->rf_power, 1) < 0)
+        *rf_power = DEFAULT_RF_POWER;
+    *rf_power = BOARD_RF_POWER;
     radio_set_max_power();
 
     EchoCancellation aec;
