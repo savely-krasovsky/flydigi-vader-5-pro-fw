@@ -94,7 +94,13 @@ def compare_switch_status(elf, app):
         for cpu in pair.both:
             cpu.write(FIRST+40, "4B", stage, step, 0, switch)
 
+    setup(0, 22)
+    for cpu in pair.both:
+        cpu.write(link+185, "B", 3)
+    require(advance(pair) == (0, 23) and pop(pair, link) == b"\x5c\x03",
+            "Request the current slot limit without another announcement")
     setup(10, 59)
+    require(advance(pair, 6, 38) == (10, 59), "Keep waiting for the slot offset")
     require(advance(pair, 104) == (10, 60), "Slot offset received")
     setup(10, 0)
     require(advance(pair, 22) == (10, 0), "Discard the previous cipher context")
@@ -106,6 +112,7 @@ def compare_switch_status(elf, app):
     setup(0, 25, True)
     require(advance(pair) == (0, 61) and pop(pair, link)[0] == 38, "Switch during setup")
     require(advance(pair, 6, 38) == (0, 61), "Wait for completion after acceptance")
+    require(advance(pair, 8, 36) == (0, 61), "Only a switch rejection ends the wait")
     for cpu in pair.both:
         cpu.write(FIRST+79, "B", 1)
     require(advance(pair, 8, 38) == (0, 26), "Rejected switch with pending authentication")
