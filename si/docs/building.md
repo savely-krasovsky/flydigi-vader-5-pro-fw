@@ -43,6 +43,22 @@ partial matches. `make -C si SDK=1 match` measures whole ranges at their
 original addresses in the same link. Do not add these counts or infer a
 percentage of functional equivalence from either.
 
+## Link checks
+
+A long PI32v2 jump or call has a signed 22-bit displacement in halfwords
+relative to the next instruction. The PC wraps at 25 bits. A call near
+the end of flash can therefore reach low RAM even when the linker reports
+overflow on the linear difference. The build uses the SDK linker option
+`--dont-complain-call-overflow` and retains relocation records in the ELF.
+
+After each link the [address check](../tools/relocations.py) decodes long
+calls and jumps, immediate address loads and data pointers. Each target
+must equal the symbol value plus its addend. Unsupported relocations in
+loadable sections and mismatched targets fail the build. The check does
+not need a factory image. Branches resolved inside a translation unit
+without a relocation and indirect calls are outside its scope. Relocation
+metadata stays out of the flat image.
+
 ## Independent application
 
 For the independent application, run

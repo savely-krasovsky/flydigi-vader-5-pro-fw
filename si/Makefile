@@ -193,6 +193,9 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u ccm_transfer -u aes_encrypt_block \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
        --plugin-opt=-data-sections --plugin-opt=-enable-ipra --plugin-opt=-pi32v2-enable-rep-memop \
        --plugin-opt=obj-path=$@.lto.o $(SDK_LINK)
+# Cross-bank calls wrap at the 25-bit PC boundary. Verify their decoded
+# destinations against the retained relocation records after each link.
+LINK += --dont-complain-call-overflow --emit-relocs
 OPT := -Oz
 CFLAGS := -target pi32v2 -mcpu=r3 -g -fdebug-prefix-map=$(abspath ..)=. \
           -std=c11 -ffreestanding -fno-common -fdata-sections -mllvm -pi32v2-enable-rep-memop \
@@ -311,9 +314,10 @@ all: $(ELF)
 # Expose the individual sampling stages in the component test image.
 $(ELF): LINK += -u rumble_tick -u flashplay_frame -u mapping_controls -u mapping_motion \
                 -u mapping_tick -u flashplay_output -u switch_requests -u switch_update -u xbox_update
-$(ELF): $(OBJECTS) $(SDK_INPUTS) $(RUNTIME) reconstruction/component.ld reconstruction/data.ld reconstruction/imports.ld $(LINK_SCRIPTS)
-	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T reconstruction/component.ld \
+$(ELF): $(OBJECTS) $(SDK_INPUTS) $(RUNTIME) reconstruction/component.ld reconstruction/data.ld reconstruction/imports.ld $(LINK_SCRIPTS) tools/relocations.py
+	$(LINK) $(LDLIBS) -T reconstruction/component.ld \
 	    -Map $(OUT)/component.map -o $@ $(OBJECTS) $(SDK_INPUTS)
+	$(PYTHON) tools/relocations.py $@
 
 $(OUT)/%.o: %.c Makefile
 	@mkdir -p $(@D)
@@ -375,8 +379,9 @@ $(OUT)/layout.ld: $(OUT)/probe.elf tools/place.py
 	$(PYTHON) tools/layout.py place $(SDK_MODE) $< $@
 
 $(OUT)/probe.elf $(OUT)/layout.elf: $(OUT)/%.elf: $(OUT)/%.ld reconstruction/imports.ld reconstruction/reset.ld \
-                                  $(LINK_SCRIPTS) $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME)
-	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T $< -Map $(@:.elf=.map) -o $@ $(LAYOUT_OBJECTS) $(SDK_INPUTS)
+                                  $(LINK_SCRIPTS) tools/relocations.py $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME)
+	$(LINK) $(LDLIBS) -T $< -Map $(@:.elf=.map) -o $@ $(LAYOUT_OBJECTS) $(SDK_INPUTS)
+	$(PYTHON) tools/relocations.py $@
 
 match: $(OUT)/layout.elf
 	$(PYTHON) tools/layout.py check $(SDK_MODE) $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)
@@ -398,10 +403,11 @@ ifeq ($(SDK),1)
 IMAGE ?= layout
 image: $(OUT)/$(IMAGE).bin
 
-$(OUT)/application.elf: $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME) $(LINK_SCRIPTS) \
+$(OUT)/application.elf: $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME) $(LINK_SCRIPTS) tools/relocations.py \
                          reconstruction/application.ld reconstruction/reset.ld reconstruction/data.ld
-	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T reconstruction/application.ld \
+	$(LINK) $(LDLIBS) -T reconstruction/application.ld \
 	    -Map $(OUT)/application.map -o $@ $(LAYOUT_OBJECTS) $(SDK_INPUTS)
+	$(PYTHON) tools/relocations.py $@
 
 $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 	$(PYTHON) tools/image.py $< $@
