@@ -1498,6 +1498,9 @@ The [controls stage](profile/controls.c) takes the button snapshot before
 incrementing the touch report phase, then samples both sticks before
 normalizing either. Changing the input at each boundary tests which frame
 supplies the mask and the right stick, including phase wraparound.
+Starting a new two-button chord can invoke the contact jitter callback.
+The host retains the two original keep flags. When neither is set it
+checks the updated hold counts against the three-frame chord window.
 
 [Motion processing](profile/motion.c) samples both gyro axes before
 publishing either. Held and bound movement use this sample even when

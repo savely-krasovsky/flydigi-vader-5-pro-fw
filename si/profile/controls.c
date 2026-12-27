@@ -7,16 +7,20 @@ enum { CHORD_WINDOW = 3, KEEP_BUTTON = 0x80 };
 static uint32_t chord_buttons(uint32_t buttons, unsigned index)
 {
     Chord *chord = &controller.chords[index];
-    unsigned a = chord->first & ~KEEP_BUTTON;
-    unsigned b = chord->second & ~KEEP_BUTTON;
-    if (a >= BUTTON_SOURCES || b >= BUTTON_SOURCES)
+    uint8_t first_key = chord->first;
+    unsigned a = first_key & ~KEEP_BUTTON;
+    if (a >= BUTTON_SOURCES)
+        return buttons;
+    uint8_t second_key = chord->second;
+    unsigned b = second_key & ~KEEP_BUTTON;
+    if (b >= BUTTON_SOURCES)
         return buttons;
 
-    unsigned first = controller.hold_ticks[a], second = controller.hold_ticks[b];
+    unsigned first = controller.hold_ticks[a];
     uint32_t left = 1u << a, right = 1u << b;
-    bool keep = (chord->first | chord->second) & KEEP_BUTTON;
+    bool keep = (first_key | second_key) & KEEP_BUTTON;
     if (chord->active) {
-        if (!first || !second) {
+        if (!first || !controller.hold_ticks[b]) {
             /* Do not create a fresh press for the surviving half of the chord. */
             chord->active = 0;
             controller.mapping.buttons |= first ? left : right;
@@ -25,22 +29,24 @@ static uint32_t chord_buttons(uint32_t buttons, unsigned index)
         if (!keep)
             return buttons & ~(left | right);
     } else {
-        if (first && second) {
+        if (first && controller.hold_ticks[b]) {
             chord->active = 1;
             mapping_press(BUTTON_SOURCES + index);
         }
         if (!keep) {
-            if (first <= CHORD_WINDOW)
+            /* Starting the chord can run a callback. The original key
+             * masks survive it, but the hold counters are live. */
+            if (controller.hold_ticks[a] <= CHORD_WINDOW)
                 buttons &= ~left;
-            if (second <= CHORD_WINDOW)
+            if (controller.hold_ticks[b] <= CHORD_WINDOW)
                 buttons &= ~right;
             return buttons;
         }
     }
     if (chord->active == 1) {
-        if (!(chord->first & KEEP_BUTTON))
+        if (!(first_key & KEEP_BUTTON))
             buttons &= ~left;
-        if (!(chord->second & KEEP_BUTTON))
+        if (!(second_key & KEEP_BUTTON))
             buttons &= ~right;
     }
     return buttons;
