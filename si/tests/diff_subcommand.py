@@ -10,15 +10,14 @@ from machine import require
 
 
 CUSTOM_REPLIES = (1, 2, 3, 4, 6, 8, 16, 17, 0x21, 0x22, 0x30, 0x38, 0x40, 0x48)
+SHARED_WINDOWS = ((CONTROLLER, 6712), (0x72D8, 4), (INPUT, 80))
 
 
 class SwitchHost(Board):
     # The 100-byte reply follows ten saved registers on the descending stack.
     reply_buffer = Board.call_stack - 140
-    ordered_windows = ((CONTROLLER, 6712), (0x72D8, 4), (INPUT, 80),
-                       (reply_buffer, 100))
+    ordered_windows = (*SHARED_WINDOWS, (reply_buffer, 100))
     pending_changes = ()
-    change_command = False
     observe = False
     interrupt_length = False
     next_step = None
@@ -86,6 +85,16 @@ class SwitchHost(Board):
                 self.record_phase("USB ready")
                 self.pending = True
             return steps
+        return super().run(count)
+
+
+class AcknowledgeHost(Board):
+    # The standalone acknowledgement saves five registers. Observing
+    # below its local reply would include a nested call's return address.
+    ordered_windows = (*SHARED_WINDOWS, (Board.call_stack - 120, 100))
+    change_command = False
+
+    def run(self, count):
         if not self.change_command:
             return super().run(count)
         steps = super().run(1)
@@ -215,7 +224,7 @@ def compare_mcu_status(pair):
 
 
 def compare(elf, app):
-    pair = KernelPair(elf, app, ((CONTROLLER, 6712), (0x72D8, 2), (INPUT, 80)), SwitchHost)
+    pair = KernelPair(elf, app, SHARED_WINDOWS, SwitchHost)
     compare_routes(pair)
     compare_addresses(pair)
     compare_mcu_status(pair)
@@ -384,6 +393,11 @@ def compare(elf, app):
     for usb, step in product((0, 1), (1, 3, 4, 0xff)):
         submit(usb, 1, bytes((step,)) + rng.randbytes(6), observe=True, interrupt_length=True)
 
+    return pair.results()
+
+
+def compare_acknowledge(elf, app):
+    pair = KernelPair(elf, app, SHARED_WINDOWS, AcknowledgeHost)
     # The protocol task can update the pending command when the reply
     # length is published. Both routes read its value later.
     for usb, charging, status in product((0, 1), (0, 1), (0, 1, 4, 0x104)):
