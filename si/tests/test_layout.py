@@ -129,7 +129,7 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(provider(irq, {irq.section}, True), "assembly")
         reset = Range(24, 32, ".text.si_reset", "exact")
         self.assertEqual(provider(reset, {reset.section}, True), "assembly")
-        for name in (".text.context_start", ".text.mmu_move"):
+        for name in (".text.context_start", ".text.mmu_move", ".text.interrupt_unlock"):
             mixed = Range(32, 44, name, "exact")
             self.assertEqual(provider(mixed, {name}, True), "assembly")
         sdk = Range(32, 44, ".text.format", "exact", True)

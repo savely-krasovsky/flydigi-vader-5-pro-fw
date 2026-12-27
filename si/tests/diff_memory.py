@@ -64,6 +64,9 @@ def interrupt_move(machine, destination, nested):
         require(core.get_reg("irq_entries") == entries and machine.read(LOCK_DEPTH, "I") == (1,),
                 "IRQ escaped the outer lock")
         core.pc = start
+        # The outer unlock only needs the depth and its address. A pending
+        # interrupt must see the caller's next argument untouched.
+        core.set_reg(2, 0xABCD1234)
     for _ in range(30):
         require(machine.run(1) == 1 and core.status == OK, "MMU IRQ dispatch")
         if core.get_reg("irq_entries") != entries:
@@ -71,6 +74,17 @@ def interrupt_move(machine, destination, nested):
     core.irq_line(line, 0)
     require(core.get_reg("irq_entries") == entries + 1 and machine.read(LOCK_DEPTH, "I") == (0,),
             "Pending timer IRQ was not released at depth zero")
+    if nested:
+        # The first timer instruction pushes RETI, RETS and PSR. The saved
+        # return PC is visible in the app_core record buffer on empty flash.
+        saved_pc, caller, status = machine.read(core.get_reg("sp"), "3I")
+        require(saved_pc == core.get_reg("reti") == start + 18,
+                "The pending IRQ must return to the RTS following STI")
+        # The final decrement sets both zero and carry.
+        require(caller == RETURN and status == 6 and core.get_reg("usp") == machine.call_stack,
+                "IRQ saved the outer unlock caller and subtraction flags")
+        require(core.get_reg(0) == LOCK_DEPTH and core.get_reg(1) == 0
+                and core.get_reg(2) == 0xABCD1234, "Unlock register contract")
     require(machine.regs[MMU] == (1 if nested else 0x11), "MMU gate at IRQ entry")
     require(machine.load(TABLE, 4) == bytes(4) and machine.load(target, 4) == tags,
             "IRQ observed a partially moved batch")

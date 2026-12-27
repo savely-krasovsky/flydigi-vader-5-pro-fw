@@ -823,6 +823,15 @@ the write gate, unaligned addresses, IRQ mask and sizes around 32 pages.
 A stepped emulator test requests a timer interrupt between the two
 stores and checks that both tags have moved before the handler runs.
 
+The [interrupt port](system/interrupt.c) decrements its nesting counter
+in C. The outer unlock couples an unsigned branch with the PI32v2 STI.
+When an interrupt is already pending, the timer saves the address of the
+following return instruction at `0x0d82`. The empty boot trace finds its
+RAM alias `0x02000d82` at offsets 298 through 301 of the `app_core` stack
+buffer after a failed read of record 104. The [MMU test](tests/diff_memory.py)
+steps through the timer entry and checks the saved PC, flags and caller
+stack. The report counts the whole unlock routine as assembly.
+
 The [stack switch](system/stack.c) checks the outgoing stack pointer,
 the incoming pointer and then the outgoing guard. A differential test
 lets the reset hook return after repairing each pointer and verifies that
