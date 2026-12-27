@@ -1,0 +1,12 @@
+--- a/uECC.c
++++ b/uECC.c
+@@ -462,3 +462,8 @@
++#include "driver/br23.h"
+ static int default_RNG(uint8_t *dest, unsigned size) {
+-    return 0;
++    /* The BR23 host uses one octet from each register read. */
++    while (size--) {
++        *dest++ = RANDOM_NUMBER;
++    }
++    return 1;
+ }

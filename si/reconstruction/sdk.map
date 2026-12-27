@@ -29,4 +29,27 @@
 0x1e2cf7e   0x1e2cf86   .text.bi_terminate             open
 0x1e2cf86   0x1e2d3ae   .sdk.text.hash                 exact    *(.crypto_code)
 0x1e2d3b0   0x1e2d521   .sdk.data.hash                 exact    *(.crypto_const)
+0x1e2d522   0x1e2d538   .text.vli_isZero               exact
+0x1e2d538   0x1e2d560   .text.vli_bytesToNative        exact
+0x1e2d560   0x1e2d590   .text.vli_add                  exact
+0x1e2d590   0x1e2d5a4   .text.vli_set                  exact
+0x1e2d5a4   0x1e2d5b6   .text.vli_clear                exact
+0x1e2d5b6   0x1e2d5e0   .text.muladd                   exact
+0x1e2d5e0   0x1e2d606   .text.vli_cmp                  exact
+0x1e2d606   0x1e2d636   .text.vli_sub                  exact
+0x1e2d636   0x1e2d770   .text.vli_modMult_fast         open
+0x1e2d770   0x1e2d7a6   .text.apply_z                  open
+0x1e2d7a6   0x1e2d7cc   .text.vli_modAdd               exact
+0x1e2d7cc   0x1e2d7e6   .text.vli_modSub               exact
+0x1e2d7e6   0x1e2d800   .text.vli_rshift1              exact
+0x1e2d800   0x1e2d8c6   .text.XYcZ_addC                open
+0x1e2d8c6   0x1e2d960   .text.XYcZ_add                 open
+0x1e2d960   0x1e2dd0c   .text.EccPoint_mult            open
+0x1e2dd0c   0x1e2dd30   .text.vli_nativeToBytes        exact
+0x1e2dd30   0x1e2dd4e   .text.EccPoint_isZero          exact
+0x1e2dd4e   0x1e2ddf0   .text.ssp_shared_secret        open
+0x1e2ddf0   0x1e2de74   .text.ssp_public_key           exact
+0x1e2de74   0x1e2de8c   .rodata.curve_n                exact
+0x1e2de8c   0x1e2debc   .rodata.curve_G                exact
+0x1e2debc   0x1e2ded4   .rodata.curve_p                exact
 0x1e2ded4   0x1e2e22a   .sdk.text.pairing              exact    *(.hmac_code)

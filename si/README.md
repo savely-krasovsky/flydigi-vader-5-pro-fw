@@ -7,8 +7,8 @@ and hardware tests do not use this directory.
 
 ## Tools and reference
 
-On Linux x86-64 with curl, tar, Make, GCC and Python 3.11 or newer, run from
-the repository root.
+On Linux x86-64 with curl, tar, patch, Make, GCC and Python 3.11 or newer,
+run from the repository root.
 
 ```sh
 sh si/tools/setup.sh
@@ -218,13 +218,19 @@ make -C si sdk
 make -C si SDK=1 all check check-main diff match
 ```
 
-The optional profile writes to `si/out/sdk`. It fetches two unmodified
-compiler IR archives from the official AC63 0.4.0 release, verifies their
-SHA-256 digests and runs JieLi's LTO linker for the R3 core. For an offline
-build place the matching `crypto_toolbox_Osize.a` and `btctrler.a` in
-`work/si/lib`. See
-[the pinned input](sdk/Makefile.inc) and the [SDK comparison](research/sdk/).
-No SDK archive is distributed here.
+The SDK profile writes to `si/out/sdk`. It uses the AC63 0.4.0 release and
+the single-curve [micro-ecc](https://github.com/kmackay/micro-ecc/tree/2bc81fd84556f01768f37fa60e85f2187ac00c8a)
+interface. The [build rules](sdk/Makefile.inc) verify each download by SHA-256
+and use JieLi's LTO linker for the R3 core. For an offline build supply
+these files under `work/si/lib` before running Make.
+
+| Source | Files relative to `work/si/lib` |
+| --- | --- |
+| AC63 BR23 | `crypto_toolbox_Osize.a`, `btctrler.a` |
+| micro-ecc | `micro-ecc/uECC.c`, `micro-ecc/uECC.h`, `micro-ecc/LICENSE.txt` |
+
+Keep the upstream license with any redistribution that includes the library.
+No SDK archive is distributed here. See the [SDK comparison](research/sdk/).
 
 The [SSP](sdk/ssp.c) and [Classic](sdk/classic.c) adapters expose the library
 interfaces. The Classic role handlers call the latter during legacy
@@ -237,11 +243,21 @@ profile neither test ELF requires a service at an absolute address in the
 factory application. This says nothing about omitted code with no incoming
 references or the position of the routines in flash.
 
-The [key agreement adapter](sdk/curve.c) calls the SDK's P-192 implementation.
-The linker retains the controller's parameter section from `lmp.o` separately
-so that unrelated stereo audio policy is left out. Its 24 bytes match. The
-toolbox code is larger and occupies a different address. A loopback test compares both
-outputs and all 24 reads from the random number register in each emulator.
+The [key agreement adapter](sdk/curve.c) uses the P-192 build of micro-ecc
+with `uECC_SQUARE_FUNC=0`. The [AC63 0.4.0 configuration](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/crypto_toolbox/micro-ecc/uECC.h#L10-L20)
+sets both options, even though its compiled toolbox supplies the newer
+multi-curve interface. This source revision predates runtime curve selection.
+Its three constant sections total 96 bytes. They and 14 complete functions
+(564 bytes including the public key adapter) match after linking. The
+[layout](reconstruction/sdk.map) leaves the other six entries open.
+Several upstream revisions produce the same code in this configuration.
+
+The bare-metal fallback in that release has no entropy source.
+The [BR23 port](sdk/br23-random.patch) provides one byte per hardware read
+in a build-directory copy of the C source. The downloaded file stays
+unchanged. The controller's 24-byte parameter section is linked separately
+from `lmp.o` to avoid pulling in stereo audio policy. A loopback test
+compares both outputs and the 24 register reads on each CPU.
 
 The link pulls `authentication.o` from `btctrler.a`. Both profiles use
 the reconstructed C implementations of the assertion handler, byte order

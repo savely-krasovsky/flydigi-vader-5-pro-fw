@@ -95,7 +95,8 @@ SECTIONS
         *.lto.o(.text.le_* .text.list_connect)
         *.lto.o(.text.discovery_* .text.search_* .text.listen_for_* .text.pause_* .text.send_page)
         *.lto.o(.text.transmit_* .text.receive_* .text.queue_received)
-        *(.crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code .uECC_code)
+        *.lto.o(.text.vli_* .text.EccPoint_* .text.XYcZ_* .text.muladd .text.apply_z)
+        *(.crypto_code .hmac_code .classic_lmp_auth_code .crypto_bigint_code)
     }
     .system 0x1e2b18c : AT(ADDR(.system)) {
         *(.text.application_event)
@@ -103,7 +104,7 @@ SECTIONS
     }
     .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }
     .rodata : AT(ADDR(.rodata)) {
-        *(.rodata .rodata.* .crypto_const .classic_lmp_auth_const .classic_lmp_const .uECC_const)
+        *(.rodata .rodata.* .crypto_const .classic_lmp_auth_const .classic_lmp_const)
     }
     ASSERT(. <= __flash_end, "Code overlaps RAM image")
 }

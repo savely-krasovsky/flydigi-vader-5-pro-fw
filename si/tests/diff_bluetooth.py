@@ -152,20 +152,32 @@ def compare_curve(elf, app):
     from diff_discovery import DiscoveryPort, RANDOM
     from machine import require
 
+    class PairingPort(DiscoveryPort):
+        def mmio(self, address, width, write, value):
+            if address == RANDOM:
+                require(len(self.accesses) < len(self.samples), "Extra pairing register read")
+                self.regs[RANDOM] = self.samples[len(self.accesses)]
+            return super().mmio(address, width, write, value)
+
     # Loop the public value back on each CPU independently. No fixture
     # contains a key, and neither CPU supplies input to the other.
     key, secret = DATA, DATA + 64
-    pair = KernelPair(elf, app, ((DATA-8, 104),), model=DiscoveryPort)
+    pair = KernelPair(elf, app, ((DATA-8, 104),), model=PairingPort)
     for cpu in pair.both:
-        cpu.regs[RANDOM] = 0x55
+        cpu.samples = ()
         cpu.store(DATA-8, bytes([0xCD])*104)
     pair.call("ssp_public_key", 0x1E2DDF0, key, budget=20000000)
     for cpu in pair.both:
         require(not cpu.accesses, "Unexpected register access during public key generation")
-    ok = pair.call("ssp_shared_secret", 0x1E2DD4E, key, secret, result=True, budget=20000000)
-    require(ok == 1, "SSP key agreement")
-    for cpu in pair.both:
-        require(cpu.accesses == [(RANDOM, False, 0x55)]*24, "SSP entropy requests")
-        for start, size in ((key-8, 8), (key+48, 16), (secret+24, 8)):
-            require(cpu.load(start, size) == bytes([0xCD])*size, "SSP buffer guard")
+    for samples in ((0x55,)*24, tuple(0x12345600 + i for i in range(1, 25))):
+        for cpu in pair.both:
+            cpu.samples = samples
+            cpu.accesses.clear()
+            cpu.store(secret, bytes([0xCD])*24)
+        ok = pair.call("ssp_shared_secret", 0x1E2DD4E, key, secret, result=True, budget=20000000)
+        require(ok == 1, "SSP key agreement")
+        for cpu in pair.both:
+            require(cpu.accesses == [(RANDOM, False, n) for n in samples], "SSP entropy requests")
+            for start, size in ((key-8, 8), (key+48, 16), (secret+24, 8)):
+                require(cpu.load(start, size) == bytes([0xCD])*size, "SSP buffer guard")
     return pair.results()
