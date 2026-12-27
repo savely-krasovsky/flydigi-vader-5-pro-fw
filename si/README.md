@@ -117,7 +117,8 @@ make -C si practical DIFF_JOBS=4
 
 This builds `application.bin`, runs the unit tests and ARM interoperation
 on its ELF, and compares the flat image with the original from reset.
-It then runs the differential suite with ordered RAM checks enabled.
+It checks direction and normalization for all 65,536 signed byte pairs
+and runs the differential suite with ordered RAM checks enabled.
 The [runner](tests/diff.py) omits the eleven component probes that call
 internal stages of the gamepad loop. The complete loop runs as linked.
 
@@ -2082,8 +2083,11 @@ normalizing either. Changing the input at each boundary tests which frame
 supplies the mask and the right stick, including phase wraparound.
 The [direction classifier](profile/response.c) returns one of four
 directions. Its caller uses the low byte and clears the previous mask
-for any other value. The two default branches are covered by injecting
-out-of-range classifier results in the emulator.
+for any other value. Only the component tests inject out-of-range return
+values at this call. These two default branches account for eight bytes
+of instructions that the standalone suite cannot reach through the real
+classifier.
+
 The [profile tests](tests/gamepad_profiles.py) load and index complete
 bindings, then pass Main samples through the gamepad service. They check
 both release orders of a chord, stick takeover, all eight sequence steps,
@@ -2095,6 +2099,12 @@ over and resumes after the right stick returns to neutral. When switching
 to direct input, the release report holds three contacts. The remaining
 releases follow in a second frame. With no more contacts to send, the
 idle count advances. A frame starting at 601 clears all pending credits.
+
+Two tests inject a change to shared state during a frame. Replacing a
+left follow binding before contact allocation makes the new contact
+use easing. Publishing a synthetic third stick at the direction call
+checks the held, ordinary and toggle motion paths. Normal Main samples
+have two sticks. These probes leave the called functions intact.
 
 During chord detection the gamepad service reads the first hold counter
 before the active flag. Profile indexing can clear both tables.

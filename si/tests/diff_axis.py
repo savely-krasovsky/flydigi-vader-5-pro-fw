@@ -88,10 +88,14 @@ if __name__ == "__main__":
 
     pair = TrackPair(sys.argv[1], reference(sys.argv[2]))
     pair.initialize(Random(0x1E079CC))
+    directions = set()
     for x, y in product(range(-128, 128), repeat=2):
+        direction = pair.call("axis_direction", 0x1E07B46, x & 0xffffffff, y & 0xffffffff, result=True)
+        directions.add(direction)
         for cpu in pair.both:
             cpu.write(STATE+4, "b", x)
             cpu.write(STATE+7, "b", y)
         pair.call("axis_normalize", 0x1E079CC, 0, result=True)
+    require(directions == {0, 1, 2, 3}, f"Direction classifier range: {directions}")
     cases, visited = pair.results()
     print(f"Signed stick pairs {dict(cases)}, {len(visited)} instruction bytes visited")
