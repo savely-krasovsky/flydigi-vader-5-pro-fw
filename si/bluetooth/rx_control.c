@@ -1,10 +1,11 @@
-#include "bluetooth/exchange.h"
+#include "bluetooth/rx_banks.h"
 
 void radio_link_enable(RadioFrame *frame, unsigned bank, uint8_t enable)
 {
     enum { ENABLE = 1 << 14 };
-    uint16_t control = frame->link_control[bank];
-    frame->link_control[bank] = enable == 0 ? control & ~ENABLE : control | ENABLE;
+    volatile uint16_t *word = radio_bank_word(frame->link_control, bank);
+    uint16_t control = *word;
+    *word = enable == 0 ? control & ~ENABLE : control | ENABLE;
 }
 
 void radio_enable_rx(RadioFrame *frame, unsigned bank)
