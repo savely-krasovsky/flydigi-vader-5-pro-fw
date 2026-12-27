@@ -105,22 +105,6 @@ LmpConnection *lmp_find(RadioLink *link)
     return NULL;
 }
 
-uint8_t lmp_has_esco(void)
-{
-    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c)
-        if (c->esco)
-            return true;
-    return false;
-}
-
-bool lmp_active_esco(void)
-{
-    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c)
-        if (c->handle && c->esco)
-            return true;
-    return false;
-}
-
 const char feature_fields[] = "1C008";
 const char extended_fields[] = "b04C008";
 

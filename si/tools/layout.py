@@ -287,6 +287,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.classic_rf_code.dut)"
         elif item.section == ".text.radio_start":
             selector = "*.lto.o(.text.bt_rf_code)"
+        elif item.section == ".text.afh_apply":
+            selector = "*.lto.o(.text.classic_rf_code.afh)"
         elif item.section == ".text.radio_gain":
             selector = "*.lto.o(.text.classic_rf_code.frame)"
         elif item.section == ".text.radio_scan_gain":

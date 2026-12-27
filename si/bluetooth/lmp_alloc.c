@@ -46,3 +46,21 @@ EscoConnection *lmp_esco_open(LmpConnection *connection)
     for (;;) {
     }
 }
+
+#pragma code_seg()
+
+uint8_t lmp_has_esco(void)
+{
+    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c)
+        if (c->esco)
+            return true;
+    return false;
+}
+
+bool lmp_active_esco(void)
+{
+    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c)
+        if (c->handle && c->esco)
+            return true;
+    return false;
+}

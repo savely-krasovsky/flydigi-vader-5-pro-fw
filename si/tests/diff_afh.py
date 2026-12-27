@@ -19,11 +19,14 @@ def compare(elf, app):
     rng = Random(0x1E2279C)
     for slot in (2, 0, 1):
         frame = FRAMES + 180*slot
-        for mask in [bytes(10), bytes([255])*9+b"\x7f", *[rng.randbytes(10) for _ in range(64)]]:
+        masks = [bytes(10), bytes([255])*9+b"\x7f", b"\x55"*10, b"\xaa"*9+b"\x2a"]
+        for mask in [*masks, *[rng.randbytes(10) for _ in range(64)]]:
             for cpu in pair.both:
                 cpu.store(MAP, mask)
             pair.call("afh_apply", 0x1E2279C, frame, MAP, budget=10000)
             index = pair.factory.load(HOP, 3).index(1 << slot)
+            mode, flags = pair.factory.read(frame+12, "BB")
+            require(mode >> 6 == index+1 and flags & 64, "Active AFH bank")
             bank = EXCHANGE+32+80*(index+1)
             active = bytes(i for parity in range(2) for i in range(parity, 80, 2)
                            if mask[i//8] & (1 << (i%8)))
@@ -42,16 +45,32 @@ def compare(elf, app):
         cpu.write(LINKS+9, "B", 255)
         cpu.write(FIRST+75, "B", 0)
         cpu.write(FRAMES+48, "I", 0)
+    # The instant is two slots past the intended interrupt. Deadlines
+    # are even relative to the native clock, including across wrap.
+    delays = {
+        (0, 0x41eb002): 0x41eb000,
+        (0, 0x41eb004): None,  # beyond the timer horizon, apply now
+        (100, 97): 2,
+        (100, 105): 2,
+        (0x7fffffe, 7): 6,
+    }
     for now, instant in product((0, 1, 100, 0x4000000, 0x7fffffe),
-                                (0, 1, 2, 3, 32, 97, 100, 102, 105, 0x41eb004, 0x7ffffff)):
+                                (0, 1, 2, 3, 7, 32, 97, 100, 102, 105, 0x41eb002, 0x41eb004,
+                                 0x7ffffff)):
         for cpu in pair.both:
             cpu.regs[CLOCK] = now
         pair.call("afh_schedule", 0x1E22948, LINKS, instant, 1, MAP, budget=15000)
         index, = pair.factory.read(LINKS+9, "B")
+        if (now, instant) in delays:
+            delay = None if index == 255 else pair.factory.regs[SLOTS+4*(index+1)] - now
+            require(delay == delays[now, instant], "AFH immediate or timed switch")
         if index != 255:
             fire(pair, pair.factory.regs[SLOTS+4*(index+1)], 1 << index)
             require(pair.factory.read(LINKS+9, "B") == (255,), "Release AFH timer")
+        mode, flags = pair.factory.read(FRAMES+12, "BB")
         pair.call("afh_schedule", 0x1E22948, LINKS, instant, 0, MAP)
+        require(pair.factory.read(FRAMES+12, "BB") == (mode & ~64, flags & ~64),
+                "Disabling AFH leaves the upper bank bit intact")
     return pair.results()
 
 
