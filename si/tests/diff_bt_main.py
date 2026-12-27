@@ -18,15 +18,57 @@ FRAME = STACK - FRAME_SIZE
 class Bluetooth(Host):
     replacement_mode = None
     flag_history = None
+    wake_history = None
+    watch_simple = False
+    mode_on_clear = None
+    mode_on_copy = None
 
     def run(self, count):
-        if self.flag_history is None:
+        if (self.flag_history is None and self.wake_history is None and
+                not self.watch_simple and self.mode_on_clear is None):
             return super().run(count)
         steps = super().run(1)
-        state = self.read(CONTROLLER+328, "II")
-        if not self.flag_history or self.flag_history[-1] != state:
-            self.flag_history.append(state)
+        if self.flag_history is not None:
+            state = self.read(CONTROLLER+328, "II")
+            if not self.flag_history or self.flag_history[-1] != state:
+                self.flag_history.append(state)
+        if self.wake_history is not None:
+            state = self.read(CONTROLLER+500, "I") + self.read(CONTROLLER+152, "H")
+            if not self.wake_history or self.wake_history[-1] != state:
+                self.wake_history.append(state)
+        if self.mode_on_clear is not None and not self.read(CONTROLLER+103, "B")[0]:
+            self.write(CONTROLLER+92, "B", self.mode_on_clear)
+            self.mode_on_clear = None
+        if self.watch_simple:
+            self.step_simple()
         return steps
+
+    def step_simple(self):
+        if self.cpu.pc == self.symbols.get("hid_input_header", 0x1E0518E):
+            require(self.cpu.r[0] == 12, "Simple report length")
+            self.payload = self.cpu.r[1] + 10
+            self.store(self.payload, bytes(12))
+        if not self.payload:
+            return
+        # Replace the next source byte only after the preceding byte has
+        # reached the packet. The gamepad worker can update the live report.
+        value, = self.read(self.payload+self.copied, "B")
+        if not value:
+            return
+        require(value == 0x3f+self.copied, "Simple report sampled one byte at a time")
+        self.copied += 1
+        if self.copied == 12:
+            self.watch_simple = False
+        else:
+            self.write(CONTROLLER+1564+self.copied, "B", value+1)
+
+    def copy(self, dst, src, size, unused):
+        result = super().copy(dst, src, size, unused)
+        if dst == CONTROLLER+626 and self.mode_on_copy is not None:
+            require(size == 6, "Saved peer address")
+            self.write(CONTROLLER+92, "B", self.mode_on_copy)
+            self.mode_on_copy = None
+        return result
 
     def detach(self, *_):
         if self.replacement_mode is not None:
@@ -238,6 +280,60 @@ def compare(elf, app):
         record = bytes((0x53, mode, 0, rng.randrange(1, 4))) if case & 1 else bytes(4)
         linked = data[99] or (data[44] == 1 and not (data[324] and mode == 20))
         deliver(code, data, record, local_handle=bool(code == LE and linked and data[496] and not data[348]))
+    # Pairing chooses the transport after resetting the peer state.
+    # Reconnection has already chosen it when control_ready is cleared.
+    for code, mode in product((PAIR, CONNECT), (18, 20)):
+        data = initial(mode)
+        data[99], data[103] = 1, 1
+        replacement = 20 if mode == 18 else 18
+        for cpu in pair.both:
+            cpu.mode_on_clear = replacement
+        events = deliver(code, data)
+        require(all(cpu.mode_on_clear is None for cpu in pair.both), "Cleared peer state")
+        selected = replacement if code == PAIR else mode
+        require(events[-1] == ("post", b"btmainstack", LE if selected == 20 else CLASSIC, 0, 0),
+                "Transport selection at peer reset")
+    # Re-read the selected transport after both ROM copies.
+    for mode in (15, 18, 19):
+        data = initial(mode)
+        for cpu in pair.both:
+            cpu.mode_on_copy = 20
+        events = deliver(CONNECT, data)
+        require(all(cpu.mode_on_copy is None for cpu in pair.both), "Copied saved peer")
+        require(events[-1] == ("post", b"btmainstack", LE, 0, 0), "Flashplay after peer copy")
+    # Only bit zero requests a mode change and a motor stop. The task
+    # consumes the entire byte when HID is down, including other bits.
+    for pending in (0, 1, 2, 3, 128, 254, 255):
+        data = initial(18)
+        data[488], data[440], data[97] = 1, pending, 0x3e
+        data[58:60] = bytes((103, 188))
+        deliver(CLASSIC, data)
+        for cpu in pair.both:
+            require(cpu.read(CONTROLLER+440, "B") == (0,), "Consume HID disconnect")
+            require(cpu.read(CONTROLLER+97, "B") == (17 if pending & 1 else 0x3e,),
+                    "Request outgoing connection only on disconnect")
+            require(cpu.read(CONTROLLER+58, "BB") == ((0, 0) if pending & 1 else (103, 188)),
+                    "Motor state on disconnect")
+    for peer in (0, 1):
+        data = initial(20)
+        data[99], data[496], data[500] = peer, 1, 4
+        for cpu in pair.both:
+            cpu.wake_history = []
+        deliver(LE, data, local_handle=bool(peer))
+        for cpu in pair.both:
+            require(cpu.wake_history == [(4, 0), (7, 0), (7, 0xff00)],
+                    "Publish wake mode before its delay")
+            cpu.wake_history = None
+    for usb in (0, 1):
+        data = initial(18)
+        data[121], data[128], data[224] = 0x3f, 1, 1
+        data[440], data[444], data[488], data[520] = 1, 1, 1, usb
+        data[1564:1576] = bytes([0xa5])*12
+        for cpu in pair.both:
+            cpu.payload = cpu.copied = 0
+            cpu.watch_simple = True
+        deliver(CLASSIC, data)
+        require(all(not cpu.watch_simple for cpu in pair.both), "Complete simple report copy")
     for delay, flags, pending in product((0, 79, 65535), (0, 1 << 24, 1 << 28), (0, 1)):
         data = initial(19)
         data[440] = pending

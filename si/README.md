@@ -1162,7 +1162,16 @@ verify the 80-byte task frame with the mailbox at offset 16, the reversed
 page address at 50 and the wake record at 56. The latter leaves byte 4
 and bytes 6 to 23 untouched.
 
-During Flashplay shutdown, Disconnect carries the low 16 bits of the
+Reconnection samples the mode after the ROM copies the saved peer but
+before clearing control readiness. Pairing samples it after the clear.
+When HID is down the task consumes the entire disconnect byte. Only its
+low bit triggers an outgoing request and stops both motors. Switch simple
+reports write the report ID first and then sample the other eleven bytes
+individually. The tests change each following byte while the previous
+one is in the packet, on both Bluetooth and USB paths.
+
+During Flashplay shutdown, the task publishes wake mode before setting
+the wake delay. Disconnect carries the low 16 bits of the
 stack pointer. Passing the two-byte LE handle as a structure reproduces
 this behavior. The PI32v2 ABI puts a copy at the start of the outgoing
 argument area and passes its address. The HCI encoder reads this native
