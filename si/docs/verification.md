@@ -13,17 +13,21 @@ make -C si practical DIFF_JOBS=4
 
 This builds `application.bin`, runs the unit tests and ARM interoperation
 on its ELF, and compares the flat image with the original from reset.
-It checks [SPI reply timing](main-link.md) and the [XInput timing boundaries](main-link.md#sampling-on-xinput-ticks),
-direction and normalization for all 65,536 signed byte pairs, and runs
-the differential suite with ordered RAM checks enabled.
+It checks [SPI replies](main-link.md) and [XInput timing](main-link.md#sampling-on-xinput-ticks).
+It also exercises direction and normalization for all 65,536 signed byte
+pairs and runs the differential suite with ordered RAM checks enabled.
 The [runner](../tests/diff.py) omits the eleven component probes that call
 internal stages of the gamepad loop. The complete loop runs as linked.
 
 `si/out/sdk/application-execution.json` records the input hashes, call
 counts by comparison and the union of factory instruction bytes visited
-in these comparisons. Unit tests, ARM interoperation and extra flat-file
-boots contribute no bytes to this total. The layout and component suite
-keeps its own `execution.json`. Both reports describe emulator coverage.
+in these comparisons. `mapped_bytes` gives the instruction denominator
+from the [factory map](../tests/factory_code.py). Each entry in `areas`
+reports its byte count, visited bytes including parallel slots, and
+`unvisited_ranges` as half-open file offsets. See the [gap analysis](../research/coverage.md#standalone-application).
+Unit tests, ARM interoperation and extra flat-file boots contribute no
+bytes to this total. The layout and component suite keeps its own
+`execution.json`. Both reports describe emulator coverage.
 They do not measure functional completeness or hardware safety.
 
 ## Compare the linked code
@@ -122,8 +126,8 @@ The remaining 14 bytes are not claimed as identical across those calls.
 
 ## Instruction coverage by area
 
-Run `make -C si regions` or `make -C si SDK=1 regions` to break both results
-down by area. This additional [survey](../research/regions.py) uses **instruction
+Run `make -C si regions` or `make -C si SDK=1 regions` for the layout
+comparison, including gamepad stage probes. This additional [survey](../research/regions.py) uses **instruction
 bytes** as its denominator. It decodes candidate code ranges, skips inline
 switch tables, checks direct and switch targets against instruction boundaries
 or ROM, and checks that the factory traces stay within the map. The per-area

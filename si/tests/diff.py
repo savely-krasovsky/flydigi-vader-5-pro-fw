@@ -7,6 +7,8 @@ import os
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+from factory_code import coverage_by_area, survey
+
 import diff_access_code
 import diff_activity
 import diff_afh
@@ -388,6 +390,13 @@ def run(elf, application, *, component=None, sdk=False, jobs=1):
                    parallel_ranges=byte_ranges(extra), ranges=byte_ranges(reached))
     if component is not None:
         summary.update(component=component.name, component_sha256=digests[component])
+    if standalone:
+        areas, _, _ = survey(app)
+        summary["areas"] = coverage_by_area(areas, reached, extra)
+        mapped = sum(map(len, areas.values()))
+        summary["mapped_bytes"] = mapped
+        print(f"Standalone instruction coverage: {len(reached)}/{mapped} ({len(reached)/mapped:.2%}), "
+              f"{mapped-len(reached)} unvisited bytes")
     report.write_text(json.dumps(summary, indent=2) + "\n")
     print(f"Trace PCs cover {len(visited)} bytes ({len(visited)/size:.2%}), "
           f"paired slots add {len(extra)} bytes")

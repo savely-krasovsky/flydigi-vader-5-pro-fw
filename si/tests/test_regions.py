@@ -5,13 +5,26 @@ import unittest
 from pi32v2_emu import Core
 from pi32v2_emu.encoding import TABLE, enc
 
+from factory_code import branch_target, coverage_by_area, switch_table
 from machine import DATA, FLASH
 from trace_slots import byte_ranges, parallel_slots
-from research.regions import (branch_target, compare_calls, compare_instructions, direct_calls,
-                              execution_gaps, implementation_map, open_code, switch_table)
+from research.regions import (compare_calls, compare_instructions, direct_calls, execution_gaps,
+                              implementation_map, open_code)
 
 
 class RegionTests(unittest.TestCase):
+    def test_standalone_areas(self):
+        areas = {"RAM": {10, 11}, "Flash": {0, 1, 2, 3, 6, 7}}
+        traced = {0, 1, 2, 3}
+        result = coverage_by_area(areas, traced, {2, 3})
+        self.assertEqual(result["Flash"], dict(bytes=6, visited=4, parallel_bytes=2,
+                                               unvisited_ranges=[[6, 8]]))
+        self.assertEqual(result["RAM"]["unvisited_ranges"], [[10, 12]])
+        with self.assertRaisesRegex(AssertionError, "outside"):
+            coverage_by_area(areas, traced | {4}, set())
+        with self.assertRaisesRegex(AssertionError, "parallel"):
+            coverage_by_area(areas, traced, {6})
+
     def test_branch(self):
         self.assertEqual(branch_target(100, TABLE["call.l"], enc("call.l", n=7)), 118)
         self.assertEqual(branch_target(100, TABLE["call.l"], enc("call.l", n=(1 << 22)-4)), 96)
