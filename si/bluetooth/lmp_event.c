@@ -22,10 +22,12 @@
 enum {
     FIRST_HANDLE = 0x30,
     CONNECTING = 1,
+    RESTART_AFTER_SWITCH = 1 << 6,
     REQUEST_KEY = 1 << 14,
     NAME_ONLY = 1 << 21,
     CONNECTION_TIMEOUT = 8,
     ROLE_SWITCH_FAILED = 53,
+    SWITCH_SUCCEEDED = 2,
     ENHANCED_POWER_CONTROL = 4,
     EXT_POWER_REQUEST = 31,
     PACKETS_COMPLETED = 19,
@@ -157,10 +159,8 @@ static void accept_switch(LmpConnection *connection)
 
 static void role_complete(LmpConnection *connection)
 {
-    bool switched = connection->role_switch->state == 2;
-    unsigned status = switched ? 0 : ROLE_SWITCH_FAILED;
     if (connection->stage < LMP_ENCRYPTED_SWITCH) {
-        if (switched) {
+        if (connection->role_switch->state == SWITCH_SUCCEEDED) {
             lmp_role_changed(connection->role, connection->link, 0);
             if (connection->role)
                 request_key_if_needed(connection);
@@ -176,35 +176,49 @@ static void role_complete(LmpConnection *connection)
             } else {
                 request_key_if_needed(connection);
             }
-            lmp_role_changed(connection->role, connection->link, status);
+            lmp_role_changed(connection->role, connection->link, ROLE_SWITCH_FAILED);
         }
-    } else {
-        bool established = connection->stage >= LMP_CONNECTED;
-        if (!established && switched) {
-            if (connection->encryption & 0x40) {
-                connection->encryption &= ~0x40u;
-                if (connection->role) {
+    } else if (connection->stage == LMP_ENCRYPTED_SWITCH) {
+        if (connection->role_switch->state == SWITCH_SUCCEEDED) {
+            /* The resume operation can change the current role. Choose
+             * the handler from the role that initiated that operation. */
+            if (connection->role) {
+                if (connection->encryption_status & RESTART_AFTER_SWITCH) {
+                    connection->encryption_status &= ~RESTART_AFTER_SWITCH;
                     lmp_resume_encryption(connection);
                     connection->step = WAIT_START_ENCRYPTION;
                 } else {
+                    connection->step = LMP_IDLE;
+                    connection->stage = LMP_CONNECTED;
+                }
+                connection->role_handler = lmp_slave;
+            } else {
+                if (connection->encryption_status & RESTART_AFTER_SWITCH) {
+                    connection->encryption_status &= ~RESTART_AFTER_SWITCH;
                     lmp_start_encryption(connection);
                     connection->step = WAIT_START_ACCEPTED;
+                } else {
+                    connection->step = LMP_IDLE;
+                    connection->stage = LMP_CONNECTED;
                 }
-            } else {
-                connection->step = LMP_IDLE;
-                connection->stage = LMP_CONNECTED;
+                connection->role_handler = lmp_master;
             }
-            connection->role_handler = connection->role ? lmp_slave : lmp_master;
-        }
-        lmp_role_changed(connection->role, connection->link, status);
-        if (!switched) {
+            lmp_role_changed(connection->role, connection->link, 0);
+        } else {
+            lmp_role_changed(connection->role, connection->link, ROLE_SWITCH_FAILED);
             connection->error = CONNECTION_TIMEOUT;
             connection->state |= DETACH_SENT;
         }
-        /* On established links the event callback can change the role
-         * before the next packet is dispatched. */
-        if (established)
-            connection->role_handler = connection->role ? lmp_slave : lmp_master;
+    } else {
+        if (connection->role_switch->state == SWITCH_SUCCEEDED) {
+            lmp_role_changed(connection->role, connection->link, 0);
+        } else {
+            lmp_role_changed(connection->role, connection->link, ROLE_SWITCH_FAILED);
+            connection->error = CONNECTION_TIMEOUT;
+            connection->state |= DETACH_SENT;
+        }
+        /* The event can change the role while a live link is switching. */
+        connection->role_handler = connection->role ? lmp_slave : lmp_master;
     }
     lmp_role_close(connection);
 }
