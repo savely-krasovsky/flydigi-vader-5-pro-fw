@@ -345,6 +345,31 @@ def compare_tick(elf, app):
             sign = -1 if step in (5, 6, 8) else 1
             position = (300+6*sign, 400-13*sign) if active else (300, 400)
             require(cpu.read(TRACKS+4, "HH") == position, "Magnitude before activation")
+    # Cancellation scans all motion contacts before following sticks.
+    # The final state alone cannot distinguish a single index-order pass.
+    for kinds in product((10, 11, 255), repeat=3):
+        pair.initialize(rng)
+        expected = [0] + [i for kind in (11, 10)
+                          for i, value in enumerate(kinds, 1) if value == kind]
+
+        def observe_release(cpu):
+            for i in range(4):
+                if i not in cpu.events and cpu.read(TRACKS+36*i+1, "B") == (1,):
+                    cpu.events.append(i)
+            return len(cpu.events) == len(expected)
+
+        for cpu in pair.both:
+            cpu.events.clear()
+            cpu.store(STATE, bytes(148))
+            for i, kind in enumerate((5, *kinds)):
+                cpu.write(TRACKS+36*i, "BBBB", 1, 0, 0, kind)
+            cpu.write(TRACKS+20, "H", 1)
+            cpu.observe = observe_release
+        pair.tick()
+        for cpu in pair.both:
+            require(cpu.events == expected, "Motion then follow cancellation order")
+            require(cpu.read(STATE+25, "B") == (30 if 10 in kinds else 0,), "Stick cooldown")
+            require(cpu.read(STATE+30, "B") == (30 if 11 in kinds else 0,), "Motion cooldown")
     return pair.results()
 
 
@@ -360,6 +385,14 @@ def compare_output(elf, app):
             cpu.events.append(cpu.load(address, size))
         cpu.hook(cpu.symbols.get("att_notify_input", 0x1E0F594), notify)
         cpu.hook(cpu.symbols.get("att_notify_touch", 0x1E0F62E), notify)
+
+    def run_output():
+        pair.factory.cpu.set_reg(9, CONTROLLER)
+        pair.factory.cpu.set_reg(7, 3018)
+        pair.factory.cpu.set_reg(15, 3058)
+        pair.factory.call(OUTPUT)
+        pair.rebuilt.call("flashplay_output", STACK+24)
+        pair.check("flashplay_output")
 
     for mode, lock, direct, alternate, count in product((0, 1, 2, 3, 4), (0, 1, 2), (0, 1, 255),
                                                         (0, 1), (0, 2, 5, 6)):
@@ -380,12 +413,40 @@ def compare_output(elf, app):
                 cpu.write(TRACKS+36*i, "BBBB", i < count, 1, i, 32 if i % 2 else 1)
                 cpu.write(STATE+77+5*i, "B", i*4)
                 cpu.write(CONTROLLER+572+i, "B", i < count)
-        pair.factory.cpu.set_reg(9, CONTROLLER)
-        pair.factory.cpu.set_reg(7, 3018)
-        pair.factory.cpu.set_reg(15, 3058)
-        pair.factory.call(OUTPUT)
-        pair.rebuilt.call("flashplay_output", STACK+24)
-        pair.check("flashplay_output")
+        run_output()
+
+    # Report construction can span a mode or phase change. The direct
+    # notification uses the earlier phase and touch uses the later one.
+    for mode, phase, updated, next_phase in product((0, 1), (0, 1), range(5), (0, 1)):
+        pair.initialize(rng)
+
+        def change_mode(cpu):
+            if cpu.read(STACK+39, "B") != (1,):
+                return False
+            cpu.write(STATE+38, "B", updated)
+            cpu.write(CONTROLLER+6, "B", next_phase)
+            return True
+
+        for cpu in pair.both:
+            cpu.events.clear()
+            cpu.write(STATE+38, "B", mode)
+            cpu.write(STATE+70, "B", 0)
+            cpu.write(STATE+133, "B", 0)
+            cpu.write(CONTROLLER+5, "BB", 0, phase)
+            cpu.write(CONTROLLER+91, "B", 1)
+            cpu.write(DELAY, "B", 0)
+            cpu.store(STATE+77, bytes(36))
+            cpu.store(STACK+24, bytes(17))
+            for i in range(6):
+                cpu.write(TRACKS+36*i, "BBBB", i == 0, 1, i, 1)
+                cpu.write(STATE+77+5*i, "B", i*4)
+            cpu.observe = change_mode
+        run_output()
+        require(all(cpu.observe is None for cpu in pair.both), "Contact count published")
+        sizes = [20] if mode == 1 and not phase else []
+        if updated != 1 or next_phase:
+            sizes.append(16)
+        require([len(data) for data in pair.factory.events] == sizes, "Output phase sampling")
     return pair.results()
 
 

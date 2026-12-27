@@ -28,7 +28,6 @@ static unsigned release_contacts(TouchReport *report)
 void flashplay_output(TouchReport *report)
 {
     MappingState *state = &controller.mapping;
-    bool direct = false;
     switch (state->output) {
         case OUTPUT_PAUSED:
             return;
@@ -39,26 +38,25 @@ void flashplay_output(TouchReport *report)
                 flashplay_send_touch((const uint8_t *)report);
             return;
         case OUTPUT_ALTERNATING:
-            direct = !(controller.touch_alternate & 1);
-            if (direct)
+            if (!(controller.touch_alternate & 1))
                 flashplay_send_direct();
             break;
         default:
-            if (state->direct_ticks) {
-                state->direct_ticks--;
-                flashplay_send_direct();
-            } else if (state->anchor.locked == 1) {
-                state->direct_ticks = UINT8_MAX;
-                flashplay_send_direct();
-            }
+            if (!state->direct_ticks && state->anchor.locked != 1)
+                break;
+            /* A locked anchor renews the direct report countdown at 255. */
+            state->direct_ticks--;
+            flashplay_send_direct();
             break;
     }
 
     if (flashplay_contacts(report, 0)) {
-        if (!direct)
+        /* A profile update during contact assembly takes effect immediately. */
+        if (state->output != OUTPUT_ALTERNATING || (controller.touch_alternate & 1))
             flashplay_send_touch((const uint8_t *)report);
     } else if (controller.le_idle++ >= 601) {
         controller.le_idle = 0;
-        controller.le_outstanding = 0;
+        if (controller.le_outstanding)
+            controller.le_outstanding = 0;
     }
 }
