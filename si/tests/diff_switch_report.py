@@ -228,31 +228,44 @@ def compare_handoff(elf, app):
 
 
 def compare_requests(elf, app):
+    return requests(elf, app, integrated=False)
+
+
+def compare_service_requests(elf, app):
+    return requests(elf, app, integrated=True)
+
+
+def requests(elf, app, *, integrated):
     from machine import RETURN
+    from memory import BASE, PAGE
+    from ram_order import RAM_SIZE
+
+    # The allocator uses the second page from the top of RAM for the
+    # first 100-byte request. Its first word is the allocation header.
+    request_page = RAM_SIZE - 2 * PAGE
 
     class Mailbox(Reports):
-        ordered_windows = ((CONTROLLER, 6712), (REPORT_BUFFER, 384))
-        refill = False
+        ordered_windows = ((CONTROLLER, 6712), (REPORT_BUFFER, 384), (request_page, PAGE))
         observe = None
 
         def run(self, count):
-            if not self.refill and self.observe is None:
+            if self.observe is None:
                 return super().run(count)
             steps = super().run(1)
-            if self.observe is not None and self.observe(self):
+            if self.observe(self):
                 self.observe = None
-            if self.refill and self.read(REPORT_BUFFER, "B") == (0x5a,):
-                self.refill = False
-                flags, = self.read(CONTROLLER+332, "I")
-                require(not flags & 0x80, "Mailbox flag cleared before copy")
-                self.write(CONTROLLER+60, "B", 1)
-                self.store(CONTROLLER+2632, b"\0"*9 + bytes(range(1, 11)))
             return steps
 
-    pair = UsbPair(elf, app, ((CONTROLLER, 6712), (0x28000, 0x3f00)), Mailbox)
+    windows = ((CONTROLLER, 6712), (0x28000, 0x3f00), (request_page, PAGE))
+    pair = UsbPair(elf, app, windows, Mailbox)
     for cpu in pair.both:
         cpu.start_stacks()
-    pair.factory.hook(0x1E08B0A, lambda *_: pair.factory.cpu.set_reg("rets", RETURN))
+        if cpu.ram_order is not None:
+            cpu.ram_order.watch_pages(BASE, RAM_SIZE, cpu.spans)
+        if integrated:
+            cpu.regs[0x1E5004] = 1 << 15
+    if not integrated:
+        pair.factory.hook(0x1E08B0A, lambda *_: pair.factory.cpu.set_reg("rets", RETURN))
     rng = Random(0x1E08A5E)
 
     def tick(flags, packet):
@@ -260,12 +273,24 @@ def compare_requests(elf, app):
             cpu.write(CONTROLLER+332, "I", flags)
             cpu.write(CONTROLLER+60, "B", len(packet))
             cpu.store(CONTROLLER+2632, packet)
-        pair.factory.cpu.set_reg(9, CONTROLLER)
-        pair.call("switch_requests", 0x1E08A5E, budget=60000)
+            if integrated:
+                cpu.write(CONTROLLER+92, "B", 18)
+                cpu.write(CONTROLLER+440, "B", 1)
+        if integrated:
+            pair.call("gamepad_service", 0x1E084B8, budget=180000)
+        else:
+            pair.factory.cpu.set_reg(9, CONTROLLER)
+            pair.call("switch_requests", 0x1E08A5E, budget=60000)
+        require(not pair.factory.read(CONTROLLER+332, "I")[0] & 0x8B, "Service request consumed")
 
     for cmd, operation, flags, mode in product((*range(10), 255), (0, 1, 2),
                                                (1, 2, 8, 0x80, 0x90, 0xbf), (0, 1, 4)):
         state = bytearray(rng.randbytes(6712))
+        if integrated:
+            # Give the rest of the input loop its normal idle state. Keep
+            # the randomized MCU response and NFC memory across a request.
+            state[:4364] = bytes(4364)
+            state[4676:6172] = bytes(6172-4676)
         state[108:120] = bytes((8, 2, 255, 1, 3, 0, 0, 0, 12, 10, 1, 0))
         state[127] = mode
         state[312], state[520], state[532] = 0, 0, int(bool(mode))
@@ -316,17 +341,37 @@ def compare_requests(elf, app):
             require(cpu.read(CONTROLLER+116, "4B") == (93, start+2, 1, start+4),
                     "Updated page and limit for the next packet")
 
-    # Emulate a producer replacing the vibration data during the byte copy.
+    # Replace the vibration data after the first byte of the report copy.
+    # Observe the real request while the worker owns it, before free.
+    vibration = bytes(range(1, 11))
+    replaced = b"\x5a" + bytes(8) + vibration + bytes(46)
+
+    def refill(cpu):
+        core = cpu.cpu
+        if core.pc == cpu.symbols.get("malloc", 0x1E2E53E) and core.r[0] == 100:
+            cpu.after_malloc = core.get_reg("rets")
+        elif core.pc == cpu.after_malloc:
+            cpu.request = core.r[0]
+            require(cpu.physical(cpu.request) == request_page+4, "MCU request page")
+            require(cpu.read(cpu.request, "B") != (0x5a,), "First byte not yet copied")
+        elif cpu.request and core.pc == cpu.symbols.get("free", 0x1E2E340):
+            require(core.r[0] == cpu.request, "Release the request")
+            require(cpu.load(cpu.request, 65) == replaced, "Retain first byte and mailbox length")
+            return True
+        elif cpu.request and not cpu.replaced and cpu.read(cpu.request, "B") == (0x5a,):
+            flags, = cpu.read(CONTROLLER+332, "I")
+            require(not flags & 0x80, "Mailbox flag cleared before copy")
+            cpu.write(CONTROLLER+60, "B", 1)
+            cpu.store(CONTROLLER+2632, bytes(9) + vibration)
+            cpu.replaced = True
+        return False
+
     for cpu in pair.both:
-        cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E), lambda *_: REPORT_BUFFER)
-        cpu.hook(cpu.symbols.get("switch_rumble_apply", 0x1E0574C), lambda *_: None)
-        cpu.store(REPORT_BUFFER, bytes(100))
-        cpu.refill = True
-    pair.rebuilt.hook(pair.rebuilt.symbols["free"], lambda *_: None)
-    # The original branch ends immediately after free.
-    pair.factory.hook(0x1E2E340, lambda *_: pair.factory.cpu.set_reg("rets", RETURN))
+        cpu.request = cpu.after_malloc = None
+        cpu.replaced = False
+        cpu.observe = refill
     tick(0x80, b"\x5a" + bytes(64))
     for cpu in pair.both:
-        require(not cpu.refill and cpu.load(REPORT_BUFFER, 1) == b"\x5a", "First byte retained")
-        require(cpu.load(CONTROLLER+804, 10) == bytes(range(1, 11)), "Original mailbox length")
+        require(cpu.replaced and cpu.observe is None, "Mailbox replaced during copy")
+        require(cpu.load(CONTROLLER+804, 10) == vibration, "Original mailbox length")
     return pair.results()

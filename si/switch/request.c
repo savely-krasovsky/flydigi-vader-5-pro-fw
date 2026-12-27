@@ -60,9 +60,14 @@ static void start_write(const McuRequest *request)
     transfer->write_size = payload[23];
     transfer->write_section = 1;
     transfer->write_offset = 0;
-    for (unsigned i = 0; i < NFC_PAGE_SIZE; i++)
-        controller.tag[4 * NFC_PAGE_SIZE + i] = payload[17 + i];
+    /* The header carries all of page 4 ahead of the sections. */
+    const uint8_t *header = payload + 17;
+    uint8_t *page = controller.tag + 4 * NFC_PAGE_SIZE;
     unsigned length = (uint8_t)(request->length - 24);
+    page[0] = header[0];
+    page[1] = header[1];
+    page[2] = header[2];
+    page[3] = header[3];
     for (unsigned i = 0; i < length; i++) {
         controller.tag[NFC_PAGE_SIZE * transfer->write_page + i] = payload[24 + i];
         if (++transfer->write_offset == transfer->write_size) {
@@ -81,7 +86,8 @@ static void continue_write(const McuRequest *request)
      * reaches the next header. Publish the offset after each tag byte. */
     unsigned page = transfer->write_page;
     uint8_t size = transfer->write_size;
-    for (unsigned i = 0; i < request->length;) {
+    unsigned length = request->length;
+    for (unsigned i = 0; i < length;) {
         controller.tag[page * NFC_PAGE_SIZE + transfer->write_offset] = data[i++];
         if (++transfer->write_offset != size)
             continue;
@@ -91,7 +97,7 @@ static void continue_write(const McuRequest *request)
         transfer->write_size = data[i++];
         transfer->write_section++;
         unsigned offset = 0;
-        while (i < request->length) {
+        while (i < length) {
             controller.tag[page * NFC_PAGE_SIZE + offset] = data[i++];
             transfer->write_offset = ++offset;
         }
