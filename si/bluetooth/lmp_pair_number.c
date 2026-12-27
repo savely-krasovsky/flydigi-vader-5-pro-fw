@@ -6,7 +6,7 @@
 #include "sdk/ssp.h"
 #include <string.h>
 
-enum { USER_CONFIRMATION_REQUEST = 51, PASSKEY_ROUNDS = 20, AUTHENTICATION_FAILURE = 5 };
+enum { USER_CONFIRMATION_REQUEST = 51, AUTHENTICATION_FAILURE = 5 };
 
 void lmp_request_check(LmpConnection *connection)
 {
@@ -15,17 +15,12 @@ void lmp_request_check(LmpConnection *connection)
     lmp_request(connection, catalog.lmp_block_fields, LMP_DHKEY_CHECK, check);
 }
 
-static uint8_t passkey_round(const struct PairingState *pair)
-{
-    return pair->passkey & (1u << pair->passkey_bit) ? 0x81 : 0x80;
-}
-
 enum PairingAction lmp_verify_number(LmpConnection *connection)
 {
     uint8_t confirm_bit, expected[16];
     struct PairingState *pair = connection->pairing;
     if (pair->protocol == PAIR_PASSKEY) {
-        confirm_bit = passkey_round(pair);
+        confirm_bit = passkey_round(pair->passkey, pair->passkey_bit);
         ++pair->passkey_bit;
     } else {
         confirm_bit = 0;
@@ -53,7 +48,7 @@ enum PairingAction lmp_verify_number(LmpConnection *connection)
         lmp_request_check(connection);
         return PAIR_CHECK;
     }
-    confirm_bit = passkey_round(pair);
+    confirm_bit = passkey_round(pair->passkey, pair->passkey_bit);
     lmp_random(pair->local_random);
     pair = connection->pairing;
     f1_function(pair->local_key, pair->remote_key, pair->local_random, &confirm_bit,

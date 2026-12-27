@@ -4,7 +4,7 @@ from itertools import product
 
 from diff_discovery import DATA, PEER, RANDOM, DiscoveryPort, event
 from diff_kernel import KernelPair
-from diff_lmp_legacy import RANDOM_WORD
+from diff_lmp_legacy import RANDOM_WORD, REQUEST
 from diff_lmp_release import connected
 from diff_sniff import FIRST, pop
 from machine import Machine, require
@@ -125,4 +125,22 @@ def compare_numbers(elf, app):
         else:
             require(action == 1 and pop(pair, link)[0] == 0x82, "Start DHKey check")
             require(pair.factory.read(PAIR+197, "B") == (0,), "Round reset")
+    return pair.results()
+
+
+def compare_responder(elf, app):
+    pair, link = setup(elf, app)
+    for bit in (0, 7, 19):
+        for cpu in pair.both:
+            cpu.store(PAIR, bytes(208))
+            cpu.write(PAIR+196, "BB", 2, bit)
+            cpu.write(FIRST+40, "BBB", 6, 71, 1)
+            cpu.store(DATA+33, bytes(range(16)))
+            cpu.write(REQUEST, "I", 0)
+        pair.call("lmp_slave_pair", 0x1E27AF2, FIRST, 128, 0, DATA, REQUEST, budget=100000)
+        require(pop(pair, link) == bytes([8, 64, 5]), "Reject unmatched confirmation")
+        require(event(pair) == bytes([54, 7, 5])+PEER, "Failed pairing event")
+        require(pair.factory.read(PAIR+197, "B") == (bit+1,), "Round counted on rejection")
+        step = 77 if bit == 19 else 73
+        require(pair.factory.read(FIRST+40, "BB") == (6, step), "Advance after rejection")
     return pair.results()
