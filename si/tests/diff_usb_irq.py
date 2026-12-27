@@ -486,7 +486,12 @@ def verify_port_buffers(pair):
         require(pair.factory.read(CONTROLLER+384, "I") == (first,), "Published endpoint storage")
         require(pair.factory.read(workspace+516, "I") == (workspace,) and
                 pair.factory.read(workspace+532, "B") == (2,), "EP0 initialization after preemption")
+        # The test allocator keeps the EP0 buffer after unbinding. Its setup
+        # pointer still names the standard handler, even with controller.usb null.
         pair.call("usb_mode", 0x1E0195C, 0, 0, budget=60000)
+        for cpu in pair.both:
+            require(cpu.read(workspace+524, "I") == (cpu.symbols.get("usb_standard", 0x1E01D6A),),
+                    "Detached EP0 setup callback")
         require(pair.factory.events == [("delay", 15), ("free", allocation, allocation, 0, 0)],
                 "Release current allocation after unbinding both consumers")
         require(pair.factory.read(CONTROLLER+240, "I") == (0,), "Released USB storage")
