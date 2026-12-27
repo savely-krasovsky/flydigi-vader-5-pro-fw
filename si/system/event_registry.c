@@ -64,17 +64,18 @@ void event_register(uint8_t priority, EventHandler callback)
         return;
     /* The first two registrations take their storage from the pool. */
     ListHead *head = &startup.events.handlers;
-    ListHead *entry = head->next;
-    while (entry != head && !((Listener *)entry)->available)
-        entry = entry->next;
-    Listener *listener = (Listener *)entry;
-    if (entry == head) {
+    Listener *listener = (void *)head->next;
+    while ((ListHead *)listener != head && !listener->available)
+        listener = (void *)listener->link.next;
+    if ((ListHead *)listener == head) {
         listener = malloc(sizeof *listener);
         if (!listener)
             return;
     } else {
         interrupt_lock();
-        list_connect(listener->link.next, listener->link.previous);
+        ListHead *previous = listener->link.previous;
+        ListHead *next = listener->link.next;
+        list_connect(next, previous);
         interrupt_unlock();
     }
     listener->context = NULL;
