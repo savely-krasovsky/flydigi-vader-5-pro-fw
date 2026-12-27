@@ -93,6 +93,27 @@ class PowerRead(Configuration):
         return steps
 
 
+class WindowRead(Configuration):
+    """Record each observable change to the shared sniff parameters."""
+
+    changes = None
+
+    def read_record(self, key, dst, size, unused):
+        result = super().read_record(key, dst, size, unused)
+        if key == 607:
+            self.changes = [self.load(WINDOW, 10)]
+        return result
+
+    def run(self, count):
+        if self.changes is None:
+            return super().run(count)
+        steps = super().run(1)
+        state = self.load(WINDOW, 10)
+        if self.changes[-1] != state:
+            self.changes.append(state)
+        return steps
+
+
 def check(factory, rebuilt):
     for start, size in WINDOWS:
         require(factory.load(start, size) == rebuilt.load(start, size), f"User settings {start:#x}")
@@ -143,7 +164,16 @@ def compare(elf, app):
                     "RF record fallback and board override")
             if cpu.tracing:
                 visited.update(cpu.coverage())
-    return Counter(user_config_load=len(cases), partial_settings=partial,
+    record = bytes(range(1, 10))
+    for cpu in (WindowRead(app=app), WindowRead(elf=elf)):
+        cpu.store(WINDOW, b"\xa5"*10)
+        cpu.records[607] = record
+        cpu.load_config()
+        require(cpu.changes == [record[:size].ljust(10, b"\xa5") for size in (0, 2, 4, 6, 8, 9)],
+                "LRC parameters before policy, preserving the tail byte")
+        if cpu.tracing:
+            visited.update(cpu.coverage())
+    return Counter(user_config_load=len(cases), partial_settings=partial, sniff_settings=1,
                    rf_power_override=len(power_cases)), visited
 
 

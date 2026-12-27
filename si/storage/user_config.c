@@ -1,5 +1,6 @@
 #include "storage/user_config.h"
-#include "reconstruction/literals.h"
+#include "reconstruction/startup.h"
+#include "reconstruction/catalog.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/sniff_window.h"
 #include "driver/random.h"
@@ -28,16 +29,16 @@ _Static_assert(sizeof(EchoCancellation) == 36 && offsetof(EchoCancellation, dac_
 
 static void load_name(char *scratch)
 {
-    size_t capacity = sizeof bluetooth_settings.name;
+    size_t capacity = sizeof startup.bluetooth.name;
     int size = records_read(RECORD_BT_NAME, scratch, capacity);
     if (size < 0)
         return;
-    memset(bluetooth_settings.name, 0, capacity);
-    if ((unsigned)size >= capacity) {
-        memcpy(bluetooth_settings.name, scratch, capacity);
-        bluetooth_settings.name[capacity - 1] = 0;
+    memset(startup.bluetooth.name, 0, capacity);
+    if (size >= (int)capacity) {
+        memcpy(startup.bluetooth.name, scratch, capacity);
+        startup.bluetooth.name[capacity - 1] = 0;
     } else {
-        memcpy(bluetooth_settings.name, scratch, size);
+        memcpy(startup.bluetooth.name, scratch, size);
     }
 }
 
@@ -49,7 +50,7 @@ void user_config_load(void)
     char scratch[128] = {0};
     memset(scratch, 0, sizeof scratch);
     load_name(scratch);
-    uint8_t *code = bluetooth_settings.pair_code;
+    uint8_t *code = startup.bluetooth.pair_code;
     if (records_read(RECORD_TWS_CODE, code, 2) < 0)
         code[0] = code[1] = 0x88;
 
@@ -85,7 +86,7 @@ void user_config_load(void)
 
     uint8_t address[6], zero[6] = {0};
     if (records_read(RECORD_ADDRESS, address, sizeof address) != sizeof address ||
-        !memcmp(address, literals.erased_address, sizeof address) ||
+        !memcmp(address, catalog.literals.erased_address, sizeof address) ||
         !memcmp(address, zero, sizeof address)) {
         random_fill_words(address, sizeof address);
         records_write(RECORD_ADDRESS, address, sizeof address);
@@ -95,11 +96,11 @@ void user_config_load(void)
      * does not replace the address selected for the local controller. */
     uint8_t *test = controller.test_address;
     records_read(RECORD_ADDRESS, test, sizeof address);
-    if (!memcmp(test, literals.erased_address, sizeof address)) {
+    if (!memcmp(test, catalog.literals.erased_address, sizeof address)) {
         random_fill_words(test, sizeof address);
         records_write(RECORD_ADDRESS, test, sizeof address);
     }
-    memcpy(bluetooth_settings.address, address, sizeof address);
+    memcpy(startup.bluetooth.address, address, sizeof address);
 
     /* The nine-byte LRC record excludes the tail padding of SniffWindow. */
     SniffWindow window;
