@@ -17,8 +17,8 @@ ROOT, TYPE, MODE, PATH = 0x18000, 0x18010, 0x18020, 0x18040
 INFO = PATH+80
 
 
-def header(name, offset, size, flags=0, last=False):
-    fields = pack("<HIIBBH16s", 0, offset, size, flags, 0, last, name)
+def header(name, offset, size, flags=0, last=False, *, alignment=0):
+    fields = pack("<HIIBBH16s", 0, offset, size, flags, alignment, last, name)
     return pack("<H", crc_hqx(fields, 0))+fields
 
 

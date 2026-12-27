@@ -16,13 +16,17 @@ BSS, USB_BUFFERS, HEAP = 0x6A00, 0x119B4, 0x11B8E
 INITIAL_DATA = 0x28DE
 UNUSED = 0x5A5A5A5A
 
+# In the 3.6.0.5 SDFILE directory the first byte mapped at SDFILE_ROOT
+# is at NOR offset APP_OFFSET. The program immediately precedes cfg_tool.bin.
+SDFILE_ROOT = 0x1E00000
+APP_OFFSET, CONFIG_SIZE, PROTECTED_END = 0x3000, 0x370, 0x39000
+
 
 def check_geometry(symbols, length):
-    # app_area_head starts at physical offset 0x3000. The development
-    # profile can place cfg_tool.bin after the program within PRCT.
     development = symbols.get("__relocate_cfg", 0)
     require(development in (0, 1), "Unexpected cfg_tool.bin relocation mode")
-    limit = 0x1E00000 + (0x39000 - 0x3000) - 0x370 if development else DATA + DATA_SIZE
+    stock_end = DATA + DATA_SIZE
+    limit = SDFILE_ROOT + PROTECTED_END - APP_OFFSET - CONFIG_SIZE if development else stock_end
     load = symbols["__ram_load"]
     require(load == symbols["__flash_end"] and load >= DATA and load % 4 == 0 and
             symbols["__ram_size"] == DATA_SIZE and load + DATA_SIZE <= limit,
