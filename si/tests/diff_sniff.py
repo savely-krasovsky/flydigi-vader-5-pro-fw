@@ -85,7 +85,13 @@ def compare(elf, app):
     require(pair.factory.read(STATE+96, "B") == (3,), "Two dedicated timers")
     a, = pair.factory.read(FIRST+120, "I")
     b, = pair.factory.read(SECOND+120, "I")
-    for interval in (32, 64, 100, 150, 800):
+    for cpu in pair.both:
+        cpu.write(a+6, "HH", 5, 128)
+        cpu.write(b+6, "HH", 5, 130)
+    delay = pair.call("sniff_separation", 0x1E274AA, FIRST, SECOND, result=True)
+    require(delay == 0, "Different sniff periods do not request an anchor shift")
+    # The wrapped anchor can exceed 16 bits even though the interval cannot.
+    for interval in (32, 64, 100, 150, 800, 0xfffe):
         for delta in (-65, -64, -36, -35, -1, 0, 1, 5, 32, 35, 36, 64, 65):
             for phase in (0, 1, interval//2, interval-1):
                 for cpu in pair.both:
