@@ -119,6 +119,14 @@ def compare(elf, app):
                 f"Contact release order {cpu.release_trace}")
         cpu.release_trace = None
 
+    # The public release slot is one unsigned byte. Values outside the six
+    # live contacts must not alias a slot, including signed end markers.
+    for ordinal in (6, 7, 127, 128, 254, 255):
+        pair.initialize(rng, 6)
+        before = pair.factory.load(CONTROLLER, 6712)
+        pair.call("track_release", 0x1E074A4, ordinal)
+        require(pair.factory.load(CONTROLLER, 6712) == before, "Ignore invalid contact indices")
+
     def step_reset(cpu):
         active, ticks, delay, engaged = cpu.read(TRACKS, "B19xHBB")
         state = (active, ticks, delay, engaged)
@@ -236,4 +244,53 @@ def compare_actions(elf, app):
                 "Held motion releases each new owner")
         require(cpu.read(TRACKS+36+3, "B") == (31,) and cpu.read(TRACKS+36+22, "B") == (2,),
                 "New contact waits for the previous release")
+
+    # A sequence claims the slot before sampling the binding again. Model a
+    # profile replacement between that write and publication of the owner.
+    for kind, next_kind, row in product((40, 41, 42), (40, 42), (0, 29, 59)):
+        pair.initialize(rng)
+
+        def reassign(cpu):
+            if cpu.read(TRACKS, "B") != (0,):
+                return False
+            cpu.write(BUTTONS + row * 4, "4B", 13, next_kind, 5, 21)
+            return True
+
+        for cpu in pair.both:
+            cpu.store(MAPPING, b"\xff" * 900)
+            cpu.write(BUTTONS + row * 4, "4B", 6, kind, 2, 7)
+            cpu.write(STEPS + 5 * 8, "8B", 1, 4, 7, 0, 0, 1, 2, 33)
+            cpu.write(TRACKS, "4B", 1, 0, 255, 255)
+            cpu.observe = reassign
+        press(6)
+        require(pair.factory.read(TRACKS, "4B2H") == (0, 0, 13, next_kind, 128, 224),
+                "Sequence reads the current owner after claiming the slot")
+        require(pair.factory.read(TRACKS + 30, "BB2xB") == (33, 21, row),
+                "Replacement binding selects the first step and cancellation rule")
+
+
+    # The last slot becomes a centered contact. Check that each coordinate
+    # and gain becomes visible separately, before the previous timing clears.
+    center = TRACKS + 5 * 36
+
+    def center_state(cpu):
+        values = cpu.read(center + 4, "4H3B")
+        if not cpu.events or values != cpu.events[-1]:
+            cpu.events.append(values)
+        return values[-1] == 0
+
+    for row in (0, 7, 14):
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.store(MAPPING, b"\xff" * 900)
+            cpu.write(MOTION + row * 8, "8B", 6, 27, 5, 21, 1, 2, 3, 4)
+            cpu.write(STATE + 70, "B", 0)
+            cpu.write(STATE + 134, "B", 1)
+            cpu.write(center + 4, "4H3B", 0, 0, 0, 0, 0, 0, 1)
+            cpu.observe = center_state
+        press(6)
+        expected = (4096, 4096, 4096, 4096, 32, 32)
+        require(pair.factory.events[:7] == [expected[:n] + (0,) * (6 - n) + (1,) for n in range(7)],
+                "Center publishes position before individual gains")
+        require(pair.factory.events[7] == expected + (0,), "Center clears timing after both gains")
     return pair.results()

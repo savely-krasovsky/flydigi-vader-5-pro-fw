@@ -17,7 +17,7 @@ static uint16_t midpoint(int16_t a, int16_t b)
     return (a + b) / 2;
 }
 
-void track_follow(unsigned index, unsigned axis)
+void track_follow(uint8_t index, unsigned axis)
 {
     const AxisBinding *binding = &startup.mapping.axes[axis];
     MappingState *state = &controller.mapping;
@@ -81,7 +81,7 @@ void track_follow(unsigned index, unsigned axis)
     track_advance(track);
 }
 
-void track_ease(unsigned index, unsigned axis)
+void track_ease(uint8_t index, unsigned axis)
 {
     const MappingState *state = &controller.mapping;
     MotionTrack *track = &controller.tracks[index];

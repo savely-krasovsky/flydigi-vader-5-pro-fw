@@ -17,7 +17,7 @@ unsigned track_available(void)
 /* The invalid-step path uses a short branch to the same contact release
  * entry as button and analog input. */
 #pragma code_seg(".text.profile.step")
-void track_release(unsigned index)
+void track_release(uint8_t index)
 {
     if (index >= TRACK_COUNT)
         return;

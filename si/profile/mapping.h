@@ -62,7 +62,16 @@ typedef struct {
 } MotionBinding;
 
 typedef struct {
-    uint8_t source, type, first, second;
+    uint8_t source, type;
+    union {
+        struct {
+            uint8_t first, second;
+        };
+        struct {
+            int8_t step;
+            uint8_t cancel;
+        } sequence;
+    };
 } ButtonBinding;
 
 enum {
@@ -164,6 +173,9 @@ typedef struct {
 
 _Static_assert(sizeof(AxisBinding) == 9 && sizeof(MotionBinding) == 8 && sizeof(ButtonBinding) == 4,
                "mapping records");
+_Static_assert(offsetof(ButtonBinding, sequence.step) == 2 &&
+                   offsetof(ButtonBinding, sequence.cancel) == 3,
+               "sequence binding");
 _Static_assert(sizeof(MotionStep) == 8 && offsetof(MotionStep, duration) == 5, "macro step");
 _Static_assert(sizeof(Mapping) == 900 && offsetof(Mapping, axes) == 16 &&
                    offsetof(Mapping, motion) == 43 && offsetof(Mapping, buttons) == 163 &&

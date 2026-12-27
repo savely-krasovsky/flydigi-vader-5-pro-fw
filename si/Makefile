@@ -60,6 +60,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    system/malloc.o switch/rumble_packet.o switch/motion.o switch/extended.o switch/mcu.o \
                    switch/handshake.o switch/acknowledge.o switch/rumble_receive.o \
                    input/sample.o input/stick.o profile/index.o profile/start.o \
+                   profile/track.o profile/action.o \
                    link/board.o link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
                    $(TIMERS) \
