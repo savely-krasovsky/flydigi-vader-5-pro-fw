@@ -743,8 +743,10 @@ The boot test reaches the first mailbox wait and delay in
 the host. The [message tests](tests/diff_user_task.py) separately observe
 the gamepad, render and random page requests at their call boundaries.
 They exercise battery hysteresis, charge debounce, indicator timing,
-suspended ticks and Switch reconnects. A peer update during a page request
-can split the reversed address after its first two bytes. A service request
+suspended ticks and Switch reconnects. The indicator refresh runs on
+opposite blink edges for low battery and charging. The page workspace
+occupies eight bytes above the inbox. Only its first six bytes are used.
+A peer update can split the reversed address after its first two bytes. A service request
 arriving during the 100-tick period check takes effect on a later service
 tick. Instruction-step tests exercise both boundaries and timer wraparound.
 The [battery tests](tests/diff_battery.py) run each task from its entry
