@@ -4,6 +4,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Unlike the byte-sized Classic handle the LE handle can be passed as
+ * a two-byte aggregate to the controller command interface. */
+typedef struct {
+    uint16_t value;
+} LeHandle;
+
+_Static_assert(sizeof(LeHandle) == 2 && offsetof(LeHandle, value) == 0, "LE handle ABI");
+
 enum { HCI_COMMAND = 1, HCI_ACL = 2, HCI_EVENT = 4 };
 typedef void (*HciSend)(int type, const uint8_t *packet, int size);
 

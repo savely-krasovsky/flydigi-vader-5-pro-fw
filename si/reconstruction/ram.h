@@ -2,6 +2,7 @@
 #define SI_RAM_H
 
 #include "base/wire.h"
+#include "bluetooth/hci.h"
 #include "bluetooth/activity.h"
 #include "bluetooth/att.h"
 #include "bluetooth/channels.h"
@@ -103,7 +104,7 @@ typedef struct {
     uint8_t tws_key_length[2];
     Channels channels;
     uint16_t channel_argument, source_channel;
-    uint16_t le_handle;
+    LeHandle le_handle;
     SdpTransfer sdp;
     uint16_t att_channel;
     uint16_t fragment_bytes, serial_length;

@@ -198,7 +198,7 @@ void host_resume_advertising(const uint8_t *event)
     if ((controller.incoming_link == 1 || board.pairing == PAIRING_INITIAL) &&
         event[5] == CONNECTION_TIMEOUT)
         controller.wired_requested = 0;
-    if (bt_read16(event, 3) != controller.le_handle)
+    if (bt_read16(event, 3) != controller.le_handle.value)
         return;
     controller.wired_requested = 0;
     while (controller.advertising_step < ADVERTISING_FINISHED) {

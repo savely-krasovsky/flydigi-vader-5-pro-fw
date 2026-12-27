@@ -1,4 +1,5 @@
 #include "link/mode.h"
+#include "driver/p33.h"
 #include "driver/board_power.h"
 #include "reconstruction/ram.h"
 
@@ -32,4 +33,9 @@ void mode_select(Group group, Action action)
                 controller.wired_requested = 1;
             break;
     }
+}
+
+void mode_reset(void)
+{
+    p33_reset();
 }

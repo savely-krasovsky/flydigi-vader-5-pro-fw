@@ -43,7 +43,6 @@ _Static_assert(sizeof(FlashplayProfile) == 52 && offsetof(FlashplayProfile, loca
                "Flashplay pairing");
 
 void profiles_load_peers(void);
-ClassicPeer *profiles_lookup(uint8_t mode, uint8_t alternate);
 void profiles_save(void);
 
 #endif

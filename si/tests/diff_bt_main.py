@@ -11,6 +11,8 @@ from machine import RETURN, require
 
 START, CABLE, MODE_CHANGE, PAIR, CONNECT, CLASSIC, OFF, LE = (0x400000 + i for i in (1, 2, 3, 4, 7, 8, 10, 14))
 STACK = 0x21000
+FRAME_SIZE = 80
+FRAME = STACK - FRAME_SIZE
 
 
 class Bluetooth(Host):
@@ -25,11 +27,17 @@ class Bluetooth(Host):
         self.stops = (wait, wait+0x2000000, off, off+0x2000000)
         for address in self.stops:
             self.cpu.add_breakpoint(address)
+        # The settings writer leaves part of its local record untouched.
+        self.store(FRAME, bytes(range(FRAME_SIZE)))
         self.cpu.set_reg("sp", STACK)
         self.cpu.set_reg("rets", RETURN)
         self.cpu.pc = self.symbols.get("bluetooth_task", 0x1E0B4C6)
         self.terminated = False
         self.resume(self.cpu.pc, 2000, self.stops)
+
+    def page(self, address, timeout, *_):
+        require(address == FRAME+50, "Reversed page address on Bluetooth stack")
+        super().page(address, timeout)
 
     def p33_access(self, op, address, value):
         self.event("p33", op, address, value)
@@ -41,6 +49,10 @@ class Bluetooth(Host):
         return size
 
     def record_write(self, key, src, size, _):
+        if key == 123:
+            require((src, size) == (FRAME+56, 24), "Wake settings on Bluetooth stack")
+            require(self.load(src+4, 1) == bytes([60]) and self.load(src+6, 18) == bytes(range(62, 80)),
+                    "Reserved bytes in the wake record")
         self.event("write", key, self.load(src, size))
         return size
 
@@ -48,6 +60,7 @@ class Bluetooth(Host):
         self.events.clear()
         cpu = self.cpu
         require(cpu.pc in self.stops[:2], "Bluetooth task waiting")
+        require(cpu.get_reg("sp") == FRAME and cpu.r[0] == FRAME+16, "Bluetooth mailbox frame")
         self.write(cpu.r[0], "I", code)
         cpu.set_reg(0, result)
         cpu.pc = cpu.get_reg("rets")
@@ -85,21 +98,15 @@ def compare(elf, app):
         try:
             pair.check("bluetooth_task")
             a, b = pair.both
+            require(a.events == b.events, f"Task effects {a.events} != {b.events}")
             if local_handle:
-                # Stock passes a pointer, so the two handle bytes depend on
-                # each compiler's stack frame. Check their provenance on both.
-                require(a.events[:-3] == b.events[:-3], "Flashplay profile writes")
+                delay, packet, post = a.events[-3:]
+                require(delay == ("delay", 1) and post == ("post", b"btmainstack", OFF, 0, 0),
+                        "Flashplay shutdown order")
+                expected = b"\x06\x04\x03" + (FRAME & 0xFFFF).to_bytes(2, "little") + b"\x13"
+                require(packet == ("hci", 1, expected), "Disconnect command uses outgoing copy")
                 for cpu in pair.both:
-                    delay, packet, post = cpu.events[-3:]
-                    require(delay == ("delay", 1) and post == ("post", b"btmainstack", OFF, 0, 0),
-                            "Flashplay shutdown order")
-                    require(packet[:2] == ("hci", 1) and packet[2][:3] == b"\x06\x04\x03"
-                            and packet[2][5:] == b"\x13", "Disconnect command")
-                    address = (STACK & ~0xffff) | int.from_bytes(packet[2][3:5], "little")
-                    require(cpu.cpu.get_reg("sp") <= address < STACK
-                            and cpu.load(address, 2) == data[194:196], "Pointer to LE handle")
-            else:
-                require(a.events == b.events, f"Task effects {a.events} != {b.events}")
+                    require(cpu.load(FRAME, 2) == data[194:196], "By-value LE handle")
         except AssertionError as error:
             raise AssertionError(f"Message {code:#x}, mode {data[92]}, record {record.hex()}, "
                                  f"case {pair.counts['bluetooth_task']}: {error}") from error
@@ -165,7 +172,7 @@ def compare(elf, app):
     for peer, delay, dirty, wired, power in product((0, 1), (0, 1, 2), (0, 1), (0, 1), (0, 1)):
         data = initial(20)
         data[44], data[99], data[324], data[348], data[496], data[500] = delay, peer, dirty, power, wired, 4
-        pack_into("<H", data, 194, rng.randrange(1, 256))
+        pack_into("<H", data, 194, rng.randrange(1, 4096))
         linked = peer or (not dirty and delay == 1)
         deliver(LE, data, local_handle=bool(linked and wired and not power))
     for case in range(1500):
