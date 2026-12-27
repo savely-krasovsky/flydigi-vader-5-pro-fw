@@ -38,12 +38,13 @@ typedef struct {
     uint8_t count, reserved;
 } TouchReport;
 
-_Static_assert(sizeof(Contact) == 5 && offsetof(TouchReport, count) == 15 &&
+_Static_assert(sizeof(Contact) == 5 && offsetof(Contact, x_low) == 1 &&
+                   offsetof(Contact, y_low) == 3 && offsetof(TouchReport, count) == 15 &&
                    offsetof(TouchReport, reserved) == TOUCH_REPORT_SIZE &&
                    sizeof(TouchReport) == 17,
                "touch report");
 
-unsigned flashplay_contacts(TouchReport *report, unsigned filter);
+uint8_t flashplay_contacts(TouchReport *report, unsigned filter);
 
 void flashplay_command(const uint8_t *value, unsigned length);
 void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t minor);
