@@ -66,7 +66,6 @@ SECTIONS
         */bluetooth/hid_*.o(.text .text.*)
         */bluetooth/att*.o(.text .text.*)
         */bluetooth/gatt.o(.text .text.*)
-        */bluetooth/sdp.o(.text .text.*)
         */bluetooth/channels.o(.text .text.*)
         */bluetooth/serial.o(.text .text.*)
         INCLUDE reconstruction/devices.ld

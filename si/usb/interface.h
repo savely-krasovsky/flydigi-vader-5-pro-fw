@@ -14,7 +14,7 @@ typedef enum { EP_OUT, EP_CONTROL, EP_UNAVAILABLE = -1 } UsbEndpointRole;
 UsbEndpointRole usb_endpoint_role(uint8_t endpoint);
 bool usb_accepts_output(UsbEndpointRole role, uint8_t endpoint);
 
-void usb_descriptor(UsbDevice *device, const UsbRequest *request);
+void usb_descriptor(UsbDevice *device, uint8_t *phase, const UsbRequest *request);
 void usb_set_part(uint8_t port, unsigned slot, UsbPart builder);
 unsigned usb_configuration(unsigned port, uint8_t *output);
 

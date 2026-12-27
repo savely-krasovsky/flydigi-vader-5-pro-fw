@@ -429,6 +429,11 @@ GET_CONFIGURATION reads the original device state. SET_CONFIGURATION
 validates and updates the selected port. A setup filter can also change
 the EP0 phase before passing a request to the generic handler. Tests
 distinguish requests which keep the filter's choice from explicit stalls.
+For SET_ADDRESS with a nonzero index or length, the handler captures the
+address before waiting for the stall handshake. A stepped test overwrites
+the pending address as soon as that phase becomes visible and verifies
+the original value in FADDR. The normal path samples the setup value
+again after publishing the deferred address flag.
 After shutdown a pending completion still carries the device offset
 from the cleared workspace base. EP0 skips the disabled port.
 

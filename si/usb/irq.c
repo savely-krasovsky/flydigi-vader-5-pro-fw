@@ -7,30 +7,17 @@
 
 enum { SUSPEND = 1, RESUME = 2, BUS_RESET = 4, ENABLE_IO = 1u << 12 };
 
-typedef struct {
-    unsigned bus, tx, rx;
-} UsbInterrupts;
-
-/* Read the latched events before sampling the interrupt enable masks. */
-static UsbInterrupts snapshot(unsigned bus, unsigned tx, unsigned rx)
+static UsbInterrupts enabled_events(void)
 {
     UsbInterrupts flags;
     critical_enter();
-    flags.bus = usb_read(bus);
-    flags.tx = usb_read(tx);
-    flags.tx |= usb_read(tx + 1) << 8;
-    flags.rx = usb_read(rx);
-    flags.rx |= usb_read(rx + 1) << 8;
+    flags.bus = usb_read(USB_INTRUSBE);
+    flags.tx = usb_read(USB_INTRTXE);
+    flags.tx |= usb_read(USB_INTRTXE + 1) << 8;
+    flags.rx = usb_read(USB_INTRRXE);
+    flags.rx |= usb_read(USB_INTRRXE + 1) << 8;
     interrupt_unlock();
     return flags;
-}
-
-static void complete(UsbDevice *device, unsigned mask, UsbCompletion *callbacks)
-{
-    for (unsigned endpoint = 1; endpoint <= USB_ENDPOINTS; ++endpoint) {
-        if ((mask & (1u << endpoint)) && callbacks[endpoint])
-            callbacks[endpoint](device, endpoint);
-    }
 }
 
 static void finish_setup(UsbDevice *device)
@@ -48,6 +35,7 @@ static void finish_setup(UsbDevice *device)
             usb_stall();
             break;
         case USB_ADDRESS_PENDING: {
+            /* Save the address before waiting for stall completion. */
             uint8_t address = device->address;
             usb_stall();
             while (!(usb_control_status() & USB_SENT_STALL)) {
@@ -86,7 +74,7 @@ static void control_irq(UsbDevice *device)
     switch (device->phase) {
         case USB_IDLE:
             if (status & USB_RX_READY) {
-                usb_dispatch_setup(device);
+                usb_dispatch_setup(device, &device->phase);
                 finish_setup(device);
             }
             break;
@@ -120,18 +108,18 @@ static void control_irq(UsbDevice *device)
 
 INTERRUPT void usb_irq(void)
 {
-    /* BR23 synchronizes stores before reading pending interrupt sources
-     * and completes the controller accesses before RTI. */
+    /* Drain pending stores before reading the controller status. */
     __asm__ volatile("ssync;");
-    UsbInterrupts pending = snapshot(USB_INTRUSB, USB_INTRTX, USB_INTRRX);
-    UsbInterrupts enabled = snapshot(USB_INTRUSBE, USB_INTRTXE, USB_INTRRXE);
+    UsbInterrupts pending = usb_pending_events();
+    UsbInterrupts enabled = enabled_events();
     unsigned bus = pending.bus & enabled.bus;
     unsigned tx = pending.tx & enabled.tx;
     unsigned rx = pending.rx & enabled.rx;
     /* Latched completions retain the device offset even when shutdown
      * has cleared the workspace. EP0 checks the active port separately. */
-    uintptr_t base = (uintptr_t)controller.usb;
-    UsbDevice *device = (UsbDevice *)(base + offsetof(UsbWorkspace, device));
+    UsbWorkspace *workspace = controller.usb;
+    UsbDevice *device =
+        workspace ? &workspace->device : (UsbDevice *)offsetof(UsbWorkspace, device);
     volatile uint32_t *flags = &controller.flags;
     USB_IO |= ENABLE_IO;
     if (bus & BUS_RESET) {
@@ -157,8 +145,14 @@ INTERRUPT void usb_irq(void)
     }
     if ((tx & 1) && controller.usb)
         control_irq(device);
-    complete(device, tx, controller.usb_tx_done);
-    complete(device, rx, controller.usb_rx);
+    for (unsigned endpoint = 1; endpoint <= USB_ENDPOINTS; ++endpoint) {
+        if ((tx & (1u << endpoint)) && controller.usb_tx_done[endpoint])
+            controller.usb_tx_done[endpoint](device, endpoint);
+    }
+    for (unsigned endpoint = 1; endpoint <= USB_ENDPOINTS; ++endpoint) {
+        if ((rx & (1u << endpoint)) && controller.usb_rx[endpoint])
+            controller.usb_rx[endpoint](device, endpoint);
+    }
     __builtin_pi32v2_csync();
 }
 

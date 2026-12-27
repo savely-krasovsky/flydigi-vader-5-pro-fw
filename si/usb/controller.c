@@ -108,3 +108,17 @@ void usb_write_rx_csr(unsigned endpoint, unsigned value)
 }
 
 #pragma code_seg()
+
+/* Read the latched events before sampling the interrupt enable masks. */
+UsbInterrupts usb_pending_events(void)
+{
+    UsbInterrupts flags;
+    critical_enter();
+    flags.bus = usb_read(USB_INTRUSB);
+    flags.tx = usb_read(USB_INTRTX);
+    flags.tx |= usb_read(USB_INTRTX + 1) << 8;
+    flags.rx = usb_read(USB_INTRRX);
+    flags.rx |= usb_read(USB_INTRRX + 1) << 8;
+    interrupt_unlock();
+    return flags;
+}
