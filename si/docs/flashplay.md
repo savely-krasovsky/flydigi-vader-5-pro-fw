@@ -40,6 +40,18 @@ overhead for each of the first five attempts, then stop at the credit
 limit. This measurement uses synthetic state and does not establish how
 often that combination occurs on hardware.
 
+The [cold-boot test](../tests/flashplay_boot.py) starts with an erased VM.
+After calibration and IDENTIFY, a Main SELECT command starts LE advertising
+on the same scheduler. A simulated Central connects, enables the HID input
+CCCD at handle 25 and binds button zero to the left motor through the UART
+write characteristic. The test supplies 51 SPI samples, including nine
+centered samples at the end. It compares 21 complete notifications at
+handle 23, including unused contact slots, and acknowledges them through
+the radio DMA banks. Each contact reports release three times. SPI replies
+carry the previous input frame's motor levels. NOR contents stay unchanged
+after IDENTIFY. The test supplies Main packets and radio DMA events at
+frame boundaries and makes no claim about physical radio timing.
+
 ## Contact state and sequences
 
 A [mapping](../profile/mapping.h) holds three axis bindings, fifteen motion
