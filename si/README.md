@@ -1941,10 +1941,14 @@ The [numeric comparison test](tests/diff_lmp_association.py) connects an
 initiator and a responder with different addresses and random inputs.
 Each endpoint runs in two emulators. Before each transfer the test compares
 the outgoing LMP packet byte for byte and forwards the rebuilt packet.
-The 31 packets cover capability exchange, public key fragmentation, the
+Each 31-packet exchange covers capability negotiation, public key fragmentation, the
 number shown on both displays, host confirmation, DHKey checks and mutual
 authentication. The test checks key notifications and workspace release.
 The responder draws two nonces before sending its first commitment.
+Starting at capability exchange, the test runs with each assignment of
+baseband roles. The initiator determines the transaction bit on all 31
+packets. Both [pairing handlers](bluetooth/lmp_pair_role.c) use the current
+baseband role when supplying the addresses and nonces to the SDK.
 
 ### TWS channels
 

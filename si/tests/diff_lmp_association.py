@@ -25,7 +25,7 @@ def initiator(elf, app):
     return pair, link
 
 
-def compare(elf, app):
+def exchange(elf, app, initiator_role):
     outgoing, master = initiator(elf, app)
     incoming_link, slave = incoming(elf, app)
     for cpu in incoming_link.both:
@@ -33,9 +33,17 @@ def compare(elf, app):
         cpu.store(slave+187, LOCAL)
         cpu.regs[RANDOM] = 0x87654321
 
+    # Pairing follows the initiator even when it is the peripheral.
+    # Start at capability exchange with the selected baseband roles.
+    if initiator_role:
+        for pair, role in ((outgoing, 1), (incoming_link, 0)):
+            for cpu in pair.both:
+                cpu.write(FIRST+42, "B", role)
+
     def relay(sender, link, receiver, opcode, state):
         data = pop(sender, link)
-        require(data and data[0] == opcode, f"Expected LMP {opcode:#x}")
+        expected = opcode | initiator_role
+        require(data and data[0] == expected, f"Expected LMP {expected:#x}")
         observed = process(receiver, data, budget=KEY_BUDGET)
         require(observed == state, f"LMP {opcode:#x} -> {observed}, expected {state}")
 
@@ -99,3 +107,9 @@ def compare(elf, app):
     counts, coverage = outgoing.results()
     other, offsets = incoming_link.results()
     return counts+other, coverage | offsets
+
+
+def compare(elf, app):
+    master, first = exchange(elf, app, 0)
+    slave, second = exchange(elf, app, 1)
+    return master+slave, first | second
