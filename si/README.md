@@ -568,8 +568,10 @@ checks this transition as well as failure to allocate the port block.
 
 [Device events](usb/events.c) select SD slots and handle OTG slave
 insertion and removal. Even the HID-only configuration starts the
-[storage worker](usb/mass_service.c). The [event tests](tests/diff_usb_events.py) post commands
-through the task mailbox, run the worker on a separate stack at the
+[storage worker](usb/mass_service.c). The wake callback is installed
+only if the storage interface exists. The [event tests](tests/diff_usb_events.py)
+check both a fresh HID connection and one that retains a storage interface.
+They post commands through the task mailbox, run the worker on a separate stack at the
 semaphore wait, then verify that the dispatcher consumes the completion
 and removes the task. The clock change is recorded at the driver boundary.
 
@@ -820,6 +822,11 @@ missing, the [measurement model](tests/diff_radio_measure.py) supplies
 I/Q readings and sample DMA on the scheduled task's stack. The test checks
 the trim checksum and the full record appended to the emulated flash
 before comparing host startup and input frames.
+
+The [dongle transition](link/dongle.c) includes the [Main bus startup](link/bus_start.h)
+and the two [USB pad](driver/usb_pad.h) configurations. This single
+1,476-byte routine matches the original. Its writes set up the SPI port,
+chip-select interrupt and command callbacks before the first report.
 
 On an empty VM, several startup reads leave their destination
 untouched. The factory code then consumes old stack bytes, including for
@@ -2395,10 +2402,10 @@ and remove them again. They use test entry points to isolate scheduling
 from the nine task bodies. Missing task metadata and a failed spawn both
 request a P33 reset. The [fault tests](tests/diff_memory.py) stop at the
 first reset write and check which arguments reached the scheduler.
-The launch and [termination](system/task_stop.c) wrappers propagate SDK
-status codes. SI callers discard both results. LTO removes the unused
-return values, so these tests check scheduler and mailbox state without
-assuming a result in R0.
+No SI caller consumes a status from the task launch wrapper. Its private
+interface returns void. The emulator also checks the zero left in R0 on
+each successful start. The [termination wrapper](system/task_stop.c)
+returns the SDK status, which its SI callers discard.
 Mailbox tests exercise callback arguments,
 results, semaphore notifications and cancellation. The ARM test follows
 the Switch connect request through both SPI controllers to the real

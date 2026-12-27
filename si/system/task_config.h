@@ -15,7 +15,7 @@ extern const char update_name[];
 
 const char *task_name(const char *name);
 const char *task_current_name(void);
-int task_launch(TaskEntry entry, const char *name);
+void task_launch(TaskEntry entry, const char *name);
 int task_terminate(const char *name);
 
 #endif

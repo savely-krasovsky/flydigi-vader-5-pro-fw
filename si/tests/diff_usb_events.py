@@ -5,6 +5,7 @@ from itertools import product
 from board import CONTROLLER
 from diff_device import HANDLE
 from diff_endpoint import STATE
+from diff_mass import MASS
 from diff_usb import UsbCallbacks
 from diff_usb_irq import IRQ, IrqPair
 from kernel import RUNNING, SCHEDULER_WINDOWS
@@ -13,7 +14,7 @@ from media import MASS_LOCK, STORAGE, Media
 
 EVENT, PORT, MESSAGE = 0x19080, 0x190c0, 0x19200
 OTG, SD0, SD1 = 0x4f544700, 0x53443000, 0x53443100
-WORKER_NAME = 0x1E146DC
+EVENT_NAME, WORKER_NAME = 0x190e0, 0x190f0
 
 
 def dispatch(pair, source, code, name=b"s:0", kind=4):
@@ -70,12 +71,15 @@ def acknowledge(cpu, worker):
 def compare(elf, app):
     pair = IrqPair(elf, app, install=False)
     for cpu in pair.both:
+        cpu.write(WORKER_NAME, "8s", b"usb_msd")
+        cpu.write(EVENT_NAME, "12s", b"sys_event")
+
         def set_clock(name, rate, *_, c=cpu):
             c.events.append(("clock", c.load(name, c.strlen(name)), rate))
         cpu.hook(cpu.symbols.get("clock_set", 0x1E2F008), set_clock)
     pair.call("mailbox_init", 0x279C)
-    pair.call("task_launch", 0x1E29986, 0x1DF0800, 0x1E163EA, budget=40000)
-    owner = pair.call("task_find", 0x14EA, 0x1E163EA, result=True)
+    pair.call("task_launch", 0x1E29986, 0x1DF0800, EVENT_NAME, budget=40000)
+    owner = pair.call("task_find", 0x14EA, EVENT_NAME, result=True)
     require(owner, "System event dispatcher")
     for cpu in pair.both:
         cpu.write(RUNNING, "I", owner)
@@ -84,7 +88,7 @@ def compare(elf, app):
     dispatch(pair, 0, 0)
     dispatch(pair, OTG, 2)
     require(pair.factory.events == [("clock", b"sys", 192000000)], "USB clock")
-    require(pair.factory.read(CONTROLLER+232, "B") == (1,), "USB worker started")
+    require(pair.factory.read(MASS, "IB") == (0, 1), "HID-only worker without storage")
     for cpu in pair.both:
         require(cpu.read(VECTORS+IRQ*4, "I") == (cpu.symbols.get("usb_irq", 0x1E0210E),),
                 "OTG interrupt installation")
@@ -128,4 +132,16 @@ def compare(elf, app):
     require(any(ev[0] == "stopped" for ev in pair.factory.events), "OTG shutdown handshake")
     require(pair.factory.read(CONTROLLER+232, "B") == (0,), "USB stopped")
     require(not pair.call("task_find", 0x14EA, WORKER_NAME, result=True), "Worker still running")
+
+    # Retain a storage interface from an earlier class configuration.
+    # The same HID connect now installs the worker's wake callback.
+    pair.call("mass_start", 0x1E01886, result=True, budget=30000)
+    storage, = pair.factory.read(MASS, "I")
+    require(storage and not pair.factory.read(storage+56, "I")[0], "Fresh storage interface")
+    dispatch(pair, OTG, 2)
+    for cpu in pair.both:
+        require(cpu.read(MASS, "IB") == (storage, 1), "Storage worker active")
+        require(cpu.read(storage+56, "I") == (cpu.symbols.get("mass_wake", 0x1E00E36),),
+                "Storage wake callback")
+    require(pair.call("task_find", 0x14EA, WORKER_NAME, result=True), "Storage task")
     return pair.results()

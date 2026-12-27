@@ -1,29 +1,19 @@
 #include "driver/gpio.h"
-#include "driver/br23.h"
+#include "driver/usb_pad.h"
 #include "driver/spi_pins.h"
-
-enum { USB_GPIO_MODE = (1u << 11) | (1u << 8), USB_ENABLE = 1u };
 
 /* BR23 gpio.c.o places the GPIO helpers in .gpio_ram (in flash when
  * LED7 is disabled) and specializes calls with constant arguments. */
 #pragma code_seg(".gpio_ram")
 #define GPIO_API __attribute__((always_inline_when_const_args))
 
-/* The USB pair follows the P33 lines in the auxiliary GPIO bank. Each
- * function controls one pair of bits in the shared USB pad register. */
-enum { DP = USB_DP - FIRST_RTC_PIN, INPUT = 2, PULLDOWN = 4, PULLUP = 6, DIGITAL = 9 };
-
-#define USB_PAD(name, first_bit)                                                                   \
+#define USB_PAD(name, field)                                                                       \
     GPIO_API void name(unsigned pad, bool on)                                                      \
     {                                                                                              \
-        unsigned mask = 1u << (pad - DP + (first_bit));                                            \
-        if (on)                                                                                    \
-            USB_IO |= mask;                                                                        \
-        else                                                                                       \
-            USB_IO &= ~mask;                                                                       \
+        USB_PAD_SET(pad + FIRST_RTC_PIN, field, on);                                               \
     }
 
-USB_PAD(usb_pad_input, INPUT)
+USB_PAD(usb_pad_input, USB_PAD_INPUT)
 
 static Gpio *gpio_port(unsigned pin)
 {
@@ -34,8 +24,7 @@ GPIO_API void gpio_input(unsigned pin)
 {
     if (pin >= FIRST_RTC_PIN) {
         if (pin >= USB_DP) {
-            USB_IO |= USB_GPIO_MODE;
-            USB_CONTROL &= ~USB_ENABLE;
+            USB_PAD_GPIO_MODE();
             usb_pad_input(pin - FIRST_RTC_PIN, true);
         }
         return;
@@ -46,7 +35,7 @@ GPIO_API void gpio_input(unsigned pin)
         port->direction |= 1u << (pin & 15);
 }
 
-USB_PAD(usb_pad_pullup, PULLUP)
+USB_PAD(usb_pad_pullup, USB_PAD_PULLUP)
 
 GPIO_API void gpio_pullup(unsigned pin, bool on)
 {
@@ -66,7 +55,7 @@ GPIO_API void gpio_pullup(unsigned pin, bool on)
         port->pullup &= ~(1u << (pin & 15));
 }
 
-USB_PAD(usb_pad_pulldown, PULLDOWN)
+USB_PAD(usb_pad_pulldown, USB_PAD_PULLDOWN)
 
 GPIO_API void gpio_pulldown(unsigned pin, bool on)
 {
@@ -86,7 +75,7 @@ GPIO_API void gpio_pulldown(unsigned pin, bool on)
         port->pulldown &= ~(1u << (pin & 15));
 }
 
-USB_PAD(usb_pad_digital, DIGITAL)
+USB_PAD(usb_pad_digital, USB_PAD_DIGITAL)
 
 GPIO_API void gpio_digital(unsigned pin, bool on)
 {
@@ -115,8 +104,7 @@ GPIO_API void gpio_direction(unsigned pin, bool input)
     if (pin >= FIRST_RTC_PIN) {
         if (pin < USB_DP)
             return;
-        USB_IO |= USB_GPIO_MODE;
-        USB_CONTROL &= ~USB_ENABLE;
+        USB_PAD_GPIO_MODE();
         usb_pad_input(pin - FIRST_RTC_PIN, input);
         return;
     }

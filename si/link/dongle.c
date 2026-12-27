@@ -8,17 +8,17 @@
 #include "driver/board_io.h"
 #include "driver/clock.h"
 #include "driver/clock_lookup.h"
-#include "driver/gpio.h"
+#include "driver/usb_pad.h"
 #include "driver/p33.h"
 #include "driver/random.h"
 #include "input/gamepad.h"
 #include "link/bluetooth.h"
-#include "link/bus.h"
+#include "link/bus_start.h"
 #include "link/peer.h"
 #include "link/user.h"
 #include "reconstruction/catalog.h"
 #include "reconstruction/initial.h"
-#include "reconstruction/ram.h"
+#include "reconstruction/controller.h"
 #include "reconstruction/startup.h"
 #include "storage/profiles.h"
 #include "storage/records.h"
@@ -31,25 +31,28 @@
 
 static void dongle_identify(void)
 {
-    memcpy(controller.board_address, startup.bluetooth.address, sizeof controller.board_address);
-    memcpy(controller.local_address, controller.board_address, sizeof controller.local_address);
-    memcpy(&controller.product, &catalog.serial_literals, sizeof controller.product);
-    controller.name_size = sizeof catalog.advertised_name;
-    memcpy(&controller.advertisement, &catalog.advertised_name, sizeof catalog.advertised_name);
+    Controller *pad = controller_workspace();
+    memcpy(pad->board_address, startup.bluetooth.address, sizeof pad->board_address);
+    memcpy(pad->local_address, pad->board_address, sizeof pad->local_address);
+    memcpy(&pad->product, &catalog.serial_literals, sizeof pad->product);
+    pad->name_size = sizeof catalog.advertised_name;
+    memcpy(&pad->advertisement, &catalog.advertised_name, sizeof catalog.advertised_name);
 
     /* Each octet wraps independently. */
-    memcpy(controller.le_address, controller.local_address, sizeof controller.le_address);
-    controller.le_address[4] = controller.local_address[4] + 34;
-    controller.le_address[5] = controller.local_address[5] + 34;
+    memcpy(pad->le_address, pad->local_address, sizeof pad->le_address);
+    pad->le_address[4] = pad->local_address[4] + 34;
+    pad->le_address[5] = pad->local_address[5] + 34;
     le_set_public_address();
-    gpio_pullup(USB_DP, false);
-    gpio_pulldown(USB_DP, false);
-    gpio_input(USB_DP);
-    gpio_digital(USB_DP, true);
-    gpio_pullup(USB_DM, false);
-    gpio_pulldown(USB_DM, false);
-    gpio_input(USB_DM);
-    gpio_digital(USB_DM, true);
+    USB_PAD_SET(USB_DP, USB_PAD_PULLUP, false);
+    USB_PAD_SET(USB_DP, USB_PAD_PULLDOWN, false);
+    USB_PAD_GPIO_MODE();
+    USB_PAD_SET(USB_DP, USB_PAD_INPUT, true);
+    USB_PAD_SET(USB_DP, USB_PAD_DIGITAL, true);
+    USB_PAD_SET(USB_DM, USB_PAD_PULLUP, false);
+    USB_PAD_SET(USB_DM, USB_PAD_PULLDOWN, false);
+    USB_PAD_GPIO_MODE();
+    USB_PAD_SET(USB_DM, USB_PAD_INPUT, true);
+    USB_PAD_SET(USB_DM, USB_PAD_DIGITAL, true);
 }
 
 typedef struct {
@@ -63,84 +66,85 @@ _Static_assert(sizeof(StickRecord) == 54 && offsetof(StickRecord, center) == 26,
 
 static void defaults(void)
 {
-    controller.flags = 0;
-    controller.report_flags = 0;
-    controller.mode = MODE_SWITCH;
-    controller.host_ready = 0;
-    controller.mode_delay = 0;
-    controller.peer_state = 0;
-    controller.reconnect = 0;
-    controller.wake_delay = 0;
-    controller.report_interval = 1;
-    controller.buttons = 0;
-    controller.usb_suspended = 0;
-    controller.alternate_peer = 0;
-    controller.connect_delay = 0;
-    controller.mode_hold = 0;
-    controller.profile_dirty = 0;
-    controller.connection_handle = 0;
-    controller.charge_status = CHARGE_STATUS_NONE;
-    controller.saved_options[0] = 0;
-    controller.battery_level = 160;
-    controller.profile_mask = 15;
-    controller.indicator_mode = 0;
-    controller.link_pending = 0;
-    controller.link_state = 0;
-    controller.usb_phase = 0;
-    controller.report_mode = 0;
-    controller.startup_option = 4;
+    Controller *pad = controller_workspace();
+    pad->flags = 0;
+    pad->report_flags = 0;
+    pad->mode = MODE_SWITCH;
+    pad->host_ready = 0;
+    pad->mode_delay = 0;
+    pad->peer_state = 0;
+    pad->reconnect = 0;
+    pad->wake_delay = 0;
+    pad->report_interval = 1;
+    pad->buttons = 0;
+    pad->usb_suspended = 0;
+    pad->alternate_peer = 0;
+    pad->connect_delay = 0;
+    pad->mode_hold = 0;
+    pad->profile_dirty = 0;
+    pad->connection_handle = 0;
+    pad->charge_status = CHARGE_STATUS_NONE;
+    pad->saved_options[0] = 0;
+    pad->battery_level = 160;
+    pad->profile_mask = 15;
+    pad->indicator_mode = 0;
+    pad->link_pending = 0;
+    pad->link_state = 0;
+    pad->usb_phase = 0;
+    pad->report_mode = 0;
+    pad->startup_option = 4;
     startup.runtime.startup_slot = 0;
-    controller.indicator_period = 25;
-    controller.service_requested = 1;
-    controller.report_pending = 0;
-    controller.report_delay = 0;
-    controller.host_enabled = 1;
+    pad->indicator_period = 25;
+    pad->service_requested = 1;
+    pad->report_pending = 0;
+    pad->report_delay = 0;
+    pad->host_enabled = 1;
 
-    /* The service tick and report handlers share these byte counters. */
-    volatile Rumble *rumble = &controller.rumble;
+    Rumble *rumble = &pad->rumble;
     rumble->kick[MOTOR_LEFT] = 0;
     rumble->kick[MOTOR_RIGHT] = 0;
     rumble->timeout[MOTOR_LEFT] = 0;
     rumble->timeout[MOTOR_RIGHT] = 0;
     rumble->request[MOTOR_LEFT] = 0;
     rumble->request[MOTOR_RIGHT] = 0;
-    controller.motor[MOTOR_LEFT].active = 0;
-    controller.motor[MOTOR_RIGHT].active = 0;
-    controller.rumble_override = 0;
-    controller.rumble.profile = RUMBLE_DEFAULT;
+    pad->motor[MOTOR_LEFT].active = 0;
+    pad->motor[MOTOR_RIGHT].active = 0;
+    pad->rumble_override = 0;
+    pad->rumble.profile = RUMBLE_DEFAULT;
 }
 
 static void restore_mode(SavedProfile profile)
 {
+    Controller *pad = controller_workspace();
     if (profile.signature == MODE_SIGNATURE) {
-        controller.mode = profile.mode;
-        controller.peer_option = profile.option;
-        controller.alternate_peer = profile.alternate;
+        pad->mode = profile.mode;
+        pad->peer_option = profile.option;
+        pad->alternate_peer = profile.alternate;
         if (profile.mode == MODE_BLUETOOTH) {
-            COPY_PEER(&controller.peers[PEER_BLUETOOTH]);
+            COPY_PEER(&pad->peers[PEER_BLUETOOTH]);
         } else if (profile.mode == MODE_SWITCH) {
-            COPY_PEER(&controller.peers[PEER_SWITCH]);
+            COPY_PEER(&pad->peers[PEER_SWITCH]);
         } else if (profile.mode == MODE_FIXED_CLOCK) {
             if (profile.alternate) {
-                COPY_PEER(&controller.peers[PEER_ALTERNATE]);
+                COPY_PEER(&pad->peers[PEER_ALTERNATE]);
             } else {
-                controller.peer_option = 0;
-                COPY_PEER(&controller.peers[PEER_PRIMARY]);
+                pad->peer_option = 0;
+                COPY_PEER(&pad->peers[PEER_PRIMARY]);
             }
         }
     } else {
-        controller.mode = MODE_SWITCH;
-        controller.peer_option = 0;
-        controller.alternate_peer = 0;
-        COPY_PEER(&controller.peers[PEER_SWITCH]);
+        pad->mode = MODE_SWITCH;
+        pad->peer_option = 0;
+        pad->alternate_peer = 0;
+        COPY_PEER(&pad->peers[PEER_SWITCH]);
     }
 
     /* Read the mode back after selecting the peer. Switch leaves the
      * initial mask untouched. Unknown modes retain the last peer. */
     uint8_t mask = 15;
-    switch (controller.mode) {
+    switch (pad->mode) {
         case MODE_FIXED_CLOCK:
-            if (!controller.alternate_peer)
+            if (!pad->alternate_peer)
                 mask = 1;
             break;
         case MODE_SWITCH:
@@ -151,68 +155,69 @@ static void restore_mode(SavedProfile profile)
         case MODE_FLASHPLAY:
             break;
         default:
-            controller.mode = MODE_SWITCH;
+            pad->mode = MODE_SWITCH;
             break;
     }
-    controller.profile_mask = mask;
+    pad->profile_mask = mask;
 }
 
 static void restore_calibration(const uint8_t data[sizeof(StickRecord)])
 {
+    Controller *pad = controller_workspace();
     if (data[offsetof(StickRecord, signature)] == MODE_SIGNATURE) {
         for (unsigned i = 0; i < STICK_AXES; i++) {
             const uint8_t *center = data + offsetof(StickRecord, center) + 2 * i;
-            controller.sticks.center[i] = center[0] | (center[1] << 8);
+            pad->sticks.center[i] = center[0] | (center[1] << 8);
             const uint8_t *low = data + offsetof(StickRecord, low) + 2 * i;
-            controller.sticks.low[i] = low[0] | (low[1] << 8);
+            pad->sticks.low[i] = low[0] | (low[1] << 8);
             const uint8_t *high = data + offsetof(StickRecord, high) + 2 * i;
-            controller.sticks.high[i] = high[0] | (high[1] << 8);
+            pad->sticks.high[i] = high[0] | (high[1] << 8);
         }
-        controller.sticks_calibrated = 1;
+        pad->sticks_calibrated = 1;
     } else {
-        controller.sticks_calibrated = 0;
+        pad->sticks_calibrated = 0;
     }
 }
 
 static void dongle_restore(void)
 {
+    Controller *pad = controller_workspace();
     gamepad_sample();
     profiles_load_peers();
-    controller.mode_flags = controller.buttons;
+    pad->mode_flags = pad->buttons;
     switch_load_calibration();
     defaults();
 
-    FlashplayProfile *flashplay = &controller.flashplay;
+    FlashplayProfile *flashplay = &pad->flashplay;
     records_read(RECORD_FLASHPLAY, flashplay, sizeof *flashplay);
     if (flashplay->signature != 0x55)
         memset(flashplay, 0, sizeof *flashplay);
-    memcpy(controller.local_key, flashplay->local_key, sizeof controller.local_key);
-    memcpy(controller.identity_key, flashplay->identity_key, sizeof controller.identity_key);
+    memcpy(pad->local_key, flashplay->local_key, sizeof pad->local_key);
+    memcpy(pad->identity_key, flashplay->identity_key, sizeof pad->identity_key);
 
     /* Last peer, slot table and mode share the same input buffer. Short
      * reads leave the previous contents of the tail available to SI. */
     uint8_t calibration[sizeof(StickRecord)];
-    uint8_t record[sizeof controller.peers];
+    uint8_t record[sizeof pad->peers];
     records_read(RECORD_LAST_PEER, record, sizeof(ClassicPeer));
-    memcpy(controller.link_key, record, sizeof controller.link_key);
-    memcpy(controller.peer_address, record + offsetof(ClassicPeer, address),
-           sizeof controller.peer_address);
+    memcpy(pad->link_key, record, sizeof pad->link_key);
+    memcpy(pad->peer_address, record + offsetof(ClassicPeer, address), sizeof pad->peer_address);
     records_read(RECORD_CLASSIC_PEERS, record, sizeof record);
-    memcpy(&controller.peers[PEER_BLUETOOTH], record, sizeof(ClassicPeer));
-    memcpy(&controller.peers[PEER_SWITCH], record + PEER_SWITCH * sizeof(ClassicPeer),
+    memcpy(&pad->peers[PEER_BLUETOOTH], record, sizeof(ClassicPeer));
+    memcpy(&pad->peers[PEER_SWITCH], record + PEER_SWITCH * sizeof(ClassicPeer),
            sizeof(ClassicPeer));
-    memcpy(&controller.peers[PEER_PRIMARY], record + PEER_PRIMARY * sizeof(ClassicPeer),
+    memcpy(&pad->peers[PEER_PRIMARY], record + PEER_PRIMARY * sizeof(ClassicPeer),
            sizeof(ClassicPeer));
-    memcpy(&controller.peers[PEER_ALTERNATE], record + PEER_ALTERNATE * sizeof(ClassicPeer),
+    memcpy(&pad->peers[PEER_ALTERNATE], record + PEER_ALTERNATE * sizeof(ClassicPeer),
            sizeof(ClassicPeer));
     records_read(RECORD_PROFILE, record, sizeof(SavedProfile));
     restore_mode((SavedProfile){record[0], record[1], record[2], record[3]});
     records_load_settings();
     records_read(RECORD_STICK_CALIBRATION, calibration, sizeof calibration);
     restore_calibration(calibration);
-    records_read(RECORD_INPUT_OPTIONS, controller.saved_options, sizeof controller.saved_options);
-    controller.stick_warmup = 0;
-    controller.indicator_mask = 1;
+    records_read(RECORD_INPUT_OPTIONS, pad->saved_options, sizeof pad->saved_options);
+    pad->stick_warmup = 0;
+    pad->indicator_mask = 1;
     channels_reset();
 }
 
@@ -224,20 +229,22 @@ static int dongle_random(uint8_t *output, uint8_t length)
 
 static void start_mapping(void)
 {
-    controller.validate = mapping_validate;
-    controller.random_bytes = dongle_random;
+    Controller *pad = controller_workspace();
+    pad->validate = mapping_validate;
+    pad->random_bytes = dongle_random;
     mapping_validate(&startup.mapping);
-    memset(&controller.mapping, 0, sizeof controller.mapping);
-    for (unsigned i = 0; i < sizeof controller.tracks / sizeof *controller.tracks; ++i)
-        memset(&controller.tracks[i], 0, sizeof controller.tracks[i]);
-    controller.mapping.motion_enabled = 1;
+    memset(&pad->mapping, 0, sizeof pad->mapping);
+    for (unsigned i = 0; i < sizeof pad->tracks / sizeof *pad->tracks; ++i)
+        memset(&pad->tracks[i], 0, sizeof pad->tracks[i]);
+    pad->mapping.motion_enabled = 1;
     mapping_index();
-    controller.mapping_mode = 0;
-    memset(&controller.feedback, UNBOUND, sizeof controller.feedback);
+    pad->mapping_mode = 0;
+    memset(&pad->feedback, UNBOUND, sizeof pad->feedback);
 }
 
 int dongle_transition(Application *app, AppState state, const Intent *intent)
 {
+    Controller *pad = controller_workspace();
     enum { START_SERVICE = 0x400001 };
     (void)app;
     if (state != APP_START || !intent || intent->action != ACTION_DONGLE)
@@ -252,7 +259,7 @@ int dongle_transition(Application *app, AppState state, const Intent *intent)
     task_delay(1);
 
     event_register(2, usb_device_dispatch);
-    controller.usb_port = 0;
+    pad->usb_port = 0;
     controller_launch();
     while (!controller_wait_ready())
         task_delay(2);

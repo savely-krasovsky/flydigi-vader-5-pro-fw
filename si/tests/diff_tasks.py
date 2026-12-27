@@ -27,7 +27,9 @@ def compare(elf, app):
             machine.write(NAME, "16s", name)
         canonical = pair.call("task_name", 0x1E29960, NAME, result=True)
         require(pair.factory.load(canonical, len(name) + 1) == name + b"\0", "Canonical task name")
-        pair.call("task_launch", 0x1E29986, 0x1DF0000 + 2 * i, NAME)
+        # The private SI wrapper leaves the successful scheduler result in r0.
+        require(not pair.call("task_launch", 0x1E29986, 0x1DF0000 + 2 * i, NAME,
+                              result=True), "Task launch status")
         task = pair.call("task_find", 0x14EA, NAME, result=True)
         queue = pair.call("mailbox_find", 0x1552, task, result=True)
         require(bool(queue) == (name not in (b"sys_event", b"systimer")), "Task mailbox")
