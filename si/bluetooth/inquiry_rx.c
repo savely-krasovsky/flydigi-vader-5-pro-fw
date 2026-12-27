@@ -24,7 +24,7 @@ static inline void inquiry_check_limit(struct Inquiry *request)
         request->complete(NULL);
 }
 
-static bool report_result(InquiryResult *result, unsigned length)
+static bool report_result(InquiryResult *result, uint16_t length)
 {
     uint16_t signature = crc16(result->remote.peer.address, sizeof result->remote.peer.address);
     for (unsigned i = 0; i < INQUIRY_HISTORY; ++i) {
@@ -67,7 +67,7 @@ void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
     }
     radio_gain(frame, true, 0);
     unsigned type = status & 15;
-    unsigned length = (header >> 3) & 1023;
+    uint16_t length = (header >> 3) & 1023;
     struct Inquiry *request = inquiry;
     switch (request->substate) {
         case WAIT_FHS: {

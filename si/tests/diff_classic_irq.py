@@ -1183,7 +1183,8 @@ def compare_test_control(elf, app):
         counts += pair.counts
         reached.update(pair.factory.coverage())
 
-    for scenario, bank in product((0, 4, 7, 255), (0, 1)):
+    completions = ((0, False), (4, False), (7, False), (255, False), (255, True))
+    for (scenario, both), bank in product(completions, (0, 1)):
         pair, link, frame, test = setup_test(elf, app, 0, DiscoveryPort)
         packet = pair.call("transmit_alloc", 0x1E1CB4C, 4, result=True)
         for cpu in pair.both:
@@ -1198,11 +1199,26 @@ def compare_test_control(elf, app):
             cpu.write(frame+90+bank, "B", 1)
         ram = pair.factory.ram_order
         before = ram.reads if ram else 0
-        receive(pair, frame, GOOD, 11, bank=bank)
+        if both:
+            # First finish TEST_OFF, then process a sync-only packet
+            # in the other RX bank during the same interrupt.
+            for cpu in pair.both:
+                cpu.write(frame+14, "BB", bank, bank)
+                cpu.write(frame+40+2*bank, "H", GOOD)
+                cpu.write(frame+40+2*(bank ^ 1), "H", 0x0200)
+                cpu.write(frame+44, "HH", 0, 0)
+                cpu.write(frame+52, "I", 11)
+                cpu.write(frame+92, "BB", 1, 1)
+            fire(pair, RX, 11)
+        else:
+            receive(pair, frame, GOOD, 11, bank=bank)
         if ram:
-            # Only TEST_OFF clears the owner. Both TX banks still poll
-            # its started byte, now at physical address 10.
-            require(ram.reads - before == (2 if scenario == 255 else 0),
+            # After TEST_OFF both TX banks poll started at physical
+            # address 10 on each pass. A sync-only RX checks it too.
+            expected = 2 if scenario == 255 else 0
+            if both:
+                expected += 3
+            require(ram.reads - before == expected,
                     "DUT status reads after test completion")
         require(pair.factory.read(link+44, "B")[0] & 4 == 0, "Test power request completed")
         if scenario == 255:

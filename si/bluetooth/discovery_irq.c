@@ -141,17 +141,17 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
     /* Keep the completed page through cancellation, even if the alarm
      * is handed to the next request before its callback runs. */
     request = page;
-    if (request->substate < 3) {
+    if (request->substate >= 3) {
+        discovery_cancel_alarm();
+        remote->peer.clock_offset = 0;
+        request->clock_offset = classic_device.clock_base;
+        discovery_enable_link(frame, true);
+        request->frame = NULL;
+        complete_page(request, 0);
+        radio_open_link(frame, remote, 0, 0);
+    } else {
         page_check_timeout(request);
-        return;
     }
-    discovery_cancel_alarm();
-    remote->peer.clock_offset = 0;
-    request->clock_offset = classic_device.clock_base;
-    discovery_enable_link(frame, true);
-    request->frame = NULL;
-    complete_page(request, 0);
-    radio_open_link(frame, remote, 0, 0);
 }
 
 bool discovery_receive(RadioFrame *frame)
@@ -226,12 +226,17 @@ static void retry_page(void)
 void discovery_timeout(void)
 {
     if (page_scan && page_scan->state == ACTIVE) {
-        if (!page_scan->substate)
-            discovery_alarm(20);
-        else if (page_scan->substate == 2)
-            discovery_accept_page();
-        else
-            listen_for_page(NULL);
+        switch (page_scan->substate) {
+            case 2:
+                discovery_accept_page();
+                break;
+            case 0:
+                discovery_alarm(20);
+                break;
+            default:
+                listen_for_page(NULL);
+                break;
+        }
     }
     if (inquiry_scan && inquiry_scan->state == ACTIVE) {
         inquiry_scan->state = SUSPENDED;

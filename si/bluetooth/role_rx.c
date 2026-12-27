@@ -291,13 +291,19 @@ void radio_role_timeout(void)
             radio_set_format(frame, request->train, 2);
             role_headers(frame, bank);
             radio_frame_phase(frame, 0);
-        } else if (change->timeout == 2) {
-            radio_role_scan_prepare(link);
-        } else if (change->timeout == 1) {
-            change->timeout = 0;
-            discovery_alarm(8);
         } else {
-            restore_scan(link, scan, bank);
+            switch (change->timeout) {
+                case 1:
+                    change->timeout = 0;
+                    discovery_alarm(8);
+                    break;
+                case 2:
+                    radio_role_scan_prepare(link);
+                    break;
+                default:
+                    restore_scan(link, scan, bank);
+                    break;
+            }
         }
     }
 }

@@ -3,6 +3,8 @@
 
 #include "bluetooth/baseband.h"
 
+enum { RX_GOOD = 0x8f, RX_SYNC = 2 };
+
 typedef struct {
     uint8_t low, high;
 } RadioRxSnapshot;
