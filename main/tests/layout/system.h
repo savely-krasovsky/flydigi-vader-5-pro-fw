@@ -16,6 +16,7 @@ static inline void layout_system(void)
     SIZE(ChannelReport);
     SIZE(DeviceInfo);
     OFFSET(DeviceInfo, main_version);
+    OFFSET(DeviceInfo, board_version);
     OFFSET(DeviceInfo, model);
     OFFSET(DeviceInfo, name);
     OFFSET(DeviceInfo, revision);
@@ -40,13 +41,17 @@ static inline void layout_system(void)
     OFFSET(Indication, transition.duration);
     SIZE(Inputs);
     OFFSET(Inputs, battery.level);
+    OFFSET(Inputs, companion);
+    OFFSET(Inputs, controls.axes_valid);
     OFFSET(Inputs, controls.buttons);
     OFFSET(Inputs, controls.gyro);
     OFFSET(Inputs, controls.lt);
     OFFSET(Inputs, controls.mapped);
+    OFFSET(Inputs, controls.mapped.left);
     OFFSET(Inputs, controls.mapped.lt);
     OFFSET(Inputs, controls.mapped.valid);
     OFFSET(Inputs, controls.sticks);
+    OFFSET(Inputs, feedback.active);
     OFFSET(Inputs, feedback.left);
     OFFSET(Inputs, feedback.lt);
     OFFSET(Inputs, output);

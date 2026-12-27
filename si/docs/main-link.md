@@ -76,12 +76,21 @@ With an empty slot Main waits 900 ms before repeating IDENTIFY. The
 test drives ten Main timebase ticks and five SI timer interrupts per
 input frame. In the reset case the first eleven frames of this wait
 cover USB reattachment. Both processors can then exchange input.
-The test traces fourteen mapped buttons from Main through SPI to USB,
-including the swapped face buttons, and follows a vibration command
-from EP2 back into Main's companion input. It compares the SPI requests
+The test supplies fourteen button presses to Main's
+[default mapping](../../main/mapping/mapping.c) and follows them through
+SPI to USB, including the swapped face buttons. It then sends two
+vibration commands from EP2 back into Main's companion input. It compares the SPI requests
 and replies, USB control and input packets, HCI and LED output, and
 persistent storage. These are four event sequences with independent
 processor clocks.
+
+The two commands start the left grip and then the right. SI returns
+204 for each active grip. Main's mapping converts these levels to 141
+and 179. With both grips set to rumble, [the grip curves](../../main/haptics/grips.c)
+produce duties of 146 and 206. The test runs [the PWM driver](../../main/driver/pwm.c)
+with a simulated TIM1 period register of 255 and checks CCR1 and CCR3.
+The left channel is inverted, so its compare value is 109. This checks
+the path through the register writes. It does not model the motors.
 
 The test also injects four sets of raw IMU readings on Main. Given
 gyro `(gx, gy, gz)` and acceleration `(ax, ay, az)`, Main transmits
