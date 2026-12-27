@@ -2,47 +2,6 @@
 #include "driver/motors.h"
 #include "reconstruction/ram.h"
 
-/* The first request gives a fixed kick. Subsequent requests interpolate
- * within the chosen profile until the channel has been quiet for four ticks. */
-uint8_t rumble_level(Motor side, unsigned amplitude)
-{
-    Rumble *rumble = &controller.rumble;
-    Motor motor = side == MOTOR_LEFT ? MOTOR_LEFT : MOTOR_RIGHT;
-    MotorRange range;
-    uint8_t kick;
-    switch (rumble->profile) {
-        case 0:
-            rumble->kick[motor] = 0;
-            rumble->range[motor] = (MotorRange){0, 0};
-            return 0;
-        case RUMBLE_LOW:
-            range = (MotorRange){25, 128};
-            kick = motor == MOTOR_LEFT ? 178 : 153;
-            break;
-        case RUMBLE_MEDIUM:
-            range = (MotorRange){25, 191};
-            kick = motor == MOTOR_LEFT ? 204 : 153;
-            break;
-        case RUMBLE_DEFAULT:
-            range = (MotorRange){51, 254};
-            kick = 204;
-            break;
-        case RUMBLE_HIGH:
-            range = (MotorRange){76, 255};
-            kick = motor == MOTOR_LEFT ? 255 : 204;
-            break;
-        default:
-            return side;
-    }
-    rumble->range[motor] = range;
-    if (!rumble->kick[motor]) {
-        if (controller.motor[motor].active)
-            return range.minimum + amplitude * (range.maximum - range.minimum) / 255;
-        rumble->kick[motor] = motor == MOTOR_LEFT ? 10 : 5;
-    }
-    return kick;
-}
-
 /* A new request can replace the cache between publication and output.
  * Keep the computed level for this channel and sample only its partner. */
 static void output(Motor motor, uint8_t level)
