@@ -46,6 +46,10 @@ def compare(elf, app):
                 require(pop(pair) == b"\x0a", "Request clock offset over LMP")
             require(event(pair) == expected, "Remote link information")
 
+    command(pair, 0x041D, b"\x08\xd0")
+    require(event(pair) == status(0x041D), "Remote version on a Classic handle")
+    require(pop(pair) == bytes.fromhex("4a 0a d605 bb22"), "Version request over LMP")
+
     command(pair, 0x0419, PEER + b"\x01\0\0\0")
     require(event(pair) == status(0x0419) and pop(pair) == b"\x02\0", "Request name on link")
     for opcode in (0x400, 0x403, 0x406, 0x40a, 0x41d, 0x430, 0xc5f, 0xc61):
