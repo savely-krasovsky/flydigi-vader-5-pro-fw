@@ -50,7 +50,9 @@ static inline void queue_payload(RadioLink *link, unsigned size, const uint8_t *
 static void transmit_pattern(RadioLink *link)
 {
     TestMode *test = link->test;
-    if (!test || !test->started)
+    /* TEST_OFF clears link->test before this final poll. On the BR23
+     * the status byte then comes from low RAM at offset 10. */
+    if (!test->started)
         return;
     switch (test->scenario) {
         case 1:
@@ -205,7 +207,9 @@ void radio_test_receive(RadioLink *link)
     RadioFrame *frame = link->frame;
     RadioRxSnapshot ready = radio_rx_snapshot(frame);
     unsigned first = frame->rx_toggle & 1;
-    bool rearm = true;
+    /* Queuing a control packet hands RX rearming to its handler
+     * for the remainder of this interrupt. Both banks still drain. */
+    bool queued_control = false;
     for (;;) {
         unsigned bank = radio_rx_select(ready, first, UINT8_MAX);
         if (bank == UINT8_MAX)
@@ -219,13 +223,12 @@ void radio_test_receive(RadioLink *link)
         if ((link->mode_flags & 1) && (flags & RX_SYNC) && (link->link_flags & LINK_SLAVE))
             radio_sync_rx(link);
         if (flags == RX_GOOD || ((flags & RX_SYNC) && link->test->started)) {
-            if (receive_data(link, bank, status, header))
-                rearm = false;
+            queued_control |= receive_data(link, bank, status, header);
             radio_refresh_supervision(link);
         } else if ((flags & 0x12) == RX_SYNC) {
             radio_refresh_supervision(link);
         }
-        if (rearm)
+        if (!queued_control)
             radio_enable_rx(frame, bank);
         fill_banks(link);
         if (!radio_rx_advance(&ready, bank))

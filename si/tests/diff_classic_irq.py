@@ -891,16 +891,21 @@ def compare_test(elf, app):
     # The rearm decision persists for the rest of this interrupt. A
     # control packet on bank zero reopens itself but suppresses automatic
     # rearming of bank one if that data packet is processed second.
-    for first in (0, 1):
+    # A second control packet must still be queued and rearm itself.
+    for first, kind in product((0, 1), (2, 3)):
         pair, link, frame, _ = setup_test(elf, app, 0)
         for cpu in pair.both:
             cpu.write(frame+14, "BB", first, first ^ 1)
-            cpu.write(frame+40, "4H", GOOD | 3, GOOD | 3, (4 << 3) | 3, (7 << 3) | 2)
+            cpu.write(frame+40, "4H", GOOD | 3, GOOD | 3, (4 << 3) | 3, (7 << 3) | kind)
             cpu.write(frame+52, "I", 30)
             cpu.write(frame+92, "BB", 1, 1)
         fire(pair, RX, 30)
-        require(pair.factory.read(frame+92, "BB") == (0, int(first == 0)),
+        require(pair.factory.read(frame+92, "BB") == (0, int(first == 0 and kind == 2)),
                 "DUT rearm order")
+        if kind == 3:
+            head, tail = pair.factory.read(link+232, "II")
+            lengths = tuple(pair.factory.read(item+8, "H")[0] for item in (head, tail))
+            require(lengths == ((4, 7) if not first else (7, 4)), "DUT control queue order")
         counts += pair.counts
         reached.update(pair.factory.coverage())
 
@@ -971,7 +976,14 @@ def compare_test_control(elf, app):
         require(pair.factory.read(link+264+4*bank, "I") == (packet,), "DUT control descriptor")
         for cpu in pair.both:
             cpu.write(frame+90+bank, "B", 1)
+        ram = pair.factory.ram_order
+        before = ram.reads if ram else 0
         receive(pair, frame, GOOD, 11, bank=bank)
+        if ram:
+            # Only TEST_OFF clears the owner. Both TX banks still poll
+            # its started byte, now at physical address 10.
+            require(ram.reads - before == (2 if scenario == 255 else 0),
+                    "DUT status reads after test completion")
         require(pair.factory.read(link+44, "B")[0] & 4 == 0, "Test power request completed")
         if scenario == 255:
             require(pair.factory.read(link+276, "I") == (0,), "Test context released")

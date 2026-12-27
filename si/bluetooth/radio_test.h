@@ -21,8 +21,8 @@ typedef struct {
 } PacketLimit;
 
 _Static_assert(sizeof(TestMode) == 36 && offsetof(TestMode, packet_type) == 6 &&
-                   offsetof(TestMode, base_type) == 12 && offsetof(TestMode, direction) == 25 &&
-                   offsetof(TestMode, packet_length) == 30,
+                   offsetof(TestMode, started) == 10 && offsetof(TestMode, base_type) == 12 &&
+                   offsetof(TestMode, direction) == 25 && offsetof(TestMode, packet_length) == 30,
                "BR/EDR device under test");
 _Static_assert(sizeof(PacketLimit) == 4, "BR/EDR packet limit");
 
