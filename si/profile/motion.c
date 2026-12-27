@@ -64,8 +64,8 @@ static void held_motion(Movement *movement, Movement gyro, const MotionTrack *tr
 static const MotionBinding *selected_binding(void)
 {
     const MappingState *state = &controller.mapping;
-    bool toggle = state->toggle == 1;
     bool locked = state->anchor.locked == 1;
+    bool toggle = state->toggle == 1;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         unsigned index = state->priority[i];
         if (index >= MOTION_BINDINGS)

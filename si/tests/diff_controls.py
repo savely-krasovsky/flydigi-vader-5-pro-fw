@@ -679,7 +679,11 @@ def compare_frame(elf, app):
     from board import BOARD
     from diff_flashplay import DELAY
 
-    pair = FramePair(elf, app, 0x1E08B1C, 0x1E08D5C, "flashplay_frame")
+    class FramePort(Profile):
+        ordered_windows = ((CONTROLLER, 6712), (MAPPING-1, 904), (DELAY, 4),
+                           (BOARD, 112), (0x6A00, 12))
+
+    pair = FramePair(elf, app, 0x1E08B1C, 0x1E08D5C, "flashplay_frame", FramePort)
     pair.windows += ((0x6A00, 12), (BOARD+105, 2), (DELAY, 1))
     rng = Random(0x1E08B1C)
     for cpu in pair.both:

@@ -10,6 +10,7 @@ enum {
     MAPPING_LEGACY = 0xbb,
     MAPPING_CURRENT = 0xcc,
     UNBOUND = 0xff,
+    NO_MOTION_BINDING = -1,
     BUTTON_SOURCES = 32,
     CHORD_SOURCES = 12,
     AXIS_BINDINGS = 3,
@@ -126,7 +127,8 @@ typedef struct {
     uint8_t motion_cooldown, held_cooldown, motion_ticks, before_delta;
     int16_t motion_dx, motion_dy;
     uint8_t output;
-    uint8_t priority[TRACK_COUNT], toggle, has_replacement, suppression;
+    int8_t priority[TRACK_COUNT];
+    uint8_t toggle, has_replacement, suppression;
     uint32_t bank[4];
     uint8_t before_motion[2];
     int16_t gyro_x, gyro_y;
@@ -186,12 +188,12 @@ _Static_assert(
         offsetof(MappingState, filtered_x) == 13 && offsetof(MappingState, activity) == 19 &&
         offsetof(MappingState, cooldown) == 25 && offsetof(MappingState, motion_dx) == 34 &&
         offsetof(MappingState, output) == 38 && offsetof(MappingState, priority) == 39 &&
-        offsetof(MappingState, bank) == 48 && offsetof(MappingState, gyro_x) == 66 &&
-        sizeof(MotionAnchor) == 6 && offsetof(MotionAnchor, x) == 2 &&
-        offsetof(MotionAnchor, y) == 4 && offsetof(MappingState, anchor) == 70 &&
-        offsetof(MappingState, modifier) == 76 && offsetof(MappingState, contacts) == 77 &&
-        offsetof(MappingState, repeats) == 107 && offsetof(MappingState, auxiliary) == 136 &&
-        offsetof(MappingState, pulse_ticks) == 142,
+        offsetof(MappingState, toggle) == 45 && offsetof(MappingState, bank) == 48 &&
+        offsetof(MappingState, gyro_x) == 66 && sizeof(MotionAnchor) == 6 &&
+        offsetof(MotionAnchor, x) == 2 && offsetof(MotionAnchor, y) == 4 &&
+        offsetof(MappingState, anchor) == 70 && offsetof(MappingState, modifier) == 76 &&
+        offsetof(MappingState, contacts) == 77 && offsetof(MappingState, repeats) == 107 &&
+        offsetof(MappingState, auxiliary) == 136 && offsetof(MappingState, pulse_ticks) == 142,
     "active profile");
 _Static_assert(sizeof(MotionTrack) == 36 && offsetof(MotionTrack, dx) == 16 &&
                    offsetof(MotionTrack, ticks) == 20 &&
