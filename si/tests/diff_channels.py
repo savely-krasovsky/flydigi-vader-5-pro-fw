@@ -12,9 +12,40 @@ BUFFER = 0x18200
 STATE = CONTROLLER+176
 
 
+class ChannelBoard(Board):
+    request_ids = None
+
+    def expect_request(self, identifier):
+        # Six saved registers and RETS precede the 100-byte H4 buffer.
+        self.frame = self.call_stack - 28 - 100
+        self.store(self.frame, b"\xa5" * 100)
+        self.identifier = identifier
+        self.request_ids = [0xA5]
+
+    def run(self, count):
+        if self.request_ids is None:
+            return super().run(count)
+        steps = super().run(1)
+        value, = self.read(self.frame + 10, "B")
+        if self.request_ids[-1] != value:
+            self.request_ids.append(value)
+        return steps
+
+    def hci_send(self, kind, address, size, unused):
+        if self.request_ids is not None:
+            require(self.cpu.get_reg("sp") == self.frame, "Connection request stack frame")
+            require(address == self.frame + 1 and size == 16, "Connection request ACL span")
+            require(self.load(self.frame, 1) == bytes([kind]), "Staged H4 type")
+            require(self.load(self.frame + 17, 83) == b"\xa5" * 83, "Unused signaling workspace")
+            require(self.request_ids == [0xA5, self.identifier, 2, self.identifier],
+                    "Connection request identifier writes")
+            self.request_ids = None
+        super().hci_send(kind, address, size, unused)
+
+
 def compare(elf, app):
     rng = Random(0x1E0FB10)
-    pair = MemoryPair(elf, app, ((CONTROLLER, 520), (BUFFER-8, 80), (0x28000, 0x3f00)), Board)
+    pair = MemoryPair(elf, app, ((CONTROLLER, 520), (BUFFER-8, 80), (0x28000, 0x3f00)), ChannelBoard)
     state = rng.randbytes(520)
     for cpu in pair.both:
         cpu.start_stacks()
@@ -22,10 +53,13 @@ def compare(elf, app):
     pair.call("channels_reset", 0x1E0310A)
     require(pair.factory.read(STATE, "7H") == (63, 0, 0, 0, 0, 0, 0), "No open channels")
     require(pair.factory.read(CONTROLLER+88, "4B") == (48, 0, 0, 0), "Default ACL handle")
-    for last, service, identifier in product((0, 63, 254, 255, 256, 65535), (0, 1, 17, 19, 255), (0, 255)):
+    # A PSM is compared as a whole. Its low byte alone cannot select a service.
+    for last, service, identifier in product((0, 63, 254, 255, 256, 65535),
+                                              (0, 1, 17, 19, 255, 0x101, 0x113), (0, 255)):
         for cpu in pair.both:
             cpu.write(STATE, "H", last)
             cpu.write(CONTROLLER+89, "B", identifier)
+            cpu.expect_request((identifier+1) & 255)
         pair.call("channels_connect", 0x1E0FB10, service)
         cid = (last+1) & 0xffff
         if cid > 255:
@@ -43,5 +77,5 @@ def compare(elf, app):
         pair.call("hid_send_status", 0x1E051C4, status)
         packet = pack("<HHHHBBB", 0x2030, 7, 3, 0xabcd, 0xa1, 2, status)
         require(pair.factory.events == pair.rebuilt.events == [("hci", 2, packet)], "HID status")
-    require(pair.factory.read(CONTROLLER+452, "I") == (66,), "Host ACL accounting")
+    require(pair.factory.read(CONTROLLER+452, "I") == (90,), "Host ACL accounting")
     return pair.results()
