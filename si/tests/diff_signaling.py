@@ -5,7 +5,7 @@ from random import Random
 from struct import pack, pack_into
 
 from board import Board, CONTROLLER
-from diff_kernel import KernelPair
+from diff_sdp import SdpPair
 from machine import require
 
 PACKET = 0x18C00
@@ -14,6 +14,7 @@ HOST_ACL = 0x1E10B7E
 
 
 class ClassicHost(Board):
+    ordered_windows = ((CONTROLLER, 6712), (PACKET, 256))
     handoff = None
     replacement = None
 
@@ -40,7 +41,7 @@ class ClassicHost(Board):
         self.hook(self.symbols.get("usb_disable", 0x1E01C16), lambda *_: self.event("detach"))
 
 
-class ClassicPair(KernelPair):
+class ClassicPair(SdpPair):
     def __init__(self, elf, app, model=ClassicHost):
         super().__init__(elf, app, ((CONTROLLER, 6712), (PACKET, 256)), model)
         self.rng = Random(0x1E10B7E)
@@ -98,6 +99,9 @@ def compare(elf, app):
         cpu.write(field, "H", 0x6996)
     events = pair.execute("channels_configure", 0x1E107E2, 3)
     require(events[0][2][12:14] == bytes((0x96, 0x69)), "RFCOMM configuration constant")
+    pair.prepare(3)
+    events = pair.signal(2, 3, 0x1456)
+    require(events[0][2][14:16] == bytes((0x96, 0x69)), "RFCOMM connection constant")
     for cpu in pair.both:
         cpu.write(cpu.symbols.get("rfcomm_channel", 0x1E14576), "H", 0)
 
@@ -176,6 +180,46 @@ def compare(elf, app):
         require(all(cpu.handoff is None and cpu.read(CONTROLLER+184, "H") == (source,)
                     for cpu in pair.both), "Interrupt CID after scan command")
         require(events[1][2][14:16] == pack("<H", source), "Connection reply uses updated CID")
+
+    # The scan command can replace the complete local channel. Once the
+    # peer CID is stored, only the high byte of the local CID is sampled again.
+    pair.prepare(INTERRUPT, incoming=1)
+    for cpu in pair.both:
+        cpu.handoff = (1, CONTROLLER+176, 0x1678)
+    events = pair.signal(2, INTERRUPT, 0x1456)
+    require(events[1][2][12:14] == pack("<H", 0x1678), "Local CID after scan")
+    for service, remote, local in ((SDP, 180, 178), (CONTROL, 182, 186), (INTERRUPT, 184, 188)):
+        pair.prepare(service)
+        pair.replace_after(remote+1, 0x14, CONTROLLER+176, pack("<H", 0x23AB))
+        events = pair.signal(2, service, 0x1456)
+        require(pair.factory.read(CONTROLLER+local, "H") == (67,) and
+                events[0][2][12:14] == pack("<H", 0x2343), "Allocated low and live high CID")
+
+    # An incoming request keeps the selected service up to the response
+    # and looks it up again after delaying. A successful outgoing connection
+    # configures the service for which the response was received.
+    pair.prepare(INTERRUPT)
+    pair.replace_after(188, 67, CONTROLLER+100, bytes([SDP]))
+    events = pair.signal(2, INTERRUPT, 0x1456)
+    require(events[0][2][14:16] == pack("<H", 0x1456) and
+            events[-1][2][12:14] == pack("<H", 0x1250), "Delayed service selection")
+    pair.prepare(CONTROL)
+    pair.replace_after(183, 0x14, CONTROLLER+100, bytes([SDP]))
+    events = pair.signal(3, 0x1457)
+    require(events[0][2][12:14] == pack("<H", 0x1457), "Outgoing service selection")
+
+    # A disconnect snapshots the flags before publishing the offline
+    # state, then updates the live word if a retry was requested.
+    for previous, current in ((0, 1 << 19), (1 << 19, 0x80)):
+        pair.prepare(flags=previous)
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+224, "B", 0)
+        pair.replace_after(444, 0, CONTROLLER+328, pack("<I", current))
+        pair.signal(6, 65, 0x1251)
+        expected = current | (1 << 29) if previous else current
+        require(pair.factory.read(CONTROLLER+328, "I") == (expected,), "Live retry flags")
+        if previous:
+            require(pair.factory.read(CONTROLLER+104, "BB") == (1, 10), "Retry action and delay")
 
     # The disconnect response echoes the original CID. The subsequent
     # HID connection decision follows the live source after the callback.
