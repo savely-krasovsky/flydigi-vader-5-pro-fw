@@ -1077,7 +1077,13 @@ def compare_test(elf, app):
                 cpu.write(frame+90, "BB", 1, 1)
                 cpu.write(link+39, "B", 8 if i & 1 else 0)
                 cpu.write(link+43, "B", 1)
+            previous, = pair.factory.read(link+60, "I")
             receive(pair, frame, status, i+1, bank=i & 1, header=(32 << 3) | 2)
+            # A sync indication alone refreshes supervision even in
+            # pause. A damaged payload does so only during an active test.
+            refresh = status != 0 and (status != 0x9203 or scenario != 0)
+            require(pair.factory.read(link+60, "I") == (i+1 if refresh else previous,),
+                    f"DUT supervision scenario {scenario} status {status:#06x}")
             if scenario in patterns:
                 expected = bytes([patterns[scenario]]) * 7
                 for packet in pair.factory.read(link+264, "II"):

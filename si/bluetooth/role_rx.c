@@ -49,8 +49,8 @@ static void role_headers(RadioFrame *frame, unsigned bank)
 
 static void reset_role_sync(RadioFrame *frame, bool local_clock)
 {
-    frame->rx_status[0] |= 0x90;
-    frame->rx_status[1] |= 0x90;
+    frame->rx_status_low |= 0x90;
+    frame->rx_status_high |= 0x90;
     if (local_clock)
         frame->window = ROLE_WINDOW;
     frame->mode &= 0x3f;
@@ -247,8 +247,8 @@ static void restore_scan(RadioLink *link, struct PageScan *scan, unsigned bank)
     radio_set_format(frame, scan->train, 2);
     /* Scan rollback uses fixed control banks. The TX header
      * update still starts at the active bank. */
-    frame->link_control[0] = 0x4011;
-    frame->link_control[1] = 0x4001;
+    frame->link_control_low = 0x4011;
+    frame->link_control_high = 0x4001;
     radio_set_address(frame, hci_info.address);
     radio_set_parity(frame, scan->parity[0]);
     frame->tx_header[bank] = FHS;

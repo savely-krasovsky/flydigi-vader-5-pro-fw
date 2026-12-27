@@ -39,9 +39,9 @@ void radio_resume_rx(RadioLink *link)
 
 void radio_drain_rx(RadioLink *link, unsigned slot)
 {
+    RadioFrame *frame = link->frame;
     if (link->link_flags & RX_BUSY)
         return;
-    RadioFrame *frame = link->frame;
     link->link_flags |= RX_BUSY;
     interrupt_lock();
     unsigned first = frame->rx_toggle & 1;

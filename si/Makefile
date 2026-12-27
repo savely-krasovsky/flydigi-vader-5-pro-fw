@@ -249,7 +249,7 @@ $(OUT)/driver/board_off.o: OPT := -Os
 # The Classic receive IRQ specializes both DMA banks, discovery states and
 # the two directions of a link power request.
 $(addprefix $(OUT)/bluetooth/,discovery_irq.o random_page.o inquiry_rx.o \
-           radio_tracking.o radio_test_rx.o role_rx.o): OPT := -Os
+           radio_rx.o radio_tracking.o radio_test_rx.o role_rx.o): OPT := -Os
 # Inline both voice port setup sequences during Classic startup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 # Share the inbound ACL frame across Classic, ATT and Flashplay.

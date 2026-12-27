@@ -126,8 +126,8 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
         radio_set_address(frame, request->address);
         radio_set_parity(frame, request->parity);
         frame->rx_toggle = 0;
-        frame->rx_status[0] |= 0x90;
-        frame->rx_status[1] |= 0x90;
+        frame->rx_status_low |= 0x90;
+        frame->rx_status_high |= 0x90;
         discovery_alarm(32);
     }
 

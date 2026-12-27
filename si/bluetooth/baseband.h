@@ -23,8 +23,32 @@ typedef struct {
     volatile uint16_t rx_limit;
     volatile uint8_t tx_power, tx_frequency, rssi, rx_frequency;
     volatile uint16_t tx_pointer[2], rx_pointer[2];
-    volatile uint16_t link_control[2], tx_header[2];
-    volatile uint16_t rx_status[2], rx_header[2];
+    /* Setup addresses the low and high halfwords separately. Once
+     * active, the frame toggle indexes the same two DMA banks. */
+    union {
+        struct {
+            volatile uint16_t link_control_low, link_control_high;
+        };
+        volatile uint16_t link_control[2];
+    };
+    union {
+        struct {
+            volatile uint16_t tx_header_low, tx_header_high;
+        };
+        volatile uint16_t tx_header[2];
+    };
+    union {
+        struct {
+            volatile uint16_t rx_status_low, rx_status_high;
+        };
+        volatile uint16_t rx_status[2];
+    };
+    union {
+        struct {
+            volatile uint16_t rx_header_low, rx_header_high;
+        };
+        volatile uint16_t rx_header[2];
+    };
     volatile uint16_t clock_offset_low, clock_offset_high;
     volatile uint16_t rx_clock_low, rx_clock_high;
     volatile uint16_t bit_offset;
@@ -48,6 +72,11 @@ _Static_assert(sizeof(RadioFrame) == 180 && offsetof(RadioFrame, primary) == 108
                    offsetof(RadioFrame, rx_clock_high) == 54 &&
                    offsetof(RadioFrame, tx_control) == 90,
                "BR/EDR control frame");
+_Static_assert(offsetof(RadioFrame, link_control_high) == 34 &&
+                   offsetof(RadioFrame, tx_header_high) == 38 &&
+                   offsetof(RadioFrame, rx_status_high) == 42 &&
+                   offsetof(RadioFrame, rx_header_high) == 46,
+               "BR/EDR control frame high bank");
 _Static_assert(offsetof(RadioFrame, rx_toggle) == 14 && offsetof(RadioFrame, tx_toggle) == 15 &&
                    offsetof(RadioFrame, rx_status) == 40 && offsetof(RadioFrame, rx_header) == 44 &&
                    offsetof(RadioFrame, clock_offset_low) == 48 &&
