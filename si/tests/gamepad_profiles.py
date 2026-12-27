@@ -222,3 +222,47 @@ def play_profiles(pair, prepare, service):
         frame()
         require(cpu.read(CONTROLLER+132, "H") == (elapsed,), "Idle count with queued contacts")
         require(cpu.read(CONTROLLER+5, "B") == (pending,), "Notification credit recovery")
+
+    # A live profile can change from following to easing after the first
+    # type check, but before allocation reads the current axis binding.
+    def replace_follow(device):
+        if device.cpu.pc != device.symbols.get("track_start_axis", 0x1E07A68):
+            return False
+        require(device.cpu.r[0] == 0xf0, "Starting the left stick")
+        device.write(MAPPING+16, "B", EASE)
+        return True
+
+    load(axes=(follow,))
+    for device in pair.both:
+        device.observe = replace_follow
+    require(frame(axes=(235, 152, 128, 128)) == [(1, EASE)], "Left easing contact")
+    for device in pair.both:
+        require(device.observe is None, "Left binding was not reloaded")
+    for x in (232, 174, 146, 128):
+        frame(axes=(x, 128, 128, 128))
+
+    # Sample a virtual stick update after neutralization. Inject the
+    # coordinates at a real direction call and let the firmware choose
+    # between the physical and virtual sticks with its normal filters.
+    def virtual_stick(device):
+        if device.cpu.pc != device.symbols.get("axis_direction", 0x1E07B46):
+            return False
+        for offset, value in ((15, -77), (18, 0), (21, 77)):
+            device.write(STATE+offset, "b", value)
+        return True
+
+    direction = (DIRECTION, 100, 120, 34, 34, 2, 0, 0, 0)
+    for kind in (AIM_HELD, AIM, TOGGLE):
+        for source, threshold in ((AIM, 0), (DIRECTION, 0), (DIRECTION, 1)):
+            auxiliary = (source, 100, 120, 34, 34, 2, 0, 0, threshold)
+            load(axes=(direction, direction, auxiliary),
+                 motion=((0, kind, 110, 130, 0, 0, 80, 80),))
+            for device in pair.both:
+                device.observe = virtual_stick
+            contacts = frame(1, (128, 128, 255, 128))
+            for device in pair.both:
+                require(device.observe is None, "Direction sampling callback")
+            expected = AIM_HELD if kind == AIM_HELD else AIM
+            require(contacts == [(1, expected)], "Virtual input contact")
+            dx = 0 if source == DIRECTION and not threshold else -51
+            require(cpu.read(STATE+34, "hh") == (dx, 0), "Virtual input threshold")
