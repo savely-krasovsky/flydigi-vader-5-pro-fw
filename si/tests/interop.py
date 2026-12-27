@@ -5,7 +5,7 @@ from pathlib import Path
 
 import unicorn as uc
 
-from board import CONTROLLER
+from board import BOARD, CONTROLLER, TX, packet
 from charging import CONFIG, DETECT, LVCMP, Charging
 from controller_start import prepare_controller
 from files import entry
@@ -84,6 +84,53 @@ def flashplay_identity(si, request, serial, version):
         require(si.events == [("notify", data + bytes([sum(data) & 255]))],
                 "Flashplay identity differs from the Main exchange")
     return len(exchanges)
+
+
+def check_uploads(arm, si, bridge, call, gradient):
+    # Upload.next and Upload.used start at offsets 6 and 8.
+    animation_progress, color_progress = BOARD + 60 + 6, BOARD + 76 + 6
+
+    # Main rejects empty transfers before touching chip select.
+    clocks = bridge.clocks
+    for name in ("upload_animation", "upload_colors"):
+        require(not call(name, PACKET, 0), "Empty upload")
+    require(bridge.clocks == clocks and bridge.read is None and not bridge.selected,
+            "Idle bus after empty uploads")
+
+    # Stop a colour transfer at its first acknowledgement. Use Main's
+    # slow transport and check the chunk against its uploader below.
+    colors = bytes(range(30))
+    first = packet(0x33, bytes([0, 2, 24]) + colors[:24])
+    arm.cpu.mem_write(PACKET, first)
+    call("display_bus_transfer_slow", PACKET, 32, BUFFER, 32)
+    require(arm.cpu.mem_read(BUFFER, 32) == packet(0x33, b"\0"), "First colour chunk")
+    require(si.read(color_progress, "BxH") == (1, 24), "Partial colour transfer")
+    require(si.waveform is None, "No LED output for a partial strip")
+
+    # Send a different brightness so a no-op cannot pass the replacement test.
+    pattern = gradient[:6] + bytes([55]) + gradient[7:]
+    arm.cpu.mem_write(PACKET, pattern)
+    require(call("upload_animation", PACKET, len(pattern)) == 1, "Profile chunks")
+    require(si.cpu.peek(si.symbols["patterns"], len(pattern)) == pattern, "Stored profile")
+    require(si.read(color_progress, "BxH") == (1, 24), "Independent upload cursors")
+    require(si.read(animation_progress, "BxH") == (0, 0), "Animation cursor released")
+
+    # Starting again at chunk zero clears the interrupted upload.
+    # Main stops on SI's rejection, then a fresh attempt can complete.
+    arm.cpu.mem_write(PACKET, colors)
+    start = len(si.requests)
+    require(not call("upload_colors", PACKET, len(colors)), "Interrupted colour request")
+    require(si.requests[start:] == [first], "Main stops after the rejected index")
+    require(si.load(TX, 32) == packet(0x33, b"\xff"), "Rejected colour chunk")
+    require(si.read(color_progress, "BxH") == (0, 0) and si.waveform is None,
+            "Reject without committing a partial strip")
+    require(call("upload_colors", PACKET, len(colors)) == 1, "Colour chunks")
+    last = packet(0x33, bytes([1, 2, 6]) + colors[24:])
+    require(si.requests[start + 1:] == [first, last], "Retry both chunks and pad the last")
+    require(si.read(color_progress, "BxH") == (0, 0), "Colour cursor released")
+    require(si.cpu.peek(CONTROLLER + 1928, 30) == colors, "Strip data")
+    expected = bytes(0xFC if b == "1" else 0xC0 for x in colors for b in f"{x:08b}")
+    require(si.waveform == expected + b"\0", "SPI2 waveform")
 
 
 def check(main, component):
@@ -183,22 +230,14 @@ def check(main, component):
     # Main sends 05 06 07 08. Up, Down, Start, LB and Home reach the SI state.
     require(si.read(CONTROLLER + 288, "I") == (0x1A210,), "Mapped Main buttons")
 
-    # Send a different brightness so a no-op cannot pass the replacement test.
-    pattern = gradient[:6] + bytes([55]) + gradient[7:]
-    arm.cpu.mem_write(PACKET, pattern)
-    require(call("upload_animation", PACKET, len(pattern)) == 1, "Profile chunks")
-    require(si.cpu.peek(si.symbols["patterns"], len(pattern)) == pattern, "Stored profile")
-    colors = bytes(range(30))
-    arm.cpu.mem_write(PACKET, colors)
-    require(call("upload_colors", PACKET, len(colors)) == 1, "Colour chunks")
-    require(si.cpu.peek(CONTROLLER + 1928, 30) == colors, "Strip data")
-    expected = bytes(0xFC if b == "1" else 0xC0 for x in colors for b in f"{x:08b}")
-    require(si.waveform == expected + b"\0", "SPI2 waveform")
+    check_uploads(arm, si, bridge, call, gradient)
 
     # Follow the comparator into byte six of the report Main receives.
-    def check_link(expected):
+    def check_link(expected, transport=0x30, power=0):
         require(call("board_exchange", 0, BUFFER, 0) == 1, "Cable poll")
-        require(arm.cpu.mem_read(BUFFER + 6, 1)[0] == expected, "Cable state")
+        pairing, *_, contact, link = arm.cpu.mem_read(BUFFER, 7)
+        require(pairing & 0xf0 == transport, "Pairing transport")
+        require((contact, link) == (power, expected), "Power contact and cable state")
 
     si.write(CONFIG, "6BH", 1, 0, 8, 2, 3, 0, 0)
     si.write(CONTROLLER + 756, "I", CONFIG)
@@ -210,9 +249,16 @@ def check(main, component):
     si.poll()
     check_link(1)
     si.write(CONTROLLER + 328, "I", 128)
-    check_link(1)
+    # USB host mode changes the pairing nibble first. Its link value
+    # becomes visible once the link bit is set. The two active-low power
+    # contacts travel in a separate byte, with PA8 taking precedence.
+    check_link(1, 0x10)
     si.write(CONTROLLER + 224, "B", 1)
-    check_link(2)
+    port = si.pins[0]
+    for contacts, power in ((0, 0), (2, 2), (3, 1), (1, 1)):
+        si.pins[0] = port & ~(contacts << 8)
+        check_link(2, 0x10, power)
+    si.pins[0] = port
     si.write(CONTROLLER + 224, "B", 0)
     si.write(CONTROLLER + 328, "I", 0)
     si.p33.regs[LVCMP] = 0
@@ -221,7 +267,7 @@ def check(main, component):
     check_link(0)
 
     seen = [request[2] for request in si.requests]
-    require(len(seen) == 21 and si.polls == 7, "Unexpected transfer count")
+    require(len(seen) == 23 and si.polls == 10, "Unexpected transfer count")
     require(bridge.clocks == 64 * len(seen) + 32 * si.polls, "SPI transfer sizes")
     require(si.cpu.get_reg("irq_entries") == 4 * len(seen) + 3 * si.polls, "SI interrupt count")
     # Command 33 runs in the SPI1 IRQ. The wait returns an interrupt
