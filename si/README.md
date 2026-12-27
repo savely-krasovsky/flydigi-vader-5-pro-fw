@@ -2065,6 +2065,11 @@ both release orders of a chord, stick takeover, all eight sequence steps,
 and the lifetimes of taps and held contacts. A centered hold resets its
 counter when the contact activates. Releasing it after twelve samples
 ends the contact immediately. After thirteen samples it survives release.
+A replacement waits two ticks. A pan stops when a stick binding takes
+over and resumes after the right stick returns to neutral. When switching
+to direct input, the release report holds three contacts. The remaining
+releases follow in a second frame. With no more contacts to send, the
+idle count advances. A frame starting at 601 clears all pending credits.
 
 During chord detection the gamepad service reads the first hold counter
 before the active flag. Profile indexing can clear both tables.
