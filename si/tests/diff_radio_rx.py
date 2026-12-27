@@ -129,7 +129,56 @@ def compare(elf, app):
     receive(pair)
     for bank in (0, 1):
         reassign_frame(pair, bank)
+    receive_handoff(pair, data)
     return pair.results()
+
+
+def receive_handoff(pair, data):
+    # Publish the next frame while AFH reads the clock, then while the ACL
+    # allocator is handing a real packet to the controller.
+    other = FRAMES + 180
+    index, = pair.factory.read(LINKS+8, "B")
+    packet = pair.call("receive_alloc", 0x1E1DE40, index, len(data), result=True)
+    require(packet, "Packet reserved for the receive handoff")
+    for llid in (3, 2):
+        for cpu in pair.both:
+            cpu.store(FRAMES, bytes(360))
+            cpu.write(LINKS+228, "I", FRAMES)
+            cpu.write(LINKS+16, "BB", 0, 0)
+            cpu.write(other+92, "B", 1)
+            cpu.regs[CLOCK] = 100
+
+            def switch(address, width, write, value, cpu=cpu):
+                if address == CLOCK and not write:
+                    cpu.write(LINKS+228, "I", other)
+                return cpu.mmio(address, width, write, value)
+
+            def allocate(link, size, *_, cpu=cpu):
+                require((link, size) == (index, len(data)), "Complete ACL allocation")
+                cpu.write(LINKS+228, "I", other)
+                return packet
+
+            if llid == 3:
+                cpu.cpu.set_mmio(switch)
+            else:
+                cpu.hook(cpu.symbols.get("receive_alloc", 0x1E1DE40), allocate)
+
+        afh = pack("<BIB", 120, 200, 1) + bytes([255] * 9 + [127])
+        fill(pair, 0, llid, afh if llid == 3 else data)
+        drain(pair)
+        for cpu in pair.both:
+            cpu.cpu.set_mmio(cpu.mmio)
+            require(cpu.read(LINKS+228, "I") == (other,), "Receive owner changed")
+            require(cpu.read(FRAMES+92, "B") == (0,) and cpu.read(other+92, "B") == (1,),
+                    "Enable the original bank")
+        if llid == 3:
+            timer, = pair.factory.read(LINKS+9, "B")
+            require(timer < 8, "AFH change scheduled")
+            pair.call("slot_timer_release", 0x1E21B6A, timer)
+            for cpu in pair.both:
+                cpu.write(LINKS+9, "B", 255)
+        else:
+            deliver(pair, data)
 
 
 def compare_status(elf, app):
@@ -175,7 +224,38 @@ def compare_power(elf, app):
             raise AssertionError(f"Power {count} {reading} {flags} {error}") from error
         if not flags & 4 and pair.factory.read(LINKS+44, "B")[0] & 4:
             notification(pair, 11)
+    frequency_handoff(pair)
     return pair.results()
+
+
+def frequency_handoff(pair):
+    # The clock correction and the power request do not take their
+    # descriptor snapshots at the same point in the interrupt.
+    other = FRAMES + 180
+    for cpu in pair.both:
+        cpu.store(other, bytes(180))
+        cpu.write(LINKS+27, "B", 1)
+        cpu.write(LINKS+88, "h", 0)
+        cpu.write(LINKS+44, "BBBxH", 0, 0, 0, 10)
+        cpu.write(FRAMES+124, "I", 0)
+        cpu.write(FRAMES+136, "H", 0)
+        cpu.write(other+136, "H", 28)
+        cpu.regs[ERROR] = 60
+
+        def switch(address, width, write, value, cpu=cpu):
+            if address == ERROR and not write:
+                cpu.write(LINKS+228, "I", other)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(switch)
+    fill(pair, 0, 0, b"", GOOD)
+    drain(pair, slot=1)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(FRAMES+124, "i") == (-43,) and cpu.read(other+124, "I") == (0,),
+                "Correct the PLL on the frame that supplied the error sample")
+    notification(pair, 11)
+    require(pair.factory.read(DESCRIPTOR+12, "I") == (2,), "Increase power for the new frame")
 
 
 def compare_pending(elf, app):

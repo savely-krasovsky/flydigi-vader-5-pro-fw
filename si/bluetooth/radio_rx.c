@@ -66,11 +66,14 @@ void radio_resume_rx(RadioLink *link)
 
 static void track_clock(RadioLink *link)
 {
+    /* Apply the correction to the descriptor that owned the sample.
+     * The subsequent RSSI decision observes the current descriptor. */
+    RadioFrame *frame = link->frame;
     link->frequency_error += BT_FREQUENCY_ERROR;
     if (link->frequency_samples <= CLOCK_SAMPLES && !--link->frequency_samples) {
         link->frequency_error /= CLOCK_SAMPLES;
         int32_t scaled = (0u - (uint16_t)link->frequency_error) << 20;
-        link->frame->primary.pll = scaled / 24000;
+        frame->primary.pll = scaled / 24000;
     }
 }
 
@@ -130,11 +133,14 @@ static void update_link(RadioLink *link)
     link->mode_flags &= ~8u;
 }
 
-static bool control_packet(RadioLink *link, const uint8_t *data)
+static bool consume_control(RadioLink *link, RadioFrame *frame, unsigned bank)
 {
+    const uint8_t *data = link->rx_buffer[bank];
     unsigned opcode = data[0] & 0xfe;
     if (opcode == LMP_SET_AFH) {
+        /* The AFH command belongs to the frame that reported the packet. */
         afh_schedule(link, bt_read32(data, 1), data[5], data + 6);
+        radio_enable_rx(frame, bank);
         return true;
     }
     if (link->link_flags & LINK_TWS)
@@ -151,6 +157,7 @@ static bool control_packet(RadioLink *link, const uint8_t *data)
     } else {
         return false;
     }
+    radio_enable_rx(link->frame, bank);
     return true;
 }
 
@@ -160,14 +167,14 @@ static void queue_received(RadioLink *link, ReceivePacket *packet)
     controller_post_link(link, 1, LINK_PACKET_RECEIVED);
 }
 
-static void continuation(RadioLink *link, unsigned bank, unsigned length)
+static void continuation(RadioLink *link, RadioFrame *frame, unsigned bank, unsigned length)
 {
     ReceivePacket *packet = link->rx;
     if (packet) {
         unsigned total = bt_read16(packet->data, 0) + L2CAP_HEADER;
         if (packet->length + length <= total) {
             memcpy(packet->data + packet->length, link->rx_buffer[bank], length);
-            radio_enable_rx(link->frame, bank);
+            radio_enable_rx(frame, bank);
             packet->length += length;
             if (packet->length >= total) {
                 link->rx = NULL;
@@ -178,42 +185,36 @@ static void continuation(RadioLink *link, unsigned bank, unsigned length)
         receive_release(packet);
         link->rx = NULL;
     }
-    radio_enable_rx(link->frame, bank);
+    radio_enable_rx(frame, bank);
 }
 
-static void receive_bank(RadioLink *link, unsigned bank, unsigned llid, unsigned length)
+static void receive_bank(RadioLink *link, uint8_t bank, unsigned llid, uint16_t length)
 {
     const uint8_t *data = link->rx_buffer[bank];
-    if (llid == ACL_CONTROL && control_packet(link, data)) {
-        radio_enable_rx(link->frame, bank);
-        return;
-    }
+    /* Keep the descriptor alongside the data pointer across allocation. */
+    RadioFrame *frame = link->frame;
     if (llid != ACL_CONTROL && llid != ACL_START) {
-        continuation(link, bank, length);
+        continuation(link, frame, bank, length);
         return;
     }
 
     unsigned mask = 1u << bank;
     unsigned capacity = length;
-    unsigned index = link->index;
-    if (llid == ACL_START) {
-        if (link->discard_acl) {
-            index = 0;
-        } else {
-            if (link->rx) {
-                receive_release(link->rx);
-                link->rx = NULL;
-            }
-            capacity = bt_read16(data, 0) + L2CAP_HEADER;
-            if (capacity >= FRAME_LIMIT) {
-                radio_enable_rx(link->frame, bank);
-                link->rx_state &= ~mask;
-                link->rx_pending &= ~mask;
-                return;
-            }
+    bool discard = llid == ACL_START && link->discard_acl;
+    if (llid == ACL_START && !discard) {
+        if (link->rx) {
+            receive_release(link->rx);
+            link->rx = NULL;
+        }
+        capacity = bt_read16(data, 0) + L2CAP_HEADER;
+        if (capacity >= FRAME_LIMIT) {
+            radio_enable_rx(frame, bank);
+            link->rx_state &= ~mask;
+            link->rx_pending &= ~mask;
+            return;
         }
     }
-    ReceivePacket *packet = receive_alloc(index, capacity);
+    ReceivePacket *packet = receive_alloc(discard ? 0 : link->index, capacity);
     if (length < capacity)
         link->rx = packet;
     if (!packet) {
@@ -232,7 +233,7 @@ static void receive_bank(RadioLink *link, unsigned bank, unsigned llid, unsigned
     if (link->rx_blocked)
         link->rx_state |= mask;
     else {
-        radio_enable_rx(link->frame, bank);
+        radio_enable_rx(frame, bank);
         link->rx_state &= ~mask;
     }
     link->rx_pending &= ~mask;
@@ -295,10 +296,11 @@ void radio_drain_rx(RadioLink *link, unsigned slot)
         } else {
             unsigned type = status & 15;
             unsigned length = (header >> 3) & 1023;
+            unsigned llid = header & 3;
             if (type < 3 || type == 9 || !length)
                 radio_enable_rx(frame, bank);
-            else
-                receive_bank(link, bank, header & 3, length);
+            else if (llid != ACL_CONTROL || !consume_control(link, frame, bank))
+                receive_bank(link, bank, llid, length);
             if (slot)
                 link->supervision_start = classic_clock();
             link->sequence_error = 0;
