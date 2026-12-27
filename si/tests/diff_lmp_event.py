@@ -38,8 +38,12 @@ def notify(pair, link, kind, value=0, size=0, *, reads=None):
             require(trace == reads, f"Link notification {kind} reads {trace}")
 
 
+class LinkEventPort(DiscoveryPort):
+    ordered_windows = ((INFO, 160), (REQUEST, 16), (FIRST, 288))
+
+
 def compare(elf, app):
-    pair = setup(elf, app)
+    pair = setup(elf, app, LinkEventPort)
     first = open_link(pair, 0, 0)
     second = open_link(pair, 1, 1)
     for cpu in pair.both:
@@ -127,8 +131,38 @@ def compare(elf, app):
     return pair.results()
 
 
+def compare_page(elf, app):
+    pair = setup(elf, app, LinkEventPort)
+    first = open_link(pair, 0, 1)
+    second = open_link(pair, 1, 0)
+    notify(pair, first, 1, 1)
+    for cpu in pair.both:
+        def delayed(ticks, *_, machine=cpu):
+            require(ticks == 2, "Peer receive limit delay")
+            require(machine.read(SECOND+88, "H") == (49,), "Reserve second ACL handle")
+            machine.write(REQUEST+6, "B", 0)
+            machine.write(SECOND+40, "H", 0xffff)
+
+        def start(master, packet, command, _, machine=cpu):
+            require((master, packet) == (SECOND, 0) and command, "Initial master request")
+            require(machine.read(command, "I") == (0,), "Empty master command")
+            require(machine.read(SECOND+40, "3B") == (0, 1, 0), "Master starts at feature exchange")
+            require(machine.read(SECOND+80, "I") == (0,), "Name request was withdrawn")
+            require(machine.read(SECOND+140, "I") == (machine.symbols.get("lmp_master", 0x1E1EAE0),),
+                    "Publish the master handler before dispatch")
+            machine.events.append(("master", master))
+
+        cpu.write(REQUEST+6, "B", 1)
+        cpu.hook(cpu.symbols.get("task_delay", 0x1908), delayed)
+        cpu.hook(cpu.symbols.get("lmp_master", 0x1E1EAE0), start)
+    notify(pair, second, 1, reads=[(4, 4), (8, 4), (0, 4)])
+    require(("master", SECOND) in pair.factory.events, "Read the page request after yielding")
+    require(pair.factory.read(SECOND+80, "I") == (1,), "Publish connection after dispatch")
+    return pair.results()
+
+
 def compare_voice(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, LinkEventPort)
     pair.call("lmp_key_request", 0x1E1DD74, link)
     require(event(pair) == b"\x17\6"+PEER, "Key request")
     for cpu in pair.both:
@@ -210,12 +244,8 @@ def compare_voice(elf, app):
     return pair.results()
 
 
-class RoleSwitchPort(DiscoveryPort):
-    ordered_windows = ((FIRST+40, 4), (FIRST+76, 8))
-
-
 def compare_switch(elf, app):
-    pair, link = connected(elf, app, RoleSwitchPort)
+    pair, link = connected(elf, app, LinkEventPort)
     # Exercise retries during setup and both role handlers after setup.
     for stage, role, result, retries in (
             (0, 0, 3, 0), (0, 0, 3, 2), (2, 1, 3, 0), (4, 0, 2, 0),

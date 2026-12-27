@@ -1,5 +1,5 @@
 #include "bluetooth/lmp_event.h"
-#include "reconstruction/literals.h"
+#include "reconstruction/catalog.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -38,7 +38,7 @@ enum {
 
 const char address_fields[] = "A";
 static const char notification_fields[] = "Ac161";
-static const char synchronous_fields[] = "1HA111221";
+const char synchronous_fields[] = "1HA111221";
 
 void lmp_key_notification(LmpConnection *connection)
 {
@@ -72,23 +72,25 @@ static void open_connection(RadioLink *link, uint8_t role)
         link->discard_acl = 0;
         connection->policy = hci_info.default_policy;
         connection->state = 0;
-        /* Limiting a peer yields to the scheduler. Publish the initial
-         * stage and step together after that delay. */
+        /* Limiting a peer yields to the scheduler. Select the current
+         * page request and publish its handler before the stage and step. */
         if (role) {
             connection->role_handler = lmp_slave;
             connection->stage = LMP_CONNECT;
             connection->step = WAIT_HOST_CONNECTION;
         } else {
-            connection->stage = LMP_CONNECT;
-            connection->step = SEND_FEATURES;
             if (page_request.name_request) {
                 page_request.name_request = 0;
                 connection->state = NAME_ONLY;
                 connection->role_handler = lmp_query_name;
+                connection->stage = LMP_CONNECT;
+                connection->step = SEND_FEATURES;
                 lmp_query_name(connection, NULL, NULL);
             } else {
                 connection->role_handler = lmp_master;
                 uint32_t command = 0;
+                connection->stage = LMP_CONNECT;
+                connection->step = SEND_FEATURES;
                 lmp_master(connection, NULL, &command);
             }
             connection->timer = timer_add(connection, lmp_connection_timeout, 5000);
@@ -98,8 +100,6 @@ static void open_connection(RadioLink *link, uint8_t role)
         return;
     }
     cpu_assert_debug();
-    for (;;) {
-    }
 }
 
 static void voice_open(LmpConnection *connection)
@@ -113,19 +113,17 @@ static void voice_open(LmpConnection *connection)
      * voice owners after each callback for setup and completion. */
     sniff_exit(connection);
     radio_voice_open(connection->link, negotiated, connection->esco->link_type);
-    if (negotiated->air_mode <= 1) {
+    if (negotiated->air_mode <= 1)
         cpu_assert_debug();
-        for (;;) {
-        }
-    }
     EscoConnection *esco = connection->esco;
     EscoParameters *parameters = &esco->parameters;
+    uint8_t handle = esco->handle;
     if (esco->link_type) {
-        lmp_emit_event(SYNCHRONOUS_COMPLETE, synchronous_fields, 0, esco->handle,
+        lmp_emit_event(SYNCHRONOUS_COMPLETE, catalog.synchronous_fields, 0, handle,
                        connection->link->address, 2, parameters->interval, parameters->window,
                        parameters->tx_length, parameters->rx_length, parameters->air_mode);
     } else {
-        lmp_connection_complete(connection->link, 0, esco->handle, 0);
+        lmp_connection_complete(connection->link, 0, handle, 0);
     }
 }
 
@@ -135,10 +133,10 @@ static void power_request(LmpConnection *connection, uint8_t adjustment)
         return;
     if ((connection->features[7] & ENHANCED_POWER_CONTROL) &&
         (hci_info.features[0][7] & ENHANCED_POWER_CONTROL))
-        lmp_request(connection, literals.enhanced_power_fields, LMP_ESCAPE_EXTENDED,
+        lmp_request(connection, catalog.literals.enhanced_power_fields, LMP_ESCAPE_EXTENDED,
                     EXT_POWER_REQUEST, adjustment - POWER_DECREASE);
     else
-        lmp_request(connection, literals.power_fields,
+        lmp_request(connection, catalog.literals.power_fields,
                     adjustment == POWER_DECREASE ? LMP_DECREASE_POWER : LMP_INCREASE_POWER, 0);
 }
 
@@ -153,7 +151,8 @@ static void request_key_if_needed(LmpConnection *connection)
 
 static void accept_switch(LmpConnection *connection)
 {
-    lmp_response(connection, literals.opcode_reason, 6, 51);
+    lmp_response(connection, catalog.literals.opcode_reason, LMP_ACCEPTED,
+                 LMP_HOST_CONNECTION_REQUEST >> 1);
     connection->step = WAIT_AUTHENTICATION;
 }
 
@@ -259,7 +258,8 @@ void lmp_event(const uint32_t *arguments)
             voice_open(connection);
             break;
         case LINK_PACKET_SENT:
-            lmp_emit_event(PACKETS_COMPLETED, literals.byte_two_words, 1, connection->handle, 1);
+            lmp_emit_event(PACKETS_COMPLETED, catalog.literals.byte_two_words, 1,
+                           connection->handle, 1);
             break;
         case LINK_POWER_REQUEST:
             power_request(connection, arguments[2]);
@@ -267,7 +267,7 @@ void lmp_event(const uint32_t *arguments)
         case LINK_DETACH:
             connection->error = arguments[2];
             connection->state |= DETACH_SENT;
-            lmp_request(connection, literals.opcode_reason, 14, connection->error);
+            lmp_request(connection, catalog.literals.opcode_reason, LMP_DETACH, connection->error);
             break;
         default:
             break;
