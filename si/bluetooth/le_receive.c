@@ -134,13 +134,12 @@ static void receive_offset(LeLink *link, const uint8_t *data)
 
 void le_packet(LeLink *link, struct LeReceive *packet)
 {
-    enum { CONTROL_LLID = 3 };
     switch (packet->llid) {
         case LE_ACL_CONTINUATION:
         case LE_ACL_FIRST:
             le_deliver_acl(link, packet);
             return;
-        case CONTROL_LLID:
+        case LE_CONTROL_LLID:
             break;
         case 0:
         default:

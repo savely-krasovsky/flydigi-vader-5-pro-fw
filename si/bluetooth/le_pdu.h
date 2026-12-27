@@ -11,7 +11,6 @@
  * The format argument must name the last fixed parameter. */
 #define LE_SEND_PDU(link, sent, opcode, format)                                                    \
     do {                                                                                           \
-        enum { CONTROL_LLID = 3 };                                                                 \
         LeLink *target = (link);                                                                   \
         va_list args;                                                                              \
         va_start(args, format);                                                                    \
@@ -25,7 +24,7 @@
             length += packet_encode(target->control_packet + 1, format, args);                     \
             va_end(args);                                                                          \
         }                                                                                          \
-        le_send_control(target->slot, (sent), CONTROL_LLID, target->control_packet, length);       \
+        le_send_control(target->slot, (sent), LE_CONTROL_LLID, target->control_packet, length);    \
     } while (0)
 
 void le_control_pdu(LeLink *link, unsigned opcode, const char *format, ...);

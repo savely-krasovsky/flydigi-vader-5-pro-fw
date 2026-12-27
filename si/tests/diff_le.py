@@ -496,6 +496,23 @@ def compare_receive(elf, app):
             else:
                 require(pair.factory.load(packet+21, 4) == b"abcd", "Empty ACL header written")
             pair.call("le_release_acl", 0x1E1A880, packet+21)
+
+    # Isolate the Central LLID switch from the delivery function. Even a
+    # valid termination PDU must not reach the Peripheral control handler.
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("le_deliver_acl", 0x1E1B43A),
+                 lambda link, packet, *_, m=cpu: m.events.append(("acl", link, packet)))
+        cpu.hook(cpu.symbols.get("le_packet", 0x1E1B55A),
+                 lambda link, packet, *_, m=cpu: m.events.append(("peripheral", link, packet)))
+        cpu.store(PAYLOAD+25, b"\x02\x13")
+    for flags in (0, 0xFFCF):
+        for llid in range(4):
+            for cpu in pair.both:
+                cpu.write(PAYLOAD+8, "HB", flags | llid << 4, 2)
+            pair.call("le_receive_data", 0x1E1C50A, LINK, PAYLOAD)
+            expected = [("acl", LINK, PAYLOAD)] if llid in (1, 2) else []
+            require(pair.factory.events == pair.rebuilt.events == expected,
+                    f"Central receive LLID {llid} with flags {flags:#x}")
     return pair.results()
 
 
