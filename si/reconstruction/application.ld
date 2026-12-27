@@ -47,7 +47,7 @@ SECTIONS
         *.lto.o(.text.input.stick .text.sample_*)
         */lighting/*.o(.text .text.*)
         */link/*.o(.text .text.*)
-        *.lto.o(.text.indicator_refresh .text.toggle_indicator .text.user_task)
+        *.lto.o(.text.indicator_refresh .text.user_task)
         */profile/*.o(.text .text.*)
         *.lto.o(.text.mapping_index .text.mapping_press .text.track_* .text.profile.step)
         */storage/*.o(.text .text.*)

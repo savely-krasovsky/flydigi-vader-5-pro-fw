@@ -11,6 +11,7 @@
 #include "reconstruction/ram.h"
 #include "system/message.h"
 #include "system/task_config.h"
+#include <stdbool.h>
 
 enum {
     USER_START = 0x400001,
@@ -20,6 +21,7 @@ enum {
     CHARGE_FULL_LEVEL = 2,
     INDICATOR_DISABLED = 1u << 25,
     USER_MESSAGE_WORDS = 8,
+    PAGE_WORKSPACE_BYTES = 8,
     RETRY_DELAY = 40,
     RECONNECT_PERIOD = 100,
     RECONNECT_WINDOW = 600,
@@ -34,11 +36,21 @@ void indicator_refresh(void)
         (void)pad->flags;
 }
 
-static void toggle_indicator(void)
+static void advance_switch_indicator(void)
 {
-    controller.indicator_reverse = !controller.indicator_reverse;
-    if (controller.indicator_reverse)
-        indicator_refresh();
+    if (controller.indicator_reverse) {
+        controller.indicator_mask >>= 1;
+        if (!controller.indicator_mask) {
+            controller.indicator_mask = 2;
+            controller.indicator_reverse = 0;
+        }
+    } else {
+        controller.indicator_mask <<= 1;
+        if (controller.indicator_mask == 16) {
+            controller.indicator_mask = 4;
+            controller.indicator_reverse = 1;
+        }
+    }
 }
 
 static void indicator_tick(void)
@@ -65,43 +77,44 @@ static void indicator_tick(void)
         if (controller.indicator_ticks <= controller.indicator_period)
             return;
         controller.indicator_ticks = 0;
-        if (controller.mode != MODE_SWITCH) {
-            toggle_indicator();
-        } else if (controller.indicator_reverse) {
-            controller.indicator_mask >>= 1;
-            if (!controller.indicator_mask) {
-                controller.indicator_mask = 2;
+        if (controller.mode == MODE_SWITCH) {
+            advance_switch_indicator();
+            return;
+        }
+    } else if (controller.charge_active) {
+        if (controller.charge_level == CHARGE_FULL_LEVEL) {
+            indicator_refresh();
+            return;
+        }
+        if (controller.indicator_ticks < 51)
+            return;
+        controller.indicator_ticks = 0;
+    } else if (controller.profile_mask >= 16) {
+        if (controller.indicator_ticks < 26)
+            return;
+        controller.indicator_ticks = 0;
+    } else {
+        if (controller.battery_level > 1)
+            indicator_refresh();
+        else if (controller.indicator_ticks >= 26) {
+            controller.indicator_ticks = 0;
+            if (controller.indicator_reverse) {
                 controller.indicator_reverse = 0;
-            }
-        } else {
-            controller.indicator_mask <<= 1;
-            if (controller.indicator_mask == 16) {
-                controller.indicator_mask = 4;
+                indicator_refresh();
+            } else {
                 controller.indicator_reverse = 1;
             }
         }
         return;
     }
 
-    if (controller.charge_active) {
-        if (controller.charge_level == CHARGE_FULL_LEVEL)
-            indicator_refresh();
-        else if (controller.indicator_ticks >= 51) {
-            controller.indicator_ticks = 0;
-            toggle_indicator();
-        }
-    } else if (controller.profile_mask < 16) {
-        if (controller.battery_level > 1)
-            indicator_refresh();
-        else if (controller.indicator_ticks >= 26) {
-            controller.indicator_ticks = 0;
-            controller.indicator_reverse = !controller.indicator_reverse;
-            if (!controller.indicator_reverse)
-                indicator_refresh();
-        }
-    } else if (controller.indicator_ticks >= 26) {
-        controller.indicator_ticks = 0;
-        toggle_indicator();
+    /* Searching, charging and unassigned profiles refresh on the
+     * opposite edge to the low-battery warning. */
+    if (controller.indicator_reverse) {
+        controller.indicator_reverse = 0;
+    } else {
+        controller.indicator_reverse = 1;
+        indicator_refresh();
     }
 }
 
@@ -113,27 +126,26 @@ static uint8_t retry_timeout(void)
     volatile uint8_t *delay = &controller.retry_delay;
     /* A radio callback can update the retry state. Choose the action before
      * calling out and restart the timer for the selected phase afterwards. */
-    switch (controller.retry_phase) {
-        case RETRY_CONNECT:
-            if (controller.retry_ticks && !--controller.retry_ticks) {
-                bluetooth_disconnect();
-                controller.flags |= RETRY_DISCONNECT;
-                controller.retry_phase = 0;
-                controller.retry_action = RETRY_PAGE;
-                *delay = RETRY_DELAY;
-                return RETRY_DELAY;
-            }
-            break;
-        case RETRY_PAGE:
-            if (controller.retry_ticks && !--controller.retry_ticks) {
-                bluetooth_connect();
-                controller.retry_phase = RETRY_CONNECT;
-                controller.retry_ticks = 0;
-            }
-            break;
-        case RETRY_WAIT:
-            if (controller.retry_ticks && !--controller.retry_ticks &&
-                !(controller.disconnect_pending & 1)) {
+    if (controller.retry_phase == RETRY_PAGE) {
+        if (controller.retry_ticks && !--controller.retry_ticks) {
+            bluetooth_connect();
+            controller.retry_phase = RETRY_CONNECT;
+            controller.retry_ticks = 0;
+        }
+    } else if (controller.retry_phase == RETRY_CONNECT) {
+        if (controller.retry_ticks && !--controller.retry_ticks) {
+            bluetooth_disconnect();
+            controller.flags |= RETRY_DISCONNECT;
+            controller.retry_phase = 0;
+            controller.retry_action = RETRY_PAGE;
+            *delay = RETRY_DELAY;
+            return RETRY_DELAY;
+        }
+    } else if (controller.retry_phase == RETRY_WAIT) {
+        if (controller.retry_ticks) {
+            uint16_t remaining = --controller.retry_ticks;
+            bool ready = !(controller.disconnect_pending & 1);
+            if (!remaining && ready) {
                 bluetooth_disconnect();
                 controller.flags |= RETRY_DISCONNECT;
                 controller.retry_action = RETRY_CONNECT;
@@ -141,7 +153,7 @@ static uint8_t retry_timeout(void)
                 controller.retry_phase = 0;
                 return RETRY_DELAY;
             }
-            break;
+        }
     }
     return *delay;
 }
@@ -227,19 +239,18 @@ static void service_inputs(uint8_t *page_address)
 
 void user_task(void)
 {
-    /* The page address follows the eight-word receive buffer in the
-     * user task's workspace. */
-    struct {
-        uint32_t message[USER_MESSAGE_WORDS];
-        uint8_t page_address[sizeof controller.peer_address];
-    } work;
+    /* The eight-byte workspace follows the inbox on the task stack.
+     * Only the first six bytes hold the address passed to the radio. */
+    uint8_t page_address[PAGE_WORKSPACE_BYTES];
+    uint32_t message[USER_MESSAGE_WORDS];
+
     for (;;) {
-        if (task_wait(work.message) != MESSAGE_RECEIVED)
+        if (task_wait(message) != MESSAGE_RECEIVED)
             continue;
-        if (work.message[0] == USER_START) {
+        if (message[0] == USER_START) {
             controller.stopping = 0;
             task_delay(1);
-        } else if (work.message[0] == USER_TICK) {
+        } else if (message[0] == USER_TICK) {
             task_delay(1);
             if (controller.stopping) {
                 task_post(user_name, USER_STOP, 0, NULL);
@@ -252,7 +263,7 @@ void user_task(void)
                     controller.usb_suspended = 0;
                 }
             } else {
-                service_inputs(work.page_address);
+                service_inputs(page_address);
             }
         } else {
             continue;

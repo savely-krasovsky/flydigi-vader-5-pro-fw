@@ -13,6 +13,7 @@ START, TICK, STOP = 0x400001, 0x400003, 0x400007
 
 class User(Board):
     def start(self):
+        self.indicator_edges = None
         self.retry_interrupt = None
         self.page_change = None
         self.service_change = None
@@ -42,6 +43,10 @@ class User(Board):
         self.write(CONTROLLER + 104, "B", action)
 
     def run(self, count):
+        if self.indicator_edges is not None:
+            if self.cpu.pc == self.symbols.get("indicator_refresh", 0x1E04A1A):
+                self.indicator_edges.append(self.read(CONTROLLER + 54, "2B"))
+            return super().run(1)
         if self.page_change is not None:
             steps = super().run(1)
             if self.read(self.call_stack - 8 + self.page_change, "B")[0]:
@@ -155,12 +160,32 @@ def compare(elf, app):
         data[92], data[104], data[105] = 18, 2, 1
         data[626:632] = b"ABCDEF"
         for cpu in pair.both:
-            cpu.store(cpu.call_stack - 8, bytes(6))
+            cpu.store(cpu.call_stack - 8, bytes(6) + b"\xa5\x5a")
             cpu.page_change = index
         events = tick(data)
         require(all(cpu.page_change is None for cpu in pair.both), "Page address copy")
+        require(all(cpu.load(cpu.call_stack - 2, 2) == b"\xa5\x5a" for cpu in pair.both),
+                "Only six bytes of the page workspace are used")
         expected = b"FE4321" if index < 2 else b"FEDCBA"
         require(("page", expected, 1000) in events, "Peer update during paging")
+
+    # Low battery refreshes on the falling edge. Searching, charging
+    # and an unassigned profile refresh on the rising edge.
+    for linked, charging, profile in ((0, 0, 1), (1, 1, 1), (1, 0, 16), (1, 0, 1)):
+        for reverse in (0, 1):
+            data = bytearray(1900)
+            data[43], data[53], data[54], data[55] = profile, 1, 50, reverse
+            data[516] = charging
+            pack_into("<I", data, 328, linked << 13)
+            for cpu in pair.both:
+                cpu.indicator_edges = []
+            tick(data)
+            falling = linked and not charging and profile < 16
+            expected = [(0, 1 - reverse)] if reverse == falling else []
+            for cpu in pair.both:
+                require(cpu.indicator_edges == expected, f"Indicator edge {expected}")
+                require(cpu.read(CONTROLLER + 54, "2B") == (0, 1 - reverse), "Indicator phase")
+                cpu.indicator_edges = None
 
     for linked, charging, pending, level, fast in itertools.product(
             (0, 1), (0, 1), (0, 2, 4, 7), (0, 1, 2, 3, 4), (0, 1)):

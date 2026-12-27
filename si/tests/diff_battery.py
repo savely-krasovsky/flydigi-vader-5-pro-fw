@@ -70,6 +70,17 @@ def compare(elf, app):
             cpu.tick()
         pair.check("battery_tick")
 
+    # Between complete windows the stored level is forwarded unchanged.
+    # Invalid values saturate only in the report.
+    for level in range(256):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER + 21, "2B", 0, level)
+            cpu.write(CONTROLLER + 125, "B", 0xA5)
+        tick()
+        require(pair.factory.read(CONTROLLER + 22, "B") == (level,), "Stored battery level")
+        require(pair.factory.read(CONTROLLER + 125, "B") == (min(level, 4) << 5,),
+                f"Battery report code for {level}")
+
     edges = (3450, 3500, 3600, 3700, 3800, 3900, 4000, 4100)
     for level, edge, offset in product((0, 1, 2, 3, 4, 5, 160), edges, (-1, 0, 1)):
         mv = edge + offset

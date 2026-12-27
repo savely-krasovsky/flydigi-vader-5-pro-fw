@@ -15,7 +15,8 @@ static void update_level(uint16_t mv)
                 return;
             }
             controller.battery_level = mv > 3600;
-            break;
+            controller.low_windows = 0;
+            return;
         case 1:
             controller.battery_level = mv < 3500 ? 0 : mv > 3700 ? 2 : 1;
             return;
@@ -26,7 +27,10 @@ static void update_level(uint16_t mv)
             controller.battery_level = mv < 3800 ? 2 : mv > 4100 ? 4 : 3;
             break;
         case FULL:
-            controller.battery_level = mv >= 4000 ? 4 : 3;
+            if (mv < 4000)
+                controller.battery_level = 3;
+            else
+                controller.battery_level = FULL;
             break;
         default:
             controller.battery_level = FULL;
@@ -44,6 +48,27 @@ void battery_tick(void)
         controller.battery_sum = 0;
         controller.battery_samples = 0;
     }
-    unsigned level = controller.battery_level;
-    controller.battery_code = (level > FULL ? FULL : level) << 5;
+    /* The serial interface and Switch commands share this encoding.
+     * Switch adds the charge bit separately when framing the reply. */
+    switch (controller.battery_level) {
+        case 0:
+            controller.battery_code = 0x00;
+            break;
+        case 1:
+            controller.battery_code = 0x20;
+            break;
+        case 2:
+            controller.battery_code = 0x40;
+            break;
+        case 3:
+            controller.battery_code = 0x60;
+            break;
+        case FULL:
+            controller.battery_code = 0x80;
+            break;
+        default:
+            /* Out-of-range readings are reported as full. */
+            controller.battery_code = 0x80;
+            break;
+    }
 }
