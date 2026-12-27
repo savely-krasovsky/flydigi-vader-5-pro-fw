@@ -166,6 +166,9 @@ static const uint8_t *adv_record(va_list *cursor)
     return record;
 }
 
+/* The variadic calls supply pointers to writable link fields and stack
+ * buffers. Fetch their actual types before passing them to readers that
+ * take const pointers. */
 void le_control(LeSlot *slot, LeControl command, ...)
 {
     va_list args;
@@ -173,19 +176,19 @@ void le_control(LeSlot *slot, LeControl command, ...)
     LeRadio *radio = slot->radio;
     switch (command) {
         case LE_SET_IV:
-            memcpy(radio->iv, va_arg(args, const uint8_t *), sizeof radio->iv);
+            memcpy(radio->iv, va_arg(args, uint8_t *), sizeof radio->iv);
             break;
         case LE_SET_KEY:
-            memcpy(radio->session_key, va_arg(args, const uint8_t *), sizeof radio->session_key);
+            memcpy(radio->session_key, va_arg(args, uint8_t *), sizeof radio->session_key);
             break;
         case LE_SET_LOCAL: {
             uint8_t kind = va_arg(args, unsigned);
-            set_local(radio, kind, va_arg(args, const uint8_t *));
+            set_local(radio, kind, va_arg(args, uint8_t *));
             break;
         }
         case LE_SET_PEER: {
             unsigned kind = va_arg(args, unsigned);
-            le_peer_address(radio, (uint8_t)kind, va_arg(args, const uint8_t *));
+            le_peer_address(radio, (uint8_t)kind, va_arg(args, uint8_t *));
             break;
         }
         case LE_SET_INSTANT:
@@ -198,17 +201,17 @@ void le_control(LeSlot *slot, LeControl command, ...)
             break;
         }
         case LE_ENTER_CONNECTION:
-            enter_connection(slot, va_arg(args, const LeParameters *));
+            enter_connection(slot, va_arg(args, LeParameters *));
             break;
         case LE_UPDATE_CONNECTION:
-            update_connection(slot, va_arg(args, const LeParameters *));
+            update_connection(slot, va_arg(args, LeParameters *));
             break;
         case LE_SET_CHANNELS:
-            le_set_channels(radio, va_arg(args, const uint8_t *));
+            le_set_channels(radio, va_arg(args, uint8_t *));
             break;
         case LE_SET_FILTER_ADDRESS: {
             uint8_t kind = va_arg(args, unsigned);
-            set_filter_address(radio, kind, va_arg(args, const uint8_t *));
+            set_filter_address(radio, kind, va_arg(args, uint8_t *));
             break;
         }
         case LE_TX_ENCRYPTION:
@@ -227,7 +230,7 @@ void le_control(LeSlot *slot, LeControl command, ...)
             break;
         case LE_REPLACE_ADDRESS: {
             uint8_t kind = va_arg(args, unsigned);
-            replace_address(radio, kind, va_arg(args, const uint8_t *));
+            replace_address(radio, kind, va_arg(args, uint8_t *));
             break;
         }
         case LE_SET_PRIVACY:

@@ -88,6 +88,14 @@ check the H4 callback table before exercising the transport. Pointer fields
 are compared against the corresponding linked symbols. The layout tests
 also require the original addresses.
 
+The same target checks the controller worker list and the registered
+[Classic RX and clock interrupts](tests/diff_classic_start.py) after
+controller startup with RF calibration skipped. It also compares
+[LE reservations](tests/diff_le_schedule.py) and [radio commands](tests/diff_le.py).
+One connection test replaces the LLData record at the scheduling callback.
+The access address and CRC have already been copied at that point. The radio
+uses the updated window, interval, hop and channel map.
+
 ## Build and test the recovered code
 
 ```sh
