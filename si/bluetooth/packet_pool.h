@@ -11,6 +11,12 @@ typedef struct {
 
 _Static_assert(sizeof(PacketPool) == 16, "Controller packet pool");
 
+/* Nominal byte budget before packet_alloc rounds each block to a word.
+ * An empty pool holds one free block after the two list heads. */
+enum { PACKET_HEADER_SIZE = 24, PACKET_POOL_OVERHEAD = sizeof(PacketPool) + 20 };
+#define PACKET_POOL_BYTES(count, size)                                                             \
+    (PACKET_POOL_OVERHEAD + (count) * (PACKET_HEADER_SIZE + (size)))
+
 PacketPool *packet_pool_init(void *memory, unsigned size);
 void *packet_alloc(PacketPool *pool, unsigned size);
 void packet_release(void *data);

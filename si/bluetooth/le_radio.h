@@ -2,11 +2,13 @@
 #define SI_LE_RADIO_H
 
 #include "base/list.h"
+#include "bluetooth/packet_pool.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 enum { LE_INSTANCES = 8, LE_SLOTS = 2, LE_CHANNELS = 40, LE_MAX_PAYLOAD = 251 };
+enum { LE_MIC_SIZE = 4, LE_RX_CAPACITY = LE_MAX_PAYLOAD + LE_MIC_SIZE };
 enum {
     LE_SCANNING = 1,
     LE_ADVERTISING = 2,
@@ -67,7 +69,20 @@ typedef struct {
 
 enum { LE_TYPE = 15, LE_LLID_SHIFT = 4, LE_ADDRESSES = 0xc0, LE_MORE_DATA = 1 << 9 };
 
-struct LeReceive;
+struct LeReceive {
+    ListHead entry;
+    /* The RX and TX descriptors store the address flags in opposite orders. */
+    union {
+        uint16_t header;
+        struct {
+            uint8_t type : 4, llid : 2, rx_random : 1, tx_random : 1;
+            uint8_t next_sequence : 1, sequence : 1, more_data : 1;
+        };
+    };
+    uint8_t length, channel;
+    uint16_t event_count;
+    uint8_t dma_header[7], acl_header[4], payload[];
+};
 
 typedef struct {
     void (*received)(void *context, struct LeReceive *packet);
@@ -122,7 +137,10 @@ typedef struct {
     volatile uint16_t instances[LE_INSTANCES];
     LeSlot slots[LE_SLOTS];
     LeRadio radios[LE_SLOTS];
-    uint8_t receive_pool[2492], transmit_pool[4756];
+    /* The radio reserves eight RX and sixteen TX packet budgets.
+     * Word rounding leaves room for seven and fifteen full frames. */
+    uint8_t receive_pool[PACKET_POOL_BYTES(8, sizeof(struct LeReceive) + LE_RX_CAPACITY)];
+    uint8_t transmit_pool[PACKET_POOL_BYTES(16, sizeof(LePacket) + LE_MAX_PAYLOAD + LE_MIC_SIZE)];
 } LeExchange;
 
 typedef struct {
@@ -165,6 +183,12 @@ _Static_assert(sizeof(LePacket) == 16 && offsetof(LePacket, sent) == 8 &&
                    offsetof(LePacket, header) == 12 && offsetof(LePacket, length) == 14 &&
                    offsetof(LePacket, payload) == 16,
                "LE TX packet");
+_Static_assert(sizeof(struct LeReceive) == 28 && offsetof(struct LeReceive, header) == 8 &&
+                   offsetof(struct LeReceive, length) == 10 &&
+                   offsetof(struct LeReceive, event_count) == 12 &&
+                   offsetof(struct LeReceive, acl_header) == 21 &&
+                   offsetof(struct LeReceive, payload) == 25,
+               "LE in-place ACL framing");
 _Static_assert(sizeof(LeRadio) == 596 && offsetof(LeRadio, state) == 338 &&
                    offsetof(LeRadio, hold) == 346 && offsetof(LeRadio, instant_valid) == 349 &&
                    offsetof(LeRadio, tx) == 384 && offsetof(LeRadio, control) == 400 &&

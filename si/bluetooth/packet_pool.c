@@ -25,10 +25,11 @@ typedef struct {
     uint32_t end_guard;
 } Packet;
 
-_Static_assert(sizeof(FreePacket) == 20 && offsetof(FreePacket, entry) == 4 &&
-                   offsetof(FreePacket, length) == 12 && offsetof(FreePacket, end_guard) == 16,
+_Static_assert(sizeof(PacketPool) + sizeof(FreePacket) == PACKET_POOL_OVERHEAD &&
+                   offsetof(FreePacket, entry) == 4 && offsetof(FreePacket, length) == 12 &&
+                   offsetof(FreePacket, end_guard) == 16,
                "Free controller packet");
-_Static_assert(sizeof(Packet) == 24 && offsetof(Packet, entry) == 4 &&
+_Static_assert(sizeof(Packet) == PACKET_HEADER_SIZE && offsetof(Packet, entry) == 4 &&
                    offsetof(Packet, pool) == 12 && offsetof(Packet, length) == 16 &&
                    offsetof(Packet, references) == 19 && offsetof(Packet, end_guard) == 20,
                "Controller packet");

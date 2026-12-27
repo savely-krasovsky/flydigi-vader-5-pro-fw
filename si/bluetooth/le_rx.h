@@ -4,8 +4,6 @@
 #include "bluetooth/le_radio.h"
 #include "system/interrupt.h"
 
-enum { LE_RX_CAPACITY = 255 };
-
 struct LeLink;
 typedef void (*LeDelivery)(struct LeLink *link, struct LeReceive *packet);
 

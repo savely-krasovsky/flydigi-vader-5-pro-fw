@@ -243,7 +243,6 @@ INTERRUPT void le_rx_irq(void)
 
 static void receive_payload(LeRadio *radio, struct LeReceive *packet)
 {
-    enum { MIC_SIZE = 4 };
     uint8_t result[16] = {0};
     uint8_t nonce[13];
     uint8_t plain[sizeof *packet + LE_RX_CAPACITY] = {0};
@@ -261,9 +260,9 @@ static void receive_payload(LeRadio *radio, struct LeReceive *packet)
         for (;;) {
         }
     }
-    packet->length -= MIC_SIZE;
+    packet->length -= LE_MIC_SIZE;
     ccm_transfer(radio->session_key, nonce, &header, 1, plain, packet->length, packet->payload,
-                 result, MIC_SIZE, CCM_RECEIVE);
+                 result, LE_MIC_SIZE, CCM_RECEIVE);
     memcpy(packet->payload, plain, packet->length);
 }
 

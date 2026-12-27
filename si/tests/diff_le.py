@@ -956,8 +956,35 @@ def slot_pair(elf, app, model=LePort):
     return pair
 
 
+def check_dma_capacity(pair):
+    # Fill both pools at once. Each unrounded packet budget is one byte
+    # short of a word, so the final allocation must use a shorter payload.
+    packets = []
+    for name, entry, base, stride, count, full, last in (
+            ("le_rx_alloc", 0x1E18CAE, RX_POOL, 308, 7, 255, 248),
+            ("le_tx_alloc", 0x1E19F20, TX_POOL, 296, 15, 251, 236)):
+        def allocate(size):
+            return pair.call(name, entry, size, result=True)
+
+        for index in range(count):
+            data = allocate(full)
+            require(data == base+40+index*stride, "Full-size LE packet stride")
+            packets.append(data)
+        require(not allocate(full) and not allocate(last+1), "LE packet capacity")
+        data = allocate(last)
+        require(data == base+40+count*stride, "LE packet tail")
+        packets.append(data)
+        require(not allocate(0), "Exhausted LE packet pool")
+
+    for data in reversed(packets):
+        pair.call("le_dma_release", 0x1E0E596, data)
+    for base, capacity in ((RX_POOL, 2456), (TX_POOL, 4720)):
+        require(pair.factory.read(base+28, "H") == (capacity,), "LE pool fully coalesced")
+
+
 def compare_slots(elf, app):
     pair = slot_pair(elf, app)
+    check_dma_capacity(pair)
     for power, state, substate in ((0, 1, 1), (4, 3, 1), (9, 1, 0), (15, 6, 1), (4, 3, 2)):
         for cpu in pair.both:
             cpu.write(0x493C, "H", power << 12)

@@ -1935,7 +1935,15 @@ simulating over-the-air timing.
 
 The controller stores its active slot count immediately after the 0x2140
 bytes of DMA memory. All eight instance flags are visible to the radio.
-Only the first two have backing slots on this board. [Slot setup](bluetooth/le_slot.c)
+Only the first two have backing slots on this board. The RX and TX
+pools reserve 2,492 and 4,756 bytes, including the two list heads and
+the free block header. Their byte budgets fit eight and sixteen packets
+before the allocator rounds each block up to a word. This leaves room
+for seven 255-byte RX buffers plus a 248-byte tail, and fifteen 251-byte
+TX payloads plus a 236-byte tail. The [slot tests](tests/diff_le.py)
+fill both pools together and check that release restores both capacities.
+
+[Slot setup](bluetooth/le_slot.c)
 writes advertising defaults to the two DMA banks in halfword order.
 Classic and LE use the same [transmit tables](bluetooth/radio_frame.c)
 and Q20 oscillator correction. The [slot comparison](tests/diff_le.py)
