@@ -5,16 +5,35 @@
 #include "switch/report.h"
 #include "switch/rumble.h"
 
+/* Subcommands 10 and 11 carry a little-endian 32-bit SPI address.
+ * SI selects its emulated page using the low two bytes only. */
+typedef struct {
+    uint8_t low, high, upper[2], length;
+} SwitchPageHeader;
+
 typedef struct {
     RumblePacket vibration;
-    uint8_t command, data[53];
+    uint8_t command;
+    union {
+        uint8_t data[53];
+        struct {
+            SwitchPageHeader header;
+            uint8_t values[48];
+        } page;
+    };
 } SwitchOutput;
 
 typedef struct {
     uint8_t id, timestamp, battery;
     SwitchState input;
     uint8_t vibration, ack, command;
-    uint8_t data[34];
+    union {
+        uint8_t data[34];
+        struct {
+            SwitchPageHeader header;
+            uint8_t values[29];
+        } page;
+    };
 } SwitchReply;
 
 typedef struct {
@@ -22,6 +41,10 @@ typedef struct {
     SwitchReply reply;
 } SwitchReplyPacket;
 
+_Static_assert(sizeof(SwitchPageHeader) == 5 && offsetof(SwitchPageHeader, length) == 4 &&
+                   offsetof(SwitchOutput, page.values) == 16 &&
+                   offsetof(SwitchReply, page.values) == 20,
+               "Switch SPI transfers");
 _Static_assert(sizeof(SwitchOutput) == 64 && offsetof(SwitchOutput, data) == 11, "Switch output");
 _Static_assert(sizeof(SwitchReply) == 49 && offsetof(SwitchReply, data) == 15, "Switch 21");
 _Static_assert(sizeof(SwitchReplyPacket) == 59, "Switch ACL reply");
