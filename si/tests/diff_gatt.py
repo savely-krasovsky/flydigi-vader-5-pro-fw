@@ -34,14 +34,17 @@ class DiscoveryServer(Server):
 
     def transmit(self, kind, address, size, unused):
         if self.expected_buffer is not None:
-            # The callback receives the ACL header immediately after H4.
-            capacity = {"standard": 53, "secondary": 32}[self.expected_buffer]
+            # The callback receives the ACL header. Templates retain their
+            # leading H4 byte, while variable-value reads skip that byte.
+            capacity = {"standard": 53, "secondary": 32, "value": 255}[self.expected_buffer]
             base = address - 1
-            require(self.read(base, "B") == (2,) and size+1 <= capacity, "H4 discovery template")
+            if self.expected_buffer != "value":
+                require(self.read(base, "B") == (2,), "H4 ATT template")
+            require(size+1 <= capacity, "ATT response capacity")
             require(self.cpu.get_reg("sp") <= base <= self.call_stack-capacity,
-                    "Stack discovery reply")
+                    "Stack ATT reply")
             previous = self.reply_bases.setdefault(self.expected_buffer, base)
-            require(base == previous, "Shared discovery workspace")
+            require(base == previous, "Shared ATT workspace")
         super().transmit(kind, address, size, unused)
 
 
@@ -178,10 +181,13 @@ def compare(elf, app):
 
 
 class ReadServer(DiscoveryServer):
-    ordered_windows = DiscoveryServer.ordered_windows + ((0x2964, 4),)
+    ordered_windows = DiscoveryServer.ordered_windows + ((0x2964, 4), (0x29CC, 20))
     observe_spare = False
+    inspect_version = False
 
     def transmit(self, kind, address, size, unused):
+        if self.inspect_version:
+            self.version_copy = self.load(address-1, 17)
         if self.observe_spare:
             self.spare, = self.read(address+size, "B")
         super().transmit(kind, address, size, unused)
@@ -204,8 +210,15 @@ def compare_reads(elf, app):
     for cpu in pair.both:
         cpu.hook(cpu.symbols.get("task_post", 0x259E), lambda *args, c=cpu: post(c, *args))
 
-    def read(handle):
-        return pair.receive(4, pack("<BH", 10, handle))
+    def read(handle, workspace=None):
+        for cpu in pair.both:
+            cpu.expected_buffer = workspace
+        events = pair.receive(4, pack("<BH", 10, handle))
+        if workspace is not None:
+            require(events and events[-1][0] == "hci", f"ATT read response for {handle}")
+            for cpu in pair.both:
+                cpu.expected_buffer = None
+        return events
 
     for profile, enabled in product((0, 1, 4), (0, 1)):
         pair.prepare()
@@ -223,6 +236,24 @@ def compare_reads(elf, app):
             if profile == 0:
                 require(not effects, "Inactive HID attributes")
 
+    # A Read Response for a fixed attribute reuses the discovery buffer.
+    # Variable-length name and report-map replies share a separate tail
+    # of the ACL frame. Exercise both with the same live transport.
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+1326, "B", 1)
+        cpu.expected_buffer = "standard"
+    pair.receive(4, pack("<BHH", 4, 10, 11))
+    for handle in (5, 7, 11, 14, 15, 19, 20, 25, 29, 30, 31, 34, 35, 38, 40, 45, 49):
+        read(handle, "standard")
+    for handle in (3, 21, 28):
+        read(handle, "value")
+    for cpu in pair.both:
+        standard, value = cpu.reply_bases["standard"], cpu.reply_bases["value"]
+        require(standard+53 <= value or value+255 <= standard, "Disjoint ATT reply buffers")
+    frame = pair.factory.call_stack-52-872
+    require(pair.factory.reply_bases == {"standard": frame+10, "value": frame+617},
+            "SI ATT value buffer ends at the saved registers")
+
     for cpu in pair.both:
         cpu.write(CONTROLLER+1326, "B", 1)
         # A refresh rewrites the separators as well as the four digits.
@@ -232,6 +263,18 @@ def compare_reads(elf, app):
             cpu.write(0x2964, "H", version)
         digits = b".".join(bytes([0x30 | (version >> shift & 15)]) for shift in (12, 8, 4, 0))
         require(read(14)[0][1][9:] == digits, "Main version formatting")
+
+    # The writable reply length governs the transfer, but the host copies
+    # the entire version template into the shared buffer before it sends.
+    for cpu in pair.both:
+        cpu.write(0x2964, "H", 0x1234)
+        cpu.write(0x29CC+3, "HH", 10, 6)
+        cpu.inspect_version = True
+    require(read(14, "standard")[0][1][9:] == b"1.2.3", "Short firmware revision")
+    for cpu in pair.both:
+        require(cpu.version_copy[10:] == b"1.2.3.4", "Complete firmware revision template")
+        cpu.inspect_version = False
+        cpu.write(0x29CC+3, "HH", 12, 8)
 
     # Change the live CID immediately after the request snapshot. Short
     # templates retain the original channel. The firmware revision uses

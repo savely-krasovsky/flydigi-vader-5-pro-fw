@@ -1,9 +1,8 @@
 #include "bluetooth/att_packet.h"
 #include "reconstruction/catalog.h"
-#include "reconstruction/initial.h"
+#include "reconstruction/startup.h"
 #include "base/hid_items.h"
 #include "link/bluetooth.h"
-#include "link/identity.h"
 #include "reconstruction/ram.h"
 #include "system/message.h"
 #include "system/task_config.h"
@@ -29,7 +28,7 @@ enum {
         PHYSICAL_MAX(0), INPUT(VARIABLE), USAGE(Y)
 
 // clang-format off
-static const uint8_t touch_report[] = {
+const uint8_t touch_report[] = {
     PAGE(DIGITIZERS), USAGE(TOUCH_SCREEN), COLLECTION(APPLICATION),
     USAGE(FINGER), COLLECTION(2), CONTACT_FLAGS, POSITION, INPUT(VARIABLE), END_COLLECTION,
     COLLECTION(2), PAGE(DIGITIZERS), CONTACT_FLAGS, POSITION, INPUT(VARIABLE), END_COLLECTION,
@@ -61,13 +60,34 @@ _Static_assert(offsetof(Controller, advertisement.text) + sizeof controller.adve
                    ATT_VALUE + sizeof controller.advertisement.text < ATT_READ_CAPACITY,
                "Full name and spare octet");
 
-static VersionReply firmware_revision = {{ATT_PACKET(8), ATT_READ_REPLY}, "0.0.0.0"};
+VersionReply firmware_revision = {{ATT_PACKET(8), ATT_READ_REPLY}, "0.0.0.0"};
 _Static_assert(sizeof(VersionReply) == 17 && offsetof(VersionReply, text) == 10,
                "GATT firmware revision");
 
-static void read_version(void)
+static AttBearer current_bearer(void)
 {
-    uint16_t version = runtime.main_version;
+    const uint8_t *handle = (const uint8_t *)&controller.le_handle.value;
+    const uint8_t *channel = (const uint8_t *)&controller.att_channel;
+    return (AttBearer){{handle[0], handle[1]}, {channel[0], channel[1]}};
+}
+
+static void read_value(uint8_t reply[ATT_READ_CAPACITY], const uint8_t *value, uint8_t length,
+                       AttBearer bearer)
+{
+    att_set_bearer(reply, bearer);
+    reply[ACL_SIZE] = length + 5;
+    reply[ACL_SIZE + 1] = (length + 5) >> 8;
+    reply[L2CAP_SIZE] = length + 1;
+    reply[L2CAP_SIZE + 1] = (length + 1) >> 8;
+    reply[ATT_OPCODE] = ATT_READ_REPLY;
+    for (unsigned i = 0; i < length + 1u; ++i)
+        reply[ATT_VALUE + i] = value[i];
+    hci_send_acl(reply + 1, length + 9);
+}
+
+static void read_version(AttReplies *reply)
+{
+    uint16_t version = startup.runtime.main_version;
     char text[sizeof firmware_revision.text] = "0.0.0.0";
     for (unsigned i = 0; i < 4; i++) {
         text[2 * i] = '0' | (version >> 12);
@@ -75,23 +95,28 @@ static void read_version(void)
     }
     /* Publish all seven bytes, including the separators, before sampling
      * the connection and channel again for the response. */
-    memcpy(firmware_revision.text, text, sizeof text);
-    att_send_template((const uint8_t *)&firmware_revision);
+    memcpy(startup.version.text, text, sizeof text);
+    /* The complete template is copied even though its writable ACL
+     * header supplies the transmitted length. */
+    uint16_t size = (uint8_t)(startup.version.header[ACL_SIZE] + 5) |
+                    (startup.version.header[ACL_SIZE + 1] << 8);
+    ATT_LOAD_REPLY(reply->standard, startup.version, current_bearer());
+    hci_send_acl(reply->standard + 1, size - 1);
 }
 
-static void read_name(void)
+static void read_name(AttReplies *reply)
 {
     controller.wireless_ready = 1;
     controller.peer_state = 1;
-    task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);
+    task_post(catalog.bt_main_name, BT_LE_CONNECTED, 0, NULL);
     /* Posting can switch tasks. Use the live bearer and local name.
      * With a full 19-byte name the extra octet is the next byte of RAM. */
     uint8_t length = controller.advertisement.length - 1;
     const uint8_t *name = (const uint8_t *)&controller + offsetof(Controller, advertisement.text);
-    att_read_value(name, length, att_current_bearer());
+    read_value(reply->value, name, length, current_bearer());
 }
 
-void att_read(unsigned handle, AttBearer bearer)
+void att_read(unsigned handle, AttBearer bearer, AttReplies *reply)
 {
     if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
         att_read_zero();
@@ -105,78 +130,74 @@ void att_read(unsigned handle, AttBearer bearer)
      * from this request, even if another packet has since arrived. */
     switch (handle) {
         case 3:
-            read_name();
+            read_name(reply);
             break;
         case 5:
-            att_send_packet(gamepad_appearance, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.gamepad_appearance, bearer);
             break;
         case 7:
-            att_send_packet(preferred_parameters, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.preferred_parameters, bearer);
             break;
         case 11:
-            att_send_packet(manufacturer_name, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.manufacturer_name, bearer);
             break;
         case 14:
-            read_version();
+            read_version(reply);
             break;
         case 15:
-            att_send_packet(pnp_value, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.pnp_value, bearer);
             break;
         case 19:
-            att_send_packet(hid_information, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.hid_information, bearer);
             break;
         case 20:
-            att_send_packet(empty_report, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.empty_report, bearer);
             break;
         case REPORT_MAP_HANDLE:
         case 28:
-            att_read_value(touch_report, READ_PAYLOAD, bearer);
+            read_value(reply->value, catalog.reports.touch_report, READ_PAYLOAD, bearer);
             break;
         case 25:
-            att_send_packet(touch_input_id, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.touch_input_id, bearer);
             break;
         case 29:
-            att_send_packet(touch_output_id, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.touch_output_id, bearer);
             break;
         case 30:
-            att_send_packet(first_contact, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.first_contact, bearer);
             break;
         case 31:
         case 35:
-            att_send_packet(catalog.word_reply, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.word_reply, bearer);
             break;
         case 34:
-            att_send_packet(second_contact, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.second_contact, bearer);
             break;
         case 38:
-            att_send_packet(third_contact, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.third_contact, bearer);
             break;
         case 39:
             att_read_word(1);
             break;
-        case 40: {
-            uint8_t id[sizeof touch_output_id];
-            memcpy(id, touch_output_id, sizeof id);
-            id[ATT_VALUE] = 4;
-            att_send_packet(id, bearer);
+        case 40:
+            ATT_LOAD_REPLY(reply->standard, catalog.touch_output_id, bearer);
+            reply->standard[ATT_VALUE] = 4;
+            hci_send_acl(reply->standard + 1, sizeof catalog.touch_output_id - 1);
             break;
-        }
         case 44:
         case 48:
             att_read_word(0);
             break;
         case 45:
-            att_send_packet(image_identity_name, bearer);
+            ATT_SEND_REPLY(reply->standard, catalog.image_identity_name, bearer);
             break;
-        case 49: {
-            uint8_t reply[sizeof image_block_name];
-            memcpy(reply, image_block_name, sizeof reply);
+        case 49:
+            ATT_LOAD_REPLY(reply->standard, catalog.image_block_name, bearer);
             /* This handle returns the battery value in the first byte
              * of an image block label and retains the rest of the label. */
-            reply[ATT_VALUE] = controller.host_enabled ? 100 : 0;
-            att_send_packet(reply, bearer);
+            reply->standard[ATT_VALUE] = controller.host_enabled ? 100 : 0;
+            hci_send_acl(reply->standard + 1, sizeof catalog.image_block_name - 1);
             break;
-        }
         default:
             att_read_zero();
             break;

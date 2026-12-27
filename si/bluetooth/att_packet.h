@@ -16,11 +16,19 @@ enum { GATT_DECLARATION = 0x2803, CLIENT_CONFIGURATION = 0x2902 };
 #define SERIAL_UUID(id)                                                                            \
     0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0, 0x93, 0xf3, 0xa3, 0xb5, id, 0, 0x40, 0x6e
 
-#define ATT_REPLY_BYTES(opcode, ...)                                                               \
-    {ATT_PACKET(1 + sizeof((uint8_t[]){__VA_ARGS__})), opcode, __VA_ARGS__}
+/* The host assembles inline ATT replies in three reusable buffers.
+ * Revision and input/output declarations share the second short buffer.
+ * Names and report map prefixes go through the long-value path. */
+struct AttReplies {
+    uint8_t standard[ATT_TEMPLATE_CAPACITY];
+    uint8_t secondary[ATT_VALUE + 1 + 3 * 7];
+    uint8_t value[ATT_READ_CAPACITY];
+};
+
 #define ATT_REPLY(name, opcode, ...)                                                               \
-    static const uint8_t name[] = ATT_REPLY_BYTES(opcode, __VA_ARGS__);                            \
-    _Static_assert(sizeof name <= ATT_TEMPLATE_CAPACITY, "ATT template capacity")
+    const uint8_t name[] = {ATT_PACKET(1 + sizeof((uint8_t[]){__VA_ARGS__})), opcode,              \
+                            __VA_ARGS__};                                                          \
+    _Static_assert(sizeof name == sizeof catalog.name, "ATT catalog entry")
 
 static inline void att_set_bearer(uint8_t *reply, AttBearer bearer)
 {
@@ -30,11 +38,22 @@ static inline void att_set_bearer(uint8_t *reply, AttBearer bearer)
     reply[L2CAP_CHANNEL + 1] = bearer.channel[1];
 }
 
-AttBearer att_current_bearer(void);
-void att_send_packet(const uint8_t *packet, AttBearer bearer);
-/* As for Read Blob, up to 244 data octets followed by a readable spare octet. */
-void att_read_value(const uint8_t *value, uint8_t length, AttBearer bearer);
-void att_send_template(const uint8_t *packet);
+/* Copy a complete H4 object, then set its connection and channel. Some
+ * replies sample the bearer at this point, after preparing the payload. */
+#define ATT_LOAD_REPLY(buffer, source, bearer)                                                     \
+    do {                                                                                           \
+        _Static_assert(sizeof(source) <= sizeof(buffer), "ATT reply capacity");                    \
+        const uint8_t *bytes = (const uint8_t *)&(source);                                         \
+        for (unsigned i = 0; i < sizeof(source); i++)                                              \
+            (buffer)[i] = bytes[i];                                                                \
+        att_set_bearer((buffer), (bearer));                                                        \
+    } while (0)
+
+#define ATT_SEND_REPLY(buffer, source, bearer)                                                     \
+    do {                                                                                           \
+        ATT_LOAD_REPLY(buffer, source, bearer);                                                    \
+        hci_send_acl((buffer) + 1, sizeof(source) - 1);                                            \
+    } while (0)
 
 typedef struct {
     uint8_t header[10];

@@ -1,7 +1,7 @@
 #include "bluetooth/host.h"
 #include "bluetooth/le_packet.h"
 #include "reconstruction/initial.h"
-#include "bluetooth/att.h"
+#include "bluetooth/att_packet.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/serial.h"
@@ -104,9 +104,10 @@ void le_acl(const uint8_t *packet, uint8_t handle_low)
             break;
         default: {
             uint8_t opcode = packet[8];
+            AttReplies reply;
             AttBearer bearer = {{connection, connection >> 8}, {low, high}};
             if (opcode == ATT_READ)
-                att_read(handle_id, bearer);
+                att_read(handle_id, bearer, &reply);
             else if (opcode == ATT_READ_BLOB)
                 att_read_blob(handle_id);
             else if (opcode == ATT_WRITE)
@@ -115,7 +116,7 @@ void le_acl(const uint8_t *packet, uint8_t handle_low)
                 write_command(packet + 11, packet[4] - 3);
             else {
                 AttQuery query = {packet + 8, bearer, handle_id, type, opcode};
-                att_discover(&query);
+                att_discover(&query, &reply);
             }
             break;
         }
