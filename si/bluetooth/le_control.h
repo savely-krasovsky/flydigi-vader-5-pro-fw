@@ -24,7 +24,7 @@ typedef enum {
     LE_BLOCK_DATA = 17,
     LE_BLOCK_CONTROL,
     LE_RX_EMPTY,
-    LE_TRIGGER,
+    LE_SET_RF_DEBUG,
     LE_LOAD_ADV_DATA,
     LE_LOAD_SCAN_RESPONSE,
     LE_SET_HOLD

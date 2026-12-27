@@ -1001,6 +1001,18 @@ def compare_slots(elf, app):
 class ConnectionSetup(LePort):
     # Single-step just one transition to observe intermediate DMA writes.
     option_trace = None
+    debug_index = None
+
+    def mmio(self, address, width, write, value):
+        if self.debug_index is not None and address == PORT-28 and not write:
+            # The RF debug index comes from the register argument save area.
+            # Change the argument at the gate read to detect a late fetch.
+            slot = self.call_stack-8
+            require(self.read(self.cpu.get_reg("sp"), "I") == (slot+4,), "LE debug cursor")
+            require(self.read(slot, "I") == (self.debug_index,), "LE debug argument slot")
+            self.write(slot, "I", self.debug_index ^ 0xffff)
+            self.debug_index = None
+        return super().mmio(address, width, write, value)
 
     def run(self, count):
         if self.option_trace is None:
@@ -1084,12 +1096,14 @@ def compare_control(elf, app):
                 cpu.write(radio+392, "I", PAYLOAD if valid else radio+392)
                 cpu.regs[-28] = valid
             control(19, PAYLOAD)
-            for event in (0, 1, 0xFFFF, 0x10000, 0x13456, 0x89ABCDEF):
+            for debug_index in (0, 1, 0xFFFF, 0x10000, 0x13456, 0x89ABCDEF):
                 for cpu in pair.both:
                     cpu.regs[24] = 0x12345678
-                control(20, event)
-                expected = ((event & 0xFFFF) << 8 | 1) if valid else 0x12345678
-                require(pair.factory.regs[24] == expected, "Trigger word and enable gate")
+                    cpu.debug_index = debug_index
+                control(20, debug_index)
+                require(all(cpu.debug_index is None for cpu in pair.both), "LE debug enable read")
+                expected = ((debug_index & 0xFFFF) << 8 | 1) if valid else 0x12345678
+                require(pair.factory.regs[24] == expected, "RF debug word and enable gate")
         for size in (0, 1, 4, 13, 31, 2):
             for cpu in pair.both:
                 cpu.write(PAYLOAD, "B", size)
