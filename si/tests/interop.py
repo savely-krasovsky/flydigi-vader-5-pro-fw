@@ -314,7 +314,11 @@ def check(main, component):
             "GATT firmware revision differs from the version provided by Main")
     si.write(CONTROLLER+1326, "B", profile)
 
+    clocks = bridge.clocks
+    require(call("board_select", 1, 1, serial, 14) == 0 and bridge.clocks == clocks,
+            "Invalid serial length clocked a SELECT request")
     require(call("board_select", 1, 1, serial, 13) == 1, "Select Switch")
+    require(si.requests[-1] == packet(0x20, b"\x01\x01"), "SELECT sends only group and action")
     require(si.take_event() == 0x400007, "Bluetooth task did not receive the connect event")
     si.call("task_launch", 0x1DF0210, si.symbols["stack_name"])
     si.call("task_launch", 0x1DF0200, si.symbols["controller_name"])
