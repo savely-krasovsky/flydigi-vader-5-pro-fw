@@ -9,7 +9,7 @@ from factory_code import branch_target, coverage_by_area, switch_table
 from machine import DATA, FLASH
 from trace_slots import byte_ranges, parallel_slots
 from research.regions import (compare_calls, compare_instructions, direct_calls, execution_gaps,
-                              implementation_map, open_code)
+                              file_inventory, implementation_map, open_code)
 
 
 class RegionTests(unittest.TestCase):
@@ -83,6 +83,35 @@ class RegionTests(unittest.TestCase):
             dict(**rows[3], instruction_bytes=6, visited=6),
             dict(**rows[0], instruction_bytes=2, visited=0),
         ])
+
+    def test_file_inventory(self):
+        # The switch table belongs to a matched function, unlike the
+        # alignment after it. A zero-filled RAM object owns the last byte.
+        app = bytes([1, 2, 3, 4, 0x80, 0, 5, 6, 7, 8, 0, 0])
+        rows = [dict(offset=0, size=4, status="exact"), dict(offset=6, size=2, status="size"),
+                dict(offset=8, size=2, status="exact")]
+        code = {0, 1, 4, 5, 6, 7}
+        parts = file_inventory(app, rows, code, {2, 3}, {11})
+        self.assertEqual(parts["function_code"], dict(bytes=4, exact=2))
+        self.assertEqual(parts["data"], dict(bytes=2, exact=2))
+        self.assertEqual(parts["inline_tables"], dict(bytes=2, exact=2))
+        self.assertEqual(parts["unassigned_code"],
+                         dict(bytes=2, exact=0, nonzero=1, ranges=[[4, 6]]))
+        self.assertEqual(parts["unassigned_data"]["ranges"], [[10, 11]])
+        self.assertEqual(parts["copied_zeros"]["ranges"], [[11, 12]])
+        for invalid in (rows + rows[:1], rows + [dict(offset=10, size=4, status="exact")]):
+            with self.assertRaises(AssertionError):
+                file_inventory(app, invalid, code, {2, 3}, {11})
+        with self.assertRaises(AssertionError):
+            file_inventory(app, rows, code, {2, 3}, {8})
+        with self.assertRaises(AssertionError):
+            file_inventory(app, rows, code, {2, 3}, {len(app)})
+        with self.assertRaises(AssertionError):
+            file_inventory(app, rows, code | {-1}, {2, 3}, {11})
+        with self.assertRaises(AssertionError):
+            file_inventory(app[:-1] + b"\x01", rows, code, {2, 3}, {11})
+        with self.assertRaises(AssertionError):
+            file_inventory(app, rows, code, {1, 2}, {11})
 
     def test_implementation_map(self):
         rows = [{"provider": "c", "offset": 4, "size": 6},

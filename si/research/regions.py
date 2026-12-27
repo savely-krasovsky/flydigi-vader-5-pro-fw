@@ -7,10 +7,12 @@ from collections import Counter
 from functools import cache
 from pathlib import Path
 
+from elftools.elf.elffile import ELFFile
 from pi32v2_emu.encoding import TABLE
 
+from diff_reset import copied_zeros
 from factory_code import branch_target, instructions, survey
-from machine import Machine, reference, require
+from machine import DATA, FLASH, Machine, reference, require
 from trace_slots import byte_ranges
 
 
@@ -76,6 +78,50 @@ def compare_instructions(factory, linked, address, length):
                 register_only=registers, register_bytes=register_bytes)
 
 
+def file_inventory(app, rows, code, tables, copied):
+    """Partition the original file independently of any execution trace."""
+    claimed, exact = set(), set()
+    for row in rows:
+        start = row["offset"]
+        end = start + row["size"]
+        require(0 <= start < end <= len(app), "Comparison range outside application")
+        span = range(start, end)
+        require(claimed.isdisjoint(span), "Overlapping comparison ranges")
+        claimed.update(span)
+        if row["status"] == "exact":
+            exact.update(span)
+
+    offsets = set(range(len(app)))
+    require(code <= offsets and copied <= offsets, "Map outside application")
+    require(code.isdisjoint(tables) and tables <= claimed, "Invalid inline table mapping")
+    require(copied.isdisjoint(claimed | code) and not any(app[i] for i in copied),
+            "Expected zero-filled RAM objects outside comparison ranges")
+    parts = {
+        "function_code": code & claimed,
+        "inline_tables": tables,
+        "data": claimed - code - tables,
+        "copied_zeros": copied,
+        "unassigned_code": code - claimed,
+        "unassigned_data": offsets - claimed - code - copied,
+    }
+    require(sum(map(len, parts.values())) == len(app), "Incomplete file inventory")
+    result = {}
+    for name, offsets in parts.items():
+        counts = dict(bytes=len(offsets), exact=len(offsets & exact))
+        if name.startswith("unassigned_") or name == "copied_zeros":
+            counts.update(nonzero=sum(app[i] != 0 for i in offsets), ranges=byte_ranges(offsets))
+        result[name] = counts
+    return result
+
+
+def copied_offsets(elf):
+    """Locate NOBITS objects inside the RAM image copied by the reset vector."""
+    with elf.open("rb") as stream:
+        for _, start, size in copied_zeros(ELFFile(stream)):
+            offset = DATA - FLASH + start
+            yield from range(offset, offset + size)
+
+
 def implementation_map(rows, instructions):
     """Project linked definitions onto their disjoint factory function spans."""
     providers = {kind: set() for kind in ("c", "assembly", "sdk", "runtime")}
@@ -137,9 +183,13 @@ def report(app, output):
         if row["status"] == "exact":
             identical.update(range(row["offset"], row["offset"] + row["size"]))
     providers = implementation_map(matches["ranges"], mapped)
+    inventory = file_inventory(app, matches["ranges"], mapped, tables,
+                               set(copied_offsets(output / "layout.elf")))
+    require(sum(item["exact"] for item in inventory.values()) == matches["exact_bytes"],
+            "File inventory and exact totals disagree")
     native = providers["c"]
     areas = {}
-    print(f"{count} instructions, {len(mapped)} bytes, {tables} inline table bytes")
+    print(f"{count} instructions, {len(mapped)} bytes, {len(tables)} inline table bytes")
     print(f"{'Region':26} {'Bytes':>7} {'Share':>8} {'C spans':>8} {'Visited':>8} {'Exact':>8}")
     for title, offsets in [*regions.items(), ("All instruction regions", mapped)]:
         counts = {name: len(offsets & entries) for name, entries in providers.items()}
@@ -156,6 +206,10 @@ def report(app, output):
               f"code), {len(entries & visited)} visited, {len(entries & identical)} exact")
     print(f"Outside instruction regions: {len(app)-len(mapped)} bytes "
           f"({len(identical-mapped)} exact)")
+    print("File inventory (disjoint bytes)")
+    for name, item in inventory.items():
+        extra = f", {item['nonzero']} nonzero" if "nonzero" in item else ""
+        print(f"{name:26} {item['bytes']:7} bytes, {item['exact']:6} exact{extra}")
     gaps = execution_gaps(matches["ranges"], mapped, visited)
     unvisited = mapped - visited
     require(sum(g["bytes"] for g in gaps) == len(unvisited), "Missing instruction count")
@@ -184,8 +238,8 @@ def report(app, output):
             trace = f"{row['visited']}/{row['instruction_bytes']}"
             print(f"{row['section']:32} {row['size']:8} {row['placed_bytes']:8} "
                   f"{diff if diff is not None else '-':>10} {trace:>26}")
-    summary = dict(instructions=count, table_bytes=tables, instruction_bytes=len(mapped),
-                   regions=areas, gaps=gaps, open_code=pending)
+    summary = dict(instructions=count, table_bytes=len(tables), instruction_bytes=len(mapped),
+                   regions=areas, gaps=gaps, open_code=pending, file_inventory=inventory)
     (output / "regions.json").write_text(json.dumps(summary, indent=2) + "\n")
 
 

@@ -170,6 +170,35 @@ linked bytes, including relocations and tables. It is null when the
 address or size differs. Even a single differing byte keeps the whole
 range out of the exact total.
 
+## Account for the whole file
+
+The same target writes a disjoint `file_inventory` in `regions.json`.
+For the SDK layout link the six categories account for all 217,948
+bytes in the original application. Exact bytes can only come from
+complete matching ranges.
+
+| Factory file content | Bytes | In exact ranges |
+| --- | ---: | ---: |
+| Instructions within function ranges | 188,444 | 136,010 |
+| Inline switch tables | 2,398 | 1,216 |
+| Other data in comparison ranges | 22,309 | 22,309 |
+| Zero-initialized objects in the RAM copy | 128 | 0 |
+| Between RAM functions in the instruction map | 8 | 0 |
+| Remaining bytes outside the instruction map | 4,661 | 0 |
+| Total | 217,948 | 159,535 |
+
+The last three groups include half-open file offsets and counts of
+nonzero bytes. The reset vector copies the 128 zero bytes to objects
+described by `SHT_NOBITS` sections in the layout ELF. The four gaps
+between RAM functions contain five nonzero bytes and remain in the
+188,452-byte instruction denominator. The remaining 4,661 bytes are
+all zero. Zero contents alone do not establish the purpose of a span
+or make it available for other uses.
+
+Without the SDK, 6,922 more instruction bytes and 1,761 more data bytes
+fall outside comparison ranges. The file size and instruction denominator
+stay the same across both profiles.
+
 ## Static comparisons
 
 For C functions linked at their original addresses, `calls` compares
