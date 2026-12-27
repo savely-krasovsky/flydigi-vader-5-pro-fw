@@ -38,12 +38,15 @@ typedef struct {
     };
 } LmpRequest;
 
-_Static_assert(sizeof(LmpRequest) == 24 && offsetof(LmpRequest, pin.data) == 8 &&
-                   offsetof(LmpRequest, voice.setting) == 12,
+_Static_assert(sizeof(LmpRequest) == 24 && offsetof(LmpRequest, opcode) == 0 &&
+                   offsetof(LmpRequest, pin.data) == 8 && offsetof(LmpRequest, voice.setting) == 12,
                "Link control request");
 
+/* The role machine receives the command word by reference. Host commands
+ * point at the first member of a complete LmpRequest. Incoming packets
+ * share one zero word for the duration of the receive loop. */
 typedef int (*LmpHandler)(LmpConnection *connection, ReceivePacket *packet,
-                          const LmpRequest *request);
+                          const uint32_t *command);
 
 struct PairingState {
     uint8_t local_capability, local_oob, local_authentication, local_key_size;
@@ -117,7 +120,7 @@ void lmp_connection_command(const uint32_t *arguments);
 void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args);
 void lmp_request(LmpConnection *connection, const char *format, ...);
 void lmp_response(LmpConnection *connection, const char *format, ...);
-void lmp_process(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request);
+void lmp_process(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command);
 void lmp_request_features(LmpConnection *connection);
 void lmp_request_version(LmpConnection *connection);
 void lmp_request_extended_features(LmpConnection *connection);

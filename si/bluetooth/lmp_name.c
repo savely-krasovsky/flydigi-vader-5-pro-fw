@@ -57,9 +57,9 @@ static void handle_name_reply(LmpConnection *connection, uint8_t opcode, uint8_t
     }
 }
 
-int lmp_query_name(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request)
+int lmp_query_name(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command)
 {
-    (void)request;
+    (void)command;
     uint8_t opcode = 0, extended = 0, reason = 0;
     if (packet)
         lmp_decode(connection, packet, &opcode, &extended, &reason);

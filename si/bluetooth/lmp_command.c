@@ -132,6 +132,6 @@ void lmp_connection_command(const uint32_t *arguments)
             lmp_detach(connection, request->option);
             break;
     }
-    lmp_process(connection, NULL, request);
+    lmp_process(connection, NULL, &request->opcode);
     lmp_release_connections();
 }

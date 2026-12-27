@@ -4,6 +4,6 @@
 #include "bluetooth/lmp.h"
 
 void lmp_request_name(LmpConnection *connection);
-int lmp_query_name(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request);
+int lmp_query_name(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command);
 
 #endif

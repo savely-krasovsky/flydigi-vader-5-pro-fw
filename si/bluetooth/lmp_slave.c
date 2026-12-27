@@ -534,8 +534,10 @@ static int connected(LmpConnection *connection, uint8_t opcode, ReceivePacket *p
     return 0;
 }
 
-int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request)
+int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command)
 {
+    const LmpRequest *request =
+        command && !*command ? &(const LmpRequest){.opcode = 0} : (const LmpRequest *)command;
     uint8_t opcode = 0, extended = 0, reason = 0;
     if (packet)
         lmp_decode(connection, packet, &opcode, &extended, &reason);

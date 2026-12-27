@@ -324,6 +324,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.classic_rf_code.afh)"
         elif item.section == ".text.radio_calibrated":
             selector = "*.lto.o(.text.classic_rf_code.offset)"
+        elif item.section == ".text.lmp_process":
+            selector = "*.lto.o(.text.classic_lmp_code.receive)"
         elif item.section == ".text.radio_link_control":
             selector = "*.lto.o(.text.classic_rf_code.tx)"
         elif item.section == ".text.radio_gain":
