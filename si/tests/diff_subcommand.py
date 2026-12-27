@@ -12,6 +12,9 @@ from machine import require
 class SwitchHost(Board):
     change_command = False
     observe = False
+    interrupt_length = False
+    page = None
+    page_source = None
 
     def record_phase(self, phase):
         self.phases.append((phase, self.load(CONTROLLER, 6712)))
@@ -25,11 +28,25 @@ class SwitchHost(Board):
         if self.observe:
             if self.cpu.pc == self.symbols.get("switch_reply_input", 0x1E05CE2):
                 self.record_phase("input sample")
+                if self.page_source:
+                    # Reads have already copied the page. Writes still
+                    # have to collect the data after the input sample.
+                    self.store(self.page_source, b"UPDATED!")
+                    self.page_source = None
             steps = super().run(1)
+            if self.page and self.read(CONTROLLER+220, "H") == (self.page,):
+                require(self.read(CONTROLLER+126, "B") == (0,), "SPI address precedes count")
+                # Change the transport and the request once SI has
+                # latched the address but before it reads the count.
+                self.write(CONTROLLER+520, "B", 1 - self.page_usb)
+                self.write(self.page_args, "IB", self.page+8, 8)
+                self.page = None
             if not self.phases and self.read(CONTROLLER+122, "B") == (49,):
                 self.record_phase("length")
                 # Another output packet arrives as the current reply is being built.
                 self.write(CONTROLLER+123, "B", 0x48)
+                if self.interrupt_length:
+                    self.write(CONTROLLER+122, "B", 37)
             if not self.pending and self.read(CONTROLLER+524, "B") == (1,):
                 self.record_phase("USB ready")
                 self.pending = True
@@ -48,7 +65,8 @@ def compare(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 6712), (0x72D8, 2), (INPUT, 80)), SwitchHost)
     rng = Random(0x1E05E4E)
 
-    def submit(usb, command, args, *, matching=False, extended=False, pending=False, observe=False):
+    def submit(usb, command, args, *, matching=False, extended=False, pending=False,
+               observe=False, interrupt_length=False, page=None):
         state = bytearray(rng.randbytes(6712))
         state[121], state[123], state[312] = 0x31 if extended else 0x30, command, 0
         state[440], state[516], state[520], state[524] = pending, rng.randrange(2), usb, 0
@@ -57,6 +75,12 @@ def compare(elf, app):
             state[626:632] = args[1:7][::-1]
         if observe:
             state[122] = 0
+        if page:
+            state[220:222] = bytes(2)
+            state[126] = 0
+            window = 1756 if page >= 0x8000 else 3444
+            location = CONTROLLER + window + (page & 0xff)
+            parameters = INPUT + (11 if usb else 20)
         frame = bytearray(rng.randbytes(80))
         view = memoryview(frame)[0 if usb else 9:]
         view[0], view[10] = 1, command
@@ -65,6 +89,12 @@ def compare(elf, app):
             cpu.store(CONTROLLER, state)
             cpu.store(INPUT, frame)
             cpu.observe, cpu.pending, cpu.phases = observe, False, []
+            cpu.interrupt_length = interrupt_length
+            cpu.page = page
+            if page:
+                cpu.page_usb, cpu.page_args = usb, parameters
+                cpu.page_source = location if command == 16 else parameters + 5
+                cpu.store(cpu.page_source, b"ORIGINAL")
         try:
             pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
             a, b = pair.both
@@ -75,6 +105,9 @@ def compare(elf, app):
                         ["length", "input sample", "USB ready" if usb else "ACL send"],
                         "Reply publication order")
                 require(a.phases == b.phases, "Subcommand state during publication")
+                if interrupt_length:
+                    require(a.phases[1][1][122] == (37 if usb else 49),
+                            "ACL pairing restores the payload length before sampling")
             require(a.events == b.events, f"HCI packets {a.events} != {b.events}")
         except AssertionError as error:
             raise AssertionError(f"USB {usb}, command {command:#x}, data {args.hex()}: {error}") from error
@@ -89,6 +122,13 @@ def compare(elf, app):
             require(len(packets) == 1, "One ACL reply")
             reply, = packets
         require(len(reply) == 49 and reply[0] == 0x21 and reply[14] == command, "Subcommand echo")
+        if page:
+            require(a.read(CONTROLLER+220, "H") == (page,) and
+                    a.read(CONTROLLER+126, "B") == (8,), "Separate SPI address and count samples")
+            if command == 16:
+                require(reply[20:28] == b"ORIGINAL", "SPI read precedes input sample")
+            else:
+                require(a.load(location, 8) == b"UPDATED!", "SPI write follows input sample")
         if command == 0x40:
             require(a.read(CONTROLLER+129, "B") == (1,), "IMU forced on")
         return reply
@@ -117,6 +157,15 @@ def compare(elf, app):
         if code == 0x21:
             args = bytes((0x21, 0, 4))
         submit(usb, code, args, observe=True)
+
+    for usb, code, page in product((0, 1), (16, 17), (0x6020, 0x6040, 0x8010, 0x8028)):
+        args = page.to_bytes(4, "little") + bytes((12,)) + bytes(12)
+        submit(usb, code, args, observe=True, page=page)
+
+    # An interrupt can publish a different payload length right after
+    # pairing starts. Only the ACL path sets it again for the HID header.
+    for usb, step in product((0, 1), (1, 3, 4, 0xff)):
+        submit(usb, 1, bytes((step,)) + rng.randbytes(6), observe=True, interrupt_length=True)
 
     # The protocol task can update the pending command when the reply
     # length is published. Both routes read its value later.

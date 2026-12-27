@@ -144,8 +144,12 @@ static inline void pairing_step(SwitchReply *reply, uint8_t step)
 static inline void pair(SwitchReplyPacket *packet, const uint8_t *request)
 {
     SwitchReply *reply = &packet->reply;
-    controller.hid_length = sizeof *reply;
+    /* A concurrent report can replace the shared length while pairing
+     * selects a transport. The ACL header publishes it again. */
+    volatile uint8_t *length = &controller.hid_length;
+    *length = sizeof *reply;
     if (!controller.switch_usb) {
+        *length = sizeof *reply;
         hid_write_header(sizeof *reply, &packet->header);
         pairing_step(reply, 3);
         sample_input(packet);
