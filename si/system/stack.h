@@ -10,6 +10,7 @@ void stack_release(uint32_t *base);
 uint32_t *stack_prepare(uint32_t *top, void (*entry)(void));
 uint32_t *stack_base(Task *task);
 void stack_activate(Task *task);
-Task *stack_switch(void);
+/* Only the assembly context handler may enter this function. */
+_Noreturn void stack_switch(void);
 
 #endif

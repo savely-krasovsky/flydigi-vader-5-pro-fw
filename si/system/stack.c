@@ -75,36 +75,58 @@ void stack_release(uint32_t *base)
     mmu_unmap((uintptr_t)base, pages * PAGE_SIZE);
 }
 
-Task *stack_switch(void)
+static void transfer_stack(Task *running, Task *next)
 {
+    if (running == next)
+        return;
+
+    uint8_t *from = (uint8_t *)spare_begin(stack_base(running));
+    if ((uintptr_t)running->stack_pointer < (uintptr_t)from)
+        stack_fault();
+    unsigned old_size = spare_size(running, (uintptr_t)from);
+
+    uint8_t *to = (uint8_t *)spare_begin(stack_base(next));
+    if ((uintptr_t)next->stack_pointer < (uintptr_t)to)
+        stack_fault();
+    unsigned new_size = spare_size(next, (uintptr_t)to);
+    if (*(uint32_t *)from != GUARD_WORD)
+        stack_fault();
+
+    /* Pages at and above the saved stack pointer stay with their
+     * task. Reassign only the unused prefix below the live stack. */
+    int difference = (int)old_size - (int)new_size;
+    if (difference > 0) {
+        mmu_trim((uintptr_t)(from + new_size), difference);
+        mmu_move((uintptr_t)to, (uintptr_t)from, new_size);
+    } else if (difference < 0) {
+        mmu_extend((uintptr_t)(to + old_size), -difference);
+        mmu_move((uintptr_t)to, (uintptr_t)from, old_size);
+    } else {
+        /* Equal reservations still need their page mappings moved. */
+        mmu_move((uintptr_t)to, (uintptr_t)from, old_size);
+    }
+    if (new_size > sizeof(uint32_t))
+        memset(to, GUARD_BYTE, sizeof(uint32_t));
+}
+
+/* Called only from context_irq after the outgoing register file has
+ * been saved on USP. The interrupt stack belongs to the scheduler. Keep
+ * RETS across the page transfers without spilling a second context to
+ * SSP. The IRQ resumes directly with the selected task in r0, outside
+ * the ordinary C return convention. */
+_Noreturn void stack_switch(void)
+{
+    unsigned resume;
+    __asm__ volatile("%0 = rets" : "=r"(resume) : : "memory");
     Task *next = selected_tasks[0];
     Task *running = running_tasks[0];
-    if (running != next) {
-        uintptr_t from = spare_begin(stack_base(running));
-        if ((uintptr_t)running->stack_pointer < from)
-            stack_fault();
-        unsigned old_size = spare_size(running, from);
-        uintptr_t to = spare_begin(stack_base(next));
-        if ((uintptr_t)next->stack_pointer < to)
-            stack_fault();
-        unsigned new_size = spare_size(next, to);
-        if (*(uint32_t *)from != GUARD_WORD)
-            stack_fault();
-
-        /* Pages at and above the saved stack pointer stay with their
-         * task. Reassign only the unused prefix below the live stack. */
-        int difference = (int)old_size - (int)new_size;
-        unsigned shared = old_size;
-        if (difference > 0) {
-            mmu_trim(from + new_size, difference);
-            shared = new_size;
-        } else if (difference < 0) {
-            mmu_extend(to + old_size, -difference);
-        }
-        mmu_move(to, from, shared);
-        if (new_size > sizeof(uint32_t))
-            memset((void *)to, GUARD_BYTE, sizeof(uint32_t));
-    }
+    transfer_stack(running, next);
     scheduler_switched();
-    return next;
+    __asm__ volatile("r0 = %[task]\n"
+                     "rets = %[resume]\n"
+                     "rts"
+                     :
+                     : [task] "r"(next), [resume] "r"(resume)
+                     : "r0", "memory");
+    __builtin_unreachable();
 }
