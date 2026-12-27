@@ -316,19 +316,28 @@ def compare_controller_mail(elf, app):
         pair.call("task_wait", 0x2646, message, result=True, budget=15000)
         require(pair.factory.read(message, f"{len(words)}I") == words, "Controller message contents")
 
+    def post_link(*words):
+        # The two register arguments are saved just before the first
+        # incoming stack word. The cursor follows the event prefix and
+        # becomes a payload slot only for the four-word case.
+        for cpu in pair.both:
+            cpu.store(cpu.call_stack-48, b"\xa5"*20)
+        pair.call("controller_post_link", 0x1E17F6C, link, len(words), *words, result=True)
+        for cpu in pair.both:
+            frame = (link, *words)
+            if len(words) < 4:
+                cursor = cpu.call_stack - 8 + 4*len(words)
+                frame += (0xA5A5A5A5,)*(3-len(words)) + (cursor,)
+            require(cpu.read(cpu.call_stack-48, "5I") == frame, "Controller link argument slots")
+        consume(0x400001, link, *words)
+
     for n in range(16):
         words = tuple(range(40, 40+n))
         pair.call("controller_post", 0x1E17EEA, 0x400002, n, *words, budget=15000)
         consume(0x400002, *words)
         if n < 4:
-            pair.call("controller_post_link", 0x1E17F6C, link, n, *words, result=True)
-            consume(0x400001, link, *words)
-
-    # A fourth event word in the original uses the slot occupied by the
-    # argument cursor after its final read. Check the complete message.
-    tail = (0x1234, 0x5678, 0x9ABC, 0xDEF0)
-    pair.call("controller_post_link", 0x1E17F6C, link, len(tail), *tail, result=True)
-    consume(0x400001, link, *tail)
+            post_link(*words)
+    post_link(0x1234, 0x5678, 0x9ABC, 0xDEF0)
     for cpu in pair.both:
         cpu.write(connection+88, "H", 0x2A)
         cpu.write(connection+116, "I", link)
@@ -374,10 +383,16 @@ def compare_mail_retry(elf, app):
     worker = pair.call("task_find", 0x14EA, NAME, result=True)
     queue = pair.call("mailbox_find", 0x1552, worker, result=True)
     producer = pair.factory.tasks[1]
-    # A suspended task's saved stack pointer includes its private C frame.
-    # Compare the remaining TCB fields and the complete 512-byte mailbox.
-    pair.windows += ((worker + 4, 88), (producer + 4, 88), (queue, 80 + 512))
+    # Compare the complete TCBs, including both saved stack pointers,
+    # and the mailbox header and all 512 bytes of its storage.
+    pair.windows += ((worker, 92), (producer, 92), (queue, 80 + 512))
+    attempts = {cpu: [] for cpu in pair.both}
+
+    def observe(cpu, destination, kind, count, data):
+        attempts[cpu].append((destination, kind, cpu.tops[producer]-data, cpu.read(data, f"{count}I")))
+
     for cpu in pair.both:
+        cpu.observe_call(cpu.symbols.get("task_post", 0x259E), lambda *a, c=cpu: observe(c, *a))
         cpu.entries[entry] = worker
         cpu.cpu.add_breakpoint(entry)
         cpu.tops[worker] = cpu.read(worker + 64, "I")[0] + 4 * cpu.read(worker + 4, "I")[0]
@@ -399,16 +414,18 @@ def compare_mail_retry(elf, app):
         run(worker, "task_wait", 0x2646, STORAGE, status=13)
         require(pair.factory.read(STORAGE, f"{len(words)}I") == words, "Controller FIFO order")
 
-    for name, pc, args, message in (
-            ("controller_post_link", 0x1E17F6C, (link, 2, 1, 0), (0x400001, link, 1, 0)),
-            ("controller_post", 0x1E17EEA, (0x400002, 2, 7, 8), (0x400002, 7, 8)),
+    for name, pc, args, message, depth in (
+            ("controller_post_link", 0x1E17F6C, (link, 2, 1, 0), (0x400001, link, 1, 0), 48),
+            ("controller_post", 0x1E17EEA, (0x400002, 2, 7, 8), (0x400002, 7, 8), 88),
             ("controller_link_command", 0x1E18246, (0x2A, 2, 0x406, 0x13),
-             (0x400003, connection, 0x406, 0x13))):
+             (0x400003, connection, 0x406, 0x13), 56)):
         for i in range(8):
             for cpu in pair.both:
                 cpu.write(STORAGE, "15I", i, *range(1, 15))
             run(producer, "task_post", 0x259E, NAME, 0x400002, 15, STORAGE, status=0)
         require(pair.factory.read(queue + 56, "I") == (128,), "Full controller mailbox")
+        for cpu in pair.both:
+            attempts[cpu].clear()
         now, = pair.factory.read(TICKS, "I")
         run(worker, name, pc, *args)
         require(pair.factory.read(DEADLINE, "I") == (now + 2,), "First controller retry")
@@ -425,6 +442,10 @@ def compare_mail_retry(elf, app):
         receive(0x400002, 0, *range(1, 15))
         run(worker, "Space available", None)
         run(producer, "Retry succeeds", None, status=None if name == "controller_post" else 0)
+        for cpu in pair.both:
+            destination = cpu.symbols.get("controller_name", 0x1E1645E)
+            require(attempts[cpu] == [(destination, message[0], depth, message[1:])]*3,
+                    f"{name} must retry the same stack message twice")
         require(pair.factory.read(queue + 56, "I") == (112 + len(message),), "Queued retry")
         run(worker, "task_delay", 0x1908, 1)
         for i in range(1, 8):
