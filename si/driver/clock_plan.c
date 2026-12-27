@@ -1,5 +1,5 @@
 #include "driver/clock_plan.h"
-#include "reconstruction/literals.h"
+#include "reconstruction/catalog.h"
 
 const uint8_t system_voltage[CLOCK_PROFILES] = {7, 8, 10, 12};
 
@@ -52,21 +52,28 @@ unsigned clock_target(unsigned hz)
     return target >= hz ? target / hz * hz : hz / target * hz;
 }
 
-static const uint32_t pll_outputs[] = {192000000, 137000000, 320000000, 480000000};
+const uint32_t pll_outputs[] = {192000000, 137000000, 320000000, 480000000};
+
+_Static_assert(offsetof(FirmwareCatalog, pll_outputs) == 0x510 &&
+                   sizeof catalog.pll_outputs == sizeof pll_outputs,
+               "PLL outputs");
 
 void clock_find_pll(unsigned hz)
 {
-    for (unsigned source = 0; source < 4; source++)
-        for (unsigned pre = 0; pre < 4; pre++)
+    for (unsigned source = 0; source < 4; source++) {
+        const uint32_t output = catalog.pll_outputs[source];
+        for (unsigned pre = 0; pre < 4; pre++) {
+            const uint8_t prescale = catalog.literals.pll_prescalers[pre];
             for (unsigned post = 0; post < 4; post++) {
-                if (pll_outputs[source] / literals.pll_prescalers[pre] /
-                        literals.pll_postscalers[post] ==
-                    hz) {
+                const uint8_t postscale = catalog.literals.pll_postscalers[post];
+                if (output / prescale / postscale == hz) {
                     pll_source = source;
                     pll_divider = pre * 4 + post;
                     pll_rate = hz;
                     return;
                 }
             }
+        }
+    }
     pll_rate = UINT32_MAX;
 }
