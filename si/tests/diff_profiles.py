@@ -85,6 +85,18 @@ class Profiles(Records):
         self.startup_image = kwargs
         self.hook(self.symbols.get("switch_load_calibration", 0x1E02FE6), lambda *_: None)
 
+    switch_on_save = False
+
+    def write_record(self, key, src, size, unused):
+        if key in (116, 120):
+            require(src == self.call_stack-44, "Shared last peer and profile write buffer")
+            if key == 120:
+                require(self.load(src+4, 18) == self.records[116][4:], "Last peer tail")
+                if self.switch_on_save:
+                    self.write(CONTROLLER+92, "B", 15)
+                    self.write(CONTROLLER+41, "B", 1)
+        return super().write_record(key, src, size, unused)
+
     def restore(self):
         run_stage(self, self.startup_image, "gamepad_sample", "channels_reset")
 
@@ -194,4 +206,16 @@ def compare(elf, app):
             cpu.restore()
         pair.check("profiles_round_trip")
         require(a.load(CONTROLLER+772, 16) + a.load(CONTROLLER+626, 6) == peer, "Peer round trip")
+    # Selection can change while the storage router saves record 120.
+    for cpu in pair.both:
+        cpu.switch_on_save = True
+        cpu.store(CONTROLLER, bytes(6000))
+        cpu.write(CONTROLLER+324, "B", 1)
+        cpu.write(CONTROLLER+92, "B", 18)
+        cpu.store(CONTROLLER+772, bytes(range(16)))
+    pair.call("profiles_save", 0x1E0AC98)
+    for cpu in pair.both:
+        require(cpu.records[120] == bytes((0x53, 18, 0, 0)), "Saved mode precedes callback")
+        require(cpu.records[119] == bytes(66) + bytes(range(16)) + bytes(6),
+                "Peer slot follows live mode and alternate flag")
     return pair.results()
