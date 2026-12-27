@@ -2,11 +2,9 @@
 
 from diff_classic_clock import CLOCK
 from diff_classic_sleep import CLEAR
-from diff_discovery import ALARM, CURRENT, DATA, PEER, RX_EIR, event, setup
+from diff_discovery import ALARM, CURRENT, DATA, INQUIRY, PEER, RX_EIR, event, setup
 from diff_exchange import ALLOCATED, EXCHANGE
 from machine import require
-
-INQUIRY = 0x4F64
 
 
 def result(pair, address, extended, rssi):
@@ -67,6 +65,7 @@ def replace_inquiry(pair):
     pair.call("radio_start_inquiry", 0x1E26A8A, DATA, 1280, 1)
     initial, = pair.factory.read(INQUIRY, "I")
     replacement = pair.call("bt_malloc", 0x1E1C952, 416, result=True)
+    pair.bind_request(INQUIRY, replacement)
     response = pair.call("bt_malloc", 0x1E1C952, 48, result=True)
     switched = []
     for cpu in pair.both:

@@ -5,13 +5,11 @@ from itertools import product
 
 from diff_classic_clock import CLOCK, STATE
 from diff_classic_sleep import CLEAR, CONTROL, MASK, STATUS
-from diff_discovery import (ALARM, DATA, DESCRIPTOR, DEVICE, INFO, INQUIRY_SCAN, PAGE, PAGE_SCAN, PEER,
-                            REQUEST, RSSI, RX_EIR, DiscoveryPort, event, setup)
+from diff_discovery import (ALARM, DATA, DESCRIPTOR, DEVICE, INFO, INQUIRY, INQUIRY_SCAN, PAGE,
+                            PAGE_SCAN, PEER, REQUEST, RSSI, RX_EIR, SEARCH, DiscoveryPort, event, setup)
 from diff_exchange import ALLOCATED, BASE, EXCHANGE, FRAMES, PHASE
-from diff_inquiry import INQUIRY
 from diff_lmp_release import connected
 from diff_sniff import FIRST
-from diff_random_page import SEARCH
 from machine import require
 
 RX, TIMEOUT = 2, 512
@@ -67,6 +65,7 @@ def inquiry_scan_handoff(pair, scan, frame, now):
     # The response started on the active scan. A replacement selected
     # during the clock latch must not inherit the previous timestamp.
     pending = pair.call("bt_malloc", 0x1E1C952, 304, result=True)
+    pair.bind_request(INQUIRY_SCAN, pending)
     next_frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
     require(pending and next_frame, "Two inquiry scan frames")
     for cpu in pair.both:
@@ -178,6 +177,7 @@ def inquiry_requests(elf, app, extended):
     active, = pair.factory.read(INQUIRY, "I")
     frame, = pair.factory.read(active+364, "I")
     pending = pair.call("bt_malloc", 0x1E1C952, 416, result=True)
+    pair.bind_request(INQUIRY, pending)
     next_frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
     require(pending and next_frame, "Two inquiries with distinct frames")
     for cpu in pair.both:
@@ -323,6 +323,7 @@ def scan_result_handoff(elf, app, accepting):
     active, = pair.factory.read(PAGE_SCAN, "I")
     frame, = pair.factory.read(active+120, "I")
     pending = pair.call("bt_malloc", 0x1E1C952, 124, result=True)
+    pair.bind_request(PAGE_SCAN, pending)
     require(pending, "Previous page scan")
     fire(pair, TIMEOUT, 1)
     receive(pair, frame, GOOD, 3)
@@ -405,6 +406,7 @@ def page_train_handoff(pair, page, now):
     # An outgoing retry still owns the old frame and LT_ADDR. Once that
     # address is released, the new page chooses its next address.
     previous = pair.call("bt_malloc", 0x1E1C952, 116, result=True)
+    pair.bind_request(PAGE, previous)
     frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
     address = pair.call("radio_allocate_address", 0x1E21B3A, result=True)
     current, = pair.factory.read(page+1, "B")
@@ -443,6 +445,7 @@ def page_completion_handoff(elf, app):
     receive(pair, frame, GOOD, 10)
     receive(pair, frame, GOOD, 11, bank=1)
     previous = pair.call("bt_malloc", 0x1E1C952, 116, result=True)
+    pair.bind_request(PAGE, previous)
     require(previous, "Previous page")
     callback = 0x1DF7270
     for cpu in pair.both:
@@ -648,6 +651,7 @@ def deadline_handoff(pair, owner, size, timeout, now):
     # the active request, whose own timeout has already expired.
     active, = pair.factory.read(owner, "I")
     pending = pair.call("bt_malloc", 0x1E1C952, size, result=True)
+    pair.bind_request(owner, pending)
     require(active and pending, "Two discovery requests")
     for cpu in pair.both:
         cpu.store(pending, cpu.load(active, size))
@@ -678,6 +682,7 @@ def inquiry_train_handoff(pair):
     # before the clock read. The deadline is checked after the alarm.
     active, = pair.factory.read(INQUIRY, "I")
     pending = pair.call("bt_malloc", 0x1E1C952, 416, result=True)
+    pair.bind_request(INQUIRY, pending)
     frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
     require(active and pending and frame, "Pending inquiry with its own frame")
     for cpu in pair.both:

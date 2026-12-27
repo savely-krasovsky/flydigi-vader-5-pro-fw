@@ -1,12 +1,12 @@
 """HCI reset with pending scans, page completion and shared radio resources."""
 
 from board import CONTROLLER
-from diff_activity import TIMER, CURRENT, bind, define, watch_idle
+from diff_activity import HEAD, TIMER, CURRENT, bind, define, watch_idle
 from context import JIFFIES
 from diff_classic_clock import CLOCK, fire
 from diff_classic_start import ControllerPort, STATE, start
 from diff_exchange import ALLOCATED, BASE, EXCHANGE, FLAGS
-from diff_le import RadioPair
+from diff_le import RadioPair, list_entries
 from machine import require
 from timers import NORMAL, READY, TIMER_RAM, USER, TaskTimers, timers
 
@@ -14,7 +14,7 @@ DATA, DESCRIPTOR = 0x18300, 0x18400
 INFO, REQUEST, PENDING, CONNECTIONS = 0x4D58, 0x4ED0, 0x114B4, 0x11394
 HOST, POOL = 0x18600, 0x18700
 PEER = bytes.fromhex("123456789abc")
-PAGE, PAGE_SCAN, INQUIRY_SCAN = 0x4F5C, 0x4F60, 0x4F68
+PAGE, PAGE_SCAN, INQUIRY, INQUIRY_SCAN, SEARCH = 0x4F5C, 0x4F60, 0x4F64, 0x4F68, 0x4F6C
 
 
 DEVICE, EIR, RX_EIR = 0x4EE0, 0x1C00C0, 0x1C00C4
@@ -51,25 +51,45 @@ class DiscoveryPort(ControllerPort):
 
 class DiscoveryPair(RadioPair):
     timer_callbacks = {0x1E1F08C: "begin_page_scan", 0x1E1F0B4: "begin_inquiry_scan",
-                       0x1E1F606: "begin_page"}
+                       0x1E1F606: "begin_page", 0x1E1F5C8: "lmp_connection_timeout",
+                       0x1E2720C: "lmp_encryption_timeout"}
+
+    # The controller can replace one request with another in the middle
+    # of a single IRQ. Check the callbacks in both copies, even after free.
+    activities = {
+        PAGE: (52, 0x1E216F0, "page_ops"),
+        PAGE_SCAN: (64, 0x1E216D8, "page_scan_ops"),
+        INQUIRY_SCAN: (272, 0x1E216D0, "inquiry_scan_ops"),
+        INQUIRY: (336, 0x1E216E0, "inquiry_ops"),
+        SEARCH: (60, 0x1E21798, "search_ops"),
+    }
+
+    def bind_request(self, owner, request):
+        offset, address, symbol = self.activities[owner]
+        self.bind_heap_pointer(request+offset+24, address, symbol)
+        if owner == INQUIRY:
+            self.bind_heap_pointer(request+412, 0x1E25C12, "inquiry_complete")
+        elif owner == PAGE:
+            self.bind_heap_pointer(request+112, 0x1E1F634, "lmp_page_complete")
 
     def check(self, name):
         if self.relocated:
-            for owner, offset, address, symbol in (
-                    (PAGE, 52, 0x1E216F0, "page_ops"),
-                    (PAGE_SCAN, 64, 0x1E216D8, "page_scan_ops"),
-                    (INQUIRY_SCAN, 272, 0x1E216D0, "inquiry_scan_ops")):
+            for owner in self.activities:
                 request, = self.factory.read(owner, "I")
                 if request:
-                    self.bind_heap_pointer(request+offset+24, address, symbol)
-                    if owner == PAGE:
-                        self.bind_heap_pointer(request+112, 0x1E1F634, "lmp_page_complete")
+                    self.bind_request(owner, request)
+            for entry in list_entries(self.factory, HEAD):
+                # Connection activities belong to heap-allocated ACL links.
+                if self.factory.read(entry-10, "H") == (32,):
+                    self.bind_heap_pointer(entry+8, 0x1E21748, "connection_ops")
         super().check(name)
 
 
 def setup(elf, app, port=DiscoveryPort):
     pair = start(elf, app, port, pair_type=DiscoveryPair)
     watch_idle(pair)
+    for slot in (CONNECTIONS, CONNECTIONS+144):
+        pair.bind_pointer(slot+140, 0x1E1F0EC, "lmp_query_name")
     pair.windows += (*TIMER_RAM, (DEVICE, 120), (INFO, 160), (REQUEST, 16), (PENDING, 16),
                      (HOST, 1280), (READY, 80), (CONTROLLER+508, 4))
     pair.call("buffer_init", 0x1E2AFD6, POOL, 1024, result=True)

@@ -3,19 +3,28 @@
 from collections import Counter
 
 from diff_classic_clock import CLOCK
-from diff_discovery import ALARM, CURRENT, DATA, INFO, PATTERN, PEER, command, event, setup
+from diff_discovery import ALARM, CURRENT, DATA, INFO, PATTERN, PEER, SEARCH, command, event, setup
 from diff_exchange import ALLOCATED, BASE, EXCHANGE
 from diff_radio_link import open_link
 from machine import require
 
-SEARCH, SEARCH_OPS = 0x4F6C, 0x1E21798
+SEARCH_OPS = 0x1E21798
+
+
+def search_pair(elf, app):
+    pair = setup(elf, app)
+    ops = pair.address(SEARCH_OPS, "search_ops")
+    pair.bind_pointer(SEARCH_OPS, 0x1E2636C, "search_start")
+    pair.bind_pointer(SEARCH_OPS+4, 0x1E2644A, "search_pause")
+    pair.windows += ((ops, 8),)
+    return pair
 
 
 def compare(elf, app):
     counts, coverage = Counter(), set()
     for now, timeout in ((0, 0), (23, 1), (0x7fffff0, 1200), (400, 0xffffffff)):
-        pair = setup(elf, app)
-        pair.windows += ((SEARCH_OPS, 8), (DATA, 24))
+        pair = search_pair(elf, app)
+        pair.windows += ((DATA, 24),)
         for cpu in pair.both:
             cpu.regs[CLOCK] = now
             cpu.store(INFO+115, PEER[::-1])
@@ -45,8 +54,7 @@ def compare(elf, app):
         require(pair.factory.read(ALLOCATED, "B") == (0,), "Search frame released")
         counts += pair.counts
         coverage.update(pair.factory.coverage())
-    pair = setup(elf, app)
-    pair.windows += ((SEARCH_OPS, 8),)
+    pair = search_pair(elf, app)
     change_search_owner(pair, BASE)
     change_search_owner(pair, CLOCK)
     for index in range(2):
@@ -61,6 +69,7 @@ def change_gain_owner(pair, item):
     # current owner receives the active indication after frame selection.
     pair.call("search_pause", 0x1E2644A, item+60, result=True)
     replacement = pair.call("bt_malloc", 0x1E1C952, 120, result=True)
+    pair.bind_request(SEARCH, replacement)
     gain, = pair.factory.read(item, "B")
     for cpu in pair.both:
         cpu.store(replacement, cpu.load(item, 120))
@@ -84,6 +93,7 @@ def change_gain_owner(pair, item):
 def change_search_owner(pair, register):
     # Reassign during DMA setup or during the subsequent clock read.
     replacement = pair.call("bt_malloc", 0x1E1C952, 120, result=True)
+    pair.bind_request(SEARCH, replacement)
     previous = []
     for cpu in pair.both:
         cpu.reads.clear()
@@ -94,11 +104,12 @@ def change_search_owner(pair, register):
                 item, = cpu.read(SEARCH, "I")
                 if item and item != replacement:
                     previous.append(item)
+                    pair.bind_request(SEARCH, item)
                     if register == CLOCK:
                         # The new owner already has a pending search activity.
                         cpu.store(replacement, cpu.load(item, 120))
                         cpu.write(replacement+60, "6B3H4I", 1, 0, 0, 1, 1, 0, 512, 100, 0,
-                                  0, 0, 0, SEARCH_OPS)
+                                  0, 0, 0, cpu.symbols.get("search_ops", SEARCH_OPS))
                     cpu.write(SEARCH, "I", replacement)
             return cpu.mmio(address, width, write, value)
 
