@@ -29,6 +29,7 @@ class Bluetooth(Host):
     watch_simple = False
     mode_on_clear = None
     mode_on_copy = None
+    mode_on_write = None
     page_change = None
 
     def run(self, count):
@@ -116,12 +117,22 @@ class Bluetooth(Host):
         self.event("p33", op, address, value)
 
     def record_read(self, key, dst, size, _):
-        require((key, size) == (121, 4), "Next-mode record")
+        require((key, dst, size) == (121, MODE, 4), "Next-mode record")
         self.event("read", key)
         self.store(dst, self.mode_record)
         return size
 
     def record_write(self, key, src, size, _):
+        if key == 121 and self.mode_on_write is not None:
+            require((src, size) == (MODE, 4) and self.load(src, size) == bytes(4),
+                    "Clear the next-mode word before writing it back")
+            require(self.read(CONTROLLER+92, "B") == (self.mode_record[1],) and
+                    self.read(CONTROLLER+45, "B") == (self.mode_record[3],),
+                    "Publish saved mode and action before the record write")
+            mode, action = self.mode_on_write
+            self.mode_on_write = None
+            self.write(CONTROLLER+92, "B", mode)
+            self.write(CONTROLLER+45, "B", action)
         if key == 123:
             require((src, size) == (FRAME+56, 24), "Wake settings on Bluetooth stack")
             require(self.load(src+4, 1) == bytes([60]) and self.load(src+6, 18) == bytes(range(62, 80)),
@@ -202,6 +213,24 @@ def compare(elf, app):
             require(("post", b"btmainstack", CONNECT, 0, 0) in events, "Resume saved link")
         elif mode == 20 and action == 1:
             require(pair.factory.read(CONTROLLER+1326, "BB") == (1, 1), "Resume Flashplay pairing")
+    # Another worker may publish a new transport and action during the
+    # storage callback. The task dispatches the result of the second read.
+    for saved, mode, action in ((1, 20, 3), (3, 19, 2), (2, 20, 1)):
+        data = initial(15)
+        data[150], data[360] = 7, 0x10
+        for cpu in pair.both:
+            cpu.mode_on_write = mode, action
+        events = deliver(START, data, bytes((0x53, 18, 0, saved)))
+        pairing = action == 1
+        require(events == [("read", 121), ("write", 121, bytes(4)),
+                           ("post", b"btmainstack", PAIR if pairing else CONNECT, 0, 0),
+                           ("delay", 1)], "Dispatch the live action after clearing the record")
+        for cpu in pair.both:
+            require(cpu.mode_on_write is None and cpu.read(CONTROLLER+43, "B") ==
+                    (15 if mode == 20 else 3,), "Restore profile for the live transport")
+            require(cpu.read(CONTROLLER+150, "H") == (7 if pairing else 0,) and
+                    cpu.read(CONTROLLER+360, "I") == (0x10010 if action == 3 else 0x10,),
+                    "Keep pairing, resume and explicit reconnect distinct")
     for code, home, delay, power, selected in product((START, CABLE), (0, 1),
                                                       (0, 1, 2, 3, 248, 249, 250, 65535), (0, 1), (0, 1)):
         data = initial(19)
@@ -209,11 +238,17 @@ def compare(elf, app):
         pack_into("<H", data, 150, delay)
         pack_into("<I", data, 288, home << 16)
         deliver(code, data)
-    for mode, alternate, code in product(modes, (0, 1), (PAIR, CONNECT)):
+    for mode, alternate, code in product(modes, (0, 1, 2, 255), (PAIR, CONNECT)):
         data = initial(mode)
         data[41], data[99], data[103], data[444], data[488] = alternate, 1, 1, 1, 1
         data[61], data[62], data[101], data[1327] = 2, 1, 2, 3
         deliver(code, data)
+        if code == CONNECT and mode != 20:
+            outgoing = mode in (18, 19) or (mode == 15 and alternate != 0)
+            require(pair.factory.read(CONTROLLER+61, "BB") == (not outgoing, outgoing) and
+                    pair.factory.read(CONTROLLER+154, "H") == (0 if outgoing else 200,) and
+                    pair.factory.read(CONTROLLER+97, "B3xB") ==
+                    (17 if outgoing else 1, not outgoing), "Classic connection direction and delay")
     for mode, flags, reports, hold, phase, power in product(
             modes, (0, 0x2080, 0x8008000), (0, 1 << 18, 1 << 19), (0, 1), (2, 3), (0, 1)):
         data = initial(mode)

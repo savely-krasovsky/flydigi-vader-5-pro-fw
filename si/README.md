@@ -1441,6 +1441,12 @@ verify the 80-byte task frame with the mailbox at offset 16, the reversed
 page address at 50 and the wake record at 56. The latter leaves byte 4
 and bytes 6 to 23 untouched.
 
+Startup publishes the saved mode and action, clears the record, then
+samples both fields again after the storage callback. Each action has
+its own mode switch. Pairing preserves the mode delay. Both resume and
+explicit reconnect clear it, but only the latter sets the connect request.
+The tests replace both fields during the write and check all three actions.
+
 Reconnection samples the mode after the ROM copies the saved peer but
 before clearing control readiness. Pairing samples it after the clear.
 When HID is down the task consumes the entire disconnect byte. Only its
