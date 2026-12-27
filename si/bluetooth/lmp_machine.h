@@ -2,6 +2,7 @@
 #define SI_LMP_MACHINE_H
 
 #include "bluetooth/lmp.h"
+#include "bluetooth/lmp_opcode.h"
 
 enum LmpStage {
     LMP_CONNECT,
@@ -110,7 +111,7 @@ void lmp_master_pin(LmpConnection *connection, uint8_t opcode, uint8_t extended,
                     ReceivePacket *packet, const LmpRequest *request);
 int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
                     ReceivePacket *packet, const LmpRequest *request);
-int lmp_master_encrypt(LmpConnection *connection, uint8_t opcode, uint8_t extended,
+int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigned extended,
                        const LmpRequest *request);
 int lmp_master(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command);
 int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command);

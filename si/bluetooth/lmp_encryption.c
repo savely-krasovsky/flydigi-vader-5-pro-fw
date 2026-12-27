@@ -6,7 +6,18 @@
 #include "reconstruction/literals.h"
 #include "system/fault.h"
 
-int lmp_master_encrypt(LmpConnection *connection, uint8_t opcode, uint8_t extended,
+void lmp_start_encryption(LmpConnection *connection)
+{
+    uint8_t random[16];
+    lmp_random(random);
+    lmp_set_frame_key(connection, random);
+    if (connection->encryption & MODE_REQUESTED)
+        lmp_response(connection, lmp_start_fields, 2, LMP_START_ENCRYPTION, random);
+    else
+        lmp_request(connection, lmp_start_fields, 2, LMP_START_ENCRYPTION, random);
+}
+
+int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigned extended,
                        const LmpRequest *request)
 {
     enum { REMOTE_REQUEST = 32, KEY_SIZE = 16, SWITCH_HANDLER = 2 };
@@ -54,36 +65,6 @@ int lmp_master_encrypt(LmpConnection *connection, uint8_t opcode, uint8_t extend
         case WAIT_START_ACCEPTED:
             if (opcode != LMP_REJECTED && extended == LMP_START_ENCRYPTION)
                 lmp_finish_switch(connection, true);
-            break;
-    }
-    return 0;
-}
-
-int lmp_slave_encrypt(LmpConnection *connection, uint8_t opcode, uint8_t extended)
-{
-    switch (connection->step) {
-        case WAIT_MODE_REQUEST:
-            if (opcode != LMP_ENCRYPTION_MODE_REQUEST)
-                break;
-            if (!connection->role) {
-                connection->stage = LMP_LOCAL_ENCRYPTION;
-                connection->step = SEND_KEY_SIZE;
-                lmp_set_handler(connection, lmp_master);
-                return 2;
-            }
-            connection->step = WAIT_KEY_SIZE_REQUEST;
-            break;
-        case WAIT_ENCRYPTION_MODE:
-            if (opcode != LMP_REJECTED && extended == LMP_ENCRYPTION_MODE_REQUEST)
-                connection->step = WAIT_KEY_SIZE_REQUEST;
-            break;
-        case WAIT_KEY_SIZE_REQUEST:
-            if (opcode == LMP_KEY_SIZE_REQUEST)
-                connection->step = WAIT_START_ENCRYPTION;
-            break;
-        case WAIT_START_ENCRYPTION:
-            if (opcode == LMP_START_ENCRYPTION)
-                lmp_slave_encryption_enabled(connection);
             break;
     }
     return 0;

@@ -187,7 +187,7 @@ MODULES := bluetooth/aes128 bluetooth/classic_irq \
            bluetooth/le_alloc \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
-           bluetooth/lmp_challenge bluetooth/lmp_command bluetooth/lmp_forward \
+           bluetooth/lmp_challenge bluetooth/lmp_command bluetooth/lmp_encryption bluetooth/lmp_forward \
            bluetooth/lmp_role_request bluetooth/lmp_scan bluetooth/lmp_slave_key \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/smp_block \
            bluetooth/sniff_offset bluetooth/sniff_wake \
@@ -230,7 +230,7 @@ $(OUT)/bluetooth/host.o $(OUT)/bluetooth/lmp_receive.o $(OUT)/bluetooth/lmp_io.o
 # Inline the common switch request with either the native or piconet clock.
 $(OUT)/bluetooth/lmp_role_request.o: OPT := -Os
 # Share the epilogue between the two completion and packet dispatch paths.
-$(OUT)/bluetooth/lmp_authentication.o $(OUT)/bluetooth/lmp_cipher.o: OPT := -Os
+$(addprefix $(OUT)/bluetooth/,lmp_authentication.o lmp_cipher.o lmp_encryption.o): OPT := -Os
 # Inline the Classic slave role calls to the controller SDK.
 $(OUT)/bluetooth/lmp_slave.o: OPT := -Os
 # Inline allocation and connection checks at both Classic request entry points.

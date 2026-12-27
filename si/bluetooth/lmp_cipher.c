@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_cipher.h"
+#include "bluetooth/lmp_encryption.h"
 #include "reconstruction/literals.h"
 #include "bluetooth/lmp_encryption_timer.h"
 #include "bluetooth/capabilities.h"
@@ -7,16 +8,14 @@
 #include "bluetooth/format.h"
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/transport.h"
-#include "sdk/classic.h"
 
 enum {
     ACCEPTED = 6,
-    START_ENCRYPTION = 34,
     ENCRYPTION_REFRESH = 48,
 };
 
 static const char pause_fields[] = "G11";
-static const char start_fields[] = "e1C016";
+const char lmp_start_fields[] = "e1C016";
 
 void lmp_receive_mode(LmpConnection *connection)
 {
@@ -31,17 +30,9 @@ void lmp_receive_size(LmpConnection *connection, uint8_t size)
     lmp_response(connection, literals.opcode_reason, ACCEPTED, 16);
 }
 
-static inline void set_key(LmpConnection *connection, uint8_t *random)
-{
-    uint8_t key[16];
-    classic_encryption_key(connection->link_key, random, connection->cipher_offset,
-                           connection->key_size, key);
-    radio_frame_key(connection->link->frame, key);
-}
-
 void lmp_receive_start(LmpConnection *connection, uint8_t *random)
 {
-    set_key(connection, random);
+    lmp_set_frame_key(connection, random);
     radio_frame_encryption(connection->link->frame, 1, 1);
     connection->link->acl_enabled &= ~ACL_PAUSED;
     lmp_response(connection, literals.opcode_reason, ACCEPTED, 17);
@@ -86,18 +77,7 @@ void lmp_receive_resume(LmpConnection *connection)
         connection->encryption_status &= ~RESUME_PENDING;
         uint8_t random[16];
         lmp_random(random);
-        lmp_response(connection, start_fields, 2, START_ENCRYPTION, random);
-        set_key(connection, random);
+        lmp_response(connection, lmp_start_fields, 2, LMP_START_ENCRYPTION, random);
+        lmp_set_frame_key(connection, random);
     }
-}
-
-void lmp_start_encryption(LmpConnection *connection)
-{
-    uint8_t random[16];
-    lmp_random(random);
-    set_key(connection, random);
-    if (connection->encryption & MODE_REQUESTED)
-        lmp_response(connection, start_fields, 2, START_ENCRYPTION, random);
-    else
-        lmp_request(connection, start_fields, 2, START_ENCRYPTION, random);
 }
