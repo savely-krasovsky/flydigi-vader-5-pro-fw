@@ -521,6 +521,14 @@ reverse order. A write continuation samples its page and length once
 per section, then publishes progress after each tag byte. The tests
 replace both fields during a transfer and check where each byte lands.
 
+The full input loop sends the extended report before acknowledging the
+NFC request. The [ACL callback tests](tests/diff_switch_report.py) replace
+the request, status counter and read phase during transmission. A read
+has already advanced its phase at this point. The handler clears only
+the request byte on return. A status query outside scan mode increments
+the replacement counter when reporting is enabled. An empty reply sets
+the first byte to 0xff, clears the next seven and preserves the rest.
+
 The [vibration receiver](switch/rumble_receive.c) selects the transport
 once per packet. Changing the selector during the ten-byte copy never
 moves the remaining bytes to a different input offset. The receiver

@@ -171,6 +171,62 @@ def compare_mcu(elf, app):
     return pair.results()
 
 
+def compare_handoff(elf, app):
+    class Reply(Reports):
+        ordered_windows = ((CONTROLLER, 6712), (REPORT_BUFFER, 384))
+        response = None
+
+        def transmit(self, kind, address, size, extra):
+            super().transmit(kind, address, size, extra)
+            require(size == 371 and self.response is None, "One MCU response")
+            self.response = self.read(CONTROLLER+111, "BB2xB"), self.load(address+58, 9)
+            self.write(CONTROLLER+111, "BB", 53, 60)
+            self.write(CONTROLLER+115, "B", 70)
+
+    pair = UsbPair(elf, app, ((CONTROLLER, 6712), (0x28000, 0x3f00)), Reply)
+    for cpu in pair.both:
+        cpu.start_stacks()
+        cpu.regs[0x1E5004] = 1 << 15
+
+    # Replace the request, status counter and read phase during ACL
+    # transmission. Check what the callback sees and which changes survive.
+    for operation, cmd, mode in ((1, 0, 0), (1, 0, 1), (1, 0, 4),
+                                 *((2, cmd, 4) for cmd in (0, 1, 2, 4, 6, 8, 255))):
+        packet = bytearray(65)
+        packet[19:22] = bytes((operation, cmd, 1))
+        packet[24], packet[27] = 32, 1
+        packet[46:49] = bytes((3, 10, 12))
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6712))
+            cpu.write(CONTROLLER+127, "B", mode)
+            cpu.write(CONTROLLER+532, "B", int(bool(mode)))
+            cpu.store(CONTROLLER+108, bytes((8, 2, 255, 45, 3, 0, 0, 91, 12, 10, 1, 0)))
+            cpu.store(CONTROLLER+4364, b"\xa5"*312)
+            cpu.response = None
+            cpu.write(CONTROLLER+92, "B", 18)
+            cpu.write(CONTROLLER+440, "B", 1)
+            cpu.write(CONTROLLER+332, "I", 0x90)
+            cpu.write(CONTROLLER+60, "B", len(packet))
+            cpu.store(CONTROLLER+2632, packet)
+        pair.call("gamepad_service", 0x1E084B8, budget=180000)
+        for cpu in pair.both:
+            final = cpu.read(CONTROLLER+111, "BB2xB")
+            if operation == 2 and cmd == 0:
+                require(cpu.response is None and final == (45, 3, 91), "Initialize without reply")
+                continue
+            require(cpu.response is not None, "MCU response reached the ACL callback")
+            during, header = cpu.response
+            phase = {6: 1, 8: 0}.get(cmd, 91)
+            require(during == (45, 3, phase), "Pending request during transmission")
+            if operation == 1:
+                require(final == (53, 60 + (mode == 1), 70), "Status after transmission")
+            else:
+                require(final == (0, 60, 70), "Only acknowledge the NFC request")
+            if not mode or cmd == 255:
+                require(header == b"\xff" + bytes(7) + b"\xa5", "Empty reply preserves payload")
+    return pair.results()
+
+
 def compare_requests(elf, app):
     from machine import RETURN
 
