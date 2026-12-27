@@ -25,7 +25,7 @@ class RadioHardware:
         self.group = 3
         self.lock_offset = 0
         self.lock_sample = None
-        self.lock_reads = 0
+        self.probes = []
         self.slope = 1
 
     def lock_status(self):
@@ -33,8 +33,8 @@ class RadioHardware:
         frequency = self.regs[ANALOG+48] & 255
         first, = self.read(CONFIG+55, "B")
         if first == 255:
-            sample = self.lock_reads % 3
-            self.lock_reads += 1
+            sample = len(self.probes) % 3
+            self.probes.append(bank)
             if self.group is None:
                 # A uniform lock status in all eight groups, including
                 # nonzero status, still falls back to the first group.
@@ -170,7 +170,7 @@ def compare_scan(elf, app):
                 # move the transition between the center and both ends.
                 cpu.lock_offset = (7, 0, 15, 0)[slope]
                 cpu.lock_sample = (0, 1, 2, None)[slope]
-                cpu.lock_reads = 0
+                cpu.probes.clear()
                 cpu.slope = slope
                 cpu.write(CONFIG+11, "B", slope)
                 cpu.store(CONFIG+24, b"\xff"*32)
@@ -178,7 +178,12 @@ def compare_scan(elf, app):
                 cpu.records[93] = bytes(20)
             pair.call("radio_start", 0x1E16D90, budget=400000)
             groups = 8 if group is None else group + 1
-            require(factory.lock_reads == groups * 9, "Three lock samples per probe")
+            probes = [16*g+offset for g in range(groups) for offset in (7, 0, 15) for _ in range(3)]
+            require(factory.probes == probes, "Three lock samples at the center, low and high banks")
+            # A constant low lock drives the upper code to 167 even on
+            # the first bank. Other slopes move each threshold uniformly.
+            limits = [122]+[168]*30 if slope == 3 else [75+i*slope for i in range(31)]
+            require(factory.load(CONFIG+24, 31) == bytes(limits), "Measured PLL thresholds")
             first, = factory.read(CONFIG+55, "B")
             require(first == (group or 0)*16 + 15, "First bank with a lock transition")
     return pair.results()
@@ -221,6 +226,10 @@ def compare_start(elf, app):
                     require(not read[0] and write[0] and read[1] == write[1],
                             "Split radio power register update")
                 require(cpu.gain_words == gain_words, "AGC RAM program")
+                require(cpu.regs[MODEM+32] >> 30 == 2, "SI modem divider mode")
+                require([cpu.regs[AGC+4*i] for i in range(6)] ==
+                        [0xf0089, 0x1872e014, 0x1872e055, 0x1872e000, 0, 0],
+                        "SI AGC control, threshold, attack, release, limit and offset")
                 require(not cpu.regs[MODEM+80] & 0x40 and cpu.regs[MODEM+124] & 1,
                         "AGC gate and modem enable")
             levels = (pair.factory.regs[ANALOG+32] >> 11) & 255

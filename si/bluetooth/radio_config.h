@@ -32,10 +32,15 @@ typedef struct {
     uint32_t pll[RADIO_CHANNELS * RADIO_PLL_WORDS];
 } RadioConfig;
 
+/* The SI board places the delay scale and PLL limits one and two bytes
+ * later, respectively, than the public BR23 analog library. */
 _Static_assert(sizeof(RadioPower) == 2 && sizeof(RadioConfig) == 1028 &&
+                   offsetof(RadioConfig, classic_power) == 2 &&
+                   offsetof(RadioConfig, le_power) == 3 &&
                    offsetof(RadioConfig, cycles_per_us) == 11 &&
                    offsetof(RadioConfig, oscillator_offset) == 16 &&
                    offsetof(RadioConfig, calibrated) == 18 &&
+                   offsetof(RadioConfig, tx_rx_status) == 23 &&
                    offsetof(RadioConfig, bank_limit) == 24 && offsetof(RadioConfig, pll) == 56,
                "Common radio configuration");
 

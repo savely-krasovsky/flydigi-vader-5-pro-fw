@@ -1164,11 +1164,18 @@ rounding to 24 fractional bits. Both constant arrays have 83 entries.
 The radio consumes 81 triples of control, divider and settling time in
 RAM. [Differential tests](tests/diff_radio_pll.py) vary the analog trim
 record and bank thresholds and restore all channels after carrier mode.
-The [bank scan](bluetooth/radio_scan.c) probes three positions per group
-and averages adjacent boundaries to obtain 31 frequency thresholds. Tests
-supply lock indications through the analog port. The test of this inline
-part of radio setup ends before the first record read. Physical RF output
-is untested.
+The [bank scan](bluetooth/radio_scan.c) samples the center, low and high
+banks of each group three times apiece. It uses the high bank of the first
+group with a lock transition, falling back to bank 15. Tests supply lock
+indications through the analog port and check the probe order and all 31
+frequency thresholds, including saturation at tuning code 167. Physical RF
+output is untested.
+
+The pinned BR23 library uses a different [radio configuration](bluetooth/radio_config.h).
+Its `analog.o` expects the delay scale at offset 10 and bank limits at 22.
+SI reads them at 11 and 24. The gain controller also differs. SI sets the
+top two divider bits to `10` and writes `0xf0088` before enabling AGC.
+The SDK's `btagc.o` clears both bits and writes `0xf0000` instead.
 
 [Radio startup](bluetooth/radio_start.c) reads oscillator record 110 and
 the twenty-byte I/Q trim record 93. With a valid CRC, the test follows
