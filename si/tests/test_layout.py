@@ -41,6 +41,7 @@ class PlacementTests(unittest.TestCase):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
         self.assertEqual(symbols["_SPI_CODE_START"], symbols["_SPI_CODE_END"])
         self.assertEqual(symbols["_SPI_CODE_END"], symbols["clock_clients"])
+        self.assertEqual(symbols["clock_clients_end"] - symbols["clock_clients"], 4 * 8)
 
     def test_startup_data(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())

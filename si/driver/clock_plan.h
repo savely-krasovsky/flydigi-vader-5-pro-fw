@@ -30,4 +30,27 @@ void clock_find_pll(unsigned hz);
 uint8_t system_min_divider(unsigned hz);
 void clock_plan(unsigned source, unsigned hz);
 
+enum { CLOCK_MAIN_SELECT = 7u << 6, CLOCK_MAIN_RC = 4u << 6 };
+
+typedef struct {
+    void (*stop)(void);
+    void (*restart)(void);
+} ClockClient;
+
+_Static_assert(sizeof(ClockClient) == 8, "clock change callbacks");
+
+extern const ClockClient clock_clients[], clock_clients_end[];
+
+static inline bool clock_prepare(unsigned hz)
+{
+    clock_select_profile(hz);
+    pll_rate = clock_target(hz);
+    if (pll_rate != UINT32_MAX)
+        clock_find_pll(pll_rate);
+    if (pll_rate == UINT32_MAX)
+        return false;
+    clock_plan(pll_rate, hz);
+    return true;
+}
+
 #endif

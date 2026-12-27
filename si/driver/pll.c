@@ -60,14 +60,6 @@ __attribute__((noinline)) void sfc_set_rate(uint8_t divider)
     interrupt_unlock();
 }
 
-void pll_apply_dividers(void)
-{
-    SYSTEM_DIVIDER = (SYSTEM_DIVIDER & ~0x7000u) | (source_divider & 7) << 12;
-    sfc_set_rate(flash_divider);
-    SYSTEM_DIVIDER = (SYSTEM_DIVIDER & ~0xffu) | (system_divider & 0xff);
-    SYSTEM_DIVIDER = (SYSTEM_DIVIDER & ~0x700u) | (peripheral_divider & 7) << 8;
-}
-
 void pll_start(void)
 {
     /* Reference, phase detector, charge pump and loop filter. */

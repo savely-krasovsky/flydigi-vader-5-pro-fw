@@ -26,6 +26,23 @@ def compare(elf, app):
             pair.call("clock_find_pll", 0x1E2EDC8, target)
             if pair.factory.read(PLL, "I")[0] != 0xFFFFFFFF:
                 pair.call("clock_plan", 0x1E2EE74, target, hz)
+    # Check the target before PLL lookup, including profiles whose source
+    # and system limits differ. SI's four shipped profiles have equal limits.
+    saved = pair.factory.read(LIMITS, "5I")
+    for cpu in pair.both:
+        cpu.write(PROFILE, "B", 0)
+    for source, system, flash in ((96, 120, 100), (120, 96, 100), (96, 96, 0)):
+        for cpu in pair.both:
+            cpu.write(LIMITS, "5I", source*MHZ, system*MHZ, 32*MHZ, flash*MHZ, 32*MHZ)
+        for hz in (0, 1, 24*MHZ, 80*MHZ, 96*MHZ, 96*MHZ+1, 120*MHZ, 0xFFFFFFFF):
+            target = pair.call("clock_target", 0x1E2ED88, hz, result=True)
+            limit = min(source*MHZ, max(flash*MHZ, hz))
+            expected = limit // hz * hz if hz else 0
+            if hz > min(source, system)*MHZ:
+                expected = 0xFFFFFFFF
+            require(target == expected, "Clock limits and integer target")
+    for cpu in pair.both:
+        cpu.write(LIMITS, "5I", *saved)
     for source in (192, 137, 320, 480):
         for pre in (1, 2, 4, 8):
             for post in (1, 3, 5, 7):
