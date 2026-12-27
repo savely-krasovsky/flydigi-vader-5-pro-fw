@@ -1,14 +1,21 @@
 #include "bluetooth/format.h"
 #include <string.h>
 
-static int decimal_pair(const char *digits)
-{
-    return 10 * (digits[0] - '0') + digits[1] - '0';
-}
+#define DECIMAL_PAIR(tens, ones) (10 * ((tens) - '0') + ((ones) - '0'))
 
-static int decimal_triple(const char *digits)
+/* Addresses, read-only constants and writable payloads all occupy one
+ * PI32v2 word. Read the slot without imposing one C pointer type on
+ * callers of the variadic controller event API. */
+_Static_assert(sizeof(va_list) == sizeof(char *) && sizeof(const uint8_t *) == sizeof(unsigned),
+               "PI32v2 pointer argument");
+
+static inline const uint8_t *packet_bytes(va_list *cursor)
 {
-    return 100 * (digits[0] - '0') + decimal_pair(digits + 1);
+    const unsigned *slot = (const unsigned *)*cursor;
+    const uint8_t *data;
+    *cursor += sizeof data;
+    __builtin_memcpy(&data, slot, sizeof data);
+    return data;
 }
 
 int packet_size(const char *format, va_list args)
@@ -31,7 +38,7 @@ int packet_size(const char *format, va_list args)
                 break;
             case 'A':
                 length += 6;
-                (void)va_arg(args, const uint8_t *);
+                (void)packet_bytes(&args);
                 break;
             case 'l':
                 length += va_arg(args, int) + 1;
@@ -40,22 +47,23 @@ int packet_size(const char *format, va_list args)
                 length += va_arg(args, int);
                 break;
             case 'B':
-                (void)va_arg(args, const uint8_t *);
+                (void)packet_bytes(&args);
                 break;
             case 'C':
-                length += decimal_triple(format + 1);
-                (void)va_arg(args, const uint8_t *);
+                length += 100 * (format[1] - '0');
+                length += DECIMAL_PAIR(format[2], format[3]);
+                (void)packet_bytes(&args);
                 format += 3;
                 break;
             case 'c':
-                length += decimal_pair(format + 1);
-                (void)va_arg(args, const uint8_t *);
+                length += DECIMAL_PAIR(format[1], format[2]);
+                (void)packet_bytes(&args);
                 format += 2;
                 break;
             case 'b':
                 /* The controller replaces the running count here. Its
                  * variable list of byte arguments normally comes first. */
-                length = decimal_pair(format + 1);
+                length = DECIMAL_PAIR(format[1], format[2]);
                 for (int i = length; i; --i)
                     (void)va_arg(args, unsigned);
                 format += 2;
@@ -68,7 +76,9 @@ int packet_size(const char *format, va_list args)
 int packet_encode(uint8_t *data, const char *format, va_list args)
 {
     uint8_t *out = data;
-    int block = 0;
+    /* B is valid only after a length field. The internal descriptors
+     * supply L (implicit size) or l (size prefix) before the payload. */
+    int block;
     for (; *format; ++format) {
         unsigned value;
         int count;
@@ -95,7 +105,7 @@ int packet_encode(uint8_t *data, const char *format, va_list args)
                 *out++ = value >> 8;
                 break;
             case 'A':
-                memcpy(out, va_arg(args, const uint8_t *), 6);
+                memcpy(out, packet_bytes(&args), 6);
                 out += 6;
                 break;
             case 'l':
@@ -106,23 +116,23 @@ int packet_encode(uint8_t *data, const char *format, va_list args)
                 block = va_arg(args, int);
                 break;
             case 'B':
-                memcpy(out, va_arg(args, const uint8_t *), block);
+                memcpy(out, packet_bytes(&args), block);
                 out += block;
                 break;
             case 'C':
-                count = decimal_triple(format + 1);
-                memcpy(out, va_arg(args, const uint8_t *), count);
+                count = 100 * (format[1] - '0') + 10 * (format[2] - '0') + (format[3] - '0');
+                memcpy(out, packet_bytes(&args), count);
                 out += count;
                 format += 3;
                 break;
             case 'c':
-                count = decimal_pair(format + 1);
-                memcpy(out, va_arg(args, const uint8_t *), count);
+                count = DECIMAL_PAIR(format[1], format[2]);
+                memcpy(out, packet_bytes(&args), count);
                 out += count;
                 format += 2;
                 break;
             case 'b':
-                count = decimal_pair(format + 1);
+                count = DECIMAL_PAIR(format[1], format[2]);
                 while (count--)
                     *out++ = va_arg(args, unsigned);
                 format += 2;

@@ -166,7 +166,7 @@ CFLAGS := -target pi32v2 -mcpu=r3 -g -fdebug-prefix-map=$(abspath ..)=. \
 DIRS := base bluetooth driver feedback input lighting link profile reconstruction storage switch system usb
 SOURCES := $(sort $(wildcard $(addsuffix /*.c,$(DIRS))))
 HEADERS := $(sort $(wildcard $(addsuffix /*.h,$(DIRS))))
-OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(SDK_REPLACED),$(SOURCES))) $(OUT)/system/switch.o
+OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(SOURCES)) $(OUT)/system/switch.o
 OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.

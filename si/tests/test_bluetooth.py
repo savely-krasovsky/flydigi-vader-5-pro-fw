@@ -75,6 +75,9 @@ class FormatTests(unittest.TestCase):
         si.store(block, bytes(range(16)))
         for fmt, words, expected, size in (
                 ("1H3", (0x101, 0x1234, 0xCDEF12), bytes.fromhex("01341212efcd"), 6),
+                ("LB", (4, block), bytes(range(4)), 4),
+                ("L1B", (2, 0xFE, block+3), bytes.fromhex("fe0304"), 3),
+                ("lHB", (3, 0x1234, block+8), bytes.fromhex("03341208090a"), 6),
                 ("AlB", (block, 3, block+8), bytes.fromhex("0001020304050308090a"), 10),
                 ("C002c03", (block, block+8), bytes.fromhex("000108090a"), 5),
                 ("1b03", (1, 2, 3, 4), bytes((1, 2, 3, 4)), 3)):
