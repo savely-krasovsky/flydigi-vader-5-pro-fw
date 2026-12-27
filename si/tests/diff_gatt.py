@@ -4,7 +4,7 @@ from itertools import product
 from struct import pack, unpack_from
 
 from board import CONTROLLER, HCI_SEND
-from diff_le_acl import LeHost, LePair
+from diff_le_acl import LeHost, LePair, PACKET
 from machine import require
 
 
@@ -232,4 +232,31 @@ def compare_writes(elf, app):
             require(reply == checked(bytes([0xbb, 0x30+page, part])+data), "Native block read")
         else:
             require(reply is None, "Outside profile window")
+
+    # A serial Write Request and a Flashplay Write Command stage the
+    # entire payload one octet at a time before selecting an opcode.
+    value = bytes(range(20, 0, -1))
+    for opcode, index in product((18, 0x52), range(len(value)-1)):
+        pair.prepare()
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+1326, "B", 4)
+            cpu.store(CONTROLLER+3852, bytes(len(value)))
+            cpu.change = (3852+index, value[index], PACKET+11+index+1, b"Z")
+        pair.receive(4, pack("<BH", opcode, 39) + value)
+        staged = value[:index+1] + b"Z" + value[index+2:]
+        for cpu in pair.both:
+            require(cpu.change is None, "Write payload sampled")
+            require(cpu.load(CONTROLLER+3852, len(value)) == staged, "Live LE write buffer")
+            if opcode == 0x52:
+                require(cpu.load(CONTROLLER+2532, len(value)) == staged, "Flashplay write handoff")
+
+    # Replace a motor level during the copy and observe the resulting
+    # command, including the actual feedback fields shared with Main.
+    pair.prepare()
+    for cpu in pair.both:
+        cpu.store(CONTROLLER+3852, bytes(3))
+        cpu.change = (3852, 0x11, PACKET+12, b"\x45\x67")
+    pair.receive(4, b"\x52\x27\x00\x11\x01\x02")
+    require(all(cpu.change is None and cpu.load(motors, 2) == b"\x45\x67" for cpu in pair.both),
+            "Motor fields after a live write")
     return pair.results()

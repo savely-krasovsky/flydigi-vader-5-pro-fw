@@ -26,11 +26,19 @@ static void parameter_update(uint8_t identifier)
     controller_route_acl(reply + HANDLE, sizeof reply - HANDLE);
 }
 
-static void write_request(unsigned handle, const uint8_t *value, unsigned length)
+/* Both serial writes and Flashplay commands publish the payload in
+ * wire order. The shared receive flag goes up after the final byte. */
+static inline void receive_value(const uint8_t *value, int length)
+{
+    for (uint16_t i = 0; i < length; i++)
+        controller.le_write.bytes[i] = value[i];
+    controller.le_received = 1;
+}
+
+static void write_request(uint16_t handle, const uint8_t *value, int length)
 {
     if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
-        memcpy(controller.le_write.bytes, value, length);
-        controller.le_received = 1;
+        receive_value(value, length);
         att_write_complete();
         controller.le_subscribed = 1;
         controller.peer_state = 1;
@@ -49,10 +57,9 @@ static void write_request(unsigned handle, const uint8_t *value, unsigned length
     att_update_parameters();
 }
 
-static void write_command(const uint8_t *value, unsigned length)
+static void write_command(const uint8_t *value, int length)
 {
-    memcpy(controller.le_write.bytes, value, length);
-    controller.le_received = 1;
+    receive_value(value, length);
     controller.le_subscribed = 1;
     controller.peer_state = 1;
     flashplay_command(controller.le_write.bytes, length);
