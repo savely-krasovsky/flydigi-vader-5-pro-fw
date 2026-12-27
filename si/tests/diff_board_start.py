@@ -4,6 +4,7 @@ from collections import Counter
 
 from app_stages import ADC_SETUP, FRAME, stage
 from diff_boot import BOOT, BTIF, SECONDARY, BootPort
+from diff_kernel import KernelPair
 from diff_reset import load_image
 from diff_startup import Startup
 from events import DISPATCHER
@@ -12,6 +13,7 @@ from machine import VECTORS, require
 from memory import BASE, PAGE, STACKS, TABLE, VALID, WINDOW
 from nor import PARTITION
 from sleep import POWER
+from vfs import MOUNTS, bind_mounts
 
 DEBUG, PSRAM = 0x100100, 0x1F0500
 
@@ -42,7 +44,8 @@ class BoardStartup(Startup, BootPort):
         require(self.load(task+8, 8) == b"app_core", "Return to core task")
 
 
-def check_tasks(factory, rebuilt):
+def check_tasks(pair):
+    factory, rebuilt = pair.both
     # The compiler changes frame sizes and saved PCs. When a task blocks,
     # the kernel lends its unused stack pages to the next task. The backing
     # pages can therefore change order inside the core stack reservation.
@@ -60,6 +63,7 @@ def check_tasks(factory, rebuilt):
     last = first+factory.read(core+4, "I")[0]*4//PAGE
     left, right = factory.read(TABLE, "1536H"), rebuilt.read(TABLE, "1536H")
     require(sorted(left[first:last]) == sorted(right[first:last]), "Backing pages of app_core")
+    heap = []
     for index, (a, b) in enumerate(zip(left, right, strict=True)):
         if first <= index < last:
             require((a & VALID) == (b & VALID), "Virtual stack mapping")
@@ -67,26 +71,31 @@ def check_tasks(factory, rebuilt):
             require(a == b, "Page table outside app_core")
         if a & VALID and index >= 480:
             # Compare every allocated heap word except the four saved SPs.
-            page = BASE+index*PAGE
-            for offset in range(0, PAGE, 4):
-                pos = page+offset
-                if pos not in tasks:
-                    require(factory.load(pos, 4) == rebuilt.load(pos, 4), f"Heap {pos:#x}")
+            start = BASE + index * PAGE
+            end = start + PAGE
+            for task in sorted(t for t in tasks if start <= t < end):
+                if task > start:
+                    heap.append((start, task - start))
+                start = task + 4
+            if start < end:
+                heap.append((start, end - start))
+    pair.windows += tuple(heap)
 
 
 def compare(elf, app):
+    windows = ((WINDOW, 232), (STACKS, 204), (READY, 268), (BOOT, 40), (SCHEDULER, 52),
+               (POWER, 352), (0x6D98, 84), (DISPATCHER, 36), (MOUNTS, 8))
     coverage = set()
     for route in range(5):
-        factory, rebuilt = BoardStartup(app=app), BoardStartup(elf=elf)
+        pair = KernelPair(elf, app, windows, BoardStartup)
+        factory, rebuilt = pair.both
         load_image(rebuilt, elf)
         for cpu in (factory, rebuilt):
             cpu.regs.update({DEBUG: int(route < 4), PSRAM: route & 1, SECONDARY: (route & 3) << 21})
             cpu.setup_board()
-        check_tasks(factory, rebuilt)
-        for start, size in ((WINDOW, 232), (STACKS, 204), (READY, 268), (BOOT, 40),
-                            (SCHEDULER, 52), (POWER, 352),
-                            (0x6D98, 84), (DISPATCHER, 36)):
-            require(factory.load(start, size) == rebuilt.load(start, size), f"Board RAM {start:#x}")
+        check_tasks(pair)
+        require(len(bind_mounts(pair)) == 1, "Board SDFILE mount")
+        pair.check("board startup")
         require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "Board registers")
         require(factory.cycles == rebuilt.cycles, "Board SPI")
         coverage.update(factory.coverage())
