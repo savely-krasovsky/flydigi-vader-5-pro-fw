@@ -31,7 +31,7 @@ void le_set_flag(volatile unsigned *flag, unsigned value)
 
 /* Dequeue uses a short call to detach the first DMA descriptor. */
 #pragma code_seg(".text.le.queue")
-static ListHead *le_unlink(ListHead *entry)
+ListHead *le_unlink(ListHead *entry)
 {
     ListHead *previous = entry->previous, *next = entry->next;
     next->previous = previous;
@@ -50,16 +50,4 @@ ListHead *le_queue_pop(ListHead *queue)
     le_unlink(first);
     interrupt_unlock();
     return first;
-}
-
-#pragma code_seg()
-
-void le_queue_clear(ListHead *queue)
-{
-    ListHead *first = queue->next;
-    while (first != queue) {
-        ListHead *next = first->next;
-        packet_release(le_unlink(first));
-        first = next;
-    }
 }
