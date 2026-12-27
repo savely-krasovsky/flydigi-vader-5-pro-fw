@@ -10,7 +10,7 @@ from diff_lmp_release import DecoderPort, connected, delays
 from diff_radio import CONFIG
 from diff_radio_link import open_link
 from diff_sniff import FIRST, SECOND, pop
-from machine import MEMCPY, MEMSET, require
+from machine import MEMCPY, MEMSET, STRLEN, require
 
 VENDOR = 0x4EC8
 
@@ -407,6 +407,28 @@ def compare_vendor(elf, app):
     return pair.results()
 
 
+def check_name_handoff(pair, link, name):
+    # The request offset survives the ROM call. The serializer copies
+    # from the live name buffer using the length returned by strlen.
+    replacement = b"Controller in pairing mode"
+    for cpu in pair.both:
+        def measure(address, *_, cpu=cpu):
+            require(address == DEVICE+7, "Local name address")
+            length = cpu.strlen(address)
+            cpu.write(DATA+33, "B", 0)
+            cpu.store(address, replacement.ljust(32, b"\0"))
+            return length
+
+        cpu.hook(STRLEN, measure)
+    try:
+        receive(pair, bytes([3, 14]))
+    finally:
+        for cpu in pair.both:
+            cpu.hook(STRLEN, cpu.strlen)
+    expected = bytes([5, 14, len(name)])+replacement[14:28].ljust(14, b"\0")
+    require(pop(pair, link) == expected, "Name fragment across length lookup")
+
+
 def compare_name(elf, app):
     pair, link = connected(elf, app, DecoderPort)
     address = b"Flydigi Controller 5"
@@ -416,6 +438,7 @@ def compare_name(elf, app):
         receive(pair, bytes([3, offset]))
         expected = bytes([5, offset, len(address)])+address[offset:offset+14].ljust(14, b"\0")
         require(pop(pair, link) == expected, "Local name fragment")
+    check_name_handoff(pair, link, address)
     for offset in (0, 14, 28):
         fragment = bytes([5, offset, 42])+bytes(range(offset, offset+14))
         if offset == 14:
