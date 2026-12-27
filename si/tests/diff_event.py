@@ -139,10 +139,28 @@ class EventPort(Storage):
         kind, = self.read(event, "B")
         require(self.read(DISPATCHER+4, "B") == (int(kind == 1),), "Key dispatch guard")
         self.delivery.append((kind, slot))
-        # During the last event, take the next listener out of the chain
+        data, = self.read(event+8, "I")
+        if kind == 4 and data == 10:
+            # The dispatcher acquires a missing owner after a callback,
+            # then keeps it through the rest of that event.
+            if slot == 1:
+                self.write(DISPATCHER+1, "B", 4)
+                self.write(DISPATCHER+12, "I", NAME)
+            if slot == 0:
+                self.write(DISPATCHER+12, "I", NAME+24)
+        if kind == 16 and data == 12:
+            # Broadcast affects the current event and clears consumption
+            # between listeners, even after the type becomes restricted.
+            if slot == 1:
+                self.write(DISPATCHER+1, "BB", 16, 1)
+                self.write(event+1, "B", 1)
+            else:
+                require(self.read(event+1, "B") == (0,), "Consumed broadcast")
+        require((kind, data) not in ((4, 11), (16, 13)), "Owner-only event reached another task")
+        # During a device event, take the next listener out of the chain
         # and put it back from the final callback. Both calls happen before
         # the dispatcher regains the interrupt lock.
-        if kind == 4 and self.read(event+8, "I") == (9,):
+        if kind == 4 and data == 9:
             if slot == 1:
                 first, = self.read(DISPATCHER+28, "I")
                 middle, = self.read(first, "I")
@@ -189,7 +207,7 @@ class EventPort(Storage):
         self.cpu.set_reg("rets", RETURN)
         self.cpu.pc = self.symbols.get("event_task", 0x1E2A274)
         self.write(self.call_stack-4, "I", 0xA55A55AA)
-        for _ in range(11):
+        for _ in range(17):
             self.resume(self.cpu.pc, 60000, stops)
             semaphore, ticks = self.cpu.r[:2]
             if not ticks:
@@ -212,6 +230,7 @@ def compare_service(elf, app):
     pair.call("mailbox_init", 0x279C)
     for cpu in pair.both:
         cpu.write(NAME, "12s", b"app_core")
+        cpu.write(NAME+24, "8s", b"btstack")
     pair.call("task_launch", 0x1E29986, 0x1DF0000, NAME, budget=40000)
     owner = pair.call("task_find", 0x14EA, NAME, result=True)
     post(pair, pack("<B3xIIII", 4, 0x43484700, 3, 4, 0))
@@ -241,13 +260,20 @@ def compare_service(elf, app):
     post(pair, pack("<B7xBBB9x", 1, 0, 0, 7))
     post(pair, pack("<B3xIIII", 16, 0x43545200, 1, 0, 0))
     post(pair, pack("<B3xIIII", 4, 0x43484700, 9, 0, 0))
+    for value in (10, 11):
+        post(pair, pack("<B3xIIII", 4, 0x43484700, value, 0, 0))
+    for value in (12, 13):
+        post(pair, pack("<B3xIIII", 16, 0x43545200, value, 0, 0))
     dispatcher = pair.call("task_find", 0x14EA, 0x1E163EA, result=True)
     for cpu in pair.both:
         cpu.write(RUNNING, "I", dispatcher)
         cpu.dispatch(owner)
         require(cpu.delivery == [(4, 1), (4, 0), (4, 2), (1, 1), (1, 0),
-                                 (16, 1), (16, 0), (16, 2), (4, 1), (4, 2)],
+                                 (16, 1), (16, 0), (16, 2), (4, 1), (4, 2),
+                                 (4, 1), (4, 0), (4, 2), (16, 1), (16, 0), (16, 2)],
                 "Priority, registration order, consumption and live successor")
         require(cpu.skipped is None, "Event listener restored")
+        require(cpu.read(DISPATCHER+1, "BB") == (16, 0), "Broadcast persisted after delivery")
+        require(cpu.read(DISPATCHER+12, "I") == (NAME+24,), "Owner update lost")
     pair.check("System event dispatch")
     return pair.results()
