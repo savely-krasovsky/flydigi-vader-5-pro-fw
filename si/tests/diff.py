@@ -260,7 +260,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_lmp_receive.compare_outgoing,
                     diff_lmp_voice.compare, diff_lmp_voice.compare_parameters,
                     diff_lmp_voice.compare_local, diff_lmp_voice.compare_incoming,
-                    diff_lmp_voice.compare_remove,
+                    diff_lmp_voice.compare_counteroffer, diff_lmp_voice.compare_remove,
                     diff_lmp_slave.compare, diff_lmp_slave.compare_local_challenge,
                     diff_lmp_slave.compare_roles, diff_lmp_slave.compare_switch,
                     diff_acl_receive.compare, diff_acl_receive.compare_queue,

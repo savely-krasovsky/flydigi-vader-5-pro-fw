@@ -4,9 +4,11 @@ from itertools import product
 from struct import pack
 
 from diff_buffer import POOL
-from diff_discovery import DATA, INFO, PEER, DiscoveryPort, event
+from diff_discovery import DATA, DESCRIPTOR, INFO, PEER, DiscoveryPort, event
 from diff_lmp_legacy import REQUEST, process
 from diff_lmp_release import connected
+from diff_lmp_role import advance
+from diff_radio_link import open_link
 from diff_sniff import FIRST, SECOND, pop
 from events import prepare_events, take_event
 from machine import require
@@ -43,8 +45,12 @@ def compare(elf, app):
     return pair.results()
 
 
+class VoiceRequestPort(DiscoveryPort):
+    ordered_windows = ((INFO, 160), (POOL, 256), (FIRST, 144), (REQUEST, 24))
+
+
 def compare_parameters(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, VoiceRequestPort)
     pair.windows += ((HANDLE, 1),)
     for cpu in pair.both:
         prepare_events(cpu)
@@ -78,11 +84,25 @@ def compare_parameters(elf, app):
                 expected = bytes([254, 2, 127, 12, error]) if error else None
                 require(pop(pair, link) == expected, "eSCO packet support")
                 pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
+
+    # Force a change of voice record while sending the rejection. The
+    # decoder marks the record it finds after handing off the response.
+    previous = pair.call("lmp_esco_open", 0x1E1CDA8, FIRST, result=True)
+    current = pair.call("lmp_esco_open", 0x1E1CDA8, SECOND, result=True)
+    for cpu in pair.both:
+        def reject(owner, fields, opcode, extended, m=cpu):
+            require((owner, opcode, extended) == (FIRST, 254, 2), "Extended rejection")
+            m.write(FIRST+124, "I", current)
+            m.write(current+24, "I", FIRST)
+            m.write(SECOND+124, "I", previous)
+            m.write(previous+24, "I", SECOND)
+
+        cpu.hook(cpu.symbols.get("lmp_response", 0x1E1CCBA), reject)
+    invalid = pack("<8BHHBB", 4, 7, 1, 2, 12, 2, 7, 7, 30, 30, 2, 0)
+    require(receive(b"\xfe\x0c", invalid) == current, "Voice record replaced during rejection")
+    require(pair.factory.read(previous+1, "B") == (0,), "Do not mark the old record")
+    require(pair.factory.read(current+1, "B") == (4,), "Mark the current record as failed")
     return pair.results()
-
-
-class VoiceRequestPort(DiscoveryPort):
-    ordered_windows = ((INFO, 160), (POOL, 256), (FIRST, 144), (REQUEST, 24))
 
 
 def voice_link(elf, app, port=DiscoveryPort):
@@ -159,7 +179,7 @@ def compare_local(elf, app):
 
 
 def compare_incoming(elf, app):
-    pair, link = voice_link(elf, app)
+    pair, link = voice_link(elf, app, VoiceRequestPort)
     sco = bytes([86, 4, 2, 4, 6, 2, 2])
     esco = bytes([254, 12])+pack("<8BHHBB", 4, 7, 1, 2, 6, 2, 7, 7, 30, 30, 2, 0)
     for pdu, kind, state, reply in ((sco, 0, (13, 11), bytes([8, 43, 13])),
@@ -176,7 +196,7 @@ def compare_incoming(elf, app):
         require(process(pair, command=command) == state, "Accept synchronous link")
         require(pop(pair, link) == reply, "Synchronous acceptance")
         pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
-    for kind in (7, 12):
+    for kind in (7, 12, 13):
         parameters = pack("<8BHHBB", 4, 7, 1, 2, 6, 8, kind, 7, 30, 30, 2, 0)
         process(pair, b"\xfe\x0c"+parameters)
         event(pair)
@@ -186,9 +206,43 @@ def compare_incoming(elf, app):
         require(pop(pair, link) == b"\xfe\x0c"+adjusted, "Reduced retransmission window")
         pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
     for cpu in pair.both:
-        for _ in range(4):
+        for _ in range(5):
             require(take_event(cpu)[:3] == (16, 0x43545200, 1), "eSCO allocation")
         require(take_event(cpu) is None, "SCO sends no allocation event")
+    return pair.results()
+
+
+def compare_counteroffer(elf, app):
+    pair, link = voice_link(elf, app, VoiceRequestPort)
+    for cpu in pair.both:
+        cpu.write(INFO+126, "B", 0x20)  # 2-EV3 supported
+    for multiple, window in ((False, 6), (True, 4)):
+        if multiple:
+            open_link(pair, 1, 0)
+        request = pack("<8BHHBB", 4, 7, 1, 2, 12, 8, 38, 38, 60, 60, 2, 0)
+        require(process(pair, b"\xfe\x0c"+request) == (14, 79), "Ask the host about 2-EV3")
+        require(event(pair) == b"\x04\x0a"+PEER+bytes((0, 0, 0, 2)), "Host voice request")
+        require(process(pair, command=0x429) == (14, 80), "Wait for the peer counteroffer reply")
+        adjusted = pack("<8BHHBB", 4, 7, 1, 2, 12, window, 38, 38, 60, 60, 2, 1)
+        require(pop(pair, link) == b"\xfe\x0c"+adjusted, "Reserve slots for the other ACL link")
+        require(process(pair, bytes((254, 1, 127, 13))) == (14, 80), "Ignore unrelated acceptance")
+        voice, = pair.factory.read(FIRST+124, "I")
+        require(pair.factory.read(voice+1, "B") == (1,), "Still negotiating")
+
+        reply = bytes((254, 1, 127, 12))
+        if not multiple:
+            require(process(pair, reply) == (14, 84), "Peer accepted the new window")
+            require(pop(pair, link) is None, "No acknowledgement of an acceptance")
+            pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
+            require(pair.factory.read(DESCRIPTOR, "4I") == (0x400001, link, 9, 0),
+                    "Ask the controller to open the negotiated voice channel")
+        else:
+            # Isolate the role transition. The common decoder would put
+            # a new incoming request back in the ACL connected stage.
+            require(advance(pair, 254, 12, slave=True) == (14, 84), "Peer offered parameters")
+            require(pop(pair, link) == reply, "Accept the revised request")
+        require(pair.factory.read(voice+1, "B") == (3,), "Voice parameters accepted")
+        pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, 0)
     return pair.results()
 
 

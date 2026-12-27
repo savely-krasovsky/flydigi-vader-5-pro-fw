@@ -216,9 +216,6 @@ enum {
     CVSD = 2,
     TRANSPARENT = 3,
     HV3 = 2,
-    EV3 = 7,
-    EDR_EV3 = 38,
-    EDR_ESCO = 1 << 5,
     AIR_MODE_MASK = 3,
 };
 
@@ -319,9 +316,9 @@ static void request_esco(LmpConnection *connection, const LmpRequest *request)
     EscoParameters *parameters = local_parameters(connection, ESCO);
     if (!parameters)
         return;
-    bool edr = (hci_info.features[0][5] & EDR_ESCO) && (connection->features[5] & EDR_ESCO);
-    configure_voice(parameters, edr ? 12 : 6, edr ? 4 : 2, edr ? EDR_EV3 : EV3, edr ? 60 : 30,
-                    mode);
+    bool edr = (hci_info.features[0][5] & ESCO_2_MBPS) && (connection->features[5] & ESCO_2_MBPS);
+    configure_voice(parameters, edr ? 12 : 6, edr ? 4 : 2, edr ? ESCO_2_EV3 : ESCO_EV3,
+                    edr ? 60 : 30, mode);
     lmp_request(connection, catalog.esco_fields, LMP_ESCAPE_EXTENDED, EXT_ESCO_REQUEST, 0, 0, 0, 0,
                 parameters->interval, parameters->window, parameters->tx_type, parameters->rx_type,
                 parameters->tx_length, parameters->rx_length, mode, 0);
@@ -329,22 +326,25 @@ static void request_esco(LmpConnection *connection, const LmpRequest *request)
 
 static bool adjust_esco(LmpConnection *connection, EscoParameters *parameters)
 {
-    unsigned limit = parameters->rx_type == EV3 ? 2 : radio_multiple_links() ? 4 : 6;
+    uint8_t rx_type = parameters->rx_type;
+    unsigned limit = rx_type == ESCO_EV3 ? 2 : radio_multiple_links() ? 4 : 6;
     bool changed = false;
     if (parameters->window > limit) {
         parameters->window = limit;
         changed = true;
     }
-    if ((parameters->tx_type & 0xfe) == 12 && parameters->interval != 16) {
+    if ((parameters->tx_type == ESCO_EV4 || parameters->tx_type == ESCO_EV5) &&
+        parameters->interval != 16) {
         parameters->interval = 16;
-        parameters->tx_length = parameters->rx_length = 80;
+        parameters->tx_length = 80;
+        parameters->rx_length = 80;
         changed = true;
     }
     if (!changed)
         return false;
     lmp_response(connection, catalog.esco_fields, LMP_ESCAPE_EXTENDED, EXT_ESCO_REQUEST,
                  parameters->handle, parameters->lt_address, parameters->timing, parameters->offset,
-                 parameters->interval, parameters->window, parameters->tx_type, parameters->rx_type,
+                 parameters->interval, parameters->window, parameters->tx_type, rx_type,
                  parameters->tx_length, parameters->rx_length, parameters->air_mode, 1);
     connection->step = WAIT_ESCO_PARAMETERS;
     return true;
