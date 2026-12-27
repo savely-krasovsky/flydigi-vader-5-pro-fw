@@ -3,6 +3,7 @@
 #include "bluetooth/radio_test.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/exchange.h"
+#include "bluetooth/rx_banks.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_opcode.h"
@@ -202,13 +203,13 @@ static bool receive_data(RadioLink *link, unsigned bank, unsigned status, unsign
 void radio_test_receive(RadioLink *link)
 {
     RadioFrame *frame = link->frame;
-    uint8_t ready[] = {frame->rx_control[0], frame->rx_control[1]};
+    RadioRxSnapshot ready = radio_rx_snapshot(frame);
     unsigned first = frame->rx_toggle & 1;
     bool rearm = true;
-    for (unsigned i = 0; i < 2; ++i) {
-        unsigned bank = first ^ i;
-        if (!(ready[bank] & 1))
-            continue;
+    for (;;) {
+        unsigned bank = radio_rx_select(ready, first, UINT8_MAX);
+        if (bank == UINT8_MAX)
+            return;
         radio_link_enable(frame, bank, false);
         /* Sample the complete descriptor before synchronizing. The
          * baseband can advance this bank while the window is read. */
@@ -227,5 +228,7 @@ void radio_test_receive(RadioLink *link)
         if (rearm)
             radio_enable_rx(frame, bank);
         fill_banks(link);
+        if (!radio_rx_advance(&ready, bank))
+            break;
     }
 }

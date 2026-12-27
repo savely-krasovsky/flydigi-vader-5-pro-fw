@@ -99,7 +99,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/activity.o bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
                    bluetooth/radio_start.o bluetooth/radio_scan.o bluetooth/radio_measure.o \
                    bluetooth/radio_dc.o bluetooth/agc.o \
-                   bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/handoff.o bluetooth/radio_link.o \
+                   bluetooth/radio_rx_dispatch.o bluetooth/radio_rx.o bluetooth/radio_tx.o \
+                   bluetooth/handoff.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
                    bluetooth/tws_link.o bluetooth/tws_media.o bluetooth/tws_data.o \
                    bluetooth/tws_transmit.o bluetooth/tws_transfer.o bluetooth/tws_complete.o \
@@ -213,7 +214,7 @@ $(OUT)/driver/board_off.o: OPT := -Os
 $(addprefix $(OUT)/bluetooth/,radio_scan.o radio_measure.o radio_dc.o): OPT := -Os
 # The Classic receive IRQ specializes both DMA banks and discovery states.
 $(addprefix $(OUT)/bluetooth/,classic_rx.o discovery_irq.o random_page.o \
-           inquiry_rx.o radio_test_rx.o role_rx.o): OPT := -Os
+           inquiry_rx.o radio_rx.o radio_test_rx.o role_rx.o): OPT := -Os
 # Inline both voice port setup sequences during Classic startup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 # Decode little-endian fields at the HCI and LMP packet access sites.

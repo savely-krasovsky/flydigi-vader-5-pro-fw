@@ -6,6 +6,7 @@
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/discovery_irq.h"
 #include "bluetooth/exchange.h"
+#include "bluetooth/rx_banks.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_role_result.h"
 #include "bluetooth/radio_sleep.h"
@@ -164,11 +165,13 @@ static void receive_poll(RadioLink *link, struct PageScan *scan)
 static void received_scan(RadioLink *link, struct PageScan *scan)
 {
     RadioFrame *frame = link->frame;
-    unsigned ready = (frame->rx_control[0] & 1) | ((frame->rx_control[1] & 1) << 1);
+    RadioRxSnapshot ready = radio_rx_snapshot(frame);
     unsigned tx = frame->tx_toggle & 1;
     unsigned preferred = frame->rx_toggle & 1;
-    while (ready) {
-        unsigned bank = ready & (1u << preferred) ? preferred : preferred ^ 1;
+    for (;;) {
+        unsigned bank = radio_rx_select(ready, preferred, UINT8_MAX);
+        if (bank == UINT8_MAX)
+            return;
         unsigned status = frame->rx_status[bank];
         if ((status >> 8) == 0x8f && (scan->substate || (status & 15) == FHS)) {
             if (!scan->substate)
@@ -192,7 +195,8 @@ static void received_scan(RadioLink *link, struct PageScan *scan)
             return;
         }
         radio_enable_rx(frame, bank);
-        ready &= ~(1u << bank);
+        if (!radio_rx_advance(&ready, bank))
+            return;
     }
 }
 

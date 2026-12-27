@@ -86,9 +86,52 @@ def reassign_frame(pair, bank):
     require(pair.factory.read(other+32+2*bank, "H") == (0x4000,), "Current link enabled")
 
 
+def observe_packet(pair, bank, llid, data, expected):
+    from machine import MEMCPY
+
+    # Mirror only the packet bytes. The ACL and LMP paths inspect the
+    # completed bank in place. Redirect a subsequent ROM payload copy
+    # to the same backing RAM.
+    mirror = 0x30000
+    fill(pair, bank, llid, data)
+    pointer = LINKS + 92 + 4*bank
+    traces = []
+    source, = pair.factory.read(pointer, "I")
+    for cpu in pair.both:
+        require(cpu.read(pointer, "I") == (source,), "ACL bank address")
+        cpu.write(pointer, "I", mirror)
+        trace = []
+        traces.append(trace)
+
+        def observe(address, width, write, value, cpu=cpu, trace=trace):
+            pos = address - mirror
+            if not 0 <= pos < len(data):
+                return cpu.mmio(address, width, write, value)
+            require(not write and width == 1, "RX packet octet")
+            trace.append(pos)
+            return cpu.read(source+pos, "B")[0]
+
+        def copy(dst, src, size, unused, cpu=cpu, trace=trace):
+            if src == mirror:
+                trace.append(("copy", size))
+                src = source
+            return cpu.copy(dst, src, size, unused)
+
+        cpu.cpu.set_mmio(observe)
+        cpu.hook(MEMCPY, copy)
+    drain(pair, bank)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        cpu.hook(MEMCPY, cpu.copy)
+        cpu.write(pointer, "I", source)
+    require(traces == [expected, expected], f"RX packet byte order {traces}")
+
+
 def compare(elf, app):
     pair = setup(elf, app)
     data = pack("<HH", 37, 0x41) + bytes(range(37))
+    observe_packet(pair, 0, 2, data, [1, 0, ("copy", len(data))])
+    deliver(pair, data)
     for toggle, split in product((0, 1), range(4, len(data)+1)):
         fill(pair, toggle, 2, data[:split])
         if split != len(data):
@@ -325,37 +368,79 @@ def frequency_handoff(pair):
 
 
 def control_header(pair):
-    # Mirror a completed bank through the emulator's read callback. The
-    # transaction bit and opcode belong to the same byte, even when the
-    # receive path looks up a connection before processing an unsniff.
-    window = 0x30000
-    for bank, transaction, opcode in product((0, 1), (0, 1), (0x30, 0x06)):
+    # The transaction bit shares the opcode byte. Retain that sample
+    # while looking up the connection for an unsniff.
+    for bank, transaction, opcode in product((0, 1), (0, 1), (0x30, 0x06, 0x78)):
         command = bytes([opcode | transaction])
         if opcode == 0x06:
             command += b"\x18"
-        fill(pair, bank, 3, command)
-        pointer = LINKS + 92 + 4*bank
-        original, = pair.factory.read(pointer, "I")
+        if opcode == 0x78:
+            # Read the instant high to low and then the enable flag.
+            # A disabled AFH map leaves the LMP transaction unchanged.
+            command += pack("<IB", 0x1020304, 0) + bytes(10)
+            order = [0, 4, 3, 2, 1, 5]
+            after = 1 - transaction
+        else:
+            order = list(range(len(command)))
+            after = transaction
         for cpu in pair.both:
-            require(cpu.read(pointer, "I") == (original,), "Current receive bank")
-            cpu.write(pointer, "I", window)
             cpu.write(FIRST, "B", 1-transaction)
+        observe_packet(pair, bank, 3, command, order)
+        for cpu in pair.both:
+            require(cpu.read(FIRST, "B") == (after,), "LMP transaction ID")
 
-            def observe(address, width, write, value, cpu=cpu):
-                offset = address-window
-                if 0 <= offset < len(command):
-                    require(width == 1 and not write, "LMP control byte read")
-                    cpu.events.append(offset)
-                    return cpu.read(original+offset, "B")[0]
-                return cpu.mmio(address, width, write, value)
+
+def observe_rx_banks(pair):
+    # Mirror the DMA descriptor only. A change of toggle between the two
+    # reads invalidates both controls. A completion after the second read
+    # belongs to the next interrupt. Rearming a stalled bank also ends
+    # this drain without consuming the other bank.
+    mirror = 0x30000
+    for first, event in product((0, 1), ("flip", "late", "stalled", "blocked", "both")):
+        stalled = event in ("stalled", "blocked")
+        for bank in (0, 1):
+            fill(pair, bank, 0, b"")
+        traces = []
+        for cpu in pair.both:
+            cpu.write(LINKS+228, "I", mirror)
+            cpu.write(LINKS+15, "BB", event == "blocked", (1 << first) if stalled else 0)
+            if event == "late":
+                cpu.write(FRAMES+92+(first ^ 1), "B", 0)
+            trace = []
+            traces.append(trace)
+
+            def observe(address, width, write, value, cpu=cpu, trace=trace):
+                pos = address - mirror
+                if not 0 <= pos <= 180 - width:
+                    return cpu.mmio(address, width, write, value)
+                if write:
+                    cpu.store(FRAMES+pos, value.to_bytes(width, "little"))
+                    return
+                trace.append(pos)
+                if event == "flip" and pos == 14 and len(trace) > 1:
+                    return first ^ 1
+                if event == "late" and pos == 40 + 2*first:
+                    cpu.write(FRAMES+92+(first ^ 1), "B", 1)
+                return int.from_bytes(cpu.load(FRAMES+pos, width), "little")
 
             cpu.cpu.set_mmio(observe)
-        drain(pair, bank)
+        drain(pair, first)
         for cpu in pair.both:
             cpu.cpu.set_mmio(cpu.mmio)
-            cpu.write(pointer, "I", original)
-            require(cpu.events == list(range(len(command))), "LMP header sampled once")
-            require(cpu.read(FIRST, "B") == (transaction,), "Unsniff transaction ID")
+            cpu.write(LINKS+228, "I", FRAMES)
+        require(traces[0] == traces[1] and traces[0][:4] == [14, 92, 93, 14],
+                f"RX toggle and ready snapshot {event} {traces}")
+        read = [(pos - 40) // 2 for pos in traces[0] if pos in (40, 42)]
+        order = [first, first ^ 1] if event == "both" else [first] if event == "late" else []
+        require(read == order, f"RX bank selection {event} {read}")
+        expected = 1 << (first ^ 1)
+        if event in ("flip", "blocked"):
+            expected = 3
+        elif event == "both":
+            expected = 0
+        low, high = pair.factory.read(FRAMES+92, "BB")
+        require(((low & 1) | ((high & 1) << 1)) == expected, f"RX banks left ready {event}")
+        require(not pair.factory.read(LINKS+39, "B")[0] & 2, "Release RX busy latch")
 
 
 def compare_pending(elf, app):
@@ -376,6 +461,7 @@ def compare_pending(elf, app):
         require(pair.factory.read(LINKS+25, "B") == (0,), "Retried allocation")
         deliver(pair, data)
 
+    observe_rx_banks(pair)
     control_header(pair)
     for control in (b"\x06\x18", b"\x31", b"\x78"+pack("<IB", 500, 1)+bytes(10),
                     b"\x79"+pack("<IB", 0, 0)+bytes(10)):
