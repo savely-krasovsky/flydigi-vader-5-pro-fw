@@ -127,6 +127,55 @@ def observe_packet(pair, bank, llid, data, expected):
     require(traces == [expected, expected], f"RX packet byte order {traces}")
 
 
+def packet_handoff(pair, data):
+    # Change the descriptor when the receiver takes the completed bank's
+    # buffer pointer. Both ACL starts and continuations keep that payload,
+    # but they rearm the frame selected immediately after the pointer read.
+    mirror = 0x30000
+    other = FRAMES + 180
+    for bank, llid, start in ((0, 2, 0), (1, 1, 8)):
+        pointer = 92 + 4*bank
+        for cpu in pair.both:
+            cpu.store(FRAMES, bytes(360))
+            cpu.write(LINKS+228, "I", FRAMES)
+            cpu.write(other+92+bank, "B", 1)
+        fill(pair, bank, llid, data[start:start+8])
+        traces = []
+        for cpu in pair.both:
+            trace = []
+            traces.append(trace)
+
+            def observe(address, width, write, value, cpu=cpu, trace=trace):
+                offset = address - mirror
+                if not 0 <= offset <= 280 - width:
+                    return cpu.mmio(address, width, write, value)
+                if write:
+                    cpu.store(LINKS+offset, value.to_bytes(width, "little"))
+                    return
+                if offset in (228, pointer):
+                    trace.append(offset)
+                if offset == pointer:
+                    cpu.write(LINKS+228, "I", other)
+                return int.from_bytes(cpu.load(LINKS+offset, width), "little")
+
+            cpu.cpu.set_mmio(observe)
+        pair.call("radio_drain_rx", 0x1E229EA, mirror, 0, budget=50000)
+        for cpu in pair.both:
+            cpu.cpu.set_mmio(cpu.mmio)
+            require(cpu.read(FRAMES+92+bank, "B") == (1,) and
+                    cpu.read(other+92+bank, "B") == (0,), "Rearm the new frame")
+            packet, = cpu.read(LINKS+260, "I")
+            require(packet and cpu.load(packet+32, start+8) == data[:start+8],
+                    "Keep completed bank bytes")
+        require(traces[0] == traces[1] == [228, pointer, 228], f"ACL bank owner {traces}")
+    for cpu in pair.both:
+        cpu.write(LINKS+228, "I", FRAMES)
+        cpu.write(FRAMES+93, "B", 0)
+    fill(pair, 0, 1, data[16:])
+    drain(pair)
+    deliver(pair, data)
+
+
 def compare(elf, app):
     pair = setup(elf, app)
     data = pack("<HH", 37, 0x41) + bytes(range(37))
@@ -164,6 +213,7 @@ def compare(elf, app):
         pair.call("radio_resume_rx", 0x1E22F98, LINKS)
         require(pair.factory.read(FRAMES+92+bank, "B") == (0,), "Bank re-enabled")
 
+    packet_handoff(pair, data)
     for cpu in pair.both:
         cpu.write(LINKS+17, "B", 1)
     fill(pair, 0, 2, data)

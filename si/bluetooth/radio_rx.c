@@ -154,13 +154,14 @@ static inline unsigned l2cap_size(const uint8_t *data)
     return (data[1] << 8 | data[0]) + L2CAP_HEADER;
 }
 
-static void continuation(RadioLink *link, RadioFrame *frame, unsigned bank, unsigned length)
+static void continuation(RadioLink *link, RadioFrame *frame, unsigned bank, const uint8_t *data,
+                         unsigned length)
 {
     ReceivePacket *packet = link->rx;
     if (packet) {
         unsigned total = l2cap_size(packet->data);
         if (packet->length + length <= total) {
-            memcpy(packet->data + packet->length, link->rx_buffer[bank], length);
+            memcpy(packet->data + packet->length, data, length);
             radio_enable_rx(frame, bank);
             packet->length += length;
             if (packet->length >= total) {
@@ -177,11 +178,13 @@ static void continuation(RadioLink *link, RadioFrame *frame, unsigned bank, unsi
 
 static void receive_bank(RadioLink *link, uint8_t bank, unsigned llid, uint16_t length)
 {
-    const uint8_t *data = link->rx_buffer[bank];
-    /* Keep the descriptor alongside the data pointer across allocation. */
-    RadioFrame *frame = link->frame;
+    /* The frame can change after the completed buffer is published.
+     * Keep the sampled payload, then take its rearm descriptor. */
+    const volatile RadioLink *active = link;
+    const uint8_t *data = active->rx_buffer[bank];
+    RadioFrame *frame = active->frame;
     if (llid != ACL_CONTROL && llid != ACL_START) {
-        continuation(link, frame, bank, length);
+        continuation(link, frame, bank, data, length);
         return;
     }
 
