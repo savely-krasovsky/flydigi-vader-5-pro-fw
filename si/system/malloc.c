@@ -4,5 +4,6 @@
 void *malloc(size_t bytes)
 {
     trace_caller();
-    return heap_allocate(bytes);
+    void *memory = heap_allocate(bytes);
+    return memory;
 }
