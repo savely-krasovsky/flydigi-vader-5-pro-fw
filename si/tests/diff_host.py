@@ -11,9 +11,40 @@ from machine import RETURN, require
 
 EVENT, ACL, START, STOP = 0x400001, 0x400002, 0x400004, 0x400005
 POOL, PACKET = 0x18400, 0x18C00
+ARENA_OWNER, POOL_OWNER, ACTIVE_HOST = HOST+12, HOST+24, HOST+36
+SECOND_POOL = 0x1A000
 
 
 class HostTask(Host):
+    watch_disconnect = None
+    handoff = False
+
+    def run(self, count):
+        if self.watch_disconnect is None and not self.handoff:
+            return super().run(count)
+        steps = super().run(1)
+        if self.watch_disconnect is not None:
+            if self.cpu.pc == self.symbols.get("host_resume_advertising", 0x1E0FBA0):
+                self.disconnect_trace = self.watch_disconnect
+                self.watch_disconnect = None
+            else:
+                state = tuple(self.load(CONTROLLER+field, 1)[0] for field in (61, 440, 496))
+                if not self.watch_disconnect or self.watch_disconnect[-1] != state:
+                    self.watch_disconnect.append(state)
+        if self.handoff and self.cpu.pc == self.symbols.get("buffer_init", 0x1E2AFD6):
+            require(self.cpu.r[:2] == [SECOND_POOL, 512], "Live arena after clearing the first pool")
+            self.write(CONTROLLER+508, "I", ACTIVE_HOST)
+            self.handoff = False
+        return steps
+
+    def fill(self, dst, value, size, unused):
+        result = super().fill(dst, value, size, unused)
+        if self.handoff and dst == POOL:
+            require((value, size) == (0, 2048), "Clear the allocated host arena")
+            require(self.read(ARENA_OWNER, "I") == (POOL,), "Arena published to the new host")
+            self.write(CONTROLLER+508, "I", POOL_OWNER)
+        return result
+
     def launch(self, acl_only=False):
         self.write(0xE570, "I", self.symbols.get("h4_controller", 0x1E17BE8))
         self.hook(self.symbols.get("malloc", 0x1E2E53E), self.allocate)
@@ -39,6 +70,9 @@ class HostTask(Host):
         self.resume(self.cpu.pc, 2000, self.stops)
 
     def allocate(self, size, *_):
+        if self.handoff and size == 2048:
+            require(self.load(HOST, 12) == bytes(12), "New host cleared before allocating its arena")
+            self.write(CONTROLLER+508, "I", ARENA_OWNER)
         self.event("allocate", size)
         return {12: HOST, 2048: POOL}[size]
 
@@ -71,8 +105,8 @@ class HostTask(Host):
 
 
 def compare(elf, app):
-    pair = KernelPair(elf, app, ((CONTROLLER, 5924), (0x2968, 8), (0x29bc, 1), (HOST, 12),
-                                 (INFO, 172), (POOL, 2048)), HostTask)
+    pair = KernelPair(elf, app, ((CONTROLLER, 5924), (0x2968, 8), (0x29bc, 1), (HOST, 48),
+                                 (INFO, 172), (POOL, 2048), (SECOND_POOL, 512)), HostTask)
     rng = Random(0x1E1311C)
     for cpu in pair.both:
         cpu.launch()
@@ -164,6 +198,29 @@ def compare(elf, app):
         cpu.store(CONTROLLER+626, peer)
     reply = b"\x0d\x04\x17" + peer[::-1] + b"\x04" + b"0000uart\0plnk\0\x00\x01"
     require(event(22, peer[::-1]) == [("hci", 1, reply)], "PIN length and full HCI field")
+    # Observe the ordering seen by the wired-mode and reconnect workers.
+    for reason, flags in product((8, 19, 20, 21, 22, 34), (0, 128, 1 << 19, 1 << 20, 1 << 29)):
+        configure(flags=flags)
+        for cpu in pair.both:
+            for offset, value in ((61, 1), (440, 1), (496, 0)):
+                cpu.write(CONTROLLER+offset, "B", value)
+            cpu.watch_disconnect = []
+        event(5, pack("<BHB", 0, 48, reason))
+        a, b = pair.both
+        require(a.watch_disconnect is b.watch_disconnect is None, "Reached advertising restart")
+        require(a.disconnect_trace == b.disconnect_trace,
+                f"Disconnect {reason} flags {flags:#x}: {a.disconnect_trace} != {b.disconnect_trace}")
+    # A host change during an allocation must affect subsequent stores.
+    for cpu in pair.both:
+        cpu.store(CONTROLLER, bytes(5924))
+        cpu.store(HOST, bytes(48))
+        cpu.write(POOL_OWNER, "I", SECOND_POOL)
+        cpu.handoff = True
+    require(deliver(START) == [("allocate", 12), ("allocate", 2048), reset], "Host handoff reset")
+    for cpu in pair.both:
+        require(not cpu.handoff and cpu.load(HOST, 12) == bytes(12), "Superseded host stays empty")
+        require(cpu.read(ACTIVE_HOST+4, "IBB") == (SECOND_POOL, 1, 1),
+                "Active host owns the event queue and first command")
     return pair.results()
 
 

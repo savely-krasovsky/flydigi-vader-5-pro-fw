@@ -100,23 +100,25 @@ static void disconnected(const uint8_t *event)
     } else {
         controller.hid_ready = 0;
         controller.wireless_ready = 0;
-        switch (event[5]) {
-            case REMOTE_USER:
-                if (!(controller.flags & (SWITCH_PAGE | PEER_CONNECTING | USB_HOST)))
-                    controller.wired_requested = 1;
-                break;
-            case LMP_TIMEOUT:
-                controller.disconnect_pending = 0;
-                /* fall through */
-            case TIMEOUT:
-            case REMOTE_POWER_OFF:
-            case LOCAL_HOST:
-                controller.wired_requested = 1;
-                break;
+        /* The USB worker can sample a wired request while the user task
+         * is still waiting for the wireless selection to clear. */
+        volatile Controller *pad = &controller;
+        unsigned reason = event[5];
+        if (reason == REMOTE_USER) {
+            if (!(pad->flags & SWITCH_PAGE) && !(pad->flags & PEER_CONNECTING) &&
+                !(pad->flags & USB_HOST))
+                pad->wired_requested = 1;
+            pad->wireless_selected = 0;
+        } else {
+            pad->wireless_selected = 0;
+            if (reason == LMP_TIMEOUT)
+                pad->disconnect_pending = 0;
+            if (reason == REMOTE_POWER_OFF || reason == LOCAL_HOST || reason == LMP_TIMEOUT ||
+                reason == TIMEOUT)
+                pad->wired_requested = 1;
         }
-        controller.wireless_selected = 0;
-        if (controller.flags & RETRY_DISCONNECT)
-            controller.wired_requested = 0;
+        if (pad->flags & RETRY_DISCONNECT)
+            pad->wired_requested = 0;
     }
     host_resume_advertising(event);
 }
@@ -268,11 +270,16 @@ static HciHost *new_host(void)
     controller.host = host;
     if (host) {
         memset(host, 0, sizeof *host);
-        host->memory = malloc(ARENA_BYTES);
-        if (host->memory) {
-            memset(host->memory, 0, ARENA_BYTES);
-            host->events = buffer_init(host->memory, EVENT_BYTES);
-            if (host->events)
+        /* The active host may change while an arena or its buffer
+         * pool is being initialized. Publish each result to its owner. */
+        void *arena = malloc(ARENA_BYTES);
+        controller.host->memory = arena;
+        if (arena) {
+            memset(arena, 0, ARENA_BYTES);
+            BufferPool *events = buffer_init(controller.host->memory, EVENT_BYTES);
+            host = controller.host;
+            host->events = events;
+            if (events)
                 return host;
         }
     }

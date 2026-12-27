@@ -1191,7 +1191,14 @@ valid for both a promoted Classic handle and an aggregate argument.
 object representation of the aligned slot in the freestanding build.
 
 The [host task](bluetooth/host.c) shares its H4 event queue with the
-controller. The [startup sequence](bluetooth/host_init.c) normally sends
+controller. When the host starts, the task looks up the current owner
+again after allocating the arena, clearing it and creating its buffer
+pool. The [host tests](tests/diff_host.py) transfer ownership at each
+boundary. They also compare the order of the wired request and wireless
+selection changes. A remote user disconnect can request USB before the
+selection clears. Timeout processing clears the selection first.
+
+The [startup sequence](bluetooth/host_init.c) normally sends
 one command and waits for an event. Advertising parameters and data go out
 together. The host calls the BR23 ROM copy routine even when the scan
 response is already in place, then samples its length again for HCI.
