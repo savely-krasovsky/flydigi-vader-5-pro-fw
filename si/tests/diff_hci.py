@@ -1,12 +1,28 @@
 """Observe packets at the host/controller callback in each firmware."""
 
 import random
+from pathlib import Path
 
 from board import Board, CONTROLLER, HCI_SEND
 from diff_kernel import KernelPair
-from machine import require
+from diff_memory import MemoryPair
+from machine import DATA as FLASH_END, FLASH, require
 
+CREATE_CONNECTION, COMMANDS = 0x1E14474, 0x1E146E4
 DESCRIPTOR, FORMAT, DATA = 0x18000, 0x18010, 0x18100
+
+
+def linked_formats(symbols):
+    """Translate named constants only for the independently linked image."""
+    addresses = {}
+    layout = Path(__file__).resolve().parents[1] / "reconstruction/layout.map"
+    for line in layout.read_text().splitlines():
+        if line.startswith("0x"):
+            origin, _, section, _ = line.split()
+            name = section.removeprefix(".rodata.")
+            if section.startswith(".rodata.") and name in symbols:
+                addresses[int(origin, 16)] = symbols[name]
+    return addresses
 
 
 def compare(elf, app):
@@ -16,8 +32,14 @@ def compare(elf, app):
     pair.call("hci_set_sender", 0x1E18164, HCI_SEND)
     rng = random.Random(0x1E17C10)
 
-    def send(name, pc, *values):
-        size = pair.call(name, pc, *values, result=True)
+    def send(name, pc, *values, linked=None):
+        if linked is None or linked == values[0]:
+            size = pair.call(name, pc, *values, result=True)
+        else:
+            size = pair.factory.call(pc, *values)
+            actual = pair.rebuilt.call(name, linked, *values[1:])
+            require(size == actual, "Relocated HCI command length")
+            pair.check(name)
         packets = pair.factory.events
         require(packets == pair.rebuilt.events and len(packets) == 1, f"{name} HCI packet")
         tag, kind, data = packets[0]
@@ -39,22 +61,33 @@ def compare(elf, app):
 
     for machine in pair.both:
         machine.store(DATA, bytes(range(256)) + bytes(256))
-    for pc in (0x1E14474, *range(0x1E146E4, 0x1E1481C, 8)):
+    relocated = Path(elf).name == "application.elf"
+    addresses = linked_formats(pair.rebuilt.symbols) if relocated else {}
+    for pc in (CREATE_CONNECTION, *range(COMMANDS, COMMANDS+39*8, 8)):
         opcode, fields = pair.factory.read(pc, "HxxI")
         length = pair.factory.strlen(fields)
-        descriptor = pair.factory.load(fields, length).decode()
-        for machine in pair.both:
-            words = machine.read(pc, "HxxI")
-            require(words == (opcode, fields), "HCI descriptor address")
-            require(machine.load(fields, length+1) == descriptor.encode()+b"\0",
-                    "HCI descriptor contents")
+        text = pair.factory.load(fields, length+1)
+        descriptor = text[:-1].decode()
+        base = CREATE_CONNECTION if pc == CREATE_CONNECTION else COMMANDS
+        linked = addresses[base] + (pc-base) if relocated else pc
+        require(pair.rebuilt.load(linked, 4) == pair.factory.load(pc, 4), "HCI opcode and padding")
+        pointer, = pair.rebuilt.read(linked+4, "I")
+        if relocated and not length:
+            # The linker pools the empty format with the terminator of
+            # the diagnostic string. Check its owner and every alias.
+            require(FLASH+6 <= pointer < FLASH_END and
+                    pair.rebuilt.load(pointer-6, 7) == pair.factory.load(fields-6, 7) == b"(null)\0",
+                    "Pooled empty HCI format")
+            addresses.setdefault(fields, pointer)
+        require(pointer == addresses.get(fields, fields), "HCI descriptor address")
+        require(pair.rebuilt.load(pointer, length+1) == text, "HCI descriptor contents")
         # A variable field uses the current descriptor's explicit count.
         for i, token in enumerate(descriptor):
             if token in "VXZ":
                 require(any(t in "LY" for t in descriptor[:i]), "Variable field needs a count")
         values = [DATA if token in "BDENPVXZ" else 31 if token == "L" else rng.getrandbits(32)
                   for token in descriptor]
-        data = send("hci_command", 0x1E17C10, pc, *values)
+        data = send("hci_command", 0x1E17C10, pc, *values, linked=linked)
         require(int.from_bytes(data[:2], "little") == opcode, "HCI opcode")
 
     def custom(fields, *words):
@@ -92,12 +125,45 @@ def compare(elf, app):
     return pair.results()
 
 
+class TransportPair(MemoryPair):
+    """Compare the H4 interface and resolve its single caller-owned pointer."""
+
+    table = 0x1E17BE8
+    pointer = 0xE570
+
+    def __init__(self, elf, app, windows, model):
+        super().__init__(elf, app, windows, model)
+        symbols = self.rebuilt.symbols
+        relocated = Path(elf).name == "application.elf"
+        self.linked = symbols["h4_controller"] if relocated else self.table
+        slots = ("h4_name", "h4_init", "h4_open", "h4_close", "hci_set_sender",
+                 "h4_can_send", "h4_write")
+        original = self.factory.read(self.table, "10I")
+        require(original == (0x1E16467, 0x1E1815A, 0x1E1815C, 0x1E18160, 0x1E18164,
+                             0x1E1816E, 0x1E18172, 0, 0, 0), "Factory H4 transport")
+        actual = self.rebuilt.read(self.linked, "10I")
+        require(actual == (*(symbols[name] for name in slots), 0, 0, 0), "H4 transport callbacks")
+        if not relocated:
+            require(actual == original, "H4 transport layout")
+        require(self.factory.load(original[0], 14) == self.rebuilt.load(actual[0], 14) ==
+                b"H4_Controller\0", "H4 transport name")
+
+    def snapshot(self, cpu, start, size):
+        data = super().snapshot(cpu, start, size)
+        if cpu is self.rebuilt and (start, size) == (self.pointer, 4) and self.linked != self.table:
+            original, = self.factory.read(start, "I")
+            if original == self.table:
+                require(int.from_bytes(data, "little") == self.linked, "Linked H4 transport pointer")
+                return original.to_bytes(4, "little")
+        return data
+
+
 def compare_transport(elf, app):
     from diff_tasks import boot
 
-    pair = boot(elf, app)
+    pair = boot(elf, app, pair_type=TransportPair)
     host, pool, message, name = 0x18600, 0x18700, 0x18900, 0x1E1486C
-    pair.windows += ((0xE570, 4), (CONTROLLER+504, 8), (DESCRIPTOR, 0xA00))
+    pair.windows += ((pair.pointer, 4), (CONTROLLER+504, 8), (DESCRIPTOR, 0xA00))
     pair.call("task_launch", 0x1E29986, 0x1DF0000, name)
     pair.call("buffer_init", 0x1E2AFD6, pool, 512, result=True)
     for machine in pair.both:
@@ -105,9 +171,9 @@ def compare_transport(elf, app):
         machine.write(host, "III", pool, pool, 1)
         machine.store(DATA, bytes(range(256)))
         machine.store(FORMAT, b"12lB\0")
-    for transport in (0, DESCRIPTOR, 0x1E17BE8):
-        for machine in pair.both:
-            machine.write(0xE570, "I", transport)
+    for stock, linked in ((0, 0), (DESCRIPTOR, DESCRIPTOR), (pair.table, pair.linked)):
+        pair.factory.write(pair.pointer, "I", stock)
+        pair.rebuilt.write(pair.pointer, "I", linked)
         pair.call("transport_send", 0x1E17EA4, 2, DATA, 0x11234)
     pair.call("task_wait", 0x2646, message, result=True)
     require(pair.factory.read(message, "3I") == (0x400002, DATA, 0x1234), "Host ACL message")
@@ -174,7 +240,6 @@ def compare_transport(elf, app):
 
 
 def start_controller(elf, app):
-    from diff_memory import MemoryPair
     from diff_tasks import TASK_WINDOWS
     from controller_start import prepare_controller
     from storage import Storage
@@ -408,3 +473,14 @@ def compare_dispatch(elf, app):
         for cpu in pair.both:
             require(cpu.commands.pop() == (0x2034, length, payload), "LE controller call ABI")
     return pair.results()
+
+
+if __name__ == "__main__":
+    import sys
+    from machine import reference
+
+    image, factory = sys.argv[1], reference(sys.argv[2])
+    commands, sent = compare(image, factory)
+    transport, received = compare_transport(image, factory)
+    print(f"HCI and H4 transport {sum(commands.values()) + sum(transport.values())} calls, "
+          f"{len(sent | received)} instruction bytes visited")
