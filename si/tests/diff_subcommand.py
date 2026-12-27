@@ -264,6 +264,30 @@ def compare_addresses(pair):
                 require(cpu.load(CONTROLLER + 626, 6) == b"ZYXWVP", "Peer stored last byte first")
 
 
+def compare_mode_writes(pair):
+    # The endpoint can publish another mode after its reply. The Bluetooth
+    # task can reassert HID readiness following disconnect. Inject each
+    # change on either side of the SI store that competes with it.
+    for usb, command, argument, field, publication, value, replacement in (
+            (1, 3, 0x30, 121, 609, 0x30, 0x31),
+            (0, 6, 0, 444, 448, 0, 1)):
+        address = CONTROLLER + field
+        for delay in (publication - 1, publication):
+            for cpu in pair.both:
+                start = prepare_output(cpu, usb, command)
+                cpu.observe = False
+                cpu.write(start + 11, "B", argument)
+                cpu.write(CONTROLLER + 440, "B", 1)
+                cpu.write(address, "B", replacement)
+                cpu.delayed_store = delay, address, bytes((replacement,))
+            pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
+            for cpu in pair.both:
+                require(cpu.delayed_store is None, "Injected mode change")
+                expected = value if delay < publication else replacement
+                require(cpu.read(address, "B") == (expected,),
+                        f"Command {command} publication at instruction {publication}")
+
+
 def compare_button_sample(pair):
     # The report mode reply takes the same time on USB and ACL. On wired
     # confirmation the first mismatch determines when SI samples buttons.
@@ -393,6 +417,7 @@ def compare(elf, app):
     pair = KernelPair(elf, app, SHARED_WINDOWS, SwitchHost)
     compare_routes(pair)
     compare_handoff(pair)
+    compare_mode_writes(pair)
     compare_addresses(pair)
     compare_button_sample(pair)
     compare_peer_reads(pair)

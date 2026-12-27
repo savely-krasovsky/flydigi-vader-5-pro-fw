@@ -162,6 +162,11 @@ static inline PageRequest page_request(const uint8_t *frame)
     return (PageRequest){usb, address, length, frame};
 }
 
+static inline bool is_user_page(uint16_t address)
+{
+    return address >= 0x8000 && address < 0x8040;
+}
+
 static inline void page_header(SwitchReplyPacket *packet, PageRequest page, uint8_t operation)
 {
     prepare(packet, &catalog.command_reply);
@@ -232,6 +237,11 @@ void switch_subcommand(const uint8_t *frame)
     /* Dispatch once. A new output can replace the pending command while
      * the reply is being prepared. Each handler uses its own command ID. */
     switch (controller.subcommand) {
+        default:
+            /* Unknown IDs also receive an acknowledgement. */
+            switch_acknowledge();
+            return;
+
         /* Several documented commands only return an acknowledgement. */
         case GET_CONTROLLER_STATE:
             switch_acknowledge();
@@ -257,8 +267,13 @@ void switch_subcommand(const uint8_t *frame)
             if (controller.switch_usb) {
                 usb_reply(reply);
                 uint8_t mode = read_argument(wired);
-                if (mode == SWITCH_EXTENDED || mode == SWITCH_STANDARD)
-                    controller.switch_mode = mode;
+                if (mode == SWITCH_STANDARD) {
+                    controller.switch_mode = SWITCH_STANDARD;
+                    switch_rumble_receive(frame);
+                    return;
+                }
+                if (mode == SWITCH_EXTENDED)
+                    controller.switch_mode = SWITCH_EXTENDED;
             } else {
                 uint8_t mode = read_argument(wireless);
                 if (mode == SWITCH_EXTENDED) {
@@ -270,7 +285,8 @@ void switch_subcommand(const uint8_t *frame)
                 }
                 acl_reply(packet);
             }
-            break;
+            switch_rumble_receive(frame);
+            return;
 
         case TRIGGER_TIME:
             prepare(packet, &catalog.command_reply);
@@ -281,24 +297,6 @@ void switch_subcommand(const uint8_t *frame)
 
         case GET_PAGE_LIST_STATE:
             switch_acknowledge();
-            return;
-
-        case HCI_STATE:
-            begin_command(packet, HCI_STATE);
-            sample_input(packet);
-            if (controller.switch_usb) {
-                usb_reply(reply);
-                if (!read_argument(wired))
-                    controller.suspend_reply = 1;
-            } else {
-                acl_reply(packet);
-                if (!read_argument(wireless)) {
-                    bluetooth_disconnect();
-                    controller.wired_requested = 1;
-                    controller.disconnect_pending = 0;
-                    controller.hid_ready = 0;
-                }
-            }
             return;
 
         case RESET_PAIRING:
@@ -312,23 +310,28 @@ void switch_subcommand(const uint8_t *frame)
 
         case READ_SPI: {
             PageRequest page = page_request(frame);
-            if (page.address >= 0x8000 && page.address < 0x8040)
+            if (!is_user_page(page.address)) {
+                if (page.address >= 0x6000 && page.address <= 0x60a8)
+                    read_page(packet, page, (const uint8_t *)&controller.switch_factory);
+                else
+                    switch_acknowledge();
+            } else {
                 read_page(packet, page, (const uint8_t *)&controller.switch_user);
-            else if (page.address >= 0x6000 && page.address <= 0x60a8)
-                read_page(packet, page, (const uint8_t *)&controller.switch_factory);
-            else
-                switch_acknowledge();
-            break;
+            }
+            switch_rumble_receive(frame);
+            return;
         }
 
         case WRITE_SPI: {
             PageRequest page = page_request(frame);
-            if (page.address >= 0x8000 && page.address < 0x8040)
+            if (!is_user_page(page.address)) {
+                if (page.address >= 0x6000 && page.address <= 0x60bf)
+                    write_factory(packet, page);
+                else
+                    switch_acknowledge();
+            } else {
                 write_user(packet, page);
-            else if (page.address >= 0x6000 && page.address <= 0x60bf)
-                write_factory(packet, page);
-            else
-                switch_acknowledge();
+            }
             return;
         }
 
@@ -353,7 +356,8 @@ void switch_subcommand(const uint8_t *frame)
                 }
                 acl_reply(packet);
             }
-            break;
+            switch_rumble_receive(frame);
+            return;
 
         case MCU_STATE:
             begin_command(packet, MCU_STATE);
@@ -374,7 +378,8 @@ void switch_subcommand(const uint8_t *frame)
                 }
                 acl_reply(packet);
             }
-            break;
+            switch_rumble_receive(frame);
+            return;
 
         case SET_DATA:
             switch_acknowledge();
@@ -413,7 +418,8 @@ void switch_subcommand(const uint8_t *frame)
             controller.flags |= PEER_LINKED;
             controller.indicator_mode = 0;
             controller.switch_startup = 0;
-            break;
+            switch_rumble_receive(frame);
+            return;
 
         case GET_PLAYER_LIGHTS:
             switch_acknowledge();
@@ -441,7 +447,8 @@ void switch_subcommand(const uint8_t *frame)
                 acl_reply(packet);
             }
             controller.imu_enabled = 1;
-            break;
+            switch_rumble_receive(frame);
+            return;
 
         case IMU_SENSITIVITY:
         case WRITE_IMU:
@@ -451,23 +458,36 @@ void switch_subcommand(const uint8_t *frame)
         case READ_IMU:
             return;
 
-        case RUMBLE_ENABLE:
-            begin_command(packet, RUMBLE_ENABLE);
-            send_reply(packet);
-            break;
-
         case GET_VOLTAGE:
         case WRITE_GPIO_PORT1:
         case READ_GPIO_PORT1:
             switch_acknowledge();
             return;
 
-        default:
-            /* Unknown IDs also receive an acknowledgement. */
-            switch_acknowledge();
+        case RUMBLE_ENABLE:
+            begin_command(packet, RUMBLE_ENABLE);
+            send_reply(packet);
+            switch_rumble_receive(frame);
+            return;
+
+        case HCI_STATE:
+            begin_command(packet, HCI_STATE);
+            sample_input(packet);
+            if (controller.switch_usb) {
+                usb_reply(reply);
+                if (!read_argument(wired))
+                    controller.suspend_reply = 1;
+            } else {
+                acl_reply(packet);
+                if (!read_argument(wireless)) {
+                    bluetooth_disconnect();
+                    controller.wired_requested = 1;
+                    controller.disconnect_pending = 0;
+                    controller.hid_ready = 0;
+                }
+            }
             return;
     }
-    switch_rumble_receive(frame);
 }
 
 #pragma code_seg()

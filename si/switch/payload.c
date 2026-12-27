@@ -37,7 +37,7 @@ bool switch_pair_matches(const SwitchPairingRequest *request)
 {
     uint8_t matched = 0;
     for (uint8_t i = 0; i < sizeof request->address; ++i) {
-        if (request->address[i] != controller.peer_address[sizeof request->address - 1 - i])
+        if (controller.peer_address[sizeof request->address - 1 - i] != request->address[i])
             break;
         ++matched;
     }

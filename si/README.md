@@ -630,12 +630,13 @@ On ACL, commands `21` and `22` sample the rumble sequence after handing
 off their response. Tests replace the byte just before and just after
 the read for mode 4 and resume respectively. These are PI32v2 emulator
 instruction counts for the tested paths, independent of hardware cycles.
-On USB, selecting standard mode still writes the mode byte one instruction
-early. With ACL command 06 and argument 00, SI sends the reply, calls
+When USB selects standard mode, SI publishes the mode byte on instruction
+609. With ACL command `06` and argument `00`, SI sends the reply, calls
 `bluetooth_disconnect`, requests the wired link and clears
-`disconnect_pending`. The reconstruction clears `hid_ready` one
-instruction early. The shared return path can also change the instruction
-count after the reply by one or two.
+`disconnect_pending`. It clears `hid_ready` on instruction 448. Tests
+inject competing writes on either side of those two stores. The shared
+return path can still change the instruction count after the reply by
+one or two.
 
 Pairing chooses USB or ACL between length publication and input sampling.
 The four wired pairing steps use a separate table. Replacing step 2 with
