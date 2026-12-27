@@ -25,8 +25,6 @@ enum {
     LIMIT_HIGH = 2,
     REQUEST_PENDING = 4,
     POWER_INTERVAL = 0x78,
-    POWER_DECREASE = 1,
-    POWER_INCREASE = 2
 };
 
 static const uint16_t power_intervals[] = {10, 100, 1000, 5000};

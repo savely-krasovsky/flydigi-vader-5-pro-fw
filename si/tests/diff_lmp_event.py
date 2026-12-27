@@ -10,10 +10,32 @@ from diff_sniff import FIRST, SECOND, pop
 from machine import require
 
 
-def notify(pair, link, kind, value=0, size=0):
+def notify(pair, link, kind, value=0, size=0, *, reads=None):
+    # The second word selects the layout. A raw HCI event has no link,
+    # and a power request carries just the low byte of its last word.
+    mirror = 0x30000
+    traces = []
     for cpu in pair.both:
         cpu.write(DATA+96, "4I", link, kind, value, size)
-    pair.call("lmp_event", 0x1E1F980, DATA+96, budget=100000)
+        if reads is None:
+            continue
+        trace = []
+        traces.append(trace)
+
+        def observe(address, width, write, value, cpu=cpu, trace=trace):
+            pos = address - mirror
+            if not 0 <= pos < 16:
+                return cpu.mmio(address, width, write, value)
+            require(not write and pos+width <= 16, "Link notification read")
+            trace.append((pos, width))
+            return int.from_bytes(cpu.load(DATA+96+pos, width), "little")
+
+        cpu.cpu.set_mmio(observe)
+    pair.call("lmp_event", 0x1E1F980, DATA+96 if reads is None else mirror, budget=100000)
+    if reads is not None:
+        for cpu, trace in zip(pair.both, traces):
+            cpu.cpu.set_mmio(cpu.mmio)
+            require(trace == reads, f"Link notification {kind} reads {trace}")
 
 
 def compare(elf, app):
@@ -33,7 +55,7 @@ def compare(elf, app):
         cpu.hook(cpu.symbols.get("task_delay", 0x1908), wait)
         cpu.write(REQUEST+6, "B", 1)
         cpu.write(INFO+146, "B", 5)
-    notify(pair, first, 1)
+    notify(pair, first, 1, reads=[(4, 4), (8, 4), (0, 4)])
     require(pair.factory.read(FIRST+88, "H") == (48,), "First ACL handle")
     require(pair.factory.read(FIRST+40, "3B") == (0, 2, 0), "Requesting features")
     require(pair.factory.read(FIRST+140, "I") == (0x1E1F0EC,), "Remote name handler")
@@ -52,15 +74,15 @@ def compare(elf, app):
     notify(pair, first, 5)
     notify(pair, first, 10)
     require(event(pair) == bytes.fromhex("13 05 01 3000 0100"), "One packet completed")
-    for enhanced in (False, True):
+    for peer, local in ((0, 0), (0, 4), (4, 0), (4, 4)):
         for cpu in pair.both:
-            cpu.write(FIRST+97, "B", 4)
-            cpu.write(INFO+128, "B", 4*enhanced)
+            cpu.write(FIRST+97, "B", peer)
+            cpu.write(INFO+128, "B", local)
         for kind in (0, 1, 2, 3):
-            notify(pair, first, 11, kind)
+            notify(pair, first, 11, kind, reads=[(4, 4), (0, 4), (8, 1)])
             expected = None
             if kind in (1, 2):
-                expected = bytes([254, 31, kind-1]) if enhanced else bytes([66-kind*2, 0])
+                expected = bytes([254, 31, kind-1]) if peer and local else bytes([66-kind*2, 0])
             require(pop(pair, first) == expected, "Power negotiation")
     # A power step only reports saturation on a quiet ACL link.
     for cpu in pair.both:
@@ -90,7 +112,7 @@ def compare(elf, app):
         require(("busy", second) in cpu.events, "Check the current transmit queue")
         cpu.write(FIRST+116, "I", first)
     require(pop(pair, second) is None, "Suppress report with queued traffic")
-    notify(pair, first, 2, DATA, 6)
+    notify(pair, first, 2, DATA, 6, reads=[(4, 4), (12, 1), (8, 4)])
     require(event(pair) == PEER, "Raw HCI event")
     for kind in (0, 8, 12, 14):
         notify(pair, second, kind)
