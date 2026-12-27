@@ -21,6 +21,22 @@ RTI. Tests enter this routine directly and stop at the ROM entry. They
 check both guards around each area and the 24 MHz oscillator argument.
 No ROM code is included in the build.
 
+The [boot contract](../tests/boot_contract.py) checks all allocated ELF
+sections against the flat file. The 14,518-byte data area at RAM
+`0x28de..0x6193` matches the reference after resolving the registered
+callback and descriptor addresses. The reference layout checks the data
+directly. Four USB DMA buffers occupy the 474 bytes between the cleared
+BSS and the heap. The test fills these buffers and the interrupt table
+with nonzero data before reset. The loader model supplies only seven
+mask ROM services through their two aliases.
+
+At the first input service, SI has installed 16 handlers. The test
+compares all 64 vector slots, enable bits and priorities. USB attachment
+adds IRQ 9 and switches the system clock from 96 to 192 MHz. The 100 Hz
+scheduler reload doubles from 960,000 to 1,920,000. Timer 1 retains its
+12,000 reload and Timer 3 retains the 1,600 value set at ADC startup.
+These checks cover the programmed registers in the simulated clock model.
+
 ## Cold boot and board services
 
 The [cold boot test](../tests/diff_startup.py) continues through page and

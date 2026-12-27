@@ -7,6 +7,7 @@ from pathlib import Path
 from elftools.elf.elffile import ELFFile
 
 from board import CONTROLLER, packet
+from boot_contract import check_board, check_flat, compare_initial_data, prepare_loader
 from diff_dongle import boot_model, boot_pointers, check_hci, compare_state
 from diff_reset import copied_zeros
 from machine import FLASH, DATA, DATA_SIZE, reference, require
@@ -22,10 +23,11 @@ def run(elf, binary, stock):
             require(image[offset:offset + size] == bytes(size), f"{name} in the RAM load image")
         symbols = {s.name: s["st_value"] for s in
                    obj.get_section_by_name(".symtab").iter_symbols() if s.name}
-    require(symbols["si_reset"] == FLASH, "Image reset vector")
+        check_flat(obj, symbols, image)
     if stock is not None:
         app = reference(stock)
         pointers = boot_pointers(symbols, relocated=relocated)
+        compare_initial_data(app, image, symbols, pointers)
         equal = sum(a == b for a, b in zip(image, app, strict=True))
         zeros = sum(a == b == 0 for a, b in zip(image, app, strict=True))
         print(f"Raw file: {equal}/{len(app)} equal positions ({equal/len(app):.2%}), "
@@ -35,18 +37,21 @@ def run(elf, binary, stock):
     for mode, action in itertools.product((15, 18, 19, 20), (1, 3)):
         rebuilt = Boot(app=image)
         rebuilt.symbols.update(symbols)
-        require(not any(FLASH <= pc < DATA for pc in rebuilt.hooks), "Application hook")
+        prepare_loader(rebuilt)
         rebuilt.launch(mode, action)
         if stock is not None:
             original = Boot(app=app)
+            prepare_loader(original)
             original.launch(mode, action)
             compare_state(original, rebuilt, pointers)
         trace = rebuilt.start_host(mode, action)
+        check_board(rebuilt)
         check_hci(trace, mode, action)
         require(rebuilt.read(CONTROLLER+92, "B") == (mode,), "Restored mode")
         hci += len(trace)
         if stock is not None:
             require(trace == original.start_host(mode, action), "HCI traffic")
+            check_board(original)
             compare_state(original, rebuilt, pointers)
         for frame in range(4):
             sample = bytes((8, 3, 40, 136, 255, 1 << frame)) + bytes(18)

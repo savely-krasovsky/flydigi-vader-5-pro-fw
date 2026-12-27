@@ -17,7 +17,8 @@ class ClassicPort(LePort):
         self.regs.update({LATCH: 0, CLOCK: 0, PHASE: 0})
         self.regs.update(dict.fromkeys(range(SLOTS, SLOTS+36, 4), 0))
         self.latching = 0
-        self.hook(CALLBACK, lambda context, *_: self.events.append(context))
+        if self.split_startup:
+            self.hook(CALLBACK, lambda context, *_: self.events.append(context))
 
     def mmio(self, address, width, write, value):
         if address not in (LATCH, CLOCK, PHASE) and not SLOTS <= address < SLOTS+36:
