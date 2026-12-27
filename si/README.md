@@ -1151,7 +1151,12 @@ object representation of the aligned slot in the freestanding build.
 The [host task](bluetooth/host.c) shares its H4 event queue with the
 controller. The [startup sequence](bluetooth/host_init.c) normally sends
 one command and waits for an event. Advertising parameters and data go out
-together. A restart reuses the existing pool. The [host tests](tests/diff_host.py)
+together. The host calls the BR23 ROM copy routine even when the scan
+response is already in place, then samples its length again for HCI.
+[Startup tests](tests/diff_host_init.py) change this length during the
+transfer and observe the host state when the incoming link is announced.
+A [restart](bluetooth/host_start.c) reuses the existing pool.
+The [host tests](tests/diff_host.py)
 inject events through the real transport and observe commands, delays and
 outbound ACL packets. They also cover the Switch report interval in sniff
 mode, Classic HID channel setup and LE key distribution. On receipt,
