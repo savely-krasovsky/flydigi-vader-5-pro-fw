@@ -48,3 +48,26 @@ Two other checks in [vm_append](../storage/vm_write.c) remain unvisited.
   start. [Formatting](../storage/vm_flash.c), [index recovery](../storage/vm.c)
   and [collection](../storage/vm_collect.c) all reserve a four-byte marker
   before the first record.
+
+## Wake pin selection
+
+The two [board profiles](../driver/wakeup.c) select PA15 and D+.
+[Charger setup](../driver/charger_start.c) adds input 63. For a wider
+check, pass each byte value as the pin in a `WakePin` with pull and falling
+edge enabled, attributes 2 and channel 2. Use the [wake model](../tests/wakeup.py)
+and stop at the first P33 reset write (bit 4 at `0xa0`) as in the
+[fault tests](../tests/diff_memory.py). Of the 256 values, 45 configure a
+pad, 15 request reset from the GPIO lookup at `0x1e0b068` and 196 from
+the USB fallback at `0x1e0b102`.
+
+Three ranges in `wake_pin_configure` remain unvisited in this sweep.
+
+* At `0x1e0b00c` (6 bytes), the outer selector has no matching group.
+  At `0x1e0af64` pins below 56 select groups 0, 16, 32 or 48. All other
+  inputs select group 61 or 63. The GPIO bounds check at `0x1e0af94`
+  also cannot reach the return at `0x1e0b010` with a bank above 3.
+* At `0x1e0b0de` (6 bytes), an auxiliary pin differs from both 63 and 64.
+  Only those two pins select this group at `0x1e0af6e`.
+* At `0x1e0b106` (2 bytes), routing resumes after an unsupported USB pad
+  requests reset. A reset that returned would leave the original line
+  number unspecified. The C driver returns without routing in that case.
