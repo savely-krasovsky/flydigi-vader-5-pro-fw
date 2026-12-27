@@ -65,7 +65,7 @@ what happens when the saved state on Main outlives the one on SI.
 | Main mode | SELECT group | SI mode | Empty Main slot | Saved Main flag |
 | --- | ---: | ---: | --- | --- |
 | Bluetooth | 2 | 19 | Reset, then configure scanning | Start a connection attempt |
-| Switch | 1 | 18 | Reset, then enable scanning | Enable scanning |
+| Switch | 1 | 18 | Reset, then enable scanning | Start a vendor search |
 | Flashplay | 4 | 20 | Advertise without a reset | Advertise without a reset |
 
 Each run covers 104 input ticks. The comparison includes the order and
@@ -83,6 +83,40 @@ slot test loads the default settings, which enable it. The empty slot
 test leaves all settings zero. Switch forwards both buttons in either case.
 The test follows the SPI bits into SI's hold counter and the standard
 and simple Switch reports. Neither bit appears in Xbox report 1.
+
+## Classic HID and reconnection
+
+The [Classic test](../tests/arm_classic.py) supplies a simulated peer after
+the wireless startup sequence. Both modes start with empty stores. The
+peer waits for SI to arm the inquiry and page scans. It completes the
+inquiry window on IRQ 27, lets the radio slot timer switch to page scan
+on IRQ 28 and sends a page, a synchronization packet and a poll. A radio
+interrupt can wake the controller before the input task resumes. The test
+captures HCI traffic at both boundaries.
+
+The peer negotiates a basic link and opens HID control and interrupt
+channels. It exchanges L2CAP feature and configuration packets and checks
+the input reports in the transmit DMA banks. Main alternates A every
+10 ms in this model. The test checks 37 Xbox reports and 24 simple Switch
+reports during the input and feedback sequence.
+
+Both output commands initially produce 204 on each grip. The Switch
+levels change as the two kick timers expire, then drop to zero on the
+poll following the twentieth update. The Xbox motor timers expire after
+30 updates, but Main still sees 204 on both sides until an explicit stop.
+[The Xbox handler](../bluetooth/classic_acl.c) writes the board levels
+directly. Only [Switch exchanges](../link/exchange.c) refresh them from
+the internal motor cache on each poll. The model checks both grip PWM
+channels throughout the sequence.
+
+After a remote disconnect the controller releases its frame and handle.
+The test checks VM records 126, 116, 120 and 119, including the other
+three peer slots. A new SI processor starts from that NOR alone. Bluetooth
+pages the saved address. Switch uses the vendor search and receives a
+reply with the peer clock. The peer ends this second attempt during setup.
+The test covers a simulated link without authentication or encryption.
+It does not model RF timing, signal quality or interoperability with a
+physical host.
 
 ## Switch over the cable
 

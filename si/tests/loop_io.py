@@ -162,7 +162,15 @@ class FrameLoop(TimedFrame):
         trace, delay = self.run_with_irq(advance or self.next_frame, steps, DMA_IRQ, complete)
         return trace, self.finish_reply(), delay
 
+    def preempt_input(self, line):
+        """Run the IRQ and any tasks it wakes up to the interrupted service."""
+        self.pulse(line)
+        return self._resume_input(0)
+
     def next_frame(self):
+        return self._resume_input(1)
+
+    def _resume_input(self, expected_ticks):
         c = self.cpu
         self.tracking = True
         gamepad = self.symbols.get("gamepad_service", 0x1E084B8)
@@ -173,14 +181,14 @@ class FrameLoop(TimedFrame):
         for _ in range(64):
             pc = self.resume(c.pc, 300000, (port, reply, gamepad), allow_idle=True)
             if pc == gamepad:
-                require(ticks == 1, "Expected one tick per frame")
+                require(ticks == expected_ticks, f"Input resumed after {ticks} ticks")
                 return packets
             elif pc in (port, reply):
                 kind, packet, length = c.r[:3]
                 require(2 <= length <= 258, "HCI transfer")
                 packets.append((kind, self.load(packet, length)))
             else:
-                require(c.status == IDLE, "Expected idle during input")
+                require(expected_ticks and c.status == IDLE, "Unexpected idle before input")
                 if self.waveform is not None:
                     packets.append(("led", self.waveform))
                     self.waveform = None
