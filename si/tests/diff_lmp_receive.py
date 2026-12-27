@@ -1,5 +1,7 @@
 """The shared LMP decoder, including transaction IDs and vendor commands."""
 
+from struct import pack
+
 from diff_classic_clock import CLOCK, SLOTS
 from diff_discovery import DATA, DEVICE, INFO, PEER, event, setup
 from diff_exchange import TRIM
@@ -7,7 +9,7 @@ from diff_lmp_event import notify
 from diff_lmp_release import connected, delays
 from diff_radio import CONFIG
 from diff_radio_link import open_link
-from diff_sniff import FIRST, pop
+from diff_sniff import FIRST, SECOND, pop
 from machine import MEMCPY, require
 
 VENDOR = 0x4EC8
@@ -43,6 +45,96 @@ def compare(elf, app):
     for reason in (8, 19, 34, 5):
         receive(pair, bytes([14, reason]))
         delays(pair, 20)
+    return pair.results()
+
+
+def compare_limits(elf, app):
+    pair, link = connected(elf, app)
+    for cpu in pair.both:
+        cpu.write(CONFIG, "H", 9)
+        cpu.write(link+184, "BB", 0, 1)
+        cpu.write(SECOND+88, "H", 11)
+    pair.call("lmp_esco_open", 0x1E1CDA8, SECOND, result=True)
+
+    # The other link reserves synchronous slots. An unsolicited increase
+    # gets a new local limit. A request gets the peer transaction bit.
+    for transaction in (0, 1):
+        receive(pair, bytes((90 | transaction, 5)))
+        require(pop(pair, link) == bytes((90, 1)), "Reassert one slot in a local transaction")
+        receive(pair, bytes((92 | transaction, 5)))
+        require(pop(pair, link) == bytes((8 | transaction, 46, 30)), "Reject five slots")
+        require(pair.factory.read(link+185, "B") == (1,), "Keep one slot during eSCO")
+
+        receive(pair, bytes((64 | transaction,)))
+        require(pop(pair, link) == bytes((68 | transaction,)), "Report the minimum power")
+        require(pair.factory.read(link+184, "B") == (0,), "Minimum power retained")
+
+    pair.call("lmp_esco_close", 0x1E1CD1E, SECOND, 0)
+    receive(pair, bytes((92, 5)))
+    require(pop(pair, link) == bytes((6, 46)), "Accept five slots after voice release")
+    require(pair.factory.read(link+185, "B") == (5,), "Five slots on the ACL link")
+
+    pair.call("radio_sniff_init", 0x1E21DCC)
+    for cpu in pair.both:
+        cpu.write(FIRST+45, "B", 4)
+    receive(pair, pack("<BBHHHH", 47, 2, 7, 128, 2, 1))
+    require(pop(pair, link) == bytes((7, 23)), "Accept the peer sniff interval")
+    require(event(pair) == bytes.fromhex("14 06 00 0800 02 8000"), "Sniff mode active")
+    receive(pair, bytes((113,)))
+    delays(pair, 20)
+    require(pop(pair, link) == bytes((9, 56, 30)), "Reject test activation")
+    require(pop(pair, link) == bytes((14, 19)), "Detach after the rejection")
+    return pair.results()
+
+
+def compare_host_request(elf, app):
+    pair, _ = connected(elf, app)
+    for cpu in pair.both:
+        cpu.write(FIRST+42, "B", 1)
+    receive(pair, bytes((102,)))
+    require(event(pair) == bytes((249, 1, 0)), "Host connection request on the responding side")
+
+    class UnexpectedRole(Exception):
+        pass
+
+    def stop(*_):
+        raise UnexpectedRole
+
+    # The initiator still updates the state and notifies the host before
+    # the role check. Stop at the firmware assertion on both machines.
+    for cpu in pair.both:
+        cpu.write(FIRST+42, "B", 0)
+        cpu.write(FIRST+80, "I", 2)
+        cpu.write(DATA+32, "B", 102)
+        cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), stop)
+        try:
+            cpu.call(cpu.symbols.get("lmp_decode", 0x1E1D04E), FIRST, DATA, DATA+80,
+                     DATA+81, DATA+82, budget=150000)
+        except UnexpectedRole:
+            continue
+        raise AssertionError("Host connection request in the initiating role did not assert")
+    pair.check("Unexpected host request")
+    require(pair.factory.read(FIRST+80, "I") == (3,), "Set connecting without losing connected")
+    require(event(pair) == bytes((249, 1, 0)), "Notify the host before the assertion")
+    return pair.results()
+
+
+def compare_switch_conflict(elf, app):
+    pair, link = connected(elf, app)
+    open_link(pair, 1, 1)
+    pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+    change, = pair.factory.read(FIRST+132, "I")
+    pair.windows += ((change, 20),)
+    slot = pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
+    for cpu in pair.both:
+        cpu.write(change+12, "B", slot)
+        cpu.write(FIRST+42, "B", 1)
+        cpu.write(FIRST+80, "I", 2)
+    receive(pair, bytes((8, 19, 33)))
+    delays(pair, 20)
+    require(pair.factory.read(change+11, "BBxxB") == (3, 255, 1), "Release failed switch timer")
+    require(pop(pair, link) == bytes((15, 19)), "Detach when the other link is active")
+    require(event(pair) is None, "No role change notification on the detach path")
     return pair.results()
 
 
