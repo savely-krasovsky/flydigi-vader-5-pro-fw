@@ -1,0 +1,104 @@
+"""Compare PI32v2 data accesses to selected physical RAM windows."""
+
+from itertools import zip_longest
+
+from pi32v2_emu import Core
+
+
+RAM_SIZE = 0x30000
+ALIAS = 0x2000000
+
+
+def physical(address):
+    return address - ALIAS if ALIAS <= address < ALIAS + RAM_SIZE else address
+
+
+class OrderedCore(Core):
+    """Leave holes in flat RAM so data accesses go through the I/O callback.
+
+    Host reads and writes, including simulated ROM services, share the same
+    bytes but do not represent individual processor instructions.
+    """
+
+    def __init__(self, windows):
+        super().__init__()
+        self.windows = []
+        self.events = []
+        self.reads = self.writes = 0
+        cursor = 0
+        for start, length in sorted(windows):
+            end = start + length
+            if not cursor <= start < end <= RAM_SIZE or (start | end) & 3:
+                raise ValueError(f"Invalid ordered RAM window {start:#x}+{length:#x}")
+            self.map_flat(cursor, start)
+            self.windows.append((start, end, bytearray(length)))
+            cursor = end
+        self.map_flat(cursor, RAM_SIZE)
+
+    def map_flat(self, start, end):
+        if start < end:
+            self.map(start, end - start)
+            self.alias(ALIAS + start, start)
+
+    def set_mmio(self, callback):
+        def observe(address, width, write, value):
+            addr = physical(address)
+            for start, end, data in self.windows:
+                if addr >= end or addr + width <= start:
+                    continue
+                if addr < start or addr + width > end:
+                    raise AssertionError(f"Access crosses ordered RAM boundary at {addr:#x}")
+                offset = addr - start
+                if write:
+                    value &= (1 << (width * 8)) - 1
+                    data[offset:offset + width] = value.to_bytes(width, "little")
+                else:
+                    value = int.from_bytes(data[offset:offset + width], "little")
+                self.events.append(("write" if write else "read", addr, width, value))
+                return value
+            return callback(address, width, write, value)
+
+        super().set_mmio(observe)
+
+    def parts(self, address, size):
+        """A host transfer can span any number of flat and observed regions."""
+        limit = address + size
+        for start, end, data in self.windows:
+            if end <= address or start >= limit:
+                continue
+            if address < start:
+                yield address, start - address, None
+                address = start
+            length = min(end, limit) - address
+            yield address, length, memoryview(data)[address - start:address - start + length]
+            address += length
+        if address < limit:
+            yield address, limit - address, None
+
+    def poke(self, address, data):
+        address = physical(address)
+        data = bytes(data)
+        for base, size, view in self.parts(address, len(data)):
+            block = data[base - address:base - address + size]
+            if view is None:
+                super().poke(base, block)
+            else:
+                view[:] = block
+
+    def peek(self, address, size):
+        out = bytearray()
+        for base, length, view in self.parts(physical(address), size):
+            out.extend(super().peek(base, length) if view is None else view)
+        return bytes(out)
+
+    def take(self):
+        events, self.events = self.events, []
+        reads = sum(event[0] == "read" for event in events)
+        self.reads += reads
+        self.writes += len(events) - reads
+        return events
+
+    def check(self, other, name):
+        for index, (expected, actual) in enumerate(zip_longest(self.take(), other.take())):
+            if expected != actual:
+                raise AssertionError(f"{name} RAM access {index}: {expected} != {actual}")

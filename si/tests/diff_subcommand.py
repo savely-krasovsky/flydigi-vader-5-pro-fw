@@ -10,6 +10,9 @@ from machine import require
 
 
 class SwitchHost(Board):
+    # The 100-byte reply follows ten saved registers on the descending stack.
+    ordered_windows = ((CONTROLLER, 6712), (0x72D8, 4), (INPUT, 80),
+                       (Board.call_stack - 140, 100))
     change_command = False
     observe = False
     interrupt_length = False
@@ -235,6 +238,7 @@ def compare(elf, app):
     # Both addresses and both possible mixed values are valid pages.
     # Compare the observed sequence independently of the dispatch latency.
     for usb, command in product((0, 1), (16, 17)):
+        samples = {}
         for cpu in pair.both:
             cpu.page_args = INPUT + (11 if usb else 20)
             observed = []
@@ -248,6 +252,12 @@ def compare(elf, app):
                 cpu.address_delay = delay
                 cpu.call(cpu.symbols.get("switch_subcommand", 0x1E05E4E), INPUT, budget=12000)
                 address, = cpu.read(CONTROLLER + 220, "H")
+                if cpu.ram_order is not None:
+                    # The dispatchers can reach the two reads at different
+                    # instruction counts. Compare every sweep by sampled page.
+                    accesses = cpu.ram_order.take()
+                    require(samples.setdefault(address, accesses) == accesses,
+                            f"SPI access order for sampled page {address:#x}")
                 if not observed or observed[-1] != address:
                     observed.append(address)
                 if address == 0x6010:
