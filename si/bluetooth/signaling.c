@@ -235,15 +235,17 @@ void channels_signal(uint8_t *packet, ClassicRequest request, SignalPacket *repl
             break;
         case SIGNAL_CONFIGURE_REQUEST: {
             packet[8] = 0;
-            const uint16_t *remote =
-                controller.channel_argument == controller.channels.local_control
-                    ? &controller.channels.remote_control
-                : controller.channel_argument == controller.channels.local_interrupt
-                    ? &controller.channels.remote_interrupt
-                    : &controller.channels.remote_sdp;
+            /* Configuration is addressed to a local CID. A reused HID
+             * control CID wins over the old interrupt binding. */
+            uint16_t local = controller.channel_argument;
+            unsigned service = PSM_SDP;
+            if (local == controller.channels.local_control)
+                service = PSM_HID_CONTROL;
+            else if (local == controller.channels.local_interrupt)
+                service = PSM_HID_INTERRUPT;
             prepare_signal(reply, catalog.configure_response, sizeof catalog.configure_response);
             signal_header(reply, request.handle, request.identifier);
-            copy_channel(reply->value, remote);
+            copy_channel(reply->value, remote_channel(service));
             send_signal(reply, sizeof catalog.configure_response);
             break;
         }
