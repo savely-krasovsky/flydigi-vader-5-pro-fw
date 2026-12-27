@@ -33,6 +33,17 @@ SECTIONS
     }
     ASSERT(. <= 0x28de, "Kernel overlaps scheduler data")
     INCLUDE reconstruction/data.ld
+    /* Reset copies the entire prefix, including the zero-filled bytes
+     * between the allocator and the clock limits. Keep private C state
+     * here, clear of the fixed RAM structures and DMA buffers. */
+    . = ADDR(.data.allocator) + SIZEOF(.data.allocator);
+    .data.private : AT(__ram_load + ADDR(.data.private)) {
+        *(.data .data.*)
+    }
+    .bss.private (NOLOAD) : AT(__ram_load + ADDR(.bss.private)) {
+        *(.bss .bss.* COMMON)
+    }
+    ASSERT(. <= ADDR(.data.clock_limits), "Private data overlaps clock limits")
     .startup __flash_start : AT(__flash_start) {
         KEEP(*(.text.si_reset))
         *libc.a:*(.text)
@@ -196,3 +207,4 @@ SECTIONS
     }
     ASSERT(. <= __flash_end, "Code overlaps RAM image")
 }
+ASSERT(__external_load <= 0x1e3541c, "Application overlaps cfg_tool.bin")
