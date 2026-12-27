@@ -15,14 +15,13 @@ void profiles_load_peers(void)
 
 ClassicPeer *profiles_lookup(uint8_t mode, uint8_t alternate)
 {
-    enum { BLUETOOTH, SWITCH, PRIMARY, ALTERNATE };
     switch (mode) {
         case MODE_BLUETOOTH:
-            return &controller.peers[BLUETOOTH];
+            return &controller.peers[PEER_BLUETOOTH];
         case MODE_SWITCH:
-            return &controller.peers[SWITCH];
+            return &controller.peers[PEER_SWITCH];
         case MODE_FIXED_CLOCK:
-            return &controller.peers[alternate ? ALTERNATE : PRIMARY];
+            return &controller.peers[alternate ? PEER_ALTERNATE : PEER_PRIMARY];
         default:
             return NULL;
     }
@@ -34,6 +33,12 @@ static void save_peer(ClassicPeer *peer)
     memcpy(peer->address, controller.peer_address, sizeof peer->address);
 }
 
+static void save_slot(unsigned slot)
+{
+    save_peer(&controller.peers[slot]);
+    records_write(RECORD_CLASSIC_PEERS, controller.peers, sizeof controller.peers);
+}
+
 void profiles_save(void)
 {
     if (!controller.profile_dirty)
@@ -41,19 +46,37 @@ void profiles_save(void)
 
     records_write(RECORD_FLASHPLAY, &controller.flashplay, sizeof controller.flashplay);
     controller.profile_dirty = 0;
-    ClassicPeer last;
-    save_peer(&last);
-    records_write(RECORD_LAST_PEER, &last, sizeof last);
-    SavedProfile profile = {MODE_SIGNATURE, controller.mode, controller.peer_option,
-                            controller.alternate_peer};
-    records_write(RECORD_PROFILE, &profile, sizeof profile);
 
-    ClassicPeer *peer = profiles_lookup(controller.mode, controller.alternate_peer);
-    if (peer) {
-        save_peer(peer);
-        records_write(RECORD_CLASSIC_PEERS, controller.peers, sizeof controller.peers);
-    } else if (controller.mode == MODE_FLASHPLAY && !controller.peer_state) {
-        controller.peer_delay = 30;
+    /* Both records are serialized through the same write buffer. */
+    union {
+        ClassicPeer last;
+        SavedProfile profile;
+    } record;
+    save_peer(&record.last);
+    records_write(RECORD_LAST_PEER, &record.last, sizeof record.last);
+    record.profile.signature = MODE_SIGNATURE;
+    record.profile.mode = controller.mode;
+    record.profile.option = controller.peer_option;
+    record.profile.alternate = controller.alternate_peer;
+    records_write(RECORD_PROFILE, &record.profile, sizeof record.profile);
+
+    switch (controller.mode) {
+        case MODE_FIXED_CLOCK:
+            if (controller.alternate_peer)
+                save_slot(PEER_ALTERNATE);
+            else
+                save_slot(PEER_PRIMARY);
+            break;
+        case MODE_SWITCH:
+            save_slot(PEER_SWITCH);
+            break;
+        case MODE_BLUETOOTH:
+            save_slot(PEER_BLUETOOTH);
+            break;
+        case MODE_FLASHPLAY:
+            if (!controller.peer_state)
+                controller.peer_delay = 30;
+            break;
     }
     task_delay(1);
 }

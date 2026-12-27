@@ -4,7 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { LE_PEERS = 10, PROFILE_COUNT = 4 };
+enum { LE_PEERS = 10 };
+enum { PEER_BLUETOOTH, PEER_SWITCH, PEER_PRIMARY, PEER_ALTERNATE, PROFILE_COUNT };
 
 typedef struct {
     uint8_t link_key[16], address[6];

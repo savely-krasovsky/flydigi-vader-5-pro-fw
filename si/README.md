@@ -670,6 +670,14 @@ therefore select a host using the first bytes of a previous read. The tests
 check truncated records with three stack fill patterns. Stack contents can
 differ between full boots, so equivalence on an empty store remains open.
 
+On save, [profiles_save](storage/profiles.c) writes the last peer and
+selection through one 22-byte buffer. Only its first four bytes change
+between the two writes. SI then samples the live mode and alternate flag
+to update one of four Classic slots. A callback changing the mode can
+therefore select a different slot from the one named in the saved profile.
+The profile tests observe both writes and switch the active mode between
+them and the slot update.
+
 The separate [empty boot diagnostic](tests/first_boot.py) in
 `compare-image` erases both VM banks, the two address slots and the
 configuration fallback in the simulated flash. Breakpoints capture the

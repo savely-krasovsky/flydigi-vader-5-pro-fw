@@ -197,7 +197,7 @@ $(OUT)/bluetooth/lmp_tx.o $(OUT)/bluetooth/link_control.o: OPT := -Os
 $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 # Unroll the fixed register sequences in the board I/O drivers and input report.
 $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/power_restore.o $(OUT)/driver/rtc_gpio.o \
-$(OUT)/driver/button_scan.o: OPT := -O2
+$(OUT)/driver/button_scan.o $(OUT)/storage/profiles.o: OPT := -O2
 # The BR23 SDK allows ordinary helpers in kernel RAM, timer and clock sections.
 $(addprefix $(OUT)/system/,queue.o queue_irq.o scheduler.o interrupt.o mutex.o semaphore.o heap.o heap_release.o) \
 $(addprefix $(OUT)/driver/,clock_switch.o clock_boot.o) \
