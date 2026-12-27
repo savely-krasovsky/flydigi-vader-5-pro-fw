@@ -15,6 +15,10 @@ class Lights(Bus):
         self.priming = False
         self.delay_reads = self.busy_reads = 0
         super().__init__(**kwargs)
+        self.waveform = None
+        self.start_workers()
+
+    def start_workers(self):
         if self.queue_events:
             self.start_stacks()
             self.call(self.symbols.get("mailbox_init", 0x279C))
@@ -27,7 +31,6 @@ class Lights(Bus):
                     "Missing Bluetooth task queue")
         else:
             seed_scheduler(self)
-        self.waveform = None
 
     def take_event(self):
         require(self.read(self.mailbox + 56, "I") == (1,), "Expected one event word")
