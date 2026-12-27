@@ -178,15 +178,32 @@ void mmu_trim(uintptr_t base, unsigned size)
     MMU->control &= ~TABLE_WRITE;
 }
 
+/* BR23 vcopy_ transfers a batch inside REP so an IRQ cannot observe
+ * a tag published at its destination and still present at its source.
+ * The read holds the source cursor. Clearing the tag advances it.
+ * REP leaves the unprocessed count in its operand, even for zero pages. */
+static inline void move_tags(uint16_t *to, uint16_t *from, unsigned count)
+{
+    uint16_t tag;
+    do {
+        __asm__ volatile(
+            "rep %[count] {\n\t"
+            "%[tag] = h[%[from]++=0]\n\t"
+            "h[%[to]++=2] = %[tag]\n\t"
+            "h[%[from]++=2] = %[empty]\n\t"
+            "}"
+            : [count] "+&r"(count), [tag] "=&r"(tag), [from] "+&r"(from), [to] "+&r"(to)
+            : [empty] "r"(0)
+            : "memory");
+    } while (count);
+}
+
 /* Transfer ownership of physical pages without copying stack data. */
 void mmu_move(uintptr_t destination, uintptr_t source, unsigned size)
 {
-    uint16_t *from = (uint16_t *)(page_table + PAGE_INDEX(source));
     uint16_t *to = (uint16_t *)(page_table + PAGE_INDEX(destination));
+    uint16_t *from = (uint16_t *)(page_table + PAGE_INDEX(source));
     MMU->control |= TABLE_WRITE;
-    for (unsigned i = 0; i < page_count(size); i++) {
-        to[i] = from[i];
-        from[i] = 0;
-    }
+    move_tags(to, from, page_count(size));
     MMU->control &= ~TABLE_WRITE;
 }

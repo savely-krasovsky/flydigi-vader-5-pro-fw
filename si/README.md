@@ -147,9 +147,10 @@ outside that column. The execution report stores half-open file offsets.
 The `C spans` column sums the mapped instruction bytes in original function
 ranges with a corresponding compiled C function in this link. A misplaced
 function still counts. An import, an absent symbol and an inlined helper
-without a separate body do not. Reset, exception and context assembly, SDK objects and
-compiler runtime have separate totals. A C span can include conditional
-paths that no test exercises or code that still differs in behavior.
+without a separate body do not. Reset, exception, context and MMU
+assembly, SDK objects and compiler runtime have separate totals. A C span
+can include paths that no test exercises or code that still differs in
+behavior.
 These counts measure the extent of the mapping. They cannot certify the
 completeness of the source. The per-region totals in `regions.json` include
 the intersections of C spans with executed and identical instructions.
@@ -804,6 +805,17 @@ kernel on both CPUs and stop at the first interrupt stack guard fill.
 A second entry must preserve an existing mapping without writing the
 MMU registers. The tests also check both bitmap levels, each table entry,
 the order of MMU writes and transfers between virtual stack ranges.
+
+The BR23 SDK's `vcopy_` in `vmalloc.c.o` moves page tags in a PI32v2
+REP block. [Hardware measurements, group 12](https://github.com/jvitkauskas/pi32v2-isa/blob/252f224d3f35598d65120ec32558a6cc2166785e/hw/fm1-2026-11-15-excprobe/README.md)
+observed timer interrupts only outside the block. The stack switch
+already masks interrupts, but `mmu_move` preserves this boundary even
+when called with interrupts enabled. A batch publishes each tag before
+clearing its source. Further batches use the remaining count returned
+by REP. The report counts the whole routine as assembly. Tests check
+the write gate, unaligned addresses, IRQ mask and sizes around 32 pages.
+A stepped emulator test requests a timer interrupt between the two
+stores and checks that both tags have moved before the handler runs.
 
 The allocator's initialization flag and three heap words occupy 16 bytes
 immediately after the application registry. The reset copy covers them
