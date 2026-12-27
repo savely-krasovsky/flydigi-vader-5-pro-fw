@@ -268,7 +268,7 @@ void channels_signal(uint8_t *packet)
     switch (packet[8]) {
         case CONNECTION_REQUEST:
             packet[8] = 0;
-            incoming_channel(bt_read16(packet, 14));
+            incoming_channel(bt_load16(packet + 14));
             break;
         case CONNECTION_RESPONSE:
             packet[8] = 0;
@@ -293,7 +293,7 @@ void channels_signal(uint8_t *packet)
             break;
         case DISCONNECT_REQUEST:
             packet[8] = 0;
-            disconnect_channel(bt_read16(packet, 14));
+            disconnect_channel(bt_load16(packet + 14));
             break;
         case INFORMATION_REQUEST:
             if (packet[10] >= 2)

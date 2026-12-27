@@ -291,3 +291,57 @@ def compare_acl(elf, app):
     for cpu in pair.both:
         require(cpu.load(0x299c+45, 2) == b"\x24\x33", "Host task to motor feedback")
     return pair.results()
+
+
+class HeaderObserver(Host):
+    # Observe the bytes that other tasks read, including the unmasked handle.
+    def run(self, count):
+        steps = super().run(1)
+        snapshot = self.load(CONTROLLER, 218)
+        for offset in self.offsets:
+            if snapshot[offset] != self.previous[offset]:
+                self.changes.append((offset, snapshot[offset]))
+                if self.replace == offset:
+                    self.store(self.destination, self.replacement)
+                    self.replace = None
+        self.previous = snapshot
+        return steps
+
+
+def compare_headers(elf, app):
+    pair = KernelPair(elf, app, ((CONTROLLER, 218), (PACKET, 16)), HeaderObserver)
+    for handle in (0xa030, 0xb051):
+        classic = handle & 255 == 48
+        # An unrecognized CID and opcode keep the observation to the header.
+        data = pack("<4H", handle, 12, 8, 0x1234) + bytes.fromhex("ff 42 56 78 9a bc de f0")
+        classic_fields = (216, 217, 93, 190, 191)
+        le_fields = (204, 205, 194, 195, 210, 211, 212, 213, 214, 215)
+        cases = [(None, 0, b"")]
+        if classic:
+            cases.extend([(216, PACKET+7, b"Z"), (190, PACKET+13, b"Q")])
+        else:
+            cases.extend([(204, PACKET+7, b"Z"), (204, PACKET, b"P"), (194, PACKET+1, b"Q"),
+                          (194, CONTROLLER+204, b"xy"), (210, PACKET+9, b"abcd"),
+                          (214, PACKET+12, b"T")])
+        for trigger, destination, replacement in cases:
+            for cpu in pair.both:
+                cpu.store(CONTROLLER, bytes(218))
+                cpu.write(CONTROLLER+88, "B", 48)
+                cpu.store(PACKET, data)
+                cpu.previous = cpu.load(CONTROLLER, 218)
+                cpu.offsets = classic_fields if classic else le_fields
+                cpu.changes = []
+                cpu.replace, cpu.destination, cpu.replacement = trigger, destination, replacement
+            pair.call("host_acl", 0x1E10B7E, PACKET, len(data))
+            a, b = pair.both
+            require(a.replace is None and b.replace is None, "ACL header observation reached")
+            require(a.changes == b.changes, f"Header writes at {trigger}: {a.changes} != {b.changes}")
+            if trigger is None:
+                if classic:
+                    expected = list(zip(classic_fields, b"\x34\x12\x42\x9a\xbc"))
+                else:
+                    expected = list(zip(le_fields[:4], b"\x34\x12\x51\xb0"))
+                    expected.append((195, 0))
+                    expected.extend(zip(le_fields[4:], b"\x34\x12\x42\x56\x78\x9a"))
+                require(a.changes == expected, f"Factory ACL header stores: {a.changes}")
+    return pair.results()

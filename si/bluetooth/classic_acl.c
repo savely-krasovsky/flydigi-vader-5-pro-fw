@@ -72,7 +72,7 @@ static void sdp_receive(uint8_t *packet, uint16_t length)
     switch (packet[8]) {
         case SERVICE_SEARCH:
             packet[8] = 0;
-            search_reply(bt_read16(packet, packet[12] == 10 ? 18 : 16), SERVICE_SEARCH);
+            search_reply(bt_load16(packet + (packet[12] == 10 ? 18 : 16)), SERVICE_SEARCH);
             break;
         case SERVICE_ATTRIBUTE: {
             unsigned handle = packet[16] | packet[14] << 8;
@@ -86,9 +86,9 @@ static void sdp_receive(uint8_t *packet, uint16_t length)
         }
         case SEARCH_ATTRIBUTE: {
             packet[8] = 0;
-            unsigned service = bt_read16(packet, 16);
+            unsigned service = bt_load16(packet + 16);
             if (!service)
-                service = bt_read16(packet, 18);
+                service = bt_load16(packet + 18);
             if (packet[length - 3] != 2 && !packet[length - 1])
                 controller.sdp_phase = SDP_IDLE;
             if (service == SDP_ALL || service == SDP_HID || service == SDP_PNP)
@@ -156,10 +156,10 @@ static void hid_interrupt(const uint8_t *packet)
 
 void classic_acl(uint8_t *packet, uint16_t length)
 {
-    uint16_t channel = bt_read16(packet, 6);
-    controller.classic_channel = channel;
+    bt_copy16(&controller.classic_channel, packet + 6);
     controller.request_id = packet[9];
-    controller.channel_argument = bt_read16(packet, 12);
+    bt_copy16(&controller.channel_argument, packet + 12);
+    uint16_t channel = controller.classic_channel;
     if (channel == SIGNALING_CHANNEL)
         channels_signal(packet);
     else if (channel == controller.channels.local_sdp)
