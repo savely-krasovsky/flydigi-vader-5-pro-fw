@@ -166,6 +166,39 @@ def compare_tick(elf, app):
             cpu.write(TRACKS, "BBBB", 1, 0, 0, 23)
             cpu.write(TRACKS+23, "B", 1)
         pair.tick()
+    # Stick steps share the second byte of the activation word with
+    # other track modes. Any nonzero byte means that motion has begun.
+    for step, engaged, activity in product(range(3, 9), (0, 1, 2, 255), (-1, 0, 50)):
+        pair.initialize(rng)
+        axis = int(step in (4, 6))
+
+        def change_magnitude(cpu):
+            if cpu.read(TRACKS+23, "B") != (1,):
+                return False
+            cpu.write(STATE+10+axis, "b", 2)
+            return True
+
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.write(STATE+4+axis, "b", 33)
+            cpu.write(STATE+7+axis, "b", -66)
+            cpu.write(STATE+10+axis, "b", 77)
+            cpu.write(STATE+19+axis, "b", activity)
+            cpu.store(TRACKS, bytes(36))
+            cpu.write(TRACKS, "BBBB", 1, 0, 0, 40)
+            cpu.write(TRACKS+8, "HHBBBB", 300, 400, 4, 4, 0, step)
+            cpu.write(TRACKS+20, "HBB", 2, 0, engaged)
+            cpu.write(TRACKS+30, "BBB", 255, 255, 4)
+            if not engaged and activity > 0:
+                cpu.observe = change_magnitude
+        pair.tick()
+        for cpu in pair.both:
+            require(cpu.observe is None, "Stick step activation observed")
+            active = engaged or int(activity > 0)
+            require(cpu.read(TRACKS+23, "B") == (active,), "Preserved activation byte")
+            sign = -1 if step in (5, 6, 8) else 1
+            position = (300+6*sign, 400-13*sign) if active else (300, 400)
+            require(cpu.read(TRACKS+4, "HH") == position, "Magnitude before activation")
     return pair.results()
 
 
