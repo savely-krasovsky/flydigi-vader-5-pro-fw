@@ -134,6 +134,10 @@ def compare_bands(elf, app, exhaustive=False):
         # the two fixed presets and the rewrite of the high-band pair.
         for data in [(0, 0, 3, 75), (0, 0, 1, 65), (0, 0, 95, 96), (0, 0, 71, 87),
                      (0, 0, 64, 82), (0, 0, 3, 114), (0, 0, 90, 87), (0, 0, 23, 90),
+                     (0, 0, 23, 91), (0, 0, 27, 91), (0, 0, 75, 87), (0, 0, 23, 87),
+                     (0, 0, 64, 114), (0, 0, 192, 114), (0, 0, 218, 87), (0, 0, 51, 114),
+                     (128, 140, 51, 114), (128, 141, 51, 114), (240, 2, 51, 114),
+                     (0, 3, 51, 114), (120, 88, 64, 82), (120, 89, 64, 82),
                      (28, 75, 71, 87), (3, 24, 0, 0), (194, 0, 15, 0)]:
             require(original.decode(address, bytes(data)) == candidate.decode(name, bytes(data)),
                     f"{name} history order {data}")
