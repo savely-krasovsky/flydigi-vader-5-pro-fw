@@ -135,7 +135,7 @@ static bool stick_suppressed(bool active)
         if (track->type == MAP_RIGHT_AXIS && (track->duration & 2))
             return true;
     }
-    return controller.mapping.anchor.locked || active;
+    return (controller.mapping.anchor.locked | active) != 0;
 }
 
 static void open_motion(unsigned x, unsigned y)

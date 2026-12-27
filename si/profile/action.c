@@ -3,17 +3,13 @@
 #include "reconstruction/ram.h"
 #include <stdbool.h>
 
-#define REPLACEABLE(kind)                                                                          \
-    ((kind) == MAP_EASE || (kind) == MAP_LEFT_AXIS || (kind) == MAP_RIGHT_AXIS ||                  \
-     (kind) == MAP_AXIS_SWITCH || (kind) == MAP_THRESHOLD || (kind) == MAP_LOCK_AXIS)
-
 /* Ownership of an analog contact can pass to a button without releasing
  * the finger. Its active state survives a replacement. */
 static void replace(const ButtonBinding *binding)
 {
     for (uint8_t i = 0; i < TRACK_COUNT; i++) {
         MotionTrack *track = &controller.tracks[i];
-        if (!REPLACEABLE(track->type))
+        if (!TRACK_REPLACEABLE(track->type))
             continue;
         track->type = binding->type;
         track->source = binding->source;
@@ -191,7 +187,7 @@ void mapping_press(int source)
                 break;
             case MAP_DELAYED:
                 for (uint8_t i = 0; i < TRACK_COUNT; i++)
-                    if (REPLACEABLE(controller.tracks[i].type)) {
+                    if (TRACK_REPLACEABLE(controller.tracks[i].type)) {
                         track_start_button(row, 8);
                         return;
                     }

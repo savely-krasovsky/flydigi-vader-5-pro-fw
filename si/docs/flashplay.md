@@ -65,8 +65,17 @@ additional polls repeat the same button sample while the input task
 publishes the new levels. The model asserts the SPI DMA interrupt 537
 guest steps after chip select on press and 522 on release. Both images
 return `49 00` on press and `00 49` on release. The profile stores are
-interruptible. The short `0x11` command above publishes both levels in
-a single conditional block. These offsets describe the emulator only.
+interruptible.
+
+The same connection then receives two direct `0x11` commands. On the
+first, a poll 15,224 guest steps from the radio interrupt sees `00 00`
+immediately before publication. On the second, a poll at step 15,206
+waits four steps and returns both new levels, `19 06`. The input task
+consumes the pending three-byte command between updates. Each poll uses
+the same centered sample and the test compares the entire SPI reply.
+These offsets describe this emulator schedule only. The first command
+has the same overall latency even though the rebuilt gamepad service
+takes one fewer step and the caller takes one more.
 
 ## Contact state and sequences
 

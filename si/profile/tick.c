@@ -6,12 +6,6 @@ static bool pressed(const MotionTrack *track)
     return mapping_active(track->source);
 }
 
-static bool owns_stick(unsigned type)
-{
-    return type == MAP_LEFT_AXIS || type == MAP_RIGHT_AXIS || type == MAP_AXIS_SWITCH ||
-           type == MAP_THRESHOLD || type == MAP_LOCK_AXIS;
-}
-
 static inline void cancel_contacts(unsigned type, uint8_t *cooldown)
 {
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
@@ -124,7 +118,9 @@ static void pan(MotionTrack *track)
         track->active = 1;
     }
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        if (owns_stick(controller.tracks[i].type)) {
+        unsigned type = controller.tracks[i].type;
+        /* Easing suppresses repeat contacts but does not interrupt a pan. */
+        if (type != MAP_EASE && TRACK_REPLACEABLE(type)) {
             track->engaged = 1;
             return;
         }
@@ -157,7 +153,7 @@ static void drag(MotionTrack *track)
     track->x += dx;
     track->y += dy;
     track->active = 1;
-    track_advance(track);
+    track->ticks++;
 }
 
 static void tick(unsigned index)
@@ -181,7 +177,7 @@ static void tick(unsigned index)
             if (track->ticks >= 4 + (sample >> 6))
                 break;
             track->active = 1;
-            track_advance(track);
+            track->ticks++;
             return;
         }
         case MAP_DELAYED:
@@ -189,16 +185,19 @@ static void tick(unsigned index)
                 break;
             track->active = 1;
             return;
-        case MAP_REPLACE:
+        case MAP_REPLACE: {
             if (!pressed(track))
                 break;
-            if (track->ticks <= 4) {
+            uint16_t age = track->ticks;
+            if (age <= 4) {
                 track->x++;
                 track->y++;
             }
             track->active = 1;
-            track_advance(track);
+            if (age < UINT8_MAX)
+                track->ticks = age + 1;
             return;
+        }
         case MAP_CANCEL_MOTION:
             cancel(index);
             return;
@@ -212,10 +211,11 @@ static void tick(unsigned index)
                 track->active = 1;
                 *age = 0;
                 *age = 1;
-            } else {
-                if (track->ticks >= 4)
-                    track_release(index);
+            } else if (track->ticks >= 4) {
+                track_release(index);
                 track_advance(track);
+            } else {
+                track->ticks++;
             }
             return;
         case MAP_FOLLOW:
@@ -304,7 +304,7 @@ static void tick(unsigned index)
             center(index);
             return;
         case MAP_DRAG:
-            if (track->ticks < track->duration)
+            if (track->duration > track->ticks)
                 drag(track);
             else if (!pressed(track))
                 break;
@@ -331,7 +331,7 @@ void mapping_tick(void)
         state->suppression--;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         unsigned type = controller.tracks[i].type;
-        if (type == MAP_EASE || owns_stick(type)) {
+        if (TRACK_REPLACEABLE(type)) {
             state->suppression = 8;
             break;
         }
