@@ -40,6 +40,38 @@ def exchange(pair, length, output=OUTPUT):
                      result=True, budget=30000)
 
 
+def check_request_snapshot(pair):
+    # Mirror the output through the emulator's I/O callback. Clear the pending
+    # count as the request type is published, between the two header stores.
+    mirror = 0x30000
+    for cpu in pair.both:
+        cpu.write(STATE+2, "B", 3)
+        cpu.write(STATE+16, "3I", 1, 2, 3)
+        cpu.write(STATE+68, "I", 0x11223344)
+        cpu.store(OUTPUT, b"Z"*20)
+
+        def observe(address, width, write, value, cpu=cpu):
+            offset = address - mirror
+            if not 0 <= offset < 20:
+                return cpu.mmio(address, width, write, value)
+            if write:
+                if offset == 4:
+                    require(width == 1 and value == 1, "Clock request type")
+                    cpu.write(STATE+2, "B", 0)
+                cpu.store(OUTPUT+offset, value.to_bytes(width, "little"))
+                return 0
+            return int.from_bytes(cpu.load(OUTPUT+offset, width), "little")
+
+        cpu.cpu.set_mmio(observe)
+    size = pair.call("tws_data_build", 0x1E28B46, FIRST, mirror, 0, result=True)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(STATE+2, "B") == (0,), "Pending count cleared")
+        expected = pack("<IBB2s3I", 0x11223344, 1, 3, b"ZZ", 1, 2, 3)
+        require(size == len(expected) and cpu.load(OUTPUT, size) == expected,
+                "Request keeps the count sampled before writing its type")
+
+
 def compare_requests(elf, app):
     pair = setup(elf, app)
     dirty = bytes(range(76))
@@ -67,6 +99,7 @@ def compare_requests(elf, app):
                 expected += pack(f"<{count}I", *range(1, count+1))
         require(size == len(expected) and pair.factory.load(OUTPUT, size) == expected,
                 f"Request with {count} missing clocks")
+    check_request_snapshot(pair)
     for cpu in pair.both:
         cpu.write(STATE, "B", 0)
     require(not build(pair), "Channel off")

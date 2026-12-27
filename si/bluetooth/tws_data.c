@@ -71,7 +71,7 @@ static inline void drain_audio(LmpConnection *link)
     for (ListHead *entry = head->next, *next; entry != head; entry = next) {
         next = entry->next;
         ReceivePacket *packet = (ReceivePacket *)entry;
-        if (packet->llid == ACL_START && AUDIO_CHANNEL(packet) != link->audio_channel)
+        if (packet->llid == ACL_START && link->audio_channel != AUDIO_CHANNEL(packet))
             continue;
         if (packet->llid == ACL_CONTROL && packet->clock)
             continue;
@@ -80,33 +80,41 @@ static inline void drain_audio(LmpConnection *link)
     }
     controller_post_link(link->link, 1, LINK_PACKET_RECEIVED);
     if ((int)lmp_audio_queued(link) >= HIGH_WATER)
-        state->recovery = WAIT_AUDIO;
+        state->audio.recovery = WAIT_AUDIO;
 }
 
 static inline void recover_audio(LmpConnection *link)
 {
-    TwsDataState *state = &controller.tws_data;
-    if (!state->recovery) {
-        if ((int)lmp_audio_queued(link) >= LOW_WATER) {
-            state->stalls = 0;
-        } else if (state->stalls < MAX_STALLS) {
-            if (lmp_audio_space(link))
-                state->stalls = 0;
-            else if (++state->stalls == MAX_STALLS)
-                state->recovery = DRAIN_AUDIO;
+    TwsAudioFlow *audio = &controller.tws_data.audio;
+    if (!audio->recovery) {
+        if ((int)lmp_audio_queued(link) < LOW_WATER) {
+            if (audio->stalls < MAX_STALLS) {
+                if (lmp_audio_space(link))
+                    audio->stalls = 0;
+                else if (++audio->stalls == MAX_STALLS)
+                    audio->recovery = DRAIN_AUDIO;
+            }
+        } else
+            audio->stalls = 0;
+    }
+    /* A full pending queue resumes draining in this same poll. */
+    for (;;) {
+        switch (audio->recovery) {
+            case DRAIN_AUDIO:
+                drain_audio(link);
+                return;
+            case WAIT_AUDIO:
+                if (pending_audio(link->audio_channel) >= PENDING_WATER) {
+                    *audio = (TwsAudioFlow){.stalls = MAX_STALLS, .recovery = DRAIN_AUDIO};
+                    continue;
+                }
+                if (!--audio->stalls)
+                    audio->recovery = 0;
+                return;
+            default:
+                return;
         }
     }
-    if (state->recovery == WAIT_AUDIO) {
-        if (pending_audio(link->audio_channel) < PENDING_WATER) {
-            if (!--state->stalls)
-                state->recovery = 0;
-            return;
-        }
-        state->stalls = MAX_STALLS;
-        state->recovery = DRAIN_AUDIO;
-    }
-    if (state->recovery == DRAIN_AUDIO)
-        drain_audio(link);
 }
 
 int tws_data_build(LmpConnection *link, uint8_t *output, int option)
@@ -118,7 +126,7 @@ int tws_data_build(LmpConnection *link, uint8_t *output, int option)
     if (state->discard_count)
         tws_discard_clocks();
     if (!state->enabled || !link->audio_open) {
-        state->stalls = state->recovery = 0;
+        state->audio.word = 0;
         if (!state->enabled)
             return 0;
     } else if (!state->discard_count) {
@@ -126,10 +134,12 @@ int tws_data_build(LmpConnection *link, uint8_t *output, int option)
     }
     TwsDataRequest *request = (TwsDataRequest *)output;
     request->acknowledged = state->acknowledged;
-    if (!state->missing_count)
+    /* Snapshot the missing count before publishing the request type. */
+    uint8_t count = state->missing_count;
+    if (!count)
         return sizeof request->acknowledged;
     request->type = 1;
-    request->count = state->missing_count;
+    request->count = count;
     if (request->count >= TWS_CLOCKS)
         return sizeof *request;
     for (int i = 0; i < request->count; ++i)
