@@ -113,22 +113,25 @@ static void select_le_peer(void)
     }
 }
 
-static inline void prepare_key_reply(uint8_t *reply, const uint8_t *packet, unsigned size)
-{
-    for (unsigned i = 0; i < size; ++i)
-        reply[i] = packet[i];
-    const uint8_t *handle = (const uint8_t *)&controller.le_handle.value;
-    reply[H4_HANDLE] = handle[0];
-    reply[H4_HANDLE + 1] = handle[1];
-    reply[L2CAP_CHANNEL] = SMP_CID;
-    reply[L2CAP_CHANNEL + 1] = 0;
-}
+/* H4 templates include the packet type. Copy the whole template to
+ * the task workspace, then pass the ACL portion to the controller. */
+#define SMP_LOAD_REPLY(buffer, form)                                                               \
+    do {                                                                                           \
+        _Static_assert(sizeof(form) <= sizeof(buffer), "H4 response capacity");                    \
+        for (unsigned n = 0; n < sizeof(form); ++n)                                                \
+            (buffer)[n] = (form)[n];                                                               \
+        const uint8_t *handle = (const uint8_t *)&controller.le_handle.value;                      \
+        (buffer)[H4_HANDLE] = handle[0];                                                           \
+        (buffer)[H4_HANDLE + 1] = handle[1];                                                       \
+        (buffer)[L2CAP_CHANNEL] = SMP_CID;                                                         \
+        (buffer)[L2CAP_CHANNEL + 1] = 0;                                                           \
+    } while (0)
 
-static void send_key_reply(uint8_t *reply, unsigned size)
-{
-    controller_route_acl(reply + H4_HANDLE, size - H4_HANDLE);
-    task_delay(1);
-}
+#define SMP_SEND_REPLY(buffer, form)                                                               \
+    do {                                                                                           \
+        controller_route_acl((buffer) + H4_HANDLE, sizeof(form) - H4_HANDLE);                      \
+        task_delay(1);                                                                             \
+    } while (0)
 
 static void distribute_keys(void)
 {
@@ -144,28 +147,28 @@ static void distribute_keys(void)
     /* This peripheral uses the same local value in the two key PDUs.
      * The central identification has a zero EDIV and eight random octets. */
     uint8_t reply[SHORT_REPLY];
-    prepare_key_reply(reply, catalog.smp_encryption_reply, sizeof catalog.smp_encryption_reply);
+    SMP_LOAD_REPLY(reply, catalog.smp_encryption_reply);
     for (unsigned i = 0; i < sizeof controller.local_key; ++i)
         reply[SMP_VALUE + i] = controller.local_key[i];
-    send_key_reply(reply, sizeof catalog.smp_encryption_reply);
+    SMP_SEND_REPLY(reply, catalog.smp_encryption_reply);
 
-    prepare_key_reply(reply, catalog.smp_central_reply, sizeof catalog.smp_central_reply);
+    SMP_LOAD_REPLY(reply, catalog.smp_central_reply);
     reply[SMP_VALUE] = 0;
     reply[SMP_VALUE + 1] = 0;
     for (unsigned i = 0; i < 8; ++i)
         reply[SMP_VALUE + 2 + i] = controller.local_key[i];
-    send_key_reply(reply, sizeof catalog.smp_central_reply);
+    SMP_SEND_REPLY(reply, catalog.smp_central_reply);
 
-    prepare_key_reply(reply, catalog.smp_identity_reply, sizeof catalog.smp_identity_reply);
+    SMP_LOAD_REPLY(reply, catalog.smp_identity_reply);
     for (unsigned i = 0; i < sizeof controller.local_key; ++i)
         reply[SMP_VALUE + i] = controller.local_key[i];
-    send_key_reply(reply, sizeof catalog.smp_identity_reply);
+    SMP_SEND_REPLY(reply, catalog.smp_identity_reply);
 
-    prepare_key_reply(reply, catalog.smp_address_reply, sizeof catalog.smp_address_reply);
+    SMP_LOAD_REPLY(reply, catalog.smp_address_reply);
     reply[SMP_VALUE] = 0;
     for (unsigned i = 0; i < sizeof controller.le_address; ++i)
         reply[SMP_VALUE + 1 + i] = controller.le_address[i];
-    send_key_reply(reply, sizeof catalog.smp_address_reply);
+    SMP_SEND_REPLY(reply, catalog.smp_address_reply);
 }
 
 static void connection_complete(const uint8_t *event)
@@ -218,7 +221,9 @@ static void disconnected(const uint8_t *event)
         LOCAL_HOST = 22,
         LMP_TIMEOUT = 34
     };
-    if (bt_load16(event + 3) == controller.le_handle.value) {
+    uint16_t handle;
+    bt_copy16(&handle, event + 3);
+    if (handle == controller.le_handle.value) {
         controller.interrupt_state = 0;
         controller.control_state = 0;
         controller.le_subscribed = 0;
@@ -269,8 +274,11 @@ static void mode_changed(const uint8_t *event)
         return;
     if (event[5] == SNIFF) {
         controller.report_flags |= REPORT_SNIFF;
-        if (controller.mode == MODE_SWITCH)
-            controller.report_interval = sniff_report_interval(bt_load16(event + 6));
+        if (controller.mode == MODE_SWITCH) {
+            uint16_t interval;
+            bt_copy16(&interval, event + 6);
+            controller.report_interval = sniff_report_interval(interval);
+        }
     } else if (event[5] == ACTIVE) {
         controller.report_flags &= ~REPORT_SNIFF;
     }
@@ -278,7 +286,8 @@ static void mode_changed(const uint8_t *event)
 
 static void completed_packets(const uint8_t *event)
 {
-    unsigned handle = bt_load16(event + 3);
+    uint16_t handle;
+    bt_copy16(&handle, event + 3);
     if (handle == controller.le_handle.value) {
         if (controller.le_outstanding)
             controller.le_outstanding -= event[5];
@@ -327,9 +336,6 @@ static void le_event(const uint8_t *event)
 {
     enum { CONNECTED = 1, UPDATE_COMPLETE = 3, LONG_TERM_KEY_REQUEST = 5 };
     switch (event[2]) {
-        case CONNECTED:
-            le_connected(event);
-            break;
         case UPDATE_COMPLETE:
             le_hold_connection(bt_load16(event + 4));
             break;
@@ -339,6 +345,9 @@ static void le_event(const uint8_t *event)
                         controller.local_key);
             if (controller.flashplay.connect == 1)
                 distribute_keys();
+            break;
+        case CONNECTED:
+            le_connected(event);
             break;
     }
 }
