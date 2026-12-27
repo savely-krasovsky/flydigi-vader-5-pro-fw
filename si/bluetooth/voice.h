@@ -3,11 +3,9 @@
 
 #include "bluetooth/baseband.h"
 
-typedef struct {
-    uint8_t sequence, bank;
-} VoiceState;
-
-extern VoiceState voice_state;
+enum { VOICE_HALF = 30 };
+extern const uint16_t h2_sequence[4];
+extern const uint8_t msbc_silence[2 * VOICE_HALF - 2];
 
 typedef struct {
     uint8_t handle;
@@ -22,7 +20,7 @@ _Static_assert(sizeof(EscoParameters) == 14 && offsetof(EscoParameters, tx_lengt
                "Synchronous link parameters");
 
 enum { VOICE_RETRY_START, VOICE_RETRY_END, VOICE_RETRY_IDLE = UINT8_MAX };
-enum { VOICE_SLOT_REQUEST_PERIOD = 21 };
+enum { VOICE_LEAD = 2, VOICE_SLOT_REQUEST_PERIOD = 21 };
 
 typedef struct EscoLink {
     uint8_t timer, retry_timer, slot, type;

@@ -6,7 +6,16 @@
 #include "system/fault.h"
 #include <string.h>
 
-enum { VOICE_LEAD = 2 };
+/* Standard mSBC silence, with the two-byte H2 header supplied separately.
+ * Each group of four blocks occupies 104 bits. */
+#define SILENT_GROUP 0x77, 0x6d, 0xb6, 0xdd, 0xdb, 0x6d, 0xb7, 0x76, 0xdb, 0x6d, 0xdd, 0xb6, 0xdb
+const uint8_t msbc_silence[] = {
+    0xad, 0,    0,    0xc5, 0,    0,    0,    0,    SILENT_GROUP, SILENT_GROUP, SILENT_GROUP,
+    0x77, 0x6d, 0xb6, 0xdd, 0xdb, 0x6d, 0xb7, 0x76, 0xdb,         0x6c,         0};
+#undef SILENT_GROUP
+const uint16_t h2_sequence[] = {0, 3, 12, 15};
+_Static_assert(sizeof msbc_silence + 2 == 2 * VOICE_HALF, "Wideband voice payload");
+
 static const uint8_t sco_types[] = {5, 6, 7};
 
 CLASSIC_RF_CODE uint8_t radio_voice_type(uint8_t type)
@@ -83,21 +92,6 @@ CLASSIC_RF_CODE void radio_voice_open(RadioLink *link, EscoParameters *parameter
     WRITE_VOICE_DMA(port->tx, voice->tx[0]->data, voice->tx[1]->data);
     port->control |= VOICE_ENABLE;
     slot_timer_set(voice->timer, radio_voice_anchor, link, VOICE_LEAD);
-}
-
-unsigned radio_voice_delay(RadioLink *link)
-{
-    EscoParameters *parameters = &link->esco->parameters;
-    uint32_t clock = radio_link_clock(link);
-    if (parameters->timing & 2)
-        clock ^= 1u << 26;
-    int interval = parameters->interval;
-    int distance = parameters->offset - (int)(clock % interval);
-    if (distance < 0)
-        distance += interval;
-    if (distance <= VOICE_LEAD)
-        return distance + (interval - VOICE_LEAD);
-    return distance - VOICE_LEAD;
 }
 
 void radio_voice_anchor(void *context)
