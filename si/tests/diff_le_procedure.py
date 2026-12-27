@@ -232,5 +232,79 @@ def compare_queue(elf, app):
         pair.call("le_control_action", 0x1E1AEE6, 0x4015, link, PACKET)
         pair.call("le_run_procedure", 0x1E1B002, link, PACKET)
     require(pair.factory.read(link+104, "BB") == (3, 3), "Drained request ring")
+
+    for response in (0x4007, 0x4011):
+        # A response naming a different opcode rewinds the cursor but
+        # leaves the active timer and the two radio gates alone.
+        index = install(pair, link, (8, 0x4009, 0x0FFF), step=1)
+        pair.call("le_start_response_timer", 0x1E1C004, link)
+        timer, = pair.factory.read(link+244, "I")
+        for cpu in pair.both:
+            cpu.write(PACKET+25, "BBB", response & 255, 12, 0x1A)
+        pair.call("le_control_action", 0x1E1AEE6, response, link, PACKET)
+        require(pair.factory.read(link+64+index*8, "IB") == (ACTIONS, 0), "Retry cursor")
+        require(timer and pair.factory.read(link+244, "I") == (timer,), "Retry timer")
+        require(pair.factory.read(RADIOS+500, "BB") == (1, 1), "Retry gates")
+        pair.call("le_control_action", 0x1E1AEE6, 8, link, 0)
+        for cpu in pair.both:
+            cpu.write(PACKET+26, "B", 8)
+        pair.call("le_control_action", 0x1E1AEE6, response, link, PACKET)
+        require(pair.factory.read(link+64+index*8, "I") == (0,), "Retry did not complete")
+        require(pair.factory.read(link+244, "I") == (0,), "Completed retry timer")
+        require(pair.factory.read(RADIOS+500, "BB") == (0, 0), "Completed retry gates")
+
+    # The callbacks use the original instant even if the command handler
+    # changes it. Capture the full argument before the event queue narrows it.
+    slot, = pair.factory.read(link, "I")
+    for cpu in pair.both:
+        def set_instant(owner, action, event, _, machine=cpu):
+            machine.events.append(("control", owner, action, event))
+            machine.write(link+114, "H", 0xBEEF)
+
+        def at_event(owner, callback, event, _, machine=cpu):
+            machine.events.append(("at", owner, callback, event))
+
+        def after_event(owner, callback, event, _, machine=cpu):
+            machine.events.append(("after", owner, callback, event))
+
+        cpu.hook(cpu.symbols.get("le_control", 0x1E19960), set_instant)
+        cpu.hook(cpu.symbols.get("le_at_event", 0x1E1AC4C), at_event)
+        cpu.hook(cpu.symbols.get("le_after_event", 0x1E1AC70), after_event)
+
+    for completion, callback in ((2, 0x1E1A924), (5, 0x1E1AA40)):
+        for instant in (0, 1, 0xFFFF):
+            install(pair, link, ((completion << 8) | 255,))
+            for cpu in pair.both:
+                cpu.write(link+114, "H", instant)
+            pair.call("le_finish_procedure", 0x1E1AD66, link, PACKET, 0)
+            expected = [("control", slot, 4, instant),
+                        ("at", link, callback, (instant-1) & 0xFFFFFFFF)]
+            if completion == 2:
+                expected.append(("after", link, 0x1E1AA3A, instant))
+            require(pair.factory.events == pair.rebuilt.events == expected, "LE instant snapshot")
+
+    # Version and termination have no peer-rejection completion codes.
+    # The queue entry must remain active when the assertion fires.
+    class UnexpectedResult(Exception):
+        pass
+
+    def asserted(*_):
+        raise UnexpectedResult
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserted)
+    for completion in (8, 14):
+        index = install(pair, link, ((completion << 8) | 255,))
+        for result in (1, 2, 3):
+            for cpu in pair.both:
+                try:
+                    cpu.call(cpu.symbols.get("le_finish_procedure", 0x1E1AD66),
+                             link, PACKET, result)
+                except UnexpectedResult:
+                    require(cpu.read(link+104, "B") == (index,), "Invalid completion advanced")
+                    require(cpu.read(link+64+8*index, "I") == (ACTIONS,), "Lost pending action")
+                    continue
+                raise AssertionError("Expected invalid procedure result assertion")
+            pair.check("LE unexpected result")
     pair.call("le_close", 0x1E1B26C, link, budget=30000)
     return pair.results()

@@ -1,3 +1,5 @@
+#pragma code_seg(".text.le.procedure")
+
 #include "bluetooth/le_event.h"
 #include "reconstruction/literals.h"
 #include "bluetooth/format.h"

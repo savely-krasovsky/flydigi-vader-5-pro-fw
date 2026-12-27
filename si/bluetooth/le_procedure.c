@@ -8,7 +8,7 @@
 #include "bluetooth/le_watchdog.h"
 #include "bluetooth/le_window.h"
 #include "bluetooth/transport.h"
-#include "system/fault.h"
+#include "system/assert.h"
 
 enum { REMOTE_VERSION = 12, LOCAL_TERMINATION = 0x16, RESPONSE_TIMEOUT = 0x22 };
 const char remote_version_fields[] = "1H122";
@@ -18,17 +18,8 @@ _Static_assert(sizeof(LeProcedure) == 8 && offsetof(LeProcedure, step) == 4 &&
                    offsetof(LeLink, instant) == 114,
                "LE procedure queue");
 
-static unsigned local_error(LeResult result)
-{
-    if (result == LE_SUCCESS)
-        return 0;
-    if (result == LE_RESPONSE_TIMEOUT)
-        return RESPONSE_TIMEOUT;
-    cpu_assert_debug();
-    for (;;) {
-    }
-}
-
+/* Refresh completion is a short call into the preceding event handlers. */
+#pragma code_seg(".text.le.procedure")
 void le_finish_procedure(LeLink *link, const struct LeReceive *packet, LeResult result)
 {
     LeProcedure *procedure = &link->procedures[link->read];
@@ -36,35 +27,45 @@ void le_finish_procedure(LeLink *link, const struct LeReceive *packet, LeResult 
     uint16_t action = procedure->actions[step];
     if ((uint8_t)action != LL_END) {
         /* An early response or timeout skips the rest of the exchange. */
-        do {
+        while ((uint8_t)action != LL_END)
             action = procedure->actions[++step];
-        } while ((uint8_t)action != LL_END);
         le_control(link->slot, LE_BLOCK_DATA, 0u);
         le_control(link->slot, LE_BLOCK_CONTROL, 0u);
     }
 
-    switch (action >> 8) {
+    switch ((uint8_t)(action >> 8)) {
         case COMPLETE_UPDATE:
         case COMPLETE_PARAMETERS:
             le_update_complete(link, packet, result);
             break;
-        case APPLY_PARAMETERS:
-            le_control(link->slot, LE_SET_INSTANT, (unsigned)link->instant);
-            le_at_event(link, le_apply_update, link->instant - 1u);
-            le_after_event(link, le_update_success, link->instant);
+        case APPLY_PARAMETERS: {
+            LeSlot *slot = link->slot;
+            unsigned instant = link->instant;
+            le_control(slot, LE_SET_INSTANT, instant);
+            le_at_event(link, le_apply_update, instant - 1u);
+            le_after_event(link, le_update_success, instant);
             break;
-        case APPLY_CHANNELS:
-            le_control(link->slot, LE_SET_INSTANT, (unsigned)link->instant);
-            le_at_event(link, le_apply_channels, link->instant - 1u);
+        }
+        case APPLY_CHANNELS: {
+            LeSlot *slot = link->slot;
+            unsigned instant = link->instant;
+            le_control(slot, LE_SET_INSTANT, instant);
+            le_at_event(link, le_apply_channels, instant - 1u);
             break;
+        }
         case COMPLETE_FEATURES:
         case COMPLETE_PERIPHERAL_FEATURES:
             le_features_complete(link, packet, result);
             break;
         case COMPLETE_VERSION: {
+            unsigned status = 0;
+            if (result != LE_SUCCESS) {
+                BR23_ASSERT(result == LE_RESPONSE_TIMEOUT);
+                status = RESPONSE_TIMEOUT;
+            }
             const uint8_t *version = packet->payload + 1;
-            hci_event(REMOTE_VERSION, remote_version_fields, local_error(result), link->handle,
-                      version[0], bt_read16(version, 1), bt_read16(version, 3));
+            hci_event(REMOTE_VERSION, remote_version_fields, status, link->handle, version[0],
+                      bt_read16(version, 1), bt_read16(version, 3));
             break;
         }
         case COMPLETE_START:
@@ -77,13 +78,20 @@ void le_finish_procedure(LeLink *link, const struct LeReceive *packet, LeResult 
             le_control(link->slot, LE_BLOCK_DATA, 0u);
             le_refresh_complete(link, packet, result);
             break;
-        case COMPLETE_TERMINATE:
-            le_disconnected(link, local_error(result) ? RESPONSE_TIMEOUT : LOCAL_TERMINATION);
+        case COMPLETE_TERMINATE: {
+            unsigned reason = LOCAL_TERMINATION;
+            if (result != LE_SUCCESS) {
+                BR23_ASSERT(result == LE_RESPONSE_TIMEOUT);
+                reason = RESPONSE_TIMEOUT;
+            }
+            le_disconnected(link, reason);
             break;
+        }
     }
     procedure->actions = NULL;
     link->read = link->read == LE_PROCEDURE_SLOTS - 1 ? 0 : link->read + 1;
 }
+#pragma code_seg()
 
 void le_response_expired(void *context)
 {
@@ -95,32 +103,50 @@ void le_response_expired(void *context)
     }
 }
 
-void le_control_action(unsigned action, LeLink *link, const struct LeReceive *packet)
+static LeResult procedure_result(uint16_t action)
+{
+    switch (action) {
+        case LL_RECEIVE | LL_REJECT_IND:
+        default:
+            return LE_REJECT;
+        case LL_RECEIVE | LL_REJECT_EXT_IND:
+            return LE_REJECT_EXTENDED;
+        case LL_RECEIVE | LL_UNKNOWN_RSP:
+            return LE_UNKNOWN_RESPONSE;
+        case 0:
+            return LE_SUCCESS;
+    }
+}
+
+void le_control_action(uint16_t action, LeLink *link, const struct LeReceive *packet)
 {
     LeProcedure *procedure = &link->procedures[link->read];
     if (!procedure->actions)
         return;
-
-    LeResult result = LE_SUCCESS;
-    if (action == (LL_RECEIVE | LL_REJECT_IND)) {
-        result = LE_REJECT;
-    } else {
-        if (action == (LL_RECEIVE | LL_UNKNOWN_RSP) || action == (LL_RECEIVE | LL_REJECT_EXT_IND)) {
-            /* Both replies name the command they rejected. The controller
-             * backs up to that command before comparing its opcode. */
+    switch (action) {
+        case LL_RECEIVE | LL_REJECT_IND:
+            le_cancel_response(link);
+            le_finish_procedure(link, packet, procedure_result(action));
+            return;
+        case LL_RECEIVE | LL_UNKNOWN_RSP:
+        case LL_RECEIVE | LL_REJECT_EXT_IND: {
+            /* Read the rejected opcode before rewinding the procedure.
+             * A mismatch leaves the cursor at that earlier action. */
+            uint8_t rejected = packet->payload[1];
             --procedure->step;
-            if (packet->payload[1] == (uint8_t)procedure->actions[procedure->step])
-                result = action == (LL_RECEIVE | LL_UNKNOWN_RSP) ? LE_UNKNOWN_RESPONSE
-                                                                 : LE_REJECT_EXTENDED;
-        }
-        if (result == LE_SUCCESS) {
-            if (procedure->actions[procedure->step] != action)
+            if (rejected == (uint8_t)procedure->actions[procedure->step]) {
+                le_cancel_response(link);
+                le_finish_procedure(link, packet, procedure_result(action));
                 return;
-            ++procedure->step;
-            if ((uint8_t)procedure->actions[procedure->step] != LL_END)
-                return;
+            }
+            break;
         }
     }
-    le_cancel_response(link);
-    le_finish_procedure(link, packet, result);
+    if (procedure->actions[procedure->step] != action)
+        return;
+    ++procedure->step;
+    if ((uint8_t)procedure->actions[procedure->step] == LL_END) {
+        le_cancel_response(link);
+        le_finish_procedure(link, packet, procedure_result(0));
+    }
 }
