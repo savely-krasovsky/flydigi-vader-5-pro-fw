@@ -67,6 +67,37 @@ def compare(elf, app):
             cpu.write(MAPPING+16, "B8xB", *axes)
         pair.tick()
         require(pair.factory.read(STATE+135, "B") == (0,), "New frame uses live buttons")
+    # The button mask is sampled before the contact phase changes.
+    # Both sticks are then captured before either one is normalized.
+    for phase, buttons in product((0, 1, 255), (0, 0x4100, 0x80000001)):
+        pair.initialize(rng)
+
+        def replace_sample(cpu):
+            if cpu.read(CONTROLLER+6, "B") == (phase,):
+                return False
+            cpu.write(INPUT, "I4B", buttons ^ 0xffffffff, 220, 150, 80, 112)
+            cpu.observe = replace_right
+            return False
+
+        def replace_right(cpu):
+            if cpu.read(STATE+10, "B") == (0,):
+                return False
+            cpu.write(INPUT+6, "BB", 128, 128)
+            return True
+
+        for cpu in pair.both:
+            cpu.store(MAPPING, b"\xff"*900)
+            cpu.store(STATE, bytes(148))
+            cpu.store(CHORDS, b"\xff"*36)
+            cpu.write(CONTROLLER+6, "B", phase)
+            cpu.write(INPUT, "I4B", buttons, 128, 128, 128, 128)
+            cpu.observe = replace_sample
+        pair.tick()
+        for cpu in pair.both:
+            require(cpu.observe is None and cpu.read(CONTROLLER+6, "B") == ((phase+1) & 255,),
+                    "Observed the phase change and first normalization")
+            require(cpu.read(STATE, "I") == (buttons,), "Buttons before the phase change")
+            require(cpu.read(STATE+11, "B")[0] > 0, "Right stick before left normalization")
     return pair.results()
 
 

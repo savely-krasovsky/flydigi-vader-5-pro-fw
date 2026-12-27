@@ -157,18 +157,27 @@ void mapping_controls(void)
 {
     const FlashplayInput *input = &controller.flashplay_input;
     MappingState *state = &controller.mapping;
+    uint32_t buttons = input->buttons;
     controller.touch_alternate++;
     state->use_bank = 0;
-    buttons_update(input->buttons);
+    buttons_update(buttons);
 
+    /* Both sticks belong to the same sample. Capture all four coordinates
+     * before either normalization overwrites the raw axis values. */
     bool moving = state->activity[1] != 0;
-    for (unsigned i = 0; i < 2; i++) {
-        state->x[i] = input->axes[2 * i] - 128;
-        state->y[i] = input->axes[2 * i + 1] - 128;
-        axis_normalize(i);
-    }
-    state->x[2] = state->y[2] = state->magnitude[2] = 0;
-    state->filtered_x[2] = state->filtered_y[2] = state->activity[2] = 0;
+    state->x[0] = input->axes[0] - 128;
+    state->y[0] = input->axes[1] - 128;
+    state->x[1] = input->axes[2] - 128;
+    state->y[1] = input->axes[3] - 128;
+    axis_normalize(0);
+    axis_normalize(1);
+
+    state->x[2] = 0;
+    state->y[2] = 0;
+    state->magnitude[2] = 0;
+    state->filtered_x[2] = 0;
+    state->filtered_y[2] = 0;
+    state->activity[2] = 0;
     for (unsigned i = 0; i < 2; i++) {
         switch (mapping.axes[i].type) {
             case MAP_FOLLOW:
