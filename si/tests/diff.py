@@ -308,7 +308,8 @@ def run(elf, application, *, sdk=False, jobs=1):
                         diff_lmp_association.compare,
                         diff_lmp_legacy.compare_key,
                         diff_lmp_legacy.compare_pin, diff_lmp_legacy.compare_failure,
-                        diff_lmp_slave.compare_key, diff_lmp_slave.compare_pin)
+                        diff_lmp_master.compare_mode, diff_lmp_slave.compare_key,
+                        diff_lmp_slave.compare_pin)
     results = compare_all(comparisons, elf, app, jobs)
     for compare, (counts, offsets) in zip(comparisons, results, strict=True):
         print(compare.__module__, dict(counts), flush=True)

@@ -1,6 +1,6 @@
 """Outgoing BR/EDR negotiation, authentication requests and encrypted role changes."""
 
-from diff_discovery import DATA, DEVICE, INFO, PEER, event, intervals, setup
+from diff_discovery import DATA, DEVICE, INFO, PEER, RANDOM, event, intervals, setup
 from diff_lmp_event import notify
 from diff_lmp_release import connected
 from diff_radio_link import open_link
@@ -102,4 +102,38 @@ def compare_switch(elf, app):
     require(advance(pair) == (10, 59), "Unencrypted request")
     require(pop(pair, link)[0] == 38, "Switch without pause")
     require(advance(pair, 8, 38) == (10, 0), "Switch rejected")
+    return pair.results()
+
+
+def compare_mode(elf, app):
+    pair, link = connected(elf, app)
+    for opcode, extended, accepted in (
+            (32, 0, True), (6, 32, True), (8, 32, False), (6, 34, False), (0, 0, False)):
+        for cpu in pair.both:
+            cpu.regs[RANDOM] = 0x12345678
+            cpu.write(FIRST+40, "BBB", 7, 41, 0)
+            cpu.write(FIRST+74, "B", 16)
+        result = pair.call("lmp_master_encrypt", 0x1E281E8, FIRST, opcode, extended, DATA,
+                           result=True, budget=150000)
+        require(result == 0, "No role handoff while waiting for the key size")
+        step, = pair.factory.read(FIRST+41, "B")
+        require(step == (43 if accepted else 41), "Direct and acknowledged key size")
+        start = b"\x22"+bytes.fromhex("78563412")*4
+        require(pop(pair, link) == (start if accepted else None), "Conditional start packet")
+
+    for role, state, status in ((0, 2, 0), (1, 2, 0), (1, 1, 53)):
+        pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+        change, = pair.factory.read(FIRST+132, "I")
+        require(change, "Pending role change")
+        for cpu in pair.both:
+            cpu.write(FIRST+40, "BBB", 7, 43, role)
+            cpu.write(FIRST+140, "I", 0x1E1EAE0)
+            cpu.write(change+11, "B", state)
+            cpu.write(change+15, "B", 1)
+        pair.call("lmp_master_encrypt", 0x1E281E8, FIRST, 6, 34, DATA, budget=15000)
+        require(event(pair) == bytes.fromhex("08 04 00 0800 01"), "Encryption before role change")
+        require(event(pair) == bytes([18, 8, status])+PEER+bytes([role]), "Role change result")
+        require(pair.factory.read(FIRST+132, "I") == (0,), "Consumed role change")
+        handler = 0x1E1E152 if role else 0x1E1EAE0
+        require(pair.factory.read(FIRST+140, "I") == (handler,), "Restored role handler")
     return pair.results()
