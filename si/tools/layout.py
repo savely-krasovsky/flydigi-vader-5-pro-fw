@@ -189,7 +189,7 @@ def plan(objects, output, sdk=False):
     # First measure the fixed sections together, including LTO and runtime.
     interface = "rom" if sdk else "imports"
     lines = [f"INCLUDE reconstruction/{interface}.ld", "INCLUDE reconstruction/reset.ld",
-             "ENTRY(si_reset)", "EXTERN(spi_ports spi_mux spi_routes crc8_table)",
+             "ENTRY(si_reset)", "EXTERN(spi_ports spi_mux spi_routes crc8_table sbox rcon)",
              "EXTERN(sniff_window bluetooth_settings)", "SECTIONS", "{",
              "  INCLUDE reconstruction/ram.ld"]
     lines.append("  INCLUDE reconstruction/timers.ld")
@@ -376,7 +376,7 @@ def plan(objects, output, sdk=False):
             rule = f"  {item.section} {address:#x} : AT({load}) {{ {selector} }}"
             # The BR23 global merge pass uses a shared base for the small
             # descriptors in otherwise independent translation units.
-            if 0x1E14570 <= address < 0x1E15DC5:
+            if 0x1E14570 <= address < 0x1E15EC5:
                 catalog.append(rule)
                 catalog.append(f'  ASSERT(SIZEOF({item.section}) == {item.size}, '
                                f'"Wrong size for {item.section}")')
@@ -387,10 +387,11 @@ def plan(objects, output, sdk=False):
     catalog.extend(["  catalog = ADDR(.rodata.address_fields);",
                     "  report_catalog = ADDR(.rodata.xinput_report_descriptor);",
                     '  ASSERT(report_catalog - catalog == 4108, "BR23 report table offset")',
-                    "  report_catalog_end = ADDR(.rodata.crc8_table) + "
-                    "SIZEOF(.rodata.crc8_table);",
+                    "  report_catalog_end = ADDR(.rodata.sbox) + "
+                    "SIZEOF(.rodata.sbox);",
                     "  catalog_end = report_catalog_end;",
-                    '  ASSERT(report_catalog_end - report_catalog == 2121, "BR23 report table size")'])
+                    '  ASSERT(catalog_end - catalog == 6485, "BR23 catalog size")',
+                    '  ASSERT(report_catalog_end - report_catalog == 2377, "BR23 report table size")'])
     output.with_name("catalog.ld").write_text("\n".join(catalog) + "\n")
     lines.append("  INCLUDE catalog.ld")
     # Collect the other inputs in scratch sections in the probe only.

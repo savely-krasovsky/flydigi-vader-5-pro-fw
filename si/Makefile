@@ -173,7 +173,7 @@ OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(SOURCES)) $(OUT)/system/switch.o
 OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
-MODULES := bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq \
+MODULES := bluetooth/address_text bluetooth/aes128 bluetooth/classic_event bluetooth/classic_irq \
            bluetooth/hci_event bluetooth/hid_input bluetooth/host_start bluetooth/inquiry_event \
            bluetooth/le_alloc \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \

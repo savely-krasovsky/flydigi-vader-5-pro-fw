@@ -3,7 +3,7 @@
 INCLUDE reconstruction/rom.ld
 INCLUDE reconstruction/reset.ld
 ENTRY(si_reset)
-EXTERN(spi_ports spi_mux spi_routes crc8_table usb_device_dispatch)
+EXTERN(spi_ports spi_mux spi_routes crc8_table sbox rcon usb_device_dispatch)
 EXTERN(sniff_window bluetooth_settings core_name)
 SECTIONS
 {
@@ -84,7 +84,7 @@ SECTIONS
     }
     ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,
            "Listener CRC uses the USB callback and the application task name")
-    .radio report_catalog_end : AT(ADDR(.radio)) {
+    .radio catalog_end : AT(ADDR(.radio)) {
         */bluetooth/*.o(.text .text.*)
         *.lto.o(.text.idle_start .text.idle_stop .text.idle_timeout)
         *.lto.o(.text.link_task_code .text.activity_*)
