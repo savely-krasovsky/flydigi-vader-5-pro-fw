@@ -2,7 +2,7 @@
 
 from itertools import product
 
-from diff_discovery import CONNECTIONS, DATA, PEER, event, setup as discovery_setup
+from diff_discovery import CONNECTIONS, DATA, PEER, DiscoveryPort, event, setup as discovery_setup
 from diff_classic_clock import CLOCK, STATE
 from diff_exchange import FRAMES
 from machine import require
@@ -12,8 +12,8 @@ FIRST, SECOND = CONNECTIONS, CONNECTIONS + 144
 LINKS = 0x18C00
 
 
-def setup(elf, app):
-    pair = discovery_setup(elf, app)
+def setup(elf, app, port=DiscoveryPort):
+    pair = discovery_setup(elf, app, port)
     pair.windows += ((LINKS, 1024), (SNIFF, 8), (DATA, 256))
     for i, connection in enumerate((FIRST, SECOND)):
         link = LINKS + 320*i

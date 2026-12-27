@@ -1938,7 +1938,10 @@ order. It handles hopping and exit from sniff mode before the controller
 mailbox. For ordinary ACL input it can keep a partial L2CAP frame on the
 radio link. [Radio tests](tests/diff_radio_rx.py) split a packet at every
 byte after its header, observe its delivery through the link manager and
-retry blocked banks after releasing memory. Separate cases exercise
+retry blocked banks after releasing memory. A reentrant drain preserves
+the busy latch without sampling either bank. With `SI_RAM_ORDER=1`, the
+tests also compare individual reads and writes across the two links, LMP
+connections, exchange RAM, ACL buffers and quotas. Separate cases exercise
 receive status, supervision time, oscillator feedback and power requests.
 
 [ACL reception](bluetooth/acl_receive.c) retains the first fragment until

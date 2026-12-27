@@ -5,7 +5,7 @@ from struct import pack
 
 from diff_acl_receive import RECEIVED, delivery, prepare, receive
 from diff_classic_clock import CLOCK
-from diff_discovery import DESCRIPTOR
+from diff_discovery import DESCRIPTOR, DiscoveryPort
 from diff_exchange import BASE, EXCHANGE, FRAMES
 from diff_sniff import FIRST, LINKS
 from machine import require
@@ -15,8 +15,15 @@ GOOD = 0x8f03
 ERROR = 0x1CFC18
 
 
+class ReceivePort(DiscoveryPort):
+    # Observe the two links and their LMP owners, DMA descriptors,
+    # ACL pools, quotas and receive-resume latch throughout the drain.
+    ordered_windows = (*DiscoveryPort.ordered_windows, (LINKS, 640), (FIRST, 288),
+                       (EXCHANGE, 5128), (0xA95C, 15360), (0x114C4, 88), (RESUMED, 4))
+
+
 def setup(elf, app):
-    pair = prepare(elf, app)
+    pair = prepare(elf, app, ReceivePort)
     pair.call("radio_sniff_init", 0x1E21DCC)
     pair.windows += ((RESUMED, 1), (DESCRIPTOR, 52))
     for cpu in pair.both:
@@ -471,13 +478,14 @@ def observe_rx_banks(pair):
     # belongs to the next interrupt. Rearming a stalled bank also ends
     # this drain without consuming the other bank.
     mirror = 0x30000
-    for first, event in product((0, 1), ("flip", "late", "stalled", "blocked", "both")):
+    for first, event in product((0, 1), ("busy", "flip", "late", "stalled", "blocked", "both")):
         stalled = event in ("stalled", "blocked")
         for bank in (0, 1):
             fill(pair, bank, 0, b"")
         traces = []
         for cpu in pair.both:
             cpu.write(LINKS+228, "I", mirror)
+            cpu.write(LINKS+39, "B", 2 if event == "busy" else 0)
             cpu.write(LINKS+15, "BB", event == "blocked", (1 << first) if stalled else 0)
             if event == "late":
                 cpu.write(FRAMES+92+(first ^ 1), "B", 0)
@@ -503,19 +511,22 @@ def observe_rx_banks(pair):
         for cpu in pair.both:
             cpu.cpu.set_mmio(cpu.mmio)
             cpu.write(LINKS+228, "I", FRAMES)
-        require(traces[0] == traces[1] and traces[0][:4] == [14, 92, 93, 14],
+        # A reentrant drain must leave the previous RX owner in charge.
+        snapshot = [] if event == "busy" else [14, 92, 93, 14]
+        require(traces[0] == traces[1] and traces[0][:4] == snapshot,
                 f"RX toggle and ready snapshot {event} {traces}")
         read = [(pos - 40) // 2 for pos in traces[0] if pos in (40, 42)]
         order = [first, first ^ 1] if event == "both" else [first] if event == "late" else []
         require(read == order, f"RX bank selection {event} {read}")
         expected = 1 << (first ^ 1)
-        if event in ("flip", "blocked"):
+        if event in ("busy", "flip", "blocked"):
             expected = 3
         elif event == "both":
             expected = 0
         low, high = pair.factory.read(FRAMES+92, "BB")
         require(((low & 1) | ((high & 1) << 1)) == expected, f"RX banks left ready {event}")
-        require(not pair.factory.read(LINKS+39, "B")[0] & 2, "Release RX busy latch")
+        busy = bool(pair.factory.read(LINKS+39, "B")[0] & 2)
+        require(busy == (event == "busy"), f"RX busy latch after {event}")
 
 
 def compare_pending(elf, app):
