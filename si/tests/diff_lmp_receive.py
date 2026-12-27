@@ -3,7 +3,7 @@
 from struct import pack
 
 from diff_classic_clock import CLOCK, SLOTS
-from diff_discovery import DATA, DEVICE, INFO, PEER, event, setup
+from diff_discovery import DATA, DEVICE, INFO, PEER, DiscoveryPort, event, setup
 from diff_exchange import TRIM
 from diff_lmp_event import notify
 from diff_lmp_release import connected, delays
@@ -571,8 +571,14 @@ def complete_during_handoff(pair):
             "Page scan mode on the link active after the delay")
 
 
+class RolePort(DiscoveryPort):
+    # The link pointer selects the peer for the completion event. Its
+    # handle is read separately before the delay can transfer ownership.
+    ordered_windows = (*DiscoveryPort.ordered_windows, (FIRST, 144))
+
+
 def compare_roles(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, RolePort)
     for role in (0, 1):
         for cpu in pair.both:
             cpu.write(FIRST+42, "B", role)
