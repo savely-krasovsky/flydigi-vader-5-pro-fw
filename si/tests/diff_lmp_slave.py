@@ -2,7 +2,7 @@
 
 from struct import pack
 
-from diff_discovery import DATA, PEER, RANDOM, DiscoveryPort, event, intervals, setup
+from diff_discovery import DATA, INFO, PEER, RANDOM, DiscoveryPort, event, intervals, setup
 from diff_lmp_event import notify
 from diff_lmp_legacy import RANDOM_WORD, REQUEST, process
 from diff_lmp_release import connected
@@ -148,6 +148,64 @@ def compare_pin(elf, app):
     require(process(pair, b"\x18"+pair.factory.load(DATA+104, 4)) == (8, 44), "Both sides agreed")
     require(event(pair) == bytes([24, 23])+PEER+pair.factory.load(FIRST+58, 16)+b"\0", "New key")
     enable(pair, link)
+    return pair.results()
+
+
+def compare_establishment(elf, app):
+    pair, link = connected(elf, app, RoleDispatchPort)
+    for cpu in pair.both:
+        cpu.write(FIRST+40, "4B", 0, 62, 1, 0)
+        cpu.write(FIRST+140, "I", 0x1E1E152)
+        cpu.write(link+39, "B", 8)
+    require(process(pair, bytes((6, 45))) == (0, 62), "Unrelated acceptance")
+    require(process(pair, bytes((6, 51))) == (0, 64), "Host connection accepted by peer")
+    require(event(pair) == bytes((249, 1, 0)), "Host notified of acceptance")
+    require(pop(pair, link) is None, "No additional request")
+
+    for cpu in pair.both:
+        cpu.write(FIRST+41, "B", 62)
+        cpu.write(FIRST+80, "I", 0)
+    require(process(pair, bytes((102,))) == (0, 63), "Host connection requested by peer")
+    require(event(pair) == bytes((249, 1, 0)), "Connection request notification")
+    require(event(pair) == b"\x04\x0a"+PEER+bytes((0, 0, 0, 1)), "Incoming ACL link")
+    require(process(pair, command=0x409, parameters=pack("<I", 0)) == (0, 60),
+            "Host requests a role switch before acceptance")
+    require(pop(pair, link) == bytes((105, 0xf2, 4))+pair.factory.load(INFO+115, 6),
+            "Slot offset followed by the local address")
+    require(pop(pair, link) == bytes((39,))+pack("<I", 250), "Switch instant")
+    require(pop(pair, link) is None, "No early acceptance")
+    return pair.results()
+
+
+def compare_connected(elf, app):
+    pair, link = connected(elf, app, RoleDispatchPort)
+    for cpu in pair.both:
+        cpu.write(FIRST+40, "4B", 10, 0, 1, 0)
+        cpu.write(FIRST+140, "I", 0x1E1E152)
+        cpu.write(link+39, "B", 8)
+    # The connected handler checks byte two directly, unlike the common
+    # decoder which reads the rejected extended opcode from byte three.
+    for packet, step in (([254, 1, 127, 12], 0), ([254, 2, 127, 12, 13], 0),
+                         ([254, 2, 12, 12, 13], 85)):
+        require(process(pair, bytes(packet)) == (10, step), "Extended rejection in ACL mode")
+        require(pop(pair, link) is None and event(pair) is None, "No teardown without voice")
+
+    class UnexpectedStage(Exception):
+        pass
+
+    def stop(*_):
+        raise UnexpectedStage
+
+    for cpu in pair.both:
+        cpu.write(FIRST+40, "B", 0xff)
+        cpu.write(REQUEST, "I", 0)
+        cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), stop)
+        try:
+            cpu.call(cpu.symbols.get("lmp_slave", 0x1E1E152), FIRST, 0, REQUEST)
+        except UnexpectedStage:
+            continue
+        raise AssertionError("Unexpected incoming link stage did not assert")
+    pair.check("Incoming role assertion")
     return pair.results()
 
 
