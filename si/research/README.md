@@ -115,3 +115,44 @@ of the four-byte slots. It cannot recover the original declarations or
 their ordering. The [firmware](../usb/endpoint.c) still tests the stored
 link bit directly, including when other bits are set. The example contributes
 no bytes to the match report.
+
+## Clock and wake code generation
+
+Run `work/si/venv/bin/python si/research/compiler/check_power.py` from the
+repository root. The [probe](compiler/check_power.py) uses the checked-in
+drivers and Linux 20260730.1 at `-Oz -g`. It builds temporary native objects
+without the SDK or factory image. Use `make -C si all match` for the full
+link, which also optimizes the sleep clock across translation units.
+
+| Probe | Native bytes | Observation |
+| --- | ---: | --- |
+| `cycles-32` | 46 + 180 | Compare the threshold with the count |
+| `cycles-16` | 46 + 182 | Reverse that comparison and extend the first quotient |
+| `one-divider` | 56 | One unsigned hardware division |
+| `two-dividers` | 66 | Branch between the two hardware divisions |
+| `ordered-inputs` | 64 | Order the operands before one division |
+| `guarded` | 70 | Guard a stopped clock, then predicate both C divisions |
+
+At `0x1e0cc0a` the factory compares the count against the threshold.
+Narrowing the parameter of [delay_exponent](../driver/sleep_clock.c)
+reproduces all 46 bytes. It also inserts a 16-bit conversion after the
+10,000 ns division. The actual link then grows `sleep_clock_set` from 182
+to 184 bytes. The quotient fits because the divider returns zero when the
+clock stops. The compiler cannot infer this bound from inline assembly.
+
+In [clock_target](../driver/clock_plan.c) the requested rate is at most
+the selected source limit. The clamped target is therefore at least the
+request. The factory still predicates both division directions at
+`0x1e2edb6`. The 64-byte `ordered-inputs` probe has the right length but
+uses different operations. The [tests](../tests/diff_clock.py) include a
+stopped clock. Removing the guard from ordinary C would leave a zero
+divisor undefined.
+
+For [wake_pin_configure](../driver/wakeup.c), the factory paths at
+`0x1e0b0de` and `0x1e0b102` request a reset. If it returns, they continue
+with an unassigned line number. The reconstructed pad helpers return
+failure in this case. The BR23 header
+`include_lib/driver/cpu/br23/asm/usb.h` in AC63 release v0.4.0 identifies
+USB input bits 9 and 10 and high-threshold bits 13 and 14.
+The supported [pad routes](../tests/diff_wakeup.py) and
+[standby timing](../tests/diff_power_cycle.py) are checked separately.
