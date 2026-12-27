@@ -47,6 +47,7 @@ practical: $(OUT)/application.bin | main-elf
 	SI_ELF=$(OUT)/application.elf $(PYTHON) -m unittest discover -s tests
 	$(PYTHON) tests/interop.py ../out/main/main.elf $(OUT)/application.elf
 	$(PYTHON) tests/image_boot.py $(OUT)/application.elf $< "$(REF)"
+	$(PYTHON) tests/arm_switch.py ../out/main/main.elf $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/spi_sampling.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/switch_timing.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/xinput_sampling.py $(OUT)/application.elf "$(REF)"
