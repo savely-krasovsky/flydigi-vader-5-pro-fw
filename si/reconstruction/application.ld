@@ -48,6 +48,7 @@ SECTIONS
         *(.text.spi_open)
         */feedback/*.o(.text .text.*)
         */input/*.o(.text .text.*)
+        *.lto.o(.text.gamepad_service)
         *.lto.o(.text.input.stick .text.sample_*)
         */lighting/*.o(.text .text.*)
         */link/*.o(.text .text.*)

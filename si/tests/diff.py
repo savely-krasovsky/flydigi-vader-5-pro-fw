@@ -139,21 +139,31 @@ from machine import Machine, reference
 from trace_slots import byte_ranges, parallel_slots
 
 
-def compare_all(comparisons, elf, app, jobs):
+# These calls enter parts of the original gamepad loop between instructions.
+# Only the component link exposes the corresponding C routines individually.
+GAMEPAD_STAGES = {
+    diff_gamepad.compare_reports, diff_switch_report.compare_requests,
+    diff_controls.compare, diff_controls.compare_easing, diff_controls.compare_directions,
+    diff_controls.compare_motion, diff_controls.compare_tick, diff_controls.compare_output,
+    diff_controls.compare_frame,
+}
+
+
+def compare_all(probes, app, jobs):
     if jobs == 1:
-        for compare in comparisons:
+        for compare, elf in probes:
             yield compare(elf, app)
         return
 
     # The emulator maintains native state. Give each worker a separate
     # process and consume results in the same order as a serial run.
     with ProcessPoolExecutor(max_workers=jobs) as workers:
-        pending = [workers.submit(compare, elf, app) for compare in comparisons]
+        pending = [workers.submit(compare, elf, app) for compare, elf in probes]
         for result in pending:
             yield result.result()
 
 
-def run(elf, application, *, sdk=False, jobs=1):
+def run(elf, application, *, component, sdk=False, jobs=1):
     app = reference(application)
     visited = set()
     cases = 0
@@ -323,20 +333,26 @@ def run(elf, application, *, sdk=False, jobs=1):
                         diff_lmp_legacy.compare_pin, diff_lmp_legacy.compare_failure,
                         diff_lmp_master.compare_mode, diff_lmp_slave.compare_key,
                         diff_lmp_slave.compare_pin)
-    results = compare_all(comparisons, elf, app, jobs)
+    probes = [(check, component if check in GAMEPAD_STAGES else elf) for check in comparisons]
+    results = compare_all(probes, app, jobs)
+    stage_cases = 0
     for compare, (counts, offsets) in zip(comparisons, results, strict=True):
         print(compare.__module__, dict(counts), flush=True)
+        if compare in GAMEPAD_STAGES:
+            stage_cases += sum(counts.values())
         cases += sum(counts.values())
         visited.update(offsets)
     size = len(app)
     extra = parallel_slots(Machine(app=app).cpu, visited)
     reached = visited | extra
-    summary = dict(application_bytes=size, cases=cases, instruction_bytes=len(reached),
+    summary = dict(application_bytes=size, cases=cases, gamepad_stage_cases=stage_cases,
+                   instruction_bytes=len(reached),
                    pc_bytes=len(visited), parallel_bytes=len(extra),
                    parallel_ranges=byte_ranges(extra), ranges=byte_ranges(reached))
     Path(elf).with_name("execution.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(f"Trace PCs cover {len(visited)} bytes ({len(visited)/size:.2%}), "
           f"paired slots add {len(extra)} bytes")
+    print(f"Gamepad stage probes: {stage_cases} cases on {component}, {cases - stage_cases} other cases on {elf}")
     print(f"{cases} cases agree, {len(reached)}/{size} distinct factory instruction bytes visited "
           f"({len(reached) / size:.2%} of application)")
 
@@ -345,6 +361,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("elf", type=Path)
     parser.add_argument("application", type=Path)
+    parser.add_argument("--component", type=Path, required=True,
+                        help="component ELF with callable input and Flashplay stages")
     parser.add_argument("--sdk", action="store_true")
     parser.add_argument("-j", "--jobs", type=int, default=1, help="number of emulator processes")
     run(**vars(parser.parse_args()))

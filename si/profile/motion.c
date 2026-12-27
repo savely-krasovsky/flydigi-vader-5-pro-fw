@@ -8,7 +8,7 @@ typedef struct {
     int16_t x, y;
 } Movement;
 
-static Movement curved_stick(unsigned axis, int8_t activity)
+static inline Movement curved_stick(unsigned axis, int8_t activity)
 {
     const MappingState *state = &controller.mapping;
     Movement stick = {state->filtered_x[axis], state->filtered_y[axis]};
@@ -18,7 +18,7 @@ static Movement curved_stick(unsigned axis, int8_t activity)
 
 /* The curve uses a snapshot of the stick. Apply the current profile gains
  * only once the curve has finished. */
-static Movement axis_movement(unsigned axis, int8_t activity)
+static inline Movement axis_movement(unsigned axis, int8_t activity)
 {
     Movement movement = curved_stick(axis, activity);
     const AxisBinding *binding = &mapping.axes[axis];
@@ -27,7 +27,7 @@ static Movement axis_movement(unsigned axis, int8_t activity)
     return movement;
 }
 
-static bool read_stick(Movement *out, bool held)
+static inline bool read_stick(Movement *out, bool held)
 {
     const MappingState *state = &controller.mapping;
     const AxisBinding *right = &mapping.axes[1];
@@ -59,8 +59,8 @@ static void held_motion(Movement *movement, Movement gyro, const MotionTrack *tr
     movement->y += gyro.y * (int8_t)track->scale_y / GYRO_SCALE;
 }
 
-static void bound_motion(Movement *movement, Movement gyro, const MotionBinding *binding,
-                         bool priority)
+static inline void bound_motion(Movement *movement, Movement gyro, const MotionBinding *binding,
+                                bool priority)
 {
     if (priority) {
         for (unsigned i = 1; i < AXIS_BINDINGS; i++) {

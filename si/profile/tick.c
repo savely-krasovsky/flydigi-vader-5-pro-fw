@@ -12,7 +12,7 @@ static bool owns_stick(unsigned type)
            type == MAP_THRESHOLD || type == MAP_LOCK_AXIS;
 }
 
-static void cancel_contacts(unsigned type, uint8_t *cooldown)
+static inline void cancel_contacts(unsigned type, uint8_t *cooldown)
 {
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         if (controller.tracks[i].type == type) {
@@ -36,7 +36,7 @@ static void cancel(unsigned index)
     cancel_contacts(MAP_FOLLOW, &controller.mapping.cooldown[0]);
 }
 
-static void center(unsigned index)
+static inline void center(unsigned index)
 {
     MappingState *state = &controller.mapping;
     MotionTrack *track = &controller.tracks[index];

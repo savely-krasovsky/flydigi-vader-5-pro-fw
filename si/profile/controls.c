@@ -11,7 +11,7 @@ static inline void release_chord(Chord *chord, uint32_t held)
     controller.mapping.buttons |= held;
 }
 
-static uint32_t chord_buttons(uint32_t buttons, unsigned index)
+static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
 {
     Chord *chord = &controller.chords[index];
     uint8_t first_key = chord->first;
@@ -67,7 +67,7 @@ static uint32_t chord_buttons(uint32_t buttons, unsigned index)
     return buttons;
 }
 
-static void buttons_update(uint32_t buttons)
+static inline void buttons_update(uint32_t buttons)
 {
     MappingState *state = &controller.mapping;
     for (unsigned i = 0; i < BUTTON_SOURCES; i++) {
@@ -164,7 +164,7 @@ static inline void direction_buttons(unsigned axis)
     *last = mask;
 }
 
-static void ease_right(bool moving)
+static inline void ease_right(bool moving)
 {
     MappingState *state = &controller.mapping;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
