@@ -145,10 +145,38 @@ def check_channels(pair):
 
 def compare_link(elf, app):
     from diff_classic_clock import CLOCK
+    from diff_discovery import DiscoveryPort
     from diff_exchange import FRAMES
     from diff_sniff import FIRST, LINKS, pop, setup as connect
 
-    pair = connect(elf, app)
+    class LinkSync(DiscoveryPort):
+        # Include the repeat count and eSCO countdown immediately before
+        # the controller, through the last word of the repeat state.
+        ordered_windows = (*DiscoveryPort.ordered_windows, (CONTROLLER-8, 8+572),
+                           (LINKS, 232), (FRAMES, 180), (OUTPUT, 44))
+
+        switch_control = False
+        update_clock = False
+
+        def run(self, count):
+            if not self.switch_control:
+                return super().run(count)
+            steps = super().run(1)
+            if self.load(OUTPUT+2, 1) != b"\xa5":
+                # The two enable bits come from separate reads of the
+                # same hardware halfword. Only TX is set at the second.
+                self.write(FRAMES+32, "H", 0x0080)
+                self.switch_control = False
+            return steps
+
+        def mmio(self, address, width, write, value):
+            if self.update_clock and address == CLOCK and not write:
+                # The supervision timestamp has already been sampled.
+                self.write(LINKS+60, "I", self.regs[CLOCK])
+                self.update_clock = False
+            return super().mmio(address, width, write, value)
+
+    pair = connect(elf, app, LinkSync)
     check_channels(pair)
     payload = OUTPUT
     pair.windows += ((CONTROLLER+564, 8), (0x7308, 5))
@@ -159,7 +187,8 @@ def compare_link(elf, app):
         cpu.write(LINKS+100, "I", 64)
         cpu.store(LINKS+29, bytes(range(10)))
         cpu.write(FRAMES+12, "BB", 8, 64)
-        cpu.write(FRAMES+32, "H", 0x8080)
+        cpu.write(FRAMES+32, "H", 0x8000)
+        cpu.switch_control = cpu.update_clock = True
         cpu.store(FRAMES+60, bytes(range(16)))
         cpu.store(payload, b"\xa5"*44)
 
@@ -170,6 +199,10 @@ def compare_link(elf, app):
     require(pair.factory.load(payload, 44) ==
             pack("<4BHH10sh16sII", 1, 1, 1, 1, 2, 0, bytes(range(10)), 0, bytes(range(16)), 64, 0),
             "Link state on the wire")
+    for cpu in pair.both:
+        require(not cpu.switch_control and not cpu.update_clock, "TWS link sample boundaries")
+        cpu.write(FRAMES+32, "H", 0x8080)
+        cpu.write(LINKS+60, "I", 0)
     require(build(1) == 44, "Repeat pending data")
     for _ in range(29):
         require(not build(0), "Suppress unchanged state")
@@ -180,6 +213,14 @@ def compare_link(elf, app):
             "A mode change sends a new state immediately")
     require(build(1) == 44 and not build(0) and not build(1),
             "A normal poll retires the pending repeat")
+    for pending in (0, 1, 2, 0x80, 0xff):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+564, "B", pending)
+        for option in (1, 2, 0x80000000, 0xffffffff):
+            require(build(option) == (44 if pending else 0), "Full-width TWS repeat request")
+            require(pair.factory.read(CONTROLLER+564, "B") == (pending,), "Keep pending byte")
+        require(not build(0) and pair.factory.read(CONTROLLER+564, "B") == (0,),
+                "Retire the pending state on the next normal poll")
     for cpu in pair.both:
         cpu.write(FIRST+124, "I", DATA)
         cpu.write(0x730c, "B", 12)
