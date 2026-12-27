@@ -1065,6 +1065,15 @@ controller copies, the observed RAM and peripheral state, four SPI
 transfers to Main and forty input frames on each boot. Without a startup
 request the host has not opened by the first input service.
 
+Three additional starts use NOR snapshots taken after SPI0 reports ready
+during the first boot. A restart after the VM bank marker or the address
+write reaches the same NOR contents as an uninterrupted boot. If only the
+header of record 93 was written, SI collects into the spare bank and
+measures again. The two banks trade places and all other bytes agree.
+These checks stop at the first input service and cover power loss between
+completed operations. The model does not simulate interrupted programming
+within a NOR command.
+
 The isolated transition test also checks the separate settings and stick
 calibration buffers. The [stage tests](tests/dongle_start.py) stop at
 calls inside the 188-byte transition frame. They use the return PC and
