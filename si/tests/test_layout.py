@@ -7,10 +7,20 @@ from machine import ELF, load_elf
 
 from tools.image import assemble
 from tools.place import Input, gaps, place
-from tools.layout import Range, constant_pool, local_section, module_address, provider, source_ranges
+from tools.layout import (Range, compare_body, constant_pool, local_section, module_address,
+                          provider, source_ranges)
 
 
 class ImageTests(unittest.TestCase):
+    def test_whole_range_comparison(self):
+        self.assertEqual(compare_body(True, b"abcd", b"abcd"), ("exact", 0))
+        self.assertEqual(compare_body(True, b"abcX", b"abcd"), ("bytes", 1))
+        self.assertEqual(compare_body(True, b"ZbcX", b"abcd"), ("bytes", 2))
+        self.assertEqual(compare_body(True, b"abc", b"abcd"), ("size", None))
+        self.assertEqual(compare_body(True, b"abcdx", b"abcd"), ("size", None))
+        self.assertEqual(compare_body(False, b"abcd", b"abcd"), ("unplaced", None))
+        self.assertEqual(compare_body(False, b"", b"abcd"), ("unplaced", None))
+
     def test_ram_load_address(self):
         segments = [(0x1012, 2, b"xy"), (0x1000, 0x1000, b"ok")]
         self.assertEqual(assemble(segments, 0x1000, 0x1010, 4), b"ok" + bytes(16) + b"xy")

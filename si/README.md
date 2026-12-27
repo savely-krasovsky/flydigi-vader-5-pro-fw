@@ -187,6 +187,14 @@ These counts measure the extent of the mapping. They cannot certify the
 completeness of the source. The per-region totals in `regions.json` include
 the intersections of C spans with executed and identical instructions.
 
+The `open_code` list in `regions.json` includes each unmatched code range,
+largest first, even if the tests reach every instruction. `size` and
+`placed_bytes` include inline tables. `visited` and `instruction_bytes`
+exclude them. `different_bytes` counts positions that differ in the
+linked bytes, including relocations and tables. It is null when the
+address or size differs. Even a single differing byte keeps the whole
+range out of the exact total.
+
 Use `exact_visited` for the intersection of the two checks across all
 providers. The `gaps` list groups unvisited instruction bytes by original
 link range, with half-open file offsets in `ranges`. It lists open ranges
