@@ -50,7 +50,7 @@ class BufferTests(unittest.TestCase):
 
     def test_tail_and_wrap(self):
         call = self.si.call
-        self.assertEqual(call("buffer_capacity", POOL, 100), 3)
+        self.assertEqual(call("receive_capacity", 100), 3)
         first, second = (call("buffer_alloc", POOL, 100) for _ in range(2))
         call("buffer_release", first)
         third = call("buffer_alloc", POOL, 100)

@@ -5,12 +5,27 @@
 #include <stddef.h>
 #include <stdint.h>
 
+typedef struct {
+    ListHead links;
+    unsigned size;
+} FreeBlock;
+
+_Static_assert(sizeof(FreeBlock) == 12 && offsetof(FreeBlock, size) == 8, "free block");
+
 /* A pool lives at the head of the memory it manages. List nodes store
  * their displacement from this header, so no allocation needs a handle. */
 typedef struct {
     uint32_t guard;
-    ListHead queue, available;
-    uint32_t lock;
+    ListHead queue;
+    /* The first block's predecessor is this sentinel. Coalescing reads
+     * the adjacent lock word as its size. It stays zero on this core. */
+    union {
+        struct {
+            ListHead available;
+            uint32_t lock;
+        };
+        FreeBlock free_anchor;
+    };
     uint8_t alignment;
     uint16_t prefix;
     unsigned size;
@@ -20,6 +35,8 @@ typedef struct {
 } BufferPool;
 
 _Static_assert(sizeof(BufferPool) == 44 && offsetof(BufferPool, available) == 12, "buffer pool");
+_Static_assert(offsetof(BufferPool, lock) == 20 && offsetof(BufferPool, free_anchor.size) == 20,
+               "free-list sentinel");
 _Static_assert(offsetof(BufferPool, prefix) == 26 && offsetof(BufferPool, last) == 32,
                "pool geometry");
 
@@ -31,7 +48,6 @@ void buffer_release(void *data);
 void buffer_shrink(void *data, int length);
 unsigned buffer_size(const void *data);
 unsigned buffer_largest(BufferPool *pool);
-unsigned buffer_capacity(BufferPool *pool, unsigned length);
 void buffer_push(void *data);
 void *buffer_pop(BufferPool *pool);
 

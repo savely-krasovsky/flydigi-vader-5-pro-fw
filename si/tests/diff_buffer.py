@@ -3,13 +3,42 @@
 import random
 
 from diff_kernel import KernelPair
-from machine import require
+from machine import Machine, require
 
 POOL = 0xB55C
 
 
+class ObservedPool(Machine):
+    # Back a pool in the emulator's callback window with ordinary pool RAM.
+    # Reads of the free-list sentinel leave no change to compare afterwards.
+    start = 0x30000
+    size = 128
+
+    def mmio(self, address, width, write, value):
+        offset = address - self.start
+        require(0 <= offset <= self.size - width, "Pool access outside test window")
+        if write:
+            self.store(POOL + offset, value.to_bytes(width, "little"))
+        else:
+            if offset == 20:
+                self.events.append(width)
+            return int.from_bytes(self.load(POOL + offset, width), "little")
+
+
 def compare(elf, app):
-    pair = KernelPair(elf, app, ((POOL - 4, 4112),))
+    pair = KernelPair(elf, app, ((POOL - 4, 4112),), model=ObservedPool)
+    # An exact fit empties the list. A split leaves a free successor.
+    # Both releases read the zero lock word as the predecessor's size.
+    for length in (56, 4):
+        pool = pair.call("buffer_init", 0x1E2AFD6, ObservedPool.start, ObservedPool.size,
+                         result=True)
+        packet = pair.call("buffer_alloc", 0x1E2AC18, pool, length, result=True)
+        require(packet == pool + 72, "First pool allocation")
+        pair.call("buffer_release", 0x1E2AD56, packet)
+        for machine in pair.both:
+            require(machine.events == [4], f"Sentinel reads {machine.events}")
+        require(pair.factory.read(POOL + 52, "I") == (84,), "Contiguous pool restored")
+
     rng = random.Random(0x2AC18)
     pair.call("buffer_check", 0x1E2AD0C, 0)
     pair.call("buffer_release", 0x1E2AD56, 0)

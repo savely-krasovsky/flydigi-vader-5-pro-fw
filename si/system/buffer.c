@@ -1,39 +1,28 @@
+/* BR23 system.a groups the list and diagnostic helpers with the pool
+ * operations in .system.lbuf.text, allowing local calls between them. */
+#pragma code_seg(".text.system.lbuf")
 #include "system/buffer.h"
+#include "system/trace.h"
+#pragma code_seg()
+
+#include "driver/p33.h"
 #include "system/buffer_guard.h"
 #include "system/interrupt.h"
-#include "system/trace.h"
-#include <stdbool.h>
 
 enum { WORD_BYTES = sizeof(uint32_t), BUFFER_RELEASED = 0x01234567, CHANNEL = 1 };
 
-static unsigned padding(unsigned value, unsigned alignment)
-{
-    unsigned remainder = value & (alignment - 1);
-    return remainder ? alignment - remainder : 0;
-}
-
-static void clear_link(ListHead *link)
-{
-    link->next = link;
-    link->previous = link;
-}
-
-static void join_links(ListHead *next, ListHead *previous)
-{
-    next->previous = previous;
-    previous->next = next;
-}
-
-static void unlink(ListHead *entry)
-{
-    join_links(entry->next, entry->previous);
-}
-
+#pragma code_seg(".text.system.lbuf")
 /* The library uses the PI32v2 trigger instruction on a corrupt list.
  * Keep this separate from a bad header, which requests a P33 reset. */
-static bool in_pool(const BufferPool *pool, const void *block)
+#define IN_POOL(pool, block)                                                                       \
+    ((uintptr_t)(pool) < (uintptr_t)(block) &&                                                     \
+     (uintptr_t)(block) <= (uintptr_t)(pool) + (pool)->size)
+
+/* Removing an entry from either queue leaves its old links intact.
+ * They become part of the free block or the next packet. */
+static void join_links(ListHead *entry)
 {
-    return (uintptr_t)block > (uintptr_t)pool && (uintptr_t)block <= (uintptr_t)pool + pool->size;
+    list_connect(entry->next, entry->previous);
 }
 
 static void *prepare_buffer(BufferPool *pool, Buffer *buffer, unsigned size)
@@ -44,7 +33,8 @@ static void *prepare_buffer(BufferPool *pool, Buffer *buffer, unsigned size)
     buffer->entry.references = 1;
     buffer->guard = BUFFER_MAGIC;
     buffer->entry.end_guard = BUFFER_END;
-    clear_link(&buffer->entry.links);
+    ListHead *links = &buffer->entry.links;
+    *links = (ListHead){links, links};
     return buffer + 1;
 }
 
@@ -52,40 +42,50 @@ void *buffer_alloc(BufferPool *pool, unsigned length)
 {
     unsigned header = sizeof(Buffer) + pool->prefix;
     unsigned alignment = pool->alignment;
-    unsigned gap = padding(header, alignment);
+    unsigned remainder = header & (alignment - 1);
+    unsigned gap = remainder ? alignment - remainder : 0;
     unsigned size = header + gap + length;
-    size += padding(size, alignment);
-    FreeBlock *best = NULL;
+    remainder = size & (alignment - 1);
+    if (remainder)
+        size += alignment - remainder;
+    FreeBlock *smallest = NULL;
+    FreeBlock *selected = NULL;
 
     /* Prefer the first fit after the last allocation. If the scan wraps,
      * keep the smallest block that could satisfy the request. */
     interrupt_lock();
-    ListHead *head = &pool->available;
-    for (ListHead *entry = head->next; entry != head; entry = entry->next) {
-        FreeBlock *block = (FreeBlock *)entry;
-        if (!in_pool(pool, block))
+    ListHead *head = &pool->free_anchor.links;
+    void *cursor = head->next;
+    while (cursor != head) {
+        FreeBlock *block = cursor;
+        if (!IN_POOL(pool, block))
             __asm__ volatile("trigger");
-        if (block->size < size)
-            continue;
-        if (!best || block->size < best->size)
-            best = block;
-        if ((uintptr_t)block > pool->last) {
-            best = block;
-            break;
+        if (block->size >= size) {
+            if (!smallest || smallest->size > block->size)
+                smallest = block;
+            if ((uintptr_t)block > pool->last) {
+                selected = block;
+                break;
+            }
         }
+        cursor = block->links.next;
     }
+
+    FreeBlock *best = selected ? selected : smallest;
     void *result = NULL;
     if (best) {
         pool->last = (uintptr_t)best;
         if (best->size > size + sizeof(FreeBlock)) {
             FreeBlock *tail = (FreeBlock *)((uint8_t *)best + size);
             tail->size = best->size - size;
-            tail->links = best->links;
-            tail->links.next->previous = &tail->links;
-            tail->links.previous->next = &tail->links;
+            ListHead *previous = best->links.previous, *next = best->links.next;
+            next->previous = &tail->links;
+            tail->links.next = next;
+            tail->links.previous = previous;
+            previous->next = &tail->links;
         } else {
             size = best->size;
-            unlink(&best->links);
+            join_links(&best->links);
         }
         result = prepare_buffer(pool, (Buffer *)((uint8_t *)best + gap), size);
     }
@@ -93,37 +93,78 @@ void *buffer_alloc(BufferPool *pool, unsigned length)
     return result;
 }
 
+void buffer_inspect(BufferPool *pool)
+{
+    interrupt_lock();
+    ListHead *head = &pool->free_anchor.links;
+    for (ListHead *entry = head->next; entry != head; entry = entry->next) {
+    }
+    head = &pool->queue;
+    for (ListHead *entry = head->next; entry != head; entry = entry->next) {
+    }
+    interrupt_unlock();
+}
+
+/* The pool has its own reset hook for header and alignment faults. */
+void buffer_fault(void)
+{
+    p33_reset();
+}
+
+void buffer_check(void *data)
+{
+    if (data) {
+        Buffer *buffer = (Buffer *)data - 1;
+        BufferPool *pool = BUFFER_OWNER(buffer);
+        CHECK_HEADERS(pool, &buffer->entry);
+    }
+}
+
+/* The first block has the pool sentinel as its predecessor. Its
+ * zero size prevents a merge across the pool header. */
+static void coalesce(FreeBlock *block)
+{
+    FreeBlock *previous = (FreeBlock *)block->links.previous;
+    FreeBlock *next = (FreeBlock *)block->links.next;
+    if ((uintptr_t)previous + previous->size == (uintptr_t)block) {
+        previous->size += block->size;
+        join_links(&block->links);
+        block = previous;
+    }
+    if ((uintptr_t)block + block->size == (uintptr_t)next) {
+        block->size += next->size;
+        join_links(&next->links);
+    }
+}
+
 static void return_block(BufferPool *pool, FreeBlock *block)
 {
-    ListHead *head = &pool->available;
-    ListHead *entry = head->next;
-    while (entry != head) {
-        FreeBlock *free = (FreeBlock *)entry;
-        if (!in_pool(pool, free)) {
+    ListHead *head = &pool->free_anchor.links;
+    void *cursor = head->next;
+    while (cursor != head) {
+        FreeBlock *current = cursor;
+        if (!IN_POOL(pool, current)) {
             __asm__ volatile("trigger");
             return;
         }
-        if ((uintptr_t)free > (uintptr_t)block)
+        if ((uintptr_t)current > (uintptr_t)block) {
+            ListHead *entry = &current->links;
+            ListHead *previous = entry->previous;
+            entry->previous = &block->links;
+            block->links.next = entry;
+            block->links.previous = previous;
+            previous->next = &block->links;
             break;
-        if ((uintptr_t)free + free->size > (uintptr_t)block) {
+        }
+        if ((uintptr_t)current + current->size > (uintptr_t)block) {
             __asm__ volatile("trigger");
             return;
         }
-        entry = entry->next;
+        cursor = current->links.next;
     }
-    list_insert_tail(&block->links, entry);
-    if (block->links.previous != head) {
-        FreeBlock *previous = (FreeBlock *)block->links.previous;
-        if ((uintptr_t)previous + previous->size == (uintptr_t)block) {
-            previous->size += block->size;
-            unlink(&block->links);
-            block = previous;
-        }
-    }
-    if ((uintptr_t)block + block->size == (uintptr_t)entry) {
-        block->size += ((FreeBlock *)entry)->size;
-        unlink(entry);
-    }
+    if (cursor == head)
+        list_insert_tail(&block->links, head);
+    coalesce(block);
 }
 
 void buffer_release(void *data)
@@ -134,17 +175,28 @@ void buffer_release(void *data)
     Buffer *buffer = (Buffer *)data - 1;
     BufferPool *pool = BUFFER_OWNER(buffer);
     CHECK_HEADERS(pool, &buffer->entry);
+    unsigned header = sizeof(Buffer) + pool->prefix;
+    unsigned alignment = pool->alignment;
+    unsigned remainder = header & (alignment - 1);
+    unsigned gap = remainder ? alignment - remainder : 0;
+    FreeBlock *block = (FreeBlock *)((uint8_t *)buffer - gap);
     unsigned size = buffer->entry.size;
-    unsigned gap = padding(sizeof(Buffer) + pool->prefix, pool->alignment);
     interrupt_lock();
     if (!--buffer->entry.references) {
         buffer->guard = BUFFER_RELEASED;
-        unlink(&buffer->entry.links);
-        FreeBlock *block = (FreeBlock *)((uint8_t *)buffer - gap);
+        join_links(&buffer->entry.links);
         block->size = size;
         return_block(pool, block);
     }
     interrupt_unlock();
+}
+
+#pragma code_seg()
+
+static void clear_link(ListHead *link)
+{
+    link->next = link;
+    link->previous = link;
 }
 
 BUFFER_QUERY_CODE unsigned buffer_size(const void *data)
@@ -191,7 +243,7 @@ unsigned buffer_largest(BufferPool *pool)
 {
     interrupt_lock();
     unsigned largest = 0;
-    ListHead *head = &pool->available;
+    ListHead *head = &pool->free_anchor.links;
     for (ListHead *entry = head->next; entry != head; entry = entry->next) {
         unsigned size = ((FreeBlock *)entry)->size;
         if (largest < size)
@@ -226,8 +278,8 @@ BufferPool *buffer_init(void *storage, unsigned size)
     pool->size = size;
     pool->lock = 0;
     clear_link(&pool->queue);
-    clear_link(&pool->available);
-    list_insert_tail(&block->links, &pool->available);
+    clear_link(&pool->free_anchor.links);
+    list_insert_tail(&block->links, &pool->free_anchor.links);
     return pool;
 }
 
@@ -278,14 +330,3 @@ void *buffer_pop(BufferPool *pool)
 }
 
 /* The release build walks both lists on exhaustion with logging disabled. */
-void buffer_inspect(BufferPool *pool)
-{
-    interrupt_lock();
-    ListHead *head = &pool->available;
-    for (ListHead *entry = head->next; entry != head; entry = entry->next) {
-    }
-    head = &pool->queue;
-    for (ListHead *entry = head->next; entry != head; entry = entry->next) {
-    }
-    interrupt_unlock();
-}
