@@ -126,8 +126,9 @@ static PadControls input_changes(void)
     }
     /* Take one unaligned snapshot. A second change accepts all four
      * axes together, including the values that did not move. */
-    uint32_t sticks;
-    __builtin_memcpy(&sticks, controller.stick_bytes, sizeof sticks);
+    const uint8_t *axes = controller.stick_bytes;
+    uint32_t sticks =
+        axes[0] | ((uint32_t)axes[1] << 8) | ((uint32_t)axes[2] << 16) | ((uint32_t)axes[3] << 24);
     if (sticks != controller.previous_sticks) {
         if (controller.stick_changed) {
             controller.service_time = 0;

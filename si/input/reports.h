@@ -14,7 +14,7 @@ typedef struct {
 
 typedef struct {
     uint8_t id, buttons[2], hat;
-    uint16_t axes[STICK_AXES];
+    uint8_t axes[STICK_AXES][2];
 } SimpleReport;
 
 typedef struct {

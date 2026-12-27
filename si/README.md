@@ -346,7 +346,11 @@ Xbox reports use the buttons sampled by activity tracking. The latter also
 keeps both trigger readings across hat conversion and maps the entire upper
 half of the hat nibble to neutral. [Loop tests](tests/diff_gamepad.py) replace
 the live inputs during conversion and verify which sample is sent. They
-compare RAM, USB endpoint data, HCI packets, queued messages and defined
+also change all four axes after each wireless report byte. Xbox samples
+right X after sending both left coordinates to the work buffer. Switch
+publishes the first packed byte of each stick before reading Y and uses
+the same four coordinates again for the simple report. The tests compare
+RAM, USB endpoint data, HCI packets, queued messages and defined
 Flashplay fields. They also inject the local profile gesture at the sample
 boundary. The Main button map does not produce that gesture on its own.
 
