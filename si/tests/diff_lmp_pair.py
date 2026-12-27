@@ -146,6 +146,32 @@ def compare_responder(elf, app):
     return pair.results()
 
 
+def compare_confirmation(elf, app):
+    pair, link = setup(elf, app)
+    for command, opcode, extended, flags, failed, rejected in (
+        (0, 0, 0, b"\0\0", False, False),
+        (0x42c, 0, 0, b"s\0", False, False),
+        (0x42d, 0, 0, b"f\0", False, False),
+        (0, 254, 27, b"\0f", False, False),
+        (0x42c, 254, 27, b"sf", True, False),
+        (0x42d, 254, 27, b"ff", True, False),
+        (0, 130, 0, b"\0s", False, False),
+        (0x42d, 130, 0, b"fs", True, True),
+    ):
+        for cpu in pair.both:
+            cpu.write(FIRST+40, "BBB", 6, 74, 1)
+            cpu.write(REQUEST, "I", command)
+            cpu.store(PAIR+198, bytes(2))
+        pair.call("lmp_slave_pair", 0x1E27AF2, FIRST, opcode, extended, DATA, REQUEST,
+                  budget=30000)
+        require(pair.factory.load(PAIR+198, 2) == flags, "Local and peer confirmation")
+        expected = bytes((54, 7, 5))+PEER if failed else None
+        require(event(pair) == expected, "Wait for both parties before reporting failure")
+        expected = bytes((8, 64, 5)) if rejected else None
+        require(pop(pair, link) == expected, "Local rejection waits for the peer")
+    return pair.results()
+
+
 def compare_passkey_reply(elf, app):
     pair, link = setup(elf, app)
     for cpu in pair.both:

@@ -318,25 +318,25 @@ static inline void accept_peer_check(LmpConnection *connection)
 static inline void confirmation(LmpConnection *connection, uint8_t opcode, uint8_t extended,
                                 const uint32_t *command)
 {
-    struct PairingState *pair = connection->pairing;
     if (*command == HCI_USER_CONFIRMATION_REPLY)
-        pair->local_confirm = CONFIRMED;
+        connection->pairing->local_confirm = CONFIRMED;
     else if (*command == HCI_USER_CONFIRMATION_NEGATIVE_REPLY)
-        pair->local_confirm = DECLINED;
+        connection->pairing->local_confirm = DECLINED;
     if (opcode == LMP_DHKEY_CHECK)
-        pair->remote_confirm = CONFIRMED;
+        connection->pairing->remote_confirm = CONFIRMED;
     else if (extended == EXT_CONFIRM_FAILED)
-        pair->remote_confirm = DECLINED;
+        connection->pairing->remote_confirm = DECLINED;
 
-    if (!pair->local_confirm || !pair->remote_confirm)
-        return;
-    if (pair->remote_confirm == DECLINED) {
+    const struct PairingState *pair = connection->pairing;
+    if (pair->remote_confirm == CONFIRMED) {
+        if (pair->local_confirm == CONFIRMED) {
+            accept_peer_check(connection);
+        } else if (pair->local_confirm == DECLINED) {
+            reject_pairing(connection, LMP_SIMPLE_PAIRING_NUMBER);
+            pairing_complete(connection, AUTHENTICATION_FAILURE);
+        }
+    } else if (pair->remote_confirm == DECLINED && pair->local_confirm) {
         pairing_complete(connection, AUTHENTICATION_FAILURE);
-    } else if (pair->local_confirm == DECLINED) {
-        reject_pairing(connection, LMP_SIMPLE_PAIRING_NUMBER);
-        pairing_complete(connection, AUTHENTICATION_FAILURE);
-    } else {
-        accept_peer_check(connection);
     }
 }
 
@@ -344,10 +344,13 @@ void lmp_slave_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
                     ReceivePacket *packet, const uint32_t *command)
 {
     switch (connection->step) {
-        case WAIT_IO_CAPABILITY_REPLY:
+        case WAIT_IO_CAPABILITY_REPLY: {
             if (*command != HCI_IO_CAPABILITY_REPLY)
                 break;
-            set_capability(connection->pairing, lmp_host_request(command));
+            const LmpRequest *request = lmp_host_request(command);
+            connection->pairing->local_capability = request->io.capability;
+            connection->pairing->local_oob = request->io.oob;
+            connection->pairing->local_authentication = request->io.authentication;
             lmp_select_protocol(connection->pairing);
             connection->transaction = !connection->role;
             lmp_response(connection, catalog.literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
@@ -356,6 +359,7 @@ void lmp_slave_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             lmp_prepare_public_key(connection);
             connection->step = WAIT_KEY_HEADER;
             break;
+        }
         case WAIT_KEY_HEADER:
             if (opcode == LMP_ENCAPSULATED_HEADER)
                 connection->step = accept_header(connection);

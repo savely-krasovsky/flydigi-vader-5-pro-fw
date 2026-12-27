@@ -328,11 +328,12 @@ def run(elf, application, *, component, sdk=False, jobs=1):
                         diff_lmp_cipher.compare_sdk, diff_lmp_pair.compare_key,
                         diff_lmp_pair.compare_checks, diff_lmp_pair.compare_numbers,
                         diff_lmp_pair.compare_responder, diff_lmp_pair.compare_passkey_reply,
+                        diff_lmp_pair.compare_confirmation,
                         diff_lmp_pair.compare_fragment_owner, diff_lmp_association.compare,
                         diff_lmp_legacy.compare_key,
                         diff_lmp_legacy.compare_pin, diff_lmp_legacy.compare_failure,
                         diff_lmp_master.compare_mode, diff_lmp_slave.compare_key,
-                        diff_lmp_slave.compare_pin)
+                        diff_lmp_slave.compare_pin, diff_lmp_slave.compare_host_request)
     probes = [(check, component if check in GAMEPAD_STAGES else elf) for check in comparisons]
     results = compare_all(probes, app, jobs)
     stage_cases = 0

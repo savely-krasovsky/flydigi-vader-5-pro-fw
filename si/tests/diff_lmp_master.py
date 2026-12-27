@@ -1,8 +1,8 @@
 """Outgoing BR/EDR negotiation, authentication requests and encrypted role changes."""
 
 from diff_discovery import DATA, DEVICE, INFO, PEER, RANDOM, event, intervals, setup
-from diff_lmp_event import LinkEventPort, notify
-from diff_lmp_release import IDLE, connected
+from diff_lmp_event import notify
+from diff_lmp_release import DecoderPort, IDLE, connected
 from diff_lmp_role import advance
 from diff_radio_link import open_link
 from diff_sniff import FIRST, pop
@@ -10,7 +10,7 @@ from machine import require
 
 
 def compare(elf, app):
-    pair = setup(elf, app)
+    pair = setup(elf, app, DecoderPort)
     link = open_link(pair, 0, 0)
     notify(pair, link, 1)
     require(pair.factory.read(FIRST+140, "I") == (0x1E1EAE0,), "Outgoing link handler")
@@ -64,7 +64,7 @@ def compare(elf, app):
 
 
 def compare_switch(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     for cpu in pair.both:
         cpu.write(FIRST+40, "4B", 10, 0, 0, 1)
         cpu.write(FIRST+78, "B", 4)
@@ -88,7 +88,7 @@ def compare_switch(elf, app):
 
 
 def compare_switch_status(elf, app):
-    pair, link = connected(elf, app, LinkEventPort)
+    pair, link = connected(elf, app, DecoderPort)
 
     def setup(stage, step, switch=False):
         for cpu in pair.both:
@@ -142,7 +142,7 @@ def compare_switch_status(elf, app):
 
 
 def compare_mode(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     for opcode, extended, accepted in (
             (32, 0, True), (6, 32, True), (8, 32, False), (6, 34, False), (0, 0, False)):
         for cpu in pair.both:

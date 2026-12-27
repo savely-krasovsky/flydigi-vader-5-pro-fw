@@ -2,8 +2,8 @@
 
 from struct import pack
 
-from diff_discovery import DATA, INFO, PEER, REQUEST, DiscoveryPort, event, intervals, setup
-from diff_lmp_release import IDLE, connected, delays
+from diff_discovery import DATA, INFO, PEER, REQUEST, event, intervals, setup
+from diff_lmp_release import DecoderPort, IDLE, connected, delays
 from diff_radio import CONFIG
 from diff_radio_link import open_link
 from diff_sniff import FIRST, SECOND, pop
@@ -38,12 +38,8 @@ def notify(pair, link, kind, value=0, size=0, *, reads=None):
             require(trace == reads, f"Link notification {kind} reads {trace}")
 
 
-class LinkEventPort(DiscoveryPort):
-    ordered_windows = ((INFO, 160), (REQUEST, 16), (FIRST, 288))
-
-
 def compare(elf, app):
-    pair = setup(elf, app, LinkEventPort)
+    pair = setup(elf, app, DecoderPort)
     first = open_link(pair, 0, 0)
     second = open_link(pair, 1, 1)
     for cpu in pair.both:
@@ -132,7 +128,7 @@ def compare(elf, app):
 
 
 def compare_page(elf, app):
-    pair = setup(elf, app, LinkEventPort)
+    pair = setup(elf, app, DecoderPort)
     first = open_link(pair, 0, 1)
     second = open_link(pair, 1, 0)
     notify(pair, first, 1, 1)
@@ -162,7 +158,7 @@ def compare_page(elf, app):
 
 
 def compare_voice(elf, app):
-    pair, link = connected(elf, app, LinkEventPort)
+    pair, link = connected(elf, app, DecoderPort)
     pair.call("lmp_key_request", 0x1E1DD74, link)
     require(event(pair) == b"\x17\6"+PEER, "Key request")
     for cpu in pair.both:
@@ -245,7 +241,7 @@ def compare_voice(elf, app):
 
 
 def compare_switch(elf, app):
-    pair, link = connected(elf, app, LinkEventPort)
+    pair, link = connected(elf, app, DecoderPort)
     # Exercise retries during setup and both role handlers after setup.
     for stage, role, result, retries in (
             (0, 0, 3, 0), (0, 0, 3, 2), (2, 1, 3, 0), (4, 0, 2, 0),
