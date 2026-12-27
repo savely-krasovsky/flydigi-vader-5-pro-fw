@@ -458,6 +458,14 @@ def compare_name(elf, app):
                   result=True, budget=100000)
         require(pair.factory.read(FIRST+41, "B") == (step,), f"Name query step {step}")
 
+    # Unknown steps wait for a host command, including the states on
+    # either side of the explicit completion step.
+    for step in (0, 3, 4, 9, 87, 89, 255):
+        for cpu in pair.both:
+            cpu.write(FIRST+41, "B", step)
+        query(b"", step)
+        require(not pop(pair, link), "No request from a waiting name query")
+
     # The dedicated name connection advances only after the matching
     # reply. A partial name remains outstanding until the last fragment.
     for cpu in pair.both:
@@ -478,6 +486,40 @@ def compare_name(elf, app):
     delays(pair, 20)
     require(event(pair) == b"\x07\x47\0"+PEER+address.ljust(64, b"\0"), "Completed query")
     require(pop(pair, link) == bytes([14, 0x13]), "Disconnect after name completion")
+    return pair.results()
+
+
+def compare_name_completion(elf, app):
+    pair, link = connected(elf, app, DecoderPort)
+    for cpu in pair.both:
+        cpu.write(FIRST+41, "B", 88)
+    pair.call("lmp_query_name", 0x1E1F0EC, FIRST, 0, 0, result=True)
+    delays(pair, 20)
+    require(pop(pair, link) == bytes([14, 0x13]), "Explicit name completion")
+    require(pair.factory.read(FIRST+41, "B") == (0,), "Return to idle after detach")
+
+    class ActiveConnection(Exception):
+        pass
+
+    def stop(*_):
+        raise ActiveConnection
+
+    # Dispatch precedes the stage assertion, even for a name query
+    # received after the link has switched to the connected state.
+    for cpu in pair.both:
+        cpu.write(FIRST+40, "B", 10)
+        cpu.write(DATA+8, "H", 2)
+        cpu.store(DATA+32, bytes((3, 0)))
+        cpu.store(DEVICE+7, b"Vader\0"+bytes(8))
+        cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), stop)
+        try:
+            cpu.call(cpu.symbols.get("lmp_query_name", 0x1E1F0EC), FIRST, DATA, 0)
+        except ActiveConnection:
+            continue
+        raise AssertionError("Name query on a connected link did not assert")
+    pair.check("Name query after connection")
+    require(pop(pair, link) == bytes((5, 0, 5))+b"Vader"+bytes(9),
+            "Queue the name response before testing the link stage")
     return pair.results()
 
 

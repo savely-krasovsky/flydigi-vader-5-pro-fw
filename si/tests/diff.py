@@ -271,7 +271,7 @@ def run(elf, application, *, component, sdk=False, jobs=1):
                     diff_lmp_receive.compare, diff_lmp_receive.compare_extended,
                     diff_lmp_receive.compare_feature_handoff, diff_lmp_receive.compare_test_control,
                     diff_lmp_receive.compare_vendor, diff_lmp_receive.compare_power_step,
-                    diff_lmp_receive.compare_name,
+                    diff_lmp_receive.compare_name, diff_lmp_receive.compare_name_completion,
                     diff_lmp_receive.compare_roles, diff_lmp_receive.compare_replies,
                     diff_lmp_receive.compare_outgoing, diff_lmp_receive.compare_limits,
                     diff_lmp_receive.compare_host_request, diff_lmp_receive.compare_switch_conflict,
