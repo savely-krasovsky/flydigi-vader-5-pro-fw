@@ -1,7 +1,7 @@
 # Offline emulator, ARM interoperation and reference comparisons.
 export PI32V2_EMU_BUILD := $(abspath $(WORK)/emu-build)
 EMU := $(WORK)/test-cpu/pi32v2_emu/emu.c
-TESTS := check check-main diff diff-axis diff-rumble $(if $(filter 1,$(SDK)),check-image compare-image practical)
+TESTS := check check-main diff diff-axis diff-rumble $(if $(filter 1,$(SDK)),check-image compare-image check-development practical)
 $(TESTS): export PYTHONPATH := $(abspath $(WORK)/test-cpu)$(if $(PYTHONPATH),:$(PYTHONPATH))
 $(TESTS): | $(EMU)
 $(EMU): tools/emulator.py tools/requirements.txt
@@ -57,6 +57,14 @@ practical: $(OUT)/application.bin | main-elf
 	$(PYTHON) tests/xinput_output.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/diff_axis.py $(OUT)/application.elf "$(REF)"
 	SI_RAM_ORDER=1 $(PYTHON) tests/diff.py $(OUT)/application.elf "$(REF)" --standalone $(DIFF_FLAGS)
+
+.PHONY: check-development
+$(OUT)/tests/development.elf: private LINK += --defsym=__relocate_cfg=1
+$(OUT)/tests/development.elf: $(APPLICATION) $(OUT)/tests/link/development.o
+	$(call link,$(LAYOUT_OBJECTS) $(OUT)/tests/link/development.o)
+
+check-development: $(OUT)/tests/development.bin
+	$(PYTHON) tests/development.py $(OUT)/tests/development.elf $<
 
 check-image: $(OUT)/$(IMAGE).bin
 	$(PYTHON) tests/image_boot.py $(OUT)/$(IMAGE).elf $<

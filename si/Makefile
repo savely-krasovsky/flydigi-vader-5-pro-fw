@@ -9,7 +9,7 @@ WORK := ../work/si
 PYTHON ?= $(WORK)/venv/bin/python
 REF ?= $(WORK)/app.bin
 BIN := $(dir $(PI32_CLANG))
-ifneq ($(filter image check-image compare-image practical,$(MAKECMDGOALS)),)
+ifneq ($(filter image check-image compare-image check-development practical,$(MAKECMDGOALS)),)
 SDK ?= 1
 endif
 include sdk/Makefile.inc
@@ -75,9 +75,10 @@ ifeq ($(SDK),1)
 IMAGE ?= layout
 image: $(OUT)/$(IMAGE).bin
 
+APPLICATION := reconstruction/application.ld $(LAYOUT_OBJECTS) $(LINK_INPUTS) \
+               reconstruction/reset.ld reconstruction/data.ld
 $(OUT)/development.elf: private LINK += --defsym=__relocate_cfg=1
-$(OUT)/application.elf $(OUT)/development.elf: reconstruction/application.ld $(LAYOUT_OBJECTS) \
-        $(LINK_INPUTS) reconstruction/reset.ld reconstruction/data.ld
+$(OUT)/application.elf $(OUT)/development.elf: $(APPLICATION)
 	$(call link,$(LAYOUT_OBJECTS))
 
 $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
