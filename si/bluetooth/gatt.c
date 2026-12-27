@@ -1,5 +1,4 @@
 #include "bluetooth/att_packet.h"
-#include "bluetooth/bytes.h"
 #include "reconstruction/ram.h"
 #include "system/task.h"
 #include <string.h>
@@ -108,23 +107,27 @@ static const AttributeRange characteristics[] = {
     {23, 33, output_values},  {34, 41, uart_rx},       {36, 41, uart_tx},
     {41, 49, image_values},   {42, 46, profile_value}, {47, 50, battery_value}};
 
-static int send_range(const AttributeRange *ranges, unsigned count)
+static const uint8_t *lookup_range(const AttributeRange *ranges, unsigned count, unsigned start,
+                                   unsigned end)
 {
-    const LeRequest *request = &controller.le_request;
-    for (unsigned i = 0; i < count; i++) {
-        if (ranges[i].start == request->start && ranges[i].end == request->end) {
-            att_send_template(ranges[i].packet);
-            return 1;
-        }
-    }
-    return 0;
+    for (unsigned i = 0; i < count; i++)
+        if (ranges[i].start == start && ranges[i].end == end)
+            return ranges[i].packet;
+    return NULL;
 }
 
-static void find_information(unsigned start, unsigned end)
+static void find_information(const AttQuery *query)
 {
     if (controller.flashplay.pair != LE_SERIAL_PROFILE) {
-        if (send_range(descriptors, sizeof descriptors / sizeof descriptors[0]))
+        unsigned end = controller.le_request.end;
+        unsigned start = controller.le_request.start;
+        const uint8_t *packet =
+            lookup_range(descriptors, sizeof descriptors / sizeof descriptors[0], start, end);
+        if (packet) {
+            att_send_packet(packet, query->bearer);
             return;
+        }
+
         if (start == end) {
             switch (start) {
                 case 25:
@@ -144,62 +147,81 @@ static void find_information(unsigned start, unsigned end)
             }
         }
     }
-    if (start == 11 || start == 15)
-        att_descriptors(start);
+    if (query->start == 11 || query->start == 15)
+        att_descriptors(query->start);
     else
-        att_error(start, ATT_FIND_INFORMATION, NOT_FOUND);
+        att_error(query->start, ATT_FIND_INFORMATION, NOT_FOUND);
 }
 
-static void find_by_type(unsigned start, unsigned end, unsigned type, unsigned value)
+static void find_by_type(const AttQuery *query)
 {
-    if (controller.flashplay.pair != LE_HID_PROFILE || type != PRIMARY)
+    if (controller.flashplay.pair != LE_HID_PROFILE || query->type != PRIMARY)
         return;
-    if (start != 1 || end != LAST_HANDLE)
-        att_error(12, ATT_FIND_BY_TYPE, NOT_FOUND);
-    else if (value == GAP)
-        att_send_template(found_gap);
-    else if (value == GATT)
-        att_send_template(found_gatt);
-    else
-        att_send_template(service_missing);
+    if (controller.le_request.start != 1 || controller.le_request.end != LAST_HANDLE) {
+        uint8_t error[sizeof service_missing];
+        memcpy(error, service_missing, sizeof error);
+        error[ATT_VALUE + 1] = 12;
+        error[ATT_VALUE + 2] = 0;
+        att_send_packet(error, query->bearer);
+        return;
+    }
+    uint8_t low = query->pdu[7], high = query->pdu[8];
+    const uint8_t *packet = service_missing;
+    if (low == (uint8_t)GAP && high == GAP >> 8)
+        packet = found_gap;
+    else if (low == (uint8_t)GATT && high == GATT >> 8)
+        packet = found_gatt;
+    att_send_packet(packet, query->bearer);
 }
 
-static void read_type(unsigned start, unsigned end, unsigned type)
+static void read_type(const AttQuery *query)
 {
-    unsigned profile = controller.flashplay.pair;
-    switch (type) {
+    unsigned start = query->start;
+    const LeRequest *range = &controller.le_request;
+    switch (query->type) {
         case INCLUDE:
-            if (profile != LE_SERIAL_PROFILE && start == 15 && end == 40) {
-                att_send_template(battery_include);
+            if (controller.flashplay.pair != LE_SERIAL_PROFILE && range->start == 15 &&
+                range->end == 40) {
+                att_send_packet(battery_include, query->bearer);
                 return;
             }
             break;
         case GATT_DECLARATION:
-            if (profile == LE_SERIAL_PROFILE) {
+            if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
                 if (start == 8) {
-                    att_send_template(gatt_values);
+                    att_send_packet(gatt_values, query->bearer);
                     return;
                 }
                 if (start == 12 || start == 14 || start == 15) {
                     att_serial_characteristic(start);
                     return;
                 }
-            } else if (profile != LE_HID_PROFILE ||
-                       send_range(characteristics,
-                                  sizeof characteristics / sizeof characteristics[0]))
+            } else if (controller.flashplay.pair == LE_HID_PROFILE) {
+                unsigned end = range->end;
+                start = range->start;
+                const uint8_t *packet =
+                    lookup_range(characteristics,
+                                 sizeof characteristics / sizeof characteristics[0], start, end);
+                if (packet) {
+                    att_send_packet(packet, query->bearer);
+                    return;
+                }
+            } else {
                 return;
+            }
             break;
         case DEVICE_NAME:
             if (start == 8)
                 return;
             if (start == 1) {
-                att_send_template(device_name);
+                att_send_packet(device_name, query->bearer);
                 return;
             }
             break;
         case PNP_ID:
-            if (profile != LE_SERIAL_PROFILE && start == 1 && end == LAST_HANDLE) {
-                att_send_template(product_id);
+            if (controller.flashplay.pair != LE_SERIAL_PROFILE && range->start == 1 &&
+                range->end == LAST_HANDLE) {
+                att_send_packet(product_id, query->bearer);
                 return;
             }
             break;
@@ -218,75 +240,83 @@ void att_update_parameters(void)
     le_request_parameters();
 }
 
-static void read_groups(unsigned start, unsigned end, unsigned type)
+static void read_groups(const AttQuery *query)
 {
     if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
-        if (type == PRIMARY) {
-            if (start == 1)
-                att_send_template(serial_groups);
-            else if (start == 12) {
+        if (query->type == PRIMARY) {
+            if (query->start == 1)
+                att_send_packet(serial_groups, query->bearer);
+            else if (query->start == 12) {
                 uint8_t group[sizeof serial_group];
                 memcpy(group, serial_group, sizeof group);
                 memcpy(group + sizeof group - sizeof serial_service, serial_service,
                        sizeof serial_service);
-                att_send_template(group);
+                att_send_packet(group, query->bearer);
             }
         }
         return;
     }
-    if (controller.flashplay.pair != LE_HID_PROFILE || (type != PRIMARY && type != SECONDARY))
+    if (controller.flashplay.pair != LE_HID_PROFILE)
         return;
-    if (end == LAST_HANDLE) {
-        if (start == 1) {
+    const LeRequest *range = &controller.le_request;
+    if (query->type == SECONDARY) {
+        if (range->start == 1 && range->end == LAST_HANDLE) {
             att_services();
-            if (type == PRIMARY)
-                att_update_parameters();
             return;
         }
-        if (type == PRIMARY) {
+    } else if (query->type == PRIMARY) {
+        unsigned start = range->start;
+        unsigned end = range->end;
+        if (start == 1 && end == LAST_HANDLE) {
+            att_services();
+            att_update_parameters();
+            return;
+        }
+        if (end == LAST_HANDLE) {
             switch (start) {
                 case 17:
-                    att_send_template(hid_group);
+                    att_send_packet(hid_group, query->bearer);
                     return;
                 case 22:
-                    att_send_template(touch_group);
+                    att_send_packet(touch_group, query->bearer);
                     return;
                 case 34:
-                    att_send_template(uart_group);
+                    att_send_packet(uart_group, query->bearer);
                     return;
                 case 41:
-                    att_send_template(image_group);
+                    att_send_packet(image_group, query->bearer);
                     return;
                 case 42:
-                    att_send_template(profile_group);
+                    att_send_packet(profile_group, query->bearer);
                     return;
                 case 47:
-                    att_send_template(battery_group);
+                    att_send_packet(battery_group, query->bearer);
                     return;
             }
         }
+    } else {
+        return;
     }
-    att_error(start, ATT_READ_GROUP, NOT_FOUND);
+    att_error(query->start, ATT_READ_GROUP, NOT_FOUND);
 }
 
-void att_discover(const uint8_t *pdu, uint16_t type)
+void att_discover(const AttQuery *query)
 {
-    const LeRequest *request = &controller.le_request;
-    switch (pdu[0]) {
+    switch (query->opcode) {
         case ATT_EXCHANGE_MTU:
             att_mtu(controller.flashplay.pair == LE_SERIAL_PROFILE ? 133 : 23);
             break;
         case ATT_FIND_INFORMATION:
-            find_information(request->start, request->end);
+            find_information(query);
             break;
         case ATT_FIND_BY_TYPE:
-            find_by_type(request->start, request->end, type, bt_load16(pdu + 7));
+            find_by_type(query);
             break;
         case ATT_READ_BY_TYPE:
-            read_type(request->start, request->end, type);
+            read_type(query);
             break;
         case ATT_READ_GROUP:
-            read_groups(request->start, request->end, type);
+            read_groups(query);
             break;
     }
 }

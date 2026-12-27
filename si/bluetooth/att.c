@@ -161,7 +161,7 @@ void att_read_zero(void)
 
 void att_blob(const uint8_t *value, uint8_t length)
 {
-    uint8_t reply[255];
+    uint8_t reply[ATT_READ_CAPACITY];
     const uint8_t *handle = (const uint8_t *)&controller.le_handle.value;
     const uint8_t *channel = (const uint8_t *)&controller.att_channel;
     reply[H4_HANDLE] = handle[0];
@@ -212,7 +212,7 @@ void att_send_template(const uint8_t *packet)
 
 void att_read_value(const uint8_t *value, uint8_t length, AttBearer bearer)
 {
-    uint8_t reply[255];
+    uint8_t reply[ATT_READ_CAPACITY];
     set_bearer(reply, bearer);
     reply[ACL_SIZE] = length + 5;
     reply[ACL_SIZE + 1] = (length + 5) >> 8;

@@ -39,7 +39,16 @@ typedef struct {
 } AttBearer;
 _Static_assert(sizeof(AttBearer) == 4, "ATT handle and channel");
 
-void att_discover(const uint8_t *pdu, uint16_t type);
+/* Discovery keeps the incoming bearer and wire handle even when the
+ * shared search range is updated while the request is being dispatched. */
+typedef struct {
+    const uint8_t *pdu;
+    AttBearer bearer;
+    uint16_t start, type;
+    uint8_t opcode;
+} AttQuery;
+
+void att_discover(const AttQuery *query);
 void att_update_parameters(void);
 
 void att_mtu(unsigned mtu);

@@ -24,8 +24,12 @@ class Server(LeHost):
         self.events.append(("hci", frame))
 
 
+class DiscoveryServer(Server):
+    ordered_windows = ((CONTROLLER, 6712), (PACKET, 512))
+
+
 def compare(elf, app):
-    pair = LePair(elf, app, Server)
+    pair = LePair(elf, app, DiscoveryServer)
     pair.prepare()
 
     def query(opcode, start, end, *words):
@@ -79,13 +83,51 @@ def compare(elf, app):
                 cpu.change = (210, 4, PACKET+15, pack("<H", 0x1801))
             require(query(6, 1, 65535, 0x2800, 0x1800) == pack("<BHH", 7, 8, 11),
                     "Find By Type Value reads the service after storing the CID")
+
+    # Replace the first handle just as the range is published. Discovery
+    # can match the new range and still use the original handle on error.
+    # The characteristic search reports the live first handle instead.
+    for profile, request, replacement, reply, handle in (
+            (1, (4, 1, 11), 10, 5, 10),
+            (1, (4, 10, 11), 1, 1, 10),
+            (1, (6, 1, 65535, 0x2800, 0x1800), 8, 1, 12),
+            (1, (8, 1, 7, 0x2803), 2, 1, 2),
+            (1, (8, 15, 40, 0x2802), 1, 1, 15),
+            (1, (8, 1, 40, 0x2802), 15, 9, 16),
+            (1, (8, 1, 65535, 0x2a00), 8, 9, 3),
+            (1, (8, 8, 65535, 0x2a50), 1, 9, 16),
+            (1, (16, 1, 65535, 0x2800), 17, 17, 17),
+            (1, (16, 1, 65535, 0x2801), 2, 1, 1),
+            (4, (4, 11, 11), 20, 5, 11),
+            (4, (8, 8, 11, 0x2803), 12, 9, 9),
+            (4, (16, 12, 65535, 0x2800), 1, 17, 12)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+1326, "B", profile)
+            cpu.write(CONTROLLER+215, "B", 0x80)
+            cpu.change = (215, request[2] >> 8, CONTROLLER+212, pack("<H", replacement))
+        frame = query(*request)
+        require(all(cpu.change is None for cpu in pair.both) and frame and
+                frame[0] == reply and unpack_from("<H", frame, 2) == (handle,),
+                f"Discovery handle after replacing {request}")
+
+    # Inline templates keep the incoming channel, including the special
+    # Find By Type Value error. Common ATT helpers resample the bearer.
+    for request, channel in (((4, 10, 11), 4), ((4, 11, 11), 0x2345),
+                             ((6, 8, 65535, 0x2800, 0x1800), 4),
+                             ((8, 7, 11, 0x2803), 4), ((16, 1, 65535, 0x2801), 0x2345)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+1326, "B", 1)
+            cpu.write(CONTROLLER+210, "H", 0)
+            cpu.change = (210, 4, CONTROLLER+204, pack("<H", 0x2345))
+        payload = pack("<B" + "H"*(len(request)-1), *request)
+        effects = pair.receive(4, payload, 0x2350)
+        require(all(cpu.change is None for cpu in pair.both) and effects and
+                unpack_from("<H", effects[0][1], 6) == (channel,), f"Discovery CID for {request}")
     return pair.results()
 
 
-class ReadServer(Server):
-    # Include the packet itself and the range record which other tasks can
-    # replace between decoding the request and handing it to the transport.
-    ordered_windows = ((CONTROLLER, 6712), (PACKET, 512), (0x2964, 4))
+class ReadServer(DiscoveryServer):
+    ordered_windows = DiscoveryServer.ordered_windows + ((0x2964, 4),)
     observe_spare = False
 
     def transmit(self, kind, address, size, unused):

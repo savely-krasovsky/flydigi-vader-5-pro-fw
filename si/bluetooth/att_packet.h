@@ -4,7 +4,7 @@
 #include "bluetooth/att.h"
 #include "bluetooth/le_packet.h"
 
-enum { ATT_CID = 4, ATT_TEMPLATE_CAPACITY = 64 };
+enum { ATT_CID = 4, ATT_TEMPLATE_CAPACITY = 64, ATT_READ_CAPACITY = 255 };
 enum { ACL_SIZE = 3, L2CAP_SIZE = 5, ATT_OPCODE = 9, ATT_VALUE = 10 };
 enum { GATT_DECLARATION = 0x2803, CLIENT_CONFIGURATION = 0x2902 };
 
@@ -19,7 +19,7 @@ enum { GATT_DECLARATION = 0x2803, CLIENT_CONFIGURATION = 0x2902 };
 
 AttBearer att_current_bearer(void);
 void att_send_packet(const uint8_t *packet, AttBearer bearer);
-/* As for Read Blob, the supplied value has one readable spare octet. */
+/* As for Read Blob, up to 244 data octets followed by a readable spare octet. */
 void att_read_value(const uint8_t *value, uint8_t length, AttBearer bearer);
 void att_send_template(const uint8_t *packet);
 
