@@ -39,6 +39,14 @@ def compare(elf, app):
         cpu.reads[8] = [0, 0x8000]
     require(timeout() == 26*625, "Countdown rollover")
 
+    # The instant comparison uses a widened event count. The distance
+    # used to limit latency wraps at 16 bits instead.
+    for event, instant, slots in ((10, 10, 0), (10, 11, 6), (10, 12, 18),
+                                  (10, 19, 102), (10, 20, 114),
+                                  (0xFFFF, 0, 6), (0, 0, 114), (0, 1, 6)):
+        prepare(10, 12, 9, event, instant)
+        require(timeout() == slots*625, "Reserve two events before a connection update")
+
     for clock in (0, 1, 4, 5, 13, 65537):
         for latency, state in ((0, 0), (9, 0), (9, 1), (511, 2)):
             for instant in (None, 0xFFFF, 0, 1, 8, 9, 10, 500):
@@ -59,6 +67,19 @@ def compare(elf, app):
                         cpu.regs[28] |= 0x80
                     pair.call("power_resume_clients", 0x1E0D8F2, duration)
                     require(pair.factory.regs[WAKE] == 0x82, "Wake request")
+
+    # The bit count and elapsed remainder share a 625 us slot. Check the
+    # precise carry and the corresponding channel wrap and event write.
+    for elapsed, bits, skipped in ((624, 0, 1), (624, 1, 0), (625, 0, 0),
+                                   (4375, 0, 1), (8125, 0, 2)):
+        prepare(6, 6, 9, 0xFFFF, None)
+        for cpu in pair.both:
+            cpu.regs[44] = bits
+        pair.call("power_resume_clients", 0x1E0D8F2, elapsed)
+        anchor = pair.factory.anchors
+        require(anchor[0, 3] == 0xFFFF + skipped, "Resumed event count")
+        require(anchor[0, 6] == 0x0F00 | ((35 + 15*skipped) % 37), "Resume channel hop")
+        require(anchor[0, 2] == 0x7809 and anchor[0, 9] == 0x4C5, "Reload configured latency")
 
     for period in (6, 22, 0x10002):
         for clock in (1, 5, 6, 20, 0x10003):

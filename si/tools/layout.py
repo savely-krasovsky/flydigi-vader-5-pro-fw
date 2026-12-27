@@ -223,6 +223,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.switch.reports)"
         elif item.section == ".text.le_anchor_write":
             selector = "*.lto.o(.text.le.radio)"
+        elif item.section == ".text.le_sleep_event":
+            selector = "*.lto.o(.text.le.sleep)"
         elif item.section == ".text.le_cancel_power":
             selector = "*.lto.o(.text.le.slot)"
         elif item.section == ".text.le_unlink":
