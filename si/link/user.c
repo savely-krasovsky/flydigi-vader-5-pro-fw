@@ -38,17 +38,22 @@ void indicator_refresh(void)
 
 static void advance_switch_indicator(void)
 {
-    if (controller.indicator_reverse) {
-        controller.indicator_mask >>= 1;
-        if (!controller.indicator_mask) {
-            controller.indicator_mask = 2;
-            controller.indicator_reverse = 0;
+    /* Both ends publish the shifted mask before correcting it and
+     * changing direction. */
+    volatile Controller *pad = &controller;
+    if (pad->indicator_reverse) {
+        uint8_t next = pad->indicator_mask >> 1;
+        pad->indicator_mask = next;
+        if (!next) {
+            pad->indicator_mask = 2;
+            pad->indicator_reverse = 0;
         }
     } else {
-        controller.indicator_mask <<= 1;
-        if (controller.indicator_mask == 16) {
-            controller.indicator_mask = 4;
-            controller.indicator_reverse = 1;
+        uint8_t next = pad->indicator_mask << 1;
+        pad->indicator_mask = next;
+        if (next == 16) {
+            pad->indicator_mask = 4;
+            pad->indicator_reverse = 1;
         }
     }
 }

@@ -19,6 +19,7 @@ class User(Board):
         self.delay_change = None
         self.after_sample = None
         self.indicator_edges = None
+        self.indicator_cycle = None
         self.retry_interrupt = None
         self.page_change = None
         self.service_change = None
@@ -70,6 +71,12 @@ class User(Board):
             elif value in self.cpu.r:
                 self.after_sample = None
                 change(self)
+            return steps
+        if self.indicator_cycle is not None:
+            steps = super().run(1)
+            sample = self.read(CONTROLLER + 50, "B4xB")
+            if sample != self.indicator_cycle[-1]:
+                self.indicator_cycle.append(sample)
             return steps
         if self.indicator_edges is not None:
             if self.cpu.pc == self.symbols.get("indicator_refresh", 0x1E04A1A):
@@ -237,6 +244,25 @@ def compare(elf, app):
                 require(cpu.indicator_edges == expected, f"Indicator edge {expected}")
                 require(cpu.read(CONTROLLER + 54, "2B") == (0, 1 - reverse), "Indicator phase")
                 cpu.indicator_edges = None
+
+    # A searching Switch pad advances when the timer exceeds its period.
+    # The shifted mask is visible before the correction at each end.
+    data = bytearray(1900)
+    data[50], data[92], data[107] = 1, 18, 1
+    for cpu in pair.both:
+        cpu.indicator_cycle = [(1, 0)]
+    for mask, reverse in ((2, 0), (4, 0), (8, 0), (4, 1), (2, 1), (1, 1), (2, 0)):
+        tick(data)
+        held = pair.factory.load(CONTROLLER, len(data))
+        require((held[50], held[54], held[55]) == (data[50], 1, data[55]), "Hold on period")
+        tick(held)
+        data = pair.factory.load(CONTROLLER, len(data))
+        require((data[50], data[54], data[55]) == (mask, 0, reverse), "Advance on next tick")
+    for cpu in pair.both:
+        require(cpu.indicator_cycle == [(1, 0), (2, 0), (4, 0), (8, 0), (16, 0), (4, 0), (4, 1),
+                                        (2, 1), (1, 1), (0, 1), (2, 1), (2, 0)],
+                "Switch indicator reversals")
+        cpu.indicator_cycle = None
 
     def sample(data, offset, marker, change, *, clock=(51, "B", 1), fmt="B"):
         for cpu in pair.both:
