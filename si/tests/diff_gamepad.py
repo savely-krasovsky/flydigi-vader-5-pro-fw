@@ -83,12 +83,18 @@ def compare(elf, app):
     from struct import pack_into
     from board import BOARD
     from diff_endpoint import BUFFER, STATE
+    from diff_flashplay import DELAY
     from diff_hid import Hid, DMA
     from diff_track import MAPPING, RANDOM
     from diff_usb import UsbPair
     from usb import WORK
 
     class Gamepad(Hid):
+        # Include the notification delay, board and mapping in one window.
+        mapping_end = MAPPING - 1 + 904
+        ordered_windows = ((DELAY, mapping_end - DELAY), (0x6A00, 12), (0x72D8, 4),
+                           (CONTROLLER, 6712), (STATE, 512), (DMA, 68))
+
         def __init__(self, **kwargs):
             super().__init__(**kwargs)
             self.regs[0x1E5004] = 1 << 15
@@ -128,7 +134,7 @@ def compare(elf, app):
             else:
                 self.events.append(("input", self.load(data, size)))
 
-    windows = ((CONTROLLER, 6712), (MAPPING, 900), (BOARD+96, 11), (0x6A00, 12), (0x2930, 1),
+    windows = ((CONTROLLER, 6712), (MAPPING, 900), (BOARD+96, 11), (0x6A00, 12), (DELAY, 1),
                (STATE, 512), (DMA, 68), (0x72D8, 2), (0x28000, 0x3f00))
     pair = UsbPair(elf, app, windows, Gamepad)
     for cpu in pair.both:
@@ -192,7 +198,7 @@ def compare(elf, app):
         cpu.write(CONTROLLER+14, "B", 32)
         cpu.write(CONTROLLER+92, "B", 11)
         cpu.write(CONTROLLER+444, "B", 1)
-    for profile, latch, y in product((0, 96, 144, 184, 224), (0, 1),
+    for profile, latch, y in product((0, 1, 96, 144, 184, 224, 255), (0, 1),
                                      (0, 63, 64, 112, 113, 128, 143, 144, 192, 193, 255)):
         for cpu in pair.both:
             cpu.write(CONTROLLER+34, "B", profile)

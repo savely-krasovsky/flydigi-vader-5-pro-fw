@@ -393,6 +393,10 @@ the same four coordinates again for the simple report. The tests compare
 RAM, USB endpoint data, HCI packets, queued messages and defined
 Flashplay fields. They also inject the local profile gesture at the sample
 boundary. The Main button map does not produce that gesture on its own.
+A request to lower an already disabled rumble profile still writes
+zero to the byte shared with the Bluetooth command handler. It leaves
+the change flag and override alone. Ordered RAM checks include this
+write, the mapping, both report paths and the USB endpoint buffers.
 
 [Input](input/) expands eight-bit sticks to the full 16-bit range.
 The local stick filter rotates through four samples per axis. After 32
