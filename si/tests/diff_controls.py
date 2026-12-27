@@ -243,6 +243,43 @@ def compare_motion(elf, app):
             if kind == "idle":
                 expected = 6 if change == "timer" else 3
                 require(cpu.read(STATE+32, "B") == (expected,), "Idle timer after movement")
+    # The curve works on a local copy. The gain pair still belongs to
+    # the live binding and can change before the curve returns.
+    for kind, selection, sign in product(("held", "bound", "priority", "stick"), (0, 1), (-1, 1)):
+        axis = selection if kind == "stick" else selection+1
+        binding = MAPPING+16+9*axis
+        gain = {"held": TRACKS+14, "bound": MAPPING+49}.get(kind, binding+3)
+
+        def change_gain(cpu):
+            if cpu.cpu.pc != cpu.symbols.get("axis_curve", 0x1E07C70):
+                return False
+            cpu.write(gain, "bb", 80*sign, -80*sign)
+            cpu.write(STATE+13+axis, "b", -25)
+            cpu.write(STATE+16+axis, "b", 16)
+            return True
+
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.store(MAPPING, bytes(900))
+            cpu.store(STATE+39, b"\xff"*6)
+            cpu.write(STATE, "I", 1)
+            cpu.write(STATE+13+axis, "b", 80)
+            cpu.write(STATE+16+axis, "b", -40)
+            cpu.write(STATE+19+axis, "b", 80)
+            if kind == "held":
+                cpu.write(TRACKS+2, "BB", 0, 31)
+                cpu.store(TRACKS+12, bytes(4))
+            if kind in ("bound", "priority"):
+                cpu.write(STATE+39, "B", 0)
+                cpu.write(MAPPING+43, "BB", 0, 34 if kind == "priority" else 11)
+            if kind in ("stick", "priority"):
+                cpu.write(binding, "B", 11)
+            cpu.observe = change_gain
+        pair.tick()
+        for cpu in pair.both:
+            require(cpu.observe is None, "Selected motion input")
+            require(cpu.read(STATE+34, "hh") == (54*sign, 27*sign), "Live gains after curve")
     return pair.results()
 
 
@@ -394,6 +431,32 @@ def compare_tick(elf, app):
         for cpu in pair.both:
             require(cpu.observe is None, "Contact transition observed")
             require(cpu.read(STATE+71, "B") == (pressed,), "Center pressed flag")
+    # The source check can span a rebind. Dispatch uses the original
+    # contact type, but a direct contact consumes the current delay.
+    for index, kind, delay in product(range(6), (1, 3), (0, 2)):
+        pair.initialize(rng)
+        contact = TRACKS+36*index
+
+        def rebind(cpu):
+            if cpu.cpu.pc != cpu.symbols.get("mapping_active", 0x1E07BBA):
+                return False
+            cpu.write(contact+3, "B", 4-kind)
+            cpu.write(contact+22, "B", delay)
+            return True
+
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.write(STATE, "I", 1)
+            cpu.store(contact, bytes(36))
+            cpu.write(contact+3, "B", kind)
+            cpu.write(contact+22, "B", 5)
+            cpu.observe = rebind
+        pair.tick()
+        waiting = kind == 1 and delay > 0
+        for cpu in pair.both:
+            require(cpu.observe is None, "Source check reached")
+            require(cpu.read(contact, "B") == (int(not waiting),), "Original contact type")
+            require(cpu.read(contact+22, "B") == (delay-int(waiting),), "Current delay")
     return pair.results()
 
 

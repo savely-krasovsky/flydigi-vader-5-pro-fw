@@ -1541,8 +1541,11 @@ the intermediate count and both timer resets, then release the blocker.
 
 [Motion processing](profile/motion.c) samples both gyro axes before
 publishing either. Held and bound movement use this sample even when
-the published readings change. Stick and binding actions publish the
-movement before inspecting the contact cooldown and setting the timer.
+the published readings change. The response curve takes a local copy of
+the stick coordinates. Its caller samples the profile gains after the
+curve returns. Stick and binding actions publish the movement before
+inspecting the contact cooldown and setting the timer. Direct contacts
+keep their type across the source check and use the current delay.
 An idle frame also publishes the zero delta before decrementing the timer.
 
 The [Flashplay frame](profile/frame.c) reads the uncalibrated Main axes

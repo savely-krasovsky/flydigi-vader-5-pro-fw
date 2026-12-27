@@ -8,12 +8,28 @@ typedef struct {
     int x, y;
 } Movement;
 
-static Movement stick(unsigned axis, int8_t scale_x, int8_t scale_y)
+static Movement curved_stick(unsigned axis)
 {
     const MappingState *state = &controller.mapping;
     int16_t x = state->filtered_x[axis], y = state->filtered_y[axis];
     axis_curve(&x, &y, state->activity[axis]);
-    return (Movement){x * scale_x / STICK_SCALE, y * scale_y / STICK_SCALE};
+    return (Movement){x, y};
+}
+
+/* The curve uses a snapshot of the stick. Apply the current profile gains
+ * only once the curve has finished. */
+static void scale_stick(Movement *movement, int8_t x, int8_t y)
+{
+    movement->x = movement->x * x / STICK_SCALE;
+    movement->y = movement->y * y / STICK_SCALE;
+}
+
+static Movement axis_movement(unsigned axis)
+{
+    Movement movement = curved_stick(axis);
+    const AxisBinding *binding = &mapping.axes[axis];
+    scale_stick(&movement, binding->scale_x, binding->scale_y);
+    return movement;
 }
 
 static void add_gyro(Movement *movement, Movement gyro, int8_t scale_x, int8_t scale_y)
@@ -35,10 +51,13 @@ static void held_motion(Movement *movement, Movement gyro, const MotionTrack *tr
         return;
     const AxisBinding *right = &mapping.axes[1];
     /* While held, a nonzero threshold selects the right stick even at rest. */
-    if ((controller.mapping.activity[1] > 0 && right->type != MAP_DIRECTION) || right->threshold)
-        *movement = stick(1, track->curve_x, track->curve_y);
-    else if (available(2))
-        *movement = stick(2, track->curve_x, track->curve_y);
+    if ((controller.mapping.activity[1] > 0 && right->type != MAP_DIRECTION) || right->threshold) {
+        *movement = curved_stick(1);
+        scale_stick(movement, track->curve_x, track->curve_y);
+    } else if (available(2)) {
+        *movement = curved_stick(2);
+        scale_stick(movement, track->curve_x, track->curve_y);
+    }
     add_gyro(movement, gyro, track->scale_x, track->scale_y);
 }
 
@@ -68,14 +87,16 @@ static void bound_motion(Movement *movement, Movement gyro, const MotionBinding 
         for (unsigned i = 1; i < AXIS_BINDINGS; i++) {
             const AxisBinding *axis = &mapping.axes[i];
             if (axis->type == MAP_MOTION && controller.mapping.activity[i] > 0)
-                *movement = stick(i, axis->scale_x, axis->scale_y);
+                *movement = axis_movement(i);
         }
         movement->x += (int8_t)binding->curve_x;
         movement->y += (int8_t)binding->curve_y;
     } else if (available(1)) {
-        *movement = stick(1, binding->curve_x, binding->curve_y);
+        *movement = curved_stick(1);
+        scale_stick(movement, binding->curve_x, binding->curve_y);
     } else if (available(2)) {
-        *movement = stick(2, binding->curve_x, binding->curve_y);
+        *movement = curved_stick(2);
+        scale_stick(movement, binding->curve_x, binding->curve_y);
     }
     add_gyro(movement, gyro, binding->scale_x, binding->scale_y);
 }
@@ -158,7 +179,7 @@ void mapping_motion(void)
         for (unsigned i = 0; i < 2; i++) {
             const AxisBinding *axis = &mapping.axes[i];
             if (axis->type == MAP_MOTION && state->activity[i] > 0) {
-                movement = stick(i, axis->scale_x, axis->scale_y);
+                movement = axis_movement(i);
                 x = axis->x;
                 y = axis->y;
                 active = true;

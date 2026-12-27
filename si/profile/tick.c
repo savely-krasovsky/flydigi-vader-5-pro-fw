@@ -156,12 +156,14 @@ static void tick(unsigned index)
 {
     MappingState *state = &controller.mapping;
     MotionTrack *track = &controller.tracks[index];
-    switch (track->type) {
+    /* A rebind during the source check takes effect at the next dispatch. */
+    uint8_t type = track->type;
+    switch (type) {
         case MAP_DIRECT:
         case MAP_DELAYED:
             if (!pressed(track))
                 break;
-            if (track->type == MAP_DIRECT && track->delay)
+            if (type == MAP_DIRECT && track->delay)
                 track->delay--;
             else
                 track->active = 1;
@@ -205,7 +207,7 @@ static void tick(unsigned index)
         case MAP_EASE:
             if (track->source != AXIS_SOURCE && track->source != AXIS_SOURCE + 1)
                 break;
-            if (track->type == MAP_FOLLOW)
+            if (type == MAP_FOLLOW)
                 track_follow(index, track->source - AXIS_SOURCE);
             else
                 track_ease(index, track->source - AXIS_SOURCE);
@@ -223,7 +225,7 @@ static void tick(unsigned index)
             return;
         case MAP_LEFT_AXIS:
         case MAP_RIGHT_AXIS:
-            track_trigger(index, track->duration & 1, track->type == MAP_RIGHT_AXIS);
+            track_trigger(index, track->duration & 1, type == MAP_RIGHT_AXIS);
             return;
         case MAP_AXIS_SWITCH:
             if (!track->triggered && state->activity[1] > 0)
