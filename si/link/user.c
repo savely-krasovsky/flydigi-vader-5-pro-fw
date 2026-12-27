@@ -266,6 +266,8 @@ void user_task(void)
             task_delay(1);
         } else if (message[0] == USER_TICK) {
             task_delay(1);
+            /* Both requests can arrive during the delay. Any nonzero
+             * stop request takes priority over USB suspension. */
             if (controller.stopping) {
                 task_post(user_name, USER_STOP, 0, NULL);
                 continue;
