@@ -1804,6 +1804,9 @@ mailbox. The [radio event handler](bluetooth/lmp_event.c) assigns handles
 starting at 48. A name query uses a separate handler from the two regular
 roles. [Event tests](tests/diff_lmp_event.py) cover slot limits,
 role changes, power requests and the order of synchronous link events.
+Classic and LE report completed packets using the same `1H2` descriptor.
+The middle field is a connection handle. The tests check the descriptor
+at the HCI call as well as the packet, since `122` encodes identical bytes.
 For voice modes 0 and 1 the controller asserts after programming the DMA
 banks. The tests compare both machines at entry to the assertion handler.
 
