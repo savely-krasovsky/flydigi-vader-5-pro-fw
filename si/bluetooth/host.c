@@ -11,6 +11,7 @@
 #include "bluetooth/le_packet.h"
 #include "bluetooth/smp.h"
 #include "bluetooth/smp_block.h"
+#include "bluetooth/transport.h"
 #include "link/bluetooth.h"
 #include "reconstruction/catalog.h"
 #include "reconstruction/initial.h"
@@ -441,15 +442,30 @@ void host_acl(uint8_t *packet, uint16_t length)
         le_acl(packet, handle_low);
 }
 
+/* Event and startup notifications carry only a type. Stop requests pass
+ * a semaphore, while ACL delivery transfers the original packet. */
+typedef union {
+    uint32_t words[8];
+    struct {
+        uint32_t type;
+        union {
+            HostAcl acl;
+            Semaphore *stop;
+        };
+    };
+} HostInbox;
+
+_Static_assert(sizeof(HostInbox) == 32 && offsetof(HostInbox, acl) == 4 &&
+                   offsetof(HostInbox, stop) == 4,
+               "H4 task inbox");
+
 void host_task(void)
 {
-    /* The H4 mailbox, like the Bluetooth task mailbox, has eight words. */
-    enum { HOST_MESSAGE_WORDS = 8 };
-    uint32_t message[HOST_MESSAGE_WORDS];
+    HostInbox message;
     for (;;) {
-        if (task_wait(message) != MESSAGE_RECEIVED)
+        if (task_wait(message.words) != MESSAGE_RECEIVED)
             continue;
-        switch (message[0]) {
+        switch (message.type) {
             case HOST_EVENT: {
                 uint8_t *packet = buffer_pop(controller.host->events);
                 host_event(packet + 1);
@@ -457,12 +473,12 @@ void host_task(void)
                 break;
             }
             case HOST_ACL: {
-                uint8_t *packet = (uint8_t *)message[1];
+                uint8_t *packet = message.acl.packet;
                 /* Keep the pool owner from the two handle octets on receipt.
                  * The dispatcher samples the low byte again. */
                 unsigned low = packet[0];
                 unsigned high = packet[1];
-                host_acl(packet, message[2]);
+                host_acl(packet, message.acl.length);
                 unsigned handle = (low | high << 8) & HANDLE_MASK;
                 if (handle >= FIRST_LE_HANDLE)
                     le_release_acl(packet);
@@ -486,7 +502,7 @@ void host_task(void)
                 break;
             }
             case HOST_STOP:
-                semaphore_post((Semaphore *)message[1]);
+                semaphore_post(message.stop);
                 task_delay(10000);
                 break;
         }
