@@ -21,13 +21,16 @@ class Startup(Contexts):
         self.write(NAME, "12s", b"sys_event")
         self.call(self.symbols.get("task_launch", 0x1E29986), TASK_ENTRY, NAME)
         task, = self.read(RUNNING, "I")
-        self.entries[TASK_ENTRY] = task
-        self.cpu.add_breakpoint(TASK_ENTRY)
+        self.track_task(TASK_ENTRY, task)
+        require(self.start(scheduler=True) == task, "Highest priority task")
+        require(self.read(SCHEDULER, "I") == (len(self.entries) + 1,), "Missing idle task")
+
+    def track_task(self, entry, task):
+        self.entries[entry] = task
+        self.cpu.add_breakpoint(entry)
         words, = self.read(task + 4, "I")
         base, = self.read(task + 64, "I")
         self.tops[task] = base + words * 4
-        require(self.start(scheduler=True) == task, "Highest priority task")
-        require(self.read(SCHEDULER, "I") == (2,), "Missing idle task")
 
     def exit_task(self):
         c = self.cpu
