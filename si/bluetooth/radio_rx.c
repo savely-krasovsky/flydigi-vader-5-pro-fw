@@ -73,8 +73,7 @@ static void power_control(RadioLink *link)
 {
     RadioSettings *settings = &link->frame->primary;
     (void)settings->rssi[3];
-    unsigned reading = settings->rssi[2];
-    int level = radio_rssi(reading);
+    int8_t level = radio_rssi(settings->rssi[2]);
     unsigned direction = level < -19 ? POWER_INCREASE : level >= 0 ? POWER_DECREASE : 0;
     uint8_t decreases = link->decreases;
     bool reversed = (decreases && direction == POWER_INCREASE) ||

@@ -341,6 +341,8 @@ def frequency_handoff(pair):
     # The clock correction and the power request do not take their
     # descriptor snapshots at the same point in the interrupt.
     other = FRAMES + 180
+    mirror = 0x30000
+    traces = []
     for cpu in pair.both:
         cpu.store(other, bytes(180))
         cpu.write(LINKS+27, "B", 1)
@@ -348,12 +350,25 @@ def frequency_handoff(pair):
         cpu.write(LINKS+44, "BBBxH", 0, 0, 0, 10)
         cpu.write(FRAMES+124, "I", 0)
         cpu.write(FRAMES+136, "H", 0)
-        cpu.write(other+136, "H", 28)
+        # At gain zero, 27 is in the dead band and 28 requests more
+        # power. Publish the second value on the first RSSI read.
+        cpu.write(other+136, "H", 27)
         cpu.regs[ERROR] = 60
+        trace = []
+        traces.append(trace)
 
-        def switch(address, width, write, value, cpu=cpu):
+        def switch(address, width, write, value, cpu=cpu, trace=trace):
             if address == ERROR and not write:
-                cpu.write(LINKS+228, "I", other)
+                cpu.write(LINKS+228, "I", mirror)
+            pos = address - mirror
+            if 0 <= pos <= 180 - width:
+                if write:
+                    cpu.store(other+pos, value.to_bytes(width, "little"))
+                    return
+                trace.append((pos, width))
+                if pos == 138:
+                    cpu.write(other+136, "H", 0xC0DC)
+                return int.from_bytes(cpu.load(other+pos, width), "little")
             return cpu.mmio(address, width, write, value)
 
         cpu.cpu.set_mmio(switch)
@@ -361,8 +376,10 @@ def frequency_handoff(pair):
     drain(pair, slot=1)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
+        cpu.write(LINKS+228, "I", other)
         require(cpu.read(FRAMES+124, "i") == (-43,) and cpu.read(other+124, "I") == (0,),
                 "Correct the PLL on the frame that supplied the error sample")
+    require(traces[0] == traces[1] == [(138, 2), (136, 2)], f"RSSI latch order {traces}")
     notification(pair, 11)
     require(pair.factory.read(DESCRIPTOR+12, "I") == (2,), "Increase power for the new frame")
 

@@ -15,7 +15,9 @@ _Static_assert(sizeof(RadioRoleSwitch) == 12 && offsetof(RadioRoleSwitch, timeou
                "Radio role switch");
 
 extern const int8_t gain_offset[33];
-static inline int radio_rssi(unsigned reading)
+/* The low six bits count down from -1 dBm before gain correction.
+ * The next byte contains the receiver's six-bit gain index. */
+static inline int8_t radio_rssi(unsigned reading)
 {
     return -1 - (int)(reading & 63) - gain_offset[(reading >> 8) & 63];
 }

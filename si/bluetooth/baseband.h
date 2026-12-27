@@ -52,7 +52,9 @@ _Static_assert(offsetof(RadioFrame, rx_toggle) == 14 && offsetof(RadioFrame, tx_
                    offsetof(RadioFrame, rx_status) == 40 && offsetof(RadioFrame, rx_header) == 44 &&
                    offsetof(RadioFrame, clock_offset_low) == 48 &&
                    offsetof(RadioFrame, clock_offset_high) == 50 &&
-                   offsetof(RadioFrame, rx_bit) == 58 && offsetof(RadioFrame, rx_control) == 92,
+                   offsetof(RadioFrame, rx_bit) == 58 && offsetof(RadioFrame, rx_control) == 92 &&
+                   offsetof(RadioFrame, primary.rssi[2]) == 136 &&
+                   offsetof(RadioFrame, primary.rssi[3]) == 138,
                "BR/EDR receive descriptor");
 
 typedef struct {
