@@ -1,4 +1,5 @@
 #include "bluetooth/commands.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/literals.h"
 #include "bluetooth/format.h"
 
@@ -21,6 +22,10 @@ static const char handle_key[] = "HP";
 const char handle_four_words[] = "H2222";
 const char word_field[] = "2";
 const char opcode_only[] = "1";
+const char extended_features_fields[] = "1H11c08";
+
+_Static_assert(sizeof extended_features_fields == sizeof catalog.extended_features_fields,
+               "Extended features descriptor");
 
 const HciCommand create_connection = {0x0405, create_fields};
 

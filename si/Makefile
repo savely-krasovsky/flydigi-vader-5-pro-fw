@@ -127,7 +127,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/lmp_handle.o bluetooth/lmp_name.o bluetooth/lmp_event.o \
                    bluetooth/controller_mail.o \
                    bluetooth/controller.o bluetooth/controller_task.o bluetooth/worker.o bluetooth/hci.o \
-                   bluetooth/classic_information.o bluetooth/classic_device.o bluetooth/link_control.o \
+                   bluetooth/classic_information.o bluetooth/classic_device.o \
+                   bluetooth/lmp_forward.o bluetooth/link_control.o \
                    bluetooth/link_policy.o \
                    input/battery.o link/user.o usb/status.o usb/transfer.o usb/scsi.o usb/irq.o)
 # The Classic decoder shares register allocation with the packet readers.
@@ -207,7 +208,7 @@ MODULES := bluetooth/aes128 bluetooth/classic_irq \
            bluetooth/le_alloc \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
-           bluetooth/lmp_challenge bluetooth/lmp_command bluetooth/lmp_encryption bluetooth/lmp_forward \
+           bluetooth/lmp_challenge bluetooth/lmp_command bluetooth/lmp_encryption \
            bluetooth/lmp_pair_check bluetooth/lmp_pair_number \
            bluetooth/lmp_role_request bluetooth/lmp_scan bluetooth/lmp_slave_key \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/smp_block \
