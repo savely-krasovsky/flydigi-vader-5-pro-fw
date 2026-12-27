@@ -154,5 +154,20 @@ with an unassigned line number. The reconstructed pad helpers return
 failure in this case. The BR23 header
 `include_lib/driver/cpu/br23/asm/usb.h` in AC63 release v0.4.0 identifies
 USB input bits 9 and 10 and high-threshold bits 13 and 14.
-The supported [pad routes](../tests/diff_wakeup.py) and
-[standby timing](../tests/diff_power_cycle.py) are checked separately.
+Both switches use the saved pad number. Only 63 and 64 reach the
+auxiliary switch, so its default at `0x1e0b0de` cannot run through
+this entry. Numbers 56–60 or 65–255 reach the USB default at
+`0x1e0b102`. Neither board profile supplies those values. Record 123
+chooses a table at `0x1e15258` or `0x1e15288`. Both tables route PA15
+and D+ to channels 1 and 2. The [charger](../tests/diff_charge.py)
+configures AUX0 (63) on channel 7 and masks it again. The
+[shutdown path](../tests/diff_power_cycle.py) reuses the active table.
+
+[Board startup](../tests/diff_board_start.py) distinguishes a missing
+`vm` directory entry from an erased partition. A missing entry causes
+`sd_start` to request a P33 reset before SPI0 identification or wake
+setup. With power held on in the emulator the scheduler reaches idle.
+An erased 8 KiB partition with a valid entry takes the normal path.
+The NOR driver erases both sectors and writes the current bank marker.
+The default wake profile is active by ADC setup. These tests make no
+assumption about how quickly physical power drops after a reset.

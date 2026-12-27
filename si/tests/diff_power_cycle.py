@@ -14,7 +14,7 @@ from p33 import MASK, READ, SET, WRITE
 from power_cycle import PowerCycle
 from sleep import PMU_CONTROL, POWER, USB_IDLE
 from timers import TIMER_RAM
-from wakeup import PIN_TABLE, bind_charger_wake
+from wakeup import PIN_TABLE, bind_charger_wake, check_board_wake
 
 PAUSED = 0x11978
 PA_INPUT = 0x1E5004
@@ -307,6 +307,7 @@ def compare_settings(elf, app):
             device.write(POWER + 49, "B", 0xFF)
             device.p33.regs.update({0x94: reset, 0xC0: pin})
             device.board_setup(record)
+            check_board_wake(device, signature and wake == 198)
             require(device.events == [("read", 123, 24)], "Settings key")
             require(device.read(BOARD, "B") == (slot if signature and slot <= 8 else 0,), "Slot")
             require(device.read(CONTROLLER + 34, "B") == (184,), "Forced motor profile")
@@ -337,6 +338,8 @@ def compare_shutdown(elf, app):
                 cpu.write(POWER+368, "I", 0)
             cpu.p33.regs.update({0xA8: source, 0x93: 4})
         pair.call("shutdown_prepare", 0x1E0B396, result=True, budget=50000)
+        for cpu in pair.both:
+            check_board_wake(cpu, variant == 198)
         require(pair.factory.read(LOCK_DEPTH, "I") == (1,), "Remain in critical section")
     return pair.results()
 
