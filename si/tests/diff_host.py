@@ -581,11 +581,11 @@ def compare_inbox(elf, app):
 
 def compare_acl(elf, app):
     # Each message reuses the same nested ACL frame. Compare all bytes
-    # from the feature slot to the history record, including the gap
-    # after the transfer buffer. The decoder has a private write header.
+    # before the history record, including the reserved prefix and the
+    # gap after the transfer buffer.
     frame = HOST_STACK_TOP - HOST_FRAME - ACL_FRAME
     pair = KernelPair(elf, app, ((CONTROLLER, 6712), (PACKET, 256), (0x2962, 1),
-                                 (frame+3, 75)), AclHost)
+                                 (frame, 78)), AclHost)
     for cpu in pair.both:
         cpu.launch(acl_only=True)
         cpu.store(frame, b"\x39"*78)

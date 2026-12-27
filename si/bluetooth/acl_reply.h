@@ -68,7 +68,8 @@ typedef union {
  * largest declarations borrow its first three octets. Keep both views
  * in the union so every copied H4 packet fits its destination. */
 struct AclPrimary {
-    AttWriteHeader request;
+    /* Both ATT write forms leave these bytes before the first reply untouched. */
+    uint8_t reserved[3];
     union {
         PairingPacket packet;
         char version[ATT_VERSION_LENGTH];
@@ -84,7 +85,7 @@ struct AclPrimary {
 
 _Static_assert(offsetof(AclPrimary, packet) == 3 && offsetof(AclPrimary, standard) == 10 &&
                    offsetof(AclPrimary, transfer) == 60 && sizeof(AclPrimary) == 76,
-               "ACL request, features and transfer buffers");
+               "ACL features and transfer buffers");
 _Static_assert(sizeof(AclSecondary) == CLASSIC_REPLY_CAPACITY && sizeof(AclTransfer) == 16,
                "ACL reply workspaces");
 

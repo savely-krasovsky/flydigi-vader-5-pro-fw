@@ -1,5 +1,4 @@
 #include "bluetooth/gatt.h"
-#include "bluetooth/bytes.h"
 #include "bluetooth/acl_reply.h"
 #include "reconstruction/ram.h"
 #include "reconstruction/catalog.h"
@@ -258,18 +257,14 @@ void att_receive(const AttQuery *query, AclReplies *replies)
     uint8_t opcode = query->pdu[0];
     switch (opcode) {
         case ATT_WRITE:
-        case ATT_WRITE_COMMAND: {
-            AttWriteHeader *prefix = &replies->primary->request;
-            prefix->opcode = opcode;
-            __builtin_memcpy(prefix->handle, &query->start, sizeof prefix->handle);
-            const uint8_t *value = query->pdu + sizeof *prefix;
-            if (prefix->opcode == ATT_WRITE)
-                att_write_request(bt_load16(prefix->handle), value, query->l2cap_length);
-            else
-                att_write_command(value, query->l2cap_length[0] - (int)sizeof *prefix,
-                                  replies->primary->transfer.serial);
+            att_write_request(query->start, query->pdu + sizeof(AttWriteHeader),
+                              query->l2cap_length);
             break;
-        }
+        case ATT_WRITE_COMMAND:
+            att_write_command(query->pdu + sizeof(AttWriteHeader),
+                              query->l2cap_length[0] - (int)sizeof(AttWriteHeader),
+                              replies->primary->transfer.serial);
+            break;
         case ATT_READ:
             att_read(query->start, query->bearer, replies->primary);
             break;

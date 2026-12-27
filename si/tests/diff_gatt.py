@@ -609,9 +609,8 @@ def compare_writes(elf, app):
         require(cpu.read(CONTROLLER+3026, "B") == (2,), "Original output profile selected")
 
     # Reuse one live ACL frame for writes, reads and full declarations.
-    # The rebuilt decoder can spill a three-byte write header before the
-    # feature slot. Start with different residue there and compare every
-    # byte of the reply area, including untouched tails, after each call.
+    # Keep different markers in the three bytes preceding the feature
+    # slot. Neither write form copies the ATT header into this frame.
     pair.prepare()
     for cpu in pair.both:
         cpu.write(CONTROLLER+1326, "B", 1)
@@ -634,6 +633,9 @@ def compare_writes(elf, app):
         require(event == expected[0] and
                 (data == expected[1] if event == "input" else data[8:].startswith(expected[1])),
                 "ATT reply on repeated write and declaration requests")
+        require(pair.factory.load(pair.factory.call_stack-ACL_FRAME, 3) == b"\x39"*3 and
+                pair.rebuilt.load(pair.rebuilt.call_stack-ACL_FRAME, 3) == b"\xd7"*3,
+                "Reserved bytes before the ACL reply")
         require(pair.factory.load(pair.factory.call_stack-ACL_FRAME+3, 73) ==
                 pair.rebuilt.load(pair.rebuilt.call_stack-ACL_FRAME+3, 73),
                 "Complete primary reply and transfer workspace after frame reuse")
