@@ -580,9 +580,15 @@ def compare_inbox(elf, app):
 
 
 def compare_acl(elf, app):
-    pair = KernelPair(elf, app, ((CONTROLLER, 6712), (PACKET, 256), (0x2962, 1)), AclHost)
+    # Each message reuses the same nested ACL frame. Compare all bytes
+    # from the feature slot to the history record, including the gap
+    # after the transfer buffer. The decoder has a private write header.
+    frame = HOST_STACK_TOP - HOST_FRAME - ACL_FRAME
+    pair = KernelPair(elf, app, ((CONTROLLER, 6712), (PACKET, 256), (0x2962, 1),
+                                 (frame+3, 75)), AclHost)
     for cpu in pair.both:
         cpu.launch(acl_only=True)
+        cpu.store(frame, b"\x39"*78)
         cpu.write(CONTROLLER+88, "B", 48)
         cpu.write(CONTROLLER+1326, "B", 1)
     for handle, channel, pdu in (
@@ -590,7 +596,10 @@ def compare_acl(elf, app):
             (80, 5, pack("<BB5H", 18, 25, 8, 9, 9, 99, 600)),
             (80, 4, pack("<BH", 10, 14)),
             (80, 4, pack("<BHH", 18, 41, 1)),
-            (80, 4, b"\x52\x27\x00\x11\x24\x33")):
+            (80, 4, b"\x52\x27\x00\x11\x24\x33"),
+            (80, 4, pack("<BHHH", 8, 22, 40, 0x2803)),
+            (80, 4, pack("<BHH", 18, 50, 0)),
+            (80, 4, pack("<BH", 10, 14))):
         packet = pack("<4H", handle | 0x2000, len(pdu)+4, len(pdu), channel) + pdu
         for cpu in pair.both:
             cpu.store(PACKET, packet)
@@ -606,7 +615,7 @@ def compare_acl(elf, app):
         require(cpu.load(0x299c+45, 2) == b"\x24\x33", "Host task to motor feedback")
     # The host's own spill area fixes the address of the nested record
     # buffer. A missing or short record reuses its previous bytes.
-    history_slot = HOST_STACK_TOP - HOST_FRAME - ACL_FRAME + 78
+    history_slot = frame + 78
     address = b"ABCDEF"
     identity = bytes(range(16))
     rng = Random(104)

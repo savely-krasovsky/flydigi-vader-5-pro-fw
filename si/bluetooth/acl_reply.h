@@ -57,17 +57,6 @@ typedef union {
     uint8_t declarations[CLASSIC_REPLY_CAPACITY];
 } AclSecondary;
 
-/* One seven-byte slot stages the SMP feature PDU or Main revision.
- * Keep the entire 53-byte declaration template in bounds even though
- * the original 50-byte workspace extends into the transfer slot. */
-struct AclPrimary {
-    union {
-        PairingPacket packet;
-        char version[ATT_VERSION_LENGTH];
-    };
-    uint8_t standard[ATT_TEMPLATE_CAPACITY];
-};
-
 /* Main serial replies and the pairing confirmation have disjoint
  * lifetimes at the same address in the dispatcher. */
 typedef union {
@@ -75,14 +64,32 @@ typedef union {
     uint8_t serial[FLASHPLAY_SERIAL_SIZE];
 } AclTransfer;
 
-_Static_assert(offsetof(AclPrimary, standard) == 7 && sizeof(AclPrimary) == 60,
-               "ACL feature and declaration buffers");
+/* The short reply is followed by a 16-byte transfer slot. The three
+ * largest declarations borrow its first three octets. Keep both views
+ * in the union so every copied H4 packet fits its destination. */
+struct AclPrimary {
+    AttWriteHeader request;
+    union {
+        PairingPacket packet;
+        char version[ATT_VERSION_LENGTH];
+    };
+    union {
+        struct {
+            uint8_t standard[SHORT_REPLY];
+            AclTransfer transfer;
+        };
+        uint8_t declarations[ATT_TEMPLATE_CAPACITY];
+    };
+};
+
+_Static_assert(offsetof(AclPrimary, packet) == 3 && offsetof(AclPrimary, standard) == 10 &&
+                   offsetof(AclPrimary, transfer) == 60 && sizeof(AclPrimary) == 76,
+               "ACL request, features and transfer buffers");
 _Static_assert(sizeof(AclSecondary) == CLASSIC_REPLY_CAPACITY && sizeof(AclTransfer) == 16,
                "ACL reply workspaces");
 
 struct AclReplies {
     AclPrimary *primary;
-    AclTransfer *transfer;
     uint8_t *history;
     AclSecondary *secondary;
 };

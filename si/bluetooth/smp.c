@@ -118,7 +118,8 @@ void smp_receive(const uint8_t *pdu, AclReplies *replies)
                           state->local_confirm);
             break;
         case PAIRING_RANDOM:
-            pairing_random(value, replies->primary->standard, replies->transfer->confirmation);
+            pairing_random(value, replies->primary->standard,
+                           replies->primary->transfer.confirmation);
             break;
         case IDENTITY_INFORMATION:
             copy_octets(controller.flashplay.peer_key, value, sizeof controller.flashplay.peer_key);

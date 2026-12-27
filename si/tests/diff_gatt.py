@@ -99,9 +99,15 @@ def compare(elf, app):
             (16, 21, 21, 2, "standard"), (12, 16, 7, 2, "secondary"),
             (17, 33, 7, 3, "secondary"), (23, 33, 7, 3, "secondary"),
             (1, 11, 7, 3, "standard")):
+        for cpu in pair.both:
+            cpu.store(cpu.call_stack-ACL_FRAME+60, b"\xa5"*16)
         response = query(8, first, last, 0x2803, workspace=workspace)
         require(response[:2] == bytes([9, width]) and len(response) == 2+width*count,
                 "Characteristic list in selected workspace")
+        tail = response[-3:] if width*count == 42 else b""
+        for cpu in pair.both:
+            require(cpu.load(cpu.call_stack-ACL_FRAME+60, 16) == tail.ljust(16, b"\xa5"),
+                    "Only a full declaration list borrows the start of the transfer slot")
     # Check both HID write handles against the actual discovery replies.
     require(query(8, 36, 41, 0x2803)[:7] == pack("<BBHBH", 9, 21, 38, 16, 39),
             "UART TX notification characteristic")
@@ -127,8 +133,7 @@ def compare(elf, app):
         first, second = cpu.reply_bases["standard"], cpu.reply_bases["secondary"]
         require(first+53 <= second or second+32 <= first, "Disjoint H4 discovery buffers")
         require(second == cpu.call_stack-ACL_FRAME+460, "Classic slot for ATT declarations")
-    require(pair.factory.reply_bases["standard"] == pair.factory.call_stack-ACL_FRAME+10,
-            "SI H4 discovery buffer")
+        require(first == cpu.call_stack-ACL_FRAME+10, "H4 discovery buffer")
     # Replace the wire type just as the host publishes the CID. A
     # Find By Type Value request reads its trailing value separately.
     for profile in (1, 4):
@@ -262,8 +267,7 @@ def compare_reads(elf, app):
         standard, value = cpu.reply_bases["standard"], cpu.reply_bases["value"]
         require(standard+53 <= value or value+255 <= standard, "Disjoint ATT reply buffers")
         require(value == cpu.call_stack-ACL_FRAME+617, "ATT value ends at the saved registers")
-    require(pair.factory.reply_bases["standard"] == pair.factory.call_stack-ACL_FRAME+10,
-            "SI H4 read buffer")
+        require(standard == cpu.call_stack-ACL_FRAME+10, "H4 read buffer")
 
     for cpu in pair.both:
         cpu.write(CONTROLLER+1326, "B", 1)
@@ -603,4 +607,34 @@ def compare_writes(elf, app):
         require(cpu.replace_block is None and cpu.load(CONTROLLER+3852, 20) == bytes(20),
                 "Flashplay receive buffer replaced")
         require(cpu.read(CONTROLLER+3026, "B") == (2,), "Original output profile selected")
+
+    # Reuse one live ACL frame for writes, reads and full declarations.
+    # The rebuilt decoder can spill a three-byte write header before the
+    # feature slot. Start with different residue there and compare every
+    # byte of the reply area, including untouched tails, after each call.
+    pair.prepare()
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+1326, "B", 1)
+        cpu.write(CONTROLLER+460, "B", 1)
+        cpu.write(CONTROLLER+91, "B", 1)
+        cpu.write(CONTROLLER+5, "B", 0)
+        cpu.store(cpu.call_stack-ACL_FRAME, b"\x39"*76)
+    pair.rebuilt.store(pair.rebuilt.call_stack-ACL_FRAME, b"\xd7"*3)
+    serial_request = b"\x52\x27\x00\xa5\xa0\0\0"
+    serial_reply = checked(b"\xa5\xa0"+pair.factory.load(CONTROLLER+682, 13))
+    for payload, expected in (
+            (serial_request, ("input", serial_reply)),
+            (pack("<BHH", 18, 41, 1), ("hci", b"\x13")),
+            (pack("<BH", 10, 14), ("hci", b"\x0b")),
+            (pack("<BHHH", 8, 22, 40, 0x2803), ("hci", b"\x09\x07")),
+            (serial_request, ("input", serial_reply)),
+            (pack("<BHH", 18, 50, 0), ("hci", b"\x13")),
+            (pack("<BHHH", 8, 41, 49, 0x2803), ("hci", b"\x09\x15"))):
+        event, data = pair.receive(4, payload)[0]
+        require(event == expected[0] and
+                (data == expected[1] if event == "input" else data[8:].startswith(expected[1])),
+                "ATT reply on repeated write and declaration requests")
+        require(pair.factory.load(pair.factory.call_stack-ACL_FRAME+3, 73) ==
+                pair.rebuilt.load(pair.rebuilt.call_stack-ACL_FRAME+3, 73),
+                "Complete primary reply and transfer workspace after frame reuse")
     return pair.results()

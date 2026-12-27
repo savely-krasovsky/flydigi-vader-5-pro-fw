@@ -131,7 +131,7 @@ def compare(elf, app):
     for cpu in pair.both:
         template = cpu.symbols.get("serial_literals", 0x1E14A33) + 15
         cpu.write(template+7, "H", SIGNALING)
-    require(pair.factory.reply_base == pair.factory.call_stack-ACL_FRAME+10, "SI primary reply area")
+        require(cpu.reply_base == cpu.call_stack-ACL_FRAME+10, "Primary reply area")
 
     # The identifier and handle have been sampled when the request
     # channel becomes visible. The opcode is still on the wire.
@@ -162,12 +162,8 @@ def compare(elf, app):
         cpu.next_features = replacement
     (_, answer), = pair.receive(SECURITY, original)
     for cpu in pair.both:
-        # The factory primary buffer starts three bytes into the frame.
-        # The current C buffer owns three extra declaration bytes, so its
-        # staging slot starts earlier. Both touch the same seven bytes
-        # immediately before their short response.
         slot = cpu.reply_base - len(original)
-        require(cpu.call_stack-ACL_FRAME <= slot, "SMP staging within the ACL frame")
+        require(slot == cpu.call_stack-ACL_FRAME+3, "SMP feature slot before the primary reply")
         require(cpu.next_features is None and cpu.feature_copies == [
             (PAIR_REQUEST, PACKET+8, original),
             (PAIR_REQUEST, slot, bytes([1])+replacement),
