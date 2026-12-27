@@ -6,7 +6,7 @@ enum { JITTER_DIVISOR = 8 };
 
 /* A released contact still belongs to the next report. Keep the slot
  * reserved until the report producer clears its release flag. */
-void track_start_button(unsigned binding, uint8_t delay)
+void track_start_button(uint8_t binding, uint8_t delay)
 {
     for (uint8_t i = 0; i < TRACK_COUNT; ++i) {
         MotionTrack *track = &controller.tracks[i];
@@ -31,7 +31,7 @@ void track_start_button(unsigned binding, uint8_t delay)
     }
 }
 
-uint8_t track_start_motion(unsigned binding, uint8_t delay)
+uint8_t track_start_motion(uint8_t binding, uint8_t delay)
 {
     unsigned i;
     for (i = 0; i < TRACK_COUNT; ++i) {
