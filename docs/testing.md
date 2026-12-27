@@ -81,17 +81,18 @@ change and still do the same, which is what the tests are for.
 ## SI companion
 
 The [SI build](../si/README.md) has separate targets during reconstruction.
-`make -C si check` runs the linked component on a PI32v2 emulator.
-`make -C si check-main` connects Main running in Unicorn to that component
-at the GPIO and SPI registers. It clocks each byte, delivers the SI port and
-DMA interrupts and checks the interrupted registers on return. Neither
-target needs a factory image. The optional `make -C si diff` runs the same inputs against independent copies of the
-component and factory application. It compares replies, selected RAM with
-guard regions and ordered service calls. Its instruction coverage only
-counts factory instructions executed in those cases. The tests model
-external calls and hardware and do not run the complete firmware.
-`make -C si match` separately compares complete linked sections at their
-original addresses and catches regressions in exact matches.
+`make -C si IMAGE=application image check-image` links an independent
+application and boots the flat image from reset. It uses the BR23 SDK
+profile and requires no factory files. `make -C si check-main` connects
+Main running in Unicorn to SI at the GPIO and SPI registers.
+
+With the reference installed, `make -C si practical DIFF_JOBS=4` tests
+the independent application, including cold boots, linked ARM exchanges
+and differential checks with ordered RAM observations. ROM and physical
+devices are modeled. The [verification notes](../si/docs/verification.md)
+list the observations and limitations. `make -C si SDK=1 regions` checks
+exact ranges at their original addresses, runs the layout and component
+comparisons and reports how their instruction coverage overlaps.
 
 ## What the tests do not cover
 

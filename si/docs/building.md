@@ -1,0 +1,282 @@
+# PI32v2 builds and linker inputs
+
+[SI 3.6.0.5](../README.md)
+
+## Layout image
+
+After [setup](../README.md#tools-and-reference), build and boot the
+layout image without the reference. These targets select the pinned BR23 SDK libraries.
+
+```sh
+make -C si image
+make -C si check-image
+```
+
+The [two-pass link](../tools/place.py) resolves the application from the
+recovered modules, runtime and SDK. Only mask ROM calls, hardware and shared
+RAM addresses remain external. The [image builder](../tools/image.py) checks for
+unresolved symbols, absolute imports into application flash and overlapping
+loads. It places the ELF segments by physical address and clears gaps, including the beginning
+of RAM. The output `si/out/sdk/layout.bin` is a 217,948-byte raw program
+for offline tests. It has no update container or hardware validation.
+
+The RAM copy contains 18 zero-initialized scheduler and radio sections
+(128 bytes). Their ELF type is `SHT_NOBITS`. [Reset tests](../tests/diff_reset.py)
+start with dirty RAM and verify each object against the original at the
+kernel handoff. The boot test checks the corresponding bytes in each flat
+image. These objects have no load bytes of their own and remain outside
+the exact range total.
+
+The [boot test](../tests/image_boot.py) executes only the flat file. It uses ELF
+symbols for breakpoints and checks. It boots eight times with simulated ROM,
+peripherals, trims and populated VM records. Each run exercises HCI startup,
+four Main transactions and forty gamepad frames. Run `make -C si compare-image`
+after `reference` to compare with a second CPU running the original. The test
+checks peripheral activity, HCI and SPI traffic, input and LED frames, and
+selected RAM windows. It checks relocated pointers against the expected
+symbols on both CPUs. See the [startup tests](../tests/diff_dongle.py) and
+limitations below.
+
+`compare-image` also counts equal byte positions in the two flat files,
+including coincident zeros. This number depends on placement and includes
+partial matches. `make -C si SDK=1 match` measures whole ranges at their
+original addresses in the same link. Do not add these counts or infer a
+percentage of functional equivalence from either.
+
+## Independent application
+
+For the independent application, run
+`make -C si IMAGE=application image check-image`. The simpler
+[linker script](../reconstruction/application.ld) groups modules by subsystem
+and writes `si/out/sdk/application.bin`. Building and booting this file
+requires the local toolchain, SDK inputs and emulator. Neither the factory
+image nor the two research maps (`layout.map` and `sdk.map`) are inputs.
+The event registry computes IDs over pointers, so both links retain the addresses of the two listeners and
+their task name. The same `compare-image` test accepts either build.
+For `IMAGE=application` this target also runs [HCI checks](../tests/diff_hci.py)
+on the independently linked ELF. They compare all 40 command descriptors,
+including padding and the terminating bytes of their format strings, and
+check the H4 callback table before exercising the transport. Pointer fields
+are compared against the corresponding linked symbols. The layout tests
+also require the original addresses.
+
+The same target checks the controller worker list and the registered
+[Classic RX and clock interrupts](../tests/diff_classic_start.py) after
+controller startup with RF calibration skipped. It also compares
+[LE reservations](../tests/diff_le_schedule.py) and [radio commands](../tests/diff_le.py).
+One connection test replaces the LLData record at the scheduling callback.
+The access address and CRC have already been copied at that point. The radio
+uses the updated window, interval, hop and channel map.
+
+## Build and test the recovered code
+
+```sh
+make -C si
+make -C si check
+make -C si check-main
+make -C si diff
+make -C si match V=1
+```
+
+The [BR23 HID project](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/apps/hid/board/br23/Makefile)
+uses `-Oz -g`. On the pinned compiler, debug information also affects code
+generation. For example, the four [slot mask routines](../bluetooth/slots.c)
+use a loop test before the first iteration. All 168 bytes match with the
+SDK settings. Dropping `-g` moves the initial tests and shortens the routines.
+DWARF stays in the ELF for analysis. It contributes no bytes to the match.
+The slot scheduler also demonstrates why translation units matter. In one
+module the compiler emits a short call from `slot_timer_set` to
+`slot_timer_schedule` and a longer one to the more distant `classic_clock`.
+Placing every function in a separate section lengthens the first call and
+moves the timer entry point out of its original slot.
+The compiler uses the HID project's `-pi32v2-enable-rep-memop` backend option
+for the native C modules. It enables hardware repeat loops for memory
+operations such as copying the USB control state in
+[`hid_set_report`](../usb/features.c).
+
+Install the repository's formatting tools with
+`make venv` at the root for `make -C si format-check`.
+
+## Runtime and component tests
+
+The default target builds `si/out/component.elf` from the C and
+assembly modules and the pinned compiler libraries. It needs no factory
+files, research experiments or SDK. It places code at
+a separate address for testing. [imports.ld](../reconstruction/imports.ld)
+lists fallback services for builds without the SDK. [rom.ld](../reconstruction/rom.ld)
+defines mask ROM and shared memory addresses. The test CPU traps on an imported
+flash service unless the test explicitly models its effects. A matched caller can still refer to an
+unimplemented service at its known address. The linker owns one controller
+workspace at `0x7310`. [controller.h](../reconstruction/controller.h) describes
+the known fields and exposes the workspace address to packet writers.
+[ram.h](../reconstruction/ram.h) defines its word-aligned storage for tasks
+and checks the field offsets. Both use the same `controller_memory` symbol.
+
+For a module with short internal branches the layout places the entire
+compiled text section at once. It maximizes the number of function starts
+at their original addresses. Ties favor more bytes in same-size functions
+at those addresses, then the first candidate. Only ELF symbols and the
+range map enter that choice. The reference is read separately by the
+comparison step.
+
+Both links use the R3 toolchain's `libc.a` and `libcompiler-rt.a`.
+The linker loads the library members before assigning the BR23 mask ROM
+addresses for six C library functions. This keeps the flash implementations
+in the image even when calls go to ROM. The layout checks the two archives'
+complete linked text spans (602 and 1,828 bytes) including the relocation
+from double subtraction to addition. The runtime subtotal is part of the
+exact code count. It measures library reuse, separate from both the vendor
+Bluetooth SDK and locally reconstructed C.
+
+[Runtime tests](../tests/diff_runtime.py) enter these flash functions
+directly in both CPUs. Python supplies independent results for overlap,
+unaligned memory, string boundaries, binary64 arithmetic and conversions.
+The tests also check the R3 result for invalid arithmetic and signed
+conversion of very large values. The execution report includes these
+direct probes even when application calls use a mask ROM entry instead.
+
+## Include the BR23 Bluetooth libraries
+
+```sh
+make -C si sdk
+make -C si SDK=1 all check check-main diff match
+```
+
+The [BR23 SDK headers](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/fdc018de81629e21e594d677cf05f87d288be0f0/cpu/br23)
+give the register and mask ROM names. The ROM addresses for copying,
+comparing and clearing memory agree with the application.
+
+The SDK profile writes to `si/out/sdk`. It uses the AC63 0.4.0 release and
+the single-curve [micro-ecc](https://github.com/kmackay/micro-ecc/tree/2bc81fd84556f01768f37fa60e85f2187ac00c8a)
+interface. The [build rules](../sdk/Makefile.inc) verify each download by SHA-256
+and use JieLi's LTO linker for the R3 core. For an offline build supply
+these files under `work/si/lib` before running Make.
+
+| Source | Files relative to `work/si/lib` |
+| --- | --- |
+| AC63 BR23 | `crypto_toolbox_Osize.a`, `btctrler.a` |
+| micro-ecc | `micro-ecc/uECC.c`, `micro-ecc/uECC.h`, `micro-ecc/LICENSE.txt` |
+
+Keep the upstream license with any redistribution that includes the library.
+No SDK archive is distributed here. See the [SDK comparison](../research/sdk/).
+
+The [SSP](../sdk/ssp.c) and [Classic](../sdk/classic.c) adapters expose the library
+interfaces. The Classic role handlers call the latter during legacy
+pairing and authentication. Secure Simple Pairing now selects the association
+model and transfers both coordinates in three 16-byte packets. Tests check
+355 capability combinations, the acknowledgements on an open ACL link,
+all 20 passkey rounds, and accepted and rejected checks in each mode.
+The [role handlers](../bluetooth/lmp_pair_role.c) also run together. In the SDK
+profile neither test ELF requires a service at an absolute address in the
+factory application. This says nothing about omitted code with no incoming
+references or the position of the routines in flash.
+
+The [key agreement adapter](../sdk/curve.c) uses the P-192 build of micro-ecc
+with `uECC_SQUARE_FUNC=0`. The [AC63 0.4.0 configuration](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/crypto_toolbox/micro-ecc/uECC.h#L10-L20)
+sets both options, even though its compiled toolbox supplies the newer
+multi-curve interface. This source revision predates runtime curve selection.
+Its three constant sections total 96 bytes. They and 14 complete functions
+(564 bytes including the public key adapter) match after linking. The
+[layout](../reconstruction/sdk.map) leaves the other six entries open.
+Several upstream revisions produce the same code in this configuration.
+
+The bare-metal fallback in that release has no entropy source.
+The [BR23 port](../sdk/br23-random.patch) provides one byte per hardware read
+in a build-directory copy of the C source. The downloaded file stays
+unchanged. The controller's 24-byte parameter section is linked separately
+from `lmp.o` to avoid pulling in stereo audio policy. A loopback test
+compares both outputs and the 24 register reads on each CPU.
+
+The link pulls `authentication.o` from `btctrler.a`. Both profiles use
+the reconstructed C implementations of the assertion handler, byte order
+conversion, controller packet formatting and receive pool allocation.
+See `si/out/sdk/layout.map` for library membership.
+
+[The SDK layout](../reconstruction/sdk.map) places entire compiler sections.
+The linker places the adapters in free space. As in the native modules, each match
+requires a complete named function or section at its original address.
+The SDK subtotal of 3,802 code bytes and 1,665 data bytes comes from vendor
+IR. The same toolbox appears in thirteen releases. This match alone cannot
+identify the SDK version. Two arithmetic helpers differ in size and shift
+later functions in their section. No space is inserted to compensate.
+
+The tests compare both sets of four adapter calls against the original
+library ABI with synthetic inputs, including the receive pool contents
+after each Classic operation. They also check SHA-256 against Python's
+hashlib at padding boundaries. The SDK profile uses the same RAM and ROM
+definitions as the default link.
+
+## Linking at recovered addresses
+
+`make -C si layout` links the available code at the recovered addresses.
+[The layout](../reconstruction/layout.map) lists half-open ranges. When a module
+occupies one contiguous span, it keeps the compiler's short calls between
+neighbours. The linker plan chooses the base that puts the most symbols at
+their known addresses within that span, using only object offsets and the
+map. For example, both VM write entry points branch directly to a shared
+append routine in the same module. Other functions use separate sections.
+A static helper emitted in multiple objects can be named by source path,
+as in `.text.bluetooth.packet_pool.list_insert_tail`. The planner selects the
+individual object and the checker verifies the local ELF symbol against its
+source file.
+
+The first link, `probe.elf`, measures the sizes of these sections after LTO
+and merging. For a named constant or initialized variable without a
+native input, the probe looks for the same section in the LTO object.
+This keeps the layout independent of which source files use LTO.
+The second pass reads section ownership and alignment from the
+link map and object headers. A body that outgrows its slot can keep its
+start if the adjacent space is free. Other inputs go into the smallest
+remaining gaps that fit, largest inputs first. The linker resolves each
+call and relocation from the original objects. An overlap, missing input
+or exhausted space stops the build. The planner reads no reference bytes.
+`check` runs against the component link and the final layout.
+
+LTO function sizes first appear in the probe. When two entries contend for
+an address, [placement](../tools/place.py) reserves the ones that fit their
+original spans before trying longer neighbours. This preserves the SPI
+pending test used by both the LED and Main interrupts.
+
+The BR23 SDK optimizes clock queries with constant names. The
+[clock lookup](../driver/clock_lookup.h) uses the same JieLi attribute as
+`clk_get` in the [AC63 SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/tree/fdc018de81629e21e594d677cf05f87d288be0f0).
+In `cpu/br23/liba/cpu.a`, the LLVM function in `clock.c.o` has the
+`always-inline-when-const-args` attribute. The build has no dependency on
+that archive. This object also declares `strcmp` as `readonly`. Our
+freestanding C headers omit that information, so the ROM declaration in
+the clock interface uses the C compiler's `pure` attribute. It can read
+memory, including both strings, but does not change the clock registers
+or write memory. Even a constant query runs ROM comparisons. The
+[clock tests](../tests/test_bus.py) check the order and the address of every
+name in the [literal pool](../reconstruction/literals.h).
+
+The [constant table](../reconstruction/catalog.h) starts at 0x1e14570.
+Clock lookups use the first three-byte name eight bytes into the table.
+ATT packet builders, SPI setup, Switch replies and Timer 1 divisors use
+the same base. Two USB handshake packets precede the
+[report maps](../reconstruction/report_catalog.h) at 0x1e1557c. The USB
+descriptor selector uses that second base. The Switch startup code reads
+the factory page between the maps using the first base. The last report
+descriptor ends at 0x1e158c5. The four Bluetooth inquiry responses start
+there, without any alignment gap. The Switch MCU checksum lookup uses
+the first base plus 5,973 bytes. The AES S-box follows the checksum table
+at 0x1e15dc5. Both the key schedule and the block transform index it from
+the first base. The linked table ends at 0x1e15ec5, covering 6,485 bytes
+and omitting the trailing C structure padding.
+Each module supplies its own constants. The [catalog script](../reconstruction/catalog.ld.in)
+orders the input sections in both the component and standalone links.
+Make substitutes the output directory in native object names. The layout
+link places each constant separately and checks its size against the map.
+The [layout tests](../tests/test_layout.py) verify the address of every member.
+
+The [initialized counters](../reconstruction/initial.h) include the Main
+version and both tick sources. These C objects have checked field
+offsets and initializers. The comparison covers each group as a whole,
+including its internal padding. The PIN reply, startup clocks and tick
+interrupt use the same definitions in the independent application link.
+
+The compiler also groups constants of equal width. The plan keeps a
+constant pool together when every object has a matching size and relative
+offset. The comparison checks the linked address, length and bytes of each
+symbol independently. This covers the two serial characteristic UUIDs
+without splitting the object sections.

@@ -1,0 +1,142 @@
+# Main and SI over SPI
+
+[SI 3.6.0.5](../README.md)
+
+## ARM and PI32v2 interoperation
+
+The [link](../link/) accepts all seven requests from
+[Main](../../main/display/board_client.c). See [the protocol](../../docs/protocol.md#main-and-si)
+for the fields and reset path. The component tests use
+[pi32v2-emu](https://github.com/pskillen/pi32v2-emu). The `check-main` target
+uses the [Main build tools](../../main/README.md) and runs the linked ARM client
+against `component.elf` and `layout.elf`. With `SDK=1` it also runs against
+the independently linked `application.elf`. Each link starts with fresh
+emulators. Both SPI drivers run against a model of GPIO and byte clocks,
+including the port and DMA interrupts on SI. It covers both uploads, version,
+selection, pairing, display, exchange and polling. The same test follows
+the 13-byte Main serial number and the SI version from `board_version`
+to two Flashplay notifications. It checks the serial bytes, reversed
+version octets and both checksums before the radio send.
+
+For `application.elf` the [scheduled exchange](../tests/interop.py) boots SI
+into Flashplay and connects a simulated LE peer. On Main, `device_init`
+builds a serial number from a synthetic STM32 UID. Only the ARM client
+runs, so its settings store is uninitialized and it selects the default
+model. The test follows Main's IDENTIFY request to a GATT read of version
+7.2.2.8 and checks the serial and SI version notifications in both LE
+transmit banks.
+
+Main's `companion_reports_update` builds a 24-byte report from sample
+controls, including both triggers and all six IMU words. The ARM client
+reads the peer's two motor levels. After subscription, the SI user task
+packs Main's input into a direct notification in the second LE TX bank.
+The processors exchange 320 SPI bytes across IDENTIFY, three input frames
+and two read-only polls with different setup delays. The model connects
+chip select edges and individual SPI bytes. The clocks run independently.
+
+The [upload test](../tests/interop.py) pauses a colour transfer after the first
+24 bytes. An animation can finish while SI waits for the remaining six.
+Restarting the colour transfer at chunk zero returns index `0xff` and
+resets that transfer. Main stops on this reply. The next attempt sends
+both chunks and drives SPI2. Empty uploads leave the bus idle. Main also
+polls all four combinations of PA8 and PA9 while USB is active. PA8 takes
+priority, independently of the cable state and pairing transport.
+
+## Buttons and bus routing
+
+[Board startup](../driver/board_io.c) reads PA15 after the
+[button setup](../driver/buttons.c). A low level drives PA14 high and low
+for one Timer 1 tick each. Both paths release PA14 as a digital input with
+the pulls off. The button driver and [sleep I/O](../driver/power_io.c) use
+`-O2` to unroll fixed register sequences. Both sleep callbacks match in
+full, including the two writes to clear ADC control and the pending bit
+set on restore. Button setup configures PR0 before PR1 and reads the
+triggers in reverse order. The power switch pins PA8 and PA9 become outputs
+during power-off.
+
+The [board routes](../driver/spi_route.c) put SPI1 in slave mode on group B
+for Main and SPI2 in master mode on group A for the LEDs. SPI0 has no role
+in this driver. Opening it hits the assertion before any pad writes.
+[Driver tests](../tests/diff_bus.py) also supply group B at the SPI2 route
+lookup in both emulators. This exercises the alternate D+/D− output path
+without changing the firmware's selection.
+
+The [Main chip-select interrupt](../link/bus_select.c) tail-branches from
+`0x1e0418e` to [transfer cleanup](../link/bus_idle.c) at `0x1e03dfa`. The
+input sampler, SPI DMA operations and frame builder share that short-branch
+code section. When preparing the [reply](../link/exchange.c), the interrupt
+samples the right motor before the left. [Link tests](../tests/diff_link.py)
+advance both levels together once per emulator step. Both implementations
+read the left level three steps after the right, including with PA8 and
+PA9 pressed together. With input power present, the sample times agree
+from report entry. Without it, the rebuilt preamble takes one more step,
+so the test starts the producer at the pairing call for that path.
+The rebuilt handler also samples input power and, when powered, USB link
+state one guest step later. These are emulator steps, independent of hardware
+cycle counts.
+
+## Changes during a reply
+
+A separate [SPI sampling diagnostic](../tests/spi_sampling.py) changes a shared
+field between the two reads. Run it from the repository root after the SDK
+build and differential tests.
+
+```sh
+PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
+  work/si/venv/bin/python si/tests/spi_sampling.py si/out/sdk/application.elf work/si/app.bin
+```
+
+For both command 0x24 and a direct poll, a power transition after 255 steps
+from report entry can change byte 10 from 2 (host) to 1 (power only).
+If power is already present, a link transition after 259 steps can change it
+from 1 to 2. PA8 low brings both boundaries forward by five steps. Without
+power, later updates can also change the host status in byte 10, the pairing
+code in byte 4 or the motor levels in bytes 12 and 13. Each reply has a valid
+checksum at byte 31. The diagnostic currently exits with status 1 for 28
+different replies across these deliberately timed changes. The same writes
+one step earlier and one step later give identical replies. These diagnostic
+cases are excluded from the differential totals.
+
+## Scheduled input and USB interrupts
+
+The [scheduled input test](../tests/diff_input_loop.py) starts `user_main`
+and idle on the PI32v2 scheduler. USB interrupts carry the bus reset,
+address and configuration requests. The test clocks 31 bytes of a Main
+request, lets the user task finish another tick and clocks the final byte
+at each of the six axis and trigger getters.
+The SPI1 interrupt publishes the complete sample while the task is running.
+For example, interrupting just before left Y produces four XInput packets.
+The first still carries the old left X, the second has all four new axes
+with the old buttons, and both remaining packets have the new controls.
+Interrupting between the trigger getters combines the old LT with the new
+RT for one tick. The comparison also follows the mailbox, timer and software
+interrupts, clocks out the full SPI reply and completes the SPI2 LED DMA.
+
+## Sampling on XInput ticks
+
+The separate [XInput timing diagnostic](../tests/xinput_sampling.py) clocks
+the last Main byte at fixed instruction counts from the first active timer
+interrupt. On this path the first call to `usb_send` runs one emulator
+step earlier in the reconstruction. The following button and trigger reads
+also move one step earlier. Completing SPI after 6,226 steps gives B in
+the factory reports and A in the rebuilt reports. At 6,284 or 6,290 steps
+the difference is in LT or RT. The next tick uses the complete new sample.
+For the A/B case the reconstruction also sends an extra report on that
+tick because it sees a button change. The six adjacent timings agree.
+Hardware cycle counts remain unverified. The diagnostic runs outside the
+parity suite and exits with status 1 on differences.
+
+```sh
+PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
+  work/si/venv/bin/python si/tests/xinput_sampling.py si/out/sdk/application.elf work/si/app.bin
+```
+
+## Switch input during DMA
+
+In Switch mode the same loop takes two handshake messages from USB OUT
+endpoint 2 before the next tick. It consumes the two HID banks on successive
+ticks, acknowledges the report mode, IMU and vibration commands and sends
+64-byte replies on endpoint 1. When vibration starts, a direct SPI poll still
+returns the previous motor levels. The next full Main exchange publishes
+the new levels. Interrupting the six motion getters checks how each new
+accelerometer and gyroscope reading enters the three-sample USB history.
