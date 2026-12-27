@@ -585,6 +585,14 @@ reverse order. A write continuation samples its page and length once
 per section, then publishes progress after each tag byte. The tests
 replace both fields during a transfer and check where each byte lands.
 
+The same request cases run through the isolated handler and the complete
+input loop. The RAM observer follows the MMU mapping of the 100-byte
+request between allocation and release. A write reads the payload length
+once, before storing page 4 or continuing a section. A separate test
+replaces the shared mailbox after the first byte reaches the private
+copy. The handler keeps that byte and the original length, then copies
+the remaining bytes from the updated mailbox.
+
 The full input loop sends the extended report before acknowledging the
 NFC request. The [ACL callback tests](tests/diff_switch_report.py) replace
 the request, status counter and read phase during transmission. A read

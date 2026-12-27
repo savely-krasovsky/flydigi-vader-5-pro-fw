@@ -234,6 +234,7 @@ def run(elf, application, *, component, sdk=False, jobs=1):
                     diff_channels.compare, diff_sdp.compare, diff_signaling.compare,
                     diff_switch_report.compare, diff_switch_report.compare_mcu,
                     diff_switch_report.compare_handoff, diff_switch_report.compare_requests,
+                    diff_switch_report.compare_service_requests,
                     diff_subcommand.compare, diff_subcommand.compare_acknowledge,
                     diff_bt_main.compare,
                     diff_att.compare, diff_gatt.compare, diff_gatt.compare_reads, diff_gatt.compare_writes,
