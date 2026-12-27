@@ -4,7 +4,7 @@
 #include "bluetooth/le_radio.h"
 
 void le_set_channels(LeRadio *radio, const uint8_t channels[5]);
-void le_set_adv_channels(LeSlot *slot, unsigned channels);
+void le_set_adv_channels(LeSlot *slot, uint8_t channels);
 void le_set_filter(LeRadio *radio, unsigned policy);
 void le_set_instant(LeSlot *slot, unsigned event);
 void le_set_mode(LeSlot *slot, unsigned mode, unsigned latency, unsigned count);
