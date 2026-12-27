@@ -7,6 +7,7 @@
 #include "input/battery.h"
 #include "input/gamepad.h"
 #include "input/motion.h"
+#include "lighting/indicator.h"
 #include "lighting/render.h"
 #include "reconstruction/ram.h"
 #include "system/message.h"
@@ -27,37 +28,6 @@ enum {
     RECONNECT_WINDOW = 600,
 };
 
-/* The board's indicator hook samples the shared report and link flags
- * without driving a local LED on this model. */
-void indicator_refresh(void)
-{
-    const volatile Controller *pad = &controller;
-    if (!(pad->report_flags & (1u << 9)))
-        (void)pad->flags;
-}
-
-static void advance_switch_indicator(void)
-{
-    /* Both ends publish the shifted mask before correcting it and
-     * changing direction. */
-    volatile Controller *pad = &controller;
-    if (pad->indicator_reverse) {
-        uint8_t next = pad->indicator_mask >> 1;
-        pad->indicator_mask = next;
-        if (!next) {
-            pad->indicator_mask = 2;
-            pad->indicator_reverse = 0;
-        }
-    } else {
-        uint8_t next = pad->indicator_mask << 1;
-        pad->indicator_mask = next;
-        if (next == 16) {
-            pad->indicator_mask = 4;
-            pad->indicator_reverse = 1;
-        }
-    }
-}
-
 static void indicator_tick(void)
 {
     /* The radio can change link state between the disable, connection
@@ -70,12 +40,15 @@ static void indicator_tick(void)
     /* The pending mode and the indicator byte are sampled together,
      * including during a wake transition. */
     uint32_t pending = controller.pending_mode;
-    uint8_t mode = pad->indicator_mode;
-    if (pending == WAKE_MODE || (mode & 1))
+    bool paused = indicator_paused();
+    if (pending == WAKE_MODE)
+        return;
+    bool idle = pending == IDLE_MODE;
+    if (paused)
         return;
 
     if (!(pad->flags & PEER_LINKED)) {
-        if (pending == IDLE_MODE && !(pad->flags & PEER_LINKED)) {
+        if (idle && !(pad->flags & PEER_LINKED)) {
             /* Snapshot both charge bytes before the blink test.
              * The debounce step takes a fresh connection sample. */
             uint8_t active = pad->charge_active;
@@ -92,7 +65,7 @@ static void indicator_tick(void)
             return;
         controller.indicator_ticks = 0;
         if (controller.mode == MODE_SWITCH) {
-            advance_switch_indicator();
+            indicator_advance();
             return;
         }
     } else if (controller.charge_active) {

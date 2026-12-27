@@ -20,6 +20,7 @@ class User(Board):
         self.after_sample = None
         self.indicator_edges = None
         self.indicator_cycle = None
+        self.link_delay = 0
         self.retry_interrupt = None
         self.page_change = None
         self.service_change = None
@@ -124,6 +125,9 @@ class User(Board):
                 break
         else:
             raise AssertionError("Missing indicator timer update")
+        for _ in range(self.link_delay):
+            require(c.step() == 1, "Indicator link sample stalled")
+        self.link_delay = 0
         if before_idle:
             # Recognize the first flags load independently of register allocation.
             flags = (1 << 19) | (1 << 20)
@@ -439,4 +443,22 @@ def compare(elf, app):
         tick(data, linked=1, before_idle=True)
         require(pair.factory.read(CONTROLLER + 55, "B") == (reverse ^ (period < 26),),
                 "Link change before idle indication")
+
+    # Count PI32 instructions from the indicator time write. A link
+    # notification between the two peer samples skips the idle return
+    # and advances the Switch mask. Before both it takes the linked
+    # blink path, and after both it leaves the idle timer running.
+    linked = (1, 0, 1)
+    searching = (2, 0, 0)
+    idle = (1, 26, 0)
+    for delay, phase in enumerate((linked, searching, searching, searching, idle), start=5):
+        data = bytearray(1900)
+        data[43], data[50], data[92] = 16, 1, 18
+        data[54] = data[107] = 25
+        pack_into("<I", data, 500, 2)
+        for cpu in pair.both:
+            cpu.link_delay = delay
+        tick(data, linked=1)
+        require(pair.factory.read(CONTROLLER + 50, "B3xBB") == phase,
+                f"Switch indicator after link notification at step {delay}")
     return pair.results()
