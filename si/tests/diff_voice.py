@@ -143,12 +143,18 @@ def compare_packets(elf, app):
 
     pair = setup(elf, app)
     pair.windows += ((0x4f70, 2),)
+    for cpu in pair.both:
+        require(cpu.read(0x4f70, "BB") == (0, 0x55), "Initial mSBC sequence and previous bank")
     pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
     voice = open_voice(pair, 2, 7, 12)
     fire(pair, 102, 2)
     for cpu in pair.both:
         cpu.write(CONNECTIONS+124, "I", DATA)
         cpu.write(voice+6, "B", 0)
+    for size in (30, 60):
+        remaining = pair.call("radio_voice_space", 0x1E26054, 0, size, result=True)
+        require(remaining == pair.call("receive_available", 0x1E1F6D0, 0, size, result=True),
+                "Synchronous payload capacity")
     for n, (last, bank, timing, sco, air) in enumerate(product(
             (0, 1, 0x55), (0, 1), (0, 4096), (0, 8), (2, 3))):
         size = 30 if air == 3 and n & 2 else 60
@@ -179,8 +185,59 @@ def compare_packets(elf, app):
         pair.call("radio_voice_retry", 0x1E25E94, LINKS, budget=50000)
         if n % 2:
             pair.call("radio_voice_trim", 0x1E1F734, budget=50000)
+    tick_handoff(pair, voice)
     pair.call("radio_voice_close", 0x1E2306A, LINKS, budget=50000)
     return pair.results()
+
+
+def tick_handoff(pair, voice):
+    # The owner at entry retains its timer and both DMA banks. A new
+    # owner arrives while reading the clock for the next anchor.
+    active = pair.call("bt_malloc", 0x1E1C952, 76, result=True)
+    timer = pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
+    require(active and timer < 8, "Concurrent eSCO timer")
+    packet, = pair.factory.read(voice+32, "I")
+    retry, = pair.factory.read(voice+1, "B")
+    for cpu in pair.both:
+        cpu.regs[CLOCK] = 100
+        cpu.regs[VOICE] = 0x10000
+        cpu.regs[VOICE+24] = 60 << 22
+        cpu.write(voice+2, "B", 2)
+        cpu.write(voice+62, "HH", 60, 60)
+        cpu.store(active, cpu.load(voice, 76))
+        cpu.write(active, "B", timer)
+        for queue in (active+16, active+24):
+            cpu.write(queue, "II", queue, queue)
+
+    def handoff(cpu):
+        samples = 0
+
+        def change(address, width, write, value):
+            nonlocal samples
+            if address == CLOCK and not write:
+                samples += 1
+                if samples == 1:
+                    cpu.write(LINKS+256, "I", active)
+                elif samples == 2:
+                    # The slot count has already been sampled for this retry.
+                    cpu.write(voice+2, "B", 1)
+            return cpu.mmio(address, width, write, value)
+
+        return change
+
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(handoff(cpu))
+    pair.call("radio_voice_tick", 0x1E2605A, LINKS, budget=50000)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(LINKS+256, "I") == (active,), "Owner changed during clock read")
+        require(cpu.read(voice+32, "I") != (packet,) and cpu.read(active+32, "I") == (packet,),
+                "Rotate the original receive bank")
+        require(cpu.regs[SLOTS+4+timer*4] == 0, "Leave the new owner's timer alone")
+        require(cpu.regs[SLOTS+4+retry*4] == 104, "Use slot count from before timer setup")
+        cpu.write(LINKS+256, "I", voice)
+    pair.call("slot_timer_release", 0x1E21B6A, timer)
+    pair.call("bt_free", 0x1E1E05C, active)
 
 
 def compare_schedule(elf, app):
