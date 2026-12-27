@@ -1630,6 +1630,12 @@ SI revision, select the reporting mode, drive the motors and transfer a
 profile in 16-byte blocks. The upload order adds a third axis, five motions
 and twenty buttons after the macro steps. Reads follow native slot order.
 Mode changes and status requests share a [20-byte status reply](profile/status.c).
+The version and profile reads reuse one 20-byte reply slot, separate from
+the request. The dispatcher publishes an eight-bit length and copies that
+many bytes into the mailbox. It then stages commands of up to 20 bytes,
+including the empty write. The remainder of the local command is untouched.
+The [Main exchange test](tests/interop.py) checks both identity notifications
+against the serial number and version exchanged over SPI.
 The [write tests](tests/diff_gatt.py) check all 64 blocks in both directions,
 feedback, checksums, subscriptions and the subsequent parameter request.
 Both serial Write Requests and Flashplay Write Commands copy the incoming

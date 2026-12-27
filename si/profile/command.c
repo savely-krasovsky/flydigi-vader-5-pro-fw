@@ -15,6 +15,8 @@ enum {
     READ_PROFILE = 0x5f,
     READ_STATUS = 0xba,
     SET_MOTORS = 0x11,
+    IDENTITY_VERSION = 1,
+    IDENTITY_SERIAL = 0xa0,
     BLOCK_SIZE = 16,
     BLOCKS_PER_PAGE = 8
 };
@@ -25,6 +27,24 @@ typedef struct {
 
 _Static_assert(sizeof(ProfileBlock) == 20 && offsetof(ProfileBlock, data) == 3,
                "Flashplay command");
+
+typedef struct {
+    uint8_t command, selector, reserved[4], major, minor, unused[11], checksum;
+} FlashplayVersion;
+
+_Static_assert(sizeof(FlashplayVersion) == 20 && offsetof(FlashplayVersion, major) == 6 &&
+                   offsetof(FlashplayVersion, checksum) == 19,
+               "Flashplay SI revision");
+
+/* The version and profile reads use the same 20-byte reply slot.
+ * Short acknowledgements and the Main serial number have their own. */
+typedef union {
+    FlashplayVersion version;
+    ProfileBlock profile;
+} ProfileReply;
+
+_Static_assert(sizeof catalog.profile_serial_reply == SERIAL_SIZE + 3,
+               "Flashplay selector, Main serial number and checksum");
 
 static uint8_t checksum(const uint8_t *data, unsigned length)
 {
@@ -41,17 +61,17 @@ static inline void report_status(void)
     flashplay_status(id, level, SI_VERSION >> 8, SI_VERSION & 0xff);
 }
 
-static void command(const uint8_t *data, unsigned length)
+static void command(const uint8_t *data, unsigned length, ProfileReply *result)
 {
     /* The four-byte serial request is compared as a complete record
      * before the host dispatches individual short commands. */
-    uint8_t query[] = {FLASHPLAY_READ_IDENTITY, 0xa0, 0, 0};
+    uint8_t query[] = {FLASHPLAY_READ_IDENTITY, IDENTITY_SERIAL, 0, 0};
     if (length == sizeof query && !memcmp(data, query, sizeof query)) {
         uint8_t reply[sizeof catalog.profile_serial_reply];
         for (unsigned i = 0; i < sizeof reply; ++i)
             reply[i] = catalog.profile_serial_reply[i];
         memcpy(reply + 2, controller.serial, SERIAL_SIZE);
-        reply[15] = checksum(reply, 15);
+        reply[sizeof reply - 1] = checksum(reply, sizeof reply - 1);
         flashplay_send(reply, sizeof reply);
     }
 
@@ -61,11 +81,15 @@ static void command(const uint8_t *data, unsigned length)
     }
     if (data[0] == READ_STATUS && data[1] == 0xc0)
         report_status();
-    if (data[0] == FLASHPLAY_READ_IDENTITY && data[1] == 1) {
-        uint8_t version[20] = {FLASHPLAY_READ_IDENTITY, 1, [6] = SI_VERSION >> 8,
-                               SI_VERSION & 0xff};
-        version[19] = checksum(version, 19);
-        flashplay_send(version, sizeof version);
+    if (data[0] == FLASHPLAY_READ_IDENTITY && data[1] == IDENTITY_VERSION) {
+        FlashplayVersion *reply = &result->version;
+        memset(reply, 0, sizeof *reply);
+        reply->command = FLASHPLAY_READ_IDENTITY;
+        reply->selector = IDENTITY_VERSION;
+        reply->major = SI_VERSION >> 8;
+        reply->minor = SI_VERSION & 0xff;
+        reply->checksum = checksum((const uint8_t *)reply, offsetof(FlashplayVersion, checksum));
+        flashplay_send((const uint8_t *)reply, sizeof *reply);
     }
     if (data[0] == SET_MOTORS) {
         startup.board.left = data[1];
@@ -99,7 +123,7 @@ static void upload(unsigned offset, const uint8_t *data)
     }
 }
 
-static void configure(const ProfileBlock *block)
+static void configure(const ProfileBlock *block, ProfileReply *result)
 {
     unsigned offset = (block->page * BLOCKS_PER_PAGE + block->block) * BLOCK_SIZE;
     switch (block->command) {
@@ -124,11 +148,14 @@ static void configure(const ProfileBlock *block)
         case READ_PROFILE: {
             if (block->page >= 8 || block->block >= BLOCKS_PER_PAGE)
                 return;
-            ProfileBlock reply = {0xbb, 0x30 + block->page, block->block, {0}, 0};
+            ProfileBlock *reply = &result->profile;
+            reply->command = 0xbb;
+            reply->page = 0x30 + block->page;
+            reply->block = block->block;
             /* The read window is eight full pages in native RAM order. */
-            memcpy(reply.data, (const void *)((uintptr_t)&mapping + offset), BLOCK_SIZE);
-            reply.checksum = checksum((const uint8_t *)&reply, sizeof reply - 1);
-            flashplay_send((const uint8_t *)&reply, sizeof reply);
+            memcpy(reply->data, (const void *)((uintptr_t)&mapping + offset), BLOCK_SIZE);
+            reply->checksum = checksum((const uint8_t *)reply, sizeof *reply - 1);
+            flashplay_send((const uint8_t *)reply, sizeof *reply);
             return;
         }
     }
@@ -136,17 +163,23 @@ static void configure(const ProfileBlock *block)
     flashplay_send(ack, sizeof ack);
 }
 
-void flashplay_command(const uint8_t *value, unsigned length)
+void flashplay_command(const uint8_t *value, uint16_t length)
 {
+    /* The mailbox publishes a byte count. The local command uses the
+     * full length and leaves the rest of its stack slot untouched. */
     controller.flashplay_length = length;
-    memcpy(controller.flashplay_mailbox, value, length);
-    if (!length || length > sizeof(ProfileBlock))
+    memcpy(controller.flashplay_mailbox, value, controller.flashplay_length);
+
+    ProfileBlock block;
+    ProfileReply result;
+    if (length > sizeof block)
         return;
-    ProfileBlock block = {.command = 0};
     memcpy(&block, value, length);
+    if (!length)
+        return;
     if (length <= 4)
-        command((const uint8_t *)&block, length);
+        command((const uint8_t *)&block, length, &result);
     else if (length == sizeof block &&
              checksum((const uint8_t *)&block, offsetof(ProfileBlock, checksum)) == block.checksum)
-        configure(&block);
+        configure(&block, &result);
 }
