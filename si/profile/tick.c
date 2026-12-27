@@ -1,6 +1,8 @@
 #include "profile/track.h"
 #include "reconstruction/ram.h"
 
+enum { LEFT_STICK, RIGHT_STICK };
+
 static bool pressed(const MotionTrack *track)
 {
     return mapping_active(track->source);
@@ -168,10 +170,9 @@ static void tick(unsigned index)
     uint8_t type = track->type;
     switch (type) {
         case MAP_DIRECT:
-        case MAP_DELAYED:
             if (!pressed(track))
                 break;
-            if (type == MAP_DIRECT && track->delay)
+            if (track->delay)
                 track->delay--;
             else
                 track->active = 1;
@@ -185,6 +186,11 @@ static void tick(unsigned index)
             track_advance(track);
             return;
         }
+        case MAP_DELAYED:
+            if (!pressed(track))
+                break;
+            track->active = 1;
+            return;
         case MAP_REPLACE:
             if (!pressed(track))
                 break;
@@ -215,13 +221,12 @@ static void tick(unsigned index)
             }
             return;
         case MAP_FOLLOW:
-        case MAP_EASE:
-            if (track->source != AXIS_SOURCE && track->source != AXIS_SOURCE + 1)
-                break;
-            if (type == MAP_FOLLOW)
-                track_follow(index, track->source - AXIS_SOURCE);
+            if (track->source == AXIS_SOURCE + LEFT_STICK)
+                track_follow(index, LEFT_STICK);
+            else if (track->source == AXIS_SOURCE + RIGHT_STICK)
+                track_follow(index, RIGHT_STICK);
             else
-                track_ease(index, track->source - AXIS_SOURCE);
+                break;
             return;
         case MAP_MOTION:
             if (!state->motion_ticks)
@@ -234,14 +239,29 @@ static void tick(unsigned index)
                 track->active = 1;
             track_advance(track);
             return;
+        case MAP_EASE:
+            if (track->source == AXIS_SOURCE + LEFT_STICK)
+                track_ease(index, LEFT_STICK);
+            else if (track->source == AXIS_SOURCE + RIGHT_STICK)
+                track_ease(index, RIGHT_STICK);
+            else
+                break;
+            return;
         case MAP_LEFT_AXIS:
+            track_trigger(index, track->duration & 1, LEFT_STICK);
+            return;
         case MAP_RIGHT_AXIS:
-            track_trigger(index, track->duration & 1, type == MAP_RIGHT_AXIS);
+            track_trigger(index, track->duration & 1, RIGHT_STICK);
             return;
         case MAP_AXIS_SWITCH:
-            if (!track->triggered && state->activity[1] > 0)
+            /* The first positive right-stick sample latches that stick
+             * for the rest of this contact, even while activation waits. */
+            if (!track->triggered && state->activity[RIGHT_STICK] > 0)
                 track->triggered = 1;
-            track_trigger(index, track->duration & 1, track->triggered != 0);
+            if (track->triggered)
+                track_trigger(index, track->duration & 1, RIGHT_STICK);
+            else
+                track_trigger(index, track->duration & 1, LEFT_STICK);
             return;
         case MAP_PAN:
             if (!pressed(track))

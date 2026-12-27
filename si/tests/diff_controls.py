@@ -635,6 +635,32 @@ def compare_tick(elf, app):
         for cpu in pair.both:
             require(cpu.observe is None, "Published zero age")
             require(cpu.read(contact+20, "H") == (1,), "First release tick")
+    # Moving the right stick during the activation delay switches a
+    # dual-stick contact once. Neither fixed axis follows the switch.
+    for kind, invert, gate in product((20, 21, 22), (0, 1), (0, 0x80)):
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.write(TRACKS, "4B", 0, 0, 0, kind)
+            cpu.write(TRACKS+14, "B", 0x7e | invert)
+            cpu.write(TRACKS+22, "3B", 4, 0, gate)
+        for activity in (-1, 0, 1, 0):
+            if kind == 22 and not gate and activity > 0:
+                gate = 1
+            axis = int(bool(gate)) if kind == 22 else kind - 20
+
+            def dispatch(cpu):
+                if cpu.cpu.pc != cpu.symbols.get("track_trigger", 0x1E08012):
+                    return False
+                require(tuple(cpu.cpu.r[:3]) == (0, invert, axis), "Trigger axis and direction")
+                require(cpu.read(TRACKS+24, "B") == (gate,), "Axis switch before activation")
+                return True
+
+            for cpu in pair.both:
+                cpu.write(STATE+20, "b", activity)
+                cpu.observe = dispatch
+            pair.tick()
+            require(all(cpu.observe is None for cpu in pair.both), "Axis trigger dispatch")
     # Dispatch retains the selected sequence type across the cancellation
     # check. A second input check must use the newly bound source.
     for kind, cancel, held in product((40, 41, 42), (0, 1, 2), (0, 1, 2)):
