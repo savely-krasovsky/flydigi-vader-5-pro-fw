@@ -37,7 +37,7 @@ enum {
     PAIR_TICKS = 250
 };
 
-/* The USB, Bluetooth and report workers share this word. */
+/* The USB, Bluetooth and report workers update these fields independently. */
 static volatile Controller *const shared = &controller;
 
 static void post(BluetoothEvent event)
@@ -264,17 +264,6 @@ static void cable_tick(void)
         post(BT_CABLE);
 }
 
-static bool start_flashplay(void)
-{
-    controller.peer_state = 0;
-    controller.control_ready = 0;
-    if (controller.mode != MODE_FLASHPLAY)
-        return false;
-    host_restart();
-    post(BT_FLASHPLAY);
-    return true;
-}
-
 static void schedule_classic(void)
 {
     controller.service_requested = 1;
@@ -283,62 +272,75 @@ static void schedule_classic(void)
     post(BT_CLASSIC);
 }
 
-static void pair_link(void)
+static uint8_t select_peer(void)
 {
-    startup.board.pairing = PAIRING_REQUESTED;
-    if (start_flashplay())
-        return;
-    controller.flashplay.connect = 0;
-    controller.incoming_link = 1;
-    controller.report_interval = 1;
-    controller.wireless_ready = 0;
-    controller.hid_ready = 0;
-    controller.disconnect_pending = 0;
-    shared->flags &= ~PEER_LINKED;
-    host_start();
-    controller.wireless_selected = 1;
-    controller.link_pending = 1;
-    controller.reconnect_time = 0;
-    controller.mode_request = INCOMING_CONNECTION;
-    controller.indicator_period = PAIR_INTERVAL;
-    schedule_classic();
-}
-
-static void connect_link(void)
-{
+    uint8_t mode = shared->mode;
     startup.board.pairing = PAIRING_INITIAL;
-    if (controller.mode == MODE_BLUETOOTH) {
+    if (mode == MODE_BLUETOOTH) {
         COPY_PEER(&controller.peers[PEER_BLUETOOTH]);
-    } else if (controller.mode == MODE_SWITCH) {
+    } else if (mode == MODE_SWITCH) {
         COPY_PEER(&controller.peers[PEER_SWITCH]);
-    } else if (controller.mode == MODE_FIXED_CLOCK) {
+    } else if (mode == MODE_FIXED_CLOCK) {
         if (controller.alternate_peer) {
             COPY_PEER(&controller.peers[PEER_ALTERNATE]);
         } else {
             controller.peer_option = 0;
             COPY_PEER(&controller.peers[PEER_PRIMARY]);
         }
+    } else {
+        return mode;
     }
-    if (start_flashplay())
+    /* The selected transport may change while ROM copies the peer. */
+    return shared->mode;
+}
+
+static void connect_link(bool pair)
+{
+    uint8_t mode;
+    /* Reconnection chooses a peer first. Pairing samples the transport
+     * only after the previous control channel has been cleared. */
+    if (!pair)
+        mode = select_peer();
+    shared->peer_state = 0;
+    shared->control_ready = 0;
+    if (pair) {
+        mode = shared->mode;
+        startup.board.pairing = PAIRING_REQUESTED;
+    }
+    if (mode == MODE_FLASHPLAY) {
+        host_restart();
+        post(BT_FLASHPLAY);
         return;
-    controller.incoming_link = 0;
+    }
+    if (pair) {
+        shared->flashplay.connect = 0;
+        controller.incoming_link = 1;
+    } else {
+        controller.incoming_link = 0;
+    }
     controller.report_interval = 1;
     controller.wireless_ready = 0;
     controller.hid_ready = 0;
     controller.disconnect_pending = 0;
-    controller.flashplay.connect = 0;
-    bool outgoing = controller.mode == MODE_SWITCH || controller.mode == MODE_BLUETOOTH ||
-                    (controller.mode == MODE_FIXED_CLOCK && controller.alternate_peer);
-    controller.connect_enabled = outgoing;
-    controller.connect_delay = outgoing ? 0 : 200;
-    controller.wireless_selected = !outgoing;
-    controller.incoming_link = !outgoing;
-    controller.mode_request = outgoing ? OUTGOING_CONNECTION : INCOMING_CONNECTION;
+    if (!pair) {
+        controller.flashplay.connect = 0;
+        bool outgoing = mode == MODE_SWITCH || mode == MODE_BLUETOOTH ||
+                        (mode == MODE_FIXED_CLOCK && controller.alternate_peer);
+        controller.connect_enabled = outgoing;
+        controller.connect_delay = outgoing ? 0 : 200;
+        controller.wireless_selected = !outgoing;
+        controller.incoming_link = !outgoing;
+        controller.mode_request = outgoing ? OUTGOING_CONNECTION : INCOMING_CONNECTION;
+    }
     shared->flags &= ~PEER_LINKED;
     host_start();
+    if (pair)
+        controller.wireless_selected = 1;
     controller.link_pending = 1;
     controller.reconnect_time = 0;
-    controller.indicator_period = CONNECT_INTERVAL;
+    if (pair)
+        controller.mode_request = INCOMING_CONNECTION;
+    controller.indicator_period = pair ? PAIR_INTERVAL : CONNECT_INTERVAL;
     schedule_classic();
 }
 
@@ -365,8 +367,9 @@ static void flashplay_tick(void)
                  * of a stack address, including for a valid LE handle. */
                 hci_command(&catalog.hci_commands[DISCONNECT], controller.le_handle, 0x13);
             }
-            controller.wake_delay = 0xff00;
-            queue_power_off();
+            shared->pending_mode = WAKE_MODE;
+            shared->wake_delay = 0xff00;
+            post(BT_POWER_OFF);
         }
     }
     if (controller.pending_mode == RECONNECT_MODE)
@@ -458,8 +461,8 @@ static void report_delay(void)
         wait_interval(3);
     } else {
         task_delay(1);
-        if (controller.acl_timeout)
-            controller.acl_timeout = (int32_t)((uint32_t)controller.acl_timeout - 1);
+        int32_t timeout = shared->acl_timeout;
+        shared->acl_timeout = timeout ? (int32_t)((uint32_t)timeout - 1) : 0;
         if (controller.mode == MODE_SWITCH && !(++controller.switch_divider & 1))
             task_delay(1);
     }
@@ -540,8 +543,8 @@ static void update_hid(void)
             controller.mode_request = OUTGOING_CONNECTION;
             controller.motors[0] = 0;
             controller.motors[1] = 0;
-            controller.disconnect_pending = 0;
         }
+        controller.disconnect_pending = 0;
     } else if (!(controller.disconnect_pending & 1)) {
         hid_connected();
     } else if (controller.report_delay && !--controller.report_delay &&
@@ -584,8 +587,11 @@ static void send_switch(void)
     Packet *packet = malloc(100);
     controller.hid_length = sizeof packet->input;
     hid_input_header(sizeof packet->input, &packet->header);
-    packet->input = controller.report_simple.simple;
+    const volatile uint8_t *report = (const volatile uint8_t *)&shared->report_simple.simple;
+    uint8_t *input = (uint8_t *)&packet->input;
     packet->input.id = SWITCH_SIMPLE;
+    for (size_t i = 1; i < sizeof packet->input; ++i)
+        input[i] = report[i];
     const uint8_t *data = (const uint8_t *)packet + 1;
     unsigned length = packet->header.acl_size[0] + 4;
     if (controller.switch_usb) {
@@ -605,15 +611,17 @@ static void send_switch(void)
 
 static void send_report(void)
 {
-    if (controller.acl_sent > controller.acl_completed + 2) {
+    uint32_t completed = shared->acl_completed;
+    uint32_t sent = shared->acl_sent;
+    if (sent > completed + 2) {
         if (++controller.outstanding >= 6)
             controller.outstanding = 6;
         if (controller.acl_timeout <= 0)
             controller.acl_completed = controller.acl_sent = 0;
         return;
     }
-    if (!controller.acl_completed && controller.acl_sent)
-        task_delay(controller.acl_sent == 1 ? 5 : 10);
+    if (!completed && sent)
+        task_delay(sent == 1 ? 5 : 10);
     if (controller.mode == MODE_BLUETOOTH)
         send_xbox();
     else if (controller.mode == MODE_SWITCH)
@@ -663,10 +671,8 @@ void bluetooth_task(void)
                 controller.pending_mode = BT_MODE_CHANGE;
                 break;
             case BT_PAIR:
-                pair_link();
-                break;
             case BT_CONNECT:
-                connect_link();
+                connect_link(message[0] == BT_PAIR);
                 break;
             case BT_CLASSIC:
                 classic_tick();
