@@ -49,6 +49,26 @@ def restart(si, source):
     return new, hci
 
 
+def check_motion(output, frame):
+    output(b"\x01\x02" + SILENT*2 + b"\x40\x01")
+    require(frame()[13:15] == b"\x80\x40", "Enable Switch motion")
+    history = bytes(36)
+    # Main exchanges the axes before SPI. SI negates both Y axes and
+    # puts acceleration first. This exchange arrives after motion_push,
+    # so the trigger bits change one report ahead of the IMU history.
+    for scale, (left, right) in enumerate(((127, 128), (128, 127), (255, 255), (0, 0)), 1):
+        raw = tuple(scale*x for x in (-257, 514, 771, 1028, -1285, 1542))
+        data = frame(triggers=(left, right), motion=raw)
+        require(data[3:6] == bytes((128 if right >= 128 else 0, 128, 128 if left >= 128 else 0)),
+                "Switch ZR and ZL")
+        require(data[13:49] == history, "Switch IMU history before the next sample")
+        axes = (-1285, -1028, 1542, 771, -514, 257)
+        history = history[12:] + pack("<6h", *(scale*x for x in axes))
+    for _ in range(4):
+        require(frame()[13:49] == history, "Switch motion after Main stops sampling")
+        history = history[12:] + bytes(12)
+
+
 def run(main, paired, early, **source):
     si = ScheduledCompanion(**source)
     arm = Firmware(main)
@@ -119,10 +139,13 @@ def run(main, paired, early, **source):
         pulse(tx=0, rx=4)
         require(si.read(CONTROLLER, "B") == (1,), "Switch inbox")
 
-    def frame(mask=0, spi=0, *, motors=bytes(2), report=True):
+    def frame(mask=0, spi=0, *, triggers=(0, 0), motion=None, motors=bytes(2), report=True):
         cable_tick(si)
         ms = elapse()
-        arm.cpu.mem_write(mapped, pack("<H4hBB", mask, -256, 0, -256, 0, 0, 0))
+        arm.cpu.mem_write(mapped, pack("<H4hBB", mask, -256, 0, -256, 0, *triggers))
+        arm.cpu.mem_write(inputs + field("Inputs.controls.imu_valid"), bytes([motion is not None]))
+        if motion is not None:
+            arm.cpu.mem_write(inputs + field("Inputs.raw.gyro"), pack("<6h", *motion))
         arm.call(sym("companion_reports_update"), inputs, limit=50000)
         start = len(requests)
         arm.call(sym("display_poll"), inputs, limit=10000000)
@@ -132,9 +155,15 @@ def run(main, paired, early, **source):
             require(not result[8] and requests[start:] == ([IDENTIFY] if ms == 900 else []),
                     f"Main pairing wait at {ms} ms")
         else:
-            sample = pack("<5BI", 77, 127, 127, 127, 127, spi) + bytes(15)
+            left, right = triggers
+            buttons = spi | ((left >= 128) << 12) | ((right >= 128) << 13)
+            imu = bytes(12)
+            if motion is not None:
+                gx, gy, gz, ax, ay, az = motion
+                imu = pack("<6h", gz, gy, -gx, ay, ax, az)
+            sample = pack("<5BIB", 77, 127, 127, 127, 127, buttons, 0) + imu + bytes(triggers)
             require(len(requests) > start and requests[-1] == packet(0x24, sample),
-                    "Mapped buttons in Main SPI request")
+                    "Mapped controls and IMU in Main SPI request")
             reply = si.load(TX+4, 10)
             require(reply[6] == 2 and reply[8:] == motors, "SI USB link and motors")
             require(result == reply[1:8] + b"\x01\x01" + motors + b"\x01", "Main companion input")
@@ -154,6 +183,7 @@ def run(main, paired, early, **source):
         data = frame(1 << bit, 1 << spi)
         require(data[0] == 0x30 and data[3:6] == (0x8000 | 1 << hid).to_bytes(3, "little"),
                 f"Switch button {bit}")
+    check_motion(output, frame)
     output(bytes.fromhex("10 00 80 40 41 40") + SILENT)
     frame(report=False)
     frame(motors=b"\xcc\0")
@@ -163,7 +193,7 @@ def run(main, paired, early, **source):
         require(not hci, "Configured cable opened Bluetooth")
     else:
         check_hci(hci, 18, 3 if paired else 1)  # SI PENDING_CONNECT or PENDING_PAIR
-    require(len(requests) == (24 if paired else 20) and bus.clocks == len(requests)*64,
+    require(len(requests) == (33 if paired else 29) and bus.clocks == len(requests)*64,
             "SPI transfer lengths")
     if reset:
         # A second boot with the cable removed must not start pairing again.
