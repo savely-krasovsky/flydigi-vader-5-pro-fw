@@ -24,6 +24,7 @@ typedef struct {
 
 _Static_assert(sizeof(PairingFeatures) == 6 && sizeof(PairingPacket) == 7, "SMP pairing PDU");
 _Static_assert(sizeof(SmpState) == 138 && offsetof(SmpState, request) == 30 &&
+                   offsetof(SmpState, response) == 37 && offsetof(SmpState, peer) == 50 &&
                    offsetof(SmpState, temporary_key_set) == 57 &&
                    offsetof(SmpState, temporary_key) == 58 &&
                    offsetof(SmpState, local_random) == 106,

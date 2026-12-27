@@ -66,7 +66,7 @@ SECTIONS
          * Group its dispatcher with the host and keep the separate ATT
          * response builders alongside the controller transport. */
         */bluetooth/host*.o(.text .text.*)
-        *.lto.o(.text.host_acl .text.save_peer)
+        *.lto.o(.text.host_acl)
         */bluetooth/smp*.o(.text .text.*)
         */bluetooth/hid_*.o(.text .text.*)
         *.lto.o(.text.sdp.reply)

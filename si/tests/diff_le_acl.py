@@ -17,6 +17,8 @@ SIGNALING, SECURITY = 5, 6
 HISTORY = 104
 PEER = 38
 HISTORY_SIZE = 2 + 10*PEER
+PAIR_REQUEST = CONTROLLER+5782
+PAIR_RESPONSE = PAIR_REQUEST+7
 
 
 class LeHost(Records):
@@ -45,6 +47,17 @@ class RoutingHost(LeHost):
     incoming_address = None
     reply_base = None
     history_slot = None
+    feature_copies = None
+    next_features = None
+
+    def copy(self, dst, src, size, unused):
+        result = super().copy(dst, src, size, unused)
+        if self.feature_copies is not None and dst in (PAIR_REQUEST, PAIR_RESPONSE):
+            self.feature_copies.append((dst, src, self.load(dst, size)))
+            if src == PACKET+8 and self.next_features is not None:
+                self.store(PACKET+9, self.next_features)
+                self.next_features = None
+        return result
 
     def route(self, address, size, *rest):
         base = address - 1
@@ -138,6 +151,29 @@ def compare(elf, app):
             require(cpu.events == expected, "LE signaling parameter response snapshot")
             if expected:
                 require(cpu.read(SIGNAL_ID, "B") == (7,), "Original signaling identifier")
+
+    # The original seven-byte PDU is published before the peer features
+    # are read. Request and response then share a seven-byte stack slot.
+    pair.prepare()
+    original = bytes([1, 3, 0, 1, 16, 3, 3])
+    replacement = bytes([0, 0, 1, 12, 1, 1])
+    for cpu in pair.both:
+        cpu.feature_copies = []
+        cpu.next_features = replacement
+    (_, answer), = pair.receive(SECURITY, original)
+    for cpu in pair.both:
+        # The factory primary buffer starts three bytes into the frame.
+        # The current C buffer owns three extra declaration bytes, so its
+        # staging slot starts earlier. Both touch the same seven bytes
+        # immediately before their short response.
+        slot = cpu.reply_base - len(original)
+        require(cpu.call_stack-ACL_FRAME <= slot, "SMP staging within the ACL frame")
+        require(cpu.next_features is None and cpu.feature_copies == [
+            (PAIR_REQUEST, PACKET+8, original),
+            (PAIR_REQUEST, slot, bytes([1])+replacement),
+            (PAIR_RESPONSE, slot, answer[8:]),
+        ], "SMP request and response snapshots")
+        cpu.feature_copies = None
 
     for address_type, has_key in product((0, 1), (0, 1)):
         pair.prepare()
