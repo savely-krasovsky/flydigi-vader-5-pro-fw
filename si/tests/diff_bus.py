@@ -80,6 +80,24 @@ def compare(elf, app):
         for gates in range(8):
             frame = None if command is None else packet(command, bytes(range(24)))
             check("SPI transaction", lambda bus: bus.transaction(frame), gates=gates | 24)
+
+    # The chip-select callback runs before the IRQ samples the two gates.
+    # Change both during dispatch, including noncanonical true bytes.
+    for enabled, both, active in itertools.product((0, 1, 2), (0, 1, 255), (0, 1)):
+        def rearm(bus):
+            def select(*_):
+                bus.write(CONTROLLER + 376, "B", enabled)
+                bus.write(CONTROLLER + 380, "B", both)
+
+            bus.hook(bus.symbols.get("bus_select", 0x1E0413A), select)
+            bus.write(CONTROLLER + 376, "B", not enabled)
+            bus.write(CONTROLLER + 380, "B", not both)
+            before = (bus.regs[EDGE] & ~1) | active
+            bus.regs[EDGE] = before
+            bus.irq(PORT_IRQ)
+            require(bus.regs[EDGE] == before ^ bool(enabled and both), "Rearm after callback")
+
+        check("port IRQ after selection", rearm)
     return count, factory.coverage()
 
 

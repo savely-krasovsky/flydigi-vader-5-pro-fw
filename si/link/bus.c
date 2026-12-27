@@ -39,18 +39,22 @@ INTERRUPT void bus_port_irq(void)
     WAKEUP->clear |= WAKE_CHANNEL;
     if (controller.on_select)
         bus_select();
-    if (!controller.both_edges || !controller.select_enabled)
+
+    /* The callback can disarm the channel. Only a dual-edge source
+     * has a pin whose bias must follow the next edge. */
+    uint8_t enabled = controller.select_enabled;
+    int pin = controller.both_edges ? PC(2) : -1;
+    if (pin < 0 || !enabled)
         return;
 
-    /* Arm the opposite edge only after dispatching this one. */
     WAKEUP->clear |= WAKE_CHANNEL;
     if (WAKEUP->edge & WAKE_CHANNEL) {
         WAKEUP->edge &= ~WAKE_CHANNEL;
-        gpio_pullup(PC(2), false);
-        gpio_pulldown(PC(2), true);
+        gpio_pullup(pin, false);
+        gpio_pulldown(pin, true);
     } else {
         WAKEUP->edge |= WAKE_CHANNEL;
-        gpio_pullup(PC(2), true);
-        gpio_pulldown(PC(2), false);
+        gpio_pullup(pin, true);
+        gpio_pulldown(pin, false);
     }
 }
