@@ -74,6 +74,19 @@ def compare_extended(elf, app):
     receive(pair, bytes([255, 25, 2, 0, 5]))
     require(event(pair) == b"\x32\x09"+PEER+bytes([2, 0, 5]), "Remote IO capability")
     require(event(pair) == b"\x31\x06"+PEER, "Local IO capability request")
+    pairing, = pair.factory.read(FIRST+136, "I")
+    require(pairing != 0, "Pairing state")
+    # The controller reports the fields it saved before clearing the old
+    # protocol and passkey position, even for overlapping input.
+    for offset in (12, 196):
+        for cpu in pair.both:
+            cpu.store(pairing+108, b"\xff"*4)
+            cpu.store(pairing+196, b"\xff"*2)
+            cpu.store(pairing+offset, bytes([3, 1, 4]))
+        pair.call("lmp_receive_capability", 0x1E1CDE6, FIRST, pairing+offset)
+        require(pair.factory.load(pairing+108, 4) == bytes([3, 1, 4, 0]), "Saved IO fields")
+        require(pair.factory.load(pairing+196, 2) == bytes(2), "Reset pairing progress")
+        require(event(pair) == b"\x32\x09"+PEER+bytes([3, 1, 4]), "Saved IO capability event")
     for opcode in (126, 128):
         receive(pair, bytes([opcode])+bytes(range(16)))
     return pair.results()
