@@ -17,6 +17,7 @@ from machine import require
 RX, TIMEOUT = 2, 512
 GOOD = 0x8f00
 RX_WINDOW = 0x1C0028
+TEST_PATTERN = 0x1C00D0
 LAST = EXCHANGE + 5112
 
 
@@ -607,6 +608,39 @@ def compare_test(elf, app):
 
 def compare_test_control(elf, app):
     counts, reached = Counter(), set()
+    # Changes to the test pattern use the frame that supplied the bank
+    # flags. Each packet is then submitted to the current link frame.
+    for bank in (0, 1):
+        pair, link, frame, _ = setup_test(elf, app, 0)
+        active = pair.call("radio_frame_alloc", 0x1E21888, result=True)
+        require(active and active != frame, "Second DUT transmit frame")
+        for _ in range(2):
+            packet = pair.call("transmit_alloc", 0x1E1CB4C, 4, result=True)
+            for cpu in pair.both:
+                cpu.write(packet, "8BHH", 0, 0, 0, 0, 0, 0, 3, 3, 4, 0)
+                cpu.store(packet+24, bytes((254, 1, 0, 11)))
+            pair.call("radio_enqueue", 0x1E220DE, link, packet)
+        for cpu in pair.both:
+            for descriptor in (frame, active):
+                cpu.write(descriptor+32, "4H", 0x4024, 0x4024, 0, 0)
+                cpu.write(descriptor+90, "BB", 1, 1)
+
+            def select(address, width, write, value, cpu=cpu):
+                if address == TEST_PATTERN and write:
+                    cpu.write(link+228, "I", active)
+                return cpu.mmio(address, width, write, value)
+
+            cpu.cpu.set_mmio(select)
+        receive(pair, frame, GOOD, 10, bank=bank)
+        for cpu in pair.both:
+            cpu.cpu.set_mmio(cpu.mmio)
+            require(cpu.read(frame+32, "4H") == (0x4004, 0x4004, 0, 0) and
+                    cpu.read(frame+90, "BB") == (1, 1), "DUT pattern frame")
+            require(cpu.read(active+32, "4H") == (0x4023, 0x4023, 39, 39) and
+                    cpu.read(active+90, "BB") == (0, 0), "DUT packets submitted")
+        counts += pair.counts
+        reached.update(pair.factory.coverage())
+
     for scenario, bank in product((0, 4, 7, 255), (0, 1)):
         pair, link, frame, test = setup_test(elf, app, 0)
         packet = pair.call("transmit_alloc", 0x1E1CB4C, 4, result=True)
