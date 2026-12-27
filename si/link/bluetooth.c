@@ -53,7 +53,7 @@ static void set_request(bool pair)
     controller.service_requested = 1;
 }
 
-static void restore_profile(bool pair)
+static inline void restore_profile(bool pair)
 {
     switch (controller.mode) {
         case MODE_FIXED_CLOCK:
@@ -87,7 +87,7 @@ static void restore_profile(bool pair)
         controller.wireless_selected = 1;
 }
 
-static void restore_connection(bool request)
+static inline void restore_connection(bool request)
 {
     restore_profile(false);
     controller.mode_delay = 0;
@@ -106,7 +106,7 @@ static void restore_pairing(void)
     post(BT_PAIR);
 }
 
-static bool pairing_held(void)
+static inline bool pairing_held(void)
 {
     if (++controller.mode_delay == 1)
         task_delay(3);
@@ -147,12 +147,14 @@ static void start(void)
         next_mode.word = 0;
         records_write(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
         switch (controller.restored_action) {
-            case PENDING_PAIR:
-                restore_pairing();
+            case PENDING_CONNECT:
+                restore_connection(true);
                 break;
             case RESUME_LINK:
-            case PENDING_CONNECT:
-                restore_connection(controller.restored_action == PENDING_CONNECT);
+                restore_connection(false);
+                break;
+            case PENDING_PAIR:
+                restore_pairing();
                 break;
         }
     } else {
@@ -169,14 +171,14 @@ static void queue_power_off(void)
     post(BT_POWER_OFF);
 }
 
-static void save_and_reset(PendingMode action)
+static inline void save_and_reset(PendingMode action)
 {
     records_save_mode(action);
     task_delay(1);
     mode_reset();
 }
 
-static void leave_usb(void)
+static inline void leave_usb(void)
 {
     controller.link_state = 0;
     board_disconnect_usb();
@@ -313,44 +315,58 @@ static uint8_t select_peer(void)
     return shared->mode;
 }
 
-static void connect_link(bool pair)
+typedef struct {
+    bool enabled, incoming;
+    uint16_t delay;
+    uint8_t request;
+} ConnectionPolicy;
+
+static ConnectionPolicy connection_policy(bool outgoing)
 {
-    uint8_t mode;
-    /* Reconnection chooses a peer first. Pairing samples the transport
-     * only after the previous control channel has been cleared. */
-    if (!pair)
-        mode = select_peer();
+    return (ConnectionPolicy){
+        .enabled = outgoing,
+        .incoming = !outgoing,
+        .delay = outgoing ? 0 : 200,
+        .request = outgoing ? OUTGOING_CONNECTION : INCOMING_CONNECTION,
+    };
+}
+
+static ConnectionPolicy reconnect_policy(uint8_t mode)
+{
+    switch (mode) {
+        case MODE_SWITCH:
+        case MODE_BLUETOOTH:
+            return connection_policy(true);
+        case MODE_FIXED_CLOCK:
+            return connection_policy(controller.alternate_peer);
+        default:
+            return connection_policy(false);
+    }
+}
+
+static void clear_peer(void)
+{
     shared->peer_state = 0;
     shared->control_ready = 0;
-    if (pair) {
-        mode = shared->mode;
-        startup.board.pairing = PAIRING_REQUESTED;
-    }
-    if (mode == MODE_FLASHPLAY) {
-        host_restart();
-        post(BT_FLASHPLAY);
-        return;
-    }
-    if (pair) {
-        shared->flashplay.connect = 0;
-        controller.incoming_link = 1;
-    } else {
-        controller.incoming_link = 0;
-    }
+}
+
+static void restart_flashplay(void)
+{
+    host_restart();
+    post(BT_FLASHPLAY);
+}
+
+static void prepare_classic(bool incoming)
+{
+    controller.incoming_link = incoming;
     controller.report_interval = 1;
     controller.wireless_ready = 0;
     controller.hid_ready = 0;
     controller.disconnect_pending = 0;
-    if (!pair) {
-        controller.flashplay.connect = 0;
-        bool outgoing = mode == MODE_SWITCH || mode == MODE_BLUETOOTH ||
-                        (mode == MODE_FIXED_CLOCK && controller.alternate_peer);
-        controller.connect_enabled = outgoing;
-        controller.connect_delay = outgoing ? 0 : 200;
-        controller.wireless_selected = !outgoing;
-        controller.incoming_link = !outgoing;
-        controller.mode_request = outgoing ? OUTGOING_CONNECTION : INCOMING_CONNECTION;
-    }
+}
+
+static inline void start_classic(bool pair)
+{
     shared->flags &= ~PEER_LINKED;
     host_start();
     if (pair)
@@ -361,6 +377,41 @@ static void connect_link(bool pair)
         controller.mode_request = INCOMING_CONNECTION;
     controller.indicator_period = pair ? PAIR_INTERVAL : CONNECT_INTERVAL;
     schedule_classic();
+}
+
+/* Pairing samples the transport after closing the previous control
+ * channel. Reconnection has already selected a peer at that point. */
+static void pair_link(void)
+{
+    clear_peer();
+    uint8_t mode = shared->mode;
+    startup.board.pairing = PAIRING_REQUESTED;
+    if (mode == MODE_FLASHPLAY) {
+        restart_flashplay();
+        return;
+    }
+    shared->flashplay.connect = 0;
+    prepare_classic(true);
+    start_classic(true);
+}
+
+static void reconnect(void)
+{
+    uint8_t mode = select_peer();
+    clear_peer();
+    if (mode == MODE_FLASHPLAY) {
+        restart_flashplay();
+        return;
+    }
+    prepare_classic(false);
+    controller.flashplay.connect = 0;
+    ConnectionPolicy policy = reconnect_policy(mode);
+    controller.connect_enabled = policy.enabled;
+    controller.connect_delay = policy.delay;
+    controller.wireless_selected = policy.incoming;
+    controller.incoming_link = policy.incoming;
+    controller.mode_request = policy.request;
+    start_classic(false);
 }
 
 static void flashplay_tick(void)
@@ -395,7 +446,7 @@ static void flashplay_tick(void)
         post(BT_FLASHPLAY);
 }
 
-static void disconnect(void)
+static inline void disconnect(void)
 {
     if (controller.disconnect_pending) {
         controller.disconnect_pending = 0;
@@ -420,17 +471,17 @@ static void power_off_tick(void)
         }
         if (shared->flags & CABLE_PRESENT)
             mode_reset();
-        if (controller.wake_delay < 81) {
-            queue_power_off();
-            return;
-        }
+        if (controller.wake_delay < 81)
+            goto retry;
     } else if (controller.wake_delay < 1000) {
-        queue_power_off();
-        return;
+        goto retry;
     }
     shutdown_signal();
     task_delay(1);
     shutdown_power_off();
+
+retry:
+    queue_power_off();
 }
 
 static void delayed_connect(void)
@@ -689,8 +740,10 @@ void bluetooth_task(void)
                 controller.pending_mode = BT_MODE_CHANGE;
                 break;
             case BT_PAIR:
+                pair_link();
+                break;
             case BT_CONNECT:
-                connect_link(message[0] == BT_PAIR);
+                reconnect();
                 break;
             case BT_CLASSIC:
                 classic_tick();
