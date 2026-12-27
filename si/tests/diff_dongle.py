@@ -3,6 +3,7 @@
 import itertools
 from binascii import crc_hqx
 import random
+from pathlib import Path
 
 from board import BOARD, CONTROLLER
 from board_io import WAKE_SAMPLES
@@ -11,6 +12,7 @@ from diff_memory import MemoryPair
 from diff_user_config import BT
 from dongle_start import run_stage
 from machine import require
+from ram_order import PointerBindings
 from records import PartialRecords
 
 LE_ADDRESS = 0x4E0C
@@ -239,34 +241,80 @@ def check_hci(trace, mode, action):
             == ([] if mode == 20 else tail), "Mode-specific HCI commands")
 
 
+def boot_pointers(symbols, *, relocated):
+    """Check precisely the fields populated by board and stack startup."""
+    pointers = PointerBindings()
+    for field, original, name in (
+            (CONTROLLER+260, 0x1E03F2A, "exchange_report"),
+            (CONTROLLER+264, 0x1E0436E, "command_receive"),
+            (CONTROLLER+268, 0x1E031B2, "mapping_validate"),
+            (CONTROLLER+272, 0x1E03DBC, "dongle_random"),
+            (CONTROLLER+276, 0x1E03EE6, "frame_stage"),
+            (CONTROLLER+372, 0x1E0413A, "bus_select"),
+            (CONTROLLER+404, 0x1E0B24C, "charger_input_wake"),
+            (CONTROLLER+408, 0x1E0B26A, "charger_full_wake"),
+            (CONTROLLER+1212, 0x1E144B0, "idle_ops"),
+            (0x4D48, 0x1E18126, "controller_start"),
+            (0x4D4C, 0x1E1812A, "controller_stop"),
+            (0x4D50, 0x1E1812E, "controller_wait"),
+            (0x4D54, 0x1E1813C, "controller_wake"),
+            (0x4F80, 0x1E146AA, "dongle_name"),
+            (0x4F90, 0x1E143DC, "dongle_ops"),
+            (0x4FA0, 0x1E1639C, "idle_app_name"),
+            (0x4FB0, 0x1E143E4, "idle_app_ops"),
+            (0xE570, 0x1E17BE8, "h4_controller"),
+            (0xF404, 0x1E1A8F0, "advertiser_callbacks")):
+        linked = symbols[name]
+        if not relocated:
+            require(linked == original, f"Boot symbol {name} moved in the layout link")
+        elif linked != original:
+            pointers.bind(field, original, linked)
+    return pointers
+
+
+def state_differences(original, rebuilt, pointers):
+    from diff_classic_start import EXCHANGE
+    from diff_le import EXCHANGE as LE_EXCHANGE
+
+    differences = {}
+    for start, size in ((CONTROLLER, 6000), (0x2A35, 900), (0x493C, 1028), (0x4D40, 0x218),
+                        (0x4F74, 64), (0x6A0C, 64), (0x11694, 0x1E8), (0xE570, 8),
+                        (EXCHANGE, 5128), (LE_EXCHANGE, 0x2140)):
+        expected = pointers.expected(start, original.load(start, size))
+        actual = rebuilt.load(start, size)
+        if expected != actual:
+            for i, (a, b) in enumerate(zip(expected, actual, strict=True)):
+                if a != b:
+                    differences[start+i] = a, b
+    check_peripherals(original, rebuilt)
+    return differences
+
+
+def compare_state(original, rebuilt, pointers):
+    differences = state_differences(original, rebuilt, pointers)
+    if differences:
+        raise AssertionError(f"Unexpected image difference at {min(differences):#x}")
+
+
 def compare_boot(elf, app):
     from collections import Counter
     from board import packet
     from diff_reset import load_image
-    from diff_classic_start import EXCHANGE
-    from diff_le import EXCHANGE as LE_EXCHANGE
 
     Boot = boot_model()
-
-    def check_startup(a, b):
-        # The SPI callback in the gap is checked by symbol on each CPU.
-        for start, size in ((CONTROLLER, 372), (CONTROLLER+376, 5624), (0x2A35, 900),
-                            (0x493C, 1028), (0x4D40, 0x218), (0x4F74, 64), (0x6A0C, 64),
-                            (0x11694, 0x1E8), (0xE570, 8), (EXCHANGE, 5128), (LE_EXCHANGE, 0x2140)):
-            require(a.load(start, size) == b.load(start, size), f"Startup RAM at {start:#x}")
-        check_peripherals(a, b)
-
+    relocated = Path(elf).name == "application.elf"
     counts, coverage = Counter(), set()
     populated = itertools.product((15, 18, 19, 20), (1, 3), (True,))
     for mode, action, calibrated in itertools.chain(populated, [(18, 3, False)]):
         a, b = Boot(app=app), Boot(elf=elf)
         load_image(b, elf)
+        pointers = boot_pointers(b.symbols, relocated=relocated)
         for cpu in (a, b):
             cpu.launch(mode, action, calibrated=calibrated)
-        check_startup(a, b)
+        compare_state(a, b, pointers)
         trace = a.start_host(mode, action)
         require(trace == b.start_host(mode, action), f"Host initialization {mode}/{action}")
-        check_startup(a, b)
+        compare_state(a, b, pointers)
         check_hci(trace, mode, action)
         require(a.read(CONTROLLER+92, "B") == (mode,), "Restored mode")
         for frame in range(4):
@@ -278,7 +326,7 @@ def compare_boot(elf, app):
                 result = a.next_frame()
                 require(result == b.next_frame(), "Input service trace")
                 require(sum(kind == "led" for kind, _ in result) == 1, "LED update count")
-                check_startup(a, b)
+                compare_state(a, b, pointers)
                 counts["boot input frames"] += 1
         require(a.switches == b.switches and a.switches >= 40, "Context switches after startup")
         counts["dongle_boot" if calibrated else "boot without trims"] += 1
