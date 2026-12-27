@@ -1261,14 +1261,23 @@ all 128 data writes to the [gain controller](bluetooth/agc.c) in reverse
 entry order, the analog power limits and the selected PLL bank. A short
 read or a bad CRC starts a fresh measurement. The [transmit DC sweep](bluetooth/radio_tx_dc.c)
 tests 200 offsets on Q, then I, and repeats both passes from the first
-pair of winning offsets. Tests compare the PI32 instruction counts between
-all 800 readings. The controller then measures [transmit imbalance](bluetooth/radio_measure.c),
-receive DC and receive imbalance. For [receive DC](bluetooth/radio_dc.c)
-it discards ten captures, filters 63 of each 64 DMA words in reverse order
-and adjusts each channel until convergence or the 2,002-attempt limit.
-[Cold-start tests](tests/diff_radio_measure.py) supply synthetic port data,
-exercise the limit and compare the entire resulting record and its CRC.
-The DMA destination is checked against each CPU's own live stack frame.
+pair of winning offsets. [Transmit I/Q](bluetooth/radio_tx_iq.c) then
+scans 60 amplitudes and 60 phase corrections. It divides the larger
+amplitude by the smaller one before scaling the ratio by ten.
+
+For [receive DC](bluetooth/radio_dc.c), the ADC discards ten captures.
+The controller filters 63 of each 64 DMA words in reverse order and
+adjusts each channel until convergence or the 2,002-attempt limit.
+[Receive I/Q](bluetooth/radio_rx_iq.c) rereads the final sample after
+ten conversions at each amplitude. The phase sweep uses the signed
+mean of ten samples, with the sum wrapping to 32 bits.
+
+[Cold-start tests](tests/diff_radio_measure.py) provide synthetic data,
+exercise the timeout and compare the DMA destination, trim record and
+CRC. They check the PI32 instruction counts between conversions inside
+each sweep and between ADC captures. The transition from transmit
+amplitude to phase still takes one more instruction than the original.
+The full startup routine remains open in the byte comparison.
 
 The [file configuration reader](storage/config.c) checks a list starting
 at offset 512 of `btif` before using the defaults in `cfg_tool.bin`. Its

@@ -14,6 +14,14 @@ enum { FINAL_I, FINAL_Q, INITIAL_I, INITIAL_Q };
         BT_MODEM->tx_dc |= ((value) & DC_MASK) << (shift);                                         \
     } while (0)
 
+static inline uint32_t measure_tx_energy(void)
+{
+    RADIO_MEASURE(&BT_CALIBRATION->tx, TX_START, 5);
+    uint32_t error;
+    RADIO_READ_ENERGY(error, &BT_CALIBRATION->tx);
+    return error;
+}
+
 void radio_measure_tx_dc(void)
 {
     radio_rx_trim_start();
@@ -24,8 +32,8 @@ void radio_measure_tx_dc(void)
     /* The first Q/I pair sets the operating point for the second. The
      * pass counter runs through zero, with an unsigned byte phase code
      * for selecting the trial and then committing its best offset. */
-    int16_t value, offset = 0, in_phase = 0, quadrature = 0;
     uint32_t best = UINT32_MAX;
+    int16_t value, offset = 0, in_phase = 0, quadrature = 0;
     for (int8_t pass = INITIAL_Q; pass >= FINAL_I; --pass) {
         for (value = -100; value < 100; ++value) {
             switch ((uint8_t)pass) {
@@ -41,8 +49,7 @@ void radio_measure_tx_dc(void)
                     BT_MODEM->tx_dc &= ~DC_MASK;
                     break;
             }
-            RADIO_MEASURE(&BT_CALIBRATION->tx, TX_START, 5);
-            uint32_t error = energy(&BT_CALIBRATION->tx);
+            uint32_t error = measure_tx_energy();
             if (error < best) {
                 best = error;
                 offset = value;

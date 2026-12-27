@@ -105,11 +105,14 @@ static inline void measure_stop(Measurement mode)
         }                                                                                          \
     } while (0)
 
-static inline uint32_t energy(const IqMeasurement *port)
-{
-    int i = (int16_t)(port->i >> 8);
-    int q = (int16_t)(port->q >> 8);
-    return (uint32_t)(i * i) + (uint32_t)(q * q);
-}
+/* The two ordered volatile reads belong to one conversion. Keep both
+ * squares unsigned when adding them so two full-scale inputs fit. */
+#define RADIO_READ_ENERGY(result, port)                                                            \
+    do {                                                                                           \
+        const IqMeasurement *source = (port);                                                      \
+        int i = (int16_t)(source->i >> 8);                                                         \
+        int q = (int16_t)(source->q >> 8);                                                         \
+        (result) = (uint32_t)(i * i) + (uint32_t)(q * q);                                          \
+    } while (0)
 
 #endif

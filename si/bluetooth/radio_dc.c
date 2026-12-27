@@ -7,52 +7,35 @@
 
 enum { CAPTURE_WORDS = 64, WARMUP = 10, LAST_ATTEMPT = 2001 };
 
-static inline void capture(unsigned channel)
-{
-    BT_CAPTURE = (CAPTURE_WORDS << 16) | channel;
-    while (BT_CAPTURE >> 16) {
-    }
-}
+#define ADC_CAPTURE(channel)                                                                       \
+    do {                                                                                           \
+        BT_CAPTURE = (CAPTURE_WORDS << 16) | (channel);                                            \
+        while (BT_CAPTURE >> 16) {                                                                 \
+        }                                                                                          \
+    } while (0)
 
 /* The filter accumulates in a 32-bit register, truncating towards zero
  * after each signed sample. The first DMA word is skipped. */
-static inline int filter_step(int level, int16_t sample)
-{
-    uint32_t sum = level * 4088u + sample * 8192u;
-    return (int32_t)sum / 4096;
-}
+#define FILTER_STEP(level, sample) ((int32_t)((level) * 4088u + (int16_t)(sample) * 8192u) / 4096)
 
 static int dc_level(const volatile uint32_t *samples)
 {
     int level = 0;
     for (int i = CAPTURE_WORDS - 1; i > 0; --i) {
         uint32_t word = samples[i];
-        level = filter_step(level, word);
-        level = filter_step(level, word >> 16);
+        level = FILTER_STEP(level, word);
+        level = FILTER_STEP(level, word >> 16);
     }
     return level / 128;
 }
 
-static inline void clear_trim(void)
-{
-    WIRELESS_ANALOG[1] &= ~0xffu;
-    WIRELESS_ANALOG[1] |= 0;
-    WIRELESS_ANALOG[1] &= ~(0xffu << 9);
-    WIRELESS_ANALOG[1] |= 0;
-}
-
-static inline uint16_t adjust_dc(uint16_t trim, unsigned step, int level, unsigned shift)
-{
-    uint32_t direction = 1u << (shift + 8);
-    if (level >= 0)
-        WIRELESS_ANALOG[1] |= direction;
-    else
-        WIRELESS_ANALOG[1] &= ~direction;
-    trim += step;
-    WIRELESS_ANALOG[1] &= ~(0xffu << shift);
-    WIRELESS_ANALOG[1] |= (uint8_t)trim << shift;
-    return trim;
-}
+#define CLEAR_RX_TRIM()                                                                            \
+    do {                                                                                           \
+        WIRELESS_ANALOG[1] &= ~0xffu;                                                              \
+        WIRELESS_ANALOG[1] |= 0;                                                                   \
+        WIRELESS_ANALOG[1] &= ~(0xffu << 9);                                                       \
+        WIRELESS_ANALOG[1] |= 0;                                                                   \
+    } while (0)
 
 static void measure_dc(volatile uint32_t *samples)
 {
@@ -62,14 +45,34 @@ static void measure_dc(volatile uint32_t *samples)
     for (unsigned channel = 0; channel < 2; ++channel) {
         for (unsigned attempt = 0;; ++attempt) {
             int previous = level;
-            capture(channel);
+            ADC_CAPTURE(channel);
             level = dc_level(samples);
             int magnitude = level < 0 ? -level : level;
             unsigned step = magnitude > 60 ? 8 : magnitude > 40 ? 4 : magnitude > 20 ? 2 : 1;
-            if (channel)
-                q_trim = adjust_dc(q_trim, step, level, 9);
-            else
-                i_trim = adjust_dc(i_trim, step, level, 0);
+            /* Change the direction first, then replace just the selected
+             * eight-bit offset in the shared I/Q register. */
+            unsigned mask, trim, shift;
+            if (channel == 0) {
+                if (level < 0)
+                    WIRELESS_ANALOG[1] &= ~(1u << 8);
+                else
+                    WIRELESS_ANALOG[1] |= (1u << 8);
+                i_trim += step;
+                trim = i_trim;
+                shift = 0;
+                mask = ~0xffu;
+            } else {
+                if (level < 0)
+                    WIRELESS_ANALOG[1] &= ~(1u << 17);
+                else
+                    WIRELESS_ANALOG[1] |= (1u << 17);
+                q_trim += step;
+                trim = q_trim;
+                shift = 9;
+                mask = ~(0xffu << 9);
+            }
+            WIRELESS_ANALOG[1] &= mask;
+            WIRELESS_ANALOG[1] |= (uint8_t)trim << shift;
             if (level * level <= 25 || level * previous < 0) {
                 if (abs(level) > abs(previous)) {
                     if (channel)
@@ -80,7 +83,7 @@ static void measure_dc(volatile uint32_t *samples)
                 break;
             }
             if (attempt == LAST_ATTEMPT) {
-                clear_trim();
+                CLEAR_RX_TRIM();
                 break;
             }
         }
@@ -110,10 +113,10 @@ void radio_measure_rx_dc(void)
     BT_CAPTURE_BASE = (uintptr_t)samples;
     for (unsigned i = 0; i < CAPTURE_WORDS; ++i)
         samples[i] = 0;
-    clear_trim();
+    CLEAR_RX_TRIM();
     WIRELESS_ANALOG[1] |= 1 << 18;
     for (uint16_t i = 0; i < WARMUP; ++i)
-        capture(0);
+        ADC_CAPTURE(0);
     measure_dc(samples);
     BT_MODEM_ENABLE &= ~2u;
     BT_MODEM_OFFSET &= ~(1u << 16);
