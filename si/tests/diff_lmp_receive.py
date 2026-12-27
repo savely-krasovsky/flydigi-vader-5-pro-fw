@@ -188,6 +188,30 @@ def compare_extended(elf, app):
     return pair.results()
 
 
+def compare_power_step(elf, app):
+    pair, link = connected(elf, app)
+    active = open_link(pair, 1, 0)
+    # The power service normally returns 0..2. Supply extra bits to check
+    # the width used by the decoder, then move the link before the reply.
+    for transaction in (0, 1):
+        for status in (0, 1, 2, 0x101, 0xffffff01, 0xffffff00):
+            for cpu in pair.both:
+                cpu.write(FIRST+116, "I", link)
+
+                def decrease(current, relative, level, unused, m=cpu):
+                    require((current, relative, level) == (link, 1, 0xffffffff),
+                            "Signed relative power decrease")
+                    m.write(FIRST+116, "I", active)
+                    return status
+
+                cpu.hook(cpu.symbols.get("radio_set_power", 0x1E22226), decrease)
+            receive(pair, bytes([64 | transaction, 0]))
+            expected = bytes([68 | transaction]) if status & 255 == 1 else None
+            require(pop(pair, active) == expected, "Minimum power status on the current link")
+            require(pop(pair, link) is None, "No stale power reply")
+    return pair.results()
+
+
 def compare_test_control(elf, app):
     # Observe link pointer reloads at the allocation and ROM fill boundaries.
     # These substitutions probe the call contract with interrupts masked.
@@ -349,7 +373,15 @@ def check_calibration(pair, link):
 def compare_vendor(elf, app):
     pair, link = connected(elf, app)
     pair.windows += ((VENDOR, 8),)
-    check_command_reads(pair, [253, 1, 126, 102], [0, 0, 1, 3, 3])
+    # A vendor ACK sets just the update bit, independently of calibration.
+    for reason, initial in ((101, 0), (102, 0x81000000), (102, 0xffffffff), (103, 0x10000)):
+        for cpu in pair.both:
+            cpu.write(VENDOR, "II", 0x55443301, initial)
+        check_command_reads(pair, [253, 1, 126, reason], [0, 0, 1, 3, 3])
+        flags = initial | 2 if reason == 102 else initial
+        for cpu in pair.both:
+            require(cpu.read(VENDOR, "II") == (0x55443301, flags), "Vendor update acknowledgement")
+            cpu.store(VENDOR, bytes(8))
     check_command_reads(pair, [254, 1, 127, 11], [0, 0, 1, 3, 3])
     check_command_reads(pair, [90, 3], [0, 0, 1])
     check_command_reads(pair, [76, 5, 7, 8, 9, 11], [0, 0, 1, 3, 2, 5, 4])

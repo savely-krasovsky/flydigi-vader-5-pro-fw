@@ -162,7 +162,10 @@ ASSERT(SIZEOF(.bss.le_controller) == 0x2144, "LE exchange RAM and slot count")
 .bss.pending_inquiry_scan 0x114bc (NOLOAD) : { *(.bss.pending_inquiry_scan) }
 .bss.sniff_links 0x4ebc (NOLOAD) : { *(.bss.primary_sniff) *(.bss.secondary_sniff) }
 ASSERT(primary_sniff == 0x4ebc && secondary_sniff == 0x4ec0, "Classic sniff owners")
-.bss.lmp_vendor 0x4ec8 (NOLOAD) : { *(.bss.lmp_vendor) }
+.bss.lmp_calibrating 0x4ec8 (NOLOAD) : { *(.bss.lmp_calibrating) }
+.bss.lmp_update_flags 0x4ecc (NOLOAD) : { *(.bss.lmp_update_flags) }
+ASSERT(SIZEOF(.bss.lmp_calibrating) == 1 && SIZEOF(.bss.lmp_update_flags) == 4,
+       "Classic offset calibration and update state")
 .bss.active_sniff_links 0x4eb8 (NOLOAD) : { *(.bss.active_sniff_links) }
 .bss.control_dma 0x119b4 (NOLOAD) : { *(.bss.control_dma) }
 .bss.usb_bulk 0x119f8 (NOLOAD) : { *(.bss.usb_bulk) }

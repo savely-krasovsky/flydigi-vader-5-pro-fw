@@ -124,6 +124,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/classic_information.o bluetooth/classic_device.o bluetooth/link_control.o \
                    bluetooth/link_policy.o \
                    input/battery.o link/user.o usb/status.o usb/transfer.o usb/scsi.o usb/irq.o)
+# The Classic decoder shares register allocation with the packet readers.
+LTO += $(OUT)/bluetooth/lmp_receive.o
 # Keep the SDK entry points in the adapter order before their first
 # cross-module use by the Classic link manager.
 LTO += $(ADAPTERS) $(OUT)/bluetooth/lmp_combination.o $(OUT)/bluetooth/lmp_pin.o
@@ -142,6 +144,10 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u ccm_transfer -u aes_encrypt_block \
        -u le_adv_data -u le_scan_response -u le_message -u le_hold_connection -u max_length_fields \
        -u le_timer_start -u le_timer_bind -u random_bytes \
        -u random_fill_words -u lmp_format_packet -u transmit_alloc -u transmit_release \
+       -u controller_voice_request -u radio_tx_empty -u lmp_report_key_sizes -u radio_clock_offset \
+       -u radio_acl_enable -u radio_frame_edr -u radio_frame_calibrate \
+       -u lmp_calibrating -u lmp_update_flags -u autotest_fields -u calibration_fields \
+       -u sco_lengths -u remote_page_fields -u name_complete_fields -u name_fragment_fields \
        -u controller_process -u hci_controller -u classic_reset -u hci_read_buffers -u hci_read_status \
        -u controller_launch -u controller_wait_ready -u controller_route_acl -u lmp_send_acl \
        -u worker_name_id -u workers_run -u workers_dispatch \
@@ -231,7 +237,7 @@ $(addprefix $(OUT)/bluetooth/,classic_rx.o discovery_irq.o random_page.o \
 # Inline both voice port setup sequences during Classic startup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 # Decode little-endian fields at the HCI and LMP packet access sites.
-$(OUT)/bluetooth/host.o $(OUT)/bluetooth/lmp_receive.o $(OUT)/bluetooth/lmp_io.o: OPT := -Os
+$(OUT)/bluetooth/host.o $(OUT)/bluetooth/lmp_io.o: OPT := -Os
 # Inline the common switch request with either the native or piconet clock.
 $(OUT)/bluetooth/lmp_role_request.o: OPT := -Os
 # Share the epilogue between the two completion and packet dispatch paths.
