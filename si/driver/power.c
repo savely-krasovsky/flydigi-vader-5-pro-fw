@@ -1,4 +1,4 @@
-#include "driver/power_client.h"
+#include "driver/power.h"
 #include "driver/p33.h"
 #include "driver/br23.h"
 #include "driver/regulator.h"
@@ -31,11 +31,6 @@ void watchdog_feed(void)
 void watchdog_set(uint8_t value)
 {
     p33_write(P3_WDT_CON, value);
-}
-
-ListHead *power_client_register(void *context, const PowerOps *ops)
-{
-    return power_client_add(&power.clients, context, ops);
 }
 
 uint32_t power_timeout(ListHead *head)

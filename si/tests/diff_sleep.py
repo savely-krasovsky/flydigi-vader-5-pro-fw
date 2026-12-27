@@ -4,7 +4,7 @@ import itertools
 
 from context import JIFFIES
 from diff_memory import MemoryPair
-from kernel import DEADLINE, SCHEDULER, SCHEDULER_WINDOWS, SUSPENDED, YIELD, seed_scheduler
+from kernel import DEADLINE, LOCK_DEPTH, SCHEDULER, SCHEDULER_WINDOWS, SUSPENDED, YIELD, seed_scheduler
 from machine import require
 from sleep import CLIENT, POWER, SYSTEM, TIMERS, USB_IDLE, Sleep
 
@@ -43,9 +43,13 @@ def failed_registration(pair):
     # Let the reset command return so both callers must handle the failed
     # allocation without changing either list or retaining a stale handle.
     before = pair.factory.load(POWER, 20)
+
+    def irq_state(cpu):
+        return cpu.read(LOCK_DEPTH, "I")[0], cpu.cpu.get_reg("icfg")
+
     for cpu in pair.both:
         def deny(size, *_, cpu=cpu):
-            cpu.events.append(("allocate", size))
+            cpu.events.append(("allocate", size, irq_state(cpu)))
             return 0
 
         def reset(*_, cpu=cpu):
@@ -55,17 +59,27 @@ def failed_registration(pair):
         cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E), deny)
         cpu.hook(cpu.symbols.get("p33_reset", 0x198), reset)
         cpu.hook(cpu.symbols.get("sleep_timer_rearm", 0x1E0E0A6),
-                 lambda *_, cpu=cpu: cpu.events.append("rearm"))
+                 lambda *_, cpu=cpu: cpu.events.append(("rearm", irq_state(cpu))))
 
     pair.call("sleep_register", 0x1E2ECD4)
     require(pair.factory.read(CLIENT, "I") == (0,), "Scheduler clears the previous handle")
     for cpu in pair.both:
-        require(cpu.events == [("allocate", 16), "reset"], "Scheduler allocation failure")
-    result = pair.call("radio_power_register", 0x1E0EB1E, 0, 0, result=True)
-    require(result == 0, "Radio client allocation failure")
-    for cpu in pair.both:
-        require(cpu.events == ["rearm", ("allocate", 16), "reset"], "Radio registration order")
-        require(cpu.load(POWER, 20) == before, "Failure preserves both power client lists")
+        require(cpu.events == [("allocate", 16, (0, 0x300)), "reset"], "Scheduler allocation failure")
+
+    # Only the timer handoff belongs to the controller critical section.
+    # The allocator must see the caller's previous mask, even when nested.
+    for depth, mask in ((1, 0x100), (0, 0x300)):
+        for cpu in pair.both:
+            cpu.write(LOCK_DEPTH, "I", depth)
+            cpu.cpu.set_reg("icfg", mask)
+        result = pair.call("radio_power_register", 0x1E0EB1E, 0, 0, result=True)
+        require(result == 0, "Radio client allocation failure")
+        for cpu in pair.both:
+            require(cpu.events == [("rearm", (depth + 1, 0x100)),
+                                   ("allocate", 16, (depth, mask)), "reset"],
+                    "Radio registration order and interrupt mask")
+            require(irq_state(cpu) == (depth, mask), "Radio registration restores interrupt state")
+            require(cpu.load(POWER, 20) == before, "Failure preserves both power client lists")
 
 
 def compare(elf, app):

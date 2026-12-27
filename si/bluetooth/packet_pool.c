@@ -227,14 +227,6 @@ void *packet_pop(PacketPool *pool)
     return NULL;
 }
 
-bool packet_pool_empty(PacketPool *pool)
-{
-    critical_enter();
-    bool empty = pool->queued.next == &pool->queued;
-    interrupt_unlock();
-    return empty;
-}
-
 void packet_pool_clear(PacketPool *pool)
 {
     critical_enter();

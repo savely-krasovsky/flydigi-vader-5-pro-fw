@@ -83,7 +83,6 @@ extern PowerState power;
 
 void power_start(void);
 void power_reset(void);
-ListHead *power_client_register(void *context, const PowerOps *ops);
 void watchdog_command(uint8_t mask);
 void watchdog_feed(void);
 void watchdog_set(uint8_t value);
