@@ -19,6 +19,8 @@ from test_command import BUFFER, Firmware, PACKET
 
 IDENTIFY = packet(0x23, b"\x28\x72\x82\x14\x20" + bytes(range(11)))
 TIM1 = 0x40012C00
+HOME = 1 << 27
+MENU = 1 << 24
 
 
 class Output(NamedTuple):
@@ -61,6 +63,14 @@ class MainLink:
         self.bus = ArmBus(self.arm.cpu, self.si)
         self.info = init_identity(self.arm)
         self.inputs = PACKET + 128
+
+    def default_global(self):
+        """Load Main's defaults, including the option to forward Home."""
+        arm = self.arm
+        address = arm.call(sym("default_global"), BUFFER)
+        size = int.from_bytes(arm.cpu.mem_read(BUFFER, 2), "little")
+        record = arm.cpu.mem_read(address, size)
+        arm.cpu.mem_write(arm.call(sym("settings")) + field("Settings.global"), bytes(record))
 
     def start(self, mode, paired, *, cable=None, retained=None):
         arm, si = self.arm, self.si
