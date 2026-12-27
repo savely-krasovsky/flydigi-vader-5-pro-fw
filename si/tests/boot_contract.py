@@ -17,8 +17,7 @@ INITIAL_DATA = 0x28DE
 UNUSED = 0x5A5A5A5A
 
 
-def check_flat(elf, symbols, image):
-    require(elf["e_entry"] == symbols["si_reset"] == FLASH, "Image reset vector")
+def check_geometry(symbols, length):
     # app_area_head starts at physical offset 0x3000. The development
     # profile can place cfg_tool.bin after the program within PRCT.
     development = symbols.get("__relocate_cfg", 0)
@@ -28,8 +27,14 @@ def check_flat(elf, symbols, image):
     require(load == symbols["__flash_end"] and load >= DATA and load % 4 == 0 and
             symbols["__ram_size"] == DATA_SIZE and load + DATA_SIZE <= limit,
             "BR23 RAM load")
-    require(FLASH + len(image) == symbols["__external_load"] == load + DATA_SIZE,
+    require(FLASH + length == symbols["__external_load"] == load + DATA_SIZE,
             "Application length")
+    return load
+
+
+def check_flat(elf, symbols, image):
+    require(elf["e_entry"] == symbols["si_reset"] == FLASH, "Image reset vector")
+    load = check_geometry(symbols, len(image))
     require(symbols["__bss_start"] == BSS and symbols["__bss_size"] == USB_BUFFERS-BSS and
             symbols["__heap_start"] == HEAP, "BSS and USB DMA boundaries")
     dma = []
@@ -38,6 +43,8 @@ def check_flat(elf, symbols, image):
             continue
         start = section["sh_addr"]
         end = start + section["sh_size"]
+        if section.name in (".data.private", ".bss.private"):
+            require(0x4FC4 <= start < end <= 0x6144, "Private data outside the reset gap")
         if section["sh_type"] == "SHT_NOBITS":
             if end <= DATA_SIZE or BSS <= start < end <= USB_BUFFERS:
                 continue
