@@ -12,15 +12,10 @@ enum { MMU_ENABLE = 1u << 0, TABLE_WRITE = 1u << 4, PAGE_MASK = 0x1fff, VALID = 
 extern uint8_t __heap_start[], __heap_end[], __heap_high_start[], __heap_high_end[];
 extern uint16_t __mmu_table[PAGE_COUNT];
 
-static bool translated;
-
-bool mmu_translated(void)
-{
-    return translated;
-}
+bool mmu_enabled;
 
 /* Startup installs one virtual window. Until then page numbers are physical. */
-#define PAGE_INDEX(address) (((address) - (translated ? VIRTUAL_BASE : 0u)) / PAGE_SIZE)
+#define PAGE_INDEX(address) (((address) - (mmu_enabled ? VIRTUAL_BASE : 0u)) / PAGE_SIZE)
 
 static unsigned page_count(unsigned bytes)
 {
@@ -67,7 +62,7 @@ void mmu_init(void)
     memset(__mmu_table, 0, sizeof __mmu_table);
     MMU->control &= ~TABLE_WRITE;
     page_table = (PageTag *)__mmu_table;
-    translated = true;
+    mmu_enabled = true;
     page_limit = VIRTUAL_BASE + PAGE_COUNT * PAGE_SIZE;
 }
 

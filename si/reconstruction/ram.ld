@@ -61,7 +61,7 @@ ASSERT(SIZEOF(.bss.task_lists) == 268 && pending_ready == 0x11764 &&
 /* Physical page pool, after the task stack reservations. */
 .bss.free_list 0x117a8 (NOLOAD) : { *(.bss.free_list) }
 .bss.stacks 0x117b0 (NOLOAD) : { *(.bss.stacks) }
-.bss.translated 0x1187c (NOLOAD) : { *(.bss.translated) }
+.bss.mmu_enabled 0x1187c (NOLOAD) : { *(.bss.mmu_enabled) }
 .bss.page_table 0x11880 (NOLOAD) : { *(.bss.page_table) }
 .bss.page_limit 0x11884 (NOLOAD) : { *(.bss.page_limit) }
 .bss.page_pool 0x11888 (NOLOAD) : { *(.bss.page_pool) }

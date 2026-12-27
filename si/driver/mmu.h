@@ -7,11 +7,11 @@
 enum { PAGE_SIZE = 128, PAGE_COUNT = 1536, VIRTUAL_BASE = 0x200000 };
 #define MAP_FAILED UINTPTR_MAX
 
-bool mmu_translated(void);
+extern bool mmu_enabled;
 
 static inline uintptr_t mmu_origin(void)
 {
-    return mmu_translated() ? VIRTUAL_BASE : 0;
+    return mmu_enabled ? VIRTUAL_BASE : 0;
 }
 
 extern uintptr_t page_limit;
