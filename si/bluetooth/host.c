@@ -120,8 +120,10 @@ static void send_key_reply(uint8_t *reply, unsigned size)
 static void distribute_keys(void)
 {
     FlashplayProfile *profile = &controller.flashplay;
-    profile->signature = 0x55;
-    profile->flags = 0xaa;
+    /* The profile reader can observe the signature before the flags. */
+    volatile FlashplayProfile *shared = profile;
+    shared->signature = 0x55;
+    shared->flags = 0xaa;
     memcpy(profile->local_key, controller.local_key, sizeof profile->local_key);
     memcpy(profile->identity_key, controller.local_key, sizeof profile->identity_key);
     controller.profile_dirty = 1;
@@ -157,11 +159,14 @@ static void connection_complete(const uint8_t *event)
 {
     controller.connection_handle = event[3];
     if (event[2]) {
-        if (controller.mode == MODE_SWITCH && controller.flags & SWITCH_PAGE) {
+        /* The user task counts down the retry delay while the host
+         * publishes the retry action. Preserve the separate byte writes. */
+        volatile Controller *pad = &controller;
+        if (controller.mode == MODE_SWITCH && pad->flags & SWITCH_PAGE) {
             bluetooth_disconnect();
-            controller.flags |= RETRY_DISCONNECT;
-            controller.retry_action = RETRY_PAGE;
-            controller.retry_delay = 10;
+            pad->flags |= RETRY_DISCONNECT;
+            pad->retry_action = RETRY_PAGE;
+            pad->retry_delay = 10;
         }
         return;
     }
