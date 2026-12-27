@@ -32,6 +32,6 @@ void app_core(void)
 
     TaskInbox inbox;
     for (;;)
-        if (task_wait(&inbox.message) == MESSAGE_RECEIVED)
+        if (application_wait(&inbox.message) == MESSAGE_RECEIVED)
             application_message(&inbox.message);
 }

@@ -47,7 +47,7 @@ NOR_API := flash_address flash_cache_drop flash_offset nor_busy nor_cache_prime 
 # Keep the Classic slot, search and sniff operations together ahead of
 # their startup and idle callers so the native clock uses a local branch.
 LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/scheduler.o system/mailbox.o \
-                   system/queue_irq.o system/post.o usb/mass_sync.o \
+                   system/queue_irq.o system/post.o usb/mass_sync.o system/application_wait.o \
                    system/delay.o system/queue.o system/interrupt.o system/event_queue.o system/mutex.o \
                    system/queue_init.o system/task.o usb/mass_shutdown.o system/semaphore.o \
                    system/task_exit.o system/message.o $(NOR) \
@@ -111,7 +111,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u le_slot_alloc -u le_radio_alloc -u le_attach -u le_standby \
        -u radio_tx_power -u radio_tx_settings \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
-       -u list_remove -u list_append -u queue_send -u mass_shutdown -u mass_wait \
+       -u list_remove -u list_append -u queue_send -u mass_shutdown -u application_wait \
        -u mass_send -u mass_task -u usb_read_packet -u usb_take_rx \
        -u mass_start -u mass_stop -u gpio_input -u gpio_digital \
        -u usb_rx_status -u usb_send_status $(addprefix -u ,$(NOR_API)) \

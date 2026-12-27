@@ -22,7 +22,7 @@ void mass_task(void)
 {
     MassInbox message;
     for (;;) {
-        if (mass_wait(message.words) != MESSAGE_RECEIVED || message.type != MESSAGE_USER)
+        if (application_wait(message.words) != MESSAGE_RECEIVED || message.type != MESSAGE_USER)
             continue;
         switch (message.command) {
             case MASS_COMMAND:
