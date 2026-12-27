@@ -2,6 +2,7 @@
 #include "input/gamepad.h"
 #include "reconstruction/ram.h"
 #include "usb/endpoint.h"
+#include <stdbool.h>
 #include <string.h>
 
 enum { REPORT_CHANGED = 1u << 15 };
@@ -13,6 +14,12 @@ static const uint8_t xinput_buttons[] = {
 /* Clockwise from up. Higher hat values represent the neutral position. */
 static const uint32_t xinput_dpad[] = {1, 9, 8, 10, 2, 6, 4, 5};
 
+/* Invert the sign bit to convert offset binary to signed little-endian. */
+static inline unsigned signed_axis_high(unsigned axis)
+{
+    return (axis >> 8) ^ 0x80;
+}
+
 void xinput_update(void)
 {
     uint32_t buttons = controller.buttons;
@@ -20,19 +27,40 @@ void xinput_update(void)
     for (unsigned i = 0; i < sizeof xinput_buttons; i++)
         if (buttons & (1u << i))
             mapped |= 1u << xinput_buttons[i];
-    unsigned hat = controller.hat;
-    if (hat < 8)
-        mapped |= xinput_dpad[hat];
+
+    int hat = (int8_t)controller.hat;
+    unsigned dpad = (unsigned)hat > 7 ? 0 : xinput_dpad[hat];
+
+    /* The sticks are latched before the first report byte. Triggers are
+     * sampled separately when their two bytes are written. */
+    uint16_t left_x = controller.axes[0];
+    uint16_t left_y = controller.axes[1];
+    uint16_t right_x = controller.axes[2];
+    uint16_t right_y = controller.axes[3];
 
     XInputReport *report = &controller.report_work.xinput;
     report->id = 0;
     report->size = sizeof *report;
-    report->buttons = mapped | ((buttons >> 6) & 0x0c00);
+    report->buttons[0] = mapped | dpad;
+    report->buttons[1] = mapped >> 8;
+    if (buttons & (1u << PAD_HOME))
+        report->buttons[1] |= 4;
+    if (buttons & (1u << PAD_MENU))
+        report->buttons[1] |= 8;
     report->left_trigger = controller.lt;
     report->right_trigger = controller.rt;
-    for (unsigned i = 0; i < STICK_AXES; i++)
-        report->axes[i] = controller.axes[i] - 0x8000;
-    memset(report->reserved, 0, sizeof report->reserved);
+
+    report->axes[0][0] = left_x;
+    report->axes[0][1] = signed_axis_high(left_x);
+    report->axes[1][0] = left_y;
+    report->axes[1][1] = signed_axis_high(left_y);
+    report->axes[2][0] = right_x;
+    report->axes[2][1] = signed_axis_high(right_x);
+    report->axes[3][0] = right_y;
+    report->axes[3][1] = signed_axis_high(right_y);
+
+    for (uint8_t *p = report->reserved; p < report->reserved + sizeof report->reserved; ++p)
+        *p = 0;
 
     XInputReport *current = &controller.report_current.xinput;
     XInputReport *previous = &controller.report_previous.xinput;
@@ -41,11 +69,13 @@ void xinput_update(void)
     /* The flag is shared with the report consumers. Acknowledging one
      * difference does not prevent a later byte from publishing another. */
     for (unsigned i = 0; i < sizeof *current; ++i) {
-        if (controller.report_current.bytes[i] != controller.report_previous.bytes[i])
+        if (controller.report_previous.bytes[i] != controller.report_current.bytes[i])
             controller.report_flags |= REPORT_CHANGED;
     }
-    if (controller.report_flags & REPORT_CHANGED) {
-        memcpy(previous, current, sizeof *previous);
-        usb_send_report((const uint8_t *)current, sizeof *current);
-    }
+    bool unchanged = !(controller.report_flags & REPORT_CHANGED);
+    if (unchanged)
+        return;
+
+    memcpy(previous, current, sizeof *previous);
+    usb_send_report((const uint8_t *)current, sizeof *current);
 }

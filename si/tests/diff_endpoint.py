@@ -185,6 +185,32 @@ def compare(elf, app):
     return pair.results()
 
 
+class XInputSampling(Machine):
+    """Change the input sample as the report bytes reach shared memory."""
+
+    def run(self, count):
+        steps = super().run(1)
+        if self.snapshot is None:
+            work = self.load(CONTROLLER + 1692, 20)
+            if work[self.offset] != 0xA5:
+                self.snapshot = work
+                self.write(CONTROLLER + 12, "2B", 0x33, 0x44)
+                self.write(CONTROLLER + 650, "4H", 0x5555, 0x6666, 0x7777, 0x8888)
+        return steps
+
+    def capture(self, offset):
+        self.offset, self.snapshot = offset, None
+        self.hook(self.symbols.get("usb_send_report", 0x1E05068), lambda *_: None)
+        self.store(CONTROLLER, bytes(1756))
+        self.write(CONTROLLER + 11, "3B", 15, 0x11, 0x22)
+        self.write(CONTROLLER + 288, "I", 3 << 16)
+        self.write(CONTROLLER + 650, "4H", 0x0110, 0x1220, 0x2330, 0x3440)
+        # No byte in the expected packet equals this sentinel.
+        self.store(CONTROLLER + 1692, b"\xa5"*20)
+        self.call(self.symbols.get("xinput_update", 0x1E05088))
+        return self.snapshot, self.load(CONTROLLER + 1628, 20)
+
+
 class XInputObserver(Machine):
     """Model a second task acknowledging a change during the report scan."""
 
@@ -209,6 +235,8 @@ class XInputObserver(Machine):
 
 
 def compare_xinput_ack(elf, app):
+    from struct import pack
+
     a, b = XInputObserver(app=app), XInputObserver(elf=elf)
     for acknowledgments in range(21):
         expected = a.scan(acknowledgments)
@@ -219,7 +247,18 @@ def compare_xinput_ack(elf, app):
         else:
             require(flags == 0 and previous == b"\xff"*20 and not sent, "Last change acknowledged")
         require(b.scan(acknowledgments) == expected, f"XInput acknowledgment {acknowledgments}")
-    return {"XInput acknowledgments": 21}, a.coverage()
+
+    c, d = XInputSampling(app=app), XInputSampling(elf=elf)
+    for offset in range(20):
+        snapshot, packet = c.capture(offset)
+        left = 0x33 if offset < 4 else 0x11
+        right = 0x44 if offset < 5 else 0x22
+        expected = pack("<6B4H6x", 0, 20, 0, 12, left, right, 0x8110, 0x9220, 0xA330, 0xB440)
+        require(packet == expected, f"XInput sample at {offset}")
+        require(snapshot == packet[:offset+1] + b"\xa5"*(19-offset),
+                f"XInput byte order at {offset}")
+        require(d.capture(offset) == (snapshot, packet), f"Input change at byte {offset}")
+    return {"XInput acknowledgments": 21, "XInput sampling": 20}, a.coverage() | c.coverage()
 
 
 def compare_xinput(elf, app):

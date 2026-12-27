@@ -6,9 +6,9 @@
 
 typedef struct {
     uint8_t id, size;
-    uint16_t buttons;
+    uint8_t buttons[2];
     uint8_t left_trigger, right_trigger;
-    int16_t axes[STICK_AXES];
+    uint8_t axes[STICK_AXES][2];
     uint8_t reserved[6];
 } XInputReport;
 
@@ -28,7 +28,12 @@ typedef union {
     uint8_t bytes[64];
 } GamepadReport;
 
-_Static_assert(sizeof(XInputReport) == 20 && offsetof(XInputReport, axes) == 6, "XInput");
+_Static_assert(sizeof(XInputReport) == 20 && offsetof(XInputReport, id) == 0 &&
+                   offsetof(XInputReport, size) == 1 && offsetof(XInputReport, buttons) == 2 &&
+                   offsetof(XInputReport, left_trigger) == 4 &&
+                   offsetof(XInputReport, right_trigger) == 5 &&
+                   offsetof(XInputReport, axes) == 6 && offsetof(XInputReport, reserved) == 14,
+               "XInput");
 _Static_assert(sizeof(SimpleReport) == 12 && offsetof(SimpleReport, axes) == 4, "Switch simple");
 _Static_assert(sizeof(XboxReport) == 16 && offsetof(XboxReport, hat) == 13, "Xbox Bluetooth");
 

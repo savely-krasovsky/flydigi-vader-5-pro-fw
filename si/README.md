@@ -318,7 +318,11 @@ advance both levels every instruction to check the observed order.
 The [gamepad service](input/service.c) takes a Main sample, updates Home
 button timing, motor feedback and inactivity counters, then dispatches
 the current report mode. The USB XInput path refreshes the sticks and
-report nine times before taking that sample. The shared hat byte first
+report nine times before taking that sample. The [XInput encoder](input/reports.c)
+samples all four axes before writing the first report byte, then samples
+each trigger just before writing it. [Endpoint tests](tests/diff_endpoint.py)
+change the sticks and triggers after each of the 20 byte stores in turn
+and check both the intermediate and published reports. The shared hat byte first
 holds a four-bit direction mask in clockwise order. It then takes the
 corresponding eight-way value or 15 for neutral. The Bluetooth Xbox report
 maps the entire upper half of the nibble to neutral. [Loop tests](tests/diff_gamepad.py)
