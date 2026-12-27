@@ -590,6 +590,15 @@ The [tests](tests/diff_vfs.py) include a zero-length request and a prefilled
 mount descriptor. SDFILE writes just the three letters and terminator of
 each volume label. The resource volume starts in zeroed heap storage.
 
+The [application task](system/app_task.c) contains the board setup,
+[power](driver/power_setup.c), [ADC trim](driver/adc_start.c) and record
+loader after link-time optimization. The 2,058-byte task matches as a
+whole. The [stage tests](tests/app_stages.py) enter the same inline
+regions in both executables. The board and ADC tests continue directly
+from reset through the service tables. Separate settings fixtures start
+at the board callback installation or at the record parser with the live
+registers from the preceding stage.
+
 Both versions of `app_core` reserve 320 bytes on entry. The application
 task in the SDK's `system.a(init.o)` uses a 32-word inbox. The remaining
 space holds the configuration parser's 128-byte name buffer and separate
@@ -610,7 +619,7 @@ a different order. Neither stack contents nor saved PCs count as equal.
 
 The [application test](tests/diff_application.py) runs the boot path through
 `app_core` to the first `dongle` transition. The core initializes the
-[ADC](driver/adc.c), loads the [user records](storage/user_config.c),
+[ADC](driver/adc_start.c), loads the [user records](storage/user_config.c),
 starts the charger and registers a system event listener. A separate
 lifecycle test supplies the results of the dongle transition so that it
 can force a failed pause or resume. It checks the active application list,

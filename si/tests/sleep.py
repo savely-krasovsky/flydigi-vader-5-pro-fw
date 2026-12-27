@@ -1,5 +1,6 @@
 """Invoke the scheduler's low-power callbacks through its registered client."""
 
+from app_stages import BOARD_POWER, SLEEP_TIMERS, call_stage
 from context import Contexts
 from memory import BASE
 from machine import require
@@ -35,20 +36,13 @@ class LowPower(Sleep):
         self.status = None
 
     def start_timers(self, enabled=True):
-        from machine import RETURN, VECTORS
+        from machine import VECTORS
         self.start_stacks()
         self.write(POWER + 48, "B", 4 if enabled else 0)
         self.write(POWER + 328, "I", 32768)
-        if self.tracing:
-            # The factory inlines these steps in hardware setup.
-            self.hook(0x1E2C2B8, lambda *_: self.cpu.set_reg("rets", RETURN))
-            self.cpu.set_reg(4, PMU_CONTROL)
-            self.cpu.set_reg(8, POWER)
-            self.call(0x1E2C254)
-            self.cpu.del_breakpoint(0x1E2C2B8)
-            del self.hooks[0x1E2C2B8]
-        else:
-            self.call("sleep_timer_start")
+        self.cpu.set_reg(4, PMU_CONTROL)
+        self.cpu.set_reg(8, POWER)
+        call_stage(self, SLEEP_TIMERS, BOARD_POWER)
         for line, name, target in ((IRQ_CLIENTS, "sleep_clients_irq", 0x1E0D938),
                                    (IRQ_SYSTEM, "sleep_system_irq", 0x1E0D992)):
             require(self.read(VECTORS + 4 * line, "I") == (self.symbols.get(name, target),),

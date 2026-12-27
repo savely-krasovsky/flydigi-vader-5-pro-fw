@@ -25,19 +25,44 @@ static void rc_start(void)
     controller.rc_ready = rc_calibrate;
 }
 
+static inline void select_internal_rc(void)
+{
+    power.overhead_us = power.startup_us + 3500;
+    p33_write(P3_PMU_CON1, 0x44);
+    p33_write(P3_LP_TMR0_CLK, 0x44);
+}
+
+static inline void select_system_xtal(void)
+{
+    power.overhead_us = 1500;
+    p33_write(P3_PMU_CON1, 0x71);
+    p33_write(P3_LP_TMR0_CLK, 0x71);
+}
+
+static inline void select_low_speed_xtal(void)
+{
+    power.overhead_us = 1500;
+    p33_write(P3_PMU_CON1, 0x43);
+    p33_write(P3_LP_TMR0_CLK, 0x43);
+}
+
 static inline void select_sleep_clock(bool startup)
 {
-    uint8_t source = power.source;
     uint32_t hz;
-    if (source == SYSTEM_XTAL) {
+    if (startup)
         hz = power.oscillator_hz;
-        power.active_source = SYSTEM_XTAL;
-    } else if (source == RC) {
-        hz = controller.rc_frequency;
-        power.active_source = RC;
-    } else {
-        hz = 0;
-        power.active_source = source;
+    else {
+        uint8_t source = power.source;
+        if (source == SYSTEM_XTAL) {
+            hz = power.oscillator_hz;
+            power.active_source = SYSTEM_XTAL;
+        } else if (source == RC) {
+            hz = controller.rc_frequency;
+            power.active_source = RC;
+        } else {
+            hz = 0;
+            power.active_source = source;
+        }
     }
     sleep_clock_set(hz);
     if (startup)
@@ -57,24 +82,17 @@ static inline void select_sleep_clock(bool startup)
         PMU_CONTROL |= 1u << 10;
         PMU_CONTROL |= 1u << 15;
     }
-    switch (power.source) {
-        case RC:
-            power.overhead_us = power.startup_us + 3500;
-            p33_write(P3_PMU_CON1, 0x44);
-            p33_write(P3_LP_TMR0_CLK, 0x44);
-            if (startup)
-                rc_start();
-            break;
-        case LOW_SPEED_XTAL:
-            power.overhead_us = 1500;
-            p33_write(P3_PMU_CON1, 0x43);
-            p33_write(P3_LP_TMR0_CLK, 0x43);
-            break;
-        case SYSTEM_XTAL:
-            power.overhead_us = 1500;
-            p33_write(P3_PMU_CON1, 0x71);
-            p33_write(P3_LP_TMR0_CLK, 0x71);
-            break;
+    /* Live RC selection reuses the running calibration timer. Only
+     * boot installs its interrupt and initializes the sample history. */
+    if (!startup && power.source == RC) {
+        select_internal_rc();
+    } else if (power.source == SYSTEM_XTAL) {
+        select_system_xtal();
+    } else if (power.source == LOW_SPEED_XTAL) {
+        select_low_speed_xtal();
+    } else if (power.source == RC) {
+        select_internal_rc();
+        rc_start();
     }
     if (startup) {
         if (power.source != LOW_SPEED_XTAL)

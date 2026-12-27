@@ -2,6 +2,7 @@
 
 from collections import Counter
 
+from app_stages import CONFIGURATION, DEVICES, FRAME, stage
 from board import CONTROLLER
 from diff_adc import Conversions
 from diff_boot import BOOT
@@ -11,7 +12,6 @@ from records import Records
 
 RANDOM = 0x1E3B00
 BT, WINDOW, SETTINGS, TEST = 0x2A04, 0x2990, CONTROLLER+1056, CONTROLLER+614
-FRAME = 320
 WINDOWS = ((BT, 49), (WINDOW, 10), (SETTINGS, 32), (TEST, 6), (0x493C, 32), (0x11328, 108))
 
 
@@ -51,20 +51,13 @@ class Configuration(Records):
 
     def load_config(self, fill=0):
         self.store(self.call_stack-FRAME, bytes([fill]) * FRAME)
-        if self.tracing:
-            self.cpu.set_reg(7, CONTROLLER)
-            self.cpu.set_reg(9, 0x1E14578)
-            self.cpu.set_reg("sp", self.call_stack-FRAME)
-            self.cpu.pc = 0x1E2C562
-            stop = 0x1E2C744
-        else:
-            # Configuration is inlined in app_core. Isolate it by skipping the
-            # two earlier initialization calls only in this record fixture.
-            for name in ("board_init", "adc_start"):
-                self.hook(self.symbols[name], lambda *_: None)
-            self.cpu.set_reg("sp", self.call_stack)
-            self.cpu.pc = self.symbols["app_core"]
-            stop = self.symbols["devices_start"]
+        # At the end of ADC startup the controller and the literal pool
+        # are still live in the task frame on both CPUs.
+        self.cpu.set_reg(7, CONTROLLER)
+        self.cpu.set_reg(9, self.symbols.get("literals", 0x1E14578))
+        self.cpu.set_reg("sp", self.call_stack-FRAME)
+        self.cpu.pc = stage(self, CONFIGURATION)
+        stop = stage(self, DEVICES)
         self.cpu.set_reg("rets", RETURN)
         self.cpu.add_breakpoint(stop)
         self.terminated = False
