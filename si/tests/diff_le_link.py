@@ -199,9 +199,10 @@ def compare_requests(elf, app):
                 require(pair.factory.read(RADIOS+472, "II") == (sender, 0x1E1A8F0), "Advertising resumed")
         command(pair, 10, b"\0")
 
-    for accuracy, ppm in enumerate((500, 250, 150, 100, 75, 50, 30, 20)):
+    for index in range(16):
+        accuracy = index & 7
+        ppm = (500, 250, 150, 100, 75, 50, 30, 20)[accuracy]
         sender = start_advertising(pair, 3)
-        index = 2*accuracy
         for cpu in pair.both:
             connect_request(cpu, packet, 1, PEER, accuracy)
             cpu.write(LAYER+32, "HB", (1 << index)-1, 0)
@@ -227,4 +228,31 @@ def compare_requests(elf, app):
             pair.call("packet_release", 0x1E0E4FE, event)
         pair.call("le_close", 0x1E1B26C, link, budget=30000)
         require(pair.factory.read(LAYER+32, "HB") == ((1 << index)-1, 254), "Teardown byte")
+
+    # All handles are occupied. The connection still owns the radio slot
+    # when allocation halts, and the advertising context is already gone.
+    class HandlesFull(Exception):
+        pass
+
+    def asserted(*_):
+        raise HandlesFull
+
+    sender = start_advertising(pair, 3)
+    for cpu in pair.both:
+        connect_request(cpu, packet, 1, PEER, 0)
+        cpu.write(LAYER+32, "HB", 0xFFFF, 0)
+    pair.call("le_adv_received", 0x1E1BDAA, sender, packet, budget=30000)
+    link, = pair.factory.read(RADIOS+472, "I")
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserted)
+        try:
+            cpu.call(cpu.symbols.get("le_peripheral_connected", 0x1E1BA66),
+                     link, packet, budget=30000)
+        except HandlesFull:
+            require(cpu.read(0x4DF8, "I") == (0,), "Retained advertiser on handle exhaustion")
+            require(cpu.read(SLOTS, "I") == (RADIOS,), "Lost connection slot")
+            require(cpu.read(LAYER+32, "H") == (0xFFFF,), "Reused an occupied handle")
+            continue
+        raise AssertionError("Missing handle exhaustion assertion")
+    pair.check("LE handle exhaustion")
     return pair.results()

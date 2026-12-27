@@ -60,7 +60,6 @@ void le_directed_timeout(void *context);
 extern uint8_t le_request_rejected;
 LeSlot *le_advertising_slot(void);
 void le_filter_request(const struct LeReceive *packet);
-void le_adv_handoff(void);
 uint8_t le_adv_parameters(const uint8_t *parameters);
 void le_adv_data(const uint8_t *parameters);
 void le_scan_response(const uint8_t *parameters);

@@ -3,12 +3,7 @@
 #include "bluetooth/le_adv_radio.h"
 #include "bluetooth/le_callbacks.h"
 #include "bluetooth/le_control.h"
-#include "bluetooth/le_config.h"
-#include "bluetooth/le_event.h"
-#include "bluetooth/le_length.h"
-#include "bluetooth/le_watchdog.h"
 #include "bluetooth/le_worker.h"
-#include "system/fault.h"
 #include "bluetooth/le_disconnect.h"
 #include "bluetooth/le_service.h"
 #include <string.h>
@@ -66,47 +61,4 @@ void le_adv_received(void *context, struct LeReceive *packet)
     }
     if (((packet->header >> LE_LLID_SHIFT) & 3) != 1 || packet->length)
         le_wake();
-}
-
-void le_peripheral_connected(LeLink *link, struct LeReceive *packet)
-{
-    enum { HANDLE_BASE = 0x50, HANDLES = 16, INITIAL_TIME = 328 };
-    if ((packet->header & LE_TYPE) != CONNECT_IND)
-        return;
-    le_adv_handoff();
-
-    unsigned index = 0;
-    while (index < HANDLES && (le_layer.handles & (1u << index)))
-        ++index;
-    if (index == HANDLES) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    le_layer.handles |= 1u << index;
-    link->handle = HANDLE_BASE | index;
-    LeDataLength *length = &link->length;
-    length->local_tx = le_initial_tx_octets;
-    length->local_rx = LE_MAX_PAYLOAD;
-    length->local_tx_time = le_initial_tx_time;
-    length->local_rx_time = LE_MAX_TIME_US;
-    length->peer_tx = 64;
-    length->peer_rx = 27;
-    length->peer_tx_time = length->peer_rx_time = INITIAL_TIME;
-    le_negotiate_length(link);
-
-    /* The factory registration path decrements this byte, just like
-     * teardown. The handle bitmap and the list track ownership. */
-    --le_layer.count;
-    le_add_tail(&link->entry, &le_layer.links);
-    if ((packet->header & LE_TYPE) == SCAN_REQ)
-        return;
-    link->supervision_timer = le_timer_start(link->parameters.timeout * 10, le_supervision_expired);
-    if (!link->supervision_timer) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    le_timer_bind(link->supervision_timer, link);
-    le_connection_complete(link, 0);
 }

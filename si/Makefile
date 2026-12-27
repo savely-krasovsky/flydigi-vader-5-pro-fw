@@ -71,7 +71,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o bluetooth/le_submit.o \
                    bluetooth/le_service.o bluetooth/bytes.o bluetooth/le_config.o \
                    bluetooth/le_link_command.o bluetooth/le_adv_command.o bluetooth/le_host.o \
-                   bluetooth/le_meta.o bluetooth/le_event.o \
+                   bluetooth/le_meta.o bluetooth/le_event.o bluetooth/le_connection.o \
                    bluetooth/slots.o bluetooth/afh.o bluetooth/search.o bluetooth/sniff_config.o bluetooth/sniff_window.o \
                    system/app_task.o system/startup.o driver/gpio_start.o driver/power_setup.o \
                    driver/board_power.o driver/adc_start.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
@@ -121,6 +121,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u le_rx_frame -u le_rx_refill -u le_tx_service -u le_tx_wake \
        -u power_cancel_sleep -u le_arbitrate -u le_hold -u le_latency_disable \
        -u le_start -u le_set_public_address -u le_queue_procedure -u le_start_response_timer \
+       -u le_initial_tx_octets -u le_initial_tx_time \
        -u le_cancel_power -u le_radio_free \
        -u le_slot_alloc -u le_radio_alloc -u le_attach -u le_standby \
        -u radio_tx_power -u radio_tx_settings \
@@ -196,7 +197,8 @@ $(addprefix $(OUT)/system/,queue.o queue_irq.o scheduler.o interrupt.o mutex.o s
 $(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-section=true
 # RF_ble.o uses Jieli's allow-nullptr-deref attribute. The TX failure
 # path writes the packet header in low RAM before asserting.
-$(OUT)/bluetooth/le_tx.o $(OUT)/bluetooth/le_submit.o: CFLAGS += -fallow-pointer-null
+# ll_adv.o uses the same policy when releasing the advertising context.
+$(addprefix $(OUT)/bluetooth/,le_tx.o le_submit.o le_connection.o): CFLAGS += -fallow-pointer-null
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections

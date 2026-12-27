@@ -1597,13 +1597,19 @@ payload lengths.
 
 The [peripheral](bluetooth/le_peripheral.c) receives scan and connection
 requests. A matching connection keeps the advertising slot, switches to
-link callbacks and schedules a six-event deadline. The [link tests](tests/diff_le_link.py)
-exercise the filter policies, all eight sleep clock accuracy classes, handle
-allocation, data length negotiation and release. Starting with a zero count
-byte at `0xefce`, the factory worker writes 255 on registration and 254 on
-teardown. The list and bitmap still reflect ownership. The same sequence
-occurs when starting from the registered link layer and delivering the
-request through IRQ 38.
+link callbacks and schedules a six-event deadline. During the
+[handoff](bluetooth/le_connection.c) the controller releases the sender
+before claiming the lowest free handle. The [link tests](tests/diff_le_link.py)
+exercise the filter policies, all eight sleep clock accuracy classes,
+all 16 handles, exhaustion, data length negotiation and release. A separate
+[advertising test](tests/diff_le_adv.py) clears the context in a release
+hook and checks the resulting stores to PI32 RAM at zero. This isolates
+the order of the pointer check without requiring a live race.
+
+Starting with a zero count byte at `0xefce`, the factory worker writes 255
+on registration and 254 on teardown. The list and bitmap still reflect
+ownership. The same sequence occurs when starting from the registered
+link layer and delivering the request through IRQ 38.
 
 The [receive interrupt](bluetooth/le_rx.c) replaces each completed DMA
 buffer before delivering the old packet to the active radio callbacks.

@@ -5,7 +5,6 @@
 #include "bluetooth/le_meta.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/transport.h"
-#include <string.h>
 
 enum { ENCRYPTION_CHANGE = 8, KEY_REFRESH_COMPLETE = 48, READ_REMOTE_FEATURES = 4 };
 
@@ -44,25 +43,4 @@ void le_refresh_complete(LeLink *link, const struct LeReceive *packet, uint8_t r
 {
     hci_event(KEY_REFRESH_COMPLETE, literals.byte_handle_fields,
               le_peer_status(packet, result, true), link->handle);
-}
-
-static const char connection_fields[] = "1H11A2221";
-
-void le_connection_complete(LeLink *link, uint8_t status)
-{
-    enum { CONNECTION_COMPLETE = 1 };
-    if (link) {
-        const LeParameters *parameters = &link->parameters;
-        le_meta_event(CONNECTION_COMPLETE, connection_fields, status, link->handle, link->role,
-                      link->peer.kind, link->peer.address, parameters->interval,
-                      parameters->latency, parameters->timeout, link->accuracy);
-    } else {
-        /* The BR23 SDK declares six addresses here but clears and sends
-         * only the first. Keep the original 36-byte local array. */
-        typedef uint8_t DeviceAddress[6];
-        DeviceAddress address[6];
-        memset(address, 0, sizeof *address);
-        le_meta_event(CONNECTION_COMPLETE, connection_fields, status, 0, 0, 0, address[0], 0, 0, 0,
-                      0);
-    }
 }
