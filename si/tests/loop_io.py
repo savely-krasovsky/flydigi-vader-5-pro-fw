@@ -80,11 +80,11 @@ class FrameLoop:
         self.pulse(line)
         require(self.resume(c.pc, 50000, (gamepad,)) == gamepad, "SPI handler return")
 
-    def spi_select(self, active):
+    def spi_select(self, active, *, read=False):
         if active:
             require(self.regs[EDGE] & 1, "Missing chip select edge")
             self.regs[PORTS[1]] = 0xffffffff
-        self.regs[PORTS[2]] = 0 if active else 4
+        self.regs[PORTS[2]] = (0 if active else 4) | (8 if read else 0)
         self.spi_edge(PORT_IRQ)
 
     def transaction(self, frame):
