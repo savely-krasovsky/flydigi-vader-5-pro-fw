@@ -86,9 +86,3 @@ void *heap_zero(size_t bytes)
         memset(allocation, 0, bytes);
     return allocation;
 }
-
-void *malloc(size_t bytes)
-{
-    trace_caller();
-    return heap_allocate(bytes);
-}

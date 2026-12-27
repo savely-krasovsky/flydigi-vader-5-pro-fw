@@ -1,3 +1,4 @@
+#pragma code_seg(".text.switch.reports")
 #include "switch/subcommand.h"
 #include "bluetooth/hid_packet.h"
 #include "reconstruction/catalog.h"

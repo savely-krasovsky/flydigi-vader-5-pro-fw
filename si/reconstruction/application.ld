@@ -3,7 +3,7 @@
 INCLUDE reconstruction/rom.ld
 INCLUDE reconstruction/reset.ld
 ENTRY(si_reset)
-EXTERN(spi_ports spi_mux spi_routes usb_device_dispatch)
+EXTERN(spi_ports spi_mux spi_routes crc8_table usb_device_dispatch)
 SECTIONS
 {
     INCLUDE reconstruction/ram.ld
@@ -51,6 +51,7 @@ SECTIONS
         */storage/*.o(.text .text.*)
         *.lto.o(.text.file_* .text.sd.path .text.sd_* .text.vm.access .text.update.client)
         */switch/*.o(.text .text.*)
+        *.lto.o(.text.switch.reports .text.switch_end_write)
         */usb/*.o(.text .text.*)
         *.lto.o(.text.dongle_*)
         *.lto.o(.text.usb_* .text.hid_* .text.mass_setup)

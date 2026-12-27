@@ -1,3 +1,4 @@
+#pragma code_seg(".text.switch.reports")
 #include "switch/report_input.h"
 #include "reconstruction/catalog.h"
 #include "bluetooth/hci.h"

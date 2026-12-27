@@ -1,6 +1,8 @@
 #include "input/motion.h"
 #include "reconstruction/ram.h"
 
+#pragma code_seg(".text.switch.reports")
+
 static inline void put_axis(uint8_t *out, uint16_t value)
 {
     out[0] = value;

@@ -133,9 +133,12 @@ class PacketObserver(Machine):
         packet = self.load(CONTROLLER + 804, 10)
         if not self.frames or packet != self.frames[-1]:
             self.frames.append(packet)
+            if self.flip and len(self.frames) == 2:
+                self.write(CONTROLLER + 520, "B", 1 - self.usb)
         return steps
 
-    def receive(self, usb, request):
+    def receive(self, usb, request, flip):
+        self.usb, self.flip = usb, flip
         self.store(CONTROLLER, bytes(844))
         self.write(CONTROLLER + 520, "B", usb)
         self.write(CONTROLLER + 312, "B", 1)
@@ -149,9 +152,9 @@ def compare_packets(elf, app):
     factory, rebuilt = PacketObserver(app=app), PacketObserver(elf=elf)
     request = bytes(range(1, 11))
     expected = [request[:i] + bytes(10 - i) for i in range(11)]
-    for usb in (0, 1):
-        require(factory.receive(usb, request) == expected, "Factory vibration copy order")
-        require(rebuilt.receive(usb, request) == expected, "Switch vibration byte order")
+    for usb, flip in itertools.product((0, 1), repeat=2):
+        require(factory.receive(usb, request, flip) == expected, "Factory vibration copy order")
+        require(rebuilt.receive(usb, request, flip) == expected, "Switch vibration byte order")
 
     pair = KernelPair(elf, app, ((CONTROLLER, 844), (0x72D8, 2), (INPUT, 20)), Feedback)
     rng = random.Random(0x1E0574C)
