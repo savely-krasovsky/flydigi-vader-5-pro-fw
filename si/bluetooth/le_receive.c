@@ -15,7 +15,6 @@
 #include "bluetooth/le_window.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/transport.h"
-#include "driver/crypto.h"
 #include "reconstruction/catalog.h"
 #include "system/assert.h"
 #include <string.h>

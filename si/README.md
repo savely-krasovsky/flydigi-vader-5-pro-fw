@@ -2062,6 +2062,14 @@ to record 110 before applying the delta.
 The tests model the random number and block cipher ports and the radio's DMA
 completion flags. They do not establish over-the-air interoperability.
 
+The [controller port](bluetooth/controller_port.c) bridges the Bluetooth
+controller to the kernel timers, packet pool and power manager. A short
+call from registration to the sleep hook places both ends of this group
+in one code section. Registration rearms the sleep timer with interrupts
+masked, then restores the caller's mask before allocating a client. The
+[power test](tests/diff_sleep.py) checks both nested and ordinary calls
+when allocation fails.
+
 An [LE sleep client](bluetooth/le_sleep.c) can veto sleep if an event is
 pending or a link update is imminent. The [deadline calculation](bluetooth/le_deadline.c)
 limits skipped events to leave two events before an upcoming update.

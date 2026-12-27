@@ -276,6 +276,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.system.lbuf)"
         elif item.section == ".text.buffer_size":
             selector = "*.lto.o(.text.system.lbuf.query)"
+        elif item.section == ".text.radio_rearm_sleep":
+            selector = "*.lto.o(.text.controller.port)"
         elif item.section == ".text.clock_enable_scaling":
             selector = "*.lto.o(.text.clock.boot)"
         elif item.section == ".text.pll_apply_dividers":

@@ -71,7 +71,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    system/boot.o driver/charger_start.o driver/sleep_clock.o driver/sleep_timer.o \
                    driver/power_io.o driver/regulator_sleep.o driver/power_restore.o driver/wake_timer.o \
                    driver/power_wake.o driver/client_sleep.o bluetooth/le_event_irq.o bluetooth/packet_pool.o \
-                   bluetooth/le_slot_release.o bluetooth/le_queue.o bluetooth/le_radio.o \
+                   bluetooth/le_slot_release.o bluetooth/le_queue.o bluetooth/controller_port.o bluetooth/le_radio.o \
                    bluetooth/le_deadline.o bluetooth/le_sleep.o \
                    bluetooth/radio_offset.o bluetooth/le_slot.o \
                    bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o bluetooth/le_submit.o \
@@ -129,6 +129,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u le_suggested_tx_octets -u le_suggested_tx_time -u le_read_channels \
        -u le_accept_add -u le_accept_remove -u le_write_default_length \
        -u le_adv_data -u le_scan_response -u le_message -u le_hold_connection -u max_length_fields \
+       -u le_timer_start -u le_timer_bind -u random_bytes \
        -u controller_process -u hci_controller -u classic_reset -u hci_read_buffers -u hci_read_status \
        -u controller_launch -u controller_wait_ready -u controller_route_acl -u lmp_send_acl \
        -u worker_name_id -u workers_run -u workers_dispatch \
@@ -173,7 +174,7 @@ OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(SOURCES)) $(OUT)/system/switch.o
 OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
-MODULES := bluetooth/address_text bluetooth/aes128 bluetooth/classic_event bluetooth/classic_irq \
+MODULES := bluetooth/aes128 bluetooth/classic_event bluetooth/classic_irq \
            bluetooth/hci_event bluetooth/hid_input bluetooth/host_start bluetooth/inquiry_event \
            bluetooth/le_alloc \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
@@ -230,9 +231,10 @@ $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/power_restore.o $
 $(OUT)/driver/button_scan.o: OPT := -O2
 # Inline Classic peer selection and the fixed six-byte paging address reversal.
 $(OUT)/storage/profiles.o $(OUT)/link/bluetooth.o: OPT := -O2
-# The BR23 SDK allows ordinary helpers in kernel RAM, timer and clock sections.
+# The BR23 SDK allows ordinary helpers in kernel RAM, controller, timer and clock sections.
 $(addprefix $(OUT)/system/,queue.o queue_irq.o scheduler.o interrupt.o mutex.o semaphore.o heap.o heap_release.o) \
 $(addprefix $(OUT)/driver/,clock_switch.o clock_boot.o) \
+$(OUT)/bluetooth/controller_port.o \
 $(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-section=true
 # RF_ble.o uses Jieli's allow-nullptr-deref attribute. The TX failure
 # path writes the packet header in low RAM before asserting.

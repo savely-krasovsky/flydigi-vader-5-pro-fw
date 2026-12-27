@@ -1,21 +1,6 @@
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/baseband.h"
-#include "driver/sleep_timer.h"
 #include "reconstruction/ram.h"
-#include "system/interrupt.h"
-
-void radio_rearm_sleep(void)
-{
-    critical_enter();
-    sleep_timer_rearm();
-    interrupt_unlock();
-}
-
-ListHead *radio_power_register(void *context, const PowerOps *ops)
-{
-    radio_rearm_sleep();
-    return power_client_register(context, ops);
-}
 
 uint32_t radio_elapsed(uint32_t usec)
 {
