@@ -53,25 +53,37 @@ void channels_connect(unsigned service)
 
     /* Connect and Configure each stage a complete H4 signaling packet
      * in a 100-byte workspace. The transport supplies the type byte. */
-    union {
-        ConnectionRequest request;
-        uint8_t bytes[100];
-    } packet;
+    unsigned i;
+    uint8_t packet[100];
+    enum {
+        HANDLE = offsetof(ConnectionRequest, handle),
+        IDENTIFIER = offsetof(ConnectionRequest, identifier),
+        PSM = offsetof(ConnectionRequest, service),
+        SOURCE = offsetof(ConnectionRequest, source),
+    };
+
     /* The host writes the new identifier before copying the template,
      * then restores it over the template's identifier. */
-    packet.request.identifier = ++controller.signal_id;
-    for (unsigned i = 0; i < sizeof connection_request; ++i)
-        packet.bytes[i] = ((const uint8_t *)&connection_request)[i];
-    packet.request.identifier = controller.signal_id;
-    packet.request.handle = controller.connection_handle;
-    if (service == PSM_HID_INTERRUPT || service == PSM_HID_CONTROL || service == PSM_SDP) {
-        packet.request.service[0] = service;
-        packet.request.service[1] = 0;
+    uint8_t identifier = ++controller.signal_id;
+    packet[IDENTIFIER] = identifier;
+    for (i = 0; i < sizeof connection_request; ++i)
+        packet[i] = ((const uint8_t *)&connection_request)[i];
+    uint8_t handle = controller.connection_handle;
+    packet[IDENTIFIER] = identifier;
+    packet[HANDLE] = handle;
+
+    /* Other PSMs leave the template's HID control service in place. */
+    if (service == PSM_HID_INTERRUPT || service == PSM_SDP) {
+        packet[PSM] = service;
+        packet[PSM + 1] = 0;
+    } else if (service == PSM_HID_CONTROL) {
+        packet[PSM] = PSM_HID_CONTROL;
+        packet[PSM + 1] = 0;
     }
 
-    const uint8_t *source = (const uint8_t *)&controller.channels.last;
-    packet.request.source[0] = source[0];
-    packet.request.source[1] = source[1];
-    hci_send_acl(packet.bytes + 1, sizeof packet.request - 1);
+    const uint8_t *source = (const uint8_t *)&cid;
+    packet[SOURCE] = source[0];
+    packet[SOURCE + 1] = source[1];
+    hci_send_acl(packet + HANDLE, sizeof(ConnectionRequest) - HANDLE);
     controller.acl_sent++;
 }

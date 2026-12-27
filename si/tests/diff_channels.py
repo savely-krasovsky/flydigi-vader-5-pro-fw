@@ -14,6 +14,8 @@ STATE = CONTROLLER+176
 
 class ChannelBoard(Board):
     request_ids = None
+    change_at_copy = False
+    change_at_restore = False
 
     def expect_request(self, identifier):
         # Six saved registers and RETS precede the 100-byte H4 buffer.
@@ -29,6 +31,15 @@ class ChannelBoard(Board):
         value, = self.read(self.frame + 10, "B")
         if self.request_ids[-1] != value:
             self.request_ids.append(value)
+        if self.change_at_copy and self.read(self.frame + 16, "B") != (0xA5,):
+            # The last byte of the template has just reached the workspace.
+            self.write(CONTROLLER + 88, "BB", 0x52, 0x99)
+            self.write(STATE, "H", 0xABCD)
+            self.change_at_copy = False
+            self.change_at_restore = True
+        if self.change_at_restore and len(self.request_ids) == 4:
+            self.write(CONTROLLER + 88, "B", 0x68)
+            self.change_at_restore = False
         return steps
 
     def hci_send(self, kind, address, size, unused):
@@ -78,4 +89,18 @@ def compare(elf, app):
         packet = pack("<HHHHBBB", 0x2030, 7, 3, 0xabcd, 0xa1, 2, status)
         require(pair.factory.events == pair.rebuilt.events == [("hci", 2, packet)], "HID status")
     require(pair.factory.read(CONTROLLER+452, "I") == (90,), "Host ACL accounting")
+    # The CID and identifier were allocated before copying. The handle
+    # comes from the interval between the final copy and identifier restore.
+    for cpu in pair.both:
+        cpu.write(STATE, "H", 63)
+        cpu.write(CONTROLLER + 88, "BB", 0x30, 0x7E)
+        cpu.expect_request(0x7F)
+        cpu.change_at_copy = True
+    pair.call("channels_connect", 0x1E0FB10, 19)
+    request = pack("<HHHHBBHHH", 0x2052, 12, 8, 1, 2, 0x7F, 4, 19, 64)
+    for cpu in pair.both:
+        require(not cpu.change_at_copy and not cpu.change_at_restore, "Connect copy boundaries")
+        require(cpu.read(CONTROLLER + 88, "BB") == (0x68, 0x99) and cpu.read(STATE, "H") == (0xABCD,),
+                "Retain updated channel state")
+        require(cpu.events == [("hci", 2, request)], "Connect request snapshots")
     return pair.results()
