@@ -122,16 +122,14 @@ static int release_pending(LmpConnection *connection)
      * Packet links remain intact until the next allocation, which the
      * interrupt lock excludes throughout this walk. */
     ListHead *head = &connection->pending_acl;
-    for (ListHead *entry = head->next; entry != head; entry = entry->next) {
-        ReceivePacket *packet = (ReceivePacket *)entry;
-        if (!packet->discard) {
-            if (!packet->audio)
-                ready = 0;
-            if (packet->audio != 1)
-                continue;
+    for (ReceivePacket *packet = (ReceivePacket *)head->next; (ListHead *)packet != head;
+         packet = (ReceivePacket *)packet->queue.next) {
+        if (packet->discard || packet->audio == 1) {
+            list_join(packet->queue.next, packet->queue.previous);
+            receive_release(packet);
+        } else if (!packet->audio) {
+            ready = 0;
         }
-        list_join(entry->next, entry->previous);
-        receive_release(packet);
     }
     interrupt_unlock();
     return ready;
