@@ -62,36 +62,18 @@ const HciTransport h4_controller = {
     .write = h4_write,
 };
 
-void transport_send(unsigned type, const uint8_t *data, unsigned size)
-{
-    if (hci_transport && hci_transport->write)
-        hci_transport->write(type, data, size);
-}
-
-enum { COMMAND_COMPLETE = 14, EVENT_HEADER = 2, HCI_BUFFER_SIZE = 260 };
-
-void hci_event(unsigned event, const char *format, ...)
-{
-    uint8_t packet[HCI_BUFFER_SIZE];
-    va_list args;
-    packet[0] = event;
-    va_start(args, format);
-    packet[1] = packet_encode(packet + EVENT_HEADER, format, args);
-    va_end(args);
-    transport_send(HCI_EVENT, packet, packet[1] + EVENT_HEADER);
-}
-
 void hci_command_complete(unsigned opcode, const char *format, ...)
 {
-    enum { COMMAND_CREDITS = 1, PREFIX = 3 };
-    uint8_t packet[HCI_BUFFER_SIZE];
+    enum { COMMAND_COMPLETE = 14, COMMAND_CREDITS = 1, PREFIX = 3 };
+    HciEvent packet;
     va_list args;
-    packet[0] = COMMAND_COMPLETE;
+    packet.event = COMMAND_COMPLETE;
     va_start(args, format);
-    packet[1] = packet_encode(packet + EVENT_HEADER + PREFIX, format, args) + PREFIX;
+    packet.length = packet_encode(packet.parameters + PREFIX, format, args) + PREFIX;
     va_end(args);
-    packet[2] = COMMAND_CREDITS;
-    packet[3] = opcode;
-    packet[4] = opcode >> 8;
-    transport_send(HCI_EVENT, packet, packet[1] + EVENT_HEADER);
+    packet.parameters[0] = COMMAND_CREDITS;
+    packet.parameters[1] = opcode;
+    packet.parameters[2] = opcode >> 8;
+    transport_send(HCI_EVENT, (const uint8_t *)&packet,
+                   packet.length + offsetof(HciEvent, parameters));
 }

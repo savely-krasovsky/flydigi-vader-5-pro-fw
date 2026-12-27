@@ -16,6 +16,8 @@ _Static_assert(sizeof(HciCommand) == 8 && offsetof(HciCommand, format) == 4, "HC
 
 void hci_set_sender(HciSend send);
 void hci_send_acl(const uint8_t *data, unsigned size);
+/* Command descriptors are internal. L or Y supplies the count for
+ * subsequent V, X or Z fields. X converts that count from words to bytes. */
 unsigned hci_command(const HciCommand *command, ...);
 unsigned bluetooth_connect(void);
 unsigned bluetooth_disconnect(void);

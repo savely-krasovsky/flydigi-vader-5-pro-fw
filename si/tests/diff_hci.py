@@ -31,6 +31,9 @@ def compare(elf, app):
             machine.write(CONTROLLER+92, "B", mode)
         data = send("bluetooth_connect", 0x1E04A2E)
         require(data[3:9] == content[626:632][::-1], "Peer address")
+        parameters = {15: "18cc 0100 33e4 01", 19: "1833 0000 0000 01"}
+        require(data[9:] == bytes.fromhex(parameters.get(mode, "0633 0000 0000 01")),
+                "Mode-specific packet types and clock offset")
         data = send("bluetooth_disconnect", 0x1E01D38)
         require(data[3:] == bytes((content[88], 0, 0x13)), "Disconnect parameters")
 
@@ -40,6 +43,15 @@ def compare(elf, app):
         opcode, fields = pair.factory.read(pc, "HxxI")
         length = pair.factory.strlen(fields)
         descriptor = pair.factory.load(fields, length).decode()
+        for machine in pair.both:
+            words = machine.read(pc, "HxxI")
+            require(words == (opcode, fields), "HCI descriptor address")
+            require(machine.load(fields, length+1) == descriptor.encode()+b"\0",
+                    "HCI descriptor contents")
+        # A variable field uses the current descriptor's explicit count.
+        for i, token in enumerate(descriptor):
+            if token in "VXZ":
+                require(any(t in "LY" for t in descriptor[:i]), "Variable field needs a count")
         values = [DATA if token in "BDENPVXZ" else 31 if token == "L" else rng.getrandbits(32)
                   for token in descriptor]
         data = send("hci_command", 0x1E17C10, pc, *values)
@@ -51,10 +63,16 @@ def compare(elf, app):
             machine.store(FORMAT, fields.encode() + b"\0")
         return send("hci_command", 0x1E17C10, DESCRIPTOR, *words)
 
+    require(custom("2H", 0x3344, 0xABCD)[3:] == bytes.fromhex("4433 cdab"),
+            "Command words and unmasked handles")
     for n in (0, 1, 2, 4, 8, 16, 32, 63):
         custom("YX", n, DATA)
         custom("LZV", n, DATA, DATA+32)
         custom("LX", n, DATA)
+        if n <= 16:
+            data = custom("LXV", n, DATA, DATA+64)
+            require(data[3:] == bytes(range(4*n))+bytes(range(64, 64+4*n)),
+                    "Word count becomes a byte count for the following field")
         custom("DYV?H", DATA, n, DATA+8, 0x4321)
     for n in (0, 1, 13, 247, 248, 249, 255, 512):
         for machine in pair.both:
@@ -107,6 +125,9 @@ def compare_transport(elf, app):
                 packet = bytes([0xFF, count+4])
             packet += bytes([0xA5, 0x34, 0x12, count]) + bytes(range(count))
             check_event(packet)
+    # The generic event has room for a full 255-byte parameter block.
+    pair.call("hci_event", 0x1E17EB8, 0xFF, FORMAT, 0xA5, 0x1234, 251, DATA)
+    check_event(bytes([0xFF, 255, 0xA5, 0x34, 0x12, 251])+bytes(range(251)))
     for mode, handle, interval in ((0, 0x42, 0), (2, 0xEFF, 800)):
         pair.call("mode_change", 0x1E1CB2E, mode, handle, interval)
         check_event(bytes([20, 6, 0]) + handle.to_bytes(2, "little") + bytes([mode]) +
