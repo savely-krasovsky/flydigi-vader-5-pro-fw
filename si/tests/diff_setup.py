@@ -168,8 +168,20 @@ def compare_config(elf, app):
     for cpu in pair.both:
         cpu.hook(cpu.symbols.get("p33_reset", 0x198), lambda *_, c=cpu: c.events.append("reset"))
 
+    # Registration accepts one more slot than descriptor generation.
+    # The first flash word changes on slot five and survives a table clear.
+    table = CONTROLLER + 880
+    for cpu in pair.both:
+        cpu.store(table, b"\xa5" * 28)
     for slot in (*range(8), 0xffffffff):
-        pair.call("usb_set_part", 0x1E01864, 0, slot, 0x1df0240, result=True)
+        builder = 0x1df0240 + 4 * slot if slot <= 5 else 0
+        pair.call("usb_set_part", 0x1E01864, 0, slot, builder, result=True)
+        for cpu in pair.both:
+            expected = 0xa5a5a5a5 if slot < 5 else 0x1df0254
+            require(cpu.read(table + 20, "II") == (expected, 0xa5a5a5a5),
+                    "USB slot five overlaps only the flash reference word")
+            if slot > 5:
+                require(cpu.load(table, 20) == bytes(20), "USB callback table cleared")
     for mode, members in product((10, 11, 12, 18), ((), ("hid",), ("mass",),
                                                     ("hid", "mass"), ("mass", "hid"))):
         for cpu in pair.both:
