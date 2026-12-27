@@ -2,6 +2,7 @@
 
 #include "bluetooth/random_page.h"
 #include "bluetooth/access_code.h"
+#include "bluetooth/bulk_pool.h"
 #include "bluetooth/discovery_irq.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/format.h"
@@ -69,10 +70,11 @@ void random_page_received(RadioFrame *frame, unsigned status)
     radio_enable_rx(frame, 1);
 }
 
-static void listen(RadioFrame *frame)
+static void listen(struct RandomPage *request)
 {
-    random_page->found = SEARCH_LISTEN;
-    uint8_t channel = random_page->channel;
+    request->found = SEARCH_LISTEN;
+    RadioFrame *frame = request->frame;
+    uint8_t channel = request->channel;
     frame->bit_offset = 0x4000;
     radio_frame_select(frame, 2);
     if (channel < 2)
@@ -86,9 +88,10 @@ static void listen(RadioFrame *frame)
     discovery_alarm(16);
 }
 
-static void next_probe(RadioFrame *frame)
+static void next_probe(struct RandomPage *request)
 {
-    random_page->found = SEARCH_PROBE;
+    request->found = SEARCH_PROBE;
+    RadioFrame *frame = request->frame;
     radio_frame_select(frame, 0);
     BT_CONTROL |= 1u << 19;
     BT_TEST_PATTERN |= 4;
@@ -118,8 +121,10 @@ static void accept_response(struct RandomPage *request)
     const uint8_t *packet = random_page->received;
     remote->lt_address = packet[0];
     memcpy(remote->peer.address, packet + 1, sizeof remote->peer.address);
-    /* The vendor response packs a 27-bit clock starting at bit 2. */
-    const uint8_t *clock = random_page->received + 13;
+    /* The owner sampled after the address copy supplies the clock and
+     * relinquishes the frame. The 27-bit clock starts at bit 2. */
+    struct RandomPage *owner = random_page;
+    const uint8_t *clock = owner->received + 13;
     uint32_t encoded = (clock[3] & 0x1f) << 24 | clock[2] << 16 | clock[1] << 8 | clock[0];
     remote->peer.clock = encoded >> 2;
     remote->peer.clock_offset = remote->peer.clock - radio_rx_clock(frame);
@@ -137,36 +142,40 @@ static void accept_response(struct RandomPage *request)
     frame->link_control[bank] = 0x4010;
     frame->link_control[bank ^ 1] = 0x4000;
     frame->tx_header[bank] = 2;
-    random_page->state = SEARCH_DONE;
+    owner->state = SEARCH_DONE;
     frame->rx_toggle = 0;
     discovery_enable_link(frame, false);
-    random_page->frame = NULL;
+    owner->frame = NULL;
     BT_TEST_PATTERN &= ~4u;
     BT_CONTROL &= ~(1u << 19);
     BT_CONTROL &= ~(1u << 16);
     BT_CONTROL |= 1u << 31;
-    unsigned phase = remote->peer.clock_offset & 1;
+    /* Opening the link releases the request. The phase comes from the
+     * same physical byte of the static TX pool after the handoff, even
+     * when another allocation already occupies this slot. */
+    const uint8_t *pool = (const uint8_t *)acl_tx_pool;
+    size_t phase = (uintptr_t)&remote->peer.clock_offset_low - (uintptr_t)pool;
     radio_open_link(frame, remote, 1, frame->bit_offset);
-    radio_frame_phase(frame, phase);
+    radio_frame_phase(frame, pool[phase] & 1);
 }
 
 void random_page_timeout(void)
 {
-    RadioFrame *frame = random_page->frame;
-    switch (random_page->found) {
+    struct RandomPage *request = random_page;
+    switch (request->found) {
         case SEARCH_PROBE:
-            listen(frame);
+            listen(request);
             break;
         case SEARCH_LISTEN:
-            next_probe(frame);
+            next_probe(request);
             break;
         case SEARCH_REPLY:
-            search_offset(frame, random_page->channel, 10);
+            search_offset(request->frame, request->channel, 10);
             random_page->found = SEARCH_LISTEN;
             discovery_alarm(16);
             break;
         case SEARCH_ACCEPT:
-            accept_response(random_page);
+            accept_response(request);
             break;
     }
     /* Keep the request sampled before the clock latch. The deadline
