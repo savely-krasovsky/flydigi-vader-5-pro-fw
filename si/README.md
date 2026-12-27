@@ -429,6 +429,14 @@ Flashplay fields. A four-frame press, hold and release trace checks
 the first contact and both motor outputs together. It covers all four
 output modes as well as direct input, which skips contact processing
 but still drives the feedback binding.
+
+The [motion mapper](profile/motion.c) uses a single pair of signed
+coordinates for the whole frame. The tests trace all seven curve call
+sites, including a virtual stick becoming active during the right-stick
+curve. Both arguments point into the same 52-byte local frame. An
+ordinary binding scales the selected stick. A priority binding can
+replace it with a later input and adds its curve bytes as offsets.
+
 The tests also inject the local profile gesture at the sample boundary. The Main button map does not produce that gesture on its own.
 A request to lower an already disabled rumble profile still writes
 zero to the byte shared with the Bluetooth command handler. It leaves

@@ -85,7 +85,7 @@ def compare(elf, app):
     from diff_endpoint import BUFFER, STATE
     from diff_flashplay import DELAY
     from diff_hid import Hid, DMA
-    from diff_track import BUTTONS, MAPPING, RANDOM, TRACKS
+    from diff_track import BUTTONS, MAPPING, MOTION, RANDOM, STATE as MAPPING_STATE, TRACKS
     from diff_usb import UsbPair
     from usb import WORK
 
@@ -214,32 +214,35 @@ def compare(elf, app):
             require(cpu.observe is None and cpu.read(CONTROLLER+718, "hhB") == (111, 333, level & 15),
                     "Gyro and battery sampling order")
 
+    def prepare_flashplay(cpu):
+        cpu.store(CONTROLLER, bytes(6712))
+        cpu.write(CONTROLLER+14, "B", 32)
+        cpu.write(CONTROLLER+91, "BB", 1, 20)
+        cpu.write(CONTROLLER+99, "B", 1)
+        cpu.write(CONTROLLER+272, "I", RANDOM)
+        cpu.write(CONTROLLER+384, "I", STATE)
+        cpu.write(CONTROLLER+412, "I", WORK)
+        cpu.write(CONTROLLER+444, "B", 1)
+        cpu.store(CONTROLLER+1248, b"\xff"*36)
+        cpu.store(CONTROLLER+3027, b"\xff"*6)
+        cpu.store(TRACKS, (b"\0\0\xff\xff" + bytes(32))*6)
+        cpu.store(MAPPING, b"\xff"*900)
+        cpu.store(0x6A00, bytes(12))
+        cpu.write(DELAY, "B", 0)
+
     # Exercise a real contact and its feedback binding in the same pass.
     # Press and hold for two samples, then release for two. Direct reports
     # bypass the contacts but still update the feedback binding.
     for direct, output, mode, motor, kind in product((0, 1), range(4), (0, 1), range(3), (1, 7)):
         source = 0 if kind == 1 else 13
         for cpu in pair.both:
-            cpu.store(CONTROLLER, bytes(6712))
-            cpu.write(CONTROLLER+14, "B", 32)
-            cpu.write(CONTROLLER+91, "BB", 1, 20)
-            cpu.write(CONTROLLER+99, "B", 1)
+            prepare_flashplay(cpu)
             cpu.write(CONTROLLER+131, "B", direct)
-            cpu.write(CONTROLLER+272, "I", RANDOM)
-            cpu.write(CONTROLLER+384, "I", STATE)
-            cpu.write(CONTROLLER+412, "I", WORK)
-            cpu.write(CONTROLLER+444, "B", 1)
             cpu.store(CONTROLLER+724, b"\x01"+b"\xff"*15)
             cpu.write(CONTROLLER+725, "5B", source, mode, 90, 2, motor)
-            cpu.store(CONTROLLER+1248, b"\xff"*36)
             cpu.write(CONTROLLER+3026, "B", output)
-            cpu.store(CONTROLLER+3027, b"\xff"*6)
-            cpu.store(TRACKS, (b"\0\0\xff\xff" + bytes(32))*6)
-            cpu.store(MAPPING, b"\xff"*900)
             cpu.write(MAPPING+16, "B8xB", 10, 13)
             cpu.write(BUTTONS, "4B", source, kind, 65, 185)
-            cpu.store(0x6A00, bytes(12))
-            cpu.write(DELAY, "B", 0)
         for frame, pressed in enumerate((1, 1, 0, 0)):
             for cpu in pair.both:
                 cpu.store(CONTROLLER+944, b"\x80"*4+bytes(20))
@@ -252,6 +255,56 @@ def compare(elf, app):
             active = frame <= 2 if mode == 0 else pressed
             expected = bytes((90 if active and motor != 2 else 0, 90 if active and motor != 1 else 0))
             require(pair.factory.load(BOARD+105, 2) == expected, "Feedback during mapped input")
+
+    # All seven curve sites share the same two coordinates. On a
+    # priority binding the virtual stick can become active while the
+    # right stick is being processed, replacing that result in place.
+    left = (77, 0, 77)
+    right = (0, -77, 77)
+    virtual = (-77, 0, 77)
+    for cpu in pair.both:
+        cpu.curve_sites = set()
+    for mode in ("sticks", "priority", "virtual", "bound", "toggle", "held"):
+        def trace(cpu):
+            if cpu.cpu.pc == cpu.symbols.get("axis_curve", 0x1E07C70):
+                cpu.curve_sites.add(cpu.cpu.get_reg("rets"))
+                sp = cpu.cpu.get_reg("sp")
+                x, y, activity = cpu.cpu.r[:3]
+                cpu.curves.append((cpu.call_stack-sp, x-sp, y-sp, cpu.read(x, "h")[0],
+                                   cpu.read(y, "h")[0], activity))
+                if mode == "virtual" and len(cpu.curves) == 1:
+                    for offset, value in zip((15, 18, 21), virtual):
+                        cpu.write(MAPPING_STATE+offset, "b", value)
+            return False
+
+        for cpu in pair.both:
+            prepare_flashplay(cpu)
+            cpu.store(CONTROLLER+944, bytes((0, 208, 128, 128, 48))+bytes(19))
+            cpu.write(CONTROLLER+949, "I", mode != "toggle")
+            for index in (0, 1, 2):
+                cpu.write(MAPPING+16+index*9, "5B", 11, 100, 110, 80, 80)
+            if mode == "held":
+                cpu.write(TRACKS+2, "BB", 0, 31)
+                cpu.write(TRACKS+12, "4b", 0, 0, 80, 80)
+            elif mode != "sticks":
+                cpu.write(MAPPING_STATE+39, "B", 0)
+                cpu.write(MAPPING_STATE+45, "B", mode == "toggle")
+                kind = {"virtual": 34, "priority": 34, "bound": 11, "toggle": 15}[mode]
+                cpu.write(MOTION, "8B", 0, kind, 9, 10, 0, 0, 80, 80)
+            cpu.curves = []
+            cpu.observe = trace
+        service()
+        for cpu in pair.both:
+            cpu.observe = None
+            inputs = {"sticks": [left, right], "virtual": [right, virtual]}.get(mode, [right])
+            # Thirteen saved registers and 52 bytes of local storage.
+            expected = [(104, 46, 44, *sample) for sample in inputs]
+            require(cpu.curves == expected, f"{mode} curve arguments and frame")
+            delta = {"priority": (80, 29), "virtual": (29, 80)}.get(mode, (0, -51))
+            require(cpu.read(MAPPING_STATE+34, "hh") == delta, f"{mode} motion result")
+
+    for cpu in pair.both:
+        require(len(cpu.curve_sites) == 7, "Distinct stick curve callers in the input loop")
 
     # Main never sends the local profile gesture. Supply it at the sample
     # boundary to test the shared firmware path independently.
