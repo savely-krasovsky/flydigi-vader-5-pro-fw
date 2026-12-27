@@ -1729,6 +1729,12 @@ event advances the window by 100 µs and extends it on both sides.
 Tests cover the signed phase boundaries and the refusal to advance
 when the carry would consume the remaining clock. The 920-byte event IRQ
 still differs from the factory image in register allocation and branches.
+The [IRQ test](tests/diff_le_schedule.py) replaces a slot's radio in the
+link callback and checks which frame gets the new priority. The [link
+test](tests/diff_le_link.py) changes the live counter at wraparound. Both
+the immediate and deferred queues use the event number passed to the callback.
+[Shutdown](tests/diff_le_worker.py) requires both DMA pools. It clears
+transmit first and reloads the receive pointer after that call.
 
 The [radio command handler](bluetooth/le_control.c) updates the live
 connection options in four writes. For an initiating slot it programs the
@@ -1736,10 +1742,13 @@ instant before clearing the software flag, then checks the radio state
 again. The [control tests](tests/diff_le.py) trace the writes, rebind the
 slot during the last parameter read, and change the state at the instant
 call. Commands 12 and 14 return without consuming arguments because the
-controller does not enable LE privacy. Command 20 takes the low halfword
-of a PI32v2 argument slot. The compiler emits a halfword read here. The
-original reads a word and narrows it after checking the enable register,
-so the 1236-byte handler remains open.
+controller does not enable LE privacy. BR23's `le_hw_ioctrl` identifies
+command 20 as `__set_rf_debug`. Its index occupies the low halfword of
+a PI32v2 argument slot. The test replaces the argument at the enable
+register read and checks that the original value reaches the trigger.
+The compiler reads a halfword here. The factory code reads a word and
+narrows it after checking the register, so this 1236-byte range remains
+open.
 
 The [channel tables](bluetooth/le_timing.c) use offsets from 2402 MHz.
 Both tables end with the three advertising frequencies. Data channels

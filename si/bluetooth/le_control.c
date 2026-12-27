@@ -138,18 +138,18 @@ static void update_connection(LeSlot *slot, const LeParameters *parameters)
     le_set_period(slot, parameters->interval * INTERVAL_US, 1);
 }
 
-/* The BR23 trigger takes a little-endian halfword from a PI32v2 word
- * slot. Read the field before sampling LE_CONTROL. Using va_arg with
- * uint16_t would violate the default integer promotions. */
+/* BR23 le_hw_ioctrl passes a halfword to __set_rf_debug. Read this field
+ * before sampling LE_CONTROL. Using va_arg with uint16_t would violate
+ * the default integer promotions. */
 _Static_assert(sizeof(va_list) == sizeof(char *) && sizeof(unsigned) == 4, "PI32v2 word slots");
 
-static uint16_t trigger_event(va_list *cursor)
+static uint16_t read_debug_index(va_list *cursor)
 {
     const unsigned *slot = (const unsigned *)*cursor;
-    uint16_t event;
+    uint16_t index;
     *cursor += sizeof *slot;
-    __builtin_memcpy(&event, slot, sizeof event);
-    return event;
+    __builtin_memcpy(&index, slot, sizeof index);
+    return index;
 }
 
 /* LE_LOAD_ADV_DATA and LE_LOAD_SCAN_RESPONSE have two callers. A live
@@ -251,11 +251,11 @@ void le_control(LeSlot *slot, LeControl command, ...)
         case LE_RX_EMPTY:
             *va_arg(args, unsigned *) = radio->received.next == &radio->received;
             break;
-        case LE_TRIGGER: {
+        case LE_SET_RF_DEBUG: {
             /* The trigger field occupies bits 8 through 23. */
-            uint16_t event = trigger_event(&args);
+            uint16_t index = read_debug_index(&args);
             if (LE_CONTROL)
-                LE_PORT->event_trigger = event << 8 | 1;
+                LE_PORT->event_trigger = index << 8 | 1;
             break;
         }
         case LE_LOAD_ADV_DATA: {

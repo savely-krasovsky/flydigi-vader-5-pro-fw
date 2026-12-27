@@ -88,6 +88,34 @@ def event(pair):
     pair.check("LE end of event")
 
 
+def check_slot_rebind(pair):
+    """The radio can change during a link's end-of-event callback."""
+    from diff_le import SLOTS
+    from diff_le_link import new_link
+
+    link = new_link(pair)
+    replacement = pair.call("le_radio_alloc", 0x1E1A108, result=True)
+    require(replacement == RADIOS+596, "Spare LE radio")
+    enable_irq(pair)
+    action = 0x1DF8400
+    for cpu in pair.both:
+        def rebind(owner, *_, machine=cpu):
+            require(owner == link, "LE end-of-event owner")
+            machine.write(SLOTS, "I", replacement)
+            machine.write(EXCHANGE, "H", 0x8000 | (replacement-EXCHANGE))
+
+        cpu.hook(action, rebind)
+        cpu.write(RADIOS+88, "H", 7)
+        cpu.write(RADIOS+591, "B", 17)
+        cpu.write(replacement+338, "B", 2)
+        cpu.write(replacement+591, "B", 19)
+    pair.call("le_at_event", 0x1E1AC4C, link, action, 7)
+    event(pair)
+    require(pair.factory.read(SLOTS, "I") == (replacement,), "LE callback did not rebind slot")
+    require(pair.factory.read(RADIOS+591, "B") == (17,), "Priority applied to old radio")
+    require(pair.factory.read(replacement+591, "B") == (26,), "Advertising priority after rebind")
+
+
 def compare_events(elf, app):
     from diff_le import POWER, SLOTS
     from diff_le_link import link_pair, new_link, start_advertising
@@ -188,8 +216,11 @@ def compare_events(elf, app):
             device.write(SLOTS+28+20, "I", POWER)
             device.regs.update({12: 3, 20: mask, 28: 0x80, 48: 3, 52: mask})
         event(pair)
+    rebound = link_pair(elf, app)
+    check_slot_rebind(rebound)
     counts, coverage = pair.results()
-    return counts + advertising.counts, coverage | advertising.factory.coverage()
+    return (counts + advertising.counts + rebound.counts,
+            coverage | advertising.factory.coverage() | rebound.factory.coverage())
 
 
 def compare_deadline(elf, app):

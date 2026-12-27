@@ -178,6 +178,31 @@ def check_worker_pass(pair, link):
             require(cpu.read(WORKER+21, "BB") == state, "LE worker idle decision")
 
 
+def check_pool_shutdown(pair):
+    """Shutdown must see both pools before clearing either of them."""
+    from diff_le import RX_POOL, TX_POOL
+
+    pools = 0x7310+420
+    for cpu in pair.both:
+        def clear(pool, *_, machine=cpu):
+            require(machine.regs[-28] == 1, "LE disabled before clearing the DMA pools")
+            machine.events.append(pool)
+            if pool == TX_POOL:
+                # The second call must fetch the receiver again.
+                machine.write(pools, "I", PAYLOAD)
+
+        cpu.hook(cpu.symbols.get("packet_pool_clear", 0x1E0EF0C), clear)
+    for rx, tx in ((0, 0), (0, TX_POOL), (RX_POOL, 0), (RX_POOL, TX_POOL)):
+        for cpu in pair.both:
+            cpu.write(pools, "II", rx, tx)
+            cpu.regs[-28] = 1
+        pair.call("le_radio_stop", 0x1E1A834)
+        for cpu in pair.both:
+            expected = [tx, PAYLOAD] if rx and tx else []
+            require(cpu.events == expected, "LE shutdown pool order")
+            require(cpu.regs[-28] == 0, "LE left enabled after shutdown")
+
+
 def compare_reset(elf, app):
     pair = start(elf, app)
     for size, time in ((27, 328), (251, 2120), (252, 2121), (65535, 65535),
@@ -206,6 +231,7 @@ def compare_reset(elf, app):
     require(pair.factory.read(SLOTS, "I") == (RADIOS,), "Radio stop altered the primary slot")
     require(pair.factory.read(SLOTS+28, "I") == (0,), "Radio stop retained the secondary slot")
     pair.call("le_slot_close", 0x1E19FE8, SLOTS, budget=30000)
+    check_pool_shutdown(pair)
     return pair.results()
 
 

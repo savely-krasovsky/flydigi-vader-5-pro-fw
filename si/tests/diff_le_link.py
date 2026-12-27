@@ -64,6 +64,34 @@ def check_pending_close(pair):
     require(pair.factory.read(SLOTS, "I") == (0,), "Freed LE radio")
 
 
+def check_event_snapshot(pair):
+    link = new_link(pair)
+    advance, boundary = 0x1DF8400, 0x1DF8480
+    for cpu in pair.both:
+        def update(owner, *_, machine=cpu):
+            require(machine.read(owner+56, "H") == (0xffff,), "LE event counter at callback")
+            machine.events.append(("advance", owner))
+            machine.write(owner+56, "H", 0)
+
+        cpu.hook(advance, update)
+        cpu.hook(boundary, lambda owner, *_, m=cpu: m.events.append(("boundary", owner)))
+        cpu.write(LAYER+29, "BB", 0, 5)
+
+    # The first callback changes the counter from 0xffff to zero. A reload
+    # would put the second action in the future and wake the worker early.
+    pair.call("le_at_event", 0x1E1AC4C, link, advance, 0xffff)
+    pair.call("le_at_event", 0x1E1AC4C, link, boundary, 0x7ffe)
+    pair.call("le_after_event", 0x1E1AC70, link, FAILED, 0)
+    pair.call("le_link_event", 0x1E1AB96, link, 0xffff)
+    for cpu in pair.both:
+        require(cpu.events == [("advance", link), ("boundary", link)], "LE instant snapshot")
+        require(cpu.read(link+56, "H") == (0,), "LE callback counter update")
+        require(cpu.read(LAYER+29, "BB") == (0, 5), "Worker woken before deferred instant")
+    pair.call("le_link_event", 0x1E1AB96, link, 0)
+    require(pair.factory.read(LAYER+29, "BB") == (1, 0), "Worker slept through deferred instant")
+    pair.call("le_close", 0x1E1B26C, link, budget=40000)
+
+
 def compare(elf, app):
     pair = link_pair(elf, app)
     # The radio and link layer share the heap. Reuse a dirty record across
@@ -137,6 +165,7 @@ def compare(elf, app):
     require(pair.factory.read(LAYER+32, "HB") == (0, 0), "Connection handle released")
     require(pair.factory.read(SLOTS, "I") == (0,), "Slot released")
     check_pending_close(pair)
+    check_event_snapshot(pair)
     # A request with the heap marker set fails before mapping any pages.
     # Follow the allocator into the real assertion handler and stop there.
     for cpu in pair.both:
