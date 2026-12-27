@@ -79,6 +79,14 @@ def compare(elf, app):
     require(pair.factory.read(link+116, "II") == (8, 4), "Data and control acknowledgements")
     for i in range(12):
         pair.call("le_consume_sent", 0x1E0E908, link + (116 if i < 8 else 120))
+    # Both pending counts are full words. Their updates wrap at the
+    # boundary and must leave the adjacent counter alone.
+    for offset in (116, 120):
+        pair.call("le_consume_sent", 0x1E0E908, link+offset)
+        expected = (0xFFFFFFFF, 0) if offset == 116 else (0, 0xFFFFFFFF)
+        require(pair.factory.read(link+116, "II") == expected, "ACK underflow")
+        pair.call("le_count_sent", 0x1E0E8C4, link+offset)
+        require(pair.factory.read(link+116, "II") == (0, 0), "ACK rollover")
     for role in (0, 1):
         for cpu in pair.both:
             cpu.write(link+53, "B", role)
