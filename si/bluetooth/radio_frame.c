@@ -1,5 +1,6 @@
 #include "bluetooth/classic_port.h"
 #include "bluetooth/radio_config.h"
+#include "bluetooth/radio_link.h"
 #include "system/assert.h"
 #include "system/interrupt.h"
 #include <string.h>
@@ -22,6 +23,19 @@ uint32_t radio_tx_power(unsigned level)
 uint32_t radio_tx_settings(unsigned level)
 {
     return settings_table[level < RADIO_LEVELS ? level : RADIO_LEVELS - 1];
+}
+
+const int8_t gain_offset[] = {-9, -7, -5, -3, -1, 1,  3,  10, 12, 14, 16, 18, 20, 22, 24, 26, 28,
+                              30, 32, 34, 34, 36, 38, 37, 39, 41, 43, 45, 47, 49, 50, 53, 55};
+
+/* Sample the two RSSI halfwords in descending order.
+ * Power control uses the low sample after the high read. */
+enum LinkPowerAdjustment radio_frame_agc(const RadioFrame *frame)
+{
+    const RadioSettings *settings = &frame->primary;
+    (void)settings->rssi[3];
+    int8_t level = radio_rssi(settings->rssi[2]);
+    return level < -19 ? POWER_INCREASE : level >= 0 ? POWER_DECREASE : POWER_UNCHANGED;
 }
 
 /* BR23 uses short calls from frame allocation to gain and power setup. */

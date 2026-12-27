@@ -120,6 +120,9 @@ def observe_packet(pair, bank, llid, data, expected):
 
         def copy(dst, src, size, unused, cpu=cpu, trace=trace):
             if src == mirror:
+                # The ROM copy runs inside the bank drain. Both a newly
+                # allocated packet and a continuation use this frame.
+                require(cpu.cpu.get_reg("sp") == cpu.call_stack-96, "RX drain frame")
                 trace.append(("copy", size))
                 src = source
             return cpu.copy(dst, src, size, unused)
@@ -187,6 +190,9 @@ def compare(elf, app):
     pair = setup(elf, app)
     data = pack("<HH", 37, 0x41) + bytes(range(37))
     observe_packet(pair, 0, 2, data, [1, 0, ("copy", len(data))])
+    deliver(pair, data)
+    observe_packet(pair, 0, 2, data[:12], [1, 0, ("copy", 12)])
+    observe_packet(pair, 1, 1, data[12:], [("copy", len(data)-12)])
     deliver(pair, data)
     for toggle, split in product((0, 1), range(4, len(data)+1)):
         fill(pair, toggle, 2, data[:split])

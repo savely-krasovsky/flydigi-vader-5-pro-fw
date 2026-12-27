@@ -1957,13 +1957,19 @@ of the radio scheduler and link state are still unidentified.
 The [Classic RX path](bluetooth/radio_rx.c) drains two DMA banks in toggle
 order. It handles hopping and exit from sniff mode before the controller
 mailbox. For ordinary ACL input it can keep a partial L2CAP frame on the
-radio link. [Radio tests](tests/diff_radio_rx.py) split a packet at every
+radio link. [Slot tracking](bluetooth/radio_tracking.c) runs at most once
+per drain, even if both banks report synchronization. The receiver samples
+the two RSSI words high first and uses the low sample to request a change
+in peer power. [Radio tests](tests/diff_radio_rx.py) split a packet at every
 byte after its header, observe its delivery through the link manager and
-retry blocked banks after releasing memory. A reentrant drain preserves
-the busy latch without sampling either bank. With `SI_RAM_ORDER=1`, the
-tests also compare individual reads and writes across the two links, LMP
-connections, exchange RAM, ACL buffers and quotas. Separate cases exercise
-receive status, supervision time, oscillator feedback and power requests.
+retry blocked banks after releasing memory. They check the 96-byte stack
+frame on the ROM copy of both a start and a continuation. The drain still
+differs in instruction selection and register allocation. A reentrant
+drain preserves the busy latch without sampling either bank. With
+`SI_RAM_ORDER=1`, the tests also compare individual reads and writes across
+the two links, LMP connections, exchange RAM, ACL buffers and quotas.
+Separate cases exercise receive status, supervision time, oscillator
+feedback and power requests.
 
 [ACL reception](bluetooth/acl_receive.c) retains the first fragment until
 the L2CAP length is met. A new start replaces it. An oversized continuation
