@@ -107,20 +107,12 @@ static inline void pair(SwitchReplyPacket *packet, const SwitchPairingRequest *r
         case 3:
             pairing_step(reply, step);
             break;
-        case 4: {
-            uint8_t remaining = sizeof controller.peer_address;
-            for (unsigned i = 0; i < sizeof controller.peer_address; ++i) {
-                if (request->address[i] !=
-                    controller.peer_address[sizeof controller.peer_address - 1 - i])
-                    break;
-                remaining--;
-            }
-            if (remaining)
+        case 4:
+            if (!switch_pair_matches(request))
                 pair_address(reply, request);
             else
                 pairing_step(reply, 3);
             break;
-        }
         default:
             pairing_step(reply, 3);
             break;

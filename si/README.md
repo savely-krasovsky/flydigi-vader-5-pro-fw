@@ -593,8 +593,9 @@ On ACL, commands `21` and `22` sample the rumble sequence after handing
 off their response. Tests replace the byte just before and just after
 the read for mode 4 and resume respectively. These are PI32v2 emulator
 instruction counts for the tested paths, independent of hardware cycles.
-Other paths, including wired pairing confirmation, can still differ in
-their instruction counts.
+On USB, selecting standard mode still writes the mode byte one instruction
+early. The shared return path can also change the instruction count after
+the reply by one or two.
 
 Pairing chooses USB or ACL between length publication and input sampling.
 The four wired pairing steps use a separate table. Replacing step 2 with
@@ -602,8 +603,15 @@ step 3 or vice versa during the reply copy leaves the sampled step intact.
 Only wired step 2 marks the profile for saving. SI then reads the first
 two peer bytes separately. Tests replace the address on both sides of
 each read. An update between them can produce the vendor marker even
-when neither address has that prefix. A step 4 mismatch at any of the
-six bytes restarts the wired address exchange.
+when neither address has that prefix.
+
+Wired step 4 compares each request byte with a stored peer byte, starting
+at opposite ends of the addresses. The first two reads occur on instructions
+27 and 28, with six instructions between pairs. A mismatch restarts the
+address exchange and reads the address again. The first button sample
+occurs on instruction 294 in step 3, on 337 for a complete match in step 4
+and on 360 plus six per matching byte for a restart.
+
 [Byte transfers](switch/payload.c) preserve the order of the firmware's
 address exchange. Wired pairing sends the local address in storage order
 and stores the peer from the last byte down. Device info reads the local

@@ -31,6 +31,19 @@ void switch_pair_peer(const SwitchPairingRequest *request)
         controller.peer_address[sizeof controller.peer_address - 1 - i] = request->address[i];
 }
 
+/* Step 4 stops at the first difference. Restarting the exchange
+ * reads the address again from the incoming report. */
+bool switch_pair_matches(const SwitchPairingRequest *request)
+{
+    uint8_t matched = 0;
+    for (uint8_t i = 0; i < sizeof request->address; ++i) {
+        if (request->address[i] != controller.peer_address[sizeof request->address - 1 - i])
+            break;
+        ++matched;
+    }
+    return matched == sizeof request->address;
+}
+
 void switch_pair_data(SwitchReply *reply)
 {
     for (unsigned i = 0; i < sizeof controller.link_key; ++i)
