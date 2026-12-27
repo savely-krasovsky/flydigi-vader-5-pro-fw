@@ -13,18 +13,19 @@ typedef struct {
 
 _Static_assert(sizeof(McuRequest) == 100 && offsetof(McuRequest, payload) == 25, "MCU output");
 
-static inline void empty_response(McuResponse *response)
-{
-    response->type = 0xff;
-    /* An empty response clears the rest of the eight-byte prefix,
-     * including the first payload byte. The remaining data survives. */
-    __builtin_memset((uint8_t *)response + 1, 0, 7);
-}
+/* An empty reply clears the first payload byte as well as the header.
+ * Keep the rest of the previous payload for the next report. */
+#define CLEAR_MCU_RESPONSE()                                                                       \
+    do {                                                                                           \
+        uint8_t *prefix = (uint8_t *)&controller.mcu;                                              \
+        prefix[0] = 0xff;                                                                          \
+        __builtin_memset(prefix + 1, 0, 7);                                                        \
+    } while (0)
 
 static void status_request(void)
 {
     if (!controller.report_mode) {
-        empty_response(&controller.mcu);
+        CLEAR_MCU_RESPONSE();
         switch_send_extended();
         return;
     }
@@ -98,6 +99,20 @@ static void continue_write(const McuRequest *request)
     }
 }
 
+/* The reader advances the phase as it builds the reply. Acknowledge
+ * the request at handoff without clearing the newly selected phase. */
+static void read_request(const McuRequest *request, NfcTransfer *transfer)
+{
+    controller.report_flags &= ~NFC_WRITE_COMPLETE;
+    transfer->command = NFC_READ;
+    transfer->block = request->payload[2];
+    transfer->poll_count = 0;
+    transfer->phase = 0;
+    switch_mcu_response();
+    switch_send_extended();
+    transfer->request = 0;
+}
+
 static void nfc_request(const McuRequest *request)
 {
     enum { NFC_FINISH_WRITE = 4 };
@@ -125,13 +140,8 @@ static void nfc_request(const McuRequest *request)
             switch_mcu_response();
             break;
         case NFC_READ:
-            controller.report_flags &= ~NFC_WRITE_COMPLETE;
-            transfer->command = NFC_READ;
-            transfer->block = request->payload[2];
-            transfer->poll_count = 0;
-            transfer->phase = 0;
-            switch_mcu_response();
-            break;
+            read_request(request, transfer);
+            return;
         case NFC_WRITE:
             transfer->command = NFC_WRITE;
             controller.report_flags &= ~NFC_WRITE_COMPLETE;
@@ -144,7 +154,7 @@ static void nfc_request(const McuRequest *request)
             transfer->phase = 0;
             break;
         default:
-            empty_response(&controller.mcu);
+            CLEAR_MCU_RESPONSE();
             break;
     }
     switch_send_extended();
@@ -200,7 +210,7 @@ void switch_requests(void)
         for (unsigned i = 0; i < sizeof controller.mcu; ++i)
             bytes[i] = 0;
         controller.report_mode = 0;
-        empty_response(&controller.mcu);
+        CLEAR_MCU_RESPONSE();
         controller.report_flags &= ~MCU_READY;
     }
     McuRequest *request = malloc(sizeof *request);
