@@ -25,6 +25,7 @@ TRIM = ((VM_DATA+4, 4), (VM_DATA+8, 20))
 
 class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, Peripheral):
     read_entry = None
+    checkpoints = None
 
     def contents(self):
         return self.load(MAPPED, LIMIT - BASE)
