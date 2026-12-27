@@ -128,7 +128,12 @@ static void submit_test(RadioLink *link, RadioFrame *frame, unsigned bank)
         BT_TEST_PATTERN &= ~1u;
         if (!link->test_connection)
             test_edr(frame, false);
-        frame->tx_control[bank != 0] |= 1;
+        /* A control packet marks the other bank empty before submission.
+         * The selected bank is cleared on the current frame in transmit_test. */
+        if (bank)
+            frame->tx_control[0] |= 1;
+        else
+            frame->tx_control[1] |= 1;
     } else {
         packet = transmit_front(&link->user);
     }
