@@ -12,11 +12,12 @@
 #include "bluetooth/smp_block.h"
 #include "link/bluetooth.h"
 #include "reconstruction/catalog.h"
+#include "reconstruction/initial.h"
 #include "reconstruction/ram.h"
 #include "system/fault.h"
 #include "system/heap.h"
 #include "system/message.h"
-#include "system/task_config.h"
+#include "system/task.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -266,6 +267,9 @@ static void completed_packets(const uint8_t *event)
         if (controller.le_outstanding)
             controller.le_outstanding -= event[5];
     } else if (handle == controller.connection_handle) {
+        /* The Classic completion path samples the tick counter before
+         * publishing the credit. It does not retain the timestamp. */
+        (void)runtime.jiffies;
         controller.acl_completed++;
         if (controller.outstanding)
             controller.outstanding--;
@@ -301,7 +305,7 @@ static void le_event(const uint8_t *event)
             if (controller.flashplay.connect == 3) {
                 controller.wireless_ready = 1;
                 controller.peer_state = 1;
-                task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);
+                task_post(catalog.bt_main_name, BT_LE_CONNECTED, 0, NULL);
             }
             controller.host->state = HOST_ACTIVE;
             break;

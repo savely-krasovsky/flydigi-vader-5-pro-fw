@@ -135,9 +135,15 @@ class HostTask(Host):
         require(cpu.pc in self.stops, "Host returned to mailbox")
 
 
+class EventHost(HostTask):
+    # Observe the H4 pool and its owner together with the controller and
+    # tick counter. Only Classic completions sample jiffies before crediting.
+    ordered_windows = ((CONTROLLER, 5924), (0x2968, 8), (HOST, 48), (POOL, 2048))
+
+
 def compare(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 5924), (0x2968, 8), (0x29bc, 1), (HOST, 48),
-                                 (INFO, 172), (POOL, 2048), (SECOND_POOL, 512)), HostTask)
+                                 (INFO, 172), (POOL, 2048), (SECOND_POOL, 512)), EventHost)
     rng = Random(0x1E1311C)
     for cpu in pair.both:
         cpu.launch()
