@@ -1487,6 +1487,14 @@ Its C implementation is split across the dispatch, signaling, SDP, HID,
 SMP, ATT, GATT and profile modules. The region report attributes the
 original range to the common entry. This is a source mapping only.
 
+The [host](bluetooth/host.c) owns the [reply buffers](bluetooth/acl_reply.h)
+for a single ACL dispatch. Immediate SDP search responses, Classic signaling
+and three ATT declaration lists share one slot. LE parameter updates use
+the primary ATT area. The channel configuration request has a separate
+frame. Tests compare the pointers during each transport call and change
+the channel in the emulated templates to check that Classic and LE assign
+CIDs 1 and 5 respectively.
+
 [Classic signaling](bluetooth/signaling.c) handles incoming and outgoing
 SDP and HID channels. [Connection requests](bluetooth/channels.c) stage
 a 17-byte H4 template in a 100-byte buffer, as in channel configuration.

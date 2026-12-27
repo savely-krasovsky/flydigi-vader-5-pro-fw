@@ -1,78 +1,70 @@
 #include "bluetooth/host.h"
+#include "bluetooth/acl_reply.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/channels.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
 #include "bluetooth/services.h"
 #include "link/board.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "switch/request.h"
 #include "switch/rumble.h"
 #include "switch/subcommand.h"
-#include <string.h>
 
 enum { SERVICE_SEARCH = 2, SERVICE_ATTRIBUTE = 4, SEARCH_ATTRIBUTE = 6 };
-enum { SIGNALING_CHANNEL = 1, HID_DATA_OUT = 0xa2, HID_GET_REPORT = 0x41, HID_SUSPEND = 0x15 };
-
-/* Two record handles, HID followed by device identification. The
- * two-record reply advertises 17 parameter bytes and carries 13. */
-#define RECORD(n)                                 0, 1, 0, n
-#define SEARCH_HEADER(transaction, count, length) 3, 0, transaction, 0, length, 0, count, 0, count
-static const uint8_t both_handles[] = {SEARCH_HEADER(0, 2, 17), RECORD(0), RECORD(1), 0};
-static const uint8_t hid_handle[] = {SEARCH_HEADER(0, 1, 9), RECORD(0), 0};
-static const uint8_t pnp_handle[] = {SEARCH_HEADER(19, 1, 9), RECORD(1), 0};
-static const uint8_t empty_search[] = {HCI_ACL, 0x32, HCI_ACL_FIRST,          14, 0, 10, 0,
-                                       70,      0,    SEARCH_HEADER(0, 0, 5), 0};
-static const uint8_t empty_attributes[] = {
-    HCI_ACL, 0x32, HCI_ACL_FIRST, 15, 0, 11, 0, 67, 0, SDP_SEARCH_ATTRIBUTE_REPLY, 0, 0, 0, 6,
-    0,       3,    0x36,          0,  0, 0};
-
-typedef struct {
-    uint8_t type, handle, flags, acl_size[2], length[2], channel[2];
-    uint8_t pdu, transaction[2], parameters[15];
-} SearchReply;
-
-_Static_assert(sizeof(SearchReply) == 27 && offsetof(SearchReply, pdu) == 9, "SDP search response");
+enum { HID_DATA_OUT = 0xa2, HID_GET_REPORT = 0x41, HID_SUSPEND = 0x15 };
 
 typedef struct {
     uint8_t handle, transaction[2];
 } SearchRequest;
 
-static void search_reply(SearchRequest origin, unsigned service, unsigned request)
+static void search_channel(SearchReply *reply, uint8_t handle)
 {
-    SearchReply reply;
-    unsigned size;
-    if (request == SEARCH_ATTRIBUTE) {
-        size = sizeof empty_attributes;
-        memcpy(&reply, empty_attributes, size);
-    } else if (service != SDP_ALL && service != SDP_PNP && service != SDP_HID) {
-        size = sizeof empty_search;
-        memcpy(&reply, empty_search, size);
-    } else {
-        unsigned length = service == SDP_ALL ? sizeof both_handles : sizeof hid_handle;
-        size = offsetof(SearchReply, pdu) + length;
-        reply.type = HCI_ACL;
-        reply.flags = HCI_ACL_FIRST;
-        reply.acl_size[0] = length + 4;
-        reply.acl_size[1] = 0;
-        reply.length[0] = length;
-        reply.length[1] = 0;
-        const uint8_t *handles = service == SDP_ALL   ? both_handles
-                                 : service == SDP_PNP ? pnp_handle
-                                                      : hid_handle;
-        memcpy((uint8_t *)&reply + offsetof(SearchReply, pdu), handles, length);
-    }
-    reply.handle = origin.handle;
+    reply->handle = handle;
     const uint8_t *channel = (const uint8_t *)&controller.channels.remote_sdp;
-    reply.channel[0] = channel[0];
-    reply.channel[1] = channel[1];
-    reply.transaction[0] = origin.transaction[0];
-    reply.transaction[1] = origin.transaction[1];
-    hci_send_acl((const uint8_t *)&reply + 1, size - 1);
+    reply->channel[0] = channel[0];
+    reply->channel[1] = channel[1];
+}
+
+static void send_search(SearchReply *reply, SearchRequest origin, unsigned size)
+{
+    reply->transaction[0] = origin.transaction[0];
+    reply->transaction[1] = origin.transaction[1];
+    hci_send_acl((uint8_t *)reply + 1, size - 1);
     controller.acl_sent++;
 }
 
-static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request)
+/* Empty replies contain their H4 header. For a match the catalog holds
+ * just the SDP PDU, so the host builds the header before copying it. */
+static void search_empty(SearchReply *reply, SearchRequest origin, const uint8_t *packet,
+                         unsigned size)
+{
+    uint8_t *bytes = (uint8_t *)reply;
+    for (unsigned i = 0; i < size; ++i)
+        bytes[i] = packet[i];
+    search_channel(reply, origin.handle);
+    send_search(reply, origin, size);
+}
+
+static void search_records(SearchReply *reply, SearchRequest origin, const uint8_t *handles,
+                           unsigned length)
+{
+    reply->type = HCI_ACL;
+    reply->flags = HCI_ACL_FIRST;
+    reply->acl_size[0] = length + 4;
+    reply->acl_size[1] = 0;
+    reply->length[0] = length;
+    reply->length[1] = 0;
+    search_channel(reply, origin.handle);
+    uint8_t *pdu = (uint8_t *)reply + offsetof(SearchReply, pdu);
+    for (unsigned i = 0; i < length; ++i)
+        pdu[i] = handles[i];
+    send_search(reply, origin, offsetof(SearchReply, pdu) + length);
+}
+
+static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request,
+                        SearchReply *reply)
 {
     /* Short search replies keep the transaction from this packet.
      * The paged attribute sender uses the shared transfer state. */
@@ -84,8 +76,21 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
     switch (packet[8]) {
         case SERVICE_SEARCH:
             packet[8] = 0;
-            search_reply(origin, bt_load16(packet + (request.argument[0] == 10 ? 18 : 16)),
-                         SERVICE_SEARCH);
+            switch (bt_load16(packet + (request.argument[0] == 10 ? 18 : 16))) {
+                case SDP_ALL:
+                    search_records(reply, origin, catalog.both_handles,
+                                   sizeof catalog.both_handles);
+                    break;
+                case SDP_PNP:
+                    search_records(reply, origin, catalog.pnp_handle, sizeof catalog.pnp_handle);
+                    break;
+                case SDP_HID:
+                    search_records(reply, origin, catalog.hid_handle, sizeof catalog.hid_handle);
+                    break;
+                default:
+                    search_empty(reply, origin, catalog.empty_search, sizeof catalog.empty_search);
+                    break;
+            }
             break;
         case SERVICE_ATTRIBUTE: {
             /* Of the big-endian record handle only its second and fourth
@@ -117,7 +122,8 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
             if (service == SDP_ALL || service == SDP_HID || service == SDP_PNP)
                 sdp_attributes(service, SDP_SEARCH_ATTRIBUTE_REPLY);
             else
-                search_reply(origin, service, SEARCH_ATTRIBUTE);
+                search_empty(reply, origin, catalog.empty_attributes,
+                             sizeof catalog.empty_attributes);
             break;
         }
     }
@@ -183,7 +189,7 @@ static void hid_interrupt(const uint8_t *packet, ClassicRequest request)
     }
 }
 
-void classic_acl(uint8_t *packet, uint16_t length, uint8_t handle)
+void classic_acl(uint8_t *packet, uint16_t length, uint8_t handle, AclReplies *replies)
 {
     bt_copy16(&controller.classic_channel, packet + 6);
     ClassicRequest request = {.handle = handle};
@@ -197,9 +203,9 @@ void classic_acl(uint8_t *packet, uint16_t length, uint8_t handle)
 
     uint16_t channel = controller.classic_channel;
     if (channel == SIGNALING_CHANNEL)
-        channels_signal(packet, request);
+        channels_signal(packet, request, &replies->signal);
     else if (channel == controller.channels.local_sdp)
-        sdp_receive(packet, length, request);
+        sdp_receive(packet, length, request, &replies->search);
     else if (channel == controller.channels.local_control)
         hid_control(packet, request.identifier);
     else if (channel == controller.channels.local_interrupt)

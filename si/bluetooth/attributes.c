@@ -1,4 +1,5 @@
 #include "bluetooth/att_packet.h"
+#include "bluetooth/acl_reply.h"
 #include "reconstruction/catalog.h"
 #include "reconstruction/startup.h"
 #include "base/hid_items.h"
@@ -85,7 +86,7 @@ static void read_value(uint8_t reply[ATT_READ_CAPACITY], const uint8_t *value, u
     hci_send_acl(reply + 1, length + 9);
 }
 
-static void read_version(AttReplies *reply)
+static void read_version(AclReplies *reply)
 {
     uint16_t version = startup.runtime.main_version;
     char text[sizeof firmware_revision.text] = "0.0.0.0";
@@ -104,7 +105,7 @@ static void read_version(AttReplies *reply)
     hci_send_acl(reply->standard + 1, size - 1);
 }
 
-static void read_name(AttReplies *reply)
+static void read_name(AclReplies *reply)
 {
     controller.wireless_ready = 1;
     controller.peer_state = 1;
@@ -116,7 +117,7 @@ static void read_name(AttReplies *reply)
     read_value(reply->value, name, length, current_bearer());
 }
 
-void att_read(unsigned handle, AttBearer bearer, AttReplies *reply)
+void att_read(unsigned handle, AttBearer bearer, AclReplies *reply)
 {
     if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
         att_read_zero();

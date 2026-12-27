@@ -15,6 +15,7 @@ HOST_ACL = 0x1E10B7E
 
 class ClassicHost(Board):
     ordered_windows = ((CONTROLLER, 6712), (PACKET, 256))
+    response_buffers = None
     handoff = None
     replacement = None
 
@@ -29,6 +30,11 @@ class ClassicHost(Board):
         return steps
 
     def hci_send(self, kind, address, size, unused):
+        if self.response_buffers is not None and kind == 2:
+            require(self.cpu.get_reg("sp") <= address-1 and address+size <= self.call_stack,
+                    "Stack ACL reply")
+            require(self.read(address-1, "B") == (2,), "Classic H4 reply type")
+            self.response_buffers.append((address-1, size+1))
         super().hci_send(kind, address, size, unused)
         if self.handoff is not None:
             expected, target, channel = self.handoff
@@ -82,8 +88,50 @@ class ClassicPair(SdpPair):
         return self.receive("host_acl", 1, pdu)
 
 
+def check_reply_buffers(pair):
+    """Short SDP, Classic signaling and ATT declarations share one slot."""
+    pair.prepare()
+    for cpu in pair.both:
+        cpu.response_buffers = []
+        # Distinguish the assigned CID from the value in the H4 template.
+        cpu.write(cpu.symbols.get("feature_response", 0x1E14DCE)+7, "H", 0x1234)
+    events = pair.signal(10, 2)
+    require(events[0][2][6:8] == pack("<H", 1), "Classic signaling CID")
+    for cpu in pair.both:
+        cpu.write(cpu.symbols.get("feature_response", 0x1E14DCE)+7, "H", 1)
+    pair.signal(10, 3)
+    pair.signal(4, 65)
+    pair.signal(6, 65, 0x2222)
+
+    for service in (1, 0x12, 0x2411, 0x1201):
+        pdu = bytearray(17)
+        pack_into(">BHH", pdu, 0, 2, 0x42, 12)
+        pack_into("<H", pdu, 8, service)
+        pair.receive("host_acl", 64, pdu)
+    pdu[0] = 6
+    pair.receive("host_acl", 64, pdu)
+
+    # Connection setup sends a response and calls channels_configure,
+    # whose separate frame holds a second outgoing packet.
+    pair.signal(2, CONTROL, 0x1001)
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+88, "B", 0x31)
+        cpu.write(CONTROLLER+1326, "B", 1)
+    pair.receive("host_acl", 4, pack("<BHHH", 8, 12, 16, 0x2803))
+    for cpu in pair.both:
+        addresses, lengths = zip(*cpu.response_buffers)
+        require(lengths == (21, 25, 23, 17, 27, 23, 23, 19, 20, 21, 21, 25),
+                "Classic and ATT H4 template sizes")
+        require(len(set(addresses[:-2] + addresses[-1:])) == 1 and addresses[-2] != addresses[0],
+                "Shared ACL responses and separate configuration request")
+        if cpu is pair.factory:
+            require(addresses[0] == cpu.call_stack-52-872+460, "SI secondary reply area")
+        cpu.response_buffers = None
+
+
 def compare(elf, app):
     pair = ClassicPair(elf, app)
+    check_reply_buffers(pair)
     for service in (*range(24), 255):
         pair.prepare()
         events = pair.execute("channels_configure", 0x1E107E2, service)

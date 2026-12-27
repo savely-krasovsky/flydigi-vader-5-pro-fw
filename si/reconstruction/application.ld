@@ -61,11 +61,11 @@ SECTIONS
         */usb/*.o(.text .text.*)
         *.lto.o(.text.dongle_*)
         *.lto.o(.text.usb_* .text.hid_*)
-        /* Link the host profiles alongside the application HID handlers.
-         * Keep LE ACL delivery, L2CAP signaling and channel setup
-         * with the transport. */
+        /* Group both inbound ACL paths and host profiles with the HID
+         * handlers. L2CAP signaling and channel setup use the transport. */
         */bluetooth/host*.o(.text .text.*)
         */bluetooth/classic_acl.o(.text .text.*)
+        */bluetooth/le_acl.o(.text .text.*)
         */bluetooth/smp*.o(.text .text.*)
         */bluetooth/hid_*.o(.text .text.*)
         */bluetooth/att*.o(.text .text.*)

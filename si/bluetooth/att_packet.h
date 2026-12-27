@@ -16,15 +16,6 @@ enum { GATT_DECLARATION = 0x2803, CLIENT_CONFIGURATION = 0x2902 };
 #define SERIAL_UUID(id)                                                                            \
     0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0, 0x93, 0xf3, 0xa3, 0xb5, id, 0, 0x40, 0x6e
 
-/* The host assembles inline ATT replies in three reusable buffers.
- * Revision and input/output declarations share the second short buffer.
- * Names and report map prefixes go through the long-value path. */
-struct AttReplies {
-    uint8_t standard[ATT_TEMPLATE_CAPACITY];
-    uint8_t secondary[ATT_VALUE + 1 + 3 * 7];
-    uint8_t value[ATT_READ_CAPACITY];
-};
-
 #define ATT_REPLY(name, opcode, ...)                                                               \
     const uint8_t name[] = {ATT_PACKET(1 + sizeof((uint8_t[]){__VA_ARGS__})), opcode,              \
                             __VA_ARGS__};                                                          \

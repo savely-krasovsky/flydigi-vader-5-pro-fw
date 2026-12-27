@@ -1,4 +1,5 @@
 #include "bluetooth/att_packet.h"
+#include "bluetooth/acl_reply.h"
 #include "reconstruction/ram.h"
 #include "reconstruction/catalog.h"
 #include "system/task.h"
@@ -92,7 +93,7 @@ PAIR(profile_descriptors, 45, CLIENT_CONFIGURATION, 0x2901);
 PAIR(block_descriptors, 48, CLIENT_CONFIGURATION, 0x2901);
 // clang-format on
 
-static bool descriptor_list(const AttQuery *query, AttReplies *reply)
+static bool descriptor_list(const AttQuery *query, AclReplies *reply)
 {
     unsigned start = controller.le_request.start;
     unsigned end = controller.le_request.end;
@@ -140,7 +141,7 @@ static bool descriptor_list(const AttQuery *query, AttReplies *reply)
     return true;
 }
 
-static bool characteristic_list(AttBearer bearer, AttReplies *reply, unsigned start, unsigned end)
+static bool characteristic_list(AttBearer bearer, AclReplies *reply, unsigned start, unsigned end)
 {
     if (start == 1 && end == 11) {
         ATT_SEND_REPLY(reply->standard, catalog.gap_values, bearer);
@@ -151,11 +152,11 @@ static bool characteristic_list(AttBearer bearer, AttReplies *reply, unsigned st
     } else if (start == 8 && end == 11) {
         ATT_SEND_REPLY(reply->standard, catalog.gatt_values, bearer);
     } else if (start == 12 && end == 16) {
-        ATT_SEND_REPLY(reply->secondary, catalog.version_values, bearer);
+        ATT_SEND_REPLY(reply->declarations, catalog.version_values, bearer);
     } else if (start == 17 && end == 33) {
-        ATT_SEND_REPLY(reply->secondary, catalog.input_values, bearer);
+        ATT_SEND_REPLY(reply->declarations, catalog.input_values, bearer);
     } else if (start == 23 && end == 33) {
-        ATT_SEND_REPLY(reply->secondary, catalog.output_values, bearer);
+        ATT_SEND_REPLY(reply->declarations, catalog.output_values, bearer);
     } else if (start == 34 && end == 41) {
         ATT_SEND_REPLY(reply->standard, catalog.uart_rx, bearer);
     } else if (start == 36 && end == 41) {
@@ -178,7 +179,7 @@ static bool characteristic_list(AttBearer bearer, AttReplies *reply, unsigned st
     return true;
 }
 
-static void find_information(const AttQuery *query, AttReplies *reply)
+static void find_information(const AttQuery *query, AclReplies *reply)
 {
     if (controller.flashplay.pair != LE_SERIAL_PROFILE && descriptor_list(query, reply))
         return;
@@ -188,7 +189,7 @@ static void find_information(const AttQuery *query, AttReplies *reply)
         att_error(query->start, ATT_FIND_INFORMATION, NOT_FOUND);
 }
 
-static void find_by_type(const AttQuery *query, AttReplies *reply)
+static void find_by_type(const AttQuery *query, AclReplies *reply)
 {
     if (controller.flashplay.pair != LE_HID_PROFILE || query->type != PRIMARY)
         return;
@@ -208,7 +209,7 @@ static void find_by_type(const AttQuery *query, AttReplies *reply)
         ATT_SEND_REPLY(reply->standard, catalog.service_missing, query->bearer);
 }
 
-static void read_type(const AttQuery *query, AttReplies *reply)
+static void read_type(const AttQuery *query, AclReplies *reply)
 {
     unsigned start = query->start;
     const LeRequest *range = &controller.le_request;
@@ -271,7 +272,7 @@ void att_update_parameters(void)
     le_request_parameters();
 }
 
-static void read_groups(const AttQuery *query, AttReplies *reply)
+static void read_groups(const AttQuery *query, AclReplies *reply)
 {
     if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
         if (query->type == PRIMARY) {
@@ -331,7 +332,7 @@ static void read_groups(const AttQuery *query, AttReplies *reply)
     att_error(query->start, ATT_READ_GROUP, NOT_FOUND);
 }
 
-void att_discover(const AttQuery *query, AttReplies *reply)
+void att_discover(const AttQuery *query, AclReplies *reply)
 {
     switch (query->opcode) {
         case ATT_EXCHANGE_MTU:

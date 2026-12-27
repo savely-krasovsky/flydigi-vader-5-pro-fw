@@ -41,6 +41,13 @@ class LeHost(Records):
 class RoutingHost(LeHost):
     ordered_windows = ((CONTROLLER, 6712), (PACKET, 512))
     incoming_address = None
+    parameter_reply = None
+
+    def route(self, address, size, *rest):
+        if self.parameter_reply is not None:
+            require(self.read(address-1, "B") == (2,), "LE H4 reply type")
+            self.parameter_reply.append(address-1)
+        super().route(address, size, *rest)
 
     def read_record(self, key, *args):
         if key == HISTORY:
@@ -80,6 +87,23 @@ def compare(elf, app):
         require(events == ([("acl", expected)] if code == 18 else []), "LE signaling response")
         if code == 18:
             require(pair.factory.read(SIGNAL_ID, "B") == (identifier,), "Request identifier")
+
+    # Like Classic signaling, the LE handler explicitly supplies its CID.
+    # Give the constant template a distinctive channel in the emulator.
+    pair.prepare()
+    for cpu in pair.both:
+        cpu.parameter_reply = []
+        template = cpu.symbols.get("serial_literals", 0x1E14A33) + 15
+        cpu.write(template+7, "H", 0x1234)
+    events = pair.receive(SIGNALING, pack("<BB5H", 18, 3, 8, 9, 9, 99, 600))
+    require(events[0][1][6:8] == pack("<H", SIGNALING), "LE signaling CID")
+    for cpu in pair.both:
+        template = cpu.symbols.get("serial_literals", 0x1E14A33) + 15
+        cpu.write(template+7, "H", SIGNALING)
+        base, = cpu.parameter_reply
+        if cpu is pair.factory:
+            require(base == cpu.call_stack-52-872+10, "SI primary reply area")
+        cpu.parameter_reply = None
 
     # The identifier and handle have been sampled when the request
     # channel becomes visible. The opcode is still on the wire.

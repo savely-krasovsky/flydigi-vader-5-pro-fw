@@ -1,7 +1,8 @@
 #include "bluetooth/host.h"
 #include "bluetooth/le_packet.h"
 #include "reconstruction/initial.h"
-#include "bluetooth/att_packet.h"
+#include "bluetooth/acl_reply.h"
+#include "reconstruction/catalog.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/serial.h"
@@ -13,17 +14,20 @@ const SerialLiterals serial_literals = {
     .product = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A"},
     .accept_parameters = {LE_PACKET(LE_SIGNALING, 6), UPDATE_RESPONSE, 1, WORD(2), WORD(0)}};
 
-static void parameter_update(uint16_t handle, uint8_t identifier)
+static void parameter_update(uint16_t handle, uint8_t identifier, uint8_t *reply)
 {
     enum { SIGNAL_ID = 10 };
     runtime.le_signal_id = identifier;
-    uint8_t reply[sizeof serial_literals.accept_parameters];
-    for (unsigned i = 0; i < sizeof reply; i++)
-        reply[i] = serial_literals.accept_parameters[i];
+    const uint8_t *form = catalog.serial_literals.accept_parameters;
+    unsigned size = sizeof catalog.serial_literals.accept_parameters;
+    for (unsigned i = 0; i < size; i++)
+        reply[i] = form[i];
     reply[H4_HANDLE] = handle;
     reply[H4_HANDLE + 1] = handle >> 8;
+    reply[L2CAP_CHANNEL] = LE_SIGNALING;
+    reply[L2CAP_CHANNEL + 1] = 0;
     reply[SIGNAL_ID] = identifier;
-    controller_route_acl(reply + H4_HANDLE, sizeof reply - H4_HANDLE);
+    controller_route_acl(reply + H4_HANDLE, size - H4_HANDLE);
 }
 
 /* Both serial writes and Flashplay commands publish the payload in
@@ -65,7 +69,7 @@ static void write_command(const uint8_t *value, int length)
     flashplay_command(controller.le_write.bytes, length);
 }
 
-void le_acl(const uint8_t *packet, uint8_t handle_low)
+void le_acl(const uint8_t *packet, uint8_t handle_low, AclReplies *replies)
 {
     /* The two channel bytes are reused in the request record. The low
      * handle byte is the one the host already used to choose this path. */
@@ -100,14 +104,13 @@ void le_acl(const uint8_t *packet, uint8_t handle_low)
             break;
         case LE_SIGNALING:
             if (packet[8] == UPDATE_REQUEST)
-                parameter_update(connection, first);
+                parameter_update(connection, first, replies->standard);
             break;
         default: {
             uint8_t opcode = packet[8];
-            AttReplies reply;
             AttBearer bearer = {{connection, connection >> 8}, {low, high}};
             if (opcode == ATT_READ)
-                att_read(handle_id, bearer, &reply);
+                att_read(handle_id, bearer, replies);
             else if (opcode == ATT_READ_BLOB)
                 att_read_blob(handle_id);
             else if (opcode == ATT_WRITE)
@@ -116,7 +119,7 @@ void le_acl(const uint8_t *packet, uint8_t handle_low)
                 write_command(packet + 11, packet[4] - 3);
             else {
                 AttQuery query = {packet + 8, bearer, handle_id, type, opcode};
-                att_discover(&query, &reply);
+                att_discover(&query, replies);
             }
             break;
         }
