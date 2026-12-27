@@ -96,6 +96,18 @@ def compare_requests(elf, app):
         cpu.write(DATA, "IBB", 0, 1, 255)
     require(exchange(pair, 8) == 20, "Flush audio only")
     require(pair.factory.read(OUTPUT+12, "I") == (200,), "Keep other channels")
+
+    # An obsolete first clock must not advance the packet cursor. The second
+    # clock can still discard that packet, skipping previously announced data.
+    pending(pair, 600, 4)
+    for cpu in pair.both:
+        cpu.write(STATE+3, "B", 2)
+        cpu.write(STATE+8, "II", 550, 600)
+        cpu.write(DATA, "I", 0)
+    require(exchange(pair, 4) == 20, "Match the second clock against the same packet")
+    require(pair.factory.read(STATE+3, "B") == (0,), "Both discard clocks consumed")
+    require(pair.factory.read(PENDING, "II") == (remaining, remaining),
+            "Keep the announced packet ahead of the discarded one")
     return pair.results()
 
 

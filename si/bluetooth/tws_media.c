@@ -28,6 +28,9 @@ void tws_list_append(ListHead *entry, ListHead *head)
     list_insert_tail(entry, head);
 }
 
+/* BR23 keeps the media callbacks in tws_media_sync_code. The common
+ * list operations above also serve the controller's data channel. */
+#pragma code_seg(".text.tws_media_sync_code")
 int tws_media_build(LmpConnection *link, uint8_t *output, int option)
 {
     (void)link;
@@ -116,3 +119,5 @@ void tws_media_event(LmpConnection *link, int event, void *context)
         interrupt_unlock();
     }
 }
+
+#pragma code_seg()
