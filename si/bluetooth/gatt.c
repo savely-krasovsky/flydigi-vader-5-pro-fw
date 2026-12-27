@@ -69,6 +69,11 @@ ATT_REPLY(image_values, ATT_READ_BY_TYPE_REPLY, 21, WORD(42), 0x1c, WORD(43), IM
 ATT_REPLY(gamepad_values, ATT_READ_BY_TYPE_REPLY, 21, WORD(17), 4, WORD(18), GAMEPAD_UUID(2),
           WORD(19), 0x12, WORD(20), GAMEPAD_UUID(3));
 
+_Static_assert(sizeof touch_values == ATT_TEMPLATE_CAPACITY &&
+                   sizeof image_values == ATT_TEMPLATE_CAPACITY &&
+                   sizeof gamepad_values == ATT_TEMPLATE_CAPACITY,
+               "Maximum ATT characteristic lists");
+
 #define PAIR(name, first, uuid1, uuid2) ATT_REPLY(name, ATT_FIND_INFORMATION_REPLY, 1, \
                      DESCRIPTOR(first, uuid1), DESCRIPTOR((first)+1, uuid2))
 ATT_REPLY(gamepad_configuration, ATT_FIND_INFORMATION_REPLY, 1, DESCRIPTOR(21, CLIENT_CONFIGURATION));
