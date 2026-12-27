@@ -4,7 +4,7 @@
 
 /* A new request can replace the cache between publication and output.
  * Keep the computed level for this channel and sample only its partner. */
-static void output(Motor motor, uint8_t level)
+static inline void output(Motor motor, uint8_t level)
 {
     if (motor == MOTOR_LEFT)
         motor_output(level, controller.motors[MOTOR_RIGHT]);
@@ -12,7 +12,7 @@ static void output(Motor motor, uint8_t level)
         motor_output(controller.motors[MOTOR_LEFT], level);
 }
 
-static void advance(Motor motor)
+static inline void advance(Motor motor)
 {
     volatile Rumble *rumble = &controller.rumble;
     uint8_t kick = rumble->kick[motor];

@@ -215,9 +215,13 @@ def check(main, component):
     output = bytes(range(24))
     arm.cpu.mem_write(PACKET, output)
     si.write(CONTROLLER + 34, "B", 184)
+    si.write(CONTROLLER + 444, "B", 1)  # HID ready
     si.call("rumble_update", 47, 6)
-    for _ in range(10):
-        si.call("rumble_tick")
+    for tick in range(1, 11):
+        si.call("gamepad_service", budget=180000)
+        left, right = si.read(CONTROLLER+58, "BB")
+        require(left == (204 if tick < 10 else 88) and right == (204 if tick < 5 else 55),
+                f"Motor startup at frame {tick}")
     si.pins[1] &= ~(1 << 11)
     for tx, slow in ((PACKET, 0), (0, 0), (0, 1)):
         require(call("board_exchange", tx, BUFFER, slow) == 1, "Exchange")

@@ -145,7 +145,7 @@ GAMEPAD_STAGES = {
     diff_gamepad.compare_reports, diff_switch_report.compare_requests,
     diff_controls.compare, diff_controls.compare_easing, diff_controls.compare_directions,
     diff_controls.compare_motion, diff_controls.compare_tick, diff_controls.compare_output,
-    diff_controls.compare_frame,
+    diff_controls.compare_frame, diff_rumble.compare_ticks, diff_rumble.compare_tick_order,
 }
 
 
@@ -200,6 +200,7 @@ def run(elf, application, *, component, sdk=False, jobs=1):
                     diff_profiles.compare_peer_fallback, diff_stick.compare,
                     diff_battery.compare,
                     diff_rumble.compare, diff_rumble.compare_requests,
+                    diff_rumble.compare_ticks, diff_rumble.compare_tick_order,
                     diff_rumble.compare_bands, diff_rumble.compare_packets,
                     diff_power_cycle.compare_settings, diff_charge.compare_start,
                     diff_clock.compare, diff_clock.compare_switch,
