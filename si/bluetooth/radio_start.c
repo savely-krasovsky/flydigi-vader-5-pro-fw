@@ -60,7 +60,13 @@ static void radio_prepare(void)
     BT_RADIO_CONTROL |= 0x40;
     radio_modem_start();
     radio_analog_start();
-    radio_scan_banks();
+    uint8_t bank = radio_scan_banks(2476);
+    WIRELESS_ANALOG[11] = 0x6526 | ((bank & 127u) << 22);
+    WIRELESS_ANALOG[12] = 0x019c0377;
+    WIRELESS_ANALOG[13] = 0x255555;
+    WIRELESS_ANALOG[9] |= 0x20;
+    delay(150 * radio_config.cycles_per_us);
+    WIRELESS_ANALOG[9] |= 0x80;
     radio_restore_offset();
 }
 
@@ -85,10 +91,8 @@ static void radio_run(void)
     unsigned power = ((classic < 15 ? classic : 15) << 11) | ((le < 15 ? le : 15) << 15);
     WIRELESS_ANALOG[8] &= ~(0xffu << 11);
     WIRELESS_ANALOG[8] |= power;
-    BT_RADIO_CONTROL |= 0x40;
     radio_gain_start();
-    BT_RADIO_CONTROL &= ~0x40u;
-    BT_MODEM_ENABLE |= 1;
+    /* Startup clears the gate again after the modem is enabled. */
     BT_RADIO_CONTROL &= ~0x40u;
     BT_CONTROL |= 0xc0000000;
     delay(10 * radio_config.cycles_per_us);

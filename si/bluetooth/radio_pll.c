@@ -21,13 +21,13 @@
 static const int32_t pll_fraction[RADIO_CHANNELS + 2] = PLL_TABLE(PLL_FRACTION);
 static const uint8_t pll_integer[RADIO_CHANNELS + 2] = PLL_TABLE(PLL_INTEGER);
 
-enum { FIRST_BANK = 79, SETTLE = 150, PLL_ENABLE = 1 << 9, HALF_STEP = 1 << 10 };
+enum { SETTLE = 150, PLL_ENABLE = 1 << 9, HALF_STEP = 1 << 10 };
 
 void radio_pll_start(void)
 {
     BT_PLL_BASE = (uintptr_t)radio_config.pll;
     for (unsigned i = 0; i < RADIO_CHANNELS; ++i) {
-        unsigned bank = radio_pll_bank(i + FIRST_BANK);
+        unsigned bank = radio_pll_bank(i + RADIO_TUNE_BASE);
         int32_t fraction = pll_fraction[i];
         unsigned divider = pll_integer[i];
         if (fraction < 0x400000 || fraction >= 0xc00000) {
@@ -55,8 +55,8 @@ void radio_pll_carrier(void)
     BT_MODEM->tx_dc |= 0x380 << 10;
     BT_MODEM->modulation = 0;
     for (unsigned i = 0; i < RADIO_CHANNELS; ++i) {
-        radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] = radio_pll_bank(i + FIRST_BANK)
-                                                                    << 2;
+        radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_CONTROL] =
+            radio_pll_bank(i + RADIO_TUNE_BASE) << 2;
         int32_t fraction = pll_fraction[i] - PLL_FRACTION(0);
         radio_config.pll[i * RADIO_PLL_WORDS + RADIO_PLL_DIVIDER] =
             pll_integer[i] << 20 | fraction >> 4;
