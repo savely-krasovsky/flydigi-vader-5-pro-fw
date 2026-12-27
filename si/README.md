@@ -142,8 +142,10 @@ in order. [Switch subcommands](tests/diff_subcommand.py) cover the input
 packet, rumble history, controller and local reply. The SPI address race
 compares all runs by the sampled page because the two dispatchers can
 reach the reads after different instruction counts. The [user task](tests/diff_user_task.py)
-covers the controller, inbox and page workspace. Factory access totals
-are reported separately from cases and instruction coverage.
+covers the controller, inbox and page workspace. [Main link](tests/diff_link.py)
+checks the board, frame buffers, mode, controller state, incoming command
+and upload destination. Factory access totals are reported separately
+from cases and instruction coverage.
 
 Set `ordered_windows` on a test model to add nonoverlapping, word-aligned
 `(start, size)` ranges of physical data RAM. Each window shares its bytes
@@ -346,7 +348,12 @@ The [Main chip-select interrupt](link/bus_select.c) tail-branches from
 input sampler, SPI DMA operations and frame builder share that short-branch
 code section. When preparing the [reply](link/exchange.c), the interrupt
 samples the right motor before the left. [Link tests](tests/diff_link.py)
-advance both levels every instruction to check the observed order.
+advance both levels together once per emulator step. Both implementations
+read the left level three steps after the right, including with PA8 and
+PA9 pressed together. With input power present, the sample times agree
+from report entry. Without it, the rebuilt preamble takes one more step,
+so the test starts the producer at the pairing call for that path.
+These guest step counts do not measure hardware cycles.
 
 The [gamepad service](input/service.c) takes a Main sample, updates Home
 button timing, motor feedback and inactivity counters, then dispatches

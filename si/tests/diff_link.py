@@ -13,17 +13,39 @@ WINDOWS = [(BOARD - 8, 128), (TX - 32, 72), (MODE - 8, 20), (CONTROLLER - 8, 501
 
 
 class ReportBoard(Board):
-    feedback_tick = None
+    ordered_windows = WINDOWS
+    feedback_start = None
 
     def run(self, count):
-        if self.feedback_tick is None:
+        if self.feedback_start is None:
             return super().run(count)
-        # Advance both motors together on every instruction. The values
-        # reaching Main reveal the sampling order independently of register
-        # allocation, paired instructions and the total number of cycles.
-        self.feedback_tick = (self.feedback_tick + 1) & 255
-        self.write(BOARD + 105, "BB", self.feedback_tick, self.feedback_tick)
+        if self.cpu.pc == self.feedback_start:
+            self.feedback_tick = 0
+        # Change both levels together before each step. A paired instruction
+        # counts as one step, regardless of its execution time on hardware.
+        if self.feedback_tick is not None:
+            self.feedback_tick = (self.feedback_tick + 1) & 255
+            self.write(BOARD + 105, "BB", self.feedback_tick, self.feedback_tick)
         return super().run(1)
+
+    def live_report(self, powered, contacts):
+        previous = self.pins[0]
+        self.pins[0] = previous & ~(contacts << 8)
+        self.feedback_tick = None
+        # Without input power the rebuilt preamble runs one extra step.
+        # Compare the shared sampling path from its pairing call in this case.
+        self.feedback_start = (self.report if powered else
+                               self.symbols.get("board_update_pairing", 0x1E03E86))
+        self.call(self.report)
+        self.feedback_start = None
+        self.pins[0] = previous
+        require(self.feedback_tick is not None, "Motor producer started")
+        payload = self.load(TX + 4, 10)
+        require(self.load(TX, 32) == packet(0x24, payload), "Feedback report checksum")
+        require(payload[5] == (1 if contacts & 1 else contacts), "PA8 takes priority over PA9")
+        left, right = payload[8:10]
+        require((left - right) % 256 == 3, "Two steps between motor samples")
+        return left, right
 
 
 class Comparison:
@@ -32,6 +54,10 @@ class Comparison:
         self.rebuilt = ReportBoard(elf=elf)
         self.rng = random.Random(0x3605)
         self.count = Counter()
+
+    def check_accesses(self, label):
+        if self.original.ram_order is not None:
+            self.original.ram_order.check(self.rebuilt.ram_order, label)
 
     def run(self, family, frame, *, length=32, gate=1, mode=18, connected=0, state=0,
             pending=0, disconnect=0, flags=0, cached=0, model=130, read=32, write=None,
@@ -80,6 +106,7 @@ class Comparison:
         try:
             expected = execute(self.original)
             actual = execute(self.rebuilt)
+            self.check_accesses(context)
             require(expected[:3] == actual[:3], f"{expected[:3]!r} != {actual[:3]!r}")
             for (addr, _), before, after in zip(WINDOWS, expected[3], actual[3]):
                 if before != after:
@@ -90,18 +117,16 @@ class Comparison:
         self.count[family] += 1
 
     def report_services(self):
-        for state, flags in itertools.product((0, 1, 2, 255), (0, 0x80, 0x2000, 0x2080)):
+        for state, flags, power, contacts in itertools.product(
+                (0, 1, 2, 255), (0, 0x80, 0x2000, 0x2080), range(2), range(4)):
+            samples = []
             for device in (self.original, self.rebuilt):
                 device.write(CONTROLLER + 224, "B", state)
                 device.write(CONTROLLER + 328, "I", flags)
-                device.write(CONTROLLER + 348, "B", 1)
-                device.feedback_tick = 0
-                device.call(device.report)
-                device.feedback_tick = None
-                left, right = device.read(TX + 12, "BB")
-                require(0 < (left - right) % 256 < 128, "Report samples right before left")
-                payload = device.load(TX + 4, 10)
-                require(device.load(TX, 32) == packet(0x24, payload), "Feedback report checksum")
+                device.write(CONTROLLER + 348, "B", power)
+                samples.append(device.live_report(power, contacts))
+            self.check_accesses("live feedback")
+            require(samples[0] == samples[1], "Motor samples differ")
             self.count["live feedback"] += 1
 
         for previous, linked in itertools.product((0, 1, 2, 3, 255), (0, 1)):
@@ -111,6 +136,7 @@ class Comparison:
                 device.call(0x1E03E86 if device is self.original else "board_update_pairing")
                 expected = 1 if linked else 0 if previous == 1 else previous
                 require(device.read(BOARD + 92, "B") == (expected,), "Pending pairing status")
+            self.check_accesses("pairing status")
             self.count["pairing status"] += 1
 
         for address, command in itertools.product((0, INPUT), (0, 0x20, 0x24, 0xff)):
@@ -121,6 +147,7 @@ class Comparison:
                 expected = initial if address else b"\xff" * 32
                 require(device.load(INPUT - 1, 34) == b"\xff" + expected + b"\xff",
                         "Unstaged frame and guards")
+            self.check_accesses("frame initialization")
             self.count["frame initialization"] += 1
 
     def cases(self):
@@ -214,4 +241,10 @@ class Comparison:
 def compare(elf, app):
     comparison = Comparison(elf, app)
     comparison.cases()
+    ram = comparison.original.ram_order
+    if ram is not None:
+        require(not ram.events and not comparison.rebuilt.ram_order.events,
+                "Unchecked RAM accesses")
+        print(f"ReportBoard ordered factory RAM: {ram.reads} reads, {ram.writes} writes",
+              flush=True)
     return comparison.count, comparison.original.coverage()

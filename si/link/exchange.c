@@ -34,8 +34,8 @@ FrameResult exchange_report(void)
     report->power = keys.power;
     report->link = link;
     report->status = 0;
-    report->right = right;
     report->left = left;
+    report->right = right;
     return frame_send(&reply);
 }
 #pragma code_seg()
