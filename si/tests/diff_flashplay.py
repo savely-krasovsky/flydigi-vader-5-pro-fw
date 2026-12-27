@@ -19,6 +19,19 @@ class Notifications(Machine):
         self.hook(self.symbols.get("free", 0x1E2E340), self.release)
         self.hook(self.symbols.get("controller_route_acl", 0x1E184DC), self.route)
 
+    replace_header = False
+
+    def run(self, count):
+        if not self.replace_header:
+            return super().run(count)
+        steps = super().run(1)
+        if self.read(PACKET+1, "B") == (0x34,):
+            self.write(CONTROLLER+194, "H", 0x0256)
+        if self.read(PACKET+7, "B") == (0x78,):
+            self.write(CONTROLLER+204, "H", 0x9abc)
+            self.replace_header = False
+        return steps
+
     def allocate(self, size, *_):
         address = COPY if not self.events else PACKET
         self.events.append(("allocate", address, size))
@@ -65,6 +78,43 @@ def compare(elf, app):
         actual = check(True, touch or subscribed, 0x17 if touch else 0x27)
         if touch or subscribed:
             require(actual == payload, "Notification payload")
+
+    # The first copy takes the full length. The second drops its high
+    # byte, independently of the two additions for the protocol headers.
+    for length, touch in product((248, 249, 252, 253, 255, 256, 257, 381, 500), (False, True)):
+        payload = bytes(i % 251 + 1 for i in range(length))
+        for cpu in pair.both:
+            cpu.store(INPUT, payload)
+            cpu.store(COPY, bytes(1024))
+            cpu.write(CONTROLLER+468, "B", 1)
+            cpu.write(CONTROLLER+194, "H", 0x0134)
+            cpu.write(CONTROLLER+204, "H", 0x7856)
+        name, entry = ("att_notify_touch", 0x1E0F62E) if touch else ("att_notify_input", 0x1E0F594)
+        pair.call(name, entry, INPUT, length, result=True, budget=12000)
+        attribute = 0x17 if touch else 0x27
+        header = bytes((2, 0x34, 0x21, (length+7) & 255, 0, (length+3) & 255, 0,
+                        0x56, 0x78, 0x1b, attribute, 0))
+        require(a.load(COPY, 512) == payload.ljust(512, b"\0"), "Staged ATT value")
+        expected = header + payload[:length & 255]
+        require(a.load(PACKET, 512) == expected.ljust(512, b"\0"), "ATT copy length")
+        require(a.events == b.events and
+                a.events[2] == ("route", header[3]+3, expected[:header[3]+5]),
+                "Wrapped ACL delivery")
+
+    # Both little-endian fields are sampled one byte at a time.
+    for name, entry in (("att_notify_input", 0x1E0F594), ("att_notify_touch", 0x1E0F62E)):
+        for cpu in pair.both:
+            cpu.store(PACKET, bytes(512))
+            cpu.write(CONTROLLER+194, "H", 0x0134)
+            cpu.write(CONTROLLER+204, "H", 0x5678)
+            cpu.replace_header = True
+        pair.call(name, entry, INPUT, 1, result=True)
+        require(a.events == b.events and a.read(PACKET+1, "H") == (0x2234,) and
+                a.read(PACKET+7, "H") == (0x9a78,), "Live notification header")
+
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+194, "H", 0x50)
+        cpu.write(CONTROLLER+204, "H", 4)
 
     for ready, outstanding, subscribed, lock, pressed in product(
             (0, 1, 2), (0, 1, 4, 5, 6, 255), (0, 1), (0, 1, 2), (0, 1, 2)):
