@@ -15,6 +15,9 @@ REFERENCE, DIVIDER = 15, 0x50000f
 
 
 class Battery(Machine):
+    # The eFuse trim shares a word with the bootloader chip ID.
+    ordered_windows = ((CONTROLLER, 1900), (BOOT+28, 4))
+
     def prepare(self):
         self.pending_window = None
         self.task = self.symbols.get("user_task", 0x1E0A76E)
@@ -54,7 +57,7 @@ class Battery(Machine):
 
 
 def compare(elf, app):
-    pair = KernelPair(elf, app, ((CONTROLLER, 1900),), Battery)
+    pair = KernelPair(elf, app, Battery.ordered_windows, Battery)
     rng = Random(0x1E0A7F0)
     for cpu in pair.both:
         cpu.prepare()

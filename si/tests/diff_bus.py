@@ -5,14 +5,23 @@ import random
 from collections import Counter
 
 from board import BOARD, CONTROLLER, RX, packet
-from bus import CLOCKS, Bus, DMA_IRQ, EDGE, ENABLE_IRQ, PENDING, PHASE, PORT_IRQ, REGISTERS, SPI
+from bus import (BUS_POINTERS, CLOCKS, DMA_IRQ, EDGE, ENABLE_IRQ, PENDING, PHASE, PORT_IRQ,
+                 REGISTERS, SPI, Bus)
+from diff_kernel import KernelPair
 from machine import IRQ_CONTROL, VECTORS, require
 
 
+class TransferBus(Bus):
+    ordered_windows = ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, 6712))
+
+
 def compare(elf, app):
-    factory, rebuilt = Bus(app=app), Bus(elf=elf)
+    # Interrupt entry needs a flat vector table. Verify the complete table
+    # after each transfer and trace reads and writes to all callback slots.
+    pair = KernelPair(elf, app, (*TransferBus.ordered_windows, (VECTORS, 256)), TransferBus)
+    for field, symbol, original in BUS_POINTERS:
+        pair.bind_pointer(field, original, symbol)
     rng = random.Random(0x1E0413A)
-    count = Counter()
 
     def check(label, run, *, phase=0, gates=31, initial=None):
         regs = {a: rng.getrandbits(32) for a in sorted(REGISTERS)}
@@ -21,7 +30,7 @@ def compare(elf, app):
         state = [(addr, rng.randbytes(size)) for addr, size in
                  ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, 5008))]
         statuses = []
-        for bus in (factory, rebuilt):
+        for bus in pair.both:
             bus.io.clear()
             bus.regs = regs.copy()
             bus.pins = pins.copy()
@@ -38,19 +47,19 @@ def compare(elf, app):
             if initial:
                 bus.cpu.poke(RX, initial)
             result = run(bus)
-            statuses.append((result, *bus.state()))
+            statuses.append((result, bus.regs, bus.io, bus.events, bus.remaining))
         left, right = statuses
-        for field, actual, expected in zip(("result", "registers", "I/O", "events", "DMA", "memory"),
-                                           right, left):
+        for field, actual, expected in zip(("result", "registers", "I/O", "events", "DMA"),
+                                           right, left, strict=True):
             if actual != expected:
-                where = f"{label} {count[label]} phase {phase} gates {gates}, {field}"
+                where = f"{label} {pair.counts[label]} phase {phase} gates {gates}, {field}"
                 if isinstance(actual, list):
-                    at = next((i for i, pair in enumerate(zip(actual, expected)) if pair[0] != pair[1]),
+                    at = next((i for i, (a, b) in enumerate(zip(actual, expected)) if a != b),
                               min(len(actual), len(expected)))
                     actual, expected = actual[at:at+1], expected[at:at+1]
                     where += f" at index {at}"
                 raise AssertionError(f"{where}: {str(actual)[:240]} != {str(expected)[:240]}")
-        count[label] += 1
+        pair.check(label)
 
     for _ in range(16):
         check("bus setup", lambda bus: None, phase=rng.getrandbits(32))
@@ -98,7 +107,7 @@ def compare(elf, app):
             require(bus.regs[EDGE] == before ^ bool(enabled and both), "Rearm after callback")
 
         check("port IRQ after selection", rearm)
-    return count, factory.coverage()
+    return pair.results()
 
 
 def compare_drivers(elf, app):

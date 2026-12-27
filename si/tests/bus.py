@@ -1,11 +1,21 @@
 """BR23 pin edges and one-byte SPI clocks. All handlers run on the target CPU."""
 
-from board import BOARD, CONTROLLER, PORTS, REPORT, RX, TX, Board
+from board import CONTROLLER, DISPATCH, PORTS, REPORT, RX, Board
 from dongle_start import run_stage
 from machine import IRQ_CONTROL, VECTORS, require
 
 PORT_IRQ, DMA_IRQ = 13, 15
 PORT_HANDLER, DMA_HANDLER = 0x1E0C8D4, 0x1E046A0
+BUS_POINTERS = (
+    (VECTORS + 4 * PORT_IRQ, "bus_port_irq", PORT_HANDLER),
+    (VECTORS + 4 * DMA_IRQ, "bus_dma_irq", DMA_HANDLER),
+    (CONTROLLER + 260, "exchange_report", REPORT),
+    (CONTROLLER + 264, "command_receive", DISPATCH),
+    (CONTROLLER + 268, "mapping_validate", 0x1E031B2),
+    (CONTROLLER + 272, "dongle_random", 0x1E03DBC),
+    (CONTROLLER + 276, "frame_stage", 0x1E03EE6),
+    (CONTROLLER + 372, "bus_select", 0x1E0413A),
+)
 CLOCKS = 0x119A4
 SPI = 0x1E1D00
 LED_SPI = SPI + 0x100
@@ -34,20 +44,12 @@ class Bus(Board):
 
     def start(self):
         run_stage(self, self.startup_image, "controller_wait_ready", "mapping_validate", result=1)
-        for line, symbol, address in ((PORT_IRQ, "bus_port_irq", PORT_HANDLER),
-                                      (DMA_IRQ, "bus_dma_irq", DMA_HANDLER)):
-            target, = self.read(VECTORS + 4 * line, "I")
-            require(target == self.symbols.get(symbol, address), f"Wrong ISR for IRQ {line}")
+        for field, symbol, address in BUS_POINTERS:
+            require(self.read(field, "I") == (self.symbols.get(symbol, address),),
+                    f"Wrong callback {symbol}")
+        for line in (PORT_IRQ, DMA_IRQ):
             slot = self.regs[IRQ_CONTROL + 4 * (line // 8)] >> (4 * (line % 8))
             require(slot & 15 == 7, f"Wrong enable or priority for IRQ {line}")
-        for offset, symbol, address in ((260, "exchange_report", REPORT),
-                                        (264, "command_receive", self.dispatch),
-                                        (268, "mapping_validate", 0x1E031B2),
-                                        (272, "dongle_random", 0x1E03DBC),
-                                        (276, "frame_stage", 0x1E03EE6),
-                                        (372, "bus_select", 0x1E0413A)):
-            require(self.read(CONTROLLER + offset, "I")[0] == self.symbols.get(symbol, address),
-                    f"Wrong callback {symbol}")
 
     def mmio(self, address, width, write, value):
         if address in PORTS and not write and width == 4:
@@ -134,11 +136,3 @@ class Bus(Board):
         self.select(False)
         require(self.phase == 0 and self.regs[DIRECTION] & 32, "SPI did not release MISO")
         return result
-
-    def state(self):
-        # Verify callbacks against the symbols in each ELF before comparing
-        # the surrounding bytes with a link that uses different addresses.
-        windows = ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, 260),
-                   (CONTROLLER + 280, 92), (CONTROLLER + 376, 4632))
-        return (self.regs.copy(), list(self.io), list(self.events), self.remaining,
-                [self.cpu.peek(a, n) for a, n in windows])
