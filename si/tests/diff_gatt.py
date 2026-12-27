@@ -347,18 +347,17 @@ class WriteServer(DiscoveryServer):
     serial_query = None
     local_block = None
     copies = None
-    reply_address = None
-    check_status = False
+    status_slot = None
 
     def run(self, count):
-        if not self.check_status:
+        if self.status_slot is None:
             return super().run(count)
         if self.cpu.pc == self.symbols.get("flashplay_status", 0x1E10640):
             address, level, major, minor = self.cpu.r[:4]
-            require(self.cpu.get_reg("sp") <= address <= self.call_stack-4, "Local status ID")
+            require(address == self.call_stack-ACL_FRAME+self.status_slot, "Local status ID")
             require(self.load(address, 4) == b"\x11\x22\x33\x44", "Flashplay status ID")
             require((level, major, minor) == (9, 54, 5), "Flashplay status arguments")
-            self.check_status = False
+            self.status_slot = None
         return super().run(1)
 
     def copy(self, dst, src, size, unused):
@@ -398,11 +397,9 @@ def compare_writes(elf, app):
         if size == 16 and payload[:2] == b"\xa5\xa0":
             require(address == cpu.call_stack-ACL_FRAME+60, "Main serial response slot")
         if size == 20 and payload[0] in (0xa5, 0xbb):
-            require(cpu.cpu.get_reg("sp") <= address <= cpu.call_stack-size, "Flashplay reply on stack")
-            require(abs(address - cpu.local_block) >= size, "Separate command and reply")
-            if cpu.reply_address is None:
-                cpu.reply_address = address
-            require(address == cpu.reply_address, "Shared Flashplay version and profile reply")
+            require(address == cpu.call_stack-ACL_FRAME+593, "Shared version and profile reply")
+        if size == 4 and payload[:2] == b"\xaa\xcc":
+            require(address == cpu.call_stack-ACL_FRAME+613, "Flashplay acknowledgement slot")
         cpu.events.append(("input", payload))
 
     for cpu in pair.both:
@@ -428,9 +425,14 @@ def compare_writes(elf, app):
                 # A short command leaves the rest of the local block alone.
                 # The selector is only staged for four-byte requests.
                 cpu.store(cpu.call_stack-ACL_FRAME+560, b"\x6d"*24)
+            # Seed the two status IDs, version/profile response and ack.
+            cpu.store(cpu.call_stack-ACL_FRAME+584, b"\x6d"*33)
             cpu.local_block = None
             cpu.copies = []
-            cpu.check_status = value.startswith((b"\xac", b"\xba\xc0"))
+            if value.startswith(b"\xac"):
+                cpu.status_slot = 584
+            elif value.startswith(b"\xba\xc0"):
+                cpu.status_slot = 588
             cpu.serial_query = value if len(value) == 4 else None
         try:
             events = pair.receive(4, b"\x52\x27\x00"+value)
@@ -445,7 +447,10 @@ def compare_writes(elf, app):
             if check_tail:
                 require(cpu.load(cpu.local_block, 24) == value.ljust(24, b"\x6d"),
                         "Unfilled command and selector bytes survive the local copy")
-        require(all(not cpu.check_status for cpu in pair.both), "Flashplay status sent")
+        require(pair.factory.load(pair.factory.call_stack-ACL_FRAME+584, 33) ==
+                pair.rebuilt.load(pair.rebuilt.call_stack-ACL_FRAME+584, 33),
+                "Flashplay response and untouched tail")
+        require(all(cpu.status_slot is None for cpu in pair.both), "Flashplay status sent")
         require(all(cpu.serial_query is None for cpu in pair.both), "Four-byte command compared")
         require(pair.factory.load(CONTROLLER+2532, len(value)) == value, "Flashplay mailbox")
         return events[0][1] if events else None
@@ -479,9 +484,6 @@ def compare_writes(elf, app):
         require(not send(bytes(request)), "All serial selector bytes participate")
     version = checked(b"\xa5\x01"+bytes(4)+b"\x36\x05"+bytes(11))
     require(send(b"\xa5\x01", check_tail=True) == version, "SI version")
-    frame = pair.factory.call_stack-ACL_FRAME
-    require((pair.factory.local_block, pair.factory.reply_address) == (frame+560, frame+593),
-            "Factory Flashplay command and response slots")
     for mode in range(4):
         response = b"\xac\xc0\x11\x22\x33\x44\xff\xff\x09\0" + bytes([mode & 1, 1, 2, 130, 105, 0, 54, 5, 253, 16])
         require(send(bytes([0xac, mode])) == send(b"\xba\xc0") == response, "Profile status")

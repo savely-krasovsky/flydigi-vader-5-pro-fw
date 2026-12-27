@@ -42,12 +42,13 @@ _Static_assert(sizeof(FlashplayVersion) == 20 && offsetof(FlashplayVersion, majo
                    offsetof(FlashplayVersion, checksum) == 19,
                "Flashplay SI revision");
 
-/* The version and profile reads use the same 20-byte reply slot.
- * Short acknowledgements and the Main serial number have their own. */
-typedef union {
-    FlashplayVersion version;
-    ProfileBlock profile;
-} ProfileReply;
+/* Both read commands send a complete wire block with the checksum
+ * in its final byte. They share a byte-addressed response slot. */
+typedef uint8_t FlashplayReply[sizeof(ProfileBlock)];
+
+_Static_assert(sizeof(FlashplayVersion) == sizeof(FlashplayReply) &&
+                   offsetof(FlashplayVersion, checksum) == offsetof(ProfileBlock, checksum),
+               "Flashplay reply layout");
 
 _Static_assert(sizeof catalog.profile_serial_reply == FLASHPLAY_SERIAL_SIZE &&
                    FLASHPLAY_SERIAL_SIZE == SERIAL_SIZE + 3,
@@ -77,7 +78,24 @@ static void send_serial(uint8_t serial[FLASHPLAY_SERIAL_SIZE])
     flashplay_send(serial, FLASHPLAY_SERIAL_SIZE);
 }
 
-static void short_command(const uint8_t *data, ProfileReply *result)
+static inline void send_reply(FlashplayReply reply)
+{
+    reply[offsetof(ProfileBlock, checksum)] = checksum(reply, offsetof(ProfileBlock, checksum));
+    flashplay_send(reply, sizeof(FlashplayReply));
+}
+
+static void send_version(void)
+{
+    FlashplayReply reply;
+    memset(reply, 0, sizeof reply);
+    reply[offsetof(FlashplayVersion, command)] = FLASHPLAY_READ_IDENTITY;
+    reply[offsetof(FlashplayVersion, selector)] = IDENTITY_VERSION;
+    reply[offsetof(FlashplayVersion, major)] = SI_VERSION >> 8;
+    reply[offsetof(FlashplayVersion, minor)] = SI_VERSION & 0xff;
+    send_reply(reply);
+}
+
+static void short_command(const uint8_t *data)
 {
     if (data[0] == FLASHPLAY_SET_MODE) {
         controller.mapping_mode = data[1] & 1;
@@ -85,16 +103,8 @@ static void short_command(const uint8_t *data, ProfileReply *result)
     }
     if (data[0] == READ_STATUS && data[1] == 0xc0)
         report_status();
-    if (data[0] == FLASHPLAY_READ_IDENTITY && data[1] == IDENTITY_VERSION) {
-        FlashplayVersion *reply = &result->version;
-        memset(reply, 0, sizeof *reply);
-        reply->command = FLASHPLAY_READ_IDENTITY;
-        reply->selector = IDENTITY_VERSION;
-        reply->major = SI_VERSION >> 8;
-        reply->minor = SI_VERSION & 0xff;
-        reply->checksum = checksum((const uint8_t *)reply, offsetof(FlashplayVersion, checksum));
-        flashplay_send((const uint8_t *)reply, sizeof *reply);
-    }
+    if (data[0] == FLASHPLAY_READ_IDENTITY && data[1] == IDENTITY_VERSION)
+        send_version();
     if (data[0] == SET_MOTORS) {
         startup.board.left = data[1];
         startup.board.right = data[2];
@@ -127,7 +137,19 @@ static void upload(unsigned offset, const uint8_t *data)
     }
 }
 
-static void configure(const ProfileBlock *block, ProfileReply *result)
+static void send_profile(const ProfileBlock *block, unsigned offset)
+{
+    FlashplayReply reply;
+    reply[offsetof(ProfileBlock, command)] = 0xbb;
+    reply[offsetof(ProfileBlock, page)] = 0x30 + block->page;
+    reply[offsetof(ProfileBlock, block)] = block->block;
+    /* The read window is eight full pages in native RAM order. */
+    memcpy(reply + offsetof(ProfileBlock, data), (const void *)((uintptr_t)&mapping + offset),
+           BLOCK_SIZE);
+    send_reply(reply);
+}
+
+static void configure(const ProfileBlock *block)
 {
     unsigned offset = (block->page * BLOCKS_PER_PAGE + block->block) * BLOCK_SIZE;
     switch (block->command) {
@@ -152,14 +174,7 @@ static void configure(const ProfileBlock *block, ProfileReply *result)
         case READ_PROFILE: {
             if (block->page >= 8 || block->block >= BLOCKS_PER_PAGE)
                 return;
-            ProfileBlock *reply = &result->profile;
-            reply->command = 0xbb;
-            reply->page = 0x30 + block->page;
-            reply->block = block->block;
-            /* The read window is eight full pages in native RAM order. */
-            memcpy(reply->data, (const void *)((uintptr_t)&mapping + offset), BLOCK_SIZE);
-            reply->checksum = checksum((const uint8_t *)reply, sizeof *reply - 1);
-            flashplay_send((const uint8_t *)reply, sizeof *reply);
+            send_profile(block, offset);
             return;
         }
     }
@@ -174,7 +189,6 @@ void flashplay_command(const uint8_t *value, uint16_t length, uint8_t serial[FLA
     controller.flashplay_length = length;
     memcpy(controller.flashplay_mailbox, value, controller.flashplay_length);
 
-    ProfileReply result;
     FlashplaySelector query;
     ProfileBlock block;
     if (length > sizeof block)
@@ -193,8 +207,8 @@ void flashplay_command(const uint8_t *value, uint16_t length, uint8_t serial[FLA
     }
 
     if (length <= sizeof query)
-        short_command((const uint8_t *)&block, &result);
+        short_command((const uint8_t *)&block);
     else if (length == sizeof block &&
              checksum((const uint8_t *)&block, offsetof(ProfileBlock, checksum)) == block.checksum)
-        configure(&block, &result);
+        configure(&block);
 }

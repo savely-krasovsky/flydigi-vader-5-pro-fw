@@ -1547,7 +1547,13 @@ record at offset 78 from the local stack pointer in both builds.
 Short reads replace only the supplied prefix before the in-place update.
 The [GATT tests](tests/diff_gatt.py) check the Main serial buffer at 60,
 the Classic buffer at 460, the Flashplay command and selector at 560
-and 580, and the 255-byte ATT value at 617. The original starts its primary
+and 580, and the 255-byte ATT value at 617. The two Flashplay status IDs
+occupy offsets 584 and 588. Version and profile reads reuse a 20-byte
+wire buffer at 593, followed by the acknowledgement at 613. GATT tests
+seed all 33 bytes from the first ID to the end of the acknowledgement
+and compare even the bytes left untouched by a short reply.
+
+The original starts its primary
 reply at 10 and uses the next slot for the final three bytes of a long
 declaration. The reconstruction currently reserves all 53 bytes together
 starting at 7. The original and rebuilt responses are compared on the wire.
