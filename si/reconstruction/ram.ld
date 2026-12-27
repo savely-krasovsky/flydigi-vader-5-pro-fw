@@ -125,9 +125,11 @@ ASSERT(idle_task == 0x2918, "Idle task slot")
 .bss.command_memory 0xe5ac (NOLOAD) : { *(.bss.command_memory) }
 .bss.advertising 0x4df8 (NOLOAD) : { *(.bss.advertising) }
 .bss.le_default_length 0x4dfc (NOLOAD) : { *(.bss.le_default_length) }
+ASSERT(SIZEOF(.bss.le_default_length) == 8, "LE data length defaults")
 .bss.le_current_radio 0x4eac (NOLOAD) : { *(.bss.le_current_radio) }
 .bss.le_layer 0xefac (NOLOAD) : { *(.bss.le_layer) }
 .bss.le_event_memory 0xefd8 (NOLOAD) : { *(.bss.le_event_memory) }
+ASSERT(SIZEOF(.bss.le_event_memory) == 512, "LE event buffer")
 .bss.le_request_rejected 0xf1d8 (NOLOAD) : { *(.bss.le_request_rejected) }
 .bss.le_accept_count 0xf1dc (NOLOAD) : { *(.bss.le_accept_count) }
 .bss.le_controller 0xf1e0 (NOLOAD) : { *(.bss.le_controller) }

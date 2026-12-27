@@ -1,9 +1,14 @@
 #include "bluetooth/le_config.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
+#include "bluetooth/controller.h"
 #include "bluetooth/le_link.h"
+#include "bluetooth/le_scheduler.h"
 #include "bluetooth/le_service.h"
+#include "bluetooth/le_worker.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
+#include "system/assert.h"
 #include <string.h>
 
 LeInfo le_info = {
@@ -17,18 +22,62 @@ LeInfo le_info = {
     .resolving_capacity = 1,
 };
 
+/* The suggested TX limits and the two connection defaults occupy a
+ * contiguous block of four halfwords in the LE RAM map. The SDK keeps
+ * the length state in its link-layer data segment. */
+LeDefaultLength le_default_length __attribute__((section(".bss.le_default_length")));
+
 uint8_t le_accept_count;
+static uint8_t le_event_memory[512];
 
 void le_set_public_address(void)
 {
     memcpy(le_info.public_address, controller.le_address, sizeof le_info.public_address);
 }
 
+/* Resetting the accept list is a short call from link-layer startup. */
+#pragma code_seg(".text.le.start")
 void le_accept_init(void)
 {
     le_accept_count = 0;
-    le_info.accept_list.next = le_info.accept_list.previous = &le_info.accept_list;
+    le_info.accept_list.next = &le_info.accept_list;
+    le_info.accept_list.previous = &le_info.accept_list;
 }
+
+void le_start(void)
+{
+    le_layer.event_memory = le_event_memory;
+    le_layer.links.next = &le_layer.links;
+    le_layer.links.previous = &le_layer.links;
+    le_accept_init();
+    le_info.resolving_list.next = &le_info.resolving_list;
+    le_info.resolving_list.previous = &le_info.resolving_list;
+
+    uint16_t octets = le_default_length.suggested_octets;
+    if (!octets)
+        octets = LE_MAX_PAYLOAD;
+    if (octets > LE_MAX_PAYLOAD)
+        octets = LE_MAX_PAYLOAD;
+    le_default_length.initial_octets = octets;
+
+    uint16_t time = le_default_length.suggested_time;
+    if (!time)
+        time = LE_MAX_TIME_US;
+    if (time > LE_MAX_TIME_US)
+        time = LE_MAX_TIME_US;
+    le_default_length.initial_time = time;
+
+    le_layer.events = packet_pool_init(le_layer.event_memory, sizeof le_event_memory);
+    BR23_ASSERT(le_layer.events);
+    le_radio_start();
+    worker_register(&le_layer.worker, catalog.le_worker_name, le_process, &controller_workers);
+    memcpy(le_info.features, &catalog.literals.le_features, sizeof catalog.literals.le_features);
+    le_info.manufacturer = hci_info.manufacturer;
+    le_info.version = hci_info.hci_version;
+    le_info.acl_packets = 8;
+    le_info.acl_size = 27;
+}
+#pragma code_seg()
 
 typedef struct {
     LeAddress peer;
@@ -43,14 +92,16 @@ void le_accept_add(const uint8_t *parameters)
     if (le_accept_count == 25)
         return;
     AcceptEntry *peer = le_allocate(sizeof *peer);
+    BR23_ASSERT(peer);
     /* The controller copies three words from the command slot, then
      * immediately overwrites the third word with the next pointer. */
     memcpy(peer, parameters, 3 * sizeof(uint32_t));
     peer->handle = 0;
     ListHead *head = &le_info.accept_list;
-    peer->entry.next = head->next;
+    ListHead *first = head->next;
+    first->previous = &peer->entry;
+    peer->entry.next = first;
     peer->entry.previous = head;
-    head->next->previous = &peer->entry;
     head->next = &peer->entry;
     ++le_accept_count;
     bt_format_address(peer->peer.address);
@@ -59,16 +110,13 @@ void le_accept_add(const uint8_t *parameters)
 int le_accept_remove(const uint8_t *parameters)
 {
     ListHead *head = &le_info.accept_list;
-    ListHead *next;
-    for (ListHead *entry = head->next; entry != head; entry = next) {
-        next = entry->next;
+    LIST_FOR_EACH_SAFE(entry, head)
+    {
         AcceptEntry *peer = (AcceptEntry *)((uint8_t *)entry - offsetof(AcceptEntry, entry));
         const uint8_t *address = peer->peer.address;
         if (!memcmp(parameters + 1, address, 6)) {
             --le_accept_count;
-            entry->next->previous = entry->previous;
-            entry->previous->next = entry->next;
-            entry->next = entry->previous = entry;
+            list_unlink(entry);
             bt_format_address(address);
             le_release(peer);
         }
@@ -89,12 +137,10 @@ int le_read_channels(uint8_t channels[5], const uint8_t *parameters)
     return 0;
 }
 
-LeDefaultLength le_default_length;
-
 void le_write_default_length(const uint8_t *parameters)
 {
-    le_default_length.octets = bt_read16(parameters, 0);
-    le_default_length.time = bt_read16(parameters, 2);
+    le_default_length.suggested_octets = bt_read16(parameters, 0);
+    le_default_length.suggested_time = bt_read16(parameters, 2);
 }
 
 const LeAddress *le_accepted(unsigned kind, const uint8_t address[6])

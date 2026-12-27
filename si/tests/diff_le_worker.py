@@ -129,13 +129,18 @@ def compare_tx(elf, app):
 
 def compare_reset(elf, app):
     pair = start(elf, app)
-    for size, time in ((27, 328), (251, 2120), (252, 2121), (65535, 65535), (0, 0)):
+    for size, time in ((27, 328), (251, 2120), (252, 2121), (65535, 65535),
+                       (0, 328), (64, 0), (0, 0)):
         if size == 27:
             start_advertising(pair, 0)
         if size == 251:
             connect(pair)
+        active = pair.factory.read(DEFAULTS+4, "HH")
         for cpu in pair.both:
-            cpu.write(DEFAULTS, "HH", size, time)
+            cpu.write(PAYLOAD, "HH", size, time)
+        pair.call("le_write_default_length", 0x1E1C4E6, PAYLOAD)
+        require(pair.factory.read(DEFAULTS, "4H") == (size, time, *active),
+                "HCI write changed active data length")
         pair.call("le_reset", 0x1E1C3AA, budget=60000)
         require(pair.factory.read(DEFAULTS+4, "HH") ==
                 (min(size or 251, 251), min(time or 2120, 2120)), "Length clamp")
