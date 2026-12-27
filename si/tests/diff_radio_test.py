@@ -48,9 +48,24 @@ def compare(elf, app):
     # Type zero has no payload entry. Each group falls back to its last
     # entry, and unknown groups use the basic voice table.
     fallback = {0: (339, 15), 2: (1021, 15), 3: (540, 13)}
+    tables = {}
+    for group, address, symbol, count in (
+            (0, 0x1E217C4, "basic_limits", 10),
+            (1, 0x1E21814, "basic_voice_limits", 3),
+            (2, 0x1E217EC, "enhanced_limits", 6),
+            (3, 0x1E21804, "enhanced_voice_limits", 4)):
+        table = pair.address(address, symbol)
+        require(pair.factory.load(address, count*4) == pair.rebuilt.load(table.linked, count*4),
+                f"Packet limits for group {group}")
+        entries = {}
+        for index in range(count):
+            offset = 4*index
+            packet_type, = pair.factory.read(address+offset+2, "H")
+            entries[packet_type] = pair.address(address+offset, table.linked+offset)
+        tables[group] = entries, next(reversed(entries.values()))
     for group, kind in product((0, 1, 2, 3, 4, 15, 255), range(16)):
-        limit = pair.call("radio_packet_limit", 0x1E2388E, kind, group, result=True)
-        require(pair.factory.load(limit, 4) == pair.rebuilt.load(limit, 4), "Packet length and type")
+        entries, last = tables.get(group, tables[1])
+        limit = pair.call("radio_packet_limit", 0x1E2388E, kind, group, result=entries.get(kind, last))
         if kind == 0:
             require(pair.factory.read(limit, "HH") == fallback.get(group, (180, 13)),
                     "DUT packet fallback")

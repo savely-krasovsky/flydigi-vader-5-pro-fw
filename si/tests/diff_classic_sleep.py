@@ -3,7 +3,7 @@
 from diff_classic_clock import CALLBACK, CLOCK, SLOTS, STATE, WINDOWS
 from diff_exchange import EXCHANGE, FLAGS, ExchangePort
 from diff_le import PHASE, POWER, WAKE, radio_pair
-from machine import require
+from machine import DATA, FLASH, require
 
 CONTROL, MASK, STATUS, CLEAR = 0x1C0000, 0x1C000C, 0x1C0010, 0x1C0018
 SLEEP, FRACTION, OFFSET, COMMON = 0x1C0030, 0x1C0040, 0x1C0044, 0x1CFC40
@@ -38,10 +38,29 @@ class SleepPort(ExchangePort):
         return value
 
 
+def sleep_operations(pair):
+    ops = pair.address(OPS, "classic_power_ops")
+    # The linker merges the client name with the string pool.
+    name, = pair.rebuilt.read(ops.linked, "I")
+    require(FLASH <= name <= DATA-4 and
+            pair.rebuilt.load(name, 4) == pair.factory.load(0x1E16456, 4) == b"edr\0",
+            "EDR sleep client name")
+    pair.bind_pointer(OPS, 0x1E16456, name)
+    for index, (entry, symbol) in enumerate((
+            (0x1E26546, "classic_sleep_timeout"),
+            (0x1E26580, "classic_sleep_prepare"),
+            (0x1E265A2, "classic_sleep_suspend"),
+            (0x1E265C8, "classic_sleep_resume"),
+            (0x1E26610, "classic_sleep_finish")), 1):
+        pair.bind_pointer(OPS+4*index, entry, symbol)
+    return ops
+
+
 def compare(elf, app):
     pair = radio_pair(elf, app, SleepPort)
-    pair.windows += (*WINDOWS, (EXCHANGE, 5128), (FLAGS, 4), (OPS, 36))
-    client = pair.call("radio_power_register", 0x1E0EB1E, CLIENT, OPS, result=True)
+    ops = sleep_operations(pair)
+    pair.windows += (*WINDOWS, (EXCHANGE, 5128), (FLAGS, 4), (ops, 36))
+    client = pair.call("radio_power_register", 0x1E0EB1E, CLIENT, ops, result=True)
     require(pair.factory.read(client+8, "II") == (CLIENT, OPS), "EDR sleep operations")
     for now in (0, 1, 0x7fff, 0x7ffffff):
         for delta in (-1, 0, 1, 6, 0x41eafff, 0x41eb000):
