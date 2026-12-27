@@ -1546,8 +1546,11 @@ and handle range. The serial profile advertises MTU 133. HID uses MTU 23.
 Find Information and most characteristic lists reuse the same H4 reply
 area. The revision and input/output lists at handles 12–16, 17–33 and
 23–33 use a second buffer. The largest primary replies need 53 bytes.
-The tests check both factory stack locations and require the source build
-to reuse distinct buffers without prescribing its private frame offsets.
+Fixed attribute reads reuse the primary buffer. The device name and the
+first report map fragment go into a 255-byte value buffer immediately
+below the saved registers. Tests check all three factory stack locations
+and require the source build to reuse distinct buffers without prescribing
+its private frame offsets.
 [Discovery tests](tests/diff_gatt.py) exercise every nonempty subrange
 of handles 1 through 53 and the open end 65535 for Find Information and
 characteristic discovery. The tests compare returned packets, silence,
@@ -1560,7 +1563,10 @@ payload length. [Tests](tests/diff_att.py) cover 0 through 244 bytes,
 leaving space for the headers and the extra byte copied by the host.
 
 The [attribute reader](bluetooth/attributes.c) exposes Main's BCD version
-as the GATT Firmware Revision string. The ARM interoperation test sends
+as the GATT Firmware Revision string. The host updates the seven characters
+in RAM, reads the length from the writable ACL header and copies the full
+17-byte H4 template. It then samples the live connection and channel.
+The ARM interoperation test sends
 `0x7228` via the SPI client and reads `7.2.2.8` from an emulated LE peer.
 The touch report map contains three contacts and an eight-bit count.
 Tests reassemble its 196 bytes and check every Read Blob offset from 0

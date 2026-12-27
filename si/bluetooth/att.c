@@ -179,39 +179,3 @@ void att_blob(const uint8_t *value, uint8_t length)
         reply[ATT_VALUE + i] = value[i];
     hci_send_acl(reply + 1, length + 9);
 }
-
-AttBearer att_current_bearer(void)
-{
-    const uint8_t *handle = (const uint8_t *)&controller.le_handle.value;
-    const uint8_t *channel = (const uint8_t *)&controller.att_channel;
-    return (AttBearer){{handle[0], handle[1]}, {channel[0], channel[1]}};
-}
-
-void att_send_packet(const uint8_t *packet, AttBearer bearer)
-{
-    uint8_t reply[ATT_TEMPLATE_CAPACITY];
-    unsigned size = packet[ACL_SIZE] + 5;
-    for (unsigned i = 0; i < size; i++)
-        reply[i] = packet[i];
-    att_set_bearer(reply, bearer);
-    hci_send_acl(reply + 1, size - 1);
-}
-
-void att_send_template(const uint8_t *packet)
-{
-    att_send_packet(packet, att_current_bearer());
-}
-
-void att_read_value(const uint8_t *value, uint8_t length, AttBearer bearer)
-{
-    uint8_t reply[ATT_READ_CAPACITY];
-    att_set_bearer(reply, bearer);
-    reply[ACL_SIZE] = length + 5;
-    reply[ACL_SIZE + 1] = (length + 5) >> 8;
-    reply[L2CAP_SIZE] = length + 1;
-    reply[L2CAP_SIZE + 1] = (length + 1) >> 8;
-    reply[ATT_OPCODE] = ATT_READ_REPLY;
-    for (unsigned i = 0; i < length + 1u; ++i)
-        reply[ATT_VALUE + i] = value[i];
-    hci_send_acl(reply + 1, length + 9);
-}
