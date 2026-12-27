@@ -7,6 +7,7 @@ from struct import pack, pack_into
 from board import CONTROLLER
 from diff_host_init import Host, HOST, INFO
 from diff_kernel import KernelPair
+from diff_le_acl import ACL_FRAME, HISTORY, HISTORY_SIZE, PEER, SECURITY
 from machine import RETURN, require
 
 EVENT, ACL, START, STOP = 0x400001, 0x400002, 0x400004, 0x400005
@@ -15,6 +16,7 @@ ARENA_OWNER, POOL_OWNER, ACTIVE_HOST = HOST+12, HOST+24, HOST+36
 SECOND_POOL = 0x1A000
 HOST_STACK_TOP = 0x21000
 HOST_INBOX = HOST_STACK_TOP - 336
+HOST_FRAME = 380
 
 
 def start_host(machine):
@@ -142,17 +144,35 @@ class HostTask(Host):
         require(cpu.pc in self.stops, "Host returned to mailbox")
 
 
+class AclHost(HostTask):
+    history_prefix = b""
+
+    def record_read(self, key, dst, size, unused):
+        require((key, size) == (HISTORY, HISTORY_SIZE), "Nested ACL history read")
+        self.event("read", key, dst, size)
+        if self.history_prefix:
+            self.store(dst, self.history_prefix)
+        return len(self.history_prefix)
+
+    def record_write(self, key, src, size, unused):
+        require((key, size) == (HISTORY, HISTORY_SIZE), "Nested ACL history write")
+        self.event("write", key, src, self.load(src, size))
+        return size
+
+
 class EventHost(HostTask):
     # Observe the H4 pool and its owner together with the controller and
     # tick counter. Only Classic completions sample jiffies before crediting.
     # The top 336 bytes contain the inbox, address resolution workspace
-    # and short H4 reply. Spill slots below the inbox are compiler-owned.
+    # and short H4 reply. The total frame size also fixes the location
+    # of the nested ACL record buffer when a read is incomplete.
     ordered_windows = ((CONTROLLER, 5924), (0x2968, 8), (HOST, 48), (POOL, 2048),
                        (HOST_INBOX, HOST_STACK_TOP - HOST_INBOX))
 
     def launch(self):
         super().launch()
         require(self.cpu.r[0] == HOST_INBOX, "H4 task inbox")
+        require(self.cpu.get_reg("sp") == HOST_STACK_TOP - HOST_FRAME, "H4 task frame")
 
     def acl(self, data, size, *_):
         # Skip the H4 type byte in the 50-byte SMP workspace.
@@ -426,6 +446,7 @@ def compare_inbox(elf, app):
             cpu.resume(cpu.cpu.pc, 50000, cpu.stops)
             require(cpu.cpu.pc in cpu.stops and cpu.cpu.r[0] == HOST_INBOX, "Host mailbox wait")
             require(cpu.load(HOST_INBOX, 32) == expected, "Posted words and untouched inbox tail")
+            require(cpu.cpu.get_reg("sp") == HOST_STACK_TOP - HOST_FRAME, "H4 wait frame")
         pair.check("host_task")
     require(pair.factory.read(CONTROLLER+47, "B") == (2,), "Copied sniff interval")
     require(pair.factory.read(CONTROLLER+216, "H") == (0x130,), "Classic ACL channel")
@@ -438,7 +459,7 @@ def compare_inbox(elf, app):
 
 
 def compare_acl(elf, app):
-    pair = KernelPair(elf, app, ((CONTROLLER, 6712), (PACKET, 256), (0x2962, 1)), HostTask)
+    pair = KernelPair(elf, app, ((CONTROLLER, 6712), (PACKET, 256), (0x2962, 1)), AclHost)
     for cpu in pair.both:
         cpu.launch(acl_only=True)
         cpu.write(CONTROLLER+88, "B", 48)
@@ -462,6 +483,32 @@ def compare_acl(elf, app):
             require(events[0][0] == "acl" and events[0][1][8:10] == bytes([19, 25]), "Signaling")
     for cpu in pair.both:
         require(cpu.load(0x299c+45, 2) == b"\x24\x33", "Host task to motor feedback")
+    # The host's own spill area fixes the address of the nested record
+    # buffer. A missing or short record reuses its previous bytes.
+    history_slot = HOST_STACK_TOP - HOST_FRAME - ACL_FRAME + 78
+    address = b"ABCDEF"
+    identity = bytes(range(16))
+    rng = Random(104)
+    for prefix in (b"", b"\x55", b"\x55\x03" + rng.randbytes(PEER-1)):
+        prior = b"\x55\x07" + rng.randbytes(HISTORY_SIZE-2)
+        for pdu in (b"\x08" + identity, b"\x09\x01" + address):
+            packet = pack("<4H", 0x2050, len(pdu)+4, len(pdu), SECURITY) + pdu
+            for cpu in pair.both:
+                cpu.store(PACKET, packet)
+                cpu.history_prefix = prefix
+                if pdu[0] == 9:
+                    cpu.store(history_slot, prior)
+                cpu.deliver(ACL, argument=PACKET, length=len(packet))
+            pair.check("host_task")
+        expected = bytearray(prefix + prior[len(prefix):])
+        expected[1] += 1
+        start = 2 + PEER*expected[1]
+        expected[start:start+PEER] = address + identity + pair.factory.load(CONTROLLER+5890, 16)
+        for cpu in pair.both:
+            require(cpu.events == [("read", HISTORY, history_slot, HISTORY_SIZE),
+                                   ("write", HISTORY, history_slot, expected),
+                                   ("le release", PACKET)], "Host task update after short read")
+
     # Read the handle through an observable window. Return a different
     # packet for the first byte read by the dispatcher. Only pool ownership
     # follows the handle from before the handoff.

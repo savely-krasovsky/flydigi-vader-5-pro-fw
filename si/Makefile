@@ -256,8 +256,8 @@ $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 # The serial fragment loop uses the default -Oz for bytewise accumulation.
 $(addprefix $(OUT)/bluetooth/,host_acl.o classic_acl.o signaling.o le_acl.o gatt.o \
            attributes.o smp.o) $(OUT)/profile/command.o: OPT := -Os
-# Decode little-endian fields at the HCI and LMP packet access sites.
-$(OUT)/bluetooth/host.o $(OUT)/bluetooth/lmp_io.o: OPT := -Os
+# Decode little-endian fields at the LMP packet access sites.
+$(OUT)/bluetooth/lmp_io.o: OPT := -Os
 # Inline the common switch request with either the native or piconet clock.
 $(OUT)/bluetooth/lmp_role_request.o: OPT := -Os
 # Share the epilogue between the two completion and packet dispatch paths.
