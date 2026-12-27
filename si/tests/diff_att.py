@@ -53,7 +53,10 @@ def compare(elf, app):
         require(issue("att_read_zero", 0x1E1072E) == b"\x0b\0", "Single zero octet")
         for start in (0, 1, 11, 12, 15, 17, 23, 133, 256, 0x1234, 0xffff):
             require(issue("att_mtu", 0x1E10058, start) == bytes([3, start & 255, 0]), "MTU")
-            issue("att_descriptors", 0x1E10284, start)
+            descriptors = (11, 0x2902) if start == 11 else (15, 0x2902, 16, 0x2803)
+            require(issue("att_descriptors", 0x1E10284, start) ==
+                    pack("<BB" + "H"*len(descriptors), 5, 1, *descriptors),
+                    "Find Information chooses a 14- or 18-byte ACL packet")
             issue("att_serial_characteristic", 0x1E101C2, start)
             require(issue("att_error", 0x1E10164, start, 8, 10) == pack("<BBHB", 1, 8, start, 10),
                     "Error response")
@@ -61,7 +64,7 @@ def compare(elf, app):
                     pack("<BBHH", 5, 1, start, 0x2902), "Client configuration")
             require(issue("att_read_word", 0x1E106D2, start) == bytes([11, start >> 8, 0]),
                     "Read high octet and zero")
-        for length in (0, 1, 20, 22, 23, 132, 196, 244):
+        for length in range(245):
             require(issue("att_blob", 0x1E1077A, VALUE, length) == b"\x0d"+value[:length],
                     "Long attribute read")
     return pair.results()
