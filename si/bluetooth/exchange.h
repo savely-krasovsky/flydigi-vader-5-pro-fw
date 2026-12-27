@@ -59,7 +59,7 @@ uint8_t radio_hop_index(RadioFrame *frame);
 void radio_frame_select(RadioFrame *frame, uint8_t phase);
 void radio_frame_suspend(RadioFrame *frame);
 void radio_frame_phase(RadioFrame *frame, uint8_t phase);
-void radio_schedule_enable(bool enable);
+void radio_schedule_enable(int enable);
 void radio_enable_rx(RadioFrame *frame, unsigned bank);
 void radio_link_enable(RadioFrame *frame, unsigned bank, uint8_t enable);
 void radio_rx_pointer(RadioFrame *frame, unsigned bank, const void *buffer);
