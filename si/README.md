@@ -1916,7 +1916,7 @@ resources while a host packet still holds up the final radio release.
 [Two-link tests](tests/diff_radio_link.py) check both shared and independent
 transmit descriptors and restore the remaining link's receive quota.
 
-The [synchronous request decoder](bluetooth/lmp_voice.c) checks the
+The [synchronous request decoder](bluetooth/lmp_receive.c) checks the
 receive packet type against local feature bits. After sending a rejection
 it looks up the voice record again before marking the failure. The
 [responder](bluetooth/lmp_slave.c) limits the eSCO retransmission window

@@ -23,7 +23,13 @@ enum {
     CONNECTION_COMPLETE = 3,
     DISCONNECTION_COMPLETE = 5,
     CONNECTION_TIMEOUT = 8,
+    REMOTE_USER_TERMINATED = 19,
 };
+
+void lmp_random_rejected(LmpConnection *connection)
+{
+    lmp_detach(connection, REMOTE_USER_TERMINATED);
+}
 
 void lmp_connection_complete(RadioLink *link, uint8_t status, unsigned handle, unsigned type)
 {

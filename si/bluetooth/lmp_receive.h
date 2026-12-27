@@ -17,6 +17,5 @@ void lmp_receive_public_key(LmpConnection *connection, const uint8_t *payload);
 void radio_acl_enable(RadioLink *link);
 void lmp_power_increase(LmpConnection *connection);
 void lmp_report_key_sizes(LmpConnection *connection);
-void lmp_random_rejected(LmpConnection *connection);
 
 #endif
