@@ -1,106 +1,20 @@
-#include "switch/subcommand.h"
+/* Report 01 calls out to the adjacent Switch report group and both
+ * HCI services. Only its byte transfers share this code section. */
+#pragma code_seg(".text.switch_subcommand")
+#include "switch/reply.h"
 #include "switch/request.h"
 #include "bluetooth/hid_packet.h"
 #include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include <stdbool.h>
 
-enum { REPLY = 0x21, FACTORY_DIRTY = 1u << 18 };
-
-enum {
-    GET_CONTROLLER_STATE = 0x00,
-    MANUAL_PAIRING = 0x01,
-    DEVICE_INFO = 0x02,
-    REPORT_MODE = 0x03,
-    TRIGGER_TIME = 0x04,
-    GET_PAGE_LIST_STATE = 0x05,
-    HCI_STATE = 0x06,
-    RESET_PAIRING = 0x07,
-    SHIPMENT_STATE = 0x08,
-    READ_SPI = 0x10,
-    WRITE_SPI = 0x11,
-    ERASE_SPI = 0x12,
-    RESET_MCU = 0x20,
-    MCU_CONFIG = 0x21,
-    MCU_STATE = 0x22,
-    SET_DATA = 0x24,
-    RESET_DATA = 0x25,
-    SET_MCU_DATA = 0x28,
-    GET_MCU_DATA = 0x29,
-    WRITE_GPIO_PORT2 = 0x2a,
-    QUERY_MCU_DATA = 0x2b,
-    PLAYER_LIGHTS = 0x30,
-    GET_PLAYER_LIGHTS = 0x31,
-    HOME_LIGHT = 0x38,
-    IMU_ENABLE = 0x40,
-    IMU_SENSITIVITY = 0x41,
-    WRITE_IMU = 0x42,
-    READ_IMU = 0x43,
-    RUMBLE_ENABLE = 0x48,
-    GET_VOLTAGE = 0x50,
-    WRITE_GPIO_PORT1 = 0x51,
-    READ_GPIO_PORT1 = 0x52,
-};
-
-const SwitchReply pairing_reply = {
-    .id = REPLY,
-    .timestamp = 0x74,
-    .battery = 0x60,
-    .input = {.left_stick = {0x52, 0xd7, 0x7e}, .right_stick = {0x4a, 0x18, 0x7a}},
-    .vibration = 12,
-    .ack = 0x81,
-    .command = MANUAL_PAIRING,
-    .data = {1, [8] = 0x25, 8, 'P', 'r', 'o', ' ', 'C', 'o', 'n', 't', 'r', 'o', 'l', 'l', 'e', 'r',
-             [30] = 0x68}};
-
-const SwitchReply command_reply = {
-    .id = REPLY,
-    .timestamp = 0x74,
-    .battery = 0x60,
-    .input = {.left_stick = {0x52, 0xd7, 0x7e}, .right_stick = {0x4a, 0x18, 0x7a}},
-    .vibration = 12,
-    .ack = 0x80,
-    .command = SHIPMENT_STATE};
-
-const SwitchReply device_reply = {
-    .id = REPLY,
-    .timestamp = 0x15,
-    .battery = 0x60,
-    .input = {.left_stick = {0x4f, 0xe7, 0x7e}, .right_stick = {0x4a, 0xb8, 0x79}},
-    .vibration = 15,
-    .ack = 0x82,
-    .command = DEVICE_INFO,
-    .data = {3, 0x48, 3, 2, 0x98, 0xb6, 0xe9, 0x7a, 0xf3, 0xc9, 1, 2}};
-
-const SwitchReply mcu_reply = {
-    .id = REPLY,
-    .timestamp = 0xb5,
-    .battery = 0x60,
-    .input = {.left_stick = {0x52, 0x07, 0x7d}, .right_stick = {0x49, 0x28, 0x77}},
-    .ack = 0xa0,
-    .command = MCU_CONFIG,
-    .data = {1, 0, 0xff, 0, 3, 0, 5, 1, [33] = 0x5c}};
-
-typedef union {
-    SwitchReplyPacket packet;
-    uint8_t bytes[SWITCH_PACKET_CAPACITY];
-} ReplyBuffer;
-
-_Static_assert(sizeof(ReplyBuffer) == SWITCH_PACKET_CAPACITY, "Switch reply workspace");
-
-static inline void copy_template(SwitchReply *reply, const SwitchReply *pattern)
-{
-    const uint8_t *src = (const uint8_t *)pattern;
-    uint8_t *dst = (uint8_t *)reply;
-    for (unsigned i = 0; i < sizeof *reply; ++i)
-        dst[i] = src[i];
-}
+enum { FACTORY_DIRTY = 1u << 18 };
 
 static inline void prepare(SwitchReplyPacket *packet, const SwitchReply *pattern)
 {
     controller.hid_length = sizeof packet->reply;
     hid_write_header(sizeof packet->reply, &packet->header);
-    copy_template(&packet->reply, pattern);
+    switch_copy_payload(&packet->reply, pattern, sizeof packet->reply);
 }
 
 static inline void begin_command(SwitchReplyPacket *packet, uint8_t id)
@@ -118,9 +32,7 @@ static inline void sample_input(SwitchReplyPacket *packet)
 
 static inline void usb_reply(const SwitchReply *reply)
 {
-    const uint8_t *src = (const uint8_t *)reply;
-    for (unsigned i = 0; i < sizeof *reply; ++i)
-        controller.report_work.bytes[i] = src[i];
+    switch_copy_payload(controller.report_work.bytes, reply, sizeof *reply);
     controller.reply_pending = 1;
 }
 
@@ -141,16 +53,14 @@ static inline void send_reply(SwitchReplyPacket *packet)
 
 static inline void pair_address(SwitchReply *reply, const SwitchPairingRequest *request)
 {
-    copy_template(reply, &catalog.pairing_reply);
-    for (unsigned i = 0; i < sizeof controller.local_address; ++i)
-        reply->data[1 + i] = controller.local_address[i];
-    for (unsigned i = 0; i < sizeof controller.peer_address; ++i)
-        controller.peer_address[sizeof controller.peer_address - 1 - i] = request->address[i];
+    switch_copy_payload(reply, &catalog.pairing_reply, sizeof *reply);
+    switch_copy_payload(&reply->data[1], controller.local_address, sizeof controller.local_address);
+    switch_pair_peer(request);
 }
 
 static inline void pairing_step(SwitchReply *reply, uint8_t step)
 {
-    copy_template(reply, &catalog.command_reply);
+    switch_copy_payload(reply, &catalog.command_reply, sizeof *reply);
     reply->ack = 0x81;
     reply->command = MANUAL_PAIRING;
     reply->data[0] = step;
@@ -218,23 +128,39 @@ typedef struct {
     bool usb;
     uint16_t address;
     uint8_t length;
-    const uint8_t *values;
+    const uint8_t *frame;
 } PageRequest;
+
+enum {
+    PAGE_LOW = offsetof(SwitchOutput, page.header.low),
+    PAGE_HIGH = offsetof(SwitchOutput, page.header.high),
+    PAGE_COUNT = offsetof(SwitchOutput, page.header.length),
+    PAGE_VALUES = offsetof(SwitchOutput, page.values)
+};
+
+typedef struct {
+    unsigned low, high, length;
+} PageOffsets;
 
 static inline PageRequest page_request(const uint8_t *frame)
 {
     bool usb = controller.switch_usb;
-    const SwitchOutput *request = (const SwitchOutput *)(usb ? frame : frame + SWITCH_ACL_PREFIX);
+    const PageOffsets offsets =
+        usb ? (PageOffsets){.low = PAGE_LOW, .high = PAGE_HIGH, .length = PAGE_COUNT}
+            : (PageOffsets){.low = PAGE_LOW + SWITCH_ACL_PREFIX,
+                            .high = PAGE_HIGH + SWITCH_ACL_PREFIX,
+                            .length = PAGE_COUNT + SWITCH_ACL_PREFIX};
+
     /* The mailbox can be replaced between the low and high byte reads,
      * and again after the address is published but before the length. */
-    const volatile SwitchPageHeader *header = &request->page.header;
-    uint8_t low = header->low;
-    uint8_t high = header->high;
+    const volatile uint8_t *bytes = frame;
+    uint8_t low = bytes[offsets.low];
+    uint8_t high = bytes[offsets.high];
     uint16_t address = low | (high << 8);
     controller.spi_address = address;
-    uint8_t length = header->length;
+    uint8_t length = bytes[offsets.length];
     controller.spi_length = length;
-    return (PageRequest){usb, address, length, request->page.values};
+    return (PageRequest){usb, address, length, frame};
 }
 
 static inline void page_header(SwitchReplyPacket *packet, PageRequest page, uint8_t operation)
@@ -252,8 +178,7 @@ static inline void read_page(SwitchReplyPacket *packet, PageRequest page, const 
 {
     page_header(packet, page, READ_SPI);
     const uint8_t *src = base + (uint8_t)page.address;
-    for (unsigned i = 0; i < page.length; i++)
-        packet->reply.page.values[i] = src[i];
+    switch_copy_payload(packet->reply.page.values, src, page.length);
     sample_input(packet);
     if (page.usb)
         usb_reply(&packet->reply);
@@ -273,14 +198,14 @@ static inline void write_user(SwitchReplyPacket *packet, PageRequest page)
     sample_input(packet);
 
     uint8_t *dest = (uint8_t *)&controller.switch_user + (uint8_t)page.address;
-    for (unsigned i = 0; i < page.length; i++) {
-        dest[i] = page.values[i];
-        reply->page.values[i] = 0;
-    }
-    if (page.usb)
+    if (page.usb) {
+        switch_save_user(dest, page.frame + PAGE_VALUES, reply->page.values, page.length);
         usb_reply(reply);
-    else
+    } else {
+        switch_save_user(dest, page.frame + PAGE_VALUES + SWITCH_ACL_PREFIX, reply->page.values,
+                         page.length);
         acl_reply(packet);
+    }
 }
 
 static inline void write_factory(SwitchReplyPacket *packet, PageRequest page)
@@ -288,19 +213,20 @@ static inline void write_factory(SwitchReplyPacket *packet, PageRequest page)
     page_header(packet, page, WRITE_SPI);
     sample_input(packet);
     uint8_t *dest = (uint8_t *)&controller.switch_factory + (uint8_t)page.address;
-    for (unsigned i = 0; i < page.length; i++)
-        dest[i] = page.values[i];
-    if (page.usb)
+    if (page.usb) {
+        switch_copy_payload(dest, page.frame + PAGE_VALUES, page.length);
         usb_reply(&packet->reply);
-    else
+    } else {
+        switch_copy_payload(dest, page.frame + PAGE_VALUES + SWITCH_ACL_PREFIX, page.length);
         acl_reply(packet);
+    }
     controller.flags |= FACTORY_DIRTY;
 }
 
 void switch_subcommand(const uint8_t *frame)
 {
-    ReplyBuffer buffer;
-    SwitchReplyPacket *packet = &buffer.packet;
+    uint8_t buffer[SWITCH_PACKET_CAPACITY];
+    SwitchReplyPacket *packet = (SwitchReplyPacket *)buffer;
     SwitchReply *reply = &packet->reply;
     const SwitchOutput *wired = (const SwitchOutput *)frame;
     const SwitchOutput *wireless = (const SwitchOutput *)(frame + SWITCH_ACL_PREFIX);
@@ -313,9 +239,7 @@ void switch_subcommand(const uint8_t *frame)
 
         case DEVICE_INFO:
             prepare(packet, &catalog.device_reply);
-            for (unsigned i = 0; i < sizeof controller.local_address; i++)
-                reply->data[4 + i] =
-                    controller.local_address[sizeof controller.local_address - 1 - i];
+            switch_device_address(reply);
             send_reply(packet);
             return;
 
@@ -326,10 +250,9 @@ void switch_subcommand(const uint8_t *frame)
             sample_input(packet);
             if (controller.switch_usb) {
                 usb_reply(reply);
-                if (wired->data[0] == SWITCH_EXTENDED)
-                    controller.switch_mode = SWITCH_EXTENDED;
-                else if (wired->data[0] == SWITCH_STANDARD)
-                    controller.switch_mode = SWITCH_STANDARD;
+                uint8_t mode = wired->data[0];
+                if (mode == SWITCH_EXTENDED || mode == SWITCH_STANDARD)
+                    controller.switch_mode = mode;
             } else {
                 if (wireless->data[0] == SWITCH_EXTENDED) {
                     controller.switch_mode = SWITCH_EXTENDED;
@@ -502,3 +425,5 @@ void switch_subcommand(const uint8_t *frame)
     }
     switch_rumble_receive(frame);
 }
+
+#pragma code_seg()

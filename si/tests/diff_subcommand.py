@@ -17,6 +17,7 @@ class SwitchHost(Board):
     reply_buffer = Board.call_stack - 140
     ordered_windows = ((CONTROLLER, 6712), (0x72D8, 4), (INPUT, 80),
                        (reply_buffer, 100))
+    address_changes = ()
     change_command = False
     observe = False
     interrupt_length = False
@@ -59,6 +60,11 @@ class SwitchHost(Board):
                     self.store(self.page_source, b"UPDATED!")
                     self.page_source = None
             steps = super().run(1)
+            if self.address_changes:
+                watch, value, dest, replacement = self.address_changes[0]
+                if self.read(watch, "B") == (value,):
+                    self.store(dest, replacement)
+                    self.address_changes = self.address_changes[1:]
             if self.next_step is not None and self.read(self.reply_buffer + 10, "B") == (0x21,):
                 # The wired pairing step was sampled before the template copy.
                 self.write(INPUT + 11, "B", self.next_step)
@@ -144,9 +150,47 @@ def compare_routes(pair):
         require(cpu.read(CONTROLLER + 805, "B") == (0x0d if rumble else 0,), "Rumble route")
 
 
+def compare_addresses(pair):
+    # Replace each address after its first byte reaches the destination.
+    # Pairing and device info traverse the same local address in opposite orders.
+    for usb, command in ((1, 1), (1, 2), (0, 2)):
+        pairing = command == 1
+        offset = 16 if pairing else 19
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6712))
+            cpu.write(CONTROLLER + 123, "B", command)
+            cpu.write(CONTROLLER + 520, "B", usb)
+            cpu.store(CONTROLLER + 644, b"ABCDEF")
+            cpu.store(INPUT, bytes(80))
+            start = INPUT if usb else INPUT + 9
+            cpu.write(start, "B", 1)
+            cpu.write(start + 10, "BB", command, 1)
+            cpu.store(start + 12, b"PEER12")
+            cpu.observe, cpu.pending, cpu.phases = True, False, []
+            first = cpu.reply_buffer + 10 + offset
+            cpu.write(first, "B", 0)
+            cpu.address_changes = [(first, ord("A" if pairing else "F"), CONTROLLER + 644, b"123456")]
+            if pairing:
+                cpu.address_changes.append((CONTROLLER + 631, ord("P"), start + 12, b"UVWXYZ"))
+
+        pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
+        for cpu in pair.both:
+            cpu.observe = False
+            require(not cpu.address_changes, "All address changes fired")
+            if usb:
+                reply = cpu.load(CONTROLLER + 1692, 49)
+            else:
+                reply, = (p[9:] for k, ch, p in cpu.events if (k, ch) == ("hci", 2))
+            require(reply[offset:offset + 6] == (b"A23456" if pairing else b"F54321"),
+                    "Local address byte order")
+            if pairing:
+                require(cpu.load(CONTROLLER + 626, 6) == b"ZYXWVP", "Peer stored last byte first")
+
+
 def compare(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 6712), (0x72D8, 2), (INPUT, 80)), SwitchHost)
     compare_routes(pair)
+    compare_addresses(pair)
     rng = Random(0x1E05E4E)
 
     def submit(usb, command, args, *, matching=False, extended=False, pending=False,

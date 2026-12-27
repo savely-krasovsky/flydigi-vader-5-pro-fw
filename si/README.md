@@ -470,6 +470,11 @@ Pairing chooses USB or ACL between length publication and input sampling.
 The four wired pairing steps use a separate table. Replacing step 2 with
 step 3 or vice versa during the reply copy leaves the sampled step intact.
 Only wired step 2 marks the profile for saving.
+[Byte transfers](switch/payload.c) preserve the order of the firmware's
+address exchange. Wired pairing sends the local address in storage order
+and stores the peer from the last byte down. Device info reads the local
+address in reverse order on both transports. The tests replace each
+address after one byte and check the resulting mixed values.
 Ordinary commands choose after sampling inputs. A link change at handoff
 can still redirect the rumble prefix. For example, an SPI read can queue
 its reply on USB and take the rumble sequence from the ACL frame.

@@ -3,10 +3,6 @@
 #include "bluetooth/hid_packet.h"
 #include "reconstruction/catalog.h"
 
-_Static_assert(sizeof(SwitchReplyPacket) <= SWITCH_PACKET_CAPACITY &&
-                   _Alignof(SwitchReplyPacket) == 1,
-               "Switch HID reply buffer");
-
 /* Subcommand replies use the charger state. Periodic reports consult the
  * filtered charge level instead. */
 void switch_reply_input(SwitchReplyPacket *packet)
