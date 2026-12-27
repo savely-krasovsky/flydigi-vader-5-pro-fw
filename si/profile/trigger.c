@@ -18,8 +18,11 @@ static inline uint8_t trigger_state(MotionTrack *track, uint8_t axis)
             track->threshold = 30;
         if (track->threshold > 120)
             track->threshold = 120;
-        triggered = state->magnitude[axis] > track->threshold;
-        *gate = triggered;
+        /* A missed threshold leaves any intervening press intact. */
+        if (state->magnitude[axis] > track->threshold) {
+            triggered = 1;
+            *gate = 1;
+        }
         if (track->ticks > 30) {
             triggered = 1;
             *gate = 1;
@@ -31,7 +34,7 @@ static inline uint8_t trigger_state(MotionTrack *track, uint8_t axis)
     return triggered;
 }
 
-void track_trigger(unsigned index, unsigned invert, uint8_t axis)
+void track_trigger(uint8_t index, unsigned invert, uint8_t axis)
 {
     const MappingState *state = &controller.mapping;
     MotionTrack *track = &controller.tracks[index];
