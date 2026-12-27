@@ -1,6 +1,7 @@
 #include "bluetooth/le_link.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/le_queue.h"
+#include "bluetooth/le_rx.h"
 #include "bluetooth/transport.h"
 
 LeLayer le_layer;
@@ -34,9 +35,15 @@ void le_deliver_acl(LeLink *link, struct LeReceive *packet)
 void le_receive_data(LeLink *link, struct LeReceive *packet)
 {
     switch (packet->llid) {
+        case 0:
+            break;
         case LE_ACL_CONTINUATION:
         case LE_ACL_FIRST:
             le_deliver_acl(link, packet);
+            break;
+        case LE_CONTROL_LLID:
+            if (le_central_control)
+                le_central_control(link, packet);
             break;
     }
 }

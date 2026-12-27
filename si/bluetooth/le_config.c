@@ -5,6 +5,7 @@
 #include "bluetooth/le_adv.h"
 #include "bluetooth/le_adv_radio.h"
 #include "bluetooth/le_link.h"
+#include "bluetooth/le_rx.h"
 #include "bluetooth/le_scheduler.h"
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_worker.h"
@@ -12,6 +13,10 @@
 #include "reconstruction/ram.h"
 #include "system/assert.h"
 #include <string.h>
+
+/* BR23 gates the Central role's LL control handler on the build's LE
+ * configuration. This image delivers only ACL data on that path. */
+const LeDelivery le_central_control = NULL;
 
 LeInfo le_info = {
     .version_info = {6, 15, 0, 9, 0x61},
