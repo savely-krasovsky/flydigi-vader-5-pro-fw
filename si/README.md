@@ -70,6 +70,10 @@ to `audit`, `diff`, `practical` or `match`.
 The practical suite currently reports [two known timing differences](docs/main-link.md#sampling-on-xinput-ticks)
 during the first unconfigured XInput tick. The strict diagnostic there
 fails on either one. Neither contributes a passing case.
+During a [Flashplay profile update](docs/flashplay.md#using-a-profile-from-main),
+two release notifications carry saved instruction addresses in unused
+contact slots. The suite verifies their origin and reports differing bytes
+separately from the active contacts.
 
 Counts overlap. Instruction coverage counts the original instructions
 reached by tests, including the second slots of parallel instructions.

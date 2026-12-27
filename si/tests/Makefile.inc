@@ -50,6 +50,7 @@ practical: $(OUT)/application.bin | main-elf
 	$(PYTHON) tests/arm_switch.py ../out/main/main.elf $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/arm_wireless.py ../out/main/main.elf $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/arm_classic.py ../out/main/main.elf $(OUT)/application.elf "$(REF)"
+	$(PYTHON) tests/arm_flashplay.py ../out/main/main.elf $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/spi_sampling.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/switch_timing.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/xinput_sampling.py $(OUT)/application.elf "$(REF)"
