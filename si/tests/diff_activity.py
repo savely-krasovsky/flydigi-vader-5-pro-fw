@@ -25,7 +25,7 @@ def compare(elf, app):
     # Select both new and already scheduled activities. A second link
     # changes the slot assignment, as does a simultaneous TWS scan.
     groups = ((), (1, 2, 4), (32,), (32, 2, 4), (32, 64), (128,), (128, 4),
-              (32, 32), (32, 128), (64,), (2, 32, 1))
+              (32, 32), (32, 128), (128, 32), (64,), (64, 32, 2), (2, 32, 1))
     for group, profile, peer in product(groups, range(3), range(3)):
         for kind in (1, 2, 4, 8, 16, 32, 64, 128, 256, 1024, None):
             if kind is None and not group:
