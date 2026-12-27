@@ -8,13 +8,19 @@ from board import CONTROLLER
 from diff_endpoint import ADDRESS, BUFFER, COUNT, STATE, TX, Endpoint
 from diff_usb import UsbCallbacks
 from machine import MEMCPY, MEMSET, VECTORS, require
+from memory import BASE
+from ram_order import RAM_SIZE
 from usb import COMMAND, DEVICE, INDEX, READ, WORK
 
 IRQ = 9
 RX_DMA = 0x11b08
+PORT_WINDOWS = ((CONTROLLER, 6712), (RX_DMA, 68), (0x119b4, 68), (0x2cc00, 0x3380))
+PORT_BUFFERS = ((0x19000, 688), (0x19400, 688), (0x19800, 584))
 
 
 class UsbIrq(Endpoint):
+    ordered_windows = (*PORT_WINDOWS, (STATE, WORK + 1024 + 584 - STATE))
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.control_packets = []
@@ -71,14 +77,15 @@ class UsbIrq(Endpoint):
 
 class IrqPair(UsbCallbacks):
     def __init__(self, elf, app, *, install=True):
-        super().__init__(elf, app, ((CONTROLLER, 6712), (STATE, 1024), (RX_DMA, 68),
-                                     (0x119b4, 68)), UsbIrq)
+        super().__init__(elf, app, (*PORT_WINDOWS, (STATE, 1024)), UsbIrq)
         for cpu in self.both:
             if install:
                 cpu.install()
             else:
                 cpu.write(CONTROLLER+412, "I", 0)
                 cpu.start_stacks()
+                if cpu.ram_order is not None:
+                    cpu.ram_order.watch_pages(BASE, RAM_SIZE, cpu.spans)
 
     def pulse(self, label, csr=0, **status):
         for cpu in self.both:
@@ -435,8 +442,8 @@ def compare_port(elf, app):
 def verify_port_buffers(pair):
     # A preemption during either ROM fill can replace the published USB
     # storage. The endpoint table and EP0 state each have their own owner.
-    first, second, control = 0x19000, 0x19400, 0x19800
-    pair.windows = (*pair.windows, (first, 688), (second, 688), (control, 584))
+    first, second, control = (start for start, _ in PORT_BUFFERS)
+    pair.windows += PORT_BUFFERS
     for cpu in pair.both:
         def allocate(size, *_, c=cpu):
             c.events.append(("allocate", size))

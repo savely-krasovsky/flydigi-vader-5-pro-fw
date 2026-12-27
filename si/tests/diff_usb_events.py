@@ -8,7 +8,7 @@ from diff_endpoint import STATE
 from diff_mass import MASS
 from diff_usb import UsbCallbacks
 from diff_usb_irq import IRQ, IrqPair
-from kernel import RUNNING, SCHEDULER_WINDOWS
+from kernel import READY, RUNNING, SCHEDULER_WINDOWS, members
 from machine import RETURN, VECTORS, require
 from media import MASS_LOCK, STORAGE, Media
 
@@ -68,8 +68,28 @@ def acknowledge(cpu, worker):
     require(cpu.read(sem+56, "I") == (0,), "Acknowledge mass worker stop")
 
 
+class OtgPair(IrqPair):
+    def check(self, name):
+        if name == "usb_device_dispatch" and self.factory.read(MASS+4, "B") == (1,):
+            # Both HID-only and storage connections create a priority 3
+            # worker. Its saved frame starts with the entry point for RTI.
+            ready = READY + 3 * 20
+            task, = members(self.factory, ready)
+            frame, = self.factory.read(task, "I")
+            entry = self.bind_pointer(self.factory.physical(frame), 0x1E00FBE, "mass_task")
+            for cpu, pc in zip(self.both, entry, strict=True):
+                require(list(members(cpu, ready)) == [task] and
+                        cpu.load(task+8, 8) == b"usb_msd\0" and
+                        cpu.read(task, "I") == (frame,) and cpu.read(frame, "I") == (pc,),
+                        "Mass worker startup context")
+            storage, = self.factory.read(MASS, "I")
+            if storage:
+                self.bind_pointer(self.factory.physical(storage+56), 0x1E00E36, "mass_wake")
+        super().check(name)
+
+
 def compare(elf, app):
-    pair = IrqPair(elf, app, install=False)
+    pair = OtgPair(elf, app, install=False)
     for cpu in pair.both:
         cpu.write(WORKER_NAME, "8s", b"usb_msd")
         cpu.write(EVENT_NAME, "12s", b"sys_event")
