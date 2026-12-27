@@ -10,6 +10,7 @@ uint32_t classic_bit_clock(void)
     return BT_BIT_CLOCK;
 }
 
+/* At equal timestamps the controller counts a full clock revolution. */
 bool classic_clock_ahead(uint32_t target, uint32_t now)
 {
     if ((int32_t)target <= (int32_t)now)
