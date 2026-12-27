@@ -1,5 +1,6 @@
 #include "system/event_queue.h"
 #include "system/interrupt.h"
+#include <stdbool.h>
 #include <string.h>
 
 SystemEvent current_event;
@@ -27,13 +28,14 @@ unsigned event_enqueue(EventQueue *queue, const SystemEvent *event)
         return 0;
     }
     unsigned tail = queue->end - queue->write;
-    if (tail < sizeof *event) {
+    bool wraps = tail < sizeof *event;
+    if (!wraps) {
+        memcpy(queue->write, event, sizeof *event);
+        queue->write += sizeof *event;
+    } else {
         memcpy(queue->write, event, tail);
         memcpy(queue->begin, (const uint8_t *)event + tail, sizeof *event - tail);
         queue->write = queue->begin + (sizeof *event - tail);
-    } else {
-        memcpy(queue->write, event, sizeof *event);
-        queue->write += sizeof *event;
     }
     queue->used += sizeof *event;
     queue->pending = queue->write;
@@ -48,19 +50,21 @@ unsigned event_dequeue(EventQueue *queue)
 {
     if (!queue)
         return 0;
-    if (queue->read >= queue->end)
-        queue->read = queue->begin;
-    if (queue->used < sizeof current_event) {
+    uint8_t *read = queue->read;
+    unsigned used = queue->used;
+    if (read >= queue->end)
+        queue->read = read = queue->begin;
+    if (used < sizeof current_event) {
         memset(&current_event, 0, sizeof current_event);
         return 0;
     }
-    unsigned first = queue->end - queue->read;
+    unsigned first = queue->end - read;
     if (first > sizeof current_event)
         first = sizeof current_event;
-    memcpy(&current_event, queue->read, first);
-    uint8_t *next = queue->read + first;
-    if (first < sizeof current_event) {
-        unsigned rest = sizeof current_event - first;
+    memcpy(&current_event, read, first);
+    uint8_t *next = read + first;
+    unsigned rest = sizeof current_event - first;
+    if (rest) {
         memcpy((uint8_t *)&current_event + first, queue->begin, rest);
         next = queue->begin + rest;
     }

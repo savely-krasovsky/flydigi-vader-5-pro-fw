@@ -48,7 +48,7 @@ NOR_API := flash_address flash_cache_drop flash_offset nor_busy nor_cache_prime 
 # their startup and idle callers so the native clock uses a local branch.
 LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/scheduler.o system/mailbox.o \
                    system/queue_irq.o system/post.o usb/mass_sync.o \
-                   system/delay.o system/queue.o system/interrupt.o system/mutex.o \
+                   system/delay.o system/queue.o system/interrupt.o system/event_queue.o system/mutex.o \
                    system/queue_init.o system/task.o usb/mass_shutdown.o system/semaphore.o \
                    system/task_exit.o system/message.o $(NOR) \
                    usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
