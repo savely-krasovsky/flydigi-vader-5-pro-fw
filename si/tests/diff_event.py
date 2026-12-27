@@ -3,12 +3,13 @@
 from collections import deque
 from struct import pack
 
+from context import JIFFIES
 from diff_memory import MemoryPair
 from diff_tasks import NAME, TASK_WINDOWS, boot
 from events import CURRENT, DISPATCHER
 from kernel import RUNNING
 from machine import RETURN, require
-from storage import CRC_LOCK, Storage
+from storage import CRC, CRC_LOCK, Storage
 
 READY = NAME+56
 EVENT = NAME+144
@@ -81,11 +82,17 @@ def compare_keys(elf, app):
 
 class EventPort(Storage):
     def __init__(self, **options):
+        self.crc_input = bytearray()
         super().__init__(seed=False, **options)
         self.start_stacks()
         self.delivery = []
         for i in range(3):
             self.hook(CALLBACK+2*i, lambda event, arg, *_, slot=i: self.handle(event, arg, slot))
+
+    def mmio(self, address, width, write, value):
+        if write and address == CRC:
+            self.crc_input.append(value)
+        return super().mmio(address, width, write, value)
 
     def handle(self, event, argument, slot):
         require((event, argument) == (CURRENT, 0), "Event callback ABI")
@@ -151,7 +158,16 @@ def compare_service(elf, app):
     for cpu in pair.both:
         cpu.write(RUNNING, "I", owner)
     for index, priority in enumerate((2, 7, 2)):
+        tick = (0x12340000, 0xFFFF, 0x10001)[index]
+        for cpu in pair.both:
+            cpu.crc_input.clear()
+            cpu.write(JIFFIES, "I", tick)
         pair.call("event_register", 0x1E2A152, priority, CALLBACK+2*index, budget=30000)
+        require(pair.factory.crc_input == pair.rebuilt.crc_input, "Complete listener CRC input")
+        record = pair.factory.crc_input
+        require(len(record) == 28 and record[20:26] == pack("<4BH", 0, 0, priority, 255,
+                                                           tick & 0xFFFF),
+                "Listener flags, priority, type mask and tick before registration")
     post(pair, pack("<B7xBBB9x", 1, 0, 0, 7))
     post(pair, pack("<B3xIIII", 16, 0x43545200, 1, 0, 0))
     dispatcher = pair.call("task_find", 0x14EA, 0x1E163EA, result=True)

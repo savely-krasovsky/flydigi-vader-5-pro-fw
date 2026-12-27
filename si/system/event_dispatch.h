@@ -20,4 +20,21 @@ _Static_assert(sizeof(EventDispatcher) == 36 && offsetof(EventDispatcher, queue)
                    offsetof(EventDispatcher, handlers) == 28,
                "event dispatcher");
 
+typedef struct {
+    ListHead link;
+    void *context;
+    EventHandler callback;
+    const char *task;
+    uint8_t available, posting;
+    uint8_t priority, mask;
+    uint16_t id;
+} Listener;
+
+_Static_assert(sizeof(Listener) == 28 && offsetof(Listener, callback) == 12 &&
+                   offsetof(Listener, id) == 24,
+               "event listener");
+
+void event_abort(void);
+void append_listener(Listener *listener);
+
 #endif

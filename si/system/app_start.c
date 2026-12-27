@@ -1,4 +1,5 @@
 #include "system/application.h"
+#include "reconstruction/catalog.h"
 #include "driver/p33.h"
 #include "reconstruction/ram.h"
 #include "system/apps.h"
@@ -33,7 +34,7 @@ void application_message(const Message *message)
 static void submit(const Intent *intent)
 {
     int result = -MESSAGE_NO_TASK;
-    if (!strcmp(task_current_name(), core_name)) {
+    if (!strcmp(task_current_name(), catalog.core_name)) {
         application_switch(intent);
         return;
     }
@@ -48,12 +49,13 @@ static void submit(const Intent *intent)
     args[2] = (uintptr_t)done;
     args[3] = (uintptr_t)&result;
     MessageResult status;
-    while ((status = task_post(core_name, APP_MESSAGE | controller.app_sequence, 4, args)) ==
-           MESSAGE_FULL)
+    while ((status = task_post(catalog.core_name, APP_MESSAGE | controller.app_sequence, 4,
+                               args)) == MESSAGE_FULL)
         task_delay(1);
     if (status == MESSAGE_OK) {
         while (semaphore_wait(done, APP_TIMEOUT) != WAIT_OK) {
-            if (task_cancel(core_name, APP_MESSAGE | controller.app_sequence) == MESSAGE_OK ||
+            if (task_cancel(catalog.core_name, APP_MESSAGE | controller.app_sequence) ==
+                    MESSAGE_OK ||
                 semaphore_wait(done, 0) == WAIT_OK)
                 break;
         }
@@ -72,7 +74,7 @@ void application_start(void)
     Intent intent;
     intent.data = NULL;
     intent.extra = 0;
-    intent.name = dongle_name;
+    intent.name = catalog.dongle_name;
     intent.action = ACTION_DONGLE;
     submit(&intent);
 }
