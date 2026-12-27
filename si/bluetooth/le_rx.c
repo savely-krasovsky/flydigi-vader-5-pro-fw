@@ -10,7 +10,7 @@
 #include "system/fault.h"
 #include <string.h>
 
-#pragma code_seg(".text.le.rx")
+#pragma code_seg(".text.le.radio")
 
 struct LeReceive *le_rx_alloc(unsigned size)
 {
@@ -40,41 +40,58 @@ uint8_t le_rx_refill(LeRadio *radio, int bank)
     return true;
 }
 
-#pragma code_seg()
-
-static bool address_matches(const LeAddress *address, unsigned kind, const uint8_t *data)
+void le_peer_address(LeRadio *radio, unsigned kind, const uint8_t address[6])
 {
-    return address->kind == kind && !memcmp(address->address, data, sizeof address->address);
+    radio->peer.kind = kind != 0;
+    memcpy(radio->peer.address, address, 6);
+    radio->frame.target[0] = address[0] | address[1] << 8;
+    radio->frame.target[1] = address[2] | address[3] << 8;
+    radio->frame.target[2] = address[4] | address[5] << 8;
 }
 
 static bool receive_allowed(LeRadio *radio, const struct LeReceive *packet)
 {
-    unsigned type = packet->header & LE_TYPE;
-    unsigned sender = (packet->header >> 7) & 1;
     switch (radio->state) {
-        case LE_SCANNING:
-            return type != SCAN_REQ && type != CONNECT_IND;
         case LE_ADVERTISING:
-            if (type <= ADV_SCAN_IND && type != SCAN_REQ && type != CONNECT_IND)
-                return false;
-            if (type == CONNECT_IND && !radio->privacy &&
-                (radio->tx[0]->header & LE_TYPE) == ADV_DIRECT_IND)
-                return address_matches(&radio->peer, sender, packet->payload);
+            switch (packet->type) {
+                case ADV_IND:
+                case ADV_SCAN_IND:
+                case ADV_NONCONN_IND:
+                case ADV_DIRECT_IND:
+                case SCAN_RSP:
+                    return false;
+                case CONNECT_IND:
+                    if (!radio->privacy && radio->tx[0]->type == ADV_DIRECT_IND)
+                        return radio->peer.kind == packet->tx_random &&
+                               !memcmp(radio->peer.address, packet->payload,
+                                       sizeof radio->peer.address);
+                    break;
+            }
+            break;
+        case LE_SCANNING:
+            switch (packet->type) {
+                case CONNECT_IND:
+                case SCAN_REQ:
+                    return false;
+            }
             break;
         case LE_INITIATING:
-            switch (type) {
+            switch (packet->type) {
                 case ADV_IND:
                 case ADV_NONCONN_IND:
                 case SCAN_RSP:
                 case ADV_SCAN_IND:
-                    return address_matches(&radio->peer, sender, packet->payload);
+                    return radio->peer.kind == packet->tx_random &&
+                           !memcmp(radio->peer.address, packet->payload,
+                                   sizeof radio->peer.address);
                 case SCAN_REQ:
                 case CONNECT_IND:
                     return false;
                 case ADV_DIRECT_IND:
                     if (!radio->privacy)
-                        return address_matches(&radio->local, (packet->header >> 6) & 1,
-                                               packet->payload + 6);
+                        return radio->local.kind == packet->rx_random &&
+                               !memcmp(radio->local.address, packet->payload + 6,
+                                       sizeof radio->local.address);
                     break;
             }
             break;
@@ -82,11 +99,14 @@ static bool receive_allowed(LeRadio *radio, const struct LeReceive *packet)
     return true;
 }
 
-static void received_request(LeRadio *radio, const struct LeReceive *packet)
+static void received_request(LeSlot *slot, const struct LeReceive *packet)
 {
-    switch (packet->header & LE_TYPE) {
+    LeRadio *radio = slot->radio;
+    if (radio->state != LE_ADVERTISING)
+        return;
+    switch (packet->type) {
         case SCAN_REQ:
-            le_peer_address(radio, (packet->header >> 7) & 1, packet->payload);
+            le_peer_address(radio, packet->tx_random, packet->payload);
             break;
         case CONNECT_IND: {
             /* The next two TX descriptors carry empty data PDUs with
@@ -94,9 +114,9 @@ static void received_request(LeRadio *radio, const struct LeReceive *packet)
              * are returned before switching to connection callbacks. */
             LeFrame *frame = &radio->frame;
             unsigned sequence = (frame->tx_toggle & 1) << 2;
-            frame->tx0_adv = (packet->header >> 2) & 16;
+            frame->tx0_adv = packet->rx_random << 4;
             frame->tx0_data = sequence | 1;
-            frame->tx1_adv = (packet->header >> 2) & 16;
+            frame->tx1_adv = packet->rx_random << 4;
             frame->tx1_data = sequence ^ 5;
             radio->tx_sequence = 0;
             le_dma_release(radio->tx[0]);
@@ -113,29 +133,40 @@ static void received_request(LeRadio *radio, const struct LeReceive *packet)
 
 void le_rx_frame(LeSlot *slot, struct LeReceive *packet, uint8_t bank)
 {
-    enum { GOOD = 1, EMPTY = 12, LLID = 3 << LE_LLID_SHIFT, CONTINUATION = 1 << LE_LLID_SHIFT };
+    enum { GOOD = 1, CONTINUATION = 1 };
     LeRadio *radio = slot->radio;
     LeFrame *frame = &radio->frame;
-    unsigned status = frame->rx_status[bank];
-    unsigned adv = frame->rx_adv[bank];
-    unsigned data = frame->rx_data[bank];
+    int adv = bank ? frame->rx1_adv : frame->rx0_adv;
+    int data = bank ? frame->rx1_data : frame->rx0_data;
+    int status = bank ? frame->rx1_status : frame->rx0_status;
+    int result = status & 15;
+
+    packet->type = adv & LE_TYPE;
+    packet->rx_random = adv >> 7;
+    packet->tx_random = adv >> 6;
+    packet->more_data = data >> 4;
     packet->length = data >> 8;
-    packet->header = (packet->header & 0xf800) | (adv & LE_TYPE) | ((adv & 0x80) >> 1) |
-                     ((adv & 0x40) << 1) | ((data & 3) << LE_LLID_SHIFT) | ((data & 28) << 6);
+    packet->llid = data & 3;
+    packet->sequence = data >> 3;
+    packet->next_sequence = data >> 2;
     radio->acknowledged = (status >> 8) & 1;
     packet->event_count = frame->event_count;
     packet->channel = frame->last_channel;
 
-    if ((status & 15) == GOOD) {
+    /* The controller reports two distinct empty receive results. Both
+     * reach the completion callback as empty continuation PDUs. */
+    if (result == GOOD) {
         if (!receive_allowed(radio, packet)) {
             le_dma_release(packet);
             return;
         }
-        if (radio->state == LE_ADVERTISING)
-            received_request(radio, packet);
-    } else if (status & EMPTY) {
+        received_request(slot, packet);
+    } else if (result & 4) {
         packet->length = 0;
-        packet->header = (packet->header & ~LLID) | CONTINUATION;
+        packet->llid = CONTINUATION;
+    } else if (result & 8) {
+        packet->length = 0;
+        packet->llid = CONTINUATION;
     } else {
         le_dma_release(packet);
         return;
@@ -143,12 +174,17 @@ void le_rx_frame(LeSlot *slot, struct LeReceive *packet, uint8_t bank)
 
     if (radio->callbacks && radio->callbacks->received)
         radio->callbacks->received(radio->context, packet);
-    if ((packet->header & LLID) == CONTINUATION && !packet->length) {
+    if (packet->llid == CONTINUATION && !packet->length) {
         le_dma_release(packet);
         return;
     }
-    packet_trim(packet, sizeof *packet + packet->length);
+    packet = packet_trim(packet, sizeof *packet + packet->length);
     if ((uintptr_t)packet & 3) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    if (!packet) {
         cpu_assert_debug();
         for (;;) {
         }
@@ -156,6 +192,8 @@ void le_rx_frame(LeSlot *slot, struct LeReceive *packet, uint8_t bank)
     le_queue_push(&radio->received, &packet->entry);
     le_hold(radio, 3);
 }
+
+#pragma code_seg()
 
 INTERRUPT void le_rx_irq(void)
 {

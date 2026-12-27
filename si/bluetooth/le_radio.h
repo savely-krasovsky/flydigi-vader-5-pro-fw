@@ -28,10 +28,13 @@ typedef struct {
     volatile uint16_t tx0_pointer, tx1_pointer, tx0_adv, tx1_adv, tx0_data, tx1_data;
     volatile uint16_t rx0_pointer, rx1_pointer;
     volatile uint16_t window[2];
-    volatile uint16_t rx_adv[2], rx_data[2];
+    /* A completed bank owns a stable pair of headers and a status
+     * halfword. The live channel and event counter can still advance. */
+    uint16_t rx0_adv, rx1_adv, rx0_data, rx1_data;
     volatile uint16_t channel_map[3];
-    uint16_t last_channel, rx_limit;
-    volatile uint16_t rx_status[2];
+    volatile uint16_t last_channel;
+    uint16_t rx_limit;
+    uint16_t rx0_status, rx1_status;
     volatile uint16_t filter;
     volatile uint16_t whitelist[3];
     uint16_t crc[2], widen[2];
@@ -138,10 +141,11 @@ _Static_assert(offsetof(LeFrame, rx0_pointer) == 30 && offsetof(LeFrame, rx1_poi
                    offsetof(LeFrame, window) == 34 && offsetof(LeFrame, rx0_control) == 102 &&
                    offsetof(LeFrame, rx1_control) == 103,
                "LE receive banks");
-_Static_assert(sizeof(LeFrame) == 324 && offsetof(LeFrame, rx_adv) == 38 &&
-                   offsetof(LeFrame, rx_data) == 42 && offsetof(LeFrame, rx_status) == 56 &&
-                   offsetof(LeFrame, event_count) == 88 && offsetof(LeFrame, tx0_control) == 100 &&
-                   offsetof(LeFrame, tx1_control) == 101,
+_Static_assert(sizeof(LeFrame) == 324 && offsetof(LeFrame, rx0_adv) == 38 &&
+                   offsetof(LeFrame, rx1_adv) == 40 && offsetof(LeFrame, rx0_data) == 42 &&
+                   offsetof(LeFrame, rx1_data) == 44 && offsetof(LeFrame, rx0_status) == 56 &&
+                   offsetof(LeFrame, rx1_status) == 58 && offsetof(LeFrame, event_count) == 88 &&
+                   offsetof(LeFrame, tx0_control) == 100 && offsetof(LeFrame, tx1_control) == 101,
                "LE control frame");
 _Static_assert(offsetof(LeFrame, channel_map) == 46 && offsetof(LeFrame, filter) == 60 &&
                    offsetof(LeFrame, target) == 76 && offsetof(LeFrame, local) == 82 &&
