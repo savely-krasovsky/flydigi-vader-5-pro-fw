@@ -3,7 +3,7 @@
 from struct import pack
 
 from diff_discovery import DATA, PEER, RANDOM, event, intervals
-from diff_lmp_release import connected, delays
+from diff_lmp_release import DecoderPort, connected, delays
 from diff_sniff import FIRST, pop
 from machine import require
 
@@ -12,7 +12,7 @@ RANDOM_WORD = 0x45230167
 
 
 def setup(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     for cpu in pair.both:
         cpu.regs[RANDOM] = RANDOM_WORD
         cpu.write(FIRST+40, "BB", 0, 26)

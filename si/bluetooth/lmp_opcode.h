@@ -59,4 +59,7 @@ enum LmpOpcode {
     LMP_ESCAPE_EXTENDED = 127 << 1,
 };
 
+/* Extended opcodes follow the escape octet without a transaction bit. */
+enum { LMP_EXT_PAUSE_ENCRYPTION = 23 };
+
 #endif
