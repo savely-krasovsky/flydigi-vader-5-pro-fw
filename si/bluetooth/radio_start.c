@@ -73,11 +73,11 @@ static void radio_prepare(void)
     radio_restore_offset();
 }
 
-static bool radio_restore_trim(RadioTrim *record)
+static bool radio_restore_trim(uint8_t *record)
 {
-    if ((uint8_t)records_read(RECORD_RADIO_TRIM, record, sizeof *record) != sizeof *record)
+    if ((uint8_t)records_read(RECORD_RADIO_TRIM, record, sizeof radio_trim) != sizeof radio_trim)
         return false;
-    memcpy(&radio_trim, record, sizeof *record);
+    memcpy(&radio_trim, record, sizeof radio_trim);
     if (radio_trim.crc != crc16(&radio_trim.tx_i, sizeof radio_trim - sizeof radio_trim.crc))
         return false;
     radio_apply_trim();
@@ -101,7 +101,7 @@ static void radio_run(void)
     }
 }
 
-static void radio_calibrate(RadioTrim *record)
+static void radio_calibrate(uint8_t *record)
 {
     radio_measure_tx_dc();
     radio_measure_tx_iq();
@@ -110,15 +110,17 @@ static void radio_calibrate(RadioTrim *record)
     radio_analog_start();
     radio_apply_trim();
     radio_trim.crc = crc16(&radio_trim.tx_i, sizeof radio_trim - sizeof radio_trim.crc);
-    memcpy(record, &radio_trim, sizeof *record);
-    records_write(RECORD_RADIO_TRIM, record, sizeof *record);
+    memcpy(record, &radio_trim, sizeof radio_trim);
+    records_write(RECORD_RADIO_TRIM, record, sizeof radio_trim);
 }
 
 void radio_start(void)
 {
-    RadioTrim record;
+    /* The controller reserves 22 bytes for the calibration transfer.
+     * Only the 20-byte RadioTrim, including its CRC, reaches storage. */
+    uint8_t record[22];
     radio_prepare();
-    if (!radio_restore_trim(&record))
-        radio_calibrate(&record);
+    if (!radio_restore_trim(record))
+        radio_calibrate(record);
     radio_run();
 }

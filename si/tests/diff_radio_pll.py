@@ -88,7 +88,24 @@ class RadioPort(RadioHardware, Calibration):
 class CalibrationPort(RadioPort):
     # Check the individual configuration and trim samples in addition
     # to their final contents. Other radio tasks share the port model.
-    ordered_windows = ((CONFIG, 1028), (TRIM, 20))
+    # radio_start saves 13 registers and allocates 296 bytes. The trim
+    # transfer at +6 has 22 bytes up to the oscillator record at +28.
+    frame = RadioPort.call_stack - 13*4 - 296
+    ordered_windows = ((CONFIG, 1028), (TRIM, 20), (frame+4, 32))
+
+    def check_record(self, key, address, size):
+        require(self.cpu.get_reg("sp") == self.frame, "RF calibration frame")
+        offset, length = {93: (6, 20), 110: (28, 6)}[key]
+        require((address, size) == (self.frame+offset, length), f"RF record {key} on stack")
+
+    def read_record(self, key, dst, size, unused):
+        self.check_record(key, dst, size)
+        return super().read_record(key, dst, size, unused)
+
+    def write_record(self, key, src, size, unused):
+        if key == 93:
+            self.check_record(key, src, size)
+        return super().write_record(key, src, size, unused)
 
 
 class RadioPair(StoragePair):
