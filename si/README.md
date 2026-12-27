@@ -1733,9 +1733,16 @@ the supported maximum for each zero field and caps the two values at
 251 bytes and 2120 microseconds.
 
 The [link-layer worker](bluetooth/le_worker.c) drains one queued HCI event
-per pass and one received packet per active slot. A host ACL write can span
-multiple radio fragments. The worker reports a completed packet only after
-the last fragment has been acknowledged. In the [worker tests](tests/diff_le_worker.py),
+per pass and one received packet per active slot. It checks the advertiser
+before the links. The two RX-empty queries have separate result words, 56 and
+60 bytes below the entry stack pointer. For each link the worker samples the
+interrupt's 16-bit event counter once after delivery. An action can advance
+the live counter without changing which later actions run in that pass.
+Only distances 1 through `0x7ffe` modulo 65536 are still in the future.
+
+A host ACL write can span multiple radio fragments. The worker reports a
+completed packet only after the last fragment has been acknowledged.
+In the [worker tests](tests/diff_le_worker.py),
 a 62-byte write and a 9-byte write occupy four fragments at the initial
 27-byte limit. The first two acknowledgements produce no HCI event. The
 next two produce a single event with a count of two.
