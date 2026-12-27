@@ -128,7 +128,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer bluetooth/lmp_handle \
            bluetooth/lmp_command bluetooth/lmp_name bluetooth/lmp_role_request bluetooth/lmp_scan \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_wake \
-           bluetooth/lmp_slots bluetooth/rx_control bluetooth/tws_call \
+           bluetooth/lmp_slots bluetooth/radio_sync bluetooth/rx_control bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
            driver/clock_divider driver/flash driver/flash_read \
            driver/regulator driver/regulator_sleep driver/sfc driver/soft_off driver/standby driver/wake_source \

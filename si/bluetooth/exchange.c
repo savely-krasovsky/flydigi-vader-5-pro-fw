@@ -67,14 +67,6 @@ void radio_frame_select(RadioFrame *frame, uint8_t phase)
     interrupt_unlock();
 }
 
-void radio_frame_phase(RadioFrame *frame, uint8_t phase)
-{
-    if (classic_exchange.current == frame) {
-        classic_exchange.phase = phase;
-        radio_schedule_enable(true);
-    }
-}
-
 void radio_fill_channels(uint8_t zero_based)
 {
     /* The carrier test uses MHz above 2400, normal operation above 2402. */
