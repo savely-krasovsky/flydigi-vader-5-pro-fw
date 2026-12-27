@@ -1,46 +1,45 @@
 #include "bluetooth/host_init.h"
+#include "bluetooth/host_advertising.h"
 #include "bluetooth/inquiry_data.h"
-#include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/random_page.h"
-#include "driver/br23.h"
-#include "link/board.h"
 #include "link/bluetooth.h"
+#include "link/peer.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "system/task.h"
-#include <string.h>
 
-enum { COMPLETE_NAME = 9, ADV_INTERVAL = 160, ALL_CHANNELS = 7, INQUIRY_AND_PAGE_SCAN = 3 };
+enum { COMPLETE_NAME = 9, INQUIRY_AND_PAGE_SCAN = 3 };
 
 #define XBOX_NAME    "Xbox Wireless Controller"
 #define SWITCH_NAME  "Pro Controller"
 #define GAMEPAD_NAME "Gamepad"
 #define BLANK_NAME   "       "
 
-static const char xbox_name[] = XBOX_NAME;
-static const char switch_name[] = SWITCH_NAME;
-static const char gamepad_name[] = GAMEPAD_NAME;
-static const char blank_name[] = BLANK_NAME;
+const char xbox_name[] = XBOX_NAME;
+const char switch_name[] = SWITCH_NAME;
+const char gamepad_name[] = GAMEPAD_NAME;
+const char blank_name[] = BLANK_NAME;
 
-static const DeviceResponse xbox_response = {.service_length = 5,
-                                             .service_type = 3,
-                                             .hid = {0x24, 0x11},
-                                             .pnp = {0, 0x12},
-                                             .name_length = 25,
-                                             .name_type = COMPLETE_NAME,
-                                             .name = XBOX_NAME,
-                                             .id_length = 9,
-                                             .id_type = 0x10,
-                                             .source = {2},
-                                             .vendor = {0x5e, 4},
-                                             .product = {0xe0, 2},
-                                             .version = {3, 9}};
-static const NameResponse gamepad_response = {9, COMPLETE_NAME, GAMEPAD_NAME};
-static const NameResponse blank_response = {9, COMPLETE_NAME, BLANK_NAME};
-static const NameResponse switch_response = {16, COMPLETE_NAME, SWITCH_NAME};
+const DeviceResponse xbox_response = {.service_length = 5,
+                                      .service_type = 3,
+                                      .hid = {0x24, 0x11},
+                                      .pnp = {0, 0x12},
+                                      .name_length = 25,
+                                      .name_type = COMPLETE_NAME,
+                                      .name = XBOX_NAME,
+                                      .id_length = 9,
+                                      .id_type = 0x10,
+                                      .source = {2},
+                                      .vendor = {0x5e, 4},
+                                      .product = {0xe0, 2},
+                                      .version = {3, 9}};
+const NameResponse gamepad_response = {9, COMPLETE_NAME, GAMEPAD_NAME};
+const NameResponse blank_response = {9, COMPLETE_NAME, BLANK_NAME};
+const NameResponse switch_response = {16, COMPLETE_NAME, SWITCH_NAME};
 
-static const uint8_t host_advertisement[] = {
+const uint8_t host_advertisement[] = {
     2, 1,    5,                      /* Limited discovery, no BR/EDR */
     3, 0x19, 0xc2, 3,                /* HID mouse appearance */
     5, 0x12, 9,    0,    9,    0,    /* Preferred connection interval */
@@ -48,71 +47,49 @@ static const uint8_t host_advertisement[] = {
     2, 0x0a, 0                       /* TX power */
 };
 
-static const uint8_t fallback_name[] = {12,  COMPLETE_NAME, 'g', 'h', ' ', 'g', 'a',
-                                        'm', 'e',           'p', 'a', 'd', ' '};
+const uint8_t fallback_name[] = {12,  COMPLETE_NAME, 'g', 'h', ' ', 'g', 'a',
+                                 'm', 'e',           'p', 'a', 'd', ' '};
+
+_Static_assert(sizeof xbox_name == sizeof catalog.xbox_name &&
+                   sizeof switch_name == sizeof catalog.switch_name &&
+                   sizeof gamepad_name == sizeof catalog.gamepad_name &&
+                   sizeof blank_name == sizeof catalog.blank_name,
+               "HCI local name fields");
+_Static_assert(sizeof host_advertisement == sizeof catalog.host_advertisement &&
+                   sizeof fallback_name == sizeof catalog.fallback_name,
+               "LE advertising fields");
 
 static void select_address(void)
 {
     uint8_t *address = controller.local_address;
-    if (controller.mode == MODE_BLUETOOTH)
-        address[3] = 0xe7;
-    else if (controller.mode == MODE_FIXED_CLOCK)
+    if (controller.mode == MODE_FIXED_CLOCK) {
         address[3] = controller.alternate_peer ? 0xe0 : 0xe6;
-    else
+        hci_set_address(address);
+    } else if (controller.mode == MODE_BLUETOOTH) {
+        address[3] = 0xe7;
+        hci_set_address(address);
+    } else {
         address[3] = 0xe9;
-    hci_set_address(address);
-}
-
-static const char *local_name(void)
-{
-    if (controller.mode == MODE_BLUETOOTH)
-        return xbox_name;
-    if (controller.mode == MODE_FIXED_CLOCK)
-        return controller.alternate_peer ? blank_name : gamepad_name;
-    return switch_name;
-}
-
-static const uint8_t *inquiry_response(void)
-{
-    if (controller.mode == MODE_BLUETOOTH)
-        return (const uint8_t *)&xbox_response;
-    if (controller.mode == MODE_FIXED_CLOCK)
-        return (const uint8_t *)(controller.alternate_peer ? &blank_response : &gamepad_response);
-    return (const uint8_t *)&switch_response;
-}
-
-static unsigned device_class(void)
-{
-    if (controller.mode == MODE_FIXED_CLOCK)
-        return 0x2504;
-    if (controller.mode == MODE_BLUETOOTH)
-        return 0x0508;
-    return 0x2508;
+        hci_set_address(address);
+    }
 }
 
 static void configure_scan(void)
 {
-    hci_command(&hci_commands[WRITE_INQUIRY_MODE], 2);
+    hci_command(&catalog.hci_commands[WRITE_INQUIRY_MODE], 2);
     task_delay(1);
-    hci_command(&hci_commands[WRITE_DEFAULT_LINK_POLICY], 5);
-    hci_command(&hci_commands[WRITE_PAGE_TIMEOUT], 0x5dc0);
+    hci_command(&catalog.hci_commands[WRITE_DEFAULT_LINK_POLICY], 5);
+    hci_command(&catalog.hci_commands[WRITE_PAGE_TIMEOUT], 0x5dc0);
     task_delay(1);
-    hci_command(&hci_commands[WRITE_ACCEPT_TIMEOUT], 0xb540);
-    hci_command(&hci_commands[WRITE_INQUIRY_SCAN_ACTIVITY], 4096, 18);
-    hci_command(&hci_commands[WRITE_INQUIRY_SCAN_TYPE], 1);
+    hci_command(&catalog.hci_commands[WRITE_ACCEPT_TIMEOUT], 0xb540);
+    hci_command(&catalog.hci_commands[WRITE_INQUIRY_SCAN_ACTIVITY], 4096, 18);
+    hci_command(&catalog.hci_commands[WRITE_INQUIRY_SCAN_TYPE], 1);
     task_delay(1);
-    hci_command(&hci_commands[WRITE_PAGE_SCAN_ACTIVITY], 512, 19);
-    hci_command(&hci_commands[WRITE_PAGE_SCAN_TYPE], 1);
+    hci_command(&catalog.hci_commands[WRITE_PAGE_SCAN_ACTIVITY], 512, 19);
+    hci_command(&catalog.hci_commands[WRITE_PAGE_SCAN_TYPE], 1);
     task_delay(1);
-    hci_command(&hci_commands[WRITE_INQUIRY_TX_POWER], 0);
+    hci_command(&catalog.hci_commands[WRITE_INQUIRY_TX_POWER], 0);
     task_delay(1);
-}
-
-static inline void activate_host(void)
-{
-    volatile HciHost *host = controller.host;
-    host->command = HOST_FINISHED;
-    host->state = HOST_ACTIVE;
 }
 
 static void start_classic(void)
@@ -121,15 +98,17 @@ static void start_classic(void)
         controller.wireless_selected = 1;
         if (controller.mode == MODE_BLUETOOTH)
             configure_scan();
-        hci_command(&hci_commands[WRITE_SCAN_ENABLE], INQUIRY_AND_PAGE_SCAN);
+        hci_command(&catalog.hci_commands[WRITE_SCAN_ENABLE], INQUIRY_AND_PAGE_SCAN);
         /* Publish activation before the incoming link request. The
          * final startup step publishes it again after the handoff. */
-        activate_host();
+        volatile HciHost *host = controller.host;
+        host->command = HOST_FINISHED;
+        host->state = HOST_ACTIVE;
         controller.mode_request = INCOMING_CONNECTION;
         return;
     }
 
-    hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
+    hci_command(&catalog.hci_commands[WRITE_SCAN_ENABLE], 0);
     controller.mode_request = OUTGOING_CONNECTION;
     if (!(controller.mode_flags & CONNECT_REQUEST)) {
         controller.flags &= ~SWITCH_PAGE;
@@ -141,7 +120,7 @@ static void start_classic(void)
         *flags |= SWITCH_PAGE;
         *flags |= PEER_CONNECTING;
         uint8_t peer[6];
-        bt_reverse(controller.peer_address, peer, sizeof peer);
+        read_page_address(peer);
         radio_random_page(peer, 1400);
         controller.retry_ticks = 200;
         controller.retry_phase = RETRY_PAGE;
@@ -155,62 +134,54 @@ static void start_classic(void)
     }
 }
 
-static void advertising_parameters(void)
+static void write_local_name(void)
 {
-    uint8_t peer[6];
-    memset(peer, 0, sizeof peer);
-    hci_command(&hci_commands[LE_SET_ADV_PARAMETERS], ADV_INTERVAL, ADV_INTERVAL, 0, 0, 0, peer,
-                ALL_CHANNELS, 0);
-}
-
-static void advertising_data(void)
-{
-    hci_command(&hci_commands[LE_SET_ADV_DATA], sizeof host_advertisement,
-                sizeof host_advertisement, host_advertisement);
-}
-
-static void scan_response(void)
-{
-    /* A configured name is transferred in place. Its length may change
-     * during the ROM call, before HCI reads the scan response. */
-    const void *name = &controller.advertisement;
-    if (!controller.name_size) {
-        controller.name_size = sizeof fallback_name;
-        name = fallback_name;
+    switch (controller.mode) {
+        case MODE_SWITCH:
+            hci_command(&catalog.hci_commands[WRITE_LOCAL_NAME], catalog.switch_name);
+            break;
+        case MODE_FIXED_CLOCK:
+            if (controller.alternate_peer) {
+                hci_command(&catalog.hci_commands[WRITE_LOCAL_NAME], catalog.blank_name);
+            } else {
+                hci_command(&catalog.hci_commands[WRITE_LOCAL_NAME], catalog.gamepad_name);
+            }
+            break;
+        case MODE_BLUETOOTH:
+            hci_command(&catalog.hci_commands[WRITE_LOCAL_NAME], catalog.xbox_name);
+            break;
+        default: /* Modes without a Classic identity use the Switch name. */
+            hci_command(&catalog.hci_commands[WRITE_LOCAL_NAME], catalog.switch_name);
+            break;
     }
-    rom_copy(&controller.advertisement, name, controller.name_size);
-    hci_command(&hci_commands[LE_SET_SCAN_RESPONSE], controller.name_size, controller.name_size,
-                (const uint8_t *)&controller.advertisement);
 }
 
-/* After LE disconnect the host issues the same four commands without
- * waiting for individual responses. The event starts at the HCI code. */
-void host_resume_advertising(const uint8_t *event)
+static void write_device_class(void)
 {
-    enum { CONNECTION_TIMEOUT = 8, ADVERTISING_FINISHED = 5 };
-    if ((controller.incoming_link == 1 || board.pairing == PAIRING_INITIAL) &&
-        event[5] == CONNECTION_TIMEOUT)
-        controller.wired_requested = 0;
-    if (bt_read16(event, 3) != controller.le_handle.value)
-        return;
-    controller.wired_requested = 0;
-    while (controller.advertising_step < ADVERTISING_FINISHED) {
-        switch (controller.advertising_step) {
-            case 0:
-                advertising_parameters();
-                break;
-            case 1:
-                advertising_data();
-                break;
-            case 2:
-                scan_response();
-                break;
-            case 3:
-                hci_command(&hci_commands[LE_SET_ADV_ENABLE], 1);
-                controller.reconnect = 0;
-                break;
-        }
-        ++controller.advertising_step;
+    if (controller.mode == MODE_BLUETOOTH) {
+        hci_command(&catalog.hci_commands[WRITE_DEVICE_CLASS], 0x0508);
+    } else if (controller.mode == MODE_FIXED_CLOCK) {
+        hci_command(&catalog.hci_commands[WRITE_DEVICE_CLASS], 0x2504);
+    } else {
+        hci_command(&catalog.hci_commands[WRITE_DEVICE_CLASS], 0x2508);
+    }
+}
+
+static void write_inquiry_response(void)
+{
+    if (controller.mode == MODE_BLUETOOTH) {
+        hci_command(&catalog.hci_commands[WRITE_EXTENDED_INQUIRY_RESPONSE], 1,
+                    (const uint8_t *)&catalog.reports.xbox_response);
+    } else if (controller.mode == MODE_FIXED_CLOCK) {
+        if (controller.alternate_peer)
+            hci_command(&catalog.hci_commands[WRITE_EXTENDED_INQUIRY_RESPONSE], 1,
+                        (const uint8_t *)&catalog.reports.blank_response);
+        else
+            hci_command(&catalog.hci_commands[WRITE_EXTENDED_INQUIRY_RESPONSE], 1,
+                        (const uint8_t *)&catalog.reports.gamepad_response);
+    } else {
+        hci_command(&catalog.hci_commands[WRITE_EXTENDED_INQUIRY_RESPONSE], 1,
+                    (const uint8_t *)&catalog.reports.switch_response);
     }
 }
 
@@ -218,71 +189,88 @@ void host_resume_advertising(const uint8_t *event)
  * Advertising parameters and data are sent together on step 18. */
 void host_initialize(void)
 {
-    uint8_t step = controller.host->command;
-    switch (step) {
+    uint8_t advertising_peer[6];
+    switch (controller.host->command) {
         case 0:
-            hci_command(&hci_commands[HCI_RESET]);
+            hci_command(&catalog.hci_commands[HCI_RESET]);
             controller.control_state = 0;
             controller.interrupt_state = 0;
             controller.host_pending = 0;
-            break;
+            controller.host->command = 1;
+            return;
         case 2:
             select_address();
-            hci_command(&hci_commands[READ_BT_ADDRESS]);
-            break;
+            hci_command(&catalog.hci_commands[READ_BT_ADDRESS]);
+            controller.host->command = 3;
+            return;
         case 4:
-            hci_command(&hci_commands[READ_BUFFER_SIZE]);
-            break;
+            hci_command(&catalog.hci_commands[READ_BUFFER_SIZE]);
+            controller.host->command = 5;
+            return;
         case 6:
-            hci_command(&hci_commands[READ_LOCAL_VERSION]);
-            break;
+            hci_command(&catalog.hci_commands[READ_LOCAL_VERSION]);
+            controller.host->command = 7;
+            return;
         case 8:
-            hci_command(&hci_commands[READ_LOCAL_NAME]);
-            break;
+            hci_command(&catalog.hci_commands[READ_LOCAL_NAME]);
+            controller.host->command = 9;
+            return;
         case 10:
-            hci_command(&hci_commands[SET_EVENT_MASK], UINT32_MAX, 0x3fffffff);
-            break;
+            hci_command(&catalog.hci_commands[SET_EVENT_MASK], UINT32_MAX, 0x3fffffff);
+            controller.host->command = 11;
+            return;
         case 12:
-            hci_command(&hci_commands[WRITE_SIMPLE_PAIRING_MODE], 1);
-            break;
+            hci_command(&catalog.hci_commands[WRITE_SIMPLE_PAIRING_MODE], 1);
+            controller.host->command = 13;
+            return;
         case 14:
-            hci_command(&hci_commands[LE_READ_BUFFER_SIZE]);
-            break;
+            hci_command(&catalog.hci_commands[LE_READ_BUFFER_SIZE]);
+            controller.host->command = 15;
+            return;
         case 16:
-            hci_command(&hci_commands[LE_SET_EVENT_MASK], 0x1ff, 0);
-            break;
+            hci_command(&catalog.hci_commands[LE_SET_EVENT_MASK], 0x1ff, 0);
+            controller.host->command = 17;
+            return;
         case 18:
-            advertising_parameters();
+            advertising_parameters(advertising_peer);
             controller.host->command = 19;
-            step = 20;
             /* fall through */
         case 20:
             advertising_data();
-            break;
+            controller.host->command = 21;
+            return;
         case 22:
             scan_response();
-            break;
+            controller.host->command = 23;
+            return;
         case 24:
-            hci_command(&hci_commands[LE_SET_ADV_ENABLE], !!controller.reconnect);
+            if (controller.reconnect)
+                hci_command(&catalog.hci_commands[LE_SET_ADV_ENABLE], 1);
+            else
+                hci_command(&catalog.hci_commands[LE_SET_ADV_ENABLE], 0);
             controller.reconnect = 0;
-            break;
+            controller.host->command = 25;
+            return;
         case 26:
-            hci_command(&hci_commands[WRITE_LOCAL_NAME], local_name());
-            break;
+            write_local_name();
+            controller.host->command = 27;
+            return;
         case 28:
-            hci_command(&hci_commands[WRITE_DEVICE_CLASS], device_class());
-            break;
+            write_device_class();
+            controller.host->command = 29;
+            return;
         case 30:
-            hci_command(&hci_commands[WRITE_EXTENDED_INQUIRY_RESPONSE], 1, inquiry_response());
-            break;
+            write_inquiry_response();
+            controller.host->command = 31;
+            return;
         case 32:
             if (!controller.flashplay.connect)
                 start_classic();
             controller.wired_requested = 0;
-            activate_host();
+            controller.host->command = HOST_FINISHED;
+            controller.host->state = HOST_ACTIVE;
             return;
         default:
             return;
     }
-    controller.host->command = step + 1;
 }

@@ -1204,6 +1204,20 @@ together. The host calls the BR23 ROM copy routine even when the scan
 response is already in place, then samples its length again for HCI.
 [Startup tests](tests/diff_host_init.py) change this length during the
 transfer and observe the host state when the incoming link is announced.
+The 1,106-byte sequencer reloads the active host after the transport call.
+The tests replace it during Read Local Version and check which instance
+receives the waiting step. On the initial Switch page a peer change during
+the first two address writes affects only the following four bytes.
+
+Startup and [LE disconnect recovery](bluetooth/host_resume.c) share
+[advertising commands](bluetooth/host_advertising.h). The tests observe
+the six-byte undirected address 32 bytes below the entry stack pointer
+during startup and 38 bytes below it during recovery. The initial Classic
+page uses a separate six-byte address 26 bytes below the entry pointer.
+Disconnect recovery sends the four commands without waiting for replies.
+It advances the live step byte after each transport callback. A fifth step
+only records completion. Tests replace the byte during each command and
+check the resulting payloads, including a wrap from 255 to zero.
 A [restart](bluetooth/host_start.c) reuses the existing pool.
 The [host tests](tests/diff_host.py)
 inject events through the real transport and observe commands, delays and
