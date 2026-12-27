@@ -1,7 +1,9 @@
 """Compare independent SI implementations and count each visited instruction byte once."""
 
 import argparse
+import hashlib
 import json
+import os
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -163,7 +165,14 @@ def compare_all(probes, app, jobs):
             yield result.result()
 
 
-def run(elf, application, *, component, sdk=False, jobs=1):
+def run(elf, application, *, component=None, sdk=False, jobs=1):
+    standalone = component is None
+    if standalone != (elf.name == "application.elf") or (standalone and not sdk):
+        raise ValueError("Standalone comparisons require application.elf and --sdk")
+    report = elf.with_name("application-execution.json" if standalone else "execution.json")
+    report.unlink(missing_ok=True)
+    inputs = [elf] if standalone else [elf, component]
+    digests = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
     app = reference(application)
     visited = set()
     cases = 0
@@ -341,26 +350,47 @@ def run(elf, application, *, component, sdk=False, jobs=1):
                         diff_lmp_legacy.compare_pin, diff_lmp_legacy.compare_failure,
                         diff_lmp_master.compare_mode, diff_lmp_slave.compare_key,
                         diff_lmp_slave.compare_pin, diff_lmp_slave.compare_host_request)
+    if not GAMEPAD_STAGES.issubset(comparisons):
+        raise ValueError("Missing gamepad stage comparison")
+    if standalone:
+        comparisons = tuple(test for test in comparisons if test not in GAMEPAD_STAGES)
     probes = [(check, component if check in GAMEPAD_STAGES else elf) for check in comparisons]
+    groups = {}
     results = compare_all(probes, app, jobs)
     stage_cases = 0
     for compare, (counts, offsets) in zip(comparisons, results, strict=True):
         print(compare.__module__, dict(counts), flush=True)
+        group = f"{compare.__module__}.{compare.__name__}"
+        if group in groups:
+            raise ValueError(f"Duplicate comparison {group}")
+        groups[group] = sum(counts.values())
         if compare in GAMEPAD_STAGES:
-            stage_cases += sum(counts.values())
-        cases += sum(counts.values())
+            stage_cases += groups[group]
+        cases += groups[group]
         visited.update(offsets)
     size = len(app)
     extra = parallel_slots(Machine(app=app).cpu, visited)
     reached = visited | extra
-    summary = dict(application_bytes=size, cases=cases, gamepad_stage_cases=stage_cases,
+    for path, digest in digests.items():
+        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise RuntimeError(f"{path} changed during the comparison")
+    summary = dict(elf=elf.name, elf_sha256=digests[elf],
+                   ordered_ram=os.getenv("SI_RAM_ORDER") == "1",
+                   reference_sha256=hashlib.sha256(app).hexdigest(), groups=groups,
+                   application_bytes=size, cases=cases, gamepad_stage_cases=stage_cases,
                    instruction_bytes=len(reached),
                    pc_bytes=len(visited), parallel_bytes=len(extra),
                    parallel_ranges=byte_ranges(extra), ranges=byte_ranges(reached))
-    Path(elf).with_name("execution.json").write_text(json.dumps(summary, indent=2) + "\n")
+    if component is not None:
+        summary.update(component=component.name, component_sha256=digests[component])
+    report.write_text(json.dumps(summary, indent=2) + "\n")
     print(f"Trace PCs cover {len(visited)} bytes ({len(visited)/size:.2%}), "
           f"paired slots add {len(extra)} bytes")
-    print(f"Gamepad stage probes: {stage_cases} cases on {component}, {cases - stage_cases} other cases on {elf}")
+    if standalone:
+        print(f"Standalone: {len(groups)} groups on {elf}, no component probes")
+    else:
+        print(f"Gamepad stage probes: {stage_cases} cases on {component}, "
+              f"{cases - stage_cases} other cases on {elf}")
     print(f"{cases} cases agree, {len(reached)}/{size} distinct factory instruction bytes visited "
           f"({len(reached) / size:.2%} of application)")
 
@@ -369,8 +399,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("elf", type=Path)
     parser.add_argument("application", type=Path)
-    parser.add_argument("--component", type=Path, required=True,
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--component", type=Path,
                         help="component ELF with callable input and Flashplay stages")
+    source.add_argument("--standalone", dest="component", action="store_const", const=None,
+                        help="only run comparisons callable on the linked application")
     parser.add_argument("--sdk", action="store_true")
     parser.add_argument("-j", "--jobs", type=int, default=1, help="number of emulator processes")
     run(**vars(parser.parse_args()))
