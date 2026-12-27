@@ -1502,6 +1502,16 @@ the packet pool and retry each bank. A free bank reports that it needs
 service even when allocation fails. It keeps the old DMA offset and the
 processor retains ownership until a buffer is available.
 
+Both [control](bluetooth/le_submit.c) and [data](bluetooth/le_tx.c)
+transmission build the same [packet header](bluetooth/le_submit.h).
+The length limit is checked before allocation. If the transmit pool is
+full, the firmware still writes the callback, header and length to RAM
+offsets 8 through 14 before asserting. The SDK's `RF_ble.o` LLVM IR
+contains the Jieli `allow-nullptr-deref` attribute. The corresponding
+`-fallow-pointer-null` option on the two submitters preserves this
+address-zero access on the BR23. An isolated [emulator test](tests/diff_le.py)
+exhausts the pool and checks the seven bytes at assertion entry.
+
 The radio and link layer use different entry points to [allocate](bluetooth/le_alloc.c)
 and [release](bluetooth/le_release.c) objects on the same system heap.
 [Link tests](tests/diff_le_link.py) write a pattern through the radio

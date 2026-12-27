@@ -237,6 +237,44 @@ def prepare_tx(pair):
         cpu.store(PAYLOAD, bytes(range(256)))
 
 
+def compare_tx_failure(elf, app):
+    # The original controller writes at offsets 8 through 14 even when
+    # its TX pool has no space. Keep this path in an isolated RAM image.
+    class TxAssertion(Exception):
+        pass
+
+    def asserted(*args):
+        raise TxAssertion
+
+    pair = LePair(elf, app, (*DMA, (0, 16)), LePort)
+    prepare_tx(pair)
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserted)
+    for _ in range(20):
+        if not pair.call("le_tx_alloc", 0x1E19F20, 251, result=True):
+            break
+    else:
+        raise AssertionError("Expected to exhaust the TX pool")
+
+    for name, pc, callback in (("le_send_control", 0x1E19F5C, SENT), ("le_send_data", 0x1E1A7CC, 0)):
+        for length in (252, 27):
+            args = (SLOTS, callback, 2, PAYLOAD, length) if callback else (SLOTS, 2, PAYLOAD, length)
+            for cpu in pair.both:
+                cpu.store(0, bytes([0xA5])*16)
+                try:
+                    cpu.call(cpu.symbols.get(name, pc), *args)
+                except TxAssertion:
+                    continue
+                raise AssertionError(f"Missing {name} assertion")
+            pair.check("LE TX failure")
+            expected = bytearray([0xA5])*16
+            if length <= 251:
+                expected[8:12] = callback.to_bytes(4, "little")
+                expected[12:15] = bytes((0xA0, 0xA5, length))
+            require(pair.factory.load(0, 16) == expected, "TX failure header in low RAM")
+    return pair.results()
+
+
 def compare_tx(elf, app):
     pair = LePair(elf, app, (*DMA, (PAYLOAD, 272)), LePort)
     prepare_tx(pair)
@@ -272,7 +310,8 @@ def compare_tx(elf, app):
                 cpu.write(RADIOS+500, "BB", 0, 0)
             service()
         require(pair.factory.read(RADIOS+384, "2I") == (0, 0), "Busy transmitter")
-    return pair.results()
+    counts, coverage = compare_tx_failure(elf, app)
+    return pair.counts + counts, pair.factory.coverage() | coverage
 
 
 class RadioDma(Accelerator):
