@@ -91,10 +91,12 @@ _Static_assert(sizeof gain_program == 64 * sizeof(GainEntry), "BR23 gain table")
 
 void radio_gain_start(void)
 {
+    BT_RADIO_CONTROL |= 0x40;
     BT_AGC->address = 0;
     for (int i = 63; i >= 0; --i) {
-        BT_AGC->data = gain_program[i].low;
-        BT_AGC->data = gain_program[i].high;
+        GainEntry entry = gain_program[i];
+        BT_AGC->data = entry.low;
+        BT_AGC->data = entry.high;
     }
     BT_MODEM->divider &= 0x3fffffff;
     BT_MODEM->divider |= 0x80000000;
@@ -106,4 +108,6 @@ void radio_gain_start(void)
     BT_AGC->offset = 0;
     delay(100);
     BT_AGC->control |= 1;
+    BT_RADIO_CONTROL &= ~0x40u;
+    BT_MODEM_ENABLE |= 1;
 }

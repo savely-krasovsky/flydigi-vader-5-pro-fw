@@ -6,6 +6,10 @@
 
 enum { RADIO_LEVELS = 10, RADIO_CHANNELS = 81 };
 
+/* The analog tuning code increments by one per MHz, starting at
+ * 79 for the first entry in the 2400..2480 MHz channel table. */
+enum { RADIO_BAND_START_MHZ = 2400, RADIO_TUNE_BASE = 79 };
+
 typedef struct {
     uint16_t classic : 4;
     uint16_t page : 4;

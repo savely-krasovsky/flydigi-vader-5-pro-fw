@@ -7,11 +7,12 @@ from diff_storage import StoragePair, WINDOWS
 from machine import require
 
 MODEM, ANALOG, BASE = 0x1CFC00, 0x1E1900, 0x1CFC88
+AGC, GAIN_PROGRAM = 0x1CFD80, 0x1E166C0
 TRIM = 0xE55C
 PLL = CONFIG+56
 PORTS = (*range(MODEM, MODEM+44, 4), *range(ANALOG, ANALOG+124, 4), BASE,
          0x1CFC48, 0x1CFC98, 0x1CFC9C, 0x1CFCA0, 0x1E0010, 0x1F1800, 0x1C0000,
-         0x1CFC40, 0x1CFC50, 0x1CFC78, 0x1CFC7C, 0x1E5008, *range(0x1CFD80, 0x1CFDA0, 4))
+         0x1CFC40, 0x1CFC50, 0x1CFC78, 0x1CFC7C, 0x1E5008, *range(AGC, AGC+32, 4))
 
 
 class RadioHardware:
@@ -19,6 +20,7 @@ class RadioHardware:
         super().__init__(**options)
         self.regs.update(dict.fromkeys(PORTS, 0))
         self.accesses = []
+        self.gain_words = []
         self.group = 3
         self.lock_offset = 0
         self.lock_sample = None
@@ -32,7 +34,11 @@ class RadioHardware:
         if first == 255:
             sample = self.lock_reads % 3
             self.lock_reads += 1
-            if self.group is None or bank != self.group*16 + self.lock_offset:
+            if self.group is None:
+                # A uniform lock status in all eight groups, including
+                # nonzero status, still falls back to the first group.
+                return self.slope
+            if bank != self.group*16 + self.lock_offset:
                 return 0
             return int(self.lock_sample in (None, sample))
         if self.slope == 3:
@@ -50,6 +56,12 @@ class RadioHardware:
         require(width == 4, f"Radio port {address:#x}")
         if write:
             self.regs[address] = value
+            if address == AGC+24:
+                require(value == 0, "AGC program starts at address zero")
+                self.gain_words.clear()
+            elif address == AGC+28:
+                require(self.regs[MODEM+80] & 0x40, "AGC RAM write with gate closed")
+                self.gain_words.append(value)
         elif address == ANALOG+120:
             value = self.lock_status() << 1
         else:
@@ -175,6 +187,10 @@ def compare_start(elf, app):
     pair = radio_pair(elf, app)
     pair.windows += ((0x4D58, 160),)
     rng = random.Random(0x1E16D90)
+    # The two words of each gain entry are streamed low first. The RAM
+    # address increases while the table index decreases.
+    gain_words = [word for i in reversed(range(64))
+                  for word in pair.factory.read(GAIN_PROGRAM+8*i, "II")]
     for status in (0, 1):
         for level in (0, 4, 14, 15, 16, 255):
             settings = {address: rng.getrandbits(32) for address in PORTS}
@@ -190,6 +206,10 @@ def compare_start(elf, app):
             pair.call("radio_start", 0x1E16D90, budget=400000)
             require(pair.factory.events == [("read", 110, 6), ("read", 93, 20)], "Calibration records")
             require(pair.factory.load(TRIM, 20) == pair.factory.records[93], "Analog trim")
+            for cpu in pair.both:
+                require(cpu.gain_words == gain_words, "AGC RAM program")
+                require(not cpu.regs[MODEM+80] & 0x40 and cpu.regs[MODEM+124] & 1,
+                        "AGC gate and modem enable")
             levels = (pair.factory.regs[ANALOG+32] >> 11) & 255
             require(levels == min(15, level) | min(15, 255-level) << 4, "Radio power limits")
     return pair.results()

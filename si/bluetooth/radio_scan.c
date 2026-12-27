@@ -81,24 +81,20 @@ static void measure_banks(void)
     }
 }
 
-void radio_scan_banks(void)
+uint8_t radio_scan_banks(unsigned frequency_mhz)
 {
     WIRELESS_ANALOG[11] = 0x0dd527fd;
     WIRELESS_ANALOG[12] = 0xd177;
     WIRELESS_ANALOG[10] |= 0x20;
     WIRELESS_ANALOG[21] &= ~0x380u;
     WIRELESS_ANALOG[21] |= 0x80;
-    tune(79);
+    tune(RADIO_TUNE_BASE);
     measure_banks();
 
-    tune(155);
-    unsigned bank = radio_pll_bank(155);
+    uint8_t code = RADIO_TUNE_BASE + frequency_mhz - RADIO_BAND_START_MHZ;
+    tune(code);
+    uint8_t bank = radio_pll_bank(code);
     select_bank(bank);
     WIRELESS_ANALOG[10] &= ~0x20u;
-    WIRELESS_ANALOG[11] = 0x6526 | ((bank & 127u) << 22);
-    WIRELESS_ANALOG[12] = 0x019c0377;
-    WIRELESS_ANALOG[13] = 0x255555;
-    WIRELESS_ANALOG[9] |= 0x20;
-    delay(150 * radio_config.cycles_per_us);
-    WIRELESS_ANALOG[9] |= 0x80;
+    return bank;
 }
