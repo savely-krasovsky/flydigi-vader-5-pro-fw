@@ -75,6 +75,15 @@ second IDENTIFY. No remote device answers these connection attempts.
 The [Flashplay exchange](#arm-and-pi32v2-interoperation) separately
 supplies a simulated peer.
 
+After the quiet period, four of these sessions hold Home for ten samples,
+release it, then press Home with Menu. In Bluetooth mode,
+[Main's report builder](../../main/protocol/companion.c) forwards Home
+only when the `xinput_home` setting is enabled and Menu is up. The saved
+slot test loads the default settings, which enable it. The empty slot
+test leaves all settings zero. Switch forwards both buttons in either case.
+The test follows the SPI bits into SI's hold counter and the standard
+and simple Switch reports. Neither bit appears in Xbox report 1.
+
 ## Switch over the cable
 
 The [joint boot test](../tests/arm_switch.py) runs the linked Main with
