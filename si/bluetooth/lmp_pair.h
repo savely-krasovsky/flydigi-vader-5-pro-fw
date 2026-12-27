@@ -16,6 +16,13 @@ enum PairingAction {
     PAIR_ASK_USER,
 };
 
+enum { PASSKEY_ROUNDS = 20 };
+
+static inline uint8_t passkey_round(uint32_t passkey, uint8_t bit)
+{
+    return passkey & (1u << bit) ? 0x81 : 0x80;
+}
+
 void lmp_local_check(LmpConnection *connection, uint8_t output[16]);
 void lmp_accept_check(LmpConnection *connection);
 bool lmp_verify_check(LmpConnection *connection, const uint8_t *payload);
