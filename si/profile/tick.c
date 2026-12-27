@@ -57,9 +57,12 @@ static void center(unsigned index)
 
 static bool near_target(const MotionTrack *track)
 {
-    int dx = (int16_t)track->x - track->target_x;
-    int dy = (int16_t)track->y - track->target_y;
-    return dx > -200 && dx < 200 && dy > -200 && dy < 200;
+    /* Live positions may be negative. The target stays unsigned. */
+    int x = (int16_t)track->x;
+    int y = (int16_t)track->y;
+    if (x >= track->target_x + 200 || track->target_y >= y + 200)
+        return false;
+    return track->target_x < x + 200 && y < track->target_y + 200;
 }
 
 static void hold(unsigned index)
@@ -200,8 +203,11 @@ static void tick(unsigned index)
                 track->active = 0;
                 track->ticks = 0;
             } else if (!track->active) {
+                /* Publish the reset before the first tick of the release. */
+                volatile uint16_t *age = &track->ticks;
                 track->active = 1;
-                track->ticks = 1;
+                *age = 0;
+                *age = 1;
             } else {
                 if (track->ticks >= 4)
                     track_release(index);
@@ -291,7 +297,7 @@ static void tick(unsigned index)
         case MAP_SEQUENCE:
         case MAP_SEQUENCE_RELEASE:
         case MAP_SEQUENCE_HELD:
-            track_sequence(index);
+            track_sequence(index, type);
             return;
     }
     track_release(index);
