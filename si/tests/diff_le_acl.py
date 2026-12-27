@@ -38,6 +38,16 @@ class LeHost(Records):
         self.events.append(("acl", self.load(address, size)))
 
 
+class RoutingHost(LeHost):
+    ordered_windows = ((CONTROLLER, 6712), (PACKET, 512))
+    incoming_address = None
+
+    def read_record(self, key, *args):
+        if key == HISTORY:
+            self.incoming_address = self.load(CONTROLLER+638, 6)
+        return super().read_record(key, *args)
+
+
 class LePair(KernelPair):
     def __init__(self, elf, app, model=LeHost):
         super().__init__(elf, app, ((CONTROLLER, 6712), (PACKET, 512), (SIGNAL_ID, 1)), model)
@@ -61,7 +71,7 @@ class LePair(KernelPair):
 
 
 def compare(elf, app):
-    pair = LePair(elf, app)
+    pair = LePair(elf, app, RoutingHost)
     for handle, identifier, code in product((0x50, 0x2351, 0x4abc, 0xffff), (0, 1, 255), (0, 18, 19)):
         pair.prepare()
         request = pack("<BB5H", code, identifier, 8, 9, 9, 99, 600)
@@ -115,6 +125,8 @@ def compare(elf, app):
         identity = pair.rng.randbytes(16)
         pair.receive(SECURITY, b"\x08"+identity)
         events = pair.receive(SECURITY, b"\x09\x01"+address)
+        require(all(cpu.incoming_address == address for cpu in pair.both),
+                "Received address at history read")
         require(events[0] == ("read", HISTORY, 382) and events[1][:2] == ("write", HISTORY),
                 "LE history transaction")
         index = last+1 if signature == 0x55 and not match and last < 9 else 0
@@ -127,4 +139,27 @@ def compare(elf, app):
             cpu.store(CONTROLLER+5368, bytes(380))
         pair.call("profiles_load_peers", 0x1E02F5E)
         require(pair.factory.load(CONTROLLER+5368, 380) == result[2:], "Restore LE history")
+
+    # Observe a changing packet as successive address octets arrive. Then
+    # change the shared address when the host publishes the saved cursor.
+    # Slot zero still holds the original address in the second case.
+    address = b"ABCDEF"
+    changed = b"A12345"
+    history = b"\x55\x07" + address + bytes(10*PEER-6)
+    for field, value, destination in ((638, ord("A"), PACKET+11), (86, 7, CONTROLLER+639)):
+        pair.prepare()
+        for cpu in pair.both:
+            cpu.records[HISTORY] = history
+            cpu.write(CONTROLLER+638, "B", 0)
+            cpu.write(CONTROLLER+86, "B", 0)
+            cpu.change = (field, value, destination, changed[1:])
+        pair.receive(SECURITY, b"\x09\x01" + address)
+        for cpu in pair.both:
+            require(cpu.change is None, "LE history publication")
+            require(cpu.incoming_address == (changed if field == 638 else address),
+                    "Address snapshot before comparing slot zero")
+            require(cpu.records[HISTORY][1] == 8 and cpu.read(CONTROLLER+86, "B") == (8,),
+                    "Next LE history slot")
+            start = 2 + 8*PEER
+            require(cpu.records[HISTORY][start:start+6] == changed, "LE address at history write")
     return pair.results()
