@@ -22,8 +22,15 @@ class Bluetooth(Host):
     watch_simple = False
     mode_on_clear = None
     mode_on_copy = None
+    page_change = None
 
     def run(self, count):
+        if self.page_change is not None:
+            steps = super().run(1)
+            if self.read(FRAME+50+self.page_change, "B")[0]:
+                self.store(CONTROLLER+626, b"123456")
+                self.page_change = None
+            return steps
         if (self.flag_history is None and self.wake_history is None and
                 not self.watch_simple and self.mode_on_clear is None):
             return super().run(count)
@@ -280,6 +287,20 @@ def compare(elf, app):
         record = bytes((0x53, mode, 0, rng.randrange(1, 4))) if case & 1 else bytes(4)
         linked = data[99] or (data[44] == 1 and not (data[324] and mode == 20))
         deliver(code, data, record, local_handle=bool(code == LE and linked and data[496] and not data[348]))
+    # The delayed page and the user retry take the same two snapshots
+    # of the peer address. The Bluetooth task uses a longer page timeout.
+    for index in range(6):
+        data = initial(18)
+        data[154] = 1
+        pack_into("<I", data, 360, 1 << 16)
+        data[626:632] = b"ABCDEF"
+        for cpu in pair.both:
+            cpu.store(FRAME+50, bytes(6))
+            cpu.page_change = index
+        events = deliver(CLASSIC, data)
+        require(all(cpu.page_change is None for cpu in pair.both), "Delayed page copy")
+        expected = b"FE4321" if index < 2 else b"FEDCBA"
+        require(("page", expected, 1400) in events, "Peer change during delayed paging")
     # Pairing chooses the transport after resetting the peer state.
     # Reconnection has already chosen it when control_ready is cleared.
     for code, mode in product((PAIR, CONNECT), (18, 20)):
