@@ -258,7 +258,7 @@ $(OUT)/bluetooth/lmp_role_request.o: OPT := -Os
 # Share the epilogue between the two completion and packet dispatch paths.
 $(addprefix $(OUT)/bluetooth/,lmp_authentication.o lmp_cipher.o lmp_encryption.o): OPT := -Os
 # Inline the Classic link manager calls to the controller SDK.
-$(OUT)/bluetooth/lmp_slave.o $(OUT)/bluetooth/lmp_legacy.o: OPT := -Os
+$(addprefix $(OUT)/bluetooth/,lmp_master.o lmp_slave.o lmp_legacy.o): OPT := -Os
 $(OUT)/bluetooth/lmp_pair_number.o $(OUT)/bluetooth/lmp_pair_role.o: OPT := -Os
 # Inline allocation and connection checks at both Classic request entry points.
 $(OUT)/bluetooth/lmp_tx.o $(OUT)/bluetooth/lmp_forward.o: OPT := -Os

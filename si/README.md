@@ -1903,8 +1903,12 @@ link. A vendor acknowledgement of command 102 sets bit 1 of the controller
 update word at `0x4ecc`. The pending RF calibration byte at `0x4ec8` is
 independent. The test seeds both fields and checks the intervening bytes.
 
-The [master](bluetooth/lmp_machine.c) and [slave](bluetooth/lmp_slave.c)
-dispatchers advance through multiple steps for one input. A role change
+The [master](bluetooth/lmp_master.c) and [slave](bluetooth/lmp_slave.c)
+dispatchers share [link state helpers](bluetooth/lmp_machine.c).
+They advance through multiple steps for one input. The initiator reloads
+the stage on a negative host key reply before reading the next step.
+A connected link can enter a role switch directly. Both paths are
+checked against ordered reads and writes in the emulator. A role change
 can pass the same input to the newly installed handler. The [role tests](tests/diff_lmp_role.py)
 drive the slot timers through IRQ 28. The [sniff scheduler](bluetooth/sniff_schedule.c)
 works in both native and link clocks and accounts for a second link.
