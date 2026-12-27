@@ -72,11 +72,16 @@ static void profile_gesture(void)
     if (y >= 64 && y <= 192)
         return;
     controller.gesture_latch = 1;
-    unsigned previous = controller.rumble.profile;
+    /* The Bluetooth serial task can update this byte too. A request
+     * to reduce rumble at the lower limit still writes zero. */
+    volatile uint8_t *profile = &controller.rumble.profile;
+    unsigned previous = *profile;
     unsigned level = previous;
     if (y < 64) {
-        if (!level)
+        if (!level) {
+            *profile = 0;
             return;
+        }
         if (level == RUMBLE_LOW)
             level = 0;
         else if (level == RUMBLE_MEDIUM)
@@ -93,7 +98,7 @@ static void profile_gesture(void)
         else
             level = RUMBLE_DEFAULT;
     }
-    controller.rumble.profile = level;
+    *profile = level;
     if (level != previous)
         controller.gesture_changed = 1;
     rumble_override(level);
