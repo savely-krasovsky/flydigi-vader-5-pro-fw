@@ -1703,6 +1703,15 @@ packed. The dispatcher advances the original link's queued step even
 when the saved handle no longer names a link. Tests check both roles
 and a stale handle with the same low byte as the live one.
 
+[Response handling](bluetooth/le_procedure.c) distinguishes a plain
+rejection from an unknown command and an extended rejection. The latter
+two responses rewind the step before matching the opcode. A mismatch
+keeps the earlier step, running timer and radio gates in place. Completion
+uses a short call to the refresh event handler. Both parameter and channel
+changes snapshot the event instant before issuing the radio command.
+Tests replace it inside that call and verify that the callbacks still
+receive the original values, including the unsigned wrap at zero.
+
 The two control PDU entry points have different fixed argument counts.
 Both size the fields first and restart the argument list only when
 encoding a payload. The 48-byte buffer includes the opcode. The tests

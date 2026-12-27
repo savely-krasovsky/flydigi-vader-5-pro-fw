@@ -230,6 +230,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.power.clock)"
         elif item.section == ".text.switch_rumble_apply":
             selector = "*.lto.o(.text.switch.reports)"
+        elif item.section == ".text.le_features_complete":
+            selector = "*.lto.o(.text.le.procedure)"
         elif item.section == ".text.le_find":
             selector = "*.lto.o(.text.le.requests)"
         elif item.section == ".text.le_adv_disable":

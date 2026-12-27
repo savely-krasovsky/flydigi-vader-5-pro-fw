@@ -60,7 +60,7 @@ typedef enum {
 } LeCompletion;
 
 void le_finish_procedure(LeLink *link, const struct LeReceive *packet, LeResult result);
-void le_control_action(unsigned action, LeLink *link, const struct LeReceive *packet);
+void le_control_action(uint16_t action, LeLink *link, const struct LeReceive *packet);
 void le_response_expired(void *context);
 void le_start_response_timer(LeLink *link);
 
