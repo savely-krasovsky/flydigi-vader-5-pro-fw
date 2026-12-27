@@ -4,8 +4,8 @@ import itertools
 import random
 
 from diff_kernel import KernelPair
-from machine import require
-from memory import BASE, PAGE, POOL_WINDOWS, TABLE, VALID, Memory
+from machine import OK, RETURN, VECTORS, require
+from memory import BASE, MMU, PAGE, POOL_WINDOWS, TABLE, VALID, Memory
 
 
 class MemoryPair(KernelPair):
@@ -16,8 +16,51 @@ class MemoryPair(KernelPair):
         super().check(name)
         require(self.factory.regs == self.rebuilt.regs, f"{name}: MMU registers")
         require(self.factory.writes == self.rebuilt.writes, f"{name}: MMU access order")
+        if name == "mmu_move":
+            require(self.factory.writes == [(MMU, 0x11), (MMU, 1)], "MMU tag write gate")
         for cpu in self.both:
             cpu.writes.clear()
+
+
+def interrupt_move(machine, destination):
+    """Request a timer IRQ while the first of two tags exists in both slots."""
+    core = machine.cpu
+    line = 35
+    machine.write(VECTORS + 4 * line, "I", machine.symbols.get("sleep_system_irq", 0x1E0D992))
+    core.irq_setup(VECTORS, 60)
+    core.irq_config(line, True, 3)
+    core.set_reg("icfg", 0x300)
+    core.set_reg("sp", machine.call_stack)
+    # Keep the interrupt stack clear of the active mmu_move frame.
+    core.set_reg("ssp", machine.call_stack - 128)
+    core.set_reg("rets", RETURN)
+    start = machine.symbols.get("mmu_move", 0x1030)
+    core.pc = start
+    for reg, value in enumerate((destination, BASE, 2 * PAGE)):
+        core.set_reg(reg, value)
+
+    target = TABLE + 2 * ((destination - BASE) // PAGE)
+    tags = machine.load(TABLE, 4)
+    require(machine.load(target, 4) == bytes(4), "MMU destination already mapped")
+    for _ in range(80):
+        require(machine.run(1) == 1 and core.status == OK, "MMU publication")
+        if machine.load(target, 2) == tags[:2]:
+            break
+    require(machine.load(target, 2) == tags[:2] and machine.load(TABLE, 4) == tags,
+            "No transient duplicate mapping")
+    entries = core.get_reg("irq_entries")
+    core.irq_line(line, 1)
+    for _ in range(30):
+        require(machine.run(1) == 1 and core.status == OK, "MMU IRQ dispatch")
+        if core.get_reg("irq_entries") != entries:
+            break
+    core.irq_line(line, 0)
+    require(core.get_reg("irq_entries") == entries + 1 and machine.regs[MMU] == 0x11,
+            "Timer IRQ did not interrupt the move")
+    require(machine.load(TABLE, 4) == bytes(4) and machine.load(target, 4) == tags,
+            "IRQ observed a partially moved batch")
+    machine.resume(start, 5000)
+    require(core.get_reg("icfg") == 0x300, "MMU IRQ return")
 
 
 def compare(elf, app):
@@ -58,12 +101,32 @@ def compare(elf, app):
         pair.call("mmu_extend", 0x107C, src, pages * PAGE, result=True)
         pair.call("mmu_move", 0x1030, dst, src, pages * PAGE)
         pair.call("mmu_trim", 0xF8A, dst, pages * PAGE)
-    # Exercise the zero count and a transfer longer than a single REP batch.
-    for pages in (0, 257):
-        dest = BASE + 512 * PAGE
-        pair.call("mmu_extend", 0x107C, BASE, pages * PAGE, result=True, budget=30000)
-        pair.call("mmu_move", 0x1030, dest, BASE, pages * PAGE, budget=30000)
-        pair.call("mmu_trim", 0xF8A, dest, pages * PAGE, budget=30000)
+    # REP skips a zero count and processes up to 32 tags per batch.
+    # Only the byte count rounds up. Both cursors start at the page
+    # containing the given address, even for an unaligned argument.
+    dest = BASE + 512 * PAGE
+    lengths = (0, 1, 31 * PAGE, 32 * PAGE, 32 * PAGE + 1, 257 * PAGE)
+    for flags, size in itertools.product((0x200, 0x300), lengths):
+        pages = (size + PAGE - 1) // PAGE
+        pair.call("mmu_extend", 0x107C, BASE, size, result=True, budget=30000)
+        for machine in pair.both:
+            machine.cpu.set_reg("icfg", flags)
+            if pages:
+                tag = machine.read(TABLE, "H")[0]
+                machine.write(TABLE, "H", tag | 0xC000)
+        tags = pair.factory.load(TABLE, 2 * pages) if pages else b""
+        pair.call("mmu_move", 0x1030, dest + PAGE - 1, BASE + 1, size, budget=30000)
+        require(pair.factory.cpu.get_reg("icfg") == flags, "MMU move changed IRQ mask")
+        if pages:
+            require(pair.factory.load(TABLE, 2 * pages) == bytes(2 * pages)
+                    and pair.factory.load(TABLE + 2 * 512, 2 * pages) == tags,
+                    "MMU transfer including reserved bits")
+        pair.call("mmu_trim", 0xF8A, dest, size, budget=30000)
+    pair.call("mmu_extend", 0x107C, BASE, 2 * PAGE, result=True)
+    for machine in pair.both:
+        interrupt_move(machine, dest)
+    pair.check("mmu_move")
+    pair.call("mmu_trim", 0xF8A, dest, 2 * PAGE)
     pair.call("mmu_map", 0xD86, BASE, 941 * PAGE, result=True, budget=200000)
     pair.call("mmu_unmap", 0xE86, BASE, 941 * PAGE, budget=200000)
     pair.call("mmu_disable", 0x1E2E6C0)
