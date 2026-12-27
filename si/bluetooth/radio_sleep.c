@@ -14,7 +14,7 @@ void radio_rearm_sleep(void)
 ListHead *radio_power_register(void *context, const PowerOps *ops)
 {
     radio_rearm_sleep();
-    return power_client_register(&power.clients, context, ops);
+    return power_client_register(context, ops);
 }
 
 uint32_t radio_elapsed(uint32_t usec)

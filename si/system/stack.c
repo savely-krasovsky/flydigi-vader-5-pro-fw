@@ -1,11 +1,8 @@
-#include "system/stack.h"
+#include "system/stack_pages.h"
 #include "system/fault.h"
 #include "system/kernel_state.h"
-#include "driver/mmu.h"
 #include "system/scheduler.h"
 #include <string.h>
-
-enum { GUARD_BYTE = 0x5a, GUARD_WORD = 0x5a5a5a5a };
 
 static uint32_t page_bit(unsigned index)
 {
@@ -78,52 +75,33 @@ void stack_release(uint32_t *base)
     mmu_unmap((uintptr_t)base, pages * PAGE_SIZE);
 }
 
-uint32_t *stack_base(Task *task)
-{
-    return task->stack;
-}
-
-static uintptr_t spare_begin(Task *task)
-{
-    return (uintptr_t)stack_base(task) + PAGE_SIZE;
-}
-
-static unsigned spare_size(Task *task, uintptr_t begin)
-{
-    uintptr_t pointer = (uintptr_t)task->stack_pointer;
-    return (pointer & ~(PAGE_SIZE - 1u)) - begin;
-}
-
-void stack_activate(Task *task)
-{
-    uintptr_t begin = spare_begin(task);
-    mmu_map(begin, spare_size(task, begin));
-    memset((void *)begin, GUARD_BYTE, sizeof(uint32_t));
-}
-
 Task *stack_switch(void)
 {
     Task *next = selected_tasks[0];
     Task *running = running_tasks[0];
     if (running != next) {
-        uintptr_t from = spare_begin(running);
+        uintptr_t from = spare_begin(stack_base(running));
         if ((uintptr_t)running->stack_pointer < from)
             stack_fault();
-        uintptr_t to = spare_begin(next);
+        unsigned old_size = spare_size(running, from);
+        uintptr_t to = spare_begin(stack_base(next));
         if ((uintptr_t)next->stack_pointer < to)
             stack_fault();
-        unsigned old_size = spare_size(running, from);
         unsigned new_size = spare_size(next, to);
         if (*(uint32_t *)from != GUARD_WORD)
             stack_fault();
 
         /* Pages at and above the saved stack pointer stay with their
          * task. Reassign only the unused prefix below the live stack. */
-        if (old_size > new_size)
-            mmu_trim(from + new_size, old_size - new_size);
-        else if (old_size < new_size)
-            mmu_extend(to + old_size, new_size - old_size);
-        mmu_move(to, from, old_size < new_size ? old_size : new_size);
+        int difference = (int)old_size - (int)new_size;
+        unsigned shared = old_size;
+        if (difference > 0) {
+            mmu_trim(from + new_size, difference);
+            shared = new_size;
+        } else if (difference < 0) {
+            mmu_extend(to + old_size, -difference);
+        }
+        mmu_move(to, from, shared);
         if (new_size > sizeof(uint32_t))
             memset((void *)to, GUARD_BYTE, sizeof(uint32_t));
     }

@@ -12,11 +12,11 @@ SECTIONS
     INCLUDE reconstruction/ramcode.ld
     .kernel : AT(__ram_load + ADDR(.kernel)) {
         *(.text.mmu_map .text.mmu_unmap .text.mmu_trim .text.mmu_move .text.mmu_extend)
-        *(.text.context_irq .text.stack_switch .text.stack_base)
+        *(.text.context_irq .text.stack_switch)
         /* The RAM queue, mutex and message paths share the scheduler's
          * section. Only the remaining RTOS entry points need selection. */
         *.lto.o(.text.scheduler_suspend .text.scheduler_start .text.task_cancel)
-        *.lto.o(.text.find_in_list .text.mailbox_init .text.idle_state)
+        *.lto.o(.text.find_in_list .text.mailbox_init)
         *(.text.idle_advance)
     }
     ASSERT(. <= 0x28de, "Kernel overlaps scheduler data")
@@ -70,6 +70,8 @@ SECTIONS
         */bluetooth/serial.o(.text .text.*)
         INCLUDE reconstruction/devices.ld
         INCLUDE reconstruction/stores.ld
+        *(.rodata.targets)
+        idle_targets_end = .;
         INCLUDE reconstruction/file_systems.ld
         INCLUDE reconstruction/spi.ld
         *(.rodata.clock_clients)
