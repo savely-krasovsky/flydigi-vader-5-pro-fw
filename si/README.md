@@ -1797,6 +1797,13 @@ The decoder clears the selected block, then looks up the destination
 again after the ROM fill. The tests change the link at each call boundary
 while interrupts are masked.
 
+The decoder shares register allocation with the little-endian word
+reader and the active eSCO check. Power decrease takes the low byte of the
+controller result, then sends the minimum-power indication on the current
+link. A vendor acknowledgement of command 102 sets bit 1 of the controller
+update word at `0x4ecc`. The pending RF calibration byte at `0x4ec8` is
+independent. The test seeds both fields and checks the intervening bytes.
+
 The [master](bluetooth/lmp_machine.c) and [slave](bluetooth/lmp_slave.c)
 dispatchers advance through multiple steps for one input. A role change
 can pass the same input to the newly installed handler. The [role tests](tests/diff_lmp_role.py)
