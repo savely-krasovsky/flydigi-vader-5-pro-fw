@@ -109,6 +109,12 @@ directly. Only [Switch exchanges](../link/exchange.c) refresh them from
 the internal motor cache on each poll. The model checks both grip PWM
 channels throughout the sequence.
 
+The Xbox session then checks Home on HID report 2. A two-tick press sends
+one and the release sends zero. SI queues the first status before the
+regular input report in the other DMA bank. If Home stays down for ten
+ticks, SI sends zero before the release and repeats zero on release.
+Holding Menu on the second tick prevents a Home status report.
+
 After a remote disconnect the controller releases its frame and handle.
 The test checks VM records 126, 116, 120 and 119, including the other
 three peer slots. A new SI processor starts from that NOR alone. Bluetooth

@@ -4,25 +4,11 @@ import sys
 from pathlib import Path
 from struct import pack
 
-from arm_link import BLUETOOTH, FLASHPLAY, IDENTIFY, SWITCH, MainLink, images
+from arm_link import BLUETOOTH, FLASHPLAY, HOME, IDENTIFY, MENU, SWITCH, MainLink, images
 from board import CONTROLLER, TX, packet
 from diff_dongle import check_hci
 from diff_le import RADIOS, SLOTS
 from machine import require
-
-from elf import field, sym
-from test_command import BUFFER
-
-HOME = 1 << 27
-MENU = 1 << 24
-
-
-def default_global(arm):
-    """Load Main's defaults, including the option to forward Home."""
-    address = arm.call(sym("default_global"), BUFFER)
-    size = int.from_bytes(arm.cpu.mem_read(BUFFER, 2), "little")
-    record = arm.cpu.mem_read(address, size)
-    arm.cpu.mem_write(arm.call(sym("settings")) + field("Settings.global"), bytes(record))
 
 
 def check_home(si, mode, pressed, home, menu, ticks):
@@ -51,7 +37,7 @@ def check_home(si, mode, pressed, home, menu, ticks):
 def run(main, source, mode, paired):
     link = MainLink(main, source)
     if paired and mode != FLASHPLAY:
-        default_global(link.arm)
+        link.default_global()
     reset = link.start(mode, paired)
     require(reset == (not paired and mode != FLASHPLAY), "Wireless pairing reset")
     events = []

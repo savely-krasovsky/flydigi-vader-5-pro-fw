@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from struct import pack
 
-from arm_link import BLUETOOTH, SWITCH, MainLink, images
+from arm_link import BLUETOOTH, HOME, MENU, SWITCH, MainLink, images
 from board import CONTROLLER, TX
 from diff_activity import TIMER
 from diff_classic_clock import CLOCK, IRQ, SLOTS, STATE
@@ -40,6 +40,8 @@ class Classic:
         self.mode = mode
         self.peer = PEER if mode == BLUETOOTH else PEER[::-1]
         self.link = link = MainLink(main, source)
+        if mode == BLUETOOTH:
+            link.default_global()
         reset = link.start(mode, retained is not None, retained=retained)
         require(reset == (retained is None), "Classic pairing request")
         self.events = []
@@ -54,11 +56,11 @@ class Classic:
         self.transfers = []
         self.bank = 0
 
-    def tick(self):
+    def tick(self, keys=0):
         link = self.link
         ms = link.elapse()
         self.pressed = (ms // 10) & 1  # Main A
-        link.controls.sample(self.pressed << 4, (0, 0), None)
+        link.controls.sample((self.pressed << 4) | keys, (0, 0), None)
         result = link.poll()
         self.events.append(link.si.next_frame())
         return result
@@ -131,7 +133,7 @@ class Classic:
         self.fire(TIMEOUT, now)
         si.reads.clear()
 
-    def exchange(self, data=b"", *, llid=LMP):
+    def exchange(self, data=b"", *, llid=LMP, keys=0, status=None):
         si, frame, bank = self.si, self.frame, self.bank
         # Complete any previous transmissions and alternate RX banks.
         si.write(frame+90, "BB", 1, 1)
@@ -144,12 +146,16 @@ class Classic:
             offset, = si.read(frame+24+2*index, "H")
             header, = si.read(frame+36+2*index, "H")
             packets.append((header & 3, si.load(EXCHANGE+offset, (header >> 3) & 1023)))
-        for kind, packet in packets:
-            if kind == ACL and packet[2:5] == b"\x51\x00\xa1":
-                self.check_input(packet)
+        reports = [p for kind, p in packets if kind == ACL and p[2:5] == b"\x51\x00\xa1"]
+        if status is not None:
+            expected = channel(0x51, bytes((0xA1, 2, status)))
+            require(reports[:1] == [expected], "Home status before the regular Xbox report")
+            reports = reports[1:]
+        for packet in reports:
+            self.check_input(packet)
         self.transfers.append(packets)
         self.bank ^= 1
-        return self.tick()
+        return self.tick(keys)
 
     def check_input(self, packet):
         # At the radio IRQ, the latest Main sample is the one from tick().
@@ -250,6 +256,29 @@ class Classic:
             require(send()[9:11] == bytes(2), "Xbox motor stop")
             self.link.controls.grips(bytes(2), (255, 0))
 
+    def home(self):
+        # Each exchange drains the previous tick before sampling the keys.
+        # A two-tick press sends report 2 with one, then zero on release.
+        send = self.exchange
+        send()
+        send(keys=HOME)
+        send(keys=HOME)
+        send(status=1)
+        require(len(self.transfers[-1]) == 2, "Home status and input in separate DMA banks")
+        send(status=0)
+        send()
+        # At ten ticks SI sends zero even before release, then repeats it.
+        for tick in range(10):
+            send(keys=HOME, status=1 if tick == 2 else None)
+        send(status=0)
+        send(status=0)
+        send()
+        # Menu blocks the second Home sample in Main. No status is sent.
+        send(keys=HOME)
+        send(keys=HOME | MENU)
+        send()
+        send()
+
     def close(self, reconnect):
         si = self.si
         # A reconnect ends during setup. On the first connection the peer
@@ -277,6 +306,8 @@ def run(main, source, mode, retained):
     radio.connect(reconnect)
     if not reconnect:
         radio.hid()
+        if mode == BLUETOOTH:
+            radio.home()
     radio.close(reconnect)
     if reconnect:
         require(retained == before == si.contents(), "Reconnect changed NOR")
