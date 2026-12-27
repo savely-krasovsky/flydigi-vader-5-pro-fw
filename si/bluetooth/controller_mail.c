@@ -1,6 +1,6 @@
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp.h"
-#include "system/fault.h"
+#include "system/assert.h"
 #include "system/event.h"
 #include "system/interrupt.h"
 #include "system/task_config.h"
@@ -9,17 +9,13 @@
 
 enum { POST_RETRY_TICKS = 2 };
 
-void controller_post(uint32_t type, unsigned count, ...)
+void controller_post(uint32_t type, int count, ...)
 {
     uint32_t words[16];
-    if (count >= sizeof words / sizeof words[0]) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    BR23_ASSERT((unsigned)count < sizeof words / sizeof words[0]);
     va_list args;
     va_start(args, count);
-    for (unsigned i = 0; i < count; i++)
+    for (int i = 0; i < count; i++)
         words[i] = va_arg(args, uint32_t);
     va_end(args);
 
@@ -32,15 +28,15 @@ void controller_post(uint32_t type, unsigned count, ...)
 
 /* A radio interrupt cannot wait for a mailbox slot. The consumer itself
  * can also be the producer, in which case retrying would stall the task. */
-MessageResult controller_post_link(RadioLink *link, unsigned count, ...)
+static MessageResult post_link(RadioLink *link, int count, va_list args)
 {
+    /* BR23 places the argument cursor just after the four-word event.
+     * A fourth payload word consumes that slot on the final read. Give
+     * it its own storage here so the same message stays in bounds. */
     uint32_t words[5];
     words[0] = (uintptr_t)link;
-    va_list args;
-    va_start(args, count);
-    for (unsigned i = 1; i <= count; i++)
+    for (int i = 1; i <= count; i++)
         words[i] = va_arg(args, uint32_t);
-    va_end(args);
 
     MessageResult result;
     while ((result = task_post(controller_name, CONTROLLER_LINK_EVENT, count + 1, words)) ==
@@ -52,23 +48,41 @@ MessageResult controller_post_link(RadioLink *link, unsigned count, ...)
     return result;
 }
 
-int controller_link_command(unsigned handle, unsigned count, ...)
+MessageResult controller_post_link(RadioLink *link, int count, ...)
 {
-    LmpConnection *connection = lmp_by_handle(handle);
+    va_list args;
+    va_start(args, count);
+    MessageResult result = post_link(link, count, args);
+    va_end(args);
+    return result;
+}
+
+static int post_command(LmpConnection *connection, int count, va_list args)
+{
     if (!connection)
         return -22;
 
     uint32_t words[8];
+    BR23_ASSERT((unsigned)count + 1 < sizeof words / sizeof words[0]);
     words[0] = (uintptr_t)connection;
-    va_list args;
-    va_start(args, count);
-    for (unsigned i = 0; i < count; i++)
-        words[i + 1] = va_arg(args, uint32_t);
-    va_end(args);
+    uint32_t *command = &words[1];
+    for (int i = 0; i < count; i++)
+        command[i] = va_arg(args, uint32_t);
+
     MessageResult result;
     while ((result = task_post(controller_name, CONTROLLER_LINK_COMMAND, count + 1, words)) ==
            MESSAGE_FULL)
         task_delay(POST_RETRY_TICKS);
+    return result;
+}
+
+int controller_link_command(unsigned handle, int count, ...)
+{
+    LmpConnection *connection = lmp_by_handle(handle);
+    va_list args;
+    va_start(args, count);
+    int result = post_command(connection, count, args);
+    va_end(args);
     return result;
 }
 

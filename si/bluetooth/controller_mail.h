@@ -15,8 +15,8 @@ enum {
 };
 
 void controller_voice_request(void);
-void controller_post(uint32_t type, unsigned count, ...);
-MessageResult controller_post_link(RadioLink *link, unsigned count, ...);
-int controller_link_command(unsigned handle, unsigned count, ...);
+void controller_post(uint32_t type, int count, ...);
+MessageResult controller_post_link(RadioLink *link, int count, ...);
+int controller_link_command(unsigned handle, int count, ...);
 
 #endif

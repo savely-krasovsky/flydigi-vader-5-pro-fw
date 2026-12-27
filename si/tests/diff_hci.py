@@ -219,13 +219,24 @@ def compare_controller_mail(elf, app):
         words = tuple(range(40, 40+n))
         pair.call("controller_post", 0x1E17EEA, 0x400002, n, *words, budget=15000)
         consume(0x400002, *words)
-        if n < 5:
+        if n < 4:
             pair.call("controller_post_link", 0x1E17F6C, link, n, *words, result=True)
             consume(0x400001, link, *words)
+
+    # A fourth event word in the original uses the slot occupied by the
+    # argument cursor after its final read. Check the complete message.
+    tail = (0x1234, 0x5678, 0x9ABC, 0xDEF0)
+    pair.call("controller_post_link", 0x1E17F6C, link, len(tail), *tail, result=True)
+    consume(0x400001, link, *tail)
     for cpu in pair.both:
         cpu.write(connection+88, "H", 0x2A)
         cpu.write(connection+116, "I", link)
-    pair.call("controller_link_command", 0x1E18246, 0x2B, 2, 0x406, 0x13, result=True)
+    absent = pair.call("controller_link_command", 0x1E18246, 0x2B, 2, 0x406, 0x13,
+                       result=True)
+    require(absent == (-22 & 0xFFFFFFFF), "Unknown command handle")
+    for handle, expected in ((0, 1), (0x2B, 0)):
+        result = pair.call("classic_disconnect", 0x1E20036, handle, 0x13, result=True)
+        require(result == expected, "Only the zero handle fails synchronous lookup")
     pair.call("controller_link_command", 0x1E18246, 0x2A, 2, 0x406, 0x08, result=True)
     consume(0x400003, connection, 0x406, 0x08)
     for reason in (0x13, 0x16, 0xFF):

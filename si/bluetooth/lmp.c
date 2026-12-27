@@ -6,7 +6,6 @@
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
-#include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/format.h"
 #include "system/fault.h"
@@ -142,35 +141,6 @@ void lmp_request_extended_features(LmpConnection *connection)
 void lmp_read_version(unsigned handle)
 {
     lmp_request_version(lmp_by_handle(handle));
-}
-
-int classic_disconnect(unsigned handle, uint8_t reason)
-{
-    enum { DISCONNECT_COMMAND = 0x0406, LOCAL_HOST = 0x16, ESCO = 2 };
-    enum { REMOVE_SCO = 44, REMOVE_ESCO = 13, WAIT_REMOVE_SCO = 83, WAIT_REMOVE_ESCO = 85 };
-
-    if (lmp_by_handle(handle))
-        return controller_link_command(handle, 2, DISCONNECT_COMMAND, reason);
-    if (!handle)
-        return 1;
-
-    /* Synchronous links use a local termination reason independently of
-     * the reason in the host command. The PDU carries the air handle. */
-    for (LmpConnection *c = connections; c < connections + BR_EDR_LINKS; ++c) {
-        EscoConnection *audio = c->esco;
-        if (!audio || audio->handle != handle)
-            continue;
-        if (audio->link_type == ESCO) {
-            lmp_request(c, literals.remove_esco_fields, ESCAPE_4 << 1, REMOVE_ESCO,
-                        audio->parameters.handle, LOCAL_HOST);
-            c->step = WAIT_REMOVE_ESCO;
-        } else {
-            lmp_request(c, literals.remove_sco_fields, REMOVE_SCO << 1, audio->parameters.handle,
-                        LOCAL_HOST);
-            c->step = WAIT_REMOVE_SCO;
-        }
-    }
-    return 0;
 }
 
 void classic_reset(void)
