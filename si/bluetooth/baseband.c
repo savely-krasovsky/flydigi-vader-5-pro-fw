@@ -1,16 +1,7 @@
 #include "bluetooth/baseband.h"
-#include "bluetooth/access_code.h"
 #include "system/fault.h"
 #include <stdlib.h>
 #include <string.h>
-
-void radio_tx_prepare(RadioFrame *frame, unsigned slot, const void *payload, unsigned length,
-                      unsigned llid, unsigned type)
-{
-    radio_tx_pointer(frame, slot, payload);
-    frame->tx_header[slot] = (length << 3) | 4 | llid;
-    radio_link_control(frame, slot, type);
-}
 
 void radio_tx_clear(RadioFrame *frame, unsigned slot)
 {

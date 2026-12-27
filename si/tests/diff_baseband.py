@@ -34,12 +34,15 @@ def compare(elf, app):
             return base if machine.reads & 1 else base+32
 
         machine.cpu.set_mmio(remap)
+        machine.write(FRAME+32, "HH", 0xBFDF, 0x7F6D)
     for slot in (0, 1):
         pair.call("radio_tx_prepare", 0x1E22280, FRAME, slot, EXCHANGE+80, 17, 3, 6)
     for machine in pair.both:
         machine.cpu.set_mmio(machine.mmio)
         require(machine.reads == 364 and machine.read(FRAME+24, "HH") == (48, 48),
                 "TX descriptors use the second exchange base")
+        require(machine.read(FRAME+32, "4H") == (0xC096, 0x4026, 143, 143),
+                "TX keeps link flags and packs length, flow and LLID")
 
     pair.call("bulk_start", 0x1E1F90C)
 
@@ -55,6 +58,18 @@ def compare(elf, app):
     enqueue(0, allocate(1))
     enqueue(LINK+1024, allocate(2))  # A link without a frame.
     enqueue(LINK, 0)
+    # An ordinary control packet leaves user data and the current
+    # packet type in both TX banks alone. Only DUT mode clears them.
+    user = allocate(2)
+    control = allocate(3)
+    enqueue(LINK, user)
+    enqueue(LINK, control)
+    for head, packet in ((USER, user), (CONTROL, control)):
+        front = pair.call("transmit_front", 0x1E1CF02, head, result=True)
+        require(front == packet, "Normal ACL and control queues stay independent")
+        pair.call("transmit_release", 0x1E1CC3C, packet)
+    require(pair.factory.read(FRAME+32, "HH") == (0xC096, 0x4026), "Normal frame retained")
+
     for case in ("none", "first", "second", "both", "shared"):
         for machine in pair.both:
             machine.write(LINK+276, "I", LINK+512)
@@ -70,6 +85,8 @@ def compare(elf, app):
         require(front == queued[0], "ACL user FIFO")
         control = allocate(3)
         enqueue(LINK, control)
+        require(pair.factory.read(FRAME+32, "HH") == (0xC090, 0x4020) and
+                pair.factory.read(TX, "II") == (0, 0), "DUT resets both transmit banks")
         for head, value in ((CONTROL, control), (USER, 0)):
             front = pair.call("transmit_front", 0x1E1CF02, head, result=True)
             require(front == value, "Control queue in test mode")

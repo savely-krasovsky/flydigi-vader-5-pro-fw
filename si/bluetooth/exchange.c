@@ -8,41 +8,6 @@
 ClassicExchange classic_exchange;
 uint8_t coexistence_timer;
 
-void radio_frame_edr(RadioFrame *frame, uint8_t enable)
-{
-    if (enable)
-        frame->mode |= 8;
-    else
-        frame->mode &= ~8u;
-}
-
-void radio_frame_key(RadioFrame *frame, const uint8_t *key)
-{
-    for (unsigned i = 0; i < 8; ++i)
-        frame->key[i] = key[2 * i] | (key[2 * i + 1] << 8);
-}
-
-void radio_frame_encryption(RadioFrame *frame, uint8_t rx, uint8_t tx)
-{
-    enum { RX_ENABLE = 1 << 15, TX_ENABLE = 1 << 7 };
-    frame->link_control[0] &= ~(TX_ENABLE | RX_ENABLE);
-    frame->link_control[1] &= ~(TX_ENABLE | RX_ENABLE);
-    unsigned mode = (rx << 15) | (tx << 7);
-    frame->link_control[0] |= mode;
-    frame->link_control[1] |= mode;
-}
-
-int radio_multiple_links(void)
-{
-    uint8_t count = 0;
-    FOR_EACH_RADIO_LINK(link)
-    {
-        if (link->frame && !(link->link_flags & LINK_TWS))
-            ++count;
-    }
-    return count > 1;
-}
-
 void radio_fill_channels(uint8_t zero_based)
 {
     /* The carrier test uses MHz above 2400, normal operation above 2402. */

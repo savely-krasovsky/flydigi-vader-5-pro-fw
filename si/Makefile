@@ -70,7 +70,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    driver/power_wake.o driver/client_sleep.o bluetooth/le_event_irq.o bluetooth/le_slot_release.o \
                    bluetooth/packet_pool.o bluetooth/le_queue.o bluetooth/le_radio.o \
                    bluetooth/le_deadline.o bluetooth/le_sleep.o \
-                   bluetooth/radio_frame.o bluetooth/radio_offset.o bluetooth/le_slot.o \
+                   bluetooth/radio_offset.o bluetooth/le_slot.o \
                    bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o bluetooth/le_submit.o \
                    bluetooth/le_service.o bluetooth/bytes.o bluetooth/le_peripheral.o bluetooth/le_config.o \
                    bluetooth/le_link_command.o bluetooth/le_adv_command.o bluetooth/le_host.o \
@@ -87,6 +87,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    usb/memory.o usb/config.o usb/power.o usb/port.o usb/mode.o \
                    usb/mass_setup.o usb/mass_worker.o usb/standard.o usb/request.o usb/descriptor.o \
                    usb/report_select.o usb/setup.o \
+                   bluetooth/acl_transmit.o bluetooth/radio_frame.o \
                    bluetooth/voice_port.o bluetooth/voice_schedule.o bluetooth/voice_packet.o \
                    bluetooth/baseband.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o \
@@ -155,7 +156,7 @@ OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(filter-out $(SDK_REPLACED),$(SOURCES))) $
 OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
-MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq \
+MODULES := bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq \
            bluetooth/hci_event bluetooth/hid_input bluetooth/host_start bluetooth/inquiry_event \
            bluetooth/le_adv_schedule bluetooth/le_alloc \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
