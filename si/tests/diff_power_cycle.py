@@ -436,7 +436,7 @@ def compare_shutdown(elf, app):
 
 
 def compare_power_down(elf, app):
-    from flash import ROUTE, SFC
+    from flash import ROUTE, Flash
 
     control = 0x1E0000
 
@@ -503,4 +503,61 @@ def compare_power_down(elf, app):
             require(cpu.events == clears and not cpu.regs[SFC] & 1, "Analog and flash shutdown")
             require(bool(cpu.p33.regs[0xA0] & 16) == (adapter in (11, 41)), "5 V edge check")
         pair.check("shutdown_power_off")
-    return pair.results()
+    counts, reached = pair.results()
+
+    class ResetRequested(Exception):
+        pass
+
+    class RetainedShutdown(Shutdown):
+        """Conditional path with the previously executed USB instructions still cached."""
+
+        def __init__(self, **options):
+            super().__init__(**options)
+            entry = self.symbols.get("board_disconnect_usb", 0x1E0ADA6)
+            disable = self.symbols.get("usb_disable", 0x1E01C16)
+            self.usb_code = range(entry, entry + 4), range(disable, disable + 22)
+            self.delayed = True
+            self.requests = 0
+            self.cached = []
+            self.hits = []
+            self.reset_at = None
+
+        def p33_access(self, op, address, value):
+            super().p33_access(op, address, value)
+            if op == SET and address == 0xA0 and value & 16:
+                self.reset_at = self.requests
+
+        def fetch_with_sfc_off(self, pc):
+            require(pc in self.cached, f"Uncached instruction at {pc:#x}")
+            self.hits.append(pc)
+
+        def run(self, count):
+            if self.reset_at is not None and not self.p33.frame:
+                raise ResetRequested
+            if self.requests:
+                # Only single-step the last retry to stop on the P33 reset command.
+                return Flash.run(self, 1 if self.requests >= 100 else count)
+            pc = self.cpu.pc & 0x1FFFFFF
+            ran = super().run(1)
+            if ran and self.regs[SFC] & 1 and any(pc in span for span in self.usb_code):
+                self.cached.append(pc)
+            return ran
+
+    pair = UsbPair(elf, app, ((POWER, 352), (CONTROLLER, 360), (0x6D8C, 1)), RetainedShutdown)
+    for cpu in pair.both:
+        cpu.board_setup()
+        cpu.p33.regs.update({0xA1: 0, 0xA0: 0})
+        try:
+            cpu.call(cpu.symbols.get("shutdown_power_off", 0x272), budget=100000)
+        except ResetRequested:
+            pass
+        else:
+            raise AssertionError("Expected the shutdown retry limit")
+        require(cpu.reset_at == 101 and cpu.read(0x6D8C, "B") == (101,), "Power-off reset limit")
+        require(all(code.start in cpu.cached for code in cpu.usb_code), "First USB shutdown")
+        require(cpu.hits == cpu.cached * 100, "Only previously fetched USB code")
+        require(cpu.events == [("clear", 0x1E1900, 244)] * 101, "Analog shutdown on every retry")
+        require(cpu.p33.regs[0xA0] & 16 and not cpu.regs[SFC] & 1, "Reset after failed shutdown")
+    pair.check("shutdown with USB code retained")
+    calls, seen = pair.results()
+    return counts + calls, reached | seen

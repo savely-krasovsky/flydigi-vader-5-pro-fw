@@ -1,6 +1,5 @@
 """Trace every instruction while the serial flash controller is disabled."""
 
-from machine import require
 from sleep import Peripherals
 
 CACHE = 0x101000
@@ -29,6 +28,9 @@ class Flash(Peripherals):
             return self.regs[SFC] | (1 << 31)
         return super().mmio(address, width, write, value)
 
+    def fetch_with_sfc_off(self, pc):
+        raise AssertionError(f"Fetch at {pc:#x} while flash is off")
+
     def run(self, count):
         active = self.regs[SFC] & 1
         start = self.cpu.steps
@@ -37,8 +39,8 @@ class Flash(Peripherals):
         n, rows = trace
         if not active or self.changes:
             for step, pc in enumerate(rows[:n * 20:20], start):
-                if not active:
-                    require((pc & 0x1FFFFFF) < 0x30000, f"Fetch at {pc:#x} while flash is off")
+                if not active and (pc & 0x1FFFFFF) >= 0x30000:
+                    self.fetch_with_sfc_off(pc)
                 active = self.changes.get(step, active)
         return self.record(trace)
 
