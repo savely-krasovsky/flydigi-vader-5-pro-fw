@@ -11,7 +11,7 @@ from struct import pack
 
 from board import CONTROLLER, packet as board_packet
 from diff_dongle import boot_model, boot_pointers, check_hci, compare_state
-from diff_le import RADIOS, SLOTS, list_entries
+from diff_le import LAYER, RADIOS, SLOTS, list_entries
 from diff_le_adv import PEER
 from diff_le_link import connect_payload
 from diff_le_rx import RX_IRQ, descriptor, receive_buffer
@@ -103,6 +103,10 @@ def compare(elf, app):
     host, = a.read(CONTROLLER+508, "I")
     arena, = a.read(host, "I")
     original, linked = observe_host(a), observe_host(b)
+    released = ([], [])
+    for cpu, log in zip((a, b), released, strict=True):
+        cpu.observe_call(cpu.symbols.get("le_dma_release", 0x1E0E596),
+                         lambda packet, *_, log=log: log.append(packet))
     counts = Counter()
 
     def check():
@@ -115,16 +119,21 @@ def compare(elf, app):
             require(a.load(link, 304) == b.load(link, 304), "LE link state")
             for transfer in list_entries(a, link+124):
                 require(a.load(transfer, 12) == b.load(transfer, 12), "ACL transfer")
-        require(original == linked, "H4, mailbox and DMA ownership trace")
+        require(original == linked and released[0] == released[1],
+                "H4, mailbox and DMA ownership trace")
 
-    def check_event(expected):
-        require(len(original) == 2 and original[0][:2] == ("H4", 4) and
-                original[0][3] == expected and original[1] == ("post", 0x400001, ()),
-                "H4 event and host mailbox wake")
+    def check_events(*events):
+        require(len(original) == 2*len(events), "H4 event count")
+        for index, expected in enumerate(events):
+            data, post = original[2*index:2*index+2]
+            require(data[:2] == ("H4", 4) and data[3] == expected and
+                    post == ("post", 0x400001, ()), "H4 event and host mailbox wake")
 
     def interrupt():
         original.clear()
         linked.clear()
+        for log in released:
+            log.clear()
         for cpu in (a, b):
             cpu.tracking = True
             cpu.regs[20] = 1 << 8
@@ -140,32 +149,35 @@ def compare(elf, app):
         check()
         return [(kind, data) for kind, data in first if kind != "led"]
 
-    check()
-    for cpu in (a, b):
-        advertiser, = cpu.read(RADIOS+472, "I")
-        address = cpu.load(advertiser+5, 6)
-        packet = receive_buffer(cpu, 1)
-        descriptor(cpu, 1, 1, 0x45, 34 << 8)
-        cpu.store(packet+25, connect_payload(PEER, address, 5))
-    require(not interrupt(), "Unexpected host response to connection")
-    link, = a.read(RADIOS+472, "I")
-    require(a.read(link+112, "H") == (0x50,), "Connected LE handle")
-    complete = bytes.fromhex("3e13010050000101")+PEER+bytes.fromhex("28000200640000")
-    check_event(complete)
-    counts["LE scheduled connection"] += 1
+    def connect(peer, kind):
+        for cpu in (a, b):
+            advertiser, = cpu.read(RADIOS+472, "I")
+            address = cpu.load(advertiser+5, 6)
+            packet = receive_buffer(cpu, 1)
+            descriptor(cpu, 1, 1, 5 | kind << 6, 34 << 8)
+            cpu.store(packet+25, connect_payload(peer, address, 5))
+        require(not interrupt(), "Unexpected host response to connection")
+        link, = a.read(RADIOS+472, "I")
+        require(a.read(link+112, "H") == (0x50,), "Connected LE handle")
+        complete = bytes.fromhex("3e130100500001")+bytes([kind])+peer+bytes.fromhex("28000200640000")
+        check_events(complete)
+        counts["LE scheduled connection"] += 1
+        return link
 
-    def receive(bank, att):
-        payload = pack("<HH", len(att), ATT)+att
+    def deliver(bank, llid, payload):
         packet = receive_buffer(a, bank)
         for cpu in (a, b):
             cpu.write(RADIOS+16, "H", bank)
             cpu.write(RADIOS+102+bank, "B", 1)
             require(receive_buffer(cpu, bank) == packet, "RX bank address")
-            descriptor(cpu, bank, 0x101, 0, len(payload) << 8 | 2)
+            descriptor(cpu, bank, 0x101, 0, len(payload) << 8 | llid)
             cpu.store(packet+25, payload)
+        return packet+21, interrupt()
+
+    def receive(bank, att):
+        payload = pack("<HH", len(att), ATT)+att
         received = pack("<HH", 0x2050, len(payload))+payload
-        pointer = packet+21
-        packets = interrupt()
+        pointer, packets = deliver(bank, 2, payload)
         require(original[:3] == [("H4", 2, pointer, received),
                                  ("post", 0x400002, (pointer, len(received))),
                                  ("receive", pointer, received)], "ACL packet handoff")
@@ -188,13 +200,35 @@ def compare(elf, app):
         if completed:
             event = pack("<BBBHH", 0x13, 5, 1, 0x50, completed)
             require(packets == [(4, event)], "HCI completion count")
-            check_event(event)
+            check_events(event)
             require(a.read(link+124, "II") == (link+124, link+124), "Outstanding ACL leak")
         else:
             require(not original and not packets, "Early ACL acknowledgement")
         counts["LE scheduled TX completion"] += 1
 
-    def request(bank, att, response):
+    def disconnect(bank):
+        pending = a.read(TX, "II")
+        _, packets = deliver(bank, 3, b"\x02\x13")
+        # Four commands from the initial advertising sequence recur after
+        # the link and its transfers have been torn down.
+        expected = [(4, bytes.fromhex("050400500013")), (4, bytes.fromhex("fe020000"))]
+        for command in (6, 8, 9, 10):
+            opcode = bytes((command, 0x20))
+            entry, = [p for kind, p in trace if kind == 1 and p[:2] == opcode]
+            expected.extend(((1, entry), (4, b"\x0e\x04\x01"+opcode+b"\0")))
+        require(packets == expected, "LE disconnect and HCI advertising restart")
+        check_events(*(packet for kind, packet in expected if kind == 4))
+        require(a.read(CONTROLLER+90, "BB") == (0, 0) and
+                a.read(CONTROLLER+468, "B") == (0,), "Host retained subscriptions")
+        require(a.read(LAYER+36, "II") == (LAYER+36, LAYER+36) and
+                a.read(SLOTS, "I") == (RADIOS,) and a.read(RADIOS+476, "I") == (0x1E1A8F0,),
+                "LE release and advertiser replacement")
+        for packet in pending:
+            if packet:
+                require(released[0].count(packet) == 1, "Abandoned TX buffer was not freed once")
+        counts["LE scheduled disconnect"] += 1
+
+    def request(bank, att, response, *, pending=False):
         pointer, packets = receive(bank, att)
         reply = pack("<HH", len(response), ATT)+response
         require(packets == [(2, pack("<HH", 0x50, len(reply))+reply)], "ATT response")
@@ -204,20 +238,26 @@ def compare(elf, app):
         require(a.read(transfer+8, "B") == (len(fragments),), "Outstanding ACL fragments")
         for index, data in enumerate(fragments):
             bank_content(index, data, 1 if index else 2)
-            acknowledge(index, completed=int(index+1 == len(fragments)))
-
-    request(0, b"\x02\x85\0", b"\x03\x17\0")
-    request(1, b"\x0a\x0e\0", b"\x0b7.1.2.1")
-    # The firmware returns all six characteristic declarations even though
-    # it advertised MTU 23. Only the second bank completes this ACL packet.
-    request(0, pack("<BHHH", 8, 22, 40, 0x2803),
-            bytes.fromhex("0907 17000218004a2a 1900041a004c2a 1b00021c004b2a "
-                          "1d001a1e004d2a 21001a22004d2a 25001a26004d2a"))
+            if pending and index == len(fragments)-1:
+                require(a.read(transfer+8, "B") == (1,), "One fragment left before termination")
+                return
+            acknowledge(index, completed=index+1 == len(fragments))
 
     def command(bank, data):
         pointer, packets = receive(bank, b"\x52\x27\0"+data)
         require(not packets and original[3:] == [("release", pointer)] and
                 a.read(TX, "II") == (0, 0), "Unexpected write command response")
+
+    check()
+    link = connect(PEER, 1)
+    request(0, b"\x02\x85\0", b"\x03\x17\0")
+    request(1, b"\x0a\x0e\0", b"\x0b7.1.2.1")
+    # The firmware returns all six characteristic declarations even though
+    # it advertised MTU 23. Only the second bank completes this ACL packet.
+    discovery = pack("<BHHH", 8, 22, 40, 0x2803)
+    declarations = bytes.fromhex("0907 17000218004a2a 1900041a004c2a 1b00021c004b2a "
+                                 "1d001a1e004d2a 21001a22004d2a 25001a26004d2a")
+    request(0, discovery, declarations)
 
     # Main's board_exchange consumes CompanionFeedback at bytes 12 and 13
     # of the SPI frame. Check replacement and stop before the next sample.
@@ -235,17 +275,21 @@ def compare(elf, app):
     # The identity query is silent until the UART characteristic is enabled.
     version = b"\xa5\x01"
     command(1, version)
-    pointer, packets = receive(0, pack("<BHH", 18, 41, 1))
-    require(packets == [(2, bytes.fromhex("500005000100040013"))] and
-            len(original) == 3, "CCCD Write Response precedes the one-tick delay")
-    bank_content(0, b"\x01\0\x04\0\x13")
-    require(a.read(CONTROLLER+91, "B") == (1,), "Host enabled notifications")
 
     def direct(pointer, packets, expected, size):
         require(not packets and len(original) == 5 and original[3][0] == "route" and
                 original[3][2:] == (size, expected) and original[4] == ("release", pointer),
                 "Direct ACL send before RX release")
 
+    def subscribe(bank):
+        pointer, packets = receive(bank, pack("<BHH", 18, 41, 1))
+        require(packets == [(2, bytes.fromhex("500005000100040013"))] and
+                len(original) == 3, "CCCD Write Response precedes the one-tick delay")
+        bank_content(0, b"\x01\0\x04\0\x13")
+        require(a.read(CONTROLLER+91, "B") == (1,), "Host enabled notifications")
+        return pointer
+
+    pointer = subscribe(0)
     # Resuming the sleeping host after one tick adds a second transfer
     # to the list. This time each TX bank holds a complete ACL packet.
     update = pack("<HHBB5H", 12, 5, 0x12, 1, 8, 9, 9, 99, 600)
@@ -261,4 +305,20 @@ def compare(elf, app):
     direct(pointer, packets, pack("<HH", 0x2050, len(notification))+notification, 30)
     bank_content(0, notification)
     acknowledge(0)
+    disconnect(0)
+
+    # A different, public address gets the freed handle. The subscription
+    # belongs to the old connection, but the parameter request is still
+    # pending after the restart. A repeated subscription waits one tick
+    # again without sending a second update.
+    link = connect(bytes(range(1, 7)), 0)
+    command(0, version)
+    require(a.read(CONTROLLER+460, "B") == (1,), "Parameter request remains pending")
+    pointer = subscribe(1)
+    require(not advance() and original[3:] == [("release", pointer)] and
+            a.read(TX+4, "I") == (0,), "Duplicate connection parameter request")
+    acknowledge(0)
+    # Terminate while the second DMA bank still owns the continuation.
+    request(0, discovery, declarations, pending=True)
+    disconnect(1)
     return counts, a.coverage()
