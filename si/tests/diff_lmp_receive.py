@@ -1,5 +1,6 @@
 """The shared LMP decoder, including transaction IDs and vendor commands."""
 
+from diff_classic_clock import CLOCK, SLOTS
 from diff_discovery import DATA, DEVICE, INFO, PEER, event, setup
 from diff_lmp_event import notify
 from diff_lmp_release import connected, delays
@@ -170,6 +171,46 @@ def compare_name(elf, app):
     return pair.results()
 
 
+def switch_timer_handoff(pair):
+    pair.call("lmp_role_close", 0x1E1E10C, FIRST)
+    pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+    previous, = pair.factory.read(FIRST+132, "I")
+    pair.windows += ((previous, 20),)
+    for cpu in pair.both:
+        cpu.write(FIRST+40, "B", 0)
+        cpu.write(FIRST+42, "B", 0)
+        cpu.write(FIRST+45, "B", 1)
+        cpu.write(INFO+121, "B", 32)
+
+    # Reserve real slots before intercepting allocation. In both directions
+    # a new role switch can own the link by the time the allocator returns.
+    slots = [pair.call("slot_timer_allocate", 0x1E21C0A, result=True) for _ in range(2)]
+    for slot, pdu in zip(slots, ([39, 0x34, 0x12, 0, 0], [6, 19])):
+        for cpu in pair.both:
+            cpu.write(FIRST+132, "I", 0)
+        pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+        active, = pair.factory.read(FIRST+132, "I")
+        pair.windows += ((active, 20),)
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = 400
+            cpu.write(FIRST+132, "I", previous)
+
+            def allocate(*_, cpu=cpu):
+                cpu.events.append(("allocate", slot))
+                cpu.write(FIRST+132, "I", active)
+                return slot
+
+            cpu.hook(cpu.symbols.get("slot_timer_allocate", 0x1E21C0A), allocate)
+        receive(pair, bytes(pdu))
+        for cpu in pair.both:
+            require(cpu.events.count(("allocate", slot)) == 1, "One allocation per role switch")
+            require(cpu.read(previous+12, "B") == (255,), "Previous timer untouched")
+            require(cpu.read(active+12, "B") == (slot,), "Timer assigned to the current switch")
+            require(cpu.read(active+4, "I") == (0x1234 if pdu[0] == 39 else 0,),
+                    "Instant belongs to the active request")
+            require(cpu.regs[SLOTS+4+4*slot] == 404, "Role switch after four slots")
+
+
 def complete_during_handoff(pair):
     replacement = open_link(pair, 1, 1)
     for cpu in pair.both:
@@ -215,6 +256,12 @@ def compare_roles(elf, app):
         receive(pair, bytes([98]))
         event(pair)
         event(pair)
+    for request in (23, 24):
+        for cpu in pair.both:
+            cpu.write(FIRST+75, "B", 2)
+        receive(pair, bytes([8, request, 30]))
+        require(pair.factory.read(FIRST+75, "B") == (0,), "Rejected sniff transition")
+    switch_timer_handoff(pair)
     complete_during_handoff(pair)
     return pair.results()
 
