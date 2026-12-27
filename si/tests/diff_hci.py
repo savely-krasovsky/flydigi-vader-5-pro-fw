@@ -339,6 +339,14 @@ def compare_dispatch(elf, app):
             result = {0x1403: b"\x00\x2a\x00\x64", 0x1405: b"\x00\x2a\x00\x00"}.get(opcode, b"\1")
             process(complete(opcode, result))
 
+    # Both status replies use the low twelve handle bits. No active
+    # connection is required to report the fixed quality and RSSI values.
+    for handle in (0, 0x0EFF):
+        encoded = handle.to_bytes(2, "little")
+        for opcode, value in ((0x1403, 100), (0x1405, 0)):
+            submit(opcode, encoded)
+            process(complete(opcode, b"\0"+encoded+bytes([value])))
+
     for opcode, args, reply in ((0x2001, mask, b"\0"), (0x2004, b"", b"\1"),
                                 (0x200F, b"", b"\x00\x19"), (0x2010, b"", b"\0"),
                                 (0x202F, b"", bytes.fromhex("00 fb00 4808 fb00 4808"))):

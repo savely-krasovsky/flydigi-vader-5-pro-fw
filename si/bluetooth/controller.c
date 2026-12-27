@@ -1,4 +1,5 @@
 #include "bluetooth/controller.h"
+#include "bluetooth/controller_log.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/classic_radio.h"
 #include "bluetooth/le_worker.h"
@@ -12,6 +13,9 @@
 #include "system/task_config.h"
 
 #include <string.h>
+
+/* BR23's HCI link manager information channel is disabled on this board. */
+const uint8_t log_tag_const_i_HCI_LMP = 0;
 
 volatile uint8_t controller_pending;
 HciController hci_controller;
