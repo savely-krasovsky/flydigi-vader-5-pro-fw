@@ -158,10 +158,14 @@ bool switch_rumble_wireless(RumbleBand *band)
     }
     if (low_preset(band, &wireless_level) || active)
         return true;
+    /* Wireless publishes the unbiased amplitude before doubling it. */
     if (amplitude == 96) {
-        wireless_level = 0;
-        return false;
+        amplitude = 0;
+    } else {
+        amplitude -= 64;
+        wireless_level = amplitude;
+        active = true;
     }
-    wireless_level = expand(amplitude);
-    return true;
+    wireless_level = amplitude << 1;
+    return active;
 }
