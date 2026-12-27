@@ -66,7 +66,7 @@ class FirstBoot(boot_model()):
         return copied
 
 
-def compare_empty(app, image, symbols, addresses, differences, *, relocated):
+def compare_empty(app, image, symbols, pointers, differences, *, relocated):
     original, rebuilt = FirstBoot(app=app), FirstBoot(app=image)
     rebuilt.symbols.update(symbols)
     for cpu in (original, rebuilt):
@@ -85,7 +85,7 @@ def compare_empty(app, image, symbols, addresses, differences, *, relocated):
     expected = {pos: (value, b[pos]) for pos, value in a.items() if b[pos] != value}
 
     def check():
-        require(differences(original, rebuilt, addresses) == expected,
+        require(differences(original, rebuilt, pointers) == expected,
                 "Empty boot differences outside the observed peer bytes")
 
     check()
