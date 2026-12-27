@@ -93,8 +93,8 @@ def check_exhaustion(pair):
 
 def compare_tasks(elf, app):
     from context import JIFFIES
-    from kernel import RUNNING
-    from timers import MESSAGE, NAME, READY, TaskTimers
+    from kernel import LOCK_DEPTH, RUNNING
+    from timers import MESSAGE, NAME, POOL, READY, TaskTimers
 
     pair = TimerPair(elf, app, (*WINDOWS, (JIFFIES, 4), (READY, 80), (0x11694, 280),
                                 (0x2CC00, 0x2400)), TaskTimers)
@@ -142,8 +142,24 @@ def compare_tasks(elf, app):
     pair.call("timer_cancel", 0x1E2ABE6, repeat, budget=80000)
     pending = pair.call("timer_once", 0x1E2A626, 0, HANDLER, 100, result=True)
     pair.call("timer_cancel_once", 0x1E2ABB4, pending, budget=80000)
+    # Both cancelled timers still own their static slots. A third timer
+    # must stay on the heap until the task releases it outside the lock.
+    available, = pair.factory.read(0x4FC0, "I")
+    third = pair.call("timer_add", 0x1E2ABB6, 7, HANDLER, 40, result=True)
+    dynamic, = (addr for addr in timers(pair.factory, NORMAL) if not POOL <= addr < POOL+64)
+    pair.call("timer_cancel", 0x1E2ABE6, third, budget=80000)
+    require(pair.factory.read(0x4FC0, "I")[0] < available, "Early release of cancelled timer")
+    releases = {device: [] for device in pair.both}
+    for device in pair.both:
+        def release(block, *_, cpu=device):
+            releases[cpu].append((block, cpu.read(LOCK_DEPTH, "I")[0]))
+
+        device.observe_call(device.symbols.get("free", 0x1E2E340), release)
     pair.call("timer_restart", 0x1E2AB18, 0xFFFF)
-    dispatch(25)
+    require(dispatch(25) == 0, "All three timers cancelled")
+    require(all(calls == [(dynamic, 0)] for calls in releases.values()),
+            "Heap timer released outside the timer lock")
+    require(pair.factory.read(0x4FC0, "I") == (available,), "Cancelled timer heap leak")
     require(not drain(), "Posted callback survived cancellation")
     for i in range(9):
         pair.call("timer_once", 0x1E2A626, i, HANDLER, 30, result=True)
