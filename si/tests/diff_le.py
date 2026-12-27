@@ -954,6 +954,28 @@ def list_entries(cpu, head):
 class RadioPair(LePair):
     timer_callbacks = {}
 
+    def bind_messages(self):
+        # A one-shot timer can disappear before the controller runs.
+        # Follow the queued copy of its callback through the ring.
+        for mailbox in list_entries(self.factory, 0x11694):
+            queue = mailbox+12
+            head, end, _, last = self.factory.read(queue, "4I")
+            count, capacity, width = self.factory.read(queue+56, "3I")
+            require(width == 4 and end == head+4*capacity and count <= capacity,
+                    "Controller mailbox bounds")
+            cursor = last-head+4
+            while count:
+                header, = self.factory.read(head + cursor % (end-head), "I")
+                size = (header & 255)+1
+                require(size <= count, "Controller message length")
+                if header >> 28 == 3 and size == 4:
+                    field = head + (cursor+4) % (end-head)
+                    callback, = self.factory.read(field, "I")
+                    if callback in self.timer_callbacks:
+                        self.bind_heap_pointer(field, callback, self.timer_callbacks[callback])
+                count -= size
+                cursor += size*4
+
     def bind_heap_pointer(self, field, original, symbol):
         # The same object can occur in a connection window and the MMU
         # backing pages. Keep the binding for the bytes left after free.
@@ -1003,8 +1025,8 @@ def radio_pair(elf, app, model=LePort, *, pair_type=RadioPair):
     return pair
 
 
-def slot_pair(elf, app, model=LePort):
-    pair = radio_pair(elf, app, model)
+def slot_pair(elf, app, model=LePort, *, pair_type=RadioPair):
+    pair = radio_pair(elf, app, model, pair_type=pair_type)
     pair.call("le_radio_start", 0x1E1A6E6, budget=20000)
     for cpu in pair.both:
         handlers = 0x1E1927A, 0x1E18916

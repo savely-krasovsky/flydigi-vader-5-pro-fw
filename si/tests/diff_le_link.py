@@ -2,15 +2,14 @@
 
 from diff_le import LePort, LAYER, PAYLOAD, RADIOS, SLOTS
 from diff_le_adv import advertising_pair
+from le_callbacks import APPLY_CHANNELS, CALLBACKS, FAILED
 from machine import OK, RETURN, require
-
-CALLBACKS = 0x1E1A898
-FAILED = 0x1E1AACE
-APPLY_CHANNELS = 0x1E1AA40
 
 
 def link_pair(elf, app, model=LePort):
     pair = advertising_pair(elf, app, model)
+    pair.failed = pair.address(FAILED, "le_connection_failed")
+    pair.apply_channels = pair.address(APPLY_CHANNELS, "le_apply_channels")
     pair.windows += ((LAYER, 556), (0x4EAC, 4))
     for cpu in pair.both:
         cpu.write(LAYER+16, "I", 0x4D40)
@@ -35,7 +34,8 @@ def new_link(pair):
             cpu.write(link+offset, "II", link+offset, link+offset)
         cpu.write(RADIOS+338, "B", 7)
     pair.call("list_add_tail", 0x1E0E274, link+44, LAYER+36)
-    pair.call("le_set_callbacks", 0x1E1A0BA, RADIOS, link, CALLBACKS)
+    pair.call("le_set_callbacks", 0x1E1A0BA, RADIOS, link,
+              pair.address(CALLBACKS, "le_link_callbacks"))
     return link
 
 
@@ -44,11 +44,11 @@ def check_pending_close(pair):
     # several allocations so a removal must retain the following entry.
     link = new_link(pair)
     for event in (37, 38, 39):
-        pair.call("le_at_event", 0x1E1AC4C, link, APPLY_CHANNELS, event)
-        pair.call("le_after_event", 0x1E1AC70, link, FAILED, event)
-        for offset, value in ((220, APPLY_CHANNELS), (124, 2)):
+        pair.call("le_at_event", 0x1E1AC4C, link, pair.apply_channels, event)
+        pair.call("le_after_event", 0x1E1AC70, link, pair.failed, event)
+        for offset, values in ((220, pair.apply_channels), (124, (2, 2))):
             entry = pair.call("le_alloc_checked", 0x1E0E624, 12, result=True)
-            for cpu in pair.both:
+            for cpu, value in zip(pair.both, values):
                 cpu.write(entry+8, "I", value)
             pair.call("le_add_tail", 0x1E0E632, entry, link+offset)
     for offset in (220, 228, 236, 124):
@@ -81,7 +81,7 @@ def check_event_snapshot(pair):
     # would put the second action in the future and wake the worker early.
     pair.call("le_at_event", 0x1E1AC4C, link, advance, 0xffff)
     pair.call("le_at_event", 0x1E1AC4C, link, boundary, 0x7ffe)
-    pair.call("le_after_event", 0x1E1AC70, link, FAILED, 0)
+    pair.call("le_after_event", 0x1E1AC70, link, pair.failed, 0)
     pair.call("le_link_event", 0x1E1AB96, link, 0xffff)
     for cpu in pair.both:
         require(cpu.events == [("advance", link), ("boundary", link)], "LE instant snapshot")
@@ -102,7 +102,7 @@ def check_deferred_boundary(pair):
     # radio leaves both entries for the worker.
     head = link+236
     for distance, state in ((0x7ffe, (0, 5)), (0x7fff, (1, 0))):
-        pair.call("le_after_event", 0x1E1AC70, link, FAILED, distance)
+        pair.call("le_after_event", 0x1E1AC70, link, pair.failed, distance)
         queue = pair.factory.read(head, "II")
         pair.call("le_link_event", 0x1E1AB96, link, 0)
         for cpu in pair.both:
@@ -126,10 +126,11 @@ def compare(elf, app):
             require(cpu.load(reused, size) == bytes(size), "LE object initialization")
         pair.call("le_free", 0x1E0E8C2, reused)
     link = new_link(pair)
-    require(pair.factory.read(CALLBACKS, "III") == pair.rebuilt.read(CALLBACKS, "III"),
-            "LE callbacks must be bound to their original slots")
-    pair.call("le_after_event", 0x1E1AC70, link, FAILED, 6)
-    pair.call("le_at_event", 0x1E1AC4C, link, APPLY_CHANNELS, 4)
+    for cpu in pair.both:
+        callbacks = cpu.symbols.get("le_link_callbacks", CALLBACKS)
+        require(cpu.read(RADIOS+476, "I") == (callbacks,), "LE slot callback table")
+    pair.call("le_after_event", 0x1E1AC70, link, pair.failed, 6)
+    pair.call("le_at_event", 0x1E1AC4C, link, pair.apply_channels, 4)
     for event in (65535, 0, 1, 2, 3, 4, 5):
         pair.call("le_link_event", 0x1E1AB96, link, event)
     require(pair.factory.read(link+228, "II") == (link+228, link+228), "Channel update dispatched")
@@ -169,8 +170,8 @@ def compare(elf, app):
         pair.call("le_link_received", 0x1E1AAD2, link, PAYLOAD)
         require(pair.factory.read(RADIOS+332, "I") == (280*role,), "Window after update")
     for instant in (0, 1, 32767, 32768, 65535):
-        pair.call("le_after_event", 0x1E1AC70, link, FAILED, instant)
-        pair.call("le_at_event", 0x1E1AC4C, link, APPLY_CHANNELS, instant)
+        pair.call("le_after_event", 0x1E1AC70, link, pair.failed, instant)
+        pair.call("le_at_event", 0x1E1AC4C, link, pair.apply_channels, instant)
         pair.call("le_link_event", 0x1E1AB96, link, 65534)
     for flags in (0, 1, 2, 3):
         for cpu in pair.both:

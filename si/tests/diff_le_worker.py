@@ -2,63 +2,17 @@
 
 from struct import pack
 
-from controller_start import GROUP, initial_workers
-from diff_le import LePair, LAYER, RADIOS, SLOTS, PAYLOAD, radio_pair
+from controller_start import GROUP
+from diff_le import LAYER, RADIOS, SLOTS, PAYLOAD, radio_pair
 from diff_le_adv import PEER, prepare_advertising
 from diff_le_link import connect_request, start_advertising
 from diff_le_packet import FEATURES, INFO, RadioRecords, reply
 from diff_le_rx import descriptor, enable_rx, interrupt, receive_buffer
+from le_callbacks import LinkLayerPair
 from machine import require
 
 WORKER = LAYER+8
 DEFAULTS = 0x4DFC
-
-
-def worker_pointers(cpu, relocated):
-    def target(name, original):
-        return cpu.symbols[name] if relocated else original
-
-    callbacks = initial_workers(cpu)
-    require(cpu.load(target("le_worker_name", 0x1E148E7), 11) == b"link_layer\0", "LE worker name")
-    advertising = target("advertiser_callbacks", 0x1E1A8F0)
-    connected = target("le_link_callbacks", 0x1E1A898)
-    power = target("le_power_ops", 0x1E1850C)
-    sleep_name = target("le_sleep_name", 0x1E16407)
-    require(cpu.read(advertising, "3I") == (target("le_adv_received", 0x1E1BDAA), 0, 0),
-            "LE advertising callbacks")
-    require(cpu.read(connected, "3I") == (target("le_link_received", 0x1E1AAD2),
-                                            target("le_link_sent", 0x1E1AB6C),
-                                            target("le_link_event", 0x1E1AB96)),
-            "LE connection callbacks")
-    require(cpu.load(sleep_name, 4) == b"ble\0", "LE power name")
-    require(cpu.read(power, "9I") ==
-            (sleep_name, target("le_sleep_timeout", 0x1E19406),
-             target("le_sleep_prepare", 0x1E194B8), target("le_sleep_suspend", 0x1E194E8),
-             target("le_sleep_resume", 0x1E19584), target("le_sleep_finish", 0x1E196FE), 0, 0, 0),
-            "LE power operations")
-
-    # The fixture uses one slot. The three heap fields are physical
-    # addresses of PowerClient.ops, EventAction.action and ReceiveAction.action.
-    # Keep comparing them after removal, until the allocator reuses the bytes.
-    return {
-        **{GROUP+8+4*i: (entry,) for i, entry in enumerate(callbacks)},
-        WORKER+16: (target("le_process", 0x1E1B290),),
-        RADIOS+476: (advertising, connected),
-        0x2FC18+12: (power,),
-        0x2FB68+8: (target("le_connection_failed", 0x1E1AACE),),
-        0x2FD4C+8: (target("le_narrow_window", 0x1E1AA64),),
-        0x6E18+8: (target("le_supervision_expired", 0x1E1AC18),),
-    }
-
-
-class LinkLayerPair(LePair):
-    def __init__(self, elf, app, windows, model):
-        super().__init__(elf, app, windows, model)
-        original = worker_pointers(self.factory, False)
-        linked = worker_pointers(self.rebuilt, self.relocated)
-        for field, values in original.items():
-            for old, new in zip(values, linked[field], strict=True):
-                self.bind_pointer(field, old, new)
 
 
 def start(elf, app):
