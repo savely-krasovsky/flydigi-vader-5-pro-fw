@@ -1,8 +1,6 @@
 #include "profile/track.h"
 #include "reconstruction/ram.h"
 
-enum { LEFT_STICK, RIGHT_STICK };
-
 static bool pressed(const MotionTrack *track)
 {
     return mapping_active(track->source);
@@ -221,10 +219,10 @@ static void tick(unsigned index)
             }
             return;
         case MAP_FOLLOW:
-            if (track->source == AXIS_SOURCE + LEFT_STICK)
-                track_follow(index, LEFT_STICK);
-            else if (track->source == AXIS_SOURCE + RIGHT_STICK)
-                track_follow(index, RIGHT_STICK);
+            if (track->source == AXIS_SOURCE + STICK_LEFT)
+                track_follow(index, STICK_LEFT);
+            else if (track->source == AXIS_SOURCE + STICK_RIGHT)
+                track_follow(index, STICK_RIGHT);
             else
                 break;
             return;
@@ -240,28 +238,28 @@ static void tick(unsigned index)
             track_advance(track);
             return;
         case MAP_EASE:
-            if (track->source == AXIS_SOURCE + LEFT_STICK)
-                track_ease(index, LEFT_STICK);
-            else if (track->source == AXIS_SOURCE + RIGHT_STICK)
-                track_ease(index, RIGHT_STICK);
+            if (track->source == AXIS_SOURCE + STICK_LEFT)
+                track_ease(index, STICK_LEFT);
+            else if (track->source == AXIS_SOURCE + STICK_RIGHT)
+                track_ease(index, STICK_RIGHT);
             else
                 break;
             return;
         case MAP_LEFT_AXIS:
-            track_trigger(index, track->duration & 1, LEFT_STICK);
+            track_trigger(index, track->duration & 1, STICK_LEFT);
             return;
         case MAP_RIGHT_AXIS:
-            track_trigger(index, track->duration & 1, RIGHT_STICK);
+            track_trigger(index, track->duration & 1, STICK_RIGHT);
             return;
         case MAP_AXIS_SWITCH:
             /* The first positive right-stick sample latches that stick
              * for the rest of this contact, even while activation waits. */
-            if (!track->triggered && state->activity[RIGHT_STICK] > 0)
+            if (!track->triggered && state->activity[STICK_RIGHT] > 0)
                 track->triggered = 1;
             if (track->triggered)
-                track_trigger(index, track->duration & 1, RIGHT_STICK);
+                track_trigger(index, track->duration & 1, STICK_RIGHT);
             else
-                track_trigger(index, track->duration & 1, LEFT_STICK);
+                track_trigger(index, track->duration & 1, STICK_LEFT);
             return;
         case MAP_PAN:
             if (!pressed(track))
