@@ -16,14 +16,19 @@ GEOMETRY = ((STATE, 36), (LOCK, 80))
 
 
 class Nor(Storage):
+    mapped_base = MAPPED
+
+    def map_nor(self):
+        self.cpu.map(self.mapped_base, LIMIT - BASE, writable=False)
+        self.store(self.mapped_base, b"\xff" * (LIMIT - BASE))
+
     def __init__(self, *, mock_port=True, **kwargs):
         super().__init__(**kwargs)
-        self.cpu.map(MAPPED, LIMIT - BASE, writable=False)
-        self.store(MAPPED, b"\xff" * (LIMIT - BASE))
+        self.map_nor()
         self.regs.update(dict.fromkeys((WINDOW, WINDOW + 8, WINDOW + 12), 0))
         if self.split_startup:
             self.call(self.symbols.get("mutex_create", 0x21C2), LOCK)
-        self.write(STATE, "9I", LIMIT, LIMIT, 0, 0, PARTITION, 0, 0x2000, BASE, MAPPED)
+        self.write(STATE, "9I", LIMIT, LIMIT, 0, 0, PARTITION, 0, 0x2000, BASE, self.mapped_base)
         self.jedec = 0xC84013
         self.erase_status = 0
         if not mock_port:
@@ -44,7 +49,7 @@ class Nor(Storage):
         require((address & 255) + size <= 256, "Page boundary crossed")
         body = self.load(data, size)
         self.events.append(("program DMA" if dma else "program", address, body))
-        mapped = MAPPED + address - BASE
+        mapped = self.mapped_base + address - BASE
         old = self.load(mapped, size)
         self.store(mapped, bytes(a & b for a, b in zip(body, old)))
         return 0
@@ -58,7 +63,7 @@ class Nor(Storage):
         size = {200: 4096, 201: 65536, 204: 256}[command]
         base = address & -size
         require(BASE <= base and base + size <= LIMIT, "Erasure range")
-        self.store(MAPPED + base - BASE, b"\xff" * size)
+        self.store(self.mapped_base + base - BASE, b"\xff" * size)
         return self.erase_status
 
     def nor_read_id(self, *_):

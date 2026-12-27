@@ -24,6 +24,17 @@ the requested length even if the device rejects a write past its limit.
 The [NOR model](../tests/nor.py) tracks every page request, enforces page
 boundaries and programs synthetic bytes by clearing bits only.
 
+The [shared NOR boot](../tests/nor_boot.py) places the directory,
+application, configuration defaults, address sector and both VM banks in
+one simulated mapping. The directory and sector placement are synthetic.
+The application starts at `0x1e000c0` and ends just before `0x1e3541c`.
+The model keeps the busy bit high for one extra status read on each
+program operation and two on each erase. With an erased store both
+images erase the VM sectors and program 38 bytes in four commands.
+The directory, code, RAM load image and defaults remain unchanged.
+After a restart the board reads its saved address and measured trim
+without programming or erasing any sector.
+
 ## Update storage
 
 The [update storage path](../storage/update_flash.c) processes 32-byte
