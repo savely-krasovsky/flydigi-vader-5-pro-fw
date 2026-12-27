@@ -21,12 +21,14 @@ int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
     RadioFrame *frame = link->frame;
     TwsLinkState *state = (TwsLinkState *)output;
     state->edr = (frame->mode >> 3) & 1;
+    /* The radio can update the control halfword between these samples. */
     state->rx_enabled = frame->link_control[0] >> 15;
     state->tx_enabled = (frame->link_control[0] >> 7) & 1;
     state->afh = (frame->format >> 6) & 1;
     state->instant = link->link_clock;
-    state->supervision =
-        classic_clock_elapsed(link->supervision_start, radio_native_clock()) / SUPERVISION_UNIT;
+    /* Latching the native clock can race a new supervision timestamp. */
+    uint32_t start = link->supervision_start;
+    state->supervision = classic_clock_elapsed(start, radio_native_clock()) / SUPERVISION_UNIT;
     memcpy(state->channels, link->channel_map, sizeof state->channels);
     memcpy(state->key, (const void *)link->frame->key, sizeof state->key);
     state->offset = 0;
