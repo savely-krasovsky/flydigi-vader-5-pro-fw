@@ -131,7 +131,7 @@ OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # modules still have independently placed functions in the partial link.
 MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq \
            bluetooth/hid_input bluetooth/inquiry_event bluetooth/le_adv_address bluetooth/le_alloc \
-           bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_period bluetooth/le_release \
+           bluetooth/le_close bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
            bluetooth/lmp_command bluetooth/lmp_role_request bluetooth/lmp_scan \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_wake \
@@ -148,6 +148,8 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            system/task_config usb/bus usb/endpoint_config usb/features
 # Inline the position and tick updates for each Flashplay movement mode.
 $(OUT)/profile/follow.o: OPT := -Os
+# Specialize the two event queues for radio and worker callbacks.
+$(OUT)/bluetooth/le_watchdog.o: OPT := -Os
 # Specialize left and right motor updates before linking the override.
 $(OUT)/feedback/request.o: OPT := -Os
 # Specialize the Switch sample, reply templates and dual motor fields.
