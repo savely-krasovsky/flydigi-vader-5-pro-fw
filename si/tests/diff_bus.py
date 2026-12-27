@@ -109,6 +109,19 @@ def compare_drivers(elf, app):
         require(factory.call(0x1E02794, device) == rebuilt.call("spi_role", device) == role,
                 f"SPI{device} board role")
         counts["SPI role"] += 1
+    # Enabling an SPI port must retain the pending interrupt and the
+    # transfer direction on all three ports.
+    for device, pending, enable in itertools.product(range(3), (0, PENDING), (0, 1)):
+        port = SPI + (device - 1) * 0x100
+        name, entry = ("spi_enable", 0x1E03E22) if enable else ("spi_disable", 0x1E03164)
+        for bus in (factory, rebuilt):
+            bus.io.clear()
+            bus.regs[port] = 0x3000 | pending | (1 - enable)
+            bus.call(bus.symbols.get(name, entry), device)
+            require(bus.regs[port] == (0x3000 | pending | enable), "SPI port enable")
+        require(factory.io == rebuilt.io, "SPI enable access sequence")
+        counts[name] += 1
+
     # An IRQ mask update leaves the pending bit untouched. Any nonzero
     # enable byte selects the enabled branch, even with bit zero clear.
     for device, pending, enable in itertools.product(range(3), (0, PENDING), (0, 1, 2, 255)):

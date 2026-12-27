@@ -21,6 +21,7 @@ Board board = {
     .display = {.link = 4, .enabled = 2, .mode = 6},
 };
 
+#pragma code_seg(".text.buttons_trigger")
 void board_update_pairing(void)
 {
     enum { PAIR_SEARCHING = 0, PAIR_LINKED = 1 };
@@ -31,3 +32,5 @@ void board_update_pairing(void)
     else if (startup.board.pairing == PAIR_LINKED)
         startup.board.pairing = PAIR_SEARCHING;
 }
+
+#pragma code_seg()

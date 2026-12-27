@@ -15,6 +15,7 @@ enum {
 
 extern Frame main_rx;
 
+void bus_finish(void);
 void bus_select(void);
 INTERRUPT void bus_dma_irq(void);
 INTERRUPT void bus_port_irq(void);

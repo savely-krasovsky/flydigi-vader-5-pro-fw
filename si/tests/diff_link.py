@@ -12,10 +12,24 @@ WINDOWS = [(BOARD - 8, 128), (TX - 32, 72), (MODE - 8, 20), (CONTROLLER - 8, 501
            (INPUT - 8, 48), (BUFFER - 8, 432)]
 
 
+class ReportBoard(Board):
+    feedback_tick = None
+
+    def run(self, count):
+        if self.feedback_tick is None:
+            return super().run(count)
+        # Advance both motors together on every instruction. The values
+        # reaching Main reveal the sampling order independently of register
+        # allocation, paired instructions and the total number of cycles.
+        self.feedback_tick = (self.feedback_tick + 1) & 255
+        self.write(BOARD + 105, "BB", self.feedback_tick, self.feedback_tick)
+        return super().run(1)
+
+
 class Comparison:
     def __init__(self, elf, app):
-        self.original = Board(app=app)
-        self.rebuilt = Board(elf=elf)
+        self.original = ReportBoard(app=app)
+        self.rebuilt = ReportBoard(elf=elf)
         self.rng = random.Random(0x3605)
         self.count = Counter()
 
@@ -75,7 +89,42 @@ class Comparison:
             raise AssertionError(context) from error
         self.count[family] += 1
 
+    def report_services(self):
+        for state, flags in itertools.product((0, 1, 2, 255), (0, 0x80, 0x2000, 0x2080)):
+            for device in (self.original, self.rebuilt):
+                device.write(CONTROLLER + 224, "B", state)
+                device.write(CONTROLLER + 328, "I", flags)
+                device.write(CONTROLLER + 348, "B", 1)
+                device.feedback_tick = 0
+                device.call(device.report)
+                device.feedback_tick = None
+                left, right = device.read(TX + 12, "BB")
+                require(0 < (left - right) % 256 < 128, "Report samples right before left")
+                payload = device.load(TX + 4, 10)
+                require(device.load(TX, 32) == packet(0x24, payload), "Feedback report checksum")
+            self.count["live feedback"] += 1
+
+        for previous, linked in itertools.product((0, 1, 2, 3, 255), (0, 1)):
+            for device in (self.original, self.rebuilt):
+                device.write(BOARD + 92, "B", previous)
+                device.write(CONTROLLER + 328, "I", linked << 13)
+                device.call(0x1E03E86 if device is self.original else "board_update_pairing")
+                expected = 1 if linked else 0 if previous == 1 else previous
+                require(device.read(BOARD + 92, "B") == (expected,), "Pending pairing status")
+            self.count["pairing status"] += 1
+
+        for address, command in itertools.product((0, INPUT), (0, 0x20, 0x24, 0xff)):
+            for device in (self.original, self.rebuilt):
+                device.store(INPUT - 1, b"\xff" * 34)
+                device.call(0x1E03EAC if device is self.original else "frame_init", address, command)
+                initial = bytes((0x5a, 0xa5, command, 32)) + bytes(28)
+                expected = initial if address else b"\xff" * 32
+                require(device.load(INPUT - 1, 34) == b"\xff" + expected + b"\xff",
+                        "Unstaged frame and guards")
+            self.count["frame initialization"] += 1
+
     def cases(self):
+        self.report_services()
         self.run("invalid", None)
         frame = packet(0x23, bytes([5, 0x36, 130]))
         for size in (0, 1, 2, 3, 4, 31, 33, 255, 0xFFFFFFFF):

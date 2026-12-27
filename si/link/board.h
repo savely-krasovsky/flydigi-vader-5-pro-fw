@@ -15,7 +15,9 @@ typedef struct {
 
 _Static_assert(sizeof(Board) == 48 && offsetof(Board, colors) == 16, "upload ports");
 _Static_assert(offsetof(Board, pairing) == 32 && offsetof(Board, display_enabled) == 36, "link");
-_Static_assert(offsetof(Board, display) == 40 && offsetof(Board, left) == 45, "feedback");
+_Static_assert(offsetof(Board, display) == 40 && offsetof(Board, left) == 45 &&
+                   offsetof(Board, right) == 46,
+               "feedback");
 
 extern Board board;
 

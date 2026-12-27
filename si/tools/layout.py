@@ -344,6 +344,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text)"
         elif item.section == ".text.usb_pad_input":
             selector = "*.lto.o(.gpio_ram)"
+        elif item.section == ".text.bus_finish":
+            selector = "*.lto.o(.text.buttons_trigger)"
         elif item.section == ".text.spi_index":
             selector = "*.lto.o(.spi_code)"
         elif item.section in (".text.cpu_assert_debug", ".text.list_insert_tail"):

@@ -6,6 +6,7 @@
 
 enum { PAIR_CABLE = 0x10, PAIR_WIRELESS = 0x30, LINK_NONE = 0, LINK_POWER = 1, LINK_HOST = 2 };
 
+#pragma code_seg(".text.buttons_trigger")
 FrameResult exchange_report(void)
 {
     /* The SPI interrupt samples connection state shared with the USB and Bluetooth tasks. */
@@ -16,7 +17,10 @@ FrameResult exchange_report(void)
                        : (pad->flags & USB_HOST ? LINK_HOST : LINK_NONE);
 
     board_update_pairing();
-    uint8_t left = board.left, right = board.right;
+    /* Bluetooth and Flashplay publish motor levels outside the SPI handler.
+     * Sample right before left, prior to initializing the reply. */
+    const volatile Board *motors = &board;
+    uint8_t right = motors->right, left = motors->left;
     Frame reply;
     frame_init(&reply, EXCHANGE);
     BoardReport *report = &reply.report;
@@ -30,10 +34,11 @@ FrameResult exchange_report(void)
     report->power = keys.power;
     report->link = link;
     report->status = 0;
-    report->left = left;
     report->right = right;
+    report->left = left;
     return frame_send(&reply);
 }
+#pragma code_seg()
 
 void exchange_receive(const uint8_t sample[sizeof(MainSample)])
 {

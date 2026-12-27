@@ -2,6 +2,7 @@
 #include "reconstruction/ram.h"
 #include <string.h>
 
+#pragma code_seg(".text.buttons_trigger")
 void frame_init(Frame *frame, Command command)
 {
     if (!frame)
@@ -39,3 +40,5 @@ FrameResult frame_send(Frame *frame)
     frame_stage(frame, sizeof *frame);
     return FRAME_OK;
 }
+
+#pragma code_seg()

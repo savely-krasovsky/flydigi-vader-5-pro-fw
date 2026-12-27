@@ -309,6 +309,13 @@ in this driver. Opening it hits the assertion before any pad writes.
 lookup in both emulators. This exercises the alternate D+/D− output path
 without changing the firmware's selection.
 
+The [Main chip-select interrupt](link/bus_select.c) tail-branches from
+`0x1e0418e` to [transfer cleanup](link/bus_idle.c) at `0x1e03dfa`. The
+input sampler, SPI DMA operations and frame builder share that short-branch
+code section. When preparing the [reply](link/exchange.c), the interrupt
+samples the right motor before the left. [Link tests](tests/diff_link.py)
+advance both levels every instruction to check the observed order.
+
 The [gamepad service](input/service.c) takes a Main sample, updates Home
 button timing, motor feedback and inactivity counters, then dispatches
 the current report mode. The USB XInput path refreshes the sticks and
