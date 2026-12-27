@@ -6,7 +6,7 @@ import random
 from diff_p33 import PowerPair
 from kernel import LOCK_DEPTH
 from machine import require
-from p33 import P33, WRITE
+from p33 import P33, SET, WRITE
 from sleep import POWER
 
 
@@ -85,8 +85,15 @@ def compare_interrupts(elf, app):
     from diff_memory import MemoryPair
     from sleep import CLIENT, IRQ_CLIENTS, IRQ_SYSTEM, LowPower
 
-    pair = MemoryPair(elf, app, ((POWER, 360), (CLIENT, 4)), LowPower)
+    class ClientTimer(LowPower):
+        def p33_access(self, op, address, value):
+            super().p33_access(op, address, value)
+            if op == SET and address == 0x58:
+                self.acks.append(value)
+
+    pair = MemoryPair(elf, app, ((POWER, 360), (CLIENT, 4)), ClientTimer)
     for device in pair.both:
+        device.acks = []
         device.start_timers()
         device.p33.regs[9] = 0xC5
         device.write(POWER + 8, "I", 14321)
@@ -110,6 +117,7 @@ def compare_interrupts(elf, app):
         for device in pair.both:
             device.p33.accesses.clear()
             device.events.clear()
+            device.acks.clear()
 
     check("setup")
     for line, flags in itertools.product((IRQ_CLIENTS, IRQ_SYSTEM), (0, 32, 128, 160)):
@@ -123,12 +131,20 @@ def compare_interrupts(elf, app):
             require(device.p33.regs[9] == 0xC5, "Lost analog settings")
         pair.check("LP timer IRQ")
         check("IRQ")
-    for active, count, wake in itertools.product((0, 2), (0, 65535, 0xFFFFFFFE), (0, 32, 160)):
+    for active, count, wake in itertools.product((0, 2), (0, 65535, 0xFFFFFFFE), (0, 32, 128, 160)):
         for device in pair.both:
             device.p33.regs.update({0x35: active, 0x58: wake})
             device.p33.regs.update(enumerate((65536).to_bytes(4, "big"), 0x44))
             device.p33.counters[2] = count
-            device.status = iter((0, 0x80))
+            # The final poll sees both flags. The period ACK ends the
+            # loop without repeating the wake callbacks in this case.
+            device.status = iter((0, 0xA0))
         pair.call("sleep_timer_rearm", 0x1E0E0A6, budget=20000)
+        for device in pair.both:
+            expected = [0x10, 0x40] if wake == 32 else [0x40]
+            require(device.acks == (expected if active else []), "Client timer ACK order")
+            count_events = 4 if active and wake == 32 else 0
+            require(len(device.events) == count_events, "Client wake during timer rearm")
+            require(device.p33.regs[9] == 0xC5, "Analog override after polling")
         check("rearm")
     return pair.results()

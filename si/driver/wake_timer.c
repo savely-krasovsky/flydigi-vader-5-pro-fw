@@ -142,10 +142,13 @@ void sleep_timer_rearm(void)
     }
     for (;;) {
         uint8_t status = p33_read(P3_LP_TMR0_CON);
-        if (status & PERIOD_PENDING)
+        /* A completed period wins even when both flags arrive together.
+         * Leave the wake indication for the client interrupt. */
+        if (status & PERIOD_PENDING) {
+            p33_or(P3_LP_TMR0_CON, ACK_PERIOD);
             break;
+        }
         if (status & WAKE_PENDING)
             WAKE_CLIENTS();
     }
-    p33_or(P3_LP_TMR0_CON, ACK_PERIOD);
 }
