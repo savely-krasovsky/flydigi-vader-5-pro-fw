@@ -49,12 +49,15 @@ class UsbPort(UsbControl, Endpoint):
         self.write(VECTORS+IRQ*4, "I", self.symbols.get("usb_irq", 0x1E0210E))
         self.cpu.irq_config(IRQ, 1, 3)
 
-    def pulse(self, bus=0, tx=1, rx=0, enabled=7, tx_mask=31, rx_mask=31):
+    def stage_irq(self, bus=0, tx=1, rx=0, enabled=7, tx_mask=31, rx_mask=31):
         for reg, word in ((2, tx), (4, rx), (7, tx_mask), (9, rx_mask)):
             self.usb[reg], self.usb[reg+1] = word & 255, word >> 8
         self.usb.update({6: bus, 11: enabled})
         self.events.clear()
         self.control_packets.clear()
+
+    def pulse(self, **status):
+        self.stage_irq(**status)
         self.interrupt(IRQ, budget=40000)
 
 

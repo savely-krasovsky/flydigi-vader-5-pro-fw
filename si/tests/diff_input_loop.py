@@ -1,5 +1,6 @@
 """Clock Main's final request byte during an actual user task and capture USB IN."""
 
+from collections import Counter
 from struct import pack
 
 from board import BOARD, CONTROLLER, RX, TX, packet
@@ -22,6 +23,7 @@ from usb import CONTROL, DEVICE, WORK
 # task control block and the 192-word mailbox, including its queue header.
 USER_PAGES = (0x2FA80, 9 * PAGE)
 SAMPLE = CONTROLLER + 944
+POWER_ONLY = packet(0x24, b"\x33" + bytes(5) + b"\x01")
 XINPUT_FEEDBACK = packet(0x24, b"\x11" + bytes(5) + b"\x02")
 
 
@@ -51,7 +53,7 @@ class InputLoop(Lights, UsbPort, Startup):
         result = self.call(self.symbols.get("task_post", 0x259E), NAME, USER_START, 0, 0)
         require(result == 0 and self.read(self.mailbox + 56, "I") == (1,), "Post USER_START")
 
-    def begin(self, mode):
+    def begin(self, mode, configure=True):
         self.start()
         self.install()
         self.regs[CONTROL] = 5
@@ -77,16 +79,25 @@ class InputLoop(Lights, UsbPort, Startup):
         self.usb[0, USB_TX] = 0
         self.pulse(tx_mask=1, rx_mask=0)
         require(self.usb[0] == 17, "USB address after status stage")
+        if not configure:
+            return
         self.setup_device(9, 1)  # SET_CONFIGURATION
+        self.check_configuration()
+
+    def check_configuration(self):
         require(self.read(CONTROLLER + 224, "B") == (1,), "USB link after configuration")
         require(self.regs[USB_ADDRESS + 4] == TX_DMA, "EP1 transmit buffer")
         require(self.regs[USB_ADDRESS + 16] == RX_DMA and self.usb[9] & 4, "EP2 interrupt OUT")
         self.auto_ack = True
 
-    def setup_device(self, command, value):
+    def stage_setup(self, command, value):
         self.store(self.regs[USB_ADDRESS], pack("<BBHHH", 0, command, value, 0, 0))
         self.usb[0, USB_TX] = 1
-        self.pulse(tx_mask=1, rx_mask=0)
+        self.stage_irq(tx_mask=1, rx_mask=0)
+
+    def setup_device(self, command, value):
+        self.stage_setup(command, value)
+        self.interrupt(USB_IRQ, budget=40000)
 
     def output(self, data):
         self.store(self.regs[USB_ADDRESS + 16], data)
@@ -182,7 +193,7 @@ def controls(index):
 
 
 class InputPair(KernelPair):
-    def __init__(self, elf, app, mode):
+    def __init__(self, elf, app, mode, *, configure=True):
         windows = (*InputLoop.ordered_windows, (VECTORS, 256), (SCHEDULER, 56), (READY, 268))
         super().__init__(elf, app, windows, InputLoop)
         pointers = (*BUS_POINTERS, (BOARD + 72, "patterns_upload", 0x1E04824),
@@ -197,8 +208,8 @@ class InputPair(KernelPair):
         for field, name, address in pointers:
             self.bind_pointer(field, address, name)
         for device in self.both:
-            device.begin(mode)
-        self.check(f"Scheduled USB configuration in mode {mode}")
+            device.begin(mode, configure)
+        self.check(f"Scheduled USB initialization in mode {mode}")
 
     def check(self, label):
         super().check(label)
@@ -377,3 +388,46 @@ def compare_update_pause(elf, app):
                 "First XInput reports use Main's queued sample")
     pair.check("USB resumes on the next user tick")
     return pair.results()
+
+
+def configure_during_reply(device, frame):
+    """An equal-priority setup IRQ must wait for SPI to arm the old response."""
+    cpu = device.cpu
+    entered = []
+
+    def queue_configuration(*_):
+        if not entered:
+            entered.append(cpu.get_reg("irq_entries"))
+            device.stage_setup(9, 1)  # SET_CONFIGURATION
+            cpu.irq_line(USB_IRQ, 1)
+
+    def before_usb(*_):
+        cpu.irq_line(USB_IRQ, 0)
+        require(entered and cpu.get_reg("irq_entries") == entered[0] + 1,
+                "Expected USB as the next interrupt after SPI")
+        require(device.regs[ADDRESS] == TX and device.load(TX, 32) == POWER_ONLY,
+                "USB preempted the SPI response")
+        require(device.read(CONTROLLER + 224, "B") == (0,), "USB already configured")
+        entered.append(cpu.get_reg("irq_entries"))
+
+    handler, = device.read(VECTORS + 4 * USB_IRQ, "I")
+    device.observe_call(device.report, queue_configuration)
+    device.observe_call(handler, before_usb)
+    require(device.transaction(frame) == POWER_ONLY, "Main saw USB before setup completed")
+    require(len(entered) == 2, "Missing or repeated USB setup")
+    device.check_configuration()
+    require(device.transaction(frame) == XINPUT_FEEDBACK, "Main missed the USB connection")
+
+
+def compare_pending_usb(elf, app):
+    results = Counter()
+    coverage = set()
+    for kind, frame in (("request", controls(0)[0]), ("poll", None)):
+        pair = InputPair(elf, app, 10, configure=False)
+        for device in pair.both:
+            configure_during_reply(device, frame)
+        pair.check(f"USB setup deferred during Main {kind}")
+        counts, visited = pair.results()
+        results.update(counts)
+        coverage.update(visited)
+    return results, coverage
