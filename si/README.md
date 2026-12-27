@@ -2656,6 +2656,22 @@ a 62-byte write and a 9-byte write occupy four fragments at the initial
 27-byte limit. The first two acknowledgements produce no HCI event. The
 next two produce a single event with a count of two.
 
+The [scheduled host test](tests/diff_hci_host.py) boots mode 20, raises
+IRQ 38 with a `CONNECT_IND` and follows ATT requests through the real
+`btctrler` and `btstack` queues. Both images advertise an ATT MTU of 23
+for this profile. A Read By Type request for handles 22–40 still returns
+all six characteristic declarations in one 44-byte ATT response. The
+48-byte L2CAP packet occupies two radio fragments of 27 and 21 bytes.
+The test acknowledges them separately and checks for one HCI completion.
+
+A UART subscription puts the host to sleep for one tick between the
+Write Response and the parameter update. Completing both TX banks
+reports two packets. The same version query is silent before subscription
+and produces a notification afterward. Motor writes reach the two
+`CompanionFeedback` bytes read by [Main](../main/display/board_client.c)
+over SPI. The model supplies DMA data and completion flags at user-task
+boundaries. It does not simulate radio propagation or verify on-air timing.
+
 [LE completion events](bluetooth/le_event.c) take the peer status from
 different bytes for ordinary and extended rejections. A missing response
 maps to status `0x22` for encryption and key refresh. The connection update

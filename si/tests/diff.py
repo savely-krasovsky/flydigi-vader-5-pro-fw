@@ -72,6 +72,7 @@ import diff_device
 import diff_flash
 import diff_gatt
 import diff_hci
+import diff_hci_host
 import diff_bt_main
 import diff_host
 import diff_host_init
@@ -218,7 +219,8 @@ def run(elf, application, *, component=None, sdk=False, jobs=1):
                     diff_adc.compare, diff_adc.compare_trim, diff_adc.compare_scan,
                     diff_user_config.compare, diff_user_config.compare_boot, diff_user_task.compare,
                     diff_application.compare, diff_application.compare_boot,
-                    diff_dongle.compare, diff_dongle.compare_boot, diff_mapping.compare,
+                    diff_dongle.compare, diff_dongle.compare_boot, diff_hci_host.compare,
+                    diff_mapping.compare,
                     diff_flashplay.compare, diff_flashplay.compare_heap, diff_track.compare, diff_track.compare_actions,
                     diff_axis.compare, diff_follow.compare, diff_contacts.compare,
                     diff_controls.compare, diff_controls.compare_easing,
