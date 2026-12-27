@@ -11,7 +11,7 @@ static inline void track_advance(MotionTrack *track)
         track->ticks++;
 }
 
-void track_sequence(unsigned index);
+void track_sequence(unsigned index, unsigned type);
 unsigned track_available(void);
 void track_release(uint8_t index);
 bool track_clamp(unsigned index);

@@ -413,7 +413,7 @@ def compare_motion(elf, app):
 
 
 def compare_tick(elf, app):
-    pair = FramePair(elf, app, TICK, OUTPUT, "mapping_tick")
+    pair = FramePair(elf, app, TICK, OUTPUT, "mapping_tick", ControlPort)
     rng = Random(TICK)
     for kind, time, held, delay in product((*range(43), 255), (0, 1, 2, 3, 4, 5, 6, 7, 15, 254, 255),
                                            (0, 1), (0, 2)):
@@ -613,6 +613,58 @@ def compare_tick(elf, app):
         for cpu in pair.both:
             cpu.observe = None
             require(raw in cpu.events and cpu.events[-1] == final, "Pan before and after bounds")
+    # A fresh release can reuse a slot with an old age. Its first
+    # update publishes the reset before counting the new contact.
+    for index, previous in product(range(6), (1, 4, 255, 65535)):
+        pair.initialize(rng)
+        contact = TRACKS+36*index
+
+        def first_tick(cpu):
+            age, = cpu.read(contact+20, "H")
+            if age != 0:
+                return False
+            require(cpu.read(contact, "B") == (1,), "Activate contact before resetting age")
+            return True
+
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.write(contact, "BBBB", 0, 0, 3, 7)
+            cpu.write(contact+20, "H", previous)
+            cpu.observe = first_tick
+        pair.tick()
+        for cpu in pair.both:
+            require(cpu.observe is None, "Published zero age")
+            require(cpu.read(contact+20, "H") == (1,), "First release tick")
+    # Dispatch retains the selected sequence type across the cancellation
+    # check. A second input check must use the newly bound source.
+    for kind, cancel, held in product((40, 41, 42), (0, 1, 2), (0, 1, 2)):
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.events.clear()
+            cpu.store(STATE, bytes(148))
+            cpu.store(TRACKS, bytes(36))
+            cpu.write(TRACKS, "BBBB", 1, 0, 5, kind)
+            cpu.write(TRACKS+15, "B", 1)
+            cpu.write(TRACKS+20, "H", 3)
+            cpu.write(TRACKS+31, "BB", 2, 4)
+
+            def rebind_sequence(source, *_, cpu=cpu):
+                cpu.events.append(source)
+                if source == 2:
+                    cpu.write(TRACKS+2, "BB", 6, 41 if kind == 40 else 40)
+                    return cancel
+                return held
+
+            cpu.hook(cpu.symbols.get("mapping_active", 0x1E07BBA), rebind_sequence)
+        pair.tick()
+        released = cancel == 1 or (kind == 42 and not held)
+        waiting = kind == 41 and held == 1 and not released
+        for cpu in pair.both:
+            require(cpu.events == ([2] if cancel == 1 or kind == 40 else [2, 6]),
+                    "Sequence input order")
+            require(cpu.read(TRACKS+1, "B") == (int(released),), "Sequence cancellation")
+            age = 3 if released else 0 if waiting else 4
+            require(cpu.read(TRACKS+20, "H") == (age,), "Sequence age after rebind")
     return pair.results()
 
 

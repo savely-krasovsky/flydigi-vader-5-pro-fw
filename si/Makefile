@@ -214,7 +214,7 @@ MODULES := bluetooth/aes128 bluetooth/classic_irq \
            switch/calibration system/application system/diagnostic \
            system/scheduler_boot usb/bus usb/endpoint_config usb/features
 # Inline the position and tick updates for each Flashplay movement mode.
-$(OUT)/profile/follow.o: OPT := -Os
+$(OUT)/profile/follow.o $(OUT)/profile/tick.o: OPT := -Os
 # Inline the heap split path and the two charger event producers.
 $(OUT)/system/heap.o $(OUT)/system/apps.o: OPT := -Os
 # Specialize the two event queues for radio and worker callbacks.

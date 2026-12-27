@@ -1623,6 +1623,12 @@ magnitude before marking the track engaged. Any nonzero engagement byte
 survives the step, including values inherited from the activation word.
 [Tests](tests/diff_controls.py) change the magnitude at first engagement
 and verify the coordinates for all six normal and reversed stick steps.
+The [tick handler](profile/tick.c) selects the sequence before checking
+for cancellation. If a binding changes during that check, the current
+tick retains the original sequence type and uses the new source. A fresh
+release activates its slot, resets the age and then records tick one.
+The tests watch this transition on each of the six slots and compare the
+order of controller and profile accesses throughout the tick.
 `make -C si diff-axis` compares [normalization](profile/axis.c) for all
 65,536 signed stick pairs on one axis binding. This checks both the raw
 and filtered coordinates. At a radius of 115, the second pass uses the
