@@ -488,20 +488,23 @@ def observe_rx_banks(pair):
         stalled = event in ("stalled", "blocked")
         for bank in (0, 1):
             fill(pair, bank, 0, b"")
-        traces = []
+        traces, registers = [], []
         for cpu in pair.both:
             cpu.write(LINKS+228, "I", mirror)
             cpu.write(LINKS+39, "B", 2 if event == "busy" else 0)
             cpu.write(LINKS+15, "BB", event == "blocked", (1 << first) if stalled else 0)
             if event == "late":
                 cpu.write(FRAMES+92+(first ^ 1), "B", 0)
-            trace = []
+            trace, accesses = [], []
             traces.append(trace)
+            registers.append(accesses)
 
-            def observe(address, width, write, value, cpu=cpu, trace=trace):
+            def observe(address, width, write, value, cpu=cpu, trace=trace, accesses=accesses):
                 pos = address - mirror
                 if not 0 <= pos <= 180 - width:
                     return cpu.mmio(address, width, write, value)
+                if 32 <= pos < 48:
+                    accesses.append((pos, width, write))
                 if write:
                     cpu.store(FRAMES+pos, value.to_bytes(width, "little"))
                     return
@@ -521,9 +524,18 @@ def observe_rx_banks(pair):
         snapshot = [] if event == "busy" else [14, 92, 93, 14]
         require(traces[0] == traces[1] and traces[0][:4] == snapshot,
                 f"RX toggle and ready snapshot {event} {traces}")
-        read = [(pos - 40) // 2 for pos in traces[0] if pos in (40, 42)]
+        # The link is disabled before the status and header halfwords
+        # are sampled. Rearming a stalled bank only updates its control.
         order = [first, first ^ 1] if event == "both" else [first] if event == "late" else []
-        require(read == order, f"RX bank selection {event} {read}")
+        accesses = []
+        for bank in order:
+            control = 32 + 2*bank
+            update = [(control, 2, False), (control, 2, True)]
+            accesses += update + [(40 + 2*bank, 2, False), (44 + 2*bank, 2, False)] + update
+        if event == "stalled":
+            accesses = [(32 + 2*first, 2, False), (32 + 2*first, 2, True)]
+        require(registers[0] == registers[1] == accesses,
+                f"RX bank register order {event} {registers}")
         expected = 1 << (first ^ 1)
         if event in ("busy", "flip", "blocked"):
             expected = 3

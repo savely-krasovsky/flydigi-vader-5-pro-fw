@@ -149,11 +149,11 @@ static void fill_banks(RadioLink *link)
     uint8_t banks[2] = {UINT8_MAX, UINT8_MAX};
     for (unsigned i = 0; i < 2; ++i) {
         if (bank) {
-            if ((frame->tx_control[1] & 1) || !(frame->link_control[1] & 14))
+            if ((frame->tx_control[1] & 1) || !(frame->link_control_high & 14))
                 banks[i] = bank;
             bank = 0;
         } else {
-            if ((frame->tx_control[0] & 1) || !(frame->link_control[0] & 14))
+            if ((frame->tx_control[0] & 1) || !(frame->link_control_low & 14))
                 banks[i] = bank;
             bank = 1;
         }
@@ -175,12 +175,14 @@ static inline ReceivePacket *copy_rx(RadioLink *link, unsigned bank, unsigned le
     return packet;
 }
 
-static bool receive_data(RadioLink *link, unsigned bank, unsigned status, unsigned header)
+static bool receive_data(RadioLink *link, unsigned bank, uint16_t status, uint16_t header)
 {
-    unsigned type = status & 15;
-    unsigned length = (header >> 3) & 1023;
-    unsigned llid = header & 3;
-    if (type < 3 || !length)
+    uint16_t type = status & 15;
+    uint16_t length = (header >> 3) & 1023;
+    uint8_t llid = header & 3;
+    if (type < 3)
+        return false;
+    if (!length)
         return false;
     if (llid == ACL_CONTROL) {
         if (type != 3 || (status >> 8) != RX_GOOD)
@@ -217,7 +219,7 @@ void radio_test_receive(RadioLink *link)
     unsigned first = frame->rx_toggle & 1;
     /* Queuing a control packet hands RX rearming to its handler
      * for the remainder of this interrupt. Both banks still drain. */
-    bool queued_control = false;
+    uint8_t rearm = true;
     for (;;) {
         unsigned bank = radio_rx_select(ready, first, UINT8_MAX);
         if (bank == UINT8_MAX)
@@ -225,18 +227,19 @@ void radio_test_receive(RadioLink *link)
         radio_link_enable(frame, bank, false);
         /* Sample the complete descriptor before synchronizing. The
          * baseband can advance this bank while the window is read. */
-        unsigned status = frame->rx_status[bank];
-        unsigned header = frame->rx_header[bank];
-        unsigned flags = status >> 8;
+        uint16_t status = frame->rx_status[bank];
+        uint16_t header = frame->rx_header[bank];
+        uint8_t flags = status >> 8;
         if ((link->mode_flags & 1) && (flags & RX_SYNC) && (link->link_flags & LINK_SLAVE))
             radio_sync_rx(link);
         if (flags == RX_GOOD || ((flags & RX_SYNC) && link->test->started)) {
-            queued_control |= receive_data(link, bank, status, header);
+            if (receive_data(link, bank, status, header))
+                rearm = false;
             radio_refresh_supervision(link);
         } else if ((flags & 0x12) == RX_SYNC) {
             radio_refresh_supervision(link);
         }
-        if (!queued_control)
+        if (rearm)
             radio_enable_rx(frame, bank);
         fill_banks(link);
         if (!radio_rx_advance(&ready, bank))

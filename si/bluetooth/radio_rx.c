@@ -94,7 +94,7 @@ static ReceivePacket *continuation(RadioLink *link, RadioFrame *frame, unsigned 
 
 /* A completed packet is handed to the controller at one common point.
  * Partial packets stay on the link until their last continuation. */
-static ReceivePacket *receive_bank(RadioLink *link, uint8_t bank, unsigned llid, uint16_t length)
+static void receive_bank(RadioLink *link, uint8_t bank, uint8_t llid, uint16_t length)
 {
     /* The frame can change after the completed buffer is published.
      * Keep the sampled payload, then take its rearm descriptor. */
@@ -117,7 +117,7 @@ static ReceivePacket *receive_bank(RadioLink *link, uint8_t bank, unsigned llid,
                 radio_enable_rx(frame, bank);
                 link->rx_state &= ~mask;
                 link->rx_pending &= ~mask;
-                return NULL;
+                return;
             }
             packet = receive_alloc(link->index, capacity);
             if (length < capacity) {
@@ -128,7 +128,10 @@ static ReceivePacket *receive_bank(RadioLink *link, uint8_t bank, unsigned llid,
     } else if (llid == ACL_CONTROL) {
         packet = receive_alloc(link->index, length);
     } else {
-        return continuation(link, frame, bank, data, length);
+        packet = continuation(link, frame, bank, data, length);
+        if (packet)
+            queue_received(link, packet);
+        return;
     }
     unsigned mask = 1u << bank;
     if (!packet) {
@@ -139,7 +142,7 @@ static ReceivePacket *receive_bank(RadioLink *link, uint8_t bank, unsigned llid,
             for (;;) {
             }
         }
-        return NULL;
+        return;
     }
     packet->length = length;
     packet->llid = llid;
@@ -151,7 +154,8 @@ static ReceivePacket *receive_bank(RadioLink *link, uint8_t bank, unsigned llid,
         link->rx_state &= ~mask;
     }
     link->rx_pending &= ~mask;
-    return complete ? packet : NULL;
+    if (complete)
+        queue_received(link, packet);
 }
 
 static void bad_status(RadioLink *link, unsigned status)
@@ -189,17 +193,17 @@ void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
         radio_link_enable(frame, bank, false);
         uint16_t status = frame->rx_status[bank];
         uint16_t header = frame->rx_header[bank];
+        unsigned type = status & 15;
+        uint8_t llid = header & 3;
+        uint16_t length = (header >> 3) & 1023;
+        uint8_t flags = status >> 8;
         if (slot)
             radio_fill_tx(link);
-        uint8_t flags = status >> 8;
         if (slot == 1 && !updated && (flags & SYNC_RECEIVED)) {
             radio_track_rx(link);
             updated = true;
         }
         if (flags == VALID_PACKET) {
-            unsigned type = status & 15;
-            uint8_t llid = header & 3;
-            unsigned length = (header >> 3) & 1023;
             switch (type) {
                 case PACKET_NULL:
                 case PACKET_POLL:
@@ -213,11 +217,8 @@ void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
                 default:
                     if (!length)
                         radio_enable_rx(frame, bank);
-                    else if (llid != ACL_CONTROL || !consume_control(link, frame, bank)) {
-                        ReceivePacket *packet = receive_bank(link, bank, llid, length);
-                        if (packet)
-                            queue_received(link, packet);
-                    }
+                    else if (llid != ACL_CONTROL || !consume_control(link, frame, bank))
+                        receive_bank(link, bank, llid, length);
                     break;
             }
             if (slot)

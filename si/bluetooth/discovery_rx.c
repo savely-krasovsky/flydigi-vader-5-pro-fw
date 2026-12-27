@@ -53,8 +53,8 @@ void discovery_accept_page(void)
 {
     RadioFrame *frame = page_scan->frame;
     frame->rx_toggle = 0;
-    frame->rx_status[0] |= 128;
-    frame->rx_status[1] |= 128;
+    frame->rx_status_low |= 128;
+    frame->rx_status_high |= 128;
     BT_RX_WINDOW = PAGE_WINDOW;
     frame->window = BT_RX_WINDOW + 20;
     int delta = (int)(frame->rx_bit & BIT_MASK) - 68 - ((frame->window >> 1) & 2047);

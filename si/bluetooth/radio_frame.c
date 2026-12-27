@@ -81,13 +81,13 @@ RadioFrame *radio_frame_alloc(void)
         RadioFrame *frame = &classic_exchange.frames[i];
         classic_exchange.last_clock[frame - classic_exchange.frames] = 0;
         memset(frame, 0, sizeof *frame);
-        frame->link_control[0] = 0x4010;
-        frame->link_control[1] = 0x4010;
+        frame->link_control_low = 0x4010;
+        frame->link_control_high = 0x4010;
         frame->esco_rx_status[0] = 0x83;
         frame->esco_rx_status[1] = 0x83;
         frame->rx_limit = 1021;
-        frame->tx_header[0] = 0x6007;
-        frame->tx_header[1] = 0x6007;
+        frame->tx_header_low = 0x6007;
+        frame->tx_header_high = 0x6007;
         frame->acl_priority = 0x1414;
         frame->esco_priority = 0x1d1d;
         frame->buffer_control = 0x206c;
@@ -125,11 +125,11 @@ void radio_frame_key(RadioFrame *frame, const uint8_t *key)
 void radio_frame_encryption(RadioFrame *frame, uint8_t rx, uint8_t tx)
 {
     enum { RX_ENABLE = 1 << 15, TX_ENABLE = 1 << 7 };
-    frame->link_control[0] &= ~(TX_ENABLE | RX_ENABLE);
-    frame->link_control[1] &= ~(TX_ENABLE | RX_ENABLE);
+    frame->link_control_low &= ~(TX_ENABLE | RX_ENABLE);
+    frame->link_control_high &= ~(TX_ENABLE | RX_ENABLE);
     unsigned mode = (rx << 15) | (tx << 7);
-    frame->link_control[0] |= mode;
-    frame->link_control[1] |= mode;
+    frame->link_control_low |= mode;
+    frame->link_control_high |= mode;
 }
 
 int radio_multiple_links(void)
