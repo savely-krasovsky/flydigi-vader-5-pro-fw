@@ -117,7 +117,7 @@ registered callbacks by symbol. [SET_REPORT](../usb/features.c)
 handles motor levels and peer records. Tests supply synthetic data
 through the control DMA buffer.
 
-The [EP1 output handler](../usb/hid.c) publishes two receive banks. The
+The [EP2 OUT handler](../usb/receive.c) publishes two receive banks. The
 first bank takes priority. A short transfer retains the old tail, and
 even an empty transfer marks a bank ready. [Endpoint tests](../tests/diff_hid.py)
 supply OUT data in DMA memory, compare register accesses and capture

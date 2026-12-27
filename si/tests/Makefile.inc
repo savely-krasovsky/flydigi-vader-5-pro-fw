@@ -48,6 +48,7 @@ practical: $(OUT)/application.bin | main-elf
 	$(PYTHON) tests/interop.py ../out/main/main.elf $(OUT)/application.elf
 	$(PYTHON) tests/image_boot.py $(OUT)/application.elf $< "$(REF)"
 	$(PYTHON) tests/spi_sampling.py $(OUT)/application.elf "$(REF)"
+	$(PYTHON) tests/switch_timing.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/xinput_sampling.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/xinput_configuration.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/xinput_output.py $(OUT)/application.elf "$(REF)"

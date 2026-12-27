@@ -166,3 +166,18 @@ ticks, acknowledges the report mode, IMU and vibration commands and sends
 returns the previous motor levels. The next full Main exchange publishes
 the new levels. Interrupting the six motion getters checks how each new
 accelerometer and gyroscope reading enters the three-sample USB history.
+
+The [Switch timing test](../tests/switch_timing.py) checks 22 SPI arrivals
+during a scheduled tick. It clocks the last byte on both sides of all six
+IMU reads and the two button bytes. At step 1621 the new B key reaches
+the report while LB still has its old value. The following tick has both
+new keys.
+
+For 24 USB OUT arrivals the test checks the HID bank, both motor levels,
+the periodic EP1 report and Main's cached and refreshed replies. A left
+motor request through step 2220 reaches Main on the current tick. With
+the left timeout running, the cutoff for the right motor is step 2208.
+Later requests leave the standard report in place and start the motor
+on the next tick. The model defers IRQ 9 for up to four steps during
+the predicated call to `switch_send_standard`. These are emulator steps
+for this workload.
