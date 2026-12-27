@@ -83,8 +83,8 @@ static void enter_connection(LeSlot *slot, const LeParameters *parameters)
     frame->options &= ~(1 << 9);
     frame->options |= 0x1c00;
     frame->interframe = (frame->interframe & ~0x30) | 0x10;
-    frame->tx_control[0] |= 1;
-    frame->tx_control[1] |= 1;
+    frame->tx0_control |= 1;
+    frame->tx1_control |= 1;
     if (!slot->phy[2])
         frame->anchor |= 4;
 

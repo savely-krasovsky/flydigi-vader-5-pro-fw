@@ -1512,6 +1512,15 @@ contains the Jieli `allow-nullptr-deref` attribute. The corresponding
 address-zero access on the BR23. An isolated [emulator test](tests/diff_le.py)
 exhausts the pool and checks the seven bytes at assertion entry.
 
+The [TX service](bluetooth/le_tx.c) reads the bank toggle and both empty
+flags twice under the transmit lock. It accepts the second snapshot when
+the toggle changes alone, with the first empty flag, or with both flags.
+The controller services the selected bank first, then its peer. A scripted
+frame exercises all 64 transitions and checks the order of reads, refresh
+calls and lock changes. The RF code section follows the SDK's `RF_ble.o`.
+PI32v2 keeps the status dispatch in that section. The ordinary text
+section produces a separate lookup table.
+
 The radio and link layer use different entry points to [allocate](bluetooth/le_alloc.c)
 and [release](bluetooth/le_release.c) objects on the same system heap.
 [Link tests](tests/diff_le_link.py) write a pattern through the radio
