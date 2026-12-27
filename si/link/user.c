@@ -20,6 +20,8 @@ enum {
     INDICATOR_DISABLED = 1u << 25,
     USER_MESSAGE_WORDS = 8,
     RETRY_DELAY = 40,
+    RECONNECT_PERIOD = 100,
+    RECONNECT_WINDOW = 600,
 };
 
 /* The board's indicator hook samples the shared report and link flags
@@ -143,6 +145,23 @@ static uint8_t retry_timeout(void)
     return *delay;
 }
 
+/* The HCI event handler can replace the peer during paging. Read
+ * the low two LAP bytes first, then the remaining four address bytes. */
+static void read_page_address(uint8_t *peer)
+{
+    const volatile uint8_t *address = controller.peer_address;
+    uint8_t lap_low = address[5], lap_mid = address[4];
+    peer[0] = lap_low;
+    peer[1] = lap_mid;
+
+    uint8_t lap_high = address[3], uap = address[2];
+    uint8_t nap_low = address[1], nap_high = address[0];
+    peer[2] = lap_high;
+    peer[3] = uap;
+    peer[4] = nap_low;
+    peer[5] = nap_high;
+}
+
 static void switch_retry(uint8_t *peer)
 {
     if (controller.mode != MODE_SWITCH || controller.mode_request == INCOMING_CONNECTION)
@@ -156,8 +175,7 @@ static void switch_retry(uint8_t *peer)
         return;
     if (controller.retry_action == RETRY_PAGE) {
         controller.mode_flags |= CONNECT_REQUEST;
-        for (unsigned i = 0; i < sizeof controller.peer_address; i++)
-            peer[i] = controller.peer_address[sizeof controller.peer_address - 1 - i];
+        read_page_address(peer);
         radio_random_page(peer, 1000);
         controller.retry_phase = RETRY_PAGE;
         controller.retry_ticks = 150;
@@ -189,19 +207,25 @@ static void service_tick(void)
         return;
     controller.service_divider = 0;
     ++controller.service_time;
-    unsigned elapsed = ++controller.reconnect_time;
-    if (controller.pending_mode == IDLE_MODE) {
-        unsigned limit = controller.service_requested ? 600 : 0;
-        if (elapsed > limit)
-            controller.reconnect_time = limit + 1;
-    } else if (controller.pending_mode == RECONNECT_MODE) {
+    uint16_t elapsed = ++controller.reconnect_time;
+    if (controller.pending_mode == RECONNECT_MODE) {
         if (controller.disconnect_pending || controller.peer_state) {
             controller.reconnect_time = 0;
             controller.service_requested = 1;
-        } else if (controller.service_requested && elapsed <= 600 && !(elapsed % 100) &&
-                   !(controller.flags & SWITCH_PAGE) && controller.mode != MODE_FLASHPLAY) {
-            bluetooth_connect();
+        } else {
+            /* Sample the radio request before the period check. A zero
+             * limit alone cannot reject a wrapped timer at tick zero. */
+            const volatile Controller *pad = &controller;
+            uint8_t requested = pad->service_requested;
+            uint16_t limit = requested ? RECONNECT_WINDOW : 0;
+            if (!(elapsed % RECONNECT_PERIOD) && elapsed <= limit && requested &&
+                !(controller.flags & SWITCH_PAGE) && controller.mode != MODE_FLASHPLAY)
+                bluetooth_connect();
         }
+    } else if (controller.pending_mode == IDLE_MODE) {
+        uint16_t limit = controller.service_requested ? RECONNECT_WINDOW : 0;
+        if (elapsed > limit)
+            controller.reconnect_time = limit + 1;
     }
 }
 

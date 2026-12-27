@@ -14,6 +14,8 @@ START, TICK, STOP = 0x400001, 0x400003, 0x400007
 class User(Board):
     def start(self):
         self.retry_interrupt = None
+        self.page_change = None
+        self.service_change = None
         self.hook(self.symbols.get("gamepad_service", 0x1E084B8), lambda *_: self.event("gamepad"))
         self.hook(self.symbols.get("render_tick", 0x1E0A59C), lambda *_: self.event("render"))
         self.hook(self.symbols.get("radio_random_page", 0x1E21C3E), self.page)
@@ -40,6 +42,24 @@ class User(Board):
         self.write(CONTROLLER + 104, "B", action)
 
     def run(self, count):
+        if self.page_change is not None:
+            steps = super().run(1)
+            if self.read(self.call_stack - 8 + self.page_change, "B")[0]:
+                self.store(CONTROLLER + 626, b"123456")
+                self.page_change = None
+            return steps
+        if self.service_change is not None:
+            steps = super().run(1)
+            # Observe the period operand after the time update without
+            # relying on a particular code address or register allocation.
+            if self.read(CONTROLLER + 158, "H") == (300,):
+                if not self.service_started:
+                    require(100 not in self.cpu.r, "Unambiguous reconnect period")
+                    self.service_started = True
+                elif 100 in self.cpu.r:
+                    self.write(CONTROLLER + 512, "B", self.service_change)
+                    self.service_change = None
+            return steps
         if self.retry_interrupt is None:
             return super().run(count)
         steps = super().run(1)
@@ -127,6 +147,21 @@ def compare(elf, app):
         if phase == 0 and delay == 1 and action == 2:
             require(("page", b"FEDCBA", 1000) in events, "Vendor page in controller byte order")
 
+    # A link event can replace the peer while the task prepares the
+    # reverse-order page address. The first pair is read before byte zero
+    # is stored. The remaining four are read before byte two is stored.
+    for index in range(6):
+        data = bytearray(1900)
+        data[92], data[104], data[105] = 18, 2, 1
+        data[626:632] = b"ABCDEF"
+        for cpu in pair.both:
+            cpu.store(cpu.call_stack - 8, bytes(6))
+            cpu.page_change = index
+        events = tick(data)
+        require(all(cpu.page_change is None for cpu in pair.both), "Page address copy")
+        expected = b"FE4321" if index < 2 else b"FEDCBA"
+        require(("page", expected, 1000) in events, "Peer update during paging")
+
     for linked, charging, pending, level, fast in itertools.product(
             (0, 1), (0, 1), (0, 2, 4, 7), (0, 1, 2, 3, 4), (0, 1)):
         for n in range(10):
@@ -149,6 +184,30 @@ def compare(elf, app):
                  lambda *_, cpu=cpu: cpu.interrupt_retry("disconnect", 1, 37, 3))
         cpu.hook(cpu.symbols.get("bluetooth_connect", 0x1E04A2E),
                  lambda *_, cpu=cpu: cpu.interrupt_retry("connect", 3, 37, 3))
+    for previous, requested in itertools.product((0, 98, 99, 100, 199, 499, 599, 600, 699, 65535),
+                                                 (0, 1, 2, 255)):
+        data = bytearray(1900)
+        data[56], data[512] = 9, requested
+        pack_into("<H", data, 158, previous)
+        pack_into("<I", data, 500, 4)
+        events = tick(data)
+        elapsed = (previous + 1) & 65535
+        expected = bool(requested) and elapsed <= 600 and elapsed % 100 == 0
+        require(any(event[0] == "connect" for event in events) == expected, "Reconnect window")
+
+    for requested in (0, 1, 2, 255):
+        data = bytearray(1900)
+        data[56], data[512] = 9, requested
+        pack_into("<H", data, 158, 299)
+        pack_into("<I", data, 500, 4)
+        for cpu in pair.both:
+            cpu.service_started = False
+            cpu.service_change = not requested
+        events = tick(data)
+        require(all(cpu.service_change is None for cpu in pair.both), "Reconnect interval")
+        require(any(event[0] == "connect" for event in events) == bool(requested),
+                "Service request sampled before checking the reconnect interval")
+
     for phase, pending in itertools.product((3, 2, 1), (0, 1, 2)):
         data = bytearray(1900)
         data[92], data[102], data[440] = 18, phase, pending
