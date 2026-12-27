@@ -190,6 +190,30 @@ def compare(elf, app):
         cpu.write(CONTROLLER+320, "B", 1)
     service()
 
+    # Main can replace the sample after either gyro read. Flashplay carries
+    # the two latched words and the low nibble of the final battery reading.
+    for level in (0x10, 0x5b, 0xff):
+        def refresh(cpu):
+            if cpu.cpu.pc == cpu.symbols.get("sample_gyro_y", 0x1E047A8):
+                cpu.write(CONTROLLER+954, "hh", 222, -333)
+            if cpu.cpu.pc != cpu.symbols.get("sample_battery", 0x1E0472C):
+                return False
+            cpu.write(CONTROLLER+954, "hh", 444, -555)
+            cpu.write(CONTROLLER+944, "B", level)
+            return True
+
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6712))
+            cpu.write(CONTROLLER+91, "BB", 1, 20)
+            cpu.write(CONTROLLER+99, "B", 2)
+            cpu.write(CONTROLLER+944, "B", 7)
+            cpu.write(CONTROLLER+954, "hh", 111, -211)
+            cpu.observe = refresh
+        service()
+        for cpu in pair.both:
+            require(cpu.observe is None and cpu.read(CONTROLLER+718, "hhB") == (111, 333, level & 15),
+                    "Gyro and battery sampling order")
+
     # Exercise a real contact and its feedback binding in the same pass.
     # Press and hold for two samples, then release for two. Direct reports
     # bypass the contacts but still update the feedback binding.
