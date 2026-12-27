@@ -8,7 +8,7 @@
 ClassicExchange classic_exchange;
 uint8_t coexistence_timer;
 
-void radio_frame_edr(RadioFrame *frame, bool enable)
+void radio_frame_edr(RadioFrame *frame, uint8_t enable)
 {
     if (enable)
         frame->mode |= 8;

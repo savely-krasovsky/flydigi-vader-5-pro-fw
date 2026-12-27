@@ -69,10 +69,10 @@ static void synchronize_offset(RadioFrame *frame, const TwsLinkState *state)
     uint32_t offset = (uint32_t)peer->clock_offset_high << 16;
     offset |= peer->clock_offset_low;
     offset += state->offset;
-    int phase = (peer->bit_offset & 0x3ff) + state->phase;
+    int phase = state->phase + (peer->bit_offset & 0x3ff);
     if (phase >= SLOT_US) {
-        --offset;
         phase -= SLOT_US;
+        --offset;
     }
     frame->bit_offset = phase;
     radio_set_offset(frame, offset);
@@ -85,7 +85,8 @@ int tws_link_exchange(LmpConnection *connection, uint8_t *data, int length, uint
     RadioLink *link = connection->link;
     const TwsLinkState *state = (const TwsLinkState *)data;
     radio_frame_edr(link->frame, state->edr);
-    radio_frame_encryption(link->frame, state->rx_enabled, state->tx_enabled);
+    uint8_t rx = state->rx_enabled, tx = state->tx_enabled;
+    radio_frame_encryption(link->frame, rx, tx);
     memcpy((void *)link->frame->key, state->key, sizeof state->key);
     int32_t now = radio_native_clock();
     int32_t elapsed = state->supervision * SUPERVISION_UNIT;
