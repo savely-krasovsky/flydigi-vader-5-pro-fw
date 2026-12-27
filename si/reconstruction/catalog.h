@@ -111,8 +111,12 @@ _Static_assert(offsetof(FirmwareCatalog, rfcomm_channel) == 6 &&
                    offsetof(FirmwareCatalog, core_name) == 799 &&
                    offsetof(FirmwareCatalog, synchronous_fields) == 846 &&
                    offsetof(FirmwareCatalog, test_pattern) == 856 &&
+                   offsetof(FirmwareCatalog, xbox_buttons) == 909 &&
+                   offsetof(FirmwareCatalog, simple_buttons) == 921 &&
                    offsetof(FirmwareCatalog, spi_ports) == 948 &&
                    offsetof(FirmwareCatalog, spi_mux) == 960 &&
+                   offsetof(FirmwareCatalog, bt_main_name) == 1068 &&
+                   offsetof(FirmwareCatalog, switch_buttons) == 1530 &&
                    offsetof(FirmwareCatalog, rcon) == 3260 &&
                    offsetof(FirmwareCatalog, spi_routes) == 3400 &&
                    offsetof(FirmwareCatalog, timer_divisors) == 3916 &&
