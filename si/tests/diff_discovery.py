@@ -1,11 +1,12 @@
 """HCI reset with pending scans, page completion and shared radio resources."""
 
 from board import CONTROLLER
-from diff_activity import IDLE_WINDOWS, TIMER, CURRENT, bind, define
+from diff_activity import TIMER, CURRENT, bind, define, watch_idle
 from context import JIFFIES
 from diff_classic_clock import CLOCK, fire
 from diff_classic_start import ControllerPort, STATE, start
 from diff_exchange import ALLOCATED, BASE, EXCHANGE, FLAGS
+from diff_le import RadioPair, list_entries
 from machine import require
 from timers import NORMAL, READY, TIMER_RAM, USER, TaskTimers, timers
 
@@ -48,9 +49,50 @@ class DiscoveryPort(ControllerPort):
         return value
 
 
+class DiscoveryPair(RadioPair):
+    timer_callbacks = {0x1E1F08C: "begin_page_scan", 0x1E1F0B4: "begin_inquiry_scan",
+                       0x1E1F606: "begin_page"}
+
+    def bind_messages(self):
+        # A one-shot timer can disappear before the controller runs.
+        # Follow the queued copy of its callback through the ring.
+        for mailbox in list_entries(self.factory, 0x11694):
+            queue = mailbox+12
+            head, end, _, last = self.factory.read(queue, "4I")
+            count, capacity, width = self.factory.read(queue+56, "3I")
+            require(width == 4 and end == head+4*capacity and count <= capacity,
+                    "Controller mailbox bounds")
+            cursor = last-head+4
+            while count:
+                header, = self.factory.read(head + cursor % (end-head), "I")
+                size = (header & 255)+1
+                require(size <= count, "Controller message length")
+                if header >> 28 == 3 and size == 4:
+                    field = head + (cursor+4) % (end-head)
+                    callback, = self.factory.read(field, "I")
+                    if callback in self.timer_callbacks:
+                        self.bind_heap_pointer(field, callback, self.timer_callbacks[callback])
+                count -= size
+                cursor += size*4
+
+    def check(self, name):
+        if self.relocated:
+            for owner, offset, address, symbol in (
+                    (PAGE, 52, 0x1E216F0, "page_ops"),
+                    (PAGE_SCAN, 64, 0x1E216D8, "page_scan_ops"),
+                    (INQUIRY_SCAN, 272, 0x1E216D0, "inquiry_scan_ops")):
+                request, = self.factory.read(owner, "I")
+                if request:
+                    self.bind_heap_pointer(request+offset+24, address, symbol)
+                    if owner == PAGE:
+                        self.bind_heap_pointer(request+112, 0x1E1F634, "lmp_page_complete")
+        super().check(name)
+
+
 def setup(elf, app, port=DiscoveryPort):
-    pair = start(elf, app, port)
-    pair.windows += (*IDLE_WINDOWS, *TIMER_RAM, (DEVICE, 120), (INFO, 160), (REQUEST, 16), (PENDING, 16),
+    pair = start(elf, app, port, pair_type=DiscoveryPair)
+    watch_idle(pair)
+    pair.windows += (*TIMER_RAM, (DEVICE, 120), (INFO, 160), (REQUEST, 16), (PENDING, 16),
                      (HOST, 1280), (READY, 80), (CONTROLLER+508, 4))
     pair.call("buffer_init", 0x1E2AFD6, POOL, 1024, result=True)
     pair.call("semaphore_create", 0x2424, READY, 0)
@@ -156,7 +198,7 @@ def compare_reset(elf, app):
             if kind == 16:
                 cpu.write(item+1, "B", 3)
                 cpu.store(item+84, PEER)
-                cpu.write(item+112, "I", 0x1E1F634)
+                cpu.write(item+112, "I", cpu.symbols.get("lmp_page_complete", 0x1E1F634))
         pair.call("activity_add", 0x1E04E50, item+activity)
     pair.call("timer_user_start", 0x1E2A96A)
     timer, = timers(pair.factory, USER)
@@ -208,8 +250,10 @@ def deliver(pair, now):
         cpu.write(JIFFIES, "I", now)
     waits = [TaskTimers.process(cpu) for cpu in pair.both]
     require(waits[0] == waits[1], "Timer wait")
+    pair.bind_messages()
     pair.check("Discovery timer dispatch")
-    pair.call("task_post", 0x259E, 0x1E1645E, 0x400008, 0, 0, result=True)
+    pair.call("task_post", 0x259E, pair.address(0x1E1645E, "controller_name"),
+              0x400008, 0, 0, result=True)
     pair.call("task_wait", 0x2646, DESCRIPTOR, result=True, budget=100000)
     require(pair.factory.read(DESCRIPTOR, "I") == (0x400008,), "Controller mailbox drained")
     return waits[0]
@@ -247,17 +291,25 @@ def switch_scan_buffer(pair):
 
 def compare_scan(elf, app):
     pair = setup(elf, app)
+    # Keep the response separate from the mailbox inbox. The inbox
+    # receives the timer callback before the inquiry scan copies the EIR.
+    response = 0x18500
+    payload = bytes(range(128))
     for mask, length in ((3, 0), (2, 12), (1, 16), (3, 17), (1, 128)):
         for cpu in pair.both:
             cpu.write(JIFFIES, "I", 0)
             cpu.regs[CLOCK] = 100
             cpu.store(INFO+115, PEER)
-            cpu.store(DATA+160, bytes(range(128)))
+            cpu.store(response, payload)
             cpu.write(DEVICE+96, "4BI", mask & 1, length != 16, length,
-                      3 if length <= 16 else 10, DATA+160)
+                      3 if length <= 16 else 10, response)
         pair.call("lmp_scan_enable", 0x1E1F398, mask)
         deliver(pair, 1)
-        require(bool(pair.factory.read(INQUIRY_SCAN, "I")[0]) == bool(mask & 1), "Inquiry delay")
+        scan, = pair.factory.read(INQUIRY_SCAN, "I")
+        require(bool(scan) == bool(mask & 1), "Inquiry delay")
+        if scan:
+            for cpu in pair.both:
+                require(cpu.load(scan+24, length) == payload[:length], "Inquiry response bytes")
         require(pair.factory.read(PAGE_SCAN, "I") == (0,), "Early page scan")
         deliver(pair, 30)
         require(bool(pair.factory.read(PAGE_SCAN, "I")[0]) == bool(mask & 2), "Page scan delay")
@@ -355,7 +407,10 @@ def switch_inquiry(pair, scan, page_scan):
 
 def compare_page(elf, app):
     pair = setup(elf, app)
-    pair.windows += ((0x1E216E8, 6), (0x1E216F0, 8))
+    ops = pair.address(0x1E216F0, "page_ops")
+    pair.bind_pointer(ops.original, 0x1E25CCC, "send_page")
+    pair.bind_pointer(ops.original+4, 0x1E25D80, "pause_page")
+    pair.windows += ((pair.address(0x1E216E8, "train_repetitions"), 6), (ops, 8))
     for repetition in range(3):
         for offset in (0, 1, 0x7fff, 0x8000, 0x8123, 0xffff):
             now = 0x7fffff0 if offset & 1 else 200

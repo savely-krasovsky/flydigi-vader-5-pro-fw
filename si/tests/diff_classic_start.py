@@ -3,7 +3,7 @@
 from diff_classic_clock import SLOTS, STATE
 from diff_classic_sleep import CLEAR, CLIENT, COMMON, OPS, STATUS, SleepPort
 from diff_exchange import EXCHANGE, BASE
-from diff_le import LAYER, POWER, radio_pair
+from diff_le import LAYER, POWER, RadioPair, radio_pair
 from diff_le_worker import GROUP, WORKER
 from controller_start import prepare_controller
 from machine import VECTORS, require
@@ -73,8 +73,8 @@ def check_layers(cpu, *, relocated=False):
             "Synchronous DMA banks")
 
 
-def start(elf, app, model=ControllerPort):
-    pair = radio_pair(elf, app, model)
+def start(elf, app, model=ControllerPort, *, pair_type=RadioPair):
+    pair = radio_pair(elf, app, model, pair_type=pair_type)
     pair.windows += ((GROUP, 184), (LAYER, 556), (0x4DF8, 180), (0x4F58, 24),
                      (0xE570, 8), (0xE57C, 40), (0xE5A8, 516), (0x11694, 0x1E8),
                      (EXCHANGE, 5128), (STATE, 104), (0x11394, 288),
