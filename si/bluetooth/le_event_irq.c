@@ -11,11 +11,44 @@
 
 enum { VALID = 1, HELD = 32, LEVEL = 31, HIGH = 30, LOW = 19 };
 
+static void complete_event(LeSlot *slot)
+{
+    struct LeExtended *extended = slot->extended;
+    LeRadio *radio = slot->radio;
+    if (extended)
+        return;
+    if (!radio)
+        return;
+    if (radio->consecutive)
+        --radio->consecutive;
+    switch (radio->state) {
+        case LE_ADVERTISING: {
+            le_anchor_write(slot, 3, UINT16_MAX);
+            unsigned bank = radio->frame.tx_toggle & 1;
+            le_prepare_tx(slot, radio->tx[0], bank);
+            le_prepare_tx(slot, radio->tx[1], bank ^ 1);
+            break;
+        }
+        case LE_CENTRAL:
+        case LE_PERIPHERAL:
+            if (radio->instant_valid) {
+                uint16_t event = radio->frame.event_count;
+                if ((uint16_t)(radio->instant - event - 1) >= 0x7ffe) {
+                    radio->instant_valid = 0;
+                    radio->instant = 0;
+                    le_set_priority(radio, 28);
+                }
+            }
+            if (radio->callbacks && radio->callbacks->event)
+                radio->callbacks->event(radio->context, radio->frame.event_count);
+            break;
+    }
+}
+
 static void set_next_priority(LeRadio *radio)
 {
     unsigned state = radio->state;
     uint8_t previous = radio->priority;
-    uint8_t priority = previous & LEVEL;
     radio->priority &= HELD | LEVEL;
     switch (state) {
         case LE_ADVERTISING:
@@ -31,8 +64,7 @@ static void set_next_priority(LeRadio *radio)
     /* Bit zero marks a successful reception. The upper bits count
      * consecutive events without a packet. */
     uint8_t status = radio->rx_valid;
-    bool valid = status & VALID;
-    if (!valid)
+    if (!(status & VALID))
         status += 2;
     else
         status &= VALID;
@@ -51,14 +83,13 @@ static void set_next_priority(LeRadio *radio)
     } else if (radio->data.next != &radio->data) {
         le_set_priority(radio, HIGH);
     } else {
-        if (priority == HIGH && ((previous & HELD) || !valid))
+        uint8_t priority = previous & LEVEL;
+        if (priority == HIGH && ((previous & HELD) || !(status & VALID)))
             return;
-        if (priority >= 26)
-            --priority;
-        else if (priority >= 20)
-            priority = LOW;
-        else
+        if (priority < 20)
             priority = HIGH;
+        else
+            priority = priority < 26 ? LOW : priority - 1;
         le_set_priority(radio, priority);
     }
 }
@@ -108,7 +139,7 @@ static void track_window(LeSlot *slot)
 
 static void finish_slot(LeSlot *slot)
 {
-    le_complete_event(slot);
+    complete_event(slot);
     le_arbitrate();
     LeRadio *radio = slot->radio;
     set_next_priority(radio);

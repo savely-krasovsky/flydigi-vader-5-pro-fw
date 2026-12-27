@@ -234,6 +234,5 @@ void le_attach(uint8_t index, LeRadio *radio);
 void le_set_callbacks(LeRadio *radio, void *context, const LeCallbacks *callbacks);
 
 LeSlot *le_slot(unsigned index);
-void le_complete_event(LeSlot *slot);
 
 #endif

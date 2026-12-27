@@ -212,10 +212,15 @@ def compare_events(elf, app):
     for mask, extended, state in itertools.product((2, 3), (0, 1), (1, 3, 6, 7)):
         for device in pair.both:
             device.write(RADIOS+596+338, "B", state)
+            device.write(RADIOS+596+502, "B", 2)
             device.write(SLOTS+28+4, "I", LINK if extended else 0)
             device.write(SLOTS+28+20, "I", POWER)
             device.regs.update({12: 3, 20: mask, 28: 0x80, 48: 3, 52: mask})
         event(pair)
+        # Extended events still participate in arbitration, but skip the
+        # legacy radio's end-of-event bookkeeping.
+        require(pair.factory.read(RADIOS+596+502, "B") == (2 if extended else 1,),
+                "Extended event ownership")
     rebound = link_pair(elf, app, RadioExchange)
     check_slot_rebind(rebound)
     counts, coverage = pair.results()

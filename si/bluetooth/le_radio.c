@@ -276,35 +276,3 @@ LeSlot *le_slot(unsigned index)
 {
     return &le_controller.exchange.slots[index];
 }
-
-void le_complete_event(LeSlot *slot)
-{
-    struct LeExtended *extended = slot->extended;
-    LeRadio *radio = slot->radio;
-    if (extended || !radio)
-        return;
-    if (radio->consecutive)
-        --radio->consecutive;
-    switch (radio->state) {
-        case LE_ADVERTISING: {
-            le_anchor_write(slot, 3, UINT16_MAX);
-            unsigned bank = radio->frame.tx_toggle & 1;
-            le_prepare_tx(slot, radio->tx[0], bank);
-            le_prepare_tx(slot, radio->tx[1], bank ^ 1);
-            break;
-        }
-        case LE_CENTRAL:
-        case LE_PERIPHERAL:
-            if (radio->instant_valid) {
-                uint16_t event = radio->frame.event_count;
-                if ((uint16_t)(radio->instant - event - 1) >= 0x7ffe) {
-                    radio->instant_valid = 0;
-                    radio->instant = 0;
-                    le_set_priority(radio, 28);
-                }
-            }
-            if (radio->callbacks && radio->callbacks->event)
-                radio->callbacks->event(radio->context, radio->frame.event_count);
-            break;
-    }
-}
