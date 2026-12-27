@@ -184,6 +184,25 @@ def compare_commands(elf, app):
             require(pair.factory.read(timer+24, "I") == (1280,), "High duty cycle limit")
         command(pair, 10, b"\0")
         require(pair.factory.read(0x4DF8, "I") == (0,), "Advertising state released")
+
+    # Isolate the reload after freeing the sender. Drop the context in
+    # the release hook and observe the two stores before the null check.
+    context, sender = PAYLOAD, PAYLOAD+128
+    pair.windows += ((0, 8),)
+    for cpu in pair.both:
+        def release(pointer, *_, machine=cpu):
+            machine.events.append(pointer)
+            machine.write(0x4DF8, "I", 0)
+
+        cpu.store(0, b"\xA5"*8)
+        cpu.store(sender, bytes(24))
+        cpu.write(context, "II", 1, sender)
+        cpu.write(0x4DF8, "I", context)
+        cpu.hook(cpu.symbols.get("le_free", 0x1E0E8C2), release)
+    require(pair.call("le_adv_disable", 0x1E1B9BA, result=True) == 0, "Lost advertiser context")
+    for cpu in pair.both:
+        require(cpu.events == [sender], "Advertising context released twice")
+        require(cpu.load(0, 8) == bytes(1)+b"\xA5"*3+bytes(4), "Advertising release order")
     return pair.results()
 
 
