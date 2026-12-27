@@ -178,9 +178,24 @@ and instruction coverage.
 
 Set `ordered_windows` on a test model to add nonoverlapping, word-aligned
 `(start, size)` ranges of physical data RAM. Each window shares its bytes
-with the RAM alias and the host. Test setup, snapshots and simulated ROM
-copies change or inspect those bytes without producing processor accesses.
-The comparison checks neither timing nor memory outside the selected windows.
+with the RAM alias and the host. Host setup and snapshots do not generate
+processor accesses. The mask ROM models also record the portions of
+`memcpy`, `memset` and `memcmp` buffers in those windows. The trace
+compares their addresses, lengths and contents in order with the CPU
+accesses. A copy records its source before its destination. For a comparison
+the trace includes both complete input spans. These counts describe model
+transfers, separately from CPU accesses. They do not measure the timing
+or individual memory operations inside the mask ROM.
+
+The [synchronous link tests](tests/diff_lmp_voice.py) check the complete
+20-byte controller notification on both enqueue and dequeue. The producer
+writes the type, source and first payload byte. With identical starting
+stack contents all 20 bytes agree. During negotiation, unused bytes can
+differ because the two callers leave different words on the stack.
+For these events the observer checks the full transfer against the
+corresponding CPU's stack on entry and the six assigned bytes. It compares
+the position, size and order of each checked transfer between CPUs.
+The remaining 14 bytes are not claimed as identical across those calls.
 
 Run `make -C si regions` or `make -C si SDK=1 regions` to break both results
 down by area. This additional [survey](research/regions.py) uses **instruction

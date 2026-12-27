@@ -24,7 +24,7 @@ class OrderedCore(Core):
         super().__init__()
         self.windows = []
         self.events = []
-        self.reads = self.writes = 0
+        self.reads = self.writes = self.transfers = 0
         cursor = 0
         for start, length in sorted(windows):
             end = start + length
@@ -91,14 +91,36 @@ class OrderedCore(Core):
             out.extend(super().peek(base, length) if view is None else view)
         return bytes(out)
 
+    def transfer(self, operation, address, data):
+        """Record the observed part of a ROM buffer, not the ROM bus cycles."""
+        address = physical(address)
+        for base, length, view in self.parts(address, len(data)):
+            if view is not None:
+                offset = base - address
+                self.events.append((operation, base, length, data[offset:offset + length]))
+
     def take(self):
         events, self.events = self.events, []
         reads = sum(event[0] == "read" for event in events)
+        writes = sum(event[0] == "write" for event in events)
         self.reads += reads
-        self.writes += len(events) - reads
+        self.writes += writes
+        self.transfers += len(events) - reads - writes
         return events
 
     def check(self, other, name):
         for index, (expected, actual) in enumerate(zip_longest(self.take(), other.take())):
             if expected != actual:
-                raise AssertionError(f"{name} RAM access {index}: {expected} != {actual}")
+                label = f"{name} RAM access {index}"
+                if (expected and actual and expected[:3] == actual[:3] and
+                        isinstance(expected[3], bytes)):
+                    for offset, (left, right) in enumerate(zip(expected[3], actual[3], strict=True)):
+                        if left != right:
+                            raise AssertionError(f"{label} {expected[0]} at {expected[1]+offset:#x}")
+                raise AssertionError(f"{label}: {describe(expected)} != {describe(actual)}")
+
+
+def describe(event):
+    if event and isinstance(event[3], bytes):
+        return f"{event[0]} at {event[1]:#x} ({event[2]} bytes)"
+    return str(event)

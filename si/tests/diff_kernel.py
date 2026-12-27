@@ -47,7 +47,7 @@ class KernelPair:
         if ram is not None:
             require(not ram.events and not self.rebuilt.ram_order.events, "Unchecked RAM accesses")
             print(f"{type(self.factory).__name__} ordered factory RAM: "
-                  f"{ram.reads} reads, {ram.writes} writes", flush=True)
+                  f"{ram.reads} reads, {ram.writes} writes, {ram.transfers} ROM spans", flush=True)
         return self.counts, self.factory.coverage()
 
 

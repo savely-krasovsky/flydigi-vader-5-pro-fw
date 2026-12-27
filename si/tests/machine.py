@@ -128,13 +128,20 @@ class Machine:
     def copy(self, dst, src, size, _):
         require(size <= 0x30000, "Unbounded copy")
         if size:
-            self.store(dst, self.load(src, size))
+            data = self.load(src, size)
+            if self.ram_order is not None:
+                self.ram_order.transfer("memcpy source", src, data)
+                self.ram_order.transfer("memcpy destination", dst, data)
+            self.store(dst, data)
         return dst
 
     def fill(self, dst, value, size, _):
         require(size <= 0x30000, "Unbounded fill")
         if size:
-            self.store(dst, bytes([value & 255]) * size)
+            data = bytes([value & 255]) * size
+            if self.ram_order is not None:
+                self.ram_order.transfer("memset", dst, data)
+            self.store(dst, data)
         return dst
 
     def compare(self, left, right, size, _):
@@ -142,6 +149,9 @@ class Machine:
         if not size:
             return 0
         a, b = self.load(left, size), self.load(right, size)
+        if self.ram_order is not None:
+            self.ram_order.transfer("memcmp left", left, a)
+            self.ram_order.transfer("memcmp right", right, b)
         return next((x - y for x, y in zip(a, b) if x != y), 0)
 
     def strlen(self, address, *_):
