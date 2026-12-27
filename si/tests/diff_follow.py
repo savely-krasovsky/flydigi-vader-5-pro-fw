@@ -64,4 +64,72 @@ def compare(elf, app):
         pair.call("track_trigger", 0x1E08012, index, invert, axis)
         if not down and not delay and (time > 5 or level < 30):
             require(pair.factory.read(track, "BBBB") == (0, 1, 255, 255), "End of motion")
+
+    def replace_delta(cpu, x, y, *_):
+        # Simulate another sample arriving during the magnitude calculation.
+        cpu.events.append(("delta", x & 0xffff, y & 0xffff))
+        cpu.write(TRACKS + 16, "2hH", -357, 421, 36)
+        return 150
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("axis_magnitude", 0x1E07964),
+                 lambda *args, cpu=cpu: replace_delta(cpu, *args))
+    for trigger, level, time in product((False, True), (114, 115, 127), (6, 254, 255)):
+        for cpu in pair.both:
+            cpu.store(MAPPING, bytes(900))
+            cpu.store(STATE, bytes(148))
+            cpu.store(TRACKS, bytes(36))
+            cpu.write(STATE, "I", 1)
+            cpu.write(STATE + 22, "B", 1)
+            for offset in (4, 13):
+                cpu.write(STATE + offset, "b2xb2xb", 60, -30, level)
+            cpu.write(TRACKS, "B", 1)
+            cpu.write(TRACKS + 16, "2hHBB", 90, -120, time, 0, 1)
+        if trigger:
+            pair.call("track_trigger", 0x1E08012, 0, 0, 0)
+            delta, ticks = (85, -105), 37
+        else:
+            pair.call("track_ease", 0x1E07EAC, 0, 0)
+            delta, ticks = (87, -111), time + 1 if time < 255 else 36
+        require(pair.factory.events == [("delta", 90, 0xff88)], "Previous sample magnitude")
+        if level >= 115:
+            delta = (60, -30)
+        require(pair.factory.read(TRACKS + 16, "2hH") == (*delta, ticks),
+                "Retained delta and per-mode tick update")
+    def select(cpu, query, source):
+        cpu.events.append((query, source))
+        return status
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("mapping_bank", 0x1E07B74),
+                 lambda source, *_, cpu=cpu: select(cpu, "bank", source))
+        cpu.hook(cpu.symbols.get("mapping_active", 0x1E07BBA),
+                 lambda source, *_, cpu=cpu: select(cpu, "control", source))
+
+    # Following a modifier uses the selected bank directly. The movement
+    # paths test the result byte for the pressed value, exactly one.
+    for bank, status, modifier in product((0, 1, 2), (0, 1, 2, 255), (3, 255)):
+        for cpu in pair.both:
+            cpu.store(MAPPING, bytes(900))
+            cpu.store(STATE, bytes(148))
+            cpu.store(TRACKS, bytes(36))
+            cpu.write(MAPPING + 22, "B", 1)
+            cpu.write(STATE + 13, "b5xb2xB", 60, 80, 1)
+            cpu.write(STATE + 76, "B", modifier)
+            cpu.write(STATE + 135, "B", bank)
+            cpu.write(TRACKS, "B3xH2xH2xB", 1, 100, 100, 4)
+        pair.call("track_follow", 0x1E07CF6, 0, 0)
+        query = "bank" if bank == 1 else "control"
+        require(pair.factory.events == ([(query, modifier)] if modifier == 3 else []),
+                "Follow modifier dispatch")
+        expected = 110 if modifier == 3 and status == 1 else 130
+        require(pair.factory.read(TRACKS + 4, "H") == (expected,), "Modifier scale")
+
+    for status in (0, 1, 2, 255):
+        for cpu in pair.both:
+            cpu.store(TRACKS, bytes(36))
+            cpu.write(TRACKS, "B1xB", 1, 3)
+            cpu.write(TRACKS + 20, "H", 1)
+        pair.call("track_trigger", 0x1E08012, 0, 0, 0)
+        require(pair.factory.read(TRACKS + 1, "B") == (status != 1,), "Trigger release")
     return pair.results()

@@ -2,7 +2,7 @@
 #include "profile/axis.h"
 #include "reconstruction/ram.h"
 
-bool mapping_bank(uint8_t source)
+uint8_t mapping_bank(uint8_t source)
 {
     unsigned word;
     if (source < 32) {
@@ -18,10 +18,10 @@ bool mapping_bank(uint8_t source)
         source -= 96;
     } else
         return false;
-    return (1u << source) & controller.mapping.bank[word];
+    return ((1u << source) & controller.mapping.bank[word]) != 0;
 }
 
-bool mapping_active(int8_t source)
+uint8_t mapping_active(int8_t source)
 {
     /* The bank uses unsigned indices. Ordinary controls pass signed
      * source IDs and reserve negative values for unbound controls. */

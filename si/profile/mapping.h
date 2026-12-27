@@ -186,7 +186,8 @@ void mapping_clear(void);
 void mapping_validate(const Mapping *profile);
 void mapping_index(void);
 void mapping_press(int source);
-bool mapping_bank(uint8_t source);
-bool mapping_active(int8_t source);
+/* The contact handlers compare this byte with the pressed code, 1. */
+uint8_t mapping_bank(uint8_t source);
+uint8_t mapping_active(int8_t source);
 
 #endif
