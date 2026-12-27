@@ -16,9 +16,19 @@ class SwitchHost(Board):
     address_delay = None
     page = None
     page_source = None
+    reroute_at = None
 
     def record_phase(self, phase):
         self.phases.append((phase, self.load(CONTROLLER, 6712)))
+        if self.reroute_at == phase:
+            self.reroute_at = None
+            usb, = self.read(CONTROLLER + 520, "B")
+            self.write(CONTROLLER + 520, "B", 1 - usb)
+            self.write(CONTROLLER + 88, "B", 0x67)
+            self.write(CONTROLLER + 184, "H", 0x4321)
+            self.write(CONTROLLER + 124, "BB", 0x26, 0x40)
+            # Sequence number of the replacement output on the new route.
+            self.write(INPUT + (10 if usb else 1), "B", 0x0d)
 
     def hci_send(self, kind, address, size, port):
         if self.observe and kind == 2:
@@ -68,8 +78,60 @@ class SwitchHost(Board):
         return steps
 
 
+def compare_routes(pair):
+    # Replace the active link while a report is being constructed. Pairing
+    # selects a route after publishing its length. SPI selects it even earlier.
+    commands = (1, 2, 3, 4, 6, 8, 16, 17, 0x21, 0x22, 0x30, 0x38, 0x40, 0x48, 0x5a)
+    for usb, command, phase in product((0, 1), commands, ("length", "input sample", "handoff")):
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6712))
+            cpu.write(CONTROLLER + 88, "B", 0x98)
+            cpu.write(CONTROLLER + 184, "H", 0x2345)
+            cpu.write(CONTROLLER + 123, "BBB", command, 0x15, 0x60)
+            cpu.write(CONTROLLER + 520, "B", usb)
+            cpu.store(INPUT, bytes(80))
+            # The ACL sequence and USB command share byte 10 of the workspace.
+            start = INPUT if usb else INPUT + 9
+            cpu.write(INPUT, "B", 1)
+            cpu.write(INPUT + 9, "B", 1)
+            cpu.write(start + 1, "B", 2)
+            cpu.write(start + 10, "B", command)
+            if command in (16, 17):
+                cpu.write(start + 11, "IB", 0x6010, 8)
+            elif command == 1:
+                cpu.write(INPUT + 11, "B", 3)
+            cpu.observe, cpu.pending, cpu.phases = True, False, []
+            cpu.reroute_at = ("USB ready" if usb else "ACL send") if phase == "handoff" else phase
+        pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
+        for cpu in pair.both:
+            cpu.observe = False
+            require(cpu.reroute_at is None, f"Handoff at {phase}")
+        cpu = pair.factory
+        require(cpu.phases == pair.rebuilt.phases, "Subcommand state during link change")
+        early = phase == "length"
+        selects_late = command not in (1, 16, 17)
+        switched = (early and command not in (16, 17)) or (phase == "input sample" and selects_late)
+        wired = 1 - usb if switched else usb
+        require(cpu.read(CONTROLLER + 524, "B") == (wired,), "USB mailbox selection")
+        packets = [p for kind, port, p in cpu.events if (kind, port) == ("hci", 2)]
+        require(len(packets) == 1 - wired, "ACL send count after route change")
+        if wired:
+            reply = cpu.load(CONTROLLER + 1692, 49)
+        else:
+            header = packets[0][:9]
+            require((header[0], header[6:8]) ==
+                    ((0x67, b"\x21\x43") if early else (0x98, b"\x45\x23")), "Latched ACL header")
+            reply = packets[0][9:]
+        require(reply[1:3] == (b"\x26\x40" if early else b"\x15\x60"), "Reply timestamp and battery")
+        require(reply[14] == (0x48 if command == 0x5a else command), "Pending command sample")
+        # Some handlers consume the rumble prefix after handing off their reply.
+        rumble = command in (3, 16, 0x21, 0x22, 0x30, 0x40, 0x48)
+        require(cpu.read(CONTROLLER + 805, "B") == (0x0d if rumble else 0,), "Rumble route")
+
+
 def compare(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 6712), (0x72D8, 2), (INPUT, 80)), SwitchHost)
+    compare_routes(pair)
     rng = Random(0x1E05E4E)
 
     def submit(usb, command, args, *, matching=False, extended=False, pending=False,
