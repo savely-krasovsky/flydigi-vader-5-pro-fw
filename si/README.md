@@ -1407,10 +1407,16 @@ At twelve it carries the count alone. A count of 255 flushes one audio
 channel. Differential tests also check the eight-poll stall counter and
 the 2, 4 and 5 KiB thresholds for switching between queues.
 
-The [transfer callbacks](bluetooth/tws_transfer.c) fragment retransmissions
-at 679 bytes including headers. Tests reassemble a 1,540-byte payload,
-check offsets and completion order, and run out of transmit space. The
-peer link is absent here. To exercise this code in isolation the test puts
+The [reply handler](bluetooth/tws_transfer.c) records missing clocks before
+[fragmenting retransmissions](bluetooth/tws_transmit.c). Each packet holds
+up to 679 bytes including headers. A single clock takes eight bytes from
+the first fragment, reducing its payload from 647 to 639 bytes. The two
+reserved bytes in the clock list keep their previous values when the pool
+reuses a packet. The [tests](tests/diff_tws_data.py) reassemble 1,540 bytes,
+check a one-byte continuation and [completion order](bluetooth/tws_complete.c),
+and exercise exhaustion of the transmit pool.
+
+The peer link is absent here. To exercise this code in isolation the test puts
 an empty user queue at the offset of `RadioLink.user` from zero, in place
 of eight bytes of P33 code that the test never calls. This setup changes
 neither firmware binary. It does not model a working TWS radio.

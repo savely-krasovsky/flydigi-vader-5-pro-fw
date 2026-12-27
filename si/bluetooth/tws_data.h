@@ -41,7 +41,6 @@ _Static_assert(sizeof(TwsDataRequest) == 8 && sizeof(TwsDataDescriptor) == 12 &&
                    offsetof(TwsDataReply, entries) == 8,
                "TWS data exchange");
 
-void tws_data_reset(void);
 int tws_data_build(LmpConnection *link, uint8_t *output, int option);
 int tws_data_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply);
 void tws_data_receive(LmpConnection *link, uint8_t *data, int length);

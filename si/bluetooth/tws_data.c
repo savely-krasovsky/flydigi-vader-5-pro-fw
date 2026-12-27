@@ -4,7 +4,6 @@
 #include "bluetooth/lmp_event.h"
 #include "reconstruction/ram.h"
 #include "system/interrupt.h"
-#include <string.h>
 
 /* After eight stalled polls the controller drains audio directly to the
  * host. It waits for a full queue before resuming regular synchronization. */
@@ -17,13 +16,6 @@ enum {
     HIGH_WATER = 5120,
     LINK_SYNCHRONIZED = 2
 };
-
-void tws_data_reset(void)
-{
-    TwsDataState *state = &controller.tws_data;
-    memset(state, 0, sizeof *state);
-    state->enabled = 1;
-}
 
 /* BR23 groups the data synchronization callbacks in classic_tws_code.
  * The request builder calls the adjacent discard routine with a short call. */
