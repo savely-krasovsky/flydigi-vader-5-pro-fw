@@ -1328,7 +1328,11 @@ as the GATT Firmware Revision string. The ARM interoperation test sends
 `0x7228` via the SPI client and reads `7.2.2.8` from an emulated LE peer.
 The touch report map contains three contacts and an eight-bit count.
 Tests reassemble its 196 bytes and check every Read Blob offset from 0
-through 196, including the final update to the control state.
+through 196, including the final update to the control state. The handle
+is captured from the packet. The offset is read from the shared request
+after publishing the report-read flag. One extra octet is copied but not
+sent. On the final fragment this is the first Usage Page byte of the
+adjacent Switch descriptor in the [report catalog](reconstruction/report_catalog.h).
 
 [Flashplay commands](profile/command.c) return the Main serial number and
 SI revision, select the reporting mode, drive the motors and transfer a

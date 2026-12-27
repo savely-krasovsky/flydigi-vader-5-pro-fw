@@ -83,6 +83,7 @@ void le_acl(const uint8_t *packet, uint8_t handle_low)
     start[0] = first;
     start[1] = second;
     bt_copy16(&request->end, packet + 11);
+    uint16_t handle_id = first | second << 8;
     switch (request->channel) {
         case SMP_CID:
             smp_receive(packet + 8);
@@ -93,11 +94,11 @@ void le_acl(const uint8_t *packet, uint8_t handle_low)
             break;
         default:
             if (packet[8] == ATT_READ)
-                att_read(request->start);
+                att_read(handle_id);
             else if (packet[8] == ATT_READ_BLOB)
-                att_read_blob(request->start, request->end);
+                att_read_blob(handle_id);
             else if (packet[8] == ATT_WRITE)
-                write_request(request->start, packet + 11, packet[4] - 3);
+                write_request(handle_id, packet + 11, packet[4] - 3);
             else if (packet[8] == ATT_WRITE_COMMAND)
                 write_command(packet + 11, packet[4] - 3);
             else
