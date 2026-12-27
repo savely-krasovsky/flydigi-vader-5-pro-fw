@@ -12,6 +12,7 @@
 #include "system/interrupt.h"
 #include "system/task_config.h"
 #include "system/tick.h"
+#include <string.h>
 
 enum { NO_KEY = 255, NO_MEMORY = -12 };
 
@@ -107,4 +108,9 @@ void event_register(uint8_t priority, EventHandler callback)
     interrupt_unlock();
 }
 
-#pragma code_seg()
+#pragma code_seg(".text.event_post")
+
+bool listener_matches_owner(const Listener *listener, const char *owner)
+{
+    return !owner || !strcmp(listener->task, owner);
+}

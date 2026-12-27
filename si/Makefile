@@ -58,7 +58,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    system/queue_init.o system/task.o usb/controller.o \
                    system/task_config.o system/event_registry.o usb/events.o \
                    usb/mass_service.o system/semaphore.o system/device.o \
-                   storage/update_events.o system/task_stop.o \
+                   storage/update_events.o system/task_stop.o system/event.o \
                    system/task_exit.o system/message.o system/heap.o system/heap_release.o $(NOR) \
                    usb/receive.o usb/device.o system/fault.o usb/interface.o \
                    driver/crypto.o driver/ccm.o \
@@ -168,7 +168,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u ccm_transfer -u aes_encrypt_block \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
        -u list_remove -u list_append -u queue_send -u application_wait \
        -u mass_send -u mass_task -u usb_read_packet -u usb_take_rx \
-       -u append_listener -u task_spawn -u clock_set \
+       -u append_listener -u events -u task_spawn -u clock_set \
        -u mass_start -u mass_stop -u gpio_input -u gpio_digital \
        -u usb_rx_status $(addprefix -u ,$(USB_CONTROL_API) $(NOR_API)) \
        --plugin-opt=mcpu=r3 --plugin-opt=-function-sections \
