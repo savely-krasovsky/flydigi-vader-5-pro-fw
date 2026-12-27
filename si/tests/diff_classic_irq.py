@@ -4,7 +4,7 @@ from collections import Counter
 from itertools import product
 
 from diff_classic_clock import CLOCK, STATE
-from diff_classic_sleep import CLEAR, CONTROL, STATUS
+from diff_classic_sleep import CLEAR, CONTROL, MASK, STATUS
 from diff_discovery import (ALARM, DATA, DESCRIPTOR, DEVICE, INFO, INQUIRY_SCAN, PAGE, PAGE_SCAN, PEER,
                             REQUEST, RSSI, event, setup)
 from diff_exchange import ALLOCATED, BASE, EXCHANGE, FRAMES
@@ -71,6 +71,15 @@ def compare(elf, app):
             "A new high half distinguishes completions with identical low bits")
     fire(pair, TIMEOUT, next_clock+1)
     require(pair.factory.read(scan, "B") == (3,), "Inquiry scan suspended")
+
+    # Cancel only the discovery alarm. Leave the other completion
+    # sources enabled and preserve pending acknowledgements.
+    for cpu in pair.both:
+        cpu.regs[MASK] = TIMEOUT | RX | 1
+        cpu.regs[CLEAR] = RX
+    pair.call("discovery_cancel_alarm", 0x1E23EF6)
+    require(pair.factory.regs[MASK] == (RX | 1) and pair.factory.regs[CLEAR] == (RX | TIMEOUT),
+            "Discovery alarm cancellation")
     return pair.results()
 
 
@@ -274,13 +283,16 @@ def compare_search(elf, app):
         if i < 3:
             receive(pair, frame, 0x8000, 51+3*i)
             fire(pair, TIMEOUT, 52+3*i)
+    # Both unused ends of the packed 27-bit clock are set.
+    peer_clock = 0x5abcd02
     for cpu in pair.both:
         cpu.write(search+17, "B6s", 5, PEER[::-1])
-        cpu.write(search+30, "I", 4000)
+        cpu.write(search+30, "I", (peer_clock << 2) | 0xe0000003)
     receive(pair, frame, GOOD, 60, bit=55)
     require(pair.factory.read(search+3, "BB") == (5, 0), "Vendor response")
     fire(pair, TIMEOUT, 62, advance=True)
     require(pair.factory.read(SEARCH, "I") == (0,), "Search released")
+    require(pair.factory.read(frame+48, "I") == (peer_clock-60+1,), "Vendor clock and bit carry")
     verify_link(pair, frame, PEER[::-1], 1)
     return pair.results()
 

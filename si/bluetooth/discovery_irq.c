@@ -1,8 +1,9 @@
-#include "bluetooth/discovery.h"
+#pragma code_seg(".text.classic_rf_code.receive")
+
+#include "bluetooth/discovery_irq.h"
 #include "bluetooth/access_code.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_device.h"
-#include "bluetooth/classic_port.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/inquiry.h"
 #include "bluetooth/radio_link.h"
@@ -16,25 +17,7 @@ enum {
     CONNECTED = 4,
     RX_GOOD = 0x8f,
     FHS = 2,
-    CLOCK_WRAP = 1 << 27,
 };
-
-CLASSIC_RF_CODE void discovery_alarm(unsigned delay)
-{
-    BT_INTERRUPT_CLEAR |= BT_DISCOVERY_ALARM;
-    BT_DISCOVERY_CLOCK = classic_latch_clock() + delay;
-    BT_INTERRUPT_MASK |= BT_DISCOVERY_ALARM;
-}
-
-void discovery_enable_link(RadioFrame *frame, bool initiator)
-{
-    frame->buffer_control &= ~0xf00u;
-    frame->buffer_control |= initiator << 8;
-    frame->buffer_control &= ~32u;
-    frame->buffer_control |= 3;
-    frame->tx_control[0] |= 1;
-    frame->tx_control[1] |= 1;
-}
 
 static void answer_scan(RadioFrame *frame, unsigned bank, unsigned format)
 {
@@ -97,7 +80,7 @@ static void scan_received(RadioFrame *frame)
     answer_scan(frame, bank, format);
 }
 
-static void complete_page(struct Page *request, int status)
+static inline void complete_page(struct Page *request, int status)
 {
     PageCallback callback = request->complete;
     if (callback) {
@@ -106,7 +89,7 @@ static void complete_page(struct Page *request, int status)
     }
 }
 
-static void page_check_timeout(void)
+static inline void page_check_timeout(void)
 {
     struct Page *request = page;
     if (!request->complete)
@@ -196,19 +179,6 @@ bool discovery_receive(RadioFrame *frame)
 }
 
 /* At equal timestamps the controller counts a full clock revolution. */
-void discovery_update_train(RadioFrame *frame, uint8_t *train, uint32_t *last, uint32_t now,
-                            unsigned period)
-{
-    unsigned elapsed = now - *last;
-    if (now <= *last)
-        elapsed += CLOCK_WRAP;
-    if (elapsed > period) {
-        *last = now;
-        *train = !*train;
-        frame->format = (frame->format & 0x7f) | (*train << 7);
-    }
-}
-
 static uint8_t next_address(uint8_t current)
 {
     unsigned first = current < 7 ? current + 1 : 1;

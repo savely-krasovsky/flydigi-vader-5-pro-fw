@@ -1,8 +1,10 @@
+#pragma code_seg(".text.classic_rf_code.receive")
+
 #include "bluetooth/radio_switch.h"
 #include "bluetooth/access_code.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/controller_mail.h"
-#include "bluetooth/discovery.h"
+#include "bluetooth/discovery_irq.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_role_result.h"
@@ -11,7 +13,7 @@
 
 enum { ROLE_WINDOW = 80, FHS = 2, SLAVE = 8, BIT_MASK = 1023 };
 
-static void role_complete(RadioLink *link, bool failed)
+static inline void role_complete(RadioLink *link, bool failed)
 {
     RadioRoleSwitch *change = link->role_switch;
     bool responder = change->scan != NULL;
@@ -51,7 +53,7 @@ static void reset_role_sync(RadioFrame *frame, bool local_clock)
     frame->format &= ~0x40u;
 }
 
-static void use_local_clock(RadioFrame *frame, struct Page *request)
+static inline void use_local_clock(RadioFrame *frame, struct Page *request)
 {
     radio_set_offset(frame, 0);
     radio_set_address(frame, request->address);

@@ -1,7 +1,8 @@
+#pragma code_seg(".text.classic_rf_code.receive")
+
 #include "bluetooth/random_page.h"
 #include "bluetooth/access_code.h"
-#include "bluetooth/bytes.h"
-#include "bluetooth/classic_clock.h"
+#include "bluetooth/discovery_irq.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/format.h"
 #include "bluetooth/radio_sleep.h"
@@ -20,12 +21,7 @@ enum {
 };
 static const uint8_t search_frequencies[] = {0, 0, 78};
 
-uint8_t radio_search_channel(uint8_t frequency)
-{
-    return radio_frequency_index(frequency);
-}
-
-static void search_offset(RadioFrame *frame, uint8_t channel, unsigned target)
+static inline void search_offset(RadioFrame *frame, uint8_t channel, unsigned target)
 {
     if (channel < 2)
         radio_set_offset(frame, 0);
@@ -121,7 +117,10 @@ static void accept_response(struct RandomPage *request)
     const uint8_t *packet = random_page->received;
     remote->lt_address = packet[0];
     memcpy(remote->peer.address, packet + 1, sizeof remote->peer.address);
-    remote->peer.clock = (bt_read32(packet, 13) & 0x1fffffff) >> 2;
+    /* The vendor response packs a 27-bit clock starting at bit 2. */
+    const uint8_t *clock = random_page->received + 13;
+    uint32_t encoded = (clock[3] & 0x1f) << 24 | clock[2] << 16 | clock[1] << 8 | clock[0];
+    remote->peer.clock = encoded >> 2;
     remote->peer.clock_offset = remote->peer.clock - radio_rx_clock(frame);
     frame->window = BT_RX_WINDOW;
     int delta = (int)(frame->rx_bit & 1023) - 88;

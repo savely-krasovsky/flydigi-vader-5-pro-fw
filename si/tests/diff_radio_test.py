@@ -2,7 +2,7 @@
 
 from itertools import product
 
-from baseband import LINK
+from baseband import LINK, USER
 from diff_classic_clock import STATE
 from diff_classic_sleep import MASK
 from diff_exchange import BASE, EXCHANGE, FLAGS, FRAMES
@@ -69,6 +69,15 @@ def compare(elf, app):
                                                        expected_format), "DUT format and EDR")
         if not hopping:
             require(pair.factory.read(FRAMES+21, "BxB") == (58, 35), "Fixed TX and RX channels")
+    # The factory test mode queues payloads using the embedded TX link.
+    first, second = TX+12, TX+44
+    for cpu in pair.both:
+        cpu.write(USER, "II", USER, USER)
+    for entry in (first, second):
+        pair.call("radio_test_enqueue", 0x1E0EC14, entry, USER)
+    require(pair.factory.read(USER, "II") == (first, second) and
+            pair.factory.read(first, "II") == (second, USER) and
+            pair.factory.read(second, "II") == (USER, first), "Test transmit queue order")
     return pair.results()
 
 
