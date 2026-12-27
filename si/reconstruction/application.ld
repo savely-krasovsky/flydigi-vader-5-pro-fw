@@ -88,7 +88,7 @@ SECTIONS
          * the system code, leaving room for the host and Switch profiles. */
         *(.rodata EXCLUDE_FILE (*/bluetooth/radio_pll.o) .rodata.*)
     }
-    ASSERT(. <= ADDR(.rodata.address_fields), "Application constants overlap the catalog")
+    ASSERT(. <= ADDR(.catalog), "Application constants overlap the catalog")
     ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,
            "Listener CRC uses the USB callback and the application task name")
     .radio catalog_end : AT(ADDR(.radio)) {

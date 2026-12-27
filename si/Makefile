@@ -360,7 +360,11 @@ LAYOUT_OBJECTS := $(OBJECTS) $(OUT)/system/reset.o
 .PHONY: layout match
 layout: $(OUT)/layout.elf
 
-$(OUT)/probe.ld $(OUT)/catalog.ld &: $(LAYOUT_OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
+$(OUT)/catalog.ld: reconstruction/catalog.ld.in
+	@mkdir -p $(@D)
+	sed 's|@OUT@|$(OUT)|g' $< > $@
+
+$(OUT)/probe.ld: $(LAYOUT_OBJECTS) tools/layout.py reconstruction/layout.map reconstruction/sdk.map
 	$(PYTHON) tools/layout.py plan $(SDK_MODE) $(OUT)/probe.ld $(filter-out $(LTO),$(LAYOUT_OBJECTS))
 
 $(OUT)/layout.ld: $(OUT)/probe.elf tools/place.py

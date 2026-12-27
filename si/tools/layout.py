@@ -404,8 +404,7 @@ def plan(objects, output, sdk=False):
                     "  catalog_end = report_catalog_end;",
                     '  ASSERT(catalog_end - catalog == 6485, "BR23 catalog size")',
                     '  ASSERT(report_catalog_end - report_catalog == 2377, "BR23 report table size")'])
-    output.with_name("catalog.ld").write_text("\n".join(catalog) + "\n")
-    lines.append("  INCLUDE catalog.ld")
+    lines.extend(catalog)
     # Collect the other inputs in scratch sections in the probe only.
     lines.extend(["  /* Measure remaining inputs */", "  . = 0x5000;", "  INCLUDE reconstruction/ramcode.ld",
                   '  ASSERT(. <= 0x6000, "Unplaced RAM helpers overlap stack reservation")',

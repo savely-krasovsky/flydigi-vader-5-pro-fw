@@ -85,7 +85,10 @@ percentage of functional equivalence from either.
 For a second build independent of the function map, run
 `make -C si IMAGE=application image check-image`. The simpler
 [linker script](reconstruction/application.ld) groups modules by subsystem
-and writes `si/out/sdk/application.bin`. The event registry computes IDs
+and writes `si/out/sdk/application.bin`. Building and booting this file
+requires the local toolchain, SDK inputs and emulator. Neither the factory
+image nor the two research maps (`layout.map` and `sdk.map`) are inputs.
+The event registry computes IDs
 over pointers, so both links retain the addresses of the two listeners and
 their task name. The same `compare-image` test accepts either build.
 For `IMAGE=application` this target also runs [HCI checks](tests/diff_hci.py)
@@ -1298,10 +1301,11 @@ the first base plus 5,973 bytes. The AES S-box follows the checksum table
 at 0x1e15dc5. Both the key schedule and the block transform index it from
 the first base. The linked table ends at 0x1e15ec5, covering 6,485 bytes
 and omitting the trailing C structure padding.
-Each module supplies its own constants. The link plan writes their section
-rules to `catalog.ld` for all three links and checks each size. The
-[layout tests](tests/test_layout.py) verify the address of every member.
-The grouped output rule requires GNU Make 4.3 or later.
+Each module supplies its own constants. The [catalog script](reconstruction/catalog.ld.in)
+orders the input sections in both the component and standalone links.
+Make substitutes the output directory in native object names. The layout
+link places each constant separately and checks its size against the map.
+The [layout tests](tests/test_layout.py) verify the address of every member.
 
 The [initialized counters](reconstruction/initial.h) include the Main
 version and both tick sources. These C objects have checked field
