@@ -21,7 +21,7 @@ class SwitchHost(Board):
     observe = False
     interrupt_length = False
     next_step = None
-    address_delay = None
+    delayed_store = None
     page = None
     page_source = None
     reroute_at = None
@@ -44,12 +44,13 @@ class SwitchHost(Board):
         super().hci_send(kind, address, size, port)
 
     def run(self, count):
-        if self.address_delay is not None:
-            if self.address_delay:
-                self.address_delay -= 1
+        if self.delayed_store is not None:
+            delay, address, data = self.delayed_store
+            if delay:
+                self.delayed_store = delay - 1, address, data
                 return super().run(1)
-            self.write(self.page_args, "H", 0x8020)
-            self.address_delay = None
+            self.store(address, data)
+            self.delayed_store = None
         if self.observe:
             if self.cpu.pc == self.symbols.get("switch_reply_input", 0x1E05CE2):
                 self.record_phase("input sample")
@@ -196,6 +197,33 @@ def compare_addresses(pair):
                 require(cpu.load(CONTROLLER + 626, 6) == b"ZYXWVP", "Peer stored last byte first")
 
 
+def compare_pairing_peer(pair):
+    # On wired step 2 the factory marks the profile dirty at instruction
+    # 366, then samples the two peer bytes at 368 and 371. Neither address
+    # in the last four trials contains the complete vendor marker.
+    for delay, initial, replacement, vendor in (
+            (366, b"AB", b"\x55\xaa", True),
+            (366, b"\x55\xaa", b"AB", False),
+            (367, b"\x55B", b"A\xaa", False),
+            (368, b"\x55B", b"A\xaa", True),
+            (370, b"\x55B", b"A\xaa", True),
+            (371, b"\x55B", b"A\xaa", False)):
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6712))
+            cpu.write(CONTROLLER + 123, "B", 1)
+            cpu.write(CONTROLLER + 520, "B", 1)
+            cpu.store(CONTROLLER + 626, initial)
+            cpu.store(INPUT, bytes(80))
+            cpu.write(INPUT, "B", 1)
+            cpu.write(INPUT + 10, "BB", 1, 2)
+            cpu.delayed_store = delay, CONTROLLER + 626, replacement
+        pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
+        for cpu in pair.both:
+            require(cpu.delayed_store is None, "Updated the pairing peer")
+            require(cpu.read(CONTROLLER + 328, "I") == (int(vendor) << 15,),
+                    f"Peer prefix sampled across instruction {delay}")
+
+
 def compare_mcu_status(pair):
     # Mode 4 publishes the new MCU mode before reading a live status
     # prefix. Change that prefix again after each of its eight bytes.
@@ -227,10 +255,11 @@ def compare(elf, app):
     pair = KernelPair(elf, app, SHARED_WINDOWS, SwitchHost)
     compare_routes(pair)
     compare_addresses(pair)
+    compare_pairing_peer(pair)
     compare_mcu_status(pair)
     rng = Random(0x1E05E4E)
 
-    def submit(usb, command, args, *, matching=False, extended=False, pending=False,
+    def submit(usb, command, args, *, peer=None, extended=False, pending=False,
                observe=False, interrupt_length=False, page=None, next_step=None):
         state = bytearray(rng.randbytes(6712))
         state[121], state[123], state[312] = 0x31 if extended else 0x30, command, 0
@@ -238,8 +267,8 @@ def compare(elf, app):
         pack_into("<I", state, 336, rng.choice((0, 1, 4)))
         if command == 1:
             state[324] = 0
-        if matching:
-            state[626:632] = args[1:7][::-1]
+        if peer is not None:
+            state[626:632] = peer
         if observe:
             state[122] = 0
         if page:
@@ -326,7 +355,8 @@ def compare(elf, app):
             (0, 1, 2, 0x21, 0x30, 0x31, 0x3f, 0xff), (0, 1), (0, 1)):
         submit(usb, code, bytes((arg, 0, 4)), pending=pending, extended=extended)
     for usb, step, matching in product((0, 1), range(6), (0, 1)):
-        reply = submit(usb, 1, bytes((step,)) + rng.randbytes(6), matching=matching)
+        address = rng.randbytes(6)
+        reply = submit(usb, 1, bytes((step,)) + address, peer=address[::-1] if matching else None)
         expected = 3
         if usb and (step == 1 or (step == 4 and not matching)):
             expected = 1
@@ -334,6 +364,16 @@ def compare(elf, app):
         elif usb and step == 2:
             expected = 2
         require(reply[13:16] == bytes((0x81, 1, expected)), "Pairing step")
+    # Confirmation compares the wire address against the stored peer
+    # in reverse. A mismatch at any byte restarts address exchange.
+    address = b"ABCDEF"
+    for position in range(len(address)):
+        peer = bytearray(address[::-1])
+        peer[-1 - position] ^= 1
+        reply = submit(1, 1, b"\x04" + address, peer=peer)
+        require(reply[15] == 1 and pair.factory.load(CONTROLLER + 626, 6) == address[::-1],
+                f"Pairing restart at peer address byte {position}")
+
     for step, replacement in ((2, 3), (3, 2)):
         reply = submit(1, 1, bytes((step,)), observe=True, next_step=replacement)
         require(reply[15] == step, "Wired pairing keeps the sampled step through the reply copy")
@@ -372,7 +412,7 @@ def compare(elf, app):
                 cpu.store(INPUT, bytes(80))
                 cpu.write(cpu.page_args - 11, "B", 1)
                 cpu.write(cpu.page_args - 1, "BIB", command, 0x6010, 8)
-                cpu.address_delay = delay
+                cpu.delayed_store = delay, cpu.page_args, b"\x20\x80"
                 cpu.call(cpu.symbols.get("switch_subcommand", 0x1E05E4E), INPUT, budget=12000)
                 address, = cpu.read(CONTROLLER + 220, "H")
                 if cpu.ram_order is not None:

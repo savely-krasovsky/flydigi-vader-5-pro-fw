@@ -490,7 +490,11 @@ stays fixed while the length is sampled after address publication.
 Pairing chooses USB or ACL between length publication and input sampling.
 The four wired pairing steps use a separate table. Replacing step 2 with
 step 3 or vice versa during the reply copy leaves the sampled step intact.
-Only wired step 2 marks the profile for saving.
+Only wired step 2 marks the profile for saving. SI then reads the first
+two peer bytes separately. Tests replace the address on both sides of
+each read. An update between them can produce the vendor marker even
+when neither address has that prefix. A step 4 mismatch at any of the
+six bytes restarts the wired address exchange.
 [Byte transfers](switch/payload.c) preserve the order of the firmware's
 address exchange. Wired pairing sends the local address in storage order
 and stores the peer from the last byte down. Device info reads the local

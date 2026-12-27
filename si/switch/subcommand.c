@@ -91,8 +91,7 @@ static inline void pair(SwitchReplyPacket *packet, const SwitchPairingRequest *r
             break;
         case 2:
             pairing_step(reply, step);
-            for (unsigned i = 0; i < sizeof controller.link_key; ++i)
-                reply->data[1 + i] = controller.link_key[sizeof controller.link_key - 1 - i] ^ 0xaa;
+            switch_pair_data(reply);
             controller.profile_dirty = 1;
             if (controller.peer_address[0] == 0x55 && controller.peer_address[1] == 0xaa)
                 controller.flags |= VENDOR_SESSION;
