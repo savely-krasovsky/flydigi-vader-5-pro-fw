@@ -23,6 +23,14 @@ a 20-byte write and trace an updated motor request through to the Main
 feedback fields. The frame loop consumes the length before resuming input
 reports.
 
+The [running LE host test](../tests/diff_hci_host.py) requests Main SPI DMA
+completion between the two byte stores of a short motor command. The PI32v2
+model leaves the interrupt pending until the end of the conditional block.
+The handler samples both new levels and the next SPI transaction sees the
+same pair. Instruction offsets from the radio interrupt are measured in
+emulator steps. This checks interrupt ordering in the model and does not
+establish cycle timing or interrupt latency on the physical chip.
+
 ## Input and touch notifications
 
 Flashplay sends [direct input and touch reports](../profile/report.c) on
