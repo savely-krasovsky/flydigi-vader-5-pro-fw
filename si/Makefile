@@ -51,7 +51,7 @@ NOR_API := flash_address flash_cache_drop flash_offset nor_busy nor_cache_prime 
 LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/scheduler.o system/mailbox.o \
                    system/queue_irq.o system/post.o usb/mass_sync.o system/application_wait.o \
                    system/delay.o system/queue.o system/interrupt.o system/event_queue.o system/mutex.o \
-                   system/queue_init.o system/task.o usb/mass_shutdown.o system/semaphore.o \
+                   system/queue_init.o system/task.o usb/mass_shutdown.o system/semaphore.o system/device.o \
                    system/task_exit.o system/message.o system/heap.o system/heap_release.o $(NOR) \
                    usb/controller.o usb/receive.o usb/device.o system/fault.o usb/interface.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/pll.o \
@@ -129,6 +129,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u early_init -u gpio_ports -u timer_user_start \
        -u spi_enable -u spi_disable -u exchange_report \
        -u buttons_trigger -u frame_checksum -u frame_stage -u frame_send -u frame_init -u board_update_pairing \
+       -u device_name_compare -u devices_start -u device_write \
        -u sdfile_ops -u sd_path_component -u timer_clock_start -u timer_user_cancel -u timer_set_argument \
        -u buffer_size -u buffer_shrink \
        -u le_anchor_stop -u le_enable_interrupts -u le_suspend \

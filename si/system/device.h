@@ -33,10 +33,13 @@ struct Device {
 };
 
 _Static_assert(sizeof(DeviceNode) == 12 && offsetof(DeviceNode, config) == 8, "device node");
-_Static_assert(sizeof(DeviceOps) == 32 && offsetof(DeviceOps, read) == 12 &&
-                   offsetof(DeviceOps, control) == 24,
+_Static_assert(sizeof(DeviceOps) == 32 && offsetof(DeviceOps, open) == 8 &&
+                   offsetof(DeviceOps, read) == 12 && offsetof(DeviceOps, control) == 24 &&
+                   offsetof(DeviceOps, close) == 28,
                "device operations");
-_Static_assert(sizeof(Device) == 20 && offsetof(Device, ops) == 8, "device handle");
+_Static_assert(sizeof(Device) == 20 && offsetof(Device, references) == 0 &&
+                   offsetof(Device, ops) == 8,
+               "device handle");
 
 void devices_start(void);
 unsigned device_name_compare(const char *name, const char *pattern);
