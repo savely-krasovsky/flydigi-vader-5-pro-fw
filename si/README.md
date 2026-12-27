@@ -341,7 +341,12 @@ also needs the [Main build tools](../main/README.md) and runs the linked
 ARM client against both `component.elf` and `layout.elf`. Each link starts
 with fresh emulators. Both SPI drivers run against a model of GPIO and byte clocks,
 including the port and DMA interrupts on SI. It covers both uploads, version,
-selection, pairing, display, exchange and polling. Install the repository's formatting tools with
+selection, pairing, display, exchange and polling. The same test follows
+the 13-byte Main serial number and the SI version from `board_version`
+to two Flashplay notifications. It checks the serial bytes, reversed
+version octets and both checksums before the radio send.
+
+Install the repository's formatting tools with
 `make venv` at the root for `make -C si format-check`.
 
 [Board startup](driver/board_io.c) reads PA15 after the

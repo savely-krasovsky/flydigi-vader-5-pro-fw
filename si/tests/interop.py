@@ -65,6 +65,27 @@ class ArmBus:
         self.received = None
 
 
+def flashplay_identity(si, request, serial, version):
+    """Observe the host notification before passing control to the LE radio."""
+    si.hook(si.symbols["att_notify_input"], lambda address, size, *_:
+            si.event("notify", si.load(address, size)))
+    si.write(CONTROLLER+1326, "B", 1)  # HID profile
+    si.write(CONTROLLER+91, "B", 1)  # Input notifications enabled
+    si.write(CONTROLLER+5, "B", 0)  # No outstanding replies
+
+    # The version arrives little endian over SPI. Flashplay puts the
+    # major octet first and includes the version in a 20-byte reply.
+    exchanges = ((b"\xa5\xa0\0\0", b"\xa5\xa0" + serial),
+                 (b"\xa5\x01", b"\xa5\x01" + bytes(4) + version[::-1] + bytes(11)))
+    for value, data in exchanges:
+        si.write(request, "4HBH", 0x2050, 7 + len(value), 3 + len(value), 4, 0x52, 0x27)
+        si.store(request+11, value)
+        si.call("host_acl", request, 11 + len(value))
+        require(si.events == [("notify", data + bytes([sum(data) & 255]))],
+                "Flashplay identity differs from the Main exchange")
+    return len(exchanges)
+
+
 def check(main, component):
     arm = Firmware(Path(main).read_bytes())
     si = Companion(elf=component, queue_events=True, seed=False, mock_records=False)
@@ -92,8 +113,10 @@ def check(main, component):
     arm.cpu.mem_write(version, b"\x28\x72")
     arm.cpu.mem_write(serial, bytes(range(13)))
     require(call("board_version", version, BUFFER, 130) == 1, "Main rejected SI")
-    require(arm.cpu.mem_read(BUFFER, 2) == b"\x05\x36", "SI version")
-    require(si.cpu.peek(CONTROLLER + 682, 13) == bytes(range(13)), "Serial")
+    si_version = bytes(arm.cpu.mem_read(BUFFER, 2))
+    main_serial = bytes(arm.cpu.mem_read(serial, 13))
+    require(si_version == b"\x05\x36", "SI version")
+    require(si.cpu.peek(CONTROLLER + 682, 13) == main_serial == bytes(range(13)), "Serial")
     require(si.cycles, "Model did not reach SPI0")
     model_cycles = len(si.cycles)
 
@@ -207,9 +230,10 @@ def check(main, component):
     si.finish_leds()
     require(si.tokens == 2, "LED completion")
     require(set(seen) == {0x20, 0x22, 0x23, 0x24, 0x31, 0x32, 0x33}, "Incomplete command set")
+    replies = flashplay_identity(si, request, main_serial, si_version)
     print(f"Main ARM to SI PI32v2 ({component}): {len(seen)} requests, {si.polls} polls, "
           f"{bridge.clocks} bytes clocked, {si.cpu.get_reg('irq_entries')} IRQs, "
-          f"{len(si.cycles)} SPI0 register accesses")
+          f"{len(si.cycles)} SPI0 register accesses, {replies} Flashplay replies")
 
 
 if __name__ == "__main__":
