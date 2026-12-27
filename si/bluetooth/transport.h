@@ -4,6 +4,13 @@
 #include "bluetooth/hci.h"
 #include "system/buffer.h"
 
+typedef struct {
+    uint8_t event, length;
+    uint8_t parameters[256];
+} HciEvent;
+
+_Static_assert(sizeof(HciEvent) == 258 && offsetof(HciEvent, parameters) == 2, "HCI event packet");
+
 enum { HOST_EVENT = 0x400001, HOST_ACL = 0x400002 };
 
 typedef struct {

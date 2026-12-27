@@ -96,7 +96,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/lmp_switch.o bluetooth/lmp_role_result.o \
                    bluetooth/lmp_free.o bluetooth/lmp_alloc.o \
                    bluetooth/lmp_handle.o bluetooth/lmp_name.o bluetooth/controller_mail.o \
-                   bluetooth/controller.o bluetooth/controller_task.o bluetooth/worker.o \
+                   bluetooth/controller.o bluetooth/controller_task.o bluetooth/worker.o bluetooth/hci.o \
                    input/battery.o link/user.o usb/transfer.o usb/scsi.o)
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u radio_voice_yield \
@@ -135,7 +135,7 @@ OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
 MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq \
-           bluetooth/hid_input bluetooth/inquiry_event bluetooth/le_adv_address bluetooth/le_alloc \
+           bluetooth/hci_event bluetooth/hid_input bluetooth/inquiry_event bluetooth/le_adv_address bluetooth/le_alloc \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
            bluetooth/lmp_command bluetooth/lmp_role_request bluetooth/lmp_scan \
