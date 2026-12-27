@@ -4,7 +4,7 @@ from itertools import product
 from random import Random
 
 from board import CONTROLLER
-from diff_track import BUTTONS, MAPPING, STATE, TRACKS, TrackPair
+from diff_track import BUTTONS, MAPPING, RANDOM, STATE, TRACKS, TrackPair
 from machine import MEMCPY, RETURN, require
 
 CONTROLS, MOTION, TICK, OUTPUT = 0x1E08E78, 0x1E094FC, 0x1E09B6E, 0x1E0A438
@@ -98,6 +98,32 @@ def compare(elf, app):
                     "Observed the phase change and first normalization")
             require(cpu.read(STATE, "I") == (buttons,), "Buttons before the phase change")
             require(cpu.read(STATE+11, "B")[0] > 0, "Right stick before left normalization")
+    # A direct mapping starts a contact and calls out for its jitter.
+    # Replace both flags and hold counts inside that callback.
+    for keep, changed in product(range(4), repeat=2):
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.store(MAPPING, b"\xff"*900)
+            cpu.store(CHORDS, b"\xff"*36)
+            cpu.store(CONTROLLER+1088, bytes(32))
+            cpu.write(INPUT, "I4B", 0x4040, 128, 128, 128, 128)
+            cpu.write(CHORDS, "BBB", 6 | ((keep & 1) << 7), 14 | ((keep & 2) << 6), 0)
+            cpu.write(BUTTONS, "BBBB", 32, 1, 9, 10)
+
+            def change_chord(*args, cpu=cpu):
+                cpu.write(CONTROLLER+1088+6, "B", 4 if changed & 1 else 1)
+                cpu.write(CONTROLLER+1088+14, "B", 4 if changed & 2 else 1)
+                cpu.write(CHORDS, "BB", 6 | ((changed & 1) << 7), 14 | ((changed & 2) << 6))
+                return cpu.adjust(*args)
+
+            cpu.hook(RANDOM, change_chord)
+        pair.tick()
+        retained = keep or changed
+        expected = (retained & 1) << 6 | (retained & 2) << 13
+        for cpu in pair.both:
+            require(len(cpu.events) == 1 and cpu.read(STATE, "I") == (expected,),
+                    "Latched chord flags and live hold counters")
     return pair.results()
 
 
