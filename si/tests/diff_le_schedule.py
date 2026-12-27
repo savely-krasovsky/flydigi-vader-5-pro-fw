@@ -145,6 +145,32 @@ def compare_events(elf, app):
             device.anchors[0, 7] = offset & 0xfff
             device.regs[-16] = phase
         event(pair)
+    # Step across each signed 625 us phase boundary. An advance that
+    # would consume the last clock slot must leave the frame untouched.
+    for phase, carry, offset in ((-526, 1, -1), (-525, 0, -625), (-1, 0, -101),
+                                 (0, 1, -100), (99, 1, -1), (100, 0, 0),
+                                 (624, 0, 524), (625, 1, 525), (724, 1, 624), (725, 0, 625)):
+        for clock in (carry, carry+1):
+            for device in pair.both:
+                device.write(RADIOS+325, "BB", 1, 0)
+                device.write(RADIOS+338, "B", 7)
+                device.write(RADIOS+342, "B", 0)
+                device.write(RADIOS+34, "HH", 280, 0)
+                device.write(EXTRA, "I", 0)
+                device.anchors[0, 0] = clock
+                device.anchors[0, 14] = 0
+                device.anchors[0, 16] = 0xFFFF
+                device.anchors[0, 7] = phase & 0xFFF
+                device.regs[-16] = 625
+                device.regs[-8] = 0
+            event(pair)
+            advanced = clock > carry
+            require(pair.factory.anchors[0, 16] == (carry if advanced else 0xFFFF),
+                    "Whole-slot window carry")
+            expected = (offset | 0x8000) & 0xFFFFFFFF if advanced else phase & 0xFFF
+            require(pair.factory.anchors[0, 7] == expected, "Fractional window advance")
+            require(pair.factory.read(RADIOS+34, "I") == (480 if advanced else 280,),
+                    "Program both sides of the receive window")
     for i in range(25):
         for device in pair.both:
             device.write(RADIOS+326, "B", int(i == 24))

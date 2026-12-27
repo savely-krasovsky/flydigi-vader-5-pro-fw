@@ -9,7 +9,7 @@
     */driver/standby.o(.text .text.*)
     *(.ram_code.p33)
     *(.text.shutdown_power_off)
-    *(.text.power_cancel_sleep)
+    *(.ram_code.power)
     *(.text.fault_entry .text.rom_restart)
     *(.text.adc_timer_irq)
     *(.text.radio_clock_offset .text.radio_bit_offset)

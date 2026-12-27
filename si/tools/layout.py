@@ -25,6 +25,7 @@ STRING_POOLS = {
 # Anchor a complete RAM section at the first function of each group.
 RAM_GROUPS = {
     ".text.p33_transfer": "p33",
+    ".text.power_cancel_sleep": "power",
     ".text.nor_select": "nor",
     ".text.list_remove": "os.core",
     ".text.idle_ticks": "os.idle",
@@ -222,6 +223,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.switch.reports)"
         elif item.section == ".text.le_anchor_write":
             selector = "*.lto.o(.text.le.radio)"
+        elif item.section == ".text.le_cancel_power":
+            selector = "*.lto.o(.text.le.slot)"
         elif item.section == ".text.le_unlink":
             selector = "*.lto.o(.text.le.queue)"
         elif item.section == ".text.packet_release":

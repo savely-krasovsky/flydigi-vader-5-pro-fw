@@ -1469,12 +1469,23 @@ using the highest priority across both slots. A held slot needs a lead
 of 3 through 13 slots after the guard interval. The
 [scheduling tests](tests/diff_le_schedule.py) check those bounds, a clock
 reload during sampling and the alternation of scanning and initiating.
+[Slot teardown](bluetooth/le_slot_release.c) resumes a suspended scan
+or initiator after releasing its peer. The [event IRQ](bluetooth/le_event_irq.c)
+shares a receive window adjustment between slots. A missed peripheral
+event advances the window by 100 µs and extends it on both sides.
+Tests cover the signed phase boundaries and the refusal to advance
+when the carry would consume the remaining clock. The IRQ still has
+a different instruction layout from the factory image.
 
 The [channel tables](bluetooth/le_timing.c) use offsets from 2402 MHz.
 Both tables end with the three advertising frequencies. Data channels
 skip 2426 MHz, which belongs to advertising channel 38. The [timing
 tests](tests/diff_le.py) compare both tables, the peer address comparator
-and signed 625 µs periods. [Receive tests](tests/diff_le_adv.py) exhaust
+and signed 625 µs periods. The [connection scheduler](bluetooth/le_period.c)
+chooses the window after the 11-bit advertising clock rolls over.
+At clock 2047 the unsigned remaining count wraps and the scheduler
+skips a window. Tests exercise that case and the 424-bit reload threshold.
+[Receive tests](tests/diff_le_adv.py) exhaust
 the packet pool and retry each bank. A free bank reports that it needs
 service even when allocation fails. It keeps the old DMA offset and the
 processor retains ownership until a buffer is available.

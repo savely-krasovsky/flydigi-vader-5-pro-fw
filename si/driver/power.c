@@ -299,8 +299,3 @@ void power_request_sleep(void)
     }
     interrupt_unlock();
 }
-
-void power_cancel_sleep(void)
-{
-    power.suspended = 0;
-}

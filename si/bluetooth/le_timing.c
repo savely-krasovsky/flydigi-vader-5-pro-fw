@@ -1,10 +1,10 @@
 #include "bluetooth/le_timing.h"
 #include "bluetooth/le_link.h"
 #include "bluetooth/radio_config.h"
+#include "bluetooth/radio_sleep.h"
 
 enum {
     MODE = 2,
-    INTERVAL = 3,
     INSTANT = 5,
     ADV_CHANNEL = 6,
     TIMEOUT = 8,
@@ -120,13 +120,6 @@ void le_set_widening(LeRadio *radio, int duration)
     radio->widen = duration;
 }
 
-void le_set_interval(LeSlot *slot, unsigned interval)
-{
-    LeRadio *radio = slot->radio;
-    le_anchor_write(slot, INTERVAL, interval);
-    radio->frame.event_count = 0;
-}
-
 void le_clear_timeout(LeSlot *slot)
 {
     le_anchor_write(slot, TIMEOUT, 0);
@@ -151,4 +144,38 @@ void le_prepare_rx(LeRadio *radio, const struct LeReceive *packet, unsigned bank
         radio->frame.rx0_pointer = offset;
     else
         radio->frame.rx1_pointer = offset;
+}
+
+bool le_advance_window(LeSlot *slot, unsigned advance, unsigned width)
+{
+    LeRadio *radio = slot->radio;
+    uint16_t carry = advance / BT_SLOT_US;
+    int step = advance % BT_SLOT_US;
+    unsigned clock = le_clock(slot);
+    unsigned elapsed = LE_SLOT_PHASE & 1023;
+    unsigned delay = LE_RX_DELAY & 255;
+    int16_t offset = le_anchor_read(slot, 7);
+    if (offset & 0x800)
+        offset |= 0xf800;
+    /* Each 625 us boundary crossed needs one more whole slot. */
+    int phase = (uint16_t)(BT_SLOT_US - elapsed - delay) + offset;
+    if (phase >= BT_SLOT_US && phase - step < BT_SLOT_US) {
+        ++carry;
+        offset -= step;
+    } else if (phase >= 0 && phase < step) {
+        ++carry;
+        offset -= step;
+    } else if (phase < 0 && phase - step < -BT_SLOT_US) {
+        ++carry;
+        offset += BT_SLOT_US - step;
+    } else {
+        offset -= step;
+    }
+    if (carry >= clock)
+        return false;
+    le_anchor_write(slot, 16, carry);
+    le_anchor_write(slot, 7, offset | 0x8000);
+    radio->frame.window[0] = width;
+    radio->frame.window[1] = width >> 16;
+    return true;
 }
