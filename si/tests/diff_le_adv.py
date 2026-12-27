@@ -16,7 +16,10 @@ def compare(elf, app):
     pair.windows += ((PAYLOAD, 256),)
     schedule, data, scan, packet = PAYLOAD, PAYLOAD+32, PAYLOAD+64, PAYLOAD+128
     slot = pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
-    for kind, local, peer, length in itertools.product((*range(8), 255), (0, 1), (0, 1), (0, 1, 31)):
+    # Address kinds 2 and 3 carry an identity flag above the random-address
+    # bit. Neither that flag nor stale LLID bits may reach the PDU type.
+    for kind, local, peer, length in itertools.product((*range(8), 255), range(4), range(4),
+                                                       (0, 1, 31)):
         for cpu in pair.both:
             cpu.write(RADIOS+360, "B6sB6s", local, LOCAL, peer, PEER)
             cpu.store(data, ADVERT)
@@ -25,7 +28,8 @@ def compare(elf, app):
         header, size = pair.factory.read(packet+12, "HB")
         if kind in (0, 1, 2, 6):
             body = LOCAL + (PEER if kind == 1 else ADVERT[:length])
-            expected = 0xFF00 | kind | (local << 6) | ((peer if kind == 1 else 1) << 7)
+            rx_random = peer & 1 if kind == 1 else 1
+            expected = 0xFF00 | kind | ((local & 1) << 6) | (rx_random << 7)
             require(header == expected and size == len(body), "PDU header and address flags")
             require(pair.factory.load(packet+16, size) == body, "PDU payload")
         else:

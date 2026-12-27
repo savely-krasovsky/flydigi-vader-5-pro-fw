@@ -105,13 +105,8 @@ void le_set_mode(LeSlot *slot, unsigned mode, unsigned latency, unsigned count)
     le_anchor_write(slot, MODE, mode << 12 | latency << 11 | count);
 }
 
-void le_set_window(LeRadio *radio, unsigned lead, uint32_t duration)
-{
-    radio->frame.window[0] = duration;
-    radio->frame.window[1] = duration >> 16;
-    radio->frame.extended_window = lead;
-    radio->window = duration;
-}
+/* Supply the external definition for callers that share the variable-width path. */
+extern inline void le_set_window(LeRadio *radio, unsigned lead, uint32_t duration);
 
 void le_set_widening(LeRadio *radio, int duration)
 {

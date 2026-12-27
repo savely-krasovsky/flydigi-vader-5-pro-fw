@@ -8,7 +8,16 @@ void le_set_adv_channels(LeSlot *slot, uint8_t channels);
 void le_set_filter(LeRadio *radio, unsigned policy);
 void le_set_instant(LeSlot *slot, unsigned event);
 void le_set_mode(LeSlot *slot, unsigned mode, unsigned latency, unsigned count);
-void le_set_window(LeRadio *radio, unsigned lead, uint32_t duration);
+
+/* Advertising uses a fixed width. Connections update it as their clocks drift. */
+inline void le_set_window(LeRadio *radio, unsigned lead, uint32_t duration)
+{
+    radio->frame.window[0] = duration;
+    radio->frame.window[1] = duration >> 16;
+    radio->frame.extended_window = lead;
+    radio->window = duration;
+}
+
 void le_set_widening(LeRadio *radio, int duration);
 void le_set_interval(LeSlot *slot, unsigned interval);
 void le_clear_timeout(LeSlot *slot);

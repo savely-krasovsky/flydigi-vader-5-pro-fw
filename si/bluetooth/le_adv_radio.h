@@ -21,7 +21,7 @@ typedef struct {
 _Static_assert(sizeof(LeAdvSchedule) == 8 && offsetof(LeAdvSchedule, type) == 7,
                "LE advertising schedule");
 
-void le_adv_packet(const LeRadio *radio, LePacket *packet, unsigned type, unsigned length,
+void le_adv_packet(const LeRadio *radio, LePacket *packet, uint8_t type, uint8_t length,
                    const uint8_t *data);
 int le_adv_start(LeSlot *slot, const LeAdvSchedule *schedule);
 

@@ -1567,7 +1567,11 @@ before looking up the address. An unknown kind leaves the six address
 bytes alone. For directed advertisements the identity kinds 2 and 3
 also override the peer kind. [Scheduling](bluetooth/le_adv_schedule.c)
 passes a separate 32-byte snapshot of each payload to the controller.
-All five defined modes feed the same [radio scheduler](bluetooth/le_adv_radio.c). Two transmit banks carry either
+All five defined modes feed the same [radio scheduler](bluetooth/le_adv_radio.c).
+The PDU builder writes the low bit of the address kind into TxAdd.
+Only directed packets also replace RxAdd. The [packet tests](tests/diff_le_adv.py)
+start with a nonzero header and exercise all four local and peer address
+kinds, including both identity variants. Two transmit banks carry either
 an advertisement and a scan response or two directed advertisements.
 [Tests](tests/diff_le_adv.py) follow high duty cycle directed advertising
 through the timer task, cancellation, slot release and LE Connection
