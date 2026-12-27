@@ -22,7 +22,6 @@
 enum {
     FIRST_HANDLE = 0x30,
     CONNECTING = 1,
-    RESTART_AFTER_SWITCH = 1 << 6,
     REQUEST_KEY = 1 << 14,
     NAME_ONLY = 1 << 21,
     CONNECTION_TIMEOUT = 8,
@@ -143,7 +142,7 @@ static void power_request(LmpConnection *connection, uint8_t adjustment)
 static void request_key_if_needed(LmpConnection *connection)
 {
     if (connection->state & REQUEST_KEY && connection->step == WAIT_SWITCH_COMPLETE &&
-        connection->encryption_flags & 1) {
+        connection->encryption_flags & AUTHENTICATE_ON_CONNECT) {
         lmp_key_request(connection->link);
         connection->step = WAIT_LINK_KEY;
     }

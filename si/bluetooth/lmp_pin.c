@@ -50,7 +50,7 @@ static inline void send_combination(LmpConnection *connection, uint8_t *random)
 }
 
 void lmp_master_pin(LmpConnection *connection, uint8_t opcode, uint8_t extended,
-                    ReceivePacket *packet, const LmpRequest *request)
+                    ReceivePacket *packet, const uint32_t *command)
 {
     uint8_t random[16], peer_part[16], peer_random[16];
     LinkResponse result;
@@ -60,9 +60,9 @@ void lmp_master_pin(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             connection->step = WAIT_PIN_REPLY;
             break;
         case WAIT_PIN_REPLY:
-            if (request->opcode == HCI_PIN_REPLY)
-                pin_reply(connection, request, random);
-            else if (request->opcode == HCI_PIN_REJECT)
+            if (*command == HCI_PIN_REPLY)
+                pin_reply(connection, lmp_host_request(command), random);
+            else if (*command == HCI_PIN_REJECT)
                 lmp_detach(connection, KEY_MISSING);
             break;
         case WAIT_INITIAL_ACCEPTED:

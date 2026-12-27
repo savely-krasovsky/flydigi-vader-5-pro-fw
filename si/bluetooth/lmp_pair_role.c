@@ -108,7 +108,7 @@ static inline void reject_pairing(LmpConnection *connection, enum LmpOpcode opco
 }
 
 int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
-                    ReceivePacket *packet, const LmpRequest *request)
+                    ReceivePacket *packet, const uint32_t *command)
 {
     switch (connection->step) {
         default:
@@ -118,13 +118,13 @@ int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             connection->step = WAIT_IO_CAPABILITY_REPLY;
             break;
         case WAIT_IO_CAPABILITY_REPLY: {
-            if (request->opcode != IO_REPLY)
+            if (*command != IO_REPLY)
                 return 0;
             struct PairingState *pair = lmp_malloc(sizeof *pair);
             connection->pairing = pair;
             if (!pair)
                 cpu_assert_debug();
-            set_capability(pair, request);
+            set_capability(pair, lmp_host_request(command));
             lmp_request(connection, catalog.literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
                         EXT_IO_REQUEST, pair->local_capability, pair->local_oob,
                         pair->local_authentication);
@@ -198,13 +198,13 @@ int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             return 0;
         }
         case WAIT_USER_CONFIRMATION:
-            if (request->opcode == CONFIRM_REPLY) {
+            if (*command == CONFIRM_REPLY) {
                 connection->pairing->local_confirm = CONFIRMED;
                 lmp_request_check(connection);
                 connection->step = WAIT_DHKEY_ACCEPTED;
                 break;
             }
-            if (request->opcode == CONFIRM_NEGATIVE) {
+            if (*command == CONFIRM_NEGATIVE) {
                 connection->pairing->local_confirm = DECLINED;
                 reject_pairing(connection, LMP_SIMPLE_PAIRING_NUMBER);
                 lmp_detach(connection, AUTHENTICATION_FAILURE);
@@ -320,12 +320,12 @@ static inline void accept_peer_check(LmpConnection *connection)
 }
 
 static inline void confirmation(LmpConnection *connection, uint8_t opcode, uint8_t extended,
-                                const LmpRequest *request)
+                                const uint32_t *command)
 {
     struct PairingState *pair = connection->pairing;
-    if (request->opcode == CONFIRM_REPLY)
+    if (*command == CONFIRM_REPLY)
         pair->local_confirm = CONFIRMED;
-    else if (request->opcode == CONFIRM_NEGATIVE)
+    else if (*command == CONFIRM_NEGATIVE)
         pair->local_confirm = DECLINED;
     if (opcode == LMP_DHKEY_CHECK)
         pair->remote_confirm = CONFIRMED;
@@ -345,13 +345,13 @@ static inline void confirmation(LmpConnection *connection, uint8_t opcode, uint8
 }
 
 void lmp_slave_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
-                    ReceivePacket *packet, const LmpRequest *request)
+                    ReceivePacket *packet, const uint32_t *command)
 {
     switch (connection->step) {
         case WAIT_IO_CAPABILITY_REPLY:
-            if (request->opcode != IO_REPLY)
+            if (*command != IO_REPLY)
                 break;
-            set_capability(connection->pairing, request);
+            set_capability(connection->pairing, lmp_host_request(command));
             lmp_select_protocol(connection->pairing);
             connection->transaction = !connection->role;
             lmp_response(connection, catalog.literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
@@ -400,11 +400,11 @@ void lmp_slave_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             }
             break;
         case WAIT_PASSKEY:
-            if (request->opcode == KEYPRESS_NOTIFICATION)
+            if (*command == KEYPRESS_NOTIFICATION)
                 lmp_response(connection, catalog.literals.ll_vendor_fields, LMP_ESCAPE_EXTENDED,
-                             EXT_KEYPRESS, (uint8_t)request->option);
-            if (request->opcode == PASSKEY_REPLY)
-                passkey_reply(connection, request->passkey);
+                             EXT_KEYPRESS, (uint8_t)lmp_host_request(command)->option);
+            if (*command == PASSKEY_REPLY)
+                passkey_reply(connection, lmp_host_request(command)->passkey);
             break;
         case WAIT_PAIRING_NUMBER:
             if (opcode == LMP_SIMPLE_PAIRING_NUMBER)
@@ -421,7 +421,7 @@ void lmp_slave_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             }
             break;
         case WAIT_USER_CONFIRMATION:
-            confirmation(connection, opcode, extended, request);
+            confirmation(connection, opcode, extended, command);
             break;
         case WAIT_DHKEY_CHECK:
             if (opcode != LMP_DHKEY_CHECK)
