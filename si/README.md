@@ -1399,6 +1399,13 @@ soon as USB is requested confirms a final flag read before advertising
 resumes. The host can still withdraw the wired request at this point.
 
 The host mailbox fits eight words before the address scratch space.
+The [H4 transport](bluetooth/transport.c) copies events into the host
+pool and posts the original ACL packet pointer with a separate length
+word. Only the low 16 bits of the input length reach the queue. The
+inbox test changes both sources before the task runs. The copied event
+keeps the original interval, while Classic and LE dispatch see the new
+channel IDs. Each dequeue preserves the unused words of the inbox.
+
 When an LE connection opens, the task takes a separate six-byte address
 snapshot for each of the ten saved peers. The tests change each octet
 between two history entries. When sending the four SMP replies the host

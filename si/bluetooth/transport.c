@@ -43,8 +43,10 @@ static int h4_write(unsigned type, const uint8_t *packet, unsigned size)
             break;
         }
         case HCI_ACL: {
-            uint32_t args[] = {(uintptr_t)packet, length};
-            task_post(stack_name, HOST_ACL, 2, args);
+            /* The H4 callback also accepts const event data. Only the ACL
+             * path hands the host a mutable packet from the receive pool. */
+            HostAcl acl = {(uint8_t *)packet, length};
+            task_post(stack_name, HOST_ACL, 2, &acl);
             break;
         }
     }

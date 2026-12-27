@@ -13,6 +13,15 @@ _Static_assert(sizeof(HciEvent) == 258 && offsetof(HciEvent, parameters) == 2, "
 
 enum { HOST_EVENT = 0x400001, HOST_ACL = 0x400002 };
 
+/* ACL ownership crosses the task boundary as two PI32v2 words. The
+ * transport narrows the byte count to 16 bits before posting the word. */
+typedef struct {
+    uint8_t *packet;
+    uint32_t length;
+} HostAcl;
+
+_Static_assert(sizeof(HostAcl) == 8 && offsetof(HostAcl, length) == 4, "H4 ACL mailbox arguments");
+
 typedef struct {
     void *memory;
     BufferPool *events;

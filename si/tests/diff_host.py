@@ -14,6 +14,20 @@ POOL, PACKET = 0x18400, 0x18C00
 ARENA_OWNER, POOL_OWNER, ACTIVE_HOST = HOST+12, HOST+24, HOST+36
 SECOND_POOL = 0x1A000
 HOST_STACK_TOP = 0x21000
+HOST_INBOX = HOST_STACK_TOP - 336
+
+
+def start_host(machine):
+    wait = machine.symbols.get("task_wait", 0x2646)
+    stops = (wait, wait+0x2000000)
+    for pc in stops:
+        machine.cpu.add_breakpoint(pc)
+    machine.cpu.set_reg("sp", HOST_STACK_TOP)
+    machine.cpu.set_reg("rets", RETURN)
+    machine.cpu.pc = machine.symbols.get("host_task", 0x1E1311C)
+    machine.terminated = False
+    machine.resume(machine.cpu.pc, 2000, stops)
+    return stops
 
 
 class HostTask(Host):
@@ -85,15 +99,7 @@ class HostTask(Host):
                       lambda handle, *_: self.event("hold", handle))
             self.hook(self.symbols.get("semaphore_post", 0x1EF2),
                       lambda pointer, *_: self.event("signal", pointer))
-        wait = self.symbols.get("task_wait", 0x2646)
-        self.stops = (wait, wait+0x2000000)
-        for pc in self.stops:
-            self.cpu.add_breakpoint(pc)
-        self.cpu.set_reg("sp", HOST_STACK_TOP)
-        self.cpu.set_reg("rets", RETURN)
-        self.cpu.pc = self.symbols.get("host_task", 0x1E1311C)
-        self.terminated = False
-        self.resume(self.cpu.pc, 2000, self.stops)
+        self.stops = start_host(self)
 
     def allocate(self, size, *_):
         if self.handoff and size == 2048:
@@ -141,13 +147,12 @@ class EventHost(HostTask):
     # tick counter. Only Classic completions sample jiffies before crediting.
     # The top 336 bytes contain the inbox, address resolution workspace
     # and short H4 reply. Spill slots below the inbox are compiler-owned.
-    inbox = HOST_STACK_TOP - 336
     ordered_windows = ((CONTROLLER, 5924), (0x2968, 8), (HOST, 48), (POOL, 2048),
-                       (inbox, HOST_STACK_TOP - inbox))
+                       (HOST_INBOX, HOST_STACK_TOP - HOST_INBOX))
 
     def launch(self):
         super().launch()
-        require(self.cpu.r[0] == self.inbox, "H4 task inbox")
+        require(self.cpu.r[0] == HOST_INBOX, "H4 task inbox")
 
     def acl(self, data, size, *_):
         # Skip the H4 type byte in the 50-byte SMP workspace.
@@ -351,6 +356,84 @@ def compare(elf, app):
         require(not cpu.handoff and cpu.load(HOST, 12) == bytes(12), "Superseded host stays empty")
         require(cpu.read(ACTIVE_HOST+4, "IBB") == (SECOND_POOL, 1, 1),
                 "Active host owns the event queue and first command")
+    return pair.results()
+
+
+def compare_inbox(elf, app):
+    """Drive H4, the task queue and the host together, including packet ownership."""
+    from diff_tasks import boot
+    from memory import Stacks
+
+    class InboxMachine(Stacks):
+        ordered_windows = ((CONTROLLER, 5924), (HOST, 12), (POOL, 2048), (PACKET, 128),
+                           (HOST_INBOX, 32))
+
+    pair = boot(elf, app, InboxMachine)
+    pair.windows += InboxMachine.ordered_windows
+    name = 0x1E1486C
+    expected = bytearray(b"\xa5"*32)
+    pair.call("task_launch", 0x1E29986, 0x1DF0000, name)
+    pair.call("buffer_init", 0x1E2AFD6, POOL, 512, result=True)
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+508, "I", HOST)
+        cpu.write(CONTROLLER+88, "B", 48)
+        cpu.write(CONTROLLER+92, "B", 18)
+        cpu.write(HOST, "III", POOL, POOL, 2)
+        cpu.write(0xE570, "I", cpu.symbols.get("h4_controller", 0x1E17BE8))
+        cpu.store(HOST_INBOX, expected)
+
+    # Events are copied to the pool. Changing the source must not affect
+    # the mode change already queued for the host.
+    for cpu in pair.both:
+        cpu.write(PACKET, "8B", 0x14, 6, 0, 48, 0, 2, 16, 0)
+    pair.call("transport_send", 0x1E17EA4, 4, PACKET, 8)
+    for cpu in pair.both:
+        cpu.store(PACKET, bytes(8))
+
+    # ACL traffic transfers ownership of the original receive buffer.
+    # Change the channel between posting and dispatch. Only the low half
+    # of the H4 length argument reaches the queue.
+    mail = [(EVENT,)]
+    for handle, offset in ((48, 32), (80, 64)):
+        data = PACKET + offset
+        for cpu in pair.both:
+            cpu.write(data, "4H", handle | 0x2000, 20, 16, 0x100)
+            cpu.store(data+8, b"\xff"*16)
+        pair.call("transport_send", 0x1E17EA4, 2, data, 0x10000+24)
+        for cpu in pair.both:
+            cpu.write(data+6, "H", 0x100 + handle)
+        mail.append((ACL, data, 24))
+
+    signal = PACKET+112
+    for cpu in pair.both:
+        cpu.write(PACKET+96, "I", signal)
+    require(not pair.call("task_post", 0x259E, name, STOP, 1, PACKET+96, result=True),
+            "Queue host stop")
+    mail.append((STOP, signal))
+
+    for cpu in pair.both:
+        cpu.notices = []
+        for symbol, address in (("classic_release_acl", 0x1E20B66), ("le_release_acl", 0x1E1A880),
+                                ("semaphore_post", 0x1EF2), ("task_delay", 0x1908)):
+            cpu.hook(cpu.symbols.get(symbol, address),
+                     lambda value, *_, m=cpu, tag=symbol: m.notices.append((tag, value)))
+        cpu.stops = start_host(cpu)
+        require(cpu.cpu.r[0] == HOST_INBOX, "Inbox below the H4 workspaces")
+
+    for item in mail:
+        pack_into("<" + "I"*len(item), expected, 0, *item)
+        for cpu in pair.both:
+            cpu.resume(cpu.cpu.pc, 50000, cpu.stops)
+            require(cpu.cpu.pc in cpu.stops and cpu.cpu.r[0] == HOST_INBOX, "Host mailbox wait")
+            require(cpu.load(HOST_INBOX, 32) == expected, "Posted words and untouched inbox tail")
+        pair.check("host_task")
+    require(pair.factory.read(CONTROLLER+47, "B") == (2,), "Copied sniff interval")
+    require(pair.factory.read(CONTROLLER+216, "H") == (0x130,), "Classic ACL channel")
+    require(pair.factory.read(CONTROLLER+204, "H") == (0x150,), "LE ACL channel")
+    for cpu in pair.both:
+        require(cpu.notices == [("classic_release_acl", PACKET+32), ("le_release_acl", PACKET+64),
+                                ("semaphore_post", signal), ("task_delay", 10000)],
+                "ACL releases and host stop")
     return pair.results()
 
 

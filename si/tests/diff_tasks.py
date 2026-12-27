@@ -12,8 +12,8 @@ NAME = 0x7200
 HANDLE = NAME + 32
 
 
-def boot(elf, app):
-    pair = MemoryPair(elf, app, (*TASK_WINDOWS, (NAME, 256)), Stacks)
+def boot(elf, app, model=Stacks):
+    pair = MemoryPair(elf, app, (*TASK_WINDOWS, (NAME, 256)), model)
     for machine in pair.both:
         machine.start_stacks()
     pair.call("mailbox_init", 0x279C)
