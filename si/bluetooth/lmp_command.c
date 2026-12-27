@@ -1,4 +1,5 @@
 #include "bluetooth/lmp.h"
+#include "bluetooth/link_control.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/inquiry_event.h"
@@ -78,19 +79,19 @@ void lmp_command(const uint32_t *arguments)
                 lmp_detach(connection, REMOTE_USER_TERMINATED);
             break;
         }
-        case 0x0419:
+        case HCI_REMOTE_NAME_REQUEST:
             memcpy(address, arguments + 1, sizeof address);
             lmp_remote_name(address, arguments[3]);
             break;
-        case 0x0405: {
+        case HCI_CREATE_CONNECTION: {
             uint32_t offset = arguments[4];
             lmp_page(false, (const uint8_t *)(arguments + 1), arguments[5], offset);
             break;
         }
-        case 0x0402:
+        case HCI_INQUIRY_CANCEL:
             lmp_inquiry_complete();
             break;
-        case 0x0401:
+        case HCI_INQUIRY:
             radio_start_inquiry((const uint8_t *)(arguments + 1), arguments[2] * INQUIRY_UNIT_MS,
                                 arguments[3]);
             break;
@@ -128,7 +129,7 @@ void lmp_connection_command(const uint32_t *arguments)
             sniff_request(connection, (uint16_t)request->sniff.maximum,
                           (uint16_t)request->sniff.attempts, (uint16_t)request->sniff.timeout);
             break;
-        case 0x0406:
+        case HCI_DISCONNECT:
             lmp_detach(connection, request->option);
             break;
     }

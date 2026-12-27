@@ -1,11 +1,11 @@
 #include "bluetooth/lmp_encryption.h"
+#include "bluetooth/link_control.h"
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_opcode.h"
 #include "reconstruction/catalog.h"
 #include <string.h>
 
-enum { HCI_LINK_KEY_REPLY = 0x040b, HCI_LINK_KEY_NEGATIVE_REPLY = 0x040c };
 enum { NOTIFY_KEY = 1 << 1, LOCAL_CHALLENGE = 1 << 10, KEY_MISSING = 6 };
 
 void lmp_cipher_close(LmpConnection *connection)

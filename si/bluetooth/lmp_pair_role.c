@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_pair.h"
+#include "bluetooth/link_control.h"
 #include "reconstruction/catalog.h"
 #include "bluetooth/bulk.h"
 #include "bluetooth/capabilities.h"
@@ -17,11 +18,6 @@
 #include <string.h>
 
 enum {
-    IO_REPLY = 0x42b,
-    CONFIRM_REPLY = 0x42c,
-    CONFIRM_NEGATIVE = 0x42d,
-    PASSKEY_REPLY = 0x42e,
-    KEYPRESS_NOTIFICATION = 0xc60,
     IO_REQUEST_EVENT = 49,
     CONFIRM_REQUEST_EVENT = 51,
     PASSKEY_REQUEST_EVENT = 52,
@@ -118,7 +114,7 @@ int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             connection->step = WAIT_IO_CAPABILITY_REPLY;
             break;
         case WAIT_IO_CAPABILITY_REPLY: {
-            if (*command != IO_REPLY)
+            if (*command != HCI_IO_CAPABILITY_REPLY)
                 return 0;
             struct PairingState *pair = lmp_malloc(sizeof *pair);
             connection->pairing = pair;
@@ -198,13 +194,13 @@ int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             return 0;
         }
         case WAIT_USER_CONFIRMATION:
-            if (*command == CONFIRM_REPLY) {
+            if (*command == HCI_USER_CONFIRMATION_REPLY) {
                 connection->pairing->local_confirm = CONFIRMED;
                 lmp_request_check(connection);
                 connection->step = WAIT_DHKEY_ACCEPTED;
                 break;
             }
-            if (*command == CONFIRM_NEGATIVE) {
+            if (*command == HCI_USER_CONFIRMATION_NEGATIVE_REPLY) {
                 connection->pairing->local_confirm = DECLINED;
                 reject_pairing(connection, LMP_SIMPLE_PAIRING_NUMBER);
                 lmp_detach(connection, AUTHENTICATION_FAILURE);
@@ -323,9 +319,9 @@ static inline void confirmation(LmpConnection *connection, uint8_t opcode, uint8
                                 const uint32_t *command)
 {
     struct PairingState *pair = connection->pairing;
-    if (*command == CONFIRM_REPLY)
+    if (*command == HCI_USER_CONFIRMATION_REPLY)
         pair->local_confirm = CONFIRMED;
-    else if (*command == CONFIRM_NEGATIVE)
+    else if (*command == HCI_USER_CONFIRMATION_NEGATIVE_REPLY)
         pair->local_confirm = DECLINED;
     if (opcode == LMP_DHKEY_CHECK)
         pair->remote_confirm = CONFIRMED;
@@ -349,7 +345,7 @@ void lmp_slave_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
 {
     switch (connection->step) {
         case WAIT_IO_CAPABILITY_REPLY:
-            if (*command != IO_REPLY)
+            if (*command != HCI_IO_CAPABILITY_REPLY)
                 break;
             set_capability(connection->pairing, lmp_host_request(command));
             lmp_select_protocol(connection->pairing);
@@ -400,10 +396,10 @@ void lmp_slave_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
             }
             break;
         case WAIT_PASSKEY:
-            if (*command == KEYPRESS_NOTIFICATION)
+            if (*command == HCI_SEND_KEYPRESS_NOTIFICATION)
                 lmp_response(connection, catalog.literals.ll_vendor_fields, LMP_ESCAPE_EXTENDED,
                              EXT_KEYPRESS, (uint8_t)lmp_host_request(command)->option);
-            if (*command == PASSKEY_REPLY)
+            if (*command == HCI_USER_PASSKEY_REPLY)
                 passkey_reply(connection, lmp_host_request(command)->passkey);
             break;
         case WAIT_PAIRING_NUMBER:

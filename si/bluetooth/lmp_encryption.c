@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_encryption.h"
+#include "bluetooth/link_control.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_encryption_timer.h"
 #include "bluetooth/lmp_cipher.h"
@@ -28,7 +29,7 @@ int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigne
                 for (;;) {
                 }
             }
-            if (*command != 0x413)
+            if (*command != HCI_SET_CONNECTION_ENCRYPTION)
                 break;
             /* fall through */
         case SEND_ENCRYPTION_MODE:
