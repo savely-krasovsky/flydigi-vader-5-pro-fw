@@ -140,6 +140,10 @@ _Static_assert(offsetof(LeFrame, channel_map) == 46 && offsetof(LeFrame, filter)
                    offsetof(LeFrame, frequency_index) == 104 &&
                    offsetof(LeFrame, frequencies) == 184,
                "LE channel and address tables");
+_Static_assert(offsetof(LeFrame, frame_spacing) == 92 && offsetof(LeFrame, interframe) == 98 &&
+                   offsetof(LeFrame, tx_power) == 288 && offsetof(LeFrame, tx_settings) == 296 &&
+                   offsetof(LeFrame, pll) == 304 && offsetof(LeFrame, rssi) == 312,
+               "LE frame setup registers");
 _Static_assert(sizeof(LeSlot) == 28 && offsetof(LeSlot, override_sequence) == 24 &&
                    offsetof(LeExchange, slots) == 16 && offsetof(LeExchange, radios) == 72,
                "LE exchange slots");
@@ -155,7 +159,7 @@ _Static_assert(sizeof(LeRadio) == 596 && offsetof(LeRadio, state) == 338 &&
 _Static_assert(offsetof(LeExchange, receive_pool) == 0x4f0 &&
                    offsetof(LeExchange, transmit_pool) == 0xeac && sizeof(LeExchange) == 0x2140,
                "LE DMA memory");
-static inline void le_advertising_access(LeFrame *frame)
+static inline void le_advertising_access(volatile LeFrame *frame)
 {
     enum { ADVERTISING_ACCESS = 0x8e89bed6, ADVERTISING_CRC = 0x555555 };
     frame->access_address[0] = (uint16_t)ADVERTISING_ACCESS;
@@ -185,7 +189,7 @@ void le_prepare_tx(LeSlot *slot, const LePacket *packet, unsigned index);
 LeRadio *le_radio_alloc(void);
 void le_radio_free(LeRadio *radio);
 LeSlot *le_slot_alloc(void);
-void le_attach(unsigned index, LeRadio *radio);
+void le_attach(uint8_t index, LeRadio *radio);
 void le_set_callbacks(LeRadio *radio, void *context, const LeCallbacks *callbacks);
 
 LeSlot *le_slot(unsigned index);

@@ -227,6 +227,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.le.sleep)"
         elif item.section == ".text.le_cancel_power":
             selector = "*.lto.o(.text.le.slot)"
+        elif item.section == ".text.le_slot_alloc":
+            selector = "*.lto.o(.text.le.slot.open)"
         elif item.section == ".text.le_unlink":
             selector = "*.lto.o(.text.le.queue)"
         elif item.section == ".text.packet_append":
@@ -271,6 +273,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.classic_rf_code.dut)"
         elif item.section == ".text.radio_start":
             selector = "*.lto.o(.text.bt_rf_code)"
+        elif item.section == ".text.radio_gain":
+            selector = "*.lto.o(.text.classic_rf_code.frame)"
         elif item.section == ".text.radio_scan_gain":
             selector = "*.lto.o(.text.classic_rf_code.discovery)"
         elif item.section == ".text.radio_role_scan_prepare":

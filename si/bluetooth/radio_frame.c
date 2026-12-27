@@ -48,11 +48,9 @@ unsigned radio_set_power(RadioLink *link, bool relative, int8_t level)
     return result;
 }
 
-/* Convert a signed frequency error to a 20-bit fraction of 24 MHz.
- * Shift in unsigned arithmetic before the signed division. */
-#define PLL_CORRECTION(offset) ((int32_t)((0u - (uint16_t)(offset)) << 20) / 24000)
-
-CLASSIC_RF_CODE void radio_gain(RadioFrame *frame, bool automatic, int gain)
+/* BR23 uses short calls from frame allocation to gain and power setup. */
+#pragma code_seg(".text.classic_rf_code.frame")
+void radio_gain(RadioFrame *frame, bool automatic, int gain)
 {
     enum { LOW = 800, HIGH = 1100, MAX_GAIN = 15 };
     int8_t level = frame->primary.rx_gain;
@@ -73,7 +71,7 @@ CLASSIC_RF_CODE void radio_gain(RadioFrame *frame, bool automatic, int gain)
     }
 }
 
-CLASSIC_RF_CODE void radio_frame_power(RadioFrame *frame, unsigned level)
+void radio_frame_power(RadioFrame *frame, unsigned level)
 {
     if (level >= RADIO_LEVELS)
         level = RADIO_LEVELS - 1;
@@ -81,7 +79,7 @@ CLASSIC_RF_CODE void radio_frame_power(RadioFrame *frame, unsigned level)
     frame->primary.tx_settings = radio_tx_settings(level);
 }
 
-CLASSIC_RF_CODE RadioFrame *radio_frame_alloc(void)
+RadioFrame *radio_frame_alloc(void)
 {
     interrupt_lock();
     uint8_t allocated = classic_exchange.allocated;
@@ -103,7 +101,7 @@ CLASSIC_RF_CODE RadioFrame *radio_frame_alloc(void)
         frame->acl_priority = 0x1414;
         frame->esco_priority = 0x1d1d;
         frame->buffer_control = 0x206c;
-        frame->primary.pll = PLL_CORRECTION(radio_config.oscillator_offset);
+        frame->primary.pll = RADIO_PLL_CORRECTION(radio_config.oscillator_offset);
         radio_gain(frame, false, 15);
         radio_frame_power(frame, 15);
         interrupt_unlock();
@@ -113,7 +111,9 @@ CLASSIC_RF_CODE RadioFrame *radio_frame_alloc(void)
     return NULL;
 }
 
+#pragma code_seg()
+
 void radio_frame_calibrate(RadioFrame *frame)
 {
-    frame->primary.pll = PLL_CORRECTION(radio_config.oscillator_offset);
+    frame->primary.pll = RADIO_PLL_CORRECTION(radio_config.oscillator_offset);
 }

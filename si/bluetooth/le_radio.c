@@ -8,7 +8,7 @@
 
 LeController le_controller;
 
-enum { ANCHOR_LOW = 0, ANCHOR_MODE = 2, ANCHOR_INTERVAL = 7, ANCHOR_HIGH = 14, ANCHOR_COUNT = 17 };
+enum { ANCHOR_LOW = 0, ANCHOR_MODE = 2, ANCHOR_INTERVAL = 7, ANCHOR_HIGH = 14 };
 enum { ANCHOR_READ = 2, ANCHOR_WRITE = 5, ANCHOR_BUSY = 2, ANCHOR_ENABLE = 1 << 15 };
 enum { SUSPENDED = 1, RESUMED = 2 };
 
@@ -269,48 +269,6 @@ void le_set_callbacks(LeRadio *radio, void *context, const LeCallbacks *callback
 {
     radio->context = context;
     radio->callbacks = callbacks;
-}
-
-LeSlot *le_slot_alloc(void)
-{
-    for (int i = 0; i < LE_SLOTS; ++i) {
-        if (le_controller.exchange.instances[i])
-            continue;
-        LeSlot *slot = &le_controller.exchange.slots[i];
-        memset(slot, 0, sizeof *slot);
-        for (uint8_t word = 0; word < ANCHOR_COUNT; ++word)
-            le_anchor_write(slot, word, 0);
-        return slot;
-    }
-    cpu_assert_debug();
-    for (;;) {
-    }
-}
-
-LeRadio *le_radio_alloc(void)
-{
-    for (int i = 0; i < LE_SLOTS; ++i) {
-        LeRadio *radio = &le_controller.exchange.radios[i];
-        if (!radio->in_use) {
-            memset(radio, 0, sizeof *radio);
-            radio->in_use = 1;
-            return radio;
-        }
-    }
-    cpu_assert_debug();
-    for (;;) {
-    }
-}
-
-void le_attach(unsigned index, LeRadio *radio)
-{
-    le_controller.exchange.instances[index] = le_offset(radio) | ANCHOR_ENABLE;
-}
-
-void le_standby(LeSlot *slot)
-{
-    slot->radio->state = 0;
-    le_disable(slot);
 }
 
 LeSlot *le_slot(unsigned index)
