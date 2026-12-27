@@ -318,7 +318,9 @@ void le_message(const uint32_t *message)
     }
 }
 
-void le_hold_connection(unsigned handle)
+/* BR23 ll_vendor_latency_hold_cnt takes a 16-bit handle and count.
+ * The host only requests the maximum hold after an LE update. */
+void le_hold_connection(uint16_t handle)
 {
     controller_post(CONTROLLER_LE_COMMAND, 3, LE_HOLD, handle, UINT16_MAX);
 }

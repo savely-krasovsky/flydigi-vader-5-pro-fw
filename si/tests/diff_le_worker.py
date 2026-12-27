@@ -303,9 +303,13 @@ def compare_messages(elf, app):
 
     link = connect(pair)
     pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1645E, budget=30000)
-    pair.call("le_hold_connection", 0x1E1C90E, 0x50)
-    pair.call("task_wait", 0x2646, PAYLOAD, result=True, budget=10000)
-    require(pair.factory.read(PAYLOAD, "4I") == (0x400006, 0xF884, 0x50, 65535), "Hold message")
+    # The hold wrapper always posts a full 16-bit count. Only dispatch
+    # the last message, which names the live link established above.
+    for value in (0, 0x100, 0xfff, 0x1000, 0xffff, 0x50):
+        pair.call("le_hold_connection", 0x1E1C90E, value)
+        pair.call("task_wait", 0x2646, PAYLOAD, result=True, budget=10000)
+        for cpu in pair.both:
+            require(cpu.read(PAYLOAD, "4I") == (0x400006, 0xF884, value, 65535), "Hold message")
     pair.call("le_message", 0x1E1C536, PAYLOAD+4)
     require(pair.factory.read(RADIOS+346, "H") == (65535,), "Hold duration")
     require(pair.factory.events == pair.rebuilt.events == [(4, bytes.fromhex("0f04000184f8"))],
