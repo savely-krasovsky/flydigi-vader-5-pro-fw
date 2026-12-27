@@ -43,34 +43,52 @@ uint8_t rumble_level(Motor side, unsigned amplitude)
     return kick;
 }
 
-static unsigned output(void)
+/* A new request can replace the cache between publication and output.
+ * Keep the computed level for this channel and sample only its partner. */
+static void output(Motor motor, uint8_t level)
 {
-    return motor_output(controller.motors[MOTOR_LEFT], controller.motors[MOTOR_RIGHT]);
+    if (motor == MOTOR_LEFT)
+        motor_output(level, controller.motors[MOTOR_RIGHT]);
+    else
+        motor_output(controller.motors[MOTOR_LEFT], level);
 }
 
 static void advance(Motor motor)
 {
-    Rumble *rumble = &controller.rumble;
-    if (rumble->kick[motor]) {
-        rumble->quiet[motor] = 0;
-        if (--rumble->kick[motor])
+    volatile Rumble *rumble = &controller.rumble;
+    uint8_t kick = rumble->kick[motor];
+    uint8_t request;
+    if (kick) {
+        /* A concurrent request sees the quiet count clear on opposite
+         * sides of the kick update for the two motors. */
+        if (motor == MOTOR_LEFT)
+            rumble->quiet[motor] = 0;
+        rumble->kick[motor] = kick - 1;
+        if (motor == MOTOR_RIGHT)
+            rumble->quiet[motor] = 0;
+        if (kick > 1)
             return;
-    } else if (rumble->request[motor]) {
+    } else if ((request = rumble->request[motor]) != 0) {
         rumble->quiet[motor] = 0;
     } else {
-        if (rumble->quiet[motor] < 3)
-            rumble->quiet[motor]++;
+        uint8_t quiet = rumble->quiet[motor];
+        if (quiet < 3)
+            rumble->quiet[motor] = quiet + 1;
         else {
             controller.motors[motor] = 0;
-            output();
+            output(motor, 0);
             controller.motor[motor].active = 0;
         }
         return;
     }
-    MotorRange range = rumble->range[motor];
-    controller.motors[motor] =
-        range.minimum + rumble->request[motor] * (range.maximum - range.minimum) / 255;
-    output();
+    uint8_t minimum = rumble->range[motor].minimum;
+    uint8_t maximum = rumble->range[motor].maximum;
+    /* At kick expiry the range is sampled before the pending request. */
+    if (kick)
+        request = rumble->request[motor];
+    uint8_t level = minimum + request * (maximum - minimum) / 255;
+    controller.motors[motor] = level;
+    output(motor, level);
 }
 
 void rumble_tick(void)
@@ -85,7 +103,7 @@ void rumble_tick(void)
             controller.motors[i] = 0;
             rumble->request[i] = 0;
             rumble->quiet[i] = 0;
-            output();
+            output(i, 0);
         }
     }
 }
