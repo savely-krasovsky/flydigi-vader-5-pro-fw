@@ -26,7 +26,7 @@ def packet(command, payload=b""):
 
 
 class Board(Stacks):
-    def __init__(self, *, queue_events=False, mock_records=True, **kwargs):
+    def __init__(self, *, queue_events=False, mock_records=True, mock_delays=True, **kwargs):
         super().__init__(**kwargs)
         self.dispatch = self.symbols.get("command_receive", DISPATCH)
         self.report = self.symbols.get("exchange_report", REPORT)
@@ -35,7 +35,9 @@ class Board(Stacks):
             self.hook(self.symbols.get("records_write", 0x1E29B48), self.record_write)
         self.hook(HCI_SEND, self.hci_send)
         self.write(0xE578, "I", HCI_SEND)
-        self.hook(self.symbols.get("task_delay", 0x1908), lambda ticks, *_: self.event("delay", ticks))
+        if mock_delays:
+            self.hook(self.symbols.get("task_delay", 0x1908),
+                      lambda ticks, *_: self.event("delay", ticks))
         self.queue_events = queue_events
         if not queue_events:
             self.hook(self.symbols.get("task_post", 0x259E), self.post)

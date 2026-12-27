@@ -36,6 +36,7 @@ import diff_runtime
 import diff_startup
 import diff_buffer
 import diff_bus
+import diff_input_loop
 import diff_ccm
 import diff_clock
 import diff_classic_acl
@@ -178,6 +179,7 @@ def run(elf, application, *, component=None, sdk=False, jobs=1):
     visited = set()
     cases = 0
     comparisons = (diff_link.compare, diff_input.compare, diff_bus.compare, diff_bus.compare_drivers,
+                    diff_input_loop.compare,
                     diff_lighting.compare, diff_lighting.compare_output,
                     diff_lighting.compare_transfers, diff_kernel.compare,
                     diff_kernel.compare_scheduler, diff_kernel.compare_send_stack,

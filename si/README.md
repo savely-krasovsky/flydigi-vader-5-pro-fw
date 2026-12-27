@@ -527,6 +527,18 @@ the first contact and both motor outputs together. It covers all four
 output modes as well as direct input, which skips contact processing
 but still drives the feedback binding.
 
+The [scheduled input test](tests/diff_input_loop.py) starts `user_main`
+and idle on the PI32v2 scheduler with a configured USB IN endpoint. It
+clocks 31 bytes of a Main request, lets the user task finish another tick
+and clocks the final byte at each of the six axis and trigger getters.
+The SPI1 interrupt publishes the complete sample while the task is running.
+For example, interrupting just before left Y produces four XInput packets.
+The first still carries the old left X, the second has all four new axes
+with the old buttons, and both remaining packets have the new controls.
+Interrupting between the trigger getters combines the old LT with the new
+RT for one tick. The comparison also follows the mailbox, timer and software
+interrupts, clocks out the full SPI reply and completes the SPI2 LED DMA.
+
 The loop saves thirteen words and reserves 52 bytes for local variables.
 The Flashplay input starts at offset 0, the wired stick snapshot at 16
 and the touch report at 24. Switching to direct input releases previously
