@@ -18,6 +18,7 @@ from usb import COMMAND, DEVICE, INDEX, READ
 DISK_SECTORS = 32
 SECTOR_SIZE = 512
 STOPPED = 0x1c800
+TASK_STACK = 0x21000
 OTHER_STORAGE = STORAGE + 64
 OTHER_SECTORS = 0x1e000
 SELECT, RELEASE, SECTORS_QUERY, ONLINE = 39, 40, 103, 108
@@ -44,7 +45,7 @@ class Disk(Media):
         self.stops = (wait, wait+0x2000000)
         for pc in self.stops:
             self.cpu.add_breakpoint(pc)
-        self.cpu.set_reg("sp", 0x21000)
+        self.cpu.set_reg("sp", TASK_STACK)
         self.cpu.set_reg("rets", RETURN)
         self.cpu.pc = self.symbols.get("mass_task", 0x1E00FBE)
         self.resume(self.cpu.pc, 3000, self.stops)
@@ -64,6 +65,7 @@ class Disk(Media):
             self.events.append(("clear command", self.read(dst, "I")[0]))
             self.replace_storage("clear")
         if size == 18:
+            require(dst == TASK_STACK - 46, "Sense buffer on the worker stack")
             self.replace_storage("sense")
         return super().fill(dst, value, size, unused)
 
@@ -80,6 +82,7 @@ class Disk(Media):
         require(device == HANDLE, "Block device")
         self.events.append(("control", command))
         if command == SECTORS_QUERY:
+            self.events.append(("sector query", TASK_STACK - arg))
             self.write(arg, "I", DISK_SECTORS)
             return int(self.failed_capacity)
         return 0
@@ -137,6 +140,7 @@ class Disk(Media):
         self.out.extend(payload[i:i+64] for i in range(0, len(payload), 64))
         c = self.cpu
         require(c.pc in self.stops, "Mass task is not waiting")
+        require(c.r[0] == TASK_STACK - 112, "Mass task inbox")
         self.write(c.r[0], "III", kind, message, STOPPED)
         c.set_reg(0, result)
         c.pc = c.get_reg("rets")
@@ -227,7 +231,14 @@ def compare(elf, app):
     for cpu in pair.both:
         cpu.short = True
         cpu.failed_capacity = True
-    command(0x25, 8)
+    # The device supplies a count even with a failing return code.
+    # READ CAPACITY sends that word unconverted and without subtracting one.
+    require(command(0x25, 8) == pack("<I", DISK_SECTORS) + pack(">I", SECTOR_SIZE),
+            "Failed capacity query")
+    require(("sector query", 20) in pair.factory.events, "Capacity result slot")
+    require(command(0x23, 12) == pack(">III", 8, DISK_SECTORS, 0x02000200),
+            "Failed format capacity query")
+    require(("sector query", 16) in pair.factory.events, "Format capacity result slot")
     command(0x28, 2560, count=5)
     command(0x2a, 512, flags=0, count=1, payload=bytes(512))
     for cpu in pair.both:

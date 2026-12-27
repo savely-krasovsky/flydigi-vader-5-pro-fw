@@ -78,28 +78,41 @@ static void request_sense(void)
     controller.mass->reply.status = 0;
 }
 
-static void report_capacity(bool format)
+static void report_format_capacity(void)
 {
+    uint8_t reply[12] = {0};
+    uint32_t sectors;
     if (!mass_ready(controller.mass->media)) {
         mass_error(false, MASS_NO_MEDIA);
         return;
     }
+    device_control(controller.mass->media, MEDIA_SECTORS, (uintptr_t)&sectors);
+    sectors = __builtin_bswap32(sectors);
+    memcpy(reply + 4, &sectors, sizeof sectors);
+    reply[3] = 8;
+    reply[8] = 2;
+    reply[10] = SECTOR_SIZE >> 8;
+    mass_send(reply, sizeof reply);
+    controller.mass->reply.residue -= sizeof reply;
+    controller.mass->reply.status = 0;
+}
+
+static void report_capacity(void)
+{
     uint32_t sectors;
-    int result = device_control(controller.mass->media, MEDIA_SECTORS, (uintptr_t)&sectors);
-    if (format) {
-        uint8_t reply[12] = {[3] = 8, [8] = 2, [10] = SECTOR_SIZE >> 8};
-        sectors = __builtin_bswap32(sectors);
-        memcpy(reply + 4, &sectors, sizeof sectors);
-        mass_send(reply, sizeof reply);
-        controller.mass->reply.residue -= sizeof reply;
-    } else {
-        uint8_t reply[8] = {[6] = SECTOR_SIZE >> 8};
-        if (!result)
-            sectors = __builtin_bswap32(sectors - 1);
-        memcpy(reply, &sectors, sizeof sectors);
-        mass_send(reply, sizeof reply);
-        controller.mass->reply.residue = 0;
+    uint8_t reply[8] = {0};
+    if (!mass_ready(controller.mass->media)) {
+        mass_error(false, MASS_NO_MEDIA);
+        return;
     }
+    /* The caller expects the block count even on error. Only a
+     * successful query converts it to the last LBA in wire order. */
+    if (!device_control(controller.mass->media, MEDIA_SECTORS, (uintptr_t)&sectors))
+        sectors = __builtin_bswap32(sectors - 1);
+    memcpy(reply, &sectors, sizeof sectors);
+    reply[6] = SECTOR_SIZE >> 8;
+    mass_send(reply, sizeof reply);
+    controller.mass->reply.residue = 0;
     controller.mass->reply.status = 0;
 }
 
@@ -153,9 +166,11 @@ static void execute(MassStorage *mass)
                 mass->error = MASS_PHASE_ERROR;
             reply->residue = 0;
             break;
-        case READ_FORMAT_CAPACITIES:
         case READ_CAPACITY:
-            report_capacity(command[0] == READ_FORMAT_CAPACITIES);
+            report_capacity();
+            break;
+        case READ_FORMAT_CAPACITIES:
+            report_format_capacity();
             break;
         case READ_10:
         case WRITE_10: {
@@ -199,18 +214,32 @@ static void receive_command(void)
     mutex_unlock(&controller.mass_lock);
 }
 
+/* The mass-storage task receives up to sixteen words. The stop
+ * message carries a semaphore for acknowledging task shutdown. */
+typedef union {
+    uint32_t words[16];
+    struct {
+        uint32_t type, command;
+        Semaphore *stopped;
+    };
+} MassInbox;
+
+_Static_assert(sizeof(MassInbox) == 64 && offsetof(MassInbox, command) == 4 &&
+                   offsetof(MassInbox, stopped) == 8,
+               "USB mass-storage task message");
+
 void mass_task(void)
 {
-    Message message;
+    MassInbox message;
     for (;;) {
-        if (mass_wait(&message) != MESSAGE_RECEIVED || message.type != MESSAGE_USER)
+        if (mass_wait(message.words) != MESSAGE_RECEIVED || message.type != MESSAGE_USER)
             continue;
-        switch (message.arguments[0]) {
+        switch (message.command) {
             case MASS_COMMAND:
                 receive_command();
                 break;
             case MASS_STOP:
-                semaphore_post((Semaphore *)message.arguments[1]);
+                semaphore_post(message.stopped);
                 for (;;)
                     task_delay(10000);
         }

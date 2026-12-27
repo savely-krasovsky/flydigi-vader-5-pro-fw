@@ -4,6 +4,7 @@
 #include "reconstruction/ram.h"
 #include "system/interrupt.h"
 #include "usb/controller.h"
+#include "usb/media.h"
 #include <string.h>
 
 enum { PACKET_READY = 1, FIFO_BUSY = 2, UNDERRUN = 4 };
@@ -14,7 +15,8 @@ void usb_send_report(const uint8_t *buffer, uint8_t length)
         usb_send(buffer, length);
 }
 
-/* Both status reads use short calls within the EP1 transmit path. */
+/* EP1 status reads and the mass-storage transmit entry use short
+ * branches within the same controller path. */
 #pragma code_seg(".text.usb_tx_status")
 
 static inline uint8_t *tx_buffer(void)
@@ -73,3 +75,10 @@ unsigned usb_send(const uint8_t *buffer, unsigned length)
             return length;
     }
 }
+
+unsigned mass_send(const uint8_t *data, unsigned length)
+{
+    return usb_send(data, length);
+}
+
+#pragma code_seg()

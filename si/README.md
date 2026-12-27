@@ -413,7 +413,8 @@ through the task mailbox, run the worker on a separate stack at the
 semaphore wait, then verify that the dispatcher consumes the completion
 and removes the task. The clock change is recorded at the driver boundary.
 
-The [mass storage task](usb/scsi.c) uses a [pair of 2 KiB banks](usb/transfer.c).
+The [mass storage task](usb/scsi.c) has a 16-word inbox and uses a
+[pair of 2 KiB banks](usb/transfer.c).
 [Tests](tests/diff_scsi.py) supply messages at the task wait boundary and
 feed bulk packets through the EP1 DMA registers. The backing store is a
 32-sector memory disk. Tests compare command status, contents, buffer
@@ -425,6 +426,12 @@ rest of the request. READ(10) subtracts the size of the next batch
 from the residue. WRITE(10) accounts for the current batch.
 All command bytes are exercised, with the three service requests
 stopping at a simulated reset.
+
+The capacity tests check separate result slots on the task stack.
+The media driver supplies a sector count even in the tested error
+case. READ CAPACITY sends that word unchanged on error. READ FORMAT
+CAPACITIES still converts it to big-endian. A driver that leaves
+the result unwritten is outside this test contract.
 
 The primary and secondary interfaces specialize the same
 [HID setup dispatcher](usb/hid_setup.h). Both entries match the original

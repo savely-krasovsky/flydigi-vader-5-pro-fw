@@ -33,11 +33,6 @@ unsigned mass_ready(Device *media)
     return !controller.mass->media || !controller.mass->ejected;
 }
 
-unsigned mass_send(const uint8_t *data, unsigned length)
-{
-    return usb_send(data, length);
-}
-
 void mass_stall_tx(void)
 {
     enum { SEND_STALL = 1u << 4 };
