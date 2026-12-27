@@ -128,17 +128,15 @@ unsigned hci_command(const HciCommand *command, ...)
 unsigned bluetooth_connect(void)
 {
     enum { ALLOW_ROLE_SWITCH = 1 };
+    const uint8_t *peer = controller.peer_address;
     controller.flags &= ~PEER_CONNECTING;
     switch (controller.mode) {
         case MODE_FIXED_CLOCK:
-            return hci_command(&create_connection, controller.peer_address, 0xcc18, 1, 0, 0xe433,
-                               ALLOW_ROLE_SWITCH);
+            return hci_command(&create_connection, peer, 0xcc18, 1, 0, 0xe433, ALLOW_ROLE_SWITCH);
         case MODE_BLUETOOTH:
-            return hci_command(&create_connection, controller.peer_address, 0x3318, 0, 0, 0,
-                               ALLOW_ROLE_SWITCH);
+            return hci_command(&create_connection, peer, 0x3318, 0, 0, 0, ALLOW_ROLE_SWITCH);
         default:
-            return hci_command(&create_connection, controller.peer_address, 0x3306, 0, 0, 0,
-                               ALLOW_ROLE_SWITCH);
+            return hci_command(&create_connection, peer, 0x3306, 0, 0, 0, ALLOW_ROLE_SWITCH);
     }
 }
 

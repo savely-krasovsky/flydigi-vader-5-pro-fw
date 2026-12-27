@@ -344,13 +344,15 @@ static void le_event(const void *event)
             le_hold_connection(bt_load16(update->handle));
             break;
         }
-        case LONG_TERM_KEY_REQUEST:
+        case LONG_TERM_KEY_REQUEST: {
+            const uint8_t *key = controller.local_key;
             controller.host->state = HOST_ACTIVE;
             hci_command(&catalog.hci_commands[LE_LONG_TERM_KEY_REPLY], controller.le_handle.value,
-                        controller.local_key);
+                        key);
             if (controller.flashplay.connect == 1)
                 distribute_keys();
             break;
+        }
         case CONNECTED:
             le_connected(event);
             break;
@@ -361,6 +363,7 @@ static void host_event(const void *event)
 {
     enum { ACL_LINK = 1 };
     const HciEventHeader *header = event;
+    const uint8_t *peer = controller.peer_address;
     switch (header->code) {
         case CONNECTION_COMPLETE:
             connection_complete(event);
@@ -370,7 +373,7 @@ static void host_event(const void *event)
             if (request->type == ACL_LINK) {
                 controller.connect_delay = 0;
                 set_peer_address(request->address);
-                hci_command(&catalog.hci_commands[ACCEPT_CONNECTION], controller.peer_address, 1);
+                hci_command(&catalog.hci_commands[ACCEPT_CONNECTION], peer, 1);
             }
             break;
         }
@@ -380,8 +383,7 @@ static void host_event(const void *event)
         case AUTHENTICATION_COMPLETE: {
             const HciLinkStatus *authentication = event;
             if (authentication->status)
-                hci_command(&catalog.hci_commands[LINK_KEY_NEGATIVE_REPLY],
-                            controller.peer_address);
+                hci_command(&catalog.hci_commands[LINK_KEY_NEGATIVE_REPLY], peer);
             else
                 hci_command(&catalog.hci_commands[SET_CONNECTION_ENCRYPTION],
                             controller.connection_handle, 1);
@@ -397,14 +399,15 @@ static void host_event(const void *event)
             mode_changed(event);
             break;
         case PIN_REQUEST:
-            hci_command(&catalog.hci_commands[PIN_CODE_REPLY], controller.peer_address,
+            hci_command(&catalog.hci_commands[PIN_CODE_REPLY], peer,
                         sizeof catalog.literals.pin_reply.pin,
                         (const uint8_t *)&catalog.literals.pin_reply);
             break;
-        case KEY_REQUEST:
-            hci_command(&catalog.hci_commands[LINK_KEY_REPLY], controller.peer_address,
-                        controller.link_key);
+        case KEY_REQUEST: {
+            const uint8_t *key = controller.link_key;
+            hci_command(&catalog.hci_commands[LINK_KEY_REPLY], peer, key);
             break;
+        }
         case KEY_NOTIFICATION: {
             const HciKeyNotification *notification = event;
             memcpy(controller.link_key, notification->key, sizeof controller.link_key);
@@ -412,11 +415,10 @@ static void host_event(const void *event)
             break;
         }
         case IO_CAPABILITY_REQUEST:
-            hci_command(&catalog.hci_commands[IO_CAPABILITY_REPLY], controller.peer_address, 3, 0,
-                        4);
+            hci_command(&catalog.hci_commands[IO_CAPABILITY_REPLY], peer, 3, 0, 4);
             break;
         case USER_CONFIRMATION_REQUEST:
-            hci_command(&catalog.hci_commands[USER_CONFIRMATION_REPLY], controller.peer_address);
+            hci_command(&catalog.hci_commands[USER_CONFIRMATION_REPLY], peer);
             break;
         case LE_META:
             le_event(event);

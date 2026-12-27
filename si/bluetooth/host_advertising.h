@@ -13,7 +13,7 @@ static inline void advertising_parameters(uint8_t peer[6])
 {
     memset(peer, 0, 6);
     hci_command(&catalog.hci_commands[LE_SET_ADV_PARAMETERS], ADV_INTERVAL, ADV_INTERVAL, 0, 0, 0,
-                peer, ALL_CHANNELS, 0);
+                (const uint8_t *)peer, ALL_CHANNELS, 0);
 }
 
 static inline void advertising_data(void)
