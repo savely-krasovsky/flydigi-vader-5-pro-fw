@@ -84,6 +84,7 @@ class Machine:
         self.symbols = {}
         self.imports = {}
         self.hooks = {}
+        self.call_observers = {}
         self.visited = set()
         self.events = []
         self.tracing = app is not None
@@ -109,7 +110,20 @@ class Machine:
     def missing_import(self, address):
         raise AssertionError(f"Unimplemented service {self.imports[address]} at {address:#x}")
 
+    def observe_call(self, address, callback):
+        """Sample the four argument registers before executing the real entry."""
+        if 0x2000000 <= address < 0x2200000:
+            address -= 0x2000000
+        entries = (address, address+0x2000000) if address < 0x200000 else (address,)
+        for entry in entries:
+            require(entry != RETURN and entry not in self.hooks and entry not in self.call_observers,
+                    f"Conflicting call observer at {entry:#x}")
+        for entry in entries:
+            self.call_observers[entry] = callback
+            self.cpu.add_breakpoint(entry)
+
     def hook(self, address, callback):
+        require(address not in self.call_observers, f"Conflicting hook at {address:#x}")
         self.hooks[address] = callback
         self.cpu.add_breakpoint(address)
         if address < 0x200000:
@@ -256,8 +270,14 @@ class Machine:
 
     def resume(self, start, budget, stops=(), *, allow_idle=False):
         c = self.cpu
+        if self.call_observers:
+            require(self.call_observers.keys().isdisjoint(stops), "Observer conflicts with stop")
         while c.pc != RETURN and not self.terminated:
             require(budget > 0, f"Execution budget exhausted at {c.pc:#x}")
+            # An entry can also be the initial PC or the last branch
+            # target of a run. The core skips its initial breakpoint.
+            if c.pc in self.call_observers:
+                self.call_observers[c.pc](*c.r[:4])
             n = min(1024, budget)
             ran = self.run(n)
             budget -= ran
@@ -284,6 +304,8 @@ class Machine:
                 break
             if c.pc in stops:
                 return c.pc
+            if c.pc in self.call_observers:
+                continue
             result = self.hooks[c.pc](*c.r[:4])
             if result is not None:
                 c.set_reg(0, result)
