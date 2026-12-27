@@ -31,8 +31,8 @@ typedef struct {
 _Static_assert(sizeof(TransmitPacket) == 24 && offsetof(TransmitPacket, llid) == 6 &&
                    offsetof(TransmitPacket, length) == 8 && offsetof(TransmitPacket, queue) == 12,
                "BR/EDR transmit header");
-_Static_assert(sizeof(ReceivePacket) == 32 && offsetof(ReceivePacket, length) == 8 &&
-                   offsetof(ReceivePacket, link) == 15 &&
+_Static_assert(sizeof(ReceivePacket) == 32 && offsetof(ReceivePacket, queue) == 0 &&
+                   offsetof(ReceivePacket, length) == 8 && offsetof(ReceivePacket, link) == 15 &&
                    offsetof(ReceivePacket, tws_flags) == 16 &&
                    offsetof(ReceivePacket, offset) == 18 && offsetof(ReceivePacket, clock) == 20 &&
                    offsetof(ReceivePacket, tws_sequence) == 24 &&

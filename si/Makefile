@@ -44,7 +44,7 @@ NOR_API := flash_address flash_cache_drop flash_offset nor_busy nor_cache_prime 
 # Keep their objects together ahead of the application and USB clients.
 # Keep the Classic slot, search and sniff operations together ahead of
 # their startup and idle callers so the native clock uses a local branch.
-LTO := $(addprefix $(OUT)/,driver/p33.o system/list.o system/scheduler.o system/mailbox.o \
+LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/scheduler.o system/mailbox.o \
                    system/queue_irq.o system/post.o usb/mass_sync.o \
                    system/delay.o system/queue.o system/interrupt.o system/mutex.o \
                    system/queue_init.o system/task.o usb/mass_shutdown.o system/semaphore.o \

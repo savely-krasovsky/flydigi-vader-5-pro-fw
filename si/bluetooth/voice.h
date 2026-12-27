@@ -35,9 +35,9 @@ typedef struct EscoLink {
 } EscoLink;
 
 _Static_assert(sizeof(EscoLink) == 76 && offsetof(EscoLink, transmit) == 16 &&
-                   offsetof(EscoLink, rx) == 32 && offsetof(EscoLink, tx) == 40 &&
-                   offsetof(EscoLink, parameters) == 52 && offsetof(EscoLink, rx_count) == 67 &&
-                   offsetof(EscoLink, sync) == 72,
+                   offsetof(EscoLink, receive) == 24 && offsetof(EscoLink, rx) == 32 &&
+                   offsetof(EscoLink, tx) == 40 && offsetof(EscoLink, parameters) == 52 &&
+                   offsetof(EscoLink, rx_count) == 67 && offsetof(EscoLink, sync) == 72,
                "Synchronous radio link");
 
 void radio_voice_buffers(void);

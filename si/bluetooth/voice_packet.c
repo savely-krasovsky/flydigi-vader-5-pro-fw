@@ -27,30 +27,6 @@ unsigned radio_voice_space(unsigned index, unsigned size)
     return receive_available((uint8_t)index, size);
 }
 
-/* The budget and queued count are shared across both radio links. */
-void radio_voice_trim(void)
-{
-    unsigned queued = 0, dropped = 0;
-    uint8_t limit = 2;
-    for (unsigned i = 0; i < BR_EDR_LINKS; i++) {
-        if (!connections[i].esco)
-            continue;
-        interrupt_lock();
-        ListHead *queue = &connections[i].link->esco->receive;
-        for (ListHead *item = queue->next; item != queue; item = item->next)
-            queued++;
-        if (queued == 1)
-            limit = 1;
-        while (dropped < limit && queue->next != queue) {
-            ListHead *item = queue->next;
-            list_join(item->next, item->previous);
-            receive_release((ReceivePacket *)item);
-            dropped++;
-        }
-        interrupt_unlock();
-    }
-}
-
 static void idle_packet(EscoLink *voice, unsigned bank)
 {
     unsigned length = voice->parameters.rx_length;
