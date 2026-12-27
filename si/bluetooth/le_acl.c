@@ -103,9 +103,10 @@ void le_acl(const uint8_t *packet, uint8_t handle_low)
                 parameter_update(connection, first);
             break;
         default:
-            if (packet[8] == ATT_READ)
-                att_read(handle_id);
-            else if (packet[8] == ATT_READ_BLOB)
+            if (packet[8] == ATT_READ) {
+                AttBearer bearer = {{connection, connection >> 8}, {low, high}};
+                att_read(handle_id, bearer);
+            } else if (packet[8] == ATT_READ_BLOB)
                 att_read_blob(handle_id);
             else if (packet[8] == ATT_WRITE)
                 write_request(handle_id, packet + 11, packet[4] - 3);

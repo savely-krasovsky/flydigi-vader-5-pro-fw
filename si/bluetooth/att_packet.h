@@ -5,6 +5,7 @@
 #include "bluetooth/le_packet.h"
 
 enum { ATT_CID = 4, ATT_TEMPLATE_CAPACITY = 64 };
+enum { ACL_SIZE = 3, L2CAP_SIZE = 5, ATT_OPCODE = 9, ATT_VALUE = 10 };
 enum { GATT_DECLARATION = 0x2803, CLIENT_CONFIGURATION = 0x2902 };
 
 #define ATT_PACKET(size) LE_PACKET(ATT_CID, size)
@@ -16,6 +17,10 @@ enum { GATT_DECLARATION = 0x2803, CLIENT_CONFIGURATION = 0x2902 };
                                    __VA_ARGS__};                                                   \
     _Static_assert(sizeof name <= ATT_TEMPLATE_CAPACITY, "ATT template capacity")
 
+AttBearer att_current_bearer(void);
+void att_send_packet(const uint8_t *packet, AttBearer bearer);
+/* As for Read Blob, the supplied value has one readable spare octet. */
+void att_read_value(const uint8_t *value, uint8_t length, AttBearer bearer);
 void att_send_template(const uint8_t *packet);
 
 typedef struct {

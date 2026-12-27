@@ -61,10 +61,14 @@ _Static_assert(sizeof(VersionReply) == 17 && offsetof(VersionReply, text) == 10,
 static void read_version(void)
 {
     uint16_t version = runtime.main_version;
+    char text[sizeof firmware_revision.text] = "0.0.0.0";
     for (unsigned i = 0; i < 4; i++) {
-        firmware_revision.text[2 * i] = '0' | (version >> 12);
+        text[2 * i] = '0' | (version >> 12);
         version <<= 4;
     }
+    /* Publish all seven bytes, including the separators, before sampling
+     * the connection and channel again for the response. */
+    memcpy(firmware_revision.text, text, sizeof text);
     att_send_template((const uint8_t *)&firmware_revision);
 }
 
@@ -73,11 +77,14 @@ static void read_name(void)
     controller.wireless_ready = 1;
     controller.peer_state = 1;
     task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);
-    const AdvertisedName *name = &controller.advertisement;
-    att_read_value(name->text, name->length - 1);
+    /* Posting can switch tasks. Use the live bearer and local name.
+     * With a full 19-byte name the extra octet is the next byte of RAM. */
+    uint8_t length = controller.advertisement.length - 1;
+    const uint8_t *name = (const uint8_t *)&controller + offsetof(Controller, advertisement.text);
+    att_read_value(name, length, att_current_bearer());
 }
 
-void att_read(unsigned handle)
+void att_read(unsigned handle, AttBearer bearer)
 {
     if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
         att_read_zero();
@@ -87,60 +94,64 @@ void att_read(unsigned handle)
     }
     if (controller.flashplay.pair != LE_HID_PROFILE)
         return;
+    /* Short replies with no intervening callback use the fields captured
+     * from this request, even if another packet has since arrived. */
     switch (handle) {
         case 3:
             read_name();
             break;
         case 5:
-            att_send_template(gamepad_appearance);
+            att_send_packet(gamepad_appearance, bearer);
             break;
         case 7:
-            att_send_template(preferred_parameters);
+            att_send_packet(preferred_parameters, bearer);
             break;
         case 11:
-            att_send_template(manufacturer_name);
+            att_send_packet(manufacturer_name, bearer);
             break;
         case 14:
             read_version();
             break;
         case 15:
-            att_send_template(pnp_value);
+            att_send_packet(pnp_value, bearer);
             break;
         case 19:
-            att_send_template(hid_information);
+            att_send_packet(hid_information, bearer);
             break;
         case 20:
-            att_send_template(empty_report);
+            att_send_packet(empty_report, bearer);
             break;
         case REPORT_MAP_HANDLE:
         case 28:
-            att_read_value(touch_report, READ_PAYLOAD);
+            att_read_value(touch_report, READ_PAYLOAD, bearer);
             break;
         case 25:
-            att_send_template(touch_input_id);
+            att_send_packet(touch_input_id, bearer);
             break;
         case 29:
-            att_send_template(touch_output_id);
+            att_send_packet(touch_output_id, bearer);
             break;
         case 30:
-            att_send_template(first_contact);
+            att_send_packet(first_contact, bearer);
             break;
         case 31:
         case 35:
-            att_read_enabled();
+            att_send_packet(catalog.word_reply, bearer);
             break;
         case 34:
-            att_send_template(second_contact);
+            att_send_packet(second_contact, bearer);
             break;
         case 38:
-            att_send_template(third_contact);
+            att_send_packet(third_contact, bearer);
             break;
         case 39:
             att_read_word(1);
             break;
         case 40: {
-            uint8_t id[] = {4, 2};
-            att_read_value(id, sizeof id);
+            uint8_t id[sizeof touch_output_id];
+            memcpy(id, touch_output_id, sizeof id);
+            id[ATT_VALUE] = 4;
+            att_send_packet(id, bearer);
             break;
         }
         case 44:
@@ -148,15 +159,15 @@ void att_read(unsigned handle)
             att_read_word(0);
             break;
         case 45:
-            att_send_template(image_identity_name);
+            att_send_packet(image_identity_name, bearer);
             break;
         case 49: {
             uint8_t reply[sizeof image_block_name];
             memcpy(reply, image_block_name, sizeof reply);
             /* This handle returns the battery value in the first byte
              * of an image block label and retains the rest of the label. */
-            reply[10] = controller.host_enabled ? 100 : 0;
-            att_send_template(reply);
+            reply[ATT_VALUE] = controller.host_enabled ? 100 : 0;
+            att_send_packet(reply, bearer);
             break;
         }
         default:

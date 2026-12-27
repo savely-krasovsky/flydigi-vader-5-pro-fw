@@ -82,13 +82,30 @@ def compare(elf, app):
     return pair.results()
 
 
+class ReadServer(Server):
+    # Include the packet itself and the range record which other tasks can
+    # replace between decoding the request and handing it to the transport.
+    ordered_windows = ((CONTROLLER, 6712), (PACKET, 512), (0x2964, 4))
+    observe_spare = False
+
+    def transmit(self, kind, address, size, unused):
+        if self.observe_spare:
+            self.spare, = self.read(address+size, "B")
+        super().transmit(kind, address, size, unused)
+
+
 def compare_reads(elf, app):
     from diff_hid import report_widths
 
-    pair = LePair(elf, app, Server)
+    pair = LePair(elf, app, ReadServer)
     pair.windows += ((0x29CC, 17),)
 
+    replacement = None
+
     def post(cpu, task, code, count, pointer):
+        if replacement is not None:
+            cpu.write(CONTROLLER+204, "H", 0x2345)
+            cpu.write(CONTROLLER+1376, "BB20s", len(replacement), 9, replacement)
         cpu.events.append(("post", cpu.load(task, cpu.strlen(task)), code, count, pointer))
 
     for cpu in pair.both:
@@ -115,19 +132,49 @@ def compare_reads(elf, app):
 
     for cpu in pair.both:
         cpu.write(CONTROLLER+1326, "B", 1)
+        # A refresh rewrites the separators as well as the four digits.
+        cpu.store(0x29cc+10, b"-------")
     for version in (0, 0x7121, 0x7228, 0x1234, 0x9999, 0xabcd):
         for cpu in pair.both:
             cpu.write(0x2964, "H", version)
         digits = b".".join(bytes([0x30 | (version >> shift & 15)]) for shift in (12, 8, 4, 0))
         require(read(14)[0][1][9:] == digits, "Main version formatting")
 
+    # Change the live CID immediately after the request snapshot. Short
+    # templates retain the original channel. The firmware revision uses
+    # the current channel after formatting its seven bytes.
+    for handle in (5, 14, 20, 21, 25, 31, 40, 49):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+215, "B", 255)
+            cpu.change = (215, 0, CONTROLLER+204, pack("<H", 0x1234))
+        frame = pair.receive(4, pack("<BHH", 10, handle, 0), 0x2350)[0][1]
+        require(all(cpu.change is None for cpu in pair.both), "ATT request published")
+        require(unpack_from("<H", frame)[0] == 0x350, "Strip packet boundary bits")
+        expected = 0x1234 if handle == 14 else 4
+        require(unpack_from("<H", frame, 6)[0] == expected, "ATT read channel snapshot")
+
+    for cpu in pair.both:
+        cpu.observe_spare = True
+    # The final octet is copied to the value buffer but excluded from HCI.
+    for replacement in (b"Q!", b"Vader?", b"Flydigi Vader 5 Pro!"):
+        frame = read(3)[1][1]
+        require(unpack_from("<H", frame, 6)[0] == 0x2345 and frame[9:] == replacement[:-1],
+                "Sample channel and name after the connection notification")
+        require(pair.factory.spare == pair.rebuilt.spare == replacement[-1], "Unsent name octet")
+    replacement = None
+
     first = read(21)[0][1][9:]
     require(first == read(28)[0][1][9:] and len(first) == 22, "Report map prefix")
+    map_spare = pair.factory.spare
+    require(pair.rebuilt.spare == map_spare, "Initial report map spare octet")
+    for cpu in pair.both:
+        cpu.observe_spare = False
     report = bytearray(first)
     while len(report) < 196:
         fragment = pair.receive(4, pack("<BHH", 12, 21, len(report)))[0][1]
         require(fragment[8] == 13 and 9 < len(fragment) <= 31, "Read Blob response")
         report.extend(fragment[9:])
+    require(map_spare == report[len(first)], "Next report map octet")
     require(len(report) == 196 and report_widths(report) == {("in", 0): 128}, "Three touch contacts")
     for offset in range(197):
         for cpu in pair.both:
