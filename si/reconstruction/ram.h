@@ -433,6 +433,8 @@ _Static_assert(offsetof(Controller, disconnect_pending) == 440 &&
 _Static_assert(offsetof(Controller, host_ready) == 504 && offsetof(Controller, host) == 508,
                "HCI host state");
 _Static_assert(offsetof(Controller, service_requested) == 512 &&
+                   offsetof(Controller, flashplay.signature) == 1324 &&
+                   offsetof(Controller, flashplay.flags) == 1325 &&
                    offsetof(Controller, flashplay.pair) == 1326,
                "service");
 _Static_assert(offsetof(Controller, pending_mode) == 500, "mode request");
@@ -539,10 +541,10 @@ _Static_assert(offsetof(Controller, low_windows) == 23 &&
                "battery history");
 _Static_assert(
     offsetof(Controller, indicator_time) == 51 && offsetof(Controller, service_divider) == 56 &&
-        offsetof(Controller, retry_phase) == 102 && offsetof(Controller, retry_delay) == 105 &&
-        offsetof(Controller, service_time) == 138 && offsetof(Controller, reconnect_time) == 158 &&
-        offsetof(Controller, retry_ticks) == 218 && offsetof(Controller, stopping) == 352 &&
-        offsetof(Controller, suspend_ticks) == 356,
+        offsetof(Controller, retry_phase) == 102 && offsetof(Controller, retry_action) == 104 &&
+        offsetof(Controller, retry_delay) == 105 && offsetof(Controller, service_time) == 138 &&
+        offsetof(Controller, reconnect_time) == 158 && offsetof(Controller, retry_ticks) == 218 &&
+        offsetof(Controller, stopping) == 352 && offsetof(Controller, suspend_ticks) == 356,
     "user task");
 _Static_assert(offsetof(Controller, connect_enabled) == 62 &&
                    offsetof(Controller, incoming_link) == 101 &&

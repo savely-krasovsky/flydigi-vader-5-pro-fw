@@ -17,15 +17,28 @@ SECOND_POOL = 0x1A000
 
 class HostTask(Host):
     watch_disconnect = None
+    observe_pair = None
+
+    def observe_publication(self, offset):
+        self.write(CONTROLLER+offset, "BB", 0, 0)
+        self.observe_pair = CONTROLLER+offset
+        self.publication = []
+
     handoff = False
     next_address = None
     advance_handle = False
     reply_address = None
 
     def run(self, count):
-        if self.watch_disconnect is None and not self.handoff:
+        if self.watch_disconnect is None and not self.handoff and self.observe_pair is None:
             return super().run(count)
         steps = super().run(1)
+        if self.observe_pair is not None:
+            state = self.read(self.observe_pair, "BB")
+            if not self.publication or self.publication[-1] != state:
+                self.publication.append(state)
+            if state[1]:
+                self.observe_pair = None
         if self.watch_disconnect is not None:
             if self.cpu.pc == self.symbols.get("host_resume_advertising", 0x1E0FBA0):
                 self.disconnect_trace = self.watch_disconnect
@@ -251,6 +264,19 @@ def compare(elf, app):
         require(a.watch_disconnect is b.watch_disconnect is None, "Reached advertising restart")
         require(a.disconnect_trace == b.disconnect_trace,
                 f"Disconnect {reason} flags {flags:#x}: {a.disconnect_trace} != {b.disconnect_trace}")
+    # A retry and a profile publication each have an observable
+    # intermediate state before the second byte becomes visible.
+    for offset, first, second, code, data in (
+            (104, 2, 10, 3, bytes([4, 48, 0])+bytes(8)),
+            (1324, 0x55, 0xaa, 62, bytes([5, 0, 80, 0, 1, 1])+bytes(16))):
+        configure(flags=1 << 19, connect=1)
+        for cpu in pair.both:
+            cpu.observe_publication(offset)
+        event(code, data)
+        for cpu in pair.both:
+            require(cpu.publication == [(0, 0), (first, 0), (first, second)],
+                    f"Host field {offset} publication {cpu.publication}")
+
     # A host change during an allocation must affect subsequent stores.
     for cpu in pair.both:
         cpu.store(CONTROLLER, bytes(5924))
