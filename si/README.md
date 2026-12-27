@@ -1484,6 +1484,11 @@ until the report producer acknowledges it. [Contact setup](profile/start.c)
 positions the track before sampling the two signed jitter bytes. It reads
 the scale and curve fields after the callback returns. [Analog movement](profile/follow.c)
 uses separate ramps for continuous movement and triggered movement.
+A [stick sequence step](profile/sequence.c) samples the coordinates and
+magnitude before marking the track engaged. Any nonzero engagement byte
+survives the step, including values inherited from the activation word.
+[Tests](tests/diff_controls.py) change the magnitude at first engagement
+and verify the coordinates for all six normal and reversed stick steps.
 `make -C si diff-axis` compares [normalization](profile/axis.c) for all
 65,536 signed stick pairs on one axis binding. This checks both the raw
 and filtered coordinates. At a radius of 115, the second pass uses the

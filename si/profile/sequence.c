@@ -2,20 +2,27 @@
 #include "profile/track.h"
 #include "reconstruction/ram.h"
 
-static void stick_step(MotionTrack *track, unsigned axis, bool invert)
+static void stick_step(MotionTrack *track, unsigned step)
 {
     const MappingState *state = &controller.mapping;
+    unsigned axis = step == STEP_RIGHT || step == STEP_RIGHT_REVERSE;
     int8_t x = state->x[axis], y = state->y[axis];
-    if (invert) {
+    if (step == STEP_LEFT_REVERSE || step == STEP_LEFT_REVERSE_EXCLUSIVE ||
+        step == STEP_RIGHT_REVERSE) {
         x = -x;
         y = -y;
     }
-    if (!track->engaged && state->activity[axis] <= 0) {
-        x = y = 0;
-    } else {
+
+    /* Capture the magnitude with the coordinates. The engagement byte
+     * shares storage with the activation delay of other track types. */
+    int8_t magnitude = state->magnitude[axis];
+    if (!track->engaged && state->activity[axis] > 0)
         track->engaged = 1;
-        axis_limit(track->ticks, state->magnitude[axis], &x, &y);
-    }
+    if (track->engaged)
+        axis_limit(track->ticks, magnitude, &x, &y);
+    else
+        x = y = 0;
+
     track->x = track->target_x + x * track->scale_x / 4;
     track->y = track->target_y + y * track->scale_y / 4;
 }
@@ -55,18 +62,12 @@ void track_sequence(unsigned index)
             }
             break;
         case STEP_LEFT:
-        case STEP_LEFT_EXCLUSIVE:
-            stick_step(track, 0, false);
-            break;
         case STEP_RIGHT:
-            stick_step(track, 1, false);
-            break;
         case STEP_LEFT_REVERSE:
-        case STEP_LEFT_REVERSE_EXCLUSIVE:
-            stick_step(track, 0, true);
-            break;
         case STEP_RIGHT_REVERSE:
-            stick_step(track, 1, true);
+        case STEP_LEFT_EXCLUSIVE:
+        case STEP_LEFT_REVERSE_EXCLUSIVE:
+            stick_step(track, track->step);
             break;
         default:
             track_release(index);
