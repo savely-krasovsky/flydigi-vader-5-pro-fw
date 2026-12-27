@@ -16,6 +16,9 @@ FRAME = STACK - FRAME_SIZE
 
 
 class Bluetooth(Host):
+    # The mode word is cleared in one access before the selected transport
+    # and peer are sampled again. Include the live Controller in this trace.
+    ordered_windows = ((CONTROLLER, 5924), (BOARD, 4), (BOARD+92, 4), (MODE, 4))
     replacement_mode = None
     flag_history = None
     wake_history = None
@@ -186,8 +189,15 @@ def compare(elf, app):
     for mode, action, alternate in product(modes, (0, 1, 2, 3, 4, 255), (0, 1)):
         data = initial(0)
         data[41], data[61], data[150] = alternate, 2, 7
+        data[360] = 0x10
         events = deliver(START, data, bytes((0x53, mode, 0x74, action)))
         require(events[:2] == [("read", 121), ("write", 121, bytes(4))], "Consume saved mode")
+        if action in (2, 3):
+            flags, = pair.factory.read(CONTROLLER+360, "I")
+            require(flags == (0x10010 if action == 3 else 0x10), "Restored connect request")
+            require(("post", b"btmainstack", CONNECT, 0, 0) in events, "Resume saved link")
+        elif mode == 20 and action == 1:
+            require(pair.factory.read(CONTROLLER+1326, "BB") == (1, 1), "Resume Flashplay pairing")
     for code, home, delay, power, selected in product((START, CABLE), (0, 1),
                                                       (0, 1, 2, 3, 248, 249, 250, 65535), (0, 1), (0, 1)):
         data = initial(19)

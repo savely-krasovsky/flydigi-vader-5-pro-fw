@@ -24,12 +24,19 @@ typedef struct {
     uint8_t suffix[15];
 } ModelRecord;
 
-typedef struct {
-    uint8_t signature, mode, reserved, action;
+/* Startup consumes these four bytes with a single word clear. */
+typedef union {
+    uint32_t word;
+    struct {
+        uint8_t signature, mode, reserved, action;
+    };
 } ModeRecord;
 
 _Static_assert(sizeof(ModelRecord) == 32 && offsetof(ModelRecord, model) == 16, "model record");
-_Static_assert(sizeof(ModeRecord) == 4 && offsetof(ModeRecord, action) == 3, "mode record");
+_Static_assert(sizeof(ModeRecord) == 4 && _Alignof(ModeRecord) == 4, "mode word");
+_Static_assert(offsetof(ModeRecord, signature) == 0 && offsetof(ModeRecord, mode) == 1 &&
+                   offsetof(ModeRecord, reserved) == 2 && offsetof(ModeRecord, action) == 3,
+               "mode record");
 
 enum { WAKE_ALTERNATE = 0xc6, WAKE_STANDARD = 0xff };
 void records_load_settings(void);

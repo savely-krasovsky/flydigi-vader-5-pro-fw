@@ -31,6 +31,7 @@ enum {
     CABLE_PRESENT = 1u << 28,
     LE_PAIR_REQUEST = 1,
     LE_CONNECT_REQUEST = 3,
+    RESUME_LINK = 2, /* Restore the link without setting CONNECT_REQUEST. */
     PAIRING_REQUESTED = 2,
     PAIR_INTERVAL = 8,
     CONNECT_INTERVAL = 25,
@@ -52,9 +53,8 @@ static void set_request(bool pair)
     controller.service_requested = 1;
 }
 
-static void resume_mode(uint8_t action)
+static void restore_profile(bool pair)
 {
-    bool pair = action == PENDING_PAIR;
     switch (controller.mode) {
         case MODE_FIXED_CLOCK:
             if (pair && controller.alternate_peer) {
@@ -71,6 +71,9 @@ static void resume_mode(uint8_t action)
             controller.profile_mask = 3;
             break;
         case MODE_FLASHPLAY:
+            /* A restored Flashplay pairing reasserts the active transport. */
+            if (pair)
+                shared->mode = MODE_FLASHPLAY;
             controller.profile_mask = 15;
             if (pair) {
                 controller.flashplay.pair = 1;
@@ -78,19 +81,29 @@ static void resume_mode(uint8_t action)
             } else {
                 controller.flashplay.connect = LE_CONNECT_REQUEST;
             }
-            break;
+            return;
     }
-    if (pair) {
-        if (controller.mode != MODE_FLASHPLAY)
-            controller.wireless_selected = 1;
-    } else {
-        controller.mode_delay = 0;
-        if (action == PENDING_CONNECT)
-            controller.mode_flags |= CONNECT_REQUEST;
-    }
-    set_request(pair);
-    controller.pending_mode = pair ? PENDING_PAIR : PENDING_CONNECT;
-    post(pair ? BT_PAIR : BT_CONNECT);
+    if (pair)
+        controller.wireless_selected = 1;
+}
+
+static void restore_connection(bool request)
+{
+    restore_profile(false);
+    controller.mode_delay = 0;
+    if (request)
+        controller.mode_flags |= CONNECT_REQUEST;
+    set_request(false);
+    controller.pending_mode = PENDING_CONNECT;
+    post(BT_CONNECT);
+}
+
+static void restore_pairing(void)
+{
+    restore_profile(true);
+    set_request(true);
+    controller.pending_mode = PENDING_PAIR;
+    post(BT_PAIR);
 }
 
 static bool pairing_held(void)
@@ -131,11 +144,17 @@ static void start(void)
     if (next_mode.signature == MODE_SIGNATURE) {
         controller.mode = next_mode.mode;
         controller.restored_action = next_mode.action;
-        next_mode = (ModeRecord){.signature = 0};
+        next_mode.word = 0;
         records_write(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
-        if (controller.restored_action >= PENDING_PAIR &&
-            controller.restored_action <= PENDING_CONNECT)
-            resume_mode(controller.restored_action);
+        switch (controller.restored_action) {
+            case PENDING_PAIR:
+                restore_pairing();
+                break;
+            case RESUME_LINK:
+            case PENDING_CONNECT:
+                restore_connection(controller.restored_action == PENDING_CONNECT);
+                break;
+        }
     } else {
         select_startup();
     }
