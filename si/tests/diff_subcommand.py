@@ -264,25 +264,57 @@ def compare_addresses(pair):
                 require(cpu.load(CONTROLLER + 626, 6) == b"ZYXWVP", "Peer stored last byte first")
 
 
-def compare_mode_input(pair):
-    # Report mode copies the HID payload before sampling live buttons. The
-    # first input byte is read on instruction 300 on both transports.
-    for usb, delay in product((0, 1), (299, 300)):
-        for cpu in pair.both:
-            start = prepare_output(cpu, usb, 3)
-            cpu.observe = False
-            cpu.write(start + 11, "B", 0x30)
-            cpu.write(CONTROLLER + 789, "B", 0x43)
-            cpu.delayed_store = delay, CONTROLLER + 789, b"\x31"
-        pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
-        for cpu in pair.both:
-            require(cpu.delayed_store is None, "Replaced the live buttons")
-            if usb:
-                reply = cpu.load(CONTROLLER + 1692, 49)
-            else:
-                reply, = (p[9:] for k, ch, p in cpu.events if (k, ch) == ("hci", 2))
-            require(reply[3] == (0x31 if delay == 299 else 0x43),
-                    "Report mode samples the first button byte after the template")
+def compare_button_sample(pair):
+    # The report mode reply takes the same time on USB and ACL. On wired
+    # confirmation the first mismatch determines when SI samples buttons.
+    paths = [(0, 3, b"\x30", 300), (1, 3, b"\x30", 300),
+             (1, 1, b"\x03", 294), (1, 1, b"\x04ABCDEF", 337)]
+    for i in range(6):
+        address = bytearray(b"ABCDEF")
+        address[i] = ord("X")
+        paths.append((1, 1, b"\x04" + address, 360 + 6 * i))
+    for usb, command, data, sample in paths:
+        for delay in (sample - 1, sample):
+            for cpu in pair.both:
+                start = prepare_output(cpu, usb, command)
+                cpu.observe = False
+                cpu.store(start + 11, data)
+                cpu.store(CONTROLLER + 626, b"FEDCBA")
+                cpu.write(CONTROLLER + 789, "B", 0x43)
+                cpu.delayed_store = delay, CONTROLLER + 789, b"\x31"
+            pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
+            for cpu in pair.both:
+                require(cpu.delayed_store is None, "Replaced the live buttons")
+                if usb:
+                    reply = cpu.load(CONTROLLER + 1692, 49)
+                else:
+                    reply, = (p[9:] for k, ch, p in cpu.events if (k, ch) == ("hci", 2))
+                require(reply[3] == (0x31 if delay < sample else 0x43),
+                        f"Button sample at {sample} for command {command}, data {data!r}")
+
+
+def compare_peer_reads(pair):
+    # Each pair of loads takes the offered byte, then the corresponding
+    # peer byte in reverse order. Distinguish both sides of each read.
+    for i in range(6):
+        for address, sample in ((INPUT + 12 + i, 27 + 6 * i),
+                                (CONTROLLER + 631 - i, 28 + 6 * i)):
+            for delay in (sample - 1, sample):
+                for cpu in pair.both:
+                    start = prepare_output(cpu, 1, 1)
+                    cpu.observe = False
+                    cpu.store(start + 11, b"\x04ABCDEF")
+                    cpu.store(CONTROLLER + 626, b"FEDCBA")
+                    cpu.delayed_store = delay, address, b"X"
+                pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
+                for cpu in pair.both:
+                    require(cpu.delayed_store is None, "Replaced the address byte")
+                    restart = delay < sample
+                    require(cpu.read(CONTROLLER + 1692 + 15, "B") == (1 if restart else 3,),
+                            f"Comparison of byte {i} at {sample}")
+                    if restart:
+                        require(cpu.load(CONTROLLER + 626, 6) == cpu.load(INPUT + 12, 6)[::-1],
+                                "Restart copied the current address")
 
 
 def compare_mcu_rumble(pair):
@@ -362,7 +394,8 @@ def compare(elf, app):
     compare_routes(pair)
     compare_handoff(pair)
     compare_addresses(pair)
-    compare_mode_input(pair)
+    compare_button_sample(pair)
+    compare_peer_reads(pair)
     compare_mcu_rumble(pair)
     compare_pairing_peer(pair)
     compare_mcu_status(pair)
