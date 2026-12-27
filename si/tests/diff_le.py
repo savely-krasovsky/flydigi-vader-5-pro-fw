@@ -177,6 +177,34 @@ def start_dma(pair):
     pair.check("LE pool setup")
 
 
+def check_dma_selection(pair):
+    """An absent pool is fatal only if it is the requested direction."""
+    class MissingPool(Exception):
+        pass
+
+    def asserted(*args):
+        raise MissingPool
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserted)
+    for transmit, pool in enumerate((RX_POOL, TX_POOL)):
+        field = 0x7310 + 420 + 4 * transmit
+        for cpu in pair.both:
+            cpu.write(field, "I", 0)
+        other = pair.call("le_dma_alloc", 0x1E0E4D2, 1 - transmit, 32, result=True)
+        require(other and (other >= TX_POOL) != transmit, "DMA pool selection")
+        pair.call("le_dma_release", 0x1E0E596, other)
+        for cpu in pair.both:
+            try:
+                cpu.call(cpu.symbols.get("le_dma_alloc", 0x1E0E4D2), transmit, 32)
+            except MissingPool:
+                continue
+            raise AssertionError("Missing DMA pool assertion")
+        pair.check("LE missing DMA pool")
+        for cpu in pair.both:
+            cpu.write(field, "I", pool)
+
+
 def compare_queue(elf, app):
     queue, flag = 0x18000, 0x18010
     pair = KernelPair(elf, app, (*DMA, (queue, 20)))
@@ -216,6 +244,7 @@ def compare_queue(elf, app):
         whole = pair.call("le_dma_alloc", 0x1E0E4D2, transmit, 512, result=True)
         require(whole == packets[0], "Coalesced DMA storage")
         pair.call("le_dma_release", 0x1E0E596, whole)
+    check_dma_selection(pair)
     return pair.results()
 
 

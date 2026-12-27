@@ -1,5 +1,7 @@
-#include "bluetooth/packet_pool.h"
 #include "bluetooth/le_queue.h"
+#include "bluetooth/packet_pool.h"
+#include "reconstruction/ram.h"
+#include "system/assert.h"
 #include "system/fault.h"
 #include "system/interrupt.h"
 #include <stddef.h>
@@ -31,12 +33,19 @@ _Static_assert(sizeof(Packet) == 24 && offsetof(Packet, entry) == 4 &&
                    offsetof(Packet, references) == 19 && offsetof(Packet, end_guard) == 20,
                "Controller packet");
 
-static Packet *queued_packet(ListHead *entry)
-{
-    return (Packet *)((uint8_t *)entry - offsetof(Packet, entry));
-}
+#define QUEUED_PACKET(link) ((Packet *)((uint8_t *)(link) - offsetof(Packet, entry)))
+#define FREE_PACKET(link)   ((FreePacket *)((uint8_t *)(link) - offsetof(FreePacket, entry)))
 
-#define FREE_PACKET(link) ((FreePacket *)((uint8_t *)(link) - offsetof(FreePacket, entry)))
+/* The controller allocator and both DMA wrappers share short branches
+ * to the same intrusive list operations. Detaching a block leaves its
+ * successor intact for the coalescing walk. */
+#pragma code_seg(".text.le.pool")
+static void packet_detach(ListHead *entry)
+{
+    ListHead *previous = entry->previous, *next = entry->next;
+    next->previous = previous;
+    previous->next = next;
+}
 
 void *packet_alloc(PacketPool *pool, unsigned size)
 {
@@ -47,13 +56,14 @@ void *packet_alloc(PacketPool *pool, unsigned size)
         size += sizeof(uint32_t) - remainder;
     critical_enter();
     for (ListHead *entry = pool->available.next; entry != &pool->available; entry = entry->next) {
-        FreePacket *block = FREE_PACKET(entry);
+        uintptr_t address = (uintptr_t)entry - offsetof(FreePacket, entry);
+        FreePacket *block = (FreePacket *)address;
         if (block->length < size)
             continue;
 
         /* A remainder equal to one free header stays in this packet. */
         if (block->length > size + sizeof *block) {
-            FreePacket *tail = (FreePacket *)((uintptr_t)block + size);
+            FreePacket *tail = (FreePacket *)(address + size);
             tail->length = block->length - size;
             ListHead *previous = entry->previous, *next = entry->next;
             next->previous = &tail->entry;
@@ -64,17 +74,17 @@ void *packet_alloc(PacketPool *pool, unsigned size)
             tail->end_guard = LIVE;
         } else {
             size = block->length;
-            list_connect(entry->next, entry->previous);
+            packet_detach(entry);
         }
-        Packet *packet = (Packet *)block;
+        Packet *packet = QUEUED_PACKET(entry);
         packet->pool = pool;
         packet->claimed = 0;
         packet->length = size;
         packet->references = 0;
         packet->guard = LIVE;
         packet->end_guard = LIVE;
-        packet->entry.next = &packet->entry;
-        packet->entry.previous = &packet->entry;
+        entry->next = entry;
+        entry->previous = entry;
         data = packet + 1;
         break;
     }
@@ -82,9 +92,19 @@ void *packet_alloc(PacketPool *pool, unsigned size)
     return data;
 }
 
-/* The DMA entry tail-calls packet_release. Both share short branches
- * with the packet pool's append operation. */
-#pragma code_seg(".text.le.release")
+void *le_dma_alloc(bool transmit, unsigned size)
+{
+    PacketPool *pool;
+    if (!transmit) {
+        BR23_ASSERT(controller.le_rx);
+        pool = controller.le_rx;
+    } else {
+        BR23_ASSERT(controller.le_tx);
+        pool = controller.le_tx;
+    }
+    return packet_alloc(pool, size);
+}
+
 static void packet_append(ListHead *entry, ListHead *head)
 {
     ListHead *previous = head->previous;
@@ -95,18 +115,18 @@ static void packet_append(ListHead *entry, ListHead *head)
 
 static void coalesce(ListHead *head)
 {
-    FreePacket *previous = NULL;
-    for (ListHead *entry = head->next; entry != head; entry = entry->next) {
-        FreePacket *block = FREE_PACKET(entry);
-        if (previous && (uint8_t *)previous + previous->length == (uint8_t *)block) {
-            previous->length += block->length;
-            ListHead *before = entry->previous;
-            ListHead *after = entry->next;
-            after->previous = before;
-            before->next = after;
+    uintptr_t previous = 0;
+    ListHead *entry = head->next;
+    while (entry != head) {
+        uintptr_t address = (uintptr_t)entry - offsetof(FreePacket, entry);
+        FreePacket *tail = (FreePacket *)previous;
+        if (tail && previous + tail->length == address) {
+            tail->length += FREE_PACKET(entry)->length;
+            packet_detach(entry);
         } else {
-            previous = block;
+            previous = address;
         }
+        entry = FREE_PACKET(entry)->entry.next;
     }
 }
 
@@ -116,15 +136,11 @@ void packet_release(void *data)
         return;
     critical_enter();
     Packet *packet = (Packet *)data - 1;
-    if (packet->guard != LIVE || packet->end_guard != LIVE) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    BR23_ASSERT(packet->guard == LIVE && packet->end_guard == LIVE);
     packet->guard = RELEASED;
     packet->end_guard = RELEASED;
     ListHead *available = &packet->pool->available;
-    list_connect(packet->entry.next, packet->entry.previous);
+    packet_detach(&packet->entry);
     FreePacket *block = (FreePacket *)packet;
     block->length = packet->length;
 
@@ -200,7 +216,7 @@ void *packet_pop(PacketPool *pool)
 {
     critical_enter();
     for (ListHead *entry = pool->queued.next; entry != &pool->queued; entry = entry->next) {
-        Packet *packet = queued_packet(entry);
+        Packet *packet = QUEUED_PACKET(entry);
         if (!packet->claimed) {
             packet->claimed = 1;
             interrupt_unlock();
@@ -225,7 +241,7 @@ void packet_pool_clear(PacketPool *pool)
     ListHead *entry = pool->queued.next;
     while (entry != &pool->queued) {
         ListHead *next = entry->next;
-        packet_release(queued_packet(entry) + 1);
+        packet_release(QUEUED_PACKET(entry) + 1);
         entry = next;
     }
     interrupt_unlock();
