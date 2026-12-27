@@ -5,12 +5,13 @@
 #include "storage/profiles.h"
 #include <string.h>
 
-/* Startup and reconnect use the same slot choice. Modes without a
- * Classic slot retain the previously selected peer. */
-static inline void copy_peer(const ClassicPeer *peer)
-{
-    memcpy(controller.link_key, peer->link_key, sizeof controller.link_key);
-    memcpy(controller.peer_address, peer->address, sizeof controller.peer_address);
-}
+/* The active key and address are separate destinations in controller RAM.
+ * Capture the slot once before handing either part to the ROM. */
+#define COPY_PEER(source)                                                                          \
+    do {                                                                                           \
+        const ClassicPeer *selected = (source);                                                    \
+        memcpy(controller.link_key, selected->link_key, sizeof controller.link_key);               \
+        memcpy(controller.peer_address, selected->address, sizeof controller.peer_address);        \
+    } while (0)
 
 #endif

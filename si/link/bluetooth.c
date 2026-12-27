@@ -260,7 +260,7 @@ static void open_link(bool pair)
     if (!pair) {
         const ClassicPeer *peer = profiles_lookup(controller.mode, controller.alternate_peer);
         if (peer)
-            copy_peer(peer);
+            COPY_PEER(peer);
         if (controller.mode == MODE_FIXED_CLOCK && !controller.alternate_peer)
             controller.peer_option = 0;
     }

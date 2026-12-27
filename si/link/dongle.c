@@ -69,8 +69,8 @@ static void defaults(void)
     controller.host_ready = 0;
     controller.mode_delay = 0;
     controller.peer_state = 0;
-    controller.wake_delay = 0;
     controller.reconnect = 0;
+    controller.wake_delay = 0;
     controller.report_interval = 1;
     controller.buttons = 0;
     controller.usb_suspended = 0;
@@ -95,12 +95,15 @@ static void defaults(void)
     controller.report_pending = 0;
     controller.report_delay = 0;
     controller.host_enabled = 1;
-    controller.rumble.kick[MOTOR_LEFT] = 0;
-    controller.rumble.kick[MOTOR_RIGHT] = 0;
-    controller.rumble.timeout[MOTOR_LEFT] = 0;
-    controller.rumble.timeout[MOTOR_RIGHT] = 0;
-    controller.rumble.request[MOTOR_LEFT] = 0;
-    controller.rumble.request[MOTOR_RIGHT] = 0;
+
+    /* The service tick and report handlers share these byte counters. */
+    volatile Rumble *rumble = &controller.rumble;
+    rumble->kick[MOTOR_LEFT] = 0;
+    rumble->kick[MOTOR_RIGHT] = 0;
+    rumble->timeout[MOTOR_LEFT] = 0;
+    rumble->timeout[MOTOR_RIGHT] = 0;
+    rumble->request[MOTOR_LEFT] = 0;
+    rumble->request[MOTOR_RIGHT] = 0;
     controller.motor[MOTOR_LEFT].active = 0;
     controller.motor[MOTOR_RIGHT].active = 0;
     controller.rumble_override = 0;
@@ -109,53 +112,65 @@ static void defaults(void)
 
 static void restore_mode(SavedProfile profile)
 {
-    if (profile.signature != MODE_SIGNATURE)
-        profile = (SavedProfile){.mode = MODE_SWITCH};
-
-    controller.mode = profile.mode;
-    controller.peer_option = profile.option;
-    controller.alternate_peer = profile.alternate;
-
-    /* Unknown modes keep the last peer even though the mode falls back
-     * to Switch. An invalid signature selects the Switch peer instead. */
-    const ClassicPeer *peer = profiles_lookup(profile.mode, profile.alternate);
-    if (peer)
-        copy_peer(peer);
-    if (profile.mode == MODE_FIXED_CLOCK && !profile.alternate)
+    if (profile.signature == MODE_SIGNATURE) {
+        controller.mode = profile.mode;
+        controller.peer_option = profile.option;
+        controller.alternate_peer = profile.alternate;
+        if (profile.mode == MODE_BLUETOOTH) {
+            COPY_PEER(&controller.peers[PEER_BLUETOOTH]);
+        } else if (profile.mode == MODE_SWITCH) {
+            COPY_PEER(&controller.peers[PEER_SWITCH]);
+        } else if (profile.mode == MODE_FIXED_CLOCK) {
+            if (profile.alternate) {
+                COPY_PEER(&controller.peers[PEER_ALTERNATE]);
+            } else {
+                controller.peer_option = 0;
+                COPY_PEER(&controller.peers[PEER_PRIMARY]);
+            }
+        }
+    } else {
+        controller.mode = MODE_SWITCH;
         controller.peer_option = 0;
-    switch (profile.mode) {
+        controller.alternate_peer = 0;
+        COPY_PEER(&controller.peers[PEER_SWITCH]);
+    }
+
+    /* Read the mode back after selecting the peer. Switch leaves the
+     * initial mask untouched. Unknown modes retain the last peer. */
+    uint8_t mask = 15;
+    switch (controller.mode) {
         case MODE_FIXED_CLOCK:
-            controller.profile_mask = profile.alternate ? 15 : 1;
+            if (!controller.alternate_peer)
+                mask = 1;
             break;
         case MODE_SWITCH:
-            break;
+            return;
         case MODE_BLUETOOTH:
-            controller.profile_mask = 3;
+            mask = 3;
             break;
         case MODE_FLASHPLAY:
-            controller.profile_mask = 15;
             break;
         default:
             controller.mode = MODE_SWITCH;
-            controller.profile_mask = 15;
             break;
     }
-}
-
-static uint16_t sample(const uint8_t bytes[2])
-{
-    return bytes[0] | (bytes[1] << 8);
+    controller.profile_mask = mask;
 }
 
 static void restore_calibration(const uint8_t data[sizeof(StickRecord)])
 {
-    controller.sticks_calibrated = data[offsetof(StickRecord, signature)] == MODE_SIGNATURE;
-    if (controller.sticks_calibrated) {
+    if (data[offsetof(StickRecord, signature)] == MODE_SIGNATURE) {
         for (unsigned i = 0; i < STICK_AXES; i++) {
-            controller.sticks.center[i] = sample(data + offsetof(StickRecord, center) + 2 * i);
-            controller.sticks.low[i] = sample(data + offsetof(StickRecord, low) + 2 * i);
-            controller.sticks.high[i] = sample(data + offsetof(StickRecord, high) + 2 * i);
+            const uint8_t *center = data + offsetof(StickRecord, center) + 2 * i;
+            controller.sticks.center[i] = center[0] | (center[1] << 8);
+            const uint8_t *low = data + offsetof(StickRecord, low) + 2 * i;
+            controller.sticks.low[i] = low[0] | (low[1] << 8);
+            const uint8_t *high = data + offsetof(StickRecord, high) + 2 * i;
+            controller.sticks.high[i] = high[0] | (high[1] << 8);
         }
+        controller.sticks_calibrated = 1;
+    } else {
+        controller.sticks_calibrated = 0;
     }
 }
 
@@ -183,7 +198,13 @@ static void dongle_restore(void)
     memcpy(controller.peer_address, record + offsetof(ClassicPeer, address),
            sizeof controller.peer_address);
     records_read(RECORD_CLASSIC_PEERS, record, sizeof record);
-    memcpy(controller.peers, record, sizeof record);
+    memcpy(&controller.peers[PEER_BLUETOOTH], record, sizeof(ClassicPeer));
+    memcpy(&controller.peers[PEER_SWITCH], record + PEER_SWITCH * sizeof(ClassicPeer),
+           sizeof(ClassicPeer));
+    memcpy(&controller.peers[PEER_PRIMARY], record + PEER_PRIMARY * sizeof(ClassicPeer),
+           sizeof(ClassicPeer));
+    memcpy(&controller.peers[PEER_ALTERNATE], record + PEER_ALTERNATE * sizeof(ClassicPeer),
+           sizeof(ClassicPeer));
     records_read(RECORD_PROFILE, record, sizeof(SavedProfile));
     restore_mode((SavedProfile){record[0], record[1], record[2], record[3]});
     records_load_settings();
