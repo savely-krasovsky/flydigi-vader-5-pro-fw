@@ -1631,6 +1631,6 @@
 0x1e2efb2   0x1e2f008   .text.pll_apply_dividers              exact
 0x1e2f008   0x1e2f0ba   .text.clock_set                       exact
 0x1e2f0ba   0x1e2f0c6   .text.clock_enable_scaling            exact
-0x1e2f0c6   0x1e2f258   .text.clock_start                     open
+0x1e2f0c6   0x1e2f258   .text.clock_start                     exact
 0x1e2f258   0x1e2f282   .text.clock_read_status               exact
 0x1e2f282   0x1e2f286   .rodata.system_voltage                exact

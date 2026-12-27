@@ -127,7 +127,9 @@ def compare_switch(elf, app):
         pair.call("clock_start", 0x1E2F0C6, budget=30000)
         require(pair.factory.read(RATES, "III") == (192*MHZ, 64*MHZ, 24*MHZ), "Initial rates")
         expected = 50 if mode in (3, 5, 7, 9) else 100
-        require(pair.factory.read(LIMITS+12, "I") == (expected*MHZ,), "Flash limit")
+        for index in range(4):
+            require(pair.factory.read(LIMITS+20*index+12, "I") == (expected*MHZ,),
+                    f"Flash limit for mode {mode} at profile {index}")
         pair.call("clock_read_status", 0x1E2F258)
     pair.call("clock_set", 0x1E2F008, 0x18704, 24*MHZ)
     for hz in (192, 96, 96, 24, 120, 137, 160, 192, 240, 47, 192):

@@ -264,6 +264,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.input.stick)"
         elif item.section == ".text.buffer_size":
             selector = "*.lto.o(.text.system.lbuf.query)"
+        elif item.section == ".text.clock_start":
+            selector = "*.lto.o(.text.clock.boot)"
         elif item.section == ".text.pll_apply_dividers":
             selector = "*.lto.o(.text.clock.switch)"
         elif item.section == ".text.heap_allocate":

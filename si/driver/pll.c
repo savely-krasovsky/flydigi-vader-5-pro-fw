@@ -7,8 +7,6 @@
 #include "system/interrupt.h"
 
 enum {
-    PLL_ENABLE = 1u,
-    PLL_RELEASE = 1u << 1,
     PLL_OUTPUT_107 = 1u << 28,
     PLL_OUTPUT_137 = 1u << 27,
     PLL_OUTPUT_192 = 1u << 26,
@@ -58,31 +56,4 @@ __attribute__((noinline)) void sfc_set_rate(uint8_t divider)
     SFC->divider = divider;
     SFC->control |= SFC_ENABLE;
     interrupt_unlock();
-}
-
-void pll_start(void)
-{
-    /* Reference, phase detector, charge pump and loop filter. */
-    PLL_CONTROL &= ~(3u << 16);
-    PLL_CONTROL = (PLL_CONTROL & ~(3u << 22)) | (1u << 22);
-    PLL_CONTROL = (PLL_CONTROL & ~(7u << 24)) | (5u << 24);
-    PLL_CONTROL = (PLL_CONTROL & ~(7u << 27)) | (2u << 27);
-    PLL_CONTROL1 &= ~(1u << 15);
-    PLL_CONTROL1 |= 3u << 20;
-    PLL_CONTROL1 = (PLL_CONTROL1 & ~(7u << 12)) | (3u << 12);
-
-    /* Hold the PLL in reset while programming the feedback divider. */
-    PLL_CONTROL &= ~PLL_ENABLE;
-    PLL_CONTROL &= ~PLL_RELEASE;
-    PLL_CONTROL1 = (PLL_CONTROL1 & ~(3u << 22)) | (2u << 22);
-    PLL_CONTROL &= ~(127u << 2);
-    PLL_CONTROL1 = (PLL_CONTROL1 & ~0xfffu) | 38;
-    pll_select();
-    CLOCK_CONTROL2 |= 1u << 6;
-    CLOCK_CONTROL2 &= ~(1u << 7);
-    pll_outputs_enable();
-    PLL_CONTROL |= PLL_ENABLE;
-    delay(1);
-    PLL_CONTROL |= PLL_RELEASE;
-    delay(20);
 }
