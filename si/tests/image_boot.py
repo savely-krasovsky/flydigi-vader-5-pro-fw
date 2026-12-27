@@ -7,7 +7,7 @@ from pathlib import Path
 from elftools.elf.elffile import ELFFile
 
 from board import CONTROLLER, packet
-from diff_dongle import boot_model, boot_pointers, check_hci, compare_state, state_differences
+from diff_dongle import boot_model, boot_pointers, check_hci, compare_state
 from diff_reset import copied_zeros
 from machine import FLASH, DATA, DATA_SIZE, reference, require
 
@@ -71,7 +71,7 @@ def run(elf, binary, stock):
 
     if stock is not None:
         from first_boot import compare_empty
-        compare_empty(app, image, symbols, pointers, state_differences, relocated=relocated)
+        compare_empty(app, image, symbols, pointers)
 
 
 if __name__ == "__main__":

@@ -1013,12 +1013,14 @@ The [address writer](storage/address.c) uses 56 bytes of task stack,
 including the saved registers. File lookup runs below this frame. With
 empty storage its stack residue reaches the subsequent Classic peer
 reads. [Storage tests](tests/diff_storage.py) check the depth at file
-open and the encoded header at write time. On an empty store the placed
-image must match all four unwritten buffers (records 104, 116, 119 and
-120), the observed RAM and peripheral state, four SPI transfers and
-forty input frames. In the independent application link, saved addresses
-move. The [empty-store test](tests/first_boot.py) reports any resulting
-differences separately and still rejects changes outside these fields.
+open and the encoded header at write time. Both links must match all four unwritten
+buffers (records 104, 116, 119 and 120), the observed RAM and peripheral
+state, four SPI transfers and forty input frames. Some of the original
+bytes are return addresses and VM pointers. The application copies them
+as peer data, so the [linker](reconstruction/application.ld) keeps the
+corresponding RTC, VM, interrupt and scheduler entries in place. The
+[empty-store test](tests/first_boot.py) compares all 496 bytes verbatim
+before checking the controller copies and subsequent frames.
 
 On save, [profiles_save](storage/profiles.c) writes the last peer and
 selection through one 22-byte buffer. Only its first four bytes change
@@ -2132,15 +2134,16 @@ the handle to the other link. Cancelling inquiry through HCI uses the
 command event buffer. Internal cancellation uses the Classic event buffer
 for the same three wire bytes.
 
-There is one known request-lifetime difference. The original link-control
-handler writes only the opcode for commands `0x042d` through `0x042f` and
-`0x0c60`. A direct call after Accept Connection retains the previous role
-word at entry SP minus 40. In the queued test the same slot still holds a
-return address from the preceding task wait. The slave handler reads this
-word for `0x042e` and `0x0c60`. The C reconstruction keeps a zero fallback
-for those two consumers. The [role listener](tests/diff_link_control.py)
-checks the original and reconstructed request envelopes separately with
-synthetic inputs. This does not establish equivalence for those commands.
+Link control writes only the opcode for commands `0x042d` through
+`0x042f` and `0x0c60`. A direct call after Accept Connection retains the
+role at entry SP minus 40. After a mailbox wait, the word at SP minus 104
+holds the return PC `0x1c7e` from `queue_receive`. The slave handler reads
+the word for `0x042e` and `0x0c60`. Only the first of these reaches the
+handler through HCI. The baseband dispatcher rejects `0x0c60` as an
+unknown command. The [role listener](tests/diff_link_control.py) checks
+both callers with synthetic inputs and compares the command events.
+These values depend on frame reuse by the tested compiler. C does not
+specify the contents of an unwritten local field.
 
 [Policy commands](bluetooth/link_policy.c)
 control role changes and [sniff negotiation](bluetooth/sniff.c). The

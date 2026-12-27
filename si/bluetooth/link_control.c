@@ -131,13 +131,10 @@ int classic_link_control(uint16_t opcode, uint8_t *parameters)
             request.io.oob = parameters[7];
             request.io.authentication = parameters[8];
             break;
+        /* These replies supply only an opcode. The remaining bytes in
+         * the request frame keep their previous contents. */
         case HCI_SEND_KEYPRESS_NOTIFICATION:
         case HCI_USER_PASSKEY_REPLY:
-            /* The original leaves the next word untouched. The slave
-             * handler reads it for these two commands. Use a defined
-             * zero here until its stack lifetime can be represented. */
-            request.option = 0;
-            /* fall through */
         case HCI_USER_CONFIRMATION_NEGATIVE_REPLY:
         case HCI_USER_PASSKEY_NEGATIVE_REPLY:
             request.opcode = opcode;
