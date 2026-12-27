@@ -31,5 +31,10 @@ def compare(elf, app):
         for device in pair.both:
             device.write(WAKE_SAMPLES, "B", samples)
             device.pins[0] = high << 15
-        pair.call("board_wake_held", 0x1E03DC6, result=True)
+        held = pair.call("board_wake_held", 0x1E03DC6, result=True)
+        # The eighteenth low sample fires and restarts the hold interval.
+        # The threshold check precedes the wrapping byte increment.
+        require(held == (not high and samples >= 17), "Active-low wake threshold")
+        expected = 0 if high or held else samples + 1
+        require(pair.factory.read(WAKE_SAMPLES, "B") == (expected,), "Wake counter")
     return pair.results()
