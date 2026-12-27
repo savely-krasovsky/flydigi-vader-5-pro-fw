@@ -12,7 +12,7 @@ from kernel import DEADLINE, SCHEDULER, SCHEDULER_WINDOWS, TICKS
 from machine import require
 from p33 import MASK, READ, SET, WRITE
 from power_cycle import PowerCycle
-from sleep import POWER, USB_IDLE
+from sleep import PMU_CONTROL, POWER, USB_IDLE
 from timers import TIMER_RAM
 from wakeup import PIN_TABLE
 
@@ -81,6 +81,73 @@ def compare(elf, app):
                 device.call(device.symbols.get("timer_high_dispatch", 0x1E2A780))
     pair.check("wake timer cleanup")
     return pair.results()
+
+
+class SleepEntry(PowerCycle):
+    """Model expiry during a timer read and the PMU's two restart flags."""
+
+    class Restart(Exception):
+        pass
+
+    expire_client = watch_reset = False
+    ordered_windows = ((POWER, 352), (PAUSED - 8, 12), (TICKS, 4), (JIFFIES, 4))
+
+    def p33_access(self, op, address, value):
+        if self.expire_client and op == READ and address == 0x47:
+            # The last byte of the client period has already been latched.
+            self.p33.regs[0x35] &= ~2
+        if self.watch_reset and op == WRITE and address == 0xA0 and value & 16:
+            raise self.Restart
+        super().p33_access(op, address, value)
+
+    def run(self, count):
+        # Keep the instruction trace up to the PMU write that ends execution.
+        return super().run(1 if self.watch_reset else count)
+
+
+def compare_sleep_entry(elf, app):
+    windows = (*SCHEDULER_WINDOWS, (POWER, 352), (PAUSED - 8, 9), (JIFFIES, 4))
+    counts, reached = Counter(), set()
+    # The fixture programs an 8192-cycle client period and a 129-cycle minimum.
+    for remaining, expire in ((128, False), (129, False), (130, False), (130, True)):
+        pair = UsbPair(elf, app, windows, SleepEntry)
+        for device in pair.both:
+            device.prepare_sleep()
+            device.p33.regs[0x35] = 2
+            device.p33.counters[2] = 8192 - remaining
+            device.expire_client = expire
+            device.writes.clear()
+            device.call(device.symbols.get("power_sleep", 0x1E2E720), budget=50000)
+            slept = remaining > 129 and not expire
+            transitions = [v & 1 for address, v in device.writes if address == SFC]
+            require(transitions == ([0, 1] if slept else []), "Client deadline at sleep entry")
+            require(device.read(TICKS, "I") == (29 if slept else 0,), "Ticks after client vote")
+        pair.check("client timer veto")
+        calls, seen = pair.results()
+        counts.update(calls)
+        reached.update(seen)
+
+    for flags in (0x40, 0x80, 0xC0):
+        pair = UsbPair(elf, app, windows, SleepEntry)
+        for device in pair.both:
+            device.prepare_sleep()
+            device.regs[PMU_CONTROL] |= flags
+            device.watch_reset = True
+            try:
+                device.call(device.symbols.get("power_sleep", 0x1E2E720), budget=50000)
+            except SleepEntry.Restart:
+                pass
+            else:
+                raise AssertionError("Expected a restart request after standby")
+            require(device.read(POWER + 45, "B") == (1,), "Latched PMU restart")
+            require(device.regs[SFC] & 1 and device.regs[0x1E5000] & 64, "Flash and PA6 restored")
+            require(device.read(PAUSED, "B") == (1,) and device.read(TICKS, "I") == (0,),
+                    "Restart before the scheduler resumes")
+        pair.check("PMU restart after standby")
+        calls, seen = pair.results()
+        counts.update(calls)
+        reached.update(seen)
+    return counts, reached
 
 
 class PinSleep(PowerCycle):
