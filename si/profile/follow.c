@@ -115,7 +115,8 @@ void track_ease(uint8_t index, unsigned axis)
         int16_t previous_x = track->dx, previous_y = track->dy;
         y = state->filtered_y[axis];
         int16_t previous = axis_magnitude(previous_x, previous_y);
-        if (level < 115 && level < previous) {
+        bool fast = level >= 115;
+        if (level < previous && !fast) {
             x = (previous_x * 9 + x) / 10;
             y = (previous_y * 9 + y) / 10;
         }
