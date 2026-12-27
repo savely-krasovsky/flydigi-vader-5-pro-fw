@@ -1,19 +1,11 @@
-#include "bluetooth/le_tx.h"
+#include "bluetooth/le_submit.h"
 #include "bluetooth/le_queue.h"
 #include "driver/ccm.h"
 #include "system/fault.h"
 #include "system/interrupt.h"
 #include <string.h>
 
-enum { MIC_SIZE = 4, TX_HOLD = 3, BUFFER_FREE = 1 };
-
-LePacket *le_tx_alloc(unsigned size)
-{
-    LePacket *packet = le_dma_alloc(true, sizeof *packet + size + MIC_SIZE);
-    if (packet)
-        memset(packet, 0, sizeof *packet);
-    return packet;
-}
+enum { MIC_SIZE = 4, BUFFER_FREE = 1 };
 
 static void set_more_data(LeRadio *radio, LePacket *packet)
 {
@@ -129,56 +121,16 @@ void le_tx_service(LeSlot *slot)
     le_set_flag(&radio->tx_lock, 0);
 }
 
-void le_tx_wake(LeSlot *slot)
+void le_send_data(LeSlot *slot, uint8_t llid, const uint8_t *payload, int length)
 {
     LeRadio *radio = slot->radio;
-    critical_enter();
-    if (radio->latency)
-        le_latency_disable(slot);
-    interrupt_unlock();
-}
-
-static LePacket *build_packet(LeRadio *radio, void (*sent)(void *), unsigned llid,
-                              const uint8_t *payload, unsigned length)
-{
-    if (length > radio->tx_limit) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    LePacket *packet = le_tx_alloc(LE_MAX_PAYLOAD);
-    if (!packet) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    packet->sent = sent;
-    packet->header =
-        (packet->header & ~(LE_TYPE | (3 << LE_LLID_SHIFT))) | ((llid & 3) << LE_LLID_SHIFT);
-    packet->length = length;
-    memcpy(packet->payload, payload, length);
-    return packet;
-}
-
-void le_send_control(LeSlot *slot, void (*sent)(void *), unsigned llid, const uint8_t *payload,
-                     unsigned length)
-{
-    LeRadio *radio = slot->radio;
-    LePacket *packet = build_packet(radio, sent, llid, payload, length);
-    le_queue_push(&radio->control, &packet->entry);
-    le_hold(radio, TX_HOLD);
-    le_tx_wake(slot);
-}
-
-void le_send_data(LeSlot *slot, unsigned llid, const uint8_t *payload, unsigned length)
-{
-    LeRadio *radio = slot->radio;
+    LePacket *packet = le_build_packet(radio, NULL, llid, length);
     if (length > UINT8_MAX) {
         cpu_assert_debug();
         for (;;) {
         }
     }
-    LePacket *packet = build_packet(radio, NULL, llid, payload, length);
+    memcpy(packet->payload, payload, length);
     le_queue_push(&radio->data, &packet->entry);
     le_tx_service(slot);
     le_hold(radio, TX_HOLD);

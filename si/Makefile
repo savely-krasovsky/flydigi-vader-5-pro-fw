@@ -63,7 +63,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/packet_pool.o bluetooth/le_queue.o bluetooth/le_radio.o \
                    bluetooth/le_deadline.o bluetooth/le_sleep.o \
                    bluetooth/radio_frame.o bluetooth/le_slot.o \
-                   bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o \
+                   bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o bluetooth/le_submit.o \
                    bluetooth/slots.o bluetooth/search.o bluetooth/sniff_window.o \
                    system/app_task.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
                    storage/user_config.o storage/vfs.o storage/sd_path.o storage/sdfile.o \
@@ -99,7 +99,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u sdfile_ops -u sd_path_component -u timer_clock_start -u timer_user_cancel \
        -u buffer_size -u buffer_shrink \
        -u le_anchor_stop -u le_enable_interrupts -u le_suspend \
-       -u le_rx_frame -u le_rx_refill -u le_tx_service \
+       -u le_rx_frame -u le_rx_refill -u le_tx_service -u le_tx_wake \
        -u power_cancel_sleep -u le_arbitrate -u le_hold -u le_latency_disable \
        -u le_cancel_power -u le_radio_free \
        -u le_slot_alloc -u le_radio_alloc -u le_attach -u le_standby \
@@ -165,6 +165,9 @@ $(OUT)/driver/button_scan.o: OPT := -O2
 # The BR23 SDK allows ordinary helpers in its kernel RAM and timer sections.
 $(addprefix $(OUT)/system/,queue.o queue_irq.o scheduler.o interrupt.o mutex.o semaphore.o) \
 $(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-section=true
+# RF_ble.o uses Jieli's allow-nullptr-deref attribute. The TX failure
+# path writes the packet header in low RAM before asserting.
+$(OUT)/bluetooth/le_tx.o $(OUT)/bluetooth/le_submit.o: CFLAGS += -fallow-pointer-null
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections

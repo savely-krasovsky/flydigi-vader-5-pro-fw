@@ -7,8 +7,8 @@ LePacket *le_tx_alloc(unsigned size);
 void le_tx_refresh(LeSlot *slot, unsigned index, bool available);
 void le_tx_service(LeSlot *slot);
 void le_tx_wake(LeSlot *slot);
-void le_send_control(LeSlot *slot, void (*sent)(void *), unsigned llid, const uint8_t *payload,
-                     unsigned length);
-void le_send_data(LeSlot *slot, unsigned llid, const uint8_t *payload, unsigned length);
+void le_send_control(LeSlot *slot, void (*sent)(void *), uint8_t llid, const uint8_t *payload,
+                     int length);
+void le_send_data(LeSlot *slot, uint8_t llid, const uint8_t *payload, int length);
 
 #endif
