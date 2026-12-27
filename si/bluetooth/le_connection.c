@@ -15,7 +15,7 @@
 
 enum { UNKNOWN_CONNECTION = 2 };
 
-uint8_t le_adv_disable(void)
+int le_adv_disable(void)
 {
     if (!advertising)
         return 0;

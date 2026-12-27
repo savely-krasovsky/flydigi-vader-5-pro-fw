@@ -10,7 +10,7 @@ const int config_asser = 1;
  * with the short branch form. */
 #pragma code_seg(".text")
 
-void cpu_assert_debug(void)
+_Noreturn void cpu_assert_debug(void)
 {
     interrupt_lock();
     for (;;) {

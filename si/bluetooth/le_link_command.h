@@ -3,6 +3,6 @@
 
 #include <stdint.h>
 
-int le_link_control(uint16_t opcode, uint8_t *parameters);
+uint8_t le_link_control(uint16_t opcode, uint8_t *parameters);
 
 #endif

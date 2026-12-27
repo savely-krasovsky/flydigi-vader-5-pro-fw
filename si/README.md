@@ -1522,7 +1522,11 @@ packet choices. All radio ports are simulated.
 Classic [exchange memory](bluetooth/exchange.h) starts at `0x8d54`. Sixteen
 schedule words select one of three 180-byte frames. Each active link owns
 two 1 KiB receive banks. Frame pointers in the schedule and DMA descriptors
-are offsets from the programmed exchange base. The [exchange tests](tests/diff_exchange.py)
+are offsets from the programmed exchange base. The first limit check in
+`radio_frame_select` samples the live base. Only an offset of 2048 or more
+triggers a second read before the assertion. The stock branches at
+`0x1e241d0` and `0x1e241da` distinguish a transient offset from a persistent
+fault. Each of the 16 slot writes takes a fresh sample. The [exchange tests](tests/diff_exchange.py)
 check frame ownership through release, frequency order, gain limits, and
 the slot mask the controller restores after an LE reservation.
 
@@ -1723,9 +1727,16 @@ exercise both event masks, the assertion paths and the six-address local
 array on connection failure. BR23 writes only the first address.
 
 There are two routes into the [LE commands](bluetooth/le_command.c).
-The HCI transport carries a packed byte stream. A controller task message
-of type `0x400006` contains word arguments and sometimes a pointer. For
-example, advertising changes on that route produce no HCI completion.
+The HCI transport carries a packed byte stream. The native dispatcher
+passes the opcode, parameter pointer and length, even though this build
+ignores the length in the LE handler. The handler shares register allocation
+with `bt_read16`, keeping the status live over channel and handle reads.
+A controller task message of type `0x400006` contains word arguments and
+sometimes a pointer. Advertising changes on this route use independent
+15-, 32- and 32-byte copies and produce no HCI completion. The [mailbox
+tests](tests/diff_le_worker.py) observe the packed arguments before link
+control. A key reply carries an 18-byte record, a rejection just the two-byte
+handle. Both completions reload that handle after the call.
 The [link command tables](bluetooth/le_link_command.c) describe procedures
 as a sequence of outgoing packets, peer responses and transmit notifications.
 HCI sends packed handles, while the mailbox supplies two aligned halfwords

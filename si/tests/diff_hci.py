@@ -382,4 +382,21 @@ def compare_dispatch(elf, app):
     pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
     require(pair.factory.read(DESCRIPTOR, "4I") == (0x400003, 0x11424, 0x0406, 0x13),
             "Link command after successful disconnect")
+
+    # This controller build ignores the length inside the LE command
+    # handler, but its caller still forwards the complete HCI header.
+    for cpu in pair.both:
+        cpu.commands = []
+
+        def le_command(opcode, parameters, length, *_, machine=cpu):
+            machine.commands.append((opcode, length, machine.load(parameters, length)))
+            return 1
+
+        cpu.hook(cpu.symbols.get("le_command", 0x1E1C6F4), le_command)
+    for length in (0, 1, 37, 251):
+        payload = bytes(range(length))
+        submit(0x2034, payload)
+        process(None)
+        for cpu in pair.both:
+            require(cpu.commands.pop() == (0x2034, length, payload), "LE controller call ABI")
     return pair.results()

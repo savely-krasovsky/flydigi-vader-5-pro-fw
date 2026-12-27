@@ -16,7 +16,7 @@ static void le_adv_init(void)
     }
 }
 
-uint8_t le_adv_parameters(const uint8_t *parameters)
+int le_adv_parameters(const uint8_t *parameters)
 {
     if (!advertising)
         le_adv_init();

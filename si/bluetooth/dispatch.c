@@ -13,7 +13,7 @@
 #include "bluetooth/link_policy.h"
 #include "bluetooth/transport.h"
 #include "bluetooth/vendor.h"
-#include "system/assert.h"
+#include "system/fault.h"
 #include <string.h>
 
 enum {
@@ -172,7 +172,8 @@ void controller_process(Worker *worker)
         HciCommandPacket *packet = (HciCommandPacket *)request->bytes;
         uint16_t opcode = packet->opcode[0] | packet->opcode[1] << 8;
         int result = dispatch(opcode, packet);
-        BR23_ASSERT(result < 2);
+        if (result >= 2)
+            cpu_assert_debug();
         if (!result)
             hci_command_complete(opcode, catalog.opcode_only, UNKNOWN_COMMAND);
         packet_release(request);
