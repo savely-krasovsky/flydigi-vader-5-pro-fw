@@ -2672,6 +2672,13 @@ and produces a notification afterward. Motor writes reach the two
 over SPI. The model supplies DMA data and completion flags at user-task
 boundaries. It does not simulate radio propagation or verify on-air timing.
 
+After a peer termination the host sends the four advertising commands
+again. A second peer gets the same connection handle. The host clears
+notification state while retaining the pending parameter request, so
+another subscription waits one tick and sends no duplicate update. The
+test then ends the link between two fragment acknowledgements and checks
+that the remaining TX buffer is released exactly once.
+
 [LE completion events](bluetooth/le_event.c) take the peer status from
 different bytes for ordinary and extended rejections. A missing response
 maps to status `0x22` for encryption and key refresh. The connection update
