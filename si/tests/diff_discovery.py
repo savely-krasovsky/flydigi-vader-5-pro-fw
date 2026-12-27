@@ -89,6 +89,21 @@ def intervals(pair):
 
 def compare(elf, app):
     pair = setup(elf, app)
+    # The primary vendor handler consumes FCC before Classic dispatch.
+    # Both entries acknowledge it even when no test link is active.
+    fcc = bytes((1, 37, 2, 0, 0xff, 0))
+    complete = bytes.fromhex("0e 04 01 01fc 00")
+    for cpu in pair.both:
+        cpu.write(STATE+12, "I", 0)
+    command(pair, 0xfc01, fcc)
+    require(event(pair) == complete and not event(pair), "FCC without an active link")
+    for opcode, parameters in ((0xfc01, fcc), (0xfc02, PEER + bytes(4))):
+        for cpu in pair.both:
+            cpu.store(DATA+64, parameters)
+        handled = pair.call("classic_vendor_command", 0x1E20B10, opcode, DATA+64, result=True)
+        require(handled == (opcode == 0xfc01), "Classic vendor handler accepts only FCC")
+        require(event(pair) == (complete if handled else None) and not event(pair),
+                "Classic vendor completion")
     for mask in (1, 2, 3, 3, 7, 4, 0, 255, 0):
         pair.call("lmp_scan_enable", 0x1E1F398, mask, budget=50000)
         require(intervals(pair) == [d for bit, d in ((1, 10), (2, 300)) if bit & mask],
