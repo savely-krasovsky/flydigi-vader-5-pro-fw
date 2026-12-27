@@ -403,5 +403,6 @@ compare-image: $(OUT)/$(IMAGE).bin
 ifeq ($(IMAGE),application)
 	$(PYTHON) tests/diff_hci.py $(OUT)/$(IMAGE).elf "$(REF)"
 	$(PYTHON) tests/diff_classic_start.py $(OUT)/$(IMAGE).elf "$(REF)"
+	$(PYTHON) tests/diff_le_schedule.py $(OUT)/$(IMAGE).elf "$(REF)"
 endif
 endif
