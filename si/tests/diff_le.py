@@ -935,10 +935,10 @@ class RadioExchange(LePort):
     ordered_windows = ((LAYER, 556), *DMA, (EXCHANGE+0x2140, 4), (POWER, 372))
 
 
-def radio_pair(elf, app, model=LePort):
+def radio_pair(elf, app, model=LePort, *, pair_type=LePair):
     windows = (*DMA, *POOL_WINDOWS, (POWER, 372), (0x11320, 4), (0x493C, 1028), (0x4FB8, 12),
                (0x117A8, 8), (0x28000, 0x3F00), (0x2CC00, 0x3380))
-    pair = LePair(elf, app, windows, model)
+    pair = pair_type(elf, app, windows, model)
     for cpu in pair.both:
         cpu.start_stacks()
         cpu.write(POWER, "II", POWER, POWER)
