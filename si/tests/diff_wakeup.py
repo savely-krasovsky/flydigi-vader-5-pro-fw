@@ -14,9 +14,9 @@ from wakeup import IRQ, PIN_TABLE, RTC, Wakeup
 
 
 class WakePair(MemoryPair):
-    def __init__(self, elf, app):
+    def __init__(self, elf, app, model=Wakeup):
         super().__init__(elf, app, (*TIMER_RAM, (CONTROLLER, 780), (PIN_TABLE, 44), (0x6D90, 4)),
-                         Wakeup)
+                         model)
 
     def check(self, name):
         super().check(name)
@@ -47,8 +47,23 @@ def compare_charger(elf, app):
     return counts, visited
 
 
+class PinObserver(Wakeup):
+    """Replace the caller's pin description after each visible byte."""
+
+    pending = None
+
+    def run(self, count):
+        if self.pending is None:
+            return super().run(count)
+        steps = super().run(1)
+        if self.load(self.pending, 1) != b"\xa5":
+            self.store(0x7100, self.replacement)
+            self.pending = None
+        return steps
+
+
 def compare_routing(elf, app):
-    pair = WakePair(elf, app)
+    pair = WakePair(elf, app, PinObserver)
     for cpu in pair.both:
         cpu.configure()
     # A channel outside 0..7 falls back to register zero. Exercise the
@@ -60,6 +75,28 @@ def compare_routing(elf, app):
             cpu.p33.regs[reg] = 0xC0
         pair.call("route_wake", 0x1E0AEE8, channel, port, 5)
         require(pair.factory.p33.regs[reg] == 0xC0 | bank | 5, "Wake pad selection")
+
+    # Channel 2 routes the saved pin number. USB and auxiliary pads use
+    # the saved edge too. GPIO rereads both pull and edge after the copy.
+    slot = PIN_TABLE + 2 * 4
+    for pins, falling, offset in itertools.product(((3, 2), (17, 16), (35, 34), (49, 48),
+                                                    (61, 62), (62, 61), (63, 64), (64, 63)),
+                                                   (0, 1), range(4)):
+        original = bytes((0, falling, 2, pins[0]))
+        replacement = bytes((1, 1 - falling, 17, pins[1]))
+        saved = original[:offset + 1] + replacement[offset + 1:]
+        for cpu in pair.both:
+            cpu.store(slot, b"\xa5" * 4)
+            cpu.store(0x7100, original)
+            cpu.pending = slot + offset
+            cpu.replacement = replacement
+        pair.call("wake_pin_configure", 0x1E0AF44, 2, 0x7100)
+        line = saved[3] if saved[3] < 56 else 56 + saved[3] - 61
+        edge = replacement[1] if saved[3] < 56 else saved[1]
+        for cpu in pair.both:
+            require(cpu.pending is None and cpu.load(slot, 4) == saved, "Wake pin copy order")
+            require(cpu.p33.regs[0xC2] & 63 == line, "Saved wake pin")
+            require(cpu.p33.regs[0x91] & 4 == edge << 2, "Wake edge sample")
 
     for cpu in pair.both:
         def change_pin(op, address, value, cpu=cpu, observe=cpu.p33.observe):
