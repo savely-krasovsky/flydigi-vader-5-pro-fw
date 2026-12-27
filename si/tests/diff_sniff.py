@@ -197,6 +197,19 @@ def compare_policy(elf, app):
             require(event(pair)[0] == 14, "Policy completion")
         else:
             complete(pair, opcode, status=1)
+    # QoS returns the four little-endian parameters verbatim. Its event
+    # code is 1 here, even though standard HCI assigns QoS Setup Complete 13.
+    qos = bytes.fromhex("0001 34120000 78560000 bc9a0000 f0de0000")
+    command(pair, 0x0807, b"\x08\xf0"+qos)
+    require(event(pair) == bytes.fromhex("0f 04 00 01 07 08"), "QoS command status")
+    require(event(pair) == bytes.fromhex("01 15 00 08 00")+qos, "QoS reply and handle mask")
+
+    for opcode in (0x0803, 0x0804):
+        for cpu in pair.both:
+            cpu.store(DATA, bytes.fromhex("0a00 8000 2000 0200 0300"))
+        handled = pair.call("classic_link_policy", 0x1E203D6, opcode, DATA, result=True)
+        require(handled == 1 and event(pair) is None, "Missing sniff link is silent")
+
     for handle in (8, 9, 10, 0xf008, 0x7fff):
         short = (handle & 0xfff).to_bytes(2, "little")
         value = handle.to_bytes(2, "little")
@@ -207,6 +220,12 @@ def compare_policy(elf, app):
         complete(pair, 0x080c, short+bytes([4 if present else 0]), 0 if present else 12)
         command(pair, 0x0809, value)
         complete(pair, 0x0809, short+b"\0", 0 if present else 12)
+    for cpu in pair.both:
+        cpu.write(LINKS+39, "B", 8)
+    command(pair, 0x0809, b"\x08\0")
+    complete(pair, 0x0809, b"\x08\0\1")
+    for cpu in pair.both:
+        cpu.write(LINKS+39, "B", 0)
     command(pair, 0x0803, bytes.fromhex("0800 8000 2000 0200 0300"))
     require(event(pair) == bytes.fromhex("0f 04 00 01 03 08"), "Sniff command status")
     require(pop(pair) == bytes.fromhex("2e 00 0000 8000 0200 0300"), "Queued LMP sniff")
