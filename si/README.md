@@ -469,7 +469,10 @@ stopping at a simulated reset.
 The PI32v2 tests also step through changes to shared storage records.
 They check that the task clears the ready bit before resetting the byte
 count, then updates the transfer direction. They check the order of
-status and error writes and all three sense bytes.
+status and error writes and all three sense bytes. WRITE(10) keeps its
+task name published until the status and media error are visible.
+An exhausted residue changes the status alone. A bulk timeout, offline
+medium or short write also records a media error.
 
 The capacity tests check separate result slots on the task stack.
 The media driver supplies a sector count even in the tested error

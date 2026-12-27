@@ -10,7 +10,7 @@ from diff_device import HANDLE, READ as DEV_READ, WRITE as DEV_WRITE
 from diff_endpoint import ADDRESS, COUNT, RX, STATE
 from diff_setup import REQUEST
 from diff_usb import UsbCallbacks
-from kernel import SCHEDULER_WINDOWS
+from kernel import RUNNING, SCHEDULER_WINDOWS
 from machine import RETURN, require
 from media import MASS_LOCK, SECTORS, STORAGE, TRANSFER, Media
 from usb import COMMAND, DEVICE, INDEX, READ
@@ -54,15 +54,22 @@ class Disk(Media):
         self.resume(self.cpu.pc, 3000, self.stops)
 
     def observe(self, address, fmt, target):
-        self.watch = (address, fmt, target)
-        self.states = [self.read(address, fmt)]
+        self.observe_state(lambda: self.read(address, fmt), target)
+
+    def observe_state(self, sample, target):
+        self.watch = (sample, target)
+        self.states = [sample()]
+
+    def write_state(self):
+        owner, = self.read(TRANSFER + 4, "I")
+        return owner, *self.read(STORAGE + 43, "BB")
 
     def run(self, count):
         if self.watch is None:
             return super().run(count)
-        address, fmt, target = self.watch
+        sample, target = self.watch
         steps = super().run(1)
-        state = self.read(address, fmt)
+        state = sample()
         if state != self.states[-1]:
             self.states.append(state)
             if state == target:
@@ -310,6 +317,30 @@ def compare(elf, app):
         else:
             require(not pair.factory.out and pair.factory.disk[start:start + SECTOR_SIZE] == data,
                     "Bulk write before deadline")
+
+    # WRITE(10) keeps the task name published until the CSW and error
+    # byte have been updated. Exhausting the residue only changes status.
+    for reason in ("no residue", "timeout", "offline", "short write"):
+        error = 0xaa if reason == "no residue" else 3
+        for cpu in pair.both:
+            cpu.write(JIFFIES, "I", 100)
+            cpu.write(STORAGE + 43, "BB", 0x55, 0xaa)
+            cpu.write(TRANSFER + 4, "I", 0)
+            cpu.short = reason == "short write"
+            cpu.online = reason != "offline"
+            cpu.observe_state(cpu.write_state, (0, 1, error))
+        length = 0 if reason == "no residue" else SECTOR_SIZE
+        data = b"" if reason == "timeout" else bytes(length)
+        command(0x2a, length, flags=0, count=1, payload=data)
+        for cpu in pair.both:
+            owner = cpu.read(RUNNING, "I")[0] + 8
+            expected = [(0, 0x55, 0xaa), (owner, 0x55, 0xaa), (owner, 1, 0xaa)]
+            if reason != "no residue":
+                expected.append((owner, 1, 3))
+            expected.append((0, 1, error))
+            require(cpu.states == expected, f"WRITE(10) cleanup on {reason}: {cpu.states}")
+            cpu.short = False
+            cpu.online = True
 
     # Missing packets abort only the unfinished bank. A completed first
     # bank has already reached the disk when the second bank times out.
