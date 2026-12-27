@@ -1017,12 +1017,20 @@ caller buffers before and after the failed reads of records 104, 116,
 transition test also checks the separate settings and stick calibration
 buffers. The [stage tests](tests/dongle_start.py) stop at calls inside the
 188-byte transition frame. They use the return PC and registers computed by
-each image to test profile loading and the SPI setup independently. The test predicts the two sets of peer fields from the observed
-buffers and reports the number of differing RAM bytes. Any other mismatch
-in the checked windows fails the test. Four SPI transfers and 40 input
-frames still agree. Without a startup request the host has not opened by
-the first input service. This diagnostic is separate from the equal-state
-boot counts.
+each image to test profile loading and the SPI setup independently.
+
+In the independent link, thirteen stack words can move. Eleven hold
+saved instruction addresses in the queue, timer, VM and RTC paths. The
+other two point to the VM backend and its acceptance callback. Record
+116 reuses a prefix of the buffer for record 119, including one saved PC.
+The test checks each word at its observed position against the linked
+symbol and offset, including the positive RAM alias. All remaining bytes
+must agree. The test then predicts the two sets of peer fields from the
+actual buffers and reports the number of differing RAM bytes. Any other
+mismatch in the checked windows fails the test. Four SPI transfers and
+40 input frames still agree. Without a startup request the host has not
+opened by the first input service. This diagnostic is separate from the
+equal-state boot counts.
 
 The boot test reaches the first mailbox wait and delay in
 [user_main](link/user.c) before dispatching
@@ -1108,9 +1116,13 @@ The [stack switch](system/stack.c) checks the outgoing stack pointer,
 the incoming pointer and then the outgoing guard. A differential test
 lets the reset hook return after repairing each pointer and verifies that
 the switch uses the repaired values to transfer spare pages. The incoming
-task becomes visible before the software interrupt is cleared. The C
-function still saves registers on the interrupt stack. The original keeps
-its return address in a register throughout this call, so this range
+task becomes visible before the software interrupt is cleared. The IRQ
+has already saved the task registers on the user stack. During the page
+transfers the switch holds the return address in a register, then hands
+the new task back to the IRQ in `r0`. The [context test](tests/diff_context.py)
+checks the interrupt stack pointer when the switch clears the request.
+The placed build matches all 164 bytes through `rts`. The compiler emits
+an unreachable two-byte loop in the padding at `0x11ee`, so the symbol
 remains open.
 
 The allocator's initialization flag and three heap words occupy 16 bytes
