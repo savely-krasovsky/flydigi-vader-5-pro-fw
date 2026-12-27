@@ -36,9 +36,17 @@ static void send_address(RadioFrame *frame)
     (void)frame_clock_offset(frame);
     int delta = (int)(frame->rx_bit & 1023) - 83;
     uint8_t channel = random_page->channel;
-    frame->bit_offset = delta < 0 ? delta + BT_SLOT_US : delta;
-    unsigned phase = frame->rx_clock_low & 1;
-    radio_frame_select(frame, delta < 0 ? phase : !phase);
+    /* Crossing the slot boundary changes the phase. Read the clock
+     * only after programming the corrected bit offset. */
+    bool phase;
+    if (delta < 0) {
+        frame->bit_offset = delta + BT_SLOT_US;
+        phase = frame->rx_clock_low & 1;
+    } else {
+        frame->bit_offset = delta;
+        phase = !(frame->rx_clock_low & 1);
+    }
+    radio_frame_select(frame, phase);
     search_offset(frame, channel, 11);
     random_page->found = SEARCH_REPLY;
     discovery_alarm(2);
@@ -77,11 +85,13 @@ static void listen(struct RandomPage *request)
     uint8_t channel = request->channel;
     frame->bit_offset = 0x4000;
     radio_frame_select(frame, 2);
-    if (channel < 2)
-        BT_CONTROL |= 1u << 19;
-    else if (channel == 2)
+    if (channel == 2) {
         BT_CONTROL &= ~(1u << 19);
-    search_offset(frame, channel, 13);
+        radio_set_offset(frame, 13 - classic_clock());
+    } else if (channel < 2) {
+        BT_CONTROL |= 1u << 19;
+        radio_set_offset(frame, 0);
+    }
     BT_TEST_PATTERN &= ~4u;
     BT_CONTROL |= 1u << 26;
     BT_CONTROL |= 1u << 31;

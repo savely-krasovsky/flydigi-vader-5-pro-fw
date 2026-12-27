@@ -119,9 +119,9 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/tws_transmit.o bluetooth/tws_transfer.o bluetooth/tws_complete.o \
                    bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/search_activity.o \
                    bluetooth/classic_rx.o bluetooth/discovery_irq.o bluetooth/random_page.o \
-                   bluetooth/inquiry_rx.o bluetooth/radio_test_rx.o bluetooth/role_rx.o \
-                   bluetooth/bulk.o bluetooth/sniff_cycle.o bluetooth/sniff_start.o \
-                   bluetooth/sniff_schedule.o bluetooth/sniff_request.o \
+                   bluetooth/inquiry_rx.o bluetooth/radio_test_rx.o bluetooth/radio_test_tx.o \
+                   bluetooth/role_rx.o bluetooth/bulk.o bluetooth/sniff_cycle.o \
+                   bluetooth/sniff_start.o bluetooth/sniff_schedule.o bluetooth/sniff_request.o \
                    bluetooth/lmp_switch.o bluetooth/lmp_role_result.o \
                    bluetooth/acl_receive.o \
                    bluetooth/lmp_handle.o bluetooth/lmp_name.o bluetooth/lmp_event.o \
@@ -247,8 +247,9 @@ $(OUT)/usb/standard.o: OPT := -Os
 # Expand the constant switch and USB pad settings in the power-off hook.
 $(OUT)/driver/board_off.o: OPT := -Os
 # The Classic receive IRQ specializes both DMA banks, discovery states and
-# the two directions of a link power request.
-$(addprefix $(OUT)/bluetooth/,discovery_irq.o random_page.o inquiry_rx.o \
+# the two directions of a link power request. Inquiry history and the DUT
+# transmit queue use the default -Oz for their bounded loops.
+$(addprefix $(OUT)/bluetooth/,discovery_irq.o random_page.o \
            radio_rx.o radio_tracking.o radio_test_rx.o role_rx.o): OPT := -Os
 # Inline both voice port setup sequences during Classic startup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
@@ -290,7 +291,7 @@ $(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-sec
 # ll_adv.o uses the same policy when releasing the advertising context.
 $(addprefix $(OUT)/bluetooth/,le_tx.o le_submit.o le_connection.o): CFLAGS += -fallow-pointer-null
 # bredr_dut.o polls the started byte in low RAM after TEST_OFF.
-$(OUT)/bluetooth/radio_test_rx.o: CFLAGS += -fallow-pointer-null
+$(addprefix $(OUT)/bluetooth/,radio_test_rx.o radio_test_tx.o): CFLAGS += -fallow-pointer-null
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections

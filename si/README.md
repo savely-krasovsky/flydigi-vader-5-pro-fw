@@ -1987,9 +1987,12 @@ transmit pattern after retiring each packet. On `TEST_OFF`, the
 context has already been cleared and the BR23 reads
 the `started` byte at physical address 10. This is RAM below the first
 routine at `0x40`. The SDK's `bredr_dut.o` uses `allow-nullptr-deref`
-for this handler. The corresponding `-fallow-pointer-null` applies to
-[the test receiver](bluetooth/radio_test_rx.c). With `SI_RAM_ORDER=1`,
-the control packet test checks both status reads against the original.
+for this handler. The corresponding `-fallow-pointer-null` applies to the
+[test receiver](bluetooth/radio_test_rx.c) and its
+[TX service](bluetooth/radio_test_tx.c). With `SI_RAM_ORDER=1`, the test
+checks both TX status reads. If the second RX bank also has a sync-only
+packet ready, the same interrupt checks `started` once on RX and twice
+more on TX. The test checks all five reads in either bank order.
 
 The vendor search timeout clears its global request pointer before computing
 the address for event `0xef`. The resulting six bytes at `0x5c` come from the

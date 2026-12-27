@@ -14,8 +14,6 @@
 #include <string.h>
 
 enum {
-    VALID_PACKET = 0x8f,
-    SYNC_RECEIVED = 2,
     L2CAP_HEADER = 4,
     FRAME_LIMIT = 2048,
     PACKET_NULL = 0,
@@ -160,7 +158,7 @@ static void receive_bank(RadioLink *link, uint8_t bank, uint8_t llid, uint16_t l
 
 static void bad_status(RadioLink *link, unsigned status)
 {
-    if ((status & 0x22) == SYNC_RECEIVED || link->sequence_error == UINT8_MAX)
+    if ((status & 0x22) == RX_SYNC || link->sequence_error == UINT8_MAX)
         return;
     if (++link->sequence_error >= 7) {
         link->sequence_error = 0;
@@ -199,11 +197,11 @@ void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
         uint8_t flags = status >> 8;
         if (slot)
             radio_fill_tx(link);
-        if (slot == 1 && !updated && (flags & SYNC_RECEIVED)) {
+        if (slot == 1 && !updated && (flags & RX_SYNC)) {
             radio_track_rx(link);
             updated = true;
         }
-        if (flags == VALID_PACKET) {
+        if (flags == RX_GOOD) {
             switch (type) {
                 case PACKET_NULL:
                 case PACKET_POLL:
