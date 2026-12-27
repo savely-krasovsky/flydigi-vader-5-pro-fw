@@ -237,9 +237,24 @@ def compare_deadline(elf, app):
     def deadline():
         return pair.call("le_next_slot", 0x1E1A5EC, result=True)
 
-    require(deadline() == 0xFFFFFFFF, "No active slot")
+    def available():
+        return pair.call("radio_next_slot", 0x1E16A62, result=True)
+
+    require(deadline() == 0xFFFFFFFF and available() == 0xFFFFFFFF, "No active slot")
     for _ in range(2):
         pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+
+    # The Classic scheduler tests this word against zero, but the RF
+    # adapter also preserves non-Boolean lead times and the hold sentinel.
+    for priority, expected in ((0, 0x10000), (32, 0x55AA), (64, 0)):
+        for device in pair.both:
+            device.write(RADIOS+591, "B", priority)
+            device.write(RADIOS+596+591, "B", 0)
+            device.anchors[0, 0] = device.anchors[1, 0] = 4
+            device.anchors[0, 14] = 0x8001
+            device.anchors[1, 14] = 0x8002
+            device.busy = 0
+        require(available() == expected, "Classic view of the LE reservation")
 
     for first, second, clock, busy in itertools.product(
             (0, 19, 30, 31, 32, 62, 64, 128), (0, 30, 63), (0, 1, 4, 5, 7, 17, 18, 256), (0, 1)):
@@ -273,3 +288,11 @@ def compare_deadline(elf, app):
                 "Reserve the earliest slot without changing its priority")
         require(pair.factory.read(RADIOS+596+591, "B") == (30,), "Later slot priority")
     return pair.results()
+
+
+if __name__ == "__main__":
+    import sys
+    from machine import reference
+
+    calls, _ = compare_deadline(sys.argv[1], reference(sys.argv[2]))
+    print(f"LE deadlines and Classic reservations matched {sum(calls.values())} calls")

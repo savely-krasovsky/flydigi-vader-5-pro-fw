@@ -43,5 +43,8 @@ unsigned radio_read_trim(void)
 
 unsigned radio_next_slot(void)
 {
-    return le_next_slot();
+    /* Classic tests availability against zero. The RF interface returns
+     * the full lead time, including the held and inactive sentinels. */
+    unsigned available = le_next_slot();
+    return available;
 }

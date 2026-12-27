@@ -1,6 +1,7 @@
 """BR23 LE exchange RAM, indirect anchor registers and event masks."""
 
 import random
+from pathlib import Path
 
 from diff_ccm import Accelerator, PORT as CCM_PORT
 from diff_kernel import KernelPair
@@ -950,7 +951,10 @@ def slot_pair(elf, app, model=LePort):
     pair = radio_pair(elf, app, model)
     pair.call("le_radio_start", 0x1E1A6E6, budget=20000)
     for cpu in pair.both:
-        require(cpu.read(VECTORS+38*4, "II") == (0x1E1927A, 0x1E18916), "LE vectors")
+        handlers = 0x1E1927A, 0x1E18916
+        if cpu is pair.rebuilt and Path(elf).name == "application.elf":
+            handlers = cpu.symbols["le_rx_irq"], cpu.symbols["le_event_irq"]
+        require(cpu.read(VECTORS+38*4, "II") == handlers, "LE vectors")
         require((cpu.regs[LE_BASE], cpu.regs[LE_END]) == (EXCHANGE, EXCHANGE+0x2140),
                 "LE exchange memory bounds")
     return pair
