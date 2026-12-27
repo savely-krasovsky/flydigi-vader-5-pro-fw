@@ -118,3 +118,8 @@ void flashplay_send_touch(const uint8_t *report)
     controller.le_outstanding++;
     att_notify_touch(report, TOUCH_REPORT_SIZE);
 }
+
+int att_notify_touch(const uint8_t *data, unsigned length)
+{
+    return att_notify_value(ATT_TOUCH_VALUE, data, length);
+}

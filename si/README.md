@@ -1240,6 +1240,10 @@ transport and uses a separate signaling identifier.
 Flashplay sends [direct input and touch reports](profile/report.c) on
 separate [ATT characteristics](bluetooth/notification.c). Both share
 five outstanding credits. The touch path skips its first 30 attempts.
+Both paths stage the full value before building the packet. The second
+copy clears the high byte of the length. For example, the factory code
+stages 257 bytes but copies just one of them to the packet. The ACL and
+L2CAP lengths wrap separately after adding seven and three respectively.
 The direct input path checks the subscription after reserving two
 512-byte buffers. With the interrupt channel enabled and no subscription,
 only the first buffer is freed. [Tests](tests/diff_flashplay.py) also run
