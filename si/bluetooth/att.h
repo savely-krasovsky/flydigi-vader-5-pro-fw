@@ -48,19 +48,19 @@ typedef struct {
 } AttBearer;
 _Static_assert(sizeof(AttBearer) == 4, "ATT handle and channel");
 
-/* Discovery keeps the incoming bearer and wire handle even when the
- * shared search range is updated while the request is being dispatched. */
+/* The ACL dispatcher snapshots the bearer, attribute handle and type
+ * before publishing the shared request. Only writes consume the length,
+ * using the low octet of the incoming L2CAP header at dispatch time. */
 typedef struct {
-    const uint8_t *pdu;
+    const uint8_t *pdu, *l2cap_length;
     AttBearer bearer;
     uint16_t start, type;
-    uint8_t opcode;
 } AttQuery;
 
 typedef struct AclPrimary AclPrimary;
 typedef struct AclReplies AclReplies;
 
-void att_discover(const AttQuery *query, AclReplies *reply);
+void att_receive(const AttQuery *query, AclReplies *reply);
 void att_update_parameters(void);
 
 void att_mtu(unsigned mtu);

@@ -551,6 +551,21 @@ def compare_writes(elf, app):
         else:
             require(reply is None, "Outside profile window")
 
+    # When the final request octet appears, the L2CAP length is still
+    # on the wire. Both paths subtract the opcode and two-byte handle.
+    value = b"\x77\x42\x81\x01\x42\x04"
+    for opcode in (18, 0x52):
+        pair.prepare()
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+1326, "B", 4)
+            cpu.write(CONTROLLER+215, "B", 0)
+            cpu.store(CONTROLLER+3852, bytes(len(value)))
+            cpu.change = (215, value[1], PACKET+4, b"\x07")
+        pair.receive(4, pack("<BH", opcode, 39) + value)
+        for cpu in pair.both:
+            require(cpu.change is None and cpu.load(CONTROLLER+3852, len(value)) == value[:4]+bytes(2),
+                    "Write length after request publication")
+
     # A serial Write Request and a Flashplay Write Command stage the
     # entire payload one octet at a time before selecting an opcode.
     value = bytes(range(20, 0, -1))

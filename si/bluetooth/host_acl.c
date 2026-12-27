@@ -60,20 +60,14 @@ void host_acl(uint8_t *packet, uint16_t length)
                 le_parameter_update(connection, first, primary.standard);
             break;
         default: {
-            uint8_t opcode = packet[8];
-            AttBearer bearer = {{connection, connection >> 8}, {low, high}};
-            if (opcode == ATT_WRITE)
-                att_write_request(handle_id, packet + 11, packet[4] - 3);
-            else if (opcode == ATT_WRITE_COMMAND)
-                att_write_command(packet + 11, packet[4] - 3, transfer.serial);
-            else if (opcode == ATT_READ)
-                att_read(handle_id, bearer, &primary);
-            else if (opcode == ATT_READ_BLOB)
-                att_read_blob(handle_id);
-            else {
-                AttQuery query = {packet + 8, bearer, handle_id, type, opcode};
-                att_discover(&query, &replies);
-            }
+            AttQuery query = {
+                .pdu = packet + 8,
+                .l2cap_length = packet + 4,
+                .bearer = {{connection, connection >> 8}, {low, high}},
+                .start = handle_id,
+                .type = type,
+            };
+            att_receive(&query, &replies);
             break;
         }
     }

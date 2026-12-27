@@ -252,9 +252,25 @@ static void read_groups(const AttQuery *query, AclPrimary *reply)
     att_error(query->start, ATT_READ_GROUP, NOT_FOUND);
 }
 
-void att_discover(const AttQuery *query, AclReplies *replies)
+void att_receive(const AttQuery *query, AclReplies *replies)
 {
-    switch (query->opcode) {
+    /* Write Request and Write Command carry an opcode and a handle. */
+    enum { WRITE_HEADER = 3 };
+    switch (query->pdu[0]) {
+        case ATT_WRITE:
+            att_write_request(query->start, query->pdu + WRITE_HEADER,
+                              query->l2cap_length[0] - WRITE_HEADER);
+            break;
+        case ATT_WRITE_COMMAND:
+            att_write_command(query->pdu + WRITE_HEADER, query->l2cap_length[0] - WRITE_HEADER,
+                              replies->transfer->serial);
+            break;
+        case ATT_READ:
+            att_read(query->start, query->bearer, replies->primary);
+            break;
+        case ATT_READ_BLOB:
+            att_read_blob(query->start);
+            break;
         case ATT_EXCHANGE_MTU:
             att_mtu(controller.flashplay.pair == LE_SERIAL_PROFILE ? 133 : 23);
             break;
