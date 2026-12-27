@@ -106,7 +106,8 @@ def compare_calls(original, built):
                 ordered=lengths[-1], same_offset=len(set(original) & set(built)))
 
 
-def survey(cpu):
+def survey(app):
+    cpu = Machine(app=app).cpu
     starts, targets = set(), set()
     regions = defaultdict(set)
     previous = 0
@@ -175,8 +176,7 @@ def execution_gaps(rows, instructions, visited):
 
 
 def report(app, output):
-    factory = Machine(app=app)
-    regions, count, tables = survey(factory.cpu)
+    regions, count, tables = survey(app)
     mapped = set().union(*regions.values())
     require(sum(map(len, regions.values())) == len(mapped), "Overlapping instruction regions")
     matches = json.loads((output / "matches.json").read_text())
@@ -218,6 +218,7 @@ def report(app, output):
     print(f"Unvisited instruction bytes: {len(unvisited)} "
           f"({len(unvisited & identical)} exact, {len(unvisited - identical)} open)")
     pending = open_code(matches["ranges"], mapped, visited)
+    factory = Machine(app=app)
     rebuilt = Machine(elf=output / "layout.elf")
     for row in pending:
         address = row["address"]
