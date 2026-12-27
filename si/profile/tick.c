@@ -104,13 +104,12 @@ static void hold(unsigned index)
     track_clamp(index);
 }
 
-static int pan_limit(int16_t position)
+static void limit_pan(volatile uint16_t *coordinate, int16_t value)
 {
-    if (position < -4095)
-        return -4096;
-    if (position >= 12284)
-        return 12284;
-    return position;
+    if (value <= -4096)
+        *coordinate = -4096;
+    else if (value >= 12284)
+        *coordinate = 12284;
 }
 
 static void pan(MotionTrack *track)
@@ -132,8 +131,14 @@ static void pan(MotionTrack *track)
             return;
         track->engaged = 0;
     }
-    track->x = pan_limit(track->x + state->filtered_x[1] * track->scale_x / 80);
-    track->y = pan_limit(track->y + state->filtered_y[1] * track->scale_y / 80);
+    /* Both raw halfwords are visible to the contact reader before clipping. */
+    volatile MotionTrack *contact = track;
+    int16_t x = track->x + state->filtered_x[1] * track->scale_x / 80;
+    contact->x = x;
+    int16_t y = track->y + state->filtered_y[1] * track->scale_y / 80;
+    contact->y = y;
+    limit_pan(&contact->x, x);
+    limit_pan(&contact->y, y);
     track->active = 1;
     track_advance(track);
 }

@@ -457,6 +457,33 @@ def compare_tick(elf, app):
             require(cpu.observe is None, "Source check reached")
             require(cpu.read(contact, "B") == (int(not waiting),), "Original contact type")
             require(cpu.read(contact+22, "B") == (delay-int(waiting),), "Current delay")
+    # Panning publishes the raw coordinates before applying either bound.
+    # A signed overflow also wraps to a halfword before the comparison.
+    limits = (-32769, -4097, -4096, -4095, 12283, 12284, 12285, 32768)
+    for x, y in product(limits, repeat=2):
+        pair.initialize(rng)
+
+        def trace_position(cpu):
+            point = cpu.read(TRACKS+4, "hh")
+            if not cpu.events or cpu.events[-1] != point:
+                cpu.events.append(point)
+            return False
+
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.write(STATE, "I", 1)
+            cpu.write(STATE+14, "b", 40)
+            cpu.write(STATE+17, "b", -35)
+            cpu.store(TRACKS, bytes(36))
+            cpu.write(TRACKS, "BBBBHH", 1, 0, 0, 23, (x-40) & 65535, (y+35) & 65535)
+            cpu.write(TRACKS+12, "BB", 80, 80)
+            cpu.observe = trace_position
+        pair.tick()
+        raw = tuple((v+32768) % 65536-32768 for v in (x, y))
+        final = tuple(max(-4096, min(v, 12284)) for v in raw)
+        for cpu in pair.both:
+            cpu.observe = None
+            require(raw in cpu.events and cpu.events[-1] == final, "Pan before and after bounds")
     return pair.results()
 
 
