@@ -93,6 +93,21 @@ def compare(elf, app):
         require(pair.factory.read(LOCK_DEPTH, "I") == (1,) and
                 pair.factory.cpu.get_reg("icfg") == mask, "Outer interrupt mask")
         pair.call("interrupt_unlock", 0xD70)
+    # CLI and STI change only the global enable bit. The counter wraps
+    # as an unsigned word, including an unlock entered at depth zero.
+    for flags, depth in itertools.product((0x100, 0x208, 0x300),
+                                          (0, 1, 2, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF)):
+        for machine in pair.both:
+            machine.cpu.set_reg("icfg", flags)
+            machine.write(LOCK_DEPTH, "I", depth)
+        pair.call("interrupt_lock", 0xD5E)
+        masked = flags & ~0x200
+        require(pair.factory.read(LOCK_DEPTH, "I") == ((depth + 1) & 0xFFFFFFFF,)
+                and pair.factory.cpu.get_reg("icfg") == masked, "IRQ lock")
+        pair.call("interrupt_unlock", 0xD70)
+        expected = masked if depth else flags | 0x200
+        require(pair.factory.read(LOCK_DEPTH, "I") == (depth,)
+                and pair.factory.cpu.get_reg("icfg") == expected, "IRQ unlock")
     return pair.results()
 
 

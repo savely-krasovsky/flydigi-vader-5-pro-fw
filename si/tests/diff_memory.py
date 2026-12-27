@@ -4,6 +4,7 @@ import itertools
 import random
 
 from diff_kernel import KernelPair
+from kernel import LOCK_DEPTH
 from machine import OK, RETURN, VECTORS, require
 from memory import BASE, MMU, PAGE, POOL_WINDOWS, TABLE, VALID, Memory
 
@@ -22,7 +23,7 @@ class MemoryPair(KernelPair):
             cpu.writes.clear()
 
 
-def interrupt_move(machine, destination):
+def interrupt_move(machine, destination, nested):
     """Request a timer IRQ while the first of two tags exists in both slots."""
     core = machine.cpu
     line = 35
@@ -30,6 +31,10 @@ def interrupt_move(machine, destination):
     core.irq_setup(VECTORS, 60)
     core.irq_config(line, True, 3)
     core.set_reg("icfg", 0x300)
+    if nested:
+        lock = machine.symbols.get("interrupt_lock", 0xD5E)
+        machine.call(lock)
+        machine.call(lock)
     core.set_reg("sp", machine.call_stack)
     # Keep the interrupt stack clear of the active mmu_move frame.
     core.set_reg("ssp", machine.call_stack - 128)
@@ -50,13 +55,23 @@ def interrupt_move(machine, destination):
             "No transient duplicate mapping")
     entries = core.get_reg("irq_entries")
     core.irq_line(line, 1)
+    if nested:
+        # With both locks held the IRQ stays pending across the entire
+        # move and the inner unlock. Step the outer return through STI.
+        machine.resume(start, 5000)
+        start = machine.symbols.get("interrupt_unlock", 0xD70)
+        machine.call(start)
+        require(core.get_reg("irq_entries") == entries and machine.read(LOCK_DEPTH, "I") == (1,),
+                "IRQ escaped the outer lock")
+        core.pc = start
     for _ in range(30):
         require(machine.run(1) == 1 and core.status == OK, "MMU IRQ dispatch")
         if core.get_reg("irq_entries") != entries:
             break
     core.irq_line(line, 0)
-    require(core.get_reg("irq_entries") == entries + 1 and machine.regs[MMU] == 0x11,
-            "Timer IRQ did not interrupt the move")
+    require(core.get_reg("irq_entries") == entries + 1 and machine.read(LOCK_DEPTH, "I") == (0,),
+            "Pending timer IRQ was not released at depth zero")
+    require(machine.regs[MMU] == (1 if nested else 0x11), "MMU gate at IRQ entry")
     require(machine.load(TABLE, 4) == bytes(4) and machine.load(target, 4) == tags,
             "IRQ observed a partially moved batch")
     machine.resume(start, 5000)
@@ -106,7 +121,7 @@ def compare(elf, app):
     # containing the given address, even for an unaligned argument.
     dest = BASE + 512 * PAGE
     lengths = (0, 1, 31 * PAGE, 32 * PAGE, 32 * PAGE + 1, 257 * PAGE)
-    for flags, size in itertools.product((0x200, 0x300), lengths):
+    for flags, size in itertools.product((0x100, 0x200, 0x300), lengths):
         pages = (size + PAGE - 1) // PAGE
         pair.call("mmu_extend", 0x107C, BASE, size, result=True, budget=30000)
         for machine in pair.both:
@@ -122,11 +137,12 @@ def compare(elf, app):
                     and pair.factory.load(TABLE + 2 * 512, 2 * pages) == tags,
                     "MMU transfer including reserved bits")
         pair.call("mmu_trim", 0xF8A, dest, size, budget=30000)
-    pair.call("mmu_extend", 0x107C, BASE, 2 * PAGE, result=True)
-    for machine in pair.both:
-        interrupt_move(machine, dest)
-    pair.check("mmu_move")
-    pair.call("mmu_trim", 0xF8A, dest, 2 * PAGE)
+    for nested in (False, True):
+        pair.call("mmu_extend", 0x107C, BASE, 2 * PAGE, result=True)
+        for machine in pair.both:
+            interrupt_move(machine, dest, nested)
+        pair.check("mmu_move")
+        pair.call("mmu_trim", 0xF8A, dest, 2 * PAGE)
     pair.call("mmu_map", 0xD86, BASE, 941 * PAGE, result=True, budget=200000)
     pair.call("mmu_unmap", 0xE86, BASE, 941 * PAGE, budget=200000)
     pair.call("mmu_disable", 0x1E2E6C0)

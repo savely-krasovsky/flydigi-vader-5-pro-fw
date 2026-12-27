@@ -936,6 +936,11 @@ these short calls without saving extra registers. The `.ram_code.p33`
 section keeps the P33 bus in internal RAM when the compiler merges objects.
 The interrupt gates use their own RAM entries. Their compiler fences keep
 ordinary memory accesses in the masked interval and emit no instructions.
+The lock count is an unsigned word. An unmatched unlock wraps it to
+`UINT32_MAX` and skips STI. [Kernel tests](tests/diff_kernel.py)
+check the enable bit and active priority bits across both wrap boundaries.
+A pending timer IRQ during a page transfer under two locks waits until
+the outer unlock has published a zero count.
 PMU timer reads and writes use the same [bus protocol](driver/p33_bus.h).
 The [sleep timer](driver/sleep_timer.c) notifies clients of the planned
 duration before the board saves its peripherals. After the regulators
