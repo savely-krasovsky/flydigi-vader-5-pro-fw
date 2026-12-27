@@ -68,8 +68,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    system/malloc.o switch/rumble_packet.o switch/motion.o switch/extended.o switch/mcu.o \
                    switch/handshake.o switch/acknowledge.o switch/rumble_receive.o \
                    switch/subcommand.o switch/payload.o feedback/profile.o feedback/level.o \
-                   input/sample.o input/stick.o profile/index.o profile/start.o \
-                   input/service.o input/hid_reports.o switch/request.o \
+                   feedback/rumble.o input/sample.o input/stick.o profile/index.o \
+                   profile/start.o input/service.o input/hid_reports.o switch/request.o \
                    profile/frame.o profile/controls.o profile/motion.o profile/tick.o \
                    profile/output.o profile/sequence.o profile/track.o profile/action.o \
                    link/bus_idle.o driver/spi_dma.o driver/trigger.o link/board.o \
@@ -235,6 +235,8 @@ $(OUT)/bluetooth/le_watchdog.o: OPT := -Os
 $(OUT)/bluetooth/le_event.o: OPT := -Os
 # Specialize the two motor profiles and their request paths.
 $(OUT)/feedback/profile.o $(OUT)/feedback/request.o: OPT := -Os
+# Specialize the two motor advances and unroll their timeout checks in the input loop.
+$(OUT)/feedback/rumble.o: OPT := -O2
 # Specialize the Switch sample, reply templates and dual motor fields.
 $(OUT)/switch/motion.o $(OUT)/switch/subcommand.o $(OUT)/switch/rumble_packet.o: OPT := -Os
 # Specialize the HID interface descriptor selectors.
@@ -301,8 +303,8 @@ ELF := $(OUT)/component.elf
 all: $(ELF)
 
 # Expose the individual sampling stages in the component test image.
-$(ELF): LINK += -u flashplay_frame -u mapping_controls -u mapping_motion -u mapping_tick \
-                -u flashplay_output -u switch_requests -u switch_update -u xbox_update
+$(ELF): LINK += -u rumble_tick -u flashplay_frame -u mapping_controls -u mapping_motion \
+                -u mapping_tick -u flashplay_output -u switch_requests -u switch_update -u xbox_update
 $(ELF): $(OBJECTS) $(SDK_INPUTS) $(RUNTIME) reconstruction/component.ld reconstruction/data.ld reconstruction/imports.ld $(LINK_SCRIPTS)
 	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T reconstruction/component.ld \
 	    -Map $(OUT)/component.map -o $@ $(OBJECTS) $(SDK_INPUTS)

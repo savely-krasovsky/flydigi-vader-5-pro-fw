@@ -19,4 +19,6 @@ class Feedback(Board):
     def advance(self):
         if self.tracing:
             self.cpu.set_reg(9, CONTROLLER)
-        self.call(self.symbols.get("rumble_tick", ADVANCE))
+            self.call(ADVANCE)
+        else:
+            self.call("rumble_tick")

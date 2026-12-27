@@ -2,16 +2,17 @@
 
 import unittest
 
-from board import CONTROLLER, packet
+from board import CONTROLLER, Board, packet
 from machine import ELF
-from rumble import Feedback, LATCHES, LEVELS, PROFILE
+from rumble import LATCHES, LEVELS, PROFILE
 
 
 class RumbleTests(unittest.TestCase):
     def setUp(self):
-        self.si = Feedback(elf=ELF)
+        self.si = Board(elf=ELF)
         self.si.write(PROFILE, "B", 184)
         self.si.write(CONTROLLER + 92, "B", 18)
+        self.si.write(CONTROLLER + 444, "B", 1)  # HID ready
 
     def test_channels(self):
         si = self.si
@@ -20,12 +21,12 @@ class RumbleTests(unittest.TestCase):
             levels = (204 if tick < 10 else 88, 204 if tick < 5 else 55)
             self.assertEqual(si.read(LEVELS, "BB"), levels)
             self.assertEqual(si.transfer(packet(0x24))[12:14], bytes(levels))
-            si.advance()
+            si.call("gamepad_service", budget=180000)
         si.call("rumble_update", 0, 0)
         for _ in range(3):
-            si.advance()
+            si.call("gamepad_service", budget=180000)
             self.assertEqual(si.read(LEVELS, "BB"), (88, 55))
-        si.advance()
+        si.call("gamepad_service", budget=180000)
         self.assertEqual(si.read(LEVELS, "BB"), (0, 0))
         self.assertEqual(si.read(LATCHES, "B3xB"), (0, 0))
         self.assertEqual(si.transfer(packet(0x24))[12:14], bytes(2))
@@ -34,17 +35,17 @@ class RumbleTests(unittest.TestCase):
         si = self.si
         si.call("rumble_override", 184)
         for _ in range(100):
-            si.advance()
+            si.call("gamepad_service", budget=180000)
         self.assertEqual(si.read(LEVELS, "BB"), (0, 0))
         self.assertEqual(si.read(LATCHES + 8, "B"), (1,))
-        si.advance()
+        si.call("gamepad_service", budget=180000)
         self.assertEqual(si.read(LATCHES + 8, "B"), (0,))
 
     def test_switch_transport(self):
         from board import INPUT
 
         for wired in (False, True):
-            si = Feedback(elf=ELF)
+            si = Board(elf=ELF)
             si.write(PROFILE, "B", 184)
             si.write(CONTROLLER + 520, "B", wired)
             # Both transports recognize this special right channel and

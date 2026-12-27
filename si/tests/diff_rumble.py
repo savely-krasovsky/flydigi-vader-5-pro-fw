@@ -133,6 +133,24 @@ def compare_requests(elf, app):
             args = ("rumble_override", 0x1E0540E, profile, amplitude)
             require(factory.capture(*args) == rebuilt.capture(*args), f"Override order {args}")
             count += 1
+    factory_range, rebuilt_range = RangeObserver(app=app), RangeObserver(elf=elf)
+    # Each entry gives the profile, range and the two fixed kick levels.
+    profiles = ((96, 25, 128, (178, 153)), (144, 25, 191, (204, 153)),
+                (184, 51, 254, (204, 204)), (224, 76, 255, (255, 204)))
+    ranges = 0
+    for side, (profile, lo, hi, kick), held, active in itertools.product(
+            (0, 1), profiles, (0, 0xff), (0, 0x80)):
+        args = side, profile, held, active
+        level = lo + 127 * (hi - lo) // 255 if active and not held else kick[side]
+        remaining = held if held or active else (10, 5)[side]
+        require(factory_range.capture(*args) == rebuilt_range.capture(*args) ==
+                (level, remaining, (lo, hi)), f"Motor range sample {args}")
+        ranges += 1
+    return ({"motor request order": count, "motor ranges": ranges},
+            factory.coverage() | factory_range.coverage())
+
+
+def compare_tick_order(elf, app):
     original, candidate = TickObserver(app=app), TickObserver(elf=elf)
     ticks = 0
     for side in (0, 1):
@@ -152,26 +170,11 @@ def compare_requests(elf, app):
         require(original.capture(*args) == candidate.capture(*args) ==
                 ([], 0 if side else 9), f"Motor kick order {side}")
         ticks += 1
-    factory_range, rebuilt_range = RangeObserver(app=app), RangeObserver(elf=elf)
-    # Each entry gives the profile, range and the two fixed kick levels.
-    profiles = ((96, 25, 128, (178, 153)), (144, 25, 191, (204, 153)),
-                (184, 51, 254, (204, 204)), (224, 76, 255, (255, 204)))
-    ranges = 0
-    for side, (profile, lo, hi, kick), held, active in itertools.product(
-            (0, 1), profiles, (0, 0xff), (0, 0x80)):
-        args = side, profile, held, active
-        level = lo + 127 * (hi - lo) // 255 if active and not held else kick[side]
-        remaining = held if held or active else (10, 5)[side]
-        require(factory_range.capture(*args) == rebuilt_range.capture(*args) ==
-                (level, remaining, (lo, hi)), f"Motor range sample {args}")
-        ranges += 1
-    return ({"motor request order": count, "motor tick order": ticks, "motor ranges": ranges},
-            factory.coverage() | original.coverage() | factory_range.coverage())
+    return {"motor tick order": ticks}, original.coverage()
 
 
 def compare(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 600),), MotorFeedback)
-    rng = random.Random(0x1E051FC)
     for profile, side, held, active in itertools.product((0, 1, 96, 144, 184, 224, 255),
                                                          (0, 1, 2), (0, 1), (0, 1)):
         for amplitude in (0, 1, 100, 127, 128, 254, 255, 0xFFFFFFFF):
@@ -180,6 +183,13 @@ def compare(elf, app):
                 device.write(RUMBLE + bool(side), "B", held)
                 device.write(LATCHES + 4 * bool(side), "B", active)
             pair.call("rumble_level", 0x1E051FC, side, amplitude, result=True)
+
+    return pair.results()
+
+
+def compare_ticks(elf, app):
+    pair = KernelPair(elf, app, ((CONTROLLER, 600),), MotorFeedback)
+    rng = random.Random(0x1E051FC)
 
     def tick():
         for device in pair.both:

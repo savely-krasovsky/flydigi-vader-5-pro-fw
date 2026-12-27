@@ -428,8 +428,9 @@ the change flag and override alone. Ordered RAM checks include this
 write, the mapping, both report paths and the USB endpoint buffers.
 
 The [gamepad service](input/service.c) processes input and dispatches
-one report format per pass. LTO combines the HID report builders, Switch
-request handling and Flashplay stages in the layout and application links.
+one report format per pass. In the layout and application links, LTO
+combines the motor update, HID report builders, Switch request handling
+and Flashplay stages with the input loop.
 The component link keeps the individual stage entries for tests that
 start between instructions of the factory loop. The differential runner
 lists these cases separately. Full service calls use the layout image,
@@ -469,8 +470,10 @@ the profile after the minimum and replace both controls after the maximum.
 The [motor tick](feedback/rumble.c) updates the latched levels. Main reads
 them through the next Switch exchange. This SI
 revision's local motor output function returns immediately. The ARM
-test runs the amplitude update and the two hold counters before asking
-for the resulting levels. The [Switch decoders](switch/rumble.c) have
+test runs ten complete input frames after an amplitude request. It checks
+both levels at each frame, then reads the result over SPI. Only the
+component link exposes a separate tick for the tests that start inside
+the original loop. The [Switch decoders](switch/rumble.c) have
 separate USB and wireless acceptance rules. Both channels on a given
 transport share a history byte. Wireless tests the original high-band
 bytes against five silent pairs. Setting bit zero of the amplitude byte
