@@ -11,8 +11,29 @@ from machine import require
 
 class SwitchHost(Board):
     change_command = False
+    observe = False
+
+    def record_phase(self, phase):
+        self.phases.append((phase, self.load(CONTROLLER, 6712)))
+
+    def hci_send(self, kind, address, size, port):
+        if self.observe and kind == 2:
+            self.record_phase("ACL send")
+        super().hci_send(kind, address, size, port)
 
     def run(self, count):
+        if self.observe:
+            if self.cpu.pc == self.symbols.get("switch_reply_input", 0x1E05CE2):
+                self.record_phase("input sample")
+            steps = super().run(1)
+            if not self.phases and self.read(CONTROLLER+122, "B") == (49,):
+                self.record_phase("length")
+                # Another output packet arrives as the current reply is being built.
+                self.write(CONTROLLER+123, "B", 0x48)
+            if not self.pending and self.read(CONTROLLER+524, "B") == (1,):
+                self.record_phase("USB ready")
+                self.pending = True
+            return steps
         if not self.change_command:
             return super().run(count)
         steps = super().run(1)
@@ -27,13 +48,15 @@ def compare(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 6712), (0x72D8, 2), (INPUT, 80)), SwitchHost)
     rng = Random(0x1E05E4E)
 
-    def submit(usb, command, args, *, matching=False, extended=False, pending=False):
+    def submit(usb, command, args, *, matching=False, extended=False, pending=False, observe=False):
         state = bytearray(rng.randbytes(6712))
         state[121], state[123], state[312] = 0x31 if extended else 0x30, command, 0
         state[440], state[516], state[520], state[524] = pending, rng.randrange(2), usb, 0
         pack_into("<I", state, 336, rng.choice((0, 1, 4)))
         if matching:
             state[626:632] = args[1:7][::-1]
+        if observe:
+            state[122] = 0
         frame = bytearray(rng.randbytes(80))
         view = memoryview(frame)[0 if usb else 9:]
         view[0], view[10] = 1, command
@@ -41,9 +64,17 @@ def compare(elf, app):
         for cpu in pair.both:
             cpu.store(CONTROLLER, state)
             cpu.store(INPUT, frame)
+            cpu.observe, cpu.pending, cpu.phases = observe, False, []
         try:
             pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
             a, b = pair.both
+            if observe:
+                for cpu in pair.both:
+                    cpu.observe = False
+                require([phase for phase, _ in a.phases] ==
+                        ["length", "input sample", "USB ready" if usb else "ACL send"],
+                        "Reply publication order")
+                require(a.phases == b.phases, "Subcommand state during publication")
             require(a.events == b.events, f"HCI packets {a.events} != {b.events}")
         except AssertionError as error:
             raise AssertionError(f"USB {usb}, command {command:#x}, data {args.hex()}: {error}") from error
@@ -80,6 +111,12 @@ def compare(elf, app):
         reply = submit(usb, command, header + rng.randbytes(size))
         if command == 16 and reply[13] == 0x90:
             require(reply[15:20] == header, "SPI address and length")
+
+    for usb, code in product((0, 1), (1, 2, 3, 4, 6, 8, 16, 17, 0x21, 0x22, 0x30, 0x38, 0x40, 0x48)):
+        args = bytes((0x31, 0x60, 0, 0, 8)) + rng.randbytes(8) if code in (16, 17) else bytes((0x31,))
+        if code == 0x21:
+            args = bytes((0x21, 0, 4))
+        submit(usb, code, args, observe=True)
 
     # The protocol task can update the pending command when the reply
     # length is published. Both routes read its value later.
