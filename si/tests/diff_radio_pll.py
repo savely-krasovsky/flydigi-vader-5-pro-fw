@@ -21,6 +21,7 @@ class RadioHardware:
         self.regs.update(dict.fromkeys(PORTS, 0))
         self.accesses = []
         self.gain_words = []
+        self.gain_steps = []
         self.power_accesses = []
         self.group = 3
         self.lock_offset = 0
@@ -62,9 +63,11 @@ class RadioHardware:
             if address == AGC+24:
                 require(value == 0, "AGC program starts at address zero")
                 self.gain_words.clear()
+                self.gain_steps.clear()
             elif address == AGC+28:
                 require(self.regs[MODEM+80] & 0x40, "AGC RAM write with gate closed")
                 self.gain_words.append(value)
+                self.gain_steps.append(self.cpu.steps)
         elif address == ANALOG+120:
             value = self.lock_status() << 1
         else:
@@ -226,6 +229,11 @@ def compare_start(elf, app):
                     require(not read[0] and write[0] and read[1] == write[1],
                             "Split radio power register update")
                 require(cpu.gain_words == gain_words, "AGC RAM program")
+                # Each row uses two adjacent PI32 instructions. These
+                # strobes repeat every seven instructions for all 64 rows.
+                steps = [step - cpu.gain_steps[0] for step in cpu.gain_steps]
+                require(steps == [7*i+word for i in range(64) for word in (0, 1)],
+                        "AGC data port strobe spacing")
                 require(cpu.regs[MODEM+32] >> 30 == 2, "SI modem divider mode")
                 require([cpu.regs[AGC+4*i] for i in range(6)] ==
                         [0xf0089, 0x1872e014, 0x1872e055, 0x1872e000, 0, 0],
