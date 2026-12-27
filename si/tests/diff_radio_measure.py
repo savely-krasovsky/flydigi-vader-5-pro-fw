@@ -117,12 +117,16 @@ class MeasuringPort(MeasurementHardware, RadioPort):
 
 def compare(elf, app):
     counts, visited = Counter(), set()
+    # The isolated startup saves 13 words, then reserves 65 for ADC capture.
+    # Pre-fill that area so both the 64-word clear and its limit are observable.
+    capture_frame = 4 * (13 + 65)
     sweeps = ((30, -30), (32, -1), (33, 1), (63, 10), (64, 15), (89, 29), (55, 0), (72, 3))
     for index, (gain, phase) in enumerate(sweeps):
         stuck = index == 6
         i = index % 6
         pair = RadioPair(elf, app, (*WINDOWS, (CONFIG, 1028), (TRIM, 20), (0x4D58, 160)), MeasuringPort)
         for cpu in pair.both:
+            cpu.store(cpu.call_stack-capture_frame, b"\xa5"*260)
             cpu.write(CONFIG+11, "B", 1)
             cpu.store(CONFIG+24, b"\xff"*32)
             cpu.records[110] = bytes(6)
@@ -143,6 +147,9 @@ def compare(elf, app):
             elif stuck:
                 cpu.levels = ((80,), (0,))
         pair.call("radio_start", 0x1E16D90, budget=9000000)
+        for cpu in pair.both:
+            require(cpu.target == cpu.call_stack-capture_frame, "ADC capture frame")
+            require(cpu.load(cpu.target+256, 4) == b"\xa5"*4, "ADC spare word untouched")
         factory = pair.factory
         if stuck:
             require(factory.captures[0] == 10+2002, "Receive trim retry limit")

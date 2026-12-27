@@ -91,7 +91,9 @@ static void measure_dc(volatile uint32_t *samples)
 
 void radio_measure_rx_dc(void)
 {
-    volatile uint32_t samples[CAPTURE_WORDS];
+    /* The BR23 ADC buffer has a spare word after the 64-word DMA window.
+     * The buffer clear, capture and filter all leave it untouched. */
+    volatile uint32_t samples[CAPTURE_WORDS + 1];
     radio_analog_start();
     WIRELESS_ANALOG[2] &= ~0x7000u;
     WIRELESS_ANALOG[2] |= 0x7000;
