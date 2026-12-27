@@ -117,10 +117,10 @@ def check_slot_rebind(pair):
 
 
 def compare_events(elf, app):
-    from diff_le import POWER, SLOTS
+    from diff_le import POWER, SLOTS, RadioExchange
     from diff_le_link import link_pair, new_link, start_advertising
 
-    advertising = link_pair(elf, app)
+    advertising = link_pair(elf, app, RadioExchange)
     start_advertising(advertising, 0)
     enable_irq(advertising)
     for bank, enabled, pending, wake in itertools.product(range(2), (0, 1), (0, 1), (0, 128)):
@@ -130,7 +130,7 @@ def compare_events(elf, app):
             device.regs.update({12: enabled, 20: pending, 28: wake, 48: 3, 52: 2})
         event(advertising)
 
-    pair = link_pair(elf, app)
+    pair = link_pair(elf, app, RadioExchange)
     new_link(pair)
     enable_irq(pair)
     for device in pair.both:
@@ -216,11 +216,14 @@ def compare_events(elf, app):
             device.write(SLOTS+28+20, "I", POWER)
             device.regs.update({12: 3, 20: mask, 28: 0x80, 48: 3, 52: mask})
         event(pair)
-    rebound = link_pair(elf, app)
+    rebound = link_pair(elf, app, RadioExchange)
     check_slot_rebind(rebound)
     counts, coverage = pair.results()
-    return (counts + advertising.counts + rebound.counts,
-            coverage | advertising.factory.coverage() | rebound.factory.coverage())
+    for scenario in (advertising, rebound):
+        extra, visited = scenario.results()
+        counts += extra
+        coverage.update(visited)
+    return counts, coverage
 
 
 def compare_deadline(elf, app):

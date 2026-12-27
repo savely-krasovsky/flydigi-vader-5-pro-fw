@@ -120,6 +120,11 @@ def compare_keys(elf, app):
 
 
 class EventPort(Storage):
+    # The producer and the callback share the dispatch record. Include the
+    # six-word task frame that supplies the callback arguments to the worker.
+    ordered_windows = ((DISPATCHER, 36), (CURRENT, 20), (NAME, 256),
+                       (Storage.call_stack-24, 24))
+
     def __init__(self, **options):
         self.crc_input = bytearray()
         super().__init__(seed=False, **options)
