@@ -146,7 +146,11 @@ covers the controller, inbox and page workspace. [Main link](tests/diff_link.py)
 checks the board, frame buffers, mode, controller state, incoming command
 and upload destination. [Rumble sweeps](tests/diff_rumble.py) check the
 input and history for both transports. Packet, level and tick tests
-also check the controller and board during SPI feedback. The separate
+also check the controller and board during SPI feedback.
+[Flashplay output](tests/diff_controls.py) covers the controller,
+mapping and notification delay. Compare the contact scratch buffer
+at the send and return boundaries, as the stores to private stack
+slots can move relative to the shared state reads. The separate
 step-by-step replacement tests still compare the intermediate states
 directly. Factory access totals are reported separately from cases
 and instruction coverage.
