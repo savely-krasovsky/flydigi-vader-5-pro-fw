@@ -3,7 +3,7 @@
 from itertools import product
 from random import Random
 
-from board import INPUT
+from board import CONTROLLER, INPUT
 from diff_track import MAPPING, STATE, TRACKS, TrackPair
 from machine import require
 
@@ -47,4 +47,52 @@ def compare(elf, app):
                 cpu.write(STATE+107+i, "B", i % 2)
         for mode in (0, 1, 1, 1, 2, 0):
             report(mode)
+    # Consume each retry as a new cache byte arrives, simulating a sender
+    # between writes. Every change must renew the retry count. A release
+    # only replaces the ID. Rotation belongs to the entire scan.
+    for mode, active, kind, flip in product((0, 1), (0, 1), (30, 32, 36), (False, True)):
+        pair.initialize(rng)
+        histories = {cpu: [] for cpu in pair.both}
+
+        def observe(cpu):
+            history = histories[cpu]
+            current = cpu.load(STATE + 77, 5)
+            remaining, = cpu.read(STATE + 107, "B")
+            if not history or current != history[-1][0]:
+                history.append((current, remaining))
+                if remaining:
+                    cpu.write(STATE + 107, "B", 0)
+            if flip and cpu.read(TRACKS + 1, "B") == (0,):
+                cpu.write(MAPPING + 15, "B", 3)
+            if flip and cpu.read(CONTROLLER + 572, "B") == (active,):
+                cpu.write(TRACKS, "B", 1 - active)
+            return False
+
+        for cpu in pair.both:
+            cpu.write(MAPPING + 15, "B", 1)
+            cpu.store(INPUT, bytes(17))
+            cpu.store(TRACKS, bytes(6 * 36))
+            cpu.store(STATE + 77, bytes(36))
+            cpu.store(STATE + 77, b"\xf9" * 5)
+            cpu.store(CONTROLLER + 572, b"\xff" * 6)
+            for index in range(1, 6):
+                cpu.write(STATE + 77 + 5 * index, "B", index * 4)
+            cpu.write(TRACKS, "BBBBHH", active, 1, 0, kind, 2000, 3000)
+            cpu.observe = observe
+        report(mode)
+        for cpu in pair.both:
+            cpu.observe = None
+        expected = histories[pair.factory]
+        accepted = not mode or kind != 30
+        down = active and accepted
+        require(pair.factory.read(TRACKS, "B") == (1 - active if accepted and flip else active,),
+                "Track activity sampled before publication")
+
+        require(len(expected) == (6 if down else 2) and
+                all(remaining == 3 for _, remaining in expected[1:]),
+                "Contact byte retry count")
+        if down:
+            require(expected[-1][0] == b"\x03\xe8\x03\xdc\x05", "Orientation sampled before the scan")
+        require(histories[pair.rebuilt] == expected, "Contact publication order")
+
     return pair.results()
