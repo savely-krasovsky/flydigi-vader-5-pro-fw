@@ -1,8 +1,9 @@
 """Boot from an erased store and restart with only the NOR contents retained."""
 
-from board import CONTROLLER, packet
+from board import BOARD, CONTROLLER, packet
 from diff_boot import BTIF, CONFIG
 from diff_dongle import boot_model, compare_state
+from files import entry
 from machine import DATA, FLASH, require
 from nor import BASE, LIMIT, MAPPED, VM_DATA
 from power_cycle import ShutdownHardware
@@ -46,18 +47,23 @@ class FirstBoot(ShutdownHardware, boot_model()):
         self.cpu.del_breakpoint(self.read_entry)
         self.read_entry = None
 
-        # Each write needs a write enable and a status check.
-        commands = [bytes(b for _, _, b in event[1]) for event in self.events if event[0] == "SPI0"]
-        require(len(commands) == 1 + 3*len(writes), "Unexpected number of boot flash commands")
-        expected = [0x9F]
-        for command, (address, size) in zip(commands[2::3], writes, strict=True):
-            require(len(command) == 4+size and
-                    int.from_bytes(command[1:4], "big") == BASE + address - MAPPED,
-                    "Flash write location")
-            expected.extend((0x06, 0x02 if size else 0x20, 0x05))
-        require([c[0] for c in commands] == expected, "Unexpected boot flash commands")
+        self.check_writes(0, writes, jedec=True)
         require(self.load(BTIF+10, 10) == b"\xff"*10, "Oscillator slot should remain erased")
         self.start_host(None, None)
+
+    def check_writes(self, start, writes, *, jedec=False):
+        # Each write needs a write enable and a status check.
+        commands = [bytes(b for _, _, b in event[1]) for event in self.events[start:]
+                    if event[0] == "SPI0"]
+        if jedec:
+            require(commands and commands.pop(0) == b"\x9f\xc8\x40\x13", "Boot JEDEC ID")
+        require(len(commands) == 3*len(writes), "Flash command count")
+        for i, (address, size) in enumerate(writes):
+            enable, command, status = commands[3*i:3*i+3]
+            require(enable == b"\x06" and status == b"\x05\0", "Write enable and ready status")
+            require(command[0] == (0x02 if size else 0x20) and len(command) == 4+size and
+                    int.from_bytes(command[1:4], "big") == BASE + address - MAPPED,
+                    "Flash write location and length")
 
     def resume(self, start, budget, stops=(), *, allow_idle=False):
         # Stop at the read boundary without replacing the function. Capture
@@ -163,3 +169,49 @@ def compare_empty(app, image, symbols, pointers):
     require(after_header[0].contents() == expected, "Trim header recovery must exchange the two banks")
     print("Three restarts between completed NOR operations match through the first input service")
     compare_button(*restart, pointers)
+
+    # Use the cold pair for a separate Main handshake. The 4-byte bank
+    # marker and 24-byte trim record are the only VM data at this point.
+    for cpu in cold:
+        cpu.checkpoints = None
+    updated = identify(cold, pointers, first=True)
+    restored = boot("After IDENTIFY", updated, ())
+    require(identify(restored, pointers, first=False) == updated, "Repeated IDENTIFY changed NOR")
+    print("Main model saved in VM 21, restored on restart and unchanged by a second probe")
+
+
+def identify(pair, pointers, *, first):
+    # Main 7.2.2.8, Vader 5 Pro and a synthetic serial with Main's fixed prefix.
+    serial = bytes((0x14, 0x20)) + bytes(range(11))
+    request = packet(0x23, b"\x28\x72\x82" + serial)
+    reply = packet(0x23, b"\x05\x36\0")
+    model = bytes(16) + b"\x82" + bytes(15)
+    prior = bytes(16) + b"\x80" + bytes(15) if first else model
+    address = VM_DATA + 28
+    offset = address - MAPPED
+    record = entry(21, model)
+    old = pair[0].contents()
+    expected = old[:offset] + record + old[offset+len(record):]
+    for cpu in pair:
+        require(cpu.read(CONTROLLER+284, "B") == (1,) and cpu.load(CONTROLLER+1120, 32) == prior,
+                "Board startup model cache")
+        require(cpu.load(CONTROLLER+682, 13) == bytes(13), "Serial retained across reset")
+        written = []
+        cpu.observe_call(cpu.symbols.get("records_write", 0x1E29B48),
+                         lambda key, src, size, _, log=written: log.append((key, src, size)))
+        start = len(cpu.events)
+        cycles = len(cpu.cycles)
+        require(cpu.transaction(request) == reply, "SI version reply")
+        require(cpu.read(BOARD+4, "H") == (0x7228,), "Main version")
+        require(cpu.load(CONTROLLER+682, 13) == serial, "Main serial")
+        require(cpu.load(CONTROLLER+1120, 32) == model, "Updated model cache")
+        require(written == ([(21, CONTROLLER+1120, 32)] if first else []), "Model store requests")
+        cpu.check_writes(start, ((address, 4), (address+4, 32)) if first else ())
+        require(first or len(cpu.cycles) == cycles, "Repeated IDENTIFY touched SPI0")
+        require(cpu.contents() == expected, "Only the model record may change")
+    compare_state(*pair, pointers)
+    require(pair[0].next_frame() == pair[1].next_frame(), "Input after IDENTIFY")
+    compare_state(*pair, pointers)
+    retained = tuple(cpu.contents() for cpu in pair)
+    require(retained == (expected, expected), "NOR after resuming input")
+    return retained
