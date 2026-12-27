@@ -1,7 +1,7 @@
 """Trace the controller task from transport setup to the first mailbox wait."""
 
 from diff_classic_clock import SLOTS, STATE
-from diff_classic_sleep import CLIENT, COMMON, OPS, SleepPort
+from diff_classic_sleep import CLEAR, CLIENT, COMMON, OPS, STATUS, SleepPort
 from diff_exchange import EXCHANGE, BASE
 from diff_le import LAYER, POWER, radio_pair
 from diff_le_worker import GROUP, WORKER
@@ -35,6 +35,44 @@ class ControllerPort(SleepPort, Storage):
         return value
 
 
+def start_layers(cpu):
+    cpu.store(EXCHANGE, b"\xa5"*5128)
+    cpu.store(STATE, b"\xdd"*104)
+    cpu.store(0x11394, b"\x5a"*288)
+    cpu.store(0x4F5C, b"\xee"*20)
+    cpu.regs[SLOTS] = 0xff00ff
+    prepare_controller(cpu, layers=True)
+
+
+def check_layers(cpu, *, relocated=False):
+    if relocated:
+        le_dispatch = cpu.symbols["le_process"]
+        le_vectors = cpu.symbols["le_rx_irq"], cpu.symbols["le_event_irq"]
+        power_ops = cpu.symbols["classic_power_ops"]
+    else:
+        le_dispatch = 0x1E1B290
+        le_vectors = 0x1E1927A, 0x1E18916
+        power_ops = OPS
+    require(cpu.read(0xE578, "I") == (cpu.symbols.get("controller_receive", 0x1E181D8),),
+            "HCI entry")
+    require(cpu.read(0xE5A4, "I") == (cpu.symbols.get("controller_process", 0x1E182A2),),
+            "HCI dispatch")
+    require(cpu.read(WORKER+16, "I") == (le_dispatch,), "LE dispatch")
+    require(cpu.read(VECTORS+27*4, "II") == (cpu.symbols.get("classic_rx_irq", 0x1E2432A),
+                                            cpu.symbols.get("classic_clock_irq", 0x1E26480)),
+            "Classic interrupt vectors")
+    require(cpu.read(VECTORS+38*4, "II") == le_vectors, "LE interrupt vectors")
+    require(cpu.regs[BASE] == EXCHANGE and cpu.regs[COMMON] & 1024, "Classic exchange enabled")
+    require(cpu.regs[SLOTS] == 0 and not any(cpu.load(STATE+16, 64)), "Cleared slot timers")
+    require(cpu.read(STATE, "II") == (STATE, STATE) and not any(cpu.load(0x11394, 288)),
+            "No active links")
+    client, = cpu.read(POWER, "I")
+    require(cpu.read(client+8, "II") == (CLIENT, power_ops), "EDR power client")
+    require(cpu.read(CLIENT, "II") == (client, 0), "Initial constraint")
+    require(all(cpu.regs[VOICE+i] == 5004 * 65537 for i in (12, 16, 60, 64)),
+            "Synchronous DMA banks")
+
+
 def start(elf, app, model=ControllerPort):
     pair = radio_pair(elf, app, model)
     pair.windows += ((GROUP, 184), (LAYER, 556), (0x4DF8, 180), (0x4F58, 24),
@@ -44,32 +82,10 @@ def start(elf, app, model=ControllerPort):
     pair.call("mailbox_init", 0x279C)
     pair.call("controller_launch", 0x1E17E2A, budget=30000)
     for cpu in pair.both:
-        cpu.store(EXCHANGE, b"\xa5"*5128)
-        cpu.store(STATE, b"\xdd"*104)
-        cpu.store(0x11394, b"\x5a"*288)
-        cpu.store(0x4F5C, b"\xee"*20)
-        cpu.regs[SLOTS] = 0xff00ff
-        prepare_controller(cpu, layers=True)
+        start_layers(cpu)
     pair.check("HCI, Classic and LE startup")
     for cpu in pair.both:
-        require(cpu.read(0xE578, "I") == (cpu.symbols.get("controller_receive", 0x1E181D8),),
-                "HCI entry")
-        require(cpu.read(0xE5A4, "I") == (cpu.symbols.get("controller_process", 0x1E182A2),),
-                "HCI dispatch")
-        require(cpu.read(WORKER+16, "I") == (0x1E1B290,), "LE dispatch")
-        require(cpu.read(VECTORS+27*4, "II") == (cpu.symbols.get("classic_rx_irq", 0x1E2432A),
-                                                cpu.symbols.get("classic_clock_irq", 0x1E26480)),
-                "Classic interrupt vectors")
-        require(cpu.read(VECTORS+38*4, "II") == (0x1E1927A, 0x1E18916), "LE interrupt vectors")
-        require(cpu.regs[BASE] == EXCHANGE and cpu.regs[COMMON] & 1024, "Classic exchange enabled")
-        require(cpu.regs[SLOTS] == 0 and not any(cpu.load(STATE+16, 64)), "Cleared slot timers")
-        require(cpu.read(STATE, "II") == (STATE, STATE) and not any(cpu.load(0x11394, 288)),
-                "No active links")
-        client, = cpu.read(POWER, "I")
-        require(cpu.read(client+8, "II") == (CLIENT, OPS), "EDR power client")
-        require(cpu.read(CLIENT, "II") == (client, 0), "Initial constraint")
-        require(all(cpu.regs[VOICE+i] == 5004 * 65537 for i in (12, 16, 60, 64)),
-                "Synchronous DMA banks")
+        check_layers(cpu)
     return pair
 
 
@@ -87,3 +103,30 @@ def compare(elf, app):
         high = 5004 - 8*i
         require(pair.factory.regs[VOICE+offset] == (high << 16 | (high-4)), "Idle DMA bank order")
     return pair.results()
+
+
+def compare_application(elf, app):
+    # In application.elf the vectors and worker callbacks move. Check each
+    # against its own symbols before driving both registered Classic IRQs.
+    pair = radio_pair(elf, app, ControllerPort)
+    for cpu in pair.both:
+        cpu.call(cpu.symbols.get("mailbox_init", 0x279C))
+        cpu.call(cpu.symbols.get("controller_launch", 0x1E17E2A), budget=30000)
+        start_layers(cpu)
+        check_layers(cpu, relocated=bool(cpu.symbols))
+        cpu.regs[STATUS] = 2
+        cpu.regs[CLEAR] = 0
+        cpu.interrupt(27, budget=100000)
+        require(cpu.regs[CLEAR] == 2, "Classic RX acknowledgement")
+        cpu.regs[STATUS] = 0
+        cpu.interrupt(28)
+    require(pair.factory.accesses == pair.rebuilt.accesses, "Controller startup and IRQ I/O")
+    return len(pair.factory.accesses)
+
+
+if __name__ == "__main__":
+    import sys
+    from machine import reference
+
+    count = compare_application(sys.argv[1], reference(sys.argv[2]))
+    print(f"Controller startup, Classic RX and clock IRQs matched {count} I/O accesses")
