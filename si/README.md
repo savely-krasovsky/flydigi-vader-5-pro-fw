@@ -999,8 +999,11 @@ They exercise battery hysteresis, charge debounce, indicator timing,
 suspended ticks and Switch reconnects. During a Switch search the mask
 moves between 1 and 8. The test follows a full cycle, including the
 transient 16 and 0 before the mask and direction change at either end.
-The indicator refresh runs on opposite blink edges for low battery
-and charging. Wake mode still reads
+A link notification six, seven or eight PI32 instructions after the
+indicator time update can advance the Switch mask instead of taking
+the linked or idle path. The tests inject the notification on both sides
+of each sample. The [indicator refresh](lighting/indicator.c) runs on
+opposite blink edges for low battery and charging. Wake mode still reads
 the shared indicator byte. In idle mode SI reads both charge bytes before
 testing the blink interval. The later debounce step samples the charger
 again. A Switch retry reads the disconnect flag on every countdown tick,
