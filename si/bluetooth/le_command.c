@@ -1,6 +1,7 @@
 #include "bluetooth/le_command.h"
 #include "reconstruction/catalog.h"
 #include "bluetooth/format.h"
+#include "bluetooth/hci.h"
 #include "bluetooth/le_adv.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
@@ -52,21 +53,32 @@ enum {
     WRITE_DEFAULT_LENGTH,
     READ_PUBLIC_KEY,
     GENERATE_DHKEY,
-    READ_MAX_LENGTH = 0x2f,
+    ADD_RESOLVING,
+    REMOVE_RESOLVING,
+    CLEAR_RESOLVING,
+    READ_RESOLVING_SIZE,
+    READ_PEER_ADDRESS,
+    READ_LOCAL_ADDRESS,
+    SET_RESOLUTION_ENABLE,
+    SET_ADDRESS_TIMEOUT,
+    READ_MAX_LENGTH,
+    ENHANCED_RX_TEST = 0x33,
+    ENHANCED_TX_TEST,
 };
 enum { DISALLOWED = 0x0c };
 
-static const char max_length_fields[] = "12222";
+const char max_length_fields[] = "12222";
 
 int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
 {
     (void)length;
-    int status = 0;
+    uint8_t status;
     unsigned command = opcode & 0x3ff;
     switch (command) {
         case SET_MASK:
             memcpy(le_info.event_mask, parameters, sizeof le_info.event_mask);
-            break;
+            hci_command_complete(opcode, catalog.opcode_only, 0);
+            return 1;
         case READ_BUFFERS:
             hci_command_complete(opcode, catalog.literals.buffer_size_fields, 0, le_info.acl_size,
                                  le_info.acl_packets);
@@ -77,26 +89,32 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
             return 1;
         case SET_RANDOM_ADDRESS:
             memcpy(le_info.random_address, parameters, sizeof le_info.random_address);
-            break;
+            hci_command_complete(opcode, catalog.opcode_only, 0);
+            return 1;
         case ADVERTISING_PARAMETERS:
             status = le_adv_parameters(parameters);
-            break;
+            hci_command_complete(opcode, catalog.opcode_only, status);
+            return 1;
         case READ_TX_POWER:
-            hci_command_complete(opcode, catalog.literals.opcode_reason, 0, le_info.tx_power);
+            hci_command_complete(opcode, catalog.literals.opcode_reason, 0,
+                                 (uint8_t)le_info.tx_power);
             return 1;
         case ADVERTISING_DATA:
             le_adv_data(parameters);
-            break;
+            hci_command_complete(opcode, catalog.opcode_only, 0);
+            return 1;
         case SCAN_RESPONSE:
             le_scan_response(parameters);
-            break;
+            hci_command_complete(opcode, catalog.opcode_only, 0);
+            return 1;
         case ADVERTISING_ENABLE:
             status = parameters[0] ? le_adv_enable() : le_adv_disable();
-            break;
+            hci_command_complete(opcode, catalog.opcode_only, status);
+            return 1;
         case SCAN_PARAMETERS:
         case SCAN_ENABLE:
-            status = DISALLOWED;
-            break;
+            hci_command_complete(opcode, catalog.opcode_only, DISALLOWED);
+            return 1;
         case CREATE_LINK:
             HCI_COMMAND_STATUS(opcode, DISALLOWED);
             return 1;
@@ -110,13 +128,16 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
             return 1;
         case CLEAR_LIST:
             le_accept_init();
-            break;
+            hci_command_complete(opcode, catalog.opcode_only, 0);
+            return 1;
         case ADD_TO_LIST:
             le_accept_add(parameters);
-            break;
+            hci_command_complete(opcode, catalog.opcode_only, 0);
+            return 1;
         case REMOVE_FROM_LIST:
             status = le_accept_remove(parameters);
-            break;
+            hci_command_complete(opcode, catalog.opcode_only, status);
+            return 1;
         case READ_CHANNEL_MAP: {
             uint8_t channels[5];
             status = le_read_channels(channels, parameters);
@@ -152,36 +173,59 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
                                  le_info.supported_states);
             return 1;
         case TX_TEST:
-            break;
+            hci_command_complete(opcode, catalog.opcode_only, 0);
+            return 1;
         case READ_DEFAULT_LENGTH:
             hci_command_complete(opcode, catalog.literals.byte_two_words, 0, le_suggested_tx_octets,
                                  le_suggested_tx_time);
             return 1;
         case WRITE_DEFAULT_LENGTH:
             le_write_default_length(parameters);
-            break;
+            hci_command_complete(opcode, catalog.opcode_only, 0);
+            return 1;
         case READ_PUBLIC_KEY:
         case GENERATE_DHKEY:
             HCI_COMMAND_STATUS(opcode, 0);
             return 1;
         case READ_MAX_LENGTH:
-            hci_command_complete(opcode, max_length_fields, 0, LE_MAX_PAYLOAD, LE_MAX_TIME_US,
-                                 LE_MAX_PAYLOAD, LE_MAX_TIME_US);
+            hci_command_complete(opcode, catalog.max_length_fields, 0, LE_MAX_PAYLOAD,
+                                 LE_MAX_TIME_US, LE_MAX_PAYLOAD, LE_MAX_TIME_US);
             return 1;
-        case 4:
-        case 0x30:
-        case 0x31:
-        case 0x32:
-            return 0;
+        /* With these controller options disabled the command is consumed
+         * without a completion event. Unknown commands fall through to HCI. */
+        case CONNECTION_UPDATE:
+        case CHANNEL_CLASSIFICATION:
+        case RX_TEST:
+        case TEST_END:
+        case PARAMETER_REPLY:
+        case PARAMETER_REJECT:
+        case ADD_RESOLVING:
+        case REMOVE_RESOLVING:
+        case CLEAR_RESOLVING:
+        case READ_RESOLVING_SIZE:
+        case READ_PEER_ADDRESS:
+        case READ_LOCAL_ADDRESS:
+        case SET_RESOLUTION_ENABLE:
+        case SET_ADDRESS_TIMEOUT:
+        case ENHANCED_RX_TEST:
+        case ENHANCED_TX_TEST:
+            return 1;
         default:
-            /* Some command slots are accepted without a reply. */
-            return command > 0 && command <= 0x34;
+            return 0;
     }
-    hci_command_complete(opcode, catalog.opcode_only, (uint8_t)status);
-    return 1;
 }
 
 enum { VENDOR_CONTROL = 0x83, VENDOR_HOLD = 0x84, LE_HOLD = 0xf884 };
+
+/* Disconnect and vendor control each unpack a handle and one byte.
+ * No padding is present on the controller command interface. */
+typedef struct {
+    uint16_t handle;
+    uint8_t value;
+} __attribute__((packed)) LeControlRequest;
+
+_Static_assert(sizeof(LeControlRequest) == 3 && offsetof(LeControlRequest, value) == 2,
+               "LE control mailbox");
 
 /* The controller mailbox carries word arguments. Advertising payloads
  * and key material are inline, while Start Encryption receives a pointer.
@@ -190,39 +234,40 @@ void le_message(const uint32_t *message)
 {
     enum { DISCONNECT = 0x0406, LE_ENCRYPT = 0x2017 };
     uint16_t opcode = message[0];
-    const uint32_t *args = message + 1;
     if (opcode == DISCONNECT) {
-        uint8_t parameters[] = {args[0], args[0] >> 8, args[1]};
-        HCI_COMMAND_STATUS(opcode, le_link_control(opcode, parameters));
+        LeControlRequest request = {message[1], message[2]};
+        HCI_COMMAND_STATUS(opcode, le_link_control(opcode, (uint8_t *)&request));
         return;
     }
     switch (opcode & 0x3ff) {
         case ADVERTISING_PARAMETERS: {
             AdvParameters parameters;
-            memcpy(&parameters, args, sizeof parameters);
+            memcpy(&parameters, message + 1, sizeof parameters);
             le_adv_parameters((const uint8_t *)&parameters);
             break;
         }
-        case ADVERTISING_DATA:
-        case SCAN_RESPONSE: {
+        case ADVERTISING_DATA: {
             AdvData data;
-            memcpy(&data, args, sizeof data);
-            if ((opcode & 0x3ff) == ADVERTISING_DATA)
-                le_adv_data((const uint8_t *)&data);
-            else
-                le_scan_response((const uint8_t *)&data);
+            memcpy(&data, message + 1, sizeof data);
+            le_adv_data((const uint8_t *)&data);
+            break;
+        }
+        case SCAN_RESPONSE: {
+            AdvData response;
+            memcpy(&response, message + 1, sizeof response);
+            le_scan_response((const uint8_t *)&response);
             break;
         }
         case ADVERTISING_ENABLE:
-            if (args[0])
+            if (message[1])
                 le_adv_enable();
             else
                 le_adv_disable();
             break;
         case ENCRYPT_BLOCK: {
             uint8_t key[16], block[16], output[16];
-            memcpy(key, args, sizeof key);
-            memcpy(block, args + 4, sizeof block);
+            memcpy(key, message + 1, sizeof key);
+            memcpy(block, message + 5, sizeof block);
             aes_encrypt_block(key, block, output);
             hci_command_complete(LE_ENCRYPT, catalog.literals.block_fields, 0, output);
             break;
@@ -234,29 +279,39 @@ void le_message(const uint32_t *message)
             break;
         }
         case START_ENCRYPTION:
-            HCI_COMMAND_STATUS(opcode, le_link_control(opcode, (uint8_t *)args[0]));
+            HCI_COMMAND_STATUS(opcode, le_link_control(opcode, (uint8_t *)message[1]));
             break;
-        case KEY_REPLY:
-        case KEY_REJECT: {
-            LeKeyReply reply = {.handle = args[0]};
-            if ((opcode & 0x3ff) == KEY_REPLY)
-                memcpy(reply.key, args + 1, sizeof reply.key);
-            int status = le_link_control(opcode, (uint8_t *)&reply);
+        case KEY_REPLY: {
+            LeKeyReply reply;
+            reply.handle = message[1];
+            memcpy(reply.key, message + 2, sizeof reply.key);
+            uint8_t *parameters = (uint8_t *)&reply;
+            uint8_t status = le_link_control(opcode, parameters);
             hci_command_complete(opcode, catalog.literals.byte_word_fields, status,
-                                 reply.handle & HANDLE_MASK);
+                                 LE_COMMAND_HANDLE(parameters) & HANDLE_MASK);
+            break;
+        }
+        case KEY_REJECT: {
+            LeHandle handle = {message[1]};
+            uint8_t *parameters = (uint8_t *)&handle;
+            uint8_t status = le_link_control(opcode, parameters);
+            hci_command_complete(opcode, catalog.literals.byte_word_fields, status,
+                                 LE_COMMAND_HANDLE(parameters) & HANDLE_MASK);
             break;
         }
         case READ_PUBLIC_KEY:
+            HCI_COMMAND_STATUS(opcode, 0);
+            break;
         case GENERATE_DHKEY:
             HCI_COMMAND_STATUS(opcode, 0);
             break;
         case VENDOR_CONTROL: {
-            uint8_t parameters[] = {args[0], args[0] >> 8, args[1]};
-            HCI_COMMAND_STATUS(opcode, le_link_control(opcode, parameters));
+            LeControlRequest request = {message[1], message[2]};
+            HCI_COMMAND_STATUS(opcode, le_link_control(opcode, (uint8_t *)&request));
             break;
         }
         case VENDOR_HOLD: {
-            uint16_t parameters[] = {args[0], args[1]};
+            uint16_t parameters[] = {message[1], message[2]};
             HCI_COMMAND_STATUS(opcode, le_link_control(opcode, (uint8_t *)parameters));
             break;
         }

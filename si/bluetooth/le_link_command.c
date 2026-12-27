@@ -56,7 +56,7 @@ void le_start_response_timer(LeLink *link)
     le_timer_bind(link->response_timer, link);
 }
 
-int le_link_control(uint16_t opcode, uint8_t *parameters)
+uint8_t le_link_control(uint16_t opcode, uint8_t *parameters)
 {
     enum {
         READ_FEATURES = 0x16,

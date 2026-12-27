@@ -60,9 +60,14 @@ CLASSIC_RF_CODE void radio_schedule_enable(int enable)
 void radio_frame_select(RadioFrame *frame, uint8_t phase)
 {
     /* The exchange base is a live register. Hardware gets a second
-     * sample before an out-of-range frame triggers the assertion. */
-    if (RADIO_DMA_OFFSET(frame) >= RADIO_FRAME_LIMIT)
-        BR23_ASSERT(RADIO_DMA_OFFSET(frame) < RADIO_FRAME_LIMIT);
+     * sample before an out-of-range frame triggers the assertion.
+     * The board policy is constant. Only the selected path resamples. */
+    if (RADIO_DMA_OFFSET(frame) >= RADIO_FRAME_LIMIT) {
+        if (config_asser && RADIO_DMA_OFFSET(frame) >= RADIO_FRAME_LIMIT)
+            cpu_assert_debug();
+        else if (!config_asser && RADIO_DMA_OFFSET(frame) >= RADIO_FRAME_LIMIT)
+            p33_reset();
+    }
     BR23_ASSERT((uintptr_t)frame < (uintptr_t)classic_exchange.rx);
 
     interrupt_lock();

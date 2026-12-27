@@ -214,4 +214,58 @@ def compare_messages(elf, app):
     require(pair.factory.events == pair.rebuilt.events == [(4, bytes.fromhex("0f04000184f8"))],
             "Hold status")
     pair.call("le_close", 0x1E1B26C, link, budget=30000)
+
+    # Observe the packed command at the link boundary, including its size
+    # and position in the mailbox frame. A rejection has no key payload.
+    key = bytes(range(16))
+    changed = 0xC923
+    sizes = {0x0406: 3, 0x201A: 18, 0x201B: 2, 0xF883: 3, 0xF884: 4}
+    for cpu in pair.both:
+        def control(opcode, parameters, *_, machine=cpu):
+            size = sizes[opcode]
+            machine.events.append((opcode, machine.call_stack-parameters,
+                                   machine.load(parameters, size+1)))
+            # Completions reload the handle from the packed reply.
+            machine.write(parameters, "H", changed)
+            return 2
+
+        cpu.hook(cpu.symbols.get("le_link_control", 0x1E1C02C), control)
+
+    for opcode, distance, body in ((0x0406, 24, b"\x13"), (0x201A, 180, key),
+                                   (0x201B, 184, b""), (0xF883, 188, b"\x13"),
+                                   (0xF884, 192, b"\x13\x34")):
+        args = pack("<I", handle) + (key if opcode == 0x201A else pack("<I", 0x56783413))
+        for cpu in pair.both:
+            cpu.store(cpu.call_stack-196, b"\xA5"*176)
+            cpu.store(PAYLOAD, pack("<I", opcode)+args)
+        pair.call("le_message", 0x1E1C536, PAYLOAD, budget=50000)
+        if opcode in (0x201A, 0x201B):
+            response = pack("<BBBHBH", 14, 6, 1, opcode, 2, changed & 0xFFF)
+        else:
+            response = pack("<BBBBH", 15, 4, 2, 1, opcode)
+        expected = [(opcode, distance, pack("<H", handle)+body+b"\xA5"), (4, response)]
+        require(pair.factory.events == pair.rebuilt.events == expected,
+                f"Packed LE control {opcode:#x} {pair.factory.events} {pair.rebuilt.events}")
+
+    # Three advertising commands stage independent copies of the inline
+    # bytes. Mutating the copy must leave the queue entry untouched.
+    for opcode, name, target, size, distance in (
+            (0x2006, "le_adv_parameters", 0x1E1C23E, 15, 39),
+            (0x2008, "le_adv_data", 0x1E1C266, 32, 71),
+            (0x2009, "le_scan_response", 0x1E1C2A6, 32, 103)):
+        payload = bytes(range(size))
+        for cpu in pair.both:
+            def receive(parameters, *_, machine=cpu):
+                machine.events.append((machine.call_stack-parameters,
+                                       machine.load(parameters, size+1)))
+                machine.store(parameters, bytes(size))
+                return 0
+
+            cpu.hook(cpu.symbols.get(name, target), receive)
+            cpu.store(cpu.call_stack-196, b"\xA5"*176)
+            cpu.store(PAYLOAD, pack("<I", opcode)+payload)
+        pair.call("le_message", 0x1E1C536, PAYLOAD)
+        for cpu in pair.both:
+            require(cpu.events == [(distance, payload+b"\xA5")], f"Mailbox snapshot {name}")
+            require(cpu.load(PAYLOAD+4, size) == payload, f"Mailbox data ownership {name}")
     return pair.results()

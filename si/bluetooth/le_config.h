@@ -70,8 +70,8 @@ void le_set_public_address(void);
 void le_accept_init(void);
 const LeAddress *le_accepted(unsigned kind, const uint8_t address[6]);
 void le_accept_add(const uint8_t *parameters);
-int le_accept_remove(const uint8_t *parameters);
-int le_read_channels(uint8_t channels[5], const uint8_t *parameters);
+uint8_t le_accept_remove(const uint8_t *parameters);
+uint8_t le_read_channels(uint8_t channels[5], const uint8_t *parameters);
 
 enum { LE_MAX_TIME_US = 2120 };
 

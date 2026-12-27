@@ -109,7 +109,7 @@ void le_accept_add(const uint8_t *parameters)
     bt_format_address(peer->peer.address);
 }
 
-int le_accept_remove(const uint8_t *parameters)
+uint8_t le_accept_remove(const uint8_t *parameters)
 {
     ListHead *head = &le_info.accept_list;
     LIST_FOR_EACH_SAFE(entry, head)
@@ -130,7 +130,7 @@ int le_accept_remove(const uint8_t *parameters)
     return 0x12;
 }
 
-int le_read_channels(uint8_t channels[5], const uint8_t *parameters)
+uint8_t le_read_channels(uint8_t channels[5], const uint8_t *parameters)
 {
     LeLink *link = le_find(bt_read16(parameters, 0) & HANDLE_MASK);
     if (!link)

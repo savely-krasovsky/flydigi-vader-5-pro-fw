@@ -73,7 +73,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/radio_offset.o bluetooth/le_slot.o \
                    bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o bluetooth/le_submit.o \
                    bluetooth/le_service.o bluetooth/bytes.o bluetooth/le_peripheral.o bluetooth/le_config.o \
-                   bluetooth/le_link_command.o bluetooth/le_adv_command.o bluetooth/le_host.o \
+                   bluetooth/le_link_command.o bluetooth/le_adv_command.o bluetooth/le_host.o bluetooth/le_command.o \
                    bluetooth/le_meta.o bluetooth/le_event.o bluetooth/le_procedure.o \
                    bluetooth/le_connection.o bluetooth/le_pdu.o bluetooth/le_receive.o bluetooth/le_link.o \
                    bluetooth/slots.o bluetooth/afh.o bluetooth/search.o bluetooth/sniff_config.o bluetooth/sniff_window.o \
@@ -110,11 +110,15 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/lmp_handle.o bluetooth/lmp_name.o bluetooth/controller_mail.o \
                    bluetooth/controller.o bluetooth/controller_task.o bluetooth/worker.o bluetooth/hci.o \
                    bluetooth/classic_information.o bluetooth/classic_device.o bluetooth/link_control.o \
-                   bluetooth/link_policy.o bluetooth/dispatch.o \
+                   bluetooth/link_policy.o \
                    input/battery.o link/user.o usb/transfer.o usb/scsi.o)
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u radio_voice_yield \
        -u classic_baseband_command -u classic_link_policy -u classic_link_control \
+       -u le_send_acl -u le_adv_enable -u le_adv_disable -u le_adv_parameters \
+       -u le_suggested_tx_octets -u le_suggested_tx_time -u le_read_channels \
+       -u le_accept_add -u le_accept_remove -u le_write_default_length \
+       -u le_adv_data -u le_scan_response -u le_message -u le_hold_connection -u max_length_fields \
        -u controller_process -u hci_controller -u classic_reset -u hci_read_buffers -u hci_read_status \
        -u controller_launch -u controller_wait_ready -u controller_route_acl -u lmp_send_acl \
        -u worker_name_id -u workers_run -u workers_dispatch \
