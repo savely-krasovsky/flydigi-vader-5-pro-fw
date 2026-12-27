@@ -9,22 +9,31 @@ uint8_t feedback_ticks, feedback_left, feedback_right;
 
 static void clear_feedback(void)
 {
-    feedback_ticks = feedback_left = feedback_right = 0;
+    feedback_ticks = 0;
+    feedback_left = 0;
+    feedback_right = 0;
 }
 
 static void start_feedback(const FeedbackBinding *binding)
 {
-    feedback_ticks = binding->duration;
-    feedback_left = binding->motor == 2 ? 0 : binding->level;
-    feedback_right = binding->motor == 1 ? 0 : binding->level;
+    /* A profile update can arrive while the feedback timer is armed.
+     * Keep the selected motor and use one level for both outputs. */
+    uint8_t duration = binding->duration;
+    uint8_t motor = binding->motor;
+    feedback_ticks = duration;
+    uint8_t level = binding->level;
+    feedback_left = motor == 2 ? 0 : level;
+    feedback_right = motor == 1 ? 0 : level;
 }
 
-static void feedback(uint32_t buttons)
+static void feedback(void)
 {
     const FeedbackProfile *profile = &controller.feedback;
     if (!profile->enabled || profile->enabled == UNBOUND)
         return;
-    uint32_t previous = controller.feedback_buttons;
+    const volatile Controller *input = &controller;
+    uint32_t previous = input->feedback_buttons;
+    uint32_t buttons = input->flashplay_input.buttons;
     for (unsigned i = 0; i < FEEDBACK_BINDINGS; i++) {
         const FeedbackBinding *binding = &profile->bindings[i];
         if (binding->source == UNBOUND)
@@ -76,7 +85,7 @@ void flashplay_frame(void)
         controller.flashplay_length = 0;
         return;
     }
-    feedback(controller.flashplay_input.buttons);
+    feedback();
     if (controller.mapping_mode) {
         flashplay_send_direct();
         return;
