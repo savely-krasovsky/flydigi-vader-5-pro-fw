@@ -11,7 +11,9 @@
 #include <string.h>
 
 enum { WAIT_FHS, WAIT_EIR, RESULT_READY };
-enum { EIR_TYPES = 0xcc18, VALID_PACKET = 0x8f, INQUIRY_TRAIN = 4096 };
+enum { VALID_PACKET = 0x8f, INQUIRY_TRAIN = 4096 };
+enum { FHS = 2, DM1 = 3, DH1 = 4, DM3 = 10, DH3 = 11, DM5 = 14, DH5 = 15 };
+enum InquiryAction { AWAIT_PACKET, REPORT_PEER, RETRY_INQUIRY, MISSED_EIR };
 
 static inline void inquiry_check_limit(struct Inquiry *request)
 {
@@ -56,49 +58,75 @@ void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
     /* The result belongs to the frame being received. An alarm can
      * replace the request that supplies the history and callback. */
     InquiryResult *result = &inquiry->result;
+    enum InquiryAction action = AWAIT_PACKET;
     if ((status >> 8) != VALID_PACKET) {
         if (inquiry->substate != WAIT_EIR)
             return;
         inquiry->substate = RESULT_READY;
+        action = MISSED_EIR;
     }
     radio_gain(frame, true, 0);
     unsigned type = status & 15;
     unsigned length = (header >> 3) & 1023;
-    bool report = false;
-    /* Keep the owner of the FHS while sampling the AGC. */
     struct Inquiry *request = inquiry;
-    if (request->substate == WAIT_FHS && type == 2) {
-        FhsInfo *info = discovery_read_fhs(&result->remote, request->fhs);
-        info->peer.clock_offset = info->peer.clock - radio_rx_clock(frame);
-        info->rssi = radio_rssi(BT_AGC->release);
-        report = !info->extended;
-        if (!report)
-            ++request->substate;
-        else
-            BT_INQUIRY_BUFFER &= ~(1u << 31);
-        discovery_alarm(8);
-    } else if (request->substate == WAIT_EIR) {
-        report = EIR_TYPES & (1u << type);
-        /* A supported EIR is ready before the DMA buffer is released.
-         * For an unsupported type, release the buffer before rearming. */
-        if (report) {
-            request->substate = RESULT_READY;
-            BT_INQUIRY_BUFFER &= ~(1u << 31);
-        } else {
-            BT_INQUIRY_BUFFER &= ~(1u << 31);
-            request->substate = RESULT_READY;
+    switch (request->substate) {
+        case WAIT_FHS: {
+            if (type != FHS) {
+                action = RETRY_INQUIRY;
+                break;
+            }
+            /* The FHS owner stays fixed through the AGC sample. */
+            FhsInfo *info = &result->remote;
+            discovery_read_fhs(info, request->fhs);
+            info->peer.clock_offset = info->peer.clock - radio_rx_clock(frame);
+            info->rssi = radio_rssi(BT_AGC->release);
+            if (info->extended)
+                ++request->substate;
+            else {
+                BT_INQUIRY_BUFFER &= ~(1u << 31);
+                action = REPORT_PEER;
+            }
             discovery_alarm(8);
+            break;
         }
-    } else if (request->substate == WAIT_FHS) {
-        request->substate = RESULT_READY;
-        discovery_alarm(8);
+        case WAIT_EIR:
+            /* Release a supported EIR after marking the result ready.
+             * For other packet types, release first and then retry. */
+            switch (type) {
+                case DM1:
+                case DH1:
+                case DM3:
+                case DH3:
+                case DM5:
+                case DH5:
+                    request->substate = RESULT_READY;
+                    BT_INQUIRY_BUFFER &= ~(1u << 31);
+                    action = REPORT_PEER;
+                    break;
+                default:
+                    BT_INQUIRY_BUFFER &= ~(1u << 31);
+                    action = RETRY_INQUIRY;
+                    break;
+            }
+            break;
     }
-    if (report && !report_result(result, length))
-        return;
+    switch (action) {
+        case AWAIT_PACKET:
+        case MISSED_EIR:
+            break;
+        case REPORT_PEER:
+            if (!report_result(result, length))
+                return;
+            break;
+        case RETRY_INQUIRY:
+            inquiry->substate = RESULT_READY;
+            discovery_alarm(8);
+            break;
+    }
     /* The result callback can change ownership. The remaining count and
      * the subsequent deadline check use the same request. */
     request = inquiry;
-    if (report && request->limit && !--request->limit) {
+    if (action == REPORT_PEER && request->limit && !--request->limit) {
         request->complete(NULL);
         return;
     }

@@ -205,7 +205,7 @@ def inquiry_agc_handoff(elf, app):
     return pair.results()
 
 
-def inquiry_result_handoff(elf, app, extended):
+def inquiry_result_handoff(elf, app, extended, *, supported=True):
     pair, active, frame, pending, next_frame = inquiry_requests(elf, app, extended)
     if extended:
         receive(pair, frame, GOOD | 2, 10)
@@ -233,9 +233,15 @@ def inquiry_result_handoff(elf, app, extended):
 
         cpu.cpu.set_mmio(select)
         cpu.hook(complete, lambda result, *_, trace=trace: trace.append(result) or 0)
-    receive(pair, frame, GOOD | (3 if extended else 2), 11, bank=1, header=16 << 3)
+    kind = 3 if supported else 1
+    receive(pair, frame, GOOD | (kind if extended else 2), 11, bank=1, header=16 << 3)
     for cpu, trace in zip(pair.both, traces):
         cpu.cpu.set_mmio(cpu.mmio)
+        if not supported:
+            require(trace == [1], "Release an unsupported EIR before marking it ready")
+            require(cpu.read(active+2, "B") == (2,) and cpu.read(pending+2, "B") == (1,),
+                    "Rearm the owner of the unsupported packet")
+            continue
         require(trace == [2 if extended else 0, active+376], f"Inquiry ownership {trace}")
         require(cpu.read(pending+324, "B") == (1,) and cpu.load(active+380, 6) == PEER,
                 "Report the old peer and count it on the new request")
@@ -289,8 +295,8 @@ def compare_extended(elf, app):
     calls, covered = inquiry_agc_handoff(elf, app)
     counts += calls
     reached.update(covered)
-    for extended in (False, True):
-        calls, covered = inquiry_result_handoff(elf, app, extended)
+    for extended, supported in ((False, True), (True, True), (True, False)):
+        calls, covered = inquiry_result_handoff(elf, app, extended, supported=supported)
         counts += calls
         reached.update(covered)
     return counts, reached
