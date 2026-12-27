@@ -3,10 +3,20 @@
 import itertools
 import random
 
-from board import CONTROLLER, INPUT, packet
+from board import BOARD, CONTROLLER, INPUT, packet
 from diff_kernel import KernelPair
 from machine import Machine, require
 from rumble import Feedback, LATCHES, LEVELS, PROFILE, RUMBLE
+
+
+class RumbleDecoder(Machine):
+    ordered_windows = ((0x72D8, 4), (INPUT, 4))
+
+
+class MotorFeedback(Feedback):
+    # A Switch packet feeds both decoders. The next tick can publish the
+    # levels to Main, so observe both the controller and the SPI state.
+    ordered_windows = ((BOARD, 120), (0x72D8, 4), (CONTROLLER, 844), (INPUT, 20))
 
 
 class MotorObserver(Machine):
@@ -106,7 +116,7 @@ def compare_requests(elf, app):
 
 
 def compare(elf, app):
-    pair = KernelPair(elf, app, ((CONTROLLER, 600),), Feedback)
+    pair = KernelPair(elf, app, ((CONTROLLER, 600),), MotorFeedback)
     rng = random.Random(0x1E051FC)
     for profile, side, held, active in itertools.product((0, 1, 96, 144, 184, 224, 255),
                                                          (0, 1, 2), (0, 1), (0, 1)):
@@ -139,6 +149,8 @@ def compare(elf, app):
                 tick()
                 a, b = [dev.transfer(packet(0x24)) for dev in pair.both]
                 require(a == b, "Feedback over SPI")
+                if pair.factory.ram_order is not None:
+                    pair.factory.ram_order.check(pair.rebuilt.ram_order, "Feedback over SPI")
         pair.call("rumble_override", 0x1E0540E, 184, result=True)
         for _ in range(106):
             tick()
@@ -201,7 +213,7 @@ class BandObserver(Machine):
 def compare_bands(elf, app, exhaustive=False):
     from collections import Counter
 
-    a, b = Machine(app=app), Machine(elf=elf)
+    pair = KernelPair(elf, app, ((0x72D8, 2), (INPUT, 4)), RumbleDecoder)
     counts = Counter()
     original, candidate = BandObserver(app=app), BandObserver(elf=elf)
     rng = random.Random(0x1E05464)
@@ -261,16 +273,16 @@ def compare_bands(elf, app, exhaustive=False):
         for band in itertools.chain(special, band_vectors(exhaustive), (rng.randbytes(4)
                                                                        for _ in range(256))):
             history = rng.randbytes(2)
-            for device in (a, b):
+            for device in pair.both:
                 device.store(0x72D8, history)
                 device.store(INPUT, band)
-            left = a.call(address, INPUT)
-            right = b.call(name, INPUT)
-            require((left, a.load(0x72D8, 2), a.load(INPUT, 4)) ==
-                    (right, b.load(0x72D8, 2), b.load(INPUT, 4)),
-                    f"{name} {band.hex()} history {history.hex()}: {left} != {right}")
-            counts[name] += 1
-    return counts, a.coverage()
+            try:
+                pair.call(name, address, INPUT, result=True)
+            except AssertionError as error:
+                raise AssertionError(f"{name} {band.hex()} history {history.hex()}") from error
+    sweeps, visited = pair.results()
+    counts.update(sweeps)
+    return counts, visited
 
 
 class PacketObserver(Machine):
@@ -303,7 +315,7 @@ def compare_packets(elf, app):
         require(factory.receive(usb, request, flip) == expected, "Factory vibration copy order")
         require(rebuilt.receive(usb, request, flip) == expected, "Switch vibration byte order")
 
-    pair = KernelPair(elf, app, ((CONTROLLER, 844), (0x72D8, 2), (INPUT, 20)), Feedback)
+    pair = KernelPair(elf, app, ((CONTROLLER, 844), (0x72D8, 2), (INPUT, 20)), MotorFeedback)
     rng = random.Random(0x1E0574C)
     for usb, override, profile, timeout, kick, flags in itertools.product(
             (0, 1), (0, 1), (0, 96, 144, 184, 224, 7), (0, 1, 4, 5, 20), (0, 1), range(4)):
