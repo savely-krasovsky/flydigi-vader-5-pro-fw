@@ -234,7 +234,9 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.le.connection)"
         elif item.section == ".text.le_meta_event":
             selector = "*.lto.o(.text.le.meta)"
-        elif item.section == ".text.le_accept_init":
+        elif item.section == ".text.le_accepted":
+            selector = "*.lto.o(.text.le.filter)"
+        elif item.section == ".text.le_adv_received":
             selector = "*.lto.o(.text.le.host)"
         elif item.section == ".text.le_anchor_write":
             selector = "*.lto.o(.text.le.radio)"

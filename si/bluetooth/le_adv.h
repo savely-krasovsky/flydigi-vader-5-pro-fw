@@ -52,6 +52,7 @@ _Static_assert(sizeof(Advertising) == 116 && offsetof(Advertising, sender) == 4 
 enum { LE_PUBLIC, LE_RANDOM, LE_PUBLIC_IDENTITY, LE_RANDOM_IDENTITY };
 
 extern Advertising *advertising;
+void le_directed_peer(Advertiser *sender);
 void le_local_address(LeAddress *local, unsigned kind);
 void le_adv_local(LeSlot *slot, LeAddress *local, unsigned kind);
 uint8_t le_adv_schedule(Advertiser *sender);

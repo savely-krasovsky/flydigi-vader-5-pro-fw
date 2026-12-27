@@ -1,5 +1,5 @@
 #include "bluetooth/le_adv.h"
-#include "bluetooth/bytes.h"
+#include "bluetooth/le_config.h"
 #include "bluetooth/le_adv_radio.h"
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_service.h"
@@ -8,30 +8,26 @@
 
 enum { HARDWARE_FAILURE = 3 };
 
-static void le_directed_peer(Advertiser *sender)
+/* Setting the local address uses two short calls within this module. */
+void le_local_address(LeAddress *local, unsigned kind)
 {
-    if (!advertising)
-        goto missing;
-    const AdvParameters *params = &advertising->parameters;
-    if (params->mode != LE_ADV_DIRECTED_HIGH && params->mode != LE_ADV_DIRECTED_LOW)
-        return;
-    sender->peer.kind = params->peer.kind;
-    memcpy(sender->peer.address, params->peer.address, sizeof sender->peer.address);
-    bt_format_address(sender->peer.address);
-    if (!advertising)
-        goto missing;
-    unsigned local = advertising->parameters.address_kind;
-    if (local >= LE_PUBLIC_IDENTITY && local <= LE_RANDOM_IDENTITY)
-        sender->peer.kind = local;
-    le_control(sender->slot, LE_SET_PEER, (unsigned)sender->peer.kind, sender->peer.address);
-    le_control(sender->slot, LE_SET_FILTER_ADDRESS, (unsigned)sender->peer.kind,
-               sender->peer.address);
-    return;
-
-missing:
-    cpu_assert_debug();
-    for (;;) {
+    local->kind = kind;
+    switch (kind) {
+        case LE_PUBLIC:
+        case LE_PUBLIC_IDENTITY:
+            memcpy(local->address, le_info.public_address, sizeof local->address);
+            break;
+        case LE_RANDOM:
+        case LE_RANDOM_IDENTITY:
+            memcpy(local->address, le_info.random_address, sizeof local->address);
+            break;
     }
+}
+
+void le_adv_local(LeSlot *slot, LeAddress *local, unsigned kind)
+{
+    le_local_address(local, kind);
+    le_control(slot, LE_SET_LOCAL, (unsigned)local->kind, local->address);
 }
 
 uint8_t le_adv_schedule(Advertiser *sender)
@@ -40,12 +36,14 @@ uint8_t le_adv_schedule(Advertiser *sender)
     LeAdvSchedule schedule;
     schedule.channels = params->channels;
     schedule.count = 0;
-    for (unsigned i = 0; i < 3; ++i)
-        if (schedule.channels & (1u << i))
+    unsigned channel = 0;
+    do {
+        if (schedule.channels & (1u << channel))
             ++schedule.count;
-    schedule.filter = params->filter;
-    unsigned minimum = advertising->parameters.minimum;
+    } while (++channel != 3);
     unsigned maximum = advertising->parameters.maximum;
+    unsigned minimum = advertising->parameters.minimum;
+    schedule.filter = params->filter;
     switch (params->mode) {
         case LE_ADV_CONNECTABLE:
             schedule.interval = maximum;
