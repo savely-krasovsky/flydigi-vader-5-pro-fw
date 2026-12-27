@@ -192,19 +192,24 @@ class XInputSampling(Machine):
         steps = super().run(1)
         if self.snapshot is None:
             work = self.load(CONTROLLER + 1692, 20)
-            if work[self.offset] != 0xA5:
+            ready = (self.marker in self.cpu.r if self.marker is not None
+                     else work[self.offset] != 0xA5)
+            if ready:
                 self.snapshot = work
                 self.write(CONTROLLER + 12, "2B", 0x33, 0x44)
                 self.write(CONTROLLER + 650, "4H", 0x5555, 0x6666, 0x7777, 0x8888)
         return steps
 
-    def capture(self, offset):
+    def capture(self, offset=None, *, axis=None):
         self.offset, self.snapshot = offset, None
+        axes = (0x0110, 0x1220, 0x2330, 0x3440)
+        self.marker = None if axis is None else axes[axis]
+        require(self.marker not in self.cpu.r, "Unambiguous XInput stick sample")
         self.hook(self.symbols.get("usb_send_report", 0x1E05068), lambda *_: None)
         self.store(CONTROLLER, bytes(1756))
         self.write(CONTROLLER + 11, "3B", 15, 0x11, 0x22)
         self.write(CONTROLLER + 288, "I", 3 << 16)
-        self.write(CONTROLLER + 650, "4H", 0x0110, 0x1220, 0x2330, 0x3440)
+        self.write(CONTROLLER + 650, "4H", *axes)
         # No byte in the expected packet equals this sentinel.
         self.store(CONTROLLER + 1692, b"\xa5"*20)
         self.call(self.symbols.get("xinput_update", 0x1E05088))
@@ -258,7 +263,17 @@ def compare_xinput_ack(elf, app):
         require(snapshot == packet[:offset+1] + b"\xa5"*(19-offset),
                 f"XInput byte order at {offset}")
         require(d.capture(offset) == (snapshot, packet), f"Input change at byte {offset}")
-    return {"XInput acknowledgments": 21, "XInput sampling": 20}, a.coverage() | c.coverage()
+    # Right Y is the first read. Replacing all four axes after each
+    # sample leaves only the axes at lower indices from the new frame.
+    first = (0x8110, 0x9220, 0xA330, 0xB440)
+    second = (0xD555, 0xE666, 0xF777, 0x0888)
+    for axis in range(4):
+        axes = second[:axis] + first[axis:]
+        expected = pack("<6B4H6x", 0, 20, 0, 12, 0x33, 0x44, *axes)
+        require(c.capture(axis=axis) == d.capture(axis=axis) ==
+                (b"\xa5" * 20, expected), f"XInput axis sample {axis}")
+    return ({"XInput acknowledgments": 21, "XInput sampling": 20, "XInput axis order": 4},
+            a.coverage() | c.coverage())
 
 
 def compare_xinput(elf, app):
