@@ -245,6 +245,7 @@ def compare(elf, app):
     if ram is not None:
         require(not ram.events and not comparison.rebuilt.ram_order.events,
                 "Unchecked RAM accesses")
-        print(f"ReportBoard ordered factory RAM: {ram.reads} reads, {ram.writes} writes",
+        print(f"ReportBoard ordered factory RAM: {ram.reads} reads, {ram.writes} writes, "
+              f"{ram.transfers} ROM spans",
               flush=True)
     return comparison.count, comparison.original.coverage()

@@ -9,7 +9,7 @@ from diff_lmp_release import DecoderPort, connected
 from diff_lmp_role import advance
 from diff_radio_link import open_link
 from diff_sniff import FIRST, SECOND, pop
-from events import prepare_events, take_event
+from events import CURRENT, QUEUE, prepare_events, take_event
 from machine import require
 
 HANDLE = 0x4EC4
@@ -41,11 +41,99 @@ def compare(elf, app):
             require(event(pair) == expected, "Disconnect the assigned synchronous handle")
             pair.call("lmp_esco_close", 0x1E1CD1E, FIRST, reason)
         require(not event(pair), "No duplicate or silent disconnect report")
+    # Supply identical nonzero stack contents for a raw cross-CPU comparison.
+    # The full negotiation below also checks frames left by different callers.
+    for cpu in pair.both:
+        prepare_events(cpu)
+    for start in (0x21, 0xc0):
+        previous = bytes(range(start, start+20))
+        for cpu in pair.both:
+            cpu.store(cpu.call_stack-24, previous)
+        pair.call("controller_voice_request", 0x1E17F4A)
+        for cpu in pair.both:
+            require(take_event(cpu) is not None, "Controller requested a synchronous link")
+            require(cpu.load(CURRENT, 20) == voice_event(previous), "Full voice notification")
+        pair.check("Voice notification stack residue")
     return pair.results()
 
 
+def voice_event(previous):
+    # controller_voice_request assigns six bytes of a twenty-byte SystemEvent.
+    data = bytearray(previous)
+    data[0] = 16
+    data[4:9] = pack("<IB", 0x43545200, 1)
+    return bytes(data)
+
+
+class VoicePort(DecoderPort):
+    """Keep the unused bytes tied to the stack that supplied them."""
+
+    # Cover the whole 256-byte ring, including transfers across its end.
+    begin = QUEUE + 36
+    end = begin + 256
+    ordered_windows = (*DecoderPort.ordered_windows[:-1], (DATA, end - DATA))
+    request_entry = None
+    pending_event = None
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.request_entry = self.symbols.get("controller_voice_request", 0x1E17F4A)
+        self.cpu.add_breakpoint(self.request_entry)
+        self.notifications = []
+
+    def run(self, count):
+        ran = super().run(count)
+        if self.cpu.pc == self.request_entry:
+            require(self.pending_event is None, "Previous voice notification was not copied")
+            # One saved return address precedes the local event.
+            source = self.cpu.get_reg("sp") - 24
+            data = voice_event(self.load(source, 20))
+            self.pending_event = source, data
+            self.notifications.append(data)
+            if ran < count:
+                ran += super().run(count - ran)
+        return ran
+
+    def call(self, *args, **kwargs):
+        result = super().call(*args, **kwargs)
+        require(self.pending_event is None, "Incomplete voice notification")
+        return result
+
+    def copy(self, dst, src, size, unused):
+        result = super().copy(dst, src, size, unused)
+        if size == 0:
+            return result
+        if self.begin <= dst < self.end:
+            require(self.pending_event is not None, "Unexpected voice notification")
+            source, pending = self.pending_event
+            expected = pending[:size]
+            require(src == source and len(expected) == size, "Voice event source and size")
+            self.pending_event = (source+size, pending[size:]) if size < len(pending) else None
+            ring, tag, offset = dst, "memcpy destination", self.call_stack - src
+        elif self.begin <= src < self.end:
+            require(self.notifications, "Voice event underflow")
+            pending = self.notifications[0]
+            expected = pending[:size]
+            require(dst == CURRENT+20-len(pending) and len(expected) == size, "Voice dequeue")
+            if size < len(pending):
+                self.notifications[0] = pending[size:]
+            else:
+                self.notifications.pop(0)
+            ring, tag, offset = src, "memcpy source", dst - CURRENT
+        else:
+            return result
+        # Check every byte, including the caller's previous stack contents.
+        # Compare the position of each validated transfer between CPUs.
+        require(self.load(dst, size) == expected, "Voice event and untouched stack")
+        if self.ram_order is not None:
+            events = self.ram_order.events
+            require(events[-1] == (tag, ring, size, expected), "Voice event ring transfer")
+            events[-1] = (tag + " (voice)", ring, size, offset)
+        return result
+
+
 def compare_parameters(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, VoicePort)
     pair.windows += ((HANDLE, 1),)
     for cpu in pair.both:
         prepare_events(cpu)
@@ -124,7 +212,7 @@ def compare_parameters(elf, app):
 
 
 def voice_link(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, VoicePort)
     for cpu in pair.both:
         cpu.write(FIRST+40, "BBB", 10, 0, 1)
         cpu.write(FIRST+140, "I", 0x1E1E152)
