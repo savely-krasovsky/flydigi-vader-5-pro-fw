@@ -73,6 +73,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/radio_offset.o bluetooth/le_slot.o \
                    bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o bluetooth/le_submit.o \
                    bluetooth/le_service.o bluetooth/bytes.o bluetooth/le_peripheral.o bluetooth/le_config.o \
+                   bluetooth/le_adv_radio.o bluetooth/le_adv_schedule.o \
                    bluetooth/le_link_command.o bluetooth/le_adv_command.o bluetooth/le_host.o bluetooth/le_command.o \
                    bluetooth/le_meta.o bluetooth/le_event.o bluetooth/le_procedure.o \
                    bluetooth/le_connection.o bluetooth/le_pdu.o bluetooth/le_receive.o bluetooth/le_link.o \
@@ -117,6 +118,9 @@ USB_CONTROL_API := usb_control_status usb_control_write usb_ack_status usb_ack_d
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u radio_voice_yield \
        -u classic_baseband_command -u classic_link_policy -u classic_link_control \
+       -u le_rx_alloc -u le_tx_alloc -u le_set_filter -u le_adv_timeout \
+       -u le_set_adv_channels -u le_register_power \
+       -u le_adv_packet -u le_adv_start -u le_local_address -u le_adv_local -u le_adv_schedule \
        -u le_send_acl -u le_adv_enable -u le_adv_disable -u le_adv_parameters \
        -u le_suggested_tx_octets -u le_suggested_tx_time -u le_read_channels \
        -u le_accept_add -u le_accept_remove -u le_write_default_length \
@@ -166,7 +170,7 @@ OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # modules still have independently placed functions in the partial link.
 MODULES := bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq \
            bluetooth/hci_event bluetooth/hid_input bluetooth/host_start bluetooth/inquiry_event \
-           bluetooth/le_adv_schedule bluetooth/le_alloc \
+           bluetooth/le_alloc \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
            bluetooth/lmp_command bluetooth/lmp_forward bluetooth/lmp_role_request bluetooth/lmp_scan \
