@@ -219,7 +219,13 @@ def compare_service(elf, app):
     pair.call("event_start", 0x1E2A0E8, result=True)
     for cpu in pair.both:
         cpu.write(RUNNING, "I", owner)
+    # The pool is one allocation holding two consecutive listeners. Removing
+    # a free entry updates its neighbours but preserves the links in its CRC.
+    first, second = pair.factory.read(DISPATCHER+28, "II")
+    require(second == first+28, "Two pooled listeners")
     for index, priority in enumerate((2, 7, 2)):
+        if index < 2:
+            links = pair.factory.load((first, second)[index], 8)
         tick = (0x12340000, 0xFFFF, 0x10001)[index]
         for cpu in pair.both:
             cpu.crc_input.clear()
@@ -227,6 +233,8 @@ def compare_service(elf, app):
         pair.call("event_register", 0x1E2A152, priority, CALLBACK+2*index, budget=30000)
         require(pair.factory.crc_input == pair.rebuilt.crc_input, "Complete listener CRC input")
         record = pair.factory.crc_input
+        if index < 2:
+            require(record[:8] == links, "Pooled listener retains its previous links")
         require(len(record) == 28 and record[20:26] == pack("<4BH", 0, 0, priority, 255,
                                                            tick & 0xFFFF),
                 "Listener flags, priority, type mask and tick before registration")
