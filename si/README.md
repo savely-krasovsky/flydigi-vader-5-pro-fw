@@ -33,7 +33,7 @@ in Space Station 4.2.2.3. The script checks the container before running
 [jl-misctools](https://github.com/kagaimiq/jl-misctools) and keeps just
 `work/si/app.bin`. Both files belong to their respective owners. Keep them
 outside version control. To skip extraction, pass `REF=/path/to/app.bin`
-to `audit`, `diff` or `match`.
+to `audit`, `diff`, `practical` or `match`.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -105,6 +105,28 @@ controller startup with RF calibration skipped. It also compares
 One connection test replaces the LLData record at the scheduling callback.
 The access address and CRC have already been copied at that point. The radio
 uses the updated window, interval, hop and channel map.
+
+### Test the independent application
+
+After obtaining the reference and [setting up Main](../main/README.md),
+run the standalone suite from the repository root.
+
+```sh
+make -C si practical DIFF_JOBS=4
+```
+
+This builds `application.bin`, runs the unit tests and ARM interoperation
+on its ELF, and compares the flat image with the original from reset.
+It then runs the differential suite with ordered RAM checks enabled.
+The [runner](tests/diff.py) omits the eleven component probes that call
+internal stages of the gamepad loop. The complete loop runs as linked.
+
+`si/out/sdk/application-execution.json` records the input hashes, call
+counts by comparison and the union of factory instruction bytes visited
+in these comparisons. Unit tests, ARM interoperation and extra flat-file
+boots contribute no bytes to this total. The layout and component suite
+keeps its own `execution.json`. Both reports describe emulator coverage.
+They do not measure functional completeness or hardware safety.
 
 ## Build and test the recovered code
 

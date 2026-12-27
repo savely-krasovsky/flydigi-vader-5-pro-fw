@@ -20,7 +20,7 @@ audit:
 
 .DEFAULT_GOAL := all
 BIN := $(dir $(PI32_CLANG))
-ifneq ($(filter image check-image compare-image,$(MAKECMDGOALS)),)
+ifneq ($(filter image check-image compare-image practical,$(MAKECMDGOALS)),)
 SDK ?= 1
 endif
 include sdk/Makefile.inc
@@ -327,7 +327,7 @@ $(OUT)/%.o: %.S Makefile
 
 export PI32V2_EMU_BUILD := $(abspath $(WORK)/emu-build)
 EMU := $(WORK)/test-cpu/pi32v2_emu/emu.c
-TESTS := check check-main diff diff-axis diff-rumble $(if $(filter 1,$(SDK)),check-image compare-image)
+TESTS := check check-main diff diff-axis diff-rumble $(if $(filter 1,$(SDK)),check-image compare-image practical)
 $(TESTS): export PYTHONPATH := $(abspath $(WORK)/test-cpu)$(if $(PYTHONPATH),:$(PYTHONPATH))
 $(TESTS): | $(EMU)
 $(EMU): tools/emulator.py tools/requirements.txt
@@ -342,16 +342,20 @@ format:
 format-check:
 	$(CLANG_FORMAT) --dry-run -Werror $(SOURCES) $(HEADERS) sdk/*.c sdk/*.h
 
+DIFF_FLAGS := $(SDK_MODE) $(if $(DIFF_JOBS),-j $(DIFF_JOBS))
 diff: $(OUT)/layout.elf $(ELF)
-	$(PYTHON) tests/diff.py $< "$(REF)" --component $(ELF) $(SDK_MODE) $(if $(DIFF_JOBS),-j $(DIFF_JOBS))
+	$(PYTHON) tests/diff.py $< "$(REF)" --component $(ELF) $(DIFF_FLAGS)
 
 .PHONY: check check-main
 check: $(ELF) $(OUT)/layout.elf
 	SI_ELF=$(ELF) $(PYTHON) -m unittest discover -s tests
 	SI_ELF=$(OUT)/layout.elf $(PYTHON) -m unittest discover -s tests
 
-check-main: $(ELF) $(OUT)/layout.elf $(if $(filter 1,$(SDK)),$(OUT)/application.elf)
+.PHONY: main-elf
+main-elf:
 	$(MAKE) -C ../main OUT=../out/main all ../out/main/layout.txt
+
+check-main: $(ELF) $(OUT)/layout.elf $(if $(filter 1,$(SDK)),$(OUT)/application.elf) | main-elf
 	set -e; for elf in $^; do \
 	    $(PYTHON) tests/interop.py ../out/main/main.elf "$$elf"; \
 	done
@@ -401,6 +405,14 @@ $(OUT)/application.elf: $(LAYOUT_OBJECTS) $(SDK_INPUTS) $(RUNTIME) $(LINK_SCRIPT
 
 $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
 	$(PYTHON) tools/image.py $< $@
+
+# Run every comparison with a public entry point on the same ELF.
+.PHONY: practical
+practical: $(OUT)/application.bin | main-elf
+	SI_ELF=$(OUT)/application.elf $(PYTHON) -m unittest discover -s tests
+	$(PYTHON) tests/interop.py ../out/main/main.elf $(OUT)/application.elf
+	$(PYTHON) tests/image_boot.py $(OUT)/application.elf $< "$(REF)"
+	SI_RAM_ORDER=1 $(PYTHON) tests/diff.py $(OUT)/application.elf "$(REF)" --standalone $(DIFF_FLAGS)
 
 check-image: $(OUT)/$(IMAGE).bin
 	$(PYTHON) tests/image_boot.py $(OUT)/$(IMAGE).elf $<
