@@ -6,8 +6,17 @@ from collections import Counter
 from context import ELAPSED, JIFFIES, RATE, Contexts
 from diff_memory import MemoryPair
 from kernel import MAX, QUEUE, READY, RUNNING, SCHEDULER, SCHEDULER_WINDOWS, STORAGE, TASKS
-from machine import require
-from memory import STACKS
+from machine import IRQ_STACK, require
+from memory import STACKS, SWI_CLEAR
+
+
+class SwitchingContexts(Contexts):
+    def mmio(self, address, width, write, value):
+        # context_irq saved the task's registers on USP. At the final
+        # handoff stack_switch must have no C call frame left on SSP.
+        if address == SWI_CLEAR and write:
+            require(self.cpu.get_reg("sp") == IRQ_STACK, "Extra frame at scheduler handoff")
+        return super().mmio(address, width, write, value)
 
 
 def compare(elf, app):
@@ -17,7 +26,7 @@ def compare(elf, app):
     for priorities, pages in (((0, 1), (3, 5)), ((0, 3, 3), (4, 6, 9)),
                               ((0, 1, 7, 7, 7), (4, 7, 12, 10, 8))):
         windows = (*SCHEDULER_WINDOWS, (JIFFIES, 4), (ELAPSED, 4), (STACKS, 204), (0x2D000, 0x3000))
-        pair = MemoryPair(elf, app, windows, Contexts)
+        pair = MemoryPair(elf, app, windows, SwitchingContexts)
         for cpu in pair.both:
             cpu.prepare(priorities, pages)
             first, = cpu.read(RUNNING, "I")
