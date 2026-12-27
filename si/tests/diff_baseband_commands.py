@@ -49,10 +49,13 @@ def compare_settings(elf, app):
         complete(pair, 0x0c14, name.ljust(248, b"\0"))
     for write, read, data in ((0x0a, 9, b"\1"), (0x1c, 0x1b, b"\x00\x08\x12\x00"),
                               (0x1e, 0x1d, b"\x00\x10\x18\x00"), (0x20, 0x1f, b"\1"),
-                              (0x24, 0x23, b"\x08\x25\x01"), (0x56, 0x55, b"\1"),
-                              (0x56, 0x55, b"\0")):
+                              (0x24, 0x23, b"\x08\x25\x81"), (0x24, 0x23, b"\x08\x25\x01"),
+                              (0x56, 0x55, b"\1"), (0x56, 0x55, b"\0")):
         command(pair, 0x0c00 + write, data)
         complete(pair, 0x0c00 + write)
+        if write == 0x24:
+            require(pair.factory.read(DEVICE+84, "I") == (int.from_bytes(data, "little"),),
+                    "Write all 24 device class bits without sign extension")
         command(pair, 0x0c00 + read)
         complete(pair, 0x0c00 + read, data)
     command(pair, 0x0c33, bytes.fromhex("4000 10 0800 0400"))
