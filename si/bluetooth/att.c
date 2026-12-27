@@ -187,21 +187,13 @@ AttBearer att_current_bearer(void)
     return (AttBearer){{handle[0], handle[1]}, {channel[0], channel[1]}};
 }
 
-static void set_bearer(uint8_t *reply, AttBearer bearer)
-{
-    reply[H4_HANDLE] = bearer.handle[0];
-    reply[H4_HANDLE + 1] = bearer.handle[1];
-    reply[L2CAP_CHANNEL] = bearer.channel[0];
-    reply[L2CAP_CHANNEL + 1] = bearer.channel[1];
-}
-
 void att_send_packet(const uint8_t *packet, AttBearer bearer)
 {
     uint8_t reply[ATT_TEMPLATE_CAPACITY];
     unsigned size = packet[ACL_SIZE] + 5;
     for (unsigned i = 0; i < size; i++)
         reply[i] = packet[i];
-    set_bearer(reply, bearer);
+    att_set_bearer(reply, bearer);
     hci_send_acl(reply + 1, size - 1);
 }
 
@@ -213,7 +205,7 @@ void att_send_template(const uint8_t *packet)
 void att_read_value(const uint8_t *value, uint8_t length, AttBearer bearer)
 {
     uint8_t reply[ATT_READ_CAPACITY];
-    set_bearer(reply, bearer);
+    att_set_bearer(reply, bearer);
     reply[ACL_SIZE] = length + 5;
     reply[ACL_SIZE + 1] = (length + 5) >> 8;
     reply[L2CAP_SIZE] = length + 1;
