@@ -2,10 +2,23 @@
 
 from collections import Counter
 
+from elftools.elf.constants import SH_FLAGS
 from elftools.elf.elffile import ELFFile
 
 from diff_boot import BOOT, PARAMETERS
 from machine import DATA, DATA_SIZE, FLASH, IRQ_STACK, RETURN, Machine, require
+
+
+def copied_zeros(image):
+    # Several scheduler and radio objects lie in the RAM copy, before
+    # the separate BSS clear range. They have no ELF load bytes.
+    for section in image.iter_sections():
+        if section["sh_type"] != "SHT_NOBITS" or not section["sh_flags"] & SH_FLAGS.SHF_ALLOC:
+            continue
+        start, size = section["sh_addr"], section["sh_size"]
+        if size and start < DATA_SIZE:
+            require(start + size <= DATA_SIZE, f"{section.name} crosses the RAM image end")
+            yield section.name, start, size
 
 
 def load_image(cpu, elf):
@@ -59,6 +72,10 @@ def compare(elf, app):
                                                  b"abcdefgh"), "Loader parameters")
         require(cpu.read(BOOT, "B") == (2,), "VM alignment")
     require(factory.load(BOOT, 40) == rebuilt.load(BOOT, 40), "Handoff")
+    with open(elf, "rb") as stream:
+        for name, start, size in copied_zeros(ELFFile(stream)):
+            require(factory.load(start, size) == rebuilt.load(start, size) == bytes(size),
+                    f"{name} after reset")
     return Counter(reset=1), factory.coverage()
 
 
