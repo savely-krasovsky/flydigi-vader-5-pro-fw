@@ -928,6 +928,12 @@ def compare_timing(elf, app):
     return pair.results()
 
 
+class RadioExchange(LePort):
+    # Follow the slot owner, both DMA pools and their selectors across
+    # command handling and interrupt delivery, including slot replacement.
+    ordered_windows = ((LAYER, 556), *DMA, (EXCHANGE+0x2140, 4), (POWER, 372))
+
+
 def radio_pair(elf, app, model=LePort):
     windows = (*DMA, *POOL_WINDOWS, (POWER, 372), (0x11320, 4), (0x493C, 1028), (0x4FB8, 12),
                (0x117A8, 8), (0x28000, 0x3F00), (0x2CC00, 0x3380))
@@ -998,7 +1004,9 @@ def compare_slots(elf, app):
     return pair.results()
 
 
-class ConnectionSetup(LePort):
+class ConnectionSetup(RadioExchange):
+    ordered_windows = (*RadioExchange.ordered_windows, (PAYLOAD, 64))
+
     # Single-step just one transition to observe intermediate DMA writes.
     option_trace = None
     debug_index = None
