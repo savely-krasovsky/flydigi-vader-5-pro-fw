@@ -22,6 +22,8 @@ static inline int8_t radio_rssi(unsigned reading)
     return -1 - (int)(reading & 63) - gain_offset[(reading >> 8) & 63];
 }
 
+enum LinkPowerAdjustment radio_frame_agc(const RadioFrame *frame);
+void radio_track_rx(RadioLink *link);
 void radio_receive_frame(RadioFrame *frame);
 void radio_receive_limit(unsigned index, uint8_t percent);
 extern const ActivityOps connection_ops;

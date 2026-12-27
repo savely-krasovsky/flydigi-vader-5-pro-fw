@@ -64,6 +64,12 @@ enum {
     LINK_POWER_INTERVAL = 0x78,
 };
 
+enum LinkPowerAdjustment {
+    POWER_UNCHANGED,
+    POWER_DECREASE,
+    POWER_INCREASE,
+};
+
 typedef struct {
     /* RX publishes a request before advancing the retry interval.
      * TX completion and the peer's LMP responses also change these flags. */

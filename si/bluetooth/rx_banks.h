@@ -22,15 +22,11 @@ static inline unsigned radio_rx_select(RadioRxSnapshot ready, unsigned first, un
     if (first) {
         if (ready.high & 1)
             return 1;
-        if (ready.low & 1)
-            return 0;
-    } else {
-        if (ready.low & 1)
-            return 0;
-        if (ready.high & 1)
-            return 1;
+        return ready.low & 1 ? 0 : fallback;
     }
-    return fallback;
+    if (ready.low & 1)
+        return 0;
+    return ready.high & 1 ? 1 : fallback;
 }
 
 static inline bool radio_rx_advance(RadioRxSnapshot *ready, unsigned bank)
