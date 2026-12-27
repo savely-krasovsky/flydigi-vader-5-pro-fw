@@ -27,6 +27,11 @@ SELECT, RELEASE, SECTORS_QUERY, ONLINE = 39, 40, 103, 108
 
 
 class Disk(Media):
+    # The fixture puts both sector banks and the replacement media context
+    # between the endpoint table and the end of the second sector buffer.
+    ordered_windows = ((CONTROLLER, 6712), (JIFFIES, 4), (0x119f8, 272),
+                       (STATE, OTHER_SECTORS + 4096 - STATE), (TASK_STACK-112, 64))
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.disk = bytearray(Random(0x1E00FBE).randbytes(DISK_SECTORS * SECTOR_SIZE))
