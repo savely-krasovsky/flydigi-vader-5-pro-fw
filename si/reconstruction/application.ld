@@ -68,6 +68,7 @@ SECTIONS
         */bluetooth/att*.o(.text .text.*)
         */bluetooth/gatt.o(.text .text.*)
         */bluetooth/serial.o(.text .text.*)
+        *.lto.o(.text.sdp.reply)
         INCLUDE reconstruction/devices.ld
         INCLUDE reconstruction/stores.ld
         *(.rodata.event_hooks)
@@ -93,7 +94,7 @@ SECTIONS
         *.lto.o(.text.detach_activity .text.schedule_next .text.sniff_request)
         *.lto.o(.text.bt_rf_code .text.radio_* .text.classic_* .text.slot_* .text.lmp_* .text.ssp_* .text.tws_*)
         *.lto.o(.text.packet_* .text.le.* .text.afh_* .text.controller_* .text.thread)
-        *.lto.o(.text.sdp.reply .text.hci_* .text.bluetooth_connect .text.bluetooth_disconnect)
+        *.lto.o(.text.hci_* .text.bluetooth_connect .text.bluetooth_disconnect)
         *.lto.o(.text.le_* .text.list_connect)
         *.lto.o(.text.discovery_* .text.search_* .text.listen_for_* .text.pause_* .text.send_page)
         *.lto.o(.text.transmit_* .text.receive_* .text.queue_received)

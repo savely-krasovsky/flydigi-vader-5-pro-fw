@@ -19,7 +19,7 @@ typedef struct {
     uint32_t opcode;
     union {
         uint32_t option;
-        uint8_t key[16];
+        uint8_t key[16], passkey[4];
         struct {
             uint32_t length;
             uint8_t data[16];
@@ -39,7 +39,8 @@ typedef struct {
 } LmpRequest;
 
 _Static_assert(sizeof(LmpRequest) == 24 && offsetof(LmpRequest, opcode) == 0 &&
-                   offsetof(LmpRequest, pin.data) == 8 && offsetof(LmpRequest, voice.setting) == 12,
+                   offsetof(LmpRequest, passkey) == 4 && offsetof(LmpRequest, pin.data) == 8 &&
+                   offsetof(LmpRequest, voice.setting) == 12,
                "Link control request");
 
 /* The role machine receives the command word by reference. Host commands
