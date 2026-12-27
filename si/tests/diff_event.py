@@ -110,6 +110,7 @@ class EventPort(Storage):
         super().__init__(seed=False, **options)
         self.start_stacks()
         self.delivery = []
+        self.skipped = None
         for i in range(3):
             self.hook(CALLBACK+2*i, lambda event, arg, *_, slot=i: self.handle(event, arg, slot))
 
@@ -123,6 +124,22 @@ class EventPort(Storage):
         kind, = self.read(event, "B")
         require(self.read(DISPATCHER+4, "B") == (int(kind == 1),), "Key dispatch guard")
         self.delivery.append((kind, slot))
+        # During the last event, take the next listener out of the chain
+        # and put it back from the final callback. Both calls happen before
+        # the dispatcher regains the interrupt lock.
+        if kind == 4 and self.read(event+8, "I") == (9,):
+            if slot == 1:
+                first, = self.read(DISPATCHER+28, "I")
+                middle, = self.read(first, "I")
+                last, = self.read(middle, "I")
+                self.skipped = first, middle, last
+                self.write(first, "I", last)
+                self.write(last+4, "I", first)
+            elif slot == 2:
+                first, middle, last = self.skipped
+                self.write(first, "I", middle)
+                self.write(last+4, "I", middle)
+                self.skipped = None
         if kind == 1 and slot == 0:
             self.write(event+1, "B", 1)
 
@@ -156,13 +173,19 @@ class EventPort(Storage):
         self.cpu.set_reg("sp", self.call_stack)
         self.cpu.set_reg("rets", RETURN)
         self.cpu.pc = self.symbols.get("event_task", 0x1E2A274)
-        for _ in range(9):
+        self.write(self.call_stack-4, "I", 0xA55A55AA)
+        for _ in range(11):
             self.resume(self.cpu.pc, 60000, stops)
             semaphore, ticks = self.cpu.r[:2]
             if not ticks:
                 require(self.read(DISPATCHER+20, "I") == (semaphore,), "Waiting for new events")
                 return
             require(ticks == 4000, "Callback timeout")
+            sp = self.cpu.get_reg("sp")
+            require(sp == self.call_stack-24, "Six-word event task frame")
+            callback, *args = self.read(sp, "6I")
+            require(callback in (CALLBACK, CALLBACK+2, CALLBACK+4), "Registered event handler")
+            require(args == [0x202, CURRENT, 0, semaphore, 0xA55A55AA], "Five callback words")
             self.run_listener(task)
             require(self.read(semaphore+56, "I") == (1,), "Mailbox posted completion")
         raise AssertionError("Event task did not drain the ring")
@@ -194,11 +217,14 @@ def compare_service(elf, app):
                 "Listener flags, priority, type mask and tick before registration")
     post(pair, pack("<B7xBBB9x", 1, 0, 0, 7))
     post(pair, pack("<B3xIIII", 16, 0x43545200, 1, 0, 0))
+    post(pair, pack("<B3xIIII", 4, 0x43484700, 9, 0, 0))
     dispatcher = pair.call("task_find", 0x14EA, 0x1E163EA, result=True)
     for cpu in pair.both:
         cpu.write(RUNNING, "I", dispatcher)
         cpu.dispatch(owner)
         require(cpu.delivery == [(4, 1), (4, 0), (4, 2), (1, 1), (1, 0),
-                                 (16, 1), (16, 0), (16, 2)], "Priority, registration order and consumption")
+                                 (16, 1), (16, 0), (16, 2), (4, 1), (4, 2)],
+                "Priority, registration order, consumption and live successor")
+        require(cpu.skipped is None, "Event listener restored")
     pair.check("System event dispatch")
     return pair.results()

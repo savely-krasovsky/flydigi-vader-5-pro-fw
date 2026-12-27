@@ -10,7 +10,6 @@ typedef struct {
 
 _Static_assert(sizeof(EventHook) == 8, "static event handler");
 
-enum { EVENT_HOOKS = 1 };
-extern const EventHook event_hooks[EVENT_HOOKS];
+extern const EventHook event_hooks[], event_hooks_end[];
 
 #endif

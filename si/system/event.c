@@ -49,9 +49,14 @@ static void deliver(Listener *listener, Semaphore *completion)
 {
     enum { NOTIFY_TWO_ARGUMENTS = 0x202 };
     semaphore_create(completion, 0);
-    uint32_t args[] = {(uintptr_t)listener->callback, NOTIFY_TWO_ARGUMENTS,
-                       (uintptr_t)&current_event, (uintptr_t)listener->context,
-                       (uintptr_t)completion};
+    /* BR23 reserves six words in the dispatcher frame. Only the five
+     * words through the completion semaphore go into the mailbox. */
+    uint32_t args[6];
+    args[0] = (uintptr_t)listener->callback;
+    args[1] = NOTIFY_TWO_ARGUMENTS;
+    args[2] = (uintptr_t)&current_event;
+    args[3] = (uintptr_t)listener->context;
+    args[4] = (uintptr_t)completion;
     while (!listener->available) {
         MessageResult result = task_post(listener->task, MESSAGE_CALLBACK | listener->id, 5, args);
         if (result == MESSAGE_FULL) {
@@ -60,7 +65,7 @@ static void deliver(Listener *listener, Semaphore *completion)
         }
         if (result == MESSAGE_OK) {
             listener->posting = 0;
-            if (semaphore_wait(completion, events.timeout_ms / TICK_MS) == WAIT_TIMEOUT)
+            if (semaphore_wait(completion, startup.events.timeout_ms / TICK_MS) == WAIT_TIMEOUT)
                 event_abort();
         }
         break;
@@ -71,8 +76,7 @@ static void deliver(Listener *listener, Semaphore *completion)
 static void dispatch_event(Semaphore *completion)
 {
     current_event.consumed = 0;
-    for (unsigned i = 0; i < EVENT_HOOKS; ++i) {
-        const EventHook *hook = &event_hooks[i];
+    for (const EventHook *hook = event_hooks; hook < event_hooks_end; ++hook) {
         if (current_event.type & hook->types) {
             hook->callback(&current_event);
             if (current_event.consumed) {
@@ -81,32 +85,44 @@ static void dispatch_event(Semaphore *completion)
             }
         }
     }
-    const char *owner = events.owner;
+    const char *owner = startup.events.owner;
     interrupt_lock();
-    ListHead *head = &events.handlers;
-    for (ListHead *link = head->next; link != head; link = link->next) {
-        Listener *listener = (Listener *)link;
-        if (listener->available || !listener->callback || !(listener->mask & current_event.type))
-            continue;
-        if (owner && !events.broadcast && (events.selected_types & current_event.type) &&
-            strcmp(listener->task, owner))
-            continue;
+    ListHead *head = &startup.events.handlers;
+    Listener *next = (Listener *)head->next;
+    for (;;) {
+        uint8_t type = current_event.type;
+        bool any_task = !(startup.events.selected_types & type) || startup.events.broadcast;
+        Listener *listener;
+        for (;;) {
+            listener = next;
+            if ((ListHead *)listener == head) {
+                free(completion);
+                startup.events.broadcast = 0;
+                interrupt_unlock();
+                return;
+            }
+            next = (Listener *)listener->link.next;
+            if (listener->available || !listener->callback || !(listener->mask & type))
+                continue;
+            if (!owner || any_task || !strcmp(listener->task, owner))
+                break;
+        }
         listener->posting = 1;
         interrupt_unlock();
         deliver(listener, completion);
-        if (events.broadcast)
+        if (startup.events.broadcast)
             current_event.consumed = 0;
         else if (current_event.consumed) {
             free(completion);
             return;
         }
         interrupt_lock();
-        if (!owner)
-            owner = events.owner;
+        if (!owner && startup.events.owner)
+            owner = startup.events.owner;
+        /* The callback may have changed the list while it was unlocked. */
+        if (listener->link.next != (ListHead *)next)
+            next = (Listener *)listener->link.next;
     }
-    free(completion);
-    events.broadcast = 0;
-    interrupt_unlock();
 }
 
 void event_task(void)
@@ -115,16 +131,16 @@ void event_task(void)
     if (!ready)
         event_abort();
     semaphore_create(ready, 0);
-    events.ready = ready;
+    startup.events.ready = ready;
     for (;;) {
         interrupt_lock();
-        if (!event_dequeue(events.queue)) {
+        if (!event_dequeue(startup.events.queue)) {
             interrupt_unlock();
-            semaphore_wait(events.ready, 0);
+            semaphore_wait(startup.events.ready, 0);
             continue;
         }
         if (current_event.type == EVENT_KEY)
-            events.key_busy = 1;
+            startup.events.key_busy = 1;
         interrupt_unlock();
         Semaphore *completion = malloc(sizeof *completion);
         if (!completion)
@@ -132,7 +148,7 @@ void event_task(void)
         dispatch_event(completion);
         interrupt_lock();
         if (current_event.type == EVENT_KEY)
-            events.key_busy = 0;
+            startup.events.key_busy = 0;
         interrupt_unlock();
     }
 }

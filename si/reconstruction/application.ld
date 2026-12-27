@@ -70,6 +70,8 @@ SECTIONS
         */bluetooth/serial.o(.text .text.*)
         INCLUDE reconstruction/devices.ld
         INCLUDE reconstruction/stores.ld
+        *(.rodata.event_hooks)
+        event_hooks_end = .;
         *(.rodata.targets)
         idle_targets_end = .;
         INCLUDE reconstruction/file_systems.ld

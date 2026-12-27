@@ -7,4 +7,4 @@ static void key_event(SystemEvent *event)
     (void)event;
 }
 
-const EventHook event_hooks[EVENT_HOOKS] = {{EVENT_KEY, key_event}};
+const EventHook event_hooks[] = {{EVENT_KEY, key_event}};
