@@ -929,14 +929,14 @@ def compare_acl(elf, app):
     return pair.results()
 
 
-def setup_test(elf, app, scenario, port=IrqPort):
+def setup_test(elf, app, scenario, port=IrqPort, *, packet_type=4):
     pair, link = connected(elf, app, port)
     frame, = pair.factory.read(link+228, "I")
     test = pair.call("lmp_malloc", 0x1E1CD82, 36, result=True)
     for cpu in pair.both:
         cpu.store(test, bytes(36))
         cpu.write(link+276, "I", test)
-        cpu.write(test, "7B", scenario, 0, 13, 47, 0, 2, 4)
+        cpu.write(test, "7B", scenario, 0, 13, 47, 0, 2, packet_type)
         cpu.write(test+8, "H", 7)
         cpu.write(frame+32, "HH", 0x4004, 0x4004)
         cpu.write(frame+90, "BB", 1, 1)
@@ -1029,6 +1029,34 @@ def compare_test(elf, app):
             packet, = cpu.read(link+232, "I")
             require(packet != link+232 and cpu.read(packet+8, "HB") == (4, 3) and
                     cpu.load(packet+32, 4) == bytes(range(4)), "Completed DUT packet lost")
+        counts += pair.counts
+        reached.update(pair.factory.coverage())
+
+    # The header carries ten bits of payload length. Cross the byte
+    # boundary and reach the DH5 and 3-DH5 limits on opposite DMA banks.
+    for bank, kind, length in ((1, 15, 256), (0, 47, 257), (0, 15, 339), (1, 47, 1021)):
+        pair, link, frame, _ = setup_test(elf, app, 5, packet_type=kind)
+        payload = bytes((7*i + (i >> 8)) & 255 for i in range(length))
+        for cpu in pair.both:
+            buffer, = cpu.read(link+92+4*bank, "I")
+            cpu.store(buffer, payload)
+        receive(pair, frame, GOOD | (kind & 15), 27, bank=bank, header=length << 3 | 2)
+        for cpu in pair.both:
+            packet, = cpu.read(link+264+4*bank, "I")
+            require(packet and cpu.read(packet+8, "HH") == (length, length) and
+                    cpu.read(frame+36+2*bank, "H") == (length << 3 | 6,) and
+                    cpu.load(packet+24, length) == payload, "DUT loopback length and contents")
+        counts += pair.counts
+        reached.update(pair.factory.coverage())
+
+    # Damaged DM1 data can refresh supervision in an active test, but
+    # must never be delivered to the controller as a valid LMP packet.
+    for bank in (0, 1):
+        pair, link, frame, _ = setup_test(elf, app, 5)
+        receive(pair, frame, 0x9203, 23, bank=bank, header=4 << 3 | 3)
+        require(pair.factory.read(link+60, "I") == (23,) and
+                pair.factory.read(link+232, "II") == (link+232, link+232) and
+                pair.factory.read(frame+92+bank, "B") == (0,), "DUT damaged control packet")
         counts += pair.counts
         reached.update(pair.factory.coverage())
 
