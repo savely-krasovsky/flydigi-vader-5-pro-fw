@@ -10,11 +10,14 @@ from board import BOARD, CONTROLLER, TX, packet
 from bus import COUNT, DIRECTION, EDGE, WAKE, SpiClock
 from charging import CONFIG, DETECT, LVCMP, Charging
 from controller_start import prepare_controller
+from diff_dongle import check_hci
+from diff_le import RADIOS, SLOTS
 from diff_le_adv import PEER
 from diff_reset import load_image
 from files import entry
+from first_boot import ADDRESS, FORMAT, TRIM, FirstBoot
 from flash_port import SpiFlash
-from host_radio import ATT, Peripheral, direct_report, input_notification, main_sample
+from host_radio import ATT, direct_report, input_notification, main_sample
 from led import Lights
 from machine import require
 from nor import VM_DATA
@@ -100,7 +103,7 @@ def identity_queries(serial, version):
     return [(query, data+bytes([sum(data) & 255])) for query, data in exchanges]
 
 
-class ScheduledCompanion(SpiClock, Peripheral):
+class ScheduledCompanion(SpiClock, FirstBoot):
     """Clock one byte at a time while SI tasks keep their live contexts."""
 
     def __init__(self, elf):
@@ -124,13 +127,31 @@ class ScheduledCompanion(SpiClock, Peripheral):
         self.spi_edge(line)
 
 
-def check_scheduled_exchange(main, component):
+def check_scheduled_exchange(main, component, *, cold):
     """Connect a synthetic LE peer while the real ARM client drives SPI."""
     si = ScheduledCompanion(component)
-    si.advertise()
+    if cold:
+        si.launch_without_profile(None, FORMAT + ADDRESS + TRIM, trim_address=VM_DATA+4)
+        si.peer_bytes()
+        si.checkpoints = None
+        require(si.read(CONTROLLER+508, "I") == (0,), "Unexpected wireless host")
+    else:
+        si.advertise()
+
     arm = Firmware(Path(main).read_bytes())
     bridge = ArmBus(arm.cpu, si)
     serial, version = identify(arm, si)
+    if cold:
+        # Only IDENTIFY carries the serial. SELECT accepts the serial
+        # argument in the client API but leaves it out of the SPI frame.
+        address = arm.call(sym("device_info")) + field("DeviceInfo.serial")
+        si.next_frame()
+        require(arm.call(sym("board_select"), 4, 1, address, len(serial), limit=10000000) == 1,
+                "Main could not select Flashplay")
+        require(si.requests[-1] == packet(0x20, b"\x04\x01"), "Main SELECT frame")
+        check_hci([(kind, data) for kind, data in si.next_frame() if kind != "led"], 20, 1)
+        require(si.read(SLOTS, "I") == (RADIOS,), "Flashplay advertiser after SELECT")
+    saved = si.contents()
     arm.call(sym("status_mode"), 6)  # CONNECTION_FLASHPLAY
     arm.call(sym("status_percent"), 77)
     inputs = PACKET + 128
@@ -208,8 +229,13 @@ def check_scheduled_exchange(main, component):
     exchange(41)
     require(not step() and si.notifications() == [status, direct_report(41)],
             "ARM raw controls to LE transmit banks")
-    require(bridge.clocks == 320 and len(si.requests) == 4, "Scheduled exchange size")
-    print(f"Main ARM and scheduled SI exchanged {bridge.clocks} SPI bytes with LE identity and input")
+    require(si.contents() == saved, "Flashplay traffic changed NOR")
+    requests = 5 if cold else 4
+    require(bridge.clocks == 64 * requests + 2 * 32 and len(si.requests) == requests,
+            "Scheduled exchange size")
+    startup = "cold boot" if cold else "saved profile"
+    print(f"Main ARM and scheduled SI exchanged {bridge.clocks} SPI bytes with LE identity "
+          f"and input ({startup})")
 
 
 def flashplay_identity(si, request, serial, version):
@@ -429,4 +455,5 @@ def check(main, component):
 if __name__ == "__main__":
     check(*sys.argv[1:])
     if Path(sys.argv[2]).name == "application.elf":
-        check_scheduled_exchange(*sys.argv[1:])
+        for cold in (False, True):
+            check_scheduled_exchange(*sys.argv[1:], cold=cold)

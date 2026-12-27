@@ -18,10 +18,15 @@ the 13-byte Main serial number and the SI version from `board_version`
 to two Flashplay notifications. It checks the serial bytes, reversed
 version octets and both checksums before the radio send.
 
-For `application.elf` the [scheduled exchange](../tests/interop.py) boots SI
-into Flashplay and connects a simulated LE peer. On Main, `device_init`
-builds a serial number from a synthetic STM32 UID. Only the ARM client
-runs, so its settings store is uninitialized and it selects the default
+For `application.elf` the [scheduled exchange](../tests/interop.py) runs
+twice. The first boot has a saved Flashplay request. The second starts
+with erased record stores. SI formats the VM, completes calibration and
+waits for Main to send IDENTIFY and SELECT. The ARM client selects group
+4 with action 1 and SI starts advertising on the same scheduler. Each
+run connects a simulated LE peer.
+
+On Main, `device_init` builds a serial number from a synthetic STM32 UID.
+Only the ARM client runs, so its settings store is uninitialized and it selects the default
 model. The test follows Main's IDENTIFY request to a GATT read of version
 7.2.2.8 and checks the serial and SI version notifications in both LE
 transmit banks.
@@ -30,8 +35,9 @@ Main's `companion_reports_update` builds a 24-byte report from sample
 controls, including both triggers and all six IMU words. The ARM client
 reads the peer's two motor levels. After subscription, the SI user task
 packs Main's input into a direct notification in the second LE TX bank.
-The processors exchange 320 SPI bytes across IDENTIFY, three input frames
-and two read-only polls with different setup delays. The model connects
+The first run exchanges 320 SPI bytes across IDENTIFY, three input frames
+and two read-only polls with different setup delays. SELECT adds 64 bytes
+on a cold start. Neither run changes NOR during LE traffic. The model connects
 chip select edges and individual SPI bytes. The clocks run independently.
 
 The [upload test](../tests/interop.py) pauses a colour transfer after the first
