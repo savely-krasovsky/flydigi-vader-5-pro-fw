@@ -1076,7 +1076,13 @@ three erase sizes. The driver rejects an erase if its aligned address
 equals the aligned flash limit. That equality test is not a general bounds
 check.
 
-The [VM store](storage/vm.c) splits up to 16 KiB into two equal banks.
+The [VM store](storage/vm.c) reads the partition descriptor on every
+open. A second open requests a reset without changing the index.
+Startup caps the length at 16 KiB and halves it, leaving an odd byte
+unused. Only alignment code 1 below 8 KiB selects page erases.
+When a copy completed before the old bank was erased, startup writes
+the previous active bit as a 32-bit word to the copied bank before
+selecting it. Both recovery paths use the same stack word.
 The in-memory index contains one 16-bit offset per key. Startup scans
 records until the first failed CRC, including the 4095-byte body implied
 by an erased header. A dirty tail or more than 80 percent occupancy

@@ -32,7 +32,7 @@ static inline uint16_t vm_header_length(const VmHeader header)
     return ((uint16_t)header[VM_HEADER_LENGTH_HIGH] << 8 | header[VM_HEADER_KEY_LENGTH]) >> 4;
 }
 
-static inline uint16_t vm_header_key(const VmHeader header)
+static inline unsigned vm_header_key(const VmHeader header)
 {
     return ((uint16_t)header[VM_HEADER_KEY_LENGTH] << 8 | header[VM_HEADER_KEY_LOW]) & 0xfff;
 }
