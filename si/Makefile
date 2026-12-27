@@ -106,6 +106,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/sniff_schedule.o bluetooth/sniff_request.o \
                    bluetooth/lmp_switch.o bluetooth/lmp_role_result.o \
                    bluetooth/lmp_free.o bluetooth/lmp_alloc.o \
+                   bluetooth/acl_receive.o \
                    bluetooth/lmp_handle.o bluetooth/lmp_name.o bluetooth/controller_mail.o \
                    bluetooth/controller.o bluetooth/controller_task.o bluetooth/worker.o bluetooth/hci.o \
                    bluetooth/classic_information.o bluetooth/classic_device.o bluetooth/link_control.o \

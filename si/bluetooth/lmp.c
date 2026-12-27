@@ -106,14 +106,6 @@ _Static_assert(sizeof feature_fields == sizeof catalog.feature_fields &&
                    sizeof extended_fields == sizeof catalog.extended_fields,
                "Classic feature request formats");
 
-void lmp_process(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request)
-{
-    if (!connection->role_handler)
-        return;
-    while (connection->role_handler(connection, packet, request)) {
-    }
-}
-
 void lmp_request_features(LmpConnection *connection)
 {
     lmp_request(connection, catalog.feature_fields, LMP_FEATURES_REQUEST, hci_info.features[0]);

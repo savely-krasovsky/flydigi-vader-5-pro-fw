@@ -112,8 +112,8 @@ int lmp_master_pair(LmpConnection *connection, uint8_t opcode, uint8_t extended,
                     ReceivePacket *packet, const LmpRequest *request);
 int lmp_master_encrypt(LmpConnection *connection, uint8_t opcode, uint8_t extended,
                        const LmpRequest *request);
-int lmp_master(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request);
-int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const LmpRequest *request);
+int lmp_master(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command);
+int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command);
 void lmp_decode(LmpConnection *connection, ReceivePacket *packet, uint8_t *opcode,
                 uint8_t *extended, uint8_t *reason);
 void lmp_start_encryption(LmpConnection *connection);

@@ -49,6 +49,43 @@ def delivery(ptr, data):
     return 2, ptr + 28, pack("<HH", 0x2008, len(data)) + data
 
 
+def receive_handoff(pair):
+    # Back the CPU callback window with a normal connection record. Swap
+    # its radio link at the busy store, before the first queue is selected.
+    address = 0x30000
+    active = LINKS + 320
+    queue = active + 232
+    packets = [enqueue(pair, 3, data, queue=queue) for data in (b"\x02\0", b"\x06\0")]
+    for cpu in pair.both:
+        def observe(location, width, write, value, cpu=cpu):
+            offset = location - address
+            if not 0 <= offset <= 144 - width:
+                return cpu.mmio(location, width, write, value)
+            if write:
+                cpu.store(FIRST+offset, value.to_bytes(width, "little"))
+                if offset == 8 and value == 1:
+                    cpu.write(FIRST+116, "I", active)
+            else:
+                return int.from_bytes(cpu.load(FIRST+offset, width), "little")
+
+        def dispatch(connection, packet, command, _, cpu=cpu):
+            cpu.events.append((connection, packet, cpu.call_stack-command,
+                               cpu.read(command, "I")[0]))
+            return 0
+
+        cpu.cpu.set_mmio(observe)
+        cpu.hook(ROLE, dispatch)
+    pair.call("lmp_receive", 0x1E1F1F6, address, budget=50000)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        # Eleven saved words and one command word shared across the batch.
+        require(cpu.events == [(address, ptr, 48, 0) for ptr in packets],
+                f"Control packet dispatch {cpu.events}")
+        require(cpu.read(FIRST+8, "B") == (0,) and cpu.read(queue, "II") == (queue, queue),
+                "Busy cleared after draining the replacement link")
+        cpu.write(FIRST+116, "I", LINKS)
+
+
 def compare(elf, app):
     pair = prepare(elf, app)
     pair.call("lmp_receive", 0x1E1F1F6, 0)
@@ -81,6 +118,7 @@ def compare(elf, app):
     second = enqueue(pair, 2, data)
     receive(pair, (FIRST, control, (0,)), delivery(second, data))
     pair.call("radio_release_packet", 0x1E23830, second)
+    receive_handoff(pair)
     for cpu in pair.both:
         cpu.write(LINKS+17, "B", 1)
     enqueue(pair, 2, data)

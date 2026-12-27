@@ -80,8 +80,8 @@ static void open_connection(RadioLink *link, uint8_t role)
                 lmp_query_name(connection, NULL, NULL);
             } else {
                 connection->role_handler = lmp_master;
-                LmpRequest request = {.opcode = 0};
-                lmp_master(connection, NULL, &request);
+                uint32_t command = 0;
+                lmp_master(connection, NULL, &command);
             }
             connection->timer = timer_add(connection, lmp_connection_timeout, 5000);
         }

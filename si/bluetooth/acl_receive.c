@@ -1,3 +1,7 @@
+/* The Classic LMP section uses short calls to the role dispatcher and
+ * to the host queue from the receive loop. */
+#pragma code_seg(".text.classic_lmp_code.receive")
+
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/transport.h"
 #include "system/interrupt.h"
@@ -6,17 +10,12 @@
 
 enum { L2CAP_HEADER = 4, ACL_TIMEOUT_MS = 10000 };
 
-void radio_release_packet(ReceivePacket *packet)
+void lmp_process(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command)
 {
-    if (packet)
-        receive_release(packet);
-    interrupt_lock();
-    for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
-        RadioLink *link = (RadioLink *)item;
-        if (link->frame && !link->rx_blocked && !link->test)
-            radio_drain_rx(link, 0);
+    if (!connection->role_handler)
+        return;
+    while (connection->role_handler(connection, packet, command)) {
     }
-    interrupt_unlock();
 }
 
 /* The host takes one packet at a time. Audio packets may still have a
@@ -43,10 +42,8 @@ void lmp_resume_acl(LmpConnection *connection)
     interrupt_unlock();
 }
 
-static unsigned frame_size(const ReceivePacket *packet)
-{
-    return (packet->data[0] | packet->data[1] << 8) + L2CAP_HEADER;
-}
+/* The first ACL fragment starts with the little-endian L2CAP payload length. */
+#define L2CAP_FRAME_SIZE(packet) (((packet)->data[0] | (packet)->data[1] << 8) + L2CAP_HEADER)
 
 static ReceivePacket *assemble(LmpConnection *connection, ReceivePacket *packet)
 {
@@ -56,7 +53,7 @@ static ReceivePacket *assemble(LmpConnection *connection, ReceivePacket *packet)
             radio_release_packet(first);
             connection->fragment = NULL;
         }
-        if (packet->length >= frame_size(packet))
+        if (packet->length >= L2CAP_FRAME_SIZE(packet))
             return packet;
         connection->fragment = packet;
         return NULL;
@@ -65,8 +62,8 @@ static ReceivePacket *assemble(LmpConnection *connection, ReceivePacket *packet)
         radio_release_packet(packet);
         return NULL;
     }
-    unsigned size = frame_size(first);
-    if (first->length + packet->length > size) {
+    unsigned size = L2CAP_FRAME_SIZE(first);
+    if (packet->length + first->length > size) {
         radio_release_packet(first);
         connection->fragment = NULL;
         radio_release_packet(packet);
@@ -83,8 +80,9 @@ static ReceivePacket *assemble(LmpConnection *connection, ReceivePacket *packet)
 
 static void deliver(LmpConnection *connection, ReceivePacket *packet)
 {
-    packet->hci[0] = connection->handle;
-    packet->hci[1] = (connection->handle >> 8) | (packet->llid == ACL_CONTINUATION ? 0x10 : 0x20);
+    const uint8_t *handle = (const uint8_t *)&connection->handle;
+    packet->hci[0] = handle[0];
+    packet->hci[1] = handle[1] | (packet->llid == ACL_CONTINUATION ? 0x10 : 0x20);
     packet->hci[2] = packet->length;
     packet->hci[3] = packet->length >> 8;
     uint16_t channel = packet->data[2] | packet->data[3] << 8;
@@ -100,29 +98,38 @@ static void deliver(LmpConnection *connection, ReceivePacket *packet)
     lmp_resume_acl(connection);
 }
 
+/* The radio can hand off the link when the LMP connection becomes busy.
+ * Snapshot its current queue before locking, once per dequeue. */
+static ReceivePacket *next_received(const volatile LmpConnection *connection)
+{
+    ListHead *queue = &connection->link->received;
+    interrupt_lock();
+    ListHead *item = queue->next;
+    if (item == queue) {
+        interrupt_unlock();
+        return NULL;
+    }
+    ListHead *previous = item->previous;
+    list_connect(item->next, previous);
+    interrupt_unlock();
+    return (ReceivePacket *)item;
+}
+
 void lmp_receive(LmpConnection *connection)
 {
+    uint32_t command = 0;
     if (!connection || !connection->link)
         return;
 
     connection->busy = 1;
     for (;;) {
-        ListHead *queue = &connection->link->received;
-        interrupt_lock();
-        ListHead *item = queue->next;
-        if (item == queue) {
-            interrupt_unlock();
+        ReceivePacket *packet = next_received(connection);
+        if (!packet)
             break;
-        }
-        list_join(item->next, item->previous);
-        interrupt_unlock();
-
-        ReceivePacket *packet = (ReceivePacket *)item;
         if (connection->timer)
             timer_modify(connection->timer, ACL_TIMEOUT_MS);
         if (packet->llid == ACL_CONTROL) {
-            LmpRequest request = {.opcode = 0};
-            lmp_process(connection, packet, &request);
+            lmp_process(connection, packet, &command);
             radio_release_packet(packet);
         } else if (connection->link->discard_acl) {
             radio_release_packet(packet);
@@ -133,4 +140,19 @@ void lmp_receive(LmpConnection *connection)
         }
     }
     connection->busy = 0;
+}
+
+#pragma code_seg()
+
+void radio_release_packet(ReceivePacket *packet)
+{
+    if (packet)
+        receive_release(packet);
+    interrupt_lock();
+    for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
+        RadioLink *link = (RadioLink *)item;
+        if (link->frame && !link->rx_blocked && !link->test)
+            radio_drain_rx(link, 0);
+    }
+    interrupt_unlock();
 }

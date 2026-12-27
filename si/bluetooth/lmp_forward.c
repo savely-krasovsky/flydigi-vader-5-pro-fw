@@ -10,7 +10,7 @@ static inline void forward_request(LmpConnection *connection, const LmpRequest *
         for (;;) {
         }
     }
-    lmp_process(connection, NULL, request);
+    lmp_process(connection, NULL, &request->opcode);
 }
 
 void lmp_address_request(const uint8_t *address, const LmpRequest *request)
