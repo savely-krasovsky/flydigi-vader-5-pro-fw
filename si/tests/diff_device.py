@@ -7,6 +7,41 @@ from machine import require
 
 HANDLE, OPS, BUFFER = 0x1D000, 0x1D020, 0x1D100
 READ, WRITE, CONTROL, CLOSE = 0x1DF0600, 0x1DF0602, 0x1DF0604, 0x1DF0606
+OPEN, REGISTRY = 0x1DF0608, 0x1E29874
+
+
+def check_open(pair):
+    # This board only registers a charger with an init method. For open and
+    # close, substitute a RAM operations table in each model's node data.
+    for cpu in pair.both:
+        node = cpu.symbols.get("devices", REGISTRY)
+        cpu.write(node + 4, "I", OPS)
+        cpu.write(OPS, "8I", 0, 0, OPEN, READ, WRITE, 0, CONTROL, CLOSE)
+        cpu.write(HANDLE, "3I", 0, 0, 0)
+        cpu.write(BUFFER, "16s", b"ch?rge")
+
+        def open_driver(name, result, argument, _, model=cpu):
+            model.events.append((OPEN, name, argument))
+            if not argument:
+                return -1
+            model.write(result, "I", HANDLE)
+            return 0
+
+        cpu.hook(OPEN, open_driver)
+
+    for argument, count in ((0, 0), (BUFFER + 16, 1), (BUFFER + 32, 2)):
+        handle = pair.call("device_open", 0x1E298E0, BUFFER, argument, result=True)
+        require(handle == (HANDLE if count else 0), "Driver open result")
+        for cpu in pair.both:
+            require(cpu.events == [(OPEN, BUFFER, argument)], "Open callback parameters")
+            require(cpu.read(HANDLE, "3I") == (count, 0, OPS if count else 0),
+                    "Driver reference and operations")
+    for count in (1, 0):
+        pair.call("device_close", 0x1E298BA, HANDLE, result=True)
+        for cpu in pair.both:
+            require(cpu.read(HANDLE, "I") == (count,), "Driver reference release")
+            require(cpu.events == ([] if count else [(CLOSE, (HANDLE,))]),
+                    "Driver close on final reference")
 
 
 def compare(elf, app):
@@ -41,4 +76,5 @@ def compare(elf, app):
             pair.call(name, pc, HANDLE, *args, result=True)
             require(pair.factory.events == pair.rebuilt.events == (expected if installed else []),
                     f"{name}: driver callback")
+    check_open(pair)
     return pair.results()

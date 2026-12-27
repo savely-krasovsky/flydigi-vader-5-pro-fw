@@ -15,29 +15,35 @@ void devices_start(void)
  * A mismatch returns the one-based position of the first different byte. */
 unsigned device_name_compare(const char *name, const char *pattern)
 {
-    for (unsigned i = 0; i < UINT32_MAX; i++) {
+    for (unsigned i = 0; i < UINT32_MAX; ++i) {
         char a = name[i], b = pattern[i];
-        if (!a || !b)
-            return a == b ? 0 : i + 1;
-        if (a != b && a != '*' && a != '?' && b != '*' && b != '?')
-            return i + 1;
+        if (!a) {
+            if (!b)
+                return 0;
+        } else if (b && (a == b || b == '?' || b == '*' || a == '?' || a == '*'))
+            continue;
+        return i + 1;
     }
     return 0;
 }
 
+static void device_acquire(Device *device)
+{
+    critical_enter();
+    device->references++;
+    interrupt_unlock();
+}
+
 Device *device_open(const char *name, void *argument)
 {
-    for (unsigned i = 0; i < DEVICE_COUNT; i++) {
-        const DeviceNode *node = &devices[i];
+    Device *device;
+    for (const DeviceNode *node = devices; node < devices_end; node++) {
         if (device_name_compare(node->name, name))
             continue;
-        Device *device;
         if (node->ops->open(name, &device, argument))
             return NULL;
         device->ops = node->ops;
-        critical_enter();
-        device->references++;
-        interrupt_unlock();
+        device_acquire(device);
         return device;
     }
     return NULL;
