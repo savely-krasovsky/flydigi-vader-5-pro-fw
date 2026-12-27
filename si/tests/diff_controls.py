@@ -166,6 +166,36 @@ def compare(elf, app):
     return pair.results()
 
 
+def compare_easing(elf, app):
+    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls")
+    rng = Random(CONTROLS)
+    # At the start of the right contact, replace the original positive
+    # input while the contact routine runs. The timer uses the new sample.
+    for level, ticks in product((-1, 0, 1), (0, 1, 4, 255)):
+        def change_activity(cpu):
+            if cpu.cpu.pc != cpu.symbols.get("track_start_axis", 0x1E07A68):
+                return False
+            cpu.write(STATE+20, "b", level)
+            return True
+
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.store(MAPPING, b"\xff"*900)
+            cpu.store(CHORDS, b"\xff"*36)
+            cpu.store(CONTROLLER+1088, bytes(32))
+            cpu.write(STATE+23, "B", ticks)
+            cpu.write(INPUT, "I4B", 0, 128, 128, 255, 128)
+            cpu.write(MAPPING+25, "B", 13)
+            cpu.observe = change_activity
+        pair.tick()
+        expected = 1 if level > 0 else max(0, ticks-1)
+        for cpu in pair.both:
+            require(cpu.observe is None, "Right contact started")
+            require(cpu.read(STATE+23, "B") == (expected,), "Activity after right contact start")
+    return pair.results()
+
+
 def compare_directions(elf, app):
     pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls")
     rng = Random(CONTROLS)

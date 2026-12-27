@@ -157,9 +157,9 @@ static void ease_right(bool moving)
         if (type >= MAP_RIGHT_AXIS && type <= MAP_PAN)
             moving = true;
     }
+    if (state->activity[1] > 0 && !moving)
+        track_start_axis(AXIS_SOURCE + 1);
     if (state->activity[1] > 0) {
-        if (!moving)
-            track_start_axis(AXIS_SOURCE + 1);
         state->active_ticks[1] = 1;
     } else if (state->active_ticks[1]) {
         state->active_ticks[1]--;
