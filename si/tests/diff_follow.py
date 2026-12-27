@@ -90,6 +90,24 @@ def compare(elf, app):
         require(pair.factory.read(TRACKS + 4, "HH") == (1048, 1000 + 16 * gain),
                 "Trigger retains the selected gain while follow and ease sample it again")
 
+    # Threshold crossing publishes the gate. The age override can set
+    # it a second time if an intervening event clears it.
+    for time, threshold in product((29, 30, 31, 255), (1, 30, 60, 120, 255)):
+        for cpu in pair.both:
+            cpu.store(MAPPING, bytes(900))
+            cpu.store(STATE, bytes(148))
+            cpu.store(TRACKS, bytes(36))
+            cpu.write(STATE, "I", 1)
+            cpu.write(STATE + 4, "b2xb2xb", 60, -30, 125)
+            cpu.write(TRACKS + 3, "B", 24)
+            cpu.write(TRACKS + 15, "B", threshold)
+            cpu.write(TRACKS + 20, "H", time)
+            cpu.release_trigger = True
+        pair.call("track_trigger", 0x1E08012, 0, 0, 0)
+        require(all(not cpu.release_trigger for cpu in pair.both), "First threshold crossing")
+        require(pair.factory.read(TRACKS + 23, "Bx3b") == (time > 30, 60, -30, 125),
+                "Threshold gate at the hold boundary")
+
     def replace_delta(cpu, x, y, *_):
         # Simulate another sample arriving during the magnitude calculation.
         cpu.events.append(("delta", x & 0xffff, y & 0xffff))
