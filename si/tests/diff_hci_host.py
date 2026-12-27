@@ -9,8 +9,8 @@ from collections import Counter
 from pathlib import Path
 from struct import pack
 
-from board import CONTROLLER, packet as board_packet
-from bus import DMA_IRQ
+from board import BOARD, CONTROLLER, RX, TX as BOARD_TX, packet as board_packet
+from bus import ADDRESS, COUNT, DMA_IRQ, PENDING, SPI
 from diff_dongle import boot_pointers, compare_state
 from diff_le import EXCHANGE, LAYER, RADIOS, SLOTS, list_entries
 from diff_le_adv import PEER
@@ -27,6 +27,66 @@ from switch_burst import guard_failure, pending_during_switch
 
 
 HOST_ACL = 0x400002
+MOTORS = BOARD+105
+
+
+class MotorTransfer(Peripheral):
+    """Request Main SPI completion between the host's two motor writes."""
+
+    publication = None
+    acl_step = 0
+    deferred = None
+
+    def arm(self, request, levels):
+        self.spi_select(True)
+        require(self.regs[ADDRESS] == RX and self.regs[COUNT] == len(request), "Motor request DMA")
+        self.store(RX, request)
+        old = self.load(MOTORS, 2)
+        require(old[0] != levels[0] and old[1] != levels[1], "Both motors must change")
+        self.publication = old, levels
+        self.start_step = self.cpu.steps
+
+    def run(self, count):
+        if self.deferred:
+            entries, after = self.deferred
+            steps = super().run(1)
+            cpu = self.cpu
+            cpu.irq_line(DMA_IRQ, 0)
+            require(cpu.get_reg("irq_entries") == entries+1 and cpu.get_reg("reti") == after and
+                    cpu.get_reg("icfg") == 0x208, "Priority 3 DMA IRQ after right motor")
+            self.deferred = None
+            return steps
+        if not self.publication or self.acl_step < self.start_step:
+            return super().run(count)
+        old, new = self.publication
+        levels = self.load(MOTORS, 2)
+        if levels == old:
+            return super().run(1)
+        task, = self.read(RUNNING, "I")
+        require(self.load(task+8, 8) == b"btstack\0" and levels == new[:1]+old[1:],
+                "Host publishes left before right")
+        self.publication = None
+
+        # The emulator defers pending interrupts until the end of the
+        # conditional block. Neither byte may be sampled on its own.
+        cpu = self.cpu
+        self.write_step = cpu.steps-self.start_step
+        entries = cpu.get_reg("irq_entries")
+        self.regs[SPI] |= PENDING
+        cpu.irq_line(DMA_IRQ, 1)
+        steps = super().run(1)
+        require(cpu.get_reg("irq_entries") == entries and self.load(MOTORS, 2) == new,
+                "Both motor writes must complete before SPI IRQ entry")
+        self.deferred = entries, cpu.pc
+        return steps
+
+    def finish(self):
+        require(self.publication is None and self.deferred is None and
+                self.regs[ADDRESS] == BOARD_TX and self.regs[COUNT] == 32, "Pending SPI reply")
+        reply = self.load(BOARD_TX, 32)
+        self.spi_edge(DMA_IRQ)
+        self.spi_select(False)
+        return reply
 
 
 def observe_host(cpu, reports):
@@ -47,6 +107,7 @@ def observe_host(cpu, reports):
 
     def receive(packet, size, *_):
         require(owner() == b"btstack", "Host ACL consumer")
+        cpu.acl_step = cpu.cpu.steps
         events.append(("receive", packet, cpu.load(packet, size)))
 
     def route(packet, size, *_):
@@ -117,7 +178,7 @@ class Mailboxes:
 
 
 def compare(elf, app):
-    a, b = Peripheral(app=app), Peripheral(elf=elf)
+    a, b = MotorTransfer(app=app), MotorTransfer(elf=elf)
     load_image(b, elf)
     relocated = Path(elf).name == "application.elf"
     pointers = boot_pointers(b.symbols, relocated=relocated)
@@ -331,7 +392,18 @@ def compare(elf, app):
     sample = bytes((80, 127, 127, 127, 127))+bytes(19)
     frame = board_packet(0x24, sample)
     for index, levels in enumerate((b"\x29\x8a", b"\x19\x06", b"\0\0")):
+        if index == 1:
+            for cpu in (a, b):
+                cpu.arm(frame, levels)
         command(index % 2, b"\x11"+levels)
+        if index == 1:
+            reply = a.finish()
+            require(reply == b.finish() == board_packet(0x24, reply[4:31]) and
+                    reply[12:14] == levels, "Main saw partial motor feedback")
+            print(f"LE RX to first motor write in emulator steps, "
+                  f"factory {a.write_step}, rebuilt {b.write_step}")
+            check()
+            counts["SPI pending between two LE motor writes"] += 1
         reply = a.transaction(frame)
         require(reply == b.transaction(frame) == board_packet(0x24, reply[4:31]) and
                 reply[12:14] == levels, "HID motor levels in the Main response")

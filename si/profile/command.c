@@ -206,9 +206,12 @@ void flashplay_command(const uint8_t *value, uint16_t length, uint8_t serial[FLA
             send_serial(serial);
     }
 
+    /* Keep the two length tests independent. In the BR23 build the
+     * short motor command ends in one conditional block, so a pending
+     * SPI interrupt cannot sample the two levels halfway through. */
     if (length <= sizeof query)
         short_command((const uint8_t *)&block);
-    else if (length == sizeof block &&
-             checksum((const uint8_t *)&block, offsetof(ProfileBlock, checksum)) == block.checksum)
+    if (length == sizeof block &&
+        checksum((const uint8_t *)&block, offsetof(ProfileBlock, checksum)) == block.checksum)
         configure(&block);
 }
