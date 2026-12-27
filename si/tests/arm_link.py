@@ -7,7 +7,7 @@ from typing import NamedTuple
 from elftools.elf.elffile import ELFFile
 
 from board import CONTROLLER, packet
-from boot_contract import check_flat, prepare_loader
+from boot_contract import check_board, check_flat, prepare_loader
 from charging import DETECT, LDO5V, LVCMP
 from files import entry
 from first_boot import ADDRESS, FORMAT, TRIM
@@ -68,7 +68,7 @@ class MainLink:
         self.info = init_identity(self.arm)
         self.inputs = PACKET + 128
 
-    def start(self, mode, paired, *, cable=None):
+    def start(self, mode, paired, *, cable=None, retained=None):
         arm, si = self.arm, self.si
         arm.call(sym("status_mode"), mode.mode)
         arm.call(sym("status_transport"), 0 if cable else 1)
@@ -81,9 +81,17 @@ class MainLink:
         def delay(ms):
             waits.append(ms)
             if ms == 300:  # Main has restored board power.
-                si.launch_without_profile(None, FORMAT + ADDRESS + TRIM, trim_address=VM_DATA+4)
-                si.checkpoints = None
-                si.peer_bytes()
+                if retained is None:
+                    si.launch_without_profile(None, FORMAT + ADDRESS + TRIM, trim_address=VM_DATA+4)
+                    si.checkpoints = None
+                    si.peer_bytes()
+                else:
+                    si.store(MAPPED, retained)
+                    prepare_loader(si)
+                    si.dispatch(True, None, oscillator_saved=False)
+                    si.check_writes(0, (), jedec=True)
+                    si.start_host(None, None)
+                    check_board(si)
                 if cable:
                     cable()
 
