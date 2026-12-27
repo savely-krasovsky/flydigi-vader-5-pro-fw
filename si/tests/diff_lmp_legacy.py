@@ -36,9 +36,18 @@ def compare_key(elf, app):
     require(process(pair, command=0x40b, parameters=bytes(range(16))) == (1, 35), "Use saved key")
     require(pop(pair, link) == b"\x16"+pack("<I", RANDOM_WORD)*4, "Challenge")
     cipher, = pair.factory.read(FIRST+128, "I")
+    require(cipher, "Pending response workspace")
+    pending = pair.factory.load(cipher, 69)
+    for opcode in (0, 6, 8, 22, 32):
+        pair.call("lmp_master_key", 0x1E280B2, FIRST, opcode)
+        for cpu in pair.both:
+            require(cpu.read(FIRST+41, "B") == (35,), "Still waiting for the peer response")
+            require(cpu.read(FIRST+128, "I") == (cipher,) and cpu.load(cipher, 69) == pending,
+                    "Unrelated operation keeps the current workspace")
     reply = pair.factory.load(cipher+64, 4)
     require(process(pair, b"\x18"+reply) == (7, 44), "Key accepted")
     require(event(pair) == bytes.fromhex("06 03 00 0800"), "Authentication succeeded")
+    require(pair.factory.read(FIRST+128, "I") == (0,), "Response workspace released")
     require(intervals(pair) == [200], "Encryption timeout active")
     require(process(pair, command=0x413) == (7, 39), "Host starts encryption")
     require(pop(pair, link) == b"\x1e\1", "Mode request")
