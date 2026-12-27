@@ -66,30 +66,32 @@ void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
     unsigned type = status & 15;
     unsigned length = (header >> 3) & 1023;
     bool report = false;
-    if (inquiry->substate == WAIT_FHS && type == 2) {
-        FhsInfo *info = discovery_read_fhs(&result->remote, inquiry->fhs);
+    /* Keep the owner of the FHS while sampling the AGC. */
+    struct Inquiry *request = inquiry;
+    if (request->substate == WAIT_FHS && type == 2) {
+        FhsInfo *info = discovery_read_fhs(&result->remote, request->fhs);
         info->peer.clock_offset = info->peer.clock - radio_rx_clock(frame);
         info->rssi = radio_rssi(BT_AGC->release);
         report = !info->extended;
         if (!report)
-            inquiry->substate = WAIT_EIR;
+            ++request->substate;
         else
             BT_INQUIRY_BUFFER &= ~(1u << 31);
         discovery_alarm(8);
-    } else if (inquiry->substate == WAIT_EIR) {
+    } else if (request->substate == WAIT_EIR) {
         report = EIR_TYPES & (1u << type);
         /* A supported EIR is ready before the DMA buffer is released.
          * For an unsupported type, release the buffer before rearming. */
         if (report) {
-            inquiry->substate = RESULT_READY;
+            request->substate = RESULT_READY;
             BT_INQUIRY_BUFFER &= ~(1u << 31);
         } else {
             BT_INQUIRY_BUFFER &= ~(1u << 31);
-            inquiry->substate = RESULT_READY;
+            request->substate = RESULT_READY;
             discovery_alarm(8);
         }
-    } else if (inquiry->substate == WAIT_FHS) {
-        inquiry->substate = RESULT_READY;
+    } else if (request->substate == WAIT_FHS) {
+        request->substate = RESULT_READY;
         discovery_alarm(8);
     }
     if (report) {
