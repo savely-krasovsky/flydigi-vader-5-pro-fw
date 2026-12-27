@@ -108,24 +108,29 @@ static void receive_sync(RadioLink *link, struct PageScan *scan, unsigned bank)
     RadioFrame *frame = link->frame;
     FhsInfo *remote = discovery_read_fhs(&scan->remote, scan->fhs);
     RadioPeer *peer = &remote->peer;
-    peer->clock_offset = peer->clock - radio_rx_clock(frame);
+    /* Both slot corrections refer to the edge latched with this FHS.
+     * Publish the measured offset before retiming the receive window. */
+    uint32_t clock_offset = peer->clock - radio_rx_clock(frame);
+    peer->clock_offset = clock_offset;
     BT_RX_WINDOW = 46;
     frame->window = BT_RX_WINDOW + 20;
     uint16_t offset = link->role_switch->slot_offset;
     int16_t delta = offset - ((frame->window >> 1) & 2047);
-    if (offset)
-        peer->clock_offset += 2;
-    int phase = delta;
-    if (delta >= BT_SLOT_US) {
-        phase -= BT_SLOT_US;
-        --peer->clock_offset;
-    } else if (delta < 0) {
-        phase += BT_SLOT_US;
-        ++peer->clock_offset;
+    if (offset) {
+        clock_offset += 2;
+        peer->clock_offset = clock_offset;
     }
-    frame->bit_offset = phase & BIT_MASK;
+    if (delta >= BT_SLOT_US) {
+        frame->bit_offset = (delta - BT_SLOT_US) & BIT_MASK;
+        peer->clock_offset = --clock_offset;
+    } else if (delta < 0) {
+        frame->bit_offset = (delta + BT_SLOT_US) & BIT_MASK;
+        peer->clock_offset = ++clock_offset;
+    } else {
+        frame->bit_offset = delta & BIT_MASK;
+    }
     link->last_bit_offset = delta;
-    radio_frame_phase(frame, peer->clock_offset & 1);
+    radio_frame_phase(frame, clock_offset & 1);
     radio_set_offset(frame, peer->clock_offset);
     radio_set_address(frame, peer->address);
     radio_set_parity(frame, peer->parity);
