@@ -105,11 +105,12 @@ static void received_page(RadioFrame *frame, RadioLink *link, struct Page *reque
 
 static void receive_sync(RadioFrame *frame, RadioLink *link, struct PageScan *scan, unsigned bank)
 {
-    FhsInfo *remote = discovery_read_fhs(&scan->remote, scan->fhs);
+    FhsInfo *remote = &scan->remote;
+    uint32_t clock = discovery_read_fhs(remote, scan->fhs)->peer.clock;
     RadioPeer *peer = &remote->peer;
     /* Both slot corrections refer to the edge latched with this FHS.
      * Publish the measured offset before retiming the receive window. */
-    uint32_t clock_offset = peer->clock - radio_rx_clock(frame);
+    uint32_t clock_offset = clock - radio_rx_clock(frame);
     peer->clock_offset = clock_offset;
     BT_RX_WINDOW = 46;
     frame->window = BT_RX_WINDOW + 20;
@@ -164,16 +165,24 @@ static void received_scan(RadioFrame *frame, RadioLink *link, struct PageScan *s
     RadioRxSnapshot ready = radio_rx_snapshot(frame);
     unsigned tx = frame->tx_toggle & 1;
     unsigned preferred = frame->rx_toggle & 1;
+    /* A new clock can precede the first ready flag. Until a bank is
+     * selected the controller uses 0xff for both status and rearming. */
+    unsigned bank = UINT8_MAX;
     for (;;) {
-        unsigned bank = radio_rx_select(ready, preferred, UINT8_MAX);
-        if (bank == UINT8_MAX)
-            return;
-        unsigned status = frame->rx_status[bank];
-        if ((status >> 8) == 0x8f && (scan->substate || (status & 15) == FHS)) {
-            if (!scan->substate)
-                receive_sync(frame, link, scan, bank);
-            else if (scan->substate == 1)
-                receive_poll(frame, link, scan);
+        bank = radio_rx_select(ready, preferred, bank);
+        unsigned status = *radio_bank_word(frame->rx_status, bank);
+        uint8_t flags = status >> 8;
+        if (flags == RX_GOOD) {
+            switch (scan->substate) {
+                case 0:
+                    if ((status & 15) != FHS)
+                        goto discard;
+                    receive_sync(frame, link, scan, bank);
+                    break;
+                case 1:
+                    receive_poll(frame, link, scan);
+                    break;
+            }
             ++scan->substate;
             radio_set_lt_address(frame, scan->remote.lt_address);
             radio_set_format(frame, scan->train, 3);
@@ -190,6 +199,7 @@ static void received_scan(RadioFrame *frame, RadioLink *link, struct PageScan *s
             }
             return;
         }
+    discard:
         radio_enable_rx(frame, bank);
         if (!radio_rx_advance(&ready, bank))
             return;

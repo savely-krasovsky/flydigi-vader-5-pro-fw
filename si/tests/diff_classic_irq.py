@@ -27,14 +27,18 @@ class IrqPort(DiscoveryPort):
                        (EXCHANGE, 5128), (0xA95C, 15360), (STATE, 108), (FIRST, 288))
 
 
+def run_irq(cpu, flags, now, *, advance=False):
+    cpu.regs[STATUS] = flags
+    cpu.regs[CLEAR] = 0
+    cpu.regs[CLOCK] = now
+    if advance:
+        cpu.reads[CLOCK] = [(now+i) & 0x7ffffff for i in range(24)]
+    cpu.interrupt(27, budget=100000)
+
+
 def fire(pair, flags, now, *, advance=False):
     for cpu in pair.both:
-        cpu.regs[STATUS] = flags
-        cpu.regs[CLEAR] = 0
-        cpu.regs[CLOCK] = now
-        if advance:
-            cpu.reads[CLOCK] = [(now+i) & 0x7ffffff for i in range(24)]
-        cpu.interrupt(27, budget=100000)
+        run_irq(cpu, flags, now, advance=advance)
     pair.check("Classic receive interrupt")
     for cpu in pair.both:
         cpu.reads.clear()
@@ -847,26 +851,57 @@ def observe_role_poll(pair, switch, request, frame, bank):
     return mirror
 
 
+def open_role(elf, app, scan, bank, offset, *, reserved_frames=0):
+    pair, link = connected(elf, app, IrqPort, reserved_frames=reserved_frames)
+    frame, = pair.factory.read(link+228, "I")
+    pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+    change, = pair.factory.read(FIRST+132, "I")
+    for cpu in pair.both:
+        cpu.store(INFO+115, PEER[::-1])
+        cpu.write(frame+12, "BBBB", 3, 0, bank ^ 1, bank)
+        cpu.write(FIRST+42, "B", 1-scan)
+        cpu.write(FIRST+80, "I", 32)
+        cpu.write(link+39, "B", 8 if not scan else 0)
+    if scan:
+        pair.call("radio_role_scan", 0x1E23312, link, offset, budget=50000)
+    else:
+        pair.call("radio_role_page", 0x1E2340C, link, offset, budget=50000)
+    switch, = pair.factory.read(link+272, "I")
+    return pair, link, frame, change, switch
+
+
+def scan_clock_gap(elf, app, index, bank):
+    # A rejected packet drains both banks. The next RX interrupt
+    # sees a fresh frame clock before another bank reports ready.
+    pair, _, frame, _, _ = open_role(elf, app, True, bank, 32, reserved_frames=index)
+    require(frame == FRAMES + index*180, "Role scan frame reservation")
+    receive(pair, frame, 0x8002, 28, bank=bank)
+    status = frame + 40 + 2*255
+    control = frame + 32 + 2*255
+    for cpu in pair.both:
+        require(cpu.read(frame+92, "BB") == (0, 0), "Role scan banks drained")
+        require(cpu.read(control, "H") == (0,), "Unused RX pool halfword")
+        cpu.write(frame+52, "I", 29)
+        run_irq(cpu, RX, 29)
+        if cpu.ram_order:
+            observed = [e for e in cpu.ram_order.events if e[1] in (status, control)]
+            require(observed == [("read", status, 2, 0), ("read", control, 2, 0),
+                                 ("write", control, 2, 0x4000)], "Empty role scan bank accesses")
+        require(cpu.read(control, "H") == (0x4000,), "Empty role scan bank enabled")
+    pair.check("Classic receive interrupt")
+    return pair
+
+
 def compare_roles(elf, app):
     counts, reached = Counter(), set()
+    for index, bank in product(range(3), (0, 1)):
+        pair = scan_clock_gap(elf, app, index, bank)
+        counts += pair.counts
+        reached.update(pair.factory.coverage())
     timing = [(offset, False) for offset in (0, 32, 33, 657, 658)]
     timing.append((32, True))
     for scan, timeout, bank, (offset, handoff) in product((0, 1), (0, 1), (0, 1), timing):
-        pair, link = connected(elf, app, IrqPort)
-        frame, = pair.factory.read(link+228, "I")
-        pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
-        change, = pair.factory.read(FIRST+132, "I")
-        for cpu in pair.both:
-            cpu.store(INFO+115, PEER[::-1])
-            cpu.write(frame+12, "BBBB", 3, 0, bank ^ 1, bank)
-            cpu.write(FIRST+42, "B", 1-scan)
-            cpu.write(FIRST+80, "I", 32)
-            cpu.write(link+39, "B", 8 if not scan else 0)
-        if scan:
-            pair.call("radio_role_scan", 0x1E23312, link, offset, budget=50000)
-        else:
-            pair.call("radio_role_page", 0x1E2340C, link, offset, budget=50000)
-        switch, = pair.factory.read(link+272, "I")
+        pair, link, frame, change, switch = open_role(elf, app, scan, bank, offset)
         if handoff:
             releases, expected = observe_role_release(pair, link, switch, scan)
         if timeout:

@@ -1,9 +1,24 @@
 #ifndef SI_BLUETOOTH_RX_BANKS_H
 #define SI_BLUETOOTH_RX_BANKS_H
 
-#include "bluetooth/baseband.h"
+#include "bluetooth/exchange.h"
 
 enum { RX_GOOD = 0x8f, RX_SYNC = 2 };
+
+/* A role scan can retain the empty-bank marker (0xff).
+ * The BR23 applies the halfword displacement to the exchange address
+ * even then. Both addresses still fall inside the RX pool. */
+_Static_assert(offsetof(ClassicExchange, frames[0].link_control) + UINT8_MAX * sizeof(uint16_t) >=
+                       offsetof(ClassicExchange, rx) &&
+                   offsetof(ClassicExchange, frames[RADIO_FRAMES - 1].rx_status) +
+                           (UINT8_MAX + 1) * sizeof(uint16_t) <=
+                       offsetof(ClassicExchange, voice),
+               "Role scan empty bank in Classic RX memory");
+
+static inline volatile uint16_t *radio_bank_word(volatile uint16_t *field, unsigned bank)
+{
+    return (volatile uint16_t *)((uintptr_t)field + bank * sizeof *field);
+}
 
 typedef struct {
     uint8_t low, high;

@@ -21,9 +21,11 @@ class DecoderPort(DiscoveryPort):
                        (DATA, LINKS+640-DATA))
 
 
-def connected(elf, app, port=DiscoveryPort):
+def connected(elf, app, port=DiscoveryPort, *, reserved_frames=0):
     pair = setup(elf, app, port)
     pair.windows += ((SNIFF-4, 12), (DATA, 128))
+    for _ in range(reserved_frames):
+        require(pair.call("radio_frame_alloc", 0x1E21888, result=True), "Reserve radio frame")
     link = open_link(pair, 0, 0)
     for cpu in pair.both:
         cpu.write(FIRST+88, "H", 8)

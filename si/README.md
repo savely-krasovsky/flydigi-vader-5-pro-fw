@@ -1983,6 +1983,16 @@ result callback can replace its owner. Its remaining count and deadline
 use the same request after the callback. Role rollback retains the scan
 selected before sampling the DMA toggles.
 
+A role scan can see a new receive clock before either bank is ready.
+The scanner retains its previous bank number, initially `0xff`. At
+`0x1e249e8` the original reads the status halfword at frame offset
+`40 + 2*255`. If the status is bad, the controller clears the high
+ready bit and sets bit 14 at `32 + 2*255`. Both halfwords are in the
+Classic exchange RX pool for every frame. The test drains a rejected
+packet, then advances just the receive clock. It checks the accesses
+on all three frames with either toggle and leaves the RX pool intact
+before the interrupt.
+
 A test control packet marks the opposite TX bank empty on the frame
 that supplied the toggle, then submits to the selected bank on the
 current frame. The tests cover either bank with the other still busy

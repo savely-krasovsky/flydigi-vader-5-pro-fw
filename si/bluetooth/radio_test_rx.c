@@ -45,8 +45,6 @@ static bool receive_data(RadioLink *link, unsigned bank, RadioRxHeader packet_he
     uint16_t type = packet_header.type;
     uint8_t llid = packet_header.llid;
     unsigned length = packet_header.length;
-    if (type < DM1)
-        return false;
     if (!length)
         return false;
     if (llid == ACL_CONTROL) {
@@ -96,7 +94,7 @@ void radio_test_receive(RadioLink *link)
             radio_sync_rx(link);
         bool valid = flags == RX_GOOD;
         if (valid || ((flags & RX_SYNC) && link->test->started)) {
-            if (receive_data(link, bank, header, valid))
+            if (header.type >= DM1 && receive_data(link, bank, header, valid))
                 rearm = false;
             radio_refresh_supervision(link);
         } else if ((flags & 0x12) == RX_SYNC) {
