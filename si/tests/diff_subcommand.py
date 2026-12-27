@@ -264,6 +264,45 @@ def compare_addresses(pair):
                 require(cpu.load(CONTROLLER + 626, 6) == b"ZYXWVP", "Peer stored last byte first")
 
 
+def compare_mode_input(pair):
+    # Report mode copies the HID payload before sampling live buttons. The
+    # first input byte is read on instruction 300 on both transports.
+    for usb, delay in product((0, 1), (299, 300)):
+        for cpu in pair.both:
+            start = prepare_output(cpu, usb, 3)
+            cpu.observe = False
+            cpu.write(start + 11, "B", 0x30)
+            cpu.write(CONTROLLER + 789, "B", 0x43)
+            cpu.delayed_store = delay, CONTROLLER + 789, b"\x31"
+        pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
+        for cpu in pair.both:
+            require(cpu.delayed_store is None, "Replaced the live buttons")
+            if usb:
+                reply = cpu.load(CONTROLLER + 1692, 49)
+            else:
+                reply, = (p[9:] for k, ch, p in cpu.events if (k, ch) == ("hci", 2))
+            require(reply[3] == (0x31 if delay == 299 else 0x43),
+                    "Report mode samples the first button byte after the template")
+
+
+def compare_mcu_rumble(pair):
+    # After sending the ACL response, SI rereads the rumble prefix from the
+    # pending output. Replace its sequence byte on either side of that read.
+    for command, args, sample in ((0x21, b"\x21\x00\x04", 429), (0x22, b"\x01", 390)):
+        for delay in (sample - 1, sample):
+            for cpu in pair.both:
+                start = prepare_output(cpu, 0, command)
+                cpu.observe = False
+                cpu.write(CONTROLLER + 121, "B", 0x31)
+                cpu.store(start + 11, args)
+                cpu.delayed_store = delay, start + 1, b"\x0d"
+            pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
+            for cpu in pair.both:
+                require(cpu.delayed_store is None, "Replaced the output sequence")
+                require(cpu.read(CONTROLLER + 805, "B") == (0x0d if delay < sample else 2,),
+                        f"Rumble sequence sample for MCU command {command:#x}")
+
+
 def compare_pairing_peer(pair):
     # On wired step 2 the factory marks the profile dirty at instruction
     # 366, then samples the two peer bytes at 368 and 371. Neither address
@@ -323,6 +362,8 @@ def compare(elf, app):
     compare_routes(pair)
     compare_handoff(pair)
     compare_addresses(pair)
+    compare_mode_input(pair)
+    compare_mcu_rumble(pair)
     compare_pairing_peer(pair)
     compare_mcu_status(pair)
     rng = Random(0x1E05E4E)
@@ -467,7 +508,7 @@ def compare(elf, app):
 
     # Replace the SPI request on successive instruction boundaries.
     # Both addresses and both possible mixed values are valid pages.
-    # Compare the observed sequence independently of the dispatch latency.
+    # Instructions 20 and 21 sample the low and high bytes respectively.
     for usb, command in product((0, 1), (16, 17)):
         samples = {}
         for cpu in pair.both:
@@ -484,16 +525,15 @@ def compare(elf, app):
                 cpu.call(cpu.symbols.get("switch_subcommand", 0x1E05E4E), INPUT, budget=12000)
                 address, = cpu.read(CONTROLLER + 220, "H")
                 if cpu.ram_order is not None:
-                    # The dispatchers can reach the two reads at different
-                    # instruction counts. Compare every sweep by sampled page.
                     accesses = cpu.ram_order.take()
                     require(samples.setdefault(address, accesses) == accesses,
                             f"SPI access order for sampled page {address:#x}")
-                if not observed or observed[-1] != address:
-                    observed.append(address)
+                if not observed or observed[-1][1] != address:
+                    observed.append((delay, address))
                 if address == 0x6010:
                     break
-            require(observed == [0x8020, 0x8010, 0x6010], "SPI address sampled low byte first")
+            require(observed == [(0, 0x8020), (20, 0x8010), (21, 0x6010)],
+                    "SPI address sampled low byte first")
         pair.counts["SPI address sampling"] += 1
 
     # An interrupt can publish a different payload length right after

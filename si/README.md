@@ -146,8 +146,8 @@ read and write in selected RAM windows during the same runs. The
 [observer](tests/ram_order.py) checks address, width, direction and value
 in order. [Switch subcommands](tests/diff_subcommand.py) cover the input
 packet, rumble history, controller and local reply. The SPI address race
-compares all runs by the sampled page because the two dispatchers can
-reach the reads after different instruction counts. The [user task](tests/diff_user_task.py)
+checks both byte sampling points and the accesses for each resulting
+page. The [user task](tests/diff_user_task.py)
 covers the controller, inbox and page workspace. [Main link](tests/diff_link.py)
 checks the board, frame buffers, mode, controller state, incoming command
 and upload destination. [Rumble sweeps](tests/diff_rumble.py) check the
@@ -558,9 +558,20 @@ report flag before sending the reply. The two command tables span
 compare the controller state at length publication, input sampling and
 handoff to each transport, then exercise pairing, LED and IMU controls
 and in-range transfers on the factory and user calibration pages.
-SI reads the SPI address low byte first. Replacing the request between
-reads can combine the new high byte with the old low byte. The transport
-stays fixed while the length is sampled after address publication.
+On both transports SI reads the low and high SPI address bytes on
+instructions 20 and 21 after entry. Replacing the request between reads
+can combine the old low byte with the new high byte. The transport stays
+fixed while the length is sampled after address publication.
+
+The mode reply copies the payload using the length from its local HID
+header. Both routes take the first live button byte on instruction 300.
+On ACL, commands `21` and `22` sample the rumble sequence after handing
+off their response. Tests replace the byte just before and just after
+the read for mode 4 and resume respectively. These are PI32v2 emulator
+instruction counts for the tested paths, independent of hardware cycles.
+Other paths, including wired pairing confirmation, can still differ in
+their instruction counts.
+
 Pairing chooses USB or ACL between length publication and input sampling.
 The four wired pairing steps use a separate table. Replacing step 2 with
 step 3 or vice versa during the reply copy leaves the sampled step intact.

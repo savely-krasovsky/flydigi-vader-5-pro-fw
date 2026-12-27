@@ -240,6 +240,11 @@ void switch_subcommand(const uint8_t *frame)
     /* Dispatch once. A new output can replace the pending command while
      * the reply is being prepared. Each handler uses its own command ID. */
     switch (controller.subcommand) {
+        /* Several documented commands only return an acknowledgement. */
+        case GET_CONTROLLER_STATE:
+            switch_acknowledge();
+            return;
+
         case MANUAL_PAIRING:
             pair(packet, &wired->pairing);
             return;
@@ -253,7 +258,9 @@ void switch_subcommand(const uint8_t *frame)
         case REPORT_MODE:
             /* On USB the mailbox becomes ready before the mode changes.
              * On ACL the report flags are set before sending. */
-            begin_command(packet, REPORT_MODE);
+            controller.hid_length = sizeof packet->reply;
+            hid_write_header(sizeof packet->reply, &packet->header);
+            switch_mode_reply(packet);
             sample_input(packet);
             if (controller.switch_usb) {
                 usb_reply(reply);
@@ -280,6 +287,10 @@ void switch_subcommand(const uint8_t *frame)
             send_reply(packet);
             return;
 
+        case GET_PAGE_LIST_STATE:
+            switch_acknowledge();
+            return;
+
         case HCI_STATE:
             begin_command(packet, HCI_STATE);
             sample_input(packet);
@@ -296,6 +307,10 @@ void switch_subcommand(const uint8_t *frame)
                     controller.hid_ready = 0;
                 }
             }
+            return;
+
+        case RESET_PAIRING:
+            switch_acknowledge();
             return;
 
         case SHIPMENT_STATE:
@@ -324,6 +339,14 @@ void switch_subcommand(const uint8_t *frame)
                 switch_acknowledge();
             return;
         }
+
+        case ERASE_SPI:
+            switch_acknowledge();
+            return;
+
+        case RESET_MCU:
+            switch_acknowledge();
+            return;
 
         case MCU_CONFIG:
             prepare(packet, &catalog.mcu_reply);
@@ -361,6 +384,30 @@ void switch_subcommand(const uint8_t *frame)
             }
             break;
 
+        case SET_DATA:
+            switch_acknowledge();
+            return;
+
+        case RESET_DATA:
+            switch_acknowledge();
+            return;
+
+        case SET_MCU_DATA:
+            switch_acknowledge();
+            return;
+
+        case GET_MCU_DATA:
+            switch_acknowledge();
+            return;
+
+        case WRITE_GPIO_PORT2:
+            switch_acknowledge();
+            return;
+
+        case QUERY_MCU_DATA:
+            switch_acknowledge();
+            return;
+
         case PLAYER_LIGHTS:
             begin_command(packet, PLAYER_LIGHTS);
             sample_input(packet);
@@ -375,6 +422,10 @@ void switch_subcommand(const uint8_t *frame)
             controller.indicator_mode = 0;
             controller.switch_startup = 0;
             break;
+
+        case GET_PLAYER_LIGHTS:
+            switch_acknowledge();
+            return;
 
         case HOME_LIGHT:
             begin_command(packet, HOME_LIGHT);
@@ -400,6 +451,11 @@ void switch_subcommand(const uint8_t *frame)
             controller.imu_enabled = 1;
             break;
 
+        case IMU_SENSITIVITY:
+        case WRITE_IMU:
+            switch_acknowledge();
+            return;
+
         case READ_IMU:
             return;
 
@@ -408,21 +464,6 @@ void switch_subcommand(const uint8_t *frame)
             send_reply(packet);
             break;
 
-        /* SI acknowledges these commands without running a device operation. */
-        case GET_CONTROLLER_STATE:
-        case GET_PAGE_LIST_STATE:
-        case RESET_PAIRING:
-        case ERASE_SPI:
-        case RESET_MCU:
-        case SET_DATA:
-        case RESET_DATA:
-        case SET_MCU_DATA:
-        case GET_MCU_DATA:
-        case WRITE_GPIO_PORT2:
-        case QUERY_MCU_DATA:
-        case GET_PLAYER_LIGHTS:
-        case IMU_SENSITIVITY:
-        case WRITE_IMU:
         case GET_VOLTAGE:
         case WRITE_GPIO_PORT1:
         case READ_GPIO_PORT1:

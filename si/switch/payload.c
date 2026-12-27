@@ -1,5 +1,6 @@
 #pragma code_seg(".text.switch_subcommand")
 #include "switch/reply.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 
 void switch_copy_payload(void *dest, const void *source, unsigned count)
@@ -8,6 +9,17 @@ void switch_copy_payload(void *dest, const void *source, unsigned count)
     const uint8_t *in = source;
     for (unsigned i = 0; i < count; i++)
         out[i] = in[i];
+}
+
+/* The fixed reply fits in the low length byte. L2CAP counts the
+ * preceding HID transaction byte as part of its payload. */
+void switch_mode_reply(SwitchReplyPacket *packet)
+{
+    uint8_t *out = (uint8_t *)&packet->reply;
+    const uint8_t *in = (const uint8_t *)&catalog.command_reply;
+    for (uint16_t i = 0; i < packet->header.length[0] - 1; i++)
+        out[i] = in[i];
+    packet->reply.command = REPORT_MODE;
 }
 
 /* Pairing sends the local address in storage order and records the
