@@ -1,14 +1,9 @@
 #include "bluetooth/lmp.h"
 #include "reconstruction/catalog.h"
-#include "bluetooth/lmp_scan.h"
-#include "bluetooth/classic_radio.h"
-#include "bluetooth/dispatch.h"
-#include "bluetooth/classic_clock.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/format.h"
-#include "system/fault.h"
 #include "system/task.h"
 #include <string.h>
 
@@ -141,26 +136,4 @@ void lmp_request_extended_features(LmpConnection *connection)
 void lmp_read_version(unsigned handle)
 {
     lmp_request_version(lmp_by_handle(handle));
-}
-
-void classic_reset(void)
-{
-    unsigned active = 0;
-    for (LmpConnection *item = connections; item != connections + BR_EDR_LINKS; ++item) {
-        if (item->handle && !(item->link->link_flags & LINK_TWS))
-            ++active;
-    }
-    if (active) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    lmp_cancel_page();
-    lmp_cancel_inquiry_scan();
-    lmp_cancel_page_scan();
-    activity_close_all();
-    classic_cancel_supervision();
-    bulk_start();
-    classic_state_reset();
-    lmp_reset_connections();
 }

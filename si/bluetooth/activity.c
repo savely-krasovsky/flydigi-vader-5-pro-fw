@@ -375,16 +375,15 @@ void activity_close_all(void)
 {
     interrupt_lock();
     radio_idle_disable();
-    ListHead *entry = runtime.activities.next;
-    while (entry != &runtime.activities) {
-        ListHead *next = entry->next;
-        RadioActivity *item = ACTIVITY_OWNER(entry);
-        detach_activity(entry);
+    RadioActivity *item, *next;
+    for (item = ACTIVITY_OWNER(runtime.activities.next); &item->entry != &runtime.activities;
+         item = next) {
+        next = ACTIVITY_OWNER(item->entry.next);
+        detach_activity(&item->entry);
         if (current_activity == item) {
             item->ops->stop(item);
             current_activity = NULL;
         }
-        entry = next;
     }
     if (runtime.activity_timer != UINT8_MAX) {
         slot_timer_release(runtime.activity_timer);

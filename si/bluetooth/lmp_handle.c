@@ -1,9 +1,16 @@
 #include "bluetooth/lmp.h"
+#include "bluetooth/activity.h"
+#include "bluetooth/bulk.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
+#include "bluetooth/classic_clock.h"
+#include "bluetooth/classic_radio.h"
 #include "bluetooth/controller_mail.h"
+#include "bluetooth/dispatch.h"
 #include "bluetooth/lmp_opcode.h"
+#include "bluetooth/lmp_scan.h"
 #include "reconstruction/catalog.h"
+#include "system/assert.h"
 #include <string.h>
 
 /* The Classic handle operations share the BR23 LMP code section.
@@ -69,4 +76,30 @@ int classic_disconnect(unsigned handle, uint8_t reason)
         }
     }
     return 0;
+}
+
+#pragma code_seg()
+
+static uint8_t active_acl_links(void)
+{
+    LmpConnection *item = connections;
+    uint8_t active = 0;
+    for (; item < connections + BR_EDR_LINKS; ++item) {
+        if (item->handle && !(item->link->link_flags & LINK_TWS))
+            ++active;
+    }
+    return active;
+}
+
+void classic_reset(void)
+{
+    BR23_ASSERT(!active_acl_links());
+    lmp_cancel_page();
+    lmp_cancel_inquiry_scan();
+    lmp_cancel_page_scan();
+    activity_close_all();
+    classic_cancel_supervision();
+    bulk_start();
+    classic_state_reset();
+    lmp_reset_connections();
 }
