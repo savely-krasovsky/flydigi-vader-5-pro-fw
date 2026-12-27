@@ -2140,9 +2140,11 @@ resources while a host packet still holds up the final radio release.
 [Two-link tests](tests/diff_radio_link.py) check both shared and independent
 transmit descriptors and restore the remaining link's receive quota.
 
-The [synchronous request decoder](bluetooth/lmp_receive.c) checks the
-receive packet type against local feature bits. After sending a rejection
-it looks up the voice record again before marking the failure. The
+The [synchronous request decoder](bluetooth/lmp_voice.c) checks the
+receive packet type against local feature bits. Counteroffers reuse
+the voice record and retain its twin address. The two rates may differ.
+Only the receive rate is checked here. After sending a rejection the
+decoder looks up the voice record again before marking the failure. The
 [responder](bluetooth/lmp_slave.c) limits the eSCO retransmission window
 to two slots for EV3. Other receive types allow six slots on one link
 and four on multiple active non-TWS links. [Negotiation tests](tests/diff_lmp_voice.py)

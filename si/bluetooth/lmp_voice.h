@@ -15,6 +15,8 @@ enum {
     ESCO_3_MBPS = 1 << 6,
 };
 
+void lmp_receive_sco(LmpConnection *connection, const uint8_t *payload);
+void lmp_receive_esco(LmpConnection *connection, const uint8_t *payload);
 EscoConnection *lmp_esco_open(LmpConnection *connection);
 void lmp_connection_request(RadioLink *link, uint8_t link_type);
 

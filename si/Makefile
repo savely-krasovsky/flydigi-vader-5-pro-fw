@@ -131,8 +131,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/lmp_forward.o bluetooth/link_control.o \
                    bluetooth/link_policy.o \
                    input/battery.o link/user.o usb/status.o usb/transfer.o usb/scsi.o usb/irq.o)
-# The Classic decoder shares register allocation with the packet readers.
-LTO += $(OUT)/bluetooth/lmp_receive.o
+# The Classic decoder shares the packet readers and synchronous request handlers.
+LTO += $(OUT)/bluetooth/lmp_receive.o $(OUT)/bluetooth/lmp_voice.o
 # Keep the SDK entry points in the adapter order before their first
 # cross-module use by the Classic link manager.
 LTO += $(ADAPTERS) $(OUT)/bluetooth/lmp_combination.o $(OUT)/bluetooth/lmp_pin.o

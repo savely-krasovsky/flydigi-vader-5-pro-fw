@@ -29,14 +29,11 @@
 
 enum {
     ACCEPTED_EXT = 1,
-    REJECTED_EXT = 2,
     UPDATE_ACKNOWLEDGED = 1 << 1,
     PACKET_TYPE_TABLE = 11,
-    ESCO_LINK_REQUEST = 12,
     INVALID_PARAMETERS = 30,
     ROLE_CHANGE_NOT_ALLOWED = 33,
     TRANSACTION_COLLISION = 36,
-    FEATURE_NOT_SUPPORTED = 26,
     CONNECTION_REQUEST = 4,
     CONNECTING = 1,
     CONNECTED = 2,
@@ -78,7 +75,7 @@ void lmp_report_key_sizes(LmpConnection *connection)
         lmp_response(connection, literals.byte_word_fields, 118, 0xffff);
     else
         lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED, 58,
-                     FEATURE_NOT_SUPPORTED);
+                     LMP_FEATURE_NOT_SUPPORTED);
 }
 
 static void name_response(LmpConnection *connection, const uint8_t *payload)
@@ -229,7 +226,7 @@ static void vendor(LmpConnection *connection, uint8_t opcode, const uint8_t *pay
             if (payload[1] == 102)
                 lmp_update_flags |= UPDATE_ACKNOWLEDGED;
             return;
-        case REJECTED_EXT:
+        case LMP_REJECTED_EXT:
             *reason = payload[1];
             return;
         case 3:
@@ -249,7 +246,7 @@ static void vendor(LmpConnection *connection, uint8_t opcode, const uint8_t *pay
         case 99: {
             if (radio_calibrated()) {
                 lmp_response(connection, catalog.literals.extended_reject_fields, LMP_ESCAPE_VENDOR,
-                             REJECTED_EXT, 126, 99, 43);
+                             LMP_REJECTED_EXT, 126, 99, 43);
                 return;
             }
             /* The vendor command assembles its signed correction separately
@@ -294,83 +291,6 @@ static void vendor(LmpConnection *connection, uint8_t opcode, const uint8_t *pay
     }
 }
 
-enum {
-    SCO = 0,
-    ESCO = 2,
-    NEGOTIATING = 1,
-    FAILED = 4,
-    INVALID_VOICE_PARAMETERS = 32,
-};
-
-const uint16_t sco_lengths[] = {10, 20, 30};
-
-static void receive_sco(LmpConnection *connection, const uint8_t *payload)
-{
-    connection->stage = LMP_CONNECTED;
-    connection->esco_state = 0;
-    EscoConnection *voice = connection->esco;
-    if (!voice) {
-        voice = lmp_esco_open(connection);
-        connection->esco = voice;
-        voice->link_type = SCO;
-        voice->state = NEGOTIATING;
-    }
-    EscoParameters *parameters = &voice->parameters;
-    parameters->handle = payload[0];
-    parameters->timing = payload[1];
-    parameters->offset = payload[2];
-    parameters->interval = payload[3];
-    parameters->tx_type = payload[4];
-    parameters->rx_type = payload[4];
-    parameters->air_mode = payload[5];
-    parameters->tx_length = catalog.sco_lengths[payload[4]];
-    parameters->rx_length = catalog.sco_lengths[payload[4]];
-}
-
-static void receive_esco(LmpConnection *connection, const uint8_t *payload)
-{
-    EscoConnection *voice = connection->esco;
-    if (!voice) {
-        controller_voice_request();
-        voice = lmp_esco_open(connection);
-        connection->esco = voice;
-        voice->link_type = ESCO;
-        voice->state = NEGOTIATING;
-    }
-    connection->stage = LMP_CONNECTED;
-    connection->esco_state = 0;
-    EscoParameters *parameters = &voice->parameters;
-    parameters->handle = payload[0];
-    parameters->lt_address = payload[1];
-    parameters->timing = payload[2];
-    parameters->offset = payload[3];
-    uint8_t interval = payload[4];
-    parameters->interval = interval;
-    parameters->window = payload[5];
-    parameters->tx_type = payload[6];
-    uint8_t type = payload[7];
-    parameters->rx_type = type;
-    parameters->tx_length = payload[8] | payload[9] << 8;
-    parameters->rx_length = payload[10] | payload[11] << 8;
-    parameters->air_mode = payload[12];
-    parameters->negotiation = payload[13];
-
-    uint8_t features = hci_info.features[0][5];
-    bool unsupported_ev5 = (type == ESCO_2_EV5 && !(features & ESCO_2_MBPS)) ||
-                           (type == ESCO_3_EV5 && !(features & ESCO_3_MBPS));
-    if ((type == ESCO_2_EV3 && !(features & ESCO_2_MBPS)) || unsupported_ev5 ||
-        (type == ESCO_3_EV3 && !(features & ESCO_3_MBPS))) {
-        lmp_response(connection, catalog.literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
-                     REJECTED_EXT, 127, ESCO_LINK_REQUEST, FEATURE_NOT_SUPPORTED);
-    } else {
-        if (type != ESCO_EV3 || interval == 6)
-            return;
-        lmp_response(connection, catalog.literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
-                     REJECTED_EXT, 127, ESCO_LINK_REQUEST, INVALID_VOICE_PARAMETERS);
-    }
-    connection->esco->state = FAILED;
-}
-
 static void extended_command(LmpConnection *connection, uint8_t opcode, const uint8_t *payload,
                              uint8_t *reason)
 {
@@ -382,9 +302,9 @@ static void extended_command(LmpConnection *connection, uint8_t opcode, const ui
                 radio_acl_enable(connection->link);
             }
             break;
-        case REJECTED_EXT:
+        case LMP_REJECTED_EXT:
             *reason = payload[1];
-            if (payload[1] == ESCO_LINK_REQUEST)
+            if (payload[1] == LMP_ESCO_LINK_REQUEST)
                 lmp_esco_close(connection, payload[2]);
             else if (payload[1] == PACKET_TYPE_TABLE)
                 radio_acl_enable(connection->link);
@@ -417,11 +337,11 @@ static void extended_command(LmpConnection *connection, uint8_t opcode, const ui
                              ACCEPTED_EXT, 127, PACKET_TYPE_TABLE);
             else
                 lmp_response(connection, catalog.literals.extended_reject_fields,
-                             LMP_ESCAPE_EXTENDED, REJECTED_EXT, 127, PACKET_TYPE_TABLE,
+                             LMP_ESCAPE_EXTENDED, LMP_REJECTED_EXT, 127, PACKET_TYPE_TABLE,
                              INVALID_PARAMETERS);
             break;
-        case ESCO_LINK_REQUEST:
-            receive_esco(connection, payload);
+        case LMP_ESCO_LINK_REQUEST:
+            lmp_receive_esco(connection, payload);
             break;
         case 23:
             lmp_receive_pause(connection);
@@ -447,7 +367,7 @@ static void extended_command(LmpConnection *connection, uint8_t opcode, const ui
             break;
         default:
             lmp_response(connection, catalog.literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
-                         REJECTED_EXT, 127, opcode, FEATURE_NOT_SUPPORTED);
+                         LMP_REJECTED_EXT, 127, opcode, LMP_FEATURE_NOT_SUPPORTED);
             break;
     }
 }
@@ -597,7 +517,7 @@ static void standard_command(LmpConnection *connection, uint8_t opcode, uint8_t 
             lmp_response(connection, catalog.literals.opcode_reason, LMP_ACCEPTED, 42);
             break;
         case LMP_SCO_LINK_REQUEST:
-            receive_sco(connection, payload);
+            lmp_receive_sco(connection, payload);
             break;
         case LMP_MAX_SLOTS: {
             RadioLink *link = connection->link;
@@ -687,7 +607,7 @@ static void standard_command(LmpConnection *connection, uint8_t opcode, uint8_t 
             break;
         default:
             lmp_response(connection, catalog.literals.ll_vendor_fields, LMP_REJECTED, opcode >> 1,
-                         FEATURE_NOT_SUPPORTED);
+                         LMP_FEATURE_NOT_SUPPORTED);
             break;
     }
 }
