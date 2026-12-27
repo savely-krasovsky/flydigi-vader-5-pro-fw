@@ -135,6 +135,38 @@ def compare(elf, app):
     for code in (0, 1, 7, 8, 9, 11, 255):
         pair.signal(code, 65)
 
+    # Responses to our connection requests publish both bytes of the
+    # saved destination, even if another user changes the argument slot.
+    for service, remote in ((SDP, 180), (CONTROL, 182), (INTERRUPT, 184)):
+        pair.prepare(service)
+        pair.replace_after(191, 0x12, CONTROLLER+190, pack("<H", 0x2356))
+        pair.signal(3, 0x1278)
+        require(pair.factory.read(CONTROLLER+remote, "H") == (0x1278,),
+                "Connection response uses the original CID")
+
+    for code, target in ((4, 65), (6, 65), (10, 2), (10, 3)):
+        for address, data in ((CONTROLLER+88, b"\x37"), (CONTROLLER+93, b"\x29")):
+            pair.prepare()
+            pair.replace_after(191, 0, address, data)
+            events = pair.signal(code, target, 0x1252)
+            require(events[0][2][0] == 0x30 and events[0][2][9] == 13,
+                    "Signaling reply keeps the connection handle and identifier")
+            require(pair.factory.read(CONTROLLER+93, "B") == (13,),
+                    "Signaling publishes the identifier again")
+
+    for old, current in ((2, 3), (3, 2)):
+        pair.prepare()
+        pair.replace_after(191, 0, PACKET+12, bytes([current]))
+        events = pair.signal(10, old)
+        require(events[0][2][12] == old, "Information request uses the saved type")
+
+    for field in (190, 192):
+        pair.prepare()
+        pair.replace_after(193, 0x12, CONTROLLER+field, pack("<H", 0x2468))
+        events = pair.signal(6, 65, 0x1252)
+        require(events[0][2][12:16] == pack("<HH", 65, 0x1252),
+                "Disconnect echoes both original CIDs")
+
     # The scan command precedes the incoming interrupt CID copy.
     for source in (0x51, 0x1342, 0x2185):
         pair.prepare(INTERRUPT, incoming=1)

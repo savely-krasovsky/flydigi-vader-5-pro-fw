@@ -1293,7 +1293,11 @@ that a peer disconnect requests the correct link or cable transition.
 An incoming HID interrupt request reads its source channel after the scan
 command returns. A disconnect response echoes the incoming channel, then
 uses the current source channel to decide whether HID setup should start.
-The tests replace both values in the transport callback.
+The tests replace both values in the transport callback. They also change
+the shared fields after each channel argument is published. Configuration,
+disconnect and information replies keep the original handle and request
+ID. A successful connection response installs the destination from the
+packet even if the shared argument has changed.
 
 The [Classic ACL dispatcher](bluetooth/classic_acl.c) routes by local
 CID. [Tests](tests/diff_classic_acl.py) submit complete ACL frames, check
