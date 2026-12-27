@@ -269,7 +269,7 @@ static void read_groups(unsigned start, unsigned end, unsigned type)
     att_error(start, ATT_READ_GROUP, NOT_FOUND);
 }
 
-void att_discover(const uint8_t *pdu)
+void att_discover(const uint8_t *pdu, uint16_t type)
 {
     const LeRequest *request = &controller.le_request;
     switch (pdu[0]) {
@@ -280,13 +280,13 @@ void att_discover(const uint8_t *pdu)
             find_information(request->start, request->end);
             break;
         case ATT_FIND_BY_TYPE:
-            find_by_type(request->start, request->end, bt_load16(pdu + 5), bt_load16(pdu + 7));
+            find_by_type(request->start, request->end, type, bt_load16(pdu + 7));
             break;
         case ATT_READ_BY_TYPE:
-            read_type(request->start, request->end, bt_load16(pdu + 5));
+            read_type(request->start, request->end, type);
             break;
         case ATT_READ_GROUP:
-            read_groups(request->start, request->end, bt_load16(pdu + 5));
+            read_groups(request->start, request->end, type);
             break;
     }
 }

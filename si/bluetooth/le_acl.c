@@ -8,22 +8,22 @@
 #include "bluetooth/smp.h"
 #include "profile/report.h"
 #include "reconstruction/ram.h"
-#include <string.h>
 
 const SerialLiterals serial_literals = {
     .product = {{0x14, 0x1a, 0x03, 0x19}, "18F500-P-A"},
     .accept_parameters = {LE_PACKET(LE_SIGNALING, 6), UPDATE_RESPONSE, 1, WORD(2), WORD(0)}};
 
-static void parameter_update(uint8_t identifier)
+static void parameter_update(uint16_t handle, uint8_t identifier)
 {
-    enum { HANDLE = 1, SIGNAL_ID = 10 };
+    enum { SIGNAL_ID = 10 };
     runtime.le_signal_id = identifier;
     uint8_t reply[sizeof serial_literals.accept_parameters];
-    memcpy(reply, serial_literals.accept_parameters, sizeof reply);
-    reply[HANDLE] = controller.le_handle.value;
-    reply[HANDLE + 1] = controller.le_handle.value >> 8;
+    for (unsigned i = 0; i < sizeof reply; i++)
+        reply[i] = serial_literals.accept_parameters[i];
+    reply[H4_HANDLE] = handle;
+    reply[H4_HANDLE + 1] = handle >> 8;
     reply[SIGNAL_ID] = identifier;
-    controller_route_acl(reply + HANDLE, sizeof reply - HANDLE);
+    controller_route_acl(reply + H4_HANDLE, sizeof reply - H4_HANDLE);
 }
 
 /* Both serial writes and Flashplay commands publish the payload in
@@ -77,11 +77,14 @@ void le_acl(const uint8_t *packet, uint8_t handle_low)
     uint8_t *handle = (uint8_t *)&controller.le_handle.value;
     handle[0] = handle_low;
     handle[1] = packet[1];
-    controller.le_handle.value &= 0xfff;
+    uint16_t connection = controller.le_handle.value & 0xfff;
+    controller.le_handle.value = connection;
 
-    /* The first two payload bytes are latched before publishing the CID.
-     * A request with no handle range still updates these shared fields. */
+    /* The host reads the type and first two payload bytes before
+     * publishing the CID. Signaling reuses the first as its identifier.
+     * Even requests without a handle range update the shared record. */
     LeRequest *request = &controller.le_request;
+    uint16_t type = bt_load16(packet + 13);
     uint8_t first = packet[9], second = packet[10];
     uint8_t *cid = (uint8_t *)&request->channel;
     cid[0] = low;
@@ -97,7 +100,7 @@ void le_acl(const uint8_t *packet, uint8_t handle_low)
             break;
         case LE_SIGNALING:
             if (packet[8] == UPDATE_REQUEST)
-                parameter_update(packet[9]);
+                parameter_update(connection, first);
             break;
         default:
             if (packet[8] == ATT_READ)
@@ -109,7 +112,7 @@ void le_acl(const uint8_t *packet, uint8_t handle_low)
             else if (packet[8] == ATT_WRITE_COMMAND)
                 write_command(packet + 11, packet[4] - 3);
             else
-                att_discover(packet + 8);
+                att_discover(packet + 8, type);
             break;
     }
 }

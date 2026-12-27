@@ -18,6 +18,18 @@ PEER = 38
 
 
 class LeHost(Records):
+    change = None
+
+    def run(self, count):
+        if self.change is None:
+            return super().run(count)
+        steps = super().run(1)
+        field, value, destination, data = self.change
+        if self.read(CONTROLLER+field, "B") == (value,):
+            self.store(destination, data)
+            self.change = None
+        return steps
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.hook(self.symbols.get("controller_route_acl", 0x1E184DC), self.route)
@@ -58,6 +70,25 @@ def compare(elf, app):
         require(events == ([("acl", expected)] if code == 18 else []), "LE signaling response")
         if code == 18:
             require(pair.factory.read(SIGNAL_ID, "B") == (identifier,), "Request identifier")
+
+    # The identifier and handle have been sampled when the request
+    # channel becomes visible. The opcode is still on the wire.
+    request = pack("<4HBB5H", 0x2351, 16, 12, SIGNALING, 18, 7, 8, 9, 9, 99, 600)
+    response = pack("<4HBBHH", 0x351, 10, 6, SIGNALING, 19, 7, 2, 0)
+    for address, data in ((PACKET+9, b"\x33"), (CONTROLLER+194, pack("<H", 0x456)),
+                          (PACKET+8, b"\x13")):
+        pair.prepare()
+        for cpu in pair.both:
+            cpu.store(PACKET, request)
+            cpu.write(CONTROLLER+210, "H", 0)
+            cpu.change = (210, SIGNALING, address, data)
+        pair.call("host_acl", HOST_ACL, PACKET, len(request))
+        for cpu in pair.both:
+            require(cpu.change is None, "Observed signaling channel")
+            expected = [] if address == PACKET+8 else [("acl", response)]
+            require(cpu.events == expected, "LE signaling parameter response snapshot")
+            if expected:
+                require(cpu.read(SIGNAL_ID, "B") == (7,), "Original signaling identifier")
 
     for address_type, has_key in product((0, 1), (0, 1)):
         pair.prepare()
