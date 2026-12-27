@@ -373,6 +373,45 @@ def compare_timeouts(elf, app):
     return pair.results()
 
 
+def role_alarm_handoff(pair, link, switch, frame, bank):
+    # Deliver the timeout for the prior page. The new alarm hands its
+    # continuation to a different request, descriptor and TX bank.
+    previous = pair.call("bt_malloc", 0x1E1C952, 12, result=True)
+    page = pair.call("bt_malloc", 0x1E1C952, 116, result=True)
+    old = pair.call("radio_frame_alloc", 0x1E21888, result=True)
+    require(previous and page and old, "Two role switches with frames")
+    active, = pair.factory.read(switch+4, "I")
+    for cpu in pair.both:
+        cpu.store(previous, cpu.load(switch, 12))
+        cpu.store(page, cpu.load(active, 116))
+        cpu.write(previous+4, "I", page)
+        cpu.write(page+108, "I", old)
+        cpu.write(old+15, "B", bank)
+        cpu.write(link+272, "I", previous)
+        cpu.write(link+228, "I", old)
+        cpu.write(switch+2, "B", 0)
+
+        def select(address, width, write, value, cpu=cpu):
+            if address == ALARM and write:
+                cpu.write(link+272, "I", switch)
+                cpu.write(link+228, "I", frame)
+                cpu.write(frame+15, "B", bank ^ 1)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(select)
+    fire(pair, TIMEOUT, 32)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(previous+2, "B") == (0,) and cpu.read(page+4, "B") == (0,),
+                "Only clear the previous timeout")
+        require(cpu.read(active+4, "B") == (1,) and
+                cpu.read(frame+32+2*(bank ^ 1), "H") == (0x4011,),
+                "Continue the new page on its active transmit bank")
+    pair.call("radio_frame_release", 0x1E21AC0, old)
+    pair.call("bt_free", 0x1E1E05C, page)
+    pair.call("bt_free", 0x1E1E05C, previous)
+
+
 def compare_roles(elf, app):
     counts, reached = Counter(), set()
     for scan, timeout, bank, offset in product((0, 1), (0, 1), (0, 1), (0, 32, 33, 657, 658)):
@@ -392,7 +431,10 @@ def compare_roles(elf, app):
             pair.call("radio_role_page", 0x1E2340C, link, offset, budget=50000)
         switch, = pair.factory.read(link+272, "I")
         if timeout:
-            fire(pair, TIMEOUT, 32)
+            if not scan and not offset:
+                role_alarm_handoff(pair, link, switch, frame, bank)
+            else:
+                fire(pair, TIMEOUT, 32)
             fire(pair, TIMEOUT, 48)
         elif scan:
             request, = pair.factory.read(switch+8, "I")

@@ -41,10 +41,12 @@ static void role_headers(RadioFrame *frame, unsigned bank)
     frame->tx_header[bank ^ 1] = FHS;
 }
 
-static void reset_role_sync(RadioFrame *frame)
+static void reset_role_sync(RadioFrame *frame, bool local_clock)
 {
     frame->rx_status[0] |= 0x90;
     frame->rx_status[1] |= 0x90;
+    if (local_clock)
+        frame->window = ROLE_WINDOW;
     frame->mode &= 0x3f;
     frame->format &= ~0x40u;
 }
@@ -56,8 +58,7 @@ static void use_local_clock(RadioFrame *frame, struct Page *request)
     radio_set_parity(frame, request->parity);
     frame->bit_offset = 0;
     frame->rx_toggle = 0;
-    frame->window = ROLE_WINDOW;
-    reset_role_sync(frame);
+    reset_role_sync(frame, true);
     request->remote.peer.clock_offset = 0;
 }
 
@@ -123,7 +124,7 @@ static void receive_sync(RadioLink *link, struct PageScan *scan, unsigned bank)
     radio_set_offset(frame, peer->clock_offset);
     radio_set_address(frame, peer->address);
     radio_set_parity(frame, peer->parity);
-    reset_role_sync(frame);
+    reset_role_sync(frame, false);
     link->role_switch->timeout = 2;
     scan->last_clock = radio_rx_clock(frame);
     radio_enable_rx(frame, bank);
@@ -196,8 +197,9 @@ static void restore_role(RadioLink *link, unsigned bank)
 {
     RadioRoleSwitch *change = link->role_switch;
     RadioFrame *frame = link->frame;
+    bool responder = !change->page;
     radio_set_offset(frame, 0);
-    if (change->page) {
+    if (!responder) {
         struct Page *request = change->page;
         radio_set_lt_address(frame, request->remote.lt_address);
         radio_set_format(frame, request->train, 2);
@@ -207,14 +209,19 @@ static void restore_role(RadioLink *link, unsigned bank)
         scan->remote.lt_address = scan->backup_address;
         radio_set_lt_address(frame, scan->backup_address);
         radio_set_format(frame, scan->train, 2);
-        role_headers(frame, 0);
+        /* Scan rollback uses fixed control banks. The TX header
+         * update still starts at the active bank. */
+        frame->link_control[0] = 0x4011;
+        frame->link_control[1] = 0x4001;
         radio_set_address(frame, hci_info.address);
         radio_set_parity(frame, scan->parity[0]);
+        frame->tx_header[bank] = FHS;
+        frame->tx_header[bank ^ 1] = FHS;
     }
     for (unsigned i = 0; i < RADIO_RX_BANKS; ++i)
         radio_prepare_rx(link, i);
     frame->bit_offset = 0;
-    if (change->scan)
+    if (responder)
         frame->window = ROLE_WINDOW;
     frame->tx_toggle = 0;
     frame->tx_control[0] |= 1;
@@ -222,7 +229,7 @@ static void restore_role(RadioLink *link, unsigned bank)
     discovery_cancel_alarm();
     frame->buffer_control &= ~0xf00u;
     frame->buffer_control |= 256;
-    if (change->scan)
+    if (responder)
         frame->buffer_control |= 3;
     radio_frame_phase(frame, 0);
     role_complete(link, true);
@@ -236,11 +243,15 @@ void radio_role_timeout(void)
         if (!change || !(change->page || change->scan))
             continue;
         RadioFrame *frame = link->frame;
+        (void)frame->rx_toggle;
         unsigned bank = frame->tx_toggle & 1;
         if (change->page && change->timeout) {
             change->timeout = 0;
             discovery_alarm(16);
-            struct Page *request = change->page;
+            /* Rearming can replace the page and its DMA descriptor. */
+            struct Page *request = link->role_switch->page;
+            frame = link->frame;
+            bank = frame->tx_toggle & 1;
             use_local_clock(frame, request);
             ++request->substate;
             request->remote.lt_address = request->backup_address;
