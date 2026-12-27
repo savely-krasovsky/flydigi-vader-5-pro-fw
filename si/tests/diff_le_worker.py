@@ -180,7 +180,7 @@ def check_worker_pass(pair, link):
 
 def check_pool_shutdown(pair):
     """Shutdown must see both pools before clearing either of them."""
-    from diff_le import RX_POOL, TX_POOL
+    from diff_le import EXCHANGE, RX_POOL, TX_POOL
 
     pools = 0x7310+420
     for cpu in pair.both:
@@ -201,6 +201,26 @@ def check_pool_shutdown(pair):
             expected = [tx, PAYLOAD] if rx and tx else []
             require(cpu.events == expected, "LE shutdown pool order")
             require(cpu.regs[-28] == 0, "LE left enabled after shutdown")
+
+    # Slot zero belongs to the primary radio. Closing a secondary slot
+    # can change both pool pointers before the driver's final cleanup.
+    for cpu in pair.both:
+        def close(slot, *_, machine=cpu):
+            require(machine.regs[-28] == 1, "LE disabled before closing secondary slot")
+            machine.events.append(slot)
+            machine.write(pools, "II", RX_POOL, TX_POOL)
+
+        cpu.hook(cpu.symbols.get("le_slot_close", 0x1E19FE8), close)
+    for primary, secondary in ((1, 0), (0, 1), (0xFFFF, 0x8000)):
+        for cpu in pair.both:
+            cpu.write(EXCHANGE, "HH", primary, secondary)
+            cpu.write(pools, "II", 0, 0)
+            cpu.regs[-28] = 1
+        pair.call("le_radio_stop", 0x1E1A834)
+        expected = [SLOTS+28, TX_POOL, PAYLOAD] if secondary else []
+        for cpu in pair.both:
+            require(cpu.events == expected, "LE secondary shutdown order")
+            require(cpu.regs[-28] == 0, "LE left enabled after closing slots")
 
 
 def compare_reset(elf, app):

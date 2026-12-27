@@ -118,9 +118,10 @@ void le_radio_stop(void)
 {
     /* The hardware has eight instance registers. Only indices 0 and 1
      * have backing slots on this board. Shutdown skips the first. */
-    for (unsigned i = 1; i < LE_INSTANCES; ++i) {
-        if (le_controller.exchange.instances[i])
-            le_slot_close(&le_controller.exchange.slots[i]);
+    LeExchange *memory = &le_controller.exchange;
+    for (unsigned i = 0, remaining = LE_INSTANCES; remaining; ++i, --remaining) {
+        if (i && memory->instances[i])
+            le_slot_close(&memory->slots[i]);
     }
     if (controller.le_tx && controller.le_rx) {
         packet_pool_clear(controller.le_tx);
