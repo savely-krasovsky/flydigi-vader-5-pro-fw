@@ -65,14 +65,23 @@ class Peripheral(boot_model()):
         self.pulse(RX_IRQ)
         require(self.resume(self.cpu.pc, 50000, (boundary,)) == boundary, "LE ISR return")
 
+    def l2cap_payload(self, packet):
+        require(packet, "Empty TX bank")
+        header, size = self.read(packet+12, "HB")
+        require(header >> 4 & 3 == 2, "Expected a complete L2CAP message")
+        data = self.load(packet+16, size)
+        require(int.from_bytes(data[:2], "little")+4 == size, "L2CAP length")
+        return data
+
+    def tx_payload(self, bank):
+        packet, = self.read(TX+4*bank, "I")
+        return self.l2cap_payload(packet)
+
     def notifications(self):
         """Return both DMA banks followed by the queued single-fragment reports."""
         banks = self.read(TX, "II")
         packets = [tx for tx in banks if tx]
         packets.extend(list_entries(self, RADIOS+408))
-        values = []
-        for tx in packets:
-            header, size = self.read(tx+12, "HB")
-            require(header >> 4 & 3 == 2 and size == 27, "Flashplay notification fragment")
-            values.append(self.load(tx+16, size))
+        values = [self.l2cap_payload(tx) for tx in packets]
+        require(all(len(data) == 27 for data in values), "Flashplay notification fragment")
         return values

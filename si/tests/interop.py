@@ -70,6 +70,36 @@ class ArmBus:
         self.received = None
 
 
+def identify(arm, si):
+    """Run Main's identity builder and exchange both firmware versions."""
+    # Only the client runs on Main. Its settings store is uninitialized, so
+    # device_init uses the default model. Supply a synthetic STM32 UID and
+    # clear reset flags. Main supplies the prefix and replaces the first byte.
+    for base in (0x1FFFF000, 0x40007000, 0x40021000):
+        arm.cpu.mem_map(base, 4096)
+    arm.cpu.mem_write(0x1FFFF7E8, b"\xf0"+bytes(range(11)))
+    arm.call(sym("device_init"), limit=300000)
+    info = arm.call(sym("device_info"))
+    model = arm.cpu.mem_read(info+field("DeviceInfo.model"), 1)[0]
+    serial = bytes(arm.cpu.mem_read(info+field("DeviceInfo.serial"), 13))
+    version = info+field("DeviceInfo.main_version")
+    require(model == 0x82 and serial == b"\x14\x20"+bytes(range(11)), "Main device identity")
+    require(arm.call(sym("board_version"), version, BUFFER, model, limit=10000000) == 1,
+            "Main rejected SI")
+    require(si.requests[-1] == packet(0x23, b"\x28\x72\x82"+serial), "Main IDENTIFY frame")
+    require(si.load(CONTROLLER+682, 13) == serial, "Main serial on SI")
+    board = bytes(arm.cpu.mem_read(BUFFER, 2))
+    require(board == b"\x05\x36", "SI version")
+    return serial, board
+
+
+def identity_queries(serial, version):
+    """Flashplay sends the major version first, reversing the SPI order."""
+    exchanges = ((b"\xa5\xa0\0\0", b"\xa5\xa0"+serial),
+                 (b"\xa5\x01", b"\xa5\x01"+bytes(4)+version[::-1]+bytes(11)))
+    return [(query, data+bytes([sum(data) & 255])) for query, data in exchanges]
+
+
 class ScheduledCompanion(SpiClock, Peripheral):
     """Clock one byte at a time while SI tasks keep their live contexts."""
 
@@ -86,9 +116,9 @@ class ScheduledCompanion(SpiClock, Peripheral):
         return result
 
     def select(self, active, read):
-        require(not read and self.regs[WAKE] & 1 and bool(self.regs[EDGE] & 1) == active,
+        require(self.regs[WAKE] & 1 and bool(self.regs[EDGE] & 1) == active,
                 "Scheduled sample chip select")
-        self.spi_select(active)
+        self.spi_select(active, read=read)
 
     def irq(self, line):
         self.spi_edge(line)
@@ -100,6 +130,7 @@ def check_scheduled_exchange(main, component):
     si.advertise()
     arm = Firmware(Path(main).read_bytes())
     bridge = ArmBus(arm.cpu, si)
+    serial, version = identify(arm, si)
     arm.call(sym("status_mode"), 6)  # CONNECTION_FLASHPLAY
     arm.call(sym("status_percent"), 77)
     inputs = PACKET + 128
@@ -115,13 +146,13 @@ def check_scheduled_exchange(main, component):
     controls("gyro", pack("<6h", -946, 695, -25, 451, -123, 252))
     controls("imu_valid", b"\1")
 
-    def exchange(axis, slow):
+    def exchange(axis):
         controls("sticks", pack("<4h", (axis-128)*256, 101*256, 100*256, 64*256))
         arm.call(sym("companion_reports_update"), inputs, limit=50000)
         sample = main_sample(axis)
         require(arm.cpu.mem_read(output, 24) == sample, "Main raw report")
         before = si.cpu.get_reg("irq_entries")
-        require(arm.call(sym("board_exchange"), output, BUFFER, slow, limit=10000000) == 1,
+        require(arm.call(sym("board_exchange"), output, BUFFER, 0, limit=10000000) == 1,
                 "Scheduled board exchange")
         require(si.requests[-1] == packet(0x24, sample) and si.load(CONTROLLER+944, 24) == sample,
                 "ARM sample and scheduled SI reception")
@@ -138,26 +169,47 @@ def check_scheduled_exchange(main, component):
         si.radio_interrupt()
         return step()
 
+    def complete(count):
+        si.complete_tx(range(count))
+        si.radio_interrupt()
+        event = pack("<BBBHH", 0x13, 5, 1, 0x50, count)
+        require(step() == [(4, event)], "HCI completion count")
+
     si.prepare_connect(PEER, 1)
     si.radio_interrupt()
     require(not step(), "Connection startup")
+    revision = bytes.fromhex("50000c00080004000b")+b"7.2.2.8"
+    require(receive(1, b"\x0a\x0e\0") == [(2, revision)], "GATT Main version")
+    require(si.tx_payload(0) == revision[4:], "Main version in the TX bank")
+    complete(1)
     require(not receive(0, b"\x52\x27\0\x11\x29\x8a"), "Motor write command")
-    exchange(31, 0)
+    exchange(31)
+    # The slow argument selects the setup delay only for a read-only poll.
+    for slow in (0, 1):
+        before = si.cpu.get_reg("irq_entries")
+        require(arm.call(sym("board_exchange"), 0, BUFFER, slow, limit=10000000) == 1,
+                "Main poll on running SI")
+        require(arm.cpu.mem_read(BUFFER+8, 2) == b"\x29\x8a", "Polled LE motor response")
+        require(si.cpu.get_reg("irq_entries") == before+3 and si.regs[DIRECTION] & 32,
+                "Read-only interrupt count and MISO release")
     require(receive(1, pack("<BHH", 18, 41, 1)) == [(2, bytes.fromhex("500005000100040013"))],
             "UART subscription response")
     require(not step(), "Parameter update")
-    si.complete_tx((0, 1))
-    si.radio_interrupt()
-    require(step() == [(4, bytes.fromhex("13050150000200"))], "Subscription TX completion")
+    complete(2)
+    # The two queries take different reply paths and fill both TX banks.
+    for bank, (query, response) in enumerate(identity_queries(serial, version)):
+        require(not receive(bank, b"\x52\x27\0"+query), "Unexpected Write Command response")
+        require(si.tx_payload(bank) == input_notification(response), "Flashplay identity TX bank")
+    complete(2)
     require(not receive(0, b"\x52\x27\0\xac\x01"), "Direct input mode")
     status = input_notification(bytes.fromhex("acc011223344ffff0d000101008269003605fd10"))
-    exchange(38, 1)
+    exchange(38)
     require(not step() and si.notifications() == [status], "Mode command owns first frame")
-    exchange(41, 0)
+    exchange(41)
     require(not step() and si.notifications() == [status, direct_report(41)],
             "ARM raw controls to LE transmit banks")
-    require(bridge.clocks == 192 and len(si.requests) == 3, "Scheduled exchange size")
-    print(f"Main ARM and scheduled SI exchanged {bridge.clocks} SPI bytes with live LE feedback")
+    require(bridge.clocks == 320 and len(si.requests) == 4, "Scheduled exchange size")
+    print(f"Main ARM and scheduled SI exchanged {bridge.clocks} SPI bytes with LE identity and input")
 
 
 def flashplay_identity(si, request, serial, version):
@@ -168,15 +220,12 @@ def flashplay_identity(si, request, serial, version):
     si.write(CONTROLLER+91, "B", 1)  # Input notifications enabled
     si.write(CONTROLLER+5, "B", 0)  # No outstanding replies
 
-    # The version arrives little endian over SPI. Flashplay puts the
-    # major octet first and includes the version in a 20-byte reply.
-    exchanges = ((b"\xa5\xa0\0\0", b"\xa5\xa0" + serial),
-                 (b"\xa5\x01", b"\xa5\x01" + bytes(4) + version[::-1] + bytes(11)))
+    exchanges = identity_queries(serial, version)
     for value, data in exchanges:
         si.write(request, "4HBH", 0x2050, 7 + len(value), 3 + len(value), 4, 0x52, 0x27)
         si.store(request+11, value)
         si.call("host_acl", request, 11 + len(value))
-        require(si.events == [("notify", data + bytes([sum(data) & 255]))],
+        require(si.events == [("notify", data)],
                 "Flashplay identity differs from the Main exchange")
     return len(exchanges)
 
@@ -249,16 +298,8 @@ def check(main, component):
         # Let Main run the real setup and turnaround delay loops.
         return arm.call(sym(name), *args, limit=10000000)
 
-    arm.stub(sym("device_info"), lambda: PACKET, 0)
-    serial = PACKET + field("DeviceInfo.serial")
-    version = PACKET + field("DeviceInfo.main_version")
-    arm.cpu.mem_write(version, b"\x28\x72")
-    arm.cpu.mem_write(serial, bytes(range(13)))
-    require(call("board_version", version, BUFFER, 130) == 1, "Main rejected SI")
-    si_version = bytes(arm.cpu.mem_read(BUFFER, 2))
-    main_serial = bytes(arm.cpu.mem_read(serial, 13))
-    require(si_version == b"\x05\x36", "SI version")
-    require(si.cpu.peek(CONTROLLER + 682, 13) == main_serial == bytes(range(13)), "Serial")
+    main_serial, si_version = identify(arm, si)
+    serial = arm.call(sym("device_info")) + field("DeviceInfo.serial")
     require(si.cycles, "Model did not reach SPI0")
     model_cycles = len(si.cycles)
 
