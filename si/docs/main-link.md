@@ -106,6 +106,15 @@ command 0x24 and a poll follow this sequence under the modeled priorities.
 
 ## Sampling on XInput ticks
 
+The timing tests start the user task with mode 10 selected. That is a
+test input. On the cable path [startup](../link/bluetooth.c) selects
+Switch. [Profile restoration](../tests/diff_dongle.py) accepts modes 15,
+18, 19 and 20 in record 120 and falls back to Switch for other values,
+including 10. When one-shot record 121 starts with `0x53`, the
+[Bluetooth task](../tests/diff_bt_main.py) accepts the mode byte as
+written. Both tests cover all 256 byte values. Supplying mode 10 in
+the emulator does not show that Main requests it during normal operation.
+
 The [XInput timing diagnostic](../tests/xinput_sampling.py) clocks the last
 Main byte at fixed instruction counts from the first active timer interrupt.
 The first XInput packet reaches `usb_send` after 2,097 guest steps.

@@ -410,7 +410,17 @@ def compare(elf, app):
         pack_into("<H", data, 152, delay)
         pack_into("<I", data, 328, flags)
         deliver(OFF, data)
+    # The one-shot record bypasses the mode filter applied to record 120.
+    # Observe the value at dispatch, before the posted CONNECT can run.
     data = initial(19)
+    for mode in range(256):
+        events = deliver(START, data, bytes((0x53, mode, 0, 3)))
+        require(events == [("read", 121), ("write", 121, bytes(4)),
+                           ("post", b"btmainstack", CONNECT, 0, 0), ("delay", 1)],
+                f"Record 121 connect action {mode}")
+        require(pair.factory.read(CONTROLLER+92, "B") == (mode,),
+                f"Record 121 transport byte {mode}")
+
     data[152] = 80
     require(deliver(OFF, data)[-1] == ("off",), "Power off after 81 ticks")
     return pair.results()
