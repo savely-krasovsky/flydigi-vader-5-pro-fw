@@ -17,6 +17,17 @@ static bool vm_erased(uint32_t offset, unsigned size)
     return true;
 }
 
+static void recover_current(VmState *vm, uint32_t second, uint32_t *marker)
+{
+    if (second == VM_COPIED) {
+        *marker = vm->active;
+        flash_write(marker, vm->banks[1].start, sizeof *marker);
+        vm->active = 1;
+    } else {
+        vm->active = 0;
+    }
+}
+
 static void select_bank(VmState *vm)
 {
     /* Interrupted erasure writes the previous active bit as a full
@@ -27,13 +38,7 @@ static void select_bank(VmState *vm)
     flash_read(&second, vm->banks[1].start, sizeof second);
     switch (first) {
         case VM_CURRENT:
-            if (second == VM_COPIED) {
-                marker = vm->active;
-                flash_write(&marker, vm->banks[1].start, sizeof marker);
-                vm->active = 1;
-            } else {
-                vm->active = 0;
-            }
+            recover_current(vm, second, &marker);
             break;
         case VM_COPIED:
             marker = vm->active;
@@ -81,18 +86,21 @@ static void rebuild_index(VmState *vm)
         vm_collect();
 }
 
-int vm_start(void)
+static bool bank_erased(const VmBank *bank)
+{
+    return vm_erased(bank->start, bank->size);
+}
+
+static int open_vm(uint32_t start, unsigned size, bool small_pages)
 {
     VmState *vm = &controller.vm;
-    VmPartition partition = {.alignment = 0};
-    flash_control(FLASH_PARTITION, (uintptr_t)&partition);
-    unsigned size = partition.size < MAX_PARTITION ? partition.size : MAX_PARTITION;
     if (vm->open) {
         flash_reset();
         return 0;
     }
-    uint32_t start = partition.start;
-    vm->small_pages = size < MIN_SECTORS && partition.alignment == 1;
+    vm->small_pages = small_pages;
+    if (size >= MIN_SECTORS)
+        vm->small_pages = 0;
     memset(vm->offsets, 0, sizeof vm->offsets);
     unsigned bank_size = size / 2;
     vm->banks[0].size = bank_size;
@@ -101,11 +109,26 @@ int vm_start(void)
     vm->banks[1].start = start + bank_size;
     vm->threshold = COLLECT_PERCENT;
     select_bank(vm);
-    unsigned spare = !vm->active;
-    if (!vm_erased(vm->banks[spare].start, vm->banks[spare].size))
-        vm_erase_bank(&vm->banks[spare]);
+    if (!bank_erased(&vm->banks[!vm->active]))
+        vm_erase_bank(&vm->banks[!vm->active]);
     rebuild_index(vm);
     mutex_create(&vm->lock);
     vm->open = 1;
     return 0;
+}
+
+static VmPartition read_partition(void)
+{
+    VmPartition partition = {.alignment = 0};
+    flash_control(FLASH_PARTITION, (uintptr_t)&partition);
+    return partition;
+}
+
+int vm_start(void)
+{
+    VmPartition partition = read_partition();
+    unsigned size = partition.size;
+    if (size > MAX_PARTITION)
+        size = MAX_PARTITION;
+    return open_vm(partition.start, size, partition.alignment == 1);
 }

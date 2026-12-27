@@ -85,7 +85,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    driver/board_power.o driver/adc_start.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
                    storage/user_config.o storage/vfs.o storage/sd_path.o storage/sdfile.o \
                    storage/update_flash.o storage/update_session.o storage/update_directory.o \
-                   storage/update.o storage/vm_access.o \
+                   storage/update.o storage/vm.o storage/vm_access.o \
                    system/idle.o system/task_state.o system/stack_frame.o system/buffer.o \
                    usb/endpoint.o usb/control.o \
                    usb/memory.o usb/config.o usb/power.o usb/port.o usb/mode.o \

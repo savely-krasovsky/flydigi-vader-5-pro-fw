@@ -2,6 +2,7 @@
 
 from diff_storage import StoragePair, WINDOWS
 from files import entry
+from machine import require
 from nor import BASE, GEOMETRY, PARTITION, STATE, VM_DATA
 from storage import BUFFER
 from vm import BUSY, COPIED, COPYING, CURRENT, EMPTY, VM, Vm
@@ -75,6 +76,48 @@ def compare(elf, app):
             pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
             for key in (1, 21, 121):
                 pair.call("vm_read", 0x1E0D5C4, key, BUFFER, 4096, result=True, budget=100000)
+    # Only alignment code 1 selects page erases, strictly below 8 KiB.
+    # The driver halves the clamped partition length, dropping an odd byte.
+    for size, alignment in ((8191, 1), (8191, 2), (8191, 0x81), (8192, 1),
+                            (8193, 1), (16383, 1), (16384, 1), (16385, 1)):
+        for machine in pair.both:
+            machine.prepare(CURRENT, size=size, alignment=alignment)
+        pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
+        capacity = min(size, 16384) // 2
+        require(pair.factory.read(VM + 4, "I")[0] == capacity
+                and pair.factory.read(VM + 12, "2I") == (PARTITION + capacity, capacity),
+                "VM bank geometry")
+        pages = size < 8192 and alignment == 1
+        require(pair.factory.read(VM + 365, "B")[0] == (1 | pages << 2), "VM erase mode")
+
+    # When the incoming active bit is set, the recovery write contains a
+    # one in a full word before the selected bank changes.
+    for first, second, bank in ((CURRENT, COPIED, 1), (COPIED, EMPTY, 0)):
+        for machine in pair.both:
+            machine.prepare(first, second)
+            machine.write(VM + 365, "B", 2)
+        pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
+        require(("program", PARTITION + bank * 4096, b"\1\0\0\0") in pair.factory.events,
+                "Previous active bit in recovery marker")
+        require(pair.factory.read(VM + 365, "B")[0] == (1 | bank << 1), "Recovered bank")
+
+    # A second open still issues the partition request before resetting.
+    # The control driver sees a zeroed descriptor, even on a reused stack.
+    # Eleven saved words and 32 bytes of locals put it at entry SP - 76.
+    before = pair.factory.load(VM, 368)
+    for machine in pair.both:
+        def query(command, descriptor, *_, cpu=machine):
+            require(command == 0x40045602 and descriptor == cpu.call_stack - 76,
+                    "VM partition request")
+            cpu.events.append(("partition", cpu.load(descriptor, 16)))
+
+        machine.store(machine.call_stack - 76, b"?" * 76)
+        machine.hook(machine.symbols.get("flash_control", 0x1E0CE2C), query)
+        machine.hook(machine.symbols.get("p33_reset", 0x198),
+                     lambda *_, cpu=machine: cpu.events.append(("reset",)))
+    pair.call("vm_start", 0x1E0D322, result=True)
+    require(pair.factory.events == [("partition", bytes(16)), ("reset",)]
+            and pair.factory.load(VM, 368) == before, "VM reopened")
     return pair.results()
 
 
@@ -129,7 +172,6 @@ def compare_bus(elf, app):
     from board import CONTROLLER, MODE, packet
     from bus import Bus
     from flash_port import SpiFlash
-    from machine import require
 
     class StoredBus(SpiFlash, Bus, Vm):
         def __init__(self, **kwargs):
