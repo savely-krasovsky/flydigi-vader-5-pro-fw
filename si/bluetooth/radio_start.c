@@ -18,6 +18,9 @@
 #include "storage/router.h"
 #include <string.h>
 
+/* The BR23 analog debug channel is disabled on this board. */
+const uint8_t log_tag_const_d_Analog = 0;
+
 static void radio_restore_offset(void)
 {
     enum { LIMIT = 200 };

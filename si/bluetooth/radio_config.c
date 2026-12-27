@@ -30,9 +30,9 @@ void radio_set_max_power(void)
 uint8_t radio_pll_bank(uint8_t frequency)
 {
     const uint8_t *limit = radio_config.bank_limit;
-    for (unsigned i = 1; i <= 30; ++i)
+    for (unsigned i = 1; i < RADIO_BANK_LIMITS; ++i)
         if (limit[i] > frequency)
-            return limit[31] - (i - 1);
+            return radio_config.first_bank - (i - 1);
     return 0;
 }
 
