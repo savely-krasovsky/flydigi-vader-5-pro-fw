@@ -23,7 +23,7 @@ struct LeReceive *le_rx_alloc(unsigned size)
     return packet;
 }
 
-bool le_rx_refill(LeRadio *radio, unsigned bank)
+uint8_t le_rx_refill(LeRadio *radio, int bank)
 {
     enum { BUFFER_FREE = 1 };
     volatile uint8_t *control = bank ? &radio->frame.rx1_control : &radio->frame.rx0_control;
@@ -111,7 +111,7 @@ static void received_request(LeRadio *radio, const struct LeReceive *packet)
     }
 }
 
-void le_rx_frame(LeSlot *slot, struct LeReceive *packet, unsigned bank)
+void le_rx_frame(LeSlot *slot, struct LeReceive *packet, uint8_t bank)
 {
     enum { GOOD = 1, EMPTY = 12, LLID = 3 << LE_LLID_SHIFT, CONTINUATION = 1 << LE_LLID_SHIFT };
     LeRadio *radio = slot->radio;
@@ -159,33 +159,46 @@ void le_rx_frame(LeSlot *slot, struct LeReceive *packet, unsigned bank)
 
 INTERRUPT void le_rx_irq(void)
 {
-    for (unsigned index = 0; index < LE_SLOTS; ++index) {
+    for (int index = 0; index < LE_SLOTS; ++index) {
+        LeSlot *slot = &le_controller.exchange.slots[index];
         unsigned bit = 1u << (index + 8);
         if (!((LE_PORT->enable & bit) & LE_PORT->pending))
             continue;
         LE_PORT->clear |= bit;
-        LeSlot *slot = &le_controller.exchange.slots[index];
         if (slot->extended)
             continue;
         LeRadio *radio = slot->radio;
         struct LeReceive *previous[] = {radio->rx[0], radio->rx[1]};
-        bool connected = radio->state == LE_CENTRAL || radio->state == LE_PERIPHERAL;
-        unsigned bank = radio->frame.rx_toggle & 1;
+        /* The first callback can change the role before the second bank. */
+        uint8_t state = radio->state;
+        int bank;
         bool ready;
-        if (connected) {
-            ready = le_rx_refill(radio, bank);
+        if (state == LE_CENTRAL || state == LE_PERIPHERAL) {
+            bank = radio->frame.rx_toggle & 1;
+            ready = le_rx_refill(radio, bank) == 1;
             radio->rx_valid |= 1;
         } else {
-            bank ^= 1;
-            radio->rx[bank] = le_rx_alloc(LE_RX_CAPACITY);
-            le_prepare_rx(radio, radio->rx[bank], bank);
+            /* During advertising or scanning the toggle has already
+             * advanced. If allocation fails, publish a zero DMA offset
+             * and still process the packet from the previous buffer. */
+            bank = !(radio->frame.rx_toggle & 1);
+            volatile uint16_t *pointer =
+                bank ? &radio->frame.rx1_pointer : &radio->frame.rx0_pointer;
+            struct LeReceive *next = le_rx_alloc(LE_RX_CAPACITY);
+            radio->rx[bank] = next;
+            *pointer = next ? le_offset(next->payload) : 0;
             ready = true;
         }
-        if (ready && previous[bank])
-            le_rx_frame(slot, previous[bank], bank);
-        bank ^= 1;
-        if (connected && le_rx_refill(radio, bank) && previous[bank])
-            le_rx_frame(slot, previous[bank], bank);
+        struct LeReceive *packet = previous[bank];
+        if (packet && ready)
+            le_rx_frame(slot, packet, bank);
+        if (state == LE_CENTRAL || state == LE_PERIPHERAL) {
+            bank = !bank;
+            packet = previous[bank];
+            ready = le_rx_refill(radio, bank) == 1;
+            if (packet && ready)
+                le_rx_frame(slot, packet, bank);
+        }
         le_tx_service(slot);
     }
 }
@@ -194,11 +207,13 @@ static void receive_payload(LeRadio *radio, struct LeReceive *packet)
 {
     enum { MIC_SIZE = 4 };
     uint8_t result[16] = {0};
-    uint8_t plain[sizeof *packet + LE_RX_CAPACITY] = {0};
-    uint8_t header = (packet->header >> LE_LLID_SHIFT) & 3;
     uint8_t nonce[13];
-    for (unsigned i = 0; i < 4; ++i)
-        nonce[i] = radio->rx_counter >> (8 * i);
+    uint8_t plain[sizeof *packet + LE_RX_CAPACITY] = {0};
+    uint8_t header = packet->llid;
+    nonce[0] = radio->rx_counter;
+    nonce[1] = radio->rx_counter >> 8;
+    nonce[2] = radio->rx_counter >> 16;
+    nonce[3] = radio->rx_counter >> 24;
     nonce[4] = radio->rx_counter_high;
     if (radio->state == LE_PERIPHERAL)
         nonce[4] |= 0x80;
@@ -223,7 +238,7 @@ void le_rx_deliver(LeRadio *radio, LeDelivery deliver)
         receive_payload(radio, packet);
     deliver(radio->context, packet);
     /* The HCI transport retains the DMA buffer for both ACL fragment types. */
-    unsigned llid = (packet->header >> LE_LLID_SHIFT) & 3;
+    unsigned llid = packet->llid;
     if (llid != 1 && llid != 2)
         le_dma_release(packet);
 }

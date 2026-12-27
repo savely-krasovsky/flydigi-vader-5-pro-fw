@@ -55,7 +55,7 @@ def compare(elf, app):
             require(queued == packet and status == 1, "Only valid packets enter the queue")
             require(pair.factory.read(queued+10, "BBH") == (length, 17, 0xFEDC), "Receive metadata")
             require(pair.factory.load(queued+25, length) == payload[:length], "Payload preserved")
-            pair.call("le_dma_release", 0x1E0E4FE, queued)
+            pair.call("le_dma_release", 0x1E0E596, queued)
     pair.call("le_slot_close", 0x1E19FE8, SLOTS, budget=20000)
     return pair.results()
 
@@ -71,9 +71,39 @@ def interrupt(pair):
     pair.check("LE RX interrupt")
 
 
+def check_advertising_exhaustion(pair):
+    from diff_le_adv import command
+
+    # Advertising publishes a null DMA offset on allocation failure.
+    # The just-completed buffer must still reach the receive queue.
+    start_advertising(pair, 0)
+    for bank in (0, 1):
+        held = []
+        for _ in range(10):
+            address = pair.call("le_rx_alloc", 0x1E18CAE, 255, result=True)
+            if not address:
+                break
+            held.append(address)
+        require(0 < len(held) < 10, "RX pool exhaustion")
+        for cpu in pair.both:
+            cpu.write(RADIOS+16, "H", 1-bank)
+            packet = receive_buffer(cpu, bank)
+            descriptor(cpu, bank, 1, 0x43, 12 << 8)
+            cpu.store(packet+25, PEER + LOCAL)
+        interrupt(pair)
+        require(pair.factory.read(RADIOS+376+4*bank, "I") == (0,), "No replacement buffer")
+        require(pair.factory.read(RADIOS+30+2*bank, "H") == (0,), "Clear the DMA offset")
+        require(pop(pair) == packet, "Last completed packet")
+        pair.call("le_dma_release", 0x1E0E596, packet)
+        for address in reversed(held):
+            pair.call("le_dma_release", 0x1E0E596, address)
+    command(pair, 10, b"\0")
+
+
 def compare_irq(elf, app):
     pair = link_pair(elf, app)
     enable_rx(pair)
+    check_advertising_exhaustion(pair)
     start_advertising(pair, 0)
     for bank in (0, 1):
         for cpu in pair.both:
@@ -83,7 +113,7 @@ def compare_irq(elf, app):
             cpu.store(packet+25, PEER + LOCAL)
         interrupt(pair)
         require(pop(pair) == packet and pair.factory.load(RADIOS+368, 6) == PEER, "Scan request")
-        pair.call("le_dma_release", 0x1E0E4FE, packet)
+        pair.call("le_dma_release", 0x1E0E596, packet)
 
     for cpu in pair.both:
         cpu.write(RADIOS+16, "H", 0)
@@ -96,7 +126,7 @@ def compare_irq(elf, app):
     require(pop(pair) == packet, "Queued request")
     pair.call("le_peripheral_connected", 0x1E1BA66, link, packet, budget=30000)
     require(pair.factory.read(0xEFCE, "B") == (255,), "Registry byte after IRQ and registration")
-    pair.call("le_dma_release", 0x1E0E4FE, packet)
+    pair.call("le_dma_release", 0x1E0E596, packet)
     for bank in (0, 1):
         for ready in (0, 1, 2, 3):
             for cpu in pair.both:
@@ -110,7 +140,7 @@ def compare_irq(elf, app):
             for b in (bank, 1-bank):
                 if ready & (1 << b):
                     require(pop(pair) == buffers[b], "RX bank order")
-                    pair.call("le_dma_release", 0x1E0E4FE, buffers[b])
+                    pair.call("le_dma_release", 0x1E0E596, buffers[b])
             require(not pop(pair), "No duplicate packets")
     require(pair.factory.read(link+52, "B") == (7,), "Established")
     pair.call("le_close", 0x1E1B26C, link, budget=30000)
