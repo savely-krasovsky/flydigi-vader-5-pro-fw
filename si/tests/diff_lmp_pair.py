@@ -2,7 +2,7 @@
 
 from itertools import product
 
-from diff_discovery import DATA, PEER, RANDOM, event
+from diff_discovery import DATA, PEER, RANDOM, DiscoveryPort, event
 from diff_kernel import KernelPair
 from diff_lmp_legacy import RANDOM_WORD
 from diff_lmp_release import connected
@@ -38,8 +38,13 @@ def compare(elf, app):
     return pair.results()
 
 
+class PairingLink(DiscoveryPort):
+    # Observe the link flags, context owner, fragment counts and pairing phase.
+    ordered_windows = ((FIRST+76, 4), (FIRST+136, 4), (PAIR, 4), (PAIR+108, 4), (PAIR+192, 8))
+
+
 def setup(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, PairingLink)
     pair.windows += ((PAIR-4, 216),)
     for cpu in pair.both:
         cpu.write(FIRST+136, "I", PAIR)
@@ -82,11 +87,14 @@ def compare_checks(elf, app):
         pair.call("f3_function", 0x1E2E036, PAIR+84, PAIR+160, PAIR+52, DATA, DATA+16,
                   link+187, local_address, DATA+48, budget=50000)
         for valid in (1, 0):
+            for cpu in pair.both:
+                cpu.write(FIRST+78, "H", 0x1004)
             if not valid:
                 for cpu in pair.both:
                     cpu.write(DATA+48, "B", cpu.read(DATA+48, "B")[0] ^ 1)
             result = pair.call("lmp_verify_check", 0x1E1DFAA, FIRST, DATA+48, result=True,
                                budget=50000)
+            require(pair.factory.read(FIRST+78, "H") == (0x3004,), "Check received flag")
             require(result == valid, "Verify peer check")
     return pair.results()
 
