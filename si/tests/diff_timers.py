@@ -2,11 +2,25 @@
 
 from diff_memory import MemoryPair
 from machine import require
-from timers import HANDLER, HIGH, HIGH_TICKS, SEQUENCE, USER, WINDOWS, Timers, timers
+from timers import HANDLER, HIGH, HIGH_TICKS, NORMAL, SEQUENCE, USER, WINDOWS, Timers, timers
+
+
+class TimerPair(MemoryPair):
+    def check(self, name):
+        # Heap-backed timers can survive cancellation in a task queue.
+        # Keep checking each known slot even after the list releases it.
+        for head in (HIGH, NORMAL, USER):
+            for timer in timers(self.factory, head):
+                base = self.factory.physical(timer)
+                if head == USER:
+                    self.bind_pointer(base + 8, 0x1E0C19E, "user_tick")
+                self.bind_pointer(base + 16, 0x1E1488F, "core_name")
+                self.bind_pointer(base + 16, 0x1E163EA, "event_name")
+        super().check(name)
 
 
 def compare(elf, app):
-    pair = MemoryPair(elf, app, WINDOWS, Timers)
+    pair = TimerPair(elf, app, WINDOWS, Timers)
     for device in pair.both:
         device.prepare()
     for now in (10, 0x7FFFFFFC, 0xFFFFFFFC):
@@ -69,7 +83,7 @@ def check_exhaustion(pair):
 
     for device in pair.both:
         reject(device)
-    previous = [pair.factory.load(base, size) for base, size in WINDOWS]
+    previous = [[cpu.load(base, size) for base, size in WINDOWS] for cpu in pair.both]
     for name, entry, args in (
             ("timer_high_add", 0x1E2A6D8, (1, HANDLER, 17, 1)),
             ("timer_once", 0x1E2A626, (2, HANDLER, 3)),
@@ -77,9 +91,9 @@ def check_exhaustion(pair):
             ("timer_user_start", 0x1E2A96A, ())):
         value = pair.call(name, entry, *args, result=bool(args))
         require(not args or value == 0, f"{name} returned a timer after allocation failure")
-        for device in pair.both:
+        for device, snapshot in zip(pair.both, previous, strict=True):
             require(device.events == [(32, 0)], f"{name} allocation under the timer lock")
-            require([device.load(base, size) for base, size in WINDOWS] == previous,
+            require([device.load(base, size) for base, size in WINDOWS] == snapshot,
                     f"{name} changed state on allocation failure")
             device.events.clear()
 
@@ -87,10 +101,10 @@ def check_exhaustion(pair):
 def compare_tasks(elf, app):
     from context import JIFFIES
     from kernel import RUNNING
-    from timers import MESSAGE, NAME, NORMAL, READY, TaskTimers
+    from timers import MESSAGE, NAME, READY, TaskTimers
 
-    pair = MemoryPair(elf, app, (*WINDOWS, (JIFFIES, 4), (READY, 80), (0x11694, 280),
-                                 (0x2CC00, 0x2400)), TaskTimers)
+    pair = TimerPair(elf, app, (*WINDOWS, (JIFFIES, 4), (READY, 80), (0x11694, 280),
+                                (0x2CC00, 0x2400)), TaskTimers)
     for device in pair.both:
         device.prepare()
     pair.check("timer task owner")
@@ -161,7 +175,6 @@ def compare_tasks(elf, app):
 
 def check_posting(pair):
     from kernel import LOCK_DEPTH
-    from timers import NORMAL
 
     # Cancellation cannot mark the record while its callback is being
     # posted. Clear the posting byte during the second one-tick wait.
