@@ -35,6 +35,12 @@ ROM copy entry the task sender uses 76 bytes of stack, the IRQ sender 36.
 The [queue tests](../tests/diff_kernel.py) check both depths. Even nonblocking
 task sends retain the timeout state of the general wait loop.
 
+The [mailbox pressure test](../tests/mail_pressure.py) runs two senders
+against a full controller queue. Both retry at tick 0xffffffff and again
+at tick 1. With three words free, the shorter record passes the longer
+one. The test checks both preserved argument frames and reads all 44
+records in FIFO order across the counter wrap.
+
 ## Idle and sleep
 
 The [idle tests](../tests/diff_idle.py) start the scheduler, enter the first

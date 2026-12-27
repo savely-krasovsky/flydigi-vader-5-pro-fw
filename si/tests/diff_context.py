@@ -7,6 +7,7 @@ from context import ELAPSED, JIFFIES, RATE, Contexts
 from diff_memory import MemoryPair
 from kernel import MAX, QUEUE, READY, RUNNING, SCHEDULER, SCHEDULER_WINDOWS, STORAGE, TASKS
 from machine import IRQ_STACK, require
+from mail_pressure import compare as compare_pressure
 from memory import STACKS, SWI_CLEAR
 
 
@@ -166,4 +167,6 @@ def compare_blocking(elf, app):
     require(factory.read(low + 60, "I") == (1,) and factory.read(QUEUE + 56, "I") == (1,),
             "Release without a pending waiter")
     run("task_delay", 0x1908, (1,), low)
-    return counts, factory.coverage()
+    extra, visited = compare_pressure(elf, app)
+    counts.update(extra)
+    return counts, factory.coverage() | visited
