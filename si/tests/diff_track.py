@@ -69,6 +69,20 @@ class TrackPair(KernelPair):
 
 class StepProfile(Profile):
     ordered_windows = ((STEPS, 60 * 8), (TRACKS, 6 * 36))
+    trace_zero_drag = False
+
+    def run(self, count):
+        if not self.trace_zero_drag:
+            return super().run(count)
+        # Predicated instructions can advance PC without executing. Both
+        # nonzero axis shifts clear Z and the zero quotient sets it again.
+        zero = 1 << 2
+        form, _ = self.cpu.decode(self.cpu.pc)
+        before = self.cpu.get_reg("psr")
+        steps = super().run(1)
+        if form == "div.s.rrr" and not before & zero and self.cpu.get_reg("psr") & zero:
+            self.events.append("zero quotient")
+        return steps
 
 
 def drag_delta(distance, duration):
@@ -148,10 +162,14 @@ def compare(elf, app):
             cpu.write(STEPS, "3B2b3B", kind, 3, 7, -128, 127, duration, 12, 255)
             cpu.write(TRACKS, "B19xHBB", 1, 771, 14, 1)
             cpu.observe = step_reset
+            cpu.trace_zero_drag = duration == 0
         pair.call("track_load_step", 0x1E074C8, 0, 0)
-        require(pair.factory.events == [(1, 771, 14, 1), (0, 771, 14, 1),
-                                        (0, 771, 0, 0), (0, 0, 0, 0)],
-                "Step start clears delay and engagement together before the age counter")
+        for cpu in pair.both:
+            cpu.trace_zero_drag = False
+        expected = [(1, 771, 14, 1), (0, 771, 14, 1), (0, 771, 0, 0), (0, 0, 0, 0)]
+        if kind == 2 and duration == 0:
+            expected.extend(["zero quotient"] * 2)
+        require(pair.factory.events == expected, "Clear activation and age before both drag divisions")
 
     for index, step, kind in product(range(6), (0, 1, 17, 59, 60, 127, 255), (0, 1, 2, 3, 7, 255)):
         pair.initialize(rng)
