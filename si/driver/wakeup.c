@@ -1,7 +1,7 @@
 #include "driver/wakeup.h"
 #include "driver/wake_source.h"
 #include "driver/br23.h"
-#include "driver/gpio.h"
+#include "driver/usb_pad.h"
 #include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "system/fault.h"
@@ -119,31 +119,31 @@ static Gpio *wake_port(uint8_t number)
 #undef GPIO_BANK
 }
 
-/* The two USB pads each have their own input, pull and wake bits in USB_IO. */
+/* The USB pair uses the high-threshold inputs for wake, as do the GPIO banks. */
 static bool configure_usb_wake(uint8_t index, uint8_t number, bool falling, uint8_t *line)
 {
-#define USB_WAKE_INPUT(pad)                                                                        \
+#define USB_WAKE_INPUT(pin)                                                                        \
     do {                                                                                           \
-        USB_IO |= 1u << (13 + (pad));                                                              \
-        USB_IO |= 1u << (2 + (pad));                                                               \
+        USB_PAD_SET(pin, USB_PAD_DIGITAL_HIGH, true);                                              \
+        USB_PAD_SET(pin, USB_PAD_INPUT, true);                                                     \
         if (falling) {                                                                             \
-            USB_IO |= 1u << (6 + (pad));                                                           \
-            USB_IO &= ~(1u << (4 + (pad)));                                                        \
+            USB_PAD_SET(pin, USB_PAD_PULLUP, true);                                                \
+            USB_PAD_SET(pin, USB_PAD_PULLDOWN, false);                                             \
             falling_edge(index);                                                                   \
         } else {                                                                                   \
-            USB_IO &= ~(1u << (6 + (pad)));                                                        \
-            USB_IO |= 1u << (4 + (pad));                                                           \
+            USB_PAD_SET(pin, USB_PAD_PULLUP, false);                                               \
+            USB_PAD_SET(pin, USB_PAD_PULLDOWN, true);                                              \
             rising_edge(index);                                                                    \
         }                                                                                          \
     } while (0)
 
     switch (number) {
         case USB_DP:
-            USB_WAKE_INPUT(0);
+            USB_WAKE_INPUT(USB_DP);
             *line = 8;
             return true;
         case USB_DM:
-            USB_WAKE_INPUT(1);
+            USB_WAKE_INPUT(USB_DM);
             *line = 9;
             return true;
         default:

@@ -1,4 +1,4 @@
-#include "driver/gpio.h"
+#include "driver/usb_pad.h"
 #include "driver/br23.h"
 
 Gpio *const gpio_ports[] = {GPIO_A, GPIO_B, GPIO_C, GPIO_D};
@@ -29,9 +29,9 @@ void gpio_start(void)
     GPIO_D->digital_high = 0;
     if (route != 1) {
         USB_CONTROL = 0;
-        USB_IO &= ~(1u << 10);
-        USB_IO &= ~(1u << 14);
-        USB_IO &= ~(1u << 9);
-        USB_IO &= ~(1u << 13);
+        USB_PAD_SET(USB_DM, USB_PAD_DIGITAL, false);
+        USB_PAD_SET(USB_DM, USB_PAD_DIGITAL_HIGH, false);
+        USB_PAD_SET(USB_DP, USB_PAD_DIGITAL, false);
+        USB_PAD_SET(USB_DP, USB_PAD_DIGITAL_HIGH, false);
     }
 }
