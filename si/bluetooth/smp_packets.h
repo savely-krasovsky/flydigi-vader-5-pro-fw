@@ -2,6 +2,7 @@
 #define SI_BLUETOOTH_SMP_PACKETS_H
 
 #include "bluetooth/le_packet.h"
+#include "bluetooth/smp.h"
 
 enum {
     PAIRING_REQUEST = 1,
@@ -14,6 +15,15 @@ enum {
     IDENTITY_ADDRESS_INFORMATION
 };
 
+typedef struct {
+    uint8_t header[9];
+    PairingPacket response;
+} FeatureResponse;
+
+_Static_assert(sizeof(FeatureResponse) == 16 && offsetof(FeatureResponse, response) == 9,
+               "SMP feature response");
+
+extern const FeatureResponse pairing_features;
 extern const uint8_t smp_random_reply[SMP_VALUE + 16];
 extern const uint8_t smp_confirm_reply[SMP_VALUE + 16];
 

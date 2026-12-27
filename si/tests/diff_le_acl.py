@@ -41,12 +41,16 @@ class LeHost(Records):
 class RoutingHost(LeHost):
     ordered_windows = ((CONTROLLER, 6712), (PACKET, 512))
     incoming_address = None
-    parameter_reply = None
+    reply_base = None
 
     def route(self, address, size, *rest):
-        if self.parameter_reply is not None:
-            require(self.read(address-1, "B") == (2,), "LE H4 reply type")
-            self.parameter_reply.append(address-1)
+        base = address - 1
+        require(self.read(base, "B") == (2,), "LE H4 reply type")
+        require(self.cpu.get_reg("sp") <= base <= self.call_stack-50 and size+1 <= 50,
+                "Short LE response on stack")
+        if self.reply_base is None:
+            self.reply_base = base
+        require(base == self.reply_base, "Common LE signaling and pairing reply area")
         super().route(address, size, *rest)
 
     def read_record(self, key, *args):
@@ -92,7 +96,6 @@ def compare(elf, app):
     # Give the constant template a distinctive channel in the emulator.
     pair.prepare()
     for cpu in pair.both:
-        cpu.parameter_reply = []
         template = cpu.symbols.get("serial_literals", 0x1E14A33) + 15
         cpu.write(template+7, "H", 0x1234)
     events = pair.receive(SIGNALING, pack("<BB5H", 18, 3, 8, 9, 9, 99, 600))
@@ -100,10 +103,7 @@ def compare(elf, app):
     for cpu in pair.both:
         template = cpu.symbols.get("serial_literals", 0x1E14A33) + 15
         cpu.write(template+7, "H", SIGNALING)
-        base, = cpu.parameter_reply
-        if cpu is pair.factory:
-            require(base == cpu.call_stack-52-872+10, "SI primary reply area")
-        cpu.parameter_reply = None
+    require(pair.factory.reply_base == pair.factory.call_stack-52-872+10, "SI primary reply area")
 
     # The identifier and handle have been sampled when the request
     # channel becomes visible. The opcode is still on the wire.
