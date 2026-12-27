@@ -110,17 +110,19 @@ static void feedback(void)
     rumble_tick();
 }
 
-static void activity(void)
-{
-    controller.service_time = 0;
-    *link_flags |= INPUT_CHANGED;
-}
+typedef struct {
+    uint32_t buttons;
+    uint8_t lt, rt;
+} PadControls;
 
-static void input_changes(void)
+static PadControls input_changes(void)
 {
-    if (controller.buttons != controller.previous_buttons) {
-        controller.previous_buttons = controller.buttons;
-        activity();
+    PadControls sample;
+    sample.buttons = controller.buttons;
+    if (sample.buttons != controller.previous_buttons) {
+        controller.service_time = 0;
+        controller.previous_buttons = sample.buttons;
+        *link_flags |= INPUT_CHANGED;
     }
     /* Take one unaligned snapshot. A second change accepts all four
      * axes together, including the values that did not move. */
@@ -128,21 +130,27 @@ static void input_changes(void)
     __builtin_memcpy(&sticks, controller.stick_bytes, sizeof sticks);
     if (sticks != controller.previous_sticks) {
         if (controller.stick_changed) {
+            controller.service_time = 0;
             controller.previous_sticks = sticks;
-            activity();
+            *link_flags |= INPUT_CHANGED;
             controller.stick_changed = 0;
         } else {
             controller.stick_changed = 1;
         }
     }
-    if (controller.lt != controller.previous_lt) {
-        controller.previous_lt = controller.lt;
-        activity();
+    sample.lt = controller.lt;
+    if (sample.lt != controller.previous_lt) {
+        controller.service_time = 0;
+        controller.previous_lt = sample.lt;
+        *link_flags |= INPUT_CHANGED;
     }
-    if (controller.rt != controller.previous_rt) {
-        controller.previous_rt = controller.rt;
-        activity();
+    sample.rt = controller.rt;
+    if (sample.rt != controller.previous_rt) {
+        controller.service_time = 0;
+        controller.previous_rt = sample.rt;
+        *link_flags |= INPUT_CHANGED;
     }
+    return sample;
 }
 
 static uint8_t direction(uint32_t buttons)
@@ -183,9 +191,9 @@ static uint8_t direction(uint32_t buttons)
     }
 }
 
-static void switch_service(void)
+static void switch_service(uint32_t buttons, uint8_t hat)
 {
-    switch_update();
+    switch_update(buttons, hat);
     if (controller.disconnect_pending)
         switch_requests();
     if (controller.hid_ready_mask) {
@@ -224,8 +232,11 @@ void gamepad_service(void)
     home_button();
     stick_update();
     feedback();
-    input_changes();
-    controller.hat = direction(controller.buttons);
+    /* Use the same controls for activity detection and both HID formats.
+     * The next Main sample can arrive during hat conversion. */
+    PadControls sample = input_changes();
+    uint8_t hat = direction(sample.buttons);
+    controller.hat = hat;
 
     switch (controller.mode) {
         case MODE_XINPUT:
@@ -235,10 +246,10 @@ void gamepad_service(void)
                 usb_send_report(controller.report_work.bytes, sizeof(XInputReport));
             break;
         case MODE_SWITCH:
-            switch_service();
+            switch_service(sample.buttons, hat);
             break;
         case MODE_BLUETOOTH:
-            xbox_update();
+            xbox_update(sample.buttons, hat, sample.lt, sample.rt);
             break;
         case MODE_FLASHPLAY:
             flashplay_frame();
