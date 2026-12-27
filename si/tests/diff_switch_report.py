@@ -174,7 +174,22 @@ def compare_mcu(elf, app):
 def compare_requests(elf, app):
     from machine import RETURN
 
-    pair = UsbPair(elf, app, ((CONTROLLER, 6712), (0x28000, 0x3f00)), Reports)
+    class Mailbox(Reports):
+        refill = False
+
+        def run(self, count):
+            if not self.refill:
+                return super().run(count)
+            steps = super().run(1)
+            if self.read(REPORT_BUFFER, "B") == (0x5a,):
+                self.refill = False
+                flags, = self.read(CONTROLLER+332, "I")
+                require(not flags & 0x80, "Mailbox flag cleared before copy")
+                self.write(CONTROLLER+60, "B", 1)
+                self.store(CONTROLLER+2632, b"\0"*9 + bytes(range(1, 11)))
+            return steps
+
+    pair = UsbPair(elf, app, ((CONTROLLER, 6712), (0x28000, 0x3f00)), Mailbox)
     for cpu in pair.both:
         cpu.start_stacks()
     pair.factory.hook(0x1E08B0A, lambda *_: pair.factory.cpu.set_reg("rets", RETURN))
@@ -216,4 +231,18 @@ def compare_requests(elf, app):
     tag = CONTROLLER + 6172
     require(pair.factory.load(tag+32, 4) == packet[49:53], "First section includes its trailing header")
     require(pair.factory.load(tag+84, 4) == packet[53:57], "Initial fragment retains its offset")
+
+    # Emulate a producer replacing the vibration data during the byte copy.
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E), lambda *_: REPORT_BUFFER)
+        cpu.hook(cpu.symbols.get("switch_rumble_apply", 0x1E0574C), lambda *_: None)
+        cpu.store(REPORT_BUFFER, bytes(100))
+        cpu.refill = True
+    pair.rebuilt.hook(pair.rebuilt.symbols["free"], lambda *_: None)
+    # The original branch ends immediately after free.
+    pair.factory.hook(0x1E2E340, lambda *_: pair.factory.cpu.set_reg("rets", RETURN))
+    tick(0x80, b"\x5a" + bytes(64))
+    for cpu in pair.both:
+        require(not cpu.refill and cpu.load(REPORT_BUFFER, 1) == b"\x5a", "First byte retained")
+        require(cpu.load(CONTROLLER+804, 10) == bytes(range(1, 11)), "Original mailbox length")
     return pair.results()
