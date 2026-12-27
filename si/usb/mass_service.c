@@ -12,13 +12,19 @@
  * for the worker to acknowledge a stop request. */
 #pragma code_seg(".text.usb_disable")
 
-int mass_launch(void)
+bool mass_launch(void)
 {
-    mass_notify(mass_wake);
+    unsigned notified = mass_notify(mass_wake);
     controller.mass_running = 1;
     mutex_create(&controller.mass_lock);
-    int result = task_launch(mass_task, catalog.usb_msd_name);
-    return result;
+    task_launch(mass_task, catalog.usb_msd_name);
+
+    /* HID-only mode still starts the worker. Report whether the storage
+     * interface accepted its wake callback. */
+    bool attached = false;
+    if (notified)
+        attached = true;
+    return attached;
 }
 
 #pragma code_seg()

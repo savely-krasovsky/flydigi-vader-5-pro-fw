@@ -64,7 +64,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    driver/crypto.o driver/ccm.o \
                    driver/spi_route.o driver/gpio.o driver/spi.o driver/pll.o \
                    driver/clock_switch.o driver/clock_boot.o \
-                   driver/buttons.o driver/button_scan.o link/bus_start.o link/dongle.o \
+                   driver/buttons.o driver/button_scan.o \
                    system/malloc.o switch/rumble_packet.o switch/motion.o switch/extended.o switch/mcu.o \
                    switch/handshake.o switch/acknowledge.o switch/rumble_receive.o \
                    switch/subcommand.o switch/payload.o feedback/profile.o feedback/level.o \
