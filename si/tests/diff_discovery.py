@@ -121,6 +121,8 @@ def compare(elf, app):
 
 
 def compare_reset(elf, app):
+    from diff_radio_link import open_link
+
     pair = setup(elf, app)
     for kind, ptr, size, activity, frame_offset in ((16, PAGE, 116, 52, 108),
                                                   (2, INQUIRY_SCAN, 304, 272, 300),
@@ -153,6 +155,30 @@ def compare_reset(elf, app):
     require(not list(timers(pair.factory, USER)), "Supervision stopped")
     command(pair, 0x0c03)
     require(event(pair) == bytes.fromhex("0e 04 01 03 0c 00"), "Repeated HCI Reset")
+
+    # The public close operation may run twice before the timer task
+    # processes the first cancellation.
+    pair.call("timer_user_start", 0x1E2A96A)
+    timer, = timers(pair.factory, USER)
+    timer_id, = pair.factory.read(timer+28, "H")
+    for cpu in pair.both:
+        cpu.write(STATE+100, "H", timer_id)
+    for _ in range(2):
+        pair.call("classic_cancel_supervision", 0x1E26BF8)
+        require(pair.factory.read(STATE+100, "H") == (0,), "Supervision handle cleared")
+    pair.call("timer_high_dispatch", 0x1E2A780)
+    require(not list(timers(pair.factory, USER)), "No pending supervision callback")
+
+    # A live TWS peer is exempt from the ACL guard, but its activity
+    # and connection record still participate in a controller reset.
+    peer = open_link(pair, 1, 1)
+    for cpu in pair.both:
+        cpu.write(peer+39, "B", (1 << 3) | (1 << 2))
+        cpu.write(CONNECTIONS+144+88, "H", 8)
+        cpu.write(CONNECTIONS+144+116, "I", peer)
+    pair.call("classic_reset", 0x1E20624, budget=100000)
+    require(pair.factory.load(CONNECTIONS, 288) == bytes(288), "Reset drops the TWS handle")
+    require(pair.factory.read(CURRENT, "I") == (0,), "TWS activity stopped")
     return pair.results()
 
 
