@@ -10,9 +10,10 @@ from diff_vfs import header
 from files import entry
 from flash import SFC
 from flash_port import ACTIVE
-from kernel import LOCK_DEPTH
+from kernel import DEADLINE, LOCK_DEPTH, TICKS
 from machine import DATA, DATA_SIZE, FLASH, VECTORS, require
 from nor import BASE, LIMIT
+from sleep import CLIENT, POWER, SYSTEM
 from timers import HIGH_TICKS, LINE as TIMER1_IRQ
 
 # Synthetic directory and sector locations. Only the application load
@@ -105,8 +106,26 @@ class VolumeBoot(boot_model()):
                 self.defer_irq(READY)
         super().apply()
 
+    def watch_idle(self):
+        intervals = []
+
+        def request(*_):
+            deadline, = self.read(DEADLINE, "I")
+            now, = self.read(TICKS, "I")
+            intervals.append(deadline - now)
+            require(self.read(POWER+48, "B") == (0,) and self.read(CLIENT, "I") == (0,) and
+                    self.read(SYSTEM, "2I") == (SYSTEM, SYSTEM), "Boot sleep policy")
+
+        def standby(*_):
+            raise AssertionError("Unexpected PMU standby during boot")
+
+        self.observe_call(self.symbols.get("power_sleep", 0x1E2E720), request)
+        self.observe_call(self.symbols.get("standby_enter", 0xBEA), standby)
+        return intervals
+
     def launch_volume(self, retained):
         prepare_loader(self)
+        intervals = self.watch_idle()
         if retained is not None:
             self.store(BTIF, retained)
         directory = self.load(ROOT, FLASH-ROOT)
@@ -115,6 +134,7 @@ class VolumeBoot(boot_model()):
         self.dispatch(retained is not None, VM+4, oscillator_saved=False)
         self.start_host(None, None)
         check_board(self)
+        require(intervals == [2, 2], "Idle requests before first input")
         require(self.read(BOOT+4, "5I") == (VM_OFFSET, 0, 2*SECTOR, BASE, ROOT), "NOR handoff")
         require(self.load(BT, len(NAME)+1) == NAME+b"\0" and self.read(SETTINGS+4, "BB") == (17, 5),
                 "Indexed name and gain defaults")

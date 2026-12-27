@@ -43,6 +43,20 @@ and [peripherals](../driver/power_restore.c) are back, the [wake timer](../drive
 reads the elapsed cycles on early wake. Both paths share the conversion
 to microseconds. The scheduler advances by the elapsed time in that case.
 
+## Sleep at startup
+
+On [cold boot and restart](../tests/nor_boot.py), the idle task calls
+`power_sleep` twice before the first input service. Both times the next
+deadline is two ticks away. [Power setup](../driver/power_setup.c)
+clears `power.flags`, so [timer setup](../driver/wake_timer.c) leaves the
+system client list empty. Neither image enters PMU standby in these boots.
+
+The [scheduled sleep test](../tests/diff_power_cycle.py) separately
+exercises entry and wake. Its [timer fixture](../tests/sleep.py) sets
+the system sleep flag (`0x04`) before registering the scheduler client.
+This tests the callbacks under that condition. It does not establish
+that the board enables standby during normal operation.
+
 ## Sleep clock
 
 The [sleep source](../driver/sleep_source.h) programs the oscillator both at
