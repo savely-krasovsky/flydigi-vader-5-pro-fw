@@ -2,6 +2,7 @@
 #include "driver/buttons.h"
 #include "reconstruction/startup.h"
 #include "reconstruction/ram.h"
+#include <stdbool.h>
 #include <string.h>
 
 enum { PAIR_CABLE = 0x10, PAIR_WIRELESS = 0x30, LINK_NONE = 0, LINK_POWER = 1, LINK_HOST = 2 };
@@ -12,9 +13,10 @@ FrameResult exchange_report(void)
     /* The SPI interrupt samples connection state shared with the USB and Bluetooth tasks. */
     const volatile Controller *pad = &controller;
     ButtonSample keys = buttons_read();
-    uint8_t link = pad->input_power && !(pad->link_state & 1)
-                       ? LINK_POWER
-                       : (pad->flags & USB_HOST ? LINK_HOST : LINK_NONE);
+    bool powered = pad->input_power;
+    bool configured = controller.link_state & 1;
+    bool report_host = !powered || configured;
+    uint8_t link = report_host ? (pad->flags & USB_HOST ? LINK_HOST : LINK_NONE) : LINK_POWER;
 
     board_update_pairing();
     /* Bluetooth and Flashplay publish motor levels outside the SPI handler.

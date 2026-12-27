@@ -412,6 +412,7 @@ practical: $(OUT)/application.bin | main-elf
 	SI_ELF=$(OUT)/application.elf $(PYTHON) -m unittest discover -s tests
 	$(PYTHON) tests/interop.py ../out/main/main.elf $(OUT)/application.elf
 	$(PYTHON) tests/image_boot.py $(OUT)/application.elf $< "$(REF)"
+	$(PYTHON) tests/spi_sampling.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/xinput_sampling.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/diff_axis.py $(OUT)/application.elf "$(REF)"
 	SI_RAM_ORDER=1 $(PYTHON) tests/diff.py $(OUT)/application.elf "$(REF)" --standalone $(DIFF_FLAGS)

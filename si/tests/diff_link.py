@@ -28,14 +28,12 @@ class ReportBoard(Board):
             self.write(BOARD + 105, "BB", self.feedback_tick, self.feedback_tick)
         return super().run(1)
 
-    def live_report(self, powered, contacts):
+    def live_report(self, contacts):
         previous = self.pins[0]
         self.pins[0] = previous & ~(contacts << 8)
         self.feedback_tick = None
-        # Without input power the rebuilt preamble runs one extra step.
-        # Compare the shared sampling path from its pairing call in this case.
-        self.feedback_start = (self.report if powered else
-                               self.symbols.get("board_update_pairing", 0x1E03E86))
+        self.feedback_start = self.report
+        start = self.cpu.steps
         self.call(self.report)
         self.feedback_start = None
         self.pins[0] = previous
@@ -45,7 +43,7 @@ class ReportBoard(Board):
         require(payload[5] == (1 if contacts & 1 else contacts), "PA8 takes priority over PA9")
         left, right = payload[8:10]
         require((left - right) % 256 == 3, "Two steps between motor samples")
-        return left, right
+        return left, right, self.cpu.steps - start
 
 
 class Comparison:
@@ -127,9 +125,9 @@ class Comparison:
                 device.write(CONTROLLER + 224, "B", state)
                 device.write(CONTROLLER + 328, "I", flags)
                 device.write(CONTROLLER + 348, "B", power)
-                samples.append(device.live_report(power, contacts))
+                samples.append(device.live_report(contacts))
             self.check_accesses("live feedback")
-            require(samples[0] == samples[1], "Motor samples differ")
+            require(samples[0] == samples[1], "Motor samples or report timing differ")
             self.count["live feedback"] += 1
 
         for previous, linked in itertools.product((0, 1, 2, 3, 255), (0, 1)):
