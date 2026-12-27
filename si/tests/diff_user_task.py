@@ -12,6 +12,9 @@ START, TICK, STOP = 0x400001, 0x400003, 0x400007
 
 
 class User(Board):
+    # Include the task's pointer slot, eight inbox words and page address.
+    ordered_windows = ((CONTROLLER, 6712), (Board.call_stack - 44, 44))
+
     def start(self):
         self.after_sample = None
         self.indicator_edges = None

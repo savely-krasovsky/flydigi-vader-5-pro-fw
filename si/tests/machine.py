@@ -64,16 +64,23 @@ class Machine:
     """Model mask ROM and stop before every unimplemented service."""
 
     call_stack = STACK
+    ordered_windows = ()
+    ram_order = None
 
     def __init__(self, *, elf=None, app=None):
         require((elf is None) != (app is None), "Select exactly one code provider")
-        c = self.cpu = Core()
-        c.map(0, 0x30000)
+        if self.ordered_windows and os.environ.get("SI_RAM_ORDER") == "1":
+            from ram_order import OrderedCore
+            c = self.cpu = self.ram_order = OrderedCore(self.ordered_windows)
+        else:
+            c = self.cpu = Core()
+            c.map(0, 0x30000)
         # Calls wrap on the 25-bit instruction bus. Normalize negative
         # displacements into flash before a call can save a sign-extended
         # return address. The positive RAM alias shares storage with RAM.
         c.code_alias(0xFFE00000, 0x200000, 0x1E00000)
-        c.alias(0x2000000, 0)
+        if self.ram_order is None:
+            c.alias(0x2000000, 0)
         self.symbols = {}
         self.imports = {}
         self.hooks = {}

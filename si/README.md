@@ -135,6 +135,22 @@ The differential suite runs serially by default. Set `DIFF_JOBS=4` on
 emulator processes. Both modes report results in the same order and merge
 coverage before counting distinct bytes.
 
+Run `SI_RAM_ORDER=1 make -C si SDK=1 diff` to compare each processor
+read and write in selected RAM windows during the same runs. The
+[observer](tests/ram_order.py) checks address, width, direction and value
+in order. [Switch subcommands](tests/diff_subcommand.py) cover the input
+packet, rumble history, controller and local reply. The SPI address race
+compares all runs by the sampled page because the two dispatchers can
+reach the reads after different instruction counts. The [user task](tests/diff_user_task.py)
+covers the controller, inbox and page workspace. Factory access totals
+are reported separately from cases and instruction coverage.
+
+Set `ordered_windows` on a test model to add nonoverlapping, word-aligned
+`(start, size)` ranges of physical data RAM. Each window shares its bytes
+with the RAM alias and the host. Test setup, snapshots and simulated ROM
+copies change or inspect those bytes without producing processor accesses.
+The comparison checks neither timing nor memory outside the selected windows.
+
 Run `make -C si regions` or `make -C si SDK=1 regions` to break both results
 down by area. This additional [survey](research/regions.py) uses **instruction
 bytes** as its denominator. It decodes candidate code ranges, skips inline

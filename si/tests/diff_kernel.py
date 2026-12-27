@@ -28,6 +28,8 @@ class KernelPair:
         return cpu.load(start, size)
 
     def check(self, name):
+        if self.factory.ram_order is not None:
+            self.factory.ram_order.check(self.rebuilt.ram_order, name)
         a = self.factory.cpu
         b = self.rebuilt.cpu
         require(a.get_reg("icfg") == b.get_reg("icfg"), f"{name}: interrupt mask")
@@ -41,6 +43,11 @@ class KernelPair:
         self.counts[name] += 1
 
     def results(self):
+        ram = self.factory.ram_order
+        if ram is not None:
+            require(not ram.events and not self.rebuilt.ram_order.events, "Unchecked RAM accesses")
+            print(f"{type(self.factory).__name__} ordered factory RAM: "
+                  f"{ram.reads} reads, {ram.writes} writes", flush=True)
         return self.counts, self.factory.coverage()
 
 
