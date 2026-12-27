@@ -3,6 +3,21 @@
 
 #include "bluetooth/baseband.h"
 
+/* Scenario is the octet in the LMP test control command. */
+enum TestScenario {
+    TEST_PAUSE = 0,
+    TEST_TX_ZERO = 1,
+    TEST_TX_ONE = 2,
+    TEST_TX_ALTERNATING = 3,
+    TEST_PATTERN = 4,
+    TEST_ACL_LOOPBACK = 5,
+    TEST_SCO_LOOPBACK = 6,
+    TEST_ACL_LOOPBACK_NO_WHITENING = 7,
+    TEST_SCO_LOOPBACK_NO_WHITENING = 8,
+    TEST_TX_NIBBLES = 9,
+    TEST_OFF = 255,
+};
+
 typedef struct TestMode {
     uint8_t scenario, hopping, tx_frequency, rx_frequency, power_mode, poll_period, packet_type;
     uint16_t data_length;

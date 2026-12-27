@@ -15,8 +15,6 @@
 enum {
     RX_GOOD = 0x8f,
     RX_SYNC = 2,
-    TEST_PATTERN = 4,
-    TEST_OFF = 255,
     TEST_COMPLETE = 250,
     APPLY_TEST = 2,
     CHANGE_ENCRYPTION = 4,
@@ -53,11 +51,11 @@ static void transmit_pattern(RadioLink *link)
     if (!test->started)
         return;
     switch (test->scenario) {
-        case 1:
-        case 2:
-        case 3:
+        case TEST_TX_ZERO:
+        case TEST_TX_ONE:
+        case TEST_TX_ALTERNATING:
         case TEST_PATTERN:
-        case 9:
+        case TEST_TX_NIBBLES:
             queue_payload(link, test->data_length ? test->data_length : test->packet_length, NULL);
             break;
     }
@@ -196,10 +194,17 @@ static bool receive_data(RadioLink *link, unsigned bank, unsigned status, unsign
     }
     ReceivePacket *packet = copy_rx(link, bank, length, llid);
     TestMode *test = link->test;
-    if (test->started && test->scenario >= 5 && test->scenario <= 8) {
-        if (length > test->packet_length)
-            length = test->packet_length;
-        queue_payload(link, length, packet->data);
+    if (test->started && test->scenario != TEST_PAUSE && test->scenario != TEST_OFF) {
+        switch (test->scenario) {
+            case TEST_ACL_LOOPBACK:
+            case TEST_SCO_LOOPBACK:
+            case TEST_ACL_LOOPBACK_NO_WHITENING:
+            case TEST_SCO_LOOPBACK_NO_WHITENING:
+                if (length > test->packet_length)
+                    length = test->packet_length;
+                queue_payload(link, length, packet->data);
+                break;
+        }
     }
     receive_release(packet);
     return false;

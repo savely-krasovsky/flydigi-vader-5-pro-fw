@@ -966,6 +966,21 @@ def compare_test(elf, app):
         counts += pair.counts
         reached.update(pair.factory.coverage())
 
+    # A pause or exit request can replace the scenario while the previous
+    # loopback session is still marked active. Drain the incoming packet
+    # without allocating a reply for either state.
+    for scenario, bank in product((0, 255), (0, 1)):
+        pair, link, frame, test = setup_test(elf, app, 5)
+        for cpu in pair.both:
+            require(cpu.read(test+10, "B") == (1,), "DUT loopback active")
+            cpu.write(test, "B", scenario)
+        receive(pair, frame, GOOD | 3, 31, bank=bank, header=(7 << 3) | 2)
+        require(pair.factory.read(link+264, "II") == (0, 0) and
+                pair.factory.read(link+248, "II") == (link+248, link+248),
+                "Inactive DUT scenario queued a reply")
+        counts += pair.counts
+        reached.update(pair.factory.coverage())
+
     # Hardware generation (scenario 4) is covered by observe_test_descriptor.
     patterns = {1: 0, 2: 1, 3: 0xaa, 9: 0x0f}
     for scenario in range(10):

@@ -59,30 +59,30 @@ void radio_test_configure(RadioLink *link)
     RadioFrame *frame = link->frame;
     BT_TEST_PATTERN &= ~1u;
     switch (test->scenario) {
-        case 4:
+        case TEST_PATTERN:
             BT_TEST_PATTERN |= 1;
             BT_TEST_PATTERN &= ~2u;
             /* fall through */
-        case 1:
-        case 2:
-        case 3:
-        case 7:
-        case 8:
-        case 9:
+        case TEST_TX_ZERO:
+        case TEST_TX_ONE:
+        case TEST_TX_ALTERNATING:
+        case TEST_ACL_LOOPBACK_NO_WHITENING:
+        case TEST_SCO_LOOPBACK_NO_WHITENING:
+        case TEST_TX_NIBBLES:
             radio_set_power(link, false, 15);
             BT_CONTROL |= TEST_TRANSMIT;
             test->started = 1;
             break;
-        case 5:
-        case 6:
+        case TEST_ACL_LOOPBACK:
+        case TEST_SCO_LOOPBACK:
             radio_set_power(link, false, 15);
             BT_CONTROL &= ~TEST_TRANSMIT;
             test->started = 1;
             break;
-        case 0:
+        case TEST_PAUSE:
             test->started = 0;
             break;
-        case 255:
+        case TEST_OFF:
             BT_CONTROL &= ~TEST_TRANSMIT;
             test->started = 0;
             break;

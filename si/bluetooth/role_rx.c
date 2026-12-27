@@ -68,9 +68,8 @@ static inline void use_local_clock(RadioFrame *frame, struct Page *request)
     request->remote.peer.clock_offset = 0;
 }
 
-static void received_page(RadioLink *link, struct Page *request)
+static void received_page(RadioFrame *frame, RadioLink *link, struct Page *request)
 {
-    RadioFrame *frame = link->frame;
     unsigned bank = (~frame->rx_toggle) & 1;
     unsigned tx = frame->tx_toggle & 1;
     unsigned status = frame->rx_status[bank];
@@ -104,9 +103,8 @@ static void received_page(RadioLink *link, struct Page *request)
     }
 }
 
-static void receive_sync(RadioLink *link, struct PageScan *scan, unsigned bank)
+static void receive_sync(RadioFrame *frame, RadioLink *link, struct PageScan *scan, unsigned bank)
 {
-    RadioFrame *frame = link->frame;
     FhsInfo *remote = discovery_read_fhs(&scan->remote, scan->fhs);
     RadioPeer *peer = &remote->peer;
     /* Both slot corrections refer to the edge latched with this FHS.
@@ -142,9 +140,8 @@ static void receive_sync(RadioLink *link, struct PageScan *scan, unsigned bank)
     discovery_alarm(12);
 }
 
-static void receive_poll(RadioLink *link, struct PageScan *scan)
+static void receive_poll(RadioFrame *frame, RadioLink *link, struct PageScan *scan)
 {
-    RadioFrame *frame = link->frame;
     frame->rx_control[0] |= 1;
     frame->rx_control[1] |= 1;
     int bit = frame->rx_bit & BIT_MASK;
@@ -162,9 +159,8 @@ static void receive_poll(RadioLink *link, struct PageScan *scan)
     discovery_cancel_alarm();
 }
 
-static void received_scan(RadioLink *link, struct PageScan *scan)
+static void received_scan(RadioFrame *frame, RadioLink *link, struct PageScan *scan)
 {
-    RadioFrame *frame = link->frame;
     RadioRxSnapshot ready = radio_rx_snapshot(frame);
     unsigned tx = frame->tx_toggle & 1;
     unsigned preferred = frame->rx_toggle & 1;
@@ -175,9 +171,9 @@ static void received_scan(RadioLink *link, struct PageScan *scan)
         unsigned status = frame->rx_status[bank];
         if ((status >> 8) == 0x8f && (scan->substate || (status & 15) == FHS)) {
             if (!scan->substate)
-                receive_sync(link, scan, bank);
+                receive_sync(frame, link, scan, bank);
             else if (scan->substate == 1)
-                receive_poll(link, scan);
+                receive_poll(frame, link, scan);
             ++scan->substate;
             radio_set_lt_address(frame, scan->remote.lt_address);
             radio_set_format(frame, scan->train, 3);
@@ -200,13 +196,15 @@ static void received_scan(RadioLink *link, struct PageScan *scan)
     }
 }
 
-void radio_role_received(RadioLink *link)
+/* The role handshake follows the descriptor that raised this interrupt.
+ * A later sample of link->frame could already belong to a new slot. */
+void radio_role_received(RadioFrame *frame, RadioLink *link)
 {
     RadioRoleSwitch *change = link->role_switch;
     if (change->page)
-        received_page(link, change->page);
+        received_page(frame, link, change->page);
     else if (change->scan)
-        received_scan(link, change->scan);
+        received_scan(frame, link, change->scan);
 }
 
 /* Both rollback paths reopen the two RX banks. A responder also
