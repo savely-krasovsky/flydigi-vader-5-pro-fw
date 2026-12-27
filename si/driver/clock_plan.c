@@ -38,18 +38,19 @@ unsigned clock_target(unsigned hz)
 {
     if (!hz)
         return 0;
-    const ClockLimits *limits = &clock_limits[clock_profile];
-    if (hz > limits->source || hz > limits->system)
+    const ClockLimits limits = clock_limits[clock_profile];
+    if (hz > limits.source || hz > limits.system)
         return UINT32_MAX;
 
     /* Seek an integer multiple of the requested rate, keeping the
      * flash bus as fast as the selected operating point allows. */
-    unsigned target = limits->flash;
+    unsigned target = limits.flash;
     if (target < hz)
         target = hz;
-    if (target > limits->source)
-        target = limits->source;
-    return target >= hz ? target / hz * hz : hz / target * hz;
+    if (target > limits.source)
+        target = limits.source;
+    /* Both the lower bound and the validated source cover hz. */
+    return target / hz * hz;
 }
 
 const uint32_t pll_outputs[] = {192000000, 137000000, 320000000, 480000000};

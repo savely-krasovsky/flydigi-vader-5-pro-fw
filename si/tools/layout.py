@@ -264,6 +264,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.input.stick)"
         elif item.section == ".text.buffer_size":
             selector = "*.lto.o(.text.system.lbuf.query)"
+        elif item.section == ".text.pll_apply_dividers":
+            selector = "*.lto.o(.text.clock.switch)"
         elif item.section == ".text.heap_allocate":
             selector = "*.lto.o(.text.heap.allocate)"
         elif item.section == ".text.heap_release":
@@ -338,7 +340,7 @@ def plan(objects, output, sdk=False):
         elif not selector:
             address, selector = inputs.get(item.section, (None, ""))
         if item.section == ".rodata.clock_clients":
-            selector = "INCLUDE reconstruction/spi.ld " + selector
+            selector = "INCLUDE reconstruction/spi.ld " + selector + " clock_clients_end = .;"
         if address is not None:
             load = f"__ram_load + {address:#x}" if address < FLASH else f"{address:#x}"
             rule = f"  {item.section} {address:#x} : AT({load}) {{ {selector} }}"

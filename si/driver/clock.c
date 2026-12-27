@@ -5,12 +5,10 @@
 #include "driver/delay.h"
 #include "driver/p33.h"
 #include "driver/pll.h"
-#include "reconstruction/literals.h"
 #include "system/interrupt.h"
 #include "system/timer_clock.h"
 #include "system/timer_clock_config.h"
 #include "system/tick.h"
-#include <string.h>
 
 /* The early clock setup publishes the rates in Hz. */
 uint32_t system_rate, peripheral_rate, timer_rate;
@@ -21,8 +19,6 @@ int clock_rate(const char *name)
 }
 
 enum {
-    MAIN_SELECT = 7u << 6,
-    MAIN_RC = 4u << 6,
     RC_ENABLE = 1u << 1,
     TIMER_CLEAR = 1u << 14,
     TIMER_PENDING = 1u << 15,
@@ -61,35 +57,23 @@ static void read_trim(void)
     }
 }
 
-static bool plan_frequency(unsigned hz)
-{
-    clock_select_profile(hz);
-    pll_rate = clock_target(hz);
-    if (pll_rate != UINT32_MAX)
-        clock_find_pll(pll_rate);
-    if (pll_rate == UINT32_MAX)
-        return false;
-    clock_plan(pll_rate, hz);
-    return true;
-}
-
 void clock_start(void)
 {
     flash_clock_limit();
     read_trim();
     CLOCK_CONTROL0 &= ~(3u << 4);
     timer_rate = CRYSTAL;
-    plan_frequency(BOOT_FREQUENCY);
+    clock_prepare(BOOT_FREQUENCY);
 
     critical_enter();
     CLOCK_CONTROL0 &= ~(3u << 2);
     CLOCK_CONTROL0 |= RC_ENABLE;
     delay(100);
-    CLOCK_CONTROL0 &= ~MAIN_SELECT;
+    CLOCK_CONTROL0 &= ~CLOCK_MAIN_SELECT;
     pll_voltage();
     pll_start();
     pll_apply_dividers();
-    CLOCK_CONTROL0 |= MAIN_SELECT;
+    CLOCK_CONTROL0 |= CLOCK_MAIN_SELECT;
     interrupt_unlock();
 
     /* UART runs from the crystal, audio from its default input. */
@@ -107,53 +91,18 @@ void clock_read_status(void)
     (void)CACHE_CONTROL;
 }
 
-typedef struct {
-    void (*stop)(void);
-    void (*restart)(void);
-} ClockClient;
-
-_Static_assert(sizeof(ClockClient) == 8, "clock change callbacks");
-
 /* The first two registered clients have empty callbacks on SI. */
 static void board_clock_stop(void) {}
 static void board_clock_restart(void) {}
 static void io_clock_stop(void) {}
 static void io_clock_restart(void) {}
 
-static const ClockClient clock_clients[] = {
+const ClockClient clock_clients[] = {
     {board_clock_stop, board_clock_restart},
     {io_clock_stop, io_clock_restart},
     {timer_clock_stop, timer_clock_restart},
     {tick_stop, tick_restart},
 };
-
-static unsigned requested_rate;
-
-void clock_set(const char *name, unsigned hz)
-{
-    if (strcmp(name, literals.system_clock) || requested_rate == hz)
-        return;
-
-    const ClockClient *end = clock_clients + sizeof clock_clients / sizeof *clock_clients;
-    for (const ClockClient *client = clock_clients; client < end; ++client)
-        client->stop();
-    if (pll_rate && plan_frequency(hz)) {
-        critical_enter();
-        CLOCK_CONTROL0 &= ~(3u << 2);
-        CLOCK_CONTROL0 = (CLOCK_CONTROL0 & ~MAIN_SELECT) | MAIN_RC;
-        pll_voltage();
-        pll_select();
-        pll_outputs_enable();
-        pll_apply_dividers();
-        CLOCK_CONTROL0 |= MAIN_SELECT;
-        interrupt_unlock();
-    }
-    for (const ClockClient *client = clock_clients; client < end; ++client)
-        client->restart();
-    p33_read(P3_ANA_CON9);
-    p33_read(P3_ANA_CON6);
-    requested_rate = hz;
-}
 
 void timer_clock_stop(void)
 {
