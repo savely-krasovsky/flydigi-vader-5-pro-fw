@@ -183,6 +183,11 @@ void gamepad_service(void)
     controller.hat = hat;
 
     switch (controller.mode) {
+        case MODE_FLASHPLAY: {
+            FlashplayInput input;
+            flashplay_frame(&input);
+            break;
+        }
         case MODE_XINPUT:
             hid_process();
             xinput_update();
@@ -195,10 +200,5 @@ void gamepad_service(void)
         case MODE_BLUETOOTH:
             xbox_update(sample.buttons, hat, sample.lt, sample.rt);
             break;
-        case MODE_FLASHPLAY: {
-            FlashplayInput input;
-            flashplay_frame(&input);
-            break;
-        }
     }
 }

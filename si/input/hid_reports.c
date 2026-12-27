@@ -63,6 +63,10 @@ static void simple_stick(uint8_t axes[][2], StickSample sample)
 
 void switch_update(uint32_t buttons, uint8_t hat)
 {
+    /* The simple report puts Home and Menu above the mapped buttons.
+     * Its neutral direction follows the eight compass points. */
+    uint8_t simple_hat = hat == 15 ? 8 : hat;
+    uint16_t extra = (buttons >> 4) & 0x3000;
     unsigned mapped = map_buttons(buttons, catalog.switch_buttons, sizeof catalog.switch_buttons);
     SwitchState *state = &controller.switch_input;
     state->right = mapped;
@@ -75,9 +79,8 @@ void switch_update(uint32_t buttons, uint8_t hat)
 
     SimpleReport *report = &controller.report_simple.simple;
     mapped = map_buttons(buttons, catalog.simple_buttons, sizeof catalog.simple_buttons);
-    report->buttons[0] = mapped;
-    report->buttons[1] = (mapped >> 8) | ((buttons >> 12) & 0x30);
-    report->hat = hat == 15 ? 8 : hat;
+    put16(report->buttons, (mapped & 0xfff) | extra);
+    report->hat = simple_hat;
     simple_stick(report->axes, left);
     simple_stick(report->axes + 2, right);
 }
