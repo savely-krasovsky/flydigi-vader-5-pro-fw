@@ -46,18 +46,15 @@ enum {
     LE_META = 0x3e,
 };
 
-static void connect_hid(void)
-{
-    controller.channels.last = 0x3f;
-    controller.channel_service = PSM_HID_CONTROL;
-    channels_connect(PSM_HID_CONTROL);
-}
-
-static void set_peer_address(const uint8_t address[6])
-{
-    for (unsigned i = 0; i < 6; ++i)
-        controller.peer_address[5 - i] = address[i];
-}
+/* The two connection events carry fixed-size arrays at different offsets.
+ * Keep the array extent visible and publish the destination from the end. */
+#define HCI_STORE_PEER(field)                                                                      \
+    do {                                                                                           \
+        _Static_assert(sizeof(field) == sizeof controller.peer_address, "HCI peer address");       \
+        const uint8_t *address = (field);                                                          \
+        for (unsigned i = 0; i < sizeof(field); ++i)                                               \
+            controller.peer_address[sizeof(field) - 1 - i] = address[i];                           \
+    } while (0)
 
 /* The two halves of a resolvable address are in SMP byte order. Sample
  * both fields before preparing the block for the big-endian AES interface. */
@@ -201,7 +198,10 @@ static void connection_complete(const HciConnectionComplete *event)
     task_delay(1);
     if ((controller.link_key[0] == 1 && controller.link_key[1] == 1) ||
         (event->address[4] == 0xaa && event->address[5] == 0x55)) {
-        connect_hid();
+        channels_restart(&controller.channels);
+        controller.channel_service = PSM_HID_CONTROL;
+        channels_connect(PSM_HID_CONTROL);
+
         return;
     }
     task_delay(6);
@@ -287,8 +287,7 @@ static void mode_changed(const HciModeChange *event)
 
 static void completed_packets(const HciCompletedPackets *event)
 {
-    uint16_t handle;
-    bt_copy16(&handle, event->handle);
+    unsigned handle = event->handle[0] | event->handle[1] << 8;
     if (handle == controller.le_handle.value) {
         if (controller.le_outstanding)
             controller.le_outstanding -= event->count[0];
@@ -308,7 +307,9 @@ static void encryption_changed(const HciLinkStatus *event)
         controller.mode_request != OUTGOING_CONNECTION)
         return;
     task_delay(10);
-    connect_hid();
+    channels_restart(&controller.channels);
+    controller.channel_service = PSM_HID_CONTROL;
+    channels_connect(PSM_HID_CONTROL);
     if ((controller.mode == MODE_SWITCH || controller.mode == MODE_BLUETOOTH) &&
         controller.mode_flags & CONNECT_REQUEST) {
         controller.mode_flags &= ~CONNECT_REQUEST;
@@ -320,7 +321,7 @@ static void encryption_changed(const HciLinkStatus *event)
 static void le_connected(const HciLeConnection *event)
 {
     controller.peer_address_type = event->address_type;
-    set_peer_address(event->address);
+    HCI_STORE_PEER(event->address);
     select_le_peer();
     /* The second byte is visible before the handle flags are masked. */
     bt_copy16(&controller.le_handle.value, event->link.handle);
@@ -339,6 +340,9 @@ static void le_event(const void *event)
     enum { CONNECTED = 1, UPDATE_COMPLETE = 3, LONG_TERM_KEY_REQUEST = 5 };
     const HciLeMeta *meta = event;
     switch (meta->subevent) {
+        case CONNECTED:
+            le_connected(event);
+            break;
         case UPDATE_COMPLETE: {
             const HciLeStatus *update = event;
             le_hold_connection(bt_load16(update->handle));
@@ -353,9 +357,6 @@ static void le_event(const void *event)
                 distribute_keys();
             break;
         }
-        case CONNECTED:
-            le_connected(event);
-            break;
     }
 }
 
@@ -372,7 +373,7 @@ static void host_event(const void *event)
             const HciConnectionRequest *request = event;
             if (request->type == ACL_LINK) {
                 controller.connect_delay = 0;
-                set_peer_address(request->address);
+                HCI_STORE_PEER(request->address);
                 hci_command(&catalog.hci_commands[ACCEPT_CONNECTION], peer, 1);
             }
             break;
@@ -481,10 +482,19 @@ void host_task(void)
         if (task_wait(message.words) != MESSAGE_RECEIVED)
             continue;
         switch (message.type) {
-            case HOST_EVENT: {
-                uint8_t *packet = buffer_pop(controller.host->events);
-                host_event(packet + 1);
-                buffer_release(packet);
+            case HOST_START: {
+                channels_reset();
+                if (controller.host_ready) {
+                    controller.host->state = HOST_INITIALIZING;
+                    controller.host->command = 0;
+                    host_initialize();
+                } else {
+                    HciHost *host = new_host();
+                    host->state = HOST_INITIALIZING;
+                    host->command = 0;
+                    host_initialize();
+                    controller.host_ready = 1;
+                }
                 break;
             }
             case HOST_ACL: {
@@ -501,19 +511,10 @@ void host_task(void)
                     classic_release_acl(packet);
                 break;
             }
-            case HOST_START: {
-                channels_reset();
-                if (controller.host_ready) {
-                    controller.host->state = HOST_INITIALIZING;
-                    controller.host->command = 0;
-                    host_initialize();
-                } else {
-                    HciHost *host = new_host();
-                    host->state = HOST_INITIALIZING;
-                    host->command = 0;
-                    host_initialize();
-                    controller.host_ready = 1;
-                }
+            case HOST_EVENT: {
+                uint8_t *packet = buffer_pop(controller.host->events);
+                host_event(packet + 1);
+                buffer_release(packet);
                 break;
             }
             case HOST_STOP:

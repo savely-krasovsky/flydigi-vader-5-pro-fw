@@ -201,7 +201,7 @@ static void disconnect_channel(const uint8_t *source, ClassicRequest request, Si
                 controller.wired_requested = 1;
         }
     } else if (remote == controller.channels.remote_sdp && controller.incoming_link != 1) {
-        controller.channels.last = 0x3f;
+        channels_restart(&controller.channels);
         controller.channel_service = PSM_HID_CONTROL;
         channels_connect(PSM_HID_CONTROL);
     }

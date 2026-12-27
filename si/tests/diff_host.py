@@ -169,6 +169,15 @@ class EventHost(HostTask):
                        (HOST_INBOX, HOST_STACK_TOP - HOST_INBOX))
 
     fail_size = None
+    peer_comparisons = None
+
+    def compare(self, left, right, size, unused):
+        if self.peer_comparisons is not None and size == 3:
+            # These are distinct three-octet snapshots in the host frame.
+            require((left, right) == (HOST_STACK_TOP-279, HOST_STACK_TOP-282),
+                    "Peer lookup comparison buffers")
+            self.peer_comparisons += 1
+        return super().compare(left, right, size, unused)
 
     def allocate(self, size, *_):
         pointer = super().allocate(size)
@@ -239,9 +248,16 @@ def compare(elf, app):
                 cpu.store(CONTROLLER+772, b"\1\1")
         elif marker == 2:
             data[7:9] = b"\xaa\x55"
+        sdp = pair.factory.load(CONTROLLER+178, 4)
         event(3, data)
+        if request == 17 and not status and marker:
+            require(pair.factory.read(CONTROLLER+176, "H") == (0x40,) and
+                    pair.factory.load(CONTROLLER+178, 4) == sdp, "Direct HID control CID")
         event(6, data[:3])
         event(8, data[:4])
+        if request == 17:
+            require(pair.factory.read(CONTROLLER+176, "H") == (0x40,) and
+                    pair.factory.load(CONTROLLER+178, 4) == sdp, "HID control after encryption")
     for code in (4, 22, 23, 24, 49, 51, 255):
         for last in (0, 1):
             configure()
@@ -301,6 +317,10 @@ def compare(elf, app):
                 pair.factory.read(CONTROLLER+106, "B") == (classic,) and
                 pair.factory.read(CONTROLLER+448, "I") == (7 + (handle == 48),),
                 "Completion credits from the controller encoders")
+    # Connection Update Complete forwards the full handle word.
+    for handle in (0, 0x50, 0x100, 0xfff, 0x1000, 0xffff):
+        packet = pack("<BBHHHH", 3, 0, handle, 6, 0, 100)
+        require(event(62, packet) == [("hold", handle)], "LE update handle width")
     for command, connect in product((1, 3, 5, 7), (0, 1, 3)):
         configure(connect=connect)
         effects = event(62, bytes([command, 0, 80, 0, 1, 1])+rng.randbytes(16))
@@ -330,7 +350,11 @@ def compare(elf, app):
         local = rng.randbytes(16)
         for cpu in pair.both:
             cpu.store(CONTROLLER+5374+index*38, irk + local)
+            cpu.peer_comparisons = 0
         event(62, connected + address + bytes(7))
+        for cpu in pair.both:
+            require(cpu.peer_comparisons == index+1, "One comparison per selected peer slot")
+            cpu.peer_comparisons = None
         require(pair.factory.load(CONTROLLER+1328, 48) == local + local + irk, "Resolved LE peer")
         require(pair.factory.read(CONTROLLER+194, "H") == (80,), "Masked LE handle")
 

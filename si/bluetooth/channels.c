@@ -5,7 +5,6 @@
 #include "reconstruction/ram.h"
 
 enum {
-    FIRST_DYNAMIC_CID = 0x40,
     HOST_MTU = 800,
 };
 
