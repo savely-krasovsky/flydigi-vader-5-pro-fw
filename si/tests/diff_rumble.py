@@ -102,15 +102,42 @@ def band_vectors(exhaustive=False):
         yield bytes((0, 0, frequency, level))
 
 
+class BandObserver(Machine):
+    """Keep the intervening history values visible between the two motors."""
+
+    def run(self, count):
+        steps = super().run(1)
+        state = self.load(0x72D8, 2), self.load(INPUT, 4)
+        if not self.history or state != self.history[-1]:
+            self.history.append(state)
+        return steps
+
+    def decode(self, address, band):
+        self.store(0x72D8, bytes((43, 61)))
+        self.store(INPUT, band)
+        self.history = []
+        active = self.call(address, INPUT)
+        return active, self.history
+
+
 def compare_bands(elf, app, exhaustive=False):
     from collections import Counter
 
     a, b = Machine(app=app), Machine(elf=elf)
     counts = Counter()
+    original, candidate = BandObserver(app=app), BandObserver(elf=elf)
     rng = random.Random(0x1E05464)
     special = [bytes(data) for data in ((3, 24, 0, 0), (26, 24, 0, 0), (194, 3, 0, 0),
                                         (194, 0, 15, 0), (194, 0, 14, 0), (0, 0, 128, 96))]
     for name, address in (("switch_rumble_wireless", 0x1E0564A), ("switch_rumble_usb", 0x1E05464)):
+        # Compare each change, including the biased and expanded levels,
+        # the two fixed presets and the rewrite of the high-band pair.
+        for data in [(0, 0, 3, 75), (0, 0, 1, 65), (0, 0, 95, 96), (0, 0, 71, 87),
+                     (0, 0, 64, 82), (0, 0, 3, 114), (0, 0, 90, 87), (0, 0, 23, 90),
+                     (28, 75, 71, 87), (3, 24, 0, 0), (194, 0, 15, 0)]:
+            require(original.decode(address, bytes(data)) == candidate.decode(name, bytes(data)),
+                    f"{name} history order {data}")
+            counts["band history order"] += 1
         for band in itertools.chain(special, band_vectors(exhaustive), (rng.randbytes(4)
                                                                        for _ in range(256))):
             history = rng.randbytes(2)
