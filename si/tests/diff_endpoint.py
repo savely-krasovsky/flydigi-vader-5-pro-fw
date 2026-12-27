@@ -34,7 +34,9 @@ class Endpoint(Usb):
                     # The FIFO flush consumes this completion, including
                     # short reads that return to poll RXCSR once more.
                     self.usb[endpoint, RX] &= ~1
-                if reg == TX and self.auto_ack:
+                # EP0 uses bit zero for RXPKTRDY. Only interrupt and
+                # bulk transmit banks may complete a pending IN packet here.
+                if reg == TX and endpoint and self.auto_ack:
                     self.usb[endpoint, TX] &= ~1
         return super().mmio(address, width, write, value)
 

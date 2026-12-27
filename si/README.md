@@ -66,6 +66,10 @@ to `audit`, `diff`, `practical` or `match`.
 | `SDK=1 regions` | Maps exact and executed instruction bytes to code areas and reports gaps. |
 | `audit` | Checks [AltMugen's published experiments](docs/verification.md#published-experiments) separately. |
 
+The practical suite currently reports [two known timing differences](docs/main-link.md#sampling-on-xinput-ticks)
+during the first unconfigured XInput tick. The strict diagnostic there
+fails on either one. Neither contributes a passing case.
+
 Counts overlap. Instruction coverage counts the original instructions
 reached by tests, including the second slots of parallel instructions.
 Byte identity measures the linked code and data. Neither count establishes

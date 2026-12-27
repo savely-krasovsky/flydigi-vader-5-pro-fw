@@ -189,11 +189,31 @@ PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
 ```
 
 The [configuration test](../tests/xinput_configuration.py) sends
-SET_CONFIGURATION via IRQ 9 during the second active XInput tick.
-The task reads USB_HOST twice. A request delivered through step 1929
-advances both motor quiet counters on that tick. A request through step
-2245 still enables the first periodic EP1 report on the same tick. The
-test checks both sides of each cutoff and the next report in 11 cases.
+SET_CONFIGURATION via IRQ 9 during the first or second active XInput
+tick. The task reads USB_HOST separately for feedback and the periodic
+report. The first tick can also send a changed report. Main has already
+supplied a sample in both cases.
+
+| Last IRQ arrival accepted on this tick | First tick | Second tick |
+| --- | ---: | ---: |
+| Both idle counters advance | 1933 | 1929 |
+| Send the changed report | 2269 | No change |
+| Send the periodic report in the original | 2275 | 2245 |
+
+**Two of the 27 comparisons differ.** At step 2272 the original defers
+IRQ entry by one step inside the conditional call. The reconstruction
+enters immediately. At step 2275 the original still sends a periodic
+report and the reconstruction waits until the next tick. The next report
+and both idle counters agree in all cases.
+
+`practical` uses `--check-known` to print both differences and fail on
+any new result outside those two observations. They receive no matching
+credit. Run the strict comparison below to fail on either difference.
+
+```sh
+PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
+  work/si/venv/bin/python si/tests/xinput_configuration.py si/out/sdk/application.elf work/si/app.bin
+```
 
 The [XInput output test](../tests/xinput_output.py) raises IRQ 9 with
 a vibration command in the EP2 DMA buffer. It checks the selected HID
