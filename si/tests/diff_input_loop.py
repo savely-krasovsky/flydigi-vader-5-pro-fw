@@ -17,6 +17,7 @@ from machine import IDLE, OK, VECTORS, require
 from memory import BASE, PAGE
 from p33 import SET
 from ram_order import RAM_SIZE
+from stack_trace import StackPair
 from usb import CONTROL, DEVICE, WORK
 
 # With user_main allocated first, these nine physical pages contain the
@@ -221,6 +222,7 @@ class InputPair(KernelPair):
 
 def compare(elf, app):
     pair = InputPair(elf, app, 10)
+    stacks = StackPair(*pair.both, relocated=pair.relocated)
     last_request, previous = controls(0)
     for device in pair.both:
         require(device.transaction(last_request) == XINPUT_FEEDBACK, "Main exchange")
@@ -261,7 +263,9 @@ def compare(elf, app):
             require(device.reply() == XINPUT_FEEDBACK, "SPI response after preemption")
             require(device.frame() == following, "Next complete USB report")
         pair.check(f"SPI DMA during {name}")
+        stacks.check_calls()
         last_request, previous = request, current
+    stacks.finish(tasks=2)
     return pair.results()
 
 

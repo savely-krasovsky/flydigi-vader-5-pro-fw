@@ -22,6 +22,7 @@ from host_radio import ATT, TX, Peripheral, direct_report, input_notification, m
 from kernel import RUNNING
 from le_callbacks import CALLBACKS, check_tables
 from machine import require
+from stack_trace import StackPair
 from switch_burst import guard_failure, pending_during_switch
 
 
@@ -125,6 +126,7 @@ def compare(elf, app):
     callbacks = b.symbols["le_link_callbacks"]
     require(relocated or callbacks == CALLBACKS, "LE callbacks moved in the layout link")
     pointers.bind(RADIOS+476, CALLBACKS, callbacks)
+    stacks = StackPair(a, b, relocated=relocated)
     trace = a.advertise()
     require(trace == b.advertise(), "LE host setup")
     host, = a.read(CONTROLLER+508, "I")
@@ -139,6 +141,7 @@ def compare(elf, app):
     rings = Mailboxes()
 
     def check():
+        stacks.check_calls()
         compare_state(a, b, pointers)
         rings.check(a, b)
         require(a.load(host, 12) == b.load(host, 12) and
@@ -455,6 +458,7 @@ def compare(elf, app):
     disconnect(1)
     require([entry[1:] for entry in reports[0]] == expected, "Direct input ACL reports")
     rings.finish()
+    stacks.finish(tasks=8)
     require(guard_failure(a) == guard_failure(b), "SWI reset sequence")
     counts["SWI stack guard reset"] += 1
     return counts, a.coverage()

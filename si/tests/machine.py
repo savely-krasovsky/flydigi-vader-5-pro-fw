@@ -66,6 +66,7 @@ class Machine:
     call_stack = STACK
     ordered_windows = ()
     ram_order = None
+    stack_trace = None
 
     def __init__(self, *, elf=None, app=None):
         require((elf is None) != (app is None), "Select exactly one code provider")
@@ -190,6 +191,9 @@ class Machine:
 
     def record(self, traced):
         n, rows = traced
+        # Trace entries hold PC, sixteen general registers, SP, RETS and PSR.
+        if self.stack_trace is not None:
+            self.stack_trace.pointers.update(rows[17:n * 20:20])
         pcs = rows[0:n * 20:20]
         if self.tracing:
             self.visited.update(pc - 0x2000000 if 0x2000000 <= pc < 0x2030000 else pc
@@ -249,7 +253,9 @@ class Machine:
 
     def run(self, count):
         c = self.cpu
-        return self.record(c.run_raw_trace(count)) if self.tracing or self.imports else c.run(count)
+        if self.tracing or self.imports or self.stack_trace is not None:
+            return self.record(c.run_raw_trace(count))
+        return c.run(count)
 
     def call(self, function, *args, budget=5000):
         c = self.cpu
@@ -306,7 +312,10 @@ class Machine:
                 return c.pc
             if c.pc in self.call_observers:
                 continue
-            result = self.hooks[c.pc](*c.r[:4])
+            args = c.r[:4]
+            if self.stack_trace is not None:
+                self.stack_trace.enter(c, args)
+            result = self.hooks[c.pc](*args)
             if result is not None:
                 c.set_reg(0, result)
             c.pc = c.get_reg("rets")

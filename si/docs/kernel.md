@@ -153,6 +153,26 @@ task's guard. The next real software interrupt enters `stack_fault` with
 the task still active. Both images reach the same P33 reset write before
 any page mapping changes or the software interrupt is cleared.
 
+[Stack tracing](../tests/stack_trace.py) records SP at each firmware
+instruction. Each task keeps its virtual reservation throughout the
+measurement. The test subtracts the unmapped first page and the four-byte
+guard from the lowest SP above its stack base. It checks space for another
+19-word context. The interrupt stack has 2048 usable bytes between guards.
+These are the lowest observed reserves in bytes on both images.
+
+| Scenario | Task | Interrupt stack |
+| --- | --- | --- |
+| [Boot through LE and ACL traffic](../tests/diff_hci_host.py) | 716 in app_core and sys_event, 1908 in btstack | 1484 |
+| [Classic page completion IRQ](../tests/diff_classic_irq.py) | No task running | 1404 |
+| [XInput after USB configuration](../tests/diff_input_loop.py) | 3552 in user_main, 816 in IDLE | 1860 |
+
+The monitor compares each mask ROM service, its arguments and SP, SSP and
+USP on entry. Relocated task names in `strcmp` must match the linked
+symbol and its full terminated string. The monitor discards calls after
+comparison. The [ROM model](../tests/machine.py) cannot measure stack
+space used inside the chip's ROM. These observations cover the scheduled
+workloads above and do not establish a worst-case bound.
+
 ## Heap and fault handling
 
 The allocator's initialization flag and three heap words occupy 16 bytes
