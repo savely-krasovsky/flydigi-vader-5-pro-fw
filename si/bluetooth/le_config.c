@@ -109,16 +109,28 @@ void le_accept_add(const uint8_t *parameters)
     bt_format_address(peer->peer.address);
 }
 
+/* The end cursor lies within LeInfo. Check the link position before
+ * interpreting any bytes as an accept-list record. */
+_Static_assert(offsetof(LeInfo, accept_list) >= offsetof(AcceptEntry, entry) &&
+                   _Alignof(AcceptEntry) == _Alignof(ListHead),
+               "LE accept-list cursor");
+
+static inline uint8_t *accept_next(const ListHead *link)
+{
+    return (uint8_t *)link->next - offsetof(AcceptEntry, entry);
+}
+
 uint8_t le_accept_remove(const uint8_t *parameters)
 {
     ListHead *head = &le_info.accept_list;
-    LIST_FOR_EACH_SAFE(entry, head)
-    {
-        AcceptEntry *peer = (AcceptEntry *)((uint8_t *)entry - offsetof(AcceptEntry, entry));
+    uint8_t *cursor = accept_next(head);
+    while (cursor + offsetof(AcceptEntry, entry) != (uint8_t *)head) {
+        AcceptEntry *peer = (AcceptEntry *)cursor;
+        cursor = accept_next(&peer->entry);
         const uint8_t *address = peer->peer.address;
         if (!memcmp(parameters + 1, address, 6)) {
             --le_accept_count;
-            list_unlink(entry);
+            list_unlink(&peer->entry);
             bt_format_address(address);
             le_release(peer);
         }
