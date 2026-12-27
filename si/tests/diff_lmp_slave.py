@@ -37,6 +37,23 @@ def challenge(pair, link):
     require(pop(pair, link) is None, "Wait for host before replying")
 
 
+def check_mode_handoff(pair):
+    # Mode requests arriving during a role change can transfer the next
+    # key-size exchange to the master. Other opcodes leave the role alone.
+    for step, opcode, extended, role, stage, next_step in (
+            (44, 30, 0, 0, 7, 40), (44, 30, 0, 1, 8, 46), (44, 28, 0, 0, 8, 44),
+            (39, 6, 30, 1, 8, 46), (39, 8, 30, 1, 8, 39), (39, 6, 32, 1, 8, 39),
+            (46, 32, 0, 1, 8, 52), (46, 30, 0, 1, 8, 46), (52, 32, 0, 1, 8, 52)):
+        for cpu in pair.both:
+            cpu.write(FIRST+40, "BBB", 8, step, role)
+            cpu.write(FIRST+140, "I", 0x1E1E152)
+        result = pair.call("lmp_slave_encrypt", 0x1E28032, FIRST, opcode, extended, result=True)
+        require(pair.factory.read(FIRST+40, "BB") == (stage, next_step), "Mode transition")
+        require(result == (2 if stage == 7 else 0), "Mode dispatch result")
+        handler = 0x1E1EAE0 if stage == 7 else 0x1E1E152
+        require(pair.factory.read(FIRST+140, "I") == (handler,), "Next link handler")
+
+
 def compare(elf, app):
     pair, link = incoming(elf, app)
     challenge(pair, link)
@@ -44,6 +61,7 @@ def compare(elf, app):
     require(pop(pair, link) == bytes([8, 11, 6]), "No stored key")
     require(process(pair, b"\x10"+BLOCK) == (4, 65), "Remote legacy pairing")
     require(event(pair) == b"\x16\x06"+PEER, "PIN request")
+    check_mode_handoff(pair)
     return pair.results()
 
 

@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_slave.h"
+#include "bluetooth/lmp_encryption.h"
 #include "reconstruction/literals.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -101,7 +102,7 @@ int lmp_slave_key(LmpConnection *connection, uint8_t opcode, const LmpRequest *r
     return 0;
 }
 
-static void challenge(LmpConnection *connection)
+static inline void challenge(LmpConnection *connection)
 {
     lmp_random(connection->cipher->random);
     lmp_response(connection, literals.block_fields, LMP_AU_RAND, connection->cipher->random);
@@ -110,55 +111,24 @@ static void challenge(LmpConnection *connection)
 
 void lmp_calculate_key(LmpConnection *connection, uint8_t opcode)
 {
-    if (connection->step == WAIT_CHALLENGE && opcode == LMP_AU_RAND) {
-        challenge(connection);
-    } else if (connection->step == WAIT_RESPONSE && opcode == LMP_SRES) {
-        if (connection->cipher->match != RESPONSE_CORRECT) {
-            lmp_detach(connection, AUTHENTICATION_FAILURE);
-            return;
-        }
-        connection->state |= AUTHENTICATED;
-        lmp_key_notification(connection);
-        wait_mode(connection);
-        lmp_cipher_close(connection);
-    }
-}
-
-static void encryption_enabled(LmpConnection *connection)
-{
-    connection->step = LMP_IDLE;
-    connection->stage = LMP_CONNECTED;
-    lmp_encryption_enabled(connection->handle);
-}
-
-int lmp_slave_encrypt(LmpConnection *connection, uint8_t opcode, uint8_t extended)
-{
     switch (connection->step) {
-        case WAIT_MODE_REQUEST:
-            if (opcode != LMP_ENCRYPTION_MODE_REQUEST)
+        case WAIT_CHALLENGE:
+            if (opcode == LMP_AU_RAND)
+                challenge(connection);
+            break;
+        case WAIT_RESPONSE:
+            if (opcode != LMP_SRES)
                 break;
-            if (!connection->role) {
-                connection->stage = LMP_LOCAL_ENCRYPTION;
-                connection->step = SEND_KEY_SIZE;
-                lmp_set_handler(connection, lmp_master);
-                return 2;
+            if (connection->cipher->match != RESPONSE_CORRECT) {
+                lmp_detach(connection, AUTHENTICATION_FAILURE);
+                return;
             }
-            connection->step = WAIT_KEY_SIZE_REQUEST;
-            break;
-        case WAIT_ENCRYPTION_MODE:
-            if (opcode != LMP_REJECTED && extended == LMP_ENCRYPTION_MODE_REQUEST)
-                connection->step = WAIT_KEY_SIZE_REQUEST;
-            break;
-        case WAIT_KEY_SIZE_REQUEST:
-            if (opcode == LMP_KEY_SIZE_REQUEST)
-                connection->step = WAIT_START_ENCRYPTION;
-            break;
-        case WAIT_START_ENCRYPTION:
-            if (opcode == LMP_START_ENCRYPTION)
-                encryption_enabled(connection);
+            connection->state |= AUTHENTICATED;
+            lmp_key_notification(connection);
+            wait_mode(connection);
+            lmp_cipher_close(connection);
             break;
     }
-    return 0;
 }
 
 static int establish(LmpConnection *connection, uint8_t opcode, uint8_t extended,
@@ -291,7 +261,7 @@ static void encrypted_switch(LmpConnection *connection, uint8_t opcode, uint8_t 
             break;
         case WAIT_START_ENCRYPTION:
             if (opcode == LMP_START_ENCRYPTION)
-                encryption_enabled(connection);
+                lmp_slave_encryption_enabled(connection);
             break;
     }
 }
