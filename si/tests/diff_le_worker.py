@@ -1,6 +1,5 @@
 """Host-facing LE traffic through the registered link-layer worker."""
 
-from pathlib import Path
 from struct import pack
 
 from controller_start import GROUP, initial_workers
@@ -55,28 +54,11 @@ def worker_pointers(cpu, relocated):
 class LinkLayerPair(LePair):
     def __init__(self, elf, app, windows, model):
         super().__init__(elf, app, windows, model)
-        self.relocated = Path(elf).name == "application.elf"
         original = worker_pointers(self.factory, False)
         linked = worker_pointers(self.rebuilt, self.relocated)
-        self.targets = {address: dict(zip(values, linked[address], strict=True))
-                        for address, values in original.items()}
-
-    def snapshot(self, cpu, start, size):
-        # Leave both reference-layout builds byte-for-byte. An independent
-        # link may move a known target only at its own pointer field.
-        data = super().snapshot(cpu, start, size)
-        if not self.relocated or cpu is self.factory:
-            return data
-        for address, targets in self.targets.items():
-            offset = address - start
-            if not 0 <= offset <= size-4:
-                continue
-            old, = self.factory.read(address, "I")
-            if old in targets:
-                require(cpu.read(address, "I") == (targets[old],),
-                        f"LE worker pointer at {address:#x}")
-                data = data[:offset] + pack("<I", old) + data[offset+4:]
-        return data
+        for field, values in original.items():
+            for old, new in zip(values, linked[field], strict=True):
+                self.bind_pointer(field, old, new)
 
 
 def start(elf, app):

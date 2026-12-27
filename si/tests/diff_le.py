@@ -3,6 +3,7 @@
 import random
 from pathlib import Path
 
+from controller_start import bind_controller_entry, bind_workers, check_transport
 from diff_ccm import Accelerator, PORT as CCM_PORT
 from diff_kernel import KernelPair
 from machine import IRQ_CONTROL, VECTORS, require
@@ -494,14 +495,15 @@ def compare_link(elf, app):
 
 
 def compare_receive(elf, app):
+    from diff_hci import TransportPair, launch_hci_task
     from diff_tasks import boot
 
-    pair = boot(elf, app)
-    pair.windows += (*DMA, (LINK, 304), (PAYLOAD, 128), (LAYER, 44))
+    pair = boot(elf, app, pair_type=TransportPair)
+    pair.windows += (*DMA, (LINK, 304), (PAYLOAD, 128), (LAYER, 44), (pair.pointer, 4))
     start_dma(pair)
-    pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1486C)
+    launch_hci_task(pair)
+    pair.attach()
     for cpu in pair.both:
-        cpu.write(0xE570, "I", 0x1E17BE8)
         register_link(cpu, 0x345)
     for llid in range(4):
         for length in (0, 1, 27, 251):
@@ -935,10 +937,58 @@ class RadioExchange(LePort):
     ordered_windows = ((LAYER, 556), *DMA, (EXCHANGE+0x2140, 4), (POWER, 372))
 
 
-def radio_pair(elf, app, model=LePort, *, pair_type=LePair):
+def list_entries(cpu, head):
+    """Follow the two links that start each BR23 list entry."""
+    previous, current = head, cpu.read(head, "I")[0]
+    seen = set()
+    while current != head:
+        require(current and current not in seen, f"List cycle at {current:#x}")
+        seen.add(current)
+        following, back = cpu.read(current, "II")
+        require(back == previous, f"List predecessor at {current:#x}")
+        yield current
+        previous, current = current, following
+    require(cpu.read(head+4, "I") == (previous,), f"List tail at {head:#x}")
+
+
+class RadioPair(LePair):
+    def bind_heap_pointer(self, field, original, symbol):
+        # The same object can occur in a connection window and the MMU
+        # backing pages. Keep the binding for the bytes left after free.
+        physical = self.factory.physical(field)
+        require(self.rebuilt.physical(field) == physical, "Radio allocation mapping")
+        self.bind_pointer(physical, original, symbol)
+        if physical != field:
+            self.bind_pointer(field, original, symbol)
+
+    def check(self, name):
+        if name == "controller_launch":
+            bind_controller_entry(self)
+        if self.relocated:
+            for client in list_entries(self.factory, POWER):
+                # Clients use the same registry. The context at +8 selects
+                # either the Classic baseband or an individual LE slot.
+                context, = self.factory.read(client+8, "I")
+                if context == 0x11328+80:
+                    self.bind_heap_pointer(client+12, 0x1E217A0, "classic_power_ops")
+                elif context in (SLOTS, SLOTS+28):
+                    self.bind_heap_pointer(client+12, 0x1E1850C, "le_power_ops")
+        super().check(name)
+
+
+def radio_pair(elf, app, model=LePort, *, pair_type=RadioPair):
     windows = (*DMA, *POOL_WINDOWS, (POWER, 372), (0x11320, 4), (0x493C, 1028), (0x4FB8, 12),
                (0x117A8, 8), (0x28000, 0x3F00), (0x2CC00, 0x3380))
     pair = pair_type(elf, app, windows, model)
+    check_transport(pair)
+    bind_workers(pair)
+    pair.bind_pointer(LAYER+20, 0x1E148E7, "le_worker_name")
+    pair.bind_pointer(LAYER+24, 0x1E1B290, "le_process")
+    pair.bind_pointer(RADIOS+476, 0x1E1A8F0, "advertiser_callbacks")
+    pair.bind_pointer(RADIOS+476, 0x1E1A898, "le_link_callbacks")
+    for slot in (0x11394, 0x11424):
+        pair.bind_pointer(slot+140, 0x1E1E152, "lmp_slave")
+        pair.bind_pointer(slot+140, 0x1E1EAE0, "lmp_master")
     for cpu in pair.both:
         cpu.start_stacks()
         cpu.write(POWER, "II", POWER, POWER)

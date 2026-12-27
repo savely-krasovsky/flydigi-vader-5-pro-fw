@@ -140,7 +140,8 @@ def compare_irq(elf, app):
 def compare_supervision(elf, app):
     pair = setup(elf, app)
     pair.call("mailbox_init", 0x279C)
-    pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1645E, budget=20000)
+    pair.call("task_launch", 0x1E29986, 0x1DF0000, pair.address(0x1E1645E, "controller_name"),
+              budget=20000)
     pair.call("list_add_tail", 0x1E0E274, LINK, STATE)
     for cpu in pair.both:
         cpu.write(CONFIG, "H", 7)

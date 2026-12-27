@@ -27,7 +27,9 @@ class TaskPort(RadioPort, ControllerPort):
         self.resume(c.pc, 30000, stops)
         for pc in stops:
             c.del_breakpoint(pc)
-        require(c.pc in stops and tuple(c.r[:3]) == (NAME, 0x40000C, 1), "Ready message")
+        name = self.symbols.get("controller_name", NAME)
+        require(c.pc in stops and tuple(c.r[:3]) == (name, 0x40000C, 1), "Ready message")
+        require(self.load(name, 9) == b"btctrler\0", "Controller task name")
         source = c.r[3]
         require(self.read(source, "I") == (source,), "Semaphore queue head is the message")
         wait = self.symbols.get("semaphore_wait", 0x2442)
@@ -90,10 +92,11 @@ def compare(elf, app):
                 (0x400006, struct.pack("<II", 0x200a, 0)),
                 (0x400002, struct.pack("<II", 0xc1a, 0)),
                 (0x400001, struct.pack("<III", LINK, 1, 1))]
+    name = pair.address(NAME, "controller_name")
     for kind, body in messages:
         for cpu in pair.both:
             cpu.store(WORDS, body.ljust(48, b"\0"))
-        require(not pair.call("task_post", 0x259E, NAME, kind, (len(body)+3)//4, WORDS,
+        require(not pair.call("task_post", 0x259E, name, kind, (len(body)+3)//4, WORDS,
                               result=True), "Controller message")
     for cpu in pair.both:
         cpu.start()
