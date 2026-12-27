@@ -35,15 +35,18 @@ def compare(elf, app):
         for device in pair.both:
             device.p33.regs[0x35] = state
         pair.call("sleep_timer_active", 0x1E0D9F2, index, result=True)
-    for rate, usec in itertools.product((32000, 32768, 2000000),
+    for rate, usec in itertools.product((32000, 32768, 1000000, 2000000, 0xFFFFFFFF),
                                        (0, 1, 31, 999, 1000, 10**6, 0xFFFFFFFE, 0xFFFFFFFF)):
         for device in pair.both:
             device.write(POWER + 328, "I", rate)
         pair.call("sleep_timer_usec", 0x1E0DB6E, usec, result=True)
         low = pair.call("sleep_timer_cycles", 0x1E0E068, usec, result=True)
+        rounded = (rate * usec + 999999) // 1000000
+        require(low == (rounded & 0xFFFFFFFF), "32-bit timer interval")
+        # The high word is visible after the PI32v2 add but is outside
+        # the return value of the C interface.
         for device in pair.both:
-            value = (device.cpu.r[1] << 32) | low
-            require(value == (rate * usec + 999999) // 1000000, "Rounded timer interval")
+            require(device.cpu.r[1] == rounded >> 32, "High word after rounding")
     for i in range(64):
         rate = rng.choice((32768, 32000, 16000, 32000000))
         usec = rng.choice((0, 1000, 0xFFFFFFFE, rng.getrandbits(32)))

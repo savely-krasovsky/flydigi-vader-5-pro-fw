@@ -32,7 +32,7 @@ void power_resume(uint32_t usec)
     }
 }
 
-uint64_t sleep_timer_cycles(uint32_t usec)
+uint32_t sleep_timer_cycles(uint32_t usec)
 {
     uint64_t product = (uint64_t)power.frequency * usec;
     return product / SECOND_US + (product % SECOND_US != 0);
@@ -127,9 +127,10 @@ void sleep_timer_rearm(void)
 
     uint32_t remaining = sleep_timer_remaining();
     uint32_t elapsed = sleep_timer_elapsed(TIMER_CLIENTS);
-    uint32_t margin = power.overhead_us + MARGIN_US;
+    uint32_t overhead = power.overhead_us;
+    uint32_t margin = overhead + MARGIN_US;
     if (margin < sleep_timer_usec(remaining)) {
-        uint32_t period = sleep_timer_cycles(elapsed + margin);
+        uint32_t period = sleep_timer_cycles(elapsed + overhead + MARGIN_US);
         P33_BEGIN(P3_LP_RSC00, P33_WRITE);
         P33_WRITE_WORD(period - power.overhead);
         P33_WRITE_WORD(period);

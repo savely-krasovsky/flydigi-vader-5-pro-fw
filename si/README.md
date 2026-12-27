@@ -825,6 +825,14 @@ and [peripherals](driver/power_restore.c) are back, the [wake timer](driver/wake
 reads the elapsed cycles on early wake. Both paths share the conversion
 to microseconds. The scheduler advances by the elapsed time in that case.
 
+The [sleep source](driver/sleep_source.h) programs the oscillator both at
+power-on and on a [client sleep request](driver/client_sleep.c). The
+BR23 helper `__tcnt_us` in `cpu.a(power_hw.c.o)` rounds a 64-bit product
+up to whole cycles and returns a 32-bit interval. The PI32v2 addition
+also leaves the high word in the second register. The
+[tests](tests/diff_sleep_timer.py) check both the return value used by
+the caller and that extra word at the overflow boundary.
+
 The [sleep clock](driver/sleep_clock.c) can receive a zero rate while
 changing sources. PI32v2 integer division returns zero on a zero divisor.
 Both `div.u.rrr` and `div.s.rrr` have this behavior in the
