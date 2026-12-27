@@ -146,7 +146,7 @@ typedef struct {
     uint32_t flags;
     /* Shared by the USB, Bluetooth host and gamepad workers. */
     volatile uint32_t report_flags;
-    uint32_t charge_status;
+    ChargeStatus charge_status;
     uint8_t link_pending, before_report[3], report_pending, before_connection[3];
     uint8_t input_power;
     uint8_t before_stop[3], stopping;

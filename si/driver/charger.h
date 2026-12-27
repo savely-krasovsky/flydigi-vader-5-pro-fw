@@ -21,6 +21,20 @@ typedef enum {
     CHARGE_OFF
 } ChargeEvent;
 
+/* The public status word is distinct from the charger interrupt codes. */
+typedef enum {
+    CHARGE_STATUS_NONE,
+    CHARGE_STATUS_STARTED,
+    CHARGE_STATUS_CLOSED,
+    CHARGE_STATUS_KEEP,
+    CHARGE_STATUS_FULL,
+    CHARGE_STATUS_INPUT,
+    CHARGE_STATUS_OFF,
+    CHARGE_STATUS_UNKNOWN
+} ChargeStatus;
+
+_Static_assert(sizeof(ChargeStatus) == sizeof(uint32_t), "Charger status word");
+
 struct DeviceNode;
 extern ChargerConfig charger_config;
 int charger_start(const struct DeviceNode *node, const void *config);

@@ -50,6 +50,17 @@ class AppPort(EventPort):
         self.redirect = False
         self.hook(self.symbols.get("dongle_transition", 0x1E034D2), self.transition)
 
+    watch_charge = False
+
+    def run(self, count):
+        if not self.watch_charge:
+            return super().run(count)
+        steps = super().run(1)
+        if self.cpu.pc == self.symbols.get("event_post", 0x1E2A1F8):
+            self.status_at_post, = self.read(CHARGE, "I")
+            self.watch_charge = False
+        return steps
+
     def transition(self, app, state, intent, _):
         require(app == APPS, "Application handle")
         action = self.read(intent+4, "I")[0] if intent else None
@@ -88,16 +99,28 @@ class AppPair(MemoryPair):
 
 def compare(elf, app):
     pair = AppPair(elf, app)
-    for kind, source, code in [(1, 0, 0), (4, 0, 4), *((4, 0x43484700, i) for i in range(8))]:
+    charger = 0x43484700
+    statuses = (1, 2, 4, 3, 5, 6)
+    for kind, source, code in [(1, charger, 3), (4, 0, 4), *((4, charger, i) for i in range(256))]:
+        handled = kind == 4 and source == charger
+        initial = 0x55aa55aa
         data = pack("<B3xI B11x", kind, source, code)
         for cpu in pair.both:
             cpu.store(EVENT, data)
+            cpu.write(CHARGE, "I", initial)
+            cpu.watch_charge = handled and code in (3, 4)
         pair.call("application_event", 0x1E2B18C, EVENT, 0, budget=30000)
+        expected = statuses[code] if code < len(statuses) else 7
+        require(pair.factory.read(CHARGE, "I") == ((expected if handled else initial),),
+                "Charger status")
         size = pair.call("event_dequeue", 0x1E2A4C4, pair.queue, result=True)
-        if source and code in (3, 4):
+        if handled and code in (3, 4):
             require(size == 20, "OTG event")
-            require(pair.factory.read(CURRENT, "B3xIB3xI") ==
-                    (4, 0x4F544700, 3 if code == 3 else 2, 0x1E16398), "OTG notification")
+            expected = pack("<B3xIB3xI4x", 4, 0x4F544700, 3 if code == 3 else 2, 0x1E16398)
+            for cpu in pair.both:
+                require(not cpu.watch_charge and cpu.status_at_post == (3 if code == 3 else initial),
+                        "Charger status at OTG notification")
+                require(cpu.load(CURRENT, size) == expected, "Complete OTG event, including padding")
         else:
             require(size == 0, "Unrelated event")
     pair.switch(DONGLE, 1)

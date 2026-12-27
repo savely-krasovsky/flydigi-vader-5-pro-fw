@@ -16,6 +16,8 @@ enum {
     SOURCE_CONTROLLER = 0x43545200
 };
 
+enum { OTG_CONNECT = 2, OTG_DISCONNECT };
+
 typedef struct {
     uint8_t code;
     int value;

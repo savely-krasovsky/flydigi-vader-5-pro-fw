@@ -17,7 +17,7 @@ void switch_reply_input(SwitchReplyPacket *packet)
         input[i] = state[i];
     if (controller.charge_active) {
         packet->reply.input.shared |= 0x80;
-        if (controller.charge_status != 4)
+        if (controller.charge_status != CHARGE_STATUS_FULL)
             packet->reply.battery |= 0x10;
     }
 }

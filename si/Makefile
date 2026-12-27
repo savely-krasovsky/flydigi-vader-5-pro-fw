@@ -192,8 +192,8 @@ MODULES := bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq 
            system/scheduler_boot usb/bus usb/endpoint_config usb/features
 # Inline the position and tick updates for each Flashplay movement mode.
 $(OUT)/profile/follow.o: OPT := -Os
-# Inline arena initialization and the split path in the BR23 heap manager.
-$(OUT)/system/heap.o: OPT := -Os
+# Inline the heap split path and the two charger event producers.
+$(OUT)/system/heap.o $(OUT)/system/apps.o: OPT := -Os
 # Specialize the two event queues for radio and worker callbacks.
 $(OUT)/bluetooth/le_watchdog.o: OPT := -Os
 # Specialize the peer result decoder at each HCI event.

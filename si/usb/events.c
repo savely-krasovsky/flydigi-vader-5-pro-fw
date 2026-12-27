@@ -6,7 +6,7 @@
 #include "usb/mass.h"
 #include "usb/media.h"
 
-enum { SD_INSERT, SD_REMOVE, OTG_CONNECT };
+enum { SD_INSERT, SD_REMOVE };
 
 /* Both SD insertion paths and the OTG disconnect path end in short
  * jumps to the board's media and controller helpers. */
