@@ -56,6 +56,35 @@ static void set_peer_address(const uint8_t address[6])
         controller.peer_address[5 - i] = address[i];
 }
 
+/* The two halves of a resolvable address are in SMP byte order. Sample
+ * both fields before preparing the block for the big-endian AES interface. */
+static bool address_matches(const uint8_t address[6], const uint8_t key[SMP_BLOCK_SIZE])
+{
+    Aes128 aes;
+    uint8_t block[SMP_BLOCK_SIZE];
+    uint8_t input[SMP_BLOCK_SIZE];
+    uint8_t hash[SMP_BLOCK_SIZE];
+    const uint8_t expected[3] = {address[5], address[4], address[3]};
+    uint8_t actual[3];
+    const uint8_t prand[3] = {address[2], address[1], address[0]};
+
+    memset(input, 0, sizeof input);
+    input[13] = prand[2];
+    input[14] = prand[1];
+    input[15] = prand[0];
+    memcpy(block, key, sizeof block);
+    if (!aes128_init(&aes, block))
+        return false;
+    memcpy(block, input, sizeof block);
+    if (!aes128_encrypt(hash, block, &aes))
+        return false;
+    smp_reverse_block(hash);
+    actual[0] = hash[0];
+    actual[1] = hash[1];
+    actual[2] = hash[2];
+    return !memcmp(expected, actual, sizeof actual);
+}
+
 /* Resolvable private addresses are received least significant octet first.
  * Each saved peer is tried against a fresh address snapshot. */
 static void select_le_peer(void)
@@ -68,26 +97,7 @@ static void select_le_peer(void)
         uint8_t address[6];
         for (unsigned j = 0; j < sizeof address; ++j)
             address[j] = controller.peer_address[j];
-        /* The three address bytes and the hash are compared in SMP order.
-         * The software AES interface expects most significant byte first. */
-        uint8_t expected[3] = {address[5], address[4], address[3]};
-        uint8_t input[SMP_BLOCK_SIZE];
-        memset(input, 0, sizeof input);
-        input[13] = address[0];
-        input[14] = address[1];
-        input[15] = address[2];
-        uint8_t hash[SMP_BLOCK_SIZE];
-        uint8_t block[SMP_BLOCK_SIZE];
-        Aes128 aes;
-        memcpy(block, key, sizeof block);
-        if (!aes128_init(&aes, block))
-            continue;
-        memcpy(block, input, sizeof block);
-        if (!aes128_encrypt(hash, block, &aes))
-            continue;
-        smp_reverse_block(hash);
-        uint8_t actual[3] = {hash[0], hash[1], hash[2]};
-        if (memcmp(expected, actual, sizeof actual))
+        if (!address_matches(address, key))
             continue;
 
         FlashplayProfile *profile = &controller.flashplay;
@@ -290,26 +300,30 @@ static void encryption_changed(const uint8_t *event)
     }
 }
 
+static void le_connected(const uint8_t *event)
+{
+    controller.peer_address_type = event[7];
+    set_peer_address(event + 8);
+    select_le_peer();
+    /* The second byte is visible before the handle flags are masked. */
+    bt_copy16(&controller.le_handle.value, event + 4);
+    controller.le_handle.value &= 0xfff;
+    task_delay(1);
+    if (controller.flashplay.connect == 3) {
+        controller.wireless_ready = 1;
+        controller.peer_state = 1;
+        task_post(catalog.bt_main_name, BT_LE_CONNECTED, 0, NULL);
+    }
+    controller.host->state = HOST_ACTIVE;
+}
+
 static void le_event(const uint8_t *event)
 {
     enum { CONNECTED = 1, UPDATE_COMPLETE = 3, LONG_TERM_KEY_REQUEST = 5 };
     switch (event[2]) {
-        case CONNECTED: {
-            controller.peer_address_type = event[7];
-            set_peer_address(event + 8);
-            select_le_peer();
-            /* The second byte is visible before the handle flags are masked. */
-            bt_copy16(&controller.le_handle.value, event + 4);
-            controller.le_handle.value &= 0xfff;
-            task_delay(1);
-            if (controller.flashplay.connect == 3) {
-                controller.wireless_ready = 1;
-                controller.peer_state = 1;
-                task_post(catalog.bt_main_name, BT_LE_CONNECTED, 0, NULL);
-            }
-            controller.host->state = HOST_ACTIVE;
+        case CONNECTED:
+            le_connected(event);
             break;
-        }
         case UPDATE_COMPLETE:
             le_hold_connection(bt_load16(event + 4));
             break;

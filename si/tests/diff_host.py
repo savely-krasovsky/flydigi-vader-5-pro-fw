@@ -13,6 +13,7 @@ EVENT, ACL, START, STOP = 0x400001, 0x400002, 0x400004, 0x400005
 POOL, PACKET = 0x18400, 0x18C00
 ARENA_OWNER, POOL_OWNER, ACTIVE_HOST = HOST+12, HOST+24, HOST+36
 SECOND_POOL = 0x1A000
+HOST_STACK_TOP = 0x21000
 
 
 class HostTask(Host):
@@ -88,7 +89,7 @@ class HostTask(Host):
         self.stops = (wait, wait+0x2000000)
         for pc in self.stops:
             self.cpu.add_breakpoint(pc)
-        self.cpu.set_reg("sp", 0x21000)
+        self.cpu.set_reg("sp", HOST_STACK_TOP)
         self.cpu.set_reg("rets", RETURN)
         self.cpu.pc = self.symbols.get("host_task", 0x1E1311C)
         self.terminated = False
@@ -138,7 +139,20 @@ class HostTask(Host):
 class EventHost(HostTask):
     # Observe the H4 pool and its owner together with the controller and
     # tick counter. Only Classic completions sample jiffies before crediting.
-    ordered_windows = ((CONTROLLER, 5924), (0x2968, 8), (HOST, 48), (POOL, 2048))
+    # The top 336 bytes contain the inbox, address resolution workspace
+    # and short H4 reply. Spill slots below the inbox are compiler-owned.
+    inbox = HOST_STACK_TOP - 336
+    ordered_windows = ((CONTROLLER, 5924), (0x2968, 8), (HOST, 48), (POOL, 2048),
+                       (inbox, HOST_STACK_TOP - inbox))
+
+    def launch(self):
+        super().launch()
+        require(self.cpu.r[0] == self.inbox, "H4 task inbox")
+
+    def acl(self, data, size, *_):
+        # Skip the H4 type byte in the 50-byte SMP workspace.
+        require(data == HOST_STACK_TOP - 50 + 1, "SMP reply address")
+        super().acl(data, size)
 
 
 def compare(elf, app):
