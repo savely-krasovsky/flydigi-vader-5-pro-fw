@@ -128,6 +128,56 @@ def compare_motion(elf, app):
                 cpu.write(STATE+135, "B", 0)
                 cpu.write(TRACKS+2, "BB", source, existing)
             pair.tick()
+    # Exercise both gyro users, the stick fallback and the idle timer.
+    for kind, change in product(("held", "bound", "stick", "idle"),
+                                ("none", "input", "published", "cooldown", "timer")):
+        def replace(cpu):
+            if change == "input" and cpu.read(STATE+66, "h") == (120,):
+                cpu.write(INPUT+12, "h", 150)
+            elif change == "published" and cpu.read(STATE+68, "h") == (-80,):
+                cpu.write(STATE+66, "hh", 250, 94)
+            elif change == "cooldown" and cpu.read(STATE+36, "h") != (-301,):
+                cpu.write(STATE+30, "B", 1)
+            elif change == "timer" and cpu.read(STATE+36, "h") != (-301,):
+                cpu.write(STATE+32, "B", 7)
+            else:
+                return False
+            return True
+
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.store(MAPPING, bytes(900))
+            cpu.write(INPUT+10, "hh", 120, -80)
+            cpu.write(STATE, "I", 1)
+            cpu.write(STATE+32, "B", 4)
+            cpu.write(STATE+34, "hh", 302, -301)
+            cpu.store(STATE+39, b"\xff"*6)
+            if kind == "held":
+                cpu.write(TRACKS+2, "BB", 0, 31)
+                cpu.write(TRACKS+12, "4B", 48, 48, 0, 0)
+            elif kind == "bound":
+                cpu.write(MAPPING+43, "8B", 0, 15, 9, 10, 48, 48, 0, 0)
+                cpu.write(STATE+39, "B", 0)
+                cpu.write(STATE+45, "B", 1)
+            elif kind == "stick":
+                cpu.write(MAPPING+16, "5B", 11, 9, 10, 80, 80)
+                cpu.write(STATE+13, "b", 58)
+                cpu.write(STATE+19, "b", 58)
+            if change != "none":
+                cpu.observe = replace
+        pair.tick()
+        for cpu in pair.both:
+            require(cpu.observe is None, "Observed motion publication")
+            if kind in ("held", "bound"):
+                require(cpu.read(STATE+34, "hh") == (120, -80), "Gyro sample used for movement")
+            if kind in ("bound", "stick"):
+                expected = 255 if change == "cooldown" else 11
+                require(cpu.read(TRACKS+3, "B") == (expected,), "Cooldown before allocation")
+                require(cpu.read(STATE+32, "B") == (10,), "New contact timer")
+            if kind == "idle":
+                expected = 6 if change == "timer" else 3
+                require(cpu.read(STATE+32, "B") == (expected,), "Idle timer after movement")
     return pair.results()
 
 
