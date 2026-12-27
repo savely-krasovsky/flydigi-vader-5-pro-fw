@@ -100,11 +100,12 @@ static void short_command(const uint8_t *data)
     if (data[0] == FLASHPLAY_SET_MODE) {
         controller.mapping_mode = data[1] & 1;
         report_status();
-    }
-    if (data[0] == READ_STATUS && data[1] == 0xc0)
+    } else if (data[0] == READ_STATUS && data[1] == 0xc0) {
         report_status();
-    if (data[0] == FLASHPLAY_READ_IDENTITY && data[1] == IDENTITY_VERSION)
+    } else if (data[0] == FLASHPLAY_READ_IDENTITY && data[1] == IDENTITY_VERSION) {
         send_version();
+    }
+    /* Motor updates have no response. Publish both levels together. */
     if (data[0] == SET_MOTORS) {
         startup.board.left = data[1];
         startup.board.right = data[2];

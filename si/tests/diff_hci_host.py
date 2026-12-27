@@ -9,8 +9,8 @@ from collections import Counter
 from pathlib import Path
 from struct import pack
 
-from board import BOARD, CONTROLLER, RX, TX as BOARD_TX, packet as board_packet
-from bus import ADDRESS, COUNT, DMA_IRQ, PENDING, SPI
+from board import BOARD, CONTROLLER, packet as board_packet
+from bus import DMA_IRQ, PENDING, SPI
 from diff_dongle import boot_pointers, compare_state
 from diff_le import EXCHANGE, LAYER, RADIOS, SLOTS, list_entries
 from diff_le_adv import PEER
@@ -38,9 +38,7 @@ class MotorTransfer(Peripheral):
     deferred = None
 
     def arm(self, request, levels):
-        self.spi_select(True)
-        require(self.regs[ADDRESS] == RX and self.regs[COUNT] == len(request), "Motor request DMA")
-        self.store(RX, request)
+        self.begin_request(request)
         old = self.load(MOTORS, 2)
         require(old[0] != levels[0] and old[1] != levels[1], "Both motors must change")
         self.publication = old, levels
@@ -81,12 +79,49 @@ class MotorTransfer(Peripheral):
         return steps
 
     def finish(self):
-        require(self.publication is None and self.deferred is None and
-                self.regs[ADDRESS] == BOARD_TX and self.regs[COUNT] == 32, "Pending SPI reply")
-        reply = self.load(BOARD_TX, 32)
-        self.spi_edge(DMA_IRQ)
-        self.spi_select(False)
-        return reply
+        require(self.publication is None and self.deferred is None, "Pending motor update")
+        return self.finish_reply()
+
+
+def motor_boundary(cpu, steps):
+    """Sample the first short command after a fresh LE connection."""
+    cpu.advertise()
+    cpu.prepare_connect(PEER, 1)
+    cpu.radio_interrupt()
+    connected = cpu.next_frame()
+    sample = board_packet(0x24, main_sample(11))
+    before = cpu.transaction(sample)
+    att = b"\x52\x27\0\x11\x29\x8a"
+    cpu.prepare_rx(0, 2, pack("<HH", len(att), ATT) + att)
+
+    def advance():
+        cpu.radio_interrupt()
+        return cpu.next_frame()
+
+    trace, reply, delay = cpu.timed_transaction(sample, steps, advance)
+    after = cpu.transaction(sample)
+    return connected, before, trace, reply, delay, after
+
+
+def compare_motor_boundary(elf, app, pointers, counts):
+    coverage = set()
+    # Offsets are measured from the pending LE receive IRQ. One guest
+    # step later the whole four-instruction motor update is protected.
+    for steps, expected, latency in ((14075, bytes(2), 0), (14076, b"\x29\x8a", 4)):
+        original = Peripheral(app=app)
+        rebuilt = Peripheral(elf=elf)
+        load_image(rebuilt, elf)
+        result = motor_boundary(original, steps)
+        require(result == motor_boundary(rebuilt, steps), f"Motor DMA boundary at step {steps}")
+        _, before, _, reply, delay, after = result
+        require(delay == latency and before[12:14] == bytes(2) and reply[12:14] == expected and
+                after[12:14] == b"\x29\x8a", "First motor command and interrupted SPI response")
+        for packet in before, reply, after:
+            require(packet == board_packet(0x24, packet[4:31]), "Motor response checksum")
+        compare_state(original, rebuilt, pointers)
+        coverage.update(original.coverage())
+        counts["First LE motor command DMA boundary"] += 1
+    return coverage
 
 
 def observe_host(cpu, reports):
@@ -533,4 +568,5 @@ def compare(elf, app):
     stacks.finish(tasks=8)
     require(guard_failure(a) == guard_failure(b), "SWI reset sequence")
     counts["SWI stack guard reset"] += 1
-    return counts, a.coverage()
+    boundary = compare_motor_boundary(elf, app, pointers, counts)
+    return counts, a.coverage() | boundary
