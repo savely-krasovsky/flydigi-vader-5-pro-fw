@@ -42,7 +42,7 @@ void xbox_update(void)
     }
     put16(report->triggers[0], controller.lt << 2);
     put16(report->triggers[1], controller.rt << 2);
-    report->hat = controller.hat == 15 ? 0 : controller.hat + 1;
+    report->hat = controller.hat < 8 ? controller.hat + 1 : 0;
     put16(report->buttons, map_buttons(xbox_buttons, sizeof xbox_buttons));
     memcpy(&controller.report_current.xbox, report, sizeof *report);
 }
