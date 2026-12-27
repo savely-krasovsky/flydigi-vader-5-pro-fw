@@ -55,7 +55,34 @@ def compare(elf, app):
     for opcode in (0x400, 0x403, 0x406, 0x40a, 0x41d, 0x430, 0xc5f, 0xc61):
         handled = pair.call("classic_link_control", 0x1E20106, opcode, DATA, result=True)
         require(not handled, "Unhandled command")
+    feature_handoff(pair)
     return pair.results()
+
+
+def feature_handoff(pair):
+    # The host can reassign a handle while observing Command Status.
+    # Let the normal event formatter read the replacement link's page.
+    features = bytes(reversed(range(16)))
+    for cpu in pair.both:
+        cpu.store(SECOND+90, features)
+
+        def send(kind, data, size, _, cpu=cpu):
+            packet = cpu.load(data, size)
+            cpu.events.append((kind, packet))
+            if packet[0] == 15:
+                cpu.write(FIRST+88, "H", 9)
+                cpu.write(SECOND+88, "H", 8)
+
+        cpu.hook(cpu.symbols.get("transport_send", 0x1E17EA4), send)
+    for opcode, response in ((0x041b, bytes.fromhex("0b 0b 00 0800") + features[:8]),
+                             (0x041c, bytes.fromhex("23 0d 00 0800 01 01") + features[8:])):
+        for cpu in pair.both:
+            cpu.write(FIRST+88, "H", 8)
+            cpu.write(SECOND+88, "H", 9)
+            cpu.store(DATA, b"\x08\xd0\x02")
+        pair.call("classic_link_control", 0x1E20106, opcode, DATA, result=True)
+        for cpu in pair.both:
+            require(cpu.events == [(4, status(opcode)), (4, response)], "Feature page owner")
 
 
 def compare_requests(elf, app):
@@ -88,7 +115,31 @@ def compare_requests(elf, app):
         reply = status(opcode) if opcode in (0x409, 0x411, 0x413) else complete(opcode, address)
         require(event(pair) == reply, "Command notification")
     pair.call("lmp_process", 0x1E1F182, FIRST, 0, 0)
+    observe_request_lifetime(pair, address)
     return pair.results()
+
+
+def observe_request_lifetime(pair, address):
+    # Accepting a connection supplies a known role byte. Back-to-back
+    # entries reuse this stack slot. No pairing handler runs in this test.
+    words = [[], []]
+    for cpu, samples in zip(pair.both, words):
+        def observe(connection, packet, request, _, cpu=cpu, samples=samples):
+            samples.append(cpu.read(request, "II"))
+            return 0
+
+        cpu.hook(ROLE, observe)
+    for opcode, payload in ((0x42d, b""), (0x42e, bytes(4)), (0x42f, b""), (0xc60, bytes(1))):
+        for command_code, data in ((0x409, b"\x01"), (opcode, payload)):
+            for cpu in pair.both:
+                cpu.store(DATA, address + data)
+            pair.call("classic_link_control", 0x1E20106, command_code, DATA, result=True)
+        original, rebuilt = words
+        require(original[-2:] == [(0x409, 1), (opcode, 1)], "Original retained the prior option")
+        # The two command consumers which access that word need a
+        # defined value in C. Track this known difference explicitly.
+        option = 0 if opcode in (0x42e, 0xc60) else 1
+        require(rebuilt[-2:] == [(0x409, 1), (opcode, option)], "Command option lifetime")
 
 
 def compare_commands(elf, app):
@@ -133,4 +184,20 @@ def compare_commands(elf, app):
     internal(0xc1a, pack("<I", 0))
     internal(0xcfe, PEER)
     internal(0x456)
+
+    # Both cancellation paths emit 01 01 00. Check the encoder as
+    # well as the bytes already observed through the host queue.
+    for cpu in pair.both:
+        def observe(event_code, fields, status_code, _, cpu=cpu):
+            cpu.events.append((event_code, cpu.load(fields, 2), status_code))
+
+        cpu.hook(cpu.symbols.get("hci_event", 0x1E17EB8), observe)
+    pair.call("classic_link_control", 0x1E20106, 0x0402, DATA, result=True)
+    for cpu in pair.both:
+        require(cpu.events == [(1, b"1\0", 0)], "HCI inquiry completion encoder")
+    require(event(pair) == complete(0x0402), "HCI cancel acknowledgement")
+    internal(0x0402)
+    for cpu in pair.both:
+        require(not cpu.events, "Internal inquiry completion uses the Classic event buffer")
+    require(event(pair) == b"\1\1\0", "Internal inquiry completion")
     return pair.results()

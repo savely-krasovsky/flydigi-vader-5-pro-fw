@@ -5,8 +5,8 @@
 #include "bluetooth/transport.h"
 #include "reconstruction/catalog.h"
 
-/* Both cancellation paths and the final controller callback finish the
- * active inquiry before posting the same HCI completion event. */
+/* The internal cancel command and the final controller callback use the
+ * Classic event buffer. The HCI cancel path uses the command encoder. */
 static inline void lmp_inquiry_complete(void)
 {
     enum { INQUIRY_COMPLETE = 1 };

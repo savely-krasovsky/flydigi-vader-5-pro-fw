@@ -1908,7 +1908,23 @@ of Device use the same [24-bit reader](bluetooth/bytes.c) at offset zero.
 The linker promotes its three byte loads to scalar arguments. The tests
 enter through the HCI queue and through the controller task interface. They also check
 the role callback arguments, the fixed first page returned for extended
-features and the two clock-offset paths. [Policy commands](bluetooth/link_policy.c)
+features and the two clock-offset paths. Both feature queries resolve the
+handle again after Command Status. A transport callback in the test moves
+the handle to the other link. Cancelling inquiry through HCI uses the
+command event buffer. Internal cancellation uses the Classic event buffer
+for the same three wire bytes.
+
+There is one known request-lifetime difference. The original link-control
+handler writes only the opcode for commands `0x042d` through `0x042f` and
+`0x0c60`. A direct call after Accept Connection retains the previous role
+word at entry SP minus 40. In the queued test the same slot still holds a
+return address from the preceding task wait. The slave handler reads this
+word for `0x042e` and `0x0c60`. The C reconstruction keeps a zero fallback
+for those two consumers. The [role listener](tests/diff_link_control.py)
+checks the original and reconstructed request envelopes separately with
+synthetic inputs. This does not establish equivalence for those commands.
+
+[Policy commands](bluetooth/link_policy.c)
 control role changes and [sniff negotiation](bluetooth/sniff.c). The
 [receive window](bluetooth/sniff_window.c) grows around its nominal centre.
 The controller carries a borrow from the bit offset into the slot clock.

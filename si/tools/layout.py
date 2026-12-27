@@ -304,6 +304,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.link_task_code)"
         elif item.section == ".text.lmp_request_name":
             selector = "*.lto.o(.text.classic_lmp_code.name)"
+        elif item.section == ".text.lmp_address_request":
+            selector = "*.lto.o(.text.classic_lmp_code.link)"
         elif item.section == ".text.lmp_by_handle":
             selector = "*.lto.o(.text.classic_lmp_code.handle)"
         elif item.section == ".text.random_fill_words":
