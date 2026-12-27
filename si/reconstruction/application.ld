@@ -28,12 +28,15 @@ SECTIONS
     }
     .usb_controller : AT(ADDR(.usb_controller)) { *.lto.o(.text) }
     .gpio : AT(ADDR(.gpio)) { *(.gpio_ram) }
+    /* The storage task and its helpers share the space between the USB
+     * controller and the event listener. Keep the listener group intact. */
+    .usb_storage : AT(ADDR(.usb_storage)) { *(.text.mass_*) }
+    ASSERT(. <= 0x1e01c16, "USB storage overlaps the application")
     /* Listener IDs are CRCs over the registration record. Its callback
      * and registering task name are part of that record on this board. */
     INCLUDE catalog.ld
     .application 0x1e01c16 : AT(ADDR(.application)) {
         *(.text.usb_disable)
-        *(.text.mass_wake .text.mass_shutdown)
         */base/*.o(.text .text.*)
         */driver/*.o(.text .text.*)
         /* Keep the LTO board drivers with the other device initializers. */
@@ -57,7 +60,7 @@ SECTIONS
         *.lto.o(.text.switch.reports .text.switch_end_write .text.switch_subcommand)
         */usb/*.o(.text .text.*)
         *.lto.o(.text.dongle_*)
-        *.lto.o(.text.usb_* .text.hid_* .text.mass_setup .text.mass_task .text.mass_start)
+        *.lto.o(.text.usb_* .text.hid_*)
         /* Link the host profiles alongside the application HID handlers.
          * Keep LE ACL delivery, L2CAP signaling and channel setup
          * with the transport. */
@@ -87,6 +90,7 @@ SECTIONS
          * the system code, leaving room for the host and Switch profiles. */
         *(.rodata EXCLUDE_FILE (*/bluetooth/radio_pll.o) .rodata.*)
     }
+    ASSERT(. <= ADDR(.rodata.address_fields), "Application constants overlap the catalog")
     ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,
            "Listener CRC uses the USB callback and the application task name")
     .radio catalog_end : AT(ADDR(.radio)) {
