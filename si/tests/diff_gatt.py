@@ -250,15 +250,41 @@ def compare_reads(elf, app):
 
 class WriteServer(DiscoveryServer):
     replace_block = None
+    serial_query = None
+    local_block = None
+    check_status = False
+
+    def run(self, count):
+        if not self.check_status:
+            return super().run(count)
+        if self.cpu.pc == self.symbols.get("flashplay_status", 0x1E10640):
+            address, level, major, minor = self.cpu.r[:4]
+            require(self.cpu.get_reg("sp") <= address <= self.call_stack-4, "Local status ID")
+            require(self.load(address, 4) == b"\x11\x22\x33\x44", "Flashplay status ID")
+            require((level, major, minor) == (9, 54, 5), "Flashplay status arguments")
+            self.check_status = False
+        return super().run(1)
 
     def copy(self, dst, src, size, unused):
         result = super().copy(dst, src, size, unused)
-        if (self.replace_block is not None and src == CONTROLLER+3852 and size == 20
-                and dst != CONTROLLER+2532):
+        if src == CONTROLLER+3852 and dst != CONTROLLER+2532:
             require(self.cpu.get_reg("sp") <= dst <= self.call_stack-size, "Flashplay block on stack")
-            self.store(src, self.replace_block)
-            self.replace_block = None
+            self.local_block = dst
+            if self.replace_block is not None:
+                require(size == len(self.replace_block), "Flashplay handoff width")
+                self.store(src, self.replace_block)
+                self.replace_block = None
         return result
+
+    def compare(self, left, right, size, unused):
+        if self.serial_query is not None:
+            require(size == 4 and left == self.local_block, "Compare local Flashplay command")
+            require(self.cpu.get_reg("sp") <= right <= self.call_stack-size, "Local serial selector")
+            require(self.load(left, size) == self.serial_query and
+                    self.load(right, size) == b"\xa5\xa0\0\0",
+                    "Four-octet serial selector")
+            self.serial_query = None
+        return super().compare(left, right, size, unused)
 
 
 def compare_writes(elf, app):
@@ -289,10 +315,15 @@ def compare_writes(elf, app):
     def send(value):
         for cpu in pair.both:
             cpu.write(CONTROLLER+5, "B", 0)
+            cpu.local_block = None
+            cpu.check_status = value.startswith((b"\xac", b"\xba\xc0"))
+            cpu.serial_query = value if len(value) == 4 else None
         try:
             events = pair.receive(4, b"\x52\x27\x00"+value)
         except AssertionError as error:
             raise AssertionError(f"Flashplay {value.hex()} {error}") from error
+        require(all(not cpu.check_status for cpu in pair.both), "Flashplay status sent")
+        require(all(cpu.serial_query is None for cpu in pair.both), "Four-byte command compared")
         require(pair.factory.load(CONTROLLER+2532, len(value)) == value, "Flashplay mailbox")
         return events[0][1] if events else None
 
@@ -313,7 +344,16 @@ def compare_writes(elf, app):
         cpu.write(CONTROLLER+944, "B", 0x59)
         cpu.write(CONTROLLER+3026, "B", 2)
     serial = pair.factory.load(CONTROLLER+682, 13)
+    # All four-byte commands reach the ROM comparison, even when the
+    # serial selector does not match. A new write cannot change its input.
+    for cpu in pair.both:
+        cpu.replace_block = b"\x77"*4
     require(send(b"\xa5\xa0\0\0") == checked(b"\xa5\xa0"+serial), "Main serial number")
+    require(all(cpu.replace_block is None for cpu in pair.both), "Short command staged")
+    for index in range(4):
+        request = bytearray(b"\xa5\xa0\0\0")
+        request[index] ^= 1
+        require(not send(bytes(request)), "All serial selector bytes participate")
     require(send(b"\xa5\x01") == checked(b"\xa5\x01"+bytes(4)+b"\x36\x05"+bytes(11)), "SI version")
     for mode in range(4):
         response = b"\xac\xc0\x11\x22\x33\x44\xff\xff\x09\0" + bytes([mode & 1, 1, 2, 130, 105, 0, 54, 5, 253, 16])
