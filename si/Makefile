@@ -42,6 +42,8 @@ NOR_API := flash_address flash_cache_drop flash_offset nor_busy nor_cache_prime 
            nor_suspend nor_wait nor_wait_ready nor_wake nor_write_enable
 # The RAM scheduler, queue and posting services share short calls.
 # Keep their objects together ahead of the application and USB clients.
+# The P33 sleep and wake paths share short calls across the I/O and
+# regulator transitions. Link the participating modules in execution order.
 # Keep the Classic slot, search and sniff operations together ahead of
 # their startup and idle callers so the native clock uses a local branch.
 LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/scheduler.o system/mailbox.o \
@@ -58,7 +60,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    link/board.o link/exchange.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
                    $(TIMERS) \
-                   system/boot.o driver/charger_start.o driver/sleep_timer.o driver/sleep_clock.o \
+                   system/boot.o driver/charger_start.o driver/sleep_clock.o driver/sleep_timer.o \
+                   driver/power_io.o driver/regulator_sleep.o driver/power_restore.o driver/wake_timer.o \
                    driver/power_wake.o bluetooth/le_event_irq.o bluetooth/le_slot_release.o \
                    bluetooth/packet_pool.o bluetooth/le_queue.o bluetooth/le_radio.o \
                    bluetooth/le_deadline.o bluetooth/le_sleep.o \
@@ -131,7 +134,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            bluetooth/lmp_slots bluetooth/radio_sync bluetooth/rx_control bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
            driver/clock_divider driver/flash driver/flash_read \
-           driver/regulator driver/regulator_sleep driver/sfc driver/soft_off driver/standby driver/wake_source \
+           driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
            feedback/request input/gamepad lighting/animation lighting/led_transfer lighting/render \
            link/frame link/wireless \
            profile/axis profile/mapping profile/source storage/address storage/config storage/file_open storage/router \
@@ -160,7 +163,7 @@ $(OUT)/bluetooth/lmp_tx.o $(OUT)/bluetooth/link_control.o: OPT := -Os
 # Specialize model access and wireless actions before linking the dispatcher.
 $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 # Unroll the fixed register sequences in the board I/O drivers and input report.
-$(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/rtc_gpio.o \
+$(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/power_restore.o $(OUT)/driver/rtc_gpio.o \
 $(OUT)/driver/button_scan.o: OPT := -O2
 # The BR23 SDK allows ordinary helpers in its kernel RAM and timer sections.
 $(addprefix $(OUT)/system/,queue.o queue_irq.o scheduler.o interrupt.o mutex.o semaphore.o) \

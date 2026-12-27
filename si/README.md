@@ -809,6 +809,11 @@ section keeps the P33 bus in internal RAM when the compiler merges objects.
 The interrupt gates use their own RAM entries. Their compiler fences keep
 ordinary memory accesses in the masked interval and emit no instructions.
 PMU timer reads and writes use the same [bus protocol](driver/p33_bus.h).
+The [sleep timer](driver/sleep_timer.c) notifies clients of the planned
+duration before the board saves its peripherals. After the regulators
+and [peripherals](driver/power_restore.c) are back, the [wake timer](driver/wake_timer.c)
+reads the elapsed cycles on early wake. Both paths share the conversion
+to microseconds. The scheduler advances by the elapsed time in that case.
 
 The [sleep clock](driver/sleep_clock.c) can receive a zero rate while
 changing sources. PI32v2 integer division returns zero on a zero divisor.

@@ -63,33 +63,6 @@ uint32_t power_timeout(ListHead *head)
     return limit == UINT32_MAX ? 0 : limit;
 }
 
-void power_suspend(ListHead *head, uint32_t usec)
-{
-    /* Every client gets to prepare before any clocks are suspended. */
-    for (ListHead *link = head->next; link != head; link = link->next) {
-        PowerClient *client = (PowerClient *)link;
-        if (client->ops && client->ops->prepare)
-            client->ops->prepare(client->context);
-    }
-    for (ListHead *link = head->next; link != head; link = link->next) {
-        PowerClient *client = (PowerClient *)link;
-        if (client->ops && client->ops->suspend)
-            client->ops->suspend(client->context, usec);
-    }
-}
-
-void power_resume(uint32_t usec)
-{
-    power.suspended = 0;
-    ListHead *link = power.system.next;
-    while (link != &power.system) {
-        PowerClient *client = (PowerClient *)link;
-        link = link->next;
-        if (client->ops)
-            client->ops->resume(client->context, usec);
-    }
-}
-
 static void system_sleep(void)
 {
     uint32_t timeout = power_timeout(&power.system);
