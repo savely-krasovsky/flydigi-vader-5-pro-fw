@@ -71,6 +71,15 @@ def trim_shared_queues(pair):
     trim((), ())
 
 
+def check_voice_timer(pair, voice, callback, address):
+    for cpu in pair.both:
+        index, = cpu.read(voice, "B")
+        require(index < 8, "Voice timer allocated")
+        context, handler = cpu.read(STATE+16+8*index, "II")
+        require(context == LINKS and handler == cpu.symbols.get(callback, address),
+                "The ACL link is the timer context for " + callback)
+
+
 def open_voice(pair, link_type, transmit, receive, *, bases=(EXCHANGE,)*4, lengths=(32, 60)):
     tx_length, rx_length = lengths
     for cpu in pair.both:
@@ -83,6 +92,7 @@ def open_voice(pair, link_type, transmit, receive, *, bases=(EXCHANGE,)*4, lengt
     voice, = pair.factory.read(LINKS+256, "I")
     require(voice and not pair.factory.reads[BASE], "Synchronous link and DMA base sampling")
     require(pair.factory.read(voice+3, "B") == (link_type & 255,), "Stored link type")
+    check_voice_timer(pair, voice, "radio_voice_anchor", 0x1E2633A)
     interval = (0x30 if receive > 13 else 0) | (2 if link_type else 11)
     require(pair.factory.regs[VOICE+20] == interval, "Synchronous packet and address mode")
     # Packet lengths follow the peer's direction on the wire. Only the RX
@@ -114,6 +124,7 @@ def compare_links(elf, app):
         require(pair.factory.read(STATE+96, "B") == (7,), "Two voice timers")
         require(pair.factory.regs[SLOTS+8] == 102, "Initial delay")
         fire(pair, 102, 2)
+        check_voice_timer(pair, voice, "radio_voice_tick", 0x1E2605A)
         require(pair.factory.read(voice+5, "B") == (20,), "First voice anchor")
         extra = pair.call("bt_malloc", 0x1E1C952, 20, result=True)
         pending = pair.call("transmit_alloc", 0x1E1CB4C, 30, result=True)
