@@ -59,10 +59,10 @@ SECTIONS
         *.lto.o(.text.dongle_*)
         *.lto.o(.text.usb_* .text.hid_* .text.mass_setup .text.mass_task .text.mass_start)
         /* Link the host profiles alongside the application HID handlers.
-         * Keep L2CAP signaling and channel setup with the transport. */
+         * Keep LE ACL delivery, L2CAP signaling and channel setup
+         * with the transport. */
         */bluetooth/host*.o(.text .text.*)
         */bluetooth/classic_acl.o(.text .text.*)
-        */bluetooth/le_acl.o(.text .text.*)
         */bluetooth/smp*.o(.text .text.*)
         */bluetooth/hid_*.o(.text .text.*)
         */bluetooth/att*.o(.text .text.*)

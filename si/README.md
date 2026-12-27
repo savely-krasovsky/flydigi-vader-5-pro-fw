@@ -1640,7 +1640,13 @@ the intermediate count and both timer resets, then release the blocker.
 publishing either. Held and bound movement use this sample even when
 the published readings change. The response curve takes a local copy of
 the stick coordinates. Its caller samples the profile gains after the
-curve returns. Stick and binding actions publish the movement before
+curve returns. A latched toggle bypasses the button lookup. An ordinary
+binding samples its type after that lookup. A held track starts a
+two-tick countdown. If its source is no longer active, SI consumes
+one tick immediately. Otherwise it reads the current count after the
+movement calculation.
+
+Stick and binding actions publish the movement before
 inspecting the contact cooldown and setting the timer. Direct contacts
 keep their type across the source check and use the current delay.
 An idle frame also publishes the zero delta before decrementing the timer.

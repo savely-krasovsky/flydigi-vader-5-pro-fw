@@ -229,7 +229,7 @@ def compare_directions(elf, app):
 
 
 def compare_motion(elf, app):
-    pair = FramePair(elf, app, MOTION, TICK, "mapping_motion")
+    pair = FramePair(elf, app, MOTION, TICK, "mapping_motion", ControlPort)
     rng = Random(MOTION)
     for kind, left, right, existing, pressed in product(
             (11, 15, 34, 255), (10, 11), (10, 11, 14), (11, 21, 31, 34, 255), (0, 1)):
@@ -372,6 +372,43 @@ def compare_motion(elf, app):
             require(pair.factory.load(TRACKS, 36*6) == before, "Preserve six occupied tracks")
         if kind != "held":
             require(pair.factory.read(STATE+32, "B") == (10,), "Motion timer even at capacity")
+    # Normal lookups return 0 or 1. Supply other register values too to
+    # distinguish equality from a nonzero or masked test. When a held
+    # source is active the timer is sampled again after its movement.
+    for held, result in product((False, True), (0, 1, 2, 255, 256, 257)):
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.store(MAPPING, bytes(900))
+            cpu.write(INPUT+10, "hh", 48, -48)
+            cpu.store(STATE+39, b"\xff"*6)
+            if held:
+                cpu.write(TRACKS+2, "BB", 6, 31)
+                cpu.write(TRACKS+12, "bb", 5, 9)
+            else:
+                cpu.write(STATE+39, "B", 0)
+                cpu.write(MAPPING+43, "8B", 6, 11, 2, 3, 5, 9, 0, 0)
+
+            def sample(source, *_, cpu=cpu):
+                require(source == 6, "Check selected motion source")
+                if held:
+                    require(cpu.read(STATE+31, "B") == (2,), "Held timer started")
+                    cpu.write(STATE+31, "B", 4)
+                else:
+                    # A priority binding adds its offsets even on a centered stick.
+                    cpu.write(MAPPING+44, "B", 34)
+                    cpu.write(MAPPING+49, "bb", 10, -3)
+                return result
+
+            cpu.hook(cpu.symbols.get("mapping_active", 0x1E07BBA), sample)
+        pair.tick()
+        active = result == 1
+        movement = (5, -9) if held else (15, -12)
+        for cpu in pair.both:
+            require(cpu.read(STATE+34, "hh") == (movement if active else (0, 0)),
+                    "Only an active source contributes motion")
+            if held:
+                require(cpu.read(STATE+31, "B") == (3 if active else 1,), "Held timer handoff")
     return pair.results()
 
 
