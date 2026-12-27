@@ -851,9 +851,12 @@ The final loop runs in RAM. Tests check the 5 V input condition and trace
 the shutdown of USB, flash, SPI, SD and I²C to the first PMU power-down
 write. With a delayed supply cut, SI increments its retry counter, clears
 the analog registers again and calls `board_disconnect_usb` in flash.
-The flash controller is still disabled. The model stops before that fetch
-because it cannot determine whether the instruction remains cached.
-The fallback restart after 101 attempts remains unverified.
+The flash controller is still disabled. The ordinary model stops before
+that fetch. A separate test assumes that the previously executed
+instructions in `board_disconnect_usb` and `usb_disable` remain cached.
+It checks every retry against the first pass and observes the P33 reset
+request after 101 power-down writes. Actual cache retention and supply
+timing remain unverified.
 
 The [reset entry](system/reset.S) switches from the loader stack to the
 interrupt stack and uses PI32v2 REP blocks to clear BSS and copy the RAM
