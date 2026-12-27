@@ -4,6 +4,10 @@
 #include "bluetooth/radio_test_mode.h"
 #include "system/interrupt.h"
 
+/* DUT transmit patterns indexed by test scenario. Scenario 4 uses
+ * the hardware generator and scenarios 5 through 8 echo RX data. */
+const uint8_t test_pattern[] = {0, 0, 1, 0xaa, 0, 0, 0, 0, 0, 0x0f};
+
 static const PacketLimit basic_limits[] = {
     {10, 8}, {10, 5},   {17, 3},   {20, 6},   {27, 4},
     {30, 7}, {121, 10}, {183, 11}, {224, 14}, {339, 15},

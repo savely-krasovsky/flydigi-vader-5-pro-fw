@@ -105,7 +105,10 @@ typedef struct {
 _Static_assert(offsetof(FirmwareCatalog, rfcomm_channel) == 6 &&
                    offsetof(FirmwareCatalog, literals) == 8 &&
                    offsetof(FirmwareCatalog, configure_request) == 2100 &&
+                   offsetof(FirmwareCatalog, opcode_only) == 4 &&
+                   offsetof(FirmwareCatalog, page_complete_fields) == 302 &&
                    offsetof(FirmwareCatalog, core_name) == 799 &&
+                   offsetof(FirmwareCatalog, test_pattern) == 856 &&
                    offsetof(FirmwareCatalog, spi_ports) == 948 &&
                    offsetof(FirmwareCatalog, spi_mux) == 960 &&
                    offsetof(FirmwareCatalog, rcon) == 3260 &&
