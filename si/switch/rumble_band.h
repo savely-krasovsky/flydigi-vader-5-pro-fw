@@ -10,19 +10,20 @@ static inline uint8_t expand_level(uint8_t value)
 
 /* Outside the usual high-band range, one pair modifies the packet
  * and another expands the previous low level. */
-static inline bool special_band(RumbleBand *band, uint8_t *history)
+static inline bool special_band(RumbleBand *band, uint8_t *history, uint8_t frequency,
+                                uint8_t amplitude)
 {
-    if (band->high_frequency == 194) {
-        if (band->high_amplitude == 3)
+    if (frequency == 194) {
+        if (amplitude == 3)
             return true;
-        if (band->high_amplitude == 0 && band->low_frequency == 15) {
+        if (amplitude == 0 && band->low_frequency == 15) {
             band->high_amplitude = 170;
             return true;
         }
     }
-    if (band->high_frequency == 26 && band->high_amplitude == 24)
+    if (frequency == 26 && amplitude == 24)
         return true;
-    if (band->high_frequency == 3 && band->high_amplitude == 24) {
+    if (frequency == 3 && amplitude == 24) {
         *history = expand_level(*history);
         return true;
     }

@@ -5,11 +5,14 @@ static uint8_t wireless_level;
 
 bool switch_rumble_wireless(RumbleBand *band)
 {
-    uint8_t frequency = band->high_frequency;
-    uint8_t amplitude = band->high_amplitude;
+    /* The receiver samples both high bytes before deciding whether
+     * to use the low band, even for unsupported frequencies. */
+    const volatile RumbleBand *incoming = band;
+    uint8_t frequency = incoming->high_frequency;
+    uint8_t amplitude = incoming->high_amplitude;
     bool active = false;
     if ((frequency & 3) || amplitude < 4) {
-        if (special_band(band, &wireless_level))
+        if (special_band(band, &wireless_level, frequency, amplitude))
             return true;
     } else if ((amplitude & 0xfe) <= 200) {
         if (frequency == 128)
@@ -22,7 +25,6 @@ bool switch_rumble_wireless(RumbleBand *band)
 
     /* A new report can replace the low band between the two byte reads.
      * Preset selection uses the frequency sampled before publication. */
-    const volatile RumbleBand *incoming = band;
     frequency = incoming->low_frequency;
     amplitude = incoming->low_amplitude;
     wireless_level = amplitude;

@@ -29,6 +29,47 @@ class MotorObserver(Machine):
         return self.updates
 
 
+class TickObserver(Feedback):
+    """Post a second request while the tick is publishing the current one."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.output = self.symbols.get("motor_output", 0x1E0C8D2)
+
+    def run(self, count):
+        steps = super().run(1)
+        if self.cpu.pc == self.output:
+            self.outputs.append(tuple(self.cpu.r[:2]))
+        if self.watch_kick and self.load(self.kick, 1) == b"\x01":
+            self.write(self.quiet, "B", 9)
+            self.watch_kick = False
+        if self.watch_request and self.load(self.quiet, 1) == b"\x00":
+            self.write(self.kick + 4, "B", 255)
+            self.watch_request = False
+        if self.watch_level and self.load(LEVELS + self.side, 1) != b"\xa1":
+            self.write(LEVELS, "BB", 42, 57)
+            self.watch_level = False
+        return steps
+
+    def capture(self, side, kick, timeout, request, quiet):
+        self.store(CONTROLLER, bytes(600))
+        self.side = side
+        self.kick = RUMBLE + side
+        self.quiet = self.kick + 11
+        self.write(self.kick, "BxBxB", kick, timeout, request)
+        self.write(self.quiet, "B", quiet)
+        self.write(PROFILE + 1 + 2 * side, "BB", 25, 128)
+        self.write(LEVELS, "BB", 161, 161)
+        self.watch_kick = kick == 2
+        self.watch_request = request and kick < 2
+        self.watch_level = not self.watch_kick
+        self.outputs = []
+        self.advance()
+        require(not (self.watch_kick or self.watch_request or self.watch_level),
+                "Expected motor tick replacement point")
+        return self.outputs, self.load(self.quiet, 1)[0]
+
+
 def compare_requests(elf, app):
     factory, rebuilt = MotorObserver(app=app), MotorObserver(elf=elf)
     count = 0
@@ -41,7 +82,27 @@ def compare_requests(elf, app):
             args = ("rumble_override", 0x1E0540E, profile, amplitude)
             require(factory.capture(*args) == rebuilt.capture(*args), f"Override order {args}")
             count += 1
-    return {"motor request order": count}, factory.coverage()
+    original, candidate = TickObserver(app=app), TickObserver(elf=elf)
+    ticks = 0
+    for side in (0, 1):
+        # A request arriving as the quiet counter clears is included on
+        # kick expiry. A running motor already sampled its request.
+        for kick, timeout, request, quiet, level in ((1, 0, 128, 2, 128), (0, 0, 128, 2, 76),
+                                                     (0, 1, 0, 0, 0), (0, 0, 0, 3, 0)):
+            args = side, kick, timeout, request, quiet
+            # Only the opposite output comes from the replacement cache.
+            expected = [(42, level) if side else (level, 57)]
+            require(original.capture(*args) == candidate.capture(*args) ==
+                    (expected, 3 if quiet == 3 else 0), f"Motor tick sample {args}")
+            ticks += 1
+        # The right channel clears its quiet count after decrementing
+        # the kick counter. The left channel does so before decrementing.
+        args = side, 2, 0, 128, 2
+        require(original.capture(*args) == candidate.capture(*args) ==
+                ([], 0 if side else 9), f"Motor kick order {side}")
+        ticks += 1
+    return ({"motor request order": count, "motor tick order": ticks},
+            factory.coverage() | original.coverage())
 
 
 def compare(elf, app):
@@ -115,17 +176,18 @@ class BandObserver(Machine):
             ready = (self.markers.intersection(self.cpu.r) if self.markers
                      else self.level in state[0])
             if ready:
-                self.store(INPUT + 2, self.replacement)
+                self.store(INPUT + 4 - len(self.replacement), self.replacement)
                 self.replacement = None
         return steps
 
-    def decode(self, address, band, replacement=None, *, after_frequency=False):
+    def decode(self, address, band, replacement=None, *, after_byte=None):
         self.markers = set()
-        if after_frequency:
-            self.markers.add(band[2])
-            if band[2] & 0x80:
-                self.markers.add(band[2] | 0xffffff00)
-            require(self.markers.isdisjoint(self.cpu.r), "Unambiguous frequency marker")
+        if after_byte is not None:
+            value = band[after_byte]
+            self.markers.add(value)
+            if value & 0x80:
+                self.markers.add(value | 0xffffff00)
+            require(self.markers.isdisjoint(self.cpu.r), "Unambiguous rumble sample")
         self.level = band[3]
         self.replacement = replacement
         self.store(0x72D8, bytes((43, 61)))
@@ -158,13 +220,30 @@ def compare_bands(elf, app, exhaustive=False):
             require(original.decode(address, bytes(data)) == candidate.decode(name, bytes(data)),
                     f"{name} history order {data}")
             counts["band history order"] += 1
+        # Both transports sample the high pair in wire order, even for
+        # an unsupported frequency. The next report can then supply the
+        # low-band preset.
+        for frequency in (3, 26, 194):
+            band = bytes((frequency, 0, 64, 82))
+            replacement = bytes((0, 3 if frequency == 194 else 24, 51, 114))
+            expected = original.decode(address, band, replacement, after_byte=0)
+            actual = candidate.decode(name, band, replacement, after_byte=0)
+            require(expected == actual, f"{name} high frequency before amplitude {band.hex()}")
+            counts["band frequency sample"] += 1
+        for frequency in (1, 5, 127, 255):
+            band = bytes((frequency, 173, 64, 82))
+            replacement = bytes((3, 24, 51, 114))
+            expected = original.decode(address, band, replacement, after_byte=1)
+            actual = candidate.decode(name, band, replacement, after_byte=1)
+            require(expected == actual, f"{name} complete high-band sample {band.hex()}")
+            counts["band amplitude sample"] += 1
         # A request arriving between the two low-band reads changes only
         # the amplitude used for this motor.
         for frequency, level, next_level in ((64, 82, 114), (51, 114, 65), (192, 82, 65)):
             band = bytes((0, 0, frequency, level))
             replacement = bytes((0, next_level))
-            expected = original.decode(address, band, replacement, after_frequency=True)
-            actual = candidate.decode(name, band, replacement, after_frequency=True)
+            expected = original.decode(address, band, replacement, after_byte=2)
+            actual = candidate.decode(name, band, replacement, after_byte=2)
             require(expected == actual, f"{name} low frequency before amplitude {band.hex()}")
             counts["band frequency sample"] += 1
         # Replace the low band when its raw amplitude reaches the history
