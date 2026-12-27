@@ -1,7 +1,7 @@
 """Full sleep cycle from a scheduler vote to the restored tick timer."""
 
 from app_stages import ADC_SETUP, BOARD_POWER, call_stage
-from board import CONTROLLER
+from board import CONTROLLER, POWER_CONTROL
 from machine import require
 from records import Records
 from kernel import DEADLINE, SCHEDULER, seed_scheduler
@@ -41,3 +41,39 @@ class PowerCycle(Usb, Records):
         self.enable_sleep()
         self.write(SCHEDULER, "I", 2)
         self.write(DEADLINE, "I", 30)
+
+
+class SupplyOff(Exception):
+    pass
+
+
+class ShutdownHardware:
+    """Simulate PMU supply loss and the last peripheral writes before it."""
+
+    requests = 0
+    delayed = False
+
+    def shutdown_ports(self):
+        # A running application may already have programmed some of these ports.
+        for reg in (POWER_CONTROL, POWER_CONTROL+64, POWER_CONTROL+68, 0x1E2400, 0x1E240C,
+                    0x1E1C00, 0x1E1D00, 0x1E1E00):
+            self.regs.setdefault(reg, 0)
+        for base in (0x1E1400, 0x1E1500):
+            for reg in range(base, base+12, 4):
+                self.regs.setdefault(reg, 0)
+
+    def fill(self, dst, value, size, unused):
+        if dst != 0x1E1900:
+            return super().fill(dst, value, size, unused)
+        require(value == 0 and size == 244, "Clear wireless analog registers")
+        self.events.append(("clear", dst, size))
+        self.regs.update(dict.fromkeys(range(dst, dst+size, 4), 0))
+        return dst
+
+    def mmio(self, address, width, write, value):
+        result = super().mmio(address, width, write, value)
+        if write and address == POWER_CONTROL and value & 4:
+            self.requests += 1
+            if not self.delayed:
+                raise SupplyOff
+        return result

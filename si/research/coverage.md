@@ -71,3 +71,23 @@ Three ranges in `wake_pin_configure` remain unvisited in this sweep.
 * At `0x1e0b106` (2 bytes), routing resumes after an unsupported USB pad
   requests reset. A reset that returned would leave the original line
   number unspecified. The C driver returns without routing in that case.
+
+## Home and the shutdown exit
+
+The [power button test](../tests/power_button.py) reaches the live
+shutdown path. The following bytes still have no observed execution.
+
+* At `0x1e0c15e`, `bluetooth_task` calls
+  [board_home_released](../driver/buttons.c) at `0x1e03db8`. That routine
+  always returns 1. The 14 bytes at `0x1e0b646` implementing the alternate
+  1,000-tick wait require a zero result. Home arrives in Main's SPI
+  payload. The active-low input on PA15 is sampled separately.
+* At `0x1e0c198`, the task calls [shutdown_power_off](../driver/shutdown.c)
+  in RAM. The two-byte loop at `0x1e0c19c` would require that call to
+  return. The callee repeats its power-down request until the supply is
+  lost or the chip resets.
+* At RAM PC `0x396`, the two-byte branch would begin another retry after
+  the P33 reset request on attempt 101. The delayed-supply model in
+  [the power tests](../tests/diff_power_cycle.py) stops when that request
+  completes. The initial supply cut model stops at the first power-down
+  write at `0x37a`.

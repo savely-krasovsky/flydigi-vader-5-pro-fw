@@ -1096,6 +1096,18 @@ These checks stop at the first input service and cover power loss between
 completed operations. The model does not simulate interrupted programming
 within a NOR command.
 
+The [power button test](tests/power_button.py) continues the complete
+restart. Main sends Home in bit 27 of two SPI reports and releases it in
+the third. SI maps it to bit 16. The test then drives PA15 low separately
+for 18 samples. The last sample requests power-off with a delay of 80.
+The two tasks have priority 5. The earlier start request stays first in
+the queue of `btmainstack`, then `user_main` takes its tick before
+`btmainstack` takes the power-off request and advances the delay to 81.
+The test observes the stop signal, the user task posting and consuming
+its stop message, the P33 wake settings and the first PMU power-down
+write. NOR remains unchanged. The physical connection to PA15 and the
+time to lose power have not been measured.
+
 The isolated transition test also checks the separate settings and stick
 calibration buffers. The [stage tests](tests/dongle_start.py) stop at
 calls inside the 188-byte transition frame. They use the return PC and
