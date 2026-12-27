@@ -55,7 +55,7 @@ void channels_connect(unsigned service)
     /* Connect and Configure each stage a complete H4 signaling packet
      * in a 100-byte workspace. The transport supplies the type byte. */
     unsigned i;
-    uint8_t packet[100];
+    uint8_t packet[CLASSIC_REPLY_CAPACITY];
     enum {
         HANDLE = offsetof(ConnectionRequest, handle),
         IDENTIFIER = offsetof(ConnectionRequest, identifier),
@@ -97,7 +97,7 @@ static void put_word(uint8_t *field, unsigned value)
 
 void channels_configure(unsigned service)
 {
-    uint8_t packet[100];
+    uint8_t packet[CLASSIC_REPLY_CAPACITY];
     for (unsigned i = 0; i < sizeof catalog.configure_request; i++)
         packet[i] = catalog.configure_request[i];
     packet[offsetof(SignalPacket, handle)] = controller.connection_handle;

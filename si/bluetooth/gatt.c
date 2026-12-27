@@ -4,7 +4,7 @@
 #include "reconstruction/catalog.h"
 #include "system/task.h"
 
-static bool descriptor_list(const AttQuery *query, AclReplies *reply)
+static bool descriptor_list(const AttQuery *query, AclPrimary *reply)
 {
     unsigned start = controller.le_request.start;
     unsigned end = controller.le_request.end;
@@ -52,8 +52,9 @@ static bool descriptor_list(const AttQuery *query, AclReplies *reply)
     return true;
 }
 
-static bool characteristic_list(AttBearer bearer, AclReplies *reply, unsigned start, unsigned end)
+static bool characteristic_list(AttBearer bearer, AclReplies *replies, unsigned start, unsigned end)
 {
+    AclPrimary *reply = replies->primary;
     if (start == 1 && end == 11) {
         ATT_SEND_REPLY(reply->standard, catalog.gap_values, bearer);
     } else if (start == 7 && end == 11) {
@@ -63,11 +64,11 @@ static bool characteristic_list(AttBearer bearer, AclReplies *reply, unsigned st
     } else if (start == 8 && end == 11) {
         ATT_SEND_REPLY(reply->standard, catalog.gatt_values, bearer);
     } else if (start == 12 && end == 16) {
-        ATT_SEND_REPLY(reply->declarations, catalog.version_values, bearer);
+        ATT_SEND_REPLY(replies->secondary->declarations, catalog.version_values, bearer);
     } else if (start == 17 && end == 33) {
-        ATT_SEND_REPLY(reply->declarations, catalog.input_values, bearer);
+        ATT_SEND_REPLY(replies->secondary->declarations, catalog.input_values, bearer);
     } else if (start == 23 && end == 33) {
-        ATT_SEND_REPLY(reply->declarations, catalog.output_values, bearer);
+        ATT_SEND_REPLY(replies->secondary->declarations, catalog.output_values, bearer);
     } else if (start == 34 && end == 41) {
         ATT_SEND_REPLY(reply->standard, catalog.uart_rx, bearer);
     } else if (start == 36 && end == 41) {
@@ -90,7 +91,7 @@ static bool characteristic_list(AttBearer bearer, AclReplies *reply, unsigned st
     return true;
 }
 
-static void find_information(const AttQuery *query, AclReplies *reply)
+static void find_information(const AttQuery *query, AclPrimary *reply)
 {
     if (controller.flashplay.pair != LE_SERIAL_PROFILE && descriptor_list(query, reply))
         return;
@@ -100,7 +101,7 @@ static void find_information(const AttQuery *query, AclReplies *reply)
         att_error(query->start, ATT_FIND_INFORMATION, NOT_FOUND);
 }
 
-static void find_by_type(const AttQuery *query, AclReplies *reply)
+static void find_by_type(const AttQuery *query, AclPrimary *reply)
 {
     if (controller.flashplay.pair != LE_HID_PROFILE || query->type != PRIMARY)
         return;
@@ -120,8 +121,9 @@ static void find_by_type(const AttQuery *query, AclReplies *reply)
         ATT_SEND_REPLY(reply->standard, catalog.service_missing, query->bearer);
 }
 
-static void read_type(const AttQuery *query, AclReplies *reply)
+static void read_type(const AttQuery *query, AclReplies *replies)
 {
+    AclPrimary *reply = replies->primary;
     unsigned start = query->start;
     const LeRequest *range = &controller.le_request;
     switch (query->type) {
@@ -147,7 +149,7 @@ static void read_type(const AttQuery *query, AclReplies *reply)
                  * also reports the start from the shared request. */
                 start = range->start;
                 unsigned end = range->end;
-                if (characteristic_list(query->bearer, reply, start, end))
+                if (characteristic_list(query->bearer, replies, start, end))
                     return;
             } else {
                 return;
@@ -183,7 +185,7 @@ void att_update_parameters(void)
     le_request_parameters();
 }
 
-static void read_groups(const AttQuery *query, AclReplies *reply)
+static void read_groups(const AttQuery *query, AclPrimary *reply)
 {
     if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
         if (query->type == PRIMARY) {
@@ -243,23 +245,23 @@ static void read_groups(const AttQuery *query, AclReplies *reply)
     att_error(query->start, ATT_READ_GROUP, NOT_FOUND);
 }
 
-void att_discover(const AttQuery *query, AclReplies *reply)
+void att_discover(const AttQuery *query, AclReplies *replies)
 {
     switch (query->opcode) {
         case ATT_EXCHANGE_MTU:
             att_mtu(controller.flashplay.pair == LE_SERIAL_PROFILE ? 133 : 23);
             break;
         case ATT_FIND_INFORMATION:
-            find_information(query, reply);
+            find_information(query, replies->primary);
             break;
         case ATT_FIND_BY_TYPE:
-            find_by_type(query, reply);
+            find_by_type(query, replies->primary);
             break;
         case ATT_READ_BY_TYPE:
-            read_type(query, reply);
+            read_type(query, replies);
             break;
         case ATT_READ_GROUP:
-            read_groups(query, reply);
+            read_groups(query, replies->primary);
             break;
     }
 }

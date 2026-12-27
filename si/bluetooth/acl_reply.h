@@ -3,6 +3,8 @@
 
 #include "bluetooth/att_packet.h"
 #include "bluetooth/channels.h"
+#include "bluetooth/smp.h"
+#include "profile/report.h"
 
 enum { SIGNALING_CHANNEL = 1, PSM_RFCOMM = 3 };
 enum {
@@ -46,17 +48,43 @@ typedef struct {
 
 _Static_assert(sizeof(SearchReply) == 27 && offsetof(SearchReply, pdu) == 9, "SDP search response");
 
-/* The host dispatches one inbound ACL packet at a time. The second
- * buffer holds either a Classic signaling or SDP response, or one of
- * the short ATT declaration lists. Long reads have their own storage. */
-struct AclReplies {
-    uint8_t standard[ATT_TEMPLATE_CAPACITY];
+/* The dispatcher borrows each object for one inbound ACL frame.
+ * Classic signaling and SDP share their 100-byte workspace with three
+ * ATT declaration lists. Large declarations use the primary buffer. */
+typedef union {
+    SignalPacket signal;
+    SearchReply search;
+    uint8_t declarations[CLASSIC_REPLY_CAPACITY];
+} AclSecondary;
+
+/* One seven-byte slot stages the SMP feature PDU or Main revision.
+ * Keep the entire 53-byte declaration template in bounds even though
+ * the original 50-byte workspace extends into the transfer slot. */
+struct AclPrimary {
     union {
-        SignalPacket signal;
-        SearchReply search;
-        uint8_t declarations[ATT_VALUE + 1 + 3 * 7];
+        PairingPacket packet;
+        char version[ATT_VERSION_LENGTH];
     };
-    uint8_t value[ATT_READ_CAPACITY];
+    uint8_t standard[ATT_TEMPLATE_CAPACITY];
+};
+
+/* Main serial replies and the pairing confirmation have disjoint
+ * lifetimes at the same address in the dispatcher. */
+typedef union {
+    uint8_t confirmation[16];
+    uint8_t serial[FLASHPLAY_SERIAL_SIZE];
+} AclTransfer;
+
+_Static_assert(offsetof(AclPrimary, standard) == 7 && sizeof(AclPrimary) == 60,
+               "ACL feature and declaration buffers");
+_Static_assert(sizeof(AclSecondary) == CLASSIC_REPLY_CAPACITY && sizeof(AclTransfer) == 16,
+               "ACL reply workspaces");
+
+struct AclReplies {
+    AclPrimary *primary;
+    AclTransfer *transfer;
+    uint8_t *history;
+    AclSecondary *secondary;
 };
 
 #endif

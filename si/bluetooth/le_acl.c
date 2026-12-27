@@ -57,12 +57,12 @@ static void write_request(uint16_t handle, const uint8_t *value, int length)
     att_update_parameters();
 }
 
-static void write_command(const uint8_t *value, int length)
+static void write_command(const uint8_t *value, int length, uint8_t *serial)
 {
     receive_value(value, length);
     controller.le_subscribed = 1;
     controller.peer_state = 1;
-    flashplay_command(controller.le_write.bytes, length);
+    flashplay_command(controller.le_write.bytes, length, serial);
 }
 
 void le_acl(const uint8_t *packet, uint8_t handle_low, AclReplies *replies)
@@ -100,19 +100,19 @@ void le_acl(const uint8_t *packet, uint8_t handle_low, AclReplies *replies)
             break;
         case LE_SIGNALING:
             if (packet[8] == UPDATE_REQUEST)
-                parameter_update(connection, first, replies->standard);
+                parameter_update(connection, first, replies->primary->standard);
             break;
         default: {
             uint8_t opcode = packet[8];
             AttBearer bearer = {{connection, connection >> 8}, {low, high}};
-            if (opcode == ATT_READ)
-                att_read(handle_id, bearer, replies);
-            else if (opcode == ATT_READ_BLOB)
-                att_read_blob(handle_id);
-            else if (opcode == ATT_WRITE)
+            if (opcode == ATT_WRITE)
                 write_request(handle_id, packet + 11, packet[4] - 3);
             else if (opcode == ATT_WRITE_COMMAND)
-                write_command(packet + 11, packet[4] - 3);
+                write_command(packet + 11, packet[4] - 3, replies->transfer->serial);
+            else if (opcode == ATT_READ)
+                att_read(handle_id, bearer, replies->primary);
+            else if (opcode == ATT_READ_BLOB)
+                att_read_blob(handle_id);
             else {
                 AttQuery query = {packet + 8, bearer, handle_id, type, opcode};
                 att_discover(&query, replies);

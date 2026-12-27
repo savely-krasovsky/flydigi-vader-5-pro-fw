@@ -48,6 +48,7 @@ typedef struct {
     uint8_t opcode;
 } AttQuery;
 
+typedef struct AclPrimary AclPrimary;
 typedef struct AclReplies AclReplies;
 
 void att_discover(const AttQuery *query, AclReplies *reply);
@@ -63,7 +64,7 @@ void att_descriptor(uint16_t handle, uint16_t uuid);
 void att_write_complete(void);
 void att_read_word(uint16_t value);
 void att_read_zero(void);
-void att_read(unsigned handle, AttBearer bearer, AclReplies *reply);
+void att_read(unsigned handle, AttBearer bearer, AclPrimary *reply);
 void att_read_blob(uint16_t handle);
 /* Up to 244 data octets followed by one readable spare octet. */
 void att_blob(const uint8_t *value, uint8_t length);

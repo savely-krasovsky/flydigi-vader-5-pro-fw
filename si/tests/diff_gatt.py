@@ -4,7 +4,7 @@ from itertools import product
 from struct import pack, unpack_from
 
 from board import CONTROLLER, HCI_SEND
-from diff_le_acl import LeHost, LePair, PACKET
+from diff_le_acl import ACL_FRAME, LeHost, LePair, PACKET
 from machine import require
 
 
@@ -115,9 +115,9 @@ def compare(elf, app):
     for cpu in pair.both:
         first, second = cpu.reply_bases["standard"], cpu.reply_bases["secondary"]
         require(first+53 <= second or second+32 <= first, "Disjoint H4 discovery buffers")
-    frame = pair.factory.call_stack-52-872
-    require(pair.factory.reply_bases == {"standard": frame+10, "secondary": frame+460},
-            "SI discovery buffers after saved registers and ACL locals")
+        require(second == cpu.call_stack-ACL_FRAME+460, "Classic slot for ATT declarations")
+    require(pair.factory.reply_bases["standard"] == pair.factory.call_stack-ACL_FRAME+10,
+            "SI H4 discovery buffer")
     # Replace the wire type just as the host publishes the CID. A
     # Find By Type Value request reads its trailing value separately.
     for profile in (1, 4):
@@ -250,9 +250,9 @@ def compare_reads(elf, app):
     for cpu in pair.both:
         standard, value = cpu.reply_bases["standard"], cpu.reply_bases["value"]
         require(standard+53 <= value or value+255 <= standard, "Disjoint ATT reply buffers")
-    frame = pair.factory.call_stack-52-872
-    require(pair.factory.reply_bases == {"standard": frame+10, "value": frame+617},
-            "SI ATT value buffer ends at the saved registers")
+        require(value == cpu.call_stack-ACL_FRAME+617, "ATT value ends at the saved registers")
+    require(pair.factory.reply_bases["standard"] == pair.factory.call_stack-ACL_FRAME+10,
+            "SI H4 read buffer")
 
     for cpu in pair.both:
         cpu.write(CONTROLLER+1326, "B", 1)
@@ -368,7 +368,7 @@ class WriteServer(DiscoveryServer):
         if self.copies is not None:
             self.copies.append(("mailbox" if dst == CONTROLLER+2532 else "command", size))
         if dst != CONTROLLER+2532:
-            require(self.cpu.get_reg("sp") <= dst <= self.call_stack-20, "Flashplay block on stack")
+            require(dst == self.call_stack-ACL_FRAME+560, "Local Flashplay block after Classic H4")
             self.local_block = dst
             if self.replace_block is not None:
                 require(size == len(self.replace_block), "Flashplay handoff width")
@@ -379,7 +379,7 @@ class WriteServer(DiscoveryServer):
     def compare(self, left, right, size, unused):
         if self.serial_query is not None:
             require(size == 4 and left == self.local_block, "Compare local Flashplay command")
-            require(self.cpu.get_reg("sp") <= right <= self.call_stack-size, "Local serial selector")
+            require(right == self.call_stack-ACL_FRAME+580, "Selector follows Flashplay command")
             require(self.load(left, size) == self.serial_query and
                     self.load(right, size) == b"\xa5\xa0\0\0",
                     "Four-octet serial selector")
@@ -395,6 +395,8 @@ def compare_writes(elf, app):
 
     def notify(cpu, address, size, *_):
         payload = cpu.load(address, size)
+        if size == 16 and payload[:2] == b"\xa5\xa0":
+            require(address == cpu.call_stack-ACL_FRAME+60, "Main serial response slot")
         if size == 20 and payload[0] in (0xa5, 0xbb):
             require(cpu.cpu.get_reg("sp") <= address <= cpu.call_stack-size, "Flashplay reply on stack")
             require(abs(address - cpu.local_block) >= size, "Separate command and reply")
@@ -423,8 +425,9 @@ def compare_writes(elf, app):
         for cpu in pair.both:
             cpu.write(CONTROLLER+5, "B", 0)
             if check_tail:
-                # Reuse the slot observed during the previous command.
-                cpu.store(cpu.local_block, b"\x6d"*20)
+                # A short command leaves the rest of the local block alone.
+                # The selector is only staged for four-byte requests.
+                cpu.store(cpu.call_stack-ACL_FRAME+560, b"\x6d"*24)
             cpu.local_block = None
             cpu.copies = []
             cpu.check_status = value.startswith((b"\xac", b"\xba\xc0"))
@@ -440,8 +443,8 @@ def compare_writes(elf, app):
             require(cpu.copies == copies, f"Flashplay copies for {len(value)} bytes")
             cpu.copies = None
             if check_tail:
-                require(cpu.load(cpu.local_block, 20) == value.ljust(20, b"\x6d"),
-                        "Unfilled command bytes survive the local copy")
+                require(cpu.load(cpu.local_block, 24) == value.ljust(24, b"\x6d"),
+                        "Unfilled command and selector bytes survive the local copy")
         require(all(not cpu.check_status for cpu in pair.both), "Flashplay status sent")
         require(all(cpu.serial_query is None for cpu in pair.both), "Four-byte command compared")
         require(pair.factory.load(CONTROLLER+2532, len(value)) == value, "Flashplay mailbox")
@@ -476,7 +479,7 @@ def compare_writes(elf, app):
         require(not send(bytes(request)), "All serial selector bytes participate")
     version = checked(b"\xa5\x01"+bytes(4)+b"\x36\x05"+bytes(11))
     require(send(b"\xa5\x01", check_tail=True) == version, "SI version")
-    frame = pair.factory.call_stack-52-872
+    frame = pair.factory.call_stack-ACL_FRAME
     require((pair.factory.local_block, pair.factory.reply_address) == (frame+560, frame+593),
             "Factory Flashplay command and response slots")
     for mode in range(4):

@@ -18,7 +18,8 @@ typedef struct {
 
 enum { DATA_OFFSET = offsetof(SdpReply, data) };
 
-_Static_assert(sizeof(SdpReply) == 100 && _Alignof(SdpReply) == 1 && DATA_OFFSET == 16,
+_Static_assert(sizeof(SdpReply) == CLASSIC_REPLY_CAPACITY && _Alignof(SdpReply) == 1 &&
+                   DATA_OFFSET == 16,
                "SDP response");
 
 /* The attribute and search paths use short calls to the same header writer. */

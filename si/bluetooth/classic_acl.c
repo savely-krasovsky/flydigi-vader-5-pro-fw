@@ -204,9 +204,9 @@ void classic_acl(uint8_t *packet, uint16_t length, uint8_t handle, AclReplies *r
 
     uint16_t channel = controller.classic_channel;
     if (channel == SIGNALING_CHANNEL)
-        channels_signal(packet, request, &replies->signal);
+        channels_signal(packet, request, &replies->secondary->signal);
     else if (channel == controller.channels.local_sdp)
-        sdp_receive(packet, length, request, &replies->search);
+        sdp_receive(packet, length, request, &replies->secondary->search);
     else if (channel == controller.channels.local_control)
         hid_control(packet, request.identifier);
     else if (channel == controller.channels.local_interrupt)

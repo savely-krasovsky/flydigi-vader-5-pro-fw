@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { HCI_ACL_FIRST = 0x20 };
+enum { HCI_ACL_FIRST = 0x20, CLASSIC_REPLY_CAPACITY = 100 };
 enum { PSM_SDP = 1, PSM_HID_CONTROL = 17, PSM_HID_INTERRUPT = 19 };
 
 typedef struct {
