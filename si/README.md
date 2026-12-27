@@ -430,6 +430,16 @@ the 13-byte Main serial number and the SI version from `board_version`
 to two Flashplay notifications. It checks the serial bytes, reversed
 version octets and both checksums before the radio send.
 
+For `application.elf` the [scheduled exchange](tests/interop.py) also
+boots SI into Flashplay and connects a simulated LE peer. Main's linked
+`companion_reports_update` builds a 24-byte report from sample controls,
+including both triggers and all six IMU words. Its `board_exchange` drives
+192 SPI bytes across three requests at both speed settings. The ARM client
+receives the peer's two motor levels. After subscription, the SI user task
+packs Main's input into a direct notification in the second LE TX bank.
+The processors share SPI bytes and chip select edges in the model.
+Their clocks run independently.
+
 The [upload test](tests/interop.py) pauses a colour transfer after the first
 24 bytes. An animation can finish while SI waits for the remaining six.
 Restarting the colour transfer at chunk zero returns index `0xff` and

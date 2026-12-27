@@ -2,14 +2,19 @@
 
 import sys
 from pathlib import Path
+from struct import pack
 
 import unicorn as uc
 
 from board import BOARD, CONTROLLER, TX, packet
+from bus import COUNT, DIRECTION, EDGE, WAKE, SpiClock
 from charging import CONFIG, DETECT, LVCMP, Charging
 from controller_start import prepare_controller
+from diff_le_adv import PEER
+from diff_reset import load_image
 from files import entry
 from flash_port import SpiFlash
+from host_radio import ATT, Peripheral, direct_report, input_notification, main_sample
 from led import Lights
 from machine import require
 from nor import VM_DATA
@@ -63,6 +68,96 @@ class ArmBus:
         require(self.received is not None, "Read without clock")
         cpu.mem_write(address, self.received.to_bytes(width, "little"))
         self.received = None
+
+
+class ScheduledCompanion(SpiClock, Peripheral):
+    """Clock one byte at a time while SI tasks keep their live contexts."""
+
+    def __init__(self, elf):
+        super().__init__(elf=elf)
+        load_image(self, elf)
+        self.requests = []
+        self.remaining = 0
+
+    def mmio(self, address, width, write, value):
+        result = super().mmio(address, width, write, value)
+        if write and address == COUNT:
+            self.remaining = value
+        return result
+
+    def select(self, active, read):
+        require(not read and self.regs[WAKE] & 1 and bool(self.regs[EDGE] & 1) == active,
+                "Scheduled sample chip select")
+        self.spi_select(active)
+
+    def irq(self, line):
+        self.spi_edge(line)
+
+
+def check_scheduled_exchange(main, component):
+    """Connect a synthetic LE peer while the real ARM client drives SPI."""
+    si = ScheduledCompanion(component)
+    si.advertise()
+    arm = Firmware(Path(main).read_bytes())
+    bridge = ArmBus(arm.cpu, si)
+    arm.call(sym("status_mode"), 6)  # CONNECTION_FLASHPLAY
+    arm.call(sym("status_percent"), 77)
+    inputs = PACKET + 128
+    output = inputs + field("Inputs.output")
+    arm.cpu.mem_write(inputs, bytes(field("Inputs")))
+
+    def controls(member, value):
+        arm.cpu.mem_write(inputs + field("Inputs.controls."+member), value)
+
+    controls("buttons", pack("<I", 0x04AC0088))
+    controls("buttons_valid", b"\1")
+    controls("lt", bytes((81, 44)))
+    controls("gyro", pack("<6h", -946, 695, -25, 451, -123, 252))
+    controls("imu_valid", b"\1")
+
+    def exchange(axis, slow):
+        controls("sticks", pack("<4h", (axis-128)*256, 101*256, 100*256, 64*256))
+        arm.call(sym("companion_reports_update"), inputs, limit=50000)
+        sample = main_sample(axis)
+        require(arm.cpu.mem_read(output, 24) == sample, "Main raw report")
+        before = si.cpu.get_reg("irq_entries")
+        require(arm.call(sym("board_exchange"), output, BUFFER, slow, limit=10000000) == 1,
+                "Scheduled board exchange")
+        require(si.requests[-1] == packet(0x24, sample) and si.load(CONTROLLER+944, 24) == sample,
+                "ARM sample and scheduled SI reception")
+        report = arm.cpu.mem_read(BUFFER, 10)
+        require(report == si.load(TX+4, 10) and report[8:] == b"\x29\x8a", "LE motors to ARM")
+        require(si.cpu.get_reg("irq_entries") == before+4 and si.regs[DIRECTION] & 32,
+                "SPI interrupts and MISO release")
+
+    def step():
+        return [(kind, data) for kind, data in si.next_frame() if kind != "led"]
+
+    def receive(bank, value):
+        si.prepare_rx(bank, 2, pack("<HH", len(value), ATT)+value)
+        si.radio_interrupt()
+        return step()
+
+    si.prepare_connect(PEER, 1)
+    si.radio_interrupt()
+    require(not step(), "Connection startup")
+    require(not receive(0, b"\x52\x27\0\x11\x29\x8a"), "Motor write command")
+    exchange(31, 0)
+    require(receive(1, pack("<BHH", 18, 41, 1)) == [(2, bytes.fromhex("500005000100040013"))],
+            "UART subscription response")
+    require(not step(), "Parameter update")
+    si.complete_tx((0, 1))
+    si.radio_interrupt()
+    require(step() == [(4, bytes.fromhex("13050150000200"))], "Subscription TX completion")
+    require(not receive(0, b"\x52\x27\0\xac\x01"), "Direct input mode")
+    status = input_notification(bytes.fromhex("acc011223344ffff0d000101008269003605fd10"))
+    exchange(38, 1)
+    require(not step() and si.notifications() == [status], "Mode command owns first frame")
+    exchange(41, 0)
+    require(not step() and si.notifications() == [status, direct_report(41)],
+            "ARM raw controls to LE transmit banks")
+    require(bridge.clocks == 192 and len(si.requests) == 3, "Scheduled exchange size")
+    print(f"Main ARM and scheduled SI exchanged {bridge.clocks} SPI bytes with live LE feedback")
 
 
 def flashplay_identity(si, request, serial, version):
@@ -288,3 +383,5 @@ def check(main, component):
 
 if __name__ == "__main__":
     check(*sys.argv[1:])
+    if Path(sys.argv[2]).name == "application.elf":
+        check_scheduled_exchange(*sys.argv[1:])

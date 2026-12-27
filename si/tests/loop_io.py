@@ -69,31 +69,33 @@ class FrameLoop:
         c.irq_line(line, 0)
         require(c.get_reg("irq_entries") == entries+1, f"IRQ {line} not taken")
 
-    def transaction(self, frame):
-        # Deliver the SPI IRQs on the running scheduler's real stacks.
+    def spi_edge(self, line):
+        # Deliver SPI interrupts on the running scheduler's real stacks.
         c = self.cpu
         gamepad = c.pc
+        if line == PORT_IRQ:
+            self.regs[STATUS] |= 1
+        else:
+            self.regs[SPI] |= PENDING
+        self.pulse(line)
+        require(self.resume(c.pc, 50000, (gamepad,)) == gamepad, "SPI handler return")
 
-        def edge(line):
-            if line == PORT_IRQ:
-                self.regs[STATUS] |= 1
-            else:
-                self.regs[SPI] |= PENDING
-            self.pulse(line)
-            require(self.resume(c.pc, 50000, (gamepad,)) == gamepad, "SPI handler return")
+    def spi_select(self, active):
+        if active:
+            require(self.regs[EDGE] & 1, "Missing chip select edge")
+            self.regs[PORTS[1]] = 0xffffffff
+        self.regs[PORTS[2]] = 0 if active else 4
+        self.spi_edge(PORT_IRQ)
 
-        require(self.regs[EDGE] & 1, "Missing chip select edge")
-        self.regs[PORTS[1]] = 0xffffffff
-        self.regs[PORTS[2]] = 0
-        edge(PORT_IRQ)
+    def transaction(self, frame):
+        self.spi_select(True)
         require(self.regs[ADDRESS] == RX and self.regs[COUNT] == len(frame), "Main request DMA")
         self.store(RX, frame)
-        edge(DMA_IRQ)
+        self.spi_edge(DMA_IRQ)
         require(self.regs[ADDRESS] == TX and self.regs[COUNT] == 32, "SI response DMA")
         reply = self.load(TX, 32)
-        edge(DMA_IRQ)
-        self.regs[PORTS[2]] = 4
-        edge(PORT_IRQ)
+        self.spi_edge(DMA_IRQ)
+        self.spi_select(False)
         require(self.read(CONTROLLER+256, "I") == (0,), "SPI did not become idle")
         return reply
 
