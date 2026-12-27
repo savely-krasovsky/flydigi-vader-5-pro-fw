@@ -253,6 +253,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_lmp_event.compare_voice, diff_lmp_event.compare_switch,
                     diff_lmp_cipher.compare, diff_lmp_pair.compare,
                     diff_lmp_master.compare, diff_lmp_master.compare_switch,
+                    diff_lmp_master.compare_switch_status,
                     diff_lmp_receive.compare, diff_lmp_receive.compare_extended,
                     diff_lmp_receive.compare_vendor, diff_lmp_receive.compare_name,
                     diff_lmp_receive.compare_roles, diff_lmp_receive.compare_replies,

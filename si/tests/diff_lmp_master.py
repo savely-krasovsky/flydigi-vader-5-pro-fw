@@ -1,8 +1,8 @@
 """Outgoing BR/EDR negotiation, authentication requests and encrypted role changes."""
 
 from diff_discovery import DATA, DEVICE, INFO, PEER, RANDOM, event, intervals, setup
-from diff_lmp_event import notify
-from diff_lmp_release import connected
+from diff_lmp_event import LinkEventPort, notify
+from diff_lmp_release import IDLE, connected
 from diff_lmp_role import advance
 from diff_radio_link import open_link
 from diff_sniff import FIRST, pop
@@ -84,6 +84,60 @@ def compare_switch(elf, app):
     require(advance(pair) == (10, 59), "Unencrypted request")
     require(pop(pair, link)[0] == 38, "Switch without pause")
     require(advance(pair, 8, 38) == (10, 0), "Switch rejected")
+    return pair.results()
+
+
+def compare_switch_status(elf, app):
+    pair, link = connected(elf, app, LinkEventPort)
+
+    def setup(stage, step, switch=False):
+        for cpu in pair.both:
+            cpu.write(FIRST+40, "4B", stage, step, 0, switch)
+
+    setup(10, 59)
+    require(advance(pair, 104) == (10, 60), "Slot offset received")
+    setup(10, 0)
+    require(advance(pair, 22) == (10, 0), "Discard the previous cipher context")
+    setup(10, 49)
+    require(advance(pair) == (10, 50) and pop(pair, link) == b"\x24", "Stop outside a switch")
+    require(advance(pair, 6, 36) == (10, 50), "Stop acknowledged")
+    require(advance(pair, 6, 34) == (10, 0), "Unrelated response returns to idle")
+
+    setup(0, 25, True)
+    require(advance(pair) == (0, 61) and pop(pair, link)[0] == 38, "Switch during setup")
+    require(advance(pair, 6, 38) == (0, 61), "Wait for completion after acceptance")
+    for cpu in pair.both:
+        cpu.write(FIRST+79, "B", 1)
+    require(advance(pair, 8, 38) == (0, 26), "Rejected switch with pending authentication")
+    require(event(pair) == b"\x17\x06" + PEER, "Request key for the original role")
+
+    # The encryption event precedes a pending role notification, even
+    # if the earlier attempt to switch roles failed.
+    for result, status in ((2, 0), (3, 53)):
+        pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+        change, = pair.factory.read(FIRST+132, "I")
+        for cpu in pair.both:
+            cpu.write(change+15, "B", 1)
+            cpu.write(change+11, "B", result)
+        setup(9, 60)
+        require(advance(pair, 8, 38) == (9, 42), "Restart after switch rejection")
+        setup(9, 43)
+        require(advance(pair, 6, 34) == (10, 0), "Restart accepted")
+        require(event(pair) == bytes.fromhex("08 04 00 0800 01"), "Encryption notification")
+        require(event(pair) == bytes((18, 8, status)) + PEER + b"\0", "Deferred role notification")
+        require(pair.factory.read(FIRST+132, "I") == (0,), "Release the switch timer")
+
+    # A failure reported by the radio while the switch is still active
+    # tears down the connection instead of waiting for a restart.
+    setup(9, 61)
+    pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+    change, = pair.factory.read(FIRST+132, "I")
+    for cpu in pair.both:
+        cpu.write(change+11, "B", 3)
+    notify(pair, link, 4)
+    require(event(pair) == bytes((18, 8, 53)) + PEER + b"\0", "Failed switch")
+    require(event(pair) == IDLE and not event(pair), "Link no longer active")
+    require(pair.factory.read(FIRST+88, "H") == (0,), "Release handle")
     return pair.results()
 
 
