@@ -98,15 +98,16 @@ def compare(elf, app):
         require(not pair.factory.reads[CLOCK], "Frames must wait until after slot three")
         require(pair.factory.read(HOP+hop, "B") == (0,), "Hopping assignment retained")
     require(pair.factory.read(ALLOCATED, "B") == (0,), "Frame leaked")
-    # The base can move between the first range check and its retry. Every
-    # schedule slot then uses a fresh base, independently of that retry.
+    # The last aligned offset fits on the first read. At 2048 the base
+    # must be sampled again. Slot programming always uses 16 fresh reads.
     bases = [EXCHANGE+4*i for i in range(16)]
-    for cpu in pair.both:
-        cpu.reads[BASE] = [FRAMES-2048, FRAMES-2044, *bases]
-    pair.call("radio_frame_select", 0x1E241BC, FRAMES, 0)
-    require(not pair.factory.reads[BASE], "Schedule base sampling")
-    for word, base in zip(pair.factory.read(EXCHANGE, "16H"), bases):
-        require(word & 0x7ff == FRAMES-base, "Schedule slot offset")
+    for checks in ([FRAMES], [FRAMES-2044], [FRAMES-2048, FRAMES-2044]):
+        for cpu in pair.both:
+            cpu.reads[BASE] = [*checks, *bases]
+        pair.call("radio_frame_select", 0x1E241BC, FRAMES, 0)
+        require(not pair.factory.reads[BASE], "Schedule base sampling")
+        for word, base in zip(pair.factory.read(EXCHANGE, "16H"), bases):
+            require(word & 0x7ff == FRAMES-base, "Schedule slot offset")
 
     class InvalidFrame(Exception):
         pass

@@ -4,7 +4,6 @@
 #include "bluetooth/slot_mask.h"
 #include "bluetooth/radio_config.h"
 #include "driver/br23.h"
-#include "system/fault.h"
 
 ClassicExchange classic_exchange;
 uint8_t coexistence_timer;
@@ -42,29 +41,6 @@ int radio_multiple_links(void)
             ++count;
     }
     return count > 1;
-}
-
-void radio_frame_select(RadioFrame *frame, uint8_t phase)
-{
-    /* The exchange base is a live register. Hardware gets a second
-     * sample before an out-of-range frame triggers the assertion. */
-    uint32_t offset = (uintptr_t)frame - BT_EXCHANGE_BASE;
-    if (offset >= RADIO_FRAME_LIMIT)
-        offset = (uintptr_t)frame - BT_EXCHANGE_BASE;
-    if (offset >= RADIO_FRAME_LIMIT || (uintptr_t)frame >= (uintptr_t)classic_exchange.rx) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    interrupt_lock();
-    for (unsigned i = 0; i < RADIO_SLOTS; ++i) {
-        uint16_t flags = classic_exchange.schedule[i] & ~(RADIO_FRAME_LIMIT - 1);
-        classic_exchange.schedule[i] = flags | ((uintptr_t)frame - BT_EXCHANGE_BASE);
-    }
-    classic_exchange.phase = phase;
-    classic_exchange.current = frame;
-    radio_schedule_enable(true);
-    interrupt_unlock();
 }
 
 void radio_fill_channels(uint8_t zero_based)
