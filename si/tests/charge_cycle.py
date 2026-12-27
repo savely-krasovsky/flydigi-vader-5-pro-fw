@@ -65,12 +65,35 @@ def watch_charge(cpu):
     return notifications, delivered
 
 
-def compare_charge(original, rebuilt, pointers):
-    pair = original, rebuilt
-    saved = original.contents()
+def power_pointers(rebuilt, pointers):
     pointers = deepcopy(pointers)
     if pointers.fields:
         pointers.bind(CONTROLLER+880, 0x1E003D2, rebuilt.symbols["hid_configure"])
+    return pointers
+
+
+def charge_frame(original, rebuilt, pointers, sample):
+    pair = original, rebuilt
+    # Five 2 ms timer interrupts before each 10 ms input tick.
+    for _ in range(5):
+        for cpu in pair:
+            interrupt(cpu, TIMER1_IRQ)
+        compare_state(*pair, pointers)
+    reply = original.transaction(sample)
+    require(reply == rebuilt.transaction(sample), "Input power over SPI")
+    outputs = original.next_frame()
+    require(outputs == rebuilt.next_frame() and [k for k, _ in outputs] == ["led"],
+            "Input and LEDs while charging")
+    compare_state(*pair, pointers)
+    require(original.usb == rebuilt.usb and original.transfers == rebuilt.transfers,
+            "USB bank and transaction order")
+    return reply
+
+
+def compare_charge(original, rebuilt, pointers):
+    pair = original, rebuilt
+    saved = original.contents()
+    pointers = power_pointers(rebuilt, pointers)
     events = [watch_charge(cpu) for cpu in pair]
     config, = original.read(CONTROLLER+756, "I")
     require(original.read(config+6, "H") == (100,), "Board input off filter")
@@ -82,20 +105,7 @@ def compare_charge(original, rebuilt, pointers):
         compare_state(*pair, pointers)
         link = []
         for _ in range(frames):
-            # Five 2 ms timer interrupts before each 10 ms input tick.
-            for _ in range(5):
-                for cpu in pair:
-                    interrupt(cpu, TIMER1_IRQ)
-                compare_state(*pair, pointers)
-            reply = original.transaction(sample)
-            require(reply == rebuilt.transaction(sample), "Input power over SPI")
-            link.append(reply[10])
-            outputs = original.next_frame()
-            require(outputs == rebuilt.next_frame() and [k for k, _ in outputs] == ["led"],
-                    "Input and LEDs while charging")
-            compare_state(*pair, pointers)
-            require(original.usb == rebuilt.usb and original.transfers == rebuilt.transfers,
-                    "USB bank and transaction order")
+            link.append(charge_frame(*pair, pointers, sample)[10])
         require(original.read(INPUT_TIMER, "2I") == (0, 0), "Charger timers stopped")
         require(original.read(CONTROLLER+336, "I") == (status,), "Application charge status")
         require(original.read(ONLINE, "B") == (supply,), "Charger online flag")
