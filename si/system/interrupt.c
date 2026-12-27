@@ -8,7 +8,9 @@ static volatile unsigned lock_depth;
  * required here. The scheduler issues CSYNC in critical_enter(). */
 #define COMPILER_BARRIER() __asm__ volatile("" ::: "memory")
 
-void interrupt_lock(void)
+/* Keep both entry points in RAM for clients that change the flash
+ * clock or pin mux while holding the scheduler lock. */
+KERNEL_RAM(lock) void interrupt_lock(void)
 {
     __builtin_pi32v2_cli();
     unsigned depth = lock_depth;
@@ -16,7 +18,7 @@ void interrupt_lock(void)
     lock_depth = depth + 1;
 }
 
-void interrupt_unlock(void)
+KERNEL_RAM(unlock) void interrupt_unlock(void)
 {
     COMPILER_BARRIER();
     unsigned depth = --lock_depth;

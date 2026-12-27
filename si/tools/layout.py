@@ -27,6 +27,8 @@ RAM_GROUPS = {
     ".text.p33_transfer": "p33",
     ".text.power_cancel_sleep": "power",
     ".text.nor_select": "nor",
+    ".text.interrupt_lock": "os.lock",
+    ".text.interrupt_unlock": "os.unlock",
     ".text.list_remove": "os.core",
     ".text.idle_ticks": "os.idle",
 }

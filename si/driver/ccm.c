@@ -15,7 +15,7 @@ enum {
 
 static uint32_t input_word(const uint8_t *p)
 {
-    return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24;
+    return (uint32_t)p[3] << 24 | p[2] << 16 | p[1] << 8 | p[0];
 }
 
 void ccm_transfer(const uint8_t key[16], const uint8_t nonce[13], const uint8_t *header,
@@ -44,9 +44,15 @@ void ccm_transfer(const uint8_t key[16], const uint8_t nonce[13], const uint8_t 
     AES->nonce = nonce[12];
     AES->header = *header;
 
-    AES->source = (uintptr_t)(direction ? cipher : plain);
-    AES->destination = (uintptr_t)(direction ? plain : cipher);
-    AES->control |= direction ? DECRYPT : ENCRYPT;
+    if (direction) {
+        AES->source = (uintptr_t)cipher;
+        AES->destination = (uintptr_t)plain;
+        AES->control |= DECRYPT;
+    } else {
+        AES->source = (uintptr_t)plain;
+        AES->destination = (uintptr_t)cipher;
+        AES->control |= ENCRYPT;
+    }
     while (!(AES->control & COMPLETE)) {
     }
     AES->control |= ACKNOWLEDGE;

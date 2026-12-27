@@ -1568,6 +1568,13 @@ The [LE host](bluetooth/smp.c) uses [software AES-128](bluetooth/aes128.c)
 for legacy pairing and private address resolution. This is separate from
 the radio's AES and CCM peripherals. Tests use the FIPS 197 block example,
 the Bluetooth Core `c1` and `ah` examples, and synthetic peer records.
+The single-block [driver](driver/crypto.c) and [CCM driver](driver/ccm.c)
+move four words per block with the BR23 port at `0x1e4300`. Both use
+`-O2` and the same LTO link as the interrupt routines. The CCM entry
+retains both transfer directions and the full header interface, even
+though both LE callers supply a one-byte header. The [port tests](tests/diff_ccm.py)
+check the order and values of accesses to the peripheral registers.
+
 The six software AES functions occupy one 702-byte unit with local calls.
 [Transfer tests](tests/diff_aes128.py) check the 16-byte input copy, the
 ten ShiftRows and nine MixColumns copies, the output copy and the final
