@@ -1139,6 +1139,13 @@ the default model `0x80` in RAM and programs the four-byte header and
 The serial stays in RAM only. Probing again with the same model issues
 no storage request and leaves SPI0 idle.
 
+If power is removed after the model header has been programmed, the
+following startup copies the complete 24-byte trim record into the spare
+bank before erasing the original bank. SI keeps the measured trim and
+uses its default model until Main sends IDENTIFY again. After that retry
+the NOR contents match an uninterrupted sequence with the two VM banks
+exchanged. A further restart loads the model from the second bank.
+
 The isolated transition test also checks the separate settings and stick
 calibration buffers. The [stage tests](tests/dongle_start.py) stop at
 calls inside the 188-byte transition frame. They use the return PC and
