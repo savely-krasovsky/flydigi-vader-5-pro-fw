@@ -2062,10 +2062,11 @@ more on TX. The test checks all five reads in either bank order.
 
 The vendor search timeout clears its global request pointer before computing
 the address for event `0xef`. The resulting six bytes at `0x5c` come from the
-start of `p33_and` in RAM. The layout link reproduces them from C. The IRQ
-test compares the entire event, including that address. A different link
-layout can still change the packet. The search path retains the vendor
-behavior.
+first few instructions of `p33_and` in RAM. Both links put the
+[PMU bus](driver/p33.c) at the start of RAM code so this packet remains
+the same after linking. The IRQ test compares the whole event, including
+the address copied from RAM. Changing the code at this location can
+change the packet.
 
 [Vendor paging](bluetooth/random_page.c) samples the phase bit after
 `radio_open_link` returns at `0x1e2578e`. Opening a link can release the
