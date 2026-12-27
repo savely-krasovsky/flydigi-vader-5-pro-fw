@@ -166,6 +166,34 @@ def compare(elf, app):
     return pair.results()
 
 
+def compare_directions(elf, app):
+    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls")
+    rng = Random(CONTROLS)
+    # The real direction classifier always returns 0..3. Inject its return
+    # value to distinguish the two default cases from a wrapped shift.
+    for direction, masks, presses in (
+            (0, (1, 16), [64]), (1, (2, 32), [69, 65]),
+            (2, (4, 64), [70]), (3, (8, 128), [71, 67]),
+            (4, (0, 0), []), (255, (0, 0), []),
+            (256, (1, 16), [64]), (259, (8, 128), [71, 67])):
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.store(MAPPING, b"\xff"*900)
+            cpu.store(CHORDS, b"\xff"*36)
+            cpu.store(CONTROLLER+1088, bytes(32))
+            cpu.write(CONTROLLER+7, "BB", 4, 16)
+            cpu.write(INPUT, "I4B", 0, 255, 128, 128, 0)
+            cpu.write(MAPPING+16, "B8xB", 14, 14)
+            cpu.hook(cpu.symbols.get("axis_direction", 0x1E07B46), lambda *_: direction)
+            cpu.hook(cpu.symbols.get("mapping_press", 0x1E07608),
+                     lambda key, *_, m=cpu: m.events.append(key))
+        pair.tick()
+        require(pair.factory.read(CONTROLLER+7, "BB") == masks, "Both direction masks updated")
+        require(pair.factory.events == presses, "Press only newly selected directions")
+    return pair.results()
+
+
 def compare_motion(elf, app):
     pair = FramePair(elf, app, MOTION, TICK, "mapping_motion")
     rng = Random(MOTION)
@@ -280,6 +308,36 @@ def compare_motion(elf, app):
         for cpu in pair.both:
             require(cpu.observe is None, "Selected motion input")
             require(cpu.read(STATE+34, "hh") == (54*sign, 27*sign), "Live gains after curve")
+
+    # The virtual axis can contribute when the right stick is at rest.
+    # A directional binding must explicitly enable the threshold.
+    for kind, threshold, busy in product(("held", "bound", "toggle"), (0, 1), (0, 6)):
+        pair.initialize(rng, busy)
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.store(MAPPING, bytes(900))
+            cpu.store(STATE+39, b"\xff"*6)
+            cpu.write(INPUT+10, "hh", 0, 0)
+            cpu.write(STATE, "I", 1)
+            cpu.write(STATE+15, "b", 80)
+            cpu.write(STATE+18, "b", -40)
+            cpu.write(STATE+21, "b", 80)
+            cpu.write(MAPPING+34, "B7xB", 14, threshold)
+            if kind == "held":
+                cpu.write(TRACKS+2, "BB", 0, 31)
+                cpu.write(TRACKS+12, "4b", 0, 0, 80, 80)
+            else:
+                cpu.write(STATE+39, "B", 0)
+                cpu.write(STATE+45, "B", kind == "toggle")
+                cpu.write(MAPPING+43, "8B", 0, 15 if kind == "toggle" else 11, 9, 10, 0, 0, 80, 80)
+        before = pair.factory.load(TRACKS, 36*6)
+        pair.tick()
+        expected = (54, -27) if threshold else (0, 0)
+        require(pair.factory.read(STATE+34, "hh") == expected, "Directional axis fallback")
+        if busy:
+            require(pair.factory.load(TRACKS, 36*6) == before, "Preserve six occupied tracks")
+        if kind != "held":
+            require(pair.factory.read(STATE+32, "B") == (10,), "Motion timer even at capacity")
     return pair.results()
 
 
@@ -528,6 +586,26 @@ def compare_output(elf, app):
                 cpu.write(STATE+77+5*i, "B", i*4)
                 cpu.write(CONTROLLER+572+i, "B", i < count)
         run_output()
+
+    # Idle recovery also runs with a full notification queue. The old
+    # count is tested before increment, including when it wraps.
+    idle_rng = Random(CONTROLLER+132)
+    for idle, pending in product((600, 601, 65535), (1, 5, 255)):
+        pair.initialize(idle_rng)
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.write(CONTROLLER+5, "B", pending)
+            cpu.write(CONTROLLER+132, "H", idle)
+            cpu.store(CONTROLLER+572, bytes(6))
+            for i in range(6):
+                cpu.write(STATE+77+5*i, "B", i << 2)
+            cpu.store(STACK+24, bytes(17))
+            cpu.write(DELAY, "B", 0)
+        run_output()
+        require(pair.factory.read(CONTROLLER+132, "H") == (601 if idle == 600 else 0,),
+                "Reset the idle counter on the frame after 601")
+        require(pair.factory.read(CONTROLLER+5, "B") == (pending if idle == 600 else 0,),
+                "Release the outstanding report count after inactivity")
 
     # Report construction can span a mode or phase change. The direct
     # notification uses the earlier phase and touch uses the later one.

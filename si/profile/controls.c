@@ -137,8 +137,12 @@ static void direction_buttons(unsigned axis)
         *last = 0;
         return;
     }
-    unsigned bit =
-        axis_direction(state->filtered_x[axis], state->filtered_y[axis]) + AXIS_DIRECTIONS * group;
+    uint8_t direction = axis_direction(state->filtered_x[axis], state->filtered_y[axis]);
+    if (direction >= AXIS_DIRECTIONS) {
+        *last = 0;
+        return;
+    }
+    unsigned bit = direction + AXIS_DIRECTIONS * group;
     uint8_t mask = 1u << bit;
     if (*last != mask)
         mapping_press(RIGHT_DIRECTIONS + bit);
