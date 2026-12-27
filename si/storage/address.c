@@ -153,8 +153,9 @@ static int write_slot(AddressRecord *record, const void *data, uint16_t size)
         memset(entry, 0, length);
         /* The first copy reserves the header with a zero check byte.
          * The second seals the same key and length over the padded body. */
-        RecordHeader header = {.length = capacity};
-        header.key = record->key;
+        const AddressRecord slot = *record;
+        RecordHeader header = {.length = slot.length};
+        header.key = slot.key;
         wire = header;
         memcpy(entry, &wire, sizeof wire);
         uint8_t *body = entry + sizeof wire;
