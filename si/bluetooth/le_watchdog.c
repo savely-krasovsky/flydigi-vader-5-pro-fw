@@ -2,6 +2,7 @@
 #include "bluetooth/le_callbacks.h"
 #include "bluetooth/le_disconnect.h"
 #include "bluetooth/le_service.h"
+#include "system/fault.h"
 
 void le_cancel_supervision(LeLink *link)
 {
@@ -28,4 +29,29 @@ void le_cancel_response(LeLink *link)
         le_timer_cancel(link->response_timer);
         link->response_timer = 0;
     }
+}
+
+/* A link can request an action at the radio event itself or post it
+ * to the link-layer worker. Both queues use the same event counter. */
+static inline void schedule(ListHead *head, LeAction action, unsigned event)
+{
+    EventAction *request = le_alloc_checked(sizeof *request);
+    if (!request) {
+        cpu_assert_debug();
+        for (;;) {
+        }
+    }
+    request->action = action;
+    request->event = event;
+    le_add_tail(&request->entry, head);
+}
+
+void le_at_event(LeLink *link, LeAction action, unsigned event)
+{
+    schedule(&link->on_event, action, event);
+}
+
+void le_after_event(LeLink *link, LeAction action, unsigned event)
+{
+    schedule(&link->after_event, action, event);
 }

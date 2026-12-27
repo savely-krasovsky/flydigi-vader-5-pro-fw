@@ -94,7 +94,8 @@ _Static_assert(sizeof(LeParameters) == 26 && offsetof(LeParameters, interval) ==
 _Static_assert(sizeof(LeLink) == 304 && offsetof(LeLink, entry) == 44 &&
                    offsetof(LeLink, state) == 52 && offsetof(LeLink, procedures) == 64 &&
                    offsetof(LeLink, handle) == 112 && offsetof(LeLink, outstanding) == 124 &&
-                   offsetof(LeLink, control_packet) == 172 &&
+                   offsetof(LeLink, control_packet) == 172 && offsetof(LeLink, on_receive) == 220 &&
+                   offsetof(LeLink, on_event) == 228 && offsetof(LeLink, after_event) == 236 &&
                    offsetof(LeLink, response_timer) == 244 && offsetof(LeLink, length) == 276 &&
                    offsetof(LeLink, length.tx) == 284,
                "LE link");

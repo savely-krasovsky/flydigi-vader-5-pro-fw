@@ -10,6 +10,18 @@ typedef struct {
     LeAction action;
 } ReceiveAction;
 
+typedef struct {
+    ListHead entry;
+    LeAction action;
+    unsigned event;
+} EventAction;
+
+_Static_assert(sizeof(ReceiveAction) == 12 && offsetof(ReceiveAction, action) == 8,
+               "LE receive action");
+_Static_assert(sizeof(EventAction) == 16 && offsetof(EventAction, action) == 8 &&
+                   offsetof(EventAction, event) == 12,
+               "LE event action");
+
 enum { LE_ESTABLISHING = 6, LE_ESTABLISHED = 7, LE_TERMINATED = 8 };
 
 extern const LeCallbacks le_link_callbacks;

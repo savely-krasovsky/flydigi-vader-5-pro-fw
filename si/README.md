@@ -1603,6 +1603,13 @@ only the 24-byte header would overlap. The RX handler asserts on that
 null result. Tests exercise both failures and the strict split boundary
 using seven allocation sizes from the controller pool.
 
+[One-shot callbacks](bluetooth/le_watchdog.c) run at a radio event or wait
+for the worker. [Link teardown](bluetooth/le_close.c) discards pending
+receive callbacks, both event queues and outstanding ACL records in that
+order. The controller saves each successor before detaching and freeing
+the current entry. The [link tests](tests/diff_le_link.py) close a link
+with three pending entries in each queue.
+
 The [link-layer worker](bluetooth/le_worker.c) drains one queued HCI event
 per pass and one received packet per active slot. A host ACL write can span
 multiple radio fragments. The worker reports a completed packet only after

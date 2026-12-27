@@ -39,6 +39,31 @@ def new_link(pair):
     return link
 
 
+def check_pending_close(pair):
+    # Disconnect before any callbacks are due. All four queues contain
+    # several allocations so a removal must retain the following entry.
+    link = new_link(pair)
+    for event in (37, 38, 39):
+        pair.call("le_at_event", 0x1E1AC4C, link, APPLY_CHANNELS, event)
+        pair.call("le_after_event", 0x1E1AC70, link, FAILED, event)
+        for offset, value in ((220, APPLY_CHANNELS), (124, 2)):
+            entry = pair.call("le_alloc_checked", 0x1E0E624, 12, result=True)
+            for cpu in pair.both:
+                cpu.write(entry+8, "I", value)
+            pair.call("le_add_tail", 0x1E0E632, entry, link+offset)
+    for offset in (220, 228, 236, 124):
+        head = link+offset
+        first, last = pair.factory.read(head, "II")
+        require(head != first != last and last != head, "Nonempty LE teardown queue")
+        if offset in (228, 236):
+            require(pair.factory.read(first+12, "I") == (37,) and
+                    pair.factory.read(last+12, "I") == (39,), "Event queue order")
+    pair.call("le_close", 0x1E1B26C, link, budget=50000)
+    require(pair.factory.read(LAYER+36, "II") == (LAYER+36, LAYER+36), "Unlinked LE connection")
+    require(pair.factory.read(LAYER+32, "HB") == (0, 0), "Freed LE connection handle")
+    require(pair.factory.read(SLOTS, "I") == (0,), "Freed LE radio")
+
+
 def compare(elf, app):
     pair = link_pair(elf, app)
     # The radio and link layer share the heap. Reuse a dirty record across
@@ -111,6 +136,7 @@ def compare(elf, app):
     pair.call("le_close", 0x1E1B26C, link, budget=40000)
     require(pair.factory.read(LAYER+32, "HB") == (0, 0), "Connection handle released")
     require(pair.factory.read(SLOTS, "I") == (0,), "Slot released")
+    check_pending_close(pair)
     # A request with the heap marker set fails before mapping any pages.
     # Follow the allocator into the real assertion handler and stop there.
     for cpu in pair.both:
