@@ -1,5 +1,7 @@
 """Enter scheduled tasks through the target's RTI and SWI 0 paths."""
 
+from pi32v2_emu import IDLE
+
 from kernel import RUNNING, seed_scheduler
 from machine import IRQ_CONTROL, IRQ_STACK, OK, RETURN, STACK, VECTORS, require
 from memory import PAGE, Stacks
@@ -69,22 +71,26 @@ class Contexts(Stacks):
         require(c.get_reg("swi_pending") == 0, "SWI still pending")
         return current
 
-    def tick(self):
+    def resume_task(self, budget, allow_idle):
+        self.resume(self.cpu.pc, budget, self.entries, allow_idle=allow_idle)
+        if allow_idle and self.cpu.status == IDLE:
+            return None
+        return self.at_task()
+
+    def tick(self, *, allow_idle=False):
         c = self.cpu
         c.irq_line(TICK, 1)
         count = c.get_reg("irq_entries")
         self.run(1)
         c.irq_line(TICK, 0)
         require(c.status == OK and c.get_reg("irq_entries") == count + 1, "Tick not delivered")
-        self.resume(c.pc, 20000, self.entries)
-        return self.at_task()
+        return self.resume_task(20000, allow_idle)
 
-    def invoke(self, name, address, *args):
+    def invoke(self, name, address, *args, allow_idle=False):
         """Return to a task boundary, possibly in a different task."""
         c = self.cpu
         c.set_reg("rets", c.pc)
         for i, value in enumerate(args):
             c.set_reg(i, value)
         c.pc = self.symbols.get(name, address)
-        self.resume(c.pc, 30000, self.entries)
-        return self.at_task()
+        return self.resume_task(30000, allow_idle)
