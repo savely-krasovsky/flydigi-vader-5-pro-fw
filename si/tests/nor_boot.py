@@ -2,13 +2,18 @@
 
 from board import CONTROLLER
 from boot_contract import check_board, prepare_loader
+from diff_adc import ADC, LAST, READY, RESULT
 from diff_boot import BOOT, PARAMETERS
 from diff_dongle import boot_model, compare_state
 from diff_user_config import BT, SETTINGS
 from diff_vfs import header
 from files import entry
-from machine import DATA, DATA_SIZE, FLASH, require
+from flash import SFC
+from flash_port import ACTIVE
+from kernel import LOCK_DEPTH
+from machine import DATA, DATA_SIZE, FLASH, VECTORS, require
 from nor import BASE, LIMIT
+from timers import HIGH_TICKS, LINE as TIMER1_IRQ
 
 # Synthetic directory and sector locations. Only the application load
 # addresses are fixed by the BR23 executable.
@@ -52,6 +57,28 @@ class VolumeBoot(boot_model()):
         self.store(END, config)
         self.nor_commands = []
         self.nor_pending = False
+        self.delivered = []
+
+    def defer_irq(self, line):
+        core = self.cpu
+        require(not self.regs[SFC] & 1 and not core.get_reg("icfg") & 0x200 and
+                self.read(LOCK_DEPTH, "I") == (1,), "NOR critical section")
+        entries = core.get_reg("irq_entries")
+        handler, = self.read(VECTORS + 4*line, "I")
+
+        def accept(*_):
+            core.irq_line(line, 0)
+            require(not self.nor_pending and self.regs[SFC] & 1 and
+                    self.read(ACTIVE, "B") == (0,), "Flash fetch before port release")
+            # The next PC following STI is the RAM alias of the final RTS.
+            unlock = self.symbols.get("interrupt_unlock", 0xD70)
+            require(core.get_reg("irq_entries") == entries+1 and
+                    self.read(LOCK_DEPTH, "I") == (0,) and
+                    core.get_reg("reti") == 0x2000000 + unlock + 18, "Deferred NOR IRQ")
+            self.delivered.append(line)
+
+        self.observe_call(handler, accept)
+        core.irq_line(line, 1)
 
     def apply(self):
         opcode, *data = (byte for _, _, byte in self.selected_bytes)
@@ -67,6 +94,15 @@ class VolumeBoot(boot_model()):
             self.nor_commands.append((address, size))
             self.nor_pending = True
             self.responses = iter((1, 0) if opcode == 2 else (1, 1, 0))
+            # Latch an interrupt at CS release, before the first busy poll.
+            if address == VM and opcode == 0x20:
+                self.defer_irq(TIMER1_IRQ)
+            elif address == BTIF:
+                require(next(self.samples, None) is None and self.regs[ADC] & 16, "ADC after trim")
+                self.samples = None
+                self.regs[RESULT] = 482
+                self.regs[ADC] |= 128
+                self.defer_irq(READY)
         super().apply()
 
     def launch_volume(self, retained):
@@ -85,6 +121,10 @@ class VolumeBoot(boot_model()):
         require(not self.nor_pending and not self.write_enabled, "NOR not ready")
         expected = [(VM, SECTOR), (VM+SECTOR, SECTOR), (VM, 4), (BTIF, 10), (VM+4, 4), (VM+8, 20)]
         require(self.nor_commands == (expected if retained is None else []), "NOR changes")
+        require(self.delivered == ([TIMER1_IRQ, READY] if retained is None else []), "NOR IRQ order")
+        if retained is None:
+            require(self.read(HIGH_TICKS, "I") == (11,) and self.read(LAST, "H") == (482,) and
+                    not self.regs[ADC], "Timer and ADC results after flash operations")
         polls = [event[1][1:] for event in self.events
                  if event[0] == "SPI0" and event[1][0] == (1, False, 5)]
         expected_status = [1, 1, 0]*2 + [1, 0]*4 if retained is None else []
@@ -105,4 +145,4 @@ def compare_volume(app, image, symbols, pointers):
         require(result[0] == result[1], "NOR contents")
         require(saved[0] is None or result == saved, "Restart changed storage")
         saved = result
-    print("Shared NOR map, configuration defaults, delayed writes and read-only restart match")
+    print("Shared NOR map, delayed writes, pending IRQs and read-only restart match")

@@ -35,6 +35,14 @@ The directory, code, RAM load image and defaults remain unchanged.
 After a restart the board reads its saved address and measured trim
 without programming or erasing any sector.
 
+During the first sector erase the model raises Timer 1. During the
+address write it raises the ADC completion interrupt. Both arrive
+while instruction fetch from NOR is suspended. The test follows
+the status polls and verifies that each handler enters after flash
+access resumes and the outer lock is released. Both handlers save the
+address immediately following `STI` and publish their results before
+the first input service.
+
 ## Update storage
 
 The [update storage path](../storage/update_flash.c) processes 32-byte
