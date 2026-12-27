@@ -434,7 +434,7 @@ For `application.elf` the [scheduled exchange](tests/interop.py) also
 boots SI into Flashplay and connects a simulated LE peer. Main's linked
 `companion_reports_update` builds a 24-byte report from sample controls,
 including both triggers and all six IMU words. Its `board_exchange` drives
-192 SPI bytes across three requests at both speed settings. The ARM client
+192 SPI bytes across three requests. The ARM client
 receives the peer's two motor levels. After subscription, the SI user task
 packs Main's input into a direct notification in the second LE TX bank.
 The processors share SPI bytes and chip select edges in the model.
@@ -2023,6 +2023,15 @@ The [direction classifier](profile/response.c) returns one of four
 directions. Its caller uses the low byte and clears the previous mask
 for any other value. The two default branches are covered by injecting
 out-of-range classifier results in the emulator.
+The [profile tests](tests/gamepad_profiles.py) load and index complete
+bindings, then pass Main samples through the gamepad service. They check
+both release orders of a chord, stick takeover, all eight sequence steps,
+and the lifetimes of taps and held contacts. A centered hold resets its
+counter when the contact activates. Releasing it after twelve samples
+ends the contact immediately. After thirteen samples it survives release.
+
+During chord detection the gamepad service reads the first hold counter
+before the active flag. Profile indexing can clear both tables.
 Starting a new two-button chord can invoke the contact jitter callback.
 The host retains the two original keep flags. When neither is set it
 checks the updated hold counts against the three-frame chord window.

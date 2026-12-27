@@ -87,6 +87,7 @@ def compare(elf, app):
     from diff_hid import Hid, DMA
     from diff_track import BUTTONS, MAPPING, MOTION, RANDOM, STATE as MAPPING_STATE, TRACKS
     from diff_usb import UsbPair
+    from gamepad_profiles import play_profiles
     from usb import WORK
 
     # Thirteen saved words followed by 52 bytes of local storage.
@@ -251,6 +252,8 @@ def compare(elf, app):
         cpu.store(MAPPING, b"\xff"*900)
         cpu.store(0x6A00, bytes(12))
         cpu.write(DELAY, "B", 0)
+
+    play_profiles(pair, prepare_flashplay, service)
 
     # Switching from touch to direct input releases the active slots once.
     # Slots that have no release remain untouched in the full wire report.

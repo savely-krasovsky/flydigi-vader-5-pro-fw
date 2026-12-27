@@ -23,24 +23,27 @@ static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
     if (second >= BUTTON_SOURCES)
         return buttons;
 
-    /* Without pass-through keys, withhold both buttons during the
-     * three-tick chord window, even before the second key is down. */
-    uint8_t active = chord->active;
+    /* Profile indexing can reset both tables. Sample the first hold
+     * counter before the chord latch, then refresh it after a press. */
+    const volatile Controller *input = &controller;
+    uint8_t first_hold = input->hold_ticks[first];
+    uint8_t active = input->chords[index].active;
     uint32_t first_mask = 1u << first, second_mask = 1u << second;
+    /* Withhold both keys for the three-tick window unless one passes through. */
     if (!((first_key | second_key) & KEEP_BUTTON)) {
         if (active) {
-            if (!controller.hold_ticks[first] || !controller.hold_ticks[second]) {
-                release_chord(chord, controller.hold_ticks[first] ? first_mask : second_mask);
+            if (!first_hold || !controller.hold_ticks[second]) {
+                release_chord(chord, first_hold ? first_mask : second_mask);
                 return buttons;
             }
             return buttons & ~(first_mask | second_mask);
         }
-        if (controller.hold_ticks[first] && controller.hold_ticks[second]) {
+        if (first_hold && controller.hold_ticks[second]) {
             chord->active = 1;
             mapping_press(BUTTON_SOURCES + index);
+            first_hold = controller.hold_ticks[first];
         }
-        /* The press callback can update hold times. Keep the original key masks. */
-        if (controller.hold_ticks[first] <= CHORD_WINDOW)
+        if (first_hold <= CHORD_WINDOW)
             buttons &= ~first_mask;
         if (controller.hold_ticks[second] <= CHORD_WINDOW)
             buttons &= ~second_mask;
@@ -48,12 +51,12 @@ static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
     }
 
     if (active) {
-        if (!controller.hold_ticks[first] || !controller.hold_ticks[second]) {
-            release_chord(chord, controller.hold_ticks[first] ? first_mask : second_mask);
+        if (!first_hold || !controller.hold_ticks[second]) {
+            release_chord(chord, first_hold ? first_mask : second_mask);
             return buttons;
         }
     } else {
-        if (!controller.hold_ticks[first] || !controller.hold_ticks[second])
+        if (!first_hold || !controller.hold_ticks[second])
             return buttons;
         chord->active = 1;
         mapping_press(BUTTON_SOURCES + index);
