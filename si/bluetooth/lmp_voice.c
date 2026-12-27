@@ -34,6 +34,7 @@ void lmp_voice_request(LmpConnection *connection, const uint8_t *payload)
     EscoConnection *voice = connection->esco;
     if (!voice) {
         voice = lmp_esco_open(connection);
+        connection->esco = voice;
         voice->link_type = SCO;
         voice->state = NEGOTIATING;
     }
@@ -55,6 +56,7 @@ void lmp_extended_voice_request(LmpConnection *connection, const uint8_t *payloa
     if (!voice) {
         controller_voice_request();
         voice = lmp_esco_open(connection);
+        connection->esco = voice;
         voice->link_type = ESCO;
         voice->state = NEGOTIATING;
     }
@@ -65,25 +67,28 @@ void lmp_extended_voice_request(LmpConnection *connection, const uint8_t *payloa
     parameters->lt_address = payload[1];
     parameters->timing = payload[2];
     parameters->offset = payload[3];
-    parameters->interval = payload[4];
+    uint8_t interval = payload[4];
+    parameters->interval = interval;
     parameters->window = payload[5];
     parameters->tx_type = payload[6];
-    parameters->rx_type = payload[7];
+    uint8_t type = payload[7];
+    parameters->rx_type = type;
     parameters->tx_length = bt_read16(payload, 8);
     parameters->rx_length = bt_read16(payload, 10);
     parameters->air_mode = payload[12];
     parameters->negotiation = payload[13];
 
     uint8_t features = hci_info.features[0][5];
-    uint8_t type = parameters->rx_type;
     uint8_t reason;
-    if (((type == 38 || type == 44) && !(features & 0x20)) ||
-        ((type == 55 || type == 61) && !(features & 0x40)))
+    if ((type == ESCO_2_EV3 && !(features & ESCO_2_MBPS)) ||
+        (type == ESCO_3_EV3 && !(features & ESCO_3_MBPS)) ||
+        (type == ESCO_2_EV5 && !(features & ESCO_2_MBPS)) ||
+        (type == ESCO_3_EV5 && !(features & ESCO_3_MBPS)))
         reason = UNSUPPORTED_FEATURE;
-    else if (type == 7 && parameters->interval != 6)
+    else if (type == ESCO_EV3 && interval != 6)
         reason = INVALID_PARAMETERS;
     else
         return;
     lmp_response(connection, literals.extended_reject_fields, 254, 2, 127, 12, reason);
-    voice->state = FAILED;
+    connection->esco->state = FAILED;
 }
