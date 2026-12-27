@@ -69,14 +69,15 @@ def compare(elf, app):
             require(pop(pair, link) == bytes([kind, maximum]), "Slot negotiation")
         require(advance(pair, 6, 92) == (0, 26), "Request link key")
         require(event(pair) == b"\x17\6"+PEER, "Key request")
-    for mask in range(16):
+    for mask in range(32):
+        unrelated = 0xff if mask & 16 else 0
         for cpu in pair.both:
-            cpu.write(INFO+127, "B", (mask & 1) * 8)
-            cpu.write(INFO+129, "B", (mask >> 1) & 1)
-            cpu.write(FIRST+96, "B", (mask & 4) * 2)
-            cpu.write(FIRST+98, "B", mask >> 3)
+            cpu.write(INFO+127, "B", (unrelated & ~8) | ((mask & 1) * 8))
+            cpu.write(INFO+129, "B", (unrelated & ~1) | ((mask >> 1) & 1))
+            cpu.write(FIRST+96, "B", (unrelated & ~8) | ((mask & 4) * 2))
+            cpu.write(FIRST+98, "B", (unrelated & ~1) | ((mask >> 3) & 1))
         enabled = pair.call("lmp_supports_ssp", 0x1E278F4, FIRST, result=True)
-        require(enabled == (mask == 15), "Controller and host SSP capabilities")
+        require(enabled == (mask & 15 == 15), "Controller and host SSP capabilities")
     return pair.results()
 
 

@@ -229,8 +229,10 @@ $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 $(OUT)/bluetooth/host.o $(OUT)/bluetooth/lmp_receive.o $(OUT)/bluetooth/lmp_io.o: OPT := -Os
 # Inline the common switch request with either the native or piconet clock.
 $(OUT)/bluetooth/lmp_role_request.o: OPT := -Os
-# Share the response decoder epilogue across both timer outcomes.
-$(OUT)/bluetooth/lmp_authentication.o: OPT := -Os
+# Share the epilogue between the two completion and packet dispatch paths.
+$(OUT)/bluetooth/lmp_authentication.o $(OUT)/bluetooth/lmp_cipher.o: OPT := -Os
+# Inline the Classic slave role calls to the controller SDK.
+$(OUT)/bluetooth/lmp_slave.o: OPT := -Os
 # Inline allocation and connection checks at both Classic request entry points.
 $(OUT)/bluetooth/lmp_tx.o $(OUT)/bluetooth/lmp_forward.o: OPT := -Os
 # Specialize model access and wireless actions before linking the dispatcher.
@@ -241,7 +243,7 @@ $(OUT)/driver/button_scan.o: OPT := -O2
 # The fixed-width BR23 peripheral ports transfer four words per block.
 $(OUT)/driver/crypto.o $(OUT)/driver/ccm.o: OPT := -O2
 # Inline the fixed-size LMP message preparation and link status updates.
-$(OUT)/bluetooth/lmp_challenge.o $(OUT)/bluetooth/lmp_cipher.o: OPT := -O2
+$(OUT)/bluetooth/lmp_challenge.o: OPT := -O2
 # Inline Classic peer selection and the fixed six-byte paging address reversal.
 $(OUT)/storage/profiles.o $(OUT)/link/bluetooth.o: OPT := -O2
 # The BR23 SDK allows ordinary helpers in kernel RAM, controller, timer and clock sections.
