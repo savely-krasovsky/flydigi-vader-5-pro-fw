@@ -18,6 +18,7 @@ enum {
 
 void controller_voice_request(void);
 void controller_post(uint32_t type, int count, ...);
+/* The BR23 link mailbox accepts up to four payload words. */
 MessageResult controller_post_link(RadioLink *link, int count, ...);
 int controller_link_command(unsigned handle, int count, ...);
 

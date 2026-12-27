@@ -2005,6 +2005,16 @@ coalescing walk can continue from the removed block. As in BR23
 [DMA queue tests](tests/diff_le.py) check both missing-pool assertions
 and successful allocation in the opposite direction.
 
+The [controller mailbox](bluetooth/controller_mail.c) stages a link event
+48 bytes below the caller's stack pointer. The link and three arguments
+precede a copy of the PI32v2 argument cursor. A fourth argument reuses that
+slot once the cursor has been closed. [Mailbox tests](tests/diff_hci.py)
+prefill all five words and verify the payload and unused slots. They also
+block a sender on the full 512-byte mailbox, compare both complete task
+control blocks and follow all three attempts to post the same message.
+Each failed attempt delays the sender by two ticks. Interrupts and the
+controller itself return immediately when a link event cannot be queued.
+
 [Controller startup](tests/diff_classic_start.py) runs from transport
 initialization through the first mailbox wait. It compares the HCI and LE
 workers, Classic and LE packet pools, voice bank offsets, timer reset and
