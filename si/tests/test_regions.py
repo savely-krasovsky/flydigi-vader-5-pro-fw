@@ -7,8 +7,8 @@ from pi32v2_emu.encoding import TABLE, enc
 
 from machine import DATA, FLASH
 from trace_slots import byte_ranges, parallel_slots
-from research.regions import (branch_target, compare_calls, direct_calls, execution_gaps,
-                              implementation_map, open_code, switch_table)
+from research.regions import (branch_target, compare_calls, compare_instructions, direct_calls,
+                              execution_gaps, implementation_map, open_code, switch_table)
 
 
 class RegionTests(unittest.TestCase):
@@ -46,6 +46,19 @@ class RegionTests(unittest.TestCase):
                          dict(original=5, built=5, shared=4, ordered=3, same_offset=3))
         self.assertEqual(compare_calls(original, []),
                          dict(original=5, built=0, shared=0, ordered=0, same_offset=0))
+
+    def test_register_changes(self):
+        a, b = Core(), Core()
+        for cpu, reg, table in ((a, 2, 1), (b, 3, 2)):
+            cpu.map(0, 256)
+            body = (enc("ld.w", b=reg, d=1) + enc("ld.w", b=1, d=reg, n=reg) +
+                    enc("add.s14.rri", r=reg, s=reg, n=11) + enc("tbb", x=4) + bytes([1, table]) +
+                    enc("call.r", x=reg) + enc("call.l", n=reg))
+            cpu.poke(32, body)
+        # Exclude the table, a mixed register/immediate change and a new call target.
+        self.assertEqual(compare_instructions(a, b, 32, len(body)),
+                         dict(original=6, built=6, same_form=6, identical=1,
+                              register_only=3, register_bytes=4))
 
     def test_open_code(self):
         rows = [dict(section="small", offset=0, size=2, status="unplaced", different_bytes=None),

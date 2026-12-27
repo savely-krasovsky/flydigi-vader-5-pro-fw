@@ -234,6 +234,17 @@ The scan skips jump tables, indirect calls and tail jumps. These static
 measurements help locate changes in inlining or block order. They do
 not establish execution order, behavioral equivalence or a byte match.
 
+For equal-size C functions at their original address, `instructions`
+compares instruction forms at each byte offset. `same_form` requires the
+same PI32v2 instruction ID, and `identical` also requires identical bytes.
+`register_only` counts differing instructions where every changed bit
+belongs to a single general-purpose register field or to several such
+fields. `register_bytes` counts the byte positions changed in these
+instructions. Immediate values, register masks, pair fields and jump
+tables never count as register changes. In particular, a change in an
+operand can alter the result or the values left on the stack even if
+the opcode and all immediate values agree.
+
 Use `exact_visited` for the intersection of the two checks across all
 providers. The `gaps` list groups unvisited instruction bytes by original
 link range, with half-open file offsets in `ranges`. It lists open ranges

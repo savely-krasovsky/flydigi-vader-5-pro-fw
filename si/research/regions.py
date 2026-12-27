@@ -4,6 +4,7 @@ import argparse
 import json
 import struct
 from collections import Counter, defaultdict
+from functools import cache
 from pathlib import Path
 
 from pi32v2_emu.encoding import TABLE
@@ -104,6 +105,44 @@ def compare_calls(original, built):
                 lengths[i] = max(lengths[i-1], previous[i])
     return dict(original=len(original), built=len(built), shared=sum(shared.values()),
                 ordered=lengths[-1], same_offset=len(set(original) & set(built)))
+
+
+@cache
+def gpr_mask(kind):
+    """Select only general-purpose register fields in little-endian instruction words."""
+    form = TABLE[kind]
+    registers = set()
+    for name, field in form.get("fields", {}).items():
+        spec = field if isinstance(field, dict) else {"kind": field}
+        if spec["kind"] in ("gpr", "gpr_hi", "gpr_lo"):
+            registers.update(spec.get("letters", name))
+    mask = bytearray()
+    for word in form["encoding"]:
+        bits = "".join("1" if bit in registers else "0" for bit in word)
+        mask.extend(struct.pack("<H", int(bits, 2)))
+    return bytes(mask)
+
+
+def compare_instructions(factory, linked, address, length):
+    """Classify same-site changes without treating register substitutions as matches."""
+    limit = address + length
+    original = {pc: kind for pc, kind, *_ in instructions(factory, address, limit)}
+    built = same_form = identical = registers = register_bytes = 0
+    for pc, kind, size, _, _ in instructions(linked, address, limit):
+        built += 1
+        if original.get(pc) != kind:
+            continue
+        same_form += 1
+        a, b = factory.peek(pc, size), linked.peek(pc, size)
+        if a == b:
+            identical += 1
+            continue
+        delta = bytes(x ^ y for x, y in zip(a, b, strict=True))
+        if all((value & ~mask) == 0 for value, mask in zip(delta, gpr_mask(kind), strict=True)):
+            registers += 1
+            register_bytes += sum(bool(value) for value in delta)
+    return dict(original=len(original), built=built, same_form=same_form, identical=identical,
+                register_only=registers, register_bytes=register_bytes)
 
 
 def survey(app):
@@ -227,6 +266,9 @@ def report(app, output):
             original = direct_calls(factory.cpu, address, row["size"])
             linked = direct_calls(rebuilt.cpu, address, row["placed_bytes"])
             row["calls"] = compare_calls(original, linked)
+            if row["size"] == row["placed_bytes"]:
+                row["instructions"] = compare_instructions(factory.cpu, rebuilt.cpu, address,
+                                                           row["size"])
     if pending:
         print("Largest open code ranges (bytes, including inline tables)")
         print(f"{'Section':32} {'Original':>8} {'Built':>8} {'Different':>10} {'Instruction bytes visited':>26}")
