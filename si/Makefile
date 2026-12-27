@@ -170,7 +170,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            profile/axis profile/mapping profile/report profile/source \
            storage/address storage/config storage/file_open storage/router \
            storage/update_events storage/vm_flash storage/vm_write \
-           switch/calibration system/application system/event_registry \
+           switch/calibration system/application system/diagnostic system/event_registry \
            system/scheduler_boot system/task_config usb/bus usb/endpoint_config usb/features
 # Inline the position and tick updates for each Flashplay movement mode.
 $(OUT)/profile/follow.o: OPT := -Os

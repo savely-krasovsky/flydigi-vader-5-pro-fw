@@ -93,7 +93,7 @@ SECTIONS
     }
     .system 0x1e2b18c : AT(ADDR(.system)) {
         *(.text.application_event)
-        *(.text .text.* .system.printf.text)
+        *(.text .text.*)
     }
     .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }
     .rodata : AT(ADDR(.rodata)) {
