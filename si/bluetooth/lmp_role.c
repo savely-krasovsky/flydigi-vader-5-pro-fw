@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_role.h"
+#include "bluetooth/lmp_cipher.h"
 #include "bluetooth/transport.h"
 #include "reconstruction/literals.h"
 
@@ -11,8 +12,8 @@ void lmp_role_changed(unsigned role, RadioLink *link, unsigned status)
 
 void lmp_resume_encryption(LmpConnection *connection)
 {
-    if (connection->encryption_flags & 0x10) {
-        connection->encryption_flags &= ~0x10u;
+    if (connection->encryption_status & RESUME_PENDING) {
+        connection->encryption_status &= ~RESUME_PENDING;
         lmp_response(connection, literals.opcode_reason, 254, 24);
     }
 }

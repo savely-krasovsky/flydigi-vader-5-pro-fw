@@ -31,11 +31,15 @@ def compare(elf, app):
     for role, status in product((0, 1), (0, 53)):
         pair.call("lmp_role_changed", 0x1E1CEBA, role, LINKS, status)
         require(event(pair) == bytes((18, 8, status)) + PEER + bytes([role]), "Role change event")
+    for status in (0, 4, 0x141, 0xefee):
+        for cpu in pair.both:
+            cpu.write(FIRST+78, "H", status | 0x1000)
+        pair.call("lmp_resume_encryption", 0x1E1E0EC, FIRST)
+        pair.call("lmp_resume_encryption", 0x1E1E0EC, FIRST)
+        require(pop(pair) == b"\xfe\x18" and pop(pair) is None, "Single resume")
+        require(pair.factory.read(FIRST+78, "H") == (status,), "Preserved link status")
     for cpu in pair.both:
-        cpu.write(FIRST+79, "B", 16)
-    pair.call("lmp_resume_encryption", 0x1E1E0EC, FIRST)
-    pair.call("lmp_resume_encryption", 0x1E1E0EC, FIRST)
-    require(pop(pair) == b"\xfe\x18" and pop(pair) is None, "Single resume")
+        cpu.write(FIRST+78, "H", 0)
     # At 0x7ffff05, rounding the final odd slot reaches 0x8000000.
     # The request keeps that value. The timeout always uses native slots.
     change = None

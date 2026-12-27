@@ -23,7 +23,6 @@ enum {
     TRANSACTION_COLLISION = 35,
     MODE_DELAY_MS = 200,
     CHALLENGE_RECEIVED = 128,
-    RESUME_PENDING = 16,
 };
 
 static const char pause_fields[] = "G11";
@@ -109,7 +108,7 @@ void lmp_challenge_rejected(LmpConnection *connection, uint8_t reason)
 void lmp_receive_mode(LmpConnection *connection)
 {
     lmp_cancel_encryption_timer(connection);
-    connection->encryption |= MODE_REQUESTED;
+    connection->encryption_status |= MODE_REQUESTED;
     lmp_response(connection, literals.opcode_reason, ACCEPTED, 15);
 }
 
@@ -133,8 +132,7 @@ void lmp_receive_start(LmpConnection *connection, uint8_t *random)
     radio_frame_encryption(connection->link->frame, 1, 1);
     connection->link->acl_enabled &= ~ACL_PAUSED;
     lmp_response(connection, literals.opcode_reason, ACCEPTED, 17);
-    connection->encryption = ENCRYPTED;
-    connection->encryption_flags = 0;
+    connection->encryption_status = ENCRYPTED;
 }
 
 void lmp_start_accepted(LmpConnection *connection)
@@ -144,14 +142,13 @@ void lmp_start_accepted(LmpConnection *connection)
     if (connection->encryption & ENCRYPTED) {
         lmp_emit_event(ENCRYPTION_REFRESH, literals.byte_handle_fields, 0, connection->handle);
     } else {
-        connection->encryption = ENCRYPTED;
-        connection->encryption_flags = 0;
+        connection->encryption_status = ENCRYPTED;
     }
 }
 
 void lmp_stop_accepted(LmpConnection *connection)
 {
-    connection->encryption_flags |= RESUME_PENDING;
+    connection->encryption_status |= RESUME_PENDING;
     connection->link->acl_enabled |= ACL_PAUSED;
     radio_frame_encryption(connection->link->frame, 0, 0);
 }
@@ -172,8 +169,8 @@ void lmp_receive_pause(LmpConnection *connection)
 
 void lmp_receive_resume(LmpConnection *connection)
 {
-    if (connection->encryption_flags & RESUME_PENDING) {
-        connection->encryption_flags &= ~RESUME_PENDING;
+    if (connection->encryption_status & RESUME_PENDING) {
+        connection->encryption_status &= ~RESUME_PENDING;
         uint8_t random[16];
         lmp_random(random);
         lmp_response(connection, start_fields, 2, START_ENCRYPTION, random);

@@ -45,6 +45,16 @@ def compare(elf, app):
     pair.call("lmp_receive_stop", 0x1E278BC, FIRST)
     require(pop(pair, link) == bytes([6, 18]), "Stop accepted")
     pair.call("lmp_stop_accepted", 0x1E273BE, FIRST)
+    for status in (0x0102, 0x8041, 0x2000):
+        for cpu in pair.both:
+            cpu.write(FIRST+78, "H", status)
+        pair.call("lmp_receive_mode", 0x1E277F8, FIRST)
+        require(pop(pair, link) == bytes([6, 15]), "Mode accepted")
+        require(pair.factory.read(FIRST+78, "H") == (status | 0x20,), "Requested mode")
+        pair.call("lmp_stop_accepted", 0x1E273BE, FIRST)
+        require(pair.factory.read(FIRST+78, "H") == (status | 0x1020,), "Pending resume")
+        pair.call("lmp_start_accepted", 0x1E27380, FIRST)
+        require(pair.factory.read(FIRST+78, "H") == (4,), "Complete status update")
     return pair.results()
 
 

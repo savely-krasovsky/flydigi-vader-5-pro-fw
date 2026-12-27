@@ -8,6 +8,7 @@ enum {
     ACL_PAUSED = 2,
     ENCRYPTED = 4,
     MODE_REQUESTED = 32,
+    RESUME_PENDING = 1u << 12,
 };
 
 enum { RESPONSE_CORRECT = 1, RESPONSE_INCORRECT = 2 };

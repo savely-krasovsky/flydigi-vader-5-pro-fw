@@ -233,6 +233,8 @@ $(OUT)/driver/buttons.o $(OUT)/driver/power_io.o $(OUT)/driver/power_restore.o $
 $(OUT)/driver/button_scan.o: OPT := -O2
 # The fixed-width BR23 peripheral ports transfer four words per block.
 $(OUT)/driver/crypto.o $(OUT)/driver/ccm.o: OPT := -O2
+# Inline the fixed-size LMP message preparation and link status updates.
+$(OUT)/bluetooth/lmp_cipher.o: OPT := -O2
 # Inline Classic peer selection and the fixed six-byte paging address reversal.
 $(OUT)/storage/profiles.o $(OUT)/link/bluetooth.o: OPT := -O2
 # The BR23 SDK allows ordinary helpers in kernel RAM, controller, timer and clock sections.
