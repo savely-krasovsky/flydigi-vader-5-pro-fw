@@ -1909,6 +1909,19 @@ pairing and a detach on an incorrect response. Both CPUs receive synthetic
 addresses, challenges and keys. The tests compare the protocol, timer and
 memory effects. They do not establish radio interoperability.
 
+An incoming link can also initiate a local challenge on a host request.
+The test checks the request event, ignores an unrelated command and waits
+for the peer after sending the challenge. In the original dispatcher the
+local PIN, local SSP and key-change stages share the default assertion.
+The role tests stop at that boundary and check the stage and step already
+written to the connection. They do not claim that these paths complete.
+
+The [responder](bluetooth/lmp_pair_role.c) processes the remote confirmation
+before consulting the local one. A peer decline still waits for a host
+decision before reporting failure. A host decline sends a rejection only
+after the peer confirms. The [confirmation tests](tests/diff_lmp_pair.py)
+check the pending states and failure notifications in both directions.
+
 The [numeric comparison test](tests/diff_lmp_association.py) connects an
 initiator and a responder with different addresses and random inputs.
 Each endpoint runs in two emulators. Before each transfer the test compares

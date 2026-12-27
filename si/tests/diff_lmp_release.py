@@ -41,7 +41,7 @@ def delays(pair, *ticks):
 
 
 def compare(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
 
     def command(opcode, *options):
         for cpu in pair.both:
@@ -90,7 +90,7 @@ def compare(elf, app):
 
 
 def compare_pending(elf, app):
-    pair, _ = connected(elf, app)
+    pair, _ = connected(elf, app, DecoderPort)
     for _ in range(2):
         pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
     change, = pair.factory.read(FIRST+132, "I")
@@ -144,7 +144,7 @@ def compare_pending(elf, app):
 
 
 def compare_timeout(elf, app):
-    pair, _ = connected(elf, app)
+    pair, _ = connected(elf, app, DecoderPort)
     for required, enabled in ((0, 0), (1, 4), (1, 0)):
         for cpu in pair.both:
             cpu.write(FIRST+80, "I", 2)

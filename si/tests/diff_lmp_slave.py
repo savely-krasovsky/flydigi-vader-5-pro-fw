@@ -2,10 +2,10 @@
 
 from struct import pack
 
-from diff_discovery import DATA, INFO, PEER, RANDOM, DiscoveryPort, event, intervals, setup
+from diff_discovery import DATA, INFO, PEER, RANDOM, event, intervals, setup
 from diff_lmp_event import notify
 from diff_lmp_legacy import RANDOM_WORD, REQUEST, process
-from diff_lmp_release import connected
+from diff_lmp_release import DecoderPort, connected
 from diff_lmp_role import advance
 from diff_radio_link import open_link
 from diff_sniff import FIRST, pop
@@ -14,12 +14,8 @@ from machine import require
 BLOCK = bytes(range(16))
 
 
-class RoleDispatchPort(DiscoveryPort):
-    ordered_windows = ((FIRST+40, 4), (FIRST+76, 4), (REQUEST, 24))
-
-
 def compare_roles(elf, app):
-    pair, _ = connected(elf, app, RoleDispatchPort)
+    pair, _ = connected(elf, app, DecoderPort)
     for role, handler, step in ((0, 0x1E1EAE0, 2), (1, 0x1E1E152, 64)):
         for cpu in pair.both:
             cpu.write(FIRST+140, "I", handler)
@@ -44,7 +40,7 @@ def compare_roles(elf, app):
 
 
 def incoming(elf, app):
-    pair = setup(elf, app)
+    pair = setup(elf, app, DecoderPort)
     pair.windows += ((DATA, 128),)
     link = open_link(pair, 0, 1)
     for cpu in pair.both:
@@ -106,6 +102,20 @@ def enable(pair, link):
     require(event(pair) == bytes.fromhex("08 04 00 3000 01"), "Encryption enabled")
 
 
+def compare_host_request(elf, app):
+    pair, link = incoming(elf, app)
+    require(process(pair, command=0x411) == (0, 26), "Wait for the local host")
+    require(event(pair) == bytes((23, 6))+PEER, "Request the stored key for this peer")
+    require(process(pair, command=0x408) == (0, 26), "Ignore an unrelated host command")
+    require(process(pair, command=0x40b, parameters=BLOCK) == (1, 35),
+            "An incoming link may initiate its own challenge")
+    require(pair.factory.load(FIRST+58, len(BLOCK)) == BLOCK, "Stored key from the host")
+    require(pop(pair, link) == bytes((23,))+pack("<I", RANDOM_WORD)*4, "Responder transaction")
+    require(process(pair) == (1, 35) and pop(pair, link) is None,
+            "Keep waiting without repeating the request")
+    return pair.results()
+
+
 def compare_local_challenge(elf, app):
     pair, link = incoming(elf, app)
     challenge(pair, link)
@@ -152,7 +162,7 @@ def compare_pin(elf, app):
 
 
 def compare_establishment(elf, app):
-    pair, link = connected(elf, app, RoleDispatchPort)
+    pair, link = connected(elf, app, DecoderPort)
     for cpu in pair.both:
         cpu.write(FIRST+40, "4B", 0, 62, 1, 0)
         cpu.write(FIRST+140, "I", 0x1E1E152)
@@ -178,7 +188,7 @@ def compare_establishment(elf, app):
 
 
 def compare_connected(elf, app):
-    pair, link = connected(elf, app, RoleDispatchPort)
+    pair, link = connected(elf, app, DecoderPort)
     for cpu in pair.both:
         cpu.write(FIRST+40, "4B", 10, 0, 1, 0)
         cpu.write(FIRST+140, "I", 0x1E1E152)
@@ -197,20 +207,42 @@ def compare_connected(elf, app):
         raise UnexpectedStage
 
     for cpu in pair.both:
-        cpu.write(FIRST+40, "B", 0xff)
-        cpu.write(REQUEST, "I", 0)
-        cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), stop)
-        try:
-            cpu.call(cpu.symbols.get("lmp_slave", 0x1E1E152), FIRST, 0, REQUEST)
-        except UnexpectedStage:
-            continue
-        raise AssertionError("Unexpected incoming link stage did not assert")
-    pair.check("Incoming role assertion")
+        cpu.write(FIRST+40, "BB", 7, 44)
+    require(process(pair) == (7, 44), "Local mode handler waits for a host command")
+
+    def expect_assertion(stage, step, command, expected, packet=b""):
+        for cpu in pair.both:
+            cpu.write(FIRST+40, "BB", stage, step)
+            cpu.write(REQUEST, "I", command)
+            if packet:
+                cpu.write(DATA+8, "H", len(packet))
+                cpu.store(DATA+32, packet)
+            cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), stop)
+            try:
+                cpu.call(cpu.symbols.get("lmp_slave", 0x1E1E152), FIRST,
+                         DATA if packet else 0, REQUEST)
+            except UnexpectedStage:
+                continue
+            raise AssertionError("Unexpected incoming link stage did not assert")
+        pair.check("Incoming role assertion")
+        require(pair.factory.read(FIRST+40, "BB") == expected, "Published role and step")
+
+    expect_assertion(0xff, 0, 0, (0xff, 0))
+    # The incoming dispatcher has no case for the local PIN, local SSP
+    # or key-change stages. Check the state at the assertion boundary.
+    for supported, state in ((0, (3, 29)), (1, (5, 27))):
+        for cpu in pair.both:
+            cpu.write(INFO+127, "B", 8)
+            cpu.write(INFO+129, "B", 1)
+            cpu.write(FIRST+96, "B", 8)
+            cpu.write(FIRST+98, "B", supported)
+        expect_assertion(0, 26, 0x40c, state)
+    expect_assertion(10, 0, 0, (11, 32), bytes((18,))+BLOCK)
     return pair.results()
 
 
 def compare_switch(elf, app):
-    pair, link = connected(elf, app, RoleDispatchPort)
+    pair, link = connected(elf, app, DecoderPort)
 
     def expect(stage, step, opcode=0, extended=0):
         state = advance(pair, opcode, extended, slave=True)
