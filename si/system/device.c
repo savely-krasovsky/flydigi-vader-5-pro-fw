@@ -11,18 +11,20 @@ void devices_start(void)
     }
 }
 
-/* Both wildcards consume one character on either side of the comparison.
- * A mismatch returns the one-based position of the first different byte. */
+/* BR23 dev_open uses ASCII_StrCmp with a UINT32_MAX limit. Both
+ * wildcards consume one nonzero byte on either side. A mismatch returns
+ * the one-based position of the first different byte. */
 unsigned device_name_compare(const char *name, const char *pattern)
 {
     for (unsigned i = 0; i < UINT32_MAX; ++i) {
-        char a = name[i], b = pattern[i];
-        if (!a) {
-            if (!b)
-                return 0;
-        } else if (b && (a == b || b == '?' || b == '*' || a == '?' || a == '*'))
-            continue;
-        return i + 1;
+        if (!*name && !*pattern)
+            return 0;
+        if (!*name || !*pattern)
+            return i + 1;
+        if (*name != *pattern && *pattern != '?' && *pattern != '*' && *name != '?' && *name != '*')
+            return i + 1;
+        ++name;
+        ++pattern;
     }
     return 0;
 }
