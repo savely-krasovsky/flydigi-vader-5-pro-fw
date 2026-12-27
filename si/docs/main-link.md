@@ -48,6 +48,33 @@ both chunks and drives SPI2. Empty uploads leave the bus idle. Main also
 polls all four combinations of PA8 and PA9 while USB is active. PA8 takes
 priority, independently of the cable state and pairing transport.
 
+## Wireless startup
+
+The [wireless](../tests/arm_wireless.py) and [cable](../tests/arm_switch.py)
+tests in `practical` run the same ARM routines twice. First the
+[register model](../tests/arm_link.py) connects them to the original SI
+application. Then it uses `application.bin`. Both processors start SI
+at the reset vector. The SI ELF provides symbols and a check of the
+flat file contents. Main runs the output transition, mapping and polling
+routines directly. The test supplies the ARM timebase ticks.
+
+For each wireless output Main starts with either an empty pairing slot or
+a saved flag. Both runs start SI with an erased record store. This tests
+what happens when the saved state on Main outlives the one on SI.
+
+| Main mode | SELECT group | SI mode | Empty Main slot | Saved Main flag |
+| --- | ---: | ---: | --- | --- |
+| Bluetooth | 2 | 19 | Reset, then configure scanning | Start a connection attempt |
+| Switch | 1 | 18 | Reset, then enable scanning | Enable scanning |
+| Flashplay | 4 | 20 | Advertise without a reset | Advertise without a reset |
+
+Each run covers 104 input ticks. The comparison includes the order and
+contents of HCI packets, the LED frames, Main's SPI requests and replies
+and the resulting NOR. The serial is blank after a reset until Main's
+second IDENTIFY. No remote device answers these connection attempts.
+The [Flashplay exchange](#arm-and-pi32v2-interoperation) separately
+supplies a simulated peer.
+
 ## Switch over the cable
 
 The [joint boot test](../tests/arm_switch.py) runs the linked Main with
