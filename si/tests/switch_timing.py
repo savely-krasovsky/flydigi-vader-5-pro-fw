@@ -13,6 +13,11 @@ from machine import reference, require
 
 MOTION_STEPS = (1469, 1477, 1485, 1491, 1497, 1505)
 LEFT_CUTOFF, RIGHT_CUTOFF = 2220, 2208
+# Clockwise from Up. Main mask, Switch left buttons and last current-tick OUT.
+DIRECTIONS = (
+    (1, 2, 2230), (3, 6, 2233), (2, 4, 2228), (6, 5, 2233),
+    (4, 1, 2230), (12, 9, 2232), (8, 8, 2230), (9, 10, 2233),
+)
 
 
 def standard(reports, buttons, history):
@@ -49,7 +54,7 @@ def check_motors(pair, previous, levels):
         require(device.transaction(pair.request) == switch_feedback(levels), "Published levels")
 
 
-def check_output(pair, right, when, *, overlap=False):
+def check_output(pair, right, last, offset, *, overlap=False, buttons=b"\x08\x80\x00"):
     initial = (0, 0)
     if right:
         # With the left motor running, the tick skips the override release.
@@ -60,7 +65,7 @@ def check_output(pair, right, when, *, overlap=False):
 
     command = (SWITCH_RIGHT if right else SWITCH_LEFT).ljust(64, b"\0")
     levels = (204, 204 if right else 0)
-    offset = when - (RIGHT_CUTOFF if right else LEFT_CUTOFF)
+    when = last + offset
     pending = offset > 0
     for device in pair.both:
         require(device.read(CONTROLLER + 30, "B") == (20 if right else 0,), "Left timeout")
@@ -76,7 +81,7 @@ def check_output(pair, right, when, *, overlap=False):
         require(device.load(CONTROLLER + 2732, 64) == command, "Vibration request in first bank")
         require(device.read(CONTROLLER, "B") == (pending,), "HID bank consumption")
         if pending:
-            standard(reports, b"\x08\x80\x00", SWITCH_MOTION * 3)
+            standard(reports, buttons, SWITCH_MOTION * 3)
         else:
             require(not reports, "Vibration replaces the periodic IN report")
 
@@ -86,6 +91,19 @@ def check_output(pair, right, when, *, overlap=False):
     pair.tick(b"" if pending else b"\x30")
     check_motors(pair, current, levels)
     pair.check("Switch feedback on next tick")
+
+
+def check_direction(pair, hat, offset):
+    # Keep A held and change only the four direction bits in Main's sample.
+    direction, left, last = DIRECTIONS[hat]
+    sample = bytearray(pair.request[4:28])
+    sample[5] |= direction
+    pair.request = packet(0x24, sample)
+    for device in pair.both:
+        require(device.transaction(pair.request) == switch_feedback((0, 0)), "D-pad exchange")
+    check_output(pair, False, last, offset, buttons=bytes((8, 0x80, left)))
+    for device in pair.both:
+        require(device.read(CONTROLLER + 11, "B") == (hat,), "Switch hat direction")
 
 
 def queue_second(pair, when, expected):
@@ -138,15 +156,19 @@ def compare(elf, app):
     overlaps = 0
     for right, last in ((False, LEFT_CUTOFF), (True, RIGHT_CUTOFF)):
         for offset in offsets:
-            check_output(start(), right, last + offset)
+            check_output(start(), right, last, offset)
         for when in (MOTION_STEPS[0], last - 1, last, last + 1):
-            check_output(start(), right, when, overlap=True)
+            check_output(start(), right, last, when - last, overlap=True)
             overlaps += 1
+    for hat in range(len(DIRECTIONS)):
+        for offset in (0, 1):
+            check_direction(start(), hat, offset)
     queued = ((2233, (3, 2)), (2234, (3, 0)), (2235, (3, 0)), (2236, (0, 1)))
     for when, expected in queued:
         queue_second(start(), when, expected)
     print(f"Switch timing matched for {len(samples)} Main samples, {2 * len(offsets)} USB requests, "
-          f"{overlaps} simultaneous SPI and USB transfers and {len(queued)} queued commands")
+          f"{2 * len(DIRECTIONS)} D-pad boundaries, {overlaps} simultaneous SPI and USB "
+          f"transfers and {len(queued)} queued commands")
 
 
 if __name__ == "__main__":
