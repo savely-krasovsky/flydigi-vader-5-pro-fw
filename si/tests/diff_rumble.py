@@ -47,6 +47,39 @@ class MotorObserver(Machine):
         return self.updates
 
 
+class RangeObserver(Machine):
+    """Interrupt publication of the two endpoints of a motor range."""
+
+    def run(self, count):
+        steps = super().run(1)
+        minimum, maximum = self.read(self.range_address, "BB")
+        if self.phase == 0 and minimum != 0xa5:
+            require(maximum == 0x5a, "Publish motor minimum before maximum")
+            # A profile change cannot redirect a range already in progress.
+            self.write(PROFILE, "B", 0)
+            self.phase = 1
+        elif self.phase == 1 and maximum != 0x5a:
+            # The request may have changed before either control is sampled.
+            self.write(self.kick, "B", self.held)
+            self.write(self.latch, "B", self.active)
+            self.phase = 2
+        return steps
+
+    def capture(self, side, profile, held, active):
+        self.store(CONTROLLER, bytes(600))
+        self.range_address = PROFILE + 1 + 2 * side
+        self.kick = RUMBLE + side
+        self.latch = LATCHES + 4 * side
+        self.phase, self.held, self.active = 0, held, active
+        self.write(PROFILE, "B", profile)
+        self.write(self.range_address, "BB", 0xa5, 0x5a)
+        self.write(self.kick, "B", int(not held))
+        self.write(self.latch, "B", int(not active))
+        level = self.call(self.symbols.get("rumble_level", 0x1E051FC), side, 127)
+        require(self.phase == 2, "Both range updates observed")
+        return level, self.read(self.kick, "B")[0], self.read(self.range_address, "BB")
+
+
 class TickObserver(Feedback):
     """Post a second request while the tick is publishing the current one."""
 
@@ -119,8 +152,21 @@ def compare_requests(elf, app):
         require(original.capture(*args) == candidate.capture(*args) ==
                 ([], 0 if side else 9), f"Motor kick order {side}")
         ticks += 1
-    return ({"motor request order": count, "motor tick order": ticks},
-            factory.coverage() | original.coverage())
+    factory_range, rebuilt_range = RangeObserver(app=app), RangeObserver(elf=elf)
+    # Each entry gives the profile, range and the two fixed kick levels.
+    profiles = ((96, 25, 128, (178, 153)), (144, 25, 191, (204, 153)),
+                (184, 51, 254, (204, 204)), (224, 76, 255, (255, 204)))
+    ranges = 0
+    for side, (profile, lo, hi, kick), held, active in itertools.product(
+            (0, 1), profiles, (0, 0xff), (0, 0x80)):
+        args = side, profile, held, active
+        level = lo + 127 * (hi - lo) // 255 if active and not held else kick[side]
+        remaining = held if held or active else (10, 5)[side]
+        require(factory_range.capture(*args) == rebuilt_range.capture(*args) ==
+                (level, remaining, (lo, hi)), f"Motor range sample {args}")
+        ranges += 1
+    return ({"motor request order": count, "motor tick order": ticks, "motor ranges": ranges},
+            factory.coverage() | original.coverage() | factory_range.coverage())
 
 
 def compare(elf, app):

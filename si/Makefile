@@ -67,7 +67,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    driver/buttons.o driver/button_scan.o link/bus_start.o link/dongle.o \
                    system/malloc.o switch/rumble_packet.o switch/motion.o switch/extended.o switch/mcu.o \
                    switch/handshake.o switch/acknowledge.o switch/rumble_receive.o \
-                   switch/subcommand.o switch/payload.o \
+                   switch/subcommand.o switch/payload.o feedback/profile.o feedback/level.o \
                    input/sample.o input/stick.o profile/index.o profile/start.o \
                    profile/track.o profile/action.o \
                    link/bus_idle.o driver/spi_dma.o driver/trigger.o link/board.o \
@@ -215,8 +215,8 @@ $(OUT)/system/heap.o $(OUT)/system/apps.o: OPT := -Os
 $(OUT)/bluetooth/le_watchdog.o: OPT := -Os
 # Specialize the peer result decoder at each HCI event.
 $(OUT)/bluetooth/le_event.o: OPT := -Os
-# Specialize left and right motor updates before linking the override.
-$(OUT)/feedback/request.o: OPT := -Os
+# Specialize the two motor profiles and their request paths.
+$(OUT)/feedback/profile.o $(OUT)/feedback/request.o: OPT := -Os
 # Specialize the Switch sample, reply templates and dual motor fields.
 $(OUT)/switch/motion.o $(OUT)/switch/subcommand.o $(OUT)/switch/rumble_packet.o: OPT := -Os
 # Specialize the HID interface descriptor selectors.

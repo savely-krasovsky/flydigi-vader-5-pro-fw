@@ -418,9 +418,14 @@ when it waits. It continues with the transfer. The completion interrupt
 then increases the count from one to two. A task sending a frame consumes
 a token before starting the transfer.
 
-[Rumble](feedback/rumble.c) gives the left motor a ten-tick kick and the
-right one five ticks before scaling the requested amplitudes. Their
-latched outputs reach Main through the next Switch exchange. This SI
+The [motor profiles](feedback/profile.c) give the left motor a ten-tick
+kick and the right one five ticks before scaling the requested amplitudes.
+The [level selector](feedback/level.c) samples the profile once. It writes
+the minimum and maximum in that order before sampling the kick counter
+and, if needed, the active flag. [Motor tests](tests/diff_rumble.py) change
+the profile after the minimum and replace both controls after the maximum.
+The [motor tick](feedback/rumble.c) updates the latched levels. Main reads
+them through the next Switch exchange. This SI
 revision's local motor output function returns immediately. The ARM
 test runs the amplitude update and the two hold counters before asking
 for the resulting levels. The [Switch decoders](switch/rumble.c) have
