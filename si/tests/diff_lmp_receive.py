@@ -3,10 +3,10 @@
 from struct import pack
 
 from diff_classic_clock import CLOCK, SLOTS
-from diff_discovery import DATA, DEVICE, INFO, PEER, DiscoveryPort, event, setup
+from diff_discovery import DATA, DEVICE, INFO, PEER, event, setup
 from diff_exchange import TRIM
 from diff_lmp_event import notify
-from diff_lmp_release import connected, delays
+from diff_lmp_release import DecoderPort, connected, delays
 from diff_radio import CONFIG
 from diff_radio_link import open_link
 from diff_sniff import FIRST, SECOND, pop
@@ -29,7 +29,7 @@ def receive(pair, pdu, packet=DATA):
 
 
 def compare(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     for transaction in (0, 1):
         for opcode in (0, 2, 6, 8, 10, 12, 16, 18, 28, 30, 32, 36, 38, 46, 48, 62, 64, 66, 68,
                        70, 72, 74, 76, 78, 80, 84, 88, 90, 92, 94, 96, 110, 114, 116, 120, 122,
@@ -49,7 +49,7 @@ def compare(elf, app):
 
 
 def compare_limits(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     for cpu in pair.both:
         cpu.write(CONFIG, "H", 9)
         cpu.write(link+184, "BB", 0, 1)
@@ -88,7 +88,7 @@ def compare_limits(elf, app):
 
 
 def compare_host_request(elf, app):
-    pair, _ = connected(elf, app)
+    pair, _ = connected(elf, app, DecoderPort)
     for cpu in pair.both:
         cpu.write(FIRST+42, "B", 1)
     receive(pair, bytes((102,)))
@@ -120,7 +120,7 @@ def compare_host_request(elf, app):
 
 
 def compare_switch_conflict(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     open_link(pair, 1, 1)
     pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
     change, = pair.factory.read(FIRST+132, "I")
@@ -139,7 +139,7 @@ def compare_switch_conflict(elf, app):
 
 
 def compare_extended(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     for page in (0, 1, 2):
         features = bytes(range(page, 8+page))
         pdu = bytes([255, 3, page, 2])+features
@@ -189,7 +189,7 @@ def compare_extended(elf, app):
 
 
 def compare_power_step(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     active = open_link(pair, 1, 0)
     # The power service normally returns 0..2. Supply extra bits to check
     # the width used by the decoder, then move the link before the reply.
@@ -215,7 +215,7 @@ def compare_power_step(elf, app):
 def compare_test_control(elf, app):
     # Observe link pointer reloads at the allocation and ROM fill boundaries.
     # These substitutions probe the call contract with interrupts masked.
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     other = open_link(pair, 1, 0)
     original, replacement = [pair.call("lmp_malloc", 0x1E1CD82, 36, result=True) for _ in range(2)]
     data = bytes(range(1, 10))
@@ -262,7 +262,7 @@ def compare_test_control(elf, app):
 
 
 def compare_feature_handoff(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     # A page number is sampled twice. Change it after the ROM copy so
     # the remote destination and the page sent back can be distinguished.
     for page, reply in ((0, 2), (1, 0), (2, 1)):
@@ -371,7 +371,7 @@ def check_calibration(pair, link):
 
 
 def compare_vendor(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     pair.windows += ((VENDOR, 8),)
     # A vendor ACK sets just the update bit, independently of calibration.
     for reason, initial in ((101, 0), (102, 0x81000000), (102, 0xffffffff), (103, 0x10000)):
@@ -408,7 +408,7 @@ def compare_vendor(elf, app):
 
 
 def compare_name(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     address = b"Flydigi Controller 5"
     for cpu in pair.both:
         cpu.store(DEVICE+7, address.ljust(32, b"\0"))
@@ -506,7 +506,7 @@ def switch_timer_handoff(pair):
 
 
 def switch_rejection_handoff(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     # Keep three live requests so a slot release and a role notification
     # can independently transfer ownership without recycling old storage.
     owners = []
@@ -553,6 +553,8 @@ def switch_rejection_handoff(elf, app):
 
 
 def complete_during_handoff(pair):
+    # The link pointer selects the peer for the completion event. Its
+    # handle is read separately before the delay can transfer ownership.
     replacement = open_link(pair, 1, 1)
     for cpu in pair.both:
         cpu.write(FIRST+42, "B", 1)
@@ -571,14 +573,8 @@ def complete_during_handoff(pair):
             "Page scan mode on the link active after the delay")
 
 
-class RolePort(DiscoveryPort):
-    # The link pointer selects the peer for the completion event. Its
-    # handle is read separately before the delay can transfer ownership.
-    ordered_windows = (*DiscoveryPort.ordered_windows, (FIRST, 144))
-
-
 def compare_roles(elf, app):
-    pair, link = connected(elf, app, RolePort)
+    pair, link = connected(elf, app, DecoderPort)
     for role in (0, 1):
         for cpu in pair.both:
             cpu.write(FIRST+42, "B", role)
@@ -616,7 +612,7 @@ def compare_roles(elf, app):
 
 
 def compare_outgoing(elf, app):
-    pair = setup(elf, app)
+    pair = setup(elf, app, DecoderPort)
     pair.windows += ((DATA, 128),)
     link = open_link(pair, 0, 0)
     notify(pair, link, 1)
@@ -652,7 +648,7 @@ def compare_outgoing(elf, app):
 
 
 def compare_replies(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     pair.call("lmp_cipher_open", 0x1E276AE, FIRST)
     for request in (8, 11, 23, 24, 51, 65):
         for cpu in pair.both:

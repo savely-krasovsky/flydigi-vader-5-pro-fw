@@ -3,10 +3,9 @@
 from itertools import product
 from struct import pack
 
-from diff_buffer import POOL
-from diff_discovery import DATA, DESCRIPTOR, INFO, PEER, DiscoveryPort, event
-from diff_lmp_legacy import REQUEST, process
-from diff_lmp_release import connected
+from diff_discovery import DATA, DESCRIPTOR, INFO, PEER, event
+from diff_lmp_legacy import process
+from diff_lmp_release import DecoderPort, connected
 from diff_lmp_role import advance
 from diff_radio_link import open_link
 from diff_sniff import FIRST, SECOND, pop
@@ -17,7 +16,7 @@ HANDLE = 0x4EC4
 
 
 def compare(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, DecoderPort)
     pair.windows += ((HANDLE, 1),)
     for cpu in pair.both:
         cpu.write(link+196, "I", 0x241804)
@@ -45,12 +44,8 @@ def compare(elf, app):
     return pair.results()
 
 
-class VoiceRequestPort(DiscoveryPort):
-    ordered_windows = ((INFO, 160), (POOL, 256), (FIRST, 144), (REQUEST, 24))
-
-
 def compare_parameters(elf, app):
-    pair, link = connected(elf, app, VoiceRequestPort)
+    pair, link = connected(elf, app, DecoderPort)
     pair.windows += ((HANDLE, 1),)
     for cpu in pair.both:
         prepare_events(cpu)
@@ -105,8 +100,8 @@ def compare_parameters(elf, app):
     return pair.results()
 
 
-def voice_link(elf, app, port=DiscoveryPort):
-    pair, link = connected(elf, app, port)
+def voice_link(elf, app):
+    pair, link = connected(elf, app, DecoderPort)
     for cpu in pair.both:
         cpu.write(FIRST+40, "BBB", 10, 0, 1)
         cpu.write(FIRST+140, "I", 0x1E1E152)
@@ -116,7 +111,7 @@ def voice_link(elf, app, port=DiscoveryPort):
 
 
 def compare_local(elf, app):
-    pair, link = voice_link(elf, app, VoiceRequestPort)
+    pair, link = voice_link(elf, app)
 
     def request(esco, local, peer, setting):
         for cpu in pair.both:
@@ -179,7 +174,7 @@ def compare_local(elf, app):
 
 
 def compare_incoming(elf, app):
-    pair, link = voice_link(elf, app, VoiceRequestPort)
+    pair, link = voice_link(elf, app)
     sco = bytes([86, 4, 2, 4, 6, 2, 2])
     esco = bytes([254, 12])+pack("<8BHHBB", 4, 7, 1, 2, 6, 2, 7, 7, 30, 30, 2, 0)
     for pdu, kind, state, reply in ((sco, 0, (13, 11), bytes([8, 43, 13])),
@@ -209,11 +204,12 @@ def compare_incoming(elf, app):
         for _ in range(5):
             require(take_event(cpu)[:3] == (16, 0x43545200, 1), "eSCO allocation")
         require(take_event(cpu) is None, "SCO sends no allocation event")
+    pair.check("eSCO allocation notifications")
     return pair.results()
 
 
 def compare_counteroffer(elf, app):
-    pair, link = voice_link(elf, app, VoiceRequestPort)
+    pair, link = voice_link(elf, app)
     for cpu in pair.both:
         cpu.write(INFO+126, "B", 0x20)  # 2-EV3 supported
     for multiple, window in ((False, 6), (True, 4)):
@@ -247,7 +243,7 @@ def compare_counteroffer(elf, app):
 
 
 def compare_remove(elf, app):
-    pair, link = voice_link(elf, app, VoiceRequestPort)
+    pair, link = voice_link(elf, app)
     for esco, accepted in product((False, True), repeat=2):
         voice = pair.call("lmp_esco_open", 0x1E1CDA8, FIRST, result=True)
         handle, = pair.factory.read(voice, "B")
