@@ -155,6 +155,10 @@ def compare_extended(elf, app):
         receive(pair, bytes([254, 11, kind]))
         expected = bytes([254, 1, 127, 11]) if kind else bytes([254, 2, 127, 11, 30])
         require(pop(pair, link) == expected, "Packet type table")
+    for request in (9, 11, 12, 25):
+        reads = [0, 0, 1, 3, 3] + ([4] if request in (12, 25) else [])
+        check_command_reads(pair, [254, 2, 127, request, 7], reads)
+        event(pair)
     for opcode in (1, 2):
         for request in (11, 12, 13, 25):
             require(receive(pair, bytes([254, opcode, 127, request, 7])) == (254, opcode, request),
@@ -181,6 +185,32 @@ def compare_extended(elf, app):
         require(event(pair) == b"\x32\x09"+PEER+bytes([3, 1, 4]), "Saved IO capability event")
     for opcode in (126, 128):
         receive(pair, bytes([opcode])+bytes(range(16)))
+    return pair.results()
+
+
+def compare_feature_handoff(elf, app):
+    pair, link = connected(elf, app)
+    # A page number is sampled twice. Change it after the ROM copy so
+    # the remote destination and the page sent back can be distinguished.
+    for page, reply in ((0, 2), (1, 0), (2, 1)):
+        features = bytes(range(0x20+page, 0x28+page))
+        destination = FIRST+90+8*page
+        for cpu in pair.both:
+            def copy(dst, src, size, unused, m=cpu):
+                value = m.copy(dst, src, size, unused)
+                if src == DATA+36:
+                    require((dst, size) == (destination, 8), "Copy to the original feature page")
+                    m.write(DATA+34, "B", reply)
+                return value
+
+            cpu.hook(MEMCPY, copy)
+        receive(pair, bytes((255, 3, page, 2))+features)
+        require(pair.factory.load(destination, 8) == features, "Remote feature page retained")
+        for cpu in pair.both:
+            cpu.hook(MEMCPY, cpu.copy)
+            require(cpu.read(DATA+34, "B") == (reply,), "Page changed during copy")
+        expected = bytes((255, 4, reply, 2))+pair.factory.load(INFO+121+8*reply, 8)
+        require(pop(pair, link) == expected, "Reply from the current local page")
     return pair.results()
 
 
@@ -273,6 +303,8 @@ def compare_vendor(elf, app):
     check_command_reads(pair, [253, 1, 126, 102], [0, 0, 1, 3, 3])
     check_command_reads(pair, [254, 1, 127, 11], [0, 0, 1, 3, 3])
     check_command_reads(pair, [90, 3], [0, 0, 1])
+    check_command_reads(pair, [76, 5, 7, 8, 9, 11], [0, 0, 1, 3, 2, 5, 4])
+    require(event(pair) == bytes.fromhex("0c 08 00 0800 05 0708 090b"), "Remote version words")
     for opcode in (1, 2, 3, 100, 101, 102, 103, 105, 120, 3, 121):
         receive(pair, bytes([253, opcode, 0, 102]))
         pop(pair, link)

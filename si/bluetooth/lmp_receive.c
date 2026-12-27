@@ -368,16 +368,21 @@ static void extended_command(LmpConnection *connection, uint8_t opcode, const ui
             *reason = packet[3];
             if (packet[3] == PACKET_TYPE_TABLE)
                 radio_acl_enable(connection->link);
-            else if (*reason == 25 && packet[4])
-                lmp_authentication_complete(connection->handle, packet[4]);
-            else if (*reason == ESCO_LINK_REQUEST)
+            else if (packet[3] == 25) {
+                if (packet[4])
+                    lmp_authentication_complete(connection->handle, packet[4]);
+            } else if (packet[3] == ESCO_LINK_REQUEST) {
                 lmp_esco_close(connection, packet[4]);
+            }
             break;
         case 3: {
             unsigned page = packet[2];
             uint8_t *features =
                 page ? connection->extended_features + (page - 1) * 8 : connection->features;
             memcpy(features, packet + 4, 8);
+            /* Choose the local reply page after the remote features have
+             * been published, using the packet as it stands now. */
+            page = packet[2];
             lmp_response(connection, extended_fields, LMP_ESCAPE_EXTENDED, 4, page,
                          LAST_FEATURE_PAGE, hci_info.features[page]);
             break;
