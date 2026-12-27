@@ -24,7 +24,8 @@ typedef struct {
     uint8_t usb_mic_gain;
 } UserSettings;
 
-_Static_assert(sizeof(UserSettings) == 32 && offsetof(UserSettings, auto_off_seconds) == 24 &&
+_Static_assert(sizeof(UserSettings) == 32 && offsetof(UserSettings, rf_power) == 6 &&
+                   offsetof(UserSettings, auto_off_seconds) == 24 &&
                    offsetof(UserSettings, usb_mic_gain) == 30,
                "BR23 application settings");
 

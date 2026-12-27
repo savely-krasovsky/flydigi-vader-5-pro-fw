@@ -596,6 +596,9 @@ record temporaries. The [configuration test](tests/diff_user_config.py)
 checks their offsets at the record reader. A short positive read of the
 AEC or LRC record leaves bytes beyond the returned length untouched.
 The test varies the previous stack contents to expose these bytes.
+It also overwrites the RF power byte after the first store of level 10.
+When record 601 is missing the board writes the default and then the
+fixed limit. An empty or present record only triggers the fixed limit.
 
 Other frames still differ. The [board test](tests/diff_board_start.py)
 verifies each saved stack pointer against its reservation.
