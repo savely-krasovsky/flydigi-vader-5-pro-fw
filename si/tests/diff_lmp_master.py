@@ -3,28 +3,10 @@
 from diff_discovery import DATA, DEVICE, INFO, PEER, RANDOM, event, intervals, setup
 from diff_lmp_event import notify
 from diff_lmp_release import connected
+from diff_lmp_role import advance
 from diff_radio_link import open_link
 from diff_sniff import FIRST, pop
 from machine import require
-
-
-def advance(pair, opcode=0, extended=0, reason=0, command=0):
-    # Isolate role handling from the shared packet decoder. A host-only
-    # transition does not call the decoder at all.
-    for cpu in pair.both:
-        def decode(link, packet, op, ext, m=cpu):
-            require((link, packet) == (FIRST, DATA+40), "Decoder arguments")
-            dst, = m.read(m.cpu.get_reg("sp"), "I")
-            m.write(op, "B", opcode)
-            m.write(ext, "B", extended)
-            m.write(dst, "B", reason)
-
-        cpu.hook(cpu.symbols.get("lmp_decode", 0x1E1D04E), decode)
-        cpu.write(DATA, "I", command)
-    result = pair.call("lmp_master", 0x1E1EAE0, FIRST, DATA+40 if opcode else 0, DATA,
-                       result=True, budget=50000)
-    require(result == 0, "Master waits for next input")
-    return pair.factory.read(FIRST+40, "BB")
 
 
 def compare(elf, app):

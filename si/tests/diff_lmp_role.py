@@ -3,10 +3,30 @@
 from itertools import product
 
 from diff_classic_clock import CLOCK, SLOTS, fire
-from diff_discovery import DESCRIPTOR, INFO, PEER, event
+from diff_discovery import DATA, DESCRIPTOR, INFO, PEER, event
 from diff_exchange import FRAMES
 from diff_sniff import FIRST, LINKS, pop, setup
 from machine import require
+
+
+def advance(pair, opcode=0, extended=0, reason=0, command=0, *, slave=False):
+    # Isolate role handling from the shared packet decoder. A host-only
+    # transition does not call the decoder at all.
+    for cpu in pair.both:
+        def decode(link, packet, op, ext, m=cpu):
+            require((link, packet) == (FIRST, DATA+40), "Decoder arguments")
+            dst, = m.read(m.cpu.get_reg("sp"), "I")
+            m.write(op, "B", opcode)
+            m.write(ext, "B", extended)
+            m.write(dst, "B", reason)
+
+        cpu.hook(cpu.symbols.get("lmp_decode", 0x1E1D04E), decode)
+        cpu.write(DATA, "I", command)
+    name, address = ("lmp_slave", 0x1E1E152) if slave else ("lmp_master", 0x1E1EAE0)
+    result = pair.call(name, address, FIRST, DATA+40 if opcode else 0, DATA,
+                       result=True, budget=50000)
+    require(result == 0, f"{name} waits for next input")
+    return pair.factory.read(FIRST+40, "BB")
 
 
 def compare(elf, app):
