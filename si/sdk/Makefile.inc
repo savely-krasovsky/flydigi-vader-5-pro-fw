@@ -49,7 +49,7 @@ $(OUT)/sdk/uECC.c: $(UECC_DIR)/uECC.c sdk/br23-random.patch | sdk
 	@mkdir -p $(@D)
 	patch --batch --fuzz=0 --silent -o $@ $< sdk/br23-random.patch
 
-$(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h driver/br23.h sdk/Makefile.inc Makefile | sdk
+$(OUT)/sdk/uECC.o: $(OUT)/sdk/uECC.c $(UECC_DIR)/uECC.h driver/br23.h sdk/Makefile.inc Makefile reconstruction/compiler.mk | sdk
 	$(PI32_CLANG) $(CFLAGS) $(OPT) -flto $(UECC_FLAGS) -MMD -MP -c $< -o $@
 
 $(ADAPTERS): sdk/Makefile.inc | sdk
