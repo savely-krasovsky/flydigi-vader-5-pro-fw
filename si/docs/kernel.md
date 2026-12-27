@@ -148,6 +148,11 @@ pending lines during a handler, without forcing nested execution by
 changing the processor's mask. The test checks the SPI and ATT replies,
 the stack guards and the following scheduler switch.
 
+At the end of the LE session the test changes one byte of the current
+task's guard. The next real software interrupt enters `stack_fault` with
+the task still active. Both images reach the same P33 reset write before
+any page mapping changes or the software interrupt is cleared.
+
 ## Heap and fault handling
 
 The allocator's initialization flag and three heap words occupy 16 bytes
