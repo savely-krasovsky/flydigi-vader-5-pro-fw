@@ -5,41 +5,45 @@
 #include "bluetooth/le_meta.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/transport.h"
-#include "system/fault.h"
+#include <string.h>
 
 enum { ENCRYPTION_CHANGE = 8, KEY_REFRESH_COMPLETE = 48, READ_REMOTE_FEATURES = 4 };
 
-enum { RESPONSE_TIMEOUT = 0x22 };
-
 const char remote_feature_fields[] = "1Hc08";
-
-static unsigned procedure_status(const struct LeReceive *packet, LeResult result)
-{
-    return result == LE_RESPONSE_TIMEOUT ? RESPONSE_TIMEOUT : le_peer_status(packet, result);
-}
 
 void le_features_complete(LeLink *link, const struct LeReceive *packet, LeResult result)
 {
-    if (result != LE_SUCCESS && result != LE_UNKNOWN_RESPONSE) {
-        cpu_assert_debug();
-        for (;;) {
-        }
+    unsigned status;
+    switch (result) {
+        case LE_SUCCESS:
+            status = 0;
+            break;
+        case LE_UNKNOWN_RESPONSE:
+            status = LE_UNSUPPORTED_REMOTE_FEATURE;
+            break;
+        default:
+            BR23_ASSERT(false);
+            status = result;
+            break;
     }
-    le_meta_event(READ_REMOTE_FEATURES, remote_feature_fields, procedure_status(packet, result),
-                  link->handle, packet ? packet->payload + 1 : NULL);
+    if (!packet)
+        le_meta_event(READ_REMOTE_FEATURES, remote_feature_fields, status, link->handle, NULL);
+    else
+        le_meta_event(READ_REMOTE_FEATURES, remote_feature_fields, status, link->handle,
+                      packet->payload + 1);
 }
 
-void le_encryption_change(LeLink *link, const struct LeReceive *packet, LeResult result)
+void le_encryption_change(LeLink *link, const struct LeReceive *packet, uint8_t result)
 {
     if (!hci_info.secure_connections)
-        hci_event(ENCRYPTION_CHANGE, literals.status_fields, procedure_status(packet, result),
+        hci_event(ENCRYPTION_CHANGE, literals.status_fields, le_peer_status(packet, result, true),
                   link->handle, !!link->encrypted);
 }
 
-void le_refresh_complete(LeLink *link, const struct LeReceive *packet, LeResult result)
+void le_refresh_complete(LeLink *link, const struct LeReceive *packet, uint8_t result)
 {
-    hci_event(KEY_REFRESH_COMPLETE, literals.byte_handle_fields, procedure_status(packet, result),
-              link->handle);
+    hci_event(KEY_REFRESH_COMPLETE, literals.byte_handle_fields,
+              le_peer_status(packet, result, true), link->handle);
 }
 
 static const char connection_fields[] = "1H11A2221";
@@ -53,7 +57,12 @@ void le_connection_complete(LeLink *link, uint8_t status)
                       link->peer.kind, link->peer.address, parameters->interval,
                       parameters->latency, parameters->timeout, link->accuracy);
     } else {
-        uint8_t address[6] = {0};
-        le_meta_event(CONNECTION_COMPLETE, connection_fields, status, 0, 0, 0, address, 0, 0, 0, 0);
+        /* The BR23 SDK declares six addresses here but clears and sends
+         * only the first. Keep the original 36-byte local array. */
+        typedef uint8_t DeviceAddress[6];
+        DeviceAddress address[6];
+        memset(address, 0, sizeof *address);
+        le_meta_event(CONNECTION_COMPLETE, connection_fields, status, 0, 0, 0, address[0], 0, 0, 0,
+                      0);
     }
 }

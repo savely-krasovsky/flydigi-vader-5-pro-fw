@@ -583,7 +583,12 @@ def compare_events(elf, app):
                     meta(bytes([number, 0x22, 0x45, 2])+bytes(range(1, 9)))
     for cpu in pair.both:
         cpu.store(config, bytes([255])*8)
+        # The failure path reserves six addresses and clears only the first.
+        cpu.store(cpu.call_stack-64, b"\xA5"*36)
     pair.call("le_connection_complete", 0x1E1BA02, 0, 2)
+    for cpu in pair.both:
+        require(cpu.load(cpu.call_stack-64, 36) == bytes(6)+b"\xA5"*30,
+                "Connection failure address workspace")
     meta(b"\x01\x02"+bytes(17))
     for cpu in pair.both:
         cpu.write(link+11, "B6s", 1, b"123456")
@@ -614,6 +619,28 @@ def compare_events(elf, app):
     h4(bytes.fromhex("05 04 00 4500 3e"))
     pair.call("le_disconnected", 0x1E1AAA6, link, 0x13)
     h4(None)
+
+    class UnexpectedResult(Exception):
+        pass
+
+    def asserted(*_):
+        raise UnexpectedResult
+
+    for cpu in pair.both:
+        cpu.write(hci+145, "B", 0)
+        cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserted)
+    # Rejections require a packet. Only selected procedures can time out.
+    for name, address, result in (("le_update_complete", 0x1E1A9F0, 4),
+                                  ("le_features_complete", 0x1E1AC94, 2),
+                                  ("le_encryption_change", 0x1E1ACCA, 1),
+                                  ("le_refresh_complete", 0x1E1AD26, 2)):
+        for cpu in pair.both:
+            try:
+                cpu.call(cpu.symbols.get(name, address), link, 0, result)
+            except UnexpectedResult:
+                continue
+            raise AssertionError(f"Missing {name} assertion")
+        pair.check(f"{name} assertion")
     return pair.results()
 
 

@@ -2,7 +2,7 @@
 #define SI_LE_EVENT_H
 
 #include "bluetooth/le_link.h"
-#include "system/fault.h"
+#include "system/assert.h"
 
 typedef enum {
     LE_SUCCESS,
@@ -12,35 +12,36 @@ typedef enum {
     LE_RESPONSE_TIMEOUT
 } LeResult;
 
-/* A timeout has no peer status. Only procedures with an explicit
- * timeout result accept that case. */
-static inline unsigned le_peer_status(const struct LeReceive *packet, LeResult result)
+enum { LE_UNSUPPORTED_REMOTE_FEATURE = 0x1a, LE_PEER_TIMEOUT = 0x22 };
+
+/* A rejection carries a peer status byte. A lost response has no packet
+ * and is legal only when the procedure defines a timeout event. */
+static inline unsigned le_peer_status(const struct LeReceive *packet, LeResult result,
+                                      bool allow_timeout)
 {
-    enum { UNSUPPORTED_REMOTE_FEATURE = 0x1a };
     switch (result) {
         case LE_SUCCESS:
             return 0;
         case LE_REJECT:
-            if (packet)
-                return packet->payload[1];
-            break;
+            BR23_ASSERT(packet);
+            return packet->payload[1];
         case LE_REJECT_EXTENDED:
-            if (packet)
-                return packet->payload[2];
-            break;
+            BR23_ASSERT(packet);
+            return packet->payload[2];
         case LE_UNKNOWN_RESPONSE:
-            return UNSUPPORTED_REMOTE_FEATURE;
-        default:
+            return LE_UNSUPPORTED_REMOTE_FEATURE;
+        case LE_RESPONSE_TIMEOUT:
+            if (allow_timeout)
+                return LE_PEER_TIMEOUT;
             break;
     }
-    cpu_assert_debug();
-    for (;;) {
-    }
+    BR23_ASSERT(false);
+    return result;
 }
 
 void le_features_complete(LeLink *link, const struct LeReceive *packet, LeResult result);
-void le_encryption_change(LeLink *link, const struct LeReceive *packet, LeResult result);
-void le_refresh_complete(LeLink *link, const struct LeReceive *packet, LeResult result);
+void le_encryption_change(LeLink *link, const struct LeReceive *packet, uint8_t result);
+void le_refresh_complete(LeLink *link, const struct LeReceive *packet, uint8_t result);
 void le_connection_complete(LeLink *link, uint8_t status);
 
 #endif

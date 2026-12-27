@@ -68,7 +68,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/radio_frame.o bluetooth/le_slot.o \
                    bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o bluetooth/le_submit.o \
                    bluetooth/le_service.o bluetooth/bytes.o bluetooth/le_config.o \
-                   bluetooth/le_command.o bluetooth/le_peripheral.o \
+                   bluetooth/le_command.o bluetooth/le_peripheral.o bluetooth/le_meta.o bluetooth/le_event.o \
                    bluetooth/slots.o bluetooth/afh.o bluetooth/search.o bluetooth/sniff_config.o bluetooth/sniff_window.o \
                    system/app_task.o system/startup.o driver/gpio_start.o driver/power_setup.o \
                    driver/board_power.o driver/adc_start.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
@@ -139,7 +139,7 @@ OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # modules still have independently placed functions in the partial link.
 MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq \
            bluetooth/hci_event bluetooth/hid_input bluetooth/inquiry_event bluetooth/le_adv_address bluetooth/le_alloc \
-           bluetooth/le_close bluetooth/le_disconnect bluetooth/le_meta bluetooth/le_period bluetooth/le_release \
+           bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
            bluetooth/lmp_command bluetooth/lmp_role_request bluetooth/lmp_scan \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_wake \
@@ -158,6 +158,8 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
 $(OUT)/profile/follow.o: OPT := -Os
 # Specialize the two event queues for radio and worker callbacks.
 $(OUT)/bluetooth/le_watchdog.o: OPT := -Os
+# Specialize the peer result decoder at each HCI event.
+$(OUT)/bluetooth/le_event.o: OPT := -Os
 # Specialize left and right motor updates before linking the override.
 $(OUT)/feedback/request.o: OPT := -Os
 # Specialize the Switch sample, reply templates and dual motor fields.
