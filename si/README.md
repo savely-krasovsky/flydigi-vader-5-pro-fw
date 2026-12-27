@@ -556,6 +556,23 @@ Interrupting between the trigger getters combines the old LT with the new
 RT for one tick. The comparison also follows the mailbox, timer and software
 interrupts, clocks out the full SPI reply and completes the SPI2 LED DMA.
 
+The separate [XInput timing diagnostic](tests/xinput_sampling.py) clocks
+the last Main byte at fixed instruction counts from the first active timer
+interrupt. On this path the first call to `usb_send` runs one emulator
+step earlier in the reconstruction. The following button and trigger reads
+also move one step earlier. Completing SPI after 6,226 steps gives B in
+the factory reports and A in the rebuilt reports. At 6,284 or 6,290 steps
+the difference is in LT or RT. The next tick uses the complete new sample.
+For the A/B case the reconstruction also sends an extra report on that
+tick because it sees a button change. The six adjacent timings agree.
+Hardware cycle counts remain unverified. The diagnostic runs outside the
+parity suite and exits with status 1 on differences.
+
+```sh
+PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
+  work/si/venv/bin/python si/tests/xinput_sampling.py si/out/sdk/application.elf work/si/app.bin
+```
+
 In Switch mode the same loop takes two handshake messages from USB OUT
 endpoint 2 before the next tick. It consumes the two HID banks on successive
 ticks, acknowledges the report mode, IMU and vibration commands and sends
