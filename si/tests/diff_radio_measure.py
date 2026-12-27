@@ -31,7 +31,7 @@ class MeasurementHardware:
     def __init__(self, **options):
         super().__init__(**options)
         self.regs.update(dict.fromkeys(range(CALIBRATION, RX+12, 4), 0))
-        self.busy = Counter()
+        self.measurement_busy = Counter()
         self.readings = Counter()
         self.captures = Counter()
         self.target = None
@@ -49,7 +49,7 @@ class MeasurementHardware:
         data = struct.pack("<hh", level, level+1)
         # An outlier in the first word must not affect the offset.
         self.store(self.target, bytes.fromhex("0080ff7f")+data*63)
-        self.busy[CAPTURE] = 1
+        self.measurement_busy[CAPTURE] = 1
 
     def reading(self, port, component):
         n = self.readings[port, component]
@@ -103,11 +103,11 @@ class MeasurementHardware:
                 require(value >> 16 == 64, "DMA length")
                 self.capture(value & 65535)
             if address == CALIBRATION:
-                self.busy[TX] = self.busy[RX] = 1
+                self.measurement_busy[TX] = self.measurement_busy[RX] = 1
             self.regs[address] = value
         elif address in (TX, RX, CAPTURE):
-            value = 1 << 26 if self.busy[address] else 0
-            self.busy[address] = 0
+            value = 1 << 26 if self.measurement_busy[address] else 0
+            self.measurement_busy[address] = 0
         elif address > TX:
             port = RX if address > RX else TX
             value = self.reading(port, (address-port)//4-1)

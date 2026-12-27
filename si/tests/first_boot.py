@@ -4,9 +4,11 @@ from board import BOARD, CONTROLLER, packet
 from boot_contract import check_board, prepare_loader
 from charge_cycle import compare_charge
 from diff_boot import BTIF, CONFIG
-from diff_dongle import boot_model, compare_state
+from diff_dongle import compare_state
 from diff_usb_irq import UsbControl
 from files import entry
+from flashplay_boot import compare_flashplay
+from host_radio import Peripheral
 from machine import require
 from nor import BASE, LIMIT, MAPPED, VM_DATA
 from power_cycle import ShutdownHardware
@@ -21,7 +23,7 @@ ADDRESS = ((BTIF, 10),)
 TRIM = ((VM_DATA+4, 4), (VM_DATA+8, 20))
 
 
-class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, boot_model()):
+class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, Peripheral):
     read_entry = None
 
     def contents(self):
@@ -184,6 +186,7 @@ def compare_empty(app, image, symbols, pointers):
     for cpu in cold:
         cpu.checkpoints = []
     updated = identify(cold, pointers, first=True)
+    compare_flashplay(*cold, pointers)
     restored = boot("After IDENTIFY", updated, ())
     require(identify(restored, pointers, first=False) == updated, "Repeated IDENTIFY changed NOR")
     print("Main model saved in VM 21, restored on restart and unchanged by a second probe")
