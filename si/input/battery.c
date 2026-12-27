@@ -9,6 +9,8 @@ static void update_level(uint16_t mv)
     switch (controller.battery_level) {
         case 0:
             if (mv < 3450) {
+                /* Publish every low window, including consecutive ones. */
+                controller.battery_level = 0;
                 controller.low_windows++;
                 return;
             }
