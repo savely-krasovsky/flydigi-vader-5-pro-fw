@@ -342,3 +342,38 @@ def compare_switch(elf, app):
         pair.check(f"SPI DMA during {edge[0]}")
         previous = motion
     return pair.results()
+
+
+def compare_update_pause(elf, app):
+    pair = InputPair(elf, app, 10)
+    request, expected = controls(1)
+    for device in pair.both:
+        require(device.frame() == (), "Initial user delay")
+        # Start with input paused. No image transfer is needed to run the timeout.
+        device.write(CONTROLLER + 96, "B", 1)
+    pair.check("Pause the scheduled input loop")
+
+    # USER_TICK delays one tick before checking the flag, then two more
+    # before incrementing the counter. The SPI interrupt remains live.
+    for tick in range(1, 304):
+        for device in pair.both:
+            device.interrupt(TICK)
+            require(device.read(CONTROLLER + 356, "I") == (tick // 3 % 101,), "Pause counter")
+            require(device.read(CONTROLLER + 96, "B") == (int(tick < 303),), "Pause expiry")
+            require(device.read(CONTROLLER + 224, "B") == (1,), "USB remains configured")
+            require(device.read(CONTROLLER + 236, "I") == (0,), "USB stays active")
+            require(not device.packets and device.waveform is None, "Paused USB and LED output")
+        if tick == 300:
+            for device in pair.both:
+                device.consumed(USER_TICK)
+                require(device.transaction(request) == XINPUT_FEEDBACK, "Main during input pause")
+                require(device.load(SAMPLE, 24) == request[4:28], "Main sample while paused")
+            pair.check("Main during the last paused iteration")
+    pair.check("Input timeout after 101 iterations")
+
+    centred = expected[:6] + bytes(14)
+    for device in pair.both:
+        require(device.frame() == (bytes([0, 20, 1]) + bytes(17), centred, centred),
+                "First XInput reports use Main's queued sample")
+    pair.check("USB resumes on the next user tick")
+    return pair.results()

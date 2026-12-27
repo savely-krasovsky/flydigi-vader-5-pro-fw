@@ -77,7 +77,7 @@ static void defaults(void)
     pad->wake_delay = 0;
     pad->report_interval = 1;
     pad->buttons = 0;
-    pad->usb_suspended = 0;
+    pad->input_paused_for_update = 0;
     pad->alternate_peer = 0;
     pad->connect_delay = 0;
     pad->mode_hold = 0;

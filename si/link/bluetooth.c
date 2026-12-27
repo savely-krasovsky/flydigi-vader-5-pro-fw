@@ -535,7 +535,7 @@ static void report_delay(void)
         if (controller.mode == MODE_SWITCH && !(++controller.switch_divider & 1))
             task_delay(1);
     }
-    if (controller.wireless_ready && controller.usb_suspended &&
+    if (controller.wireless_ready && controller.input_paused_for_update &&
         (controller.mode == MODE_BLUETOOTH || controller.mode == MODE_FIXED_CLOCK))
         task_delay(2);
 }

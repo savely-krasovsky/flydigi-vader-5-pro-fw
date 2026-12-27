@@ -225,8 +225,11 @@ _Static_assert(
         offsetof(Controller, retry_phase) == 102 && offsetof(Controller, retry_action) == 104 &&
         offsetof(Controller, retry_delay) == 105 && offsetof(Controller, service_time) == 138 &&
         offsetof(Controller, reconnect_time) == 158 && offsetof(Controller, retry_ticks) == 218 &&
-        offsetof(Controller, stopping) == 352 && offsetof(Controller, suspend_ticks) == 356,
+        offsetof(Controller, stopping) == 352,
     "user task");
+_Static_assert(offsetof(Controller, input_paused_for_update) == 96 &&
+                   offsetof(Controller, update_pause_count) == 356,
+               "input pause during serial update");
 _Static_assert(offsetof(Controller, connect_enabled) == 62 &&
                    offsetof(Controller, incoming_link) == 101 &&
                    offsetof(Controller, host_pending) == 460,

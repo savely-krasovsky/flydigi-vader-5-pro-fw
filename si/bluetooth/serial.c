@@ -38,8 +38,8 @@ static void copy_header(const SerialFrame *frame)
 
 static uint16_t start_image(void)
 {
-    if (!controller.usb_suspended) {
-        controller.usb_suspended = 1;
+    if (!controller.input_paused_for_update) {
+        controller.input_paused_for_update = 1;
         if (controller.mode_request == 1 && !(controller.disconnect_pending & 1))
             hci_command(&catalog.hci_commands[WRITE_SCAN_ENABLE], 0);
     }
@@ -79,7 +79,7 @@ static void product(void)
     controller.update_bytes = 0;
     controller.update_status = 0;
     controller.fragment_error = 0;
-    controller.usb_suspended = 0;
+    controller.input_paused_for_update = 0;
 }
 
 static void fragment(void)
@@ -137,7 +137,7 @@ static uint16_t verify_image(void)
         reply->opcode = VERIFY_IMAGE + 1;
         reply->length = STATUS_SIZE;
         att_notify_input(reply->bytes, HEADER_SIZE + STATUS_SIZE);
-        controller.usb_suspended = 0;
+        controller.input_paused_for_update = 0;
         return 0;
     }
     /* The update task can publish completion while the reply is being
@@ -152,7 +152,7 @@ static uint16_t verify_image(void)
     reply->length = STATUS_SIZE;
     if (*status != 1) {
         reply->data[0] = 1;
-        controller.usb_suspended = 0;
+        controller.input_paused_for_update = 0;
     } else {
         reply->data[0] = 0;
     }

@@ -23,6 +23,7 @@ enum {
     CHARGE_FULL_LEVEL = 2,
     INDICATOR_DISABLED = 1u << 25,
     USER_MESSAGE_WORDS = 8,
+    UPDATE_PAUSE_LIMIT = 101,
     PAGE_WORKSPACE_BYTES = 8,
     RETRY_DELAY = 40,
     RECONNECT_PERIOD = 100,
@@ -245,16 +246,18 @@ void user_task(void)
         } else if (message[0] == USER_TICK) {
             task_delay(1);
             /* Both requests can arrive during the delay. Any nonzero
-             * stop request takes priority over USB suspension. */
+             * stop request takes priority over an update pause. */
             if (controller.stopping) {
                 task_post(user_name, USER_STOP, 0, NULL);
                 continue;
             }
-            if (controller.usb_suspended) {
+            if (controller.input_paused_for_update) {
+                /* Count one iteration after both delays. An incoming serial
+                 * request can restart the counter during either delay. */
                 task_delay(2);
-                if (++controller.suspend_ticks >= 101) {
-                    controller.suspend_ticks = 0;
-                    controller.usb_suspended = 0;
+                if (++controller.update_pause_count >= UPDATE_PAUSE_LIMIT) {
+                    controller.update_pause_count = 0;
+                    controller.input_paused_for_update = 0;
                 }
             } else {
                 service_inputs(page_address);

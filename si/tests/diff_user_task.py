@@ -188,7 +188,7 @@ def compare(elf, app):
     data[352] = 1
     again = ("post", b"user_main", TICK, 0, 0)
     stop = ("post", b"user_main", STOP, 0, 0)
-    suspended = [("delay", 1), ("delay", 2), again]
+    paused = [("delay", 1), ("delay", 2), again]
     require(tick(data, START) == [("delay", 1), again], "First tick")
     require(tick(data, START, on_delay=(1, 352, "B", 0x80)) == [("delay", 1), again] and
             pair.factory.read(CONTROLLER + 352, "B") == (0x80,), "Clear stop before startup delay")
@@ -197,11 +197,11 @@ def compare(elf, app):
     data[352], data[96] = 0, 1
     for count in (0, 99, 100, 101, 0xffffffff):
         pack_into("<I", data, 356, count)
-        require(tick(data) == suspended, "USB suspension")
+        require(tick(data) == paused, "Update pause")
         elapsed = (count + 1) & 0xffffffff
         require(pair.factory.read(CONTROLLER + 356, "I") == (elapsed if elapsed <= 100 else 0,)
                 and pair.factory.read(CONTROLLER + 96, "B") == (int(elapsed <= 100),),
-                f"USB suspension counter after {count}")
+                f"Update pause counter after {count}")
 
     # Both state bytes accept any nonzero value. Stop takes precedence
     # when both requests arrive before the one-tick delay returns.
@@ -209,11 +209,11 @@ def compare(elf, app):
         data = bytearray(1900)
         data[96] = marker
         require(tick(data, on_delay=(1, 352, "B", marker)) == [("delay", 1), stop],
-                "Stop before suspend")
-        require(tick(data, on_delay=(2, 356, "I", 100)) == suspended and
+                "Stop before update pause")
+        require(tick(data, on_delay=(2, 356, "I", 100)) == paused and
                 pair.factory.read(CONTROLLER + 96, "B") == (0,), "Counter sampled after delay")
         data[96] = 0
-        require(tick(data, on_delay=(1, 96, "B", marker)) == suspended, "New suspension request")
+        require(tick(data, on_delay=(1, 96, "B", marker)) == paused, "New update pause")
 
     for phase, timeout, delay, action, pending in itertools.product(
             range(5), (0, 1, 2), (0, 1, 2), (0, 1, 2), (0, 1)):

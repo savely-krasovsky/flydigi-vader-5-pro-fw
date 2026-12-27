@@ -42,7 +42,7 @@ void att_write_request(uint16_t handle, const uint8_t *value, const uint8_t *l2c
         att_write_complete();
         controller.le_subscribed = 1;
         controller.peer_state = 1;
-        controller.suspend_ticks = 0;
+        controller.update_pause_count = 0;
         serial_receive();
     } else if (controller.flashplay.pair == LE_HID_PROFILE) {
         /* Answer before publishing readiness. The original handle selects
