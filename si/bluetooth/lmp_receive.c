@@ -110,10 +110,11 @@ static void name_response(LmpConnection *connection, const uint8_t *payload)
             failed();
         memset(connection->remote_name, 0, NAME_LENGTH);
     }
-    uint8_t offset = payload[0];
-    memcpy(connection->remote_name + offset, payload + 2, NAME_FRAGMENT);
-    if (payload[1] > offset + NAME_FRAGMENT) {
-        lmp_response(connection, literals.opcode_reason, 2, offset + NAME_FRAGMENT);
+    memcpy(connection->remote_name + payload[0], payload + 2, NAME_FRAGMENT);
+    /* Check the fragment header again once its name bytes are in place. */
+    unsigned next = payload[0] + NAME_FRAGMENT;
+    if (payload[1] > next) {
+        lmp_response(connection, literals.opcode_reason, 2, next);
     } else {
         lmp_emit_event(7, name_complete_fields, 0, connection->link->address,
                        connection->remote_name);
@@ -138,7 +139,7 @@ static void switch_request(LmpConnection *connection, const uint8_t *payload)
     }
     lmp_role_open(connection);
     lmp_role_timer(connection);
-    connection->role_switch->instant = bt_read32(payload, 0);
+    connection->role_switch->instant = bt_load32(payload);
     if (connection->role)
         lmp_response(connection, literals.offset_fields, 104, radio_slot_offset(connection->link),
                      hci_info.address);
@@ -246,26 +247,29 @@ static void vendor(LmpConnection *connection, uint8_t opcode, const uint8_t *pac
             *reason = packet[3];
             return;
         case 3:
-            if (!packet[2]) {
-                if (connection->capability) {
-                    connection->capability = 0;
-                    lmp_emit_event(251, word_field, radio_read_trim());
-                }
-                if (lmp_vendor.calibrating)
-                    radio_save_offset();
+            if (!packet[2] && connection->capability) {
+                connection->capability = 0;
+                lmp_emit_event(251, word_field, radio_read_trim());
             }
-            lmp_vendor.calibrating = 0;
+            /* Recheck status after the trim notification. A successful
+             * save leaves calibration active until a nonzero status. */
+            if (packet[2])
+                lmp_vendor.calibrating = 0;
+            else if (lmp_vendor.calibrating)
+                radio_save_offset();
             break;
-        case 99:
+        case 99: {
             if (radio_calibrated()) {
                 lmp_response(connection, literals.extended_reject_fields, LMP_ESCAPE_VENDOR,
                              REJECTED_EXT, 126, 99, 43);
                 return;
             }
+            int32_t delta = bt_load32(packet + 2);
             lmp_vendor.calibrating = 1;
-            radio_adjust_offset(bt_read32(packet, 2));
+            radio_adjust_offset(delta);
             radio_frame_calibrate(connection->link->frame);
             break;
+        }
         case 100:
         case 101:
             lmp_response(connection, literals.remove_esco_fields, LMP_ESCAPE_VENDOR, ACCEPTED_EXT,
@@ -389,7 +393,7 @@ static void test_control(LmpConnection *connection, const uint8_t *payload)
     test->power_mode = payload[4] ^ 0x55;
     test->poll_period = payload[5] ^ 0x55;
     test->packet_type = payload[6] ^ 0x55;
-    test->data_length = bt_read16(payload, 7) ^ 0x5555;
+    test->data_length = bt_load16(payload + 7) ^ 0x5555;
     test->started = 0;
     lmp_response(connection, literals.test_fields, LMP_ACCEPTED, 57);
     interrupt_unlock();
@@ -429,8 +433,7 @@ static void standard_command(LmpConnection *connection, uint8_t opcode, uint8_t 
                          (radio_clock_offset(connection->link) >> 1) & 0x7fff);
             break;
         case LMP_CLOCK_OFFSET_RESPONSE:
-            lmp_emit_event(28, literals.byte_two_words, 0, connection->handle,
-                           bt_read16(payload, 0));
+            lmp_emit_event(28, literals.byte_two_words, 0, connection->handle, bt_load16(payload));
             break;
         case LMP_DETACH:
             if (payload[0] == 34)
@@ -500,7 +503,7 @@ static void standard_command(LmpConnection *connection, uint8_t opcode, uint8_t 
             break;
         case LMP_VERSION_RESPONSE:
             lmp_emit_event(12, remote_version_fields, 0, connection->handle, payload[0],
-                           bt_read16(payload, 1), bt_read16(payload, 3));
+                           bt_load16(payload + 1), bt_load16(payload + 3));
             break;
         case LMP_FEATURES_REQUEST:
             memcpy(connection->features, payload, 8);
@@ -562,10 +565,10 @@ static void standard_command(LmpConnection *connection, uint8_t opcode, uint8_t 
         case LMP_SLOT_OFFSET:
             lmp_role_open(connection);
             if (connection->role_switch)
-                connection->role_switch->offset = bt_read16(payload, 0);
+                connection->role_switch->offset = bt_load16(payload);
             break;
         case LMP_SUPERVISION_TIMEOUT:
-            lmp_emit_event(56, literals.interval_window, connection->handle, bt_read16(payload, 0));
+            lmp_emit_event(56, literals.interval_window, connection->handle, bt_load16(payload));
             break;
         case LMP_TEST_ACTIVATE:
             lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED, 56,

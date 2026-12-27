@@ -2,11 +2,15 @@
 
 from diff_classic_clock import CLOCK, SLOTS
 from diff_discovery import DATA, DEVICE, INFO, PEER, event, setup
+from diff_exchange import TRIM
 from diff_lmp_event import notify
 from diff_lmp_release import connected, delays
+from diff_radio import CONFIG
 from diff_radio_link import open_link
 from diff_sniff import FIRST, pop
-from machine import require
+from machine import MEMCPY, require
+
+VENDOR = 0x4EC8
 
 
 def receive(pair, pdu, packet=DATA):
@@ -75,9 +79,9 @@ def compare_extended(elf, app):
     return pair.results()
 
 
-def check_command_reads(pair):
-    # Mirror the packet through the emulator's I/O callback to observe reads
-    # without changing the data. The two command bytes have different lifetimes.
+def check_command_reads(pair, pdu, expected, *, pending=None):
+    # Mirror the packet through the I/O callback. ROM memcpy reads the same
+    # bytes directly from RAM and records the point at which the copy occurs.
     packet = 0x30000
     for cpu in pair.both:
         def observe(address, width, write, value, cpu=cpu):
@@ -86,28 +90,89 @@ def check_command_reads(pair):
                 return cpu.mmio(address, width, write, value)
             require(not write and width == 1, "Control byte read")
             cpu.events.append(("byte", offset))
+            if pending is not None:
+                require(cpu.read(VENDOR, "B") == (pending,), "Calibration command publication")
             return cpu.read(DATA+32+offset, "B")[0]
 
+        def copy(dst, src, length, arg, cpu=cpu):
+            if src == packet+35:
+                require(length == 14, "Name fragment size")
+                cpu.events.append(("byte", "copy"))
+                src = DATA+35
+            return cpu.copy(dst, src, length, arg)
+
         cpu.cpu.set_mmio(observe)
-    for pdu, offsets in (([253, 1, 126, 102], [0, 0, 1, 3, 3]),
-                         ([254, 1, 127, 11], [0, 0, 1, 3, 3]),
-                         ([90, 3], [0, 0, 1])):
-        receive(pair, bytes(pdu), packet)
-        for cpu in pair.both:
-            observed = [entry[1] for entry in cpu.events if entry[0] == "byte"]
-            require(observed == offsets, f"Decode {pdu} at {observed}")
+        cpu.hook(MEMCPY, copy)
+    receive(pair, bytes(pdu), packet)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
+        cpu.hook(MEMCPY, cpu.copy)
+        observed = [entry[1] for entry in cpu.events if entry[0] == "byte"]
+        require(observed == expected, f"Decode {pdu} at {observed}")
+
+
+def check_calibration(pair, link):
+    from binascii import crc_hqx
+
+    for interrupted, delta in ((False, 27), (True, -27)):
+        correction = delta.to_bytes(4, "little", signed=True)
+        for cpu in pair.both:
+            cpu.write(CONFIG+16, "hB", 0, 0)
+            cpu.regs[TRIM] = 27 << 13
+
+            def persist(key, src, size, _, cpu=cpu):
+                cpu.events.append(("store", key, cpu.load(src, size)))
+                return size
+
+            cpu.hook(cpu.symbols.get("records_write", 0x1E29B48), persist)
+
+        receive(pair, bytes([252, 120]))
+        require(pop(pair, link) == bytes([252, 1, 126, 120]), "Request trim notification")
+        check_command_reads(pair, bytes([252, 99])+correction, [0, 0, 1, 2, 3, 5, 4], pending=0)
+        require(pop(pair, link) == bytes([252, 1, 126, 99]), "Accept correction")
+        for cpu in pair.both:
+            require(cpu.read(VENDOR, "B") == (1,), "Pending trim")
+            require(cpu.read(CONFIG+16, "h") == (delta,), "Signed trim adjustment")
+
+            # A synthetic status change during the trim report cancels
+            # the record write without suppressing the notification.
+            def complete(address, width, write, value, cpu=cpu):
+                if address == TRIM and not write and interrupted:
+                    cpu.write(DATA+34, "B", 1)
+                return cpu.mmio(address, width, write, value)
+
+            cpu.cpu.set_mmio(complete)
+        receive(pair, bytes([252, 3, 0]))
+        record = crc_hqx(correction, 0).to_bytes(2, "little") + correction
+        for cpu in pair.both:
+            cpu.cpu.set_mmio(cpu.mmio)
+            require(cpu.read(VENDOR, "B") == (int(not interrupted),), "Calibration state")
+            stores = [e for e in cpu.events if e[0] == "store"]
+            require(stores == ([] if interrupted else [("store", 110, record)]), "Trim persistence")
+        require(pop(pair, link) == bytes([252, 1, 126, 3]), "Complete calibration")
+        require(event(pair) == bytes([251, 2, 27, 0]), "Measured trim")
+        if not interrupted:
+            for status in (0, 1):
+                receive(pair, bytes([252, 3, status]))
+                for cpu in pair.both:
+                    stores = [e for e in cpu.events if e[0] == "store"]
+                    require(stores == ([] if status else [("store", 110, record)]), "Repeat save")
+                    require(cpu.read(VENDOR, "B") == (1-status,), "Stop calibration")
+                require(pop(pair, link) == bytes([252, 1, 126, 3]), "Acknowledge trim")
+                require(event(pair) is None, "Only the requested report is sent")
 
 
 def compare_vendor(elf, app):
     pair, link = connected(elf, app)
-    pair.windows += ((0x4EC8, 8),)
-    check_command_reads(pair)
+    pair.windows += ((VENDOR, 8),)
+    check_command_reads(pair, [253, 1, 126, 102], [0, 0, 1, 3, 3])
+    check_command_reads(pair, [254, 1, 127, 11], [0, 0, 1, 3, 3])
+    check_command_reads(pair, [90, 3], [0, 0, 1])
     for opcode in (1, 2, 3, 100, 101, 102, 103, 105, 120, 3, 121):
         receive(pair, bytes([253, opcode, 0, 102]))
         pop(pair, link)
         event(pair)
+    check_calibration(pair, link)
     for calibrated in (0, 1):
         for cpu in pair.both:
             cpu.write(0x493C+18, "B", calibrated)
@@ -134,7 +199,11 @@ def compare_name(elf, app):
         expected = bytes([5, offset, len(address)])+address[offset:offset+14].ljust(14, b"\0")
         require(pop(pair, link) == expected, "Local name fragment")
     for offset in (0, 14, 28):
-        receive(pair, bytes([5, offset, 42])+bytes(range(offset, offset+14)))
+        fragment = bytes([5, offset, 42])+bytes(range(offset, offset+14))
+        if offset == 14:
+            check_command_reads(pair, fragment, [0, 0, 1, "copy", 1, 2])
+        else:
+            receive(pair, fragment)
         if offset < 28:
             require(pop(pair, link) == bytes([3, offset+14]), "Next request")
     require(event(pair) == b"\x07\x47\0"+PEER+bytes(range(42))+bytes(22), "Remote name")

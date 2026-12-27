@@ -6,6 +6,18 @@
 /* The controller SDK calls this entry point by name. */
 void endian_change(uint8_t *data, uint16_t length);
 
+/* LMP parameters can begin on any byte. The controller also provides
+ * out-of-line readers taking a packet and an explicit field offset. */
+static inline uint16_t bt_load16(const uint8_t *field)
+{
+    return field[0] | field[1] << 8;
+}
+
+static inline uint32_t bt_load32(const uint8_t *field)
+{
+    return (uint32_t)field[3] << 24 | field[2] << 16 | field[1] << 8 | field[0];
+}
+
 uint16_t bt_read16(const uint8_t *packet, unsigned offset);
 uint32_t bt_read24(const uint8_t *packet, unsigned offset);
 uint32_t bt_read32(const uint8_t *packet, unsigned offset);
