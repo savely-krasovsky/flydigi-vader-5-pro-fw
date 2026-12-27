@@ -8,11 +8,13 @@ from sleep import POWER
 CONTROL, COUNT = 0x1E3600, 0x1E3604
 CONTROLLER = 0x7310
 IRQ = 26
-CLOCK_WINDOWS = ((POWER, 372), (CONTROLLER + 79, 1), (CONTROLLER + 540, 24),
+CLOCK_WINDOWS = ((POWER, 372), (CONTROLLER + 76, 4), (CONTROLLER + 540, 24),
                  (CONTROLLER + 3280, 84))
 
 
 class Clock(Contexts):
+    ordered_windows = CLOCK_WINDOWS
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.regs.update({CONTROL: 0, COUNT: 0})
@@ -32,6 +34,13 @@ class ClockPair(KernelPair):
 
 def compare(elf, app):
     pair = ClockPair(elf, app, CLOCK_WINDOWS, Clock)
+    # A four-bit exponent rounds up to the next power of two and
+    # saturates for a delay beyond 32768 low-power clock cycles.
+    boundaries = {ticks for i in range(16) for ticks in (1 << i, (1 << i) + 1)}
+    for ticks in sorted(boundaries | {0, 65535}):
+        delay = pair.call("delay_exponent", 0x1E0CBF6, ticks, result=True)
+        require(delay == min(15, max(0, ticks - 1).bit_length()), "P33 delay boundary")
+
     for hz in (0, 1, 16000, 32000, 32768, 100000, 128000, 999999, 1000000, 1000001,
                12000000, 24000000, 48000000, 0xFFFFFFFF):
         pair.call("sleep_clock_set", 0x1E0CC24, hz)
@@ -43,6 +52,9 @@ def compare(elf, app):
             delays.append(min(15, max(0, ticks - 1).bit_length()))
         for device in pair.both:
             require(device.load(POWER + 344, 7) == bytes(delays), "PMU delay exponents")
+            packed = sum(delay << (4 * i) for i, delay in enumerate(delays))
+            burst = bytes(device.p33.regs[i] for i in range(0x38, 0x3C))
+            require(burst == packed.to_bytes(4, "little"), "P33 stabilization nibbles")
     for device in pair.both:
         device.call(device.symbols.get("interrupt_register", 0x1E299D2), IRQ, 2,
                     device.symbols.get("rc_timer_irq", 0x1E0CD5C))
