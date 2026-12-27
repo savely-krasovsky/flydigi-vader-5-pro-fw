@@ -268,7 +268,7 @@ def run(elf, application, *, component, sdk=False, jobs=1):
                     diff_lmp_event.compare_voice, diff_lmp_event.compare_switch,
                     diff_lmp_cipher.compare, diff_lmp_pair.compare,
                     diff_lmp_master.compare, diff_lmp_master.compare_switch,
-                    diff_lmp_master.compare_switch_status,
+                    diff_lmp_master.compare_switch_status, diff_lmp_master.compare_stop_reply,
                     diff_lmp_receive.compare, diff_lmp_receive.compare_extended,
                     diff_lmp_receive.compare_feature_handoff, diff_lmp_receive.compare_test_control,
                     diff_lmp_receive.compare_vendor, diff_lmp_receive.compare_power_step,
