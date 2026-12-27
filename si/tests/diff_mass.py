@@ -3,7 +3,7 @@
 from itertools import product
 
 from board import CONTROLLER
-from diff_endpoint import DATA, STATE, Endpoint
+from diff_endpoint import DATA, STATE, TX, Endpoint
 from diff_setup import INDEX, REQUEST
 from diff_usb import UsbCallbacks
 from machine import require
@@ -112,6 +112,16 @@ def compare_media(elf, app):
     for size in (0, 1, 31, 64, 65, 192):
         pair.call("mass_send", 0x1E00F06, NAME, size, result=True)
         require(pair.factory.packets == pair.rebuilt.packets, "USB mass storage packets")
+    # LTO propagates the failure status directly to the CSW writers.
+    # Observe the command itself through the EP1 transmit CSR.
+    for delay in (0, 3):
+        for cpu in pair.both:
+            cpu.usb[1, TX] = 0x80
+            cpu.usb[1, TX + 1] = 0xab
+            cpu.delay = delay
+        pair.call("mass_stall_tx", 0x1E00F40)
+        require((pair.factory.usb[1, TX], pair.factory.usb[1, TX + 1]) == (0x10, 0),
+                "EP1 IN stall")
     for direction, error in product((0, 1), (0, 2, 3, 15)):
         for cpu in pair.both:
             cpu.write(STORAGE+39, "I", 0x11223344)
