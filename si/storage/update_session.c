@@ -7,6 +7,9 @@
 #include "system/task_config.h"
 #include <string.h>
 
+/* The BR23 HID configuration disables the UPDATE information channel. */
+const uint8_t log_tag_const_i_UPDATE = 0;
+
 #pragma code_seg(".text.update.client")
 
 bool update_begin(uint32_t crc, uint32_t length, uint16_t capacity)
