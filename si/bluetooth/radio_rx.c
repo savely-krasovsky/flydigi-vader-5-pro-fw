@@ -28,6 +28,7 @@ enum {
     LIMIT_LOW = 1,
     LIMIT_HIGH = 2,
     REQUEST_PENDING = 4,
+    POWER_INTERVAL = 0x78,
     POWER_DECREASE = 1,
     POWER_INCREASE = 2
 };
@@ -77,18 +78,22 @@ static void track_clock(RadioLink *link)
     }
 }
 
-static void request_power(RadioLink *link, unsigned direction)
+static void request_power(RadioLink *link, unsigned direction, uint8_t decreases)
 {
     unsigned limit = direction == POWER_DECREASE ? LIMIT_LOW : LIMIT_HIGH;
-    if (link->power_limits & (REQUEST_PENDING | limit))
+    uint8_t flags = link->power_limits;
+    if (flags & (REQUEST_PENDING | limit))
         return;
+    flags |= REQUEST_PENDING;
+    link->power_limits = flags;
     uint8_t *count = direction == POWER_DECREASE ? &link->decreases : &link->increases;
-    unsigned interval = *count / 6;
+    uint8_t attempts = direction == POWER_DECREASE ? decreases : link->increases;
+    unsigned interval = attempts / 6;
     if (interval < 3)
-        ++*count;
+        *count = attempts + 1;
     else
         interval = 3;
-    link->power_limits = (link->power_limits & 0x87) | REQUEST_PENDING | interval << 3;
+    link->power_limits = (flags & ~POWER_INTERVAL) | interval << 3;
     controller_post_link(link, 2, LINK_POWER_REQUEST, direction);
     if (direction == POWER_DECREASE) {
         link->increases = 0;
@@ -106,14 +111,14 @@ static void power_control(RadioLink *link)
     unsigned reading = settings->rssi[2];
     int level = radio_rssi(reading);
     unsigned direction = level < -19 ? POWER_INCREASE : level >= 0 ? POWER_DECREASE : 0;
-    unsigned interval = (link->power_limits >> 3) & 15;
-    if ((direction == POWER_INCREASE && link->decreases) ||
-        (direction == POWER_DECREASE && link->increases))
-        interval = 0;
+    uint8_t decreases = link->decreases;
+    bool reversed = (decreases && direction == POWER_INCREASE) ||
+                    (direction == POWER_DECREASE && link->increases);
+    unsigned interval = reversed ? 0 : (link->power_limits & POWER_INTERVAL) >> 3;
     if (++link->power_samples > power_intervals[interval]) {
         link->power_samples = 0;
         if (direction)
-            request_power(link, direction);
+            request_power(link, direction, decreases);
     }
 }
 

@@ -224,8 +224,50 @@ def compare_power(elf, app):
             raise AssertionError(f"Power {count} {reading} {flags} {error}") from error
         if not flags & 4 and pair.factory.read(LINKS+44, "B")[0] & 4:
             notification(pair, 11)
+    observe_power_request(pair)
     frequency_handoff(pair)
     return pair.results()
+
+
+def observe_power_request(pair):
+    # Back the callback window with the link so the test can observe
+    # publication of the pending bit before the retry interval changes.
+    link = 0x30000
+    for reading, counter, opposite in ((0, 45, 46), (32 << 8, 46, 45)):
+        traces = []
+        for cpu in pair.both:
+            for head in (232, 240, 248):
+                cpu.write(LINKS+head, "II", link+head, link+head)
+            cpu.write(LINKS+44, "BBBxH", 24, 5, 5, 10)
+            cpu.write(FRAMES+136, "H", reading)
+            trace = []
+            traces.append(trace)
+
+            def observe(address, width, write, value, cpu=cpu, trace=trace):
+                offset = address - link
+                if not 0 <= offset <= 280 - width:
+                    return cpu.mmio(address, width, write, value)
+                if offset in (44, 45, 46):
+                    trace.append((offset, value if write else None))
+                if write:
+                    cpu.store(LINKS+offset, value.to_bytes(width, "little"))
+                else:
+                    return int.from_bytes(cpu.load(LINKS+offset, width), "little")
+
+            cpu.cpu.set_mmio(observe)
+        fill(pair, 0, 0, b"", GOOD)
+        pair.call("radio_drain_rx", 0x1E229EA, link, 1, budget=50000)
+        for cpu in pair.both:
+            cpu.cpu.set_mmio(cpu.mmio)
+            for head in (232, 240, 248):
+                cpu.write(LINKS+head, "II", LINKS+head, LINKS+head)
+        require(traces[0] == traces[1], f"Power sample order {traces}")
+        writes = [(offset, value) for offset, value in traces[0] if value is not None]
+        require(writes == [(44, 28), (counter, 6), (44, 4), (opposite, 0), (44, 4)],
+                f"Power request publication {writes}")
+        pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
+        require(pair.factory.read(DESCRIPTOR, "III") == (0x400001, link, 11),
+                "Power change reaches the controller")
 
 
 def frequency_handoff(pair):

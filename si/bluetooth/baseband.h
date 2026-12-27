@@ -66,7 +66,9 @@ typedef struct {
     /* The RX interrupt clears the extension request while the scheduler
      * selects the sniff clock. TX also updates the unsniff indication. */
     volatile uint8_t mode_flags;
-    uint8_t power_limits;
+    /* RX publishes an outstanding power request before updating the
+     * retry interval. TX completion and LMP also change this byte. */
+    volatile uint8_t power_limits;
     uint8_t decreases, increases, before_power_samples;
     uint16_t power_samples;
     int16_t last_bit_offset;
