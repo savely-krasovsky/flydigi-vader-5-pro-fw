@@ -203,6 +203,15 @@ linked bytes, including relocations and tables. It is null when the
 address or size differs. Even a single differing byte keeps the whole
 range out of the exact total.
 
+For C functions linked at their original addresses, `calls` compares
+PC-relative call destinations in address order. `original` and `built`
+count call sites. `shared` counts common destinations with repetitions,
+`ordered` is the length of their longest common subsequence and
+`same_offset` counts calls to the same address at the same byte offset.
+The scan skips jump tables, indirect calls and tail jumps. These static
+measurements help locate changes in inlining or block order. They do
+not establish execution order, behavioral equivalence or a byte match.
+
 Use `exact_visited` for the intersection of the two checks across all
 providers. The `gaps` list groups unvisited instruction bytes by original
 link range, with half-open file offsets in `ranges`. It lists open ranges

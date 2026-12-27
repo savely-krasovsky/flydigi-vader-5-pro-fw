@@ -7,7 +7,8 @@ from pi32v2_emu.encoding import TABLE, enc
 
 from machine import DATA, FLASH
 from trace_slots import byte_ranges, parallel_slots
-from research.regions import branch_target, execution_gaps, implementation_map, open_code, switch_table
+from research.regions import (branch_target, compare_calls, direct_calls, execution_gaps,
+                              implementation_map, open_code, switch_table)
 
 
 class RegionTests(unittest.TestCase):
@@ -27,6 +28,24 @@ class RegionTests(unittest.TestCase):
             cpu.poke(32, invalid)
             with self.assertRaises(AssertionError):
                 switch_table(cpu, 32, 128, 1)
+
+    def test_direct_calls(self):
+        cpu = Core()
+        cpu.map(0, 256)
+        body = (enc("call.s", n=2) + enc("tbb", x=1) + bytes([1, 0]) +
+                enc("call.r", x=4) + enc("call.l", n=7))
+        cpu.poke(32, body)
+        self.assertEqual(direct_calls(cpu, 32, len(body)), [(0, 38), (8, 58)])
+        with self.assertRaises(AssertionError):
+            direct_calls(cpu, 32, len(body) - 2)
+
+    def test_call_order(self):
+        original = [(0, 10), (4, 10), (10, 12), (14, 14), (18, 16)]
+        built = [(0, 10), (2, 12), (4, 10), (12, 10), (14, 14)]
+        self.assertEqual(compare_calls(original, built),
+                         dict(original=5, built=5, shared=4, ordered=3, same_offset=3))
+        self.assertEqual(compare_calls(original, []),
+                         dict(original=5, built=0, shared=0, ordered=0, same_offset=0))
 
     def test_open_code(self):
         rows = [dict(section="small", offset=0, size=2, status="unplaced", different_bytes=None),

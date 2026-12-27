@@ -3,7 +3,7 @@
 import argparse
 import json
 import struct
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from pi32v2_emu.encoding import TABLE
@@ -68,8 +68,45 @@ def switch_table(cpu, start, limit, width):
     return end, targets
 
 
-def survey(app):
-    cpu = Machine(app=app).cpu
+def instructions(cpu, start, end):
+    """Decode a half-open range, stepping over inline jump tables."""
+    pc = start
+    while pc < end:
+        kind, size = cpu.decode(pc)
+        require(kind and size and pc+size <= end, f"Instruction at {pc:#x}")
+        following = pc + size
+        cases = ()
+        if kind in ("tbb", "tbh"):
+            following, cases = switch_table(cpu, following, end, 1 if kind == "tbb" else 2)
+        yield pc, kind, size, following, cases
+        pc = following
+
+
+def direct_calls(cpu, start, length):
+    """Static PC-relative calls, in address order. Exclude indirect calls and jumps."""
+    return [(pc - start, branch_target(pc, TABLE[kind], cpu.peek(pc, size)))
+            for pc, kind, size, _, _ in instructions(cpu, start, start + length)
+            if TABLE[kind]["syntax"] == "call {n}"]
+
+
+def compare_calls(original, built):
+    """Count target multiplicity, longest common subsequence and identical call sites."""
+    targets = [target for _, target in original]
+    linked = [target for _, target in built]
+    shared = Counter(targets) & Counter(linked)
+    lengths = [0] * (len(linked) + 1)
+    for target in targets:
+        previous = lengths.copy()
+        for i, other in enumerate(linked, 1):
+            if target == other:
+                lengths[i] = previous[i-1] + 1
+            else:
+                lengths[i] = max(lengths[i-1], previous[i])
+    return dict(original=len(original), built=len(built), shared=sum(shared.values()),
+                ordered=lengths[-1], same_offset=len(set(original) & set(built)))
+
+
+def survey(cpu):
     starts, targets = set(), set()
     regions = defaultdict(set)
     previous = 0
@@ -77,22 +114,15 @@ def survey(app):
     for start, end, title in REGIONS:
         require(previous <= start < end and not (start | end) & 1, title)
         previous = end
-        pc = start
-        while pc < end:
+        for pc, kind, size, following, cases in instructions(cpu, start, end):
             starts.add(pc)
-            kind, size = cpu.decode(pc)
-            require(kind and size and pc+size <= end, f"Instruction at {pc:#x}")
             form = TABLE[kind]
             if form["syntax"].endswith(("call {n}", "goto {n}")):
                 targets.add(branch_target(pc, form, cpu.peek(pc, size)))
             offset = pc - FLASH if pc >= FLASH else DATA - FLASH + pc
             regions[title].update(range(offset, offset+size))
-            pc += size
-            if kind in ("tbb", "tbh"):
-                next_pc, cases = switch_table(cpu, pc, end, 1 if kind == "tbb" else 2)
-                tables += next_pc - pc
-                targets.update(cases)
-                pc = next_pc
+            tables += following - pc - size
+            targets.update(cases)
     unknown = sorted(t for t in targets - starts if not 0x110000 <= t < 0x120000)
     require(not unknown, f"Targets outside instruction boundaries: {list(map(hex, unknown[:5]))}")
     return regions, len(starts), tables
@@ -145,7 +175,8 @@ def execution_gaps(rows, instructions, visited):
 
 
 def report(app, output):
-    regions, instructions, tables = survey(app)
+    factory = Machine(app=app)
+    regions, count, tables = survey(factory.cpu)
     mapped = set().union(*regions.values())
     require(sum(map(len, regions.values())) == len(mapped), "Overlapping instruction regions")
     matches = json.loads((output / "matches.json").read_text())
@@ -162,7 +193,7 @@ def report(app, output):
     providers = implementation_map(matches["ranges"], mapped)
     native = providers["c"]
     areas = {}
-    print(f"{instructions} instructions, {len(mapped)} bytes, {tables} inline table bytes")
+    print(f"{count} instructions, {len(mapped)} bytes, {tables} inline table bytes")
     print(f"{'Region':26} {'Bytes':>7} {'Share':>8} {'C spans':>8} {'Visited':>8} {'Exact':>8}")
     for title, offsets in [*regions.items(), ("All instruction regions", mapped)]:
         counts = {name: len(offsets & entries) for name, entries in providers.items()}
@@ -187,6 +218,14 @@ def report(app, output):
     print(f"Unvisited instruction bytes: {len(unvisited)} "
           f"({len(unvisited & identical)} exact, {len(unvisited - identical)} open)")
     pending = open_code(matches["ranges"], mapped, visited)
+    rebuilt = Machine(elf=output / "layout.elf")
+    for row in pending:
+        address = row["address"]
+        symbol = row["section"].removeprefix(".text.")
+        if row["provider"] == "c" and rebuilt.symbols.get(symbol) == address:
+            original = direct_calls(factory.cpu, address, row["size"])
+            linked = direct_calls(rebuilt.cpu, address, row["placed_bytes"])
+            row["calls"] = compare_calls(original, linked)
     if pending:
         print("Largest open code ranges (bytes, including inline tables)")
         print(f"{'Section':32} {'Original':>8} {'Built':>8} {'Different':>10} {'Instruction bytes visited':>26}")
@@ -195,7 +234,7 @@ def report(app, output):
             trace = f"{row['visited']}/{row['instruction_bytes']}"
             print(f"{row['section']:32} {row['size']:8} {row['placed_bytes']:8} "
                   f"{diff if diff is not None else '-':>10} {trace:>26}")
-    summary = dict(instructions=instructions, table_bytes=tables, instruction_bytes=len(mapped),
+    summary = dict(instructions=count, table_bytes=tables, instruction_bytes=len(mapped),
                    regions=areas, gaps=gaps, open_code=pending)
     (output / "regions.json").write_text(json.dumps(summary, indent=2) + "\n")
 
