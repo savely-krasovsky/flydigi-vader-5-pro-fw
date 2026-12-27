@@ -64,10 +64,7 @@ void *packet_alloc(PacketPool *pool, unsigned size)
             tail->end_guard = LIVE;
         } else {
             size = block->length;
-            ListHead *before = entry->previous;
-            ListHead *after = entry->next;
-            after->previous = before;
-            before->next = after;
+            list_connect(entry->next, entry->previous);
         }
         Packet *packet = (Packet *)block;
         packet->pool = pool;
