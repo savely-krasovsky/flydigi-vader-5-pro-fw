@@ -188,6 +188,24 @@ def compare_setup(elf, app):
             require(cpu.usb[0] == 17, "Address retained during the status handshake")
             require(cpu.read(DEVICE, "B") == (0,), "Clear address field after the stall")
 
+    # A nonzero filter result consumes SET_ADDRESS. The handler's full
+    # return word matters even when its low byte is zero.
+    def consume(cpu, device, request, *_):
+        require(cpu.read(request, "BBH") == (0, 5, 17), "Address request at the filter")
+        cpu.write(device, "2B", selected_address, 4)
+        return handled
+
+    for cpu in pair.both:
+        cpu.write(DEVICE + 12, "I", 0x1DF0A42)
+        cpu.hook(0x1DF0A42, lambda *args, cpu=cpu: consume(cpu, *args))
+
+    for handled, selected_address in ((1, 31), (0x100, 63)):
+        setup(3, 0, 5, 17, 0, 0)
+        for cpu in pair.both:
+            require(cpu.usb[0] == selected_address and cpu.read(DEVICE, "B") == (0,),
+                    "Filtered address")
+            require(not cpu.read(DEVICE + 22, "B")[0] & 2, "Skip the generic address handler")
+
     # A filter can change phase and still ask the generic handler to
     # run. Invalid requests can either leave that phase alone or stall.
     def defer(cpu, device, *_):

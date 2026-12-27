@@ -589,6 +589,8 @@ GET_CONFIGURATION reads the original device state. SET_CONFIGURATION
 validates and updates the selected port. A setup filter can also change
 the EP0 phase before passing a request to the generic handler. Tests
 distinguish requests which keep the filter's choice from explicit stalls.
+Any nonzero filter result, even 0x100, bypasses the generic handler.
+In that case SET_ADDRESS can use an immediate address supplied by the filter.
 For SET_ADDRESS with a nonzero index or length, the handler captures the
 address before waiting for the stall handshake. A stepped test overwrites
 the pending address as soon as that phase becomes visible and verifies
@@ -610,9 +612,12 @@ insertion and removal. Even the HID-only configuration starts the
 [storage worker](usb/mass_service.c). The wake callback is installed
 only if the storage interface exists. The [event tests](tests/diff_usb_events.py)
 check both a fresh HID connection and one that retains a storage interface.
-They post commands through the task mailbox, run the worker on a separate stack at the
-semaphore wait, then verify that the dispatcher consumes the completion
-and removes the task. The clock change is recorded at the driver boundary.
+On a fresh connection the tests post messages, run the worker on a
+separate stack at the semaphore wait and verify the task is removed.
+With a retained interface the dispatcher calls the shutdown service
+twice, before and after port release. This test observes both calls at
+the service boundary. It does not assume the worker can acknowledge a
+second stop. The clock change is recorded at the driver boundary.
 
 The [mass storage task](usb/scsi.c) has a 16-word inbox and uses a
 [pair of 2 KiB banks](usb/transfer.c).

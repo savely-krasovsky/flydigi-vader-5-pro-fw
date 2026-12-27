@@ -144,4 +144,21 @@ def compare(elf, app):
         require(cpu.read(storage+56, "I") == (cpu.symbols.get("mass_wake", 0x1E00E36),),
                 "Storage wake callback")
     require(pair.call("task_find", 0x14EA, WORKER_NAME, result=True), "Storage task")
+
+    # With a storage interface and a running worker, the dispatcher
+    # requests shutdown on both sides of port release. Observe the two
+    # calls independently of the worker's acknowledgement.
+    def shutdown(cpu):
+        interface, running = cpu.read(MASS, "IB")
+        if interface:
+            require(cpu.read(interface + 56, "I") == (0,), "Clear the wake callback first")
+        cpu.events.append(("shutdown", interface, running))
+        return 0
+
+    for cpu in pair.both:
+        cpu.hook(cpu.symbols.get("mass_shutdown", 0x1E01BDE), lambda *_, cpu=cpu: shutdown(cpu))
+    dispatch(pair, OTG, 1)
+    for cpu in pair.both:
+        calls = [event for event in cpu.events if event[0] == "shutdown"]
+        require(calls == [("shutdown", storage, 1), ("shutdown", 0, 0)], "OTG release order")
     return pair.results()
