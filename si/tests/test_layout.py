@@ -45,6 +45,7 @@ class PlacementTests(unittest.TestCase):
 
     def test_startup_data(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
+        self.assertEqual(symbols["controller_memory"], 0x7310)
         self.assertEqual(symbols["startup"], 0x2960)
         for name, offset in (("runtime", 0), ("sniff_window", 48), ("board", 60),
                              ("firmware_revision", 108), ("events", 128),
