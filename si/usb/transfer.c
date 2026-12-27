@@ -77,38 +77,43 @@ void mass_write(uint32_t sector, uint16_t remaining)
     mass_stage(sector, BANK_COUNT(remaining), controller.mass->buffer);
     while (remaining) {
         watchdog_feed();
-        if (!controller.mass->reply.residue) {
+        uint32_t residue = controller.mass->reply.residue;
+        /* A depleted CSW residue ends the write without stalling EP1
+         * or replacing the previously recorded media error. */
+        if (!residue) {
             controller.mass->reply.status = 1;
-            break;
+            transfer->task = NULL;
+            return;
         }
         uint16_t count = BANK_COUNT(remaining);
-        if (controller.mass->reply.residue >= count * SECTOR_SIZE)
-            controller.mass->reply.residue -= count * SECTOR_SIZE;
+        if (residue >= count * SECTOR_SIZE)
+            controller.mass->reply.residue = residue - count * SECTOR_SIZE;
         if (transfer->flags & MASS_READY) {
             transfer->flags &= ~MASS_READY;
             transfer->transferred =
                 usb_read_blocks(1, transfer->data, transfer->count * SECTOR_SIZE);
         }
-        if (!transfer->transferred)
-            goto io_error;
+        if (!transfer->transferred) {
+            mass_error(true, MASS_IO_ERROR);
+            break;
+        }
         remaining -= count;
         bank ^= 1;
         mass_stage(sector + count, BANK_COUNT(remaining),
                    controller.mass->buffer + bank * BANK_SIZE);
-        if (mass_ready(controller.mass->media) != 1)
-            goto io_error;
+        if (mass_ready(controller.mass->media) != 1) {
+            mass_error(true, MASS_IO_ERROR);
+            break;
+        }
         device_control(controller.mass->media, MEDIA_SELECT, 0);
         int written = device_write(controller.mass->media,
                                    controller.mass->buffer + !bank * BANK_SIZE, sector, count);
         device_control(controller.mass->media, MEDIA_RELEASE, 0);
-        if (written != (int)count)
-            goto io_error;
+        if (written != (int)count) {
+            mass_error(true, MASS_IO_ERROR);
+            break;
+        }
         sector += count;
     }
-    goto done;
-
-io_error:
-    mass_error(true, MASS_IO_ERROR);
-done:
     transfer->task = NULL;
 }
