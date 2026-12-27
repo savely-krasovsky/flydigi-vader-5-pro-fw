@@ -11,7 +11,7 @@ from diff_memory import MemoryPair
 from diff_user_config import BT
 from dongle_start import run_stage
 from machine import require
-from records import Records
+from records import PartialRecords
 
 LE_ADDRESS = 0x4E0C
 
@@ -21,7 +21,21 @@ class Dongle(Bus):
         offsets = {104: 578, 116: 186, 119: 186, 120: 186, 123: 220, 118: 98}
         if key in offsets:
             require(dst == self.call_stack-offsets[key], f"Stack buffer for record {key}")
-        return Records.read_record(self, key, dst, size, unused)
+        return PartialRecords.read_record(self, key, dst, size, unused)
+
+    def copy(self, dst, src, size, unused):
+        first = CONTROLLER + 2444
+        if first <= dst < first + 88:
+            self.events.append(("slot", dst-first, src-self.call_stack, size))
+        if dst in (CONTROLLER+772, CONTROLLER+626):
+            self.events.append(("peer", dst-CONTROLLER, size,
+                                self.read(CONTROLLER+41, "BBB"),
+                                self.read(CONTROLLER+92, "B")))
+            if dst == CONTROLLER+626 and first <= src < first+88:
+                if self.change_mode:
+                    self.write(CONTROLLER+92, "B", 19)
+                self.write(CONTROLLER+43, "B", 0x5A)
+        return super().copy(dst, src, size, unused)
 
     def startup(self):
         run_stage(self, self.startup_image, "board_io_start", "task_delay")
@@ -31,15 +45,20 @@ def compare(elf, app):
     rng = random.Random(0x1E03594)
     windows = ((BOARD, 108), (CONTROLLER-8, 6016), (LE_ADDRESS, 6), (WAKE_SAMPLES, 1))
     pair = MemoryPair(elf, app, windows, Dongle)
-    for suffix, mode, wake in itertools.product((0, 221, 222, 255), (15, 18, 19, 20, 0), (False, True)):
+    for suffix, mode, wake in itertools.product(
+            (0, 221, 222, 255), (15, 18, 19, 20, 0, None), (False, True)):
         address = rng.randbytes(4) + bytes((suffix, 255-suffix))
         state = rng.randbytes(6000)
         records = {key: rng.randbytes(size) for key, size in
                    ((104, 382), (125, 16), (122, 192), (126, 52), (116, 22), (119, 88),
                     (123, 24), (118, 54), (117, 2))}
-        records[120] = bytes((0x53, mode, 1, suffix))
+        records[120] = bytes((0x53, mode, 1, suffix)) if mode is not None else bytes(4)
+        if suffix == 222:
+            records[119] = records[119][:8]
+            records[120] = records[120][:2]
         pins = rng.getrandbits(32)
         for cpu in pair.both:
+            cpu.change_mode = suffix == 221
             cpu.records = records.copy()
             cpu.store(BOARD, state[:108])
             cpu.store(CONTROLLER, state)
@@ -52,6 +71,17 @@ def compare(elf, app):
         pair.check("Dongle startup")
         a, b = pair.both
         require(a.events == b.events and a.io == b.io, "Read sequence, wake event and USB pads")
+        slots = [event for event in a.events if event[0] == "slot"]
+        require(slots == [("slot", i, i-186, 22) for i in range(0, 88, 22)],
+                "Four independent Classic peer copies")
+        if suffix == 222:
+            require(a.load(CONTROLLER+2452, 14) == records[116][8:],
+                    "Short slot read retains the tail of the last peer")
+        if a.change_mode and mode in (None, 15, 18):
+            require(a.read(CONTROLLER+43, "B") == (3,), "Mode reloaded after peer selection")
+        if not a.change_mode and mode in (None, 18):
+            require(a.read(CONTROLLER+43, "B") == (0x5A,),
+                    "Switch leaves the live profile mask alone")
         require(a.load(LE_ADDRESS, 6) ==
                 address[:4] + bytes((v+34) & 255 for v in address[4:]), "Independent address carry")
         require(a.load(CONTROLLER+740, 16) == b"\x14\x1a\x03\x1918F500-P-A\0\x02",

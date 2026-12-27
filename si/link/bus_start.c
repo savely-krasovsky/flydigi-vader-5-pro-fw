@@ -11,7 +11,8 @@
 void bus_start(void)
 {
     startup.board.pairing = PAIRING_INITIAL;
-    startup.board.left = startup.board.right = 0;
+    startup.board.left = 0;
+    startup.board.right = 0;
     memset(&controller.sample, 0, sizeof controller.sample);
     controller.stage = frame_stage;
     memset(&main_rx, 0, sizeof main_rx);
