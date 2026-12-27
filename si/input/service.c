@@ -114,10 +114,6 @@ static uint8_t direction(uint32_t buttons)
     volatile uint8_t *hat = &controller.hat;
     *hat = pad;
     switch (pad) {
-        case UP:
-            return 0;
-        case UP | RIGHT:
-            return 1;
         case RIGHT:
             return 2;
         case DOWN | RIGHT:
@@ -130,6 +126,10 @@ static uint8_t direction(uint32_t buttons)
             return 6;
         case UP | LEFT:
             return 7;
+        case UP:
+            return 0;
+        case UP | RIGHT:
+            return 1;
         default:
             return HAT_NEUTRAL;
     }

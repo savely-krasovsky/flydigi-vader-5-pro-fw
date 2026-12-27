@@ -242,6 +242,13 @@ on the next tick. The model defers IRQ 9 for up to four steps during
 the predicated call to `switch_send_standard`. These are emulator steps
 for this workload.
 
+Sixteen more arrivals check both sides of this decision for every
+D-pad direction with A held. The hat conversion starts the jump table
+with Right already selected. On Right the task can take the motor
+command through step 2228. On Up it executes two more instructions
+and accepts the command through step 2230. Moving Up to the first
+case in C reversed the two cutoffs with this compiler.
+
 Eight additional cases raise IRQ 9 while the SPI interrupt is preparing
 the Main reply. Both lines have the same priority. USB runs after SPI
 arms the response with the previous motor levels. A command serviced
