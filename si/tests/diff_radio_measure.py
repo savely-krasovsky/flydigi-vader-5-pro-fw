@@ -127,7 +127,7 @@ class MeasuringPort(MeasurementHardware, RadioPort):
 
     def read_record(self, key, dst, size, unused):
         if key == 93 and self.missing:
-            self.events.append(("missing", key))
+            self.events.append(("missing", key, size))
             return 0xffffffff
         return super().read_record(key, dst, size, unused)
 
@@ -175,6 +175,9 @@ def compare(elf, app):
         if stuck:
             require(factory.captures[0] == 10+2002, "Receive trim retry limit")
         data = factory.records[93]
+        request = "missing" if factory.missing else "read"
+        require(factory.events == [("read", 110, 6), (request, 93, 20), ("write", 93, data)],
+                "Read and replace the 20-byte RF record")
         require(data == factory.load(TRIM, 20), "Fresh trim storage")
         crc, tx_i, tx_q, pu1, pu2, ps3, rx_i, rx_q, rx_pu, rx_ps = struct.unpack("<H9h", data)
         require(crc == crc_hqx(data[2:], 0), "Trim CRC")
