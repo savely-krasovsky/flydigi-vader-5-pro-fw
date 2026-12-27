@@ -149,11 +149,43 @@ def compare(elf, app):
     return pair.results()
 
 
+def switch_with_faults(machine, outgoing, incoming):
+    """Let each fault return and arrange a new one for the following check."""
+    from kernel import RUNNING, SELECTED
+
+    old, = machine.read(outgoing, "I")
+    new, = machine.read(incoming, "I")
+    guard = machine.read(outgoing + 64, "I")[0] + PAGE
+    next_guard = machine.read(incoming + 64, "I")[0] + PAGE
+    machine.write(SELECTED, "I", incoming)
+    machine.cpu.set_reg("swi_pending", 1)
+    machine.write(outgoing, "I", guard - 4)
+
+    def fault(*_):
+        require(machine.read(RUNNING, "I") == (outgoing,), "Outgoing task until guard checks pass")
+        require(machine.cpu.get_reg("swi_pending") == 1, "SWI pending during stack checks")
+        if not machine.events:
+            machine.write(outgoing, "I", old)
+            machine.write(incoming, "I", next_guard - 4)
+        elif len(machine.events) == 1:
+            machine.write(incoming, "I", new)
+            machine.write(guard, "I", 0)
+        machine.events.append("fault")
+
+    machine.hook(machine.symbols.get("stack_fault", 0x1E29A16), fault)
+
+
 def compare_stacks(elf, app):
     from kernel import RUNNING, SCHEDULER_WINDOWS, SELECTED, TASKS
-    from memory import STACKS, Stacks
+    from memory import STACKS, SWI_CLEAR, Stacks
 
-    pair = MemoryPair(elf, app, ((STACKS, 204), (0x2D000, 0x3000), *SCHEDULER_WINDOWS), Stacks)
+    class Switch(Stacks):
+        def mmio(self, address, width, write, value):
+            if address == SWI_CLEAR:
+                self.events.append(("publish", self.read(RUNNING, "I")[0]))
+            return super().mmio(address, width, write, value)
+
+    pair = MemoryPair(elf, app, ((STACKS, 204), (0x2D000, 0x3000), *SCHEDULER_WINDOWS), Switch)
     for machine in pair.both:
         machine.start_stacks()
     pair.check("stack setup")
@@ -196,6 +228,22 @@ def compare_stacks(elf, app):
             machine.cpu.set_reg("swi_pending", 1)
         selected = pair.call("stack_switch", 0x114A, result=True)
         require(selected == contexts[i], "Chosen task")
+        for machine in pair.both:
+            require(machine.events == [("publish", selected)], "Publish before SWI clear")
+
+    # Check expansion, trimming and equal-size transfers after both stack
+    # pointers were repaired by a returning reset hook.
+    for source, target in ((3, 1), (1, 2), (2, 3)):
+        incoming = contexts[target]
+        for machine in pair.both:
+            switch_with_faults(machine, contexts[source], incoming)
+        selected = pair.call("stack_switch", 0x114A, result=True)
+        require(selected == incoming, "Chosen task after stack faults")
+        for machine in pair.both:
+            require(machine.events == ["fault"] * 3 + [("publish", incoming)],
+                    "Check both pointers, then the old guard, then publish")
+            guard = machine.read(incoming + 64, "I")[0] + PAGE
+            require(machine.read(guard, "I") == (0x5A5A5A5A,), "Restore incoming stack guard")
     return pair.results()
 
 

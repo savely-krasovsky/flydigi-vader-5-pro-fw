@@ -817,6 +817,15 @@ the write gate, unaligned addresses, IRQ mask and sizes around 32 pages.
 A stepped emulator test requests a timer interrupt between the two
 stores and checks that both tags have moved before the handler runs.
 
+The [stack switch](system/stack.c) checks the outgoing stack pointer,
+the incoming pointer and then the outgoing guard. A differential test
+lets the reset hook return after repairing each pointer and verifies that
+the switch uses the repaired values to transfer spare pages. The incoming
+task becomes visible before the software interrupt is cleared. The C
+function still saves registers on the interrupt stack. The original keeps
+its return address in a register throughout this call, so this range
+remains open.
+
 The allocator's initialization flag and three heap words occupy 16 bytes
 immediately after the application registry. The reset copy covers them
 before the BSS clear starts at `0x6a00`. The BR23 SDK places these objects
