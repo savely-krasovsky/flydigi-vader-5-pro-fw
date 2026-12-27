@@ -40,6 +40,7 @@ enum {
 
 void switch_copy_payload(void *dest, const void *source, unsigned count);
 void switch_pair_peer(const SwitchPairingRequest *request);
+void switch_pair_data(SwitchReply *reply);
 void switch_device_address(SwitchReply *reply);
 void switch_save_user(uint8_t *dest, const uint8_t *bytes, uint8_t *reply, unsigned length);
 

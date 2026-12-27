@@ -19,6 +19,12 @@ void switch_pair_peer(const SwitchPairingRequest *request)
         controller.peer_address[sizeof controller.peer_address - 1 - i] = request->address[i];
 }
 
+void switch_pair_data(SwitchReply *reply)
+{
+    for (unsigned i = 0; i < sizeof controller.link_key; ++i)
+        reply->data[1 + i] = controller.link_key[sizeof controller.link_key - 1 - i] ^ 0xaa;
+}
+
 void switch_device_address(SwitchReply *reply)
 {
     for (unsigned i = 0; i < sizeof controller.local_address; i++)
