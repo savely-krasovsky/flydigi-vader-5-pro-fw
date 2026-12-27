@@ -1,10 +1,13 @@
 """Compare the application and unwritten peer buffers on an empty store."""
 
+from struct import pack_into, unpack_from
+
 from board import CONTROLLER, packet
 from diff_boot import BTIF, CONFIG
 from diff_dongle import boot_model
 from machine import DATA, FLASH, require
 from nor import VM_DATA
+from ram_order import ALIAS, RAM_SIZE
 
 
 class FirstBoot(boot_model()):
@@ -66,6 +69,33 @@ class FirstBoot(boot_model()):
         return copied
 
 
+def compare_unwritten(original, rebuilt, symbols, *, relocated):
+    expected = {key: bytearray(data) for key, data in original.unwritten.items()}
+    if relocated:
+        # Earlier calls left saved PCs and two VM pointers on this task's stack.
+        # Only these whole words can move. Preserve the positive instruction
+        # alias on return to RAM code, including the PC saved after STI.
+        for name, entry, offset, sites in (
+                ("queue_receive", 0x1AAE, 0x1D0, ((104, 190), (116, 18), (119, 18), (119, 54))),
+                ("queue_send", 0x1D78, 0xFE, ((104, 214), (104, 274), (119, 42), (119, 78))),
+                ("vm_read", 0x1E0D5C4, 0xD0, ((104, 270),)),
+                ("vm_store", 0x1E2CB50, 0, ((104, 282),)),
+                ("vm_accept", 0x1E0D574, 0, ((104, 286),)),
+                ("interrupt_unlock", 0xD70, 0x12, ((104, 298),)),
+                ("task_delay", 0x1908, 0x4A, ((104, 302),)),
+                ("rtc_input", 0x1E02BB8, 0x20, ((104, 362),))):
+            displacement = offset + (ALIAS if entry < RAM_SIZE else 0)
+            for key, index in sites:
+                word, = unpack_from("<I", expected[key], index)
+                require(word == entry+displacement, f"Saved {name} in factory record {key} at {index}")
+                pack_into("<I", expected[key], index, symbols[name]+displacement)
+    for key, old in expected.items():
+        new = rebuilt.unwritten[key]
+        if old != new:
+            index = next(i for i, (x, y) in enumerate(zip(old, new, strict=True)) if x != y)
+            raise AssertionError(f"Empty boot stack mismatch in record {key} at byte {index}")
+
+
 def compare_empty(app, image, symbols, pointers, differences, *, relocated):
     original, rebuilt = FirstBoot(app=app), FirstBoot(app=image)
     rebuilt.symbols.update(symbols)
@@ -73,15 +103,9 @@ def compare_empty(app, image, symbols, pointers, differences, *, relocated):
         require(not any(FLASH <= pc < DATA for pc in cpu.hooks), "Application hook")
         cpu.launch_empty()
     a, b = original.peer_bytes(), rebuilt.peer_bytes()
-    # Only the independently linked application may have different saved
-    # return addresses. The placed image must reproduce the entire buffer,
-    # including the two bytes skipped when copying the LE history.
-    if not relocated:
-        for key, old in original.unwritten.items():
-            new = rebuilt.unwritten[key]
-            if old != new:
-                index = next(i for i, (x, y) in enumerate(zip(old, new, strict=True)) if x != y)
-                raise AssertionError(f"Empty boot stack mismatch in record {key} at byte {index}")
+    compare_unwritten(original, rebuilt, symbols, relocated=relocated)
+    # Keep the observable differences in copied bytes even after checking
+    # the saved pointers in the original stack buffers.
     expected = {pos: (value, b[pos]) for pos, value in a.items() if b[pos] != value}
 
     def check():
