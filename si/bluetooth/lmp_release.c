@@ -22,14 +22,8 @@ enum {
     SILENT_DETACH = 1 << 21,
     CONNECTION_COMPLETE = 3,
     DISCONNECTION_COMPLETE = 5,
-    AUTHENTICATION_COMPLETE = 6,
     CONNECTION_TIMEOUT = 8,
 };
-
-void lmp_authentication_complete(unsigned handle, unsigned status)
-{
-    lmp_emit_event(AUTHENTICATION_COMPLETE, literals.byte_handle_fields, status, (uint16_t)handle);
-}
 
 void lmp_connection_complete(RadioLink *link, uint8_t status, unsigned handle, unsigned type)
 {

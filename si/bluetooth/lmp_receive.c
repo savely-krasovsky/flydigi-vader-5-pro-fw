@@ -48,7 +48,6 @@ static const char name_fragment_fields[] = "111C014";
 static const char autotest_fields[] = "1111C0101";
 static const char autotest_name[10] = "autotest";
 static const char calibration_fields[] = "1111111111";
-static const char io_fields[] = "A111";
 LmpVendorState lmp_vendor;
 
 static void failed(void)
@@ -56,24 +55,6 @@ static void failed(void)
     cpu_assert_debug();
     for (;;) {
     }
-}
-
-void radio_acl_enable(RadioLink *link)
-{
-    link->acl_enabled |= 1;
-}
-
-void lmp_receive_capability(LmpConnection *connection, const uint8_t *io)
-{
-    struct PairingState *pair = connection->pairing;
-    pair->remote_capability = io[0];
-    pair->remote_oob = io[1];
-    pair->remote_authentication = io[2];
-    pair->remote_key_size = 0;
-    pair->protocol = 0;
-    pair->passkey_bit = 0;
-    lmp_emit_event(50, io_fields, connection->link->address, pair->remote_capability,
-                   pair->remote_oob, pair->remote_authentication);
 }
 
 void lmp_power_increase(LmpConnection *connection)

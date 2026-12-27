@@ -1,3 +1,4 @@
+#pragma code_seg(".text.classic_lmp_code.common")
 #include "bluetooth/lmp.h"
 #include "system/fault.h"
 

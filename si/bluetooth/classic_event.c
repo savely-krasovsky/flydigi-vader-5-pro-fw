@@ -1,3 +1,4 @@
+#pragma code_seg(".text.classic_lmp_code.common")
 #include "bluetooth/transport.h"
 #include "bluetooth/format.h"
 #include "bluetooth/sniff.h"

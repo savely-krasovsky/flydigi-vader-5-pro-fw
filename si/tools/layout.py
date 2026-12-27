@@ -304,10 +304,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.classic_lmp_code.name)"
         elif item.section == ".text.lmp_by_handle":
             selector = "*.lto.o(.text.classic_lmp_code.handle)"
-        elif item.section == ".text.lmp_free":
-            selector = "*.lto.o(.text.classic_lmp_code.release)"
-        elif item.section == ".text.lmp_dump":
-            selector = "*.lto.o(.text.classic_lmp_code.alloc)"
+        elif item.section == ".text.random_fill_words":
+            selector = "*.lto.o(.text.classic_lmp_code.common)"
         elif item.section == ".text.radio_voice_trim":
             selector = "*.lto.o(.text.classic_lmp_code.audio)"
         elif item.section == ".text.lmp_role_result":

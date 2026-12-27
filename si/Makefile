@@ -33,6 +33,10 @@ TIMERS := system/timer_list.o system/timer.o system/timer_dispatch.o system/user
 # hands the flash pins to SPI0. Keep their short branches in one section.
 NOR := driver/nor_transfer.o driver/nor_bus.o driver/nor_spi.o driver/flash_window.o \
        driver/nor_program.o driver/nor.o
+# The short branches in the common Classic section span all seven objects.
+# Define its packet helpers after the buffer API and before radio callers.
+LMP_COMMON := driver/random.o bluetooth/classic_event.o bluetooth/lmp_packet.o \
+              bluetooth/lmp_tx.o bluetooth/lmp_free.o bluetooth/lmp_alloc.o bluetooth/lmp_io.o
 # BR23 cpu.a retains its RAM SPI API even when a client inlines a call.
 NOR_API := flash_address flash_cache_drop flash_offset nor_busy nor_cache_prime nor_delay \
            nor_dma nor_enter nor_erase nor_exit_continuous nor_invalidate nor_leave \
@@ -88,6 +92,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    storage/update_flash.o storage/update_session.o storage/update_directory.o \
                    storage/update.o storage/vm.o storage/vm_access.o \
                    system/idle.o system/task_state.o system/stack_frame.o system/buffer.o \
+                   $(LMP_COMMON) \
                    usb/endpoint.o usb/control.o \
                    usb/memory.o usb/config.o usb/power.o usb/port.o usb/mode.o \
                    usb/mass_setup.o usb/mass_worker.o usb/standard.o usb/request.o usb/descriptor.o \
@@ -111,7 +116,6 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/bulk.o bluetooth/sniff_cycle.o bluetooth/sniff_start.o \
                    bluetooth/sniff_schedule.o bluetooth/sniff_request.o \
                    bluetooth/lmp_switch.o bluetooth/lmp_role_result.o \
-                   bluetooth/lmp_free.o bluetooth/lmp_alloc.o \
                    bluetooth/acl_receive.o \
                    bluetooth/lmp_handle.o bluetooth/lmp_name.o bluetooth/controller_mail.o \
                    bluetooth/controller.o bluetooth/controller_task.o bluetooth/worker.o bluetooth/hci.o \
@@ -132,6 +136,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u ccm_transfer -u aes_encrypt_block \
        -u le_accept_add -u le_accept_remove -u le_write_default_length \
        -u le_adv_data -u le_scan_response -u le_message -u le_hold_connection -u max_length_fields \
        -u le_timer_start -u le_timer_bind -u random_bytes \
+       -u random_fill_words -u lmp_format_packet -u transmit_alloc -u transmit_release \
        -u controller_process -u hci_controller -u classic_reset -u hci_read_buffers -u hci_read_status \
        -u controller_launch -u controller_wait_ready -u controller_route_acl -u lmp_send_acl \
        -u worker_name_id -u workers_run -u workers_dispatch \
@@ -176,7 +181,7 @@ OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(SOURCES)) $(OUT)/system/switch.o
 OBJECTS := $(LTO) $(filter-out $(LTO),$(OBJECTS))
 # Keep short calls within complete, contiguous translation units. Other
 # modules still have independently placed functions in the partial link.
-MODULES := bluetooth/aes128 bluetooth/classic_event bluetooth/classic_irq \
+MODULES := bluetooth/aes128 bluetooth/classic_irq \
            bluetooth/hci_event bluetooth/hid_input bluetooth/host_start bluetooth/inquiry_event \
            bluetooth/le_alloc \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
@@ -222,7 +227,7 @@ $(addprefix $(OUT)/bluetooth/,classic_rx.o discovery_irq.o random_page.o \
 # Inline both voice port setup sequences during Classic startup.
 $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 # Decode little-endian fields at the HCI and LMP packet access sites.
-$(OUT)/bluetooth/host.o $(OUT)/bluetooth/lmp_receive.o: OPT := -Os
+$(OUT)/bluetooth/host.o $(OUT)/bluetooth/lmp_receive.o $(OUT)/bluetooth/lmp_io.o: OPT := -Os
 # Inline the common switch request with either the native or piconet clock.
 $(OUT)/bluetooth/lmp_role_request.o: OPT := -Os
 # Share the response decoder epilogue across both timer outcomes.

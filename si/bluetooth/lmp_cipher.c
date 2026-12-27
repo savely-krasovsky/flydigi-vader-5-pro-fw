@@ -7,7 +7,6 @@
 #include "bluetooth/format.h"
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/transport.h"
-#include "driver/random.h"
 #include "sdk/classic.h"
 
 enum {
@@ -18,11 +17,6 @@ enum {
 
 static const char pause_fields[] = "G11";
 static const char start_fields[] = "e1C016";
-
-void lmp_random(uint8_t output[16])
-{
-    random_fill_words(output, 16);
-}
 
 void lmp_receive_mode(LmpConnection *connection)
 {

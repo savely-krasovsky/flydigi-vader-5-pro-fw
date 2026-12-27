@@ -3,19 +3,8 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/lmp_opcode.h"
-#include "bluetooth/format.h"
 #include "system/task.h"
 #include <string.h>
-
-enum {
-    LMP_POWER = 1 << 0,
-    LMP_TEST = 1 << 1,
-    LMP_UNSNIFF = 1 << 2,
-    LMP_PAUSE = 1 << 3,
-    LMP_AFH = 1 << 4,
-    LMP_ENCRYPTION_CHANGE = 1 << 2,
-    DM1 = 3,
-};
 
 enum { DETACH = 7, SETUP_COMPLETE = 49, ESCAPE_4 = 127 };
 enum { SETUP_SENT = 1 << 2 };
@@ -26,51 +15,6 @@ void lmp_reset_connections(void)
 {
     for (LmpConnection *link = connections; link < connections + BR_EDR_LINKS; ++link)
         memset(link, 0, sizeof *link);
-}
-
-/* Prefix letters describe actions at the radio boundary. Remaining
- * fields describe the payload using the controller's HCI encoder. */
-void lmp_format_packet(TransmitPacket *packet, const char *format, va_list args)
-{
-    for (;; ++format) {
-        switch ((uint8_t)*format) {
-            case 'e':
-                packet->encryption_before = va_arg(args, int) | LMP_ENCRYPTION_CHANGE;
-                break;
-            case 'E':
-                packet->encryption_after = va_arg(args, int) | LMP_ENCRYPTION_CHANGE;
-                break;
-            case 'v':
-                packet->event_before = va_arg(args, int);
-                break;
-            case 'V':
-                packet->event_after = va_arg(args, int);
-                break;
-            case 'M':
-                packet->max_slots_after = va_arg(args, int);
-                break;
-            case 'P':
-                packet->actions |= LMP_POWER;
-                break;
-            case 'D':
-                packet->actions |= LMP_TEST;
-                break;
-            case 'S':
-                packet->actions |= LMP_UNSNIFF;
-                break;
-            case 'G':
-                packet->actions |= LMP_PAUSE;
-                break;
-            case 'A':
-                packet->actions |= LMP_AFH;
-                break;
-            default:
-                packet->llid = ACL_CONTROL;
-                packet->packet_type = DM1;
-                packet->length = packet_encode(packet->data, format, args);
-                return;
-        }
-    }
 }
 
 void lmp_detach(LmpConnection *connection, uint8_t reason)
