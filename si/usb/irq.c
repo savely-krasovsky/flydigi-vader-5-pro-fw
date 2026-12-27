@@ -1,5 +1,6 @@
 #include "usb/bus.h"
 #include "driver/br23.h"
+#include "driver/p33.h"
 #include "reconstruction/ram.h"
 #include "usb/control.h"
 #include "usb/controller.h"
@@ -159,4 +160,9 @@ INTERRUPT void usb_irq(void)
     complete(device, tx, controller.usb_tx_done);
     complete(device, rx, controller.usb_rx);
     __builtin_pi32v2_csync();
+}
+
+void usb_request_reset(void)
+{
+    p33_reset();
 }

@@ -2,6 +2,7 @@
 #include "system/interrupt.h"
 #include "usb/controller.h"
 
+#pragma code_seg(".text.mass_start")
 void usb_write_power(unsigned value)
 {
     critical_enter();
@@ -15,6 +16,7 @@ void usb_enable_events(unsigned mask)
     usb_write(USB_INTRUSBE, mask);
     interrupt_unlock();
 }
+#pragma code_seg()
 
 unsigned usb_read_power(void)
 {
