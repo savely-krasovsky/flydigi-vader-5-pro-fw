@@ -227,7 +227,7 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.le.slot)"
         elif item.section == ".text.le_unlink":
             selector = "*.lto.o(.text.le.queue)"
-        elif item.section == ".text.packet_release":
+        elif item.section == ".text.packet_append":
             selector = "*.lto.o(.text.le.release)"
         elif item.section == ".text.track_release":
             selector = "*/profile/track.o(.text.profile.step)"
