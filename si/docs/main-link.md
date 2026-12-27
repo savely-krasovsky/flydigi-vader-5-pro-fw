@@ -128,6 +128,29 @@ PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
   work/si/venv/bin/python si/tests/xinput_sampling.py si/out/sdk/application.elf work/si/app.bin
 ```
 
+The [configuration test](../tests/xinput_configuration.py) sends
+SET_CONFIGURATION via IRQ 9 during the second active XInput tick.
+The task reads USB_HOST twice. A request delivered through step 1929
+advances both motor quiet counters on that tick. A request through step
+2245 still enables the first periodic EP1 report on the same tick. The
+test checks both sides of each cutoff and the next report in 11 cases.
+
+The separate [XInput output diagnostic](../tests/xinput_output.py) raises
+IRQ 9 with a vibration command in the EP2 DMA buffer. It checks the
+selected HID bank, both motor requests, the kick levels and the current
+and following EP1 reports. In 6 of 18 cases the rebuilt task defers
+consumption by one tick. It checks the pending bank two emulator steps
+earlier on each of the first three active ticks. These step counts are
+specific to the tested workloads and do not measure hardware cycles.
+
+The configuration checks run in `practical`. To reproduce the output
+timing discrepancy separately, run the following command at the repository root.
+
+```sh
+PI32V2_EMU_BUILD="$PWD/work/si/emu-build" PYTHONPATH=work/si/test-cpu \
+  work/si/venv/bin/python si/tests/xinput_output.py si/out/sdk/application.elf work/si/app.bin
+```
+
 ## Switch input during DMA
 
 In Switch mode the same loop takes two handshake messages from USB OUT

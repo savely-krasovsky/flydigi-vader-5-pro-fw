@@ -415,6 +415,7 @@ practical: $(OUT)/application.bin | main-elf
 	$(PYTHON) tests/image_boot.py $(OUT)/application.elf $< "$(REF)"
 	$(PYTHON) tests/spi_sampling.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/xinput_sampling.py $(OUT)/application.elf "$(REF)"
+	$(PYTHON) tests/xinput_configuration.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/diff_axis.py $(OUT)/application.elf "$(REF)"
 	SI_RAM_ORDER=1 $(PYTHON) tests/diff.py $(OUT)/application.elf "$(REF)" --standalone $(DIFF_FLAGS)
 
