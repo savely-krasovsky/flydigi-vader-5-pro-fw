@@ -109,11 +109,18 @@ class MeasuringPort(MeasurementHardware, RadioPort):
     def __init__(self, **options):
         super().__init__(**options)
         self.tx_steps = []
+        self.rx_steps = []
+        self.capture_steps = []
 
     def reading(self, port, component):
-        if port == TX and not component:
-            self.tx_steps.append(self.cpu.steps)
+        if not component:
+            steps = self.tx_steps if port == TX else self.rx_steps
+            steps.append(self.cpu.steps)
         return super().reading(port, component)
+
+    def capture(self, channel):
+        self.capture_steps.append(self.cpu.steps)
+        super().capture(channel)
 
     def stack_top(self):
         return self.call_stack
@@ -123,6 +130,11 @@ class MeasuringPort(MeasurementHardware, RadioPort):
             self.events.append(("missing", key))
             return 0xffffffff
         return super().read_record(key, dst, size, unused)
+
+
+def intervals(steps):
+    return [b-a for a, b in zip(steps, steps[1:])]
+
 
 def compare(elf, app):
     counts, visited = Counter(), set()
@@ -170,10 +182,19 @@ def compare(elf, app):
         # Four 200-point DC sweeps, alternating Q and I. Committing
         # the winning offset adds a longer interval between passes.
         for cpu in pair.both:
-            steps = cpu.tx_steps[:800]
-            intervals = [b-a for a, b in zip(steps, steps[1:])]
             first = [52]*199 + [66] + [51]*199
-            require(intervals == first + [67] + first, "Transmit DC sampling intervals")
+            require(intervals(cpu.tx_steps[:800]) == first + [67] + first,
+                    "Transmit DC sampling intervals")
+            # Include the transition from DC to amplitude. The separate
+            # amplitude-to-phase handoff remains one instruction longer.
+            require(intervals(cpu.tx_steps[799:860]) == [395] + [32]*59,
+                    "Transmit amplitude sampling intervals")
+            require(intervals(cpu.tx_steps[860:]) == [36]*59,
+                    "Transmit phase sampling intervals")
+        require(intervals(factory.rx_steps) == intervals(pair.rebuilt.rx_steps),
+                "Receive I/Q sampling intervals")
+        require(intervals(factory.capture_steps) == intervals(pair.rebuilt.capture_steps),
+                "Receive DC capture intervals")
         require((pu1, pu2) == (60 if gain <= 32 else 120, 120), "Transmit ratio")
         if index == 4:
             require(factory.captures == {0: 13, 1: 1}, "First Q conversion uses the last I level")

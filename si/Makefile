@@ -103,8 +103,9 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/access_code.o bluetooth/audio_queue.o \
                    bluetooth/radio_test.o bluetooth/radio_fcc.o \
                    bluetooth/activity.o bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
-                   bluetooth/radio_start.o bluetooth/radio_scan.o bluetooth/radio_measure.o \
-                   bluetooth/radio_tx_dc.o bluetooth/radio_dc.o bluetooth/agc.o \
+                   bluetooth/radio_start.o bluetooth/radio_scan.o bluetooth/radio_tx_iq.o \
+                   bluetooth/radio_rx_iq.o bluetooth/radio_tx_dc.o bluetooth/radio_dc.o \
+                   bluetooth/agc.o \
                    bluetooth/radio_rx_dispatch.o bluetooth/radio_rx.o bluetooth/radio_tx.o \
                    bluetooth/handoff.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
@@ -219,8 +220,6 @@ $(OUT)/usb/report_select.o: OPT := -Os
 $(OUT)/usb/standard.o: OPT := -Os
 # Expand the constant switch and USB pad settings in the power-off hook.
 $(OUT)/driver/board_off.o: OPT := -Os
-# Specialize the common sweep logic for each analog measurement port.
-$(addprefix $(OUT)/bluetooth/,radio_measure.o radio_dc.o): OPT := -Os
 # The Classic receive IRQ specializes both DMA banks and discovery states.
 $(addprefix $(OUT)/bluetooth/,classic_rx.o discovery_irq.o random_page.o \
            inquiry_rx.o radio_rx.o radio_test_rx.o role_rx.o): OPT := -Os
