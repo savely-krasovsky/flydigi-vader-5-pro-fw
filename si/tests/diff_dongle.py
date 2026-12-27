@@ -47,8 +47,11 @@ def compare(elf, app):
     rng = random.Random(0x1E03594)
     windows = ((BOARD, 108), (CONTROLLER-8, 6016), (LE_ADDRESS, 6), (WAKE_SAMPLES, 1))
     pair = MemoryPair(elf, app, windows, Dongle)
-    for suffix, mode, wake in itertools.product(
-            (0, 221, 222, 255), (15, 18, 19, 20, 0, None), (False, True)):
+    examples = (15, 18, 19, 20, 0, None)
+    cases = itertools.product((0, 221, 222, 255), examples, (False, True))
+    # Cover each remaining value in a complete profile with a valid signature.
+    others = ((0, mode, False) for mode in range(256) if mode not in examples)
+    for suffix, mode, wake in itertools.chain(cases, others):
         address = rng.randbytes(4) + bytes((suffix, 255-suffix))
         state = rng.randbytes(6000)
         records = {key: rng.randbytes(size) for key, size in
@@ -81,6 +84,10 @@ def compare(elf, app):
                     "Short slot read retains the tail of the last peer")
         if a.change_mode and mode in (None, 15, 18):
             require(a.read(CONTROLLER+43, "B") == (3,), "Mode reloaded after peer selection")
+        if not a.change_mode:
+            restored = mode if mode in (15, 18, 19, 20) else 18
+            require(a.read(CONTROLLER+92, "B") == (restored,),
+                    f"Record 120 profile mode {mode}")
         if not a.change_mode and mode in (None, 18):
             require(a.read(CONTROLLER+43, "B") == (0x5A,),
                     "Switch leaves the live profile mask alone")
