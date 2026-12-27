@@ -26,15 +26,21 @@ def compare_reports(elf, app):
             lt, rt = rng.randrange(256), rng.randrange(256)
             for cpu in pair.both:
                 cpu.store(CONTROLLER, initial)
-                cpu.write(CONTROLLER+11, "BBB", hat, lt, rt)
-                cpu.write(CONTROLLER+288, "I", mask)
+                # Report construction uses the values held across hat conversion.
+                # Alternate between the original RAM and a superseding sample.
+                if y & 1:
+                    cpu.write(CONTROLLER+11, "BBB", hat ^ 15, lt ^ 255, rt ^ 255)
+                    cpu.write(CONTROLLER+288, "I", mask ^ 0x3ffff)
+                else:
+                    cpu.write(CONTROLLER+11, "BBB", hat, lt, rt)
+                    cpu.write(CONTROLLER+288, "I", mask)
                 cpu.write(CONTROLLER+652, "H", y)
                 cpu.write(CONTROLLER+656, "H", y ^ 0xffff)
             # Loop state immediately after translating the directional pad.
             pair.factory.cpu.set_reg(9, CONTROLLER)
             pair.factory.cpu.set_reg(10, 0x1E14570)
             pair.factory.call(start, mask, hat, lt, rt)
-            pair.rebuilt.call(name)
+            pair.rebuilt.call(name, mask, hat, lt, rt)
             pair.check(name)
     return pair.results()
 
@@ -59,11 +65,16 @@ def compare(elf, app):
             self.hook(self.symbols.get("att_notify_touch", 0x1E0F62E), self.notify)
 
         hats = None
+        observe = None
 
         def run(self, count):
-            if self.hats is None:
+            if self.hats is None and self.observe is None:
                 return super().run(count)
             steps = super().run(1)
+            if self.observe is not None and self.observe(self):
+                self.observe = None
+            if self.hats is None:
+                return steps
             hat, = self.read(CONTROLLER+11, "B")
             if not self.hats or self.hats[-1] != hat:
                 self.hats.append(hat)
@@ -167,4 +178,27 @@ def compare(elf, app):
             cpu.hats = []
         service()
         require(pair.factory.hats == pair.rebuilt.hats, f"D-pad transitions {switches:#x}")
+
+    # The service carries the buttons and triggers sampled by change tracking
+    # into both wireless report formats, even if the live inputs have moved.
+    for mode, mask in product((18, 19), (0, 0x8004, 0x3ffff, 0x15421)):
+        def next_sample(cpu):
+            if cpu.read(CONTROLLER+11, "B") == (255,):
+                return False
+            cpu.write(CONTROLLER+288, "I", mask ^ 0x3ffff)
+            cpu.write(CONTROLLER+12, "BB", 254, 1)
+            return True
+
+        for cpu in pair.both:
+            cpu.hats = None
+            cpu.hook(cpu.symbols.get("gamepad_sample", 0x1E02E74),
+                     lambda *_, cpu=cpu: cpu.write(CONTROLLER+288, "I", mask))
+            cpu.write(CONTROLLER+92, "B", mode)
+            cpu.write(CONTROLLER+11, "BBB", 255, 33, 156)
+            cpu.write(CONTROLLER+440, "B", 0)
+            cpu.write(CONTROLLER+328, "I", 0)
+            cpu.write(CONTROLLER, "B", 0)
+            cpu.observe = next_sample
+        service()
+        require(all(cpu.observe is None for cpu in pair.both), "Sample replaced during hat conversion")
     return pair.results()

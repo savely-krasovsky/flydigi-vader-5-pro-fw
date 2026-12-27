@@ -341,8 +341,11 @@ each trigger just before writing it. [Endpoint tests](tests/diff_endpoint.py)
 change the sticks and triggers after each of the 20 byte stores in turn
 and check both the intermediate and published reports. The shared hat byte first
 holds a four-bit direction mask in clockwise order. It then takes the
-corresponding eight-way value or 15 for neutral. The Bluetooth Xbox report
-maps the entire upper half of the nibble to neutral. [Loop tests](tests/diff_gamepad.py)
+corresponding eight-way value or 15 for neutral. The Switch and Bluetooth
+Xbox reports use the buttons sampled by activity tracking. The latter also
+keeps both trigger readings across hat conversion and maps the entire upper
+half of the hat nibble to neutral. [Loop tests](tests/diff_gamepad.py) replace
+the live inputs during conversion and verify which sample is sent. They
 compare RAM, USB endpoint data, HCI packets, queued messages and defined
 Flashplay fields. They also inject the local profile gesture at the sample
 boundary. The Main button map does not produce that gesture on its own.
