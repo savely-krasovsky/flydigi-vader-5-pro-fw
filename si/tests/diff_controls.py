@@ -610,6 +610,71 @@ def compare_frame(elf, app):
                 cpu.store(CONTROLLER+944, sample)
             pair.tick()
 
+    # The motor selection is latched before the duration is published.
+    # The level is sampled once, between duration and the two outputs.
+    for slot, mode, motor, change in product(range(3), (0, 1), (0, 1, 2, 3),
+                                             ("duration", "left", "clear")):
+        pair.initialize(rng)
+        binding = CONTROLLER+725+5*slot
+        clear = change == "clear"
+
+        def trace_feedback(cpu):
+            state = cpu.load(0x6A00, 9)[::4]
+            if cpu.events and cpu.events[-1] == state:
+                return False
+            cpu.events.append(state)
+            if change == "duration" and state == bytes((7, 32, 33)):
+                cpu.write(binding+2, "BBB", 91, 8, 2 if motor != 2 else 1)
+            if change == "left" and state[1] != 32:
+                cpu.write(binding+2, "B", 92)
+            return False
+
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+57, "B", 0)
+            cpu.write(CONTROLLER+91, "B", 0)
+            cpu.write(CONTROLLER+99, "B", 1)
+            cpu.write(CONTROLLER+131, "B", 1)
+            cpu.write(CONTROLLER+252, "I", int(clear))
+            cpu.store(CONTROLLER+724, b"\x01"+b"\xff"*15)
+            cpu.write(binding, "5B", 0, mode, 90, 7, motor)
+            cpu.write(CONTROLLER+949, "I", int(not clear))
+            cpu.write(0x6A00, "B3xB3xB", int(not clear), 32, 33)
+            cpu.observe = trace_feedback
+        pair.tick()
+        level = 0 if clear else 91 if change == "duration" else 90
+        levels = bytes((0 if motor == 2 else level, 0 if motor == 1 else level))
+        for cpu in pair.both:
+            cpu.observe = None
+            require(cpu.load(BOARD+105, 2) == levels, "Feedback binding handoff")
+
+    # Acquire the previous mask before sampling the newly published one.
+    for bit in (0, 4, 13, 30):
+        pair.initialize(rng)
+        previous = (0x69372480 + (bit << 16)) & ~(1 << bit)
+
+        def update_buttons(cpu):
+            if previous not in cpu.cpu.r:
+                return False
+            cpu.write(INPUT, "I", 1 << bit)
+            return True
+
+        for cpu in pair.both:
+            require(previous not in cpu.cpu.r, "Unambiguous previous mask")
+            cpu.write(CONTROLLER+57, "B", 0)
+            cpu.write(CONTROLLER+91, "B", 0)
+            cpu.write(CONTROLLER+99, "B", 1)
+            cpu.write(CONTROLLER+131, "B", 1)
+            cpu.write(CONTROLLER+252, "I", previous)
+            cpu.store(CONTROLLER+724, b"\x01"+b"\xff"*15)
+            cpu.write(CONTROLLER+725, "5B", bit, 0, 90, 7, 0)
+            cpu.write(CONTROLLER+949, "I", 0)
+            cpu.store(0x6A00, bytes(12))
+            cpu.observe = update_buttons
+        pair.tick()
+        for cpu in pair.both:
+            require(cpu.observe is None, "Previous mask sampled")
+            require(cpu.load(BOARD+105, 2) == bytes((90, 90)), "Newly published button")
+
     # Refresh the sample after its axes have been captured and inspect
     # the previous input while the new snapshot is still under construction.
     for cpu in pair.both:
