@@ -22,6 +22,6 @@ void track_start_axis(uint8_t source);
 
 void track_follow(uint8_t index, unsigned axis);
 void track_ease(uint8_t index, unsigned axis);
-void track_trigger(unsigned index, unsigned invert, uint8_t axis);
+void track_trigger(uint8_t index, unsigned invert, uint8_t axis);
 
 #endif

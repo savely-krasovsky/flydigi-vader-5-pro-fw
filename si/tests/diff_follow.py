@@ -120,6 +120,34 @@ def compare(elf, app):
         require(pair.factory.read(TRACKS + 23, "Bx3b") == (time > 30, 60, -30, 125),
                 "Threshold gate at the hold boundary")
 
+    # A miss does not clear the gate. A press arriving as the threshold
+    # is clamped survives for the next sample, but cannot supply motion
+    # to the current sample until the hold time has elapsed.
+    def press_during_clamp(cpu):
+        if cpu.read(TRACKS + 15, "B") != (limit,):
+            return False
+        cpu.write(TRACKS + 23, "B", 1)
+        return True
+
+    for threshold, time, delta in product((1, 255), (0, 30, 31), (-1, 0, 1)):
+        limit = 30 if threshold == 1 else 120
+        magnitude = limit + delta
+        for cpu in pair.both:
+            cpu.store(MAPPING, bytes(900))
+            cpu.store(STATE, bytes(148))
+            cpu.store(TRACKS, bytes(36))
+            cpu.write(STATE, "I", 1)
+            cpu.write(STATE + 4, "b2xb2xb", 60, -30, magnitude)
+            cpu.write(TRACKS + 3, "B", 24)
+            cpu.write(TRACKS + 15, "B", threshold)
+            cpu.write(TRACKS + 20, "H", time)
+            cpu.observe = press_during_clamp
+        pair.call("track_trigger", 0x1E08012, 0, 0, 0)
+        require(all(cpu.observe is None for cpu in pair.both), "Threshold clamp")
+        held = (60, -30, magnitude) if delta > 0 or time > 30 else (0, 0, 0)
+        require(pair.factory.read(TRACKS + 23, "Bx3b") == (1, *held),
+                "Pending gate and retained motion at a clamped threshold")
+
     def replace_delta(cpu, x, y, *_):
         # Simulate another sample arriving during the magnitude calculation.
         cpu.events.append(("delta", x & 0xffff, y & 0xffff))
