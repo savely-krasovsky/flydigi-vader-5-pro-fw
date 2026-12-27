@@ -274,6 +274,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.classic_rf_code.link)"
         elif item.section == ".text.radio_voice_disable":
             selector = "*.lto.o(.text.classic_rf_code.voice)"
+        elif item.section == ".text.radio_voice_yield":
+            selector = "*.lto.o(.text.classic_rf_code.retry)"
         elif item.section == ".text.mask_even_slots":
             selector = "*.lto.o(.text.classic_rf_code)"
         elif item.section == ".text.timer_assign_id":

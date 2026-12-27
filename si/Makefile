@@ -70,7 +70,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    usb/endpoint.o usb/control.o usb/events.o usb/power.o \
                    usb/mass_setup.o usb/standard.o usb/request.o usb/descriptor.o \
                    usb/report_select.o usb/setup.o \
-                   bluetooth/voice_port.o bluetooth/baseband.o \
+                   bluetooth/voice_port.o bluetooth/voice_schedule.o bluetooth/baseband.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o \
                    bluetooth/radio_test.o bluetooth/radio_fcc.o \
                    bluetooth/activity.o bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
@@ -87,7 +87,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/lmp_free.o bluetooth/lmp_alloc.o \
                    input/battery.o link/user.o)
 # Keep public APIs and the SDFILE registry available to the emulator.
-LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_bit_offset -u classic_request_sleep \
+LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u radio_voice_yield \
+       -u radio_bit_offset -u classic_request_sleep \
        -u radio_rx_pointer -u radio_sniff_init -u receive_limit -u receive_capacity \
        -u radio_allocate_address -u radio_stop_random_page -u radio_prepare_rx \
        -u discovery_cancel_alarm -u radio_test_configure \

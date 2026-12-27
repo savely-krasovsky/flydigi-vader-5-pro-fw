@@ -109,6 +109,7 @@ void radio_voice_anchor(void *context)
         }
     }
     unsigned delay = radio_voice_delay(link);
-    link->esco->max_slots = 20;
+    /* Request single-slot ACL traffic on the first received packet. */
+    link->esco->slot_request_age = VOICE_SLOT_REQUEST_PERIOD - 1;
     slot_timer_set(link->esco->timer, radio_voice_tick, link, delay);
 }

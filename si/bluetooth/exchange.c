@@ -33,13 +33,11 @@ void radio_frame_encryption(RadioFrame *frame, uint8_t rx, uint8_t tx)
     frame->link_control[1] |= mode;
 }
 
-bool radio_multiple_links(void)
+int radio_multiple_links(void)
 {
-    ListHead *head = &baseband.links;
-    ListHead *item = head->next;
     uint8_t count = 0;
-    for (; item != head; item = item->next) {
-        RadioLink *link = (RadioLink *)item;
+    FOR_EACH_RADIO_LINK(link)
+    {
         if (link->frame && !(link->link_flags & LINK_TWS))
             ++count;
     }

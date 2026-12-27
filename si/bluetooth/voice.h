@@ -21,10 +21,13 @@ typedef struct {
 _Static_assert(sizeof(EscoParameters) == 14 && offsetof(EscoParameters, tx_length) == 10,
                "Synchronous link parameters");
 
+enum { VOICE_RETRY_START, VOICE_RETRY_END, VOICE_RETRY_IDLE = UINT8_MAX };
+enum { VOICE_SLOT_REQUEST_PERIOD = 21 };
+
 typedef struct EscoLink {
     uint8_t timer, retry_timer, slot, type;
-    uint8_t state, max_slots, discard, suspend_rx;
-    uint8_t remove_pending, acl_slots, adjust_window, remote_toggle;
+    uint8_t retry_state, slot_request_age, discard, suspend_rx;
+    uint8_t remove_pending, acl_slots, pending_yields, window_reduction;
     uint8_t remote_sequence, setup, switching, before_transmit;
     ListHead transmit, receive;
     ReceivePacket *rx[2];
@@ -34,6 +37,10 @@ typedef struct EscoLink {
     struct VoiceSync *sync;
 } EscoLink;
 
+_Static_assert(offsetof(EscoLink, retry_state) == 4 && offsetof(EscoLink, slot_request_age) == 5 &&
+                   offsetof(EscoLink, pending_yields) == 10 &&
+                   offsetof(EscoLink, window_reduction) == 11,
+               "Synchronous retry state");
 _Static_assert(sizeof(EscoLink) == 76 && offsetof(EscoLink, transmit) == 16 &&
                    offsetof(EscoLink, receive) == 24 && offsetof(EscoLink, rx) == 32 &&
                    offsetof(EscoLink, tx) == 40 && offsetof(EscoLink, parameters) == 52 &&
