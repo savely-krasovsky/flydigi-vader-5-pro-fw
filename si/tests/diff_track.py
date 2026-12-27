@@ -24,22 +24,14 @@ class Profile(Machine):
 
     release_trace = None
     rebind = None
-    vertical_scale = None
-    release_trigger = False
+    observe = None
 
     def run(self, count):
-        if (self.release_trace is None and not self.rebind and
-                self.vertical_scale is None and not self.release_trigger):
+        if self.release_trace is None and not self.rebind and self.observe is None:
             return super().run(count)
         steps = super().run(1)
-        if self.vertical_scale is not None and self.read(TRACKS + 4, "H") != (0,):
-            # The first coordinate has been published. Update the vertical
-            # gain before the second coordinate is calculated.
-            self.write(TRACKS + 13, "B", self.vertical_scale)
-            self.vertical_scale = None
-        if self.release_trigger and self.read(TRACKS + 23, "B") == (1,):
-            self.write(TRACKS + 23, "B", 0)
-            self.release_trigger = False
+        if self.observe is not None and self.observe(self):
+            self.observe = None
         flags = self.read(TRACKS, "4B")
         if self.rebind and flags[1]:
             self.write(TRACKS, "4B", 1, 0, 23, self.rebind.pop(0))
@@ -60,7 +52,7 @@ class TrackPair(KernelPair):
 
     def check(self, name):
         super().check(name)
-        require(self.factory.events == self.rebuilt.events, f"{name}: random samples")
+        require(self.factory.events == self.rebuilt.events, f"{name}: contact events {self.factory.events} != {self.rebuilt.events}")
 
     def initialize(self, rng, first=0):
         data = rng.randbytes(6712)
@@ -127,6 +119,23 @@ def compare(elf, app):
                 f"Contact release order {cpu.release_trace}")
         cpu.release_trace = None
 
+    def step_reset(cpu):
+        active, ticks, delay, engaged = cpu.read(TRACKS, "B19xHBB")
+        state = (active, ticks, delay, engaged)
+        if not cpu.events or cpu.events[-1] != state:
+            cpu.events.append(state)
+        return ticks == delay == engaged == 0
+
+    for duration, kind in product((0, 1, 3, 255), (0, 2, 3)):
+        for cpu in pair.both:
+            cpu.write(STEPS, "3B2b3B", kind, 3, 7, -128, 127, duration, 12, 255)
+            cpu.write(TRACKS, "B19xHBB", 1, 771, 14, 1)
+            cpu.observe = step_reset
+        pair.call("track_load_step", 0x1E074C8, 0, 0)
+        require(pair.factory.events == [(1, 771, 14, 1), (0, 771, 14, 1),
+                                        (0, 771, 0, 0), (0, 0, 0, 0)],
+                "Step start clears delay and engagement together before the age counter")
+
     for index, step, kind in product(range(6), (0, 1, 17, 59, 60, 127, 255), (0, 1, 2, 3, 7, 255)):
         pair.initialize(rng)
         if step < 60:
@@ -134,6 +143,13 @@ def compare(elf, app):
             for cpu in pair.both:
                 cpu.write(STEPS+8*step, "BBBBBB", kind, 0, 255, 128, 127, duration)
         pair.call("track_load_step", 0x1E074C8, index, step)
+    # Both callers sign-extend the first or next step byte. Negative
+    # ordinals, including the end marker, must release the contact.
+    for ordinal in (-128, -2, -1):
+        for cpu in pair.both:
+            cpu.write(TRACKS, "4B", 1, 0, 5, 40)
+        pair.call("track_load_step", 0x1E074C8, 0, ordinal & 0xffffffff)
+        require(pair.factory.read(TRACKS, "4B") == (0, 1, 255, 255), "Signed end marker")
     # A profile can carry a zero-duration drag step. The signed PI32v2
     # divider returns zero on both axes for either sign of the delta.
     for horizontal, vertical in ((-128, 127), (1, -1), (0, 0)):

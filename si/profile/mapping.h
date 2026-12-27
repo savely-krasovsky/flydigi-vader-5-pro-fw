@@ -147,8 +147,16 @@ typedef struct {
         int16_t dx, held_ticks;
     };
     int16_t dy;
-    uint16_t ticks;
-    uint8_t delay, engaged, triggered;
+    union {
+        struct {
+            uint16_t ticks;
+            uint8_t delay, engaged;
+        };
+        struct {
+            uint16_t ticks, activation;
+        } timing;
+    };
+    uint8_t triggered;
     int8_t held_x, held_y, held_magnitude;
     uint8_t followed, direction;
     uint8_t next, cancel, remaining, start_delay, binding, reserved;
@@ -174,7 +182,11 @@ _Static_assert(
         offsetof(MappingState, pulse_ticks) == 142,
     "active profile");
 _Static_assert(sizeof(MotionTrack) == 36 && offsetof(MotionTrack, dx) == 16 &&
-                   offsetof(MotionTrack, delay) == 22 && offsetof(MotionTrack, next) == 30 &&
+                   offsetof(MotionTrack, ticks) == 20 &&
+                   offsetof(MotionTrack, timing.ticks) == 20 &&
+                   offsetof(MotionTrack, timing.activation) == 22 &&
+                   offsetof(MotionTrack, delay) == 22 && offsetof(MotionTrack, engaged) == 23 &&
+                   offsetof(MotionTrack, triggered) == 24 && offsetof(MotionTrack, next) == 30 &&
                    offsetof(MotionTrack, binding) == 34,
                "motion track");
 

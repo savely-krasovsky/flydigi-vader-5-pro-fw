@@ -30,14 +30,14 @@ void track_release(unsigned index)
     track->released = 1;
 }
 
-void track_load_step(unsigned index, uint8_t step)
+void track_load_step(uint8_t index, int8_t step)
 {
-    if (step >= STEP_COUNT) {
+    if ((uint8_t)step >= STEP_COUNT) {
         track_release(index);
         return;
     }
-    MotionTrack *track = &controller.tracks[index];
     const MotionStep *entry = &startup.mapping.steps[step];
+    MotionTrack *track = &controller.tracks[index];
     track->step = entry->type;
     track->x = entry->x * TRACK_SCALE;
     track->y = entry->y * TRACK_SCALE;
@@ -49,9 +49,11 @@ void track_load_step(unsigned index, uint8_t step)
     track->remaining = entry->duration;
     track->next = entry->next;
     track->active = 0;
-    track->delay = 0;
-    track->engaged = 0;
-    track->ticks = 0;
+    /* Clear both activation bytes in one store before resetting the
+     * age. A contact reader can observe the state between those writes. */
+    volatile MotionTrack *control = track;
+    control->timing.activation = 0;
+    control->timing.ticks = 0;
 
     int32_t dx = 0, dy = 0;
     if (entry->type == STEP_DRAG) {
