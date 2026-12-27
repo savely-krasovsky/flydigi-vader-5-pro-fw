@@ -4,11 +4,26 @@ from board import CONTROLLER
 from flash import Standby
 from kernel import seed_scheduler
 from machine import VECTORS, require
+from timers import POOL
 
 RTC = 0x1E3E04
 PIN_TABLE = 0x72DC
 PROFILES = 0x1E15258
 IRQ = 10
+CHARGER_WAKE = CONTROLLER + 404
+CHARGER_CALLBACKS = ((0x1E0B24C, "charger_input_wake"), (0x1E0B26A, "charger_full_wake"))
+
+
+def bind_charger_wake(pair, *, swapped=False):
+    callbacks = reversed(CHARGER_CALLBACKS) if swapped else CHARGER_CALLBACKS
+    for index, (original, name) in enumerate(callbacks):
+        pair.bind_pointer(CHARGER_WAKE + 4 * index, original, name)
+
+    # Each of the two static timers can poll either comparator. Only
+    # Timer.callback at offset eight holds a relocated code pointer.
+    for slot in (POOL, POOL + 32):
+        pair.bind_pointer(slot + 8, 0x1E0C33E, "charger_sample_input")
+        pair.bind_pointer(slot + 8, 0x1E0C52A, "charger_sample_full")
 
 
 class Wakeup(Standby):
@@ -23,5 +38,5 @@ class Wakeup(Standby):
         self.call(self.symbols.get("wake_configure", 0x1E0E280), profiles + variant * 48)
         require(self.read(VECTORS + IRQ * 4, "I") == (self.symbols.get("wake_irq", 0x1E0CB10),),
                 "RTC vector")
-        self.write(CONTROLLER + 404, "2I", self.symbols.get("charger_input_wake", 0x1E0B24C),
-                   self.symbols.get("charger_full_wake", 0x1E0B26A))
+        callbacks = (self.symbols.get(name, original) for original, name in CHARGER_CALLBACKS)
+        self.write(CHARGER_WAKE, "2I", *callbacks)

@@ -11,13 +11,14 @@ from machine import OK, RETURN, require
 from p33 import READ
 from timers import TIMER_RAM
 from usb import IO as USB_IO
-from wakeup import IRQ, PIN_TABLE, RTC, Wakeup
+from wakeup import CHARGER_WAKE, IRQ, PIN_TABLE, RTC, Wakeup, bind_charger_wake
 
 
 class WakePair(MemoryPair):
-    def __init__(self, elf, app, model=Wakeup):
+    def __init__(self, elf, app, model=Wakeup, *, swapped=False):
         super().__init__(elf, app, (*TIMER_RAM, (CONTROLLER, 780), (PIN_TABLE, 44), (0x6D90, 4)),
                          model)
+        bind_charger_wake(self, swapped=swapped)
 
     def check(self, name):
         super().check(name)
@@ -33,11 +34,12 @@ def compare_charger(elf, app):
     # Swap the charger addresses. The BR23 binary checks for a nonzero
     # registration but calls the handler belonging to the wake source.
     counts, visited = Counter(), set()
-    for source, inputs, full in itertools.product((8, 64, 72), (0, 0x1E0B26A), (0, 0x1E0B24C)):
-        pair = WakePair(elf, app)
+    for source, inputs, full in itertools.product((8, 64, 72), (False, True), (False, True)):
+        pair = WakePair(elf, app, swapped=True)
         for cpu in pair.both:
             cpu.configure()
-            cpu.write(CONTROLLER+404, "II", inputs, full)
+            on_input, on_full = cpu.read(CHARGER_WAKE, "2I")
+            cpu.write(CHARGER_WAKE, "2I", on_full if inputs else 0, on_input if full else 0)
             cpu.p33.regs.update({0xA8: source, 0xA9: 7})
         pair.call("collect_sources", 0x1E0B288, result=True)
         for addr, expected in ((INPUT_TIMER, source & 8 and inputs), (FULL_TIMER, source & 64 and full)):
