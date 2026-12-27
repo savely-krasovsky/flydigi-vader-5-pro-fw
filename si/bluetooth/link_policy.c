@@ -22,7 +22,7 @@ static void switch_role(const uint8_t *address, uint8_t role)
         for (;;) {
         }
     }
-    hci_command_status(0x080b, 0);
+    HCI_COMMAND_STATUS(0x080b, 0);
     if (connection->role == role)
         lmp_emit_event(ROLE_CHANGE, literals.role_fields, 0, connection->link->address, role);
     else
@@ -38,7 +38,7 @@ int classic_link_policy(uint16_t opcode, uint8_t *parameters)
         case 0x0804:
             connection = lmp_by_handle(bt_read16(parameters, 0));
             if (connection) {
-                hci_command_status(opcode, 0);
+                HCI_COMMAND_STATUS(opcode, 0);
                 if (opcode == 0x0803)
                     sniff_request(connection, bt_read16(parameters, 2), bt_read16(parameters, 6),
                                   bt_read16(parameters, 8));
@@ -53,7 +53,7 @@ int classic_link_policy(uint16_t opcode, uint8_t *parameters)
             return 1;
         case 0x0807:
             handle = bt_read16(parameters, 0) & HANDLE_MASK;
-            hci_command_status(opcode, 0);
+            HCI_COMMAND_STATUS(opcode, 0);
             hci_event(1, qos_fields, 0, handle, parameters[2], parameters[3],
                       bt_read32(parameters, 4), bt_read32(parameters, 8), bt_read32(parameters, 12),
                       bt_read32(parameters, 16));

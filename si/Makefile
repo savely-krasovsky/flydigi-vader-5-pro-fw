@@ -101,10 +101,12 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/lmp_free.o bluetooth/lmp_alloc.o \
                    bluetooth/lmp_handle.o bluetooth/lmp_name.o bluetooth/controller_mail.o \
                    bluetooth/controller.o bluetooth/controller_task.o bluetooth/worker.o bluetooth/hci.o \
-                   bluetooth/classic_information.o \
+                   bluetooth/classic_information.o bluetooth/classic_device.o bluetooth/dispatch.o \
                    input/battery.o link/user.o usb/transfer.o usb/scsi.o)
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u radio_voice_yield \
+       -u classic_baseband_command \
+       -u controller_process -u hci_controller -u classic_reset -u hci_read_buffers -u hci_read_status \
        -u controller_launch -u controller_wait_ready -u controller_route_acl -u lmp_send_acl \
        -u worker_name_id -u workers_run -u workers_dispatch \
        -u radio_voice_space -u radio_bit_offset -u classic_request_sleep -u classic_cancel_supervision \

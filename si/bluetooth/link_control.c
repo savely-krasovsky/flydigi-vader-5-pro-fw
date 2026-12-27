@@ -46,10 +46,10 @@ void lmp_handle_request(const uint8_t *parameters, const LmpRequest *request)
 static void read_features(uint16_t opcode, unsigned handle)
 {
     if (!lmp_by_handle(handle)) {
-        hci_command_status(opcode, UNKNOWN_CONNECTION);
+        HCI_COMMAND_STATUS(opcode, UNKNOWN_CONNECTION);
         return;
     }
-    hci_command_status(opcode, 0);
+    HCI_COMMAND_STATUS(opcode, 0);
     LmpConnection *connection = lmp_by_handle(handle);
     if (!connection) {
         cpu_assert_debug();
@@ -66,7 +66,7 @@ static void read_features(uint16_t opcode, unsigned handle)
 
 static void read_clock_offset(uint16_t opcode, unsigned handle)
 {
-    hci_command_status(opcode, 0);
+    HCI_COMMAND_STATUS(opcode, 0);
     LmpConnection *connection = lmp_by_handle(handle);
     if (!connection)
         return;
@@ -85,7 +85,7 @@ int classic_link_control(uint16_t opcode, uint8_t *parameters)
     LmpRequest request = {.opcode = opcode};
     switch (opcode) {
         case 0x0401: {
-            hci_command_status(opcode, 0);
+            HCI_COMMAND_STATUS(opcode, 0);
             uint32_t lap = bt_join24(parameters[0], parameters[1], parameters[2]);
             radio_start_inquiry((uint8_t *)&lap, parameters[3] * 1280, parameters[4]);
             return 1;
@@ -95,11 +95,11 @@ int classic_link_control(uint16_t opcode, uint8_t *parameters)
             lmp_inquiry_complete();
             return 1;
         case 0x0405:
-            hci_command_status(opcode, 0);
+            HCI_COMMAND_STATUS(opcode, 0);
             lmp_page(false, parameters, parameters[8], 0);
             return 1;
         case 0x0409:
-            hci_command_status(opcode, 0);
+            HCI_COMMAND_STATUS(opcode, 0);
             request.option = parameters[6];
             lmp_address_request(parameters, &request);
             return 1;
@@ -116,13 +116,13 @@ int classic_link_control(uint16_t opcode, uint8_t *parameters)
             break;
         case 0x0411:
         case 0x0413:
-            hci_command_status(opcode, 0);
+            HCI_COMMAND_STATUS(opcode, 0);
             if (opcode == 0x0413)
                 request.option = parameters[2];
             lmp_handle_request(parameters, &request);
             return 1;
         case 0x0419:
-            hci_command_status(opcode, 0);
+            HCI_COMMAND_STATUS(opcode, 0);
             lmp_remote_name(parameters, parameters[6]);
             return 1;
         case 0x041b:

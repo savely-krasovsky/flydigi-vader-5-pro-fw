@@ -58,6 +58,15 @@ def compare_settings(elf, app):
     command(pair, 0x0c33, bytes.fromhex("4000 10 0800 0400"))
     complete(pair, 0x0c33)
     require(pair.factory.read(INFO+147, "4H") == (64, 16, 8, 4), "Host buffer capacity")
+    command(pair, 0x0c33, bytes.fromhex("3412 56 789a bcde"))
+    complete(pair, 0x0c33)
+    require(pair.factory.read(INFO+147, "4H") == (0x1234, 0x56, 0x9a78, 0xdebc),
+            "Host buffer count and length widths")
+    handle = bytes.fromhex("e10a")
+    command(pair, 0x0c27, handle)
+    complete(pair, 0x0c27, handle)
+    command(pair, 0x0c36, handle)
+    complete(pair, 0x0c36, handle+b"\0\0")
     for length in (0, 2, 16, 17, 128, 0, 12):
         fields = bytes([length-1])+bytes(range(length-1)) if length else b""
         command(pair, 0x0c52, b"\0" + fields.ljust(240, b"\0"))
@@ -65,6 +74,12 @@ def compare_settings(elf, app):
         size, kind, payload = pair.factory.read(DEVICE+98, "BBI")
         require(size == length and kind == (3 if length < 17 else 10), "Inquiry response size")
         require(payload and pair.factory.load(payload, length) == fields, "Inquiry response data")
+    fields = bytes.fromhex("020106 03095349 0909") + b"Vader 5P"
+    command(pair, 0x0c52, b"\0" + fields.ljust(240, b"\0"))
+    complete(pair, 0x0c52)
+    size, kind, payload = pair.factory.read(DEVICE+98, "BBI")
+    require((size, kind) == (len(fields), 10) and pair.factory.load(payload, size) == fields,
+            "Inquiry response spans all nonempty fields")
     command(pair, 0x0c1a, b"\3")
     complete(pair, 0x0c1a)
     deliver(pair, 1000)
