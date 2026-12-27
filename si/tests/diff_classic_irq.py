@@ -936,8 +936,31 @@ def compare_test(elf, app):
     return counts, reached
 
 
+def queue_test_control(pair, link):
+    packet = pair.call("transmit_alloc", 0x1E1CB4C, 4, result=True)
+    for cpu in pair.both:
+        cpu.write(packet, "8BHH", 0, 0, 0, 0, 0, 0, 3, 3, 4, 0)
+        cpu.store(packet+24, bytes((254, 1, 0, 11)))
+    pair.call("radio_enqueue", 0x1E220DE, link, packet)
+    return packet
+
+
 def compare_test_control(elf, app):
     counts, reached = Counter(), set()
+    # Keep one TX bank busy. The control packet must mark that other
+    # bank empty, even when the hardware toggle points to it first.
+    for bank, toggle in product((0, 1), repeat=2):
+        pair, link, frame, _ = setup_test(elf, app, 0)
+        packet = queue_test_control(pair, link)
+        for cpu in pair.both:
+            cpu.write(frame+32, "4H", 0x4024, 0x4024, 0, 0)
+            cpu.write(frame+90, "BB", 1-bank, bank)
+        receive(pair, frame, GOOD, 10, bank=toggle)
+        require(pair.factory.read(link+264+4*bank, "I") == (packet,), "DUT selected TX bank")
+        require(pair.factory.read(frame+90, "BB") == (bank, 1-bank), "DUT opposite bank empty")
+        counts += pair.counts
+        reached.update(pair.factory.coverage())
+
     # Changes to the test pattern use the frame that supplied the bank
     # flags. Each packet is then submitted to the current link frame.
     for bank in (0, 1):
@@ -945,11 +968,7 @@ def compare_test_control(elf, app):
         active = pair.call("radio_frame_alloc", 0x1E21888, result=True)
         require(active and active != frame, "Second DUT transmit frame")
         for _ in range(2):
-            packet = pair.call("transmit_alloc", 0x1E1CB4C, 4, result=True)
-            for cpu in pair.both:
-                cpu.write(packet, "8BHH", 0, 0, 0, 0, 0, 0, 3, 3, 4, 0)
-                cpu.store(packet+24, bytes((254, 1, 0, 11)))
-            pair.call("radio_enqueue", 0x1E220DE, link, packet)
+            queue_test_control(pair, link)
         for cpu in pair.both:
             for descriptor in (frame, active):
                 cpu.write(descriptor+32, "4H", 0x4024, 0x4024, 0, 0)

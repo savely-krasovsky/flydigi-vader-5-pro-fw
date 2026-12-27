@@ -1777,8 +1777,12 @@ The tests follow paging in both roles, clock wrap, alarms, extended results,
 [role switches](bluetooth/role_rx.c), control traffic, fragmented ACL packets
 and [test-mode loopback](bluetooth/radio_test_rx.c) on both DMA banks.
 
-Test mode polls the transmit pattern after retiring each packet. On
-`TEST_OFF`, the context has already been cleared and the BR23 reads
+A test control packet marks the opposite TX bank empty on the frame
+that supplied the toggle, then submits to the selected bank on the
+current frame. The tests cover either bank with the other still busy
+and a frame handoff between those operations. Test mode polls the
+transmit pattern after retiring each packet. On `TEST_OFF`, the
+context has already been cleared and the BR23 reads
 the `started` byte at physical address 10. This is RAM below the first
 routine at `0x40`. The SDK's `bredr_dut.o` uses `allow-nullptr-deref`
 for this handler. The corresponding `-fallow-pointer-null` applies to
