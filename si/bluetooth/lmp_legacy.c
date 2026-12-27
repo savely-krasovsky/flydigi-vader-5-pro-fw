@@ -23,12 +23,6 @@ enum {
 
 const char lmp_block_fields[] = "1C016";
 
-void lmp_combine(const uint8_t *a, const uint8_t *b, uint8_t *result)
-{
-    for (unsigned i = 0; i < 16; ++i)
-        result[i] = a[i] ^ b[i];
-}
-
 static void authentication_complete(LmpConnection *connection, bool notify)
 {
     connection->state |= AUTHENTICATED;

@@ -38,18 +38,6 @@ void lmp_slave_initial(LmpConnection *connection, const uint8_t *pin, uint8_t le
                                connection->cipher->initial);
 }
 
-void lmp_slave_combination(LmpConnection *connection, const uint8_t *data)
-{
-    uint8_t random[16], peer_random[16], ours[16], theirs[16];
-    lmp_random(random);
-    lmp_combine(random, connection->cipher->initial, connection->cipher->peer);
-    lmp_response(connection, lmp_block_fields, LMP_COMB_KEY, connection->cipher->peer);
-    lmp_combine(data, connection->cipher->initial, peer_random);
-    classic_combination_key(connection->link->address, peer_random, theirs);
-    classic_combination_key(hci_info.address, random, ours);
-    lmp_combine(ours, theirs, connection->link_key);
-}
-
 static inline void challenge(LmpConnection *connection)
 {
     lmp_random(connection->cipher->random);
