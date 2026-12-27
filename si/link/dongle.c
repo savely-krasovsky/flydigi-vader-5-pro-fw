@@ -79,7 +79,7 @@ static void defaults(void)
     controller.mode_hold = 0;
     controller.profile_dirty = 0;
     controller.connection_handle = 0;
-    controller.charge_status = 0;
+    controller.charge_status = CHARGE_STATUS_NONE;
     controller.saved_options[0] = 0;
     controller.battery_level = 160;
     controller.profile_mask = 15;

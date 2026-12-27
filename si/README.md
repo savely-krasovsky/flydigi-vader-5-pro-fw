@@ -658,7 +658,12 @@ The [application test](tests/diff_application.py) runs the boot path through
 starts the charger and registers a system event listener. A separate
 lifecycle test supplies the results of the dongle transition so that it
 can force a failed pause or resume. It checks the active application list,
-message completion, and OTG events posted by the charger handler.
+message completion, and all 256 charge event codes. The application
+posts the OTG connection before publishing the input status. For a
+keep event it publishes the status first, then posts the disconnection.
+The test samples both transitions on entry to the queue and compares
+all twenty bytes of each notification, including the unused bytes.
+
 The [startup path](system/app_start.c) also supports requests from other
 tasks. A scheduler fixture checks the four words sent from a five-word
 buffer. It advances the shared request sequence while the caller sleeps

@@ -1,7 +1,6 @@
 #include "system/apps.h"
 #include "driver/charger.h"
 #include "reconstruction/ram.h"
-#include <string.h>
 
 const char dongle_name[] = "dongle";
 static const char idle_app_name[] = "idle";
@@ -10,8 +9,7 @@ static const char otg_port[] = "s:0";
 static void post_otg(unsigned code)
 {
     /* The queue copies the complete record, including padding. */
-    SystemEvent event;
-    memset(&event, 0, sizeof event);
+    SystemEvent event = {.type = 0};
     event.type = EVENT_DEVICE;
     event.source = SOURCE_OTG;
     event.device.code = code;
@@ -26,27 +24,27 @@ static int dongle_event(Application *app, SystemEvent *event)
         return 0;
     switch (event->device.code) {
         case CHARGE_START:
-            controller.charge_status = 1;
+            controller.charge_status = CHARGE_STATUS_STARTED;
             break;
         case CHARGE_CLOSE:
-            controller.charge_status = 2;
+            controller.charge_status = CHARGE_STATUS_CLOSED;
             break;
         case CHARGE_FULL:
-            controller.charge_status = 4;
-            break;
-        case CHARGE_KEEP:
-            controller.charge_status = 3;
-            post_otg(3);
+            controller.charge_status = CHARGE_STATUS_FULL;
             break;
         case CHARGE_INPUT:
-            post_otg(2);
-            controller.charge_status = 5;
+            post_otg(OTG_CONNECT);
+            controller.charge_status = CHARGE_STATUS_INPUT;
+            break;
+        case CHARGE_KEEP:
+            controller.charge_status = CHARGE_STATUS_KEEP;
+            post_otg(OTG_DISCONNECT);
             break;
         case CHARGE_OFF:
-            controller.charge_status = 6;
+            controller.charge_status = CHARGE_STATUS_OFF;
             break;
         default:
-            controller.charge_status = 7;
+            controller.charge_status = CHARGE_STATUS_UNKNOWN;
             break;
     }
     return 0;
