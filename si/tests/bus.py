@@ -31,7 +31,33 @@ REGISTERS = (set(range(0x1E5000, 0x1E5108, 4)) - set(PORTS)
              | {WAKE, EDGE, ACK, STATUS, MUX, 0x1E1800, ADDRESS, COUNT})
 
 
-class Bus(Board):
+class SpiClock:
+    """Byte clocks shared by isolated handlers and a scheduled SI image."""
+
+    @property
+    def phase(self):
+        return self.read(PHASE, "I")[0]
+
+    def clock(self, value):
+        control = self.regs[SPI]
+        require(control & 1 and control & ENABLE_IRQ and self.remaining > 0,
+                "Clock without active SPI DMA")
+        require(not self.regs[DIRECTION] & 32, "MISO still an input")
+        src = self.regs[ADDRESS] + self.regs[COUNT] - self.remaining
+        if control & RECEIVE:
+            self.write(src, "B", value)
+            result = 0xCC
+        else:
+            result = self.read(src, "B")[0]
+        self.remaining -= 1
+        if not self.remaining:
+            if control & RECEIVE:
+                self.requests.append(self.cpu.peek(RX, 32))
+            self.irq(DMA_IRQ)
+        return result
+
+
+class Bus(SpiClock, Board):
     def __init__(self, *, elf=None, app=None, **kwargs):
         super().__init__(elf=elf, app=app, **kwargs)
         self.regs.update(dict.fromkeys(REGISTERS, 0))
@@ -84,10 +110,6 @@ class Bus(Board):
                             self.cpu.peek(self.regs[ADDRESS], value)))
         return None
 
-    @property
-    def phase(self):
-        return self.read(PHASE, "I")[0]
-
     def irq(self, line, pending=True):
         if pending:
             if line == DMA_IRQ:
@@ -108,24 +130,6 @@ class Bus(Board):
         require(self.regs[WAKE] & 1 and bool(self.regs[EDGE] & 1) == active,
                 f"Chip select edge not armed for active={active}")
         self.irq(PORT_IRQ)
-
-    def clock(self, value):
-        control = self.regs[SPI]
-        require(control & 1 and control & ENABLE_IRQ and self.remaining > 0,
-                "Clock without active SPI DMA")
-        require(not self.regs[DIRECTION] & 32, "MISO still an input")
-        src = self.regs[ADDRESS] + self.regs[COUNT] - self.remaining
-        if control & RECEIVE:
-            self.write(src, "B", value)
-            result = 0xCC
-        else:
-            result = self.read(src, "B")[0]
-        self.remaining -= 1
-        if not self.remaining:
-            if control & RECEIVE:
-                self.requests.append(self.cpu.peek(RX, 32))
-            self.irq(DMA_IRQ)
-        return result
 
     def transaction(self, frame=None):
         self.select(True, read=frame is None)
