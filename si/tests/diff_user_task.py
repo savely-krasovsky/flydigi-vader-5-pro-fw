@@ -16,6 +16,7 @@ class User(Board):
     ordered_windows = ((CONTROLLER, 6712), (Board.call_stack - 44, 44))
 
     def start(self):
+        self.delay_change = None
         self.after_sample = None
         self.indicator_edges = None
         self.retry_interrupt = None
@@ -34,6 +35,14 @@ class User(Board):
         self.cpu.pc = self.symbols.get("user_task", 0x1E0A76E)
         self.resume(self.cpu.pc, 2000, self.stops)
         require(self.call_stack - self.cpu.r[0] == 40, "User inbox at top of task workspace")
+
+    def event(self, *fields):
+        super().event(*fields)
+        if self.delay_change is not None:
+            ticks, offset, fmt, value = self.delay_change
+            if fields == ("delay", ticks):
+                self.write(CONTROLLER + offset, fmt, value)
+                self.delay_change = None
 
     def page(self, peer, timeout, *_):
         require(self.call_stack - peer == 8, "Page address immediately after eight message words")
@@ -139,12 +148,15 @@ def compare(elf, app):
     for cpu in pair.both:
         cpu.start()
 
-    def tick(state, code=TICK, result=13, pin=0, linked=None, before_idle=False):
+    def tick(state, code=TICK, result=13, pin=0, linked=None, before_idle=False, *, on_delay=None):
         for cpu in pair.both:
             cpu.store(CONTROLLER, state)
             cpu.pins[0] = pin
+            cpu.delay_change = on_delay
             cpu.deliver(code, result, linked, before_idle)
         pair.check("user_task")
+        if on_delay is not None:
+            require(all(cpu.delay_change is None for cpu in pair.both), "Task delay reached")
         a, b = pair.both
         require(a.events == b.events, f"Service sequence {a.events} != {b.events}")
         return a.events
@@ -152,13 +164,33 @@ def compare(elf, app):
     data = bytearray(1900)
     data[352] = 1
     again = ("post", b"user_main", TICK, 0, 0)
+    stop = ("post", b"user_main", STOP, 0, 0)
+    suspended = [("delay", 1), ("delay", 2), again]
     require(tick(data, START) == [("delay", 1), again], "First tick")
-    require(tick(data) == [("delay", 1), ("post", b"user_main", STOP, 0, 0)], "Stop request")
+    require(tick(data, START, on_delay=(1, 352, "B", 0x80)) == [("delay", 1), again] and
+            pair.factory.read(CONTROLLER + 352, "B") == (0x80,), "Clear stop before startup delay")
+    require(tick(data) == [("delay", 1), stop], "Stop request")
     require(not tick(data, STOP) and not tick(data, result=22), "Ignored messages")
     data[352], data[96] = 0, 1
     for count in (0, 99, 100, 101, 0xffffffff):
         pack_into("<I", data, 356, count)
-        require(tick(data) == [("delay", 1), ("delay", 2), again], "USB suspension")
+        require(tick(data) == suspended, "USB suspension")
+        elapsed = (count + 1) & 0xffffffff
+        require(pair.factory.read(CONTROLLER + 356, "I") == (elapsed if elapsed <= 100 else 0,)
+                and pair.factory.read(CONTROLLER + 96, "B") == (int(elapsed <= 100),),
+                f"USB suspension counter after {count}")
+
+    # Both state bytes accept any nonzero value. Stop takes precedence
+    # when both requests arrive before the one-tick delay returns.
+    for marker in (2, 0x80, 0xff):
+        data = bytearray(1900)
+        data[96] = marker
+        require(tick(data, on_delay=(1, 352, "B", marker)) == [("delay", 1), stop],
+                "Stop before suspend")
+        require(tick(data, on_delay=(2, 356, "I", 100)) == suspended and
+                pair.factory.read(CONTROLLER + 96, "B") == (0,), "Counter sampled after delay")
+        data[96] = 0
+        require(tick(data, on_delay=(1, 96, "B", marker)) == suspended, "New suspension request")
 
     for phase, timeout, delay, action, pending in itertools.product(
             range(5), (0, 1, 2), (0, 1, 2), (0, 1, 2), (0, 1)):
