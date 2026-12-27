@@ -1603,6 +1603,10 @@ The [controls stage](profile/controls.c) takes the button snapshot before
 incrementing the touch report phase, then samples both sticks before
 normalizing either. Changing the input at each boundary tests which frame
 supplies the mask and the right stick, including phase wraparound.
+The [direction classifier](profile/response.c) returns one of four
+directions. Its caller uses the low byte and clears the previous mask
+for any other value. The two default branches are covered by injecting
+out-of-range classifier results in the emulator.
 Starting a new two-button chord can invoke the contact jitter callback.
 The host retains the two original keep flags. When neither is set it
 checks the updated hold counts against the three-frame chord window.
