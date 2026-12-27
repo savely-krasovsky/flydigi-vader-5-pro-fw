@@ -9,6 +9,34 @@ from machine import require
 
 ALL, PNP, HID = 1, 0x12, 0x2411
 ATTRIBUTE, SEARCH = 5, 7
+REPLY = 0x18E00
+
+
+class SdpBoard(Board):
+    watch_header = False
+    watch_payload = False
+
+    def run(self, count):
+        if self.watch_payload:
+            ran = super().run(1)
+            # Once the receiver sees the first two payload octets, change
+            # both source fields. The in-flight fragment keeps its input.
+            if b"\xde\xc0" in self.load(self.call_stack-160, 160):
+                self.write(CONTROLLER+200, "H", 16)
+                self.write(CONTROLLER+456, "I", REPLY+512)
+                self.watch_payload = False
+            return ran
+        if not self.watch_header:
+            return super().run(count)
+        ran = super().run(1)
+        # Change the source after each field is committed. A second load
+        # of either the phase or the continuation word changes the reply.
+        if self.read(REPLY+15, "B") == (64,):
+            self.write(CONTROLLER+94, "B", 255)
+        if self.read(REPLY+81, "B") == (0x12,):
+            self.write(CONTROLLER+198, "H", 0xABCD)
+            self.watch_header = False
+        return ran
 
 
 def decode(data, offset=0):
@@ -63,7 +91,58 @@ def check_records(mode, data):
 
 
 def compare(elf, app):
-    pair = KernelPair(elf, app, ((CONTROLLER, 5924),), Board)
+    pair = KernelPair(elf, app, ((CONTROLLER, 5924), (REPLY-4, 108)), SdpBoard)
+
+    for response in (ATTRIBUTE, SEARCH):
+        for phase, count in ((1, 64), (2, 64), (255, 1), (255, 63), (255, 64)):
+            tail = b"\0" if phase == 255 else b"\x02\x12\x34"
+            length = 11 + count + len(tail)
+            for cpu in pair.both:
+                cpu.store(REPLY-4, b"\xa5"*108)
+                cpu.write(CONTROLLER+88, "B", 0x33)
+                cpu.write(CONTROLLER+94, "B", phase)
+                cpu.write(CONTROLLER+180, "H", 0x4567)
+                cpu.store(CONTROLLER+196, b"\xca\xfe")
+                cpu.write(CONTROLLER+198, "H", 0x1234)
+                cpu.watch_header = phase != 255
+            pair.call("sdp_header", 0x1E1088E, REPLY, length, response)
+            header = pack("<B4HB", 2, 0x2033, length, length-4, 0x4567, response)
+            header += pack(">HHH", 0xCAFE, length-9, count)
+            expected = header + b"\xa5"*count + tail
+            require(pair.factory.load(REPLY, 100) == expected.ljust(100, b"\xa5"), "SDP header")
+            require(all(not cpu.watch_header for cpu in pair.both), "Continuation offset written")
+
+    # Service boundaries are fixed in the host. Change the encoded
+    # inner HID length in the emulator and check the transfer size.
+    for mode, base, size in ((18, 0, 382), (19, 528, 570)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+92, "BxB", mode, 0)
+            address = cpu.symbols.get("sdp_services", 0x1E15EC5) + base + 4
+            cpu.store(address, pack(">H", size-4))
+        pair.call("sdp_attributes", 0x1E10914, HID, ATTRIBUTE)
+        require(pair.factory.events == pair.rebuilt.events, "HID record first fragment")
+        require(pair.factory.read(CONTROLLER+202, "H") == (size-3,), "Fixed HID record length")
+        for cpu in pair.both:
+            address = cpu.symbols.get("sdp_services", 0x1E15EC5) + base + 4
+            cpu.store(address, pack(">H", size-3))
+
+    for length in (95, 160):
+        record = bytearray(range(192))
+        record[64:66] = b"\xde\xc0"
+        for cpu in pair.both:
+            cpu.store(cpu.call_stack-160, bytes(160))
+            cpu.write(CONTROLLER+94, "B", 1)
+            cpu.write(CONTROLLER+198, "HHH", 64, 0, length)
+            cpu.write(CONTROLLER+456, "I", REPLY+256)
+            cpu.store(REPLY+256, record)
+            cpu.store(REPLY+512, b"\xee"*192)
+            cpu.watch_payload = True
+        pair.call("sdp_attributes", 0x1E10914, HID, ATTRIBUTE)
+        require(all(not cpu.watch_payload for cpu in pair.both), "Fragment copy observed")
+        require(pair.factory.events == pair.rebuilt.events, "Stable SDP source")
+        (_, _, packet), = pair.factory.events
+        count = min(length+3-64, 64)
+        require(packet[15:15+count] == record[64:64+count], "Fragment from original record")
 
     def query(mode, service, response):
         for cpu in pair.both:
