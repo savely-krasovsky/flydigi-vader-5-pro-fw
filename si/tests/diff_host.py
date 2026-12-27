@@ -316,6 +316,38 @@ def compare_acl(elf, app):
             require(events[0][0] == "acl" and events[0][1][8:10] == bytes([19, 25]), "Signaling")
     for cpu in pair.both:
         require(cpu.load(0x299c+45, 2) == b"\x24\x33", "Host task to motor feedback")
+    # Read the handle through an observable window. Return a different
+    # packet for the first byte read by the dispatcher. Only pool ownership
+    # follows the handle from before the handoff.
+    window = 0x30000
+    for owner, routed in ((48, 48), (79, 80), (80, 48), (0x130, 48), (0x130, 80)):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+216, "H", 0)
+            cpu.write(CONTROLLER+204, "H", 0)
+            data = bytearray(pack("<4H", owner | 0x2000, 20, 16, 0x1ff) + bytes(16))
+            reads = []
+
+            def read_acl(address, width, write, value):
+                offset = address - window
+                if not 0 <= offset < len(data):
+                    return cpu.mmio(address, width, write, value)
+                require(not write and offset+width <= len(data), "Read ACL window")
+                if len(reads) == 2:
+                    pack_into("<H", data, 0, routed | 0x2000)
+                reads.append((offset, width))
+                return int.from_bytes(data[offset:offset+width], "little")
+
+            cpu.cpu.set_mmio(read_acl)
+            try:
+                cpu.deliver(ACL, argument=window, length=len(data))
+            finally:
+                cpu.cpu.set_mmio(cpu.mmio)
+            require(reads[:3] == [(0, 1), (1, 1), (0, 1)], "Pool and route handle read order")
+            require(cpu.events[-1] == ("classic release" if owner < 80 else "le release", window),
+                    "ACL packet returned to its original pool")
+            channel = 216 if routed == 48 else 204
+            require(cpu.read(CONTROLLER+channel, "H") == (0x1ff,), "Dispatch the new handle")
+        pair.check("host_task")
     return pair.results()
 
 
