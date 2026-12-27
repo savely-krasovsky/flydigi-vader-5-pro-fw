@@ -98,6 +98,45 @@ def compare(elf, app):
                     "Observed the phase change and first normalization")
             require(cpu.read(STATE, "I") == (buttons,), "Buttons before the phase change")
             require(cpu.read(STATE+11, "B")[0] > 0, "Right stick before left normalization")
+    # Blocking the left stick arms a seven-frame hold and consumes
+    # the first frame immediately. The right stick has no such hold.
+    for side, kind, step in ((0, 20, 0), (0, 22, 0), (0, 40, 7), (0, 42, 8),
+                             (1, 21, 0), (1, 22, 0)):
+        pair.initialize(rng)
+        traces = []
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.store(MAPPING, b"\xff"*900)
+            cpu.write(MAPPING+16+9*side, "B", 10)
+            cpu.store(CHORDS, b"\xff"*36)
+            cpu.write(INPUT, "I4B", 0, 128, 128, 128, 128)
+            cpu.write(TRACKS, "BBBB", 1, 0, 0, kind)
+            cpu.write(TRACKS+14, "BB", 2, step)
+            cpu.write(STATE+22+side, "B", 5)
+            cpu.write(STATE+25+side, "B", 3)
+            trace = []
+            traces.append(trace)
+
+            def observe(cpu, trace=trace):
+                values = tuple(cpu.read(STATE+field, "B")[0] for field in (28, 22+side, 25+side))
+                if not trace or trace[-1] != values:
+                    trace.append(values)
+                return values[1:] == (0, 0)
+
+            cpu.observe = observe
+        pair.tick()
+        expected = [(0, 5, 3)]
+        if not side:
+            expected.extend(((7, 5, 3), (6, 5, 3)))
+        delay = 0 if side else 6
+        expected.extend(((delay, 0, 3), (delay, 0, 0)))
+        require(traces[0] == traces[1] == expected, f"Follow block {side}: {traces}")
+        for cpu in pair.both:
+            cpu.write(TRACKS+3, "B", 255)
+        for _ in range(7):
+            pair.tick()
+            delay = max(delay-1, 0)
+            require(pair.factory.read(STATE+28, "B") == (delay,), "Remaining follow hold")
     # A direct mapping starts a contact and calls out for its jitter.
     # Replace both flags and hold counts inside that callback.
     for keep, changed in product(range(4), repeat=2):
