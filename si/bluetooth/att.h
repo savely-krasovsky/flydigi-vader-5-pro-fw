@@ -32,6 +32,13 @@ _Static_assert(sizeof(LeRequest) == 6, "LE request fields");
 
 enum { LE_HID_PROFILE = 1, LE_SERIAL_PROFILE = 4 };
 
+/* ATT replies retain the two little-endian octets of each H4 field.
+ * The packet boundary and broadcast bits have already been stripped. */
+typedef struct {
+    uint8_t handle[2], channel[2];
+} AttBearer;
+_Static_assert(sizeof(AttBearer) == 4, "ATT handle and channel");
+
 void att_discover(const uint8_t *pdu, uint16_t type);
 void att_update_parameters(void);
 
@@ -45,9 +52,7 @@ void att_descriptor(uint16_t handle, uint16_t uuid);
 void att_write_complete(void);
 void att_read_word(uint16_t value);
 void att_read_zero(void);
-void att_read_enabled(void);
-void att_read_value(const void *value, uint8_t length);
-void att_read(unsigned handle);
+void att_read(unsigned handle, AttBearer bearer);
 void att_read_blob(uint16_t handle);
 /* Up to 244 data octets followed by one readable spare octet. */
 void att_blob(const uint8_t *value, uint8_t length);
