@@ -4,12 +4,12 @@
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/rx_banks.h"
-#include "bluetooth/commands.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/radio_link.h"
 #include "bluetooth/transport.h"
 #include "driver/br23.h"
+#include "reconstruction/catalog.h"
 #include <string.h>
 
 enum {
@@ -23,8 +23,6 @@ enum {
     POWER_UPDATED = 1,
     TEST_EDR = 32,
 };
-
-static const uint8_t test_pattern[] = {0, 0, 1, 0xaa, 0, 0, 0, 0, 0, 0x0f};
 
 static inline void queue_payload(RadioLink *link, unsigned size, const uint8_t *payload)
 {
@@ -43,7 +41,7 @@ static inline void queue_payload(RadioLink *link, unsigned size, const uint8_t *
     if (payload)
         memcpy(packet->data, payload, size);
     else if (test->scenario != TEST_PATTERN)
-        memset(packet->data, test_pattern[test->scenario], size);
+        memset(packet->data, catalog.test_pattern[test->scenario], size);
     radio_test_enqueue(&packet->queue, &link->user);
 }
 
@@ -80,7 +78,7 @@ static void finish_packet(RadioLink *link, RadioFrame *frame, TransmitPacket *pa
     if (packet->actions & APPLY_TEST) {
         radio_test_configure(link);
         if (link->test->scenario == TEST_OFF) {
-            lmp_emit_event(TEST_COMPLETE, opcode_only, 0);
+            lmp_emit_event(TEST_COMPLETE, catalog.opcode_only, 0);
             lmp_free(link->test);
             link->test = NULL;
         }

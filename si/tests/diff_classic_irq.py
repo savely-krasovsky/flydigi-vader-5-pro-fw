@@ -909,6 +909,8 @@ def compare_test(elf, app):
         counts += pair.counts
         reached.update(pair.factory.coverage())
 
+    # Hardware generation (scenario 4) is covered by observe_test_descriptor.
+    patterns = {1: 0, 2: 1, 3: 0xaa, 9: 0x0f}
     for scenario in range(10):
         pair, link, frame, _ = setup_test(elf, app, scenario)
         for i, status in enumerate((0, 0x8200, 0x9203, GOOD, GOOD | 3, GOOD | 4, GOOD | 14)):
@@ -917,6 +919,12 @@ def compare_test(elf, app):
                 cpu.write(link+39, "B", 8 if i & 1 else 0)
                 cpu.write(link+43, "B", 1)
             receive(pair, frame, status, i+1, bank=i & 1, header=(32 << 3) | 2)
+            if scenario in patterns:
+                expected = bytes([patterns[scenario]]) * 7
+                for packet in pair.factory.read(link+264, "II"):
+                    require(packet and pair.factory.read(packet+8, "HH") == (7, 7) and
+                            pair.factory.load(packet+24, 7) == expected,
+                            f"DUT payload for scenario {scenario}")
             if status == GOOD | 4 and scenario in (5, 6, 7, 8):
                 packet, = pair.factory.read(link+268, "I")
                 require(packet and pair.factory.load(packet+24, 27) == bytes(range(27)),

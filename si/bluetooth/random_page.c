@@ -10,6 +10,7 @@
 #include "bluetooth/radio_test.h"
 #include "bluetooth/transport.h"
 #include "driver/br23.h"
+#include "reconstruction/catalog.h"
 #include <string.h>
 
 enum {
@@ -180,6 +181,7 @@ void random_page_timeout(void)
          * after cancellation has cleared it. Keep that bus address. */
         uintptr_t address =
             (uintptr_t)random_page + offsetof(struct RandomPage, remote.peer.address);
-        lmp_emit_event(SEARCH_TIMEOUT, page_complete_fields, 4, 0, (const uint8_t *)address, 1, 0);
+        lmp_emit_event(SEARCH_TIMEOUT, catalog.page_complete_fields, 4, 0, (const uint8_t *)address,
+                       1, 0);
     }
 }

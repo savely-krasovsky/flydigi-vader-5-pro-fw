@@ -147,7 +147,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u ccm_transfer -u aes_encrypt_block \
        -u radio_voice_space -u radio_bit_offset -u classic_request_sleep -u classic_cancel_supervision \
        -u radio_rx_pointer -u radio_sniff_init -u receive_limit -u receive_capacity \
        -u radio_allocate_address -u radio_stop_random_page -u radio_prepare_rx \
-       -u discovery_cancel_alarm -u radio_test_configure \
+       -u discovery_cancel_alarm -u radio_test_configure -u test_pattern \
        -u early_init -u gpio_ports -u timer_user_start \
        -u spi_enable -u spi_disable -u exchange_report \
        -u buttons_trigger -u frame_checksum -u frame_stage -u frame_send -u frame_init -u board_update_pairing \
