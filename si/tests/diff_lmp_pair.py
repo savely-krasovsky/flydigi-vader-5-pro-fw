@@ -40,7 +40,7 @@ def compare(elf, app):
 
 class PairingLink(DiscoveryPort):
     # Observe the link flags, context owner, fragment counts and pairing phase.
-    ordered_windows = ((FIRST+76, 4), (FIRST+136, 4), (PAIR, 4), (PAIR+108, 4), (PAIR+192, 8))
+    ordered_windows = ((FIRST+76, 4), (FIRST+136, 4), (PAIR, 4), (PAIR+108, 4), (PAIR+192, 8), (REQUEST, 8))
 
 
 def setup(elf, app):
@@ -143,4 +143,49 @@ def compare_responder(elf, app):
         require(pair.factory.read(PAIR+197, "B") == (bit+1,), "Round counted on rejection")
         step = 77 if bit == 19 else 73
         require(pair.factory.read(FIRST+40, "BB") == (6, step), "Advance after rejection")
+    return pair.results()
+
+
+def compare_passkey_reply(elf, app):
+    pair, link = setup(elf, app)
+    for cpu in pair.both:
+        cpu.store(PAIR, bytes(208))
+        cpu.write(PAIR+196, "B", 2)
+        cpu.write(FIRST+40, "BBB", 6, 75, 1)
+        cpu.write(REQUEST, "II", 0xc60, 3)
+        cpu.regs[RANDOM] = RANDOM_WORD
+    pair.call("lmp_slave_pair", 0x1E27AF2, FIRST, 0, 0, DATA, REQUEST)
+    require(pop(pair, link) == bytes([254, 30, 3]), "Forward keypress notification")
+    for cpu in pair.both:
+        cpu.write(REQUEST, "II", 0x42e, 987654)
+    pair.call("lmp_slave_pair", 0x1E27AF2, FIRST, 0, 0, DATA, REQUEST, budget=100000)
+    require(pair.factory.read(PAIR+200, "I") == (987654,), "Four-byte host passkey")
+    require(pair.factory.read(FIRST+41, "B") == (71,), "Await peer number")
+    require(pop(pair, link) == bytes([126])+pair.factory.load(PAIR+68, 16), "Local commitment")
+    return pair.results()
+
+
+def compare_fragment_owner(elf, app):
+    pair, _ = setup(elf, app)
+    replacement = PAIR+256
+    pair.windows += ((replacement, 208),)
+    for role, start in (("lmp_master_pair", 0x1E2848A), ("lmp_slave_pair", 0x1E27AF2)):
+        for cpu in pair.both:
+            cpu.write(FIRST+136, "I", PAIR)
+            cpu.write(FIRST+40, "BB", 5 if role == "lmp_master_pair" else 6, 70)
+            cpu.write(PAIR+3, "B", 16)
+            cpu.write(replacement+3, "B", 0)
+            cpu.write(replacement+194, "B", 48)
+
+            def submit(connection, fields, opcode, payload, machine=cpu):
+                machine.events.append(("fragment", connection, opcode, payload))
+                machine.write(connection+136, "I", replacement)
+
+            cpu.hook(cpu.symbols.get("lmp_response", 0x1E1CCBA), submit)
+        pair.call(role, start, FIRST, 6, 124, DATA, REQUEST)
+        for cpu in pair.both:
+            require(("fragment", FIRST, 124, PAIR+20) in cpu.events, "Submit from original owner")
+            require(cpu.read(PAIR+3, "B") == (16,), "Leave previous progress intact")
+            require(cpu.read(replacement+3, "B") == (16,), "Advance current owner")
+            require(cpu.read(FIRST+41, "B") == (70,), "More fragments to follow")
     return pair.results()
