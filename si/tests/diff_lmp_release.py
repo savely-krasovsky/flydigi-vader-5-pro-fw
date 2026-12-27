@@ -115,8 +115,17 @@ def compare_pending(elf, app):
     require(pair.factory.read(FIRST+120, "5I") == (0,)*5, "Services released")
     require(event(pair) == bytes.fromhex("05 0b 00 2000 16 02") + PEER, "Voice released")
     require(event(pair) == bytes.fromhex("14 06 00 0800 00 0000"), "Sniff released")
+    # Each host completion can arrive on a separate pass. Only the
+    # final completion may report the detach and release the link.
     for cpu in pair.both:
         cpu.write(held+11, "B", 1)
+    pair.call("lmp_release_connections", 0x1E1F41A, budget=100000)
+    delays(pair, 2)
+    require(pair.factory.read(PENDING, "II") == (second, second), "Last host credit retained")
+    require(pair.factory.read(second, "II") == (PENDING, PENDING), "Single pending host packet")
+    require(event(pair) is None, "No duplicate service reports")
+
+    for cpu in pair.both:
         cpu.write(second+11, "B", 1)
     pair.call("lmp_release_connections", 0x1E1F41A, budget=100000)
     delays(pair, 1, 40)
