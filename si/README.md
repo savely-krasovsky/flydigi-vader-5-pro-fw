@@ -1494,6 +1494,11 @@ and verify the coordinates for all six normal and reversed stick steps.
 and filtered coordinates. At a radius of 115, the second pass uses the
 intermediate level of 128 even though the stored magnitude is 127.
 
+The [controls stage](profile/controls.c) takes the button snapshot before
+incrementing the touch report phase, then samples both sticks before
+normalizing either. Changing the input at each boundary tests which frame
+supplies the mask and the right stick, including phase wraparound.
+
 The [Flashplay frame](profile/frame.c) reads the uncalibrated Main axes
 and forwards the selected feedback levels to the SPI reply. During
 [output](profile/output.c) a contact packet carries three five-byte
