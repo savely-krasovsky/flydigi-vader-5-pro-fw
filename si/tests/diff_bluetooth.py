@@ -98,6 +98,7 @@ def compare_format(elf, app):
             ("", ()), ("?1!H", (0xFF, 0x12345)), ("1A1", (1, source, 3)),
             ("1Hc05", (3, 0xBEEF, source)), ("12A", (1, 2, source)),
             ("1C248", (0, source)), ("1b03", (1, 2, 3, 4)),
+            ("L1B", (17, 0xE0, source)), ("lHB", (9, 0x1234, source+8)),
             ("Lb00B", (21, source)), ("lB2LB", (6, source, 5, 8, source+32))):
         for machine in pair.both:
             machine.store(descriptor, fmt.encode() + b"\0")

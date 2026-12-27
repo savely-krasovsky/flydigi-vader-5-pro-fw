@@ -243,17 +243,15 @@ so that unrelated stereo audio policy is left out. Its 24 bytes match. The
 toolbox code is larger and occupies a different address. A loopback test compares both
 outputs and all 24 reads from the random number register in each emulator.
 
-The link pulls `authentication.o` from `btctrler.a`. The same archive supplies
-`vsprintf.o` as compiler IR. We compile this controller formatter separately
-because it uses ordinary copy loops. Application code uses the R3 repeat
-instruction for fixed-length copies and clears, including the directory
-name buffers. The reconstructed C code supplies the assertion handler,
-byte order conversion and allocation from the receive pool. See `si/out/sdk/layout.map` for library membership.
+The link pulls `authentication.o` from `btctrler.a`. Both profiles use
+the reconstructed C implementations of the assertion handler, byte order
+conversion, controller packet formatting and receive pool allocation.
+See `si/out/sdk/layout.map` for library membership.
 
 [The SDK layout](reconstruction/sdk.map) places entire compiler sections.
 The linker places the adapters in free space. As in the native modules, each match
 requires a complete named function or section at its original address.
-The SDK subtotal of 4,410 code bytes and 1,672 data bytes comes from vendor
+The SDK subtotal of 3,802 code bytes and 1,665 data bytes comes from vendor
 IR. The same toolbox appears in thirteen releases. This match alone cannot
 identify the SDK version. Two arithmetic helpers differ in size and shift
 later functions in their section. No space is inserted to compensate.
@@ -1314,11 +1312,18 @@ address is compared against the first slot even when the saved index
 points elsewhere. The test supplies both matching and distinct addresses.
 
 The controller's [packet formatter](bluetooth/format.c) packs little-endian
-integers, connection handles, addresses and byte strings. The SDK build
-replaces both C functions with the vendor's binary packet routines
-`__vsprintf_len` and `__vsprintf`. These have a different ABI from the
-standard C text formatter. A `bNN` list resets the size accumulator, even
-when the encoder has already written fields. The tests check both results.
+integers, connection handles, addresses and byte strings. Both profiles
+reproduce the 224-byte size routine and 346-byte encoder from C. The
+functions correspond to BR23 `__vsprintf_len` and `__vsprintf`, which use
+a binary descriptor language. A `bNN` list resets the size accumulator,
+even when the encoder has already written fields.
+
+All controller descriptors are firmware constants. A block (`B`) requires
+a length from `L` or `l`. The latter also emits the low length byte.
+The CSR Harmony reply uses `LB` to echo its payload. The host command
+encoder in [hci.c](bluetooth/hci.c) has a separate format in which `B`
+denotes a Bluetooth address. [Formatter tests](tests/diff_bluetooth.py)
+check length and payload separately, including intervening fields.
 
 The [controller packet pool](bluetooth/packet_pool.c) has two circular
 lists. Packets remain in the queue after a consumer claims them. A second

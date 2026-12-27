@@ -18,16 +18,8 @@ $(TOOLBOX) $(CONTROLLER):
 ifeq ($(SDK),1)
 OUT ?= out/sdk
 SDK_MODE := --sdk
-SDK_REPLACED := bluetooth/format.c
 ADAPTERS := $(addprefix $(OUT)/sdk/,config.o ssp.o classic.o curve.o)
-SDK_INPUTS := $(ADAPTERS) $(OUT)/sdk/params.o $(OUT)/sdk/vsprintf.o $(CONTROLLER) $(TOOLBOX)
-
-# The controller formatter uses ordinary copies instead of the REP
-# lowering used by the application. Compile its SDK IR separately.
-$(OUT)/sdk/vsprintf.o: $(CONTROLLER) sdk/Makefile.inc | sdk
-	@mkdir -p $(@D)
-	$(BIN)ar p $(CONTROLLER) vsprintf.o | $(PI32_CLANG) -target pi32v2 -mcpu=r3 \
-	    -ffunction-sections $(OPT) -c -x ir - -o $@
+SDK_INPUTS := $(ADAPTERS) $(OUT)/sdk/params.o $(CONTROLLER) $(TOOLBOX)
 
 # Link only the controller's pairing parameter. A relocatable LTO link
 # exports all of lmp.o and would retain unrelated TWS policy tables.
@@ -43,6 +35,5 @@ $(ADAPTERS): sdk/Makefile.inc | sdk
 SDK_LINK := -u ssp_public_key -u ssp_shared_secret \
        -u ssp_confirm -u ssp_compare -u ssp_check -u ssp_link_key \
        -u classic_encryption_key -u classic_authenticate -u classic_initialization_key \
-       -u classic_combination_key -u __vsprintf_len -u __vsprintf \
-       --defsym=packet_size=__vsprintf_len --defsym=packet_encode=__vsprintf
+       -u classic_combination_key
 endif
