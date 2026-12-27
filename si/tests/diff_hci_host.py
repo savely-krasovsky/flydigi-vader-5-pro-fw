@@ -1,0 +1,264 @@
+"""Follow a peripheral connection through the booted controller and host tasks.
+
+The port supplies completed DMA descriptors and raises IRQ 38 at user-task
+boundaries. This checks the firmware's processing of received bytes and
+transmit completions, without modelling RF propagation or on-air timing.
+"""
+
+from collections import Counter
+from pathlib import Path
+from struct import pack
+
+from board import CONTROLLER, packet as board_packet
+from diff_dongle import boot_model, boot_pointers, check_hci, compare_state
+from diff_le import RADIOS, SLOTS, list_entries
+from diff_le_adv import PEER
+from diff_le_link import connect_payload
+from diff_le_rx import RX_IRQ, descriptor, receive_buffer
+from diff_reset import load_image
+from kernel import RUNNING
+from le_callbacks import CALLBACKS, check_tables
+from machine import DATA, FLASH, require
+
+TX = RADIOS+384
+ATT = 4
+
+
+def observe_host(cpu):
+    """Observe the original calls, including who owns the received DMA buffer."""
+    events = []
+
+    def owner():
+        task, = cpu.read(RUNNING, "I")
+        return cpu.load(task+8, 8)
+
+    def write(kind, packet, size, _):
+        require(owner() == b"btctrler", "H4 producer")
+        events.append(("H4", kind, packet, cpu.load(packet, size)))
+
+    def post(target, kind, count, data):
+        if target == cpu.symbols.get("stack_name", 0x1E1486C):
+            events.append(("post", kind, cpu.read(data, f"{count}I") if count else ()))
+
+    def receive(packet, size, *_):
+        require(owner() == b"btstack\0", "Host ACL consumer")
+        events.append(("receive", packet, cpu.load(packet, size)))
+
+    def route(packet, size, *_):
+        require(owner() == b"btstack\0", "Direct ACL producer")
+        length, = cpu.read(packet+2, "H")
+        events.append(("route", packet, size, cpu.load(packet, length+4)))
+
+    def release(packet, *_):
+        require(owner() == b"btstack\0", "Host DMA release")
+        events.append(("release", packet))
+
+    for symbol, address, callback in (("h4_write", 0x1E18172, write),
+                                      ("task_post", 0x259E, post),
+                                      ("controller_route_acl", 0x1E184DC, route),
+                                      ("host_acl", 0x1E10B7E, receive),
+                                      ("le_release_acl", 0x1E1A880, release)):
+        cpu.observe_call(cpu.symbols.get(symbol, address), callback)
+    return events
+
+
+def compare_mailboxes(a, b):
+    """Compare both TCBs and the queue words published since task creation."""
+    names = {b"btctrler", b"btstack\0"}
+    for mail in list_entries(a, 0x11694):
+        task, = a.read(mail+8, "I")
+        name = a.load(task+8, 8)
+        if name not in names:
+            continue
+        names.remove(name)
+        require(a.load(task, 92) == b.load(task, 92), f"{name} task context")
+        head, end, write = a.read(mail+12, "3I")
+        count, capacity, width = a.read(mail+68, "3I")
+        # The short exchange stays in the first pass through each ring.
+        # Bytes beyond write still belong to previously freed stack pages.
+        require(width == 4 and head == mail+92 and end == head+capacity*4 and
+                head+4*count <= write < end, f"{name} mailbox bounds")
+        require(a.load(mail, write-mail) == b.load(mail, write-mail), f"{name} mailbox")
+    require(not names, "Missing controller or host queue")
+
+
+def compare(elf, app):
+    Boot = boot_model()
+    a, b = Boot(app=app), Boot(elf=elf)
+    load_image(b, elf)
+    relocated = Path(elf).name == "application.elf"
+    pointers = boot_pointers(b.symbols, relocated=relocated)
+    check_tables(a, False)
+    check_tables(b, relocated)
+    callbacks = b.symbols["le_link_callbacks"]
+    require(relocated or callbacks == CALLBACKS, "LE callbacks moved in the layout link")
+    pointers.bind(RADIOS+476, CALLBACKS, callbacks)
+    for cpu in (a, b):
+        require(not any(FLASH <= pc < DATA for pc in cpu.hooks), "Application hook")
+        cpu.launch(20, 1)
+    trace = a.start_host(20, 1)
+    require(trace == b.start_host(20, 1), "LE host setup")
+    check_hci(trace, 20, 1)
+    require(a.read(SLOTS, "I") == (RADIOS,), "Active advertiser")
+    host, = a.read(CONTROLLER+508, "I")
+    arena, = a.read(host, "I")
+    original, linked = observe_host(a), observe_host(b)
+    counts = Counter()
+
+    def check():
+        compare_state(a, b, pointers)
+        compare_mailboxes(a, b)
+        require(a.load(host, 12) == b.load(host, 12) and
+                a.load(arena, 2048) == b.load(arena, 2048), "HCI host and event memory")
+        link, table = a.read(RADIOS+472, "II")
+        if table == CALLBACKS:
+            require(a.load(link, 304) == b.load(link, 304), "LE link state")
+            for transfer in list_entries(a, link+124):
+                require(a.load(transfer, 12) == b.load(transfer, 12), "ACL transfer")
+        require(original == linked, "H4, mailbox and DMA ownership trace")
+
+    def check_event(expected):
+        require(len(original) == 2 and original[0][:2] == ("H4", 4) and
+                original[0][3] == expected and original[1] == ("post", 0x400001, ()),
+                "H4 event and host mailbox wake")
+
+    def interrupt():
+        original.clear()
+        linked.clear()
+        for cpu in (a, b):
+            cpu.tracking = True
+            cpu.regs[20] = 1 << 8
+            boundary = cpu.cpu.pc
+            cpu.pulse(RX_IRQ)
+            require(cpu.resume(cpu.cpu.pc, 50000, (boundary,)) == boundary, "LE ISR return")
+        check()
+        return advance()
+
+    def advance():
+        first = a.next_frame()
+        require(first == b.next_frame(), "Scheduled LE frame")
+        check()
+        return [(kind, data) for kind, data in first if kind != "led"]
+
+    check()
+    for cpu in (a, b):
+        advertiser, = cpu.read(RADIOS+472, "I")
+        address = cpu.load(advertiser+5, 6)
+        packet = receive_buffer(cpu, 1)
+        descriptor(cpu, 1, 1, 0x45, 34 << 8)
+        cpu.store(packet+25, connect_payload(PEER, address, 5))
+    require(not interrupt(), "Unexpected host response to connection")
+    link, = a.read(RADIOS+472, "I")
+    require(a.read(link+112, "H") == (0x50,), "Connected LE handle")
+    complete = bytes.fromhex("3e13010050000101")+PEER+bytes.fromhex("28000200640000")
+    check_event(complete)
+    counts["LE scheduled connection"] += 1
+
+    def receive(bank, att):
+        payload = pack("<HH", len(att), ATT)+att
+        packet = receive_buffer(a, bank)
+        for cpu in (a, b):
+            cpu.write(RADIOS+16, "H", bank)
+            cpu.write(RADIOS+102+bank, "B", 1)
+            require(receive_buffer(cpu, bank) == packet, "RX bank address")
+            descriptor(cpu, bank, 0x101, 0, len(payload) << 8 | 2)
+            cpu.store(packet+25, payload)
+        received = pack("<HH", 0x2050, len(payload))+payload
+        pointer = packet+21
+        packets = interrupt()
+        require(original[:3] == [("H4", 2, pointer, received),
+                                 ("post", 0x400002, (pointer, len(received))),
+                                 ("receive", pointer, received)], "ACL packet handoff")
+        counts["LE scheduled ATT request"] += 1
+        return pointer, packets
+
+    def bank_content(index, data, llid=2):
+        tx, = a.read(TX+4*index, "I")
+        header, size = a.read(tx+12, "HB")
+        require((header >> 4 & 3, size, a.load(tx+16, size)) ==
+                (llid, len(data), data), "TX bank content")
+
+    def acknowledge(*banks, completed=1):
+        for cpu in (a, b):
+            for index in banks:
+                cpu.write(RADIOS+100+index, "B", 1)
+        packets = interrupt()
+        for index in banks:
+            require(a.read(TX+4*index, "I") == (0,), "TX bank still in use")
+        if completed:
+            event = pack("<BBBHH", 0x13, 5, 1, 0x50, completed)
+            require(packets == [(4, event)], "HCI completion count")
+            check_event(event)
+            require(a.read(link+124, "II") == (link+124, link+124), "Outstanding ACL leak")
+        else:
+            require(not original and not packets, "Early ACL acknowledgement")
+        counts["LE scheduled TX completion"] += 1
+
+    def request(bank, att, response):
+        pointer, packets = receive(bank, att)
+        reply = pack("<HH", len(response), ATT)+response
+        require(packets == [(2, pack("<HH", 0x50, len(reply))+reply)], "ATT response")
+        require(original[3:] == [("release", pointer)], "ACL released exactly once")
+        transfer, = a.read(link+124, "I")
+        fragments = [reply[i:i+27] for i in range(0, len(reply), 27)]
+        require(a.read(transfer+8, "B") == (len(fragments),), "Outstanding ACL fragments")
+        for index, data in enumerate(fragments):
+            bank_content(index, data, 1 if index else 2)
+            acknowledge(index, completed=int(index+1 == len(fragments)))
+
+    request(0, b"\x02\x85\0", b"\x03\x17\0")
+    request(1, b"\x0a\x0e\0", b"\x0b7.1.2.1")
+    # The firmware returns all six characteristic declarations even though
+    # it advertised MTU 23. Only the second bank completes this ACL packet.
+    request(0, pack("<BHHH", 8, 22, 40, 0x2803),
+            bytes.fromhex("0907 17000218004a2a 1900041a004c2a 1b00021c004b2a "
+                          "1d001a1e004d2a 21001a22004d2a 25001a26004d2a"))
+
+    def command(bank, data):
+        pointer, packets = receive(bank, b"\x52\x27\0"+data)
+        require(not packets and original[3:] == [("release", pointer)] and
+                a.read(TX, "II") == (0, 0), "Unexpected write command response")
+
+    # Main's board_exchange consumes CompanionFeedback at bytes 12 and 13
+    # of the SPI frame. Check replacement and stop before the next sample.
+    sample = bytes((80, 127, 127, 127, 127))+bytes(19)
+    frame = board_packet(0x24, sample)
+    for index, levels in enumerate((b"\x29\x8a", b"\x19\x06", b"\0\0")):
+        command(index % 2, b"\x11"+levels)
+        reply = a.transaction(frame)
+        require(reply == b.transaction(frame) == board_packet(0x24, reply[4:31]) and
+                reply[12:14] == levels, "HID motor levels in the Main response")
+        require(a.load(CONTROLLER+944, 24) == sample, "Main input sample")
+        check()
+        counts["LE motor command to Main"] += 1
+
+    # The identity query is silent until the UART characteristic is enabled.
+    version = b"\xa5\x01"
+    command(1, version)
+    pointer, packets = receive(0, pack("<BHH", 18, 41, 1))
+    require(packets == [(2, bytes.fromhex("500005000100040013"))] and
+            len(original) == 3, "CCCD Write Response precedes the one-tick delay")
+    bank_content(0, b"\x01\0\x04\0\x13")
+    require(a.read(CONTROLLER+91, "B") == (1,), "Host enabled notifications")
+
+    def direct(pointer, packets, expected, size):
+        require(not packets and len(original) == 5 and original[3][0] == "route" and
+                original[3][2:] == (size, expected) and original[4] == ("release", pointer),
+                "Direct ACL send before RX release")
+
+    # Resuming the sleeping host after one tick adds a second transfer
+    # to the list. This time each TX bank holds a complete ACL packet.
+    update = pack("<HHBB5H", 12, 5, 0x12, 1, 8, 9, 9, 99, 600)
+    direct(pointer, advance(), pack("<HH", 0x50, len(update))+update, 20)
+    bank_content(1, update)
+    acknowledge(0, 1, completed=2)
+
+    pointer, packets = receive(1, b"\x52\x27\0"+version)
+    identity = version+bytes(4)+b"\x36\x05"+bytes(11)
+    value = identity+bytes([sum(identity) & 255])
+    notification = pack("<HHBH", 23, ATT, 0x1B, 39)+value
+    # The router sees a separate count one byte shorter than the ACL.
+    direct(pointer, packets, pack("<HH", 0x2050, len(notification))+notification, 30)
+    bank_content(0, notification)
+    acknowledge(0)
+    return counts, a.coverage()

@@ -214,14 +214,19 @@ def start_advertising(pair, policy):
     return pair.factory.read(RADIOS+472, "I")[0]
 
 
-def connect_request(cpu, packet, kind, address, accuracy):
-    from diff_le_adv import LOCAL
+def connect_payload(address, local, accuracy):
     from struct import pack
 
     ll = pack("<4s3sBHHHH5sB", b"abcd", b"xyz", 1, 2, 40, 2, 100, b"\xff"*4+b"\x1f",
               accuracy << 5 | 5)
+    return address+local+ll
+
+
+def connect_request(cpu, packet, kind, address, accuracy):
+    from diff_le_adv import LOCAL
+
     cpu.write(packet+8, "HB", 5 | kind << 7, 34)
-    cpu.store(packet+25, address+LOCAL+ll)
+    cpu.store(packet+25, connect_payload(address, LOCAL, accuracy))
 
 
 def compare_requests(elf, app):
