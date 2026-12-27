@@ -133,6 +133,7 @@ archive and implements the board's packet and link layouts in C.
 
 ```sh
 python3 si/research/sdk/trim.py work/si/ac63
+python3 si/research/sdk/trim.py work/si/ac63 --history
 make -C si diff
 ```
 
@@ -146,7 +147,21 @@ SI 3.6.0.5 requests **20 bytes** at `0x1e17050` and writes the same length
 at `0x1e1793c`. The [warm start](../../tests/diff_radio_pll.py) and
 [cold start](../../tests/diff_radio_measure.py) tests observe these calls
 in the factory image and the C build. Substituting the SDK routine would
-change the stored format. This check identifies the record layout only.
+change the stored format.
+
+The history scan finds a closer match in **BD29**. Of the 104
+controller archives, 18 BD29 blobs use record 93, a 22-byte staging
+buffer, a 20-byte transfer and two 18-byte CRC16 inputs. Two older BD29
+blobs use record 94 with the same sizes. One example for record 93 is
+`cpu/bd29/liba/btctrler.a` at the pinned history revision, blob
+`8a020fba6a6545473a1a1e883d0be457308e58cb`.
+
+This matches the SI stack layout. After saving 13 words, `radio_start`
+reserves 296 bytes. At `0x1e17002` it passes `sp+28` for the oscillator
+record, then at `0x1e1704a` it passes `sp+6` for the RF trim. The transfer
+length includes the CRC. The two bytes up to the oscillator record stay
+untouched through a cold calibration. These observations identify the
+storage contract only. They do not establish CPU or RF compatibility.
 
 ## LE and cross-target checks
 

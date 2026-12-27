@@ -127,6 +127,7 @@ class MeasuringPort(MeasurementHardware, CalibrationPort):
 
     def read_record(self, key, dst, size, unused):
         if key == 93 and self.missing:
+            self.check_record(key, dst, size)
             self.events.append(("missing", key, size))
             return 0xffffffff
         return super().read_record(key, dst, size, unused)
@@ -148,6 +149,7 @@ def compare(elf, app):
         pair = RadioPair(elf, app, (*WINDOWS, (CONFIG, 1028), (TRIM, 20), (0x4D58, 160)), MeasuringPort)
         for cpu in pair.both:
             cpu.store(cpu.call_stack-capture_frame, b"\xa5"*260)
+            cpu.store(cpu.frame+6, b"\xa5"*22)
             cpu.write(CONFIG+11, "B", 1)
             cpu.store(CONFIG+24, b"\xff"*32)
             cpu.records[110] = bytes(6)
@@ -169,6 +171,7 @@ def compare(elf, app):
                 cpu.levels = ((80,), (0,))
         pair.call("radio_start", 0x1E16D90, budget=9000000)
         for cpu in pair.both:
+            require(cpu.load(cpu.frame+26, 2) == b"\xa5"*2, "Unused trim buffer tail")
             require(cpu.target == cpu.call_stack-capture_frame, "ADC capture frame")
             require(cpu.load(cpu.target+256, 4) == b"\xa5"*4, "ADC spare word untouched")
         factory = pair.factory
