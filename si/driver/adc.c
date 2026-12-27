@@ -95,7 +95,7 @@ void adc_start(void)
     interrupt_register(IRQ_ADC, 0, adc_irq);
     timer_user_start();
 
-    unsigned bus = clock_rate("lsb");
+    int bus = clock_rate("lsb");
     interrupt_register(IRQ_TIMER3, 3, adc_timer_irq);
     TIMER3->count = 0;
     TIMER3->period = bus / 40000;

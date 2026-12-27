@@ -109,6 +109,17 @@ def compare_trim(elf, app):
         require(pair.factory.read(POWER+65, "B") == (expected,), "Sleep setting")
         counts.update(pair.counts)
         coverage.update(pair.factory.coverage())
+    # A high-bit test value distinguishes signed truncation from an
+    # unsigned divider or a floor, even when normal rates agree.
+    pair = AdcPair(elf, app)
+    for cpu in pair.both:
+        cpu.setup_board()
+        cpu.write(0x119A8, "i", -80001)
+        cpu.start_adc(0, [584]*10 + [351]*10)
+    pair.check("adc_clock")
+    require(pair.factory.regs[TIMER3+8] == 0xFFFFFFFE, "Signed Timer3 period")
+    counts.update(pair.counts)
+    coverage.update(pair.factory.coverage())
     return counts, coverage
 
 
