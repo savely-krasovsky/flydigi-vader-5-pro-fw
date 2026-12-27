@@ -17,7 +17,7 @@ class SwitchHost(Board):
     reply_buffer = Board.call_stack - 140
     ordered_windows = ((CONTROLLER, 6712), (0x72D8, 4), (INPUT, 80),
                        (reply_buffer, 100))
-    address_changes = ()
+    pending_changes = ()
     change_command = False
     observe = False
     interrupt_length = False
@@ -60,11 +60,11 @@ class SwitchHost(Board):
                     self.store(self.page_source, b"UPDATED!")
                     self.page_source = None
             steps = super().run(1)
-            if self.address_changes:
-                watch, value, dest, replacement = self.address_changes[0]
+            if self.pending_changes:
+                watch, value, dest, replacement = self.pending_changes[0]
                 if self.read(watch, "B") == (value,):
                     self.store(dest, replacement)
-                    self.address_changes = self.address_changes[1:]
+                    self.pending_changes = self.pending_changes[1:]
             if self.next_step is not None and self.read(self.reply_buffer + 10, "B") == (0x21,):
                 # The wired pairing step was sampled before the template copy.
                 self.write(INPUT + 11, "B", self.next_step)
@@ -169,14 +169,14 @@ def compare_addresses(pair):
             cpu.observe, cpu.pending, cpu.phases = True, False, []
             first = cpu.reply_buffer + 10 + offset
             cpu.write(first, "B", 0)
-            cpu.address_changes = [(first, ord("A" if pairing else "F"), CONTROLLER + 644, b"123456")]
+            cpu.pending_changes = [(first, ord("A" if pairing else "F"), CONTROLLER + 644, b"123456")]
             if pairing:
-                cpu.address_changes.append((CONTROLLER + 631, ord("P"), start + 12, b"UVWXYZ"))
+                cpu.pending_changes.append((CONTROLLER + 631, ord("P"), start + 12, b"UVWXYZ"))
 
         pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
         for cpu in pair.both:
             cpu.observe = False
-            require(not cpu.address_changes, "All address changes fired")
+            require(not cpu.pending_changes, "All address changes fired")
             if usb:
                 reply = cpu.load(CONTROLLER + 1692, 49)
             else:
@@ -187,10 +187,38 @@ def compare_addresses(pair):
                 require(cpu.load(CONTROLLER + 626, 6) == b"ZYXWVP", "Peer stored last byte first")
 
 
+def compare_mcu_status(pair):
+    # Mode 4 publishes the new MCU mode before reading a live status
+    # prefix. Change that prefix again after each of its eight bytes.
+    for count in range(1, 9):
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6712))
+            cpu.write(CONTROLLER + 123, "B", 0x21)
+            cpu.store(INPUT, bytes(80))
+            cpu.write(INPUT + 9, "B", 1)
+            cpu.write(INPUT + 19, "4B", 0x21, 0x21, 0, 4)
+            cpu.observe, cpu.pending, cpu.phases = True, False, []
+            status = CONTROLLER + 4364
+            output = cpu.reply_buffer + 25
+            cpu.store(output, bytes(8))
+            cpu.pending_changes = [
+                (CONTROLLER + 127, 4, status, b"ABCDEFGH!"),
+                (output + count - 1, ord("A") + count - 1, status, b"12345678!"),
+            ]
+        pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
+        for cpu in pair.both:
+            cpu.observe = False
+            require(not cpu.pending_changes, "MCU mode and status updates")
+            reply, = (p[9:] for k, ch, p in cpu.events if (k, ch) == ("hci", 2))
+            require(reply[15:24] == b"ABCDEFGH"[:count] + b"12345678"[count:] + b"\0",
+                    f"MCU status sample after byte {count}: {reply[15:24].hex()}")
+
+
 def compare(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 6712), (0x72D8, 2), (INPUT, 80)), SwitchHost)
     compare_routes(pair)
     compare_addresses(pair)
+    compare_mcu_status(pair)
     rng = Random(0x1E05E4E)
 
     def submit(usb, command, args, *, matching=False, extended=False, pending=False,
@@ -267,6 +295,15 @@ def compare(elf, app):
             dirty = int(usb and args[0] == 2)
             require(a.read(CONTROLLER + 324, "B") == (dirty,),
                     "Only wired pairing step 2 marks the profile dirty")
+        if command == 0x22:
+            mode, flags = state[532], state[332]
+            if not usb and args[0] == 0:
+                mode = 0
+            if not usb and args[0] == 1 and extended:
+                mode, flags = 1, flags | 1
+            require(a.read(CONTROLLER + 532, "B") == (mode,) and
+                    a.read(CONTROLLER + 332, "B") == (flags,),
+                    "MCU resume requires an extended wireless report")
         if command == 0x40:
             require(a.read(CONTROLLER+129, "B") == (1,), "IMU forced on")
         return reply

@@ -325,11 +325,8 @@ void switch_subcommand(const uint8_t *frame)
             } else {
                 if (wireless->data[0] == 0x21) {
                     controller.mcu_mode = wireless->data[2];
-                    if (controller.mcu_mode == 4) {
-                        const uint8_t *status = (const uint8_t *)&controller.mcu;
-                        for (unsigned i = 0; i < 8; ++i)
-                            reply->data[i] = status[i];
-                    }
+                    if (controller.mcu_mode == 4)
+                        switch_copy_payload(reply->data, &controller.mcu, 8);
                 }
                 acl_reply(packet);
             }
@@ -341,11 +338,16 @@ void switch_subcommand(const uint8_t *frame)
             if (controller.switch_usb) {
                 usb_reply(reply);
             } else {
-                if (!wireless->data[0])
-                    controller.report_mode = 0;
-                else if (wireless->data[0] == 1 && controller.switch_mode == SWITCH_EXTENDED) {
-                    controller.report_flags |= MCU_RESUME;
-                    controller.report_mode = 1;
+                switch (wireless->data[0]) {
+                    case 1:
+                        if (controller.switch_mode == SWITCH_EXTENDED) {
+                            controller.report_flags |= MCU_RESUME;
+                            controller.report_mode = 1;
+                        }
+                        break;
+                    case 0:
+                        controller.report_mode = 0;
+                        break;
                 }
                 acl_reply(packet);
             }
