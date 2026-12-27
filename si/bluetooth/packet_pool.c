@@ -64,7 +64,10 @@ void *packet_alloc(PacketPool *pool, unsigned size)
             tail->end_guard = LIVE;
         } else {
             size = block->length;
-            list_connect(entry->next, entry->previous);
+            ListHead *before = entry->previous;
+            ListHead *after = entry->next;
+            after->previous = before;
+            before->next = after;
         }
         Packet *packet = (Packet *)block;
         packet->pool = pool;
@@ -82,13 +85,17 @@ void *packet_alloc(PacketPool *pool, unsigned size)
     return data;
 }
 
+/* The DMA entry tail-calls packet_release. Both share short branches
+ * with the packet pool's append operation. */
+#pragma code_seg(".text.le.release")
 static void packet_append(ListHead *entry, ListHead *head)
 {
-    list_insert_tail(entry, head);
+    ListHead *previous = head->previous;
+    head->previous = entry;
+    *entry = (ListHead){head, previous};
+    previous->next = entry;
 }
 
-/* The DMA release entry tail-calls the pool release routine in flash. */
-#pragma code_seg(".text.le.release")
 static void coalesce(ListHead *head)
 {
     FreePacket *previous = NULL;
@@ -96,7 +103,10 @@ static void coalesce(ListHead *head)
         FreePacket *block = FREE_PACKET(entry);
         if (previous && (uint8_t *)previous + previous->length == (uint8_t *)block) {
             previous->length += block->length;
-            list_connect(entry->next, entry->previous);
+            ListHead *before = entry->previous;
+            ListHead *after = entry->next;
+            after->previous = before;
+            before->next = after;
         } else {
             previous = block;
         }
@@ -132,7 +142,16 @@ void packet_release(void *data)
         }
         next = next->next;
     }
-    packet_append(&block->entry, next);
+    /* Only the highest-address block goes on the tail. Otherwise splice
+     * the freed block before its successor in address order. */
+    if (next == available) {
+        packet_append(&block->entry, available);
+    } else {
+        ListHead *previous = next->previous;
+        next->previous = &block->entry;
+        block->entry = (ListHead){next, previous};
+        previous->next = &block->entry;
+    }
     coalesce(available);
     interrupt_unlock();
 }
