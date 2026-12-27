@@ -75,7 +75,7 @@ SECTIONS
         *.lto.o(.text.link_task_code .text.activity_*)
         *.lto.o(.text.detach_activity .text.schedule_next .text.sniff_request)
         *.lto.o(.text.bt_rf_code .text.radio_* .text.classic_* .text.slot_* .text.lmp_* .text.ssp_*)
-        *.lto.o(.text.packet_* .text.le.queue .text.le.radio .text.le.rx .text.le.release)
+        *.lto.o(.text.packet_* .text.le.*)
         *.lto.o(.text.le_* .text.list_connect)
         *.lto.o(.text.discovery_* .text.search_* .text.listen_for_* .text.pause_* .text.send_page)
         *.lto.o(.text.transmit_* .text.receive_* .text.queue_received)

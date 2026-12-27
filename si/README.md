@@ -1466,8 +1466,12 @@ simulating over-the-air timing.
 
 The controller stores its active slot count immediately after the 0x2140
 bytes of DMA memory. All eight instance flags are visible to the radio.
-Only the first two have backing slots on this board. The
-[scheduler](bluetooth/le_scheduler.c) reserves the earliest deadline
+Only the first two have backing slots on this board. [Slot setup](bluetooth/le_slot.c)
+writes advertising defaults to the two DMA banks in halfword order.
+Classic and LE use the same [transmit tables](bluetooth/radio_frame.c)
+and Q20 oscillator correction. The [slot comparison](tests/diff_le.py)
+checks both banks and the upper limit on the transmit index.
+The [scheduler](bluetooth/le_scheduler.c) reserves the earliest deadline
 using the highest priority across both slots. A held slot needs a lead
 of 3 through 13 slots after the guard interval. The
 [scheduling tests](tests/diff_le_schedule.py) check those bounds, a clock

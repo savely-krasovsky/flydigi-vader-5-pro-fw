@@ -132,9 +132,7 @@ void le_adv_timeout(LeSlot *slot)
 
 void le_update_compensation(LeSlot *slot)
 {
-    /* Q20 correction relative to the 24 MHz crystal. */
-    int32_t scaled = (0u - (uint16_t)radio_config.oscillator_offset) << 20;
-    slot->radio->frame.pll = scaled / 24000;
+    slot->radio->frame.pll = RADIO_PLL_CORRECTION(radio_config.oscillator_offset);
 }
 
 void le_prepare_rx(LeRadio *radio, const struct LeReceive *packet, unsigned bank)

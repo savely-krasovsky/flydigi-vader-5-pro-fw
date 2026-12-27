@@ -751,6 +751,21 @@ def compare_slots(elf, app):
         first, second = (pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
                          for _ in range(2))
         require((first, second) == (SLOTS, SLOTS+28), "Both radio slots allocated")
+        level = min(power, 9)
+        settings = 0xF003C2 | (((1 << (level+1)) - 1) << 10)
+        correction = int(((25*power - 200) << 20) / 24000)
+        read = pair.factory.read
+        for radio in (RADIOS, RADIOS+596):
+            require(read(radio+8, "HHH") == (0x228, 0xBED6, 0x8E89), "Advertising access")
+            require(read(radio+14, "8H") == (0, 0, 1, 1, 0, 0, 1, 1), "Initial bank state")
+            require(read(radio+68, "HH") == (0x5555, 0x55), "Advertising CRC seed")
+            require(read(radio+92, "4H") == (0x8295, 26, 282, 6), "Slot priorities and spacing")
+            require(read(radio+288, "I")[0] == 0x7022D9 and
+                    read(radio+296, "I")[0] == settings, "LE transmit power table")
+            require(read(radio+304, "i")[0] == correction, "LE oscillator correction")
+            require(read(radio+463, "B")[0] == level, "Clamp the power index")
+            for head in (radio+392, radio+400, radio+408):
+                require(read(head, "II") == (head, head), "Initialize a circular packet queue")
         for bank in range(2):
             for tx, offset in ((0, 376), (1, 384)):
                 packet = pair.call("le_dma_alloc", 0x1E0E4D2, tx, 48, result=True)

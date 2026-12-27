@@ -48,6 +48,11 @@ extern RadioConfig radio_config;
 void radio_set_clock(unsigned frequency);
 void radio_set_fixed_power(void);
 void radio_set_max_power(void);
+
+/* Q20 frequency correction relative to the 24 MHz crystal. Shift
+ * in unsigned arithmetic before the signed division. */
+#define RADIO_PLL_CORRECTION(offset) ((int32_t)((0u - (uint16_t)(offset)) << 20) / 24000)
+
 uint32_t radio_tx_power(unsigned level);
 uint32_t radio_tx_settings(unsigned level);
 uint8_t radio_pll_bank(uint8_t frequency);
