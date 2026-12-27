@@ -124,7 +124,16 @@ ASSERT(idle_task == 0x2918, "Idle task slot")
 .bss.hci_controller 0xe57c (NOLOAD) : { *(.bss.hci_controller) }
 .bss.command_memory 0xe5ac (NOLOAD) : { *(.bss.command_memory) }
 .bss.advertising 0x4df8 (NOLOAD) : { *(.bss.advertising) }
-.bss.le_default_length 0x4dfc (NOLOAD) : { *(.bss.le_default_length) }
+.bss.le_default_length 0x4dfc (NOLOAD) : {
+    *(.bss.le_suggested_tx_octets)
+    *(.bss.le_suggested_tx_time)
+    *(.bss.le_initial_tx_octets)
+    *(.bss.le_initial_tx_time)
+}
+ASSERT(le_suggested_tx_octets == 0x4dfc && le_suggested_tx_time == 0x4dfe,
+       "LE suggested data length")
+ASSERT(le_initial_tx_octets == 0x4e00 && le_initial_tx_time == 0x4e02,
+       "LE initial data length")
 ASSERT(SIZEOF(.bss.le_default_length) == 8, "LE data length defaults")
 .bss.le_current_radio 0x4eac (NOLOAD) : { *(.bss.le_current_radio) }
 .bss.le_layer 0xefac (NOLOAD) : { *(.bss.le_layer) }
