@@ -65,6 +65,31 @@ def compare(elf, app):
         if not down and not delay and (time > 5 or level < 30):
             require(pair.factory.read(track, "BBBB") == (0, 1, 255, 255), "End of motion")
 
+    for scale, mode in product((0, 8, 255), ("follow", "ease", "trigger")):
+        for cpu in pair.both:
+            cpu.store(MAPPING, bytes(900))
+            cpu.store(STATE, bytes(148))
+            cpu.store(TRACKS, bytes(36))
+            cpu.write(STATE, "I", 1)
+            cpu.write(STATE + 22, "B", 1)
+            for offset in (4, 13):
+                cpu.write(STATE + offset, "b2xb2xb", 48, 64, 80)
+            cpu.write(TRACKS, "B", mode != "follow")
+            cpu.store(STATE + 136, b"\xff\0" * 3)
+            cpu.write(TRACKS + 8, "HHBB", 1000, 1000, 4, 4)
+            cpu.write(TRACKS + 20, "HBB", 6, mode == "follow", 1)
+            cpu.vertical_scale = scale
+        if mode == "follow":
+            pair.call("track_follow", 0x1E07CF6, 0, 0)
+        elif mode == "ease":
+            pair.call("track_ease", 0x1E07EAC, 0, 0)
+        else:
+            pair.call("track_trigger", 0x1E08012, 0, 0, 0)
+        require(all(cpu.vertical_scale is None for cpu in pair.both), "Horizontal update")
+        gain = 4 if mode == "trigger" else scale
+        require(pair.factory.read(TRACKS + 4, "HH") == (1048, 1000 + 16 * gain),
+                "Trigger retains the selected gain while follow and ease sample it again")
+
     def replace_delta(cpu, x, y, *_):
         # Simulate another sample arriving during the magnitude calculation.
         cpu.events.append(("delta", x & 0xffff, y & 0xffff))

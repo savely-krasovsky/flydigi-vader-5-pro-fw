@@ -146,6 +146,8 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            switch/calibration system/application system/buffer_check system/event_registry \
            system/heap_release system/scheduler_boot \
            system/task_config usb/bus usb/endpoint_config usb/features
+# Inline the position and tick updates for each Flashplay movement mode.
+$(OUT)/profile/follow.o: OPT := -Os
 # Specialize left and right motor updates before linking the override.
 $(OUT)/feedback/request.o: OPT := -Os
 # Specialize the Switch sample, reply templates and dual motor fields.

@@ -1,11 +1,14 @@
 #include "profile/axis.h"
 #include "profile/track.h"
 #include "reconstruction/ram.h"
+#include "reconstruction/startup.h"
 
-static void position(MotionTrack *track, int x, int y, int scale_x, int scale_y)
+/* Direct motion samples the gain for each coordinate. Trigger movement
+ * instead uses the gain pair selected by its auxiliary binding. */
+static inline void position(MotionTrack *track, int x, int y)
 {
-    track->x = track->target_x + x * scale_x / 4;
-    track->y = track->target_y + y * scale_y / 4;
+    track->x = track->target_x + x * track->scale_x / 4;
+    track->y = track->target_y + y * track->scale_y / 4;
 }
 
 /* Each coordinate wraps to a signed halfword before the midpoint is taken. */
@@ -14,49 +17,61 @@ static uint16_t midpoint(int16_t a, int16_t b)
     return (a + b) / 2;
 }
 
-static bool modifier_pressed(const MappingState *state)
-{
-    int8_t modifier = state->modifier;
-    if (modifier < 0)
-        return false;
-    if (state->use_bank == 1)
-        return mapping_bank(modifier) == 1;
-    return mapping_active(modifier) == 1;
-}
-
 void track_follow(unsigned index, unsigned axis)
 {
-    const AxisBinding *binding = &mapping.axes[axis];
+    const AxisBinding *binding = &startup.mapping.axes[axis];
     MappingState *state = &controller.mapping;
     MotionTrack *track = &controller.tracks[index];
     if (!state->active_ticks[axis]) {
         track_release(index);
         return;
     }
-    int x = state->filtered_x[axis], y = state->filtered_y[axis], level = state->activity[axis];
+
     if (!track->active && track->delay) {
         track->delay--;
-        if (level >= 116) {
+        if (state->activity[axis] >= 116) {
             track->delay = 0;
             track->active = 1;
         }
-        position(track, x, y, track->scale_x, track->scale_y);
+        int x = state->filtered_x[axis], y = state->filtered_y[axis];
+        position(track, x, y);
         return;
     }
-    if (!binding->delay) {
-        unsigned ramp = binding->ramp > 1 ? binding->ramp - 1 : 1;
-        int limit = track->ticks < ramp ? 2 : track->ticks == ramp ? 16 : 127;
-        if (level > limit) {
-            x = x * limit / level;
-            y = y * limit / level;
+
+    /* Delayed bindings bypass the three-stage movement ramp. */
+    int16_t x, y;
+    int8_t level;
+    if (binding->delay) {
+        x = state->filtered_x[axis];
+        y = state->filtered_y[axis];
+        level = state->activity[axis];
+    } else {
+        uint8_t ramp = binding->ramp <= 1 ? 1 : binding->ramp - 1;
+        int limit = track->ticks < ramp ? 2 : track->ticks < ramp + 1 ? 16 : 127;
+        int strength = state->activity[axis];
+        x = state->filtered_x[axis];
+        y = state->filtered_y[axis];
+        if (strength > limit) {
+            x = x * limit / strength;
+            y = y * limit / strength;
         }
+        level = strength;
     }
     if (level >= binding->threshold || !track->followed) {
         if (level >= binding->threshold)
             track->followed = 1;
-        int divisor = modifier_pressed(state) ? 12 : 4;
-        track->x = midpoint(track->x, track->target_x + x * track->scale_x / divisor);
-        track->y = midpoint(track->y, track->target_y + y * track->scale_y / divisor);
+        int8_t modifier = state->modifier;
+        int divisor = 4;
+        if (modifier >= 0) {
+            uint8_t pressed =
+                state->use_bank == 1 ? mapping_bank(modifier) : mapping_active(modifier);
+            if (pressed == 1)
+                divisor = 12;
+        }
+        int16_t target_x = track->target_x + x * track->scale_x / divisor;
+        int16_t target_y = track->target_y + y * track->scale_y / divisor;
+        track->x = midpoint(track->x, target_x);
+        track->y = midpoint(track->y, target_y);
     }
     track->active = 1;
     if (!axis && state->pulse_ticks) {
@@ -105,7 +120,7 @@ void track_ease(unsigned index, unsigned axis)
             y = (previous_y * 9 + y) / 10;
         }
     }
-    position(track, x, y, track->scale_x, track->scale_y);
+    position(track, x, y);
     track->dx = x;
     track->dy = y;
     track->active = 1;
@@ -189,7 +204,8 @@ void track_trigger(unsigned index, unsigned invert, unsigned axis)
             break;
         }
     }
-    position(track, x, y, sx, sy);
+    track->x = track->target_x + x * sx / 4;
+    track->y = track->target_y + y * sy / 4;
     track->active = 1;
     track_advance(track);
 }
