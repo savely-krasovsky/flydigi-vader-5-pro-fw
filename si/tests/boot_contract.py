@@ -64,6 +64,12 @@ def prepare_loader(cpu):
     cpu.store(USB_BUFFERS, b"\xa5"*(HEAP-USB_BUFFERS))
 
 
+def interrupt(cpu, line):
+    service = cpu.cpu.pc
+    cpu.pulse(line)
+    require(cpu.resume(cpu.cpu.pc, 120000, (service,)) == service, f"IRQ {line} return")
+
+
 def check_board(cpu, *, usb=False):
     vectors = [UNUSED]*64
     controls = [0]*8

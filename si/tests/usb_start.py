@@ -3,8 +3,8 @@
 from struct import pack
 
 from board import CONTROLLER, packet
-from boot_contract import check_board
-from charge_cycle import charge_frame, interrupt, power_pointers, wake
+from boot_contract import check_board, interrupt
+from charge_cycle import charge_frame, power_pointers, wake
 from diff_dongle import compare_state
 from diff_endpoint import TX
 from diff_usb import UsbCallbacks

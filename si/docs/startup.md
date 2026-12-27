@@ -37,6 +37,17 @@ scheduler reload doubles from 960,000 to 1,920,000. Timer 1 retains its
 12,000 reload and Timer 3 retains the 1,600 value set at ADC startup.
 These checks cover the programmed registers in the simulated clock model.
 
+The [battery scan](../tests/adc_cycle.py) drives the installed ADC and
+Timer 3 handlers during two consecutive 10 ms input periods around USB
+attachment. With a divide-by-four prescaler and peripheral rates of 32
+and 64 MHz, this gives 50 conversions followed by 100. Each conversion
+finishes before the next timer interrupt in the model. The test checks
+the PMU input selector, the two eight-sample histories and the voltage
+added by the input task. One reference reading follows the first battery
+sample, then one per 20 battery readings. The system still runs at
+192 MHz when the [charger test](../tests/charge_cycle.py) observes USB
+release. Analog settling time and physical voltage accuracy remain untested.
+
 ## Cold boot and board services
 
 The [cold boot test](../tests/diff_startup.py) continues through page and
