@@ -370,6 +370,30 @@ def compare_tick(elf, app):
             require(cpu.events == expected, "Motion then follow cancellation order")
             require(cpu.read(STATE+25, "B") == (30 if 10 in kinds else 0,), "Stick cooldown")
             require(cpu.read(STATE+30, "B") == (30 if 11 in kinds else 0,), "Motion cooldown")
+    # The contact becomes visible just before its direct report flag.
+    for index, kind, pressed in product(range(6), (32, 36), (0, 1)):
+        pair.initialize(rng)
+        contact = TRACKS+36*index
+
+        def check_button(cpu):
+            active, = cpu.read(contact, "B")
+            anchor, = cpu.read(STATE+71, "B")
+            if active == anchor:
+                return False
+            require(active == pressed, "Publish center contact before direct report flag")
+            return True
+
+        for cpu in pair.both:
+            cpu.store(STATE, bytes(148))
+            cpu.write(STATE, "I", 1 | (pressed << 13))
+            cpu.write(STATE+70, "BB", 1, 1-pressed)
+            cpu.store(contact, bytes(36))
+            cpu.write(contact, "BBBBHH", 1-pressed, 0, 0, kind, 1024, 2048)
+            cpu.observe = check_button
+        pair.tick()
+        for cpu in pair.both:
+            require(cpu.observe is None, "Contact transition observed")
+            require(cpu.read(STATE+71, "B") == (pressed,), "Center pressed flag")
     return pair.results()
 
 
