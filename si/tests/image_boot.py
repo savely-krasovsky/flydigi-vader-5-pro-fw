@@ -76,7 +76,9 @@ def run(elf, binary, stock):
 
     if stock is not None:
         from first_boot import compare_empty
+        from nor_boot import compare_volume
         compare_empty(app, image, symbols, pointers)
+        compare_volume(app, image, symbols, pointers)
 
 
 if __name__ == "__main__":

@@ -170,15 +170,8 @@ def compare(elf, app):
                    rf_power_override=len(power_cases)), visited
 
 
-class SettingsBoot(Conversions):
-    def exchange(self, byte):
-        if self.selected_bytes == [(1, False, 5)]:
-            self.responses = None
-        return super().exchange(byte)
-
-
 def compare_boot(elf, app):
-    a, b = SettingsBoot(app=app), SettingsBoot(elf=elf)
+    a, b = Conversions(app=app), Conversions(elf=elf)
     load_image(b, elf)
     for cpu in (a, b):
         cpu.regs[RANDOM] = 0x12345678

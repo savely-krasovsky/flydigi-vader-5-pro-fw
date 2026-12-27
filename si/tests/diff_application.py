@@ -4,11 +4,12 @@ from collections import Counter
 from struct import pack
 
 from board import CONTROLLER
+from diff_adc import Conversions
 from diff_event import EVENT, EventPair, EventPort
 from diff_kernel import KernelPair
 from diff_reset import load_image
 from diff_tasks import NAME
-from diff_user_config import RANDOM, SettingsBoot, check
+from diff_user_config import RANDOM, check
 from events import CURRENT, DISPATCHER
 from kernel import RUNNING
 from machine import Machine, require
@@ -20,7 +21,7 @@ CHARGE = CONTROLLER+336
 WINDOWS = ((APPS, 64), (ACTIVE, 8), (LOCK, 80), (CHARGE, 4))
 
 
-class AppBoot(SettingsBoot):
+class AppBoot(Conversions):
     def start(self):
         self.regs[RANDOM] = 0x12345678
         self.samples = iter([584]*10 + [375]*10)

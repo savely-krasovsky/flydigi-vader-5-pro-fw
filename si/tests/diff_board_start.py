@@ -52,14 +52,6 @@ class ErasedBoard(BoardStartup):
         super().__init__(**options)
         self.store(VM_DATA, b"\xff" * 8192)
 
-    def apply(self):
-        super().apply()
-        if self.selected_bytes[:1] == [(1, False, 0x9F)]:
-            # After JEDEC identification the NOR answers status polls
-            # during both sector erases and the bank header program.
-            require(next(self.responses, None) is None, "Incomplete NOR identification")
-            self.responses = None
-
 
 def without_volume(elf, app):
     # An absent directory entry requests a reset before VM formatting

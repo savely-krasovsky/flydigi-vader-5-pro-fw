@@ -2,7 +2,7 @@
 
 from flash import CACHE, SFC
 from machine import require
-from nor import BASE, LIMIT, MAPPED, Nor
+from nor import BASE, LIMIT, Nor
 
 TAGS = 0xFC000
 CLOCK = 0x2938
@@ -100,7 +100,7 @@ class SpiFlash(FlashPort):
         self.write_enabled = False
         offset = int.from_bytes(data[:3], "big")
         require(BASE <= offset < LIMIT, "Unexpected flash offset")
-        address = MAPPED + offset - BASE
+        address = self.mapped_base + offset - BASE
         if opcode == 2:
             payload = data[3:]
             require((offset & 255) + len(payload) <= 256, "SPI0 crossed a page")

@@ -26,6 +26,10 @@ class BootPort(SpiFlash):
             self.start_stacks()
         self.regs.update({ROUTE: 0, SECONDARY: 3, PORT_B: 0, SPI: 0xc09, PINS+8: 0})
         self.store(STATE, bytes(36))
+        self.responses = iter([0xc8, 0x40, 0x13])
+        self.install_volume()
+
+    def install_volume(self):
         self.seed_cache(VM_DATA >> 12)
         self.write(PARAMETERS, "IIIHH8s", MAPPED, BASE, MAPPED, 0x1234, 0x3210, bytes(range(8)))
         self.store(MAPPED, header(b"root", 0, 0x6000, 3))
@@ -35,7 +39,14 @@ class BootPort(SpiFlash):
         self.store(CONFIG+4, entry(121, b"init"))
         self.write(VM_DATA, "I", CURRENT)
         self.store(VM_DATA+4, entry(21, b"model"))
-        self.responses = iter([0xc8, 0x40, 0x13])
+
+    def apply(self):
+        super().apply()
+        if self.selected_bytes[:1] == [(1, False, 0x9F)]:
+            # End the JEDEC response at CS release. A later erase or
+            # program may supply its own sequence of status bytes.
+            require(next(self.responses, None) is None, "Incomplete NOR identification")
+            self.responses = None
 
     def mmio(self, address, width, write, value):
         if self.regs.get(SFC, 1) & 1 and address in (SPI, PINS+8):
