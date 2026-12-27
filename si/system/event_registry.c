@@ -1,3 +1,6 @@
+/* The registry and its inline list operations use the same BR23
+ * short calls for pool insertion, queue startup and registration. */
+#pragma code_seg(".text.append_listener")
 #include "system/event.h"
 #include "system/event_dispatch.h"
 #include "reconstruction/startup.h"
@@ -102,3 +105,5 @@ void event_register(uint8_t priority, EventHandler callback)
     }
     interrupt_unlock();
 }
+
+#pragma code_seg()

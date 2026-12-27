@@ -10,15 +10,6 @@ const struct {
 
 _Static_assert(sizeof disk_inquiry == sizeof catalog.disk_inquiry, "USB mass storage inquiry");
 
-void mass_open_media(const char *name)
-{
-    if (controller.mass && !controller.mass->media) {
-        controller.mass->media = device_open(name, NULL);
-        if (controller.mass->media)
-            controller.mass->ejected = 0;
-    }
-}
-
 void mass_close_media(void)
 {
     mutex_lock(&controller.mass_lock, 0);

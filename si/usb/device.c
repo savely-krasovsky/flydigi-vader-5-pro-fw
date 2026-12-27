@@ -22,14 +22,6 @@ unsigned usb_register_setup(unsigned interface, UsbHandler handler)
 
 #pragma code_seg()
 
-void usb_disable(void)
-{
-    USB_CONTROL = 0;
-    USB_CONTROL1 = 0;
-    USB_IO = 0;
-    USB_IO1 = 0;
-}
-
 /* Only wLength is consumed. BR23 LTO passes the field directly to the
  * shared EP0 helper after seeing all request handlers. */
 uint8_t *usb_stage(UsbDevice *device, const UsbRequest *request, const void *data, unsigned size)

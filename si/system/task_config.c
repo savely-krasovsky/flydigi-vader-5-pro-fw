@@ -41,19 +41,31 @@ const char *task_name(const char *name)
     return name;
 }
 
-void task_launch_failed(void)
+enum { LAUNCH_ERROR = -14 };
+
+/* The SDK task_create wrapper shares a local reset path between missing
+ * task metadata and scheduler errors. Both calls use the short form. */
+#pragma code_seg(".text.task_launch_failed")
+
+static inline void task_launch_failed(void)
 {
     p33_reset();
 }
 
-void task_launch(TaskEntry entry, const char *name)
+int task_launch(TaskEntry entry, const char *name)
 {
-    for (const TaskConfig *config = task_configs; config->name; config++)
-        if (!strcmp(config->name, name)) {
-            if (!task_spawn(entry, config->priority, config->stack_words, config->queue_bytes,
-                            name))
-                return;
-            break;
-        }
-    task_launch_failed();
+    const TaskConfig *config = task_configs;
+    while (config->name && strcmp(config->name, name))
+        ++config;
+    if (!config->name) {
+        task_launch_failed();
+        return LAUNCH_ERROR;
+    }
+    if (task_spawn(entry, config->priority, config->stack_words, config->queue_bytes, name)) {
+        task_launch_failed();
+        return LAUNCH_ERROR;
+    }
+    return 0;
 }
+
+#pragma code_seg()

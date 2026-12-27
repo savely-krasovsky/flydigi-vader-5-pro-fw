@@ -445,7 +445,7 @@ checks this transition as well as failure to allocate the port block.
 
 [Device events](usb/events.c) select SD slots and handle OTG slave
 insertion and removal. Even the HID-only configuration starts the
-storage task. The [event tests](tests/diff_usb_events.py) post commands
+[storage worker](usb/mass_service.c). The [event tests](tests/diff_usb_events.py) post commands
 through the task mailbox, run the worker on a separate stack at the
 semaphore wait, then verify that the dispatcher consumes the completion
 and removes the task. The clock change is recorded at the driver boundary.
@@ -1882,10 +1882,13 @@ The [task table](system/task_config.c) gives stack sizes in words and
 queue sizes in bytes. The task tests instantiate all nine configurations
 in a fresh [heap](system/heap.c), compare their stack and mailbox allocations
 and remove them again. They use test entry points to isolate scheduling
-from the nine task bodies. The [termination service](system/task_stop.c)
-propagates the SDK status from task deletion. The USB and update paths
-discard it. LTO removes the unused return values, so the teardown tests
-check scheduler and mailbox state without assuming a result in R0.
+from the nine task bodies. Missing task metadata and a failed spawn both
+request a P33 reset. The [fault tests](tests/diff_memory.py) stop at the
+first reset write and check which arguments reached the scheduler.
+The launch and [termination](system/task_stop.c) wrappers propagate SDK
+status codes. SI callers discard both results. LTO removes the unused
+return values, so these tests check scheduler and mailbox state without
+assuming a result in R0.
 Mailbox tests exercise callback arguments,
 results, semaphore notifications and cancellation. The ARM test follows
 the Switch connect request through both SPI controllers to the real

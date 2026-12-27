@@ -1,11 +1,27 @@
-#include "reconstruction/literals.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "system/context.h"
 #include "system/heap.h"
+#include "system/mutex.h"
 #include "system/semaphore.h"
 #include "system/task_config.h"
 #include "usb/mass.h"
 #include "usb/media.h"
+
+/* Worker startup shares the OTG dispatcher section. Shutdown waits
+ * for the worker to acknowledge a stop request. */
+#pragma code_seg(".text.usb_disable")
+
+int mass_launch(void)
+{
+    mass_notify(mass_wake);
+    controller.mass_running = 1;
+    mutex_create(&controller.mass_lock);
+    int result = task_launch(mass_task, catalog.usb_msd_name);
+    return result;
+}
+
+#pragma code_seg()
 
 int mass_shutdown(void)
 {

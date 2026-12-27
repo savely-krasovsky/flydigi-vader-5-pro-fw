@@ -36,6 +36,21 @@ def read(pair, queue, expected):
 
 def compare(elf, app):
     pair = setup(elf, app)
+    # The registry appends free and active records with the same list
+    # operation. Existing callback data and CRC bytes survive the relink.
+    head = DISPATCHER + 28
+    for cpu in pair.both:
+        cpu.write(head, "2I", head, head)
+    previous = head
+    for node in (NAME, NAME + 28):
+        for cpu in pair.both:
+            cpu.store(node, bytes(range(28)))
+        pair.call("append_listener", 0x1E2A0A8, node)
+        require(pair.factory.read(node, "2I") == (head, previous), "Listener links")
+        require(pair.factory.read(previous, "I") == (node,), "Previous tail")
+        require(pair.factory.read(head + 4, "I") == (node,), "New tail")
+        require(pair.factory.load(node + 8, 20) == bytes(range(8, 28)), "Listener payload")
+        previous = node
     pair.call("event_dequeue", 0x1E2A4C4, 0, result=True)
     pair.call("event_enqueue", 0x1E2A45E, 0, EVENT, result=True)
     pair.call("semaphore_create", 0x2424, READY, 0)
