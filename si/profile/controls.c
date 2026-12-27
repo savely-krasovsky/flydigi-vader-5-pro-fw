@@ -4,50 +4,65 @@
 
 enum { CHORD_WINDOW = 3, KEEP_BUTTON = 0x80 };
 
+static inline void release_chord(Chord *chord, uint32_t held)
+{
+    /* Do not generate a fresh press for the surviving key. */
+    chord->active = 0;
+    controller.mapping.buttons |= held;
+}
+
 static uint32_t chord_buttons(uint32_t buttons, unsigned index)
 {
     Chord *chord = &controller.chords[index];
     uint8_t first_key = chord->first;
-    unsigned a = first_key & ~KEEP_BUTTON;
-    if (a >= BUTTON_SOURCES)
+    unsigned first = first_key & ~KEEP_BUTTON;
+    if (first >= BUTTON_SOURCES)
         return buttons;
     uint8_t second_key = chord->second;
-    unsigned b = second_key & ~KEEP_BUTTON;
-    if (b >= BUTTON_SOURCES)
+    unsigned second = second_key & ~KEEP_BUTTON;
+    if (second >= BUTTON_SOURCES)
         return buttons;
 
-    unsigned first = controller.hold_ticks[a];
-    uint32_t left = 1u << a, right = 1u << b;
-    bool keep = (first_key | second_key) & KEEP_BUTTON;
-    if (chord->active) {
-        if (!first || !controller.hold_ticks[b]) {
-            /* Do not create a fresh press for the surviving half of the chord. */
-            chord->active = 0;
-            controller.mapping.buttons |= first ? left : right;
-            return buttons;
+    /* Without pass-through keys, withhold both buttons during the
+     * three-tick chord window, even before the second key is down. */
+    uint8_t active = chord->active;
+    uint32_t first_mask = 1u << first, second_mask = 1u << second;
+    if (!((first_key | second_key) & KEEP_BUTTON)) {
+        if (active) {
+            if (!controller.hold_ticks[first] || !controller.hold_ticks[second]) {
+                release_chord(chord, controller.hold_ticks[first] ? first_mask : second_mask);
+                return buttons;
+            }
+            return buttons & ~(first_mask | second_mask);
         }
-        if (!keep)
-            return buttons & ~(left | right);
-    } else {
-        if (first && controller.hold_ticks[b]) {
+        if (controller.hold_ticks[first] && controller.hold_ticks[second]) {
             chord->active = 1;
             mapping_press(BUTTON_SOURCES + index);
         }
-        if (!keep) {
-            /* Starting the chord can run a callback. The original key
-             * masks survive it, but the hold counters are live. */
-            if (controller.hold_ticks[a] <= CHORD_WINDOW)
-                buttons &= ~left;
-            if (controller.hold_ticks[b] <= CHORD_WINDOW)
-                buttons &= ~right;
+        /* The press callback can update hold times. Keep the original key masks. */
+        if (controller.hold_ticks[first] <= CHORD_WINDOW)
+            buttons &= ~first_mask;
+        if (controller.hold_ticks[second] <= CHORD_WINDOW)
+            buttons &= ~second_mask;
+        return buttons;
+    }
+
+    if (active) {
+        if (!controller.hold_ticks[first] || !controller.hold_ticks[second]) {
+            release_chord(chord, controller.hold_ticks[first] ? first_mask : second_mask);
             return buttons;
         }
+    } else {
+        if (!controller.hold_ticks[first] || !controller.hold_ticks[second])
+            return buttons;
+        chord->active = 1;
+        mapping_press(BUTTON_SOURCES + index);
     }
     if (chord->active == 1) {
         if (!(first_key & KEEP_BUTTON))
-            buttons &= ~left;
+            buttons &= ~first_mask;
         if (!(second_key & KEEP_BUTTON))
-            buttons &= ~right;
+            buttons &= ~second_mask;
     }
     return buttons;
 }
