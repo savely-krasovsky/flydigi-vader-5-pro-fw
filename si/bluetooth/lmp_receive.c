@@ -70,8 +70,10 @@ void lmp_receive_capability(LmpConnection *connection, const uint8_t *io)
     pair->remote_oob = io[1];
     pair->remote_authentication = io[2];
     pair->remote_key_size = 0;
-    pair->protocol = pair->passkey_bit = 0;
-    lmp_emit_event(50, io_fields, connection->link->address, io[0], io[1], io[2]);
+    pair->protocol = 0;
+    pair->passkey_bit = 0;
+    lmp_emit_event(50, io_fields, connection->link->address, pair->remote_capability,
+                   pair->remote_oob, pair->remote_authentication);
 }
 
 void lmp_power_increase(LmpConnection *connection)
