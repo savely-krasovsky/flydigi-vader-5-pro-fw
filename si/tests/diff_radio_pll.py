@@ -21,6 +21,7 @@ class RadioHardware:
         self.regs.update(dict.fromkeys(PORTS, 0))
         self.accesses = []
         self.gain_words = []
+        self.power_accesses = []
         self.group = 3
         self.lock_offset = 0
         self.lock_sample = None
@@ -54,6 +55,8 @@ class RadioHardware:
         if address not in PORTS:
             return super().mmio(address, width, write, value)
         require(width == 4, f"Radio port {address:#x}")
+        if address == ANALOG+32:
+            self.power_accesses.append((write, self.cpu.pc))
         if write:
             self.regs[address] = value
             if address == AGC+24:
@@ -191,12 +194,15 @@ def compare_start(elf, app):
     # address increases while the table index decreases.
     gain_words = [word for i in reversed(range(64))
                   for word in pair.factory.read(GAIN_PROGRAM+8*i, "II")]
+    power_pairs = [(level, 255-level) for level in (0, 4, 14, 15, 16, 255)]
+    power_pairs.extend(((4, 9), (14, 16), (15, 15), (16, 14)))
     for status in (0, 1):
-        for level in (0, 4, 14, 15, 16, 255):
+        for classic, le in power_pairs:
             settings = {address: rng.getrandbits(32) for address in PORTS}
             for cpu in pair.both:
                 cpu.regs.update(settings)
-                cpu.write(CONFIG+2, "BB", level, 255-level)
+                cpu.power_accesses.clear()
+                cpu.write(CONFIG+2, "BB", classic, le)
                 cpu.write(CONFIG+11, "B", 1)
                 cpu.write(CONFIG+23, "B", status)
                 cpu.store(CONFIG+24, b"\xff"*32)
@@ -207,9 +213,16 @@ def compare_start(elf, app):
             require(pair.factory.events == [("read", 110, 6), ("read", 93, 20)], "Calibration records")
             require(pair.factory.load(TRIM, 20) == pair.factory.records[93], "Analog trim")
             for cpu in pair.both:
+                # Each update is a single PI32 read-modify-write instruction.
+                # Compare the boundary, since PCs differ between builds.
+                updates = cpu.power_accesses[-4:]
+                require(len(updates) == 4, "Radio power clear and set")
+                for read, write in zip(updates[::2], updates[1::2]):
+                    require(not read[0] and write[0] and read[1] == write[1],
+                            "Split radio power register update")
                 require(cpu.gain_words == gain_words, "AGC RAM program")
                 require(not cpu.regs[MODEM+80] & 0x40 and cpu.regs[MODEM+124] & 1,
                         "AGC gate and modem enable")
             levels = (pair.factory.regs[ANALOG+32] >> 11) & 255
-            require(levels == min(15, level) | min(15, 255-level) << 4, "Radio power limits")
+            require(levels == min(15, classic) | min(15, le) << 4, "Radio power limits")
     return pair.results()
