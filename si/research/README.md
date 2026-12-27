@@ -1,7 +1,9 @@
 # SI research inputs
 
 See [Ghidra setup](ghidra/) for the PI32v2 application map and processor
-module revisions used to inspect the factory image.
+module revisions used to inspect the factory image. See
+[coverage notes](coverage.md) for clock queries and VM branches that
+remain outside the measured execution paths.
 
 Keep experiments out of the firmware source list. Many files implement
 alternatives or only the paths exercised by one fixture. For example the
