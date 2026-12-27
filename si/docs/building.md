@@ -91,6 +91,18 @@ One connection test replaces the LLData record at the scheduling callback.
 The access address and CRC have already been copied at that point. The radio
 uses the updated window, interval, hop and channel map.
 
+The 3.6.0.5 image copies its first 0x6194 bytes of RAM from flash on
+reset. Ordinary C objects with private writable state share the unallocated
+0x4fc4–0x6143 interval between the allocator and the clock limits. The 4480
+bytes there are zero in the unmodified image. The linker places initialized
+data first and zero-initialized objects after it, preserving input alignment.
+The flat image supplies zeros even for the latter because reset copies the
+entire interval. The linker rejects any overlap with the clock limits.
+
+This is a property of the reconstructed layout and the reset model. Externally
+visible structures, DMA pools and fixed RAM addresses still have their original
+contracts. The comparison linker keeps its own stock section placement.
+
 ## Build and test the recovered code
 
 ```sh
