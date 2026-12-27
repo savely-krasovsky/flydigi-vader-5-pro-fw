@@ -538,9 +538,10 @@ output modes as well as direct input, which skips contact processing
 but still drives the feedback binding.
 
 The [scheduled input test](tests/diff_input_loop.py) starts `user_main`
-and idle on the PI32v2 scheduler with a configured USB IN endpoint. It
-clocks 31 bytes of a Main request, lets the user task finish another tick
-and clocks the final byte at each of the six axis and trigger getters.
+and idle on the PI32v2 scheduler. USB interrupts carry the bus reset,
+address and configuration requests. The test clocks 31 bytes of a Main
+request, lets the user task finish another tick and clocks the final byte
+at each of the six axis and trigger getters.
 The SPI1 interrupt publishes the complete sample while the task is running.
 For example, interrupting just before left Y produces four XInput packets.
 The first still carries the old left X, the second has all four new axes
@@ -548,6 +549,14 @@ with the old buttons, and both remaining packets have the new controls.
 Interrupting between the trigger getters combines the old LT with the new
 RT for one tick. The comparison also follows the mailbox, timer and software
 interrupts, clocks out the full SPI reply and completes the SPI2 LED DMA.
+
+In Switch mode the same loop takes two handshake messages from USB OUT
+endpoint 2 before the next tick. It consumes the two HID banks on successive
+ticks, acknowledges the report mode, IMU and vibration commands and sends
+64-byte replies on endpoint 1. When vibration starts, a direct SPI poll still
+returns the previous motor levels. The next full Main exchange publishes
+the new levels. Interrupting the six motion getters checks how each new
+accelerometer and gyroscope reading enters the three-sample USB history.
 
 The loop saves thirteen words and reserves 52 bytes for local variables.
 The Flashplay input starts at offset 0, the wired stick snapshot at 16
