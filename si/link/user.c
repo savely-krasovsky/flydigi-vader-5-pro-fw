@@ -19,6 +19,7 @@ enum {
     CHARGE_FULL_LEVEL = 2,
     INDICATOR_DISABLED = 1u << 25,
     USER_MESSAGE_WORDS = 8,
+    RETRY_DELAY = 40,
 };
 
 /* The board's indicator hook samples the shared report and link flags
@@ -101,11 +102,12 @@ static void indicator_tick(void)
     }
 }
 
-static void switch_retry(uint8_t *peer)
+/* The newly armed duration is visible before its first tick. Count that
+ * tick against the local duration even if a notification updates the
+ * shared delay in the meantime. */
+static uint8_t retry_timeout(void)
 {
-    if (controller.mode != MODE_SWITCH || controller.mode_request == INCOMING_CONNECTION)
-        return;
-
+    volatile uint8_t *delay = &controller.retry_delay;
     /* A radio callback can update the retry state. Choose the action before
      * calling out and restart the timer for the selected phase afterwards. */
     switch (controller.retry_phase) {
@@ -115,7 +117,8 @@ static void switch_retry(uint8_t *peer)
                 controller.flags |= RETRY_DISCONNECT;
                 controller.retry_phase = 0;
                 controller.retry_action = RETRY_PAGE;
-                controller.retry_delay = 40;
+                *delay = RETRY_DELAY;
+                return RETRY_DELAY;
             }
             break;
         case RETRY_PAGE:
@@ -131,24 +134,37 @@ static void switch_retry(uint8_t *peer)
                 bluetooth_disconnect();
                 controller.flags |= RETRY_DISCONNECT;
                 controller.retry_action = RETRY_CONNECT;
-                controller.retry_delay = 40;
+                *delay = RETRY_DELAY;
                 controller.retry_phase = 0;
+                return RETRY_DELAY;
             }
             break;
     }
-    if (controller.retry_delay && !--controller.retry_delay) {
-        if (controller.retry_action == RETRY_PAGE) {
-            controller.mode_flags |= CONNECT_REQUEST;
-            for (unsigned i = 0; i < sizeof controller.peer_address; i++)
-                peer[i] = controller.peer_address[sizeof controller.peer_address - 1 - i];
-            radio_random_page(peer, 1000);
-            controller.retry_phase = RETRY_PAGE;
-            controller.retry_ticks = 150;
-        } else {
-            bluetooth_connect();
-            controller.retry_phase = RETRY_CONNECT;
-            controller.retry_ticks = 400;
-        }
+    return *delay;
+}
+
+static void switch_retry(uint8_t *peer)
+{
+    if (controller.mode != MODE_SWITCH || controller.mode_request == INCOMING_CONNECTION)
+        return;
+
+    uint8_t delay = retry_timeout();
+    if (!delay)
+        return;
+    controller.retry_delay = --delay;
+    if (delay)
+        return;
+    if (controller.retry_action == RETRY_PAGE) {
+        controller.mode_flags |= CONNECT_REQUEST;
+        for (unsigned i = 0; i < sizeof controller.peer_address; i++)
+            peer[i] = controller.peer_address[sizeof controller.peer_address - 1 - i];
+        radio_random_page(peer, 1000);
+        controller.retry_phase = RETRY_PAGE;
+        controller.retry_ticks = 150;
+    } else {
+        bluetooth_connect();
+        controller.retry_phase = RETRY_CONNECT;
+        controller.retry_ticks = 400;
     }
 }
 

@@ -13,6 +13,7 @@ START, TICK, STOP = 0x400001, 0x400003, 0x400007
 
 class User(Board):
     def start(self):
+        self.retry_interrupt = None
         self.hook(self.symbols.get("gamepad_service", 0x1E084B8), lambda *_: self.event("gamepad"))
         self.hook(self.symbols.get("render_tick", 0x1E0A59C), lambda *_: self.event("render"))
         self.hook(self.symbols.get("radio_random_page", 0x1E21C3E), self.page)
@@ -37,6 +38,19 @@ class User(Board):
         self.write(CONTROLLER + 102, "B", phase)
         self.write(CONTROLLER + 218, "H", timeout)
         self.write(CONTROLLER + 104, "B", action)
+
+    def run(self, count):
+        if self.retry_interrupt is None:
+            return super().run(count)
+        steps = super().run(1)
+        phase, action, delay = self.read(CONTROLLER + 102, "BxBB")
+        if delay == 40:
+            # A link notification can change retry_delay between the
+            # radio request arming it and the first countdown tick.
+            self.event("armed", phase, action, delay)
+            self.write(CONTROLLER + 105, "B", self.retry_interrupt)
+            self.retry_interrupt = None
+        return steps
 
     def change_link(self, linked, before_idle):
         # The indicator time byte advances between the disabled flag check
@@ -150,6 +164,18 @@ def compare(elf, app):
         else:
             action = 2 if phase == 1 else 1
             require(pair.factory.read(CONTROLLER + 104, "BB") == (action, 39), "Next retry phase")
+
+    for phase, replacement in itertools.product((1, 3), (0, 1, 10)):
+        data = bytearray(1900)
+        data[92], data[102] = 18, phase
+        pack_into("<H", data, 218, 1)
+        for cpu in pair.both:
+            cpu.retry_interrupt = replacement
+        events = tick(data)
+        armed_phase, action = (0, 2) if phase == 1 else (1, 1)
+        require(("armed", armed_phase, action, 40) in events, "Retry state before first tick")
+        require(pair.factory.read(CONTROLLER + 102, "BxBB") == (0, action, 39),
+                "First tick consumes the armed duration")
 
     for cpu in pair.both:
         cpu.motion = cpu.symbols.get("motion_push", 0x1E0499E)

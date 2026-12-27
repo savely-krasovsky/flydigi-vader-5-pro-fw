@@ -16,6 +16,7 @@ REFERENCE, DIVIDER = 15, 0x50000f
 
 class Battery(Machine):
     def prepare(self):
+        self.pending_window = None
         self.task = self.symbols.get("user_task", 0x1E0A76E)
         self.motion = self.symbols.get("motion_push", 0x1E0499E)
         wait = self.symbols.get("task_wait", 0x2646)
@@ -23,6 +24,17 @@ class Battery(Machine):
         for pc in (*self.stops, self.motion):
             self.cpu.add_breakpoint(pc)
         self.hook(self.symbols.get("task_delay", 0x1908), lambda *_: None)
+
+    def run(self, count):
+        if self.pending_window is None:
+            return super().run(count)
+        steps = super().run(1)
+        if self.read(CONTROLLER + 21, "B") == (64,) and self.pending_window in self.cpu.r:
+            # The completed average is now available and the previous
+            # level sampled. Simulate a concurrent initialization write.
+            self.write(CONTROLLER + 22, "B", 160)
+            self.pending_window = None
+        return steps
 
     def tick(self):
         # Run both implementations from the task entry. Stop before motion
@@ -67,6 +79,16 @@ def compare(elf, app):
             cpu.write(TOTAL, "I", mv * 64 - 3500)
         tick()
         require(pair.factory.read(TOTAL, "I") == (0,), "Completed voltage window")
+    for mv in (3241, 3449, 3450, 3601):
+        for cpu in pair.both:
+            cpu.pending_window = mv
+            cpu.write(CONTROLLER + 21, "BBB", 63, 0, 12)
+            cpu.write(TOTAL, "I", mv * 64 - 3500)
+        tick()
+        require(all(cpu.pending_window is None for cpu in pair.both), "Completed average sampled")
+        require(pair.factory.read(CONTROLLER + 22, "BB") == (mv > 3600, 13 if mv < 3450 else 0),
+                "Battery level published even for a consecutive low window")
+
     for trim, reference in product(range(64), (0, 1, 4100, 65535)):
         state = rng.randbytes(320)
         reading = rng.getrandbits(16)
