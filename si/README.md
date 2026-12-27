@@ -1340,7 +1340,11 @@ profile in 16-byte blocks. The upload order adds a third axis, five motions
 and twenty buttons after the macro steps. Reads follow native slot order.
 The [write tests](tests/diff_gatt.py) check all 64 blocks in both directions,
 feedback, checksums, subscriptions and the subsequent parameter request.
-The frame loop consumes the received length before resuming input reports.
+Both serial Write Requests and Flashplay Write Commands copy the incoming
+value one byte at a time. Tests replace the next byte at each boundary of
+a 20-byte write and trace an updated motor request through to the Main
+feedback fields. The frame loop consumes the length before resuming input
+reports.
 
 The [serial profile](bluetooth/serial.c) carries product information,
 rumble settings and image downloads. [Serial tests](tests/diff_serial.py)
