@@ -25,8 +25,13 @@ def linked_formats(symbols):
     return addresses
 
 
+class CommandSource(Board):
+    # Observe byte reads from the live peer address and descriptor inputs.
+    ordered_windows = ((CONTROLLER + 624, 8), (DATA, 32))
+
+
 def compare(elf, app):
-    pair = KernelPair(elf, app, ((CONTROLLER, 680), (0xE578, 4), (DESCRIPTOR, 1024)), Board)
+    pair = KernelPair(elf, app, ((CONTROLLER, 680), (0xE578, 4), (DESCRIPTOR, 1024)), CommandSource)
     for machine in pair.both:
         machine.write(0xE578, "I", 0)
     pair.call("hci_set_sender", 0x1E18164, HCI_SEND)
@@ -98,6 +103,14 @@ def compare(elf, app):
 
     require(custom("2H", 0x3344, 0xABCD)[3:] == bytes.fromhex("4433 cdab"),
             "Command words and unmasked handles")
+    # Both pointer arguments can start at any byte. Only B reverses
+    # its contents, while P always contributes the full 16-byte block.
+    for start in range(4):
+        data = custom("B1P", DATA+start, 4, DATA+start+6)
+        address = bytes(range(start, start+6))
+        block = bytes(range(start+6, start+22))
+        require(data[3:] == address[::-1]+b"\x04"+block, "HCI address and fixed block")
+
     for n in (0, 1, 2, 4, 8, 16, 32, 63):
         custom("YX", n, DATA)
         custom("LZV", n, DATA, DATA+32)
