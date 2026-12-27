@@ -5,12 +5,27 @@ from random import Random
 
 from board import CONTROLLER
 from diff_kernel import KernelPair
-from machine import MEMCPY, RETURN
+from machine import MEMCPY, RETURN, Machine, require
+
+
+class ReportSampling(Machine):
+    watch = None
+
+    def run(self, count):
+        if self.watch is None:
+            return super().run(count)
+        steps = super().run(1)
+        if self.load(self.watch, 1) != b"\xa5":
+            self.watch = None
+            self.snapshot = (self.load(CONTROLLER+789, 11), self.load(CONTROLLER+1564, 12),
+                             self.load(CONTROLLER+1692, 16))
+            self.write(CONTROLLER+650, "4H", 0x5566, 0x6677, 0x7788, 0x8899)
+        return steps
 
 
 def compare_reports(elf, app):
     rng = Random(0x1E0890A)
-    pair = KernelPair(elf, app, ((CONTROLLER, 6712),))
+    pair = KernelPair(elf, app, ((CONTROLLER, 6712),), ReportSampling)
     def publish(*args):
         # The Xbox branch ends with a mask ROM copy into the send buffer.
         pair.factory.cpu.set_reg("rets", RETURN)
@@ -42,6 +57,25 @@ def compare_reports(elf, app):
             pair.factory.call(start, mask, hat, lt, rt)
             pair.rebuilt.call(name, mask, hat, lt, rt)
             pair.check(name)
+
+        # Change all four axes after each report byte in turn. The Switch
+        # service builds its two formats from a single set of axis reads.
+        xbox = name == "xbox_update"
+        stores = range(1692, 1708) if xbox else (*range(789, 800), *range(1565, 1576))
+        for offset in stores:
+            for cpu in pair.both:
+                cpu.store(CONTROLLER, bytes(6712))
+                cpu.write(CONTROLLER+650, "4H", 0x1111, 0x2222, 0x3333, 0x4444)
+                for dest in stores:
+                    cpu.write(CONTROLLER+dest, "B", 0xa5)
+                cpu.watch = CONTROLLER+offset
+            pair.factory.cpu.set_reg(9, CONTROLLER)
+            pair.factory.cpu.set_reg(10, 0x1E14570)
+            pair.factory.call(start, 0x4085, 3, 0x12, 0x23)
+            pair.rebuilt.call(name, 0x4085, 3, 0x12, 0x23)
+            require(all(cpu.watch is None for cpu in pair.both), f"{name} store at {offset}")
+            require(pair.factory.snapshot == pair.rebuilt.snapshot, f"{name} snapshot at {offset}")
+            pair.check(f"{name} axis sampling")
     return pair.results()
 
 
@@ -52,7 +86,6 @@ def compare(elf, app):
     from diff_hid import Hid, DMA
     from diff_track import MAPPING, RANDOM
     from diff_usb import UsbPair
-    from machine import require
     from usb import WORK
 
     class Gamepad(Hid):
