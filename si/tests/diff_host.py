@@ -119,13 +119,12 @@ class HostTask(Host):
             handle, = self.read(CONTROLLER+194, "H")
             self.write(CONTROLLER+194, "H", handle + 0x101)
 
-    def enqueue(self, packet):
+    def emit(self, sender, address, *args):
         # Give the controller its own stack and preserve the waiting task.
         cpu = self.cpu
         regs = list(cpu.r)
         pc, stack, ret = cpu.pc, cpu.get_reg("sp"), cpu.get_reg("rets")
-        self.store(PACKET, packet)
-        self.call(self.symbols.get("transport_send", 0x1E17EA4), 4, PACKET, len(packet))
+        self.call(self.symbols.get(sender, address), *args)
         require(self.events == [("post", b"btstack", EVENT, 0, 0)], "H4 host notification")
         cpu.pc = pc
         for i, value in enumerate(regs):
@@ -208,7 +207,8 @@ def compare(elf, app):
     def event(code, data):
         packet = bytes([code, len(data)])+data
         for cpu in pair.both:
-            cpu.enqueue(packet)
+            cpu.store(PACKET, packet)
+            cpu.emit("transport_send", 0x1E17EA4, 4, PACKET, len(packet))
         return deliver(EVENT)
 
     require(not deliver(START, 22) and not deliver(0x400003), "Ignore empty and unused messages")
@@ -264,7 +264,14 @@ def compare(elf, app):
             cpu.write(CONTROLLER+49, "B", 9)
             cpu.write(CONTROLLER+332, "I", flags)
             cpu.write(CONTROLLER+344, "B", 0)
-        event(20, pack("<BHBH", status, 48, policy, interval))
+        # The Classic encoder always reports success. Feed the other
+        # status directly through H4 to cover the host's failure path.
+        if status:
+            event(20, pack("<BHBH", status, 48, policy, interval))
+        else:
+            for cpu in pair.both:
+                cpu.emit("mode_change", 0x1E1CB2E, policy, 48, interval)
+            deliver(EVENT)
         if not status and policy == 2:
             flags |= sniff
         elif not status and policy == 0:
@@ -274,9 +281,26 @@ def compare(elf, app):
         require(pair.factory.read(CONTROLLER+332, "I") == (flags,), "Host sniff flag")
         require(pair.factory.read(CONTROLLER+344, "B") == (1,) and
                 pair.factory.read(CONTROLLER+49, "B") == (0,), "Report after mode change")
-    for handle, count in product((48, 49, 80), (0, 1, 23, 256)):
+    # Both workers encode Number Of Completed Packets as 1H2. Classic
+    # credits one packet per event. LE subtracts the low count octet.
+    for handle, count, outstanding in product((48, 49, 80), (0, 1, 23, 256, 257), (0, 2)):
         configure()
-        event(19, pack("<BHH", 1, handle, count))
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+5, "B", outstanding)
+            cpu.write(CONTROLLER+106, "B", outstanding)
+            cpu.write(CONTROLLER+448, "I", 7)
+            cpu.store(PACKET, b"1H2\0")
+            if handle == 80:
+                cpu.emit("hci_event", 0x1E17EB8, 19, PACKET, 1, handle, count)
+            else:
+                cpu.emit("lmp_emit_event", 0x1E1CAFC, 19, PACKET, 1, handle, count)
+        deliver(EVENT)
+        le = (outstanding - count) & 255 if handle == 80 and outstanding else outstanding
+        classic = outstanding - 1 if handle == 48 and outstanding else outstanding
+        require(pair.factory.read(CONTROLLER+5, "B") == (le,) and
+                pair.factory.read(CONTROLLER+106, "B") == (classic,) and
+                pair.factory.read(CONTROLLER+448, "I") == (7 + (handle == 48),),
+                "Completion credits from the controller encoders")
     for command, connect in product((1, 3, 5, 7), (0, 1, 3)):
         configure(connect=connect)
         effects = event(62, bytes([command, 0, 80, 0, 1, 1])+rng.randbytes(16))

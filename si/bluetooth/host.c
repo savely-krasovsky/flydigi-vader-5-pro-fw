@@ -5,6 +5,7 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller.h"
+#include "bluetooth/host_event.h"
 #include "bluetooth/host_init.h"
 #include "bluetooth/le_command.h"
 #include "bluetooth/le_link.h"
@@ -171,10 +172,10 @@ static void distribute_keys(void)
     SMP_SEND_REPLY(reply, catalog.smp_address_reply);
 }
 
-static void connection_complete(const uint8_t *event)
+static void connection_complete(const HciConnectionComplete *event)
 {
-    controller.connection_handle = event[3];
-    if (event[2]) {
+    controller.connection_handle = event->link.handle[0];
+    if (event->link.status) {
         /* The user task counts down the retry delay while the host
          * publishes the retry action. Preserve the separate byte writes. */
         volatile Controller *pad = &controller;
@@ -199,7 +200,7 @@ static void connection_complete(const uint8_t *event)
 
     task_delay(1);
     if ((controller.link_key[0] == 1 && controller.link_key[1] == 1) ||
-        (event[9] == 0xaa && event[10] == 0x55)) {
+        (event->address[4] == 0xaa && event->address[5] == 0x55)) {
         connect_hid();
         return;
     }
@@ -212,7 +213,7 @@ static void connection_complete(const uint8_t *event)
         hci_command(&catalog.hci_commands[REQUEST_AUTHENTICATION], controller.connection_handle);
 }
 
-static void disconnected(const uint8_t *event)
+static void disconnected(const HciDisconnection *event)
 {
     enum {
         TIMEOUT = 8,
@@ -222,7 +223,7 @@ static void disconnected(const uint8_t *event)
         LMP_TIMEOUT = 34
     };
     uint16_t handle;
-    bt_copy16(&handle, event + 3);
+    bt_copy16(&handle, event->link.handle);
     if (handle == controller.le_handle.value) {
         controller.interrupt_state = 0;
         controller.control_state = 0;
@@ -235,7 +236,7 @@ static void disconnected(const uint8_t *event)
         /* The USB worker can sample a wired request while the user task
          * is still waiting for the wireless selection to clear. */
         volatile Controller *pad = &controller;
-        unsigned reason = event[5];
+        unsigned reason = event->reason;
         if (reason == REMOTE_USER) {
             if (!(pad->flags & SWITCH_PAGE) && !(pad->flags & PEER_CONNECTING) &&
                 !(pad->flags & USB_HOST))
@@ -265,32 +266,32 @@ static uint8_t sniff_report_interval(uint16_t interval)
     return interval <= 16 ? (interval < 16 ? 1 : 2) : (interval <= 24 ? 4 : 5);
 }
 
-static void mode_changed(const uint8_t *event)
+static void mode_changed(const HciModeChange *event)
 {
     enum { ACTIVE = 0, SNIFF = 2 };
     controller.report_pending = 1;
     controller.report_delay = 0;
-    if (event[2])
+    if (event->link.status)
         return;
-    if (event[5] == SNIFF) {
+    if (event->mode == SNIFF) {
         controller.report_flags |= REPORT_SNIFF;
         if (controller.mode == MODE_SWITCH) {
             uint16_t interval;
-            bt_copy16(&interval, event + 6);
+            bt_copy16(&interval, event->interval);
             controller.report_interval = sniff_report_interval(interval);
         }
-    } else if (event[5] == ACTIVE) {
+    } else if (event->mode == ACTIVE) {
         controller.report_flags &= ~REPORT_SNIFF;
     }
 }
 
-static void completed_packets(const uint8_t *event)
+static void completed_packets(const HciCompletedPackets *event)
 {
     uint16_t handle;
-    bt_copy16(&handle, event + 3);
+    bt_copy16(&handle, event->handle);
     if (handle == controller.le_handle.value) {
         if (controller.le_outstanding)
-            controller.le_outstanding -= event[5];
+            controller.le_outstanding -= event->count[0];
     } else if (handle == controller.connection_handle) {
         /* The Classic completion path samples the tick counter before
          * publishing the credit. It does not retain the timestamp. */
@@ -301,9 +302,10 @@ static void completed_packets(const uint8_t *event)
     }
 }
 
-static void encryption_changed(const uint8_t *event)
+static void encryption_changed(const HciLinkStatus *event)
 {
-    if (event[3] != controller.connection_handle || controller.mode_request != OUTGOING_CONNECTION)
+    if (event->handle[0] != controller.connection_handle ||
+        controller.mode_request != OUTGOING_CONNECTION)
         return;
     task_delay(10);
     connect_hid();
@@ -315,13 +317,13 @@ static void encryption_changed(const uint8_t *event)
     }
 }
 
-static void le_connected(const uint8_t *event)
+static void le_connected(const HciLeConnection *event)
 {
-    controller.peer_address_type = event[7];
-    set_peer_address(event + 8);
+    controller.peer_address_type = event->address_type;
+    set_peer_address(event->address);
     select_le_peer();
     /* The second byte is visible before the handle flags are masked. */
-    bt_copy16(&controller.le_handle.value, event + 4);
+    bt_copy16(&controller.le_handle.value, event->link.handle);
     controller.le_handle.value &= HANDLE_MASK;
     task_delay(1);
     if (controller.flashplay.connect == 3) {
@@ -332,13 +334,16 @@ static void le_connected(const uint8_t *event)
     controller.host->state = HOST_ACTIVE;
 }
 
-static void le_event(const uint8_t *event)
+static void le_event(const void *event)
 {
     enum { CONNECTED = 1, UPDATE_COMPLETE = 3, LONG_TERM_KEY_REQUEST = 5 };
-    switch (event[2]) {
-        case UPDATE_COMPLETE:
-            le_hold_connection(bt_load16(event + 4));
+    const HciLeMeta *meta = event;
+    switch (meta->subevent) {
+        case UPDATE_COMPLETE: {
+            const HciLeStatus *update = event;
+            le_hold_connection(bt_load16(update->handle));
             break;
+        }
         case LONG_TERM_KEY_REQUEST:
             controller.host->state = HOST_ACTIVE;
             hci_command(&catalog.hci_commands[LE_LONG_TERM_KEY_REPLY], controller.le_handle.value,
@@ -352,30 +357,36 @@ static void le_event(const uint8_t *event)
     }
 }
 
-static void host_event(const uint8_t *event)
+static void host_event(const void *event)
 {
-    switch (event[0]) {
+    enum { ACL_LINK = 1 };
+    const HciEventHeader *header = event;
+    switch (header->code) {
         case CONNECTION_COMPLETE:
             connection_complete(event);
             break;
-        case CONNECTION_REQUEST:
-            if (event[11] == 1) {
+        case CONNECTION_REQUEST: {
+            const HciConnectionRequest *request = event;
+            if (request->type == ACL_LINK) {
                 controller.connect_delay = 0;
-                set_peer_address(event + 2);
+                set_peer_address(request->address);
                 hci_command(&catalog.hci_commands[ACCEPT_CONNECTION], controller.peer_address, 1);
             }
             break;
+        }
         case DISCONNECTION_COMPLETE:
             disconnected(event);
             break;
-        case AUTHENTICATION_COMPLETE:
-            if (event[2])
+        case AUTHENTICATION_COMPLETE: {
+            const HciLinkStatus *authentication = event;
+            if (authentication->status)
                 hci_command(&catalog.hci_commands[LINK_KEY_NEGATIVE_REPLY],
                             controller.peer_address);
             else
                 hci_command(&catalog.hci_commands[SET_CONNECTION_ENCRYPTION],
                             controller.connection_handle, 1);
             break;
+        }
         case ENCRYPTION_CHANGE:
             encryption_changed(event);
             break;
@@ -394,10 +405,12 @@ static void host_event(const uint8_t *event)
             hci_command(&catalog.hci_commands[LINK_KEY_REPLY], controller.peer_address,
                         controller.link_key);
             break;
-        case KEY_NOTIFICATION:
-            memcpy(controller.link_key, event + 8, sizeof controller.link_key);
+        case KEY_NOTIFICATION: {
+            const HciKeyNotification *notification = event;
+            memcpy(controller.link_key, notification->key, sizeof controller.link_key);
             controller.profile_dirty = 1;
             break;
+        }
         case IO_CAPABILITY_REQUEST:
             hci_command(&catalog.hci_commands[IO_CAPABILITY_REPLY], controller.peer_address, 3, 0,
                         4);
