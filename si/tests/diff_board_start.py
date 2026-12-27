@@ -10,7 +10,7 @@ from diff_startup import Startup
 from events import DISPATCHER
 from kernel import READY, RUNNING, SCHEDULER, members
 from machine import VECTORS, require
-from memory import BASE, PAGE, STACKS, TABLE, VALID, WINDOW
+from memory import BASE, PAGE, POOL_WINDOWS, STACKS, TABLE, VALID
 from nor import PARTITION
 from sleep import POWER
 from vfs import MOUNTS, bind_mounts
@@ -46,9 +46,6 @@ class BoardStartup(Startup, BootPort):
 
 def check_tasks(pair):
     factory, rebuilt = pair.both
-    # The compiler changes frame sizes and saved PCs. When a task blocks,
-    # the kernel lends its unused stack pages to the next task. The backing
-    # pages can therefore change order inside the core stack reservation.
     tasks = [task for i in range(13) for task in members(factory, READY+20*i)]
     names = {factory.load(task+8, 12).split(b"\0")[0] for task in tasks}
     require(len(tasks) == 4 and names == {b"app_core", b"systimer", b"IDLE", b"sys_event"}, "Tasks")
@@ -58,32 +55,15 @@ def check_tasks(pair):
             base, = cpu.read(task+64, "I")
             require(base <= sp < base+words*4 and sp % 4 == 0, "Saved stack pointer")
             cpu.physical(sp)
-    core, = factory.read(RUNNING, "I")
-    first = (factory.read(core+64, "I")[0]-BASE)//PAGE
-    last = first+factory.read(core+4, "I")[0]*4//PAGE
-    left, right = factory.read(TABLE, "1536H"), rebuilt.read(TABLE, "1536H")
-    require(sorted(left[first:last]) == sorted(right[first:last]), "Backing pages of app_core")
-    heap = []
-    for index, (a, b) in enumerate(zip(left, right, strict=True)):
-        if first <= index < last:
-            require((a & VALID) == (b & VALID), "Virtual stack mapping")
-        else:
-            require(a == b, "Page table outside app_core")
-        if a & VALID and index >= 480:
-            # Compare every allocated heap word except the four saved SPs.
-            start = BASE + index * PAGE
-            end = start + PAGE
-            for task in sorted(t for t in tasks if start <= t < end):
-                if task > start:
-                    heap.append((start, task - start))
-                start = task + 4
-            if start < end:
-                heap.append((start, end - start))
-    pair.windows += tuple(heap)
+    # Compare the page tags in place and every allocated heap page,
+    # including the four saved stack pointers. The initial 480 virtual
+    # pages hold the stacks themselves, which contain linked return PCs.
+    tags = factory.read(TABLE, "1536H")
+    pair.windows += tuple((BASE + i * PAGE, PAGE) for i in range(480, len(tags)) if tags[i] & VALID)
 
 
 def compare(elf, app):
-    windows = ((WINDOW, 232), (STACKS, 204), (READY, 268), (BOOT, 40), (SCHEDULER, 52),
+    windows = (*POOL_WINDOWS, (STACKS, 204), (READY, 268), (BOOT, 40), (SCHEDULER, 52),
                (POWER, 352), (0x6D98, 84), (DISPATCHER, 36), (MOUNTS, 8))
     coverage = set()
     for route in range(5):
