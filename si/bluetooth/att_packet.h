@@ -4,8 +4,12 @@
 #include "bluetooth/att.h"
 #include "bluetooth/le_packet.h"
 
-enum { ATT_CID = 4, ATT_TEMPLATE_CAPACITY = 64, ATT_READ_CAPACITY = 255 };
+enum { ATT_CID = 4, ATT_READ_CAPACITY = 255 };
 enum { ACL_SIZE = 3, L2CAP_SIZE = 5, ATT_OPCODE = 9, ATT_VALUE = 10 };
+/* A Read By Type reply holds a one-byte row length and either six
+ * seven-byte declarations or two 21-byte declarations after the opcode.
+ * Its last three bytes extend beyond the ordinary 50-byte H4 workspace. */
+enum { ATT_TEMPLATE_CAPACITY = ATT_VALUE + 1 + 6 * 7 };
 enum { GATT_DECLARATION = 0x2803, CLIENT_CONFIGURATION = 0x2902 };
 
 #define ATT_PACKET(size) LE_PACKET(ATT_CID, size)

@@ -26,6 +26,18 @@ class Server(LeHost):
 
 class DiscoveryServer(Server):
     ordered_windows = ((CONTROLLER, 6712), (PACKET, 512))
+    discovery_base = None
+
+    def transmit(self, kind, address, size, unused):
+        if size == 52 and self.read(address+8, "B") == (9,):
+            # HCI omits the packet indicator. The full H4 object is 53 bytes.
+            base = address - 1
+            require(self.read(base, "B") == (2,), "H4 ACL template")
+            require(self.cpu.get_reg("sp") <= base <= self.call_stack-53, "Stack discovery reply")
+            if self.discovery_base is None:
+                self.discovery_base = base
+            require(base == self.discovery_base, "Shared characteristic reply buffer")
+        super().transmit(kind, address, size, unused)
 
 
 def compare(elf, app):
@@ -64,6 +76,17 @@ def compare(elf, app):
             query(6, start, end, 0x2801, uuid)
         for start, end in ((1, 7), (1, 11), (8, 11), (22, 40), (42, 46)):
             query(16, start, end, 0x2800)
+    # On SI the three largest replies reuse the short-packet base. The
+    # last three bytes occupy part of an inactive 16-byte scratch field.
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+1326, "B", 1)
+    profile = 1
+    for first, last, width, count in ((22, 40, 7, 6), (41, 49, 21, 2), (16, 21, 21, 2)):
+        response = query(8, first, last, 0x2803)
+        require(response[:2] == bytes([9, width]) and len(response) == 2+width*count,
+                "Maximum characteristic list")
+    require(pair.factory.discovery_base == pair.factory.call_stack-52-872+10,
+            "SI discovery workspace after saved registers and ACL locals")
     # Replace the wire type just as the host publishes the CID. A
     # Find By Type Value request reads its trailing value separately.
     for profile in (1, 4):
