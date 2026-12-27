@@ -7,8 +7,9 @@ from diff_storage import StoragePair, WINDOWS
 from files import entry
 from machine import require
 from storage import BUFFER, Storage
+from vfs import MOUNTS, bind_mounts
 
-MOUNTS, IMAGE = 0x2944, 0x6E00
+IMAGE = 0x6E00
 MAPPED, PHYSICAL = 0x1FC0000, 0xC0000
 RESOURCES = MAPPED+0x4000
 BTIF, CONFIG = MAPPED+0x1000, MAPPED+0x2000
@@ -55,6 +56,7 @@ def setup(elf, app):
                                   (0x117A8, 8), (0x6E58, 24)), FilePort)
     mount = pair.call("file_mount", 0x1E2BB20, 0, ROOT, TYPE, 0, 0, result=True, budget=30000)
     require(mount and pair.factory.read(mount+156, "BB") == (1, 2), "Two volumes")
+    require(bind_mounts(pair) == (mount,), "SDFILE mount")
     pair.windows += ((mount, 160),)
     return pair, mount
 
