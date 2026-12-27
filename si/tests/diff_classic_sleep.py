@@ -18,6 +18,8 @@ class SleepPort(ExchangePort):
         self.regs.update(dict.fromkeys(REGISTERS, 0))
 
     def mmio(self, address, width, write, value):
+        if address == SLOTS and not write and self.reads.get(SLOTS):
+            self.regs[SLOTS] = self.reads[SLOTS].pop(0)
         if address not in REGISTERS:
             if SLOTS < address < SLOTS+36 and width == 2:
                 require(not write, "Narrow slot timer write")
@@ -82,4 +84,26 @@ def compare(elf, app):
             require(pair.factory.events == fired, f"Overdue slots at {now:#x}")
             require(pair.factory.read(STATE+96, "B") == (0xff ^ sum(1 << i for i in fired if i & 1),),
                     "One-shot slots")
+    recheck_missed_slots(pair)
     return pair.results()
+
+
+def recheck_missed_slots(pair):
+    # Slot 0 starts disabled. Slot 1 expires, then loses its enable bit
+    # before dispatch. Slot 2 becomes enabled on the next recheck. The
+    # controller carries slot 1's expiry over to this new timer without
+    # reading its still-future deadline. An active slot resets the test.
+    for cpu in pair.both:
+        cpu.events.clear()
+        cpu.regs.update({STATUS: 4, SLEEP: 0, CLOCK: 10})
+        cpu.reads[SLEEP] = [0, 0]
+        cpu.reads[SLOTS] = [0x32, 0x32, 0x30, 0x30, 0x34]
+        cpu.write(STATE+96, "B", 0xff)
+        for i in range(8):
+            cpu.regs[SLOTS+4+i*4] = 9 if i in (1, 5) else 11
+            cpu.write(STATE+16+i*8, "II", i, CALLBACK | 1)
+    pair.call("classic_sleep_finish", 0x1E26610, CLIENT, 625)
+    for cpu in pair.both:
+        require(cpu.events == [2, 5], "Slot enable recheck after wake")
+        require(cpu.regs[SLOTS] == 1 << 4, "Only the future timer remains enabled")
+        require(cpu.read(STATE+96, "B") == (0xdb,), "Retain the canceled timer owner")

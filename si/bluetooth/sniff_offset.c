@@ -36,8 +36,9 @@ uint16_t sniff_separation(LmpConnection *first, LmpConnection *second)
     }
     if (window->interval != second->sniff->interval)
         return 0;
-    int first_anchor = sniff_next(first);
-    int second_anchor = sniff_next(second);
+    int second_anchor, first_anchor;
+    first_anchor = sniff_next(first);
+    second_anchor = sniff_next(second);
     int distance = abs(first_anchor - second_anchor);
     if (distance > window->interval / 2) {
         if (first_anchor > second_anchor)
@@ -49,9 +50,9 @@ uint16_t sniff_separation(LmpConnection *first, LmpConnection *second)
     if (distance >= COLLISION_WINDOW)
         return 0;
     /* Target the first anchor plus the desired gap, wrapping if necessary. */
-    if (first_anchor > second_anchor - TARGET_SEPARATION)
+    if (first_anchor + TARGET_SEPARATION > second_anchor)
         return first_anchor + TARGET_SEPARATION - second_anchor;
-    return first_anchor + TARGET_SEPARATION + window->interval - second_anchor;
+    return TARGET_SEPARATION - second_anchor + first_anchor + window->interval;
 }
 
 void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters)
