@@ -67,9 +67,18 @@ class TrackPair(KernelPair):
                 cpu.write(TRACKS+36*i, "BBBB", 0, int(busy and i % 2), 0xff, 1 if busy and not i % 2 else 255)
 
 
+class StepProfile(Profile):
+    ordered_windows = ((STEPS, 60 * 8), (TRACKS, 6 * 36))
+
+
+def drag_delta(distance, duration):
+    magnitude = abs(distance) * 32 // duration if duration else 0
+    return -magnitude if distance < 0 else magnitude
+
+
 def compare(elf, app):
     rng = Random(0x1E07412)
-    pair = TrackPair(elf, app)
+    pair = TrackPair(elf, app, StepProfile)
     for first, delay, adjustment in product(range(7), (0, 2, 8, 255),
                                              (b"\x7f\x80", b"\xf9\x07", b"\0\0")):
         for name, address, count in (("track_start_button", 0x1E07412, 60),
@@ -158,13 +167,15 @@ def compare(elf, app):
             cpu.write(TRACKS, "4B", 1, 0, 5, 40)
         pair.call("track_load_step", 0x1E074C8, 0, ordinal & 0xffffffff)
         require(pair.factory.read(TRACKS, "4B") == (0, 1, 255, 255), "Signed end marker")
-    # A profile can carry a zero-duration drag step. The signed PI32v2
-    # divider returns zero on both axes for either sign of the delta.
-    for horizontal, vertical in ((-128, 127), (1, -1), (0, 0)):
+    # Test every duration byte. Signed deltas truncate toward zero.
+    # At zero duration the PI32v2 emulator reports zero on both axes.
+    # The physical core's divide exception behavior remains untested.
+    for duration, (dx, dy) in product(range(256), ((-128, 127), (1, -1), (0, 0))):
         for cpu in pair.both:
-            cpu.write(STEPS, "3B2b3B", 2, 3, 7, horizontal, vertical, 0, 9, 255)
+            cpu.write(STEPS, "3B2b3B", 2, 3, 7, dx, dy, duration, 9, 255)
         pair.call("track_load_step", 0x1E074C8, 0, 0)
-        require(pair.factory.read(TRACKS + 16, "2h") == (0, 0), "Zero-duration movement")
+        expected = drag_delta(dx, duration), drag_delta(dy, duration)
+        require(pair.factory.read(TRACKS + 16, "2h") == expected, "Per-tick drag displacement")
 
     for first, source, kind in product(range(7), (0, 1, 239, 240, 241, 242, 243, 255), (0, 10, 11, 13, 255)):
         pair.initialize(rng, first)
