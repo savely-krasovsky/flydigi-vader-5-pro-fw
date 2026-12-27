@@ -4,6 +4,7 @@
 #include "base/list.h"
 #include "system/event_queue.h"
 #include "system/semaphore.h"
+#include <stdbool.h>
 
 typedef struct {
     uint8_t initialized, selected_types, broadcast, filter_keys;
@@ -39,5 +40,6 @@ _Static_assert(sizeof(Listener) == 28 && offsetof(Listener, callback) == 12 &&
 
 void event_abort(void);
 void append_listener(Listener *listener);
+bool listener_matches_owner(const Listener *listener, const char *owner);
 
 #endif

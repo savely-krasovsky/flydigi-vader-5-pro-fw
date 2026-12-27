@@ -149,8 +149,8 @@ class EventPort(Storage):
             # The dispatcher acquires a missing owner after a callback,
             # then keeps it through the rest of that event.
             if slot == 1:
-                self.write(DISPATCHER+1, "B", 4)
-                self.write(DISPATCHER+12, "I", NAME)
+                # The saved name has its own storage, separate from the task.
+                self.write(DISPATCHER+12, "I", NAME+12)
             if slot == 0:
                 self.write(DISPATCHER+12, "I", NAME+24)
         if kind == 16 and data == 12:
@@ -235,6 +235,7 @@ def compare_service(elf, app):
     pair.call("mailbox_init", 0x279C)
     for cpu in pair.both:
         cpu.write(NAME, "12s", b"app_core")
+        cpu.write(NAME+12, "12s", b"app_core")
         cpu.write(NAME+24, "8s", b"btstack")
     pair.call("task_launch", 0x1E29986, 0x1DF0000, NAME, budget=40000)
     owner = pair.call("task_find", 0x14EA, NAME, result=True)
@@ -272,6 +273,8 @@ def compare_service(elf, app):
     dispatcher = pair.call("task_find", 0x14EA, 0x1E163EA, result=True)
     for cpu in pair.both:
         cpu.write(RUNNING, "I", dispatcher)
+        # Device events initially have a selected type but no owner.
+        cpu.write(DISPATCHER+1, "B", 4)
         cpu.dispatch(owner)
         require(cpu.delivery == [(4, 1), (4, 0), (4, 2), (1, 1), (1, 0),
                                  (16, 1), (16, 0), (16, 2), (4, 1), (4, 2),

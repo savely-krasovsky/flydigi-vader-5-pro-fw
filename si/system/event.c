@@ -1,3 +1,7 @@
+/* The BR23 system event section keeps the producer and listener
+ * service together. The ring and registry have separate entry points. */
+#pragma code_seg(".text.event_post")
+
 #include "system/event.h"
 #include "reconstruction/startup.h"
 #include "system/event_dispatch.h"
@@ -12,7 +16,6 @@
 #include "system/task_config.h"
 #include "system/tick.h"
 #include "system/timer.h"
-#include <string.h>
 
 enum { KEY_LONG = 1, KEY_UP = 3, NO_KEY = 255 };
 
@@ -104,7 +107,7 @@ static void dispatch_event(Semaphore *completion)
             next = (Listener *)listener->link.next;
             if (listener->available || !listener->callback || !(listener->mask & type))
                 continue;
-            if (!owner || any_task || !strcmp(listener->task, owner))
+            if (any_task || listener_matches_owner(listener, owner))
                 break;
         }
         listener->posting = 1;
