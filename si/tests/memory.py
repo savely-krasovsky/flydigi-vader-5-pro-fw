@@ -82,6 +82,8 @@ class Stacks(Memory):
             return int.from_bytes(self.load(address, width), "little")
         if address == SWI_CLEAR:
             require(width == 4 and write and value == 1, "SWI clear")
+            if self.stack_trace is not None:
+                self.stack_trace.switched(self)
             self.writes.append((address, value))
             self.cpu.set_reg("swi_pending", self.cpu.get_reg("swi_pending") & ~value)
             return

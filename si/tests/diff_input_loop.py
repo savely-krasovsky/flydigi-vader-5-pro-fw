@@ -263,7 +263,7 @@ def compare(elf, app):
             require(device.reply() == XINPUT_FEEDBACK, "SPI response after preemption")
             require(device.frame() == following, "Next complete USB report")
         pair.check(f"SPI DMA during {name}")
-        stacks.check_calls()
+        stacks.check()
         last_request, previous = request, current
     stacks.finish(tasks=2)
     return pair.results()

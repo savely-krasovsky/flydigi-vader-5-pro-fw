@@ -141,7 +141,7 @@ def compare(elf, app):
     rings = Mailboxes()
 
     def check():
-        stacks.check_calls()
+        stacks.check()
         compare_state(a, b, pointers)
         rings.check(a, b)
         require(a.load(host, 12) == b.load(host, 12) and

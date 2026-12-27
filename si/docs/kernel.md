@@ -166,6 +166,13 @@ These are the lowest observed reserves in bytes on both images.
 | [Classic page completion IRQ](../tests/diff_classic_irq.py) | No task running | 1404 |
 | [XInput after USB configuration](../tests/diff_input_loop.py) | 3552 in user_main, 816 in IDLE | 1860 |
 
+At the scheduler write that clears each software interrupt, the monitor
+compares the incoming owner, every saved stack pointer, the page table
+and both levels of the physical page allocator. The transfer has finished
+at this point. The monitor checks for duplicate physical pages and
+overlapping virtual stacks. Only the running task maps its whole usable
+stack. Other tasks retain the pages from their saved context to the top.
+
 The monitor compares each mask ROM service, its arguments and SP, SSP and
 USP on entry. Relocated task names in `strcmp` must match the linked
 symbol and its full terminated string. The monitor discards calls after
