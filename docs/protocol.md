@@ -192,13 +192,20 @@ enable checks. An action can take effect with no reply.
 
 | Command | Request payload from Main | Reply payload from SI 3.6.0.5 |
 | --- | --- | --- |
-| `20` | Group and action, then serial | `01` even for an ignored group or action |
+| `20` | Group and action | `01` even for an ignored group or action |
 | `22` | Action, 2 for pairing | `01` even for other actions |
 | `23` | Little-endian Main version, model and 13 serial bytes | `05 36 00` |
 | `24` | 24-byte sample including IMU and triggers | Pairing byte, four button bytes, power, link, zero, two motor levels |
 | `31` | Animation chunk | Accepted index or `FF` |
 | `32` | Transport, link, enable, battery and display mode | `01` for enable 0 or 1, otherwise no reply |
 | `33` | Colour chunk | Accepted index or `FF` |
+
+[Main's SELECT call](../main/display/board_client.c) checks that the
+serial length is at most 13. Its frame contains only the group and
+action followed by zero padding. IDENTIFY carries the serial number.
+[Main](../main/display/board_output.c) uses group 1 for Switch, 2 for
+Bluetooth, 4 for Flashplay and 5 for wired output. Its shutdown sequence
+uses group 3. The actions are 0 for off, 1 for connect and 2 for pairing.
 
 When pairing requires closing a current Bluetooth link, SI issues
 [HCI Disconnect](../si/bluetooth/hci.c) before saving record 121. The
