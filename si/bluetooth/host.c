@@ -434,12 +434,16 @@ void host_task(void)
             }
             case HOST_ACL: {
                 uint8_t *packet = (uint8_t *)message[1];
-                unsigned handle = bt_load16(packet) & 0xfff;
+                /* Keep the pool owner from the two handle octets on receipt.
+                 * The dispatcher samples the low byte again. */
+                unsigned low = packet[0];
+                unsigned high = packet[1] & 0x0f;
+                unsigned handle = low | high << 8;
                 host_acl(packet, message[2]);
-                if (handle < FIRST_LE_HANDLE)
-                    classic_release_acl(packet);
-                else
+                if (handle >= FIRST_LE_HANDLE)
                     le_release_acl(packet);
+                else
+                    classic_release_acl(packet);
                 break;
             }
             case HOST_START: {

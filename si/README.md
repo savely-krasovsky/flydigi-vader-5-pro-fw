@@ -1313,6 +1313,9 @@ mode, Classic HID channel setup and LE key distribution. On receipt,
 the [host](bluetooth/host.c) routes by the low handle byte. It uses the
 full twelve-bit handle to choose the packet pool on release. Tests deliver
 both transports to the running host task and observe the release calls.
+The task reads the low byte first, then the high byte. A test substitutes
+a different packet before dispatch. The dispatcher reads the low byte
+again, while the task returns the buffer to its original pool.
 
 The legacy PIN reply declares four significant digits. The command
 encoder copies a 16-byte field. In this build the remaining twelve bytes
