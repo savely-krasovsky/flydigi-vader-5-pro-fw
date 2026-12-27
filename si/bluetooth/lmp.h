@@ -79,6 +79,10 @@ _Static_assert(sizeof(struct PairingState) == 208 &&
                    offsetof(struct PairingState, workspace) == 204,
                "Pairing workspace");
 
+typedef struct {
+    uint8_t stage, step;
+} LmpPhase;
+
 struct LmpConnection {
     uint8_t transaction, error, capability, sniff_timer;
     uint8_t detaching, early_remove, audio_open, rx_full;
@@ -90,7 +94,13 @@ struct LmpConnection {
     ReceivePacket *fragment;
     ListHead pending_acl;
     struct {
-        uint8_t stage, step, role, switch_role, suspend, policy;
+        union {
+            LmpPhase phase;
+            struct {
+                uint8_t stage, step;
+            };
+        };
+        uint8_t role, switch_role, suspend, policy;
         uint8_t cipher_offset[12], link_key[16];
         uint8_t key_size, mode, mode_sync, esco_state;
         /* Role changes and completion update both bytes together. */
@@ -121,8 +131,10 @@ _Static_assert(
     sizeof(LmpConnection) == 144 && offsetof(LmpConnection, audio_packet_size) == 16 &&
         offsetof(LmpConnection, audio_discard) == 18 &&
         offsetof(LmpConnection, audio_ready) == 24 && offsetof(LmpConnection, fragment) == 28 &&
-        offsetof(LmpConnection, pending_acl) == 32 && offsetof(LmpConnection, stage) == 40 &&
-        offsetof(LmpConnection, role) == 42 && offsetof(LmpConnection, encryption_status) == 78 &&
+        offsetof(LmpConnection, pending_acl) == 32 && sizeof(LmpPhase) == 2 &&
+        offsetof(LmpConnection, phase) == 40 && offsetof(LmpConnection, stage) == 40 &&
+        offsetof(LmpConnection, step) == 41 && offsetof(LmpConnection, role) == 42 &&
+        offsetof(LmpConnection, encryption_status) == 78 &&
         offsetof(LmpConnection, encryption) == 78 &&
         offsetof(LmpConnection, encryption_flags) == 79 && offsetof(LmpConnection, state) == 80 &&
         offsetof(LmpConnection, accuracy_retries) == 84 && offsetof(LmpConnection, handle) == 88 &&

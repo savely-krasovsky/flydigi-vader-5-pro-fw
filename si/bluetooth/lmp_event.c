@@ -50,6 +50,14 @@ void lmp_key_request(RadioLink *link)
     lmp_emit_event(KEY_REQUEST, address_fields, link->address);
 }
 
+static void start_connection(LmpConnection *connection, enum LmpStep step)
+{
+    /* On open, publish both bytes in one little-endian halfword.
+     * Later transitions can change the step without touching the stage. */
+    const uint16_t phase = LMP_CONNECT | (step << 8);
+    __builtin_memcpy(&connection->phase, &phase, sizeof phase);
+}
+
 static void open_connection(RadioLink *link, uint8_t role)
 {
     for (LmpConnection *connection = connections; connection < connections + BR_EDR_LINKS;
@@ -61,7 +69,7 @@ static void open_connection(RadioLink *link, uint8_t role)
         ListHead *queue = &connection->pending_acl;
         queue->previous = queue->next = queue;
         for (LmpConnection *peer = connections; peer < connections + BR_EDR_LINKS; ++peer) {
-            if (peer != connection && peer->link) {
+            if (peer->link && peer != connection) {
                 radio_receive_limit(peer->link->index, 60);
                 task_delay(2);
             }
@@ -73,26 +81,23 @@ static void open_connection(RadioLink *link, uint8_t role)
         connection->state = 0;
         /* Limiting a peer yields to the scheduler. Select the current
          * page request and publish its handler before the stage and step. */
-        if (role) {
-            connection->role_handler = lmp_slave;
-            connection->stage = LMP_CONNECT;
-            connection->step = WAIT_HOST_CONNECTION;
-        } else {
+        if (!role) {
             if (page_request.name_request) {
                 page_request.name_request = 0;
                 connection->state = NAME_ONLY;
                 connection->role_handler = lmp_query_name;
-                connection->stage = LMP_CONNECT;
-                connection->step = SEND_FEATURES;
+                start_connection(connection, SEND_FEATURES);
                 lmp_query_name(connection, NULL, NULL);
             } else {
                 connection->role_handler = lmp_master;
                 uint32_t command = 0;
-                connection->stage = LMP_CONNECT;
-                connection->step = SEND_FEATURES;
+                start_connection(connection, SEND_FEATURES);
                 lmp_master(connection, NULL, &command);
             }
             connection->timer = timer_add(connection, lmp_connection_timeout, 5000);
+        } else {
+            connection->role_handler = lmp_slave;
+            start_connection(connection, WAIT_HOST_CONNECTION);
         }
         connection->state |= CONNECTING;
         lmp_scan_enable(hci_info.scan_enable);
@@ -128,31 +133,21 @@ static void voice_open(LmpConnection *connection)
 
 static void power_request(LmpConnection *connection, uint8_t adjustment)
 {
-    if (adjustment != POWER_DECREASE && adjustment != POWER_INCREASE)
-        return;
-    if ((connection->features[7] & ENHANCED_POWER_CONTROL) &&
-        (hci_info.features[0][7] & ENHANCED_POWER_CONTROL))
-        lmp_request(connection, catalog.literals.enhanced_power_fields, LMP_ESCAPE_EXTENDED,
-                    EXT_POWER_REQUEST, adjustment - POWER_DECREASE);
-    else
-        lmp_request(connection, catalog.literals.power_fields,
-                    adjustment == POWER_DECREASE ? LMP_DECREASE_POWER : LMP_INCREASE_POWER, 0);
-}
-
-static void request_key_if_needed(LmpConnection *connection)
-{
-    if (connection->state & REQUEST_KEY && connection->step == WAIT_SWITCH_COMPLETE &&
-        connection->encryption_flags & AUTHENTICATE_ON_CONNECT) {
-        lmp_key_request(connection->link);
-        connection->step = WAIT_LINK_KEY;
+    if (adjustment == POWER_DECREASE) {
+        if ((connection->features[7] & ENHANCED_POWER_CONTROL) &&
+            (hci_info.features[0][7] & ENHANCED_POWER_CONTROL))
+            lmp_request(connection, catalog.literals.enhanced_power_fields, LMP_ESCAPE_EXTENDED,
+                        EXT_POWER_REQUEST, 0);
+        else
+            lmp_request(connection, catalog.literals.power_fields, LMP_DECREASE_POWER, 0);
+    } else if (adjustment == POWER_INCREASE) {
+        if ((connection->features[7] & ENHANCED_POWER_CONTROL) &&
+            (hci_info.features[0][7] & ENHANCED_POWER_CONTROL))
+            lmp_request(connection, catalog.literals.enhanced_power_fields, LMP_ESCAPE_EXTENDED,
+                        EXT_POWER_REQUEST, 1);
+        else
+            lmp_request(connection, catalog.literals.power_fields, LMP_INCREASE_POWER, 0);
     }
-}
-
-static void accept_switch(LmpConnection *connection)
-{
-    lmp_response(connection, catalog.literals.opcode_reason, LMP_ACCEPTED,
-                 LMP_HOST_CONNECTION_REQUEST >> 1);
-    connection->step = WAIT_AUTHENTICATION;
 }
 
 static void role_complete(LmpConnection *connection)
@@ -160,19 +155,31 @@ static void role_complete(LmpConnection *connection)
     if (connection->stage < LMP_ENCRYPTED_SWITCH) {
         if (connection->role_switch->state == SWITCH_SUCCEEDED) {
             lmp_role_changed(connection->role, connection->link, 0);
-            if (connection->role)
-                request_key_if_needed(connection);
-            else
-                accept_switch(connection);
+            if (connection->role) {
+                if (connection->state & REQUEST_KEY && connection->step == WAIT_SWITCH_COMPLETE &&
+                    connection->encryption_flags & AUTHENTICATE_ON_CONNECT) {
+                    lmp_key_request(connection->link);
+                    connection->step = WAIT_LINK_KEY;
+                }
+            } else {
+                lmp_response(connection, catalog.literals.opcode_reason, LMP_ACCEPTED,
+                             LMP_HOST_CONNECTION_REQUEST >> 1);
+                connection->step = WAIT_AUTHENTICATION;
+            }
         } else {
             if (connection->role) {
-                accept_switch(connection);
+                lmp_response(connection, catalog.literals.opcode_reason, LMP_ACCEPTED,
+                             LMP_HOST_CONNECTION_REQUEST >> 1);
+                connection->step = WAIT_AUTHENTICATION;
             } else if (++connection->role_switch->retries <= 2) {
                 connection->switch_role = 0;
                 lmp_role_request(connection);
                 return;
-            } else {
-                request_key_if_needed(connection);
+            } else if (connection->state & REQUEST_KEY &&
+                       connection->step == WAIT_SWITCH_COMPLETE &&
+                       connection->encryption_flags & AUTHENTICATE_ON_CONNECT) {
+                lmp_key_request(connection->link);
+                connection->step = WAIT_LINK_KEY;
             }
             lmp_role_changed(connection->role, connection->link, ROLE_SWITCH_FAILED);
         }
@@ -180,17 +187,7 @@ static void role_complete(LmpConnection *connection)
         if (connection->role_switch->state == SWITCH_SUCCEEDED) {
             /* The resume operation can change the current role. Choose
              * the handler from the role that initiated that operation. */
-            if (connection->role) {
-                if (connection->encryption_status & RESTART_AFTER_SWITCH) {
-                    connection->encryption_status &= ~RESTART_AFTER_SWITCH;
-                    lmp_resume_encryption(connection);
-                    connection->step = WAIT_START_ENCRYPTION;
-                } else {
-                    connection->step = LMP_IDLE;
-                    connection->stage = LMP_CONNECTED;
-                }
-                connection->role_handler = lmp_slave;
-            } else {
+            if (!connection->role) {
                 if (connection->encryption_status & RESTART_AFTER_SWITCH) {
                     connection->encryption_status &= ~RESTART_AFTER_SWITCH;
                     lmp_start_encryption(connection);
@@ -200,6 +197,16 @@ static void role_complete(LmpConnection *connection)
                     connection->stage = LMP_CONNECTED;
                 }
                 connection->role_handler = lmp_master;
+            } else {
+                if (connection->encryption_status & RESTART_AFTER_SWITCH) {
+                    connection->encryption_status &= ~RESTART_AFTER_SWITCH;
+                    lmp_resume_encryption(connection);
+                    connection->step = WAIT_START_ENCRYPTION;
+                } else {
+                    connection->step = LMP_IDLE;
+                    connection->stage = LMP_CONNECTED;
+                }
+                connection->role_handler = lmp_slave;
             }
             lmp_role_changed(connection->role, connection->link, 0);
         } else {
@@ -216,7 +223,12 @@ static void role_complete(LmpConnection *connection)
             connection->state |= DETACH_SENT;
         }
         /* The event can change the role while a live link is switching. */
-        connection->role_handler = connection->role ? lmp_slave : lmp_master;
+        if (!connection->role) {
+            connection->role_handler = lmp_master;
+            lmp_role_close(connection);
+            return;
+        }
+        connection->role_handler = lmp_slave;
     }
     lmp_role_close(connection);
 }
