@@ -10,7 +10,8 @@ typedef struct RadioRoleSwitch {
     struct PageScan *scan;
 } RadioRoleSwitch;
 
-_Static_assert(sizeof(RadioRoleSwitch) == 12 && offsetof(RadioRoleSwitch, page) == 4,
+_Static_assert(sizeof(RadioRoleSwitch) == 12 && offsetof(RadioRoleSwitch, timeout) == 2 &&
+                   offsetof(RadioRoleSwitch, page) == 4 && offsetof(RadioRoleSwitch, scan) == 8,
                "Radio role switch");
 
 extern const int8_t gain_offset[33];
