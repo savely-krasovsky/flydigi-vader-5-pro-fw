@@ -2794,8 +2794,13 @@ that sample and then reports the mode change. Tests check the order
 and contents of both banks, the queue and the completion events.
 
 After a peer termination the host sends the four advertising commands
-again. A second peer gets the same connection handle. The host clears
-notification state while retaining the pending parameter request, so
+again. A [second peer](tests/hid_peer.py) gets the same connection handle.
+It enumerates seven services and 16 characteristics, reads the 196-byte
+HID Report Map in nine transfers and finds the UART subscription handle
+from its UUID and descriptors. The exchange wraps both task queues. One
+ACL message spans the last two words and the first word of the host ring.
+The test checks those words against the packet pointer and byte count.
+The host clears notification state while retaining the parameter request, so
 another subscription waits one tick and sends no duplicate update. The
 test then ends the link between two fragment acknowledgements and checks
 that the remaining TX buffer is released exactly once.

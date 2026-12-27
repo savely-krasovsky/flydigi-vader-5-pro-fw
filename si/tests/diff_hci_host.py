@@ -16,10 +16,14 @@ from diff_le_adv import PEER
 from diff_le_packet import INFO, VERSION
 from diff_le_rx import receive_buffer
 from diff_reset import load_image
+from hid_peer import discover_hid
 from host_radio import ATT, TX, Peripheral, direct_report, input_notification, main_sample
 from kernel import RUNNING
 from le_callbacks import CALLBACKS, check_tables
 from machine import require
+
+
+HOST_ACL = 0x400002
 
 
 def observe_host(cpu, reports):
@@ -64,24 +68,49 @@ def observe_host(cpu, reports):
     return events
 
 
-def compare_mailboxes(a, b):
-    """Compare both TCBs and the queue words published since task creation."""
-    names = {b"btctrler", b"btstack\0"}
-    for mail in list_entries(a, 0x11694):
-        task, = a.read(mail+8, "I")
-        name = a.load(task+8, 8)
-        if name not in names:
-            continue
-        names.remove(name)
-        require(a.load(task, 92) == b.load(task, 92), f"{name} task context")
-        head, end, write = a.read(mail+12, "3I")
-        count, capacity, width = a.read(mail+68, "3I")
-        # The short exchange stays in the first pass through each ring.
-        # Bytes beyond write still belong to previously freed stack pages.
-        require(width == 4 and head == mail+92 and end == head+capacity*4 and
-                head+4*count <= write < end, f"{name} mailbox bounds")
-        require(a.load(mail, write-mail) == b.load(mail, write-mail), f"{name} mailbox")
-    require(not names, "Missing controller or host queue")
+class Mailboxes:
+    def __init__(self):
+        self.rings = {}
+        self.wrapped = set()
+        self.split = False
+
+    def check(self, a, b):
+        """Compare both TCBs and every published word, including after wrap."""
+        names = {b"btctrler": 128, b"btstack\0": 192}
+        for mail in list_entries(a, 0x11694):
+            task, = a.read(mail+8, "I")
+            name = a.load(task+8, 8)
+            if name not in names:
+                continue
+            words = names.pop(name)
+            require(a.load(task, 92) == b.load(task, 92), f"{name} task context")
+            head, end, write, last = a.read(mail+12, "4I")
+            count, capacity, width = a.read(mail+68, "3I")
+            require(width == 4 and capacity == words and head == mail+92 and
+                    end == head+capacity*width and not (last | write) & 3 and
+                    head <= last < end and head <= write < end and count <= capacity and
+                    (last-head+(count+1)*width) % (end-head) == write-head,
+                    f"{name} mailbox bounds")
+            if name in self.rings and write < self.rings[name][2]:
+                self.wrapped.add(name)
+            self.rings[name] = head, end, write
+            # Until the first wrap, unused words belong to freed stack pages.
+            size = (end if name in self.wrapped else write)-mail
+            require(a.load(mail, size) == b.load(mail, size), f"{name} mailbox")
+        require(not names, "Missing controller or host queue")
+
+    def check_acl(self, cpu, packet, length):
+        # A task post stores the count below its 24-bit message type,
+        # then the packet pointer and its H4 length in consecutive words.
+        head, end, write = self.rings[b"btstack\0"]
+        words = [cpu.read(head+(write-head-i) % (end-head), "I")[0] for i in (12, 8, 4)]
+        require(words == [(HOST_ACL << 8) | 2, packet, length], "Host mailbox ACL record")
+        if 0 < write-head < 12:
+            self.split = True
+
+    def finish(self):
+        require(self.wrapped == self.rings.keys() and self.split,
+                "Both queues must wrap and one ACL record must cross the boundary")
 
 
 def compare(elf, app):
@@ -105,10 +134,11 @@ def compare(elf, app):
         cpu.observe_call(cpu.symbols.get("le_dma_release", 0x1E0E596),
                          lambda packet, *_, log=log: log.append(packet))
     counts = Counter()
+    rings = Mailboxes()
 
     def check():
         compare_state(a, b, pointers)
-        compare_mailboxes(a, b)
+        rings.check(a, b)
         require(a.load(host, 12) == b.load(host, 12) and
                 a.load(arena, 2048) == b.load(arena, 2048), "HCI host and event memory")
         require(a.load(INFO, 168) == b.load(INFO, 168), "LE controller parameters")
@@ -164,8 +194,9 @@ def compare(elf, app):
         received = pack("<HH", 0x2050, len(payload))+payload
         pointer, packets = deliver(bank, 2, payload)
         require(original[:3] == [("H4", 2, pointer, received),
-                                 ("post", 0x400002, (pointer, len(received))),
+                                 ("post", HOST_ACL, (pointer, len(received))),
                                  ("receive", pointer, received)], "ACL packet handoff")
+        rings.check_acl(a, pointer, len(received))
         counts["LE scheduled ATT request" if channel == ATT else "LE signaling response"] += 1
         return pointer, packets
 
@@ -235,10 +266,16 @@ def compare(elf, app):
                 require(released[0].count(packet) == 1, "Abandoned TX buffer was not freed once")
         counts["LE scheduled disconnect"] += 1
 
-    def request(bank, att, response, *, limit=27, pending=False):
+    def request(bank, att, response=None, *, limit=27, pending=False, wait=False):
         pointer, packets = receive(bank, att)
+        require(len(packets) == 1 and packets[0][0] == 2 and len(packets[0][1]) > 8,
+                "Expected a single ATT response")
+        if response is None:
+            response = packets[0][1][8:]
         reply = pack("<HH", len(response), ATT)+response
         require(packets == [(2, pack("<HH", 0x50, len(reply))+reply)], "ATT response")
+        if wait:
+            require(len(original) == 3 and not advance(), "Primary service discovery delay")
         require(original[3:] == [("release", pointer)], "ACL released exactly once")
         transfer, = a.read(link+124, "I")
         require(a.read(link+284, "H") == (limit,), "Negotiated transmit limit")
@@ -250,6 +287,7 @@ def compare(elf, app):
                 require(a.read(transfer+8, "B") == (1,), "One fragment left before termination")
                 return
             acknowledge(index, completed=index+1 == len(fragments))
+        return response
 
     def command(bank, data):
         pointer, packets = receive(bank, b"\x52\x27\0"+data)
@@ -294,8 +332,8 @@ def compare(elf, app):
                 original[3][2:] == (size, expected) and original[4] == ("release", pointer),
                 "Direct ACL send before RX release")
 
-    def subscribe(bank):
-        pointer, packets = receive(bank, pack("<BHH", 18, 41, 1))
+    def subscribe(bank, cccd=41):
+        pointer, packets = receive(bank, pack("<BHH", 18, cccd, 1))
         require(packets == [(2, bytes.fromhex("500005000100040013"))] and
                 len(original) == 3, "CCCD Write Response precedes the one-tick delay")
         bank_content(0, b"\x01\0\x04\0\x13")
@@ -388,9 +426,11 @@ def compare(elf, app):
     # pending after the restart. A repeated subscription waits one tick
     # again without sending a second update.
     link = connect(bytes(range(1, 7)), 0)
+    cccd = discover_hid(request)
+    require(cccd == 41, "UART TX CCCD")
     command(0, version)
     require(a.read(CONTROLLER+460, "B") == (1,), "Parameter request remains pending")
-    pointer = subscribe(1)
+    pointer = subscribe(1, cccd)
     require(not advance() and original[3:] == [("release", pointer)] and
             a.read(TX+4, "I") == (0,), "Duplicate connection parameter request")
     acknowledge(0)
@@ -398,4 +438,5 @@ def compare(elf, app):
     request(0, discovery, declarations, pending=True)
     disconnect(1)
     require([entry[1:] for entry in reports[0]] == expected, "Direct input ACL reports")
+    rings.finish()
     return counts, a.coverage()
