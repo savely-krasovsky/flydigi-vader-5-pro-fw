@@ -37,6 +37,9 @@ enum {
     PAIR_TICKS = 250
 };
 
+/* The USB, Bluetooth and report workers share this word. */
+static volatile Controller *const shared = &controller;
+
 static void post(BluetoothEvent event)
 {
     task_post(catalog.bt_main_name, event, 0, NULL);
@@ -154,19 +157,31 @@ static void save_and_reset(PendingMode action)
     mode_reset();
 }
 
+static void leave_usb(void)
+{
+    controller.link_state = 0;
+    board_disconnect_usb();
+    shared->flags &= ~USB_HOST;
+    shared->flags &= ~PEER_LINKED;
+    controller.indicator_mode = 1;
+    shared->flags |= CABLE_PRESENT;
+}
+
 static void cable_removed(void)
 {
     if (!controller.link_state)
         return;
     if (controller.mode == MODE_SWITCH) {
-        if (controller.report_flags & (SWITCH_DETACH | SWITCH_SUSPEND)) {
-            controller.report_flags &= ~(SWITCH_DETACH | SWITCH_SUSPEND);
+        if ((controller.report_flags & SWITCH_DETACH) ||
+            (controller.report_flags & SWITCH_SUSPEND)) {
+            controller.report_flags &= ~SWITCH_DETACH;
+            controller.report_flags &= ~SWITCH_SUSPEND;
             task_delay(2);
             queue_power_off();
             return;
         }
-        if ((controller.flags & RESUME_CLASSIC) || !controller.mode_hold) {
-            controller.flags &= ~RESUME_CLASSIC;
+        if ((shared->flags & RESUME_CLASSIC) || !controller.mode_hold) {
+            shared->flags &= ~RESUME_CLASSIC;
             controller.pending_mode = PENDING_CONNECT;
             records_save_mode(PENDING_CONNECT);
             task_delay(1);
@@ -178,15 +193,14 @@ static void cable_removed(void)
             mode_reset();
             return;
         }
-    }
-    controller.link_state = 0;
-    board_disconnect_usb();
-    controller.flags &= ~(USB_HOST | PEER_LINKED);
-    controller.indicator_mode = 1;
-    controller.flags |= CABLE_PRESENT;
-    if (controller.mode == MODE_SWITCH && (controller.flags & VENDOR_SESSION)) {
-        task_delay(10);
-        mode_reset();
+        leave_usb();
+        /* The Switch path samples the vendor session twice after detach. */
+        if ((shared->flags & VENDOR_SESSION) && (shared->flags & VENDOR_SESSION)) {
+            task_delay(10);
+            mode_reset();
+        }
+    } else {
+        leave_usb();
     }
     controller.pending_mode = PENDING_CONNECT;
     post(BT_CONNECT);
@@ -231,7 +245,7 @@ static void cable_tick(void)
     task_delay(1);
     if (!controller.link_state) {
         cable_button();
-    } else if (controller.flags & USB_HOST) {
+    } else if (shared->flags & USB_HOST) {
         controller.wired_requested = 0;
         controller.indicator_mode = 0;
         if (controller.mode == MODE_SWITCH && controller.usb_phase >= 3 &&
@@ -239,8 +253,9 @@ static void cable_tick(void)
             controller.link_state = 0;
             board_disconnect_usb();
             controller.report_flags &= ~SWITCH_DETACH;
-            controller.flags &= ~(USB_HOST | PEER_LINKED);
-            controller.flags |= CABLE_PRESENT;
+            shared->flags &= ~USB_HOST;
+            shared->flags &= ~PEER_LINKED;
+            shared->flags |= CABLE_PRESENT;
             controller.pending_mode = PENDING_CONNECT;
             post(BT_CONNECT);
         }
@@ -279,7 +294,7 @@ static void pair_link(void)
     controller.wireless_ready = 0;
     controller.hid_ready = 0;
     controller.disconnect_pending = 0;
-    controller.flags &= ~PEER_LINKED;
+    shared->flags &= ~PEER_LINKED;
     host_start();
     controller.wireless_selected = 1;
     controller.link_pending = 1;
@@ -319,7 +334,7 @@ static void connect_link(void)
     controller.wireless_selected = !outgoing;
     controller.incoming_link = !outgoing;
     controller.mode_request = outgoing ? OUTGOING_CONNECTION : INCOMING_CONNECTION;
-    controller.flags &= ~PEER_LINKED;
+    shared->flags &= ~PEER_LINKED;
     host_start();
     controller.link_pending = 1;
     controller.reconnect_time = 0;
@@ -332,9 +347,9 @@ static void flashplay_tick(void)
     task_delay(1);
     profiles_save();
     if (controller.peer_state) {
-        controller.flags |= PEER_LINKED;
+        shared->flags |= PEER_LINKED;
     } else {
-        controller.flags &= ~PEER_LINKED;
+        shared->flags &= ~PEER_LINKED;
         if (controller.peer_delay && !--controller.peer_delay)
             controller.peer_state = 1;
     }
@@ -370,18 +385,18 @@ static void disconnect(void)
 
 static void power_off_tick(void)
 {
-    controller.flags &= ~PEER_LINKED;
+    shared->flags &= ~PEER_LINKED;
     controller.pending_mode = WAKE_MODE;
     profiles_save();
     disconnect();
     controller.wake_delay++;
     task_delay(1);
     if (board_home_released()) {
-        if (controller.flags & WAKE_CHANGED) {
-            controller.flags &= ~WAKE_CHANGED;
+        if (shared->flags & WAKE_CHANGED) {
+            shared->flags &= ~WAKE_CHANGED;
             mode_reset();
         }
-        if (controller.flags & CABLE_PRESENT)
+        if (shared->flags & CABLE_PRESENT)
             mode_reset();
         if (controller.wake_delay < 81) {
             queue_power_off();
@@ -409,9 +424,10 @@ static void delayed_connect(void)
     hci_command(&catalog.hci_commands[WRITE_SCAN_ENABLE], 0);
     controller.mode_request = OUTGOING_CONNECTION;
     if (!(controller.mode_flags & CONNECT_REQUEST)) {
-        controller.flags &= ~SWITCH_PAGE;
+        shared->flags &= ~SWITCH_PAGE;
     } else if (controller.mode == MODE_SWITCH) {
-        controller.flags |= SWITCH_PAGE | PEER_CONNECTING;
+        shared->flags |= SWITCH_PAGE;
+        shared->flags |= PEER_CONNECTING;
         uint8_t peer[6];
         for (unsigned i = 0; i < sizeof peer; ++i)
             peer[i] = controller.peer_address[sizeof peer - 1 - i];
@@ -425,19 +441,27 @@ static void delayed_connect(void)
     bluetooth_connect();
 }
 
+static void wait_interval(int ticks)
+{
+    task_delay(ticks);
+    controller.acl_timeout = controller.acl_timeout >= ticks ? controller.acl_timeout - ticks : 0;
+}
+
 static void report_delay(void)
 {
     unsigned interval = controller.report_interval;
-    int delay = interval >= 4 ? 5 : interval == 3 ? 4 : interval == 2 ? 3 : 1;
-    task_delay(delay);
-    if (delay == 1) {
+    if (interval >= 4) {
+        wait_interval(5);
+    } else if (interval == 3) {
+        wait_interval(4);
+    } else if (interval >= 2) {
+        wait_interval(3);
+    } else {
+        task_delay(1);
         if (controller.acl_timeout)
             controller.acl_timeout = (int32_t)((uint32_t)controller.acl_timeout - 1);
         if (controller.mode == MODE_SWITCH && !(++controller.switch_divider & 1))
             task_delay(1);
-    } else {
-        controller.acl_timeout =
-            controller.acl_timeout >= delay ? controller.acl_timeout - delay : 0;
     }
     if (controller.wireless_ready && controller.usb_suspended &&
         (controller.mode == MODE_BLUETOOTH || controller.mode == MODE_FIXED_CLOCK))
@@ -447,10 +471,10 @@ static void report_delay(void)
 static void check_cable(void)
 {
     if (controller.charge_active)
-        controller.flags |= CABLE_PRESENT;
+        shared->flags |= CABLE_PRESENT;
     else
-        controller.flags &= ~USB_HOST;
-    if ((controller.flags & (USB_HOST | PEER_LINKED)) != (USB_HOST | PEER_LINKED))
+        shared->flags &= ~USB_HOST;
+    if (!(shared->flags & USB_HOST) || !(shared->flags & PEER_LINKED))
         return;
     if (controller.mode == MODE_SWITCH && controller.usb_phase < 3)
         return;
@@ -485,8 +509,8 @@ static void hid_connected(void)
     controller.switch_usb = 0;
     if (controller.wake_variant == WAKE_ALTERNATE) {
         controller.wake_variant = WAKE_STANDARD;
-        controller.flags |= WAKE_CHANGED;
-        controller.flags &= ~ALTERNATE_WAKE;
+        shared->flags |= WAKE_CHANGED;
+        shared->flags &= ~ALTERNATE_WAKE;
         save_wake();
     }
     switch (controller.mode) {
@@ -495,11 +519,11 @@ static void hid_connected(void)
             controller.switch_startup = 100;
             break;
         case MODE_FIXED_CLOCK:
-            controller.flags |= PEER_LINKED;
+            shared->flags |= PEER_LINKED;
             controller.profile_mask = 1;
             break;
         case MODE_BLUETOOTH:
-            controller.flags |= PEER_LINKED;
+            shared->flags |= PEER_LINKED;
             controller.profile_mask = 3;
             break;
     }
@@ -544,11 +568,11 @@ static void send_xbox(void)
 static void send_switch(void)
 {
     if (controller.switch_mode == SWITCH_EXTENDED) {
-        controller.flags &= ~SWITCH_PAGE;
+        shared->flags &= ~SWITCH_PAGE;
         return;
     }
     if (controller.switch_mode != SWITCH_SIMPLE) {
-        controller.flags &= ~SWITCH_PAGE;
+        shared->flags &= ~SWITCH_PAGE;
         switch_send_standard();
         controller.acl_timeout = 30;
         return;
@@ -574,8 +598,8 @@ static void send_switch(void)
     controller.acl_timeout = 30;
     if (controller.switch_startup && !--controller.switch_startup) {
         controller.profile_mask = 1;
-        controller.flags |= PEER_LINKED;
-        controller.flags &= ~SWITCH_PAGE;
+        shared->flags |= PEER_LINKED;
+        shared->flags &= ~SWITCH_PAGE;
     }
 }
 

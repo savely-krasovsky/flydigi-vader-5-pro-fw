@@ -16,10 +16,27 @@ FRAME = STACK - FRAME_SIZE
 
 
 class Bluetooth(Host):
+    replacement_mode = None
+    flag_history = None
+
+    def run(self, count):
+        if self.flag_history is None:
+            return super().run(count)
+        steps = super().run(1)
+        state = self.read(CONTROLLER+328, "II")
+        if not self.flag_history or self.flag_history[-1] != state:
+            self.flag_history.append(state)
+        return steps
+
+    def detach(self, *_):
+        if self.replacement_mode is not None:
+            self.write(CONTROLLER+92, "B", self.replacement_mode)
+        self.event("detach")
+
     def launch(self):
         self.start_stacks()
         self.hook(self.symbols.get("p33_reset", 0x198), lambda *_: self.event("reset"))
-        self.hook(self.symbols.get("usb_disable", 0x1E01C16), lambda *_: self.event("detach"))
+        self.hook(self.symbols.get("usb_disable", 0x1E01C16), self.detach)
         self.hook(self.symbols.get("usb_send", 0x1E00E6A),
                   lambda ptr, size, *_: self.event("usb", self.load(ptr, size)))
         wait = self.symbols.get("task_wait", 0x2646)
@@ -142,6 +159,32 @@ def compare(elf, app):
         pack_into("<II", data, 328, flags, reports)
         pack_into("<I", data, 500, 2)
         deliver(CABLE, data)
+    # USB teardown can change the live mode. The decision to check the
+    # vendor session was already made before entering the USB driver.
+    for mode, replacement in ((18, 19), (19, 18), (18, 18), (19, 19)):
+        data = initial(mode)
+        data[48], data[120], data[224] = 1, 3, 1
+        pack_into("<I", data, 328, 0xA080)
+        for cpu in pair.both:
+            cpu.replacement_mode = replacement
+            cpu.flag_history = []
+        events = deliver(CABLE, data)
+        require((("reset",) in events) == (mode == 18), "Mode sampled before USB teardown")
+        for cpu in pair.both:
+            require(cpu.flag_history == [(flags, 0) for flags in (0xA080, 0xA000, 0x8000, 0x10008000)],
+                    f"USB, peer and cable flag transitions: {cpu.flag_history}")
+            cpu.replacement_mode = None
+            cpu.flag_history = None
+    data = initial(18)
+    data[48], data[120], data[224] = 1, 3, 1
+    pack_into("<I", data, 332, 3 << 18)
+    for cpu in pair.both:
+        cpu.flag_history = []
+    deliver(CABLE, data)
+    for cpu in pair.both:
+        require(cpu.flag_history == [(0, 3 << 18), (0, 1 << 19), (0, 0)],
+                "Detach clears before suspend")
+        cpu.flag_history = None
     for mode, delay, request, connected in product(modes, (0, 1, 2), (0, 1), (0, 1)):
         data = initial(mode)
         data[154], data[488] = delay, connected
