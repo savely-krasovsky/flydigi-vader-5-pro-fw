@@ -85,7 +85,7 @@ def compare(elf, app):
     from diff_endpoint import BUFFER, STATE
     from diff_flashplay import DELAY
     from diff_hid import Hid, DMA
-    from diff_track import MAPPING, RANDOM
+    from diff_track import BUTTONS, MAPPING, RANDOM, TRACKS
     from diff_usb import UsbPair
     from usb import WORK
 
@@ -189,6 +189,45 @@ def compare(elf, app):
         cpu.write(CONTROLLER+2732, "B", 0)
         cpu.write(CONTROLLER+320, "B", 1)
     service()
+
+    # Exercise a real contact and its feedback binding in the same pass.
+    # Press and hold for two samples, then release for two. Direct reports
+    # bypass the contacts but still update the feedback binding.
+    for direct, output, mode, motor, kind in product((0, 1), range(4), (0, 1), range(3), (1, 7)):
+        source = 0 if kind == 1 else 13
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6712))
+            cpu.write(CONTROLLER+14, "B", 32)
+            cpu.write(CONTROLLER+91, "BB", 1, 20)
+            cpu.write(CONTROLLER+99, "B", 1)
+            cpu.write(CONTROLLER+131, "B", direct)
+            cpu.write(CONTROLLER+272, "I", RANDOM)
+            cpu.write(CONTROLLER+384, "I", STATE)
+            cpu.write(CONTROLLER+412, "I", WORK)
+            cpu.write(CONTROLLER+444, "B", 1)
+            cpu.store(CONTROLLER+724, b"\x01"+b"\xff"*15)
+            cpu.write(CONTROLLER+725, "5B", source, mode, 90, 2, motor)
+            cpu.store(CONTROLLER+1248, b"\xff"*36)
+            cpu.write(CONTROLLER+3026, "B", output)
+            cpu.store(CONTROLLER+3027, b"\xff"*6)
+            cpu.store(TRACKS, (b"\0\0\xff\xff" + bytes(32))*6)
+            cpu.store(MAPPING, b"\xff"*900)
+            cpu.write(MAPPING+16, "B8xB", 10, 13)
+            cpu.write(BUTTONS, "4B", source, kind, 65, 185)
+            cpu.store(0x6A00, bytes(12))
+            cpu.write(DELAY, "B", 0)
+        for frame, pressed in enumerate((1, 1, 0, 0)):
+            for cpu in pair.both:
+                cpu.store(CONTROLLER+944, b"\x80"*4+bytes(20))
+                cpu.write(CONTROLLER+949, "I", pressed << source)
+                if direct:
+                    cpu.write(CONTROLLER+945, "B", (0, 127, 128, 255)[output])
+            service()
+            contact = (pressed if kind == 1 else not pressed) and not direct
+            require(pair.factory.read(TRACKS, "B") == (int(contact),), "Mapped contact state")
+            active = frame <= 2 if mode == 0 else pressed
+            expected = bytes((90 if active and motor != 2 else 0, 90 if active and motor != 1 else 0))
+            require(pair.factory.load(BOARD+105, 2) == expected, "Feedback during mapped input")
 
     # Main never sends the local profile gesture. Supply it at the sample
     # boundary to test the shared firmware path independently.

@@ -391,8 +391,11 @@ right X after sending both left coordinates to the work buffer. Switch
 publishes the first packed byte of each stick before reading Y and uses
 the same four coordinates again for the simple report. The tests compare
 RAM, USB endpoint data, HCI packets, queued messages and defined
-Flashplay fields. They also inject the local profile gesture at the sample
-boundary. The Main button map does not produce that gesture on its own.
+Flashplay fields. A four-frame press, hold and release trace checks
+the first contact and both motor outputs together. It covers all four
+output modes as well as direct input, which skips contact processing
+but still drives the feedback binding.
+The tests also inject the local profile gesture at the sample boundary. The Main button map does not produce that gesture on its own.
 A request to lower an already disabled rumble profile still writes
 zero to the byte shared with the Bluetooth command handler. It leaves
 the change flag and override alone. Ordered RAM checks include this
