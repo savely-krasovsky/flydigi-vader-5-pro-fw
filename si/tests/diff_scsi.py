@@ -7,7 +7,7 @@ from struct import pack, pack_into
 from board import CONTROLLER, POWER_CONTROL
 from context import JIFFIES
 from diff_device import HANDLE, READ as DEV_READ, WRITE as DEV_WRITE
-from diff_endpoint import ADDRESS, RX, STATE
+from diff_endpoint import ADDRESS, COUNT, RX, STATE
 from diff_setup import REQUEST
 from diff_usb import UsbCallbacks
 from kernel import SCHEDULER_WINDOWS
@@ -18,6 +18,9 @@ from usb import COMMAND, DEVICE, INDEX, READ
 DISK_SECTORS = 32
 SECTOR_SIZE = 512
 STOPPED = 0x1c800
+OTHER_STORAGE = STORAGE + 64
+OTHER_SECTORS = 0x1e000
+SELECT, RELEASE, SECTORS_QUERY, ONLINE = 39, 40, 103, 108
 
 
 class Disk(Media):
@@ -26,6 +29,7 @@ class Disk(Media):
         self.disk = bytearray(Random(0x1E00FBE).randbytes(DISK_SECTORS * SECTOR_SIZE))
         self.short = False
         self.failed_capacity = False
+        self.replace_at = None
         self.out = deque()
         self.ready = False
         self.hook(DEV_READ, self.read_sectors)
@@ -45,29 +49,58 @@ class Disk(Media):
         self.cpu.pc = self.symbols.get("mass_task", 0x1E00FBE)
         self.resume(self.cpu.pc, 3000, self.stops)
 
+    def replace_storage(self, stage):
+        if self.replace_at != stage:
+            return
+        self.replace_at = None
+        self.store(OTHER_STORAGE, self.load(STORAGE, 64))
+        self.write(OTHER_STORAGE + 31, "I", 0)
+        self.write(OTHER_STORAGE + 45, "BBB", 5, 0x24, 1)
+        self.write(OTHER_STORAGE + 60, "I", OTHER_SECTORS)
+        self.write(CONTROLLER + 228, "I", OTHER_STORAGE)
+
+    def fill(self, dst, value, size, unused):
+        if dst == STORAGE and size == 31:
+            self.events.append(("clear command", self.read(dst, "I")[0]))
+            self.replace_storage("clear")
+        if size == 18:
+            self.replace_storage("sense")
+        return super().fill(dst, value, size, unused)
+
+    def copy(self, dst, src, size, unused):
+        result = super().copy(dst, src, size, unused)
+        if dst == STORAGE and size == 31:
+            self.replace_storage("command")
+        return result
+
     def control(self, device, command, arg, _):
-        if command not in (39, 40, 103):
+        self.replace_storage(command)
+        if command not in (SELECT, RELEASE, SECTORS_QUERY):
             return super().control(device, command, arg, _)
         require(device == HANDLE, "Block device")
         self.events.append(("control", command))
-        if command == 103:
+        if command == SECTORS_QUERY:
             self.write(arg, "I", DISK_SECTORS)
             return int(self.failed_capacity)
         return 0
 
     def read_sectors(self, device, buffer, count, start):
+        self.replace_storage("read")
         require(device == HANDLE and start+count <= DISK_SECTORS, "Disk read")
         self.events.append(("read", buffer, count, start))
         self.store(buffer, bytes(self.disk[start*512:(start+count)*512]))
         return max(0, count-int(self.short))
 
     def write_sectors(self, device, buffer, count, start):
+        self.replace_storage("write")
         require(device == HANDLE and start+count <= DISK_SECTORS, "Disk write")
         self.events.append(("write", buffer, count, start))
         self.disk[start*512:(start+count)*512] = self.load(buffer, count*512)
         return max(0, count-int(self.short))
 
     def mmio(self, address, width, write, value):
+        if write and address == COUNT + 4:
+            self.replace_storage("transmit")
         if address == POWER_CONTROL and width == 4:
             if not write:
                 return 0xa500
@@ -77,6 +110,8 @@ class Disk(Media):
             return
         if address == COMMAND and not write and self.pending:
             reg = self.pending >> 8 & 63
+            if reg == 9 and not self.pending & READ and self.pending & 2:
+                self.replace_storage("enable RX")
             if self.usb.get(INDEX) == 1 and reg == RX:
                 if self.pending & READ and not self.ready:
                     if self.out:
@@ -140,6 +175,33 @@ def compare(elf, app):
             require(len(a.packets[-1]) == 13 and a.packets[-1][:8] == b"USBS"+pack("<I", seq),
                     "Command status wrapper")
         return b"".join(a.packets[:-1])
+
+    # USB and media operations can replace the active disk context.
+    # Distinct banks expose which context supplies the next transfer.
+    pair.windows = (*pair.windows, (OTHER_STORAGE, 64), (OTHER_SECTORS, 4096))
+    for stage, op in (
+        ("clear", 0x12), ("command", 0x12), ("enable RX", 0x12), ("sense", 3),
+        ("transmit", 3), ("transmit", 0x12), ("transmit", 0x1a),
+        ("transmit", 0x23), ("transmit", 0x25), (ONLINE, 0),
+        (SECTORS_QUERY, 0x23), (SECTORS_QUERY, 0x25),
+        (SELECT, 0x28), (RELEASE, 0x28), (ONLINE, 0x28), ("read", 0x28), ("transmit", 0x28),
+        (SELECT, 0x2a), (RELEASE, 0x2a), (ONLINE, 0x2a), ("write", 0x2a),
+    ):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER + 228, "I", STORAGE)
+            cpu.write(STORAGE, "I", 0xdeadbeef)
+            cpu.replace_at = stage
+        if op == 0x28:
+            command(op, 2560, count=5)
+        elif op == 0x2a:
+            command(op, 2560, count=5, flags=0, payload=bytes(2560))
+        else:
+            command(op, 36)
+        require(pair.factory.replace_at is None, f"Disk replacement at {stage}")
+        require(("clear command", 0) in pair.factory.events, "Clear command signature before fill")
+        require(pair.factory.read(OTHER_STORAGE + 31, "I") == (0x53425355,), "Status owner")
+    for cpu in pair.both:
+        cpu.write(CONTROLLER + 228, "I", STORAGE)
 
     command(0, valid=False)
     for op in range(0xfb):

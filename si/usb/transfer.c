@@ -27,12 +27,12 @@ static void start_transfer(MassTransfer *transfer, bool write)
 
 static bool read_sectors(uint32_t sector, unsigned count, unsigned bank)
 {
-    MassStorage *mass = controller.mass;
-    if (!mass_ready(mass->media))
+    if (!mass_ready(controller.mass->media))
         return false;
-    device_control(mass->media, MEDIA_SELECT, 0);
-    int read = device_read(mass->media, mass->buffer + BANK_SIZE * bank, sector, count);
-    device_control(mass->media, MEDIA_RELEASE, 0);
+    device_control(controller.mass->media, MEDIA_SELECT, 0);
+    int read = device_read(controller.mass->media, controller.mass->buffer + BANK_SIZE * bank,
+                           sector, count);
+    device_control(controller.mass->media, MEDIA_RELEASE, 0);
     return read == (int)count;
 }
 
@@ -41,31 +41,30 @@ static bool read_sectors(uint32_t sector, unsigned count, unsigned bank)
 void mass_read(uint32_t sector, uint16_t remaining)
 {
     MassTransfer *transfer = &controller.mass_transfer;
-    MassStorage *mass = controller.mass;
     start_transfer(transfer, false);
     unsigned count = batch(remaining);
-    if (!mass_ready(mass->media)) {
+    if (!mass_ready(controller.mass->media)) {
         mass_error(false, MASS_IO_ERROR);
         return;
     }
-    device_control(mass->media, MEDIA_SELECT, 0);
-    device_read(mass->media, mass->buffer, sector, count);
-    device_control(mass->media, MEDIA_RELEASE, 0);
+    device_control(controller.mass->media, MEDIA_SELECT, 0);
+    device_read(controller.mass->media, controller.mass->buffer, sector, count);
+    device_control(controller.mass->media, MEDIA_RELEASE, 0);
 
     unsigned bank = 0;
     while (remaining) {
         watchdog_feed();
-        mass_stage(sector, count, mass->buffer + bank * BANK_SIZE);
+        mass_stage(sector, count, controller.mass->buffer + bank * BANK_SIZE);
         sector += count;
         remaining -= count;
         count = batch(remaining);
         /* READ(10) accounts for the next batch in dCSWDataResidue. */
-        if (!mass->reply.residue) {
-            mass->reply.status = 1;
+        if (!controller.mass->reply.residue) {
+            controller.mass->reply.status = 1;
             break;
         }
-        if (mass->reply.residue >= count * SECTOR_SIZE)
-            mass->reply.residue -= count * SECTOR_SIZE;
+        if (controller.mass->reply.residue >= count * SECTOR_SIZE)
+            controller.mass->reply.residue -= count * SECTOR_SIZE;
         bank ^= 1;
         if (!read_sectors(sector, count, bank)) {
             mass_error(false, MASS_IO_ERROR);
@@ -111,19 +110,18 @@ static unsigned receive_blocks(uint8_t *data, unsigned count)
 void mass_write(uint32_t sector, uint16_t remaining)
 {
     MassTransfer *transfer = &controller.mass_transfer;
-    MassStorage *mass = controller.mass;
     unsigned bank = 0;
     start_transfer(transfer, true);
-    mass_stage(sector, batch(remaining), mass->buffer);
+    mass_stage(sector, batch(remaining), controller.mass->buffer);
     while (remaining) {
         watchdog_feed();
-        if (!mass->reply.residue) {
-            mass->reply.status = 1;
+        if (!controller.mass->reply.residue) {
+            controller.mass->reply.status = 1;
             break;
         }
         unsigned count = batch(remaining);
-        if (mass->reply.residue >= count * SECTOR_SIZE)
-            mass->reply.residue -= count * SECTOR_SIZE;
+        if (controller.mass->reply.residue >= count * SECTOR_SIZE)
+            controller.mass->reply.residue -= count * SECTOR_SIZE;
         if (transfer->flags & MASS_READY) {
             transfer->flags &= ~MASS_READY;
             transfer->transferred = receive_blocks(transfer->data, transfer->count);
@@ -133,14 +131,16 @@ void mass_write(uint32_t sector, uint16_t remaining)
             break;
         }
         remaining -= count;
-        mass_stage(sector + count, batch(remaining), mass->buffer + (bank ^ 1) * BANK_SIZE);
-        if (!mass_ready(mass->media)) {
+        mass_stage(sector + count, batch(remaining),
+                   controller.mass->buffer + (bank ^ 1) * BANK_SIZE);
+        if (!mass_ready(controller.mass->media)) {
             mass_error(true, MASS_IO_ERROR);
             break;
         }
-        device_control(mass->media, MEDIA_SELECT, 0);
-        int written = device_write(mass->media, mass->buffer + bank * BANK_SIZE, sector, count);
-        device_control(mass->media, MEDIA_RELEASE, 0);
+        device_control(controller.mass->media, MEDIA_SELECT, 0);
+        int written = device_write(controller.mass->media,
+                                   controller.mass->buffer + bank * BANK_SIZE, sector, count);
+        device_control(controller.mass->media, MEDIA_RELEASE, 0);
         if (written != (int)count) {
             mass_error(true, MASS_IO_ERROR);
             break;

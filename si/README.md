@@ -414,10 +414,14 @@ The [mass storage task](usb/scsi.c) uses a [pair of 2 KiB banks](usb/transfer.c)
 [Tests](tests/diff_scsi.py) supply messages at the task wait boundary and
 feed bulk packets through the EP1 DMA registers. The backing store is a
 32-sector memory disk. Tests compare command status, contents, buffer
-selection and media calls, including a final zero-length read. READ(10)
-subtracts the size of the next batch from the residue. WRITE(10)
-accounts for the current batch. All command bytes are exercised, with
-the three service requests stopping at a simulated reset.
+selection and media calls, including a final zero-length read. They
+also replace the storage context during a USB or media operation and
+check which context supplies the next bank and the status packet.
+The task invalidates the old command signature before clearing the
+rest of the request. READ(10) subtracts the size of the next batch
+from the residue. WRITE(10) accounts for the current batch.
+All command bytes are exercised, with the three service requests
+stopping at a simulated reset.
 
 The primary and secondary interfaces specialize the same
 [HID setup dispatcher](usb/hid_setup.h). Both entries match the original
