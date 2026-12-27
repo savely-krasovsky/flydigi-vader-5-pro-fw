@@ -133,6 +133,23 @@ def compare(elf, app):
         require(pair.command(1, config)[4:] == (bytes(10) if error else config), "Image start")
         require((("scan", 0) in pair.factory.events) == (request and not pending), "Scan state")
 
+    # A full block must pass both the last checksum and the saved
+    # error flag. Either failure discards the block without crediting it.
+    for valid, latched in ((False, 0), (True, 1)):
+        for cpu in pair.both:
+            cpu.result = cpu.status = 0
+            cpu.write(CONTROLLER+480, "I", 512)
+        for seq in range(15):
+            require(pair.command(5, bytes([seq])*32, seq) is None, "Collecting full block")
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+484, "B", latched)
+        require(pair.command(5, bytes([15])*32, 15, valid=valid) is None, "Discard full block")
+        for cpu in pair.both:
+            require(not any(e[0] in ("submit", "wait") for e in cpu.events), "No update transfer")
+            require(cpu.read(CONTROLLER+206, "H") == (0,) and
+                    cpu.read(CONTROLLER+480, "IB") == (512, 0), "Failed block accounting")
+        require(pair.command(5, b"tail", 128)[1:5] == bytes([128, 6, 5, 0]), "Retry after discard")
+
     for status, error in product((0, 1), (0, -1)):
         for cpu in pair.both:
             cpu.result, cpu.status = error, status
