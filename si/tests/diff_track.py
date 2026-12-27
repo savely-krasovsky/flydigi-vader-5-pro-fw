@@ -24,11 +24,17 @@ class Profile(Machine):
 
     release_trace = None
     rebind = None
+    vertical_scale = None
 
     def run(self, count):
-        if self.release_trace is None and not self.rebind:
+        if self.release_trace is None and not self.rebind and self.vertical_scale is None:
             return super().run(count)
         steps = super().run(1)
+        if self.vertical_scale is not None and self.read(TRACKS + 4, "H") != (0,):
+            # The first coordinate has been published. Update the vertical
+            # gain before the second coordinate is calculated.
+            self.write(TRACKS + 13, "B", self.vertical_scale)
+            self.vertical_scale = None
         flags = self.read(TRACKS, "4B")
         if self.rebind and flags[1]:
             self.write(TRACKS, "4B", 1, 0, 23, self.rebind.pop(0))
