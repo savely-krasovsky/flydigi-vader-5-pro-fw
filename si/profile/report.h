@@ -30,7 +30,7 @@ typedef struct {
 _Static_assert(sizeof(FeedbackProfile) == 16 && sizeof(FeedbackBinding) == 5, "feedback bindings");
 
 enum { OUTPUT_TOUCH, OUTPUT_ALTERNATING, OUTPUT_DIRECT, OUTPUT_PAUSED };
-enum { TOUCH_REPORT_SIZE = 16, CONTACTS_PER_REPORT = 3 };
+enum { TOUCH_REPORT_SIZE = 16, CONTACTS_PER_REPORT = 3, FLASHPLAY_PENDING_LIMIT = 5 };
 
 /* The last byte belongs to the local workspace. Only the first 16 are sent. */
 typedef struct {

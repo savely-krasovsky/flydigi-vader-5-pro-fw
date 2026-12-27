@@ -1,8 +1,11 @@
 #include "profile/report.h"
+#include "bluetooth/notification.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 
 enum { MIRROR = 4095, COORDINATE_MAX = 8191, TRANSMISSIONS = 3, CONTACT_DOWN = 3 };
+
+static uint8_t touch_delay = 30;
 
 static uint16_t clip(int value)
 {
@@ -74,4 +77,17 @@ unsigned flashplay_contacts(TouchReport *report, unsigned filter)
     }
     report->count = count;
     return count;
+}
+
+void flashplay_send_touch(const uint8_t *report)
+{
+    if (touch_delay) {
+        touch_delay--;
+        return;
+    }
+    if (controller.le_outstanding >= FLASHPLAY_PENDING_LIMIT)
+        return;
+    controller.le_idle = 0;
+    controller.le_outstanding++;
+    att_notify_touch(report, TOUCH_REPORT_SIZE);
 }

@@ -6,7 +6,7 @@ from struct import pack_into
 
 from board import CONTROLLER, INPUT
 from diff_kernel import KernelPair
-from machine import Machine, require
+from machine import MEMCPY, Machine, require
 
 DELAY = 0x2930
 COPY, PACKET = 0x19000, 0x19200
@@ -80,6 +80,31 @@ def compare(elf, app):
             require(payload[:4] == state[712:716] and payload[8] == state[711] & 127, "Raw axes and buttons")
             require(payload[14:17] == (b"\xab\xef\xcd" if lock == 1 else bytes(3)), "12-bit origin")
             require(payload[-2:] == b"\xfe\x00", "Direct report marker")
+
+    # Buttons are latched before the first ROM copy. Triggers are read
+    # after the axes, and the gyro pair is sampled after both copies.
+    for offset, lock in product((712, 716), (0, 1)):
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6712))
+            cpu.write(CONTROLLER + 91, "B", 1)
+            cpu.write(CONTROLLER + 468, "B", 1)
+            cpu.write(CONTROLLER + 708, "I4B2BHH", 0x87654321, 1, 2, 3, 4, 5, 6, 7, 8)
+            cpu.write(CONTROLLER + 3058, "B", lock)
+
+            def new_sample(dst, src, size, extra, device=cpu):
+                result = device.copy(dst, src, size, extra)
+                if src == CONTROLLER + offset:
+                    device.write(CONTROLLER + 708, "I4B2BHH", 0, 0, 0, 0, 0, 9, 10, 0xabcd, 0xfedc)
+                return result
+
+            cpu.hook(MEMCPY, new_sample)
+        pair.call("flashplay_send_direct", 0x1E0735E)
+        payload = check(True, True, 0x27)
+        triggers = (9, 10) if offset == 712 else (5, 6)
+        expected = bytes((1, 2, 3, 4, 0x21, 0x43, *triggers, 7, 0x65, 0, 0xcd, 0xcb, 0xed))
+        require(payload[:14] == expected, "Direct sample copy order")
+        for cpu in pair.both:
+            cpu.hook(MEMCPY, cpu.copy)
 
     for i in range(40):
         payload = rng.randbytes(16)

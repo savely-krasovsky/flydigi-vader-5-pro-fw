@@ -157,7 +157,8 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
            feedback/request input/gamepad lighting/animation lighting/led_transfer lighting/render \
            link/frame link/wireless \
-           profile/axis profile/mapping profile/source storage/address storage/config storage/file_open storage/router \
+           profile/axis profile/mapping profile/report profile/source \
+           storage/address storage/config storage/file_open storage/router \
            storage/update_events storage/vm_flash storage/vm_write \
            switch/calibration system/application system/buffer_check system/event_registry \
            system/scheduler_boot system/task_config usb/bus usb/endpoint_config usb/features
