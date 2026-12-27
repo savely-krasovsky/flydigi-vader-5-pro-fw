@@ -4,6 +4,7 @@ import itertools
 
 from diff_memory import MemoryPair
 from machine import require
+from memory import Memory
 
 HANDLE, OPS, BUFFER = 0x1D000, 0x1D020, 0x1D100
 READ, WRITE, CONTROL, CLOSE = 0x1DF0600, 0x1DF0602, 0x1DF0604, 0x1DF0606
@@ -44,15 +45,21 @@ def check_open(pair):
                     "Driver close on final reference")
 
 
+class DeviceMemory(Memory):
+    # Include both name buffers so a read past the terminator is visible.
+    ordered_windows = ((HANDLE, 128), (BUFFER, 64))
+
+
 def compare(elf, app):
-    pair = MemoryPair(elf, app, ((HANDLE, 128), (BUFFER, 64)))
+    pair = MemoryPair(elf, app, DeviceMemory.ordered_windows, DeviceMemory)
     for device in pair.both:
         for address, count in ((READ, 4), (WRITE, 4), (CONTROL, 3), (CLOSE, 1)):
             def operation(*args, pc=address, size=count, model=device):
                 model.events.append((pc, args[:size]))
                 return pc & 0xFFF
             device.hook(address, operation)
-    names = (b"", b"sd0", b"sd1", b"s*0", b"s?1", b"*", b"sd0:", b"?d?", b"charge", b"ch*rge")
+    names = (b"", b"sd0", b"sd1", b"s*0", b"s?1", b"*", b"sd0:", b"?d?", b"charge", b"ch*rge",
+             b"sd0\0ignored", b"sd\xff")
     for a, b in itertools.product(names, repeat=2):
         for device in pair.both:
             device.write(BUFFER, "16s16s", a, b)
