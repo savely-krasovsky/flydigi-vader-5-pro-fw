@@ -10,7 +10,7 @@ from diff_kernel import KernelPair
 from diff_reset import load_image
 from diff_tasks import NAME
 from diff_user_config import RANDOM, check
-from events import CURRENT, DISPATCHER
+from events import CURRENT, DISPATCHER, voice_event
 from kernel import RUNNING
 from machine import Machine, require
 
@@ -110,6 +110,7 @@ class AppPair(EventPair):
             cpu.write(RUNNING, "I", owner)
         self.call("application_start", 0x1E2B32E, budget=50000)
         require(self.factory.events == [(0, None), (1, 1)], "Initial dongle transition")
+        self.owner = owner
         self.queue, = self.factory.read(DISPATCHER+16, "I")
 
     def check(self, name):
@@ -266,3 +267,76 @@ class RemoteStart(Machine):
     def release(self, address, *_):
         require(address == SEM and not self.steps, "Release before completion")
         self.events.append("free")
+
+
+def check_voice_reads(cpu, records):
+    """Only the type and a freshly cleared consumption flag may affect dispatch."""
+    if cpu.ram_order is None:
+        return
+    incoming = []
+    cleared = False
+    for op, address, width, value in cpu.ram_order.events:
+        if not CURRENT <= address < CURRENT + 20:
+            continue
+        if op == "memcpy destination":
+            require(address == CURRENT and width == 20, "Partial voice event")
+            incoming.append(value)
+            cleared = False
+        elif op == "write":
+            require((address, width, value) == (CURRENT + 1, 1, 0), "Unexpected event mutation")
+            cleared = True
+        elif op == "read":
+            require(width == 1 and (address == CURRENT or (address == CURRENT + 1 and cleared)),
+                    "Voice event consumer read stack residue")
+        else:
+            require((op, address, value) == ("memset", CURRENT, bytes(20)), "Event ring drain")
+    require(incoming == records, "Dequeued notification contents")
+
+
+def dispatch_voice(cpu, dispatcher, owner, callbacks, records):
+    for entry in callbacks:
+        def record(address, context, *_, callback=entry):
+            require((address, context) == (CURRENT, 0), "Voice notification callback ABI")
+            cpu.delivery.append((callback, cpu.load(CURRENT, 20)))
+        cpu.observe_call(entry, record)
+
+    cpu.write(RUNNING, "I", dispatcher)
+    cpu.dispatch(owner, callbacks)
+    expected = [(entry, data[:1] + b"\0" + data[2:]) for data in records for entry in callbacks]
+    require(cpu.delivery == expected, "Voice notifications in priority order")
+    require(cpu.load(CURRENT, 20) == bytes(20), "Dispatcher released the last notification")
+    check_voice_reads(cpu, records)
+
+
+def run_controller_events(pair, idle):
+    pair.bind_returns(16, "event_post", 0x1E2A1F8, 0x40, 0x68)
+    pair.bind_returns(24, "malloc", 0x1E2E53E, 0x0A)
+    usb = pair.address(0x1E01C54, "usb_device_dispatch")
+    application = pair.address(0x1E2B18C, "application_event")
+    # AppPair stops the dongle transition before its USB registration.
+    pair.call("event_register", 0x1E2A152, 2, usb, budget=30000)
+    if idle:
+        pair.switch(pair.idle, 2)
+    event_name = pair.address(0x1E163EA, "event_name")
+    dispatcher = pair.call("task_find", 0x14EA, event_name, result=True)
+    records = []
+    for previous in (bytes(20), b"\xff" * 20, bytes(range(1, 21))):
+        for cpu in pair.both:
+            cpu.store(cpu.call_stack - 24, previous)
+        pair.call("controller_voice_request", 0x1E17F4A, budget=30000)
+        records.append(voice_event(previous))
+    for cpu, callbacks in zip(pair.both, zip(usb, application, strict=True), strict=True):
+        dispatch_voice(cpu, dispatcher, pair.owner, callbacks, records)
+    pair.check("Controller event dispatch while idle" if idle else "Controller event dispatch")
+
+
+def compare_controller_events(elf, app):
+    results = Counter()
+    coverage = set()
+    for idle in (False, True):
+        pair = AppPair(elf, app)
+        run_controller_events(pair, idle)
+        counts, visited = pair.results()
+        results.update(counts)
+        coverage.update(visited)
+    return results, coverage
