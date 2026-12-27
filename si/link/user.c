@@ -62,13 +62,22 @@ static void indicator_tick(void)
     if (pad->flags & INDICATOR_DISABLED)
         return;
     ++controller.indicator_time;
-    if (controller.pending_mode == WAKE_MODE || (controller.indicator_mode & 1))
+    /* The pending mode and the indicator byte are sampled together,
+     * including during a wake transition. */
+    uint32_t pending = controller.pending_mode;
+    uint8_t mode = pad->indicator_mode;
+    if (pending == WAKE_MODE || (mode & 1))
         return;
 
     if (!(pad->flags & PEER_LINKED)) {
-        if (controller.pending_mode == IDLE_MODE && !(pad->flags & PEER_LINKED)) {
-            if (controller.charge_active && controller.charge_level != CHARGE_FULL_LEVEL &&
-                controller.indicator_ticks >= 51) {
+        if (pending == IDLE_MODE && !(pad->flags & PEER_LINKED)) {
+            /* Snapshot both charge bytes before the blink test.
+             * The debounce step takes a fresh connection sample. */
+            uint8_t active = pad->charge_active;
+            uint8_t level = pad->charge_level;
+            if (!active)
+                return;
+            if (level != CHARGE_FULL_LEVEL && controller.indicator_ticks >= 51) {
                 controller.indicator_ticks = 0;
                 controller.indicator_reverse = !controller.indicator_reverse;
             }
@@ -144,7 +153,10 @@ static uint8_t retry_timeout(void)
     } else if (controller.retry_phase == RETRY_WAIT) {
         if (controller.retry_ticks) {
             uint16_t remaining = --controller.retry_ticks;
-            bool ready = !(controller.disconnect_pending & 1);
+            /* The radio can update the shared delay after each
+             * disconnect sample, even before the count expires. */
+            const volatile Controller *pad = &controller;
+            bool ready = !(pad->disconnect_pending & 1);
             if (!remaining && ready) {
                 bluetooth_disconnect();
                 controller.flags |= RETRY_DISCONNECT;
@@ -213,7 +225,9 @@ static void service_tick(void)
              * limit alone cannot reject a wrapped timer at tick zero. */
             const volatile Controller *pad = &controller;
             uint8_t requested = pad->service_requested;
-            uint16_t limit = requested ? RECONNECT_WINDOW : 0;
+            uint16_t limit = 0;
+            if (requested)
+                limit = RECONNECT_WINDOW;
             if (!(elapsed % RECONNECT_PERIOD) && elapsed <= limit && requested &&
                 !(controller.flags & SWITCH_PAGE) && controller.mode != MODE_FLASHPLAY)
                 bluetooth_connect();

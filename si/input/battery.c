@@ -4,8 +4,9 @@
 
 enum { WINDOW = 64, FULL = 4 };
 
-static void update_level(uint16_t mv)
+static void update_level(uint32_t sum)
 {
+    uint16_t mv = sum / WINDOW;
     switch (controller.battery_level) {
         case 0:
             if (mv < 3450) {
@@ -44,7 +45,7 @@ void battery_tick(void)
     controller.sample_time += 2;
     controller.battery_sum += adc_battery_mv();
     if (++controller.battery_samples >= WINDOW) {
-        update_level(controller.battery_sum / WINDOW);
+        update_level(controller.battery_sum);
         controller.battery_sum = 0;
         controller.battery_samples = 0;
     }
