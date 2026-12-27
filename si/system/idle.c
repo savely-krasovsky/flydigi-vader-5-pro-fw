@@ -21,16 +21,6 @@ KERNEL_RAM(idle) uint32_t idle_ticks(void)
     return next_deadline - scheduler_ticks;
 }
 
-SleepState idle_state(void)
-{
-    SleepState state = SLEEP_TIMED;
-    if (pending_ready.count || yield_pending)
-        state = SLEEP_ABORT;
-    else if (suspended_tasks.count == task_count - 1)
-        state = SLEEP_INDEFINITE;
-    return state;
-}
-
 /* A task cannot free the stack on which it is still running. Keep the
  * scheduler suspended across reclamation. The nested critical section
  * protects the list only. */

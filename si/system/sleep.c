@@ -1,5 +1,5 @@
 #include "system/sleep.h"
-#include "driver/power.h"
+#include "driver/power_client.h"
 #include "reconstruction/ram.h"
 #include "system/idle.h"
 #include "system/tick.h"
@@ -10,7 +10,7 @@ typedef struct {
     uint8_t (*idle)(void);
 } IdleTarget;
 
-_Static_assert(sizeof(IdleTarget) == 8, "low-power target");
+_Static_assert(sizeof(IdleTarget) == 8 && offsetof(IdleTarget, idle) == 4, "low-power target");
 
 static uint8_t usb_idle(void)
 {
@@ -29,20 +29,22 @@ static const char high_timer_name[] = "hi_systimer";
 static const IdleTarget targets[] = {
     {usb_name, usb_idle}, {otg_name, otg_idle}, {high_timer_name, timer_high_idle}};
 
+extern const IdleTarget idle_targets_end[];
+
 uint32_t sleep_timeout(void *context)
 {
     (void)context;
     uint8_t idle = 1;
-    for (unsigned i = 0; i < sizeof targets / sizeof *targets; i++) {
+    for (const IdleTarget *target = targets; target < idle_targets_end; ++target) {
         /* SI polls each target twice and uses only the second result. */
-        targets[i].idle();
-        idle &= targets[i].idle();
+        target->idle();
+        idle &= target->idle();
     }
     if (!idle)
         return 0;
 
     SleepState state = idle_state();
-    uint32_t ticks = idle_ticks();
+    uint32_t ticks = idle_sleep_ticks();
     if (state == SLEEP_ABORT)
         return 0;
     if (state == SLEEP_INDEFINITE) {
@@ -62,5 +64,5 @@ static ListHead *tick_client;
 
 void sleep_register(void)
 {
-    tick_client = power_client_register(&power.system, NULL, &tick_ops);
+    tick_client = power_client_add(&power.system, NULL, &tick_ops);
 }

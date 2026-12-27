@@ -1,4 +1,5 @@
-#include "system/stack.h"
+#include "system/stack_pages.h"
+#include <string.h>
 
 /* PI32v2 exception return consumes these three words before restoring
  * the general registers. The register pattern identifies an unused
@@ -34,4 +35,11 @@ uint32_t *stack_prepare(uint32_t *top, void (*entry)(void))
     frame->general[14] = 0x14141414;
     frame->general[15] = 0x15151515;
     return (uint32_t *)frame;
+}
+
+void stack_activate(Task *task)
+{
+    uintptr_t begin = spare_begin(stack_base(task));
+    mmu_map(begin, spare_size(task, begin));
+    memset((void *)begin, GUARD_BYTE, sizeof(uint32_t));
 }

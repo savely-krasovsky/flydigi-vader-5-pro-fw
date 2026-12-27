@@ -31,7 +31,9 @@ def compare(elf, app):
             device.write(MASK, "I", ready)
             device.write(READY, "I", count)
             device.write(DEADLINE, "I", 5)
-        pair.call("idle_ticks", 0x2648, result=True)
+        expected = pair.call("idle_ticks", 0x2648, result=True)
+        actual = pair.call("idle_sleep_ticks", 0x2784, result=True)
+        require(actual == expected, "Power manager and scheduler idle estimates")
     for rate, saved, duration in itertools.product(
             (24000000, 96000000, 123456789, 0x80000000, 0xFFFFFFFF), (0, 1000, 959998, 959999),
             (0, 1, 45, 100, 9999, 10000, 10001, 803456, FOREVER, 0xFFFFFFFF)):

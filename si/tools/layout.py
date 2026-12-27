@@ -363,6 +363,8 @@ def plan(objects, output, sdk=False):
             selector = f"*.lto.o({item.section})"
         elif not selector:
             address, selector = inputs.get(item.section, (None, ""))
+        if item.section == ".rodata.targets":
+            selector += " idle_targets_end = .;"
         if item.section == ".rodata.clock_clients":
             selector = "INCLUDE reconstruction/spi.ld " + selector + " clock_clients_end = .;"
         if address is not None:

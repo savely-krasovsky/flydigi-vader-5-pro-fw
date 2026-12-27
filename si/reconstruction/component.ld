@@ -20,6 +20,8 @@ SECTIONS
     .rodata : {
         INCLUDE reconstruction/devices.ld
         INCLUDE reconstruction/stores.ld
+        *(.rodata.targets)
+        idle_targets_end = .;
         INCLUDE reconstruction/file_systems.ld
         INCLUDE reconstruction/spi.ld
         *(.rodata.clock_clients)

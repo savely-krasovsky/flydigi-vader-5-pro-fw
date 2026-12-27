@@ -9,6 +9,36 @@ from machine import require
 from sleep import CLIENT, POWER, SYSTEM, TIMERS, USB_IDLE, Sleep
 
 
+def idle_registry(pair):
+    names = (b"usb", b"otg", b"hi_systimer")
+    for cpu in pair.both:
+        start = cpu.symbols.get("targets", 0x1E2CB80)
+        end = cpu.symbols.get("idle_targets_end", 0x1E2CB98)
+        require(end-start == 8*len(names), "Idle target registry")
+        for index, expected in enumerate(names):
+            name, handler = cpu.read(start+8*index, "II")
+            require(cpu.load(name, len(expected)+1) == expected+b"\0", "Idle target order")
+
+            def poll(*_, machine=cpu, target=index):
+                machine.events.append(target)
+                return samples[len(machine.events)-1]
+
+            cpu.hook(handler, poll)
+
+    # All callbacks run twice in registry order, even after an early veto.
+    for samples in ((0, 1, 0, 1, 0, 1), (1, 0, 1, 1, 1, 1), (1, 1, 1, 0, 1, 1)):
+        for cpu in pair.both:
+            seed_scheduler(cpu, (0,))
+            cpu.write(SCHEDULER, "I", 2)
+            cpu.write(DEADLINE, "I", 27)
+            cpu.write(SUSPENDED, "I", 0)
+            cpu.write(YIELD, "I", 0)
+        timeout = pair.call("sleep_timeout", 0x1E2E9D2, 0, result=True)
+        require(timeout == (270000 if all(samples[1::2]) else 0), "Only the second poll counts")
+        for cpu in pair.both:
+            require(cpu.events == [0, 0, 1, 1, 2, 2], "Poll every idle target twice")
+
+
 def failed_registration(pair):
     # Let the reset command return so both callers must handle the failed
     # allocation without changing either list or retaining a stale handle.
@@ -61,6 +91,7 @@ def compare(elf, app):
         if usec:
             pair.call("power_suspend", 0x1E0DBE8, SYSTEM, usec)
             pair.call("power_resume", 0x1E0E03C, usec)
+    idle_registry(pair)
     failed_registration(pair)
     return pair.results()
 
