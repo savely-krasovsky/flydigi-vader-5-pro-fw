@@ -61,6 +61,8 @@ SECTIONS
         */bluetooth/att*.o(.text .text.*)
         */bluetooth/gatt.o(.text .text.*)
         */bluetooth/sdp.o(.text .text.*)
+        */bluetooth/channels.o(.text .text.*)
+        */bluetooth/serial.o(.text .text.*)
         INCLUDE reconstruction/stores.ld
         INCLUDE reconstruction/file_systems.ld
         INCLUDE reconstruction/spi.ld

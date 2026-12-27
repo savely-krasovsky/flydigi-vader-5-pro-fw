@@ -18,8 +18,8 @@ static inline LePacket *le_build_packet(LeRadio *radio, void (*sent)(void *), ui
     /* BR23 RAM starts at zero. The controller publishes these header
      * fields even on exhaustion, before entering the assertion handler. */
     packet->sent = sent;
-    packet->header =
-        (packet->header & ~(LE_TYPE | (3 << LE_LLID_SHIFT))) | ((llid & 3) << LE_LLID_SHIFT);
+    packet->type = 0;
+    packet->llid = llid;
     packet->length = length;
     if (!packet) {
         cpu_assert_debug();

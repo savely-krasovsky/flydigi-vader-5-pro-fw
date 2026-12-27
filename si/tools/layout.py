@@ -231,6 +231,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.le.slot)"
         elif item.section == ".text.le_slot_alloc":
             selector = "*.lto.o(.text.le.slot.open)"
+        elif item.section == ".text.le_tx_refresh":
+            selector = "*.lto.o(.text.le.tx)"
         elif item.section == ".text.le_tx_alloc":
             selector = "*.lto.o(.text.le.submit)"
         elif item.section == ".text.le_unlink":

@@ -37,8 +37,9 @@ typedef struct {
     uint16_t crc[2], widen[2];
     volatile uint16_t target[3], local[3];
     volatile uint16_t event_count;
-    uint16_t rx_bit, frame_spacing, priority_status, priority, interframe;
-    volatile uint8_t tx_control[2], rx0_control, rx1_control;
+    uint16_t rx_bit, frame_spacing, priority_status, priority;
+    volatile uint16_t interframe;
+    volatile uint8_t tx0_control, tx1_control, rx0_control, rx1_control;
     volatile uint8_t frequency_index[2][LE_CHANNELS], frequencies[2][LE_CHANNELS];
     uint16_t extended_phy[2], extended_spacing[2], extended_packet, extended_window;
     uint16_t extended_control[2], advertising_id, reserved[3];
@@ -50,7 +51,13 @@ typedef struct {
 typedef struct {
     ListHead entry;
     void (*sent)(void *context);
-    uint16_t header;
+    union {
+        uint16_t header;
+        struct {
+            uint8_t type : 4, llid : 2, tx_random : 1, rx_random : 1;
+            uint8_t sequence : 1, more_data : 1;
+        };
+    };
     uint8_t length, channel_select;
     uint8_t payload[];
 } LePacket;
@@ -133,7 +140,8 @@ _Static_assert(offsetof(LeFrame, rx0_pointer) == 30 && offsetof(LeFrame, rx1_poi
                "LE receive banks");
 _Static_assert(sizeof(LeFrame) == 324 && offsetof(LeFrame, rx_adv) == 38 &&
                    offsetof(LeFrame, rx_data) == 42 && offsetof(LeFrame, rx_status) == 56 &&
-                   offsetof(LeFrame, event_count) == 88 && offsetof(LeFrame, tx_control) == 100,
+                   offsetof(LeFrame, event_count) == 88 && offsetof(LeFrame, tx0_control) == 100 &&
+                   offsetof(LeFrame, tx1_control) == 101,
                "LE control frame");
 _Static_assert(offsetof(LeFrame, channel_map) == 46 && offsetof(LeFrame, filter) == 60 &&
                    offsetof(LeFrame, target) == 76 && offsetof(LeFrame, local) == 82 &&
@@ -147,7 +155,10 @@ _Static_assert(offsetof(LeFrame, frame_spacing) == 92 && offsetof(LeFrame, inter
 _Static_assert(sizeof(LeSlot) == 28 && offsetof(LeSlot, override_sequence) == 24 &&
                    offsetof(LeExchange, slots) == 16 && offsetof(LeExchange, radios) == 72,
                "LE exchange slots");
-_Static_assert(sizeof(LePacket) == 16 && offsetof(LePacket, length) == 14, "LE TX packet");
+_Static_assert(sizeof(LePacket) == 16 && offsetof(LePacket, sent) == 8 &&
+                   offsetof(LePacket, header) == 12 && offsetof(LePacket, length) == 14 &&
+                   offsetof(LePacket, payload) == 16,
+               "LE TX packet");
 _Static_assert(sizeof(LeRadio) == 596 && offsetof(LeRadio, state) == 338 &&
                    offsetof(LeRadio, hold) == 346 && offsetof(LeRadio, tx) == 384 &&
                    offsetof(LeRadio, control) == 400 && offsetof(LeRadio, data) == 408 &&

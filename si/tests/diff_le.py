@@ -275,6 +275,48 @@ def compare_tx_failure(elf, app):
     return pair.results()
 
 
+def compare_tx_transitions(elf, app):
+    # Route an isolated frame through the I/O model so the radio can
+    # change all three status bits between the two sets of reads.
+    class SwitchingRadio(LePort):
+        def mmio(self, address, width, write, value):
+            offset = address - PORT
+            if offset == 338:
+                return 6
+            if offset == 492:
+                if write:
+                    self.events.append(("lock", value))
+                return 0
+            if offset in (14, 100, 101):
+                field, size, status = self.reads.pop(0)
+                require((field, size) == (offset, width) and not write, "TX snapshot order")
+                return status
+            return super().mmio(address, width, write, value)
+
+    pair = KernelPair(elf, app, ((SLOTS, 28),), SwitchingRadio)
+    for cpu in pair.both:
+        cpu.write(SLOTS, "I", PORT)
+        cpu.hook(cpu.symbols.get("le_tx_refresh", 0x1E18FE4),
+                 lambda slot, bank, empty, _, m=cpu: m.events.append((slot, bank, empty)))
+
+    for before in range(8):
+        for after in range(8):
+            for cpu in pair.both:
+                cpu.reads = []
+                for bits in (before, after):
+                    cpu.reads.extend(((14, 2, 0xFFFE | (bits & 1)),
+                                      (100, 1, 0xFE | (bits >> 1 & 1)),
+                                      (101, 1, 0xFE | (bits >> 2))))
+            pair.call("le_tx_service", 0x1E191A4, SLOTS)
+            chosen = after if (before ^ after) in (1, 3, 7) else before
+            first = chosen & 1
+            refresh = [(SLOTS, bank, chosen >> (bank + 1) & 1) for bank in (first, first ^ 1)]
+            for cpu in pair.both:
+                require(not cpu.reads and cpu.events == [("lock", 1), *refresh, ("lock", 0)],
+                        f"TX transition {before} to {after}")
+    return pair.results()
+
+
 def compare_tx(elf, app):
     pair = LePair(elf, app, (*DMA, (PAYLOAD, 272)), LePort)
     prepare_tx(pair)
@@ -310,8 +352,12 @@ def compare_tx(elf, app):
                 cpu.write(RADIOS+500, "BB", 0, 0)
             service()
         require(pair.factory.read(RADIOS+384, "2I") == (0, 0), "Busy transmitter")
-    counts, coverage = compare_tx_failure(elf, app)
-    return pair.counts + counts, pair.factory.coverage() | coverage
+    counts, coverage = pair.results()
+    for case in (compare_tx_failure, compare_tx_transitions):
+        added, visited = case(elf, app)
+        counts.update(added)
+        coverage.update(visited)
+    return counts, coverage
 
 
 class RadioDma(Accelerator):
@@ -354,6 +400,7 @@ def compare_tx_dma(elf, app):
                 require(pair.factory.load(packet+16+length, 4) == bytes.fromhex("11223344"),
                         "LE result placement")
                 pair.factory.check_dma(pair.rebuilt)
+                require(pair.factory.io == pair.rebuilt.io, "LE TX DMA addresses")
     return pair.results()
 
 
