@@ -2,7 +2,7 @@
 
 from diff_kernel import KernelPair
 from flash import CLOCK, SFC, Standby
-from machine import require
+from machine import Machine, require
 from timers import TIMER1
 
 LIMITS, PLL, PROFILE, RATES = 0x6144, 0x1197C, 0x1199C, 0x119A4
@@ -10,8 +10,13 @@ WINDOWS = ((LIMITS, 80), (PLL, 56))
 MHZ = 1000000
 
 
+class ClockPlan(Machine):
+    # A zero-rate request still reads the active profile and its limits.
+    ordered_windows = WINDOWS
+
+
 def compare(elf, app):
-    pair = KernelPair(elf, app, WINDOWS)
+    pair = KernelPair(elf, app, WINDOWS, ClockPlan)
     pair.call("clock_select_profile", 0x1E2ED4C, 48000000)
     require(pair.factory.read(PROFILE, "B") == (3,), "Fixed voltage")
     pair.call("clock_enable_scaling", 0x1E2F0BA)
@@ -43,7 +48,8 @@ def compare(elf, app):
     saved = pair.factory.read(LIMITS, "5I")
     for cpu in pair.both:
         cpu.write(PROFILE, "B", 0)
-    for source, system, flash in ((96, 120, 100), (120, 96, 100), (96, 96, 0)):
+    for source, system, flash in ((96, 120, 100), (120, 96, 100), (96, 96, 0),
+                                  (0, 96, 100), (96, 0, 100)):
         for cpu in pair.both:
             cpu.write(LIMITS, "5I", source*MHZ, system*MHZ, 32*MHZ, flash*MHZ, 32*MHZ)
         for hz in (0, 1, 24*MHZ, 80*MHZ, 96*MHZ, 96*MHZ+1, 120*MHZ, 0xFFFFFFFF):
