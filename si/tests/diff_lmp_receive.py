@@ -8,13 +8,13 @@ from diff_sniff import FIRST, pop
 from machine import require
 
 
-def receive(pair, pdu):
+def receive(pair, pdu, packet=DATA):
     for cpu in pair.both:
         cpu.write(DATA+8, "H", len(pdu))
         cpu.store(DATA+32, pdu.ljust(17, b"\0"))
         cpu.store(DATA+80, bytes(3))
     try:
-        pair.call("lmp_decode", 0x1E1D04E, FIRST, DATA, DATA+80, DATA+81, DATA+82, budget=150000)
+        pair.call("lmp_decode", 0x1E1D04E, FIRST, packet, DATA+80, DATA+81, DATA+82, budget=150000)
     except AssertionError as error:
         raise AssertionError(f"Packet {pdu.hex()}: {error}") from error
     require(pair.factory.read(FIRST, "B") == (pdu[0] & 1,), "Transaction ID")
@@ -74,9 +74,35 @@ def compare_extended(elf, app):
     return pair.results()
 
 
+def check_command_reads(pair):
+    # Mirror the packet through the emulator's I/O callback to observe reads
+    # without changing the data. The two command bytes have different lifetimes.
+    packet = 0x30000
+    for cpu in pair.both:
+        def observe(address, width, write, value, cpu=cpu):
+            offset = address - packet - 32
+            if not 0 <= offset < 17:
+                return cpu.mmio(address, width, write, value)
+            require(not write and width == 1, "Control byte read")
+            cpu.events.append(("byte", offset))
+            return cpu.read(DATA+32+offset, "B")[0]
+
+        cpu.cpu.set_mmio(observe)
+    for pdu, offsets in (([253, 1, 126, 102], [0, 0, 1, 3, 3]),
+                         ([254, 1, 127, 11], [0, 0, 1, 3, 3]),
+                         ([90, 3], [0, 0, 1])):
+        receive(pair, bytes(pdu), packet)
+        for cpu in pair.both:
+            observed = [entry[1] for entry in cpu.events if entry[0] == "byte"]
+            require(observed == offsets, f"Decode {pdu} at {observed}")
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+
+
 def compare_vendor(elf, app):
     pair, link = connected(elf, app)
     pair.windows += ((0x4EC8, 8),)
+    check_command_reads(pair)
     for opcode in (1, 2, 3, 100, 101, 102, 103, 105, 120, 3, 121):
         receive(pair, bytes([253, opcode, 0, 102]))
         pop(pair, link)
@@ -144,6 +170,25 @@ def compare_name(elf, app):
     return pair.results()
 
 
+def complete_during_handoff(pair):
+    replacement = open_link(pair, 1, 1)
+    for cpu in pair.both:
+        cpu.write(FIRST+42, "B", 1)
+        cpu.write(replacement+186, "B", 2)
+
+        def wait(ticks, *_, cpu=cpu):
+            cpu.events.append(("delay", ticks))
+            cpu.write(FIRST+116, "I", replacement)
+
+        cpu.hook(cpu.symbols.get("task_delay", 0x1908), wait)
+    receive(pair, bytes([98]))
+    delays(pair, 1)
+    require(event(pair) == b"\x03\x0b\x00\x08\x00"+PEER+b"\x01\x00",
+            "Connection complete on the original link")
+    require(event(pair) == b"\x20\x07"+PEER[::-1]+b"\x02",
+            "Page scan mode on the link active after the delay")
+
+
 def compare_roles(elf, app):
     pair, link = connected(elf, app)
     for role in (0, 1):
@@ -170,6 +215,7 @@ def compare_roles(elf, app):
         receive(pair, bytes([98]))
         event(pair)
         event(pair)
+    complete_during_handoff(pair)
     return pair.results()
 
 
