@@ -93,6 +93,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/radio_dc.o bluetooth/agc.o \
                    bluetooth/radio_rx.o bluetooth/radio_tx.o bluetooth/handoff.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
+                   bluetooth/tws_link.o \
                    bluetooth/discovery.o bluetooth/discovery_rx.o bluetooth/search_activity.o \
                    bluetooth/classic_rx.o bluetooth/discovery_irq.o bluetooth/random_page.o \
                    bluetooth/inquiry_rx.o bluetooth/radio_test_rx.o bluetooth/role_rx.o \
@@ -125,7 +126,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u le_accepted -u le_filter_request -u le_initial_tx_octets -u le_initial_tx_time \
        -u le_cancel_power -u le_radio_free \
        -u le_slot_alloc -u le_radio_alloc -u le_attach -u le_standby \
-       -u radio_tx_power -u radio_tx_settings \
+       -u radio_tx_power -u radio_tx_settings -u tws_esco_countdown \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
        -u list_remove -u list_append -u queue_send -u mass_shutdown -u application_wait \
        -u mass_send -u mass_task -u usb_read_packet -u usb_take_rx \

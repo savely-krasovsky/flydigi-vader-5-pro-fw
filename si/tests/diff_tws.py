@@ -118,6 +118,12 @@ def compare_link(elf, app):
         require(not build(0), "Suppress unchanged state")
     require(build(0) == 44, "Periodic refresh")
     for cpu in pair.both:
+        cpu.write(FRAMES+12, "B", 0)
+    require(build(0) == 44 and pair.factory.read(payload, "B") == (0,),
+            "A mode change sends a new state immediately")
+    require(build(1) == 44 and not build(0) and not build(1),
+            "A normal poll retires the pending repeat")
+    for cpu in pair.both:
         cpu.write(FIRST+124, "I", DATA)
         cpu.write(0x730c, "B", 12)
     require(not build(1), "Skip eSCO repetition")
@@ -136,12 +142,22 @@ def compare_link(elf, app):
         cpu.write(0x730c, "B", 0)
         cpu.store(FRAMES+60, bytes(16))
         cpu.store(payload+1, bytes(3))
-    for now, age, instant in ((0, 2, 4), (1600, 2, 24), (2200, 1, 86), (4000, 0, 68)):
+    samples = ((0, 2, 4, 0), (1600, 2, 24, 0), (2200, 1, 86, 1400), (2400, 2, 86, 1400),
+               (4000, 0, 68, 4000))
+    for index, (now, age, instant, expected) in enumerate(samples):
+        edr, rx, tx = index & 1, index >> 1 & 1, 1 - (index & 1)
         for cpu in pair.both:
             cpu.regs[CLOCK] = now
+            cpu.write(payload, "4B", edr, 0, rx, tx)
             cpu.write(payload+4, "H", age)
             cpu.write(payload+36, "I", instant)
         pair.call("tws_link_exchange", 0x1E2887C, FIRST, payload, 44, 0, result=True)
+        require(pair.factory.read(LINKS+60, "I") == (expected,),
+                "Peer supervision can advance the local reference but cannot rewind it")
+        require(pair.factory.read(FRAMES+12, "B")[0] & 8 == edr << 3, "Restore EDR mode")
+        mode = rx << 15 | tx << 7
+        require(all(word & 0x8080 == mode for word in pair.factory.read(FRAMES+32, "HH")),
+                "Restore both link control words")
     require(pair.factory.load(FRAMES+60, 16) == bytes(range(16)), "State restored to exchange RAM")
 
     pair.call("tws_slot_build", 0x1E28928, FIRST, payload, 0, result=True)

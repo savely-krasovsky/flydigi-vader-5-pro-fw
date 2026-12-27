@@ -83,7 +83,7 @@ SECTIONS
         *.lto.o(.text.idle_start .text.idle_stop .text.idle_timeout)
         *.lto.o(.text.link_task_code .text.activity_*)
         *.lto.o(.text.detach_activity .text.schedule_next .text.sniff_request)
-        *.lto.o(.text.bt_rf_code .text.radio_* .text.classic_* .text.slot_* .text.lmp_* .text.ssp_*)
+        *.lto.o(.text.bt_rf_code .text.radio_* .text.classic_* .text.slot_* .text.lmp_* .text.ssp_* .text.tws_*)
         *.lto.o(.text.packet_* .text.le.* .text.afh_* .text.controller_* .text.thread)
         *.lto.o(.text.hci_* .text.bluetooth_connect .text.bluetooth_disconnect)
         *.lto.o(.text.le_* .text.list_connect)
