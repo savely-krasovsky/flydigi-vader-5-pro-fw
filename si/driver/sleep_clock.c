@@ -6,7 +6,7 @@
 #include "driver/power.h"
 #include "reconstruction/ram.h"
 
-enum { CLEAR_PENDING = 1u << 6, RC_SAMPLES = 20 };
+enum { RC_SELECT = 1u << 1, RC_SELECT_MASK = 0x3e, CLEAR_PENDING = 1u << 6, RC_SAMPLES = 20 };
 
 /* Delay encoding, oscillator setup and calibration share short calls. */
 #pragma code_seg(".text.power.clock")
@@ -60,7 +60,7 @@ void rc_calibrate(void)
     sleep_clock_set(hz);
 }
 
-#pragma code_seg()
+#pragma code_seg(".text.power.rc")
 
 void rc_timer_enable(bool enable)
 {
@@ -69,7 +69,7 @@ void rc_timer_enable(bool enable)
     RC_CONTROL |= CLEAR_PENDING;
     RC_CONTROL = 0;
     if (enable) {
-        RC_CONTROL = (RC_CONTROL & ~0x3eu) | ((controller.rc_source & 1u) << 1);
+        RC_CONTROL = (RC_CONTROL & ~RC_SELECT_MASK) | (controller.rc_source ? RC_SELECT : 0);
         RC_CONTROL |= 1;
     }
 }
