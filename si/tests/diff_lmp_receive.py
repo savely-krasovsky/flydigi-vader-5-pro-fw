@@ -254,6 +254,7 @@ def switch_timer_handoff(pair):
     # Reserve real slots before intercepting allocation. In both directions
     # a new role switch can own the link by the time the allocator returns.
     slots = [pair.call("slot_timer_allocate", 0x1E21C0A, result=True) for _ in range(2)]
+    instant = 0x01234567
     for slot, pdu in zip(slots, ([39, 0x34, 0x12, 0, 0], [6, 19])):
         for cpu in pair.both:
             cpu.write(FIRST+132, "I", 0)
@@ -267,15 +268,21 @@ def switch_timer_handoff(pair):
             def allocate(*_, cpu=cpu):
                 cpu.events.append(("allocate", slot))
                 cpu.write(FIRST+132, "I", active)
+                if pdu[0] == 39:
+                    # The switch request samples all four bytes after allocation.
+                    cpu.write(DATA+33, "I", instant)
                 return slot
 
             cpu.hook(cpu.symbols.get("slot_timer_allocate", 0x1E21C0A), allocate)
-        receive(pair, bytes(pdu))
+        if pdu[0] == 39:
+            check_command_reads(pair, pdu, [0, 0, 2, 1, 3, 4])
+        else:
+            receive(pair, bytes(pdu))
         for cpu in pair.both:
             require(cpu.events.count(("allocate", slot)) == 1, "One allocation per role switch")
             require(cpu.read(previous+12, "B") == (255,), "Previous timer untouched")
             require(cpu.read(active+12, "B") == (slot,), "Timer assigned to the current switch")
-            require(cpu.read(active+4, "I") == (0x1234 if pdu[0] == 39 else 0,),
+            require(cpu.read(active+4, "I") == (instant if pdu[0] == 39 else 0,),
                     "Instant belongs to the active request")
             require(cpu.regs[SLOTS+4+4*slot] == 404, "Role switch after four slots")
 
