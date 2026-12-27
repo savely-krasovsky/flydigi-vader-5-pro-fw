@@ -51,7 +51,8 @@ static void center(unsigned index)
     track_clamp(index);
     state->anchor.x = (int16_t)track->x / 4;
     state->anchor.y = (int16_t)track->y / 4;
-    track->active = state->anchor.pressed = (state->buttons >> 13) & 1;
+    track->active = (state->buttons >> 13) & 1;
+    state->anchor.pressed = track->active;
 }
 
 static bool near_target(const MotionTrack *track)
