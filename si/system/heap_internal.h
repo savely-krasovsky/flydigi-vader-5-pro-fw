@@ -43,7 +43,7 @@ static inline uintptr_t end_of(const Block *block)
 
 /* The kernel grows the heap in pages. Zero requests the first page above
  * the stack arena. The upper sentinel requests the page below the limit
- * and returns its end address. Negative increments release whole pages. */
+ * and returns its start address. Negative increments release whole pages. */
 static inline uintptr_t heap_adjust(uintptr_t base, ptrdiff_t increment)
 {
     const bool top = base == UINTPTR_MAX;
@@ -57,7 +57,7 @@ static inline uintptr_t heap_adjust(uintptr_t base, ptrdiff_t increment)
         if (!base)
             return mmu_map(mmu_origin() + STACK_PAGES * PAGE_SIZE, increment);
         if (top)
-            return mmu_map(mmu_limit() - PAGE_SIZE, increment) + PAGE_SIZE;
+            return mmu_map(mmu_limit() - PAGE_SIZE, increment);
         return MAP_FAILED;
     } else {
         mmu_unmap(base, -increment);

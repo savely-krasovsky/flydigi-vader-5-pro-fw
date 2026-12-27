@@ -4,10 +4,19 @@
 #include <string.h>
 
 #pragma code_seg(".text.heap.allocate")
+/* The high sentinel maps the last heap page. The allocator needs the
+ * exclusive end of that page when it builds the terminal free node. */
+static inline uintptr_t heap_request(uintptr_t base, unsigned bytes)
+{
+    if (base == UINTPTR_MAX)
+        return (uintptr_t)((uint8_t *)heap_adjust(UINTPTR_MAX, bytes) + PAGE_SIZE);
+    return heap_adjust(base, bytes);
+}
+
 static void heap_init(void)
 {
-    uintptr_t start = heap_adjust(0, PAGE_SIZE);
-    uintptr_t end = heap_adjust(UINTPTR_MAX, PAGE_SIZE);
+    uintptr_t start = heap_request(0, PAGE_SIZE);
+    uintptr_t end = heap_request(UINTPTR_MAX, PAGE_SIZE);
     Block *first = (Block *)start;
     free_list.next = first;
     free_list.size = 0;
@@ -40,7 +49,7 @@ static void take_block(Block *previous, Block *block, unsigned bytes)
             limit = boundary;
     }
     ptrdiff_t needed = limit - first;
-    if (needed > 0 && heap_adjust(first, needed) == MAP_FAILED)
+    if (needed > 0 && heap_request(first, needed) == MAP_FAILED)
         allocation_fault();
 
     previous->next = block->next;
@@ -48,7 +57,7 @@ static void take_block(Block *previous, Block *block, unsigned bytes)
         Block *unused = (Block *)((uint8_t *)block + bytes);
         split = (uintptr_t)unused;
         if (!(split % PAGE_SIZE) && split != page_start(end_of(block)) &&
-            heap_adjust(split, PAGE_SIZE) == MAP_FAILED)
+            heap_request(split, PAGE_SIZE) == MAP_FAILED)
             allocation_fault();
         unused->size = block->size - bytes;
         block->size = bytes;
@@ -68,7 +77,6 @@ void *heap_allocate(size_t bytes)
         heap_init();
     /* Even for a word-sized request SI advances to the next word after
      * the payload. A zero-length allocation still consumes a free node. */
-    void *result = NULL;
     if (!(bytes & ALLOCATED)) {
         unsigned size = bytes + HEADER;
         size += sizeof(uint32_t) - size % sizeof(uint32_t);
@@ -80,13 +88,16 @@ void *heap_allocate(size_t bytes)
                 block = block->next;
             }
             if (block != heap_end) {
-                result = (uint8_t *)previous->next + HEADER;
+                /* While free, the first payload word links the next block. */
+                void *result = &previous->next->next;
                 take_block(previous, block, size);
+                interrupt_unlock();
+                return result;
             }
         }
     }
     interrupt_unlock();
-    return result;
+    return NULL;
 }
 
 #pragma code_seg()

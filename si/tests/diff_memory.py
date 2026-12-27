@@ -144,6 +144,20 @@ def compare_heap(elf, app):
     address = pair.call("heap_allocate", 0x1E2E342, 0x20000, result=True)
     require(not address and pair.factory.read(0x4FB8, "III") == (end, minimum, available),
             "Marked request changed the heap")
+    # A first-fit hole can keep an eight-byte free node, but a four-byte
+    # residue has no room for a link and stays with the allocated block.
+    for length, used in ((32, 40), (36, 48), (40, 48)):
+        left, hole, right = [pair.call("malloc", 0x1E2E53E, size, result=True)
+                             for size in (8, 40, 8)]
+        pair.call("free", 0x1E2E340, hole)
+        replacement = pair.call("heap_allocate", 0x1E2E342, length, result=True)
+        require(replacement == hole, "Reuse first fitting hole")
+        require(pair.factory.read(hole-4, "I") == (0x5A5A0000 | used,), "Split threshold")
+        small = pair.call("heap_allocate", 0x1E2E342, 0, result=True)
+        require(small == (hole+40 if used == 40 else right+16), "Reusable free header")
+        for address in (replacement, right, small, left):
+            pair.call("heap_release", 0x1E2E22A, address)
+        require(pair.factory.read(0x4FC0, "I") == (available,), "First-fit coalescing")
     # Leave 8, 4 or 0 bytes at the end of the first page. A split header
     # needs two words. Free its neighbours in both orders across the seam.
     for first in (112, 116, 120):
