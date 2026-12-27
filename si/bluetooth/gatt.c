@@ -95,10 +95,17 @@ static void find_information(const AttQuery *query, AclPrimary *reply)
 {
     if (controller.flashplay.pair != LE_SERIAL_PROFILE && descriptor_list(query, reply))
         return;
-    if (query->start == SERVICE_CHANGED_CCCD || query->start == SERIAL_TX_CCCD)
-        att_descriptors(query->start);
-    else
-        att_error(query->start, ATT_FIND_INFORMATION, NOT_FOUND);
+    switch (query->start) {
+        case SERVICE_CHANGED_CCCD:
+            att_descriptors(SERVICE_CHANGED_CCCD);
+            break;
+        case SERIAL_TX_CCCD:
+            att_descriptors(SERIAL_TX_CCCD);
+            break;
+        default:
+            att_error(query->start, ATT_FIND_INFORMATION, NOT_FOUND);
+            break;
+    }
 }
 
 static void find_by_type(const AttQuery *query, AclPrimary *reply)

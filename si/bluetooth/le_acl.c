@@ -48,13 +48,20 @@ static void write_request(uint16_t handle, const uint8_t *value, int length)
         /* Answer before publishing readiness. The original handle selects
          * the state transition even if delivery changes the live request.
          * The firmware does not inspect the written configuration value. */
-        att_write_complete();
-        if (handle == HID_BATTERY_CCCD) {
-            controller.control_state = 1;
-        } else {
-            controller.peer_state = 1;
-            if (handle == HID_UART_CCCD)
+        switch (handle) {
+            case HID_BATTERY_CCCD:
+                att_write_complete();
+                controller.control_state = 1;
+                break;
+            case HID_UART_CCCD:
+                att_write_complete();
+                controller.peer_state = 1;
                 controller.interrupt_state = 1;
+                break;
+            default:
+                att_write_complete();
+                controller.peer_state = 1;
+                break;
         }
     }
     att_update_parameters();
