@@ -2,6 +2,13 @@
 
 [SI 3.6.0.5](../README.md)
 
+The [Makefile](../Makefile) builds three images. They share the same
+[object order](../reconstruction/objects.mk), [compiler options](../reconstruction/compiler.mk)
+and [retained interfaces](../reconstruction/exports.mk). The component
+link also exposes the internal stages of the gamepad loop. The [SDK
+rules](../sdk/Makefile.inc) supply optional library inputs. [Test
+targets](../tests/Makefile.inc) run separately from compilation.
+
 ## Layout image
 
 After [setup](../README.md#tools-and-reference), build and boot the

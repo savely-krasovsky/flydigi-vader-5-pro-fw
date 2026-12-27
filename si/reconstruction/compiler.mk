@@ -1,0 +1,68 @@
+OPT := -Oz
+CFLAGS := -target pi32v2 -mcpu=r3 -g -fdebug-prefix-map=$(abspath ..)=. \
+          -std=c11 -ffreestanding -fno-common -fdata-sections -mllvm -pi32v2-enable-rep-memop \
+          -Wall -Wextra -Werror -I. -isystem $(BIN)../include
+
+# Keep short calls within complete, contiguous translation units. Other
+# modules have one section per function for the layout comparison.
+MODULES := bluetooth/aes128 bluetooth/classic_irq \
+           bluetooth/hci_event bluetooth/hid_input bluetooth/host_start bluetooth/inquiry_event \
+           bluetooth/le_alloc \
+           bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
+           bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
+           bluetooth/lmp_challenge bluetooth/lmp_command bluetooth/lmp_encryption \
+           bluetooth/lmp_pair_check bluetooth/lmp_pair_number \
+           bluetooth/lmp_role_request bluetooth/lmp_scan bluetooth/lmp_slave_key \
+           bluetooth/scan_retry bluetooth/scan_stop bluetooth/smp_block \
+           bluetooth/sniff_offset bluetooth/sniff_wake \
+           bluetooth/lmp_slots bluetooth/radio_sync bluetooth/rx_control bluetooth/tws_call bluetooth/tws_sbc \
+           driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
+           driver/clock_divider driver/flash driver/flash_read \
+           driver/regulator driver/sfc driver/soft_off driver/standby driver/wake_source \
+           feedback/request input/gamepad lighting/animation lighting/led_transfer lighting/render \
+           link/wireless \
+           profile/axis profile/mapping profile/report profile/source \
+           storage/address storage/config storage/file_open storage/router \
+           storage/vm_flash storage/vm_write \
+           switch/calibration system/application system/diagnostic \
+           system/scheduler_boot usb/bus usb/endpoint_config usb/features
+
+# Most modules use -Oz. -Os inlines the transport dispatch paths,
+# request and report builders, and the Flashplay position updates.
+OPT_SIZE := bluetooth/attributes.o bluetooth/classic_acl.o bluetooth/classic_radio.o \
+        bluetooth/discovery_irq.o bluetooth/gatt.o bluetooth/host_acl.o bluetooth/le_acl.o \
+        bluetooth/le_event.o bluetooth/le_watchdog.o bluetooth/lmp_authentication.o \
+        bluetooth/lmp_cipher.o bluetooth/lmp_encryption.o bluetooth/lmp_forward.o \
+        bluetooth/lmp_io.o bluetooth/lmp_legacy.o bluetooth/lmp_master.o \
+        bluetooth/lmp_pair_number.o bluetooth/lmp_pair_role.o bluetooth/lmp_role_request.o \
+        bluetooth/lmp_slave.o bluetooth/lmp_tx.o bluetooth/radio_rx.o bluetooth/radio_test_rx.o \
+        bluetooth/radio_tracking.o bluetooth/random_page.o bluetooth/role_rx.o \
+        bluetooth/signaling.o bluetooth/smp.o driver/board_off.o feedback/profile.o \
+        feedback/request.o input/feedback.o input/hid_reports.o link/bluetooth.o \
+        link/identity.o link/mode.o profile/command.o profile/follow.o profile/frame.o \
+        profile/output.o profile/sequence.o profile/tick.o switch/motion.o \
+        switch/rumble_packet.o switch/subcommand.o system/apps.o system/heap.o \
+        usb/report_select.o usb/standard.o
+
+# Unroll fixed-size register transfers, record copies and the two motors.
+OPT_SPEED := bluetooth/lmp_challenge.o driver/button_scan.o driver/buttons.o driver/ccm.o \
+         driver/crypto.o driver/power_io.o driver/power_restore.o driver/rtc_gpio.o \
+         feedback/rumble.o storage/profiles.o
+
+$(addprefix $(OUT)/,$(OPT_SIZE)): OPT := -Os
+$(addprefix $(OUT)/,$(OPT_SPEED)): OPT := -O2
+
+# The BR23 SDK allows ordinary helpers in kernel RAM, controller, timer and clock sections.
+$(addprefix $(OUT)/system/,queue.o queue_irq.o scheduler.o interrupt.o mutex.o semaphore.o heap.o heap_release.o) \
+$(addprefix $(OUT)/driver/,clock_switch.o clock_boot.o) \
+$(OUT)/bluetooth/controller_port.o \
+$(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-section=true
+# RF_ble.o uses Jieli's allow-nullptr-deref attribute. The TX failure
+# path writes the packet header in low RAM before asserting.
+# ll_adv.o uses the same policy when releasing the advertising context.
+$(addprefix $(OUT)/bluetooth/,le_tx.o le_submit.o le_connection.o): CFLAGS += -fallow-pointer-null
+# bredr_dut.o polls the started byte in low RAM after TEST_OFF.
+$(addprefix $(OUT)/bluetooth/,radio_test_rx.o radio_test_tx.o): CFLAGS += -fallow-pointer-null
+$(LTO): CFLAGS += -flto
+$(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
+$(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections

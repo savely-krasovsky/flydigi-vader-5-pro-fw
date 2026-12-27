@@ -1,0 +1,68 @@
+# Offline emulator, ARM interoperation and reference comparisons.
+export PI32V2_EMU_BUILD := $(abspath $(WORK)/emu-build)
+EMU := $(WORK)/test-cpu/pi32v2_emu/emu.c
+TESTS := check check-main diff diff-axis diff-rumble $(if $(filter 1,$(SDK)),check-image compare-image practical)
+$(TESTS): export PYTHONPATH := $(abspath $(WORK)/test-cpu)$(if $(PYTHONPATH),:$(PYTHONPATH))
+$(TESTS): | $(EMU)
+$(EMU): tools/emulator.py tools/requirements.txt
+	PYTHONPATH= $(PYTHON) tools/emulator.py $@
+
+.PHONY: diff
+DIFF_FLAGS := $(SDK_MODE) $(if $(DIFF_JOBS),-j $(DIFF_JOBS))
+diff: $(OUT)/layout.elf $(ELF)
+	$(PYTHON) tests/diff.py $< "$(REF)" --component $(ELF) $(DIFF_FLAGS)
+
+.PHONY: check check-main
+check: $(ELF) $(OUT)/layout.elf
+	SI_ELF=$(ELF) $(PYTHON) -m unittest discover -s tests
+	SI_ELF=$(OUT)/layout.elf $(PYTHON) -m unittest discover -s tests
+
+.PHONY: main-elf
+main-elf:
+	$(MAKE) -C ../main OUT=../out/main all ../out/main/layout.txt
+
+check-main: $(ELF) $(OUT)/layout.elf $(if $(filter 1,$(SDK)),$(OUT)/application.elf) | main-elf
+	set -e; for elf in $^; do \
+	    $(PYTHON) tests/interop.py ../out/main/main.elf "$$elf"; \
+	done
+
+.PHONY: diff-axis
+diff-axis: $(OUT)/layout.elf
+	$(PYTHON) tests/diff_axis.py $< "$(REF)"
+
+.PHONY: diff-rumble
+diff-rumble: $(OUT)/layout.elf
+	$(PYTHON) tests/diff_rumble.py $< "$(REF)"
+
+.PHONY: regions
+regions: match diff
+	PYTHONPATH=tests $(PYTHON) research/regions.py "$(REF)" $(OUT)
+
+ifeq ($(SDK),1)
+.PHONY: check-image compare-image
+# Run every comparison with a public entry point on the same ELF.
+.PHONY: practical
+practical: $(OUT)/application.bin | main-elf
+	$(RM) $(OUT)/application-execution.json
+	SI_ELF=$(OUT)/application.elf $(PYTHON) -m unittest discover -s tests
+	$(PYTHON) tests/interop.py ../out/main/main.elf $(OUT)/application.elf
+	$(PYTHON) tests/image_boot.py $(OUT)/application.elf $< "$(REF)"
+	$(PYTHON) tests/spi_sampling.py $(OUT)/application.elf "$(REF)"
+	$(PYTHON) tests/xinput_sampling.py $(OUT)/application.elf "$(REF)"
+	$(PYTHON) tests/xinput_configuration.py $(OUT)/application.elf "$(REF)"
+	$(PYTHON) tests/diff_axis.py $(OUT)/application.elf "$(REF)"
+	SI_RAM_ORDER=1 $(PYTHON) tests/diff.py $(OUT)/application.elf "$(REF)" --standalone $(DIFF_FLAGS)
+
+check-image: $(OUT)/$(IMAGE).bin
+	$(PYTHON) tests/image_boot.py $(OUT)/$(IMAGE).elf $<
+
+compare-image: $(OUT)/$(IMAGE).bin
+	$(PYTHON) tests/image_boot.py $(OUT)/$(IMAGE).elf $< "$(REF)"
+ifeq ($(IMAGE),application)
+	$(PYTHON) tests/diff_hci.py $(OUT)/$(IMAGE).elf "$(REF)"
+	$(PYTHON) tests/diff_classic_start.py $(OUT)/$(IMAGE).elf "$(REF)"
+	$(PYTHON) tests/diff_le_schedule.py $(OUT)/$(IMAGE).elf "$(REF)"
+	$(PYTHON) tests/diff_le.py $(OUT)/$(IMAGE).elf "$(REF)"
+	$(PYTHON) tests/diff_le_worker.py $(OUT)/$(IMAGE).elf "$(REF)"
+endif
+endif
