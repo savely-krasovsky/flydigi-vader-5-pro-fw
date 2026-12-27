@@ -61,19 +61,29 @@ def compare_key(elf, app):
     return pair.results()
 
 
+def check_pin_wait(pair, step):
+    pair.call("lmp_master_pin", 0x1E282D0, FIRST, 0, 0, DATA, REQUEST)
+    require(pair.factory.read(FIRST+40, "BB") == (3, step), "Ignore an unrelated opcode")
+
+
 def compare_pin(elf, app):
     pair, link = setup(elf, app)
     require(process(pair, command=0x40c) == (3, 65), "Request PIN if no stored key")
     require(event(pair) == b"\x16\x06"+PEER, "PIN event")
+    check_pin_wait(pair, 65)
     require(process(pair, command=0x40d, parameters=pack("<I", 4)+b"1234") == (3, 31), "PIN reply")
     require(pop(pair, link)[0] == 16, "Initial random")
+    check_pin_wait(pair, 31)
     require(process(pair, bytes([6, 8])) == (3, 33), "Initial value accepted")
     require(pop(pair, link)[0] == 18, "Local combination key")
+    check_pin_wait(pair, 33)
     require(process(pair, b"\x12"+bytes(range(16))) == (3, 35), "Remote combination key")
     require(pop(pair, link)[0] == 22, "Challenge")
+    check_pin_wait(pair, 35)
     cipher, = pair.factory.read(FIRST+128, "I")
     reply = pair.factory.load(cipher+64, 4)
     require(process(pair, b"\x18"+reply) == (3, 36), "Peer response")
+    check_pin_wait(pair, 36)
     require(process(pair, b"\x17"+bytes(range(16))) == (7, 44), "Mutual authentication")
     require(pop(pair, link)[0] == 25, "Slave transaction response")
     require(event(pair) == bytes.fromhex("06 03 00 0800"), "Authenticated")

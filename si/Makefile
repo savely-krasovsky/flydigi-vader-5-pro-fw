@@ -125,7 +125,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    input/battery.o link/user.o usb/status.o usb/transfer.o usb/scsi.o usb/irq.o)
 # Keep the SDK entry points in the adapter order before their first
 # cross-module use by the Classic link manager.
-LTO += $(ADAPTERS) $(OUT)/bluetooth/lmp_combination.o
+LTO += $(ADAPTERS) $(OUT)/bluetooth/lmp_combination.o $(OUT)/bluetooth/lmp_pin.o
 USB_CONTROL_API := usb_control_status usb_control_write usb_ack_status usb_ack_data \
                    usb_stall usb_send_status usb_control_tx
 # Keep public APIs and the SDFILE registry available to the emulator.

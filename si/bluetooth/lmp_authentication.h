@@ -2,6 +2,7 @@
 #define SI_LMP_AUTHENTICATION_H
 
 #include "bluetooth/lmp_cipher.h"
+#include "bluetooth/lmp_release.h"
 #include "system/fault.h"
 #include "sdk/classic.h"
 #include <string.h>
@@ -21,12 +22,24 @@ static inline EncryptionState *lmp_prepare_cipher(LmpConnection *connection)
     return connection->cipher;
 }
 
+static inline void lmp_authenticated(LmpConnection *connection)
+{
+    enum { AUTHENTICATED = 1 << 4 };
+    connection->state |= AUTHENTICATED;
+    lmp_authentication_complete(connection->handle, 0);
+}
+
+static inline void lmp_store_response(LmpConnection *connection, const LinkResponse *result)
+{
+    memcpy(connection->cipher->response, result->response, sizeof result->response);
+    memcpy(connection->cipher_offset, result->offset, sizeof result->offset);
+}
+
 static inline void lmp_authenticate(LmpConnection *connection, uint8_t *address, uint8_t *random)
 {
     LinkResponse result;
     classic_authenticate(address, random, connection->link_key, &result);
-    memcpy(connection->cipher->response, result.response, sizeof result.response);
-    memcpy(connection->cipher_offset, result.offset, sizeof result.offset);
+    lmp_store_response(connection, &result);
 }
 
 static inline void lmp_expect_response(LmpConnection *connection)
