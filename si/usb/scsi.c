@@ -32,10 +32,11 @@ static void sense_code(MassStorage *mass)
 {
     switch (mass->error) {
         case 0:
-        case 3:
-            mass->sense = mass->asc = mass->error;
+        case MASS_IO_ERROR:
+            mass->sense = mass->error;
+            mass->asc = mass->error;
             break;
-        case 2:
+        case MASS_PHASE_ERROR:
             mass->sense = 5;
             mass->asc = 0x24;
             break;
@@ -161,9 +162,11 @@ static void execute(MassStorage *mass)
             reply->status = 0;
             break;
         case PREVENT_REMOVAL:
-            reply->status = !!command[4];
-            if (command[4])
+            reply->status = 0;
+            if (command[4]) {
                 mass->error = MASS_PHASE_ERROR;
+                reply->status = 1;
+            }
             reply->residue = 0;
             break;
         case READ_CAPACITY:

@@ -15,7 +15,9 @@ enum {
 };
 
 typedef struct {
-    uint8_t flags;
+    /* Clear READY before resetting the count, then publish direction
+     * in a separate write to this shared transfer record. */
+    volatile uint8_t flags;
     const char *task;
     uint16_t sector, count;
     uint8_t *data;
