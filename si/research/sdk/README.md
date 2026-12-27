@@ -163,6 +163,26 @@ length includes the CRC. The two bytes up to the oscillator record stay
 untouched through a cold calibration. These observations identify the
 storage contract only. They do not establish CPU or RF compatibility.
 
+## AGC table and register settings
+
+```sh
+work/si/venv/bin/python si/research/sdk/test_gain.py
+work/si/venv/bin/python si/research/sdk/gain.py work/si/ac63
+```
+
+The probe compares 64 little-endian rows at `0x1e166c0` with the AGC
+table in each controller archive. It separately reports the four setup
+writes to the AGC port. A dash means no matching table declaration.
+Of the 104 archives, 58 provide both measurements.
+
+Seven BR23 blobs match all 512 table bytes, including releases 0.8.0
+through 2.0.0. They use the SI control word `0xf0088` but program
+`0x20715d14`, `0x20715d55` and `0x20715d00`. From `0x1e179ac` the SI
+startup uses `0x1872e014`, `0x1872e055` and `0x1872e000`.
+The five BR23 releases from 0.4.0 to 0.7.1 agree on those three
+settings, with control word `0xf0000` and 354 matching table bytes.
+No measured archive agrees on the full table and all four settings.
+
 ## LE and cross-target checks
 
 ```sh
