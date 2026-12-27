@@ -147,7 +147,7 @@ def compare_transport(elf, app):
 def start_controller(elf, app):
     from diff_memory import MemoryPair
     from diff_tasks import TASK_WINDOWS
-    from machine import RETURN
+    from controller_start import prepare_controller
     from storage import Storage
 
     class Controller(Storage):
@@ -161,11 +161,8 @@ def start_controller(elf, app):
     pair.call("task_launch", 0x1E29986, 0x1DF0000, 0x1E1645E)
     for cpu in pair.both:
         cpu.write(0xE570, "I", 0x1E17BE8)
-    factory = pair.factory
-    factory.hook(0x1E18098, lambda *_: factory.cpu.set_reg("rets", RETURN))
-    factory.call(0x1E18038)
-    pair.rebuilt.call("controller_prepare")
     for cpu in pair.both:
+        prepare_controller(cpu)
         require(cpu.read(0xE578, "I") == (cpu.symbols.get("controller_receive", 0x1E181D8),),
                 "HCI callback registration")
         require(cpu.read(0xE5A4, "I") == (cpu.symbols.get("controller_process", 0x1E182A2),),

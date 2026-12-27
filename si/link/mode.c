@@ -2,12 +2,6 @@
 #include "driver/board_power.h"
 #include "reconstruction/ram.h"
 
-/* Both update requests reach the same empty board callback in 3.6.0.5. */
-void mode_update(UpdateMode mode)
-{
-    (void)mode;
-}
-
 static inline void select_action(Group group, Action action)
 {
     if (action == ACTION_CONNECT)

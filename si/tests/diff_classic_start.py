@@ -5,7 +5,8 @@ from diff_classic_sleep import CLIENT, COMMON, OPS, SleepPort
 from diff_exchange import EXCHANGE, BASE
 from diff_le import LAYER, POWER, radio_pair
 from diff_le_worker import GROUP, WORKER
-from machine import RETURN, VECTORS, require
+from controller_start import prepare_controller
+from machine import VECTORS, require
 from storage import Storage
 
 VOICE = 0x1C0120
@@ -48,10 +49,7 @@ def start(elf, app, model=ControllerPort):
         cpu.store(0x11394, b"\x5a"*288)
         cpu.store(0x4F5C, b"\xee"*20)
         cpu.regs[SLOTS] = 0xff00ff
-    factory = pair.factory
-    factory.hook(0x1E180AC, lambda *_: factory.cpu.set_reg("rets", RETURN))
-    factory.call(0x1E18038, budget=100000)
-    pair.rebuilt.call("controller_start_layers", budget=100000)
+        prepare_controller(cpu, layers=True)
     pair.check("HCI, Classic and LE startup")
     for cpu in pair.both:
         require(cpu.read(0xE578, "I") == (cpu.symbols.get("controller_receive", 0x1E181D8),),

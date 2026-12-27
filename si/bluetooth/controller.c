@@ -7,7 +7,7 @@
 #include "bluetooth/le_link.h"
 #include "bluetooth/lmp.h"
 #include "bluetooth/transport.h"
-#include "system/fault.h"
+#include "system/assert.h"
 #include "system/message.h"
 #include "system/task_config.h"
 
@@ -55,10 +55,11 @@ WorkerGroup controller_workers = {
     .wake = controller_wake,
 };
 
-void controller_prepare(void)
+static void controller_prepare(void)
 {
     ListHead *head = &controller_workers.workers;
-    head->next = head->previous = head;
+    head->next = head;
+    head->previous = head;
     if (hci_transport) {
         if (hci_transport->init)
             hci_transport->init(NULL);
@@ -69,11 +70,7 @@ void controller_prepare(void)
     }
     hci_controller.memory = command_memory;
     hci_controller.commands = packet_pool_init(command_memory, sizeof command_memory);
-    if (!hci_controller.commands) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    BR23_ASSERT(hci_controller.commands);
     worker_register(&hci_controller.worker, hci_worker_name, controller_process,
                     &controller_workers);
 }
@@ -88,21 +85,17 @@ void controller_start_layers(void)
     le_start();
 }
 
-void controller_receive(unsigned type, const uint8_t *packet, unsigned size)
+void controller_receive(int type, const uint8_t *packet, int size)
 {
     if (type == HCI_COMMAND) {
-        if (size >= 255) {
-            cpu_assert_debug();
-            for (;;) {
-            }
-        }
+        BR23_ASSERT(size < 255);
         HciRequest *request = packet_alloc(hci_controller.commands, sizeof *request + size);
-        if (!request)
-            return;
-        request->length = size;
-        memcpy(request->bytes, packet, size);
-        packet_push(request);
-        worker_wake(&hci_controller.worker);
+        if (request) {
+            request->length = size;
+            memcpy(request->bytes, packet, size);
+            packet_push(request);
+            worker_wake(&hci_controller.worker);
+        }
     } else {
         unsigned handle = bt_read16(packet, 0) & HANDLE_MASK;
         if (le_find(handle))

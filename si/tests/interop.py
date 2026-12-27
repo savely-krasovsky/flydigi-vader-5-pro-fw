@@ -7,6 +7,7 @@ import unicorn as uc
 
 from board import CONTROLLER
 from charging import CONFIG, DETECT, LVCMP, Charging
+from controller_start import prepare_controller
 from files import entry
 from flash_port import SpiFlash
 from led import Lights
@@ -116,7 +117,7 @@ def check(main, component):
     si.write(CONTROLLER+508, "I", host)
     si.write(host, "III", event_pool, event_pool, 1)
     si.write(0xE570, "I", si.symbols["h4_controller"])
-    si.call("controller_prepare")
+    prepare_controller(si)
     si.write(CONTROLLER+88, "B", 0x2A)
     si.write(CONTROLLER+440, "B", 1)
     require(call("board_pair", 2) == 1 and si.events[-1] == ("reset",), "Pairing")
