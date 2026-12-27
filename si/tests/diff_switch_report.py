@@ -6,7 +6,7 @@ from random import Random
 from board import CONTROLLER, HCI_SEND
 from diff_endpoint import BUFFER, STATE, Endpoint
 from diff_usb import UsbPair
-from machine import require
+from machine import Machine, require
 
 REPORT_BUFFER = 0x18000
 
@@ -98,11 +98,29 @@ def compare(elf, app):
     return pair.results()
 
 
+class NfcMailbox(Machine):
+    completion = None
+    status = None
+
+    def run(self, count):
+        if self.status is None:
+            return super().run(count)
+        steps = super().run(1)
+        current = self.load(CONTROLLER+4364, 16)
+        previous = self.status[-1]
+        if current != previous:
+            self.status.append(current)
+        if self.completion is not None and current[0] == 0x2a:
+            self.write(CONTROLLER+332, "I", 0x10 | self.completion)
+            self.completion = None
+        return steps
+
+
 def compare_mcu(elf, app):
     from diff_kernel import KernelPair
 
     rng = Random(0x1E05986)
-    pair = KernelPair(elf, app, ((CONTROLLER, 6712),))
+    pair = KernelPair(elf, app, ((CONTROLLER, 6712),), NfcMailbox)
     buffer = CONTROLLER+4364
 
     def response():
@@ -129,6 +147,27 @@ def compare_mcu(elf, app):
     first, second = response(), response()
     require(first[67:] + second[7:302] == data[6172:], "Complete synthetic 135-page tag")
     require(response()[7] == 4, "Read complete")
+
+    # The write-completion flag can change while the status response is
+    # being written. This frame uses the value sampled at its start.
+    for complete in (0, 0x20):
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6712))
+            cpu.write(CONTROLLER+108, "B", 8)
+            cpu.write(CONTROLLER+114, "B", 7)
+            cpu.write(CONTROLLER+332, "I", 0x10 | complete)
+            cpu.completion = complete ^ 0x20
+            cpu.status = [bytes(16)]
+        result = response()
+        require(result[4] == 7 and result[7] == 3, "Write status and block")
+        for cpu in pair.both:
+            require(cpu.completion is None and cpu.read(CONTROLLER+113, "B") == (5 if complete else 0,),
+                    "NFC completion is sampled before publishing status")
+            changes = [[i for i, (old, new) in enumerate(zip(a, b)) if old != new]
+                       for a, b in zip(cpu.status, cpu.status[1:])]
+            require(changes == [[i] for i in (0, 2, 4, 5, 6, 7, 11, 12, 13)],
+                    f"NFC status publication order {changes}")
+            cpu.status = None
     return pair.results()
 
 
