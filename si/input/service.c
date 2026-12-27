@@ -1,4 +1,5 @@
 #include "input/gamepad.h"
+#include "reconstruction/catalog.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
@@ -40,7 +41,7 @@ static void home_button(void)
         !(*link_flags & HOME_CONNECT)) {
         *link_flags |= HOME_CONNECT;
         controller.pending_mode = PENDING_CONNECT;
-        task_post(bt_main_name, BT_CONNECT, 0, NULL);
+        task_post(catalog.bt_main_name, BT_CONNECT, 0, NULL);
     }
     if (controller.home_ticks == 2) {
         if (controller.disconnect_pending && controller.mode == MODE_BLUETOOTH)
@@ -218,7 +219,7 @@ static void switch_service(uint32_t buttons, uint8_t hat)
     if (controller.disconnect_pending && controller.switch_mode == SWITCH_EXTENDED &&
         !(controller.report_flags & ADVERTISING_STOPPED)) {
         controller.report_flags |= ADVERTISING_STOPPED;
-        hci_command(&hci_commands[LE_SET_ADV_ENABLE], 0);
+        hci_command(&catalog.hci_commands[LE_SET_ADV_ENABLE], 0);
         controller.reconnect = 0;
     }
 }

@@ -1,21 +1,8 @@
 #include "input/reports.h"
+#include "reconstruction/catalog.h"
 #include "input/gamepad.h"
 #include "reconstruction/ram.h"
 #include <string.h>
-
-static const uint8_t xbox_buttons[] = {
-    [PAD_Y] = 3,   [PAD_B] = 1,   [PAD_A] = 0,      [PAD_X] = 2,     [PAD_LB] = 4, [PAD_RB] = 5,
-    [PAD_LT] = 16, [PAD_RT] = 17, [PAD_SELECT] = 6, [PAD_START] = 7, [PAD_LS] = 8, [PAD_RS] = 9};
-
-static const uint8_t simple_buttons[] = {
-    [PAD_Y] = 3,  [PAD_B] = 1,  [PAD_A] = 0,      [PAD_X] = 2,     [PAD_LB] = 4,  [PAD_RB] = 5,
-    [PAD_LT] = 6, [PAD_RT] = 7, [PAD_SELECT] = 8, [PAD_START] = 9, [PAD_LS] = 10, [PAD_RS] = 11};
-
-static const uint8_t switch_buttons[] = {
-    [PAD_Y] = 0,   [PAD_B] = 2,     [PAD_A] = 3,     [PAD_X] = 1,      [PAD_LB] = 22,
-    [PAD_RB] = 6,  [PAD_LT] = 23,   [PAD_RT] = 7,    [PAD_SELECT] = 8, [PAD_START] = 9,
-    [PAD_LS] = 11, [PAD_RS] = 10,   [PAD_LEFT] = 19, [PAD_DOWN] = 16,  [PAD_RIGHT] = 18,
-    [PAD_UP] = 17, [PAD_HOME] = 12, [PAD_MENU] = 13};
 
 static unsigned map_buttons(uint32_t buttons, const uint8_t *table, unsigned count)
 {
@@ -48,7 +35,7 @@ void xbox_update(uint32_t buttons, uint8_t hat, uint8_t lt, uint8_t rt)
     put16(report->triggers[0], lt << 2);
     put16(report->triggers[1], rt << 2);
     report->hat = hat < 8 ? hat + 1 : 0;
-    put16(report->buttons, map_buttons(buttons, xbox_buttons, sizeof xbox_buttons));
+    put16(report->buttons, map_buttons(buttons, catalog.xbox_buttons, sizeof catalog.xbox_buttons));
     memcpy(&controller.report_current.xbox, report, sizeof *report);
 }
 
@@ -76,7 +63,7 @@ static void simple_stick(uint8_t axes[][2], StickSample sample)
 
 void switch_update(uint32_t buttons, uint8_t hat)
 {
-    unsigned mapped = map_buttons(buttons, switch_buttons, sizeof switch_buttons);
+    unsigned mapped = map_buttons(buttons, catalog.switch_buttons, sizeof catalog.switch_buttons);
     SwitchState *state = &controller.switch_input;
     state->right = mapped;
     state->shared = (mapped >> 8) | 0x80;
@@ -87,7 +74,7 @@ void switch_update(uint32_t buttons, uint8_t hat)
     controller.switch_vibration[1] = 0;
 
     SimpleReport *report = &controller.report_simple.simple;
-    mapped = map_buttons(buttons, simple_buttons, sizeof simple_buttons);
+    mapped = map_buttons(buttons, catalog.simple_buttons, sizeof catalog.simple_buttons);
     report->buttons[0] = mapped;
     report->buttons[1] = (mapped >> 8) | ((buttons >> 12) & 0x30);
     report->hat = hat == 15 ? 8 : hat;
