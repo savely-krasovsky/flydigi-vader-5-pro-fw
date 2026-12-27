@@ -40,8 +40,8 @@ static int dc_level(const volatile uint32_t *samples)
 static void measure_dc(volatile uint32_t *samples)
 {
     /* Q starts with the final measured I level as its reference. */
+    uint16_t q_trim = 0, i_trim = 0;
     int level = 0;
-    uint16_t i_trim = 0, q_trim = 0;
     for (unsigned channel = 0; channel < 2; ++channel) {
         for (int attempt = 0;; ++attempt) {
             int previous = level;

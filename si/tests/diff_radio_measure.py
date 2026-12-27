@@ -25,6 +25,7 @@ class MeasurementHardware:
     tx_amplitude, tx_phase = 32, -1
     rx_amplitude, rx_phase = 85, 1
     wrapped_phase = False
+    settling_noise = False
     levels = ((45, 28, 17, 5, 0), (1,))
 
     def __init__(self, **options):
@@ -59,6 +60,17 @@ class MeasurementHardware:
             q = signed(setting >> 8, 8) - self.rx_phase
             i = i*8 + n % 5 - 2
             q = q*4 + (n % 3 - 1 if n >= RX_AMPLITUDE_READS else 0)
+            if self.settling_noise:
+                if n < RX_AMPLITUDE_READS:
+                    # The ten settling pairs favor 175. Only the final
+                    # pair favors the requested amplitude.
+                    if n % 11 != 10:
+                        i, q = ((setting & 255) - 175)*100, 0
+                else:
+                    # Zero mean over ten pairs. Sampling the last pair
+                    # alone would move the minimum one phase step down.
+                    sample = (n - RX_AMPLITUDE_READS) % 10
+                    q = (signed(setting >> 8, 8) - self.rx_phase)*8 + (9 if sample == 9 else -1)
             if self.wrapped_phase and n >= RX_AMPLITUDE_READS:
                 # The energy of ten samples sums to 2**32 - 10. Signed division
                 # yields -1, which ties the initial unsigned minimum on every step.
@@ -156,6 +168,7 @@ def compare(elf, app):
             cpu.records[93] = b"\xff"*20
             cpu.missing = i & 1
             cpu.wrapped_phase = index == 7
+            cpu.settling_noise = index == 2
             cpu.tx_i, cpu.tx_q = -100+39*i, 99-37*i
             cpu.tx_amplitude, cpu.tx_phase = gain, phase
             cpu.rx_amplitude, cpu.rx_phase = 65+20*i, min(29, -phase)

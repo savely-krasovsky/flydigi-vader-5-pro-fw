@@ -64,6 +64,9 @@ static uint8_t first_bank(void)
             selected = center;
             break;
         }
+        /* With no transition the final two-bit sample selects group
+         * zero once the low nibble is set below. */
+        selected = low;
     }
     ANALOG_DEBUG("PLL probes %u", probe);
     return selected | LAST_IN_GROUP;
