@@ -12,7 +12,7 @@ void hci_set_sender(HciSend send)
     send_packet = send;
 }
 
-void hci_send_acl(const uint8_t *data, unsigned size)
+void hci_send_acl(const uint8_t *data, uint16_t size)
 {
     send_packet(HCI_ACL, data, size);
 }

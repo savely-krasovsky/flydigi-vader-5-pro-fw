@@ -81,6 +81,14 @@ def compare(elf, app):
         require(data[3:] == (b"x"*n)[:248].ljust(248, b"\0"), "HCI local name")
     pair.call("hci_send_acl", 0x1E17E94, DATA, 64)
     require(pair.factory.events == pair.rebuilt.events == [("hci", 2, b"x"*64)], "ACL data")
+    # Test the callback ABI without reading a payload for the large lengths.
+    for cpu in pair.both:
+        cpu.hook(HCI_SEND, lambda kind, pointer, size, _, cpu=cpu:
+                 cpu.event("acl", kind, pointer, size))
+    for length in (0, 1, 255, 256, 0x7fff, 0x8000, 0xffff):
+        pair.call("hci_send_acl", 0x1E17E94, DATA, length)
+        require(pair.factory.events == pair.rebuilt.events == [("acl", 2, DATA, length)],
+                "Unsigned ACL length at the transport callback")
     return pair.results()
 
 

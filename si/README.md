@@ -1297,6 +1297,12 @@ of handles 1 through 53 and the open end 65535 for Find Information and
 characteristic discovery. The tests compare returned packets, silence,
 request identifiers, delays and the request for LE connection parameters.
 
+The [ACL send API](bluetooth/hci.h) takes a 16-bit byte count. Both
+Find Information responses pass their selected length through this
+interface. The [Read Blob response](bluetooth/att.c) takes an 8-bit
+payload length. [Tests](tests/diff_att.py) cover 0 through 244 bytes,
+leaving space for the headers and the extra byte copied by the host.
+
 The [attribute reader](bluetooth/attributes.c) exposes Main's BCD version
 as the GATT Firmware Revision string. The ARM interoperation test sends
 `0x7228` via the SPI client and reads `7.2.2.8` from an emulated LE peer.

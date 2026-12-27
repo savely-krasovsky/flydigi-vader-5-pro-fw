@@ -161,7 +161,7 @@ void att_read_zero(void)
     hci_send_acl(reply + 1, sizeof zero_reply - 2);
 }
 
-void att_blob(const uint8_t *value, unsigned length)
+void att_blob(const uint8_t *value, uint8_t length)
 {
     uint8_t reply[255];
     const uint8_t *handle = (const uint8_t *)&controller.le_handle.value;

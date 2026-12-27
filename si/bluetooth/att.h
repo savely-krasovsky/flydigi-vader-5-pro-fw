@@ -50,6 +50,6 @@ void att_read_value(const void *value, uint8_t length);
 void att_read(unsigned handle);
 void att_read_blob(unsigned handle, unsigned offset);
 /* Up to 244 data octets followed by one readable spare octet. */
-void att_blob(const uint8_t *value, unsigned length);
+void att_blob(const uint8_t *value, uint8_t length);
 
 #endif
