@@ -8,18 +8,18 @@ static bool descriptor_list(const AttQuery *query, AclPrimary *reply)
 {
     unsigned start = controller.le_request.start;
     unsigned end = controller.le_request.end;
-    if (start == 10 && end == 11) {
+    if (start == 10 && end == SERVICE_CHANGED_CCCD) {
         ATT_SEND_REPLY(reply->standard, catalog.service_descriptors, query->bearer);
     } else if (start == 37 && end == 37) {
         att_descriptor(37, 0x2901);
-    } else if (start == 40 && end == 41) {
+    } else if (start == 40 && end == HID_UART_CCCD) {
         ATT_SEND_REPLY(reply->standard, catalog.serial_descriptors, query->bearer);
     } else if (start == 28 && end == 28) {
         att_descriptor(28, 0x2908);
     } else if (start == 45 && end == 46) {
         ATT_SEND_REPLY(reply->standard, catalog.profile_descriptors, query->bearer);
-    } else if (start == 50 && end == 50) {
-        att_descriptor(50, CLIENT_CONFIGURATION);
+    } else if (start == HID_BATTERY_CCCD && end == HID_BATTERY_CCCD) {
+        att_descriptor(HID_BATTERY_CCCD, CLIENT_CONFIGURATION);
     } else if (start == 44 && end == 44) {
         att_descriptor(44, CLIENT_CONFIGURATION);
     } else if (start == 24 && end == 25) {
@@ -69,13 +69,13 @@ static bool characteristic_list(AttBearer bearer, AclReplies *replies, unsigned 
         ATT_SEND_REPLY(replies->secondary->declarations, catalog.input_values, bearer);
     } else if (start == 23 && end == 33) {
         ATT_SEND_REPLY(replies->secondary->declarations, catalog.output_values, bearer);
-    } else if (start == 34 && end == 41) {
+    } else if (start == 34 && end == HID_UART_CCCD) {
         ATT_SEND_REPLY(reply->standard, catalog.uart_rx, bearer);
-    } else if (start == 36 && end == 41) {
+    } else if (start == 36 && end == HID_UART_CCCD) {
         ATT_SEND_REPLY(reply->standard, catalog.uart_tx, bearer);
     } else if (start == 42 && end == 46) {
         ATT_SEND_REPLY(reply->standard, catalog.profile_value, bearer);
-    } else if (start == 47 && end == 50) {
+    } else if (start == 47 && end == HID_BATTERY_CCCD) {
         ATT_SEND_REPLY(reply->standard, catalog.battery_value, bearer);
     } else if (start == 22 && end == 40) {
         ATT_SEND_REPLY(reply->standard, catalog.touch_values, bearer);
@@ -95,7 +95,7 @@ static void find_information(const AttQuery *query, AclPrimary *reply)
 {
     if (controller.flashplay.pair != LE_SERIAL_PROFILE && descriptor_list(query, reply))
         return;
-    if (query->start == 11 || query->start == 15)
+    if (query->start == SERVICE_CHANGED_CCCD || query->start == SERIAL_TX_CCCD)
         att_descriptors(query->start);
     else
         att_error(query->start, ATT_FIND_INFORMATION, NOT_FOUND);

@@ -86,6 +86,9 @@ def compare(elf, app):
             query(6, start, end, 0x2801, uuid)
         for start, end in ((1, 7), (1, 11), (8, 11), (22, 40), (42, 46)):
             query(16, start, end, 0x2800)
+        require(query(4, 11, 11) == pack("<BBHH", 5, 1, 11, 0x2902), "Service Changed CCCD")
+        require(query(4, 15, 15) == pack("<BB4H", 5, 1, 15, 0x2902, 16, 0x2803),
+                "Serial TX CCCD and next declaration")
     # On SI the three largest replies reuse the short-packet base. The
     # last three bytes occupy part of an inactive 16-byte scratch field.
     for cpu in pair.both:
@@ -99,6 +102,14 @@ def compare(elf, app):
         response = query(8, first, last, 0x2803, workspace=workspace)
         require(response[:2] == bytes([9, width]) and len(response) == 2+width*count,
                 "Characteristic list in selected workspace")
+    # Check both HID write handles against the actual discovery replies.
+    require(query(8, 36, 41, 0x2803)[:7] == pack("<BBHBH", 9, 21, 38, 16, 39),
+            "UART TX notification characteristic")
+    require(query(4, 40, 41) == pack("<BB4H", 5, 1, 40, 0x2901, 41, 0x2902),
+            "UART description and client configuration")
+    require(query(8, 47, 50, 0x2803) == pack("<BBHBHH", 9, 7, 48, 0x12, 49, 0x2a19),
+            "Battery Level notification characteristic")
+    require(query(4, 50, 50) == pack("<BBHH", 5, 1, 50, 0x2902), "Battery Level CCCD")
     for first, last in ((10, 11), (21, 21), (48, 49)):
         require(query(4, first, last, workspace="standard")[0] == 5, "Discovery descriptor list")
     for request in ((6, 1, 65535, 0x2800, 0x1800), (6, 1, 65535, 0x2800, 0x1801),
@@ -348,6 +359,19 @@ class WriteServer(DiscoveryServer):
     local_block = None
     copies = None
     status_slot = None
+    next_handle = None
+
+    def transmit(self, kind, address, size, unused):
+        super().transmit(kind, address, size, unused)
+        if self.next_handle is not None:
+            require(self.load(address+8, 1) == b"\x13", "ATT write response")
+            require(self.load(CONTROLLER+90, 2) == b"\0\0" and
+                    self.load(CONTROLLER+99, 1) == b"\0", "Response before HID state")
+            # A new mailbox record can become visible during delivery.
+            self.write(PACKET+9, "H", self.next_handle)
+            self.write(CONTROLLER+212, "H", self.next_handle)
+            self.write(CONTROLLER+1326, "B", 4)
+            self.next_handle = None
 
     def run(self, count):
         if self.status_slot is None:
@@ -417,6 +441,22 @@ def compare_writes(elf, app):
             require(pair.factory.read(CONTROLLER+flag, "B") == (1,), "HID state")
         require(events[profile] == ("delay", 1), "Delay before updating LE parameters")
         require(len(events) == 2+profile-pending, "Only one pending parameter update")
+
+    # The previous request still owns the state transition after the
+    # callback. A zero configuration value follows the same write path.
+    for handle, replacement, expected in ((41, 50, (0, 1, 1)), (50, 41, (1, 0, 0)),
+                                          (42, 41, (0, 0, 1))):
+        pair.prepare()
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+1326, "B", 1)
+            cpu.write(CONTROLLER+460, "B", 1)
+            cpu.write(CONTROLLER+90, "BB", 0, 0)
+            cpu.write(CONTROLLER+99, "B", 0)
+            cpu.next_handle = replacement
+        pair.receive(4, pack("<BHH", 18, handle, 0))
+        for cpu in pair.both:
+            state = cpu.read(CONTROLLER+90, "BB") + cpu.read(CONTROLLER+99, "B")
+            require(cpu.next_handle is None and state == expected, "HID state from original write")
 
     def send(value, *, check_tail=False):
         for cpu in pair.both:
