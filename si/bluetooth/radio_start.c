@@ -88,9 +88,10 @@ static void radio_run(void)
     radio_pll_start();
     unsigned classic = radio_config.classic_power;
     unsigned le = radio_config.le_power;
-    unsigned power = ((classic < 15 ? classic : 15) << 11) | ((le < 15 ? le : 15) << 15);
+    /* Write both gain nibbles in a single read-modify-write after clearing the field. */
+    unsigned power = (classic < 15 ? classic : 15) | ((le < 15 ? le : 15) << 4);
     WIRELESS_ANALOG[8] &= ~(0xffu << 11);
-    WIRELESS_ANALOG[8] |= power;
+    WIRELESS_ANALOG[8] |= power << 11;
     radio_gain_start();
     /* Startup clears the gate again after the modem is enabled. */
     BT_RADIO_CONTROL &= ~0x40u;
