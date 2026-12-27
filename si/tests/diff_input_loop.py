@@ -5,7 +5,8 @@ from struct import pack
 from board import BOARD, CONTROLLER, RX, TX, packet
 from bus import ADDRESS, BUS_POINTERS, DIRECTION, DMA_IRQ
 from context import SWITCH, TICK, Contexts
-from diff_endpoint import BUFFER, STATE, Endpoint
+from diff_endpoint import ADDRESS as USB_ADDRESS, STATE, TX as USB_TX
+from diff_usb_irq import IRQ as USB_IRQ, RX_DMA, TX_DMA, UsbPort
 from diff_kernel import KernelPair
 from diff_user_task import START as USER_START, TICK as USER_TICK
 from idle import IDLE_HANDLE, NAME, Startup
@@ -15,18 +16,19 @@ from machine import IDLE, OK, VECTORS, require
 from memory import BASE, PAGE
 from p33 import SET
 from ram_order import RAM_SIZE
-from usb import CONTROL
+from usb import CONTROL, DEVICE, WORK
 
 # With user_main allocated first, these nine physical pages contain the
 # task control block and the 192-word mailbox, including its queue header.
 USER_PAGES = (0x2FA80, 9 * PAGE)
 SAMPLE = CONTROLLER + 944
-FEEDBACK = packet(0x24, b"\x13" + bytes(5) + b"\x02")
+XINPUT_FEEDBACK = packet(0x24, b"\x11" + bytes(5) + b"\x02")
 
 
-class InputLoop(Lights, Endpoint, Startup):
+class InputLoop(Lights, UsbPort, Startup):
     ordered_windows = ((BOARD - 8, 124), (RX - 8, LED_DMA + 244 - (RX - 8)),
-                       (CONTROLLER, 6712), (STATE, 512), USER_PAGES)
+                       (CONTROLLER, 6712), (STATE, WORK + 1024 - STATE), USER_PAGES,
+                       (TX_DMA, RX_DMA + 68 - TX_DMA))
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs, queue_events=True, mock_delays=False)
@@ -49,15 +51,13 @@ class InputLoop(Lights, Endpoint, Startup):
         result = self.call(self.symbols.get("task_post", 0x259E), NAME, USER_START, 0, 0)
         require(result == 0 and self.read(self.mailbox + 56, "I") == (1,), "Post USER_START")
 
-    def begin(self):
+    def begin(self, mode):
         self.start()
-        self.write(CONTROLLER + 384, "I", STATE)
+        self.install()
         self.regs[CONTROL] = 5
-        self.auto_ack = True
-        self.call(self.symbols.get("usb_open_endpoint", 0x1E00C7E), 0x81, 3, 0, BUFFER)
-        self.write(CONTROLLER + 92, "B", 10)  # XInput
-        self.write(CONTROLLER + 328, "I", 0x80)  # USB host
-        self.write(CONTROLLER + 224, "B", 1)
+        self.write(CONTROLLER + 92, "B", mode)
+        self.write(CONTROLLER + 880, "I", self.symbols.get("hid_configure", 0x1E003D2))
+        self.write(DEVICE + 12, "I", self.symbols.get("usb_standard", 0x1E01D6A))
         self.write(CONTROLLER + 348, "B", 1)
         require(Contexts.start(self, scheduler=True) == self.task, "Scheduled user task")
 
@@ -69,6 +69,29 @@ class InputLoop(Lights, Endpoint, Startup):
         self.idle()
         self.interrupt(TICK)
         self.consumed(USER_START)
+
+        # Start with just the control endpoint enabled. Configuration
+        # must install the interrupt OUT handler and both DMA addresses.
+        self.pulse(bus=4, tx=0, tx_mask=1, rx_mask=0)
+        self.setup_device(5, 17)  # SET_ADDRESS
+        self.usb[0, USB_TX] = 0
+        self.pulse(tx_mask=1, rx_mask=0)
+        require(self.usb[0] == 17, "USB address after status stage")
+        self.setup_device(9, 1)  # SET_CONFIGURATION
+        require(self.read(CONTROLLER + 224, "B") == (1,), "USB link after configuration")
+        require(self.regs[USB_ADDRESS + 4] == TX_DMA, "EP1 transmit buffer")
+        require(self.regs[USB_ADDRESS + 16] == RX_DMA and self.usb[9] & 4, "EP2 interrupt OUT")
+        self.auto_ack = True
+
+    def setup_device(self, command, value):
+        self.store(self.regs[USB_ADDRESS], pack("<BBHHH", 0, command, value, 0, 0))
+        self.usb[0, USB_TX] = 1
+        self.pulse(tx_mask=1, rx_mask=0)
+
+    def output(self, data):
+        self.store(self.regs[USB_ADDRESS + 16], data)
+        self.usb.update({(2, 20): 1, (2, 22): len(data), (2, 23): 0})
+        self.pulse(tx=0, rx=4, tx_mask=self.usb[7], rx_mask=self.usb[9])
 
     def consumed(self, command):
         # The low header byte counts arguments. Both requests have none.
@@ -85,7 +108,7 @@ class InputLoop(Lights, Endpoint, Startup):
         require(self.cpu.status == IDLE and self.read(RUNNING, "I") == self.read(IDLE_HANDLE, "I"),
                 "Did not yield to idle")
 
-    def pulse(self, line):
+    def signal(self, line):
         c = self.cpu
         entries = c.get_reg("irq_entries")
         c.irq_line(line, 1)
@@ -98,7 +121,7 @@ class InputLoop(Lights, Endpoint, Startup):
         # last request byte may arrive during the gamepad service.
         c = self.cpu
         if c.status == IDLE:
-            self.pulse(line)
+            self.signal(line)
             self.idle()
             return
         require(line == DMA_IRQ and self.read(RUNNING, "I") == (self.task,), "Expected DMA")
@@ -107,9 +130,20 @@ class InputLoop(Lights, Endpoint, Startup):
             return c.pc, tuple(c.r), c.get_reg("sp"), c.get_reg("psr"), c.get_reg("rets")
 
         saved = context()
-        self.pulse(line)
+        self.signal(line)
         self.resume(c.pc, budget, (saved[0],))
         require(context() == saved, "DMA return to interrupted sample")
+
+    def start_request(self, request):
+        self.select(True)
+        for byte in request[:-1]:
+            self.clock(byte)
+
+    def reply(self):
+        reply = bytes(self.clock(0) for _ in range(32))
+        self.select(False)
+        require(not self.phase and self.regs[DIRECTION] & 32, "Release MISO")
+        return reply
 
     def frame(self, edge=None, request=None):
         self.packets.clear()
@@ -117,7 +151,7 @@ class InputLoop(Lights, Endpoint, Startup):
         if edge:
             target = self.symbols.get(*edge)
             self.cpu.add_breakpoint(target)
-            self.pulse(TICK)
+            self.signal(TICK)
             require(self.resume(self.cpu.pc, 100000, (target,)) == target, f"Missing {edge[0]}")
             require(self.remaining == 1, "Final SPI clock")
             self.clock(request[-1])
@@ -128,7 +162,7 @@ class InputLoop(Lights, Endpoint, Startup):
             self.interrupt(TICK)
         require(self.read(TICKS, "I") == (now + 1,), "Expected a single scheduler tick")
         self.consumed(USER_TICK)
-        require((self.waveform is not None) == bool(self.packets), "LED frame on each input tick")
+        require((self.waveform is not None) == (now > 1), "LED frame on each input tick")
         if self.waveform is not None:
             require(self.tokens == 0, "LED transfer in flight")
             self.finish_leds()
@@ -147,28 +181,40 @@ def controls(index):
     return packet(0x24, sample), pack("<BBHBB4H6x", 0, 20, buttons, lt, rt, *axes)
 
 
+class InputPair(KernelPair):
+    def __init__(self, elf, app, mode):
+        windows = (*InputLoop.ordered_windows, (VECTORS, 256), (SCHEDULER, 56), (READY, 268))
+        super().__init__(elf, app, windows, InputLoop)
+        pointers = (*BUS_POINTERS, (BOARD + 72, "patterns_upload", 0x1E04824),
+                    (BOARD + 88, "led_upload", 0x1E04910),
+                    (CONTROLLER + 868, "hid_receive", 0x1E0033E),
+                    (CONTROLLER + 880, "hid_configure", 0x1E003D2),
+                    (DEVICE + 12, "usb_standard", 0x1E01D6A),
+                    (VECTORS + 4 * USB_IRQ, "usb_irq", 0x1E0210E),
+                    (VECTORS + 4 * LED_IRQ, "led_irq", LED_HANDLER),
+                    (VECTORS + 4 * TICK, "tick_irq", 0x1E2E96C),
+                    (VECTORS + 4 * SWITCH, "context_irq", 0xF52))
+        for field, name, address in pointers:
+            self.bind_pointer(field, address, name)
+        for device in self.both:
+            device.begin(mode)
+        self.check(f"Scheduled USB configuration in mode {mode}")
+
+    def check(self, label):
+        super().check(label)
+        for field in ("regs", "io", "events", "requests", "transfers", "usb",
+                      "control_packets", "packets"):
+            require(getattr(self.factory, field) == getattr(self.rebuilt, field), f"{label}: {field}")
+        require(self.factory.p33.accesses == self.rebuilt.p33.accesses, f"{label}: P33")
+
+
 def compare(elf, app):
-    windows = (*InputLoop.ordered_windows, (VECTORS, 256), (SCHEDULER, 56), (READY, 268))
-    pair = KernelPair(elf, app, windows, InputLoop)
-    for field, name, address in (*BUS_POINTERS, (BOARD + 72, "patterns_upload", 0x1E04824),
-                                 (BOARD + 88, "led_upload", 0x1E04910),
-                                 (VECTORS + 4 * LED_IRQ, "led_irq", LED_HANDLER),
-                                 (VECTORS + 4 * TICK, "tick_irq", 0x1E2E96C),
-                                 (VECTORS + 4 * SWITCH, "context_irq", 0xF52)):
-        pair.bind_pointer(field, address, name)
-
-    def check(label):
-        pair.check(label)
-        for field in ("regs", "io", "events", "requests", "transfers", "usb", "packets"):
-            require(getattr(pair.factory, field) == getattr(pair.rebuilt, field), f"{label}: {field}")
-        require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, f"{label}: P33")
-
+    pair = InputPair(elf, app, 10)
     last_request, previous = controls(0)
     for device in pair.both:
-        device.begin()
-        require(device.transaction(last_request) == FEEDBACK, "Main exchange")
-        require(device.transaction() == FEEDBACK, "Main poll")
-    check("SPI before user input")
+        require(device.transaction(last_request) == XINPUT_FEEDBACK, "Main exchange")
+        require(device.transaction() == XINPUT_FEEDBACK, "Main poll")
+    pair.check("SPI before user input")
 
     # USER_START posts USER_TICK after its delay. During the first 32 stick
     # updates all four axes stay centred. A changed report precedes the
@@ -178,7 +224,7 @@ def compare(elf, app):
                      (centred,), (previous, previous)):
         for device in pair.both:
             require(device.frame() == expected, "XInput warm-up")
-        check("SPI to XInput warm-up")
+        pair.check("SPI to XInput warm-up")
 
     # The last column is the offset of the first new byte in the USB report.
     edges = (("sample_lx", 0x1E04740, 6), ("sample_ly", 0x1E04754, 8),
@@ -196,18 +242,103 @@ def compare(elf, app):
             # Buttons were already sampled. LT may also belong to the old packet.
             expected, following = (mixed, mixed), (current, current)
         for device in pair.both:
-            device.select(True)
-            for byte in request[:-1]:
-                device.clock(byte)
+            device.start_request(request)
             require(device.frame() == (previous,), "Partial request changed USB")
             require(device.load(SAMPLE, 24) == last_request[4:28], "Incomplete Main sample")
             require(device.frame((name, address), request) == expected, f"USB during {name}")
             require(device.load(SAMPLE, 24) == request[4:28], "Full Main sample")
-            reply = bytes(device.clock(0) for _ in range(32))
-            device.select(False)
-            require(reply == FEEDBACK, "SPI response after preemption")
-            require(not device.phase and device.regs[DIRECTION] & 32, "Release MISO")
+            require(device.reply() == XINPUT_FEEDBACK, "SPI response after preemption")
             require(device.frame() == following, "Next complete USB report")
-        check(f"SPI DMA during {name}")
+        pair.check(f"SPI DMA during {name}")
         last_request, previous = request, current
+    return pair.results()
+
+
+def compare_switch(elf, app):
+    pair = InputPair(elf, app, 18)
+    request, _ = controls(0)
+    silent = bytes.fromhex("00 01 40 40")
+    active = bytes.fromhex("80 40 41 40")
+
+    def feedback(motors):
+        return packet(0x24, bytes([0x13, 0, 0, 0, 0, 0, 2, 0, *motors]))
+
+    def send(*reports):
+        for device in pair.both:
+            for number, report in enumerate(reports, 1):
+                payload = report.ljust(64, b"\0")
+                device.output(payload)
+                require(device.read(CONTROLLER, "B") == ((1 << number) - 1,), "HID ready banks")
+                require(device.load(CONTROLLER + 2732 + (number - 1) * 64, 64) == payload,
+                        "Host packet in the selected HID bank")
+        pair.check("USB interrupt OUT to Switch inbox")
+
+    def tick(prefix, pending=0):
+        for device in pair.both:
+            reports = device.frame()
+            require(device.read(CONTROLLER, "B") == (pending,), "HID bank consumption order")
+            require(len(reports) == int(bool(prefix)), "Switch USB report count")
+            if reports:
+                require(len(reports[0]) == 64 and reports[0].startswith(prefix),
+                        f"Switch USB prefix {prefix.hex()}")
+        pair.check("Switch host command on user tick")
+
+    for device in pair.both:
+        device.write(CONTROLLER + 34, "B", 184)  # Default motor profile
+        require(device.transaction(request) == feedback((0, 0)), "Switch exchange")
+    tick(b"")
+    tick(b"\x81\x01\0\x03")
+    send(b"\x80\x02", b"\x80\x03")
+    tick(b"\x81\x02", 2)
+    tick(b"\x81\x03")
+
+    # Standard reports, IMU enable and vibration enable.
+    for counter, command in enumerate((3, 0x40, 0x48)):
+        argument = 0x30 if command == 3 else 1
+        send(bytes([1, counter]) + silent * 2 + bytes([command, argument]))
+        tick(b"\x21")
+        require(pair.factory.packets[0][13:15] == bytes([0x80, command]), "Subcommand ACK")
+    tick(b"\x30")
+    previous = pack("<6h", 3, -4, 5, 0, -1, 2)
+    history = previous * 3
+    require(pair.factory.packets[0][13:49] == history, "Enabled motion history")
+
+    # Main learns each new level from a full exchange. Polling alone
+    # retains the board's previous levels even after a motor starts.
+    motors = (0, 0)
+    for number, bands in enumerate((active + silent, silent + active)):
+        send(bytes([0x10, number]) + bands)
+        tick(b"")
+        for device in pair.both:
+            require(device.transaction() == feedback(motors), "Poll before sample")
+        motors = (204, 204 if number else 0)
+        for device in pair.both:
+            require(device.read(CONTROLLER + 58, "BB") == motors, "Switch motor kick")
+            require(device.transaction(request) == feedback(motors), "Published feedback")
+            require(device.transaction() == feedback(motors), "Poll after sample")
+        pair.check("Switch motor feedback in Main reply")
+
+    # Each halfword is latched separately, acceleration before angular velocity.
+    axes = (("sample_accel_x", 0x1E047CE), ("sample_accel_y", 0x1E047DE),
+            ("sample_accel_z", 0x1E047F4), ("sample_gyro_x", 0x1E04798),
+            ("sample_gyro_y", 0x1E047A8), ("sample_gyro_z", 0x1E047BE))
+    for tick_number, edge in enumerate(axes, 1):
+        x = 257 * tick_number
+        sample = request[4:14] + pack("<6h", -x, 2 * x, 3 * x, 4 * x, -5 * x, 6 * x) + request[26:28]
+        incoming = packet(0x24, sample)
+        motion = pack("<6h", 4 * x, 5 * x, 6 * x, -x, -2 * x, 3 * x)
+        split = 2 * (tick_number - 1)
+        history = history[12:] + previous[:split] + motion[split:]
+        for device in pair.both:
+            device.start_request(incoming)
+            reports = device.frame(edge, incoming)
+            require(len(reports) == 1 and reports[0][0] == 0x30, "Switch input over EP1")
+            require(reports[0][13:49] == history, "Three successive motion samples")
+            # SPI publishes before the current tick advances the motor timers.
+            require(device.reply() == feedback(motors), "Feedback during motion sampling")
+        motors = (204, 254 if tick_number >= 5 else 204)
+        for device in pair.both:
+            require(device.read(CONTROLLER + 58, "BB") == motors, "Five-tick right motor kick")
+        pair.check(f"SPI DMA during {edge[0]}")
+        previous = motion
     return pair.results()

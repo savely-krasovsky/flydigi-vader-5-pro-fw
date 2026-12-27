@@ -13,40 +13,19 @@ from ram_order import RAM_SIZE
 from usb import COMMAND, DEVICE, INDEX, READ, WORK
 
 IRQ = 9
-RX_DMA = 0x11b08
+TX_DMA, RX_DMA = 0x119F8, 0x11B08
 PORT_WINDOWS = ((CONTROLLER, 6712), (RX_DMA, 68), (0x119b4, 68), (0x2cc00, 0x3380))
 PORT_BUFFERS = ((0x19000, 688), (0x19400, 688), (0x19800, 584))
 
 
-class UsbIrq(Endpoint):
+class UsbPort(Endpoint):
+    """USB register and interrupt model shared with the scheduled gamepad task."""
+
     ordered_windows = (*PORT_WINDOWS, (STATE, WORK + 1024 + 584 - STATE))
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.control_packets = []
-        self.next_address = None
-        self.pending_address = None
-        self.hook(self.symbols.get("p33_reset", 0x198), lambda *_: self.events.append("reset"))
-        self.hook(self.symbols.get("task_delay", 0x1908),
-                  lambda ticks, *_: self.events.append(("delay", ticks)))
-        self.hook(self.symbols.get("bluetooth_disconnect", 0x1E01D38),
-                  lambda *_: self.events.append("disconnect"))
-
-    def run(self, count):
-        if self.pending_address is not None:
-            steps = super().run(1)
-            if self.read(DEVICE + 1, "B") == (4,):
-                self.write(DEVICE, "B", self.pending_address)
-                self.pending_address = None
-            return steps
-        # Update wValue as soon as the deferred-address flag becomes visible.
-        if self.next_address is None:
-            return super().run(count)
-        steps = super().run(1)
-        if self.read(DEVICE + 22, "B")[0] & 2:
-            self.write(WORK + 538, "B", self.next_address)
-            self.next_address = None
-        return steps
 
     def install(self):
         self.write(CONTROLLER+384, "I", STATE)
@@ -73,6 +52,34 @@ class UsbIrq(Endpoint):
         self.events.clear()
         self.control_packets.clear()
         self.interrupt(IRQ, budget=40000)
+
+
+class UsbIrq(UsbPort):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.next_address = None
+        self.pending_address = None
+        self.hook(self.symbols.get("p33_reset", 0x198), lambda *_: self.events.append("reset"))
+        self.hook(self.symbols.get("task_delay", 0x1908),
+                  lambda ticks, *_: self.events.append(("delay", ticks)))
+        self.hook(self.symbols.get("bluetooth_disconnect", 0x1E01D38),
+                  lambda *_: self.events.append("disconnect"))
+
+    def run(self, count):
+        if self.pending_address is not None:
+            steps = super().run(1)
+            if self.read(DEVICE + 1, "B") == (4,):
+                self.write(DEVICE, "B", self.pending_address)
+                self.pending_address = None
+            return steps
+        # Update wValue as soon as the deferred-address flag becomes visible.
+        if self.next_address is None:
+            return super().run(count)
+        steps = super().run(1)
+        if self.read(DEVICE + 22, "B")[0] & 2:
+            self.write(WORK + 538, "B", self.next_address)
+            self.next_address = None
+        return steps
 
 
 class IrqPair(UsbCallbacks):
