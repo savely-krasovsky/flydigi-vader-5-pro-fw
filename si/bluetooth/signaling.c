@@ -59,18 +59,6 @@ static void incoming_channel(uint8_t *packet, SignalPacket *reply)
     packet[8] = 0;
     unsigned service = controller.channel_argument;
     switch (service) {
-        case PSM_SDP:
-            controller.channel_service = PSM_SDP;
-            bt_copy16(&channels->remote_sdp, packet + 14);
-            channels->local_sdp = local;
-            break;
-        case PSM_HID_CONTROL:
-            bt_copy16(&channels->remote_control, packet + 14);
-            controller.channel_service = PSM_HID_CONTROL;
-            channels->local_control = local;
-            if (controller.incoming_link != 1)
-                controller.incoming_link = 1;
-            break;
         case PSM_HID_INTERRUPT:
             if (controller.incoming_link == 1) {
                 hci_command(&catalog.hci_commands[WRITE_SCAN_ENABLE], 0);
@@ -80,6 +68,18 @@ static void incoming_channel(uint8_t *packet, SignalPacket *reply)
             bt_copy16(&channels->remote_interrupt, packet + 14);
             controller.channel_service = PSM_HID_INTERRUPT;
             channels->local_interrupt = local;
+            break;
+        case PSM_HID_CONTROL:
+            bt_copy16(&channels->remote_control, packet + 14);
+            controller.channel_service = PSM_HID_CONTROL;
+            channels->local_control = local;
+            if (controller.incoming_link != 1)
+                controller.incoming_link = 1;
+            break;
+        case PSM_SDP:
+            controller.channel_service = PSM_SDP;
+            bt_copy16(&channels->remote_sdp, packet + 14);
+            channels->local_sdp = local;
             break;
         default:
             service = controller.channel_service;
