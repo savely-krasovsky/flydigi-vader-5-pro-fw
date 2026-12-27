@@ -4,6 +4,7 @@ INCLUDE reconstruction/rom.ld
 INCLUDE reconstruction/reset.ld
 ENTRY(si_reset)
 EXTERN(spi_ports spi_mux spi_routes crc8_table usb_device_dispatch)
+EXTERN(sniff_window bluetooth_settings)
 SECTIONS
 {
     INCLUDE reconstruction/ram.ld
