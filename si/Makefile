@@ -124,7 +124,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/sniff_schedule.o bluetooth/sniff_request.o \
                    bluetooth/lmp_switch.o bluetooth/lmp_role_result.o \
                    bluetooth/acl_receive.o \
-                   bluetooth/lmp_handle.o bluetooth/lmp_name.o bluetooth/controller_mail.o \
+                   bluetooth/lmp_handle.o bluetooth/lmp_name.o bluetooth/lmp_event.o \
+                   bluetooth/controller_mail.o \
                    bluetooth/controller.o bluetooth/controller_task.o bluetooth/worker.o bluetooth/hci.o \
                    bluetooth/classic_information.o bluetooth/classic_device.o bluetooth/link_control.o \
                    bluetooth/link_policy.o \
@@ -177,7 +178,8 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u ccm_transfer -u aes_encrypt_block \
        -u le_features_complete -u le_encryption_change -u le_refresh_complete \
        -u le_finish_procedure -u le_find -u le_control_pdu -u le_push_acl \
        -u le_accepted -u le_filter_request -u le_initial_tx_octets -u le_initial_tx_time \
-       -u le_cancel_power -u le_radio_free -u key_request_fields \
+       -u le_cancel_power -u le_radio_free -u key_request_fields -u synchronous_fields \
+       -u lmp_query_name -u lmp_event -u timer_add \
        -u le_slot_alloc -u le_radio_alloc -u le_attach -u le_standby \
        -u radio_tx_power -u radio_tx_settings -u tws_esco_countdown -u tws_media_channel -u tws_keys_channel \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \
