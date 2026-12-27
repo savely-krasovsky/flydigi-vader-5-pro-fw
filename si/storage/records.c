@@ -25,28 +25,7 @@ int records_save_mode(PendingMode action)
     return records_write(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
 }
 
-enum { SETTINGS_SIGNATURE = 0x55, LAST_SLOT = 8, DEFAULT_OPTION = 4 };
-
-typedef struct {
-    uint8_t signature, option, slot, rumble, reserved, wake;
-    uint8_t tail[18];
-} SettingsRecord;
-
-_Static_assert(sizeof(SettingsRecord) == 24 && offsetof(SettingsRecord, wake) == 5,
-               "stored settings");
-
-void records_save_wake(void)
-{
-    /* The writer populates only the five fields used at startup. The
-     * remaining record bytes retain their previous stack contents. */
-    SettingsRecord settings;
-    settings.signature = SETTINGS_SIGNATURE;
-    settings.option = controller.startup_option;
-    settings.slot = runtime.startup_slot;
-    settings.rumble = controller.rumble.profile;
-    settings.wake = controller.wake_variant;
-    records_write(RECORD_SETTINGS, &settings, sizeof settings);
-}
+enum { LAST_SLOT = 8, DEFAULT_OPTION = 4 };
 
 void records_load_settings(void)
 {

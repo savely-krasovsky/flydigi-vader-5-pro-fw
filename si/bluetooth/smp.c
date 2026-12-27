@@ -144,8 +144,8 @@ static void send_security(const void *packet, unsigned size, const void *value)
 {
     uint8_t reply[SMP_VALUE + 16];
     memcpy(reply, packet, size);
-    reply[H4_HANDLE] = controller.le_handle;
-    reply[H4_HANDLE + 1] = controller.le_handle >> 8;
+    reply[H4_HANDLE] = controller.le_handle.value;
+    reply[H4_HANDLE + 1] = controller.le_handle.value >> 8;
     if (value)
         memcpy(reply + SMP_VALUE, value, size - SMP_VALUE);
     controller_route_acl(reply + H4_HANDLE, size - H4_HANDLE);

@@ -91,7 +91,7 @@ static void disconnected(const uint8_t *event)
         LOCAL_HOST = 22,
         LMP_TIMEOUT = 34
     };
-    if (bt_read16(event, 3) == controller.le_handle) {
+    if (bt_read16(event, 3) == controller.le_handle.value) {
         controller.interrupt_state = 0;
         controller.control_state = 0;
         controller.le_subscribed = 0;
@@ -145,7 +145,7 @@ static void mode_changed(const uint8_t *event)
 static void completed_packets(const uint8_t *event)
 {
     unsigned handle = bt_read16(event, 3);
-    if (handle == controller.le_handle) {
+    if (handle == controller.le_handle.value) {
         if (controller.le_outstanding)
             controller.le_outstanding -= event[5];
     } else if (handle == controller.connection_handle) {
@@ -177,7 +177,7 @@ static void le_event(const uint8_t *event)
             controller.peer_address_type = event[7];
             bt_reverse(event + 8, controller.peer_address, 6);
             smp_select_peer();
-            controller.le_handle = bt_read16(event, 4) & 0xfff;
+            controller.le_handle.value = bt_read16(event, 4) & 0xfff;
             task_delay(1);
             if (controller.flashplay.connect == 3) {
                 controller.wireless_ready = 1;
@@ -191,7 +191,7 @@ static void le_event(const uint8_t *event)
             break;
         case LONG_TERM_KEY_REQUEST:
             controller.host->state = HOST_ACTIVE;
-            hci_command(&hci_commands[LE_LONG_TERM_KEY_REPLY], controller.le_handle,
+            hci_command(&hci_commands[LE_LONG_TERM_KEY_REPLY], controller.le_handle.value,
                         controller.local_key);
             if (controller.flashplay.connect == 1)
                 smp_distribute();

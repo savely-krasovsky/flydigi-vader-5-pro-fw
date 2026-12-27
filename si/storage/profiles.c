@@ -13,20 +13,6 @@ void profiles_load_peers(void)
     memcpy(controller.le_peers, record + offsetof(PeerHistory, peers), sizeof controller.le_peers);
 }
 
-ClassicPeer *profiles_lookup(uint8_t mode, uint8_t alternate)
-{
-    switch (mode) {
-        case MODE_BLUETOOTH:
-            return &controller.peers[PEER_BLUETOOTH];
-        case MODE_SWITCH:
-            return &controller.peers[PEER_SWITCH];
-        case MODE_FIXED_CLOCK:
-            return &controller.peers[alternate ? PEER_ALTERNATE : PEER_PRIMARY];
-        default:
-            return NULL;
-    }
-}
-
 static void save_peer(ClassicPeer *peer)
 {
     memcpy(peer->link_key, controller.link_key, sizeof peer->link_key);

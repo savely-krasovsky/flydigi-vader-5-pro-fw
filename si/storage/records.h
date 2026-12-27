@@ -6,6 +6,16 @@
 
 enum { MODE_SIGNATURE = 0x53, MODEL_DEFAULT = 128, MODEL_LAST = 145 };
 
+enum { SETTINGS_SIGNATURE = 0x55 };
+
+typedef struct {
+    uint8_t signature, option, slot, rumble, reserved, wake;
+    uint8_t tail[18];
+} SettingsRecord;
+
+_Static_assert(sizeof(SettingsRecord) == 24 && offsetof(SettingsRecord, wake) == 5,
+               "stored settings");
+
 typedef enum { PENDING_PAIR = 1, PENDING_CONNECT = 3 } PendingMode;
 
 typedef struct {
@@ -23,7 +33,6 @@ _Static_assert(sizeof(ModeRecord) == 4 && offsetof(ModeRecord, action) == 3, "mo
 
 enum { WAKE_ALTERNATE = 0xc6, WAKE_STANDARD = 0xff };
 void records_load_settings(void);
-void records_save_wake(void);
 void records_load_model(void);
 int records_save_mode(PendingMode action);
 

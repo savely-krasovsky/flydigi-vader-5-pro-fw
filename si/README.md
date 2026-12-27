@@ -1122,11 +1122,20 @@ checks the HCI Disconnect command before the nonvolatile write and reset.
 The [Bluetooth main task](link/bluetooth.c) consumes the one-shot mode
 record, schedules pairing or reconnection, and switches between cable,
 Classic and Flashplay operation. [Mailbox tests](tests/diff_bt_main.py)
-compare delays, records, outgoing HCI commands and input reports. In the
-Flashplay shutdown path the factory passes the address of a local handle
-to Disconnect. The encoder emits the low 16 bits of that address. Tests
-check that the address points to the handle on each task's own stack.
-The two bytes differ when the stack frames differ.
+compare delays, records, outgoing HCI commands and input reports. They
+verify the 80-byte task frame with the mailbox at offset 16, the reversed
+page address at 50 and the wake record at 56. The latter leaves byte 4
+and bytes 6 to 23 untouched.
+
+During Flashplay shutdown, Disconnect carries the low 16 bits of the
+stack pointer. Passing the two-byte LE handle as a structure reproduces
+this behavior. The PI32v2 ABI puts a copy at the start of the outgoing
+argument area and passes its address. The HCI encoder reads this native
+argument slot as a word, so the tests compare the entire packet and
+the handle copy. A typed integer access through `va_arg` would not be
+valid for both a promoted Classic handle and an aggregate argument.
+`hci_word` uses the compiler's fixed-size copy intrinsic to read the
+object representation of the aligned slot in the freestanding build.
 
 The [host task](bluetooth/host.c) shares its H4 event queue with the
 controller. The [startup sequence](bluetooth/host_init.c) normally sends

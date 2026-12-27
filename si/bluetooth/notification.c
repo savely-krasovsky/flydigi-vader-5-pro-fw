@@ -24,8 +24,8 @@ static int notify(uint8_t attribute, const uint8_t *data, unsigned length)
      * Only the first buffer is released when the subscription is off. */
     if (attribute == TOUCH_VALUE || controller.le_subscribed) {
         packet->type = HCI_ACL;
-        packet->handle[0] = controller.le_handle;
-        packet->handle[1] = (controller.le_handle >> 8) | HCI_ACL_FIRST;
+        packet->handle[0] = controller.le_handle.value;
+        packet->handle[1] = (controller.le_handle.value >> 8) | HCI_ACL_FIRST;
         packet->acl_size[0] = length + 7;
         packet->acl_size[1] = 0;
         packet->size[0] = length + 3;

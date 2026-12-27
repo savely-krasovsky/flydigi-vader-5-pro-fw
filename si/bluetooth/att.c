@@ -45,7 +45,7 @@ enum {
         _Static_assert(sizeof(src) <= sizeof(dst), "short ATT reply");                             \
         for (unsigned i = 0; i < sizeof(src); i++)                                                 \
             (dst)[i] = (src)[i];                                                                   \
-        const uint8_t *handle_bytes = (const uint8_t *)&controller.le_handle;                      \
+        const uint8_t *handle_bytes = (const uint8_t *)&controller.le_handle.value;                \
         const uint8_t *channel_bytes = (const uint8_t *)&controller.att_channel;                   \
         (dst)[H4_HANDLE] = handle_bytes[0];                                                        \
         (dst)[H4_HANDLE + 1] = handle_bytes[1];                                                    \
@@ -171,7 +171,7 @@ void att_read_zero(void)
 void att_blob(const uint8_t *value, unsigned length)
 {
     uint8_t reply[255];
-    const uint8_t *handle = (const uint8_t *)&controller.le_handle;
+    const uint8_t *handle = (const uint8_t *)&controller.le_handle.value;
     const uint8_t *channel = (const uint8_t *)&controller.att_channel;
     reply[H4_HANDLE] = handle[0];
     reply[H4_HANDLE + 1] = handle[1];
@@ -195,8 +195,8 @@ void att_send_template(const uint8_t *packet)
     unsigned size = packet[ACL_SIZE] + 5;
     for (unsigned i = 0; i < size; i++)
         reply[i] = packet[i];
-    reply[H4_HANDLE] = controller.le_handle;
-    reply[H4_HANDLE + 1] = controller.le_handle >> 8;
+    reply[H4_HANDLE] = controller.le_handle.value;
+    reply[H4_HANDLE + 1] = controller.le_handle.value >> 8;
     reply[L2CAP_CHANNEL] = controller.att_channel;
     reply[L2CAP_CHANNEL + 1] = controller.att_channel >> 8;
     hci_send_acl(reply + 1, size - 1);

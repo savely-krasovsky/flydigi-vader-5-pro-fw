@@ -20,8 +20,8 @@ static void parameter_update(uint8_t identifier)
     runtime.le_signal_id = identifier;
     uint8_t reply[sizeof serial_literals.accept_parameters];
     memcpy(reply, serial_literals.accept_parameters, sizeof reply);
-    reply[HANDLE] = controller.le_handle;
-    reply[HANDLE + 1] = controller.le_handle >> 8;
+    reply[HANDLE] = controller.le_handle.value;
+    reply[HANDLE + 1] = controller.le_handle.value >> 8;
     reply[SIGNAL_ID] = identifier;
     controller_route_acl(reply + HANDLE, sizeof reply - HANDLE);
 }
@@ -62,7 +62,7 @@ void le_acl(uint8_t *packet, uint16_t length)
 {
     (void)length;
     controller.att_channel = bt_read16(packet, 6);
-    controller.le_handle = bt_read16(packet, 0) & 0xfff;
+    controller.le_handle.value = bt_read16(packet, 0) & 0xfff;
     controller.le_request.channel = controller.att_channel;
     controller.le_request.start = bt_read16(packet, 9);
     controller.le_request.end = bt_read16(packet, 11);

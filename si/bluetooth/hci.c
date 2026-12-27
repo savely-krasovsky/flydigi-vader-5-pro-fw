@@ -17,6 +17,20 @@ void hci_send_acl(const uint8_t *data, unsigned size)
     send_packet(HCI_ACL, data, size);
 }
 
+/* Each PI32v2 argument slot holds one word. The H format accepts an
+ * integer for Classic links and the address of a by-value copy for
+ * LE Disconnect. Copy the slot representation without type punning. */
+_Static_assert(sizeof(va_list) == sizeof(char *) && sizeof(unsigned) == 4, "PI32v2 word slots");
+
+static inline unsigned hci_word(va_list *cursor)
+{
+    const unsigned *slot = (const unsigned *)*cursor;
+    unsigned value;
+    *cursor += sizeof value;
+    __builtin_memcpy(&value, slot, sizeof value);
+    return value;
+}
+
 /* Host commands use different field order and lengths from HCI events. */
 static uint16_t encode_command(const HciCommand *command, uint8_t *packet, va_list args)
 {
@@ -34,7 +48,7 @@ static uint16_t encode_command(const HciCommand *command, uint8_t *packet, va_li
             case '1':
             case '2':
             case 'H':
-                value = va_arg(args, unsigned);
+                value = hci_word(&args);
                 packet[length++] = value;
                 if (*field == '2')
                     packet[length++] = value >> 8;

@@ -1,6 +1,7 @@
 #include "link/bluetooth.h"
 #include "link/dongle.h"
-#include "bluetooth/bytes.h"
+#include "reconstruction/catalog.h"
+#include "reconstruction/startup.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hid_input.h"
 #include "bluetooth/host_init.h"
@@ -10,7 +11,6 @@
 #include "usb/endpoint.h"
 #include "driver/br23.h"
 #include "driver/shutdown.h"
-#include "driver/p33.h"
 #include "input/gamepad.h"
 #include "link/board.h"
 #include "link/mode.h"
@@ -21,15 +21,9 @@
 #include "switch/report.h"
 #include "system/heap.h"
 #include "system/message.h"
-#include "system/task_config.h"
 #include <stdbool.h>
 
 const AdvertisedName advertised_name = {20, 9, "Flydigi Vader 5 Pro"};
-
-static void mode_reset(void)
-{
-    p33_reset();
-}
 
 enum {
     ALTERNATE_WAKE = 1u << 22,
@@ -37,6 +31,7 @@ enum {
     CABLE_PRESENT = 1u << 28,
     LE_PAIR_REQUEST = 1,
     LE_CONNECT_REQUEST = 3,
+    PAIRING_REQUESTED = 2,
     PAIR_INTERVAL = 8,
     CONNECT_INTERVAL = 25,
     PAIR_TICKS = 250
@@ -44,7 +39,7 @@ enum {
 
 static void post(BluetoothEvent event)
 {
-    task_post(bt_main_name, event, 0, NULL);
+    task_post(catalog.bt_main_name, event, 0, NULL);
 }
 
 static void set_request(bool pair)
@@ -254,51 +249,82 @@ static void cable_tick(void)
         post(BT_CABLE);
 }
 
-static void open_link(bool pair)
+static bool start_flashplay(void)
 {
-    board.pairing = pair ? 2 : PAIRING_INITIAL;
-    if (!pair) {
-        const ClassicPeer *peer = profiles_lookup(controller.mode, controller.alternate_peer);
-        if (peer)
-            COPY_PEER(peer);
-        if (controller.mode == MODE_FIXED_CLOCK && !controller.alternate_peer)
-            controller.peer_option = 0;
-    }
     controller.peer_state = 0;
     controller.control_ready = 0;
-    if (controller.mode == MODE_FLASHPLAY) {
-        host_restart();
-        post(BT_FLASHPLAY);
+    if (controller.mode != MODE_FLASHPLAY)
+        return false;
+    host_restart();
+    post(BT_FLASHPLAY);
+    return true;
+}
+
+static void schedule_classic(void)
+{
+    controller.service_requested = 1;
+    controller.pending_mode = RECONNECT_MODE;
+    controller.report_interval = 1;
+    post(BT_CLASSIC);
+}
+
+static void pair_link(void)
+{
+    startup.board.pairing = PAIRING_REQUESTED;
+    if (start_flashplay())
         return;
+    controller.flashplay.connect = 0;
+    controller.incoming_link = 1;
+    controller.report_interval = 1;
+    controller.wireless_ready = 0;
+    controller.hid_ready = 0;
+    controller.disconnect_pending = 0;
+    controller.flags &= ~PEER_LINKED;
+    host_start();
+    controller.wireless_selected = 1;
+    controller.link_pending = 1;
+    controller.reconnect_time = 0;
+    controller.mode_request = INCOMING_CONNECTION;
+    controller.indicator_period = PAIR_INTERVAL;
+    schedule_classic();
+}
+
+static void connect_link(void)
+{
+    startup.board.pairing = PAIRING_INITIAL;
+    if (controller.mode == MODE_BLUETOOTH) {
+        COPY_PEER(&controller.peers[PEER_BLUETOOTH]);
+    } else if (controller.mode == MODE_SWITCH) {
+        COPY_PEER(&controller.peers[PEER_SWITCH]);
+    } else if (controller.mode == MODE_FIXED_CLOCK) {
+        if (controller.alternate_peer) {
+            COPY_PEER(&controller.peers[PEER_ALTERNATE]);
+        } else {
+            controller.peer_option = 0;
+            COPY_PEER(&controller.peers[PEER_PRIMARY]);
+        }
     }
-    controller.incoming_link = pair;
+    if (start_flashplay())
+        return;
+    controller.incoming_link = 0;
     controller.report_interval = 1;
     controller.wireless_ready = 0;
     controller.hid_ready = 0;
     controller.disconnect_pending = 0;
     controller.flashplay.connect = 0;
-    if (!pair) {
-        bool outgoing = controller.mode == MODE_SWITCH || controller.mode == MODE_BLUETOOTH ||
-                        (controller.mode == MODE_FIXED_CLOCK && controller.alternate_peer);
-        controller.connect_enabled = outgoing;
-        controller.connect_delay = outgoing ? 0 : 200;
-        controller.wireless_selected = !outgoing;
-        controller.incoming_link = !outgoing;
-        controller.mode_request = outgoing ? OUTGOING_CONNECTION : INCOMING_CONNECTION;
-    }
+    bool outgoing = controller.mode == MODE_SWITCH || controller.mode == MODE_BLUETOOTH ||
+                    (controller.mode == MODE_FIXED_CLOCK && controller.alternate_peer);
+    controller.connect_enabled = outgoing;
+    controller.connect_delay = outgoing ? 0 : 200;
+    controller.wireless_selected = !outgoing;
+    controller.incoming_link = !outgoing;
+    controller.mode_request = outgoing ? OUTGOING_CONNECTION : INCOMING_CONNECTION;
     controller.flags &= ~PEER_LINKED;
     host_start();
-    if (pair) {
-        controller.wireless_selected = 1;
-        controller.mode_request = INCOMING_CONNECTION;
-    }
     controller.link_pending = 1;
     controller.reconnect_time = 0;
-    controller.indicator_period = pair ? PAIR_INTERVAL : CONNECT_INTERVAL;
-    controller.service_requested = 1;
-    controller.pending_mode = RECONNECT_MODE;
-    controller.report_interval = 1;
-    post(BT_CLASSIC);
+    controller.indicator_period = CONNECT_INTERVAL;
+    schedule_classic();
 }
 
 static void flashplay_tick(void)
@@ -319,10 +345,10 @@ static void flashplay_tick(void)
             if (controller.peer_state) {
                 controller.peer_state = 0;
                 controller.control_ready = 0;
-                /* The stock encoder receives the address of this local. The
-                 * wire field depends on the task stack, even for a valid handle. */
-                uint16_t handle = controller.le_handle;
-                hci_command(&hci_commands[DISCONNECT], (uintptr_t)&handle, 0x13);
+                /* PI32v2 passes an aggregate through a pointer to its outgoing
+                 * copy. The HCI handle field therefore carries the low half
+                 * of a stack address, including for a valid LE handle. */
+                hci_command(&catalog.hci_commands[DISCONNECT], controller.le_handle, 0x13);
             }
             controller.wake_delay = 0xff00;
             queue_power_off();
@@ -380,14 +406,15 @@ static void delayed_connect(void)
         return;
     controller.wireless_selected = 0;
     controller.incoming_link = 0;
-    hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
+    hci_command(&catalog.hci_commands[WRITE_SCAN_ENABLE], 0);
     controller.mode_request = OUTGOING_CONNECTION;
     if (!(controller.mode_flags & CONNECT_REQUEST)) {
         controller.flags &= ~SWITCH_PAGE;
     } else if (controller.mode == MODE_SWITCH) {
         controller.flags |= SWITCH_PAGE | PEER_CONNECTING;
         uint8_t peer[6];
-        bt_reverse(controller.peer_address, peer, sizeof peer);
+        for (unsigned i = 0; i < sizeof peer; ++i)
+            peer[i] = controller.peer_address[sizeof peer - 1 - i];
         radio_random_page(peer, 1400);
         controller.retry_ticks = 200;
         controller.retry_phase = RETRY_PAGE;
@@ -438,6 +465,19 @@ static void check_cable(void)
     post(BT_CABLE);
 }
 
+static void save_wake(void)
+{
+    /* The writer populates only the five fields used at startup. The
+     * remaining record bytes retain their previous stack contents. */
+    uint8_t settings[sizeof(SettingsRecord)];
+    settings[offsetof(SettingsRecord, signature)] = SETTINGS_SIGNATURE;
+    settings[offsetof(SettingsRecord, option)] = controller.startup_option;
+    settings[offsetof(SettingsRecord, slot)] = startup.runtime.startup_slot;
+    settings[offsetof(SettingsRecord, rumble)] = controller.rumble.profile;
+    settings[offsetof(SettingsRecord, wake)] = controller.wake_variant;
+    records_write(RECORD_SETTINGS, settings, sizeof settings);
+}
+
 static void hid_connected(void)
 {
     controller.disconnect_pending = 1;
@@ -447,7 +487,7 @@ static void hid_connected(void)
         controller.wake_variant = WAKE_STANDARD;
         controller.flags |= WAKE_CHANGED;
         controller.flags &= ~ALTERNATE_WAKE;
-        records_save_wake();
+        save_wake();
     }
     switch (controller.mode) {
         case MODE_SWITCH:
@@ -482,7 +522,7 @@ static void update_hid(void)
         hid_connected();
     } else if (controller.report_delay && !--controller.report_delay &&
                !controller.report_pending) {
-        hci_command(&hci_commands[SNIFF_MODE], controller.connection_handle, 12, 6, 2, 0);
+        hci_command(&catalog.hci_commands[SNIFF_MODE], controller.connection_handle, 12, 6, 2, 0);
     }
 }
 
@@ -582,11 +622,13 @@ static void classic_tick(void)
 
 void bluetooth_task(void)
 {
-    Message message;
+    /* Eight mailbox words precede the paging and settings buffers. */
+    enum { BT_MESSAGE_WORDS = 8 };
+    uint32_t message[BT_MESSAGE_WORDS];
     for (;;) {
-        if (task_wait(&message) != MESSAGE_RECEIVED)
+        if (task_wait(message) != MESSAGE_RECEIVED)
             continue;
-        switch (message.type) {
+        switch (message[0]) {
             case BT_START:
                 start();
                 break;
@@ -597,10 +639,10 @@ void bluetooth_task(void)
                 controller.pending_mode = BT_MODE_CHANGE;
                 break;
             case BT_PAIR:
-                open_link(true);
+                pair_link();
                 break;
             case BT_CONNECT:
-                open_link(false);
+                connect_link();
                 break;
             case BT_CLASSIC:
                 classic_tick();
