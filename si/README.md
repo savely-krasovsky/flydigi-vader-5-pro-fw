@@ -1639,6 +1639,13 @@ a 62-byte write and a 9-byte write occupy four fragments at the initial
 27-byte limit. The first two acknowledgements produce no HCI event. The
 next two produce a single event with a count of two.
 
+[LE completion events](bluetooth/le_event.c) take the peer status from
+different bytes for ordinary and extended rejections. A missing response
+maps to status `0x22` for encryption and key refresh. The connection update
+and remote feature handlers assert on that result. [Event tests](tests/diff_le.py)
+exercise both event masks, the assertion paths and the six-address local
+array on connection failure. BR23 writes only the first address.
+
 There are two routes into the [LE commands](bluetooth/le_command.c).
 The HCI transport carries a packed byte stream. A controller task message
 of type `0x400006` contains word arguments and sometimes a pointer. For

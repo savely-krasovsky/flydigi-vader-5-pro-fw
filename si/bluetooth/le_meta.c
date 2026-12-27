@@ -1,8 +1,12 @@
+/* The update callback and completion handler use short branches to
+ * reach the LE meta-event formatter. */
+#pragma code_seg(".text.le.meta")
+
 #include "bluetooth/le_meta.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/format.h"
 #include "bluetooth/le_config.h"
-#include "system/fault.h"
+#include "system/assert.h"
 
 enum { LE_META = 62, CONNECTION_UPDATE = 3 };
 
@@ -21,11 +25,7 @@ int le_meta_event(int subevent, const char *format, ...)
     unsigned length = packet_size(format, args);
     va_end(args);
     uint8_t *event = packet_alloc(le_layer.events, length + 3);
-    if (!event) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
+    BR23_ASSERT(event);
     event[1] = length + 1;
     event[0] = LE_META;
     event[2] = subevent;
@@ -40,8 +40,8 @@ int le_meta_event(int subevent, const char *format, ...)
 void le_update_complete(LeLink *link, const struct LeReceive *packet, LeResult result)
 {
     const LeParameters *parameters = &link->parameters;
-    le_meta_event(CONNECTION_UPDATE, update_fields, le_peer_status(packet, result), link->handle,
-                  parameters->interval, parameters->latency, parameters->timeout);
+    le_meta_event(CONNECTION_UPDATE, update_fields, le_peer_status(packet, result, false),
+                  link->handle, parameters->interval, parameters->latency, parameters->timeout);
 }
 
 void le_update_success(LeLink *link)
