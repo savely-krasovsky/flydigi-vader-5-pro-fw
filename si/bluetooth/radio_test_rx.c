@@ -69,7 +69,7 @@ static void test_edr(RadioFrame *frame, bool enable)
     }
 }
 
-static void finish_packet(RadioLink *link, TransmitPacket *packet)
+static void finish_packet(RadioLink *link, RadioFrame *frame, TransmitPacket *packet)
 {
     if (packet->actions & APPLY_TEST) {
         radio_test_configure(link);
@@ -86,7 +86,7 @@ static void finish_packet(RadioLink *link, TransmitPacket *packet)
             if (link->test->scenario == TEST_PATTERN)
                 BT_TEST_PATTERN |= 1;
             if (link->test->started && !link->test_connection)
-                test_edr(link->frame, true);
+                test_edr(frame, true);
         }
     }
     unsigned mode = packet->encryption_after;
@@ -99,12 +99,25 @@ static void finish_packet(RadioLink *link, TransmitPacket *packet)
     transmit_release(packet);
 }
 
-static void submit_test(RadioLink *link, unsigned bank)
+static void transmit_test(RadioLink *link, unsigned bank, TransmitPacket *packet)
 {
     RadioFrame *frame = link->frame;
+    unsigned mode = packet->encryption_before;
+    if (mode & CHANGE_ENCRYPTION)
+        radio_frame_encryption(frame, (mode >> 1) & 1, mode & 1);
+    if (packet->event_before)
+        controller_post_link(link, 1, packet->event_before);
+    radio_tx_prepare(frame, bank, packet->data, packet->length, packet->llid, packet->packet_type);
+    packet->offset = packet->length;
+    list_unlink(&packet->queue);
+    radio_tx_clear(frame, bank);
+}
+
+static void submit_test(RadioLink *link, RadioFrame *frame, unsigned bank)
+{
     TransmitPacket *packet = link->tx[bank];
     if (packet && packet != link->tx[bank ^ 1] && packet->offset == packet->length)
-        finish_packet(link, packet);
+        finish_packet(link, frame, packet);
     transmit_pattern(link);
     packet = transmit_front(&link->control);
     if (packet) {
@@ -115,34 +128,32 @@ static void submit_test(RadioLink *link, unsigned bank)
     } else {
         packet = transmit_front(&link->user);
     }
-    if (packet) {
-        unsigned mode = packet->encryption_before;
-        if (mode & CHANGE_ENCRYPTION)
-            radio_frame_encryption(frame, (mode >> 1) & 1, mode & 1);
-        if (packet->event_before)
-            controller_post_link(link, 1, packet->event_before);
-        radio_tx_prepare(frame, bank, packet->data, packet->length, packet->llid,
-                         packet->packet_type);
-        packet->offset = packet->length;
-        list_unlink(&packet->queue);
-        radio_tx_clear(frame, bank);
-    }
+    if (packet)
+        transmit_test(link, bank, packet);
     link->tx[bank] = packet;
 }
 
 static void fill_banks(RadioLink *link)
 {
+    /* The test pattern belongs to this frame for both banks, even if
+     * submitting the packet uses a new descriptor after a handoff. */
     RadioFrame *frame = link->frame;
-    unsigned first = frame->tx_toggle & 1;
-    bool available[2];
+    unsigned bank = frame->tx_toggle & 1;
+    uint8_t banks[2] = {UINT8_MAX, UINT8_MAX};
     for (unsigned i = 0; i < 2; ++i) {
-        unsigned bank = first ^ i;
-        available[bank] = (frame->tx_control[bank] & 1) || !(frame->link_control[bank] & 14);
+        if (bank) {
+            if ((frame->tx_control[1] & 1) || !(frame->link_control[1] & 14))
+                banks[i] = bank;
+            bank = 0;
+        } else {
+            if ((frame->tx_control[0] & 1) || !(frame->link_control[0] & 14))
+                banks[i] = bank;
+            bank = 1;
+        }
     }
     for (unsigned i = 0; i < 2; ++i) {
-        unsigned bank = first ^ i;
-        if (available[bank])
-            submit_test(link, bank);
+        if (banks[i] != UINT8_MAX)
+            submit_test(link, frame, banks[i]);
     }
 }
 
