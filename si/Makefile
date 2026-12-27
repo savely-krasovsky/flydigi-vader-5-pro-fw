@@ -193,6 +193,8 @@ $(OUT)/feedback/request.o: OPT := -Os
 $(OUT)/switch/motion.o $(OUT)/switch/subcommand.o $(OUT)/switch/rumble_packet.o: OPT := -Os
 # Specialize the HID interface descriptor selectors.
 $(OUT)/usb/report_select.o: OPT := -Os
+# Inline the standard endpoint state checks into the setup filter.
+$(OUT)/usb/standard.o: OPT := -Os
 # Expand the constant switch and USB pad settings in the power-off hook.
 $(OUT)/driver/board_off.o: OPT := -Os
 # Specialize the common sweep logic for each analog measurement port.

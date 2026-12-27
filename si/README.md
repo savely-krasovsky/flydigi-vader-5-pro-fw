@@ -472,6 +472,14 @@ case. READ CAPACITY sends that word unchanged on error. READ FORMAT
 CAPACITIES still converts it to big-endian. A driver that leaves
 the result unwritten is outside this test contract.
 
+The [board setup filter](usb/standard.c) shares a short call to the
+[power register reader](usb/power.c) during SET_CONFIGURATION. Requests
+for EP0 pass through to the generic handler. Once configured, GET_STATUS
+returns a zero word for EP1 IN or either direction of EP2. Both endpoint
+feature requests stall. [Tests](tests/diff_setup.py) compare the phase,
+payload and return value across endpoint numbers and enumeration states,
+including setup indices with unrelated bits set.
+
 The primary and secondary interfaces specialize the same
 [HID setup dispatcher](usb/hid_setup.h). Both entries match the original
 code. Only the primary interface treats a 187-byte report request in
