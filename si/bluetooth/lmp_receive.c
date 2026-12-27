@@ -151,10 +151,12 @@ static void switch_request(LmpConnection *connection, const uint8_t *payload)
 
 static void switch_rejected(LmpConnection *connection)
 {
-    RoleSwitch *change = connection->role_switch;
-    if (!change)
+    if (!connection->role_switch)
         return;
-    slot_timer_release(change->timer);
+    slot_timer_release(connection->role_switch->timer);
+    /* Both the timer release and the role notification can hand the
+     * connection to a new switch request. */
+    RoleSwitch *change = connection->role_switch;
     change->timer = UINT8_MAX;
     change->changed = 1;
     change->state = 3;
@@ -169,7 +171,7 @@ static void switch_rejected(LmpConnection *connection)
         lmp_setup_complete(connection);
     }
     lmp_role_changed(connection->role, connection->link, ROLE_CHANGE_NOT_ALLOWED);
-    change->state = 4;
+    connection->role_switch->state = 4;
 }
 
 static void accepted(LmpConnection *connection, unsigned opcode)
@@ -207,14 +209,14 @@ static void accepted(LmpConnection *connection, unsigned opcode)
     }
 }
 
-static void rejected(LmpConnection *connection, unsigned opcode, uint8_t reason)
+static void rejected(LmpConnection *connection, const uint8_t *reply)
 {
-    switch (opcode) {
+    switch (reply[0] << 1) {
         case LMP_IN_RAND:
             lmp_random_rejected(connection);
             break;
         case LMP_AU_RAND:
-            lmp_challenge_rejected(connection, reason);
+            lmp_challenge_rejected(connection, reply[1]);
             break;
         case LMP_SWITCH_REQUEST:
             switch_rejected(connection);
@@ -226,7 +228,7 @@ static void rejected(LmpConnection *connection, unsigned opcode, uint8_t reason)
             unsniff_refused(connection);
             break;
         case LMP_HOST_CONNECTION_REQUEST:
-            lmp_detach(connection, reason);
+            lmp_detach(connection, reply[1]);
             break;
         case LMP_DHKEY_CHECK:
             lmp_detach(connection, 16);
@@ -426,7 +428,7 @@ static void standard_command(LmpConnection *connection, uint8_t opcode, uint8_t 
             break;
         case LMP_REJECTED:
             *extended = payload[0] << 1;
-            rejected(connection, payload[0] << 1, payload[1]);
+            rejected(connection, payload);
             break;
         case LMP_CLOCK_OFFSET_REQUEST:
             lmp_response(connection, literals.byte_word_fields, 12,
