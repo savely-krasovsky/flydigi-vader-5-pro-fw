@@ -225,11 +225,12 @@ static void disconnected(const uint8_t *event)
             pad->wireless_selected = 0;
         } else {
             pad->wireless_selected = 0;
-            if (reason == LMP_TIMEOUT)
-                pad->disconnect_pending = 0;
-            if (reason == REMOTE_POWER_OFF || reason == LOCAL_HOST || reason == LMP_TIMEOUT ||
-                reason == TIMEOUT)
+            if (reason == REMOTE_POWER_OFF || reason == LOCAL_HOST || reason == TIMEOUT) {
                 pad->wired_requested = 1;
+            } else if (reason == LMP_TIMEOUT) {
+                pad->disconnect_pending = 0;
+                pad->wired_requested = 1;
+            }
         }
         if (pad->flags & RETRY_DISCONNECT)
             pad->wired_requested = 0;

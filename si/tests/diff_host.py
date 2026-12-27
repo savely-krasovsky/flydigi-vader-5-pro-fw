@@ -17,6 +17,7 @@ SECOND_POOL = 0x1A000
 
 class HostTask(Host):
     watch_disconnect = None
+    toggle_retry = False
     observe_pair = None
 
     def observe_publication(self, offset):
@@ -47,6 +48,10 @@ class HostTask(Host):
                 state = tuple(self.load(CONTROLLER+field, 1)[0] for field in (61, 440, 496))
                 if not self.watch_disconnect or self.watch_disconnect[-1] != state:
                     self.watch_disconnect.append(state)
+                    if self.toggle_retry and state[2] == 1:
+                        flags, = self.read(CONTROLLER+328, "I")
+                        self.write(CONTROLLER+328, "I", flags ^ (1 << 29))
+                        self.toggle_retry = False
         if self.handoff and self.cpu.pc == self.symbols.get("buffer_init", 0x1E2AFD6):
             require(self.cpu.r[:2] == [SECOND_POOL, 512], "Live arena after clearing the first pool")
             self.write(CONTROLLER+508, "I", ACTIVE_HOST)
@@ -264,6 +269,23 @@ def compare(elf, app):
         require(a.watch_disconnect is b.watch_disconnect is None, "Reached advertising restart")
         require(a.disconnect_trace == b.disconnect_trace,
                 f"Disconnect {reason} flags {flags:#x}: {a.disconnect_trace} != {b.disconnect_trace}")
+    # Change the retry flag at the instant USB is requested. Even if
+    # the original flags were sampled for the remote-user case, the final
+    # decision uses the flag after this publication.
+    for reason, retry in product((8, 19, 21, 22, 34), (0, 1)):
+        configure(flags=retry << 29)
+        for cpu in pair.both:
+            for offset, value in ((61, 1), (440, 1), (496, 0)):
+                cpu.write(CONTROLLER+offset, "B", value)
+            cpu.watch_disconnect = []
+            cpu.toggle_retry = True
+        event(5, pack("<BHB", 0, 48, reason))
+        a, b = pair.both
+        require(a.disconnect_trace == b.disconnect_trace, "USB and retry handoff")
+        for cpu in pair.both:
+            require(not cpu.toggle_retry and cpu.watch_disconnect is None, "Observed USB request")
+            require(cpu.disconnect_trace[-1] == (0, int(reason != 34), retry),
+                    "Late retry state and LMP timeout cleanup")
     # A retry and a profile publication each have an observable
     # intermediate state before the second byte becomes visible.
     for offset, first, second, code, data in (
