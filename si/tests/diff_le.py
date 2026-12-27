@@ -952,6 +952,8 @@ def list_entries(cpu, head):
 
 
 class RadioPair(LePair):
+    timer_callbacks = {}
+
     def bind_heap_pointer(self, field, original, symbol):
         # The same object can occur in a connection window and the MMU
         # backing pages. Keep the binding for the bytes left after free.
@@ -965,6 +967,10 @@ class RadioPair(LePair):
         if name == "controller_launch":
             bind_controller_entry(self)
         if self.relocated:
+            if self.timer_callbacks:
+                from timers import bind_timers
+                bind_timers(self, callbacks=self.timer_callbacks,
+                            owners={0x1E1645E: "controller_name"})
             for client in list_entries(self.factory, POWER):
                 # Clients use the same registry. The context at +8 selects
                 # either the Classic baseband or an individual LE slot.

@@ -2,20 +2,13 @@
 
 from diff_memory import MemoryPair
 from machine import require
-from timers import HANDLER, HIGH, HIGH_TICKS, NORMAL, SEQUENCE, USER, WINDOWS, Timers, timers
+from timers import (HANDLER, HIGH, HIGH_TICKS, NORMAL, SEQUENCE, USER, WINDOWS, Timers,
+                    bind_timers, timers)
 
 
 class TimerPair(MemoryPair):
     def check(self, name):
-        # Heap-backed timers can survive cancellation in a task queue.
-        # Keep checking each known slot even after the list releases it.
-        for head in (HIGH, NORMAL, USER):
-            for timer in timers(self.factory, head):
-                base = self.factory.physical(timer)
-                if head == USER:
-                    self.bind_pointer(base + 8, 0x1E0C19E, "user_tick")
-                self.bind_pointer(base + 16, 0x1E1488F, "core_name")
-                self.bind_pointer(base + 16, 0x1E163EA, "event_name")
+        bind_timers(self, callbacks={}, owners={0x1E1488F: "core_name", 0x1E163EA: "event_name"})
         super().check(name)
 
 

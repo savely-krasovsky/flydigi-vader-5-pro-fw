@@ -65,8 +65,16 @@ def bind(cpu):
     cpu.hook(STOP, stop)
 
 
+def watch_slot_timers(pair):
+    for slot in range(8):
+        handler = STATE+16+slot*8+4
+        pair.bind_pointer(handler, 0x1E04C80, "activity_schedule")
+        pair.bind_pointer(handler, 0x1E0EF2E, "idle_timeout")
+
+
 def compare_schedule(elf, app):
     pair = setup(elf, app)
+    watch_slot_timers(pair)
     pair.windows += WINDOWS
     items = [LINK + 32*i for i in range(4)]
     for cpu in pair.both:
@@ -129,12 +137,19 @@ def compare_schedule(elf, app):
 
 IDLE = 0x7310 + 1184
 UNTIL = 0x7310 + 416
-IDLE_WINDOWS = (*WINDOWS, (0x2954, 1), (UNTIL, 4), (IDLE, 32), (0x1E144B0, 8))
+
+
+def watch_idle(pair):
+    watch_slot_timers(pair)
+    ops = pair.bind_pointer(IDLE+4+24, 0x1E144B0, "idle_ops")
+    pair.bind_pointer(ops.original, 0x1E0EF62, "idle_start")
+    pair.bind_pointer(ops.original+4, 0x1E0EFCA, "idle_stop")
+    pair.windows += (*WINDOWS, (0x2954, 1), (UNTIL, 4), (IDLE, 32), (ops, 8))
 
 
 def compare_idle(elf, app):
     pair = setup(elf, app)
-    pair.windows += IDLE_WINDOWS
+    watch_idle(pair)
     # Active links and outgoing operations exclude the idle activity.
     for cpu in pair.both:
         cpu.write(STATE, "II", LINK, LINK)

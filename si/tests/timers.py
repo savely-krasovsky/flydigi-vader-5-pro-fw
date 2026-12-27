@@ -24,6 +24,26 @@ def timers(device, head):
     require(device.read(head + 4, "I")[0] == previous, "Broken timer tail")
 
 
+def bind_timers(pair, *, callbacks, owners):
+    """Resolve the callback and task fields of live BR23 timers.
+
+    A heap-backed timer can leave a copy behind when the task removes it.
+    Keep each binding until the allocator reuses the word for another value.
+    The two fields can fall on separate, noncontiguous physical pages.
+    """
+    for head in (HIGH, NORMAL, USER):
+        for timer in timers(pair.factory, head):
+            callback, = pair.factory.read(timer+8, "I")
+            action = pair.factory.physical(timer+8)
+            owner = pair.factory.physical(timer+16)
+            if head == USER:
+                pair.bind_pointer(action, 0x1E0C19E, "user_tick")
+            elif callback in callbacks:
+                pair.bind_pointer(action, callback, callbacks[callback])
+            for original, symbol in owners.items():
+                pair.bind_pointer(owner, original, symbol)
+
+
 def setup(device):
     device.start_stacks()
     seed_scheduler(device)
