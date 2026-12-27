@@ -47,8 +47,8 @@ class Profile(Machine):
 
 
 class TrackPair(KernelPair):
-    def __init__(self, elf, app):
-        super().__init__(elf, app, WINDOWS, Profile)
+    def __init__(self, elf, app, model=Profile):
+        super().__init__(elf, app, WINDOWS, model)
 
     def check(self, name):
         super().check(name)

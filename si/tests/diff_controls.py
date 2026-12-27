@@ -4,7 +4,7 @@ from itertools import product
 from random import Random
 
 from board import CONTROLLER
-from diff_track import BUTTONS, MAPPING, RANDOM, STATE, TRACKS, TrackPair
+from diff_track import BUTTONS, MAPPING, RANDOM, STATE, TRACKS, Profile, TrackPair
 from machine import MEMCPY, RETURN, require
 
 CONTROLS, MOTION, TICK, OUTPUT = 0x1E08E78, 0x1E094FC, 0x1E09B6E, 0x1E0A438
@@ -13,8 +13,8 @@ CHORDS = CONTROLLER + 1248
 
 
 class FramePair(TrackPair):
-    def __init__(self, elf, app, start, end, name):
-        super().__init__(elf, app)
+    def __init__(self, elf, app, start, end, name, model=Profile):
+        super().__init__(elf, app, model)
         self.start, self.name = start, name
         self.factory.hook(end, lambda *_: self.factory.cpu.set_reg("rets", RETURN))
 
@@ -579,7 +579,10 @@ def compare_output(elf, app):
     from diff_flashplay import DELAY
     from machine import STACK
 
-    pair = FramePair(elf, app, OUTPUT, 0x1E08D5C, "flashplay_output")
+    class OutputPort(Profile):
+        ordered_windows = ((CONTROLLER, 6712), (MAPPING-1, 904), (DELAY, 4))
+
+    pair = FramePair(elf, app, OUTPUT, 0x1E08D5C, "flashplay_output", OutputPort)
     pair.windows += ((DELAY, 1), (STACK+24, 17))
     rng = Random(OUTPUT)
     for cpu in pair.both:
