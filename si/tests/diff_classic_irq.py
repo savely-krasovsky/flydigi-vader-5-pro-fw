@@ -142,7 +142,30 @@ def compare_inquiry(elf, app):
         fire(pair, TIMEOUT, 11+2*i)
     # The 30th CRC is 0x6353. It aliases both bytes, then the limit is decremented.
     require(pair.factory.read(item+324, "H") == (0x6253,), "Full inquiry history")
-    return pair.results()
+    counts, reached = pair.results()
+
+    # A response can complete the inquiry by count or by time. The
+    # result precedes the completion event even after the deadline.
+    for limit, now in ((1, 8600), (0, 14000)):
+        pair = setup(elf, app, IrqPort)
+        pair.call("radio_start_inquiry", 0x1E26A8A, DATA, 8000, limit)
+        item, = pair.factory.read(INQUIRY, "I")
+        frame, = pair.factory.read(item+364, "I")
+        for cpu in pair.both:
+            cpu.store(item+4, fhs())
+        receive(pair, frame, GOOD | 3, 5)
+        require(event(pair) is None, "Ignore a non-FHS response")
+        for clock, train in ((4200, 1), (8400, 0)):
+            fire(pair, TIMEOUT, clock)
+            require(pair.factory.read(item+2, "BB") == (0, train), "Alternate inquiry trains")
+        receive(pair, frame, GOOD | 2, now, advance=True)
+        require(event(pair)[:9] == b"\x22\x0f\x01" + PEER, "Last inquiry result")
+        require(event(pair) == b"\x01\x01\x00" and pair.factory.read(INQUIRY, "I") == (0,),
+                "Inquiry complete")
+        calls, covered = pair.results()
+        counts += calls
+        reached.update(covered)
+    return counts, reached
 
 
 def inquiry_requests(elf, app, extended):
@@ -251,6 +274,17 @@ def compare_extended(elf, app):
         else:
             require(packet is None, "Invalid extension")
         fire(pair, TIMEOUT, 32+3*kind)
+    # Leave room for a short host event, but less than a 240-byte
+    # extension, in the shared 3 KiB pool. Keep the ordinary FHS result.
+    for cpu in pair.both:
+        cpu.store(item+4, fhs(extended=True))
+    receive(pair, frame, GOOD | 2, 90)
+    busy = pair.call("bt_malloc", 0x1E1C952, 2376, result=True)
+    require(busy, "Reserve the transmit pool")
+    receive(pair, frame, GOOD | 3, 91, bank=1, header=240 << 3)
+    require(pair.factory.read(item+404, "IH") == (0, 0), "No extended response buffer")
+    require(event(pair)[:9] == b"\x22\x0f\x01" + PEER, "Report the peer without EIR")
+    pair.call("bt_free", 0x1E1E05C, busy)
     counts, reached = pair.results()
     calls, covered = inquiry_agc_handoff(elf, app)
     counts += calls
@@ -443,8 +477,32 @@ def compare_page(elf, app):
         receive(pair, frame, status, 20000+i, bank=i & 1)
     require(pair.factory.read(PAGE, "I") == (0,), "Page released")
     verify_link(pair, frame, PEER, 0)
-    calls, reached = page_completion_handoff(elf, app)
     counts, covered = pair.results()
+    calls, reached = page_completion_handoff(elf, app)
+    counts += calls
+    covered.update(reached)
+
+    # When another link owns LT_ADDR 7 the retry after address 6
+    # wraps to 1. A late RX must expire only the paging request.
+    pair = setup(elf, app, IrqPort)
+    for cpu in pair.both:
+        cpu.store(REQUEST, PEER)
+        cpu.write(DEVICE+62, "H", 100)
+    pair.call("radio_start_page", 0x1E23B8E, 1, 0)
+    page, = pair.factory.read(PAGE, "I")
+    frame, = pair.factory.read(page+108, "I")
+    for clock in range(10, 60, 10):
+        fire(pair, TIMEOUT, clock)
+    for cpu in pair.both:
+        require(cpu.read(STATE+98, "B") == (1 << 6,), "Paging address")
+        cpu.write(STATE+98, "B", (1 << 6) | (1 << 7))
+    fire(pair, TIMEOUT, 60)
+    require(pair.factory.read(page+1, "B") == (1,), "Wrap around the occupied address")
+    receive(pair, frame, GOOD, 161, advance=True)
+    require(pair.factory.read(STATE+98, "B") == (1 << 7,) and pair.factory.read(PAGE, "I") == (0,),
+            "Release only the expired paging address")
+    require(event(pair) == bytes.fromhex("030b040000")+PEER+b"\1\0", "Late page response")
+    calls, reached = pair.results()
     return calls + counts, reached | covered
 
 
@@ -544,8 +602,16 @@ def compare_search(elf, app):
     search, = pair.factory.read(SEARCH, "I")
     frame, = pair.factory.read(search+116, "I")
     for i in range(6):
-        fire(pair, TIMEOUT, 2*i+1)
-        fire(pair, TIMEOUT, 2*i+2)
+        fire(pair, TIMEOUT, 5*i+1)
+        if i == 2:
+            # A missed reply on channel 2 returns to listening with
+            # a clock offset of 10 slots instead of the transmit 11.
+            receive(pair, frame, GOOD, 12)
+            receive(pair, frame, 0x8000, 13)
+            fire(pair, TIMEOUT, 14)
+            require(pair.factory.read(search+3, "BBB") == (2, 0, 2) and
+                    pair.factory.read(frame+48, "i") == (10-14,), "Search reply timeout")
+        fire(pair, TIMEOUT, 5*i+5)
         require(pair.factory.read(search+5, "B") == ((i+1) % 3,), "Search frequency cycle")
     search_handoff(pair, search, frame)
     for i, bit in enumerate((0, 83, 84, 450)):
@@ -920,6 +986,21 @@ def observe_test_descriptor(elf, app):
 
 def compare_test(elf, app):
     counts, reached = observe_test_descriptor(elf, app)
+    # A fresh clock with both banks already rearmed consumes the
+    # interrupt without copying a stale packet into the loopback queue.
+    for bank in (0, 1):
+        pair, link, frame, _ = setup_test(elf, app, 5)
+        for cpu in pair.both:
+            cpu.write(frame+14, "B", bank)
+            cpu.write(frame+92, "BB", 0, 0)
+            cpu.write(frame+52, "I", 30)
+        fire(pair, RX, 30)
+        require(pair.factory.read(LAST, "I") == (30,) and
+                pair.factory.read(link+264, "II") == (0, 0), "DUT completion without data")
+        calls, covered = pair.results()
+        counts += calls
+        reached.update(covered)
+
     # A control packet has already completed when the slave synchronizes.
     # Replacing the DMA header at that point must leave this packet intact.
     for bank in (0, 1):
