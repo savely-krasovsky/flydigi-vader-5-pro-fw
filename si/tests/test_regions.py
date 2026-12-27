@@ -7,7 +7,7 @@ from pi32v2_emu.encoding import TABLE, enc
 
 from machine import DATA, FLASH
 from trace_slots import byte_ranges, parallel_slots
-from research.regions import branch_target, execution_gaps, implementation_map, switch_table
+from research.regions import branch_target, execution_gaps, implementation_map, open_code, switch_table
 
 
 class RegionTests(unittest.TestCase):
@@ -27,6 +27,17 @@ class RegionTests(unittest.TestCase):
             cpu.poke(32, invalid)
             with self.assertRaises(AssertionError):
                 switch_table(cpu, 32, 128, 1)
+
+    def test_open_code(self):
+        rows = [dict(section="small", offset=0, size=2, status="unplaced", different_bytes=None),
+                dict(section="identical", offset=2, size=2, status="exact", different_bytes=0),
+                dict(section="table", offset=4, size=4, status="bytes", different_bytes=1),
+                dict(section="loop", offset=8, size=8, status="size", different_bytes=None)]
+        code = {0, 1, 2, 3, 8, 9, 10, 11, 14, 15}
+        self.assertEqual(open_code(rows, code, code - {0, 1}), [
+            dict(**rows[3], instruction_bytes=6, visited=6),
+            dict(**rows[0], instruction_bytes=2, visited=0),
+        ])
 
     def test_implementation_map(self):
         rows = [{"provider": "c", "offset": 4, "size": 6},

@@ -113,6 +113,19 @@ def implementation_map(rows, instructions):
     return providers
 
 
+def open_code(rows, instructions, visited):
+    """Keep all open instruction ranges, even those with complete execution traces."""
+    entries = []
+    for row in rows:
+        if row["status"] == "exact":
+            continue
+        start = row["offset"]
+        code = instructions.intersection(range(start, start + row["size"]))
+        if code:
+            entries.append(dict(**row, instruction_bytes=len(code), visited=len(code & visited)))
+    return sorted(entries, key=lambda entry: (-entry["size"], entry["offset"]))
+
+
 def execution_gaps(rows, instructions, visited):
     """Group unvisited instruction bytes by their original link range."""
     missing = instructions - visited
@@ -173,8 +186,17 @@ def report(app, output):
             len(unvisited & identical), "Missing exact instruction count")
     print(f"Unvisited instruction bytes: {len(unvisited)} "
           f"({len(unvisited & identical)} exact, {len(unvisited - identical)} open)")
+    pending = open_code(matches["ranges"], mapped, visited)
+    if pending:
+        print("Largest open code ranges (bytes, including inline tables)")
+        print(f"{'Section':32} {'Original':>8} {'Built':>8} {'Different':>10} {'Instruction bytes visited':>26}")
+        for row in pending[:5]:
+            diff = row["different_bytes"]
+            trace = f"{row['visited']}/{row['instruction_bytes']}"
+            print(f"{row['section']:32} {row['size']:8} {row['placed_bytes']:8} "
+                  f"{diff if diff is not None else '-':>10} {trace:>26}")
     summary = dict(instructions=instructions, table_bytes=tables, instruction_bytes=len(mapped),
-                   regions=areas, gaps=gaps)
+                   regions=areas, gaps=gaps, open_code=pending)
     (output / "regions.json").write_text(json.dumps(summary, indent=2) + "\n")
 
 

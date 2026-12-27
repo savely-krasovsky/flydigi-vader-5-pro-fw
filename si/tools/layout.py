@@ -435,6 +435,18 @@ def provider(item, functions, linked_section):
         return "assembly"
     return "c"
 
+
+def compare_body(placed, actual, original):
+    """Byte positions are comparable only for complete bodies at the original address."""
+    if not placed:
+        return "unplaced", None
+    if len(actual) != len(original):
+        return "size", None
+    if actual != original:
+        return "bytes", sum(a != b for a, b in zip(actual, original))
+    return "exact", 0
+
+
 def check(linked, reference, report, verbose, sdk=False):
     app = reference.read_bytes()
     if len(app) != END - FLASH or hashlib.sha256(app).hexdigest() != APPLICATION_SHA:
@@ -489,14 +501,8 @@ def check(linked, reference, report, verbose, sdk=False):
                 address = section["sh_addr"] if section else None
                 actual = section.data() if section else b""
             original = app[item.offset:item.offset + item.size]
-            if address != item.start:
-                status = "unplaced"
-            elif len(actual) != item.size:
-                status = "size"
-            elif actual != original:
-                status = "bytes"
-            else:
-                status = "exact"
+            status, different = compare_body(address == item.start, actual, original)
+            if status == "exact":
                 category = "code" if code else "data"
                 totals[category] += item.size
                 if item.section in RUNTIME:
@@ -509,6 +515,7 @@ def check(linked, reference, report, verbose, sdk=False):
                 print(f"{item.start:07x} {item.section:40} {status:9} {len(actual):5}/{item.size}")
             results.append(dict(section=item.section, address=item.start, offset=item.offset,
                                 size=item.size, status=status, placed_bytes=len(actual),
+                                different_bytes=different,
                                 provider=provider(item, functions, bool(actual))))
             totals[status] += 1
     size = len(app)
