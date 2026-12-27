@@ -45,6 +45,8 @@ def compare_keys(elf, app):
 
 
 def compare_sbc(elf, app):
+    from diff_sniff import FIRST
+
     pair = KernelPair(elf, app, ((DATA, 192), (SBC, 73), (BANK, 1)))
     pair.call("tws_sbc_sent", 0x1E29366, 0)
     pair.call("tws_sbc_build", 0x1E29306, 0, OUTPUT, 0, result=True)
@@ -66,6 +68,24 @@ def compare_sbc(elf, app):
         pair.call("tws_sbc_event", 0x1E293BE, 0, event)
         expected = 0 if event in (36, 37) else 0x81
         require(pair.factory.read(STATE, "B") == (expected,), "SBC state reset events")
+
+    # The two callbacks ignore some parameters on this board. Capture
+    # their public ABI independently of their effects on the SBC banks.
+    for cpu in pair.both:
+        def receive(link, data, length, _, cpu=cpu):
+            cpu.events.append(("receive", link, data, length))
+            return 0
+
+        def build(link, output, option, _, cpu=cpu):
+            cpu.events.append(("build", link, output, option))
+            return 4
+
+        cpu.hook(cpu.symbols.get("tws_sbc_receive", 0x1E29396), receive)
+        cpu.hook(cpu.symbols.get("tws_sbc_build", 0x1E29306), build)
+    size = pair.call("tws_sbc_exchange", 0x1E293A6, FIRST, DATA, 5, OUTPUT, result=True)
+    for cpu in pair.both:
+        require(size == 4 and cpu.events == [("receive", FIRST, DATA, 5), ("build", FIRST, OUTPUT, 0)],
+                "Preserve the SBC connection across receive and reply")
     return pair.results()
 
 
@@ -80,6 +100,7 @@ def check_channels(pair):
         if section.startswith(".text.tws_"):
             targets[int(address, 16)] = pair.rebuilt.symbols[section.removeprefix(".text.")]
     table = pair.rebuilt.symbols["tws_channels"]
+    require(pair.rebuilt.symbols["tws_channels_end"] == table+10*28, "TWS registry extent")
     for index in range(10):
         tag, *callbacks = pair.factory.read(0x1E2972C + 28*index, "7I")
         actual = pair.rebuilt.read(table + 28*index, "7I")
@@ -213,6 +234,7 @@ def compare_media(elf, app):
     from diff_sniff import setup as classic
 
     pair = classic(elf, app)
+    check_channels(pair)
     head, pool, frames = 0x294C, 0x19000, 0x19400
     require(pair.factory.read(CONTROLLER+3280, "I") == (0,), "No media pool at startup")
     pair.windows += ((head, 8), (pool, 2048), (CONTROLLER+3136, 148))
@@ -262,6 +284,24 @@ def compare_media(elf, app):
     require(n == 2 and pair.factory.load(OUTPUT, 4) == b"\0\0ZZ", "Media reply")
     require(all(pair.factory.read(node+39, "B") == (1,) for node in nodes), "Acknowledge queue")
     pair.call("tws_list_join", 0x1E0EC60, head, head)
+
+    # The local exchange acknowledges the whole queue. Intercept the
+    # callback to distinguish a packet sequence from a task acknowledgement.
+    for cpu in pair.both:
+        def exchange(link, data, length, reply, cpu=cpu):
+            cpu.events.append(("exchange", link, data, length, reply))
+            return 2
+
+        cpu.hook(cpu.symbols.get("tws_media_exchange", 0x1E0EC78), exchange)
+    for event in (50, 51, 52, 53, 54):
+        pair.call("tws_media_event", 0x1E0ED62, 0, event, OUTPUT+4)
+        expected = []
+        if event in (51, 52):
+            expected = [("exchange", 0, pool+64+28, 1, 0)]
+        elif event == 53:
+            expected = [("exchange", 0, 0, 0, 0)]
+        for cpu in pair.both:
+            require([e for e in cpu.events if e[0] == "exchange"] == expected, "Media callback ABI")
     return pair.results()
 
 

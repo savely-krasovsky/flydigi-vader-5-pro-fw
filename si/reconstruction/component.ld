@@ -31,6 +31,7 @@ SECTIONS
     }
     INCLUDE reconstruction/init.ld
     .constants : AT(ADDR(.constants)) {
+        INCLUDE reconstruction/tws_channels.ld
         *(.rodata .rodata.* .crypto_const .classic_lmp_auth_const .classic_lmp_const .uECC_const)
     }
 }

@@ -5,7 +5,7 @@ SbcMessage sbc_messages[2];
 static uint8_t sbc_bank;
 static uint8_t sbc_state;
 
-int tws_sbc_build(LmpConnection *link, uint8_t *output, int option)
+static int tws_sbc_build(LmpConnection *link, uint8_t *output, int option)
 {
     (void)link;
     (void)option;
@@ -21,7 +21,7 @@ int tws_sbc_build(LmpConnection *link, uint8_t *output, int option)
     return sbc_messages[sbc_bank].length + 4;
 }
 
-void tws_sbc_sent(LmpConnection *link)
+static void tws_sbc_sent(LmpConnection *link)
 {
     (void)link;
     SbcMessage *message = &sbc_messages[sbc_bank];
@@ -32,7 +32,7 @@ void tws_sbc_sent(LmpConnection *link)
     }
 }
 
-void tws_sbc_receive(LmpConnection *link, uint8_t *data, int length)
+static void tws_sbc_receive(LmpConnection *link, uint8_t *data, int length)
 {
     (void)link;
     (void)length;
@@ -40,17 +40,22 @@ void tws_sbc_receive(LmpConnection *link, uint8_t *data, int length)
         sbc_state = data[4];
 }
 
-int tws_sbc_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
+static int tws_sbc_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
 {
     if (length)
         tws_sbc_receive(link, data, length);
     return reply ? tws_sbc_build(link, reply, 0) : 0;
 }
 
-void tws_sbc_event(LmpConnection *link, int event, void *context)
+static void tws_sbc_event(LmpConnection *link, int event, void *context)
 {
     (void)context;
     (void)link;
     if (event >= 36 && event <= 37 && sbc_state)
         sbc_state = 0;
 }
+
+const TwsChannel tws_sbc_channel = {TWS_SBC_CHANNEL,  1,
+                                    tws_sbc_build,    tws_sbc_sent,
+                                    tws_sbc_exchange, tws_sbc_sent,
+                                    tws_sbc_receive,  tws_sbc_event};

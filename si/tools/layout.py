@@ -211,6 +211,8 @@ def plan(objects, output, sdk=False):
             continue
         elif item.section == ".rodata.file_systems":
             selector = "INCLUDE reconstruction/file_systems.ld"
+        elif item.section == ".rodata.tws_channels":
+            selector = "INCLUDE reconstruction/tws_channels.ld"
         elif item.section == ".rodata.stores":
             selector = "INCLUDE reconstruction/stores.ld"
         elif item.section == ".rodata.power_intervals":

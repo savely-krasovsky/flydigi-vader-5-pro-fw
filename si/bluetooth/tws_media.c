@@ -31,7 +31,7 @@ void tws_list_append(ListHead *entry, ListHead *head)
 /* BR23 keeps the media callbacks in tws_media_sync_code. The common
  * list operations above also serve the controller's data channel. */
 #pragma code_seg(".text.tws_media_sync_code")
-int tws_media_build(LmpConnection *link, uint8_t *output, int option)
+static int tws_media_build(LmpConnection *link, uint8_t *output, int option)
 {
     (void)link;
     (void)output;
@@ -39,7 +39,7 @@ int tws_media_build(LmpConnection *link, uint8_t *output, int option)
     return 0;
 }
 
-void tws_media_sent(LmpConnection *link)
+static void tws_media_sent(LmpConnection *link)
 {
     (void)link;
 }
@@ -49,7 +49,7 @@ static inline MediaFrame *pending(ListHead *node)
     return (MediaFrame *)((ReceivePacket *)node)->data;
 }
 
-int tws_media_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
+static int tws_media_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
 {
     (void)link;
     (void)data;
@@ -67,7 +67,7 @@ int tws_media_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *
     return 2;
 }
 
-void tws_media_receive(LmpConnection *link, uint8_t *data, int length)
+static void tws_media_receive(LmpConnection *link, uint8_t *data, int length)
 {
     (void)link;
     (void)length;
@@ -106,18 +106,28 @@ void tws_media_receive(LmpConnection *link, uint8_t *data, int length)
         tws_request(MEDIA_REQUEST);
 }
 
-void tws_media_event(LmpConnection *link, int event, void *context)
+static void tws_media_event(LmpConnection *link, int event, void *context)
 {
     (void)link;
-    if (event == MEDIA_SENT || event == MEDIA_LAST) {
-        TransmitPacket *packet = *(TransmitPacket **)context;
-        tws_media_exchange(NULL, packet->data + 4, 1, NULL);
-        task_post(tws_name, MEDIA_ACK, 0, NULL);
-    } else if (event == MEDIA_ACK) {
-        interrupt_lock();
-        tws_media_exchange(NULL, NULL, 0, NULL);
-        interrupt_unlock();
+    switch (event) {
+        case MEDIA_SENT:
+        case MEDIA_LAST: {
+            TransmitPacket *packet = *(TransmitPacket **)context;
+            tws_media_exchange(NULL, packet->data + 4, 1, NULL);
+            task_post(tws_name, MEDIA_ACK, 0, NULL);
+            break;
+        }
+        case MEDIA_ACK:
+            interrupt_lock();
+            tws_media_exchange(NULL, NULL, 0, NULL);
+            interrupt_unlock();
+            break;
     }
 }
 
 #pragma code_seg()
+
+const TwsChannel tws_media_channel = {TWS_MEDIA_CHANNEL,  1,
+                                      tws_media_build,    tws_media_sent,
+                                      tws_media_exchange, tws_media_sent,
+                                      tws_media_receive,  tws_media_event};
