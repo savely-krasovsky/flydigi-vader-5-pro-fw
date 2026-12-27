@@ -1216,8 +1216,15 @@ SMP, ATT, GATT and profile modules. The region report attributes the
 original range to the common entry. This is a source mapping only.
 
 [Classic signaling](bluetooth/signaling.c) handles incoming and outgoing
-SDP and HID channels. When configuring RFCOMM the host reads the two
-bytes at offset six of the constant table, between the HCI format strings
+SDP and HID channels. [Connection requests](bluetooth/channels.c) stage
+a 17-byte H4 template in a 100-byte buffer, as in channel configuration.
+The host writes a new identifier, copies the template including its
+identifier of 2, then restores the new value. [Tests](tests/diff_channels.py)
+observe all three writes and check the 16-byte ACL span and the unused
+83 bytes on the stack when the host sends the request.
+
+When configuring RFCOMM the host reads the two bytes at offset six of the
+constant table, between the HCI format strings
 and the device names. They are zero in the image. Changing only this pair
 in the emulator changes the outgoing channel ID in both builds.
 [Tests](tests/diff_signaling.py) compare the

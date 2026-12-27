@@ -26,7 +26,10 @@ typedef struct {
     uint8_t code, identifier, size[2], service[2], source[2];
 } ConnectionRequest;
 
-_Static_assert(sizeof(ConnectionRequest) == 17 && offsetof(ConnectionRequest, service) == 13,
+_Static_assert(sizeof(ConnectionRequest) == 17 && offsetof(ConnectionRequest, handle) == 1 &&
+                   offsetof(ConnectionRequest, identifier) == 10 &&
+                   offsetof(ConnectionRequest, service) == 13 &&
+                   offsetof(ConnectionRequest, source) == 15,
                "L2CAP connection request");
 
 static const ConnectionRequest connection_request = {.type = HCI_ACL,
@@ -47,15 +50,28 @@ void channels_connect(unsigned service)
     if (cid > UINT8_MAX)
         cid = FIRST_DYNAMIC_CID + 4;
     controller.channels.last = cid;
-    controller.signal_id++;
 
-    ConnectionRequest request = connection_request;
-    request.handle = controller.connection_handle;
-    request.identifier = controller.signal_id;
-    if (service == PSM_SDP || service == PSM_HID_CONTROL || service == PSM_HID_INTERRUPT)
-        request.service[0] = service;
-    request.source[0] = cid;
-    request.source[1] = cid >> 8;
-    hci_send_acl((const uint8_t *)&request + 1, sizeof request - 1);
+    /* Connect and Configure each stage a complete H4 signaling packet
+     * in a 100-byte workspace. The transport supplies the type byte. */
+    union {
+        ConnectionRequest request;
+        uint8_t bytes[100];
+    } packet;
+    /* The host writes the new identifier before copying the template,
+     * then restores it over the template's identifier. */
+    packet.request.identifier = ++controller.signal_id;
+    for (unsigned i = 0; i < sizeof connection_request; ++i)
+        packet.bytes[i] = ((const uint8_t *)&connection_request)[i];
+    packet.request.identifier = controller.signal_id;
+    packet.request.handle = controller.connection_handle;
+    if (service == PSM_HID_INTERRUPT || service == PSM_HID_CONTROL || service == PSM_SDP) {
+        packet.request.service[0] = service;
+        packet.request.service[1] = 0;
+    }
+
+    const uint8_t *source = (const uint8_t *)&controller.channels.last;
+    packet.request.source[0] = source[0];
+    packet.request.source[1] = source[1];
+    hci_send_acl(packet.bytes + 1, sizeof packet.request - 1);
     controller.acl_sent++;
 }
