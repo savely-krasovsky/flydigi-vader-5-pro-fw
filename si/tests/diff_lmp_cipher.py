@@ -20,9 +20,10 @@ def compare(elf, app):
     require(cipher != 0, "Authentication state")
     pair.windows += ((cipher, 69),)
     pair.call("lmp_initial_random", 0x1E27688, FIRST, DATA)
-    for reason in (5, 35):
+    for reason in (5, 35, 0x105, 0xFF23):
         pair.call("lmp_challenge_rejected", 0x1E273EE, FIRST, reason)
-        require(event(pair) == bytes([6, 3, 0 if reason == 35 else reason, 8, 0]), "HCI status")
+        status = reason & 255
+        require(event(pair) == bytes([6, 3, 0 if status == 35 else status, 8, 0]), "HCI status")
     for role in (0, 1):
         for state in (0, 4, 32, 36):
             for cpu in pair.both:
@@ -66,8 +67,10 @@ def compare_sdk(elf, app):
         cpu.store(FIRST+58, bytes(range(32, 48)))
         cpu.write(FIRST+74, "B", 16)
         cpu.write(FIRST+41, "B", 64)
+        cpu.write(FIRST+78, "H", 0x0442)
     pair.call("lmp_receive_challenge", 0x1E27734, FIRST, DATA, budget=150000)
     require(pop(pair, link) is None, "Deferred challenge")
+    require(pair.factory.read(FIRST+78, "H") == (0x04C2,), "Preserve other mode flags")
     cipher, = pair.factory.read(FIRST+128, "I")
     pair.windows += ((cipher, 69),)
     for cpu in pair.both:

@@ -28,7 +28,7 @@ void lmp_respond_to_challenge(LmpConnection *connection, uint8_t *random);
 void lmp_receive_challenge(LmpConnection *connection, const uint8_t *random);
 void lmp_expect_response(LmpConnection *connection);
 void lmp_receive_response(LmpConnection *connection, const uint8_t *response);
-void lmp_challenge_rejected(LmpConnection *connection, uint8_t reason);
+void lmp_challenge_rejected(LmpConnection *connection, unsigned reason);
 void lmp_receive_mode(LmpConnection *connection);
 void lmp_receive_size(LmpConnection *connection, uint8_t size);
 void lmp_start_accepted(LmpConnection *connection);
