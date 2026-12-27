@@ -3,49 +3,56 @@
 #include "bluetooth/radio_config.h"
 #include "driver/br23.h"
 #include "driver/delay.h"
+#include "system/log.h"
+
+extern const uint8_t log_tag_const_d_Analog;
+#define ANALOG_DEBUG(...) BR23_DEBUG(log_tag_const_d_Analog, __VA_ARGS__)
 
 enum { PLL_HIGH = 1, PLL_LOW = 2, MIN_FREQUENCY = 74, MAX_FREQUENCY = 167 };
+enum { BANK_SHIFT = 22, BANK_MASK = 127 };
 
-static inline void select_bank(unsigned bank)
-{
-    WIRELESS_ANALOG[11] &= ~(127u << 22);
-    WIRELESS_ANALOG[11] |= (bank & 127u) << 22;
-}
+/* BR23 drives a field low before latching the new value. During a
+ * coarse probe the bank offset is selected between the two writes. */
+#define PLL_TUNE(frequency)                                                                        \
+    do {                                                                                           \
+        WIRELESS_ANALOG[12] &= ~0xffu;                                                             \
+        WIRELESS_ANALOG[12] |= (frequency);                                                        \
+    } while (0)
+#define PLL_SELECT(bank)                                                                           \
+    do {                                                                                           \
+        WIRELESS_ANALOG[11] &= ~(BANK_MASK << BANK_SHIFT);                                         \
+        WIRELESS_ANALOG[11] |= ((bank) & BANK_MASK) << BANK_SHIFT;                                 \
+    } while (0)
 
-static inline void tune(unsigned frequency)
-{
-    WIRELESS_ANALOG[12] &= ~0xffu;
-    WIRELESS_ANALOG[12] |= frequency;
-}
-
-static inline unsigned read_lock(void)
-{
-    WIRELESS_ANALOG[9] &= ~0x80u;
-    delay(5 * radio_config.cycles_per_us);
-    WIRELESS_ANALOG[9] |= 0x80;
-    delay(60 * radio_config.cycles_per_us);
-    unsigned status = WIRELESS_ANALOG[30];
-    status |= WIRELESS_ANALOG[30];
-    status |= WIRELESS_ANALOG[30];
-    return (status >> 1) & 3;
-}
+/* Restart the detector and keep any lock indication from the three samples. */
+#define PLL_MEASURE(result)                                                                        \
+    do {                                                                                           \
+        WIRELESS_ANALOG[9] &= ~0x80u;                                                              \
+        delay(5 * radio_config.cycles_per_us);                                                     \
+        WIRELESS_ANALOG[9] |= 0x80;                                                                \
+        delay(60 * radio_config.cycles_per_us);                                                    \
+        unsigned status = WIRELESS_ANALOG[30];                                                     \
+        status |= WIRELESS_ANALOG[30];                                                             \
+        status |= WIRELESS_ANALOG[30];                                                             \
+        (result) = (status >> 1) & 3;                                                              \
+    } while (0)
 
 /* Probe the middle, then both ends of each group of sixteen banks. */
-static unsigned first_bank(void)
+static uint8_t first_bank(void)
 {
     enum { MIDDLE, LOW, HIGH };
     enum { GROUP_WIDTH = 16, LAST_IN_GROUP = GROUP_WIDTH - 1, CENTER = 7 };
-    uint16_t middle = 0, low = 0, high = 0;
-    tune(RADIO_TUNE_BASE);
-    for (uint16_t center = CENTER; center < 120; center += GROUP_WIDTH) {
-        for (uint16_t probe = MIDDLE; probe <= HIGH; ++probe) {
-            unsigned bank = center;
-            if (probe == LOW)
-                bank -= CENTER;
-            else if (probe == HIGH)
-                bank += LAST_IN_GROUP - CENTER;
-            select_bank(bank);
-            uint16_t lock = read_lock();
+    uint16_t probe, center, lock;
+    uint16_t low = 0, high = 0, middle = 0;
+    uint16_t selected = 0;
+
+    PLL_TUNE(RADIO_TUNE_BASE);
+    for (center = CENTER; center < 120; center += GROUP_WIDTH) {
+        for (probe = MIDDLE; probe <= HIGH; ++probe) {
+            PLL_SELECT(probe == MIDDLE
+                           ? center
+                           : center + (probe == LOW ? -CENTER : LAST_IN_GROUP - CENTER));
+            PLL_MEASURE(lock);
             if (probe == MIDDLE)
                 middle = lock;
             else if (probe == LOW)
@@ -53,34 +60,46 @@ static unsigned first_bank(void)
             else
                 high = lock;
         }
-        if (high != middle || low != middle)
-            return center | LAST_IN_GROUP;
+        if (high != middle || low != middle) {
+            selected = center;
+            break;
+        }
     }
-    return LAST_IN_GROUP;
+    ANALOG_DEBUG("PLL probes %u", probe);
+    return selected | LAST_IN_GROUP;
 }
 
 static void measure_banks(void)
 {
     uint8_t *limit = radio_config.bank_limit;
-    uint8_t lower = MIN_FREQUENCY;
-    uint8_t previous = MIN_FREQUENCY;
-    limit[31] = first_bank();
-    for (unsigned i = 0; i < 31; ++i) {
-        select_bank(limit[31] - i);
-        uint8_t upper = lower;
+    uint8_t previous = MIN_FREQUENCY, upper, lower = MIN_FREQUENCY;
+    radio_config.first_bank = first_bank();
+    for (unsigned i = 0; i < RADIO_BANK_LIMITS; ++i) {
+        uint8_t selected = radio_config.first_bank - i;
+        PLL_SELECT(selected);
+        ANALOG_DEBUG("PLL bank %u index %u", selected, i);
+        upper = lower;
         for (;;) {
-            tune(upper);
-            unsigned state = read_lock();
+            PLL_TUNE(upper);
+            unsigned state;
+            PLL_MEASURE(state);
             if (state == PLL_HIGH)
                 break;
-            if (state == PLL_LOW)
+            /* A low indication advances both endpoints. Without one
+             * only the upper search bound can reach saturation. */
+            if (state == PLL_LOW) {
                 lower = upper;
-            if (++upper > MAX_FREQUENCY) {
+                if (++upper > MAX_FREQUENCY) {
+                    lower = upper = MAX_FREQUENCY;
+                    break;
+                }
+            } else if (++upper > MAX_FREQUENCY) {
                 upper = MAX_FREQUENCY;
                 break;
             }
         }
         limit[i] = (previous + lower + 3) / 2;
+        ANALOG_DEBUG("PLL low %u high %u limit %u", lower, upper, limit[i]);
         previous = upper;
     }
 }
@@ -95,9 +114,10 @@ uint8_t radio_scan_banks(unsigned frequency_mhz)
     measure_banks();
 
     uint8_t code = RADIO_TUNE_BASE + frequency_mhz - RADIO_BAND_START_MHZ;
-    tune(code);
+    PLL_TUNE(code);
     uint8_t bank = radio_pll_bank(code);
-    select_bank(bank);
+    PLL_SELECT(bank);
+    ANALOG_DEBUG("PLL selected %u", bank);
     WIRELESS_ANALOG[10] &= ~0x20u;
     return bank;
 }

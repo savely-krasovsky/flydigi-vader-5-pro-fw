@@ -212,7 +212,7 @@ $(OUT)/usb/standard.o: OPT := -Os
 # Expand the constant switch and USB pad settings in the power-off hook.
 $(OUT)/driver/board_off.o: OPT := -Os
 # Specialize the common sweep logic for each analog measurement port.
-$(addprefix $(OUT)/bluetooth/,radio_scan.o radio_measure.o radio_dc.o): OPT := -Os
+$(addprefix $(OUT)/bluetooth/,radio_measure.o radio_dc.o): OPT := -Os
 # The Classic receive IRQ specializes both DMA banks and discovery states.
 $(addprefix $(OUT)/bluetooth/,classic_rx.o discovery_irq.o random_page.o \
            inquiry_rx.o radio_rx.o radio_test_rx.o role_rx.o): OPT := -Os

@@ -22,6 +22,7 @@ class RadioHardware:
         self.accesses = []
         self.gain_words = []
         self.gain_steps = []
+        self.bank_steps = []
         self.power_accesses = []
         self.group = 3
         self.lock_offset = 0
@@ -39,10 +40,12 @@ class RadioHardware:
             if self.group is None:
                 # A uniform lock status in all eight groups, including
                 # nonzero status, still falls back to the first group.
-                return self.slope
+                return self.slope or 0
             if bank != self.group*16 + self.lock_offset:
                 return 0
             return int(self.lock_sample in (None, sample))
+        if self.slope is None:
+            return 0
         if self.slope == 3:
             return 2
         distance = frequency - 74 - ((first-bank) & 127) * self.slope
@@ -60,7 +63,9 @@ class RadioHardware:
             self.power_accesses.append((write, self.cpu.pc))
         if write:
             self.regs[address] = value
-            if address == AGC+24:
+            if address == ANALOG+44:
+                self.bank_steps.append(self.cpu.steps)
+            elif address == AGC+24:
                 require(value == 0, "AGC program starts at address zero")
                 self.gain_words.clear()
                 self.gain_steps.clear()
@@ -165,17 +170,20 @@ def compare_analog(elf, app):
 def compare_scan(elf, app):
     pair = radio_pair(elf, app)
     factory = pair.factory
+    # Vary the fine sweep independently of which coarse probe fires.
+    profiles = ((0, 7, 0), (1, 0, 1), (2, 15, 2), (3, 0, None), (None, 15, None))
     for group in (*range(8), None):
-        for slope in (0, 1, 2, 3):
+        for slope, offset, sample in profiles:
             for cpu in pair.both:
                 cpu.group = group
                 # Expose each of the three lock reads in isolation and
                 # move the transition between the center and both ends.
-                cpu.lock_offset = (7, 0, 15, 0)[slope]
-                cpu.lock_sample = (0, 1, 2, None)[slope]
+                cpu.lock_offset = offset
+                cpu.lock_sample = sample
                 cpu.probes.clear()
+                cpu.bank_steps.clear()
                 cpu.slope = slope
-                cpu.write(CONFIG+11, "B", slope)
+                cpu.write(CONFIG+11, "B", slope or 0)
                 cpu.store(CONFIG+24, b"\xff"*32)
                 cpu.records[110] = bytes(6)
                 cpu.records[93] = bytes(20)
@@ -183,9 +191,25 @@ def compare_scan(elf, app):
             groups = 8 if group is None else group + 1
             probes = [16*g+offset for g in range(groups) for offset in (7, 0, 15) for _ in range(3)]
             require(factory.probes == probes, "Three lock samples at the center, low and high banks")
-            # A constant low lock drives the upper code to 167 even on
-            # the first bank. Other slopes move each threshold uniformly.
-            limits = [122]+[168]*30 if slope == 3 else [75+i*slope for i in range(31)]
+            # The sweep writes the initial control word once, then clears
+            # and sets the bank for every coarse probe and each fine step.
+            # Compare instruction intervals including the first reload of
+            # the selected bank and the two distinct saturation paths.
+            writes = 1 + 2 * (3 * groups + 31)
+            strobes = []
+            for cpu in pair.both:
+                steps = cpu.bank_steps[:writes]
+                require(len(steps) == writes, "Incomplete PLL bank sweep")
+                strobes.append([step - steps[0] for step in steps])
+            require(strobes[0] == strobes[1], "PLL bank strobe spacing")
+            # Both saturation paths reach code 167. Only a low indication
+            # also moves the lower endpoint away from its initial code 74.
+            if slope is None:
+                limits = [75] + [122]*30
+            elif slope == 3:
+                limits = [122] + [168]*30
+            else:
+                limits = [75+i*slope for i in range(31)]
             require(factory.load(CONFIG+24, 31) == bytes(limits), "Measured PLL thresholds")
             first, = factory.read(CONFIG+55, "B")
             require(first == (group or 0)*16 + 15, "First bank with a lock transition")
