@@ -202,6 +202,53 @@ def verify_link(pair, frame, peer, role):
     return link
 
 
+def scan_result_handoff(elf, app, accepting):
+    pair = setup(elf, app)
+    pair.call("radio_start_page_scan", 0x1E235FC)
+    active, = pair.factory.read(PAGE_SCAN, "I")
+    frame, = pair.factory.read(active+120, "I")
+    pending = pair.call("bt_malloc", 0x1E1C952, 124, result=True)
+    require(pending, "Previous page scan")
+    fire(pair, TIMEOUT, 1)
+    receive(pair, frame, GOOD, 3)
+    for cpu in pair.both:
+        cpu.store(active+31, fhs())
+    if accepting:
+        receive(pair, frame, GOOD | 2, 7, bit=87)
+
+    # The request selected for the response can change at the RX window
+    # or acceptance alarm. The peer still belongs to the incoming frame.
+    trigger = ALARM if accepting else RX_WINDOW
+    for cpu in pair.both:
+        cpu.store(pending, cpu.load(active, 124))
+        cpu.write(active+94, "B", 6)
+        cpu.store(active+96, PEER[::-1])
+        cpu.write(active+52, "H", 400)
+        cpu.write(PAGE_SCAN, "I", pending)
+
+        def select(address, width, write, value, cpu=cpu):
+            if address == trigger and write == accepting:
+                cpu.write(PAGE_SCAN, "I", active)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(select)
+    if accepting:
+        receive(pair, frame, GOOD | 1, 9, bank=1, bit=55)
+    else:
+        receive(pair, frame, GOOD | 2, 7, bit=87)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+    if accepting:
+        verify_link(pair, frame, PEER, 1)
+    else:
+        require(pair.factory.read(active+1, "B") == (2,), "Advance the active scan")
+        require(pair.factory.read(active+52, "H") == (400,), "Leave the next scan edge intact")
+        require(pair.factory.read(pending+52, "H") == (87,), "Capture the original FHS edge")
+        require(pair.factory.read(pending+112, "I") == (0x54320-7+1,), "Correct peer clock")
+        require(pair.factory.read(frame+12, "B") == (3,), "Reply with the received LT_ADDR")
+    return pair.results()
+
+
 def compare_scan(elf, app):
     counts, reached = Counter(), set()
     for bit, alarm in product((0, 87, 88, 400), (0, 1)):
@@ -232,6 +279,10 @@ def compare_scan(elf, app):
         verify_link(pair, frame, PEER, 1)
         counts += pair.counts
         reached.update(pair.factory.coverage())
+    for accepting in (False, True):
+        calls, covered = scan_result_handoff(elf, app, accepting)
+        counts += calls
+        reached.update(covered)
     return counts, reached
 
 
@@ -266,6 +317,44 @@ def page_train_handoff(pair, page, now):
     pair.call("bt_free", 0x1E1E05C, previous)
 
 
+def page_completion_handoff(elf, app):
+    pair = setup(elf, app)
+    for cpu in pair.both:
+        cpu.store(REQUEST, PEER)
+        cpu.store(INFO+115, PEER[::-1])
+    pair.call("radio_start_page", 0x1E23B8E, 2, 0x8444)
+    active, = pair.factory.read(PAGE, "I")
+    frame, = pair.factory.read(active+108, "I")
+    receive(pair, frame, GOOD, 10)
+    receive(pair, frame, GOOD, 11, bank=1)
+    previous = pair.call("bt_malloc", 0x1E1C952, 116, result=True)
+    require(previous, "Previous page")
+    callback = 0x1DF7270
+    for cpu in pair.both:
+        cpu.store(previous, cpu.load(active, 116))
+        cpu.write(previous+112, "I", callback)
+        cpu.write(active+108, "I", 0)
+        cpu.write(PAGE, "I", previous)
+
+        def complete(address, status, *_, cpu=cpu):
+            cpu.events.append(("page", address, status))
+
+        def select(address, width, write, value, cpu=cpu):
+            if address == MASK and write and not value & TIMEOUT:
+                cpu.write(PAGE, "I", active)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.hook(callback, complete)
+        cpu.cpu.set_mmio(select)
+    receive(pair, frame, GOOD, 12)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(("page", previous+84, 0) in cpu.events, "Complete the page that owned the alarm")
+        require(cpu.read(previous+108, "II") == (0, 0), "Retire the frame and callback")
+    verify_link(pair, frame, PEER, 0)
+    return pair.results()
+
+
 def compare_page(elf, app):
     pair = setup(elf, app)
     for cpu in pair.both:
@@ -283,7 +372,9 @@ def compare_page(elf, app):
         receive(pair, frame, status, 20000+i, bank=i & 1)
     require(pair.factory.read(PAGE, "I") == (0,), "Page released")
     verify_link(pair, frame, PEER, 0)
-    return pair.results()
+    calls, reached = page_completion_handoff(elf, app)
+    counts, covered = pair.results()
+    return calls + counts, reached | covered
 
 
 def search_handoff(pair, search, frame):
@@ -502,6 +593,47 @@ def observe_role_release(pair, link, switch, scan):
     return releases, [request, replacement]
 
 
+def observe_role_sync(pair, switch, request, frame, bank, offset):
+    # Map only the scan record through the callback window. Observe
+    # peer clock updates and descriptor phase on opposite slot edges.
+    mirror = 0x30000
+    traces = []
+    for cpu in pair.both:
+        trace = []
+        traces.append(trace)
+        cpu.write(switch+8, "I", mirror)
+
+        def observe(address, width, write, value, cpu=cpu, trace=trace):
+            pos = address - mirror
+            if not 0 <= pos <= 124 - width:
+                if address == RX_WINDOW:
+                    trace.append("set" if write else "get")
+                return cpu.mmio(address, width, write, value)
+            if pos == 112:
+                trace.append((width, value if write else None))
+            if write:
+                cpu.store(request+pos, value.to_bytes(width, "little"))
+            else:
+                return int.from_bytes(cpu.load(request+pos, width), "little")
+
+        cpu.cpu.set_mmio(observe)
+    receive(pair, frame, GOOD | 2, 31, bank=bank)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        cpu.write(switch+8, "I", request)
+    clock = 0x54320 - 31
+    expected = [(4, clock), "set", "get"]
+    if offset:
+        clock += 2
+        expected.append((4, clock))
+    slots, phase = divmod(offset - 33, 625)
+    if slots:
+        expected.append((4, clock - slots))
+    expected.append((4, None))
+    require(traces == [expected, expected], f"Role sync clock publication {traces}")
+    require(pair.factory.read(frame+56, "H") == (phase,), "Role sync bit offset")
+
+
 def compare_roles(elf, app):
     counts, reached = Counter(), set()
     timing = [(offset, False) for offset in (0, 32, 33, 657, 658)]
@@ -535,7 +667,10 @@ def compare_roles(elf, app):
             for cpu in pair.both:
                 cpu.store(request+31, fhs())
             receive(pair, frame, 0x8002, 30, bank=bank)
-            receive(pair, frame, GOOD | 2, 31, bank=bank)
+            if bank:
+                observe_role_sync(pair, switch, request, frame, bank, offset)
+            else:
+                receive(pair, frame, GOOD | 2, 31, bank=bank)
             require(pair.factory.read(request+1, "B") == (1,), "Scan sync packet")
             if offset == 0:
                 fire(pair, TIMEOUT, 43)
