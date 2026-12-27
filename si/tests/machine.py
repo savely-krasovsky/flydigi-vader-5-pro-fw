@@ -57,7 +57,9 @@ def load_elf(data):
                 and symbol.name != "__flash_start"):
             imports[address] = symbol.name
     # Reserve flash for the load image of the RAM segments as well.
-    return max(high, DATA + DATA_SIZE), contents, symbols, imports
+    end = max(high, symbols.get("__ram_load", DATA) + DATA_SIZE)
+    require(end <= 0x2000000, "Invalid PI32v2 RAM load bounds")
+    return end, contents, symbols, imports
 
 
 class Machine:
@@ -92,7 +94,8 @@ class Machine:
         if app is not None:
             c.map(FLASH, len(app), writable=False)
             c.poke(FLASH, app)
-            c.poke(0, app[DATA - FLASH:DATA - FLASH + DATA_SIZE])
+            # The BR23 RAM copy occupies the tail even if development code grows.
+            c.poke(0, app[-DATA_SIZE:])
         else:
             high, contents, symbols, self.imports = load_elf(Path(elf).read_bytes())
             # Fetch regions consist of halfwords. A trailing string may end on an odd byte.

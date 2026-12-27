@@ -75,8 +75,9 @@ ifeq ($(SDK),1)
 IMAGE ?= layout
 image: $(OUT)/$(IMAGE).bin
 
-$(OUT)/application.elf: reconstruction/application.ld $(LAYOUT_OBJECTS) $(LINK_INPUTS) \
-                        reconstruction/reset.ld reconstruction/data.ld
+$(OUT)/development.elf: private LINK += --defsym=__relocate_cfg=1
+$(OUT)/application.elf $(OUT)/development.elf: reconstruction/application.ld $(LAYOUT_OBJECTS) \
+        $(LINK_INPUTS) reconstruction/reset.ld reconstruction/data.ld
 	$(call link,$(LAYOUT_OBJECTS))
 
 $(OUT)/%.bin: $(OUT)/%.elf tools/image.py

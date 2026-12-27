@@ -30,7 +30,8 @@ The exact SDK release used by Flydigi is unknown.
 The [independent link](reconstruction/application.ld) builds
 `si/out/sdk/application.bin` without reference bytes, comparison maps or
 research sources. The boot test runs the flat file with simulated ROM and
-peripherals. The ELF supplies symbols for observations.
+peripherals. The ELF supplies symbols for observations. For experiments
+that need more space, see the separate [offline development image](docs/building.md#offline-development-image).
 
 To compare against the original, first [set up Main](../main/README.md).
 The reference goes in `work/si`, outside version control.

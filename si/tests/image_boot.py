@@ -10,22 +10,29 @@ from board import CONTROLLER, packet
 from boot_contract import check_board, check_flat, compare_initial_data, prepare_loader
 from diff_dongle import boot_model, boot_pointers, check_hci, compare_state
 from diff_reset import copied_zeros
-from machine import FLASH, DATA, DATA_SIZE, reference, require
+from machine import FLASH, reference, require
 
-def run(elf, binary, stock):
+
+def load_flat(elf, binary):
+    """Verify the flash and RAM content before booting the flat file."""
     image = binary.read_bytes()
-    require(len(image) == DATA + DATA_SIZE - FLASH, "Application length")
     with elf.open("rb") as stream:
         obj = ELFFile(stream)
         relocated = obj.get_section_by_name(".application") is not None
-        for name, start, size in copied_zeros(obj):
-            offset = DATA - FLASH + start
-            require(image[offset:offset + size] == bytes(size), f"{name} in the RAM load image")
         symbols = {s.name: s["st_value"] for s in
                    obj.get_section_by_name(".symtab").iter_symbols() if s.name}
         check_flat(obj, symbols, image)
+        for name, start, size in copied_zeros(obj):
+            offset = symbols["__ram_load"] - FLASH + start
+            require(image[offset:offset + size] == bytes(size), f"{name} in the RAM load image")
+    return image, symbols, relocated
+
+
+def run(elf, binary, stock):
+    image, symbols, relocated = load_flat(elf, binary)
     if stock is not None:
         app = reference(stock)
+        require(len(image) == len(app), "The comparison needs the original RAM load address")
         pointers = boot_pointers(symbols, relocated=relocated)
         compare_initial_data(app, image, symbols, pointers)
         equal = sum(a == b for a, b in zip(image, app, strict=True))

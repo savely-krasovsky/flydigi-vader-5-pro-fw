@@ -19,8 +19,17 @@ UNUSED = 0x5A5A5A5A
 
 def check_flat(elf, symbols, image):
     require(elf["e_entry"] == symbols["si_reset"] == FLASH, "Image reset vector")
-    require(symbols["__ram_load"] == DATA and symbols["__ram_size"] == DATA_SIZE,
+    # app_area_head starts at physical offset 0x3000. The development
+    # profile can place cfg_tool.bin after the program within PRCT.
+    development = symbols.get("__relocate_cfg", 0)
+    require(development in (0, 1), "Unexpected cfg_tool.bin relocation mode")
+    limit = 0x1E00000 + (0x39000 - 0x3000) - 0x370 if development else DATA + DATA_SIZE
+    load = symbols["__ram_load"]
+    require(load == symbols["__flash_end"] and load >= DATA and load % 4 == 0 and
+            symbols["__ram_size"] == DATA_SIZE and load + DATA_SIZE <= limit,
             "BR23 RAM load")
+    require(FLASH + len(image) == symbols["__external_load"] == load + DATA_SIZE,
+            "Application length")
     require(symbols["__bss_start"] == BSS and symbols["__bss_size"] == USB_BUFFERS-BSS and
             symbols["__heap_start"] == HEAP, "BSS and USB DMA boundaries")
     dma = []
@@ -34,8 +43,8 @@ def check_flat(elf, symbols, image):
                 continue
             dma.append((start, end, section.name))
         else:
-            require(end <= DATA_SIZE or FLASH <= start < end <= DATA, section.name)
-            offset = (DATA+start if end <= DATA_SIZE else start) - FLASH
+            require(end <= DATA_SIZE or FLASH <= start < end <= load, section.name)
+            offset = (load+start if end <= DATA_SIZE else start) - FLASH
             require(image[offset:offset+end-start] == section.data(), f"Flat image {section.name}")
     require(sorted(dma) == [(USB_BUFFERS, 0x119F8, ".bss.control_dma"),
                             (0x119F8, 0x11B08, ".bss.usb_bulk"),
@@ -71,6 +80,8 @@ def interrupt(cpu, line):
 
 
 def check_board(cpu, *, usb=False):
+    require(cpu.regs[0x101074] == FLASH and cpu.regs[0x101070] == cpu.symbols.get("__ram_load", DATA),
+            "Flash execution bounds after reset")
     vectors = [UNUSED]*64
     controls = [0]*8
     # Line, priority, original entry and linked handler.
