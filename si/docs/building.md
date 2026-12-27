@@ -128,10 +128,11 @@ flashable package. A successful check proves neither physical boot support
 nor the availability of flash beyond that range.
 
 `make -C si check-development` links a separate test program with an
-[extra C module](../tests/link/development.c). A dirty-RAM reset and a
-Bluetooth startup precede calls that exercise a 2 KiB lookup table,
-initialized state and a zero-initialized history. The same check tests
-the flash bounds at each limit and one word beyond it. The module is
+[extra C module](../tests/link/development.c). It executes a cold start and
+a restart from the same [simulated NOR](storage.md#spi0-and-instruction-fetch)
+with the defaults following the linked program. Calls after startup exercise
+a 2 KiB lookup table, initialized state and a zero-initialized history.
+The test checks each size limit and one word beyond it. The module is
 absent from both regular images.
 
 ## Build and test the recovered code

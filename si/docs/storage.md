@@ -24,16 +24,33 @@ the requested length even if the device rejects a write past its limit.
 The [NOR model](../tests/nor.py) tracks every page request, enforces page
 boundaries and programs synthetic bytes by clearing bits only.
 
-The [shared NOR boot](../tests/nor_boot.py) places the directory,
-application, configuration defaults, address sector and both VM banks in
-one simulated mapping. The directory and sector placement are synthetic.
-The application starts at `0x1e000c0` and ends just before `0x1e3541c`.
-The model keeps the busy bit high for one extra status read on each
-program operation and two on each erase. With an erased store both
-images erase the VM sectors and program 38 bytes in four commands.
-The directory, code, RAM load image and defaults remain unchanged.
-After a restart the board reads its saved address and measured trim
-without programming or erasing any sector.
+The [shared NOR boot](../tests/nor_boot.py) reconstructs the application
+directory order and offsets from the 3.6.0.5 SDFILE headers. The model maps
+physical offset `0x3000` at `0x1e00000`. The six 32-byte entries are
+`app_area_head`, `app.bin`, `cfg_tool.bin`, `VM`, `PRCT` and `BTIF`.
+The program and defaults use relative offsets. VM, protection and BTIF
+use absolute flash offsets. The loader parameters, directory checksums,
+configuration and writable records are synthetic. Execution starts at the
+application reset vector without running a bootloader.
+
+| Region | NOR start | End (exclusive) |
+| --- | --- | --- |
+| Application directory | `0x3000` | `0x30c0` |
+| Application including the RAM copy | `0x30c0` | `0x3841c` |
+| Configuration defaults | `0x3841c` | `0x3878c` |
+| Protected range (PRCT) | `0` | `0x39000` |
+| Two VM banks | `0x7c000` | `0x7e000` |
+| Bluetooth address sector (BTIF) | `0x7e000` | `0x7f000` |
+
+The model checks the mounted addresses, flash window and sizes. It rejects
+program or erase requests outside VM and BTIF and verifies all mapped bytes
+outside these sectors after startup. It keeps the busy bit high for one
+extra status read on each program operation and two on each erase. With an
+erased store both images erase the VM sectors and program 38 bytes in four
+commands. A fresh CPU restores the address and measured trim without another
+write or erase. The [development test](building.md#offline-development-image)
+also runs both starts with defaults following the linked program. These
+checks leave physical loader support for other program sizes unverified.
 
 During the first sector erase the model raises Timer 1. During the
 address write it raises the ADC completion interrupt. Both arrive

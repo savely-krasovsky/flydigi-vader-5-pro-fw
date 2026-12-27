@@ -1,30 +1,32 @@
 """Cold boot and restart with SDFILE and the running image on one simulated NOR."""
 
 from board import CONTROLLER
-from boot_contract import check_board, prepare_loader
+from boot_contract import (APP_OFFSET, CONFIG_SIZE, PROTECTED_END, SDFILE_ROOT as ROOT,
+                           check_board, prepare_loader)
 from diff_adc import ADC, LAST, READY, RESULT
 from diff_boot import BOOT, PARAMETERS
 from diff_dongle import boot_model, compare_state
 from diff_user_config import BT, SETTINGS
-from diff_vfs import header
+from diff_vfs import IMAGE, header
 from files import entry
 from flash import SFC
 from flash_port import ACTIVE
 from kernel import DEADLINE, LOCK_DEPTH, TICKS
 from machine import DATA, DATA_SIZE, FLASH, VECTORS, require
-from nor import BASE, LIMIT
+from nor import LIMIT, STATE, WINDOW
 from sleep import CLIENT, POWER, SYSTEM
 from timers import HIGH_TICKS, LINE as TIMER1_IRQ
+from vm import CURRENT
 
-# Synthetic directory and sector locations. Only the application load
-# addresses are fixed by the BR23 executable.
-ROOT = 0x1E00000
-END = DATA + DATA_SIZE
+# The first SDFILE application directory maps flash offset 0x3000 at
+# 0x1e00000. Its six entries end at the BR23 reset vector. Only synthetic
+# configuration data follow the flat program. No loader is executed.
 SECTOR = 4096
-BTIF = (END+SECTOR-1) & -SECTOR
-VM = BTIF+SECTOR
-VM_OFFSET = BASE+VM-ROOT
-CAPACITY = ROOT+LIMIT-BASE
+ADDRESS_BOOK, CONFIG_REGIONS = 0x6D98, 0x6E58
+VM_OFFSET, BTIF_OFFSET = 0x7C000, 0x7E000
+VM = ROOT + VM_OFFSET - APP_OFFSET
+BTIF = ROOT + BTIF_OFFSET - APP_OFFSET
+CAPACITY = ROOT + LIMIT - APP_OFFSET
 NAME = b"Simulated board"
 
 
@@ -37,25 +39,38 @@ def defaults():
 
 
 class VolumeBoot(boot_model()):
+    physical_base = APP_OFFSET
     mapped_base = ROOT
 
+    def __init__(self, *, app):
+        self.config = FLASH + len(app)
+        self.resources = self.config + CONFIG_SIZE
+        require(DATA + DATA_SIZE <= self.config and self.resources-ROOT+APP_OFFSET <= PROTECTED_END,
+                "Program and defaults must fit within PRCT")
+        super().__init__(app=app)
+
     def map_nor(self):
-        # Machine has already mapped [FLASH, END) read-only.
-        for start, stop in ((ROOT, FLASH), (END, CAPACITY)):
+        # Machine already maps the application code and RAM load image.
+        for start, stop in ((ROOT, FLASH), (self.config, CAPACITY)):
             self.cpu.map(start, stop-start, writable=False)
             self.store(start, b"\xff"*(stop-start))
 
     def install_volume(self):
         config = defaults()
-        require(END+len(config) <= BTIF, "Configuration overlaps address sector")
+        require(len(config) <= CONFIG_SIZE, "Oversized configuration")
         self.seed_cache(VM >> 12)
-        self.write(PARAMETERS, "IIIHH8s", ROOT, BASE, ROOT, 0x1234, 0x3210, bytes(range(8)))
-        self.store(ROOT, header(b"root", 0, VM+2*SECTOR-ROOT, 3))
-        self.store(ROOT+32, header(b"app.bin", FLASH-ROOT, END-FLASH))
-        self.store(ROOT+64, header(b"btif", BTIF-ROOT, SECTOR))
-        self.store(ROOT+96, header(b"vm", VM_OFFSET, 2*SECTOR, 16))
-        self.store(ROOT+128, header(b"cfg_tool.bin", END-ROOT, len(config), 0, True))
-        self.store(END, config)
+        self.write(PARAMETERS, "IIIHH8s", ROOT, APP_OFFSET, ROOT, 0x1234, 0x3210, bytes(range(8)))
+        directory = b"".join((
+            header(b"app_area_head", FLASH, self.resources-ROOT, 0x83, True, alignment=0xFF),
+            header(b"app.bin", FLASH-ROOT, self.config-FLASH, 0x82, alignment=0xFF),
+            header(b"cfg_tool.bin", self.config-ROOT, CONFIG_SIZE, 0x82, alignment=0xFF),
+            header(b"VM", VM_OFFSET, 2*SECTOR, 0x12, alignment=0x81),
+            header(b"PRCT", 0, PROTECTED_END, 0x92, alignment=0x82),
+            header(b"BTIF", BTIF_OFFSET, SECTOR, 0x92, True, alignment=0x81),
+        ))
+        require(ROOT + len(directory) == FLASH, "SDFILE application directory")
+        self.store(ROOT, directory)
+        self.store(self.config, config)
         self.nor_commands = []
         self.nor_pending = False
         self.delivered = []
@@ -89,21 +104,25 @@ class VolumeBoot(boot_model()):
                 self.nor_pending = False
                 self.responses = None
         elif opcode in (2, 0x20):
-            address = ROOT + int.from_bytes(data[:3], "big") - BASE
+            offset = int.from_bytes(data[:3], "big")
             size = len(data)-3 if opcode == 2 else SECTOR
-            require(BTIF <= address < address+size <= VM+2*SECTOR, "Write outside record sectors")
-            self.nor_commands.append((address, size))
+            require((VM_OFFSET <= offset < offset+size <= VM_OFFSET+2*SECTOR) or
+                    (BTIF_OFFSET <= offset < offset+size <= BTIF_OFFSET+SECTOR),
+                    "Write outside record sectors")
+            self.nor_commands.append((offset, size))
             self.nor_pending = True
             self.responses = iter((1, 0) if opcode == 2 else (1, 1, 0))
             # Latch an interrupt at CS release, before the first busy poll.
-            if address == VM and opcode == 0x20:
+            if offset == VM_OFFSET and opcode == 0x20:
                 self.defer_irq(TIMER1_IRQ)
-            elif address == BTIF:
+            elif offset == BTIF_OFFSET:
                 require(next(self.samples, None) is None and self.regs[ADC] & 16, "ADC after trim")
                 self.samples = None
                 self.regs[RESULT] = 482
                 self.regs[ADC] |= 128
                 self.defer_irq(READY)
+        else:
+            require(opcode in (0x9F, 6), f"Unexpected NOR command {opcode:#x}")
         super().apply()
 
     def watch_idle(self):
@@ -123,23 +142,41 @@ class VolumeBoot(boot_model()):
         self.observe_call(self.symbols.get("standby_enter", 0xBEA), standby)
         return intervals
 
+    def protected_bytes(self):
+        # The loader prefix lies below the mapped window. The
+        # command check also excludes writes to those physical offsets.
+        return (self.load(ROOT, FLASH-ROOT), self.load(FLASH, self.config-FLASH),
+                self.load(self.config, VM-self.config),
+                self.load(BTIF+SECTOR, CAPACITY-BTIF-SECTOR))
+
+    def check_mount(self):
+        size = self.resources - ROOT
+        partition = (0xFF, VM_OFFSET, 0, 2*SECTOR, APP_OFFSET, ROOT)
+        require(self.read(BOOT, "B3x6I") == (*partition, size), "NOR handoff")
+        require(self.read(STATE, "3IB3x5I") == (size, LIMIT, self.jedec, *partition), "Flash map")
+        require(self.regs[WINDOW] == 2 and self.regs[WINDOW+8] == 0x1FFFFFF and
+                self.regs[WINDOW+12] == VM, "Flash window")
+        require(self.read(IMAGE, "4I") == (APP_OFFSET, ROOT, ROOT, self.resources), "SDFILE roots")
+        require(self.read(ADDRESS_BOOK, "I") == (BTIF,), "Absolute address sector")
+        require(self.read(CONFIG_REGIONS, "B3xIIB3xII") ==
+                (1, self.config+4, CONFIG_SIZE-4, 0, BTIF+512, 0), "Defaults and override regions")
+        require(self.load(BT, len(NAME)+1) == NAME+b"\0" and self.read(SETTINGS+4, "BB") == (17, 5),
+                "Indexed name and gain defaults")
+
     def launch_volume(self, retained):
         prepare_loader(self)
         intervals = self.watch_idle()
         if retained is not None:
-            self.store(BTIF, retained)
-        directory = self.load(ROOT, FLASH-ROOT)
-        image = self.load(FLASH, END-FLASH)
-        config = self.load(END, BTIF-END)
+            self.store(VM, retained)
+        protected = self.protected_bytes()
         self.dispatch(retained is not None, VM+4, oscillator_saved=False)
-        self.start_host(None, None)
+        self.traffic = self.start_host(None, None)
         check_board(self)
+        self.check_mount()
         require(intervals == [2, 2], "Idle requests before first input")
-        require(self.read(BOOT+4, "5I") == (VM_OFFSET, 0, 2*SECTOR, BASE, ROOT), "NOR handoff")
-        require(self.load(BT, len(NAME)+1) == NAME+b"\0" and self.read(SETTINGS+4, "BB") == (17, 5),
-                "Indexed name and gain defaults")
         require(not self.nor_pending and not self.write_enabled, "NOR not ready")
-        expected = [(VM, SECTOR), (VM+SECTOR, SECTOR), (VM, 4), (BTIF, 10), (VM+4, 4), (VM+8, 20)]
+        expected = [(VM_OFFSET, SECTOR), (VM_OFFSET+SECTOR, SECTOR), (VM_OFFSET, 4),
+                    (BTIF_OFFSET, 10), (VM_OFFSET+4, 4), (VM_OFFSET+8, 20)]
         require(self.nor_commands == (expected if retained is None else []), "NOR changes")
         require(self.delivered == ([TIMER1_IRQ, READY] if retained is None else []), "NOR IRQ order")
         if retained is None:
@@ -149,10 +186,12 @@ class VolumeBoot(boot_model()):
                  if event[0] == "SPI0" and event[1][0] == (1, False, 5)]
         expected_status = [1, 1, 0]*2 + [1, 0]*4 if retained is None else []
         require(polls == [[(1, True, status)] for status in expected_status], "NOR busy polling")
-        require(self.load(ROOT, FLASH-ROOT) == directory and self.load(FLASH, END-FLASH) == image and
-                self.load(END, BTIF-END) == config, "Directory, application or defaults changed")
+        require(self.protected_bytes() == protected, "Write outside storage")
+        require(self.read(VM, "I") == (CURRENT,), "Formatted VM bank")
         require(self.load(BTIF, 10) == entry(102, self.load(CONTROLLER+644, 6)), "Saved address")
-        return self.load(BTIF, CAPACITY-BTIF)
+        records = self.load(VM, BTIF+SECTOR-VM)
+        require(retained is None or records == retained, "Restart changed storage")
+        return records
 
 
 def compare_volume(app, image, symbols, pointers):
@@ -163,6 +202,6 @@ def compare_volume(app, image, symbols, pointers):
         result = tuple(cpu.launch_volume(data) for cpu, data in zip(pair, saved, strict=True))
         compare_state(*pair, pointers)
         require(result[0] == result[1], "NOR contents")
-        require(saved[0] is None or result == saved, "Restart changed storage")
+        require(pair[0].traffic == pair[1].traffic, "HCI exchange on NOR startup")
         saved = result
     print("Shared NOR map, delayed writes, pending IRQs and read-only restart match")

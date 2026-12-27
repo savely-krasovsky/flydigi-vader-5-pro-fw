@@ -3,10 +3,10 @@
 import sys
 from pathlib import Path
 
-from boot_contract import check_board, check_geometry, prepare_loader
-from diff_dongle import boot_model
+from boot_contract import check_geometry
 from image_boot import load_flat
 from machine import DATA, DATA_SIZE, FLASH, require
+from nor_boot import VolumeBoot
 
 
 def check_limits(symbols):
@@ -29,12 +29,11 @@ def check(elf, binary):
     image, symbols, _ = load_flat(elf, binary)
     require(symbols["__relocate_cfg"] == 1, "Development profile")
     check_limits(symbols)
-    cpu = boot_model()(app=image)
-    cpu.symbols.update(symbols)
-    prepare_loader(cpu)
-    cpu.launch(19, 3)
-    cpu.start_host(19, 3)
-    check_board(cpu)
+    saved = None
+    for _ in range(2):
+        cpu = VolumeBoot(app=image)
+        cpu.symbols.update(symbols)
+        saved = cpu.launch_volume(saved)
 
     # The serial number starts at one, the history at zero. Cross the
     # ring boundary and exercise both ends of the lookup table.
@@ -47,7 +46,7 @@ def check(elf, binary):
         expected = serial << 16 | sum(history[-16:])
         require(cpu.call("sample_report", index) == expected, "Sequence and running sum")
         require(cpu.call("sample_mean", 3) == sum(history[-3:]) // 3, "History after report")
-    print(f"Development: {len(history)} reports, {symbols['__ram_load'] - DATA} extra bytes")
+    print(f"Development: NOR boot and restart, {len(history)} reports, {symbols['__ram_load'] - DATA} extra bytes")
 
 
 if __name__ == "__main__":
