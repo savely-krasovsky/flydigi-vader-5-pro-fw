@@ -3,9 +3,17 @@
 import itertools
 import random
 from collections import Counter
+from pathlib import Path
+from typing import NamedTuple
 
 from kernel import ITEMS, LIST, LOCK_DEPTH, QUEUE, STORAGE, members
 from machine import Machine, require
+from ram_order import PointerBindings
+
+
+class LinkedAddress(NamedTuple):
+    original: int
+    linked: int
 
 
 class KernelPair:
@@ -13,13 +21,34 @@ class KernelPair:
         self.factory = model(app=app)
         self.rebuilt = model(elf=elf)
         self.both = self.factory, self.rebuilt
+        self.relocated = Path(elf).name == "application.elf"
+        self.pointer_bindings = PointerBindings()
         self.counts = Counter()
         self.windows = (*windows, (LOCK_DEPTH, 4))
 
+    def address(self, original, linked):
+        if isinstance(linked, str):
+            linked = self.rebuilt.symbols[linked]
+        if not self.relocated:
+            require(original == linked, f"Layout pointer {original:#x} != {linked:#x}")
+        return LinkedAddress(original, linked)
+
+    def bind_pointer(self, field, original, linked):
+        """Translate only a complete pointer at this particular RAM field."""
+        target = self.address(original, linked)
+        if target.original != target.linked:
+            self.pointer_bindings.bind(field, *target)
+        return target
+
     def call(self, name, address, *args, result=False, budget=5000):
-        left = self.factory.call(address, *args, budget=budget)
-        right = self.rebuilt.call(name, *args, budget=budget)
-        if result:
+        def arguments(side):
+            return (arg[side] if isinstance(arg, LinkedAddress) else arg for arg in args)
+
+        left = self.factory.call(address, *arguments(0), budget=budget)
+        right = self.rebuilt.call(name, *arguments(1), budget=budget)
+        if isinstance(result, LinkedAddress):
+            require((left, right) == result, f"{name}{args}: {(left, right)} != {result}")
+        elif result:
             require(left == right, f"{name}{args}: {left} != {right}")
         self.check(name)
         return left
@@ -29,13 +58,19 @@ class KernelPair:
 
     def check(self, name):
         if self.factory.ram_order is not None:
-            self.factory.ram_order.check(self.rebuilt.ram_order, name)
+            self.factory.ram_order.check(self.rebuilt.ram_order, name, self.pointer_bindings)
         a = self.factory.cpu
         b = self.rebuilt.cpu
         require(a.get_reg("icfg") == b.get_reg("icfg"), f"{name}: interrupt mask")
         require(a.get_reg("swi_pending") == b.get_reg("swi_pending"), f"{name}: SWI")
         for start, size in self.windows:
-            before, after = (self.snapshot(cpu, start, size) for cpu in self.both)
+            if isinstance(start, LinkedAddress):
+                start, linked = start
+            else:
+                linked = start
+            before = self.snapshot(self.factory, start, size)
+            after = self.snapshot(self.rebuilt, linked, size)
+            before = self.pointer_bindings.expected(start, before)
             if before != after:
                 offset = next(i for i in range(size) if before[i] != after[i])
                 raise AssertionError(f"{name} RAM at {start+offset:#x}: "

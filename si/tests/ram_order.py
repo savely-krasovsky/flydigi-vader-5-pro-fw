@@ -1,6 +1,7 @@
 """Compare PI32v2 data accesses to selected physical RAM windows."""
 
 from itertools import zip_longest
+from struct import pack_into, unpack_from
 
 from pi32v2_emu import Core
 
@@ -11,6 +12,43 @@ ALIAS = 0x2000000
 
 def physical(address):
     return address - ALIAS if ALIAS <= address < ALIAS + RAM_SIZE else address
+
+
+class PointerBindings:
+    """Expected relocated words, indexed by field and by factory target."""
+
+    def __init__(self):
+        self.fields = {}
+
+    def bind(self, field, original, linked):
+        choices = self.fields.setdefault(physical(field), {})
+        if choices.setdefault(original, linked) != linked:
+            raise ValueError(f"Conflicting pointer at {field:#x} for {original:#x}")
+
+    def expected(self, start, data):
+        if not self.fields:
+            return data
+        start = physical(start)
+        translated = None
+        for field, choices in self.fields.items():
+            offset = field - start
+            if 0 <= offset <= len(data) - 4:
+                target, = unpack_from("<I", data, offset)
+                if target in choices:
+                    if translated is None:
+                        translated = bytearray(data)
+                    pack_into("<I", translated, offset, choices[target])
+        return data if translated is None else bytes(translated)
+
+    def event(self, record):
+        operation, address, width, value = record
+        if isinstance(value, bytes):
+            value = self.expected(address, value)
+        elif width == 4:
+            choices = self.fields.get(physical(address))
+            if choices:
+                value = choices.get(value, value)
+        return operation, address, width, value
 
 
 class OrderedCore(Core):
@@ -108,8 +146,11 @@ class OrderedCore(Core):
         self.transfers += len(events) - reads - writes
         return events
 
-    def check(self, other, name):
-        for index, (expected, actual) in enumerate(zip_longest(self.take(), other.take())):
+    def check(self, other, name, pointers=None):
+        records = self.take()
+        if pointers and pointers.fields:
+            records = map(pointers.event, records)
+        for index, (expected, actual) in enumerate(zip_longest(records, other.take())):
             if expected != actual:
                 label = f"{name} RAM access {index}"
                 if (expected and actual and expected[:3] == actual[:3] and

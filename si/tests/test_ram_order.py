@@ -1,12 +1,14 @@
 """Exercise the optional RAM observer with synthetic PI32v2 loads and stores."""
 
 import unittest
-from unittest.mock import patch
+from struct import pack
+from unittest.mock import Mock, patch
 
 from pi32v2_emu.encoding import enc
 
+from diff_kernel import KernelPair
 from machine import DATA, DATA_SIZE, FLASH, Machine
-from ram_order import ALIAS, OrderedCore
+from ram_order import ALIAS, OrderedCore, PointerBindings
 
 
 class RomBuffers(Machine):
@@ -80,3 +82,76 @@ class RamOrderTests(unittest.TestCase):
         self.assertEqual(a.peek(64, 4), b.peek(64, 4))
         with self.assertRaisesRegex(AssertionError, "sample RAM access 0"):
             a.check(b, "sample")
+
+
+class PointerTests(unittest.TestCase):
+    def setUp(self):
+        self.targets = PointerBindings()
+        self.targets.bind(64, 0x1e000c0, 0x1e00120)
+        self.targets.bind(ALIAS + 64, 0x1e000d0, 0x1e00130)
+
+    def test_only_complete_known_fields(self):
+        original = pack("<3I", 0x1e000c0, 0x1e000d0, 0x1e000c0)
+        linked = pack("<3I", 0x1e000c0, 0x1e00130, 0x1e000c0)
+        self.assertEqual(self.targets.expected(ALIAS + 60, original), linked)
+        self.assertEqual(self.targets.expected(60, original[:7]), original[:7])
+        self.assertEqual(self.targets.expected(65, original[5:]), original[5:])
+        self.assertEqual(self.targets.expected(64, b"data"), b"data")
+        with self.assertRaises(ValueError):
+            self.targets.bind(64, 0x1e000d0, 0x1e00120)
+
+    def test_ordered_pointer_stores_and_rom_spans(self):
+        a, b = (OrderedCore(((64, 8),)) for _ in range(2))
+        for original, linked in ((0x1e000c0, 0x1e00120), (0x1e000d0, 0x1e00130)):
+            a.events.append(("write", 64, 4, original))
+            b.events.append(("write", 64, 4, linked))
+            a.transfer("memcpy source", 64, pack("<II", original, 7))
+            b.transfer("memcpy source", ALIAS + 64, pack("<II", linked, 7))
+        a.check(b, "installed", self.targets)
+
+        for wrong in (0x1e000c0, 0x1e00130, 0):
+            for cpu, value in ((a, 0x1e000c0), (b, wrong)):
+                cpu.events.extend([("write", 64, 4, value), ("write", 64, 4, 0)])
+            with self.assertRaisesRegex(AssertionError, "target RAM access 0"):
+                a.check(b, "target", self.targets)
+        a.transfer("memcpy source", 64, pack("<II", 0x1e000c0, 0x1e000c0))
+        b.transfer("memcpy source", 64, pack("<II", 0x1e00120, 0x1e00120))
+        with self.assertRaisesRegex(AssertionError, "source at 0x44"):
+            a.check(b, "adjacent", self.targets)
+
+    def test_linked_arguments_and_results(self):
+        class Echo:
+            symbols = {"handler": 0x1e00120}
+
+            def __init__(self, **kwargs):
+                pass
+
+            def call(self, name, address, *, budget):
+                return address
+
+        pair = KernelPair("application.elf", b"", (), Echo)
+        target = pair.bind_pointer(64, 0x1e000c0, "handler")
+        with patch.object(pair, "check"):
+            self.assertEqual(pair.call("echo", 12, target, result=target), target.original)
+            with self.assertRaises(AssertionError):
+                pair.call("echo", 12, target.original, result=target)
+            with self.assertRaises(AssertionError):
+                pair.call("echo", 12, target, result=True)
+        with self.assertRaises(AssertionError):
+            KernelPair("layout.elf", b"", (), Echo).address(0x1e000c0, "handler")
+
+    def test_table_window_compares_both_locations(self):
+        pair = KernelPair("application.elf", b"", (), lambda **_: Mock(ram_order=None))
+        for cpu in pair.both:
+            cpu.cpu.get_reg.return_value = 0
+        location = pair.address(0x1e000c0, 0x1e00120)
+        pair.windows = ((location, 8),)
+        pair.bind_pointer(location.original, 0x1e000d0, 0x1e00130)
+        pair.factory.load.return_value = pack("<II", 0x1e000d0, 7)
+        pair.rebuilt.load.return_value = pack("<II", 0x1e00130, 7)
+        pair.check("table")
+        pair.factory.load.assert_called_once_with(location.original, 8)
+        pair.rebuilt.load.assert_called_once_with(location.linked, 8)
+        pair.rebuilt.load.return_value = pair.factory.load.return_value
+        with self.assertRaisesRegex(AssertionError, "table RAM at 0x1e000c0"):
+            pair.check("table")
