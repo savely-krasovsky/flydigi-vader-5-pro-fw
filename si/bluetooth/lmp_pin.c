@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_legacy.h"
+#include "bluetooth/link_control.h"
 #include "reconstruction/catalog.h"
 #include "bluetooth/lmp_authentication.h"
 #include "bluetooth/capabilities.h"
@@ -16,8 +17,6 @@ enum {
     USE_LINK_KEY = 1,
     KEY_MISSING = 6,
     PIN_REQUEST = 22,
-    HCI_PIN_REPLY = 0x040d,
-    HCI_PIN_REJECT = 0x040e,
     REMOTE_USER_TERMINATED = 0x13,
 };
 

@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_slave.h"
+#include "bluetooth/link_control.h"
 #include "bluetooth/lmp_encryption.h"
 #include "reconstruction/catalog.h"
 #include "bluetooth/capabilities.h"
@@ -78,7 +79,7 @@ static int establish(LmpConnection *connection, uint8_t opcode, uint8_t extended
             }
             break;
         case WAIT_HOST_ACCEPTED:
-            if (*command != 0x409)
+            if (*command != HCI_ACCEPT_CONNECTION)
                 break;
             if (!lmp_host_request(command)->option) {
                 lmp_role_switch(connection);
@@ -103,14 +104,14 @@ static int establish(LmpConnection *connection, uint8_t opcode, uint8_t extended
                 connection->stage = LMP_REMOTE_PIN;
                 return 1;
             }
-            if (*command == 0x411) {
+            if (*command == HCI_AUTHENTICATION_REQUESTED) {
                 connection->encryption_status |= AUTHENTICATE_ON_CONNECT << 8;
                 lmp_emit_event(KEY_REQUEST, catalog.address_fields, connection->link->address);
                 connection->step = WAIT_LINK_KEY;
             }
             break;
         case WAIT_LINK_KEY:
-            if (*command == 0x40c) {
+            if (*command == HCI_LINK_KEY_NEGATIVE_REPLY) {
                 if (lmp_supports_ssp(connection)) {
                     connection->step = SEND_IO_CAPABILITY;
                     connection->stage = LMP_LOCAL_SSP;
@@ -118,7 +119,7 @@ static int establish(LmpConnection *connection, uint8_t opcode, uint8_t extended
                     connection->step = REQUEST_PIN;
                     connection->stage = LMP_LOCAL_PIN;
                 }
-            } else if (*command == 0x40b) {
+            } else if (*command == HCI_LINK_KEY_REPLY) {
                 connection->step = SEND_CHALLENGE;
                 connection->stage = LMP_LOCAL_KEY;
                 memcpy(connection->link_key, lmp_host_request(command)->key,
@@ -140,7 +141,7 @@ static void remote_pin(LmpConnection *connection, uint8_t opcode, ReceivePacket 
             connection->step = WAIT_PIN_REPLY;
             break;
         case WAIT_PIN_REPLY:
-            if (*command == 0x40d) {
+            if (*command == HCI_PIN_REPLY) {
                 const LmpRequest *request = lmp_host_request(command);
                 lmp_slave_initial(connection, request->pin.data, request->pin.length);
                 connection->step = WAIT_COMBINATION;
@@ -280,11 +281,11 @@ static void sco(LmpConnection *connection, uint8_t opcode, uint8_t extended, Rec
             connection->step = WAIT_CONNECTION;
             break;
         case WAIT_CONNECTION:
-            if (*command == 0x40a) {
+            if (*command == HCI_REJECT_CONNECTION) {
                 lmp_response(connection, catalog.literals.ll_vendor_fields, LMP_REJECTED,
                              LMP_SCO_LINK_REQUEST >> 1, lmp_host_request(command)->option);
                 lmp_esco_close(connection, 0);
-            } else if (*command == 0x409) {
+            } else if (*command == HCI_ACCEPT_CONNECTION) {
                 lmp_response(connection, catalog.literals.accept_sco_fields, LINK_VOICE_OPEN,
                              LMP_ACCEPTED, LMP_SCO_LINK_REQUEST >> 1);
                 connection->esco->state = SYNC_ACCEPTED;
@@ -368,12 +369,12 @@ static void esco(LmpConnection *connection, uint8_t extended, uint8_t reason, Re
             connection->step = WAIT_HOST_ESCO;
             break;
         case WAIT_HOST_ESCO:
-            if (*command == 0x40a) {
+            if (*command == HCI_REJECT_CONNECTION) {
                 lmp_response(connection, catalog.literals.extended_reject_fields,
                              LMP_ESCAPE_EXTENDED, EXT_NOT_ACCEPTED, 127, EXT_ESCO_REQUEST,
                              lmp_host_request(command)->option);
                 lmp_esco_close(connection, 0);
-            } else if (*command == 0x429) {
+            } else if (*command == HCI_ACCEPT_SYNCHRONOUS_CONNECTION) {
                 if (connection->esco && adjust_esco(connection, &connection->esco->parameters))
                     break;
                 if (!connection->esco_state)

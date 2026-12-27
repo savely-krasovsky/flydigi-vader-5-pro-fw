@@ -35,7 +35,7 @@ static void read_features(uint16_t opcode, unsigned handle)
         for (;;) {
         }
     }
-    if (opcode == 0x041b) {
+    if (opcode == HCI_READ_REMOTE_FEATURES) {
         hci_event(REMOTE_FEATURES, remote_feature_fields, 0, handle, connection->features);
     } else {
         hci_event(EXTENDED_FEATURES, extended_features_fields, 0, handle, 1, 1,
@@ -63,63 +63,63 @@ int classic_link_control(uint16_t opcode, uint8_t *parameters)
 {
     LmpRequest request = {.opcode = opcode};
     switch (opcode) {
-        case 0x0401: {
+        case HCI_INQUIRY: {
             HCI_COMMAND_STATUS(opcode, 0);
             uint32_t lap = bt_read24(parameters, 0);
             radio_start_inquiry((uint8_t *)&lap, parameters[3] * 1280, parameters[4]);
             return 1;
         }
-        case 0x0402:
+        case HCI_INQUIRY_CANCEL:
             hci_command_complete(opcode, opcode_only, 0);
             lmp_inquiry_complete();
             return 1;
-        case 0x0405:
+        case HCI_CREATE_CONNECTION:
             HCI_COMMAND_STATUS(opcode, 0);
             lmp_page(false, parameters, parameters[8], 0);
             return 1;
-        case 0x0409:
+        case HCI_ACCEPT_CONNECTION:
             HCI_COMMAND_STATUS(opcode, 0);
             request.option = parameters[6];
             lmp_address_request(parameters, &request);
             return 1;
-        case 0x040b:
+        case HCI_LINK_KEY_REPLY:
             memcpy(request.key, parameters + 6, sizeof request.key);
             break;
-        case 0x040d:
+        case HCI_PIN_REPLY:
             request.pin.length = parameters[6];
             memcpy(request.pin.data, parameters + 7, sizeof request.pin.data);
             break;
-        case 0x040c:
-        case 0x040e:
-        case 0x042c:
+        case HCI_LINK_KEY_NEGATIVE_REPLY:
+        case HCI_PIN_REJECT:
+        case HCI_USER_CONFIRMATION_REPLY:
             break;
-        case 0x0411:
-        case 0x0413:
+        case HCI_AUTHENTICATION_REQUESTED:
+        case HCI_SET_CONNECTION_ENCRYPTION:
             HCI_COMMAND_STATUS(opcode, 0);
-            if (opcode == 0x0413)
+            if (opcode == HCI_SET_CONNECTION_ENCRYPTION)
                 request.option = parameters[2];
             lmp_handle_request(parameters, &request);
             return 1;
-        case 0x0419:
+        case HCI_REMOTE_NAME_REQUEST:
             HCI_COMMAND_STATUS(opcode, 0);
             lmp_remote_name(parameters, parameters[6]);
             return 1;
-        case 0x041b:
-        case 0x041c:
+        case HCI_READ_REMOTE_FEATURES:
+        case HCI_READ_REMOTE_EXTENDED_FEATURES:
             read_features(opcode, bt_read16(parameters, 0) & HANDLE_MASK);
             return 1;
-        case 0x041f:
+        case HCI_READ_CLOCK_OFFSET:
             read_clock_offset(opcode, bt_read16(parameters, 0) & HANDLE_MASK);
             return 1;
-        case 0x042b:
+        case HCI_IO_CAPABILITY_REPLY:
             request.io.capability = parameters[6];
             request.io.oob = parameters[7];
             request.io.authentication = parameters[8];
             break;
-        case 0x042d:
-        case 0x042e:
-        case 0x042f:
-        case 0x0c60:
+        case HCI_USER_CONFIRMATION_NEGATIVE_REPLY:
+        case HCI_USER_PASSKEY_REPLY:
+        case HCI_USER_PASSKEY_NEGATIVE_REPLY:
+        case HCI_SEND_KEYPRESS_NOTIFICATION:
             lmp_address_request(parameters, &request);
             hci_command_complete(opcode, literals.local_address_fields, 0, parameters);
             return 1;

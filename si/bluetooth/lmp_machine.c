@@ -1,4 +1,5 @@
 #include "bluetooth/lmp_machine.h"
+#include "bluetooth/link_control.h"
 #include "bluetooth/lmp_encryption.h"
 #include "reconstruction/literals.h"
 #include "bluetooth/lmp_opcode.h"
@@ -57,7 +58,7 @@ void lmp_stop_encryption(LmpConnection *connection)
 static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extended, uint8_t reason,
                       const uint32_t *command)
 {
-    if (*command == 0x411)
+    if (*command == HCI_AUTHENTICATION_REQUESTED)
         connection->encryption_status |= AUTHENTICATE_ON_CONNECT << 8;
     switch (connection->step) {
         case SEND_FEATURES:
@@ -160,12 +161,12 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             }
             break;
         case WAIT_LINK_KEY:
-            if (*command == 0x40b) {
+            if (*command == HCI_LINK_KEY_REPLY) {
                 connection->step = SEND_CHALLENGE;
                 connection->stage = LMP_LOCAL_KEY;
                 memcpy(connection->link_key, lmp_host_request(command)->key,
                        sizeof connection->link_key);
-            } else if (*command == 0x40c) {
+            } else if (*command == HCI_LINK_KEY_NEGATIVE_REPLY) {
                 if (lmp_supports_ssp(connection)) {
                     connection->step = SEND_IO_CAPABILITY;
                     connection->stage = LMP_LOCAL_SSP;
