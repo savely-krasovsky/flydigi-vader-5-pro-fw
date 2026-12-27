@@ -39,6 +39,7 @@ enum {
 };
 
 void switch_copy_payload(void *dest, const void *source, unsigned count);
+void switch_mode_reply(SwitchReplyPacket *packet);
 void switch_pair_peer(const SwitchPairingRequest *request);
 void switch_pair_data(SwitchReply *reply);
 void switch_device_address(SwitchReply *reply);
