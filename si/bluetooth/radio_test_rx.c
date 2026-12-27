@@ -33,7 +33,11 @@ static inline void queue_payload(RadioLink *link, unsigned size, const uint8_t *
         return;
     memset(packet, 0, sizeof *packet);
     packet->packet_type = test->base_type;
+    /* The DUT publishes the fragment offset and completion event
+     * explicitly, even after the whole descriptor has been cleared. */
+    packet->offset = 0;
     packet->length = size;
+    packet->event_after = 0;
     packet->llid = ACL_START;
     if (payload)
         memcpy(packet->data, payload, size);

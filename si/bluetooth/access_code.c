@@ -111,7 +111,7 @@ void radio_set_parity(RadioFrame *frame, const uint8_t parity[5])
 
 void radio_set_format(RadioFrame *frame, uint8_t train, uint8_t format)
 {
-    frame->format = (frame->format & 0x60) | (train << 7) | (format & 0x1f);
+    radio_write_format(frame, (train << 7) | (format & 0x1f));
 }
 
 void radio_tx_pointer(RadioFrame *frame, unsigned bank, const void *buffer)

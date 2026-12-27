@@ -6,7 +6,12 @@
 typedef struct {
     uint8_t address[6];
     uint8_t parity[5];
-    uint32_t clock, clock_offset, device_class;
+    uint32_t clock;
+    union {
+        uint32_t clock_offset;
+        uint8_t clock_offset_low;
+    };
+    uint32_t device_class;
 } RadioPeer;
 
 /* The same decoded synchronization fields travel with a page request,
@@ -20,6 +25,7 @@ typedef struct {
 _Static_assert(sizeof(FhsInfo) == 28 && offsetof(FhsInfo, rssi) == 3 &&
                    offsetof(FhsInfo, peer.address) == 4 && offsetof(FhsInfo, peer.clock) == 16 &&
                    offsetof(FhsInfo, peer.clock_offset) == 20 &&
+                   offsetof(FhsInfo, peer.clock_offset_low) == 20 &&
                    offsetof(FhsInfo, peer.device_class) == 24,
                "Frequency hop synchronization result");
 

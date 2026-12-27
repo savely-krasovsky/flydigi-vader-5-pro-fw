@@ -28,7 +28,8 @@ typedef struct {
     uint8_t data[];
 } ReceivePacket;
 
-_Static_assert(sizeof(TransmitPacket) == 24 && offsetof(TransmitPacket, llid) == 6 &&
+_Static_assert(sizeof(TransmitPacket) == 24 && offsetof(TransmitPacket, event_after) == 3 &&
+                   offsetof(TransmitPacket, llid) == 6 && offsetof(TransmitPacket, offset) == 10 &&
                    offsetof(TransmitPacket, length) == 8 && offsetof(TransmitPacket, queue) == 12,
                "BR/EDR transmit header");
 _Static_assert(sizeof(ReceivePacket) == 32 && offsetof(ReceivePacket, queue) == 0 &&

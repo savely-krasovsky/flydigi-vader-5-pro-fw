@@ -132,7 +132,7 @@ static void accept_response(struct RandomPage *request)
     radio_set_offset(frame, remote->peer.clock_offset);
     radio_set_address(frame, remote->peer.address);
     radio_set_parity(frame, remote->peer.parity);
-    radio_set_format(frame, 0, 3);
+    radio_write_format(frame, 3);
     frame->link_control[bank] = 0x4010;
     frame->link_control[bank ^ 1] = 0x4000;
     frame->tx_header[bank] = 2;
