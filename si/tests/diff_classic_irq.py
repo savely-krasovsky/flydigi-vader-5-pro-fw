@@ -6,8 +6,8 @@ from itertools import product
 from diff_classic_clock import CLOCK, STATE
 from diff_classic_sleep import CLEAR, CONTROL, MASK, STATUS
 from diff_discovery import (ALARM, DATA, DESCRIPTOR, DEVICE, INFO, INQUIRY_SCAN, PAGE, PAGE_SCAN, PEER,
-                            REQUEST, RSSI, RX_EIR, event, setup)
-from diff_exchange import ALLOCATED, BASE, EXCHANGE, FRAMES
+                            REQUEST, RSSI, RX_EIR, DiscoveryPort, event, setup)
+from diff_exchange import ALLOCATED, BASE, EXCHANGE, FRAMES, PHASE
 from diff_inquiry import INQUIRY
 from diff_lmp_release import connected
 from diff_sniff import FIRST
@@ -19,6 +19,12 @@ GOOD = 0x8f00
 RX_WINDOW = 0x1C0028
 TEST_PATTERN = 0x1C00D0
 LAST = EXCHANGE + 5112
+
+
+class IrqPort(DiscoveryPort):
+    # Discovery owners, DMA descriptors, ACL pools and active link records.
+    ordered_windows = (*DiscoveryPort.ordered_windows, (INFO, SEARCH+4-INFO),
+                       (EXCHANGE, 5128), (0xA95C, 15360), (STATE, 108), (FIRST, 288))
 
 
 def fire(pair, flags, now, *, advance=False):
@@ -475,8 +481,62 @@ def search_handoff(pair, search, frame):
     fire(pair, TIMEOUT, 42)
 
 
+def reuse_search_slot(pair, search):
+    # At the link-open notification the search has been released. Allocate
+    # its slot again, then resume the real notification with its arguments.
+    allocations = []
+    for cpu in pair.both:
+        entry = cpu.symbols.get("controller_post_link", 0x1E17F6C)
+        allocate = cpu.symbols.get("bt_malloc", 0x1E1C952)
+
+        def notify(link, count, event, role, cpu=cpu, entry=entry, allocate=allocate):
+            require(link and (count, event, role) == (2, 1, 1), "Link open callback")
+            require(cpu.read(SEARCH, "I") == (0,), "Search released before notification")
+            core = cpu.cpu
+            saved = core.r[:]
+            ret, sp, psr = (core.get_reg(name) for name in ("rets", "sp", "psr"))
+            core.del_breakpoint(entry)
+            core.add_breakpoint(ret)
+            core.set_reg(0, 120)
+            core.pc = allocate
+            cpu.resume(allocate, 5000, (ret,))
+            require(core.r[0] == search and core.get_reg("sp") == sp, "Reused search allocation")
+            allocations.append(core.r[0])
+            for index, value in enumerate(saved):
+                core.set_reg(index, value)
+            core.set_reg("psr", psr)
+            core.set_reg("rets", ret)
+            core.pc = entry
+            cpu.resume(entry, 10000, (ret,))
+            core.del_breakpoint(ret)
+            core.set_reg("rets", ret)
+
+        cpu.hook(entry, notify)
+    return allocations
+
+
+def finish_search(pair, search, frame, reuse=False):
+    # Both unused ends of the packed 27-bit clock are set.
+    peer_clock = 0x5abcd02
+    for cpu in pair.both:
+        cpu.write(search+17, "B6s", 5, PEER[::-1])
+        cpu.write(search+30, "I", (peer_clock << 2) | 0xe0000003)
+    receive(pair, frame, GOOD, 60, bit=55)
+    require(pair.factory.read(search+3, "BB") == (5, 0), "Vendor response")
+    if reuse:
+        allocations = reuse_search_slot(pair, search)
+    fire(pair, TIMEOUT, 62, advance=True)
+    if reuse:
+        require(allocations == [search, search], "TX pool slot claimed by both allocators")
+    require(pair.factory.read(PHASE, "B") == (int(not reuse),), "Phase after search release")
+    require(pair.factory.read(SEARCH, "I") == (0,), "Search released")
+    require(pair.factory.read(frame+48, "I") == (peer_clock-60+1,), "Vendor clock and bit carry")
+    verify_link(pair, frame, PEER[::-1], 1)
+    return pair.results()
+
+
 def compare_search(elf, app):
-    pair = setup(elf, app)
+    pair = setup(elf, app, IrqPort)
     for freq in range(79):
         index = pair.call("radio_search_channel", 0x1E2431A, freq, result=True)
         require(index == freq//2+40*(freq & 1), "Search frequency index")
@@ -495,18 +555,15 @@ def compare_search(elf, app):
         if i < 3:
             receive(pair, frame, 0x8000, 51+3*i)
             fire(pair, TIMEOUT, 52+3*i)
-    # Both unused ends of the packed 27-bit clock are set.
-    peer_clock = 0x5abcd02
-    for cpu in pair.both:
-        cpu.write(search+17, "B6s", 5, PEER[::-1])
-        cpu.write(search+30, "I", (peer_clock << 2) | 0xe0000003)
-    receive(pair, frame, GOOD, 60, bit=55)
-    require(pair.factory.read(search+3, "BB") == (5, 0), "Vendor response")
-    fire(pair, TIMEOUT, 62, advance=True)
-    require(pair.factory.read(SEARCH, "I") == (0,), "Search released")
-    require(pair.factory.read(frame+48, "I") == (peer_clock-60+1,), "Vendor clock and bit carry")
-    verify_link(pair, frame, PEER[::-1], 1)
-    return pair.results()
+    counts, reached = finish_search(pair, search, frame)
+
+    pair = setup(elf, app, IrqPort)
+    pair.call("radio_random_page", 0x1E21C3E, DATA, 5000)
+    search, = pair.factory.read(SEARCH, "I")
+    frame, = pair.factory.read(search+116, "I")
+    receive(pair, frame, GOOD, 50, bit=83)
+    extra, coverage = finish_search(pair, search, frame, reuse=True)
+    return counts+extra, reached | coverage
 
 
 def deadline_handoff(pair, owner, size, timeout, now):
@@ -572,7 +629,7 @@ def inquiry_train_handoff(pair):
 
 
 def compare_timeouts(elf, app):
-    pair = setup(elf, app)
+    pair = setup(elf, app, IrqPort)
     for cpu in pair.both:
         cpu.write(DEVICE+62, "H", 5)
         cpu.store(REQUEST, PEER)

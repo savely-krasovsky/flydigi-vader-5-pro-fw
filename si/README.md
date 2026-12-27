@@ -1802,11 +1802,14 @@ test compares the entire event, including that address. A different link
 layout can still change the packet. The search path retains the vendor
 behavior.
 
-One timing difference remains in [vendor paging](bluetooth/random_page.c).
-The original reads the phase bit after `radio_open_link` returns, at
-`0x1e2578e`. Opening a link may retire the search request. The reconstruction
-takes that bit before calling `radio_open_link`, while the request is live.
-A change in that slot during link setup could affect the chosen phase.
+[Vendor paging](bluetooth/random_page.c) samples the phase bit after
+`radio_open_link` returns at `0x1e2578e`. Opening a link can release the
+search request. Its only allocator, `bt_malloc`, reserves space in the
+static ACL TX pool. The receiver saves the byte offset in that pool
+while the request is live. The IRQ tests check both the ordinary handoff
+and immediate reuse by the firmware allocator during link notification.
+Reusing the slot clears the sampled phase without changing the clock
+offset already programmed in the frame.
 
 [Link control](bluetooth/link_control.c) distinguishes an existing link
 from a peer that needs paging for a name request. Inquiry and Write Class
