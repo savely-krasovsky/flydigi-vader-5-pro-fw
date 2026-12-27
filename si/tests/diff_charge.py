@@ -7,11 +7,13 @@ from charging import Charging, DETECT, FULL_TIMER, INPUT_POWER, INPUT_TIMER, LDO
 from diff_memory import MemoryPair
 from machine import require
 from timers import TIMER_RAM
+from wakeup import PIN_TABLE, bind_charger_wake
 
 
 class ChargePair(MemoryPair):
     def __init__(self, elf, app):
         super().__init__(elf, app, (*TIMER_RAM, (0x2934, 2), (CONTROLLER, 1000)), Charging)
+        bind_charger_wake(self)
         for device in self.both:
             device.prepare()
 
@@ -123,11 +125,11 @@ def compare_start(elf, app):
 
     from charger_start import BOARD_CHARGER, ONLINE, ChargerStart
     from context import RATE
-    from wakeup import PIN_TABLE
 
     pair = MemoryPair(elf, app, (*TIMER_RAM, (BOARD_CHARGER, 16), (0x2934, 2),
-                                 (CONTROLLER, 404),
+                                 (CONTROLLER, 412),
                                  (CONTROLLER + 756, 16), (PIN_TABLE, 44)), ChargerStart)
+    bind_charger_wake(pair)
     rng = random.Random(0x1E0C5F0)
     for i, (trim, target) in enumerate(itertools.product(range(16), (0, 4, 8, 10, 15, 255))):
         samples = [rng.randrange(1, 4) for _ in range((0, 5, 6, 7, 20)[i % 5])]

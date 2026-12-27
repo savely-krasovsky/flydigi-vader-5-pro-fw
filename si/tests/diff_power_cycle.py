@@ -14,7 +14,7 @@ from p33 import MASK, READ, SET, WRITE
 from power_cycle import PowerCycle
 from sleep import PMU_CONTROL, POWER, USB_IDLE
 from timers import TIMER_RAM
-from wakeup import PIN_TABLE
+from wakeup import PIN_TABLE, bind_charger_wake
 
 PAUSED = 0x11978
 PA_INPUT = 0x1E5004
@@ -22,9 +22,10 @@ PA15 = 1 << 15
 
 
 def compare(elf, app):
-    windows = (*SCHEDULER_WINDOWS, *TIMER_RAM, (POWER, 352), (CONTROLLER, 404), (CONTROLLER + 764, 8),
+    windows = (*SCHEDULER_WINDOWS, *TIMER_RAM, (POWER, 352), (CONTROLLER, 412), (CONTROLLER + 764, 8),
                (PAUSED - 8, 9), (JIFFIES, 4), (ELAPSED, 4))
     pair = UsbPair(elf, app, windows, PowerCycle)
+    bind_charger_wake(pair)
     for device in pair.both:
         device.prepare_sleep()
     pair.check("power clients")
