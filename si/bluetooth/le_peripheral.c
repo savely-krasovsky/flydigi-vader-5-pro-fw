@@ -61,7 +61,7 @@ void le_adv_received(void *context, struct LeReceive *packet)
             le_control(sender->slot, LE_ACCEPT_REQUEST, packet, 0u);
         } else if (link) {
             le_destroy(link);
-            le_adv_restart();
+            le_start_advertiser(advertising->sender);
         }
     }
     if (((packet->header >> LE_LLID_SHIFT) & 3) != 1 || packet->length)

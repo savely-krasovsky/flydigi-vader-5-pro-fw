@@ -1,0 +1,55 @@
+#pragma code_seg(".text.le.host")
+
+#include "bluetooth/le_link.h"
+#include "bluetooth/le_adv.h"
+#include "bluetooth/le_callbacks.h"
+#include "bluetooth/le_scheduler.h"
+#include "bluetooth/le_service.h"
+#include "bluetooth/le_tx.h"
+#include "bluetooth/le_worker.h"
+#include "system/assert.h"
+#include "system/interrupt.h"
+
+void le_send_acl(unsigned handle, const uint8_t *packet, int length)
+{
+    LeLink *link = le_find(handle);
+    if (!link)
+        return;
+    unsigned continuation = packet[1] & 0x10;
+    LeTransfer *transfer = le_alloc_checked(sizeof *transfer);
+    BR23_ASSERT(transfer);
+    transfer->fragments = 0;
+    const uint8_t *payload = packet + LE_ACL_HEADER;
+    do {
+        int limit = link->length.tx;
+        uint8_t size = length < limit ? length : limit;
+        if (!continuation && !transfer->fragments)
+            le_send_data(link->slot, LE_ACL_FIRST, payload, size);
+        else
+            le_send_data(link->slot, LE_ACL_CONTINUATION, payload, size);
+        ++transfer->fragments;
+        length -= size;
+        payload += size;
+    } while (length);
+    critical_enter();
+    le_add_tail(&transfer->entry, &link->outstanding);
+    interrupt_unlock();
+}
+
+void le_reset(void)
+{
+    le_adv_disable();
+    if (le_layer.count) {
+        ListHead *head = &le_layer.links;
+        LIST_FOR_EACH_SAFE(item, head)
+        {
+            le_close(le_link_from_entry(item));
+        }
+    }
+    if (le_layer.worker.run)
+        worker_remove(&le_layer.worker);
+    le_radio_stop();
+    if (le_layer.events)
+        packet_pool_clear(le_layer.events);
+    le_start();
+}

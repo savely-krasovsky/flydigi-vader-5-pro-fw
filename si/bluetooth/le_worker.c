@@ -9,17 +9,11 @@
 #include "bluetooth/le_peripheral.h"
 #include "bluetooth/le_receive.h"
 #include "bluetooth/le_rx.h"
-#include "bluetooth/le_scheduler.h"
 #include "bluetooth/le_service.h"
 #include "bluetooth/transport.h"
 
 /* The firmware catalog places this name beside the other worker names. */
 const char le_worker_name[] = "link_layer";
-
-static LeLink *link_from_entry(ListHead *entry)
-{
-    return (LeLink *)((uint8_t *)entry - offsetof(LeLink, entry));
-}
 
 /* An IRQ reports transmitted fragments. HCI counts whole ACL packets. */
 static void acknowledge(LeLink *link)
@@ -71,7 +65,7 @@ void le_process(Worker *worker)
     ListHead *head = &le_layer.links;
     LIST_FOR_EACH_SAFE(item, head)
     {
-        LeLink *link = link_from_entry(item);
+        LeLink *link = le_link_from_entry(item);
         acknowledge(link);
         le_rx_deliver(link->slot->radio, link->role == 1 ? le_packet : le_receive_data);
         le_run_pending(link);
@@ -92,22 +86,4 @@ void le_process(Worker *worker)
 void le_wake(void)
 {
     worker_wake(&le_layer.worker);
-}
-
-void le_reset(void)
-{
-    le_adv_disable();
-    if (le_layer.count) {
-        ListHead *head = &le_layer.links;
-        LIST_FOR_EACH_SAFE(item, head)
-        {
-            le_close(link_from_entry(item));
-        }
-    }
-    if (le_layer.worker.run)
-        worker_remove(&le_layer.worker);
-    le_radio_stop();
-    if (le_layer.events)
-        packet_pool_clear(le_layer.events);
-    le_start();
 }

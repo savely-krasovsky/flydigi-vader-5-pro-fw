@@ -2,6 +2,7 @@
 #define SI_LE_ADV_H
 
 #include "bluetooth/le_link.h"
+#include "bluetooth/le_slot.h"
 
 /* HCI uses little-endian intervals. The 15-byte command is followed
  * immediately by the advertising data length, with no tail padding. */
@@ -59,12 +60,24 @@ void le_directed_timeout(void *context);
 extern uint8_t le_request_rejected;
 LeSlot *le_advertising_slot(void);
 void le_filter_request(const struct LeReceive *packet);
-uint8_t le_adv_restart(void);
 void le_adv_handoff(void);
 uint8_t le_adv_parameters(const uint8_t *parameters);
 void le_adv_data(const uint8_t *parameters);
 void le_scan_response(const uint8_t *parameters);
 uint8_t le_adv_enable(void);
 uint8_t le_adv_disable(void);
+
+/* Enabling advertising and retrying a rejected connection both acquire
+ * a fresh slot before scheduling the first event. */
+extern const LeCallbacks advertiser_callbacks;
+static inline uint8_t le_start_advertiser(Advertiser *sender)
+{
+    sender->slot = le_slot_open();
+    le_set_callbacks(sender->slot->radio, sender, &advertiser_callbacks);
+    uint8_t status = le_adv_schedule(sender);
+    if (!status)
+        advertising->active = 1;
+    return status;
+}
 
 #endif

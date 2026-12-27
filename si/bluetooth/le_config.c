@@ -36,7 +36,7 @@ void le_set_public_address(void)
 }
 
 /* Resetting the accept list is a short call from link-layer startup. */
-#pragma code_seg(".text.le.start")
+#pragma code_seg(".text.le.host")
 void le_accept_init(void)
 {
     le_accept_count = 0;

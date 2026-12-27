@@ -12,6 +12,10 @@ typedef struct {
 } HostBufferSize;
 
 typedef struct {
+    uint8_t handle[2], reason;
+} HciDisconnect;
+
+typedef struct {
     uint8_t event_mask[8];
     uint8_t hci_version;
     uint16_t hci_revision;
@@ -27,14 +31,16 @@ typedef struct {
     uint8_t encryption_required : 1;
     uint8_t emitter : 1;
     HostBufferSize host;
-    uint8_t version_handle[2], disconnect_handle[2], disconnect_reason;
+    uint8_t version_handle[2];
+    HciDisconnect disconnect;
 } HciInfo;
 
+_Static_assert(sizeof(HciDisconnect) == 3 && offsetof(HciDisconnect, reason) == 2,
+               "Pending HCI disconnect");
 _Static_assert(sizeof(HciInfo) == 160 && offsetof(HciInfo, hci_revision) == 10 &&
                    offsetof(HciInfo, commands) == 18 && offsetof(HciInfo, address) == 115 &&
                    offsetof(HciInfo, features) == 121 && offsetof(HciInfo, host) == 147 &&
-                   offsetof(HciInfo, version_handle) == 155 &&
-                   offsetof(HciInfo, disconnect_handle) == 157,
+                   offsetof(HciInfo, version_handle) == 155 && offsetof(HciInfo, disconnect) == 157,
                "Local controller parameters");
 
 extern HciInfo hci_info;

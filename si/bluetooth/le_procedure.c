@@ -10,7 +10,6 @@
 #include "bluetooth/transport.h"
 #include "system/fault.h"
 
-enum { RESPONSE_MS = 40000 };
 enum { REMOTE_VERSION = 12, LOCAL_TERMINATION = 0x16, RESPONSE_TIMEOUT = 0x22 };
 const char remote_version_fields[] = "1H122";
 
@@ -124,15 +123,4 @@ void le_control_action(unsigned action, LeLink *link, const struct LeReceive *pa
     }
     le_cancel_response(link);
     le_finish_procedure(link, packet, result);
-}
-
-void le_start_response_timer(LeLink *link)
-{
-    link->response_timer = le_timer_start(RESPONSE_MS, le_response_expired);
-    if (!link->response_timer) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    le_timer_bind(link->response_timer, link);
 }
