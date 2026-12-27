@@ -174,7 +174,7 @@ static void rc_start(void)
     p33_write(P3_LRC_CON0, 0x41);
     p33_write(P3_LRC_CON1, 0x3e);
     controller.rc_enabled = 1;
-    controller.rc_source = 1;
+    controller.rc_source = true;
     controller.rc_average = 1;
     if (!(RC_CONTROL & 1))
         rc_timer_enable(true);

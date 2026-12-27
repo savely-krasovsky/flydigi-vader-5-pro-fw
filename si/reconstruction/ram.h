@@ -38,6 +38,7 @@
 #include "system/semaphore.h"
 #include "usb/bus.h"
 #include "usb/mass.h"
+#include <stdbool.h>
 #include "usb/media.h"
 
 /* The argument shared with the original tasks and interrupt handlers.
@@ -195,7 +196,7 @@ typedef struct {
     uint8_t before_report_mode[3], report_mode, before_indicator[3], indicator_mode, before_rc[3];
     uint8_t rc_enabled;
     uint8_t before_rc_source[3];
-    uint8_t rc_source;
+    bool rc_source;
     uint8_t before_average[3];
     uint8_t rc_average;
     uint32_t rc_period, rc_frequency;
