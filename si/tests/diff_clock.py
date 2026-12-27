@@ -32,6 +32,14 @@ def compare(elf, app):
                 hz = source*MHZ//pre//post
                 pair.call("clock_find_pll", 0x1E2EDC8, hz)
                 require(pair.factory.read(PLL, "I") == (hz,), "PLL combination")
+    # 192 MHz / 3 and 320 MHz / 5 both give 64 MHz. Keep the first
+    # source in catalog order. A miss invalidates only the rate.
+    for hz in (64*MHZ, 64*MHZ+1):
+        pair.call("clock_find_pll", 0x1E2EDC8, hz)
+        expected = hz if hz == 64*MHZ else 0xFFFFFFFF
+        require(pair.factory.read(PLL, "I") == (expected,), "PLL rate on hit and miss")
+        require(pair.factory.read(PLL+20, "B") == (0,) and pair.factory.read(PLL+24, "B") == (1,),
+                "PLL first matching source and divider")
     # Each field stores the divisor minus one. An exhausted search on the
     # three-bit bus returns 8. Exercise the last valid full-width code too.
     for maximum in (7, 255):
