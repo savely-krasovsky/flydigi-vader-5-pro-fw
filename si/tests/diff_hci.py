@@ -347,7 +347,9 @@ def compare_dispatch(elf, app):
 
     for selector, item in ((0, 0), (0x19, 0), (0x1A, 0), (0x59, 0), (3, 0x8C),
                            (3, 0x28C), (3, 0x25C), (3, 0x5C), (3, 0)):
-        request = bytearray(range(32))
+        # The controller accepts at most 254 bytes including the command
+        # header. Check that Harmony preserves the entire unused tail.
+        request = bytearray(range(251 if item == 0x25C else 32))
         request[1] = 0
         request[7] = selector
         request[11:13] = item.to_bytes(2, "little")
