@@ -6,6 +6,33 @@
 
 enum { AVERAGES = 10 };
 
+static uint32_t settled_energy(void)
+{
+    uint32_t error;
+    /* Let the mixer settle for ten conversions, discarding both
+     * components, then sample the final I/Q pair again. */
+    for (uint16_t sample = 0; sample < AVERAGES; ++sample) {
+        RADIO_MEASURE(&BT_CALIBRATION->rx, RX_START, 2);
+        (void)BT_CALIBRATION->rx.i;
+        (void)BT_CALIBRATION->rx.q;
+    }
+    RADIO_READ_ENERGY(error, &BT_CALIBRATION->rx);
+    return error;
+}
+
+static uint32_t mean_energy(void)
+{
+    uint32_t sum = 0;
+    for (uint16_t sample = 0; sample < AVERAGES; ++sample) {
+        RADIO_MEASURE(&BT_CALIBRATION->rx, RX_START, 2);
+        uint32_t power;
+        RADIO_READ_ENERGY(power, &BT_CALIBRATION->rx);
+        sum += power;
+    }
+    /* Interpret the wrapping sum as signed before dividing. */
+    return (int32_t)sum / AVERAGES;
+}
+
 void radio_measure_rx_iq(void)
 {
     radio_analog_start();
@@ -35,15 +62,7 @@ void radio_measure_rx_iq(void)
     for (value = 64; value < 180; ++value) {
         BT_MODEM->rx_iq &= ~0xffu;
         BT_MODEM->rx_iq |= (uint8_t)value;
-        uint32_t error;
-        /* Let the mixer settle for ten conversions, discarding both
-         * components, then sample the final I/Q pair again. */
-        for (uint16_t sample = 0; sample < AVERAGES; ++sample) {
-            RADIO_MEASURE(&BT_CALIBRATION->rx, RX_START, 2);
-            (void)BT_CALIBRATION->rx.i;
-            (void)BT_CALIBRATION->rx.q;
-        }
-        RADIO_READ_ENERGY(error, &BT_CALIBRATION->rx);
+        uint32_t error = settled_energy();
         if (error < best) {
             best = error;
             setting = value;
@@ -62,16 +81,7 @@ void radio_measure_rx_iq(void)
     for (value = -30; value < 30; ++value) {
         BT_MODEM->rx_iq &= ~(0xffu << 8);
         BT_MODEM->rx_iq |= (uint8_t)value << 8;
-        uint32_t error;
-        uint32_t sum = 0;
-        for (uint16_t sample = 0; sample < AVERAGES; ++sample) {
-            RADIO_MEASURE(&BT_CALIBRATION->rx, RX_START, 2);
-            uint32_t power;
-            RADIO_READ_ENERGY(power, &BT_CALIBRATION->rx);
-            sum += power;
-        }
-        /* Interpret the wrapping sum as signed before dividing. */
-        error = (int32_t)sum / AVERAGES;
+        uint32_t error = mean_energy();
         if (error < best) {
             best = error;
             setting = value;

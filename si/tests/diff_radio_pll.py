@@ -39,9 +39,9 @@ class RadioHardware:
             sample = len(self.probes) % 3
             self.probes.append(bank)
             if self.group is None:
-                # A uniform lock status in all eight groups, including
-                # nonzero status, still falls back to the first group.
-                return self.slope or 0
+                # With no transition within a group, the first group wins
+                # even when the lock status changes between groups.
+                return (bank >> 4) & 3 if self.slope is None else self.slope
             if bank != self.group*16 + self.lock_offset:
                 return 0
             return int(self.lock_sample in (None, sample))
