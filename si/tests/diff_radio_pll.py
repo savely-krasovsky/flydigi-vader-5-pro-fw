@@ -85,6 +85,12 @@ class RadioPort(RadioHardware, Calibration):
     pass
 
 
+class CalibrationPort(RadioPort):
+    # Check the individual configuration and trim samples in addition
+    # to their final contents. Other radio tasks share the port model.
+    ordered_windows = ((CONFIG, 1028), (TRIM, 20))
+
+
 class RadioPair(StoragePair):
     def check(self, name):
         before, after = (cpu.accesses for cpu in self.both)
@@ -98,7 +104,7 @@ class RadioPair(StoragePair):
 
 
 def radio_pair(elf, app):
-    return RadioPair(elf, app, (*WINDOWS, (CONFIG, 1028), (TRIM, 20)), RadioPort)
+    return RadioPair(elf, app, (*WINDOWS, (CONFIG, 1028), (TRIM, 20)), CalibrationPort)
 
 
 def compare(elf, app):

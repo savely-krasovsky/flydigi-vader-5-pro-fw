@@ -4,7 +4,7 @@ import struct
 from binascii import crc_hqx
 from collections import Counter
 
-from diff_radio_pll import CONFIG, MODEM, TRIM, WINDOWS, RadioPair, RadioPort
+from diff_radio_pll import CONFIG, MODEM, TRIM, WINDOWS, CalibrationPort, RadioPair
 from machine import require
 
 CAPTURE, DESTINATION = 0x1CFCB4, 0x1CFCB8
@@ -105,7 +105,7 @@ class MeasurementHardware:
         return value
 
 
-class MeasuringPort(MeasurementHardware, RadioPort):
+class MeasuringPort(MeasurementHardware, CalibrationPort):
     def __init__(self, **options):
         super().__init__(**options)
         self.tx_steps = []

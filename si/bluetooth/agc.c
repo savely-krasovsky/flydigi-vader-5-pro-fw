@@ -85,8 +85,18 @@ static const uint32_t gain_program[] = {
 _Static_assert(sizeof gain_program == GAIN_ENTRIES * WORDS_PER_ENTRY * sizeof(uint32_t),
                "BR23 gain table");
 
-void radio_gain_start(void)
+void radio_gain_start(uint8_t classic, uint8_t le)
 {
+    /* Saturate the two power fields independently. The second register
+     * update must present both nibbles to the analog block at once. */
+    if (classic > 15)
+        classic = 15;
+    if (le > 15)
+        le = 15;
+    unsigned power = (classic << 11) | (le << 15);
+    WIRELESS_ANALOG[8] &= ~(0xffu << 11);
+    WIRELESS_ANALOG[8] |= power;
+
     BT_RADIO_CONTROL |= 0x40;
     BT_AGC->address = 0;
     /* Rows are streamed in descending order. The two data strobes
