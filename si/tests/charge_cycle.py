@@ -2,9 +2,12 @@
 
 from copy import deepcopy
 
+from adc_cycle import BatteryScan, TOTAL
 from board import CONTROLLER, PORTS, packet
+from boot_contract import interrupt
 from charger_start import ONLINE
 from charging import DETECT, FULL_TIMER, INPUT_TIMER, LDO5V, LVCMP, SOURCE
+from context import RATE
 from diff_dongle import compare_state
 from kernel import RUNNING
 from machine import require
@@ -17,12 +20,6 @@ PA8 = 1 << 8
 CHARGER, OTG = 0x43484700, 0x4F544700
 START, CLOSE, FULL, KEEP, INPUT, OFF = range(6)
 CONNECT, DISCONNECT = 2, 3
-
-
-def interrupt(cpu, line):
-    service = cpu.cpu.pc
-    cpu.pulse(line)
-    require(cpu.resume(cpu.cpu.pc, 120000, (service,)) == service, f"IRQ {line} return")
 
 
 def wake(cpu, above_battery, supply, *, full):
@@ -72,10 +69,14 @@ def power_pointers(rebuilt, pointers):
     return pointers
 
 
-def charge_frame(original, rebuilt, pointers, sample):
+def charge_frame(original, rebuilt, pointers, sample, *, scan=None):
     pair = original, rebuilt
+    if scan:
+        previous, = original.read(TOTAL, "I")
     # Five 2 ms timer interrupts before each 10 ms input tick.
     for _ in range(5):
+        if scan:
+            scan.interval(pair)
         for cpu in pair:
             interrupt(cpu, TIMER1_IRQ)
         compare_state(*pair, pointers)
@@ -87,6 +88,8 @@ def charge_frame(original, rebuilt, pointers, sample):
     compare_state(*pair, pointers)
     require(original.usb == rebuilt.usb and original.transfers == rebuilt.transfers,
             "USB bank and transaction order")
+    if scan:
+        scan.check_frame(pair, previous)
     return reply
 
 
@@ -99,23 +102,30 @@ def compare_charge(original, rebuilt, pointers):
     require(original.read(config+6, "H") == (100,), "Board input off filter")
     sample = packet(0x24, bytes((78, 127, 127, 127, 127)) + bytes(19))
 
-    def run(frames, *, above_battery, supply, status, full=False):
+    adc = BatteryScan()
+
+    def run(frames, *, above_battery, supply, status, full=False, scan_frame=None):
         for cpu in pair:
             wake(cpu, above_battery, supply, full=full)
         compare_state(*pair, pointers)
         link = []
-        for _ in range(frames):
-            link.append(charge_frame(*pair, pointers, sample)[10])
+        for frame in range(frames):
+            scan = adc if frame == scan_frame else None
+            link.append(charge_frame(*pair, pointers, sample, scan=scan)[10])
         require(original.read(INPUT_TIMER, "2I") == (0, 0), "Charger timers stopped")
         require(original.read(CONTROLLER+336, "I") == (status,), "Application charge status")
         require(original.read(ONLINE, "B") == (supply,), "Charger online flag")
         return link
 
-    require(run(11, above_battery=True, supply=True, status=1) == [0]*10 + [1], "USB attached")
+    # Drive ADC interrupts on the last low-speed frame and the first high-speed frame.
+    require(run(11, above_battery=True, supply=True, status=1, scan_frame=10) == [0]*10 + [1],
+            "USB attached")
     require(original.read(CONTROLLER+880, "I") == (0x1E003D2,) and
             original.read(CONTROLLER+412, "I") != (0,), "HID setup and USB work area")
     require(original.regs[CONTROL] == 0x83D and len(original.transfers) == 19, "USB on")
-    require(run(10, above_battery=True, supply=True, status=4, full=True) == [1]*10, "Full charge")
+    require(run(10, above_battery=True, supply=True, status=4, full=True, scan_frame=0) == [1]*10,
+            "Full charge")
+    require(adc.count == 150, "Battery samples across USB attachment")
     require(original.read(CONTROLLER+52, "2B") == (10, 2), "Ten PA8 samples")
     require(run(11, above_battery=False, supply=True, status=3) == [1]*10 + [0],
             "Below the battery threshold")
@@ -124,6 +134,7 @@ def compare_charge(original, rebuilt, pointers):
     require(original.regs[CONTROL] == 0 and len(original.transfers) == 27 and
             original.read(CONTROLLER+412, "I") == (0,), "USB released")
 
+    require(original.read(RATE, "3I") == (192000000, 64000000, 24000000), "Clock after detach")
     require(events[0] == events[1], "Charger and OTG event order")
     notified, delivered = events[0]
     require(notified == [(51, INPUT), (51, START), (81, FULL), (156, KEEP),
@@ -132,4 +143,4 @@ def compare_charge(original, rebuilt, pointers):
                           (85, CHARGER, FULL), (160, CHARGER, KEEP), (235, OTG, DISCONNECT),
                           (275, CHARGER, CLOSE), (275, CHARGER, OFF)], "Application events")
     require(original.contents() == rebuilt.contents() == saved, "Charger changed NOR")
-    print("Four RTC wakes, 275 Timer 1 interrupts, 55 SPI frames and USB on/off match")
+    print("Four RTC wakes, 275 Timer 1 ticks, 150 ADC readings, 55 SPI frames and USB on/off match")
