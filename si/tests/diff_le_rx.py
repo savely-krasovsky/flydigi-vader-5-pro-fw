@@ -29,6 +29,44 @@ def pop(pair, radio=RADIOS):
     return pair.call("le_queue_pop", 0x1E0E5D6, radio+392, result=True)
 
 
+def check_trim_limit(elf, app, capacity):
+    # The descriptor requests 61 bytes. With the receive header this rounds
+    # to 92 bytes. A free tail needs strictly more than a second pool header.
+    class RxAssertion(Exception):
+        pass
+
+    def asserted(*args):
+        raise RxAssertion
+
+    pair = slot_pair(elf, app)
+    pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
+    packet = pair.call("le_rx_alloc", 0x1E18CAE, capacity, result=True)
+    block, = pair.factory.read(packet-8, "H")
+    require(block == ((capacity+28+24+3) & ~3), "Allocated receive block")
+    for cpu in pair.both:
+        cpu.write(RADIOS+338, "B", 6)
+        descriptor(cpu, 0, 1, 0, 61 << 8 | 2)
+    if block < 92+24:
+        # A size reaching the whole block asserts in the pool. A request
+        # overlapping just the header returns NULL to the RX handler.
+        for cpu in pair.both:
+            cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserted)
+            try:
+                cpu.call(cpu.symbols.get("le_rx_frame", 0x1E18D4E), SLOTS, packet, 0)
+            except RxAssertion:
+                continue
+            raise AssertionError("Missing RX size assertion")
+        pair.check("LE RX size assertion")
+    else:
+        pair.call("le_rx_frame", 0x1E18D4E, SLOTS, packet, 0)
+        require(pop(pair) == packet, "Trim preserves the DMA address")
+        expected = 92+24 if block > 92+48 else block
+        require(pair.factory.read(packet-8, "H") == (expected,), "Receive block after trim")
+        pair.call("le_dma_release", 0x1E0E596, packet)
+        pair.call("le_slot_close", 0x1E19FE8, SLOTS, budget=20000)
+    return pair.results()
+
+
 def compare(elf, app):
     pair = slot_pair(elf, app)
     pair.call("le_slot_open", 0x1E1A170, result=True, budget=20000)
@@ -57,7 +95,12 @@ def compare(elf, app):
             require(pair.factory.load(queued+25, length) == payload[:length], "Payload preserved")
             pair.call("le_dma_release", 0x1E0E596, queued)
     pair.call("le_slot_close", 0x1E19FE8, SLOTS, budget=20000)
-    return pair.results()
+    counts, coverage = pair.results()
+    for capacity in (33, 37, 41, 57, 61, 85, 89):
+        added, visited = check_trim_limit(elf, app, capacity)
+        counts.update(added)
+        coverage.update(visited)
+    return counts, coverage
 
 
 def enable_rx(pair):

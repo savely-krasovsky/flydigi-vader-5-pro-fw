@@ -231,17 +231,23 @@ void packet_pool_clear(PacketPool *pool)
     interrupt_unlock();
 }
 
-void packet_trim(void *data, unsigned size)
+/* The receive path trims a DMA packet in place. Keep this RX-only
+ * operation with the RF section that consumes it. */
+#pragma code_seg(".text.le.radio")
+void *packet_trim(void *data, unsigned size)
 {
     Packet *packet = (Packet *)data - 1;
     unsigned remainder = size & (sizeof(uint32_t) - 1);
     if (remainder)
         size += sizeof(uint32_t) - remainder;
-    if (size + sizeof *packet > packet->length) {
+    if (size >= packet->length) {
         cpu_assert_debug();
         for (;;) {
         }
     }
+
+    if (size > packet->length - sizeof *packet)
+        return NULL;
 
     /* A split needs space for a second header and its free block.
      * Return the unused tail through the ordinary coalescing path. */
@@ -253,8 +259,10 @@ void packet_trim(void *data, unsigned size)
         tail->references = 0;
         tail->entry.previous = tail->entry.next = &tail->entry;
         packet->length = size + sizeof *packet;
-        tail->guard = tail->end_guard = LIVE;
+        tail->guard = LIVE;
+        tail->end_guard = LIVE;
         packet_release(tail + 1);
     }
     interrupt_unlock();
+    return data;
 }

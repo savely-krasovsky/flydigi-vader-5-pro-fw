@@ -1509,8 +1509,8 @@ or initiator after releasing its peer. The [event IRQ](bluetooth/le_event_irq.c)
 shares a receive window adjustment between slots. A missed peripheral
 event advances the window by 100 µs and extends it on both sides.
 Tests cover the signed phase boundaries and the refusal to advance
-when the carry would consume the remaining clock. The IRQ still has
-a different instruction layout from the factory image.
+when the carry would consume the remaining clock. The 920-byte event IRQ
+still differs from the factory image in register allocation and branches.
 
 The [channel tables](bluetooth/le_timing.c) use offsets from 2402 MHz.
 Both tables end with the three advertising frequencies. Data channels
@@ -1587,6 +1587,13 @@ It returns the unused portion to the packet pool. [IRQ 38 tests](tests/diff_le_r
 drive scan requests, connection setup and both receive banks through RTI.
 The BR23 frame counter goes to offset 12 of the receive descriptor. The
 payload starts at offset 25. These differ from the public SDK layout.
+The RF section spans the anchor helpers, event handling and RX completion.
+The last instruction in RX completion branches back to `le_hold`.
+Packet trimming rounds the requested size up to a word. It asserts when
+the request reaches the entire block size and returns a null pointer when
+only the 24-byte header would overlap. The RX handler asserts on that
+null result. Tests exercise both failures and the strict split boundary
+using seven allocation sizes from the controller pool.
 
 The [link-layer worker](bluetooth/le_worker.c) drains one queued HCI event
 per pass and one received packet per active slot. A host ACL write can span

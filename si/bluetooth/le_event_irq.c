@@ -1,3 +1,7 @@
+/* Event handling and RX completion share the RF section with the anchor
+ * operations. RX completion branches back to le_hold within this section. */
+#pragma code_seg(".text.le.radio")
+
 #include "bluetooth/le_scheduler.h"
 #include "bluetooth/le_slot.h"
 #include "bluetooth/le_timing.h"
@@ -11,6 +15,7 @@ static void set_next_priority(LeRadio *radio)
 {
     unsigned state = radio->state;
     uint8_t previous = radio->priority;
+    uint8_t priority = previous & LEVEL;
     radio->priority &= HELD | LEVEL;
     switch (state) {
         case LE_ADVERTISING:
@@ -26,7 +31,8 @@ static void set_next_priority(LeRadio *radio)
     /* Bit zero marks a successful reception. The upper bits count
      * consecutive events without a packet. */
     uint8_t status = radio->rx_valid;
-    if (!(status & VALID))
+    bool valid = status & VALID;
+    if (!valid)
         status += 2;
     else
         status &= VALID;
@@ -45,15 +51,14 @@ static void set_next_priority(LeRadio *radio)
     } else if (radio->data.next != &radio->data) {
         le_set_priority(radio, HIGH);
     } else {
-        uint8_t priority = previous & LEVEL;
-        if (priority == HIGH && ((previous & HELD) || !(status & VALID)))
+        if (priority == HIGH && ((previous & HELD) || !valid))
             return;
-        if (priority < 20)
-            priority = HIGH;
-        else if (priority < 26)
+        if (priority >= 26)
+            --priority;
+        else if (priority >= 20)
             priority = LOW;
         else
-            --priority;
+            priority = HIGH;
         le_set_priority(radio, priority);
     }
 }

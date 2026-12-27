@@ -24,15 +24,6 @@ static void set_address(volatile uint16_t words[3], const uint8_t address[6])
         words[i] = address[i * 2] | address[i * 2 + 1] << 8;
 }
 
-void le_peer_address(LeRadio *radio, unsigned kind, const uint8_t address[6])
-{
-    radio->peer.kind = kind != 0;
-    memcpy(radio->peer.address, address, 6);
-    radio->frame.target[0] = address[0] | address[1] << 8;
-    radio->frame.target[1] = address[2] | address[3] << 8;
-    radio->frame.target[2] = address[4] | address[5] << 8;
-}
-
 static void set_local(LeRadio *radio, unsigned kind, const uint8_t *address, bool replace)
 {
     enum { USE_LOCAL = 8 };
