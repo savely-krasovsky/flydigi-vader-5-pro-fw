@@ -50,6 +50,7 @@ def compare_charger(elf, app):
 class PinObserver(Wakeup):
     """Replace the caller's pin description after each visible byte."""
 
+    ordered_windows = ((0x7100, 4), (PIN_TABLE, 8 * 4))
     pending = None
 
     def run(self, count):
@@ -78,6 +79,21 @@ def compare_routing(elf, app):
 
     # Channel 2 routes the saved pin number. USB and auxiliary pads use
     # the saved edge too. GPIO rereads both pull and edge after the copy.
+    # Bank D shares its upper selectors with USB D+/D- and the two
+    # auxiliary inputs. Only GPIO channels enable the P33 glitch filter.
+    for channel, number, falling in itertools.product((0, 7), (52, 61, 62, 63, 64), (0, 1)):
+        selector = 0xC0 + channel
+        for cpu in pair.both:
+            cpu.p33.regs.update({selector: 0xC0, 0x95: 0x24, 0x91: 0x55})
+            cpu.write(0x7100, "4B", 1, falling, 2, number)
+        pair.call("wake_pin_configure", 0x1E0AF44, channel, 0x7100)
+        registers = pair.factory.p33.regs
+        mask = 1 << channel
+        line = 52 if number == 52 else 56 + number - 61
+        require(registers[selector] == 0xC0 | line, "Wake port and bank D line")
+        require(registers[0x91] == (0x55 & ~mask) | falling << channel, "Wake edge")
+        require(registers[0x95] == 0x24 | (mask if number == 52 else 0), "GPIO wake filter")
+
     slot = PIN_TABLE + 2 * 4
     for pins, falling, offset in itertools.product(((3, 2), (17, 16), (35, 34), (49, 48),
                                                     (61, 62), (62, 61), (63, 64), (64, 63)),
