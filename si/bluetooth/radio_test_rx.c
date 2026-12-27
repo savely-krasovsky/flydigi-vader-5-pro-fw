@@ -196,12 +196,15 @@ void radio_test_receive(RadioLink *link)
         if (!(ready[bank] & 1))
             continue;
         radio_link_enable(frame, bank, false);
+        /* Sample the complete descriptor before synchronizing. The
+         * baseband can advance this bank while the window is read. */
         unsigned status = frame->rx_status[bank];
+        unsigned header = frame->rx_header[bank];
         unsigned flags = status >> 8;
         if ((link->mode_flags & 1) && (flags & RX_SYNC) && (link->link_flags & SLAVE))
             radio_sync_rx(link);
         if (flags == RX_GOOD || ((flags & RX_SYNC) && link->test->started)) {
-            if (receive_data(link, bank, status, frame->rx_header[bank]))
+            if (receive_data(link, bank, status, header))
                 rearm = false;
             radio_refresh_supervision(link);
         } else if ((flags & 0x12) == RX_SYNC) {

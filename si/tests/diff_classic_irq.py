@@ -16,6 +16,7 @@ from machine import require
 
 RX, TIMEOUT = 2, 512
 GOOD = 0x8f00
+RX_WINDOW = 0x1C0028
 LAST = EXCHANGE + 5112
 
 
@@ -544,6 +545,47 @@ def setup_test(elf, app, scenario):
 
 def compare_test(elf, app):
     counts, reached = Counter(), set()
+    # A control packet has already completed when the slave synchronizes.
+    # Replacing the DMA header at that point must leave this packet intact.
+    for bank in (0, 1):
+        pair, link, frame, _ = setup_test(elf, app, 0)
+        header = frame + 44 + 2*bank
+        for cpu in pair.both:
+            cpu.write(link+39, "B", 8)
+            cpu.write(link+43, "B", 1)
+
+            def advance(address, width, write, value, cpu=cpu):
+                if address == RX_WINDOW and not write:
+                    cpu.write(header, "H", 0)
+                return cpu.mmio(address, width, write, value)
+
+            cpu.cpu.set_mmio(advance)
+        receive(pair, frame, GOOD | 3, 10, bank=bank, header=(4 << 3) | 3)
+        for cpu in pair.both:
+            cpu.cpu.set_mmio(cpu.mmio)
+            require(cpu.read(header, "H") == (0,), "Next DUT header published")
+            packet, = cpu.read(link+232, "I")
+            require(packet != link+232 and cpu.read(packet+8, "HB") == (4, 3) and
+                    cpu.load(packet+32, 4) == bytes(range(4)), "Completed DUT packet lost")
+        counts += pair.counts
+        reached.update(pair.factory.coverage())
+
+    # The rearm decision persists for the rest of this interrupt. A
+    # control packet on bank zero reopens itself but suppresses automatic
+    # rearming of bank one if that data packet is processed second.
+    for first in (0, 1):
+        pair, link, frame, _ = setup_test(elf, app, 0)
+        for cpu in pair.both:
+            cpu.write(frame+14, "BB", first, first ^ 1)
+            cpu.write(frame+40, "4H", GOOD | 3, GOOD | 3, (4 << 3) | 3, (7 << 3) | 2)
+            cpu.write(frame+52, "I", 30)
+            cpu.write(frame+92, "BB", 1, 1)
+        fire(pair, RX, 30)
+        require(pair.factory.read(frame+92, "BB") == (0, int(first == 0)),
+                "DUT rearm order")
+        counts += pair.counts
+        reached.update(pair.factory.coverage())
+
     for scenario in range(10):
         pair, link, frame, _ = setup_test(elf, app, scenario)
         for i, status in enumerate((0, 0x8200, 0x9203, GOOD, GOOD | 3, GOOD | 4, GOOD | 14)):
