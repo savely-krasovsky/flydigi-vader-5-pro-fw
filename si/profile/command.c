@@ -169,6 +169,7 @@ void flashplay_command(const uint8_t *value, unsigned length)
     memcpy(&block, value, length);
     if (length <= 4)
         command((const uint8_t *)&block, length);
-    else if (length == sizeof block && checksum(value, length - 1) == block.checksum)
+    else if (length == sizeof block &&
+             checksum((const uint8_t *)&block, offsetof(ProfileBlock, checksum)) == block.checksum)
         configure(&block);
 }

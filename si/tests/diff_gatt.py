@@ -248,8 +248,21 @@ def compare_reads(elf, app):
     return pair.results()
 
 
+class WriteServer(DiscoveryServer):
+    replace_block = None
+
+    def copy(self, dst, src, size, unused):
+        result = super().copy(dst, src, size, unused)
+        if (self.replace_block is not None and src == CONTROLLER+3852 and size == 20
+                and dst != CONTROLLER+2532):
+            require(self.cpu.get_reg("sp") <= dst <= self.call_stack-size, "Flashplay block on stack")
+            self.store(src, self.replace_block)
+            self.replace_block = None
+        return result
+
+
 def compare_writes(elf, app):
-    pair = LePair(elf, app, Server)
+    pair = LePair(elf, app, WriteServer)
     mapping = 0x2a35
     motors = 0x299c + 45
     pair.windows += ((mapping, 1024), (motors, 2))
@@ -355,4 +368,15 @@ def compare_writes(elf, app):
     pair.receive(4, b"\x52\x27\x00\x11\x01\x02")
     require(all(cpu.change is None and cpu.load(motors, 2) == b"\x45\x67" for cpu in pair.both),
             "Motor fields after a live write")
+
+    # Once the profile block has been copied, the checksum and the
+    # command use the same snapshot even if the receive buffer changes.
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+3026, "B", 1)
+        cpu.replace_block = bytes(20)
+    block(0x41, 2)
+    for cpu in pair.both:
+        require(cpu.replace_block is None and cpu.load(CONTROLLER+3852, 20) == bytes(20),
+                "Flashplay receive buffer replaced")
+        require(cpu.read(CONTROLLER+3026, "B") == (2,), "Original output profile selected")
     return pair.results()
