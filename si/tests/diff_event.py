@@ -203,7 +203,7 @@ class EventPort(Storage):
             cpu.set_reg(name, value)
         cpu.pc = pc
 
-    def dispatch(self, task):
+    def dispatch(self, task, callbacks=(CALLBACK, CALLBACK+2, CALLBACK+4)):
         wait = self.symbols.get("semaphore_wait", 0x2442)
         stops = wait, wait+0x2000000
         for pc in stops:
@@ -222,7 +222,7 @@ class EventPort(Storage):
             sp = self.cpu.get_reg("sp")
             require(sp == self.call_stack-24, "Six-word event task frame")
             callback, *args = self.read(sp, "6I")
-            require(callback in (CALLBACK, CALLBACK+2, CALLBACK+4), "Registered event handler")
+            require(callback in callbacks, "Registered event handler")
             require(args == [0x202, CURRENT, 0, semaphore, 0xA55A55AA], "Five callback words")
             self.run_listener(task)
             require(self.read(semaphore+56, "I") == (1,), "Mailbox posted completion")

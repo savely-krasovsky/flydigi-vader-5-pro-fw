@@ -9,7 +9,7 @@ from diff_lmp_release import DecoderPort, connected
 from diff_lmp_role import advance
 from diff_radio_link import open_link
 from diff_sniff import FIRST, SECOND, pop
-from events import CURRENT, QUEUE, prepare_events, take_event
+from events import CURRENT, QUEUE, prepare_events, take_event, voice_event
 from machine import require
 
 HANDLE = 0x4EC4
@@ -57,14 +57,6 @@ def compare(elf, app):
     return pair.results()
 
 
-def voice_event(previous):
-    # controller_voice_request assigns six bytes of a twenty-byte SystemEvent.
-    data = bytearray(previous)
-    data[0] = 16
-    data[4:9] = pack("<IB", 0x43545200, 1)
-    return bytes(data)
-
-
 class VoicePort(DecoderPort):
     """Keep the unused bytes tied to the stack that supplied them."""
 
@@ -80,6 +72,7 @@ class VoicePort(DecoderPort):
         self.request_entry = self.symbols.get("controller_voice_request", 0x1E17F4A)
         self.cpu.add_breakpoint(self.request_entry)
         self.notifications = []
+        self.submitted = []
 
     def run(self, count):
         ran = super().run(count)
@@ -90,6 +83,7 @@ class VoicePort(DecoderPort):
             data = voice_event(self.load(source, 20))
             self.pending_event = source, data
             self.notifications.append(data)
+            self.submitted.append(data)
             if ran < count:
                 ran += super().run(count - ran)
         return ran
@@ -208,6 +202,13 @@ def compare_parameters(elf, app):
     require(receive(b"\xfe\x0c", invalid) == current, "Voice record replaced during rejection")
     require(pair.factory.read(previous+1, "B") == (0,), "Do not mark the old record")
     require(pair.factory.read(current+1, "B") == (4,), "Mark the current record as failed")
+
+    # Count raw record differences separately from the six assigned bytes
+    # and the per-CPU checks against the untouched producer stack.
+    factory, linked = (port.submitted for port in pair.both)
+    require(factory and all(not port.notifications for port in pair.both), "Voice event delivery")
+    changes = sum(a != b for a, b in zip(factory, linked, strict=True))
+    print(f"Voice notifications with different stack residue: {changes}/{len(factory)} on {elf}")
     return pair.results()
 
 

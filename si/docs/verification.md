@@ -122,7 +122,17 @@ differ because the two callers leave different words on the stack.
 For these events the observer checks the full transfer against the
 corresponding CPU's stack on entry and the six assigned bytes. It compares
 the position, size and order of each checked transfer between CPUs.
-The remaining 14 bytes are not claimed as identical across those calls.
+The test reports how many full records differ in the remaining 14 bytes.
+
+The [dispatch test](../tests/diff_application.py) fills the producer's
+stack with zeroes, ones and a byte sequence before posting through the
+real controller entry. The event task clears the consumption flag before
+either listener runs. Both the USB and application handlers receive the
+same 20-byte record in priority order. With ordered RAM checks enabled,
+the only CPU reads of the dispatch record are of its type and the cleared
+flag, in both the dongle and idle applications. This bounds the effect of
+the differing bytes for these consumers. It does not establish identical
+stack contents.
 
 ## Instruction coverage by area
 
