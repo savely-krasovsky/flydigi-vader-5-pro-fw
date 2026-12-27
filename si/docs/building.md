@@ -103,6 +103,30 @@ This is a property of the reconstructed layout and the reset model. Externally
 visible structures, DMA pools and fixed RAM addresses still have their original
 contracts. The comparison linker keeps its own stock section placement.
 
+### Offline development image
+
+In the 3.6.0.5 SDFILE directory, the application area begins at flash offset
+0x3000 and execution starts at 0x1e000c0. The 0x3535c-byte program ends at
+physical offset 0x3841c (exclusive), where the 0x370-byte `cfg_tool.bin` begins.
+The normal image cannot grow past this boundary. The first protected range
+ends at 0x39000. Space before VM at 0x7c000 is not assumed to be available.
+
+Use `make -C si IMAGE=development image check-image` to build and exercise
+`out/sdk/development.elf` and `out/sdk/development.bin`. This offline model
+allows the linker to reserve `cfg_tool.bin` after the new program, keeping
+both below 0x39000. This leaves 2164 bytes of possible program growth. The
+linker can move board services after the last flash tables and place
+read-only constants in unused space in the initialized RAM prefix. Each
+group moves as a whole, so the available space depends on which module
+grows, data size and alignment.
+Code never executes from the private data region. Use `check-image` for
+an expanded image. The stock comparison expects the original length.
+
+The separate development ELF and flat binary model only the program.
+The build does not move the real file, update the directory or produce a
+flashable package. A successful check proves neither physical boot support
+nor the availability of flash beyond that range.
+
 ## Build and test the recovered code
 
 ```sh

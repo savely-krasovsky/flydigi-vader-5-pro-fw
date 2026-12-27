@@ -4,13 +4,12 @@ from pathlib import Path
 from struct import pack
 from typing import NamedTuple
 
-from elftools.elf.elffile import ELFFile
-
 from board import CONTROLLER, packet
-from boot_contract import check_board, check_flat, prepare_loader
+from boot_contract import check_board, prepare_loader
 from charging import DETECT, LDO5V, LVCMP
 from files import entry
 from first_boot import ADDRESS, FORMAT, TRIM
+from image_boot import load_flat
 from interop import ArmBus, ScheduledCompanion, init_identity
 from machine import reference, require
 from nor import MAPPED, VM_DATA
@@ -38,14 +37,9 @@ FLASHPLAY = Output(6, 2, 4, 4, 20)
 def images(elf, app):
     """Only the flat files supply instructions. The ELF names breakpoints."""
     path = Path(elf)
-    image = path.with_suffix(".bin").read_bytes()
+    image, symbols, _ = load_flat(path, path.with_suffix(".bin"))
     factory = reference(app)
     require(len(image) == len(factory), "Independent application size")
-    with path.open("rb") as stream:
-        obj = ELFFile(stream)
-        symbols = {s.name: s["st_value"] for s in obj.get_section_by_name(".symtab").iter_symbols()
-                   if s.name}
-        check_flat(obj, symbols, image)
     return (factory, {}), (image, symbols)
 
 

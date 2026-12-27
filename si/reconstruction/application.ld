@@ -1,7 +1,6 @@
 /* Independent offline link. The image uses the BR23 loader addresses
  * and resolves every application service, including Bluetooth, here. */
 INCLUDE reconstruction/rom.ld
-INCLUDE reconstruction/reset.ld
 ENTRY(si_reset)
 EXTERN(spi_ports spi_mux spi_routes crc8_table sbox rcon usb_device_dispatch)
 EXTERN(sniff_window bluetooth_settings core_name)
@@ -43,7 +42,9 @@ SECTIONS
     .bss.private (NOLOAD) : AT(__ram_load + ADDR(.bss.private)) {
         *(.bss .bss.* COMMON)
     }
+    private_end = ALIGN(4);
     ASSERT(. <= ADDR(.data.clock_limits), "Private data overlaps clock limits")
+
     .startup __flash_start : AT(__flash_start) {
         KEEP(*(.text.si_reset))
         *libc.a:*(.text)
@@ -133,13 +134,23 @@ SECTIONS
         */switch/*.o(.text .text.*)
         *.lto.o(.text.switch.reports .text.switch_end_write)
         */storage/*.o(.text .text.*)
-        *.lto.o(.text.file_* .text.sd_* .text.update.client)
+        *.lto.o(.text.file_* .text.sd_*)
+        board_end = .;
+    }
+    /* The VM reader and its callers leave return addresses in a peer
+     * record. Move the update client and timer services together if a
+     * larger board module reaches that fixed boundary. */
+    .board_services board_services_start : AT(ADDR(.board_services)) {
+        *.lto.o(.text.update.client)
         */system/timer_clock.o(.text .text.*)
         */system/tick.o(.text .text.*)
         */system/sleep.o(.text .text.*)
         */system/stack.o(.text .text.*)
+        board_services_end = ALIGN(4);
     }
-    ASSERT(. <= ADDR(.vm), "Device and input code overlaps record access")
+    ASSERT(board_end <= ADDR(.vm) &&
+           (board_services_start == flash_tail || board_services_end <= ADDR(.vm)),
+           "Device and input code overlaps record access")
     .profiles vm_end : AT(ADDR(.profiles)) {
         *.lto.o(.text.switch_subcommand)
         */usb/*.o(.text .text.*)
@@ -166,13 +177,22 @@ SECTIONS
         clock_clients_end = .;
     }
     INCLUDE reconstruction/init.ld
-    .constants : AT(ADDR(.constants)) {
+    /* Keep the channel registry in flash. Plain constants can share
+     * the RAM copy with private data in the offline development image. */
+    .channels : AT(ADDR(.channels)) {
         INCLUDE reconstruction/tws_channels.ld
+        channels_end = .;
+    }
+    .constants constants_start : AT(constants_load) {
         /* Keep the radio PLL tables in the device constants area after
          * the system code, leaving room for the host and Switch profiles. */
         *(.rodata EXCLUDE_FILE (*/bluetooth/radio_pll.o) .rodata.*)
     }
-    ASSERT(. <= ADDR(.catalog), "Application constants overlap the catalog")
+    ASSERT(channels_end <= ADDR(.catalog) &&
+           (constants_start == private_end || constants_start + SIZEOF(.constants) <= ADDR(.catalog)),
+           "Profiles or constants overlap the catalog")
+    ASSERT(constants_start >= __flash_start || constants_start + SIZEOF(.constants) <= ADDR(.data.clock_limits),
+           "Private data and tables overlap clock limits")
     .radio names_end : AT(ADDR(.radio)) {
         */bluetooth/*.o(.text .text.*)
         *.lto.o(.text.idle_start .text.idle_stop .text.idle_timeout)
@@ -204,7 +224,23 @@ SECTIONS
     .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }
     .rodata : AT(ADDR(.rodata)) {
         *(.rodata .rodata.* .crypto_const .classic_lmp_auth_const .classic_lmp_const)
+        flash_tail = ALIGN(4);
     }
-    ASSERT(. <= __flash_end, "Code overlaps RAM image")
 }
-ASSERT(__external_load <= 0x1e3541c, "Application overlaps cfg_tool.bin")
+
+/* Evaluate the load addresses after all section sizes are known. The
+ * development model lets the RAM copy follow expanded code and reserves
+ * cfg_tool.bin before the end of the first protected range. */
+INCLUDE reconstruction/reset.ld
+PROVIDE(__relocate_cfg = 0);
+ASSERT(__relocate_cfg == 0 || __relocate_cfg == 1, "Invalid cfg_tool.bin relocation mode")
+board_services_start = __relocate_cfg && board_end + SIZEOF(.board_services) > ADDR(.vm)
+                       ? flash_tail : board_end;
+constants_start = __relocate_cfg && channels_end + SIZEOF(.constants) > ADDR(.catalog)
+                  ? private_end : channels_end;
+__ram_load = MAX(__ram_load, MAX(flash_tail, board_services_end));
+__flash_end = __ram_load;
+__external_load = __ram_load + __ram_size;
+constants_load = constants_start < __ram_size ? __ram_load + constants_start : constants_start;
+ASSERT(__relocate_cfg || __external_load <= 0x1e3541c, "Application overlaps cfg_tool.bin")
+ASSERT(__external_load + 0x370 <= 0x1e36000, "Application and cfg_tool.bin exceed protected area")

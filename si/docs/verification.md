@@ -13,7 +13,8 @@ make -C si practical DIFF_JOBS=4
 
 This builds `application.bin` and runs unit tests and ARM interoperation
 on its ELF. It also compares the flat image with the original from reset,
-including [ten ARM output transitions](main-link.md#wireless-startup).
+including [ten ARM output transitions](main-link.md#wireless-startup)
+and [four Classic HID and reconnect sessions](main-link.md#classic-hid-and-reconnection).
 It checks [SPI replies](main-link.md) and [XInput timing](main-link.md#sampling-on-xinput-ticks).
 The XInput configuration diagnostic reports two known differences on
 the first active tick. A successful run requires all other arrivals to

@@ -23,6 +23,7 @@ def copied_zeros(image):
 
 def load_image(cpu, elf):
     """Use the linked load addresses, including RAM code and initialized data."""
+    source = cpu.symbols.get("__ram_load", DATA)
     with open(elf, "rb") as stream:
         image = ELFFile(stream)
         require(image.header["e_entry"] == FLASH, "Reset entry")
@@ -33,9 +34,9 @@ def load_image(cpu, elf):
             if start >= FLASH:
                 require(load == start, "Flash load address")
             elif start < DATA_SIZE:
-                require(load == DATA+start and start+size <= DATA_SIZE, "RAM load address")
+                require(load == source+start and start+size <= DATA_SIZE, "RAM load address")
                 cpu.store(load, segment.data())
-    require(cpu.load(DATA, DATA_SIZE) == cpu.load(0, DATA_SIZE), "Incomplete RAM image")
+    require(cpu.load(source, DATA_SIZE) == cpu.load(0, DATA_SIZE), "Incomplete RAM image")
 
 
 def reset(cpu, target):
@@ -52,7 +53,8 @@ def reset(cpu, target):
     core.pc = FLASH
     cpu.terminated = False
     require(cpu.resume(FLASH, 250000, (target,)) == target, "Reset handoff")
-    require(cpu.load(0, DATA_SIZE) == cpu.load(DATA, DATA_SIZE), "RAM copy")
+    source = cpu.symbols.get("__ram_load", DATA)
+    require(cpu.load(0, DATA_SIZE) == cpu.load(source, DATA_SIZE), "RAM copy")
     require(cpu.load(DATA_SIZE, 4) == b"\x5a"*4, "RAM overrun")
     require(cpu.load(bss-4, end-bss+8) == b"\xa5"*4 + bytes(end-bss) + b"\xa5"*4, "BSS")
     require(cpu.load(0x2CC00, 4) == b"test", "Empty extra BSS")
