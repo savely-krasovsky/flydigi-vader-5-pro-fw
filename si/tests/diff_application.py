@@ -4,8 +4,8 @@ from collections import Counter
 from struct import pack
 
 from board import CONTROLLER
-from diff_event import EventPort, EVENT
-from diff_memory import MemoryPair
+from diff_event import EVENT, EventPair, EventPort
+from diff_kernel import KernelPair
 from diff_reset import load_image
 from diff_tasks import NAME
 from diff_user_config import RANDOM, SettingsBoot, check
@@ -31,14 +31,34 @@ class AppBoot(SettingsBoot):
         require(self.cpu.pc == target and self.cpu.r[:3] == [APPS, 0, 0], "Create dongle")
 
 
+def bind_applications(pair):
+    # The registry contains pointers to flash. Check the names and both
+    # function slots as well as the pointers to the two operations tables.
+    def bind(entry, text, name, ops, transition, event):
+        label = pair.bind_pointer(entry+12, *name)
+        table = pair.bind_pointer(entry+28, *ops)
+        handlers = zip(pair.address(*transition), pair.address(*event), strict=True)
+        for cpu, address, vtable, callbacks in zip(pair.both, label, table, handlers, strict=True):
+            require(cpu.load(address, len(text)) == text, "Application name")
+            require(cpu.read(vtable, "2I") == callbacks, "Application operations")
+        return label
+
+    dongle = bind(APPS, b"dongle\0", (DONGLE, "dongle_name"), (0x1E143DC, "dongle_ops"),
+                  (0x1E034D2, "dongle_transition"), (0x1E03A96, "dongle_event"))
+    idle = bind(APPS+32, b"idle\0", (IDLE, "idle_app_name"), (0x1E143E4, "idle_app_ops"),
+                (0x1E03B34, "idle_transition"), (0x1E03B4A, "idle_event"))
+    return dongle, idle
+
+
 def compare_boot(elf, app):
-    a, b = AppBoot(app=app), AppBoot(elf=elf)
+    pair = KernelPair(elf, app, (*WINDOWS, (DISPATCHER, 36)), AppBoot)
+    bind_applications(pair)
+    a, b = pair.both
     load_image(b, elf)
     for cpu in (a, b):
         cpu.start()
     check(a, b)
-    for start, size in (*WINDOWS, (DISPATCHER, 36)):
-        require(a.load(start, size) == b.load(start, size), f"Application RAM {start:#x}")
+    pair.check("Application boot")
     require(a.io == b.io and a.regs == b.regs and a.cycles == b.cycles, "Application I/O")
     return Counter(app_core=1), a.coverage()
 
@@ -70,9 +90,15 @@ class AppPort(EventPort):
         return 17 if self.fail == state else 0
 
 
-class AppPair(MemoryPair):
+class AppPair(EventPair):
     def __init__(self, elf, app):
         super().__init__(elf, app, (*WINDOWS, (DISPATCHER, 36), (CURRENT, 20)), AppPort)
+        self.dongle, self.idle = bind_applications(self)
+        self.bind_returns(20, "semaphore_create", 0x2424, 0x16)
+        self.bind_returns(12, "application_message", 0x1E2B41A, 0x10, 0x1A)
+        # A local SystemEvent is copied into the queue and read into CURRENT.
+        self.otg = self.bind_pointer(CURRENT+12, 0x1E16398, "otg_port")
+        self.bind_pointer(self.factory.call_stack-20, 0x1E16398, "otg_port")
         self.call("mailbox_init", 0x279C)
         for cpu in self.both:
             cpu.write(NAME, "12s", b"app_core")
@@ -90,8 +116,8 @@ class AppPair(MemoryPair):
         require(self.factory.events == self.rebuilt.events, f"{name}: application callbacks")
 
     def switch(self, name, action, expected=0, fail=None):
-        for cpu in self.both:
-            cpu.write(INTENT, "4I", name, action, 0, 0)
+        for cpu, address in zip(self.both, name or (0, 0), strict=True):
+            cpu.write(INTENT, "4I", address, action, 0, 0)
             cpu.fail = fail
         result = self.call("application_switch", 0x1E2B1B8, INTENT, result=True, budget=30000)
         require(result == (expected & 0xFFFFFFFF), f"Switch result {result:#x}")
@@ -116,26 +142,27 @@ def compare(elf, app):
         size = pair.call("event_dequeue", 0x1E2A4C4, pair.queue, result=True)
         if handled and code in (3, 4):
             require(size == 20, "OTG event")
-            expected = pack("<B3xIB3xI4x", 4, 0x4F544700, 3 if code == 3 else 2, 0x1E16398)
-            for cpu in pair.both:
+            for cpu, port in zip(pair.both, pair.otg, strict=True):
+                expected = pack("<B3xIB3xI4x", 4, 0x4F544700, 3 if code == 3 else 2, port)
                 require(not cpu.watch_charge and cpu.status_at_post == (3 if code == 3 else initial),
                         "Charger status at OTG notification")
+                require(cpu.load(port, 4) == b"s:0\0", "OTG port name")
                 require(cpu.load(CURRENT, size) == expected, "Complete OTG event, including padding")
         else:
             require(size == 0, "Unrelated event")
-    pair.switch(DONGLE, 1)
+    pair.switch(pair.dongle, 1)
     pair.switch(0, 1, -22)
-    pair.switch(IDLE, 2, 17, fail=2)
-    pair.switch(IDLE, 2)
+    pair.switch(pair.idle, 2, 17, fail=2)
+    pair.switch(pair.idle, 2)
     pair.call("application_event", 0x1E2B18C, EVENT, 0)
-    pair.switch(DONGLE, 1, 17, fail=3)
-    pair.switch(DONGLE, 1)
+    pair.switch(pair.dongle, 1, 17, fail=3)
+    pair.switch(pair.dongle, 1)
     pair.switch(0, 0xA1B2C01)
     pair.switch(0, 0xA1B2C00)
     pair.switch(0, 0xA1B2C00)
     pair.switch(0, 0xA1B2C00, -22)
-    pair.switch(DONGLE, 1, 17, fail=0)
-    pair.switch(DONGLE, 1)
+    pair.switch(pair.dongle, 1, 17, fail=0)
+    pair.switch(pair.dongle, 1)
     pair.call("semaphore_create", 0x2424, SEM, 0)
     for cpu in pair.both:
         cpu.write(EVENT, "5I", 0x400001, 32, INTENT, SEM, RESULT)
@@ -172,7 +199,7 @@ class RemoteStart(Machine):
         services = (
             ("mutex_create", 0x21C2, lambda *_: 0),
             ("event_register", 0x1E2A152, lambda *_: 1),
-            ("task_current_name", 0x20E0, lambda *_: IDLE),
+            ("task_current_name", 0x20E0, lambda *_: self.symbols.get("idle_app_name", IDLE)),
             ("malloc", 0x1E2E53E, lambda size, *_: SEM if size == 80 else 0),
             ("semaphore_create", 0x2424, lambda *_: 0),
             ("task_post", 0x259E, self.post),
@@ -211,7 +238,8 @@ class RemoteStart(Machine):
         self.check_type(target, kind)
         code, intent, done, result = self.read(args, "4I")
         require((count, code, done) == (4, 32, SEM), "Request arguments")
-        require(self.read(intent, "4I") == (DONGLE, 1, 0, 0), "Startup intent")
+        name = self.symbols.get("dongle_name", DONGLE)
+        require(self.read(intent, "4I") == (name, 1, 0, 0), "Startup intent")
         require(self.read(result, "i") == (-14,), "Initial result")
         require((intent, args, result) == (self.call_stack-56, intent+16, intent+36),
                 "Caller-owned request")
