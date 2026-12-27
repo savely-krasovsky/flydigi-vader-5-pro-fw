@@ -83,6 +83,16 @@ and replies, USB control and input packets, HCI and LED output, and
 persistent storage. These are four event sequences with independent
 processor clocks.
 
+The test also injects four sets of raw IMU readings on Main. Given
+gyro `(gx, gy, gz)` and acceleration `(ax, ay, az)`, Main transmits
+`(gz, gy, -gx, ay, ax, az)`. SI packs `(ay, -ax, az, gz, -gy, -gx)` into
+each Switch history slot. At this SPI boundary the SI task has already
+called [motion_push](../input/motion.c) and is entering
+[gamepad_service](../input/service.c). Crossing from 127 to 128 changes
+ZL or ZR in the current USB report. The matching motion reading appears
+in the next report. All three history slots are checked until the last
+sample leaves the report.
+
 ## Buttons and bus routing
 
 [Board startup](../driver/board_io.c) reads PA15 after the
