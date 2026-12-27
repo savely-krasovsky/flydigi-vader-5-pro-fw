@@ -50,7 +50,7 @@ def compare_charger(elf, app):
 class PinObserver(Wakeup):
     """Replace the caller's pin description after each visible byte."""
 
-    ordered_windows = ((0x7100, 4), (PIN_TABLE, 8 * 4))
+    ordered_windows = ((0x2934, 4), (0x7080, 32), (0x7100, 32), (PIN_TABLE, 32))
     pending = None
 
     def run(self, count):
@@ -63,10 +63,51 @@ class PinObserver(Wakeup):
         return steps
 
 
+def profile_masks(pair):
+    """One source per channel, with a mix of GPIO and dedicated wake pads."""
+    ports, records, enable_mask = 0x7080, 0x7100, 0x2935
+    pins = (15, 27, 39, 52, 61, 62, 63, 64)
+    lines = (15, 27, 39, 52, 56, 57, 58, 59)
+    for mask in (0, 0x0F, 0xF0, 0x55, 0xAA, 0xFF):
+        for cpu in pair.both:
+            cpu.write(ports, "8I", *(records + 4 * i for i in range(8)))
+            cpu.write(enable_mask, "B", mask)
+            cpu.store(PIN_TABLE, bytes(32))
+            cpu.p33.regs.update({0x90: 0, 0x91: 0x55, 0x92: 0, 0x95: 0, 0xAA: 0x78})
+            cpu.regs[RTC] = 0x40
+            for i, pin in enumerate(pins):
+                cpu.write(records + 4 * i, "4B", 1, i % 2, 2, pin)
+                cpu.p33.regs[0xC0 + i] = 0xC0
+                if i < 4:
+                    port = 0x1E5000 + i * 64
+                    for offset in (8, 16, 20, 32):
+                        cpu.regs[port + offset] = 1
+        pair.call("wake_pins_configure", 0x1E0B168, ports, budget=25000)
+        for cpu in pair.both:
+            p33 = cpu.p33.regs
+            require(cpu.regs[RTC] == 0x50, "RTC control after wake setup")
+            require(p33[0x90] == p33[0x92] == mask, "Clear and arm selected wake pins")
+            require(p33[0x91] == mask ^ 0x55, "Preserve disabled wake edges")
+            require(p33[0x95] == mask & 15, "Only GPIO uses the wake filter")
+            require(p33[0xAA] == (0x7F if mask & 15 else 0x78), "GPIO filter width")
+            for i, line in enumerate(lines):
+                enabled = mask & (1 << i)
+                saved = cpu.load(records + 4 * i, 4) if enabled else bytes(4)
+                require(cpu.load(PIN_TABLE + 4 * i, 4) == saved, "Wake table channel mask")
+                require(p33[0xC0 + i] == 0xC0 | (line if enabled else 0), "Wake pad selector")
+                if i < 4:
+                    port = 0x1E5000 + i * 64
+                    bit = 1 << (line & 15) if enabled else 0
+                    require(cpu.regs[port + 8] == cpu.regs[port + 32] == 1 | bit, "GPIO input")
+                    require(cpu.regs[port + 16] == 1 | (bit if i % 2 else 0), "Wake pull-up")
+                    require(cpu.regs[port + 20] == 1 | (0 if i % 2 else bit), "Wake pull-down")
+
+
 def compare_routing(elf, app):
     pair = WakePair(elf, app, PinObserver)
     for cpu in pair.both:
         cpu.configure()
+    profile_masks(pair)
     # A channel outside 0..7 falls back to register zero. Exercise the
     # mapping helper directly so no invalid table index reaches C.
     for channel, port in itertools.product((*range(8), 8, 255), (0, 16, 32, 48, 61, 62, 63, 64, 255)):
@@ -77,7 +118,7 @@ def compare_routing(elf, app):
         pair.call("route_wake", 0x1E0AEE8, channel, port, 5)
         require(pair.factory.p33.regs[reg] == 0xC0 | bank | 5, "Wake pad selection")
 
-    # Channel 2 routes the saved pin number. USB and auxiliary pads use
+    # Channels 0 and 7 route the saved pin number. USB and auxiliary pads use
     # the saved edge too. GPIO rereads both pull and edge after the copy.
     # Bank D shares its upper selectors with USB D+/D- and the two
     # auxiliary inputs. Only GPIO channels enable the P33 glitch filter.

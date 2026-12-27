@@ -2,18 +2,23 @@
 
 import itertools
 import random
+from collections import Counter
 
 from board import CONTROLLER
-from context import ELAPSED, JIFFIES
+from context import ELAPSED, JIFFIES, TIMER
 from diff_usb import UsbPair
 from flash import SFC
 from kernel import DEADLINE, SCHEDULER, SCHEDULER_WINDOWS, TICKS
 from machine import require
+from p33 import READ, WRITE
 from power_cycle import PowerCycle
 from sleep import POWER, USB_IDLE
 from timers import TIMER_RAM
+from wakeup import PIN_TABLE
 
 PAUSED = 0x11978
+PA_INPUT = 0x1E5004
+PA15 = 1 << 15
 
 
 def compare(elf, app):
@@ -76,6 +81,76 @@ def compare(elf, app):
                 device.call(device.symbols.get("timer_high_dispatch", 0x1E2A780))
     pair.check("wake timer cleanup")
     return pair.results()
+
+
+class PinSleep(PowerCycle):
+    """Pulse PA15 while the PMU is busy, using the board's channel 1 setup."""
+
+    ordered_windows = ((POWER + 20, 4), (PAUSED - 8, 12), (PIN_TABLE, 32), (TICKS, 4), (JIFFIES, 4))
+
+    def p33_access(self, op, address, value):
+        super().p33_access(op, address, value)
+        regs = self.p33.regs
+        if op == WRITE and address == 0x34 and value == 1:
+            require(not self.regs[SFC] & 1, "Standby with flash suspended")
+            require(regs[0xC1] & 63 == 15 and regs[0x90] & 2, "PA15 wake routing")
+            regs[0x35] = 1
+            self.samples = 0
+        elif op == READ and address == 0x35 and regs.get(0x35, 0) & 1:
+            # Press on the first PMU poll. On the next, either release
+            # the button or hold it until the programmed timeout.
+            self.samples += 1
+            high = self.samples == 2 and self.release is not None
+            previous = bool(self.regs[PA_INPUT] & PA15)
+            self.regs[PA_INPUT] = (self.regs[PA_INPUT] & ~PA15) | (PA15 if high else 0)
+            if high != previous and previous == bool(regs[0x91] & 2):
+                regs[0xA8], regs[0x93] = 2, 2
+                self.p33.counters[4] = self.release if high else 0
+                regs[0x35] = 4
+            elif self.samples == 2:
+                regs[0x35] = 0
+        elif op == WRITE and address == 0x92:
+            regs[0x93] &= ~value
+            self.acks.append(value)
+
+    def mmio(self, address, width, write, value):
+        if write and address == 0x1E5000 and value & 64:
+            require(self.regs[SFC] & 1, "Restore flash before PA6")
+            self.board_duration, = self.read(POWER + 20, "I")
+        return super().mmio(address, width, write, value)
+
+
+def compare_wake_time(elf, app):
+    windows = (*SCHEDULER_WINDOWS, (POWER, 352), (PIN_TABLE, 32), (PAUSED - 8, 9), (JIFFIES, 4))
+    counts, reached = Counter(), set()
+    # The two pairs straddle one and ten scheduler ticks at 32768 Hz.
+    for release in (327, 328, 3276, 3277, None):
+        pair = UsbPair(elf, app, windows, PinSleep)
+        for device in pair.both:
+            device.release = release
+            device.acks = []
+            device.prepare_sleep()
+            device.regs[PA_INPUT] = PA15
+        pair.call("power_sleep", 0x1E2E720, budget=50000)
+        period = 30 * 32768 // 100
+        usec = (release if release is not None else period) * 1000000 // 32768
+        ticks = usec // 10000
+        for device in pair.both:
+            wake_acks = [2] if release is not None else []
+            require(device.samples == 2 and device.acks == wake_acks,
+                    "Only releasing PA15 should trigger a wake acknowledgement")
+            require(device.board_duration == period * 1000000 // 32768,
+                    "PA6 restored before adjusting the planned duration")
+            require(device.read(POWER + 20, "I") == (usec,), "Actual sleep duration")
+            require(device.read(TICKS, "I") == (ticks,) and
+                    device.read(JIFFIES, "I") == (10 + ticks,), "Scheduler elapsed ticks")
+            # The firmware multiplies by the 96 MHz clock in 32 bits.
+            cycles = (96000000 * usec & 0xFFFFFFFF) // 1000000
+            require(device.regs[TIMER + 4] == cycles, "Wrapped tick counter adjustment")
+        calls, seen = pair.results()
+        counts.update(calls)
+        reached.update(seen)
+    return counts, reached
 
 
 def compare_off(elf, app):
