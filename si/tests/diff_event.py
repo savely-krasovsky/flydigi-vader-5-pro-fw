@@ -86,14 +86,21 @@ def compare_keys(elf, app):
     pair.call("event_queue_create", 0x1E2A0C2, result=True, budget=30000)
     queue, = pair.factory.read(DISPATCHER+16, "I")
     pair.windows += ((queue, 292),)
-    for enabled, active in ((1, 0), (0, 1), (0, 0)):
+    pair.call("semaphore_create", 0x2424, READY, 0)
+    wakes = 0
+    for enabled, active in ((1, 0), (0, 1), (1, 1), (0x80, 0x80), (0, 0)):
         for cpu in pair.both:
             cpu.write(DISPATCHER+3, "BBB", enabled, active, 255)
+            cpu.write(DISPATCHER+20, "I", READY)
         for action, key, skip in ((1, 3, True), (2, 3, True), (2, 5, False),
                                   (0, 3, False), (1, 7, True), (3, 7, False)):
             msg = pack("<B7xBBB9x", 1, 0, action, key)
             post(pair, msg)
-            read(pair, queue, b"" if skip and (enabled or active) else msg)
+            suppressed = skip and (enabled or active)
+            if not suppressed:
+                wakes += 1
+            require(pair.factory.read(READY+56, "I") == (wakes,), "Only queued keys wake the task")
+            read(pair, queue, b"" if suppressed else msg)
     return pair.results()
 
 

@@ -1,4 +1,5 @@
 #include "system/event.h"
+#include "reconstruction/startup.h"
 #include "system/event_dispatch.h"
 #include "base/list.h"
 #include "system/event_hooks.h"
@@ -19,29 +20,29 @@ EventDispatcher events = {.filter_keys = 1, .timeout_ms = 40000};
 
 void event_post(const SystemEvent *event)
 {
-    if (!events.queue && event_queue_create())
+    if (!startup.events.queue && event_queue_create())
         return;
     if (event->type == EVENT_KEY) {
         interrupt_lock();
-        if (events.filter_keys | events.key_busy) {
+        if (startup.events.filter_keys | startup.events.key_busy) {
             if (event->key.action == KEY_LONG) {
-                events.suppressed_key = event->key.value;
+                startup.events.suppressed_key = event->key.value;
                 interrupt_unlock();
                 return;
             }
-            if (event->key.action != KEY_UP && events.suppressed_key == event->key.value) {
+            if (event->key.action != KEY_UP && startup.events.suppressed_key == event->key.value) {
                 interrupt_unlock();
                 return;
             }
-            events.suppressed_key = NO_KEY;
+            startup.events.suppressed_key = NO_KEY;
         }
         interrupt_unlock();
     }
     /* A full ring still wakes the consumer. */
-    if (event_enqueue(events.queue, event) != sizeof *event)
+    if (event_enqueue(startup.events.queue, event) != sizeof *event)
         trace_caller();
-    if (events.ready)
-        semaphore_post(events.ready);
+    if (startup.events.ready)
+        semaphore_post(startup.events.ready);
 }
 
 static void deliver(Listener *listener, Semaphore *completion)

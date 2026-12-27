@@ -21,22 +21,30 @@ typedef struct {
     int value;
 } DeviceEvent;
 
-typedef struct {
-    uint8_t type;
-    uint8_t consumed;
-    uint32_t source;
-    union {
-        DeviceEvent device;
-        struct {
-            uint8_t source, action, value;
-        } key;
-        uint8_t payload[12];
+/* Key producers and device producers publish the same leading fields.
+ * The ring always carries the full twenty bytes, even for a short key. */
+typedef union {
+    struct {
+        uint8_t type, consumed;
+        uint32_t source;
+        union {
+            DeviceEvent device;
+            uint8_t payload[12];
+        };
     };
+    struct {
+        uint8_t type, consumed;
+        uint32_t source;
+        uint8_t origin, action, value;
+    } key;
 } SystemEvent;
 
 _Static_assert(sizeof(DeviceEvent) == 8 && offsetof(SystemEvent, source) == 4 &&
                    offsetof(SystemEvent, device) == 8 && sizeof(SystemEvent) == 20,
                "device event");
+_Static_assert(offsetof(SystemEvent, key.origin) == 8 && offsetof(SystemEvent, key.action) == 9 &&
+                   offsetof(SystemEvent, key.value) == 10,
+               "key event");
 
 typedef void (*EventHandler)(SystemEvent *, void *);
 
