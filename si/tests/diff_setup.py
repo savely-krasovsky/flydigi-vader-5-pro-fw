@@ -152,8 +152,23 @@ def compare_standard(elf, app):
     for state, value, length in product((2, 3, 4), (0, 0x304, 0x307, 0x308, 0x309, 0x30a),
                                         (0, 1, 16, 40, 255)):
         request(0x80, 6, value, length=length, state=state)
-    for state, direction, ep, cmd in product(range(6), (0, 128), range(16), (0, 1, 2, 3, 6)):
-        request(0x82, cmd, index=ep | direction, state=state)
+    # Only the low endpoint nibble and the IN bit affect this filter.
+    # GET_STATUS accepts EP1 IN and either direction of EP2. Both feature
+    # requests stall on nonzero endpoints in all three enumeration states.
+    for state, bits, ep, cmd in product(range(6), (0, 0x80, 0xa570, 0xa5f0), range(16),
+                                        (0, 1, 2, 3, 6)):
+        for cpu in pair.both:
+            cpu.store(WORK, b"\xa5\x5a")
+        handled = request(0x82, cmd, index=ep | bits, state=state)
+        require(handled == bool(ep), "EP0 bypasses the board filter")
+        phase = 0
+        if ep and state in (2, 3, 4) and cmd in (0, 1, 3):
+            accepted = ep == 2 or (ep == 1 and bits & 0x80)
+            phase = 1 if cmd == 0 and state == 4 and accepted else 3
+        for cpu in pair.both:
+            require(cpu.read(DEVICE + 1, "B") == (phase,), "Endpoint status phase")
+            expected = bytes(2) if phase == 1 else b"\xa5\x5a"
+            require(cpu.load(WORK, 2) == expected, "Endpoint status word")
     for kind, cmd, length in product((0, 0x80, 0x81, 0x9f), (0, 1, 8, 9), (0, 1, 4)):
         for mode in (10, 11, 12, 18):
             for cpu in pair.both:
