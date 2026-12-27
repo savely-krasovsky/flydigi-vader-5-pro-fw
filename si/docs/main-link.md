@@ -48,6 +48,41 @@ both chunks and drives SPI2. Empty uploads leave the bus idle. Main also
 polls all four combinations of PA8 and PA9 while USB is active. PA8 takes
 priority, independently of the cable state and pairing transport.
 
+## Switch over the cable
+
+The [joint boot test](../tests/arm_switch.py) runs the linked Main with
+the original SI, then repeats the session with the independent SI build.
+It enters [Main's output transition](../../main/control/transitions.c)
+in Switch mode with a cable present. Main selects the Switch output
+(group 1), even on the cable. The test supplies the power delays and
+runs SI from reset with an erased record store. The USB host can finish
+configuration before or after Main's SELECT.
+
+| Main pairing slot | USB configured at SELECT | Result on SI |
+| --- | --- | --- |
+| Paired | Yes | Stay on the cable |
+| Paired | No | Start the Bluetooth host for reconnection |
+| Empty | Yes | Stay on the cable |
+| Empty | No | Save a pairing request and ask P33 to reset |
+
+In the last case the test finishes the SPI transaction, then starts a
+fresh processor with the same NOR and the cable present. The Bluetooth
+task consumes record 121 and appends a cleared record before opening the
+host. On a further boot with the cable removed there is no new pairing
+request or NOR write. The model does not establish the physical delay
+between the P33 write and loss of power.
+
+With an empty slot Main waits 900 ms before repeating IDENTIFY. The
+test drives ten Main timebase ticks and five SI timer interrupts per
+input frame. In the reset case the first eleven frames of this wait
+cover USB reattachment. Both processors can then exchange input.
+The test traces fourteen mapped buttons from Main through SPI to USB,
+including the swapped face buttons, and follows a vibration command
+from EP2 back into Main's companion input. It compares the SPI requests
+and replies, USB control and input packets, HCI and LED output, and
+persistent storage. These are four event sequences with independent
+processor clocks.
+
 ## Buttons and bus routing
 
 [Board startup](../driver/board_io.c) reads PA15 after the
