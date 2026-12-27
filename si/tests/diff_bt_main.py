@@ -18,7 +18,11 @@ FRAME = STACK - FRAME_SIZE
 class Bluetooth(Host):
     # The mode word is cleared in one access before the selected transport
     # and peer are sampled again. Include the live Controller in this trace.
-    ordered_windows = ((CONTROLLER, 5924), (BOARD, 4), (BOARD+92, 4), (MODE, 4))
+    # Trace the outgoing arguments, mailbox, page address and wake record.
+    # The compiler spills two private pointers at +8 and +12 in opposite
+    # order on entry. Compare those values at each wait below.
+    ordered_windows = ((CONTROLLER, 5924), (BOARD, 4), (BOARD+92, 4), (MODE, 4),
+                       (FRAME, 8), (FRAME+16, FRAME_SIZE-16))
     replacement_mode = None
     flag_history = None
     wake_history = None
@@ -142,7 +146,7 @@ class Bluetooth(Host):
 
 def compare(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 5924), (BOARD, 4), (BOARD+92, 1),
-                                  (MODE, 4), (0x28000, 0x3f00)), Bluetooth)
+                                  (MODE, 4), (0x28000, 0x3f00), (FRAME, FRAME_SIZE)), Bluetooth)
     for cpu in pair.both:
         cpu.launch()
         cpu.store(BOARD, bytes(4))
