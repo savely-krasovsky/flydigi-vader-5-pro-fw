@@ -27,8 +27,8 @@ static void home_button(void)
 {
     if (!(controller.buttons & (1u << PAD_HOME))) {
         if ((*link_flags & HOME_RELEASED) && controller.home_ticks >= 2 &&
-            controller.home_ticks < 400 && (controller.disconnect_pending & 1) &&
-            controller.mode == MODE_BLUETOOTH)
+            (controller.disconnect_pending & 1) && controller.mode == MODE_BLUETOOTH &&
+            controller.home_ticks < 400)
             hid_send_status(0);
         *link_flags |= HOME_RELEASED;
         controller.home_ticks = 0;

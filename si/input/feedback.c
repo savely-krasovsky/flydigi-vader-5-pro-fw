@@ -73,11 +73,11 @@ static void profile_gesture(void)
 void gamepad_feedback(void)
 {
     volatile uint32_t *flags = &controller.flags;
-    if (!controller.hid_ready && !(*flags & USB_HOST)) {
+    if (controller.hid_ready || (*flags & USB_HOST)) {
+        profile_gesture();
+        rumble_tick();
+    } else {
         controller.motors[MOTOR_LEFT] = 0;
         controller.motors[MOTOR_RIGHT] = 0;
-        return;
     }
-    profile_gesture();
-    rumble_tick();
 }

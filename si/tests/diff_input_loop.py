@@ -100,10 +100,14 @@ class InputLoop(Lights, UsbPort, Startup):
         self.stage_setup(command, value)
         self.interrupt(USB_IRQ, budget=40000)
 
-    def output(self, data):
+    def stage_output(self, data):
         self.store(self.regs[USB_ADDRESS + 16], data)
         self.usb.update({(2, 20): 1, (2, 22): len(data), (2, 23): 0})
-        self.pulse(tx=0, rx=4, tx_mask=self.usb[7], rx_mask=self.usb[9])
+        self.stage_irq(tx=0, rx=4, tx_mask=self.usb[7], rx_mask=self.usb[9])
+
+    def output(self, data):
+        self.stage_output(data)
+        self.interrupt(USB_IRQ, budget=40000)
 
     def consumed(self, command):
         # The low header byte counts arguments. Both requests have none.
