@@ -53,8 +53,8 @@ static inline void advance(Motor motor)
 void rumble_tick(void)
 {
     Rumble *rumble = &controller.rumble;
-    if (!rumble->timeout[MOTOR_LEFT] && (controller.rumble_override & 1))
-        controller.rumble_override = 0;
+    if (!rumble->timeout[MOTOR_LEFT])
+        rumble_expire_override(&controller.rumble_override);
     advance(MOTOR_LEFT);
     advance(MOTOR_RIGHT);
     for (unsigned i = 0; i < MOTOR_COUNT; i++) {

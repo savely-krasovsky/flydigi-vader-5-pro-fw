@@ -42,6 +42,7 @@ bool rumble_right_level(uint8_t profile, unsigned amplitude, uint8_t *level);
 uint8_t rumble_level(Motor side, unsigned amplitude);
 unsigned rumble_update(unsigned left, unsigned right);
 unsigned rumble_override(unsigned amplitude);
+void rumble_expire_override(MotorLatch *override);
 void rumble_tick(void);
 
 #endif

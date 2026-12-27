@@ -15,7 +15,7 @@ static inline void extend(Motor motor)
 
 void switch_rumble_apply(void)
 {
-    if (controller.rumble_override)
+    if (controller.rumble_override.active)
         return;
     RumblePacket *packet = &controller.switch_rumble;
     controller.rumble_level = 0;

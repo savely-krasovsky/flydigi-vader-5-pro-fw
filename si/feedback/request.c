@@ -41,14 +41,14 @@ unsigned rumble_override(unsigned amplitude)
 {
     volatile Rumble *rumble = &controller.rumble;
     if (amplitude) {
-        controller.rumble_override = 1;
+        controller.rumble_override.active = 1;
         rumble->timeout[MOTOR_LEFT] = 100;
         rumble->timeout[MOTOR_RIGHT] = 100;
         rumble->request[MOTOR_LEFT] = amplitude;
         rumble->request[MOTOR_RIGHT] = amplitude;
         return rumble_update(amplitude, amplitude);
     }
-    controller.rumble_override = 0;
+    controller.rumble_override.active = 0;
     rumble->timeout[MOTOR_LEFT] = 0;
     rumble->timeout[MOTOR_RIGHT] = 0;
     controller.motors[MOTOR_LEFT] = 0;

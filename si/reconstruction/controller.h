@@ -142,8 +142,8 @@ typedef struct {
     uint32_t previous_buttons;
     uint32_t previous_sticks;
     MotorLatch motor[MOTOR_COUNT];
-    uint8_t rumble_override;
-    uint8_t before_gesture[3], gesture_latch, before_gesture_changed[3];
+    MotorLatch rumble_override;
+    uint8_t gesture_latch, before_gesture_changed[3];
     uint8_t gesture_changed, before_dirty[3], profile_dirty, before_flags[3];
     uint32_t flags;
     /* Shared by the USB, Bluetooth host and gamepad workers. */

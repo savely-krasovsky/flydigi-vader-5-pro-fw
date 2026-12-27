@@ -109,7 +109,7 @@ static void defaults(void)
     rumble->request[MOTOR_RIGHT] = 0;
     pad->motor[MOTOR_LEFT].active = 0;
     pad->motor[MOTOR_RIGHT].active = 0;
-    pad->rumble_override = 0;
+    pad->rumble_override.active = 0;
     pad->rumble.profile = RUMBLE_DEFAULT;
 }
 
