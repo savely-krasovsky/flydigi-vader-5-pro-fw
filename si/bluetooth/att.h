@@ -70,6 +70,8 @@ void att_error(uint16_t handle, uint8_t request, uint8_t error);
 void att_serial_characteristic(uint16_t start);
 void att_descriptors(uint16_t start);
 void att_descriptor(uint16_t handle, uint16_t uuid);
+void att_write_request(uint16_t handle, const uint8_t *value, int length);
+void att_write_command(const uint8_t *value, int length, uint8_t *serial);
 void att_write_complete(void);
 void att_read_word(uint16_t value);
 void att_read_zero(void);

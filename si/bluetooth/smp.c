@@ -27,10 +27,13 @@ static inline void send_security(uint8_t *reply, const void *packet, unsigned si
     controller_route_acl(reply + H4_HANDLE, size - H4_HANDLE);
 }
 
-static void pairing_request(const uint8_t *features, AclPrimary *reply)
+static void pairing_request(const uint8_t *pdu, AclPrimary *reply)
 {
     SmpState *state = &controller.smp;
-    copy_octets(&state->peer, features, sizeof state->peer);
+    /* Publish the received PDU first. The second snapshot below uses
+     * the features read back from the wire after this copy. */
+    memcpy(&state->request, pdu, sizeof state->request);
+    copy_octets(&state->peer, pdu + 1, sizeof state->peer);
     state->temporary_key_set = 0;
     bt_reverse(controller.peer_address, state->address, sizeof state->address);
     for (unsigned i = 0; i < sizeof state->local_random; ++i)
@@ -61,7 +64,7 @@ static void pairing_random(const uint8_t *random, uint8_t *reply, uint8_t *confi
     send_security(reply, smp_random_reply, sizeof smp_random_reply, state->local_random);
 }
 
-static void save_peer(LePeer *peer)
+static inline void save_peer(LePeer *peer)
 {
     copy_octets(peer->address, controller.remote_address, sizeof peer->address);
     copy_octets(peer->peer_key, controller.flashplay.peer_key, sizeof peer->peer_key);
@@ -107,7 +110,7 @@ void smp_receive(const uint8_t *pdu, AclReplies *replies)
     SmpState *state = &controller.smp;
     switch (pdu[0]) {
         case PAIRING_REQUEST:
-            pairing_request(value, replies->primary);
+            pairing_request(pdu, replies->primary);
             break;
         case PAIRING_CONFIRM:
             memcpy(state->peer_confirm, value, sizeof state->peer_confirm);
