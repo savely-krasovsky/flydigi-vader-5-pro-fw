@@ -30,10 +30,12 @@ enum {
 
 static const char stop_fields[] = "ev1";
 
-bool lmp_supports_ssp(const LmpConnection *connection)
+uint8_t lmp_supports_ssp(const LmpConnection *connection)
 {
-    return (hci_info.features[0][6] & 8) && (hci_info.features[1][0] & 1) &&
-           (connection->features[6] & 8) && (connection->extended_features[0] & 1);
+    if ((hci_info.features[0][6] & 8) && (hci_info.features[1][0] & 1) &&
+        (connection->features[6] & 8) && (connection->extended_features[0] & 1))
+        return 1;
+    return 0;
 }
 
 void lmp_encryption_enabled(unsigned handle)

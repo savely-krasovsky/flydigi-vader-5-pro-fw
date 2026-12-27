@@ -101,7 +101,7 @@ enum LmpStep {
 };
 
 void lmp_set_handler(LmpConnection *connection, LmpHandler handler);
-bool lmp_supports_ssp(const LmpConnection *connection);
+uint8_t lmp_supports_ssp(const LmpConnection *connection);
 void lmp_pause_encryption(LmpConnection *connection);
 void lmp_stop_encryption(LmpConnection *connection);
 void lmp_encryption_enabled(unsigned handle);

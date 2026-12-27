@@ -31,7 +31,7 @@ void lmp_receive_size(LmpConnection *connection, uint8_t size)
     lmp_response(connection, literals.opcode_reason, ACCEPTED, 16);
 }
 
-static void set_key(LmpConnection *connection, uint8_t *random)
+static inline void set_key(LmpConnection *connection, uint8_t *random)
 {
     uint8_t key[16];
     classic_encryption_key(connection->link_key, random, connection->cipher_offset,
@@ -59,7 +59,7 @@ void lmp_start_accepted(LmpConnection *connection)
     }
 }
 
-void lmp_stop_accepted(LmpConnection *connection)
+inline void lmp_stop_accepted(LmpConnection *connection)
 {
     connection->encryption_status |= RESUME_PENDING;
     connection->link->acl_enabled |= ACL_PAUSED;
