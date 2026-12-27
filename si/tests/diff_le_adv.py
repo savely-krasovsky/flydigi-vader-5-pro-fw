@@ -91,7 +91,7 @@ def compare(elf, app):
         status = pair.call("le_adv_start", 0x1E1A444, slot, schedule, result=True, budget=20000)
         require(status == 0xFFFFFFFE, "Out of DMA buffers")
         pair.call("le_slot_close", 0x1E19FE8, slot, budget=20000)
-        pair.call("le_dma_release", 0x1E0E4FE, occupied)
+        pair.call("le_dma_release", 0x1E0E596, occupied)
     return pair.results()
 
 

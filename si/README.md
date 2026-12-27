@@ -1503,9 +1503,15 @@ chooses the window after the 11-bit advertising clock rolls over.
 At clock 2047 the unsigned remaining count wraps and the scheduler
 skips a window. Tests exercise that case and the 424-bit reload threshold.
 [Receive tests](tests/diff_le_adv.py) exhaust
-the packet pool and retry each bank. A free bank reports that it needs
-service even when allocation fails. It keeps the old DMA offset and the
-processor retains ownership until a buffer is available.
+the packet pool and retry each bank. For a connected slot a free bank
+still needs service when allocation fails. It keeps the old DMA offset
+and the processor retains ownership until a buffer is available.
+The [receive IRQ](bluetooth/le_rx.c) handles advertising differently.
+It processes the bank opposite the current toggle and clears its DMA
+offset on allocation failure. The completed packet still reaches the
+receive queue. [IRQ tests](tests/diff_le_rx.py) exhaust each bank and
+verify this handoff. Both TX and RX tests compare the complete DMA
+register sequence including the temporary buffer addresses.
 
 Both [control](bluetooth/le_submit.c) and [data](bluetooth/le_tx.c)
 transmission build the same [packet header](bluetooth/le_submit.h).

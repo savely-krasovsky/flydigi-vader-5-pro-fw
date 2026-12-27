@@ -375,9 +375,7 @@ class RadioDma(Accelerator):
 
     def check_dma(self, other):
         require(self.events == other.events, "CCM input and callbacks")
-        # The destination is a temporary on each implementation's own stack.
-        traces = [[r for r in cpu.io if r[0] != 40] for cpu in (self, other)]
-        require(traces[0] == traces[1], "CCM transfer parameters")
+        require(self.io == other.io, "CCM transfer parameters and DMA addresses")
 
 
 def compare_tx_dma(elf, app):
@@ -400,7 +398,6 @@ def compare_tx_dma(elf, app):
                 require(pair.factory.load(packet+16+length, 4) == bytes.fromhex("11223344"),
                         "LE result placement")
                 pair.factory.check_dma(pair.rebuilt)
-                require(pair.factory.io == pair.rebuilt.io, "LE TX DMA addresses")
     return pair.results()
 
 

@@ -11,8 +11,8 @@ typedef void (*LeDelivery)(struct LeLink *link, struct LeReceive *packet);
 
 void le_rx_deliver(LeRadio *radio, LeDelivery deliver);
 struct LeReceive *le_rx_alloc(unsigned size);
-bool le_rx_refill(LeRadio *radio, unsigned bank);
-void le_rx_frame(LeSlot *slot, struct LeReceive *packet, unsigned bank);
+uint8_t le_rx_refill(LeRadio *radio, int bank);
+void le_rx_frame(LeSlot *slot, struct LeReceive *packet, uint8_t bank);
 INTERRUPT void le_rx_irq(void);
 
 #endif
