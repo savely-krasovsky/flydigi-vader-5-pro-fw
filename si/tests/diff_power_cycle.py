@@ -86,7 +86,7 @@ def compare(elf, app):
 class PinSleep(PowerCycle):
     """Pulse PA15 while the PMU is busy, using the board's channel 1 setup."""
 
-    ordered_windows = ((POWER + 20, 4), (PAUSED - 8, 12), (PIN_TABLE, 32), (TICKS, 4), (JIFFIES, 4))
+    ordered_windows = ((POWER, 352), (PAUSED - 8, 12), (PIN_TABLE, 32), (TICKS, 4), (JIFFIES, 4))
 
     def p33_access(self, op, address, value):
         super().p33_access(op, address, value)
@@ -123,23 +123,33 @@ class PinSleep(PowerCycle):
 def compare_wake_time(elf, app):
     windows = (*SCHEDULER_WINDOWS, (POWER, 352), (PIN_TABLE, 32), (PAUSED - 8, 9), (JIFFIES, 4))
     counts, reached = Counter(), set()
-    # The two pairs straddle one and ten scheduler ticks at 32768 Hz.
-    for release in (327, 328, 3276, 3277, None):
+    # A 30-tick sleep lasts exactly 300 ms at 16 and 32 kHz. The
+    # 32768 Hz crystal loses 13 us when rounding to whole cycles.
+    # Use adjacent counts across its one- and ten-tick boundaries.
+    for hz, release in ((16000, 160), (16000, None), (32000, 320), (32000, None),
+                        (32768, 327), (32768, 328), (32768, 3276), (32768, 3277), (32768, None)):
         pair = UsbPair(elf, app, windows, PinSleep)
         for device in pair.both:
             device.release = release
             device.acks = []
             device.prepare_sleep()
             device.regs[PA_INPUT] = PA15
+        pair.call("sleep_clock_set", 0x1E0CC24, hz)
         pair.call("power_sleep", 0x1E2E720, budget=50000)
-        period = 30 * 32768 // 100
-        usec = (release if release is not None else period) * 1000000 // 32768
+        period = 30 * hz // 100
+        # The PMU starts recovery 20 cycles plus three stabilization
+        # delays before expiry. These sum to 1+16+1 or 1+32+4 cycles.
+        wake = period - 20 - (18 if hz == 16000 else 37)
+        usec = (release if release is not None else period) * 1000000 // hz
         ticks = usec // 10000
         for device in pair.both:
+            burst = bytes(device.p33.regs[i] for i in range(0x48, 0x50))
+            require(burst == wake.to_bytes(4, "big") + period.to_bytes(4, "big"),
+                    "Wake and period programmed from the active oscillator")
             wake_acks = [2] if release is not None else []
             require(device.samples == 2 and device.acks == wake_acks,
                     "Only releasing PA15 should trigger a wake acknowledgement")
-            require(device.board_duration == period * 1000000 // 32768,
+            require(device.board_duration == period * 1000000 // hz,
                     "PA6 restored before adjusting the planned duration")
             require(device.read(POWER + 20, "I") == (usec,), "Actual sleep duration")
             require(device.read(TICKS, "I") == (ticks,) and
