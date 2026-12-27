@@ -59,6 +59,13 @@ the ELF segments by physical address and clears gaps, including the beginning
 of RAM. The output `si/out/sdk/layout.bin` is a 217,948-byte raw program
 for offline tests. It has no update container or hardware validation.
 
+The RAM copy contains 18 zero-initialized scheduler and radio sections
+(128 bytes). Their ELF type is `SHT_NOBITS`. [Reset tests](tests/diff_reset.py)
+start with dirty RAM and verify each object against the original at the
+kernel handoff. The boot test checks the corresponding bytes in each flat
+image. These objects have no load bytes of their own and remain outside
+the exact range total.
+
 The [boot test](tests/image_boot.py) executes only the flat file. It uses ELF
 symbols for breakpoints and checks. It boots eight times with simulated ROM,
 peripherals, trims and populated VM records. Each run exercises HCI startup,

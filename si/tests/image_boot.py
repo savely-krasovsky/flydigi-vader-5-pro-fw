@@ -10,6 +10,7 @@ from board import CONTROLLER, packet
 from diff_classic_start import EXCHANGE
 from diff_dongle import boot_model, check_hci, check_peripherals
 from diff_le import EXCHANGE as LE_EXCHANGE
+from diff_reset import copied_zeros
 from machine import FLASH, DATA, DATA_SIZE, reference, require
 
 # Check pointer values by symbol at these exact fields. All other bytes
@@ -65,6 +66,9 @@ def run(elf, binary, stock):
     with elf.open("rb") as stream:
         obj = ELFFile(stream)
         relocated = obj.get_section_by_name(".application") is not None
+        for name, start, size in copied_zeros(obj):
+            offset = DATA - FLASH + start
+            require(image[offset:offset + size] == bytes(size), f"{name} in the RAM load image")
         symbols = {s.name: s["st_value"] for s in
                    obj.get_section_by_name(".symtab").iter_symbols() if s.name}
     require(symbols["si_reset"] == FLASH, "Image reset vector")
