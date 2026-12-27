@@ -22,7 +22,7 @@ void mapping_clear(void)
 {
     memset(&mapping, UNBOUND, sizeof mapping);
     for (unsigned i = 0; i < TRACK_COUNT; i++)
-        controller.mapping.priority[i] = UNBOUND;
+        controller.mapping.priority[i] = NO_MOTION_BINDING;
     controller.mapping.has_replacement = 0;
 }
 

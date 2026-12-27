@@ -49,7 +49,7 @@ static void index_buttons(MappingState *state, const Mapping *profile)
 static void index_legacy(MappingState *state, const Mapping *profile)
 {
     for (uint8_t i = 0; i < TRACK_COUNT; i++)
-        state->priority[i] = UNBOUND;
+        state->priority[i] = NO_MOTION_BINDING;
     uint8_t count = 0;
     for (uint8_t i = 0; i < MOTION_BINDINGS; i++) {
         const MotionBinding *binding = &profile->motion[i];
@@ -95,7 +95,7 @@ void mapping_index(void)
      * Only the first toggle can claim a remaining track. */
     uint8_t count = 0;
     for (uint8_t i = 0; i < TRACK_COUNT; i++)
-        state->priority[i] = UNBOUND;
+        state->priority[i] = NO_MOTION_BINDING;
     for (uint8_t i = 0; i < MOTION_BINDINGS; i++) {
         const MotionBinding *binding = &profile->motion[i];
         if ((binding->type == MAP_MOTION || binding->type == MAP_MOTION_PRIORITY) &&

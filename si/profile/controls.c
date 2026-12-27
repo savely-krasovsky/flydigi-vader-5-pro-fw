@@ -78,7 +78,7 @@ static void buttons_update(uint32_t buttons)
     state->buttons = buttons;
 }
 
-static bool blocks_follow(unsigned axis)
+static inline bool blocks_follow(unsigned axis)
 {
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         const MotionTrack *track = &controller.tracks[i];
@@ -93,7 +93,7 @@ static bool blocks_follow(unsigned axis)
     return false;
 }
 
-static void follow_axis(unsigned axis)
+static inline void follow_axis(unsigned axis)
 {
     MappingState *state = &controller.mapping;
     uint8_t *cooldown = &state->cooldown[axis], *ticks = &state->active_ticks[axis];
@@ -127,7 +127,7 @@ static void follow_axis(unsigned axis)
     }
 }
 
-static void direction_buttons(unsigned axis)
+static inline void direction_buttons(unsigned axis)
 {
     const MappingState *state = &controller.mapping;
     /* The right stick owns sources 64..67, the left 68..71. */
@@ -191,18 +191,25 @@ void mapping_controls(void)
     state->filtered_x[2] = 0;
     state->filtered_y[2] = 0;
     state->activity[2] = 0;
-    for (unsigned i = 0; i < 2; i++) {
-        switch (mapping.axes[i].type) {
-            case MAP_FOLLOW:
-                follow_axis(i);
-                break;
-            case MAP_DIRECTION:
-                direction_buttons(i);
-                break;
-            case MAP_EASE:
-                if (i == 1)
-                    ease_right(moving);
-                break;
-        }
+    /* The left stick can follow or emit direction buttons. Only the
+     * right stick uses the previous sample to start an easing track. */
+    switch (mapping.axes[0].type) {
+        case MAP_DIRECTION:
+            direction_buttons(0);
+            break;
+        case MAP_FOLLOW:
+            follow_axis(0);
+            break;
+    }
+    switch (mapping.axes[1].type) {
+        case MAP_DIRECTION:
+            direction_buttons(1);
+            break;
+        case MAP_EASE:
+            ease_right(moving);
+            break;
+        case MAP_FOLLOW:
+            follow_axis(1);
+            break;
     }
 }
