@@ -170,7 +170,7 @@ MODULES := bluetooth/address_text bluetooth/classic_event bluetooth/classic_irq 
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
            bluetooth/lmp_command bluetooth/lmp_forward bluetooth/lmp_role_request bluetooth/lmp_scan \
-           bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_wake \
+           bluetooth/scan_retry bluetooth/scan_stop bluetooth/sdp bluetooth/sniff_offset bluetooth/sniff_wake \
            bluetooth/lmp_slots bluetooth/radio_sync bluetooth/rx_control bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
            driver/clock_divider driver/flash driver/flash_read \
@@ -227,7 +227,8 @@ $(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-sec
 # ll_adv.o uses the same policy when releasing the advertising context.
 $(addprefix $(OUT)/bluetooth/,le_tx.o le_submit.o le_connection.o): CFLAGS += -fallow-pointer-null
 $(LTO): CFLAGS += -flto
-$(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
+$(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o \
+$(OUT)/bluetooth/sdp.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)

@@ -1212,7 +1212,11 @@ mode 18 a Switch MCU request retains the entire ACL header in the mailbox.
 The Classic [service database](bluetooth/services.c) describes the HID
 and PnP records in modes 18 and 19. The [SDP tests](tests/diff_sdp.py)
 reassemble 64-byte fragments, parse the data elements and verify both
-report maps, channel numbers and device IDs. Nine queries complete.
+report maps, channel numbers and device IDs. The host selects fixed HID
+and PnP extents even when the length encoded in a service record changes.
+Stepped tests change the phase and continuation word during header output
+and replace the source pointer and offset during a fragment copy. The
+current fragment keeps the values it already read. Nine queries complete.
 For a Switch search restricted to the HID service, the original did
 not return from the final one-byte fragment in the emulator. Only the
 preceding six fragments are compared for that query. The [response

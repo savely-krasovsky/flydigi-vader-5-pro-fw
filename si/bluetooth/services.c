@@ -71,50 +71,52 @@
 #define BATTERY_INPUT REPORT(4), PAGE(6), USAGE(0x20), OCTET, INPUT(VARIABLE)
 #define XBOX_REPORT HID_GAMEPAD, GAMEPAD_INPUT, SYSTEM_INPUT, FORCE_FEEDBACK, BATTERY_INPUT, END_COLLECTION
 
-const uint8_t switch_services[] = {
-    LONG_SEQUENCE(
+const ClassicServices sdp_services = {
+    .switch_records = {
         LONG_SEQUENCE(
-            SERVICE(0x10000, 0x1124), HID_CHANNELS(0x101),
-            WORD(0x100), TEXT('P','r','o',' ','C','o','n','t','r','o','l','l','e','r'),
-            WORD(0x101), TEXT('G','a','m','e','p','a','d'),
-            WORD(0x102), TEXT('N','i','n','t','e','n','d','o'),
-            WORD(0x201), WORD(0x111), WORD(0x202), BYTE(8), WORD(0x203), BYTE(0x21),
-            WORD(0x204), BOOLEAN(1), WORD(0x205), BOOLEAN(1),
-            WORD(0x206), SEQUENCE(SEQUENCE(BYTE(0x22), TEXT(SWITCH_REPORT))),
-            LANGUAGES, WORD(0x209), BOOLEAN(1), WORD(0x20a), BOOLEAN(1),
-            WORD(0x20c), WORD(3200), WORD(0x20d), BOOLEAN(0), WORD(0x20e), BOOLEAN(0)),
+            LONG_SEQUENCE(
+                SERVICE(0x10000, 0x1124), HID_CHANNELS(0x101),
+                WORD(0x100), TEXT('P','r','o',' ','C','o','n','t','r','o','l','l','e','r'),
+                WORD(0x101), TEXT('G','a','m','e','p','a','d'),
+                WORD(0x102), TEXT('N','i','n','t','e','n','d','o'),
+                WORD(0x201), WORD(0x111), WORD(0x202), BYTE(8), WORD(0x203), BYTE(0x21),
+                WORD(0x204), BOOLEAN(1), WORD(0x205), BOOLEAN(1),
+                WORD(0x206), SEQUENCE(SEQUENCE(BYTE(0x22), TEXT(SWITCH_REPORT))),
+                LANGUAGES, WORD(0x209), BOOLEAN(1), WORD(0x20a), BOOLEAN(1),
+                WORD(0x20c), WORD(3200), WORD(0x20d), BOOLEAN(0), WORD(0x20e), BOOLEAN(0)),
+            LONG_SEQUENCE(
+                SERVICE(0x10001, 0x1200), WORD(4), PROTOCOL(1, 1), LANGUAGE, PROFILE(0x1200, 0x100),
+                WORD(0x100), TEXT('W','i','r','e','l','e','s','s',' ','G','a','m','e','p','a','d',' ',
+                                  'P','n','P',' ','S','e','r','v','e','r'),
+                WORD(0x101), TEXT('G','a','m','e','p','a','d'),
+                DEVICE_ID(0x057e, 0x2009, 1)))
+    },
+    /* The Xbox service encodes the terminating NUL in each text element. */
+    .xbox_records = {
         LONG_SEQUENCE(
-            SERVICE(0x10001, 0x1200), WORD(4), PROTOCOL(1, 1), LANGUAGE, PROFILE(0x1200, 0x100),
-            WORD(0x100), TEXT('W','i','r','e','l','e','s','s',' ','G','a','m','e','p','a','d',' ',
-                              'P','n','P',' ','S','e','r','v','e','r'),
-            WORD(0x101), TEXT('G','a','m','e','p','a','d'),
-            DEVICE_ID(0x057e, 0x2009, 1)))
-};
-
-/* The Xbox service encodes the terminating NUL in each text element. */
-const uint8_t xbox_services[] = {
-    LONG_SEQUENCE(
-        LONG_SEQUENCE(
-            SERVICE(0x10000, 0x1124), STATE(0x313), HID_CHANNELS(0x100),
-            WORD(0x100), TEXT('X','b','o','x',' ','B','l','u','e','t','o','o','t','h',' ',
-                              'G','a','m','e','p','a','d',0),
-            WORD(0x101), TEXT('G','a','m','e','p','a','d',0),
-            WORD(0x102), TEXT('M','i','c','r','o','s','o','f','t',' ','C','o','r','p','o',
-                              'r','a','t','i','o','n',0),
-            WORD(0x200), WORD(0x100), WORD(0x201), WORD(0x111),
-            WORD(0x202), BYTE(0x40), WORD(0x203), BYTE(0x21),
-            WORD(0x204), BOOLEAN(1), WORD(0x205), BOOLEAN(1),
-            WORD(0x206), LONG_SEQUENCE(LONG_SEQUENCE(BYTE(0x22), LONG_TEXT(XBOX_REPORT))),
-            LANGUAGES, WORD(0x208), BOOLEAN(0), WORD(0x209), BOOLEAN(1), WORD(0x20a), BOOLEAN(0),
-            WORD(0x20b), WORD(0x100), WORD(0x20c), WORD(3200),
-            WORD(0x20d), BOOLEAN(1), WORD(0x20e), BOOLEAN(0)),
-        LONG_SEQUENCE(
-            SERVICE(0x10001, 0x1200), STATE(0x305), WORD(4), PROTOCOL(1, 1),
-            BROWSE_GROUP, LANGUAGE, PROFILE(0x1200, 0x100),
-            WORD(0x100), TEXT(0), WORD(0x101), TEXT(0), WORD(0x102), TEXT(0),
-            DEVICE_ID(0x045e, 0x02e0, 0x903)))
+            LONG_SEQUENCE(
+                SERVICE(0x10000, 0x1124), STATE(0x313), HID_CHANNELS(0x100),
+                WORD(0x100), TEXT('X','b','o','x',' ','B','l','u','e','t','o','o','t','h',' ',
+                                  'G','a','m','e','p','a','d',0),
+                WORD(0x101), TEXT('G','a','m','e','p','a','d',0),
+                WORD(0x102), TEXT('M','i','c','r','o','s','o','f','t',' ','C','o','r','p','o',
+                                  'r','a','t','i','o','n',0),
+                WORD(0x200), WORD(0x100), WORD(0x201), WORD(0x111),
+                WORD(0x202), BYTE(0x40), WORD(0x203), BYTE(0x21),
+                WORD(0x204), BOOLEAN(1), WORD(0x205), BOOLEAN(1),
+                WORD(0x206), LONG_SEQUENCE(LONG_SEQUENCE(BYTE(0x22), LONG_TEXT(XBOX_REPORT))),
+                LANGUAGES, WORD(0x208), BOOLEAN(0), WORD(0x209), BOOLEAN(1), WORD(0x20a), BOOLEAN(0),
+                WORD(0x20b), WORD(0x100), WORD(0x20c), WORD(3200),
+                WORD(0x20d), BOOLEAN(1), WORD(0x20e), BOOLEAN(0)),
+            LONG_SEQUENCE(
+                SERVICE(0x10001, 0x1200), STATE(0x305), WORD(4), PROTOCOL(1, 1),
+                BROWSE_GROUP, LANGUAGE, PROFILE(0x1200, 0x100),
+                WORD(0x100), TEXT(0), WORD(0x101), TEXT(0), WORD(0x102), TEXT(0),
+                DEVICE_ID(0x045e, 0x02e0, 0x903)))
+    },
 };
 // clang-format on
 
 _Static_assert(SIZE(SWITCH_REPORT) == 170 && SIZE(XBOX_REPORT) == 306, "wireless reports");
-_Static_assert(sizeof switch_services == 528 && sizeof xbox_services == 706, "SDP records");
+_Static_assert(offsetof(ClassicServices, xbox_records) == 528 && sizeof(ClassicServices) == 1234,
+               "SDP records");
