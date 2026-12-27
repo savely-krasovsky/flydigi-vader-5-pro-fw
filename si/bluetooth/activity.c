@@ -1,4 +1,5 @@
 #include "bluetooth/activity.h"
+#include "bluetooth/bulk.h"
 #include "reconstruction/initial.h"
 #include "reconstruction/ram.h"
 #include "bluetooth/slot_timer.h"
@@ -13,93 +14,168 @@ static void detach_activity(ListHead *entry)
     list_unlink(entry);
 }
 
-static bool is_link(const RadioActivity *activity)
-{
-    return activity->kind == RADIO_CONNECTION || activity->kind == RADIO_TWS_SCAN;
-}
-
-static void restore_slots(RadioActivity *activity, unsigned slots, unsigned default_slots)
-{
-    if (activity->profile == PROFILE_IDLE) {
-        if (activity->default_slots)
-            activity->slots = activity->default_slots;
-    } else if (activity->profile == PROFILE_SBC) {
-        activity->slots = slots;
-        activity->default_slots = default_slots;
-    }
-}
-
 /* Inquiry and paging windows share the scheduler with up to two links.
  * The search count determines how many turns a link gets in each round. */
 void activity_adjust(RadioActivity *activity)
 {
-    RadioActivity *link = NULL;
-    unsigned links = 0, searches = 0;
-    bool tws = activity->kind == RADIO_TWS_PAGE || activity->kind == RADIO_TWS_SCAN;
-    for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
-         entry = entry->next) {
+    enum {
+        INQUIRY_SCAN_SLOTS = 26,
+        SCAN_SLOTS = 32,
+        SHARED_SLOTS = 48,
+        TWS_PEER_SLOTS = 64,
+        FIRST_LINK_SLOTS = 72,
+        PAGE_SLOTS = 128,
+        LINK_SLOTS = 128,
+        TWS_SLOTS = 350
+    };
+    RadioActivity *links[BR_EDR_LINKS];
+    ListHead *entry;
+    int searches = 0, count = 0, tws = 0;
+
+    for (entry = runtime.activities.next; entry != &runtime.activities; entry = entry->next) {
         RadioActivity *item = ACTIVITY_OWNER(entry);
-        if (item->kind == RADIO_TWS_PAGE || item->kind == RADIO_TWS_SCAN)
-            tws = true;
-        if (is_link(item)) {
-            link = item;
-            ++links;
-        } else if (item->kind != RADIO_IDLE) {
-            ++searches;
+        switch (item->kind) {
+            case RADIO_CONNECTION:
+                links[count++] = item;
+                break;
+            case RADIO_TWS_SCAN:
+                links[count++] = item;
+                ++tws;
+                break;
+            case RADIO_IDLE:
+                break;
+            case RADIO_TWS_PAGE:
+                ++tws;
+                /* fall through */
+            default:
+                ++searches;
+                break;
         }
     }
+    if (activity->kind == RADIO_TWS_SCAN || activity->kind == RADIO_TWS_PAGE)
+        ++tws;
 
-    unsigned window = activity->kind == RADIO_INQUIRY_SCAN ? 26
-                      : activity->kind == RADIO_PAGE       ? 128
-                                                           : 32;
-    if (!links) {
-        if (activity->kind != RADIO_IDLE)
-            activity->slots = is_link(activity) ? 72 : window;
-        return;
-    }
-    if (links > 1) {
-        if (!tws && links == 2)
-            restore_slots(activity, 128, 48);
-        return;
-    }
-
-    if (is_link(activity)) {
-        if (activity == link) {
-            unsigned slots = tws ? 350 : 128;
-            restore_slots(activity, slots, slots);
-        } else if (tws) {
-            RadioActivity *scan = activity->kind == RADIO_TWS_SCAN ? activity : link;
-            RadioActivity *connection = scan == activity ? link : activity;
-            scan->slots = scan->default_slots = 32;
-            link->quota = 1;
-            connection->slots = connection->default_slots = 64;
-        } else {
-            if (link->profile == PROFILE_SBC) {
-                link->default_slots = 48;
-                link->slots = 128;
-            } else {
-                link->quota = 1;
-                link->slots = 48;
-            }
-            activity->slots = 48;
+    if (!count) {
+        switch (activity->kind) {
+            case RADIO_CONNECTION:
+            case RADIO_TWS_SCAN:
+                activity->slots = FIRST_LINK_SLOTS;
+                break;
+            case RADIO_PAGE:
+                activity->slots = PAGE_SLOTS;
+                break;
+            case RADIO_IDLE:
+                break;
+            default:
+                if (activity->kind == RADIO_INQUIRY_SCAN)
+                    activity->slots = INQUIRY_SCAN_SLOTS;
+                else
+                    activity->slots = SCAN_SLOTS;
+                break;
         }
         return;
     }
 
-    link->quota = searches + 1;
-    if (activity->kind != RADIO_IDLE)
-        activity->slots = window;
+    /* TWS page scans count as links. A TWS page counts as a search
+     * but still changes the slot budget of the active link. */
     if (tws) {
-        if (activity->kind == RADIO_PAGE) {
-            link->default_slots = link->profile == PROFILE_SBC ? 350 : 32;
-            link->slots = link->profile == PROFILE_SBC ? 128 : 32;
-        } else {
-            link->default_slots = link->slots = 350;
+        if (count != 1)
+            return;
+        switch (activity->kind) {
+            case RADIO_CONNECTION:
+            case RADIO_TWS_SCAN:
+                if (activity == links[0]) {
+                    if (activity->profile == PROFILE_SBC) {
+                        activity->default_slots = activity->slots = TWS_SLOTS;
+                    } else if (activity->profile == PROFILE_IDLE && activity->default_slots) {
+                        activity->slots = activity->default_slots;
+                    }
+                } else {
+                    RadioActivity *scan = links[0], *connection = activity;
+                    if (activity->kind == RADIO_TWS_SCAN) {
+                        scan = activity;
+                        connection = links[0];
+                    }
+                    scan->default_slots = scan->slots = SCAN_SLOTS;
+                    links[0]->quota = 1;
+                    connection->default_slots = connection->slots = TWS_PEER_SLOTS;
+                }
+                return;
+            case RADIO_PAGE:
+                activity->slots = PAGE_SLOTS;
+                break;
+            case RADIO_IDLE:
+                break;
+            default:
+                if (activity->kind == RADIO_INQUIRY_SCAN)
+                    activity->slots = INQUIRY_SCAN_SLOTS;
+                else
+                    activity->slots = SCAN_SLOTS;
+                break;
         }
-    } else if (activity->kind == RADIO_PAGE) {
-        link->slots = link->profile == PROFILE_SBC ? 128 : 48;
-    } else if (activity->kind != RADIO_IDLE && activity->kind != RADIO_INQUIRY_SCAN) {
-        link->slots = 128;
+        links[0]->quota = searches + 1;
+        if (activity->kind == RADIO_PAGE) {
+            if (links[0]->profile == PROFILE_SBC) {
+                links[0]->default_slots = TWS_SLOTS;
+                links[0]->slots = LINK_SLOTS;
+            } else {
+                links[0]->slots = links[0]->default_slots = SCAN_SLOTS;
+            }
+        } else {
+            links[0]->default_slots = links[0]->slots = TWS_SLOTS;
+        }
+        return;
+    }
+
+    /* With one regular link, adding a peer and restoring the active
+     * link have different effects on its next turn. */
+    if (count == 1) {
+        switch (activity->kind) {
+            case RADIO_CONNECTION:
+                if (activity == links[0]) {
+                    if (activity->profile == PROFILE_SBC) {
+                        activity->default_slots = activity->slots = LINK_SLOTS;
+                    } else if (activity->profile == PROFILE_IDLE && activity->default_slots) {
+                        activity->slots = activity->default_slots;
+                    }
+                } else {
+                    if (links[0]->profile == PROFILE_SBC) {
+                        links[0]->default_slots = SHARED_SLOTS;
+                        links[0]->slots = LINK_SLOTS;
+                    } else {
+                        links[0]->quota = 1;
+                        links[0]->slots = SHARED_SLOTS;
+                    }
+                    activity->slots = SHARED_SLOTS;
+                }
+                return;
+            case RADIO_PAGE:
+                activity->slots = PAGE_SLOTS;
+                if (links[0]->profile == PROFILE_SBC)
+                    links[0]->slots = LINK_SLOTS;
+                else
+                    links[0]->slots = SHARED_SLOTS;
+                break;
+            case RADIO_IDLE:
+                break;
+            case RADIO_INQUIRY_SCAN:
+                activity->slots = INQUIRY_SCAN_SLOTS;
+                break;
+            default:
+                links[0]->slots = LINK_SLOTS;
+                /* fall through */
+            case RADIO_TWS_PAGE:
+                activity->slots = SCAN_SLOTS;
+                break;
+        }
+        links[0]->quota = searches + 1;
+    } else if (count == BR_EDR_LINKS) {
+        if (activity->profile == PROFILE_SBC) {
+            activity->slots = LINK_SLOTS;
+            activity->default_slots = SHARED_SLOTS;
+        } else if (activity->profile == PROFILE_IDLE && activity->default_slots) {
+            activity->slots = activity->default_slots;
+        }
     }
 }
 
