@@ -350,6 +350,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.classic_rf_code.retry)"
         elif item.section == ".text.radio_voice_delay":
             selector = "*.lto.o(.text.classic_rf_code.voice_packet)"
+        elif item.section == ".text.radio_voice_type":
+            selector = "*.lto.o(.text.classic_rf_code.voice_setup)"
         elif item.section == ".text.mask_even_slots":
             selector = "*.lto.o(.text.classic_rf_code)"
         elif item.section == ".text.timer_assign_id":

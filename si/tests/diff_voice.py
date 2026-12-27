@@ -70,22 +70,32 @@ def trim_shared_queues(pair):
     trim((), ())
 
 
-def open_voice(pair, link_type, transmit, receive, *, bases=(EXCHANGE,)*4):
+def open_voice(pair, link_type, transmit, receive, *, bases=(EXCHANGE,)*4, lengths=(32, 60)):
+    tx_length, rx_length = lengths
     for cpu in pair.both:
         cpu.regs[CLOCK] = 100
         cpu.reads[BASE] = list(bases)
         cpu.write(FRAMES+12, "BB", 3, 0)
         cpu.write(FRAMES+48, "I", 4)
-        cpu.write(DATA, "10BHH", 9, 0x72, 2, 4, 12, 2, transmit, receive, 2, 0, 32, 60)
+        cpu.write(DATA, "10BHH", 9, 0x72, 2, 4, 12, 2, transmit, receive, 2, 0, tx_length, rx_length)
     pair.call("radio_voice_open", 0x1E26904, LINKS, DATA, link_type, budget=50000)
     voice, = pair.factory.read(LINKS+256, "I")
     require(voice and not pair.factory.reads[BASE], "Synchronous link and DMA base sampling")
     require(pair.factory.read(voice+3, "B") == (link_type & 255,), "Stored link type")
     interval = (0x30 if receive > 13 else 0) | (2 if link_type else 11)
     require(pair.factory.regs[VOICE+20] == interval, "Synchronous packet and address mode")
+    # Packet lengths follow the peer's direction on the wire. Only the RX
+    # packet selects the enhanced rate for both slots of the physical link.
+    if link_type:
+        packet = {7: 7, 12: 12, 13: 13, 38: 6, 44: 12, 55: 7, 61: 13}
+    else:
+        packet = {0: 5, 1: 6, 2: 7}
+    expected = tx_length << 22 | rx_length << 12 | packet[transmit] << 8 | packet[receive] << 4
+    require(pair.factory.regs[VOICE+24] == expected, "Voice packet types and lengths")
     rx, tx = pair.factory.read(voice+32, "II"), pair.factory.read(voice+40, "II")
     for i in (0, 1):
-        require(pair.factory.load(tx[i]+24, 60) == b"\xaa"*60, "Initial voice sample")
+        require(pair.factory.load(tx[i]+24, rx_length) == b"\xaa"*rx_length,
+                "Initial voice sample")
         require(pair.factory.regs[VOICE+12] >> (16*i) & 65535 == tx[i]+24-bases[3-i], "TX address")
         require(pair.factory.regs[VOICE+16] >> (16*i) & 65535 == rx[i]+32-bases[1-i], "RX address")
     return voice
@@ -95,8 +105,11 @@ def compare_links(elf, app):
     pair = setup(elf, app)
     pair.call("radio_voice_close", 0x1E2306A, LINKS)
     pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
-    for link_type, tx, rx in ((0, 0, 2), (0, 1, 1), (2, 7, 12), (2, 38, 61), (2, 44, 55)):
-        voice = open_voice(pair, link_type, tx, rx)
+    for link_type, tx, rx, lengths in ((0, 0, 2, (32, 60)), (0, 1, 1, (32, 60)),
+                                       (2, 7, 12, (32, 60)), (2, 38, 61, (32, 60)),
+                                       (2, 44, 55, (32, 60)), (2, 38, 13, (60, 30)),
+                                       (2, 13, 38, (30, 60))):
+        voice = open_voice(pair, link_type, tx, rx, lengths=lengths)
         require(pair.factory.read(STATE+96, "B") == (7,), "Two voice timers")
         require(pair.factory.regs[SLOTS+8] == 102, "Initial delay")
         fire(pair, 102, 2)

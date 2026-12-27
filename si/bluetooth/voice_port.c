@@ -82,3 +82,18 @@ VOICE_PORT_CODE void radio_voice_close(RadioLink *link)
     interrupt_unlock();
     semaphore_post(&link->voice_ready);
 }
+
+/* Program both rate bits before adding the logical transport address. */
+VOICE_SETUP_CODE void voice_set_interval(VoicePort *port, bool enhanced, bool sco, uint8_t address)
+{
+    port->interval = (enhanced << 5) | (enhanced << 4);
+    port->interval |= (sco << 3) | (address & 7);
+}
+
+VOICE_SETUP_CODE void voice_set_format(VoicePort *port, uint8_t transmit, uint16_t tx_length,
+                                       uint8_t receive, uint16_t rx_length)
+{
+    uint32_t tx = (uint32_t)tx_length << 22;
+    uint32_t rx = (uint32_t)rx_length << 12;
+    port->format = tx | transmit << 8 | receive << 4 | rx;
+}

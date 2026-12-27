@@ -98,8 +98,8 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    usb/mass_setup.o usb/mass_worker.o usb/standard.o usb/request.o usb/descriptor.o \
                    usb/report_select.o usb/setup.o \
                    bluetooth/acl_transmit.o bluetooth/radio_frame.o \
-                   bluetooth/voice_port.o bluetooth/voice_schedule.o bluetooth/voice_packet.o \
-                   bluetooth/sdp.o bluetooth/services.o bluetooth/baseband.o \
+                   bluetooth/voice.o bluetooth/voice_port.o bluetooth/voice_schedule.o \
+                   bluetooth/voice_packet.o bluetooth/sdp.o bluetooth/services.o bluetooth/baseband.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o \
                    bluetooth/radio_test.o bluetooth/radio_fcc.o \
                    bluetooth/activity.o bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \

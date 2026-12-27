@@ -16,7 +16,10 @@ typedef struct {
     uint16_t tx_length, rx_length;
 } EscoParameters;
 
-_Static_assert(sizeof(EscoParameters) == 14 && offsetof(EscoParameters, tx_length) == 10,
+_Static_assert(sizeof(EscoParameters) == 14 && offsetof(EscoParameters, tx_type) == 6 &&
+                   offsetof(EscoParameters, rx_type) == 7 &&
+                   offsetof(EscoParameters, tx_length) == 10 &&
+                   offsetof(EscoParameters, rx_length) == 12,
                "Synchronous link parameters");
 
 enum { VOICE_RETRY_START, VOICE_RETRY_END, VOICE_RETRY_IDLE = UINT8_MAX };
