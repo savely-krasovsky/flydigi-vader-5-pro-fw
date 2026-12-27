@@ -58,13 +58,14 @@ class User(Board):
     def run(self, count):
         if self.after_sample is not None:
             steps = super().run(1)
-            # Arm the marker at the indicator clock update. The register
-            # carrying it can differ between the two builds.
-            offset, value, change = self.after_sample
+            # Arm the marker at the indicator or reconnect clock update.
+            # The register carrying it can differ between the two builds.
+            offset, fmt, value, change = self.after_sample
             if not self.armed:
-                if self.read(CONTROLLER + 51, "B") == (1,):
+                clock, width, tick = self.sample_at
+                if self.read(CONTROLLER + clock, width) == (tick,):
                     require(value not in self.cpu.r, "Unique sample marker")
-                    self.write(CONTROLLER + offset, "B", value)
+                    self.write(CONTROLLER + offset, fmt, value)
                     self.armed = True
             elif value in self.cpu.r:
                 self.after_sample = None
@@ -237,12 +238,14 @@ def compare(elf, app):
                 require(cpu.read(CONTROLLER + 54, "2B") == (0, 1 - reverse), "Indicator phase")
                 cpu.indicator_edges = None
 
-    def sample(data, offset, marker, change):
+    def sample(data, offset, marker, change, *, clock=(51, "B", 1), fmt="B"):
         for cpu in pair.both:
             cpu.armed = False
-            cpu.after_sample = offset, marker, change
-        tick(data)
+            cpu.sample_at = clock
+            cpu.after_sample = offset, fmt, marker, change
+        events = tick(data)
         require(all(cpu.after_sample is None for cpu in pair.both), f"Shared sample at {offset}")
+        return events
 
     # Wake mode still samples the indicator byte. A mode change at that
     # read affects the reconnect timer but comes too late for this blink.
@@ -323,6 +326,45 @@ def compare(elf, app):
         require(all(cpu.service_change is None for cpu in pair.both), "Reconnect interval")
         require(any(event[0] == "connect" for event in events) == bool(requested),
                 "Service request sampled before checking the reconnect interval")
+
+    reconnect = (158, "H", 100)
+
+    def reconnect_due():
+        data = bytearray(1900)
+        data[56], data[512] = 9, 1
+        pack_into("<H", data, 158, 99)
+        pack_into("<I", data, 500, 4)
+        return data
+
+    def clear_peer(cpu):
+        cpu.write(CONTROLLER + 440, "B", 0)
+        cpu.write(CONTROLLER + 99, "B", 0)
+
+    # A pending disconnect still samples the peer byte. Clearing both
+    # at that point leaves the new request armed and restarts the window.
+    for disconnect in (0, 1, 2, 0x80):
+        data = reconnect_due()
+        data[440], data[512] = disconnect, 0
+        sample(data, 99, 0xb7, clear_peer, clock=reconnect)
+        require(pair.factory.read(CONTROLLER + 158, "H") == (0,) and
+                pair.factory.read(CONTROLLER + 512, "B") == (1,), "Restart the reconnect window")
+
+    # The flags and mode are separate samples. Entering Flashplay between
+    # them blocks the connection. Returning to Switch mode permits the
+    # call unless paging was active at the first sample.
+    for paging, (previous, mode) in itertools.product((0, 1), ((18, 20), (20, 18))):
+        data = reconnect_due()
+        data[92] = previous
+        flags = (1 << 13) | (paging << 19)
+        events = sample(data, 328, flags, lambda cpu: cpu.write(CONTROLLER + 92, "B", mode),
+                        clock=reconnect, fmt="I")
+        require(any(event[0] == "connect" for event in events) == (not paging and mode == 18),
+                "Mode sampled after the page flag")
+
+    data = reconnect_due()
+    pack_into("<I", data, 328, 1 << 19)
+    events = sample(data, 92, 18, lambda cpu: cpu.write(CONTROLLER + 328, "I", 0), clock=reconnect)
+    require(not any(event[0] == "connect" for event in events), "Keep the sampled page flag")
 
     for phase, pending in itertools.product((3, 2, 1), (0, 1, 2)):
         data = bytearray(1900)

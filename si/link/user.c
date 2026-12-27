@@ -217,20 +217,27 @@ static void service_tick(void)
     ++controller.service_time;
     uint16_t elapsed = ++controller.reconnect_time;
     if (controller.pending_mode == RECONNECT_MODE) {
-        if (controller.disconnect_pending || controller.peer_state) {
+        const volatile Controller *pad = &controller;
+        /* The radio can change peer state during a disconnect.
+         * Sample both bytes before restarting the window. */
+        uint8_t disconnect = pad->disconnect_pending;
+        uint8_t peer = pad->peer_state;
+        if (disconnect || peer) {
             controller.reconnect_time = 0;
             controller.service_requested = 1;
         } else {
             /* Sample the radio request before the period check. A zero
              * limit alone cannot reject a wrapped timer at tick zero. */
-            const volatile Controller *pad = &controller;
             uint8_t requested = pad->service_requested;
             uint16_t limit = 0;
             if (requested)
                 limit = RECONNECT_WINDOW;
-            if (!(elapsed % RECONNECT_PERIOD) && elapsed <= limit && requested &&
-                !(controller.flags & SWITCH_PAGE) && controller.mode != MODE_FLASHPLAY)
-                bluetooth_connect();
+            if (!(elapsed % RECONNECT_PERIOD) && elapsed <= limit && requested) {
+                uint32_t flags = pad->flags;
+                uint8_t mode = pad->mode;
+                if (!(flags & SWITCH_PAGE) && mode != MODE_FLASHPLAY)
+                    bluetooth_connect();
+            }
         }
     } else if (controller.pending_mode == IDLE_MODE) {
         uint16_t limit = controller.service_requested ? RECONNECT_WINDOW : 0;

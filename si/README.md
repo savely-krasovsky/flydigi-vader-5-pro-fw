@@ -910,9 +910,13 @@ again. A Switch retry reads the disconnect flag on every countdown tick,
 so the radio can arm a new delay before the countdown expires.
 The page workspace occupies eight bytes above the inbox. Only its first
 six bytes are used.
-A peer update can split the reversed address after its first two bytes. A service request
-arriving during the 100-tick period check takes effect on a later service
-tick. Instruction-step tests exercise both boundaries and timer wraparound.
+A peer update can split the reversed address after its first two bytes.
+On a reconnect tick SI samples the disconnect and peer bytes in that
+order, even with a disconnect pending. A request arriving during the
+100-tick period check takes effect on a later tick. When due, the task
+reads the page flag and then the mode. Switching to Flashplay between
+those samples blocks the call. Instruction-step tests exercise these
+boundaries and timer wraparound.
 The [battery tests](tests/diff_battery.py) run each task from its entry
 to the motion sampler. A missing ADC reference
 makes the BR23 divider return zero. The [scan tests](tests/diff_adc.py)
