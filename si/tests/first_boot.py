@@ -1,13 +1,10 @@
 """Compare the application and unwritten peer buffers on an empty store."""
 
-from struct import pack_into, unpack_from
-
 from board import CONTROLLER, packet
 from diff_boot import BTIF, CONFIG
-from diff_dongle import boot_model
+from diff_dongle import boot_model, compare_state
 from machine import DATA, FLASH, require
 from nor import VM_DATA
-from ram_order import ALIAS, RAM_SIZE
 
 
 class FirstBoot(boot_model()):
@@ -61,65 +58,35 @@ class FirstBoot(boot_model()):
         # Slot one supplies both the selected peer's address and link key.
         fields = ((626, peers[38:44]), (772, peers[22:38]), (2444, peers),
                   (5368, self.unwritten[104][2:]))
-        copied = {}
         for offset, data in fields:
             where = CONTROLLER+offset
             require(self.load(where, len(data)) == data, f"Stale peer bytes at {where:#x}")
-            copied.update(enumerate(data, where))
-        return copied
 
 
-def compare_unwritten(original, rebuilt, symbols, *, relocated):
-    expected = {key: bytearray(data) for key, data in original.unwritten.items()}
-    if relocated:
-        # Earlier calls left saved PCs and two VM pointers on this task's stack.
-        # Only these whole words can move. Preserve the positive instruction
-        # alias on return to RAM code, including the PC saved after STI.
-        for name, entry, offset, sites in (
-                ("queue_receive", 0x1AAE, 0x1D0, ((104, 190), (116, 18), (119, 18), (119, 54))),
-                ("queue_send", 0x1D78, 0xFE, ((104, 214), (104, 274), (119, 42), (119, 78))),
-                ("vm_read", 0x1E0D5C4, 0xD0, ((104, 270),)),
-                ("vm_store", 0x1E2CB50, 0, ((104, 282),)),
-                ("vm_accept", 0x1E0D574, 0, ((104, 286),)),
-                ("interrupt_unlock", 0xD70, 0x12, ((104, 298),)),
-                ("task_delay", 0x1908, 0x4A, ((104, 302),)),
-                ("rtc_input", 0x1E02BB8, 0x20, ((104, 362),))):
-            displacement = offset + (ALIAS if entry < RAM_SIZE else 0)
-            for key, index in sites:
-                word, = unpack_from("<I", expected[key], index)
-                require(word == entry+displacement, f"Saved {name} in factory record {key} at {index}")
-                pack_into("<I", expected[key], index, symbols[name]+displacement)
-    for key, old in expected.items():
+def compare_unwritten(original, rebuilt):
+    # These bytes become peer data. Even a saved return address moving
+    # to its correct linked target changes the controller's input.
+    for key, old in original.unwritten.items():
         new = rebuilt.unwritten[key]
         if old != new:
             index = next(i for i, (x, y) in enumerate(zip(old, new, strict=True)) if x != y)
             raise AssertionError(f"Empty boot stack mismatch in record {key} at byte {index}")
 
 
-def compare_empty(app, image, symbols, pointers, differences, *, relocated):
+def compare_empty(app, image, symbols, pointers):
     original, rebuilt = FirstBoot(app=app), FirstBoot(app=image)
     rebuilt.symbols.update(symbols)
     for cpu in (original, rebuilt):
         require(not any(FLASH <= pc < DATA for pc in cpu.hooks), "Application hook")
         cpu.launch_empty()
-    a, b = original.peer_bytes(), rebuilt.peer_bytes()
-    compare_unwritten(original, rebuilt, symbols, relocated=relocated)
-    # Keep the observable differences in copied bytes even after checking
-    # the saved pointers in the original stack buffers.
-    expected = {pos: (value, b[pos]) for pos, value in a.items() if b[pos] != value}
-
-    def check():
-        require(differences(original, rebuilt, pointers) == expected,
-                "Empty boot differences outside the observed peer bytes")
-
-    check()
+        cpu.peer_bytes()
+    compare_unwritten(original, rebuilt)
+    compare_state(original, rebuilt, pointers)
     for frame in range(4):
         request = packet(0x24, bytes((8, 3, 40, 136, 255, 1 << frame)) + bytes(18))
         require(original.transaction(request) == rebuilt.transaction(request), "First boot SPI")
         for _ in range(10):
             require(original.next_frame() == rebuilt.next_frame(), "First boot input and LEDs")
-            check()
-    detail = (f"{len(expected)} differing RAM bytes from unwritten peer records" if relocated
-              else "all four unwritten peer buffers match")
-    print(f"Empty boot: {detail}, "
+            compare_state(original, rebuilt, pointers)
+    print("Empty boot: all four unwritten peer buffers match, "
           "4 SPI transfers, 40 frames, no host at first input")

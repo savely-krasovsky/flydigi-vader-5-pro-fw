@@ -120,26 +120,47 @@ def compare_requests(elf, app):
 
 
 def observe_request_lifetime(pair, address):
-    # Accepting a connection supplies a known role byte. Back-to-back
-    # entries reuse this stack slot. No pairing handler runs in this test.
+    # Observe the envelope before the selected role reads it. The direct
+    # and queued commands use different callers and different prior frames.
     words = [[], []]
-    for cpu, samples in zip(pair.both, words):
+    for cpu, samples in zip(pair.both, words, strict=True):
         def observe(connection, packet, request, _, cpu=cpu, samples=samples):
-            samples.append(cpu.read(request, "II"))
+            require(connection == SECOND and not packet, "Host command route")
+            samples.append((cpu.call_stack-request, *cpu.read(request, "II")))
             return 0
 
         cpu.hook(ROLE, observe)
-    for opcode, payload in ((0x42d, b""), (0x42e, bytes(4)), (0x42f, b""), (0xc60, bytes(1))):
-        for command_code, data in ((0x409, b"\x01"), (opcode, payload)):
+
+    replies = ((0x42d, b""), (0x42e, bytes(4)), (0x42f, b""), (0xc60, bytes(1)))
+    for opcode, payload in replies:
+        command(pair, 0x409, address + b"\x01")
+        require(event(pair) == status(0x409), "Queued connection status")
+        command(pair, opcode, address + payload)
+        expected = [(108, 0x409, 1)]
+        if opcode == 0xc60:
+            # The baseband command group does not route this opcode to
+            # Classic link control, even though its local switch accepts it.
+            require(event(pair) == bytes.fromhex("0e 04 01 60 0c 01"), "Unknown command")
+        else:
+            require(event(pair) == complete(opcode, address), "Queued reply")
+            # The mailbox wait left a return PC at SP - 104.
+            expected.append((108, opcode, 0x1C7E))
+        for samples in words:
+            require(samples == expected, f"Queued request {opcode:#x}: {samples}")
+            samples.clear()
+
+    for opcode, payload in replies:
+        # Direct calls leave the role from Accept Connection in this
+        # slot. Do not drain the event queue between those calls.
+        for code, data in ((0x409, b"\x01"), (opcode, payload)):
             for cpu in pair.both:
                 cpu.store(DATA, address + data)
-            pair.call("classic_link_control", 0x1E20106, command_code, DATA, result=True)
-        original, rebuilt = words
-        require(original[-2:] == [(0x409, 1), (opcode, 1)], "Original retained the prior option")
-        # The two command consumers which access that word need a
-        # defined value in C. Track this known difference explicitly.
-        option = 0 if opcode in (0x42e, 0xc60) else 1
-        require(rebuilt[-2:] == [(0x409, 1), (opcode, option)], "Command option lifetime")
+            pair.call("classic_link_control", 0x1E20106, code, DATA, result=True)
+        for samples in words:
+            require(samples == [(44, 0x409, 1), (44, opcode, 1)], f"Direct request {opcode:#x}: {samples}")
+            samples.clear()
+        require(event(pair) == status(0x409), "Direct connection status")
+        require(event(pair) == complete(opcode, address), "Direct reply")
 
 
 def compare_commands(elf, app):

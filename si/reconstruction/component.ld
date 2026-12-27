@@ -10,6 +10,7 @@ SECTIONS
     INCLUDE reconstruction/data.ld
     . = 0x40;
     INCLUDE reconstruction/ramcode.ld
+    .scheduler : { *(.ram_code.os.*) }
     INCLUDE reconstruction/ram.ld
     INCLUDE catalog.ld
     .text 0x1e40000 : {
