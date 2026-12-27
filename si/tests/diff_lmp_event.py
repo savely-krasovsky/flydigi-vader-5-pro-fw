@@ -2,7 +2,7 @@
 
 from struct import pack
 
-from diff_discovery import DATA, INFO, PEER, REQUEST, event, intervals, setup
+from diff_discovery import DATA, INFO, PEER, REQUEST, DiscoveryPort, event, intervals, setup
 from diff_lmp_release import IDLE, connected, delays
 from diff_radio import CONFIG
 from diff_radio_link import open_link
@@ -210,8 +210,12 @@ def compare_voice(elf, app):
     return pair.results()
 
 
+class RoleSwitchPort(DiscoveryPort):
+    ordered_windows = ((FIRST+40, 4), (FIRST+76, 8))
+
+
 def compare_switch(elf, app):
-    pair, link = connected(elf, app)
+    pair, link = connected(elf, app, RoleSwitchPort)
     # Exercise retries during setup and both role handlers after setup.
     for stage, role, result, retries in (
             (0, 0, 3, 0), (0, 0, 3, 2), (2, 1, 3, 0), (4, 0, 2, 0),
@@ -243,6 +247,29 @@ def compare_switch(elf, app):
         if role:
             return cpu.symbols.get("lmp_slave", 0x1E1E152)
         return cpu.symbols.get("lmp_master", 0x1E1EAE0)
+
+    # Both roles clear the resume bit in the shared status word before
+    # handing the link back to the appropriate encryption state machine.
+    for role, target, step in ((0, "lmp_start_encryption", 43), (1, "lmp_resume_encryption", 52)):
+        pair.call("lmp_role_open", 0x1E1CF7E, FIRST)
+        change, = pair.factory.read(FIRST+132, "I")
+        for cpu in pair.both:
+            cpu.write(FIRST+40, "BBB", 9, 61, role)
+            cpu.write(FIRST+78, "H", 0x1144)
+            cpu.write(change+11, "B", 2)
+
+            def resume(connection, *_, machine=cpu):
+                status, = machine.read(connection+78, "H")
+                machine.events.append(("resume", connection, status))
+                machine.write(connection+42, "B", 1-role)
+
+            cpu.hook(cpu.symbols.get(target, 0x1E1E0EC if role else 0x1E28188), resume)
+        notify(pair, link, 4)
+        for cpu in pair.both:
+            require(("resume", FIRST, 0x1104) in cpu.events, "Clear resume flag before callback")
+            require(cpu.read(FIRST+40, "BB") == (9, step), "Next role-specific step")
+            require(cpu.read(FIRST+140, "I") == (role_handler(cpu, role),), "New handler")
+        require(event(pair) == bytes((18, 8, 0)) + PEER + bytes([1-role]), "Report role after callback")
 
     # On an established link the event still sees the previous role handler.
     # Complete another role change while the event is being delivered.

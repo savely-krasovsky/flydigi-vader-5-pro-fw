@@ -44,8 +44,8 @@ class DiscoveryPort(ControllerPort):
         return value
 
 
-def setup(elf, app):
-    pair = start(elf, app, DiscoveryPort)
+def setup(elf, app, port=DiscoveryPort):
+    pair = start(elf, app, port)
     pair.windows += (*IDLE_WINDOWS, *TIMER_RAM, (DEVICE, 120), (INFO, 160), (REQUEST, 16), (PENDING, 16),
                      (HOST, 1280), (READY, 80), (CONTROLLER+508, 4))
     pair.call("buffer_init", 0x1E2AFD6, POOL, 1024, result=True)

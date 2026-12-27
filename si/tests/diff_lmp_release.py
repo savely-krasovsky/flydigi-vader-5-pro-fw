@@ -1,7 +1,7 @@
 """Controller commands, detach reports and release of link manager resources."""
 
 from diff_acl_receive import enqueue
-from diff_discovery import DATA, INFO, PEER, READY, event, setup
+from diff_discovery import DATA, INFO, PEER, READY, DiscoveryPort, event, setup
 from diff_exchange import ALLOCATED
 from diff_link_control import ROLE
 from diff_radio_link import open_link
@@ -12,8 +12,8 @@ PENDING = FIRST+32
 IDLE = bytes.fromhex("fe 02 0000")
 
 
-def connected(elf, app):
-    pair = setup(elf, app)
+def connected(elf, app, port=DiscoveryPort):
+    pair = setup(elf, app, port)
     pair.windows += ((SNIFF-4, 12), (DATA, 128))
     link = open_link(pair, 0, 0)
     for cpu in pair.both:
