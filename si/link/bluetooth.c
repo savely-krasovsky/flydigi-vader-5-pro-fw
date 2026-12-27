@@ -432,8 +432,7 @@ static void delayed_connect(void)
         shared->flags |= SWITCH_PAGE;
         shared->flags |= PEER_CONNECTING;
         uint8_t peer[6];
-        for (unsigned i = 0; i < sizeof peer; ++i)
-            peer[i] = controller.peer_address[sizeof peer - 1 - i];
+        read_page_address(peer);
         radio_random_page(peer, 1400);
         controller.retry_ticks = 200;
         controller.retry_phase = RETRY_PAGE;

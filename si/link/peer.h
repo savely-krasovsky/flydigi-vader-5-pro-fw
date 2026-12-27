@@ -14,4 +14,21 @@
         memcpy(controller.peer_address, selected->address, sizeof controller.peer_address);        \
     } while (0)
 
+/* The HCI event handler can replace the peer during paging. Read
+ * the low two LAP bytes first, then the remaining four address bytes. */
+static inline void read_page_address(uint8_t peer[6])
+{
+    const volatile uint8_t *address = controller.peer_address;
+    uint8_t lap_low = address[5], lap_mid = address[4];
+    peer[0] = lap_low;
+    peer[1] = lap_mid;
+
+    uint8_t lap_high = address[3], uap = address[2];
+    uint8_t nap_low = address[1], nap_high = address[0];
+    peer[2] = lap_high;
+    peer[3] = uap;
+    peer[4] = nap_low;
+    peer[5] = nap_high;
+}
+
 #endif
