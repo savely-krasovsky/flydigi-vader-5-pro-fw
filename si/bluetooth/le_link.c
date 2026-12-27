@@ -48,5 +48,5 @@ void le_release_acl(uint8_t *acl)
 
 uint8_t le_instant_passed(uint16_t instant, uint16_t current)
 {
-    return instant == current || (uint16_t)(instant - current) >= 0x7fff;
+    return instant == current || le_event_distance(instant, current) >= LE_EVENT_PAST;
 }

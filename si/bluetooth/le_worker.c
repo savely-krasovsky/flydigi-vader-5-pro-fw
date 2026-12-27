@@ -15,6 +15,18 @@
 /* The firmware catalog places this name beside the other worker names. */
 const char le_worker_name[] = "link_layer";
 
+static unsigned complete_fragment(LeLink *link)
+{
+    ListHead *first = link->outstanding.next;
+    if (first == &link->outstanding)
+        return 0;
+    LeTransfer *transfer = (LeTransfer *)first;
+    if (--transfer->fragments)
+        return 0;
+    le_free(list_detach(first));
+    return 1;
+}
+
 /* An IRQ reports transmitted fragments. HCI counts whole ACL packets. */
 static void acknowledge(LeLink *link)
 {
@@ -25,14 +37,7 @@ static void acknowledge(LeLink *link)
         if (!link->sent_data)
             break;
         le_consume_sent(&link->sent_data);
-        ListHead *first = link->outstanding.next;
-        if (first != &link->outstanding) {
-            LeTransfer *transfer = (LeTransfer *)first;
-            if (!--transfer->fragments) {
-                le_free(list_detach(first));
-                ++count;
-            }
-        }
+        count += complete_fragment(link);
     }
     if (count)
         hci_event(NUMBER_OF_COMPLETED_PACKETS, literals.byte_handle_word, 1, link->handle, count);
@@ -47,6 +52,14 @@ static void acknowledge(LeLink *link)
     }
 }
 
+/* The list head belongs to LeLayer, so it has no enclosing LeLink. */
+static inline LeLink *active_link(void *entry)
+{
+    if (entry == &le_layer.links)
+        return NULL;
+    return le_link_from_entry(entry);
+}
+
 void le_process(Worker *worker)
 {
     uint8_t *event = packet_pop(le_layer.events);
@@ -54,25 +67,31 @@ void le_process(Worker *worker)
         hci_transport->write(HCI_EVENT, event, event[1] + 2);
         packet_release(event);
     }
-    unsigned empty;
-    bool idle = true;
+    unsigned idle = 1;
     LeSlot *slot = le_advertising_slot();
     if (slot) {
         le_rx_deliver(slot->radio, le_peripheral_connected);
+        unsigned empty;
         le_control(slot, LE_RX_EMPTY, &empty);
         idle = empty & 1;
     }
-    ListHead *head = &le_layer.links;
-    LIST_FOR_EACH_SAFE(item, head)
-    {
-        LeLink *link = le_link_from_entry(item);
+    for (ListHead *current = le_layer.links.next;;) {
+        LeLink *link = active_link(current);
+        if (!link)
+            break;
+        /* A terminated link is removed and freed during this pass. */
+        current = link->entry.next;
         acknowledge(link);
-        le_rx_deliver(link->slot->radio, link->role == 1 ? le_packet : le_receive_data);
-        le_run_pending(link);
+        if (link->role == 1)
+            le_rx_deliver(link->slot->radio, le_packet);
+        else
+            le_rx_deliver(link->slot->radio, le_receive_data);
+        le_run_due(link, &link->after_event, link->event_count);
         if (link->state == LE_TERMINATED) {
             le_close(link);
             hci_event(0xfe, literals.opcode_reason, 0, 0);
         } else {
+            unsigned empty;
             le_control(link->slot, LE_RX_EMPTY, &empty);
             idle &= empty;
         }

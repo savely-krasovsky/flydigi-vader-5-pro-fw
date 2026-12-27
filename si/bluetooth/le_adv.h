@@ -59,13 +59,17 @@ uint8_t le_adv_schedule(Advertiser *sender);
 void le_directed_timeout(void *context);
 
 extern uint8_t le_request_rejected;
-LeSlot *le_advertising_slot(void);
 void le_filter_request(const struct LeReceive *packet);
 int le_adv_parameters(const uint8_t *parameters);
 void le_adv_data(const uint8_t *parameters);
 void le_scan_response(const uint8_t *parameters);
 uint8_t le_adv_enable(void);
 int le_adv_disable(void);
+
+static inline LeSlot *le_advertising_slot(void)
+{
+    return advertising && advertising->sender ? advertising->sender->slot : NULL;
+}
 
 /* Enabling advertising and retrying a rejected connection both acquire
  * a fresh slot before scheduling the first event. */

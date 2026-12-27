@@ -124,7 +124,58 @@ def compare_tx(elf, app):
     interrupt(pair)
     require(pair.factory.read(link+120, "I") == (1,), "Control TX acknowledgement")
     require(not run(pair) and pair.factory.read(link+120, "I") == (0,), "Control ACK accounting")
+    check_worker_pass(pair, link)
     return pair.results()
+
+
+def check_worker_pass(pair, link):
+    # Inject a second, advertising slot and observe both LE_RX_EMPTY results
+    # at the controller boundary. The worker checks the advertiser first.
+    context, sender = PAYLOAD+512, PAYLOAD+608
+    advertiser, radio = SLOTS+28, RADIOS+596
+    advance, deferred, boundary = 0x1DF8400, 0x1DF8440, 0x1DF8480
+    empty = {}
+    for cpu in pair.both:
+        def deliver(source, receiver, *_, machine=cpu):
+            machine.events.append(("rx", source, receiver))
+
+        def control(slot, command, result, _, machine=cpu):
+            require(command == 19, "Expected LE_RX_EMPTY")
+            machine.events.append(("empty", slot, machine.call_stack-result))
+            machine.write(result, "I", empty[slot])
+
+        def update(owner, *_, machine=cpu):
+            machine.events.append(("advance", owner))
+            machine.write(owner+56, "H", 0)
+
+        cpu.hook(cpu.symbols.get("le_rx_deliver", 0x1E19E34), deliver)
+        cpu.hook(cpu.symbols.get("le_control", 0x1E19960), control)
+        cpu.hook(advance, update)
+        cpu.hook(deferred, lambda owner, *_, m=cpu: m.events.append(("deferred", owner)))
+        cpu.hook(boundary, lambda owner, *_, m=cpu: m.events.append(("boundary", owner)))
+        cpu.write(0x4DF8, "I", context)
+        cpu.write(context, "II", 1, sender)
+        cpu.write(sender, "I", advertiser)
+        cpu.write(advertiser, "I", radio)
+        cpu.write(link+56, "H", 0xFFFF)
+
+    # The first callback advances the live counter. The current pass must
+    # still evaluate all three instants against its original 0xffff snapshot.
+    for handler, instant in ((advance, 0xFFFF), (deferred, 0), (boundary, 0x7FFE)):
+        pair.call("le_after_event", 0x1E1AC70, link, handler, instant)
+    for adv, data, actions in ((0, 1, ["advance", "boundary"]), (1, 0, ["deferred"]),
+                               (2, 3, []), (3, 1, [])):
+        empty.update({advertiser: adv, SLOTS: data})
+        for cpu in pair.both:
+            cpu.write(WORKER+21, "BB", 1, 9)
+        pair.call("le_process", 0x1E1B290, WORKER, budget=12000)
+        expected = [("rx", radio, 0x1E1BA66), ("empty", advertiser, 56),
+                    ("rx", RADIOS, 0x1E1B55A), *((action, link) for action in actions),
+                    ("empty", SLOTS, 60)]
+        for cpu in pair.both:
+            require(cpu.events == expected, f"LE worker delivery order {cpu.events}")
+            state = (0, 0) if adv & data & 1 else (1, 9)
+            require(cpu.read(WORKER+21, "BB") == state, "LE worker idle decision")
 
 
 def compare_reset(elf, app):

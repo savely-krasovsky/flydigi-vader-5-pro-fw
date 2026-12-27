@@ -31,7 +31,7 @@ typedef struct LeLink {
     LeParameters parameters;
     ListHead entry;
     uint8_t state, role, accuracy;
-    uint16_t event_count;
+    volatile uint16_t event_count;
     uint8_t last_opcode, encrypted, disconnect, blocking;
     LeProcedure procedures[LE_PROCEDURE_SLOTS];
     uint8_t read, write;
@@ -95,8 +95,9 @@ _Static_assert(sizeof(LeDataLength) == 26 && offsetof(LeDataLength, peer_rx) == 
                    offsetof(LeDataLength, peer_tx_time) == 16,
                "LE peer data limits");
 _Static_assert(sizeof(LeLink) == 304 && offsetof(LeLink, entry) == 44 &&
-                   offsetof(LeLink, state) == 52 && offsetof(LeLink, procedures) == 64 &&
-                   offsetof(LeLink, handle) == 112 && offsetof(LeLink, outstanding) == 124 &&
+                   offsetof(LeLink, state) == 52 && offsetof(LeLink, event_count) == 56 &&
+                   offsetof(LeLink, procedures) == 64 && offsetof(LeLink, handle) == 112 &&
+                   offsetof(LeLink, outstanding) == 124 &&
                    offsetof(LeLink, master_diversifier) == 148 &&
                    offsetof(LeLink, master_iv) == 164 && offsetof(LeLink, control_packet) == 172 &&
                    offsetof(LeLink, on_receive) == 220 && offsetof(LeLink, on_event) == 228 &&
@@ -110,6 +111,14 @@ enum { LE_ACL_HEADER = 4, LE_ACL_FIRST = 2, LE_ACL_CONTINUATION = 1 };
 static inline LeLink *le_link_from_entry(ListHead *entry)
 {
     return (LeLink *)((uint8_t *)entry - offsetof(LeLink, entry));
+}
+
+/* Only distances 1 through 0x7ffe are future events on this controller. */
+enum { LE_EVENT_PAST = 0x7fff };
+
+static inline uint16_t le_event_distance(unsigned instant, unsigned current)
+{
+    return (uint16_t)(instant - current);
 }
 
 extern LeLayer le_layer;
