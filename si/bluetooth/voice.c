@@ -74,7 +74,10 @@ VOICE_SETUP_CODE void radio_voice_open(RadioLink *link, EscoParameters *paramete
     WRITE_VOICE_DMA(port->rx, voice->rx[0]->data, voice->rx[1]->data);
     WRITE_VOICE_DMA(port->tx, voice->tx[0]->data, voice->tx[1]->data);
     port->control |= VOICE_ENABLE;
-    slot_timer_set(voice->timer, radio_voice_anchor, link, VOICE_LEAD);
+
+    /* The anchor callback resolves the current voice state through the ACL link. */
+    void *context = link;
+    slot_timer_set(voice->timer, radio_voice_anchor, context, VOICE_LEAD);
 }
 
 void radio_voice_anchor(void *context)
