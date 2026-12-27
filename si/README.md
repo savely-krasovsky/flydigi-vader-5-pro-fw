@@ -1431,6 +1431,12 @@ not return from the final one-byte fragment in the emulator. Only the
 preceding six fragments are compared for that query. The [response
 builder](bluetooth/sdp.c) preserves the original length arithmetic.
 
+The database and builder use link-time optimization. Continued fragments
+sample the record pointer and the 16-bit continuation offset after the
+header call, then index bytes within that snapshot. The two SDP routines
+share a 658-byte code section for short calls to the header writer. The
+1,234-byte service database has a separate layout check.
+
 [GATT discovery](bluetooth/gatt.c) selects prebuilt responses by profile
 and handle range. The serial profile advertises MTU 133. HID uses MTU 23.
 [Discovery tests](tests/diff_gatt.py) exercise every nonempty subrange

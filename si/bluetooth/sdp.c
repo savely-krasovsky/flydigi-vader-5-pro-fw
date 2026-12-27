@@ -21,6 +21,9 @@ enum { DATA_OFFSET = offsetof(SdpReply, data) };
 _Static_assert(sizeof(SdpReply) == 100 && _Alignof(SdpReply) == 1 && DATA_OFFSET == 16,
                "SDP response");
 
+/* The attribute and search paths use short calls to the same header writer. */
+#pragma code_seg(".text.sdp.reply")
+
 /* HCI and L2CAP lengths are little endian. All SDP fields including the
  * two-byte continuation offset are sent most significant octet first. */
 static void sdp_header(SdpReply *reply, unsigned length, uint8_t response)
@@ -144,9 +147,9 @@ void sdp_attributes(unsigned service, uint8_t response)
         transfer->next += FRAGMENT_SIZE;
         sdp_header(reply, FRAGMENT_SIZE + PDU_PREFIX + MORE_OVERHEAD, response);
         const uint8_t *record = controller.sdp_record;
-        unsigned offset = transfer->offset;
+        uint16_t offset = transfer->offset;
         for (unsigned i = 0; i < FRAGMENT_SIZE; i++)
-            packet[DATA_OFFSET + i] = record[offset + i];
+            packet[DATA_OFFSET + i] = sdp_record_byte(record, offset, i);
     } else {
         controller.sdp_phase = SDP_LAST;
         transfer->offset = transfer->next;
@@ -156,9 +159,9 @@ void sdp_attributes(unsigned service, uint8_t response)
         sdp_header(reply, (uint16_t)(remainder + SDP_SEQUENCE_HEADER + PDU_PREFIX + FINAL_OVERHEAD),
                    response);
         const uint8_t *record = controller.sdp_record;
-        unsigned offset = transfer->offset;
+        uint16_t offset = transfer->offset;
         for (uint8_t i = 0; i < (uint16_t)(remainder + 1) + sizeof reply->count; i++)
-            packet[DATA_OFFSET + i] = record[offset + i];
+            packet[DATA_OFFSET + i] = sdp_record_byte(record, offset, i);
     }
 
     hci_send_acl(packet + 1, reply->acl_size[0] + 4);
