@@ -1,3 +1,4 @@
+#pragma code_seg(".text.le.advertising")
 #include "bluetooth/le_adv.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_adv_radio.h"
@@ -36,11 +37,9 @@ uint8_t le_adv_schedule(Advertiser *sender)
     LeAdvSchedule schedule;
     schedule.channels = params->channels;
     schedule.count = 0;
-    unsigned channel = 0;
-    do {
-        if (schedule.channels & (1u << channel))
+    for (unsigned i = 0; i < 3; ++i)
+        if (schedule.channels & (1u << i))
             ++schedule.count;
-    } while (++channel != 3);
     unsigned maximum = advertising->parameters.maximum;
     unsigned minimum = advertising->parameters.minimum;
     schedule.filter = params->filter;
@@ -82,15 +81,11 @@ uint8_t le_adv_schedule(Advertiser *sender)
     if (!advertising)
         goto failed;
     le_adv_local(sender->slot, &sender->local, advertising->parameters.address_kind);
-    /* Each controller command gets a snapshot of the HCI data record. */
-    AdvData payload = advertising->data;
-    le_control(sender->slot, LE_LOAD_ADV_DATA, (const uint8_t *)&payload);
-    payload = advertising->response;
-    le_control(sender->slot, LE_LOAD_SCAN_RESPONSE, (const uint8_t *)&payload);
+    /* The controller takes a separate by-value snapshot for each command. */
+    le_control(sender->slot, LE_LOAD_ADV_DATA, advertising->data);
+    le_control(sender->slot, LE_LOAD_SCAN_RESPONSE, advertising->response);
     return le_adv_start(sender->slot, &schedule) ? HARDWARE_FAILURE : 0;
 
 failed:
     cpu_assert_debug();
-    for (;;) {
-    }
 }

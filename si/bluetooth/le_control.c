@@ -152,6 +152,20 @@ static uint16_t trigger_event(va_list *cursor)
     return event;
 }
 
+/* LE_LOAD_ADV_DATA and LE_LOAD_SCAN_RESPONSE have two callers. A live
+ * update passes a byte pointer. Scheduling passes an AdvData by value,
+ * for which PI32v2 supplies the address of the caller's temporary copy.
+ * Read that common word without applying va_arg to mismatched C types. */
+_Static_assert(sizeof(const uint8_t *) == sizeof(unsigned), "PI32v2 record pointer");
+static const uint8_t *adv_record(va_list *cursor)
+{
+    const unsigned *slot = (const unsigned *)*cursor;
+    const uint8_t *record;
+    *cursor += sizeof record;
+    __builtin_memcpy(&record, slot, sizeof record);
+    return record;
+}
+
 void le_control(LeSlot *slot, LeControl command, ...)
 {
     va_list args;
@@ -245,7 +259,7 @@ void le_control(LeSlot *slot, LeControl command, ...)
             break;
         }
         case LE_LOAD_ADV_DATA: {
-            const uint8_t *data = va_arg(args, const uint8_t *);
+            const uint8_t *data = adv_record(&args);
             uint8_t length = *data++;
             memcpy(radio->adv_data, data, length);
             radio->adv_length = length;
@@ -253,7 +267,7 @@ void le_control(LeSlot *slot, LeControl command, ...)
             break;
         }
         case LE_LOAD_SCAN_RESPONSE: {
-            const uint8_t *data = va_arg(args, const uint8_t *);
+            const uint8_t *data = adv_record(&args);
             uint8_t length = *data++;
             memcpy(radio->scan_response, data, length);
             radio->scan_length = length;

@@ -240,6 +240,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.le.meta)"
         elif item.section == ".text.le_accepted":
             selector = "*.lto.o(.text.le.filter)"
+        elif item.section == ".text.le_local_address":
+            selector = "*.lto.o(.text.le.advertising)"
         elif item.section == ".text.le_adv_received":
             selector = "*.lto.o(.text.le.host)"
         elif item.section == ".text.le_anchor_write":

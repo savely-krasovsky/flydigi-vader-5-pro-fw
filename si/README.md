@@ -1674,11 +1674,13 @@ padding. [Local address selection](bluetooth/le_adv_schedule.c) stores
 the kind before looking up the address. An unknown kind leaves the six
 address bytes alone. For [directed advertisements](bluetooth/le_adv_address.c)
 the identity kinds 2 and 3 also override the peer kind. Two short calls
-connect the scheduler to the local address helpers. The scheduler copies
-each 32-byte payload into the same stack slot immediately before sending
-it to the controller. Its code still differs. The tests compare both
-payload addresses, modify the response during the first command and
-inspect all eight channel masks at the radio boundary.
+connect the scheduler to the local address helpers. Scheduling passes each
+32-byte record by value. PI32v2 copies it 60 bytes below the entry stack
+pointer and passes the copy's address. Live updates pass the host buffer
+directly. The [controller](bluetooth/le_control.c) reads the common pointer
+slot for both forms. The tests check both addresses, modify the response
+during the first command and inspect all eight channel masks at the radio
+boundary.
 All five defined modes feed the same [radio scheduler](bluetooth/le_adv_radio.c).
 The PDU builder writes the low bit of the address kind into TxAdd.
 Only directed packets also replace RxAdd. The [packet tests](tests/diff_le_adv.py)
