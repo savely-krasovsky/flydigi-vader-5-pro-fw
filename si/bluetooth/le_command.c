@@ -152,9 +152,8 @@ int le_command(uint16_t opcode, uint8_t *parameters, unsigned length)
         case TX_TEST:
             break;
         case READ_DEFAULT_LENGTH:
-            hci_command_complete(opcode, literals.byte_two_words, 0,
-                                 le_default_length.suggested_octets,
-                                 le_default_length.suggested_time);
+            hci_command_complete(opcode, literals.byte_two_words, 0, le_suggested_tx_octets,
+                                 le_suggested_tx_time);
             return 1;
         case WRITE_DEFAULT_LENGTH:
             le_write_default_length(parameters);

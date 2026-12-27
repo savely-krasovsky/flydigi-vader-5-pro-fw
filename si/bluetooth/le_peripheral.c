@@ -86,9 +86,9 @@ void le_peripheral_connected(LeLink *link, struct LeReceive *packet)
     le_layer.handles |= 1u << index;
     link->handle = HANDLE_BASE | index;
     LeDataLength *length = &link->length;
-    length->local_tx = le_default_length.initial_octets;
+    length->local_tx = le_initial_tx_octets;
     length->local_rx = LE_MAX_PAYLOAD;
-    length->local_tx_time = le_default_length.initial_time;
+    length->local_tx_time = le_initial_tx_time;
     length->local_rx_time = LE_MAX_TIME_US;
     length->peer_tx = 64;
     length->peer_rx = 27;

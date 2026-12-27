@@ -68,7 +68,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/radio_frame.o bluetooth/le_slot.o \
                    bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o bluetooth/le_submit.o \
                    bluetooth/le_service.o bluetooth/bytes.o bluetooth/le_config.o \
-                   bluetooth/le_command.o bluetooth/le_peripheral.o bluetooth/le_meta.o bluetooth/le_event.o \
+                   bluetooth/le_meta.o bluetooth/le_event.o \
                    bluetooth/slots.o bluetooth/afh.o bluetooth/search.o bluetooth/sniff_config.o bluetooth/sniff_window.o \
                    system/app_task.o system/startup.o driver/gpio_start.o driver/power_setup.o \
                    driver/board_power.o driver/adc_start.o system/kernel.o driver/mmu.o driver/debug.o driver/crc.o \
@@ -113,8 +113,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u le_anchor_stop -u le_enable_interrupts -u le_suspend \
        -u le_rx_frame -u le_rx_refill -u le_tx_service -u le_tx_wake \
        -u power_cancel_sleep -u le_arbitrate -u le_hold -u le_latency_disable \
-       -u le_message -u le_write_default_length -u le_read_channels -u le_set_public_address \
-       -u le_accept_add -u le_accept_remove \
+       -u le_set_public_address \
        -u le_cancel_power -u le_radio_free \
        -u le_slot_alloc -u le_radio_alloc -u le_attach -u le_standby \
        -u radio_tx_power -u radio_tx_settings \

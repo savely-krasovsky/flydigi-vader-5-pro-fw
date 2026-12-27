@@ -22,10 +22,10 @@ LeInfo le_info = {
     .resolving_capacity = 1,
 };
 
-/* The suggested TX limits and the two connection defaults occupy a
- * contiguous block of four halfwords in the LE RAM map. The SDK keeps
- * the length state in its link-layer data segment. */
-LeDefaultLength le_default_length __attribute__((section(".bss.le_default_length")));
+/* The transport reads the two suggestions directly. The connection
+ * handler consumes the two limits prepared at startup. */
+uint16_t le_suggested_tx_octets, le_suggested_tx_time;
+uint16_t le_initial_tx_octets, le_initial_tx_time;
 
 uint8_t le_accept_count;
 static uint8_t le_event_memory[512];
@@ -53,19 +53,19 @@ void le_start(void)
     le_info.resolving_list.next = &le_info.resolving_list;
     le_info.resolving_list.previous = &le_info.resolving_list;
 
-    uint16_t octets = le_default_length.suggested_octets;
+    uint16_t octets = le_suggested_tx_octets;
     if (!octets)
         octets = LE_MAX_PAYLOAD;
     if (octets > LE_MAX_PAYLOAD)
         octets = LE_MAX_PAYLOAD;
-    le_default_length.initial_octets = octets;
+    le_initial_tx_octets = octets;
 
-    uint16_t time = le_default_length.suggested_time;
+    uint16_t time = le_suggested_tx_time;
     if (!time)
         time = LE_MAX_TIME_US;
     if (time > LE_MAX_TIME_US)
         time = LE_MAX_TIME_US;
-    le_default_length.initial_time = time;
+    le_initial_tx_time = time;
 
     le_layer.events = packet_pool_init(le_layer.event_memory, sizeof le_event_memory);
     BR23_ASSERT(le_layer.events);
@@ -139,8 +139,8 @@ int le_read_channels(uint8_t channels[5], const uint8_t *parameters)
 
 void le_write_default_length(const uint8_t *parameters)
 {
-    le_default_length.suggested_octets = bt_read16(parameters, 0);
-    le_default_length.suggested_time = bt_read16(parameters, 2);
+    le_suggested_tx_octets = bt_read16(parameters, 0);
+    le_suggested_tx_time = bt_read16(parameters, 2);
 }
 
 const LeAddress *le_accepted(unsigned kind, const uint8_t address[6])

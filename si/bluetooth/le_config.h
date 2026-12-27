@@ -67,16 +67,8 @@ enum { LE_MAX_TIME_US = 2120 };
 
 /* Writes change the suggested pair. Reset clamps each field independently
  * and installs the resulting pair for new connections. */
-typedef struct {
-    uint16_t suggested_octets, suggested_time;
-    uint16_t initial_octets, initial_time;
-} LeDefaultLength;
-
-_Static_assert(sizeof(LeDefaultLength) == 8 && offsetof(LeDefaultLength, suggested_time) == 2 &&
-                   offsetof(LeDefaultLength, initial_octets) == 4 &&
-                   offsetof(LeDefaultLength, initial_time) == 6,
-               "LE TX defaults");
-extern LeDefaultLength le_default_length;
+extern uint16_t le_suggested_tx_octets, le_suggested_tx_time;
+extern uint16_t le_initial_tx_octets, le_initial_tx_time;
 void le_write_default_length(const uint8_t *parameters);
 
 #endif
