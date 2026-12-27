@@ -165,7 +165,60 @@ def compare_writes(elf, app):
         pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
         pair.call(method, address, 121, BUFFER, 3, result=True, budget=50000)
         pair.call("vm_read", 0x1E0D5C4, 121, BUFFER, 3, result=True)
-    return pair.results()
+    counts, seen = pair.results()
+    for room in (1, 0):
+        calls, visited = bank_limit(elf, app, room)
+        counts.update(calls)
+        seen.update(visited)
+    return counts, seen
+
+
+def bank_limit(elf, app, room):
+    from p33 import WRITE
+
+    class RetainedPower(Vm):
+        def p33_access(self, op, address, value):
+            if op == WRITE and address == 0xA0 and value & 16:
+                # Record the actual P33 command. Keep power long enough to
+                # observe the return path if the reset does not take effect.
+                require(self.read(VM + 360, "I") == (PARTITION + 4096,), "VM reset cursor")
+                self.events.append(("reset",))
+                return
+            super().p33_access(op, address, value)
+
+    # One bank has a four-byte marker and the record has a four-byte header.
+    data = bytes([0x5A]) * (4096 - 8 - room)
+    pair = StoragePair(elf, app, VM_WINDOWS, RetainedPower)
+    for cpu in pair.both:
+        cpu.start_stacks()
+        cpu.prepare()
+        cpu.store(BUFFER, data)
+    pair.call("vm_start", 0x1E0D322, result=True, budget=500000)
+    written = pair.call("vm_write", 0x1E0D8EA, 127, BUFFER, len(data), result=True, budget=500000)
+    require(written == len(data), "Fill the active VM bank")
+    require(pair.factory.read(VM + 360, "I") == (PARTITION + 4096 - room,), "VM cursor")
+    before = pair.factory.load(VM_DATA, 8192)
+    status = pair.call("vm_write", 0x1E0D8EA, 121, BUFFER, 4, result=True, budget=500000)
+    require(status == (-251 & 0xFFFFFFFF), "No room for another VM record")
+    for cpu in pair.both:
+        erased = [event[2] for event in cpu.events if event[0] == "erase"]
+        require(erased == [PARTITION, PARTITION + 4096], "VM threshold and capacity collections")
+        require(cpu.events.count(("reset",)) == int(room == 0), "Reset only at the bank boundary")
+        require(cpu.load(VM_DATA, 8192) == before, "Collection changed a full VM bank")
+
+    # Rebuild the index from the retained banks on a fresh CPU.
+    reboot = StoragePair(elf, app, VM_WINDOWS, Vm)
+    for cpu, old in zip(reboot.both, pair.both):
+        cpu.store(VM_DATA, old.load(VM_DATA, 8192))
+    reboot.call("vm_start", 0x1E0D322, result=True, budget=500000)
+    length = reboot.call("vm_read", 0x1E0D5C4, 127, BUFFER, len(data), result=True, budget=100000)
+    require(length == len(data) and reboot.factory.load(BUFFER, length) == data,
+            "Full bank record after reboot")
+    absent = reboot.call("vm_read", 0x1E0D5C4, 121, BUFFER, 4, result=True)
+    require(absent == (-252 & 0xFFFFFFFF), "Rejected record appeared after reboot")
+    counts, reached = pair.results()
+    calls, seen = reboot.results()
+    return counts + calls, reached | seen
 
 
 def compare_bus(elf, app):
