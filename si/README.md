@@ -1321,8 +1321,10 @@ layout can still change the packet. The search path retains the vendor
 behavior.
 
 [Link control](bluetooth/link_control.c) distinguishes an existing link
-from a peer that needs paging for a name request. The tests enter through
-the HCI queue and through the controller task interface. They also check
+from a peer that needs paging for a name request. Inquiry and Write Class
+of Device use the same [24-bit reader](bluetooth/bytes.c) at offset zero.
+The linker promotes its three byte loads to scalar arguments. The tests
+enter through the HCI queue and through the controller task interface. They also check
 the role callback arguments, the fixed first page returned for extended
 features and the two clock-offset paths. [Policy commands](bluetooth/link_policy.c)
 control role changes and [sniff negotiation](bluetooth/sniff.c). The

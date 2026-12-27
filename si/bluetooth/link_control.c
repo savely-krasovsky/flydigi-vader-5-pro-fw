@@ -22,27 +22,6 @@ enum {
 
 static const char extended_features_fields[] = "1H11c08";
 
-static inline void forward_request(LmpConnection *connection, const LmpRequest *request)
-{
-    if (!connection) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-    lmp_process(connection, NULL, request);
-}
-
-void lmp_address_request(const uint8_t *address, const LmpRequest *request)
-{
-    forward_request(lmp_by_address(address), request);
-}
-
-void lmp_handle_request(const uint8_t *parameters, const LmpRequest *request)
-{
-    unsigned handle = bt_read16(parameters, 0) & HANDLE_MASK;
-    forward_request(lmp_by_handle(handle), request);
-}
-
 static void read_features(uint16_t opcode, unsigned handle)
 {
     if (!lmp_by_handle(handle)) {
@@ -86,7 +65,7 @@ int classic_link_control(uint16_t opcode, uint8_t *parameters)
     switch (opcode) {
         case 0x0401: {
             HCI_COMMAND_STATUS(opcode, 0);
-            uint32_t lap = bt_join24(parameters[0], parameters[1], parameters[2]);
+            uint32_t lap = bt_read24(parameters, 0);
             radio_start_inquiry((uint8_t *)&lap, parameters[3] * 1280, parameters[4]);
             return 1;
         }

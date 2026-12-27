@@ -166,7 +166,7 @@ int classic_baseband_command(uint16_t opcode, uint8_t *parameters)
                                  classic_device.device_class);
             return 1;
         case 0x0c24:
-            classic_device.device_class = bt_join24(parameters[0], parameters[1], parameters[2]);
+            classic_device.device_class = bt_read24(parameters, 0);
             hci_command_complete(opcode, catalog.opcode_only, 0);
             return 1;
         case 0x0c25:

@@ -106,12 +106,12 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/lmp_free.o bluetooth/lmp_alloc.o \
                    bluetooth/lmp_handle.o bluetooth/lmp_name.o bluetooth/controller_mail.o \
                    bluetooth/controller.o bluetooth/controller_task.o bluetooth/worker.o bluetooth/hci.o \
-                   bluetooth/classic_information.o bluetooth/classic_device.o \
+                   bluetooth/classic_information.o bluetooth/classic_device.o bluetooth/link_control.o \
                    bluetooth/link_policy.o bluetooth/dispatch.o \
                    input/battery.o link/user.o usb/transfer.o usb/scsi.o)
 # Keep public APIs and the SDFILE registry available to the emulator.
 LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u radio_voice_yield \
-       -u classic_baseband_command -u classic_link_policy \
+       -u classic_baseband_command -u classic_link_policy -u classic_link_control \
        -u controller_process -u hci_controller -u classic_reset -u hci_read_buffers -u hci_read_status \
        -u controller_launch -u controller_wait_ready -u controller_route_acl -u lmp_send_acl \
        -u worker_name_id -u workers_run -u workers_dispatch \
@@ -156,7 +156,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            bluetooth/hci_event bluetooth/hid_input bluetooth/inquiry_event bluetooth/le_adv_schedule bluetooth/le_alloc \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
-           bluetooth/lmp_command bluetooth/lmp_role_request bluetooth/lmp_scan \
+           bluetooth/lmp_command bluetooth/lmp_forward bluetooth/lmp_role_request bluetooth/lmp_scan \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/sniff_offset bluetooth/sniff_wake \
            bluetooth/lmp_slots bluetooth/radio_sync bluetooth/rx_control bluetooth/tws_call \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
@@ -195,7 +195,7 @@ $(OUT)/bluetooth/classic_radio.o: OPT := -Os
 # Inline the common switch request with either the native or piconet clock.
 $(OUT)/bluetooth/lmp_role_request.o: OPT := -Os
 # Inline allocation and connection checks at both Classic request entry points.
-$(OUT)/bluetooth/lmp_tx.o $(OUT)/bluetooth/link_control.o: OPT := -Os
+$(OUT)/bluetooth/lmp_tx.o $(OUT)/bluetooth/lmp_forward.o: OPT := -Os
 # Specialize model access and wireless actions before linking the dispatcher.
 $(OUT)/link/identity.o $(OUT)/link/mode.o: OPT := -Os
 # Unroll the fixed register sequences in the board I/O drivers and input report.
