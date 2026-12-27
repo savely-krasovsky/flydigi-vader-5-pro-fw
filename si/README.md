@@ -1120,6 +1120,15 @@ its stop message, the P33 wake settings and the first PMU power-down
 write. NOR remains unchanged. The physical connection to PA15 and the
 time to lose power have not been measured.
 
+A second path continues the initial boot with the ordinary
+[IDENTIFY request](../main/display/board_client.c). The test supplies
+[Main's version and model](../main/system/device.c), 7.2.2.8 and
+`0x82`, with a synthetic serial. SI replies with 3.6.0.5. It replaces
+the default model `0x80` in RAM and programs the four-byte header and
+32-byte body of VM record 21 over SPI0. A fresh CPU restores the model.
+The serial stays in RAM only. Probing again with the same model issues
+no storage request and leaves SPI0 idle.
+
 The isolated transition test also checks the separate settings and stick
 calibration buffers. The [stage tests](tests/dongle_start.py) stop at
 calls inside the 188-byte transition frame. They use the return PC and
