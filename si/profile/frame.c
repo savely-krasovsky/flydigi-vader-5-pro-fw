@@ -16,14 +16,28 @@ static inline void clear_feedback(void)
 
 static inline void start_feedback(const volatile FeedbackBinding *binding)
 {
+    enum { LEFT_ONLY = 1, RIGHT_ONLY = 2 };
     /* A profile update can arrive while the feedback timer is armed.
      * Keep the selected motor and use one level for both outputs. */
     uint8_t duration = binding->duration;
     uint8_t motor = binding->motor;
     feedback_ticks = duration;
-    uint8_t level = binding->level;
-    feedback_left = motor == 2 ? 0 : level;
-    feedback_right = motor == 1 ? 0 : level;
+    switch (motor) {
+        case LEFT_ONLY:
+            feedback_left = binding->level;
+            feedback_right = 0;
+            break;
+        case RIGHT_ONLY: {
+            uint8_t level = binding->level;
+            feedback_left = 0;
+            feedback_right = level;
+            break;
+        }
+        default:
+            feedback_left = binding->level;
+            feedback_right = feedback_left;
+            break;
+    }
 }
 
 static void feedback(void)
@@ -40,9 +54,9 @@ static void feedback(void)
             continue;
         /* The press path tests a bit index. The held path shifts a
          * word and produces a zero mask for indices past bit 31. */
-        uint32_t mask = 1u << (binding->source & 31);
         switch (binding->mode) {
-            case FEEDBACK_PRESS:
+            case FEEDBACK_PRESS: {
+                uint32_t mask = 1u << (binding->source & 31);
                 if ((buttons & mask) && !(previous & mask))
                     start_feedback(binding);
                 else if (feedback_ticks)
@@ -50,14 +64,15 @@ static void feedback(void)
                 else
                     clear_feedback();
                 break;
-            case FEEDBACK_HELD:
-                if (binding->source >= BUTTON_SOURCES)
-                    break;
+            }
+            case FEEDBACK_HELD: {
+                uint32_t mask = binding->source < BUTTON_SOURCES ? 1u << binding->source : 0;
                 if (buttons & mask)
                     start_feedback(binding);
                 else if (previous & mask)
                     clear_feedback();
                 break;
+            }
         }
     }
     board.left = feedback_left;
