@@ -9,8 +9,22 @@ from diff_kernel import KernelPair
 from machine import require
 
 
+class SwitchHost(Board):
+    change_command = False
+
+    def run(self, count):
+        if not self.change_command:
+            return super().run(count)
+        steps = super().run(1)
+        if self.read(CONTROLLER+122, "B") == (49,):
+            self.write(CONTROLLER+123, "3B", 0x48, 0x5a, 0x60)
+            self.write(CONTROLLER+184, "H", 0x3344)
+            self.change_command = False
+        return steps
+
+
 def compare(elf, app):
-    pair = KernelPair(elf, app, ((CONTROLLER, 6712), (0x72D8, 2), (INPUT, 80)), Board)
+    pair = KernelPair(elf, app, ((CONTROLLER, 6712), (0x72D8, 2), (INPUT, 80)), SwitchHost)
     rng = Random(0x1E05E4E)
 
     def submit(usb, command, args, *, matching=False, extended=False, pending=False):
@@ -66,4 +80,31 @@ def compare(elf, app):
         reply = submit(usb, command, header + rng.randbytes(size))
         if command == 16 and reply[13] == 0x90:
             require(reply[15:20] == header, "SPI address and length")
+
+    # The protocol task can update the pending command when the reply
+    # length is published. Both routes read its value later.
+    for usb, charging, status in product((0, 1), (0, 1), (0, 1, 4, 0x104)):
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6712))
+            cpu.write(CONTROLLER+88, "B", 0x97)
+            cpu.write(CONTROLLER+123, "B", 3)
+            cpu.write(CONTROLLER+516, "B", charging)
+            cpu.write(CONTROLLER+336, "I", status)
+            cpu.write(CONTROLLER+520, "B", usb)
+            cpu.change_command = True
+        pair.call("switch_acknowledge", 0x1E05D24)
+        for cpu in pair.both:
+            require(not cpu.change_command, "Acknowledgement length was published")
+            if usb:
+                require(not cpu.events and cpu.read(CONTROLLER+524, "B") == (1,), "USB reply pending")
+                reply = cpu.load(CONTROLLER+1692, 49)
+            else:
+                ((kind, channel, frame),) = cpu.events
+                require((kind, channel) == ("hci", 2) and len(frame) == 58 and
+                        frame[:9] == bytes.fromhex("97 20 36 00 32 00 44 33 a1"), "ACL reply channel")
+                reply = frame[9:]
+            battery = 0x70 if charging and status != 4 else 0x60
+            require(reply[:3] == bytes((0x21, 0x5a, battery)) and reply[4] == charging << 7,
+                    "Acknowledgement battery and charging state")
+            require(reply[13:16] == bytes((0x80, 0x48, 3)), "Acknowledgement samples the pending command")
     return pair.results()

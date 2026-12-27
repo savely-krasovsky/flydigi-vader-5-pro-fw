@@ -4,6 +4,8 @@
 #include "switch/calibration.h"
 #include "switch/mcu.h"
 
+/* HID uses the same packet capacity for a standard input and a reply. */
+enum { SWITCH_PACKET_CAPACITY = 100 };
 enum { SWITCH_STANDARD = 0x30, SWITCH_EXTENDED = 0x31, SWITCH_SIMPLE = 0x3f };
 
 typedef struct {

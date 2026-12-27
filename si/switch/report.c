@@ -24,7 +24,7 @@ const SwitchReport standard_report = {
 
 void switch_send_standard(void)
 {
-    StandardPacket *packet = malloc(100);
+    StandardPacket *packet = malloc(SWITCH_PACKET_CAPACITY);
     controller.hid_length = sizeof packet->report;
     hid_input_header(sizeof packet->report, &packet->header);
     const uint8_t *src = (const uint8_t *)&catalog.standard_report;
