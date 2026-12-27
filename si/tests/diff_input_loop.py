@@ -197,10 +197,71 @@ def controls(index):
     return packet(0x24, sample), pack("<BBHBB4H6x", 0, 20, buttons, lt, rt, *axes)
 
 
+class TimedInputLoop(InputLoop):
+    """Deliver one hardware event after a chosen number of guest steps."""
+    deadline = None
+    usb_entries = None
+
+    def run(self, count):
+        if self.deadline is not None:
+            remaining = self.deadline - self.cpu.steps
+            require(remaining >= 0, "Missed input event")
+            if remaining:
+                count = min(count, remaining)
+            else:
+                self.deadline = None
+                self.deliver()
+        return super().run(count)
+
+    def frame_at(self, steps, deliver):
+        self.deadline = self.cpu.steps + steps
+        self.deliver = deliver
+        reports = self.frame()
+        self.deliver = None
+        require(self.deadline is None, "Expected a hardware event during input")
+        return reports
+
+    def usb_frame(self, steps, stage):
+        # A pending IRQ waits for the end of a predicated instruction
+        # group. Keep the line high until the actual USB vector is taken.
+        def entered(*_):
+            self.cpu.irq_line(USB_IRQ, 0)
+            self.usb_entries.append(self.cpu.steps)
+
+        def assert_line():
+            stage()
+            self.cpu.irq_line(USB_IRQ, 1)
+
+        if self.usb_entries is None:
+            self.usb_entries = []
+            handler, = self.read(VECTORS + 4 * USB_IRQ, "I")
+            self.observe_call(handler, entered)
+        self.usb_entries.clear()
+        deadline = self.cpu.steps + steps
+        reports = self.frame_at(steps, assert_line)
+        require(len(self.usb_entries) == 1, "Expected one USB interrupt")
+        return reports, self.usb_entries[0] - deadline
+
+    def spi_frame(self, request, steps):
+        def finish():
+            # Stop on the interrupted instruction after SPI1 returns.
+            # InputLoop.interrupt also checks the restored registers.
+            resume = self.cpu.pc
+            self.cpu.add_breakpoint(resume)
+            try:
+                self.clock(request[-1])
+            finally:
+                self.cpu.del_breakpoint(resume)
+
+        self.start_request(request)
+        reports = self.frame_at(steps, finish)
+        return reports, self.reply()
+
+
 class InputPair(KernelPair):
-    def __init__(self, elf, app, mode, *, configure=True):
+    def __init__(self, elf, app, mode, *, configure=True, model=InputLoop):
         windows = (*InputLoop.ordered_windows, (VECTORS, 256), (SCHEDULER, 56), (READY, 268))
-        super().__init__(elf, app, windows, InputLoop)
+        super().__init__(elf, app, windows, model)
         pointers = (*BUS_POINTERS, (BOARD + 72, "patterns_upload", 0x1E04824),
                     (BOARD + 88, "led_upload", 0x1E04910),
                     (CONTROLLER + 868, "hid_receive", 0x1E0033E),
@@ -273,68 +334,82 @@ def compare(elf, app):
     return pair.results()
 
 
-def compare_switch(elf, app):
-    pair = InputPair(elf, app, 18)
-    request, _ = controls(0)
-    silent = bytes.fromhex("00 01 40 40")
-    active = bytes.fromhex("80 40 41 40")
+SWITCH_MOTION = pack("<6h", 3, -4, 5, 0, -1, 2)
+SILENT_BAND = bytes.fromhex("00 01 40 40")
+ACTIVE_BAND = bytes.fromhex("80 40 41 40")
+SWITCH_LEFT = b"\x10\x00" + ACTIVE_BAND + SILENT_BAND
+SWITCH_RIGHT = b"\x10\x01" + SILENT_BAND + ACTIVE_BAND
 
-    def feedback(motors):
-        return packet(0x24, bytes([0x13, 0, 0, 0, 0, 0, 2, 0, *motors]))
 
-    def send(*reports):
-        for device in pair.both:
+def switch_feedback(motors):
+    return packet(0x24, bytes([0x13, 0, 0, 0, 0, 0, 2, 0, *motors]))
+
+
+class SwitchPair(InputPair):
+    def __init__(self, elf, app, *, model=InputLoop):
+        super().__init__(elf, app, 18, model=model)
+        self.request, _ = controls(0)
+
+    def send(self, *reports):
+        for device in self.both:
             for number, report in enumerate(reports, 1):
                 payload = report.ljust(64, b"\0")
                 device.output(payload)
                 require(device.read(CONTROLLER, "B") == ((1 << number) - 1,), "HID ready banks")
                 require(device.load(CONTROLLER + 2732 + (number - 1) * 64, 64) == payload,
                         "Host packet in the selected HID bank")
-        pair.check("USB interrupt OUT to Switch inbox")
+        self.check("USB interrupt OUT to Switch inbox")
 
-    def tick(prefix, pending=0):
-        for device in pair.both:
+    def tick(self, prefix, pending=0):
+        for device in self.both:
             reports = device.frame()
             require(device.read(CONTROLLER, "B") == (pending,), "HID bank consumption order")
             require(len(reports) == int(bool(prefix)), "Switch USB report count")
             if reports:
                 require(len(reports[0]) == 64 and reports[0].startswith(prefix),
                         f"Switch USB prefix {prefix.hex()}")
-        pair.check("Switch host command on user tick")
+        self.check("Switch host command on user tick")
 
-    for device in pair.both:
-        device.write(CONTROLLER + 34, "B", 184)  # Default motor profile
-        require(device.transaction(request) == feedback((0, 0)), "Switch exchange")
-    tick(b"")
-    tick(b"\x81\x01\0\x03")
-    send(b"\x80\x02", b"\x80\x03")
-    tick(b"\x81\x02", 2)
-    tick(b"\x81\x03")
+    def start_standard(self):
+        for device in self.both:
+            device.write(CONTROLLER + 34, "B", 184)  # Default motor profile
+            require(device.transaction(self.request) == switch_feedback((0, 0)), "Switch exchange")
+        self.tick(b"")
+        self.tick(b"\x81\x01\0\x03")
+        self.send(b"\x80\x02", b"\x80\x03")
+        self.tick(b"\x81\x02", 2)
+        self.tick(b"\x81\x03")
 
-    # Standard reports, IMU enable and vibration enable.
-    for counter, command in enumerate((3, 0x40, 0x48)):
-        argument = 0x30 if command == 3 else 1
-        send(bytes([1, counter]) + silent * 2 + bytes([command, argument]))
-        tick(b"\x21")
-        require(pair.factory.packets[0][13:15] == bytes([0x80, command]), "Subcommand ACK")
-    tick(b"\x30")
-    previous = pack("<6h", 3, -4, 5, 0, -1, 2)
+        # Standard reports, IMU enable and vibration enable.
+        for counter, command in enumerate((3, 0x40, 0x48)):
+            argument = 0x30 if command == 3 else 1
+            self.send(bytes([1, counter]) + SILENT_BAND * 2 + bytes([command, argument]))
+            self.tick(b"\x21")
+            require(self.factory.packets[0][13:15] == bytes([0x80, command]), "Subcommand ACK")
+        self.tick(b"\x30")
+        require(self.factory.packets[0][13:49] == SWITCH_MOTION * 3, "Enabled motion history")
+
+
+def compare_switch(elf, app):
+    pair = SwitchPair(elf, app)
+    pair.start_standard()
+    previous = SWITCH_MOTION
     history = previous * 3
-    require(pair.factory.packets[0][13:49] == history, "Enabled motion history")
+    request = pair.request
 
     # Main learns each new level from a full exchange. Polling alone
     # retains the board's previous levels even after a motor starts.
     motors = (0, 0)
-    for number, bands in enumerate((active + silent, silent + active)):
-        send(bytes([0x10, number]) + bands)
-        tick(b"")
+    for number, command in enumerate((SWITCH_LEFT, SWITCH_RIGHT)):
+        pair.send(command)
+        pair.tick(b"")
         for device in pair.both:
-            require(device.transaction() == feedback(motors), "Poll before sample")
+            require(device.transaction() == switch_feedback(motors), "Poll before sample")
         motors = (204, 204 if number else 0)
         for device in pair.both:
             require(device.read(CONTROLLER + 58, "BB") == motors, "Switch motor kick")
-            require(device.transaction(request) == feedback(motors), "Published feedback")
-            require(device.transaction() == feedback(motors), "Poll after sample")
+            require(device.transaction(request) == switch_feedback(motors), "Published feedback")
+            require(device.transaction() == switch_feedback(motors), "Poll after sample")
         pair.check("Switch motor feedback in Main reply")
 
     # Each halfword is latched separately, acceleration before angular velocity.
@@ -354,7 +429,7 @@ def compare_switch(elf, app):
             require(len(reports) == 1 and reports[0][0] == 0x30, "Switch input over EP1")
             require(reports[0][13:49] == history, "Three successive motion samples")
             # SPI publishes before the current tick advances the motor timers.
-            require(device.reply() == feedback(motors), "Feedback during motion sampling")
+            require(device.reply() == switch_feedback(motors), "Feedback during motion sampling")
         motors = (204, 254 if tick_number >= 5 else 204)
         for device in pair.both:
             require(device.read(CONTROLLER + 58, "BB") == motors, "Five-tick right motor kick")

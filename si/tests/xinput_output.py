@@ -3,31 +3,16 @@
 import argparse
 
 from board import CONTROLLER
-from diff_input_loop import InputLoop, USB_IRQ, XINPUT_FEEDBACK, controls
+from diff_input_loop import TimedInputLoop, XINPUT_FEEDBACK, controls
 from machine import reference, require
 
 VIBRATION = bytes([0, 8, 0, 80, 150, 0, 0, 0])
 
 
-class TimedUsb(InputLoop):
-    deadline = None
-
-    def run(self, count):
-        if self.deadline is not None:
-            left = self.deadline - self.cpu.steps
-            require(left >= 0, "Missed USB interrupt")
-            if left:
-                count = min(count, left)
-            else:
-                self.deadline = None
-                self.stage_transfer()
-                self.signal(USB_IRQ)
-        return super().run(count)
-
+class TimedUsb(TimedInputLoop):
     def timed_frame(self, when):
-        self.deadline = self.cpu.steps + when
-        reports = self.frame()
-        require(self.deadline is None, "Expected USB interrupt during input")
+        reports, delay = self.usb_frame(when, self.stage_transfer)
+        require(delay == 0, "Expected immediate USB interrupt")
         return reports
 
 
