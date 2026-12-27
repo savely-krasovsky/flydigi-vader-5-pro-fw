@@ -84,7 +84,8 @@ _Static_assert(offsetof(Controller, on_select) == 372 &&
                    offsetof(Controller, select_enabled) == 376 &&
                    offsetof(Controller, both_edges) == 380,
                "chip select");
-_Static_assert(offsetof(Controller, flags) == 328 && offsetof(Controller, input_power) == 348,
+_Static_assert(offsetof(Controller, flags) == 328 && offsetof(Controller, link_pending) == 340 &&
+                   offsetof(Controller, input_power) == 348,
                "link");
 _Static_assert(offsetof(Controller, startup_option) == 27 &&
                    offsetof(Controller, wake_variant) == 46,
