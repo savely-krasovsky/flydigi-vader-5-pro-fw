@@ -17,6 +17,6 @@ const char *task_name(const char *name);
 const char *task_current_name(void);
 void task_launch_failed(void);
 void task_launch(TaskEntry entry, const char *name);
-void task_terminate(const char *name);
+int task_terminate(const char *name);
 
 #endif

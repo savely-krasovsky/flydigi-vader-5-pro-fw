@@ -26,11 +26,12 @@ KERNEL_RAM(core) void task_release(Task *task)
     }
 }
 
-KERNEL_RAM(core) void task_delete(const char *name)
+/* The RTOS reports success even when the task has already exited. */
+KERNEL_RAM(core) int task_delete(const char *name)
 {
     Task *task = task_find(name);
     if (!task)
-        return;
+        return 0;
     Queue *queue = mailbox_find(task);
     /* The registry stores the task address as its key. A task deleting
      * itself leaves its live stack for the idle task to reclaim. */
@@ -38,4 +39,5 @@ KERNEL_RAM(core) void task_delete(const char *name)
     scheduler_remove(task);
     if (queue)
         mailbox_detach(owner, queue);
+    return 0;
 }

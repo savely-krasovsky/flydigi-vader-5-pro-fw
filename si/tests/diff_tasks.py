@@ -63,7 +63,24 @@ def compare(elf, app):
             pair.call("stack_release", 0x1E2E636, base)
         if mode == 2:
             pair.call("heap_release", 0x1E2E22A, task)
-    return pair.results()
+    # Both task_terminate callers discard the SDK status. Check the
+    # task registry after deletion, including a repeated stop request.
+    counts, coverage = pair.results()
+    pair = boot(elf, app)
+    for index, name in enumerate((b"sys_event", b"usb_msd", b"dw_update")):
+        for machine in pair.both:
+            machine.write(NAME, "16s", name)
+        pair.call("task_launch", 0x1E29986, 0x1DF0000 + 2 * index, NAME)
+        if name == b"sys_event":
+            continue
+        require(pair.call("task_find", 0x14EA, NAME, result=True), "Worker missing")
+        for _ in range(2):
+            pair.call("task_terminate", 0x1E299BA, NAME, budget=20000)
+            require(not pair.call("task_find", 0x14EA, NAME, result=True), "Worker still active")
+    extra, visited = pair.results()
+    counts.update(extra)
+    coverage.update(visited)
+    return counts, coverage
 
 
 def compare_messages(elf, app):

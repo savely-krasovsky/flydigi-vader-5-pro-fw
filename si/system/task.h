@@ -36,7 +36,7 @@ int task_create(TaskEntry entry, const char *name, uint16_t words, unsigned prio
 int task_spawn(TaskEntry entry, unsigned priority, unsigned words, int queue_bytes,
                const char *name);
 void task_release(Task *task);
-void task_delete(const char *name);
+int task_delete(const char *name);
 Task *task_current(void);
 Task *task_find(const char *name);
 void task_delay(unsigned ticks);
