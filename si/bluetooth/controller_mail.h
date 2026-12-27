@@ -4,6 +4,8 @@
 #include "bluetooth/baseband.h"
 #include "system/message.h"
 
+enum { CONTROLLER_MESSAGE_WORDS = 16 };
+
 enum {
     CONTROLLER_LINK_EVENT = 0x400001,
     CONTROLLER_CLASSIC_COMMAND = 0x400002,

@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 enum { HCI_COMMAND = 1, HCI_ACL = 2, HCI_EVENT = 4 };
-typedef void (*HciSend)(unsigned type, const uint8_t *packet, unsigned size);
+typedef void (*HciSend)(int type, const uint8_t *packet, int size);
 
 typedef struct {
     uint16_t opcode;

@@ -7,7 +7,7 @@
 #include "bluetooth/radio_start.h"
 #include "bluetooth/transport.h"
 #include "link/mode.h"
-#include "system/fault.h"
+#include "system/assert.h"
 #include "system/heap.h"
 #include "system/semaphore.h"
 #include "system/task_config.h"
@@ -21,22 +21,29 @@ void controller_launch(void)
 bool controller_wait_ready(void)
 {
     Semaphore *ready = malloc(sizeof *ready);
-    if (!ready) {
-        cpu_assert_debug();
-        for (;;) {
-        }
-    }
-
+    BR23_ASSERT(ready);
+    /* A newly created counting semaphore has itself as its queue head.
+     * The controller reads that first word directly from the object. */
     semaphore_create(ready, 0);
-    uint32_t argument = (uintptr_t)ready;
-    bool posted = task_post(controller_name, CONTROLLER_READY, 1, &argument) == MESSAGE_OK;
-    if (posted)
+    if (task_post(controller_name, CONTROLLER_READY, 1, ready) == MESSAGE_OK) {
         semaphore_wait(ready, 0);
+        free(ready);
+        return true;
+    }
     free(ready);
-    return posted;
+    return false;
 }
 
-static void process(const Message *message)
+typedef struct {
+    uint32_t type, arguments[CONTROLLER_MESSAGE_WORDS - 1];
+} ControllerMessage;
+
+_Static_assert(sizeof(ControllerMessage) == 64 && offsetof(ControllerMessage, arguments) == 4,
+               "Controller mailbox frame");
+_Static_assert(offsetof(Semaphore, head) == 0 && sizeof(void *) == sizeof(uint32_t),
+               "Controller ready message");
+
+static void process(const ControllerMessage *message)
 {
     const uint32_t *arguments = message->arguments;
     switch (message->type) {
@@ -52,14 +59,14 @@ static void process(const Message *message)
         case CONTROLLER_LE_COMMAND:
             le_message(arguments);
             break;
+        case CONTROLLER_READY:
+            semaphore_post((Semaphore *)arguments[0]);
+            break;
         case CONTROLLER_UPDATE_START:
             mode_update(UPDATE_BLUETOOTH);
             break;
         case CONTROLLER_LE_TEST_UPDATE:
             mode_update(UPDATE_LE_TEST);
-            break;
-        case CONTROLLER_READY:
-            semaphore_post((Semaphore *)arguments[0]);
             break;
     }
 }
@@ -69,7 +76,7 @@ void controller_task(void)
     radio_start();
     controller_start_layers();
     for (;;) {
-        Message message;
+        ControllerMessage message;
         if (task_wait(&message) != MESSAGE_RECEIVED)
             continue;
         process(&message);

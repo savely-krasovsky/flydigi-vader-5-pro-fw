@@ -1,6 +1,9 @@
+/* The BR23 thread object keeps registration and scheduling together.
+ * Both name lookups and the dispatch entry use short local branches. */
+#pragma code_seg(".text.thread")
 #include "bluetooth/worker.h"
 #include "driver/br23.h"
-#include "system/fault.h"
+#include "system/assert.h"
 
 uint32_t worker_name_id(const char *name)
 {
@@ -40,55 +43,30 @@ int worker_register(Worker *worker, const char *name, WorkerHandler run, WorkerG
         if (result)
             return result;
     }
-    list_add_tail(&worker->entry, head);
+    list_insert_tail(&worker->entry, head);
     return 0;
-}
-
-int worker_remove(Worker *worker)
-{
-    ListHead *entry = &worker->entry;
-    WorkerGroup *group = worker->group;
-    entry->previous->next = entry->next;
-    entry->next->previous = entry->previous;
-    entry->next = entry->previous = entry;
-    if (group->workers.next == &group->workers)
-        return group->stop(worker->id);
-    return 0;
-}
-
-int worker_wake(Worker *worker)
-{
-    worker->delay = 0;
-    worker->ready = 1;
-    return worker->group->wake();
 }
 
 void workers_run(WorkerGroup *group)
 {
     ListHead *head = &group->workers;
-    ListHead *entry = head->next;
-    while (entry != head) {
-        Worker *worker = (Worker *)entry;
-        entry = entry->next;
-        if (worker->ready)
-            worker->run(worker);
+    Worker *current = (Worker *)head->next;
+    while ((ListHead *)current != head) {
+        Worker *next = (Worker *)current->entry.next;
+        if (current->ready)
+            current->run(current);
+        current = next;
     }
-
-    /* In the original an empty list passes the low address byte to wait.
-     * With workers present, the smallest delay always replaces it. */
-    unsigned delay = (uintptr_t)head;
-    for (entry = head->next; entry != head; entry = entry->next) {
+    /* The cursor now points to the sentinel. On an empty list its low
+     * byte reaches wait. Otherwise the smallest worker delay wins. */
+    int delay = (intptr_t)current;
+    for (ListHead *entry = head->next; entry != head; entry = entry->next) {
         Worker *worker = (Worker *)entry;
         if (worker->ready) {
-            if (worker->delay) {
-                cpu_assert_debug();
-                for (;;) {
-                }
-            }
+            BR23_ASSERT(!worker->delay);
             return;
         }
-        if (worker->delay < delay)
-            delay = worker->delay;
+        delay = delay < worker->delay ? delay : worker->delay;
     }
     group->wait(0, delay);
 }

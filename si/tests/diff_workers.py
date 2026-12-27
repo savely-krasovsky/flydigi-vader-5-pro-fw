@@ -75,6 +75,11 @@ def compare(elf, app):
             for machine in pair.both:
                 machine.schedule[slot] = state
         pair.call("workers_run", 0x1E0EE76, GROUP)
+    for machine in pair.both:
+        for i, slot in enumerate(slots):
+            machine.write(slot+21, "BB", 0, 255-i)
+    pair.call("workers_dispatch", 0x1E0EEBC, GROUP)
+    require(pair.factory.events == [("wait", 0, 251)], "Shortest unsigned worker delay")
     rng.shuffle(slots)
     for machine in pair.both:
         machine.error = 13

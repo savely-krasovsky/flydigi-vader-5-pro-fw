@@ -11,7 +11,7 @@ enum { POST_RETRY_TICKS = 2 };
 
 void controller_post(uint32_t type, int count, ...)
 {
-    uint32_t words[16];
+    uint32_t words[CONTROLLER_MESSAGE_WORDS];
     BR23_ASSERT((unsigned)count < sizeof words / sizeof words[0]);
     va_list args;
     va_start(args, count);

@@ -258,6 +258,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.input.stick)"
         elif item.section == ".text.buffer_size":
             selector = "*.lto.o(.text.system.lbuf.query)"
+        elif item.section == ".text.worker_name_id":
+            selector = "*.lto.o(.text.thread)"
         elif item.section == ".text.activate":
             selector = "*.lto.o(.text.link_task_code)"
         elif item.section == ".text.lmp_request_name":

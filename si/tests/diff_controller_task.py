@@ -20,6 +20,16 @@ class TaskPort(RadioPort, ControllerPort):
         c.set_reg("sp", 0x19000)
         c.set_reg("rets", RETURN)
         c.pc = self.symbols.get("controller_wait_ready", 0x1E17E48)
+        post = self.symbols.get("task_post", 0x259E)
+        stops = (post, post + 0x2000000)
+        for pc in stops:
+            c.add_breakpoint(pc)
+        self.resume(c.pc, 30000, stops)
+        for pc in stops:
+            c.del_breakpoint(pc)
+        require(c.pc in stops and tuple(c.r[:3]) == (NAME, 0x40000C, 1), "Ready message")
+        source = c.r[3]
+        require(self.read(source, "I") == (source,), "Semaphore queue head is the message")
         wait = self.symbols.get("semaphore_wait", 0x2442)
         stops = (wait, wait + 0x2000000)
         for pc in stops:
@@ -28,6 +38,7 @@ class TaskPort(RadioPort, ControllerPort):
         require(c.pc in stops and c.r[1] == 0, "Wait indefinitely for controller")
         self.launcher = c.pc, c.r, c.get_reg("sp"), c.get_reg("rets")
         self.ready = c.r[0]
+        require(self.ready == source, "Post the same semaphore the launcher waits on")
         require(self.read(self.ready + 56, "I") == (0,), "No early acknowledgement")
 
     def finish_launch(self):
@@ -53,6 +64,7 @@ class TaskPort(RadioPort, ControllerPort):
     def receive_next(self):
         self.resume(self.cpu.pc, 500000, self.stops)
         require(self.cpu.pc in self.stops, "Controller mailbox wait")
+        require(self.cpu.r[0] == self.call_stack-64, "Sixteen-word controller inbox")
 
 
 def compare(elf, app):
@@ -71,7 +83,8 @@ def compare(elf, app):
         cpu.write(CONFIG+11, "B", 1)
     pair.check("Controller readiness request")
     messages = [(0x400008, b""), (0x40000a, b""),
-                (0xff, b""), (0x400006, struct.pack("<IHHBBB6sBB", 0x2006, 32, 160, 0, 0, 0, PEER, 7, 0)),
+                (0xff, struct.pack("<15I", *range(15))),
+                (0x400006, struct.pack("<IHHBBB6sBB", 0x2006, 32, 160, 0, 0, 0, PEER, 7, 0)),
                 (0x400006, struct.pack("<IB4s", 0x2008, 4, b"SI36")),
                 (0x400006, struct.pack("<II", 0x200a, 1)),
                 (0x400006, struct.pack("<II", 0x200a, 0)),
