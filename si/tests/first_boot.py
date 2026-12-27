@@ -29,7 +29,7 @@ class FirstBoot(ShutdownHardware, boot_model()):
         if self.checkpoints is not None and self.selected_bytes[0][2] == 0x05:
             self.checkpoints.append(self.contents())
 
-    def launch_without_profile(self, retained, writes, *, trim_bank=VM_DATA):
+    def launch_without_profile(self, retained, writes, *, trim_address):
         if retained is None:
             # Keep the SDFILE directory and remove the optional config
             # fallback and both record stores. SI formats the VM itself.
@@ -42,8 +42,8 @@ class FirstBoot(ShutdownHardware, boot_model()):
         self.unwritten = {}
         self.read_entry = self.symbols.get("records_read", 0x1E29A7E)
         self.cpu.add_breakpoint(self.read_entry)
-        # Every launch without a complete trim must measure and write it.
-        self.dispatch(has_trim=not writes, trim_address=trim_bank+4, oscillator_saved=False)
+        # Recovery can move a complete record to a new bank without measuring again.
+        self.dispatch(has_trim=trim_address is None, trim_address=trim_address, oscillator_saved=False)
         self.cpu.del_breakpoint(self.read_entry)
         self.read_entry = None
 
@@ -114,14 +114,19 @@ def compare_unwritten(original, rebuilt, phase):
             raise AssertionError(f"{phase} stack mismatch in record {key} at byte {index}")
 
 
+def exchange_banks(nor):
+    i = VM_DATA - MAPPED
+    return nor[:i] + nor[i+BANK:i+2*BANK] + nor[i:i+BANK] + nor[i+2*BANK:]
+
+
 def compare_empty(app, image, symbols, pointers):
-    def boot(phase, retained, writes, *, trim_bank=VM_DATA):
+    def boot(phase, retained, writes, *, trim_address=None):
         original, rebuilt = FirstBoot(app=app), FirstBoot(app=image)
         rebuilt.symbols.update(symbols)
         pair = original, rebuilt
         for cpu, flash in zip(pair, retained, strict=True):
             require(not any(FLASH <= pc < DATA for pc in cpu.hooks), "Application hook")
-            cpu.launch_without_profile(flash, writes, trim_bank=trim_bank)
+            cpu.launch_without_profile(flash, writes, trim_address=trim_address)
             cpu.peer_bytes()
         compare_unwritten(original, rebuilt, phase)
         compare_state(original, rebuilt, pointers)
@@ -137,7 +142,7 @@ def compare_empty(app, image, symbols, pointers):
                 compare_state(original, rebuilt, pointers)
         return original.contents(), rebuilt.contents()
 
-    cold = boot("Cold boot", (None, None), FORMAT + ADDRESS + TRIM)
+    cold = boot("Cold boot", (None, None), FORMAT + ADDRESS + TRIM, trim_address=VM_DATA+4)
     saved = input_frames("Cold boot", *cold)
     require(saved[0] == saved[1], "Cold boot NOR")
     restart = boot("Restart", saved, ())
@@ -152,42 +157,53 @@ def compare_empty(app, image, symbols, pointers):
     blank, erase_a, erase_b, marker, address, header, complete = checkpoints
     require(blank == erase_a == erase_b and complete == saved, "NOR boundaries")
 
-    after_marker = boot("After VM marker", marker, ADDRESS + TRIM)
+    after_marker = boot("After VM marker", marker, ADDRESS + TRIM, trim_address=VM_DATA+4)
     require(after_marker[0].contents() == saved[0], "VM marker recovery")
-    after_address = boot("After address", address, TRIM)
+    after_address = boot("After address", address, TRIM, trim_address=VM_DATA+4)
     require(after_address[0].contents() == saved[0], "Address recovery")
 
     # With only the trim header present, the VM collects into the other
     # bank. The two markers precede erasure of the source bank.
     spare = VM_DATA + BANK
-    collection = ((spare, 4), (spare, 4), (VM_DATA, 0), (spare, 4))
+    copying = ((spare, 4),)
+    finish = ((spare, 4), (VM_DATA, 0), (spare, 4))
     moved = tuple((address + BANK, size) for address, size in TRIM)
-    after_header = boot("After trim header", header, collection + moved, trim_bank=spare)
-    i = VM_DATA - MAPPED
-    nor = saved[0]
-    expected = nor[:i] + nor[i+BANK:i+2*BANK] + nor[i:i+BANK] + nor[i+2*BANK:]
-    require(after_header[0].contents() == expected, "Trim header recovery must exchange the two banks")
+    after_header = boot("After trim header", header, copying + finish + moved, trim_address=spare+4)
+    require(after_header[0].contents() == exchange_banks(saved[0]), "Trim header recovery")
     print("Three restarts between completed NOR operations match through the first input service")
     compare_button(*restart, pointers)
 
     # Use the cold pair for a separate Main handshake. The 4-byte bank
     # marker and 24-byte trim record are the only VM data at this point.
     for cpu in cold:
-        cpu.checkpoints = None
+        cpu.checkpoints = []
     updated = identify(cold, pointers, first=True)
     restored = boot("After IDENTIFY", updated, ())
     require(identify(restored, pointers, first=False) == updated, "Repeated IDENTIFY changed NOR")
     print("Main model saved in VM 21, restored on restart and unchanged by a second probe")
 
+    # If the model header was the last completed write, only record 93
+    # has a valid body. Copy its header and payload in one page program.
+    model_header, complete = zip(cold[0].checkpoints, cold[1].checkpoints, strict=True)
+    require(model_header[0] == model_header[1] and complete == updated, "Model checkpoints")
+    recovery = copying + ((spare+4, 24),) + finish
+    recovered = boot("After model header", model_header, recovery)
+    require(recovered[0].contents() == exchange_banks(saved[0]), "Retain the measured trim")
+    retried = identify(recovered, pointers, first=True, bank=spare)
+    require(retried[0] == exchange_banks(updated[0]), "Model retry in spare bank")
+    restored = boot("After model retry", retried, ())
+    require(identify(restored, pointers, first=False, bank=spare) == retried, "Model in spare bank")
+    print("Model header recovery retains the measured trim and accepts the next Main probe")
 
-def identify(pair, pointers, *, first):
+
+def identify(pair, pointers, *, first, bank=VM_DATA):
     # Main 7.2.2.8, Vader 5 Pro and a synthetic serial with Main's fixed prefix.
     serial = bytes((0x14, 0x20)) + bytes(range(11))
     request = packet(0x23, b"\x28\x72\x82" + serial)
     reply = packet(0x23, b"\x05\x36\0")
     model = bytes(16) + b"\x82" + bytes(15)
     prior = bytes(16) + b"\x80" + bytes(15) if first else model
-    address = VM_DATA + 28
+    address = bank + 28
     offset = address - MAPPED
     record = entry(21, model)
     old = pair[0].contents()
