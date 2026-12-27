@@ -407,7 +407,7 @@ void host_acl(uint8_t *packet, uint16_t length)
 {
     uint8_t handle_low = packet[0];
     if (handle_low == controller.connection_handle)
-        classic_acl(packet, length);
+        classic_acl(packet, length, handle_low);
     else
         le_acl(packet, handle_low);
 }

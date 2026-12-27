@@ -14,12 +14,6 @@
 enum { SERVICE_SEARCH = 2, SERVICE_ATTRIBUTE = 4, SEARCH_ATTRIBUTE = 6 };
 enum { SIGNALING_CHANNEL = 1, HID_DATA_OUT = 0xa2, HID_GET_REPORT = 0x41, HID_SUSPEND = 0x15 };
 
-/* These three bytes are sampled while publishing the ACL header.
- * Other fields, including the rumble timeouts, are read by the handler. */
-typedef struct {
-    uint8_t identifier, argument_low, argument_high;
-} ClassicRequest;
-
 /* Two record handles, HID followed by device identification. The
  * two-record reply advertises 17 parameter bytes and carries 13. */
 #define RECORD(n)                                 0, 1, 0, n
@@ -79,8 +73,7 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
     switch (packet[8]) {
         case SERVICE_SEARCH:
             packet[8] = 0;
-            search_reply(bt_load16(packet + (request.argument_low == 10 ? 18 : 16)),
-                         SERVICE_SEARCH);
+            search_reply(bt_load16(packet + (request.argument[0] == 10 ? 18 : 16)), SERVICE_SEARCH);
             break;
         case SERVICE_ATTRIBUTE: {
             unsigned handle = packet[16] | packet[14] << 8;
@@ -123,7 +116,7 @@ static void xbox_output(const uint8_t *packet, ClassicRequest request)
 {
     if (request.identifier != 3 || (controller.rumble_override & 1))
         return;
-    controller.motors[MOTOR_LEFT] = request.argument_high * 255 / 100;
+    controller.motors[MOTOR_LEFT] = request.argument[1] * 255 / 100;
     controller.motors[MOTOR_RIGHT] = packet[14] * 255 / 100;
     board.left = controller.motors[MOTOR_LEFT];
     board.right = controller.motors[MOTOR_RIGHT];
@@ -168,21 +161,21 @@ static void hid_interrupt(const uint8_t *packet, ClassicRequest request)
     }
 }
 
-void classic_acl(uint8_t *packet, uint16_t length)
+void classic_acl(uint8_t *packet, uint16_t length, uint8_t handle)
 {
     bt_copy16(&controller.classic_channel, packet + 6);
-    ClassicRequest request;
+    ClassicRequest request = {.handle = handle};
     uint8_t *argument = (uint8_t *)&controller.channel_argument;
     request.identifier = packet[9];
     controller.request_id = request.identifier;
-    request.argument_low = packet[12];
-    argument[0] = request.argument_low;
-    request.argument_high = packet[13];
-    argument[1] = request.argument_high;
+    request.argument[0] = packet[12];
+    argument[0] = request.argument[0];
+    request.argument[1] = packet[13];
+    argument[1] = request.argument[1];
 
     uint16_t channel = controller.classic_channel;
     if (channel == SIGNALING_CHANNEL)
-        channels_signal(packet);
+        channels_signal(packet, request);
     else if (channel == controller.channels.local_sdp)
         sdp_receive(packet, length, request);
     else if (channel == controller.channels.local_control)

@@ -17,9 +17,15 @@ typedef struct {
 _Static_assert(sizeof(Channels) == 14 && offsetof(Channels, remote_interrupt) == 8,
                "L2CAP channels");
 
+/* The dispatcher samples the handle before routing the packet, then
+ * retains the ID and the two wire bytes while publishing the header. */
+typedef struct {
+    uint8_t handle, identifier, argument[2];
+} ClassicRequest;
+
 void channels_reset(void);
 void channels_connect(unsigned service);
 void channels_configure(unsigned service);
-void channels_signal(uint8_t *packet);
+void channels_signal(uint8_t *packet, ClassicRequest request);
 
 #endif
