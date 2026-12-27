@@ -1012,6 +1012,17 @@ buffers and word offsets on both sides of the 16-bit seed boundary.
 The [update tests](tests/diff_update.py) compare erase addresses and sizes,
 watchdog strobes and scheduler delays on a synthetic NOR device. They cover
 page and sector prefixes, multiple full blocks and a partial last page.
+An aligning sector yields if another complete sector remains, including
+when the next operation erases a whole block. Aligned blocks and sectors
+yield only between operations of the same size. A short final sector is
+erased in pages, even when rounding would fill the sector. Tests compare
+the operation and delay sequence for both NOR status values 0 and 9.
+
+The BR23 HID configuration in `apps/hid/config/lib_update_config.c`
+disables the UPDATE information channel. Its four erase diagnostics
+follow the calls in `update.a` member `flash_fs_api.c.o`. They use the same
+[conditional logger](system/log.h) as HCI. Both channels are disabled
+at link time, so their messages are absent from the image.
 
 The [download task](storage/update_task.c) receives start, write, verify and
 commit messages. The [submitter](storage/update.c) starts a [session](storage/update_session.c)

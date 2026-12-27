@@ -74,6 +74,24 @@ def compare(elf, app):
                 require(events[index-1] == ("feed",) and args[1] == address, "Contiguous erasure")
                 address += {204: 256, 200: 4096, 201: 65536}[args[0]]
         require(address == BASE+start+((size+255) & -256), "Full page count")
+
+    # A sector prefix may yield before the first block. Inside an aligned
+    # group only consecutive blocks or sectors are separated by a tick.
+    page, sector, block, tick = 204, 200, 201, 1
+    schedules = (
+        (0xF000, 0x11000, (sector, tick, block)),
+        (0xFF00, 0x1101, (page, sector, page)),
+        (0, 0x22001, (block, tick, block, sector, tick, sector, page)),
+        (0, 0xFFFF, (sector, tick) * 14 + (sector,) + (page,) * 16),
+    )
+    for status, (start, size, schedule) in product((0, 9), schedules):
+        for cpu in pair.both:
+            cpu.erase_status = status
+        pair.call("update_erase", 0x1E0F192, BASE + start, size, budget=200000)
+        require(pair.factory.events == pair.rebuilt.events, "Update erase status handling")
+        for cpu in pair.both:
+            actual = tuple(e[1] for e in cpu.events if e[0] in ("erase", "delay"))
+            require(actual == schedule, f"Erase schedule {start:#x} + {size:#x}, status {status}")
     return pair.results()
 
 

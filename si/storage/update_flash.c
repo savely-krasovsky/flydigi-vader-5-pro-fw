@@ -7,7 +7,11 @@
 #include "reconstruction/ram.h"
 #include "system/fault.h"
 #include "system/interrupt.h"
+#include "system/log.h"
 #include "system/task.h"
+
+extern const uint8_t log_tag_const_i_UPDATE;
+#define UPDATE_INFO(...) BR23_INFO(log_tag_const_i_UPDATE, __VA_ARGS__)
 
 uint16_t update_crc(uint16_t crc, const void *data, uint16_t length)
 {
@@ -27,49 +31,94 @@ uint16_t update_header_crc(const void *body)
     return crc16(body, sizeof(SdEntry) - sizeof(uint16_t));
 }
 
-static void erase(EraseUnit unit, uint32_t address)
+static void erase_blocks(uint32_t address, unsigned blocks)
 {
-    watchdog_feed();
-    flash_erase(unit, address);
+    if (blocks)
+        UPDATE_INFO("Erase blocks at %x, size %x", address, blocks * UPDATE_BLOCK);
+    for (unsigned i = 0; i < blocks; i++) {
+        watchdog_feed();
+        flash_erase(FLASH_BLOCK, address);
+        address += UPDATE_BLOCK;
+        if (i + 1 < blocks)
+            task_delay(1);
+    }
 }
 
-void update_erase(uint32_t address, unsigned length)
+static void erase_sectors(uint32_t address, unsigned sectors)
 {
-    unsigned sector = address % UPDATE_BLOCK / UPDATE_SECTOR;
-    unsigned page = address % UPDATE_SECTOR / UPDATE_PAGE;
+    if (sectors)
+        UPDATE_INFO("Erase sectors at %x, size %x", address, sectors * UPDATE_SECTOR);
+    for (unsigned i = 0; i < sectors; i++) {
+        watchdog_feed();
+        flash_erase(FLASH_SECTOR, address);
+        address += UPDATE_SECTOR;
+        if (i + 1 < sectors)
+            task_delay(1);
+    }
+}
+
+static void erase_pages(uint32_t address, unsigned pages)
+{
+    if (pages)
+        UPDATE_INFO("Erase pages at %x, size %x", address, pages * UPDATE_PAGE);
+    for (unsigned i = 0; i < pages; i++) {
+        watchdog_feed();
+        flash_erase(FLASH_PAGE, address);
+        address += UPDATE_PAGE;
+    }
+}
+
+/* Finish the partial sector and then the partial block. A sector
+ * prefix yields whenever another complete sector remains, even if the
+ * next operation is a block erase. */
+void update_erase(uint32_t start, unsigned length)
+{
+    uint32_t address = start;
+    unsigned sector = start % UPDATE_BLOCK / UPDATE_SECTOR;
+    unsigned page = start % UPDATE_SECTOR / UPDATE_PAGE;
+
     if (page && length >= UPDATE_PAGE) {
-        for (; page < UPDATE_SECTOR / UPDATE_PAGE && length >= UPDATE_PAGE; page++) {
-            erase(FLASH_PAGE, address);
+        unsigned remaining = UPDATE_SECTOR / UPDATE_PAGE - page;
+        unsigned bytes = remaining * UPDATE_PAGE;
+        UPDATE_INFO("Align pages at %x, size %x", address, bytes < length ? bytes : length);
+        for (unsigned i = 0; i < remaining; i++) {
+            watchdog_feed();
+            flash_erase(FLASH_PAGE, address);
             address += UPDATE_PAGE;
-            length -= UPDATE_PAGE;
+            length = length >= UPDATE_PAGE ? length - UPDATE_PAGE : 0;
+            if (length < UPDATE_PAGE)
+                break;
         }
         sector++;
     }
-    if (sector) {
-        for (; sector < UPDATE_BLOCK / UPDATE_SECTOR && length >= UPDATE_SECTOR; sector++) {
-            erase(FLASH_SECTOR, address);
+
+    if (sector && length >= UPDATE_SECTOR) {
+        unsigned remaining = UPDATE_BLOCK / UPDATE_SECTOR - sector;
+        for (unsigned i = 0; i < remaining; i++) {
+            watchdog_feed();
+            flash_erase(FLASH_SECTOR, address);
             address += UPDATE_SECTOR;
             length -= UPDATE_SECTOR;
-            if (length >= UPDATE_SECTOR)
-                task_delay(1);
+            if (length < UPDATE_SECTOR)
+                break;
+            task_delay(1);
         }
     }
-    while (length >= UPDATE_BLOCK) {
-        erase(FLASH_BLOCK, address);
-        address += UPDATE_BLOCK;
-        length -= UPDATE_BLOCK;
-        if (length >= UPDATE_BLOCK)
-            task_delay(1);
-    }
-    while (length >= UPDATE_SECTOR) {
-        erase(FLASH_SECTOR, address);
-        address += UPDATE_SECTOR;
-        length -= UPDATE_SECTOR;
-        if (length >= UPDATE_SECTOR)
-            task_delay(1);
-    }
-    for (unsigned i = 0; i < length; i += UPDATE_PAGE)
-        erase(FLASH_PAGE, address + i);
+
+    /* Only the final page count is rounded up. A short final sector
+     * still uses individual page erases. */
+    unsigned blocks = length / UPDATE_BLOCK;
+    unsigned sectors = length % UPDATE_BLOCK / UPDATE_SECTOR;
+    unsigned pages = length % UPDATE_SECTOR / UPDATE_PAGE;
+    if (length % UPDATE_PAGE)
+        pages++;
+
+    erase_blocks(address, blocks);
+    address += blocks * UPDATE_BLOCK;
+    erase_sectors(address, sectors);
+    address += sectors * UPDATE_SECTOR;
+
+    erase_pages(address, pages);
 }
 
 /* The directory helpers share short calls in the flash update module. */
