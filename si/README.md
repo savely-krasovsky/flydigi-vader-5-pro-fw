@@ -738,8 +738,12 @@ The [address writer](storage/address.c) uses 56 bytes of task stack,
 including the saved registers. File lookup runs below this frame. With
 empty storage its stack residue reaches the subsequent Classic peer
 reads. [Storage tests](tests/diff_storage.py) check the depth at file
-open and the encoded header at write time. Full boot comparisons report
-the remaining differences in unwritten bytes separately.
+open and the encoded header at write time. On an empty store the placed
+image must match all four unwritten buffers (records 104, 116, 119 and
+120), the observed RAM and peripheral state, four SPI transfers and
+forty input frames. In the independent application link, saved addresses
+move. The [empty-store test](tests/first_boot.py) reports any resulting
+differences separately and still rejects changes outside these fields.
 
 On save, [profiles_save](storage/profiles.c) writes the last peer and
 selection through one 22-byte buffer. Only its first four bytes change

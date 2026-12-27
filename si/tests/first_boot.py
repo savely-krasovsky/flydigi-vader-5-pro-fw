@@ -1,4 +1,4 @@
-"""Characterize stack residue separately from the equal-state boot cases."""
+"""Compare the application and unwritten peer buffers on an empty store."""
 
 from board import CONTROLLER, packet
 from diff_boot import BTIF, CONFIG
@@ -66,13 +66,22 @@ class FirstBoot(boot_model()):
         return copied
 
 
-def compare_empty(app, image, symbols, addresses, differences):
+def compare_empty(app, image, symbols, addresses, differences, *, relocated):
     original, rebuilt = FirstBoot(app=app), FirstBoot(app=image)
     rebuilt.symbols.update(symbols)
     for cpu in (original, rebuilt):
         require(not any(FLASH <= pc < DATA for pc in cpu.hooks), "Application hook")
         cpu.launch_empty()
     a, b = original.peer_bytes(), rebuilt.peer_bytes()
+    # Only the independently linked application may have different saved
+    # return addresses. The placed image must reproduce the entire buffer,
+    # including the two bytes skipped when copying the LE history.
+    if not relocated:
+        for key, old in original.unwritten.items():
+            new = rebuilt.unwritten[key]
+            if old != new:
+                index = next(i for i, (x, y) in enumerate(zip(old, new, strict=True)) if x != y)
+                raise AssertionError(f"Empty boot stack mismatch in record {key} at byte {index}")
     expected = {pos: (value, b[pos]) for pos, value in a.items() if b[pos] != value}
 
     def check():
@@ -86,5 +95,7 @@ def compare_empty(app, image, symbols, addresses, differences):
         for _ in range(10):
             require(original.next_frame() == rebuilt.next_frame(), "First boot input and LEDs")
             check()
-    print(f"Empty boot: {len(expected)} differing RAM bytes from unwritten peer records, "
+    detail = (f"{len(expected)} differing RAM bytes from unwritten peer records" if relocated
+              else "all four unwritten peer buffers match")
+    print(f"Empty boot: {detail}, "
           "4 SPI transfers, 40 frames, no host at first input")

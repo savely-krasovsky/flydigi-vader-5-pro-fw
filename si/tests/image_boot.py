@@ -63,8 +63,10 @@ def run(elf, binary, stock):
     image = binary.read_bytes()
     require(len(image) == DATA + DATA_SIZE - FLASH, "Application length")
     with elf.open("rb") as stream:
+        obj = ELFFile(stream)
+        relocated = obj.get_section_by_name(".application") is not None
         symbols = {s.name: s["st_value"] for s in
-                   ELFFile(stream).get_section_by_name(".symtab").iter_symbols() if s.name}
+                   obj.get_section_by_name(".symtab").iter_symbols() if s.name}
     require(symbols["si_reset"] == FLASH, "Image reset vector")
     if stock is not None:
         app = reference(stock)
@@ -118,7 +120,7 @@ def run(elf, binary, stock):
 
     if stock is not None:
         from first_boot import compare_empty
-        compare_empty(app, image, symbols, addresses, state_differences)
+        compare_empty(app, image, symbols, addresses, state_differences, relocated=relocated)
 
 
 if __name__ == "__main__":
