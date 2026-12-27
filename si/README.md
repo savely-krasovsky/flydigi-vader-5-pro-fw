@@ -1356,6 +1356,9 @@ The [LE host](bluetooth/smp.c) uses [software AES-128](bluetooth/aes128.c)
 for legacy pairing and private address resolution. This is separate from
 the radio's AES and CCM peripherals. Tests use the FIPS 197 block example,
 the Bluetooth Core `c1` and `ah` examples, and synthetic peer records.
+The [SMP block routines](bluetooth/smp_block.c) share the byte-order
+conversion used by both operations. The tests cover every byte alignment,
+in-place reversal and an XOR destination shared with either input.
 [LE ACL tests](tests/diff_le_acl.py) compare signaling and SMP traffic,
 including the update and reload of the ten-slot peer record. The incoming
 address is compared against the first slot even when the saved index

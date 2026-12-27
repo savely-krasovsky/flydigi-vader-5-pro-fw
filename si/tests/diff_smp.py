@@ -14,8 +14,33 @@ def little(text):
     return bytes.fromhex(text)[::-1]
 
 
+def check_blocks(pair):
+    # Packet payloads and stack temporaries can start at any byte.
+    sample = bytes(range(64))
+    for offset in range(4):
+        first = INPUT+offset
+        second = INPUT+20+offset
+        out = INPUT+40+offset
+        for cpu in pair.both:
+            cpu.store(INPUT, sample)
+        block = sample[offset:offset+16]
+        pair.call("smp_copy_reversed", 0x1E0FF8E, out, first)
+        require(pair.factory.load(out, 16) == block[::-1], "Reverse into a separate block")
+        pair.call("smp_reverse_block", 0x1E0FF52, out)
+        require(pair.factory.load(out, 16) == block, "Reverse in place")
+        expected = bytes(a ^ b for a, b in zip(block, sample[20+offset:36+offset]))
+        for result in (out, first, second):
+            for cpu in pair.both:
+                cpu.store(INPUT, sample)
+            pair.call("smp_xor_block", 0x1E0FF74, first, second, result)
+            start = result-INPUT
+            require(pair.factory.load(INPUT, 64) == sample[:start]+expected+sample[start+16:],
+                    "XOR permits an input as the destination")
+
+
 def compare(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 5924), (INPUT, 64)))
+    check_blocks(pair)
     rng = Random(0x1E0FFE4)
     for i in range(18):
         state, block = rng.randbytes(5924), rng.randbytes(16)
