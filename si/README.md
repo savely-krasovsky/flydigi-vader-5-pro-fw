@@ -144,8 +144,12 @@ compares all runs by the sampled page because the two dispatchers can
 reach the reads after different instruction counts. The [user task](tests/diff_user_task.py)
 covers the controller, inbox and page workspace. [Main link](tests/diff_link.py)
 checks the board, frame buffers, mode, controller state, incoming command
-and upload destination. Factory access totals are reported separately
-from cases and instruction coverage.
+and upload destination. [Rumble sweeps](tests/diff_rumble.py) check the
+input and history for both transports. Packet, level and tick tests
+also check the controller and board during SPI feedback. The separate
+step-by-step replacement tests still compare the intermediate states
+directly. Factory access totals are reported separately from cases
+and instruction coverage.
 
 Set `ordered_windows` on a test model to add nonoverlapping, word-aligned
 `(start, size)` ranges of physical data RAM. Each window shares its bytes
