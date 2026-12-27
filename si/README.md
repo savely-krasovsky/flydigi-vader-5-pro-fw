@@ -1250,7 +1250,10 @@ a 17-byte H4 template in a 100-byte buffer, as in channel configuration.
 The host writes a new identifier, copies the template including its
 identifier of 2, then restores the new value. [Tests](tests/diff_channels.py)
 observe all three writes and check the 16-byte ACL span and the unused
-83 bytes on the stack when the host sends the request.
+83 bytes on the stack when the host sends the request. Changing the
+channel ID, identifier and handle just after the copy shows that only the
+handle is sampled again. A second change when the identifier is restored
+leaves the outgoing handle unchanged.
 
 When configuring RFCOMM the host reads the two bytes at offset six of the
 constant table, between the HCI format strings
