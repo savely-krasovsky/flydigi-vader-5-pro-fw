@@ -6,7 +6,7 @@ from itertools import product
 from diff_classic_clock import CLOCK, STATE
 from diff_classic_sleep import CLEAR, CONTROL, MASK, STATUS
 from diff_discovery import (ALARM, DATA, DESCRIPTOR, DEVICE, INFO, INQUIRY_SCAN, PAGE, PAGE_SCAN, PEER,
-                            REQUEST, RSSI, event, setup)
+                            REQUEST, RSSI, RX_EIR, event, setup)
 from diff_exchange import ALLOCATED, BASE, EXCHANGE, FRAMES
 from diff_inquiry import INQUIRY
 from diff_lmp_release import connected
@@ -110,6 +110,55 @@ def compare_inquiry(elf, app):
     return pair.results()
 
 
+def inquiry_result_handoff(elf, app, extended):
+    pair = setup(elf, app)
+    pair.call("radio_start_inquiry", 0x1E26A8A, DATA, 20000, 0)
+    active, = pair.factory.read(INQUIRY, "I")
+    frame, = pair.factory.read(active+364, "I")
+    pending = pair.call("bt_malloc", 0x1E1C952, 416, result=True)
+    next_frame = pair.call("radio_frame_alloc", 0x1E21888, result=True)
+    require(pending and next_frame, "Two inquiries with distinct frames")
+    for cpu in pair.both:
+        cpu.store(active+4, fhs(PEER, extended=extended))
+    if extended:
+        receive(pair, frame, GOOD | 2, 10)
+
+    # Switch at the FHS alarm or the EIR buffer release. The callback
+    # and history use the new request, but the old result holds the FHS.
+    complete = 0x1DF7260
+    payload = bytes(reversed(range(240)))
+    traces = []
+    for cpu in pair.both:
+        cpu.store(pending, cpu.load(active, 416))
+        cpu.write(pending+364, "I", next_frame)
+        cpu.store(pending+380, PEER[::-1])
+        cpu.store(pending+24, payload)
+        cpu.write(pending+412, "I", complete)
+        trace = []
+        traces.append(trace)
+
+        def select(address, width, write, value, cpu=cpu, trace=trace):
+            if write and address == (RX_EIR if extended else ALARM):
+                if cpu.read(INQUIRY, "I") == (active,):
+                    trace.append(cpu.read(active+2, "B")[0])
+                    cpu.write(INQUIRY, "I", pending)
+            return cpu.mmio(address, width, write, value)
+
+        cpu.cpu.set_mmio(select)
+        cpu.hook(complete, lambda result, *_, trace=trace: trace.append(result) or 0)
+    receive(pair, frame, GOOD | (3 if extended else 2), 11, bank=1, header=16 << 3)
+    for cpu, trace in zip(pair.both, traces):
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(trace == [2 if extended else 0, active+376], f"Inquiry ownership {trace}")
+        require(cpu.read(pending+324, "B") == (1,) and cpu.load(active+380, 6) == PEER,
+                "Report the old peer and count it on the new request")
+        if extended:
+            data, size = cpu.read(active+404, "IH")
+            require(size == 16 and cpu.load(data, size) == payload[:size],
+                    "Read the extension from the current DMA request")
+    return pair.results()
+
+
 def compare_extended(elf, app):
     pair = setup(elf, app)
     pair.call("radio_start_inquiry", 0x1E26A8A, DATA, 30000, 0)
@@ -134,7 +183,12 @@ def compare_extended(elf, app):
         else:
             require(packet is None, "Invalid extension")
         fire(pair, TIMEOUT, 32+3*kind)
-    return pair.results()
+    counts, reached = pair.results()
+    for extended in (False, True):
+        calls, covered = inquiry_result_handoff(elf, app, extended)
+        counts += calls
+        reached.update(covered)
+    return counts, reached
 
 
 def verify_link(pair, frame, peer, role):

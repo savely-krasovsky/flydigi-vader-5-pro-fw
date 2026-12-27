@@ -23,13 +23,12 @@ static inline void inquiry_check_limit(void)
         request->complete(NULL);
 }
 
-static void report_result(unsigned length)
+static bool report_result(InquiryResult *result, unsigned length)
 {
-    InquiryResult *result = &inquiry->result;
     uint16_t signature = crc16(result->remote.peer.address, sizeof result->remote.peer.address);
     for (unsigned i = 0; i < INQUIRY_HISTORY; ++i) {
         if (inquiry->result_crc[i] == signature)
-            return;
+            return false;
     }
 
     /* The factory code increments the index before storing. Entry 30
@@ -50,14 +49,14 @@ static void report_result(unsigned length)
     inquiry->substate = RESULT_READY;
     discovery_alarm(512);
     inquiry->complete(result);
-    if (inquiry->limit && !--inquiry->limit)
-        inquiry->complete(NULL);
-    else
-        inquiry_check_limit();
+    return true;
 }
 
 void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
 {
+    /* The result belongs to the frame being received. An alarm can
+     * replace the request that supplies the history and callback. */
+    InquiryResult *result = &inquiry->result;
     if ((status >> 8) != VALID_PACKET) {
         if (inquiry->substate != WAIT_EIR)
             return;
@@ -68,29 +67,40 @@ void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
     unsigned length = (header >> 3) & 1023;
     bool report = false;
     if (inquiry->substate == WAIT_FHS && type == 2) {
-        FhsInfo *info = discovery_read_fhs(&inquiry->result.remote, inquiry->fhs);
+        FhsInfo *info = discovery_read_fhs(&result->remote, inquiry->fhs);
         info->peer.clock_offset = info->peer.clock - radio_rx_clock(frame);
         info->rssi = radio_rssi(BT_AGC->release);
-        if (info->extended)
+        report = !info->extended;
+        if (!report)
             inquiry->substate = WAIT_EIR;
         else
             BT_INQUIRY_BUFFER &= ~(1u << 31);
         discovery_alarm(8);
-        report = !info->extended;
     } else if (inquiry->substate == WAIT_EIR) {
-        BT_INQUIRY_BUFFER &= ~(1u << 31);
-        inquiry->substate = RESULT_READY;
         report = EIR_TYPES & (1u << type);
-        if (!report)
+        /* A supported EIR is ready before the DMA buffer is released.
+         * For an unsupported type, release the buffer before rearming. */
+        if (report) {
+            inquiry->substate = RESULT_READY;
+            BT_INQUIRY_BUFFER &= ~(1u << 31);
+        } else {
+            BT_INQUIRY_BUFFER &= ~(1u << 31);
+            inquiry->substate = RESULT_READY;
             discovery_alarm(8);
+        }
     } else if (inquiry->substate == WAIT_FHS) {
         inquiry->substate = RESULT_READY;
         discovery_alarm(8);
     }
-    if (report)
-        report_result(length);
-    else
-        inquiry_check_limit();
+    if (report) {
+        if (!report_result(result, length))
+            return;
+        if (inquiry->limit && !--inquiry->limit) {
+            inquiry->complete(NULL);
+            return;
+        }
+    }
+    inquiry_check_limit();
 }
 
 void inquiry_timeout(void)
