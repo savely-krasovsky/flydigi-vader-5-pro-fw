@@ -5,12 +5,11 @@ from random import Random
 from struct import pack, pack_into
 
 from board import Board, CONTROLLER
+from diff_le_acl import ACL_FRAME, HOST_ACL, PACKET
 from diff_sdp import SdpPair
 from machine import require
 
-PACKET = 0x18C00
 SDP, CONTROL, INTERRUPT = 1, 17, 19
-HOST_ACL = 0x1E10B7E
 
 
 class ClassicHost(Board):
@@ -124,8 +123,7 @@ def check_reply_buffers(pair):
                 "Classic and ATT H4 template sizes")
         require(len(set(addresses[:-2] + addresses[-1:])) == 1 and addresses[-2] != addresses[0],
                 "Shared ACL responses and separate configuration request")
-        if cpu is pair.factory:
-            require(addresses[0] == cpu.call_stack-52-872+460, "SI secondary reply area")
+        require(addresses[0] == cpu.call_stack-ACL_FRAME+460, "SI secondary reply area")
         cpu.response_buffers = None
 
 

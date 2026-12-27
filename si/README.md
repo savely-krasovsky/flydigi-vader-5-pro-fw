@@ -1515,17 +1515,26 @@ The [dispatcher](bluetooth/host_acl.c) and the Classic, LE, GATT, serial
 and Flashplay handlers use link-time optimization. The transport supplies
 a separate HCI sender for outgoing ACL packets. Channel configuration and
 Flashplay status replies retain their own call frames. The region report
-maps the inbound range to the common entry. Its code and private stack
-frame still differ from the original.
+maps the inbound range to the common entry. Both versions save 52 bytes
+of registers and reserve 872 bytes for locals. Machine code and some
+buffer positions still differ.
 
 The dispatcher owns the [reply buffers](bluetooth/acl_reply.h)
 for a single ACL dispatch. Immediate SDP search responses, Classic signaling
 and three ATT declaration lists share one slot. LE parameter updates and
 all three pairing responses use the primary ATT area. The channel
-configuration request has a separate frame. Tests compare the pointers
-during each transport call and change
-the channel in the emulated templates to check that Classic and LE assign
-CIDs 1 and 5 respectively.
+configuration request has a separate frame. Tests compare transport
+pointers and check that Classic and LE assign CIDs 1 and 5 respectively.
+
+The [ACL tests](tests/diff_le_acl.py) prefill the 382-byte history
+record at offset 78 from the local stack pointer in both builds.
+Short reads replace only the supplied prefix before the in-place update.
+The [GATT tests](tests/diff_gatt.py) check the Main serial buffer at 60,
+the Classic buffer at 460, the Flashplay command and selector at 560
+and 580, and the 255-byte ATT value at 617. The original starts its primary
+reply at 10 and uses the next slot for the final three bytes of a long
+declaration. The reconstruction currently reserves all 53 bytes together
+starting at 7. The original and rebuilt responses are compared on the wire.
 
 [Classic signaling](bluetooth/signaling.c) handles incoming and outgoing
 SDP and HID channels. [Connection requests](bluetooth/channels.c) stage

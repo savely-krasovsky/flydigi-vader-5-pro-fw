@@ -11,6 +11,7 @@ from records import Records
 
 PACKET = 0x18C00
 HOST_ACL = 0x1E10B7E
+ACL_FRAME = 52 + 872  # saved registers and local storage
 SIGNAL_ID = 0x2962
 SIGNALING, SECURITY = 5, 6
 HISTORY = 104
@@ -117,7 +118,7 @@ def compare(elf, app):
     for cpu in pair.both:
         template = cpu.symbols.get("serial_literals", 0x1E14A33) + 15
         cpu.write(template+7, "H", SIGNALING)
-    require(pair.factory.reply_base == pair.factory.call_stack-52-872+10, "SI primary reply area")
+    require(pair.factory.reply_base == pair.factory.call_stack-ACL_FRAME+10, "SI primary reply area")
 
     # The identifier and handle have been sampled when the request
     # channel becomes visible. The opcode is still on the wire.
@@ -201,11 +202,10 @@ def compare(elf, app):
             start = 2 + 8*PEER
             require(cpu.records[HISTORY][start:start+6] == changed, "LE address at history write")
     # The identity handler uses a different stack frame from startup.
-    # The preceding full update located its record slot on each build.
     # When storage returns only a prefix, the unused slots and any
     # missing header bytes come from that same local buffer.
-    require(pair.factory.history_slot == pair.factory.call_stack-52-872+78,
-            "SI history buffer in the ACL dispatcher")
+    require(all(cpu.history_slot == cpu.call_stack-ACL_FRAME+78 for cpu in pair.both),
+            "ACL history slot after saved registers and H4 buffers")
     for length in (0, 1, 2, 3, 2+PEER, 2+7*PEER, HISTORY_SIZE-1):
         pair.prepare()
         identity = pair.rng.randbytes(16)
@@ -213,10 +213,8 @@ def compare(elf, app):
         prefix = (b"\x55\x03" + pair.rng.randbytes(HISTORY_SIZE-2))[:length]
         prior = b"\x55\x07" + pair.rng.randbytes(HISTORY_SIZE-2)
         for cpu in pair.both:
-            require(cpu.history_slot + HISTORY_SIZE <= cpu.call_stack and
-                    (cpu.history_slot + HISTORY_SIZE <= cpu.reply_base or
-                     cpu.reply_base + 50 <= cpu.history_slot), "Separate H4 and history buffers")
-            cpu.store(cpu.history_slot, prior)
+            require(cpu.reply_base + 50 <= cpu.history_slot, "Separate H4 and history buffers")
+            cpu.store(cpu.call_stack-ACL_FRAME+78, prior)
             cpu.records[HISTORY] = prefix
         result = bytearray(prefix + prior[length:])
         slot = result[1] + 1

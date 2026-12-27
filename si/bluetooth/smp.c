@@ -27,7 +27,7 @@ static inline void send_security(uint8_t *reply, const void *packet, unsigned si
     controller_route_acl(reply + H4_HANDLE, size - H4_HANDLE);
 }
 
-static void pairing_request(const uint8_t *features, uint8_t *reply)
+static void pairing_request(const uint8_t *features, AclPrimary *reply)
 {
     SmpState *state = &controller.smp;
     copy_octets(&state->peer, features, sizeof state->peer);
@@ -36,19 +36,20 @@ static void pairing_request(const uint8_t *features, uint8_t *reply)
     for (unsigned i = 0; i < sizeof state->local_random; ++i)
         state->local_random[i] = 0;
     state->local = pairing_features.response.features;
-    PairingPacket packet = {.command = PAIRING_REQUEST};
-    copy_octets(&packet.features, &state->peer, sizeof packet.features);
-    memcpy(&state->request, &packet, sizeof packet);
-    packet.command = PAIRING_RESPONSE;
-    copy_octets(&packet.features, &state->local, sizeof packet.features);
-    memcpy(&state->response, &packet, sizeof packet);
+    PairingPacket *packet = &reply->packet;
+    packet->command = PAIRING_REQUEST;
+    copy_octets(&packet->features, &state->peer, sizeof packet->features);
+    memcpy(&state->request, packet, sizeof *packet);
+    packet->command = PAIRING_RESPONSE;
+    copy_octets(&packet->features, &state->local, sizeof packet->features);
+    memcpy(&state->response, packet, sizeof *packet);
     if (!state->temporary_key_set)
         memset(state->temporary_key, 0, sizeof state->temporary_key);
     smp_confirm(state->local_random, controller.peer_address_type, state->local_confirm);
-    send_security(reply, &pairing_features, sizeof pairing_features, NULL);
+    send_security(reply->standard, &pairing_features, sizeof pairing_features, NULL);
 }
 
-static void pairing_random(const uint8_t *random, uint8_t *reply)
+static void pairing_random(const uint8_t *random, uint8_t *reply, uint8_t *confirm)
 {
     SmpState *state = &controller.smp;
     copy_octets(state->peer_random, random, sizeof state->peer_random);
@@ -56,7 +57,6 @@ static void pairing_random(const uint8_t *random, uint8_t *reply)
     memcpy(controller.local_key, state->peer_random, 8);
     memcpy(controller.local_key + 8, state->local_random, 8);
     smp_encrypt(controller.local_key, controller.local_key);
-    uint8_t confirm[16];
     smp_confirm(state->peer_random, controller.peer_address_type, confirm);
     send_security(reply, smp_random_reply, sizeof smp_random_reply, state->local_random);
 }
@@ -68,19 +68,25 @@ static void save_peer(LePeer *peer)
     copy_octets(peer->local_key, controller.local_key, sizeof peer->local_key);
 }
 
-static void save_identity(const uint8_t *address)
+static void save_identity(const uint8_t *address, uint8_t history[sizeof(PeerHistory)])
 {
-    PeerHistory history;
+    /* As in profiles_load_peers, a short read preserves the untouched
+     * suffix of this byte record, including any missing header bytes. */
+    enum {
+        SIGNATURE = offsetof(PeerHistory, signature),
+        LAST = offsetof(PeerHistory, last),
+        PEERS = offsetof(PeerHistory, peers)
+    };
     copy_octets(controller.remote_address, address, sizeof controller.remote_address);
-    records_read(RECORD_LE_PEERS, &history, sizeof history);
-    memcpy(controller.le_peers, history.peers, sizeof history.peers);
-    uint8_t slot = history.signature == 0x55 ? history.last : 0;
+    records_read(RECORD_LE_PEERS, history, sizeof(PeerHistory));
+    memcpy(controller.le_peers, history + PEERS, sizeof controller.le_peers);
+    uint8_t slot = history[SIGNATURE] == 0x55 ? history[LAST] : 0;
     controller.le_peer_slot = slot;
     /* SI compares only the first address. It publishes a new slot before
      * filling it, but resets the cursor after replacing slot zero. */
     if (memcmp(controller.remote_address, controller.le_peers[0].address,
                sizeof controller.remote_address) &&
-        history.signature == 0x55) {
+        history[SIGNATURE] == 0x55) {
         if (++slot >= LE_PEERS)
             slot = 0;
         controller.le_peer_slot = slot;
@@ -89,10 +95,10 @@ static void save_identity(const uint8_t *address)
         save_peer(&controller.le_peers[0]);
         controller.le_peer_slot = slot = 0;
     }
-    history.signature = 0x55;
-    history.last = slot;
-    copy_octets(history.peers, controller.le_peers, sizeof history.peers);
-    records_write(RECORD_LE_PEERS, &history, sizeof history);
+    history[SIGNATURE] = 0x55;
+    history[LAST] = slot;
+    copy_octets(history + PEERS, controller.le_peers, sizeof controller.le_peers);
+    records_write(RECORD_LE_PEERS, history, sizeof(PeerHistory));
 }
 
 void smp_receive(const uint8_t *pdu, AclReplies *replies)
@@ -101,22 +107,22 @@ void smp_receive(const uint8_t *pdu, AclReplies *replies)
     SmpState *state = &controller.smp;
     switch (pdu[0]) {
         case PAIRING_REQUEST:
-            pairing_request(value, replies->standard);
+            pairing_request(value, replies->primary);
             break;
         case PAIRING_CONFIRM:
             memcpy(state->peer_confirm, value, sizeof state->peer_confirm);
-            send_security(replies->standard, smp_confirm_reply, sizeof smp_confirm_reply,
+            send_security(replies->primary->standard, smp_confirm_reply, sizeof smp_confirm_reply,
                           state->local_confirm);
             break;
         case PAIRING_RANDOM:
-            pairing_random(value, replies->standard);
+            pairing_random(value, replies->primary->standard, replies->transfer->confirmation);
             break;
         case IDENTITY_INFORMATION:
             copy_octets(controller.flashplay.peer_key, value, sizeof controller.flashplay.peer_key);
             controller.profile_dirty = 1;
             break;
         case IDENTITY_ADDRESS_INFORMATION:
-            save_identity(value + 1);
+            save_identity(value + 1, replies->history);
             break;
     }
 }

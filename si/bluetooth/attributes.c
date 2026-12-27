@@ -37,17 +37,18 @@ static inline void read_value(uint8_t reply[ATT_READ_CAPACITY], const uint8_t *v
     hci_send_acl(reply + 1, length + 9);
 }
 
-static void read_version(AclReplies *reply)
+static void read_version(AclPrimary *reply)
 {
     uint16_t version = startup.runtime.main_version;
-    char text[sizeof startup.version.text] = "0.0.0.0";
+    char *text = reply->version;
+    text[1] = text[3] = text[5] = '.';
     for (unsigned i = 0; i < 4; i++) {
         text[2 * i] = '0' | (version >> 12);
         version <<= 4;
     }
     /* Publish all seven bytes, including the separators, before sampling
      * the connection and channel again for the response. */
-    memcpy(startup.version.text, text, sizeof text);
+    memcpy(startup.version.text, text, sizeof reply->version);
     /* The complete template is copied even though its writable ACL
      * header supplies the transmitted length. */
     uint16_t size = (uint8_t)(startup.version.header[ACL_SIZE] + 5) |
@@ -56,7 +57,7 @@ static void read_version(AclReplies *reply)
     hci_send_acl(reply->standard + 1, size - 1);
 }
 
-static void read_name(AclReplies *reply)
+static void read_name(uint8_t *value)
 {
     controller.wireless_ready = 1;
     controller.peer_state = 1;
@@ -65,10 +66,10 @@ static void read_name(AclReplies *reply)
      * With a full 19-byte name the extra octet is the next byte of RAM. */
     uint8_t length = controller.advertisement.length - 1;
     const uint8_t *name = (const uint8_t *)&controller + offsetof(Controller, advertisement.text);
-    read_value(reply->value, name, length, current_bearer());
+    read_value(value, name, length, current_bearer());
 }
 
-void att_read(unsigned handle, AttBearer bearer, AclReplies *reply)
+void att_read(unsigned handle, AttBearer bearer, AclPrimary *reply)
 {
     if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
         att_read_zero();
@@ -80,9 +81,10 @@ void att_read(unsigned handle, AttBearer bearer, AclReplies *reply)
         return;
     /* Short replies with no intervening callback use the fields captured
      * from this request, even if another packet has since arrived. */
+    uint8_t value[ATT_READ_CAPACITY];
     switch (handle) {
         case 3:
-            read_name(reply);
+            read_name(value);
             break;
         case 5:
             ATT_SEND_REPLY(reply->standard, catalog.gamepad_appearance, bearer);
@@ -107,7 +109,7 @@ void att_read(unsigned handle, AttBearer bearer, AclReplies *reply)
             break;
         case REPORT_MAP_HANDLE:
         case 28:
-            read_value(reply->value, catalog.reports.touch_report, READ_PAYLOAD, bearer);
+            read_value(value, catalog.reports.touch_report, READ_PAYLOAD, bearer);
             break;
         case 25:
             ATT_SEND_REPLY(reply->standard, catalog.touch_input_id, bearer);

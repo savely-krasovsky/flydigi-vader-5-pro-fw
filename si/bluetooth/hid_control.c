@@ -5,7 +5,7 @@
 
 void hid_handshake(uint8_t result)
 {
-    uint8_t packet[100];
+    uint8_t packet[CLASSIC_REPLY_CAPACITY];
     const uint8_t *channel = (const uint8_t *)&controller.channels.remote_control;
     packet[0] = HCI_ACL;
     packet[1] = controller.connection_handle;
