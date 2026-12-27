@@ -20,6 +20,7 @@ class RadioHardware:
         super().__init__(**options)
         self.regs.update(dict.fromkeys(PORTS, 0))
         self.accesses = []
+        self.gain_reset = self.gain_control = None
         self.gain_words = []
         self.gain_steps = []
         self.bank_steps = []
@@ -67,8 +68,12 @@ class RadioHardware:
                 self.bank_steps.append(self.cpu.steps)
             elif address == AGC+24:
                 require(value == 0, "AGC program starts at address zero")
+                self.gain_reset = self.cpu.steps
+                self.gain_control = None
                 self.gain_words.clear()
                 self.gain_steps.clear()
+            elif address == AGC and self.gain_control is None:
+                self.gain_control = self.cpu.steps
             elif address == AGC+28:
                 require(self.regs[MODEM+80] & 0x40, "AGC RAM write with gate closed")
                 self.gain_words.append(value)
@@ -278,9 +283,12 @@ def compare_start(elf, app):
                 require(cpu.gain_words == gain_words, "AGC RAM program")
                 # Each row uses two adjacent PI32 instructions. These
                 # strobes repeat every seven instructions for all 64 rows.
-                steps = [step - cpu.gain_steps[0] for step in cpu.gain_steps]
-                require(steps == [7*i+word for i in range(64) for word in (0, 1)],
+                # The first strobe comes eight instructions after the
+                # address reset, including the initial loop test.
+                steps = [step - cpu.gain_reset for step in cpu.gain_steps]
+                require(steps == [8+7*i+word for i in range(64) for word in (0, 1)],
                         "AGC data port strobe spacing")
+                require(cpu.gain_control == cpu.gain_steps[-1]+6, "AGC control after final row")
                 require(cpu.regs[MODEM+32] >> 30 == 2, "SI modem divider mode")
                 require([cpu.regs[AGC+4*i] for i in range(6)] ==
                         [0xf0089, 0x1872e014, 0x1872e055, 0x1872e000, 0, 0],
