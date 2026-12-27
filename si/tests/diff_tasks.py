@@ -1,13 +1,24 @@
 """Run the configured SI tasks through creation, lookup and teardown."""
 
 from diff_memory import MemoryPair
+from kernel import RUNNING
 from machine import require
 from memory import PAGE, STACKS, Stacks
 
 TASK_WINDOWS = ((0x4FB8, 12), (0x28E4, 52), (0x11694, 0x1E8),
                 (0x2CC00, 0x3380), (0x28000, 0x3F00))
-NAMES = (b"app_core", b"sys_event", b"btctrler", b"btstack", b"systimer",
-         b"usb_msd", b"user_main", b"btmainstack", b"dw_update")
+TASK_NAMES = (
+    (b"app_core", 0x1E1488F, "core_name"),
+    (b"sys_event", 0x1E163EA, "event_name"),
+    (b"btctrler", 0x1E1645E, "controller_name"),
+    (b"btstack", 0x1E1486C, "stack_name"),
+    (b"systimer", 0x1E14898, "timer_name"),
+    (b"usb_msd", 0x1E146DC, "usb_msd_name"),
+    (b"user_main", 0x1E148AA, "user_name"),
+    (b"btmainstack", 0x1E1499C, "bt_main_name"),
+    (b"dw_update", 0x1E148D2, "update_name"),
+)
+NAMES = tuple(name for name, _, _ in TASK_NAMES)
 NAME = 0x7200
 HANDLE = NAME + 32
 
@@ -22,21 +33,26 @@ def boot(elf, app, model=Stacks, *, pair_type=MemoryPair):
 
 def compare(elf, app):
     pair = boot(elf, app)
-    for i, name in enumerate(NAMES):
+    names = {}
+    for i, (name, address, symbol) in enumerate(TASK_NAMES):
         for machine in pair.both:
             machine.write(NAME, "16s", name)
-        canonical = pair.call("task_name", 0x1E29960, NAME, result=True)
-        require(pair.factory.load(canonical, len(name) + 1) == name + b"\0", "Canonical task name")
+        canonical = pair.address(address, symbol)
+        pair.call("task_name", 0x1E29960, NAME, result=canonical)
+        for machine, pointer in zip(pair.both, canonical, strict=True):
+            require(machine.load(pointer, len(name) + 1) == name + b"\0", "Canonical task name")
         # The private SI wrapper leaves the successful scheduler result in r0.
         require(not pair.call("task_launch", 0x1E29986, 0x1DF0000 + 2 * i, NAME,
                               result=True), "Task launch status")
         task = pair.call("task_find", 0x14EA, NAME, result=True)
         queue = pair.call("mailbox_find", 0x1552, task, result=True)
         require(bool(queue) == (name not in (b"sys_event", b"systimer")), "Task mailbox")
-        pair.call("task_current_name", 0x20E0, result=True)
+        names[task] = canonical
+        active, = pair.factory.read(RUNNING, "I")
+        pair.call("task_current_name", 0x20E0, result=names[active])
     for machine in pair.both:
         machine.write(NAME, "16s", b"another-thread")
-    pair.call("task_name", 0x1E29960, NAME, result=True)
+    require(pair.call("task_name", 0x1E29960, NAME, result=True) == NAME, "Unknown task name")
     pair.call("task_create", 0x21EA, 0x1DF0400, NAME, 512, 255, HANDLE, result=True)
     task, = pair.factory.read(HANDLE, "I")
     require(pair.factory.load(task + 8, 12) == b"another-thr\0", "Task truncation")
