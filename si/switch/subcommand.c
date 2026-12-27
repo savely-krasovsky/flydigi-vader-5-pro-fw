@@ -65,21 +65,6 @@ static const SwitchReply mcu_reply = {
     .command = MCU_CONFIG,
     .data = {1, 0, 0xff, 0, 3, 0, 5, 1, [33] = 0x5c}};
 
-/* Subcommand replies use the charger state. Periodic reports consult the
- * filtered charge level instead. */
-void switch_reply_input(SwitchReplyPacket *packet)
-{
-    uint8_t *input = (uint8_t *)&packet->reply.input;
-    const uint8_t *state = (const uint8_t *)&controller.switch_input;
-    for (unsigned i = 0; i < sizeof packet->reply.input; ++i)
-        input[i] = state[i];
-    if (controller.charge_active) {
-        packet->reply.input.shared |= 0x80;
-        if (controller.charge_status != 4)
-            packet->reply.battery |= 0x10;
-    }
-}
-
 static void send(SwitchReplyPacket *packet)
 {
     SwitchReply *reply = &packet->reply;
@@ -95,14 +80,6 @@ static void send(SwitchReplyPacket *packet)
         hci_send_acl((const uint8_t *)packet + 1, sizeof *packet - 1);
         controller.acl_sent++;
     }
-}
-
-void switch_acknowledge(void)
-{
-    SwitchReplyPacket packet = {.reply = command_reply};
-    packet.reply.command = controller.subcommand;
-    packet.reply.data[0] = 3;
-    send(&packet);
 }
 
 static void pair(const uint8_t *request)

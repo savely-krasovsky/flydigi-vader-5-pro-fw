@@ -118,7 +118,7 @@ MODULES := bluetooth/acl_transmit bluetooth/address_text bluetooth/classic_event
            link/frame link/wireless \
            profile/axis profile/mapping profile/source storage/address storage/config storage/file_open storage/router \
            storage/update_events storage/vm_flash storage/vm_write \
-           switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
+           switch/acknowledge switch/calibration system/application system/buffer_check system/heap_release system/scheduler_boot \
            system/task_config usb/bus usb/endpoint_config usb/features
 # Specialize left and right motor updates before linking the override.
 $(OUT)/feedback/request.o: OPT := -Os

@@ -364,7 +364,10 @@ selector requests a single four-byte page, starting at page one.
 
 [Switch subcommands](switch/subcommand.c) share a 49-byte reply on USB
 and Bluetooth. The wireless request includes nine bytes before the report.
-The USB path leaves the reply in the work buffer for the endpoint task.
+The [acknowledgement](switch/acknowledge.c) publishes the input length
+before sampling the pending command. Both routes prepare the HID header.
+USB places only the reply in the endpoint mailbox. ACL sends the channel
+and reply without the H4 packet type.
 [Tests](tests/diff_subcommand.py) sweep all 256 command IDs on both routes,
 then exercise pairing, LED and IMU controls and in-range transfers on the
 factory and user calibration pages. The IMU enable handler finishes with
