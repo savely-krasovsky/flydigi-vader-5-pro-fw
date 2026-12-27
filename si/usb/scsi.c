@@ -54,47 +54,53 @@ static void sense_code(MassStorage *mass)
     mass->ascq = 0;
 }
 
-static void request_sense(MassStorage *mass)
+static void request_sense(void)
 {
-    uint8_t reply[18] = {0x70, 0, mass->sense, [7] = 10, [12] = mass->asc, mass->ascq};
-    unsigned length = mass->request.length;
+    unsigned length = controller.mass->request.length;
     if (!length) {
         mass_stall_tx();
-        mass->error = MASS_PHASE_ERROR;
-        mass->reply.residue = 0;
-        mass->reply.status = 1;
+        controller.mass->error = MASS_PHASE_ERROR;
+        controller.mass->reply.residue = 0;
+        controller.mass->reply.status = 1;
         return;
     }
+    uint8_t reply[18];
     if (length > sizeof reply)
         length = sizeof reply;
+    memset(reply, 0, sizeof reply);
+    reply[2] = controller.mass->sense;
+    reply[12] = controller.mass->asc;
+    reply[13] = controller.mass->ascq;
+    reply[0] = 0x70;
+    reply[7] = 10;
     mass_send(reply, length);
-    mass->reply.residue -= length;
-    mass->reply.status = 0;
+    controller.mass->reply.residue -= length;
+    controller.mass->reply.status = 0;
 }
 
-static void report_capacity(MassStorage *mass, bool format)
+static void report_capacity(bool format)
 {
-    if (!mass_ready(mass->media)) {
+    if (!mass_ready(controller.mass->media)) {
         mass_error(false, MASS_NO_MEDIA);
         return;
     }
     uint32_t sectors;
-    int result = device_control(mass->media, MEDIA_SECTORS, (uintptr_t)&sectors);
+    int result = device_control(controller.mass->media, MEDIA_SECTORS, (uintptr_t)&sectors);
     if (format) {
         uint8_t reply[12] = {[3] = 8, [8] = 2, [10] = SECTOR_SIZE >> 8};
         sectors = __builtin_bswap32(sectors);
         memcpy(reply + 4, &sectors, sizeof sectors);
         mass_send(reply, sizeof reply);
-        mass->reply.residue -= sizeof reply;
+        controller.mass->reply.residue -= sizeof reply;
     } else {
         uint8_t reply[8] = {[6] = SECTOR_SIZE >> 8};
         if (!result)
             sectors = __builtin_bswap32(sectors - 1);
         memcpy(reply, &sectors, sizeof sectors);
         mass_send(reply, sizeof reply);
-        mass->reply.residue = 0;
+        controller.mass->reply.residue = 0;
     }
-    mass->reply.status = 0;
+    controller.mass->reply.status = 0;
 }
 
 static void execute(MassStorage *mass)
@@ -110,26 +116,26 @@ static void execute(MassStorage *mass)
             if (length > sizeof disk_inquiry)
                 length = sizeof disk_inquiry;
             mass_send((const uint8_t *)&disk_inquiry, length);
-            reply->residue -= length;
-            reply->status = 0;
+            controller.mass->reply.residue -= length;
+            controller.mass->reply.status = 0;
             break;
         }
         case TEST_UNIT_READY:
             if (!mass_ready(mass->media)) {
-                reply->status = 1;
-                mass->error = MASS_NO_MEDIA;
+                controller.mass->reply.status = 1;
+                controller.mass->error = MASS_NO_MEDIA;
             } else {
-                reply->residue = 0;
-                reply->status = 0;
+                controller.mass->reply.residue = 0;
+                controller.mass->reply.status = 0;
             }
             break;
         case REQUEST_SENSE:
-            request_sense(mass);
+            request_sense();
             break;
         case MODE_SENSE:
             mass_send(literals.mode_sense, sizeof literals.mode_sense);
-            reply->residue = 0;
-            reply->status = 0;
+            controller.mass->reply.residue = 0;
+            controller.mass->reply.status = 0;
             break;
         case START_STOP:
             if (mass->media)
@@ -149,7 +155,7 @@ static void execute(MassStorage *mass)
             break;
         case READ_FORMAT_CAPACITIES:
         case READ_CAPACITY:
-            report_capacity(mass, command[0] == READ_FORMAT_CAPACITIES);
+            report_capacity(command[0] == READ_FORMAT_CAPACITIES);
             break;
         case READ_10:
         case WRITE_10: {
@@ -170,21 +176,24 @@ static void execute(MassStorage *mass)
             mass_error(false, request->flags & USB_IN ? MASS_UNSUPPORTED_IN : MASS_UNSUPPORTED_OUT);
             break;
     }
-    sense_code(mass);
+    sense_code(controller.mass);
 }
 
 static void receive_command(void)
 {
     mutex_lock(&controller.mass_lock, 0);
     usb_disable_rx(1);
-    MassStorage *mass = controller.mass;
-    memset(&mass->request, 0, sizeof mass->request);
-    if (usb_read_packet(1, (uint8_t *)&mass->request, sizeof mass->request, USB_READ_WAIT) &&
-        mass->request.signature == COMMAND_SIGNATURE) {
-        execute(mass);
+    /* USB and block-device callbacks can replace the active context.
+     * Invalidate the old signature before clearing the command block. */
+    controller.mass->request.signature = 0;
+    memset(&controller.mass->request, 0, sizeof(BulkCommand));
+    if (usb_read_packet(1, (uint8_t *)&controller.mass->request, sizeof(BulkCommand),
+                        USB_READ_WAIT) &&
+        controller.mass->request.signature == COMMAND_SIGNATURE) {
+        execute(controller.mass);
         usb_enable_rx(1);
-        mass->reply.signature = STATUS_SIGNATURE;
-        mass_send((const uint8_t *)&mass->reply, sizeof mass->reply);
+        controller.mass->reply.signature = STATUS_SIGNATURE;
+        mass_send((const uint8_t *)&controller.mass->reply, sizeof(BulkStatus));
     } else
         usb_enable_rx(1);
     mutex_unlock(&controller.mass_lock);
