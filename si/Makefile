@@ -93,7 +93,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    usb/report_select.o usb/setup.o \
                    bluetooth/acl_transmit.o bluetooth/radio_frame.o \
                    bluetooth/voice_port.o bluetooth/voice_schedule.o bluetooth/voice_packet.o \
-                   bluetooth/baseband.o \
+                   bluetooth/sdp.o bluetooth/services.o bluetooth/baseband.o \
                    bluetooth/access_code.o bluetooth/audio_queue.o \
                    bluetooth/radio_test.o bluetooth/radio_fcc.o \
                    bluetooth/activity.o bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
@@ -140,7 +140,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u early_init -u gpio_ports -u timer_user_start \
        -u spi_enable -u spi_disable -u exchange_report \
        -u buttons_trigger -u frame_checksum -u frame_stage -u frame_send -u frame_init -u board_update_pairing \
-       -u device_name_compare -u devices_start -u device_write \
+       -u sdp_services -u device_name_compare -u devices_start -u device_write \
        -u sdfile_ops -u sd_path_component -u timer_clock_start -u timer_user_cancel -u timer_set_argument \
        -u buffer_size -u buffer_shrink \
        -u le_anchor_stop -u le_enable_interrupts -u le_suspend \
@@ -180,7 +180,7 @@ MODULES := bluetooth/aes128 bluetooth/classic_event bluetooth/classic_irq \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
            bluetooth/lmp_command bluetooth/lmp_forward bluetooth/lmp_role_request bluetooth/lmp_scan \
-           bluetooth/scan_retry bluetooth/scan_stop bluetooth/sdp bluetooth/smp_block \
+           bluetooth/scan_retry bluetooth/scan_stop bluetooth/smp_block \
            bluetooth/sniff_offset bluetooth/sniff_wake \
            bluetooth/lmp_slots bluetooth/radio_sync bluetooth/rx_control bluetooth/tws_call bluetooth/tws_sbc \
            driver/adc_conversion driver/board_io driver/board_off driver/board_sleep driver/charger_detect \
@@ -241,8 +241,7 @@ $(addprefix $(OUT)/,$(TIMERS)): CFLAGS += -mllvm -inline-normal-into-special-sec
 # ll_adv.o uses the same policy when releasing the advertising context.
 $(addprefix $(OUT)/bluetooth/,le_tx.o le_submit.o le_connection.o): CFLAGS += -fallow-pointer-null
 $(LTO): CFLAGS += -flto
-$(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o \
-$(OUT)/bluetooth/sdp.o: CFLAGS += -mllvm -enable-ipra
+$(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
 # Load the R3 archive members before assigning the mask ROM aliases.
 RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)

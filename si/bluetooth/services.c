@@ -120,3 +120,11 @@ const ClassicServices sdp_services = {
 _Static_assert(SIZE(SWITCH_REPORT) == 170 && SIZE(XBOX_REPORT) == 306, "wireless reports");
 _Static_assert(offsetof(ClassicServices, xbox_records) == 528 && sizeof(ClassicServices) == 1234,
                "SDP records");
+
+/* The continuation offset belongs to the selected record. The fragment
+ * index starts at zero again in every continuation packet. */
+#pragma code_seg(".text.sdp.reply")
+uint8_t sdp_record_byte(const uint8_t *record, uint16_t offset, unsigned index)
+{
+    return record[offset + index];
+}

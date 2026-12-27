@@ -19,6 +19,7 @@ typedef struct {
 } ClassicServices;
 
 extern const ClassicServices sdp_services;
+uint8_t sdp_record_byte(const uint8_t *record, uint16_t offset, unsigned index);
 
 /* The ACL receiver reads the two service UUID octets as a native word. */
 enum { SDP_ALL = 1, SDP_PNP = 0x0012, SDP_HID = 0x2411 };
