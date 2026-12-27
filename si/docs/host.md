@@ -171,13 +171,13 @@ ATT declaration lists use a 53-byte view that overlaps the first three
 bytes of the inactive serial or confirmation slot at 60. Tests check
 those last three octets and the untouched 13-byte tail.
 
-The reconstructed decoder stages a three-byte ATT write header at the
-start of the frame. The factory keeps these fields in registers. The
-write tests start with different bytes there and alternate requests,
-commands, reads and full declaration lists on the same stack. They
-compare the outgoing packets and every byte of the reply workspace.
-The [host task test](../tests/diff_host.py) repeats the comparison through
-the mailbox, including the gap before the history record at 78.
+[Write Requests and Write Commands](../bluetooth/gatt.c) dispatch separately.
+Neither copies the ATT header into the first three bytes of the ACL frame.
+The write tests seed those bytes with different markers and check that
+each marker survives requests, commands, reads and full declaration lists
+on the same stack. They compare the outgoing packets and the remaining
+73 bytes of the reply workspace. The [host task test](../tests/diff_host.py)
+compares the full 78 bytes before the history record through the mailbox.
 
 ## Classic signaling and SDP
 
