@@ -4,19 +4,41 @@ from pathlib import Path
 from struct import pack
 
 from board import CONTROLLER
-from diff_event import setup, read
+from diff_event import read
 from diff_kernel import KernelPair
-from events import DISPATCHER
+from diff_tasks import boot
+from events import CURRENT, DISPATCHER
 from machine import require
+from memory import Stacks
 
 DATA, OUTPUT = 0x18300, 0x18380
 KEYS = CONTROLLER+1216
 SBC, STATE, BANK = 0x6E70, 0x6EB8, 0x72FC
 
 
+class KeySync(Stacks):
+    ordered_windows = ((CONTROLLER+80, 8), (CONTROLLER+172, 4), (KEYS, 32), (DATA, 192))
+
+
+def switch_key_bank(cpu, bank, length):
+    """Publish a replacement length immediately after the real unlock returns."""
+    unlock = cpu.symbols.get("interrupt_unlock", 0xD70)
+
+    def complete(*_):
+        core = cpu.cpu
+        ret = core.get_reg("rets")
+        core.add_breakpoint(ret)
+        require(cpu.resume(unlock, 100, (ret,)) == ret, "TWS key unlock")
+        core.del_breakpoint(ret)
+        cpu.write(CONTROLLER+84, "B", bank ^ 1)
+        cpu.write(CONTROLLER+174+bank, "B", length)
+
+    cpu.hook(unlock, complete)
+
+
 def compare_keys(elf, app):
-    pair = setup(elf, app)
-    pair.windows += ((DATA, 192), (CONTROLLER+81, 5), (CONTROLLER+174, 2), (KEYS, 32))
+    pair = boot(elf, app, KeySync)
+    pair.windows += ((DISPATCHER, 36), (CURRENT, 20), *KeySync.ordered_windows)
     pair.call("event_queue_create", 0x1E2A0C2, result=True, budget=30000)
     queue, = pair.factory.read(DISPATCHER+16, "I")
     pair.windows += ((queue, 292),)
@@ -41,6 +63,20 @@ def compare_keys(elf, app):
     read(pair, queue, pack("<B3xIxBB9x", 1, 0x54575300, 2, 40))
     pair.call("tws_keys_exchange", 0x1E296EE, 0, 0, 0, OUTPUT, result=True)
     pair.call("tws_keys_event", 0x1E29708, 0, 21)
+
+    # The sequence and payload use the masked snapshot. The result uses a
+    # fresh length from the same bank, even after its selector has changed.
+    for bank, count, replacement in ((0, 16, 0), (1, 8, 16), (0, 0, 8)):
+        for cpu in pair.both:
+            cpu.store(OUTPUT, bytes([0xA5])*18)
+            cpu.write(CONTROLLER+83, "BB", 7, bank)
+            cpu.write(CONTROLLER+174, "BB", 4, 4)
+            cpu.write(CONTROLLER+174+bank, "B", count)
+            switch_key_bank(cpu, bank, replacement)
+        size = pair.call("tws_keys_build", 0x1E29624, 0, OUTPUT, 0, result=True)
+        require(size == (replacement+1 if replacement else 0), "Live TWS bank length")
+        packet = bytes([7])+bytes(range(16*bank, 16*bank+count)) if count else b""
+        require(pair.factory.load(OUTPUT, 18) == packet.ljust(18, b"\xa5"), "TWS key snapshot")
     return pair.results()
 
 

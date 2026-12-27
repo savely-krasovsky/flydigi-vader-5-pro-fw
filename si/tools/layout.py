@@ -294,6 +294,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.thread)"
         elif item.section == ".text.tws_media_build":
             selector = "*.lto.o(.text.tws_media_sync_code)"
+        elif item.section == ".text.tws_keys_build":
+            selector = "*.lto.o(.text.classic_tws_code.keys)"
         elif item.section == ".text.tws_discard_clocks":
             selector = "*.lto.o(.text.classic_tws_code.data)"
         elif item.section == ".text.tws_tx_alloc":

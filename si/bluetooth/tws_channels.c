@@ -4,13 +4,12 @@ enum {
     LINK = 1,
     LMP = 2,
     AFH = 3,
-    KEYS = 8,
     CALL = 9,
     POWER = 10,
     SLOT = 13,
 };
 
-/* Channels with exported protocol handlers live here. The audio
+/* Channels with exported protocol handlers live here. Audio and button
  * modules own their descriptors and keep their callbacks private. */
 const TwsChannel tws_transport_channels[] = {
     {LINK, 2, tws_link_build, NULL, tws_link_exchange, NULL, NULL, NULL},
@@ -21,8 +20,6 @@ const TwsChannel tws_transport_channels[] = {
 };
 
 const TwsChannel tws_peer_channels[] = {
-    {KEYS, 1, tws_keys_build, tws_keys_sent, tws_keys_exchange, tws_keys_sent, tws_keys_receive,
-     tws_keys_event},
     {CALL, 1, tws_call_build, tws_call_sent, tws_call_exchange, tws_call_sent, tws_call_receive,
      tws_call_event},
 };

@@ -1955,7 +1955,7 @@ baseband role when supplying the addresses and nonces to the SDK.
 The [BR23 channel numbers](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/include_lib/btctrler/classic/tws_event.h)
 identify a [ten-entry registry](reconstruction/tws_channels.ld) after
 the Classic link manager. The [protocol handlers](bluetooth/tws_channels.c)
-share it with the private SBC and local media callbacks. Tests resolve the
+share it with private SBC, key and local media callbacks. Tests resolve the
 original pointers to symbols and check all six callback slots per channel.
 The layout link reproduces the entire 280-byte table, including null
 entries and shared callbacks. The [audio tests](tests/diff_tws.py) also
@@ -1963,9 +1963,13 @@ check the arguments passed between callbacks. Media events 51 and 52
 forward a pointer to the packet sequence byte, while event 53 acknowledges
 the queue with an empty request.
 The [key channel](bluetooth/tws_keys.c) alternates two 16-byte banks and
-suppresses repeated sequence numbers. On receive, the original advances
-by two bytes for every eight bytes counted. The test delivers distinct
-actions to the system event queue, including this cursor behavior. The
+suppresses repeated sequence numbers. With interrupts masked, it copies
+the selected bank using the count sampled before marking the sequence
+as sent. After unlocking it reads the length of that same bank again.
+The [tests](tests/diff_tws.py) switch banks immediately on return from
+unlock and check the copied bytes and reported length separately.
+On receive, the original advances by two bytes for every eight bytes
+counted. The test checks the resulting actions in the system event queue. The
 [SBC channel](bluetooth/tws_sbc.c) retains a message until acknowledgement.
 Tests invoke these callbacks directly. Their presence does not establish
 that this gamepad uses a TWS peer.
