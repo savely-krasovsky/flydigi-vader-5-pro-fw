@@ -170,6 +170,13 @@ class EventHost(HostTask):
 
     fail_size = None
     peer_comparisons = None
+    handoffs = None
+
+    def event(self, *fields):
+        super().event(*fields)
+        if self.handoffs:
+            for offset, value in self.handoffs.pop(fields, ()):
+                self.write(CONTROLLER+offset, "B", value)
 
     def compare(self, left, right, size, unused):
         if self.peer_comparisons is not None and size == 3:
@@ -258,6 +265,33 @@ def compare(elf, app):
         if request == 17:
             require(pair.factory.read(CONTROLLER+176, "H") == (0x40,) and
                     pair.factory.load(CONTROLLER+178, 4) == sdp, "HID control after encryption")
+    # Connection Complete chooses the incoming or outgoing sequence once.
+    # Each subsequent HCI command uses the live handle. The outgoing path
+    # checks the mode after six ticks and the pending flag after two more.
+    complete = pack("<BH6sBB", 0, 48, b"ABCDEF", 1, 0)
+    packet_type = ("hci", 1, pack("<HBHH", 0x040f, 4, 48, 0x3318))
+    configure(mode=19, request=1)
+    for cpu in pair.both:
+        cpu.handoffs = {packet_type: ((88, 50), (92, 18))}
+    policy = ("hci", 1, pack("<HBHH", 0x080d, 4, 50, 5))
+    require(event(3, complete) == [packet_type, policy], "Incoming policy after HCI delivery")
+
+    for pending in (0, 1):
+        configure(mode=18, request=17)
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+340, "B", 1-pending)
+            cpu.handoffs = {
+                ("delay", 1): ((97, 1),),
+                ("delay", 6): ((88, 51), (92, 19)),
+                ("delay", 2): ((88, 52), (340, pending)),
+            }
+        policy = ("hci", 1, pack("<HBHH", 0x080d, 4, 51, 15))
+        expected = [("delay", 1), ("delay", 6), policy, ("delay", 2)]
+        if pending:
+            expected.append(("hci", 1, pack("<HBH", 0x0411, 2, 52)))
+        require(event(3, complete) == expected and all(not cpu.handoffs for cpu in pair.both),
+                "Outgoing policy and pending request after task delays")
+
     for code in (4, 22, 23, 24, 49, 51, 255):
         for last in (0, 1):
             configure()
