@@ -1,4 +1,5 @@
 #include "bluetooth/gatt.h"
+#include "bluetooth/bytes.h"
 #include "bluetooth/acl_reply.h"
 #include "reconstruction/ram.h"
 #include "reconstruction/catalog.h"
@@ -78,11 +79,11 @@ static bool characteristic_list(AttBearer bearer, AclReplies *replies, unsigned 
     } else if (start == 47 && end == HID_BATTERY_CCCD) {
         ATT_SEND_REPLY(reply->standard, catalog.battery_value, bearer);
     } else if (start == 22 && end == 40) {
-        ATT_SEND_REPLY(reply->standard, catalog.touch_values, bearer);
+        ATT_SEND_REPLY(reply->declarations, catalog.touch_values, bearer);
     } else if (start == 41 && end == 49) {
-        ATT_SEND_REPLY(reply->standard, catalog.image_values, bearer);
+        ATT_SEND_REPLY(reply->declarations, catalog.image_values, bearer);
     } else if (start == 16 && end == 21) {
-        ATT_SEND_REPLY(reply->standard, catalog.gamepad_values, bearer);
+        ATT_SEND_REPLY(reply->declarations, catalog.gamepad_values, bearer);
     } else if (start == 9 && end == 15) {
         ATT_SEND_REPLY(reply->standard, catalog.device_values, bearer);
     } else {
@@ -254,17 +255,21 @@ static void read_groups(const AttQuery *query, AclPrimary *reply)
 
 void att_receive(const AttQuery *query, AclReplies *replies)
 {
-    /* Write Request and Write Command carry an opcode and a handle. */
-    enum { WRITE_HEADER = 3 };
-    switch (query->pdu[0]) {
+    uint8_t opcode = query->pdu[0];
+    switch (opcode) {
         case ATT_WRITE:
-            att_write_request(query->start, query->pdu + WRITE_HEADER,
-                              query->l2cap_length[0] - WRITE_HEADER);
+        case ATT_WRITE_COMMAND: {
+            AttWriteHeader *prefix = &replies->primary->request;
+            prefix->opcode = opcode;
+            __builtin_memcpy(prefix->handle, &query->start, sizeof prefix->handle);
+            const uint8_t *value = query->pdu + sizeof *prefix;
+            if (prefix->opcode == ATT_WRITE)
+                att_write_request(bt_load16(prefix->handle), value, query->l2cap_length);
+            else
+                att_write_command(value, query->l2cap_length[0] - (int)sizeof *prefix,
+                                  replies->primary->transfer.serial);
             break;
-        case ATT_WRITE_COMMAND:
-            att_write_command(query->pdu + WRITE_HEADER, query->l2cap_length[0] - WRITE_HEADER,
-                              replies->transfer->serial);
-            break;
+        }
         case ATT_READ:
             att_read(query->start, query->bearer, replies->primary);
             break;

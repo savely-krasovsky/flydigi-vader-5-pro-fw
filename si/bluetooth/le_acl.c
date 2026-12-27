@@ -33,10 +33,12 @@ static inline void receive_value(const uint8_t *value, int length)
     controller.le_received = 1;
 }
 
-void att_write_request(uint16_t handle, const uint8_t *value, int length)
+void att_write_request(uint16_t handle, const uint8_t *value, const uint8_t *l2cap_length)
 {
     if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
-        receive_value(value, length);
+        /* The HID profile never reads the length. The serial path
+         * samples it only after selecting the active profile. */
+        receive_value(value, l2cap_length[0] - (int)sizeof(AttWriteHeader));
         att_write_complete();
         controller.le_subscribed = 1;
         controller.peer_state = 1;
