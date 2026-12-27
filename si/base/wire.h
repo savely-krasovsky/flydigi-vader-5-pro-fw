@@ -33,10 +33,21 @@ typedef enum {
 typedef enum { ACTION_OFF, ACTION_CONNECT, ACTION_PAIR } Action;
 
 typedef struct {
-    uint8_t percent, lx, ly, rx, ry;
+    uint8_t percent;
+    union {
+        uint8_t axes[4];
+        struct {
+            uint8_t lx, ly, rx, ry;
+        };
+    };
     uint8_t buttons[4], reserved;
     int16_t gyro[3], accel[3];
-    uint8_t lt, rt;
+    union {
+        uint8_t triggers[2];
+        struct {
+            uint8_t lt, rt;
+        };
+    };
 } MainSample;
 
 typedef struct {
@@ -92,7 +103,9 @@ typedef struct {
     uint8_t checksum;
 } Frame;
 
-_Static_assert(sizeof(MainSample) == 24 && offsetof(MainSample, buttons) == 5, "Main output");
+_Static_assert(sizeof(MainSample) == 24 && offsetof(MainSample, axes) == 1 &&
+                   offsetof(MainSample, buttons) == 5,
+               "Main output");
 _Static_assert(offsetof(MainSample, gyro) == 10 && offsetof(MainSample, accel) == 16, "IMU");
 _Static_assert(offsetof(MainSample, lt) == 22 && offsetof(MainSample, rt) == 23, "triggers");
 _Static_assert(sizeof(BoardReport) == 10 && offsetof(BoardReport, buttons) == 1, "SI input");
