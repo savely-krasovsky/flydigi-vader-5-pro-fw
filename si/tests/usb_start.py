@@ -13,6 +13,65 @@ from machine import require
 from usb import ADDRESS, COUNT
 
 
+SILENT = bytes.fromhex("00 01 40 40")
+
+
+def usb_irq(cpu, *, bus=0, tx=1, rx=0, setup=None):
+    """Raise the hardware pending bits. SI supplies the endpoint masks."""
+    cpu.control_packets.clear()
+    cpu.usb.update({2: tx, 3: 0, 4: rx, 5: 0, 6: bus})
+    if tx:
+        cpu.usb[0, TX] = int(setup is not None)
+    if setup is not None:
+        cpu.store(cpu.regs[ADDRESS], setup)
+    interrupt(cpu, IRQ)
+
+
+def enumerate_switch(cpu, pulse):
+    work, = cpu.read(CONTROLLER+412, "I")
+
+    def request(kind, command, value, length):
+        data = pulse(setup=pack("<BBHHH", kind, command, value, 0, length))
+        for _ in range(10):
+            if cpu.read(work+513, "B") == (0,):
+                return data
+            data += pulse()
+        raise AssertionError("Unfinished control transfer")
+
+    pulse(bus=4, tx=0)
+    device = request(0x80, 6, 0x100, 18)
+    require(len(device) == 18 and device[8:12] == pack("<HH", 0x57E, 0x2009), "Switch VID/PID")
+    request(0, 5, 17, 0)
+    require(cpu.usb[0] == 0, "Address applied before status")
+    pulse()
+    require(cpu.usb[0] == 17, "Device address")
+    header = request(0x80, 6, 0x200, 9)
+    size = int.from_bytes(header[2:4], "little")
+    config = request(0x80, 6, 0x200, size)
+    require(size == len(config) == 41 and header == config[:9], "USB configuration")
+    request(0, 9, 1, 0)
+    require(cpu.read(work+532, "B") == (4,), "Configured USB device")
+    require(len(request(0x81, 6, 0x2200, 255)) == 203, "HID descriptor")
+    require(cpu.regs[ADDRESS+4] == TX_DMA and cpu.regs[ADDRESS+16] == RX_DMA and
+            cpu.usb[9] & 4, "EP1 IN and EP2 OUT enabled")
+
+
+def stage_output(cpu, data):
+    cpu.store(RX_DMA, data.ljust(64, b"\0"))
+    cpu.usb.update({(2, 20): 1, (2, 22): 64, (2, 23): 0})
+
+
+def start_reports(cpu, output, frame):
+    require(frame()[:10] == b"\x81\x01\0\x03" + cpu.load(CONTROLLER+644, 6), "Address report")
+    for command in (2, 3):
+        output(bytes((0x80, command)))
+        require(frame()[:2] == bytes((0x81, command)), "Handshake")
+    for counter, (command, value) in enumerate(((3, 0x30), (0x48, 1))):
+        output(bytes((1, counter)) + SILENT*2 + bytes((command, value)))
+        ack = frame()
+        require(ack[0] == 0x21 and ack[13:15] == bytes((0x80, command)), "Switch subcommand")
+
+
 def compare_usb(original, rebuilt, pointers):
     pair = original, rebuilt
     pointers = power_pointers(rebuilt, pointers)
@@ -45,51 +104,20 @@ def compare_usb(original, rebuilt, pointers):
         require(original.usb == rebuilt.usb and original.transfers == rebuilt.transfers,
                 "USB register transactions")
 
-    def pulse(*, bus=0, tx=1, rx=0, setup=None):
-        # Drive the pending bits only. The masks belong to the SI driver.
+    def pulse(**pending):
         for cpu in pair:
-            cpu.control_packets.clear()
-            cpu.usb.update({2: tx, 3: 0, 4: rx, 5: 0, 6: bus})
-            if tx:
-                cpu.usb[0, TX] = int(setup is not None)
-            if setup is not None:
-                cpu.store(cpu.regs[ADDRESS], setup)
-            interrupt(cpu, IRQ)
+            usb_irq(cpu, **pending)
         compare_state(*pair, pointers)
         check_port()
         require(original.control_packets == rebuilt.control_packets, "Control DMA packets")
         return b"".join(original.control_packets)
 
-    def request(kind, command, value, length):
-        data = pulse(setup=pack("<BBHHH", kind, command, value, 0, length))
-        for _ in range(10):
-            if original.read(work+513, "B") == (0,):
-                return data
-            data += pulse()
-        raise AssertionError("Unfinished control transfer")
-
     check_port()
-    pulse(bus=4, tx=0)
-    device = request(0x80, 6, 0x100, 18)
-    require(len(device) == 18 and device[8:12] == pack("<HH", 0x57E, 0x2009), "Switch VID/PID")
-    request(0, 5, 17, 0)
-    require(original.usb[0] == 0, "Address applied before status")
-    pulse()
-    require(original.usb[0] == 17, "Device address")
-    header = request(0x80, 6, 0x200, 9)
-    size = int.from_bytes(header[2:4], "little")
-    config = request(0x80, 6, 0x200, size)
-    require(size == len(config) == 41 and header == config[:9], "USB configuration")
-    request(0, 9, 1, 0)
-    require(original.read(work+532, "B") == (4,), "Configured USB device")
-    require(len(request(0x81, 6, 0x2200, 255)) == 203, "HID descriptor")
-    require(original.regs[ADDRESS+4] == TX_DMA and original.regs[ADDRESS+16] == RX_DMA and
-            original.usb[9] & 4, "EP1 IN and EP2 OUT enabled")
+    enumerate_switch(original, pulse)
 
     def output(data):
         for cpu in pair:
-            cpu.store(RX_DMA, data.ljust(64, b"\0"))
-            cpu.usb.update({(2, 20): 1, (2, 22): 64, (2, 23): 0})
+            stage_output(cpu, data)
         pulse(tx=0, rx=4)
         require(original.read(CONTROLLER, "B") == (1,), "Switch inbox")
 
@@ -106,19 +134,11 @@ def compare_usb(original, rebuilt, pointers):
                 cpu.usb[1, TX] &= ~1  # The host consumed the DMA packet.
             return data
 
-    require(frame()[:10] == b"\x81\x01\0\x03" + original.load(CONTROLLER+644, 6), "Address report")
-    for command in (2, 3):
-        output(bytes((0x80, command)))
-        require(frame()[:2] == bytes((0x81, command)), "Handshake")
-    silent = bytes.fromhex("00 01 40 40")
-    for counter, (command, value) in enumerate(((3, 0x30), (0x48, 1))):
-        output(bytes((1, counter)) + silent*2 + bytes((command, value)))
-        ack = frame()
-        require(ack[0] == 0x21 and ack[13:15] == bytes((0x80, command)), "Switch subcommand")
+    start_reports(original, output, frame)
     for buttons, bit in ((1, 2), (4, 1), (0, 0)):
         data = frame(buttons)
         require(data[0] == 0x30 and data[5] == bit, "Main direction on Switch USB")
-    output(bytes.fromhex("10 00 80 40 41 40") + silent)
+    output(bytes.fromhex("10 00 80 40 41 40") + SILENT)
     frame(report=False)
     frame(motors=bytes((204, 0)))
     require(original.contents() == rebuilt.contents() == saved, "USB session changed NOR")

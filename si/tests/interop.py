@@ -43,7 +43,7 @@ class ArmBus:
         self.read = None
         self.selected = False
         self.received = None
-        self.clocks = 0
+        self.replies = bytearray()
         cpu.mem_map(0x40010000, 4096)
         cpu.mem_map(0x40003000, 4096)
         cpu.mem_write(self.PA_ODR, b"\0\x80")
@@ -52,11 +52,15 @@ class ArmBus:
             cpu.hook_add(uc.UC_HOOK_MEM_WRITE, self.write, begin=register, end=register)
         cpu.hook_add(uc.UC_HOOK_MEM_READ, self.read_data, begin=self.SPI_DATA, end=self.SPI_DATA)
 
+    @property
+    def clocks(self):
+        return len(self.replies)
+
     def write(self, cpu, access, address, width, value, data):
         if address == self.SPI_DATA:
             require(self.selected and self.received is None, "Clock or read sequence")
             self.received = self.si.clock(value & 255)
-            self.clocks += 1
+            self.replies.append(self.received)
         elif address == self.PA_ODR:
             self.selected = not value & (1 << 15)
             require(self.read is not None, "Main did not drive MOSI before CS")
@@ -73,8 +77,7 @@ class ArmBus:
         self.received = None
 
 
-def identify(arm, si):
-    """Run Main's identity builder and exchange both firmware versions."""
+def init_identity(arm):
     # Only the client runs on Main. Its settings store is uninitialized, so
     # device_init uses the default model. Supply a synthetic STM32 UID and
     # clear reset flags. Main supplies the prefix and replaces the first byte.
@@ -83,6 +86,12 @@ def identify(arm, si):
     arm.cpu.mem_write(0x1FFFF7E8, b"\xf0"+bytes(range(11)))
     arm.call(sym("device_init"), limit=300000)
     info = arm.call(sym("device_info"))
+    return info
+
+
+def identify(arm, si):
+    """Run Main's identity builder and exchange both firmware versions."""
+    info = init_identity(arm)
     model = arm.cpu.mem_read(info+field("DeviceInfo.model"), 1)[0]
     serial = bytes(arm.cpu.mem_read(info+field("DeviceInfo.serial"), 13))
     version = info+field("DeviceInfo.main_version")
@@ -106,9 +115,10 @@ def identity_queries(serial, version):
 class ScheduledCompanion(SpiClock, FirstBoot):
     """Clock one byte at a time while SI tasks keep their live contexts."""
 
-    def __init__(self, elf):
-        super().__init__(elf=elf)
-        load_image(self, elf)
+    def __init__(self, elf=None, *, app=None):
+        super().__init__(elf=elf, app=app)
+        if elf is not None:
+            load_image(self, elf)
         self.requests = []
         self.remaining = 0
 
