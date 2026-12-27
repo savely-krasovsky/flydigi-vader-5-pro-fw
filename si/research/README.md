@@ -64,6 +64,37 @@ the other 473 untested.
 system and CPU libraries after link-time optimization. These experiments
 are independent of both the PASS262 replay and the SI build.
 
+## Comparing PI32v2 toolchains
+
+Start with the [SI prerequisites](../README.md#tools-and-reference).
+Keep each version and profile in a fresh output directory. Make tracks
+changes to the sources but cannot detect a change of compiler executable.
+
+For the earlier Linux release, extract `common` and `pi32v2` from
+[JieLi 20250324.1](https://jl-update.oss-cn-shenzhen.aliyuncs.com/jieli-linux-toolchains-20250324.1.tar.xz)
+under `work/si/jieli-linux-toolchains-20250324.1`. Its archive SHA-256 is
+`f686586bcfb45e0f0bb27fd2b39c7a7f313cb4f0e88a66a14da621ffa8225958`.
+Run from the repository root.
+
+```sh
+old="$PWD/work/si/jieli-linux-toolchains-20250324.1/pi32v2/bin/clang"
+make -C si OUT=out/local26 all match
+make -C si OUT=out/local25 PI32_CLANG="$old" all match
+make -C si OUT=out/sdk26 SDK=1 all match image out/sdk26/application.bin
+make -C si OUT=out/sdk25 SDK=1 PI32_CLANG="$old" all match image out/sdk25/application.bin
+work/si/venv/bin/python si/research/compiler/compare.py si/out/local26 si/out/local25
+work/si/venv/bin/python si/research/compiler/compare.py --sdk si/out/sdk26 si/out/sdk25
+```
+
+The check compares each ELF entry point, the ordered load segments
+(addresses, memory sizes, flags and contents) and the full range reports.
+The SDK comparison also includes both packaged applications. Debug paths
+and other ELF metadata outside the load segments can differ.
+
+At `702ff332` both releases produced the same results in each profile.
+This rules out a difference between those two toolchains for that source
+tree. It does not identify the manufacturer's compiler.
+
 ## Storage of two-state flags
 
 Run `python3 si/research/compiler/check_usb_flags.py` from the repository
