@@ -346,6 +346,105 @@ def compare_controller_mail(elf, app):
     return pair.results()
 
 
+def compare_mail_retry(elf, app):
+    """Block a producer on a full controller mailbox and resume its real call frame."""
+    from context import Contexts, TASK_ENTRY
+    from diff_tasks import NAME
+    from kernel import DEADLINE, READY, SCHEDULER, STORAGE, TICKS
+
+    pair = KernelPair(elf, app, ((SCHEDULER, 52), (READY, 268), (STORAGE, 64)), Contexts)
+    entry, link, connection = TASK_ENTRY + 4, 0x18000, 0x11424
+    for cpu in pair.both:
+        cpu.prepare((0, 7), (5, 10))
+        cpu.write(NAME, "12s", b"btctrler")
+        cpu.write(connection + 88, "H", 0x2A)
+        cpu.write(connection + 116, "I", link)
+    pair.call("mailbox_init", 0x279C)
+    pair.call("task_launch", 0x1E29986, entry, NAME)
+    worker = pair.call("task_find", 0x14EA, NAME, result=True)
+    queue = pair.call("mailbox_find", 0x1552, worker, result=True)
+    producer = pair.factory.tasks[1]
+    # A suspended task's saved stack pointer includes its private C frame.
+    # Compare the remaining TCB fields and the complete 512-byte mailbox.
+    pair.windows += ((worker + 4, 88), (producer + 4, 88), (queue, 80 + 512))
+    for cpu in pair.both:
+        cpu.entries[entry] = worker
+        cpu.cpu.add_breakpoint(entry)
+        cpu.tops[worker] = cpu.read(worker + 64, "I")[0] + 4 * cpu.read(worker + 4, "I")[0]
+        require(cpu.start() == producer, "Producer must start above the controller")
+    pair.check("Controller ready")
+
+    def run(expected, name, pc, *args, status=None):
+        interrupts = []
+        for cpu in pair.both:
+            current = cpu.invoke(name, pc, *args) if pc else cpu.tick()
+            require(current == expected, f"{name}: scheduled the wrong task")
+            if status is not None:
+                require(cpu.cpu.r[0] == status, f"{name}: unexpected return value")
+            interrupts.append(cpu.cpu.get_reg("irq_entries"))
+        require(interrupts[0] == interrupts[1], f"{name}: interrupt count")
+        pair.check(name)
+
+    def receive(*words):
+        run(worker, "task_wait", 0x2646, STORAGE, status=13)
+        require(pair.factory.read(STORAGE, f"{len(words)}I") == words, "Controller FIFO order")
+
+    for name, pc, args, message in (
+            ("controller_post_link", 0x1E17F6C, (link, 2, 1, 0), (0x400001, link, 1, 0)),
+            ("controller_post", 0x1E17EEA, (0x400002, 2, 7, 8), (0x400002, 7, 8)),
+            ("controller_link_command", 0x1E18246, (0x2A, 2, 0x406, 0x13),
+             (0x400003, connection, 0x406, 0x13))):
+        for i in range(8):
+            for cpu in pair.both:
+                cpu.write(STORAGE, "15I", i, *range(1, 15))
+            run(producer, "task_post", 0x259E, NAME, 0x400002, 15, STORAGE, status=0)
+        require(pair.factory.read(queue + 56, "I") == (128,), "Full controller mailbox")
+        now, = pair.factory.read(TICKS, "I")
+        run(worker, name, pc, *args)
+        require(pair.factory.read(DEADLINE, "I") == (now + 2,), "First controller retry")
+        if name == "controller_link_command":
+            # The sender resolved the handle before it blocked. Changing the
+            # live connection must not trigger a second lookup on resumption.
+            for cpu in pair.both:
+                cpu.write(connection + 88, "H", 0)
+        # Keep the mailbox full through the first retry. Freeing one record
+        # then permits delivery only at the second two-tick deadline.
+        run(worker, "Blocked producer", None)
+        run(worker, "Retry while full", None)
+        require(pair.factory.read(DEADLINE, "I") == (now + 4,), "Second controller retry")
+        receive(0x400002, 0, *range(1, 15))
+        run(worker, "Space available", None)
+        run(producer, "Retry succeeds", None, status=None if name == "controller_post" else 0)
+        require(pair.factory.read(queue + 56, "I") == (112 + len(message),), "Queued retry")
+        run(worker, "task_delay", 0x1908, 1)
+        for i in range(1, 8):
+            receive(0x400002, i, *range(1, 15))
+        receive(*message)
+        require(pair.factory.read(queue + 56, "I") == (0,), "Duplicate controller delivery")
+        run(producer, "Resume producer", None)
+
+    # The ordinary command API rejects both 16 words and a negative count
+    # before reading any arguments or publishing a queue entry.
+    for count in (16, 0xFFFFFFFF):
+        for cpu in pair.both:
+            core = cpu.cpu
+            assertion = cpu.symbols.get("cpu_assert_debug", 0x1E003AC)
+            core.add_breakpoint(assertion)
+            core.pc = cpu.symbols.get("controller_post", 0x1E17EEA)
+            core.set_reg("sp", cpu.tops[producer])
+            core.set_reg(0, 0x400002)
+            core.set_reg(1, count)
+            cpu.resume(core.pc, 64, (assertion,))
+            require(core.pc == assertion, "Controller message argument limit")
+            # A returning diagnostic would hit the caller's fallback loop.
+            spin = core.get_reg("rets")
+            core.pc = spin
+            require(cpu.run(1) == 1 and core.pc == spin, "Controller assertion fallback")
+            require(cpu.read(queue + 56, "I") == (0,), "No rejected controller message")
+        pair.check("Controller message limit")
+    return pair.results()
+
+
 def compare_dispatch(elf, app):
     pair = start_controller(elf, app)
     info, host, pool, worker = 0x4D58, 0x18600, 0x18700, 0xE594
