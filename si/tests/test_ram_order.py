@@ -8,6 +8,7 @@ from pi32v2_emu.encoding import enc
 
 from diff_kernel import KernelPair
 from machine import DATA, DATA_SIZE, FLASH, Machine
+from memory import BASE, PAGE, TABLE, VALID, Stacks
 from ram_order import ALIAS, OrderedCore, PointerBindings
 
 
@@ -70,6 +71,42 @@ class RamOrderTests(unittest.TestCase):
         self.assertEqual(io, [(0x100000, 4, False, None)])
         self.assertEqual(cpu.take(), [("write", 65, 1, 0x34), ("read", 64, 4, 0x3400)])
         self.assertEqual((cpu.reads, cpu.writes), (1, 1))
+
+    @patch.dict("os.environ", SI_RAM_ORDER="1")
+    def test_mapped_page_boundaries(self):
+        class Mapped(Stacks):
+            ordered_windows = ((2 * PAGE - 4, 4), (4 * PAGE, 4))
+
+        model = Mapped(app=bytes(DATA - FLASH + DATA_SIZE))
+        cpu = model.cpu
+        cpu.watch_pages(BASE, 3 * PAGE, model.spans)
+        cpu.mmu(BASE, 3 * PAGE, TABLE, 7, VALID, VALID - 1)
+        model.write(TABLE, "3H", VALID | 1, VALID | 4, VALID | 6)
+        cpu.poke(0, enc("st.w", b=1, d=0) + enc("ld.w", b=1, d=2) +
+                 enc("ld.w", b=3, d=4) + enc("ld.w", b=5, d=6) + enc("st.w", b=1, d=0))
+        cpu.set_reg(0, 0x12345678)
+        cpu.set_reg(1, BASE + PAGE - 2)
+        cpu.set_reg(3, ALIAS + 4 * PAGE)
+        cpu.set_reg(5, BASE + PAGE)
+        self.assertEqual(cpu.run(4), 4)
+        self.assertEqual((cpu.r[2], cpu.r[4], cpu.r[6]), (0x12345678, 0x1234, 0x1234))
+        self.assertEqual(cpu.take(), [
+            ("write", 2 * PAGE - 2, 2, 0x5678), ("write", 4 * PAGE, 2, 0x1234),
+            ("read", 2 * PAGE - 2, 2, 0x5678), ("read", 4 * PAGE, 2, 0x1234),
+            ("read", 4 * PAGE, 4, 0x1234), ("read", 4 * PAGE, 4, 0x1234),
+        ])
+        model.copy(8 * PAGE, BASE + PAGE - 2, 4, 0)
+        self.assertEqual(cpu.take(), [
+            ("memcpy source", 2 * PAGE - 2, 2, b"\x78\x56"),
+            ("memcpy source", 4 * PAGE, 2, b"\x34\x12"),
+        ])
+        # Replacing the second page changes the physical destination immediately.
+        model.write(TABLE+2, "H", VALID | 6)
+        cpu.set_reg(0, 0x5555aaaa)
+        self.assertEqual(cpu.run(1), 1)
+        self.assertEqual(model.read(BASE+PAGE-2, "I"), (0x5555aaaa,))
+        self.assertEqual(model.read(4*PAGE, "H"), (0x1234,))
+        self.assertEqual(cpu.take(), [("write", 2 * PAGE - 2, 2, 0xaaaa)])
 
     def test_transient_store(self):
         a, b = (OrderedCore(((64, 4),)) for _ in range(2))
