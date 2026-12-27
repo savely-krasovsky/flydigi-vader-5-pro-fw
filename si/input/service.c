@@ -258,8 +258,10 @@ void gamepad_service(void)
         case MODE_BLUETOOTH:
             xbox_update(sample.buttons, hat, sample.lt, sample.rt);
             break;
-        case MODE_FLASHPLAY:
-            flashplay_frame();
+        case MODE_FLASHPLAY: {
+            FlashplayInput input;
+            flashplay_frame(&input);
             break;
+        }
     }
 }

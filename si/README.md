@@ -432,11 +432,18 @@ also change all four axes after each wireless report byte. Xbox samples
 right X after sending both left coordinates to the work buffer. Switch
 publishes the first packed byte of each stick before reading Y and uses
 the same four coordinates again for the simple report. The tests compare
-RAM, USB endpoint data, HCI packets, queued messages and defined
-Flashplay fields. A four-frame press, hold and release trace checks
+RAM, USB endpoint data, HCI packets, queued messages and the complete
+Flashplay touch report. A four-frame press, hold and release trace checks
 the first contact and both motor outputs together. It covers all four
 output modes as well as direct input, which skips contact processing
 but still drives the feedback binding.
+
+The loop saves thirteen words and reserves 52 bytes for local variables.
+The Flashplay input starts at offset 0, the wired stick snapshot at 16
+and the touch report at 24. Switching to direct input releases previously
+active contacts. When one or two slots are released, the remaining slots
+retain their previous contents. Tests seed the buffer with different
+bytes in each position and check all 16 bytes sent to the host.
 
 The [motion mapper](profile/motion.c) uses a single pair of signed
 coordinates for the whole frame. The tests trace all seven curve call
