@@ -49,7 +49,36 @@ SECTIONS
     INCLUDE catalog.ld
     /* A missing peer record leaves saved addresses in the controller
      * task's buffer. They are copied verbatim, including the VM reader,
-     * its descriptor, and return PCs in RTC, interrupt and queue code. */
+     * its descriptor, and return PCs in RTC, interrupt and queue code.
+     * After the first boot the saved RF trim skips a measurement. The
+     * stack then contains a file mode pointer and a PC from sd_open. */
+    .descriptors catalog_end : AT(ADDR(.descriptors)) {
+        *(.rodata.sdp_services)
+        *(.rodata.otg_port .rodata.idle_app_name .rodata.charger_name)
+        */bluetooth/commands.o(.rodata.*)
+        /* The empty command format shares the terminator of "(null)". */
+        */system/diagnostic.o(.rodata.str1.1)
+        */bluetooth/lmp*.o(.rodata.*_fields)
+    }
+    /* The linker shares the file mode "r" with the suffix of "edr". */
+    .names 0x1e16456 : AT(ADDR(.names)) {
+        */bluetooth/classic_sleep.o(.rodata.str1.1)
+        */storage/address.o(.rodata.str1.1)
+        names_end = .;
+    }
+    /* application_event is the other callback covered by a listener CRC. */
+    .services 0x1e2b18c : AT(ADDR(.services)) {
+        *(.text.application_event)
+        */system/application.o(.text .text.*)
+        */system/app_start.o(.text .text.*)
+        */storage/file_open.o(.text .text.*)
+        */storage/file_io.o(.text.file_attributes)
+        *.lto.o(.text.file_close .text.file_flash_offset)
+        */storage/file_io.o(.text .text.*)
+        *.lto.o(.text.sd_mount)
+        *.lto.o(.text.sd.path)
+        services_end = .;
+    }
     .vm 0x1e0d574 : AT(ADDR(.vm)) {
         */storage/backend.o(.text.vm_accept)
         *(.text.vm.access)
@@ -93,7 +122,11 @@ SECTIONS
         */switch/*.o(.text .text.*)
         *.lto.o(.text.switch.reports .text.switch_end_write)
         */storage/*.o(.text .text.*)
-        *.lto.o(.text.file_* .text.sd.path .text.sd_* .text.update.client)
+        *.lto.o(.text.file_* .text.sd_* .text.update.client)
+        */system/timer_clock.o(.text .text.*)
+        */system/tick.o(.text .text.*)
+        */system/sleep.o(.text .text.*)
+        */system/stack.o(.text .text.*)
     }
     ASSERT(. <= ADDR(.vm), "Device and input code overlaps record access")
     .profiles vm_end : AT(ADDR(.profiles)) {
@@ -106,6 +139,8 @@ SECTIONS
          * response builders alongside the controller transport. */
         */bluetooth/host*.o(.text .text.*)
         *.lto.o(.text.host_acl)
+        */bluetooth/att.o(.text .text.*)
+        */bluetooth/transport.o(.text .text.*)
         */bluetooth/smp*.o(.text .text.*)
         */bluetooth/hid_*.o(.text .text.*)
         *.lto.o(.text.sdp.reply)
@@ -127,7 +162,7 @@ SECTIONS
         *(.rodata EXCLUDE_FILE (*/bluetooth/radio_pll.o) .rodata.*)
     }
     ASSERT(. <= ADDR(.catalog), "Application constants overlap the catalog")
-    .radio catalog_end : AT(ADDR(.radio)) {
+    .radio names_end : AT(ADDR(.radio)) {
         */bluetooth/*.o(.text .text.*)
         *.lto.o(.text.idle_start .text.idle_stop .text.idle_timeout)
         *.lto.o(.text.link_task_code .text.activity_*)
@@ -144,9 +179,8 @@ SECTIONS
     .apps : AT(ADDR(.apps)) {
         */system/apps.o(.text .text.*)
     }
-    /* application_event is the other callback covered by a listener CRC. */
-    .services 0x1e2b18c : AT(ADDR(.services)) {
-        *(.text.application_event)
+    ASSERT(. <= ADDR(.services), "Radio and app handlers overlap services")
+    .tasks services_end : AT(ADDR(.tasks)) {
         */system/*.o(.text .text.*)
         *.lto.o(.text.system.timer .text.heap.* .text.event_*)
     }

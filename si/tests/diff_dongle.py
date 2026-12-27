@@ -131,11 +131,11 @@ def boot_model():
             records[121] = bytes((0x53, mode, 0, action))
             payload = b"".join(entry(k, data) for k, data in records.items())
             self.store(VM_DATA+4, payload)
-            self.dispatch(calibrated, VM_DATA+4+len(payload))
+            self.dispatch(calibrated, VM_DATA+4+len(payload), oscillator_saved=calibrated)
             require(self.load(CONTROLLER+5368, 380) == records[104][2:], "Persistent peer history")
             require(self.load(CONTROLLER+626, 6) == records[119][38:44], "Switch peer")
 
-        def dispatch(self, calibrated, trim_address):
+        def dispatch(self, has_trim, trim_address, *, oscillator_saved):
             from bus import REGISTERS
             self.start()
             c = self.cpu
@@ -145,7 +145,7 @@ def boot_model():
                 self.regs.setdefault(address, 0)
             target = self.symbols.get("user_task", 0x1E0A76E)
             c.add_breakpoint(target)
-            budget = 3000000 if calibrated else 9000000
+            budget = 3000000 if has_trim else 9000000
             for tick in range(8):
                 if self.resume(c.pc, budget, (target,), allow_idle=True) == target:
                     break
@@ -171,8 +171,10 @@ def boot_model():
                 require(self.read(VECTORS+4*line, "I") == (self.symbols.get(name, pc),), name)
             require(self.read(CONTROLLER+372, "I") == (self.symbols.get("bus_select", 0x1E0413A),),
                     "Main selection callback")
-            require(self.read(RADIO+16, "hB") == (0, calibrated), "Oscillator calibration")
-            if calibrated:
+            # The measured trim in VM 93 can survive a restart while
+            # the oscillator offset in the second btif slot (110) is absent.
+            require(self.read(RADIO+16, "hB") == (0, oscillator_saved), "Oscillator calibration")
+            if has_trim:
                 require(not self.captures and not self.readings, "Unnecessary RF calibration")
             else:
                 require(self.readings[TX, 0] == 920 and self.readings[RX, 0] == 1876,
