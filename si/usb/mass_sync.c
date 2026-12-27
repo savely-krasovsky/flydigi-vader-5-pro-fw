@@ -13,7 +13,7 @@ void mass_wake(UsbDevice *device)
 }
 
 /* The mass-storage task enters the kernel through short RAM branches. */
-KERNEL_RAM(core) MessageResult mass_wait(Message *message)
+KERNEL_RAM(core) MessageResult mass_wait(void *message)
 {
     return mailbox_receive(message);
 }

@@ -101,6 +101,19 @@ def compare(elf, app):
         pair.call("mass_wait", 0x206C, MESSAGE, result=True, budget=30000)
         for cpu in pair.both:
             require(cpu.read(MESSAGE+4, f"{count}I") == words, "Variadic queue arguments")
+    # The mass worker accepts a sixteen-word task frame, including type.
+    for count in (12, 15):
+        words = tuple(range(1, count + 1))
+        for cpu in pair.both:
+            cpu.store(MESSAGE, b"\xa5" * 68)
+            cpu.write(MESSAGE + 80, f"{count}I", *words)
+        require(pair.call("task_post", 0x259E, WORKER_NAME, 0x100000, count, MESSAGE + 80,
+                          result=True) == 0, "Post a mass-storage task frame")
+        require(pair.call("mass_wait", 0x206C, MESSAGE, result=True, budget=30000) == 13,
+                "Receive a mass-storage task frame")
+        for cpu in pair.both:
+            require(cpu.read(MESSAGE, f"{count + 2}I") == (0x100000, *words, 0xa5a5a5a5),
+                    "Mass inbox extent")
     for cpu in pair.both:
         cpu.write(RUNNING, "I", owner)
         wait = cpu.symbols.get("semaphore_wait", 0x2442)
