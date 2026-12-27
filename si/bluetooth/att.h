@@ -32,6 +32,15 @@ _Static_assert(sizeof(LeRequest) == 6, "LE request fields");
 
 enum { LE_HID_PROFILE = 1, LE_SERIAL_PROFILE = 4 };
 
+/* Client Characteristic Configuration Descriptor handles. The same
+ * handle can name a different attribute in the other profile. */
+enum {
+    SERVICE_CHANGED_CCCD = 11,
+    SERIAL_TX_CCCD = 15,
+    HID_UART_CCCD = 41,
+    HID_BATTERY_CCCD = 50,
+};
+
 /* ATT replies retain the two little-endian octets of each H4 field.
  * The packet boundary and broadcast bits have already been stripped. */
 typedef struct {

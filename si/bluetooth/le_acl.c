@@ -45,12 +45,15 @@ static void write_request(uint16_t handle, const uint8_t *value, int length)
         controller.suspend_ticks = 0;
         serial_receive();
     } else if (controller.flashplay.pair == LE_HID_PROFILE) {
+        /* Answer before publishing readiness. The original handle selects
+         * the state transition even if delivery changes the live request.
+         * The firmware does not inspect the written configuration value. */
         att_write_complete();
-        if (handle == 50) {
+        if (handle == HID_BATTERY_CCCD) {
             controller.control_state = 1;
         } else {
             controller.peer_state = 1;
-            if (handle == 41)
+            if (handle == HID_UART_CCCD)
                 controller.interrupt_state = 1;
         }
     }

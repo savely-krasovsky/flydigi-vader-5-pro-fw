@@ -19,11 +19,11 @@ static const uint8_t zero_reply[] = {ATT_PACKET(2), ATT_READ_REPLY, 0, 0};
 static const uint8_t error_reply[] = {ATT_PACKET(5), ATT_ERROR, ATT_READ_BY_TYPE, WORD(3), 10};
 /* The shared constant table supplies the offsets of these H4 templates. */
 const uint8_t word_reply[] = {ATT_PACKET(3), ATT_READ_REPLY, WORD(1)};
-const uint8_t configuration_reply[] = {ATT_PACKET(6), ATT_FIND_INFORMATION_REPLY, 1, WORD(11),
-                                       WORD(CLIENT_CONFIGURATION)};
-const uint8_t descriptor_reply[] = {
-    ATT_PACKET(10), ATT_FIND_INFORMATION_REPLY, 1, WORD(15), WORD(CLIENT_CONFIGURATION),
-    WORD(16),       WORD(GATT_DECLARATION)};
+const uint8_t configuration_reply[] = {ATT_PACKET(6), ATT_FIND_INFORMATION_REPLY, 1,
+                                       WORD(SERVICE_CHANGED_CCCD), WORD(CLIENT_CONFIGURATION)};
+const uint8_t descriptor_reply[] = {ATT_PACKET(10),        ATT_FIND_INFORMATION_REPLY, 1,
+                                    WORD(SERIAL_TX_CCCD),  WORD(CLIENT_CONFIGURATION), WORD(16),
+                                    WORD(GATT_DECLARATION)};
 const uint8_t serial_reply[] = {ATT_PACKET(23), ATT_READ_BY_TYPE_REPLY, 21, WORD(13), 0x10,
                                 WORD(14),       SERIAL_UUID(1)};
 const uint8_t serial_notify[] = {SERIAL_UUID(3)};
@@ -113,7 +113,7 @@ void att_descriptors(uint16_t start)
 {
     uint8_t reply[SHORT_REPLY];
     unsigned size;
-    if (start == 11) {
+    if (start == SERVICE_CHANGED_CCCD) {
         size = sizeof catalog.configuration_reply;
         LOAD_REPLY(reply, catalog.configuration_reply);
     } else {
