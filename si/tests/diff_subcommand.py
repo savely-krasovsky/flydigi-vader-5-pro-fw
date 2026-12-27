@@ -25,9 +25,14 @@ class SwitchHost(Board):
     page = None
     page_source = None
     reroute_at = None
+    at_handoff = ()
 
     def record_phase(self, phase):
         self.phases.append((phase, self.load(CONTROLLER, 6712)))
+        if self.at_handoff and phase in ("USB ready", "ACL send"):
+            for address, value in self.at_handoff:
+                self.write(address, "B", value)
+            self.at_handoff = ()
         if self.reroute_at == phase:
             self.reroute_at = None
             usb, = self.read(CONTROLLER + 520, "B")
@@ -106,6 +111,80 @@ class AcknowledgeHost(Board):
         return steps
 
 
+def prepare_output(cpu, usb, command):
+    cpu.store(CONTROLLER, bytes(6712))
+    cpu.write(CONTROLLER + 88, "B", 0x98)
+    cpu.write(CONTROLLER + 184, "H", 0x2345)
+    cpu.write(CONTROLLER + 123, "BBB", command, 0x15, 0x60)
+    cpu.write(CONTROLLER + 520, "B", usb)
+    cpu.store(INPUT, bytes(80))
+    # The ACL sequence and USB command share byte 10 of the workspace.
+    start = INPUT if usb else INPUT + 9
+    cpu.write(INPUT, "B", 1)
+    cpu.write(INPUT + 9, "B", 1)
+    cpu.write(start + 1, "B", 2)
+    cpu.write(start + 10, "B", command)
+    cpu.observe, cpu.pending, cpu.phases = True, False, []
+    return start
+
+
+def compare_handoff(pair):
+    # Replace the argument on the same route at the publication boundary.
+    # IMU enable can also race a new disconnect request during the USB copy.
+    commands = ((3, 0x30, 0x31), (6, 0, 1), (0x30, 1, 4), (0x40, 0, 1))
+    for usb, (command, before, after), swap in product((0, 1), commands, (0, 1)):
+        if swap:
+            before, after = after, before
+        for cpu in pair.both:
+            start = prepare_output(cpu, usb, command)
+            cpu.write(start + 11, "B", before)
+            cpu.write(CONTROLLER + 121, "B", 0x3f)
+            cpu.write(CONTROLLER + 440, "B", before if command == 0x40 else 1)
+            cpu.write(CONTROLLER + 444, "B", 1)
+            cpu.at_handoff = ((start + 11, after),)
+            if command == 0x40:
+                cpu.at_handoff += ((CONTROLLER + 440, after),)
+        pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
+        for cpu in pair.both:
+            cpu.observe = False
+            require(not cpu.at_handoff, "Output replaced at handoff")
+        cpu = pair.factory
+        require(cpu.phases == pair.rebuilt.phases and cpu.events == pair.rebuilt.events,
+                "Switch handoff state and packets")
+        phase, shared = cpu.phases[-1]
+        require(phase == ("USB ready" if usb else "ACL send"), "Switch reply route")
+        disconnect = False
+        if command == 3:
+            require(shared[121] == (0x3f if usb else before), "USB publishes before mode change")
+            require(cpu.read(CONTROLLER + 121, "B") == (after if usb else before,),
+                    "Report mode argument")
+            require(shared[332] == (0 if usb else 2 if before == 0x30 else 8),
+                    "ACL report request at handoff")
+        elif command == 6:
+            disconnect = not usb and not after
+            require(cpu.read(CONTROLLER + 528, "B") == (usb and not after,),
+                    "USB suspend after handoff")
+            require(cpu.read(CONTROLLER + 496, "B") == (disconnect,), "Request wired mode")
+        elif command == 0x30:
+            require(shared[43] == before == cpu.read(CONTROLLER + 43, "B")[0],
+                    "Player lights precede handoff")
+        else:
+            require(shared[129] == before and cpu.read(CONTROLLER + 129, "B") == (1,),
+                    "Publish the requested IMU state before forcing it on")
+            disconnect = usb and after
+        if command in (6, 0x40):
+            require(cpu.read(CONTROLLER + 444, "B") == (not disconnect,), "HID ready state")
+            pending = after if command == 0x40 else 1
+            require(cpu.read(CONTROLLER + 440, "B") == (0 if disconnect else pending,),
+                    "Clear the disconnect request only when consumed")
+        ports = [port for kind, port, _ in cpu.events if kind == "hci"]
+        require(ports == ([] if usb else [2]) + ([1] if disconnect else []),
+                "Reply precedes any disconnect")
+        packets = [data for kind, port, data in cpu.events if (kind, port) == ("hci", 1)]
+        require(packets == ([bytes.fromhex("06 04 03 98 00 13")] if disconnect else []),
+                "Disconnect the active handle after handoff")
+
+
 def compare_routes(pair):
     # Replace the active link while a report is being constructed. Pairing
     # selects a route after publishing its length. SPI selects it even earlier.
@@ -114,23 +193,11 @@ def compare_routes(pair):
     commands = (*CUSTOM_REPLIES, 0x31, 0x52, 0x5a)
     for usb, command, phase in product((0, 1), commands, ("length", "input sample", "handoff")):
         for cpu in pair.both:
-            cpu.store(CONTROLLER, bytes(6712))
-            cpu.write(CONTROLLER + 88, "B", 0x98)
-            cpu.write(CONTROLLER + 184, "H", 0x2345)
-            cpu.write(CONTROLLER + 123, "BBB", command, 0x15, 0x60)
-            cpu.write(CONTROLLER + 520, "B", usb)
-            cpu.store(INPUT, bytes(80))
-            # The ACL sequence and USB command share byte 10 of the workspace.
-            start = INPUT if usb else INPUT + 9
-            cpu.write(INPUT, "B", 1)
-            cpu.write(INPUT + 9, "B", 1)
-            cpu.write(start + 1, "B", 2)
-            cpu.write(start + 10, "B", command)
+            start = prepare_output(cpu, usb, command)
             if command in (16, 17):
                 cpu.write(start + 11, "IB", 0x6010, 8)
             elif command == 1:
                 cpu.write(INPUT + 11, "B", 3)
-            cpu.observe, cpu.pending, cpu.phases = True, False, []
             cpu.reroute_at = ("USB ready" if usb else "ACL send") if phase == "handoff" else phase
         pair.call("switch_subcommand", 0x1E05E4E, INPUT, budget=12000)
         for cpu in pair.both:
@@ -254,6 +321,7 @@ def compare_mcu_status(pair):
 def compare(elf, app):
     pair = KernelPair(elf, app, SHARED_WINDOWS, SwitchHost)
     compare_routes(pair)
+    compare_handoff(pair)
     compare_addresses(pair)
     compare_pairing_peer(pair)
     compare_mcu_status(pair)
