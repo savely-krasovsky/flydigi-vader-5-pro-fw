@@ -18,7 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { LINK_ACTIVE = 1 << 4, SLAVE = 1 << 3 };
+enum { LINK_ACTIVE = 1 << 4 };
 
 /* The receive quota and link teardown form a contiguous part of the
  * Classic RF section. The queue primitives live in the common text. */
@@ -87,7 +87,7 @@ RADIO_LINK_CODE void radio_link_release(RadioLink *link)
         activity_remove(&link->activity);
         radio_frame_release(link->frame);
         interrupt_lock();
-        if (!(link->link_flags & SLAVE))
+        if (!(link->link_flags & LINK_SLAVE))
             radio_release_address(link->frame->mode & 7);
         link->supervision_timeout = 0;
         if (link->esco)
@@ -182,7 +182,7 @@ void radio_open_link(RadioFrame *frame, const FhsInfo *remote, unsigned role, in
     if (!link)
         return;
     initialize_link(link);
-    link->link_flags = (link->link_flags & ~SLAVE) | ((role & 1) << 3);
+    link->link_flags = (link->link_flags & ~LINK_SLAVE) | ((role & 1) << LINK_ROLE_SHIFT);
     link->frame = frame;
     link->last_bit_offset = bit_offset;
     link->page_scan = remote->repetition;

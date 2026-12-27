@@ -224,6 +224,7 @@ def compare_power(elf, app):
             raise AssertionError(f"Power {count} {reading} {flags} {error}") from error
         if not flags & 4 and pair.factory.read(LINKS+44, "B")[0] & 4:
             notification(pair, 11)
+    role_handoff(pair)
     observe_power_request(pair)
     frequency_handoff(pair)
     return pair.results()
@@ -268,6 +269,29 @@ def observe_power_request(pair):
         pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
         require(pair.factory.read(DESCRIPTOR, "III") == (0x400001, link, 11),
                 "Power change reaches the controller")
+
+
+def role_handoff(pair):
+    # A switch can finish while the receiver is collecting the clock error.
+    # Only a link that is still master may start a power control sample.
+    for role in (8, 0):
+        for cpu in pair.both:
+            cpu.write(LINKS+39, "B", role ^ 8)
+            cpu.write(LINKS+44, "BBBxH", 0, 0, 0, 0)
+
+            def switch(address, width, write, value, cpu=cpu):
+                if address == ERROR and not write:
+                    flags, = cpu.read(LINKS+39, "B")
+                    cpu.write(LINKS+39, "B", (flags & ~8) | role)
+                return cpu.mmio(address, width, write, value)
+
+            cpu.cpu.set_mmio(switch)
+        fill(pair, 0, 0, b"", GOOD)
+        drain(pair, slot=1)
+        for cpu in pair.both:
+            cpu.cpu.set_mmio(cpu.mmio)
+            require(cpu.read(LINKS+39, "B") == (role,), "Current receive role")
+            require(cpu.read(LINKS+48, "H") == (int(not role),), "Sample only as master")
 
 
 def frequency_handoff(pair):

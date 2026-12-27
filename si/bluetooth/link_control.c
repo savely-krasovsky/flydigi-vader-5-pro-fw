@@ -49,7 +49,7 @@ static void read_clock_offset(uint16_t opcode, unsigned handle)
     LmpConnection *connection = lmp_by_handle(handle);
     if (!connection)
         return;
-    if (connection->link->link_flags & 8) {
+    if (connection->link->link_flags & LINK_SLAVE) {
         RadioFrame *frame = connection->link->frame;
         uint32_t offset = (uint32_t)frame->clock_offset_high << 16;
         offset |= frame->clock_offset_low;
