@@ -77,6 +77,29 @@ These offsets describe this emulator schedule only. The first command
 has the same overall latency even though the rebuilt gamepad service
 takes one fewer step and the caller takes one more.
 
+## Using a profile from Main
+
+The [ARM and SI test](../tests/arm_flashplay.py) boots Flashplay from
+erased storage. The Central enables HID and UART notifications, writes
+an A+B binding with `0x51` and reads it back with `0x5f`. Upload offset
+144 maps to native offset 193. The test reads from offset 192 and checks
+the one-byte shift. Pressing A then B still sends two contacts. After
+`0x53` rebuilds the chord index, the same Main input sends one contact
+at the new position. The profile stays in RAM.
+
+A held-A binding also returns `cc cc` on SPI. [Main](../../main/display/link.c)
+disables companion feedback in Flashplay mode. The test follows those
+bytes through Main's input mapping and checks that both grip timers
+remain at their idle duty.
+
+Two commands overlap the final repeats of a release. The user task's
+saved PC and return address occupy bytes 4 through 11 of the next touch
+buffer. A single contact overwrites byte 4. The remaining seven bytes
+appear in unused contact slots and can differ between links. The test
+checks the registers, the saved context immediately after the interrupt,
+the actual buffer and the transmitted values. It reports the number of
+differing address bytes and compares every other byte directly.
+
 ## Contact state and sequences
 
 A [mapping](../profile/mapping.h) holds three axis bindings, fifteen motion
