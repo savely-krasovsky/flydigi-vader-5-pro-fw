@@ -10,7 +10,7 @@ from diff_lmp_release import connected, delays
 from diff_radio import CONFIG
 from diff_radio_link import open_link
 from diff_sniff import FIRST, SECOND, pop
-from machine import MEMCPY, require
+from machine import MEMCPY, MEMSET, require
 
 VENDOR = 0x4EC8
 
@@ -185,6 +185,55 @@ def compare_extended(elf, app):
         require(event(pair) == b"\x32\x09"+PEER+bytes([3, 1, 4]), "Saved IO capability event")
     for opcode in (126, 128):
         receive(pair, bytes([opcode])+bytes(range(16)))
+    return pair.results()
+
+
+def compare_test_control(elf, app):
+    # Observe link pointer reloads at the allocation and ROM fill boundaries.
+    # These substitutions probe the call contract with interrupts masked.
+    pair, link = connected(elf, app)
+    other = open_link(pair, 1, 0)
+    original, replacement = [pair.call("lmp_malloc", 0x1E1CD82, 36, result=True) for _ in range(2)]
+    data = bytes(range(1, 10))
+    decoded = bytes(value ^ 0x55 for value in data)
+    for change in ("allocation", "clear", "reuse"):
+        for cpu in pair.both:
+            cpu.write(FIRST+116, "I", link)
+            cpu.write(link+276, "I", original if change == "reuse" else 0)
+            cpu.write(other+276, "I", replacement)
+            cpu.store(original, b"\xa5"*36)
+            cpu.store(replacement, b"\x5a"*36)
+
+            def allocate(size, *_, m=cpu):
+                require(size == 36 and change != "reuse", "Allocate the test control block")
+                if change == "allocation":
+                    m.write(FIRST+116, "I", other)
+                return original
+
+            def clear(dst, value, size, unused, m=cpu):
+                result = m.fill(dst, value, size, unused)
+                if dst == original:
+                    require((size, value) == (36, 0), "Clear the selected test block")
+                    if change != "allocation":
+                        m.write(FIRST+116, "I", other)
+                return result
+
+            cpu.hook(cpu.symbols.get("lmp_malloc", 0x1E1CD82), allocate)
+            cpu.hook(MEMSET, clear)
+        receive(pair, bytes([115])+data)
+        for cpu in pair.both:
+            allocating = change == "allocation"
+            require(cpu.read(link+276, "I") == (0 if allocating else original,),
+                    "Original test control owner")
+            require(cpu.read(other+276, "I") == (original if allocating else replacement,),
+                    "Allocation follows the active link")
+            blank = decoded[:7] + b"\0" + decoded[7:] + bytes(26)
+            live = decoded[:7] + b"\x5a" + decoded[7:] + b"\0" + b"\x5a"*25
+            require(cpu.load(original, 36) == (blank if allocating else bytes(36)),
+                    "Initial block cleared before decoding")
+            require(cpu.load(replacement, 36) == (b"\x5a"*36 if allocating else live),
+                    "Active test fields after the clear")
+        require(pop(pair, other) == bytes([7, 57]), "Accept test control on the active link")
     return pair.results()
 
 

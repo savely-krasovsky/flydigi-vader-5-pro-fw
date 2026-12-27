@@ -1784,7 +1784,11 @@ before dispatching a packet to any of the role handlers. The primary
 opcode is still shifted at this boundary. The argument of an Accepted
 packet uses the unshifted number. The [decoder tests](tests/diff_lmp_receive.py)
 exercise both transaction IDs, vendor commands, feature pages and the
-outgoing connection sequence up to the link key request.
+outgoing connection sequence up to the link key request. For Test Control,
+the allocation result belongs to the link current at allocation return.
+The decoder clears the selected block, then looks up the destination
+again after the ROM fill. The tests change the link at each call boundary
+while interrupts are masked.
 
 The [master](bluetooth/lmp_machine.c) and [slave](bluetooth/lmp_slave.c)
 dispatchers advance through multiple steps for one input. A role change

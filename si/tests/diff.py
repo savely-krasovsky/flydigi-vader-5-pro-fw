@@ -257,7 +257,7 @@ def run(elf, application, *, sdk=False, jobs=1):
                     diff_lmp_master.compare, diff_lmp_master.compare_switch,
                     diff_lmp_master.compare_switch_status,
                     diff_lmp_receive.compare, diff_lmp_receive.compare_extended,
-                    diff_lmp_receive.compare_feature_handoff,
+                    diff_lmp_receive.compare_feature_handoff, diff_lmp_receive.compare_test_control,
                     diff_lmp_receive.compare_vendor, diff_lmp_receive.compare_name,
                     diff_lmp_receive.compare_roles, diff_lmp_receive.compare_replies,
                     diff_lmp_receive.compare_outgoing, diff_lmp_receive.compare_limits,
