@@ -9,18 +9,6 @@ from machine import require
 
 
 class Server(LeHost):
-    change = None
-
-    def run(self, count):
-        if self.change is None:
-            return super().run(count)
-        steps = super().run(1)
-        field, value, destination, data = self.change
-        if self.read(CONTROLLER+field, "B") == (value,):
-            self.store(destination, data)
-            self.change = None
-        return steps
-
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.write(0xE578, "I", HCI_SEND)
@@ -72,6 +60,25 @@ def compare(elf, app):
             query(6, start, end, 0x2801, uuid)
         for start, end in ((1, 7), (1, 11), (8, 11), (22, 40), (42, 46)):
             query(16, start, end, 0x2800)
+    # Replace the wire type just as the host publishes the CID. A
+    # Find By Type Value request reads its trailing value separately.
+    for profile in (1, 4):
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+1326, "B", profile)
+        for opcode, type_id, words in ((6, 0x2800, (0x1800,)), (8, 0x2a00, ()), (16, 0x2800, ())):
+            reference = query(opcode, 1, 65535, type_id, *words)
+            for cpu in pair.both:
+                cpu.write(CONTROLLER+210, "H", 0)
+                cpu.change = (210, 4, PACKET+13, pack("<H", 0x2802))
+            reply = query(opcode, 1, 65535, type_id, *words)
+            require(all(cpu.change is None for cpu in pair.both) and reply == reference,
+                    "Attribute type captured before the CID store")
+        if profile == 1:
+            for cpu in pair.both:
+                cpu.write(CONTROLLER+210, "H", 0)
+                cpu.change = (210, 4, PACKET+15, pack("<H", 0x1801))
+            require(query(6, 1, 65535, 0x2800, 0x1800) == pack("<BHH", 7, 8, 11),
+                    "Find By Type Value reads the service after storing the CID")
     return pair.results()
 
 

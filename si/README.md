@@ -1335,6 +1335,12 @@ The request record receives the original channel even if the current
 channel has changed. [Header tests](tests/diff_host.py) change the packet
 and the shared fields between individual stores.
 
+The LE host reads the attribute type before publishing the request channel.
+For Find By Type Value it reads the service UUID later. For a connection
+parameter update it uses the original connection handle and identifier
+but reads the opcode after publishing the channel. Tests change each
+field at this boundary and compare the reply and the saved identifier.
+
 The original inbound ACL routine spans 9,630 bytes including jump tables.
 Its C implementation is split across the dispatch, signaling, SDP, HID,
 SMP, ATT, GATT and profile modules. The region report attributes the
