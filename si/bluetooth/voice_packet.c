@@ -2,7 +2,7 @@
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/exchange.h"
-#include "bluetooth/lmp.h"
+#include "bluetooth/lmp_event.h"
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/voice_dma.h"
 #include "system/fault.h"
@@ -54,7 +54,7 @@ static void rotate(RadioLink *link, unsigned bank)
     if (radio_voice_space(link->index, size) < size * 4)
         radio_voice_trim();
     voice->rx[bank] = receive_alloc(link->index, size);
-    voice->adjust_window++;
+    voice->pending_yields++;
     if (!voice->rx[bank]) {
         interrupt_lock();
         /* The allocation failure path walks the pending queue under
@@ -102,7 +102,7 @@ void radio_voice_tick(void *context)
         if (link->schedule_delay) {
             if (--link->schedule_delay == 8) {
                 activity_run_others(&link->activity, voice->parameters.interval * 4);
-                controller_post_link(link, 2, 7, 1);
+                controller_post_link(link, 2, LINK_LIMIT_PEERS, 1);
             }
             next_tick(link);
             return;
@@ -132,8 +132,8 @@ void radio_voice_tick(void *context)
         voice->rx_count++;
     else
         packet->hci[2] |= BAD_FRAME;
-    voice->state = voice->parameters.window < 2;
-    voice->max_slots++;
+    voice->retry_state = voice->parameters.window < 2 ? VOICE_RETRY_END : VOICE_RETRY_START;
+    voice->slot_request_age++;
     if (voice->remove_pending || link->packet_offset || voice->discard) {
         if (!voice->remove_pending && !link->packet_offset)
             voice->discard--;

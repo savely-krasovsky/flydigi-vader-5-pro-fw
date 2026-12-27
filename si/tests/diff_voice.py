@@ -204,6 +204,33 @@ def compare_schedule(elf, app):
             for i, entry in enumerate(entries):
                 cpu.write(entry, "II", entries[(i+1) % 3], entries[i-1])
 
+    for single, requested, interval in product((False, True), (0, 1), (6, 12)):
+        for cpu in pair.both:
+            cpu.write(second+39, "B", 4 if single else 0)
+            cpu.write(voice+10, "B", requested)
+            cpu.write(voice+56, "BB", interval, 4)
+        yielded = pair.call("radio_voice_yield", 0x1E25E2C, LINKS, result=True, budget=50000)
+        require(yielded == (requested and not single), "Yield to a second non-TWS link")
+        require(pair.factory.read(voice+10, "B") == (requested-yielded,), "Consume the window once")
+    for cpu in pair.both:
+        cpu.write(second+39, "B", 0)
+    # Both the SCO and eSCO retry paths request a one-slot limit. Only
+    # active ACL peers still using multi-slot packets receive the message.
+    for state, age in product((0, 1), (20, 21)):
+        for cpu in pair.both:
+            cpu.write(voice+3, "BBB", state*2, state, age)
+            cpu.write(voice+10, "B", 0)
+            cpu.write(LINKS+185, "B", 5)
+            cpu.write(second+10, "B", state)
+            cpu.write(second+185, "B", 3)
+        pair.call("radio_voice_retry", 0x1E25E94, LINKS, budget=50000)
+        require(pair.factory.read(voice+5, "B") == (age % 21,), "Periodic slot request")
+        if age == 21:
+            for peer in ((LINKS, second) if state else (LINKS,)):
+                pair.call("task_wait", 0x2646, DATA+192, result=True, budget=15000)
+                require(pair.factory.read(DATA+192, "4I") == (0x400001, peer, 6, 1),
+                        "Request one ACL slot for each eligible link")
+
     for count in (10, 9, 8, 0):
         for cpu in pair.both:
             cpu.write(LINKS+28, "B", count)
@@ -219,4 +246,56 @@ def compare_schedule(elf, app):
             cpu.write(second+185, "B", 1)
         pair.call("radio_voice_retry", 0x1E25E94, LINKS, budget=50000)
         require(pair.factory.events == pair.rebuilt.events, "Retry arbitration")
+    retry_handoff(pair, voice, second)
     return pair.results()
+
+
+def retry_handoff(pair, voice, second):
+    # The previous owner starts a retry. A slot-clock read or the sequence
+    # check publishes a different eSCO owner while the callback is running.
+    active = pair.call("bt_malloc", 0x1E1C952, 76, result=True)
+    timer = pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
+    require(active and timer < 8, "Replacement eSCO link and timer")
+    for mode, state, interval, elapsed, single in (
+            (2, 0, 12, 2400, False), (2, 0, 12, 2402, False), (2, 0, 12, 2402, True),
+            (2, 1, 12, 0, False), (2, 0, 6, 0, False), (0, 0, 6, 0, False)):
+        trigger = VOICE+24 if state else CLOCK
+        for cpu in pair.both:
+            cpu.regs[CLOCK] = 3000
+            cpu.write(second+39, "B", 4 if single else 0)
+            cpu.write(second+60, "I", 3000-elapsed)
+            cpu.write(voice+3, "BBB", mode, state, 21)
+            cpu.write(voice+10, "BB", int(interval == 6), 1)
+            cpu.write(voice+56, "BB", interval, 4)
+            cpu.store(active, cpu.load(voice, 76))
+            cpu.write(active+1, "B", timer)
+            cpu.write(active+4, "B", 0)
+            cpu.write(active+10, "B", 0)
+
+            def change(address, width, write, value, cpu=cpu):
+                if address == trigger and not write:
+                    cpu.write(LINKS+256, "I", active)
+                return cpu.mmio(address, width, write, value)
+
+            cpu.cpu.set_mmio(change)
+        pair.call("radio_voice_retry", 0x1E25E94, LINKS, budget=50000)
+        for cpu in pair.both:
+            cpu.cpu.set_mmio(cpu.mmio)
+            require(cpu.read(LINKS+256, "I") == (active,), "Changed owner during retry")
+            require(cpu.read(voice+5, "B") == (21,), "No slot request on the previous owner")
+            if state:
+                require(cpu.read(active+4, "BB") == (255, 0), "Finish sequence on current owner")
+            elif not mode:
+                require(cpu.read(active+5, "B") == (0,), "Limit slots after yielding")
+                require(cpu.regs[SLOTS+4+timer*4] == 3002, "Rearm the current owner's retry")
+            elif interval == 6:
+                require(cpu.read(active+4, "B") == (255,), "Finish short retry after yielding")
+            else:
+                toggle = 2 if elapsed > 2400 and not single else 0
+                require(cpu.read(voice+4, "B") == (1,) and cpu.read(voice+11, "B") == (1,),
+                        "The first window was entered on the previous owner")
+                require(cpu.read(active+11, "B") == (toggle,), "Adjust the current retry window")
+                require(cpu.regs[SLOTS+4+timer*4] == 3004-toggle, "Retry deadline on current timer")
+            cpu.write(LINKS+256, "I", voice)
+    pair.call("slot_timer_release", 0x1E21B6A, timer)
+    pair.call("bt_free", 0x1E1E05C, active)
