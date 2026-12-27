@@ -1,12 +1,13 @@
 """Boot from an erased store and restart with only the NOR contents retained."""
 
 from board import BOARD, CONTROLLER, packet
+from boot_contract import check_board, prepare_loader
 from charge_cycle import compare_charge
 from diff_boot import BTIF, CONFIG
 from diff_dongle import boot_model, compare_state
 from diff_usb_irq import UsbControl
 from files import entry
-from machine import DATA, FLASH, require
+from machine import require
 from nor import BASE, LIMIT, MAPPED, VM_DATA
 from power_cycle import ShutdownHardware
 from power_button import compare_button
@@ -42,6 +43,7 @@ class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, boot_model()):
             self.store(CONFIG, b"\xff"*512)
         else:
             self.store(MAPPED, retained)
+        prepare_loader(self)
         self.checkpoints = [self.contents()] if retained is None else None
         self.unwritten = {}
         self.read_entry = self.symbols.get("records_read", 0x1E29A7E)
@@ -54,6 +56,7 @@ class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, boot_model()):
         self.check_writes(0, writes, jedec=True)
         require(self.load(BTIF+10, 10) == b"\xff"*10, "Oscillator slot should remain erased")
         self.start_host(None, None)
+        check_board(self)
 
     def check_writes(self, start, writes, *, jedec=False):
         # Each write needs a write enable and a status check.
@@ -129,7 +132,6 @@ def compare_empty(app, image, symbols, pointers):
         rebuilt.symbols.update(symbols)
         pair = original, rebuilt
         for cpu, flash in zip(pair, retained, strict=True):
-            require(not any(FLASH <= pc < DATA for pc in cpu.hooks), "Application hook")
             cpu.launch_without_profile(flash, writes, trim_address=trim_address)
             cpu.peer_bytes()
         compare_unwritten(original, rebuilt, phase)

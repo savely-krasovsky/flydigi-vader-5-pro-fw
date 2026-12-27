@@ -3,12 +3,13 @@
 from struct import pack
 
 from board import CONTROLLER, packet
+from boot_contract import check_board
 from charge_cycle import charge_frame, interrupt, power_pointers, wake
 from diff_dongle import compare_state
 from diff_endpoint import TX
 from diff_usb import UsbCallbacks
 from diff_usb_irq import IRQ, RX_DMA, TX_DMA
-from machine import VECTORS, require
+from machine import require
 from usb import ADDRESS, COUNT
 
 
@@ -31,8 +32,7 @@ def compare_usb(original, rebuilt, pointers):
     require(port and original.read(CONTROLLER+384, "I") == (port,) and work == port+104,
             "USB allocation layout")
     for cpu in pair:
-        handler = cpu.symbols.get("usb_irq", 0x1E0210E)
-        require(cpu.read(VECTORS+4*IRQ, "I") == (handler,), "USB interrupt vector")
+        check_board(cpu, usb=True)
         require(cpu.regs[ADDRESS] == 0x119B4 and cpu.usb[7] == 1, "Control endpoint")
     if pointers.fields:
         for field, target in ((work+524, 0x1E01D6A), (work+544, 0x1E004EE),
