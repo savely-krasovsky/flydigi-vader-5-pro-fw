@@ -31,12 +31,13 @@ void xinput_update(void)
     int hat = (int8_t)controller.hat;
     unsigned dpad = (unsigned)hat > 7 ? 0 : xinput_dpad[hat];
 
-    /* The sticks are latched before the first report byte. Triggers are
-     * sampled separately when their two bytes are written. */
-    uint16_t left_x = controller.axes[0];
-    uint16_t left_y = controller.axes[1];
-    uint16_t right_x = controller.axes[2];
-    uint16_t right_y = controller.axes[3];
+    /* Sample the shared axes from right Y down to left X before the
+     * first report store. Each trigger is read when its byte is due. */
+    const volatile uint16_t *axes = controller.axes;
+    uint16_t right_y = axes[3];
+    uint16_t right_x = axes[2];
+    uint16_t left_y = axes[1];
+    uint16_t left_x = axes[0];
 
     XInputReport *report = &controller.report_work.xinput;
     report->id = 0;
