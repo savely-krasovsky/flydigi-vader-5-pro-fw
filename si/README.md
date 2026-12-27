@@ -81,6 +81,12 @@ For a second build independent of the function map, run
 and writes `si/out/sdk/application.bin`. The event registry computes IDs
 over pointers, so both links retain the addresses of the two listeners and
 their task name. The same `compare-image` test accepts either build.
+For `IMAGE=application` this target also runs [HCI checks](tests/diff_hci.py)
+on the independently linked ELF. They compare all 40 command descriptors,
+including padding and the terminating bytes of their format strings, and
+check the H4 callback table before exercising the transport. Pointer fields
+are compared against the corresponding linked symbols. The layout tests
+also require the original addresses.
 
 ## Build and test the recovered code
 
