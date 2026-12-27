@@ -77,6 +77,20 @@ def enable(pair, link):
     require(event(pair) == bytes.fromhex("08 04 00 3000 01"), "Encryption enabled")
 
 
+def compare_local_challenge(elf, app):
+    pair, link = incoming(elf, app)
+    challenge(pair, link)
+    require(process(pair, command=0x40d) == (2, 26), "Wait for a link key reply")
+    flags, = pair.factory.read(FIRST+78, "H")
+    for cpu in pair.both:
+        cpu.write(FIRST+78, "H", flags | 0x402)
+    require(process(pair, command=0x40b, parameters=BLOCK) == (2, 35), "Wait for local challenge")
+    require(pair.factory.load(FIRST+58, len(BLOCK)) == BLOCK, "Stored key before challenge")
+    require(pop(pair, link) == b"\x17"+pack("<I", RANDOM_WORD)*4, "Local request on slave link")
+    require(event(pair) is None, "Local request takes precedence over key notification")
+    return pair.results()
+
+
 def compare_key(elf, app):
     pair, link = incoming(elf, app)
     challenge(pair, link)

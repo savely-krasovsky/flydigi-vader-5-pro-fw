@@ -188,7 +188,7 @@ MODULES := bluetooth/aes128 bluetooth/classic_irq \
            bluetooth/le_close bluetooth/le_disconnect bluetooth/le_period bluetooth/le_release \
            bluetooth/le_watchdog bluetooth/le_window bluetooth/lmp_encryption_timer \
            bluetooth/lmp_challenge bluetooth/lmp_command bluetooth/lmp_forward \
-           bluetooth/lmp_role_request bluetooth/lmp_scan \
+           bluetooth/lmp_role_request bluetooth/lmp_scan bluetooth/lmp_slave_key \
            bluetooth/scan_retry bluetooth/scan_stop bluetooth/smp_block \
            bluetooth/sniff_offset bluetooth/sniff_wake \
            bluetooth/lmp_slots bluetooth/radio_sync bluetooth/rx_control bluetooth/tws_call bluetooth/tws_sbc \
