@@ -1543,6 +1543,11 @@ share a 658-byte code section for short calls to the header writer. The
 
 [GATT discovery](bluetooth/gatt.c) selects prebuilt responses by profile
 and handle range. The serial profile advertises MTU 133. HID uses MTU 23.
+Find Information and most characteristic lists reuse the same H4 reply
+area. The revision and input/output lists at handles 12–16, 17–33 and
+23–33 use a second buffer. The largest primary replies need 53 bytes.
+The tests check both factory stack locations and require the source build
+to reuse distinct buffers without prescribing its private frame offsets.
 [Discovery tests](tests/diff_gatt.py) exercise every nonempty subrange
 of handles 1 through 53 and the open end 65535 for Find Information and
 characteristic discovery. The tests compare returned packets, silence,

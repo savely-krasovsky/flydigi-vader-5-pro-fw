@@ -26,17 +26,22 @@ class Server(LeHost):
 
 class DiscoveryServer(Server):
     ordered_windows = ((CONTROLLER, 6712), (PACKET, 512))
-    discovery_base = None
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.reply_bases = {}
+        self.expected_buffer = None
 
     def transmit(self, kind, address, size, unused):
-        if size == 52 and self.read(address+8, "B") == (9,):
-            # HCI omits the packet indicator. The full H4 object is 53 bytes.
+        if self.expected_buffer is not None:
+            # The callback receives the ACL header immediately after H4.
+            capacity = {"standard": 53, "secondary": 32}[self.expected_buffer]
             base = address - 1
-            require(self.read(base, "B") == (2,), "H4 ACL template")
-            require(self.cpu.get_reg("sp") <= base <= self.call_stack-53, "Stack discovery reply")
-            if self.discovery_base is None:
-                self.discovery_base = base
-            require(base == self.discovery_base, "Shared characteristic reply buffer")
+            require(self.read(base, "B") == (2,) and size+1 <= capacity, "H4 discovery template")
+            require(self.cpu.get_reg("sp") <= base <= self.call_stack-capacity,
+                    "Stack discovery reply")
+            previous = self.reply_bases.setdefault(self.expected_buffer, base)
+            require(base == previous, "Shared discovery workspace")
         super().transmit(kind, address, size, unused)
 
 
@@ -44,7 +49,9 @@ def compare(elf, app):
     pair = LePair(elf, app, DiscoveryServer)
     pair.prepare()
 
-    def query(opcode, start, end, *words):
+    def query(opcode, start, end, *words, workspace=None):
+        for cpu in pair.both:
+            cpu.expected_buffer = workspace
         request = pack("<B" + "H"*(2+len(words)), opcode, start, end, *words)
         try:
             effects = pair.receive(4, request, 0x2350)
@@ -81,12 +88,33 @@ def compare(elf, app):
     for cpu in pair.both:
         cpu.write(CONTROLLER+1326, "B", 1)
     profile = 1
-    for first, last, width, count in ((22, 40, 7, 6), (41, 49, 21, 2), (16, 21, 21, 2)):
-        response = query(8, first, last, 0x2803)
+    for first, last, width, count, workspace in (
+            (22, 40, 7, 6, "standard"), (41, 49, 21, 2, "standard"),
+            (16, 21, 21, 2, "standard"), (12, 16, 7, 2, "secondary"),
+            (17, 33, 7, 3, "secondary"), (23, 33, 7, 3, "secondary"),
+            (1, 11, 7, 3, "standard")):
+        response = query(8, first, last, 0x2803, workspace=workspace)
         require(response[:2] == bytes([9, width]) and len(response) == 2+width*count,
-                "Maximum characteristic list")
-    require(pair.factory.discovery_base == pair.factory.call_stack-52-872+10,
-            "SI discovery workspace after saved registers and ACL locals")
+                "Characteristic list in selected workspace")
+    for first, last in ((10, 11), (21, 21), (48, 49)):
+        require(query(4, first, last, workspace="standard")[0] == 5, "Discovery descriptor list")
+    for request in ((6, 1, 65535, 0x2800, 0x1800), (6, 1, 65535, 0x2800, 0x1801),
+                    (6, 1, 65535, 0x2800, 0x180a), (6, 8, 65535, 0x2800, 0x1800),
+                    (8, 15, 40, 0x2802), (8, 1, 65535, 0x2a00), (8, 1, 65535, 0x2a50)):
+        require(query(*request, workspace="standard"), "Service and attribute list")
+    for start in (17, 22, 34, 41, 42, 47):
+        require(query(16, start, 65535, 0x2800, workspace="standard"), "HID service group")
+    profile = 4
+    for cpu in pair.both:
+        cpu.write(CONTROLLER+1326, "B", profile)
+    for request in ((8, 8, 11, 0x2803), (16, 1, 65535, 0x2800), (16, 12, 65535, 0x2800)):
+        require(query(*request, workspace="standard"), "Serial profile list")
+    for cpu in pair.both:
+        first, second = cpu.reply_bases["standard"], cpu.reply_bases["secondary"]
+        require(first+53 <= second or second+32 <= first, "Disjoint H4 discovery buffers")
+    frame = pair.factory.call_stack-52-872
+    require(pair.factory.reply_bases == {"standard": frame+10, "secondary": frame+460},
+            "SI discovery buffers after saved registers and ACL locals")
     # Replace the wire type just as the host publishes the CID. A
     # Find By Type Value request reads its trailing value separately.
     for profile in (1, 4):
