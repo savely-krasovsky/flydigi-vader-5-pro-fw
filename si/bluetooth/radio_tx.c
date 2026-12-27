@@ -40,7 +40,7 @@ static void complete(RadioLink *link, TransmitPacket *packet)
         packet->data[1] == 1 && packet->data[3] == 11)
         radio_frame_edr(link->frame, true);
     if (packet->actions & POWER_UPDATED)
-        link->power_limits &= ~4u;
+        link->power_control.flags &= ~LINK_POWER_PENDING;
     if (packet->actions & UNSNIFF)
         link->mode_flags |= MODE_UNSNIFF_SENT;
     uint8_t mode = packet->encryption_after;

@@ -21,10 +21,6 @@ enum {
     L2CAP_HEADER = 4,
     FRAME_LIMIT = 2048,
     CLOCK_SAMPLES = 60,
-    LIMIT_LOW = 1,
-    LIMIT_HIGH = 2,
-    REQUEST_PENDING = 4,
-    POWER_INTERVAL = 0x78,
 };
 
 static const uint16_t power_intervals[] = {10, 100, 1000, 5000};
@@ -46,26 +42,27 @@ static void track_clock(RadioLink *link)
 
 static inline void request_power(RadioLink *link, unsigned direction, uint8_t decreases)
 {
-    unsigned limit = direction == POWER_DECREASE ? LIMIT_LOW : LIMIT_HIGH;
-    uint8_t flags = link->power_limits;
-    if (flags & (REQUEST_PENDING | limit))
+    RadioPowerControl *power = &link->power_control;
+    unsigned limit = direction == POWER_DECREASE ? LINK_POWER_MINIMUM : LINK_POWER_MAXIMUM;
+    uint8_t flags = power->flags;
+    if (flags & (LINK_POWER_PENDING | limit))
         return;
-    flags |= REQUEST_PENDING;
-    link->power_limits = flags;
-    uint8_t *count = direction == POWER_DECREASE ? &link->decreases : &link->increases;
-    uint8_t attempts = direction == POWER_DECREASE ? decreases : link->increases;
+    flags |= LINK_POWER_PENDING;
+    power->flags = flags;
+    uint8_t *count = direction == POWER_DECREASE ? &power->decreases : &power->increases;
+    uint8_t attempts = direction == POWER_DECREASE ? decreases : power->increases;
     /* The first three retry intervals last six requests each. */
     unsigned interval = attempts < 6 ? 0 : attempts < 12 ? 1 : attempts < 18 ? 2 : 3;
     if (attempts < 18)
         *count = attempts + 1;
-    link->power_limits = (flags & ~POWER_INTERVAL) | interval << 3;
+    power->flags = (flags & ~LINK_POWER_INTERVAL) | interval << 3;
     controller_post_link(link, 2, LINK_POWER_REQUEST, direction);
     if (direction == POWER_DECREASE) {
-        link->increases = 0;
-        link->power_limits &= ~LIMIT_HIGH;
+        power->increases = 0;
+        power->flags &= ~LINK_POWER_MAXIMUM;
     } else {
-        link->decreases = 0;
-        link->power_limits &= ~LIMIT_LOW;
+        power->decreases = 0;
+        power->flags &= ~LINK_POWER_MINIMUM;
     }
 }
 
@@ -75,13 +72,14 @@ static void power_control(RadioLink *link)
     (void)settings->rssi[3];
     int8_t level = radio_rssi(settings->rssi[2]);
     unsigned direction = level < -19 ? POWER_INCREASE : level >= 0 ? POWER_DECREASE : 0;
-    uint8_t decreases = link->decreases;
+    RadioPowerControl *power = &link->power_control;
+    uint8_t decreases = power->decreases;
     bool reversed = (decreases && direction == POWER_INCREASE) ||
-                    (direction == POWER_DECREASE && link->increases);
+                    (direction == POWER_DECREASE && power->increases);
     unsigned interval =
-        reversed ? power_intervals[0] : power_intervals[(link->power_limits & POWER_INTERVAL) >> 3];
-    if (++link->power_samples > interval) {
-        link->power_samples = 0;
+        reversed ? power_intervals[0] : power_intervals[(power->flags & LINK_POWER_INTERVAL) >> 3];
+    if (++power->samples > interval) {
+        power->samples = 0;
         if (direction == POWER_INCREASE)
             request_power(link, POWER_INCREASE, decreases);
         else if (direction == POWER_DECREASE)

@@ -327,12 +327,16 @@ def observe_power_request(pair):
     # Back the callback window with the link so the test can observe
     # publication of the pending bit before the retry interval changes.
     link = 0x30000
-    for reading, counter, opposite in ((0, 45, 46), (32 << 8, 46, 45)):
+    directions = ((0, 45, 46), (32 << 8, 46, 45))
+    # A reversal uses the shortest interval. Each new request advances
+    # one counter and clears the other, up to the terminal retry band.
+    bands = ((5, 0), (6, 1), (11, 1), (12, 2), (17, 2), (18, 3), (255, 3))
+    for (reading, counter, opposite), (attempts, interval) in product(directions, bands):
         traces = []
         for cpu in pair.both:
             for head in (232, 240, 248):
                 cpu.write(LINKS+head, "II", link+head, link+head)
-            cpu.write(LINKS+44, "BBBxH", 24, 5, 5, 10)
+            cpu.write(LINKS+44, "BBBxH", 24, attempts, attempts, 10)
             cpu.write(FRAMES+136, "H", reading)
             trace = []
             traces.append(trace)
@@ -357,8 +361,12 @@ def observe_power_request(pair):
                 cpu.write(LINKS+head, "II", LINKS+head, LINKS+head)
         require(traces[0] == traces[1], f"Power sample order {traces}")
         writes = [(offset, value) for offset, value in traces[0] if value is not None]
-        require(writes == [(44, 28), (counter, 6), (44, 4), (opposite, 0), (44, 4)],
-                f"Power request publication {writes}")
+        pending = 4 | interval << 3
+        expected = [(44, 28)]
+        if attempts < 18:
+            expected.append((counter, attempts + 1))
+        expected.extend(((44, pending), (opposite, 0), (44, pending)))
+        require(writes == expected, f"Power request after {attempts} attempts {writes}")
         pair.call("task_wait", 0x2646, DESCRIPTOR, result=True)
         require(pair.factory.read(DESCRIPTOR, "III") == (0x400001, link, 11),
                 "Power change reaches the controller")
