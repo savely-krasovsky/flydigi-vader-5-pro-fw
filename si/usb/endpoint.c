@@ -5,13 +5,17 @@
 #include "system/interrupt.h"
 #include "usb/controller.h"
 #include "usb/media.h"
+#include <stdbool.h>
 #include <string.h>
 
 enum { PACKET_READY = 1, FIFO_BUSY = 2, UNDERRUN = 4 };
 
 void usb_send_report(const uint8_t *buffer, uint8_t length)
 {
-    if (controller.input_paused_for_update != 1 && (controller.link_state & 1))
+    bool paused = controller.input_paused_for_update == 1;
+    bool configured = controller.link_state & 1;
+    bool ready = !paused && configured;
+    if (ready)
         usb_send(buffer, length);
 }
 

@@ -13,8 +13,9 @@ make -C si practical DIFF_JOBS=4
 
 This builds `application.bin`, runs the unit tests and ARM interoperation
 on its ELF, and compares the flat image with the original from reset.
-It checks direction and normalization for all 65,536 signed byte pairs
-and runs the differential suite with ordered RAM checks enabled.
+It checks the [XInput timing boundaries](main-link.md#sampling-on-xinput-ticks),
+direction and normalization for all 65,536 signed byte pairs, and runs
+the differential suite with ordered RAM checks enabled.
 The [runner](../tests/diff.py) omits the eleven component probes that call
 internal stages of the gamepad loop. The complete loop runs as linked.
 
