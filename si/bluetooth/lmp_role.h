@@ -1,7 +1,20 @@
 #ifndef SI_LMP_ROLE_H
 #define SI_LMP_ROLE_H
 
-#include "bluetooth/lmp.h"
+#include "bluetooth/lmp_release.h"
+#include "bluetooth/slot_timer.h"
+
+/* Reuse a pending timer. A new slot belongs to the switch record that is
+ * current when allocation returns. */
+static inline uint8_t lmp_role_timer(LmpConnection *connection)
+{
+    uint8_t index = connection->role_switch->timer;
+    if (index == UINT8_MAX) {
+        index = slot_timer_allocate();
+        connection->role_switch->timer = index;
+    }
+    return index;
+}
 
 void lmp_role_changed(unsigned role, RadioLink *link, unsigned status);
 void lmp_role_request(LmpConnection *connection);

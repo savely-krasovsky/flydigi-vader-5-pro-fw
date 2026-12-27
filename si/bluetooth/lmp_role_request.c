@@ -39,9 +39,7 @@ void lmp_role_request(LmpConnection *connection)
     lmp_role_open(connection);
     request_switch(connection, radio_native_clock());
     connection->switch_role = 0;
-    if (connection->role_switch->timer == UINT8_MAX)
-        connection->role_switch->timer = slot_timer_allocate();
-    slot_timer_set(connection->role_switch->timer, lmp_role_timeout, connection, SWITCH_TIMEOUT);
+    slot_timer_set(lmp_role_timer(connection), lmp_role_timeout, connection, SWITCH_TIMEOUT);
 }
 
 void lmp_role_switch(LmpConnection *connection)

@@ -20,6 +20,16 @@ _Static_assert(sizeof sniff_fields == sizeof catalog.sniff_fields, "Sniff comman
 
 LmpConnection *primary_sniff, *secondary_sniff;
 
+void sniff_refused(LmpConnection *connection)
+{
+    connection->mode = 0;
+}
+
+void unsniff_refused(LmpConnection *connection)
+{
+    connection->mode = 0;
+}
+
 uint8_t sniff_allowed(LmpConnection *connection)
 {
     return (connection->policy & ALLOW_SNIFF) != 0;

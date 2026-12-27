@@ -21,6 +21,8 @@ _Static_assert(sizeof(SniffConnection) == 32 && offsetof(SniffConnection, timer)
 enum { HCI_COMMAND_DISALLOWED = 12, HCI_MODE_CHANGE = 20 };
 extern LmpConnection *primary_sniff, *secondary_sniff;
 uint8_t sniff_primary(LmpConnection *connection);
+void sniff_refused(LmpConnection *connection);
+void unsniff_refused(LmpConnection *connection);
 uint8_t sniff_allowed(LmpConnection *connection);
 SniffConnection *sniff_open(LmpConnection *connection);
 uint16_t sniff_next(LmpConnection *connection);

@@ -97,16 +97,6 @@ void lmp_report_key_sizes(LmpConnection *connection)
                      FEATURE_NOT_SUPPORTED);
 }
 
-void sniff_refused(LmpConnection *connection)
-{
-    connection->mode = 0;
-}
-
-void unsniff_refused(LmpConnection *connection)
-{
-    connection->mode = 0;
-}
-
 void lmp_random_rejected(LmpConnection *connection)
 {
     lmp_detach(connection, 19);
@@ -132,16 +122,6 @@ static void name_response(LmpConnection *connection, const uint8_t *payload)
     }
 }
 
-static void schedule_switch(LmpConnection *connection)
-{
-    RoleSwitch *change = connection->role_switch;
-    if (!change)
-        return;
-    if (change->timer == UINT8_MAX)
-        change->timer = slot_timer_allocate();
-    slot_timer_set(change->timer, lmp_switch_schedule, connection, 4);
-}
-
 static void switch_request(LmpConnection *connection, const uint8_t *payload)
 {
     if (!(connection->policy & 1)) {
@@ -157,15 +137,13 @@ static void switch_request(LmpConnection *connection, const uint8_t *payload)
         return;
     }
     lmp_role_open(connection);
-    RoleSwitch *change = connection->role_switch;
-    if (change->timer == UINT8_MAX)
-        change->timer = slot_timer_allocate();
-    change->instant = bt_read32(payload, 0);
+    lmp_role_timer(connection);
+    connection->role_switch->instant = bt_read32(payload, 0);
     if (connection->role)
         lmp_response(connection, literals.offset_fields, 104, radio_slot_offset(connection->link),
                      hci_info.address);
     lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, 19);
-    schedule_switch(connection);
+    slot_timer_set(connection->role_switch->timer, lmp_switch_schedule, connection, 4);
     if (connection->stage)
         connection->stage = LMP_ENCRYPTED_SWITCH;
 }
@@ -203,7 +181,8 @@ static void accepted(LmpConnection *connection, unsigned opcode)
             lmp_stop_accepted(connection);
             break;
         case LMP_SWITCH_REQUEST:
-            schedule_switch(connection);
+            if (connection->role_switch)
+                slot_timer_set(lmp_role_timer(connection), lmp_switch_schedule, connection, 4);
             break;
         case LMP_SNIFF_REQUEST:
             sniff_accepted(connection);
