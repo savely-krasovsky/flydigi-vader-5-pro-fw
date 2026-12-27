@@ -129,6 +129,25 @@ boundaries. Changing a compiler flag cannot move a field in an existing
 IR structure. The link therefore reuses compatible members of the
 archive and implements the board's packet and link layouts in C.
 
+## RF calibration record
+
+```sh
+python3 si/research/sdk/trim.py work/si/ac63
+make -C si diff
+```
+
+With the 20260730.1 tools, all fifteen [pinned BR23 releases](releases.json)
+from 0.4.0 through 2.4.0 request **29 bytes** for record 93. The probe
+reads the `syscfg_read` and `syscfg_write` arguments in `set_bt_trim_mode`
+from the controller archive's analog module. The copies in both directions
+carry 20 bytes of RF trim and nine bytes of LDO trim.
+
+SI 3.6.0.5 requests **20 bytes** at `0x1e17050` and writes the same length
+at `0x1e1793c`. The [warm start](../../tests/diff_radio_pll.py) and
+[cold start](../../tests/diff_radio_measure.py) tests observe these calls
+in the factory image and the C build. Substituting the SDK routine would
+change the stored format. This check identifies the record layout only.
+
 ## LE and cross-target checks
 
 ```sh
