@@ -6,6 +6,7 @@ from diff_classic_start import VOICE
 from diff_classic_clock import CLOCK, STATE, SLOTS, fire
 from diff_discovery import DATA
 from diff_exchange import BASE, EXCHANGE, FRAMES
+from diff_radio_rx import ReceivePort, expect_allocation_assert
 from diff_sniff import FIRST, LINKS, SECOND, setup
 from machine import require
 
@@ -148,7 +149,17 @@ def compare_links(elf, app):
     pair.call("radio_voice_close", 0x1E2306A, LINKS, budget=50000)
     require(trace == [[1, 6], [1, 6]], "Voice timer owner after first release")
     require(pair.factory.read(replacement, "BB") == (0, 6), "Timer cleared on current owner")
-    return pair.results()
+    counts, reached = pair.results()
+
+    # Less than one EscoLink remains in the controller's 3 KiB pool.
+    pair = setup(elf, app, ReceivePort)
+    for cpu in pair.both:
+        cpu.write(DATA, "10BHH", 9, 0x72, 2, 4, 12, 2, 7, 12, 2, 0, 32, 60)
+    require(pair.call("bt_malloc", 0x1E1C952, 2960, result=True), "Reserve the TX pool")
+    expect_allocation_assert(pair, "radio_voice_open", 0x1E26904, LINKS, DATA, 2)
+    require(pair.factory.read(LINKS+256, "I") == (0,), "No partial voice link published")
+    calls, covered = pair.results()
+    return counts + calls, reached | covered
 
 
 def compare_packets(elf, app):
@@ -200,6 +211,42 @@ def compare_packets(elf, app):
             pair.call("radio_voice_trim", 0x1E1F734, budget=50000)
     tick_handoff(pair, voice)
     pair.call("radio_voice_close", 0x1E2306A, LINKS, budget=50000)
+    counts, reached = pair.results()
+    for quota in (2, 1):
+        calls, covered = voice_pressure(elf, app, quota)
+        counts += calls
+        reached.update(covered)
+    return counts, reached
+
+
+def voice_pressure(elf, app, quota):
+    pair = setup(elf, app, ReceivePort)
+    pair.call("slot_timer_allocate", 0x1E21C0A, result=True)
+    voice = open_voice(pair, 2, 7, 12)
+    fire(pair, 102, 2)
+    for cpu in pair.both:
+        cpu.regs[VOICE] = 0x10000
+        cpu.regs[VOICE+24] = 60 << 22
+        cpu.write(voice+4, "B", 0)
+        cpu.write(voice+56, "BB", 6, 4)
+    # No other link can take the six-slot interval. Rearm at the
+    # end of the four-slot retransmission window.
+    pair.call("radio_voice_retry", 0x1E25E94, LINKS, budget=50000)
+    require(pair.factory.read(voice+4, "B") == (1,) and pair.factory.regs[SLOTS+12] == 106,
+            "Voice retry window")
+
+    # The two initial DMA packets use 184 bytes. Both quotas force a
+    # trim. Only the 2% limit allows another bank to be allocated.
+    pair.call("receive_limit", 0x1E1F346, 0, quota)
+    first, second = pair.factory.read(voice+32, "II")
+    if quota == 1:
+        expect_allocation_assert(pair, "radio_voice_tick", 0x1E2605A, LINKS)
+    else:
+        pair.call("radio_voice_tick", 0x1E2605A, LINKS, budget=50000)
+    current, other = pair.factory.read(voice+32, "II")
+    require(current != first and bool(current) == (quota == 2) and other == second,
+            "Rotate only the completed RX bank")
+    require(pair.factory.read(voice+10, "B") == (1,), "Record yield even on allocation failure")
     return pair.results()
 
 
