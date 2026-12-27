@@ -54,8 +54,22 @@ def compare(elf, app):
 
 def compare_addresses(elf, app):
     from files import BTIF, ERASED, Files, entry
+
+    class AddressFiles(Files):
+        def file_open(self, *args):
+            # The nested VFS search runs on the caller's task stack.
+            self.events.append(("open depth", self.call_stack - self.cpu.get_reg("sp")))
+            return super().file_open(*args)
+
+        def file_write(self, handle, data, size, reserved):
+            # The eight-byte lookup record precedes the encoded header.
+            sp = self.cpu.get_reg("sp")
+            require(self.call_stack - sp == 56, "Address writer stack frame")
+            require(self.load(sp+8, 4) == self.load(data, 4), "Sealed address header")
+            return super().file_write(handle, data, size, reserved)
+
     pair = StoragePair(elf, app, (*WINDOWS, (0x6D98, 84), (BTIF, 1024),
-                                  (0x4FB8, 12), (0x117A8, 8)), Files)
+                                  (0x4FB8, 12), (0x117A8, 8)), AddressFiles)
     for machine in pair.both:
         machine.missing.add(BTIF)
     pair.call("address_start", 0x1E29C86, result=True)
