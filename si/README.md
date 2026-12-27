@@ -401,8 +401,11 @@ changes modes and raises the report flag before sending the reply.
 compare the controller state at length publication, input sampling and
 handoff to each transport, then exercise pairing, LED and IMU controls
 and in-range transfers on the factory and user calibration pages.
-The IMU enable handler finishes with
-the flag set even when the requested value was zero.
+SI reads the SPI address low byte first. Replacing the request between
+reads can combine the new high byte with the old low byte. The transport
+stays fixed while the length is sampled after address publication.
+The IMU enable handler finishes with the flag set even when the
+requested value was zero.
 
 [Control transfers](usb/control.c) stage the smaller of the request length
 and the available data. A shorter reply schedules a final status write

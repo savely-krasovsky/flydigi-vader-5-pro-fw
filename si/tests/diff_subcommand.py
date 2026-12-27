@@ -13,6 +13,7 @@ class SwitchHost(Board):
     change_command = False
     observe = False
     interrupt_length = False
+    address_delay = None
     page = None
     page_source = None
 
@@ -25,6 +26,12 @@ class SwitchHost(Board):
         super().hci_send(kind, address, size, port)
 
     def run(self, count):
+        if self.address_delay is not None:
+            if self.address_delay:
+                self.address_delay -= 1
+                return super().run(1)
+            self.write(self.page_args, "H", 0x8020)
+            self.address_delay = None
         if self.observe:
             if self.cpu.pc == self.symbols.get("switch_reply_input", 0x1E05CE2):
                 self.record_phase("input sample")
@@ -161,6 +168,30 @@ def compare(elf, app):
     for usb, code, page in product((0, 1), (16, 17), (0x6020, 0x6040, 0x8010, 0x8028)):
         args = page.to_bytes(4, "little") + bytes((12,)) + bytes(12)
         submit(usb, code, args, observe=True, page=page)
+
+    # Replace the SPI request on successive instruction boundaries.
+    # Both addresses and both possible mixed values are valid pages.
+    # Compare the observed sequence independently of the dispatch latency.
+    for usb, command in product((0, 1), (16, 17)):
+        for cpu in pair.both:
+            cpu.page_args = INPUT + (11 if usb else 20)
+            observed = []
+            for delay in range(64):
+                cpu.store(CONTROLLER, bytes(6712))
+                cpu.write(CONTROLLER + 123, "B", command)
+                cpu.write(CONTROLLER + 520, "B", usb)
+                cpu.store(INPUT, bytes(80))
+                cpu.write(cpu.page_args - 11, "B", 1)
+                cpu.write(cpu.page_args - 1, "BIB", command, 0x6010, 8)
+                cpu.address_delay = delay
+                cpu.call(cpu.symbols.get("switch_subcommand", 0x1E05E4E), INPUT, budget=12000)
+                address, = cpu.read(CONTROLLER + 220, "H")
+                if not observed or observed[-1] != address:
+                    observed.append(address)
+                if address == 0x6010:
+                    break
+            require(observed == [0x8020, 0x8010, 0x6010], "SPI address sampled low byte first")
+        pair.counts["SPI address sampling"] += 1
 
     # An interrupt can publish a different payload length right after
     # pairing starts. Only the ACL path sets it again for the HID header.

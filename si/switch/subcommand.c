@@ -201,15 +201,20 @@ typedef struct {
     const uint8_t *values;
 } PageRequest;
 
-static inline PageRequest page_request(const uint8_t *data)
+static inline PageRequest page_request(const uint8_t *frame)
 {
     bool usb = controller.switch_usb;
-    const uint8_t *src = usb ? data : data + SWITCH_ACL_PREFIX;
-    uint16_t address = src[0] | (src[1] << 8);
+    const SwitchOutput *request = (const SwitchOutput *)(usb ? frame : frame + SWITCH_ACL_PREFIX);
+    /* The mailbox can be replaced between the low and high byte reads,
+     * and again after the address is published but before the length. */
+    const volatile SwitchPageHeader *header = &request->page.header;
+    uint8_t low = header->low;
+    uint8_t high = header->high;
+    uint16_t address = low | (high << 8);
     controller.spi_address = address;
-    uint8_t length = src[4];
+    uint8_t length = header->length;
     controller.spi_length = length;
-    return (PageRequest){usb, address, length, src + 5};
+    return (PageRequest){usb, address, length, request->page.values};
 }
 
 static inline void page_header(SwitchReplyPacket *packet, PageRequest page, uint8_t operation)
@@ -218,9 +223,9 @@ static inline void page_header(SwitchReplyPacket *packet, PageRequest page, uint
     SwitchReply *reply = &packet->reply;
     reply->ack = 0x90;
     reply->command = operation;
-    reply->data[0] = page.address;
-    reply->data[1] = page.address >> 8;
-    reply->data[4] = page.length;
+    reply->page.header.low = page.address;
+    reply->page.header.high = page.address >> 8;
+    reply->page.header.length = page.length;
 }
 
 static inline void read_page(SwitchReplyPacket *packet, PageRequest page, const uint8_t *base)
@@ -228,7 +233,7 @@ static inline void read_page(SwitchReplyPacket *packet, PageRequest page, const 
     page_header(packet, page, READ_SPI);
     const uint8_t *src = base + (uint8_t)page.address;
     for (unsigned i = 0; i < page.length; i++)
-        packet->reply.data[5 + i] = src[i];
+        packet->reply.page.values[i] = src[i];
     sample_input(packet);
     if (page.usb)
         usb_reply(&packet->reply);
@@ -242,15 +247,15 @@ static inline void write_user(SwitchReplyPacket *packet, PageRequest page)
     SwitchReply *reply = &packet->reply;
     reply->ack = 0x80;
     reply->command = WRITE_SPI;
-    reply->data[0] = 0;
-    reply->data[1] = 0;
-    reply->data[4] = 0;
+    reply->page.header.low = 0;
+    reply->page.header.high = 0;
+    reply->page.header.length = 0;
     sample_input(packet);
 
     uint8_t *dest = (uint8_t *)&controller.switch_user + (uint8_t)page.address;
     for (unsigned i = 0; i < page.length; i++) {
         dest[i] = page.values[i];
-        reply->data[5 + i] = 0;
+        reply->page.values[i] = 0;
     }
     if (page.usb)
         usb_reply(reply);
@@ -348,7 +353,7 @@ void switch_subcommand(const uint8_t *frame)
             return;
 
         case READ_SPI: {
-            PageRequest page = page_request(args);
+            PageRequest page = page_request(frame);
             if (page.address >= 0x8000 && page.address < 0x8040)
                 read_page(packet, page, (const uint8_t *)&controller.switch_user);
             else if (page.address >= 0x6000 && page.address <= 0x60a8)
@@ -359,7 +364,7 @@ void switch_subcommand(const uint8_t *frame)
         }
 
         case WRITE_SPI: {
-            PageRequest page = page_request(args);
+            PageRequest page = page_request(frame);
             if (page.address >= 0x8000 && page.address < 0x8040)
                 write_user(packet, page);
             else if (page.address >= 0x6000 && page.address <= 0x60bf)
