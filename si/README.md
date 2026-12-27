@@ -499,6 +499,11 @@ The [NFC mailbox](switch/mcu.h) holds up to four pairs of inclusive page
 numbers before the first fragment. Write status samples the completion
 flag before publishing the first response byte. The test flips that
 flag during publication and checks each intermediate header change.
+The [request handler](switch/request.c) resets the command byte before
+the poll count when starting a scan. A poll writes the two fields in
+reverse order. A write continuation samples its page and length once
+per section, then publishes progress after each tag byte. The tests
+replace both fields during a transfer and check where each byte lands.
 
 The [vibration receiver](switch/rumble_receive.c) selects the transport
 once per packet. Changing the selector during the ten-byte copy never

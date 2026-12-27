@@ -175,13 +175,17 @@ def compare_requests(elf, app):
     from machine import RETURN
 
     class Mailbox(Reports):
+        ordered_windows = ((CONTROLLER, 6712), (REPORT_BUFFER, 384))
         refill = False
+        observe = None
 
         def run(self, count):
-            if not self.refill:
+            if not self.refill and self.observe is None:
                 return super().run(count)
             steps = super().run(1)
-            if self.read(REPORT_BUFFER, "B") == (0x5a,):
+            if self.observe is not None and self.observe(self):
+                self.observe = None
+            if self.refill and self.read(REPORT_BUFFER, "B") == (0x5a,):
                 self.refill = False
                 flags, = self.read(CONTROLLER+332, "I")
                 require(not flags & 0x80, "Mailbox flag cleared before copy")
@@ -231,6 +235,30 @@ def compare_requests(elf, app):
     tag = CONTROLLER + 6172
     require(pair.factory.load(tag+32, 4) == packet[49:53], "First section includes its trailing header")
     require(pair.factory.load(tag+84, 4) == packet[53:57], "Initial fragment retains its offset")
+
+    # A continuation captures its current page and section length once.
+    # Changing both fields after the first byte cannot redirect this packet.
+    for page, start in ((8, 0), (23, 3), (70, 11)):
+        def redirect(cpu):
+            if cpu.read(CONTROLLER+119, "B") != (start+1,):
+                return False
+            require(cpu.load(tag+page*4+start, 1) == b"A", "Data before write offset")
+            cpu.write(CONTROLLER+116, "BB", 93, start+2)
+            return True
+
+        packet = bytearray(65)
+        packet[19:22] = bytes((2, 8, 2))
+        packet[24:29] = b"\x04ABCD"
+        for cpu in pair.both:
+            cpu.store(CONTROLLER, bytes(6712))
+            cpu.write(CONTROLLER+116, "4B", page, start+8, 1, start)
+            cpu.observe = redirect
+        tick(0x90, packet)
+        for cpu in pair.both:
+            require(cpu.observe is None and cpu.load(tag+page*4+start, 4) == b"ABCD",
+                    "Retained section through continuation")
+            require(cpu.read(CONTROLLER+116, "4B") == (93, start+2, 1, start+4),
+                    "Updated page and limit for the next packet")
 
     # Emulate a producer replacing the vibration data during the byte copy.
     for cpu in pair.both:
