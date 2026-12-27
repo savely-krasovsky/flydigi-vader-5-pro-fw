@@ -13,39 +13,40 @@ typedef struct {
 
 _Static_assert(sizeof(McuRequest) == 100 && offsetof(McuRequest, payload) == 25, "MCU output");
 
-static inline void empty_response(void)
+static inline void empty_response(McuResponse *response)
 {
-    controller.mcu.type = 0xff;
+    response->type = 0xff;
     /* An empty response clears the rest of the eight-byte prefix,
      * including the first payload byte. The remaining data survives. */
-    uint8_t *bytes = (uint8_t *)&controller.mcu;
-    for (unsigned i = 1; i < 8; i++)
-        bytes[i] = 0;
+    __builtin_memset((uint8_t *)response + 1, 0, 7);
 }
 
 static void status_request(void)
 {
     if (!controller.report_mode) {
-        empty_response();
+        empty_response(&controller.mcu);
         switch_send_extended();
         return;
     }
     bool scanning = controller.mcu_mode == 4;
+    volatile NfcTransfer *transfer = &controller.nfc;
     if (scanning) {
         switch_end_write();
-        controller.nfc.command = NFC_INITIALIZE;
-        controller.nfc.poll_count = 0;
+        transfer->command = NFC_INITIALIZE;
+        transfer->poll_count = 0;
     }
-    McuResponse *response = &controller.mcu;
+    volatile McuResponse *response = &controller.mcu;
     response->type = 1;
-    response->reserved = response->command = response->sequence = 0;
+    response->reserved = 0;
+    response->command = 0;
+    response->sequence = 0;
     response->block = 5;
     response->size_high = 0;
     response->size_low = 24;
     response->payload[0] = scanning ? 4 : 1;
     switch_send_extended();
     if (!scanning)
-        controller.nfc.status_count++;
+        transfer->status_count++;
 }
 
 static void start_write(const McuRequest *request)
@@ -75,46 +76,61 @@ static void continue_write(const McuRequest *request)
 {
     NfcTransfer *transfer = &controller.nfc;
     const uint8_t *data = request->payload;
+    /* A continuation keeps the current page and section length until it
+     * reaches the next header. Publish the offset after each tag byte. */
+    unsigned page = transfer->write_page;
+    uint8_t size = transfer->write_size;
     for (unsigned i = 0; i < request->length;) {
-        controller.tag[transfer->write_page * NFC_PAGE_SIZE + transfer->write_offset] = data[i++];
-        if (++transfer->write_offset != transfer->write_size)
+        controller.tag[page * NFC_PAGE_SIZE + transfer->write_offset] = data[i++];
+        if (++transfer->write_offset != size)
             continue;
         transfer->write_offset = 0;
-        transfer->write_page = data[i++];
+        page = data[i++];
+        transfer->write_page = page;
         transfer->write_size = data[i++];
         transfer->write_section++;
-        while (i < request->length)
-            controller.tag[transfer->write_page * NFC_PAGE_SIZE + transfer->write_offset++] =
-                data[i++];
+        unsigned offset = 0;
+        while (i < request->length) {
+            controller.tag[page * NFC_PAGE_SIZE + offset] = data[i++];
+            transfer->write_offset = ++offset;
+        }
         break;
     }
 }
 
 static void nfc_request(const McuRequest *request)
 {
+    enum { NFC_FINISH_WRITE = 4 };
     NfcTransfer *transfer = &controller.nfc;
     switch (request->command) {
-        case 0:
+        case NFC_INITIALIZE:
             transfer->poll_count = 0;
             return;
-        case NFC_POLL:
-            transfer->poll_count = 0;
-            transfer->command = NFC_POLL;
-            transfer->write_delay = 0;
+        case NFC_POLL: {
+            volatile NfcTransfer *poll = transfer;
+            poll->poll_count = 0;
+            poll->command = NFC_POLL;
+            poll->write_delay = 0;
+            switch_mcu_response();
             break;
+        }
         case NFC_IDLE:
             transfer->command = NFC_IDLE;
             transfer->poll_count = 0;
+            switch_mcu_response();
             break;
-        case 4:
+        case NFC_FINISH_WRITE:
             if (transfer->command == NFC_WRITE)
                 controller.report_flags |= NFC_WRITE_COMPLETE;
+            switch_mcu_response();
             break;
         case NFC_READ:
             controller.report_flags &= ~NFC_WRITE_COMPLETE;
             transfer->command = NFC_READ;
             transfer->block = request->payload[2];
-            transfer->poll_count = transfer->phase = 0;
+            transfer->poll_count = 0;
+            transfer->phase = 0;
+            switch_mcu_response();
             break;
         case NFC_WRITE:
             transfer->command = NFC_WRITE;
@@ -124,16 +140,13 @@ static void nfc_request(const McuRequest *request)
                 start_write(request);
             else
                 continue_write(request);
+            switch_mcu_response();
+            transfer->phase = 0;
             break;
         default:
-            empty_response();
-            switch_send_extended();
-            transfer->request = 0;
-            return;
+            empty_response(&controller.mcu);
+            break;
     }
-    switch_mcu_response();
-    if (request->command == NFC_WRITE)
-        transfer->phase = 0;
     switch_send_extended();
     transfer->request = 0;
 }
@@ -178,13 +191,16 @@ void switch_requests(void)
     if (controller.report_flags & EXTENDED_REQUEST) {
         controller.report_flags &= ~EXTENDED_REQUEST;
         switch_end_write();
-        controller.nfc.command = NFC_INITIALIZE;
-        controller.nfc.poll_count = 0;
+        /* Start publishes the new command before clearing its count.
+         * A poll publishes these two bytes in the opposite order. */
+        volatile NfcTransfer *transfer = &controller.nfc;
+        transfer->command = NFC_INITIALIZE;
+        transfer->poll_count = 0;
         uint8_t *bytes = (uint8_t *)&controller.mcu;
         for (unsigned i = 0; i < sizeof controller.mcu; ++i)
             bytes[i] = 0;
         controller.report_mode = 0;
-        empty_response();
+        empty_response(&controller.mcu);
         controller.report_flags &= ~MCU_READY;
     }
     McuRequest *request = malloc(sizeof *request);
