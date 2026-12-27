@@ -1,8 +1,6 @@
 #include "bluetooth/radio_config.h"
 #include "bluetooth/le_scheduler.h"
 #include "driver/br23.h"
-#include "driver/crc.h"
-#include "storage/router.h"
 
 RadioConfig radio_config = {
     .ldo = 3,
@@ -36,27 +34,6 @@ uint8_t radio_pll_bank(uint8_t frequency)
         if (limit[i] > frequency)
             return limit[31] - (i - 1);
     return 0;
-}
-
-uint8_t radio_calibrated(void)
-{
-    return radio_config.calibrated;
-}
-
-void radio_adjust_offset(int delta)
-{
-    if (!radio_config.calibrated)
-        radio_config.oscillator_offset += delta;
-}
-
-void radio_save_offset(void)
-{
-    if (!radio_config.calibrated) {
-        OscillatorRecord record;
-        record.offset = radio_config.oscillator_offset;
-        record.crc = crc16(&record.offset, sizeof record.offset);
-        records_write(RECORD_OSCILLATOR, &record, sizeof record);
-    }
 }
 
 unsigned radio_read_trim(void)

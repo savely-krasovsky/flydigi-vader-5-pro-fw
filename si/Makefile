@@ -69,7 +69,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    driver/power_wake.o driver/client_sleep.o bluetooth/le_event_irq.o bluetooth/le_slot_release.o \
                    bluetooth/packet_pool.o bluetooth/le_queue.o bluetooth/le_radio.o \
                    bluetooth/le_deadline.o bluetooth/le_sleep.o \
-                   bluetooth/radio_frame.o bluetooth/le_slot.o \
+                   bluetooth/radio_frame.o bluetooth/radio_offset.o bluetooth/le_slot.o \
                    bluetooth/le_timing.o bluetooth/le_rx.o bluetooth/le_tx.o bluetooth/le_submit.o \
                    bluetooth/le_service.o bluetooth/bytes.o bluetooth/le_peripheral.o bluetooth/le_config.o \
                    bluetooth/le_link_command.o bluetooth/le_adv_command.o bluetooth/le_host.o \
@@ -130,7 +130,7 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u radio_voice_disable -u radio_voice_slots -u
        -u le_features_complete -u le_encryption_change -u le_refresh_complete \
        -u le_finish_procedure -u le_find -u le_control_pdu -u le_push_acl \
        -u le_accepted -u le_filter_request -u le_initial_tx_octets -u le_initial_tx_time \
-       -u le_cancel_power -u le_radio_free \
+       -u le_cancel_power -u le_radio_free -u key_request_fields \
        -u le_slot_alloc -u le_radio_alloc -u le_attach -u le_standby \
        -u radio_tx_power -u radio_tx_settings -u tws_esco_countdown \
        -u kernel_start -u mailbox_init -u scheduler_start -u timeout_start \

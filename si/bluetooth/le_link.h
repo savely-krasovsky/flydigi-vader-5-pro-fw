@@ -91,11 +91,16 @@ _Static_assert(sizeof(struct LeReceive) == 28 && offsetof(struct LeReceive, head
 _Static_assert(sizeof(LeParameters) == 26 && offsetof(LeParameters, interval) == 10 &&
                    offsetof(LeParameters, widening) == 22,
                "LE parameters");
+_Static_assert(sizeof(LeDataLength) == 26 && offsetof(LeDataLength, peer_rx) == 6 &&
+                   offsetof(LeDataLength, peer_tx_time) == 16,
+               "LE peer data limits");
 _Static_assert(sizeof(LeLink) == 304 && offsetof(LeLink, entry) == 44 &&
                    offsetof(LeLink, state) == 52 && offsetof(LeLink, procedures) == 64 &&
                    offsetof(LeLink, handle) == 112 && offsetof(LeLink, outstanding) == 124 &&
-                   offsetof(LeLink, control_packet) == 172 && offsetof(LeLink, on_receive) == 220 &&
-                   offsetof(LeLink, on_event) == 228 && offsetof(LeLink, after_event) == 236 &&
+                   offsetof(LeLink, master_diversifier) == 148 &&
+                   offsetof(LeLink, master_iv) == 164 && offsetof(LeLink, control_packet) == 172 &&
+                   offsetof(LeLink, on_receive) == 220 && offsetof(LeLink, on_event) == 228 &&
+                   offsetof(LeLink, after_event) == 236 &&
                    offsetof(LeLink, response_timer) == 244 && offsetof(LeLink, length) == 276 &&
                    offsetof(LeLink, length.tx) == 284,
                "LE link");
@@ -114,6 +119,6 @@ void le_push_acl(const uint8_t *packet);
 void le_deliver_acl(LeLink *link, struct LeReceive *packet);
 void le_receive_data(LeLink *link, struct LeReceive *packet);
 void le_release_acl(uint8_t *acl);
-bool le_instant_passed(uint16_t instant, uint16_t current);
+uint8_t le_instant_passed(uint16_t instant, uint16_t current);
 
 #endif
