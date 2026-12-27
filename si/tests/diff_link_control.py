@@ -7,6 +7,7 @@ from diff_discovery import DATA, PEER, REQUEST, command, event, intervals, setup
 from diff_exchange import FRAMES
 from diff_inquiry import INQUIRY
 from diff_sniff import FIRST, LINKS, SECOND, pop, setup
+from kernel import LOCK_DEPTH
 from machine import require
 
 ROLE = 0x1DF6500
@@ -56,7 +57,12 @@ def compare(elf, app):
         handled = pair.call("classic_link_control", 0x1E20106, opcode, DATA, result=True)
         require(not handled, "Unhandled command")
     feature_handoff(pair)
-    return pair.results()
+    counts, visited = pair.results()
+    for opcode in (0x041b, 0x041c):
+        failed, trace = feature_disconnect(elf, app, opcode)
+        counts.update(failed)
+        visited.update(trace)
+    return counts, visited
 
 
 def feature_handoff(pair):
@@ -83,6 +89,31 @@ def feature_handoff(pair):
         pair.call("classic_link_control", 0x1E20106, opcode, DATA, result=True)
         for cpu in pair.both:
             require(cpu.events == [(4, status(opcode)), (4, response)], "Feature page owner")
+
+
+def feature_disconnect(elf, app, opcode):
+    # Losing the handle entirely during Command Status leads to the
+    # BR23 assertion instead of a second event. Use fresh CPUs for each
+    # request so the interrupt lock and terminal branch run untouched.
+    pair = setup(elf, app)
+    for cpu in pair.both:
+        def disconnect(kind, data, size, _, cpu=cpu):
+            packet = cpu.load(data, size)
+            cpu.events.append((kind, packet))
+            cpu.write(FIRST+88, "H", 7)
+
+        def asserting(*_, cpu=cpu):
+            cpu.terminated = True
+
+        cpu.hook(cpu.symbols.get("transport_send", 0x1E17EA4), disconnect)
+        cpu.observe_call(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserting)
+        cpu.cpu.set_reg("icfg", 0x300)
+    command(pair, opcode, b"\x08\xd0\x02")
+    for cpu in pair.both:
+        require(cpu.events == [(4, status(opcode))], "Unexpected response after disconnection")
+        require(cpu.terminated and cpu.read(LOCK_DEPTH, "I") == (1,) and
+                cpu.cpu.get_reg("icfg") == 0x100, "Feature query assertion lock")
+    return pair.results()
 
 
 def compare_requests(elf, app):
