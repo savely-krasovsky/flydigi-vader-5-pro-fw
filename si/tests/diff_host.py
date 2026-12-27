@@ -215,9 +215,30 @@ def compare(elf, app):
                                          (0, 128, 1 << 19, 1 << 20, 1 << 29)):
         configure(flags=flags)
         event(5, pack("<BHB", 0, handle, reason))
-    for mode, status, policy, interval in product((18, 19), (0, 1), (0, 1, 2), (0, 8, 9, 15, 16, 17, 24, 25, 256)):
+    # MODE_CHANGE always queues a report, including failed transitions.
+    # Only successful Switch sniff entries change the report cadence.
+    sniff = 1 << 13
+    bands = ((0, 1), (8, 1), (9, 1), (15, 1), (16, 2), (17, 4),
+             (23, 4), (24, 4), (25, 5), (256, 5), (0xffff, 5))
+    for mode, status, policy, (interval, ticks) in product(
+            (18, 19), (0, 1), (0, 1, 2, 3), bands):
         configure(mode)
+        flags = 0x5a5a000f | (sniff if policy != 2 else 0)
+        for cpu in pair.both:
+            cpu.write(CONTROLLER+47, "B", 7)
+            cpu.write(CONTROLLER+49, "B", 9)
+            cpu.write(CONTROLLER+332, "I", flags)
+            cpu.write(CONTROLLER+344, "B", 0)
         event(20, pack("<BHBH", status, 48, policy, interval))
+        if not status and policy == 2:
+            flags |= sniff
+        elif not status and policy == 0:
+            flags &= ~sniff
+        expected = ticks if not status and mode == 18 and policy == 2 else 7
+        require(pair.factory.read(CONTROLLER+47, "B") == (expected,), "Switch sniff interval")
+        require(pair.factory.read(CONTROLLER+332, "I") == (flags,), "Host sniff flag")
+        require(pair.factory.read(CONTROLLER+344, "B") == (1,) and
+                pair.factory.read(CONTROLLER+49, "B") == (0,), "Report after mode change")
     for handle, count in product((48, 49, 80), (0, 1, 23, 256)):
         configure()
         event(19, pack("<BHH", 1, handle, count))

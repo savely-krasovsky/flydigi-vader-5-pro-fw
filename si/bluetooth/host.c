@@ -2,6 +2,7 @@
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/aes128.h"
 #include "bluetooth/bytes.h"
+#include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/host_init.h"
@@ -249,6 +250,15 @@ static void disconnected(const uint8_t *event)
     host_resume_advertising(event);
 }
 
+/* The Switch host groups sniff intervals in eight-slot bands.
+ * The 9 to 16 slot band reaches two report ticks only at 16. */
+static uint8_t sniff_report_interval(uint16_t interval)
+{
+    if (interval <= 8)
+        return 1;
+    return interval <= 16 ? (interval < 16 ? 1 : 2) : (interval <= 24 ? 4 : 5);
+}
+
 static void mode_changed(const uint8_t *event)
 {
     enum { ACTIVE = 0, SNIFF = 2 };
@@ -256,17 +266,12 @@ static void mode_changed(const uint8_t *event)
     controller.report_delay = 0;
     if (event[2])
         return;
-    if (event[5] == ACTIVE) {
-        controller.report_flags &= ~REPORT_SNIFF;
-    } else if (event[5] == SNIFF) {
+    if (event[5] == SNIFF) {
         controller.report_flags |= REPORT_SNIFF;
-        if (controller.mode == MODE_SWITCH) {
-            unsigned interval = bt_load16(event + 6);
-            controller.report_interval = interval >= 25   ? 5
-                                         : interval >= 17 ? 4
-                                         : interval >= 16 ? 2
-                                                          : 1;
-        }
+        if (controller.mode == MODE_SWITCH)
+            controller.report_interval = sniff_report_interval(bt_load16(event + 6));
+    } else if (event[5] == ACTIVE) {
+        controller.report_flags &= ~REPORT_SNIFF;
     }
 }
 
@@ -307,7 +312,7 @@ static void le_connected(const uint8_t *event)
     select_le_peer();
     /* The second byte is visible before the handle flags are masked. */
     bt_copy16(&controller.le_handle.value, event + 4);
-    controller.le_handle.value &= 0xfff;
+    controller.le_handle.value &= HANDLE_MASK;
     task_delay(1);
     if (controller.flashplay.connect == 3) {
         controller.wireless_ready = 1;
@@ -456,9 +461,9 @@ void host_task(void)
                 /* Keep the pool owner from the two handle octets on receipt.
                  * The dispatcher samples the low byte again. */
                 unsigned low = packet[0];
-                unsigned high = packet[1] & 0x0f;
-                unsigned handle = low | high << 8;
+                unsigned high = packet[1];
                 host_acl(packet, message[2]);
+                unsigned handle = (low | high << 8) & HANDLE_MASK;
                 if (handle >= FIRST_LE_HANDLE)
                     le_release_acl(packet);
                 else
