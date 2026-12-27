@@ -4,7 +4,7 @@ import itertools
 import random
 from collections import Counter
 
-from board import CONTROLLER
+from board import CONTROLLER, POWER_CONTROL
 from context import ELAPSED, JIFFIES, TASK_ENTRY, TIMER
 from diff_usb import UsbPair
 from flash import SFC
@@ -12,7 +12,7 @@ from idle import IDLE_HANDLE, Startup
 from kernel import DEADLINE, DEPTH, LOCK_DEPTH, RUNNING, SCHEDULER, SCHEDULER_WINDOWS, TICKS
 from machine import require
 from p33 import MASK, READ, SET, WRITE
-from power_cycle import BOARD_CALLBACKS, PowerCycle
+from power_cycle import BOARD_CALLBACKS, PowerCycle, ShutdownHardware, SupplyOff
 from sleep import IRQ_SYSTEM, PMU_CONTROL, POWER, USB_IDLE
 from timers import TIMER_RAM
 from wakeup import PIN_TABLE, bind_charger_wake, check_board_wake
@@ -438,39 +438,15 @@ def compare_shutdown(elf, app):
 def compare_power_down(elf, app):
     from flash import ROUTE, Flash
 
-    control = 0x1E0000
-
-    class SupplyOff(Exception):
-        pass
-
     class RetryAtFlash(Exception):
         pass
 
-    class Shutdown(PowerCycle):
+    class Shutdown(ShutdownHardware, PowerCycle):
         ordered_windows = ((0x6D8C, 4),)
 
         def __init__(self, **options):
             super().__init__(**options)
-            self.regs.update(dict.fromkeys((control, control+64, control+68, 0x1E2400, 0x1E240C,
-                                            0x1E1C00, 0x1E1D00, 0x1E1E00), 0))
-            for base in (0x1E1400, 0x1E1500):
-                self.regs.update(dict.fromkeys(range(base, base+12, 4), 0))
-
-        def fill(self, dst, value, size, unused):
-            if dst != 0x1E1900:
-                return super().fill(dst, value, size, unused)
-            require(value == 0 and size == 244, "Clear wireless analog registers")
-            self.events.append(("clear", dst, size))
-            self.regs.update(dict.fromkeys(range(dst, dst+size, 4), 0))
-            return dst
-
-        def mmio(self, address, width, write, value):
-            result = super().mmio(address, width, write, value)
-            if write and address == control and value & 4:
-                self.requests += 1
-                if not self.delayed:
-                    raise SupplyOff
-            return result
+            self.shutdown_ports()
 
         def run(self, count):
             # No cache model. Stop before the retry enters flash with SFC off.
@@ -485,7 +461,7 @@ def compare_power_down(elf, app):
         for cpu in pair.both:
             cpu.requests = 0
             cpu.delayed = delayed
-            cpu.regs.update({SFC: 1, ROUTE: route << 16, control: 0})
+            cpu.regs.update({SFC: 1, ROUTE: route << 16, POWER_CONTROL: 0})
             cpu.board_setup()
             cpu.p33.regs[0xA1] = adapter
             cpu.p33.regs[0xA0] = 0

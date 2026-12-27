@@ -5,6 +5,8 @@ from diff_boot import BTIF, CONFIG
 from diff_dongle import boot_model, compare_state
 from machine import DATA, FLASH, require
 from nor import BASE, LIMIT, MAPPED, VM_DATA
+from power_cycle import ShutdownHardware
+from power_button import compare_button
 
 BANK = 4096
 # Mapped destinations and payload lengths. A sector erase carries no payload.
@@ -13,7 +15,7 @@ ADDRESS = ((BTIF, 10),)
 TRIM = ((VM_DATA+4, 4), (VM_DATA+8, 20))
 
 
-class FirstBoot(boot_model()):
+class FirstBoot(ShutdownHardware, boot_model()):
     read_entry = None
 
     def contents(self):
@@ -160,3 +162,4 @@ def compare_empty(app, image, symbols, pointers):
     expected = nor[:i] + nor[i+BANK:i+2*BANK] + nor[i:i+BANK] + nor[i+2*BANK:]
     require(after_header[0].contents() == expected, "Trim header recovery must exchange the two banks")
     print("Three restarts between completed NOR operations match through the first input service")
+    compare_button(*restart, pointers)
