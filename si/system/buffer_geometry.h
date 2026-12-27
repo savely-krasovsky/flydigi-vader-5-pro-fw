@@ -8,11 +8,6 @@
  * consecutive. Packet accounting uses both through the pool API. */
 #define BUFFER_QUERY_CODE __attribute__((section(".text.system.lbuf.query")))
 
-typedef struct {
-    ListHead links;
-    unsigned size;
-} FreeBlock;
-
 /* A queue points past the leading guard. The payload immediately
  * follows this entry, even when the allocated block has a prefix. */
 typedef struct {
@@ -28,7 +23,6 @@ typedef struct {
     BufferEntry entry;
 } Buffer;
 
-_Static_assert(sizeof(FreeBlock) == 12 && offsetof(FreeBlock, size) == 8, "free block");
 _Static_assert(sizeof(BufferEntry) == 24 && offsetof(Buffer, entry) == 4, "queue entry");
 _Static_assert(sizeof(Buffer) == 28 && offsetof(Buffer, entry.size) == 12, "buffer header");
 _Static_assert(offsetof(Buffer, entry.references) == 16 && offsetof(Buffer, entry.end_guard) == 20,

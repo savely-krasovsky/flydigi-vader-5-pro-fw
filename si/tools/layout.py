@@ -268,6 +268,8 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.update.directory)"
         elif item.section == ".text.stick_average":
             selector = "*.lto.o(.text.input.stick)"
+        elif item.section == ".text.join_links":
+            selector = "*.lto.o(.text.system.lbuf)"
         elif item.section == ".text.buffer_size":
             selector = "*.lto.o(.text.system.lbuf.query)"
         elif item.section == ".text.clock_start":
@@ -348,7 +350,7 @@ def plan(objects, output, sdk=False):
             selector = "*.lto.o(.text.buttons_trigger)"
         elif item.section == ".text.spi_index":
             selector = "*.lto.o(.spi_code)"
-        elif item.section in (".text.cpu_assert_debug", ".text.list_insert_tail"):
+        elif item.section == ".text.cpu_assert_debug":
             selector = f"*.lto.o({item.section})"
         elif (not selector and item.section not in inputs
               and item.section.startswith((".data.", ".rodata."))):
