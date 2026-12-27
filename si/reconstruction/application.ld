@@ -63,10 +63,14 @@ SECTIONS
         */bluetooth/sdp.o(.text .text.*)
         */bluetooth/channels.o(.text .text.*)
         */bluetooth/serial.o(.text .text.*)
+        INCLUDE reconstruction/devices.ld
         INCLUDE reconstruction/stores.ld
         INCLUDE reconstruction/file_systems.ld
         INCLUDE reconstruction/spi.ld
         *(.rodata.clock_clients)
+    }
+    INCLUDE reconstruction/init.ld
+    .constants : AT(ADDR(.constants)) {
         *(.rodata .rodata.*)
     }
     ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,

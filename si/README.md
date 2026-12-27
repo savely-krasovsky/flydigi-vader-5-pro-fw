@@ -560,6 +560,16 @@ tables before comparing exception entry and the P33 reset request. The
 exception assembly saves both stack pointers, special registers and the
 interrupted register set. The board does not return from this handler.
 
+The BR23 [startup tables](reconstruction/init.ld) run in a different
+order from their placement in flash. After the early service, the
+[board](system/startup.c) runs three system services and the storage
+initializer. [Device startup](system/device.c) visits one charger. The
+application samples its online flag and selects LDO15 for either state.
+It then visits the general, module and late initializers, in that order.
+All three ranges are empty on this board. The loop order follows
+`app_task_init` in the SDK's `system.a(init.o)` and the indirect calls in
+the 3.6.0.5 image. [Link tests](tests/test_layout.py) check each boundary.
+
 [Board startup](tests/diff_board_start.py) continues on the task stack with
 a synthetic SDFILE volume and SPI0 device. At the entry to `app_core` the
 test runs the recovered initialization sequence through wake pin setup.

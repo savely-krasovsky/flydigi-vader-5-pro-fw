@@ -182,7 +182,8 @@ RUNTIME := $(addprefix $(BIN)../lib/r3/,libc.a libcompiler-rt.a)
 LIBCALLS := abs memcmp memcpy memset strchr strcmp strcpy strlen __adddf3 __fixdfsi \
             __fixunsdfsi __floatsidf __floatunsidf __muldf3 __subdf3
 LDLIBS := $(foreach name,$(LIBCALLS),-u $(name)) $(RUNTIME)
-LINK_SCRIPTS := $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld file_systems.ld stores.ld timers.ld) $(OUT)/catalog.ld
+LINK_SCRIPTS := $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld file_systems.ld stores.ld timers.ld \
+                                        devices.ld init.ld) $(OUT)/catalog.ld
 ELF := $(OUT)/component.elf
 .PHONY: all
 all: $(ELF)

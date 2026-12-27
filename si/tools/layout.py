@@ -200,6 +200,14 @@ def plan(objects, output, sdk=False):
         selector = STRING_POOLS.get(item.section, item.selector)
         if item.section in RAM_GROUPS:
             selector = f"*(.ram_code.{RAM_GROUPS[item.section]})"
+        elif item.section == ".rodata.devices":
+            selector = "INCLUDE reconstruction/devices.ld"
+        elif item.section == ".rodata.early_services":
+            lines.extend([f"  . = {address:#x};", "  INCLUDE reconstruction/init.ld"])
+            continue
+        elif item.section in (".rodata.system_services", ".rodata.storage_services"):
+            # The service tables are contiguous in reconstruction/init.ld.
+            continue
         elif item.section == ".rodata.file_systems":
             selector = "INCLUDE reconstruction/file_systems.ld"
         elif item.section == ".rodata.stores":

@@ -25,6 +25,18 @@ class ImageTests(unittest.TestCase):
 
 
 class PlacementTests(unittest.TestCase):
+    def test_boot_registries(self):
+        _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
+        self.assertEqual(symbols["devices_end"] - symbols["devices"], 12)
+        for table, size in (("early_services", 4), ("system_services", 12),
+                            ("storage_services", 4)):
+            self.assertEqual(symbols[table + "_end"] - symbols[table], size)
+        for stage, previous in (("initcall", "early_services_end"),
+                                ("late_initcall", "system_services_end"),
+                                ("module_initcall", "storage_services_end")):
+            self.assertEqual(symbols[stage + "_begin"], symbols[previous])
+            self.assertEqual(symbols[stage + "_end"], symbols[stage + "_begin"])
+
     def test_empty_spi_overlay(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
         self.assertEqual(symbols["_SPI_CODE_START"], symbols["_SPI_CODE_END"])
