@@ -346,6 +346,8 @@ class WriteServer(DiscoveryServer):
     replace_block = None
     serial_query = None
     local_block = None
+    copies = None
+    reply_address = None
     check_status = False
 
     def run(self, count):
@@ -361,8 +363,12 @@ class WriteServer(DiscoveryServer):
 
     def copy(self, dst, src, size, unused):
         result = super().copy(dst, src, size, unused)
-        if src == CONTROLLER+3852 and dst != CONTROLLER+2532:
-            require(self.cpu.get_reg("sp") <= dst <= self.call_stack-size, "Flashplay block on stack")
+        if src != CONTROLLER+3852:
+            return result
+        if self.copies is not None:
+            self.copies.append(("mailbox" if dst == CONTROLLER+2532 else "command", size))
+        if dst != CONTROLLER+2532:
+            require(self.cpu.get_reg("sp") <= dst <= self.call_stack-20, "Flashplay block on stack")
             self.local_block = dst
             if self.replace_block is not None:
                 require(size == len(self.replace_block), "Flashplay handoff width")
@@ -388,7 +394,14 @@ def compare_writes(elf, app):
     pair.windows += ((mapping, 1024), (motors, 2))
 
     def notify(cpu, address, size, *_):
-        cpu.events.append(("input", cpu.load(address, size)))
+        payload = cpu.load(address, size)
+        if size == 20 and payload[0] in (0xa5, 0xbb):
+            require(cpu.cpu.get_reg("sp") <= address <= cpu.call_stack-size, "Flashplay reply on stack")
+            require(abs(address - cpu.local_block) >= size, "Separate command and reply")
+            if cpu.reply_address is None:
+                cpu.reply_address = address
+            require(address == cpu.reply_address, "Shared Flashplay version and profile reply")
+        cpu.events.append(("input", payload))
 
     for cpu in pair.both:
         cpu.hook(cpu.symbols.get("att_notify_input", 0x1E0F594), lambda *a, c=cpu: notify(c, *a))
@@ -406,16 +419,29 @@ def compare_writes(elf, app):
         require(events[profile] == ("delay", 1), "Delay before updating LE parameters")
         require(len(events) == 2+profile-pending, "Only one pending parameter update")
 
-    def send(value):
+    def send(value, *, check_tail=False):
         for cpu in pair.both:
             cpu.write(CONTROLLER+5, "B", 0)
+            if check_tail:
+                # Reuse the slot observed during the previous command.
+                cpu.store(cpu.local_block, b"\x6d"*20)
             cpu.local_block = None
+            cpu.copies = []
             cpu.check_status = value.startswith((b"\xac", b"\xba\xc0"))
             cpu.serial_query = value if len(value) == 4 else None
         try:
             events = pair.receive(4, b"\x52\x27\x00"+value)
         except AssertionError as error:
             raise AssertionError(f"Flashplay {value.hex()} {error}") from error
+        copies = [("mailbox", len(value))]
+        if len(value) <= 20:
+            copies.append(("command", len(value)))
+        for cpu in pair.both:
+            require(cpu.copies == copies, f"Flashplay copies for {len(value)} bytes")
+            cpu.copies = None
+            if check_tail:
+                require(cpu.load(cpu.local_block, 20) == value.ljust(20, b"\x6d"),
+                        "Unfilled command bytes survive the local copy")
         require(all(not cpu.check_status for cpu in pair.both), "Flashplay status sent")
         require(all(cpu.serial_query is None for cpu in pair.both), "Four-byte command compared")
         require(pair.factory.load(CONTROLLER+2532, len(value)) == value, "Flashplay mailbox")
@@ -448,13 +474,17 @@ def compare_writes(elf, app):
         request = bytearray(b"\xa5\xa0\0\0")
         request[index] ^= 1
         require(not send(bytes(request)), "All serial selector bytes participate")
-    require(send(b"\xa5\x01") == checked(b"\xa5\x01"+bytes(4)+b"\x36\x05"+bytes(11)), "SI version")
+    version = checked(b"\xa5\x01"+bytes(4)+b"\x36\x05"+bytes(11))
+    require(send(b"\xa5\x01", check_tail=True) == version, "SI version")
+    frame = pair.factory.call_stack-52-872
+    require((pair.factory.local_block, pair.factory.reply_address) == (frame+560, frame+593),
+            "Factory Flashplay command and response slots")
     for mode in range(4):
         response = b"\xac\xc0\x11\x22\x33\x44\xff\xff\x09\0" + bytes([mode & 1, 1, 2, 130, 105, 0, 54, 5, 253, 16])
         require(send(bytes([0xac, mode])) == send(b"\xba\xc0") == response, "Profile status")
     require(not send(b"\x11\x29\x8a") and pair.factory.load(motors, 2) == b"\x29\x8a", "Motor command")
     for size in range(24):
-        require(not send(bytes([0x77])*size), "Unrecognized or incomplete data")
+        require(not send(bytes([0x77])*size, check_tail=size == 0), "Unrecognized or incomplete data")
     for mode in (0, 1, 2, 3, 4, 255):
         block(0x40, mode)
         block(0x41, mode)
