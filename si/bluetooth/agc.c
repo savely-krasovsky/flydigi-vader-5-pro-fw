@@ -3,24 +3,19 @@
 #include "driver/br23.h"
 #include "driver/delay.h"
 
-/* The gain controller accepts two writes per entry, low word first.
- * The first part of its RAM holds groups of eight signed six-bit steps.
+/* The first part of AGC RAM holds groups of eight signed six-bit steps.
  * The remaining positions select an analog gain and a digital offset. */
-typedef struct {
-    uint32_t low, high;
-} GainEntry;
-
-_Static_assert(sizeof(GainEntry) == 8, "AGC memory word");
+enum { GAIN_ENTRIES = 64, WORDS_PER_ENTRY = 2 };
 
 #define STEP(x) ((x) & 63u)
 #define STEPS(a, b, c, d, e, f, g, h)                                                              \
-    {STEP(a) | STEP(b) << 6 | STEP(c) << 12 | STEP(d) << 18 | STEP(e) << 24 | STEP(f) << 30,       \
-     STEP(f) >> 2 | STEP(g) << 4 | STEP(h) << 10}
+    (STEP(a) | STEP(b) << 6 | STEP(c) << 12 | STEP(d) << 18 | STEP(e) << 24 | STEP(f) << 30),      \
+        (STEP(f) >> 2 | STEP(g) << 4 | STEP(h) << 10)
 #define FLAT(x)             STEPS(x, x, x, x, x, x, x, x)
-#define GAIN(level, offset) {0x1c000000 | (level) << 16 | (offset), 0}
+#define GAIN(level, offset) (0x1c000000 | (level) << 16 | (offset)), 0
 #define LIMIT               GAIN(43, 0x4fa0)
 
-static const GainEntry gain_program[] = {
+static const uint32_t gain_program[] = {
     STEPS(31, 0, 0, 0, 0, 0, 0, 0),
     STEPS(-32, 31, 0, 0, 0, 0, 0, 0),
     STEPS(0, -32, -1, -1, -1, -1, -1, -1),
@@ -87,16 +82,20 @@ static const GainEntry gain_program[] = {
     GAIN(32, 0x48b1),
 };
 
-_Static_assert(sizeof gain_program == 64 * sizeof(GainEntry), "BR23 gain table");
+_Static_assert(sizeof gain_program == GAIN_ENTRIES * WORDS_PER_ENTRY * sizeof(uint32_t),
+               "BR23 gain table");
 
 void radio_gain_start(void)
 {
     BT_RADIO_CONTROL |= 0x40;
     BT_AGC->address = 0;
-    for (int i = 63; i >= 0; --i) {
-        GainEntry entry = gain_program[i];
-        BT_AGC->data = entry.low;
-        BT_AGC->data = entry.high;
+    /* Rows are streamed in descending order. The two data strobes
+     * for a row are consecutive, with the low word first. */
+    unsigned remaining = GAIN_ENTRIES * WORDS_PER_ENTRY;
+    while (remaining) {
+        remaining -= WORDS_PER_ENTRY;
+        BT_AGC->data = gain_program[remaining];
+        BT_AGC->data = gain_program[remaining + 1];
     }
     BT_MODEM->divider &= 0x3fffffff;
     BT_MODEM->divider |= 0x80000000;
