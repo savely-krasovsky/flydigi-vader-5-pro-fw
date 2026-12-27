@@ -1,6 +1,6 @@
 #include "bluetooth/lmp_slave.h"
 #include "bluetooth/lmp_encryption.h"
-#include "reconstruction/literals.h"
+#include "reconstruction/catalog.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller_mail.h"
@@ -85,7 +85,7 @@ static int establish(LmpConnection *connection, uint8_t opcode, uint8_t extended
                 break;
             }
             connection->transaction = !connection->role;
-            lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED,
+            lmp_response(connection, catalog.literals.opcode_reason, LMP_ACCEPTED,
                          LMP_HOST_CONNECTION_REQUEST >> 1);
             connection->step = WAIT_AUTHENTICATION;
             lmp_setup_complete(connection);
@@ -105,7 +105,7 @@ static int establish(LmpConnection *connection, uint8_t opcode, uint8_t extended
             }
             if (*command == 0x411) {
                 connection->encryption_status |= AUTHENTICATE_ON_CONNECT << 8;
-                lmp_emit_event(KEY_REQUEST, address_fields, connection->link->address);
+                lmp_emit_event(KEY_REQUEST, catalog.address_fields, connection->link->address);
                 connection->step = WAIT_LINK_KEY;
             }
             break;
@@ -136,7 +136,7 @@ static void remote_pin(LmpConnection *connection, uint8_t opcode, ReceivePacket 
 {
     switch (connection->step) {
         case REQUEST_PIN:
-            lmp_emit_event(PIN_REQUEST, address_fields, connection->link->address);
+            lmp_emit_event(PIN_REQUEST, catalog.address_fields, connection->link->address);
             connection->step = WAIT_PIN_REPLY;
             break;
         case WAIT_PIN_REPLY:
@@ -217,33 +217,47 @@ enum {
     HV3 = 2,
     EV3 = 7,
     EDR_EV3 = 38,
+    EDR_ESCO = 1 << 5,
+    AIR_MODE_MASK = 3,
 };
 
-static const char esco_fields[] = "b102211";
+const char esco_fields[] = "b102211";
 
 static EscoParameters *local_parameters(LmpConnection *connection, uint8_t type)
 {
     EscoConnection *voice = connection->esco;
     if (!voice) {
-        connection->esco = voice = lmp_esco_open(connection);
+        voice = lmp_esco_open(connection);
+        connection->esco = voice;
         voice->link_type = type;
         voice->state = NEGOTIATING_LOCAL;
     } else if (voice->owner != connection) {
         if (type == SCO)
-            lmp_response(connection, literals.opcode_reason, LMP_REJECTED,
+            lmp_response(connection, catalog.literals.opcode_reason, LMP_REJECTED,
                          LMP_SCO_LINK_REQUEST >> 1);
         else
-            lmp_response(connection, literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
+            lmp_response(connection, catalog.literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
                          EXT_NOT_ACCEPTED, 127, EXT_ESCO_REQUEST, SYNCHRONOUS_LIMIT);
         return NULL;
     }
-    EscoParameters *parameters = &voice->parameters;
+    return &voice->parameters;
+}
+
+static inline void configure_voice(EscoParameters *parameters, uint8_t interval, uint8_t window,
+                                   uint8_t packet_type, uint16_t length, uint8_t mode)
+{
     parameters->handle = 0;
     parameters->lt_address = 0;
     parameters->timing = 0;
     parameters->offset = 0;
+    parameters->interval = interval;
+    parameters->window = window;
+    parameters->tx_type = packet_type;
+    parameters->rx_type = packet_type;
+    parameters->tx_length = length;
+    parameters->rx_length = length;
+    parameters->air_mode = mode;
     parameters->negotiation = 0;
-    return parameters;
 }
 
 static void sco(LmpConnection *connection, uint8_t opcode, uint8_t extended, ReceivePacket *packet,
@@ -256,13 +270,9 @@ static void sco(LmpConnection *connection, uint8_t opcode, uint8_t extended, Rec
             EscoParameters *parameters = local_parameters(connection, SCO);
             if (!parameters)
                 break;
-            parameters->interval = 6;
-            parameters->window = 2;
-            parameters->tx_type = parameters->rx_type = HV3;
-            parameters->tx_length = parameters->rx_length = 30;
-            parameters->air_mode = CVSD;
-            lmp_request(connection, literals.sco_fields, LMP_SCO_LINK_REQUEST, 0, 0, 0, 6, HV3,
-                        CVSD);
+            configure_voice(parameters, 6, 2, HV3, 30, CVSD);
+            lmp_request(connection, catalog.literals.sco_fields, LMP_SCO_LINK_REQUEST, 0, 0, 0, 6,
+                        HV3, CVSD);
             break;
         }
         case REQUEST_HOST_ACCEPTANCE:
@@ -271,12 +281,12 @@ static void sco(LmpConnection *connection, uint8_t opcode, uint8_t extended, Rec
             break;
         case WAIT_CONNECTION:
             if (*command == 0x40a) {
-                lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED,
+                lmp_response(connection, catalog.literals.ll_vendor_fields, LMP_REJECTED,
                              LMP_SCO_LINK_REQUEST >> 1, lmp_host_request(command)->option);
                 lmp_esco_close(connection, 0);
             } else if (*command == 0x409) {
-                lmp_response(connection, literals.accept_sco_fields, LINK_VOICE_OPEN, LMP_ACCEPTED,
-                             LMP_SCO_LINK_REQUEST >> 1);
+                lmp_response(connection, catalog.literals.accept_sco_fields, LINK_VOICE_OPEN,
+                             LMP_ACCEPTED, LMP_SCO_LINK_REQUEST >> 1);
                 connection->esco->state = SYNC_ACCEPTED;
                 connection->step = WAIT_REMOVE_SCO;
             }
@@ -284,7 +294,7 @@ static void sco(LmpConnection *connection, uint8_t opcode, uint8_t extended, Rec
         case WAIT_REMOVE_SCO:
             if (opcode != LMP_REMOVE_SCO_LINK_REQUEST)
                 break;
-            lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED,
+            lmp_response(connection, catalog.literals.opcode_reason, LMP_ACCEPTED,
                          LMP_REMOVE_SCO_LINK_REQUEST >> 1);
             goto close;
         case WAIT_REMOVE_SCO_RESPONSE:
@@ -303,17 +313,15 @@ static void request_esco(LmpConnection *connection, const LmpRequest *request)
 {
     connection->stage = LMP_CONNECTED;
     connection->step = WAIT_REMOVE_ESCO;
-    uint8_t mode = request && (request->voice.setting & 3) == 3 ? TRANSPARENT : CVSD;
+    uint8_t mode =
+        request && (request->voice.setting[0] & AIR_MODE_MASK) == TRANSPARENT ? TRANSPARENT : CVSD;
     EscoParameters *parameters = local_parameters(connection, ESCO);
     if (!parameters)
         return;
-    bool edr = hci_info.features[0][5] & connection->features[5] & 0x20;
-    parameters->interval = edr ? 12 : 6;
-    parameters->window = edr ? 4 : 2;
-    parameters->tx_type = parameters->rx_type = edr ? EDR_EV3 : EV3;
-    parameters->tx_length = parameters->rx_length = edr ? 60 : 30;
-    parameters->air_mode = mode;
-    lmp_request(connection, esco_fields, LMP_ESCAPE_EXTENDED, EXT_ESCO_REQUEST, 0, 0, 0, 0,
+    bool edr = (hci_info.features[0][5] & EDR_ESCO) && (connection->features[5] & EDR_ESCO);
+    configure_voice(parameters, edr ? 12 : 6, edr ? 4 : 2, edr ? EDR_EV3 : EV3, edr ? 60 : 30,
+                    mode);
+    lmp_request(connection, catalog.esco_fields, LMP_ESCAPE_EXTENDED, EXT_ESCO_REQUEST, 0, 0, 0, 0,
                 parameters->interval, parameters->window, parameters->tx_type, parameters->rx_type,
                 parameters->tx_length, parameters->rx_length, mode, 0);
 }
@@ -333,8 +341,8 @@ static bool adjust_esco(LmpConnection *connection, EscoParameters *parameters)
     }
     if (!changed)
         return false;
-    lmp_response(connection, esco_fields, LMP_ESCAPE_EXTENDED, EXT_ESCO_REQUEST, parameters->handle,
-                 parameters->lt_address, parameters->timing, parameters->offset,
+    lmp_response(connection, catalog.esco_fields, LMP_ESCAPE_EXTENDED, EXT_ESCO_REQUEST,
+                 parameters->handle, parameters->lt_address, parameters->timing, parameters->offset,
                  parameters->interval, parameters->window, parameters->tx_type, parameters->rx_type,
                  parameters->tx_length, parameters->rx_length, parameters->air_mode, 1);
     connection->step = WAIT_ESCO_PARAMETERS;
@@ -343,8 +351,8 @@ static bool adjust_esco(LmpConnection *connection, EscoParameters *parameters)
 
 static void accept_esco(LmpConnection *connection)
 {
-    lmp_response(connection, literals.accept_esco_fields, LINK_VOICE_OPEN, LMP_ESCAPE_EXTENDED,
-                 EXT_ACCEPTED, 127, EXT_ESCO_REQUEST);
+    lmp_response(connection, catalog.literals.accept_esco_fields, LINK_VOICE_OPEN,
+                 LMP_ESCAPE_EXTENDED, EXT_ACCEPTED, 127, EXT_ESCO_REQUEST);
 }
 
 static void esco(LmpConnection *connection, uint8_t extended, uint8_t reason, ReceivePacket *packet,
@@ -361,8 +369,8 @@ static void esco(LmpConnection *connection, uint8_t extended, uint8_t reason, Re
             break;
         case WAIT_HOST_ESCO:
             if (*command == 0x40a) {
-                lmp_response(connection, literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
-                             EXT_NOT_ACCEPTED, 127, EXT_ESCO_REQUEST,
+                lmp_response(connection, catalog.literals.extended_reject_fields,
+                             LMP_ESCAPE_EXTENDED, EXT_NOT_ACCEPTED, 127, EXT_ESCO_REQUEST,
                              lmp_host_request(command)->option);
                 lmp_esco_close(connection, 0);
             } else if (*command == 0x429) {
@@ -387,8 +395,8 @@ static void esco(LmpConnection *connection, uint8_t extended, uint8_t reason, Re
             if (extended != EXT_REMOVE_ESCO)
                 break;
             connection->esco->state = SYNC_STOPPING;
-            lmp_response(connection, literals.remove_esco_fields, LMP_ESCAPE_EXTENDED, EXT_ACCEPTED,
-                         127, EXT_REMOVE_ESCO);
+            lmp_response(connection, catalog.literals.remove_esco_fields, LMP_ESCAPE_EXTENDED,
+                         EXT_ACCEPTED, 127, EXT_REMOVE_ESCO);
             goto stop;
         case WAIT_REMOVE_ESCO_RESPONSE:
             if (extended != EXT_ACCEPTED || reason != EXT_REMOVE_ESCO)

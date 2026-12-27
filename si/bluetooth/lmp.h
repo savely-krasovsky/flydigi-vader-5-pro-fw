@@ -29,7 +29,8 @@ typedef struct {
         } io;
         struct {
             uint32_t tx_bandwidth, rx_bandwidth;
-            uint16_t setting, max_latency, packet_types;
+            uint8_t setting[2];
+            uint16_t max_latency, packet_types;
             uint8_t retransmission_effort;
         } voice;
         struct {
@@ -40,7 +41,8 @@ typedef struct {
 
 _Static_assert(sizeof(LmpRequest) == 24 && offsetof(LmpRequest, opcode) == 0 &&
                    offsetof(LmpRequest, passkey) == 4 && offsetof(LmpRequest, pin.data) == 8 &&
-                   offsetof(LmpRequest, voice.setting) == 12,
+                   offsetof(LmpRequest, voice.setting) == 12 &&
+                   offsetof(LmpRequest, voice.max_latency) == 14,
                "Link control request");
 
 /* The role machine receives the command word by reference. Host commands
