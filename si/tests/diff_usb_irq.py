@@ -19,6 +19,7 @@ class UsbIrq(Endpoint):
         super().__init__(**kwargs)
         self.control_packets = []
         self.next_address = None
+        self.pending_address = None
         self.hook(self.symbols.get("p33_reset", 0x198), lambda *_: self.events.append("reset"))
         self.hook(self.symbols.get("task_delay", 0x1908),
                   lambda ticks, *_: self.events.append(("delay", ticks)))
@@ -26,6 +27,12 @@ class UsbIrq(Endpoint):
                   lambda *_: self.events.append("disconnect"))
 
     def run(self, count):
+        if self.pending_address is not None:
+            steps = super().run(1)
+            if self.read(DEVICE + 1, "B") == (4,):
+                self.write(DEVICE, "B", self.pending_address)
+                self.pending_address = None
+            return steps
         # Update wValue as soon as the deferred-address flag becomes visible.
         if self.next_address is None:
             return super().run(count)
@@ -167,6 +174,19 @@ def compare_setup(elf, app):
         setup(3, 0, 5, 7, 0, 0)
         require(pair.factory.next_address is None, "SET_ADDRESS set the deferred flag")
         require(pair.factory.read(DEVICE, "B") == (address,), "Resample deferred address")
+
+    # The immediate path retains the original address across the stall
+    # handshake even if another transfer replaces the device field.
+    for index, length, replacement in product((0, 1), (0, 1), (1, 85, 127)):
+        if not index and not length:
+            continue
+        for cpu in pair.both:
+            cpu.pending_address = replacement
+        setup(3, 0, 5, 17, index, length)
+        for cpu in pair.both:
+            require(cpu.pending_address is None, "Published address-pending phase")
+            require(cpu.usb[0] == 17, "Address retained during the status handshake")
+            require(cpu.read(DEVICE, "B") == (0,), "Clear address field after the stall")
 
     # A filter can change phase and still ask the generic handler to
     # run. Invalid requests can either leave that phase alone or stall.

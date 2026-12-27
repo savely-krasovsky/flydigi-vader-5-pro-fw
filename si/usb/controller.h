@@ -50,6 +50,11 @@ enum { USB_PHY_ON = 1, USB_RELEASE_RESET = 4, USB_PIN_MODE = (1u << 8) | (1u << 
 /* EP1..EP4 occupy the disable bits in the main control register. */
 #define USB_EP_DISABLE(endpoint) (1u << (19 + (endpoint)))
 
+typedef struct {
+    unsigned bus, tx, rx;
+} UsbInterrupts;
+
+UsbInterrupts usb_pending_events(void);
 void usb_write(unsigned reg, unsigned value);
 void usb_select(unsigned endpoint);
 unsigned usb_read(unsigned reg);
