@@ -1243,9 +1243,11 @@ the twenty-byte I/Q trim record 93. With a valid CRC, the test follows
 startup from the first clock selection to the status pins. It checks
 all 128 data writes to the [gain controller](bluetooth/agc.c) in reverse
 entry order, the analog power limits and the selected PLL bank. A short
-read or a bad CRC instead starts [I/Q measurements](bluetooth/radio_measure.c).
-The controller sweeps the transmit DC offsets twice, then measures transmit
-imbalance, receive DC and receive imbalance. For [receive DC](bluetooth/radio_dc.c)
+read or a bad CRC starts a fresh measurement. The [transmit DC sweep](bluetooth/radio_tx_dc.c)
+tests 200 offsets on Q, then I, and repeats both passes from the first
+pair of winning offsets. Tests compare the PI32 instruction counts between
+all 800 readings. The controller then measures [transmit imbalance](bluetooth/radio_measure.c),
+receive DC and receive imbalance. For [receive DC](bluetooth/radio_dc.c)
 it discards ten captures, filters 63 of each 64 DMA words in reverse order
 and adjusts each channel until convergence or the 2,002-attempt limit.
 [Cold-start tests](tests/diff_radio_measure.py) supply synthetic port data,

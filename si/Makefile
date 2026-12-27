@@ -99,7 +99,7 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    bluetooth/radio_test.o bluetooth/radio_fcc.o \
                    bluetooth/activity.o bluetooth/radio_idle.o bluetooth/radio_analog.o driver/delay.o \
                    bluetooth/radio_start.o bluetooth/radio_scan.o bluetooth/radio_measure.o \
-                   bluetooth/radio_dc.o bluetooth/agc.o \
+                   bluetooth/radio_tx_dc.o bluetooth/radio_dc.o bluetooth/agc.o \
                    bluetooth/radio_rx_dispatch.o bluetooth/radio_rx.o bluetooth/radio_tx.o \
                    bluetooth/handoff.o bluetooth/radio_link.o \
                    bluetooth/classic_clock.o bluetooth/radio_switch.o bluetooth/inquiry.o \
