@@ -6,7 +6,7 @@ from context import JIFFIES
 from diff_classic_clock import CLOCK, fire
 from diff_classic_start import ControllerPort, STATE, start
 from diff_exchange import ALLOCATED, BASE, EXCHANGE, FLAGS
-from diff_le import RadioPair, list_entries
+from diff_le import RadioPair
 from machine import require
 from timers import NORMAL, READY, TIMER_RAM, USER, TaskTimers, timers
 
@@ -52,28 +52,6 @@ class DiscoveryPort(ControllerPort):
 class DiscoveryPair(RadioPair):
     timer_callbacks = {0x1E1F08C: "begin_page_scan", 0x1E1F0B4: "begin_inquiry_scan",
                        0x1E1F606: "begin_page"}
-
-    def bind_messages(self):
-        # A one-shot timer can disappear before the controller runs.
-        # Follow the queued copy of its callback through the ring.
-        for mailbox in list_entries(self.factory, 0x11694):
-            queue = mailbox+12
-            head, end, _, last = self.factory.read(queue, "4I")
-            count, capacity, width = self.factory.read(queue+56, "3I")
-            require(width == 4 and end == head+4*capacity and count <= capacity,
-                    "Controller mailbox bounds")
-            cursor = last-head+4
-            while count:
-                header, = self.factory.read(head + cursor % (end-head), "I")
-                size = (header & 255)+1
-                require(size <= count, "Controller message length")
-                if header >> 28 == 3 and size == 4:
-                    field = head + (cursor+4) % (end-head)
-                    callback, = self.factory.read(field, "I")
-                    if callback in self.timer_callbacks:
-                        self.bind_heap_pointer(field, callback, self.timer_callbacks[callback])
-                count -= size
-                cursor += size*4
 
     def check(self, name):
         if self.relocated:

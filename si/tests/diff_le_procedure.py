@@ -224,8 +224,9 @@ def compare_queue(elf, app):
         cpu.write(link+284, "H", 27)
         cpu.write(RADIOS+490, "H", 251)
         cpu.write(0x4E04+141, "3H", HANDLE, 27, 328)
+    lengths = pair.address(0x1E1A8EA, "length_exchange")
     for _ in range(5):
-        pair.call("le_queue_procedure", 0x1E1BFDA, link, 0x1E1A8EA)
+        pair.call("le_queue_procedure", 0x1E1BFDA, link, lengths)
     require(pair.factory.read(link+104, "BB") == (3, 3), "Five queued requests")
     for index in (3, 4, 0, 1, 2):
         require(pair.factory.read(link+64+8*index, "IB") == (0x1E1A8EA, 1), "Waiting for response")
@@ -271,17 +272,20 @@ def compare_queue(elf, app):
         cpu.hook(cpu.symbols.get("le_at_event", 0x1E1AC4C), at_event)
         cpu.hook(cpu.symbols.get("le_after_event", 0x1E1AC70), after_event)
 
-    for completion, callback in ((2, 0x1E1A924), (5, 0x1E1AA40)):
+    for completion, callback in ((2, pair.address(0x1E1A924, "le_apply_update")),
+                                 (5, pair.address(0x1E1AA40, "le_apply_channels"))):
         for instant in (0, 1, 0xFFFF):
             install(pair, link, ((completion << 8) | 255,))
             for cpu in pair.both:
                 cpu.write(link+114, "H", instant)
             pair.call("le_finish_procedure", 0x1E1AD66, link, PACKET, 0)
-            expected = [("control", slot, 4, instant),
-                        ("at", link, callback, (instant-1) & 0xFFFFFFFF)]
-            if completion == 2:
-                expected.append(("after", link, 0x1E1AA3A, instant))
-            require(pair.factory.events == pair.rebuilt.events == expected, "LE instant snapshot")
+            for side, cpu in enumerate(pair.both):
+                expected = [("control", slot, 4, instant),
+                            ("at", link, callback[side], (instant-1) & 0xFFFFFFFF)]
+                if completion == 2:
+                    success = pair.address(0x1E1AA3A, "le_update_success")
+                    expected.append(("after", link, success[side], instant))
+                require(cpu.events == expected, "LE instant snapshot")
 
     # Version and termination have no peer-rejection completion codes.
     # The queue entry must remain active when the assertion fires.

@@ -3,6 +3,7 @@
 import itertools
 
 from diff_le import LePort, EXCHANGE, PAYLOAD, RADIOS, SLOTS, slot_pair
+from le_callbacks import LinkLayerPair
 from machine import require
 
 LOCAL = b"local!"
@@ -118,7 +119,7 @@ def prepare_advertising(pair):
 
 
 def advertising_pair(elf, app, model=LePort):
-    return prepare_advertising(slot_pair(elf, app, model))
+    return prepare_advertising(slot_pair(elf, app, model, pair_type=LinkLayerPair))
 
 
 def command(pair, code, body, status=0):
@@ -281,6 +282,7 @@ def compare_timeout(elf, app):
             cpu.write(JIFFIES, "I", now)
         left, right = (TaskTimers.process(cpu) for cpu in pair.both)
         require(left == right, "Timer delay")
+        pair.bind_messages()
         pair.check("Directed advertising timer")
         return left
 
