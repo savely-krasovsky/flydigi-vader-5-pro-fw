@@ -1032,17 +1032,14 @@ therefore select a host using the first bytes of a previous read. The tests
 check truncated records with three stack fill patterns.
 
 The [address writer](storage/address.c) uses 56 bytes of task stack,
-including the saved registers. File lookup runs below this frame. With
-empty storage its stack residue reaches the subsequent Classic peer
-reads. [Storage tests](tests/diff_storage.py) check the depth at file
-open and the encoded header at write time. Both links must match all four unwritten
-buffers (records 104, 116, 119 and 120), the observed RAM and peripheral
-state, four SPI transfers and forty input frames. Some of the original
-bytes are return addresses and VM pointers. The application copies them
-as peer data, so the [linker](reconstruction/application.ld) keeps the
-corresponding RTC, VM, interrupt and scheduler entries in place. The
-[empty-store test](tests/first_boot.py) compares all 496 bytes verbatim
-before checking the controller copies and subsequent frames.
+including the saved registers. File lookup runs below this frame.
+[Storage tests](tests/diff_storage.py) check the depth at file open and
+the encoded header at write time. SI later copies saved return addresses
+and pointers from this stack as peer data. The [application
+linker](reconstruction/application.ld) preserves the corresponding RTC,
+VM, interrupt and scheduler entries. On restart, the unwritten buffer for
+record 119 also contains the file mode string pointer at byte 22 and a
+return address in `sd_open` at byte 34.
 
 On save, [profiles_save](storage/profiles.c) writes the last peer and
 selection through one 22-byte buffer. Only its first four bytes change
@@ -1052,29 +1049,27 @@ therefore select a different slot from the one named in the saved profile.
 The profile tests observe both writes and switch the active mode between
 them and the slot update.
 
-The separate [empty boot diagnostic](tests/first_boot.py) in
-`compare-image` erases both VM banks, the two address slots and the
-configuration fallback in the simulated flash. Breakpoints capture the
-caller buffers before and after the failed reads of records 104, 116,
-119 and 120. Both builds must place the LE and Classic buffers 990 and
-598 bytes below the top of the application task stack. The isolated
-transition test also checks the separate settings and stick calibration
-buffers. The [stage tests](tests/dongle_start.py) stop at calls inside the
-188-byte transition frame. They use the return PC and registers computed by
-each image to test profile loading and the SPI setup independently.
+The [empty-store test](tests/first_boot.py) in `compare-image` erases
+both VM banks, the two address slots and the configuration fallback in
+simulated flash. SI formats the VM and stores the measured trim in record
+93. A fresh CPU then starts with only the NOR contents retained. It reuses
+the trim without repeating the measurements. The oscillator offset in
+slot 110 remains absent. Only the JEDEC ID read repeats over SPI0 and the
+entire simulated NOR stays unchanged on restart.
 
-In the independent link, thirteen stack words can move. Eleven hold
-saved instruction addresses in the queue, timer, VM and RTC paths. The
-other two point to the VM backend and its acceptance callback. Record
-116 reuses a prefix of the buffer for record 119, including one saved PC.
-The test checks each word at its observed position against the linked
-symbol and offset, including the positive RAM alias. All remaining bytes
-must agree. The test then predicts the two sets of peer fields from the
-actual buffers and reports the number of differing RAM bytes. Any other
-mismatch in the checked windows fails the test. Four SPI transfers and
-40 input frames still agree. Without a startup request the host has not
-opened by the first input service. This diagnostic is separate from the
-equal-state boot counts.
+On each boot, breakpoints capture the caller buffers before and after
+the failed reads of records 104, 116, 119 and 120. Both builds must place
+the LE and Classic buffers 990 and 598 bytes below the top of the
+application task stack. The test compares all 496 bytes verbatim, the
+controller copies, the observed RAM and peripheral state, four SPI
+transfers to Main and forty input frames on each boot. Without a startup
+request the host has not opened by the first input service.
+
+The isolated transition test also checks the separate settings and stick
+calibration buffers. The [stage tests](tests/dongle_start.py) stop at
+calls inside the 188-byte transition frame. They use the return PC and
+registers computed by each image to test profile loading and the SPI
+setup independently.
 
 The boot test reaches the first mailbox wait and delay in
 [user_main](link/user.c) before dispatching
