@@ -5,7 +5,7 @@
 
 void devices_start(void)
 {
-    for (const DeviceNode *node = devices; node < devices + DEVICE_COUNT; node++) {
+    for (const DeviceNode *node = devices; node < devices_end; node++) {
         if (node->ops && node->ops->init && node->ops->init(node, node->config))
             p33_reset();
     }
