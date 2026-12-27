@@ -61,6 +61,18 @@ def compare(elf, app):
         channel = {1: 0x1250, 3: 0, 17: 0x1251, 19: 0x1252}.get(service, 64)
         expected = pack("<4HBB3HBBH", 0x2030, 16, 12, 1, 4, 0, 8, channel, 0, 1, 2, 800)
         require(events == [("hci", 2, expected)], "Configure with MTU and wrapped identifier")
+    # A distinct channel in the emulator distinguishes a table lookup
+    # from clearing the two bytes or keeping the template value of 64.
+    pair.prepare()
+    for cpu in pair.both:
+        field = cpu.symbols.get("rfcomm_channel", 0x1E14576)
+        require(cpu.read(field, "H") == (0,), "Factory RFCOMM channel")
+        cpu.write(field, "H", 0x6996)
+    events = pair.execute("channels_configure", 0x1E107E2, 3)
+    require(events[0][2][12:14] == bytes((0x96, 0x69)), "RFCOMM configuration constant")
+    for cpu in pair.both:
+        cpu.write(cpu.symbols.get("rfcomm_channel", 0x1E14576), "H", 0)
+
     for result in (0, 1, 2, 4, 255):
         events = pair.execute("hid_handshake", 0x1E10B20, result)
         expected = pack("<4HB", 0x2030, 5, 1, 0x1251, result)

@@ -1,4 +1,5 @@
 #include "bluetooth/channels.h"
+#include "reconstruction/catalog.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hci.h"
@@ -24,16 +25,25 @@ enum { HOST_MTU = 800 };
 
 typedef struct {
     uint8_t type, handle, flags, acl_size[2], length[2], channel[2];
-    uint8_t code, identifier, size[2], value[12];
+    uint8_t code, identifier, size[2];
+    union {
+        uint8_t value[12];
+        struct {
+            uint8_t destination[2], flags[2], type, length, mtu[2];
+        } configure;
+    };
 } SignalPacket;
 
-_Static_assert(sizeof(SignalPacket) == 25 && offsetof(SignalPacket, value) == 13,
+_Static_assert(sizeof(SignalPacket) == 25 && offsetof(SignalPacket, value) == 13 &&
+                   offsetof(SignalPacket, configure.mtu) == 19,
                "H4 signaling packet");
 
 #define SIGNAL(code, id, size)                                                                     \
     HCI_ACL, 0x32, HCI_ACL_FIRST, (size) + 8, 0, (size) + 4, 0, 1, 0, code, id, size, 0
-static const uint8_t configure_request[] = {
-    SIGNAL(CONFIGURE_REQUEST, 1, 8), 64, 0, 0, 0, 1, 2, 48, 0};
+/* RFCOMM has no negotiated CID. The host reads a zero word from
+ * the same table as the configuration request. */
+const uint8_t rfcomm_channel[2] = {0, 0};
+const uint8_t configure_request[] = {SIGNAL(CONFIGURE_REQUEST, 1, 8), 64, 0, 0, 0, 1, 2, 48, 0};
 static const uint8_t connect_response[] = {
     SIGNAL(CONNECTION_RESPONSE, 1, 8), 64, 0, 65, 0, 0, 0, 0, 0};
 static const uint8_t feature_response[] = {
@@ -79,18 +89,39 @@ static uint16_t remote_channel(unsigned service, uint16_t fallback)
     }
 }
 
+static inline void copy_channel(uint8_t destination[2], const void *channel)
+{
+    const uint8_t *bytes = channel;
+    destination[0] = bytes[0];
+    destination[1] = bytes[1];
+}
+
 void channels_configure(unsigned service)
 {
     uint8_t packet[100];
-    for (unsigned i = 0; i < sizeof configure_request; i++)
-        packet[i] = configure_request[i];
-    packet[1] = controller.connection_handle;
-    packet[7] = 1;
-    packet[8] = 0;
-    packet[10] = ++controller.signal_id;
-    put_word(packet + 13, remote_channel(service, 64));
-    put_word(packet + 19, HOST_MTU);
-    hci_send_acl(packet + 1, sizeof configure_request - 1);
+    for (unsigned i = 0; i < sizeof catalog.configure_request; i++)
+        packet[i] = catalog.configure_request[i];
+    packet[offsetof(SignalPacket, handle)] = controller.connection_handle;
+    packet[offsetof(SignalPacket, channel)] = 1;
+    packet[offsetof(SignalPacket, channel) + 1] = 0;
+    packet[offsetof(SignalPacket, identifier)] = ++controller.signal_id;
+    enum { DESTINATION = offsetof(SignalPacket, configure.destination) };
+    switch (service) {
+        case PSM_HID_INTERRUPT:
+            copy_channel(packet + DESTINATION, &controller.channels.remote_interrupt);
+            break;
+        case PSM_HID_CONTROL:
+            copy_channel(packet + DESTINATION, &controller.channels.remote_control);
+            break;
+        case PSM_RFCOMM:
+            copy_channel(packet + DESTINATION, catalog.rfcomm_channel);
+            break;
+        case PSM_SDP:
+            copy_channel(packet + DESTINATION, &controller.channels.remote_sdp);
+            break;
+    }
+    put_word(packet + offsetof(SignalPacket, configure.mtu), HOST_MTU);
+    hci_send_acl(packet + 1, sizeof catalog.configure_request - 1);
     controller.acl_sent++;
 }
 

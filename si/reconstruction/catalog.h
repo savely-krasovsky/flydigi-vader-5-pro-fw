@@ -18,6 +18,7 @@
  * The linker lays them out in this order in all three builds. */
 typedef struct {
     char address_fields[2], word_field[2], opcode_only[2];
+    uint8_t rfcomm_channel[2];
     FirmwareLiterals literals;
     char max_length_fields[6], lmp_block_fields[6], feature_fields[6];
     uint16_t sco_lengths[3];
@@ -101,7 +102,9 @@ typedef struct {
     ReportCatalog reports;
 } FirmwareCatalog;
 
-_Static_assert(offsetof(FirmwareCatalog, literals) == 8 &&
+_Static_assert(offsetof(FirmwareCatalog, rfcomm_channel) == 6 &&
+                   offsetof(FirmwareCatalog, literals) == 8 &&
+                   offsetof(FirmwareCatalog, configure_request) == 2100 &&
                    offsetof(FirmwareCatalog, core_name) == 799 &&
                    offsetof(FirmwareCatalog, spi_ports) == 948 &&
                    offsetof(FirmwareCatalog, spi_mux) == 960 &&
