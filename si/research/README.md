@@ -63,3 +63,24 @@ the other 473 untested.
 [Build the BR23 HID examples](sdk/README.md) to compare the Bluetooth,
 system and CPU libraries after link-time optimization. These experiments
 are independent of both the PASS262 replay and the SI build.
+
+## Storage of two-state flags
+
+Run `python3 si/research/compiler/check_usb_flags.py` from the repository
+root after installing the PI32v2 toolchain. The [standalone example](compiler/usb_flags.c)
+uses two USB events to write a private byte and a suspend callback to
+write a full status byte. The check prints optimized LLVM declarations and
+the report gate from Linux 20260730.1. It needs no factory image or SDK.
+
+The compiler can see every assignment to `detached`. It represents the
+initial value 1 as `i1 false` and attachment as `i1 true`. Global merging
+places the flag four bytes after the status byte. The report gate reads a
+byte, toggles bit zero and tests it. Making the same flag volatile keeps
+the initial 1 in an ordinary byte and removes the inversion.
+
+The factory gate at `0x1e05068` reads offsets 96 and 224 from the controller
+base and uses this inversion. The experiment explains a possible source
+of the four-byte slots. It cannot recover the original declarations or
+their ordering. The [firmware](../usb/endpoint.c) still tests the stored
+link bit directly, including when other bits are set. The example contributes
+no bytes to the match report.
