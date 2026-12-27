@@ -110,13 +110,29 @@ class BandObserver(Machine):
         state = self.load(0x72D8, 2), self.load(INPUT, 4)
         if not self.history or state != self.history[-1]:
             self.history.append(state)
+        if self.replacement is not None:
+            # A signed byte load can expose the sign-extended frequency first.
+            ready = (self.markers.intersection(self.cpu.r) if self.markers
+                     else self.level in state[0])
+            if ready:
+                self.store(INPUT + 2, self.replacement)
+                self.replacement = None
         return steps
 
-    def decode(self, address, band):
+    def decode(self, address, band, replacement=None, *, after_frequency=False):
+        self.markers = set()
+        if after_frequency:
+            self.markers.add(band[2])
+            if band[2] & 0x80:
+                self.markers.add(band[2] | 0xffffff00)
+            require(self.markers.isdisjoint(self.cpu.r), "Unambiguous frequency marker")
+        self.level = band[3]
+        self.replacement = replacement
         self.store(0x72D8, bytes((43, 61)))
         self.store(INPUT, band)
         self.history = []
         active = self.call(address, INPUT)
+        require(self.replacement is None, "Expected band replacement point")
         return active, self.history
 
 
@@ -142,6 +158,27 @@ def compare_bands(elf, app, exhaustive=False):
             require(original.decode(address, bytes(data)) == candidate.decode(name, bytes(data)),
                     f"{name} history order {data}")
             counts["band history order"] += 1
+        # A request arriving between the two low-band reads changes only
+        # the amplitude used for this motor.
+        for frequency, level, next_level in ((64, 82, 114), (51, 114, 65), (192, 82, 65)):
+            band = bytes((0, 0, frequency, level))
+            replacement = bytes((0, next_level))
+            expected = original.decode(address, band, replacement, after_frequency=True)
+            actual = candidate.decode(name, band, replacement, after_frequency=True)
+            require(expected == actual, f"{name} low frequency before amplitude {band.hex()}")
+            counts["band frequency sample"] += 1
+        # Replace the low band when its raw amplitude reaches the history
+        # byte. Preset selection still uses the earlier frequency, including
+        # its high bit. The active high band can suppress normal expansion.
+        for high, (frequency, level, next_frequency) in itertools.product(
+                ((0, 0), (100, 8)), ((64, 82, 0), (0, 82, 64), (51, 114, 0),
+                                     (3, 114, 0), (7, 114, 64), (192, 82, 64))):
+            band = bytes((*high, frequency, level))
+            replacement = bytes((next_frequency, 0))
+            expected = original.decode(address, band, replacement)
+            require(expected == candidate.decode(name, band, replacement),
+                    f"{name} sampled low band {band.hex()} -> {replacement.hex()}")
+            counts["band replacement"] += 1
         for band in itertools.chain(special, band_vectors(exhaustive), (rng.randbytes(4)
                                                                        for _ in range(256))):
             history = rng.randbytes(2)

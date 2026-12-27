@@ -20,13 +20,17 @@ bool switch_rumble_wireless(RumbleBand *band)
             active = frequency != 120 || amplitude != 24;
     }
 
-    amplitude = band->low_amplitude;
+    /* A new report can replace the low band between the two byte reads.
+     * Preset selection uses the frequency sampled before publication. */
+    const volatile RumbleBand *incoming = band;
+    frequency = incoming->low_frequency;
+    amplitude = incoming->low_amplitude;
     wireless_level = amplitude;
     if (amplitude < 65 || amplitude > 114) {
         wireless_level = 0;
         return active;
     }
-    if (low_preset(band->low_frequency, amplitude, &wireless_level, false) || active)
+    if (low_preset(frequency, amplitude, &wireless_level, false) || active)
         return true;
     /* Wireless publishes the unbiased amplitude before doubling it. */
     if (amplitude == 96) {
