@@ -1,4 +1,5 @@
 #include "bluetooth/att_packet.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/initial.h"
 #include "base/hid_items.h"
 #include "link/bluetooth.h"
@@ -164,16 +165,23 @@ void att_read(unsigned handle)
     }
 }
 
-void att_read_blob(unsigned handle, unsigned offset)
+void att_read_blob(uint16_t handle)
 {
     if (handle != REPORT_MAP_HANDLE)
         return;
     controller.touch_report_read = 1;
+    unsigned offset = controller.le_request.end;
     unsigned remaining = sizeof touch_report - offset;
-    unsigned length = remaining > READ_PAYLOAD ? READ_PAYLOAD : remaining;
-    uint8_t fragment[READ_PAYLOAD + 1] = {0};
-    memcpy(fragment, touch_report + offset, length);
-    att_blob(fragment, length);
-    if (remaining <= READ_PAYLOAD)
+
+    /* The response builder copies one more byte than it sends. Use the
+     * enclosing catalog so the last fragment can read the first byte of
+     * the following Switch descriptor within the same object. */
+    const uint8_t *reports = (const uint8_t *)&catalog.reports;
+    const uint8_t *value = reports + offsetof(ReportCatalog, touch_report) + offset;
+    if (remaining > READ_PAYLOAD)
+        att_blob(value, READ_PAYLOAD);
+    else {
+        att_blob(value, remaining);
         controller.control_state = 1;
+    }
 }

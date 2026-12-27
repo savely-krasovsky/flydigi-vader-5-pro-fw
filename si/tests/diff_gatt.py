@@ -9,6 +9,18 @@ from machine import require
 
 
 class Server(LeHost):
+    change = None
+
+    def run(self, count):
+        if self.change is None:
+            return super().run(count)
+        steps = super().run(1)
+        field, value, destination, data = self.change
+        if self.read(CONTROLLER+field, "B") == (value,):
+            self.store(destination, data)
+            self.change = None
+        return steps
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.write(0xE578, "I", HCI_SEND)
@@ -18,7 +30,10 @@ class Server(LeHost):
 
     def transmit(self, kind, address, size, _):
         require(kind == 2 and size <= 256, "GATT HCI ACL")
-        self.events.append(("hci", self.load(address, size)))
+        frame = self.load(address, size)
+        if len(frame) >= 9 and frame[8] == 13:
+            self.spare, = self.read(address+size, "B")
+        self.events.append(("hci", frame))
 
 
 def compare(elf, app):
@@ -112,8 +127,27 @@ def compare_reads(elf, app):
             cpu.write(CONTROLLER+90, "B", 0)
         fragment = pair.receive(4, pack("<BHH", 12, 21, offset))[0][1]
         require(fragment[9:] == report[offset:offset+22], "Read Blob offset")
+        # The first byte of the following Switch descriptor is Usage Page.
+        end = offset + len(fragment) - 9
+        expected = report[end] if end < len(report) else 0x05
+        require(pair.factory.spare == pair.rebuilt.spare == expected, "Unsent report map octet")
         require(pair.factory.read(CONTROLLER+90, "B") == (int(offset >= 174),),
                 "Control state after final read")
+    # The handle is taken from the incoming request. The offset comes
+    # from the live range record after the report-read flag is set.
+    for offset in (1, 22, 173, 174, 195, 196):
+        for field in (215, 492):
+            for cpu in pair.both:
+                cpu.write(CONTROLLER+215, "B", 255)
+                cpu.write(CONTROLLER+492, "B", 0)
+                if field == 215:
+                    cpu.change = (215, 0, CONTROLLER+212, pack("<H", 28))
+                else:
+                    cpu.change = (492, 1, CONTROLLER+214, pack("<H", offset))
+            initial = offset if field == 215 else 0
+            events = pair.receive(4, pack("<BHH", 12, 21, initial))
+            require(all(cpu.change is None for cpu in pair.both), "Read Blob store observed")
+            require(events[0][1][9:] == report[offset:offset+22], "Read Blob field sampling")
     require(not pair.receive(4, pack("<BHH", 12, 28, 0)), "No second blob path")
     return pair.results()
 
