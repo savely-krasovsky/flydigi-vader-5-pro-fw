@@ -65,7 +65,7 @@ void radio_receive_frame(RadioFrame *frame)
         if (link->frame != frame)
             continue;
         if (link->role_switch)
-            radio_role_received(link);
+            radio_role_received(frame, link);
         else if (link->test)
             radio_test_receive(link);
         else
