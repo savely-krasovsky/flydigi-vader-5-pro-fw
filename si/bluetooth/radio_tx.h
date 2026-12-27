@@ -3,7 +3,7 @@
 
 #include "bluetooth/baseband.h"
 
-void radio_fill_tx(RadioLink *link);
+void radio_fill_tx(void *context);
 bool radio_tx_empty(RadioLink *link);
 
 #endif

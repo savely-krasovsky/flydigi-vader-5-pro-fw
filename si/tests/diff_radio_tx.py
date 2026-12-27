@@ -54,7 +54,31 @@ def compare(elf, app):
                 remaining -= size
         require(not remaining and not any(banks), "Release after the last fragment")
         require(pair.call("radio_tx_empty", 0x1E2258C, link, result=True), "Both banks idle")
+    for toggle in (0, 1):
+        split_completion(pair, link, frame, toggle)
     return pair.results()
+
+
+def split_completion(pair, link, frame, first):
+    # Only the bank selected by the hardware toggle can start the next
+    # fragment. Completions may still retire the other bank independently.
+    for cpu in pair.both:
+        cpu.write(frame+12, "B", 0)
+        cpu.write(link+185, "B", 1)
+    packet = enqueue(pair, link, 55, 2)
+    other = first ^ 1
+    single = (packet, 0) if first == 0 else (0, packet)
+    require(fill(pair, link, frame, first, 1 << other) == (0, 0), "Wait for the selected bank")
+    require(fill(pair, link, frame, first, 1 << first) == single, "Start first bank")
+    require(fill(pair, link, frame, first, 1 << other) == single, "No out-of-order fragment")
+    require(pair.factory.read(packet+10, "H") == (27,), "Only one fragment submitted")
+    require(fill(pair, link, frame, other, 1 << other) == (packet, packet), "Shared packet")
+    require(fill(pair, link, frame, first, 1 << first) == (packet, packet), "Final fragment")
+    header, = pair.factory.read(frame+36+2*first, "H")
+    require(header >> 3 == 1 and header & 3 == 1, "One-byte continuation")
+    require(fill(pair, link, frame, first, 1 << other) == single, "Retain the final fragment")
+    require(fill(pair, link, frame, first, 1 << first) == (0, 0), "Release on last completion")
+    require(pair.call("radio_tx_empty", 0x1E2258C, link, result=True), "Both banks released")
 
 
 def flush_test_data(pair, link, frame):
