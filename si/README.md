@@ -407,6 +407,15 @@ zero to the byte shared with the Bluetooth command handler. It leaves
 the change flag and override alone. Ordered RAM checks include this
 write, the mapping, both report paths and the USB endpoint buffers.
 
+The [gamepad service](input/service.c) processes input and dispatches
+one report format per pass. LTO combines the HID report builders, Switch
+request handling and Flashplay stages in the layout and application links.
+The component link keeps the individual stage entries for tests that
+start between instructions of the factory loop. The differential runner
+lists these cases separately. Full service calls use the layout image,
+including the mapped contact and motor checks. Counts of visited factory
+instructions include both types of tests, with duplicates removed.
+
 [Input](input/) expands eight-bit sticks to the full 16-bit range.
 The local stick filter rotates through four samples per axis. After 32
 warmup scans SI still learns local endpoints, then replaces the normalized

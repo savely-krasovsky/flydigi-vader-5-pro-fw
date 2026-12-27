@@ -13,7 +13,7 @@ typedef struct {
 
 _Static_assert(sizeof(McuRequest) == 100 && offsetof(McuRequest, payload) == 25, "MCU output");
 
-static void empty_response(void)
+static inline void empty_response(void)
 {
     controller.mcu.type = 0xff;
     /* An empty response clears the rest of the eight-byte prefix,

@@ -69,7 +69,9 @@ LTO := $(addprefix $(OUT)/,driver/p33.o base/list.o system/list.o system/schedul
                    switch/handshake.o switch/acknowledge.o switch/rumble_receive.o \
                    switch/subcommand.o switch/payload.o feedback/profile.o feedback/level.o \
                    input/sample.o input/stick.o profile/index.o profile/start.o \
-                   profile/track.o profile/action.o \
+                   input/service.o input/hid_reports.o switch/request.o \
+                   profile/frame.o profile/controls.o profile/motion.o profile/tick.o \
+                   profile/output.o profile/sequence.o profile/track.o profile/action.o \
                    link/bus_idle.o driver/spi_dma.o driver/trigger.o link/board.o \
                    link/frame.o link/exchange.o link/bus_select.o link/command.o link/display.o \
                    link/identity.o link/mode.o \
@@ -157,6 +159,9 @@ LINK = $(BIN)lto-wrapper -L$(OUT) -u ccm_transfer -u aes_encrypt_block \
        -u discovery_cancel_alarm -u radio_test_configure -u test_pattern \
        -u early_init -u gpio_ports -u timer_user_start \
        -u spi_enable -u spi_disable -u exchange_report \
+       -u gamepad_service -u feedback_ticks -u feedback_left -u feedback_right \
+       -u sample_battery -u switch_end_write -u switch_send_extended -u switch_mcu_response \
+       -u hid_send_address -u hid_process -u track_load_step \
        -u buttons_trigger -u frame_checksum -u frame_stage -u frame_send -u frame_init -u board_update_pairing \
        -u sdp_services -u device_name_compare -u devices_start -u device_write \
        -u sdfile_ops -u sd_path_component -u timer_clock_start -u timer_user_cancel -u timer_set_argument \
@@ -213,6 +218,8 @@ MODULES := bluetooth/aes128 bluetooth/classic_irq \
            storage/vm_flash storage/vm_write \
            switch/calibration system/application system/diagnostic \
            system/scheduler_boot usb/bus usb/endpoint_config usb/features
+# Share the report builders and sequence updates with the input loop.
+$(addprefix $(OUT)/,input/hid_reports.o profile/frame.o profile/output.o profile/sequence.o): OPT := -Os
 # Inline the position and tick updates for each Flashplay movement mode.
 $(OUT)/profile/follow.o $(OUT)/profile/tick.o: OPT := -Os
 # Inline the heap split path and the two charger event producers.
@@ -284,6 +291,9 @@ ELF := $(OUT)/component.elf
 .PHONY: all
 all: $(ELF)
 
+# Expose the individual sampling stages in the component test image.
+$(ELF): LINK += -u flashplay_frame -u mapping_controls -u mapping_motion -u mapping_tick \
+                -u flashplay_output -u switch_requests -u switch_update -u xbox_update
 $(ELF): $(OBJECTS) $(SDK_INPUTS) $(RUNTIME) reconstruction/component.ld reconstruction/data.ld reconstruction/imports.ld $(LINK_SCRIPTS)
 	$(LINK) --dont-complain-call-overflow $(LDLIBS) -T reconstruction/component.ld \
 	    -Map $(OUT)/component.map -o $@ $(OBJECTS) $(SDK_INPUTS)
@@ -315,8 +325,8 @@ format:
 format-check:
 	$(CLANG_FORMAT) --dry-run -Werror $(SOURCES) $(HEADERS) sdk/*.c sdk/*.h
 
-diff: $(OUT)/layout.elf
-	$(PYTHON) tests/diff.py $< "$(REF)" $(SDK_MODE) $(if $(DIFF_JOBS),-j $(DIFF_JOBS))
+diff: $(OUT)/layout.elf $(ELF)
+	$(PYTHON) tests/diff.py $< "$(REF)" --component $(ELF) $(SDK_MODE) $(if $(DIFF_JOBS),-j $(DIFF_JOBS))
 
 .PHONY: check check-main
 check: $(ELF) $(OUT)/layout.elf

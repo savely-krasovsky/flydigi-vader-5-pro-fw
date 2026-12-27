@@ -7,14 +7,14 @@
 
 uint8_t feedback_ticks, feedback_left, feedback_right;
 
-static void clear_feedback(void)
+static inline void clear_feedback(void)
 {
     feedback_ticks = 0;
     feedback_left = 0;
     feedback_right = 0;
 }
 
-static void start_feedback(const FeedbackBinding *binding)
+static inline void start_feedback(const volatile FeedbackBinding *binding)
 {
     /* A profile update can arrive while the feedback timer is armed.
      * Keep the selected motor and use one level for both outputs. */
