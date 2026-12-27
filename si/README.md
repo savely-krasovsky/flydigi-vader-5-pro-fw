@@ -1736,9 +1736,17 @@ to check that it preserves that byte.
 
 The [peripheral packet handler](bluetooth/le_receive.c) schedules changes to
 the connection parameters and channel map for the event preceding the instant.
-An instant of zero must therefore match event 65535. The [packet tests](tests/diff_le_packet.py)
-also check the vendor oscillator adjustment. With the save flag set, the
-controller writes the old offset to record 110 before applying the delta.
+An instant of zero must therefore match event 65535. The handler reads the
+current event after decoding the instant. It retains the previous interval
+before parsing a connection update but samples the old receive window after
+the last parameter. The [packet tests](tests/diff_le_packet.py) change these
+fields at the read boundaries and verify both peripheral role checks around
+the incoming request copies.
+
+The Classic and LE vendor commands share the [RF offset group](bluetooth/radio_offset.c).
+LE reads the four offset bytes before checking calibration and samples the
+save flag afterwards. With the flag set, the controller writes the old offset
+to record 110 before applying the delta.
 The tests model the random number and block cipher ports and the radio's DMA
 completion flags. They do not establish over-the-air interoperability.
 

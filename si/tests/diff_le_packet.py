@@ -1,13 +1,14 @@
 """Peripheral LL control dispatch at the controller worker boundary."""
 
 from binascii import crc_hqx
+from collections import Counter
 from struct import pack
 
 from diff_le import LePort, LAYER, RADIOS
 from diff_le_link import link_pair, new_link
 from diff_le_procedure import PACKET, HANDLE
 from diff_radio import Calibration, CONFIG
-from machine import require
+from machine import MEMCPY, require
 
 INFO = 0x4E04
 RANDOM = 0x1E3B00
@@ -18,6 +19,19 @@ VERSION = bytes.fromhex("094f001234")
 class RadioRecords(LePort, Calibration):
     def __init__(self, **kwargs):
         super().__init__(seed=False, **kwargs)
+
+    def sample_calibration(self, *_):
+        # Offset and save flag sit on opposite sides of this call.
+        self.write(PACKET+26, "iB", -1, 1)
+        return 0
+
+    def record_adjustment(self, delta, *_):
+        self.events.append(("adjust", delta))
+
+    def change_event(self, data, offset, *_):
+        instant, = self.read(data+offset, "H")
+        self.write(PACKET+12, "H", instant)
+        return instant
 
 
 def setup(elf, app):
@@ -120,6 +134,8 @@ def compare_calibration(elf, app):
     pair, link = setup(elf, app)
     receive(pair, link, b"\x45")
     reply(pair, bytes.fromhex("48060100"))
+    data = pack("<i", -100)
+    record = pack("<H", crc_hqx(data, 0)) + data
     for calibrated in (0, 1):
         for cpu in pair.both:
             cpu.write(CONFIG+16, "hB", -100, calibrated)
@@ -132,18 +148,33 @@ def compare_calibration(elf, app):
                 require(not events, "Unexpected record write")
                 reply(pair)
                 continue
-            data = pack("<i", -100)
-            record = pack("<H", crc_hqx(data, 0))+data
             require(events == ([("write", 110, record)] if save else []), "Saved offset order")
             reply(pair, b"\x50")
         require(pair.factory.read(CONFIG+16, "h") == (-100 if calibrated else -66,), "Offset adjustment")
+    for cpu in pair.both:
+        cpu.write(CONFIG+16, "hB", -100, 0)
+        cpu.hook(cpu.symbols.get("radio_calibrated", 0x1E169FA), cpu.sample_calibration)
+        cpu.hook(cpu.symbols.get("radio_adjust_offset", 0x1E16A40), cpu.record_adjustment)
+    events = receive(pair, link, pack("<BIB", 0x49, 0x89ABCDEF, 0))
+    require(events == [("write", 110, record), ("adjust", 0x89ABCDEF)], "Offset snapshot")
+    reply(pair, b"\x50")
     return pair.results()
 
 
 def compare_updates(elf, app):
-    from collections import Counter
     counts, coverage = Counter(), set()
     for op in (0, 1):
+        # Advancing the current event during the instant read must expire
+        # the update, even though it was still valid on entry.
+        pair, link = setup(elf, app)
+        for cpu in pair.both:
+            cpu.hook(cpu.symbols.get("bt_read16", 0x1E0E5F4), cpu.change_event)
+        packet = bytes([op]) + bytes(5 if op else 9) + pack("<H", 7)
+        events = receive(pair, link, packet, event=4)
+        require(events == [(4, bytes.fromhex("050400500028"))], "Event after instant read")
+        counts += pair.counts
+        coverage.update(pair.factory.coverage())
+
         for current, instant, previous in ((3, 3, 50), (4, 3, 10), (65534, 0, 100),
                                              (4, 7, 115), (4, 7, 20), (4, 7, 82),
                                              (4, 0x8002, 80), (4, 0x8003, 80)):
@@ -151,6 +182,16 @@ def compare_updates(elf, app):
             channels = bytes.fromhex("0001080010")
             for cpu in pair.both:
                 cpu.write(link+40, "H", previous)
+                if not op and previous == 115:
+                    # Only the old interval is sampled before parsing.
+                    cpu.write(link+40, "H", 0)
+
+                    def finish_parameters(data, offset, *_, machine=cpu):
+                        if offset == 7:
+                            machine.write(link+40, "H", previous)
+                        return machine.read(data+offset, "H")[0]
+
+                    cpu.hook(cpu.symbols.get("bt_read16", 0x1E0E5F4), finish_parameters)
             packet = (pack("<BB5H", 0, 2, 2, 50, 3, 150, instant) if not op else
                       pack("<B5sH", 1, channels, instant))
             events = receive(pair, link, packet, event=current)
@@ -176,8 +217,6 @@ def compare_updates(elf, app):
 
 
 def compare_invalid(elf, app):
-    from collections import Counter
-
     class ControllerAssertion(Exception):
         pass
 
@@ -185,12 +224,21 @@ def compare_invalid(elf, app):
         raise ControllerAssertion
 
     counts, coverage = Counter(), set()
-    for op in (3, 4, 5, 13, 14, 15, 16):
+    for op, role in ((3, 0), (3, 1), (4, 1), (5, 1), (13, 1), (14, 1), (15, 1), (16, 1)):
         pair, link = setup(elf, app)
         for cpu in pair.both:
-            cpu.write(link+53, "B", int(op != 3))
-            cpu.write(PACKET+8, "HB", 0x30, 1)
-            cpu.write(PACKET+25, "B", op)
+            payload = bytes([op]) + (bytes(range(22)) if op == 3 else b"")
+            cpu.write(link+53, "B", role)
+            cpu.write(PACKET+8, "HB", 0x30, len(payload))
+            cpu.store(PACKET+25, payload)
+            if op == 3 and role:
+                def change_role(dst, src, size, arg, machine=cpu):
+                    result = machine.copy(dst, src, size, arg)
+                    if dst == link+164:
+                        machine.write(link+53, "B", 0)
+                    return result
+
+                cpu.hook(MEMCPY, change_role)
             cpu.hook(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), stop)
             try:
                 cpu.call(cpu.symbols.get("le_packet", 0x1E1B55A), link, PACKET)
@@ -198,6 +246,10 @@ def compare_invalid(elf, app):
                 continue
             raise AssertionError(f"Missing assertion on LL {op}")
         pair.check("LL assertion")
+        if op == 3:
+            copied = pair.factory.load(link+148, 8) + pair.factory.load(link+164, 4)
+            require(copied == (bytes(range(10, 22)) if role else bytes(12)),
+                    "Peripheral role before and after request copies")
         pending, = pair.factory.read(RADIOS+400, "I")
         require((pending != RADIOS+400) == (op == 15), "Reply before assertion")
         counts += pair.counts
