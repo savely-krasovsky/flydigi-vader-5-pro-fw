@@ -80,11 +80,12 @@ def instructions(cpu, start, end):
 
 
 def survey(app):
+    """Return code by region, instruction count and the file offsets of inline tables."""
     cpu = Machine(app=app).cpu
     starts, targets = set(), set()
     regions = defaultdict(set)
     previous = 0
-    tables = 0
+    tables = set()
     for start, end, title in REGIONS:
         require(previous <= start < end and not (start | end) & 1, title)
         previous = end
@@ -95,7 +96,7 @@ def survey(app):
                 targets.add(branch_target(pc, form, cpu.peek(pc, size)))
             offset = pc - FLASH if pc >= FLASH else DATA - FLASH + pc
             regions[title].update(range(offset, offset+size))
-            tables += following - pc - size
+            tables.update(range(offset+size, offset+following-pc))
             targets.update(cases)
     unknown = sorted(t for t in targets - starts if not 0x110000 <= t < 0x120000)
     require(not unknown, f"Targets outside instruction boundaries: {list(map(hex, unknown[:5]))}")
