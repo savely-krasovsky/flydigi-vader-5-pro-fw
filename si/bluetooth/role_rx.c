@@ -154,7 +154,9 @@ static void receive_poll(RadioLink *link, struct PageScan *scan)
     peer->clock_offset += ((unsigned)delta >> 10) & 1;
     radio_set_offset(frame, peer->clock_offset);
     link->last_bit_offset = delta;
-    radio_frame_phase(frame, peer->clock_offset & 1);
+    /* The completed poll samples only the low octet after programming
+     * both halves of the clock offset. */
+    radio_frame_phase(frame, peer->clock_offset_low & 1);
     link->role_switch->timeout = 0;
     discovery_cancel_alarm();
 }

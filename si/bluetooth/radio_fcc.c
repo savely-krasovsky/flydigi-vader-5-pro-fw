@@ -59,7 +59,7 @@ static void configure_fcc(RadioLink *link, uint8_t direction, uint8_t frequency,
     radio_tx_prepare(frame, 0, packet->data, packet->length, packet->llid, packet->packet_type);
     radio_tx_prepare(frame, 1, packet->data, packet->length, packet->llid, packet->packet_type);
     uint8_t format = test->direction == 0 ? 2 : 3;
-    frame->format = (frame->format & 0x60) | format;
+    radio_write_format(frame, format);
     radio_set_power(link, false, test->tx_power);
     test_frequency(frame, test);
     if (test->direction) {

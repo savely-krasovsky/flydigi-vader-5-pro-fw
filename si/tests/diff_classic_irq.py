@@ -593,9 +593,9 @@ def observe_role_release(pair, link, switch, scan):
     return releases, [request, replacement]
 
 
-def observe_role_sync(pair, switch, request, frame, bank, offset):
-    # Map only the scan record through the callback window. Observe
-    # peer clock updates and descriptor phase on opposite slot edges.
+def observe_scan_clock(pair, switch, request):
+    # Only the scan record uses the callback window. The live clock
+    # and descriptor remain in RAM and the radio ports stay mapped.
     mirror = 0x30000
     traces = []
     for cpu in pair.both:
@@ -617,6 +617,11 @@ def observe_role_sync(pair, switch, request, frame, bank, offset):
                 return int.from_bytes(cpu.load(request+pos, width), "little")
 
         cpu.cpu.set_mmio(observe)
+    return mirror, traces
+
+
+def observe_role_sync(pair, switch, request, frame, bank, offset):
+    _, traces = observe_scan_clock(pair, switch, request)
     receive(pair, frame, GOOD | 2, 31, bank=bank)
     for cpu in pair.both:
         cpu.cpu.set_mmio(cpu.mmio)
@@ -632,6 +637,20 @@ def observe_role_sync(pair, switch, request, frame, bank, offset):
     expected.append((4, None))
     require(traces == [expected, expected], f"Role sync clock publication {traces}")
     require(pair.factory.read(frame+56, "H") == (phase,), "Role sync bit offset")
+
+
+def observe_role_poll(pair, switch, request, frame, bank):
+    # The poll corrects the clock by two whole slots and carries the
+    # negative bit offset into the next slot. Only the low byte is read
+    # back for the phase. The release hook receives the mapped address.
+    clock, = pair.factory.read(request+112, "I")
+    mirror, traces = observe_scan_clock(pair, switch, request)
+    receive(pair, frame, GOOD | 1, 47, bank=bank, bit=0x4005)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+    expected = [(4, None), (4, clock - 1), (1, None)]
+    require(traces == [expected, expected], f"Role poll clock publication {traces}")
+    return mirror
 
 
 def compare_roles(elf, app):
@@ -675,7 +694,10 @@ def compare_roles(elf, app):
             if offset == 0:
                 fire(pair, TIMEOUT, 43)
                 receive(pair, frame, GOOD | 2, 44, bank=bank)
-            receive(pair, frame, GOOD | 1, 47, bank=bank ^ 1, bit=0x4005)
+            if handoff:
+                expected[0] = observe_role_poll(pair, switch, request, frame, bank ^ 1)
+            else:
+                receive(pair, frame, GOOD | 1, 47, bank=bank ^ 1, bit=0x4005)
         else:
             receive(pair, frame, GOOD | 1, 30, bank=bank)
             receive(pair, frame, GOOD, 31, bank=bank)
@@ -733,8 +755,49 @@ def setup_test(elf, app, scenario):
     return pair, link, frame, test
 
 
+def observe_test_descriptor(elf, app):
+    from machine import MEMSET
+
+    # The hardware pattern needs no payload copy. Route a single fresh
+    # TX descriptor through the callback window and stop at enqueue, so
+    # only the IRQ's header writes are observed.
+    pair, link, frame, test = setup_test(elf, app, 4)
+    packet = 0x30000
+    traces = []
+    for cpu in pair.both:
+        trace = []
+        traces.append(trace)
+        cpu.write(frame+91, "B", 0)
+
+        def observe(address, width, write, value, cpu=cpu, trace=trace):
+            if not packet <= address < packet + 24:
+                return cpu.mmio(address, width, write, value)
+            require(write, "DUT packet read before enqueue")
+            trace.append((address - packet, width, value))
+
+        def clear(dst, byte, size, _, cpu=cpu, trace=trace):
+            if dst != packet:
+                return cpu.fill(dst, byte, size, 0)
+            trace.append(("clear", size, byte))
+            return dst
+
+        def enqueue(item, queue, *_, trace=trace):
+            trace.append(("enqueue", item, queue))
+
+        cpu.cpu.set_mmio(observe)
+        cpu.hook(MEMSET, clear)
+        cpu.hook(cpu.symbols.get("transmit_alloc", 0x1E1CB4C), lambda *_: packet)
+        cpu.hook(cpu.symbols.get("radio_test_enqueue", 0x1E0EC14), enqueue)
+    receive(pair, frame, GOOD, 1)
+    kind, = pair.factory.read(test+12, "I")
+    expected = [("clear", 24, 0), (7, 1, kind), (10, 2, 0), (8, 2, 7), (3, 1, 0),
+                (6, 1, 2), ("enqueue", packet+12, link+248)]
+    require(traces == [expected, expected], f"DUT TX publication {traces}")
+    return pair.results()
+
+
 def compare_test(elf, app):
-    counts, reached = Counter(), set()
+    counts, reached = observe_test_descriptor(elf, app)
     # A control packet has already completed when the slave synchronizes.
     # Replacing the DMA header at that point must leave this packet intact.
     for bank in (0, 1):
