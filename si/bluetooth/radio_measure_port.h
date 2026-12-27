@@ -1,0 +1,115 @@
+#ifndef SI_RADIO_MEASURE_PORT_H
+#define SI_RADIO_MEASURE_PORT_H
+
+#include "driver/br23.h"
+#include "driver/delay.h"
+
+enum {
+    TX_START = 1u << 17,
+    RX_START = 1u << 25,
+    BUSY = 1u << 26,
+};
+typedef enum { TX_DC, TX_IQ, RX_IQ } Measurement;
+
+static inline void measure_source(Measurement mode)
+{
+    if (mode == TX_IQ) {
+        BT_CALIBRATION->control = 0;
+        BT_CALIBRATION->clock = 0;
+        BT_CALIBRATION->source = 0;
+    } else {
+        BT_CALIBRATION->source = 0;
+        delay(2);
+        BT_CALIBRATION->clock = 0;
+        delay(2);
+        BT_CALIBRATION->control = 0;
+        delay(2);
+    }
+    BT_MODEM_OFFSET |= 1 << 16;
+    delay(2);
+    BT_MODEM_ENABLE |= 2;
+    delay(2);
+    BT_MODEM_ENABLE |= 4;
+    delay(2);
+    BT_CALIBRATION->source |= mode == TX_IQ ? 0x15 : 0x20;
+    delay(2);
+    BT_CALIBRATION->source |= 1 << 25;
+    delay(2);
+    if (mode != TX_DC)
+        BT_CALIBRATION->source |= mode == RX_IQ ? 1 << 16 : 0;
+    delay(2);
+    if (mode != TX_DC)
+        BT_CALIBRATION->source |= mode == RX_IQ ? 1 << 20 : 0;
+    delay(2);
+}
+
+static inline void measure_control(Measurement mode)
+{
+    BT_CALIBRATION->control |= mode == TX_IQ ? 0x2a : 0x20;
+    delay(2);
+    BT_CALIBRATION->control |= 1 << 8;
+    delay(2);
+    BT_CALIBRATION->control &= ~(1u << 9);
+    delay(2);
+    BT_CALIBRATION->control |= mode == RX_IQ ? 0 : 0xc00;
+    delay(2);
+    BT_CALIBRATION->control |= 1 << 16;
+    delay(2);
+    BT_CALIBRATION->control |= TX_START;
+    delay(2);
+    BT_CALIBRATION->control |= 1 << 21;
+    delay(2);
+    if (mode == RX_IQ) {
+        delay(2);
+        BT_CALIBRATION->control |= 1 << 24;
+        delay(2);
+        BT_CALIBRATION->control |= RX_START;
+        delay(2);
+        BT_CALIBRATION->control |= 1 << 29;
+        delay(2);
+    }
+    BT_CALIBRATION->clock |= 0x80;
+    delay(2);
+    BT_CALIBRATION->clock |= 0x40;
+    delay(2);
+    BT_MODEM->filter |= 1 << 11;
+}
+
+static inline void measure_stop(Measurement mode)
+{
+    BT_MODEM_OFFSET &= ~(1u << 16);
+    delay(2);
+    BT_MODEM_ENABLE &= ~2u;
+    delay(2);
+    BT_MODEM_ENABLE &= ~4u;
+    delay(2);
+    if (mode == RX_IQ) {
+        BT_CALIBRATION->source &= ~(3u << 24);
+    } else {
+        BT_CALIBRATION->control = 0;
+        BT_CALIBRATION->clock = 0;
+        BT_CALIBRATION->source = 0;
+    }
+    delay(2);
+    BT_MODEM->filter &= ~(1u << 11);
+}
+
+/* Drop the request, allow the measurement path to settle and
+ * strobe the selected converter before polling its busy bit. */
+#define RADIO_MEASURE(port, request, settling)                                                     \
+    do {                                                                                           \
+        BT_CALIBRATION->control &= ~(request);                                                     \
+        delay(settling);                                                                           \
+        BT_CALIBRATION->control |= (request);                                                      \
+        while ((port)->status & BUSY) {                                                            \
+        }                                                                                          \
+    } while (0)
+
+static inline uint32_t energy(const IqMeasurement *port)
+{
+    int i = (int16_t)(port->i >> 8);
+    int q = (int16_t)(port->q >> 8);
+    return (uint32_t)(i * i) + (uint32_t)(q * q);
+}
+
+#endif

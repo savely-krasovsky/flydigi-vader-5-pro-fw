@@ -106,6 +106,15 @@ class MeasurementHardware:
 
 
 class MeasuringPort(MeasurementHardware, RadioPort):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.tx_steps = []
+
+    def reading(self, port, component):
+        if port == TX and not component:
+            self.tx_steps.append(self.cpu.steps)
+        return super().reading(port, component)
+
     def stack_top(self):
         return self.call_stack
 
@@ -158,6 +167,13 @@ def compare(elf, app):
         crc, tx_i, tx_q, pu1, pu2, ps3, rx_i, rx_q, rx_pu, rx_ps = struct.unpack("<H9h", data)
         require(crc == crc_hqx(data[2:], 0), "Trim CRC")
         require((tx_i, tx_q, ps3) == (factory.tx_i, factory.tx_q, phase), "Transmit corrections")
+        # Four 200-point DC sweeps, alternating Q and I. Committing
+        # the winning offset adds a longer interval between passes.
+        for cpu in pair.both:
+            steps = cpu.tx_steps[:800]
+            intervals = [b-a for a, b in zip(steps, steps[1:])]
+            first = [52]*199 + [66] + [51]*199
+            require(intervals == first + [67] + first, "Transmit DC sampling intervals")
         require((pu1, pu2) == (60 if gain <= 32 else 120, 120), "Transmit ratio")
         if index == 4:
             require(factory.captures == {0: 13, 1: 1}, "First Q conversion uses the last I level")
