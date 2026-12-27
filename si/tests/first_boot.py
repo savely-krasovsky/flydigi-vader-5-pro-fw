@@ -1,6 +1,7 @@
 """Boot from an erased store and restart with only the NOR contents retained."""
 
 from board import BOARD, CONTROLLER, packet
+from charge_cycle import compare_charge
 from diff_boot import BTIF, CONFIG
 from diff_dongle import boot_model, compare_state
 from files import entry
@@ -8,6 +9,7 @@ from machine import DATA, FLASH, require
 from nor import BASE, LIMIT, MAPPED, VM_DATA
 from power_cycle import ShutdownHardware
 from power_button import compare_button
+from usb import UsbRegisters
 
 BANK = 4096
 # Mapped destinations and payload lengths. A sector erase carries no payload.
@@ -16,7 +18,7 @@ ADDRESS = ((BTIF, 10),)
 TRIM = ((VM_DATA+4, 4), (VM_DATA+8, 20))
 
 
-class FirstBoot(ShutdownHardware, boot_model()):
+class FirstBoot(ShutdownHardware, UsbRegisters, boot_model()):
     read_entry = None
 
     def contents(self):
@@ -194,6 +196,7 @@ def compare_empty(app, image, symbols, pointers):
     restored = boot("After model retry", retried, ())
     require(identify(restored, pointers, first=False, bank=spare) == retried, "Model in spare bank")
     print("Model header recovery retains the measured trim and accepts the next Main probe")
+    compare_charge(*restored, pointers)
 
 
 def identify(pair, pointers, *, first, bank=VM_DATA):
