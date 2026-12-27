@@ -1,12 +1,18 @@
 """Deliver Switch USB and Main transfers on selected steps of a running input tick."""
 
 import argparse
+import os
+from functools import partial
 from struct import pack
 
 from board import CONTROLLER, packet
 from diff_input_loop import (SWITCH_LEFT, SWITCH_MOTION, SWITCH_RIGHT, SwitchPair,
-                             TimedInputLoop, switch_feedback)
+                             TimedInputLoop, switch_feedback, usb_during_reply)
 from machine import reference, require
+
+
+MOTION_STEPS = (1469, 1477, 1485, 1491, 1497, 1505)
+LEFT_CUTOFF, RIGHT_CUTOFF = 2220, 2208
 
 
 def standard(reports, buttons, history):
@@ -43,7 +49,7 @@ def check_motors(pair, previous, levels):
         require(device.transaction(pair.request) == switch_feedback(levels), "Published levels")
 
 
-def check_output(pair, right, offset):
+def check_output(pair, right, when, *, overlap=False):
     initial = (0, 0)
     if right:
         # With the left motor running, the tick skips the override release.
@@ -54,14 +60,19 @@ def check_output(pair, right, offset):
 
     command = (SWITCH_RIGHT if right else SWITCH_LEFT).ljust(64, b"\0")
     levels = (204, 204 if right else 0)
-    when = (2208 if right else 2220) + offset
+    offset = when - (RIGHT_CUTOFF if right else LEFT_CUTOFF)
     pending = offset > 0
     for device in pair.both:
         require(device.read(CONTROLLER + 30, "B") == (20 if right else 0,), "Left timeout")
-        reports, delay = device.usb_frame(when, lambda: device.stage_output(command))
-        # The branch that selects USB and calls switch_send_standard
-        # predicates four instructions. IRQ 9 waits until all four retire.
-        require(delay == (12 - offset if 8 <= offset < 12 else 0), "USB interrupt delay")
+        stage = partial(device.stage_output, command)
+        if overlap:
+            reports = usb_during_reply(device, pair.request, switch_feedback(initial),
+                                       stage, steps=when)
+        else:
+            reports, delay = device.usb_frame(when, stage)
+            # The branch that selects USB and calls switch_send_standard
+            # predicates four instructions. IRQ 9 waits until all four retire.
+            require(delay == (12 - offset if 8 <= offset < 12 else 0), "USB interrupt delay")
         require(device.load(CONTROLLER + 2732, 64) == command, "Vibration request in first bank")
         require(device.read(CONTROLLER, "B") == (pending,), "HID bank consumption")
         if pending:
@@ -77,10 +88,43 @@ def check_output(pair, right, offset):
     pair.check("Switch feedback on next tick")
 
 
-MOTION_STEPS = (1469, 1477, 1485, 1491, 1497, 1505)
+def queue_second(pair, when, expected):
+    # The worker clears the first bank with separate read, mask and write
+    # instructions. An OUT between the read and write can lose its ready bit.
+    pair.send(SWITCH_LEFT)
+    command = SWITCH_RIGHT.ljust(64, b"\0")
+    pending = expected[-1]
+    for device in pair.both:
+        writes = []
+        access = device.cpu.access
+
+        def observe(address, width, write, value):
+            if address == CONTROLLER and write:
+                require(width == 1, "HID ready byte")
+                writes.append(value)
+            return access(address, width, write, value)
+
+        device.cpu.access = observe
+        try:
+            reports, delay = device.usb_frame(when, partial(device.stage_output, command))
+        finally:
+            device.cpu.access = access
+        require(not reports and delay == 0, "Second request during first bank consumption")
+        require(tuple(writes) == expected, f"HID ready writes at {when}: {writes}")
+        bank = 0 if pending == 1 else 1
+        require(device.load(CONTROLLER + 2732 + 64 * bank, 64) == command, "Second HID request")
+
+    check_motors(pair, (0, 0), (204, 0))
+    pair.check(f"Two Switch commands at step {when}")
+    pair.tick(b"" if pending else b"\x30")
+    check_motors(pair, (204, 0), (204, 204 if pending else 0))
+    pair.check("Next Switch tick after concurrent bank release")
 
 
 def compare(elf, app):
+    # Observe each guest store to the HID mask, even outside make practical.
+    os.environ["SI_RAM_ORDER"] = "1"
+
     def start():
         pair = SwitchPair(elf, app, model=TimedInputLoop)
         pair.start_standard()
@@ -91,10 +135,18 @@ def compare(elf, app):
     for when in samples:
         check_sampling(start(), when)
     offsets = (*range(-3, 3), *range(7, 13))
-    for right in (False, True):
+    overlaps = 0
+    for right, last in ((False, LEFT_CUTOFF), (True, RIGHT_CUTOFF)):
         for offset in offsets:
-            check_output(start(), right, offset)
-    print(f"Switch timing matched for {len(samples)} Main samples and {2 * len(offsets)} USB requests")
+            check_output(start(), right, last + offset)
+        for when in (MOTION_STEPS[0], last - 1, last, last + 1):
+            check_output(start(), right, when, overlap=True)
+            overlaps += 1
+    queued = ((2233, (3, 2)), (2234, (3, 0)), (2235, (3, 0)), (2236, (0, 1)))
+    for when, expected in queued:
+        queue_second(start(), when, expected)
+    print(f"Switch timing matched for {len(samples)} Main samples, {2 * len(offsets)} USB requests, "
+          f"{overlaps} simultaneous SPI and USB transfers and {len(queued)} queued commands")
 
 
 if __name__ == "__main__":
