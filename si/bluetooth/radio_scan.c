@@ -33,13 +33,17 @@ static inline unsigned read_lock(void)
 /* Probe the middle, then both ends of each group of sixteen banks. */
 static unsigned first_bank(void)
 {
-    enum { HIGH = -1, LOW, MIDDLE };
-    for (unsigned center = 7; center < 128; center += 16) {
-        uint16_t middle = 0, low = 0, high = 0;
-        for (int16_t probe = MIDDLE; probe >= HIGH; --probe) {
+    enum { MIDDLE, LOW, HIGH };
+    enum { GROUP_WIDTH = 16, LAST_IN_GROUP = GROUP_WIDTH - 1, CENTER = 7 };
+    uint16_t middle = 0, low = 0, high = 0;
+    tune(RADIO_TUNE_BASE);
+    for (uint16_t center = CENTER; center < 120; center += GROUP_WIDTH) {
+        for (uint16_t probe = MIDDLE; probe <= HIGH; ++probe) {
             unsigned bank = center;
-            if (probe != MIDDLE)
-                bank += probe == HIGH ? 8 : -7;
+            if (probe == LOW)
+                bank -= CENTER;
+            else if (probe == HIGH)
+                bank += LAST_IN_GROUP - CENTER;
             select_bank(bank);
             uint16_t lock = read_lock();
             if (probe == MIDDLE)
@@ -50,9 +54,9 @@ static unsigned first_bank(void)
                 high = lock;
         }
         if (high != middle || low != middle)
-            return center + 8;
+            return center | LAST_IN_GROUP;
     }
-    return 15;
+    return LAST_IN_GROUP;
 }
 
 static void measure_banks(void)
@@ -88,7 +92,6 @@ uint8_t radio_scan_banks(unsigned frequency_mhz)
     WIRELESS_ANALOG[10] |= 0x20;
     WIRELESS_ANALOG[21] &= ~0x380u;
     WIRELESS_ANALOG[21] |= 0x80;
-    tune(RADIO_TUNE_BASE);
     measure_banks();
 
     uint8_t code = RADIO_TUNE_BASE + frequency_mhz - RADIO_BAND_START_MHZ;
