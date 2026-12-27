@@ -2696,6 +2696,13 @@ and produces a notification afterward. Motor writes reach the two
 over SPI. The model supplies DMA data and completion flags at user-task
 boundaries. It does not simulate radio propagation or verify on-air timing.
 
+In direct mode, the mode status and four input notifications occupy
+all five credits. Two packets are in the DMA banks and three in the
+software queue. The user task processes another Main sample before
+the host returns the first two credits. The following frame sends
+that sample and then reports the mode change. Tests check the order
+and contents of both banks, the queue and the completion events.
+
 After a peer termination the host sends the four advertising commands
 again. A second peer gets the same connection handle. The host clears
 notification state while retaining the pending parameter request, so
