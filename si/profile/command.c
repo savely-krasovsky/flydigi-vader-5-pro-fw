@@ -62,38 +62,42 @@ void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t m
     flashplay_send(reply, sizeof reply);
 }
 
+static inline void report_status(void)
+{
+    uint8_t level = controller.sample.percent & 15;
+    uint8_t id[] = {0x11, 0x22, 0x33, 0x44};
+    flashplay_status(id, level, SI_VERSION >> 8, SI_VERSION & 0xff);
+}
+
 static void command(const uint8_t *data, unsigned length)
 {
-    switch (data[0]) {
-        case SET_MODE:
-            controller.mapping_mode = data[1] & 1;
-            break;
-        case READ_STATUS:
-            if (data[1] != 0xc0)
-                return;
-            break;
-        case READ_IDENTITY:
-            if (length == 4 && data[1] == 0xa0 && !data[2] && !data[3]) {
-                uint8_t reply[sizeof profile_serial_reply];
-                memcpy(reply, profile_serial_reply, sizeof reply);
-                memcpy(reply + 2, controller.serial, SERIAL_SIZE);
-                reply[15] = checksum(reply, 15);
-                flashplay_send(reply, sizeof reply);
-            } else if (data[1] == 1) {
-                uint8_t version[20] = {READ_IDENTITY, 1, [6] = SI_VERSION >> 8, SI_VERSION & 0xff};
-                version[19] = checksum(version, 19);
-                flashplay_send(version, sizeof version);
-            }
-            return;
-        case SET_MOTORS:
-            board.left = data[1];
-            board.right = data[2];
-            return;
-        default:
-            return;
+    /* The four-byte serial request is compared as a complete record
+     * before the host dispatches individual short commands. */
+    uint8_t query[] = {READ_IDENTITY, 0xa0, 0, 0};
+    if (length == sizeof query && !memcmp(data, query, sizeof query)) {
+        uint8_t reply[sizeof profile_serial_reply];
+        for (unsigned i = 0; i < sizeof reply; ++i)
+            reply[i] = profile_serial_reply[i];
+        memcpy(reply + 2, controller.serial, SERIAL_SIZE);
+        reply[15] = checksum(reply, 15);
+        flashplay_send(reply, sizeof reply);
     }
-    const uint8_t id[] = {0x11, 0x22, 0x33, 0x44};
-    flashplay_status(id, controller.sample.percent & 15, SI_VERSION >> 8, SI_VERSION & 0xff);
+
+    if (data[0] == SET_MODE) {
+        controller.mapping_mode = data[1] & 1;
+        report_status();
+    }
+    if (data[0] == READ_STATUS && data[1] == 0xc0)
+        report_status();
+    if (data[0] == READ_IDENTITY && data[1] == 1) {
+        uint8_t version[20] = {READ_IDENTITY, 1, [6] = SI_VERSION >> 8, SI_VERSION & 0xff};
+        version[19] = checksum(version, 19);
+        flashplay_send(version, sizeof version);
+    }
+    if (data[0] == SET_MOTORS) {
+        board.left = data[1];
+        board.right = data[2];
+    }
 }
 
 /* Uploads carry two axes, ten motions, forty buttons and sixty steps
