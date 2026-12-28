@@ -82,6 +82,8 @@ $(OUT)/switch/rumble.o: CFLAGS += -mllvm -disable-tail-duplicate -mllvm -likely-
 $(OUT)/switch/subcommand.o $(OUT)/profile/controls.o: CFLAGS += -mllvm -likely-branch-weight=6 -mllvm -unlikely-branch-weight=5
 # Expand two-byte H4 handles and six-byte fields. Larger transfers stay in loops.
 $(OUT)/bluetooth/smp.o: CFLAGS += -mllvm -unroll-full-max-count=6
+# Check the initial bank before advancing the pending RX snapshot.
+$(OUT)/bluetooth/radio_rx.o: CFLAGS += -mllvm -rotation-max-header-size=0
 # Keep the LE channel checks in SMP then signaling order.
 $(OUT)/bluetooth/host_acl.o: CFLAGS += -mllvm -likely-branch-weight=2
 # Preserve the host inbox and four saved reply pointers in the BR23 task frame.

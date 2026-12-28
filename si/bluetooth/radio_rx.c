@@ -57,7 +57,11 @@ static bool consume_control(RadioLink *link, RadioFrame *frame, unsigned bank)
 
 static inline void queue_received(RadioLink *link, ReceivePacket *packet)
 {
-    receive_enqueue(&link->received, packet);
+    /* Form the queue address only for complete packets. The controller
+     * keeps the owning link live across both calls. */
+    register RadioLink *owner __asm__("r15") = link;
+    __asm__("" : "+r"(owner));
+    receive_enqueue(&owner->received, packet);
     controller_post_link(link, 1, LINK_PACKET_RECEIVED);
 }
 
@@ -127,9 +131,9 @@ static void receive_bank(RadioLink *link, uint8_t bank, uint8_t llid, uint16_t l
         packet = receive_alloc(link->index, length);
     } else {
         packet = continuation(link, frame, bank, data, length);
-        if (packet)
-            queue_received(link, packet);
-        return;
+        if (!packet)
+            return;
+        goto deliver;
     }
     unsigned mask = 1u << bank;
     if (!packet) {
@@ -152,8 +156,10 @@ static void receive_bank(RadioLink *link, uint8_t bank, uint8_t llid, uint16_t l
         link->rx_state &= ~mask;
     }
     link->rx_pending &= ~mask;
-    if (complete)
-        queue_received(link, packet);
+    if (!complete)
+        return;
+deliver:
+    queue_received(link, packet);
 }
 
 static void bad_status(RadioLink *link, unsigned status)
@@ -172,7 +178,7 @@ void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
 {
     RadioRxSnapshot ready = *pending;
     bool updated = false;
-    uint8_t bank = UINT8_MAX;
+    unsigned bank = UINT8_MAX;
     for (;;) {
         /* Rearming a stalled bank leaves its snapshot in place.
          * Selection must stop before decoding that same bank again. */
@@ -192,8 +198,8 @@ void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
         uint16_t status = frame->rx_status[bank];
         uint16_t header = frame->rx_header[bank];
         unsigned type = status & 15;
-        uint8_t llid = header & 3;
-        uint16_t length = (header >> 3) & 1023;
+        unsigned llid = header & 3;
+        unsigned length = (header >> 3) & 1023;
         uint8_t flags = status >> 8;
         if (slot)
             radio_fill_tx(link);
