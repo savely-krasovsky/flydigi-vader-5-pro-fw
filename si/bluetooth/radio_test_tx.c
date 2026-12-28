@@ -29,20 +29,26 @@ static void transmit_pattern(RadioLink *link)
         case TEST_TX_ONE:
         case TEST_TX_ALTERNATING:
         case TEST_PATTERN:
-        case TEST_TX_NIBBLES:
-            queue_test_payload(link, test->data_length ? test->data_length : test->packet_length,
-                               NULL);
+        case TEST_TX_NIBBLES: {
+            /* Both length fields are halfwords. Resolve the fallback before allocation. */
+            register unsigned length __asm__("r12") = test->data_length;
+            if (!length)
+                length = test->packet_length;
+            __asm__("" : "+r"(length));
+            queue_test_payload(link, length, NULL);
             break;
+        }
     }
 }
 
 static void test_edr(RadioFrame *frame, bool enable)
 {
-    for (unsigned bank = 0; bank < 2; bank++) {
-        if (enable)
-            frame->link_control[bank] |= TEST_EDR;
-        else
-            frame->link_control[bank] &= ~TEST_EDR;
+    if (enable) {
+        frame->link_control_low |= TEST_EDR;
+        frame->link_control_high |= TEST_EDR;
+    } else {
+        frame->link_control_low &= ~TEST_EDR;
+        frame->link_control_high &= ~TEST_EDR;
     }
 }
 
@@ -93,7 +99,7 @@ static void transmit_test(RadioLink *link, unsigned bank, TransmitPacket *packet
 static void submit_test(RadioLink *link, RadioFrame *frame, unsigned bank)
 {
     TransmitPacket *packet = link->tx[bank];
-    if (packet && packet != link->tx[bank ^ 1] && packet->offset == packet->length)
+    if (packet && packet != link->tx[!bank] && packet->offset == packet->length)
         finish_packet(link, frame, packet);
     transmit_pattern(link);
     packet = transmit_front(&link->control);
