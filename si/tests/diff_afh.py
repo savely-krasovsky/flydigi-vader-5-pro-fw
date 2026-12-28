@@ -1,11 +1,11 @@
 """Check Classic piconet tracking and AFH maps on all three radio frames."""
 
-from itertools import product
+from itertools import permutations, product
 from random import Random
 
 from diff_classic_clock import CLOCK, SLOTS, fire
-from diff_discovery import DATA
-from diff_exchange import EXCHANGE, FRAMES, HOP, PHASE
+from diff_discovery import DATA, DiscoveryPort, setup as discovery_setup
+from diff_exchange import ALLOCATED, EXCHANGE, FRAMES, HOP, PHASE
 from diff_sniff import FIRST, SECOND, LINKS, setup
 from machine import require
 
@@ -71,6 +71,50 @@ def compare(elf, app):
         pair.call("afh_schedule", 0x1E22948, LINKS, instant, 0, MAP)
         require(pair.factory.read(FRAMES+12, "BB") == (mode & ~64, flags & ~64),
                 "Disabling AFH leaves the upper bank bit intact")
+    counts, coverage = pair.results()
+    extra, visited = ownership(elf, app)
+    counts.update(extra)
+    coverage.update(visited)
+    return counts, coverage
+
+
+def ownership(elf, app):
+    # A frame can own only one bank. Exercise every partial permutation
+    # of the three owners through allocation, remapping and release.
+    class HoppingPort(DiscoveryPort):
+        ordered_windows = (*DiscoveryPort.ordered_windows, (EXCHANGE, 5128))
+
+    pair = discovery_setup(elf, app, HoppingPort)
+    for cpu in pair.both:
+        cpu.store(MAP, b"\xff"*9+b"\x7f")
+    owners = [0]*3
+    seen = set()
+
+    def check():
+        banks = pair.factory.read(HOP, "BBB")
+        require(banks == tuple(owners), "AFH bank ownership")
+        seen.add(banks)
+
+    check()
+    for order in permutations(range(3)):
+        # Allocation covers free bank 2 and a single owner in bank 0.
+        # The two release orders cover both remaining cases of each.
+        for release in ((0, 2, 1), (1, 0, 2)):
+            frames = [pair.call("radio_frame_alloc", 0x1E21888, result=True) for _ in order]
+            require(frames == [FRAMES+180*i for i in range(3)], "Reserve three frames")
+            for bank, slot in enumerate(order):
+                pair.call("afh_apply", 0x1E2279C, frames[slot], MAP, budget=10000)
+                owners[bank] = 1 << slot
+                check()
+            for slot in order:
+                pair.call("afh_apply", 0x1E2279C, frames[slot], MAP, budget=10000)
+                check()
+            for bank in release:
+                pair.call("radio_frame_release", 0x1E21AC0, frames[order[bank]])
+                owners[bank] = 0
+                check()
+            require(pair.factory.read(ALLOCATED, "B") == (0,), "AFH frame leaked")
+    require(len(seen) == 1+9+18+6, "Missing AFH ownership state")
     return pair.results()
 
 
