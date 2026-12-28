@@ -10,10 +10,7 @@
 /* The early clock setup publishes the rates in Hz. */
 uint32_t system_rate, peripheral_rate, timer_rate;
 
-int clock_rate(const char *name)
-{
-    return clock_lookup(name);
-}
+int clock_rate(const char *name) __attribute__((alias("clock_lookup")));
 
 void clock_read_status(void)
 {
