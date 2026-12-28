@@ -199,11 +199,13 @@ def plan(objects, output, sdk=False):
              "ENTRY(si_reset)", "EXTERN(spi_ports spi_mux spi_routes crc8_table sbox rcon)",
              "EXTERN(sniff_window bluetooth_settings)", "SECTIONS", "{",
              "  INCLUDE reconstruction/probes.ld", "  INCLUDE reconstruction/ram.ld"]
-    lines.append("  INCLUDE reconstruction/timers.ld")
+    lines.append("  INCLUDE reconstruction/data.ld")
     # The TWS synchronous call registry is empty on this board.
     lines.append("  .tws_calls 0x1e2972c : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }")
     catalog = []
     for item in ranges(sdk):
+        if item.section.startswith(".data."):
+            continue
         address = item.start
         selector = STRING_POOLS.get(item.section, item.selector)
         if item.section in RAM_GROUPS:

@@ -100,7 +100,7 @@ LINK += --dont-complain-call-overflow --emit-relocs
 
 LINK_INPUTS := $(SDK_INPUTS) $(RUNTIME) tools/relocations.py reconstruction/exports.mk \
                $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld file_systems.ld \
-                           stores.ld timers.ld devices.ld init.ld tws_channels.ld probes.ld) $(OUT)/catalog.ld
+                           stores.ld data.ld devices.ld init.ld tws_channels.ld probes.ld) $(OUT)/catalog.ld
 
 # The probe establishes native section sizes. The component link keeps
 # standalone test entry points instead of inlining them into these functions.
@@ -136,7 +136,7 @@ all: $(ELF)
 
 $(ELF): private LINK += $(addprefix -u ,$(STAGES))
 $(ELF): reconstruction/component.ld $(OBJECTS) $(LINK_INPUTS) \
-        reconstruction/data.ld reconstruction/imports.ld
+        reconstruction/imports.ld
 	$(call link,$(OBJECTS))
 
 ifeq ($(SDK),1)
@@ -145,7 +145,7 @@ IMAGE ?= layout
 image: $(OUT)/$(IMAGE).bin
 
 APPLICATION := reconstruction/application.ld $(LAYOUT_OBJECTS) $(LINK_INPUTS) \
-               reconstruction/reset.ld reconstruction/data.ld
+               reconstruction/reset.ld
 $(OUT)/development.elf: private LINK += --defsym=__relocate_cfg=1
 $(OUT)/application.elf $(OUT)/development.elf: $(APPLICATION) $(SCHEDULE_INPUTS)
 	$(call link,$(LAYOUT_OBJECTS))

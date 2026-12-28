@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from elftools.elf.elffile import ELFFile
-from machine import ELF, load_elf
+from machine import DATA_SIZE, ELF, load_elf
 
 from tools.image import assemble
 from tools.place import Input, gaps, place
@@ -96,6 +96,21 @@ class ImageTests(unittest.TestCase):
 
 
 class PlacementTests(unittest.TestCase):
+    def test_copied_zero_state_excludes_alignment_gaps(self):
+        # Reset also copies the padding. Only bytes occupied by named
+        # scheduler and radio objects belong to the zero-state subtotal.
+        with Path(ELF).open("rb") as stream:
+            image = ELFFile(stream)
+            sections = {i: section for i, section in enumerate(image.iter_sections())
+                        if section["sh_type"] == "SHT_NOBITS" and section["sh_addr"] < DATA_SIZE}
+            copied = {byte for section in sections.values()
+                      for byte in range(section["sh_addr"], section["sh_addr"] + section["sh_size"])}
+            objects = {byte for symbol in image.get_section_by_name(".symtab").iter_symbols()
+                       if symbol["st_info"]["type"] == "STT_OBJECT" and symbol["st_shndx"] in sections
+                       for byte in range(symbol["st_value"], symbol["st_value"] + symbol["st_size"])}
+        self.assertEqual(len(copied), 128)
+        self.assertEqual(objects, copied)
+
     def test_measure_symbols_inside_shared_sections(self):
         # Deliberately wrong expected spans must not choose the bytes to compare.
         names = (".text.p33_transfer", ".data.sniff_window", ".rodata.word_field",

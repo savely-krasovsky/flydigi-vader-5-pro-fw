@@ -11,8 +11,9 @@ the end marker, links in both directions and the fifth queue argument on
 the target stack. The scheduler has eight ready lists, two delay lists
 for tick rollover and a separate pending list. The [BR23 task slots](../system/scheduler_state.c)
 keep the running task distinct from the one selected for the next switch.
-The [RAM script](../reconstruction/ram.ld) checks both addresses and the
-sizes of the scheduler and list regions. The tests compare the selected
+The [boot copy](../reconstruction/data.ld) checks both task slots and the
+scheduler state size. The [RAM script](../reconstruction/ram.ld) checks the
+list addresses and total size. The tests compare the selected
 task, wait and timeout state, preemption flag and software
 interrupt request. Scheduler unit tests can acknowledge SWI 0 at the switch
 boundary. The [context tests](../tests/diff_context.py) deliver the tick and
@@ -244,7 +245,7 @@ the Switch connect request through both SPI controllers to the real
 
 The [high resolution timer](../system/timer.c) runs callbacks every two
 milliseconds or a multiple of that interval. Before walking the dynamic
-queues, it checks the SDK [static timer registry](../reconstruction/timers.ld).
+queues, it checks the SDK [static timer registry](../reconstruction/data.ld).
 This board has no static entries. The [user timer](../system/user_timer.c)
 uses the same clock but leaves the sleep vote unchanged. A cancelled
 high-priority timer still prevents sleep until the next dispatch.
