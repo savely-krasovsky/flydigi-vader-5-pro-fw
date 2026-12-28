@@ -62,6 +62,12 @@ def test_the_isolated_queue_counts_only_its_own_bytes_and_their_parallel_slots(e
     assert queue["ranges"] == [[2, 6]]
 
 
+def test_lost_coverage_fails(elf, monkeypatch):
+    monkeypatch.setattr(execution, "UNEXPLAINED_BYTES", 1)
+    with pytest.raises(RuntimeError, match="used to miss"):
+        write([ENTRY], elf)
+
+
 def test_two_comparisons_need_two_names(elf):
     with pytest.raises(ValueError, match="same name"):
         write([ENTRY, ENTRY], elf)

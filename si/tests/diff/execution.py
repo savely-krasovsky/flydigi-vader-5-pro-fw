@@ -12,6 +12,11 @@ from machine import Machine, reference
 from trace_slots import byte_ranges, parallel_slots
 
 
+# Factory code that no comparison reaches and execution_limits.py does not explain.
+# docs/coverage.md accounts for it. Lower this when a new test reaches more.
+UNEXPLAINED_BYTES = 1870
+
+
 class Comparison(NamedTuple):
     """What one test found. The TWS tests supply a queue at the fixed
     address of the missing peer, so what only they reach is counted apart."""
@@ -89,3 +94,5 @@ class Run:
         write_line(f"{reached}/{mapped} of its code ({reached / mapped:.2%}). Not reached: "
                    f"{limits['reviewed_bytes']} bytes in documented paths, "
                    f"{limits['other_bytes']} elsewhere")
+        if limits["other_bytes"] > UNEXPLAINED_BYTES:
+            raise RuntimeError(f"The comparisons used to miss only {UNEXPLAINED_BYTES} bytes")

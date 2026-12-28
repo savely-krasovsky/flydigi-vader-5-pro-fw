@@ -562,6 +562,3 @@ def test_retransmit(elf, app):
             pair.factory.read(waiting + field("ReceivePacket.tws_flags"), "B") == (3,),
             "No TX space")
     return isolated_results(pair)
-
-
-ISOLATED_TRANSFERS = (test_transfer, test_missing, test_retransmit)

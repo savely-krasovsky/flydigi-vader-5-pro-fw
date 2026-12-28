@@ -58,7 +58,6 @@ DEPTH = at("suspend_depth")
 DEADLINE = at("next_deadline")
 TICKS = at("scheduler_ticks")
 YIELD = at("yield_pending")
-DEFERRED = at("deferred_ticks")
 WRAPS = at("tick_wraps")
 SELECTED = at("selected_tasks")
 

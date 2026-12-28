@@ -24,6 +24,7 @@ def pytest_configure(config):
 def pytest_pyfunc_call(pyfuncitem):
     names = pyfuncitem._fixtureinfo.argnames
     counts, offsets = pyfuncitem.obj(**{name: pyfuncitem.funcargs[name] for name in names})
+    assert sum(counts.values()), "Nothing was compared"
     module = pyfuncitem.module.__name__
     pyfuncitem.user_properties.append(("comparison", dict(
         group=f"{module}.{pyfuncitem.name}", cases=sum(counts.values()),

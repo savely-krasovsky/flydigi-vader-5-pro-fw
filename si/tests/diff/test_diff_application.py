@@ -17,7 +17,7 @@ from test_diff_tasks import NAME
 from test_diff_user_config import RANDOM, check
 
 APPS, ACTIVE, LOCK = at("applications"), at("active_apps"), controller("app_lock")
-DONGLE, IDLE = at("dongle_name"), at("idle_app_name")
+IDLE = at("idle_app_name")
 INTENT, SEM, RESULT = 0x18080, 0x180A0, 0x18100
 CHARGE = controller("charge_status")
 WINDOWS = ((APPS, 64), (ACTIVE, 8), (LOCK, size("Queue")), (CHARGE, 4))

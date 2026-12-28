@@ -3,7 +3,7 @@
 import pytest
 from elftools.elf.elffile import ELFFile
 
-from addresses import image
+from addresses import at, image
 from factory_state import VARIABLES
 from machine import load_elf
 
@@ -206,3 +206,16 @@ def test_ram_code_stays_in_ram(elf):
                             if start <= pc < start + length}
     assert callers
     assert not callers - CALLS_FLASH
+
+
+def test_every_moved_field_reads_back(si, subtests):
+    """Fields that only the factory image has read as zeros, and no others."""
+    for name, variable in VARIABLES.items():
+        for label, field in variable.fields.items():
+            if field.place is None:
+                continue
+            with subtests.test(field=label):
+                address = at(name, variable.member + label)
+                data = bytes([0xA5]) * field.size
+                si.store(address, data)
+                assert si.load(address, field.size) == data

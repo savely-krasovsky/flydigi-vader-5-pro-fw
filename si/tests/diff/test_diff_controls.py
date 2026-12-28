@@ -4,7 +4,7 @@ from itertools import product
 from random import Random
 
 from addresses import at, field, size
-from board import CONTROLLER, CONTROLLER_SIZE, controller
+from board import CONTROLLER, controller
 from gamepad_profiles import FEEDBACK, feedback, set_feedback
 from machine import MEMCPY, RETURN, STACK, require
 from test_diff_flashplay import DELAY
@@ -505,6 +505,16 @@ def test_tick(elf, app):
         released = frames == 11 and abs(dx) < 200 and abs(dy) < 200
         require(pair.factory.read(controller("tracks[0].released"), "B") == (int(released),),
                 "Short hold release boundary")
+    # A button can be held, a chord cannot: its number is no bit of the buttons.
+    for source, buttons in product((31, 32, 43, 255), (0, 0xffffffff)):
+        pair.initialize(rng)
+        for cpu in pair.both:
+            cpu.write(STATE, "I", buttons)
+            cpu.write(TRACKS, "BBBB4H", 1, 0, source, 35, 4096, 4096, 0, 0)
+            cpu.write(controller("tracks[0].duration"), "BxhhH", 4, 0, 0, 0)
+        pair.tick()
+        require(pair.factory.read(controller("tracks[0].released"), "B") == (int(source > 31),),
+                "Only a button holds a contact")
     for level in (0, 1, 127):
         pair.initialize(rng)
         for cpu in pair.both:

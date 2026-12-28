@@ -226,7 +226,12 @@ class Image:
         if type(address) is not Address or address.symbol not in VARIABLES:
             return data
         variable = VARIABLES[address.symbol]
-        start = int(address) - variable.address
+        if self.is_reference:
+            start = address.within(self) - variable.address
+        else:
+            # The fields of this image are elsewhere, so ask for the factory's place.
+            field, start = self.locate(address.symbol, address.path)
+            start += address.offset + (field.offset if field else 0)
         for field in variable.fields.values():
             if field.place is None:
                 first = max(field.offset - start, 0)

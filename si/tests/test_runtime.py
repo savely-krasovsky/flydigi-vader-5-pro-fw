@@ -1,4 +1,4 @@
-"""PI32v2 R3 library calls and mask ROM bindings in both links."""
+"""PI32v2 R3 library calls and mask ROM bindings."""
 
 import struct
 
