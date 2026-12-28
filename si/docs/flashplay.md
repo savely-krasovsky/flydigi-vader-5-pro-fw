@@ -81,7 +81,8 @@ with a cleared activity flag when neither a binding nor the anchor
 suppresses the sticks. This restores the missing step before the
 selector publishes the two motion deltas.
 
-Finally, the Central enables UART notifications at handle 41. Main holds
+Finally, the Central enables UART notifications by writing the CCCD at
+handle 41. The notifications carry value handle 39. Main holds
 Right, A and B while the peer changes the [profile output](../profile/output.c)
 with command `0x41`. After the command is consumed, the first DMA bank
 carries direct input and the second carries one release of all three
@@ -91,6 +92,11 @@ without another button press. Releasing the buttons produces three normal
 release reports. These three additional SPI samples exercise eight touch
 reports, two direct reports and two command acknowledgements. The test
 checks each complete L2CAP packet in both images and the return of TX credits.
+
+After SELECT, the test sends 62 input requests (`0x24`). These include
+the 51 initial samples, four overlapping polls, four feedback checks
+before and after the two direct commands, and the three samples during
+the output change. The 29 HID reports at handle 23 exclude the UART notifications.
 
 ## Using a profile from Main
 

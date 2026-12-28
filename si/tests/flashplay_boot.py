@@ -12,9 +12,11 @@ from host_radio import ATT, TX, input_notification
 from le_callbacks import CALLBACKS
 from machine import require
 
+HID_HEADER = pack("<HHBH", 19, ATT, 0x1B, 23)
+
 
 def check_contacts(data, frame, pressed):
-    require(len(data) == 23 and data[:7] == pack("<HHBH", 19, ATT, 0x1B, 23),
+    require(len(data) == 23 and data.startswith(HID_HEADER),
             "HID input notification")
     # The cursor slows down for four frames after centering. Both contacts
     # have three release reports. Unused slots retain their workspace bytes.
@@ -32,15 +34,18 @@ def check_contacts(data, frame, pressed):
 def compare_flashplay(original, rebuilt, pointers):
     pair = original, rebuilt
     saved = original.contents()
+    regular = overlapping = hid_reports = 0
     pointers = deepcopy(pointers)
     if pointers.fields:
         pointers.bind(RADIOS+476, CALLBACKS, rebuilt.symbols["le_link_callbacks"])
 
     def step(poll=None):
+        nonlocal overlapping
         if poll is None:
             trace = original.next_frame()
             require(trace == rebuilt.next_frame(), "Flashplay HCI and LEDs")
         else:
+            overlapping += 1
             sample, steps, levels = poll
             trace, reply, delay = original.timed_transaction(sample, steps)
             require(delay == 0 and (trace, reply, delay) == rebuilt.timed_transaction(sample, steps),
@@ -64,6 +69,9 @@ def compare_flashplay(original, rebuilt, pointers):
         interrupt()
 
     def complete(count):
+        nonlocal hid_reports
+        # Count each completed HID bank once, excluding UART and control packets.
+        hid_reports += sum(original.tx_payload(i).startswith(HID_HEADER) for i in range(count))
         for cpu in pair:
             cpu.complete_tx(range(count))
         interrupt()
@@ -99,6 +107,8 @@ def compare_flashplay(original, rebuilt, pointers):
         receive(bank, att)
 
     def check_feedback(sample, expected):
+        nonlocal regular
+        regular += 1
         reply = original.transaction(sample)
         require(reply == rebuilt.transaction(sample) == packet(0x24, reply[4:31]) and
                 reply[12:14] == expected, f"Main feedback {expected.hex()}")
@@ -161,6 +171,7 @@ def compare_flashplay(original, rebuilt, pointers):
     updates = ((b"\x29\x8a", 15224, 0, bytes(2)), (b"\x19\x06", 15206, 4, b"\x19\x06"))
     for bank, (motors, steps, delay, expected) in enumerate(updates):
         check_feedback(sample, previous)
+        overlapping += 1
         trace, reply, irq_delay = direct_update(original, bank, motors, steps)
         require((trace, reply, irq_delay) == direct_update(rebuilt, bank, motors, steps),
                 "Direct command HCI, LEDs, SPI timing and reply")
@@ -194,7 +205,7 @@ def compare_flashplay(original, rebuilt, pointers):
         positions = ((177, 143), (173, 87), (113, 228))
         values = [pack("<BHH", 4*i + (3 if down else 0), 4095 - 16*y - 5, 16*x + 7)
                   for i, (x, y) in enumerate(positions)]
-        return pack("<HHBH", 19, ATT, 0x1B, 23) + b"".join(values) + b"\x03"
+        return HID_HEADER + b"".join(values) + b"\x03"
 
     def held(x, y):
         axes = bytes((128, 128, x, y))
@@ -238,4 +249,7 @@ def compare_flashplay(original, rebuilt, pointers):
     notifications()
 
     require(original.contents() == rebuilt.contents() == saved, "Flashplay changed cold NOR")
-    print("Cold Flashplay, 54 Main samples, four overlapping polls and 29 HID reports match")
+    inputs = regular + overlapping
+    require((inputs, overlapping, hid_reports) == (62, 4, 29), "Cold Flashplay traffic counts")
+    print(f"Cold Flashplay, 1 SELECT, {inputs} input transfers (0x24, {overlapping} overlapping) "
+          f"and {hid_reports} HID reports match")
