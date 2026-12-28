@@ -253,6 +253,35 @@ back to ordinary C compilation. The scheduled object keeps line numbers
 and unwind information. Variable location lists refer to the old registers
 and are omitted. Both paths work without the original firmware.
 
+The [LTO link](../tools/lto_link.py) schedules the inlined
+[gamepad loop](../tools/gamepad_schedule.py) and
+[Classic RX interrupt](../tools/irq_schedule.py). Their C functions
+share register allocation with callers and helpers in other translation
+units. The native probe measures their sizes. The component build keeps
+separate entry points for direct tests.
+
+For the final links the JieLi plugin saves the optimized module immediately
+before code generation. LLVM 4 omits the order of uses when writing this
+bitcode. Three `uselistorder` directives restore the induction-variable
+choices in the LE and motion loops. Clang emits symbolic assembly from
+this module with interprocedural register allocation enabled. The
+[R3 assembly pass](../tools/lto_assembly.py) identifies each function by
+its compiler output, including its branches and jump tables. An edit
+that changes this output skips that function's schedule.
+
+The assembler reads the result before the final link. Each allocated
+section must retain its alignment and length. The build checks symbol
+definitions and relocation targets, including their multiplicities.
+Every other section must also retain its payload and relocation offsets.
+If these comparisons fail, the build retains the native link. All inputs
+come from the current compilation. The factory image is only needed
+for comparisons and reference tests.
+
+Instruction locations follow the C source. Variable locations in the
+two functions are suppressed because registers can change. For a separate
+build with the original LTO debug information and register allocation,
+run `make -C si SDK=1 OUT=out/native LTO_SCHEDULE=0 image`.
+
 The [drag step](../profile/step.c) uses signed hardware division because
 the duration can be zero. Clang emits a branch around the inline divisions.
 Before assembly, the [predicate pass](../tools/predicate.py) converts that

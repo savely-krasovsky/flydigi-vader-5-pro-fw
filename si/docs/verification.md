@@ -197,13 +197,13 @@ complete matching ranges.
 
 | Factory file content | Bytes | In exact ranges |
 | --- | ---: | ---: |
-| Instructions within function ranges | 188,444 | 163,360 |
-| Inline switch tables | 2,398 | 2,000 |
+| Instructions within function ranges | 188,444 | 177,576 |
+| Inline switch tables | 2,398 | 2,182 |
 | Other data in comparison ranges | 22,309 | 22,309 |
 | Zero-initialized objects in the RAM copy | 128 | 0 |
 | Between RAM functions in the instruction map | 8 | 0 |
 | Remaining bytes outside the instruction map | 4,661 | 0 |
-| Total | 217,948 | 187,669 |
+| Total | 217,948 | 202,067 |
 
 The last three groups include half-open file offsets and counts of
 nonzero bytes. The reset vector copies the 128 zero bytes to objects
@@ -219,17 +219,15 @@ stay the same across both profiles.
 
 ## Remaining byte differences
 
-The SDK layout has **1,693 exact ranges out of 1,697**. At fixed file
-offsets, 209,276 bytes agree (96.02%). All 8,672 differences are inside
-the four open factory spans. Every compiled range now has its original
+The SDK layout has **1,695 exact ranges out of 1,697**. At fixed file
+offsets, 210,013 bytes agree (96.36%). All 7,935 differences are inside
+the two open factory spans. Every compiled range now has its original
 length. The last column counts the differing byte positions within each
 span in `layout.bin`. A single differing byte keeps the range open.
 
 | Factory function | Original size | Built size | Different positions |
 | --- | ---: | ---: | ---: |
 | `host_acl` | 9,630 | 9,630 | 7,202 |
-| `gamepad_service` | 8,400 | 8,400 | 247 |
-| `classic_rx_irq` | 5,998 | 5,998 | 490 |
 | `radio_drain_rx` | 1,454 | 1,454 | 733 |
 
 Run `make -C si SDK=1 match` to reproduce the last column. In
@@ -240,6 +238,19 @@ RAM copy. The variable-name clock query and eight out-of-line SDK
 adapters now run in the [component link](building.md). This also
 preserves the original fill between functions. All 24,980 bytes copied
 to RAM match, including the bytes excluded from the range count.
+
+The [gamepad loop](../tests/diff_gamepad.py) matches in all 8,400
+bytes, including 162 bytes of inline tables. All 102 direct calls and
+seven tables agree. The feedback tests check all 256 source bytes,
+both modes and all four button transitions. Press tests use the low
+five bits of the index. Held shifts above 31 produce zero.
+
+The [Classic RX interrupt](../bluetooth/classic_rx.c) matches in all
+5,998 bytes, including 20 bytes of tables and 185 direct calls. The
+[interrupt tests](../tests/diff_classic_irq.py) exercise both banks,
+synchronization, role changes, test packets, inquiry and timeouts.
+The [LTO build](building.md#build-and-test-the-recovered-code) checks
+the generated sections and their references before linking.
 
 The [Bluetooth main task](../link/bluetooth.c) matches in all 3,288
 bytes. This includes 3,230 instruction bytes and 58 bytes of inline
