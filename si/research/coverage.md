@@ -11,14 +11,14 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 185,380 bytes
-(98.37% of that map). The table groups the remaining 3,072 bytes by the
+bytes. The public entry points and full gamepad loop reach 185,404 bytes
+(98.38% of that map). The table groups the remaining 3,048 bytes by the
 provider of the corresponding factory span. The exact column refers
 to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,802 | 46 |
+| C | 2,778 | 46 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -161,15 +161,16 @@ case. The model retains power to observe the return from the reset call
 at `0x1e0d7f0`. On restart from NOR, the original record survives and the
 second record remains absent.
 
-Two other checks in [vm_append](../storage/vm_write.c) remain unvisited.
-
-* At `0x1e0d6f6` (8 bytes), the spare bank needs a pending erase. Both
-  pending fields start at zero. The only assignment in the VM driver clears
-  the field after [erasure](../storage/vm_flash.c).
-* At `0x1e0d7c4` (16 bytes), the write cursor is at or below the bank
-  start. [Formatting](../storage/vm_flash.c), [index recovery](../storage/vm.c)
-  and [collection](../storage/vm_collect.c) all reserve a four-byte marker
-  before the first record.
+The bank header test supplies two additional states for each bank
+in [vm_append](../storage/vm_write.c). First it marks the spare bank
+for a pending erase. The eight bytes at `0x1e0d6f6` issue the erase.
+Both pending fields normally start at zero, and [erasure](../storage/vm_flash.c)
+clears the flag. The test also moves the cursor to the bank start.
+The 16 bytes at `0x1e0d7c4` request a P33 reset and reload the state.
+The model delays that reset to compare the complete order of operations,
+including the subsequent header and data writes. [Formatting](../storage/vm_flash.c),
+[index recovery](../storage/vm.c) and [collection](../storage/vm_collect.c)
+reserve a four-byte marker before the first record in normal use.
 
 ## Wake pin selection
 
