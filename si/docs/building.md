@@ -141,7 +141,10 @@ The four clock profiles retain the SI board's frequency limits.
 
 The 4,480 bytes between those sections at 0x4fc4–0x6143 are zero in the
 original image. Their original purpose is unknown. The independent links
-use this interval for private writable state. The linker places initialized
+use this interval for private writable state. Each additional [application
+record](startup.md#application-task) moves the allocator
+state forward by 32 bytes and reduces the space available for private data
+by the same amount. The linker places initialized
 data first and zero-initialized objects after it, preserving input alignment.
 The flat image supplies zeros even for the latter because reset copies the
 entire interval. The linker rejects any overlap with the clock limits.
@@ -227,7 +230,9 @@ start and a restart from the same [simulated NOR](storage.md#spi0-and-instructio
 with the defaults following the linked program. The sample registers a
 callback through `platform_initcall`. The test checks that the startup
 loop calls it exactly once per boot and that the device manager passes
-the sample driver its 2 KiB lookup table. With a 30 ms idle window, the
+the sample driver its 2 KiB lookup table. A third application allocates
+the history from the heap when selected. Returning to `dongle` releases
+the buffer and restores the original free byte count. With a 30 ms idle window, the
 sample's low-power callback permits sleep until the history contains
 data. The test checks the resulting ATT packets, both file size limits and one
 word beyond each. Neither test module enters the regular images.

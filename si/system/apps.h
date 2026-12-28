@@ -3,8 +3,9 @@
 
 #include "system/application.h"
 
-enum { APPLICATION_COUNT = 2 };
-extern Application applications[APPLICATION_COUNT], applications_end[];
+#define REGISTER_APPLICATION(name) static Application name __attribute__((section(".app"), used))
+
+extern Application applications[], applications_end[];
 extern ListHead active_apps;
 extern const char dongle_name[];
 

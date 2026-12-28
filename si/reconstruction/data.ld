@@ -49,8 +49,8 @@ ASSERT(SIZEOF(.bss.lmp_calibrating) == 1 && SIZEOF(.bss.lmp_update_flags) == 4,
 .classic_rf_data : { *(.classic_rf_data) }
 .data.voice_state : { *(.data.voice_state) }
 
-/* The SDK emits static high-priority timers immediately before the
- * application registry. No timer is registered at link time here. */
+/* BR23 places .hi_timer before .app. SI has no intervening CPU timer,
+ * system configuration or FAT registrations. */
 .hi_timer ALIGN(4) : {
     static_hi_timer_begin = .;
     KEEP(*(.hi_timer))
@@ -58,13 +58,18 @@ ASSERT(SIZEOF(.bss.lmp_calibrating) == 1 && SIZEOF(.bss.lmp_update_flags) == 4,
 }
 ASSERT(SIZEOF(.hi_timer) == 0, "Unexpected high-priority timers")
 .data.applications : {
-    *(.data.applications)
+    applications = .;
+    KEEP(*(.app))
     applications_end = .;
 }
+ASSERT(ALIGNOF(.data.applications) <= 4 && SIZEOF(.data.applications) % 32 == 0,
+       "Invalid BR23 application registry")
 .data.allocator : { *(.mem_data) }
-ASSERT(memory_ready == 0x4fb4 && heap_end == 0x4fb8 && heap_minimum == 0x4fbc &&
-       heap_available == 0x4fc0 && SIZEOF(.data.allocator) == 16,
+ASSERT(memory_ready == applications_end && heap_end - memory_ready == 4 &&
+       heap_minimum - memory_ready == 8 && heap_available - memory_ready == 12 &&
+       SIZEOF(.data.allocator) == 16,
        "BR23 allocator reset state")
+ASSERT(. <= ADDR(.data.clock_limits), "Application registry overlaps clock limits")
 
 /* Preserve the private-data window before the final clock table. */
 .data.clock_limits 0x6144 : { *(.clock_data) }

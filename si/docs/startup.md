@@ -121,6 +121,14 @@ hold task stacks and can contain return addresses specific to each link.
 The test compares their mappings, leaving stack contents to the
 [context tests](../tests/diff_context.py).
 
+The [dongle and idle applications](../system/apps.c) each register a writable
+32-byte record using [`REGISTER_APPLICATION`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/app_core.h#L35-L54).
+The [BR23 linker](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/system_lib_data.ld#L79-L83)
+collects the records in `.app`. [Startup](../system/app_start.c) initializes
+the list node in each record and requests `dongle` by name. The [SDK idle
+example](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/apps/hid/app_idle.c#L62-L72)
+also starts in the destroyed state and supplies both transition and event handlers.
+
 The [application test](../tests/diff_application.py) runs the boot path through
 `app_core` to the first `dongle` transition. The core initializes the
 [ADC](../driver/adc_start.c), loads the [user records](../storage/user_config.c),
