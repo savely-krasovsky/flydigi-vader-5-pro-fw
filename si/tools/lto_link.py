@@ -144,8 +144,10 @@ def assemble(clang, bitcode, native, work):
     assembly = work / "link.s"
     candidate = work / "scheduled.lto.o"
     subprocess.run([*codegen, "-emit-llvm", bitcode, "-o", module], check=True)
-    module.write_text(prepare(module.read_text()))
-    subprocess.run([*codegen, module, "-o", assembly], check=True)
+    # The IR path becomes the ELF source-file symbol. Keep the random
+    # temporary directory out of the object and the final string table.
+    subprocess.run([*codegen, "-", "-o", assembly], input=prepare(module.read_text()),
+                   text=True, check=True)
     raw, changes = schedule(assembly.read_text())
     if not changes:
         return None
