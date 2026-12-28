@@ -274,7 +274,7 @@ void mapping_controls(void)
     }
     /* The right stick has a single countdown for follow and ease. */
     bool decay = false;
-    switch (mapping.axes[1].type) {
+    switch (startup.mapping.axes[1].type) {
         case MAP_DIRECTION:
             direction_buttons(1);
             break;

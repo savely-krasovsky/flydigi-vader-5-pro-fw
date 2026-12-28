@@ -109,17 +109,18 @@ static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, Movement gyr
         unsigned index = state->priority[i];
         if (index >= MOTION_BINDINGS)
             continue;
-        const MotionBinding *binding = &startup.mapping.motion[index];
-        if (locked && binding->source == 13)
+        if (locked && startup.mapping.motion[index].source == 13)
             continue;
         /* The latch bypasses the source lookup. Otherwise the binding
          * may have changed while the source was being checked. */
-        if (toggle && binding->type == MAP_TOGGLE) {
+        if (toggle && startup.mapping.motion[index].type == MAP_TOGGLE) {
+            const MotionBinding *binding = &startup.mapping.motion[index];
             profile_stick(dx, dy, binding);
             *dx += gyro_delta(gyro.x, binding->scale_x);
             *dy += gyro_delta(gyro.y, binding->scale_y);
             return binding;
         }
+        const MotionBinding *binding = &startup.mapping.motion[index];
         if (mapping_active(binding->source) == 1) {
             bound_motion(dx, dy, gyro, binding);
             return binding;
@@ -135,7 +136,7 @@ static bool stick_suppressed(bool active)
         if (track->type == MAP_RIGHT_AXIS && (track->duration & 2))
             return true;
     }
-    return controller.mapping.anchor.locked || active;
+    return (controller.mapping.anchor.locked | active) != 0;
 }
 
 static void open_motion(unsigned x, unsigned y)
@@ -184,6 +185,7 @@ void mapping_motion(void)
     /* The held, bound and direct inputs all use the same two coordinates.
      * A later active stick replaces the previous curve result. */
     int16_t dx = 0, dy = 0;
+    uint8_t held;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         const MotionTrack *track = &controller.tracks[i];
         if (track->type == MAP_MOTION_PRIORITY || track->type == MAP_MOTION) {
@@ -191,19 +193,21 @@ void mapping_motion(void)
             break;
         }
         if (track->type == MAP_MOTION_HELD) {
-            state->held_cooldown = HELD_TICKS;
+            held = HELD_TICKS;
+            state->held_cooldown = held;
             if (mapping_active(track->source) != 1) {
                 /* A released source consumes the first tick immediately.
                  * A held one reloads its timer after the curve instead. */
-                finish_held(HELD_TICKS, dx, dy);
-                return;
+                goto consume_held;
             }
             held_motion(&dx, &dy, gyro, track);
             break;
         }
     }
-    if (state->held_cooldown) {
-        finish_held(state->held_cooldown, dx, dy);
+    held = state->held_cooldown;
+consume_held:
+    if (held) {
+        finish_held(held, dx, dy);
         return;
     }
     if (state->motion_cooldown)
@@ -221,9 +225,6 @@ void mapping_motion(void)
     }
     /* Recheck right-stick ownership after the selected binding runs. */
     if (!stick_suppressed(active)) {
-        /* An unsuppressed stick starts a fresh selection. Reset the
-         * flag before checking both axes in the same order as BR23. */
-        active = false;
         if (startup.mapping.axes[STICK_LEFT].type == MAP_MOTION &&
             state->activity[STICK_LEFT] > 0) {
             axis_movement(&dx, &dy, STICK_LEFT, state->activity[STICK_LEFT]);
