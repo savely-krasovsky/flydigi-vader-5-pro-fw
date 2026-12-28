@@ -98,14 +98,20 @@ public class LoadSi extends GhidraScript {
         // GNU ld starts output sections in column zero. An input section's
         // address may follow its name on the same line or on the next one.
         Pattern section = Pattern.compile("(?m)^\\h+\\.bss\\.(\\w+)\\s+(0x[\\da-f]+)\\h+0x[\\da-f]+");
+        // SDK section names need not match their public C symbols.
+        // Read those symbols from the map, excluding private stack bounds.
+        Pattern symbol = Pattern.compile("(?m)^\\h+(0x[\\da-f]+)\\h+([A-Za-z]\\w*)\\h*$");
         Map<String, Long> names = new LinkedHashMap<>();
         String contents = Files.readString(map);
         for (String block : contents.split("(?m)(?=^\\S)")) {
-            if (!block.startsWith(".bss."))
+            if (!block.startsWith(".bss.") && !block.startsWith(".irq_stack"))
                 continue;
             Matcher match = section.matcher(block);
             while (match.find())
                 names.put(match.group(1), Long.decode(match.group(2)));
+            match = symbol.matcher(block);
+            while (match.find())
+                names.put(match.group(2), Long.decode(match.group(1)));
         }
         // Some BSS objects occupy gaps between initialized data sections.
         names.values().removeIf(address -> address < 0x28de || address >= 0x30000);

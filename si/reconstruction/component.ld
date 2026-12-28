@@ -11,7 +11,6 @@ SECTIONS
     /* The scheduler is linked separately in this profile. */
     . = 0x28de;
     INCLUDE reconstruction/data.ld
-    . = 0x40;
     INCLUDE reconstruction/ramcode.ld
     .scheduler : { *(.ram_code.os.*) }
     INCLUDE reconstruction/ram.ld

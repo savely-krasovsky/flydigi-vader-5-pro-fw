@@ -5,17 +5,15 @@ __factory_cfg_start = 0x1e3541c;
 __fixed_code_size = __factory_cfg_start - __flash_start - __ram_size;
 __flash_end = __ram_load ? __ram_load : __flash_start + __fixed_code_size;
 __ram_code_start = 0;
-__irq_stack_guard = ALIGN(__ram_size, 32);
-__irq_guard_size = 16;
-__irq_stack_bottom = __irq_stack_guard + __irq_guard_size;
-__irq_stack_top = __irq_stack_bottom + 2048;
-__irq_stack_upper_guard = __irq_stack_top;
-/* boot_accept records the handoff before reset clears the main BSS.
- * Drop the load offset inherited from the last initialized section. */
-.bss.boot_info (__irq_stack_upper_guard + __irq_guard_size) (NOLOAD) : AT(ADDR(.bss.boot_info)) {
-    *(.bss.boot_info)
+/* BR23 keeps both stack guards and the boot handoff outside cleared BSS. */
+.irq_stack ALIGN(__ram_size, 32) (NOLOAD) : AT(ADDR(.irq_stack)) {
+    *(.stack_magic)
+    __irq_stack_bottom = .;
+    *(.stack)
+    __irq_stack_top = .;
+    *(.stack_magic0)
+    *(.boot_info)
 }
-__data_guard = __ram_code_start;
 ASSERT(__irq_stack_top == 0x69b0, "BR23 interrupt stack")
 
 /* Reset clears the main BSS up to, but excluding, the USB DMA buffers.
@@ -49,11 +47,11 @@ ASSERT(next_mode == 0x6d38, "LED DMA moved pending mode")
 ASSERT(controller_memory == 0x7310, "Wake state moved controller workspace")
 
 /* Word-addressed bulk buffers shared with the Classic radio. */
-.bss.classic_exchange 0x8d54 (NOLOAD) : { *(.bss.classic_exchange) }
+.bss.classic_exchange 0x8d54 (NOLOAD) : { *(.bd_base) }
 .bss.acl 0xa95c (NOLOAD) : {
-    *(.bss.acl_tx_pool)
+    *(.bredr_tx_bulk)
     acl_tx_pool_end = .;
-    *(.bss.acl_rx_pool)
+    *(.bredr_rx_bulk)
     acl_rx_pool_end = .;
 }
 .bss.hci (NOLOAD) : {

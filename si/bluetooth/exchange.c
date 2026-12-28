@@ -5,7 +5,7 @@
 #include "bluetooth/radio_config.h"
 #include "driver/br23.h"
 
-ClassicExchange classic_exchange;
+ClassicExchange classic_exchange __attribute__((section(".bd_base")));
 uint8_t coexistence_timer;
 
 void radio_fill_channels(uint8_t zero_based)

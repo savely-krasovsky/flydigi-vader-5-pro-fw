@@ -20,12 +20,12 @@ make -C si check-image
 ```
 
 The [linker script](../reconstruction/layout.ld) orders sections from the
-recovered modules, runtime and SDK. It needs neither a sizing link nor
-a list of function addresses. Only mask ROM calls, hardware and shared
-RAM addresses remain external. The [image builder](../tools/image.py) checks for
+recovered modules, runtime and SDK. It calculates function addresses
+directly from the inputs. The [image builder](../tools/image.py) checks for
 unresolved symbols, absolute imports into application flash and overlapping
-loads. It places the ELF segments by physical address and clears gaps, including the beginning
-of RAM. The output `si/out/sdk/layout.bin` is a 217,948-byte raw program
+loads. It places the ELF segments by physical address and fills gaps with
+zeros. The first 64 bytes of the RAM copy come from the [debug guard](../driver/debug.c)
+in `.data_magic`. The output `si/out/sdk/layout.bin` is a 217,948-byte raw program
 for offline tests. It has no update container or hardware validation.
 
 The [RAM copy](../reconstruction/data.ld) interleaves initialized data with
@@ -483,9 +483,10 @@ routine in the same module. Linking its text as a unit preserves these
 short branches.
 
 The [BR23 SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/cpu/br23/sdk_ld.c#L373-L391)
-aligns the interrupt stack and main BSS to 32 bytes. Between them it
-places the upper stack guard and the loader handoff. This order keeps
-the handoff intact when reset clears the BSS. The [initialized data](../reconstruction/data.ld)
+aligns the interrupt stack and main BSS to 32 bytes. The stack sits
+between two [four-word guards](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/cpu/br23/setup.c#L176-L187)
+in `.stack_magic` and `.stack_magic0`. The loader handoff follows the upper
+guard, keeping it intact when reset clears the BSS. The [initialized data](../reconstruction/data.ld)
 follows the scheduler code. The end of the clock table determines how
 many bytes reset copies into RAM. The factory image reserves this much
 space immediately before `cfg_tool.bin`.

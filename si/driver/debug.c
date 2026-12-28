@@ -6,7 +6,7 @@
 
 /* BR23 locks the debug registers on each write of the same key.
  * Read the lock state first: writing the key twice undoes the change. */
-enum { DEBUG_KEY = 0xe7, GUARD_BYTES = 16, GUARD_FILL = 0x5a };
+enum { DEBUG_KEY = 0xe7, GUARD_FILL = 0x5a };
 
 typedef struct {
     volatile uint32_t control, key;
@@ -29,16 +29,18 @@ _Static_assert(offsetof(CoreDebug, stack_high) == 8, "PI32v2 stack bounds");
 #define CORE_DEBUG   ((CoreDebug *)0x10f0d0)
 #define DEBUG_ENABLE (*(volatile uint32_t *)0x10f1c0)
 
-extern uint8_t __irq_stack_guard[GUARD_BYTES], __irq_stack_upper_guard[GUARD_BYTES];
+uint32_t __irq_stack_guard[4] __attribute__((used, section(".stack_magic")));
+uint32_t __irq_stack_upper_guard[4] __attribute__((used, section(".stack_magic0")));
+uint32_t __data_guard[16] __attribute__((used, section(".data_magic")));
+
 extern uint8_t __irq_stack_bottom[], __irq_stack_top[];
-extern uint8_t __data_guard[64];
 extern uint8_t __ram_code_start[], __ram_code_end[];
 extern uint8_t __flash_start[], __flash_end[];
 
 void debug_stack_init(void)
 {
-    memset(__irq_stack_guard, GUARD_FILL, GUARD_BYTES);
-    memset(__irq_stack_upper_guard, GUARD_FILL, GUARD_BYTES);
+    memset(__irq_stack_guard, GUARD_FILL, sizeof __irq_stack_guard);
+    memset(__irq_stack_upper_guard, GUARD_FILL, sizeof __irq_stack_upper_guard);
 }
 
 static void debug_unlock(void)
@@ -104,7 +106,7 @@ void debug_start(void)
     debug_unlock();
     BOUNDS->control &= ~(1u << 10);
     BOUNDS->stack_low = (uintptr_t)__irq_stack_guard;
-    BOUNDS->stack_high = (uintptr_t)__irq_stack_guard + GUARD_BYTES - 1;
+    BOUNDS->stack_high = (uintptr_t)__irq_stack_guard + sizeof __irq_stack_guard - 1;
     BOUNDS->control |= 1u << 11;
     BOUNDS->control |= 1u << 10;
     debug_lock();
