@@ -55,7 +55,10 @@ void track_load_step(uint8_t index, int8_t step)
     control->timing.activation = 0;
     control->timing.ticks = 0;
 
-    int32_t dx = 0, dy = 0;
+    /* SI uses r4 and r6 for signed drag quotients. The zero in r4
+     * also clears the activation state before either division. */
+    register int32_t dx __asm__("r4") = 0;
+    register int32_t dy __asm__("r6") = 0;
     if (entry->type == STEP_DRAG) {
         PI32_DIVIDE_SIGNED(dx, entry->dx * TRACK_SCALE, entry->duration);
         PI32_DIVIDE_SIGNED(dy, entry->dy * TRACK_SCALE, entry->duration);
