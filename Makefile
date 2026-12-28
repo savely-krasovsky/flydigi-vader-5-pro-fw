@@ -1,7 +1,8 @@
 # Firmware of the Flydigi Vader 5 Pro: the main MCU in main/, the controller's
-# radio and the USB receiver in telink/. Each part has a Makefile of its own,
-# which builds and tests it. This one runs them with the paths of the machine
-# and has the same goals for all three images. TARGET names one of them.
+# radio and the USB receiver in telink/, the companion chip in si/. Each part
+# has a Makefile of its own, which builds and tests it. This one runs them with
+# the paths of the machine and has the same goals for every image. TARGET names
+# one of them.
 SHELL := sh
 .DELETE_ON_ERROR:
 .DEFAULT_GOAL := build
@@ -41,13 +42,18 @@ $(error OUT is empty)
 endif
 
 TELINK := controller dongle
-EVERY := main $(TELINK)
+# JieLi's compiler runs on Linux only, so on Windows the companion is left out.
+EVERY := main $(TELINK) $(if $(filter Windows_NT,$(OS)),,si)
 TARGET ?=
-ifneq ($(filter-out main $(TELINK),$(TARGET)),)
-$(error Unknown TARGET. Choose main, controller or dongle)
+ifneq ($(filter-out main $(TELINK) si,$(TARGET)),)
+$(error Unknown TARGET. Choose main, controller, dongle or si)
+endif
+ifneq ($(filter-out $(EVERY),$(TARGET)),)
+$(error TARGET=$(TARGET) needs Linux, WSL included)
 endif
 CHOSEN := $(or $(TARGET),$(EVERY))
-# One file of tests is one image's. For diff, T names a suite of the main MCU.
+# One file of tests is one image's. For diff, T names a suite of the main MCU,
+# or with TARGET=si one of the SI's.
 ifneq ($(and $(T),$(filter check,$(MAKECMDGOALS))),)
 ifneq ($(words $(CHOSEN)),1)
 $(error T names a file of tests of one image. Say which, as in "make check TARGET=dongle T=update")
@@ -63,36 +69,38 @@ PART_MAKE = $(MAKE) -C $(1) F5_TOOLS="$(abspath $(F5_TOOLS))" PYTHON="$(call ful
 MAIN_MAKE = $(call PART_MAKE,main) OUT="$(abspath $(OUT))/main"
 TELINK_MAKE = $(call PART_MAKE,telink) OUT="$(abspath $(OUT))" F5_SDK="$(abspath $(F5_SDK))" \
               F5_BIN="$(abspath $(F5_BIN))"
+SI_MAKE = $(call PART_MAKE,si) OUT="$(abspath $(OUT))/si" SDK=1 IMAGE=application
 
 each = $(addprefix $(1)-,$(CHOSEN))
 STEPS := build verify check lint
-.PHONY: help doctor venv $(STEPS) $(foreach step,$(STEPS),$(addprefix $(step)-,main $(TELINK)))
-.PHONY: check-link diff functions inspect compile-commands dist format format-check pinned-format clean
+.PHONY: help doctor venv $(STEPS) $(foreach step,$(STEPS),$(addprefix $(step)-,main $(TELINK) si))
+.PHONY: check-link diff diff-main diff-si functions inspect compile-commands dist format format-check pinned-format clean
 
 help:
 	@echo "Setup"
 	@echo "  make doctor            Check that the SDK, compilers and Python packages are in place"
 	@echo "  make venv              Install the test packages and clang-format into work/venv"
 	@echo "Build"
-	@echo "  make -j4               Build the images into $(OUT): main, controller and dongle"
-	@echo "  make -j4 dist          Build all three and collect the release files in $(OUT)/dist"
+	@echo "  make -j4               Build the images into $(OUT): main, controller, dongle and si"
+	@echo "  make -j4 dist          Build the three released images and collect them in $(OUT)/dist"
 	@echo "  make inspect TARGET=dongle  Write disassembly and symbols of a Telink image"
-	@echo "  make clean             Remove the build products of all three images"
+	@echo "  make clean             Remove the build products of all images"
 	@echo "Test"
 	@echo "  make verify            Check the headers, CRCs and memory layout of the images"
 	@echo "  make -j4 check         Run every test, and the link between the two Telink images"
 	@echo "  make check TARGET=main T=storage  Run one file of an image's tests; K=cache picks tests by name"
-	@echo "  make -j16 diff         Compare the main MCU's image with the factory one"
-	@echo "  make -j16 diff T=pass  Run one suite of the comparison, in parallel parts"
+	@echo "  make -j16 diff         Compare the images of main and si with the factory ones"
+	@echo "  make -j16 diff T=pass  Run one suite of Main's comparison, in parallel parts"
+	@echo "  make -j16 diff TARGET=si T=arm_switch  Run one script of the SI's comparison"
 	@echo "  make diff ACCEPT=DV-1  Record what differs under that entry of divergences.toml"
 	@echo "  make functions OLD_ELF=before.elf  List the main MCU's functions that a change altered"
 	@echo "Source"
 	@echo "  make format            Rewrite the C sources with clang-format"
 	@echo "  make format-check      Fail if clang-format would change a source"
 	@echo "  make lint              Run the analyzers on the sources of the images"
-	@echo "  make compile-commands  Write compile_commands.json of all three images for clangd and CLion"
+	@echo "  make compile-commands  Write compile_commands.json of all images for clangd and CLion"
 	@echo "Variables"
-	@echo "  TARGET=main            One image for build, verify, check and lint: main, controller or dongle"
+	@echo "  TARGET=main            One image for build, verify, check, lint and diff: main, controller, dongle or si"
 	@echo "  OUT=out                Where the build products go"
 	@echo "  local.mk               Untracked settings of this machine, such as F5_TOOLS"
 
@@ -128,6 +136,15 @@ $(addprefix check-,$(TELINK)): check-%:
 check-link: $(addprefix check-,$(TELINK))
 	+$(TELINK_MAKE) link
 
+build-si:
+	+$(SI_MAKE) image
+verify-si:
+	+$(SI_MAKE) check-image
+check-si:
+	+$(SI_MAKE) $(if $(T)$(K),check,check-image check check-main check-development)
+lint-si:
+	+$(SI_MAKE) lint
+
 # Both Telink images write compile_commands.json to lint, so they take turns.
 $(addprefix lint-,$(TELINK)): lint-%:
 	+$(TELINK_MAKE) TARGET=$* lint
@@ -140,8 +157,16 @@ REFERENCE := work/main-reconstruction-v1.elf
 $(REFERENCE):
 	F5_TOOLS="$(F5_TOOLS)" sh main/tools/reference.sh $@
 
-diff: $(REFERENCE)
+# The Telink images have no factory build to compare with. T names a suite of
+# Main unless TARGET says otherwise.
+diff: $(addprefix diff-,$(filter main si,$(if $(T)$(ACCEPT),$(or $(TARGET),main),$(CHOSEN))))
+diff-main: $(REFERENCE)
 	+$(MAIN_MAKE) diff REF_ELF="$(abspath $(REFERENCE))"
+
+# The SI builds its reference from a tag too. While it still matches the factory
+# image, this also compares the bytes.
+diff-si:
+	+$(SI_MAKE) $(if $(T),practical-$(T),verify)
 
 functions:
 	+$(MAIN_MAKE) functions
@@ -152,14 +177,16 @@ ONE_TELINK := $(or $(filter $(TELINK),$(TARGET)),controller)
 inspect:
 	+$(TELINK_MAKE) TARGET=$(ONE_TELINK) inspect
 
-# All three images. TARGET=dongle shows the sources that the two Telink
+# All images. TARGET=dongle shows the sources that the two Telink
 # images share as the receiver builds them.
 compile-commands:
 	+$(TELINK_MAKE) TARGET=$(ONE_TELINK) compile-commands
 	+$(MAIN_MAKE) compile-commands
+	$(if $(filter si,$(EVERY)),+$(SI_MAKE) compile-commands)
 
 # The files of a GitHub release. The names carry no version, so that a link to
-# the latest release keeps working.
+# the latest release keeps working. The SI is not among them: its image has no
+# update container and has never run on a controller.
 DIST := $(OUT)/dist
 dist: build-main $(addprefix build-,$(TELINK))
 	rm -rf "$(DIST)"
@@ -171,7 +198,8 @@ dist: build-main $(addprefix build-,$(TELINK))
 	cd "$(DIST)" && sha256sum *.bin > SHA256SUMS
 
 FORMATTED := $(wildcard telink/common/*.[ch] telink/controller/*.[ch] telink/dongle/*.[ch] \
-                      telink/tools/*.c main/*/*.[ch] main/tests/*/*.[ch])
+                      telink/tools/*.c main/*/*.[ch] main/tests/*/*.[ch] \
+                      $(filter-out si/research/% si/tests/%,$(wildcard si/*/*.[ch])))
 # A venv from before the pin was added or moved must not format. A clang-format
 # named with CLANG_FORMAT is taken as it is.
 pinned-format:
@@ -187,4 +215,4 @@ format-check: pinned-format
 	$(CLANG_FORMAT) --dry-run --Werror $(FORMATTED)
 
 clean:
-	rm -rf "$(OUT)/controller" "$(OUT)/dongle" "$(OUT)/main" "$(DIST)"
+	rm -rf "$(OUT)/controller" "$(OUT)/dongle" "$(OUT)/main" "$(OUT)/si" "$(DIST)"

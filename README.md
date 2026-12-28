@@ -53,11 +53,13 @@ sudo apt install build-essential git curl xz-utils python3-venv
 git clone https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw.git
 cd flydigi-vader-5-pro-fw
 tools/setup.sh
+make venv
 make -j4
 ```
 
 The build needs no hardware and no factory files. `make help` lists the targets.
-Windows builds all three natively as well, see
+The fourth, of the [SI companion](si/README.md), is not for a controller yet.
+Windows builds the other three natively as well, see
 [Building](docs/building.md#windows). The images of a release are the ones CI
 builds on Linux.
 

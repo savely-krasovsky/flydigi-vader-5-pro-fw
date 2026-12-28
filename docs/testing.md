@@ -6,14 +6,14 @@ factory files. `make venv` installs the packages, and `make help` lists the targ
 
 | Command | Checks |
 | --- | --- |
-| `make -j4 check` | All three images, and the link between the two Telink ones |
-| `make check TARGET=main` | One image: `main`, `controller` or `dongle` |
+| `make -j4 check` | All four images, and the link between the two Telink ones |
+| `make check TARGET=main` | One image: `main`, `controller`, `dongle` or `si` |
 | `make check TARGET=dongle T=update K=reply` | One test file of an image, and its tests by name |
-| `make -j16 diff` | The main MCU [against the factory image](#against-the-factory-image) |
-| `make lint` | clang-tidy; for `main/` also the [layers](../main/README.md#layers) and GCC's analyzer |
+| `make -j16 diff` | The main MCU and the SI [against the factory images](#against-the-factory-image) |
+| `make -j4 lint` | clang-tidy; for `main/` also the [layers](../main/README.md#layers) and GCC's analyzer |
 | `make format-check` | Formatting |
 
-`TARGET` narrows `build`, `verify`, `check` and `lint` to one image.
+`TARGET` narrows `build`, `verify`, `check`, `lint` and `diff` to one image.
 
 GitHub Actions runs all of these for every pull request.
 
@@ -78,21 +78,22 @@ It lists the functions whose instructions differ, with addresses left out, and t
 that were renamed, removed or added. It says nothing about behaviour: a function may
 change and still do the same, which is what the tests are for.
 
-## SI companion
+## The SI companion
 
-The [SI build](../si/README.md) has separate targets during reconstruction.
-`make -C si IMAGE=application image check-image` links an independent
-application and boots the flat image from reset. It uses the BR23 SDK
-profile and requires no factory files. `make -C si check-main` connects
-Main running in Unicorn to SI at the GPIO and SPI registers.
+The tests in [si/tests/](../si/tests) run PI32v2 code in
+[pi32v2-emu](https://github.com/pskillen/pi32v2-emu), with the ROM and the
+peripherals modeled. They need Linux.
 
-With the reference installed, `make -C si practical DIFF_JOBS=4` tests
-the independent application, including cold boots, linked ARM exchanges
-and differential checks with ordered RAM observations. ROM and physical
-devices are modeled. The [verification notes](../si/docs/verification.md)
-list the observations and limitations. `make -C si SDK=1 regions` checks
-exact ranges at their original addresses, runs the layout and component
-comparisons and reports how their instruction coverage overlaps.
+- **`verify`** boots the flat image from reset.
+- **`check`** runs the unit tests on each link of the sources, and Main in Unicorn
+  against the SI at the GPIO and SPI registers.
+- **`diff`** builds the factory image from the tag `si-reconstruction-v1` and
+  compares cold boots, exchanges with Main, timing and single functions with it.
+  While the layout link still reproduces the factory image, it also compares
+  every byte.
+
+The [verification notes](../si/docs/verification.md) list what is observed and what
+is not. The image has never run on a controller.
 
 ## What the tests do not cover
 
