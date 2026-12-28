@@ -85,7 +85,8 @@ fi
 
 # The libraries it links, single files.
 fetch_file() {
-    if [ -f "$tools/$1" ]; then
+    # The name has no version, so an older file is told by its hash.
+    if [ -f "$tools/$1" ] && check "$tools/$1" "$3" 2>/dev/null; then
         echo "$1: already in $tools"
         return
     fi

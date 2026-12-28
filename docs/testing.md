@@ -10,7 +10,7 @@ factory files. `make venv` installs the packages, and `make help` lists the targ
 | `make check TARGET=main` | One image: `main`, `controller`, `dongle` or `si` |
 | `make check TARGET=dongle T=update K=reply` | One test file of an image, and its tests by name |
 | `make -j16 diff` | The main MCU and the SI [against the factory images](#against-the-factory-image) |
-| `make -j4 lint` | clang-tidy; for `main/` also the [layers](../main/README.md#layers) and GCC's analyzer |
+| `make -j4 lint` | clang-tidy; for `main/` and `si/` also the [layers](../main/README.md#layers), and for `main/` GCC's analyzer |
 | `make format-check` | Formatting |
 
 `TARGET` narrows `build`, `verify`, `check`, `lint` and `diff` to one image.
@@ -85,7 +85,7 @@ The tests in [si/tests/](../si/tests) run PI32v2 code in
 peripherals modeled. They need Linux.
 
 - **`verify`** boots the flat image from reset.
-- **`check`** runs the unit tests on each link of the sources, and Main in Unicorn
+- **`check`** runs the unit tests, and Main in Unicorn
   against the SI at the GPIO and SPI registers. The tests find code and data by
   symbol and field, as those of the main MCU do.
 - **`native`**, part of `check`, builds code that touches no hardware for the host,

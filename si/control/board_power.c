@@ -5,6 +5,7 @@
 #include "driver/p33.h"
 #include "driver/power.h"
 #include "driver/rtc_gpio.h"
+#include "driver/shutdown.h"
 #include "driver/wakeup.h"
 #include "kernel/task.h"
 #include "system/settings.h"

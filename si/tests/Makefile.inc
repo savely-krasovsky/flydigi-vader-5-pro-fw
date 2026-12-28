@@ -46,10 +46,22 @@ PARALLEL := -n $(TEST_JOBS) --dist worksteal
 verify: $(IMAGE) | $(EMU)
 	SI_ELF=$< $(PYTEST) tests/image/test_boot.py
 
-.PHONY: check check-unit check-main check-development native FORCE
-check: check-unit $(if $(T)$(K),,check-main check-development native)
+# T names a file of any of these but native, K tests of the first two. verify has
+# the file "boot".
+CHECK_unit := $(wildcard tests/test_$(T).py)
+CHECK_main := $(wildcard tests/main/test_$(T).py)
+CHECK_verify := $(filter boot,$(T))
+CHECK_development := $(filter development,$(T))
+WITH_T := $(foreach suite,unit main development,$(if $(CHECK_$(suite)),check-$(suite))) \
+          $(if $(CHECK_verify),verify)
+.PHONY: check check-unit check-main check-development check-named native FORCE
+check: $(if $(T),$(or $(strip $(WITH_T)),$(if $(filter check,$(MAKECMDGOALS)),$(error \
+           No file test_$(T).py in tests, tests/main or tests/image))),$(if \
+           $(K),check-named,check-unit check-main check-development native))
 check-unit: $(IMAGE) | $(EMU)
-	SI_ELF=$< $(PYTEST) $(if $(T),tests/test_$(T).py,tests)
+	SI_ELF=$< $(PYTEST) $(or $(CHECK_unit),tests)
+check-named: $(IMAGE) | main-elf $(EMU)
+	SI_ELF=$< F5_MAIN_ELF="$(MAIN_ELF)" $(PYTEST) $(sort $(wildcard tests/test_*.py tests/main/test_*.py))
 check-main: $(IMAGE) | main-elf $(EMU)
 	SI_ELF=$< F5_MAIN_ELF="$(MAIN_ELF)" $(PYTEST) tests/main
 
@@ -57,7 +69,8 @@ check-main: $(IMAGE) | main-elf $(EMU)
 # more code. This one has a module that uses every registry.
 DEV_OBJECTS := $(addprefix $(OUT)/tests/,link/development.o bluetooth/notification.o)
 -include $(DEV_OBJECTS:.o=.d)
-# Only the test calls the functions of that module.
+# Only the test calls the functions of that module, so no header declares them.
+$(DEV_OBJECTS): CFLAGS += -Wno-missing-prototypes
 DEV_ENTRIES := sample_select sample_report sample_mean sample_notification
 $(OUT)/tests/development.elf: private LINK += --defsym=__relocate_cfg=1 $(addprefix -u ,$(DEV_ENTRIES))
 $(OUT)/tests/development.elf: $(OBJECTS) $(DEV_OBJECTS) $(LINK_INPUTS) tests/Makefile.inc

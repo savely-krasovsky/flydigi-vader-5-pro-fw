@@ -15,7 +15,7 @@ def stage(target):
     package = Path(pi32v2_emu.__file__).parent
     source = (package / "emu.c").read_bytes()
     if sha256(source).hexdigest() != SOURCE:
-        raise ValueError("Unexpected pi32v2-emu version. Run make -C si venv")
+        raise ValueError("Unexpected pi32v2-emu version. Run make venv at the top of the repository")
     # JieLi's assembler counts the two operations of a parallel pair
     # as one step in the then/else lengths, just as in the PC trace.
     start = source.index(b"        int n = (f->flags & F_PAIR)")

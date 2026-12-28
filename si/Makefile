@@ -27,7 +27,7 @@ OBJECTS := $(SOURCES:%.c=$(OUT)/%.o) $(OUT)/kernel/switch.o $(OUT)/kernel/reset.
 TARGET_FLAGS := -target pi32v2 -mcpu=r3
 CFLAGS := $(TARGET_FLAGS) -Oz -g -fdebug-prefix-map=$(abspath ..)=. -std=c11 -ffreestanding -fno-common \
           -ffunction-sections -fdata-sections -mllvm -pi32v2-enable-rep-memop \
-          -Wall -Wextra -Werror -I. -isystem $(BIN)../include
+          -Wall -Wextra -Wmissing-prototypes -Werror -I. -isystem $(BIN)../include
 # Clang resolves its builtin headers through the toolchain's physical path.
 ifneq ($(realpath $(F5_TOOLS)),)
 CFLAGS += -fdebug-prefix-map=$(realpath $(F5_TOOLS))/=./work/toolchain/

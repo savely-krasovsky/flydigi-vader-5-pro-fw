@@ -118,6 +118,17 @@ verify: $(call each,verify)
 # test_link.py runs the two Telink images against each other.
 check: $(call each,check) $(if $(filter-out $(CHOSEN),$(TELINK)),,check-link)
 
+# The goals of one image share its build products, so when several are asked for
+# at once they take turns.
+asked = $(foreach step,$(1),$(if $(filter $(step) $(step)-$(2),$(GOALS)),$(step)-$(2)))
+GOALS := $(MAKECMDGOALS) $(if $(filter dist,$(MAKECMDGOALS)),build)
+define take_turns
+verify-$(1): | $(call asked,build,$(1))
+check-$(1): | $(call asked,build verify,$(1))
+$(if $(filter main si,$(1)),diff-$(1): | $(call asked,build verify check,$(1)))
+endef
+$(foreach image,$(CHOSEN),$(eval $(call take_turns,$(image))))
+
 build-main:
 	+$(MAIN_MAKE) all
 verify-main:
@@ -198,7 +209,7 @@ dist: build-main $(addprefix build-,$(TELINK))
 
 FORMATTED := $(wildcard telink/common/*.[ch] telink/controller/*.[ch] telink/dongle/*.[ch] \
                       telink/tools/*.c main/*/*.[ch] main/tests/*/*.[ch] \
-                      $(filter-out si/tests/%,$(wildcard si/*/*.[ch])))
+                      si/*/*.[ch] si/tests/*/*.[ch])
 # A venv from before the pin was added or moved must not format. A clang-format
 # named with CLANG_FORMAT is taken as it is.
 pinned-format:

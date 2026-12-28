@@ -53,7 +53,8 @@ static void check_removal_in_a_loop(void)
 {
     fill();
     unsigned visited = 0;
-    LIST_FOR_EACH_SAFE (entry, &head) {
+    LIST_FOR_EACH_SAFE(entry, &head)
+    {
         assert(entry == &entries[visited++]);
         list_detach(entry);
         /* The memory of the entry may be gone before the next step. */
