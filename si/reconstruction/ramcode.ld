@@ -1,7 +1,10 @@
+/* Set the flash offset once. The RAM code and initialized data that
+ * follow this guard share the same load offset until the IRQ stack. */
+.data_magic __ram_code_start : AT(__ram_load) { *(.data_magic) }
+
 /* The flash controller cannot fetch code while its clock and pins are
  * changing. Include all local helpers as well as the public entry points. */
-.data_magic __ram_code_start : AT(__ram_load) { *(.data_magic) }
-.ram_code : AT(__ram_load + ADDR(.ram_code)) {
+.ram_code : {
     /* The vendor search timeout reads the peer field after clearing the
      * request. Its HCI event therefore includes six bytes at RAM + 92,
      * inside p33_and. Keep the PMU bus first in the boot copy. */
