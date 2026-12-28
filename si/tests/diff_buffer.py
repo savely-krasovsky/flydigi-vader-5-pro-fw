@@ -258,4 +258,30 @@ def compare_packets(elf, app):
             pair.call("packet_release", 0x1E0E4FE, tail)
         pair.call("packet_release", 0x1E0E4FE, first)
         require(pair.factory.read(pool + 28, "H") == (92,), "Rejoined packet span")
-    return pair.results()
+    counts, coverage = pair.results()
+
+    # Lose one guard word on an otherwise live packet. Release must
+    # stop with both the critical section and assertion locks held.
+    from kernel import LOCK_DEPTH
+
+    for guard in (-24, -4):
+        pair = KernelPair(elf, app, ((start, 128),))
+        pool = pair.call("packet_pool_init", 0x1E0ED9E, start, 128, result=True)
+        packet = pair.call("packet_alloc", 0x1E0E44C, pool, 16, result=True)
+        for cpu in pair.both:
+            def asserting(*_, machine=cpu):
+                machine.terminated = True
+
+            cpu.write(packet+guard, "I", 0)
+            cpu.cpu.set_reg("icfg", 0x300)
+            cpu.observe_call(cpu.symbols.get("cpu_assert_debug", 0x1E003AC), asserting)
+        before = pair.factory.load(pool, 128)
+        pair.call("packet_release", 0x1E0E4FE, packet)
+        for cpu in pair.both:
+            require(cpu.terminated and cpu.read(LOCK_DEPTH, "I") == (2,) and
+                    cpu.cpu.get_reg("icfg") == 0x100, "Packet release assertion")
+            require(cpu.load(pool, 128) == before, "Released a damaged packet")
+        extra, visited = pair.results()
+        counts.update(extra)
+        coverage.update(visited)
+    return counts, coverage

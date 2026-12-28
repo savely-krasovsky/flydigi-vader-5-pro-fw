@@ -266,6 +266,20 @@ def compare_messages(elf, app):
         expected = (0x400003, *payload, 0xA5A5A5A5)
         require(pair.factory.read(message, f"{length + 1}I") == expected, "Inbox boundary")
 
+    # Model a cancelled wait at the RTOS boundary. The SI scheduler
+    # clears this flag but never sets it on its own. Even an infinite
+    # wait must consume a pending abort without changing the inbox.
+    task, = pair.factory.read(RUNNING, "I")
+    inbox = pair.factory.load(message, 132)
+    for device in pair.both:
+        device.write(task+89, "B", 1)
+    require(pair.call("task_wait", 0x2646, message, result=True) == 22, "Cancelled wait")
+    for device in pair.both:
+        require(device.read(task+89, "B") == (0,) and device.load(message, 132) == inbox,
+                "Wait cancellation flag or inbox")
+    require(send(0x400004) == 0 and pair.call("task_wait", 0x2646, message, result=True) == 13
+            and pair.factory.read(message, "I") == (0x400004,), "Receive after cancellation")
+
     name(b"sys_event")
     pair.call("task_launch", 0x1E29986, 0x1DF0200, NAME)
     require(send(0x400000) == 4, "No queue")
