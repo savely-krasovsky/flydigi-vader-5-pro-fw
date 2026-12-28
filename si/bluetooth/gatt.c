@@ -91,21 +91,26 @@ static bool characteristic_list(AttBearer bearer, AclReplies *replies, unsigned 
     return true;
 }
 
+/* The serial profile bypasses the HID descriptor ranges. Both paths
+ * answer single-CCCD queries at the same two handles. */
+static inline void single_descriptor(unsigned start)
+{
+    if (start == SERIAL_TX_CCCD)
+        att_descriptors(SERIAL_TX_CCCD);
+    else if (start == SERVICE_CHANGED_CCCD)
+        att_descriptors(SERVICE_CHANGED_CCCD);
+    else
+        att_error(start, ATT_FIND_INFORMATION, NOT_FOUND);
+}
+
 static void find_information(const AttQuery *query, AclPrimary *reply)
 {
-    if (controller.flashplay.pair != LE_SERIAL_PROFILE && descriptor_list(query, reply))
+    if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
+        single_descriptor(query->start);
         return;
-    switch (query->start) {
-        case SERVICE_CHANGED_CCCD:
-            att_descriptors(SERVICE_CHANGED_CCCD);
-            break;
-        case SERIAL_TX_CCCD:
-            att_descriptors(SERIAL_TX_CCCD);
-            break;
-        default:
-            att_error(query->start, ATT_FIND_INFORMATION, NOT_FOUND);
-            break;
     }
+    if (!descriptor_list(query, reply))
+        single_descriptor(query->start);
 }
 
 static void find_by_type(const AttQuery *query, AclPrimary *reply)
@@ -138,8 +143,8 @@ static void read_type(const AttQuery *query, AclReplies *replies)
     const LeRequest *range = &controller.le_request;
     switch (query->type) {
         case INCLUDE:
-            if (controller.flashplay.pair != LE_SERIAL_PROFILE && range->start == 15 &&
-                range->end == 40) {
+            if (__builtin_expect(controller.flashplay.pair != LE_SERIAL_PROFILE, 1) &&
+                range->start == 15 && range->end == 40) {
                 ATT_SEND_REPLY(reply->standard, catalog.battery_include, query->bearer);
                 return;
             }
@@ -197,29 +202,23 @@ void att_update_parameters(void)
 
 static void read_groups(const AttQuery *query, AclPrimary *reply)
 {
-    if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
+    if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 0)) {
         if (query->type == PRIMARY) {
-            if (query->start == 1)
-                ATT_SEND_REPLY(reply->standard, catalog.serial_groups, query->bearer);
-            else if (query->start == 12) {
+            if (query->start == 12) {
                 ATT_LOAD_REPLY(reply->standard, catalog.serial_group, query->bearer);
                 enum { UUID_OFFSET = sizeof catalog.serial_group - sizeof catalog.serial_service };
                 for (unsigned i = 0; i < sizeof catalog.serial_service; i++)
                     reply->standard[UUID_OFFSET + i] = catalog.serial_service[i];
                 hci_send_acl(reply->standard + 1, sizeof catalog.serial_group - 1);
-            }
+            } else if (query->start == 1)
+                ATT_SEND_REPLY(reply->standard, catalog.serial_groups, query->bearer);
         }
         return;
     }
     if (controller.flashplay.pair != LE_HID_PROFILE)
         return;
     const LeRequest *range = &controller.le_request;
-    if (query->type == SECONDARY) {
-        if (range->start == 1 && range->end == LAST_HANDLE) {
-            att_services();
-            return;
-        }
-    } else if (query->type == PRIMARY) {
+    if (query->type == PRIMARY) {
         unsigned start = range->start;
         unsigned end = range->end;
         if (start == 1 && end == LAST_HANDLE) {
@@ -249,6 +248,11 @@ static void read_groups(const AttQuery *query, AclPrimary *reply)
         }
         if (start == 41 && end == LAST_HANDLE) {
             ATT_SEND_REPLY(reply->standard, catalog.image_group, query->bearer);
+            return;
+        }
+    } else if (query->type == SECONDARY) {
+        if (range->start == 1 && range->end == LAST_HANDLE) {
+            att_services();
             return;
         }
     } else {
