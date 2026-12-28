@@ -61,11 +61,11 @@ ASSERT(SIZEOF(.hi_timer) == 0, "Unexpected high-priority timers")
     *(.data.applications)
     applications_end = .;
 }
-.data.allocator : { *(.data.allocator) }
+.data.allocator : { *(.mem_data) }
 ASSERT(memory_ready == 0x4fb4 && heap_end == 0x4fb8 && heap_minimum == 0x4fbc &&
        heap_available == 0x4fc0 && SIZEOF(.data.allocator) == 16,
        "BR23 allocator reset state")
 
 /* Preserve the private-data window before the final clock table. */
-.data.clock_limits 0x6144 : { *(.data.clock_limits) }
+.data.clock_limits 0x6144 : { *(.clock_data) }
 __ram_size = ABSOLUTE(.);

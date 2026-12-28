@@ -3,10 +3,11 @@
 
 /* BR23 copies the allocator state from flash before starting the
  * scheduler. It precedes the clock tables, outside the BSS clear. */
-bool memory_ready __attribute__((section(".data.allocator"))) = false;
-Block *heap_end __attribute__((section(".data.allocator"))) = NULL;
-unsigned heap_minimum __attribute__((section(".data.allocator"))) = 0;
-unsigned heap_available __attribute__((section(".data.allocator"))) = 0;
+#pragma data_seg(".mem_data")
+bool memory_ready = false;
+Block *heap_end = NULL;
+unsigned heap_minimum = 0;
+unsigned heap_available = 0;
 
 Block free_list;
 PagePool page_pool;
