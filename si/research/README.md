@@ -84,6 +84,20 @@ lack the JieLi target. The independent [PI32v2 backend](https://github.com/tidel
 uses LLVM 23.1.8 and provides a separate reference for instruction forms.
 None of these source trees are build dependencies.
 
+| Upstream archive | SHA-256 |
+| --- | --- |
+| `llvm-4.0.1.src.tar.xz` | `da783db1f82d516791179fe103c71706046561f7972b18f0049242dee6712b51` |
+| `cfe-4.0.1.src.tar.xz` | `61738a735852c23c3bdbe52d035488cdb2083013f384d67c1ba36fabebd8769b` |
+
+For the [second code generation pass](../tools/lto_link.py), start at
+`lib/LTO/LTOBackend.cpp` in the LLVM 4.0.1 tree. The call to
+`WriteBitcodeToFile` at line 85 passes `ShouldPreserveUseListOrder=false`.
+Reloading the saved module can therefore change which users of an
+induction variable LLVM encounters first. The SI link restores three
+use lists before requesting symbolic assembly. Compare the unscheduled
+functions and their relocations against the native LTO object before
+attributing any remaining difference to the target backend.
+
 For the earlier Linux release, extract `common` and `pi32v2` from
 [JieLi 20250324.1](https://jl-update.oss-cn-shenzhen.aliyuncs.com/jieli-linux-toolchains-20250324.1.tar.xz)
 under `work/si/jieli-linux-toolchains-20250324.1`. Its archive SHA-256 is
