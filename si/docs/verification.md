@@ -220,7 +220,7 @@ stay the same across both profiles.
 ## Remaining byte differences
 
 The SDK layout has **1,691 exact ranges out of 1,697**. At fixed file
-offsets, 199,103 bytes agree (91.35%). All 18,845 differences are inside
+offsets, 199,430 bytes agree (91.50%). All 18,518 differences are inside
 the six open factory spans. The last column compares the
 original span with the same offsets in `layout.bin`, including any bytes
 after a shorter compiled function. A different length still disqualifies
@@ -230,7 +230,7 @@ the complete range in `match`.
 | --- | ---: | ---: | ---: |
 | `host_acl` | 9,630 | 9,630 | 8,776 |
 | `gamepad_service` | 8,400 | 8,244 | 4,326 |
-| `classic_rx_irq` | 5,998 | 5,998 | 1,067 |
+| `classic_rx_irq` | 5,998 | 5,998 | 740 |
 | `bluetooth_task` | 3,288 | 3,288 | 2,872 |
 | `host_task` | 2,272 | 2,272 | 655 |
 | `radio_drain_rx` | 1,454 | 1,454 | 1,149 |

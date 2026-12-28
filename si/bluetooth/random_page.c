@@ -116,7 +116,10 @@ static void next_probe(struct RandomPage *request)
     request->found = SEARCH_PROBE;
     RadioFrame *frame = request->frame;
     radio_frame_select(frame, 0);
-    BT_CONTROL |= 1u << 19;
+    /* Keep the same radio control base for both probe writes. */
+    register volatile uint32_t *control __asm__("r5") = &BT_CONTROL;
+    __asm__("" : "+r"(control));
+    *control |= 1u << 19;
     BT_TEST_PATTERN |= 4;
     random_page->attempts = 0;
     random_page->response[0] = random_page->remote.peer.parity[0];
@@ -134,7 +137,7 @@ static void next_probe(struct RandomPage *request)
     unsigned channel = radio_search_channel(search_frequencies[next]);
     frame->rx_frequency = channel;
     frame->tx_frequency = channel;
-    BT_CONTROL |= 1u << 31;
+    *control |= 1u << 31;
     discovery_alarm(64);
 }
 
