@@ -6,7 +6,7 @@
 static uint8_t release_contacts(TouchReport *report)
 {
     MappingState *state = &controller.mapping;
-    for (unsigned i = 0; i < TRACK_COUNT; i++) {
+    for (uint8_t i = 0; i < TRACK_COUNT; i++) {
         controller.tracks[i].released = 0;
         if (controller.previous_active[i] == 1) {
             controller.previous_active[i] = 0;
