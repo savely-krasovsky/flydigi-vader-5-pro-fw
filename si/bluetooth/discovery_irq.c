@@ -45,7 +45,10 @@ static void scan_received(RadioFrame *frame, FhsInfo *peer)
     unsigned rx = (~frame->rx_toggle) & 1;
     unsigned bank = frame->tx_toggle & 1;
     unsigned status = frame->rx_status[rx];
-    if ((status >> 8) != RX_GOOD)
+    unsigned flags = status >> 8;
+    /* Compare the high byte independently of the packet type. */
+    __asm__("" : "+r"(flags));
+    if (flags != RX_GOOD)
         return;
     radio_gain(frame, true, 0);
     struct PageScan *scan = page_scan;
@@ -61,15 +64,15 @@ static void scan_received(RadioFrame *frame, FhsInfo *peer)
         case 1: {
             if ((status & 15) != FHS)
                 return;
-            FhsInfo *remote = discovery_read_fhs(peer, scan->fhs);
-            remote->peer.clock_offset = remote->peer.clock - radio_rx_clock(frame);
+            uint32_t clock = discovery_read_fhs(peer, scan->fhs)->peer.clock;
+            peer->peer.clock_offset = clock - radio_rx_clock(frame);
             frame->window = BT_RX_WINDOW;
             scan->rx_bit = discovery_sync_bit(frame);
             if (scan->rx_bit < 88)
-                remote->peer.clock_offset++;
-            radio_set_offset(frame, remote->peer.clock_offset);
-            radio_set_address(frame, remote->peer.address);
-            radio_set_parity(frame, remote->peer.parity);
+                peer->peer.clock_offset++;
+            radio_set_offset(frame, peer->peer.clock_offset);
+            radio_set_address(frame, peer->peer.address);
+            radio_set_parity(frame, peer->peer.parity);
             discovery_alarm(2);
             break;
         }
@@ -113,6 +116,9 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
         radio_gain(frame, true, 0);
     if (status & 15)
         return;
+    /* Keep the transmit bank live across the page alarm. */
+    register unsigned selected __asm__("r12") = bank;
+    __asm__ volatile("" : : "r"(selected));
     unsigned format = 2, type = 1;
     struct Page *request = page;
     if (!request->substate) {
@@ -154,8 +160,19 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
     }
 }
 
+/* Retain the scan descriptor before sampling the active frame. */
+static inline FhsInfo *active_peer(struct PageScan *scan, RadioFrame *frame)
+{
+    if (!scan)
+        return NULL;
+    register FhsInfo *peer __asm__("r8") = &scan->remote;
+    __asm__ volatile("" : : "r"(peer));
+    return scan->frame == frame ? peer : NULL;
+}
+
 bool discovery_receive(RadioFrame *frame)
 {
+    FhsInfo *peer;
     /* The baseband owns both banks. Select the discovery owner before
      * sampling its toggles, status and (where present) packet header. */
     if (inquiry_scan && frame == inquiry_scan->frame) {
@@ -170,8 +187,8 @@ bool discovery_receive(RadioFrame *frame)
             }
             radio_gain(frame, true, 0);
         }
-    } else if (page_scan && frame == page_scan->frame) {
-        scan_received(frame, &page_scan->remote);
+    } else if ((peer = active_peer(page_scan, frame)) != NULL) {
+        scan_received(frame, peer);
     } else if (page && frame == page->frame) {
         page_received(frame, &page->remote);
     } else if (random_page && frame == random_page->frame) {
