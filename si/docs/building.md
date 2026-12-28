@@ -546,6 +546,16 @@ follows the scheduler code. The end of the clock table determines how
 many bytes reset copies into RAM. The factory image reserves this much
 space immediately before `cfg_tool.bin`.
 
+In the older BR23 SDK, the compiler splits the clock state in
+`cpu.a:clock.o` into word-aligned variables in
+[`.clock_bss`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/driver/cpu/br23/driver_lib.ld#L21-L27).
+The [divider declarations](../driver/clock.c) keep their byte and halfword
+types with the same alignment. Two LTO variables remain separate. The
+voltage scaling flag sits between the dividers and the selected profile,
+and the last requested rate follows the published rates. The
+[clock tests](../tests/diff_clock.py) compare accesses to the entire 56-byte
+block against SI 3.6.0.5.
+
 The [SDK system script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/system_lib_text.ld#L5-L117)
 collects registrations from the modules that define them. For example,
 [SDFILE](../storage/sdfile.c) emits its startup function pointer in

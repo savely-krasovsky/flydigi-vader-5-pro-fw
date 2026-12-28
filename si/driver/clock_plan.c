@@ -11,10 +11,10 @@ ClockLimits clock_limits[CLOCK_PROFILES] = {
     {192000000, 192000000, 64000000, 100000000, 32000000},
 };
 
-uint32_t pll_rate, source_rate;
-uint8_t source_divider, flash_divider, peripheral_divider;
-uint16_t system_divider;
-uint8_t pll_source, pll_divider, clock_profile;
+/* The early clock setup publishes the selected profile and rates in Hz. */
+#pragma bss_seg(".clock_bss")
+uint8_t clock_profile;
+uint32_t source_rate, system_rate, peripheral_rate, timer_rate;
 
 unsigned clock_target(unsigned hz)
 {

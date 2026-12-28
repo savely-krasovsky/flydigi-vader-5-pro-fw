@@ -239,6 +239,16 @@ class PlacementTests(unittest.TestCase):
         self.assertEqual(symbols["heap_available"], start + 12)
         self.assertIn((start, bytes(16)), loaded)
 
+    def test_clock_word_slots(self):
+        _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
+        fields = ("pll_rate", "source_divider", "flash_divider", "system_divider",
+                  "peripheral_divider", "pll_source", "pll_divider", "scale_voltage",
+                  "clock_profile", "source_rate", "system_rate", "peripheral_rate",
+                  "timer_rate", "requested_rate")
+        for index, name in enumerate(fields):
+            with self.subTest(name=name):
+                self.assertEqual(symbols[name], 0x1197C + 4 * index)
+
     def test_constant_catalog(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
         for table, base, size in (("catalog", 0x1E14570, 6485), ("report_catalog", 0x1E1557C, 2377)):

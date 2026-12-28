@@ -5,8 +5,12 @@
 #include "system/timer_clock.h"
 #include "system/timer_clock_config.h"
 
-/* The early clock setup publishes the rates in Hz. */
-uint32_t system_rate, peripheral_rate, timer_rate;
+/* BR23 keeps each divider in a word-aligned slot even for byte accesses. */
+#pragma bss_seg(".clock_bss")
+uint32_t pll_rate;
+_Alignas(uint32_t) uint8_t source_divider, flash_divider;
+_Alignas(uint32_t) uint16_t system_divider;
+_Alignas(uint32_t) uint8_t peripheral_divider, pll_source, pll_divider;
 
 void clock_read_status(void)
 {
