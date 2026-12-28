@@ -656,8 +656,6 @@ SECTIONS
     .rodata.clocks ALIGN(4) : {
         *(.rodata.tick_ops)
         INCLUDE reconstruction/spi.ld
-        *(.rodata.clock_clients)
-        clock_clients_end = .;
     }
     .text.pll : {
         *(.text.clock_select_profile)
@@ -674,3 +672,11 @@ SECTIONS
     .overflow : { *(COMMON) INPUT_SECTION_FLAGS(SHF_ALLOC) *(*) }
     ASSERT(SIZEOF(.overflow) == 0, "Unplaced application section")
 }
+
+/* Imported entry points stay in the two holes when other sections move. */
+ASSERT(SIZEOF(.text.auth) ? 1 :
+       ADDR(.text.auth) <= function_E3 &&
+       function_E21 <= ADDR(.rodata.classic) - 2, "Controller service overlaps application")
+ASSERT(SIZEOF(.sdk.text.pairing) ? 1 :
+       ADDR(.sdk.text.pairing) <= ssp_shared_secret &&
+       f2_function <= ADDR(.text.system) - 2, "Pairing service overlaps application")

@@ -122,8 +122,10 @@ $(LTO_MODE):
 	@$(RM) $(OUT)/.lto-scheduled $(OUT)/.lto-native
 	@touch $@
 
+link_command = $(LINK) $(LDLIBS) -T $< $(2) $(1) $(SDK_INPUTS)
+
 define link
-$(CODEGEN) $(LINK) $(LDLIBS) -T $< -Map $(@:.elf=.map) -o $@ $(1) $(SDK_INPUTS)
+$(CODEGEN) $(call link_command,$(1),-Map $(@:.elf=.map) -o $@)
 $(PYTHON) tools/relocations.py $@
 endef
 
@@ -168,7 +170,7 @@ $(OUT)/layout.elf: reconstruction/layout.ld $(FIRMWARE) $(SCHEDULE_INPUTS)
 	$(call link,$(LAYOUT_OBJECTS))
 
 ifneq ($(SDK),1)
-$(OUT)/layout.elf: private LINK += -T reconstruction/imports.ld
+$(OUT)/layout.elf check-layout: private LINK += -T reconstruction/imports.ld
 $(OUT)/layout.elf: reconstruction/imports.ld
 endif
 

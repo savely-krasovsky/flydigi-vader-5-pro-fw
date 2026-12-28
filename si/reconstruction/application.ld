@@ -163,8 +163,6 @@ SECTIONS
         idle_targets_end = .;
         INCLUDE reconstruction/file_systems.ld
         INCLUDE reconstruction/spi.ld
-        *(.rodata.clock_clients)
-        clock_clients_end = .;
     }
     INCLUDE reconstruction/init.ld
     /* Keep the channel registry in flash. Plain constants can share

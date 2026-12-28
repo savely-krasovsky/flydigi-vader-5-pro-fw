@@ -5,9 +5,13 @@ __fixed_code_size = 0x2f1c8;
 __flash_end = __ram_load ? __ram_load : __flash_start + __fixed_code_size;
 __ram_code_start = 0;
 __irq_stack_guard = ALIGN(ADDR(.data.clock_limits) + SIZEOF(.data.clock_limits), 16);
-__irq_stack_bottom = __irq_stack_guard + 16;
+__irq_guard_size = 16;
+__irq_stack_bottom = __irq_stack_guard + __irq_guard_size;
 __irq_stack_top = __irq_stack_bottom + 2048;
 __irq_stack_upper_guard = __irq_stack_top;
+/* boot_accept records the loader handoff above the upper guard,
+ * before reset clears the main BSS. */
+boot_info = __irq_stack_upper_guard + __irq_guard_size;
 __data_guard = __ram_code_start;
 ASSERT(__irq_stack_top == 0x69b0, "BR23 interrupt stack")
 
@@ -21,7 +25,10 @@ ASSERT(__irq_stack_top == 0x69b0, "BR23 interrupt stack")
     */link/bus.o(.bss.main_*)
     *(.bss.pattern_buffer) *(.bss.color_buffer) *(.bss.led_dma)
 }
-.bss.services 0x6d3c (NOLOAD) : {
+/* The pending ModeRecord occupies one word before the CRC lock. */
+next_mode = 0x6d38;
+ASSERT(. <= next_mode, "LED DMA overlaps pending mode")
+.bss.services (next_mode + 4) (NOLOAD) : {
     *(.bss.crc_lock) *(.bss.off_attempts) *(.bss.active_wake) *(.bss.nor_active)
     *(.bss.addresses) *(.bss.current_event) *(.bss.sd_image) *(.bss.timer_pool)
     *(.bss.config_regions) *(.bss.sbc_messages) *(.bss.sbc_state)
@@ -32,6 +39,12 @@ ASSERT(__irq_stack_top == 0x69b0, "BR23 interrupt stack")
     *(.bss.wake_pins) *(.bss.sbc_bank) *(.bss.charge_attributes) *(.bss.input_attributes)
     *(.bss.tws_repeats) *(.bss.tws_esco_countdown)
 }
+
+/* The task and packet views share the controller workspace. Keep its
+ * base fixed so that growing wake state cannot move it into radio RAM. */
+controller_memory = 0x7310;
+ASSERT(. <= controller_memory, "Wake state overlaps controller workspace")
+ASSERT((controller_memory & 3) == 0, "Controller RAM word alignment")
 
 /* Word-addressed bulk buffers shared with the Classic radio. */
 .bss.classic_exchange 0x8d54 (NOLOAD) : { *(.bss.classic_exchange) }

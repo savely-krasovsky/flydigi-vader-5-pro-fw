@@ -1,0 +1,52 @@
+"""Check section ownership and both edges of fixed RAM reservations."""
+
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from tools.lto_link import native_link
+
+
+CASES = {
+    "COMMON": "int unclaimed;",
+    ".text.unclaimed": "void unclaimed(void) {}",
+    ".custom": 'const int unclaimed __attribute__((section(".custom"))) = 1;',
+}
+
+
+def check(lto_object, command):
+    # Only repeat the final native link, using the build's own LTO object.
+    link = native_link(command, Path(lto_object))
+    clang = link[0].with_name("clang")
+    with TemporaryDirectory() as tmp:
+        link += ["-o", Path(tmp) / "layout.elf"]
+        subprocess.run(link, check=True)
+        obj = Path(tmp) / "probe.o"
+
+        def probe(name, source, error):
+            subprocess.run([clang, "-target", "pi32v2", "-mcpu=r3", "-fcommon",
+                            "-ffunction-sections", "-fdata-sections",
+                            "-x", "c", "-c", "-", "-o", obj],
+                           input=source, text=True, check=True)
+            result = subprocess.run([*link, obj], text=True, stderr=subprocess.PIPE)
+            if error is None:
+                result.check_returncode()
+            elif not result.returncode or error not in result.stderr:
+                raise SystemExit(f"Expected rejection of {name}. Linker output {result.stderr}")
+            print(f"{'Rejected' if error else 'Accepted'} {name}")
+
+        for section, source in CASES.items():
+            probe(f"unclaimed {section}", source, "Unplaced application section")
+
+        # A local array extends the same input section as the last object.
+        # USB level is followed by two padding bytes before the aligned wake state.
+        for field, room, error in (("led_dma", 7, "LED DMA overlaps pending mode"),
+                                   ("usb_level", 2, "Wake state overlaps controller workspace")):
+            for size, expected in ((room, None), (room + 1, error)):
+                name = f"{field}[{size}]"
+                probe(name, f"static char {name} __attribute__((used));", expected)
+
+
+if __name__ == "__main__":
+    check(sys.argv[1], sys.argv[2:])

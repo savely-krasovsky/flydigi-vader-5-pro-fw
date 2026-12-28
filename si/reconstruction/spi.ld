@@ -6,3 +6,5 @@ KEEP(*(.spi_code))
 . = ALIGN(4);
 _SPI_CODE_END = .;
 ASSERT(_SPI_CODE_START == _SPI_CODE_END, "Unexpected SPI overlay");
+*(.rodata.clock_clients)
+clock_clients_end = .;
