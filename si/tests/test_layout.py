@@ -175,11 +175,17 @@ class PlacementTests(unittest.TestCase):
         self.assertEqual([si.read(p, "B")[0] for p in range(start, end, 28)],
                          [1, 2, 3, 6, 7, 8, 9, 12, 10, 13])
 
-    def test_empty_spi_overlay(self):
-        _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
+    def test_spi_overlay_and_clock_clients(self):
+        si = Machine(elf=ELF)
+        symbols = si.symbols
         self.assertEqual(symbols["_SPI_CODE_START"], symbols["_SPI_CODE_END"])
-        self.assertEqual(symbols["_SPI_CODE_END"], symbols["clock_clients"])
-        self.assertEqual(symbols["clock_clients_end"] - symbols["clock_clients"], 4 * 8)
+        cursor = symbols["_SPI_CODE_END"]
+        self.assertEqual(cursor, symbols["clock_clients"])
+        for client in ("board_clock", "io_clock", "timer_clock", "tick"):
+            self.assertEqual(si.read(cursor, "2I"),
+                             (symbols[client + "_stop"], symbols[client + "_restart"]))
+            cursor += 8
+        self.assertEqual(cursor, symbols["clock_clients_end"])
 
     def test_ram_records_have_storage(self):
         with Path(ELF).open("rb") as stream:

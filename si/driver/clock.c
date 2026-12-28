@@ -4,7 +4,6 @@
 #include "driver/p33.h"
 #include "system/timer_clock.h"
 #include "system/timer_clock_config.h"
-#include "system/tick.h"
 
 /* The early clock setup publishes the rates in Hz. */
 uint32_t system_rate, peripheral_rate, timer_rate;
@@ -25,12 +24,8 @@ static void board_clock_restart(void) {}
 static void io_clock_stop(void) {}
 static void io_clock_restart(void) {}
 
-const ClockClient clock_clients[] = {
-    {board_clock_stop, board_clock_restart},
-    {io_clock_stop, io_clock_restart},
-    {timer_clock_stop, timer_clock_restart},
-    {tick_stop, tick_restart},
-};
+CLOCK_CRITICAL_HANDLE_REG(board, board_clock_stop, board_clock_restart);
+CLOCK_CRITICAL_HANDLE_REG(io, io_clock_stop, io_clock_restart);
 
 void timer_clock_stop(void)
 {
@@ -41,3 +36,5 @@ void timer_clock_restart(void)
 {
     TIMER1->control = timer_setup();
 }
+
+CLOCK_CRITICAL_HANDLE_REG(timer, timer_clock_stop, timer_clock_restart);

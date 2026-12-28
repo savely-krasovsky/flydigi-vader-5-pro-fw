@@ -11,6 +11,13 @@ the last profile if no row qualifies or scaling is disabled.
 Flash modes 3, 5, 7 and 9 lower the serial clock
 limit to 50 MHz in all four voltage profiles. The [runtime switch](../driver/clock_switch.c)
 walks the clock clients before and after changing the dividers.
+The board, I/O, timer and tick clients register their stop and restart
+callbacks with `CLOCK_CRITICAL_HANDLE_REG`. As in the [BR23 driver
+script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/driver/cpu/br23/driver_lib.ld),
+the [linker](../reconstruction/spi.ld) collects `.clock_critical_txt`
+immediately after the SPI overlay. The [link tests](../tests/test_layout.py)
+check both pointers in each entry in traversal order.
+
 [Clock tests](../tests/diff_clock.py) compare voltage and PLL selection, all
 16 flash modes, the bus divider boundaries and both timer clients during
 system clock changes. [Flash tests](../tests/diff_flash.py) check all 256
