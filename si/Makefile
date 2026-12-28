@@ -33,12 +33,17 @@ $(OUT)/bluetooth/link_event.o: bluetooth/link_event.c tools/cursor.py $(COMPILE_
 	$(PI32_CLANG) -target pi32v2 -mcpu=r3 -ffunction-sections $(OPT) -Xclang -disable-llvm-passes \
 	    -x ir -c $(@:.o=.local.ll) -o $@
 
-# Preserve the host task's register assignment and event block order.
-# A changed task gets the compiler's native object, including full DWARF.
-$(OUT)/bluetooth/host.o: bluetooth/host.c tools/host_schedule.py tools/predicate.py $(COMPILE_RULES)
+# Schedule the C tasks before assembly. Changed code falls back to native
+# Clang objects, including their register allocation and full DWARF.
+$(OUT)/bluetooth/host.o: private SCHEDULER := host_schedule
+$(OUT)/link/bluetooth.o: private SCHEDULER := bluetooth_schedule
+$(OUT)/bluetooth/host.o: tools/host_schedule.py
+$(OUT)/link/bluetooth.o: tools/bluetooth_schedule.py
+$(addprefix $(OUT)/,bluetooth/host.o link/bluetooth.o): $(OUT)/%.o: %.c tools/task_assembly.py \
+        tools/predicate.py $(COMPILE_RULES)
 	@mkdir -p $(@D)
 	$(PI32_CLANG) $(CFLAGS) $(OPT) -MMD -MP -MT $@ -MF $(@:.o=.d) -S $< -o $(@:.o=.s)
-	$(PYTHON) -m tools.host_schedule < $(@:.o=.s) > $(@:.o=.scheduled.s)
+	$(PYTHON) -m tools.$(SCHEDULER) < $(@:.o=.s) > $(@:.o=.scheduled.s)
 	@if test -s $(@:.o=.scheduled.s); then \
 	    $(PI32_CLANG) -target pi32v2 -mcpu=r3 -c $(@:.o=.scheduled.s) -o $@; \
 	else \

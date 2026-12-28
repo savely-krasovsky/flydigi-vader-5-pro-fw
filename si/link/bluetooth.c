@@ -129,7 +129,9 @@ static void select_startup(void)
         if (pairing_held())
             controller.wireless_selected = 1;
         if (controller.wireless_selected == 1) {
-            set_request(true);
+            controller.mode_request = INCOMING_CONNECTION;
+            controller.indicator_period = PAIR_INTERVAL;
+            controller.service_requested = 1;
             controller.pending_mode = PENDING_PAIR;
             post(BT_PAIR);
         }
@@ -329,8 +331,8 @@ static uint8_t select_peer(void)
 }
 
 typedef struct {
-    uint16_t delay;
     bool enabled, incoming;
+    uint16_t delay;
     uint8_t request;
 } ConnectionPolicy;
 
@@ -340,23 +342,27 @@ static inline ConnectionPolicy reconnect_policy(uint8_t mode)
     switch (mode) {
         case MODE_SWITCH:
         case MODE_BLUETOOTH:
-            result.delay = 0;
             result.enabled = true;
             result.incoming = false;
+            result.delay = 0;
             result.request = OUTGOING_CONNECTION;
             break;
         case MODE_FIXED_CLOCK: {
-            bool peer = controller.alternate_peer;
-            result.delay = peer ? 0 : 200;
-            result.enabled = peer;
-            result.incoming = !peer;
+            /* Keep the peer byte live through the request and delay choices.
+             * The enable flag needs a Boolean even for noncanonical bytes. */
+            unsigned peer = controller.alternate_peer;
             result.request = peer ? OUTGOING_CONNECTION : INCOMING_CONNECTION;
+            __asm__("" : "+r"(peer) : "r"(result.request));
+            result.incoming = !peer;
+            result.delay = peer ? 0 : 200;
+            __asm__("" : "+r"(peer) : "r"(result.delay));
+            result.enabled = peer != 0;
             break;
         }
         default:
-            result.delay = 200;
             result.enabled = false;
             result.incoming = true;
+            result.delay = 200;
             result.request = INCOMING_CONNECTION;
             break;
     }
@@ -535,7 +541,10 @@ static void delayed_connect(void)
 static void wait_interval(int ticks)
 {
     task_delay(ticks);
-    controller.acl_timeout = controller.acl_timeout >= ticks ? controller.acl_timeout - ticks : 0;
+    int32_t left = controller.acl_timeout;
+    /* Form the difference before selecting the saturated result. */
+    int32_t rest = (int32_t)((uint32_t)left - (uint32_t)ticks);
+    controller.acl_timeout = left >= ticks ? rest : 0;
 }
 
 static void report_delay(void)
@@ -620,8 +629,13 @@ static void hid_connected(void)
     }
     if (controller.mode_request != OUTGOING_CONNECTION)
         controller.report_delay = 0;
-    else if (!controller.report_pending)
-        controller.report_delay = 100;
+    else {
+        /* Load the delay before testing the report latch. */
+        unsigned pending = controller.report_pending;
+        __asm__("" : : "r"(100), "r"(pending));
+        if (!pending)
+            controller.report_delay = 100;
+    }
 }
 
 static void update_hid(void)
@@ -629,6 +643,8 @@ static void update_hid(void)
     uint8_t online = controller.hid_ready;
     uint8_t pending = controller.disconnect_pending;
     if (!online) {
+        /* Test the low bit in each path after reading the online latch. */
+        __asm__("" : "+r"(pending));
         if (pending & 1) {
             controller.mode_request = OUTGOING_CONNECTION;
             controller.motors[0] = 0;
@@ -663,11 +679,14 @@ static void send_xbox(void)
 
 static void send_switch(void)
 {
-    if (controller.switch_mode == SWITCH_EXTENDED) {
+    unsigned mode = controller.switch_mode;
+    if (mode == SWITCH_EXTENDED) {
         shared->flags &= ~SWITCH_PAGE;
         return;
     }
-    if (controller.switch_mode != SWITCH_SIMPLE) {
+    /* The extended report bypasses the simple-report decision. */
+    __asm__ volatile("" : "+r"(mode));
+    if (mode != SWITCH_SIMPLE) {
         shared->flags &= ~SWITCH_PAGE;
         switch_send_standard();
         controller.acl_timeout = 30;
@@ -719,12 +738,17 @@ static void send_report(void)
             controller.acl_completed = controller.acl_sent = 0;
         return;
     }
-    if (!completed && sent)
-        task_delay(sent == 1 ? 5 : 10);
-    if (controller.mode == MODE_BLUETOOTH)
-        send_xbox();
-    else if (controller.mode == MODE_SWITCH)
+    /* The first packet and the next two use distinct pacing intervals. */
+    if (!completed && sent) {
+        if (sent <= 1)
+            task_delay(5);
+        else if (sent <= 3)
+            task_delay(10);
+    }
+    if (controller.mode == MODE_SWITCH)
         send_switch();
+    else if (controller.mode == MODE_BLUETOOTH)
+        send_xbox();
 }
 
 static void classic_tick(void)

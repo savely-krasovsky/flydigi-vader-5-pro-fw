@@ -197,13 +197,13 @@ complete matching ranges.
 
 | Factory file content | Bytes | In exact ranges |
 | --- | ---: | ---: |
-| Instructions within function ranges | 188,444 | 160,130 |
-| Inline switch tables | 2,398 | 1,942 |
+| Instructions within function ranges | 188,444 | 163,360 |
+| Inline switch tables | 2,398 | 2,000 |
 | Other data in comparison ranges | 22,309 | 22,309 |
 | Zero-initialized objects in the RAM copy | 128 | 0 |
 | Between RAM functions in the instruction map | 8 | 0 |
 | Remaining bytes outside the instruction map | 4,661 | 0 |
-| Total | 217,948 | 184,381 |
+| Total | 217,948 | 187,669 |
 
 The last three groups include half-open file offsets and counts of
 nonzero bytes. The reset vector copies the 128 zero bytes to objects
@@ -219,9 +219,9 @@ stay the same across both profiles.
 
 ## Remaining byte differences
 
-The SDK layout has **1,692 exact ranges out of 1,697**. At fixed file
-offsets, 205,143 bytes agree (94.12%). All 12,805 differences are inside
-the five open factory spans. Every compiled range now has its original
+The SDK layout has **1,693 exact ranges out of 1,697**. At fixed file
+offsets, 207,664 bytes agree (95.28%). All 10,284 differences are inside
+the four open factory spans. Every compiled range now has its original
 length. The last column counts the differing byte positions within each
 span in `layout.bin`. A single differing byte keeps the range open.
 
@@ -230,7 +230,6 @@ span in `layout.bin`. A single differing byte keeps the range open.
 | `host_acl` | 9,630 | 9,630 | 8,132 |
 | `gamepad_service` | 8,400 | 8,400 | 474 |
 | `classic_rx_irq` | 5,998 | 5,998 | 529 |
-| `bluetooth_task` | 3,288 | 3,288 | 2,521 |
 | `radio_drain_rx` | 1,454 | 1,454 | 1,149 |
 
 Run `make -C si SDK=1 match` to reproduce the last column. In
@@ -241,6 +240,13 @@ RAM copy. The variable-name clock query and eight out-of-line SDK
 adapters now run in the [component link](building.md). This also
 preserves the original fill between functions. All 24,980 bytes copied
 to RAM match, including the bytes excluded from the range count.
+
+The [Bluetooth main task](../link/bluetooth.c) matches in all 3,288
+bytes. This includes 3,230 instruction bytes and 58 bytes of inline
+tables. The [task tests](../tests/diff_bt_main.py) compare the event
+loop, connection state, report pacing and ordered RAM accesses in the
+two layouts. The [build](building.md#build-and-test-the-recovered-code)
+also checks register use across USB detach.
 
 All 2,272 bytes of the [HCI host task](../bluetooth/host.c) match,
 including 28 bytes of inline tables. Its 59 direct calls have the same

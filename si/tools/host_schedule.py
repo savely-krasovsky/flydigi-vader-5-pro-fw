@@ -1,62 +1,15 @@
 """Schedule the C host task for the BR23 register and mailbox layout."""
 
-from dataclasses import dataclass
-from hashlib import sha256
 import re
 import sys
 
-from .predicate import assemble_line, instruction
+from .task_assembly import encode, fingerprint, index, parse
 
 
 # These live ranges are specific to the pinned compiler. Check its *input*
 # to this pass, before scheduling, assembly or linking. A modified task
 # can always be built normally. Source paths and line numbers are immaterial.
 CLANG_INPUT = "a9942384101c2f668f6f1a31fc7655134b032387edb2dc40c1ab3a5c8993670f"
-
-
-@dataclass
-class Line:
-    text: str
-    location: str = ""
-
-
-def parse(source):
-    # Keep source locations and unwind directives. Clang's variable location
-    # lists refer to registers and PC intervals that change during scheduling.
-    lines = []
-    location = ""
-    source = iter(source)
-    for raw in source:
-        text = raw.split(";", 1)[0].strip()
-        if not text or text.startswith(".Ltmp"):
-            continue
-        if text.startswith(".loc"):
-            location = text
-            continue
-        lines.append(Line(text, "" if text.startswith(".") else location))
-        if text == ".cfi_endproc":
-            break
-    else:
-        return []
-
-    # Never discard a helper function, constant or alias introduced by
-    # an edit. Only location metadata may follow the single function.
-    debug = False
-    for raw in source:
-        text = raw.split(";", 1)[0].strip()
-        if not text or text.startswith(".file"):
-            continue
-        if re.match(r"\.section\s+\.debug_", text):
-            debug = True
-        elif not debug or text.startswith((".section", ".text", ".data", ".bss", ".pushsection",
-                                           ".globl", ".weak", ".type", ".comm", ".set")):
-            return []
-    return lines
-
-
-def index(lines, text):
-    pos, = (i for i, line in enumerate(lines) if line.text == text)
-    return pos
 
 
 def allocate(lines):
@@ -124,40 +77,9 @@ def schedule(lines):
     lines.insert(fetch, load)
 
 
-def encode(lines):
-    # R3's assembler shortens high-register spills and selects rotated
-    # immediates for small constants. Use the compiler forms instead.
-    location = ""
-    for i, line in enumerate(lines):
-        text = line.text
-        if not text:
-            continue
-        if line.location and line.location != location:
-            location = line.location
-            yield location + "\n"
-        spill = re.fullmatch(r"(?:\[sp\+(\d+)\] = r(\d+)|r(\d+) = \[sp\+(\d+)\])", text)
-        compare = re.fullmatch(r"(ifs?) \(r(\d+) (>=|==) (\d+)\) \{", text)
-        add = re.fullmatch(r"\[r(\d+)\+0\] \+= (\d+)", text)
-        if spill and int(spill[2] or spill[3]) >= 8:
-            op = "st" if spill[1] else "ld"
-            yield instruction(f"{op}.w.sp.l", text, r=int(spill[2] or spill[3]),
-                              n=int(spill[1] or spill[4]) // 4)
-        elif compare:
-            end = next(j for j in range(i+1, i+6) if lines[j].text == "}")
-            cond = "ge" if compare[3] == ">=" else "eq"
-            yield instruction(f"{compare[1]}.{cond}.ri.s12", text, r=int(compare[2]),
-                              n=int(compare[4]), t=end-i-2, e=0)
-            lines[end].text = ""
-        elif add:
-            yield instruction("rmw.add.s12", text, r=int(add[1]), n=0, m=int(add[2]))
-        else:
-            yield assemble_line(text + "\n")
-
-
 def host_assembly(source):
     lines = parse(source)
-    body = "\n".join(line.text for line in lines if not line.text.startswith(".file"))
-    if sha256(body.encode()).hexdigest() != CLANG_INPUT:
+    if fingerprint(lines) != CLANG_INPUT:
         return None
     allocate(lines)
     place_events(lines)

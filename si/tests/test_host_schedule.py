@@ -4,7 +4,8 @@ from struct import pack
 import unittest
 
 from pi32v2_emu.encoding import enc
-from tools.host_schedule import Line, allocate, encode, host_assembly, parse, place_events
+from tools.host_schedule import allocate, host_assembly, place_events
+from tools.task_assembly import Line, encode, parse
 
 
 class HostScheduleTests(unittest.TestCase):
