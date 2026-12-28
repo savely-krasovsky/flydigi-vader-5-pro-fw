@@ -59,7 +59,10 @@ void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
      * replace the request that supplies the history and callback. */
     InquiryResult *result = &inquiry->result;
     enum InquiryAction action = AWAIT_PACKET;
-    if ((status >> 8) != VALID_PACKET) {
+    unsigned flags = status >> 8;
+    /* Compare the high byte independently of the packet type. */
+    __asm__("" : "+r"(flags));
+    if (flags != VALID_PACKET) {
         if (inquiry->substate != WAIT_EIR)
             return;
         inquiry->substate = RESULT_READY;

@@ -40,14 +40,24 @@ static void send_address(RadioFrame *frame)
     uint8_t channel = random_page->channel;
     /* Crossing the slot boundary changes the phase. Read the clock
      * only after programming the corrected bit offset. */
-    bool phase;
+    /* Both clock paths share the two phase selections. */
+    unsigned phase;
     if (delta < 0) {
         frame->bit_offset = delta + BT_SLOT_US;
-        phase = frame->rx_clock_low & 1;
+        if (frame->rx_clock_low & 1)
+            goto phase_one;
     } else {
         frame->bit_offset = delta;
-        phase = !(frame->rx_clock_low & 1);
+        if (!(frame->rx_clock_low & 1))
+            goto phase_one;
     }
+    phase = 0;
+    __asm__ volatile("");
+    goto select_phase;
+phase_one:
+    phase = 1;
+    __asm__ volatile("");
+select_phase:
     radio_frame_select(frame, phase);
     search_offset(frame, channel, 11);
     random_page->found = SEARCH_REPLY;
