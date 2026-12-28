@@ -49,6 +49,23 @@ def compare(elf, app):
     for machine in pair.both:
         machine.response = -1
     pair.call("records_read", 0x1E29A7E, 121, BUFFER, 32, result=True)
+
+    # No backend accepts the record on the first pass. Reads retry the
+    # configuration file once, but writes stop at the end of the registry.
+    for machine in pair.both:
+        machine.response = 9
+        machine.script_accept("address", [0, 0])
+        machine.script_accept("vm", [0, 0])
+        machine.script_accept("config", [0, 1, 0])
+    require(pair.call("records_read", 0x1E29A7E, 121, BUFFER, 32, result=True) == 9,
+            "File fallback after an unclaimed read")
+    rejected = [(backend, "accept", 121, 0) for backend in ("address", "vm", "config")]
+    require(pair.factory.events == rejected + [("config", "accept", 121, 1),
+                                                ("config", "read", 121, BUFFER, 32)],
+            "Retry only the file backend")
+    require(pair.call("records_write", 0x1E29B48, 121, BUFFER, 32, result=True) == 0,
+            "No write fallback")
+    require(pair.factory.events == rejected, "No record written")
     return pair.results()
 
 
@@ -105,6 +122,15 @@ def compare_addresses(elf, app):
                 pair.call("address_write", 0x1E29D7C, key, BUFFER, size, result=True, budget=50000)
             for length in (5, 6, 7):
                 pair.call("address_read", 0x1E29D2C, key, BUFFER, length, result=True)
+
+    for machine in pair.both:
+        machine.store(BTIF, ERASED)
+        machine.hook(machine.symbols.get("malloc", 0x1E2E53E),
+                     lambda size, *_, m=machine: m.events.append(size) or 0)
+    status = pair.call("address_write", 0x1E29D7C, 102, BUFFER, 6, result=True)
+    require(status == (-240 & 0xffffffff) and pair.factory.events == [10],
+            "Denied address allocation includes the four-byte header")
+    require(pair.factory.load(BTIF, len(ERASED)) == ERASED, "Unchanged record on allocation failure")
     return pair.results()
 
 

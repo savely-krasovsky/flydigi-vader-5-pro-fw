@@ -57,6 +57,18 @@ def compare(elf, app):
         handled = pair.call("classic_link_control", 0x1E20106, opcode, DATA, result=True)
         require(not handled, "Unhandled command")
     feature_handoff(pair)
+    # Detach by address after the handle change. Repeating the command
+    # cannot enqueue a second detach for the same peer.
+    for cpu in pair.both:
+        cpu.write(DATA, "I6s", 0xcfe, PEER)
+        cpu.hook(cpu.symbols.get("task_delay", 0x1908),
+                 lambda ticks, *_, m=cpu: m.events.append(ticks))
+    for expected in (b"\x0e\x13", None):
+        pair.call("lmp_command", 0x1E1FE4A, DATA)
+        for cpu in pair.both:
+            require(cpu.events == ([20] if expected else []), "Delay only for a new detach")
+            require(cpu.read(FIRST+1, "B") == (0x13,), "Remote user termination reason")
+        require(pop(pair) == expected and not pop(pair, LINKS+320), "Detach by address")
     counts, visited = pair.results()
     for opcode in (0x041b, 0x041c):
         failed, trace = feature_disconnect(elf, app, opcode)
