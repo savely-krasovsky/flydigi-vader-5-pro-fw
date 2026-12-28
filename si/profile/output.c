@@ -3,7 +3,7 @@
 
 /* With direct input selected, flush previously visible contacts just once.
  * The normal touch path transmits a changed record three times. */
-static unsigned release_contacts(TouchReport *report)
+static uint8_t release_contacts(TouchReport *report)
 {
     MappingState *state = &controller.mapping;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
@@ -14,12 +14,20 @@ static unsigned release_contacts(TouchReport *report)
             state->repeats[i] = 3;
         }
     }
-    unsigned count = 0;
-    for (unsigned i = 0; i < TRACK_COUNT && count < CONTACTS_PER_REPORT; i++) {
+    uint8_t count = 0;
+    for (unsigned i = 0; i < TRACK_COUNT; i++) {
+        if (count >= CONTACTS_PER_REPORT)
+            break;
         if (!state->repeats[i])
             continue;
         state->repeats[i] = 0;
-        report->contacts[count++] = state->contacts[i];
+        const Contact *source = &state->contacts[i];
+        Contact *out = &report->contacts[count++];
+        out->id = source->id;
+        out->x_low = source->x_low;
+        out->x_high = source->x_high;
+        out->y_low = source->y_low;
+        out->y_high = source->y_high;
     }
     report->count = count;
     return count;
@@ -42,11 +50,14 @@ void flashplay_output(TouchReport *report)
                 flashplay_send_direct();
             break;
         default:
-            if (!state->direct_ticks && state->anchor.locked != 1)
-                break;
-            /* A locked anchor renews the direct report countdown at 255. */
-            state->direct_ticks--;
-            flashplay_send_direct();
+            if (state->direct_ticks) {
+                state->direct_ticks--;
+                flashplay_send_direct();
+            } else if (state->anchor.locked == 1) {
+                /* A locked anchor renews an expired countdown. */
+                state->direct_ticks = UINT8_MAX;
+                flashplay_send_direct();
+            }
             break;
     }
 
