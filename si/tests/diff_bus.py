@@ -8,11 +8,30 @@ from board import BOARD, CONTROLLER, RX, packet
 from bus import (BUS_POINTERS, CLOCKS, DMA_IRQ, EDGE, ENABLE_IRQ, PENDING, PHASE, PORT_IRQ,
                  REGISTERS, SPI, Bus)
 from diff_kernel import KernelPair
+from dongle_start import SERVICES, run_stage
 from machine import IRQ_CONTROL, VECTORS, require
 
 
 class TransferBus(Bus):
     ordered_windows = ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, 6712))
+
+    def wait_for_controller(self, retries):
+        # Start at the return from controller_launch. Each failed post to
+        # the controller mailbox must delay the next attempt by two ticks.
+        polls = 0
+
+        def ready(*_):
+            nonlocal polls
+            polls += 1
+            require(not self.io, "SPI setup before controller acknowledgement")
+            self.event("ready")
+            return int(polls > retries)
+
+        self.hook(self.symbols.get("controller_wait_ready", SERVICES["controller_wait_ready"]), ready)
+        run_stage(self, self.startup_image, "controller_launch", "mapping_validate")
+        require(self.events == [("ready",), ("delay", 2)]*retries + [("ready",)],
+                "Controller readiness polls and retry delays")
+        require(self.io and self.read(CONTROLLER+376, "B") == (1,), "SPI enabled after readiness")
 
 
 def compare(elf, app):
@@ -23,7 +42,7 @@ def compare(elf, app):
         pair.bind_pointer(field, original, symbol)
     rng = random.Random(0x1E0413A)
 
-    def check(label, run, *, phase=0, gates=31, initial=None):
+    def check(label, run, *, phase=0, gates=31, initial=None, retries=None):
         regs = {a: rng.getrandbits(32) for a in sorted(REGISTERS)}
         regs[SPI] &= 0x3FFF
         pins = [rng.getrandbits(16) for _ in range(3)]
@@ -37,7 +56,10 @@ def compare(elf, app):
             for addr, data in state:
                 bus.cpu.poke(addr, data)
             bus.write(PHASE, "I", phase)
-            bus.start()
+            if retries is None:
+                bus.start()
+            else:
+                bus.wait_for_controller(retries)
             # No other callbacks for the chunk ports are installed here.
             bus.write(BOARD + 60, "8I", *([0] * 8))
             for bit, offset in enumerate((260, 264, 276, 372)):
@@ -107,6 +129,8 @@ def compare(elf, app):
             require(bus.regs[EDGE] == before ^ bool(enabled and both), "Rearm after callback")
 
         check("port IRQ after selection", rearm)
+    for retries in (0, 1, 3):
+        check("bus readiness", lambda bus: None, retries=retries)
     return pair.results()
 
 
