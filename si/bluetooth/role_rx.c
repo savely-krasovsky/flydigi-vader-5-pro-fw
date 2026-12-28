@@ -71,13 +71,20 @@ static void reset_role_sync(RadioFrame *frame, bool local_clock)
     frame->format &= ~0x40u;
 }
 
-static inline void use_local_clock(RadioFrame *frame, struct Page *request)
+static inline void use_local_clock(RadioFrame *frame, struct Page *request, bool entering)
 {
     radio_set_offset(frame, 0);
     radio_set_address(frame, request->address);
     radio_set_parity(frame, request->parity);
     frame->bit_offset = 0;
     frame->rx_toggle = 0;
+    /* On page entry the base for both status words and the window is
+     * the mode byte. Rollback keeps the original frame base. */
+    if (entering) {
+        volatile uint8_t *control = &frame->mode;
+        __asm__("" : "+r"(control));
+        frame = (RadioFrame *)((uintptr_t)control - offsetof(RadioFrame, mode));
+    }
     reset_role_sync(frame, true);
     request->remote.peer.clock_offset = 0;
 }
@@ -90,17 +97,21 @@ static void received_page(RadioFrame *frame, RadioLink *link, struct Page *reque
     (void)frame->rx_header[bank];
     if ((status & 0xff0f) != 0x8f00)
         return;
-    if (!request->substate) {
+    uint8_t substate = request->substate;
+    /* Keep the remote record and phase zero available before dispatch. */
+    register unsigned phase __asm__("r12") = 0;
+    __asm__ volatile("" : : "r"(&request->remote), "r"(phase));
+    if (!substate) {
         discovery_cancel_alarm();
         radio_frame_suspend(frame);
         BT_CONTROL |= 1u << 31;
         discovery_alarm(16);
         request->remote.lt_address = request->lt_address;
-        use_local_clock(frame, request);
-        radio_frame_phase(frame, 0);
-    } else if (request->substate == 1) {
+        use_local_clock(frame, request, true);
+        radio_frame_phase(frame, phase);
+    } else if (substate == 1) {
         frame->rx_toggle = 0;
-        radio_frame_phase(frame, 0);
+        radio_frame_phase(frame, phase);
     }
     ++request->substate;
     link->role_switch->timeout = 0;
@@ -333,7 +344,7 @@ void radio_role_timeout(void)
             request = link->role_switch->page;
             frame = link->frame;
             bank = frame->tx_toggle & 1;
-            use_local_clock(frame, request);
+            use_local_clock(frame, request, false);
             ++request->substate;
             request->remote.lt_address = request->backup_address;
             radio_set_lt_address(frame, request->backup_address);
