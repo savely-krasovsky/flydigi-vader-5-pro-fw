@@ -152,15 +152,23 @@ static bool stick_suppressed(bool active)
 static void open_motion(unsigned x, unsigned y)
 {
     MappingState *state = &controller.mapping;
+    /* Carry the reload value through the free-track scan. */
+    register unsigned ticks __asm__("r1") = 10;
+    __asm__("" : "+r"(ticks));
     if (!state->motion_cooldown) {
         unsigned i = track_available();
         if (i < TRACK_COUNT) {
             MotionTrack *track = &controller.tracks[i];
+            /* The scan cursor points to the last field cleared below. */
+            __asm__("" : : "r"(&track->delay));
             track->active = 0;
             track->type = MAP_MOTION;
             track->source = MOTION_SOURCE;
-            track->x = x * TRACK_SCALE;
-            track->y = y * TRACK_SCALE;
+            /* Keep the scaled origin for the two horizontal stores. */
+            register unsigned start_x __asm__("r8") = (uint8_t)x * TRACK_SCALE;
+            __asm__("" : : "r"(start_x));
+            track->x = start_x;
+            track->y = (uint8_t)y * TRACK_SCALE;
             track->target_x = track->x;
             track->target_y = track->y;
             track->scale_x = 0;
@@ -170,7 +178,7 @@ static void open_motion(unsigned x, unsigned y)
             state->motion_cooldown = 3;
         }
     }
-    state->motion_ticks = 10;
+    state->motion_ticks = ticks;
 }
 
 static void finish_held(uint8_t cooldown, int16_t dx, int16_t dy)
@@ -228,16 +236,18 @@ consume_held:
     dy = 0;
     /* Only an accepted sample replaces the published movement. */
     Movement movement = {0, 0};
-    unsigned x = 0, y = 0;
+    uint8_t x = 0, y = 0;
     const MotionBinding *binding = select_motion(&dx, &dy, gyro);
     bool active = binding != NULL;
     if (binding) {
+        /* The selected binding also supplies the contact origin. */
+        __asm__("" : : "r"(&binding->x));
         x = binding->x;
         y = binding->y;
         movement = (Movement){dx, dy};
     }
     /* Recheck right-stick ownership after the selected binding runs. */
-    if (!stick_suppressed(active)) {
+    if (__builtin_expect(!stick_suppressed(active), false)) {
         active = false;
         if (startup.mapping.axes[STICK_LEFT].type == MAP_MOTION &&
             state->activity[STICK_LEFT] > 0) {
