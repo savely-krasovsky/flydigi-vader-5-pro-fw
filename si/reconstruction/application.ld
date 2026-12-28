@@ -186,7 +186,7 @@ SECTIONS
         channels_end = .;
     }
     .constants constants_start : AT(constants_load) {
-        /* Keep the radio PLL tables in the device constants area after
+        /* Keep the fractional PLL table with the device constants after
          * the system code, leaving room for the host and Switch profiles. */
         *(.rodata EXCLUDE_FILE (*/bluetooth/radio_pll.o) .rodata.*)
     }
@@ -224,6 +224,9 @@ SECTIONS
     .tasks services_end : AT(ADDR(.tasks)) {
         */system/*.o(.text .text.*)
         *.lto.o(.text.system.timer .text.heap.* .text.event_*)
+        /* The integer PLL table fits before the storage backends. Leave
+         * enough space at the flash tail for the complete curve library. */
+        */bluetooth/radio_pll.o(.rodata.pll_integer)
     }
     ASSERT(usb_device_dispatch == 0x1e01c54 && core_name == 0x1e1488f,
            "Listener CRC uses the USB callback and the application task name")

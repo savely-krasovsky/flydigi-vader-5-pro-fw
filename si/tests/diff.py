@@ -348,7 +348,7 @@ def run(elf, application, *, component=None, sdk=False, jobs=1):
                     diff_le_worker.compare_messages)
     if sdk:
         comparisons += (diff_bluetooth.compare_pairing, diff_bluetooth.compare_curve,
-                        diff_bluetooth.compare_classic,
+                        diff_bluetooth.compare_classic, diff_bluetooth.compare_bigint,
                         diff_lmp_cipher.compare_sdk, diff_lmp_pair.compare_key,
                         diff_lmp_pair.compare_checks, diff_lmp_pair.compare_numbers,
                         diff_lmp_pair.compare_responder, diff_lmp_pair.compare_passkey_reply,

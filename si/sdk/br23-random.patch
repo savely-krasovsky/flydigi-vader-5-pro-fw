@@ -1,6 +1,7 @@
 --- a/uECC.c
 +++ b/uECC.c
-@@ -462,3 +462,8 @@
+@@ -462,3 +462,9 @@
++#pragma code_seg(".text.vli_curve")
 +#include "driver/br23.h"
  static int default_RNG(uint8_t *dest, unsigned size) {
 -    return 0;
