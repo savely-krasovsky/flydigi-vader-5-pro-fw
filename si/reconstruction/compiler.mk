@@ -47,7 +47,7 @@ OPT_SIZE := bluetooth/attributes.o bluetooth/classic_acl.o bluetooth/classic_rad
 # Unroll fixed-size register transfers, record copies and the two motors.
 OPT_SPEED := bluetooth/lmp_challenge.o driver/button_scan.o driver/buttons.o driver/ccm.o \
          driver/crypto.o driver/power_io.o driver/power_restore.o driver/rtc_gpio.o \
-         feedback/rumble.o storage/profiles.o
+         feedback/rumble.o storage/profiles.o switch/rumble.o
 
 $(addprefix $(OUT)/,$(OPT_SIZE)): OPT := -Os
 $(addprefix $(OUT)/,$(OPT_SPEED)): OPT := -O2
@@ -66,6 +66,9 @@ $(addprefix $(OUT)/bluetooth/,radio_test_rx.o radio_test_tx.o): CFLAGS += -fallo
 # context_irq already saved every register. Apply the naked calling
 # convention after C lowering so the backend emits only RTS at the handoff.
 $(OUT)/system/stack.o: CFLAGS += -mllvm -force-attribute=stack_switch:naked
+# Keep a shared return for wireless presets. A moderate branch weight keeps
+# the history expansion out of line without moving the low-band read.
+$(OUT)/switch/rumble.o: CFLAGS += -mllvm -disable-tail-duplicate -mllvm -likely-branch-weight=6
 $(LTO): CFLAGS += -flto
 $(OUT)/input/motion.o $(OUT)/driver/board_io.o $(OUT)/system/tick.o: CFLAGS += -mllvm -enable-ipra
 $(filter-out $(addprefix $(OUT)/,$(addsuffix .o,$(MODULES))),$(OBJECTS)): CFLAGS += -ffunction-sections
