@@ -203,17 +203,9 @@ static void received_scan(RadioFrame *frame, RadioLink *link, struct PageScan *s
      * selected the controller uses 0xff for both status and rearming. */
     unsigned bank = UINT8_MAX;
     for (;;) {
-        if (preferred) {
-            if (high & 1)
-                bank = 1;
-            else if (low & 1)
-                bank = 0;
-        } else {
-            if (low & 1)
-                bank = 0;
-            else if (high & 1)
-                bank = 1;
-        }
+        bank = radio_rx_select((RadioRxSnapshot){low, high}, preferred, bank);
+        /* Keep the peer record available through both status checks. */
+        __asm__ volatile("" : : "r"(&scan->remote));
         unsigned status = *radio_bank_word(frame->rx_status, bank);
         uint8_t flags = status >> 8;
         if (flags == RX_GOOD) {
