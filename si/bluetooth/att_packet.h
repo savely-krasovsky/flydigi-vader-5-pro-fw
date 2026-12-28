@@ -6,6 +6,21 @@
 
 enum { ATT_CID = 4, ATT_READ_CAPACITY = 255 };
 enum { ACL_SIZE = 3, L2CAP_SIZE = 5, ATT_OPCODE = 9, ATT_VALUE = 10 };
+
+/* Incoming ACL packets start at the handle, without the H4 type. The
+ * receiver uses only the low byte of the L2CAP length, even for a short
+ * write whose payload length becomes negative. */
+enum {
+    RX_L2CAP_SIZE = L2CAP_SIZE - H4_HANDLE,
+    RX_L2CAP_PAYLOAD = ATT_OPCODE - H4_HANDLE,
+    RX_ATT_WRITE_VALUE = RX_L2CAP_PAYLOAD + sizeof(AttWriteHeader)
+};
+
+static inline __attribute__((always_inline)) int att_write_length(const uint8_t *packet)
+{
+    return packet[RX_L2CAP_SIZE] - (int)sizeof(AttWriteHeader);
+}
+
 /* A Read By Type reply holds a one-byte row length and either six
  * seven-byte declarations or two 21-byte declarations after the opcode.
  * Its last three bytes extend beyond the ordinary 50-byte H4 workspace. */

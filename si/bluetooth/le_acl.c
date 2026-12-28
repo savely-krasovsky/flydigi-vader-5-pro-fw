@@ -1,8 +1,7 @@
 #include "bluetooth/host.h"
 #include "bluetooth/acl_reply.h"
-#include "bluetooth/att.h"
+#include "bluetooth/att_packet.h"
 #include "bluetooth/controller.h"
-#include "bluetooth/le_packet.h"
 #include "bluetooth/serial.h"
 #include "profile/report.h"
 #include "reconstruction/catalog.h"
@@ -32,7 +31,7 @@ static inline void receive_value(const uint8_t *packet, int length)
     /* The host tests the low half of its word index against a signed
      * length. Both callers derive it from a single L2CAP length byte. */
     for (unsigned i = 0; (uint16_t)i < length; ++i)
-        controller.le_write.bytes[i] = packet[(uint16_t)i + 11];
+        controller.le_write.bytes[i] = packet[(uint16_t)i + RX_ATT_WRITE_VALUE];
     controller.le_received = 1;
 }
 
@@ -41,7 +40,7 @@ void att_write_request(uint16_t handle, const uint8_t *packet)
     if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 0)) {
         /* The HID profile never reads the length. The serial path
          * samples it only after selecting the active profile. */
-        receive_value(packet, packet[4] - (int)sizeof(AttWriteHeader));
+        receive_value(packet, att_write_length(packet));
         att_write_complete();
         controller.le_subscribed = 1;
         controller.peer_state = 1;
