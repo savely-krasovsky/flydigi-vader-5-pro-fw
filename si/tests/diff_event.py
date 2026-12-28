@@ -318,4 +318,80 @@ def compare_service(elf, app):
         require(cpu.read(DISPATCHER+1, "BB") == (16, 0), "Broadcast persisted after delivery")
         require(cpu.read(DISPATCHER+12, "I") == (NAME+24,), "Owner update lost")
     pair.check("System event dispatch")
+    counts, visited = pair.results()
+    extra, coverage = compare_timeout(elf, app)
+    counts.update(extra)
+    return counts, visited | coverage
+
+
+def compare_timeout(elf, app):
+    """A full mailbox delays posting. An unanswered post times out on tick 4000."""
+    from context import TASK_ENTRY
+    from idle import Startup
+    from kernel import READY, SCHEDULER, TICKS
+    from p33 import WRITE
+
+    class Reset(Exception):
+        pass
+
+    class ScheduledEvents(Storage, Startup):
+        def __init__(self, **kwargs):
+            super().__init__(seed=False, **kwargs)
+            self.start_stacks()
+
+        def p33_access(self, op, address, value):
+            if op == WRITE and address == 0xA0 and value & 16:
+                raise Reset
+
+    pair = MemoryPair(elf, app, ((SCHEDULER, 52), (READY, 268), (CURRENT, 20),
+                                 (DISPATCHER, 36), (CRC_LOCK, 80)), ScheduledEvents)
+    pair.call("mailbox_init", 0x279C)
+    for cpu in pair.both:
+        cpu.write(NAME, "12s", b"app_core")
+        cpu.write(EVENT, "B3xIIII", 4, 0x43484700, 5, 0, 0)
+    pair.call("task_launch", 0x1E29986, TASK_ENTRY, NAME)
+    owner = pair.call("task_find", 0x14EA, NAME, result=True)
+    queue = pair.call("mailbox_find", 0x1552, owner, result=True)
+    pair.windows += ((queue, 80 + 128),)
+    for cpu in pair.both:
+        cpu.track_task(TASK_ENTRY, owner)
+        require(cpu.start(scheduler=True) == owner, "Initial event owner")
+        require(cpu.invoke("event_register", 0x1E2A152, 2, CALLBACK) == owner,
+                "First registration launches sys_event")
+    pair.check("Register before event startup")
+
+    for cpu in pair.both:
+        for _ in range(32):
+            require(cpu.invoke("task_post", 0x259E, NAME, 0x400001, 0, 0) == owner and
+                    cpu.cpu.r[0] == 0, "Fill event owner's mailbox")
+        require(cpu.invoke("event_post", 0x1E2A1F8, EVENT) == owner and
+                cpu.read(queue+56, "I") == (32,), "Full mailbox before retry")
+    pair.check("Dispatch into full mailbox")
+    for cpu in pair.both:
+        require(cpu.invoke("task_flush", 0x25A2) == owner, "Drain event owner's mailbox")
+        require(cpu.tick() == owner and cpu.read(queue+56, "I") == (0,), "Early retry")
+        require(cpu.tick() == owner and cpu.read(queue+56, "I") == (6,), "Two-tick retry")
+        header, callback, flags, event, context, sem = cpu.read(queue+80, "6I")
+        listener, = cpu.read(DISPATCHER+28, "I")
+        ident, = cpu.read(listener+24, "H")
+        require(header == (0x30000005 | ident << 8) and
+                (callback, flags, event, context) == (CALLBACK, 0x202, CURRENT, 0),
+                "Pending event callback")
+        require(cpu.read(sem+36, "I") == (1,), "Dispatcher awaiting completion")
+    pair.check("Dispatch after mailbox retry")
+
+    # Leave this callback in the owner's queue. The system task's real
+    # semaphore wait must expire exactly 40 seconds after posting.
+    for cpu in pair.both:
+        for _ in range(3999):
+            require(cpu.tick() == owner, "Premature event timeout")
+        try:
+            cpu.tick()
+        except Reset:
+            require(cpu.read(TICKS, "I") == (4002,), "Event timeout tick")
+        else:
+            raise AssertionError("Expected event timeout reset")
+    require(0x1E2A14E in pair.factory.visited, "Expected event_abort")
+    require(pair.factory.p33.accesses == pair.rebuilt.p33.accesses, "Event timeout P33 sequence")
+    pair.check("Event timeout reset")
     return pair.results()
