@@ -152,6 +152,42 @@ def compare_pending(elf, app):
     delays(pair, 1, 40)
     require(event(pair) == bytes.fromhex("03 0b 16 0000") + PEER + b"\1\0", "Connection failed")
     require(event(pair) == IDLE, "Returned to idle")
+    counts, coverage = pair.results()
+    extra, visited = disconnect_audio(elf, app)
+    counts.update(extra)
+    coverage.update(visited)
+    return counts, coverage
+
+
+def disconnect_audio(elf, app):
+    # Let receive and detach publish the ownership flags themselves.
+    # The second audio packet is still in the radio queue at disconnect.
+    pair, link = connected(elf, app, DecoderPort)
+    rx_pool, used = 0xB55C, 0x114C6
+    initial = pair.call("buffer_largest", 0x1E2AF84, rx_pool, result=True)
+    for cpu in pair.both:
+        cpu.write(FIRST+6, "B", 1)
+        cpu.write(FIRST+14, "H", 0x41)
+        cpu.write(FIRST+24, "I", READY)
+        cpu.write(FIRST+80, "I", 2)
+        cpu.write(DATA, "III", FIRST, 0x406, 0x13)
+    packet = enqueue(pair, 2, bytes.fromhex("03 00 41 00") + b"abc", queue=link+232)
+    require(pair.factory.read(packet+12, "BBB") == (0, 0, 0), "Initial packet ownership")
+    pair.call("lmp_receive", 0x1E1F1F6, FIRST, budget=50000)
+    require(pair.factory.read(packet+12, "BBB") == (1, 1, 1) and
+            pair.factory.read(PENDING, "II") == (packet, packet), "Pending audio packet")
+    enqueue(pair, 2, bytes.fromhex("02 00 41 00") + b"de", queue=link+232)
+    require(pair.call("lmp_audio_queued", 0x1E1F840, FIRST, result=True) == 5,
+            "Pending and unread audio payload")
+    pair.call("lmp_connection_command", 0x1E1FEF2, DATA, budget=100000)
+    delays(pair, 20, 2, 40)
+    require(pair.factory.read(READY+56, "I") == (3,), "Two audio packets and detach wakeup")
+    require(pair.factory.read(PENDING, "II") == (PENDING, PENDING) and
+            pair.factory.read(ALLOCATED, "B") == (0,), "Pending queue and frame released")
+    require(pair.call("buffer_largest", 0x1E2AF84, rx_pool, result=True) == initial and
+            pair.factory.read(used, "h") == (0,), "Restored RX pool and quota")
+    require(event(pair) == bytes.fromhex("05 04 00 0800 13") and event(pair) == IDLE,
+            "Audio disconnect notifications")
     return pair.results()
 
 
