@@ -36,7 +36,7 @@ KERNEL_RAM(unlock) void interrupt_unlock(void)
                      : "memory");
 }
 
-/* BR23 stores vectors in the last 256 bytes of internal RAM. A control
+/* BR23 stores vectors in the last 256 bytes of the low RAM bank. A control
  * word covers eight sources, with the enable bit below the priority. */
 #define VECTORS     ((InterruptHandler volatile *)0x2bf00)
 #define IRQ_CONTROL ((volatile unsigned *)0x10f100)

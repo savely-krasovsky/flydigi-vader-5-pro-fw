@@ -337,8 +337,8 @@ typedef enum {
     MODE_FLASHPLAY
 } ControllerMode;
 
-/* The linker supplies the shared controller RAM. Native packet encoders
- * only require the address and the layout of the published fields. */
+/* initial.c owns the controller workspace. Packet encoders only need
+ * its address and the layout of the published fields. */
 extern union ControllerMemory controller_memory;
 
 static inline Controller *controller_workspace(void)
