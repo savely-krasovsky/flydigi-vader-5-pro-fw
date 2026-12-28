@@ -103,6 +103,8 @@ $(OUT)/link/bluetooth.o: CFLAGS += -mllvm -likely-branch-weight=4 -mllvm -static
 # Small biases in the sampling path keep the four report modes in order.
 $(OUT)/input/feedback.o $(OUT)/input/service.o: CFLAGS += \
     -mllvm -likely-branch-weight=51 -mllvm -unlikely-branch-weight=50
+# Keep the selected motion path ahead of the raw stick fallback.
+$(OUT)/profile/motion.o: CFLAGS += -mllvm -likely-branch-weight=2
 # Test the track index before flushing previously active touch contacts.
 $(OUT)/profile/output.o: CFLAGS += -mllvm -rotation-max-header-size=0
 # The button maps and feedback bindings test the index before the loop.
