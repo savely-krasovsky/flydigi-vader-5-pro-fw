@@ -150,6 +150,23 @@ def open_code(rows, instructions, visited):
     return sorted(entries, key=lambda entry: (-entry["size"], entry["offset"]))
 
 
+def code_range_coverage(rows, instructions, visited):
+    """A code range can contain multiple functions. Exclude data and table-only spans."""
+    total = complete = 0
+    missed = []
+    for row in rows:
+        start = row["offset"]
+        code = instructions.intersection(range(start, start + row["size"]))
+        if not code:
+            continue
+        total += 1
+        if code.isdisjoint(visited):
+            missed.append(row["section"])
+        elif code <= visited:
+            complete += 1
+    return dict(total=total, reached=total - len(missed), complete=complete, missed=missed)
+
+
 def execution_gaps(rows, instructions, visited):
     """Group unvisited instruction bytes by their original link range."""
     missing = instructions - visited
@@ -210,13 +227,16 @@ def report(app, output):
     for name, item in inventory.items():
         extra = f", {item['nonzero']} nonzero" if "nonzero" in item else ""
         print(f"{name:26} {item['bytes']:7} bytes, {item['exact']:6} exact{extra}")
+    coverage = code_range_coverage(matches["ranges"], mapped, visited)
+    print(f"Code ranges reached: {coverage['reached']}/{coverage['total']}, "
+          f"{coverage['complete']} with all instruction bytes visited")
     gaps = execution_gaps(matches["ranges"], mapped, visited)
     unvisited = mapped - visited
     require(sum(g["bytes"] for g in gaps) == len(unvisited), "Missing instruction count")
     require(sum(g["bytes"] for g in gaps if g["status"] == "exact") ==
             len(unvisited & identical), "Missing exact instruction count")
     print(f"Unvisited instruction bytes: {len(unvisited)} "
-          f"({len(unvisited & identical)} exact, {len(unvisited - identical)} open)")
+          f"({len(unvisited & identical)} in exact ranges, {len(unvisited - identical)} outside)")
     pending = open_code(matches["ranges"], mapped, visited)
     factory = Machine(app=app)
     rebuilt = Machine(elf=output / "layout.elf")
@@ -239,7 +259,8 @@ def report(app, output):
             print(f"{row['section']:32} {row['size']:8} {row['placed_bytes']:8} "
                   f"{diff if diff is not None else '-':>10} {trace:>26}")
     summary = dict(instructions=count, table_bytes=len(tables), instruction_bytes=len(mapped),
-                   regions=areas, gaps=gaps, open_code=pending, file_inventory=inventory)
+                   regions=areas, gaps=gaps, open_code=pending, file_inventory=inventory,
+                   code_range_coverage=coverage)
     (output / "regions.json").write_text(json.dumps(summary, indent=2) + "\n")
 
 

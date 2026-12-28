@@ -8,7 +8,8 @@ from pi32v2_emu.encoding import TABLE, enc
 from factory_code import branch_target, coverage_by_area, switch_table
 from machine import DATA, FLASH
 from trace_slots import byte_ranges, parallel_slots
-from research.regions import (compare_calls, compare_instructions, direct_calls, execution_gaps,
+from research.regions import (code_range_coverage, compare_calls, compare_instructions,
+                              direct_calls, execution_gaps,
                               file_inventory, implementation_map, open_code)
 
 
@@ -72,6 +73,17 @@ class RegionTests(unittest.TestCase):
         self.assertEqual(compare_instructions(a, b, 32, len(body)),
                          dict(original=6, built=6, same_form=6, identical=1,
                               register_only=3, register_bytes=4))
+
+    def test_code_ranges_exclude_data_and_do_not_count_partial_traces_as_complete(self):
+        rows = [dict(section="jumper", offset=0, size=6),
+                dict(section="data", offset=6, size=2),
+                dict(section="partial", offset=8, size=4),
+                dict(section="cold", offset=12, size=4)]
+        # The jump table occupies bytes 2..5. The final pair belongs to no range.
+        code = {0, 1, *range(8, 18)}
+        reached = {0, 1, 8, 9, 16, 17}
+        self.assertEqual(code_range_coverage(rows, code, reached),
+                         dict(total=3, reached=2, complete=1, missed=["cold"]))
 
     def test_open_code(self):
         rows = [dict(section="small", offset=0, size=2, status="unplaced", different_bytes=None),

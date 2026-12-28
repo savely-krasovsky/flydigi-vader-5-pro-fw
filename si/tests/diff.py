@@ -7,6 +7,7 @@ import os
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+from execution_limits import classify, reviewed_ranges
 from factory_code import coverage_by_area, survey
 
 import diff_access_code
@@ -43,6 +44,7 @@ import diff_ccm
 import diff_clock
 import diff_classic_acl
 import diff_classic_clock
+import diff_classic_faults
 import diff_classic_irq
 import diff_classic_sleep
 import diff_classic_start
@@ -155,6 +157,11 @@ GAMEPAD_STAGES = {
 }
 
 
+# These tests supply a queue at the missing TWS peer's fixed address.
+# Keep their observations separate until after expanding parallel slots.
+TWS_QUEUE_TESTS = diff_tws_data.ISOLATED_TRANSFERS
+
+
 def compare_all(probes, app, jobs):
     if jobs == 1:
         for compare, elf in probes:
@@ -179,6 +186,8 @@ def run(elf, application, *, component=None, sdk=False, jobs=1):
     digests = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
     app = reference(application)
     visited = set()
+    tws_queue = set()
+    tws_groups = {}
     cases = 0
     comparisons = (diff_link.compare, diff_input.compare, diff_bus.compare, diff_bus.compare_drivers,
                     diff_input_loop.compare, diff_input_loop.compare_switch,
@@ -273,13 +282,14 @@ def run(elf, application, *, component=None, sdk=False, jobs=1):
                     diff_classic_acl.compare, diff_classic_acl.compare_sdp,
                     diff_baseband.compare_acl, diff_classic_clock.compare,
                     diff_classic_clock.compare_irq, diff_classic_clock.compare_supervision,
+                    diff_classic_faults.compare,
                     diff_voice.compare, diff_voice.compare_links,
                     diff_voice.compare_packets, diff_voice.compare_schedule,
                     diff_tws.compare_keys, diff_tws.compare_sbc, diff_tws.compare_link,
                     diff_tws.compare_power, diff_tws.compare_media, diff_tws.compare_lmp,
                     diff_tws_data.compare_requests, diff_tws_data.compare_recovery,
-                    diff_tws_data.compare_transfer, diff_tws_data.compare_missing,
-                    diff_tws_data.compare_retransmit,
+                    diff_tws_data.compare_receive,
+                    *TWS_QUEUE_TESTS,
                     diff_classic_sleep.compare, diff_classic_start.compare, diff_controller_task.compare,
                     diff_link_control.compare, diff_link_control.compare_requests,
                     diff_link_control.compare_commands,
@@ -377,9 +387,16 @@ def run(elf, application, *, component=None, sdk=False, jobs=1):
         if compare in GAMEPAD_STAGES:
             stage_cases += groups[group]
         cases += groups[group]
-        visited.update(offsets)
+        if compare in TWS_QUEUE_TESTS:
+            tws_groups[group] = groups[group]
+            tws_queue.update(offsets)
+        else:
+            visited.update(offsets)
     size = len(app)
-    extra = parallel_slots(Machine(app=app).cpu, visited)
+    cpu = Machine(app=app).cpu
+    without_queue = visited | parallel_slots(cpu, visited)
+    visited.update(tws_queue)
+    extra = parallel_slots(cpu, visited)
     reached = visited | extra
     for path, digest in digests.items():
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
@@ -391,13 +408,27 @@ def run(elf, application, *, component=None, sdk=False, jobs=1):
                    instruction_bytes=len(reached),
                    pc_bytes=len(visited), parallel_bytes=len(extra),
                    parallel_ranges=byte_ranges(extra), ranges=byte_ranges(reached))
+    if len(tws_groups) != len(TWS_QUEUE_TESTS) or not without_queue <= reached:
+        raise ValueError("Inconsistent TWS queue coverage")
+    summary["isolated_tws_queue"] = dict(
+        groups=tws_groups, cases=sum(tws_groups.values()),
+        additional_bytes=len(reached - without_queue), ranges=byte_ranges(reached - without_queue),
+        instruction_bytes_without_queue=len(without_queue),
+    )
     if component is not None:
         summary.update(component=component.name, component_sha256=digests[component])
     if standalone:
         areas, _, _ = survey(app)
         summary["areas"] = coverage_by_area(areas, reached, extra)
-        mapped = sum(map(len, areas.values()))
+        code = set().union(*areas.values())
+        limits = classify(code, reached, reviewed_ranges(cpu))
+        summary["execution_limits"] = limits
+        mapped = len(code)
         summary["mapped_bytes"] = mapped
+        print(f"Without the isolated TWS queue: {len(without_queue)}/{mapped} "
+              f"({len(without_queue)/mapped:.2%})")
+        print(f"Unvisited bytes: {limits['reviewed_bytes']} in documented paths, "
+              f"{limits['other_bytes']} elsewhere")
         print(f"Standalone instruction coverage: {len(reached)}/{mapped} ({len(reached)/mapped:.2%}), "
               f"{mapped-len(reached)} unvisited bytes")
     report.write_text(json.dumps(summary, indent=2) + "\n")

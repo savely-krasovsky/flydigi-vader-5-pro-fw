@@ -216,9 +216,10 @@ the two RSSI words high first and uses the low sample to request a change
 in peer power. [Radio tests](../tests/diff_radio_rx.py) split a packet at every
 byte after its header, observe its delivery through the link manager and
 retry blocked banks after releasing memory. They check the 96-byte stack
-frame on the ROM copy of both a start and a continuation. The drain still
-differs in instruction selection and register allocation. A reentrant
-drain preserves the busy latch without sampling either bank. With
+frame on the ROM copy of both a start and a continuation. The receive
+loop [matches the original](verification.md#factory-image-identity) in
+the SDK layout build. A reentrant drain preserves the busy latch
+without sampling either bank. With
 `SI_RAM_ORDER=1`, the tests also compare individual reads and writes across
 the two links, LMP connections, exchange RAM, ACL buffers and quotas.
 Separate cases exercise receive status, supervision time, oscillator
@@ -324,9 +325,11 @@ that this gamepad uses a TWS peer.
 It suppresses unchanged state until a refresh and uses a separate countdown
 for eSCO. Tests check both repetition rules, the map and exchange-memory
 updates, and handling of power and slot requests. The sender always clears
-the optional clock offset. With a nonzero offset the receiver would read
-a frame pointer at the offset of `RadioLink.frame` from zero, inside RAM
-code on this board. That branch has not been exercised.
+the optional clock offset. The [clock tests](../tests/diff_tws.py) also
+supply a nonzero offset on receive. The handler reads a frame pointer at
+the offset of `RadioLink.frame` from zero, inside RAM code at `0xe4`.
+The emulator supplies three halfwords at that pointer to check clock and
+phase adjustments across a slot boundary. The code bytes stay intact.
 
 [Link manager synchronization](../bluetooth/tws_lmp.c) transfers 48 bytes
 from the connection, preserving any active eSCO state. A four-byte
@@ -355,10 +358,16 @@ reuses a packet. The [tests](../tests/diff_tws_data.py) reassemble 1,540 bytes,
 check a one-byte continuation and [completion order](../bluetooth/tws_complete.c),
 and exercise exhaustion of the transmit pool.
 
-The peer link is absent here. To exercise this code in isolation the test puts
-an empty user queue at the offset of `RadioLink.user` from zero, in place
-of eight bytes of P33 code that the test never calls. This setup changes
-neither firmware binary. It does not model a working TWS radio.
+The peer link is absent here. With P33 code intact, the receive tests
+exercise acknowledgements when the transmit pool is full and inspect the
+first fragment at `transmit_shrink`, before the queue insertion. Three
+isolated tests also exercise the transfer queue. Controller startup runs
+`p33_read` first. Then each fixture places a queue at the offset of
+`RadioLink.user` from zero, replacing eight bytes of that routine at
+RAM address `0xf8` in its emulator. No P33 reads run after that change.
+The report separates the additional coverage of these three tests.
+Both firmware files stay unchanged. These tests do not establish a
+working TWS radio on the board.
 
 The [local media queue](../bluetooth/tws_media.c) allows three outstanding
 frames. An acknowledgement covers every queued frame. In this build the
