@@ -2,6 +2,7 @@
 #include "profile/axis.h"
 #include "profile/track.h"
 #include "reconstruction/ram.h"
+#include "reconstruction/startup.h"
 
 enum { CHORD_WINDOW = 3, KEEP_BUTTON = 0x80 };
 
@@ -132,7 +133,7 @@ static inline bool blocks_follow(unsigned axis)
     return false;
 }
 
-static inline void follow_axis(unsigned axis)
+static inline __attribute__((always_inline)) void follow_axis(unsigned axis)
 {
     MappingState *state = &controller.mapping;
     uint8_t *cooldown = &state->cooldown[axis], *ticks = &state->active_ticks[axis];
@@ -157,9 +158,12 @@ static inline void follow_axis(unsigned axis)
     if (state->activity[axis] > 0) {
         if (!*cooldown)
             track_start_axis(AXIS_SOURCE + axis);
-        *ticks = 5;
+        *(volatile uint8_t *)ticks = 5;
     } else if (*ticks) {
         (*ticks)--;
+        /* Keep the right-stick decrement separate from its refresh. */
+        if (axis)
+            __asm__("" : : "r"(ticks));
     }
 }
 
@@ -177,8 +181,8 @@ static inline void direction_buttons(unsigned axis)
     /* The right stick owns sources 64..67, the left 68..71. */
     unsigned group = 1 - axis;
     uint8_t *last = &controller.axis_directions[group];
-    if (state->activity[axis] < 81) {
-        *last = 0;
+    if (__builtin_expect(state->activity[axis] < 81, false)) {
+        *(volatile uint8_t *)last = 0;
         return;
     }
     uint8_t direction = axis_direction(state->filtered_x[axis], state->filtered_y[axis]);
@@ -202,18 +206,21 @@ static inline void direction_buttons(unsigned axis)
     *last = mask;
 }
 
-static inline void ease_right(bool moving)
+static inline void ease_right(uint8_t moving)
 {
+    /* A held stick and a running track independently inhibit the start.
+     * Keep the previous activity byte until after scanning all tracks. */
+    uint8_t active = 0;
     MappingState *state = &controller.mapping;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
         unsigned type = controller.tracks[i].type;
         if (type >= MAP_RIGHT_AXIS && type <= MAP_PAN)
-            moving = true;
+            active = 1;
     }
-    if (state->activity[1] > 0 && !moving)
+    if (!(moving | active) && state->activity[1] > 0)
         track_start_axis(AXIS_SOURCE + 1);
     if (state->activity[1] > 0) {
-        state->active_ticks[1] = 1;
+        *(volatile uint8_t *)&state->active_ticks[1] = 1;
     } else if (state->active_ticks[1]) {
         state->active_ticks[1]--;
     }
@@ -230,7 +237,7 @@ void mapping_controls(void)
 
     /* Both sticks belong to the same sample. Capture all four coordinates
      * before either normalization overwrites the raw axis values. */
-    bool moving = state->activity[1] != 0;
+    uint8_t moving = state->activity[1];
     state->x[0] = input->axes[0] - 128;
     state->y[0] = input->axes[1] - 128;
     state->x[1] = input->axes[2] - 128;
@@ -246,7 +253,7 @@ void mapping_controls(void)
     state->activity[2] = 0;
     /* The left stick can follow or emit direction buttons. Only the
      * right stick uses the previous sample to start an easing track. */
-    switch (mapping.axes[0].type) {
+    switch (startup.mapping.axes[0].type) {
         case MAP_DIRECTION:
             direction_buttons(0);
             break;
@@ -254,7 +261,7 @@ void mapping_controls(void)
             follow_axis(0);
             break;
     }
-    switch (mapping.axes[1].type) {
+    switch (startup.mapping.axes[1].type) {
         case MAP_DIRECTION:
             direction_buttons(1);
             break;
