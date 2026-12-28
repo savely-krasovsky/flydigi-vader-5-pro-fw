@@ -265,9 +265,11 @@ builder fills 31 bytes in `SHT_NOBITS` sections. The three alignment
 bytes after the active sniff count stay outside the object total.
 The four gaps between RAM functions contain five nonzero bytes and remain in the
 188,452-byte instruction denominator. The remaining 4,661 bytes are
-all zero. They include the 64-byte debug guard at the start of the RAM
-copy. The [layout tests](../tests/test_layout.py) check its contents and
-the position of the code that follows it. Zero contents alone do not
+all zero. The `unassigned_data.parts` field gives file ranges for the
+64-byte debug guard, the 4,480-byte window between allocator state and
+clock limits, and the other 117 bytes. The [independent link](building.md#independent-application)
+uses the window for private data. The [layout tests](../tests/test_layout.py)
+check the guard and the position of the code that follows it. Zero contents alone do not
 establish the purpose of a span or make it available for other uses.
 
 Without the SDK, 6,922 more instruction bytes and 1,761 more data bytes
@@ -282,20 +284,23 @@ bytes outside those ranges. The `differences_by_section` object and
 `differences_outside_sections` list in `flat_image` are both empty.
 
 To check the file geometry independently, run
-`readelf -lW si/out/sdk/layout.elf` and order the three nonempty
-`PT_LOAD` segments by physical address. Subtract the flash base
+`readelf -lW si/out/sdk/layout.elf` and order the six `PT_LOAD` segments
+with nonzero file sizes by physical address. Subtract the flash base
 `0x1e000c0` from each address to obtain the file offsets.
 
 | Offset in the application | Bytes from ELF | Zero bytes to the next segment |
 | --- | ---: | ---: |
-| `0x0` | 192,966 | 66 |
-| `0x2f208` | 20,356 | 4,480 |
+| `0x0` | 192,966 | 2 |
+| `0x2f1c8` | 20,140 | 12 |
+| `0x34080` | 13 | 27 |
+| `0x340a8` | 120 | 4 |
+| `0x34124` | 104 | 4,480 |
 | `0x3530c` | 80 | 0 |
 
-The three segments supply 213,402 bytes. The two gaps account for
-4,546 of the 4,661 zero bytes outside the instruction map and the
-named RAM objects. The other 115 are already in the segments.
-This split by segment is independent of the split by named range.
+The six segments supply 213,423 bytes. The image builder fills the
+remaining 4,525 bytes with zeros. These include 31 of the 128 bytes
+in zero-initialized RAM objects and 4,494 of the 4,661 remaining bytes
+outside the instruction map. The other 167 bytes are in the segments.
 
 The variable-name clock query and eight out-of-line SDK adapters run in
 the [component link](building.md), preserving the original fill between

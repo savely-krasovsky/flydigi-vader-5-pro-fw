@@ -2,15 +2,18 @@
 
 After [setup](../README.md#tools-and-reference), run
 `make -C si SDK=1 regions` from the repository root. In
-`si/out/sdk/regions.json`, each entry in `gaps` lists half-open **file
+`si/out/sdk/regions.json`, `gaps` covers the 2,048 bytes missed by the
+layout and component tests together. Each entry lists half-open **file
 offsets** under `ranges`. The PCs below are **execution addresses** in
 the [factory map](../tests/factory/layout.map). These observations apply
 to the paths described here. They add no bytes to measured coverage.
 
 ## Standalone application
 
-`make -C si practical` writes the execution report for the independently
-linked application. The current factory instruction map contains 188,452
+`make -C si practical` writes `si/out/sdk/application-execution.json`.
+Each entry in `areas` lists the standalone gaps under `unvisited_ranges`.
+These include two four-byte defaults in `gamepad_service` that only the
+component probes reach. The current factory instruction map contains 188,452
 bytes. The public entry points and full gamepad loop reach 186,396 bytes
 (98.91% of that map). The table groups the remaining 2,056 bytes by the
 provider of the corresponding factory span. The exact column refers
