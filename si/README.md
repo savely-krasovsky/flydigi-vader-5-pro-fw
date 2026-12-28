@@ -61,7 +61,7 @@ to `audit`, `diff`, `practical` or `match`.
 
 With the factory layout and SDK, **1,693 of 1,697 ranges** match in full
 (187,669 bytes, 86.11% of the application). A separate comparison at all
-file offsets finds 208,678 equal bytes (95.75%), including the entire
+file offsets finds 209,010 equal bytes (95.90%), including the entire
 24,980-byte RAM load image. All differences fall within [four remaining
 functions](docs/verification.md#remaining-byte-differences).
 
