@@ -18,7 +18,7 @@ to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,882 | 50 |
+| C | 2,886 | 46 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -37,7 +37,7 @@ count only the original instructions that the emulator executes.
 
 ### C code outside exact ranges
 
-The following accounts for all 50 bytes. These observations explain why a
+The following accounts for all 46 bytes. These observations explain why a
 test can miss a path. None grant additional execution or matching credit.
 
 * [The Bluetooth task](#home-and-the-shutdown-exit) accounts for 16 bytes.
@@ -54,15 +54,14 @@ test can miss a path. None grant additional execution or matching credit.
   `0x1e24f86` (10 bytes). The path through `0x1e24f16` carries 0 or 3.
   The other predecessor assigns 1 at `0x1e24f72`. Retries go straight
   to `0x1e2533a` or `0x1e25330` and skip the reload.
-* In `lmp_slave`, `lmp_master` and `radio_drain_rx`, three self-branches
-  follow calls to `cpu_assert_debug`. They occupy two bytes each at
-  `0x1e1e8ec`, `0x1e1ec98` and `0x1e22f96`. The callee masks interrupts
-  and loops at `0x1e003b0`.
+* In `radio_drain_rx`, a two-byte self-branch at `0x1e22f96` follows
+  `cpu_assert_debug`. The callee masks interrupts and loops at `0x1e003b0`.
 
-The equivalent self-branches in `lmp_decode` and `classic_link_control`
-at `0x1e1dc16` and `0x1e203d4` are now in exact ranges. The same holds
-for a six-byte error path in [the pairing handler](../bluetooth/lmp_pair.c)
-at `0x1e1d048`. All ten bytes still count as unvisited.
+The same self-branches in `lmp_decode`, `lmp_slave`, `lmp_master` and
+`classic_link_control` at `0x1e1dc16`, `0x1e1e8ec`, `0x1e1ec98` and
+`0x1e203d4` are now in exact ranges. The same holds for a six-byte error
+path in [the pairing handler](../bluetooth/lmp_pair.c) at `0x1e1d048`.
+All fourteen bytes still count as unvisited.
 
 ## Nonblocking sends and empty registration tables
 

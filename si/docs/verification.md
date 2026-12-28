@@ -197,13 +197,13 @@ complete matching ranges.
 
 | Factory file content | Bytes | In exact ranges |
 | --- | ---: | ---: |
-| Instructions within function ranges | 188,444 | 154,968 |
-| Inline switch tables | 2,398 | 1,764 |
+| Instructions within function ranges | 188,444 | 157,886 |
+| Inline switch tables | 2,398 | 1,914 |
 | Other data in comparison ranges | 22,309 | 22,309 |
 | Zero-initialized objects in the RAM copy | 128 | 0 |
 | Between RAM functions in the instruction map | 8 | 0 |
 | Remaining bytes outside the instruction map | 4,661 | 0 |
-| Total | 217,948 | 179,041 |
+| Total | 217,948 | 182,109 |
 
 The last three groups include half-open file offsets and counts of
 nonzero bytes. The reset vector copies the 128 zero bytes to objects
@@ -219,23 +219,21 @@ stay the same across both profiles.
 
 ## Remaining byte differences
 
-The SDK layout has **1,689 exact ranges out of 1,697**. At fixed file
-offsets, 189,486 bytes agree (86.94%). All 28,462 differences are inside
-the eight open factory spans. The last column compares the
+The SDK layout has **1,691 exact ranges out of 1,697**. At fixed file
+offsets, 193,003 bytes agree (88.55%). All 24,945 differences are inside
+the six open factory spans. The last column compares the
 original span with the same offsets in `layout.bin`, including any bytes
 after a shorter compiled function. A different length still disqualifies
 the complete range in `match`.
 
 | Factory function | Original size | Built size | Different positions |
 | --- | ---: | ---: | ---: |
-| `host_acl` | 9,630 | 9,270 | 9,264 |
-| `gamepad_service` | 8,400 | 8,130 | 6,139 |
-| `classic_rx_irq` | 5,998 | 5,998 | 4,801 |
+| `host_acl` | 9,630 | 9,512 | 8,927 |
+| `gamepad_service` | 8,400 | 8,132 | 5,828 |
+| `classic_rx_irq` | 5,998 | 5,998 | 4,696 |
 | `bluetooth_task` | 3,288 | 3,288 | 2,872 |
-| `host_task` | 2,272 | 2,272 | 1,463 |
-| `lmp_slave` | 1,948 | 1,948 | 1,711 |
+| `host_task` | 2,272 | 2,272 | 1,424 |
 | `radio_drain_rx` | 1,454 | 1,454 | 1,198 |
-| `lmp_master` | 1,120 | 1,120 | 1,014 |
 
 Run `make -C si SDK=1 match` to reproduce the last column. In
 `si/out/sdk/matches.json`, `flat_image.differences_by_section` lists
@@ -246,6 +244,14 @@ adapters now run in the [component link](building.md). This also
 preserves the original fill between functions. All 24,980 bytes copied
 to RAM match, including the bytes excluded from the range count.
 
+Both Classic link dispatchers match in full. The
+[outgoing handler](../bluetooth/lmp_master.c) contains 1,036 instruction
+bytes and 84 bytes of inline tables. The [incoming handler](../bluetooth/lmp_slave.c)
+contains 1,882 instruction bytes and 66 bytes of tables. Each keeps the
+decoded fields live across transitions using empty register constraints.
+The [build](building.md#build-and-test-the-recovered-code) runs a separate
+link-time optimization pass for each dispatcher.
+
 All 4,346 bytes of the [Switch dispatcher](../switch/subcommand.c)
 match. A six-to-five branch weight on the transport choice preserves
 the order of the reply paths. The [link event sender](../bluetooth/link_event.c)
@@ -254,7 +260,7 @@ matches all 112 bytes with a [stack-relative argument cursor](building.md).
 The [two center modes](../profile/tick.c) share the call to `track_clamp`.
 The input loop now has all seven inline tables and the same 102 direct
 call targets as the original, counting repeated calls. The function is
-still 270 bytes shorter and some calls occur in a different order.
+still 268 bytes shorter and some calls occur in a different order.
 
 All 144 bytes of [track_load_step](../profile/step.c) match. The
 [predicated drag block](building.md#build-and-test-the-recovered-code)
