@@ -1,9 +1,10 @@
 """Measure the RC timer through IRQ 26 and the P33 timing registers."""
 
+from app_stages import SLEEP_SOURCE, SLEEP_TIMERS, call_stage
 from context import Contexts
 from diff_kernel import KernelPair
-from machine import OK, RETURN, require
-from sleep import POWER
+from machine import OK, RETURN, VECTORS, require
+from sleep import PMU_CONTROL, POWER
 
 CONTROL, COUNT = 0x1E3600, 0x1E3604
 CONTROLLER = 0x7310
@@ -30,6 +31,46 @@ class ClockPair(KernelPair):
         for device in self.both:
             device.p33.accesses.clear()
             device.writes.clear()
+
+
+def compare_sources(elf, app):
+    # Stock startup selects the system crystal. Supply each board setting
+    # immediately after flash routing, before the first source read.
+    pair = ClockPair(elf, app, CLOCK_WINDOWS, Clock)
+    callback = pair.bind_pointer(CONTROLLER + 560, 0x1E0CCDA, "rc_calibrate")
+    vector = pair.bind_pointer(VECTORS + IRQ * 4, 0x1E0CD5C, "rc_timer_irq")
+    for source, startup, running in ((2, 0, False), (1, 0, False),
+                                     (0, 0, False), (0, 125, True)):
+        for cpu, ready, irq in zip(pair.both, callback, vector, strict=True):
+            cpu.store(CONTROLLER + 540, bytes(24))
+            cpu.write(VECTORS + 4 * IRQ, "I", 0)
+            cpu.regs[PMU_CONTROL] = 0
+            cpu.regs[CONTROL] = int(running)
+            cpu.write(POWER + 60, "BB", source, source)
+            cpu.write(POWER + 328, "3I", 24000000, 24000000, startup)
+            cpu.cpu.set_reg(4, POWER + 48)
+            cpu.cpu.set_reg(8, POWER)
+            call_stage(cpu, SLEEP_SOURCE, SLEEP_TIMERS)
+            selector = (0x44, 0x43, 0x71)[source]
+            require(cpu.p33.regs[0x31] == cpu.p33.regs[0x54] == selector,
+                    "PMU and timer clock selection")
+            frequency = 375000 if source == 2 else 24000000
+            overhead = 1500 if source else startup + 3500
+            intervals = (overhead, 1, 1150, 1500, 1500)
+            ticks = [(frequency * us + 999999) // 1000000 for us in intervals]
+            require(cpu.read(POWER + 28, "4I") == (ticks[0], ticks[1], sum(ticks), overhead),
+                    "Startup timing with separately rounded margins")
+            if source == 0:
+                require(cpu.read(CONTROLLER + 540, "B3xB3xB") == (1, 1, 1) and
+                        cpu.read(CONTROLLER + 560, "I") == (ready,) and
+                        cpu.read(VECTORS + 4 * IRQ, "I") == (irq,), "RC startup and vector")
+                writes = [v for address, v in cpu.writes if address == CONTROL]
+                require(writes == ([] if running else [64, 0, 2, 3]),
+                        "Only start a stopped RC timer")
+            else:
+                require(cpu.read(VECTORS + 4 * IRQ, "I") == (0,), "No RC vector for a crystal")
+        pair.check("app_core")
+    return pair.results()
 
 
 def compare(elf, app):
