@@ -482,6 +482,14 @@ def compare_image(actual, original, ram_offset, spans=None):
     return result
 
 
+def image_regressions(flat):
+    """Protect the reset copy and all bytes between comparison ranges."""
+    if flat["ram_different_bytes"]:
+        yield "RAM load image"
+    for start, end in flat["differences_outside_sections"]:
+        yield f"file gap [{start:#x}, {end:#x})"
+
+
 def check(linked, reference, report, verbose, sdk=False):
     app = reference.read_bytes()
     if len(app) != END - FLASH or hashlib.sha256(app).hexdigest() != APPLICATION_SHA:
@@ -559,8 +567,7 @@ def check(linked, reference, report, verbose, sdk=False):
     if sdk:
         flat = compare_image(build_image(linked), app, DATA - FLASH, ranges(sdk))
         summary["flat_image"] = flat
-        if flat["ram_different_bytes"]:
-            failed.append("RAM load image")
+        failed.extend(image_regressions(flat))
     report.write_text(json.dumps(summary, indent=2) + "\n")
     print(f"SI layout link: {totals['exact']} exact ranges, {exact}/{size} ({exact / size:.2%})")
     print(f"Exact code: {totals['code']} bytes ({totals['code'] / size:.2%} of application), "
