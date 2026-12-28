@@ -198,5 +198,26 @@ $(OUT)/layout.elf check-layout: private LINK += -T reconstruction/imports.ld
 $(OUT)/layout.elf: reconstruction/imports.ld
 endif
 
+# clang-tidy with the project's checks. PI32v2 is not a target of clang, so it
+# reads the sources as Thumb code of the old Arm ABI, in which va_list is a
+# plain pointer as here. tools/lint.h stands in for the compiler's builtins.
+# Each file is a target of its own, so that -j runs them side by side.
+CLANG_TIDY ?= clang-tidy
+LINTED := $(SOURCES) $(filter-out sdk/curve.c,$(wildcard sdk/*.c))
+TIDY_FLAGS := --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -mabi=apcs-gnu -std=c11 -ffreestanding \
+              -Wall -Wextra -Wno-unknown-pragmas -Wno-unknown-attributes -I. -include tools/lint.h \
+              -isystem $(abspath $(BIN)../include)
+LINT_TARGETS := $(addprefix lint/,$(LINTED))
+.PHONY: lint $(LINT_TARGETS) compile-commands
+lint: $(LINT_TARGETS)
+$(LINT_TARGETS): lint/%:
+	@$(CLANG_TIDY) --quiet --warnings-as-errors='*' $(TIDY_CHECKS) $* -- $(TIDY_FLAGS)
+# The service records nest macros that repeat their arguments. The checks that
+# walk the whole syntax tree do not get through them.
+lint/bluetooth/services.c: private TIDY_CHECKS := --checks=-bugprone-*,-cert-*,-misc-*,-readability-*
+
+compile-commands:
+	@$(PYTHON) -B ../tools/compile-commands.py si $(LINTED) -- $(TIDY_FLAGS)
+
 # Firmware-only checkouts can omit the comparison and emulator tests.
 include $(wildcard tests/Makefile.inc)
