@@ -31,6 +31,7 @@ def check_limits(symbols):
 def check(elf, binary):
     image, symbols, _ = load_flat(elf, binary)
     require(symbols["__relocate_cfg"] == 1, "Development profile")
+    require(symbols["__ram_load"] > DATA, "Sample modules must exercise the expanded image")
     check_limits(symbols)
     saved = None
     for _ in range(2):

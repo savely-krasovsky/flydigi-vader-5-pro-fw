@@ -69,7 +69,9 @@ regions: match diff
 ifeq ($(SDK),1)
 .PHONY: check-image compare-image verify
 # Exercise the layout image even if IMAGE selects another build for separate goals.
-verify: check check-layout check-main check-development match diff practical diff-axis diff-rumble
+verify: check check-layout check-main check-development match diff practical diff-axis diff-rumble \
+        $(OUT)/development.bin
+	cmp $(OUT)/application.bin $(OUT)/development.bin
 	$(PYTHON) tests/diff_rumble.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/diff_classic_start.py $(OUT)/application.elf "$(REF)"
 	$(PYTHON) tests/image_boot.py $(OUT)/layout.elf $(OUT)/layout.bin "$(REF)"
