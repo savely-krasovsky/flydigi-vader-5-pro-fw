@@ -476,6 +476,54 @@ def page_completion_handoff(elf, app):
     return pair.results()
 
 
+def page_timeout_handoff(elf, app):
+    # Both paths test for a callback before sampling the deadline, then
+    # invoke the callback that owns the page after the clock latch.
+    pair = setup(elf, app, IrqPort)
+    for cpu in pair.both:
+        cpu.write(DEVICE+62, "H", 5)
+        cpu.store(REQUEST, PEER)
+    pair.call("radio_start_page", 0x1E23B8E, 1, 0)
+    request, = pair.factory.read(PAGE, "I")
+    frame, = pair.factory.read(request+108, "I")
+    callback = 0x1DF7270
+    original = [cpu.read(request+112, "I")[0] for cpu in pair.both]
+    expired = ("timeout", request+84, -35 & 0xFFFFFFFF)
+    for cpu in pair.both:
+        armed = []
+
+        def replace(address, width, write, value, cpu=cpu, armed=armed):
+            if address == ALARM and write:
+                armed.append(True)
+            if address == CLOCK and not write and armed:
+                cpu.write(request+112, "I", callback)
+                armed.clear()
+            return cpu.mmio(address, width, write, value)
+
+        def complete(address, status, *_, cpu=cpu):
+            require(cpu.read(request+112, "I") == (0,), "Clear the callback before notification")
+            cpu.events.append(("timeout", address, status))
+
+        cpu.hook(callback, complete)
+        cpu.cpu.set_mmio(replace)
+    fire(pair, TIMEOUT, 145, advance=True)
+    for cpu, previous in zip(pair.both, original):
+        require(cpu.events.count(expired) == 1,
+                "Page retry uses the replacement callback")
+        cpu.write(request+112, "I", previous)
+    receive(pair, frame, GOOD, 160)
+    for cpu in pair.both:
+        require(cpu.events.count(expired) == 2,
+                "Page RX uses the replacement callback")
+    receive(pair, frame, GOOD, 170, bank=1)
+    for cpu in pair.both:
+        cpu.cpu.set_mmio(cpu.mmio)
+        require(cpu.read(request+112, "I") == (0,) and
+                cpu.events.count(expired) == 2,
+                "No further deadline checks after the callback is cleared")
+    return pair.results()
+
+
 def page_address_wrap(elf, app):
     # Swap requests at the clock latch. The old owner releases its valid
     # address before the replacement's byte counter wraps from 255 to 0.
@@ -523,7 +571,7 @@ def compare_page(elf, app):
     require(pair.factory.read(PAGE, "I") == (0,), "Page released")
     verify_link(pair, frame, PEER, 0)
     counts, covered = pair.results()
-    for handoff in (page_completion_handoff, page_address_wrap):
+    for handoff in (page_completion_handoff, page_timeout_handoff, page_address_wrap):
         calls, reached = handoff(elf, app)
         counts += calls
         covered.update(reached)

@@ -52,7 +52,7 @@ static void scan_received(RadioFrame *frame, FhsInfo *peer)
         return;
     radio_gain(frame, true, 0);
     struct PageScan *scan = page_scan;
-    unsigned format = 3;
+    unsigned format;
     switch (scan->substate) {
         case 0:
             radio_frame_phase(frame, 2);
@@ -60,7 +60,7 @@ static void scan_received(RadioFrame *frame, FhsInfo *peer)
             discovery_sync_bit(frame);
             discovery_alarm(16);
             format = 7;
-            break;
+            goto reply;
         case 1: {
             if ((status & 15) != FHS)
                 return;
@@ -85,16 +85,20 @@ static void scan_received(RadioFrame *frame, FhsInfo *peer)
         default:
             return;
     }
+    /* FHS, accept and toggle replies retain the sampled status through this join. */
+    format = 3;
+    __asm__ volatile("" : : "r"(status));
+reply:
     answer_scan(frame, peer, bank, format);
 }
 
+/* Callers check the callback before entering the completion path.
+ * Clock sampling on the timeout path only touches the radio latch. */
 static inline void complete_page(struct Page *request, int status)
 {
     PageCallback callback = request->complete;
-    if (callback) {
-        request->complete = NULL;
-        callback(request->remote.peer.address, status);
-    }
+    request->complete = NULL;
+    callback(request->remote.peer.address, status);
 }
 
 static inline void page_check_timeout(struct Page *request)
@@ -110,16 +114,18 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
 {
     unsigned rx = (~frame->rx_toggle) & 1;
     unsigned bank = frame->tx_toggle & 1;
-    unsigned status = frame->rx_status[rx];
+    register uint16_t status __asm__("r7") = frame->rx_status[rx];
     (void)frame->rx_header[rx];
-    if ((status >> 8) == RX_GOOD)
+    uint8_t flags = status >> 8;
+    if (flags == RX_GOOD)
         radio_gain(frame, true, 0);
     if (status & 15)
         return;
     /* Keep the transmit bank live across the page alarm. */
     register unsigned selected __asm__("r12") = bank;
     __asm__ volatile("" : : "r"(selected));
-    unsigned format = 2, type = 1;
+    unsigned type = 1;
+    register unsigned format __asm__("r8") = 2;
     struct Page *request = page;
     if (!request->substate) {
         discovery_alarm(16);
@@ -140,7 +146,10 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
     request = page;
     ++request->substate;
     radio_set_lt_address(frame, remote->lt_address);
+    __asm__ volatile("" : : "r"(format));
     radio_set_format(frame, request->train, format);
+    /* Retain the sampled status through programming the transmit format. */
+    __asm__ volatile("" : : "r"(status));
     frame->link_control[bank] = 0x4010 | type;
     frame->link_control[bank ^ 1] = 0x4000 | type;
     radio_tx_clear(frame, bank);
@@ -153,7 +162,8 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
         request->clock_offset = classic_device.clock_base;
         discovery_enable_link(frame, true);
         request->frame = NULL;
-        complete_page(request, 0);
+        if (request->complete)
+            complete_page(request, 0);
         radio_open_link(frame, remote, 0, 0);
     } else {
         page_check_timeout(request);
