@@ -8,7 +8,7 @@ from board import CONTROLLER
 from charging import FULL_TIMER, INPUT_TIMER
 from diff_memory import MemoryPair
 from machine import OK, RETURN, require
-from p33 import READ
+from p33 import READ, WRITE
 from timers import TIMER_RAM
 from usb import IO as USB_IO
 from wakeup import CHARGER_WAKE, IRQ, PIN_TABLE, RTC, Wakeup, bind_charger_wake
@@ -55,6 +55,13 @@ class PinObserver(Wakeup):
 
     ordered_windows = ((0x2934, 4), (0x7080, 32), (0x7100, 32), (PIN_TABLE, 32))
     pending = None
+    defer_reset = False
+
+    def p33_access(self, op, address, value):
+        if self.defer_reset and op == WRITE and address == 0xA0 and value & 16:
+            self.events.append(("reset", value))
+            return
+        super().p33_access(op, address, value)
 
     def run(self, count):
         if self.pending is None:
@@ -116,6 +123,29 @@ def profile_masks(pair):
                     require(cpu.regs[port + 8] == cpu.regs[port + 32] == 1 | bit, "GPIO input")
                     require(cpu.regs[port + 16] == 1 | (bit if i % 2 else 0), "Wake pull-up")
                     require(cpu.regs[port + 20] == 1 | (0 if i % 2 else bit), "Wake pull-down")
+
+
+def deferred_pad_reset(pair):
+    """Model a delayed P33 reset on unsupported pads in the USB group."""
+    for cpu in pair.both:
+        cpu.defer_reset = True
+        cpu.observe_call(cpu.symbols.get("route_wake", 0x1E0AEE8),
+                         lambda channel, port, line, _, cpu=cpu:
+                         cpu.events.append(("route", channel, port, line)))
+    for pin, r4 in itertools.product((56, 60, 65, 255), (0, 1, 0x80, 0x7F, 0xFFFFFFFF, 0x12345678)):
+        for cpu in pair.both:
+            cpu.cpu.set_reg(4, r4)
+            cpu.write(0x7100, "4B", 1, 1, 2, pin)
+            cpu.p33.regs.update({0xC2: 0x80, 0xA0: 4, 0x90: 0, 0x92: 0})
+        pair.call("wake_pin_configure", 0x1E0AF44, 2, 0x7100)
+        for cpu in pair.both:
+            require(cpu.events == [("reset", 0x14), ("route", 2, 61, r4 & 255)],
+                    "Route the caller's low R4 byte after requesting reset")
+            require(cpu.cpu.get_reg(4) == r4, "Preserve R4 across pad fault")
+            require(cpu.read(PIN_TABLE + 8, "4B") == (1, 1, 2, pin), "Save unsupported pad")
+            regs = cpu.p33.regs
+            require(regs[0x90] == regs[0x92] == 4, "Clear and arm channel after pad fault")
+            require(regs[0xC2] == 0xB0 | (r4 & 15), "Retain upper selector bits and bank D")
 
 
 def compare_routing(elf, app):
@@ -186,6 +216,7 @@ def compare_routing(elf, app):
             require(cpu.read(0, "B") == (1-pin,), "Pin changed during P33 read")
             require(cpu.p33.regs[0x92] == 0x40 | (1 << pin), "Acknowledge latched selector")
         pair.check("RTC pin sample")
+    deferred_pad_reset(pair)
     return pair.results()
 
 

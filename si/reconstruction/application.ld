@@ -13,6 +13,7 @@ SECTIONS
      * unwritten peer record. The empty-store test compares every byte. */
     .kernel 0xd70 : AT(__ram_load + ADDR(.kernel)) {
         *(.ram_code.os.unlock)
+        KEEP(*(.ram_code.os.unlock.guard))
         *(.text.mmu_map .text.mmu_unmap)
         *(.text.context_irq)
         *(.text.mmu_trim .text.mmu_move)

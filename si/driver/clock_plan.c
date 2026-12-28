@@ -1,6 +1,5 @@
 #include "driver/clock_plan.h"
 #include "reconstruction/catalog.h"
-#include "system/arithmetic.h"
 
 const uint8_t system_voltage[CLOCK_PROFILES] = {7, 8, 10, 12};
 
@@ -29,11 +28,17 @@ unsigned clock_target(unsigned hz)
         target = hz;
     if (target > limits.source)
         target = limits.source;
-    /* Even a zero request samples the active limits. Both bounds cover
-     * hz, and the PI32v2 divider returns zero for a stopped clock. */
-    unsigned ratio;
-    PI32_DIVIDE(ratio, target, hz);
-    return ratio * hz;
+    /* The two directions of the divider share one predicated block.
+     * Clamping selects the first, even for a stopped clock, where the
+     * PI32v2 divider returns zero. C division would be undefined. */
+    __asm__("if (%0 >= %1) {\n"
+            "    %0 = %0 / %1 (u)\n"
+            "} else {\n"
+            "    %0 = %1 / %0 (u)\n"
+            "}"
+            : "+r"(target)
+            : "r"(hz));
+    return target * hz;
 }
 
 const uint32_t pll_outputs[] = {192000000, 137000000, 320000000, 480000000};

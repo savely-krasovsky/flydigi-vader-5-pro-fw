@@ -114,7 +114,7 @@ static void transfer_stack(Task *running, Task *next)
  * RETS across the page transfers without spilling a second context to
  * SSP. The IRQ resumes directly with the selected task in r0, outside
  * the ordinary C return convention. */
-_Noreturn void stack_switch(void)
+void stack_switch(void)
 {
     unsigned resume;
     __asm__ volatile("%0 = rets" : "=r"(resume) : : "memory");
@@ -123,10 +123,8 @@ _Noreturn void stack_switch(void)
     transfer_stack(running, next);
     scheduler_switched();
     __asm__ volatile("r0 = %[task]\n"
-                     "rets = %[resume]\n"
-                     "rts"
+                     "rets = %[resume]"
                      :
                      : [task] "r"(next), [resume] "r"(resume)
                      : "r0", "memory");
-    __builtin_unreachable();
 }

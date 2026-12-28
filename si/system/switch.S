@@ -26,6 +26,17 @@ context_irq:
     sti
     rti
     .size context_irq, .-context_irq
+    /* The word after RTI is outside the saved-context path. */
+    rts
+
+/* Both interrupt mask routines end in RTS followed by a self-branch.
+ * Keep the guards outside the C symbols and next to their returns. */
+    .section .ram_code.os.lock.guard,"ax",@progbits
+.Llock_guard:
+    goto .Llock_guard
+    .section .ram_code.os.unlock.guard,"ax",@progbits
+.Lunlock_guard:
+    goto .Lunlock_guard
 
 /* An exception can interrupt either stack. Save all processor state
  * before calling the board's reset handler. Never return into the fault. */

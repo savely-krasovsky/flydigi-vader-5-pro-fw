@@ -120,7 +120,8 @@ static Gpio *wake_port(uint8_t number)
 }
 
 /* The USB pair uses the high-threshold inputs for wake, as do the GPIO banks. */
-static bool configure_usb_wake(uint8_t index, uint8_t number, bool falling, uint8_t *line)
+static unsigned configure_usb_wake(uint8_t index, uint8_t number, bool falling,
+                                   unsigned initial_line)
 {
 #define USB_WAKE_INPUT(pin)                                                                        \
     do {                                                                                           \
@@ -140,20 +141,19 @@ static bool configure_usb_wake(uint8_t index, uint8_t number, bool falling, uint
     switch (number) {
         case USB_DP:
             USB_WAKE_INPUT(USB_DP);
-            *line = 8;
-            return true;
+            return 8;
         case USB_DM:
             USB_WAKE_INPUT(USB_DM);
-            *line = 9;
-            return true;
+            return 9;
         default:
             wake_pin_fault();
-            return false;
+            return initial_line;
     }
 #undef USB_WAKE_INPUT
 }
 
-static bool configure_aux_wake(uint8_t index, uint8_t number, bool falling, uint8_t *line)
+static unsigned configure_aux_wake(uint8_t index, uint8_t number, bool falling,
+                                   unsigned initial_line)
 {
     switch (number) {
         case AUX_PIN0:
@@ -161,23 +161,26 @@ static bool configure_aux_wake(uint8_t index, uint8_t number, bool falling, uint
                 falling_edge(index);
             else
                 rising_edge(index);
-            *line = 10;
-            return true;
+            return 10;
         case AUX_PIN1:
             if (falling)
                 falling_edge(index);
             else
                 rising_edge(index);
-            *line = 11;
-            return true;
+            return 11;
         default:
             wake_pin_fault();
-            return false;
+            return initial_line;
     }
 }
 
 void wake_pin_configure(uint8_t index, const WakePin *pin)
 {
+    /* A P33 reset normally ends execution. If the pad fault handler
+     * returns, the original code routes the low byte of the caller's
+     * R4. Capture it before any register reuse, including in GPIO. */
+    register unsigned initial_line __asm__("r4");
+    __asm__ volatile("" : "=r"(initial_line));
     /* GPIO rechecks the caller's pull and edge after enabling input.
      * USB and auxiliary pads use the saved edge. */
     WakePin *saved = &wake_pins[index];
@@ -226,20 +229,14 @@ void wake_pin_configure(uint8_t index, const WakePin *pin)
             break;
         }
         case USB_DP: {
-            uint8_t line;
-            /* Unsupported pads request a P33 reset. If it returns, the original
-             * handler continues with a stale line number. Stop at the fault. */
-            if (!configure_usb_wake(index, number, falling, &line))
-                return;
+            unsigned line = configure_usb_wake(index, number, falling, initial_line);
             wake_clear(index);
             wake_enable_pin(index);
             route_wake(index, USB_DP, line);
             break;
         }
         case AUX_PIN0: {
-            uint8_t line;
-            if (!configure_aux_wake(index, number, falling, &line))
-                return;
+            unsigned line = configure_aux_wake(index, number, falling, initial_line);
             wake_clear(index);
             wake_enable_pin(index);
             route_wake(index, AUX_PIN0, line);

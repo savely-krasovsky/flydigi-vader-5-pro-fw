@@ -129,6 +129,16 @@ def compare_blocking(elf, app):
     run("queue_send", 0x1D78, (QUEUE, source), high, 1)
     run("queue_send", 0x1D78, (QUEUE, source), high, 0)
     run("queue_receive", 0x1AAE, (QUEUE, target, 0, 0), high, 1)
+    # Expiring a blocked receive must leave the destination untouched
+    # and unlink the waiter, whether it would have consumed or peeked.
+    for peek_only in (0, 1):
+        sentinel = 0xfeedbeef ^ peek_only
+        for machine in (factory, rebuilt):
+            machine.write(target, "I", sentinel)
+        run("queue_receive", 0x1AAE, (QUEUE, target, 2, peek_only), low)
+        run("waiting for data", None, (), low)
+        run("receive timeout", None, (), high, 0)
+        require(factory.read(target, "I") == (sentinel,), "Timed out receive copied data")
     run("semaphore_create", 0x2424, (QUEUE, 0), high)
     for timeout in (1, 2, 3, 10, 31):
         run("semaphore_wait", 0x2442, (QUEUE, timeout), low)

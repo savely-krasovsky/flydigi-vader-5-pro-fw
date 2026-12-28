@@ -7,7 +7,7 @@ from machine import ELF, load_elf
 
 from tools.image import assemble
 from tools.place import Input, gaps, place
-from tools.layout import (Range, compare_body, constant_pool, local_section, module_address,
+from tools.layout import (Range, compare_body, compare_image, constant_pool, local_section, module_address,
                           provider, source_ranges)
 
 
@@ -20,6 +20,15 @@ class ImageTests(unittest.TestCase):
         self.assertEqual(compare_body(True, b"abcdx", b"abcd"), ("size", None))
         self.assertEqual(compare_body(False, b"abcd", b"abcd"), ("unplaced", None))
         self.assertEqual(compare_body(False, b"", b"abcd"), ("unplaced", None))
+
+    def test_flat_image_includes_fill_and_ram(self):
+        original = b"ab\0\0cd\0f"
+        self.assertEqual(compare_image(b"abx\0cd\0f", original, 4),
+                         dict(equal_bytes=7, different_bytes=1, ram_bytes=4, ram_different_bytes=0))
+        self.assertEqual(compare_image(b"abx\0XdYf", original, 4),
+                         dict(equal_bytes=5, different_bytes=3, ram_bytes=4, ram_different_bytes=2))
+        with self.assertRaises(ValueError):
+            compare_image(original[:-1], original, 4)
 
     def test_ram_load_address(self):
         segments = [(0x1012, 2, b"xy"), (0x1000, 0x1000, b"ok")]
@@ -140,7 +149,8 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(provider(irq, {irq.section}, True), "assembly")
         reset = Range(24, 32, ".text.si_reset", "exact")
         self.assertEqual(provider(reset, {reset.section}, True), "assembly")
-        for name in (".text.context_start", ".text.mmu_move", ".text.interrupt_unlock"):
+        for name in (".text.context_start", ".text.mmu_move", ".text.stack_switch",
+                     ".text.interrupt_lock", ".text.interrupt_unlock", ".text.clock_target"):
             mixed = Range(32, 44, name, "exact")
             self.assertEqual(provider(mixed, {name}, True), "assembly")
         sdk = Range(32, 44, ".text.format", "exact", True)
