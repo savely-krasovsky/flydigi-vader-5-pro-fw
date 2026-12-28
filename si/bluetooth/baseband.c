@@ -12,11 +12,13 @@ void radio_tx_clear(RadioFrame *frame, unsigned slot)
 }
 
 Baseband baseband;
-struct PageScan *page_scan;
-struct InquiryScan *inquiry_scan;
-struct Page *page;
-struct Inquiry *inquiry;
-struct RandomPage *random_page;
+
+#pragma data_seg(".classic_rf_data")
+struct Page *page = NULL;
+struct PageScan *page_scan = NULL;
+struct Inquiry *inquiry = NULL;
+struct InquiryScan *inquiry_scan = NULL;
+struct RandomPage *random_page = NULL;
 
 /* The baseband maintains separate lists for live links and for the
  * packets owned by the radio. Callers hold the controller lock. */

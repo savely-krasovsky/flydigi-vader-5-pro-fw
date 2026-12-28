@@ -7,8 +7,6 @@
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/sniff_window.h"
 
-uint8_t active_sniff_links;
-
 uint8_t sniff_primary(LmpConnection *connection)
 {
     bool assigned = primary_sniff != NULL;

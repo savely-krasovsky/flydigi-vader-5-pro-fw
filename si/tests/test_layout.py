@@ -116,17 +116,21 @@ class PlacementTests(unittest.TestCase):
         # scheduler and radio objects belong to the zero-state subtotal.
         with Path(ELF).open("rb") as stream:
             image = ELFFile(stream)
-            slots = image.get_section_by_name(".os_data")
-            self.assertEqual(slots["sh_type"], "SHT_PROGBITS")
-            self.assertEqual((slots["sh_addr"], slots.data()), (0x28E4, bytes(56)))
+            initialized = {".os_data": (0x28E4, 56), ".ble_ll_data": (0x4DF8, 12),
+                           ".classic_lmp_data": (0x4EB8, 12), ".classic_rf_data": (0x4F5C, 20)}
+            for name, (address, size) in initialized.items():
+                section = image.get_section_by_name(name)
+                self.assertEqual(section["sh_type"], "SHT_PROGBITS")
+                self.assertEqual((section["sh_addr"], section.data()), (address, bytes(size)))
             sections = {i for i, section in enumerate(image.iter_sections())
                         if section["sh_addr"] < DATA_SIZE and
-                        (section["sh_type"] == "SHT_NOBITS" or section.name == ".os_data")}
+                        (section["sh_type"] == "SHT_NOBITS" or section.name in initialized)}
             copied = {byte for _, start, size in copied_zeros(image)
                       for byte in range(start, start + size)}
             objects = {byte for symbol in image.get_section_by_name(".symtab").iter_symbols()
                        if symbol["st_info"]["type"] == "STT_OBJECT" and symbol["st_shndx"] in sections
                        for byte in range(symbol["st_value"], symbol["st_value"] + symbol["st_size"])}
+        self.assertTrue(copied.isdisjoint(range(0x4EB9, 0x4EBC)))  # Padding after the sniff count.
         self.assertEqual(len(copied), 128)
         self.assertEqual(objects, copied)
 
