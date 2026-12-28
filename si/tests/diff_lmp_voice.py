@@ -293,6 +293,11 @@ def compare_incoming(elf, app):
                                     (esco, 2, (14, 79), bytes([254, 2, 127, 12, 13]))):
         require(process(pair, pdu) == state, "Host decides")
         require(event(pair) == b"\4\x0a"+PEER+bytes([0, 0, 0, kind]), "Synchronous request")
+        other_accept = 0x429 if kind == 0 else 0x409
+        voice, = pair.factory.read(FIRST+124, "I")
+        require(process(pair, command=other_accept) == state, "Ignore acceptance for the other bearer")
+        require(pair.factory.read(FIRST+124, "I") == (voice,) and pop(pair, link) is None,
+                "Keep the pending voice request without replying")
         process(pair, command=0x40a, parameters=pack("<I", 13))
         require(pop(pair, link) == reply, "Reject synchronous link")
         require(pair.factory.read(FIRST+124, "I") == (0,), "Release parameters")

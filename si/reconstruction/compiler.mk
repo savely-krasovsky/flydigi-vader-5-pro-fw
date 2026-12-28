@@ -66,6 +66,8 @@ $(addprefix $(OUT)/bluetooth/,radio_test_rx.o radio_test_tx.o): CFLAGS += -fallo
 # context_irq already saved every register. Apply the naked calling
 # convention after C lowering so the backend emits only RTS at the handoff.
 $(OUT)/system/stack.o: CFLAGS += -mllvm -force-attribute=stack_switch:naked
+# Share the short voice response tails in the slave state machine.
+$(OUT)/bluetooth/lmp_slave.o: CFLAGS += -mllvm -tail-merge-size=2
 # Keep a shared return for wireless presets. A moderate branch weight keeps
 # the history expansion out of line without moving the low-band read.
 $(OUT)/switch/rumble.o: CFLAGS += -mllvm -disable-tail-duplicate -mllvm -likely-branch-weight=6
