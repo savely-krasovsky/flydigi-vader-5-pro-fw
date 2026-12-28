@@ -349,10 +349,6 @@ static bool adjust_esco(LmpConnection *connection, EscoParameters *parameters)
             limit = 4;
     }
     bool changed = false;
-    {
-        register const FirmwareCatalog *table __asm__("r3") = &catalog;
-        __asm__ volatile("" : : "r"(table));
-    }
     if (parameters->window > limit) {
         parameters->window = limit;
         changed = true;
@@ -491,14 +487,11 @@ int lmp_slave(LmpConnection *connection, ReceivePacket *packet, const uint32_t *
     }
     int repeat = 0;
     do {
-        /* Keep both opcode bytes and the command and format pointers live on retries. */
+        /* Keep both opcode bytes and the command pointer live on retries. */
         register uint8_t dispatch_opcode __asm__("r6") = opcode;
         register uint8_t dispatch_extended __asm__("r14") = extended;
         register const uint32_t *dispatch_command __asm__("r11") = command;
-        register const FirmwareCatalog *dispatch_catalog __asm__("r3") = &catalog;
-        __asm__(""
-                : "+r"(dispatch_opcode), "+r"(dispatch_extended)
-                : "r"(dispatch_command), "r"(dispatch_catalog));
+        __asm__("" : "+r"(dispatch_opcode), "+r"(dispatch_extended) : "r"(dispatch_command));
         opcode = dispatch_opcode;
         extended = dispatch_extended;
         switch (connection->stage) {
