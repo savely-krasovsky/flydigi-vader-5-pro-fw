@@ -33,14 +33,19 @@ $(OUT)/bluetooth/link_event.o: bluetooth/link_event.c tools/cursor.py $(COMPILE_
 	$(PI32_CLANG) -target pi32v2 -mcpu=r3 -ffunction-sections $(OPT) -Xclang -disable-llvm-passes \
 	    -x ir -c $(@:.o=.local.ll) -o $@
 
-# Optimize the master dispatcher on its own. Including it in the main LTO
+# Optimize each LMP dispatcher separately. Including either in the main LTO
 # changes the order of functions in the controller archive. A relocatable
 # LTO link would reserve a PIC register on R3. Keep the compiler's object
 # with all references intact for the normal, strict final link.
-$(OUT)/bluetooth/lmp_master.o: bluetooth/lmp_master.c $(COMPILE_RULES)
+# The slave also exports three helpers and a format string in their own
+# sections. Inline its local handlers and share short voice response tails.
+$(OUT)/bluetooth/lmp_slave.o: LMP_LINK_FLAGS := --plugin-opt=-function-sections \
+    --plugin-opt=-data-sections --plugin-opt=-inline-threshold=1500 --plugin-opt=-tail-merge-size=2 \
+    -u lmp_supports_ssp -u lmp_calculate_key -u lmp_slave_initial -u esco_fields
+$(addprefix $(OUT)/bluetooth/,lmp_master.o lmp_slave.o): $(OUT)/%.o: %.c $(COMPILE_RULES)
 	@mkdir -p $(@D)
 	$(PI32_CLANG) $(CFLAGS) $(OPT) -MMD -MP -MT $@ -MF $(@:.o=.d) -c $< -o $(@:.o=.bc)
-	$(BIN)lto-wrapper --plugin-opt=mcpu=r3 --plugin-opt=obj-path=$@ -e lmp_master \
+	$(BIN)lto-wrapper --plugin-opt=mcpu=r3 --plugin-opt=obj-path=$@ -e $(@F:.o=) $(LMP_LINK_FLAGS) \
 	    --unresolved-symbols=ignore-all -o $@.elf $(@:.o=.bc)
 
 # Preserve zero-duration drag division and predicate the straight-line

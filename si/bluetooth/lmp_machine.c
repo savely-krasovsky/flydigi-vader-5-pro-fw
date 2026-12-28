@@ -1,18 +1,9 @@
 #include "bluetooth/lmp_machine.h"
-#include "bluetooth/capabilities.h"
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/transport.h"
 #include "reconstruction/literals.h"
 
 static const char stop_fields[] = "ev1";
-
-uint8_t lmp_supports_ssp(const LmpConnection *connection)
-{
-    if ((hci_info.features[0][6] & 8) && (hci_info.features[1][0] & 1) &&
-        (connection->features[6] & 8) && (connection->extended_features[0] & 1))
-        return 1;
-    return 0;
-}
 
 void lmp_encryption_enabled(unsigned handle)
 {

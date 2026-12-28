@@ -200,6 +200,19 @@ for the native C modules. It enables hardware repeat loops for memory
 operations such as copying the USB control state in
 [`hid_set_report`](../usb/features.c).
 
+The [outgoing](../bluetooth/lmp_master.c) and [incoming](../bluetooth/lmp_slave.c)
+Classic link dispatchers each have a separate LTO pass. Clang first optimizes
+each state handler, then the LTO pass inlines those handlers into the retry
+loop. Including the dispatchers in the main pass can reorder functions from
+the controller archive. The R3 linker also reserves a register for position
+independent code when invoked with `-r`.
+
+The build keeps each compiler object via `--plugin-opt=obj-path`. Only the
+temporary link for that object permits missing callees. Its temporary
+`.o.elf` is never used as an input. The ordinary links resolve the original
+relocations in the compiler object and run the same [address checks](#link-checks)
+as for other modules.
+
 The [link event sender](../bluetooth/link_event.c) closes the variadic cursor
 before the fourth argument reuses its slot. Clang normally keeps a pointer
 to the record in a register across the loop. The [cursor pass](../tools/cursor.py)
