@@ -205,7 +205,10 @@ class FrameLoop(TimedFrame):
                 return packets
             elif pc in (port, reply):
                 kind, packet, length = c.r[:3]
-                require(2 <= length <= 258, "HCI transfer")
+                # A command or an event has at most 258 bytes. An ACL packet
+                # has its header and a frame of the MTU that the pad asks for.
+                limit = 4 + 4 + 672 if kind == 2 else 258
+                require(2 <= length <= limit, "HCI transfer")
                 packets.append((kind, self.load(packet, length)))
             else:
                 require(expected_ticks and c.status == IDLE, "Unexpected idle before input")

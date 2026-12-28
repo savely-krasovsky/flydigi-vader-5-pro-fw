@@ -80,7 +80,8 @@ The [MCU emulation](../switch/mcu.c) reports version 5.24. A
 A tag has 540 bytes, or 135 pages of four. A read returns them in two parts of
 245 and 295 bytes, with up to four page ranges in front of the first. A nonzero
 selector, which counts from one, returns a single page. The
-[tests](../tests/diff/test_diff_switch_report.py) use a synthetic tag.
+[tests](../tests/diff/test_diff_switch_report.py) use a synthetic tag. A
+[scenario](../tests/scenario/test_switch_console.py) reads and writes one over Bluetooth.
 
 ## Vibration
 

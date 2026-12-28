@@ -64,6 +64,7 @@ against this image and the factory's.
 | [Wireless](../tests/scenario/test_arm_wireless.py) | The first table above |
 | [Cable](../tests/scenario/test_arm_switch.py) | The second table, input, motion and vibration up to Main's PWM |
 | [Classic](../tests/scenario/test_arm_classic.py) | A Bluetooth and a Switch session with a simulated host, and reconnection after a reset |
+| [Console](../tests/scenario/test_switch_console.py) | A Switch session in which the host asks: subcommands, both flash pages, the NFC reader |
 | [Flashplay](../tests/scenario/test_arm_flashplay.py) | A mapping written and played over LE |
 
 `make diff TARGET=si T=arm_switch` runs one of these. The clocks of the
