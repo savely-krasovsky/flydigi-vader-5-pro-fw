@@ -32,13 +32,8 @@ def run(elf, binary, stock):
     image, symbols, relocated = load_flat(elf, binary)
     if stock is not None:
         app = reference(stock)
-        require(len(image) == len(app), "The comparison needs the original RAM load address")
         pointers = boot_pointers(symbols, relocated=relocated)
         compare_initial_data(app, image, symbols, pointers)
-        equal = sum(a == b for a, b in zip(image, app, strict=True))
-        zeros = sum(a == b == 0 for a, b in zip(image, app, strict=True))
-        print(f"Raw file: {equal}/{len(app)} equal positions ({equal/len(app):.2%}), "
-              f"including {zeros} coincident zeros")
     Boot = boot_model()
     boots = frames = transfers = hci = 0
     for mode, action in itertools.product((15, 18, 19, 20), (1, 3)):

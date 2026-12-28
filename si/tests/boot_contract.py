@@ -28,7 +28,7 @@ def check_geometry(symbols, length):
     stock_end = DATA + DATA_SIZE
     limit = SDFILE_ROOT + PROTECTED_END - APP_OFFSET - CONFIG_SIZE if development else stock_end
     load = symbols["__ram_load"]
-    require(load == symbols["__flash_end"] and load >= DATA and load % 4 == 0 and
+    require(load == symbols["__flash_end"] and load > FLASH and load % 4 == 0 and
             symbols["__ram_size"] == DATA_SIZE and load + DATA_SIZE <= limit,
             "BR23 RAM load")
     require(FLASH + length == symbols["__external_load"] == load + DATA_SIZE,
@@ -78,8 +78,9 @@ def compare_initial_data(stock, image, symbols, pointers):
     if pointers.fields:
         pointers.bind(0x29A8, 0x1E04824, symbols["patterns_upload"])
         pointers.bind(0x29B8, 0x1E04910, symbols["led_upload"])
-    offset = DATA - FLASH + INITIAL_DATA
-    require(pointers.expected(INITIAL_DATA, stock[offset:]) == image[offset:],
+    original = stock[DATA - FLASH + INITIAL_DATA:]
+    linked = image[symbols["__ram_load"] - FLASH + INITIAL_DATA:]
+    require(pointers.expected(INITIAL_DATA, original) == linked,
             "Initialized RAM differs before startup")
 
 

@@ -47,17 +47,20 @@ def load_elf(data):
     require(FLASH < high <= 0x2000000, "Invalid PI32v2 flash bounds")
     contents = tuple((s["sh_addr"], s.data()) for s in sections if s["sh_type"] != "SHT_NOBITS")
     symbols = {}
-    imports = {}
+    absolute = {}
     for symbol in image.get_section_by_name(".symtab").iter_symbols():
         if not symbol.name or symbol["st_shndx"] == "SHN_UNDEF":
             continue
         address = symbol["st_value"]
         symbols[symbol.name] = address
-        if (symbol["st_shndx"] == "SHN_ABS" and FLASH <= address < DATA
-                and symbol.name != "__flash_start"):
-            imports[address] = symbol.name
+        if symbol["st_shndx"] == "SHN_ABS" and symbol.name != "__flash_start":
+            absolute[address] = symbol.name
+    # The debug limit at __ram_load is a boundary, even for a program
+    # shorter than the factory one. Component imports still refer to stock.
+    ram_load = symbols["__ram_load"]
+    imports = {pc: name for pc, name in absolute.items() if FLASH <= pc < (ram_load or DATA)}
     # Reserve flash for the load image of the RAM segments as well.
-    end = max(high, symbols.get("__ram_load", DATA) + DATA_SIZE)
+    end = max(high, ram_load + symbols["__ram_size"])
     require(end <= 0x2000000, "Invalid PI32v2 RAM load bounds")
     return end, contents, symbols, imports
 

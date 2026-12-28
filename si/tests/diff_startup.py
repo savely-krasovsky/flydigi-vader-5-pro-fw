@@ -6,11 +6,21 @@ from diff_boot import PARAMETERS
 from diff_clock import ClockPort
 from diff_reset import load_image, reset
 from kernel import READY, RUNNING, SCHEDULER
-from machine import IRQ_STACK, OK, VECTORS, require
+from machine import DATA, IRQ_STACK, OK, VECTORS, require
 from memory import BASE, POOL_WINDOWS, STACKS, TABLE, VALID
 from p33 import WRITE
 
 KEY = 0x101044
+FLASH_END = 0x101070
+
+
+def startup_io(factory, linked):
+    """The debug unit must stop fetching code where each RAM copy begins."""
+    limit = linked.symbols["__ram_load"]
+    write = (FLASH_END, 4, True, DATA)
+    require(factory.regs[FLASH_END] == DATA and write in factory.io, "Factory flash limit")
+    expected = [(FLASH_END, 4, True, limit) if event == write else event for event in factory.io]
+    return expected, {**factory.regs, FLASH_END: limit}
 
 
 class Startup(ClockPort):
@@ -19,7 +29,7 @@ class Startup(ClockPort):
     def __init__(self, **options):
         super().__init__(**options)
         self.regs.update(dict.fromkeys((0x1E00C0, 0x101040, KEY, 0x101050, 0x101054, 0x101058,
-                                        0x10105C, 0x101070, 0x101074, 0x10F0D0, 0x10F0D8,
+                                        0x10105C, FLASH_END, 0x101074, 0x10F0D0, 0x10F0D8,
                                         0x10F0DC, 0x10F1C0), 0))
         self.cpu.mmu(BASE, 0x30000, TABLE, 7, VALID, VALID-1)
         self.cpu.irq_setup(VECTORS, 60)
@@ -132,13 +142,13 @@ def compare(elf, app):
             cpu.exception()
         for start, size in (*POOL_WINDOWS, (STACKS, 204), (SCHEDULER, 56), (READY, 268), (0x6D3C, 80)):
             require(factory.load(start, size) == rebuilt.load(start, size), f"Startup RAM {start:#x}")
-        require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "Startup registers")
+        require(startup_io(factory, rebuilt) == (rebuilt.io, rebuilt.regs), "Startup registers")
         visited.update(factory.coverage())
     factory, rebuilt = Startup(app=app), Startup(elf=elf)
     load_image(rebuilt, elf)
     for cpu in (factory, rebuilt):
         cpu.idle_failure()
-    require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "Fallback registers")
+    require(startup_io(factory, rebuilt) == (rebuilt.io, rebuilt.regs), "Fallback registers")
     for start, size in (*POOL_WINDOWS, (STACKS, 204), (SCHEDULER, 56), (READY, 268)):
         require(factory.load(start, size) == rebuilt.load(start, size), f"Fallback RAM {start:#x}")
     visited.update(factory.coverage())

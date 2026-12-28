@@ -14,6 +14,10 @@ from timers import LINE as TIMER1_IRQ
 
 
 def check_limits(symbols):
+    # Removing code can move the RAM copy before its original load address.
+    load = DATA - 4
+    trial = dict(symbols, __ram_load=load, __flash_end=load, __external_load=load + DATA_SIZE)
+    check_geometry(trial, load + DATA_SIZE - FLASH)
     # Check the last legal word and the next one for each flash layout.
     for development, growth in ((0, 0), (1, 2164)):
         load = DATA + growth
