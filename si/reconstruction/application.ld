@@ -72,6 +72,7 @@ SECTIONS
      * stack then contains a file mode pointer and a PC from sd_open. */
     .descriptors catalog_end : AT(ADDR(.descriptors)) {
         *(.rodata.sdp_services)
+        *.lto.o(.rodata.address_reply)
         *(.rodata.otg_port .rodata.idle_app_name .rodata.charger_name)
         */bluetooth/commands.o(.rodata.*)
         /* The empty command format shares the terminator of "(null)". */
@@ -119,6 +120,7 @@ SECTIONS
         */driver/power.o(.text.power.watchdog .text.watchdog_set .text.power_timeout)
         /* Place the task definitions beside the application entry points. */
         *(.rodata.task_configs)
+        */usb/mass.o(.rodata.mass_interface)
     }
     .board 0x1e02b30 : AT(ADDR(.board)) {
         */driver/rtc_gpio.o(.text .text.*)
@@ -145,6 +147,7 @@ SECTIONS
         *.lto.o(.text.switch.reports .text.switch_end_write)
         */storage/*.o(.text .text.*)
         *.lto.o(.text.file_* .text.sd_*)
+        */input/reports.o(.rodata.xinput_buttons)
         board_end = .;
     }
     /* The fixed-length link has room for the allocator after the
@@ -166,7 +169,7 @@ SECTIONS
     }
     ASSERT(board_limit <= ADDR(.vm) &&
            (board_services_start == flash_tail || board_services_end <= ADDR(.vm) ||
-            (board_services_start == channels_end && board_services_end <= ADDR(.catalog))),
+            (board_services_start == radio_tables_end && board_services_end <= ADDR(.services))),
            "Device and input code overlaps record access")
     .profiles vm_end : AT(ADDR(.profiles)) {
         */profile/mapping.o(.text .text.*)
@@ -201,16 +204,6 @@ SECTIONS
         INCLUDE reconstruction/tws_channels.ld
         channels_end = .;
     }
-    .constants constants_start : AT(constants_load) {
-        /* Keep the fractional PLL table with the device constants after
-         * the system code, leaving room for the host and Switch profiles. */
-        *(.rodata EXCLUDE_FILE (*/bluetooth/radio_pll.o) .rodata.*)
-    }
-    ASSERT(channels_end <= ADDR(.catalog) &&
-           (constants_start == private_end || constants_start + SIZEOF(.constants) <= ADDR(.catalog)),
-           "Profiles or constants overlap the catalog")
-    ASSERT(constants_start >= __flash_start || constants_start + SIZEOF(.constants) <= ADDR(.data.clock_limits),
-           "Private data and tables overlap clock limits")
     .radio names_end : AT(ADDR(.radio)) {
         */bluetooth/*.o(.text .text.*)
         *.lto.o(.text.idle_start .text.idle_stop .text.idle_timeout)
@@ -236,7 +229,21 @@ SECTIONS
     .apps : AT(ADDR(.apps)) {
         */system/apps.o(.text .text.*)
     }
+    .radio_tables : AT(ADDR(.radio_tables)) {
+        *.lto.o(.rodata.basic_* .rodata.enhanced_* .rodata.refresh_encryption)
+        radio_tables_end = ALIGN(4);
+    }
     ASSERT(. <= ADDR(.services), "Radio and app handlers overlap services")
+    .constants constants_start : AT(constants_load) {
+        /* Keep the fractional PLL table and charger operations with the
+         * device constants, leaving room for the host and Switch profiles. */
+        *(.rodata EXCLUDE_FILE (*/bluetooth/radio_pll.o */driver/devices.o) .rodata.*)
+    }
+    ASSERT(channels_end <= ADDR(.catalog) &&
+           (constants_start == private_end || constants_start + SIZEOF(.constants) <= ADDR(.catalog)),
+           "Profiles or constants overlap the catalog")
+    ASSERT(constants_start >= __flash_start || constants_start + SIZEOF(.constants) <= ADDR(.data.clock_limits),
+           "Private data and tables overlap clock limits")
     .tasks services_end : AT(ADDR(.tasks)) {
         */system/*.o(.text .text.*)
         *.lto.o(.text.system.timer .text.heap.* .text.event_*)
@@ -252,6 +259,7 @@ SECTIONS
     }
     .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }
     .rodata : AT(ADDR(.rodata)) {
+        */driver/devices.o(.rodata.charger_ops)
         *(.rodata .rodata.* .crypto_const .classic_lmp_auth_const .classic_lmp_const)
         flash_tail = ALIGN(4);
     }
@@ -267,12 +275,12 @@ stack_allocator_start = __relocate_cfg ? board_end : flash_tail;
 board_limit = __relocate_cfg ? stack_allocator_end : board_end;
 move_board_services = __relocate_cfg && board_limit + SIZEOF(.board_services) > ADDR(.vm);
 move_ecc = __relocate_cfg && radio_end + SIZEOF(.micro_ecc) + SIZEOF(.controller_library)
-           + SIZEOF(.apps) > ADDR(.services);
-/* Only one group fits at the end of flash. If both grow, use the space
- * vacated by the read-only tables for the board services. */
-board_services_start = move_board_services ? (move_ecc ? channels_end : flash_tail) : board_limit;
+           + SIZEOF(.apps) + SIZEOF(.radio_tables) > ADDR(.services);
+/* Only one group fits at the end of flash. If both grow, board services
+ * follow the radio tables in the space vacated by the curve library. */
+board_services_start = move_board_services ? (move_ecc ? radio_tables_end : flash_tail) : board_limit;
 move_constants = __relocate_cfg && channels_end + SIZEOF(.constants) > ADDR(.catalog);
-constants_start = move_constants || (move_board_services && move_ecc) ? private_end : channels_end;
+constants_start = move_constants ? private_end : channels_end;
 ecc_start = move_ecc ? flash_tail : radio_end;
 controller_library_start = move_ecc ? radio_end : ecc_end;
 code_end = __relocate_cfg ? flash_tail : stack_allocator_end;
