@@ -133,7 +133,9 @@ static inline bool blocks_follow(unsigned axis)
     return false;
 }
 
-static inline __attribute__((always_inline)) void follow_axis(unsigned axis)
+/* Follow and ease both return true when the current hold must decay.
+ * Starting or blocking a track updates the timer directly. */
+static inline __attribute__((always_inline)) bool follow_axis(unsigned axis)
 {
     MappingState *state = &controller.mapping;
     uint8_t *cooldown = &state->cooldown[axis], *ticks = &state->active_ticks[axis];
@@ -146,7 +148,7 @@ static inline __attribute__((always_inline)) void follow_axis(unsigned axis)
             state->left_block--;
         *ticks = 0;
         *cooldown = 0;
-        return;
+        return false;
     }
     if (*cooldown)
         (*cooldown)--;
@@ -158,13 +160,10 @@ static inline __attribute__((always_inline)) void follow_axis(unsigned axis)
     if (state->activity[axis] > 0) {
         if (!*cooldown)
             track_start_axis(AXIS_SOURCE + axis);
-        *(volatile uint8_t *)ticks = 5;
-    } else if (*ticks) {
-        (*ticks)--;
-        /* Keep the right-stick decrement separate from its refresh. */
-        if (axis)
-            __asm__("" : : "r"(ticks));
+        *ticks = 5;
+        return false;
     }
+    return true;
 }
 
 static inline uint8_t press_direction(uint8_t previous, unsigned bit)
@@ -206,7 +205,7 @@ static inline void direction_buttons(unsigned axis)
     *last = mask;
 }
 
-static inline void ease_right(uint8_t moving)
+static inline bool ease_right(uint8_t moving)
 {
     /* A held stick and a running track independently inhibit the start.
      * Keep the previous activity byte until after scanning all tracks. */
@@ -220,10 +219,10 @@ static inline void ease_right(uint8_t moving)
     if (!(moving | active) && state->activity[1] > 0)
         track_start_axis(AXIS_SOURCE + 1);
     if (state->activity[1] > 0) {
-        *(volatile uint8_t *)&state->active_ticks[1] = 1;
-    } else if (state->active_ticks[1]) {
-        state->active_ticks[1]--;
+        state->active_ticks[1] = 1;
+        return false;
     }
+    return true;
 }
 
 void mapping_controls(void)
@@ -258,18 +257,26 @@ void mapping_controls(void)
             direction_buttons(0);
             break;
         case MAP_FOLLOW:
-            follow_axis(0);
+            if (follow_axis(0) && state->active_ticks[0])
+                state->active_ticks[0]--;
             break;
     }
+    /* The right stick has a single countdown for follow and ease. */
+    bool decay = false;
     switch (startup.mapping.axes[1].type) {
         case MAP_DIRECTION:
             direction_buttons(1);
             break;
         case MAP_EASE:
-            ease_right(moving);
+            decay = ease_right(moving);
             break;
         case MAP_FOLLOW:
-            follow_axis(1);
+            decay = follow_axis(1);
             break;
+    }
+    if (decay && state->active_ticks[1]) {
+        state->active_ticks[1]--;
+        /* Keep this store distinct from the follow timer refresh. */
+        __asm__("" : : "r"(&controller));
     }
 }
