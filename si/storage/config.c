@@ -7,6 +7,8 @@
 #include "storage/header.h"
 #include <string.h>
 
+const char config_path[] = "mnt/sdfile/app/cfg_tool.bin";
+
 enum {
     MAX_BODY = 800,
     OVERRIDE_OFFSET = 512,

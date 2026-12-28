@@ -157,7 +157,6 @@ SECTIONS
         *(.text.vm_erased)
         */storage/vm_collect.o(.text .text.*)
         *(.text.vm_start)
-        *(.text.vm_accept)
         *(.text.vm.access)
         */storage/vm_write.o(.text .text.*)
         *(.text.power.resume .text.sleep_system_irq)
