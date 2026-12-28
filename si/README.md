@@ -65,9 +65,9 @@ file offsets finds 196,443 equal bytes (90.13%), including the entire
 24,980-byte RAM load image. All differences fall within [six remaining
 functions](docs/verification.md#remaining-byte-differences).
 
-The independently linked application reaches [185,354 of 188,452 mapped
+The independently linked application reaches [185,380 of 188,452 mapped
 instruction bytes](research/coverage.md#standalone-application) in the
-emulator (98.36%). Its functions use different addresses.
+emulator (98.37%). Its functions use different addresses.
 
 | Target | Evidence |
 | --- | --- |

@@ -11,14 +11,14 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 185,354 bytes
-(98.36% of that map). The table groups the remaining 3,098 bytes by the
+bytes. The public entry points and full gamepad loop reach 185,380 bytes
+(98.37% of that map). The table groups the remaining 3,072 bytes by the
 provider of the corresponding factory span. The exact column refers
 to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,828 | 46 |
+| C | 2,802 | 46 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -41,6 +41,12 @@ answers the three halfword reads for the peer clock and phase, including
 the 625 µs slot boundary. The instruction bytes and the pointer read from
 RAM at `0xe4` are unchanged. This checks the arithmetic in the controller.
 Communication with a second device remains untested.
+
+The [SPI tests](../tests/diff_bus.py) first check that `spi_open(0)`
+rejects the missing board route before touching any pins. A separate
+test supplies group A at the `spi_group` boundary for SPI0, as it does
+for group B on SPI2. It runs `spi_open` through the actual multiplexer
+table and checks that only bits 16 and 17 of `IO_MAP0` are cleared.
 
 ### C code outside exact ranges
 
@@ -114,8 +120,10 @@ at `0x1e14578`. The offsets in the second column are decimal.
 For [ADC startup](../driver/adc_start.c) only the gap at file offset
 `0x2c412` belongs to the clock lookup. The [dongle](../link/dongle.c)
 uses the same `sys` pointer for both arguments on its first comparison.
-The six-byte null-configuration assertion at file offset `0xc808` in
-`charger_start` is separate. The **1,022 bytes** in the table cover
+The [missing charger descriptor test](../tests/diff_charge.py) reaches
+the call to `cpu_assert_debug` at file offset `0xc808`. The two-byte
+branch after it never executes because the assertion loops with
+interrupts masked. The **1,022 bytes** in the table cover
 later comparisons and alternate rate selections.
 Changing a clock rate leaves the name and the matching branch unchanged.
 
