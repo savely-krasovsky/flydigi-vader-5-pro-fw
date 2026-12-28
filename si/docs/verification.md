@@ -16,6 +16,13 @@ development tests, compares the factory layout, boots both flat images
 and runs both differential suites with ordered RAM observations. Set
 `DIFF_JOBS` to the number of emulator workers to run in parallel.
 
+Both links also run the [stick sweep](../tests/diff_axis.py) on all
+65,536 signed byte pairs and the [rumble sweep](../tests/diff_rumble.py)
+on each 16-bit field separately for both transports. The independent
+application runs [Classic startup](../tests/diff_classic_start.py)
+through the RX and clock interrupts in sequence. These extra checks
+do not contribute to the differential case counts or execution map.
+
 The final check reconstructs both flat files from their respective ELFs,
 checks the reference and ELF hashes recorded by each suite and compares
 the names and case counts of the shared test groups. The component probes
