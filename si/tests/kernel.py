@@ -7,6 +7,29 @@ STORAGE = 0x18500
 LOCK_DEPTH = 0x11964
 
 
+def check_assert_halt(machine):
+    """Verify the caller's guard statically and execute the actual fatal path."""
+    from pi32v2_emu.encoding import TABLE
+
+    from factory_code import branch_target
+    from machine import OK, require
+
+    core = machine.cpu
+    guard = core.get_reg("rets")
+    kind, size = core.decode(guard)
+    require(size == 2 and TABLE[kind]["syntax"] == "goto {n}" and
+            branch_target(guard, TABLE[kind], core.peek(guard, size)) == guard,
+            "Assertion return guard")
+    require(machine.read(LOCK_DEPTH, "I") == (0,) and core.get_reg("icfg") == 0x300,
+            "Assertion entered unlocked")
+    core.del_breakpoint(core.pc)
+    require(machine.run(64) == 64 and core.status == OK, "Fatal assertion")
+    spin = core.pc
+    require(spin != guard and core.step() == 1 and core.pc == spin and
+            machine.read(LOCK_DEPTH, "I") == (1,) and core.get_reg("icfg") == 0x100,
+            "Assertion halted under interrupt lock")
+
+
 def members(machine, address):
     """Check both directions and membership before yielding the owners."""
     count, cursor, key, first, last = machine.read(address, "5I")

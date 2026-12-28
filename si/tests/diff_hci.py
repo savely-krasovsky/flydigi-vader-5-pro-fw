@@ -377,7 +377,7 @@ def compare_mail_retry(elf, app):
     """Block a producer on a full controller mailbox and resume its real call frame."""
     from context import Contexts, TASK_ENTRY
     from diff_tasks import NAME
-    from kernel import DEADLINE, READY, SCHEDULER, STORAGE, TICKS
+    from kernel import DEADLINE, LOCK_DEPTH, READY, SCHEDULER, STORAGE, TICKS, check_assert_halt
 
     pair = KernelPair(elf, app, ((SCHEDULER, 52), (READY, 268), (STORAGE, 64)), Contexts)
     entry, link, connection = TASK_ENTRY + 4, 0x18000, 0x11424
@@ -467,6 +467,8 @@ def compare_mail_retry(elf, app):
     for count in (16, 0xFFFFFFFF):
         for cpu in pair.both:
             core = cpu.cpu
+            cpu.write(LOCK_DEPTH, "I", 0)
+            core.set_reg("icfg", 0x300)
             assertion = cpu.symbols.get("cpu_assert_debug", 0x1E003AC)
             core.add_breakpoint(assertion)
             core.pc = cpu.symbols.get("controller_post", 0x1E17EEA)
@@ -475,10 +477,7 @@ def compare_mail_retry(elf, app):
             core.set_reg(1, count)
             cpu.resume(core.pc, 64, (assertion,))
             require(core.pc == assertion, "Controller message argument limit")
-            # A returning diagnostic would hit the caller's fallback loop.
-            spin = core.get_reg("rets")
-            core.pc = spin
-            require(cpu.run(1) == 1 and core.pc == spin, "Controller assertion fallback")
+            check_assert_halt(cpu)
             require(cpu.read(queue + 56, "I") == (0,), "No rejected controller message")
         pair.check("Controller message limit")
     return pair.results()

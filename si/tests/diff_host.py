@@ -469,8 +469,10 @@ def compare(elf, app):
         require(cpu.read(ACTIVE_HOST+4, "IBB") == (SECOND_POOL, 1, 1),
                 "Active host owns the event queue and first command")
 
-    # Each allocation is published before its null check. The assertion
-    # may return, in which case startup must stay in the fatal loop.
+    # Each allocation is published before its null check. Each failure
+    # starts with interrupts enabled and ends with the CPU halted.
+    from kernel import LOCK_DEPTH, check_assert_halt
+
     allocations = [("allocate", 12), ("allocate", 2048), ("pool", POOL, 512)]
     for step, failed in enumerate((12, 2048, None), 1):
         for cpu in pair.both:
@@ -478,6 +480,8 @@ def compare(elf, app):
             cpu.write(CONTROLLER+508, "I", ACTIVE_HOST)
             cpu.store(HOST, b"\xa5"*12)
             cpu.store(POOL, b"\xa5"*2048)
+            cpu.write(LOCK_DEPTH, "I", 0)
+            cpu.cpu.set_reg("icfg", 0x300)
             cpu.launch()
             cpu.fail_size = failed
             cpu.hook(cpu.symbols.get("buffer_init", 0x1E2AFD6), cpu.reject_pool)
@@ -487,9 +491,7 @@ def compare(elf, app):
         require(deliver(START) == allocations[:step], "No HCI reset after a failed allocation")
         for cpu in pair.both:
             require(cpu.cpu.pc == cpu.stops[-1], "Host startup assertion")
-            spin = cpu.cpu.get_reg("rets")
-            cpu.cpu.pc = spin
-            require(cpu.run(1) == 1 and cpu.cpu.pc == spin, "Fatal host wait loop")
+            check_assert_halt(cpu)
             require(cpu.read(CONTROLLER+504, "B") == (0,), "Incomplete host stays inactive")
             require(cpu.read(CONTROLLER+508, "I") == (0 if step == 1 else HOST,),
                     "Host allocation published")
