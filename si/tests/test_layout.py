@@ -3,12 +3,13 @@
 import unittest
 from pathlib import Path
 
+from elftools.elf.elffile import ELFFile
 from machine import ELF, load_elf
 
 from tools.image import assemble
 from tools.place import Input, gaps, place
 from tools.layout import (FLASH, Range, compare_body, compare_image, constant_pool, image_regressions,
-                          local_section, module_address, provider, ranges, source_ranges)
+                          linked_bodies, local_section, module_address, provider, ranges, source_ranges)
 
 
 class ImageTests(unittest.TestCase):
@@ -95,6 +96,20 @@ class ImageTests(unittest.TestCase):
 
 
 class PlacementTests(unittest.TestCase):
+    def test_measure_symbols_inside_shared_sections(self):
+        # Deliberately wrong expected spans must not choose the bytes to compare.
+        names = (".text.p33_transfer", ".data.sniff_window", ".rodata.word_field",
+                 ".rodata.opcode_only", ".rodata.missing")
+        with Path(ELF).open("rb") as stream:
+            bodies = linked_bodies(ELFFile(stream), [Range(FLASH, FLASH+1, name, "exact") for name in names])
+        self.assertEqual(bodies[".text.p33_transfer"][0], 0x40)
+        self.assertEqual(len(bodies[".text.p33_transfer"][1]), 24)
+        self.assertEqual(bodies[".data.sniff_window"][0], 0x2990)
+        self.assertEqual(len(bodies[".data.sniff_window"][1]), 10)
+        self.assertEqual(bodies[".rodata.word_field"], (0x1e14572, b"2\0"))
+        self.assertEqual(bodies[".rodata.opcode_only"], (0x1e14574, b"1\0"))
+        self.assertNotIn(".rodata.missing", bodies)
+
     def test_boot_registries(self):
         _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
         self.assertEqual(symbols["devices_end"] - symbols["devices"], 12)

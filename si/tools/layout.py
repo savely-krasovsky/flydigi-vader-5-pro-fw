@@ -491,6 +491,63 @@ def image_regressions(flat):
         yield f"file gap [{start:#x}, {end:#x})"
 
 
+# These ranges describe complete archives, SDK sections, merged strings or
+# registries. All other ranges must have their own sized ELF symbol, even
+# when the linker combines hundreds of them into a single output section.
+GROUPS = {
+    *RUNTIME, ".sdk.data.auth", ".sdk.data.hash", ".sdk.data.hash_name",
+    ".sdk.data.ssp", ".sdk.text.hash", ".sdk.text.pairing",
+    ".data.allocator", ".data.voice_state", ".rodata.classic_names",
+    ".rodata.no_fields", ".rodata.file_systems", ".rodata.stores", ".rodata.tws_channels",
+}
+
+
+def linked_bodies(elf, spans):
+    """Measure linked bodies independently of their expected positions and sizes."""
+    wanted = {item.section for item in spans}
+    bodies = {}
+    sections = {}
+    source = None
+    for symbol in elf.get_section_by_name(".symtab").iter_symbols():
+        kind = symbol["st_info"]["type"]
+        if kind == "STT_FILE":
+            source = symbol.name
+        index = symbol["st_shndx"]
+        # ROM aliases may retain STT_FUNC and the archive symbol size.
+        if (kind not in ("STT_FUNC", "STT_OBJECT") or not symbol["st_size"]
+                or not isinstance(index, int)):
+            continue
+        if index not in sections:
+            section = elf.get_section(index)
+            if section["sh_type"] != "SHT_PROGBITS" or not section["sh_flags"] & SH_FLAGS.SHF_ALLOC:
+                continue
+            sections[index] = section["sh_addr"], section["sh_flags"], section.data()
+        base, flags, data = sections[index]
+        if kind == "STT_FUNC":
+            if not flags & SH_FLAGS.SHF_EXECINSTR:
+                continue
+            name = ".text." + symbol.name
+            if source and symbol["st_info"]["bind"] == "STB_LOCAL":
+                local = local_section(source, name)
+                if local in wanted:
+                    name = local
+        else:
+            name = (".data." if flags & SH_FLAGS.SHF_WRITE else ".rodata.") + symbol.name
+        if name not in wanted or name in GROUPS:
+            continue
+        start = symbol["st_value"]
+        pos = start - base
+        end = pos + symbol["st_size"]
+        if pos < 0 or end > len(data) or name in bodies:
+            raise ValueError(f"Invalid or ambiguous symbol {name}")
+        bodies[name] = start, data[pos:end]
+    for name in wanted & GROUPS:
+        section = elf.get_section_by_name(name)
+        if section and section["sh_type"] == "SHT_PROGBITS" and section["sh_flags"] & SH_FLAGS.SHF_ALLOC:
+            bodies[name] = section["sh_addr"], section.data()
+    return bodies
+
+
 def check(linked, reference, report, verbose, sdk=False):
     app = reference.read_bytes()
     if len(app) != END - FLASH or hashlib.sha256(app).hexdigest() != APPLICATION_SHA:
@@ -499,70 +556,28 @@ def check(linked, reference, report, verbose, sdk=False):
     results, failed = [], []
     totals = Counter()
     with linked.open("rb") as f:
-        elf = ELFFile(f)
-        bodies = {}
-        functions = set()
-        wanted = {item.section for item in spans}
-        source = None
-        for symbol in elf.get_section_by_name(".symtab").iter_symbols():
-            if symbol["st_info"]["type"] == "STT_FILE":
-                source = symbol.name
-            kind = symbol["st_info"]["type"]
-            if kind not in ("STT_FUNC", "STT_OBJECT") or not symbol["st_size"]:
-                continue
-            # ROM aliases may retain STT_FUNC and the archive symbol size.
-            if not isinstance(symbol["st_shndx"], int):
-                continue
-            containing = elf.get_section(symbol["st_shndx"])
-            if kind == "STT_FUNC":
-                name = ".text." + symbol.name
-                if source and symbol["st_info"]["bind"] == "STB_LOCAL":
-                    local = local_section(source, name)
-                    if local in wanted:
-                        name = local
-                if containing["sh_flags"] & SH_FLAGS.SHF_EXECINSTR:
-                    functions.add(name)
-                if not containing.name.startswith(".text."):
-                    continue
-            else:
-                name = ".rodata." + symbol.name
-                flags = containing["sh_flags"]
-                if name not in wanted or not containing.name.startswith(".rodata."):
-                    continue
-                if not flags & SH_FLAGS.SHF_MERGE or flags & SH_FLAGS.SHF_STRINGS:
-                    continue
-            start = symbol["st_value"]
-            pos = start - containing["sh_addr"]
-            end = pos + symbol["st_size"]
-            if pos < 0 or end > containing["sh_size"] or name in bodies:
-                raise ValueError(f"Invalid or ambiguous symbol {name}")
-            bodies[name] = start, containing.data()[pos:end]
-        for item in spans:
-            code = item.section in RUNTIME or item.section.startswith((".text.", ".sdk.text."))
-            if item.section.startswith(".text.") or item.section in bodies:
-                address, actual = bodies.get(item.section, (None, b""))
-            else:
-                section = elf.get_section_by_name(item.section)
-                address = section["sh_addr"] if section else None
-                actual = section.data() if section else b""
-            original = app[item.offset:item.offset + item.size]
-            status, different = compare_body(address == item.start, actual, original)
-            if status == "exact":
-                category = "code" if code else "data"
-                totals[category] += item.size
-                if item.section in RUNTIME:
-                    totals["runtime_code"] += item.size
-                if item.sdk:
-                    totals["sdk_" + category] += item.size
-            if item.expected == "exact" and status != "exact":
-                failed.append(item.section)
-            if verbose:
-                print(f"{item.start:07x} {item.section:40} {status:9} {len(actual):5}/{item.size}")
-            results.append(dict(section=item.section, address=item.start, offset=item.offset,
-                                size=item.size, status=status, placed_bytes=len(actual),
-                                different_bytes=different,
-                                provider=provider(item, functions, bool(actual))))
-            totals[status] += 1
+        bodies = linked_bodies(ELFFile(f), spans)
+    for item in spans:
+        code = item.section in RUNTIME or item.section.startswith((".text.", ".sdk.text."))
+        address, actual = bodies.get(item.section, (None, b""))
+        original = app[item.offset:item.offset + item.size]
+        status, different = compare_body(address == item.start, actual, original)
+        if status == "exact":
+            category = "code" if code else "data"
+            totals[category] += item.size
+            if item.section in RUNTIME:
+                totals["runtime_code"] += item.size
+            if item.sdk:
+                totals["sdk_" + category] += item.size
+        if item.expected == "exact" and status != "exact":
+            failed.append(item.section)
+        if verbose:
+            print(f"{item.start:07x} {item.section:40} {status:9} {len(actual):5}/{item.size}")
+        results.append(dict(section=item.section, address=item.start, offset=item.offset,
+                            size=item.size, status=status, placed_bytes=len(actual),
+                            different_bytes=different,
+                            provider=provider(item, bodies, bool(actual))))
+        totals[status] += 1
     size = len(app)
     exact = totals["code"] + totals["data"]
     summary = dict(application_bytes=size, exact_bytes=exact, counts=totals, ranges=results)
