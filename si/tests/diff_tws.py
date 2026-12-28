@@ -413,9 +413,14 @@ PENDING = CONTROLLER + 3260
 
 def tws_setup(elf, app):
     from diff_acl_receive import prepare
+    from diff_discovery import DiscoveryPort
     from diff_sniff import FIRST
 
-    pair = prepare(elf, app)
+    class TransferPort(DiscoveryPort):
+        # Include both list links at the null base as well as DUT status.
+        ordered_windows = ((0, 12),)
+
+    pair = prepare(elf, app, TransferPort)
     pair.windows += ((CONTROLLER+3136, 148),)
     for cpu in pair.both:
         cpu.write(PENDING, "II", PENDING, PENDING)

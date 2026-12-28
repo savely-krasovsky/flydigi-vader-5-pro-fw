@@ -360,8 +360,15 @@ and exercise exhaustion of the transmit pool.
 
 The peer link is absent here. With P33 code intact, the receive tests
 exercise acknowledgements when the transmit pool is full and inspect the
-first fragment at `transmit_shrink`, before the queue insertion. Three
-isolated tests also exercise the transfer queue. Controller startup runs
+first fragment after `transmit_shrink`, before the queue insertion.
+A separate test takes a complete descriptor at this boundary, puts it
+on a consumer list in free RAM and calls the normal completion handler.
+It checks the receive notification, the order of the returned packets
+and both links before returning the descriptor to the pool. It also
+watches for writes through a null list pointer. This models the handoff
+to a consumer without sending anything to a peer.
+
+Three isolated tests also exercise the transfer queue. Controller startup runs
 `p33_read` first. Then each fixture places a queue at the offset of
 `RadioLink.user` from zero, replacing eight bytes of that routine at
 RAM address `0xf8` in its emulator. No P33 reads run after that change.
