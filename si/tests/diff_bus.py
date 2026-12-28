@@ -269,12 +269,12 @@ def compare_drivers(elf, app):
             require(not machine.io, "SPI side effect before assertion")
         counts["SPI assertions"] += 1
 
-    # The production board rejects SPI0 above and selects A on SPI2.
+    # The production board rejects SPI0, uses B on SPI1 and A on SPI2.
     # Supply the alternative groups at the same board selection boundary.
     # Keep the actual mux table, pin setup and clock dividers in both images.
     def alternate_group(device, *_):
-        require(device in (0, 2), "Unexpected SPI route")
-        return ord("A" if device == 0 else "B")
+        require(device in (0, 1, 2), "Unexpected SPI route")
+        return ord("B" if device == 2 else "A")
 
     for bus in (factory, rebuilt):
         bus.hook(bus.symbols.get("spi_group", 0x1E0275C), alternate_group)
@@ -289,6 +289,14 @@ def compare_drivers(elf, app):
             require(bus.regs[0x1E5118] == initial & ~(3 << 16), "SPI0 group A")
         require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "SPI0 flash pad trace")
         counts["SPI0 alternate group"] += 1
+
+        for bus, entry in ((factory, 0x1E028D0), (rebuilt, "spi_open")):
+            bus.regs[0x1E511C] = initial
+            bus.io.clear()
+            require(bus.call(entry, 1) == 0, "SPI1 alternate route")
+            require(bus.regs[0x1E511C] == initial & ~(1 << 4), "SPI1 group A")
+        require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "SPI1 pad trace")
+        counts["SPI1 alternate group"] += 1
 
         for bus, entry in ((factory, 0x1E028D0), (rebuilt, "spi_open")):
             bus.regs[0x1E5100] = initial

@@ -209,6 +209,11 @@ def compare_updates(elf, app):
                     pending, = pair.factory.read(link+236, "I")
                     require(pair.factory.read(pending+8, "II") == (0x1E1B9A8, instant),
                             "Deferred update completion")
+                    pair.call("le_link_event", 0x1E1AB96, link, instant)
+                    pair.call("le_process", 0x1E1B290, LAYER+8, budget=20000)
+                    require(pair.factory.read(link+236, "II") == (link+236, link+236),
+                            "Worker consumed the deferred action")
+                    meta(pair, bytes.fromhex("03 00 5000 3200 0300 9600"))
             else:
                 require(events == [(4, bytes.fromhex("050400500028"))], "Expired instant")
             counts += pair.counts

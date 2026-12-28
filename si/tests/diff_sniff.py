@@ -75,6 +75,7 @@ def compare(elf, app):
     for cpu in pair.both:
         cpu.regs[CLOCK] = 0
         cpu.write(FRAMES+48, "I", 0)
+    require(not pair.call("sniff_primary", 0x1E26DE4, FIRST, result=True), "No primary window")
     for connection in (FIRST, SECOND):
         ptr = pair.call("sniff_open", 0x1E2741A, connection, result=True)
         require(ptr and ptr == pair.call("sniff_open", 0x1E2741A, connection, result=True),
@@ -121,6 +122,12 @@ def compare(elf, app):
 def compare_requests(elf, app):
     pair = setup(elf, app)
     pair.call("sniff_request", 0x1E29522, 0, 64, 1, 0)
+    # The local mode can outlive the window while an exit is in flight.
+    for cpu in pair.both:
+        cpu.write(FIRST+75, "B", 2)
+    pair.call("sniff_exit", 0x1E26FE2, FIRST)
+    require(pair.factory.read(FIRST+75, "B") == (0,), "No sniff window left to close")
+    require(event(pair) == bytes.fromhex("14 06 00 0800 00 0000"), "Exit to active mode")
     for policy in range(256):
         for cpu in pair.both:
             cpu.write(FIRST+45, "B", policy)
@@ -143,6 +150,12 @@ def compare_requests(elf, app):
         cpu.write(SECOND+45, "B", 4)
     pair.call("sniff_request", 0x1E29522, FIRST, 800, 0x123, 0x134)
     require(pop(pair) == bytes.fromhex("2e 00 0000 2003 2301 3401"), "Full-width sniff parameters")
+    # A remote transaction cannot replace a locally initiated proposal.
+    for cpu in pair.both:
+        cpu.write(FIRST, "B", 1)
+        cpu.write(DATA, "BHHHH", 0, 7, 128, 2, 1)
+    pair.call("sniff_peer_request", 0x1E2750C, FIRST, DATA)
+    require(pop(pair) == bytes([9, 23, 12]), "Remote takeover rejected")
     for interval in (80, 799, 800, 801, 0xffff):
         for now in (0, 0x4000000, 0x7ffffff):
             for cpu in pair.both:
@@ -152,13 +165,18 @@ def compare_requests(elf, app):
                 payload = pop(pair, LINKS+320*i)
                 require(payload and int.from_bytes(payload[4:6], "little") == min(interval, 800),
                         "Sniff interval limit")
-    # The request is composed in the original window, but the interval
-    # comparison uses the owner visible after reading the piconet clock.
     state, = pair.factory.read(FIRST+120, "I")
     other, = pair.factory.read(SECOND+120, "I")
     for cpu in pair.both:
         cpu.regs[CLOCK] = 0
         cpu.write(state+4, "B", 0)
+        cpu.write(state+6, "HH", 64, 128)
+    pair.call("sniff_request", 0x1E29522, SECOND, 128, 3, 4)
+    require(pop(pair, LINKS+320) == bytes.fromhex("2e 00 0000 8000 0300 0400"),
+            "Anchors half an interval apart need no shift")
+    # The request is composed in the original window, but the interval
+    # comparison uses the owner visible after reading the piconet clock.
+    for cpu in pair.both:
         cpu.write(state+6, "HH", 0, 128)
         replace_window(cpu, SECOND, other, 128)
     pair.call("sniff_request", 0x1E29522, SECOND, 96, 3, 4)

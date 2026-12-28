@@ -135,6 +135,12 @@ def compare_switch(elf, app):
                 cpu.io.clear()
 
     pair = ClockPair(elf, app, (*WINDOWS, (0x7310+972, 8)), ClockPort)
+    for cpu in pair.both:
+        cpu.p33.regs[9] = 0xBF
+        cpu.p33.regs[6] = 0xA2
+    pair.call("pll_voltage", 0x1E2EF16)
+    require(pair.factory.p33.regs[9] == 0xB0 and pair.factory.p33.regs[6] == 0xA5,
+            "Fixed PLL voltage preserves unrelated analog bits")
     pair.call("clock_enable_scaling", 0x1E2F0BA)
     for mode in range(16):
         for cpu in pair.both:

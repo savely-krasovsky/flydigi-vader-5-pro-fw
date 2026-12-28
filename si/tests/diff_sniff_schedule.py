@@ -125,7 +125,7 @@ def compare_cycle(elf, app):
     return pair.results()
 
 
-def pair_cycle(elf, app, reassign):
+def pair_cycle(elf, app, reassign, *, extending=False):
     pair, _, sniff = setup(elf, app)
     other = open_link(pair, 1, 1)
     for cpu in pair.both:
@@ -139,7 +139,17 @@ def pair_cycle(elf, app, reassign):
     require(pair.factory.read(ACTIVE, "B") == (2,), "Two sleeping links")
     if not reassign:
         tick(pair, sniff, 0x1E26FFE)
+        if not extending:
+            tick(pair, second, 0x1E26FFE)
+            return pair.results()
+        # The first link is extending its listen window. The second
+        # must use the unadjusted lead and leave the idle deadline alone.
+        idle, = pair.factory.read(CONTROLLER+416, "I")
+        for cpu in pair.both:
+            cpu.write(sniff, "B", 0x11)
         tick(pair, second, 0x1E26FFE)
+        require(pair.factory.read(second+2, "b") == (2,), "Two slots before the anchor")
+        require(pair.factory.read(CONTROLLER+416, "I") == (idle,), "Idle deadline unchanged")
         return pair.results()
 
     # Replace the second link's window while the first deadline is armed.
@@ -166,15 +176,22 @@ def pair_cycle(elf, app, reassign):
 def compare_pair(elf, app):
     calls, coverage = pair_cycle(elf, app, False)
     extra, changed = pair_cycle(elf, app, True)
-    return calls + extra, coverage | changed
+    transition, active = pair_cycle(elf, app, False, extending=True)
+    return calls + extra + transition, coverage | changed | active
 
 
 def compare_wrap(elf, app):
     pair, link, sniff = setup(elf, app)
     accept(pair, FIRST, sniff, 0, 100)
+    timer, = pair.factory.read(sniff+3, "B")
+    require(pair.factory.read(sniff+2, "b") == (0,), "No initial wake lead")
+    for cpu in pair.both:
+        cpu.regs[CLOCK] = 100
+    pair.call("sniff_wake", 0x1E27190, FIRST)
+    require(pair.factory.read(STATE+20+8*timer, "I") == (0x1E26FFE,), "Already listening")
+    require(pair.factory.regs[SLOTS+4+4*timer] == 106, "Sleep after three attempts")
     # An extension belongs to the current listen window. The next timer
     # uses the updated attempt count even when the extension was cleared.
-    timer, = pair.factory.read(sniff+3, "B")
     for cpu in pair.both:
         cpu.regs[CLOCK] = 512
         cpu.write(sniff, "B", 0x11)
