@@ -159,6 +159,7 @@ class PointerTests(unittest.TestCase):
     def test_linked_arguments_and_results(self):
         class Echo:
             symbols = {"handler": 0x1e00120}
+            relocated = True
 
             def __init__(self, **kwargs):
                 pass
@@ -174,11 +175,12 @@ class PointerTests(unittest.TestCase):
                 pair.call("echo", 12, target.original, result=target)
             with self.assertRaises(AssertionError):
                 pair.call("echo", 12, target, result=True)
-        with self.assertRaises(AssertionError):
-            KernelPair("layout.elf", b"", (), Echo).address(0x1e000c0, "handler")
+        # The profile comes from the linked machine even if the name stays the same.
+        with patch.object(Echo, "relocated", False), self.assertRaises(AssertionError):
+            KernelPair("application.elf", b"", (), Echo).address(0x1e000c0, "handler")
 
     def test_table_window_compares_both_locations(self):
-        pair = KernelPair("application.elf", b"", (), lambda **_: Mock(ram_order=None))
+        pair = KernelPair("application.elf", b"", (), lambda **_: Mock(ram_order=None, relocated=True))
         for cpu in pair.both:
             cpu.cpu.get_reg.return_value = 0
         location = pair.address(0x1e000c0, 0x1e00120)
