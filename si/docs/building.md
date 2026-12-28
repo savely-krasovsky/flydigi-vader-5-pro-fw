@@ -45,10 +45,11 @@ symbols on both CPUs. See the [startup tests](../tests/diff_dongle.py) and
 limitations below.
 
 `compare-image` also counts equal byte positions in the two flat files,
-including coincident zeros. This number depends on placement and includes
-partial matches. `make -C si SDK=1 match` measures whole ranges at their
-original addresses in the same link. Do not add these counts or infer a
-percentage of functional equivalence from either.
+including coincident zeros. The count depends on section placement.
+To [verify the factory image](verification.md#factory-image-identity),
+use `make -C si SDK=1 match` for both the individual ranges and the complete
+load image. Compare `si/out/sdk/layout.bin` directly with `work/si/app.bin`
+using `cmp` after `make -C si image`.
 
 ## Link checks
 
@@ -75,8 +76,12 @@ and writes `si/out/sdk/application.bin`. Building and booting this file
 requires the local toolchain, SDK inputs and emulator. Neither the factory
 image nor the two research maps (`layout.map` and `sdk.map`) are inputs.
 The event registry computes IDs over pointers, so both links retain the addresses of the two listeners and
-their task name. The same `compare-image` test accepts either build.
-For `IMAGE=application` this target also runs [HCI checks](../tests/diff_hci.py)
+their task name. For this link, section placement and call destinations
+can change. Use [`practical`](verification.md#test-the-independent-application)
+to check cold boots, ARM interoperation and observable behaviour.
+
+Run `make -C si IMAGE=application compare-image` for the boot
+comparison and [HCI checks](../tests/diff_hci.py)
 on the independently linked ELF. They compare all 40 command descriptors,
 including padding and the terminating bytes of their format strings, and
 check the H4 callback table before exercising the transport. Pointer fields
@@ -86,7 +91,8 @@ also require the original addresses.
 The same target checks the controller worker list and the registered
 [Classic RX and clock interrupts](../tests/diff_classic_start.py) after
 controller startup with RF calibration skipped. It also compares
-[LE reservations](../tests/diff_le_schedule.py) and [radio commands](../tests/diff_le.py).
+[LE reservations](../tests/diff_le_schedule.py), [radio commands](../tests/diff_le.py)
+and [worker dispatch](../tests/diff_le_worker.py).
 One connection test replaces the LLData record at the scheduling callback.
 The access address and CRC have already been copied at that point. The radio
 uses the updated window, interval, hop and channel map.
@@ -175,6 +181,11 @@ the resulting ATT packets. The test checks both file size limits and one
 word beyond each. Neither test module enters the regular images.
 
 ## Build and test the recovered code
+
+These commands use the default profile without the SDK. Complete the
+[SI setup](../README.md#tools-and-reference) first. `check-main` also needs
+the [Main toolchain](../../main/README.md#build). The `diff` and `match`
+targets require the reference application.
 
 ```sh
 make -C si

@@ -22,8 +22,8 @@ permission to share. Short hashes identify the manifests in
   the function boundaries, RAM copy map and oracle setup.
 * The PASS262 direct ledger (`fbef08f9`), the omitted source bindings and
   sources, symbol and relocation maps, linker and checks. The mixed manifest
-  (`528f404c`) identifies the provenance of 1,859 providers. Replaying that
-  proof would still leave the C reconstruction to do.
+  (`528f404c`) identifies the provenance of 1,859 providers. This historical
+  replay is separate from the [current SI build](../README.md).
 * The PASS246 execution manifest (`50c9a145`) and source for
   `typed-irq-model/irq_native.o`, `typed-rtos-pool/pool.o`,
   `typed-controller-pass218/ring20_extended_native.o` and
@@ -163,9 +163,10 @@ stopped clock. Removing the guard from ordinary C would leave a zero
 divisor undefined.
 
 For [wake_pin_configure](../driver/wakeup.c), the factory paths at
-`0x1e0b0de` and `0x1e0b102` request a reset. If it returns, they continue
-with an unassigned line number. The reconstructed pad helpers return
-failure in this case. The BR23 header
+`0x1e0b0de` and `0x1e0b102` request a reset. In the
+[delayed reset test](coverage.md#wake-pin-selection) the USB fallback
+continues with the low byte of the caller's R4 on both CPUs.
+The BR23 header
 `include_lib/driver/cpu/br23/asm/usb.h` in AC63 release v0.4.0 identifies
 USB input bits 9 and 10 and high-threshold bits 13 and 14.
 Both switches use the saved pad number. Only 63 and 64 reach the

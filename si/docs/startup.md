@@ -9,7 +9,8 @@ interrupt stack and uses PI32v2 REP blocks to clear BSS and copy the RAM
 image. The [reset test](../tests/diff_reset.py) starts each CPU with dirty RAM,
 checks both ends of the cleared area and stops on entry to the kernel.
 For the layout link, the RAM image comes from the ELF load segments
-at their physical flash addresses. Unrecovered RAM sections remain empty.
+at their physical flash addresses. The [flat image](building.md#layout-image)
+provides the zeros for sections with no load bytes of their own.
 The component link has no reset vector.
 
 The reverse handoff to BR23 ROM also runs from RAM. It disables the MMU,

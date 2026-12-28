@@ -72,12 +72,13 @@ buffer addresses. Only the DMA objects carry that alignment. A match covers the 
 calls for those cases. It says nothing about interrupt timing, the code
 behind a modelled call or the number of source bytes recovered.
 
-Both `match` and `diff` use the full 217,948-byte application as the denominator.
-`match` reports completely identical ranges, with separate code and data
-totals in `si/out/matches.json`. `diff` reports distinct factory instruction
-bytes reached across all passing comparisons in `si/out/execution.json`.
-The measures overlap. Neither estimates how much maintainable source is
-complete or proves equivalence outside the tested cases.
+The whole-file summaries use the 217,948-byte application as their
+denominator. `matches.json` separates code and data in matching ranges.
+`execution.json` records the distinct factory instruction bytes reached by
+the passing comparisons. Both files go to `si/out` by default and to
+`si/out/sdk` with `SDK=1`. The [instruction coverage](#instruction-coverage-by-area)
+percentage uses only mapped instructions as its denominator. These figures
+overlap and do not establish equivalence outside the tested cases.
 
 A PI32v2 parallel pair produces one trace PC. The [trace decoder](../tests/trace_slots.py)
 counts both slots, once each, even if a second slot also occurs as a trace
@@ -137,8 +138,9 @@ or individual memory operations inside the mask ROM.
 The [synchronous link tests](../tests/diff_lmp_voice.py) check the complete
 20-byte controller notification on both enqueue and dequeue. The producer
 writes the type, source and first payload byte. With identical starting
-stack contents all 20 bytes agree. During negotiation, unused bytes can
-differ because the two callers leave different words on the stack.
+stack contents all 20 bytes agree. During negotiation the SDK layout
+build also matches the original in the unused bytes. In the independently
+linked application the caller can leave different words on the stack.
 For these events the observer checks the full transfer against the
 corresponding CPU's stack on entry and the six assigned bytes. It compares
 the position, size and order of each checked transfer between CPUs.

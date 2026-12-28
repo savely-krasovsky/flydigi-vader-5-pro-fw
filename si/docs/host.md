@@ -143,9 +143,10 @@ The [dispatcher](../bluetooth/host_acl.c) and the Classic, LE, GATT, serial
 and Flashplay handlers use link-time optimization. The transport supplies
 a separate HCI sender for outgoing ACL packets. Channel configuration and
 Flashplay status replies retain their own call frames. The region report
-maps the inbound range to the common entry. Both versions save 52 bytes
-of registers and reserve 872 bytes for locals. Machine code and
-private temporaries still differ.
+maps the inbound range to the common entry. The routine saves 52 bytes
+of registers and reserves 872 bytes for locals. The
+[SDK layout build](verification.md#factory-image-identity) reproduces the
+entire range, including the jump tables.
 
 The dispatcher owns the [reply buffers](../bluetooth/acl_reply.h)
 for a single ACL dispatch. Immediate SDP search responses, Classic signaling
