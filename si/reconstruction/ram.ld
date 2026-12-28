@@ -84,11 +84,10 @@ ASSERT(SIZEOF(.bss.task_lists) == 268 && pending_ready == 0x11764 &&
 }
 ASSERT(stacks == 0x117b0 && page_pool == 0x11888, "Kernel startup state")
 ASSERT(page_table == 0x11880 && page_limit == 0x11884, "MMU translation window")
-.bss.clocks ALIGN(4) (NOLOAD) : SUBALIGN(4) {
-    *(.bss.pll_rate) *(.bss.source_divider) *(.bss.flash_divider)
-    *(.bss.system_divider) *(.bss.peripheral_divider) *(.bss.pll_source) *(.bss.pll_divider)
-    *(.bss.scale_voltage) *(.bss.clock_profile) *(.bss.source_rate)
-    */driver/clock.o(.bss.*_rate)
+.bss.clocks (NOLOAD) : {
+    */driver/clock.o(.clock_bss)
+    *(.bss.scale_voltage)
+    *(.clock_bss)
     *(.bss.requested_rate)
 }
 
