@@ -94,13 +94,9 @@ static void select_le_peer(void)
         uint8_t key[SMP_BLOCK_SIZE];
         for (unsigned j = 0; j < sizeof key; ++j)
             key[sizeof key - 1 - j] = peer->peer_key[j];
-        uint8_t address[6];
+        _Alignas(uint16_t) uint8_t address[6];
         for (unsigned j = 0; j < sizeof address; ++j)
             address[j] = controller.peer_address[j];
-        /* Keep the local key buffer live at the address check. Four
-         * registers are restored after the LE connection delay, before
-         * the host can service a pending motor command. */
-        __asm__ volatile("" : : "r"(key));
         if (!address_matches(address, key))
             continue;
 
@@ -250,7 +246,7 @@ static void disconnected(const HciDisconnection *event)
             pad->wireless_selected = 0;
             if (reason == REMOTE_POWER_OFF || reason == LOCAL_HOST || reason == TIMEOUT) {
                 pad->wired_requested = 1;
-            } else if (reason == LMP_TIMEOUT) {
+            } else if (__builtin_expect(reason == LMP_TIMEOUT, 0)) {
                 pad->disconnect_pending = 0;
                 pad->wired_requested = 1;
             }
@@ -292,7 +288,7 @@ static void mode_changed(const HciModeChange *event)
 static void completed_packets(const HciCompletedPackets *event)
 {
     unsigned handle = event->handle[0] | event->handle[1] << 8;
-    if (handle == controller.le_handle.value) {
+    if (__builtin_expect(handle == controller.le_handle.value, 1)) {
         if (controller.le_outstanding)
             controller.le_outstanding -= event->count[0];
     } else if (handle == controller.connection_handle) {

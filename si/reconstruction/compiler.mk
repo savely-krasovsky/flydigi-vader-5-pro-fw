@@ -78,8 +78,8 @@ $(OUT)/switch/rumble.o: CFLAGS += -mllvm -disable-tail-duplicate -mllvm -likely-
 # Give USB and SPI branches a slight preference so the ACL reply tails
 # stay within range of the short conditional jumps.
 $(OUT)/switch/subcommand.o: CFLAGS += -mllvm -likely-branch-weight=6 -mllvm -unlikely-branch-weight=5
-# Keep the host inbox and four saved reply pointers in the original task frame.
-$(OUT)/bluetooth/host.o: CFLAGS += -mllvm -enable-deferred-spilling
+# Preserve the host inbox and four saved reply pointers in the BR23 task frame.
+$(OUT)/bluetooth/host.o: CFLAGS += -mllvm -likely-branch-weight=16
 # Use a moderate bias toward the active Classic report path.
 $(OUT)/link/bluetooth.o: CFLAGS += -mllvm -likely-branch-weight=5
 # Small biases in the sampling path keep the four report modes in order.
