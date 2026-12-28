@@ -16,9 +16,6 @@ static const struct {
     uint16_t name[19];
 } wireless_name = {40, USB_DESC_STRING, u"Wireless Controller"};
 
-/* The last endpoint buffer ends at the allocator boundary. */
-uint8_t usb_aux_tx[USB_PACKET_SIZE + 2];
-
 #pragma code_seg(".text.usb_read_power")
 static inline void reset_mode(void)
 {

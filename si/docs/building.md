@@ -556,6 +556,15 @@ groups HCI state in `.hci_controller_bss` and LE link state in `.ble_ll_bss`.
 The [layout tests](../tests/test_layout.py) verify the sizes and positions
 of the SI objects inside those groups, including the private event buffer.
 
+SI keeps the four USB DMA buffers together after the BSS clear and before
+the heap. The [endpoint](../usb/endpoint_config.c) and [HID](../usb/hid.c)
+modules use the SDK names
+[`.usb_ep0`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/cpu/br23/sdk_ld.c#L329-L332),
+[`.usb_msd_dma` and `.usb_hid_dma`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/cpu/br23/sdk_ld.c#L382-L408).
+The SDK examples use overlays for some of these buffers. SI gives each
+buffer its own storage. The [boot checks](../tests/boot_contract.py)
+verify the four addresses and sizes within `.bss.usb_dma`.
+
 In the older BR23 SDK, the compiler splits the clock state in
 `cpu.a:clock.o` into word-aligned variables in
 [`.clock_bss`](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/driver/cpu/br23/driver_lib.ld#L21-L27).

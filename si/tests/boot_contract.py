@@ -58,11 +58,15 @@ def check_flat(elf, symbols, image):
             offset = (load+start if end <= DATA_SIZE else start) - FLASH
             require(image[offset:offset+end-start] == section.data(), f"Flat image {section.name}")
     require(sorted(retained) == [(0x61A0, 0x69E8, ".irq_stack"),
-                                 (USB_BUFFERS, 0x119F8, ".bss.control_dma"),
-                                 (0x119F8, 0x11B08, ".bss.usb_bulk"),
-                                 (0x11B08, 0x11B4C, ".bss.hid_rx"),
-                                 (0x11B4C, HEAP, ".bss.usb_aux_tx"),
+                                 (USB_BUFFERS, HEAP, ".bss.usb_dma"),
                                  (0x2C000, 0x2CC00, ".mmu_tlb")], "Objects outside reset ranges")
+    dma = elf.get_section_index(".bss.usb_dma")
+    buffers = sorted((s["st_value"], s["st_size"], s.name)
+                     for s in elf.get_section_by_name(".symtab").iter_symbols()
+                     if s["st_shndx"] == dma and s["st_info"]["type"] == "STT_OBJECT")
+    require(buffers == [(USB_BUFFERS, 68, "control_dma"), (0x119F8, 272, "usb_bulk"),
+                        (0x11B08, 68, "hid_rx"), (0x11B4C, 66, "usb_aux_tx")],
+            "USB DMA buffers outside the BSS clear")
 
 
 def compare_initial_data(stock, image, symbols, pointers):

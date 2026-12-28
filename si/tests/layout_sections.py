@@ -10,6 +10,7 @@ from tools.lto_link import native_link
 
 CASES = {
     "COMMON": "int unclaimed;",
+    ".bss.unclaimed": "static int unclaimed __attribute__((used));",
     ".text.unclaimed": "void unclaimed(void) {}",
     ".rodata.unclaimed": "const int unclaimed = 1;",
 }
@@ -56,7 +57,7 @@ def check(lto_object, command):
 
         # Exhaust each RAM bank, then cross the hardware reservation.
         for section, room, error in (
-                (".bss.usb_aux_tx", 0x2BF00 - 0x11B8E, "BR23 buffers overlap interrupt vectors"),
+                (".usb_hid_dma", 0x2BF00 - 0x11B8E, "BR23 buffers overlap interrupt vectors"),
                 (".mmu_tlb_segment", 0x2FF80 - 0x2CC00, "BR23 MMU table overlaps update state")):
             for size, expected in ((room, None), (room + 1, error)):
                 source = f'static char extra[{size}] __attribute__((section("{section}"), used));'

@@ -4,7 +4,8 @@
 #include "system/interrupt.h"
 #include "usb/controller.h"
 
-UsbBulkBuffers usb_bulk;
+uint8_t control_dma[USB_DMA_STRIDE] __attribute__((section(".usb_ep0")));
+UsbBulkBuffers usb_bulk __attribute__((section(".usb_msd_dma")));
 
 /* Both directions use a pair of indirect registers. Disabling -1 clears
  * both bytes, but still reads the previous mask. */
