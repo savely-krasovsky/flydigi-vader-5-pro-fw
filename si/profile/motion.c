@@ -78,6 +78,9 @@ static inline void profile_stick(int16_t *dx, int16_t *dy, const MotionBinding *
     if (read_stick(dx, dy, false)) {
         *dx = stick_delta(*dx, binding->curve_x);
         *dy = stick_delta(*dy, binding->curve_y);
+    } else {
+        *dx = 0;
+        *dy = 0;
     }
 }
 
@@ -111,9 +114,7 @@ static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, Movement gyr
     bool locked = state->anchor.locked == 1;
     bool toggle = state->toggle == 1;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        /* Preserve the sampled priority index through the source check. */
-        register unsigned index __asm__("r15") = state->priority[i];
-        __asm__("" : : "r"(index));
+        unsigned index = state->priority[i];
         if (index >= MOTION_BINDINGS)
             continue;
         if (locked && startup.mapping.motion[index].source == 13)
@@ -123,8 +124,10 @@ static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, Movement gyr
         if (toggle && startup.mapping.motion[index].type == MAP_TOGGLE) {
             const MotionBinding *binding = &startup.mapping.motion[index];
             profile_stick(dx, dy, binding);
-            *dx += gyro_delta(gyro.x, binding->scale_x);
-            *dy += gyro_delta(gyro.y, binding->scale_y);
+            /* Sample both gains after the curve, before updating either axis. */
+            int8_t scale_x = binding->scale_x, scale_y = binding->scale_y;
+            *dx += gyro_delta(gyro.x, scale_x);
+            *dy += gyro_delta(gyro.y, scale_y);
             return binding;
         }
         const MotionBinding *binding = &startup.mapping.motion[index];
