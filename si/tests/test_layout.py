@@ -227,11 +227,18 @@ class PlacementTests(unittest.TestCase):
         for table, base, size in (("catalog", 0x1E14570, 6485), ("report_catalog", 0x1E1557C, 2377)):
             start, end = symbols[table], symbols[table + "_end"]
             self.assertEqual((start, end-start), (base, size))
-            for item in source_ranges():
-                if start <= item.start < end:
-                    name = item.section.removeprefix(".rodata.")
-                    with self.subTest(table=table, name=name):
-                        self.assertEqual(symbols[name], item.start)
+
+        # A duplicate can occupy padding without changing the total size.
+        start, end = symbols["catalog"], symbols["catalog_end"]
+        expected = [(item.section.removeprefix(".rodata."), item.start, item.size)
+                    for item in source_ranges() if start <= item.start < end]
+        with Path(ELF).open("rb") as stream:
+            image = ELFFile(stream)
+            catalog = image.get_section_index(".catalog")
+            members = [(s.name, s["st_value"], s["st_size"])
+                       for s in image.get_section_by_name(".symtab").iter_symbols()
+                       if s["st_shndx"] == catalog and s["st_info"]["type"] == "STT_OBJECT"]
+        self.assertCountEqual(members, expected)
 
     def test_flash_imports_do_not_alias_loaded_bytes(self):
         _, loaded, _, imports = load_elf(Path(ELF).read_bytes())

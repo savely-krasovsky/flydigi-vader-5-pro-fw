@@ -133,14 +133,13 @@ $(CODEGEN) $(call link_command,$(1),-Map $(@:.elf=.map) -o $@)
 $(PYTHON) tools/relocations.py $@
 endef
 
-# The C records define the catalog order. Native object names also
-# determine the order in which ld visits their remaining sections.
+# The C records define the catalog order independently of the object list.
 -include $(OUT)/catalog-fields.d
-$(OUT)/catalog-fields.ld: reconstruction/catalog.h tools/catalog.py $(filter-out $(LTO),$(OBJECTS))
+$(OUT)/catalog-fields.ld: reconstruction/catalog.h tools/catalog.py $(COMPILE_RULES)
 	@mkdir -p $(@D)
 	$(PI32_CLANG) $(CFLAGS) -MMD -MP -MT $@ -MF $(@:.ld=.d) \
 	    -Xclang -fdump-record-layouts -fsyntax-only -x c $< > $@.types
-	$(PYTHON) tools/catalog.py $@.types $(filter %.o,$^) > $@
+	$(PYTHON) tools/catalog.py $@.types > $@
 
 ELF := $(OUT)/component.elf
 .PHONY: all
