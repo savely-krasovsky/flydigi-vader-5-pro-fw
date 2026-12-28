@@ -102,8 +102,18 @@ LINK_INPUTS := $(SDK_INPUTS) $(RUNTIME) tools/relocations.py reconstruction/expo
                $(addprefix reconstruction/,rom.ld ram.ld ramcode.ld spi.ld file_systems.ld \
                            stores.ld timers.ld devices.ld init.ld tws_channels.ld probes.ld) $(OUT)/catalog.ld
 
+# The probe establishes native section sizes. The component link keeps
+# standalone test entry points instead of inlining them into these functions.
+LTO_SCHEDULE ?= 1
+ifeq ($(LTO_SCHEDULE),1)
+SCHEDULED_LINKS := $(addprefix $(OUT)/,layout.elf application.elf development.elf)
+$(SCHEDULED_LINKS): private CODEGEN := $(PYTHON) -m tools.lto_link
+SCHEDULE_INPUTS := tools/lto_link.py tools/lto_assembly.py tools/predicate.py \
+                   tools/gamepad_schedule.py tools/irq_schedule.py
+endif
+
 define link
-$(LINK) $(LDLIBS) -T $< -Map $(@:.elf=.map) -o $@ $(1) $(SDK_INPUTS)
+$(CODEGEN) $(LINK) $(LDLIBS) -T $< -Map $(@:.elf=.map) -o $@ $(1) $(SDK_INPUTS)
 $(PYTHON) tools/relocations.py $@
 endef
 
@@ -128,7 +138,7 @@ image: $(OUT)/$(IMAGE).bin
 APPLICATION := reconstruction/application.ld $(LAYOUT_OBJECTS) $(LINK_INPUTS) \
                reconstruction/reset.ld reconstruction/data.ld
 $(OUT)/development.elf: private LINK += --defsym=__relocate_cfg=1
-$(OUT)/application.elf $(OUT)/development.elf: $(APPLICATION)
+$(OUT)/application.elf $(OUT)/development.elf: $(APPLICATION) $(SCHEDULE_INPUTS)
 	$(call link,$(LAYOUT_OBJECTS))
 
 $(OUT)/%.bin: $(OUT)/%.elf tools/image.py
@@ -148,6 +158,8 @@ $(OUT)/layout.ld: $(OUT)/probe.elf tools/place.py
 $(OUT)/probe.elf $(OUT)/layout.elf: $(OUT)/%.elf: $(OUT)/%.ld $(LAYOUT_OBJECTS) $(LINK_INPUTS) \
                                   reconstruction/imports.ld reconstruction/reset.ld
 	$(call link,$(LAYOUT_OBJECTS))
+
+$(OUT)/layout.elf: $(SCHEDULE_INPUTS)
 
 match: $(OUT)/layout.elf
 	$(PYTHON) tools/layout.py check $(SDK_MODE) $< "$(REF)" $(OUT)/matches.json $(if $(V),-v)
