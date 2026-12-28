@@ -135,7 +135,7 @@ static bool stick_suppressed(bool active)
         if (track->type == MAP_RIGHT_AXIS && (track->duration & 2))
             return true;
     }
-    return (controller.mapping.anchor.locked | active) != 0;
+    return controller.mapping.anchor.locked || active;
 }
 
 static void open_motion(unsigned x, unsigned y)
@@ -209,6 +209,9 @@ void mapping_motion(void)
     if (state->motion_cooldown)
         state->motion_cooldown--;
 
+    /* The ordinary bindings reuse the held movement's scratch pair. */
+    dx = 0;
+    dy = 0;
     unsigned x = 0, y = 0;
     const MotionBinding *binding = select_motion(&dx, &dy, gyro);
     bool active = binding != NULL;

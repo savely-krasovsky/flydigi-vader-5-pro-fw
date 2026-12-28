@@ -77,9 +77,9 @@ $(addprefix $(OUT)/bluetooth/,lmp_master.o lmp_slave.o): CFLAGS += -flto -mllvm 
 # Keep a shared return for wireless presets. A moderate branch weight keeps
 # the history expansion out of line without moving the low-band read.
 $(OUT)/switch/rumble.o: CFLAGS += -mllvm -disable-tail-duplicate -mllvm -likely-branch-weight=6
-# Give USB and SPI branches a slight preference so the ACL reply tails
-# stay within range of the short conditional jumps.
-$(OUT)/switch/subcommand.o: CFLAGS += -mllvm -likely-branch-weight=6 -mllvm -unlikely-branch-weight=5
+# Keep the USB and SPI reply tails within short-jump range. The same
+# bias makes both invalid chord keys join at the common loop advance.
+$(OUT)/switch/subcommand.o $(OUT)/profile/controls.o: CFLAGS += -mllvm -likely-branch-weight=6 -mllvm -unlikely-branch-weight=5
 # Expand two-byte H4 handles and six-byte fields. Larger transfers stay in loops.
 $(OUT)/bluetooth/smp.o: CFLAGS += -mllvm -unroll-full-max-count=6
 # Keep the LE channel checks in SMP then signaling order.
@@ -91,8 +91,8 @@ $(OUT)/link/bluetooth.o: CFLAGS += -mllvm -likely-branch-weight=5
 # Small biases in the sampling path keep the four report modes in order.
 $(OUT)/input/feedback.o $(OUT)/input/service.o: CFLAGS += \
     -mllvm -likely-branch-weight=51 -mllvm -unlikely-branch-weight=50
-# Each button map tests the index before entering the loop.
-$(OUT)/input/hid_reports.o: CFLAGS += -mllvm -rotation-max-header-size=0
+# The button maps and feedback bindings test the index before the loop.
+$(OUT)/input/hid_reports.o $(OUT)/profile/frame.o: CFLAGS += -mllvm -rotation-max-header-size=0
 # Keep the NFC branch separate from the common status response.
 $(OUT)/switch/request.o: CFLAGS += -mllvm -likely-branch-weight=4 -mllvm -unlikely-branch-weight=1
 $(LTO): CFLAGS += -flto

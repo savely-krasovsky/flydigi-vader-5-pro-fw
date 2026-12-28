@@ -285,6 +285,22 @@ def compare(elf, app):
                 if first == 0:
                     require(reports[0][5*count:15] == scratch[5*count:15], "Untouched slots")
 
+    # A press tests a bit modulo 32. Holding a key shifts a 32-bit word
+    # and drops the bit entirely above 31. Both ignore the unbound marker.
+    for source, mode in product(range(256), (0, 1)):
+        buttons = 1 << (source & 31)
+        for cpu in pair.both:
+            prepare_flashplay(cpu)
+            cpu.write(CONTROLLER+131, "B", 1)
+            cpu.store(CONTROLLER+724, b"\x01"+b"\xff"*15)
+            cpu.write(CONTROLLER+725, "5B", source, mode, 90, 2, 0)
+            cpu.write(CONTROLLER+949, "I", buttons)
+        service()
+        active = source != 255 and (mode == 0 or source < 32)
+        levels = bytes((90, 90)) if active else bytes(2)
+        require(pair.factory.load(BOARD+105, 2) == levels,
+                f"Feedback index {source} in mode {mode}")
+
     # Exercise a real contact and its feedback binding in the same pass.
     # Press and hold for two samples, then release for two. Direct reports
     # bypass the contacts but still update the feedback binding.

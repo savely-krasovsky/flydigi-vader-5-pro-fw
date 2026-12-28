@@ -23,16 +23,17 @@ static inline bool chord_released(Chord *chord, uint8_t first_hold, unsigned fir
     return true;
 }
 
-static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
+static inline uint32_t chord_buttons(uint32_t buttons, unsigned source, Chord *chord)
 {
-    Chord *chord = &controller.chords[index];
     uint8_t first_key = chord->first;
     unsigned first = first_key & ~KEEP_BUTTON;
-    if (first >= BUTTON_SOURCES)
+    if (__builtin_expect(first >= BUTTON_SOURCES, false))
         return buttons;
-    uint8_t second_key = chord->second;
-    unsigned second = second_key & ~KEEP_BUTTON;
-    if (second >= BUTTON_SOURCES)
+    /* Retain the pass-through flag as the sign of the second byte. */
+    int8_t second_key = chord->second;
+    __asm__("" : : "r"((int)second_key));
+    unsigned second = second_key & 0x7f;
+    if (__builtin_expect(second >= BUTTON_SOURCES, false))
         return buttons;
 
     /* Profile indexing can reset both tables. Sample the first hold
@@ -40,8 +41,8 @@ static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
      * counter or the latch according to the pass-through bits. */
     const volatile Controller *input = &controller;
     uint8_t first_hold = input->hold_ticks[first];
-    uint8_t active = input->chords[index].active;
-    __asm__("" : : "r"(active));
+    uint8_t active = ((const volatile Chord *)chord)->active;
+    __asm__("" : : "r"(active), "r"(offsetof(Controller, hold_ticks)));
     /* Withhold both keys for the three-tick window unless one passes through. */
     if (!((first_key | second_key) & KEEP_BUTTON)) {
         if (active) {
@@ -52,7 +53,7 @@ static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
         }
         if (first_hold && controller.hold_ticks[second]) {
             chord->active = 1;
-            mapping_press(BUTTON_SOURCES + index);
+            mapping_press(source);
             first_hold = controller.hold_ticks[first];
         }
         if (first_hold <= CHORD_WINDOW)
@@ -69,8 +70,8 @@ static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
         if (!first_hold || !controller.hold_ticks[second])
             return buttons;
         chord->active = 1;
-        mapping_press(BUTTON_SOURCES + index);
-        active = input->chords[index].active;
+        mapping_press(source);
+        active = ((const volatile Chord *)chord)->active;
     }
     if (active == 1) {
         if (!(first_key & KEEP_BUTTON))
@@ -91,8 +92,14 @@ static inline void buttons_update(uint32_t buttons)
         else if (*held <= CHORD_WINDOW)
             (*held)++;
     }
-    for (unsigned i = 0; i < CHORD_SOURCES; i++)
-        buttons = chord_buttons(buttons, i);
+    /* Source numbers follow the raw buttons. The table cursor runs
+     * from the first three-byte chord to the end of the array. */
+    unsigned source = BUTTON_SOURCES;
+    for (int offset = -(int)sizeof controller.chords; offset != 0;
+         source++, offset += (int)sizeof(Chord)) {
+        Chord *chord = (Chord *)((uint8_t *)&controller.chords + sizeof controller.chords + offset);
+        buttons = chord_buttons(buttons, source, chord);
+    }
 
     for (uint8_t source = 0; source < BUTTON_SOURCES; source++) {
         uint32_t bit = 1u << source;
@@ -117,7 +124,8 @@ static inline bool blocks_follow(unsigned axis)
             (track->duration & 2))
             return true;
         if (axis == STICK_LEFT && type >= MAP_SEQUENCE && type <= MAP_SEQUENCE_HELD &&
-            (track->step == STEP_LEFT_EXCLUSIVE || track->step == STEP_LEFT_REVERSE_EXCLUSIVE) &&
+            (__builtin_expect(track->step == STEP_LEFT_EXCLUSIVE, false) ||
+             track->step == STEP_LEFT_REVERSE_EXCLUSIVE) &&
             track->active == 1)
             return true;
     }
@@ -129,15 +137,12 @@ static inline void follow_axis(unsigned axis)
     MappingState *state = &controller.mapping;
     uint8_t *cooldown = &state->cooldown[axis], *ticks = &state->active_ticks[axis];
     bool blocked = blocks_follow(axis);
-    if (!axis) {
-        /* The frame which arms the hold also consumes its first tick. */
-        if (blocked)
-            state->left_block = 7;
-        blocked = state->left_block != 0;
-        if (blocked)
+    /* The frame which arms the hold also consumes its first tick. */
+    if (!axis && blocked)
+        state->left_block = 7;
+    if ((!axis && state->left_block) || (axis && blocked)) {
+        if (!axis)
             state->left_block--;
-    }
-    if (blocked) {
         *ticks = 0;
         *cooldown = 0;
         return;
