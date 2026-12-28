@@ -55,6 +55,12 @@ static bool descriptor_list(const AttQuery *query, AclPrimary *reply)
 static bool characteristic_list(AttBearer bearer, AclReplies *replies, unsigned start, unsigned end)
 {
     AclPrimary *reply = replies->primary;
+    /* These three characteristic lists share the same H4 size.
+     * Only the device list comes from the primary reply slot. */
+    _Static_assert(sizeof catalog.input_values == sizeof catalog.output_values &&
+                       sizeof catalog.input_values == sizeof catalog.device_values,
+                   "ATT characteristic list lengths");
+    uint8_t *response = NULL;
     if (start == 1 && end == 11) {
         ATT_SEND_REPLY((*reply->main), catalog.gap_values, bearer);
     } else if (start == 7 && end == 11) {
@@ -66,9 +72,11 @@ static bool characteristic_list(AttBearer bearer, AclReplies *replies, unsigned 
     } else if (start == 12 && end == 16) {
         ATT_SEND_REPLY(replies->secondary->declarations, catalog.version_values, bearer);
     } else if (start == 17 && end == 33) {
-        ATT_SEND_REPLY(replies->secondary->declarations, catalog.input_values, bearer);
+        ATT_LOAD_REPLY(replies->secondary->declarations, catalog.input_values, bearer);
+        response = replies->secondary->declarations;
     } else if (start == 23 && end == 33) {
-        ATT_SEND_REPLY(replies->secondary->declarations, catalog.output_values, bearer);
+        ATT_LOAD_REPLY(replies->secondary->declarations, catalog.output_values, bearer);
+        response = replies->secondary->declarations;
     } else if (start == 34 && end == HID_UART_CCCD) {
         ATT_SEND_REPLY((*reply->main), catalog.uart_rx, bearer);
     } else if (start == 36 && end == HID_UART_CCCD) {
@@ -84,10 +92,13 @@ static bool characteristic_list(AttBearer bearer, AclReplies *replies, unsigned 
     } else if (start == 16 && end == 21) {
         ATT_SEND_REPLY((*reply->main), catalog.gamepad_values, bearer);
     } else if (start == 9 && end == 15) {
-        ATT_SEND_REPLY((*reply->main), catalog.device_values, bearer);
+        ATT_LOAD_REPLY((*reply->main), catalog.device_values, bearer);
+        response = (*reply->main);
     } else {
         return false;
     }
+    if (response)
+        hci_send_acl(response + 1, sizeof catalog.input_values - 1);
     return true;
 }
 

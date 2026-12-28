@@ -92,14 +92,15 @@ static void fragment(void)
     controller.serial_length = frame->length;
     memcpy(update_buffer.data + offset, frame->data, frame->length);
     unsigned length = controller.serial_length;
-    controller.fragment_bytes += length;
+    uint16_t pending = (uint16_t)(controller.fragment_bytes + length);
+    controller.fragment_bytes = pending;
     frame = controller.serial_request;
     for (unsigned i = 0; i < length; i++)
         controller.fragment_sum += frame->data[i];
     if (controller.fragment_sum != frame->data[length])
         controller.fragment_error = 1;
 
-    bool full = controller.fragment_bytes == UPDATE_BUFFER;
+    bool full = pending == UPDATE_BUFFER;
     uint8_t error = controller.fragment_error;
     /* A complete, valid block goes straight to storage. Otherwise the
      * host samples the final-fragment bit, even on a checksum error. */
@@ -118,8 +119,8 @@ static void fragment(void)
     return;
 
 submit:
-    controller.update_bytes += controller.fragment_bytes;
-    if (!update_submit(UPDATE_DATA, update_buffer.data, controller.fragment_bytes)) {
+    controller.update_bytes += pending;
+    if (!update_submit(UPDATE_DATA, update_buffer.data, pending)) {
         int status = update_wait();
         SerialFrame *reply = &controller.le_reply;
         reply->opcode = WRITE_IMAGE + 1;

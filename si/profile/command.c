@@ -180,16 +180,11 @@ static void configure(const ProfileBlock *block)
             return;
         }
         case SET_AXIS_MODE:
-            switch (block->page) {
-                case 1:
-                case 2:
-                case 3:
-                    startup.mapping.axis_mode = block->page;
-                    break;
-                default:
-                    startup.mapping.axis_mode = 0;
-                    break;
-            }
+            /* The last orientation has a separate equality test. */
+            if (block->page < 3)
+                startup.mapping.axis_mode = block->page;
+            else
+                startup.mapping.axis_mode = block->page == 3 ? 3 : 0;
             break;
         case SET_OUTPUT:
             controller.mapping.output = block->page;
