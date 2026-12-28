@@ -461,15 +461,36 @@ def compare_faults(elf, app):
         pair.call("stack_allocate", 0x1E2E54A, PAGE, result=True)
     check(pair, "stack_allocate", 0x1E2E54A, (PAGE,), "allocation_fault", 0x1E299CE)
 
-    # Check each end of both the pool and its live allocation.
-    for header, offset in (("pool", 0), ("pool", 40), ("buffer", -28), ("buffer", -8)):
+    def allocation():
         pair = start((0xB55C, 256))
         pool = pair.call("buffer_init", 0x1E2AFD6, 0xB55C, 256, result=True)
         data = pair.call("buffer_alloc", 0x1E2AC18, pool, 32, result=True)
         require(data, "Missing allocation for guard check")
-        for cpu in pair.both:
-            cpu.write((pool if header == "pool" else data) + offset, "I", 0)
-        check(pair, "buffer_check", 0x1E2AD0C, (data,), "buffer_fault", 0x1E2AD08)
+        return pair, pool, data
+
+    # Damage each guard in turn on an otherwise live allocation. For pop
+    # the packet must already be linked when its guard is lost.
+    for name, entry in (("buffer_check", 0x1E2AD0C), ("buffer_release", 0x1E2AD56),
+                        ("buffer_shrink", 0x1E2AEB6), ("buffer_push", 0x1E2B038),
+                        ("buffer_pop", 0x1E2B12A)):
+        for header, offset in (("pool", 0), ("pool", 40), ("buffer", -28), ("buffer", -8)):
+            pair, pool, data = allocation()
+            args = (data,)
+            if name == "buffer_pop":
+                pair.call("buffer_push", 0x1E2B038, data)
+                args = (pool,)
+            elif name == "buffer_shrink":
+                args = (data, 16)
+            for cpu in pair.both:
+                cpu.write((pool if header == "pool" else data) + offset, "I", 0)
+            check(pair, name, entry, args, "buffer_fault", 0x1E2AD08)
+
+    # The shrink guard compares the rounded request with the full block
+    # including its header. The first byte above that span must reset.
+    pair, pool, data = allocation()
+    span = pair.call("buffer_size", 0x1E2AE58, data, result=True)
+    require(span == 28 + 32, "Live block span")
+    check(pair, "buffer_shrink", 0x1E2AEB6, (data, span + 1), "buffer_fault", 0x1E2AD08)
 
     # One past each short port, then unassigned RTC and auxiliary codes.
     for pin in (28, 40, 53, 56, 60, 65, 255):
