@@ -175,7 +175,7 @@ static inline FhsInfo *active_peer(struct PageScan *scan, RadioFrame *frame)
 {
     if (!scan)
         return NULL;
-    register FhsInfo *peer __asm__("r8") = &scan->remote;
+    register FhsInfo *peer __asm__("r9") = &scan->remote;
     __asm__ volatile("" : : "r"(peer));
     return scan->frame == frame ? peer : NULL;
 }
