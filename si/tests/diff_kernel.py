@@ -332,6 +332,9 @@ def compare_queues(elf, app):
         for machine in pair.both:
             idle, waiting = seed_scheduler(machine)
             machine.write(preempt, "I", 0)
+            # A preceding IRQ receive may have left the same word here.
+            machine.write(source, "I", 0xC0FFEE)
+            machine.write(target, "I", 0xDEADBEEF)
         pair.call("queue_init", 0x2164, 1, 4, STORAGE, QUEUE, 0, result=True)
         if receiving:
             pair.call("queue_send", 0x1D78, QUEUE, source, result=True)
@@ -347,12 +350,12 @@ def compare_queues(elf, app):
         if operation == "task_receive":
             require(pair.call("queue_receive", 0x1AAE, QUEUE, target, 0, 0, result=True) == 1,
                     "Task received the only queued item")
-            require(pair.factory.load(source, 4) == pair.factory.load(target, 4),
-                    "Task copied the queued item")
         elif receiving:
             pair.call("queue_receive_irq", 0x1D4A, QUEUE, target)
         else:
             pair.call("queue_send_irq", 0x16BC, QUEUE, source, preempt if notify else 0)
+        if receiving:
+            require(pair.factory.read(target, "I") == (0xC0FFEE,), "Copied the queued item")
         require(list(members(pair.factory, PENDING_READY)) == ([waiting] if suspended else []),
                 "Deferred queue wakeup")
         require(pair.factory.read(preempt, "I") == (int(notify),), "Preemption request")
