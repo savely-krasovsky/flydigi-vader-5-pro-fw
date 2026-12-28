@@ -8,6 +8,16 @@ from factory_state import VARIABLES
 from machine import load_elf
 
 from tools.image import assemble
+from tools.relocations import LONG_JUMP_23M2, destination
+
+# Functions in RAM that may call into flash. None of these calls is made while the
+# flash cannot fetch: they start or end something, or a fault stops the system.
+CALLS_FLASH = {
+    "adc_timer_irq", "fault_entry", "idle_run", "mailbox_attach", "mailbox_detach",
+    "mmu_extend", "mmu_map", "mmu_trim", "mmu_unmap", "nor_enter", "queue_destroy",
+    "scheduler_start", "shutdown_power_off", "stack_switch", "task_create",
+    "task_current_name", "task_release",
+}
 
 
 def test_ram_load_address():
@@ -174,3 +184,25 @@ def test_moved_state(elf, subtests):
                     # This table has its last slot to itself here.
                     if symbol != "usb_parts":
                         assert kind[0] == size
+
+
+def test_ram_code_stays_in_ram(elf):
+    """The emulator does not see the time of a fetch from flash, or a helper that
+    the compiler no longer inlines."""
+    with elf.open("rb") as stream:
+        elf = ELFFile(stream)
+        flash = elf.get_section_by_name(".text")["sh_addr"]
+        code = elf.get_section_by_name(".ram_code")
+        data, base = code.data(), code["sh_addr"]
+        functions = [(s["st_value"], s["st_size"], s.name)
+                     for s in elf.get_section_by_name(".symtab").iter_symbols()
+                     if s["st_info"]["type"] == "STT_FUNC"]
+        callers = set()
+        for record in elf.get_section_by_name(".rela.ram_code").iter_relocations():
+            pc = record["r_offset"]
+            if (record["r_info_type"] == LONG_JUMP_23M2 and
+                    destination(LONG_JUMP_23M2, pc, data, pc - base) >= flash):
+                callers |= {name for start, length, name in functions
+                            if start <= pc < start + length}
+    assert callers
+    assert not callers - CALLS_FLASH

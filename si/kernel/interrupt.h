@@ -42,8 +42,9 @@ int interrupt_masked(void);
         __asm__ volatile("csync;");                                                                \
     } while (0)
 
-/* The low byte of ICFG records active interrupt priorities. */
-static inline unsigned interrupt_config(void)
+/* The low byte of ICFG records active interrupt priorities. Functions in RAM read
+ * it, and must not gain a call into flash. */
+static inline __attribute__((always_inline)) unsigned interrupt_config(void)
 {
     unsigned flags;
     __asm__ volatile("%0 = icfg" : "=r"(flags));
