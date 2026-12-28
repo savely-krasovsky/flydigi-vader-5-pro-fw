@@ -100,16 +100,17 @@ static void fragment(void)
         controller.fragment_error = 1;
 
     bool full = controller.fragment_bytes == UPDATE_BUFFER;
-    bool error = (controller.fragment_error & 1) != 0;
+    uint8_t error = controller.fragment_error;
     /* A complete, valid block goes straight to storage. Otherwise the
      * host samples the final-fragment bit, even on a checksum error. */
-    if (full && !error)
+    if (!(error & 1) && full)
         goto submit;
+    uint8_t blocked = error | full;
     if (frame->sequence & FINAL_FRAGMENT) {
         /* A final fragment can close a partial buffer. */
-        if (!(error | full))
+        if (!(blocked & 1))
             goto submit;
-    } else if (!error) {
+    } else if (!(blocked & 1)) {
         return;
     }
     controller.fragment_bytes = 0;
