@@ -431,6 +431,12 @@ def compare(elf, app):
         cpu.submit(None, b"", message=0x82)
         require(cpu.cpu.pc in cpu.stops[-2:] and cpu.cpu.r[0] == 10000, "Worker delay")
         require(cpu.read(STOPPED+56, "I") == (1,), "USB stop acknowledged")
+        # The task can wake before termination. It sleeps again without
+        # posting another completion or accepting another command.
+        cpu.cpu.pc = cpu.cpu.get_reg("rets")
+        cpu.resume(cpu.cpu.pc, 1000, cpu.stops)
+        require(cpu.cpu.pc in cpu.stops[-2:] and cpu.cpu.r[0] == 10000, "Remain stopped")
+        require(cpu.read(STOPPED+56, "I") == (1,), "No duplicate stop acknowledgement")
     pair.check("Stop USB mass task")
     counts, coverage = pair.results()
     # End each service request at the first simulated CPU reset.

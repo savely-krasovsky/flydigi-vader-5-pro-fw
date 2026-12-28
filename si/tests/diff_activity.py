@@ -191,6 +191,23 @@ def compare_idle(elf, app):
     for cpu in pair.both:
         cpu.write(HEAD, "II", HEAD, HEAD)
 
+    # Start paging as the second critical section is entered.
+    for cpu in pair.both:
+        define(cpu, LINK+320, 1, 16)
+        cpu.locks = 0
+
+        def publish(*_, cpu=cpu):
+            cpu.locks += 1
+            if cpu.locks == 2:
+                cpu.write(HEAD, "II", LINK+336, LINK+336)
+                cpu.write(LINK+336, "II", HEAD, HEAD)
+
+        cpu.observe_call(cpu.symbols.get("interrupt_lock", 0xD5E), publish)
+    pair.call("radio_idle_enable", 0x1E21FF2)
+    for cpu in pair.both:
+        require(cpu.locks == 2 and cpu.read(IDLE, "B") == (0,), "Paging prevents idle")
+        cpu.write(HEAD, "II", HEAD, HEAD)
+
     for now, end in ((20, 0), (10, 74), (10, 75), (100, 80),
                      (0x7fffffe, 1), (0x8000000-330, 0), (0x7fffffe, 0)):
         for cpu in pair.both:

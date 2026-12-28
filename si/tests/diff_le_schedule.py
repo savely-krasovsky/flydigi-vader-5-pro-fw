@@ -287,6 +287,12 @@ def compare_deadline(elf, app):
         require(pair.factory.read(RADIOS+591, "B") == (19 | 32 | (64 if reserved else 0),),
                 "Reserve the earliest slot without changing its priority")
         require(pair.factory.read(RADIOS+596+591, "B") == (30,), "Later slot priority")
+    # A busy anchor on the final status read vetoes a held reservation.
+    for device in pair.both:
+        device.anchors[0, 0] = 7
+        device.reads[28] = [0, 2]
+    require(deadline() == 0x55AA, "Hold retained after a late busy indication")
+    require(pair.factory.read(RADIOS+591, "B") == (19 | 32,), "No reservation on a busy anchor")
     return pair.results()
 
 
