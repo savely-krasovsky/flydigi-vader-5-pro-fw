@@ -143,6 +143,11 @@ def compare_responder(elf, app):
         require(pair.factory.read(PAIR+197, "B") == (bit+1,), "Round counted on rejection")
         step = 77 if bit == 19 else 73
         require(pair.factory.read(FIRST+40, "BB") == (6, step), "Advance after rejection")
+    # The last round advanced to the check phase. An unmatched peer
+    # check reports failure to the host without acknowledging the peer.
+    pair.call("lmp_slave_pair", 0x1E27AF2, FIRST, 130, 0, DATA, REQUEST, budget=100000)
+    require(event(pair) == bytes([54, 7, 5])+PEER and pop(pair, link) is None,
+            "Reject unmatched peer check")
     return pair.results()
 
 
@@ -169,6 +174,20 @@ def compare_confirmation(elf, app):
         require(event(pair) == expected, "Wait for both parties before reporting failure")
         expected = bytes((8, 64, 5)) if rejected else None
         require(pop(pair, link) == expected, "Local rejection waits for the peer")
+
+    # The initiator rejects an unmatched number or peer check. Explicit
+    # refusal by the local user additionally detaches the ACL link.
+    for step, opcode, command, rejected in ((71, 128, 0, 64), (77, 130, 0, 65), (74, 0, 0x42d, 64)):
+        for cpu in pair.both:
+            cpu.store(PAIR, bytes(208))
+            cpu.write(FIRST+40, "BBB", 5, step, 1)
+            cpu.store(DATA+33, bytes(range(16)))
+            cpu.write(REQUEST, "I", command)
+        pair.call("lmp_master_pair", 0x1E2848A, FIRST, opcode, 0, DATA, REQUEST, budget=100000)
+        require(pop(pair, link) == bytes([8, rejected, 5]), "Initiator rejects pairing")
+        expected = bytes([15, 5]) if command else None
+        require(pop(pair, link) == expected, "Detach only on local refusal")
+    require(pair.factory.load(PAIR+198, 1) == b"f", "Remember the local refusal")
     return pair.results()
 
 
@@ -177,7 +196,13 @@ def compare_passkey_reply(elf, app):
     for cpu in pair.both:
         cpu.store(PAIR, bytes(208))
         cpu.write(PAIR+196, "B", 2)
-        cpu.write(FIRST+40, "BBB", 6, 75, 1)
+        cpu.write(FIRST+40, "BBB", 6, 73, 1)
+        cpu.write(REQUEST, "I", 0)
+    # Only the first commitment asks the host for a passkey.
+    pair.call("lmp_slave_pair", 0x1E27AF2, FIRST, 126, 0, DATA, REQUEST)
+    require(event(pair) == bytes([52, 6])+PEER and pop(pair, link) is None, "Request host passkey")
+    require(pair.factory.read(FIRST+41, "B") == (75,), "Wait for the host reply")
+    for cpu in pair.both:
         cpu.write(REQUEST, "II", 0xc60, 3)
         cpu.regs[RANDOM] = RANDOM_WORD
     pair.call("lmp_slave_pair", 0x1E27AF2, FIRST, 0, 0, DATA, REQUEST)
@@ -188,6 +213,15 @@ def compare_passkey_reply(elf, app):
     require(pair.factory.read(PAIR+200, "I") == (987654,), "Four-byte host passkey")
     require(pair.factory.read(FIRST+41, "B") == (71,), "Await peer number")
     require(pop(pair, link) == bytes([126])+pair.factory.load(PAIR+68, 16), "Local commitment")
+    # On a later round, use the already recorded reply and answer the
+    # peer without another host request.
+    for cpu in pair.both:
+        cpu.write(FIRST+41, "B", 73)
+        cpu.write(PAIR+197, "B", 7)
+        cpu.write(REQUEST, "I", 0)
+    pair.call("lmp_slave_pair", 0x1E27AF2, FIRST, 126, 0, DATA, REQUEST, budget=100000)
+    require(event(pair) is None and pair.factory.read(FIRST+41, "B") == (71,), "Resume pairing")
+    require(pop(pair, link) == bytes([126])+pair.factory.load(PAIR+68, 16), "Later commitment")
     return pair.results()
 
 
