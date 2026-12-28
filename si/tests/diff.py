@@ -340,6 +340,7 @@ def run(elf, application, *, component=None, sdk=False, jobs=1):
                     diff_le_adv.compare, diff_le_adv.compare_commands, diff_le_adv.compare_timeout,
                     diff_le_link.compare, diff_le_link.compare_requests,
                     diff_le_procedure.compare, diff_le_procedure.compare_commands, diff_le_procedure.compare_queue,
+                    diff_le_procedure.compare_faults,
                     diff_le_packet.compare, diff_le_packet.compare_calibration,
                     diff_le_packet.compare_updates, diff_le_packet.compare_invalid,
                     diff_le_schedule.compare_sniff, diff_le_schedule.compare,

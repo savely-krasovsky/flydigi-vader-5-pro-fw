@@ -330,3 +330,80 @@ def compare_queue(elf, app):
             pair.check("LE unexpected result")
     pair.call("le_close", 0x1E1B26C, link, budget=30000)
     return pair.results()
+
+
+def compare_faults(elf, app):
+    """Exercise deferred LE callbacks with missing resources or a stale context."""
+    from collections import Counter
+    from diff_le import SLOTS, expect_le_assert
+    from diff_le_adv import PEER, advertising_pair
+    from timers import HANDLER, TIMER_RAM
+
+    counts, coverage = Counter(), set()
+
+    def collect(pair):
+        extra, visited = pair.results()
+        counts.update(extra)
+        coverage.update(visited)
+
+    # Use the complete event pool for one packet. A connection update
+    # must stop before publishing anything or touching the live packet.
+    pair, link = setup(elf, app)
+    pool = LAYER+44
+    packet = pair.call("packet_alloc", 0x1E0E44C, pool, 512-36-24, result=True)
+    require(packet == pool+16+24, "Reserve the full LE event pool")
+    snapshot = pair.factory.load(pool, 512)
+    expect_le_assert(pair, "le_update_success", 0x1E1AA3A, link)
+    require(pair.factory.load(pool, 512) == snapshot, "Event storage changed on exhaustion")
+    collect(pair)
+
+    # Both the 40 s response deadline and high-duty advertising timeout
+    # must be armed before proceeding. Occupy the two static timer slots
+    # and decline the fallback allocation.
+    for response in (False, True):
+        if response:
+            pair, owner = setup(elf, app)
+            name, entry, field = "le_start_response_timer", 0x1E1C004, 244
+        else:
+            pair, owner = advertising_pair(elf, app), PAYLOAD+128
+            name, entry, field = "le_adv_schedule", 0x1E1BC7A, 20
+            for cpu in pair.both:
+                cpu.write(0x4DF8, "I", PAYLOAD)
+                cpu.write(PAYLOAD, "IIHHBBB6sBB", 0, owner, 32, 64, 1, 0, 0, PEER, 7, 0)
+                cpu.write(owner, "I", SLOTS)
+        for i in (1, 2):
+            require(pair.call("timer_add", 0x1E2ABB6, i, HANDLER, 100, result=True),
+                    "Reserve static timer")
+        snapshots = []
+        for cpu in pair.both:
+            def deny(size, *_, machine=cpu):
+                machine.events.append(size)
+                return 0
+
+            cpu.hook(cpu.symbols.get("malloc", 0x1E2E53E), deny)
+            cpu.write(owner+field, "I", 0xFFFFFFFF)
+            snapshots.append([cpu.load(addr, size) for addr, size in TIMER_RAM])
+        expect_le_assert(pair, name, entry, owner)
+        for cpu, before in zip(pair.both, snapshots, strict=True):
+            require(cpu.events == [32] and cpu.read(owner+field, "I") == (0,),
+                    f"{name} retained a timer after allocation failed")
+            require([cpu.load(addr, size) for addr, size in TIMER_RAM] == before,
+                    f"{name} disturbed another timer")
+        collect(pair)
+
+    # Inject late callbacks at the radio boundary. Neither has an active
+    # owner. No peer record or pending work should be published.
+    pair = advertising_pair(elf, app)
+    for cpu in pair.both:
+        require(cpu.read(0x4DF8, "I") == (0,), "Unexpected advertising context")
+        cpu.store(PAYLOAD, b"\xa5" * 24)
+    expect_le_assert(pair, "le_directed_peer", 0x1E1BBDC, PAYLOAD)
+    require(pair.factory.load(PAYLOAD, 24) == b"\xa5" * 24, "Peer write without an owner")
+    collect(pair)
+
+    pair = link_pair(elf, app)
+    snapshot = pair.factory.load(LAYER, 556)
+    expect_le_assert(pair, "le_link_event", 0x1E1AB96, 0, 42)
+    require(pair.factory.load(LAYER, 556) == snapshot, "Stale event altered the link layer")
+    collect(pair)
+    return counts, coverage
