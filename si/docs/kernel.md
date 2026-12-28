@@ -251,7 +251,15 @@ the Switch connect request through both SPI controllers to the real
 The [high resolution timer](../system/timer.c) runs callbacks every two
 milliseconds or a multiple of that interval. Before walking the dynamic
 queues, it checks the SDK [static timer registry](../reconstruction/data.ld).
-This board has no static entries. The [user timer](../system/user_timer.c)
+The stock board has no static entries. The [BR23 macro](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/timer.h#L9-L35)
+`SYS_HI_TIMER_ADD` puts a 16-byte writable record in `.hi_timer`. Each
+record holds a callback, its argument, a period in milliseconds and the
+next deadline in Timer 1 ticks. With an initial deadline of zero, a 6 ms
+timer runs on the first interrupt and every third active tick after that.
+The [development test](../tests/development.py) checks both the interrupt
+pending during a NOR write and the period after a restart.
+
+The [user timer](../system/user_timer.c)
 uses the same clock but leaves the sleep vote unchanged. A cancelled
 high-priority timer still prevents sleep until the next dispatch.
 

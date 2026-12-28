@@ -10,6 +10,7 @@ from kernel import DEADLINE, SCHEDULER, seed_scheduler
 from machine import DATA, DATA_SIZE, FLASH, require
 from nor_boot import VolumeBoot
 from sleep import USB_IDLE
+from timers import LINE as TIMER1_IRQ
 
 
 def check_limits(symbols):
@@ -34,11 +35,18 @@ def check(elf, binary):
     require(symbols["__ram_load"] > DATA, "Sample modules must exercise the expanded image")
     check_limits(symbols)
     link = symbols["sample_app"] + 16
+    timer = symbols["static_hi_timer_begin"]
+    require(symbols["static_hi_timer_end"] == timer + 16 == symbols["applications"],
+            "One high timer before the application registry")
     saved = None
-    for _ in range(2):
+    # NOR programming delays one Timer 1 interrupt. Restart needs no writes.
+    for ticks, deadline in ((1, 14), (0, 0)):
         cpu = VolumeBoot(app=image)
         cpu.symbols.update(symbols)
         saved = cpu.launch_volume(saved)
+        require(cpu.read(symbols["sample_ticks"], "I") == (ticks,), "Timer 1 callback count")
+        require(cpu.read(timer, "4I") == (symbols["sample_tick"], symbols["sample_ticks"], 6, deadline),
+                "Static timer callback, argument, interval and deadline")
         require(cpu.read(symbols["sample_starts"], "I") == (1,), "Sample client started once")
         require(cpu.read(symbols["sample_levels"], "I") == (symbols["sample_table"],),
                 "Sample device configuration")
@@ -48,6 +56,11 @@ def check(elf, binary):
         require(cpu.call("sample_select", 1) == 0, "Start sample application")
         require(cpu.read(symbols["heap_available"], "I")[0] < available, "History allocated")
         require(cpu.read(symbols["active_apps"], "I") == (link,), "Sample application selected")
+
+    # The first active tick runs the callback. Its period is three 2 ms ticks.
+    for count in (1, 1, 1, 2):
+        cpu.interrupt(TIMER1_IRQ)
+        require(cpu.read(symbols["sample_ticks"], "I") == (count,), "Static timer period")
 
     # Give the idle task a 30 ms window. Nonzero history must veto sleep.
     seed_scheduler(cpu, (0,))

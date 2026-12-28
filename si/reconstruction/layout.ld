@@ -4,6 +4,7 @@ INCLUDE reconstruction/rom.ld
 kernel_alignment = 4;
 __ram_load = __flash_start + __fixed_code_size;
 INCLUDE reconstruction/startup.ld
+ASSERT(SIZEOF(.hi_timer) == 0, "Unexpected high-priority timers")
 SECTIONS
 {
     .text.startup __flash_start : AT(__flash_start) {

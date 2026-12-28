@@ -1,4 +1,5 @@
 #include "system/timer_clock.h"
+#include "system/timer.h"
 #include "system/timer_clock_config.h"
 #include "system/timer_list.h"
 #include "system/timer_allocate.h"
@@ -61,16 +62,7 @@ void timer_remove(Timer *timer)
         }                                                                                          \
     } while (0)
 
-/* Link-time high-priority timers precede the dynamically allocated lists.
- * This board has no static registrations. */
-typedef struct {
-    TimerCallback callback;
-    void *argument;
-    uint32_t interval, deadline;
-} StaticTimer;
-
-_Static_assert(sizeof(StaticTimer) == 16 && offsetof(StaticTimer, deadline) == 12,
-               "BR23 static timer");
+/* Link-time timers run before the dynamic high and user lists. */
 extern StaticTimer static_hi_timer_begin[], static_hi_timer_end[];
 
 void timer_high_dispatch(void)

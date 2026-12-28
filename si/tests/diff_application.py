@@ -29,7 +29,8 @@ class AppBoot(Conversions):
         target = self.symbols.get("dongle_transition", 0x1E034D2)
         self.cpu.add_breakpoint(target)
         self.resume(self.cpu.pc, 1800000, (target,))
-        require(self.cpu.pc == target and self.cpu.r[:3] == [APPS, 0, 0], "Create dongle")
+        dongle = self.symbols["dongle_app"] if "__relocate_cfg" in self.symbols else APPS
+        require(self.cpu.pc == target and self.cpu.r[:3] == [dongle, 0, 0], "Create dongle")
 
 
 def bind_applications(pair):
