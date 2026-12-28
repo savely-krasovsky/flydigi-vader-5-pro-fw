@@ -46,8 +46,8 @@ PARALLEL := -n $(TEST_JOBS) --dist worksteal
 verify: $(IMAGE) | $(EMU)
 	SI_ELF=$< $(PYTEST) tests/image/test_boot.py
 
-.PHONY: check check-unit check-main check-development
-check: check-unit $(if $(T)$(K),,check-main check-development)
+.PHONY: check check-unit check-main check-development native FORCE
+check: check-unit $(if $(T)$(K),,check-main check-development native)
 check-unit: $(IMAGE) | $(EMU)
 	SI_ELF=$< $(PYTEST) $(if $(T),tests/test_$(T).py,tests)
 check-main: $(IMAGE) | main-elf $(EMU)
@@ -65,6 +65,27 @@ $(OUT)/tests/development.elf: $(OBJECTS) $(DEV_OBJECTS) $(LINK_INPUTS) tests/Mak
 check-development: $(OUT)/tests/development.elf $(OUT)/tests/development.bin \
 		$(OUT)/tests/development.layout.json | $(EMU)
 	SI_ELF=$< $(PYTEST) tests/image/test_development.py
+
+# Tests of code that touches no hardware, built for the machine that runs
+# make and run there with the sanitizers on, as those of main/ are. Each names
+# the firmware sources it links and defines what those need from other modules.
+HOSTCC ?= cc
+HOSTFLAGS ?= -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Werror -fno-strict-aliasing \
+             -fsanitize=address,undefined -fno-sanitize-recover=all
+NATIVE := $(OUT)/native
+NATIVE_TESTS := $(patsubst tests/native/test_%.c,$(NATIVE)/test_%,$(wildcard tests/native/test_*.c))
+$(NATIVE)/test_axis: profile/axis.c
+$(NATIVE)/test_battery: system/battery.c
+$(NATIVE)/test_event_queue: system/event_queue.c
+$(NATIVE)/test_frame: link/frame.c
+$(NATIVE)/test_list: base/list.c
+$(NATIVE)/test_reports: usb/reports.c
+$(NATIVE)/test_smp: bluetooth/aes128.c bluetooth/smp_block.c
+$(NATIVE)/test_%: tests/native/test_%.c tests/native/host.h FORCE
+	@mkdir -p $(@D)
+	@$(HOSTCC) $(HOSTFLAGS) -include tests/native/host.h -I. $(filter %.c,$^) -o $@
+native: $(NATIVE_TESTS)
+	@set -e; for test in $(NATIVE_TESTS); do $$test; done
 
 # Compare with the factory image, function by function and in whole scenarios.
 # T=vm runs test_diff_vm.py, and T=arm_switch the scenario test_arm_switch.py.

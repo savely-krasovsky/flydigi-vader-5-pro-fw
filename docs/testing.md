@@ -88,10 +88,13 @@ peripherals modeled. They need Linux.
 - **`check`** runs the unit tests on each link of the sources, and Main in Unicorn
   against the SI at the GPIO and SPI registers. The tests find code and data by
   symbol and field, as those of the main MCU do.
+- **`native`**, part of `check`, builds code that touches no hardware for the host,
+  as for the main MCU. These tests, `si/tests/native/test_*.c`, hold it to what a
+  comparison with the factory image cannot show: the examples of a specification,
+  how a USB host reads the descriptors, limits over the whole range of an input.
 - **`diff`** builds the factory image from the tag `si-reconstruction-v1` and
   compares cold boots, exchanges with Main, timing and single functions with it.
-  While the layout link still reproduces the factory image, it also compares
-  every byte. `T=vm` with `TARGET=si` runs one file of
+  `T=vm` with `TARGET=si` runs one file of
   [si/tests/diff/](../si/tests/diff) or [scenario/](../si/tests/scenario).
 
 The [verification notes](../si/docs/verification.md) list what is observed and what

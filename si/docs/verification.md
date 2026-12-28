@@ -7,7 +7,7 @@
 | Goal | What it does |
 | --- | --- |
 | `make verify TARGET=si` | Boots the flat image from reset with a simulated ROM, flash and peripherals |
-| `make check TARGET=si` | The same, the unit tests, the exchange with Main's client and the [development image](building.md#room-for-new-code) |
+| `make check TARGET=si` | The same, the unit and [native tests](../../docs/testing.md#the-si-companion), the exchange with Main's client and the [development image](building.md#room-for-new-code) |
 | `make diff TARGET=si` | Compares the image with the factory's, function by function and in whole scenarios |
 
 [pytest](../tests/pytest.ini) runs all of them. `T=` names a file and `K=`
