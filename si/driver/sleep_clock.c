@@ -92,8 +92,7 @@ INTERRUPT void rc_timer_irq(void)
         if (samples[0]) {
             for (uint8_t i = 0; i < count - 1; ++i)
                 samples[i] = samples[i + 1];
-            /* Disabled averaging selects the word before the window.
-             * That word shares storage with the TWS transmit queue. */
+            /* Without averaging this is history[0], the word before the window. */
             samples[count - 1] = measure;
         } else {
             for (int i = 0; i < count; ++i)

@@ -24,7 +24,7 @@
 /* Types of EIR and advertising structures. */
 enum { COMPLETE_UUID16_LIST = 3, COMPLETE_NAME = 9, DEVICE_ID = 0x10 };
 
-/* The last octet of the Classic address. The console and a PC each see the pad
+/* Octet 3 of the Classic address. The console and a PC each see the pad
  * as a device of its own. */
 enum LocalProfile {
     PROFILE_ALTERNATE = 0xe0,

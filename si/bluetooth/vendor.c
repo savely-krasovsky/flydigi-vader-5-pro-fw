@@ -50,7 +50,7 @@ static void harmony_reply(uint8_t *data, unsigned length)
             value[1] = hci_info.lmp_subversion >> 8;
             break;
         case HARMONY_CHIP:
-            value[0] = 7;
+            value[0] = 7; /* What chip this stands for is unknown. */
             break;
         case HARMONY_UNKNOWN_59:
             data[HARMONY_STATUS] = 1;

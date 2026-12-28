@@ -12,7 +12,6 @@
 enum { OPTIONS_CHANGED = 0x55 };
 
 MODULE_STATE struct {
-    UsbDevice control;
     uint8_t saved_options[2];
 } feature_state;
 
@@ -48,8 +47,7 @@ static void set_address(const uint8_t *address)
 unsigned hid_set_report(UsbDevice *device, UsbRequest *request)
 {
     uint8_t report[USB_CONTROL_PACKET];
-    /* The application task also updates the flags consumed by this IRQ. */
-    feature_state.control = *device;
+    (void)device;
     usb_control_read(report, request->length);
     switch (request->value) {
         case OUTPUT_RUMBLE:

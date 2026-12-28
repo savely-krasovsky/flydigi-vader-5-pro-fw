@@ -6,6 +6,8 @@
 #include "system/flags.h"
 #include <stdbool.h>
 
+/* Nothing reads this. The comparison with the factory image watches it to see
+ * when the request is sampled. */
 MODULE_STATE struct {
     uint16_t address;
     uint8_t length;

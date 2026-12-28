@@ -16,7 +16,9 @@ typedef struct __attribute__((packed)) {
     uint16_t offset, interval, attempts, timeout;
 } SniffRequest;
 
-_Static_assert(sizeof(SniffRequest) == 9, "LMP sniff request");
+_Static_assert(sizeof(SniffRequest) == 9 && offsetof(SniffRequest, offset) == 1 &&
+                   offsetof(SniffRequest, timeout) == 7,
+               "LMP sniff request");
 
 uint16_t sniff_next(LmpConnection *connection)
 {

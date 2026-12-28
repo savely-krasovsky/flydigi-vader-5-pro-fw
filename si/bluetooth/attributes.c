@@ -15,7 +15,7 @@
 #include "system/peers.h"
 #include <string.h>
 
-/* Nothing here reads it. */
+/* Nothing reads it. The comparison with the factory image watches it. */
 MODULE_STATE volatile uint8_t touch_report_read;
 
 _Static_assert(READ_PAYLOAD < sizeof touch_report && ATT_VALUE + READ_PAYLOAD < ATT_READ_CAPACITY,

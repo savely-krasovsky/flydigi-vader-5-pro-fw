@@ -7,6 +7,8 @@
 #include "storage/router.h"
 #include <string.h>
 
+/* Only the gain of the DAC is read again. The rest is for sound, which this board
+ * does not have. The comparison with the factory image covers all of it. */
 MODULE_STATE struct {
     uint8_t test_address[6];
     UserSettings settings;
@@ -48,7 +50,8 @@ static void load_name(char *scratch)
 static void load_power(void)
 {
     enum { RF_POWER = 10 };
-    /* The radio can read the setting at any time. */
+    /* Volatile keeps both writes, which the comparison with the factory image
+     * tells apart. */
     volatile uint8_t *rf_power = &user_config.settings.rf_power;
     if (records_read(RECORD_RF_POWER, &user_config.settings.rf_power, sizeof *rf_power) < 0)
         *rf_power = RF_POWER;

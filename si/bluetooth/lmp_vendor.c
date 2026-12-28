@@ -64,10 +64,10 @@ static void adjust_offset(LmpConnection *connection, const uint8_t *payload)
 
 static void self_test(LmpConnection *connection)
 {
-    enum { CALIBRATED = 255 };
+    enum { CALIBRATED = 255, NAME_LENGTH = 6 };
     unsigned calibrated = radio_calibrated() == 0 ? 0 : CALIBRATED;
     lmp_response(connection, self_test_fields, LMP_ESCAPE_VENDOR, LMP_VENDOR_SELF_TEST_RESPONSE,
-                 calibrated, calibrated, self_test_name, 6);
+                 calibrated, calibrated, self_test_name, NAME_LENGTH);
 }
 
 void lmp_vendor_command(LmpConnection *connection, uint8_t opcode, const uint8_t *payload,

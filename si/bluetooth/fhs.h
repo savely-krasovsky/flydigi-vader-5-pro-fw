@@ -1,6 +1,7 @@
 #ifndef SI_BLUETOOTH_FHS_H
 #define SI_BLUETOOTH_FHS_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* The payload of a frequency hop synchronization packet: 144 bits that are sent
@@ -16,7 +17,10 @@ typedef struct {
     uint8_t clock[3];         /* its top three bits are the page scan mode */
 } FhsPayload;
 
-_Static_assert(sizeof(FhsPayload) == 18, "FHS payload");
+_Static_assert(sizeof(FhsPayload) == 18 && offsetof(FhsPayload, lap_scan) == 7 &&
+                   offsetof(FhsPayload, device_class) == 11 &&
+                   offsetof(FhsPayload, lt_address_clock) == 14,
+               "FHS payload");
 
 /* FhsPayload.lap_scan. The top two bits are reserved and are sent as 10. */
 enum { FHS_EXTENDED_SHIFT = 2, FHS_REPETITION_SHIFT = 4, FHS_RESERVED_ONE = 1 << 7 };

@@ -11,6 +11,11 @@ typedef struct {
     uint8_t acl_size[2], sco_size[2], acl_packets[2], sco_packets[2];
 } HostBufferSize;
 
+_Static_assert(sizeof(HostBufferSize) == 8 && offsetof(HostBufferSize, sco_size) == 2 &&
+                   offsetof(HostBufferSize, acl_packets) == 4 &&
+                   offsetof(HostBufferSize, sco_packets) == 6,
+               "Host Buffer Size parameters");
+
 typedef struct {
     uint8_t handle[2], reason;
 } HciDisconnect;

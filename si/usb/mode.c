@@ -51,6 +51,7 @@ static void disconnect(uint8_t port)
     gpio_digital(dp, true);
     USB_IO &= ~DM_PULLDOWN;
     USB_IO &= ~PULLUPS;
+    /* The meaning of bit 9 is unknown. */
     USB_CONTROL |= USB_PHY_ON | (1u << 9);
     USB_CONTROL &= ~USB_CONNECT;
     usb_release_port(&usb_port_state, port);
@@ -80,6 +81,7 @@ void usb_mode(uint8_t port, unsigned classes)
     gpio_digital(USB_DP + 2 * port, true);
     USB_IO &= ~USB_GPIO;
     USB_IO |= USB_IO_ENABLE;
+    /* The meaning of these bits is unknown. */
     USB_CONTROL &= ~0x4034u;
     USB_CONTROL1 = 0;
     USB_CONTROL |= USB_PHY_ON;

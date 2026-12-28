@@ -11,6 +11,8 @@ typedef struct {
     uint8_t command, flag, reserved[2];
 } SbcHeader;
 
+_Static_assert(sizeof(SbcHeader) == 4 && offsetof(SbcHeader, flag) == 1, "SBC header");
+
 static int tws_sbc_build(LmpConnection *link, void *output, int option)
 {
     (void)link;

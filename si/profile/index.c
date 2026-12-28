@@ -47,6 +47,7 @@ static void index_chords(const Mapping *profile)
     }
 }
 
+/* Nothing reads the flag. The comparison with the factory image covers it. */
 static void index_replacement(MappingState *state, const Mapping *profile)
 {
     for (uint8_t i = 0; i < BUTTON_BINDINGS; i++) {

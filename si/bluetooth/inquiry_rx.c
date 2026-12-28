@@ -129,7 +129,8 @@ void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
                 return;
             break;
         case RETRY_INQUIRY:
-            /* An alarm may have made another request the current one. */
+            /* An alarm may have made another request the current one. The factory
+             * changes this one as well. */
             request->substate = RESULT_READY;
             discovery_alarm(NEXT_TRAIN_SLOTS);
             break;

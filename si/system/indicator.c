@@ -7,7 +7,8 @@ static IndicatorState indicator_values;
 /* This model has no player lights, so only the reads of the flags are left. */
 void indicator_refresh(void)
 {
-    if (!report_flags_test(1u << 9))
+    enum { UNKNOWN = 1u << 9 }; /* Nothing sets it in this image. */
+    if (!report_flags_test(UNKNOWN))
         (void)link_flags();
 }
 

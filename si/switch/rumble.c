@@ -49,8 +49,6 @@ uint8_t switch_rumble_wireless(RumbleBand *band)
         if (amplitude <= HIGH_AMPLITUDE_MAX)
             active = wireless_high(raw_frequency, raw_amplitude);
     } else {
-        /* The wireless path tests the history expansion before the
-         * rewrite. Initialize the inactive result before either test. */
         if (special_band(band, &wireless_level, raw_frequency, raw_amplitude, false))
             return 1;
     }
@@ -84,6 +82,8 @@ uint8_t switch_rumble_wireless(RumbleBand *band)
     return active;
 }
 
+/* Nothing reads this. The comparison with the factory image watches it to see
+ * the order of the two motors. */
 MODULE_STATE uint8_t switch_level;
 
 void switch_rumble_apply(void)

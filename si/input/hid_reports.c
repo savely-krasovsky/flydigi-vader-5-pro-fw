@@ -5,8 +5,6 @@
 #include "input/reports.h"
 #include <string.h>
 
-MODULE_STATE uint8_t switch_vibration[2];
-
 enum { XBOX_INPUT_REPORT = 1 };
 /* The neutral position in the simple Switch report. */
 enum { SIMPLE_HAT_NEUTRAL = 8 };
@@ -86,8 +84,6 @@ void switch_update(uint32_t buttons, uint8_t hat)
     state->left = mapped >> 16;
     StickSample left = switch_stick(&state->left_stick, pad_input.axes);
     StickSample right = switch_stick(&state->right_stick, pad_input.axes + 2);
-    switch_vibration[0] = 0;
-    switch_vibration[1] = 0;
     SimpleReport *report = &pad_reports.simple.simple;
     mapped = map_buttons(buttons, simple_buttons, sizeof simple_buttons);
     report->buttons[0] = mapped;

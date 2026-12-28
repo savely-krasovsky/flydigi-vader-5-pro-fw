@@ -10,7 +10,7 @@
 #include "driver/br23.h"
 #include "kernel/task_timer.h"
 
-/* The clock without the half slot that its low bit counts. */
+/* The clock in whole pairs of slots, without the low bit that tells them apart. */
 enum { ELAPSED_MASK = 0x0ffffffe };
 
 /* A slave opens its receive window this much earlier than half of its width. */
@@ -35,7 +35,7 @@ bool classic_clock_ahead(uint32_t target, uint32_t now)
 
 int32_t classic_clock_elapsed(uint32_t start, uint32_t now)
 {
-    /* The wrapped path retains the half-slot bit. */
+    /* Only the path without a wrap clears the low bit. */
     if ((int32_t)now >= (int32_t)start)
         return (int32_t)((now - start) & ELAPSED_MASK);
     return (int32_t)(CLASSIC_CLOCK_WRAP - start + now);

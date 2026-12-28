@@ -44,6 +44,7 @@ static void finish_setup(UsbDevice *device)
             usb_stall();
             while (!(usb_control_status() & USB_SENT_STALL)) {
             }
+            /* The meaning of these bits is unknown. */
             while (USB_CONTROL & 0x30000) {
             }
             USB_IO |= USB_PIN_MODE | INPUT_PINS;
