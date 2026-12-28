@@ -655,10 +655,8 @@ SECTIONS
         */system/scheduler_boot.o(.text .text.*)
         *(.text.sleep_register)
     }
-    .rodata.clocks ALIGN(4) : {
-        *(.rodata.tick_ops)
-        INCLUDE reconstruction/spi.ld
-    }
+    .rodata.tick_ops ALIGN(4) : { *(.rodata.tick_ops) }
+    .rodata.clock_clients : { INCLUDE reconstruction/spi.ld }
     .text.pll : {
         *(.text.clock_select_profile)
         */driver/clock_plan.o(.text .text.*)

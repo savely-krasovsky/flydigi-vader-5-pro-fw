@@ -2,6 +2,7 @@
 #include "reconstruction/initial.h"
 #include "driver/br23.h"
 #include "driver/clock_lookup.h"
+#include "driver/clock_plan.h"
 #include "driver/power.h"
 #include "system/idle.h"
 #include "system/interrupt.h"
@@ -30,6 +31,8 @@ void tick_restart(void)
     TICK_TIMER->period = clock_lookup(catalog.literals.system_clock) / TICKS_PER_SECOND;
     TICK_TIMER->control = TICK_ENABLE;
 }
+
+CLOCK_CRITICAL_HANDLE_REG(tick, tick_stop, tick_restart);
 
 volatile uint8_t tick_paused;
 volatile uint32_t sleep_cycles;
