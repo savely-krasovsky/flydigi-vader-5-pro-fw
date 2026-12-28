@@ -20,6 +20,7 @@ tar, patch, Make, GCC and Python 3.11 or newer.
 ```sh
 sh si/tools/setup.sh
 make -C si venv
+make -C si image check-image
 make -C si IMAGE=application image check-image
 ```
 
@@ -28,9 +29,9 @@ toolchain 20260730.1. The build fetches and verifies the
 [BR23 libraries and micro-ecc](docs/building.md#include-the-br23-bluetooth-libraries).
 The exact SDK release used by Flydigi is unknown.
 
-Use `make -C si image` to reproduce the [factory section order](reconstruction/layout.ld)
-in `si/out/sdk/layout.bin`. The [independent link](reconstruction/application.ld)
-above builds `si/out/sdk/application.bin`. Both build directly from source
+The first image uses the [factory section order](reconstruction/layout.ld)
+and goes to `si/out/sdk/layout.bin`. The [independent link](reconstruction/application.ld)
+produces `si/out/sdk/application.bin`. Both build directly from source
 and library inputs without reference bytes or comparison maps.
 The boot test runs the flat file with simulated ROM and
 peripherals. The ELF supplies symbols for observations. For experiments
