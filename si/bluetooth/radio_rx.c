@@ -172,7 +172,7 @@ void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
 {
     RadioRxSnapshot ready = *pending;
     bool updated = false;
-    unsigned bank = UINT8_MAX;
+    uint8_t bank = UINT8_MAX;
     for (;;) {
         /* Rearming a stalled bank leaves its snapshot in place.
          * Selection must stop before decoding that same bank again. */
