@@ -116,14 +116,14 @@ static void outgoing_channel(uint8_t result, const uint8_t destination[2])
     uint16_t *local;
     uint8_t *low, *high;
     switch (service) {
-        case PSM_SDP:
-            local = &channels->local_sdp;
-            low = (uint8_t *)&channels->remote_sdp;
-            high = low + 1;
-            break;
         case PSM_HID_CONTROL:
             local = &channels->local_control;
             low = (uint8_t *)&channels->remote_control;
+            high = low + 1;
+            break;
+        case PSM_SDP:
+            local = &channels->local_sdp;
+            low = (uint8_t *)&channels->remote_sdp;
             high = low + 1;
             break;
         case PSM_HID_INTERRUPT:
