@@ -18,7 +18,7 @@ to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,534 | 46 |
+| C | 2,550 | 30 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -94,10 +94,9 @@ may halt at that instruction.
 
 ### C code outside exact ranges
 
-The following accounts for all 46 bytes. These observations explain why a
+The following accounts for all 30 bytes. These observations explain why a
 test can miss a path. None grant additional execution or matching credit.
 
-* [The Bluetooth task](#home-and-the-shutdown-exit) accounts for 16 bytes.
 * [Flashplay direction handling](../docs/flashplay.md) has two four-byte
   defaults at `0x1e09340` and `0x1e094c8`. All 65,536 input pairs give
   values in 0–3. Only component probes supply an out-of-range direction.
@@ -118,7 +117,8 @@ The same self-branches in `lmp_decode`, `lmp_slave`, `lmp_master` and
 `classic_link_control` at `0x1e1dc16`, `0x1e1e8ec`, `0x1e1ec98` and
 `0x1e203d4` are now in exact ranges. The same holds for a six-byte error
 path in [the pairing handler](../bluetooth/lmp_pair.c) at `0x1e1d048`.
-All fourteen bytes still count as unvisited.
+The [Bluetooth task](#home-and-the-shutdown-exit) also matches in full,
+including 16 unvisited bytes. All 30 bytes remain in the coverage gap.
 
 ## Nonblocking sends and empty registration tables
 
