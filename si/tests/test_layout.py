@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 from elftools.elf.elffile import ELFFile
 from diff_kernel import KernelPair
-from machine import DATA_SIZE, ELF, load_elf
+from machine import DATA_SIZE, ELF, Machine, load_elf
 
 from tools.image import assemble
 from tools.layout import (FLASH, Range, compare_body, compare_image, image_regressions,
@@ -140,11 +140,16 @@ class PlacementTests(unittest.TestCase):
         self.assertNotIn(".rodata.missing", bodies)
 
     def test_boot_registries(self):
-        _, _, symbols, _ = load_elf(Path(ELF).read_bytes())
+        si = Machine(elf=ELF)
+        symbols = si.symbols
         self.assertEqual(symbols["devices_end"] - symbols["devices"], 12)
-        for table, size in (("early_services", 4), ("system_services", 12),
-                            ("storage_services", 4)):
-            self.assertEqual(symbols[table + "_end"] - symbols[table], size)
+        for table, *callbacks in (("early_services", "sd_default_offset"),
+                                  ("system_services", "radio_defaults", "event_start", "sd_start"),
+                                  ("storage_services", "records_start")):
+            start = symbols[table]
+            self.assertEqual(symbols[table + "_end"] - start, 4 * len(callbacks))
+            self.assertEqual(si.read(start, f"{len(callbacks)}I"),
+                             tuple(symbols[name] for name in callbacks))
         for stage, previous in (("initcall", "early_services_end"),
                                 ("late_initcall", "system_services_end"),
                                 ("module_initcall", "storage_services_end")):

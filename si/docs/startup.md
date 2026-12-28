@@ -67,7 +67,11 @@ application samples its online flag and selects LDO15 for either state.
 It then visits the general, module and late initializers, in that order.
 All three ranges are empty on this board. The loop order follows
 `app_task_init` in the SDK's `system.a(init.o)` and the indirect calls in
-the 3.6.0.5 image. [Link tests](../tests/test_layout.py) check each boundary.
+the 3.6.0.5 image. [Link tests](../tests/test_layout.py) check each boundary
+and the callback addresses in execution order. The first call passes
+`1` to `sd_default_offset`, so it has a separate table from the no-argument
+SDK callbacks. In `.early.initcall` the native radio defaults must precede
+the event and SDFILE callbacks from the merged LTO object.
 
 [Board startup](../tests/diff_board_start.py) continues on the task stack with
 a synthetic SDFILE volume and SPI0 device. At the entry to `app_core` the

@@ -178,7 +178,9 @@ nor the availability of flash beyond that range.
 [Bluetooth notification encoder](../tests/bluetooth/notification.c).
 It executes a cold start and
 a restart from the same [simulated NOR](storage.md#spi0-and-instruction-fetch)
-with the defaults following the linked program. Calls after startup exercise
+with the defaults following the linked program. The sample registers a
+callback through `platform_initcall`. The test checks that the startup
+loop calls it exactly once per boot. Calls after startup exercise
 a 2 KiB lookup table, initialized state, a zero-initialized history and
 the resulting ATT packets. The test checks both file size limits and one
 word beyond each. Neither test module enters the regular images.
@@ -490,6 +492,15 @@ guard, keeping it intact when reset clears the BSS. The [initialized data](../re
 follows the scheduler code. The end of the clock table determines how
 many bytes reset copies into RAM. The factory image reserves this much
 space immediately before `cfg_tool.bin`.
+
+The [SDK system script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/system_lib_text.ld#L5-L117)
+collects registrations from the modules that define them. For example,
+[SDFILE](../storage/sdfile.c) emits its startup function pointer in
+`.early.initcall` and its filesystem operations in `.vfs_operations`.
+The [startup loop](../system/startup.c) walks the bounds supplied by
+[ld](../reconstruction/init.ld). The charger uses `.device`, sleep clients
+use `.lp_target` and the [record backends](../reconstruction/stores.ld)
+use `.syscfg.2.ops` through `.syscfg.0.ops` in descending priority.
 
 The script uses whole objects and section families where their order
 matches. Individual selectors are still needed where the firmware

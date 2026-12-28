@@ -1,4 +1,6 @@
 #include "storage/sdfile.h"
+#include "storage/sd_mount.h"
+#include "system/init.h"
 #include "driver/flash.h"
 #include "system/heap.h"
 #include <string.h>
@@ -147,7 +149,9 @@ static int sd_attributes(StorageFile *file, FileAttributes *attributes)
     return 0;
 }
 
-const FileSystem sdfile_ops = {
+early_initcall(sd_start);
+
+const FileSystem sdfile_ops __attribute__((section(".vfs_operations"))) = {
     .name = sdfile_name,
     .mount = sd_mount,
     .open = sd_open,

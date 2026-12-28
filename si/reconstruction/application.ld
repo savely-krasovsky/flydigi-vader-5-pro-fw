@@ -159,7 +159,8 @@ SECTIONS
         INCLUDE reconstruction/devices.ld
         *(.rodata.event_hooks)
         event_hooks_end = .;
-        *(.rodata.targets)
+        targets = .;
+        KEEP(*(.lp_target))
         idle_targets_end = .;
         INCLUDE reconstruction/file_systems.ld
         INCLUDE reconstruction/spi.ld
@@ -228,7 +229,7 @@ SECTIONS
     .system stores_end : AT(ADDR(.system)) {
         *(.text .text.*)
     }
-    .tws_calls : { tws_calls_begin = .; *(.tws_calls) tws_calls_end = .; }
+    .tws_calls : { tws_calls_begin = .; KEEP(*(.tws_sync_call)) tws_calls_end = .; }
     .rodata : {
         */driver/devices.o(.rodata.charger_ops)
         *(.rodata .rodata.* .crypto_const .classic_lmp_auth_const .classic_lmp_const)

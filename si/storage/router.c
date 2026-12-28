@@ -2,6 +2,7 @@
 #include "driver/crc.h"
 #include "storage/backend.h"
 #include "system/boot.h"
+#include "system/init.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -101,3 +102,5 @@ int records_start(void)
             store->start();
     return 0;
 }
+
+platform_initcall(records_start);

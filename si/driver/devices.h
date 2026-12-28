@@ -3,8 +3,8 @@
 
 #include "system/device.h"
 
-enum { DEVICE_CHARGER, DEVICE_COUNT };
-extern const DeviceNode devices[DEVICE_COUNT];
-extern const DeviceNode devices_end[];
+#define REGISTER_DEVICE(node) const DeviceNode node __attribute__((section(".device"), used))
+
+extern const DeviceNode devices[], devices_end[];
 
 #endif

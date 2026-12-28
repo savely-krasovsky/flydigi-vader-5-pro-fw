@@ -19,7 +19,10 @@ _Static_assert(sizeof(RecordBackend) == 24 && offsetof(RecordBackend, accept) ==
                    offsetof(RecordBackend, read_index) == 20,
                "configuration storage");
 
-/* The linker orders these callbacks by priority. */
+/* BR23 walks the syscfg backends in descending priority order. */
+#define REGISTER_SYSCFG(name, priority)                                                            \
+    const RecordBackend name __attribute__((section(".syscfg." #priority ".ops"), used))
+
 extern const RecordBackend stores[], stores_end[];
 extern const RecordBackend vm_store, file_store;
 

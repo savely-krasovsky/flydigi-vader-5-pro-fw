@@ -3,12 +3,17 @@
 
 typedef int (*StartupFunction)(void);
 typedef unsigned (*EarlyFunction)(unsigned);
-enum { EARLY_SERVICES = 1, SYSTEM_SERVICES = 3, STORAGE_SERVICES = 1 };
+enum { EARLY_SERVICES = 1 };
+
+#define early_initcall(fn)                                                                         \
+    const StartupFunction __initcall_##fn __attribute__((section(".early.initcall"), used)) = fn
+#define platform_initcall(fn)                                                                      \
+    const StartupFunction __initcall_##fn __attribute__((section(".platform.initcall"), used)) = fn
 
 extern const EarlyFunction early_services[EARLY_SERVICES];
 
-extern const StartupFunction system_services[SYSTEM_SERVICES];
-extern const StartupFunction storage_services[STORAGE_SERVICES];
+extern const StartupFunction system_services[];
+extern const StartupFunction storage_services[];
 
 extern const EarlyFunction early_services_end[];
 extern const StartupFunction system_services_end[], storage_services_end[];
