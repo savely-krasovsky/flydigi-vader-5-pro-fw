@@ -661,6 +661,39 @@ def compare_tick(elf, app):
                 cpu.observe = dispatch
             pair.tick()
             require(all(cpu.observe is None for cpu in pair.both), "Axis trigger dispatch")
+    # Only an exact 1 means the clamp clipped the contact. The real
+    # helper returns 0 or 1. Supply other bytes to check the comparison.
+    clamp_rng = Random(0x1E07FC8)
+    for kind, result in product((11, 31), (0, 1, 2, 255)):
+        pair.initialize(clamp_rng)
+        for cpu in pair.both:
+            cpu.events.clear()
+            cpu.store(STATE, bytes(148))
+            cpu.write(STATE, "I", 1 << 6)
+            cpu.write(STATE+32, "B", 1)
+            cpu.write(STATE+34, "hh", 20, -10)
+            cpu.store(TRACKS, bytes(36))
+            cpu.write(TRACKS, "4B4H", 1, 0, 6, kind, 4000, 4000, 4100, 4200)
+            cpu.write(TRACKS+20, "H", 2)
+
+            def clamp(index, *_, cpu=cpu):
+                require(index == 0, "Clamp the selected motion contact")
+                require(cpu.read(TRACKS+4, "HH") == (4020, 3990), "Move before clamping")
+                cpu.events.append(index)
+                return result
+
+            cpu.hook(cpu.symbols.get("track_clamp", 0x1E07FC8), clamp)
+        pair.tick()
+        clipped = result == 1
+        for cpu in pair.both:
+            require(cpu.events == [0], "Clamp the moving contact once")
+            require(cpu.read(TRACKS, "B") == (int(not clipped),), "Motion activation after clamp")
+            if kind == 11:
+                require(cpu.read(TRACKS+1, "B") == (int(clipped),), "Release clipped motion")
+            else:
+                expected = (4100, 4200) if clipped else (4020, 3990)
+                require(cpu.read(TRACKS+4, "HH") == expected, "Recenter clipped held motion")
+                require(cpu.read(TRACKS+22, "B") == (2 if clipped else 0,), "Recenter delay")
     # Dispatch retains the selected sequence type across the cancellation
     # check. A second input check must use the newly bound source.
     for kind, cancel, held in product((40, 41, 42), (0, 1, 2), (0, 1, 2)):

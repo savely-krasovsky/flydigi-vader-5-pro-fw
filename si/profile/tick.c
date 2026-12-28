@@ -16,9 +16,8 @@ static inline void cancel_contacts(unsigned type, uint8_t *cooldown)
     }
 }
 
-static void cancel(unsigned index)
+static void cancel(MotionTrack *track, unsigned index)
 {
-    MotionTrack *track = &controller.tracks[index];
     if (!track->ticks) {
         track->active = 1;
         track->ticks = 1;
@@ -30,10 +29,9 @@ static void cancel(unsigned index)
     cancel_contacts(MAP_FOLLOW, &controller.mapping.cooldown[0]);
 }
 
-static inline void center(unsigned index)
+static inline void center(MotionTrack *track, unsigned index)
 {
     MappingState *state = &controller.mapping;
-    MotionTrack *track = &controller.tracks[index];
     int x = state->gyro_x * track->scale_x / 6;
     int y = state->gyro_y * track->scale_y / 6;
     if (state->activity[1] > 0) {
@@ -53,8 +51,10 @@ static bool near_target(const MotionTrack *track)
 {
     /* Live positions may be negative. The target stays unsigned. */
     int x = (int16_t)track->x;
+    if (x >= track->target_x + 200)
+        return false;
     int y = (int16_t)track->y;
-    if (x >= track->target_x + 200 || track->target_y >= y + 200)
+    if (track->target_y >= y + 200)
         return false;
     return track->target_x < x + 200 && y < track->target_y + 200;
 }
@@ -153,7 +153,7 @@ static void drag(MotionTrack *track)
     track->x += dx;
     track->y += dy;
     track->active = 1;
-    track->ticks++;
+    track_advance(track);
 }
 
 static void tick(unsigned index)
@@ -200,25 +200,31 @@ static void tick(unsigned index)
             return;
         }
         case MAP_CANCEL_MOTION:
-            cancel(index);
+            cancel(track, index);
             return;
-        case MAP_RELEASE:
+        case MAP_RELEASE: {
             if (mapping_active(track->source) == 1) {
                 track->active = 0;
                 track->ticks = 0;
-            } else if (!track->active) {
-                /* Publish the reset before the first tick of the release. */
-                volatile uint16_t *age = &track->ticks;
-                track->active = 1;
-                *age = 0;
-                *age = 1;
-            } else if (track->ticks >= 4) {
-                track_release(index);
-                track_advance(track);
-            } else {
-                track->ticks++;
+                return;
             }
+            uint16_t age;
+            if (!track->active) {
+                track->active = 1;
+                age = 0;
+                /* Publish zero before counting the first released frame. */
+                ((volatile MotionTrack *)track)->ticks = age;
+            } else {
+                age = track->ticks;
+                if (age >= 4) {
+                    track_release(index);
+                    age = track->ticks;
+                }
+            }
+            if (age < UINT8_MAX)
+                track->ticks = age + 1;
             return;
+        }
         case MAP_FOLLOW:
             if (track->source == AXIS_SOURCE + STICK_LEFT)
                 track_follow(index, STICK_LEFT);
@@ -232,7 +238,7 @@ static void tick(unsigned index)
                 break;
             track->x += state->motion_dx;
             track->y += state->motion_dy;
-            if (track_clamp(index))
+            if (track_clamp(index) == 1)
                 track_release(index);
             else {
                 /* Publish the active byte of this slot after clamping. */
@@ -285,7 +291,7 @@ static void tick(unsigned index)
             }
             track->x += state->motion_dx;
             track->y += state->motion_dy;
-            if (track_clamp(index)) {
+            if (track_clamp(index) == 1) {
                 track->active = 0;
                 track->ticks = 0;
                 track->delay = 2;
@@ -305,7 +311,7 @@ static void tick(unsigned index)
                 break;
             }
         move_anchor:
-            center(index);
+            center(track, index);
             return;
         case MAP_DRAG:
             if (track->duration > track->ticks)

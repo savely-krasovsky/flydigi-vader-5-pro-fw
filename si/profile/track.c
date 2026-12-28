@@ -30,7 +30,7 @@ void track_release(uint8_t index)
 
 #pragma code_seg()
 
-bool track_clamp(unsigned index)
+uint8_t track_clamp(unsigned index)
 {
     enum { LAST = 8188 };
     MotionTrack *track = &controller.tracks[index];
