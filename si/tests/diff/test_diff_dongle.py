@@ -15,7 +15,7 @@ from kernel import RUNNING
 from loop_io import FrameLoop
 from machine import IDLE, VECTORS, require
 from nor import VM_DATA
-from pointers import PointerBindings
+from pointers import PointerBindings, moved_pointers
 from records import PartialRecords
 from test_diff_application import ACTIVE, AppBoot
 from test_diff_board_start import compare_io
@@ -43,15 +43,21 @@ class Dongle(Bus):
         if key == 119:
             self.peers = dst
         length = PartialRecords.read_record(self, key, dst, size, unused)
-        if self.cpu.get_reg("sp") <= dst < self.call_stack:
-            self.events[-1] = key, "stack", size
+        on_stack = self.cpu.get_reg("sp") <= dst < self.call_stack
+        self.events[-1] = key, "stack" if on_stack else self.origin(dst), size
         return length
 
     def copy(self, dst, src, length, unused):
         first, current = self.at(PEERS), self.at(PEER_ADDRESS)
         last = first + size("Controller.peers")
         if first <= dst < last:
-            self.events.append(("slot", dst-first, src-self.peers, length))
+            # The slots are copied in order, one by one or all together.
+            require(dst-first == src-self.peers, "Peer slot")
+            if self.events[-1][0] == "slots" and self.events[-1][1] == dst-first:
+                self.events[-1] = "slots", dst-first+length
+            else:
+                require(dst == first, "First peer slot")
+                self.events.append(("slots", length))
         if dst in (current, self.at(controller("link_key"))):
             self.events.append(("peer", dst == current, length,
                                 self.read(controller("alternate_peer"), "BBB"),
@@ -101,9 +107,8 @@ def test_dongle(elf, app):
         pair.check("Dongle startup")
         a, b = pair.both
         require(a.events == b.events and a.io == b.io, "Read sequence, wake event and USB pads")
-        slots = [event for event in a.events if event[0] == "slot"]
-        require(slots == [("slot", i*22, i*22, 22) for i in range(4)],
-                "Four independent Classic peer copies")
+        slots = [event for event in a.events if event[0] == "slots"]
+        require(slots == [("slots", 88)], "Four Classic peer slots")
         if suffix == 222:
             require(a.load(controller("peers[0].link_key[8]"), 14) == records[116][8:],
                     "Short slot read retains the tail of the last peer")
@@ -276,7 +281,6 @@ def boot_pointers(symbols):
     for pointer, name in (
             (controller("report"), "exchange_report"),
             (controller("receive"), "command_receive"),
-            (controller("validate"), "mapping_validate"),
             (controller("random_bytes"), "dongle_random"),
             (controller("stage"), "frame_stage"),
             (controller("on_select"), "bus_select"),
@@ -316,6 +320,7 @@ def state_differences(original, rebuilt, pointers):
             "free_list", "stacks")):
         expected = pointers.expected(start, original.load(start, length))
         actual = rebuilt.load(start, length)
+        expected = moved_pointers(start, expected, actual, rebuilt.image.moved)
         if expected != actual:
             for i, (a, b) in enumerate(zip(expected, actual, strict=True)):
                 if a != b:

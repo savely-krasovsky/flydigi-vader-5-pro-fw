@@ -111,15 +111,15 @@ def test_vm(elf, app):
 
     # A second open still issues the partition request before resetting.
     # The control driver sees a zeroed descriptor, even on a reused stack.
-    # Eleven saved words and 32 bytes of locals put it at entry SP - 76.
+    # It is the first of the locals.
     before = pair.factory.load(VM, size("VmState"))
     for machine in pair.both:
         def query(command, descriptor, *_, cpu=machine):
-            require(command == 0x40045602 and descriptor == cpu.call_stack - 76,
+            require(command == 0x40045602 and descriptor == cpu.cpu.get_reg("sp"),
                     "VM partition request")
             cpu.events.append(("partition", cpu.load(descriptor, 16)))
 
-        machine.store(machine.call_stack - 76, b"?" * 76)
+        machine.store(machine.call_stack - 80, b"?" * 80)
         machine.hook("flash_control", query)
         machine.hook("p33_reset",
                      lambda *_, cpu=machine: cpu.events.append(("reset",)))

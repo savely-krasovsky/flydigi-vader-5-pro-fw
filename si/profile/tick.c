@@ -1,5 +1,5 @@
+#include "profile/mapper.h"
 #include "profile/track.h"
-#include "reconstruction/ram.h"
 
 static bool pressed(const MotionTrack *track)
 {
@@ -9,7 +9,7 @@ static bool pressed(const MotionTrack *track)
 static inline void cancel_contacts(unsigned type, uint8_t *cooldown)
 {
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        if (controller.tracks[i].type == type) {
+        if (mapper.tracks[i].type == type) {
             track_release(i);
             *cooldown = 30;
         }
@@ -25,13 +25,13 @@ static void cancel(MotionTrack *track, unsigned index)
     }
     track_release(index);
     /* Finish releasing motion contacts before any stick can be reused. */
-    cancel_contacts(MAP_MOTION, &controller.mapping.motion_cooldown);
-    cancel_contacts(MAP_FOLLOW, &controller.mapping.cooldown[0]);
+    cancel_contacts(MAP_MOTION, &mapper.state.motion_cooldown);
+    cancel_contacts(MAP_FOLLOW, &mapper.state.cooldown[0]);
 }
 
 static inline void center(MotionTrack *track, unsigned index)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     int x = state->gyro_x * track->scale_x / 6;
     int y = state->gyro_y * track->scale_y / 6;
     if (state->activity[1] > 0) {
@@ -61,8 +61,8 @@ static bool near_target(const MotionTrack *track)
 
 static void hold(unsigned index)
 {
-    MotionTrack *track = &controller.tracks[index];
-    const MappingState *state = &controller.mapping;
+    MotionTrack *track = &mapper.tracks[index];
+    const MappingState *state = &mapper.state;
     if (track->source >= BUTTON_SOURCES) {
         track_release(index);
         return;
@@ -111,14 +111,14 @@ static void limit_pan(volatile uint16_t *coordinate, int16_t value)
 
 static void pan(MotionTrack *track)
 {
-    const MappingState *state = &controller.mapping;
+    const MappingState *state = &mapper.state;
     if (!track->active) {
         if (state->activity[1] <= 0)
             return;
         track->active = 1;
     }
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        unsigned type = controller.tracks[i].type;
+        unsigned type = mapper.tracks[i].type;
         /* Easing suppresses repeat contacts but does not interrupt a pan. */
         if (type != MAP_EASE && TRACK_REPLACEABLE(type)) {
             track->engaged = 1;
@@ -158,8 +158,8 @@ static void drag(MotionTrack *track)
 
 static void tick(unsigned index)
 {
-    MappingState *state = &controller.mapping;
-    MotionTrack *track = &controller.tracks[index];
+    MappingState *state = &mapper.state;
+    MotionTrack *track = &mapper.tracks[index];
     /* A rebind during the source check takes effect at the next dispatch. */
     int8_t type = track->type;
     switch (type) {
@@ -173,7 +173,7 @@ static void tick(unsigned index)
             return;
         case MAP_TAP: {
             uint8_t sample;
-            controller.random_bytes(&sample, 1);
+            mapper.random_bytes(&sample, 1);
             sample >>= 6;
             if (track->ticks >= 4 + sample)
                 break;
@@ -242,8 +242,7 @@ static void tick(unsigned index)
                 track_release(index);
             else {
                 /* Publish the active byte of this slot after clamping. */
-                unsigned offset = offsetof(Controller, tracks[0].active) + index * sizeof(*track);
-                controller_memory.bytes[offset] = 1;
+                mapper.tracks[index].active = 1;
             }
             track_advance(track);
             return;
@@ -335,14 +334,14 @@ static void tick(unsigned index)
 
 void mapping_tick(void)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     for (unsigned i = 0; i < TRACK_COUNT; i++)
         tick(i);
 
     if (state->suppression)
         state->suppression--;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        unsigned type = controller.tracks[i].type;
+        unsigned type = mapper.tracks[i].type;
         if (TRACK_REPLACEABLE(type)) {
             state->suppression = 8;
             break;
@@ -350,7 +349,7 @@ void mapping_tick(void)
     }
     if (state->suppression) {
         for (unsigned i = 0; i < TRACK_COUNT; i++) {
-            MotionTrack *track = &controller.tracks[i];
+            MotionTrack *track = &mapper.tracks[i];
             if (track->type == MAP_REPEAT || track->type == MAP_DELAYED)
                 track->active = 0;
         }

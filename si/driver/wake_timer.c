@@ -1,10 +1,10 @@
-#include "driver/sleep_timer.h"
-#include "driver/p33_bus.h"
 #include "driver/br23.h"
+#include "driver/p33.h"
+#include "driver/p33_bus.h"
+#include "driver/power.h"
+#include "driver/sleep_timer.h"
 #include "kernel/interrupt.h"
 #include "kernel/sleep.h"
-#include "driver/p33.h"
-#include "driver/power.h"
 
 enum { SECOND_US = 1000000 };
 uint32_t sleep_timer_elapsed(uint8_t select)

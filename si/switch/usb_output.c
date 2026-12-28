@@ -1,9 +1,13 @@
-#include "switch/report.h"
 #include "feedback/rumble.h"
-#include "reconstruction/ram.h"
-#include "switch/color_record.h"
-#include "switch/subcommand.h"
+#include "input/reports.h"
 #include "kernel/message.h"
+#include "switch/color_record.h"
+#include "switch/report.h"
+#include "switch/session_state.h"
+#include "switch/subcommand.h"
+#include "system/cable.h"
+#include "system/connection.h"
+#include "system/flags.h"
 #include "usb/hid.h"
 
 enum {
@@ -24,8 +28,8 @@ static const uint8_t baud_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_BAUD};
 
 static void handshake(const uint8_t *report)
 {
-    uint8_t *reply = controller.report_work.bytes;
-    controller.flags &= ~RESUME_CLASSIC;
+    uint8_t *reply = gamepad_work_report()->bytes;
+    link_flags_clear(RESUME_CLASSIC);
     switch (report[1]) {
         case HANDSHAKE_ADDRESS:
             hid_send_address();
@@ -33,22 +37,22 @@ static void handshake(const uint8_t *report)
         case HANDSHAKE_CONFIRM:
             for (unsigned i = 0; i < sizeof confirm_reply; ++i)
                 reply[i] = confirm_reply[i];
-            controller.usb_phase = 3;
-            controller.switch_usb = 1;
+            cable_set_phase(3);
+            switch_session.usb = 1;
             usb_send_report(reply, USB_PACKET_SIZE);
             break;
         case HANDSHAKE_BAUD:
             for (unsigned i = 0; i < sizeof baud_reply; ++i)
                 reply[i] = baud_reply[i];
             usb_send_report(reply, USB_PACKET_SIZE);
-            controller.flags |= RESUME_CLASSIC;
-            if (controller.report_flags & TIMEOUT_REQUEST) {
-                controller.report_flags &= ~TIMEOUT_REQUEST;
-                controller.report_flags |= SWITCH_DETACH;
+            link_flags_set(RESUME_CLASSIC);
+            if (report_flags_test(TIMEOUT_REQUEST)) {
+                report_flags_clear(TIMEOUT_REQUEST);
+                report_flags_set(SWITCH_DETACH);
             }
             break;
         case HANDSHAKE_TIMEOUT:
-            controller.report_flags |= TIMEOUT_REQUEST;
+            report_flags_set(TIMEOUT_REQUEST);
             break;
     }
 }
@@ -56,21 +60,21 @@ static void handshake(const uint8_t *report)
 /* The vendor command targets the Switch SPI color block at 0x6050. */
 static bool color_request(const uint8_t *request)
 {
-    const volatile uint32_t *flags = &controller.flags;
-    if (!(*flags & VENDOR_SESSION) || request[0] != VENDOR_REPORT || request[1] != VENDOR_SYNC)
+    if (!link_flags_test(VENDOR_SESSION) || request[0] != VENDOR_REPORT ||
+        request[1] != VENDOR_SYNC)
         return false;
     if (request[2] == SET_COLORS) {
         if (request[3] != COLOR_PAGE || request[4] != COLOR_OFFSET)
             return false;
-        uint8_t *colors = (uint8_t *)&controller.colors;
-        for (unsigned i = 0; i < sizeof controller.colors; ++i)
+        uint8_t *colors = (uint8_t *)&switch_session.colors;
+        for (unsigned i = 0; i < sizeof switch_session.colors; ++i)
             colors[i] = request[5 + i];
-        switch_save_colors(&controller.colors);
+        switch_save_colors(&switch_session.colors);
         switch_load_calibration();
     } else if (request[2] == GET_COLORS) {
         if (request[3] != COLOR_PAGE || request[4] != COLOR_OFFSET)
             return false;
-        uint8_t *reply = controller.report_work.bytes;
+        uint8_t *reply = gamepad_work_report()->bytes;
         switch_load_colors();
         /* The shared report ID is written separately before the vendor payload. */
         volatile uint8_t *report_id = reply;
@@ -79,8 +83,8 @@ static bool color_request(const uint8_t *request)
         reply[2] = SET_COLORS;
         reply[3] = COLOR_PAGE;
         reply[4] = COLOR_OFFSET;
-        const uint8_t *colors = (const uint8_t *)&controller.colors;
-        for (unsigned i = 0; i < sizeof controller.colors; ++i)
+        const uint8_t *colors = (const uint8_t *)&switch_session.colors;
+        for (unsigned i = 0; i < sizeof switch_session.colors; ++i)
             reply[5 + i] = colors[i];
         usb_send_report(reply, USB_PACKET_SIZE);
         return true;
@@ -94,36 +98,35 @@ void switch_usb_output(const uint8_t *report)
         return;
     switch (report[0]) {
         case SWITCH_COMMAND:
-            controller.switch_usb = 1;
-            controller.link_pending = 0;
-            controller.flags &= ~RESUME_CLASSIC;
-            controller.subcommand = report[offsetof(SwitchOutput, command)];
+            switch_session.usb = 1;
+            connection_set_link_pending(0);
+            link_flags_clear(RESUME_CLASSIC);
+            switch_session.subcommand = report[offsetof(SwitchOutput, command)];
             switch_subcommand(report);
-            if (controller.reply_pending) {
-                controller.reply_pending = 0;
-                usb_send_report(controller.report_work.bytes, USB_PACKET_SIZE);
+            if (switch_session.reply_pending) {
+                switch_session.reply_pending = 0;
+                usb_send_report(gamepad_work_report()->bytes, USB_PACKET_SIZE);
             }
             break;
         case SWITCH_HANDSHAKE:
             handshake(report);
             break;
         case SWITCH_VIBRATION:
-            for (unsigned i = 0; i < sizeof controller.switch_rumble; ++i)
-                ((uint8_t *)&controller.switch_rumble)[i] = report[i];
+            for (unsigned i = 0; i < sizeof switch_session.rumble; ++i)
+                ((uint8_t *)&switch_session.rumble)[i] = report[i];
             switch_rumble_apply();
             return;
     }
     /* A sleep request gets the baud acknowledgement after a tick, even
      * if the command itself already sent an IN report. */
-    if (controller.suspend_reply) {
-        uint8_t *reply = controller.report_work.bytes;
+    if (switch_session.suspend_reply) {
+        uint8_t *reply = gamepad_work_report()->bytes;
         task_delay(1);
-        controller.suspend_reply = 0;
+        switch_session.suspend_reply = 0;
         for (unsigned i = 0; i < sizeof baud_reply; ++i)
             reply[i] = baud_reply[i];
         usb_send_report(reply, USB_PACKET_SIZE);
-        controller.flags |= RESUME_CLASSIC;
-        controller.report_flags |= SWITCH_SUSPEND;
+        link_flags_set(RESUME_CLASSIC);
+        report_flags_set(SWITCH_SUSPEND);
     }
 }
-

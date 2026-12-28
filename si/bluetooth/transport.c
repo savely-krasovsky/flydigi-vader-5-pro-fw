@@ -1,6 +1,6 @@
 #include "bluetooth/transport.h"
 #include "bluetooth/format.h"
-#include "reconstruction/ram.h"
+#include "bluetooth/host_state.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
 #include <string.h>
@@ -46,7 +46,7 @@ static int h4_write(unsigned type, const uint8_t *packet, unsigned size)
     uint16_t length = size;
     switch ((uint8_t)type) {
         case HCI_EVENT: {
-            uint8_t *event = buffer_alloc(controller.host->events, length + 1);
+            uint8_t *event = buffer_alloc(host_state.driver->events, length + 1);
             *event = length;
             memcpy(event + 1, packet, length);
             buffer_push(event);

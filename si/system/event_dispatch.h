@@ -2,8 +2,8 @@
 #define SI_EVENT_DISPATCH_H
 
 #include "base/list.h"
-#include "system/event_queue.h"
 #include "kernel/semaphore.h"
+#include "system/event_queue.h"
 #include <stdbool.h>
 
 typedef struct {

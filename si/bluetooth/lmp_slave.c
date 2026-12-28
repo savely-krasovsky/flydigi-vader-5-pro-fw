@@ -1,11 +1,11 @@
 #include "bluetooth/lmp_slave.h"
-#include "bluetooth/link_control.h"
-#include "bluetooth/lmp_encryption.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/format.h"
+#include "bluetooth/link_control.h"
 #include "bluetooth/lmp_cipher.h"
+#include "bluetooth/lmp_encryption.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_opcode.h"
@@ -13,8 +13,8 @@
 #include "bluetooth/lmp_role.h"
 #include "bluetooth/lmp_voice.h"
 #include "bluetooth/transport.h"
-#include "sdk/classic.h"
 #include "kernel/fault.h"
+#include "sdk/classic.h"
 #include <string.h>
 
 enum {

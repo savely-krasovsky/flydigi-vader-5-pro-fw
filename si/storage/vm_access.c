@@ -1,10 +1,10 @@
-#include "storage/vm.h"
 #include "driver/crc.h"
 #include "driver/flash.h"
-#include "reconstruction/ram.h"
-#include "storage/header.h"
-#include "storage/vm_write.h"
 #include "kernel/interrupt.h"
+#include "storage/header.h"
+#include "storage/vm.h"
+#include "storage/vm_store.h"
+#include "storage/vm_write.h"
 
 int vm_accept(RecordKey key)
 {
@@ -14,23 +14,23 @@ int vm_accept(RecordKey key)
 void vm_enter(void)
 {
     interrupt_lock();
-    controller.vm_busy = 1;
+    vm_volume.busy = 1;
     interrupt_unlock();
-    mutex_lock(&controller.vm.lock, UINT32_MAX);
+    mutex_lock(&vm_volume.state.lock, UINT32_MAX);
 }
 
 void vm_leave(void)
 {
     interrupt_lock();
-    controller.vm_busy = 0;
+    vm_volume.busy = 0;
     interrupt_unlock();
-    mutex_unlock(&controller.vm.lock);
+    mutex_unlock(&vm_volume.state.lock);
 }
 
 int vm_read(RecordKey key, void *data, uint16_t size)
 {
     VmHeader header;
-    VmState *vm = &controller.vm;
+    VmState *vm = &vm_volume.state;
     if (!vm->open)
         return VM_CLOSED;
     if (key >= VM_KEYS)

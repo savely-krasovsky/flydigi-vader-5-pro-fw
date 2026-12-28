@@ -1,15 +1,14 @@
-#include "system/event.h"
-#include "kernel/init.h"
-#include "system/event_dispatch.h"
-#include "reconstruction/initial.h"
 #include "base/list.h"
 #include "driver/crc.h"
 #include "driver/p33.h"
-#include "system/event_queue.h"
 #include "kernel/heap.h"
+#include "kernel/init.h"
 #include "kernel/interrupt.h"
 #include "kernel/task_config.h"
 #include "kernel/tick.h"
+#include "system/event.h"
+#include "system/event_dispatch.h"
+#include "system/event_queue.h"
 #include <string.h>
 
 enum { NO_KEY = 255, NO_MEMORY = -12 };
@@ -89,7 +88,7 @@ void event_register(uint8_t priority, EventHandler callback)
     listener->available = listener->posting = 0;
     /* The registration CRC covers the whole record, including the
      * existing links and the low half of the system tick count. */
-    listener->id = runtime.jiffies;
+    listener->id = uptime_ticks();
     listener->id = crc16(listener, sizeof *listener);
 
     interrupt_lock();

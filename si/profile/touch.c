@@ -1,7 +1,9 @@
-#include "profile/report.h"
 #include "bluetooth/notification.h"
-#include "reconstruction/ram.h"
+#include "profile/flashplay_state.h"
+#include "profile/mapper.h"
 #include "profile/mapping.h"
+#include "profile/report.h"
+#include "system/pacing.h"
 
 enum { MIRROR = 4095, COORDINATE_MAX = 8191, TRANSMISSIONS = 3, CONTACT_DOWN = 3 };
 
@@ -52,10 +54,10 @@ static Position position(const MotionTrack *track, uint8_t orientation)
 
 uint8_t flashplay_contacts(TouchReport *report, unsigned filter)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     report->reserved = 0;
     uint8_t orientation = mapping.axis_mode;
-    MotionTrack *track = controller.tracks;
+    MotionTrack *track = mapper.tracks;
     for (unsigned i = 0; i != TRACK_COUNT; i++, track++) {
         Contact *cached = &state->contacts[i];
         unsigned id = i << 2;
@@ -67,7 +69,7 @@ uint8_t flashplay_contacts(TouchReport *report, unsigned filter)
             continue;
         }
         uint8_t active = track->active;
-        controller.previous_active[i] = active;
+        mapper.previous_active[i] = active;
         if (active == 1) {
             Position point = position(track, orientation);
             if (track->type == MAP_REPEAT)
@@ -112,14 +114,9 @@ void flashplay_send_touch(const uint8_t *report)
         touch_delay--;
         return;
     }
-    if (controller.le_outstanding >= FLASHPLAY_PENDING_LIMIT)
+    if (pacing_state()->le_outstanding >= FLASHPLAY_PENDING_LIMIT)
         return;
-    controller.le_idle = 0;
-    controller.le_outstanding++;
+    flashplay_state.idle = 0;
+    pacing_set_le_outstanding(pacing_state()->le_outstanding + 1);
     att_notify_touch(report, TOUCH_REPORT_SIZE);
-}
-
-int att_notify_touch(const uint8_t *data, unsigned length)
-{
-    return att_notify_value(ATT_TOUCH_VALUE, data, length);
 }

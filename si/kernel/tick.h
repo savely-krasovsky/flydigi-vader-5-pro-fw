@@ -13,6 +13,8 @@ extern volatile uint8_t tick_paused;
 void tick_pause(void *context, uint32_t usec);
 void tick_resume(void *context, uint32_t usec);
 
+uint32_t uptime_ticks(void);
+
 INTERRUPT void tick_irq(void);
 void tick_timer_init(void);
 void tick_stop(void);

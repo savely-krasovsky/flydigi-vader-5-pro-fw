@@ -190,11 +190,15 @@ def test_config(elf, app):
         cpu.store(table, b"\xa5" * 28)
     for slot in (*range(8), 0xffffffff):
         builder = 0x1df0240 + 4 * slot if slot <= 5 else 0
-        pair.call("usb_set_part", 0, slot, builder, result=True)
         for cpu in pair.both:
-            expected = 0xa5a5a5a5 if slot < 5 else 0x1df0254
-            require(cpu.read(controller("flash_device"), "II") == (expected, 0xa5a5a5a5),
-                    "USB slot five overlaps only the flash reference word")
+            cpu.call("usb_set_part", 0, slot, builder)
+        # Slot five of the factory image lies in the state of the flash.
+        overlap = 0x1df0254 if slot == 5 else 0xa5a5a5a5
+        require(pair.factory.read(controller("flash_device"), "II") == (overlap, 0xa5a5a5a5),
+                "USB slot five overlaps only the flash reference word")
+        pair.factory.write(controller("flash_device"), "I", 0xa5a5a5a5)
+        pair.check("usb_set_part")
+        for cpu in pair.both:
             if slot > 5:
                 require(cpu.load(table, 20) == bytes(20), "USB callback table cleared")
     for mode, members in product((10, 11, 12, 18), ((), ("hid",), ("mass",),

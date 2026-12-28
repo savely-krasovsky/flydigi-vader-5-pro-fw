@@ -1,8 +1,8 @@
 #include "driver/adc_conversion.h"
 #include "driver/adc.h"
+#include "driver/adc_state.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
-#include "reconstruction/ram.h"
 
 /* A mux request uses bits 16..19 for the block and 20..31 for its input. */
 enum {
@@ -20,7 +20,7 @@ static uint16_t reference_count = REFERENCE_INTERVAL;
 unsigned adc_next(int slot)
 {
     for (++slot; slot < ADC_CHANNELS; ++slot)
-        if (controller.adc_scan.slots[slot].channel != UINT32_MAX)
+        if (adc_state.scan.slots[slot].channel != UINT32_MAX)
             return slot;
     return 0;
 }
@@ -74,8 +74,8 @@ static void adc_mux(uint32_t channel)
 /* A conversion starts while the caller consumes the preceding result. */
 uint16_t adc_sample(uint32_t channel)
 {
-    uint16_t previous = controller.adc_result;
-    controller.adc_result = UINT16_MAX;
+    uint16_t previous = adc_state.result;
+    adc_state.result = UINT16_MAX;
     uint32_t control = 0xf06e | (channel & 15) << 8;
     if ((uint16_t)channel == ADC_MUX)
         adc_mux(channel);
@@ -87,7 +87,7 @@ uint16_t adc_sample(uint32_t channel)
 
 INTERRUPT void adc_irq(void)
 {
-    controller.adc_result = ADC_RESULT;
+    adc_state.result = ADC_RESULT;
     adc_select_pmu(0x70);
     interrupt_lock();
     ADC_CONTROL = ADC_CLEAR;
@@ -100,20 +100,20 @@ INTERRUPT void adc_irq(void)
 __attribute__((section(".text.adc_timer_irq"))) INTERRUPT void adc_timer_irq(void)
 {
     TIMER3->control |= 1u << 14;
-    if (controller.adc_scan.exclusive.channel != UINT32_MAX || (ADC_CONTROL & ADC_ENABLE))
+    if (adc_state.scan.exclusive.channel != UINT32_MAX || (ADC_CONTROL & ADC_ENABLE))
         return;
 
-    uint8_t next = adc_next(controller.adc_slot);
-    if (controller.adc_scan.slots[next].channel == ADC_BANDGAP) {
+    uint8_t next = adc_next(adc_state.slot);
+    if (adc_state.scan.slots[next].channel == ADC_BANDGAP) {
         if (++reference_count >= REFERENCE_INTERVAL)
             reference_count = 0;
         else
             next = adc_next(next);
     }
 
-    unsigned result = adc_sample(controller.adc_scan.slots[next].channel);
-    unsigned slot = controller.adc_slot;
-    uint16_t *samples = controller.adc_samples[slot];
+    unsigned result = adc_sample(adc_state.scan.slots[next].channel);
+    unsigned slot = adc_state.slot;
+    uint16_t *samples = adc_state.samples[slot];
     unsigned sum = 0;
     unsigned i;
     for (i = 0; i < ADC_SAMPLES - 1; i++) {
@@ -121,6 +121,6 @@ __attribute__((section(".text.adc_timer_irq"))) INTERRUPT void adc_timer_irq(voi
         sum += samples[i];
     }
     samples[i] = result;
-    controller.adc_scan.slots[slot].sum = sum + result;
-    controller.adc_slot = next;
+    adc_state.scan.slots[slot].sum = sum + result;
+    adc_state.slot = next;
 }

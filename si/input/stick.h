@@ -11,8 +11,17 @@ typedef struct {
 
 _Static_assert(sizeof(StickCalibration) == 24, "stick calibration");
 
+/* Three bytes encode two little-endian 12-bit values for the Switch. */
+typedef struct {
+    uint8_t low, shared, high;
+} StickPair;
+
+_Static_assert(sizeof(StickPair) == 3, "Switch stick pair");
+
 uint16_t stick_average(const int16_t samples[STICK_SAMPLES]);
 void stick_filter(void);
 void stick_update(void);
+
+void stick_load_calibration(void);
 
 #endif

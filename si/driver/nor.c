@@ -1,13 +1,20 @@
 #pragma code_seg(".ram_code.nor")
 
 #include "driver/nor.h"
+#include "base/state.h"
 #include "driver/br23.h"
 #include "driver/flash.h"
 #include "driver/flash_cache.h"
+#include "driver/flash_state.h"
 #include "driver/nor_bus.h"
 #include "driver/nor_spi.h"
 #include "driver/spi_regs.h"
-#include "reconstruction/ram.h"
+#include "kernel/mutex.h"
+
+MODULE_STATE struct {
+    uint8_t ready;
+    Device device;
+} nor_state;
 
 enum {
     READ_JEDEC_ID = 0x9f,
@@ -19,7 +26,7 @@ enum {
 
 uint32_t flash_offset(const void *address)
 {
-    const FlashMap *map = &controller.flash.map;
+    const FlashMap *map = &spi_flash.state.map;
     return map->physical + (uintptr_t)address - map->mapped;
 }
 
@@ -72,7 +79,7 @@ int nor_erase(unsigned command, uint32_t offset)
     }
 
     offset &= -size;
-    if (offset == (controller.flash.limit & -size))
+    if (offset == (spi_flash.state.limit & -size))
         return -1;
     nor_enter();
     bool resume = nor_exit_continuous();
@@ -126,7 +133,7 @@ void nor_read_id(void)
     bool resume = nor_exit_continuous();
     nor_select(false);
     nor_send_byte(READ_JEDEC_ID);
-    FlashState *flash = &controller.flash;
+    FlashState *flash = &spi_flash.state;
     flash->jedec_id = 0;
     for (unsigned i = 0; i < 3; i++) {
         uint8_t byte = nor_receive_byte();
@@ -150,7 +157,7 @@ void nor_select_delay(volatile uint32_t ticks)
 
 int flash_open(Device **device)
 {
-    if (!controller.flash_ready) {
+    if (!nor_state.ready) {
         if (IO_MAP0 & (1u << 5))
             GPIO_B->direction |= 1u << 4;
         else
@@ -158,12 +165,12 @@ int flash_open(Device **device)
         SPI0->control &= ~SPI_BIDIRECTIONAL;
         SPI0->control &= ~SPI_WIDTH_MASK;
         IO_MAP1 &= ~(1u << 1);
-        mutex_create(&controller.flash_lock);
-        controller.flash_ready = 1;
+        mutex_create(&spi_flash.lock);
+        nor_state.ready = 1;
     }
     if (device) {
-        *device = &controller.flash_device;
-        controller.flash_device.driver = &controller.flash_ready;
+        *device = &nor_state.device;
+        nor_state.device.driver = &nor_state.ready;
     }
     return 0;
 }

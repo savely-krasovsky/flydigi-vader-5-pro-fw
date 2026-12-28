@@ -1,10 +1,12 @@
 #include "storage/vm.h"
-#include "storage/vm_write.h"
 #include "driver/crc.h"
 #include "driver/flash.h"
-#include "reconstruction/ram.h"
 #include "storage/header.h"
+#include "storage/vm_store.h"
+#include "storage/vm_write.h"
 #include <string.h>
+
+VmStore vm_volume;
 
 enum { MAX_PARTITION = 16384, MIN_SECTORS = 8192, COLLECT_PERCENT = 80 };
 
@@ -93,7 +95,7 @@ static bool bank_erased(const VmBank *bank)
 
 static int open_vm(uint32_t start, unsigned size, bool small_pages)
 {
-    VmState *vm = &controller.vm;
+    VmState *vm = &vm_volume.state;
     if (vm->open) {
         flash_reset();
         return 0;

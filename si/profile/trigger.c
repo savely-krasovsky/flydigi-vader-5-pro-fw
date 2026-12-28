@@ -1,14 +1,14 @@
 #include "profile/axis.h"
-#include "profile/track.h"
-#include "reconstruction/ram.h"
+#include "profile/mapper.h"
 #include "profile/mapping.h"
+#include "profile/track.h"
 
 /* A threshold crossing is visible before the age check. A held
  * trigger can then assert the gate again even if another sample
  * cleared it in between. */
 static inline uint8_t trigger_state(MotionTrack *track, uint8_t axis)
 {
-    const MappingState *state = &controller.mapping;
+    const MappingState *state = &mapper.state;
     volatile uint8_t *gate = &track->engaged;
     uint8_t triggered = *gate;
     if (triggered)
@@ -36,8 +36,8 @@ static inline uint8_t trigger_state(MotionTrack *track, uint8_t axis)
 
 void track_trigger(uint8_t index, unsigned invert, uint8_t axis)
 {
-    const MappingState *state = &controller.mapping;
-    MotionTrack *track = &controller.tracks[index];
+    const MappingState *state = &mapper.state;
+    MotionTrack *track = &mapper.tracks[index];
     if (track->delay) {
         track->delay--;
         return;

@@ -1,9 +1,11 @@
-#include "switch/report_input.h"
-#include "switch/report.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
 #include "input/motion.h"
 #include "kernel/heap.h"
+#include "switch/report.h"
+#include "switch/report_input.h"
+#include "switch/session_state.h"
+#include "system/pacing.h"
 
 typedef struct {
     HidInputHeader header;
@@ -46,7 +48,7 @@ void switch_send_extended(void)
     packet->report.id = SWITCH_EXTENDED;
     switch_fill_input(&packet->report);
     motion_pack(out);
-    const uint8_t *mcu = (const uint8_t *)&controller.mcu;
+    const uint8_t *mcu = (const uint8_t *)&switch_session.mcu;
     for (unsigned i = 0; i < sizeof packet->mcu; ++i)
         packet->mcu[i] = mcu[i];
     uint8_t crc = 0;
@@ -55,7 +57,7 @@ void switch_send_extended(void)
     packet->checksum = crc;
     packet->report.id = SWITCH_EXTENDED;
     hci_send_acl(out + 1, sizeof *packet - 1);
-    controller.acl_sent++;
-    controller.acl_timeout = 30;
+    pacing_set_sent(pacing_state()->sent + 1);
+    pacing_set_timeout(30);
     free(packet);
 }

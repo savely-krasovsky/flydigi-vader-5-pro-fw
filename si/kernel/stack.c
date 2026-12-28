@@ -1,7 +1,7 @@
-#include "kernel/stack_pages.h"
 #include "kernel/fault.h"
 #include "kernel/kernel_state.h"
 #include "kernel/scheduler.h"
+#include "kernel/stack_pages.h"
 #include <string.h>
 
 static uint32_t page_bit(unsigned index)

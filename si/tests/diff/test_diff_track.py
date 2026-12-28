@@ -4,7 +4,7 @@ from itertools import product
 from random import Random
 
 from addresses import at, field, size
-from board import CONTROLLER, controller
+from board import CONTROLLER, CONTROLLER_SIZE, controller
 from machine import Machine, require
 from test_diff_kernel import KernelPair
 from test_diff_mapping import MAPPING, TRACKS
@@ -15,7 +15,7 @@ BUTTONS = at("mapping", "buttons")
 STEPS = at("mapping", "steps")
 STATE = controller("mapping")
 PROFILE = size("mapping")
-WINDOWS = ((MAPPING, PROFILE), (CONTROLLER, size("Controller")))
+WINDOWS = ((MAPPING, PROFILE), (CONTROLLER, CONTROLLER_SIZE))
 
 
 class Profile(Machine):
@@ -58,7 +58,7 @@ class TrackPair(KernelPair):
                 f"{name}: contact events {self.factory.events} != {self.rebuilt.events}")
 
     def initialize(self, rng, first=0):
-        data = rng.randbytes(size("Controller"))
+        data = rng.randbytes(CONTROLLER_SIZE)
         profile = rng.randbytes(PROFILE)
         for cpu in self.both:
             cpu.store(CONTROLLER, data)
@@ -136,9 +136,9 @@ def test_track(elf, app):
     # live contacts must not alias a slot, including signed end markers.
     for ordinal in (6, 7, 127, 128, 254, 255):
         pair.initialize(rng, 6)
-        before = pair.factory.load(CONTROLLER, size("Controller"))
+        before = pair.factory.load(CONTROLLER, CONTROLLER_SIZE)
         pair.call("track_release", ordinal)
-        require(pair.factory.load(CONTROLLER, size("Controller")) == before,
+        require(pair.factory.load(CONTROLLER, CONTROLLER_SIZE) == before,
                 "Ignore invalid contact indices")
 
     def step_reset(cpu):

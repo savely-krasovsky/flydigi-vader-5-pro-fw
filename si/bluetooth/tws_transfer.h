@@ -2,7 +2,7 @@
 #define SI_TWS_TRANSFER_H
 
 #include "bluetooth/tws_data.h"
-#include "reconstruction/ram.h"
+#include "bluetooth/tws_stream.h"
 
 enum { RX_DRAINED = 1, RX_RESUMED, FRAGMENT_LIMIT = 679, SYNC_DATA = 1, CLOCK_LIST = 1 };
 
@@ -37,8 +37,8 @@ static inline void tws_return_packet(LmpConnection *link, ListHead *entry, ListH
 {
     tws_list_join(next, entry->previous);
     tws_list_append(entry, &link->link->received);
-    if (controller.tws_rx_state == RX_DRAINED)
-        controller.tws_rx_state = RX_RESUMED;
+    if (tws_stream.rx_state == RX_DRAINED)
+        tws_stream.rx_state = RX_RESUMED;
 }
 
 #endif

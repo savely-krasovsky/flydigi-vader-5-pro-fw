@@ -1,9 +1,13 @@
-#include "profile/report.h"
 #include "base/wire.h"
 #include "input/sample.h"
-#include "reconstruction/ram.h"
 #include "link/board.h"
+#include "link/exchange.h"
+#include "profile/flashplay_state.h"
+#include "profile/report.h"
+#include "system/connection.h"
 #include <string.h>
+
+FlashplayState flashplay_state;
 
 uint8_t feedback_ticks, feedback_left, feedback_right;
 
@@ -42,12 +46,11 @@ static inline void start_feedback(const volatile FeedbackBinding *binding)
 
 static void feedback(void)
 {
-    const FeedbackProfile *profile = &controller.feedback;
+    const FeedbackProfile *profile = &flashplay_state.feedback;
     if (!profile->enabled || profile->enabled == UNBOUND)
         return;
-    const volatile Controller *input = &controller;
-    uint32_t previous = input->feedback_buttons;
-    uint32_t buttons = input->flashplay_input.buttons;
+    uint32_t previous = flashplay_state.feedback_buttons;
+    uint32_t buttons = flashplay_state.input.buttons;
     for (unsigned i = 0; i < FEEDBACK_BINDINGS; i++) {
         const FeedbackBinding *binding = &profile->bindings[i];
         if (binding->source == UNBOUND)
@@ -75,14 +78,14 @@ static void feedback(void)
     }
     board.left = feedback_left;
     board.right = feedback_right;
-    controller.feedback_buttons = buttons;
+    flashplay_state.feedback_buttons = buttons;
 }
 
 void flashplay_frame(FlashplayInput *input)
 {
-    if (!controller.peer_state)
+    if (!connection_state()->peer)
         return;
-    const MainSample *sample = &controller.sample;
+    const MainSample *sample = (const MainSample *)main_sample();
     /* Main can refresh the shared sample between the axis and trigger
      * transfers. Clear the bytes after the button word before polling,
      * then publish only after the sensor readings have joined it. */
@@ -94,15 +97,15 @@ void flashplay_frame(FlashplayInput *input)
     input->gyro_x = sample_gyro_x();
     input->gyro_y = sample_gyro_y();
     input->battery = sample_battery();
-    memcpy(&controller.flashplay_input, input, sizeof *input);
-    if (controller.peer_state != 1)
+    memcpy(&flashplay_state.input, input, sizeof *input);
+    if (connection_state()->peer != 1)
         return;
-    if (controller.flashplay_length) {
-        controller.flashplay_length = 0;
+    if (flashplay_state.length) {
+        flashplay_state.length = 0;
         return;
     }
     feedback();
-    if (controller.mapping_mode) {
+    if (flashplay_state.mapping_mode) {
         flashplay_send_direct();
         return;
     }
@@ -111,4 +114,10 @@ void flashplay_frame(FlashplayInput *input)
     mapping_tick();
     TouchReport report;
     flashplay_output(&report);
+}
+
+void flashplay_reset(void)
+{
+    flashplay_state.mapping_mode = 0;
+    memset(&flashplay_state.feedback, UNBOUND, sizeof flashplay_state.feedback);
 }

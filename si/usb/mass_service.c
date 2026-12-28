@@ -1,10 +1,10 @@
-#include "reconstruction/ram.h"
 #include "kernel/context.h"
 #include "kernel/heap.h"
 #include "kernel/mutex.h"
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
 #include "usb/mass.h"
+#include "usb/mass_state.h"
 #include "usb/media.h"
 
 /* Shutdown waits for the worker to acknowledge a stop request. */
@@ -12,8 +12,8 @@
 bool mass_launch(void)
 {
     unsigned notified = mass_notify(mass_wake);
-    controller.mass_running = 1;
-    mutex_create(&controller.mass_lock);
+    mass_state.running = 1;
+    mutex_create(&mass_state.lock);
     task_launch(mass_task, usb_msd_name);
 
     /* HID-only mode still starts the worker. Report whether the storage
@@ -38,5 +38,5 @@ int mass_shutdown(void)
 
 KERNEL_RAM(core) void mass_lock_destroy(void)
 {
-    queue_destroy(&controller.mass_lock);
+    queue_destroy(&mass_state.lock);
 }

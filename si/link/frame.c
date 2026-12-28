@@ -1,5 +1,6 @@
 #include "link/frame.h"
-#include "reconstruction/ram.h"
+#include "link/bus.h"
+#include "link/bus_state.h"
 #include <string.h>
 
 void frame_init(Frame *frame, Command command)
@@ -34,7 +35,7 @@ FrameResult frame_send(Frame *frame)
     if (!frame)
         return FRAME_UNAVAILABLE;
     frame->checksum = frame_checksum((const uint8_t *)frame + offsetof(Frame, command));
-    if (!controller.stage)
+    if (!bus_state.stage)
         return FRAME_UNAVAILABLE;
     frame_stage(frame, sizeof *frame);
     return FRAME_OK;

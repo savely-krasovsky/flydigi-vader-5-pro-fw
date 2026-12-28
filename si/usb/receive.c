@@ -1,9 +1,9 @@
-#include "usb/endpoint.h"
-#include "reconstruction/initial.h"
-#include "reconstruction/ram.h"
 #include "kernel/interrupt.h"
+#include "kernel/tick.h"
 #include "usb/controller.h"
+#include "usb/endpoint.h"
 #include "usb/hid.h"
+#include "usb/usb_state.h"
 #include <string.h>
 
 uint8_t hid_rx[USB_DMA_STRIDE] __attribute__((section(".usb_hid_dma")));
@@ -26,14 +26,14 @@ static unsigned received(unsigned endpoint)
 
 unsigned usb_read_packet(unsigned endpoint, uint8_t *buffer, unsigned length, UsbReadMode mode)
 {
-    uint32_t deadline = runtime.jiffies + length / USB_PACKET_SIZE + 1;
+    uint32_t deadline = uptime_ticks() + length / USB_PACKET_SIZE + 1;
     unsigned total = 0;
     unsigned remaining = length;
     bool more;
     if (!remaining)
         return 0;
     do {
-        if ((int32_t)deadline < (int32_t)runtime.jiffies)
+        if ((int32_t)deadline < (int32_t)uptime_ticks())
             return 0;
         unsigned count = received(endpoint);
         if (count) {
@@ -58,24 +58,24 @@ void hid_receive(UsbDevice *device, unsigned endpoint)
 {
     (void)device;
     unsigned count = usb_read_packet(endpoint, NULL, USB_PACKET_SIZE, USB_READ_POLL);
-    uint8_t ready = controller.hid_ready_mask;
+    uint8_t ready = usb_state.hid_ready_mask;
     if (!ready)
-        controller.hid_bank = 0;
-    unsigned bank = controller.hid_bank;
+        usb_state.hid_bank = 0;
+    unsigned bank = usb_state.hid_bank;
     /* Even an empty completion publishes a bank. A short packet keeps
      * the rest of the previous transfer in that bank. */
     for (unsigned i = 0; i < count; ++i)
-        controller.hid_mailbox[bank][i] = hid_rx[i];
-    controller.hid_ready_mask = ready | (!bank ? HID_FIRST_READY : HID_SECOND_READY);
-    controller.hid_bank = !bank;
+        usb_state.hid_mailbox[bank][i] = hid_rx[i];
+    usb_state.hid_ready_mask = ready | (!bank ? HID_FIRST_READY : HID_SECOND_READY);
+    usb_state.hid_bank = !bank;
 }
 
 unsigned usb_read_blocks(unsigned endpoint, uint8_t *data, unsigned length)
 {
-    uint32_t deadline = runtime.jiffies + length / USB_PACKET_SIZE + 1;
+    uint32_t deadline = uptime_ticks() + length / USB_PACKET_SIZE + 1;
     unsigned done = 0;
     while (length) {
-        if ((int32_t)deadline < (int32_t)runtime.jiffies)
+        if ((int32_t)deadline < (int32_t)uptime_ticks())
             return 0;
         critical_enter();
         usb_select(endpoint);
@@ -95,4 +95,26 @@ unsigned usb_read_blocks(unsigned endpoint, uint8_t *data, unsigned length)
         }
     }
     return done;
+}
+
+bool hid_report_pending(void)
+{
+    return usb_state.hid_ready_mask;
+}
+
+bool hid_take_report(uint8_t report[USB_PACKET_SIZE])
+{
+    uint8_t ready = usb_state.hid_ready_mask;
+    if (!ready)
+        return false;
+    if (ready & HID_FIRST_READY) {
+        memcpy(report, usb_state.hid_mailbox[0], USB_PACKET_SIZE);
+        usb_state.hid_ready_mask &= ~HID_FIRST_READY;
+    } else if (ready & HID_SECOND_READY) {
+        memcpy(report, usb_state.hid_mailbox[1], USB_PACKET_SIZE);
+        usb_state.hid_ready_mask &= ~HID_SECOND_READY;
+    } else {
+        usb_state.hid_ready_mask = 0;
+    }
+    return true;
 }

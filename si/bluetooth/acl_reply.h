@@ -4,6 +4,7 @@
 #include "bluetooth/att_packet.h"
 #include "bluetooth/channels.h"
 #include "bluetooth/flashplay.h"
+#include "bluetooth/gatt.h"
 #include "bluetooth/smp.h"
 
 enum { SIGNALING_CHANNEL = 1, PSM_RFCOMM = 3 };

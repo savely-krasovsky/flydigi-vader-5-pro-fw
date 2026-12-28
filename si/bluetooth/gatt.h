@@ -20,4 +20,13 @@ enum {
 
 enum { READ_PAYLOAD = 22, REPORT_MAP_HANDLE = 21 };
 
+enum { ATT_VERSION_LENGTH = 7 };
+
+typedef struct {
+    uint8_t header[10];
+    char text[ATT_VERSION_LENGTH];
+} VersionReply;
+
+extern VersionReply firmware_revision;
+
 #endif

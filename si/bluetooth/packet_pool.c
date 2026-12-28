@@ -1,11 +1,12 @@
-#include "bluetooth/le_queue.h"
 #include "bluetooth/packet_pool.h"
-#include "reconstruction/ram.h"
+#include "bluetooth/le_queue.h"
 #include "kernel/assert.h"
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
 #include <stddef.h>
 #include <stdint.h>
+
+LePools le_pools;
 
 enum { LIVE = 0x5a5a5a5a, RELEASED = 0xa5a5a5a5 };
 
@@ -94,11 +95,11 @@ void *le_dma_alloc(bool transmit, unsigned size)
 {
     PacketPool *pool;
     if (!transmit) {
-        BR23_ASSERT(controller.le_rx);
-        pool = controller.le_rx;
+        BR23_ASSERT(le_pools.rx);
+        pool = le_pools.rx;
     } else {
-        BR23_ASSERT(controller.le_tx);
-        pool = controller.le_tx;
+        BR23_ASSERT(le_pools.tx);
+        pool = le_pools.tx;
     }
     return packet_alloc(pool, size);
 }

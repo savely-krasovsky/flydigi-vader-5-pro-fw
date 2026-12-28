@@ -40,6 +40,16 @@ the ELF of the tag `si-reconstruction-v1`, whose code and data have the
 addresses of the factory image. A number stands for a register, a mask ROM
 function, memory that the test itself fills, or a claim about the layout.
 
+The factory image keeps the state of most modules in one struct,
+`controller_memory`, and this one in a variable for each module.
+[factory_state.py](../tests/factory_state.py) maps every field of the struct to
+the variable that holds it here. A comparison of the struct goes field by field,
+and a pointer into it counts as equal when both point to the same field. The
+bytes between the fields must stay as they were. Three fields that 3.6.0.5
+writes and nothing reads are not compared, because this image leaves them out:
+the address of a function that checked a mapping, a copy of the board's
+Bluetooth address and the identity key of an LE pairing.
+
 The two images have different code, so the comparison leaves out what only
 follows from the compiler:
 
@@ -73,6 +83,11 @@ about interrupt timing on hardware or the code behind a modelled call.
 | Clock limits | RAM 0x6144 | RAM 0x4fc4 | Private data starts right after the allocator state |
 | Radio calibration | 49 to 52 instructions per sample | One or two more or fewer | Generated code. Not measured on hardware |
 | SPI reply to Main | Inputs read about 250 instructions into the reply, ready after 660 | About 860 and 1,280 | The button scan is compiled for size. Main waits a fixed time for the reply |
+| Fifth USB interface callback | Written over the reference count of the flash device | Has a slot of its own | Two objects of the factory share the word |
+| RC clock without averaging | Its measurement overwrites the pointer to the TWS transmit pool | Has a word of its own | The same |
+| Order of the low-power checks | USB, then the USB port and the high timer | The USB port, the high timer, then USB | The order of the linker. All of them have to agree |
+| LE handle on connection | Stored as received, then without its flags | Stored once, without its flags | Another task could see the first value |
+| Peer address from the console | Bytes arrive one by one from the report | The same, through one function | A change of the report in between shows at another step |
 
 Both images share these faults of the factory firmware:
 

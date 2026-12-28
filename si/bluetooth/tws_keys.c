@@ -1,8 +1,16 @@
+#include "base/state.h"
 #include "bluetooth/tws.h"
-#include "reconstruction/ram.h"
-#include "system/event_hooks.h"
 #include "kernel/interrupt.h"
+#include "system/event_hooks.h"
 #include <string.h>
+
+MODULE_STATE struct {
+    uint8_t rx;
+    uint8_t tx;
+    uint8_t bank;
+    uint8_t length[2];
+    uint8_t keys[2][16];
+} tws_key_queue;
 
 enum { TWS_KEYS_CHANNEL = 8, KEY_BANK = 1, KEY_SENT = 2, KEY_RECORD_SIZE = 8 };
 
@@ -11,20 +19,19 @@ static int tws_keys_build(LmpConnection *link, uint8_t *output, int option)
     (void)link;
     (void)option;
     interrupt_lock();
-    unsigned bank = controller.tws_key_bank & KEY_BANK;
-    unsigned count = controller.tws_key_length[bank];
+    unsigned bank = tws_key_queue.bank & KEY_BANK;
+    unsigned count = tws_key_queue.length[bank];
     if (count) {
-        controller.tws_key_bank |= KEY_SENT;
-        *output++ = controller.tws_key_tx;
-        memcpy(output, controller.tws_keys[bank], count);
+        tws_key_queue.bank |= KEY_SENT;
+        *output++ = tws_key_queue.tx;
+        memcpy(output, tws_key_queue.keys[bank], count);
     }
     interrupt_unlock();
 
     /* A completion can switch banks as soon as interrupts resume. The
      * result samples the original bank's live byte, even if it changed
      * after the copy. */
-    const volatile uint8_t *slot =
-        &controller_memory.bytes[bank] + offsetof(Controller, tws_key_length);
+    const volatile uint8_t *slot = &tws_key_queue.length[bank];
     unsigned length = *slot;
     if (length)
         return length + 1;
@@ -35,11 +42,11 @@ static void tws_keys_sent(LmpConnection *link)
 {
     (void)link;
     interrupt_lock();
-    if (controller.tws_key_bank & KEY_SENT) {
-        unsigned bank = controller.tws_key_bank & KEY_BANK;
-        controller.tws_key_length[bank] = 0;
-        controller.tws_key_bank = bank ^ KEY_BANK;
-        ++controller.tws_key_tx;
+    if (tws_key_queue.bank & KEY_SENT) {
+        unsigned bank = tws_key_queue.bank & KEY_BANK;
+        tws_key_queue.length[bank] = 0;
+        tws_key_queue.bank = bank ^ KEY_BANK;
+        ++tws_key_queue.tx;
     }
     interrupt_unlock();
 }
@@ -49,9 +56,9 @@ static void tws_keys_receive(LmpConnection *link, uint8_t *data, int length)
     (void)link;
     SystemEvent event = {.type = 0};
     uint8_t sequence = *data++;
-    if (sequence == controller.tws_key_rx)
+    if (sequence == tws_key_queue.rx)
         return;
-    controller.tws_key_rx = sequence;
+    tws_key_queue.rx = sequence;
     event.source = SOURCE_TWS;
     event.type = EVENT_KEY;
     /* The count uses the eight-byte record size, but the controller
@@ -76,11 +83,11 @@ static void tws_keys_event(LmpConnection *link, int event, void *context)
     (void)context;
     (void)link;
     if (event == TWS_RESET) {
-        controller.tws_key_rx = 0;
-        controller.tws_key_tx = 1;
-        controller.tws_key_bank = 0;
-        controller.tws_key_length[0] = 0;
-        controller.tws_key_length[1] = 0;
+        tws_key_queue.rx = 0;
+        tws_key_queue.tx = 1;
+        tws_key_queue.bank = 0;
+        tws_key_queue.length[0] = 0;
+        tws_key_queue.length[1] = 0;
     }
 }
 

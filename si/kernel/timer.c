@@ -1,9 +1,9 @@
 #include "kernel/timer.h"
-#include "reconstruction/initial.h"
 #include "kernel/interrupt.h"
-#include "kernel/trace.h"
-#include "kernel/timer_list.h"
 #include "kernel/timer_allocate.h"
+#include "kernel/timer_list.h"
+#include "kernel/timer_queues.h"
+#include "kernel/trace.h"
 
 Timer *high_timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once)
 {
@@ -19,7 +19,7 @@ Timer *high_timer_create(void *argument, TimerCallback callback, uint32_t ms, un
     timer->cancelled = 0;
     timer->posting = 0;
     timer->once = once;
-    timer->deadline = runtime.high_ticks + ms / HIGH_TICK_MS;
+    timer->deadline = high_ticks + ms / HIGH_TICK_MS;
     timer_assign_owner(timer, callback);
     return timer;
 }
@@ -30,9 +30,9 @@ uint32_t timer_high_add(void *argument, TimerCallback callback, uint32_t ms, uns
     if (!timer)
         return 0;
     interrupt_lock();
-    timer_assign_id(timer, &runtime.timers.high);
+    timer_assign_id(timer, &timer_queues.high);
     uint16_t id = timer->id;
-    timer_append(timer, &runtime.timers.high);
+    timer_append(timer, &timer_queues.high);
     interrupt_unlock();
     return id;
 }
@@ -45,5 +45,5 @@ uint16_t timer_high_poll(TimerCallback callback)
 
 void timer_high_cancel(uint16_t id)
 {
-    timer_mark_cancelled(&runtime.timers.high, id);
+    timer_mark_cancelled(&timer_queues.high, id);
 }

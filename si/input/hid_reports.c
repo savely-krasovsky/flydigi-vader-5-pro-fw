@@ -1,7 +1,10 @@
+#include "base/state.h"
+#include "input/pad_input.h"
+#include "input/pad_reports.h"
 #include "input/reports.h"
-#include "reconstruction/ram.h"
 #include <string.h>
 
+MODULE_STATE uint8_t switch_vibration[2];
 static unsigned map_buttons(uint32_t buttons, const uint8_t *table, unsigned count)
 {
     unsigned i = 0, mapped = 0;
@@ -50,11 +53,11 @@ void xbox_update(uint32_t buttons, uint8_t hat, uint8_t lt, uint8_t rt)
             mapped_hat = 0;
             break;
     }
-    XboxReport *report = &controller.report_work.xbox;
+    XboxReport *report = &pad_reports.work.xbox;
     report->id = 1;
     /* Both left axes and right Y are sampled before publishing left X.
      * Right X can still change while the left stick is being written. */
-    const volatile uint16_t *axes = controller.axes;
+    const volatile uint16_t *axes = pad_input.axes;
     uint16_t left_x = axes[0], right_y = axes[3];
     uint16_t left_y = axes[1];
     put16(report->axes[0], left_x);
@@ -65,7 +68,7 @@ void xbox_update(uint32_t buttons, uint8_t hat, uint8_t lt, uint8_t rt)
     put16(report->triggers[1], rt << 2);
     report->hat = mapped_hat;
     put16(report->buttons, mapped);
-    memcpy(&controller.report_current.xbox, report, sizeof *report);
+    memcpy(&pad_reports.current.xbox, report, sizeof *report);
 }
 
 typedef struct {
@@ -95,16 +98,15 @@ void switch_update(uint32_t buttons, uint8_t hat)
     /* The simple report puts Home and Menu above the mapped buttons.
      * Its neutral direction follows the eight compass points. */
     unsigned mapped = map_buttons(buttons, switch_buttons, sizeof switch_buttons);
-    SwitchState *state = &controller.switch_input;
+    SwitchState *state = &pad_reports.switch_input;
     state->right = mapped;
     state->shared = (mapped >> 8) | 0x80;
     state->left = mapped >> 16;
-    StickSample left = switch_stick(&state->left_stick, controller.axes);
-    StickSample right = switch_stick(&state->right_stick, controller.axes + 2);
-    controller.switch_vibration[0] = 0;
-    controller.switch_vibration[1] = 0;
-
-    SimpleReport *report = &controller.report_simple.simple;
+    StickSample left = switch_stick(&state->left_stick, pad_input.axes);
+    StickSample right = switch_stick(&state->right_stick, pad_input.axes + 2);
+    switch_vibration[0] = 0;
+    switch_vibration[1] = 0;
+    SimpleReport *report = &pad_reports.simple.simple;
     mapped = map_buttons(buttons, simple_buttons, sizeof simple_buttons);
     report->buttons[0] = mapped;
     unsigned high = (mapped >> 8) | ((buttons >> 12) & 0x10);

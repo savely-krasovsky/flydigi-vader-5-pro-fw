@@ -1,23 +1,16 @@
 #include "kernel/sleep.h"
 #include "driver/power_client.h"
-#include "reconstruction/ram.h"
 #include "kernel/idle.h"
 #include "kernel/tick.h"
 #include "kernel/timer.h"
 
 _Static_assert(sizeof(IdleTarget) == 8 && offsetof(IdleTarget, idle) == 4, "low-power target");
 
-static uint8_t usb_idle(void)
-{
-    return controller.usb_idle;
-}
-
 static uint8_t otg_idle(void)
 {
     return 1;
 }
 
-static const char usb_name[] = "usb";
 static const char otg_name[] = "otg";
 static const char high_timer_name[] = "hi_systimer";
 
@@ -59,6 +52,5 @@ void sleep_register(void)
     tick_client = power_client_add(&power.system, NULL, &tick_ops);
 }
 
-REGISTER_LP_TARGET(usb_idle_target) = {usb_name, usb_idle};
 REGISTER_LP_TARGET(otg_idle_target) = {otg_name, otg_idle};
 REGISTER_LP_TARGET(timer_idle_target) = {high_timer_name, timer_high_idle};

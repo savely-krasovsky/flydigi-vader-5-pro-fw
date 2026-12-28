@@ -1,6 +1,6 @@
-#include "system/apps.h"
 #include "driver/charger.h"
-#include "reconstruction/ram.h"
+#include "system/apps.h"
+#include "system/battery.h"
 
 const char dongle_name[] = "dongle";
 static const char idle_app_name[] = "idle";
@@ -34,27 +34,27 @@ static int dongle_event(Application *app, SystemEvent *event)
         return 0;
     switch (event->device.code) {
         case CHARGE_START:
-            controller.charge_status = CHARGE_STATUS_STARTED;
+            battery_set_charge_status(CHARGE_STATUS_STARTED);
             break;
         case CHARGE_CLOSE:
-            controller.charge_status = CHARGE_STATUS_CLOSED;
+            battery_set_charge_status(CHARGE_STATUS_CLOSED);
             break;
         case CHARGE_FULL:
-            controller.charge_status = CHARGE_STATUS_FULL;
+            battery_set_charge_status(CHARGE_STATUS_FULL);
             break;
         case CHARGE_INPUT:
             post_otg(OTG_CONNECT);
-            controller.charge_status = CHARGE_STATUS_INPUT;
+            battery_set_charge_status(CHARGE_STATUS_INPUT);
             break;
         case CHARGE_KEEP:
-            controller.charge_status = CHARGE_STATUS_KEEP;
+            battery_set_charge_status(CHARGE_STATUS_KEEP);
             post_otg(OTG_DISCONNECT);
             break;
         case CHARGE_OFF:
-            controller.charge_status = CHARGE_STATUS_OFF;
+            battery_set_charge_status(CHARGE_STATUS_OFF);
             break;
         default:
-            controller.charge_status = CHARGE_STATUS_UNKNOWN;
+            battery_set_charge_status(CHARGE_STATUS_UNKNOWN);
             break;
     }
     return 0;

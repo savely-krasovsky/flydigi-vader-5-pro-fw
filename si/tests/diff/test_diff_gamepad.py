@@ -4,7 +4,7 @@ from itertools import product
 from random import Random
 
 from addresses import at, field, size
-from board import CONTROLLER, controller
+from board import CONTROLLER, CONTROLLER_SIZE, controller
 from board_io import WAKE_SAMPLES
 from gamepad_profiles import FEEDBACK, feedback, play_profiles, set_feedback
 from machine import MEMCPY, RETURN, Machine, require
@@ -17,7 +17,6 @@ from test_diff_usb import UsbPair
 from usb import WORK
 
 SERVICE = at("gamepad_service")
-CONTROLLER_SIZE = size("Controller")
 EMPTY_TRACKS = (b"\0\0\xff\xff" + bytes(32)) * 6
 
 

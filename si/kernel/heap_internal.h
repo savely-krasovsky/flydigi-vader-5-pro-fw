@@ -1,9 +1,9 @@
 #ifndef SI_HEAP_INTERNAL_H
 #define SI_HEAP_INTERNAL_H
 
-#include "kernel/heap.h"
-#include "kernel/fault.h"
 #include "driver/mmu.h"
+#include "kernel/fault.h"
+#include "kernel/heap.h"
 #include "kernel/stack.h"
 
 /* The link occupies the first word of the payload while a block is free.

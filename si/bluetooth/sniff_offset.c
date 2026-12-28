@@ -1,7 +1,7 @@
+#include "bluetooth/classic_clock.h"
+#include "bluetooth/format.h"
 #include "bluetooth/sniff_schedule.h"
 #include "bluetooth/transport.h"
-#include "bluetooth/format.h"
-#include "bluetooth/classic_clock.h"
 #include "kernel/fault.h"
 #include <stdlib.h>
 

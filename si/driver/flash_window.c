@@ -1,13 +1,13 @@
 #pragma code_seg(".ram_code.nor")
 
+#include "driver/br23.h"
 #include "driver/flash.h"
 #include "driver/flash_cache.h"
-#include "driver/br23.h"
-#include "reconstruction/ram.h"
+#include "driver/flash_state.h"
 
 const uint8_t *flash_address(uint32_t offset)
 {
-    const FlashMap *map = &controller.flash.map;
+    const FlashMap *map = &spi_flash.state.map;
     return (const uint8_t *)(offset - map->physical + map->mapped);
 }
 

@@ -1,6 +1,6 @@
 #include "kernel/queue.h"
-#include "kernel/semaphore.h"
 #include "kernel/scheduler_port.h"
+#include "kernel/semaphore.h"
 #include <string.h>
 
 static KERNEL_RAM(core) void dequeue(Queue *queue, void *item)

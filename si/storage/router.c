@@ -1,8 +1,8 @@
 #include "storage/router.h"
-#include "driver/crc.h"
-#include "storage/backend.h"
 #include "driver/boot.h"
+#include "driver/crc.h"
 #include "kernel/init.h"
+#include "storage/backend.h"
 #include <stdbool.h>
 #include <string.h>
 

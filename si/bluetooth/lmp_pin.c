@@ -1,16 +1,16 @@
-#include "bluetooth/lmp_legacy.h"
-#include "bluetooth/link_control.h"
-#include "bluetooth/format.h"
-#include "bluetooth/lmp_authentication.h"
 #include "bluetooth/capabilities.h"
+#include "bluetooth/format.h"
+#include "bluetooth/link_control.h"
+#include "bluetooth/lmp_authentication.h"
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_event.h"
+#include "bluetooth/lmp_legacy.h"
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/transport.h"
-#include "sdk/classic.h"
 #include "kernel/fault.h"
+#include "sdk/classic.h"
 #include <string.h>
 
 enum {

@@ -4,11 +4,11 @@
 #include "driver/flash.h"
 #include "driver/nor.h"
 #include "driver/power.h"
-#include "reconstruction/ram.h"
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
 #include "kernel/log.h"
 #include "kernel/task.h"
+#include "storage/updater.h"
 
 extern const uint8_t log_tag_const_i_UPDATE;
 #define UPDATE_INFO(...) BR23_INFO(log_tag_const_i_UPDATE, __VA_ARGS__)
@@ -128,7 +128,7 @@ unsigned update_read(void *data, uint32_t address, unsigned length)
 
 unsigned update_round(unsigned length)
 {
-    unsigned alignment = controller.update_alignment;
+    unsigned alignment = updater.alignment;
     if (!alignment) {
         cpu_assert_debug();
         for (;;) {

@@ -1,12 +1,12 @@
 #include "storage/address.h"
-#include "storage/backend.h"
+#include "driver/boot.h"
 #include "driver/crc.h"
 #include "driver/flash.h"
-#include "storage/file.h"
-#include "storage/header.h"
-#include "driver/boot.h"
 #include "kernel/heap.h"
 #include "kernel/mutex.h"
+#include "storage/backend.h"
+#include "storage/file.h"
+#include "storage/header.h"
 #include <stdbool.h>
 #include <string.h>
 

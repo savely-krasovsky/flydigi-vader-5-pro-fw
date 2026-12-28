@@ -1,6 +1,6 @@
 #include "driver/charger.h"
+#include "driver/charger_state.h"
 #include "driver/p33.h"
-#include "reconstruction/ram.h"
 
 uint8_t charger_control = 3;
 
@@ -19,16 +19,16 @@ void charger_update(uint8_t address, unsigned shift, unsigned width, uint8_t val
 {
     switch (address) {
         case P3_CHG_WKUP:
-            WRITE_CHARGER_FIELD(address, controller.charger_wakeup, shift, width, value);
+            WRITE_CHARGER_FIELD(address, charger_state.wakeup, shift, width, value);
             break;
         case P3_CHG_CON0:
             WRITE_CHARGER_FIELD(address, charger_control, shift, width, value);
             break;
         case P3_CHG_CON1:
-            WRITE_CHARGER_FIELD(address, controller.charger_control1, shift, width, value);
+            WRITE_CHARGER_FIELD(address, charger_state.control1, shift, width, value);
             break;
         case P3_CHG_CON2:
-            WRITE_CHARGER_FIELD(address, controller.charger_control2, shift, width, value);
+            WRITE_CHARGER_FIELD(address, charger_state.control2, shift, width, value);
             break;
     }
 }

@@ -1,5 +1,5 @@
 #include "feedback/rumble.h"
-#include "reconstruction/ram.h"
+#include "feedback/rumble_state.h"
 
 typedef struct {
     uint8_t low, medium, high, ticks;
@@ -10,12 +10,12 @@ typedef struct {
 static inline uint8_t scale(Motor motor, unsigned amplitude, uint8_t minimum, uint8_t maximum,
                             uint8_t kick, uint8_t duration)
 {
-    Rumble *rumble = &controller.rumble;
+    Rumble *rumble = &rumble_state.rumble;
     rumble->range[motor].minimum = minimum;
     rumble->range[motor].maximum = maximum;
     if (rumble->kick[motor])
         return kick;
-    if (!controller.motor[motor].active) {
+    if (!rumble_state.latch[motor].active) {
         rumble->kick[motor] = duration;
         return kick;
     }

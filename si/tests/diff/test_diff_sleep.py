@@ -15,8 +15,10 @@ from test_diff_memory import MemoryPair
 
 
 def idle_registry(pair):
-    names = (b"usb", b"otg", b"hi_systimer")
-    for cpu in pair.both:
+    # Every target is asked, so the order in which the files register them
+    # makes no difference.
+    orders = (b"usb", b"otg", b"hi_systimer"), (b"otg", b"hi_systimer", b"usb")
+    for cpu, names in zip(pair.both, orders, strict=True):
         start = cpu.symbols["targets"]
         end = cpu.symbols["idle_targets_end"]
         require(end-start == size("IdleTarget")*len(names), "Idle target registry")

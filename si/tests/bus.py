@@ -11,7 +11,6 @@ BUS_POINTERS = (
     (VECTORS + 4 * DMA_IRQ, "bus_dma_irq"),
     (controller("report"), "exchange_report"),
     (controller("receive"), "command_receive"),
-    (controller("validate"), "mapping_validate"),
     (controller("random_bytes"), "dongle_random"),
     (controller("stage"), "frame_stage"),
     (controller("on_select"), "bus_select"),

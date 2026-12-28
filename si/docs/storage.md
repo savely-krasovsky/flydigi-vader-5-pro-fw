@@ -17,7 +17,7 @@ the JEDEC ID. Opening the device checks the size of an optional SPI
 overlay. This board has none.
 The [read path](../driver/flash_read.c) removes whitening on direct reads
 below the mapped area and uses ordinary loads within the flash window.
-The [page writer](../driver/flash_program.h) finishes the first page before
+The [page writer](../driver/flash_program.c) finishes the first page before
 advancing in 256-byte steps. The [VM wrapper](../storage/vm_flash.c) returns
 the requested length even if the device rejects a write past its limit.
 The [NOR model](../tests/nor.py) tracks every page request, enforces page

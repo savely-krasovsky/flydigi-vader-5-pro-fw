@@ -60,4 +60,7 @@ extern const uint32_t directory_offsets[2];
 extern const char primary_image[13];
 extern const char secondary_image[14];
 
+uint8_t update_status(void);
+void update_set_status(uint8_t status);
+
 #endif

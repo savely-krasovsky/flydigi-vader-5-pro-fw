@@ -1,12 +1,12 @@
-#include "storage/update.h"
 #include "driver/flash.h"
-#include "reconstruction/ram.h"
+#include "storage/update.h"
 #include "storage/update_flash.h"
+#include "storage/updater.h"
 #include <string.h>
 
 void update_find_directory(void)
 {
-    controller.update_directory = 0;
+    updater.directory = 0;
     SdEntry probe;
     unsigned count = sizeof directory_offsets / sizeof *directory_offsets;
     for (unsigned i = 0; i < count; i++) {
@@ -14,7 +14,7 @@ void update_find_directory(void)
         update_read(&probe, offset, sizeof probe);
         update_transform(UINT16_MAX, &probe, 0);
         if (!update_validate(&probe)) {
-            controller.update_directory = offset;
+            updater.directory = offset;
             break;
         }
     }
@@ -23,9 +23,9 @@ void update_find_directory(void)
 void update_read_alignment(void)
 {
     SdEntry root;
-    flash_read_at(&root, sizeof root, controller.update_directory);
+    flash_read_at(&root, sizeof root, updater.directory);
     if (!update_validate(&root))
-        controller.update_alignment = root.alignment;
+        updater.alignment = root.alignment;
 }
 
 enum { PRIMARY = 1, SECONDARY = 2, BOTH = PRIMARY | SECONDARY };

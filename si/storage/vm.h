@@ -1,8 +1,8 @@
 #ifndef SI_VM_H
 #define SI_VM_H
 
-#include "storage/router.h"
 #include "kernel/mutex.h"
+#include "storage/router.h"
 
 enum { VM_KEYS = 128 };
 enum {

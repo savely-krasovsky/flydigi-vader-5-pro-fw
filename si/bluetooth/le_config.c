@@ -9,7 +9,6 @@
 #include "bluetooth/le_scheduler.h"
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_worker.h"
-#include "reconstruction/ram.h"
 #include "kernel/assert.h"
 #include <string.h>
 
@@ -36,9 +35,9 @@ LeLayer le_layer;
 static uint8_t le_event_memory[512];
 uint8_t le_request_rejected;
 
-void le_set_public_address(void)
+void le_set_public_address(const uint8_t address[6])
 {
-    memcpy(le_info.public_address, controller.le_address, sizeof le_info.public_address);
+    memcpy(le_info.public_address, address, sizeof le_info.public_address);
 }
 
 void le_accept_init(void)

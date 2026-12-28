@@ -22,4 +22,6 @@ _Static_assert(sizeof(MotionHistory) == 36 && offsetof(MotionHistory, gyro) == 1
 int motion_push(void);
 void motion_pack(uint8_t *report);
 
+const MotionHistory *motion_history(void);
+
 #endif

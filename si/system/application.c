@@ -1,7 +1,9 @@
 #include "system/application.h"
-#include "reconstruction/ram.h"
+#include "system/app_state.h"
 #include "system/apps.h"
 #include <string.h>
+
+AppRegistry app_state;
 
 enum { NO_APP = -22 };
 
@@ -75,8 +77,8 @@ static int change_app(const Intent *intent)
 
 int application_switch(const Intent *intent)
 {
-    mutex_lock(&controller.app_lock, 0);
+    mutex_lock(&app_state.lock, 0);
     int result = change_app(intent);
-    mutex_unlock(&controller.app_lock);
+    mutex_unlock(&app_state.lock);
     return result;
 }

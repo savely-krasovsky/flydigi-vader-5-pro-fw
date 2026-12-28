@@ -1,8 +1,10 @@
 #include "usb/controller.h"
 #include "driver/br23.h"
-#include "reconstruction/ram.h"
 #include "kernel/interrupt.h"
 #include "usb/endpoint.h"
+#include "usb/usb_state.h"
+
+UsbState usb_state;
 
 enum { READ = 1u << 14, ACK = 1u << 15, RETRIES = 20000 };
 
@@ -58,7 +60,7 @@ unsigned usb_rx_status(unsigned endpoint)
 
 void usb_assign_rx(unsigned port, unsigned endpoint, uint8_t *buffer)
 {
-    UsbEndpoints *endpoints = controller.endpoints[port];
+    UsbEndpoints *endpoints = usb_state.endpoints[port];
     if (!endpoints)
         return;
     if (!endpoint) {
@@ -72,7 +74,7 @@ void usb_assign_rx(unsigned port, unsigned endpoint, uint8_t *buffer)
 
 uint8_t *usb_take_rx(unsigned endpoint)
 {
-    UsbEndpoints *endpoints = controller.endpoints[0];
+    UsbEndpoints *endpoints = usb_state.endpoints[0];
     if (!endpoints)
         return NULL;
     if (!endpoint)
@@ -88,10 +90,10 @@ uint8_t *usb_take_rx(unsigned endpoint)
      * address. Rearm the other bank before returning the completed one. */
     if (active == first) {
         usb_assign_rx(0, endpoint, (uint8_t *)(first + USB_DMA_STRIDE));
-        return (uint8_t *)controller.endpoints[0]->rx_bank[slot];
+        return (uint8_t *)usb_state.endpoints[0]->rx_bank[slot];
     }
     usb_assign_rx(0, endpoint, (uint8_t *)first);
-    return (uint8_t *)(controller.endpoints[0]->rx_bank[slot] + USB_DMA_STRIDE);
+    return (uint8_t *)(usb_state.endpoints[0]->rx_bank[slot] + USB_DMA_STRIDE);
 }
 
 void usb_write_rx_csr(unsigned endpoint, unsigned value)

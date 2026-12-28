@@ -1,11 +1,15 @@
-#include "usb/bus.h"
+#include "base/state.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
-#include "reconstruction/ram.h"
+#include "kernel/sleep.h"
 #include "kernel/task.h"
+#include "usb/bus.h"
 #include "usb/controller.h"
 #include "usb/interface.h"
 #include "usb/mass.h"
+#include "usb/usb_state.h"
+
+MODULE_STATE UsbPort usb_port_state;
 
 enum {
     USB_IO_ENABLE = 1u << 12,
@@ -42,7 +46,7 @@ static void disconnect(uint8_t port)
     USB_IO &= ~PULLUPS;
     USB_CONTROL |= USB_PHY_ON | (1u << 9);
     USB_CONTROL &= ~USB_CONNECT;
-    usb_release_port(&controller.usb_port_state, port);
+    usb_release_port(&usb_port_state, port);
 }
 
 static void select_classes(uint8_t port, unsigned classes)
@@ -64,7 +68,7 @@ void usb_mode(uint8_t port, unsigned classes)
         return;
     }
     select_classes(port, classes);
-    usb_prepare_port(&controller.usb_port_state, port);
+    usb_prepare_port(&usb_port_state, port);
     gpio_digital(USB_DM + 2 * port, true);
     gpio_digital(USB_DP + 2 * port, true);
     USB_IO &= ~USB_GPIO;
@@ -90,8 +94,16 @@ void usb_mode(uint8_t port, unsigned classes)
     usb_enable_events(7);
     usb_enable_tx(0);
     usb_enable_rx(0);
-    controller.usb_idle = 0;
+    usb_state.idle = 0;
     interrupt_register(IRQ_USB, 3, usb_irq);
-    if (controller.usb)
-        controller.usb->device.setup = usb_standard;
+    if (usb_state.workspace)
+        usb_state.workspace->device.setup = usb_standard;
 }
+
+static uint8_t usb_is_idle(void)
+{
+    return usb_state.idle;
+}
+
+static const char usb_name[] = "usb";
+REGISTER_LP_TARGET(usb_idle_target) = {usb_name, usb_is_idle};

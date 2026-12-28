@@ -1,9 +1,9 @@
 #ifndef SI_RUMBLE_H
 #define SI_RUMBLE_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdbool.h>
 
 typedef enum { MOTOR_LEFT, MOTOR_RIGHT, MOTOR_COUNT } Motor;
 
@@ -43,5 +43,17 @@ uint8_t rumble_level(Motor side, unsigned amplitude);
 unsigned rumble_update(unsigned left, unsigned right);
 unsigned rumble_override(unsigned amplitude);
 void rumble_tick(void);
+
+/* The level selected by the user. The serial interface, a gesture and the
+ * stored settings change it. */
+uint8_t rumble_profile(void);
+void rumble_set_profile(uint8_t profile);
+/* The level each motor runs at. */
+uint8_t rumble_motor(Motor side);
+void rumble_set_motor(Motor side, uint8_t level);
+uint8_t rumble_overridden(void);
+void rumble_set_timeout(Motor side, uint8_t ticks);
+void rumble_extend(Motor side);
+void rumble_reset(void);
 
 #endif

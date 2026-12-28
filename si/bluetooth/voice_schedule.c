@@ -1,4 +1,3 @@
-#include "bluetooth/voice.h"
 #include "bluetooth/activity.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/controller_mail.h"
@@ -6,6 +5,7 @@
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/slot_mask.h"
 #include "bluetooth/slot_timer.h"
+#include "bluetooth/voice.h"
 #include "driver/br23.h"
 #include "kernel/fault.h"
 

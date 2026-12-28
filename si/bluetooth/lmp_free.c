@@ -1,6 +1,6 @@
-#include "bluetooth/lmp_release.h"
-#include "bluetooth/lmp_receive.h"
 #include "bluetooth/lmp_machine.h"
+#include "bluetooth/lmp_receive.h"
+#include "bluetooth/lmp_release.h"
 #include "bluetooth/transport.h"
 #include "kernel/interrupt.h"
 #include "kernel/trace.h"

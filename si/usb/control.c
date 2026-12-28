@@ -1,8 +1,9 @@
 #include "usb/control.h"
 #include "driver/br23.h"
-#include "reconstruction/ram.h"
 #include "kernel/interrupt.h"
 #include "usb/controller.h"
+#include "usb/endpoint.h"
+#include "usb/usb_state.h"
 #include <string.h>
 
 /* Keep EP0 status, command wrappers and the transmit path in short-call range. */
@@ -46,7 +47,7 @@ void usb_send_status(void)
 
 static void write_packet(const void *data, unsigned count)
 {
-    UsbEndpoints *endpoints = controller.endpoints[0];
+    UsbEndpoints *endpoints = usb_state.endpoints[0];
     if (endpoints) {
         memcpy(endpoints->control, data, count);
         USB_COUNTS[0] = count;

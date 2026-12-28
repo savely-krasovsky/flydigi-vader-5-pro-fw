@@ -1,5 +1,5 @@
-#include "kernel/init.h"
 #include "bluetooth/radio_config.h"
+#include "kernel/init.h"
 
 int radio_defaults(void)
 {

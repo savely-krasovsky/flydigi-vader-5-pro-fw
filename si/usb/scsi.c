@@ -1,6 +1,6 @@
 #include "driver/boot.h"
 #include "usb/mass.h"
-#include "reconstruction/ram.h"
+#include "usb/mass_state.h"
 #include "usb/media.h"
 #include <string.h>
 
@@ -54,58 +54,58 @@ static void request_sense(unsigned length)
     unsigned count = length < sizeof reply ? length : sizeof reply;
     if (!length) {
         MassResult status = mass_stall_tx();
-        controller.mass->error = MASS_PHASE_ERROR;
-        controller.mass->reply.residue = 0;
-        controller.mass->reply.status = status;
+        mass_state.storage->error = MASS_PHASE_ERROR;
+        mass_state.storage->reply.residue = 0;
+        mass_state.storage->reply.status = status;
         return;
     }
     memset(reply, 0, sizeof reply);
-    reply[2] = controller.mass->sense;
-    reply[12] = controller.mass->asc;
-    reply[13] = controller.mass->ascq;
+    reply[2] = mass_state.storage->sense;
+    reply[12] = mass_state.storage->asc;
+    reply[13] = mass_state.storage->ascq;
     reply[0] = 0x70;
     reply[7] = 10;
     mass_send(reply, count);
-    controller.mass->reply.residue -= count;
-    controller.mass->reply.status = MASS_COMMAND_PASSED;
+    mass_state.storage->reply.residue -= count;
+    mass_state.storage->reply.status = MASS_COMMAND_PASSED;
 }
 
 static void report_format_capacity(void)
 {
     uint8_t reply[12] = {0};
     uint32_t sectors;
-    if (!mass_ready(controller.mass->media)) {
+    if (!mass_ready(mass_state.storage->media)) {
         mass_error(false, MASS_NO_MEDIA);
         return;
     }
-    device_control(controller.mass->media, MEDIA_SECTORS, (uintptr_t)&sectors);
+    device_control(mass_state.storage->media, MEDIA_SECTORS, (uintptr_t)&sectors);
     sectors = __builtin_bswap32(sectors);
     memcpy(reply + 4, &sectors, sizeof sectors);
     reply[3] = 8;
     reply[8] = 2;
     reply[10] = SECTOR_SIZE >> 8;
     mass_send(reply, sizeof reply);
-    controller.mass->reply.residue -= sizeof reply;
-    controller.mass->reply.status = MASS_COMMAND_PASSED;
+    mass_state.storage->reply.residue -= sizeof reply;
+    mass_state.storage->reply.status = MASS_COMMAND_PASSED;
 }
 
 static void report_capacity(void)
 {
     uint32_t sectors;
     uint8_t reply[8] = {0};
-    if (!mass_ready(controller.mass->media)) {
+    if (!mass_ready(mass_state.storage->media)) {
         mass_error(false, MASS_NO_MEDIA);
         return;
     }
     /* The caller expects the block count even on error. Only a
      * successful query converts it to the last LBA in wire order. */
-    if (!device_control(controller.mass->media, MEDIA_SECTORS, (uintptr_t)&sectors))
+    if (!device_control(mass_state.storage->media, MEDIA_SECTORS, (uintptr_t)&sectors))
         sectors = __builtin_bswap32(sectors - 1);
     memcpy(reply, &sectors, sizeof sectors);
     reply[6] = SECTOR_SIZE >> 8;
     mass_send(reply, sizeof reply);
-    controller.mass->reply.residue = 0;
-    controller.mass->reply.status = MASS_COMMAND_PASSED;
+    mass_state.storage->reply.residue = 0;
+    mass_state.storage->reply.status = MASS_COMMAND_PASSED;
 }
 
 static void execute_scsi(MassStorage *mass)
@@ -128,17 +128,17 @@ static void execute_scsi(MassStorage *mass)
             if (length > sizeof disk_inquiry)
                 length = sizeof disk_inquiry;
             mass_send((const uint8_t *)&disk_inquiry, length);
-            controller.mass->reply.residue -= length;
-            controller.mass->reply.status = MASS_COMMAND_PASSED;
+            mass_state.storage->reply.residue -= length;
+            mass_state.storage->reply.status = MASS_COMMAND_PASSED;
             break;
         }
         case TEST_UNIT_READY:
             if (!mass_ready(mass->media)) {
-                controller.mass->reply.status = MASS_COMMAND_FAILED;
-                controller.mass->error = MASS_NO_MEDIA;
+                mass_state.storage->reply.status = MASS_COMMAND_FAILED;
+                mass_state.storage->error = MASS_NO_MEDIA;
             } else {
-                controller.mass->reply.residue = 0;
-                controller.mass->reply.status = MASS_COMMAND_PASSED;
+                mass_state.storage->reply.residue = 0;
+                mass_state.storage->reply.status = MASS_COMMAND_PASSED;
             }
             break;
         case VERIFY_10:
@@ -158,8 +158,8 @@ static void execute_scsi(MassStorage *mass)
             break;
         case MODE_SENSE:
             mass_send(mode_sense, sizeof mode_sense);
-            controller.mass->reply.residue = 0;
-            controller.mass->reply.status = MASS_COMMAND_PASSED;
+            mass_state.storage->reply.residue = 0;
+            mass_state.storage->reply.status = MASS_COMMAND_PASSED;
             break;
         case READ_10: {
             uint32_t sector = mass_read_be32(command + 2);
@@ -189,7 +189,7 @@ static void execute_scsi(MassStorage *mass)
             mass_error(false, request->flags & USB_IN ? MASS_UNSUPPORTED_IN : MASS_UNSUPPORTED_OUT);
             break;
     }
-    sense_code(controller.mass);
+    sense_code(mass_state.storage);
 }
 
 void mass_execute(const MassPayload *payload)
@@ -200,15 +200,15 @@ void mass_execute(const MassPayload *payload)
     usb_disable_rx(1);
     /* USB and block-device callbacks can replace the active context.
      * Invalidate the old signature before clearing the command block. */
-    controller.mass->request.signature = 0;
-    memset(&controller.mass->request, 0, sizeof(BulkCommand));
-    if (usb_read_packet(1, (uint8_t *)&controller.mass->request, sizeof(BulkCommand),
+    mass_state.storage->request.signature = 0;
+    memset(&mass_state.storage->request, 0, sizeof(BulkCommand));
+    if (usb_read_packet(1, (uint8_t *)&mass_state.storage->request, sizeof(BulkCommand),
                         USB_READ_WAIT) &&
-        controller.mass->request.signature == COMMAND_SIGNATURE) {
-        execute_scsi(controller.mass);
+        mass_state.storage->request.signature == COMMAND_SIGNATURE) {
+        execute_scsi(mass_state.storage);
         usb_enable_rx(1);
-        controller.mass->reply.signature = STATUS_SIGNATURE;
-        mass_send((const uint8_t *)&controller.mass->reply, sizeof(BulkStatus));
+        mass_state.storage->reply.signature = STATUS_SIGNATURE;
+        mass_send((const uint8_t *)&mass_state.storage->reply, sizeof(BulkStatus));
     } else
         usb_enable_rx(1);
 }

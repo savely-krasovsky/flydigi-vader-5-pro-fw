@@ -1,12 +1,12 @@
 #include "driver/adc.h"
 #include "driver/adc_conversion.h"
+#include "driver/adc_state.h"
 #include "driver/adc_voltage.h"
 #include "driver/br23.h"
 #include "driver/clock_lookup.h"
 #include "driver/delay.h"
 #include "driver/p33.h"
 #include "driver/power.h"
-#include "reconstruction/ram.h"
 #include "kernel/interrupt.h"
 #include "kernel/timer.h"
 #include <string.h>
@@ -41,19 +41,19 @@ static unsigned weak_supply_mv(void)
  * The exhausted setting (8) is also passed to the sleep driver. */
 static void calibrate_weak_supply(void)
 {
-    controller.weak_level = 0;
+    adc_state.weak_level = 0;
     p33_update(P3_WLDO06_AUTO, 0, 3, 0);
     p33_or(P3_ANA_CON1, 8);
     delay(2000);
     do {
-        p33_update(P3_WLDO06_AUTO, 0, 3, controller.weak_level);
+        p33_update(P3_WLDO06_AUTO, 0, 3, adc_state.weak_level);
         delay(2000);
         unsigned mv = weak_supply_mv();
         if (mv > 700)
             break;
-    } while (++controller.weak_level < 8);
+    } while (++adc_state.weak_level < 8);
     p33_and(P3_ANA_CON1, 0xf7);
-    power.weak_level = controller.weak_level;
+    power.weak_level = adc_state.weak_level;
 }
 
 void adc_start(void)
@@ -70,15 +70,15 @@ void adc_start(void)
     PLL_CONTROL1 &= ~(1u << 18);
     calibrate_weak_supply();
 
-    memset(&controller.adc_scan, 0xff, sizeof controller.adc_scan);
-    memset(controller.adc_samples, 0, sizeof controller.adc_samples);
+    memset(&adc_state.scan, 0xff, sizeof adc_state.scan);
+    memset(adc_state.samples, 0, sizeof adc_state.samples);
     ADC_CONTROL = 0;
     ADC_CONTROL = 0;
     adc_add(ADC_BATTERY);
     adc_add(ADC_BANDGAP);
     adc_enable_pmu();
     adc_sample(ADC_BATTERY);
-    controller.adc_result = 1;
+    adc_state.result = 1;
     interrupt_register(IRQ_ADC, 0, adc_irq);
     timer_user_start();
 

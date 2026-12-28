@@ -16,7 +16,7 @@ TX, RX = 17, 20
 # The bank of a bulk endpoint holds one packet, up to a spare word.
 BANK = 68
 # The Controller up to the state of the Switch.
-STATE_SIZE = field("Controller.switch_user")
+STATE_SIZE = controller("switch_user") - CONTROLLER
 
 
 class Endpoint(Usb):

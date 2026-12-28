@@ -1,16 +1,16 @@
-#include "storage/update.h"
 #include "driver/p33.h"
-#include "reconstruction/ram.h"
 #include "kernel/heap.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
 #include "kernel/task_timer.h"
+#include "storage/update.h"
+#include "storage/updater.h"
 
 int update_ack(int error)
 {
-    controller.update_ready = 1;
-    controller.update_result = error;
-    controller.update_chunks++;
+    updater.ready = 1;
+    updater.result = error;
+    updater.chunks++;
     return 0;
 }
 
@@ -31,9 +31,9 @@ int update_complete(int error)
 
 void update_cancel(void)
 {
-    if (controller.update) {
-        free(controller.update);
-        controller.update = NULL;
+    if (updater.session) {
+        free(updater.session);
+        updater.session = NULL;
         task_terminate(update_name);
     }
 }
@@ -46,14 +46,24 @@ void update_abort(void)
 int update_checked(int match)
 {
     if (match) {
-        controller.update_status = 1;
-        if (controller.update) {
-            controller.update->complete = update_complete;
+        updater.status = 1;
+        if (updater.session) {
+            updater.session->complete = update_complete;
             task_post(update_name, UPDATE_COMMIT, 0, NULL);
         }
     } else {
-        controller.update_status = 2;
+        updater.status = 2;
         update_abort();
     }
     return 0;
+}
+
+uint8_t update_status(void)
+{
+    return updater.status;
+}
+
+void update_set_status(uint8_t status)
+{
+    updater.status = status;
 }

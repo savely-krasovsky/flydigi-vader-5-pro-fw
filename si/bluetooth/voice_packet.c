@@ -1,9 +1,9 @@
-#include "bluetooth/voice.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/slot_timer.h"
+#include "bluetooth/voice.h"
 #include "bluetooth/voice_dma.h"
 #include "kernel/fault.h"
 #include <string.h>

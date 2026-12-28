@@ -1,8 +1,8 @@
-#ifndef SI_RECORDS_H
-#define SI_RECORDS_H
+#ifndef SI_SETTINGS_H
+#define SI_SETTINGS_H
 
-#include <stddef.h>
 #include "storage/router.h"
+#include <stddef.h>
 
 enum { MODE_SIGNATURE = 0x53, MODEL_DEFAULT = 128, MODEL_LAST = 145 };
 
@@ -39,8 +39,30 @@ _Static_assert(offsetof(ModeRecord, signature) == 0 && offsetof(ModeRecord, mode
                "mode record");
 
 enum { WAKE_ALTERNATE = 0xc6, WAKE_STANDARD = 0xff };
+
+/* The stored settings that are not held by another module. Loading them also
+ * sets the rumble level and the startup slot. */
+typedef struct {
+    uint8_t startup_option;
+    uint8_t wake_variant;
+} SettingsState;
+
+const SettingsState *settings_state(void);
+void settings_set_wake_variant(uint8_t value);
+void settings_set_startup_option(uint8_t value);
+
 void records_load_settings(void);
 void records_load_model(void);
+uint8_t settings_model(void);
+void settings_save_model(uint8_t number);
 int records_save_mode(PendingMode action);
+
+/* The slot number that a stored setting selects at startup. */
+uint8_t settings_startup_slot(void);
+void settings_set_startup_slot(uint8_t slot);
+
+/* The mode saved before a reset, or NULL. It is used once: clear it. */
+const ModeRecord *settings_load_mode(void);
+void settings_clear_mode(void);
 
 #endif

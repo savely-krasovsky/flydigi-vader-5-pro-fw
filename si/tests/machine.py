@@ -153,6 +153,12 @@ class Machine:
             return self.symbols[address]
         return resolve(address, self.image)
 
+    def origin(self, address):
+        """Where the factory image has the state that is at address here."""
+        if self.image is None or self.image.is_reference:
+            return address
+        return self.image.origin(address)
+
     def observe_call(self, address, callback):
         """Sample the four argument registers before executing the real entry."""
         address = self.at(address)
@@ -186,7 +192,8 @@ class Machine:
             yield address, size
 
     def load(self, address, size):
-        return b"".join(self.cpu.peek(a, n) for a, n in self.spans(address, size))
+        data = b"".join(self.cpu.peek(a, n) for a, n in self.spans(address, size))
+        return self.image.blank(address, data) if self.image else data
 
     def text(self, address):
         """A short string of the image, without its terminator."""

@@ -1,39 +1,29 @@
 #include "link/identity.h"
-#include "reconstruction/initial.h"
+#include "base/state.h"
 #include "link/frame.h"
-#include "reconstruction/ram.h"
 #include "system/settings.h"
 #include <string.h>
 
-static ModelRecord *model_record(void)
-{
-    if (!controller.model_loaded)
-        records_load_model();
-    return &controller.identity;
-}
+MODULE_STATE uint8_t main_serial_number[SERIAL_SIZE];
+MODULE_STATE uint16_t version_of_main = MAIN_FALLBACK;
 
 uint8_t identity_model(void)
 {
-    return model_record()->model;
+    return settings_model();
 }
 
 void identity_receive(const Frame *frame)
 {
     const uint8_t *version = frame->identify.version;
     uint16_t reported = version[0] | (version[1] << 8);
-    runtime.main_version = MAIN_FALLBACK;
+    version_of_main = MAIN_FALLBACK;
     if (reported)
-        runtime.main_version = reported;
+        version_of_main = reported;
 
     uint8_t model = frame->identify.model;
-    if (model <= MODEL_LAST) {
-        ModelRecord *record = model_record();
-        if (record->model != model) {
-            record->model = model;
-            records_write(RECORD_MODEL, record, sizeof *record);
-        }
-    }
-    memcpy(controller.serial, frame->identify.serial, sizeof controller.serial);
+    if (model <= MODEL_LAST)
+        settings_save_model(model);
+    memcpy(main_serial_number, frame->identify.serial, sizeof main_serial_number);
 
     Frame reply;
     frame_init(&reply, IDENTIFY);
@@ -41,4 +31,14 @@ void identity_receive(const Frame *frame)
     reply.identity.version[1] = SI_VERSION >> 8;
     reply.identity.ready = 0;
     frame_send(&reply);
+}
+
+const uint8_t *main_serial(void)
+{
+    return main_serial_number;
+}
+
+uint16_t main_version(void)
+{
+    return version_of_main;
 }

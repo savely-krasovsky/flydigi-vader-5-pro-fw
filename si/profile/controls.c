@@ -1,8 +1,10 @@
 #include "driver/buttons.h"
 #include "profile/axis.h"
-#include "profile/track.h"
-#include "reconstruction/ram.h"
+#include "profile/flashplay_state.h"
+#include "profile/mapper.h"
 #include "profile/mapping.h"
+#include "profile/report.h"
+#include "profile/track.h"
 
 enum { CHORD_WINDOW = 3, KEEP_BUTTON = 0x80 };
 
@@ -10,14 +12,14 @@ static inline void release_chord(Chord *chord, unsigned held)
 {
     /* Do not generate a fresh press for the surviving key. */
     chord->active = 0;
-    controller.mapping.buttons |= 1u << held;
+    mapper.state.buttons |= 1u << held;
 }
 
 static inline bool chord_released(Chord *chord, uint8_t first_hold, unsigned first, unsigned second)
 {
     if (!first_hold)
         release_chord(chord, second);
-    else if (!controller.hold_ticks[second])
+    else if (!mapper.hold_ticks[second])
         release_chord(chord, first);
     else
         return false;
@@ -39,8 +41,8 @@ static inline uint32_t chord_buttons(uint32_t buttons, uint8_t source, Chord *ch
     /* Profile indexing can reset both tables. Sample the first hold
      * counter before the chord latch. A press refreshes either the
      * counter or the latch according to the pass-through bits. */
-    const volatile uint8_t *key = controller_memory.bytes + first;
-    uint8_t first_hold = key[offsetof(Controller, hold_ticks)];
+    const volatile uint8_t *key = &mapper.hold_ticks[first];
+    uint8_t first_hold = *key;
     uint8_t active = ((const volatile Chord *)chord)->active;
 
     /* Withhold both keys for the three-tick window unless one passes through. */
@@ -51,14 +53,14 @@ static inline uint32_t chord_buttons(uint32_t buttons, uint8_t source, Chord *ch
             buttons &= ~(1u << first);
             return buttons & ~(1u << second);
         }
-        if (first_hold && controller.hold_ticks[second]) {
+        if (first_hold && mapper.hold_ticks[second]) {
             chord->active = 1;
             mapping_press(source);
-            first_hold = key[offsetof(Controller, hold_ticks)];
+            first_hold = *key;
         }
         if (first_hold <= CHORD_WINDOW)
             buttons &= ~(1u << first);
-        if (controller.hold_ticks[second] <= CHORD_WINDOW)
+        if (mapper.hold_ticks[second] <= CHORD_WINDOW)
             buttons &= ~(1u << second);
         return buttons;
     }
@@ -67,7 +69,7 @@ static inline uint32_t chord_buttons(uint32_t buttons, uint8_t source, Chord *ch
         if (chord_released(chord, first_hold, first, second))
             return buttons;
     } else {
-        if (!first_hold || !controller.hold_ticks[second])
+        if (!first_hold || !mapper.hold_ticks[second])
             return buttons;
         chord->active = 1;
         mapping_press(source);
@@ -84,17 +86,17 @@ static inline uint32_t chord_buttons(uint32_t buttons, uint8_t source, Chord *ch
 
 static inline void buttons_update(uint32_t buttons)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     for (unsigned i = 0; i < BUTTON_SOURCES; i++) {
-        uint8_t *held = &controller.hold_ticks[i];
+        uint8_t *held = &mapper.hold_ticks[i];
         if (!(buttons & (1u << i)))
             *held = 0;
         else if (*held <= CHORD_WINDOW)
             (*held)++;
     }
     unsigned source = BUTTON_SOURCES;
-    for (size_t i = 0; i < sizeof controller.chords / sizeof(Chord); i++)
-        buttons = chord_buttons(buttons, source++, (Chord *)&controller.chords + i);
+    for (size_t i = 0; i < sizeof mapper.chords / sizeof(Chord); i++)
+        buttons = chord_buttons(buttons, source++, (Chord *)&mapper.chords + i);
 
     for (unsigned key = 0; key < BUTTON_SOURCES; key++) {
         uint8_t source = key;
@@ -113,7 +115,7 @@ static inline void buttons_update(uint32_t buttons)
 static inline bool blocks_follow(unsigned axis)
 {
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        const MotionTrack *track = &controller.tracks[i];
+        const MotionTrack *track = &mapper.tracks[i];
         uint8_t type = track->type;
         if (((axis == STICK_LEFT && type == MAP_LEFT_AXIS) ||
              (axis == STICK_RIGHT && type == MAP_RIGHT_AXIS) || type == MAP_AXIS_SWITCH) &&
@@ -136,7 +138,7 @@ static inline bool blocks_follow(unsigned axis)
  * Starting or blocking a track updates the timer directly. */
 static inline bool follow_axis(unsigned axis)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     uint8_t *cooldown = &state->cooldown[axis], *ticks = &state->active_ticks[axis];
     bool blocked = blocks_follow(axis);
     /* The frame which arms the hold also consumes its first tick. */
@@ -152,7 +154,7 @@ static inline bool follow_axis(unsigned axis)
     if (*cooldown)
         (*cooldown)--;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        const MotionTrack *track = &controller.tracks[i];
+        const MotionTrack *track = &mapper.tracks[i];
         if (track->source == AXIS_SOURCE + axis && track->type == MAP_FOLLOW)
             *cooldown = 3;
     }
@@ -175,10 +177,10 @@ static inline uint8_t press_direction(uint8_t previous, unsigned bit)
 
 static inline void direction_buttons(unsigned axis)
 {
-    const MappingState *state = &controller.mapping;
+    const MappingState *state = &mapper.state;
     /* The right stick owns sources 64..67, the left 68..71. */
     unsigned group = 1 - axis;
-    uint8_t *last = &controller.axis_directions[group];
+    uint8_t *last = &mapper.axis_directions[group];
     if (state->activity[axis] < 81) {
         *(volatile uint8_t *)last = 0;
         return;
@@ -209,9 +211,9 @@ static inline bool ease_right(uint8_t moving)
     /* A held stick and a running track independently inhibit the start.
      * Keep the previous activity byte until after scanning all tracks. */
     uint8_t active = 0;
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        unsigned type = controller.tracks[i].type;
+        unsigned type = mapper.tracks[i].type;
         if (type >= MAP_RIGHT_AXIS && type <= MAP_PAN)
             active = 1;
     }
@@ -226,10 +228,10 @@ static inline bool ease_right(uint8_t moving)
 
 void mapping_controls(void)
 {
-    const FlashplayInput *input = &controller.flashplay_input;
-    MappingState *state = &controller.mapping;
+    const FlashplayInput *input = &flashplay_state.input;
+    MappingState *state = &mapper.state;
     uint32_t buttons = input->buttons;
-    controller.touch_alternate++;
+    mapper.touch_alternate++;
     state->use_bank = 0;
     buttons_update(buttons);
 

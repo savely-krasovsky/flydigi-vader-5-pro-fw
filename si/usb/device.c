@@ -1,7 +1,7 @@
 #include "usb/device.h"
 #include "driver/br23.h"
-#include "reconstruction/ram.h"
 #include "usb/control.h"
+#include "usb/usb_state.h"
 #include <string.h>
 
 /* Both registration functions accept slot five, one beyond the dispatch
@@ -11,7 +11,7 @@ unsigned usb_register_setup(unsigned interface, UsbHandler handler)
 {
     if (interface > USB_INTERFACES)
         return 0;
-    UsbWorkspace *usb = controller.usb;
+    UsbWorkspace *usb = usb_state.workspace;
     if (usb) {
         uintptr_t slot = (uintptr_t)usb->handlers + interface * sizeof(handler);
         *(UsbHandler *)slot = handler;

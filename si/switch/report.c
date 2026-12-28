@@ -1,9 +1,11 @@
-#include "switch/report_input.h"
 #include "switch/report.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
 #include "input/motion.h"
 #include "kernel/heap.h"
+#include "switch/report_input.h"
+#include "switch/session_state.h"
+#include "system/pacing.h"
 #include "usb/endpoint.h"
 
 typedef struct {
@@ -25,13 +27,13 @@ const SwitchReport standard_report = {
 void switch_send_standard(void)
 {
     StandardPacket *packet = malloc(SWITCH_PACKET_CAPACITY);
-    controller.hid_length = sizeof packet->report;
+    switch_session.hid_length = sizeof packet->report;
     hid_input_header(sizeof packet->report, &packet->header);
     const uint8_t *src = (const uint8_t *)&standard_report;
     uint8_t *out = (uint8_t *)packet;
     /* Latch IMU mode before the copy. Without motion the report keeps
      * all three samples from the template. */
-    if (controller.imu_enabled) {
+    if (switch_session.imu_enabled) {
         for (unsigned i = 0; i < sizeof packet->report; ++i)
             out[sizeof packet->header + i] = src[i];
         motion_pack(out);
@@ -40,7 +42,7 @@ void switch_send_standard(void)
             out[sizeof packet->header + i] = src[i];
     }
     switch_fill_input(&packet->report);
-    if (controller.switch_usb) {
+    if (switch_session.usb) {
         for (unsigned i = 0; i < sizeof packet->padding; ++i)
             packet->padding[i] = 0;
         packet->report.id = SWITCH_STANDARD;
@@ -48,7 +50,7 @@ void switch_send_standard(void)
     } else {
         packet->report.id = SWITCH_STANDARD;
         hci_send_acl(out + 1, packet->header.acl_size[0] + 4);
-        controller.acl_sent++;
+        pacing_set_sent(pacing_state()->sent + 1);
     }
     free(packet);
 }

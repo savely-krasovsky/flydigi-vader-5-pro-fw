@@ -1,5 +1,5 @@
-#include "kernel/context.h"
 #include "kernel/semaphore.h"
+#include "kernel/context.h"
 #include "kernel/interrupt.h"
 
 KERNEL_RAM(core) void semaphore_create(Semaphore *sem, unsigned count)

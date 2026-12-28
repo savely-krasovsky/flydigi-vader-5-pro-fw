@@ -1,6 +1,6 @@
 #include "bluetooth/le_adv.h"
-#include "bluetooth/le_config.h"
 #include "bluetooth/le_adv_radio.h"
+#include "bluetooth/le_config.h"
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_service.h"
 #include "kernel/fault.h"

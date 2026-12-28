@@ -1,10 +1,11 @@
 #include "bluetooth/att.h"
-#include "bluetooth/le_packet.h"
-#include "reconstruction/initial.h"
 #include "bluetooth/att_packet.h"
 #include "bluetooth/controller.h"
 #include "bluetooth/hci.h"
-#include "reconstruction/ram.h"
+#include "bluetooth/host_state.h"
+#include "bluetooth/le_packet.h"
+#include "bluetooth/le_session.h"
+#include "system/connection.h"
 #include <string.h>
 
 #pragma const_seg(".ble_att_const")
@@ -39,8 +40,8 @@ static const uint8_t serial_write[] = {SERIAL_UUID(2)};
         _Static_assert(sizeof(src) <= sizeof(dst), "short ATT reply");                             \
         for (unsigned i = 0; i < sizeof(src); i++)                                                 \
             (dst)[i] = (src)[i];                                                                   \
-        const uint8_t *handle_bytes = (const uint8_t *)&controller.le_handle.value;                \
-        const uint8_t *channel_bytes = (const uint8_t *)&controller.att_channel;                   \
+        const uint8_t *handle_bytes = (const uint8_t *)&connection_state()->le_handle.value;       \
+        const uint8_t *channel_bytes = (const uint8_t *)&le_session.channel;                       \
         (dst)[H4_HANDLE] = handle_bytes[0];                                                        \
         (dst)[H4_HANDLE + 1] = handle_bytes[1];                                                    \
         (dst)[L2CAP_CHANNEL] = channel_bytes[0];                                                   \
@@ -64,14 +65,14 @@ void att_services(void)
 
 void le_request_parameters(void)
 {
-    if (controller.host_pending)
+    if (host_state.pending)
         return;
-    controller.host_pending = 1;
+    host_state.pending = 1;
     uint8_t request[SHORT_REPLY];
     LOAD_REPLY(request, parameter_request);
     request[L2CAP_CHANNEL] = LE_SIGNALING;
     request[L2CAP_CHANNEL + 1] = 0;
-    request[ATT_VALUE] = runtime.le_signal_id;
+    request[ATT_VALUE] = le_signal_id;
     controller_route_acl(request + 1, sizeof parameter_request - 1);
 }
 
@@ -164,8 +165,8 @@ void att_read_zero(void)
 void att_blob(const uint8_t *value, uint8_t length)
 {
     uint8_t reply[ATT_READ_CAPACITY];
-    const uint8_t *handle = (const uint8_t *)&controller.le_handle.value;
-    const uint8_t *channel = (const uint8_t *)&controller.att_channel;
+    const uint8_t *handle = (const uint8_t *)&connection_state()->le_handle.value;
+    const uint8_t *channel = (const uint8_t *)&le_session.channel;
     reply[H4_HANDLE] = handle[0];
     reply[H4_HANDLE + 1] = handle[1];
     reply[ACL_SIZE] = length + 5;

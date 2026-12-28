@@ -1,10 +1,10 @@
 #include "profile/axis.h"
+#include "profile/mapper.h"
 #include "profile/track.h"
-#include "reconstruction/ram.h"
 
 void track_sequence(unsigned index, unsigned type)
 {
-    MotionTrack *track = &controller.tracks[index];
+    MotionTrack *track = &mapper.tracks[index];
     if (mapping_active(track->cancel) == 1) {
         track_release(index);
         return;
@@ -30,7 +30,7 @@ void track_sequence(unsigned index, unsigned type)
     }
 
     track->remaining--;
-    const MappingState *state = &controller.mapping;
+    const MappingState *state = &mapper.state;
     /* Sample the signed magnitude before engagement can be changed by a
      * pending profile update. */
     const volatile int8_t *magnitudes = state->magnitude;

@@ -1,7 +1,9 @@
 #include "driver/boot.h"
-#include "link/mode.h"
+#include "driver/charger.h"
 #include "driver/p33.h"
-#include "reconstruction/ram.h"
+#include "link/mode.h"
+#include "system/connection.h"
+#include "system/flags.h"
 
 static inline void select_action(Group group, Action action)
 {
@@ -13,7 +15,6 @@ static inline void select_action(Group group, Action action)
 
 void mode_select(Group group, Action action)
 {
-    const volatile Controller *pad = &controller;
     switch (group) {
         case GROUP_SWITCH:
             select_action(GROUP_SWITCH, action);
@@ -25,12 +26,12 @@ void mode_select(Group group, Action action)
             select_action(GROUP_FLASHPLAY, action);
             break;
         case GROUP_SERVICE:
-            if (pad->flags & USB_HOST)
+            if (link_flags_test(USB_HOST))
                 board_boot_service();
             break;
         case GROUP_WIRED:
-            if (pad->input_power)
-                controller.wired_requested = 1;
+            if (charger_input_present())
+                connection_set_wired_requested(1);
             break;
     }
 }

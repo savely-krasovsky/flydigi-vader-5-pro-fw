@@ -1,13 +1,22 @@
+#include "base/state.h"
+#include "feedback/rumble.h"
 #include "input/gamepad.h"
-#include "reconstruction/ram.h"
+#include "input/pad_input.h"
+#include "system/connection.h"
+#include "system/flags.h"
+#include <stdint.h>
+
+MODULE_STATE struct {
+    uint8_t latch;
+    uint8_t changed;
+} level_gesture;
 
 enum { PROFILE_BUTTON = 1u << 19 };
 
 static inline void set_profile(uint8_t level)
 {
-    volatile uint8_t *profile = &controller.rumble.profile;
-    *profile = level;
-    controller.gesture_changed = 1;
+    rumble_set_profile(level);
+    level_gesture.changed = 1;
     rumble_override(level);
 }
 
@@ -15,26 +24,25 @@ static inline void set_profile(uint8_t level)
  * Main button translation on this board never sets PROFILE_BUTTON. */
 static void profile_gesture(void)
 {
-    if (!(controller.buttons & PROFILE_BUTTON)) {
-        controller.gesture_latch = 0;
-        if (controller.gesture_changed)
-            controller.gesture_changed = 0;
+    if (!(pad_input.buttons & PROFILE_BUTTON)) {
+        level_gesture.latch = 0;
+        if (level_gesture.changed)
+            level_gesture.changed = 0;
         return;
     }
-    unsigned y = controller.stick_bytes[1];
-    if (controller.gesture_latch != 0) {
+    unsigned y = pad_input.stick_bytes[1];
+    if (level_gesture.latch != 0) {
         if (y >= 113 && y <= 143)
-            controller.gesture_latch = 0;
+            level_gesture.latch = 0;
         return;
     }
     /* The serial task may replace the profile. A gesture at either stop
      * still writes the boundary level, even when it does not change. */
-    volatile uint8_t *profile = &controller.rumble.profile;
     if (y < 64) {
-        controller.gesture_latch = 1;
-        switch (*profile) {
+        level_gesture.latch = 1;
+        switch (rumble_profile()) {
             case 0:
-                *profile = 0;
+                rumble_set_profile(0);
                 return;
             case RUMBLE_LOW:
                 set_profile(0);
@@ -49,8 +57,8 @@ static void profile_gesture(void)
                 set_profile(RUMBLE_DEFAULT);
         }
     } else if (y > 192) {
-        controller.gesture_latch = 1;
-        uint8_t previous = *profile;
+        level_gesture.latch = 1;
+        uint8_t previous = rumble_profile();
         switch (previous) {
             case 0:
                 set_profile(RUMBLE_LOW);
@@ -62,9 +70,9 @@ static void profile_gesture(void)
                 set_profile(RUMBLE_DEFAULT);
                 break;
             default:
-                *profile = RUMBLE_DEFAULT;
+                rumble_set_profile(RUMBLE_DEFAULT);
                 if (previous != RUMBLE_DEFAULT)
-                    controller.gesture_changed = 1;
+                    level_gesture.changed = 1;
                 rumble_override(RUMBLE_DEFAULT);
         }
     }
@@ -72,12 +80,11 @@ static void profile_gesture(void)
 
 void gamepad_feedback(void)
 {
-    volatile uint32_t *flags = &controller.flags;
-    if (controller.hid_ready != 0 || (*flags & USB_HOST)) {
+    if (connection_state()->hid_ready != 0 || link_flags_test(USB_HOST)) {
         profile_gesture();
         rumble_tick();
     } else {
-        controller.motors[MOTOR_LEFT] = 0;
-        controller.motors[MOTOR_RIGHT] = 0;
+        rumble_set_motor(MOTOR_LEFT, 0);
+        rumble_set_motor(MOTOR_RIGHT, 0);
     }
 }

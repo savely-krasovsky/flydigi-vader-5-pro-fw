@@ -1,8 +1,8 @@
-#include "kernel/task.h"
 #include "kernel/heap.h"
 #include "kernel/mailbox.h"
 #include "kernel/scheduler_port.h"
 #include "kernel/stack.h"
+#include "kernel/task.h"
 
 KERNEL_RAM(core) void queue_destroy(Queue *queue)
 {

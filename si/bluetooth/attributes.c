@@ -1,26 +1,30 @@
-#include "bluetooth/gatt.h"
+#include "base/state.h"
 #include "bluetooth/acl_reply.h"
 #include "bluetooth/att.h"
-#include "bluetooth/gatt_database.h"
 #include "bluetooth/att_packet.h"
-#include "reconstruction/initial.h"
-#include "system/bluetooth_events.h"
-#include "reconstruction/ram.h"
+#include "bluetooth/gatt.h"
+#include "bluetooth/gatt_database.h"
+#include "bluetooth/host_state.h"
+#include "bluetooth/le_session.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
+#include "link/identity.h"
+#include "system/bluetooth_events.h"
+#include "system/connection.h"
+#include "system/peers.h"
 #include <string.h>
+
+/* Set before the request is looked at again, as in 3.6.0.5. */
+MODULE_STATE volatile uint8_t touch_report_read;
 
 _Static_assert(READ_PAYLOAD < sizeof touch_report && ATT_VALUE + READ_PAYLOAD < ATT_READ_CAPACITY,
                "Report prefix");
-_Static_assert(offsetof(Controller, advertisement.text) + sizeof controller.advertisement.text ==
-                       offsetof(Controller, before_reports) &&
-                   ATT_VALUE + sizeof controller.advertisement.text < ATT_READ_CAPACITY,
-               "Full name");
+_Static_assert(ATT_VALUE + sizeof le_session.advertisement.text < ATT_READ_CAPACITY, "Full name");
 
 static inline AttBearer current_bearer(void)
 {
-    const uint8_t *handle = (const uint8_t *)&controller.le_handle.value;
-    const uint8_t *channel = (const uint8_t *)&controller.att_channel;
+    const uint8_t *handle = (const uint8_t *)&connection_state()->le_handle.value;
+    const uint8_t *channel = (const uint8_t *)&le_session.channel;
     return (AttBearer){{handle[0], handle[1]}, {channel[0], channel[1]}};
 }
 
@@ -40,7 +44,7 @@ static inline void read_value(uint8_t reply[ATT_READ_CAPACITY], const uint8_t *v
 
 static void read_version(AclPrimary *reply)
 {
-    uint16_t version = runtime.main_version;
+    uint16_t version = main_version();
     char *text = reply->scratch->version;
     text[0] = '0' | (version >> 12);
     text[1] = '.';
@@ -62,25 +66,24 @@ static void read_version(AclPrimary *reply)
 
 static void read_name(uint8_t *value)
 {
-    controller.wireless_ready = 1;
-    controller.peer_state = 1;
+    connection_set_wireless_ready(1);
+    connection_set_peer(1);
     task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);
-    /* Posting can switch tasks. Use the live bearer and local name.
-     * With a full 19-byte name the extra octet is the next byte of RAM. */
-    uint8_t length = controller.advertisement.length - 1;
-    const uint8_t *name = (const uint8_t *)&controller + offsetof(Controller, advertisement.text);
+    /* Posting can switch tasks. Use the live bearer and local name. */
+    uint8_t length = le_session.advertisement.length - 1;
+    const uint8_t *name = (const uint8_t *)le_session.advertisement.text;
     read_value(value, name, length, current_bearer());
 }
 
 void att_read(unsigned handle, const AttBearer *bearer, AclPrimary *reply)
 {
-    if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
+    if (peers_state()->flashplay.pair == LE_SERIAL_PROFILE) {
         att_read_zero();
-        controller.le_subscribed = 1;
-        controller.peer_state = 1;
+        le_session.subscribed = 1;
+        connection_set_peer(1);
         return;
     }
-    if (controller.flashplay.pair != LE_HID_PROFILE)
+    if (peers_state()->flashplay.pair != LE_HID_PROFILE)
         return;
     /* Short replies with no intervening callback use the fields captured
      * from this request, even if another packet has since arrived. */
@@ -152,7 +155,7 @@ void att_read(unsigned handle, const AttBearer *bearer, AclPrimary *reply)
             ATT_LOAD_REPLY((*reply->main), image_block_name, *bearer);
             /* This handle returns the battery value in the first byte
              * of an image block label and retains the rest of the label. */
-            (*reply->main)[ATT_VALUE] = controller.host_enabled ? 100 : 0;
+            (*reply->main)[ATT_VALUE] = le_session.enabled ? 100 : 0;
             hci_send_acl((*reply->main) + 1, sizeof image_block_name - 1);
             break;
         default:
@@ -165,8 +168,8 @@ void att_read_blob(uint16_t handle)
 {
     if (handle != REPORT_MAP_HANDLE)
         return;
-    controller.touch_report_read = 1;
-    unsigned offset = controller.le_request.end;
+    touch_report_read = 1;
+    unsigned offset = le_session.request.end;
     unsigned remaining = sizeof touch_report - offset;
 
     const uint8_t *value = touch_report + offset;
@@ -174,6 +177,6 @@ void att_read_blob(uint16_t handle)
         att_blob(value, READ_PAYLOAD);
     else {
         att_blob(value, remaining);
-        controller.control_state = 1;
+        host_state.control = 1;
     }
 }

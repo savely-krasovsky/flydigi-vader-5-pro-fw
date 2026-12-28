@@ -1,9 +1,12 @@
 #include "driver/flash.h"
 #include "driver/br23.h"
+#include "driver/flash_program.h"
+#include "driver/flash_state.h"
 #include "driver/nor.h"
 #include "driver/p33.h"
-#include "reconstruction/ram.h"
 #include <string.h>
+
+SpiFlash spi_flash;
 
 unsigned flash_capacity_blocks(int exponent)
 {
@@ -20,10 +23,10 @@ void flash_reset(void)
 
 int flash_control(unsigned command, uintptr_t argument)
 {
-    FlashState *flash = &controller.flash;
+    FlashState *flash = &spi_flash.state;
     uint32_t *value = (uint32_t *)argument;
     int status = 0;
-    mutex_lock(&controller.flash_lock, UINT32_MAX);
+    mutex_lock(&spi_flash.lock, UINT32_MAX);
     switch (command) {
         case FLASH_ID:
             if (!flash->jedec_id) {
@@ -74,6 +77,6 @@ int flash_control(unsigned command, uintptr_t argument)
         default:
             status = -25;
     }
-    mutex_unlock(&controller.flash_lock);
+    mutex_unlock(&spi_flash.lock);
     return status;
 }

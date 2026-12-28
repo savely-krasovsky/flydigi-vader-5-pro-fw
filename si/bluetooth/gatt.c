@@ -1,13 +1,15 @@
 #include "bluetooth/gatt.h"
 #include "bluetooth/acl_reply.h"
-#include "reconstruction/ram.h"
 #include "bluetooth/gatt_database.h"
+#include "bluetooth/le_session.h"
 #include "kernel/task.h"
+#include "system/peers.h"
+#include <stdbool.h>
 
 static bool descriptor_list(const AttQuery *query, AclPrimary *reply)
 {
-    unsigned start = controller.le_request.start;
-    unsigned end = controller.le_request.end;
+    unsigned start = le_session.request.start;
+    unsigned end = le_session.request.end;
     if (start == 10 && end == SERVICE_CHANGED_CCCD) {
         ATT_SEND_REPLY((*reply->main), service_descriptors, query->bearer);
     } else if (start == 37 && end == 37) {
@@ -120,7 +122,7 @@ static inline unsigned query_start(const AttQuery *query)
 
 static void find_information(const AttQuery *query, AclPrimary *reply)
 {
-    if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
+    if (peers_state()->flashplay.pair == LE_SERIAL_PROFILE) {
         single_descriptor(query_start(query));
         return;
     }
@@ -130,9 +132,9 @@ static void find_information(const AttQuery *query, AclPrimary *reply)
 
 static void find_by_type(const AttQuery *query, AclPrimary *reply)
 {
-    if (controller.flashplay.pair != LE_HID_PROFILE || query->type != PRIMARY)
+    if (peers_state()->flashplay.pair != LE_HID_PROFILE || query->type != PRIMARY)
         return;
-    if (controller.le_request.start != 1 || controller.le_request.end != LAST_HANDLE) {
+    if (le_session.request.start != 1 || le_session.request.end != LAST_HANDLE) {
         ATT_LOAD_REPLY((*reply->main), service_missing, query->bearer);
         (*reply->main)[ATT_VALUE + 1] = 12;
         (*reply->main)[ATT_VALUE + 2] = 0;
@@ -155,20 +157,20 @@ static void read_type(const AttQuery *query, AclReplies *replies)
 {
     AclPrimary *reply = replies->primary;
     unsigned start = query_start(query);
-    const LeRequest *range = &controller.le_request;
+    const LeRequest *range = &le_session.request;
     switch (query->type) {
         default:
             att_error(start, ATT_READ_BY_TYPE, 0);
             return;
         case INCLUDE:
-            if (controller.flashplay.pair != LE_SERIAL_PROFILE && range->start == 15 &&
+            if (peers_state()->flashplay.pair != LE_SERIAL_PROFILE && range->start == 15 &&
                 range->end == 40) {
                 ATT_SEND_REPLY((*reply->main), battery_include, query->bearer);
                 return;
             }
             break;
         case GATT_DECLARATION:
-            if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
+            if (peers_state()->flashplay.pair == LE_SERIAL_PROFILE) {
                 if (start == 8) {
                     ATT_SEND_REPLY((*reply->main), gatt_values, query->bearer);
                     return;
@@ -177,7 +179,7 @@ static void read_type(const AttQuery *query, AclReplies *replies)
                     att_serial_characteristic(start);
                     return;
                 }
-            } else if (controller.flashplay.pair == LE_HID_PROFILE) {
+            } else if (peers_state()->flashplay.pair == LE_HID_PROFILE) {
                 /* Unlike Find Information, a failed HID characteristic search
                  * also reports the start from the shared request. */
                 start = range->start;
@@ -197,7 +199,7 @@ static void read_type(const AttQuery *query, AclReplies *replies)
             }
             break;
         case PNP_ID:
-            if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
+            if (peers_state()->flashplay.pair == LE_SERIAL_PROFILE) {
                 att_error(start, ATT_READ_BY_TYPE, NOT_FOUND);
                 return;
             }
@@ -219,7 +221,7 @@ void att_update_parameters(void)
 
 static void read_groups(const AttQuery *query, AclPrimary *reply)
 {
-    if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
+    if (peers_state()->flashplay.pair == LE_SERIAL_PROFILE) {
         if (query->type == PRIMARY) {
             if (query_start(query) == 12) {
                 ATT_LOAD_REPLY((*reply->main), serial_group, query->bearer);
@@ -232,9 +234,9 @@ static void read_groups(const AttQuery *query, AclPrimary *reply)
         }
         return;
     }
-    if (controller.flashplay.pair != LE_HID_PROFILE)
+    if (peers_state()->flashplay.pair != LE_HID_PROFILE)
         return;
-    const LeRequest *range = &controller.le_request;
+    const LeRequest *range = &le_session.request;
     if (query->type == PRIMARY) {
         unsigned start = range->start;
         unsigned end = range->end;
@@ -301,7 +303,7 @@ void att_receive(const AttQuery *query, AclReplies *replies)
             att_read_blob(query_start(query));
             break;
         case ATT_EXCHANGE_MTU:
-            att_mtu(controller.flashplay.pair == LE_SERIAL_PROFILE ? 133 : 23);
+            att_mtu(peers_state()->flashplay.pair == LE_SERIAL_PROFILE ? 133 : 23);
             break;
         case ATT_FIND_INFORMATION:
             find_information(query, replies->primary);

@@ -1,9 +1,10 @@
-#include "bluetooth/host.h"
 #include "bluetooth/acl_reply.h"
 #include "bluetooth/att_packet.h"
 #include "bluetooth/bytes.h"
+#include "bluetooth/host.h"
+#include "bluetooth/le_session.h"
 #include "bluetooth/smp.h"
-#include "reconstruction/ram.h"
+#include "system/connection.h"
 #include "system/peers.h"
 
 void host_acl(uint8_t *packet, uint16_t length)
@@ -19,28 +20,25 @@ void host_acl(uint8_t *packet, uint16_t length)
         .secondary = &secondary,
     };
     uint8_t handle_low = packet[0];
-    if (controller.connection_handle == handle_low) {
+    if (connection_state()->handle == handle_low) {
         classic_acl(packet, length, handle_low, &replies);
         return;
     }
 
     /* The two channel bytes are reused in the request record. The low
      * handle byte is the one the host already used to choose this path. */
-    uint8_t *channel = (uint8_t *)&controller.att_channel;
+    uint8_t *channel = (uint8_t *)&le_session.channel;
     uint8_t low = packet[6];
     channel[0] = low;
     uint8_t high = packet[7];
     channel[1] = high;
-    uint8_t *handle = (uint8_t *)&controller.le_handle.value;
-    handle[0] = handle_low;
-    handle[1] = packet[1];
-    uint16_t connection = controller.le_handle.value & 0xfff;
-    controller.le_handle.value = connection;
+    uint16_t connection = (handle_low | (packet[1] << 8)) & 0xfff;
+    connection_set_le_handle((LeHandle){connection});
 
     /* The host reads the type and first two payload bytes before
      * publishing the CID. Signaling reuses the first as its identifier.
      * Even requests without a handle range update the shared record. */
-    LeRequest *request = &controller.le_request;
+    LeRequest *request = &le_session.request;
     uint16_t type = bt_load16(packet + 13);
     uint8_t first = packet[9], second = packet[10];
     uint8_t *cid = (uint8_t *)&request->channel;

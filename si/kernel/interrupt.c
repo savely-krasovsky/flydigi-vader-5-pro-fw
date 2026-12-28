@@ -1,5 +1,5 @@
-#include "kernel/context.h"
 #include "kernel/interrupt.h"
+#include "kernel/context.h"
 
 static volatile unsigned lock_depth;
 

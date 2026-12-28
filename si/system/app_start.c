@@ -1,9 +1,11 @@
-#include "system/application.h"
 #include "driver/p33.h"
-#include "reconstruction/ram.h"
-#include "system/apps.h"
 #include "kernel/heap.h"
+#include "kernel/queue.h"
+#include "kernel/semaphore.h"
 #include "kernel/task_config.h"
+#include "system/app_state.h"
+#include "system/application.h"
+#include "system/apps.h"
 #include <string.h>
 
 enum { APP_REQUEST = 32, APP_TIMEOUT = 200, APP_MESSAGE = 0x400000 };
@@ -48,24 +50,24 @@ static void submit(const Intent *intent)
     args[2] = (uintptr_t)done;
     args[3] = (uintptr_t)&result;
     MessageResult status;
-    while ((status = task_post(core_name, APP_MESSAGE | controller.app_sequence, 4, args)) ==
+    while ((status = task_post(core_name, APP_MESSAGE | app_state.sequence, 4, args)) ==
            MESSAGE_FULL)
         task_delay(1);
     if (status == MESSAGE_OK) {
         while (semaphore_wait(done, APP_TIMEOUT) != WAIT_OK) {
-            if (task_cancel(core_name, APP_MESSAGE | controller.app_sequence) == MESSAGE_OK ||
+            if (task_cancel(core_name, APP_MESSAGE | app_state.sequence) == MESSAGE_OK ||
                 semaphore_wait(done, 0) == WAIT_OK)
                 break;
         }
         free(done);
     }
-    controller.app_sequence++;
+    app_state.sequence++;
 }
 
 void application_start(void)
 {
     active_apps.previous = active_apps.next = &active_apps;
-    mutex_create(&controller.app_lock);
+    mutex_create(&app_state.lock);
     for (Application *app = applications; app < applications_end; app++)
         app->link.previous = app->link.next = &app->link;
     event_register(0, application_event);

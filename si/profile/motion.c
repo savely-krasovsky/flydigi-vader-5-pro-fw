@@ -1,7 +1,9 @@
 #include "profile/axis.h"
-#include "profile/track.h"
-#include "reconstruction/ram.h"
+#include "profile/flashplay_state.h"
+#include "profile/mapper.h"
 #include "profile/mapping.h"
+#include "profile/report.h"
+#include "profile/track.h"
 
 enum { STICK_SCALE = 80, GYRO_SCALE = 48, HELD_TICKS = 2 };
 
@@ -26,7 +28,7 @@ static int16_t gyro_delta(int16_t rate, int8_t gain)
 
 static inline void curved_stick(int16_t *dx, int16_t *dy, unsigned axis, int8_t activity)
 {
-    const MappingState *state = &controller.mapping;
+    const MappingState *state = &mapper.state;
     *dx = state->filtered_x[axis];
     *dy = state->filtered_y[axis];
     axis_curve(dx, dy, activity);
@@ -43,7 +45,7 @@ static inline void axis_movement(int16_t *dx, int16_t *dy, unsigned axis, int8_t
 
 static inline bool read_stick(int16_t *dx, int16_t *dy, bool held)
 {
-    const MappingState *state = &controller.mapping;
+    const MappingState *state = &mapper.state;
     const AxisBinding *right = &mapping.axes[STICK_RIGHT];
     /* A threshold on a held track can select the right stick at rest. */
     bool use_right;
@@ -103,7 +105,7 @@ static inline void bound_motion(int16_t *dx, int16_t *dy, int16_t rate,
     if (binding->type == MAP_MOTION_PRIORITY) {
         *dx = 0;
         *dy = 0;
-        const MappingState *state = &controller.mapping;
+        const MappingState *state = &mapper.state;
         if (mapping.axes[STICK_RIGHT].type == MAP_MOTION && state->activity[STICK_RIGHT] > 0)
             axis_movement(dx, dy, STICK_RIGHT, state->activity[STICK_RIGHT]);
         if (mapping.axes[STICK_VIRTUAL].type == MAP_MOTION && state->activity[STICK_VIRTUAL] > 0)
@@ -118,7 +120,7 @@ static inline void bound_motion(int16_t *dx, int16_t *dy, int16_t rate,
 
 static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, int16_t rate)
 {
-    const MappingState *state = &controller.mapping;
+    const MappingState *state = &mapper.state;
     bool locked = state->anchor.locked == 1;
     bool toggle = state->toggle == 1;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
@@ -147,20 +149,20 @@ static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, int16_t rate
 static bool stick_suppressed(bool active)
 {
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        const MotionTrack *track = &controller.tracks[i];
+        const MotionTrack *track = &mapper.tracks[i];
         if (track->type == MAP_RIGHT_AXIS && (track->duration & 2))
             return true;
     }
-    return controller.mapping.anchor.locked || active;
+    return mapper.state.anchor.locked || active;
 }
 
 static unsigned open_motion(unsigned x, unsigned y)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     if (!state->motion_cooldown) {
         unsigned i = track_available();
         if (i < TRACK_COUNT) {
-            MotionTrack *track = &controller.tracks[i];
+            MotionTrack *track = &mapper.tracks[i];
             track->active = 0;
             track->type = MAP_MOTION;
             track->source = MOTION_SOURCE;
@@ -180,7 +182,7 @@ static unsigned open_motion(unsigned x, unsigned y)
 
 static void finish_held(uint8_t cooldown, int16_t dx, int16_t dy)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     state->held_cooldown = cooldown - 1;
     state->motion_cooldown = 0;
     state->motion_ticks = 0;
@@ -190,10 +192,10 @@ static void finish_held(uint8_t cooldown, int16_t dx, int16_t dy)
 
 void mapping_motion(void)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     /* Read both axes before publishing either one. The movement uses
      * this sample even if the published pair changes in the meantime. */
-    const FlashplayInput *input = &controller.flashplay_input;
+    const FlashplayInput *input = &flashplay_state.input;
     Movement gyro = {input->gyro_x, input->gyro_y};
     state->gyro_x = gyro.x;
     state->gyro_y = gyro.y;
@@ -202,7 +204,7 @@ void mapping_motion(void)
     int16_t dx = 0, dy = 0;
     uint8_t held;
     for (unsigned i = 0; i < TRACK_COUNT; i++) {
-        const MotionTrack *track = &controller.tracks[i];
+        const MotionTrack *track = &mapper.tracks[i];
         if (track->type == MAP_MOTION_PRIORITY || track->type == MAP_MOTION) {
             state->motion_cooldown = 2;
             break;

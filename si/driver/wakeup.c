@@ -1,11 +1,10 @@
 #include "driver/wakeup.h"
-#include "driver/wake_source.h"
 #include "driver/br23.h"
+#include "driver/p33.h"
 #include "driver/usb_pad.h"
-#include "reconstruction/ram.h"
+#include "driver/wake_source.h"
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"
-#include "driver/p33.h"
 
 uint8_t wake_mask = 0xff;
 

@@ -1,10 +1,11 @@
 #include "storage/vm_write.h"
-#include "storage/backend.h"
 #include "driver/crc.h"
+#include "driver/flash.h"
 #include "driver/flash_program.h"
-#include "reconstruction/ram.h"
-#include "storage/header.h"
 #include "kernel/heap.h"
+#include "storage/backend.h"
+#include "storage/header.h"
+#include "storage/vm_store.h"
 #include <string.h>
 
 static void prepare_write(VmState *vm)
@@ -41,7 +42,7 @@ static bool unchanged(RecordKey key, const void *data, uint16_t size)
 
 static int vm_append(RecordKey key, const void *data, uint16_t size, uint8_t dma)
 {
-    VmState *vm = &controller.vm;
+    VmState *vm = &vm_volume.state;
     if (!vm->open)
         return VM_CLOSED;
     if (key >= VM_KEYS)

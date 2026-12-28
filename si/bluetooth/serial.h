@@ -17,4 +17,6 @@ _Static_assert(sizeof(SerialFrame) == 256 && offsetof(SerialFrame, data) == 4,
 
 void serial_receive(void);
 
+void serial_identify(void);
+
 #endif

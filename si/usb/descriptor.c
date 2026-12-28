@@ -1,6 +1,7 @@
-#include "usb/interface.h"
-#include "reconstruction/ram.h"
+#include "system/mode_state.h"
 #include "usb/control.h"
+#include "usb/hid_setup.h"
+#include "usb/interface.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -70,7 +71,7 @@ static unsigned string_descriptor(UsbDevice *device, uint8_t *phase, uint8_t ind
             memcpy(buffer, &usb_manufacturer, sizeof usb_manufacturer);
             break;
         case 2:
-            if (controller.mode == MODE_XINPUT)
+            if (mode_state()->mode == MODE_XINPUT)
                 memcpy(buffer, &xinput_product, sizeof xinput_product);
             else
                 memcpy(buffer, &usb_product, sizeof usb_product);
@@ -96,7 +97,7 @@ void usb_descriptor(UsbDevice *device, uint8_t *phase, const UsbRequest *request
     switch (request->value >> 8) {
         case USB_DESC_DEVICE:
             length = sizeof xinput_device;
-            if (controller.mode == MODE_XINPUT)
+            if (mode_state()->mode == MODE_XINPUT)
                 memcpy(buffer, &xinput_device, length);
             else
                 memcpy(buffer, &switch_device, length);

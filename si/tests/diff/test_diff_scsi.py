@@ -5,7 +5,7 @@ from random import Random
 from struct import pack, pack_into
 
 from addresses import at, field, size
-from board import CONTROLLER, POWER_CONTROL, controller
+from board import CONTROLLER, CONTROLLER_SIZE, POWER_CONTROL, controller
 from context import JIFFIES
 from kernel import RUNNING, SCHEDULER_WINDOWS
 from machine import RETURN, require
@@ -192,7 +192,7 @@ class Disk(Media):
 
 
 def create(elf, app):
-    return UsbCallbacks(elf, app, ((CONTROLLER, size("Controller")),
+    return UsbCallbacks(elf, app, ((CONTROLLER, CONTROLLER_SIZE),
                                    (STORAGE, size("MassStorage")), (SECTORS, 4096),
                                    (STATE, size("UsbEndpoints")),
                                    (at("usb_bulk"), size("usb_bulk")), (JIFFIES, 4),

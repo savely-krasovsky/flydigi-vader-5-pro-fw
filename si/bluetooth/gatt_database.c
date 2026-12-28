@@ -1,6 +1,6 @@
-#include "bluetooth/gatt.h"
-#include "base/hid_items.h"
 #include "bluetooth/gatt_database.h"
+#include "base/hid_items.h"
+#include "bluetooth/gatt.h"
 #include "bluetooth/le_packet.h"
 
 /* Serial and HID services occupy one H4 template table. */

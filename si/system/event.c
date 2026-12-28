@@ -1,15 +1,15 @@
 #include "system/event.h"
-#include "system/event_dispatch.h"
 #include "base/list.h"
-#include "system/event_hooks.h"
-#include "system/event_queue.h"
 #include "kernel/heap.h"
 #include "kernel/interrupt.h"
-#include "kernel/trace.h"
 #include "kernel/message.h"
 #include "kernel/semaphore.h"
 #include "kernel/tick.h"
 #include "kernel/timer.h"
+#include "kernel/trace.h"
+#include "system/event_dispatch.h"
+#include "system/event_hooks.h"
+#include "system/event_queue.h"
 
 enum { KEY_LONG = 1, KEY_UP = 3, NO_KEY = 255 };
 

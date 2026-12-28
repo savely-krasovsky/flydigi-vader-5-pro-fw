@@ -1,7 +1,7 @@
 #include "bluetooth/lmp.h"
-#include "bluetooth/format.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
+#include "bluetooth/format.h"
 #include "bluetooth/lmp_opcode.h"
 #include "kernel/task.h"
 #include <string.h>

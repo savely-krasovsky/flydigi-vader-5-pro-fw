@@ -1,10 +1,11 @@
 #ifndef SI_USB_HID_SETUP_H
 #define SI_USB_HID_SETUP_H
 
-#include "usb/interface.h"
-#include "reconstruction/ram.h"
+#include "system/flags.h"
+#include "system/mode_state.h"
 #include "usb/control.h"
 #include "usb/hid.h"
+#include "usb/interface.h"
 #include <string.h>
 
 enum { HID_GET_REPORT = 1, HID_GET_IDLE = 2, HID_SET_REPORT = 9, HID_SET_IDLE = 10 };
@@ -48,7 +49,7 @@ static void vendor_request(UsbDevice *device, const UsbRequest *request, uint8_t
             device->phase = USB_DATA_IN;
         } else
             device->phase = USB_STALL;
-    } else if (request->request == XINPUT_COMPAT_ID && controller.mode == MODE_XINPUT) {
+    } else if (request->request == XINPUT_COMPAT_ID && mode_state()->mode == MODE_XINPUT) {
         HID_REPLY(device, request, buffer, xinput_compatible_id, VENDOR_REPLY);
         device->phase = USB_DATA_IN;
     } else
@@ -95,7 +96,7 @@ static void get_descriptor(UsbDevice *device, const UsbRequest *request, bool pr
     switch (request->value >> 8) {
         case USB_DESC_HID: {
             const uint8_t *config =
-                controller.mode == MODE_XINPUT ? xinput_interfaces + 9 : hid_interface + 9;
+                mode_state()->mode == MODE_XINPUT ? xinput_interfaces + 9 : hid_interface + 9;
             uint8_t *descriptor = usb_stage(device, request->length, config, 9);
             /* Each byte uses the interface still present after staging. */
             descriptor[7] = hid_descriptor_length(request->index);
@@ -104,13 +105,13 @@ static void get_descriptor(UsbDevice *device, const UsbRequest *request, bool pr
         }
         case USB_DESC_REPORT: {
             unsigned length;
-            if (primary && controller.mode == MODE_USB_COMPOSITE) {
+            if (primary && mode_state()->mode == MODE_USB_COMPOSITE) {
                 if (request->length == COMPOSITE_PROBE) {
-                    controller.mode_hold = 0;
+                    mode_state_set_hold(0);
                     length = 0;
                 } else {
-                    controller.flags |= PEER_LINKED;
-                    controller.mode_hold = 2;
+                    link_flags_set(PEER_LINKED);
+                    mode_state_set_hold(2);
                     length = hid_descriptor_length(request->index);
                 }
             } else

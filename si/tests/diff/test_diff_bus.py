@@ -5,7 +5,7 @@ import random
 from collections import Counter
 
 from addresses import at, size
-from board import BOARD, CONTROLLER, RX, controller, packet
+from board import BOARD, CONTROLLER, CONTROLLER_SIZE, RX, controller, packet
 from bus import (BUS_POINTERS, CLOCKS, DMA_IRQ, EDGE, ENABLE_IRQ, PENDING, PHASE, PORT_IRQ,
                  REGISTERS, SPI, Bus)
 from dongle_start import run_stage
@@ -15,7 +15,7 @@ from test_diff_kernel import KernelPair
 
 
 class TransferBus(Bus):
-    windows = ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, size("Controller")))
+    windows = ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, CONTROLLER_SIZE))
 
     def wait_for_controller(self, retries):
         # Start at the return from controller_launch. Each failed post to

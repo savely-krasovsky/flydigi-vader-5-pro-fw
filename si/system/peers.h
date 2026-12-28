@@ -1,6 +1,7 @@
-#ifndef SI_PROFILES_H
-#define SI_PROFILES_H
+#ifndef SI_PEERS_H
+#define SI_PEERS_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -42,6 +43,27 @@ _Static_assert(sizeof(FlashplayProfile) == 52 && offsetof(FlashplayProfile, loca
                    offsetof(FlashplayProfile, peer_key) == 36,
                "Flashplay pairing");
 
+/* The pairings. address and link_key belong to the peer of the current mode,
+ * the slots below keep one peer for each mode. A change is stored by
+ * profiles_save, once dirty is set. */
+typedef struct {
+    uint8_t address[6];
+    uint8_t link_key[16];
+    uint8_t local_address[6];
+    ClassicPeer classic[PROFILE_COUNT];
+    LePeer le[LE_PEERS];
+    FlashplayProfile flashplay;
+    uint8_t dirty;
+    uint8_t delay;
+    uint8_t alternate;
+    uint8_t option;
+} PeerState;
+
+const PeerState *peers_state(void);
+void peers_set_dirty(uint8_t value);
+void peers_set_option(uint8_t value);
+void peers_set_alternate(uint8_t value);
+
 void profiles_load_peers(void);
 void profiles_save(void);
 
@@ -49,5 +71,23 @@ void profiles_save(void);
 void peers_select(const ClassicPeer *peer);
 /* The address of the active peer in the order of a page request. */
 void read_page_address(uint8_t peer[6]);
+
+/* The pairings kept in flash: the last peer and one per transport. */
+void peers_load(SavedProfile *profile);
+void flashplay_load(void);
+/* The Flashplay pairing is edited in place while the phone pairs. */
+FlashplayProfile *flashplay_profile(void);
+LePeer *peers_le(void);
+
+void peers_set_address(const uint8_t address[6]);
+void peers_set_link_key(const uint8_t key[16]);
+/* The console and the radio send an address from its last octet. */
+void peers_set_reversed_address(const uint8_t reversed[6]);
+void peers_set_local_address(const uint8_t address[6]);
+/* Each mode has an own address, which differs in this octet. */
+void peers_set_local_profile(uint8_t octet);
+
+/* Count one tick down. True on the tick that ends the wait. */
+bool peers_count_delay(void);
 
 #endif

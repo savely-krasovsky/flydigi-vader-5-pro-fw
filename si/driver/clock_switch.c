@@ -1,6 +1,6 @@
+#include "driver/br23.h"
 #include "driver/clock.h"
 #include "driver/clock_plan.h"
-#include "driver/br23.h"
 #include "driver/p33.h"
 #include "driver/pll.h"
 #include "kernel/interrupt.h"

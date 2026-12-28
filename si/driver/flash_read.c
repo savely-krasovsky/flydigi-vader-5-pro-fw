@@ -1,6 +1,7 @@
 #include "driver/flash.h"
+#include "driver/flash_program.h"
+#include "driver/flash_state.h"
 #include "driver/nor.h"
-#include "reconstruction/ram.h"
 #include <string.h>
 
 /* The direct port returns whitened bytes. Its shift register advances
@@ -28,11 +29,11 @@ void flash_whiten(uint16_t initial, void *data, unsigned size)
 
 unsigned flash_read_at(void *data, unsigned size, uint32_t offset)
 {
-    if (offset < controller.flash.map.physical) {
-        mutex_lock(&controller.flash_lock, UINT32_MAX);
+    if (offset < spi_flash.state.map.physical) {
+        mutex_lock(&spi_flash.lock, UINT32_MAX);
         nor_read(data, offset, size);
         flash_whiten(UINT16_MAX, data, size);
-        mutex_unlock(&controller.flash_lock);
+        mutex_unlock(&spi_flash.lock);
     } else {
         memcpy(data, flash_address(offset), size);
     }

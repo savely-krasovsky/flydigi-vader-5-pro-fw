@@ -1,6 +1,9 @@
 #ifndef SI_GAMEPAD_H
 #define SI_GAMEPAD_H
 
+#include "input/stick.h"
+#include <stdint.h>
+
 /* Button positions in the SI gamepad state, after Main's mapping. */
 typedef enum {
     PAD_Y,
@@ -23,7 +26,21 @@ typedef enum {
     PAD_MENU
 } PadButton;
 
+typedef struct {
+    volatile uint32_t buttons;
+    uint8_t hat;
+    volatile uint8_t lt;
+    volatile uint8_t rt;
+    uint16_t axes[STICK_AXES];
+    uint8_t stick_bytes[STICK_AXES];
+} PadInput;
+
+const PadInput *gamepad_state(void);
+void gamepad_set_hat(uint8_t value);
+
 void gamepad_sample(void);
 void gamepad_feedback(void);
+
+void gamepad_clear_buttons(void);
 
 #endif

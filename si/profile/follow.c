@@ -1,7 +1,7 @@
 #include "profile/axis.h"
-#include "profile/track.h"
-#include "reconstruction/ram.h"
+#include "profile/mapper.h"
 #include "profile/mapping.h"
+#include "profile/track.h"
 
 /* Direct motion samples the gain for each coordinate. Trigger movement
  * instead uses the gain pair selected by its auxiliary binding. */
@@ -20,8 +20,8 @@ static uint16_t midpoint(int16_t a, int16_t b)
 void track_follow(uint8_t index, unsigned axis)
 {
     const AxisBinding *binding = &mapping.axes[axis];
-    MappingState *state = &controller.mapping;
-    MotionTrack *track = &controller.tracks[index];
+    MappingState *state = &mapper.state;
+    MotionTrack *track = &mapper.tracks[index];
     if (!state->active_ticks[axis]) {
         track_release(index);
         return;
@@ -83,8 +83,8 @@ void track_follow(uint8_t index, unsigned axis)
 
 void track_ease(uint8_t index, unsigned axis)
 {
-    const MappingState *state = &controller.mapping;
-    MotionTrack *track = &controller.tracks[index];
+    const MappingState *state = &mapper.state;
+    MotionTrack *track = &mapper.tracks[index];
     if (!state->active_ticks[axis]) {
         track_release(index);
         return;

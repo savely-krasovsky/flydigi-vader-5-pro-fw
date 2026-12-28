@@ -1,6 +1,6 @@
 #include "kernel/idle.h"
-#include "kernel/stack.h"
 #include "kernel/scheduler_port.h"
+#include "kernel/stack.h"
 
 /* Keep the task accessors with the RAM-resident idle loop. The power
  * manager queries the same tick estimate used by the scheduler. */

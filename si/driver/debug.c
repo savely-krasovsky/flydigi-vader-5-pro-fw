@@ -29,6 +29,7 @@ _Static_assert(offsetof(CoreDebug, stack_high) == 8, "PI32v2 stack bounds");
 #define CORE_DEBUG   ((CoreDebug *)0x10f0d0)
 #define DEBUG_ENABLE (*(volatile uint32_t *)0x10f1c0)
 
+static uint32_t irq_stack[512] __attribute__((used, section(".stack")));
 uint32_t __irq_stack_guard[4] __attribute__((used, section(".stack_magic")));
 uint32_t __irq_stack_upper_guard[4] __attribute__((used, section(".stack_magic0")));
 uint32_t __data_guard[16] __attribute__((used, section(".data_magic")));

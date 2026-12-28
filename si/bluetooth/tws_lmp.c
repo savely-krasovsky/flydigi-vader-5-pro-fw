@@ -1,11 +1,22 @@
-#include "bluetooth/tws.h"
+#include "base/state.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/slot_timer.h"
-#include "reconstruction/ram.h"
+#include "bluetooth/tws.h"
+#include "bluetooth/tws_stream.h"
 #include <string.h>
+
+MODULE_STATE struct {
+    uint8_t role;
+    uint8_t reason;
+    uint8_t pending;
+    uint8_t interval;
+    uint8_t timer;
+    uint32_t delay;
+    Semaphore *ready;
+} tws_sync;
 
 enum {
     LMP_SNAPSHOT = offsetof(LmpConnection, handle) - offsetof(LmpConnection, stage),
@@ -20,18 +31,18 @@ static void tws_timeout(void *context);
 int tws_lmp_build(LmpConnection *link, uint8_t *output, int option)
 {
     (void)option;
-    if (controller.tws_role & TWS_INITIATOR) {
-        if (!controller.tws_delay) {
-            unsigned interval = controller.tws_interval;
+    if (tws_sync.role & TWS_INITIATOR) {
+        if (!tws_sync.delay) {
+            unsigned interval = tws_sync.interval;
             unsigned delay = 3 * interval + interval / 2;
-            controller.tws_delay = delay;
+            tws_sync.delay = delay;
             uint8_t timer = slot_timer_allocate();
             slot_timer_set(timer, tws_timeout, (void *)(uintptr_t)timer, delay);
         }
-        *(uint32_t *)output = controller.tws_delay;
-        return sizeof controller.tws_delay;
+        *(uint32_t *)output = tws_sync.delay;
+        return sizeof tws_sync.delay;
     }
-    if (!controller.tws_lmp_pending)
+    if (!tws_sync.pending)
         return 0;
     memcpy(output, &link->stage, LMP_SNAPSHOT);
     return LMP_SNAPSHOT;
@@ -40,15 +51,15 @@ int tws_lmp_build(LmpConnection *link, uint8_t *output, int option)
 void tws_lmp_sent(LmpConnection *link)
 {
     (void)link;
-    controller.tws_lmp_pending = 0;
+    tws_sync.pending = 0;
 }
 
 int tws_lmp_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
 {
     (void)reply;
-    if (length == sizeof controller.tws_delay) {
-        if (!controller.tws_delay) {
-            controller.tws_delay = *(uint32_t *)data;
+    if (length == sizeof tws_sync.delay) {
+        if (!tws_sync.delay) {
+            tws_sync.delay = *(uint32_t *)data;
             int32_t delay = classic_clock_elapsed(0, *(uint32_t *)data);
             uint8_t timer = slot_timer_allocate();
             slot_timer_set(timer, tws_timeout, (void *)(uintptr_t)timer, delay > 2 ? delay : 2);
@@ -64,24 +75,24 @@ int tws_lmp_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *re
 
 static void tws_timeout(void *context)
 {
-    LmpConnection *link = controller.tws_connection;
+    LmpConnection *link = tws_stream.connection;
     slot_timer_release((uintptr_t)context);
-    slot_timer_disable(controller.tws_timer);
-    if (controller.tws_role & TWS_INITIATOR) {
-        semaphore_post(controller.tws_ready);
+    slot_timer_disable(tws_sync.timer);
+    if (tws_sync.role & TWS_INITIATOR) {
+        semaphore_post(tws_sync.ready);
     } else if (link && link->link) {
-        controller_post_link(link->link, 2, LINK_DETACH, controller.tws_reason);
+        controller_post_link(link->link, 2, LINK_DETACH, tws_sync.reason);
         lmp_discard_audio(link);
     }
-    ListHead *head = &controller.tws_pending;
+    ListHead *head = &tws_stream.pending;
     for (ListHead *entry = head->next, *next; entry != head; entry = next) {
         next = entry->next;
         list_connect(next, entry->previous);
         receive_release((ReceivePacket *)entry);
     }
-    controller.tws_state = 0;
-    controller.tws_role = 0;
-    controller.tws_delay = 0;
+    tws_stream.state = 0;
+    tws_sync.role = 0;
+    tws_sync.delay = 0;
 }
 
 /* This profile leaves the AFH callbacks registered but inactive. */

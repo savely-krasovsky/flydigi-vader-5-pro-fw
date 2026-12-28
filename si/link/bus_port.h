@@ -1,8 +1,8 @@
 #ifndef SI_BUS_PORT_H
 #define SI_BUS_PORT_H
 
-#include "link/bus.h"
 #include "kernel/interrupt.h"
+#include "link/bus.h"
 
 enum {
     CHIP_SELECT = 1u << 2,

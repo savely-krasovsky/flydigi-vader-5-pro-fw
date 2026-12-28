@@ -1,10 +1,16 @@
-#include "link/mode.h"
-#include "system/bluetooth_events.h"
+#include "bluetooth/hci.h"
+#include "control/task_state.h"
+#include "driver/charger.h"
 #include "driver/p33.h"
-#include "reconstruction/ram.h"
-#include "system/settings.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
+#include "link/mode.h"
+#include "system/bluetooth_events.h"
+#include "system/cable.h"
+#include "system/connection.h"
+#include "system/mode_state.h"
+#include "system/peers.h"
+#include "system/settings.h"
 #include <stdbool.h>
 
 static void pairing_reset(void)
@@ -16,7 +22,7 @@ static void pairing_reset(void)
  * let a pending disconnect settle for one tick before the reset. */
 void mode_pair(void)
 {
-    if (controller.disconnect_pending) {
+    if (connection_state()->disconnect_pending) {
         bluetooth_disconnect();
         task_delay(1);
     }
@@ -26,39 +32,39 @@ void mode_pair(void)
 
 void select_wireless(Group group, PendingMode pending)
 {
-    controller.wireless_selected = 0;
-    if (controller.pending_mode) {
-        bool powered = controller.input_power;
-        bool configured = controller.link_state & 1;
+    connection_set_wireless_selected(0);
+    if (mode_state()->pending) {
+        bool powered = charger_input_present();
+        bool configured = cable_state()->linked & 1;
         bool blocked = !powered || configured;
         if (blocked)
             return;
     }
 
     if (group == GROUP_SWITCH)
-        controller.mode = MODE_SWITCH;
+        mode_state_set_mode(MODE_SWITCH);
     else if (group == GROUP_BLUETOOTH)
-        controller.mode = MODE_BLUETOOTH;
+        mode_state_set_mode(MODE_BLUETOOTH);
     else if (group == GROUP_FLASHPLAY) {
-        controller.mode = MODE_FLASHPLAY;
-        controller.flashplay.pair = 1;
-        controller.flashplay.connect = 1;
-        controller.mode_request = INCOMING_CONNECTION;
-        controller.service_requested = 1;
-        controller.pending_mode = PENDING_PAIR;
+        mode_state_set_mode(MODE_FLASHPLAY);
+        flashplay_profile()->pair = 1;
+        flashplay_profile()->connect = 1;
+        mode_state_set_request(INCOMING_CONNECTION);
+        task_state.service_requested = 1;
+        mode_state_set_pending(PENDING_PAIR);
         task_post(bt_main_name, BT_PAIR, 0, NULL);
         return;
     } else
         return;
 
-    controller.wireless_selected = 1;
+    connection_set_wireless_selected(1);
     if (pending == PENDING_PAIR)
         mode_pair();
     else if (pending == PENDING_CONNECT) {
-        controller.mode_flags |= CONNECT_REQUEST;
-        controller.mode_request = OUTGOING_CONNECTION;
-        controller.service_requested = 1;
-        controller.pending_mode = PENDING_CONNECT;
+        mode_state_set_flags(mode_state()->flags | CONNECT_REQUEST);
+        mode_state_set_request(OUTGOING_CONNECTION);
+        task_state.service_requested = 1;
+        mode_state_set_pending(PENDING_CONNECT);
         task_post(bt_main_name, BT_CONNECT, 0, NULL);
     }
 }

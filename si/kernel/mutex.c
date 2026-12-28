@@ -1,9 +1,9 @@
-#include "kernel/context.h"
 #include "kernel/mutex.h"
+#include "kernel/context.h"
 #include "kernel/interrupt.h"
 #include "kernel/scheduler_port.h"
-#include "kernel/task_config.h"
 #include "kernel/task.h"
+#include "kernel/task_config.h"
 #include <stddef.h>
 
 KERNEL_RAM(core) WaitResult mutex_lock(Mutex *mutex, unsigned ticks)

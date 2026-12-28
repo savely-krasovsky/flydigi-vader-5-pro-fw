@@ -1,6 +1,8 @@
+#include "system/mode_state.h"
 #include "usb/hid.h"
-#include "reconstruction/ram.h"
+#include "usb/hid_setup.h"
 #include "usb/interface.h"
+#include "usb/usb_state.h"
 
 typedef struct {
     const uint8_t *data;
@@ -9,7 +11,7 @@ typedef struct {
 
 static inline Report active_report(void)
 {
-    return controller.mode == MODE_XINPUT
+    return mode_state()->mode == MODE_XINPUT
                ? (Report){xinput_report_descriptor, sizeof xinput_report_descriptor}
                : (Report){switch_report_descriptor, sizeof switch_report_descriptor};
 }
@@ -40,6 +42,6 @@ const uint8_t *hid_descriptor(unsigned interface)
 
 void hid_expect_report(UsbDevice *device)
 {
-    if (controller.usb)
+    if (usb_state.workspace)
         device->receive = hid_set_report;
 }

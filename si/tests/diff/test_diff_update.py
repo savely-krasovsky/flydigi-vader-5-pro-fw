@@ -6,7 +6,7 @@ from random import Random
 from struct import pack, unpack_from
 
 from addresses import at, field, size
-from board import CONTROLLER, controller
+from board import CONTROLLER, CONTROLLER_SIZE, controller
 from kernel import LOCK_DEPTH
 from machine import RETURN, require
 from nor import BASE, MAPPED, Nor
@@ -34,7 +34,7 @@ class UpdatePort(Nor):
 
 
 def test_update(elf, app):
-    pair = KernelPair(elf, app, ((BUFFER, 1024), (CONTROLLER, size("Controller"))), UpdatePort)
+    pair = KernelPair(elf, app, ((BUFFER, 1024), (CONTROLLER, CONTROLLER_SIZE)), UpdatePort)
     rng = Random(0x1E0F192)
     body = rng.randbytes(1024)
     for cpu in pair.both:
@@ -267,7 +267,7 @@ def image(length):
 
 class UpdatePair(KernelPair):
     def __init__(self, elf, app):
-        super().__init__(elf, app, ((CONTROLLER, size("Controller")),
+        super().__init__(elf, app, ((CONTROLLER, CONTROLLER_SIZE),
                                     (SESSION, field("Update.accepted")),
                                     (SESSION + size("Update"), 1024),
                                     (MAPPED+TARGET-BASE, 0x2000)), Download)

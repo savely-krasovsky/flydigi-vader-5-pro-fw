@@ -71,6 +71,15 @@ because much of it is shared with something that knows the address.
 | Scheduler lists and allocator state | The fixed layout of the BR23 kernel |
 | The rest of the state at the addresses of 3.6.0.5 | The comparisons see the same addresses and the same free heap in both images |
 
+The state of the modules is an exception. 3.6.0.5 keeps most of it in one
+struct of 6,712 bytes at 0x7310, which the tests know as `controller_memory`.
+Here each module [has its own](../README.md#state), and the linker puts all of
+it in `.bss.modules`, in the memory of that struct. No single address is the
+same. [factory_state.py](../tests/factory_state.py) says for each field of the
+struct which variable holds it here, so that a test names a field once and
+finds it in both images. The build stops when this state reaches the exchange
+memory of the radio.
+
 Code that runs while the flash controller cannot fetch must be in RAM:
 the serial flash driver, the clock divider, P33 and power-down. The interrupt
 masks, the context switch and the MMU routines are there as well. The
@@ -78,26 +87,21 @@ masks, the context switch and the MMU routines are there as well. The
 controller is off. The script stops the build when RAM code reaches the first
 initialized variable at `0x28de`.
 
-New writable state goes to `.data.private`, which follows the allocator state,
-or to `.bss.private`, which fills the rest of the gap below the interrupt
-stack. In 3.6.0.5 this gap, 0x4fc4–0x6143, holds only zeros. Reset copies the
-first of the two and clears the second. Each static high-priority timer moves
+New state goes to `.bss.modules`, or to `.data.private` after the allocator
+state if it has an initial value. In 3.6.0.5 the gap from there to the
+interrupt stack, 0x4fc4–0x6143, holds only zeros. Reset clears the first of the
+two and copies the second. Each static high-priority timer moves
 the [application registry](startup.md#application-task) by 16 bytes, and each
 application adds 32 bytes to it.
 
 Two gaps in the main BSS still have unknown owners. There are 12 bytes
-between the end of the controller workspace at 0x8d48 and the start of
+between the end of the struct at 0x8d48 and the start of
 [Classic exchange RAM](../bluetooth/exchange.h) at 0x8d54. The known
 exchange fields end at 0xa15c, leaving 2,048 bytes before the ACL pools
 at 0xa95c. The [SDK script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/btctrler/btctler_lib_bss.ld#L6-L18)
 allows a `.bredr_rxtx_bulk` input here. The available archives do not
 establish what SI placed in that space. The linker keeps both start
 addresses explicit. Reset clears both gaps and neither consumes flash.
-
-[controller.h](../reconstruction/controller.h) describes the shared controller
-workspace, and [ram.h](../reconstruction/ram.h) gives tasks a word-aligned view
-of it. [initial.c](../reconstruction/initial.c) defines the loader handoff and
-the pending mode record.
 
 The [BR23 SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/fdc018de81629e21e594d677cf05f87d288be0f0/cpu/br23/sdk_ld.c#L373-L391)
 aligns the interrupt stack and main BSS to 32 bytes. The stack sits

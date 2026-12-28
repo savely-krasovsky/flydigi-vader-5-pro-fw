@@ -2,9 +2,9 @@
 #define SI_VFS_H
 
 #include "base/list.h"
-#include "storage/file.h"
 #include "driver/device.h"
 #include "kernel/mutex.h"
+#include "storage/file.h"
 #include <stdbool.h>
 
 typedef struct Mount Mount;

@@ -24,7 +24,9 @@ SBC, STATE, BANK = at("sbc_messages"), at("sbc_state"), at("sbc_bank")
 
 # The part of the Controller with the state of the TWS link, up to its media pool.
 LINK_STATE = (controller("tws_role"),
-              field("Controller.tws_tx") + 4 - field("Controller.tws_role"))
+              field("Controller.tws_tx") - field("Controller.tws_role"))
+# In the factory image the pointer shares its memory with rc_history.
+TX_POOL = controller("tws_tx"), 4
 
 
 class KeySync(Stacks):
@@ -351,7 +353,7 @@ def test_media(elf, app):
         size("ReceivePacket") + field(f"MediaFrame.{name}")
         for name in ("data", "length", "sent", "acknowledged"))
     require(pair.factory.read(controller("tws_tx"), "I") == (0,), "No media pool at startup")
-    pair.windows += ((head, 8), (pool, 2048), LINK_STATE)
+    pair.windows += ((head, 8), (pool, 2048), LINK_STATE, TX_POOL)
     pair.call("buffer_init", pool, 1024, result=True)
     for cpu in pair.both:
         cpu.write(controller("tws_tx"), "I", pool)
@@ -432,7 +434,7 @@ def tws_setup(elf, app):
         watched = ((0, 12),)
 
     pair = prepare(elf, app, TransferPort)
-    pair.windows += (LINK_STATE,)
+    pair.windows += (LINK_STATE, TX_POOL)
     for cpu in pair.both:
         cpu.write(PENDING, "II", PENDING, PENDING)
         cpu.write(controller("tws_connection"), "I", FIRST)

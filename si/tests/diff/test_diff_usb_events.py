@@ -3,7 +3,7 @@
 from itertools import product
 
 from addresses import field, size
-from board import CONTROLLER, controller
+from board import CONTROLLER, CONTROLLER_SIZE, controller
 from kernel import READY, RUNNING, SCHEDULER_WINDOWS, members
 from machine import RETURN, VECTORS, require
 from media import MASS_LOCK, STORAGE, Media
@@ -27,7 +27,7 @@ def dispatch(pair, source, code, name=b"s:0", kind=4):
 
 
 def test_media(elf, app):
-    pair = UsbCallbacks(elf, app, ((CONTROLLER, size("Controller")),
+    pair = UsbCallbacks(elf, app, ((CONTROLLER, CONTROLLER_SIZE),
                                    (STORAGE, size("MassStorage")), (HANDLE, 128),
                                    (STATE, 128), *SCHEDULER_WINDOWS), Media)
     pair.call("mutex_create", MASS_LOCK)

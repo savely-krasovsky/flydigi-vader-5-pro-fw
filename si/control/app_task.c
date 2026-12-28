@@ -1,12 +1,12 @@
-#include "kernel/kernel.h"
-#include "reconstruction/ram.h"
-#include "kernel/init.h"
-#include "driver/adc.h"
-#include "driver/regulator.h"
 #include "bluetooth/user_config.h"
-#include "system/application.h"
-#include "driver/device.h"
 #include "control/startup.h"
+#include "driver/adc.h"
+#include "driver/charger.h"
+#include "driver/device.h"
+#include "driver/regulator.h"
+#include "kernel/init.h"
+#include "kernel/kernel.h"
+#include "system/application.h"
 
 void app_core(void)
 {
@@ -16,8 +16,7 @@ void app_core(void)
     devices_start();
     /* The board samples the charger flag even though both supply paths
      * select LDO15 in this configuration. */
-    const volatile Controller *state = &controller;
-    (void)state->charger_online;
+    (void)charger_online();
     regulator_select(POWER_LDO15);
 
     for (const StartupFunction *service = initcall_begin; service < initcall_end; ++service)

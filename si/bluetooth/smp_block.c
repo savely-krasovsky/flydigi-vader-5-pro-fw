@@ -1,7 +1,7 @@
 #include "bluetooth/smp_block.h"
 #include "bluetooth/aes128.h"
+#include "bluetooth/le_session.h"
 #include "bluetooth/smp.h"
-#include "reconstruction/ram.h"
 #include <string.h>
 
 void smp_reverse_block(uint8_t block[SMP_BLOCK_SIZE])
@@ -48,14 +48,14 @@ static int encrypt_block(const uint8_t key[SMP_BLOCK_SIZE], const uint8_t input[
 
 int smp_encrypt(const uint8_t input[SMP_BLOCK_SIZE], uint8_t output[SMP_BLOCK_SIZE])
 {
-    return encrypt_block(controller.smp.temporary_key, input, output);
+    return encrypt_block(le_session.smp.temporary_key, input, output);
 }
 
 /* c1 for the responder. Both seven-byte PDUs include the command code. */
 int smp_confirm(const uint8_t random[SMP_BLOCK_SIZE], uint8_t address_type,
                 uint8_t confirm[SMP_BLOCK_SIZE])
 {
-    const SmpState *state = &controller.smp;
+    const SmpState *state = &le_session.smp;
     uint8_t first[SMP_BLOCK_SIZE];
     first[0] = address_type;
     first[1] = 0;
@@ -67,7 +67,7 @@ int smp_confirm(const uint8_t random[SMP_BLOCK_SIZE], uint8_t address_type,
         return result;
 
     uint8_t second[SMP_BLOCK_SIZE];
-    memcpy(second, controller.le_address, 6);
+    memcpy(second, le_session.address, 6);
     memcpy(second + 6, state->address, 6);
     memset(second + 12, 0, 4);
     smp_xor_block(confirm, second, confirm);

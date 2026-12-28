@@ -1,11 +1,11 @@
 #include "link/command.h"
+#include "link/board.h"
 #include "link/display.h"
 #include "link/exchange.h"
 #include "link/frame.h"
 #include "link/identity.h"
 #include "link/mode.h"
 #include "link/upload.h"
-#include "link/board.h"
 #include <stdbool.h>
 
 void command_ack(Command command, uint8_t value)

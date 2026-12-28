@@ -1,5 +1,6 @@
 #include "kernel/task_timer.h"
 #include "kernel/timer_list.h"
+#include "kernel/timer_queues.h"
 #include "kernel/trace.h"
 
 uint16_t timer_add(void *argument, TimerCallback callback, uint32_t ms)
@@ -32,5 +33,5 @@ uint32_t timer_high_once(void *argument, TimerCallback callback, uint32_t ms)
 
 void timer_user_cancel(uint16_t id)
 {
-    timer_mark_cancelled(&runtime.timers.user, id);
+    timer_mark_cancelled(&timer_queues.user, id);
 }

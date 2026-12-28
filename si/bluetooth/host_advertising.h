@@ -2,9 +2,9 @@
 #define SI_HOST_ADVERTISING_H
 
 #include "bluetooth/commands.h"
-#include "driver/br23.h"
 #include "bluetooth/host_init.h"
-#include "reconstruction/ram.h"
+#include "bluetooth/le_session.h"
+#include "driver/br23.h"
 #include <string.h>
 
 enum { ADV_INTERVAL = 160, ALL_CHANNELS = 7 };
@@ -26,14 +26,14 @@ static inline void scan_response(void)
 {
     /* The ROM transfer runs even for an in-place name. HCI samples
      * the length again after the call. */
-    if (!controller.name_size) {
-        controller.name_size = sizeof fallback_name;
-        rom_copy(&controller.advertisement, fallback_name, controller.name_size);
+    if (!le_session.name_size) {
+        le_session.name_size = sizeof fallback_name;
+        rom_copy(&le_session.advertisement, fallback_name, le_session.name_size);
     } else {
-        rom_copy(&controller.advertisement, &controller.advertisement, controller.name_size);
+        rom_copy(&le_session.advertisement, &le_session.advertisement, le_session.name_size);
     }
-    hci_command(&hci_commands[LE_SET_SCAN_RESPONSE], controller.name_size, controller.name_size,
-                (const uint8_t *)&controller.advertisement);
+    hci_command(&hci_commands[LE_SET_SCAN_RESPONSE], le_session.name_size, le_session.name_size,
+                (const uint8_t *)&le_session.advertisement);
 }
 
 #endif

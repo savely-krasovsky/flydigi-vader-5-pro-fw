@@ -1,9 +1,13 @@
 #include "input/reports.h"
 #include "input/gamepad.h"
-#include "reconstruction/controller.h"
+#include "input/pad_input.h"
+#include "input/pad_reports.h"
+#include "system/flags.h"
 #include "usb/endpoint.h"
 #include <stdbool.h>
 #include <string.h>
+
+PadReports pad_reports;
 
 enum { REPORT_CHANGED = 1u << 15 };
 
@@ -22,25 +26,24 @@ static inline unsigned signed_axis_high(unsigned axis)
 
 void xinput_update(void)
 {
-    Controller *pad = controller_workspace();
-    uint32_t buttons = pad->buttons;
+    uint32_t buttons = pad_input.buttons;
     unsigned mapped = 0;
     for (unsigned i = 0; i < sizeof xinput_buttons; i++)
         if (buttons & (1u << i))
             mapped |= 1u << xinput_buttons[i];
 
-    int hat = (int8_t)pad->hat;
+    int hat = (int8_t)pad_input.hat;
     unsigned dpad = (unsigned)hat > 7 ? 0 : xinput_dpad[hat];
 
     /* Sample the shared axes from right Y down to left X before the
      * first report store. Each trigger is read when its byte is due. */
-    const uint16_t *axes = pad->axes;
+    const uint16_t *axes = pad_input.axes;
     uint16_t right_y = axes[3];
     uint16_t right_x = axes[2];
     uint16_t left_y = axes[1];
     uint16_t left_x = axes[0];
 
-    XInputReport *report = &pad->report_work.xinput;
+    XInputReport *report = &pad_reports.work.xinput;
     report->id = 0;
     report->size = sizeof *report;
     report->buttons[0] = mapped | dpad;
@@ -49,8 +52,8 @@ void xinput_update(void)
         report->buttons[1] |= 4;
     if (buttons & (1u << PAD_MENU))
         report->buttons[1] |= 8;
-    report->left_trigger = pad->lt;
-    report->right_trigger = pad->rt;
+    report->left_trigger = pad_input.lt;
+    report->right_trigger = pad_input.rt;
 
     report->axes[0][0] = left_x;
     report->axes[0][1] = signed_axis_high(left_x);
@@ -65,20 +68,30 @@ void xinput_update(void)
      * A regular memset in the freestanding build calls the ROM. */
     __builtin_memset(report->reserved, 0, sizeof report->reserved);
 
-    XInputReport *current = &pad->report_current.xinput;
-    XInputReport *previous = &pad->report_previous.xinput;
+    XInputReport *current = &pad_reports.current.xinput;
+    XInputReport *previous = &pad_reports.previous.xinput;
     memcpy(current, report, sizeof *current);
-    pad->report_flags &= ~REPORT_CHANGED;
+    report_flags_clear(REPORT_CHANGED);
     /* The flag is shared with the report consumers. Acknowledging one
      * difference does not prevent a later byte from publishing another. */
     for (unsigned i = 0; i < sizeof *current; ++i) {
-        if (pad->report_previous.bytes[i] != pad->report_current.bytes[i])
-            pad->report_flags |= REPORT_CHANGED;
+        if (pad_reports.previous.bytes[i] != pad_reports.current.bytes[i])
+            report_flags_set(REPORT_CHANGED);
     }
-    bool unchanged = !(pad->report_flags & REPORT_CHANGED);
+    bool unchanged = !report_flags_test(REPORT_CHANGED);
     if (unchanged)
         return;
 
     memcpy(previous, current, sizeof *previous);
     usb_send_report((const uint8_t *)current, sizeof *current);
+}
+
+const PadReports *gamepad_reports(void)
+{
+    return &pad_reports;
+}
+
+GamepadReport *gamepad_work_report(void)
+{
+    return &pad_reports.work;
 }

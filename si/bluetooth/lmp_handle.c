@@ -1,4 +1,3 @@
-#include "bluetooth/lmp.h"
 #include "bluetooth/activity.h"
 #include "bluetooth/bulk.h"
 #include "bluetooth/bytes.h"
@@ -7,6 +6,7 @@
 #include "bluetooth/classic_radio.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/dispatch.h"
+#include "bluetooth/lmp.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_scan.h"
 #include "kernel/assert.h"

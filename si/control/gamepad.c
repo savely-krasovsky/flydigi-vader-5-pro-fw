@@ -1,15 +1,35 @@
 #include "control/gamepad.h"
-#include "input/gamepad.h"
+#include "base/state.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
-#include "system/bluetooth_events.h"
-#include "reconstruction/ram.h"
-#include "switch/request.h"
+#include "control/task_state.h"
+#include "input/gamepad.h"
+#include "input/reports.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
+#include "profile/report.h"
+#include "switch/report.h"
+#include "switch/request.h"
+#include "switch/session.h"
+#include "system/bluetooth_events.h"
+#include "system/cable.h"
+#include "system/connection.h"
+#include "system/flags.h"
+#include "system/mode_state.h"
+#include "system/pacing.h"
+#include "system/settings.h"
 #include "usb/hid.h"
 #include <string.h>
+
+MODULE_STATE struct {
+    uint32_t buttons;
+    uint32_t sticks;
+    uint8_t lt;
+    uint8_t rt;
+    uint8_t stick_changed;
+    uint16_t home_ticks;
+} gamepad_previous;
 
 enum {
     INPUT_CHANGED = 1u << 3,
@@ -21,39 +41,38 @@ enum {
 };
 
 /* Connection flags may change in the USB IRQ between button tests. */
-static volatile uint32_t *const link_flags = &controller.flags;
 
 static void home_button(void)
 {
-    if (!(controller.buttons & (1u << PAD_HOME))) {
-        if ((*link_flags & HOME_RELEASED) && controller.home_ticks >= 2) {
-            if (controller.home_ticks < 400 && (controller.disconnect_pending & 1) &&
-                controller.mode == MODE_BLUETOOTH)
+    if (!(gamepad_state()->buttons & (1u << PAD_HOME))) {
+        if (link_flags_test(HOME_RELEASED) && gamepad_previous.home_ticks >= 2) {
+            if (gamepad_previous.home_ticks < 400 && (connection_state()->disconnect_pending & 1) &&
+                mode_state()->mode == MODE_BLUETOOTH)
                 hid_send_status(0);
         }
-        *link_flags |= HOME_RELEASED;
-        controller.home_ticks = 0;
+        link_flags_set(HOME_RELEASED);
+        gamepad_previous.home_ticks = 0;
         return;
     }
 
-    controller.home_ticks++;
-    if ((*link_flags & VENDOR_SESSION) && (*link_flags & USB_HOST) &&
-        !(*link_flags & HOME_CONNECT)) {
-        *link_flags |= HOME_CONNECT;
-        controller.pending_mode = PENDING_CONNECT;
+    gamepad_previous.home_ticks++;
+    if (link_flags_test(VENDOR_SESSION) && link_flags_test(USB_HOST) &&
+        !link_flags_test(HOME_CONNECT)) {
+        link_flags_set(HOME_CONNECT);
+        mode_state_set_pending(PENDING_CONNECT);
         task_post(bt_main_name, BT_CONNECT, 0, NULL);
     }
-    if (controller.home_ticks == 2) {
-        if (controller.disconnect_pending && controller.mode == MODE_BLUETOOTH)
+    if (gamepad_previous.home_ticks == 2) {
+        if (connection_state()->disconnect_pending && mode_state()->mode == MODE_BLUETOOTH)
             hid_send_status(1);
-    } else if (controller.home_ticks == 10) {
-        if (controller.disconnect_pending && controller.mode == MODE_BLUETOOTH)
+    } else if (gamepad_previous.home_ticks == 10) {
+        if (connection_state()->disconnect_pending && mode_state()->mode == MODE_BLUETOOTH)
             hid_send_status(0);
-    } else if ((uint16_t)(controller.home_ticks - 251) < 249) {
+    } else if ((uint16_t)(gamepad_previous.home_ticks - 251) < 249) {
         /* The 251..499 tick window exits before the long-hold clamp. */
         return;
-    } else if (controller.home_ticks > 10000) {
-        controller.home_ticks = 10000;
+    } else if (gamepad_previous.home_ticks > 10000) {
+        gamepad_previous.home_ticks = 10000;
     }
 }
 
@@ -65,38 +84,38 @@ typedef struct {
 static PadControls input_changes(void)
 {
     PadControls sample;
-    sample.buttons = controller.buttons;
-    if (sample.buttons != controller.previous_buttons) {
-        controller.service_time = 0;
-        controller.previous_buttons = sample.buttons;
-        *link_flags |= INPUT_CHANGED;
+    sample.buttons = gamepad_state()->buttons;
+    if (sample.buttons != gamepad_previous.buttons) {
+        task_state.service_time = 0;
+        gamepad_previous.buttons = sample.buttons;
+        link_flags_set(INPUT_CHANGED);
     }
     /* Take one unaligned snapshot. A second change accepts all four
      * axes together, including the values that did not move. */
-    const uint8_t *axes = controller.stick_bytes;
+    const uint8_t *axes = gamepad_state()->stick_bytes;
     uint32_t sticks =
         axes[0] | ((uint32_t)axes[1] << 8) | ((uint32_t)axes[2] << 16) | ((uint32_t)axes[3] << 24);
-    if (sticks != controller.previous_sticks) {
-        if (controller.stick_changed) {
-            controller.service_time = 0;
-            controller.previous_sticks = sticks;
-            *link_flags |= INPUT_CHANGED;
-            controller.stick_changed = 0;
+    if (sticks != gamepad_previous.sticks) {
+        if (gamepad_previous.stick_changed) {
+            task_state.service_time = 0;
+            gamepad_previous.sticks = sticks;
+            link_flags_set(INPUT_CHANGED);
+            gamepad_previous.stick_changed = 0;
         } else {
-            controller.stick_changed = 1;
+            gamepad_previous.stick_changed = 1;
         }
     }
-    sample.lt = controller.lt;
-    if (sample.lt != controller.previous_lt) {
-        controller.service_time = 0;
-        controller.previous_lt = sample.lt;
-        *link_flags |= INPUT_CHANGED;
+    sample.lt = gamepad_state()->lt;
+    if (sample.lt != gamepad_previous.lt) {
+        task_state.service_time = 0;
+        gamepad_previous.lt = sample.lt;
+        link_flags_set(INPUT_CHANGED);
     }
-    sample.rt = controller.rt;
-    if (sample.rt != controller.previous_rt) {
-        controller.service_time = 0;
-        controller.previous_rt = sample.rt;
-        *link_flags |= INPUT_CHANGED;
+    sample.rt = gamepad_state()->rt;
+    if (sample.rt != gamepad_previous.rt) {
+        task_state.service_time = 0;
+        gamepad_previous.rt = sample.rt;
+        link_flags_set(INPUT_CHANGED);
     }
     return sample;
 }
@@ -115,8 +134,7 @@ static uint8_t direction(uint32_t buttons)
         pad |= DOWN;
     if (buttons & (1u << PAD_LEFT))
         pad |= LEFT;
-    volatile uint8_t *hat = &controller.hat;
-    *hat = pad;
+    gamepad_set_hat(pad);
     switch (pad) {
         case RIGHT:
             return 2;
@@ -142,36 +160,36 @@ static uint8_t direction(uint32_t buttons)
 static void switch_service(uint32_t buttons, uint8_t hat)
 {
     switch_update(buttons, hat);
-    if (controller.disconnect_pending)
+    if (connection_state()->disconnect_pending)
         switch_requests();
-    if (controller.hid_ready_mask) {
+    if (hid_report_pending()) {
         hid_process();
-    } else if (*link_flags & USB_HOST) {
-        if (*link_flags & ADDRESS_PENDING) {
-            *link_flags &= ~ADDRESS_PENDING;
+    } else if (link_flags_test(USB_HOST)) {
+        if (link_flags_test(ADDRESS_PENDING)) {
+            link_flags_clear(ADDRESS_PENDING);
             hid_send_address();
-            controller.report_interval = 1;
+            pacing_set_interval(1);
         }
-        if (controller.usb_phase >= 3) {
-            controller.switch_usb = 1;
+        if (cable_state()->phase >= 3) {
+            switch_set_usb(1);
             switch_send_standard();
         }
     }
-    if (controller.disconnect_pending && controller.switch_mode == SWITCH_EXTENDED &&
-        !(controller.report_flags & ADVERTISING_STOPPED)) {
-        controller.report_flags |= ADVERTISING_STOPPED;
+    if (connection_state()->disconnect_pending && switch_state()->report_id == SWITCH_EXTENDED &&
+        !report_flags_test(ADVERTISING_STOPPED)) {
+        report_flags_set(ADVERTISING_STOPPED);
         hci_command(&hci_commands[LE_SET_ADV_ENABLE], 0);
-        controller.reconnect = 0;
+        connection_set_reconnect(0);
     }
 }
 
 void gamepad_service(void)
 {
-    if (controller.mode == MODE_XINPUT && (*link_flags & USB_HOST)) {
+    if (mode_state()->mode == MODE_XINPUT && link_flags_test(USB_HOST)) {
         /* The wired path takes nine snapshots before polling the buttons. */
         for (unsigned i = 0; i < 9; i++) {
             uint16_t previous[STICK_AXES];
-            memcpy(previous, controller.axes, sizeof previous);
+            memcpy(previous, gamepad_state()->axes, sizeof previous);
             stick_update();
             xinput_update();
         }
@@ -184,14 +202,14 @@ void gamepad_service(void)
      * The next Main sample can arrive during hat conversion. */
     PadControls sample = input_changes();
     uint8_t hat = direction(sample.buttons);
-    controller.hat = hat;
+    gamepad_set_hat(hat);
 
-    unsigned mode = controller.mode;
+    unsigned mode = mode_state()->mode;
     if (mode == MODE_XINPUT) {
         hid_process();
         xinput_update();
-        if (*link_flags & USB_HOST)
-            usb_send_report(controller.report_work.bytes, sizeof(XInputReport));
+        if (link_flags_test(USB_HOST))
+            usb_send_report(gamepad_work_report()->bytes, sizeof(XInputReport));
         return;
     }
     if (mode == MODE_SWITCH) {

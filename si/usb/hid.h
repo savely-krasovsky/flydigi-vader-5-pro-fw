@@ -17,4 +17,12 @@ void hid_expect_report(UsbDevice *device);
 unsigned hid_set_report(UsbDevice *device, UsbRequest *request);
 void hid_receive(UsbDevice *device, unsigned endpoint);
 
+/* The options record that a pairing over USB marks as changed. */
+void features_load(void);
+
+/* The output reports of the host wait in two banks that the USB interrupt
+ * fills in turn. The first one goes out first. */
+bool hid_report_pending(void);
+bool hid_take_report(uint8_t report[USB_PACKET_SIZE]);
+
 #endif

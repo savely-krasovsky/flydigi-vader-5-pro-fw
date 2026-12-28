@@ -1,9 +1,9 @@
-#include "usb/control.h"
 #include "driver/br23.h"
-#include "reconstruction/ram.h"
+#include "usb/control.h"
 #include "usb/controller.h"
 #include "usb/endpoint.h"
 #include "usb/interface.h"
+#include "usb/usb_state.h"
 
 enum { REMOTE_WAKEUP = 1, TEST_MODE = 2 };
 enum {
@@ -119,7 +119,7 @@ static void device_request(UsbDevice *device, uint8_t *phase, const UsbRequest *
         case USB_SET_CONFIGURATION: {
             /* The selected port changes state, but the IRQ device
              * still handles the status stage. */
-            UsbDevice *active = &controller.usb->device;
+            UsbDevice *active = &usb_state.workspace->device;
             if (request->index || request->length || active->state == USB_DEFAULT) {
                 *phase = USB_STALL;
                 break;
@@ -165,26 +165,26 @@ static void device_request(UsbDevice *device, uint8_t *phase, const UsbRequest *
 
 void usb_dispatch_setup(UsbDevice *device, uint8_t *phase)
 {
-    usb_control_read((uint8_t *)&controller.usb->request, sizeof(UsbRequest));
+    usb_control_read((uint8_t *)&usb_state.workspace->request, sizeof(UsbRequest));
     /* The setup filter may redirect the port. The recipient remains
      * latched, but the fallback handler uses the current workspace. */
-    int recipient = controller.usb->request.type & RECIPIENT_MASK;
+    int recipient = usb_state.workspace->request.type & RECIPIENT_MASK;
     *phase = USB_STALL;
-    if (device->setup && device->setup(device, &controller.usb->request))
+    if (device->setup && device->setup(device, &usb_state.workspace->request))
         recipient = SETUP_HANDLED;
     switch (recipient) {
         case RECIPIENT_DEVICE:
-            device_request(device, phase, &controller.usb->request);
+            device_request(device, phase, &usb_state.workspace->request);
             break;
         case RECIPIENT_INTERFACE: {
-            UsbWorkspace *usb = controller.usb;
+            UsbWorkspace *usb = usb_state.workspace;
             uint8_t index = usb->request.index;
             if (index < USB_INTERFACES && usb->handlers[index])
                 usb->handlers[index](device, &usb->request);
             break;
         }
         case RECIPIENT_ENDPOINT:
-            endpoint_request(device, phase, &controller.usb->request);
+            endpoint_request(device, phase, &usb_state.workspace->request);
             break;
     }
 }

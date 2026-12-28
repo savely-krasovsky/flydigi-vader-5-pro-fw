@@ -1,9 +1,11 @@
 #include "storage/update.h"
-#include "kernel/task_config.h"
-#include "reconstruction/ram.h"
-#include "storage/update_flash.h"
 #include "kernel/message.h"
 #include "kernel/task.h"
+#include "kernel/task_config.h"
+#include "storage/update_flash.h"
+#include "storage/updater.h"
+
+Updater updater;
 
 int update_submit(unsigned action, const void *data, unsigned length)
 {
@@ -16,13 +18,13 @@ int update_submit(unsigned action, const void *data, unsigned length)
                 return 1;
             }
             task_post(update_name, UPDATE_START, 0, NULL);
-            semaphore_wait(&controller.update->ready, 0);
+            semaphore_wait(&updater.session->ready, 0);
             return 0;
         }
         case UPDATE_DATA:
             return update_write_chunk(data, length);
         case UPDATE_END: {
-            Update *session = controller.update;
+            Update *session = updater.session;
             if (session) {
                 session->begin_check = NULL;
                 session->compute = update_crc;
@@ -39,14 +41,14 @@ int update_submit(unsigned action, const void *data, unsigned length)
 int update_wait(void)
 {
     uint8_t retries = 0;
-    while (!controller.update_ready) {
+    while (!updater.ready) {
         task_delay(2);
         if (++retries > 100) {
-            controller.update_ready = 0;
+            updater.ready = 0;
             return 1;
         }
     }
-    uint8_t error = controller.update_result;
-    controller.update_ready = 0;
+    uint8_t error = updater.result;
+    updater.ready = 0;
     return !!error;
 }

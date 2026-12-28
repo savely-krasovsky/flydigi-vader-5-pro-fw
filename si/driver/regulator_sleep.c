@@ -1,10 +1,13 @@
-#include "driver/regulator.h"
+#include "base/state.h"
 #include "driver/br23.h"
 #include "driver/charger.h"
 #include "driver/p33.h"
 #include "driver/power.h"
+#include "driver/regulator.h"
 #include "driver/standby.h"
-#include "reconstruction/ram.h"
+#include "driver/standby_state.h"
+
+MODULE_STATE uint32_t saved_divider;
 
 enum {
     BT_OSCILLATOR = 2,
@@ -51,7 +54,7 @@ void regulator_suspend(void)
     }
     if (power.mode == POWER_DCDC15)
         p33_or(P3_ANA_CON0, LDO13_ENABLE);
-    controller.vd13_level = p33_read(P3_ANA_CON6) & 7;
+    standby_state.vd13_level = p33_read(P3_ANA_CON6) & 7;
 
     if (power.source == BT_OSCILLATOR) {
         PMU_CONTROL &= ~(1u << 12);
@@ -67,7 +70,7 @@ void regulator_suspend(void)
             pled_enabled();
         CLOCK_CONTROL0 |= 3;
         CLOCK_CONTROL0 &= ~CLOCK_ENABLE;
-        controller.saved_divider = SYSTEM_DIVIDER;
+        saved_divider = SYSTEM_DIVIDER;
         SYSTEM_DIVIDER = 0;
     }
 }
@@ -86,7 +89,7 @@ void regulator_resume(void)
         while (!(TIMER0->control & PENDING)) {
         }
         TIMER0->control = CLEAR;
-        SYSTEM_DIVIDER = controller.saved_divider;
+        SYSTEM_DIVIDER = saved_divider;
         CLOCK_CONTROL0 |= CLOCK_ENABLE;
     }
     p33_and(P3_ANA_CON1, ~WLDO06_ENABLE);

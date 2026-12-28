@@ -1,16 +1,22 @@
 #include "input/gamepad.h"
 #include "driver/buttons.h"
+#include "input/pad_input.h"
 #include "input/sample.h"
-#include "system/bluetooth_events.h"
-#include "reconstruction/ram.h"
-#include "link/board.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
+#include "link/board.h"
+#include "link/exchange.h"
+#include "system/bluetooth_events.h"
+#include "system/connection.h"
+#include "system/flags.h"
+#include "system/mode_state.h"
+
+PadInput pad_input;
 
 uint32_t sample_buttons(void)
 {
     /* The mask starts at an odd byte in the SPI payload. */
-    const uint8_t *buttons = controller.sample.buttons;
+    const volatile uint8_t *buttons = main_sample()->buttons;
     return buttons[0] | ((uint32_t)buttons[1] << 8) | ((uint32_t)buttons[2] << 16) |
            ((uint32_t)buttons[3] << 24);
 }
@@ -61,20 +67,34 @@ void gamepad_sample(void)
 {
     /* Publish each trigger separately in the shared state. Both clear
      * before the button snapshot, then LT and RT are sampled in order. */
-    volatile Controller *pad = &controller;
-    pad->lt = 0;
-    pad->rt = 0;
-    pad->buttons = gamepad_buttons(sample_buttons());
-    pad->lt = sample_lt();
-    pad->rt = sample_rt();
+    pad_input.lt = 0;
+    pad_input.rt = 0;
+    pad_input.buttons = gamepad_buttons(sample_buttons());
+    pad_input.lt = sample_lt();
+    pad_input.rt = sample_rt();
     if (!board_home_released()) {
-        pad->buttons |= 1u << PAD_HOME;
-        pad->flags |= 1;
+        pad_input.buttons |= 1u << PAD_HOME;
+        link_flags_set(1);
     }
     if (board_wake_held()) {
         board.display_enabled = 1;
-        pad->wake_delay = 80;
-        pad->pending_mode = WAKE_MODE;
+        connection_set_wake_delay(80);
+        mode_state_set_pending(WAKE_MODE);
         task_post(bt_main_name, BT_POWER_OFF, 0, NULL);
     }
+}
+
+void gamepad_clear_buttons(void)
+{
+    pad_input.buttons = 0;
+}
+
+const PadInput *gamepad_state(void)
+{
+    return &pad_input;
+}
+
+void gamepad_set_hat(uint8_t value)
+{
+    pad_input.hat = value;
 }

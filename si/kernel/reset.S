@@ -32,16 +32,6 @@ si_reset:
     }
     if (r2 != 0) goto .Lclear
 
-    r3 = __extra_bss_start
-    r1 = 0
-    r2 = __extra_bss_size
-    r2 = r2 >> 2
-.Lextra:
-    rep r2 {
-        [r3++=4] = r1
-    }
-    if (r2 != 0) goto .Lextra
-
     r4 = __ram_start
     r1 = __ram_load
     r2 = __ram_size

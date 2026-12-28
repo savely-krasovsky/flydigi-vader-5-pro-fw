@@ -3,8 +3,8 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_receive.h"
-#include "sdk/ssp.h"
 #include "kernel/fault.h"
+#include "sdk/ssp.h"
 #include <string.h>
 
 enum {

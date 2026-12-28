@@ -9,6 +9,7 @@ from board import CONTROLLER, INPUT, RX, controller, packet
 from kernel import SCHEDULER_WINDOWS, seed_scheduler
 from led import LED_DMA, READY, Lights
 from machine import Machine, require
+from pointers import moved_pointers
 
 PATTERNS = at("patterns")
 ACTIVE = controller("active_pattern")
@@ -83,6 +84,7 @@ def test_output(elf, app):
         for a, length in (*windows, *SCHEDULER_WINDOWS):
             before = factory.load(a, length)
             after = rebuilt.load(a, length)
+            before = moved_pointers(a, before, after, rebuilt.image.moved)
             if before != after:
                 i = next(i for i, (x, y) in enumerate(zip(before, after)) if x != y)
                 raise AssertionError(f"{name} {counts[name]} at {a+i:#x}: "
@@ -192,21 +194,24 @@ def test_transfers(elf, app):
 
     def transfer(frame):
         responses = []
+        # The two callback pointers were checked against their respective
+        # ELF entry points above. Compare everything on either side.
+        complete = field("Upload.complete")
+        windows = ((at("board", "animation"), complete), (at("board", "colors"), complete),
+                   (at("board", "pairing"), 16), (PATTERNS, BANKS * LENGTH),
+                   (RX, LED_DMA + 244 - RX), (CONTROLLER, 260),
+                   (controller("bank_pending"), 92), (controller("select_enabled"), 4632))
         for machine in (factory, rebuilt):
             machine.io.clear()
             machine.waveform = None
             reply = machine.transaction(frame)
             if machine.waveform:
                 machine.finish_leds()
-            # The two callback pointers were checked against their respective
-            # ELF entry points above. Compare everything on either side.
-            complete = field("Upload.complete")
-            state = [machine.load(a, n) for a, n in
-                     ((at("board", "animation"), complete), (at("board", "colors"), complete),
-                      (at("board", "pairing"), 16), (PATTERNS, BANKS * LENGTH),
-                      (RX, LED_DMA + 244 - RX), (CONTROLLER, 260),
-                      (controller("bank_pending"), 92), (controller("select_enabled"), 4632))]
+            state = [machine.load(a, n) for a, n in windows]
             responses.append((reply, state, machine.io, machine.events, machine.waveform))
+        original, linked = responses[0][1], responses[1][1]
+        original[:] = [moved_pointers(a, before, after, rebuilt.image.moved)
+                       for (a, _), before, after in zip(windows, original, linked)]
         require(responses[0] == responses[1], f"Upload mismatch after {frame[:7]!r}")
 
     for n, m in ((320, 30), (319, 30), (321, 31), (400, 100), (401, 101), (320, 29)):

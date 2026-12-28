@@ -1,5 +1,5 @@
+#include "profile/mapper.h"
 #include "profile/mapping.h"
-#include "reconstruction/ram.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -20,8 +20,8 @@ static void index_buttons(MappingState *state, const Mapping *profile)
         }
     }
 
-    memset(controller.chords, UNBOUND, sizeof controller.chords);
-    memset(controller.hold_ticks, 0, sizeof controller.hold_ticks);
+    memset(mapper.chords, UNBOUND, sizeof mapper.chords);
+    memset(mapper.hold_ticks, 0, sizeof mapper.hold_ticks);
     for (uint8_t i = 0; i < BUTTON_BINDINGS; i++) {
         const ButtonBinding *button = &profile->buttons[i];
         if (button->type != MAP_CHORD)
@@ -31,7 +31,7 @@ static void index_buttons(MappingState *state, const Mapping *profile)
             continue;
         if ((button->first & 0x7f) >= BUTTON_SOURCES || (button->second & 0x7f) >= BUTTON_SOURCES)
             continue;
-        Chord *chord = &controller.chords[slot];
+        Chord *chord = &mapper.chords[slot];
         chord->first = button->first;
         chord->second = button->second;
         chord->active = 0;
@@ -75,10 +75,10 @@ static void index_legacy(MappingState *state, const Mapping *profile)
 
 void mapping_index(void)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     Mapping *profile = &mapping;
     for (uint8_t i = 0; i < TRACK_COUNT; i++)
-        memset(&controller.tracks[i], 0, sizeof controller.tracks[i]);
+        memset(&mapper.tracks[i], 0, sizeof mapper.tracks[i]);
     state->toggle = 0;
     state->anchor = (MotionAnchor){.locked = 0, .pressed = 0, .x = 0, .y = 0};
     bool valid_mode = profile->axis_mode < 4;

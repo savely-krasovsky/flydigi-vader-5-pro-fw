@@ -1,8 +1,8 @@
 #ifndef SI_USB_BUS_H
 #define SI_USB_BUS_H
 
-#include "system/event.h"
 #include "kernel/interrupt.h"
+#include "system/event.h"
 
 #include "usb/device.h"
 #include "usb/endpoint.h"

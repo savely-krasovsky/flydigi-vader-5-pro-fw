@@ -1,11 +1,31 @@
 #include "bluetooth/serial.h"
+#include "base/state.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hci.h"
+#include "bluetooth/le_packet.h"
+#include "bluetooth/le_session.h"
 #include "bluetooth/notification.h"
-#include "reconstruction/ram.h"
-#include "storage/update.h"
+#include "bluetooth/product.h"
+#include "feedback/rumble.h"
 #include "kernel/task.h"
+#include "storage/update.h"
+#include "system/battery.h"
+#include "system/connection.h"
+#include "system/mode_state.h"
+#include "system/pacing.h"
+#include "system/peers.h"
 #include <string.h>
+
+MODULE_STATE struct {
+    SerialFrame reply;
+    const SerialFrame *request;
+    uint16_t length;
+    uint16_t fragment_bytes;
+    uint8_t fragment_sum;
+    uint8_t fragment_error;
+    uint32_t update_bytes;
+    ProductInfo product;
+} serial_link;
 
 enum {
     BEGIN_IMAGE = 1,
@@ -32,32 +52,32 @@ static union {
 static void copy_header(const SerialFrame *frame)
 {
     for (unsigned i = 0; i < HEADER_SIZE; ++i)
-        controller.le_reply.bytes[i] = frame->bytes[i];
+        serial_link.reply.bytes[i] = frame->bytes[i];
 }
 
 static uint16_t start_image(void)
 {
-    if (!controller.input_paused_for_update) {
-        controller.input_paused_for_update = 1;
-        if (controller.mode_request == 1 && !(controller.disconnect_pending & 1))
+    if (!pacing_state()->paused) {
+        pacing_set_paused(1);
+        if (mode_state()->request == 1 && !(connection_state()->disconnect_pending & 1))
             hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
     }
-    const SerialFrame *frame = controller.serial_request;
-    SerialFrame *reply = &controller.le_reply;
-    controller.fragment_bytes = 0;
-    controller.serial_length = frame->length;
+    const SerialFrame *frame = serial_link.request;
+    SerialFrame *reply = &serial_link.reply;
+    serial_link.fragment_bytes = 0;
+    serial_link.length = frame->length;
     memcpy(update_buffer.data, frame->data, frame->length);
     /* Submission can switch tasks. Sample the request again for the
      * response, including its current payload length. */
     unsigned length;
-    if (update_submit(UPDATE_BEGIN, &update_buffer.request, controller.serial_length)) {
-        copy_header(controller.serial_request);
-        length = controller.serial_length;
+    if (update_submit(UPDATE_BEGIN, &update_buffer.request, serial_link.length)) {
+        copy_header(serial_link.request);
+        length = serial_link.length;
         for (unsigned i = 0; i < length; ++i)
             reply->data[i] = 0;
     } else {
-        length = controller.serial_length;
-        frame = controller.serial_request;
+        length = serial_link.length;
+        frame = serial_link.request;
         for (uint16_t i = 0; i < HEADER_SIZE + length; ++i)
             reply->bytes[i] = frame->bytes[i];
     }
@@ -67,40 +87,40 @@ static uint16_t start_image(void)
 
 static void product(void)
 {
-    SerialFrame *reply = &controller.le_reply;
-    copy_header(&controller.le_write);
-    const uint8_t *label = (const uint8_t *)&controller.product;
-    for (unsigned i = 0; i < sizeof controller.product; ++i)
+    SerialFrame *reply = &serial_link.reply;
+    copy_header(&le_session.write);
+    const uint8_t *label = (const uint8_t *)&serial_link.product;
+    for (unsigned i = 0; i < sizeof serial_link.product; ++i)
         reply->data[i] = label[i];
     reply->opcode = 0x84;
-    controller.serial_length = 21;
-    att_notify_input(reply->bytes, controller.serial_length);
-    controller.update_bytes = 0;
-    controller.update_status = 0;
-    controller.fragment_error = 0;
-    controller.input_paused_for_update = 0;
+    serial_link.length = 21;
+    att_notify_input(reply->bytes, serial_link.length);
+    serial_link.update_bytes = 0;
+    update_set_status(0);
+    serial_link.fragment_error = 0;
+    pacing_set_paused(0);
 }
 
 static void fragment(void)
 {
-    const SerialFrame *frame = controller.serial_request;
-    controller.fragment_sum = 0;
+    const SerialFrame *frame = serial_link.request;
+    serial_link.fragment_sum = 0;
     if (!frame->sequence)
-        controller.fragment_bytes = 0;
+        serial_link.fragment_bytes = 0;
     unsigned offset = (frame->sequence & ~FINAL_FRAGMENT) * FRAGMENT_SIZE;
-    controller.serial_length = frame->length;
+    serial_link.length = frame->length;
     memcpy(update_buffer.data + offset, frame->data, frame->length);
-    unsigned length = controller.serial_length;
-    uint16_t pending = (uint16_t)(controller.fragment_bytes + length);
-    controller.fragment_bytes = pending;
-    frame = controller.serial_request;
+    unsigned length = serial_link.length;
+    uint16_t pending = (uint16_t)(serial_link.fragment_bytes + length);
+    serial_link.fragment_bytes = pending;
+    frame = serial_link.request;
     for (unsigned i = 0; i < length; i++)
-        controller.fragment_sum += frame->data[i];
-    if (controller.fragment_sum != frame->data[length])
-        controller.fragment_error = 1;
+        serial_link.fragment_sum += frame->data[i];
+    if (serial_link.fragment_sum != frame->data[length])
+        serial_link.fragment_error = 1;
 
     bool full = pending == UPDATE_BUFFER;
-    uint8_t error = controller.fragment_error;
+    uint8_t error = serial_link.fragment_error;
     /* A complete, valid block goes straight to storage. Otherwise the
      * host samples the final-fragment bit, even on a checksum error. */
     if (!(error & 1) && full)
@@ -113,22 +133,22 @@ static void fragment(void)
     } else if (!(blocked & 1)) {
         return;
     }
-    controller.fragment_bytes = 0;
-    controller.fragment_error = 0;
+    serial_link.fragment_bytes = 0;
+    serial_link.fragment_error = 0;
     return;
 
 submit:
-    controller.update_bytes += pending;
+    serial_link.update_bytes += pending;
     if (!update_submit(UPDATE_DATA, update_buffer.data, pending)) {
         int status = update_wait();
-        SerialFrame *reply = &controller.le_reply;
+        SerialFrame *reply = &serial_link.reply;
         reply->opcode = WRITE_IMAGE + 1;
         reply->length = STATUS_SIZE;
         reply->data[0] = status;
-        reply->sequence = controller.serial_request->sequence;
+        reply->sequence = serial_link.request->sequence;
         att_notify_input(reply->bytes, HEADER_SIZE + STATUS_SIZE);
     }
-    controller.fragment_bytes = 0;
+    serial_link.fragment_bytes = 0;
 }
 
 /* Return the reply size for the shared notification path. A rejected
@@ -136,33 +156,32 @@ submit:
 static uint16_t verify_image(void)
 {
     task_delay(100);
-    const SerialFrame *frame = controller.serial_request;
-    controller.serial_length = frame->length;
-    SerialFrame *reply = &controller.le_reply;
+    const SerialFrame *frame = serial_link.request;
+    serial_link.length = frame->length;
+    SerialFrame *reply = &serial_link.reply;
     if (update_submit(UPDATE_END, frame->data, frame->length)) {
-        copy_header(controller.serial_request);
+        copy_header(serial_link.request);
         /* The error fill includes four bytes past the transmitted data. */
         for (unsigned i = 0; i < HEADER_SIZE + STATUS_SIZE; ++i)
             reply->data[i] = 1;
         reply->opcode = VERIFY_IMAGE + 1;
         reply->length = STATUS_SIZE;
         att_notify_input(reply->bytes, HEADER_SIZE + STATUS_SIZE);
-        controller.input_paused_for_update = 0;
+        pacing_set_paused(0);
         return 0;
     }
     /* The update task can publish completion while the reply is being
      * assembled. Sample its status again after writing the header. */
-    const volatile uint8_t *status = &controller.update_status;
-    for (uint8_t i = 0; i < 101 && !*status; i++)
+    for (uint8_t i = 0; i < 101 && !update_status(); i++)
         task_delay(2);
-    frame = controller.serial_request;
+    frame = serial_link.request;
     for (unsigned i = 0; i < HEADER_SIZE + STATUS_SIZE; ++i)
         reply->bytes[i] = frame->bytes[i];
     reply->opcode = VERIFY_IMAGE + 1;
     reply->length = STATUS_SIZE;
-    if (*status != 1) {
+    if (update_status() != 1) {
         reply->data[0] = 1;
-        controller.input_paused_for_update = 0;
+        pacing_set_paused(0);
     } else {
         reply->data[0] = 0;
     }
@@ -171,36 +190,36 @@ static uint16_t verify_image(void)
 
 static inline uint16_t profile(unsigned command)
 {
-    SerialFrame *reply = &controller.le_reply;
+    SerialFrame *reply = &serial_link.reply;
     if (command == SET_PROFILE)
-        controller.rumble.profile = controller.le_write.data[0];
-    copy_header(&controller.le_write);
+        rumble_set_profile(le_session.write.data[0]);
+    copy_header(&le_session.write);
     for (unsigned i = 0; i < PROFILE_SIZE; ++i)
         reply->data[i] = 0;
     if (command == SET_PROFILE)
-        controller.profile_dirty = 1;
+        peers_set_dirty(1);
     reply->opcode = command + 1;
     reply->length = PROFILE_SIZE;
     if (command == READ_PROFILE) {
-        reply->data[0] = controller.battery_code;
-        reply->data[1] = controller.rumble.profile;
+        reply->data[0] = battery_state()->code;
+        reply->data[1] = rumble_profile();
         /* The read response publishes a nine-byte status prefix,
          * clearing its last seven bytes again after the two live fields. */
         for (unsigned i = 2; i < 9; ++i)
             reply->data[i] = 0;
     }
-    controller.serial_length = HEADER_SIZE + PROFILE_SIZE;
-    return controller.serial_length;
+    serial_link.length = HEADER_SIZE + PROFILE_SIZE;
+    return serial_link.length;
 }
 
 void serial_receive(void)
 {
-    if (!controller.le_received)
+    if (!le_session.received)
         return;
-    controller.le_received = 0;
-    controller.serial_request = &controller.le_write;
+    le_session.received = 0;
+    serial_link.request = &le_session.write;
     uint16_t length;
-    switch (controller.serial_request->opcode) {
+    switch (serial_link.request->opcode) {
         case BEGIN_IMAGE:
             length = start_image();
             break;
@@ -224,5 +243,10 @@ void serial_receive(void)
         default:
             return;
     }
-    att_notify_input(controller.le_reply.bytes, length);
+    att_notify_input(serial_link.reply.bytes, length);
+}
+
+void serial_identify(void)
+{
+    memcpy(&serial_link.product, &serial_literals, sizeof serial_link.product);
 }

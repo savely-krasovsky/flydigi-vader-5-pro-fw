@@ -1,7 +1,8 @@
 #include "switch/request.h"
-#include "reconstruction/ram.h"
-#include "switch/subcommand.h"
 #include "kernel/heap.h"
+#include "switch/session_state.h"
+#include "switch/subcommand.h"
+#include "system/flags.h"
 
 /* The wireless output report follows the nine-byte ACL and HID prefix. */
 typedef struct {
@@ -17,26 +18,26 @@ _Static_assert(sizeof(McuRequest) == 100 && offsetof(McuRequest, payload) == 25,
  * Keep the rest of the previous payload for the next report. */
 #define CLEAR_MCU_RESPONSE()                                                                       \
     do {                                                                                           \
-        uint8_t *prefix = (uint8_t *)&controller.mcu;                                              \
+        uint8_t *prefix = (uint8_t *)&switch_session.mcu;                                          \
         prefix[0] = 0xff;                                                                          \
         __builtin_memset(prefix + 1, 0, 7);                                                        \
     } while (0)
 
 static void status_request(void)
 {
-    if (!controller.report_mode) {
+    if (!switch_session.report_mode) {
         CLEAR_MCU_RESPONSE();
         switch_send_extended();
         return;
     }
-    bool scanning = controller.mcu_mode == 4;
-    volatile NfcTransfer *transfer = &controller.nfc;
+    bool scanning = switch_session.mcu_mode == 4;
+    volatile NfcTransfer *transfer = &switch_session.nfc;
     if (scanning) {
         switch_end_write();
         transfer->command = NFC_INITIALIZE;
         transfer->poll_count = 0;
     }
-    volatile McuResponse *response = &controller.mcu;
+    volatile McuResponse *response = &switch_session.mcu;
     response->type = 1;
     response->reserved = 0;
     response->command = 0;
@@ -55,14 +56,14 @@ static void start_write(const McuRequest *request)
     const uint8_t *payload = request->payload;
     if (payload[21] != 3)
         return;
-    NfcTransfer *transfer = &controller.nfc;
+    NfcTransfer *transfer = &switch_session.nfc;
     transfer->write_page = payload[22];
     transfer->write_size = payload[23];
     transfer->write_section = 1;
     transfer->write_offset = 0;
     /* The header carries all of page 4 ahead of the sections. */
     const uint8_t *header = payload + 17;
-    uint8_t *page = controller.tag + 4 * NFC_PAGE_SIZE;
+    uint8_t *page = switch_session.tag + 4 * NFC_PAGE_SIZE;
     unsigned length = (uint8_t)(request->length - 24);
     page[0] = header[0];
     page[1] = header[1];
@@ -70,7 +71,7 @@ static void start_write(const McuRequest *request)
     page[3] = header[3];
     const uint8_t *data = payload + 24;
     for (unsigned i = 0; length; length--, i++, data++) {
-        controller.tag[NFC_PAGE_SIZE * transfer->write_page + i] = *data;
+        switch_session.tag[NFC_PAGE_SIZE * transfer->write_page + i] = *data;
         if (++transfer->write_offset == transfer->write_size) {
             /* Read the next page and size two bytes behind the cursor. */
             transfer->write_page = data[-2];
@@ -82,7 +83,7 @@ static void start_write(const McuRequest *request)
 
 static void continue_write(const McuRequest *request)
 {
-    NfcTransfer *transfer = &controller.nfc;
+    NfcTransfer *transfer = &switch_session.nfc;
     const uint8_t *data = request->payload;
     /* A continuation keeps the current page and section length until it
      * reaches the next header. Publish the offset after each tag byte. */
@@ -91,7 +92,7 @@ static void continue_write(const McuRequest *request)
     unsigned length = ((const volatile McuRequest *)request)->length;
     uint8_t size = transfer->write_size;
     for (unsigned i = 0; i < length;) {
-        controller.tag[page * NFC_PAGE_SIZE + transfer->write_offset] = data[i++];
+        switch_session.tag[page * NFC_PAGE_SIZE + transfer->write_offset] = data[i++];
         if (++transfer->write_offset != size)
             continue;
         section->write_offset = 0;
@@ -105,7 +106,7 @@ static void continue_write(const McuRequest *request)
         int remaining = (int)length - 2 - (int)i;
         uint8_t offset = 0;
         while (offset < remaining) {
-            controller.tag[page * NFC_PAGE_SIZE + offset] = data[i + 2 + offset];
+            switch_session.tag[page * NFC_PAGE_SIZE + offset] = data[i + 2 + offset];
             transfer->write_offset = ++offset;
         }
         break;
@@ -116,7 +117,7 @@ static void continue_write(const McuRequest *request)
  * the request at handoff without clearing the newly selected phase. */
 static void read_request(const McuRequest *request, NfcTransfer *transfer)
 {
-    controller.report_flags &= ~NFC_WRITE_COMPLETE;
+    report_flags_clear(NFC_WRITE_COMPLETE);
     transfer->command = NFC_READ;
     transfer->block = request->payload[2];
     transfer->poll_count = 0;
@@ -129,7 +130,7 @@ static void read_request(const McuRequest *request, NfcTransfer *transfer)
 static void nfc_request(const McuRequest *request)
 {
     enum { NFC_FINISH_WRITE = 4 };
-    NfcTransfer *transfer = &controller.nfc;
+    NfcTransfer *transfer = &switch_session.nfc;
     switch (request->command) {
         case NFC_INITIALIZE:
             transfer->poll_count = 0;
@@ -151,7 +152,7 @@ static void nfc_request(const McuRequest *request)
             break;
         case NFC_FINISH_WRITE:
             if (transfer->command == NFC_WRITE)
-                controller.report_flags |= NFC_WRITE_COMPLETE;
+                report_flags_set(NFC_WRITE_COMPLETE);
             switch_mcu_response();
             break;
         case NFC_READ:
@@ -159,7 +160,7 @@ static void nfc_request(const McuRequest *request)
             return;
         case NFC_WRITE:
             transfer->command = NFC_WRITE;
-            controller.report_flags &= ~NFC_WRITE_COMPLETE;
+            report_flags_clear(NFC_WRITE_COMPLETE);
             transfer->block = request->block;
             if (transfer->block == 1)
                 start_write(request);
@@ -178,18 +179,18 @@ static void nfc_request(const McuRequest *request)
 
 static void handle_request(McuRequest *request)
 {
-    controller.report_flags &= ~MCU_PENDING;
+    report_flags_clear(MCU_PENDING);
     /* The HID callback can refill the mailbox as soon as MCU_PENDING
      * is cleared. Latch the length once and read the bytes in order. */
-    const volatile uint8_t *mailbox = controller.mcu_mailbox;
+    const volatile uint8_t *mailbox = switch_session.mcu_mailbox;
     uint8_t *bytes = (uint8_t *)request;
-    unsigned length = controller.mcu_length;
+    unsigned length = switch_session.mcu_length;
     while (length--)
         *bytes++ = *mailbox++;
 
     const uint8_t *vibration = (const uint8_t *)&request->vibration;
-    uint8_t *motor = (uint8_t *)&controller.switch_rumble;
-    for (unsigned i = 0; i < sizeof controller.switch_rumble; i++)
+    uint8_t *motor = (uint8_t *)&switch_session.rumble;
+    for (unsigned i = 0; i < sizeof switch_session.rumble; i++)
         motor[i] = vibration[i];
     switch_rumble_apply();
     unsigned operation = request->operation;
@@ -203,32 +204,32 @@ static void handle_request(McuRequest *request)
 
 void switch_requests(void)
 {
-    controller.nfc.request_ticks++;
-    if (controller.report_flags & MCU_RESUME)
-        controller.report_flags &= ~MCU_RESUME;
-    if (controller.report_flags & STANDARD_REQUEST) {
-        controller.report_flags &= ~STANDARD_REQUEST;
-        controller.report_mode = 0;
-        controller.switch_usb = 0;
-        controller.report_flags &= ~MCU_READY;
+    switch_session.nfc.request_ticks++;
+    if (report_flags_test(MCU_RESUME))
+        report_flags_clear(MCU_RESUME);
+    if (report_flags_test(STANDARD_REQUEST)) {
+        report_flags_clear(STANDARD_REQUEST);
+        switch_session.report_mode = 0;
+        switch_session.usb = 0;
+        report_flags_clear(MCU_READY);
     }
-    if (controller.report_flags & EXTENDED_REQUEST) {
-        controller.report_flags &= ~EXTENDED_REQUEST;
+    if (report_flags_test(EXTENDED_REQUEST)) {
+        report_flags_clear(EXTENDED_REQUEST);
         switch_end_write();
         /* Start publishes the new command before clearing its count.
          * A poll publishes these two bytes in the opposite order. */
-        volatile NfcTransfer *transfer = &controller.nfc;
+        volatile NfcTransfer *transfer = &switch_session.nfc;
         transfer->command = NFC_INITIALIZE;
         transfer->poll_count = 0;
-        uint8_t *bytes = (uint8_t *)&controller.mcu;
-        for (unsigned i = 0; i < sizeof controller.mcu; ++i)
+        uint8_t *bytes = (uint8_t *)&switch_session.mcu;
+        for (unsigned i = 0; i < sizeof switch_session.mcu; ++i)
             bytes[i] = 0;
-        controller.report_mode = 0;
+        switch_session.report_mode = 0;
         CLEAR_MCU_RESPONSE();
-        controller.report_flags &= ~MCU_READY;
+        report_flags_clear(MCU_READY);
     }
     McuRequest *request = malloc(sizeof *request);
-    if ((controller.report_flags & MCU_PENDING) != 0)
+    if (report_flags_test(MCU_PENDING) != 0)
         handle_request(request);
     free(request);
 }

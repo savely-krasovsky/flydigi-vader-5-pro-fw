@@ -1,6 +1,9 @@
 #include "profile/report.h"
 #include "bluetooth/notification.h"
-#include "reconstruction/ram.h"
+#include "profile/flashplay_state.h"
+#include "profile/mapper.h"
+#include "system/connection.h"
+#include "system/pacing.h"
 #include <string.h>
 
 typedef struct {
@@ -32,16 +35,17 @@ static inline Coordinate pack_gyro(int16_t x, int16_t y)
 
 void flashplay_send(const uint8_t *data, unsigned length)
 {
-    if (!controller.interrupt_state || controller.le_outstanding >= FLASHPLAY_PENDING_LIMIT)
+    if (!connection_state()->interrupt_state ||
+        pacing_state()->le_outstanding >= FLASHPLAY_PENDING_LIMIT)
         return;
-    controller.le_idle = 0;
-    controller.le_outstanding++;
+    flashplay_state.idle = 0;
+    pacing_set_le_outstanding(pacing_state()->le_outstanding + 1);
     att_notify_input(data, length);
 }
 
 void flashplay_send_direct(void)
 {
-    const FlashplayInput *input = &controller.flashplay_input;
+    const FlashplayInput *input = &flashplay_state.input;
     /* Buttons belong to the sample preceding the two ROM copies.
      * The gyro and anchor can change during those transfers. */
     uint32_t buttons = input->buttons;
@@ -55,7 +59,7 @@ void flashplay_send_direct(void)
     report.reserved = 0;
     report.gyro = pack_gyro(input->gyro_x, input->gyro_y);
 
-    const MotionAnchor *anchor = &controller.mapping.anchor;
+    const MotionAnchor *anchor = &mapper.state.anchor;
     Coordinate position = {0, 0, 0};
     uint8_t flags = 0;
     if (anchor->locked == 1) {

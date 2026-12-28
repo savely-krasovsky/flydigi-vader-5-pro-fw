@@ -1,10 +1,10 @@
 #pragma code_seg(".ram_code.nor")
 
 #include "driver/nor_bus.h"
-#include "driver/nor.h"
-#include "driver/nor_spi.h"
 #include "driver/br23.h"
 #include "driver/clock_lookup.h"
+#include "driver/nor.h"
+#include "driver/nor_spi.h"
 #include "kernel/interrupt.h"
 
 enum { SPI_ACCESS = 1 };

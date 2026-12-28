@@ -3,11 +3,11 @@
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/dispatch.h"
+#include "bluetooth/format.h"
 #include "bluetooth/inquiry.h"
 #include "bluetooth/lmp.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/transport.h"
-#include "bluetooth/format.h"
 #include "kernel/fault.h"
 #include <string.h>
 

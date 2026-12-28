@@ -1,10 +1,13 @@
 #include "driver/charger.h"
+#include "driver/charger_state.h"
 #include "driver/p33.h"
 #include "driver/regulator.h"
 #include "driver/wakeup.h"
-#include "reconstruction/ram.h"
 #include "kernel/interrupt.h"
 #include "kernel/timer.h"
+#include <stdbool.h>
+
+ChargerState charger_state;
 
 enum {
     PRESENT = 1,
@@ -28,15 +31,15 @@ void wake_disable_charger(void)
  * the word-sized timer handles, but the timer service uses 16-bit IDs. */
 static void input_present(void)
 {
-    controller.input_power = 1;
-    controller.charge_active = 1;
-    controller.charger_online = 1;
-    controller.input_samples = 0;
-    timer_high_cancel(controller.input_timer);
-    controller.input_timer = 0;
-    if (controller.input_state & PRESENT)
+    charger_state.input_power = 1;
+    charger_state.active = 1;
+    charger_state.online = 1;
+    charger_state.input_samples = 0;
+    timer_high_cancel(charger_state.input_timer);
+    charger_state.input_timer = 0;
+    if (charger_state.input_state & PRESENT)
         return;
-    controller.input_state = PRESENT;
+    charger_state.input_state = PRESENT;
     charger_notify(CHARGE_INPUT);
     charger_update(P3_CHG_CON0, 1, 1, 0);
     charger_update(P3_CHG_CON0, 0, 1, 0);
@@ -48,13 +51,13 @@ static void input_present(void)
 
 static void input_absent(void)
 {
-    controller.charger_online = 0;
-    controller.off_samples = 0;
-    timer_high_cancel(controller.input_timer);
-    controller.input_timer = 0;
-    if (controller.input_state & ABSENT)
+    charger_state.online = 0;
+    charger_state.off_samples = 0;
+    timer_high_cancel(charger_state.input_timer);
+    charger_state.input_timer = 0;
+    if (charger_state.input_state & ABSENT)
         return;
-    controller.input_state = ABSENT;
+    charger_state.input_state = ABSENT;
     charger_update(P3_CHG_WKUP, 4, 1, 0);
     charger_update(P3_CHG_WKUP, 1, 1, 0);
     charger_update(P3_CHG_WKUP, 0, 1, 0);
@@ -72,19 +75,19 @@ static void input_absent(void)
 
 static void input_keep(void)
 {
-    controller.charger_online = 1;
-    controller.input_power = 0;
-    controller.charge_active = 0;
-    controller.keep_samples = 0;
-    timer_high_cancel(controller.input_timer);
-    controller.input_timer = 0;
-    if (controller.input_state & KEEP)
+    charger_state.online = 1;
+    charger_state.input_power = 0;
+    charger_state.active = 0;
+    charger_state.keep_samples = 0;
+    timer_high_cancel(charger_state.input_timer);
+    charger_state.input_timer = 0;
+    if (charger_state.input_state & KEEP)
         return;
-    controller.input_state = KEEP;
+    charger_state.input_state = KEEP;
     p33_update(P3_LVCMP_CON, 1, 1, 0);
     p33_update(P3_LDO5V_CON, 1, 1, 1);
     wake_enable(7);
-    if (controller.charger->off_filter)
+    if (charger_state.config->off_filter)
         charger_notify(CHARGE_KEEP);
 }
 
@@ -92,26 +95,26 @@ void charger_sample_input(void *argument)
 {
     (void)argument;
     if (p33_read(P3_LVCMP_CON) & DETECT) {
-        controller.off_samples = 0;
-        controller.keep_samples = 0;
-        if (controller.input_samples < INPUT_SAMPLES)
-            controller.input_samples++;
+        charger_state.off_samples = 0;
+        charger_state.keep_samples = 0;
+        if (charger_state.input_samples < INPUT_SAMPLES)
+            charger_state.input_samples++;
         else
             input_present();
     } else if (!(p33_read(P3_LDO5V_CON) & DETECT)) {
-        controller.input_power = 0;
-        controller.charge_active = 0;
-        controller.keep_samples = controller.input_samples = 0;
-        if (controller.off_samples < controller.charger->off_filter + OFF_SAMPLES)
-            controller.off_samples++;
+        charger_state.input_power = 0;
+        charger_state.active = 0;
+        charger_state.keep_samples = charger_state.input_samples = 0;
+        if (charger_state.off_samples < charger_state.config->off_filter + OFF_SAMPLES)
+            charger_state.off_samples++;
         else
             input_absent();
     } else {
         /* The supply is present but below the battery comparator. */
-        controller.input_samples = 0;
-        controller.off_samples = 0;
-        if (controller.keep_samples < INPUT_SAMPLES)
-            controller.keep_samples++;
+        charger_state.input_samples = 0;
+        charger_state.off_samples = 0;
+        if (charger_state.keep_samples < INPUT_SAMPLES)
+            charger_state.keep_samples++;
         else
             input_keep();
     }
@@ -129,25 +132,40 @@ void charger_sample_full(void *argument)
     interrupt_unlock();
 
     if ((source & FULL_WAKE) && (p33_read(P3_LVCMP_CON) & DETECT)) {
-        controller.full_retry = 0;
-        if (controller.full_samples < FULL_SAMPLES) {
-            controller.full_samples++;
+        charger_state.full_retry = 0;
+        if (charger_state.full_samples < FULL_SAMPLES) {
+            charger_state.full_samples++;
         } else {
-            controller.full_samples = 0;
-            timer_high_cancel(controller.full_timer);
-            controller.full_timer = 0;
+            charger_state.full_samples = 0;
+            timer_high_cancel(charger_state.full_timer);
+            charger_state.full_timer = 0;
             charger_notify(CHARGE_FULL);
         }
     } else {
-        controller.full_samples = 0;
-        if (controller.full_retry) {
-            controller.full_retry = 0;
-            timer_high_cancel(controller.full_timer);
-            controller.full_timer = 0;
+        charger_state.full_samples = 0;
+        if (charger_state.full_retry) {
+            charger_state.full_retry = 0;
+            timer_high_cancel(charger_state.full_timer);
+            charger_state.full_timer = 0;
             charger_update(P3_CHG_WKUP, 1, 1, 1);
             charger_update(P3_CHG_WKUP, 0, 1, 1);
         } else {
-            controller.full_retry = 1;
+            charger_state.full_retry = 1;
         }
     }
+}
+
+bool charger_online(void)
+{
+    return charger_state.online;
+}
+
+bool charger_input_present(void)
+{
+    return charger_state.input_power;
+}
+
+bool charger_active(void)
+{
+    return charger_state.active;
 }

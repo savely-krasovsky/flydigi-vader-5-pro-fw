@@ -1,6 +1,8 @@
+#include "base/wire.h"
 #include "bluetooth/flashplay.h"
+#include "profile/flashplay_state.h"
+#include "profile/mapper.h"
 #include "profile/report.h"
-#include "reconstruction/ram.h"
 
 _Static_assert(FLASHPLAY_SERIAL_SIZE == SERIAL_SIZE + 3,
                "Flashplay selector, Main serial number and checksum");
@@ -19,9 +21,9 @@ void flashplay_status(const uint8_t *id, uint8_t level, uint8_t major, uint8_t m
                        0xff,
                        level,
                        0,
-                       !!controller.mapping_mode,
+                       !!flashplay_state.mapping_mode,
                        1,
-                       controller.mapping.output,
+                       mapper.state.output,
                        0x82,
                        0x69,
                        0,

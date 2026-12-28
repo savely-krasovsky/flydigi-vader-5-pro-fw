@@ -1,10 +1,11 @@
 #include "control/board_power.h"
+#include "control/task_state.h"
 #include "driver/p33.h"
 #include "driver/power.h"
 #include "driver/rtc_gpio.h"
-#include "reconstruction/ram.h"
-#include "system/settings.h"
 #include "driver/wakeup.h"
+#include "kernel/task.h"
+#include "system/settings.h"
 #include "usb/device.h"
 
 void board_power_setup(void)
@@ -14,7 +15,7 @@ void board_power_setup(void)
     power.power_off = board_power_off;
     power.off_mode = 0;
     records_load_settings();
-    if (controller.wake_variant == WAKE_ALTERNATE)
+    if (settings_state()->wake_variant == WAKE_ALTERNATE)
         wake_configure(&wake_profiles[0]);
     else
         wake_configure(&wake_profiles[1]);
@@ -29,7 +30,7 @@ void board_disconnect_usb(void)
 
 void shutdown_signal(void)
 {
-    controller.stopping = 1;
+    task_state.stopping = 1;
     task_delay(1);
     rtc_pullup(0, false);
     rtc_pulldown_disable(0);

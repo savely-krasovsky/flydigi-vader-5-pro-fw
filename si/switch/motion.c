@@ -1,5 +1,4 @@
 #include "input/motion.h"
-#include "reconstruction/ram.h"
 
 static inline void put_axis(uint8_t *out, uint16_t value)
 {
@@ -23,7 +22,7 @@ void motion_pack(uint8_t *report)
 {
     enum { IMU_OFFSET = 23 };
     uint8_t *out = report + IMU_OFFSET;
-    const MotionHistory *history = &controller.history;
+    const MotionHistory *history = motion_history();
     put_sample(out, history, 0);
     put_sample(out + 12, history, 1);
     put_sample(out + 24, history, 2);

@@ -1,5 +1,6 @@
 #include "profile/axis.h"
-#include "reconstruction/ram.h"
+#include "profile/mapper.h"
+#include "profile/mapping.h"
 
 enum { FULL_TRAVEL = 115, DEAD_ZONE = 30, SCALE = 128, GAIN = 168 };
 
@@ -33,7 +34,7 @@ int8_t axis_clamp(int16_t value)
 
 int8_t axis_normalize(unsigned index)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     int16_t x = state->x[index], y = state->y[index];
     int magnitude = axis_magnitude(x, y);
     int scaled_x = x * SCALE, scaled_y = y * SCALE;

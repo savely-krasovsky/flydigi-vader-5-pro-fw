@@ -1,10 +1,13 @@
 #include "bluetooth/flashplay.h"
-#include "profile/report.h"
-#include "link/board.h"
-#include "profile/mapping.h"
-#include "link/identity.h"
-#include "reconstruction/ram.h"
 #include "kernel/interrupt.h"
+#include "lighting/patterns.h"
+#include "link/board.h"
+#include "link/exchange.h"
+#include "link/identity.h"
+#include "profile/flashplay_state.h"
+#include "profile/mapper.h"
+#include "profile/mapping.h"
+#include "profile/report.h"
 #include <string.h>
 
 enum {
@@ -62,7 +65,7 @@ static uint8_t checksum(const uint8_t *data, unsigned length)
 
 static inline void report_status(void)
 {
-    uint8_t level = controller.sample.percent & 15;
+    uint8_t level = main_sample()->percent & 15;
     uint8_t id[] = {0x11, 0x22, 0x33, 0x44};
     flashplay_status(id, level, SI_VERSION >> 8, SI_VERSION & 0xff);
 }
@@ -70,7 +73,7 @@ static inline void report_status(void)
 static void send_serial(uint8_t serial[FLASHPLAY_SERIAL_SIZE])
 {
     __builtin_memcpy(serial, profile_serial_reply, FLASHPLAY_SERIAL_SIZE);
-    memcpy(serial + 2, controller.serial, SERIAL_SIZE);
+    memcpy(serial + 2, main_serial(), SERIAL_SIZE);
     serial[FLASHPLAY_SERIAL_SIZE - 1] = checksum(serial, FLASHPLAY_SERIAL_SIZE - 1);
     flashplay_send(serial, FLASHPLAY_SERIAL_SIZE);
 }
@@ -98,7 +101,7 @@ static void send_version(void)
 static void short_command(const uint8_t *data)
 {
     if (data[0] == FLASHPLAY_SET_MODE) {
-        controller.mapping_mode = data[1] & 1;
+        flashplay_state.mapping_mode = data[1] & 1;
         report_status();
     }
     /* Each status request has its own ID slot in the host frame. */
@@ -186,7 +189,7 @@ static void configure(const ProfileBlock *block)
                 mapping.axis_mode = block->page == 3 ? 3 : 0;
             break;
         case SET_OUTPUT:
-            controller.mapping.output = block->page;
+            mapper.state.output = block->page;
             break;
         case WRITE_PROFILE:
             upload(block->page * (BLOCKS_PER_PAGE * BLOCK_SIZE) + block->block * BLOCK_SIZE,
@@ -199,7 +202,7 @@ static void configure(const ProfileBlock *block)
             mapping_index();
             break;
         case SET_FEEDBACK:
-            memcpy(&controller.feedback, block->data, sizeof controller.feedback);
+            memcpy(&flashplay_state.feedback, block->data, sizeof flashplay_state.feedback);
             break;
     }
     uint8_t ack[] = {0xaa, 0xcc, block->data[BLOCK_SIZE - 1], block->checksum};
@@ -211,8 +214,8 @@ void flashplay_command(const uint8_t *value, unsigned length, uint8_t serial[FLA
     /* The mailbox publishes the low byte. Check the full unsigned
      * count so lengths shorter than the ATT header are rejected.
      * The rest of the local command slot stays untouched. */
-    controller.flashplay_length = length;
-    memcpy(controller.flashplay_mailbox, value, controller.flashplay_length);
+    flashplay_state.length = length;
+    memcpy(flashplay_state.mailbox, value, flashplay_state.length);
 
     FlashplaySelector query;
     ProfileBlock block;

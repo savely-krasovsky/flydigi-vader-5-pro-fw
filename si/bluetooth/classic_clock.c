@@ -1,7 +1,7 @@
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/slot_timer.h"
-#include "kernel/timer.h"
 #include "driver/br23.h"
+#include "kernel/timer.h"
 
 enum { CLOCK_LIMIT = 0x41eb000 };
 

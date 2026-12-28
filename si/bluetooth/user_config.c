@@ -1,10 +1,15 @@
 #include "bluetooth/user_config.h"
+#include "base/state.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/sniff_window.h"
 #include "driver/random.h"
-#include "reconstruction/ram.h"
 #include "storage/router.h"
 #include <string.h>
+
+MODULE_STATE struct {
+    uint8_t test_address[6];
+    UserSettings settings;
+} user_config;
 
 BluetoothSettings bluetooth_settings = {
     .name = "JL-BR22",
@@ -52,7 +57,7 @@ void user_config_load(void)
     if (records_read(RECORD_TWS_CODE, code, 2) < 0)
         code[0] = code[1] = 0x88;
 
-    UserSettings *settings = &controller.settings;
+    UserSettings *settings = &user_config.settings;
     /* A failed read publishes the default before the unconditional
      * board override. Both writes are visible to the radio service. */
     enum { DEFAULT_RF_POWER = 10, BOARD_RF_POWER = 10 };
@@ -92,7 +97,7 @@ void user_config_load(void)
 
     /* The test fixture gets a separate readback. Its erased-value fallback
      * does not replace the address selected for the local controller. */
-    uint8_t *test = controller.test_address;
+    uint8_t *test = user_config.test_address;
     records_read(RECORD_ADDRESS, test, sizeof address);
     if (!memcmp(test, erased, sizeof address)) {
         random_fill_words(test, sizeof address);

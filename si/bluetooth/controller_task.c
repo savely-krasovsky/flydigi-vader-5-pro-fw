@@ -6,11 +6,11 @@
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/radio_start.h"
 #include "bluetooth/transport.h"
-#include "link/mode.h"
 #include "kernel/assert.h"
 #include "kernel/heap.h"
 #include "kernel/semaphore.h"
 #include "kernel/task_config.h"
+#include "link/mode.h"
 
 void controller_launch(void)
 {

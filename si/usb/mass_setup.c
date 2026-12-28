@@ -1,8 +1,8 @@
-#include "usb/mass.h"
 #include "driver/br23.h"
-#include "reconstruction/ram.h"
 #include "usb/control.h"
 #include "usb/controller.h"
+#include "usb/mass.h"
+#include "usb/usb_state.h"
 
 enum { GET_MAX_LUN = 0xfe, BULK_RESET = 0xff };
 
@@ -27,7 +27,7 @@ unsigned mass_setup(UsbDevice *device, UsbRequest *request)
                 uint8_t *lun = device->buffer;
                 usb_open_endpoint(USB_IN | 1, USB_BULK, false, usb_bulk.tx);
                 usb_open_endpoint(1, USB_BULK, true, usb_bulk.rx);
-                controller.usb_rx[1] = mass_receive;
+                usb_state.rx[1] = mass_receive;
                 USB_CONTROL &= ~USB_EP_DISABLE(1);
                 *lun = 0;
                 usb_stage(device, request->length, lun, 1);

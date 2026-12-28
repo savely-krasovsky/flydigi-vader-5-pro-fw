@@ -1,12 +1,13 @@
 #include "kernel/task_timer.h"
-#include "reconstruction/initial.h"
-#include "reconstruction/ram.h"
 #include "kernel/heap.h"
 #include "kernel/interrupt.h"
 #include "kernel/message.h"
+#include "kernel/semaphore.h"
 #include "kernel/task_config.h"
+#include "kernel/timer_clock_state.h"
 #include "kernel/timer_list.h"
 
+#include "kernel/timer_queues.h"
 #include "kernel/timer_release.h"
 
 static void task_timer_remove(Timer *timer)
@@ -31,7 +32,7 @@ static void post_timer(Timer *timer)
             if (timer->once)
                 task_timer_remove(timer);
             else
-                timer->deadline = runtime.jiffies + timer->interval / TICK_MS;
+                timer->deadline = jiffies + timer->interval / TICK_MS;
             break;
         case MESSAGE_NO_TASK:
         case MESSAGE_NO_QUEUE:
@@ -51,7 +52,7 @@ static void post_timer(Timer *timer)
 static uint32_t dispatch_timers(void)
 {
     interrupt_lock();
-    ListHead *head = &runtime.timers.normal;
+    ListHead *head = &timer_queues.normal;
     ListHead *link = head->next;
     while (link != head) {
         Timer *timer = (Timer *)link;
@@ -63,7 +64,7 @@ static uint32_t dispatch_timers(void)
                 free(timer);
                 interrupt_lock();
             }
-        } else if ((int32_t)runtime.jiffies >= (int32_t)timer->deadline) {
+        } else if ((int32_t)jiffies >= (int32_t)timer->deadline) {
             post_timer(timer);
         }
     }
@@ -83,13 +84,13 @@ void timer_task(void)
     for (;;) {
         uint32_t next = dispatch_timers();
         if (next == UINT32_MAX) {
-            semaphore_wait(&controller.timer_ready, 0);
+            semaphore_wait(&timer_clock.ready, 0);
         } else {
-            int32_t wait = next - runtime.jiffies;
+            int32_t wait = next - jiffies;
             if (wait > 0)
-                semaphore_wait(&controller.timer_ready, wait);
+                semaphore_wait(&timer_clock.ready, wait);
             else
-                semaphore_wait(&controller.timer_ready, 2);
+                semaphore_wait(&timer_clock.ready, 2);
         }
     }
 }
@@ -103,11 +104,11 @@ void timer_modify(uint16_t id, uint32_t ms)
         if (timer->id != id)
             continue;
         timer->interval = ms;
-        timer->deadline = runtime.jiffies + ms / TICK_MS;
+        timer->deadline = jiffies + ms / TICK_MS;
         break;
     }
     interrupt_unlock();
-    semaphore_post(&controller.timer_ready);
+    semaphore_post(&timer_clock.ready);
 }
 
 void timer_restart(uint16_t id)
@@ -118,9 +119,9 @@ void timer_restart(uint16_t id)
         Timer *timer = (Timer *)link;
         if (timer->id != id)
             continue;
-        timer->deadline = runtime.jiffies + timer->interval / TICK_MS;
+        timer->deadline = jiffies + timer->interval / TICK_MS;
         break;
     }
     interrupt_unlock();
-    semaphore_post(&controller.timer_ready);
+    semaphore_post(&timer_clock.ready);
 }

@@ -4,7 +4,7 @@ from itertools import product
 from random import Random
 
 from addresses import at, field, size
-from board import CONTROLLER, HCI_SEND, controller
+from board import CONTROLLER, CONTROLLER_SIZE, HCI_SEND, controller
 from machine import RETURN, Machine, require
 from memory import PAGE
 from pointers import RAM_SIZE
@@ -13,7 +13,6 @@ from test_diff_kernel import KernelPair
 from test_diff_usb import UsbPair
 
 REPORT_BUFFER = 0x18000
-CONTROLLER_SIZE = size("Controller")
 # The pages under the interrupt vectors, which the heap gives out from the top.
 HEAP_PAGES = (0x28000, 0x3f00)
 # The factory code has switch_requests within gamepad_service.

@@ -16,7 +16,10 @@ __ram_code_end = ABSOLUTE(.);
     *(.data.active_apps) *(.data.mounts) *(.data.tws_media_queue) *(.data.idle_timer)
 }
 .data.runtime ALIGN(16) : {
-    *(.data.runtime) *(.data.sniff_window) *(.data.board) *(.data.firmware_revision)
+    *(.data.startup_slot) *(.data.activity_timer) *(.data.le_signal_id)
+    *(.data.version_of_main) *(.data.jiffies) *(.data.high_ticks)
+    *(.data.timer_queues) *(.data.radio_activities)
+    *(.data.sniff_window) *(.data.board) *(.data.firmware_revision)
     *(.data.events) *(.data.bluetooth_settings) *(.data.mapping)
 }
 .data.patterns : { *(.data.patterns) }

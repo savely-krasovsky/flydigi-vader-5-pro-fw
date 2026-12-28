@@ -1,3 +1,4 @@
+#include "bluetooth/tws_stream.h"
 #include "bluetooth/tws_transfer.h"
 #include "kernel/assert.h"
 #include "kernel/buffer.h"
@@ -15,7 +16,7 @@ _Static_assert(sizeof(Fragment) == 20 && offsetof(Fragment, clock) == 8 &&
                "TWS fragment");
 TransmitPacket *tws_tx_alloc(unsigned size)
 {
-    TransmitPacket *packet = buffer_alloc(controller.tws_tx, size + sizeof *packet);
+    TransmitPacket *packet = buffer_alloc(tws_stream.tx, size + sizeof *packet);
     if (packet) {
         memset(packet, 0, sizeof *packet);
         packet->llid = ACL_START;
@@ -31,7 +32,7 @@ void tws_send_pending(TransmitPacket *out)
     ListHead *queue = (ListHead *)offsetof(RadioLink, user);
     int has_data = 0;
     uint32_t previous = 0;
-    ListHead *head = &controller.tws_pending;
+    ListHead *head = &tws_stream.pending;
     for (ListHead *entry = head->next, *next; entry != head; entry = next) {
         ReceivePacket *packet = (ReceivePacket *)entry;
         if (!(packet->tws_flags & TWS_ANNOUNCED))
@@ -92,7 +93,7 @@ void tws_send_pending(TransmitPacket *out)
     if (out) {
         TwsSyncHeader *header = (TwsSyncHeader *)out->data;
         header->last = 1;
-        header->acknowledged = controller.tws_data.acknowledged;
+        header->acknowledged = tws_stream.data.acknowledged;
         out->event_after = TWS_LAST_DATA;
         out->length = length;
         header->length = length - 4;

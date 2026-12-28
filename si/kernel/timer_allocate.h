@@ -1,10 +1,10 @@
 #ifndef SI_TIMER_ALLOCATE_H
 #define SI_TIMER_ALLOCATE_H
 
-#include "kernel/timer_list.h"
 #include "kernel/heap.h"
 #include "kernel/task_config.h"
-#include "reconstruction/ram.h"
+#include "kernel/timer_clock_state.h"
+#include "kernel/timer_list.h"
 
 extern Timer timer_pool[2];
 
@@ -32,7 +32,7 @@ static inline void timer_assign_owner(Timer *timer, TimerCallback callback)
         timer->task = core_name;
     /* On wrap, start with the low half of the callback address. The
      * caller still resolves collisions against the selected list. */
-    uint16_t id = ++controller.timer_id;
+    uint16_t id = ++timer_clock.next_id;
     if (!id)
         id = (uint16_t)(uintptr_t)callback;
     timer->id = id;

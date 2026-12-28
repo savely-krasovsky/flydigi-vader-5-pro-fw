@@ -4,7 +4,7 @@ from collections import Counter
 from struct import pack
 
 from addresses import at, field, size
-from board import BOARD, CONTROLLER, RX, TX, controller, packet
+from board import BOARD, CONTROLLER, CONTROLLER_SIZE, RX, TX, controller, packet
 from bus import ADDRESS, BUS_POINTERS, DIRECTION, DMA_IRQ
 from context import SWITCH, TICK, Contexts
 from idle import IDLE_HANDLE, NAME, Startup
@@ -30,7 +30,7 @@ XINPUT_FEEDBACK = packet(0x24, b"\x11" + bytes(5) + b"\x02")
 
 class InputLoop(Lights, UsbPort, Startup):
     windows = ((BOARD - 8, 124), (RX - 8, LED_DMA + 244 - (RX - 8)),
-                       (CONTROLLER, size("Controller")), (STATE, WORK + 1024 - STATE), USER_PAGES,
+                       (CONTROLLER, CONTROLLER_SIZE), (STATE, WORK + 1024 - STATE), USER_PAGES,
                        (TX_DMA, RX_DMA + 68 - TX_DMA))
 
     def __init__(self, **kwargs):

@@ -1,6 +1,6 @@
-#include "profile/track.h"
-#include "reconstruction/ram.h"
+#include "profile/mapper.h"
 #include "profile/mapping.h"
+#include "profile/track.h"
 
 enum { JITTER_DIVISOR = 8 };
 
@@ -9,7 +9,7 @@ enum { JITTER_DIVISOR = 8 };
 void track_start_button(uint8_t binding, uint8_t delay)
 {
     for (uint8_t i = 0; i < TRACK_COUNT; ++i) {
-        MotionTrack *track = &controller.tracks[i];
+        MotionTrack *track = &mapper.tracks[i];
         if ((int8_t)track->type >= 0 || track->released)
             continue;
         const ButtonBinding *button = &mapping.buttons[binding];
@@ -20,7 +20,7 @@ void track_start_button(uint8_t binding, uint8_t delay)
         track->x = button->first * TRACK_SCALE;
         track->y = button->second * TRACK_SCALE;
         uint8_t adjustment[2];
-        controller.random_bytes(adjustment, sizeof adjustment);
+        mapper.random_bytes(adjustment, sizeof adjustment);
         track->x += (int8_t)adjustment[0] / JITTER_DIVISOR;
         track->y += (int8_t)adjustment[1] / JITTER_DIVISOR;
         track->target_x = track->x;
@@ -35,7 +35,7 @@ uint8_t track_start_motion(uint8_t binding, uint8_t delay)
 {
     unsigned i;
     for (i = 0; i < TRACK_COUNT; ++i) {
-        MotionTrack *track = &controller.tracks[i];
+        MotionTrack *track = &mapper.tracks[i];
         if ((int8_t)track->type >= 0 || track->released)
             continue;
         const MotionBinding *motion = &mapping.motion[binding];
@@ -46,7 +46,7 @@ uint8_t track_start_motion(uint8_t binding, uint8_t delay)
         track->x = motion->x * TRACK_SCALE;
         track->y = motion->y * TRACK_SCALE;
         uint8_t adjustment[2];
-        controller.random_bytes(adjustment, sizeof adjustment);
+        mapper.random_bytes(adjustment, sizeof adjustment);
         track->x += (int8_t)adjustment[0] / JITTER_DIVISOR;
         track->y += (int8_t)adjustment[1] / JITTER_DIVISOR;
         track->target_x = track->x;
@@ -75,7 +75,7 @@ void track_start_axis(uint8_t source)
     if (entry->type != MAP_FOLLOW && entry->type != MAP_EASE)
         return;
     for (uint8_t i = 0; i < TRACK_COUNT; ++i) {
-        MotionTrack *track = &controller.tracks[i];
+        MotionTrack *track = &mapper.tracks[i];
         if ((int8_t)track->type >= 0 || track->released)
             continue;
 
@@ -86,7 +86,7 @@ void track_start_axis(uint8_t source)
         track->y = entry->y * TRACK_SCALE;
         if (entry->type == MAP_FOLLOW) {
             uint8_t adjustment[2];
-            controller.random_bytes(adjustment, sizeof adjustment);
+            mapper.random_bytes(adjustment, sizeof adjustment);
             track->x += (int8_t)adjustment[0] / JITTER_DIVISOR;
             track->y += (int8_t)adjustment[1] / JITTER_DIVISOR;
         }
@@ -98,7 +98,7 @@ void track_start_axis(uint8_t source)
         track->delay = entry->delay;
         track->followed = 0;
         track->direction = 0;
-        controller.mapping.cooldown[axis] = 3;
+        mapper.state.cooldown[axis] = 3;
         break;
     }
 }

@@ -1,8 +1,11 @@
 #include "bluetooth/host_init.h"
-#include "system/bluetooth_events.h"
-#include "reconstruction/ram.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
+#include "system/bluetooth_events.h"
+#include "system/connection.h"
+#include "system/flags.h"
+#include "system/mode_state.h"
+#include "system/pacing.h"
 
 void host_start(void)
 {
@@ -11,18 +14,18 @@ void host_start(void)
 
 void host_restart(void)
 {
-    controller.incoming_link = 0;
-    controller.report_interval = 1;
-    controller.wireless_ready = 0;
-    controller.hid_ready = 0;
-    controller.disconnect_pending = 0;
-    controller.reconnect = 1;
-    controller.flags &= ~PEER_LINKED;
-    controller.connect_enabled = 0;
-    controller.connect_delay = 0;
-    controller.wireless_selected = 0;
-    controller.link_pending = 0;
-    controller.reconnect_time = 0;
-    controller.pending_mode = RECONNECT_MODE;
+    connection_set_incoming(0);
+    pacing_set_interval(1);
+    connection_set_wireless_ready(0);
+    connection_set_hid_ready(0);
+    connection_set_disconnect_pending(0);
+    connection_set_reconnect(1);
+    link_flags_clear(PEER_LINKED);
+    connection_set_connect_enabled(0);
+    connection_set_connect_delay(0);
+    connection_set_wireless_selected(0);
+    connection_set_link_pending(0);
+    connection_set_reconnect_time(0);
+    mode_state_set_pending(RECONNECT_MODE);
     host_start();
 }

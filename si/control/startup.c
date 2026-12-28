@@ -1,8 +1,8 @@
 #include "control/startup.h"
-#include "kernel/init.h"
 #include "control/board_power.h"
 #include "driver/gpio.h"
 #include "driver/power.h"
+#include "kernel/init.h"
 
 int app_version_check(void)
 {

@@ -1,5 +1,5 @@
-#include "bluetooth/le_submit.h"
 #include "bluetooth/le_queue.h"
+#include "bluetooth/le_submit.h"
 #include "driver/ccm.h"
 #include "kernel/fault.h"
 #include "kernel/interrupt.h"

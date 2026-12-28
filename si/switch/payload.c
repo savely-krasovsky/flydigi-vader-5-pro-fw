@@ -1,5 +1,5 @@
 #include "switch/reply.h"
-#include "reconstruction/ram.h"
+#include "system/peers.h"
 
 void switch_copy_payload(void *dest, const void *source, unsigned count)
 {
@@ -25,8 +25,7 @@ void switch_mode_reply(SwitchReplyPacket *packet)
  * address when placing it in the reply. */
 void switch_pair_peer(const SwitchPairingRequest *request)
 {
-    for (unsigned i = 0; i < sizeof controller.peer_address; i++)
-        controller.peer_address[sizeof controller.peer_address - 1 - i] = request->address[i];
+    peers_set_reversed_address(request->address);
 }
 
 /* Step 4 stops at the first difference. Restarting the exchange
@@ -35,7 +34,7 @@ bool switch_pair_matches(const SwitchPairingRequest *request)
 {
     uint8_t matched = 0;
     for (uint8_t i = 0; i < sizeof request->address; ++i) {
-        if (controller.peer_address[sizeof request->address - 1 - i] != request->address[i])
+        if (peers_state()->address[sizeof request->address - 1 - i] != request->address[i])
             break;
         ++matched;
     }
@@ -44,14 +43,15 @@ bool switch_pair_matches(const SwitchPairingRequest *request)
 
 void switch_pair_data(SwitchReply *reply)
 {
-    for (unsigned i = 0; i < sizeof controller.link_key; ++i)
-        reply->data[1 + i] = controller.link_key[sizeof controller.link_key - 1 - i] ^ 0xaa;
+    for (unsigned i = 0; i < sizeof peers_state()->link_key; ++i)
+        reply->data[1 + i] = peers_state()->link_key[sizeof peers_state()->link_key - 1 - i] ^ 0xaa;
 }
 
 void switch_device_address(SwitchReply *reply)
 {
-    for (unsigned i = 0; i < sizeof controller.local_address; i++)
-        reply->data[4 + i] = controller.local_address[sizeof controller.local_address - 1 - i];
+    for (unsigned i = 0; i < sizeof peers_state()->local_address; i++)
+        reply->data[4 + i] =
+            peers_state()->local_address[sizeof peers_state()->local_address - 1 - i];
 }
 
 /* SI clears each reply byte immediately after writing its user value. */

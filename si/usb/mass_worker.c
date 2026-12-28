@@ -1,8 +1,8 @@
-#include "usb/mass.h"
-#include "reconstruction/ram.h"
 #include "kernel/mutex.h"
 #include "kernel/semaphore.h"
 #include "kernel/task.h"
+#include "usb/mass.h"
+#include "usb/mass_state.h"
 
 /* The mass-storage task receives up to sixteen words. The stop
  * message carries a semaphore for acknowledging task shutdown. */
@@ -26,9 +26,9 @@ void mass_task(void)
             continue;
         switch (message.command) {
             case MASS_COMMAND:
-                mutex_lock(&controller.mass_lock, 0);
+                mutex_lock(&mass_state.lock, 0);
                 mass_execute(&message.payload);
-                mutex_unlock(&controller.mass_lock);
+                mutex_unlock(&mass_state.lock);
                 break;
             case MASS_STOP:
                 semaphore_post(message.payload.stopped);

@@ -1,6 +1,7 @@
 #ifndef SI_SWITCH_CALIBRATION_H
 #define SI_SWITCH_CALIBRATION_H
 
+#include "input/stick.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -13,12 +14,7 @@ typedef struct {
     uint8_t extra;
 } SwitchColors;
 
-/* Three bytes encode two little-endian 12-bit values. The sticks
- * have different orders for the centre and the two excursions. */
-typedef struct {
-    uint8_t low, shared, high;
-} StickPair;
-
+/* The sticks have different orders for the centre and the two excursions. */
 typedef struct {
     StickPair positive, center, negative;
 } LeftStick;
@@ -60,7 +56,7 @@ typedef struct {
     UserCalibration calibration;
 } SwitchUser;
 
-_Static_assert(sizeof(SwitchColors) == 13 && sizeof(StickPair) == 3, "Switch packed data");
+_Static_assert(sizeof(SwitchColors) == 13, "Switch packed data");
 _Static_assert(sizeof(SensorCalibration) == 24 && offsetof(SensorCalibration, gyro_scale) == 18,
                "sensor spans");
 _Static_assert(sizeof(SwitchFactory) == 192 && offsetof(SwitchFactory, sensors) == 0x20 &&

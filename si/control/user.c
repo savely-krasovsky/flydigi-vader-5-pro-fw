@@ -1,19 +1,34 @@
 #include "control/user.h"
-#include "control/gamepad.h"
-#include "control/reconnect.h"
-#include "system/bluetooth_events.h"
+#include "base/state.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/random_page.h"
+#include "control/gamepad.h"
+#include "control/reconnect.h"
+#include "control/task_state.h"
 #include "driver/br23.h"
-#include "system/battery.h"
+#include "driver/charger.h"
 #include "input/motion.h"
-#include "system/indicator.h"
-#include "lighting/render.h"
-#include "reconstruction/ram.h"
 #include "kernel/message.h"
 #include "kernel/task_config.h"
+#include "lighting/render.h"
+#include "system/battery.h"
+#include "system/bluetooth_events.h"
+#include "system/connection.h"
+#include "system/flags.h"
+#include "system/indicator.h"
+#include "system/mode_state.h"
+#include "system/pacing.h"
 #include "system/peers.h"
 #include <stdbool.h>
+
+MODULE_STATE struct {
+    uint8_t indicator_time;
+    uint8_t indicator_ticks;
+    uint8_t charge_samples;
+    uint8_t service_divider;
+} user_work;
+
+TaskState task_state;
 
 enum {
     USER_START = 0x400001,
@@ -33,14 +48,13 @@ static void indicator_tick(void)
 {
     /* The radio can change link state between the disable, connection
      * and idle checks. Each check samples the shared flags. */
-    const volatile Controller *pad = &controller;
-    ++controller.indicator_ticks;
-    if (pad->flags & INDICATOR_DISABLED)
+    ++user_work.indicator_ticks;
+    if (link_flags_test(INDICATOR_DISABLED))
         return;
-    ++controller.indicator_time;
+    ++user_work.indicator_time;
     /* The pending mode and the indicator byte are sampled together,
      * including during a wake transition. */
-    uint32_t pending = controller.pending_mode;
+    uint32_t pending = mode_state()->pending;
     bool paused = indicator_paused();
     if (pending == WAKE_MODE)
         return;
@@ -48,49 +62,49 @@ static void indicator_tick(void)
     if (paused)
         return;
 
-    if (!(pad->flags & PEER_LINKED)) {
-        if (idle && !(pad->flags & PEER_LINKED)) {
+    if (!link_flags_test(PEER_LINKED)) {
+        if (idle && !link_flags_test(PEER_LINKED)) {
             /* Snapshot both charge bytes before the blink test.
              * The debounce step takes a fresh connection sample. */
-            uint8_t active = pad->charge_active;
-            uint8_t level = pad->charge_level;
+            uint8_t active = charger_active();
+            uint8_t level = battery_state()->charge_level;
             if (!active)
                 return;
-            if (level != CHARGE_FULL_LEVEL && controller.indicator_ticks >= 51) {
-                controller.indicator_ticks = 0;
-                controller.indicator_reverse = !controller.indicator_reverse;
+            if (level != CHARGE_FULL_LEVEL && user_work.indicator_ticks >= 51) {
+                user_work.indicator_ticks = 0;
+                indicator_set_reverse(!indicator_state()->reverse);
             }
             return;
         }
-        if (controller.indicator_ticks <= controller.indicator_period)
+        if (user_work.indicator_ticks <= task_state.indicator_period)
             return;
-        controller.indicator_ticks = 0;
-        if (controller.mode == MODE_SWITCH) {
+        user_work.indicator_ticks = 0;
+        if (mode_state()->mode == MODE_SWITCH) {
             indicator_advance();
             return;
         }
-    } else if (controller.charge_active) {
-        if (controller.charge_level == CHARGE_FULL_LEVEL) {
+    } else if (charger_active()) {
+        if (battery_state()->charge_level == CHARGE_FULL_LEVEL) {
             indicator_refresh();
             return;
         }
-        if (controller.indicator_ticks < 51)
+        if (user_work.indicator_ticks < 51)
             return;
-        controller.indicator_ticks = 0;
-    } else if (controller.profile_mask >= 16) {
-        if (controller.indicator_ticks < 26)
+        user_work.indicator_ticks = 0;
+    } else if (indicator_state()->profile_mask >= 16) {
+        if (user_work.indicator_ticks < 26)
             return;
-        controller.indicator_ticks = 0;
+        user_work.indicator_ticks = 0;
     } else {
-        if (controller.battery_level <= 1) {
-            if (controller.indicator_ticks < 26)
+        if (battery_state()->level <= 1) {
+            if (user_work.indicator_ticks < 26)
                 return;
-            controller.indicator_ticks = 0;
-            if (controller.indicator_reverse) {
-                controller.indicator_reverse = 0;
+            user_work.indicator_ticks = 0;
+            if (indicator_state()->reverse) {
+                indicator_set_reverse(0);
                 indicator_refresh();
             } else {
-                controller.indicator_reverse = 1;
+                indicator_set_reverse(1);
             }
         } else {
             indicator_refresh();
@@ -100,10 +114,10 @@ static void indicator_tick(void)
 
     /* Searching, charging and unassigned profiles refresh on the
      * opposite edge to the low-battery warning. */
-    if (controller.indicator_reverse) {
-        controller.indicator_reverse = 0;
+    if (indicator_state()->reverse) {
+        indicator_set_reverse(0);
     } else {
-        controller.indicator_reverse = 1;
+        indicator_set_reverse(1);
         indicator_refresh();
     }
 }
@@ -113,110 +127,108 @@ static void indicator_tick(void)
  * shared delay in the meantime. */
 static uint8_t retry_timeout(void)
 {
-    volatile uint8_t *delay = &controller.retry_delay;
     /* A radio callback can update the retry state. Choose the action before
      * calling out and restart the timer for the selected phase afterwards. */
-    if (controller.retry_phase == RETRY_PAGE) {
-        if (controller.retry_ticks && !--controller.retry_ticks) {
+    if (connection_state()->retry_phase == RETRY_PAGE) {
+        if (connection_count_retry()) {
             bluetooth_connect();
-            controller.retry_phase = RETRY_CONNECT;
-            controller.retry_ticks = 0;
+            connection_set_retry_phase(RETRY_CONNECT);
+            connection_set_retry_ticks(0);
         }
-    } else if (controller.retry_phase == RETRY_CONNECT) {
-        if (controller.retry_ticks && !--controller.retry_ticks) {
+    } else if (connection_state()->retry_phase == RETRY_CONNECT) {
+        if (connection_count_retry()) {
             bluetooth_disconnect();
-            controller.flags |= RETRY_DISCONNECT;
-            controller.retry_phase = 0;
-            controller.retry_action = RETRY_PAGE;
-            *delay = RETRY_DELAY;
+            link_flags_set(RETRY_DISCONNECT);
+            connection_set_retry_phase(0);
+            connection_set_retry_action(RETRY_PAGE);
+            connection_set_retry_delay(RETRY_DELAY);
             return RETRY_DELAY;
         }
-    } else if (controller.retry_phase == RETRY_WAIT) {
-        if (controller.retry_ticks) {
-            uint16_t remaining = --controller.retry_ticks;
+    } else if (connection_state()->retry_phase == RETRY_WAIT) {
+        if (connection_state()->retry_ticks) {
+            bool expired = connection_count_retry();
             /* The radio can update the shared delay after each
              * disconnect sample, even before the count expires. */
-            const volatile Controller *pad = &controller;
-            bool ready = !(pad->disconnect_pending & 1);
-            if (ready && !remaining) {
+            bool ready = !(connection_state()->disconnect_pending & 1);
+            if (ready && expired) {
                 bluetooth_disconnect();
-                controller.flags |= RETRY_DISCONNECT;
-                controller.retry_action = RETRY_CONNECT;
-                *delay = RETRY_DELAY;
-                controller.retry_phase = 0;
+                link_flags_set(RETRY_DISCONNECT);
+                connection_set_retry_action(RETRY_CONNECT);
+                connection_set_retry_delay(RETRY_DELAY);
+                connection_set_retry_phase(0);
                 return RETRY_DELAY;
             }
         }
     }
-    return *delay;
+    return connection_state()->retry_delay;
 }
 
 static void switch_retry(uint8_t *peer)
 {
-    if (controller.mode != MODE_SWITCH || controller.mode_request == INCOMING_CONNECTION)
+    if (mode_state()->mode != MODE_SWITCH || mode_state()->request == INCOMING_CONNECTION)
         return;
 
     uint8_t delay = retry_timeout();
     if (!delay)
         return;
-    controller.retry_delay = --delay;
+    connection_set_retry_delay(--delay);
     if (delay)
         return;
-    if (controller.retry_action == RETRY_PAGE) {
-        controller.mode_flags |= CONNECT_REQUEST;
+    if (connection_state()->retry_action == RETRY_PAGE) {
+        mode_state_set_flags(mode_state()->flags | CONNECT_REQUEST);
         read_page_address(peer);
         radio_random_page(peer, 1000);
-        controller.retry_phase = RETRY_PAGE;
-        controller.retry_ticks = 150;
+        connection_set_retry_phase(RETRY_PAGE);
+        connection_set_retry_ticks(150);
     } else {
         bluetooth_connect();
-        controller.retry_phase = RETRY_CONNECT;
-        controller.retry_ticks = 400;
+        connection_set_retry_phase(RETRY_CONNECT);
+        connection_set_retry_ticks(400);
     }
 }
 
 static void charge_tick(void)
 {
-    if (!controller.charge_active) {
-        controller.charge_level = 0;
+    if (!charger_active()) {
+        battery_set_charge_level(0);
     } else if (!(GPIO_A->input & CHARGE_PIN)) {
-        if (controller.charge_samples)
-            --controller.charge_samples;
+        if (user_work.charge_samples)
+            --user_work.charge_samples;
         else
-            controller.charge_level = 1;
-    } else if (++controller.charge_samples >= 10) {
-        controller.charge_samples = 10;
-        controller.charge_level = CHARGE_FULL_LEVEL;
+            battery_set_charge_level(1);
+    } else if (++user_work.charge_samples >= 10) {
+        user_work.charge_samples = 10;
+        battery_set_charge_level(CHARGE_FULL_LEVEL);
     }
 }
 
 static void service_tick(void)
 {
-    if (++controller.service_divider < 10)
+    if (++user_work.service_divider < 10)
         return;
-    controller.service_divider = 0;
-    ++controller.service_time;
-    uint16_t elapsed = ++controller.reconnect_time;
-    if (controller.pending_mode == RECONNECT_MODE) {
-        const volatile Controller *pad = &controller;
+    user_work.service_divider = 0;
+    ++task_state.service_time;
+    uint16_t elapsed = connection_state()->reconnect_time + 1;
+    connection_set_reconnect_time(elapsed);
+    if (mode_state()->pending == RECONNECT_MODE) {
         /* The radio can change peer state during a disconnect.
          * Sample both bytes before restarting the window. */
-        uint8_t disconnect = pad->disconnect_pending;
-        uint8_t peer = pad->peer_state;
+        uint8_t disconnect = connection_state()->disconnect_pending;
+        uint8_t peer = connection_state()->peer;
         if (disconnect || peer) {
-            controller.reconnect_time = 0;
-            controller.service_requested = 1;
+            connection_set_reconnect_time(0);
+            task_state.service_requested = 1;
         } else {
             /* Keep the radio request sampled before the period check. */
-            uint8_t requested = pad->service_requested;
+            uint8_t requested = task_state.service_requested;
             uint16_t limit = reconnect_window(requested);
             if (!(elapsed % RECONNECT_PERIOD) && elapsed <= limit)
                 reconnect_if_requested(requested);
         }
-    } else if (controller.pending_mode == IDLE_MODE) {
-        uint16_t limit = reconnect_window(controller.service_requested);
+    } else if (mode_state()->pending == IDLE_MODE) {
+        uint16_t limit = reconnect_window(task_state.service_requested);
         if (elapsed > limit)
-            controller.reconnect_time = limit + 1;
+            connection_set_reconnect_time(limit + 1);
     }
 }
 
@@ -243,23 +255,24 @@ void user_task(void)
         if (task_wait(message) != MESSAGE_RECEIVED)
             continue;
         if (message[0] == USER_START) {
-            controller.stopping = 0;
+            task_state.stopping = 0;
             task_delay(1);
         } else if (message[0] == USER_TICK) {
             task_delay(1);
             /* Both requests can arrive during the delay. Any nonzero
              * stop request takes priority over an update pause. */
-            if (controller.stopping) {
+            if (task_state.stopping) {
                 task_post(user_name, USER_STOP, 0, NULL);
                 continue;
             }
-            if (controller.input_paused_for_update) {
+            if (pacing_state()->paused) {
                 /* Count one iteration after both delays. An incoming serial
                  * request can restart the counter during either delay. */
                 task_delay(2);
-                if (++controller.update_pause_count >= UPDATE_PAUSE_LIMIT) {
-                    controller.update_pause_count = 0;
-                    controller.input_paused_for_update = 0;
+                pacing_set_pause_count(pacing_state()->pause_count + 1);
+                if (pacing_state()->pause_count >= UPDATE_PAUSE_LIMIT) {
+                    pacing_set_pause_count(0);
+                    pacing_set_paused(0);
                 }
             } else {
                 service_inputs(page_address);

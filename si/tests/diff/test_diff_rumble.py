@@ -17,7 +17,7 @@ MOTORS = controller("motor")
 
 class MotorFeedback(Feedback):
     def decode_band(self, address, *_):
-        self.event("decode", address - self.at(CONTROLLER),
+        self.event("decode", self.origin(address) - CONTROLLER,
                    self.load(controller("rumble_level"), 1)[0])
         return next(self.activity)
 

@@ -718,7 +718,7 @@ def test_headers(elf, app):
         if classic:
             cases.extend([(channel, PACKET+7, b"Z"), (argument, PACKET+13, b"Q")])
         else:
-            cases.extend([(att, PACKET+7, b"Z"), (att, PACKET, b"P"), (le_handle, PACKET+1, b"Q"),
+            cases.extend([(att, PACKET+7, b"Z"), (att, PACKET, b"P"),
                           (le_handle, controller("att_channel"), b"xy"),
                           (request, PACKET+9, b"abcd"), (end, PACKET+12, b"T")])
         for trigger, destination, replacement in cases:
@@ -733,7 +733,14 @@ def test_headers(elf, app):
             pair.call("host_acl", PACKET, len(data))
             a, b = pair.both
             require(a.replace is None and b.replace is None, "ACL header observation reached")
-            require(a.changes == b.changes,
+            expected = a.changes
+            if not classic:
+                # The factory code stores the handle with the flags above it
+                # and then masks them. Here only the handle is stored.
+                require((le_handle+1, handle >> 8) in expected, "Unmasked LE handle")
+                expected = [change for change in expected
+                            if change not in ((le_handle+1, handle >> 8), (le_handle+1, 0))]
+            require(expected == b.changes,
                     f"Header writes at {trigger}: {a.changes} != {b.changes}")
             if trigger is None:
                 if classic:

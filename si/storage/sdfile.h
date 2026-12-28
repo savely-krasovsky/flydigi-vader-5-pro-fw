@@ -1,8 +1,8 @@
 #ifndef SI_SDFILE_H
 #define SI_SDFILE_H
 
-#include "storage/vfs.h"
 #include "driver/boot.h"
+#include "storage/vfs.h"
 
 extern const FileSystem sdfile_ops;
 extern const char sdfile_name[];

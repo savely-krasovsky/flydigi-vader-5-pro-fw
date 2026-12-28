@@ -277,7 +277,8 @@ def test_messages(elf, app):
         cpu.store(at("le_info", "public_address"), bytes(6))
         cpu.regs[RANDOM] = 0xA5
         cpu.regs.update({PORT+offset: offset for offset in range(0, 28, 4)})
-    pair.call("le_set_public_address")
+    # The factory code finds the address itself.
+    pair.call("le_set_public_address", pair.address(controller("le_address")))
     require(pair.factory.load(at("le_info", "public_address"), 6) == LOCAL, "Board LE address")
     pair.call("le_wake")
 

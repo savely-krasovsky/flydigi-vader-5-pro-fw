@@ -55,7 +55,8 @@ class StackTrace:
                 args = [machine.text(arg) for arg in args]
             else:
                 own = *stacks, range(FLASH, machine.flash_code_end)
-                args = ["own" if any(arg in area for area in own) else arg for arg in args]
+                args = ["own" if any(arg in area for area in own) else machine.origin(arg)
+                        for arg in args]
             self.calls.append((service, args))
 
     def switched(self, machine):
@@ -122,6 +123,14 @@ class StackPair:
         for machine in self.both:
             require(machine.stack_trace is None, "Stack trace already active")
             machine.stack_trace = StackTrace()
+
+    def skip(self):
+        """Startup copies and clears the same state in other pieces, because it
+        is spread over the modules here. The caller compares the result."""
+        for machine in self.both:
+            trace = machine.stack_trace
+            trace.calls.clear()
+            trace.switches = [(0, *owner) for _, *owner in trace.switches]
 
     def check(self):
         left, right = (machine.stack_trace.calls for machine in self.both)

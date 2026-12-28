@@ -1,5 +1,10 @@
+#include "base/state.h"
 #include "bluetooth/tws.h"
-#include "reconstruction/ram.h"
+
+MODULE_STATE struct {
+    uint8_t samples;
+    uint8_t balance;
+} tws_power_vote;
 
 enum { POWER_PERIOD = 1000, POWER_THRESHOLD = 10, POWER_SAMPLES = 5 };
 
@@ -10,7 +15,7 @@ int tws_power_build(LmpConnection *link, uint8_t *output, int option)
     (void)link;
     (void)output;
     (void)option;
-    return controller.tws_power_samples != 0;
+    return tws_power_vote.samples != 0;
 }
 
 int tws_power_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *reply)
@@ -33,11 +38,11 @@ void tws_power_receive(LmpConnection *link, uint8_t *data, int length)
     (void)length;
     uint16_t sample = data[0] | data[1] << 8;
     if (sample < POWER_THRESHOLD) {
-        controller.tws_power_samples = 0;
-        controller.tws_power_balance = 0;
-    } else if (++controller.tws_power_samples >= POWER_SAMPLES) {
-        controller.tws_power_samples = 0;
-        controller.tws_power_balance = 1;
+        tws_power_vote.samples = 0;
+        tws_power_vote.balance = 0;
+    } else if (++tws_power_vote.samples >= POWER_SAMPLES) {
+        tws_power_vote.samples = 0;
+        tws_power_vote.balance = 1;
     }
 }
 

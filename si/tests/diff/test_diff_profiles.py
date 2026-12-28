@@ -178,8 +178,8 @@ def test_profiles(elf, app):
         slot = {19: 0, 18: 1, 15: 3 if alternate else 2}.get(selected)
         peer = records[116] if slot is None else records[119][22*slot:22*slot+22]
         require(a.active_peer() == peer, "Active peer")
-        require(a.load(controller("local_key"), 32) ==
-                (records[126][4:36] if alternate else bytes(32)),
+        require(a.load(controller("local_key"), 16) ==
+                (records[126][4:20] if alternate else bytes(16)),
                 "Flashplay profile validation")
         require(a.load(controller("sticks"), 24) ==
                 (records[118][26:50] if option else state[sticks:sticks+24]),

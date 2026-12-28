@@ -1,8 +1,8 @@
-#include "usb/endpoint.h"
 #include "driver/br23.h"
-#include "reconstruction/ram.h"
 #include "kernel/interrupt.h"
 #include "usb/controller.h"
+#include "usb/endpoint.h"
+#include "usb/usb_state.h"
 
 uint8_t control_dma[USB_DMA_STRIDE] __attribute__((section(".usb_ep0")));
 UsbBulkBuffers usb_bulk __attribute__((section(".usb_msd_dma")));
@@ -46,7 +46,7 @@ static inline uint32_t *endpoint_entry(uint32_t *table, unsigned endpoint)
 
 void usb_set_rx_bank(unsigned endpoint, uint8_t *buffer)
 {
-    UsbEndpoints *endpoints = controller.endpoints[0];
+    UsbEndpoints *endpoints = usb_state.endpoints[0];
     if (endpoints)
         *endpoint_entry(endpoints->rx_bank, endpoint) = (uintptr_t)buffer;
 }
@@ -65,7 +65,7 @@ void usb_disable_rx(int endpoint)
 void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint8_t *buffer)
 {
     if (address & USB_IN) {
-        UsbEndpoints *endpoints = controller.endpoints[0];
+        UsbEndpoints *endpoints = usb_state.endpoints[0];
         unsigned endpoint = address & 15;
         if (endpoints) {
             if (!endpoint) {
@@ -92,7 +92,7 @@ void usb_open_endpoint(unsigned address, UsbTransfer type, bool interrupts, uint
     } else {
         unsigned endpoint = address;
         usb_assign_rx(0, endpoint, buffer);
-        UsbEndpoints *endpoints = controller.endpoints[0];
+        UsbEndpoints *endpoints = usb_state.endpoints[0];
         if (endpoints)
             *endpoint_entry(endpoints->rx_size, endpoint) = USB_PACKET_SIZE;
         critical_enter();

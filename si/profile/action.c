@@ -1,6 +1,6 @@
-#include "profile/track.h"
+#include "profile/mapper.h"
 #include "profile/mapping.h"
-#include "reconstruction/ram.h"
+#include "profile/track.h"
 #include <stdbool.h>
 
 /* Ownership of an analog contact can pass to a button without releasing
@@ -8,7 +8,7 @@
 static void replace(const ButtonBinding *binding)
 {
     for (uint8_t i = 0; i < TRACK_COUNT; i++) {
-        MotionTrack *track = &controller.tracks[i];
+        MotionTrack *track = &mapper.tracks[i];
         if (!TRACK_REPLACEABLE(track->type))
             continue;
         track->type = binding->type;
@@ -26,7 +26,7 @@ static void replace(const ButtonBinding *binding)
 static void start_sequence(unsigned row)
 {
     for (uint8_t i = 0; i < TRACK_COUNT; i++) {
-        const MotionTrack *track = &controller.tracks[i];
+        const MotionTrack *track = &mapper.tracks[i];
         if (track->type == MAP_SEQUENCE && track->binding == (uint8_t)row)
             return;
         if (track->type == MAP_SEQUENCE_RELEASE && track->binding == (uint8_t)row)
@@ -35,7 +35,7 @@ static void start_sequence(unsigned row)
             return;
     }
     for (uint8_t i = 0; i < TRACK_COUNT; i++) {
-        MotionTrack *track = &controller.tracks[i];
+        MotionTrack *track = &mapper.tracks[i];
         if ((int8_t)track->type >= 0 || track->released)
             continue;
         track->active = 0;
@@ -56,9 +56,9 @@ static void start_sequence(unsigned row)
 
 static void lock_center(void)
 {
-    controller.mapping.anchor.x = 1024;
-    controller.mapping.anchor.y = 1024;
-    MotionTrack *track = &controller.tracks[TRACK_COUNT - 1];
+    mapper.state.anchor.x = 1024;
+    mapper.state.anchor.y = 1024;
+    MotionTrack *track = &mapper.tracks[TRACK_COUNT - 1];
     track->active = 0;
     track->type = MAP_CENTER;
     track->source = UNBOUND;
@@ -79,13 +79,13 @@ static void lock_center(void)
 static void drag(unsigned row, int source)
 {
     for (uint8_t i = 0; i < TRACK_COUNT; i++)
-        if (controller.tracks[i].type == MAP_DRAG && controller.tracks[i].source == source)
+        if (mapper.tracks[i].type == MAP_DRAG && mapper.tracks[i].source == source)
             return;
 
     uint8_t i = track_start_motion(row, 0);
     if (i >= TRACK_COUNT)
         return;
-    MotionTrack *track = &controller.tracks[i];
+    MotionTrack *track = &mapper.tracks[i];
     uint8_t duration = track->duration - 3;
     if (track->duration < 5) {
         duration = 2;
@@ -97,7 +97,7 @@ static void drag(unsigned row, int source)
 
 static void motion_action(unsigned row, int source)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     const MotionBinding *motion = &mapping.motion[row];
     uint8_t released = 0;
     switch ((int8_t)motion->type) {
@@ -121,7 +121,7 @@ static void motion_action(unsigned row, int source)
             for (uint8_t i = 0; i < TRACK_COUNT; i++) {
                 /* A report can consume a release and hand the contact
                  * to the next owner before the scan advances. */
-                MotionTrack *track = &controller.tracks[i];
+                MotionTrack *track = &mapper.tracks[i];
                 if (track->type == MAP_MOTION) {
                     track_release(i);
                     released = 1;
@@ -154,7 +154,7 @@ static void motion_action(unsigned row, int source)
             return;
         case MAP_HOLD:
             for (uint8_t i = 0; i < TRACK_COUNT; i++)
-                if (controller.tracks[i].type == MAP_HOLD) {
+                if (mapper.tracks[i].type == MAP_HOLD) {
                     track_release(i);
                     released = 1;
                 }
@@ -187,7 +187,7 @@ void mapping_press(int source)
                 break;
             case MAP_DELAYED:
                 for (uint8_t i = 0; i < TRACK_COUNT; i++)
-                    if (TRACK_REPLACEABLE(controller.tracks[i].type)) {
+                    if (TRACK_REPLACEABLE(mapper.tracks[i].type)) {
                         track_start_button(row, 8);
                         return;
                     }
@@ -197,7 +197,7 @@ void mapping_press(int source)
                 replace(binding);
                 break;
             case MAP_PULSE:
-                controller.mapping.pulse_ticks = 18;
+                mapper.state.pulse_ticks = 18;
                 break;
             case MAP_SEQUENCE:
             case MAP_SEQUENCE_RELEASE:

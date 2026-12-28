@@ -2,8 +2,10 @@
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp_event.h"
-#include "reconstruction/ram.h"
+#include "bluetooth/tws_stream.h"
 #include "kernel/interrupt.h"
+
+TwsStream tws_stream;
 
 /* After eight stalled polls the controller drains audio directly to the
  * host. It waits for a full queue before resuming regular synchronization. */
@@ -19,8 +21,8 @@ enum {
 
 static void tws_discard_clocks(void)
 {
-    TwsDataState *state = &controller.tws_data;
-    ListHead *head = &controller.tws_pending;
+    TwsDataState *state = &tws_stream.data;
+    ListHead *head = &tws_stream.pending;
     for (ReceivePacket *packet = (ReceivePacket *)head->next, *next; (ListHead *)packet != head;
          packet = next) {
         next = (ReceivePacket *)packet->queue.next;
@@ -46,8 +48,8 @@ static inline int pending_audio(uint16_t channel)
 {
     int queued = 0;
     interrupt_lock();
-    if (controller.tws_state == LINK_SYNCHRONIZED) {
-        ListHead *head = &controller.tws_pending;
+    if (tws_stream.state == LINK_SYNCHRONIZED) {
+        ListHead *head = &tws_stream.pending;
         LIST_FOR_EACH_SAFE(entry, head)
         {
             ReceivePacket *packet = (ReceivePacket *)entry;
@@ -61,10 +63,10 @@ static inline int pending_audio(uint16_t channel)
 
 static inline void drain_audio(LmpConnection *link)
 {
-    TwsDataState *state = &controller.tws_data;
+    TwsDataState *state = &tws_stream.data;
     state->missing_count = TWS_FLUSH_AUDIO;
     state->acknowledged = 0;
-    ListHead *head = &controller.tws_pending;
+    ListHead *head = &tws_stream.pending;
     for (ListHead *entry = head->next, *next; entry != head; entry = next) {
         next = entry->next;
         ReceivePacket *packet = (ReceivePacket *)entry;
@@ -82,7 +84,7 @@ static inline void drain_audio(LmpConnection *link)
 
 static inline void recover_audio(LmpConnection *link)
 {
-    TwsAudioFlow *audio = &controller.tws_data.audio;
+    TwsAudioFlow *audio = &tws_stream.data.audio;
     if (!audio->recovery) {
         if ((int)lmp_audio_queued(link) < LOW_WATER) {
             if (audio->stalls < MAX_STALLS) {
@@ -117,7 +119,7 @@ static inline void recover_audio(LmpConnection *link)
 int tws_data_build(LmpConnection *link, uint8_t *output, int option)
 {
     (void)option;
-    TwsDataState *state = &controller.tws_data;
+    TwsDataState *state = &tws_stream.data;
     state->received = 0;
     state->offset = 0;
     if (state->discard_count)
@@ -146,8 +148,8 @@ int tws_data_build(LmpConnection *link, uint8_t *output, int option)
 
 static inline void acknowledge_packets(const TwsDataRequest *request)
 {
-    ListHead *head = &controller.tws_pending;
-    LmpConnection *link = controller.tws_connection;
+    ListHead *head = &tws_stream.pending;
+    LmpConnection *link = tws_stream.connection;
     unsigned count = request->count;
     const uint32_t *clock = request->clocks;
     for (ListHead *entry = head->next, *next; entry != head; entry = next) {
@@ -175,7 +177,7 @@ int tws_data_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *r
         return 0;
     const TwsDataRequest *request = (const TwsDataRequest *)data;
     TwsDataReply *response = (TwsDataReply *)reply;
-    TwsDataState *state = &controller.tws_data;
+    TwsDataState *state = &tws_stream.data;
     uint32_t acknowledged = request->acknowledged;
     state->acknowledged = 0;
     response->count = 0;
@@ -187,7 +189,7 @@ int tws_data_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *r
         tws_discard_clocks();
     if (length > 4)
         acknowledge_packets(request);
-    ListHead *head = &controller.tws_pending;
+    ListHead *head = &tws_stream.pending;
     LIST_FOR_EACH_SAFE(entry, head)
     {
         ReceivePacket *packet = (ReceivePacket *)entry;

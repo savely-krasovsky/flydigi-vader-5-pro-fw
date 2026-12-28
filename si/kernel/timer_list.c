@@ -1,10 +1,11 @@
 #include "kernel/timer_list.h"
-#include "reconstruction/initial.h"
-#include "reconstruction/ram.h"
 #include "kernel/interrupt.h"
-#include "kernel/timer_allocate.h"
-#include "kernel/trace.h"
+#include "kernel/semaphore.h"
 #include "kernel/task_timer.h"
+#include "kernel/timer_allocate.h"
+#include "kernel/timer_clock_state.h"
+#include "kernel/timer_queues.h"
+#include "kernel/trace.h"
 
 Timer timer_pool[2];
 
@@ -40,7 +41,7 @@ static Timer *new_task_timer(void *argument, TimerCallback callback, uint32_t ms
     timer->cancelled = 0;
     timer->posting = 0;
     timer->once = once;
-    timer->deadline = runtime.jiffies + ms / TICK_MS;
+    timer->deadline = jiffies + ms / TICK_MS;
     timer_assign_owner(timer, callback);
     return timer;
 }
@@ -51,11 +52,11 @@ uint16_t schedule_task_timer(void *argument, TimerCallback callback, uint32_t ms
     if (!timer)
         return 0;
     interrupt_lock();
-    timer_assign_id(timer, &runtime.timers.normal);
+    timer_assign_id(timer, &timer_queues.normal);
     uint16_t id = timer->id;
-    timer_append(timer, &runtime.timers.normal);
+    timer_append(timer, &timer_queues.normal);
     interrupt_unlock();
-    semaphore_post(&controller.timer_ready);
+    semaphore_post(&timer_clock.ready);
     return id;
 }
 

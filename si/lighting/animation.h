@@ -26,4 +26,6 @@ void animation_load_header(void);
 void animation_select(AnimationBank bank, AnimationMode mode);
 void animation_loop(AnimationBank bank);
 
+unsigned animation_bank(void);
+
 #endif

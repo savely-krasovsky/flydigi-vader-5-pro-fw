@@ -1,7 +1,12 @@
 #include "link/exchange.h"
 #include "driver/buttons.h"
+#include "driver/charger.h"
+#include "feedback/rumble.h"
 #include "link/board.h"
-#include "reconstruction/ram.h"
+#include "link/bus_state.h"
+#include "system/cable.h"
+#include "system/flags.h"
+#include "system/mode_state.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -9,12 +14,11 @@ enum { PAIR_CABLE = 0x10, PAIR_WIRELESS = 0x30, LINK_NONE = 0, LINK_POWER = 1, L
 FrameResult exchange_report(void)
 {
     /* The SPI interrupt samples connection state shared with the USB and Bluetooth tasks. */
-    const volatile Controller *pad = &controller;
     ButtonSample keys = buttons_read();
-    bool powered = pad->input_power;
-    bool configured = controller.link_state & 1;
+    bool powered = charger_input_present();
+    bool configured = cable_state()->linked & 1;
     bool report_host = !powered || configured;
-    uint8_t link = report_host ? (pad->flags & USB_HOST ? LINK_HOST : LINK_NONE) : LINK_POWER;
+    uint8_t link = report_host ? (link_flags_test(USB_HOST) ? LINK_HOST : LINK_NONE) : LINK_POWER;
 
     board_update_pairing();
     /* Bluetooth and Flashplay publish motor levels outside the SPI handler.
@@ -24,7 +28,7 @@ FrameResult exchange_report(void)
     Frame reply;
     frame_init(&reply, EXCHANGE);
     BoardReport *report = &reply.report;
-    uint8_t kind = pad->flags & USB_HOST ? PAIR_CABLE : PAIR_WIRELESS;
+    uint8_t kind = link_flags_test(USB_HOST) ? PAIR_CABLE : PAIR_WIRELESS;
     report->pairing = kind | (board.pairing & 15);
     /* Main takes a little-endian mask at an odd offset. */
     report->buttons[0] = keys.mask;
@@ -42,10 +46,15 @@ FrameResult exchange_report(void)
 void exchange_receive(const uint8_t sample[sizeof(MainSample)])
 {
     board_update_pairing();
-    if (controller.mode == MODE_SWITCH) {
-        board.left = controller.motors[MOTOR_LEFT];
-        board.right = controller.motors[MOTOR_RIGHT];
+    if (mode_state()->mode == MODE_SWITCH) {
+        board.left = rumble_motor(MOTOR_LEFT);
+        board.right = rumble_motor(MOTOR_RIGHT);
     }
-    memcpy(&controller.sample, sample, sizeof controller.sample);
+    memcpy(&bus_state.sample, sample, sizeof bus_state.sample);
     exchange_report();
+}
+
+const volatile MainSample *main_sample(void)
+{
+    return &bus_state.sample;
 }

@@ -1,12 +1,15 @@
-#include "bluetooth/host.h"
 #include "bluetooth/acl_reply.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/channels.h"
+#include "bluetooth/classic_session.h"
+#include "bluetooth/classic_templates.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
+#include "bluetooth/host.h"
 #include "bluetooth/services.h"
-#include "bluetooth/classic_templates.h"
-#include "reconstruction/ram.h"
+#include "system/connection.h"
+#include "system/mode_state.h"
+#include "system/pacing.h"
 
 enum { SERVICE_SEARCH = 2, SERVICE_ATTRIBUTE = 4, SEARCH_ATTRIBUTE = 6 };
 enum { HID_GET_REPORT = 0x41, HID_SUSPEND = 0x15 };
@@ -18,7 +21,7 @@ typedef struct {
 static inline void search_channel(SearchReply *reply, uint8_t handle)
 {
     reply->handle = handle;
-    const uint8_t *channel = (const uint8_t *)&controller.channels.remote_sdp;
+    const uint8_t *channel = (const uint8_t *)&classic_session.channels.remote_sdp;
     reply->channel[0] = channel[0];
     reply->channel[1] = channel[1];
 }
@@ -28,7 +31,7 @@ static inline void send_search(SearchReply *reply, SearchRequest origin, unsigne
     reply->transaction[0] = origin.transaction[0];
     reply->transaction[1] = origin.transaction[1];
     hci_send_acl((uint8_t *)reply + 1, size - 1);
-    controller.acl_sent++;
+    pacing_set_sent(pacing_state()->sent + 1);
 }
 
 /* Empty replies contain their H4 header. For a match the catalog holds
@@ -66,9 +69,9 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
      * The paged attribute sender uses the shared transfer state. */
     SearchRequest origin = {.handle = request.handle};
     origin.transaction[0] = request.identifier;
-    controller.sdp.transaction[0] = origin.transaction[0];
+    classic_session.sdp.transaction[0] = origin.transaction[0];
     origin.transaction[1] = packet[10];
-    controller.sdp.transaction[1] = origin.transaction[1];
+    classic_session.sdp.transaction[1] = origin.transaction[1];
     switch (packet[8]) {
         case SERVICE_SEARCH:
             packet[8] = 0;
@@ -95,7 +98,7 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
             uint8_t continuation = packet[21 + size];
             uint8_t record = packet[16];
             if (!continuation)
-                controller.sdp_phase = SDP_IDLE;
+                classic_session.sdp_phase = SDP_IDLE;
             unsigned handle = group << 8 | record;
             if (handle == 0x100)
                 sdp_attributes(SDP_HID, SDP_ATTRIBUTE_REPLY);
@@ -112,7 +115,7 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
             }
             unsigned service = low | high << 8;
             if (packet[length - 3] != 2 && !packet[length - 1])
-                controller.sdp_phase = SDP_IDLE;
+                classic_session.sdp_phase = SDP_IDLE;
             switch (service) {
                 case SDP_ALL:
                     sdp_attributes(SDP_ALL, SDP_SEARCH_ATTRIBUTE_REPLY);
@@ -135,9 +138,9 @@ static void sdp_receive(uint8_t *packet, uint16_t length, ClassicRequest request
 static void hid_control(const uint8_t *packet, uint8_t report)
 {
     if (packet[8] == HID_SUSPEND) {
-        controller.wired_requested = 1;
+        connection_set_wired_requested(1);
     } else if ((packet[8] & 0xa0) != 0xa0) {
-        if (packet[8] == HID_GET_REPORT && report == 4 && controller.mode == MODE_BLUETOOTH)
+        if (packet[8] == HID_GET_REPORT && report == 4 && mode_state()->mode == MODE_BLUETOOTH)
             hid_handshake(2);
         else
             hid_handshake(0);
@@ -146,23 +149,23 @@ static void hid_control(const uint8_t *packet, uint8_t report)
 
 void classic_acl(uint8_t *packet, uint16_t length, uint8_t handle, AclReplies *replies)
 {
-    bt_copy16(&controller.classic_channel, packet + 6);
+    bt_copy16(&classic_session.channel, packet + 6);
     ClassicRequest request = {.handle = handle};
-    uint8_t *argument = (uint8_t *)&controller.channel_argument;
+    uint8_t *argument = (uint8_t *)&classic_session.channel_argument;
     request.identifier = packet[9];
-    controller.request_id = request.identifier;
+    classic_session.request_id = request.identifier;
     request.argument[0] = packet[12];
     argument[0] = request.argument[0];
     request.argument[1] = packet[13];
     argument[1] = request.argument[1];
 
-    uint16_t channel = controller.classic_channel;
+    uint16_t channel = classic_session.channel;
     if (channel == SIGNALING_CHANNEL)
         channels_signal(packet, request, &replies->secondary->signal);
-    else if (channel == controller.channels.local_sdp)
+    else if (channel == classic_session.channels.local_sdp)
         sdp_receive(packet, length, request, &replies->secondary->search);
-    else if (channel == controller.channels.local_control)
+    else if (channel == classic_session.channels.local_control)
         hid_control(packet, request.identifier);
-    else if (channel == controller.channels.local_interrupt)
+    else if (channel == classic_session.channels.local_interrupt)
         hid_output(packet, request);
 }

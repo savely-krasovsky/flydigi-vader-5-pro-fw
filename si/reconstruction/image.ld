@@ -17,8 +17,6 @@ __external_size = 0;
 
 __bss_start = ABSOLUTE(ADDR(.bss.feedback));
 __bss_size = ADDR(.bss.usb_dma) - __bss_start;
-__extra_bss_start = ADDR(.bss.private);
-__extra_bss_size = SIZEOF(.bss.private);
 
 SECTIONS
 {
@@ -26,10 +24,12 @@ SECTIONS
     INCLUDE reconstruction/data.ld
     INCLUDE reconstruction/ram.ld
 
-    /* State without a place of its own fills the gap after the RAM image.
-     * Reset clears it as the second BSS range. */
-    .bss.private __ram_size (NOLOAD) : { *(.bss .bss.* COMMON) . = ALIGN(4); }
-    ASSERT(. <= ADDR(.irq_stack), "Private state overlaps the interrupt stack")
+    /* The state of the modules takes the place of the struct in which 3.6.0.5
+     * keeps most of it, so that the radio buffers and the heap stay where
+     * they are there. It comes last here: every other section has taken its
+     * variables by then. */
+    .bss.modules 0x7310 (NOLOAD) : { *(.bss .bss.* COMMON) . = ALIGN(4); }
+    ASSERT(. <= ADDR(.bss.classic_exchange), "The state of the modules overlaps the radio buffers")
 
     .text __flash_start : AT(__flash_start) {
         KEEP(*(.text.si_reset))

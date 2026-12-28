@@ -19,4 +19,9 @@ void hid_output(const uint8_t *packet, ClassicRequest request);
  * its USB port is still in use. */
 void bluetooth_release_usb(void);
 
+/* The public LE address is derived from the Classic one. */
+void le_identify(const uint8_t classic[6]);
+void le_set_local_key(const uint8_t key[16]);
+void host_reset(void);
+
 #endif

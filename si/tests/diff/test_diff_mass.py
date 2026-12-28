@@ -3,7 +3,7 @@
 from itertools import product
 
 from addresses import at, field, size
-from board import CONTROLLER, controller
+from board import CONTROLLER, CONTROLLER_SIZE, controller
 from kernel import SCHEDULER_WINDOWS
 from machine import require
 from media import MASS_LOCK, NAME, STORAGE, Media
@@ -19,7 +19,7 @@ MASS = controller("mass")
 
 def test_mass(elf, app):
     def create():
-        pair = UsbCallbacks(elf, app, ((CONTROLLER, size("Controller")), (STATE, 1024),
+        pair = UsbCallbacks(elf, app, ((CONTROLLER, CONTROLLER_SIZE), (STATE, 1024),
                                         (at("heap_end"), 12), (at("free_list"), 8),
                                         (0x2cc00, 0x3380)), Endpoint)
         for cpu in pair.both:
@@ -87,7 +87,7 @@ def test_mass(elf, app):
 
 
 def test_media(elf, app):
-    pair = UsbCallbacks(elf, app, ((CONTROLLER, size("Controller")),
+    pair = UsbCallbacks(elf, app, ((CONTROLLER, CONTROLLER_SIZE),
                                     (STORAGE, size("MassStorage")), (HANDLE, 128),
                                     (STATE, 256), (at("usb_bulk"), size("usb_bulk")),
                                     *SCHEDULER_WINDOWS), Media)

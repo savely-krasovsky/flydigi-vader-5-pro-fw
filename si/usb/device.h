@@ -83,4 +83,6 @@ void usb_suspend(void);
 /* Provided by control/: ends the Bluetooth connection before a mode reset. */
 void usb_release_radio(void);
 
+void usb_events_reset(void);
+
 #endif

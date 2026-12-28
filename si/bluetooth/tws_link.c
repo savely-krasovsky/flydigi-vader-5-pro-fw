@@ -1,4 +1,4 @@
-#include "bluetooth/tws.h"
+#include "base/state.h"
 #include "bluetooth/access_code.h"
 #include "bluetooth/afh.h"
 #include "bluetooth/classic_clock.h"
@@ -6,8 +6,13 @@
 #include "bluetooth/format.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_receive.h"
-#include "reconstruction/ram.h"
+#include "bluetooth/tws.h"
 #include <string.h>
+
+MODULE_STATE struct {
+    uint8_t pending;
+    uint32_t hash;
+} tws_link_check;
 
 enum { SUPERVISION_UNIT = 800, REFRESH_INTERVAL = 30, ESCO_INTERVAL = 5, SLOT_US = 625 };
 
@@ -43,19 +48,19 @@ int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
     uint32_t hash = 5381;
     for (unsigned i = 0; i < sizeof *state; ++i)
         hash = hash * 33 + output[i];
-    if (controller.tws_link_hash != hash || tws_repeats >= REFRESH_INTERVAL) {
-        controller.tws_link_hash = hash;
-        controller.tws_link_pending = 1;
+    if (tws_link_check.hash != hash || tws_repeats >= REFRESH_INTERVAL) {
+        tws_link_check.hash = hash;
+        tws_link_check.pending = 1;
         tws_repeats = 0;
         return sizeof *state;
     }
     ++tws_repeats;
-    uint8_t pending = controller.tws_link_pending;
+    uint8_t pending = tws_link_check.pending;
     if (!pending)
         return 0;
     if (option)
         return sizeof *state;
-    controller.tws_link_pending = 0;
+    tws_link_check.pending = 0;
     return 0;
 }
 

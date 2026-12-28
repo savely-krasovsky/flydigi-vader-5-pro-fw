@@ -80,7 +80,7 @@ class PowerRead(Configuration):
     def read_record(self, key, dst, capacity, unused):
         result = super().read_record(key, dst, capacity, unused)
         if key == 601:
-            require(dst == controller("settings.rf_power") and capacity == 1,
+            require(dst == self.at(controller("settings.rf_power")) and capacity == 1,
                     "RF record destination")
             self.watching = True
         return result

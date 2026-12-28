@@ -1,8 +1,8 @@
 #ifndef SI_BLUETOOTH_PACKET_POOL_H
 #define SI_BLUETOOTH_PACKET_POOL_H
 
-#include <stdbool.h>
 #include "base/list.h"
+#include <stdbool.h>
 
 /* The HCI and LE pools leave claimed packets on the queue until release. */
 typedef struct {
@@ -25,5 +25,12 @@ void packet_push(void *data);
 void *packet_pop(PacketPool *pool);
 bool packet_pool_empty(PacketPool *pool);
 void packet_pool_clear(PacketPool *pool);
+
+typedef struct {
+    PacketPool *rx;
+    PacketPool *tx;
+} LePools;
+
+extern LePools le_pools;
 
 #endif

@@ -1,6 +1,8 @@
 #include "profile/mapping.h"
-#include "reconstruction/ram.h"
+#include "profile/mapper.h"
 #include <string.h>
+
+Mapper mapper;
 
 Mapping mapping = {.signature = MAPPING_SIGNATURE,
                    .version = MAPPING_CURRENT,
@@ -22,8 +24,8 @@ void mapping_clear(void)
 {
     memset(&mapping, UNBOUND, sizeof mapping);
     for (unsigned i = 0; i < TRACK_COUNT; i++)
-        controller.mapping.priority[i] = NO_MOTION_BINDING;
-    controller.mapping.has_replacement = 0;
+        mapper.state.priority[i] = NO_MOTION_BINDING;
+    mapper.state.has_replacement = 0;
 }
 
 void mapping_validate(const Mapping *profile)
@@ -31,4 +33,14 @@ void mapping_validate(const Mapping *profile)
     if (profile->signature != MAPPING_SIGNATURE ||
         (profile->version != MAPPING_LEGACY && profile->version != MAPPING_CURRENT))
         mapping_clear();
+}
+
+void mapping_start(int (*random_bytes)(uint8_t *output, uint8_t length))
+{
+    mapper.random_bytes = random_bytes;
+    mapping_validate(&mapping);
+    memset(&mapper.state, 0, sizeof mapper.state);
+    memset(mapper.tracks, 0, sizeof mapper.tracks);
+    mapper.state.motion_enabled = 1;
+    mapping_index();
 }

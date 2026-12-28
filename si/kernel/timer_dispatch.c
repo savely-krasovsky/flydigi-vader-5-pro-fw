@@ -1,14 +1,15 @@
-#include "kernel/timer_clock.h"
-#include "kernel/timer.h"
-#include "kernel/timer_clock_config.h"
-#include "kernel/timer_list.h"
-#include "kernel/timer_allocate.h"
+#include "kernel/interrupt.h"
+#include "kernel/semaphore.h"
 #include "kernel/task_config.h"
 #include "kernel/task_timer.h"
-#include "kernel/interrupt.h"
-#include "reconstruction/initial.h"
-#include "reconstruction/ram.h"
+#include "kernel/timer.h"
+#include "kernel/timer_allocate.h"
+#include "kernel/timer_clock.h"
+#include "kernel/timer_clock_config.h"
+#include "kernel/timer_clock_state.h"
+#include "kernel/timer_list.h"
 
+#include "kernel/timer_queues.h"
 #include "kernel/timer_release.h"
 
 void timer_unlink(ListHead *entry)
@@ -42,14 +43,14 @@ void timer_remove(Timer *timer)
             Timer *timer = (Timer *)link;                                                          \
             link = link->next;                                                                     \
             if (!timer->cancelled) {                                                               \
-                if ((int32_t)runtime.high_ticks < (int32_t)timer->deadline)                        \
+                if ((int32_t)high_ticks < (int32_t)timer->deadline)                                \
                     continue;                                                                      \
                 interrupt_unlock();                                                                \
                 if (timer->callback)                                                               \
                     timer->callback(timer->argument);                                              \
                 interrupt_lock();                                                                  \
                 if (!timer->once) {                                                                \
-                    timer->deadline = runtime.high_ticks + timer->interval / HIGH_TICK_MS;         \
+                    timer->deadline = high_ticks + timer->interval / HIGH_TICK_MS;                 \
                     continue;                                                                      \
                 }                                                                                  \
             }                                                                                      \
@@ -65,21 +66,21 @@ extern StaticTimer static_hi_timer_begin[], static_hi_timer_end[];
 void timer_high_dispatch(void)
 {
     for (StaticTimer *timer = static_hi_timer_begin; timer < static_hi_timer_end; ++timer) {
-        if ((int32_t)runtime.high_ticks < (int32_t)timer->deadline)
+        if ((int32_t)high_ticks < (int32_t)timer->deadline)
             continue;
         if (timer->callback)
             timer->callback(timer->argument);
-        timer->deadline = runtime.high_ticks + timer->interval / HIGH_TICK_MS;
+        timer->deadline = high_ticks + timer->interval / HIGH_TICK_MS;
     }
     interrupt_lock();
-    DISPATCH_TIMERS(runtime.timers.high);
-    DISPATCH_TIMERS(runtime.timers.user);
+    DISPATCH_TIMERS(timer_queues.high);
+    DISPATCH_TIMERS(timer_queues.user);
     interrupt_unlock();
 }
 
 void timer_clock_start(void)
 {
-    semaphore_create(&controller.timer_ready, 0);
+    semaphore_create(&timer_clock.ready, 0);
     task_launch(timer_task, timer_name);
     unsigned control = timer_setup();
     interrupt_register(IRQ_TIMER1, 3, timer_clock_irq);

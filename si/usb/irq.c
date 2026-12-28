@@ -1,9 +1,11 @@
-#include "usb/bus.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
-#include "reconstruction/ram.h"
+#include "system/connection.h"
+#include "system/flags.h"
+#include "usb/bus.h"
 #include "usb/control.h"
 #include "usb/controller.h"
+#include "usb/usb_state.h"
 
 enum { SUSPEND = 1, RESUME = 2, BUS_RESET = 4, ENABLE_IO = 1u << 12 };
 
@@ -55,7 +57,7 @@ static void finish_setup(UsbDevice *device)
 static void control_irq(UsbDevice *device)
 {
     if (device->flags & USB_APPLY_ADDRESS) {
-        controller.usb->device.state = USB_ADDRESSED;
+        usb_state.workspace->device.state = USB_ADDRESSED;
         usb_set_address(device->address);
         device->flags &= ~USB_APPLY_ADDRESS;
     }
@@ -85,7 +87,7 @@ static void control_irq(UsbDevice *device)
             if (!(status & USB_RX_READY))
                 break;
             if (device->receive) {
-                unsigned phase = device->receive(device, &controller.usb->request);
+                unsigned phase = device->receive(device, &usb_state.workspace->request);
                 device->phase = phase;
                 if (phase != USB_DATA_OUT)
                     device->receive = NULL;
@@ -117,41 +119,40 @@ INTERRUPT void usb_irq(void)
     unsigned rx = pending.rx & enabled.rx;
     /* Latched completions retain the device offset even when shutdown
      * has cleared the workspace. EP0 checks the active port separately. */
-    UsbWorkspace *workspace = controller.usb;
+    UsbWorkspace *workspace = usb_state.workspace;
     UsbDevice *device =
         workspace ? &workspace->device : (UsbDevice *)offsetof(UsbWorkspace, device);
-    volatile uint32_t *flags = &controller.flags;
     USB_IO |= ENABLE_IO;
     if (bus & BUS_RESET) {
         usb_bus_reset(device);
         usb_read_power();
-        if (*flags & USB_HOST) {
-            controller.usb_idle = 0;
+        if (link_flags_test(USB_HOST)) {
+            usb_state.idle = 0;
             usb_resume_reset();
         }
-        controller.usb_idle = 0;
+        usb_state.idle = 0;
     }
     if (bus & RESUME) {
         usb_resume();
-        controller.usb_idle = 0;
+        usb_state.idle = 0;
         usb_resume_reset();
     }
     if (bus & SUSPEND) {
-        if (!controller.disconnect_pending || !(*flags & PEER_LINKED))
-            *flags &= ~PEER_LINKED;
+        if (!connection_state()->disconnect_pending || !link_flags_test(PEER_LINKED))
+            link_flags_clear(PEER_LINKED);
         usb_bus_reset(device);
         usb_suspend();
-        controller.usb_idle = 1;
+        usb_state.idle = 1;
     }
-    if ((tx & 1) && controller.usb)
+    if ((tx & 1) && usb_state.workspace)
         control_irq(device);
     for (unsigned endpoint = 1; endpoint <= USB_ENDPOINTS; ++endpoint) {
-        if ((tx & (1u << endpoint)) && controller.usb_tx_done[endpoint])
-            controller.usb_tx_done[endpoint](device, endpoint);
+        if ((tx & (1u << endpoint)) && usb_state.tx_done[endpoint])
+            usb_state.tx_done[endpoint](device, endpoint);
     }
     for (unsigned endpoint = 1; endpoint <= USB_ENDPOINTS; ++endpoint) {
-        if ((rx & (1u << endpoint)) && controller.usb_rx[endpoint])
-            controller.usb_rx[endpoint](device, endpoint);
+        if ((rx & (1u << endpoint)) && usb_state.rx[endpoint])
+            usb_state.rx[endpoint](device, endpoint);
     }
     __builtin_pi32v2_csync();
 }

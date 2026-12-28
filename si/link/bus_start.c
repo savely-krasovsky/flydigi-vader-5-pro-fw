@@ -1,21 +1,20 @@
-#include "link/bus_port.h"
 #include "driver/br23.h"
 #include "driver/gpio.h"
 #include "driver/spi.h"
+#include "link/board.h"
+#include "link/bus_port.h"
+#include "link/bus_state.h"
 #include "link/command.h"
 #include "link/exchange.h"
-#include "reconstruction/controller.h"
-#include "link/board.h"
 #include <string.h>
 
 void bus_start(void)
 {
-    Controller *pad = controller_workspace();
     board.pairing = PAIRING_INITIAL;
     board.left = 0;
     board.right = 0;
-    memset(&pad->sample, 0, sizeof pad->sample);
-    pad->stage = frame_stage;
+    memset(&bus_state.sample, 0, sizeof bus_state.sample);
+    bus_state.stage = frame_stage;
     memset(&main_rx, 0, sizeof main_rx);
     memset(&main_tx, 0, sizeof main_tx);
     spi_open(SPI_MAIN);
@@ -28,21 +27,21 @@ void bus_start(void)
     GPIO_C->pullup |= CHIP_SELECT;
     GPIO_C->direction |= CHIP_SELECT;
     GPIO_C->digital |= CHIP_SELECT;
-    pad->select_enabled = 0;
+    bus_state.select_enabled = 0;
     WAKEUP->enable &= ~WAKE_CHANNEL;
     GPIO_C->digital |= CHIP_SELECT;
     GPIO_C->direction |= CHIP_SELECT;
     WAKEUP->edge |= WAKE_CHANNEL;
     GPIO_C->pullup |= CHIP_SELECT;
     GPIO_C->pulldown &= ~CHIP_SELECT;
-    pad->both_edges = 1;
-    pad->on_select = bus_select;
+    bus_state.both_edges = 1;
+    bus_state.on_select = bus_select;
     interrupt_register(IRQ_PORT, BUS_PRIORITY, bus_port_irq);
     INPUT_MAP &= ~PIN_MASK;
     INPUT_MAP |= PC(2);
     WAKEUP->clear |= WAKE_CHANNEL;
     WAKEUP->enable |= WAKE_CHANNEL;
-    pad->select_enabled = 1;
-    pad->receive = command_receive;
-    pad->report = exchange_report;
+    bus_state.select_enabled = 1;
+    bus_state.receive = command_receive;
+    bus_state.report = exchange_report;
 }

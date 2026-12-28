@@ -1,6 +1,6 @@
 #include "kernel/message.h"
-#include "kernel/context.h"
 #include "driver/p33.h"
+#include "kernel/context.h"
 #include "kernel/interrupt.h"
 #include "kernel/mailbox.h"
 #include "kernel/semaphore.h"

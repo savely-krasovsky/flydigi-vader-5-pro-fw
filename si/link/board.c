@@ -1,7 +1,7 @@
 #include "link/board.h"
-#include "reconstruction/ram.h"
-#include "lighting/patterns.h"
 #include "lighting/led.h"
+#include "lighting/patterns.h"
+#include "system/flags.h"
 
 /* The reassembly limits exceed the lengths accepted by the final handlers.
  * An in-order chunk can therefore get an acknowledgement even when the
@@ -22,9 +22,8 @@ Board board = {
 void board_update_pairing(void)
 {
     enum { PAIR_SEARCHING = 0, PAIR_LINKED = 1 };
-    const volatile Controller *pad = &controller;
     /* Preserve a pending reset code while the link is down. */
-    if (pad->flags & PEER_LINKED)
+    if (link_flags_test(PEER_LINKED))
         board.pairing = PAIR_LINKED;
     else if (board.pairing == PAIR_LINKED)
         board.pairing = PAIR_SEARCHING;

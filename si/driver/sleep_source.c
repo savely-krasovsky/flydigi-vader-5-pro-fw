@@ -2,23 +2,23 @@
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "driver/power.h"
+#include "driver/rc_state.h"
 #include "driver/sfc.h"
 #include "driver/sleep_clock.h"
 #include "driver/sleep_timer.h"
-#include "reconstruction/ram.h"
 #include "kernel/interrupt.h"
 
 static void rc_start(void)
 {
     p33_write(P3_LRC_CON0, 0x41);
     p33_write(P3_LRC_CON1, 0x3e);
-    controller.rc_enabled = 1;
-    controller.rc_source = true;
-    controller.rc_average = 1;
+    rc_state.enabled = 1;
+    rc_state.source = true;
+    rc_state.average = 1;
     if (!(RC_CONTROL & 1))
         rc_timer_enable(true);
     interrupt_register(IRQ_RC_TIMER, 2, rc_timer_irq);
-    controller.rc_ready = rc_calibrate;
+    rc_state.ready = rc_calibrate;
 }
 
 static void select_internal_rc(void)
@@ -53,7 +53,7 @@ void select_sleep_clock(bool startup)
             hz = power.oscillator_hz;
             power.active_source = SYSTEM_XTAL;
         } else if (source == RC) {
-            hz = controller.rc_frequency;
+            hz = rc_state.frequency;
             power.active_source = RC;
         } else {
             hz = 0;

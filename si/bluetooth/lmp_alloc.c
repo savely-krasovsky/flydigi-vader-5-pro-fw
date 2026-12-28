@@ -1,6 +1,6 @@
+#include "bluetooth/bulk_pool.h"
 #include "bluetooth/lmp_voice.h"
 #include "kernel/fault.h"
-#include "bluetooth/bulk_pool.h"
 #include <string.h>
 
 enum { FIRST_SYNC_HANDLE = 1, LAST_SYNC_HANDLE = 11 };

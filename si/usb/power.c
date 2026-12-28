@@ -1,6 +1,6 @@
-#include "usb/device.h"
 #include "kernel/interrupt.h"
 #include "usb/controller.h"
+#include "usb/device.h"
 
 void usb_write_power(unsigned value)
 {

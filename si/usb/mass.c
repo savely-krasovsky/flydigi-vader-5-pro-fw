@@ -1,18 +1,19 @@
 #include "usb/mass.h"
 #include "driver/br23.h"
-#include "reconstruction/ram.h"
 #include "usb/controller.h"
+#include "usb/mass_state.h"
 #include <string.h>
 
+MassState mass_state;
 static const uint8_t mass_interface[] = {USB_INTERFACE(0, 2, 8, 6, 0x50, 0),
                                          USB_ENDPOINT(USB_IN | 1, USB_BULK, USB_PACKET_SIZE, 1),
                                          USB_ENDPOINT(1, USB_BULK, USB_PACKET_SIZE, 1)};
 
 unsigned mass_notify(MassNotify notify)
 {
-    if (!controller.mass)
+    if (!mass_state.storage)
         return 0;
-    controller.mass->notify = notify;
+    mass_state.storage->notify = notify;
     return 1;
 }
 
@@ -37,6 +38,6 @@ void mass_reset(UsbDevice *device, unsigned interface)
 void mass_receive(UsbDevice *device, unsigned endpoint)
 {
     (void)endpoint;
-    if (controller.mass && controller.mass->notify)
-        controller.mass->notify(device);
+    if (mass_state.storage && mass_state.storage->notify)
+        mass_state.storage->notify(device);
 }

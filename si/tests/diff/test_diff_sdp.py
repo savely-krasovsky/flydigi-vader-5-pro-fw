@@ -115,7 +115,7 @@ class SdpPair(KernelPair):
 
     def snapshot(self, cpu, start, size):
         data = super().snapshot(cpu, start, size)
-        offset = cpu.at(self.pointer) - start
+        offset = self.pointer - self.factory.at(start)
         if cpu is self.rebuilt and 0 <= offset <= size-4:
             original, = self.factory.read(self.pointer, "I")
             self.check_record(original, unpack_from("<I", data, offset)[0])

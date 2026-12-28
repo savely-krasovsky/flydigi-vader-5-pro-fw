@@ -1,6 +1,6 @@
-#include "profile/track.h"
+#include "profile/mapper.h"
 #include "profile/mapping.h"
-#include "reconstruction/ram.h"
+#include "profile/track.h"
 
 void track_load_step(uint8_t index, int8_t step)
 {
@@ -9,7 +9,7 @@ void track_load_step(uint8_t index, int8_t step)
         return;
     }
     const MotionStep *entry = &mapping.steps[step];
-    MotionTrack *track = &controller.tracks[index];
+    MotionTrack *track = &mapper.tracks[index];
     track->step = entry->type;
     track->x = entry->x * TRACK_SCALE;
     track->y = entry->y * TRACK_SCALE;

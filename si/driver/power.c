@@ -1,12 +1,11 @@
 #include "driver/power.h"
-#include "driver/p33.h"
 #include "driver/br23.h"
+#include "driver/p33.h"
 #include "driver/regulator.h"
 #include "driver/sleep_clock.h"
 #include "driver/sleep_timer.h"
 #include "driver/standby.h"
 #include "driver/wakeup.h"
-#include "reconstruction/ram.h"
 #include "kernel/interrupt.h"
 #include "kernel/tick.h"
 

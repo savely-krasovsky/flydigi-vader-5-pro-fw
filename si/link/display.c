@@ -1,10 +1,9 @@
 #include "link/display.h"
 #include "lighting/animation.h"
 #include "lighting/render.h"
+#include "link/board.h"
 #include "link/command.h"
 #include "link/identity.h"
-#include "link/board.h"
-#include "reconstruction/ram.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -70,7 +69,7 @@ static void apply(const DisplayState *state)
             animation_select(startup_bank(identity_model()), ANIMATION_ONCE);
             return;
         case DISPLAY_PROFILE:
-            bank = controller.bank;
+            bank = animation_bank();
             break;
         case DISPLAY_DOCK:
             return;

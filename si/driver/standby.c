@@ -4,7 +4,9 @@
 #include "driver/p33.h"
 #include "driver/power.h"
 #include "driver/sfc.h"
-#include "reconstruction/ram.h"
+#include "driver/standby_state.h"
+
+StandbyState standby_state;
 
 void standby_voltage(uint8_t level)
 {
@@ -23,7 +25,7 @@ static void sfc_resume(void)
 {
     PMU_CONTROL &= ~SFC_HOLD_PINS;
     if (!flash_route()) {
-        const FlashPins *pins = &controller.flash_pins;
+        const FlashPins *pins = &standby_state.flash_pins;
         GPIO_D->direction = pins->direction;
         GPIO_D->drive = pins->drive;
         GPIO_D->high_drive = pins->high_drive;
@@ -54,7 +56,7 @@ void standby_enter(void)
     __builtin_pi32v2_nop();
     __builtin_pi32v2_nop();
     __builtin_pi32v2_nop();
-    p33_update(P3_ANA_CON6, 0, 3, controller.vd13_level);
+    p33_update(P3_ANA_CON6, 0, 3, standby_state.vd13_level);
     standby_delay(10);
     sfc_resume();
 }

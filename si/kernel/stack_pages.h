@@ -1,8 +1,8 @@
 #ifndef SI_STACK_PAGES_H
 #define SI_STACK_PAGES_H
 
-#include "kernel/stack.h"
 #include "driver/mmu.h"
+#include "kernel/stack.h"
 
 enum { GUARD_BYTE = 0x5a, GUARD_WORD = 0x5a5a5a5a };
 

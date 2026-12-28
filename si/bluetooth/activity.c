@@ -1,10 +1,13 @@
 #include "bluetooth/activity.h"
+#include "bluetooth/activity_state.h"
 #include "bluetooth/bulk.h"
-#include "reconstruction/initial.h"
-#include "reconstruction/ram.h"
-#include "bluetooth/slot_timer.h"
 #include "bluetooth/radio_idle.h"
+#include "bluetooth/slot_timer.h"
 
+RadioSchedule radio_schedule;
+ListHead radio_activities = {&radio_activities, &radio_activities};
+
+uint8_t activity_timer = UINT8_MAX;
 static RadioActivity *current_activity;
 
 enum { PAUSED = 2, PROFILE_IDLE = 1, PROFILE_SBC = 2 };
@@ -32,7 +35,7 @@ void activity_adjust(RadioActivity *activity)
     ListHead *entry;
     int searches = 0, count = 0, tws = 0;
 
-    for (entry = runtime.activities.next; entry != &runtime.activities; entry = entry->next) {
+    for (entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
         RadioActivity *item = ACTIVITY_OWNER(entry);
         switch (item->kind) {
             case RADIO_CONNECTION:
@@ -186,7 +189,7 @@ static uint8_t activate(RadioActivity *next)
     if (current_activity) {
         unsigned delay = current_activity->ops->stop(current_activity);
         if (delay) {
-            slot_timer_reset(runtime.activity_timer, delay);
+            slot_timer_reset(activity_timer, delay);
             return false;
         }
     }
@@ -198,7 +201,7 @@ static uint8_t activate(RadioActivity *next)
 
 static void append_activity(ListHead *entry)
 {
-    ListHead *head = &runtime.activities;
+    ListHead *head = &radio_activities;
     ListHead *tail = head->previous;
     head->previous = entry;
     *entry = (ListHead){head, tail};
@@ -214,14 +217,14 @@ void activity_schedule(void *forced)
     RadioActivity *item;
 retry:
     if (!next) {
-        for (item = ACTIVITY_OWNER(runtime.activities.next); &item->entry != &runtime.activities;
+        for (item = ACTIVITY_OWNER(radio_activities.next); &item->entry != &radio_activities;
              item = ACTIVITY_OWNER(item->entry.next)) {
             if (!(item->state & PAUSED) && item->runs < item->quota &&
                 (!next || next->credit < item->credit))
                 next = item;
         }
     } else if (current_activity == next) {
-        slot_timer_set(runtime.activity_timer, activity_schedule, NULL, next->slots);
+        slot_timer_set(activity_timer, activity_schedule, NULL, next->slots);
         return;
     }
     if (next) {
@@ -230,17 +233,17 @@ retry:
         detach_activity(&next->entry);
         --next->credit;
         ++next->runs;
-        for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
+        for (ListHead *entry = radio_activities.next; entry != &radio_activities;
              entry = entry->next) {
             item = ACTIVITY_OWNER(entry);
             if (item->credit < item->priority)
                 ++item->credit;
         }
         append_activity(&next->entry);
-        slot_timer_set(runtime.activity_timer, activity_schedule, NULL, next->slots);
+        slot_timer_set(activity_timer, activity_schedule, NULL, next->slots);
     } else {
         uint8_t ready = 0;
-        for (item = ACTIVITY_OWNER(runtime.activities.next); &item->entry != &runtime.activities;
+        for (item = ACTIVITY_OWNER(radio_activities.next); &item->entry != &radio_activities;
              item = ACTIVITY_OWNER(item->entry.next)) {
             item->runs = 0;
             item->credit = item->priority;
@@ -250,7 +253,7 @@ retry:
         if (ready)
             goto retry;
         activate(NULL);
-        slot_timer_reset(runtime.activity_timer, 8);
+        slot_timer_reset(activity_timer, 8);
     }
 }
 
@@ -259,7 +262,7 @@ void activity_dequeue(RadioActivity *activity)
     interrupt_lock();
     detach_activity(&activity->entry);
     if (activity->kind == RADIO_CONNECTION || activity->kind == RADIO_TWS_SCAN) {
-        for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
+        for (ListHead *entry = radio_activities.next; entry != &radio_activities;
              entry = entry->next) {
             RadioActivity *item = ACTIVITY_OWNER(entry);
             if (item->kind == RADIO_CONNECTION || item->kind == RADIO_TWS_SCAN) {
@@ -270,11 +273,11 @@ void activity_dequeue(RadioActivity *activity)
     }
     if (activity == current_activity) {
         activity->ops->stop(activity);
-        ListHead *head = &runtime.activities;
+        ListHead *head = &radio_activities;
         current_activity = NULL;
         if (head->next == head) {
-            slot_timer_release(runtime.activity_timer);
-            runtime.activity_timer = UINT8_MAX;
+            slot_timer_release(activity_timer);
+            activity_timer = UINT8_MAX;
         } else {
             activity_schedule(NULL);
         }
@@ -285,10 +288,10 @@ void activity_dequeue(RadioActivity *activity)
 void radio_idle_disable(void)
 {
     interrupt_lock();
-    if (controller.radio_idle_active & 1) {
-        controller.radio_idle_active = 0;
-        controller.radio_idle_until = 0;
-        activity_dequeue(&controller.radio_idle);
+    if (radio_schedule.idle_active & 1) {
+        radio_schedule.idle_active = 0;
+        radio_schedule.idle_until = 0;
+        activity_dequeue(&radio_schedule.idle);
     }
     interrupt_unlock();
 }
@@ -296,8 +299,7 @@ void radio_idle_disable(void)
 void activity_enqueue(RadioActivity *activity)
 {
     interrupt_lock();
-    for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
-         entry = entry->next) {
+    for (ListHead *entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
         if (ACTIVITY_OWNER(entry) == activity)
             goto done;
     }
@@ -306,8 +308,8 @@ void activity_enqueue(RadioActivity *activity)
     activity->state &= ~PAUSED;
     activity_adjust(activity);
     append_activity(&activity->entry);
-    if (runtime.activity_timer == UINT8_MAX) {
-        runtime.activity_timer = slot_timer_allocate();
+    if (activity_timer == UINT8_MAX) {
+        activity_timer = slot_timer_allocate();
         activity_schedule(NULL);
     } else if (activity->kind == RADIO_CONNECTION || activity->kind == RADIO_TWS_SCAN) {
         activity_schedule(activity);
@@ -351,15 +353,14 @@ void activity_run_for(RadioActivity *activity, unsigned slots)
 {
     interrupt_lock();
     activity_schedule(activity);
-    slot_timer_reset(runtime.activity_timer, slots);
+    slot_timer_reset(activity_timer, slots);
     interrupt_unlock();
 }
 
 void activity_restart(void)
 {
     interrupt_lock();
-    for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
-         entry = entry->next) {
+    for (ListHead *entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
         RadioActivity *item = ACTIVITY_OWNER(entry);
         item->runs = 0;
         item->credit = item->priority;
@@ -373,7 +374,7 @@ void activity_close_all(void)
     interrupt_lock();
     radio_idle_disable();
     RadioActivity *item, *next;
-    for (item = ACTIVITY_OWNER(runtime.activities.next); &item->entry != &runtime.activities;
+    for (item = ACTIVITY_OWNER(radio_activities.next); &item->entry != &radio_activities;
          item = next) {
         next = ACTIVITY_OWNER(item->entry.next);
         detach_activity(&item->entry);
@@ -382,9 +383,9 @@ void activity_close_all(void)
             current_activity = NULL;
         }
     }
-    if (runtime.activity_timer != UINT8_MAX) {
-        slot_timer_release(runtime.activity_timer);
-        runtime.activity_timer = UINT8_MAX;
+    if (activity_timer != UINT8_MAX) {
+        slot_timer_release(activity_timer);
+        activity_timer = UINT8_MAX;
     }
     interrupt_unlock();
 }
@@ -392,11 +393,11 @@ void activity_close_all(void)
 void activity_run_others(RadioActivity *current, unsigned slots)
 {
     interrupt_lock();
-    for (ListHead *item = runtime.activities.next; item != &runtime.activities; item = item->next) {
+    for (ListHead *item = radio_activities.next; item != &radio_activities; item = item->next) {
         RadioActivity *other = ACTIVITY_OWNER(item);
         if (other->kind == RADIO_CONNECTION && other != current) {
             activity_schedule(other);
-            slot_timer_reset(runtime.activity_timer, slots);
+            slot_timer_reset(activity_timer, slots);
         }
     }
     interrupt_unlock();

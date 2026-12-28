@@ -1,9 +1,9 @@
 #ifndef SI_MAPPING_H
 #define SI_MAPPING_H
 
-#include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 enum {
     MAPPING_SIGNATURE = 0xfd,
@@ -216,5 +216,7 @@ void mapping_press(int source);
 /* The contact handlers compare this byte with the pressed code, 1. */
 uint8_t mapping_bank(uint8_t source);
 uint8_t mapping_active(int8_t source);
+
+void mapping_start(int (*random_bytes)(uint8_t *output, uint8_t length));
 
 #endif

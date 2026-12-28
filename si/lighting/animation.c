@@ -1,27 +1,29 @@
 #include "lighting/animation.h"
-#include "lighting/led.h"
 #include "driver/spi_regs.h"
 #include "kernel/semaphore.h"
 #include "kernel/task.h"
-#include "reconstruction/ram.h"
+#include "lighting/led.h"
+#include "lighting/player.h"
 #include <string.h>
+
+Player player;
 
 void animation_load_header(void)
 {
-    const Pattern *pattern = &controller.active_pattern;
-    Playback *play = &controller.playback;
+    const Pattern *pattern = &player.pattern;
+    Playback *play = &player.playback;
     play->current = pattern->first;
     play->last = pattern->last;
     play->interval = pattern->interval * 10;
     play->brightness = pattern->brightness;
     play->flags = pattern->flags;
-    controller.animation_tick = 0;
+    player.tick = 0;
 }
 
 static void start_playback(AnimationMode mode, AnimationPhase phase)
 {
-    controller.animation_mode = mode;
-    controller.phase = phase;
+    player.mode = mode;
+    player.phase = phase;
 }
 
 void animation_select(AnimationBank bank, AnimationMode mode)
@@ -30,18 +32,18 @@ void animation_select(AnimationBank bank, AnimationMode mode)
      * on the full argument below protects the table lookup. */
     if (!animation_bank_valid(bank))
         return;
-    Pattern *active = &controller.active_pattern;
-    if (controller.bank == bank &&
+    Pattern *active = &player.pattern;
+    if (player.bank == bank &&
         (bank != PROFILE || !memcmp(active, &patterns[PROFILE], sizeof *active)))
         return;
 
     /* Only one successor is remembered during a one-shot animation. */
-    if (controller.phase == FINISHING) {
-        controller.next_bank = bank;
-        controller.bank_pending = 1;
+    if (player.phase == FINISHING) {
+        player.next_bank = bank;
+        player.bank_pending = 1;
         return;
     }
-    controller.bank = bank;
+    player.bank = bank;
     memcpy(active, bank < BANK_COUNT ? &patterns[bank] : &patterns[PROFILE], sizeof *active);
     animation_load_header();
     if (mode == ANIMATION_ONCE)
@@ -62,6 +64,11 @@ void led_start(void)
     spi_write_byte(SPI2, 0);
     task_delay(1);
     interrupt_register(IRQ_SPI2, LED_PRIORITY, led_irq);
-    semaphore_create(&controller.led_ready, 1);
+    semaphore_create(&player.led_ready, 1);
     animation_loop(BANK_OFF);
+}
+
+unsigned animation_bank(void)
+{
+    return player.bank;
 }

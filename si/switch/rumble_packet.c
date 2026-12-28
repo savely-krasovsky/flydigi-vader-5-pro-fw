@@ -1,40 +1,33 @@
+#include "base/state.h"
 #include "switch/rumble.h"
-#include "reconstruction/ram.h"
+#include "switch/session_state.h"
 
-static inline void extend(Motor motor)
-{
-    Rumble *rumble = &controller.rumble;
-    if (!rumble->timeout[motor])
-        rumble->timeout[motor] = 20;
-    else if (rumble->timeout[motor] <= 4 && !rumble->kick[motor])
-        rumble->timeout[motor] += 5;
-    rumble->request[motor] = 255;
-}
+MODULE_STATE uint8_t switch_level;
 
 void switch_rumble_apply(void)
 {
-    if (controller.rumble_override.active)
+    if (rumble_overridden())
         return;
-    RumblePacket *packet = &controller.switch_rumble;
-    controller.rumble_level = 0;
+    RumblePacket *packet = &switch_session.rumble;
+    switch_level = 0;
     /* Decode both motors on the same transport. Store the left result
      * before decoding the right band. */
     uint8_t left, right;
-    if (controller.switch_usb) {
+    if (switch_session.usb) {
         left = switch_rumble_usb(&packet->motor[MOTOR_LEFT]);
-        controller.rumble_level = left;
+        switch_level = left;
         right = switch_rumble_usb(&packet->motor[MOTOR_RIGHT]);
     } else {
         left = switch_rumble_wireless(&packet->motor[MOTOR_LEFT]);
-        controller.rumble_level = left;
+        switch_level = left;
         right = switch_rumble_wireless(&packet->motor[MOTOR_RIGHT]);
     }
     if (left) {
-        extend(MOTOR_LEFT);
-        controller.rumble_level = left = 255;
+        rumble_extend(MOTOR_LEFT);
+        switch_level = left = 255;
     }
     if (right) {
-        extend(MOTOR_RIGHT);
+        rumble_extend(MOTOR_RIGHT);
         right = 255;
     }
     rumble_update(left, right);

@@ -1,5 +1,7 @@
-#include "storage/vm_write.h"
+#include "driver/flash.h"
 #include "driver/flash_program.h"
+#include "storage/vm_store.h"
+#include "storage/vm_write.h"
 #include <string.h>
 
 unsigned flash_write_at(const void *data, unsigned size, uint32_t offset)
@@ -28,7 +30,7 @@ int flash_erase(EraseUnit unit, uint32_t offset)
 void vm_erase_bank(VmBank *bank)
 {
     uint32_t address = bank->start;
-    if (controller.vm.small_pages) {
+    if (vm_volume.state.small_pages) {
         uint16_t count = bank->size / FLASH_PAGE_BYTES;
         for (uint16_t i = 0; i < count; i++) {
             if (!flash_erase(FLASH_PAGE, address))
@@ -48,7 +50,7 @@ void vm_erase_bank(VmBank *bank)
 
 void vm_format(void)
 {
-    VmState *vm = &controller.vm;
+    VmState *vm = &vm_volume.state;
     uint32_t marker = VM_CURRENT;
     vm_erase_bank(&vm->banks[0]);
     vm_erase_bank(&vm->banks[1]);

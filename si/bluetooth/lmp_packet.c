@@ -1,6 +1,6 @@
-#include "bluetooth/lmp.h"
 #include "bluetooth/bulk_pool.h"
 #include "bluetooth/format.h"
+#include "bluetooth/lmp.h"
 #include "kernel/interrupt.h"
 #include "kernel/trace.h"
 

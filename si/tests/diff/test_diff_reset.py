@@ -67,9 +67,7 @@ def reset(cpu, target):
     require(cpu.resume(FLASH, 250000, (target,)) == target, "Reset handoff")
     source = cpu.symbols["__ram_load"]
     require(cpu.load(0, cpu.ram_size) == cpu.load(source, cpu.ram_size), "RAM copy")
-    # The second BSS range follows the RAM image. The factory one is empty.
-    extra = cpu.symbols.get("__extra_bss_size", 0)
-    require(cpu.load(cpu.ram_size, extra + 4) == bytes(extra) + b"\x5a"*4, "RAM overrun")
+    require(cpu.load(cpu.ram_size, 4) == b"\x5a"*4, "RAM overrun")
     require(cpu.load(bss-4, end-bss+8) == b"\xa5"*4 + bytes(end-bss) + b"\xa5"*4, "BSS")
     require(cpu.load(0x2CC00, 4) == b"test", "Page table")
     require(core.get_reg("icfg") == 0, "Interrupt mask")

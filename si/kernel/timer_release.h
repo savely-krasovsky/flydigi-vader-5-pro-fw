@@ -1,8 +1,8 @@
 #ifndef SI_TIMER_RELEASE_H
 #define SI_TIMER_RELEASE_H
 
-#include "kernel/timer_list.h"
 #include "kernel/heap.h"
+#include "kernel/timer_list.h"
 
 static inline void timer_release(Timer *timer)
 {

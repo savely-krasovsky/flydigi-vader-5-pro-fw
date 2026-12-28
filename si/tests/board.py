@@ -1,6 +1,7 @@
 """Memory and observable service calls of the Main/SI link."""
 
 from addresses import at
+from factory_state import VARIABLES
 from machine import require
 from memory import Stacks
 from p33 import MASK, READ, WRITE
@@ -12,6 +13,7 @@ def controller(path):
 
 
 CONTROLLER = at("controller_memory", "state")
+CONTROLLER_SIZE = VARIABLES["controller_memory"].size
 BOARD = at("runtime")
 RX = at("main_rx")
 TX = at("main_tx")

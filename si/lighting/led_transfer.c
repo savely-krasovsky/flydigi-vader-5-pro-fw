@@ -1,7 +1,8 @@
-#include "lighting/led.h"
 #include "driver/spi.h"
-#include "reconstruction/ram.h"
 #include "kernel/semaphore.h"
+#include "lighting/led.h"
+#include "lighting/patterns.h"
+#include "lighting/player.h"
 #include <string.h>
 
 enum {
@@ -33,11 +34,11 @@ void led_submit(void)
 {
     /* Expand before waiting. The in-flight transfer owns led_dma until
      * the completion interrupt posts the semaphore. */
-    uint8_t pulses[sizeof controller.leds][CHANNEL_BITS];
-    const uint8_t *channels = (const uint8_t *)controller.leds;
-    for (unsigned i = 0; i < sizeof controller.leds; ++i)
+    uint8_t pulses[sizeof player.leds][CHANNEL_BITS];
+    const uint8_t *channels = (const uint8_t *)player.leds;
+    for (unsigned i = 0; i < sizeof player.leds; ++i)
         encode_channel(pulses[i], channels[i]);
-    (void)semaphore_wait(&controller.led_ready, 0);
+    (void)semaphore_wait(&player.led_ready, 0);
     spi_interrupt(SPI_LEDS, true);
     memcpy(led_dma, pulses, sizeof pulses);
     led_dma[PULSE_COUNT] = 0;
@@ -48,9 +49,9 @@ void led_submit(void)
 /* Dock colours arrive in strip order, already suitable for the LEDs. */
 void led_upload(const uint8_t *data, uint16_t size)
 {
-    if (size != sizeof controller.leds)
+    if (size != sizeof player.leds)
         return;
-    memcpy(controller.leds, data, size);
+    memcpy(player.leds, data, size);
     led_submit();
 }
 
@@ -60,5 +61,5 @@ INTERRUPT void led_irq(void)
         return;
     spi_interrupt(SPI_LEDS, false);
     spi_ack(SPI_LEDS);
-    semaphore_post(&controller.led_ready);
+    semaphore_post(&player.led_ready);
 }

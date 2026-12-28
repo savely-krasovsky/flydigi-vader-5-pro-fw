@@ -1,6 +1,7 @@
 #include "bluetooth/tws_transfer.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp_event.h"
+#include "bluetooth/tws_stream.h"
 
 typedef struct {
     uint8_t type, count;
@@ -12,17 +13,17 @@ _Static_assert(sizeof(ClockList) == 4, "TWS clock list");
 
 void tws_check_rx(void)
 {
-    if (!controller.tws_rx_state) {
-        ListHead *head = &controller.tws_connection->link->received;
+    if (!tws_stream.rx_state) {
+        ListHead *head = &tws_stream.connection->link->received;
         if (head->next == head)
-            controller.tws_rx_state = RX_DRAINED;
+            tws_stream.rx_state = RX_DRAINED;
     }
 }
 void tws_resume_rx(void)
 {
-    if (controller.tws_rx_state == RX_RESUMED &&
-        !controller_post_link(controller.tws_connection->link, 1, LINK_PACKET_RECEIVED))
-        controller.tws_rx_state = 0;
+    if (tws_stream.rx_state == RX_RESUMED &&
+        !controller_post_link(tws_stream.connection->link, 1, LINK_PACKET_RECEIVED))
+        tws_stream.rx_state = 0;
 }
 
 void tws_data_receive(LmpConnection *link, uint8_t *data, int length)
@@ -30,11 +31,11 @@ void tws_data_receive(LmpConnection *link, uint8_t *data, int length)
     (void)length;
     TransmitPacket *out;
     TwsDataReply *reply = (TwsDataReply *)data;
-    TwsDataState *state = &controller.tws_data;
+    TwsDataState *state = &tws_stream.data;
     state->missing_count = 0;
     tws_check_rx();
     TwsDataDescriptor *item = reply->entries;
-    ListHead *head = &controller.tws_pending;
+    ListHead *head = &tws_stream.pending;
     for (ListHead *entry = head->next, *next; entry != head; entry = next) {
         ReceivePacket *packet = (ReceivePacket *)entry;
         next = entry->next;

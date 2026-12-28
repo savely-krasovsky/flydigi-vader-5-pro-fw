@@ -1,11 +1,10 @@
 #include "control/board_io.h"
 #include "driver/br23.h"
 #include "driver/buttons.h"
+#include "kernel/timer_clock.h"
 #include "lighting/led.h"
 #include "link/board.h"
 #include "system/settings.h"
-#include "reconstruction/ram.h"
-#include "kernel/timer_clock.h"
 
 enum { PULSE_PIN = 1u << 14 };
 

@@ -59,13 +59,4 @@ static inline void att_set_bearer(uint8_t *reply, AttBearer bearer)
         hci_send_acl((buffer) + 1, sizeof(source) - 1);                                            \
     } while (0)
 
-enum { ATT_VERSION_LENGTH = 7 };
-
-typedef struct {
-    uint8_t header[10];
-    char text[ATT_VERSION_LENGTH];
-} VersionReply;
-
-extern VersionReply firmware_revision;
-
 #endif

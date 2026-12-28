@@ -1,5 +1,4 @@
 #include "kernel/tick.h"
-#include "reconstruction/initial.h"
 #include "driver/br23.h"
 #include "driver/clock_lookup.h"
 #include "driver/clock_plan.h"
@@ -8,12 +7,14 @@
 #include "kernel/interrupt.h"
 #include "kernel/scheduler_port.h"
 
+volatile uint32_t jiffies = 10;
+
 /* The scheduler counts from zero. Public clocks in runtime start at ten. */
 volatile uint32_t os_ticks;
 
 INTERRUPT void tick_irq(void)
 {
-    runtime.jiffies++;
+    jiffies++;
     TICK_TIMER->control |= TICK_CLEAR;
     os_ticks++;
     if (scheduler_tick())
@@ -60,7 +61,7 @@ void tick_resume(void *context, uint32_t usec)
     if (usec != POWER_FOREVER) {
         uint32_t elapsed = usec / TICK_US;
         idle_advance(elapsed);
-        runtime.jiffies += elapsed;
+        jiffies += elapsed;
         /* SI stores the remainder, then overwrites it using the full
          * duration. The 32-bit product wraps before the division. */
         sleep_cycles = usec % TICK_US;
@@ -73,4 +74,9 @@ void tick_resume(void *context, uint32_t usec)
     TICK_TIMER->period = period;
     TICK_TIMER->control = TICK_CLEAR | TICK_ENABLE;
     tick_paused = 0;
+}
+
+uint32_t uptime_ticks(void)
+{
+    return jiffies;
 }

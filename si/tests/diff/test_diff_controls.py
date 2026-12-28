@@ -4,7 +4,7 @@ from itertools import product
 from random import Random
 
 from addresses import at, field, size
-from board import CONTROLLER, controller
+from board import CONTROLLER, CONTROLLER_SIZE, controller
 from gamepad_profiles import FEEDBACK, feedback, set_feedback
 from machine import MEMCPY, RETURN, STACK, require
 from test_diff_flashplay import DELAY
@@ -18,7 +18,6 @@ FRAME, FRAME_END, CONTROLS, MOTION, TICK, OUTPUT = (
 INPUT = controller("flashplay_input")
 CHORDS = controller("chords")
 AXES = at("mapping", "axes")
-CONTROLLER_SIZE = size("Controller")
 CLEAR_STATE = bytes(size("MappingState"))
 CLEAR_TRACK = bytes(size("MotionTrack"))
 EMPTY_PROFILE = b"\xff"*size("mapping")

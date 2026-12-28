@@ -2,8 +2,8 @@
 #define SI_APPLICATION_H
 
 #include "base/list.h"
-#include "system/event.h"
 #include "kernel/message.h"
+#include "system/event.h"
 
 enum { ACTION_DONGLE = 1, ACTION_IDLE = 2, ACTION_BACK = 0x0a1b2c00, ACTION_STOP = 0x0a1b2c01 };
 

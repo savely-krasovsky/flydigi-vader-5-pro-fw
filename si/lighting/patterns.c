@@ -1,6 +1,6 @@
 #include "lighting/patterns.h"
 #include "lighting/animation.h"
-#include "reconstruction/ram.h"
+#include "lighting/player.h"
 #include <string.h>
 
 #define RGB(r, g, b) {r, g, b}
@@ -198,6 +198,6 @@ void patterns_upload(const uint8_t *data, uint16_t size)
     if (size != sizeof *profile || !memcmp(profile, data, size))
         return;
     memcpy(profile, data, size);
-    if (controller.bank == PROFILE)
+    if (player.bank == PROFILE)
         animation_loop(PROFILE);
 }

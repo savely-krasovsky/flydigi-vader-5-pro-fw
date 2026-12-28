@@ -1,10 +1,10 @@
 #include "switch/rumble.h"
-#include "reconstruction/ram.h"
+#include "switch/session_state.h"
 
 void switch_rumble_receive(const uint8_t *data)
 {
-    uint8_t *out = (uint8_t *)&controller.switch_rumble;
-    if (controller.switch_usb) {
+    uint8_t *out = (uint8_t *)&switch_session.rumble;
+    if (switch_session.usb) {
         for (unsigned i = 0; i < sizeof(RumblePacket); ++i)
             out[i] = data[i];
     } else {

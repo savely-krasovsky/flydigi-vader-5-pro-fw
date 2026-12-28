@@ -1,6 +1,6 @@
-#include "kernel/context.h"
 #include "driver/br23.h"
 #include "driver/clock_lookup.h"
+#include "kernel/context.h"
 #include "kernel/interrupt.h"
 #include "kernel/tick.h"
 

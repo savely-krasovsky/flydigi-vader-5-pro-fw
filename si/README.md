@@ -59,11 +59,29 @@ Neither count establishes that the images behave alike outside the cases
 observed. Timing on hardware is unverified. The [known differences](docs/verification.md#known-differences)
 are listed with their reasons.
 
+## State
+
+A module owns its variables, and other directories reach them through its
+functions.
+
+- **One file uses them**: they are `static` in that file.
+- **One directory uses them**: a header such as
+  [usb_state.h](usb/usb_state.h) declares the struct, and only that directory
+  includes it.
+- **Everyone uses them**: `system` holds them. [connection.h](system/connection.h)
+  is an example: `connection_state()` returns the struct to read, and a function
+  for each field changes it. The compiler knows nothing about these calls, so
+  each one reads and writes the memory again, as state shared with interrupts
+  needs. A pair of values that an interrupt must not divide still needs a lock.
+
+[MODULE_STATE](base/state.h) keeps a static struct in one piece, so that the
+tests find its fields.
+
 ## Source guide
 
 | Area | Entry points and notes |
 | --- | --- |
-| Startup | [Reset](kernel/reset.S), [board and application](docs/startup.md), [RAM layout](reconstruction/ram.h) |
+| Startup | [Reset](kernel/reset.S), [board and application](docs/startup.md), [RAM layout](reconstruction/ram.ld) |
 | RTOS | [Tasks, interrupts and memory](docs/kernel.md), [clocks and power](docs/power.md) |
 | Storage | [Serial flash, VM and records](docs/storage.md) |
 | Main link | [SPI interrupts](link/bus.c), [exchange](link/exchange.c), [protocol](../docs/protocol.md#main-and-si) |

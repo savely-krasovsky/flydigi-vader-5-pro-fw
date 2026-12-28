@@ -3,7 +3,6 @@
 
 #include "base/list.h"
 #include "kernel/interrupt.h"
-#include "reconstruction/initial.h"
 #include "kernel/timer.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -28,8 +27,7 @@ _Static_assert(offsetof(Timer, deadline) == 20 && offsetof(Timer, id) == 28 &&
                "timer allocation");
 
 #define FOR_EACH_TASK_TIMER(link)                                                                  \
-    for (ListHead *link = runtime.timers.normal.next; link != &runtime.timers.normal;              \
-         link = link->next)
+    for (ListHead *link = timer_queues.normal.next; link != &timer_queues.normal; link = link->next)
 
 void timer_cancel_pending(uint16_t id);
 uint16_t schedule_task_timer(void *argument, TimerCallback callback, uint32_t ms, unsigned once);

@@ -1,6 +1,7 @@
 #ifndef SI_CHARGER_H
 #define SI_CHARGER_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -47,5 +48,9 @@ void charger_sample_input(void *argument);
 void charger_sample_full(void *argument);
 void charger_input_wake(void);
 void charger_full_wake(void);
+
+bool charger_online(void);
+bool charger_input_present(void);
+bool charger_active(void);
 
 #endif

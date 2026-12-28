@@ -32,7 +32,7 @@ def seed_peers(cpu, key, dst, size):
     buffer.
     """
     if key in (104, 116):
-        length = size if key == 104 else sizeof("Controller.peers")
+        length = size if key == 104 else 4*sizeof("ClassicPeer")
         cpu.store(dst, bytes((key + i) % 256 for i in range(length)))
 
 

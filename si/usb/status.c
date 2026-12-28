@@ -1,6 +1,6 @@
-#include "usb/media.h"
-#include "reconstruction/ram.h"
 #include "usb/endpoint.h"
+#include "usb/mass_state.h"
+#include "usb/media.h"
 
 MassResult mass_stall_tx(void)
 {
@@ -21,12 +21,12 @@ void mass_error(bool out, uint8_t error)
     /* Mark failure before halting EP1. The active storage context
      * can change while the controller services the stall. */
     MassResult status = MASS_COMMAND_FAILED;
-    controller.mass->reply.status = status;
+    mass_state.storage->reply.status = status;
     if (out)
         usb_write_rx_csr(1, SEND_STALL);
     else
         status = mass_stall_tx();
-    controller.mass->reply.residue = 0;
-    controller.mass->reply.status = status;
-    controller.mass->error = error;
+    mass_state.storage->reply.residue = 0;
+    mass_state.storage->reply.status = status;
+    mass_state.storage->error = error;
 }

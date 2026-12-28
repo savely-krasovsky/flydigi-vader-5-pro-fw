@@ -1,8 +1,8 @@
 #ifndef SI_LE_SERVICE_H
 #define SI_LE_SERVICE_H
 
-#include "kernel/timer.h"
 #include "base/list.h"
+#include "kernel/timer.h"
 
 void *le_allocate(unsigned size);
 void le_release(void *data);

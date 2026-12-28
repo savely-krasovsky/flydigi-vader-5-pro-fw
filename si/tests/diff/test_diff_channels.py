@@ -20,8 +20,9 @@ class ChannelBoard(Board):
     change_at_restore = False
 
     def expect_request(self, identifier):
-        # Six saved registers and RETS precede the 100-byte H4 buffer.
-        self.frame = self.call_stack - 28 - 100
+        # The saved registers and RETS precede the 100-byte H4 buffer. The
+        # factory code saves one register more.
+        self.frame = self.call_stack - (28 if self.factory else 24) - 100
         self.store(self.frame, b"\xa5" * 100)
         self.identifier = identifier
         self.request_ids = [0xA5]

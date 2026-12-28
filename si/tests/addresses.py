@@ -21,6 +21,7 @@ import os
 import re
 import sys
 from functools import cache, cached_property
+from operator import itemgetter
 from pathlib import Path
 from types import SimpleNamespace
 from zlib import crc32
@@ -158,8 +159,8 @@ class Image:
         places, spare = {}, UNUSED
         for name, variable in VARIABLES.items():
             pieces, end = [], 0
-            for offset, length, place in sorted(variable.fields.values()):
-                if offset < end:  # Two fields shared this memory.
+            for offset, length, place in sorted(variable.fields.values(), key=itemgetter(0)):
+                if place is None or offset < end:  # Two fields can share memory.
                     continue
                 if offset > end:
                     pieces.append((end, offset - end, spare + end))
@@ -218,6 +219,29 @@ class Image:
                 size -= taken
         if size:
             yield base + start, size
+
+    def blank(self, address, data):
+        """The data that was read at an Address, with zeros for the fields that
+        only the factory image has. They are not compared."""
+        if type(address) is not Address or address.symbol not in VARIABLES:
+            return data
+        variable = VARIABLES[address.symbol]
+        start = int(address) - variable.address
+        for field in variable.fields.values():
+            if field.place is None:
+                first = max(field.offset - start, 0)
+                last = min(field.offset + field.size - start, len(data))
+                if first < last:
+                    data = data[:first] + bytes(last - first) + data[last:]
+        return data
+
+    def origin(self, address):
+        """Where the factory image has the state that is at address in this one."""
+        for name, variable in VARIABLES.items():
+            for offset, length, place in self.places[name]:
+                if place <= address < place + length:
+                    return variable.address + offset + address - place
+        return address
 
     def moved(self, address):
         """Where the target of a pointer of the factory image is in this one,

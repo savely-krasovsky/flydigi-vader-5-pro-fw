@@ -1,7 +1,8 @@
-#include "usb/bus.h"
-#include "reconstruction/ram.h"
 #include "kernel/heap.h"
+#include "usb/bus.h"
 #include "usb/mass.h"
+#include "usb/mass_state.h"
+#include "usb/media.h"
 
 enum { SECTOR_BUFFER = 2 * BANK_SIZE };
 
@@ -22,28 +23,28 @@ void usb_free_memory(UsbPort *port)
 
 int mass_start(void)
 {
-    if (controller.mass)
+    if (mass_state.storage)
         return 0;
 
-    controller.mass = heap_zero(sizeof(MassStorage));
-    if (!controller.mass)
+    mass_state.storage = heap_zero(sizeof(MassStorage));
+    if (!mass_state.storage)
         return -1;
-    controller.mass->buffer = malloc(SECTOR_BUFFER);
-    if (!controller.mass->buffer)
+    mass_state.storage->buffer = malloc(SECTOR_BUFFER);
+    if (!mass_state.storage->buffer)
         return -1;
-    controller.mass->media = NULL;
+    mass_state.storage->media = NULL;
     return 0;
 }
 
 int mass_stop(void)
 {
-    if (controller.mass) {
-        if (controller.mass->buffer) {
-            free(controller.mass->buffer);
-            controller.mass->buffer = NULL;
+    if (mass_state.storage) {
+        if (mass_state.storage->buffer) {
+            free(mass_state.storage->buffer);
+            mass_state.storage->buffer = NULL;
         }
-        free(controller.mass);
-        controller.mass = NULL;
+        free(mass_state.storage);
+        mass_state.storage = NULL;
     }
     return 0;
 }

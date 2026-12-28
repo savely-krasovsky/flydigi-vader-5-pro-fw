@@ -1,8 +1,8 @@
-#include "link/bus_port.h"
 #include "driver/br23.h"
 #include "driver/spi.h"
+#include "link/bus_port.h"
+#include "link/bus_state.h"
 #include "link/exchange.h"
-#include "reconstruction/ram.h"
 #include <string.h>
 
 /* Main drives MOSI as a GPIO during chip select setup. Low starts a
@@ -10,7 +10,7 @@
 void bus_select(void)
 {
     if (GPIO_C->input & CHIP_SELECT) {
-        if (controller.transfer != BUS_IDLE)
+        if (bus_state.transfer != BUS_IDLE)
             bus_finish();
         return;
     }
@@ -18,12 +18,12 @@ void bus_select(void)
     spi_enable(SPI_MAIN);
     spi_interrupt(SPI_MAIN, true);
     if (!(GPIO_C->input & MOSI)) {
-        controller.transfer = BUS_REQUEST;
+        bus_state.transfer = BUS_REQUEST;
         memset(&main_rx, 0, sizeof main_rx);
         spi_dma(SPI_MAIN, &main_rx, sizeof main_rx, SPI_RECEIVE);
     } else {
-        controller.transfer = BUS_POLL;
-        if (controller.report)
+        bus_state.transfer = BUS_POLL;
+        if (bus_state.report)
             exchange_report();
         spi_dma(SPI_MAIN, &main_tx, sizeof main_tx, SPI_TRANSMIT);
     }

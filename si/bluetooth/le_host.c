@@ -1,6 +1,6 @@
-#include "bluetooth/le_link.h"
 #include "bluetooth/le_adv.h"
 #include "bluetooth/le_callbacks.h"
+#include "bluetooth/le_link.h"
 #include "bluetooth/le_scheduler.h"
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_tx.h"

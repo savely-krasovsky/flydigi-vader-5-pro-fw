@@ -1,10 +1,9 @@
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/activity.h"
+#include "bluetooth/activity_state.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/radio_sleep.h"
 #include "bluetooth/slot_timer.h"
-#include "reconstruction/initial.h"
-#include "reconstruction/ram.h"
 
 enum { IDLE_WINDOW = 336, IDLE_DELAY = 8, IDLE_SLEEP = 322, SNIFF = 2 };
 static uint8_t idle_timer = UINT8_MAX;
@@ -12,7 +11,7 @@ static uint8_t idle_timer = UINT8_MAX;
 void radio_idle_set_deadline(uint32_t clock)
 {
     interrupt_lock();
-    controller.radio_idle_until = clock;
+    radio_schedule.idle_until = clock;
     interrupt_unlock();
 }
 
@@ -44,13 +43,13 @@ static void idle_timeout(void *duration)
     slot_timer_release(idle_timer);
     idle_timer = UINT8_MAX;
     interrupt_unlock();
-    if (controller.radio_idle_active)
+    if (radio_schedule.idle_active)
         classic_request_sleep((uintptr_t)duration);
 }
 
 static unsigned idle_start(RadioActivity *activity)
 {
-    uint32_t end = controller.radio_idle_until;
+    uint32_t end = radio_schedule.idle_until;
     if (end) {
         int32_t remaining = end - radio_native_clock();
         if (remaining > 64) {
@@ -89,8 +88,7 @@ void radio_idle_enable(void)
     }
 
     uint16_t busy = 0;
-    for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
-         entry = entry->next) {
+    for (ListHead *entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
         RadioActivity *item = ACTIVITY_OWNER(entry);
         busy |= item->kind;
     }
@@ -100,21 +98,20 @@ void radio_idle_enable(void)
 
     /* Paging may have started between the two critical sections. */
     interrupt_lock();
-    for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
-         entry = entry->next) {
+    for (ListHead *entry = radio_activities.next; entry != &radio_activities; entry = entry->next) {
         RadioActivity *item = ACTIVITY_OWNER(entry);
         if (item->kind & RADIO_PAGE)
             goto done;
     }
-    if (!controller.radio_idle_active) {
-        controller.radio_idle_active = 1;
-        controller.radio_idle.kind = RADIO_IDLE;
-        controller.radio_idle.slots = IDLE_WINDOW;
-        controller.radio_idle.quota = 1;
-        controller.radio_idle.priority = 0;
-        controller.radio_idle.ops = &idle_ops;
-        controller.radio_idle.profile = 1;
-        activity_enqueue(&controller.radio_idle);
+    if (!radio_schedule.idle_active) {
+        radio_schedule.idle_active = 1;
+        radio_schedule.idle.kind = RADIO_IDLE;
+        radio_schedule.idle.slots = IDLE_WINDOW;
+        radio_schedule.idle.quota = 1;
+        radio_schedule.idle.priority = 0;
+        radio_schedule.idle.ops = &idle_ops;
+        radio_schedule.idle.profile = 1;
+        activity_enqueue(&radio_schedule.idle);
     }
 done:
     interrupt_unlock();

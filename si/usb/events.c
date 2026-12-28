@@ -1,9 +1,12 @@
-#include "usb/bus.h"
+#include "base/state.h"
 #include "driver/br23.h"
 #include "driver/clock.h"
-#include "reconstruction/ram.h"
+#include "usb/bus.h"
 #include "usb/mass.h"
+#include "usb/mass_state.h"
 #include "usb/media.h"
+
+MODULE_STATE uint8_t connected_port;
 
 enum { SD_INSERT, SD_REMOVE };
 
@@ -20,10 +23,10 @@ void usb_disable(void)
 
 void mass_open_media(const char *name)
 {
-    if (controller.mass && !controller.mass->media) {
-        controller.mass->media = device_open(name, NULL);
-        if (controller.mass->media)
-            controller.mass->ejected = 0;
+    if (mass_state.storage && !mass_state.storage->media) {
+        mass_state.storage->media = device_open(name, NULL);
+        if (mass_state.storage->media)
+            mass_state.storage->ejected = 0;
     }
 }
 
@@ -39,9 +42,9 @@ void usb_device_dispatch(SystemEvent *event, void *context)
             if (*port != 's')
                 return;
             if (event->device.code == OTG_CONNECT) {
-                controller.usb_port = port[2] - '0';
+                connected_port = port[2] - '0';
                 clock_set("sys", 192000000);
-                usb_mode(controller.usb_port, USB_HID);
+                usb_mode(connected_port, USB_HID);
                 mass_launch();
             } else {
                 USB_CONTROL &= ~USB_CONNECT;
@@ -49,9 +52,9 @@ void usb_device_dispatch(SystemEvent *event, void *context)
                     mass_close_media();
                     mass_shutdown();
                 }
-                usb_mode(controller.usb_port, 0);
-                if (controller.mass_running) {
-                    controller.mass_running = 0;
+                usb_mode(connected_port, 0);
+                if (mass_state.running) {
+                    mass_state.running = 0;
                     mass_shutdown();
                 }
                 usb_disable();
@@ -73,4 +76,9 @@ void usb_device_dispatch(SystemEvent *event, void *context)
                 mass_close_media();
             break;
     }
+}
+
+void usb_events_reset(void)
+{
+    connected_port = 0;
 }

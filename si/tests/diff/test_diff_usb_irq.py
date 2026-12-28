@@ -5,7 +5,7 @@ from random import Random
 from struct import pack
 
 from addresses import at, field, size
-from board import CONTROLLER, controller
+from board import CONTROLLER, CONTROLLER_SIZE, controller
 from machine import MEMCPY, MEMSET, VECTORS, require
 from test_diff_endpoint import ADDRESS, BUFFER, COUNT, STATE, TX, Endpoint
 from test_diff_usb import UsbCallbacks
@@ -13,7 +13,7 @@ from usb import COMMAND, DEVICE, INDEX, READ, WORK
 
 IRQ = 9
 TX_DMA, RX_DMA = at("usb_bulk"), at("hid_rx")
-PORT_WINDOWS = ((CONTROLLER, size("Controller")), (RX_DMA, size("hid_rx")),
+PORT_WINDOWS = ((CONTROLLER, CONTROLLER_SIZE), (RX_DMA, size("hid_rx")),
                 (at("control_dma"), size("control_dma")), (0x2cc00, 0x3380))
 PORT_BUFFERS = ((0x19000, size("UsbAllocation")), (0x19400, size("UsbAllocation")),
                 (0x19800, size("UsbWorkspace")))
@@ -492,7 +492,7 @@ def verify_port_buffers(pair):
             elif length == size("UsbWorkspace"):
                 require(c.read(controller("usb"), "I") == (dst,), "EP0 owner before clear")
                 c.write(controller("usb"), "I", workspace)
-            c.events.append(("clear", dst, length))
+            c.events.append(("clear", c.origin(dst), length))
             return result
 
         def configure(port, output, *_, c=cpu):

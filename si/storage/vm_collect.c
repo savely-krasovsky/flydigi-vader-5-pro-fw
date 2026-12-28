@@ -1,7 +1,7 @@
-#include "storage/vm_write.h"
 #include "driver/flash.h"
-#include "reconstruction/ram.h"
 #include "storage/header.h"
+#include "storage/vm_store.h"
+#include "storage/vm_write.h"
 
 static void copy_record(uint32_t to, uint32_t from, unsigned length)
 {
@@ -24,7 +24,7 @@ static void copy_record(uint32_t to, uint32_t from, unsigned length)
 
 void vm_collect(void)
 {
-    VmState *vm = &controller.vm;
+    VmState *vm = &vm_volume.state;
     VmHeader header;
     VmBank *spare = &vm->banks[!vm->active];
     if (spare->pending)
@@ -62,7 +62,7 @@ void vm_collect(void)
 
 int vm_needs_collection(void)
 {
-    VmState *vm = &controller.vm;
+    VmState *vm = &vm_volume.state;
     VmBank *active = &vm->banks[vm->active];
     return vm->next > active->start + active->size * vm->threshold / 100;
 }

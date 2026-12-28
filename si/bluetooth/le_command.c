@@ -1,17 +1,18 @@
 #include "bluetooth/le_command.h"
-#include "bluetooth/format.h"
-#include "bluetooth/hci.h"
-#include "bluetooth/le_adv.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/dispatch.h"
-#include "bluetooth/le_link_command.h"
+#include "bluetooth/format.h"
+#include "bluetooth/hci.h"
+#include "bluetooth/le_adv.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_event.h"
+#include "bluetooth/le_link_command.h"
 #include "bluetooth/transport.h"
 #include "driver/crypto.h"
+#include "system/connection.h"
 #include <string.h>
 
 enum {

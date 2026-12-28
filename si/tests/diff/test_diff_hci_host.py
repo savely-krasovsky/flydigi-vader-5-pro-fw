@@ -422,6 +422,7 @@ def test_hci_host(elf, app):
         require(not packets and original[3:] == [("release", pointer)] and
                 a.read(TX, "II") == (0, 0), "Unexpected write command response")
 
+    stacks.skip()
     check()
     link = connect(PEER, 1)
     features = b"\x3f"+bytes(7)

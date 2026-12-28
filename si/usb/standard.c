@@ -1,11 +1,16 @@
-#include "usb/device.h"
 #include "driver/br23.h"
-#include "reconstruction/ram.h"
 #include "kernel/task.h"
+#include "system/cable.h"
+#include "system/connection.h"
+#include "system/flags.h"
+#include "system/mode_state.h"
 #include "usb/control.h"
 #include "usb/controller.h"
+#include "usb/device.h"
 #include "usb/hid.h"
+#include "usb/hid_setup.h"
 #include "usb/interface.h"
+#include "usb/usb_state.h"
 
 enum { USB_RECIPIENT = 31, RECIPIENT_DEVICE = 0, RECIPIENT_ENDPOINT = 2 };
 enum { USB_ENUMERATED = 1u << 8, USB_DATA_READY = 1u << 21, SECURITY_STRING = 1u << 14 };
@@ -16,7 +21,7 @@ static const struct {
 } wireless_name = {40, USB_DESC_STRING, u"Wireless Controller"};
 static inline void reset_mode(void)
 {
-    if (controller.disconnect_pending)
+    if (connection_state()->disconnect_pending)
         usb_release_radio();
     task_delay(1);
     usb_request_reset();
@@ -25,22 +30,21 @@ static inline void reset_mode(void)
 static void set_configuration(void)
 {
     usb_write_power(usb_read_power() | 1);
-    controller.link_state = 1;
-    volatile uint32_t *flags = &controller.flags;
-    *flags |= USB_HOST;
-    *flags |= USB_ENUMERATED;
-    *flags |= USB_ADDRESS_SET;
-    *flags |= USB_DATA_READY;
-    controller.usb_phase = 0;
+    cable_set_linked(1);
+    link_flags_set(USB_HOST);
+    link_flags_set(USB_ENUMERATED);
+    link_flags_set(USB_ADDRESS_SET);
+    link_flags_set(USB_DATA_READY);
+    cable_set_phase(0);
     usb_open_endpoint(USB_IN | 1, USB_INTERRUPT, false, usb_bulk.tx);
-    if (controller.mode == MODE_USB_COMPOSITE)
+    if (mode_state()->mode == MODE_USB_COMPOSITE)
         usb_open_endpoint(USB_IN | 2, USB_INTERRUPT, false, usb_aux_tx);
-    controller.usb_rx[2] = hid_receive;
+    usb_state.rx[2] = hid_receive;
     usb_open_endpoint(2, USB_INTERRUPT, true, hid_rx);
     USB_CONTROL &= ~USB_EP_DISABLE(2);
     USB_CONTROL &= ~USB_EP_DISABLE(1);
-    if (controller.mode == MODE_XINPUT)
-        controller.flags |= PEER_LINKED;
+    if (mode_state()->mode == MODE_XINPUT)
+        link_flags_set(PEER_LINKED);
 }
 
 /* Both feature paths and GET_STATUS reject a nonzero endpoint before
@@ -102,17 +106,17 @@ stall:
 static void detect_mode(const UsbRequest *request)
 {
     if (request->value == ((USB_DESC_STRING << 8) | 4))
-        controller.report_flags |= SECURITY_STRING;
+        report_flags_set(SECURITY_STRING);
     else if (request->value == (USB_DESC_DEVICE << 8)) {
         if (request->length == 8) {
-            controller.mode_hold = 1;
-            if (controller.mode != MODE_SWITCH)
+            mode_state_set_hold(1);
+            if (mode_state()->mode != MODE_SWITCH)
                 reset_mode();
         } else if (request->length == USB_CONTROL_PACKET) {
-            if (controller.link_pending)
+            if (connection_state()->link_pending)
                 reset_mode();
-            controller.mode_hold = 0;
-            controller.mode = MODE_SWITCH;
+            mode_state_set_hold(0);
+            mode_state_set_mode(MODE_SWITCH);
         }
     }
 }

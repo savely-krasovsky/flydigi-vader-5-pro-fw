@@ -1,31 +1,31 @@
 #include "usb/bus.h"
-#include "reconstruction/ram.h"
 #include "usb/interface.h"
+#include "usb/usb_state.h"
 #include <string.h>
 
 static void bind_endpoints(uint8_t port, void *storage)
 {
-    controller.endpoints[port] = storage;
+    usb_state.endpoints[port] = storage;
     if (storage)
         memset(storage, 0, sizeof(UsbEndpoints));
 }
 
 static void bind_setup(uint8_t port, UsbWorkspace *workspace)
 {
-    controller.usb = workspace;
+    usb_state.workspace = workspace;
     if (!workspace)
         return;
     memset(workspace, 0, sizeof *workspace);
-    controller.usb->device.buffer = controller.usb->data;
-    controller.usb->device.state = USB_DEFAULT;
-    usb_configuration(port, controller.usb->data);
+    usb_state.workspace->device.buffer = usb_state.workspace->data;
+    usb_state.workspace->device.state = USB_DEFAULT;
+    usb_configuration(port, usb_state.workspace->data);
 }
 
 void usb_prepare_port(UsbPort *ports, uint8_t port)
 {
     unsigned first = port * (USB_ENDPOINTS + 1);
-    memset(controller.usb_rx + first, 0, sizeof controller.usb_rx);
-    memset(controller.usb_tx_done + first, 0, sizeof controller.usb_tx_done);
+    memset(usb_state.rx + first, 0, sizeof usb_state.rx);
+    memset(usb_state.tx_done + first, 0, sizeof usb_state.tx_done);
     if (!usb_reserve_memory(&ports[port]))
         return;
 

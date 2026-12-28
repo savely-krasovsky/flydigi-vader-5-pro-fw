@@ -3,6 +3,8 @@
 import pytest
 from elftools.elf.elffile import ELFFile
 
+from addresses import image
+from factory_state import VARIABLES
 from machine import load_elf
 
 from tools.image import assemble
@@ -85,8 +87,7 @@ def test_ram_records_have_storage(elf, subtests):
         for name, address, size in (("__irq_stack_guard", 0x61A0, 16),
                                     ("irq_stack", 0x61B0, 2048),
                                     ("__irq_stack_upper_guard", 0x69B0, 16),
-                                    ("boot_info", 0x69C0, 40), ("next_mode", 0x6D38, 4),
-                                    ("controller_memory", 0x7310, 6712),
+                                    ("boot_info", 0x69C0, 40),
                                     ("acl_tx_pool", 0xA95C, 3072), ("acl_rx_pool", 0xB55C, 12288),
                                     ("hci_controller", 0xE57C, 48),
                                     ("command_memory", 0xE5AC, 2560),
@@ -117,7 +118,7 @@ def test_data_guard_before_ram_code(elf):
 
 def test_startup_data(elf, subtests):
     _, _, symbols = load_elf(elf.read_bytes())
-    for name, offset in (("runtime", 0), ("sniff_window", 48), ("board", 60),
+    for name, offset in (("sniff_window", 48), ("board", 60),
                          ("firmware_revision", 108), ("events", 128),
                          ("bluetooth_settings", 164), ("mapping", 213)):
         with subtests.test(name=name):
@@ -143,3 +144,22 @@ def test_clock_word_slots(elf, subtests):
     for index, name in enumerate(fields):
         with subtests.test(name=name):
             assert symbols[name] == 0x1197C + 4 * index
+
+
+def test_moved_state(elf, subtests):
+    """The tests find each field of the factory structs in one variable of the
+    modules, which has the size of that field."""
+    with elf.open("rb") as stream:
+        symbols = ELFFile(stream).get_section_by_name(".symtab")
+        linked = image(elf)
+        for name, variable in VARIABLES.items():
+            for field, (_, size, place) in variable.fields.items():
+                if place is None:
+                    continue
+                with subtests.test(variable=name, field=field):
+                    symbol, path = place
+                    assert len(symbols.get_symbol_by_name(symbol) or ()) == 1
+                    _, kind = linked.follow(linked.layout["variables"][symbol], path)
+                    # This table has its last slot to itself here.
+                    if symbol != "usb_parts":
+                        assert kind[0] == size

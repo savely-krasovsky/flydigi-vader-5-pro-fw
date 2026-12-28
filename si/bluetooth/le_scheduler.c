@@ -1,10 +1,9 @@
 #include "bluetooth/le_scheduler.h"
-#include "bluetooth/le_slot.h"
 #include "bluetooth/le_rx.h"
+#include "bluetooth/le_slot.h"
 #include "bluetooth/packet_pool.h"
 #include "driver/br23.h"
 #include "driver/power.h"
-#include "reconstruction/ram.h"
 #include <string.h>
 
 enum { HELD = 32, LEVEL = 31, HIGH = 30 };
@@ -94,8 +93,8 @@ void le_radio_start(void)
     BT_LE_BASE = (uintptr_t)memory;
     BT_LE_END = (uintptr_t)(memory + 1);
     memset((void *)memory->instances, 0, sizeof memory->instances);
-    controller.le_rx = packet_pool_init(memory->receive_pool, sizeof memory->receive_pool);
-    controller.le_tx = packet_pool_init(memory->transmit_pool, sizeof memory->transmit_pool);
+    le_pools.rx = packet_pool_init(memory->receive_pool, sizeof memory->receive_pool);
+    le_pools.tx = packet_pool_init(memory->transmit_pool, sizeof memory->transmit_pool);
     interrupt_register(IRQ_LE_EVENT, 2, le_event_irq);
     interrupt_register(IRQ_LE_RX, 2, le_rx_irq);
 
@@ -122,9 +121,9 @@ void le_radio_stop(void)
         if (i && memory->instances[i])
             le_slot_close(&memory->slots[i]);
     }
-    if (controller.le_tx && controller.le_rx) {
-        packet_pool_clear(controller.le_tx);
-        packet_pool_clear(controller.le_rx);
+    if (le_pools.tx && le_pools.rx) {
+        packet_pool_clear(le_pools.tx);
+        packet_pool_clear(le_pools.rx);
     }
     LE_CONTROL = 0;
 }

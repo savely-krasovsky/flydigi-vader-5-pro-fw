@@ -1,10 +1,12 @@
 #include "driver/sleep_clock.h"
-#include "driver/p33_bus.h"
-#include "kernel/arithmetic.h"
 #include "driver/br23.h"
 #include "driver/p33.h"
+#include "driver/p33_bus.h"
 #include "driver/power.h"
-#include "reconstruction/ram.h"
+#include "driver/rc_state.h"
+#include "kernel/arithmetic.h"
+
+RcClock rc_state;
 
 enum { RC_SELECT = 1u << 1, RC_SELECT_MASK = 0x3e, CLEAR_PENDING = 1u << 6, RC_SAMPLES = 20 };
 
@@ -47,24 +49,24 @@ void sleep_clock_set(uint32_t hz)
 
 void rc_calibrate(void)
 {
-    if (!controller.rc_enabled)
+    if (!rc_state.enabled)
         return;
-    unsigned period = controller.rc_period;
+    unsigned period = rc_state.period;
     if (!period)
         p33_reset();
-    unsigned hz = (UINT64_C(32) << controller.rc_source) * 480000000 / period;
-    controller.rc_frequency = hz;
+    unsigned hz = (UINT64_C(32) << rc_state.source) * 480000000 / period;
+    rc_state.frequency = hz;
     sleep_clock_set(hz);
 }
 
 void rc_timer_enable(bool enable)
 {
-    if (!controller.rc_enabled)
+    if (!rc_state.enabled)
         return;
     RC_CONTROL |= CLEAR_PENDING;
     RC_CONTROL = 0;
     if (enable) {
-        RC_CONTROL = (RC_CONTROL & ~RC_SELECT_MASK) | (controller.rc_source ? RC_SELECT : 0);
+        RC_CONTROL = (RC_CONTROL & ~RC_SELECT_MASK) | (rc_state.source ? RC_SELECT : 0);
         RC_CONTROL |= 1;
     }
 }
@@ -73,8 +75,8 @@ INTERRUPT void rc_timer_irq(void)
 {
     unsigned measure = RC_COUNT;
     if (measure) {
-        uint32_t *samples = &controller.rc_history[1];
-        uint8_t count = controller.rc_average ? RC_SAMPLES : 0;
+        uint32_t *samples = &rc_state.history[1];
+        uint8_t count = rc_state.average ? RC_SAMPLES : 0;
         if (samples[0]) {
             for (uint8_t i = 0; i < count - 1; ++i)
                 samples[i] = samples[i + 1];
@@ -88,14 +90,17 @@ INTERRUPT void rc_timer_irq(void)
         unsigned total = 0;
         for (int i = 0; i < count; ++i)
             total += samples[i];
-        controller.rc_period = total / RC_SAMPLES;
-
-        if (controller.rc_warmup < RC_SAMPLES && controller.rc_ready &&
-            ++controller.rc_warmup == RC_SAMPLES) {
-            controller.rc_warmup = UINT8_MAX;
+        rc_state.period = total / RC_SAMPLES;
+        if (rc_state.warmup < RC_SAMPLES && rc_state.ready && ++rc_state.warmup == RC_SAMPLES) {
+            rc_state.warmup = UINT8_MAX;
             rc_calibrate();
-            controller.rc_ready = NULL;
+            rc_state.ready = NULL;
         }
     }
     rc_timer_enable(true);
+}
+
+const RcClock *rc_clock(void)
+{
+    return &rc_state;
 }

@@ -1,8 +1,8 @@
 #ifndef SI_MAILBOX_H
 #define SI_MAILBOX_H
 
-#include "kernel/queue.h"
 #include "kernel/message.h"
+#include "kernel/queue.h"
 
 /* BR23 stores the argument count in the low byte of each queue header. */
 typedef struct {

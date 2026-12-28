@@ -5,7 +5,7 @@ from random import Random
 from struct import pack_into
 
 from addresses import at, field, size
-from board import CONTROLLER, INPUT, controller
+from board import CONTROLLER, CONTROLLER_SIZE, INPUT, controller
 from machine import MEMCPY, Machine, require
 from memory import Stacks
 from test_diff_kernel import KernelPair
@@ -49,7 +49,7 @@ class Notifications(Machine):
 
 
 def test_flashplay(elf, app):
-    pair = KernelPair(elf, app, ((CONTROLLER, size("Controller")), (DELAY, 1), (COPY, 1024)),
+    pair = KernelPair(elf, app, ((CONTROLLER, CONTROLLER_SIZE), (DELAY, 1), (COPY, 1024)),
                       Notifications)
     a, b = pair.both
     rng = Random(0x1E0735E)
@@ -124,7 +124,7 @@ def test_flashplay(elf, app):
     anchor = field("Controller.mapping.anchor")
     for ready, outstanding, subscribed, lock, pressed in product(
             (0, 1, 2), (0, 1, 4, 5, 6, 255), (0, 1), (0, 1, 2), (0, 1, 2)):
-        state = bytearray(rng.randbytes(size("Controller")))
+        state = bytearray(rng.randbytes(CONTROLLER_SIZE))
         state[field("Controller.interrupt_state")] = ready
         state[field("Controller.le_outstanding")] = outstanding
         state[field("Controller.le_subscribed")] = subscribed
@@ -144,7 +144,7 @@ def test_flashplay(elf, app):
     # after the axes, and the gyro pair is sampled after both copies.
     for copied, lock in product(("axes", "triggers"), (0, 1)):
         for cpu in pair.both:
-            cpu.store(CONTROLLER, bytes(size("Controller")))
+            cpu.store(CONTROLLER, bytes(CONTROLLER_SIZE))
             cpu.write(controller("interrupt_state"), "B", 1)
             cpu.write(controller("le_subscribed"), "B", 1)
             cpu.write(controller("flashplay_input"), "I4B2BHH",
@@ -182,7 +182,7 @@ def test_flashplay(elf, app):
 
 def test_heap(elf, app):
     windows = ((at("heap_end"), 4), (at("heap_minimum"), 4), (at("heap_available"), 4),
-               (at("free_list"), 8), (CONTROLLER, size("Controller")))
+               (at("free_list"), 8), (CONTROLLER, CONTROLLER_SIZE))
     pair = KernelPair(elf, app, windows, Stacks)
     for cpu in pair.both:
         cpu.start_stacks()

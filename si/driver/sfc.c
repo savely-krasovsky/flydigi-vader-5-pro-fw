@@ -1,6 +1,6 @@
 #include "driver/sfc.h"
 #include "driver/sfc_bus.h"
-#include "reconstruction/ram.h"
+#include "driver/standby_state.h"
 
 enum { FLASH_LINES = 15 };
 
@@ -13,7 +13,7 @@ void sfc_suspend(void)
 {
     sfc_stop();
     if (!flash_route()) {
-        FlashPins *pins = &controller.flash_pins;
+        FlashPins *pins = &standby_state.flash_pins;
         pins->digital = GPIO_D->digital;
         pins->digital_high = GPIO_D->digital_high;
         pins->pullup = GPIO_D->pullup;

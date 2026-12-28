@@ -1,5 +1,5 @@
 #include "feedback/rumble.h"
-#include "reconstruction/ram.h"
+#include "feedback/rumble_state.h"
 
 static inline uint8_t disable_channel(uint8_t *kick, MotorRange *range)
 {
@@ -10,7 +10,7 @@ static inline uint8_t disable_channel(uint8_t *kick, MotorRange *range)
 
 uint8_t rumble_level(Motor side, unsigned amplitude)
 {
-    Rumble *rumble = &controller.rumble;
+    Rumble *rumble = &rumble_state.rumble;
     uint8_t profile = rumble->profile;
     uint8_t level;
     if (side == MOTOR_LEFT) {

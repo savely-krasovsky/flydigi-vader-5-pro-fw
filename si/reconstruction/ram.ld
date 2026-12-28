@@ -19,7 +19,6 @@ ASSERT(__irq_stack_top == 0x69b0, "BR23 interrupt stack")
     */link/bus.o(.bss.main_*)
     *(.bss.pattern_buffer) *(.bss.color_buffer) *(.bss.led_dma)
 }
-/* The pending ModeRecord occupies one word before the CRC lock. */
 .bss.services ALIGN(8) (NOLOAD) : {
     *(.bss.next_mode)
     *(.bss.crc_lock) *(.bss.off_attempts) *(.bss.active_wake) *(.bss.nor_active)
@@ -28,16 +27,10 @@ ASSERT(__irq_stack_top == 0x69b0, "BR23 interrupt stack")
     *(.bss.tws_power_ticks) *(.bss.tws_call_sequence) *(.bss.current_activity)
     *(.bss.bt_address_text) *(.bss.update_buffer) *(.bss.wireless_level) *(.bss.usb_level)
 }
-ASSERT(next_mode == 0x6d38, "LED DMA moved pending mode")
 .bss.wake ALIGN(4) (NOLOAD) : SUBALIGN(4) {
     *(.bss.wake_pins) *(.bss.sbc_bank) *(.bss.charge_attributes) *(.bss.input_attributes)
     *(.bss.tws_repeats) *(.bss.tws_esco_countdown)
 }
-
-/* The task and packet views share the controller workspace. Keep its
- * base fixed so that growing wake state cannot move it into radio RAM. */
-.bss.controller (NOLOAD) : { *(.bss.controller_memory) }
-ASSERT(controller_memory == 0x7310, "Wake state moved controller workspace")
 
 /* Word-addressed bulk buffers shared with the Classic radio. */
 .bss.classic_exchange 0x8d54 (NOLOAD) : { *(.bd_base) }

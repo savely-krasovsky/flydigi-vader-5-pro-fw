@@ -1,15 +1,17 @@
+#include "profile/flashplay_state.h"
+#include "profile/mapper.h"
 #include "profile/report.h"
-#include "reconstruction/ram.h"
+#include "system/pacing.h"
 
 /* With direct input selected, flush previously visible contacts just once.
  * The normal touch path transmits a changed record three times. */
 static uint8_t release_contacts(TouchReport *report)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     for (uint8_t i = 0; i < TRACK_COUNT; i++) {
-        controller.tracks[i].released = 0;
-        if (controller.previous_active[i] == 1) {
-            controller.previous_active[i] = 0;
+        mapper.tracks[i].released = 0;
+        if (mapper.previous_active[i] == 1) {
+            mapper.previous_active[i] = 0;
             state->contacts[i].id = i << 2;
             state->repeats[i] = 3;
         }
@@ -35,7 +37,7 @@ static uint8_t release_contacts(TouchReport *report)
 
 void flashplay_output(TouchReport *report)
 {
-    MappingState *state = &controller.mapping;
+    MappingState *state = &mapper.state;
     switch (state->output) {
         case OUTPUT_PAUSED:
             return;
@@ -46,7 +48,7 @@ void flashplay_output(TouchReport *report)
                 flashplay_send_touch((const uint8_t *)report);
             return;
         case OUTPUT_ALTERNATING:
-            if (!(controller.touch_alternate & 1))
+            if (!(mapper.touch_alternate & 1))
                 flashplay_send_direct();
             break;
         default:
@@ -63,11 +65,11 @@ void flashplay_output(TouchReport *report)
 
     if (flashplay_contacts(report, 0)) {
         /* A profile update during contact assembly takes effect immediately. */
-        if (state->output != OUTPUT_ALTERNATING || (controller.touch_alternate & 1))
+        if (state->output != OUTPUT_ALTERNATING || (mapper.touch_alternate & 1))
             flashplay_send_touch((const uint8_t *)report);
-    } else if (controller.le_idle++ >= 601) {
-        controller.le_idle = 0;
-        if (controller.le_outstanding)
-            controller.le_outstanding = 0;
+    } else if (flashplay_state.idle++ >= 601) {
+        flashplay_state.idle = 0;
+        if (pacing_state()->le_outstanding)
+            pacing_set_le_outstanding(0);
     }
 }
