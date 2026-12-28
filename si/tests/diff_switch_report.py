@@ -341,6 +341,37 @@ def requests(elf, app, *, integrated):
             require(cpu.read(CONTROLLER+116, "4B") == (93, start+2, 1, start+4),
                     "Updated page and limit for the next packet")
 
+    # Exercise every continuation length in the 100-byte mailbox. The factory
+    # reads both header bytes once the first section ends, even if the declared
+    # payload ends in the header. Supply both bytes within the allocation.
+    # The longest second section starts at page 117 and ends at the tag limit.
+    for length in range(76):
+        for first in sorted({1, length-2, length-1, length, length+1}):
+            if first < 1 or (first <= length and first+2 > 75):
+                continue
+            packet = bytearray(100)
+            packet[19:22] = bytes((2, 8, 2))
+            packet[24] = length
+            packet[25:] = bytes(range(1, 76))
+            if first <= length:
+                packet[25+first:27+first] = bytes((117, 77))
+            for cpu in pair.both:
+                cpu.store(CONTROLLER, bytes(6712))
+                cpu.write(CONTROLLER+116, "4B", 8, first, 1, 0)
+            tick(0x90, packet)
+            expected = bytearray(540)
+            count = min(first, length)
+            expected[32:32+count] = packet[25:25+count]
+            section = (8, first, 1, length)
+            if first <= length:
+                tail = max(0, length-first-2)
+                expected[468:468+tail] = packet[27+first:25+length]
+                section = (117, 77, 2, tail)
+            for cpu in pair.both:
+                case = f"Continuation length {length}, first section {first}"
+                require(cpu.load(tag, 540) == expected, f"{case} tag")
+                require(cpu.read(CONTROLLER+116, "4B") == section, f"{case} cursor")
+
     # Replace the vibration data after the first byte of the report copy.
     # Observe the real request while the worker owns it, before free.
     vibration = bytes(range(1, 11))
