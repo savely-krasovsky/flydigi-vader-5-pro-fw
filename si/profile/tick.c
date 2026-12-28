@@ -39,8 +39,6 @@ static inline void center(MotionTrack *track, unsigned index)
         y += state->filtered_y[1] * track->step / 80;
     }
     track->x += x;
-    /* Restore the cooldown offset for the scan loop after the scale products. */
-    __asm__("" : : "r"(offsetof(Controller, mapping.motion_cooldown)));
     track->y += y;
     track_clamp(index);
     state->anchor.x = (int16_t)track->x / 4;

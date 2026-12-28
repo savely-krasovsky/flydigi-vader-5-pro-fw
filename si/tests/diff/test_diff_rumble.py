@@ -4,10 +4,8 @@ import itertools
 import random
 from collections import Counter
 
-import pytest
-
 from addresses import at, field
-from board import BOARD, CONTROLLER, INPUT, controller, packet
+from board import CONTROLLER, INPUT, controller, packet
 from machine import Machine, require
 from rumble import Feedback, LATCHES, LEVELS, PROFILE, RUMBLE
 from test_diff_kernel import KernelPair
@@ -17,15 +15,7 @@ from test_diff_kernel import KernelPair
 MOTORS = controller("motor")
 
 
-class RumbleDecoder(Machine):
-    ordered_windows = ((at("wireless_level"), 4), (INPUT, 4))
-
-
 class MotorFeedback(Feedback):
-    # A Switch packet feeds both decoders. The next tick can publish the
-    # levels to Main, so observe both the controller and the SPI state.
-    ordered_windows = ((BOARD, 120), (at("wireless_level"), 4), (CONTROLLER, 844), (INPUT, 20))
-
     def decode_band(self, address, *_):
         self.event("decode", address - self.at(CONTROLLER),
                    self.load(controller("rumble_level"), 1)[0])
@@ -160,7 +150,6 @@ def test_requests(elf, app):
             factory.coverage() | factory_range.coverage())
 
 
-@pytest.mark.stage
 def test_tick_order(elf, app):
     original, candidate = TickObserver(app=app), TickObserver(elf=elf)
     ticks = 0
@@ -198,7 +187,6 @@ def test_rumble(elf, app):
     return pair.results()
 
 
-@pytest.mark.stage
 def test_ticks(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 600),), MotorFeedback)
     rng = random.Random(0x1E051FC)
@@ -225,8 +213,6 @@ def test_ticks(elf, app):
                 tick()
                 a, b = [dev.transfer(packet(0x24)) for dev in pair.both]
                 require(a == b, "Feedback over SPI")
-                if pair.factory.ram_order is not None:
-                    pair.factory.ram_order.check(pair.rebuilt.ram_order, "Feedback over SPI")
         pair.call("rumble_override", 184, result=True)
         for _ in range(106):
             tick()
@@ -287,7 +273,7 @@ class BandObserver(Machine):
 
 
 def test_bands(elf, app, exhaustive=False):
-    pair = KernelPair(elf, app, ((at("wireless_level"), 2), (INPUT, 4)), RumbleDecoder)
+    pair = KernelPair(elf, app, ((at("wireless_level"), 2), (INPUT, 4)), Machine)
     counts = Counter()
     original, candidate = BandObserver(app=app), BandObserver(elf=elf)
     rng = random.Random(0x1E05464)

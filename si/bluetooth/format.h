@@ -17,4 +17,11 @@ extern const char page_complete_fields[];
 int packet_size(const char *format, va_list args);
 int packet_encode(uint8_t *data, const char *format, va_list args);
 
+extern const char local_name_fields[6];
+extern const char sniff_fields[7];
+extern const char local_version_fields[7];
+extern const char feature_page_fields[7];
+extern const char extended_features_fields[8];
+extern const char qos_fields[9];
+
 #endif

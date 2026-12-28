@@ -1,6 +1,4 @@
 #include "bluetooth/le_worker.h"
-#include "reconstruction/literals.h"
-#include "bluetooth/format.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/le_adv.h"
 #include "bluetooth/le_callbacks.h"
@@ -12,7 +10,6 @@
 #include "bluetooth/le_service.h"
 #include "bluetooth/transport.h"
 
-/* The firmware catalog places this name beside the other worker names. */
 const char le_worker_name[] = "link_layer";
 
 static unsigned complete_fragment(LeLink *link)
@@ -40,7 +37,7 @@ static void acknowledge(LeLink *link)
         count += complete_fragment(link);
     }
     if (count)
-        hci_event(NUMBER_OF_COMPLETED_PACKETS, literals.byte_handle_word, 1, link->handle, count);
+        hci_event(NUMBER_OF_COMPLETED_PACKETS, "1H2", 1, link->handle, count);
 
     for (;;) {
         __builtin_pi32v2_csync();
@@ -89,7 +86,7 @@ void le_process(Worker *worker)
         le_run_due(link, &link->after_event, link->event_count);
         if (link->state == LE_TERMINATED) {
             le_close(link);
-            hci_event(0xfe, literals.opcode_reason, 0, 0);
+            hci_event(0xfe, "11", 0, 0);
         } else {
             unsigned empty;
             le_control(link->slot, LE_RX_EMPTY, &empty);

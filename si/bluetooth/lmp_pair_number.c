@@ -1,5 +1,5 @@
 #include "bluetooth/lmp_pair.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/lmp_legacy.h"
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/transport.h"
@@ -12,7 +12,7 @@ void lmp_request_check(LmpConnection *connection)
 {
     uint8_t check[16];
     lmp_local_check(connection, check);
-    lmp_request(connection, catalog.lmp_block_fields, LMP_DHKEY_CHECK, check);
+    lmp_request(connection, lmp_block_fields, LMP_DHKEY_CHECK, check);
 }
 
 enum PairingAction lmp_verify_number(LmpConnection *connection)
@@ -27,19 +27,17 @@ enum PairingAction lmp_verify_number(LmpConnection *connection)
     }
     f1_function(pair->remote_key, pair->local_key, pair->remote_random, &confirm_bit, expected);
     if (memcmp(expected, connection->pairing->remote_commitment, sizeof expected)) {
-        lmp_response(connection, catalog.literals.ll_vendor_fields, LMP_REJECTED,
-                     LMP_SIMPLE_PAIRING_NUMBER >> 1, AUTHENTICATION_FAILURE);
+        lmp_response(connection, "111", LMP_REJECTED, LMP_SIMPLE_PAIRING_NUMBER >> 1,
+                     AUTHENTICATION_FAILURE);
         return PAIR_REJECT;
     }
 
-    lmp_response(connection, catalog.literals.opcode_reason, LMP_ACCEPTED,
-                 LMP_SIMPLE_PAIRING_NUMBER >> 1);
+    lmp_response(connection, "11", LMP_ACCEPTED, LMP_SIMPLE_PAIRING_NUMBER >> 1);
     pair = connection->pairing;
     if (pair->protocol != PAIR_PASSKEY) {
         uint32_t number =
             g_function(pair->local_key, pair->remote_key, pair->local_random, pair->remote_random);
-        lmp_emit_event(USER_CONFIRMATION_REQUEST, catalog.literals.pairing_number_fields,
-                       connection->link->address, number);
+        lmp_emit_event(USER_CONFIRMATION_REQUEST, "A4", connection->link->address, number);
         return PAIR_ASK_USER;
     }
 
@@ -53,7 +51,7 @@ enum PairingAction lmp_verify_number(LmpConnection *connection)
     pair = connection->pairing;
     f1_function(pair->local_key, pair->remote_key, pair->local_random, &confirm_bit,
                 pair->local_commitment);
-    lmp_response(connection, catalog.lmp_block_fields, LMP_SIMPLE_PAIRING_CONFIRM,
+    lmp_response(connection, lmp_block_fields, LMP_SIMPLE_PAIRING_CONFIRM,
                  connection->pairing->local_commitment);
     return PAIR_NEXT_ROUND;
 }

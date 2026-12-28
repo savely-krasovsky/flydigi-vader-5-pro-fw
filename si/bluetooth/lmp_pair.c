@@ -1,8 +1,6 @@
 #include "bluetooth/lmp_pair.h"
-#include "reconstruction/literals.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/bytes.h"
-#include "bluetooth/commands.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_receive.h"
 #include "sdk/ssp.h"
@@ -66,7 +64,7 @@ void lmp_receive_public_key(LmpConnection *connection, const uint8_t *payload)
     memcpy(connection->pairing->remote_key + connection->pairing->remote_key_size, payload,
            PUBLIC_KEY_FRAGMENT);
     connection->pairing->remote_key_size += PUBLIC_KEY_FRAGMENT;
-    lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, LMP_ENCAPSULATED_PAYLOAD >> 1);
+    lmp_response(connection, "11", LMP_ACCEPTED, LMP_ENCAPSULATED_PAYLOAD >> 1);
     if (connection->pairing->remote_key_size != connection->pairing->length)
         return;
 

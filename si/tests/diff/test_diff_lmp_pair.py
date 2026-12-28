@@ -2,8 +2,6 @@
 
 from itertools import product
 
-import pytest
-
 from addresses import at, field, size
 from machine import Machine, require
 from test_diff_discovery import DATA, PEER, RANDOM, DiscoveryPort, event
@@ -19,12 +17,8 @@ def pairing(path):
     """A field of the pairing workspace, which the test keeps at PAIR."""
     return PAIR + field(f"PairingState.{path}")
 
-class PairingPort(Machine):
-    ordered_windows = ((PAIR, 4), (pairing("remote_capability"), 4), (pairing("protocol"), 4))
-
-
 def test_lmp_pair(elf, app):
-    pair = KernelPair(elf, app, ((PAIR-4, size("PairingState")+8),), PairingPort)
+    pair = KernelPair(elf, app, ((PAIR-4, size("PairingState")+8),), Machine)
     for local, remote, flags, oob in product(range(5), range(5), range(4), range(4)):
         # The unsupported extended capability with no mutual OOB
         # information would enter the firmware's assertion loop.
@@ -45,14 +39,8 @@ def test_lmp_pair(elf, app):
     return pair.results()
 
 
-class PairingLink(DiscoveryPort):
-    # Observe the link flags, context owner, fragment counts and pairing phase.
-    ordered_windows = ((classic("mode_sync"), 4), (classic("pairing"), 4), (PAIR, 4),
-                       (pairing("remote_capability"), 4), (pairing("major_type"), 8), (REQUEST, 8))
-
-
 def setup(elf, app):
-    pair, link = connected(elf, app, PairingLink)
+    pair, link = connected(elf, app, DiscoveryPort)
     pair.windows += ((PAIR-4, size("PairingState")+8),)
     for cpu in pair.both:
         cpu.write(classic("pairing"), "I", PAIR)
@@ -60,7 +48,6 @@ def setup(elf, app):
     return pair, link
 
 
-@pytest.mark.sdk
 def test_key(elf, app):
     pair, link = setup(elf, app)
     pair.call("lmp_prepare_public_key", FIRST, budget=20000000)
@@ -76,7 +63,6 @@ def test_key(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_checks(elf, app):
     pair, link = setup(elf, app)
     local_address = at("hci_info", "address")
@@ -112,7 +98,6 @@ def test_checks(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_numbers(elf, app):
     pair, link = setup(elf, app)
     code = 123456
@@ -144,7 +129,6 @@ def test_numbers(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_responder(elf, app):
     pair, link = setup(elf, app)
     for bit in (0, 7, 19):
@@ -169,7 +153,6 @@ def test_responder(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_confirmation(elf, app):
     pair, link = setup(elf, app)
     for command, opcode, extended, flags, failed, rejected in (
@@ -211,7 +194,6 @@ def test_confirmation(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_passkey_reply(elf, app):
     pair, link = setup(elf, app)
     for cpu in pair.both:
@@ -265,7 +247,6 @@ def test_passkey_reply(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_fragment_owner(elf, app):
     pair, _ = setup(elf, app)
     replacement = PAIR+256

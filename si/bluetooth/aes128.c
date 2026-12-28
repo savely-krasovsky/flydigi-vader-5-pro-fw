@@ -1,10 +1,9 @@
 #include "bluetooth/aes128.h"
-#include "reconstruction/catalog.h"
 #include <string.h>
 
 /* FIPS 197, tables 4 and 5. The schedule stores each column as a word
  * with row zero in the high byte. The state itself is column-major. */
-const uint8_t sbox[256] = {
+static const uint8_t sbox[256] = {
     0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,
     0xca, 0x82, 0xc9, 0x7d, 0xfa, 0x59, 0x47, 0xf0, 0xad, 0xd4, 0xa2, 0xaf, 0x9c, 0xa4, 0x72, 0xc0,
     0xb7, 0xfd, 0x93, 0x26, 0x36, 0x3f, 0xf7, 0xcc, 0x34, 0xa5, 0xe5, 0xf1, 0x71, 0xd8, 0x31, 0x15,
@@ -22,8 +21,9 @@ const uint8_t sbox[256] = {
     0xe1, 0xf8, 0x98, 0x11, 0x69, 0xd9, 0x8e, 0x94, 0x9b, 0x1e, 0x87, 0xe9, 0xce, 0x55, 0x28, 0xdf,
     0x8c, 0xa1, 0x89, 0x0d, 0xbf, 0xe6, 0x42, 0x68, 0x41, 0x99, 0x2d, 0x0f, 0xb0, 0x54, 0xbb, 0x16,
 };
-const uint32_t rcon[] = {0,          0x01000000, 0x02000000, 0x04000000, 0x08000000, 0x10000000,
-                         0x20000000, 0x40000000, 0x80000000, 0x1b000000, 0x36000000};
+static const uint32_t rcon[] = {0,          0x01000000, 0x02000000, 0x04000000,
+                                0x08000000, 0x10000000, 0x20000000, 0x40000000,
+                                0x80000000, 0x1b000000, 0x36000000};
 
 bool aes128_init(Aes128 *context, const uint8_t key[16])
 {
@@ -35,10 +35,9 @@ bool aes128_init(Aes128 *context, const uint8_t key[16])
     for (unsigned i = 4; i < AES128_WORDS; ++i) {
         uint32_t word = context->words[i - 1];
         if (i % 4 == 0) {
-            word = (uint32_t)catalog.reports.sbox[word >> 16 & 255] << 24 |
-                   catalog.reports.sbox[word >> 8 & 255] << 16 |
-                   catalog.reports.sbox[word & 255] << 8 | catalog.reports.sbox[word >> 24];
-            word ^= catalog.rcon[i / 4];
+            word = (uint32_t)sbox[word >> 16 & 255] << 24 | sbox[word >> 8 & 255] << 16 |
+                   sbox[word & 255] << 8 | sbox[word >> 24];
+            word ^= rcon[i / 4];
         }
         context->words[i] = context->words[i - 4] ^ word;
     }
@@ -114,7 +113,7 @@ bool aes128_encrypt(uint8_t output[16], const uint8_t input[16], const Aes128 *c
     unsigned round;
     for (round = 0;; ++round) {
         for (unsigned i = 0; i < sizeof state; ++i)
-            state[i] = catalog.reports.sbox[state[i]];
+            state[i] = sbox[state[i]];
         shift_rows(scratch, state);
         copy_block(state, scratch);
         /* The final round omits MixColumns. */

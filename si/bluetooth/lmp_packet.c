@@ -1,4 +1,3 @@
-#pragma code_seg(".text.classic_lmp_code.common")
 #include "bluetooth/lmp.h"
 #include "bluetooth/bulk_pool.h"
 #include "bluetooth/format.h"

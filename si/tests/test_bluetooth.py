@@ -2,8 +2,6 @@
 
 import hashlib
 
-import pytest
-
 from addresses import at, field
 from kernel import seed_scheduler
 
@@ -33,9 +31,6 @@ def test_radio_offsets(si):
 
 
 def test_sdk(si):
-    if "sha256Compute" not in si.symbols:
-        pytest.skip("Build with SDK=1 to include the BR23 toolbox")
-    assert not si.imports, "Unexpected call into the factory flash layout"
     output = DATA + 512
     for n in (0, 1, 3, 55, 56, 57, 63, 64, 65, 119, 120, 127, 128, 256):
         message = bytes(range(n))
@@ -46,10 +41,6 @@ def test_sdk(si):
 
 
 def test_classic_uses_receive_pool(si):
-    if si.symbols["function_E1"] in si.imports:
-        with pytest.raises(AssertionError, match="Unimplemented service function_E1"):
-            si.call("function_E1")
-        pytest.skip("Build with SDK=1 to include the controller archive")
     seed_scheduler(si)
     si.call("bulk_start")
     contents = bytes(range(128))

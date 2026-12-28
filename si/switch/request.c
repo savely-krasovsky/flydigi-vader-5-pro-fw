@@ -103,9 +103,7 @@ static void continue_write(const McuRequest *request)
         /* The next section starts after its two header bytes. A signed
          * count leaves the tail empty when the packet ends in the header. */
         int remaining = (int)length - 2 - (int)i;
-        /* Test the low byte on entry as well as on subsequent passes. */
         uint8_t offset = 0;
-        __asm__("" : "+r"(offset));
         while (offset < remaining) {
             controller.tag[page * NFC_PAGE_SIZE + offset] = data[i + 2 + offset];
             transfer->write_offset = ++offset;
@@ -195,11 +193,9 @@ static void handle_request(McuRequest *request)
         motor[i] = vibration[i];
     switch_rumble_apply();
     unsigned operation = request->operation;
-    if (__builtin_expect(operation == 2, false)) {
+    if (operation == 2) {
         nfc_request(request);
     } else {
-        /* Retain both the operation and the flag address across the NFC test. */
-        __asm__("" : : "r"(operation), "r"(&controller.report_flags));
         if (operation == 1)
             status_request();
     }
@@ -232,7 +228,7 @@ void switch_requests(void)
         controller.report_flags &= ~MCU_READY;
     }
     McuRequest *request = malloc(sizeof *request);
-    if (__builtin_expect((controller.report_flags & MCU_PENDING) != 0, false))
+    if ((controller.report_flags & MCU_PENDING) != 0)
         handle_request(request);
     free(request);
 }

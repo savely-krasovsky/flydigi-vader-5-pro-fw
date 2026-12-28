@@ -2,7 +2,7 @@
 #include "profile/axis.h"
 #include "profile/track.h"
 #include "reconstruction/ram.h"
-#include "reconstruction/startup.h"
+#include "profile/mapping.h"
 
 enum { CHORD_WINDOW = 3, KEEP_BUTTON = 0x80 };
 
@@ -26,19 +26,14 @@ static inline bool chord_released(Chord *chord, uint8_t first_hold, unsigned fir
 
 static inline uint32_t chord_buttons(uint32_t buttons, uint8_t source, Chord *chord)
 {
-    /* The cursor is relative to the end of the chord table. Keep its
-     * second column available before checking the first key. */
-    enum { CHORD_END = offsetof(Controller, chords) + sizeof controller.chords };
-    __asm__("" : : "r"(CHORD_END + offsetof(Chord, second)));
     uint8_t first_key = chord->first;
     unsigned first = first_key & ~KEEP_BUTTON;
-    if (__builtin_expect(first >= BUTTON_SOURCES, false))
+    if (first >= BUTTON_SOURCES)
         return buttons;
-    /* Retain the pass-through flag as the sign of the second byte. */
+    /* The pass-through flag is the sign of the second byte. */
     int8_t second_key = chord->second;
-    __asm__("" : : "r"((int)second_key));
     unsigned second = second_key & 0x7f;
-    if (__builtin_expect(second >= BUTTON_SOURCES, false))
+    if (second >= BUTTON_SOURCES)
         return buttons;
 
     /* Profile indexing can reset both tables. Sample the first hold
@@ -59,8 +54,6 @@ static inline uint32_t chord_buttons(uint32_t buttons, uint8_t source, Chord *ch
         if (first_hold && controller.hold_ticks[second]) {
             chord->active = 1;
             mapping_press(source);
-            /* Reuse the first row and reindex the second after the call. */
-            __asm__("" : "+r"(key), "+r"(second));
             first_hold = key[offsetof(Controller, hold_ticks)];
         }
         if (first_hold <= CHORD_WINDOW)
@@ -99,16 +92,9 @@ static inline void buttons_update(uint32_t buttons)
         else if (*held <= CHORD_WINDOW)
             (*held)++;
     }
-    /* Source numbers follow the raw buttons. The table cursor runs
-     * from the first three-byte chord to the end of the array. The scan
-     * increments a word but dispatches a byte source. */
     unsigned source = BUTTON_SOURCES;
-    __asm__("" : "+r"(source));
-    for (int offset = -(int)sizeof controller.chords; offset != 0;
-         source++, offset += (int)sizeof(Chord)) {
-        Chord *chord = (Chord *)((uint8_t *)&controller.chords + sizeof controller.chords + offset);
-        buttons = chord_buttons(buttons, source, chord);
-    }
+    for (size_t i = 0; i < sizeof controller.chords / sizeof(Chord); i++)
+        buttons = chord_buttons(buttons, source++, (Chord *)&controller.chords + i);
 
     for (unsigned key = 0; key < BUTTON_SOURCES; key++) {
         uint8_t source = key;
@@ -136,8 +122,6 @@ static inline bool blocks_follow(unsigned axis)
         if (axis == STICK_LEFT && type >= MAP_SEQUENCE && type <= MAP_SEQUENCE_HELD) {
             unsigned step = track->step;
             if (step != STEP_LEFT_REVERSE_EXCLUSIVE) {
-                /* Keep the step address live through the second exclusive test. */
-                __asm__("" : : "r"(&track->step));
                 if (step != STEP_LEFT_EXCLUSIVE)
                     continue;
             }
@@ -150,7 +134,7 @@ static inline bool blocks_follow(unsigned axis)
 
 /* Follow and ease both return true when the current hold must decay.
  * Starting or blocking a track updates the timer directly. */
-static inline __attribute__((always_inline)) bool follow_axis(unsigned axis)
+static inline bool follow_axis(unsigned axis)
 {
     MappingState *state = &controller.mapping;
     uint8_t *cooldown = &state->cooldown[axis], *ticks = &state->active_ticks[axis];
@@ -176,9 +160,6 @@ static inline __attribute__((always_inline)) bool follow_axis(unsigned axis)
         if (!*cooldown)
             track_start_axis(AXIS_SOURCE + axis);
         *ticks = 5;
-        /* Keep the left timer refresh separate from its countdown. */
-        if (!axis)
-            __asm__("" : : "r"(&controller));
         return false;
     }
     return true;
@@ -198,7 +179,7 @@ static inline void direction_buttons(unsigned axis)
     /* The right stick owns sources 64..67, the left 68..71. */
     unsigned group = 1 - axis;
     uint8_t *last = &controller.axis_directions[group];
-    if (__builtin_expect(state->activity[axis] < 81, false)) {
+    if (state->activity[axis] < 81) {
         *(volatile uint8_t *)last = 0;
         return;
     }
@@ -254,14 +235,13 @@ void mapping_controls(void)
 
     /* Both sticks belong to the same sample. Capture all four coordinates
      * before either normalization overwrites the raw axis values. */
-    register uint8_t moving __asm__("r6") = state->activity[1];
+    uint8_t moving = state->activity[1];
     state->x[0] = input->axes[0] - 128;
     state->y[0] = input->axes[1] - 128;
     state->x[1] = input->axes[2] - 128;
     state->y[1] = input->axes[3] - 128;
     axis_normalize(0);
     axis_normalize(1);
-    __asm__("" : : "r"(moving));
 
     state->x[2] = 0;
     state->y[2] = 0;
@@ -271,7 +251,7 @@ void mapping_controls(void)
     state->activity[2] = 0;
     /* The left stick can follow or emit direction buttons. Only the
      * right stick uses the previous sample to start an easing track. */
-    switch (__builtin_expect(startup.mapping.axes[0].type, MAP_DIRECTION)) {
+    switch (mapping.axes[0].type) {
         case MAP_DIRECTION:
             direction_buttons(0);
             break;
@@ -282,7 +262,7 @@ void mapping_controls(void)
     }
     /* The right stick has a single countdown for follow and ease. */
     bool decay = false;
-    switch (startup.mapping.axes[1].type) {
+    switch (mapping.axes[1].type) {
         case MAP_DIRECTION:
             direction_buttons(1);
             break;
@@ -295,7 +275,5 @@ void mapping_controls(void)
     }
     if (decay && state->active_ticks[1]) {
         state->active_ticks[1]--;
-        /* Keep this store distinct from the follow timer refresh. */
-        __asm__("" : : "r"(&controller));
     }
 }

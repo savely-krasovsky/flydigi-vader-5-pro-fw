@@ -2,14 +2,12 @@
 
 from struct import pack
 
-import pytest
-
 from addresses import at, field
 from machine import require
-from test_diff_discovery import DATA, PEER, RANDOM, event, intervals, setup
+from test_diff_discovery import DATA, PEER, RANDOM, DiscoveryPort, event, intervals, setup
 from test_diff_lmp_event import notify
 from test_diff_lmp_legacy import RANDOM_WORD, REQUEST, process
-from test_diff_lmp_release import DecoderPort, connected
+from test_diff_lmp_release import connected
 from test_diff_lmp_role import advance
 from test_diff_radio_link import open_link
 from test_diff_sniff import FIRST, classic, pop
@@ -18,7 +16,7 @@ BLOCK = bytes(range(16))
 
 
 def test_roles(elf, app):
-    pair, _ = connected(elf, app, DecoderPort)
+    pair, _ = connected(elf, app, DiscoveryPort)
     for role, handler, step in ((0, pair.address("lmp_master"), 2),
                                 (1, pair.address("lmp_slave"), 64)):
         for cpu, target in zip(pair.both, handler, strict=True):
@@ -45,7 +43,7 @@ def test_roles(elf, app):
 
 
 def incoming(elf, app):
-    pair = setup(elf, app, DecoderPort)
+    pair = setup(elf, app, DiscoveryPort)
     pair.windows += ((DATA, 128),)
     link = open_link(pair, 0, 1)
     for cpu in pair.both:
@@ -107,7 +105,6 @@ def enable(pair, link):
     require(event(pair) == bytes.fromhex("08 04 00 3000 01"), "Encryption enabled")
 
 
-@pytest.mark.sdk
 def test_host_request(elf, app):
     pair, link = incoming(elf, app)
     require(process(pair, command=0x411) == (0, 26), "Wait for the local host")
@@ -144,7 +141,6 @@ def test_pending_challenge(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_local_challenge(elf, app):
     pair, link = pending_local_challenge(elf, app)
     process(pair, bytes([24, 7, 1, 3, 4]))
@@ -169,7 +165,6 @@ def test_local_challenge(elf, app):
     return counts + calls, covered | reached
 
 
-@pytest.mark.sdk
 def test_key(elf, app):
     pair, link = incoming(elf, app)
     challenge(pair, link)
@@ -179,7 +174,6 @@ def test_key(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_pin(elf, app):
     pair, link = incoming(elf, app)
     challenge(pair, link)
@@ -205,7 +199,7 @@ def test_pin(elf, app):
 
 
 def test_establishment(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.write(classic("stage"), "4B", 0, 62, 1, 0)
         cpu.write(classic("role_handler"), "I", cpu.symbols["lmp_slave"])
@@ -232,7 +226,7 @@ def test_establishment(elf, app):
 
 
 def test_connected(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.write(classic("stage"), "4B", 10, 0, 1, 0)
         cpu.write(classic("role_handler"), "I", cpu.symbols["lmp_slave"])
@@ -286,7 +280,7 @@ def test_connected(elf, app):
 
 
 def test_switch(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
 
     def expect(stage, step, opcode=0, extended=0):
         state = advance(pair, opcode, extended, slave=True)

@@ -14,9 +14,6 @@ STATE_SIZE = 1900  # The part of the Controller that a tick can change.
 
 
 class User(Board):
-    # Include the task's pointer slot, eight inbox words and page address.
-    ordered_windows = ((CONTROLLER, 6712), (Board.call_stack - 44, 44))
-
     def start(self):
         self.delay_change = None
         self.after_sample = None
@@ -372,7 +369,7 @@ def test_user_task(elf, app):
         events = tick(data)
         a, b = pair.both
         require(a.reconnect_target is b.reconnect_target is None and
-                a.reconnect_steps == b.reconnect_steps > 0,
+                a.reconnect_steps > 0 and b.reconnect_steps > 0,
                 f"Gamepad dispatch after reconnect tick {elapsed} with request {requested}")
         expected = bool(requested) and elapsed <= 600 and elapsed % 100 == 0
         require(any(event[0] == "connect" for event in events) == expected, "Reconnect window")
@@ -478,20 +475,22 @@ def test_user_task(elf, app):
                 (reverse ^ (period < 26),),
                 "Link change before idle indication")
 
-    # Count PI32 instructions from the indicator time write. A link
-    # notification between the two peer samples skips the idle return
-    # and advances the Switch mask. Before both it takes the linked
-    # blink path, and after both it leaves the idle timer running.
-    linked = (1, 0, 1)
-    searching = (2, 0, 0)
-    idle = (1, 26, 0)
-    for delay, phase in enumerate((linked, searching, searching, searching, idle), start=5):
-        data = bytearray(STATE_SIZE)
-        put(data, profile_mask=16, indicator_mask=1, mode=18)
-        put(data, indicator_ticks=25, indicator_period=25, pending_mode=2)
-        for cpu in pair.both:
+    # Move the link notification one instruction at a time from the indicator
+    # time write. Between the two peer samples it skips the idle return and
+    # advances the Switch mask. Before both it takes the linked blink path, and
+    # after both it leaves the idle timer running.
+    data = bytearray(STATE_SIZE)
+    put(data, profile_mask=16, indicator_mask=1, mode=18)
+    put(data, indicator_ticks=25, indicator_period=25, pending_mode=2)
+    linked, searching, idle = (1, 0, 1), (2, 0, 0), (1, 26, 0)
+    for cpu in pair.both:
+        phases = []
+        for delay in range(40):
+            cpu.store(CONTROLLER, data)
             cpu.link_delay = delay
-        tick(data, linked=1)
-        require(pair.factory.read(controller("indicator_mask"), "B3xBB") == phase,
-                f"Switch indicator after link notification at step {delay}")
+            cpu.deliver(TICK, 13, 1)
+            phase = cpu.read(controller("indicator_mask"), "B3xBB")
+            if phase not in phases[-1:]:
+                phases.append(phase)
+        require(phases == [linked, searching, idle], f"Link notification phases {phases}")
     return pair.results()

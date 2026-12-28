@@ -7,7 +7,6 @@
 
 /* Main drives MOSI as a GPIO during chip select setup. Low starts a
  * request and its reply. High clocks out just the latest input report. */
-#pragma code_seg(".text.buttons_trigger")
 void bus_select(void)
 {
     if (GPIO_C->input & CHIP_SELECT) {
@@ -29,5 +28,3 @@ void bus_select(void)
         spi_dma(SPI_MAIN, &main_tx, sizeof main_tx, SPI_TRANSMIT);
     }
 }
-
-#pragma code_seg()

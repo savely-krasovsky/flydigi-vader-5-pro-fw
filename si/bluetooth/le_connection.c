@@ -1,7 +1,3 @@
-/* The handoff from advertising uses short calls for both stopping the
- * advertiser and reporting the result of the new connection. */
-#pragma code_seg(".text.le.connection")
-
 #include "bluetooth/le_peripheral.h"
 #include "bluetooth/le_adv.h"
 #include "bluetooth/le_adv_radio.h"
@@ -51,13 +47,8 @@ void le_connection_complete(LeLink *link, uint8_t status)
                       link->peer.kind, link->peer.address, parameters->interval,
                       parameters->latency, parameters->timeout, link->accuracy);
     } else {
-        /* The BR23 SDK declares six addresses here but clears and sends
-         * only the first. Keep the original 36-byte local array. */
-        typedef uint8_t DeviceAddress[6];
-        DeviceAddress address[6];
-        memset(address, 0, sizeof *address);
-        le_meta_event(CONNECTION_COMPLETE, connection_fields, status, 0, 0, 0, address[0], 0, 0, 0,
-                      0);
+        uint8_t address[6] = {0};
+        le_meta_event(CONNECTION_COMPLETE, connection_fields, status, 0, 0, 0, address, 0, 0, 0, 0);
     }
 }
 
@@ -90,8 +81,8 @@ void le_peripheral_connected(LeLink *link, struct LeReceive *packet)
     length->peer_rx_time = INITIAL_TIME;
     le_negotiate_length(link);
 
-    /* The factory registration path decrements this byte, just like
-     * teardown. The handle bitmap and the list track ownership. */
+    /* Registration decrements this byte, just like teardown. The handle bitmap
+     * and the list track ownership. */
     --le_layer.count;
     le_add_tail(&link->entry, &le_layer.links);
     if ((packet->header & LE_TYPE) == SCAN_REQ)

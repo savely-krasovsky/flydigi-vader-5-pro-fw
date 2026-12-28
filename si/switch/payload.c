@@ -1,6 +1,4 @@
-#pragma code_seg(".text.switch_subcommand")
 #include "switch/reply.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 
 void switch_copy_payload(void *dest, const void *source, unsigned count)
@@ -16,7 +14,7 @@ void switch_copy_payload(void *dest, const void *source, unsigned count)
 void switch_mode_reply(SwitchReplyPacket *packet)
 {
     uint8_t *out = (uint8_t *)&packet->reply;
-    const uint8_t *in = (const uint8_t *)&catalog.command_reply;
+    const uint8_t *in = (const uint8_t *)&command_reply;
     for (uint16_t i = 0; i < packet->header.length[0] - 1; i++)
         out[i] = in[i];
     packet->reply.command = REPORT_MODE;
@@ -64,5 +62,3 @@ void switch_save_user(uint8_t *dest, const uint8_t *bytes, uint8_t *reply, unsig
         reply[i] = 0;
     }
 }
-
-#pragma code_seg()

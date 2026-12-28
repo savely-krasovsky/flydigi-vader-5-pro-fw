@@ -1,12 +1,7 @@
 #include "bluetooth/lmp_authentication.h"
 #include "bluetooth/lmp_encryption_timer.h"
 #include "bluetooth/capabilities.h"
-#include "bluetooth/commands.h"
-#include "bluetooth/exchange.h"
-#include "bluetooth/format.h"
 #include "bluetooth/lmp_machine.h"
-#include "bluetooth/transport.h"
-#include "system/fault.h"
 
 enum { SRES = 24, CHALLENGE_RECEIVED = 128 };
 

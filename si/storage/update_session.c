@@ -1,5 +1,4 @@
 #include "storage/update.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "storage/update_flash.h"
 #include "system/heap.h"
@@ -9,8 +8,6 @@
 
 /* The BR23 HID configuration disables the UPDATE information channel. */
 const uint8_t log_tag_const_i_UPDATE = 0;
-
-#pragma code_seg(".text.update.client")
 
 bool update_begin(uint32_t crc, uint32_t length, uint16_t capacity)
 {
@@ -39,7 +36,7 @@ bool update_begin(uint32_t crc, uint32_t length, uint16_t capacity)
     session->written = 0;
     session->chunk_size = 0;
     semaphore_create(&session->ready, 0);
-    task_launch(update_task, catalog.update_name);
+    task_launch(update_task, update_name);
     return true;
 
 failed:
@@ -69,7 +66,7 @@ int update_write_chunk(const void *data, uint16_t length)
     /* The send path copies two reserved words verbatim. The
      * worker reads the chunk from the session and uses neither. */
     uint8_t reserved[2 * sizeof(uint32_t)];
-    task_post(catalog.update_name, UPDATE_WRITE, 2, reserved);
+    task_post(update_name, UPDATE_WRITE, 2, reserved);
     semaphore_wait(&controller.update->ready, 0);
     return 0;
 }

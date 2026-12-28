@@ -1,7 +1,3 @@
-/* The Classic LMP section uses short calls to the role dispatcher and
- * to the host queue from the receive loop. */
-#pragma code_seg(".text.classic_lmp_code.receive")
-
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/transport.h"
 #include "system/interrupt.h"
@@ -141,8 +137,6 @@ void lmp_receive(LmpConnection *connection)
     }
     connection->busy = 0;
 }
-
-#pragma code_seg()
 
 void radio_release_packet(ReceivePacket *packet)
 {

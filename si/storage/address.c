@@ -2,7 +2,6 @@
 #include "storage/backend.h"
 #include "driver/crc.h"
 #include "driver/flash.h"
-#include "reconstruction/catalog.h"
 #include "storage/file.h"
 #include "storage/header.h"
 #include "system/boot.h"
@@ -55,7 +54,7 @@ void record_file_close(StorageFile *file)
 
 static int address_find(AddressRecord *record)
 {
-    const AddressSlot *slot = catalog.address_slots;
+    const AddressSlot *slot = address_slots;
     unsigned offset = 0;
     for (; slot->key; slot++) {
         if (slot->key == record->key) {
@@ -94,7 +93,7 @@ int address_start(void)
 {
     AddressRecord record;
     mutex_create(&addresses.lock);
-    StorageFile *file = record_file_open(catalog.address_path);
+    StorageFile *file = record_file_open(address_path);
     if (!file)
         return NO_FILE;
     FileAttributes info = {.flags = 0};
@@ -102,7 +101,7 @@ int address_start(void)
     addresses.base = info.start;
     record_file_close(file);
 
-    for (const AddressSlot *slot = catalog.address_slots; slot->key; slot++) {
+    for (const AddressSlot *slot = address_slots; slot->key; slot++) {
         record.key = slot->key;
         int status = address_lookup(&record);
         if (status == ERASED || !status)
@@ -118,7 +117,7 @@ int address_start(void)
 
 int address_accept(RecordKey key)
 {
-    for (const AddressSlot *slot = catalog.address_slots; slot->key; slot++)
+    for (const AddressSlot *slot = address_slots; slot->key; slot++)
         if (slot->key == key)
             return 1;
     return 0;
@@ -152,7 +151,7 @@ static int write_slot(AddressRecord *record, const void *data, uint16_t size)
     if (!entry)
         return NO_MEMORY;
     int result = NO_FILE;
-    StorageFile *file = record_file_open(catalog.address_path);
+    StorageFile *file = record_file_open(address_path);
     if (file) {
         memset(entry, 0, length);
         /* The first copy reserves the header with a zero check byte.

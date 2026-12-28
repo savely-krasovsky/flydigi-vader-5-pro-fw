@@ -2,7 +2,6 @@
 #define SI_USB_HID_SETUP_H
 
 #include "usb/interface.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "usb/control.h"
 #include "usb/hid.h"
@@ -42,15 +41,15 @@ static void vendor_request(UsbDevice *device, const UsbRequest *request, uint8_t
 {
     if (request->request == XINPUT_CAPABILITIES) {
         if ((request->value >> 8) == 1) {
-            HID_REPLY(device, request, buffer, catalog.input_capabilities, VENDOR_REPLY);
+            HID_REPLY(device, request, buffer, input_capabilities, VENDOR_REPLY);
             device->phase = USB_DATA_IN;
         } else if ((request->value >> 8) == 0) {
-            HID_REPLY(device, request, buffer, catalog.vibration_capabilities, VENDOR_REPLY);
+            HID_REPLY(device, request, buffer, vibration_capabilities, VENDOR_REPLY);
             device->phase = USB_DATA_IN;
         } else
             device->phase = USB_STALL;
     } else if (request->request == XINPUT_COMPAT_ID && controller.mode == MODE_XINPUT) {
-        HID_REPLY(device, request, buffer, catalog.xinput_compatible_id, VENDOR_REPLY);
+        HID_REPLY(device, request, buffer, xinput_compatible_id, VENDOR_REPLY);
         device->phase = USB_DATA_IN;
     } else
         device->phase = USB_STALL;
@@ -59,11 +58,11 @@ static void vendor_request(UsbDevice *device, const UsbRequest *request, uint8_t
 static inline unsigned get_report(UsbDevice *device, const UsbRequest *request, uint8_t *buffer)
 {
     if (request->value >> 8 == HID_FEATURE) {
-        HID_REPLY(device, request, buffer, catalog.hid_feature_reply, CLASS_REPLY);
+        HID_REPLY(device, request, buffer, hid_feature_reply, CLASS_REPLY);
         return USB_DATA_IN;
     }
     if (request->value >> 8 == HID_INPUT) {
-        HID_REPLY(device, request, buffer, catalog.hid_input_reply, CLASS_REPLY);
+        HID_REPLY(device, request, buffer, hid_input_reply, CLASS_REPLY);
         return USB_DATA_IN;
     }
     return USB_IDLE;
@@ -79,7 +78,7 @@ static void class_request(UsbDevice *device, const UsbRequest *request, uint8_t 
             break;
         case HID_GET_IDLE:
             buffer[0] = 0;
-            usb_stage(device, request, buffer, 1);
+            usb_stage(device, request->length, buffer, 1);
             break;
         case HID_SET_REPORT:
             device->phase = USB_DATA_OUT;
@@ -95,10 +94,9 @@ static void get_descriptor(UsbDevice *device, const UsbRequest *request, bool pr
 {
     switch (request->value >> 8) {
         case USB_DESC_HID: {
-            const uint8_t *config = controller.mode == MODE_XINPUT
-                                        ? catalog.reports.xinput_interfaces + 9
-                                        : catalog.hid_interface + 9;
-            uint8_t *descriptor = usb_stage(device, request, config, 9);
+            const uint8_t *config =
+                controller.mode == MODE_XINPUT ? xinput_interfaces + 9 : hid_interface + 9;
+            uint8_t *descriptor = usb_stage(device, request->length, config, 9);
             /* Each byte uses the interface still present after staging. */
             descriptor[7] = hid_descriptor_length(request->index);
             descriptor[8] = hid_descriptor_length(request->index) >> 8;
@@ -117,7 +115,7 @@ static void get_descriptor(UsbDevice *device, const UsbRequest *request, bool pr
                 }
             } else
                 length = hid_descriptor_length(request->index);
-            usb_stage(device, request, hid_descriptor(request->index), length);
+            usb_stage(device, request->length, hid_descriptor(request->index), length);
             break;
         }
     }
@@ -146,7 +144,7 @@ static inline unsigned dispatch_hid(UsbDevice *device, UsbRequest *request, bool
                     }
                     if (device->state == USB_CONFIGURED) {
                         buffer[0] = 0;
-                        usb_stage(device, request, buffer, 1);
+                        usb_stage(device, request->length, buffer, 1);
                         break;
                     }
                     goto check_inactive;

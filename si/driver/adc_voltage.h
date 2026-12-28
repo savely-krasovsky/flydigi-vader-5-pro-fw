@@ -13,13 +13,11 @@ static inline unsigned adc_bandgap_mv(void)
     return 1168.0 + (trim & 32 ? -correction : correction);
 }
 
-/* The reference channel can read zero before the first scan. The BR23
- * divider then reports zero on either measurement path. */
+/* The reference channel can read zero before the first scan. Either
+ * measurement path then reports zero. */
 static inline unsigned adc_measure_mv(unsigned measured, unsigned reference)
 {
-    uint32_t mv;
-    PI32_DIVIDE(mv, adc_bandgap_mv() * measured, reference);
-    return mv;
+    return divide(adc_bandgap_mv() * measured, reference);
 }
 
 static inline unsigned adc_battery_mv(void)

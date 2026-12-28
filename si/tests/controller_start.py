@@ -26,8 +26,6 @@ def check_transport(pair):
     require(original == (*(at(name) for name in slots), 0, 0, 0), "Factory H4 transport")
     actual = pair.rebuilt.read(linked, "10I")
     require(actual == (*(symbols[name] for name in slots), 0, 0, 0), "H4 transport callbacks")
-    if not pair.relocated:
-        require(actual == original, "H4 transport layout")
     require(pair.factory.load(original[0], 14) == pair.rebuilt.load(actual[0], 14) ==
             b"H4_Controller\0", "H4 transport name")
 

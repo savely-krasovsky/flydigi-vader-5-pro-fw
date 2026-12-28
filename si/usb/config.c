@@ -16,8 +16,6 @@ void usb_set_part(uint8_t port, unsigned slot, UsbPart builder)
     UsbPart *slots = controller.usb_registration + port * USB_INTERFACES;
     slots[slot] = builder;
 }
-
-#pragma code_seg(".text.mass_start")
 unsigned usb_configuration(unsigned port, uint8_t *output)
 {
     unsigned interfaces = 0;
@@ -42,15 +40,12 @@ unsigned usb_configuration(unsigned port, uint8_t *output)
     output[4] = interfaces;
     return length;
 }
-#pragma code_seg()
 
 /* EP0 falls through to the generic control handler. The board handles
  * EP1 IN separately and uses this table to recognize the OUT endpoint. */
 static const UsbEndpointRole endpoint_direction[USB_ENDPOINTS + 1] = {
     EP_CONTROL, EP_UNAVAILABLE, EP_OUT, EP_UNAVAILABLE, EP_UNAVAILABLE};
 _Static_assert(sizeof endpoint_direction == 20, "USB endpoint directions");
-
-#pragma code_seg(".text.usb_read_power")
 UsbEndpointRole usb_endpoint_role(uint8_t endpoint)
 {
     return endpoint <= USB_ENDPOINTS ? endpoint_direction[endpoint] : EP_UNAVAILABLE;
@@ -60,4 +55,3 @@ bool usb_accepts_output(UsbEndpointRole role, uint8_t endpoint)
 {
     return role == EP_OUT && endpoint != 1;
 }
-#pragma code_seg()

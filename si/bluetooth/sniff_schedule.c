@@ -2,13 +2,9 @@
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/slot_timer.h"
 
-/* In BR23 classic_lmp_code the accepted handler calls the timer
- * preset directly, with interrupts masked through the mode event. */
-#define SNIFF_SCHEDULE_CODE __attribute__((section(".text.classic_lmp_code.schedule")))
-
 enum { MINIMUM_INTERVAL = 64 };
 
-SNIFF_SCHEDULE_CODE void sniff_schedule(LmpConnection *connection)
+void sniff_schedule(LmpConnection *connection)
 {
     SniffConnection *sniff = connection->sniff;
     if (sniff->interval < MINIMUM_INTERVAL)
@@ -35,7 +31,7 @@ SNIFF_SCHEDULE_CODE void sniff_schedule(LmpConnection *connection)
     slot_timer_schedule(sniff->timer, sniff_begin, connection, delay, native);
 }
 
-SNIFF_SCHEDULE_CODE void sniff_accepted(LmpConnection *connection)
+void sniff_accepted(LmpConnection *connection)
 {
     SniffConnection *sniff = connection->sniff;
     interrupt_lock();

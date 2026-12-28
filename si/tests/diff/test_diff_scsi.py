@@ -36,19 +36,13 @@ BANKS = field("MassStorage.buffer")
 
 
 class Disk(Media):
-    # The fixture puts both sector banks and the replacement media context
-    # between the endpoint table and the end of the second sector buffer.
-    ordered_windows = ((CONTROLLER, size("Controller")), (JIFFIES, 4),
-                       (at("usb_bulk"), size("usb_bulk")),
-                       (STATE, OTHER_SECTORS + 4096 - STATE), (TASK_STACK-112, 64))
-
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.disk = bytearray(Random(0x1E00FBE).randbytes(DISK_SECTORS * SECTOR_SIZE))
         self.short = False
         self.failed_capacity = False
         self.replace_at = None
-        self.watch = None
+        self.sampled = None
         self.out = deque()
         self.ready = False
         self.hook(DEV_READ, self.read_sectors)
@@ -72,7 +66,7 @@ class Disk(Media):
         self.observe_state(lambda: self.read(address, fmt), target)
 
     def observe_state(self, sample, target):
-        self.watch = (sample, target)
+        self.sampled = (sample, target)
         self.states = [sample()]
 
     def write_state(self):
@@ -80,15 +74,15 @@ class Disk(Media):
         return owner, *self.read(STORAGE + STATUS, "BB")
 
     def run(self, count):
-        if self.watch is None:
+        if self.sampled is None:
             return super().run(count)
-        sample, target = self.watch
+        sample, target = self.sampled
         steps = super().run(1)
         state = sample()
         if state != self.states[-1]:
             self.states.append(state)
             if state == target:
-                self.watch = None
+                self.sampled = None
         return steps
 
     def replace_storage(self, stage):
@@ -106,7 +100,8 @@ class Disk(Media):
             self.events.append(("clear command", self.read(dst, "I")[0]))
             self.replace_storage("clear")
         if size == 18:
-            require(dst == TASK_STACK - 46, "Sense buffer on the worker stack")
+            require(self.cpu.get_reg("sp") <= dst <= TASK_STACK - size,
+                    "Sense buffer on the worker stack")
             self.replace_storage("sense")
         return super().fill(dst, value, size, unused)
 
@@ -123,7 +118,8 @@ class Disk(Media):
         require(device == HANDLE, "Block device")
         self.events.append(("control", command))
         if command == SECTORS_QUERY:
-            self.events.append(("sector query", TASK_STACK - arg))
+            require(self.cpu.get_reg("sp") <= arg < TASK_STACK, "Capacity on the worker stack")
+            self.events.append(("sector query",))
             self.write(arg, "I", DISK_SECTORS)
             return int(self.failed_capacity)
         return 0
@@ -188,7 +184,7 @@ class Disk(Media):
         self.out.extend(payload[i:i+64] for i in range(0, len(payload), 64))
         c = self.cpu
         require(c.pc in self.stops, "Mass task is not waiting")
-        require(c.r[0] == TASK_STACK - 112, "Mass task inbox")
+        require(c.get_reg("sp") <= c.r[0] < TASK_STACK, "Mass task inbox")
         self.write(c.r[0], "III", kind, message, STOPPED)
         c.set_reg(0, result)
         c.pc = c.get_reg("rets")
@@ -445,10 +441,10 @@ def test_scsi(elf, app):
     # READ CAPACITY sends that word unconverted and without subtracting one.
     require(command(0x25, 8) == pack("<I", DISK_SECTORS) + pack(">I", SECTOR_SIZE),
             "Failed capacity query")
-    require(("sector query", 20) in pair.factory.events, "Capacity result slot")
+    require(("sector query",) in pair.factory.events, "Capacity result slot")
     require(command(0x23, 12) == pack(">III", 8, DISK_SECTORS, 0x02000200),
             "Failed format capacity query")
-    require(("sector query", 16) in pair.factory.events, "Format capacity result slot")
+    require(("sector query",) in pair.factory.events, "Format capacity result slot")
     command(0x28, 2560, count=5)
     command(0x2a, 512, flags=0, count=1, payload=bytes(512))
     for cpu in pair.both:

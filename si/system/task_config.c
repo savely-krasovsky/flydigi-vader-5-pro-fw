@@ -43,7 +43,6 @@ const char *task_name(const char *name)
 
 /* The SDK task_create wrapper shares a local reset path between missing
  * task metadata and scheduler errors. Both calls use the short form. */
-#pragma code_seg(".text.task_launch_failed")
 
 static inline void task_launch_failed(void)
 {
@@ -62,5 +61,3 @@ void task_launch(TaskEntry entry, const char *name)
     if (task_spawn(entry, config->priority, config->stack_words, config->queue_bytes, name))
         task_launch_failed();
 }
-
-#pragma code_seg()

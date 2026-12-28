@@ -442,8 +442,8 @@ def check_completion(elf, app, *, more):
     notification(pair)
     require(pair.call("buffer_largest", POOL, result=True) == free, "Released TX pool")
     for cpu, (zero, code) in zip(pair.both, before, strict=True):
-        if cpu.ram_order is not None:
-            require(cpu.ram_order.writes == cpu.ram_order.transfers == 0, "Access to low RAM")
+        require(all(operation == "read" for operation, *_ in cpu.watch.events),
+                "Write to low RAM")
         require(cpu.load(0, 8) == zero and cpu.load(QUEUE, 8) == code, "Low RAM or P33 changed")
     return pair.results()
 

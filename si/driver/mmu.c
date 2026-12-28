@@ -66,11 +66,6 @@ void mmu_init(void)
     page_limit = VIRTUAL_BASE + PAGE_COUNT * PAGE_SIZE;
 }
 
-void mmu_disable(void)
-{
-    MMU->control &= ~MMU_ENABLE;
-}
-
 /* Keep both bitmap levels and the allocation count together at each
  * page transfer. Generic mappings open the write gate per entry. The
  * stack switch holds it across the entire mapped prefix. */

@@ -56,4 +56,8 @@ int update_write_chunk(const void *data, uint16_t length);
 int update_submit(unsigned action, const void *data, unsigned length);
 int update_wait(void);
 
+extern const uint32_t directory_offsets[2];
+extern const char primary_image[13];
+extern const char secondary_image[14];
+
 #endif

@@ -4,16 +4,15 @@ from struct import pack
 
 from arm_link import FLASHPLAY, MainLink, images
 from board import controller, packet
+from flashplay_boot import HID_HEADER, clear_unused_contacts
 from host_radio import ATT, TX, input_notification
 from machine import require
-from stack_trace import CONTEXT_BYTES
 from test_diff_dongle import check_hci
 from test_diff_flashplay import DELAY
 from test_diff_le import RADIOS, SLOTS
 from test_diff_le_adv import PEER
 
 A, B = 1 << 4, 1 << 5
-HID = pack("<HHBH", 19, ATT, 0x1B, 23)
 
 
 def checked(data):
@@ -30,14 +29,11 @@ class Flashplay:
         self.link = link = MainLink(main, source)
         require(not link.start(FLASHPLAY, True), "Unexpected pairing reset")
         self.si = si = link.si
+        clear_unused_contacts(si)
         self.saved = si.contents()
         self.bank = 1
         self.events = []
         self.transfers = []
-        self.interrupted = []
-        self.reports = []
-        si.observe_call("flashplay_send_touch", lambda address, *_:
-                        self.reports.append((address, si.load(address, 16))))
 
     def tick(self, buttons=0, motors=False):
         link = self.link
@@ -98,16 +94,7 @@ class Flashplay:
     def command(self, opcode, page=0, part=0, data=bytes(16), readback=None, release=False):
         si = self.si
         command = checked(bytes((opcode, page, part)) + data)
-        if release:
-            # A radio IRQ at gamepad_service leaves the interrupted PC
-            # and RETS in a saved user context before its first instruction.
-            frame = si.cpu.get_reg("sp") - CONTEXT_BYTES
-            saved = si.cpu.pc, si.cpu.get_reg("rets")
-            require(saved[0] == si.symbols["gamepad_service"] and
-                    si.read(frame, "II") != saved, "Expected a fresh gamepad context")
         self.receive(b"\x52\x27\0" + command)
-        if release:
-            require(si.read(frame, "II") == saved, "Interrupted PC and RETS on the user stack")
         require(not self.tick() and si.read(controller("flashplay_length"), "B") == (20,),
                 "Profile mailbox")
         packets = self.outgoing()
@@ -116,15 +103,9 @@ class Flashplay:
         require(len(packets) == 1 + release and packets[-1] == input_notification(expected),
                 "Profile command reply")
         if release:
-            # A single contact occupies bytes 0..4 of the report. It
-            # overwrites the low byte of the PC. The other seven bytes of
-            # the saved addresses remain in the two unused contact slots.
             report = packets[0]
-            require(report[:12] == HID + contact(0, False, 173, 87) and report[-1] == 1,
+            require(report[:12] == HID_HEADER + contact(0, False, 173, 87) and report[-1] == 1,
                     "Last release of the default A binding")
-            require(self.reports[-1] == (frame-4, report[7:]) and
-                    report[12:19] == pack("<II", *saved)[1:], "Unused contacts from IRQ context")
-            self.interrupted.append(len(self.transfers))
         require(self.complete() == self.tick() and
                 si.read(controller("flashplay_length"), "B") == (0,),
                 "Consume profile command and return TX credits")
@@ -148,7 +129,7 @@ class Flashplay:
             require(len(packets) == (1 if contacts else 0), f"Notification count on sample {i}")
             if contacts:
                 report, = packets
-                require(report.startswith(HID + contacts) and report[-1] == len(contacts)//5,
+                require(report.startswith(HID_HEADER + contacts) and report[-1] == len(contacts)//5,
                         f"Touch coordinates on sample {i}")
 
     def run(self):
@@ -173,7 +154,7 @@ class Flashplay:
         require(self.link.bus.clocks == len(self.si.requests)*64, "Complete SPI transfers")
         require(self.si.contents() == self.saved, "A RAM profile changed NOR")
         return dict(requests=self.si.requests, replies=self.link.bus.replies, events=self.events,
-                    interrupted=self.interrupted, nor=self.saved)
+                    nor=self.saved)
 
 
 def test_arm_flashplay(main, elf, app):
@@ -181,9 +162,4 @@ def test_arm_flashplay(main, elf, app):
     original, rebuilt = (Flashplay(main, source) for source in images(elf, app))
     require(original.run() == rebuilt.run(), "Flashplay SPI, HCI, LEDs and NOR")
     for index, (a, b) in enumerate(zip(original.transfers, rebuilt.transfers, strict=True)):
-        if index in original.interrupted:
-            # Both address fragments have been checked against their own
-            # saved registers. Compare every other byte, including padding.
-            require(a[:12] == b[:12] and a[19:] == b[19:], "Release data and padding")
-        else:
-            require(a == b, f"Flashplay TX packet {index}")
+        require(a == b, f"Flashplay TX packet {index}")

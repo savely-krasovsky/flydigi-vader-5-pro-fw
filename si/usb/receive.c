@@ -6,9 +6,6 @@
 #include "usb/hid.h"
 #include <string.h>
 
-/* The receive path shares the controller's short calls to DMA and CSR access. */
-#pragma code_seg(".text")
-
 enum { RX_STATUS_CLEAR = 0x174 };
 
 static unsigned received(unsigned endpoint)
@@ -69,8 +66,6 @@ void hid_receive(UsbDevice *device, unsigned endpoint)
     controller.hid_ready_mask = ready | (!bank ? HID_FIRST_READY : HID_SECOND_READY);
     controller.hid_bank = !bank;
 }
-
-#pragma code_seg()
 
 unsigned usb_read_blocks(unsigned endpoint, uint8_t *data, unsigned length)
 {

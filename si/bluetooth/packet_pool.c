@@ -37,10 +37,7 @@ _Static_assert(sizeof(Packet) == PACKET_HEADER_SIZE && offsetof(Packet, entry) =
 #define QUEUED_PACKET(link) ((Packet *)((uint8_t *)(link) - offsetof(Packet, entry)))
 #define FREE_PACKET(link)   ((FreePacket *)((uint8_t *)(link) - offsetof(FreePacket, entry)))
 
-/* The controller allocator and both DMA wrappers share short branches
- * to the same intrusive list operations. Detaching a block leaves its
- * successor intact for the coalescing walk. */
-#pragma code_seg(".text.le.pool")
+/* Detaching a block leaves its successor intact for the coalescing walk. */
 static void packet_detach(ListHead *entry)
 {
     ListHead *previous = entry->previous, *next = entry->next;
@@ -175,8 +172,6 @@ void le_dma_release(void *data)
     packet_release(data);
 }
 
-#pragma code_seg()
-
 PacketPool *packet_pool_init(void *memory, unsigned size)
 {
     /* The two list heads and both guard words need word alignment. */
@@ -240,9 +235,7 @@ void packet_pool_clear(PacketPool *pool)
     interrupt_unlock();
 }
 
-/* The receive path trims a DMA packet in place. Keep this RX-only
- * operation with the RF section that consumes it. */
-#pragma code_seg(".text.le.radio")
+/* The receive path trims a DMA packet in place. */
 void *packet_trim(void *data, unsigned size)
 {
     Packet *packet = (Packet *)data - 1;

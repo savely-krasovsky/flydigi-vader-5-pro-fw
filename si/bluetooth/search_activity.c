@@ -2,7 +2,6 @@
 #include "bluetooth/access_code.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/classic_device.h"
-#include "bluetooth/classic_port.h"
 #include "bluetooth/exchange.h"
 #include "driver/br23.h"
 

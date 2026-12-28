@@ -19,8 +19,7 @@ enum {
     SIGNAL_INFORMATION_RESPONSE
 };
 
-static inline __attribute__((always_inline)) void copy_channel(uint8_t destination[2],
-                                                               const void *channel)
+static inline void copy_channel(uint8_t destination[2], const void *channel)
 {
     const uint8_t *bytes = channel;
     destination[0] = bytes[0];

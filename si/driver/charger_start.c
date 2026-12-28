@@ -24,7 +24,7 @@ static uint8_t voltage_code(void)
     if (target >= NOMINAL) {
         delta = target - NOMINAL;
         code = trim + delta;
-        /* SI tests the low byte before saturating the four-bit field. */
+        /* Only the low byte is tested before saturating the four-bit field. */
         if ((uint8_t)code > MAX_CODE)
             code = MAX_CODE;
     } else {
@@ -48,7 +48,7 @@ static bool detect_input(void)
         /* Timer 0 supplies the 1 ms interval before the scheduler starts. */
         TIMER0->control = CLEAR;
         TIMER0->count = 0;
-        TIMER0->period = clock_lookup(catalog.literals.timer_clock_name) / 1000000 * 1000;
+        TIMER0->period = clock_lookup("timer") / 1000000 * 1000;
         TIMER0->control = 9;
         while (!(TIMER0->control & PENDING)) {
         }

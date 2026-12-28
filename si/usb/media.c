@@ -1,14 +1,8 @@
 #include "usb/media.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "system/mutex.h"
 
-const struct {
-    uint8_t peripheral, removable, version, format, length, reserved[3];
-    char vendor[8], product[16], revision[4];
-} disk_inquiry = {0, 0x80, 2, 2, 32, {0}, "BR23    ", "UDISK           ", "1.00"};
-
-_Static_assert(sizeof disk_inquiry == sizeof catalog.disk_inquiry, "USB mass storage inquiry");
+const DiskInquiry disk_inquiry = {0, 0x80, 2, 2, 32, {0}, "BR23    ", "UDISK           ", "1.00"};
 
 void mass_close_media(void)
 {

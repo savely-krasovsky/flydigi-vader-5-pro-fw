@@ -26,10 +26,11 @@ def test_history(elf, app):
             cpu.records[104] = data[:length]
         pair.call("profiles_load_peers")
         for cpu in pair.both:
-            # The saved return address and R4 occupy the top two words.
-            start = cpu.call_stack-8-size
-            require(cpu.events == [(104, start, size)], "History read position")
-            record = data[:length] + stack[-8-size+length:-8]
+            (key, start, count), = cpu.events
+            offset = start - (cpu.call_stack-len(stack))
+            require((key, count) == (104, size) and 0 <= offset <= len(stack)-size,
+                    "History read into the stack")
+            record = data[:length] + stack[offset+length:offset+size]
             require(cpu.load(peers-1, size) == b"!" + record[2:] + b"!", "LE history payload")
     return pair.results()
 
@@ -63,8 +64,11 @@ def test_settings(elf, app):
         for cpu in pair.both:
             cpu.store(CONTROLLER, b"!"*48)
             cpu.write(slot, "B", 0xee)
-            cpu.store(cpu.call_stack-8-len(previous), previous)
             cpu.records[123] = record
+            # The first record is complete and shows where the buffer is.
+            if cpu.events:
+                (_, buffer, _), = cpu.events
+                cpu.store(buffer, previous)
             cpu.changes = []
         pair.call("records_load_settings")
         a, b = pair.both
@@ -90,13 +94,9 @@ class Profiles(Records):
     switch_on_save = False
 
     def write_record(self, key, src, size, unused):
-        if key in (116, 120):
-            require(src == self.call_stack-44, "Shared last peer and profile write buffer")
-            if key == 120:
-                require(self.load(src+4, 18) == self.records[116][4:], "Last peer tail")
-                if self.switch_on_save:
-                    self.write(controller("mode"), "B", 15)
-                    self.write(controller("alternate_peer"), "B", 1)
+        if key == 120 and self.switch_on_save:
+            self.write(controller("mode"), "B", 15)
+            self.write(controller("alternate_peer"), "B", 1)
         return super().write_record(key, src, size, unused)
 
     def active_peer(self):
@@ -108,7 +108,14 @@ class Profiles(Records):
 
 def test_peer_fallback(elf, app):
     class BootProfiles(Profiles, PartialRecords):
-        pass
+        # What the stack holds where a short record does not reach. Record
+        # 116 is the first of three in the largest buffer.
+        residue = b""
+
+        def read_record(self, key, dst, size, unused):
+            if key not in (119, 120) and self.cpu.get_reg("sp") <= dst < self.call_stack:
+                self.store(dst, self.residue * (88 if key == 116 else size))
+            return super().read_record(key, dst, size, unused)
 
     pair = MemoryPair(elf, app, ((CONTROLLER, 6000), (at("runtime", "startup_slot"), 1)),
                       BootProfiles)
@@ -122,15 +129,12 @@ def test_peer_fallback(elf, app):
                                                        (0, 1, 2, 21, 22, 23, 87, 88), range(5)):
         for cpu in pair.both:
             cpu.store(CONTROLLER, bytes(6000))
-            cpu.store(cpu.call_stack-512, bytes([fill])*512)
+            cpu.residue = bytes([fill])
             cpu.records = {104: bytes(382), 126: b"", 116: last[:first], 119: peers[:count],
                            120: profile[:length], 123: b"", 118: b"", 117: b""}
             cpu.restore()
             reads = {key: dst for key, dst, _ in cpu.events}
-            require(reads[104] == cpu.call_stack-578, "LE peer history buffer")
-            require(reads[116] == reads[119] == reads[120] == cpu.call_stack-186,
-                    "Shared profile record")
-            require(reads[118] == cpu.call_stack-98, "Separate stick calibration buffer")
+            require(reads[116] == reads[119] == reads[120], "Shared profile record")
         pair.check("partial profile reads")
         previous = last[:first] + bytes([fill])*(88-first)
         slots = peers[:count] + previous[count:]

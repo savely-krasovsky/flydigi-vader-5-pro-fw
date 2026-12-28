@@ -1,7 +1,7 @@
 #include "bluetooth/sniff_schedule.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/transport.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/format.h"
 
 void sniff_request(LmpConnection *connection, uint16_t interval, uint16_t attempts,
                    uint16_t timeout)
@@ -9,8 +9,8 @@ void sniff_request(LmpConnection *connection, uint16_t interval, uint16_t attemp
     if (!connection || !connection->link)
         return;
     if (!sniff_allowed(connection)) {
-        lmp_emit_event(HCI_MODE_CHANGE, catalog.literals.mode_fields, HCI_COMMAND_DISALLOWED,
-                       connection->handle, connection->mode, 0);
+        lmp_emit_event(HCI_MODE_CHANGE, "1212", HCI_COMMAND_DISALLOWED, connection->handle,
+                       connection->mode, 0);
         return;
     }
     if (connection->mode == MODE_SNIFF || connection->state & DETACH_SENT) {
@@ -33,6 +33,6 @@ void sniff_request(LmpConnection *connection, uint16_t interval, uint16_t attemp
             sniff->offset = (uint16_t)(sniff->offset + delay) % sniff->interval;
     }
     sniff->state |= LOCAL_REQUEST;
-    lmp_request(connection, catalog.sniff_fields, LMP_SNIFF_REQUEST, sniff->timing, sniff->offset,
+    lmp_request(connection, sniff_fields, LMP_SNIFF_REQUEST, sniff->timing, sniff->offset,
                 sniff->interval, sniff->attempts, sniff->timeout);
 }

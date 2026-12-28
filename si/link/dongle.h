@@ -22,6 +22,7 @@ typedef struct {
 _Static_assert(sizeof(ProductLabel) == 15 && sizeof(ProductInfo) == 16 &&
                    offsetof(ProductInfo, following_type) == sizeof(ProductLabel),
                "product information");
+extern const AdvertisedName advertised_name;
 _Static_assert(sizeof(AdvertisedName) == 21, "GAP complete local name");
 
 #endif

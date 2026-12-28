@@ -1,7 +1,6 @@
 #include "system/heap_internal.h"
 #include "system/interrupt.h"
 
-#pragma code_seg(".text.heap.release")
 /* Keep the free list in address order. Joining adjacent blocks can make
  * either header redundant. Its page can only be returned to the MMU if
  * no part of the adjacent allocation or the surviving header needs it. */

@@ -11,8 +11,7 @@
 #include "driver/br23.h"
 #include <string.h>
 
-/* BR23 link_rand_page_enable shares classic_rf_code with the slot manager. */
-CLASSIC_RF_CODE void radio_random_page(const uint8_t *address, uint32_t timeout_ms)
+void radio_random_page(const uint8_t *address, uint32_t timeout_ms)
 {
     if (random_page)
         return;

@@ -15,8 +15,6 @@ enum {
     KEEP_ANALOG = 0x24,
     CLOCK_ENABLE = 1u << 8
 };
-
-#pragma code_seg(".text.power.interval")
 static bool pled_enabled(void)
 {
     return PLED_CONTROL & 1;

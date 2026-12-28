@@ -3,13 +3,11 @@
 from itertools import product
 from random import Random
 
-import pytest
-
 from addresses import at, field, size
 from board import CONTROLLER, HCI_SEND, controller
 from machine import RETURN, Machine, require
-from memory import BASE, PAGE
-from ram_order import RAM_SIZE
+from memory import PAGE
+from pointers import RAM_SIZE
 from test_diff_endpoint import BUFFER, STATE, Endpoint
 from test_diff_kernel import KernelPair
 from test_diff_usb import UsbPair
@@ -191,7 +189,6 @@ def test_mcu(elf, app):
 
 def test_handoff(elf, app):
     class Reply(Reports):
-        ordered_windows = ((CONTROLLER, CONTROLLER_SIZE), (REPORT_BUFFER, 384))
         response = None
 
         def nfc_status(self):
@@ -249,7 +246,6 @@ def test_handoff(elf, app):
     return pair.results()
 
 
-@pytest.mark.stage
 def test_requests(elf, app):
     return requests(elf, app, integrated=False)
 
@@ -264,8 +260,6 @@ def requests(elf, app, *, integrated):
     request_page = RAM_SIZE - 2 * PAGE
 
     class Mailbox(Reports):
-        ordered_windows = ((CONTROLLER, CONTROLLER_SIZE), (REPORT_BUFFER, 384),
-                           (request_page, PAGE))
         observe = None
 
         def run(self, count):
@@ -280,8 +274,6 @@ def requests(elf, app, *, integrated):
     pair = UsbPair(elf, app, windows, Mailbox)
     for cpu in pair.both:
         cpu.start_stacks()
-        if cpu.ram_order is not None:
-            cpu.ram_order.watch_pages(BASE, RAM_SIZE, cpu.spans)
         if integrated:
             cpu.regs[0x1E5004] = 1 << 15
     if not integrated:

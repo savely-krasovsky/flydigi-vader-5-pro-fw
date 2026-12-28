@@ -1,5 +1,4 @@
 #include "system/kernel.h"
-#include "reconstruction/catalog.h"
 #include "driver/br23.h"
 #include "driver/clock.h"
 #include "driver/clock_plan.h"
@@ -62,7 +61,7 @@ _Noreturn void kernel_start(void)
     timer_clock_start();
     tick_timer_init();
     crc_start();
-    task_launch(app_core, catalog.core_name);
+    task_launch(app_core, core_name);
     scheduler_start();
 
     /* The first RTI normally transfers control to the timer task. */

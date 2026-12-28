@@ -7,8 +7,6 @@ from struct import pack
 from addresses import at, field, size
 from board import CONTROLLER, controller
 from machine import MEMCPY, MEMSET, VECTORS, require
-from memory import BASE
-from ram_order import RAM_SIZE
 from test_diff_endpoint import ADDRESS, BUFFER, COUNT, STATE, TX, Endpoint
 from test_diff_usb import UsbCallbacks
 from usb import COMMAND, DEVICE, INDEX, READ, WORK
@@ -45,8 +43,6 @@ class UsbControl:
 class UsbPort(UsbControl, Endpoint):
     """USB register and interrupt model shared with the scheduled gamepad task."""
 
-    ordered_windows = (*PORT_WINDOWS, (STATE, WORK + 1024 + size("UsbWorkspace") - STATE))
-
     def install(self):
         self.write(controller("endpoints"), "I", STATE)
         self.write(STATE, "I", BUFFER)
@@ -78,14 +74,14 @@ class UsbIrq(UsbPort):
                   lambda ticks, *_: self.events.append(("delay", ticks)))
         self.hook("bluetooth_disconnect",
                   lambda *_: self.events.append("disconnect"))
+        self.observe_call("usb_stall", self.replace_address)
+
+    def replace_address(self, *_):
+        if self.pending_address is not None and self.read(PHASE, "B") == (4,):
+            self.write(DEVICE, "B", self.pending_address)
+            self.pending_address = None
 
     def run(self, count):
-        if self.pending_address is not None:
-            steps = super().run(1)
-            if self.read(PHASE, "B") == (4,):
-                self.write(DEVICE, "B", self.pending_address)
-                self.pending_address = None
-            return steps
         # Update wValue as soon as the deferred-address flag becomes visible.
         if self.next_address is None:
             return super().run(count)
@@ -105,8 +101,6 @@ class IrqPair(UsbCallbacks):
             else:
                 cpu.write(controller("usb"), "I", 0)
                 cpu.start_stacks()
-                if cpu.ram_order is not None:
-                    cpu.ram_order.watch_pages(BASE, RAM_SIZE, cpu.spans)
 
     def pulse(self, label, csr=0, **status):
         for cpu in self.both:
@@ -215,7 +209,7 @@ def test_setup(elf, app):
             cpu.pending_address = replacement
         setup(3, 0, 5, 17, index, length)
         for cpu in pair.both:
-            require(cpu.pending_address is None, "Published address-pending phase")
+            require(cpu.pending_address is None, "Stall in the address-pending phase")
             require(cpu.usb[0] == 17, "Address retained during the status handshake")
             require(cpu.read(DEVICE, "B") == (0,), "Clear address field after the stall")
 

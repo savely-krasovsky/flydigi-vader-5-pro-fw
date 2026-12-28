@@ -1,6 +1,3 @@
-/* The timeout calculation and its anchor accessors use short calls. */
-#pragma code_seg(".text.le.sleep")
-
 #include "bluetooth/le_deadline.h"
 #include "bluetooth/radio_sleep.h"
 

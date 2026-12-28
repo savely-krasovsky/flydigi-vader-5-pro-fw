@@ -36,6 +36,7 @@ def compare(elf, app):
             cpu.track_task(entry, task)
         tasks.append(task)
         pair.windows += ((task, size("Task")),)
+        pair.follow_task(task)
 
     receiver, second, first = tasks
     queue = pair.call("mailbox_find", receiver, result=True)

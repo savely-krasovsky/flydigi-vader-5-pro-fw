@@ -31,9 +31,8 @@ The interrupt reader wakes blocked senders as soon as space becomes
 available. A queue lock defers the wakeup itself, while a scheduler
 suspension moves the awakened task to the pending list until resume.
 
-The task and interrupt queue senders share the same payload copy. At the
-ROM copy entry the task sender uses 76 bytes of stack, the IRQ sender 36.
-The [queue tests](../tests/diff/test_diff_kernel.py) check both depths. Even nonblocking
+The task and interrupt queue senders share the same payload copy. The
+[queue tests](../tests/diff/test_diff_kernel.py) cover both. Even nonblocking
 task sends retain the timeout state of the general wait loop.
 
 The [mailbox pressure test](../tests/mail_pressure.py) runs two senders
@@ -119,8 +118,7 @@ page management, task selection and interrupt acknowledgement.
 [Scheduler startup](../system/scheduler_boot.c) programs the tick timer
 again before installing the switch interrupt. The boot stack remains
 active until the MMU maps the first task. The port restores its 19-word
-frame and uses RTI to enter the task without a C return. The match report
-counts the whole mixed C and assembly entry as assembly. Tests verify
+frame and uses RTI to enter the task without a C return. Tests verify
 the initial register file, both return addresses and status. A successful
 RTI never reaches the diagnostic reads of R4–R7, SP, USP, SSP and RETI.
 The context test enters this halt path explicitly.
@@ -134,12 +132,8 @@ has already saved the task registers on the user stack. During the page
 transfers the switch holds the return address in a register, then hands
 the new task back to the IRQ in `r0`. The [context test](../tests/diff/test_diff_context.py)
 checks the interrupt stack pointer when the switch clears the request.
-The [compiler flags](../reconstruction/compiler.mk) apply the naked
-calling convention to this function after C lowering. The compiler
-emits the final `rts` without a second prologue or a trap at `0x11ee`.
-The placed function matches all 164 bytes. The layout check also covers
-the two self-branches after the interrupt mask routines and the return
-after `context_irq`'s RTI. These words sit outside the function symbols.
+The [Makefile](../Makefile) makes this function `naked`, so that it does not
+save them again.
 
 The BR23 RTOS also uses internal RAM for the IRQ queue send path,
 the tick and list operations, and timeout accounting. Each group stays
@@ -220,15 +214,6 @@ a duplicate mapping, inconsistent page ownership and stack exhaustion. The
 remaining tests invalidate each of the four pool and allocation guards in
 turn, then check the first invalid pin of each short GPIO port and unused
 wake codes.
-
-The [diagnostic formatter](../system/diagnostic.c) runs in both builds without
-the system library. The serial output is disabled, but `vprintf` still
-parses the format, consumes arguments and returns the number of characters.
-The [tests](../tests/diff/test_diff_printf.py) check that precision consumes an argument
-without truncating a string and that a long long advances the argument list
-by two words even though only its low word is printed. All five functions
-match the 766-byte diagnostic section. Empty HCI command formats share
-the terminator of the formatter's `(null)` string.
 
 ## Task table and timers
 

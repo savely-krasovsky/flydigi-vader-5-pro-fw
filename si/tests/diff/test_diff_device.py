@@ -47,11 +47,11 @@ def check_open(pair):
 
 class DeviceMemory(Memory):
     # Include both name buffers so a read past the terminator is visible.
-    ordered_windows = ((HANDLE, 128), (BUFFER, 64))
+    windows = ((HANDLE, 128), (BUFFER, 64))
 
 
 def test_device(elf, app):
-    pair = MemoryPair(elf, app, DeviceMemory.ordered_windows, DeviceMemory)
+    pair = MemoryPair(elf, app, DeviceMemory.windows, DeviceMemory)
     for device in pair.both:
         for address, count in ((READ, 4), (WRITE, 4), (CONTROL, 3), (CLOSE, 1)):
             def operation(*args, pc=address, size=count, model=device):

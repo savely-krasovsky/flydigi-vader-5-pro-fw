@@ -1,6 +1,5 @@
 #include "storage/config.h"
 #include "storage/backend.h"
-#include "reconstruction/catalog.h"
 #include "driver/crc.h"
 #include "storage/address.h"
 #include "storage/file.h"
@@ -38,7 +37,7 @@ int config_start(void)
     uint32_t length = 0;
     FileAttributes info = {.flags = 0};
     RecordHeader header;
-    StorageFile *file = record_file_open(catalog.config_path);
+    StorageFile *file = record_file_open(config_path);
     if (!file)
         return NO_FILE;
     file_attributes(file, &info);
@@ -48,7 +47,7 @@ int config_start(void)
     record_file_close(file);
 
     config_regions.overrides.present = 0;
-    file = record_file_open(catalog.address_path);
+    file = record_file_open(address_path);
     if (!file)
         return NO_FILE;
     file_attributes(file, &info);

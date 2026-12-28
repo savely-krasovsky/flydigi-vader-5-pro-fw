@@ -16,10 +16,9 @@
 #include "link/bus_start.h"
 #include "link/peer.h"
 #include "link/user.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/initial.h"
 #include "reconstruction/controller.h"
-#include "reconstruction/startup.h"
+#include "profile/mapping.h"
 #include "storage/profiles.h"
 #include "storage/records.h"
 #include "storage/user_config.h"
@@ -32,11 +31,11 @@
 static void dongle_identify(void)
 {
     Controller *pad = controller_workspace();
-    memcpy(pad->board_address, startup.bluetooth.address, sizeof pad->board_address);
+    memcpy(pad->board_address, bluetooth_settings.address, sizeof pad->board_address);
     memcpy(pad->local_address, pad->board_address, sizeof pad->local_address);
-    memcpy(&pad->product, &catalog.serial_literals, sizeof pad->product);
-    pad->name_size = sizeof catalog.advertised_name;
-    memcpy(&pad->advertisement, &catalog.advertised_name, sizeof catalog.advertised_name);
+    memcpy(&pad->product, &serial_literals, sizeof pad->product);
+    pad->name_size = sizeof advertised_name;
+    memcpy(&pad->advertisement, &advertised_name, sizeof advertised_name);
 
     /* Each octet wraps independently. */
     memcpy(pad->le_address, pad->local_address, sizeof pad->le_address);
@@ -93,7 +92,7 @@ static void defaults(void)
     pad->usb_phase = 0;
     pad->report_mode = 0;
     pad->startup_option = 4;
-    startup.runtime.startup_slot = 0;
+    runtime.startup_slot = 0;
     pad->indicator_period = 25;
     pad->service_requested = 1;
     pad->report_pending = 0;
@@ -232,7 +231,7 @@ static void start_mapping(void)
     Controller *pad = controller_workspace();
     pad->validate = mapping_validate;
     pad->random_bytes = dongle_random;
-    mapping_validate(&startup.mapping);
+    mapping_validate(&mapping);
     memset(&pad->mapping, 0, sizeof pad->mapping);
     for (unsigned i = 0; i < sizeof pad->tracks / sizeof *pad->tracks; ++i)
         memset(&pad->tracks[i], 0, sizeof pad->tracks[i]);
@@ -250,8 +249,8 @@ int dongle_transition(Application *app, AppState state, const Intent *intent)
     if (state != APP_START || !intent || intent->action != ACTION_DONGLE)
         return 0;
 
-    clock_set(catalog.literals.system_clock, 96000000);
-    radio_set_clock(clock_lookup(catalog.literals.system_clock));
+    clock_set("sys", 96000000);
+    radio_set_clock(clock_lookup("sys"));
     p33_or(P3_ANA_CON2, 8);
     board_io_start();
     dongle_identify();
@@ -267,10 +266,10 @@ int dongle_transition(Application *app, AppState state, const Intent *intent)
     bus_start();
     start_mapping();
     gamepad_sample();
-    task_launch(user_task, catalog.user_name);
-    task_post(catalog.user_name, START_SERVICE, 0, NULL);
-    task_launch(host_task, catalog.stack_name);
-    task_launch(bluetooth_task, catalog.bt_main_name);
-    task_post(catalog.bt_main_name, BT_START, 0, NULL);
+    task_launch(user_task, user_name);
+    task_post(user_name, START_SERVICE, 0, NULL);
+    task_launch(host_task, stack_name);
+    task_launch(bluetooth_task, bt_main_name);
+    task_post(bt_main_name, BT_START, 0, NULL);
     return 0;
 }

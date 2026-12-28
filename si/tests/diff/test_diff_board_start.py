@@ -1,25 +1,56 @@
 """Execute the application startup sequence on the stack created by the kernel."""
 
 from collections import Counter
+from struct import unpack_from
 
 from addresses import at, field, size
-from app_stages import ADC_SETUP, FRAME, stage
+from app_stages import ADC_SETUP, check_frame, stage
 from events import DISPATCHER
 from files import entry
 from kernel import READY, RUNNING, SCHEDULER, members
 from machine import IDLE, VECTORS, require
-from memory import BASE, PAGE, POOL_WINDOWS, STACKS, TABLE, VALID
+from memory import BASE, PAGE, STACKS, TABLE, VALID, WINDOW
 from nor import PARTITION, VM_DATA
+from pointers import LinkedAddress
 from sleep import POWER
+from storage import CRC
 from test_diff_boot import BOOT, BTIF, MAPPED, SECONDARY, BootPort
 from test_diff_kernel import KernelPair
 from test_diff_reset import load_image
-from test_diff_startup import Startup
+from test_diff_startup import Startup, startup_io
 from vfs import MOUNTS, bind_mounts
 from vm import CURRENT
-from wakeup import ACTIVE_WAKE, PIN_TABLE, check_board_wake
+from wakeup import ACTIVE_WAKE, PIN_TABLE, bind_wake_profiles, check_board_wake
 
 DEBUG, PSRAM = 0x100100, 0x1F0500
+
+
+def listener_input(machine, events):
+    """Name the callback and the task in the CRC input of each registered listener."""
+    symbols = ("application_event", "usb_device_dispatch", "core_name", "user_name")
+    names = {machine.symbols[name]: name for name in symbols}
+    callback, length = field("Listener.callback"), size("Listener")
+    result = list(events)
+    for start in range(len(result) - length + 1):
+        record = events[start:start + length]
+        if any(event[:3] != (CRC, 4, True) for event in record):
+            continue
+        words = unpack_from("<2I", bytes(event[3] for event in record), callback)
+        if all(word in names for word in words):
+            result[start + callback:start + callback + 8] = [
+                (names[word], byte) for word in words for byte in range(4)]
+    return result
+
+
+def compare_io(factory, rebuilt, message):
+    """Compare the registers and every access to them since reset."""
+    io, regs = startup_io(factory, rebuilt)
+    require(listener_input(factory, io) == listener_input(rebuilt, rebuilt.io), message)
+    # The last checksum can belong to a listener, whose record has the
+    # addresses of its callback and task. The input above is the same.
+    result = CRC + 4
+    require({**regs, result: 0} == {**rebuilt.regs, result: 0}, message)
+    require(factory.cycles == rebuilt.cycles, message)
 
 
 class BoardStartup(Startup, BootPort):
@@ -38,10 +69,11 @@ class BoardStartup(Startup, BootPort):
         end = stage(self, ADC_SETUP)
         self.cpu.add_breakpoint(end)
         require(self.resume(self.cpu.pc, 900000, (end,)) == end, "Board setup")
-        require(self.cpu.get_reg("sp") == self.call_stack - FRAME, "Core board frame")
+        check_frame(self, self.call_stack, "Core board frame")
         for line, name in ((34, "sleep_clients_irq"), (35, "sleep_system_irq")):
             require(self.read(VECTORS+4*line, "I") == (self.symbols[name],), name)
-        require(self.read(at("boot_info", "vm.start"), "III") == (PARTITION, 0, 8192), "VM mounted")
+        start, _, length = self.read(at("boot_info", "vm.start"), "III")
+        require((start, length) == (PARTITION, 8192), "VM mounted")
         require(self.read(at("addresses"), "I") == (BTIF,), "Address partition")
         require(self.read(DISPATCHER, "B") == (1,), "Event task")
         task, = self.read(RUNNING, "I")
@@ -58,6 +90,7 @@ def without_volume(elf, app):
     # An absent directory entry requests a reset before VM formatting
     # and pin setup. Leave power on to observe the scheduler after it.
     pair = KernelPair(elf, app, ((ACTIVE_WAKE, 4), (PIN_TABLE, 32), (MOUNTS, 8)), BoardStartup)
+    bind_wake_profiles(pair)
     load_image(pair.rebuilt, elf)
     for cpu in pair.both:
         cpu.store(MAPPED + 64, cpu.load(MAPPED + 96, 32))
@@ -81,15 +114,18 @@ def check_tasks(pair):
             base, = cpu.read(task + field("Task.stack"), "I")
             require(base <= sp < base+words*4 and sp % 4 == 0, "Saved stack pointer")
             cpu.physical(sp)
-    # Compare the page tags in place and every allocated heap page,
-    # including the four saved stack pointers. The initial 480 virtual
-    # pages hold the stacks themselves, which contain linked return PCs.
-    tags = factory.read(TABLE, "1536H")
-    pair.windows += tuple((BASE + i * PAGE, PAGE) for i in range(480, len(tags)) if tags[i] & VALID)
+        pair.bind_pointer(task, LinkedAddress(*(cpu.read(task, "I")[0] for cpu in pair.both)))
+    # The initial 480 virtual pages hold the stacks. How deep the board
+    # setup reaches there depends on its frames, and that decides the order
+    # of the physical pages. Compare the heap by its virtual addresses.
+    tags = (enumerate(cpu.read(TABLE, "1536H")) for cpu in pair.both)
+    heap, linked = ([i for i, tag in pages if i >= 480 and tag & VALID] for pages in tags)
+    require(heap == linked, "Heap pages")
+    pair.windows += tuple((BASE + i * PAGE, PAGE) for i in heap)
 
 
 def test_board_start(elf, app):
-    windows = (*POOL_WINDOWS, (STACKS, size("Stacks")), (READY, 268), (BOOT, size("BootInfo")),
+    windows = ((WINDOW, 232), (STACKS, size("Stacks")), (READY, 268), (BOOT, size("BootInfo")),
                (SCHEDULER, 52), (POWER, field("PowerState.enter")),
                (at("addresses"), size("addresses")), (DISPATCHER, size("EventDispatcher")),
                (MOUNTS, 8))
@@ -112,9 +148,10 @@ def test_board_start(elf, app):
                 expected = CURRENT.to_bytes(4, "little") + b"\xff" * (8192 - 4)
                 require(cpu.load(VM_DATA, 8192) == expected, "Format an empty VM partition")
         check_tasks(pair)
-        require(len(bind_mounts(pair)) == 1, "Board SDFILE mount")
+        mounts = bind_mounts(pair)
+        require(len(mounts) == 1, "Board SDFILE mount")
+        pair.bind_pointer(mounts[0] + field("Mount.path"), "sd_root")
         pair.check("board startup")
-        require(factory.io == rebuilt.io and factory.regs == rebuilt.regs, "Board registers")
-        require(factory.cycles == rebuilt.cycles, "Board SPI")
+        compare_io(factory, rebuilt, "Board registers and SPI")
         coverage.update(factory.coverage())
     return Counter(board_init=len(cases), missing_vm=1), coverage

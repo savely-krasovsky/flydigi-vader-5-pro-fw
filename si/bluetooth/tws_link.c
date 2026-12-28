@@ -1,5 +1,4 @@
 #include "bluetooth/tws.h"
-#include "reconstruction/literals.h"
 #include "bluetooth/access_code.h"
 #include "bluetooth/afh.h"
 #include "bluetooth/classic_clock.h"
@@ -15,8 +14,6 @@ enum { SUPERVISION_UNIT = 800, REFRESH_INTERVAL = 30, ESCO_INTERVAL = 5, SLOT_US
 static uint8_t tws_repeats;
 uint8_t tws_esco_countdown;
 
-/* Empty constraints preserve the BR23 compiler's register lifetimes across
- * the clock read and keep the two packet length decisions independent. */
 int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
 {
     RadioLink *link = connection->link;
@@ -27,12 +24,9 @@ int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
     state->rx_enabled = frame->link_control[0] >> 15;
     state->tx_enabled = (frame->link_control[0] >> 7) & 1;
     state->afh = (frame->format >> 6) & 1;
-    __asm__ volatile("" : : "r"(option));
     state->instant = link->link_clock;
-    /* Latching the native clock can race a new supervision timestamp. */
-    register uint32_t start __asm__("r3") = link->supervision_start;
-    __asm__ volatile("" : : "r"(start));
-    state->supervision = classic_clock_elapsed(start, radio_native_clock()) / SUPERVISION_UNIT;
+    state->supervision =
+        classic_clock_elapsed(link->supervision_start, radio_native_clock()) / SUPERVISION_UNIT;
     memcpy(state->channels, link->channel_map, sizeof state->channels);
     memcpy(state->key, (const void *)link->frame->key, sizeof state->key);
     state->offset = 0;
@@ -43,13 +37,10 @@ int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
             return 0;
         if (!tws_esco_countdown)
             return 0;
-        unsigned length = --tws_esco_countdown % ESCO_INTERVAL == 0 ? sizeof *state : 0;
-        __asm__ volatile("" : : "r"(length));
-        return length;
+        return --tws_esco_countdown % ESCO_INTERVAL == 0 ? sizeof *state : 0;
     }
 
     uint32_t hash = 5381;
-    __asm__ volatile("" : : "r"(hash));
     for (unsigned i = 0; i < sizeof *state; ++i)
         hash = hash * 33 + output[i];
     if (controller.tws_link_hash != hash || tws_repeats >= REFRESH_INTERVAL) {
@@ -60,14 +51,12 @@ int tws_link_build(LmpConnection *connection, uint8_t *output, int option)
     }
     ++tws_repeats;
     uint8_t pending = controller.tws_link_pending;
-    unsigned length = 0;
-    __asm__ volatile("" : : "r"(length));
     if (!pending)
-        return length;
+        return 0;
     if (option)
         return sizeof *state;
     controller.tws_link_pending = 0;
-    return length;
+    return 0;
 }
 
 static void synchronize_offset(RadioFrame *frame, const TwsLinkState *state)
@@ -146,8 +135,8 @@ void tws_slot_receive(LmpConnection *connection, uint8_t *data, int length)
     if (!request->active)
         return;
     if (request->opcode == LMP_MAX_SLOTS_REQUEST)
-        lmp_response(connection, literals.ll_vendor_fields, LMP_REJECTED,
-                     LMP_MAX_SLOTS_REQUEST >> 1, INVALID_LMP_PARAMETERS);
+        lmp_response(connection, "111", LMP_REJECTED, LMP_MAX_SLOTS_REQUEST >> 1,
+                     INVALID_LMP_PARAMETERS);
     else if (request->opcode == LMP_INCREASE_POWER)
         lmp_power_increase(connection);
 }

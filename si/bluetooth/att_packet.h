@@ -16,7 +16,7 @@ enum {
     RX_ATT_WRITE_VALUE = RX_L2CAP_PAYLOAD + sizeof(AttWriteHeader)
 };
 
-static inline __attribute__((always_inline)) int att_write_length(const uint8_t *packet)
+static inline int att_write_length(const uint8_t *packet)
 {
     return packet[RX_L2CAP_SIZE] - (int)sizeof(AttWriteHeader);
 }
@@ -32,11 +32,9 @@ enum { GATT_DECLARATION = 0x2803, CLIENT_CONFIGURATION = 0x2902 };
     0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0, 0x93, 0xf3, 0xa3, 0xb5, id, 0, 0x40, 0x6e
 
 #define ATT_REPLY(name, opcode, ...)                                                               \
-    const uint8_t name[] = {ATT_PACKET(1 + sizeof((uint8_t[]){__VA_ARGS__})), opcode,              \
-                            __VA_ARGS__};                                                          \
-    _Static_assert(sizeof name == sizeof catalog.name, "ATT catalog entry")
+    const uint8_t name[] = {ATT_PACKET(1 + sizeof((uint8_t[]){__VA_ARGS__})), opcode, __VA_ARGS__}
 
-static inline __attribute__((always_inline)) void att_set_bearer(uint8_t *reply, AttBearer bearer)
+static inline void att_set_bearer(uint8_t *reply, AttBearer bearer)
 {
     reply[H4_HANDLE] = bearer.handle[0];
     reply[H4_HANDLE + 1] = bearer.handle[1];
@@ -67,5 +65,7 @@ typedef struct {
     uint8_t header[10];
     char text[ATT_VERSION_LENGTH];
 } VersionReply;
+
+extern VersionReply firmware_revision;
 
 #endif

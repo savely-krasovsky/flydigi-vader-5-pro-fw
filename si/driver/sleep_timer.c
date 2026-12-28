@@ -46,8 +46,6 @@ bool sleep_timer_set(uint8_t address, uint32_t usec)
     return true;
 }
 
-/* Both the planned and elapsed periods tail-call the same conversion. */
-#pragma code_seg(".text.power.interval")
 uint32_t sleep_timer_usec(uint32_t cycles)
 {
     return (uint64_t)cycles * SECOND_US / power.frequency;

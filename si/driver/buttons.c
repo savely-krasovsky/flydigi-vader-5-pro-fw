@@ -82,8 +82,6 @@ void buttons_init(void)
     init_key(MENU);
     init_key(MODE);
 }
-
-#pragma code_seg(".text.buttons_trigger")
 bool buttons_pressed(Button button)
 {
     if (button > MODE)
@@ -98,8 +96,6 @@ bool buttons_power_active(PowerPin pin)
 {
     return !(GPIO_A->input & (1u << pin));
 }
-
-#pragma code_seg()
 enum { HOLD_SAMPLES = 18 };
 
 void board_wake_init(void)

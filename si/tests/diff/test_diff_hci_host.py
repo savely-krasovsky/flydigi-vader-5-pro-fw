@@ -15,6 +15,7 @@ from hid_peer import discover_hid
 from host_radio import ATT, TX, Peripheral, direct_report, input_notification, main_sample
 from kernel import RUNNING
 from le_callbacks import CALLBACKS, check_tables
+from loop_io import becomes
 from machine import require
 from stack_trace import StackPair
 from switch_burst import guard_failure, pending_during_switch
@@ -50,13 +51,16 @@ class MotorTransfer(Peripheral):
         self.start_step = self.cpu.steps
 
     def run(self, count):
+        cpu = self.cpu
         if self.deferred:
-            entries, after = self.deferred
+            entries, new = self.deferred
             steps = super().run(1)
-            cpu = self.cpu
+            if cpu.get_reg("irq_entries") == entries:
+                return steps
             cpu.irq_line(DMA_IRQ, 0)
-            require(cpu.get_reg("irq_entries") == entries+1 and cpu.get_reg("reti") == after and
-                    cpu.get_reg("icfg") == 0x208, "Priority 3 DMA IRQ after right motor")
+            require(cpu.get_reg("irq_entries") == entries+1 and cpu.get_reg("icfg") == 0x208,
+                    "Priority 3 DMA IRQ")
+            require(self.load(MOTORS, 2) == new, "Both motor writes before the SPI IRQ")
             self.deferred = None
             return steps
         if not self.publication or self.acl_step < self.start_step:
@@ -70,25 +74,19 @@ class MotorTransfer(Peripheral):
                 "Host publishes left before right")
         self.publication = None
 
-        # The emulator defers pending interrupts until the end of the
-        # conditional block. Neither byte may be sampled on its own.
-        cpu = self.cpu
+        # The interrupt has to wait for the right motor.
         self.write_step = cpu.steps-self.start_step
-        entries = cpu.get_reg("irq_entries")
         self.regs[SPI] |= PENDING
         cpu.irq_line(DMA_IRQ, 1)
-        steps = super().run(1)
-        require(cpu.get_reg("irq_entries") == entries and self.load(MOTORS, 2) == new,
-                "Both motor writes must complete before SPI IRQ entry")
-        self.deferred = entries, cpu.pc
-        return steps
+        self.deferred = cpu.get_reg("irq_entries"), new
+        return self.run(1)
 
     def finish(self):
         require(self.publication is None and self.deferred is None, "Pending motor update")
         return self.finish_reply()
 
 
-def motor_boundary(cpu, steps):
+def motor_boundary(cpu, address, data):
     """Sample the first short command after a fresh LE connection."""
     cpu.advertise()
     cpu.prepare_connect(PEER, 1)
@@ -103,24 +101,26 @@ def motor_boundary(cpu, steps):
         cpu.radio_interrupt()
         return cpu.next_frame()
 
-    trace, reply, delay = cpu.timed_transaction(sample, steps, advance)
+    trace, reply, _ = cpu.timed_transaction(sample, becomes(cpu, address, data), advance)
     after = cpu.transaction(sample)
-    return connected, before, trace, reply, delay, after
+    return connected, before, trace, reply, after
 
 
 def compare_motor_boundary(elf, app, pointers, counts):
     coverage = set()
-    # Offsets are measured from the pending LE receive IRQ. One guest
-    # step later the whole four-instruction motor update is protected.
-    for steps, expected, latency in ((14075, bytes(2), 0), (14076, b"\x29\x8a", 4)):
+    # SPI completes when the command is in the mailbox and when it is applied.
+    motors = b"\x29\x8a"
+    for address, data, expected in ((controller("flashplay_length"), b"\x03", bytes(2)),
+                                    (at("board", "left"), motors, motors)):
         original = Peripheral(app=app)
         rebuilt = Peripheral(elf=elf)
         load_image(rebuilt, elf)
-        result = motor_boundary(original, steps)
-        require(result == motor_boundary(rebuilt, steps), f"Motor DMA boundary at step {steps}")
-        _, before, _, reply, delay, after = result
-        require(delay == latency and before[12:14] == bytes(2) and reply[12:14] == expected and
-                after[12:14] == b"\x29\x8a", "First motor command and interrupted SPI response")
+        result = motor_boundary(original, address, data)
+        require(result == motor_boundary(rebuilt, address, data),
+                f"Motor DMA boundary at {address}")
+        _, before, _, reply, after = result
+        require(before[12:14] == bytes(2) and reply[12:14] == expected and
+                after[12:14] == motors, "First motor command and interrupted SPI response")
         for packet in before, reply, after:
             require(packet == board_packet(0x24, packet[4:31]), "Motor response checksum")
         compare_state(original, rebuilt, pointers)
@@ -139,7 +139,10 @@ def observe_host(cpu, reports):
 
     def write(kind, packet, size, _):
         require(owner() == b"btctrler", "H4 producer")
-        events.append(("H4", kind, packet, cpu.load(packet, size)))
+        # An event is on the sender's stack.
+        begin, end = cpu.read(at("stacks", "begin"), "II")
+        place = "stack" if begin <= packet < end else packet
+        events.append(("H4", kind, place, cpu.load(packet, size)))
 
     def post(target, kind, count, data):
         if target == cpu.at("stack_name"):
@@ -157,7 +160,8 @@ def observe_host(cpu, reports):
             reports.append((packet, size, data))
         else:
             require(owner() == b"btstack", "Direct ACL producer")
-            events.append(("route", packet, size, data))
+            # The host builds these packets on its own stack.
+            events.append(("route", size, data))
 
     def release(packet, *_):
         require(owner() == b"btstack", "Host DMA release")
@@ -185,8 +189,9 @@ class Mailboxes:
             if name not in names:
                 continue
             words = names.pop(name)
-            require(a.load(task, size("Task")) == b.load(task, size("Task")),
-                    f"{name} task context")
+            saved = task + field("Task.stack_words")  # After the stack pointer.
+            length = size("Task") - field("Task.stack_words")
+            require(a.load(saved, length) == b.load(saved, length), f"{name} task context")
             queue = mail + field("Mailbox.queue")
             head, end, write, last = a.read(queue, "4I")
             count, capacity, width = a.read(queue + field("Queue.count"), "3I")
@@ -220,14 +225,12 @@ class Mailboxes:
 def test_hci_host(elf, app):
     a, b = MotorTransfer(app=app), MotorTransfer(elf=elf)
     load_image(b, elf)
-    relocated = b.relocated
-    pointers = boot_pointers(b.symbols, relocated=relocated)
+    pointers = boot_pointers(b.symbols)
     check_tables(a)
     check_tables(b)
     callbacks = b.at(CALLBACKS)
-    require(relocated or callbacks == CALLBACKS, "LE callbacks moved in the layout link")
     pointers.bind(le_radio("callbacks"), CALLBACKS, callbacks)
-    stacks = StackPair(a, b, relocated=relocated)
+    stacks = StackPair(a, b)
     trace = a.advertise()
     require(trace == b.advertise(), "LE host setup")
     host, = a.read(controller("host"), "I")
@@ -466,7 +469,7 @@ def test_hci_host(elf, app):
 
     def direct(pointer, packets, expected, size):
         require(not packets and len(original) == 5 and original[3][0] == "route" and
-                original[3][2:] == (size, expected) and original[4] == ("release", pointer),
+                original[3][1:] == (size, expected) and original[4] == ("release", pointer),
                 "Direct ACL send before RX release")
 
     def subscribe(bank, cccd=41):

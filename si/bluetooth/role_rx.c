@@ -1,5 +1,3 @@
-#pragma code_seg(".text.classic_rf_code.receive")
-
 #include "bluetooth/radio_switch.h"
 #include "bluetooth/access_code.h"
 #include "bluetooth/capabilities.h"
@@ -19,13 +17,8 @@ enum RoleSide { ROLE_PAGE, ROLE_SCAN };
 /* Both successful and cancelled switches prepare the two RX banks. */
 static inline void prepare_role_banks(RadioLink *link)
 {
-    unsigned bank = 0;
-    for (;;) {
-        __asm__ volatile("" : : "r"(bank));
-        if (bank == RADIO_RX_BANKS)
-            break;
-        radio_prepare_rx(link, bank++);
-    }
+    for (unsigned bank = 0; bank < RADIO_RX_BANKS; ++bank)
+        radio_prepare_rx(link, bank);
 }
 
 static inline void role_complete(RadioLink *link, enum RoleSide side, bool failed)
@@ -59,15 +52,6 @@ static void role_headers(RadioFrame *frame, unsigned bank)
     frame->tx_header[bank ^ 1] = FHS;
 }
 
-/* Page entry and remote synchronization share the mode-byte base for
- * the status updates. Leave r0 free for the halfword loads and stores. */
-static inline RadioFrame *role_control_base(RadioFrame *frame)
-{
-    volatile uint8_t *control = &frame->mode;
-    __asm__("" : "+r"(control) : : "r0");
-    return (RadioFrame *)((uintptr_t)control - offsetof(RadioFrame, mode));
-}
-
 static void reset_role_sync(RadioFrame *frame, bool local_clock)
 {
     frame->rx_status_low |= 0x90;
@@ -78,14 +62,12 @@ static void reset_role_sync(RadioFrame *frame, bool local_clock)
     frame->format &= ~0x40u;
 }
 
-static inline void use_local_clock(RadioFrame *frame, struct Page *request, bool entering)
+static inline void use_local_clock(RadioFrame *frame, struct Page *request)
 {
     radio_set_offset(frame, 0);
     radio_set_address(frame, request->address);
     radio_set_parity(frame, request->parity);
     frame->bit_offset = 0;
-    if (entering)
-        frame = role_control_base(frame);
     frame->rx_toggle = 0;
     reset_role_sync(frame, true);
     request->remote.peer.clock_offset = 0;
@@ -101,20 +83,17 @@ static void received_page(RadioFrame *frame, RadioLink *link, struct Page *reque
     if ((status & 0xff0f) != 0x8f00)
         return;
     uint8_t substate = request->substate;
-    /* Keep the remote record and phase zero available before dispatch. */
-    register unsigned phase __asm__("r12") = 0;
-    __asm__ volatile("" : : "r"(&request->remote), "r"(phase));
     if (!substate) {
         discovery_cancel_alarm();
         radio_frame_suspend(frame);
         BT_CONTROL |= 1u << 31;
         discovery_alarm(16);
         request->remote.lt_address = request->lt_address;
-        use_local_clock(frame, request, true);
-        radio_frame_phase(frame, phase);
+        use_local_clock(frame, request);
+        radio_frame_phase(frame, 0);
     } else if (substate == 1) {
         frame->rx_toggle = 0;
-        radio_frame_phase(frame, phase);
+        radio_frame_phase(frame, 0);
     }
     ++request->substate;
     link->role_switch->timeout = 0;
@@ -170,7 +149,7 @@ static void receive_sync(RadioFrame *frame, RadioLink *link, struct PageScan *sc
     radio_set_offset(frame, peer->clock_offset);
     radio_set_address(frame, peer->address);
     radio_set_parity(frame, peer->parity);
-    reset_role_sync(role_control_base(frame), false);
+    reset_role_sync(frame, false);
     link->role_switch->timeout = 2;
     scan->last_clock = radio_rx_clock(frame);
     radio_enable_rx(frame, bank);
@@ -207,8 +186,6 @@ static void received_scan(RadioFrame *frame, RadioLink *link, struct PageScan *s
     unsigned bank = UINT8_MAX;
     for (;;) {
         bank = radio_rx_select((RadioRxSnapshot){low, high}, preferred, bank);
-        /* Keep the peer record available through both status checks. */
-        __asm__ volatile("" : : "r"(&scan->remote));
         unsigned status = *radio_bank_word(frame->rx_status, bank);
         uint8_t flags = status >> 8;
         if (flags == RX_GOOD) {
@@ -240,7 +217,7 @@ static void received_scan(RadioFrame *frame, RadioLink *link, struct PageScan *s
         }
     discard:
         radio_enable_rx(frame, bank);
-        if (__builtin_expect(bank != 0, 1)) {
+        if (bank != 0) {
             high = 0;
             if (!low)
                 return;
@@ -285,7 +262,6 @@ static void restore_page(RadioLink *link, struct Page *request, unsigned bank)
 {
     RadioFrame *frame = link->frame;
     /* Select the DMA bank before reprogramming the frame. */
-    __asm__ volatile("" : : "r"(bank));
     radio_set_offset(frame, 0);
     radio_set_lt_address(frame, request->remote.lt_address);
     radio_set_format(frame, request->train, 2);
@@ -298,7 +274,6 @@ static void restore_page(RadioLink *link, struct Page *request, unsigned bank)
 static void restore_scan(RadioLink *link, struct PageScan *scan, unsigned bank)
 {
     RadioFrame *frame = link->frame;
-    __asm__ volatile("" : : "r"(bank), "r"(link));
     radio_set_offset(frame, 0);
     scan->remote.lt_address = scan->backup_address;
     radio_set_lt_address(frame, scan->backup_address);
@@ -339,7 +314,7 @@ void radio_role_timeout(void)
             request = link->role_switch->page;
             frame = link->frame;
             bank = frame->tx_toggle & 1;
-            use_local_clock(frame, request, false);
+            use_local_clock(frame, request);
             ++request->substate;
             request->remote.lt_address = request->backup_address;
             radio_set_lt_address(frame, request->backup_address);

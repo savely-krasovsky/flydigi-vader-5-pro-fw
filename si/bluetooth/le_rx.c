@@ -10,8 +10,6 @@
 #include "system/fault.h"
 #include <string.h>
 
-#pragma code_seg(".text.le.radio")
-
 struct LeReceive *le_rx_alloc(unsigned size)
 {
     struct LeReceive *packet = le_dma_alloc(false, size + sizeof *packet);
@@ -192,8 +190,6 @@ void le_rx_frame(LeSlot *slot, struct LeReceive *packet, uint8_t bank)
     le_queue_push(&radio->received, &packet->entry);
     le_hold(radio, 3);
 }
-
-#pragma code_seg()
 
 INTERRUPT void le_rx_irq(void)
 {

@@ -1,6 +1,6 @@
 #include "bluetooth/channels.h"
 #include "bluetooth/acl_reply.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/classic_templates.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hci.h"
@@ -12,16 +12,14 @@
 
 enum { EXTENDED_FEATURES = 2, FIXED_CHANNELS = 3 };
 
-static inline __attribute__((always_inline)) void prepare_signal(SignalPacket *reply,
-                                                                 const uint8_t *form, unsigned size)
+static inline void prepare_signal(SignalPacket *reply, const uint8_t *form, unsigned size)
 {
     uint8_t *bytes = (uint8_t *)reply;
     for (unsigned i = 0; i < size; ++i)
         bytes[i] = form[i];
 }
 
-static inline __attribute__((always_inline)) void signal_header(SignalPacket *reply, uint8_t handle,
-                                                                uint8_t identifier)
+static inline void signal_header(SignalPacket *reply, uint8_t handle, uint8_t identifier)
 {
     reply->handle = handle;
     reply->channel[0] = SIGNALING_CHANNEL;
@@ -29,20 +27,19 @@ static inline __attribute__((always_inline)) void signal_header(SignalPacket *re
     reply->identifier = identifier;
 }
 
-static inline __attribute__((always_inline)) void send_signal(const SignalPacket *reply,
-                                                              unsigned size)
+static inline void send_signal(const SignalPacket *reply, unsigned size)
 {
     hci_send_acl((const uint8_t *)reply + 1, size - 1);
     controller.acl_sent++;
 }
 
-static inline __attribute__((always_inline)) const void *remote_channel(unsigned service)
+static inline const void *remote_channel(unsigned service)
 {
     switch (service) {
         case PSM_SDP:
             return &controller.channels.remote_sdp;
         case PSM_RFCOMM:
-            return catalog.rfcomm_channel;
+            return rfcomm_channel;
         case PSM_HID_CONTROL:
             return &controller.channels.remote_control;
         case PSM_HID_INTERRUPT:
@@ -64,7 +61,7 @@ static void incoming_channel(uint8_t *packet, SignalPacket *reply)
     switch (service) {
         case PSM_HID_INTERRUPT:
             if (controller.incoming_link == 1) {
-                hci_command(&catalog.hci_commands[WRITE_SCAN_ENABLE], 0);
+                hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
                 local = channels->last;
             }
             /* The source CID is still in the packet during the scan command. */
@@ -89,7 +86,7 @@ static void incoming_channel(uint8_t *packet, SignalPacket *reply)
             break;
     }
 
-    prepare_signal(reply, catalog.connect_response, sizeof catalog.connect_response);
+    prepare_signal(reply, connect_response, sizeof connect_response);
     signal_header(reply, controller.connection_handle, controller.request_id);
     const void *remote = remote_channel(service);
     if (remote)
@@ -98,7 +95,7 @@ static void incoming_channel(uint8_t *packet, SignalPacket *reply)
      * when the reply is assembled, after both remote CID octets. */
     reply->value[0] = local;
     reply->value[1] = ((const uint8_t *)&channels->last)[1];
-    send_signal(reply, sizeof catalog.connect_response);
+    send_signal(reply, sizeof connect_response);
     task_delay(1);
     channels_configure(controller.channel_service);
 }
@@ -184,12 +181,12 @@ static void disconnect_channel(const uint8_t *source, ClassicRequest request, Si
     remote_bytes[0] = low;
     uint8_t high = source[1];
     remote_bytes[1] = high;
-    prepare_signal(reply, catalog.disconnect_response, sizeof catalog.disconnect_response);
+    prepare_signal(reply, disconnect_response, sizeof disconnect_response);
     signal_header(reply, request.handle, request.identifier);
     copy_channel(reply->value, request.argument);
     reply->value[2] = low;
     reply->value[3] = high;
-    send_signal(reply, sizeof catalog.disconnect_response);
+    send_signal(reply, sizeof disconnect_response);
 
     /* The completion path uses the current channel, even if the
      * transport changed the request state while sending the reply. */
@@ -202,7 +199,7 @@ static void disconnect_channel(const uint8_t *source, ClassicRequest request, Si
         if (state) {
             if (flags & USB_HOST) {
                 controller.pending_mode = IDLE_MODE;
-                task_post(catalog.bt_main_name, BT_CABLE, 0, NULL);
+                task_post(bt_main_name, BT_CABLE, 0, NULL);
             }
         } else {
             controller.hid_ready = 0;
@@ -224,14 +221,14 @@ static void disconnect_channel(const uint8_t *source, ClassicRequest request, Si
 
 static void information(ClassicRequest request, SignalPacket *reply)
 {
-    if (__builtin_expect(request.argument[0] == FIXED_CHANNELS, 0)) {
-        unsigned size = sizeof catalog.fixed_response;
-        prepare_signal(reply, catalog.fixed_response, size);
+    if (request.argument[0] == FIXED_CHANNELS) {
+        unsigned size = sizeof fixed_response;
+        prepare_signal(reply, fixed_response, size);
         signal_header(reply, request.handle, request.identifier);
         send_signal(reply, size);
     } else if (request.argument[0] == EXTENDED_FEATURES) {
-        unsigned size = sizeof catalog.feature_response;
-        prepare_signal(reply, catalog.feature_response, size);
+        unsigned size = sizeof feature_response;
+        prepare_signal(reply, feature_response, size);
         signal_header(reply, request.handle, request.identifier);
         send_signal(reply, size);
     }
@@ -258,10 +255,10 @@ void channels_signal(uint8_t *packet, ClassicRequest request, SignalPacket *repl
                 service = PSM_HID_CONTROL;
             else if (local == controller.channels.local_interrupt)
                 service = PSM_HID_INTERRUPT;
-            prepare_signal(reply, catalog.configure_response, sizeof catalog.configure_response);
+            prepare_signal(reply, configure_response, sizeof configure_response);
             signal_header(reply, request.handle, request.identifier);
             copy_channel(reply->value, remote_channel(service));
-            send_signal(reply, sizeof catalog.configure_response);
+            send_signal(reply, sizeof configure_response);
             break;
         }
         case SIGNAL_CONFIGURE_RESPONSE:

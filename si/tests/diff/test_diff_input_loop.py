@@ -12,9 +12,8 @@ from kernel import READY, RUNNING, SCHEDULER, TICKS
 from led import LED_DMA, LED_IRQ, Lights
 from loop_io import TimedFrame
 from machine import IDLE, OK, VECTORS, require
-from memory import BASE, PAGE
+from memory import PAGE
 from p33 import SET
-from ram_order import RAM_SIZE
 from stack_trace import StackPair
 from test_diff_endpoint import ADDRESS as USB_ADDRESS, STATE, TX as USB_TX
 from test_diff_kernel import KernelPair
@@ -31,7 +30,7 @@ XINPUT_FEEDBACK = packet(0x24, b"\x11" + bytes(5) + b"\x02")
 
 
 class InputLoop(Lights, UsbPort, Startup):
-    ordered_windows = ((BOARD - 8, 124), (RX - 8, LED_DMA + 244 - (RX - 8)),
+    windows = ((BOARD - 8, 124), (RX - 8, LED_DMA + 244 - (RX - 8)),
                        (CONTROLLER, size("Controller")), (STATE, WORK + 1024 - STATE), USER_PAGES,
                        (TX_DMA, RX_DMA + 68 - TX_DMA))
 
@@ -39,8 +38,6 @@ class InputLoop(Lights, UsbPort, Startup):
         super().__init__(**kwargs, queue_events=True, mock_delays=False)
 
     def start_workers(self):
-        if self.ram_order is not None:
-            self.ram_order.watch_pages(BASE, RAM_SIZE, self.spans)
         self.start_stacks()
         self.call("mailbox_init")
         self.write(NAME, "12s", b"user_main")
@@ -130,12 +127,22 @@ class InputLoop(Lights, UsbPort, Startup):
                 "Did not yield to idle")
 
     def signal(self, line):
+        """Enter the interrupt and return the context it interrupted."""
         c = self.cpu
         entries = c.get_reg("irq_entries")
         c.irq_line(line, 1)
-        self.run(1)
+        # A critical section or a group of predicated instructions postpones it.
+        for _ in range(200):
+            stack = c.get_reg("sp")
+            self.run(1)
+            if c.get_reg("irq_entries") != entries:
+                break
         c.irq_line(line, 0)
         require(c.status == OK and c.get_reg("irq_entries") == entries + 1, f"IRQ {line}")
+        return self.context(c.get_reg("reti"), stack)
+
+    def context(self, pc, stack):
+        return pc, tuple(self.cpu.r), stack, self.cpu.get_reg("rets")
 
     def interrupt(self, line, budget=80000):
         # SPI and LED edges run on the scheduler's live stacks. Only the
@@ -146,14 +153,14 @@ class InputLoop(Lights, UsbPort, Startup):
             self.idle()
             return
         require(line == DMA_IRQ and self.read(RUNNING, "I") == (self.task,), "Expected DMA")
-
-        def context():
-            return c.pc, tuple(c.r), c.get_reg("sp"), c.get_reg("psr"), c.get_reg("rets")
-
-        saved = context()
-        self.signal(line)
+        saved = self.signal(line)
+        c.add_breakpoint(saved[0])
         self.resume(c.pc, budget, (saved[0],))
-        require(context() == saved, "DMA return to interrupted sample")
+        while c.get_reg("sp") != saved[2]:
+            # The interrupt called the function that it had interrupted.
+            self.resume(c.pc, budget, (saved[0],))
+        c.del_breakpoint(saved[0])
+        require(self.context(c.pc, c.get_reg("sp")) == saved, "DMA return to interrupted sample")
 
     def start_request(self, request):
         self.select(True)
@@ -174,10 +181,10 @@ class InputLoop(Lights, UsbPort, Startup):
             self.cpu.add_breakpoint(target)
             self.signal(TICK)
             require(self.resume(self.cpu.pc, 100000, (target,)) == target, f"Missing {edge}")
+            self.cpu.del_breakpoint(target)
             require(self.remaining == 1, "Final SPI clock")
             self.clock(request[-1])
             require(self.regs[ADDRESS] == self.at(TX) and self.remaining == 32, "Reply DMA")
-            self.cpu.del_breakpoint(target)
             self.idle()
         else:
             self.interrupt(TICK)
@@ -210,24 +217,14 @@ class TimedInputLoop(TimedFrame, InputLoop):
         return self.run_with_irq(self.frame, steps, USB_IRQ, stage)
 
     def spi_frame(self, request, steps):
-        def finish():
-            # Stop on the interrupted instruction after SPI1 returns.
-            # InputLoop.interrupt also checks the restored registers.
-            resume = self.cpu.pc
-            self.cpu.add_breakpoint(resume)
-            try:
-                self.clock(request[-1])
-            finally:
-                self.cpu.del_breakpoint(resume)
-
         self.start_request(request)
-        reports = self.frame_at(steps, finish)
+        reports = self.frame_at(steps, lambda: self.clock(request[-1]))
         return reports, self.reply()
 
 
 class InputPair(KernelPair):
     def __init__(self, elf, app, mode, *, configure=True, model=InputLoop):
-        windows = (*InputLoop.ordered_windows, (VECTORS, 256), (SCHEDULER, 56), (READY, 268))
+        windows = (*InputLoop.windows, (VECTORS, 256), (SCHEDULER, 56), (READY, 268))
         super().__init__(elf, app, windows, model)
         pointers = (*BUS_POINTERS, (at("board", "animation.complete"), "patterns_upload"),
                     (at("board", "colors.complete"), "led_upload"),
@@ -254,7 +251,7 @@ class InputPair(KernelPair):
 
 def test_input_loop(elf, app):
     pair = InputPair(elf, app, 10)
-    stacks = StackPair(*pair.both, relocated=pair.relocated)
+    stacks = StackPair(*pair.both)
     last_request, previous = controls(0)
     for device in pair.both:
         require(device.transaction(last_request) == XINPUT_FEEDBACK, "Main exchange")

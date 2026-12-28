@@ -24,13 +24,10 @@ feedback fields. The frame loop consumes the length before resuming input
 reports.
 
 The [running LE host test](../tests/diff/test_diff_hci_host.py) requests Main SPI DMA
-completion between the two byte stores of a short motor command. The PI32v2
-model leaves the interrupt pending until the end of the conditional block.
-The handler samples both new levels and the next SPI transaction sees the
-same pair. On the first command after connection, the [host task](../bluetooth/host.c)
-restores four registers after its delay. The test samples the old levels
-at step 14,075 and the new pair after four deferred steps at 14,076.
-Instruction offsets from the radio interrupt are measured in emulator steps. This checks interrupt ordering in the model and does not
+completion while a short motor command stores its two levels. The
+[command](../profile/command.c) masks interrupts for both stores, so a
+reply has either both old levels or both new ones. In 3.6.0.5 the stores share one
+conditional block, which the interrupt cannot divide either. This checks interrupt ordering in the model and does not
 establish cycle timing or interrupt latency on the physical chip.
 
 ## Input and touch notifications
@@ -45,7 +42,7 @@ L2CAP lengths wrap separately after adding seven and three respectively.
 The direct input path checks the subscription after reserving two
 512-byte buffers. With the interrupt channel enabled and no subscription,
 only the first buffer is freed. [Tests](../tests/diff/test_diff_flashplay.py) also run
-the real PI32v2 heap. In that state both builds retain 520 bytes including
+the real PI32v2 heap. In that state both images retain 520 bytes including
 overhead for each of the first five attempts, then stop at the credit
 limit. This measurement uses synthetic state and does not establish how
 often that combination occurs on hardware.
@@ -64,22 +61,18 @@ after IDENTIFY.
 
 A poll at the start of each frame sees the previous motor levels. Two
 additional polls repeat the same button sample while the input task
-publishes the new levels. The model asserts the SPI DMA interrupt 537
-guest steps after chip select on press and 522 on release. Both images
+publishes the new levels. Both images
 return `49 00` on press and `00 49` on release. The profile stores are
 interruptible.
 
-The same connection then receives two direct `0x11` commands. On the
-first, a poll 15,224 guest steps from the radio interrupt sees `00 00`
-immediately before publication. On the second, a poll at step 15,206
-waits four steps and returns both new levels, `19 06`. The input task
-consumes the pending three-byte command between updates. Each poll uses
-the same centered sample and the test compares the entire SPI reply.
-These offsets describe this emulator schedule only. The [user task](../link/user.c)
-now matches in full. The [motion selector](../profile/motion.c) starts
-with a cleared activity flag when neither a binding nor the anchor
-suppresses the sticks. This restores the missing step before the
-selector publishes the two motion deltas.
+The same connection then receives two direct `0x11` commands. The test
+[finds the step](../tests/boundary.py) at which each image publishes the new
+levels. A poll right before it sees the old pair, and a poll right after it
+sees both new levels. The input task consumes the pending three-byte command
+between updates. Each poll uses the same centered sample and the test
+compares the entire SPI reply. The [motion selector](../profile/motion.c)
+starts with a cleared activity flag when neither a binding nor the anchor
+suppresses the sticks.
 
 Finally, the Central enables UART notifications by writing the CCCD at
 handle 41. The notifications carry value handle 39. Main holds
@@ -154,10 +147,8 @@ normalizing either. Changing the input at each boundary tests which frame
 supplies the mask and the right stick, including phase wraparound.
 The [direction classifier](../profile/response.c) returns one of four
 directions. Its caller uses the low byte and clears the previous mask
-for any other value. Only the component tests inject out-of-range return
-values at this call. These two default branches account for eight bytes
-of instructions that the standalone suite cannot reach through the real
-classifier.
+for any other value. The tests inject out-of-range return
+values at this call, which the real classifier never gives.
 
 The [profile tests](../tests/gamepad_profiles.py) load and index complete
 bindings, then pass Main samples through the gamepad service. They check

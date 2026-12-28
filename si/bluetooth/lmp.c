@@ -1,5 +1,5 @@
 #include "bluetooth/lmp.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/format.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/lmp_opcode.h"
@@ -23,7 +23,7 @@ void lmp_detach(LmpConnection *connection, uint8_t reason)
         return;
     connection->state |= DETACH_SENT;
     connection->error = reason;
-    lmp_request(connection, literals.opcode_reason, DETACH << 1, reason);
+    lmp_request(connection, "11", DETACH << 1, reason);
     task_delay(20);
 }
 
@@ -46,26 +46,22 @@ LmpConnection *lmp_find(RadioLink *link)
 const char feature_fields[] = "1C008";
 const char extended_fields[] = "b04C008";
 
-_Static_assert(sizeof feature_fields == sizeof catalog.feature_fields &&
-                   sizeof extended_fields == sizeof catalog.extended_fields,
-               "Classic feature request formats");
-
 void lmp_request_features(LmpConnection *connection)
 {
-    lmp_request(connection, catalog.feature_fields, LMP_FEATURES_REQUEST, hci_info.features[0]);
+    lmp_request(connection, feature_fields, LMP_FEATURES_REQUEST, hci_info.features[0]);
 }
 
 void lmp_request_version(LmpConnection *connection)
 {
     enum { VERSION_REQ = 37 };
-    lmp_request(connection, literals.version_fields, VERSION_REQ << 1, hci_info.lmp_version,
-                hci_info.manufacturer, hci_info.lmp_subversion);
+    lmp_request(connection, "1122", VERSION_REQ << 1, hci_info.lmp_version, hci_info.manufacturer,
+                hci_info.lmp_subversion);
 }
 
 void lmp_request_extended_features(LmpConnection *connection)
 {
     enum { FEATURES_REQ_EXT = 3 };
-    lmp_request(connection, catalog.extended_fields, ESCAPE_4 << 1, FEATURES_REQ_EXT, 1, 1,
+    lmp_request(connection, extended_fields, ESCAPE_4 << 1, FEATURES_REQ_EXT, 1, 1,
                 hci_info.features[1]);
 }
 

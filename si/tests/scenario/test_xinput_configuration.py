@@ -1,8 +1,13 @@
 """Time SET_CONFIGURATION against the scheduled XInput feedback and report gates."""
 
 from board import controller
+from boundary import last_step
 from machine import require
 from test_diff_input_loop import POWER_ONLY, TimedInputLoop, controls
+
+
+# The range of steps in which the tick looks at the USB configuration.
+CONFIGURATION_STEPS = 1700, 3000
 
 
 class Configuration(TimedInputLoop):
@@ -21,7 +26,7 @@ class Configuration(TimedInputLoop):
         # The first active tick can send both a changed and a periodic
         # report. Acknowledge EP1 between them, without consuming EP0 SETUP.
         self.auto_ack = True
-        reports, delay = self.usb_frame(when, self.stage_transfer)
+        reports, _ = self.usb_frame(when, self.stage_transfer)
         self.check_configuration()
         require(reports == (centred,) * len(reports), "Initial XInput reports")
         left, right = self.read(controller("rumble.quiet"), "BB")  # Motor quiet counters
@@ -29,22 +34,25 @@ class Configuration(TimedInputLoop):
         require(self.frame() == (centred,), "XInput on the next tick")
         require(self.read(controller("rumble.quiet"), "BB") == (left + 1, right + 1),
                 "Both idle counters advance on the next tick")
-        return left, len(reports), delay
+        return left, len(reports)
 
 
 def test_xinput_configuration(elf, app):
     # On the first tick xinput_update also tries to send the changed
     # report. The periodic report reads USB_HOST after that attempt.
-    for first, quiet, periodic, windows in (
-            (True, 1933, 2275, (range(1931, 1936), range(2267, 2278))),
-            (False, 1929, 2245, (range(1928, 1933), range(2244, 2250)))):
-        for window in windows:
-            for when in window:
-                factory = Configuration(app=app).sample(when, first)
-                rebuilt = Configuration(elf=elf).sample(when, first)
-                count = int(when <= periodic) + int(first and when <= 2269)
-                delay = int(first and when == 2272)
-                require(factory == (int(when <= quiet), count, delay),
-                        f"Factory configuration boundary at {when}: {factory}")
-                require(rebuilt == factory, f"IRQ after {when} steps, quiet count, reports and "
-                                            f"IRQ delay: {rebuilt} != {factory}")
+    for first in (True, False):
+        for image in ({"app": app}, {"elf": elf}):
+            def sample(when):
+                return Configuration(**image).sample(when, first)
+
+            # Neither the motors nor a report can see a later configuration.
+            quiet = last_step(lambda when: sample(when)[0] == 1, *CONFIGURATION_STEPS)
+            edges = [quiet]
+            for reports in range(1 + first, 0, -1):
+                edges.append(last_step(lambda when: sample(when)[1] >= reports,
+                                       *CONFIGURATION_STEPS))
+            require(edges == sorted(set(edges)), f"Configuration order {edges}")
+            for edge in edges:
+                for when in range(edge - 1, edge + 3):
+                    expected = (int(when <= quiet), sum(when <= last for last in edges[1:]))
+                    require(sample(when) == expected, f"USB configuration after {when} steps")

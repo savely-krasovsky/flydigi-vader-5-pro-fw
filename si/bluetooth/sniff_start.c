@@ -1,7 +1,3 @@
-/* BR23 puts the owner check, its inline helpers and the first anchor in
- * classic_lmp_code. The first timer callback uses a short call here. */
-#pragma code_seg(".text.classic_lmp_code.start")
-
 #include "bluetooth/sniff_schedule.h"
 #include "bluetooth/classic_clock.h"
 #include "bluetooth/slot_timer.h"

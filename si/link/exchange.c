@@ -1,21 +1,18 @@
 #include "link/exchange.h"
 #include "driver/buttons.h"
-#include "reconstruction/startup.h"
+#include "link/board.h"
 #include "reconstruction/ram.h"
-#include "system/arithmetic.h"
 #include <stdbool.h>
 #include <string.h>
 
 enum { PAIR_CABLE = 0x10, PAIR_WIRELESS = 0x30, LINK_NONE = 0, LINK_POWER = 1, LINK_HOST = 2 };
-
-#pragma code_seg(".text.buttons_trigger")
 FrameResult exchange_report(void)
 {
     /* The SPI interrupt samples connection state shared with the USB and Bluetooth tasks. */
     const volatile Controller *pad = &controller;
     ButtonSample keys = buttons_read();
     bool powered = pad->input_power;
-    bool configured = !pi32_low_bit_clear(controller.link_state);
+    bool configured = controller.link_state & 1;
     bool report_host = !powered || configured;
     uint8_t link = report_host ? (pad->flags & USB_HOST ? LINK_HOST : LINK_NONE) : LINK_POWER;
 
@@ -41,14 +38,13 @@ FrameResult exchange_report(void)
     report->right = right;
     return frame_send(&reply);
 }
-#pragma code_seg()
 
 void exchange_receive(const uint8_t sample[sizeof(MainSample)])
 {
     board_update_pairing();
     if (controller.mode == MODE_SWITCH) {
-        startup.board.left = controller.motors[MOTOR_LEFT];
-        startup.board.right = controller.motors[MOTOR_RIGHT];
+        board.left = controller.motors[MOTOR_LEFT];
+        board.right = controller.motors[MOTOR_RIGHT];
     }
     memcpy(&controller.sample, sample, sizeof controller.sample);
     exchange_report();

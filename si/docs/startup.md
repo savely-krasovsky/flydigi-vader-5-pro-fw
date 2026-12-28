@@ -8,25 +8,12 @@ The [reset entry](../system/reset.S) switches from the loader stack to the
 interrupt stack and uses PI32v2 REP blocks to clear BSS and copy the RAM
 image. The [reset test](../tests/diff/test_diff_reset.py) starts each CPU with dirty RAM,
 checks both ends of the cleared area and stops on entry to the kernel.
-For the layout link, the RAM image comes from the ELF load segments
-at their physical flash addresses. The [flat image](building.md#layout-image)
-provides the zeros for sections with no load bytes of their own.
-The component link has no reset vector.
-
-The reverse handoff to BR23 ROM also runs from RAM. It disables the MMU,
-changes the peripheral divider and calls the ROM flash suspend service.
-The two stacks, 228-byte workspace, SPI port and boot arguments agree
-with the labels in the SDK's `cpu/br23/tools/rom.lst`. The assembly
-switches stacks and clears the register file before returning through
-RTI. Tests enter this routine directly and stop at the ROM entry. They
-check both guards around each area and the 24 MHz oscillator argument.
-No ROM code is included in the build.
+The RAM image comes from the load segments of the ELF, and the
+[flat image](building.md#link-checks) provides the zeros for sections without
+load bytes of their own.
 
 The [boot contract](../tests/boot_contract.py) checks all allocated ELF
-sections against the flat file. The 14,518-byte data area at RAM
-`0x28de..0x6193` matches the reference after resolving the registered
-callback and descriptor addresses. The reference layout checks the data
-directly. Four USB DMA buffers occupy the 474 bytes between the cleared
+sections against the flat file. Four USB DMA buffers occupy the 474 bytes between the cleared
 BSS and the heap. The test fills these buffers and the interrupt table
 with nonzero data before reset. The loader model supplies only seven
 mask ROM services through their two aliases.
@@ -68,9 +55,7 @@ It then visits the general, module and late initializers, in that order.
 All three ranges are empty on this board. The loop order follows
 `app_task_init` in the SDK's `system.a(init.o)` and the indirect calls in
 the 3.6.0.5 image. [Link tests](../tests/test_layout.py) check each boundary
-and the callback addresses in execution order. In `.early.initcall` the
-native radio defaults precede the event and SDFILE callbacks from the
-merged LTO object.
+and the callback addresses in execution order.
 
 The [HID startup code](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/apps/hid/version.c#L4-L16)
 runs the SDK [version loop](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/system/generic/version.h#L119-L129).
@@ -92,7 +77,6 @@ The [SDFILE setup](../storage/sd_mount.c) reuses the bootloader flash mapping.
 The [directory tests](../tests/diff/test_diff_boot.py) vary the app size and VM record
 position. A terminal entry named `vm` still requests a reset. The test
 stops on the P33 write and checks that the VM partition is untouched.
-All three service pointers and the full startup function now match.
 The first case-insensitive match wins when the directory repeats a name.
 The [path parser](../storage/sd_path.c) counts only invalid CRCs against its
 32-entry retry budget. The [write path](../storage/sdfile.c) checks every
@@ -105,8 +89,7 @@ each volume label. The resource volume starts in zeroed heap storage.
 
 The [application task](../system/app_task.c) contains the board setup,
 [power](../driver/power_setup.c), [ADC trim](../driver/adc_start.c) and record
-loader after link-time optimization. The 2,058-byte task matches as a
-whole. The [stage tests](../tests/app_stages.py) enter the same inline
+loader. The [stage tests](../tests/app_stages.py) enter the same inline
 regions in both executables. The board and ADC tests continue directly
 from reset through the service tables. Separate settings fixtures start
 at the board callback installation or at the record parser with the live
@@ -187,13 +170,12 @@ the trim checksum and the full record appended to the emulated flash
 before comparing host startup and input frames.
 
 The [dongle transition](../link/dongle.c) includes the [Main bus startup](../link/bus_start.h)
-and the two [USB pad](../driver/usb_pad.h) configurations. This single
-1,476-byte routine matches the original. Its writes set up the SPI port,
+and the two [USB pad](../driver/usb_pad.h) configurations. Its writes set up the SPI port,
 chip-select interrupt and command callbacks before the first report.
 
 The isolated transition test also checks the separate settings and stick
 calibration buffers. The [stage tests](../tests/dongle_start.py) stop at
-calls inside the 188-byte transition frame. They use the return PC and
+calls inside the transition. They use the return PC and
 registers computed by each image to test profile loading and the SPI
 setup independently.
 
@@ -258,15 +240,10 @@ selection share a buffer in [startup](../link/dongle.c). A missing mode can
 therefore select a host using the first bytes of a previous read. The tests
 check truncated records with three stack fill patterns.
 
-The [address writer](../storage/address.c) uses 56 bytes of task stack,
-including the saved registers. File lookup runs below this frame.
-[Storage tests](../tests/diff/test_diff_storage.py) check the depth at file open and
-the encoded header at write time. SI later copies saved return addresses
-and pointers from this stack as peer data. The [application
-linker](../reconstruction/application.ld) preserves the corresponding RTC,
-VM, interrupt and scheduler entries. On restart, the unwritten buffer for
-record 119 also contains the file mode string pointer at byte 22 and a
-return address in `sd_open` at byte 34.
+The [address writer](../storage/address.c) encodes a record on the task stack.
+[Storage tests](../tests/diff/test_diff_storage.py) check
+the encoded header at write time. When the records of peers are missing, SI
+later copies what is left on this stack as peer data.
 
 On save, [profiles_save](../storage/profiles.c) writes the last peer and
 selection through one 22-byte buffer. Only its first four bytes change
@@ -276,7 +253,7 @@ therefore select a different slot from the one named in the saved profile.
 The profile tests observe both writes and switch the active mode between
 them and the slot update.
 
-The [empty-store test](../tests/first_boot.py) in `compare-image` erases
+The [empty-store test](../tests/first_boot.py) erases
 both VM banks, the two address slots and the configuration fallback in
 simulated flash. SI formats the VM and stores the measured trim in record
 93. A fresh CPU then starts with only the NOR contents retained. It reuses
@@ -285,10 +262,9 @@ slot 110 remains absent. Only the JEDEC ID read repeats over SPI0 and the
 entire simulated NOR stays unchanged on restart.
 
 On each boot, breakpoints capture the caller buffers before and after
-the failed reads of records 104, 116, 119 and 120. Both builds must place
-the LE and Classic buffers 990 and 598 bytes below the top of the
-application task stack. The test compares all 496 bytes verbatim, the
-controller copies, the observed RAM and peripheral state, four SPI
+the failed reads of records 104, 116, 119 and 120. The buffers are on the
+stack and keep what it had there. The test gives both images the same bytes
+and compares the controller copies, the observed RAM and peripheral state, four SPI
 transfers to Main and forty input frames on each boot. Without a startup
 request the host has not opened by the first input service.
 

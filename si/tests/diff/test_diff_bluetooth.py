@@ -2,8 +2,6 @@
 
 import random
 
-import pytest
-
 from addresses import at, field, size
 from kernel import seed_scheduler
 from machine import Machine, require
@@ -22,11 +20,11 @@ def test_bluetooth(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
-def test_pairing(elf, app, *, adapters=False):
-    # Two SspPeer values, DHKey, random, capabilities and a guarded output.
-    first, second, secret = DATA, DATA + size("SspPeer"), DATA + 92
-    nonce, address = field("SspPeer.nonce"), field("SspPeer.address")
+def test_pairing(elf, app):
+    # The key, nonce and address of each side, DHKey, random, capabilities and
+    # a guarded output.
+    first, second, secret = DATA, DATA + 46, DATA + 92
+    nonce, address = 24, 40
     challenge, io, output = DATA + 116, DATA + 132, DATA + 144
     pair = KernelPair(elf, app, ((DATA - 8, 304),))
     rng = random.Random(0x1E2DED4)
@@ -36,32 +34,20 @@ def test_pairing(elf, app, *, adapters=False):
             machine.store(DATA, content)
         pair.call("sha256Compute", DATA, n, DATA + 256, result=True, budget=50000)
 
-    # Both flat images use the SDK calling convention. Run the component
-    # entry points against the same reference with packed peer records.
     for z in (0, 0x80, 0x81, 255):
         for _ in range(4):
             content = rng.randbytes(256)
             for machine in pair.both:
                 machine.store(DATA, content)
                 machine.write(io + 3, "B", z)
-            for adapter, name, args, library in (
-                    ("ssp_confirm", "f1_function", (first, second, z, output),
-                     (first, second, first+nonce, io+3, output)),
-                    ("ssp_compare", "g_function", (first, second),
-                     (first, second, first+nonce, second+nonce)),
-                    ("ssp_check", "f3_function", (first, second, secret, challenge, io, output),
-                     (secret, first+nonce, second+nonce, challenge, io, first+address,
-                      second+address, output)),
-                    ("ssp_link_key", "f2_function", (first, second, secret, output),
-                     (secret, first+nonce, second+nonce, first+address, second+address, output))):
-                left = pair.factory.call(name, *library, budget=50000)
-                if adapters:
-                    right = pair.rebuilt.call(adapter, *args, budget=50000)
-                else:
-                    right = pair.rebuilt.call(name, *library, budget=50000)
-                if name == "g_function":
-                    require(left == right, "SSP comparison value")
-                pair.check(adapter if adapters else name)
+            for name, args in (
+                    ("f1_function", (first, second, first+nonce, io+3, output)),
+                    ("g_function", (first, second, first+nonce, second+nonce)),
+                    ("f3_function", (secret, first+nonce, second+nonce, challenge, io,
+                                     first+address, second+address, output)),
+                    ("f2_function", (secret, first+nonce, second+nonce, first+address,
+                                     second+address, output))):
+                pair.call(name, *args, result=name == "g_function", budget=50000)
 
     # RFC 4231, test case 6. The BR23 HMAC entry selects SHA-256 at
     # link time. A key larger than one block is hashed before use.
@@ -78,8 +64,7 @@ def test_pairing(elf, app, *, adapters=False):
     return pair.results()
 
 
-@pytest.mark.sdk
-def test_classic(elf, app, *, adapters=False):
+def test_classic(elf, app):
     pool = at("acl_rx_pool")
     pair = KernelPair(elf, app, ((DATA, 256), (pool, size("acl_rx_pool"))))
     for machine in pair.both:
@@ -94,12 +79,11 @@ def test_classic(elf, app, *, adapters=False):
         contents = rng.randbytes(256)
         for machine in pair.both:
             machine.store(DATA, contents)
-        for adapter, name, args in (
-                ("classic_authenticate", "function_E1", (address, nonce, key, output)),
-                ("classic_initialization_key", "function_E22", (pin, nonce, 16, address, output)),
-                ("classic_combination_key", "function_E21", (address, nonce, output)),
-                ("classic_encryption_key", "function_E3", (key, nonce, offset, 16, output))):
-            pair.call(adapter if adapters else name, *args, stage=name, budget=150000)
+        for name, args in (
+                ("function_E1", (address, nonce, key, output)),
+                ("function_E22", (pin, nonce, 16, address, output)),
+                ("function_E3", (key, nonce, offset, 16, output))):
+            pair.call(name, *args, budget=150000)
             require(pair.factory.load(DATA, 128) == contents[:128] and
                     pair.factory.load(output+16, 112) == contents[144:], "Classic ABI guard")
         largest = pair.call("buffer_largest", pool, result=True)
@@ -107,7 +91,6 @@ def test_classic(elf, app, *, adapters=False):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_bigint(elf, app):
     # bi_initialize owns the first 72-byte block of the pool for the
     # radix until termination.
@@ -117,9 +100,9 @@ def test_bigint(elf, app):
     words = size("bigint")  # The digits follow the header in the same block.
 
     class Pool(Machine):
-        ordered_windows = ((DATA-4, 416),)
+        windows = ((DATA-4, 416),)
 
-    pair = KernelPair(elf, app, Pool.ordered_windows, model=Pool)
+    pair = KernelPair(elf, app, Pool.windows, model=Pool)
 
     def read_number(value):
         # The linked importer always consumes sixteen big-endian bytes.
@@ -142,8 +125,8 @@ def test_bigint(elf, app):
                 "Shifted word contents")
 
         if expected:
-            # LTO removes the unused context from bi_lshift and splits
-            # the integer into a word count and pointer on export.
+            # The compiler removes the unused context from bi_lshift and
+            # splits the integer into a word count and pointer on export.
             pair.call("bi_lshift", number, shift)
             count, = pair.factory.read(number + field("bigint.size"), "H")
             require(count == 4, "Restored word count")
@@ -261,7 +244,6 @@ def test_words(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_curve(elf, app):
     class PairingPort(DiscoveryPort):
         def mmio(self, address, width, write, value):

@@ -1,6 +1,5 @@
-#pragma code_seg(".text.classic_rf_code.receive")
-
 #include "bluetooth/radio_test_tx.h"
+#include "bluetooth/commands.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/exchange.h"
 #include "bluetooth/lmp_event.h"
@@ -19,7 +18,7 @@ enum {
 
 static void transmit_pattern(RadioLink *link)
 {
-    register TestMode *test __asm__("r11") = link->test;
+    TestMode *test = link->test;
     /* TEST_OFF clears link->test before this final poll. On the BR23
      * the status byte then comes from low RAM at offset 10. */
     if (!test->started)
@@ -30,11 +29,9 @@ static void transmit_pattern(RadioLink *link)
         case TEST_TX_ALTERNATING:
         case TEST_PATTERN:
         case TEST_TX_NIBBLES: {
-            /* Both length fields are halfwords. Resolve the fallback before allocation. */
-            register uint16_t length __asm__("r12") = test->data_length;
+            uint16_t length = test->data_length;
             if (!length)
                 length = test->packet_length;
-            __asm__("" : "+r"(length) : "r"(test));
             queue_test_payload(link, length, NULL);
             break;
         }
@@ -57,7 +54,7 @@ static void finish_packet(RadioLink *link, RadioFrame *frame, TransmitPacket *pa
     if (packet->actions & APPLY_TEST) {
         radio_test_configure(link);
         if (link->test->scenario == TEST_OFF) {
-            lmp_emit_event(TEST_COMPLETE, catalog.opcode_only, 0);
+            lmp_emit_event(TEST_COMPLETE, opcode_only, 0);
             lmp_free(link->test);
             link->test = NULL;
         }

@@ -1,7 +1,6 @@
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_release.h"
-#include "reconstruction/literals.h"
 
 enum { MAX_ACL_SLOTS = 5 };
 
@@ -13,7 +12,7 @@ void lmp_limit_peers(LmpConnection *connection, uint8_t slots)
         if (peer == connection || !peer->handle)
             continue;
         peer->link->max_slots = slots;
-        lmp_request(peer, literals.opcode_reason, LMP_MAX_SLOTS, slots);
+        lmp_request(peer, "11", LMP_MAX_SLOTS, slots);
     }
 }
 

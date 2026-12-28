@@ -19,7 +19,7 @@ void radio_fill_channels(uint8_t zero_based)
         *table++ = channel + offset;
 }
 
-CLASSIC_RF_CODE void radio_coexistence(void *context)
+void radio_coexistence(void *context)
 {
     (void)context;
     slot_timer_reset(coexistence_timer, 6);

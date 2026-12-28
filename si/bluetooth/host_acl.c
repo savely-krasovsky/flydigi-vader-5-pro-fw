@@ -6,7 +6,7 @@
 #include "reconstruction/ram.h"
 #include "storage/profiles.h"
 
-__attribute__((minsize)) void host_acl(uint8_t *packet, uint16_t length)
+void host_acl(uint8_t *packet, uint16_t length)
 {
     AclSecondary secondary;
     uint8_t history[sizeof(PeerHistory)];
@@ -51,7 +51,7 @@ __attribute__((minsize)) void host_acl(uint8_t *packet, uint16_t length)
     start[1] = second;
     bt_copy16(&request->end, packet + 11);
     uint16_t channel_id = request->channel;
-    if (__builtin_expect(channel_id == SMP_CID, 1)) {
+    if (channel_id == SMP_CID) {
         smp_receive(packet + RX_L2CAP_PAYLOAD, &replies);
         return;
     }

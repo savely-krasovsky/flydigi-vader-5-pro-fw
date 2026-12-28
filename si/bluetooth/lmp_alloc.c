@@ -1,6 +1,3 @@
-/* BR23 Classic LMP uses short calls from synchronous connection
- * allocation to the controller's RX pool and its exhaustion report. */
-#pragma code_seg(".text.classic_lmp_code.common")
 #include "bluetooth/lmp_voice.h"
 #include "system/fault.h"
 #include "bluetooth/bulk_pool.h"
@@ -46,8 +43,6 @@ EscoConnection *lmp_esco_open(LmpConnection *connection)
     for (;;) {
     }
 }
-
-#pragma code_seg()
 
 uint8_t lmp_has_esco(void)
 {

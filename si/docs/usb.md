@@ -110,10 +110,9 @@ payload and return value across endpoint numbers and enumeration states,
 including setup indices with unrelated bits set.
 
 The primary and secondary interfaces specialize the same
-[HID setup dispatcher](../usb/hid_setup.h). Both entries match the original
-code. Only the primary interface treats a 187-byte report request in
-mode 12 as a probe and clears the mode hold. Its calls to the
-[report selectors](../usb/report_select.c) use short branches.
+[HID setup dispatcher](../usb/hid_setup.h). Only the primary interface treats a 187-byte report request in
+mode 12 as a probe and clears the mode hold. The
+[report selectors](../usb/report_select.c) serve both.
 [Tests](../tests/diff/test_diff_setup.py) cover standard, class and vendor requests
 on both interfaces, including overlapping EP0 request and reply storage.
 They check which fields are read again after the copy and resolve

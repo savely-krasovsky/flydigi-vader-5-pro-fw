@@ -1,6 +1,3 @@
-/* Allocation and wake-up are short calls from the control path. */
-#pragma code_seg(".text.le.submit")
-
 #include "bluetooth/le_submit.h"
 #include "bluetooth/le_queue.h"
 #include "system/interrupt.h"

@@ -1,8 +1,9 @@
 #include "profile/report.h"
-#include "reconstruction/startup.h"
+#include "link/board.h"
+#include "profile/mapping.h"
 #include "link/identity.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
+#include "system/interrupt.h"
 #include <string.h>
 
 enum {
@@ -50,10 +51,6 @@ _Static_assert(sizeof(FlashplayVersion) == sizeof(FlashplayReply) &&
                    offsetof(FlashplayVersion, checksum) == offsetof(ProfileBlock, checksum),
                "Flashplay reply layout");
 
-_Static_assert(sizeof catalog.profile_serial_reply == FLASHPLAY_SERIAL_SIZE &&
-                   FLASHPLAY_SERIAL_SIZE == SERIAL_SIZE + 3,
-               "Flashplay selector, Main serial number and checksum");
-
 static uint8_t checksum(const uint8_t *data, unsigned length)
 {
     uint8_t sum = 0;
@@ -62,7 +59,7 @@ static uint8_t checksum(const uint8_t *data, unsigned length)
     return sum;
 }
 
-static inline __attribute__((always_inline)) void report_status(void)
+static inline void report_status(void)
 {
     uint8_t level = controller.sample.percent & 15;
     uint8_t id[] = {0x11, 0x22, 0x33, 0x44};
@@ -71,7 +68,7 @@ static inline __attribute__((always_inline)) void report_status(void)
 
 static void send_serial(uint8_t serial[FLASHPLAY_SERIAL_SIZE])
 {
-    __builtin_memcpy(serial, catalog.profile_serial_reply, FLASHPLAY_SERIAL_SIZE);
+    __builtin_memcpy(serial, profile_serial_reply, FLASHPLAY_SERIAL_SIZE);
     memcpy(serial + 2, controller.serial, SERIAL_SIZE);
     serial[FLASHPLAY_SERIAL_SIZE - 1] = checksum(serial, FLASHPLAY_SERIAL_SIZE - 1);
     flashplay_send(serial, FLASHPLAY_SERIAL_SIZE);
@@ -114,10 +111,13 @@ static void short_command(const uint8_t *data)
             return;
         send_version();
     }
-    /* Motor updates have no response. Publish both levels together. */
+    /* Motor updates have no response. The exchange with Main reads both levels
+     * in an interrupt, which must not see only one of them changed. */
     if (data[0] == SET_MOTORS) {
-        startup.board.left = data[1];
-        startup.board.right = data[2];
+        interrupt_lock();
+        board.left = data[1];
+        board.right = data[2];
+        interrupt_unlock();
     }
 }
 
@@ -143,13 +143,9 @@ static void upload(unsigned offset, const uint8_t *data)
             index = offsetof(Mapping, axes[2]) + offset - 874;
         else
             continue;
-        ((uint8_t *)&startup.mapping)[index] = data[i];
+        ((uint8_t *)&mapping)[index] = data[i];
     }
 }
-
-_Static_assert(offsetof(StartupData, mapping) + 8 * BLOCKS_PER_PAGE * BLOCK_SIZE <=
-                   sizeof(StartupData),
-               "All eight profile pages lie in the startup image");
 
 static void send_profile(const ProfileBlock *block, unsigned offset)
 {
@@ -157,10 +153,12 @@ static void send_profile(const ProfileBlock *block, unsigned offset)
     reply[offsetof(ProfileBlock, command)] = 0xbb;
     reply[offsetof(ProfileBlock, page)] = 0x30 + block->page;
     reply[offsetof(ProfileBlock, block)] = block->block;
-    /* The eight-page read window includes the beginning of the first
-     * pattern, just past the mapping object in the startup image. */
-    memcpy(reply + offsetof(ProfileBlock, data),
-           (const uint8_t *)&startup + offsetof(StartupData, mapping) + offset, BLOCK_SIZE);
+    /* The eight pages that can be read hold the beginning of the first
+     * pattern after the mapping. */
+    uint8_t *data = reply + offsetof(ProfileBlock, data);
+    for (unsigned i = 0; i < BLOCK_SIZE; i++, offset++)
+        data[i] = offset < sizeof mapping ? ((const uint8_t *)&mapping)[offset]
+                                          : ((const uint8_t *)patterns)[offset - sizeof mapping];
     /* Profile reads accumulate directly in the checksum field. */
     uint8_t *sum = reply + offsetof(ProfileBlock, checksum);
     *sum = 0;
@@ -171,7 +169,7 @@ static void send_profile(const ProfileBlock *block, unsigned offset)
 
 static void configure(const ProfileBlock *block)
 {
-    switch (__builtin_expect(block->command, WRITE_PROFILE)) {
+    switch (block->command) {
         case READ_PROFILE: {
             if ((block->page | block->block) >= BLOCKS_PER_PAGE)
                 return;
@@ -182,9 +180,9 @@ static void configure(const ProfileBlock *block)
         case SET_AXIS_MODE:
             /* The last orientation has a separate equality test. */
             if (block->page < 3)
-                startup.mapping.axis_mode = block->page;
+                mapping.axis_mode = block->page;
             else
-                startup.mapping.axis_mode = block->page == 3 ? 3 : 0;
+                mapping.axis_mode = block->page == 3 ? 3 : 0;
             break;
         case SET_OUTPUT:
             controller.mapping.output = block->page;

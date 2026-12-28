@@ -5,16 +5,23 @@ from board import controller
 from flash import Standby
 from kernel import seed_scheduler
 from machine import VECTORS, require
+from pointers import LinkedAddress
 from timers import POOL
 
 RTC = 0x1E3E04
 PIN_TABLE = at("wake_pins")
 ACTIVE_WAKE = at("active_wake")
 BOARD_PINS = at("board_pins")
-PROFILES = at("wake_profiles")
 IRQ = 10
 CHARGER_WAKE = controller("on_input_wake")
 CHARGER_CALLBACKS = ("charger_input_wake", "charger_full_wake")
+
+
+def bind_wake_profiles(pair):
+    factory, rebuilt = pair.both
+    for index in range(2):
+        profile = at("wake_profiles", f"[{index}]")
+        pair.bind_pointer(ACTIVE_WAKE, LinkedAddress(factory.at(profile), rebuilt.at(profile)))
 
 
 def bind_charger_wake(pair, *, swapped=False):

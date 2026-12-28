@@ -59,4 +59,6 @@ void flashplay_send(const uint8_t *data, unsigned length);
 void flashplay_send_direct(void);
 void flashplay_send_touch(const uint8_t *report);
 
+extern const uint8_t profile_serial_reply[16];
+
 #endif

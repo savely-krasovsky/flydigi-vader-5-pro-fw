@@ -2,13 +2,8 @@
 #include "driver/usb_pad.h"
 #include "driver/spi_pins.h"
 
-/* BR23 gpio.c.o places the GPIO helpers in .gpio_ram (in flash when
- * LED7 is disabled) and specializes calls with constant arguments. */
-#pragma code_seg(".gpio_ram")
-#define GPIO_API __attribute__((always_inline_when_const_args))
-
 #define USB_PAD(name, field)                                                                       \
-    GPIO_API void name(unsigned pad, bool on)                                                      \
+    void name(unsigned pad, bool on)                                                               \
     {                                                                                              \
         USB_PAD_SET(pad + FIRST_RTC_PIN, field, on);                                               \
     }
@@ -20,7 +15,7 @@ static Gpio *gpio_port(unsigned pin)
     return pin <= FIRST_RTC_PIN ? gpio_ports[pin >> 4] : NULL;
 }
 
-GPIO_API void gpio_input(unsigned pin)
+void gpio_input(unsigned pin)
 {
     if (pin >= FIRST_RTC_PIN) {
         if (pin >= USB_DP) {
@@ -37,7 +32,7 @@ GPIO_API void gpio_input(unsigned pin)
 
 USB_PAD(usb_pad_pullup, USB_PAD_PULLUP)
 
-GPIO_API void gpio_pullup(unsigned pin, bool on)
+void gpio_pullup(unsigned pin, bool on)
 {
     if (pin >= FIRST_RTC_PIN) {
         if (pin >= USB_DP) {
@@ -57,7 +52,7 @@ GPIO_API void gpio_pullup(unsigned pin, bool on)
 
 USB_PAD(usb_pad_pulldown, USB_PAD_PULLDOWN)
 
-GPIO_API void gpio_pulldown(unsigned pin, bool on)
+void gpio_pulldown(unsigned pin, bool on)
 {
     if (pin >= FIRST_RTC_PIN) {
         if (pin >= USB_DP) {
@@ -77,7 +72,7 @@ GPIO_API void gpio_pulldown(unsigned pin, bool on)
 
 USB_PAD(usb_pad_digital, USB_PAD_DIGITAL)
 
-GPIO_API void gpio_digital(unsigned pin, bool on)
+void gpio_digital(unsigned pin, bool on)
 {
     if (pin >= FIRST_RTC_PIN) {
         if (pin >= USB_DP) {
@@ -95,11 +90,8 @@ GPIO_API void gpio_digital(unsigned pin, bool on)
         port->digital &= ~(1u << (pin & 15));
 }
 
-/* BR23 puts SPI setup code between _SPI_CODE_START and _SPI_CODE_END.
- * The SPI pin helper uses this bidirectional variant of gpio_input. */
-#pragma code_seg(".spi_code")
-
-GPIO_API void gpio_direction(unsigned pin, bool input)
+/* The SPI pin helper uses this bidirectional variant of gpio_input. */
+void gpio_direction(unsigned pin, bool input)
 {
     if (pin >= FIRST_RTC_PIN) {
         if (pin < USB_DP)

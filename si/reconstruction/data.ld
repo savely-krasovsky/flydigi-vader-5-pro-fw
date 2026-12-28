@@ -1,6 +1,8 @@
 /* Reset copies this entire prefix from flash, including gaps and zero
- * state. Keep the uninitialized slots separate from alignment padding. */
-.data.idle_name : { *(.data.idle_name) }
+ * state. Its variables stay where 3.6.0.5 has them, so that the comparisons
+ * see the same addresses and the same free heap. */
+ASSERT(. <= 0x28de, "RAM code overlaps the initialized data")
+.data.idle_name 0x28de : { *(.data.idle_name) }
 .os_data : { *(.os_data) }
 ASSERT(SIZEOF(.os_data) == 56 && running_tasks == 0x28e8 &&
        ready_mask == 0x28f4 && scheduler_ticks == 0x2904 &&
@@ -14,12 +16,11 @@ __ram_code_end = ABSOLUTE(.);
     *(.data.active_apps) *(.data.mounts) *(.data.tws_media_queue) *(.data.idle_timer)
 }
 .data.runtime ALIGN(16) : {
-    startup = .;
     *(.data.runtime) *(.data.sniff_window) *(.data.board) *(.data.firmware_revision)
     *(.data.events) *(.data.bluetooth_settings) *(.data.mapping)
 }
 .data.patterns : { *(.data.patterns) }
-ASSERT(patterns == 0x2db9 && startup == 0x2960 && SIZEOF(.data.patterns) == 7040, "Lighting pattern banks")
+ASSERT(patterns == 0x2db9 && SIZEOF(.data.patterns) == 7040, "Lighting pattern banks")
 
 .data.radio_config : {
     *(.data.radio_config) *(.data.controller_workers) *(.data.hci_info)
@@ -47,7 +48,8 @@ ASSERT(SIZEOF(.bss.lmp_calibrating) == 1 && SIZEOF(.bss.lmp_update_flags) == 4,
 .data.classic_device : { *(.data.classic_device) }
 .bss.schedule_flags (NOLOAD) : { *(.bss.schedule_flags) }
 .classic_rf_data : { *(.classic_rf_data) }
-.data.voice_state : { *(.data.voice_state) }
+.bss.msbc_sequence (NOLOAD) : { *(.bss.msbc_sequence) }
+.data.previous_voice_bank : { *(.data.previous_voice_bank) }
 
 /* BR23 places .hi_timer before .app. SI has no intervening CPU timer,
  * system configuration or FAT registrations. */
@@ -70,8 +72,7 @@ ASSERT(memory_ready == applications_end && heap_end - memory_ready == 4 &&
        heap_minimum - memory_ready == 8 && heap_available - memory_ready == 12 &&
        SIZEOF(.data.allocator) == 16,
        "BR23 allocator reset state")
-ASSERT(. <= ADDR(.data.clock_limits), "Application registry overlaps clock limits")
-
-/* Preserve the private-data window before the final clock table. */
-.data.clock_limits 0x6144 : { *(.clock_data) }
+__private_data = .;
+.data.private : { *(.clock_data) *(.data .data.*) }
+. = ALIGN(4);
 __ram_size = ABSOLUTE(.);

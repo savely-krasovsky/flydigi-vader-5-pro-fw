@@ -9,7 +9,6 @@
 #include "bluetooth/le_scheduler.h"
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_worker.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "system/assert.h"
 #include <string.h>
@@ -17,6 +16,9 @@
 /* BR23 gates the Central role's LL control handler on the build's LE
  * configuration. This image delivers only ACL data on that path. */
 const LeDelivery le_central_control = NULL;
+
+/* Encryption and data length extension. */
+enum { LE_FEATURES = 1u << 0 | 1u << 5 };
 
 LeInfo le_info = {
     .version_info = {6, 15, 0, 9, 0x61},
@@ -39,8 +41,6 @@ void le_set_public_address(void)
     memcpy(le_info.public_address, controller.le_address, sizeof le_info.public_address);
 }
 
-/* Resetting the accept list is a short call from link-layer startup. */
-#pragma code_seg(".text.le.host")
 void le_accept_init(void)
 {
     le_accept_count = 0;
@@ -75,14 +75,14 @@ void le_start(void)
     layer->events = packet_pool_init(layer->event_memory, sizeof le_event_memory);
     BR23_ASSERT(layer->events);
     le_radio_start();
-    worker_register(&layer->worker, catalog.le_worker_name, le_process, &controller_workers);
-    memcpy(le_info.features, &catalog.literals.le_features, sizeof catalog.literals.le_features);
+    worker_register(&layer->worker, le_worker_name, le_process, &controller_workers);
+    const uint32_t features = LE_FEATURES;
+    memcpy(le_info.features, &features, sizeof features);
     le_info.manufacturer = hci_info.manufacturer;
     le_info.version = hci_info.hci_version;
     le_info.acl_packets = 8;
     le_info.acl_size = 27;
 }
-#pragma code_seg()
 
 typedef struct {
     LeAddress peer;
@@ -137,8 +137,8 @@ uint8_t le_accept_remove(const uint8_t *parameters)
             bt_format_address(address);
             le_release(peer);
         }
-        /* SI checks the slot again after releasing it. The heap may have
-         * overlaid the first word with a free-list link by this point. */
+        /* Check the slot again after releasing it. The heap may have overlaid the
+         * first word with a free-list link by this point. */
         if (!memcmp(parameters + 1, address, 6) && peer->peer.kind == parameters[0])
             return 0;
     }
@@ -160,8 +160,6 @@ void le_write_default_length(const uint8_t *parameters)
     le_suggested_tx_time = bt_read16(parameters, 2);
 }
 
-/* Both filter policies call the adjacent accept-list lookup. */
-#pragma code_seg(".text.le.filter")
 const LeAddress *le_accepted(unsigned kind, const uint8_t address[6])
 {
     ListHead *head = &le_info.accept_list;

@@ -1,9 +1,4 @@
-/* The BR23 system event section keeps the producer and listener
- * service together. The ring and registry have separate entry points. */
-#pragma code_seg(".text.event_post")
-
 #include "system/event.h"
-#include "reconstruction/startup.h"
 #include "system/event_dispatch.h"
 #include "base/list.h"
 #include "system/event_hooks.h"
@@ -13,7 +8,6 @@
 #include "system/trace.h"
 #include "system/message.h"
 #include "system/semaphore.h"
-#include "system/task_config.h"
 #include "system/tick.h"
 #include "system/timer.h"
 
@@ -23,29 +17,29 @@ EventDispatcher events = {.filter_keys = 1, .timeout_ms = 40000};
 
 void event_post(const SystemEvent *event)
 {
-    if (!startup.events.queue && event_queue_create())
+    if (!events.queue && event_queue_create())
         return;
     if (event->type == EVENT_KEY) {
         interrupt_lock();
-        if (startup.events.filter_keys | startup.events.key_busy) {
+        if (events.filter_keys | events.key_busy) {
             if (event->key.action == KEY_LONG) {
-                startup.events.suppressed_key = event->key.value;
+                events.suppressed_key = event->key.value;
                 interrupt_unlock();
                 return;
             }
-            if (event->key.action != KEY_UP && startup.events.suppressed_key == event->key.value) {
+            if (event->key.action != KEY_UP && events.suppressed_key == event->key.value) {
                 interrupt_unlock();
                 return;
             }
-            startup.events.suppressed_key = NO_KEY;
+            events.suppressed_key = NO_KEY;
         }
         interrupt_unlock();
     }
     /* A full ring still wakes the consumer. */
-    if (event_enqueue(startup.events.queue, event) != sizeof *event)
+    if (event_enqueue(events.queue, event) != sizeof *event)
         trace_caller();
-    if (startup.events.ready)
-        semaphore_post(startup.events.ready);
+    if (events.ready)
+        semaphore_post(events.ready);
 }
 
 static void deliver(Listener *listener, Semaphore *completion)
@@ -68,7 +62,7 @@ static void deliver(Listener *listener, Semaphore *completion)
         }
         if (result == MESSAGE_OK) {
             listener->posting = 0;
-            if (semaphore_wait(completion, startup.events.timeout_ms / TICK_MS) == WAIT_TIMEOUT)
+            if (semaphore_wait(completion, events.timeout_ms / TICK_MS) == WAIT_TIMEOUT)
                 event_abort();
         }
         break;
@@ -88,19 +82,19 @@ static void dispatch_event(Semaphore *completion)
             }
         }
     }
-    const char *owner = startup.events.owner;
+    const char *owner = events.owner;
     interrupt_lock();
-    ListHead *head = &startup.events.handlers;
+    ListHead *head = &events.handlers;
     Listener *next = (Listener *)head->next;
     for (;;) {
         uint8_t type = current_event.type;
-        bool any_task = !(startup.events.selected_types & type) || startup.events.broadcast;
+        bool any_task = !(events.selected_types & type) || events.broadcast;
         Listener *listener;
         for (;;) {
             listener = next;
             if ((ListHead *)listener == head) {
                 free(completion);
-                startup.events.broadcast = 0;
+                events.broadcast = 0;
                 interrupt_unlock();
                 return;
             }
@@ -113,15 +107,15 @@ static void dispatch_event(Semaphore *completion)
         listener->posting = 1;
         interrupt_unlock();
         deliver(listener, completion);
-        if (startup.events.broadcast)
+        if (events.broadcast)
             current_event.consumed = 0;
         else if (current_event.consumed) {
             free(completion);
             return;
         }
         interrupt_lock();
-        if (!owner && startup.events.owner)
-            owner = startup.events.owner;
+        if (!owner && events.owner)
+            owner = events.owner;
         /* The callback may have changed the list while it was unlocked. */
         if (listener->link.next != (ListHead *)next)
             next = (Listener *)listener->link.next;
@@ -134,16 +128,16 @@ void event_task(void)
     if (!ready)
         event_abort();
     semaphore_create(ready, 0);
-    startup.events.ready = ready;
+    events.ready = ready;
     for (;;) {
         interrupt_lock();
-        if (!event_dequeue(startup.events.queue)) {
+        if (!event_dequeue(events.queue)) {
             interrupt_unlock();
-            semaphore_wait(startup.events.ready, 0);
+            semaphore_wait(events.ready, 0);
             continue;
         }
         if (current_event.type == EVENT_KEY)
-            startup.events.key_busy = 1;
+            events.key_busy = 1;
         interrupt_unlock();
         Semaphore *completion = malloc(sizeof *completion);
         if (!completion)
@@ -151,7 +145,7 @@ void event_task(void)
         dispatch_event(completion);
         interrupt_lock();
         if (current_event.type == EVENT_KEY)
-            startup.events.key_busy = 0;
+            events.key_busy = 0;
         interrupt_unlock();
     }
 }

@@ -2,7 +2,7 @@
 #include "driver/br23.h"
 #include "driver/buttons.h"
 #include "lighting/led.h"
-#include "reconstruction/startup.h"
+#include "link/board.h"
 #include "storage/records.h"
 #include "reconstruction/ram.h"
 #include "system/timer_clock.h"
@@ -54,9 +54,9 @@ void board_io_start(void)
     buttons_init();
     buttons_power_init();
     if (!(GPIO_A->input & WAKE_PIN)) {
-        startup.board.display_enabled = 0;
+        board.display_enabled = 0;
         board_pulse();
     } else
-        startup.board.display_enabled = 1;
+        board.display_enabled = 1;
     board_release_pulse();
 }

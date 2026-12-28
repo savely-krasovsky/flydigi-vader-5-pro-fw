@@ -8,7 +8,7 @@ from addresses import at, field
 from board import CONTROLLER, Board, controller
 from machine import require
 from test_diff_host_init import put
-from test_diff_le_acl import ACL_FRAME, PACKET
+from test_diff_le_acl import PACKET
 from test_diff_sdp import SdpPair
 
 SDP, CONTROL, INTERRUPT = 1, 17, 19
@@ -22,8 +22,7 @@ ARGUMENT, SOURCE = field("Controller.channel_argument"), field("Controller.sourc
 
 
 class ClassicHost(Board):
-    ordered_windows = ((CONTROLLER, 6712), (PACKET, 256))
-    response_buffers = None
+    response_sizes = None
     handoff = None
     replacement = None
 
@@ -38,11 +37,11 @@ class ClassicHost(Board):
         return steps
 
     def hci_send(self, kind, address, size, unused):
-        if self.response_buffers is not None and kind == 2:
+        if self.response_sizes is not None and kind == 2:
             require(self.cpu.get_reg("sp") <= address-1 and address+size <= self.call_stack,
                     "Stack ACL reply")
             require(self.read(address-1, "B") == (2,), "Classic H4 reply type")
-            self.response_buffers.append((address-1, size+1))
+            self.response_sizes.append(size+1)
         super().hci_send(kind, address, size, unused)
         if self.handoff is not None:
             expected, target, channel = self.handoff
@@ -96,10 +95,10 @@ class ClassicPair(SdpPair):
 
 
 def check_reply_buffers(pair):
-    """Short SDP, Classic signaling and ATT declarations share one slot."""
+    """Every Classic and ATT template goes out with its H4 type in front."""
     pair.prepare()
     for cpu in pair.both:
-        cpu.response_buffers = []
+        cpu.response_sizes = []
         # Distinguish the assigned CID from the value in the H4 template.
         cpu.write(at("feature_response")+7, "H", 0x1234)
     events = pair.signal(10, 2)
@@ -118,21 +117,17 @@ def check_reply_buffers(pair):
     pdu[0] = 6
     pair.receive("host_acl", 64, pdu)
 
-    # Connection setup sends a response and calls channels_configure,
-    # whose separate frame holds a second outgoing packet.
+    # Connection setup sends a response, then channels_configure sends a
+    # second packet.
     pair.signal(2, CONTROL, 0x1001)
     for cpu in pair.both:
         cpu.write(controller("connection_handle"), "B", 0x31)
         cpu.write(controller("flashplay.pair"), "B", 1)
     pair.receive("host_acl", 4, pack("<BHHH", 8, 12, 16, 0x2803))
     for cpu in pair.both:
-        addresses, lengths = zip(*cpu.response_buffers)
-        require(lengths == (21, 25, 23, 17, 27, 23, 23, 19, 20, 21, 21, 25),
+        require(cpu.response_sizes == [21, 25, 23, 17, 27, 23, 23, 19, 20, 21, 21, 25],
                 "Classic and ATT H4 template sizes")
-        require(len(set(addresses[:-2] + addresses[-1:])) == 1 and addresses[-2] != addresses[0],
-                "Shared ACL responses and separate configuration request")
-        require(addresses[0] == cpu.call_stack-ACL_FRAME+460, "SI secondary reply area")
-        cpu.response_buffers = None
+        cpu.response_sizes = None
 
 
 def test_signaling(elf, app):

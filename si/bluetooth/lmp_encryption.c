@@ -4,7 +4,6 @@
 #include "bluetooth/lmp_encryption_timer.h"
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/transport.h"
-#include "reconstruction/literals.h"
 #include "system/fault.h"
 
 void lmp_start_encryption(LmpConnection *connection)
@@ -49,9 +48,9 @@ int lmp_master_encrypt(LmpConnection *connection, enum LmpOpcode opcode, unsigne
         case SEND_KEY_SIZE:
             connection->key_size = KEY_SIZE;
             if (connection->encryption & REMOTE_REQUEST)
-                lmp_response(connection, literals.opcode_reason, LMP_KEY_SIZE_REQUEST, KEY_SIZE);
+                lmp_response(connection, "11", LMP_KEY_SIZE_REQUEST, KEY_SIZE);
             else
-                lmp_request(connection, literals.opcode_reason, LMP_KEY_SIZE_REQUEST, KEY_SIZE);
+                lmp_request(connection, "11", LMP_KEY_SIZE_REQUEST, KEY_SIZE);
             connection->step = WAIT_KEY_SIZE;
             break;
         case WAIT_KEY_SIZE:

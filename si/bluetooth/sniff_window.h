@@ -10,6 +10,8 @@ typedef struct SniffWindow {
     uint8_t policy;
 } SniffWindow;
 
+extern SniffWindow sniff_window;
+
 typedef enum {
     SNIFF_START = 1,
     SNIFF_SUSPEND = 2,

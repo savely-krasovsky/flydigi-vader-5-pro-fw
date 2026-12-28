@@ -1,30 +1,48 @@
-"""Boundaries within the single matched 3.6.0.5 application task.
+"""Boundaries within the application task.
 
-The board and configuration helpers are inlined. Use the same stage
-offsets in each CPU so fixtures neither require exported test entries nor
-skip the task prologue when starting at the service tables.
+The factory image has the board and configuration helpers inlined in
+app_core, so its stages start at fixed offsets. The rebuilt image calls
+a function for each of them.
 """
 
-from machine import RETURN
+from typing import NamedTuple
 
-# Offsets into app_core.
-ENTRY = 0
-PORTS = 0x32
-SLEEP_SOURCE = 0xe8
-SLEEP_TIMERS = 0x2b0
-BOARD_POWER = 0x314
-ADC_SETUP = 0x372
-CONFIGURATION = 0x5be
-DEVICES = 0x7a0
+from machine import RETURN, require
+
+
+class Stage(NamedTuple):
+    offset: int
+    function: str
+
+
+ENTRY = Stage(0, "app_core")
+PORTS = Stage(0x32, "gpio_start")
+SLEEP_SOURCE = Stage(0xe8, "power_start")
+SLEEP_TIMERS = Stage(0x2b0, "sleep_timer_start")
+BOARD_POWER = Stage(0x314, "board_power_setup")
+ADC_SETUP = Stage(0x372, "adc_start")
+CONFIGURATION = Stage(0x5be, "user_config_load")
+DEVICES = Stage(0x7a0, "devices_start")
+# Frame of app_core in the factory image.
 FRAME = 320
 
 
-def stage(machine, offset):
-    return machine.symbols["app_core"] + offset
+def stage(machine, boundary):
+    if machine.factory:
+        return machine.symbols["app_core"] + boundary.offset
+    return machine.symbols[boundary.function]
+
+
+def check_frame(machine, top, message):
+    """The frame tells whether the factory stage left the stack balanced."""
+    require(not machine.factory or machine.cpu.get_reg("sp") == top - FRAME, message)
 
 
 def call_stage(machine, start, end):
-    """Run just one inlined stage with its live registers supplied by the fixture."""
+    """Run one stage. The fixture supplies the live registers of an inlined one."""
+    if not machine.factory:
+        machine.call(start.function)
+        return
     stop = stage(machine, end)
     machine.hook(stop, lambda *_: machine.cpu.set_reg("rets", RETURN))
     try:

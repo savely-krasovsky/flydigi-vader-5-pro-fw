@@ -1,7 +1,3 @@
-/* Event handling and RX completion share the RF section with the anchor
- * operations. RX completion branches back to le_hold within this section. */
-#pragma code_seg(".text.le.radio")
-
 #include "bluetooth/le_scheduler.h"
 #include "bluetooth/le_slot.h"
 #include "bluetooth/le_timing.h"

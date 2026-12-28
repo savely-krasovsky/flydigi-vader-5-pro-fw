@@ -1,7 +1,7 @@
 #include "bluetooth/gatt.h"
 #include "bluetooth/acl_reply.h"
 #include "reconstruction/ram.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/gatt_database.h"
 #include "system/task.h"
 
 static bool descriptor_list(const AttQuery *query, AclPrimary *reply)
@@ -9,43 +9,43 @@ static bool descriptor_list(const AttQuery *query, AclPrimary *reply)
     unsigned start = controller.le_request.start;
     unsigned end = controller.le_request.end;
     if (start == 10 && end == SERVICE_CHANGED_CCCD) {
-        ATT_SEND_REPLY((*reply->main), catalog.service_descriptors, query->bearer);
+        ATT_SEND_REPLY((*reply->main), service_descriptors, query->bearer);
     } else if (start == 37 && end == 37) {
         att_descriptor(37, 0x2901);
     } else if (start == 40 && end == HID_UART_CCCD) {
-        ATT_SEND_REPLY((*reply->main), catalog.serial_descriptors, query->bearer);
+        ATT_SEND_REPLY((*reply->main), serial_descriptors, query->bearer);
     } else if (start == 28 && end == 28) {
         att_descriptor(28, 0x2908);
     } else if (start == 45 && end == 46) {
-        ATT_SEND_REPLY((*reply->main), catalog.profile_descriptors, query->bearer);
+        ATT_SEND_REPLY((*reply->main), profile_descriptors, query->bearer);
     } else if (start == HID_BATTERY_CCCD && end == HID_BATTERY_CCCD) {
         att_descriptor(HID_BATTERY_CCCD, CLIENT_CONFIGURATION);
     } else if (start == 44 && end == 44) {
         att_descriptor(44, CLIENT_CONFIGURATION);
     } else if (start == 24 && end == 25) {
-        ATT_SEND_REPLY((*reply->main), catalog.input_descriptors, query->bearer);
+        ATT_SEND_REPLY((*reply->main), input_descriptors, query->bearer);
     } else if (start == 36 && end == 36) {
         att_descriptor(36, 0x2907);
     } else if (start == 25 && end == 25) {
         att_descriptor(25, CLIENT_CONFIGURATION);
     } else if (start == 32 && end == 33) {
-        ATT_SEND_REPLY((*reply->main), catalog.second_contact_descriptors, query->bearer);
+        ATT_SEND_REPLY((*reply->main), second_contact_descriptors, query->bearer);
     } else if (start == 28 && end == 29) {
-        ATT_SEND_REPLY((*reply->main), catalog.output_descriptors, query->bearer);
+        ATT_SEND_REPLY((*reply->main), output_descriptors, query->bearer);
     } else if (start == 19 && end == 20) {
-        ATT_SEND_REPLY((*reply->main), catalog.gamepad_descriptors, query->bearer);
+        ATT_SEND_REPLY((*reply->main), gamepad_descriptors, query->bearer);
     } else if (start == 48 && end == 49) {
-        ATT_SEND_REPLY((*reply->main), catalog.block_descriptors, query->bearer);
+        ATT_SEND_REPLY((*reply->main), block_descriptors, query->bearer);
     } else if (start == 44 && end == 45) {
-        ATT_SEND_REPLY((*reply->main), catalog.identify_descriptors, query->bearer);
+        ATT_SEND_REPLY((*reply->main), identify_descriptors, query->bearer);
     } else if (start == 39 && end == 40) {
-        ATT_SEND_REPLY((*reply->main), catalog.uart_descriptors, query->bearer);
+        ATT_SEND_REPLY((*reply->main), uart_descriptors, query->bearer);
     } else if (start == 35 && end == 36) {
-        ATT_SEND_REPLY((*reply->main), catalog.third_contact_descriptors, query->bearer);
+        ATT_SEND_REPLY((*reply->main), third_contact_descriptors, query->bearer);
     } else if (start == 31 && end == 32) {
-        ATT_SEND_REPLY((*reply->main), catalog.first_contact_descriptors, query->bearer);
+        ATT_SEND_REPLY((*reply->main), first_contact_descriptors, query->bearer);
     } else if (start == 21 && end == 21) {
-        ATT_SEND_REPLY((*reply->main), catalog.gamepad_configuration, query->bearer);
+        ATT_SEND_REPLY((*reply->main), gamepad_configuration, query->bearer);
     } else {
         return false;
     }
@@ -57,54 +57,51 @@ static bool characteristic_list(AttBearer bearer, AclReplies *replies, unsigned 
     AclPrimary *reply = replies->primary;
     /* These three characteristic lists share the same H4 size.
      * Only the device list comes from the primary reply slot. */
-    _Static_assert(sizeof catalog.input_values == sizeof catalog.output_values &&
-                       sizeof catalog.input_values == sizeof catalog.device_values,
-                   "ATT characteristic list lengths");
     uint8_t *response = NULL;
     if (start == 1 && end == 11) {
-        ATT_SEND_REPLY((*reply->main), catalog.gap_values, bearer);
+        ATT_SEND_REPLY((*reply->main), gap_values, bearer);
     } else if (start == 7 && end == 11) {
-        ATT_SEND_REPLY((*reply->main), catalog.gatt_values, bearer);
+        ATT_SEND_REPLY((*reply->main), gatt_values, bearer);
     } else if (start == 1 && end == 7) {
-        ATT_SEND_REPLY((*reply->main), catalog.gap_values, bearer);
+        ATT_SEND_REPLY((*reply->main), gap_values, bearer);
     } else if (start == 8 && end == 11) {
-        ATT_SEND_REPLY((*reply->main), catalog.gatt_values, bearer);
+        ATT_SEND_REPLY((*reply->main), gatt_values, bearer);
     } else if (start == 12 && end == 16) {
-        ATT_SEND_REPLY(replies->secondary->declarations, catalog.version_values, bearer);
+        ATT_SEND_REPLY(replies->secondary->declarations, version_values, bearer);
     } else if (start == 17 && end == 33) {
-        ATT_LOAD_REPLY(replies->secondary->declarations, catalog.input_values, bearer);
+        ATT_LOAD_REPLY(replies->secondary->declarations, input_values, bearer);
         response = replies->secondary->declarations;
     } else if (start == 23 && end == 33) {
-        ATT_LOAD_REPLY(replies->secondary->declarations, catalog.output_values, bearer);
+        ATT_LOAD_REPLY(replies->secondary->declarations, output_values, bearer);
         response = replies->secondary->declarations;
     } else if (start == 34 && end == HID_UART_CCCD) {
-        ATT_SEND_REPLY((*reply->main), catalog.uart_rx, bearer);
+        ATT_SEND_REPLY((*reply->main), uart_rx, bearer);
     } else if (start == 36 && end == HID_UART_CCCD) {
-        ATT_SEND_REPLY((*reply->main), catalog.uart_tx, bearer);
+        ATT_SEND_REPLY((*reply->main), uart_tx, bearer);
     } else if (start == 42 && end == 46) {
-        ATT_SEND_REPLY((*reply->main), catalog.profile_value, bearer);
+        ATT_SEND_REPLY((*reply->main), profile_value, bearer);
     } else if (start == 47 && end == HID_BATTERY_CCCD) {
-        ATT_SEND_REPLY((*reply->main), catalog.battery_value, bearer);
+        ATT_SEND_REPLY((*reply->main), battery_value, bearer);
     } else if (start == 22 && end == 40) {
-        ATT_SEND_REPLY((*reply->main), catalog.touch_values, bearer);
+        ATT_SEND_REPLY((*reply->main), touch_values, bearer);
     } else if (start == 41 && end == 49) {
-        ATT_SEND_REPLY((*reply->main), catalog.image_values, bearer);
+        ATT_SEND_REPLY((*reply->main), image_values, bearer);
     } else if (start == 16 && end == 21) {
-        ATT_SEND_REPLY((*reply->main), catalog.gamepad_values, bearer);
+        ATT_SEND_REPLY((*reply->main), gamepad_values, bearer);
     } else if (start == 9 && end == 15) {
-        ATT_LOAD_REPLY((*reply->main), catalog.device_values, bearer);
+        ATT_LOAD_REPLY((*reply->main), device_values, bearer);
         response = (*reply->main);
     } else {
         return false;
     }
     if (response)
-        hci_send_acl(response + 1, sizeof catalog.input_values - 1);
+        hci_send_acl(response + 1, sizeof input_values - 1);
     return true;
 }
 
 /* The serial profile bypasses the HID descriptor ranges. Both paths
  * answer single-CCCD queries at the same two handles. */
-static inline __attribute__((always_inline)) void single_descriptor(unsigned start)
+static inline void single_descriptor(unsigned start)
 {
     if (start == SERIAL_TX_CCCD)
         att_descriptors(SERIAL_TX_CCCD);
@@ -116,7 +113,7 @@ static inline __attribute__((always_inline)) void single_descriptor(unsigned sta
 
 /* Reconstruct the handle from the two saved bytes, since callbacks may
  * have changed the shared request by the time a reply is prepared. */
-static inline __attribute__((always_inline)) unsigned query_start(const AttQuery *query)
+static inline unsigned query_start(const AttQuery *query)
 {
     return query->start[0] | query->start[1] << 8;
 }
@@ -135,12 +132,11 @@ static void find_by_type(const AttQuery *query, AclPrimary *reply)
 {
     if (controller.flashplay.pair != LE_HID_PROFILE || query->type != PRIMARY)
         return;
-    if (controller.le_request.start != 1 ||
-        __builtin_expect(controller.le_request.end != LAST_HANDLE, 1)) {
-        ATT_LOAD_REPLY((*reply->main), catalog.service_missing, query->bearer);
+    if (controller.le_request.start != 1 || controller.le_request.end != LAST_HANDLE) {
+        ATT_LOAD_REPLY((*reply->main), service_missing, query->bearer);
         (*reply->main)[ATT_VALUE + 1] = 12;
         (*reply->main)[ATT_VALUE + 2] = 0;
-        hci_send_acl((*reply->main) + 1, sizeof catalog.service_missing - 1);
+        hci_send_acl((*reply->main) + 1, sizeof service_missing - 1);
         return;
     }
     /* Read the two service octets in wire order before comparing the UUID. */
@@ -148,11 +144,11 @@ static void find_by_type(const AttQuery *query, AclPrimary *reply)
     uint8_t low = value[0], high = value[1];
     unsigned service = low | high << 8;
     if (service == GAP)
-        ATT_SEND_REPLY((*reply->main), catalog.found_gap, query->bearer);
+        ATT_SEND_REPLY((*reply->main), found_gap, query->bearer);
     else if (service == GATT)
-        ATT_SEND_REPLY((*reply->main), catalog.found_gatt, query->bearer);
+        ATT_SEND_REPLY((*reply->main), found_gatt, query->bearer);
     else
-        ATT_SEND_REPLY((*reply->main), catalog.service_missing, query->bearer);
+        ATT_SEND_REPLY((*reply->main), service_missing, query->bearer);
 }
 
 static void read_type(const AttQuery *query, AclReplies *replies)
@@ -165,16 +161,16 @@ static void read_type(const AttQuery *query, AclReplies *replies)
             att_error(start, ATT_READ_BY_TYPE, 0);
             return;
         case INCLUDE:
-            if (__builtin_expect(controller.flashplay.pair != LE_SERIAL_PROFILE, 1) &&
-                range->start == 15 && range->end == 40) {
-                ATT_SEND_REPLY((*reply->main), catalog.battery_include, query->bearer);
+            if (controller.flashplay.pair != LE_SERIAL_PROFILE && range->start == 15 &&
+                range->end == 40) {
+                ATT_SEND_REPLY((*reply->main), battery_include, query->bearer);
                 return;
             }
             break;
         case GATT_DECLARATION:
-            if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 0)) {
+            if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
                 if (start == 8) {
-                    ATT_SEND_REPLY((*reply->main), catalog.gatt_values, query->bearer);
+                    ATT_SEND_REPLY((*reply->main), gatt_values, query->bearer);
                     return;
                 }
                 if (start == 12 || start == 14 || start == 15) {
@@ -196,7 +192,7 @@ static void read_type(const AttQuery *query, AclReplies *replies)
             if (start == 8)
                 return;
             if (start == 1) {
-                ATT_SEND_REPLY((*reply->main), catalog.device_name, query->bearer);
+                ATT_SEND_REPLY((*reply->main), device_name, query->bearer);
                 return;
             }
             break;
@@ -207,7 +203,7 @@ static void read_type(const AttQuery *query, AclReplies *replies)
             }
             if (range->start != 1 || range->end != LAST_HANDLE)
                 break;
-            ATT_SEND_REPLY((*reply->main), catalog.product_id, query->bearer);
+            ATT_SEND_REPLY((*reply->main), product_id, query->bearer);
             return;
         case SERVER_FEATURES:
             break;
@@ -223,16 +219,16 @@ void att_update_parameters(void)
 
 static void read_groups(const AttQuery *query, AclPrimary *reply)
 {
-    if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 0)) {
+    if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
         if (query->type == PRIMARY) {
             if (query_start(query) == 12) {
-                ATT_LOAD_REPLY((*reply->main), catalog.serial_group, query->bearer);
-                enum { UUID_OFFSET = sizeof catalog.serial_group - sizeof catalog.serial_service };
-                for (unsigned i = 0; i < sizeof catalog.serial_service; i++)
-                    (*reply->main)[UUID_OFFSET + i] = catalog.serial_service[i];
-                hci_send_acl((*reply->main) + 1, sizeof catalog.serial_group - 1);
+                ATT_LOAD_REPLY((*reply->main), serial_group, query->bearer);
+                enum { UUID_OFFSET = sizeof serial_group - sizeof serial_service };
+                for (unsigned i = 0; i < sizeof serial_service; i++)
+                    (*reply->main)[UUID_OFFSET + i] = serial_service[i];
+                hci_send_acl((*reply->main) + 1, sizeof serial_group - 1);
             } else if (query_start(query) == 1)
-                ATT_SEND_REPLY((*reply->main), catalog.serial_groups, query->bearer);
+                ATT_SEND_REPLY((*reply->main), serial_groups, query->bearer);
         }
         return;
     }
@@ -248,33 +244,33 @@ static void read_groups(const AttQuery *query, AclPrimary *reply)
             return;
         }
         if (start == 34 && end == LAST_HANDLE) {
-            ATT_SEND_REPLY((*reply->main), catalog.uart_group, query->bearer);
+            ATT_SEND_REPLY((*reply->main), uart_group, query->bearer);
             return;
         }
         if (start == 42 && end == LAST_HANDLE) {
-            ATT_SEND_REPLY((*reply->main), catalog.profile_group, query->bearer);
+            ATT_SEND_REPLY((*reply->main), profile_group, query->bearer);
             return;
         }
         if (start == 47 && end == LAST_HANDLE) {
-            ATT_SEND_REPLY((*reply->main), catalog.battery_group, query->bearer);
+            ATT_SEND_REPLY((*reply->main), battery_group, query->bearer);
             return;
         }
         if (start == 17 && end == LAST_HANDLE) {
-            ATT_SEND_REPLY((*reply->main), catalog.hid_group, query->bearer);
+            ATT_SEND_REPLY((*reply->main), hid_group, query->bearer);
             return;
         }
         if (start == 22 && end == LAST_HANDLE) {
-            ATT_SEND_REPLY((*reply->main), catalog.touch_group, query->bearer);
+            ATT_SEND_REPLY((*reply->main), touch_group, query->bearer);
             return;
         }
         if (start == 41 && end == LAST_HANDLE) {
             /* The host fills the service range again after copying the template. */
-            ATT_LOAD_REPLY((*reply->main), catalog.image_group, query->bearer);
+            ATT_LOAD_REPLY((*reply->main), image_group, query->bearer);
             (*reply->main)[ATT_VALUE + 1] = 41;
             (*reply->main)[ATT_VALUE + 2] = 0;
             (*reply->main)[ATT_VALUE + 3] = 49;
             (*reply->main)[ATT_VALUE + 4] = 0;
-            hci_send_acl((*reply->main) + 1, sizeof catalog.image_group - 1);
+            hci_send_acl((*reply->main) + 1, sizeof image_group - 1);
             return;
         }
     } else if (query->type == SECONDARY) {

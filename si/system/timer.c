@@ -5,7 +5,6 @@
 #include "system/timer_list.h"
 #include "system/timer_allocate.h"
 
-#pragma code_seg(".text.system.timer")
 Timer *high_timer_create(void *argument, TimerCallback callback, uint32_t ms, unsigned once)
 {
     Timer *timer;
@@ -48,5 +47,3 @@ void timer_high_cancel(uint16_t id)
 {
     timer_mark_cancelled(&runtime.timers.high, id);
 }
-
-#pragma code_seg()

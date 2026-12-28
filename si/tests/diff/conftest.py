@@ -5,8 +5,6 @@ the instruction bytes that the factory image executed. With --execution the
 run writes both to a report beside the ELF, see execution.py.
 """
 
-import os
-
 import pytest
 
 from execution import Comparison, Run
@@ -30,18 +28,8 @@ def pytest_pyfunc_call(pyfuncitem):
     pyfuncitem.user_properties.append(("comparison", dict(
         group=f"{module}.{pyfuncitem.name}", cases=sum(counts.values()),
         ranges=byte_ranges(offsets),
-        stage=pyfuncitem.get_closest_marker("stage") is not None,
         tws_queue=pyfuncitem.get_closest_marker("tws_queue") is not None)))
     return True
-
-
-def pytest_collection_modifyitems(config, items):
-    if "SI_COMPONENT_ELF" in os.environ:
-        return
-    # The linked application does not export the stages of the gamepad loop.
-    stages = [item for item in items if item.get_closest_marker("stage")]
-    config.hook.pytest_deselected(items=stages)
-    items[:] = [item for item in items if item not in stages]
 
 
 class Report:

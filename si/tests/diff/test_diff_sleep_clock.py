@@ -17,8 +17,6 @@ CLOCK_WINDOWS = ((POWER, size("power")), (controller("flash_pins.drive"), 4),
 
 
 class Clock(Contexts):
-    ordered_windows = CLOCK_WINDOWS
-
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.regs.update({CONTROL: 0, COUNT: 0})
@@ -45,12 +43,23 @@ def test_sources(elf, app):
     for source, startup, running in ((2, 0, False), (1, 0, False),
                                      (0, 0, False), (0, 125, True)):
         for cpu, ready, irq in zip(pair.both, callback, vector, strict=True):
+            def configure(*_, cpu=cpu, source=source, startup=startup):
+                cpu.write(at("power", "source"), "BB", source, source)
+                cpu.write(at("power", "sleep_clock"), "B", 2)
+                cpu.write(at("power", "weak_level"), "B", 4)
+                cpu.write(at("power", "frequency"), "3I", 24000000, 24000000, startup)
+
             cpu.store(controller("rc_enabled"), bytes(24))
             cpu.write(VECTORS + 4 * IRQ, "I", 0)
             cpu.regs[PMU_CONTROL] = 0
             cpu.regs[CONTROL] = int(running)
-            cpu.write(at("power", "source"), "BB", source, source)
-            cpu.write(at("power", "frequency"), "3I", 24000000, 24000000, startup)
+            configure()
+            if not cpu.factory:
+                # The factory stage starts after the first two calls and
+                # ends before the last one.
+                cpu.hook("sleep_clock_set", lambda *_: 0)
+                cpu.hook("flash_route", configure)
+                cpu.hook("sleep_timer_start", lambda *_: 0)
             cpu.cpu.set_reg(4, at("power", "flags"))
             cpu.cpu.set_reg(8, POWER)
             call_stage(cpu, SLEEP_SOURCE, SLEEP_TIMERS)

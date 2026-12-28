@@ -23,8 +23,12 @@ typedef struct {
 _Static_assert(sizeof(FeatureResponse) == 16 && offsetof(FeatureResponse, response) == 9,
                "SMP feature response");
 
-extern const FeatureResponse pairing_features;
 extern const uint8_t smp_random_reply[SMP_VALUE + 16];
 extern const uint8_t smp_confirm_reply[SMP_VALUE + 16];
+
+extern const uint8_t smp_address_reply[17];
+extern const uint8_t smp_central_reply[20];
+extern const uint8_t smp_identity_reply[26];
+extern const uint8_t smp_encryption_reply[26];
 
 #endif

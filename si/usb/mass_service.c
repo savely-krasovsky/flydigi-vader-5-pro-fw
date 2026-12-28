@@ -1,4 +1,3 @@
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "system/context.h"
 #include "system/heap.h"
@@ -8,16 +7,14 @@
 #include "usb/mass.h"
 #include "usb/media.h"
 
-/* Worker startup shares the OTG dispatcher section. Shutdown waits
- * for the worker to acknowledge a stop request. */
-#pragma code_seg(".text.usb_disable")
+/* Shutdown waits for the worker to acknowledge a stop request. */
 
 bool mass_launch(void)
 {
     unsigned notified = mass_notify(mass_wake);
     controller.mass_running = 1;
     mutex_create(&controller.mass_lock);
-    task_launch(mass_task, catalog.usb_msd_name);
+    task_launch(mass_task, usb_msd_name);
 
     /* HID-only mode still starts the worker. Report whether the storage
      * interface accepted its wake callback. */
@@ -26,8 +23,6 @@ bool mass_launch(void)
         attached = true;
     return attached;
 }
-
-#pragma code_seg()
 
 int mass_shutdown(void)
 {

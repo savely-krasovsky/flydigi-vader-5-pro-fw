@@ -94,7 +94,7 @@ class LinkLayerPair(RadioPair):
 
     def check(self, name):
         self.check_actions()
-        if self.relocated and self.factory.read(SLOTS, "I") == (RADIOS,):
+        if self.factory.read(SLOTS, "I") == (RADIOS,):
             link, table = self.factory.read(le_radio("context"), "II")
             if link and table == CALLBACKS:
                 self.bind_link(link)

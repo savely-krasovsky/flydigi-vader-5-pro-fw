@@ -23,8 +23,6 @@ _Static_assert(sizeof(CallRequest) == 16 && offsetof(CallRequest, id) == 4 &&
 extern const SyncCall tws_calls_begin[], tws_calls_end[];
 static uint8_t tws_call_sequence;
 
-#pragma code_seg(".text.classic_tws_code.call")
-
 int tws_call_build(LmpConnection *link, uint8_t *output, int option)
 {
     (void)link;
@@ -82,8 +80,6 @@ void tws_call_event(LmpConnection *link, int event, void *context)
     if (event == TWS_RESET)
         tws_call_sequence = 0;
 }
-
-#pragma code_seg()
 
 REGISTER_TWS_CHANNEL(tws_call_channel, 9) = {
     .id = 9,

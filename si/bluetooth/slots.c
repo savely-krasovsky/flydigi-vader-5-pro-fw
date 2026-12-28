@@ -10,7 +10,7 @@ enum { SLOT_DISABLED = 1 << 12 };
 
 uint8_t schedule_flags;
 
-CLASSIC_RF_CODE void mask_even_slots(void)
+void mask_even_slots(void)
 {
     for (unsigned i = 0; i < RADIO_SLOTS; ++i) {
         uint16_t slot = classic_exchange.schedule[i];
@@ -18,7 +18,7 @@ CLASSIC_RF_CODE void mask_even_slots(void)
     }
 }
 
-CLASSIC_RF_CODE void mask_odd_slots(void)
+void mask_odd_slots(void)
 {
     for (unsigned i = 0; i < RADIO_SLOTS; ++i) {
         uint16_t slot = classic_exchange.schedule[i];
@@ -26,13 +26,13 @@ CLASSIC_RF_CODE void mask_odd_slots(void)
     }
 }
 
-CLASSIC_RF_CODE void unmask_slots(void)
+void unmask_slots(void)
 {
     for (unsigned i = 0; i < RADIO_SLOTS; ++i)
         classic_exchange.schedule[i] &= ~SLOT_DISABLED;
 }
 
-CLASSIC_RF_CODE void radio_schedule_bit(int bit, int set)
+void radio_schedule_bit(int bit, int set)
 {
     if (set) {
         for (unsigned i = 0; i < RADIO_SLOTS; ++i)
@@ -43,7 +43,7 @@ CLASSIC_RF_CODE void radio_schedule_bit(int bit, int set)
     }
 }
 
-CLASSIC_RF_CODE void radio_schedule_enable(int enable)
+void radio_schedule_enable(int enable)
 {
     interrupt_lock();
     if (enable) {
@@ -60,14 +60,10 @@ CLASSIC_RF_CODE void radio_schedule_enable(int enable)
 void radio_frame_select(RadioFrame *frame, uint8_t phase)
 {
     /* The exchange base is a live register. Hardware gets a second
-     * sample before an out-of-range frame triggers the assertion.
-     * The board policy is constant. Only the selected path resamples. */
-    if (RADIO_DMA_OFFSET(frame) >= RADIO_FRAME_LIMIT) {
-        if (config_asser && RADIO_DMA_OFFSET(frame) >= RADIO_FRAME_LIMIT)
-            cpu_assert_debug();
-        else if (!config_asser && RADIO_DMA_OFFSET(frame) >= RADIO_FRAME_LIMIT)
-            p33_reset();
-    }
+     * sample before an out-of-range frame triggers the assertion. */
+    if (RADIO_DMA_OFFSET(frame) >= RADIO_FRAME_LIMIT &&
+        RADIO_DMA_OFFSET(frame) >= RADIO_FRAME_LIMIT)
+        cpu_assert_debug();
     BR23_ASSERT((uintptr_t)frame < (uintptr_t)classic_exchange.rx);
 
     interrupt_lock();
@@ -81,18 +77,18 @@ void radio_frame_select(RadioFrame *frame, uint8_t phase)
     interrupt_unlock();
 }
 
-CLASSIC_RF_CODE void radio_frame_suspend(RadioFrame *frame)
+void radio_frame_suspend(RadioFrame *frame)
 {
     if ((classic_exchange.schedule[0] & (RADIO_FRAME_LIMIT - 1)) == RADIO_DMA_OFFSET(frame))
         radio_schedule_enable(false);
 }
 
-CLASSIC_RF_CODE uint32_t classic_clock(void)
+uint32_t classic_clock(void)
 {
     return classic_latch_clock();
 }
 
-CLASSIC_RF_CODE uint8_t radio_hop_index(RadioFrame *frame)
+uint8_t radio_hop_index(RadioFrame *frame)
 {
     unsigned mask = 1u << (frame - classic_exchange.frames);
     for (int i = 0; i < RADIO_FRAMES; ++i) {
@@ -102,7 +98,7 @@ CLASSIC_RF_CODE uint8_t radio_hop_index(RadioFrame *frame)
     return UINT8_MAX;
 }
 
-CLASSIC_RF_CODE void radio_frame_release(RadioFrame *frame)
+void radio_frame_release(RadioFrame *frame)
 {
     radio_frame_suspend(frame);
     interrupt_lock();
@@ -120,12 +116,12 @@ CLASSIC_RF_CODE void radio_frame_release(RadioFrame *frame)
         classic_exchange.hopping[hop] = 0;
 }
 
-CLASSIC_RF_CODE void radio_rx_pointer(RadioFrame *frame, unsigned bank, const void *buffer)
+void radio_rx_pointer(RadioFrame *frame, unsigned bank, const void *buffer)
 {
     frame->rx_pointer[bank] = buffer ? RADIO_DMA_OFFSET(buffer) : 0x8000;
 }
 
-CLASSIC_RF_CODE unsigned radio_allocate_address(void)
+unsigned radio_allocate_address(void)
 {
     for (int address = 1; address <= 7; ++address) {
         if (!(baseband.addresses & (1 << address))) {
@@ -137,7 +133,7 @@ CLASSIC_RF_CODE unsigned radio_allocate_address(void)
     return baseband.addresses++;
 }
 
-CLASSIC_RF_CODE void slot_timer_release(uint8_t index)
+void slot_timer_release(uint8_t index)
 {
     BT_SLOT_TIMERS->control |= 1u << (index + TIMER_ACK);
     BT_SLOT_TIMERS->control &= ~(1u << index);
@@ -145,8 +141,8 @@ CLASSIC_RF_CODE void slot_timer_release(uint8_t index)
     baseband.timers_used &= ~(1u << index);
 }
 
-CLASSIC_RF_CODE void slot_timer_schedule(uint8_t index, SlotCallback callback, void *context,
-                                         uint32_t delay, uint32_t start)
+void slot_timer_schedule(uint8_t index, SlotCallback callback, void *context, uint32_t delay,
+                         uint32_t start)
 {
     baseband.timers[index].context = context;
     baseband.timers[index].handler = callback;
@@ -155,20 +151,19 @@ CLASSIC_RF_CODE void slot_timer_schedule(uint8_t index, SlotCallback callback, v
     BT_SLOT_TIMERS->control |= 1u << index;
 }
 
-CLASSIC_RF_CODE void slot_timer_set(uint8_t index, SlotCallback callback, void *context,
-                                    uint32_t delay)
+void slot_timer_set(uint8_t index, SlotCallback callback, void *context, uint32_t delay)
 {
     slot_timer_schedule(index, callback, context, delay, classic_clock());
 }
 
-CLASSIC_RF_CODE void slot_timer_reset(uint8_t index, uint32_t delay)
+void slot_timer_reset(uint8_t index, uint32_t delay)
 {
     BT_SLOT_TIMERS->deadline[index].clock = classic_clock() + delay;
     BT_SLOT_TIMERS->control |= 1u << (index + TIMER_ACK);
     BT_SLOT_TIMERS->control |= 1u << index;
 }
 
-CLASSIC_RF_CODE uint8_t slot_timer_allocate(void)
+uint8_t slot_timer_allocate(void)
 {
     for (int index = 0; index < CLASSIC_TIMERS; ++index) {
         if (!(baseband.timers_used & (1 << index))) {

@@ -5,7 +5,7 @@ from itertools import product
 from struct import pack
 
 from addresses import at, field, size
-from board import CONTROLLER, HCI_SEND, controller
+from board import HCI_SEND, controller
 from machine import require
 from test_diff_gatt import Server
 from test_diff_le_acl import LePair, PACKET
@@ -18,8 +18,6 @@ NEXT_FRAME = PACKET+512
 
 
 class SerialHost(Server):
-    ordered_windows = ((CONTROLLER, size("Controller")), (STAGING, size("update_buffer")),
-                       (PACKET, 512), (NEXT_FRAME, 256))
     replace_at = None
 
     def __init__(self, **kwargs):

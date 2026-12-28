@@ -6,9 +6,6 @@
 
 enum { TWS_KEYS_CHANNEL = 8, KEY_BANK = 1, KEY_SENT = 2, KEY_RECORD_SIZE = 8 };
 
-/* BR23 dispatches the button callbacks and key event hook in classic_tws_code.
- * The exchange callback uses short calls within that group. */
-#pragma code_seg(".text.classic_tws_code.keys")
 static int tws_keys_build(LmpConnection *link, uint8_t *output, int option)
 {
     (void)link;
@@ -95,8 +92,6 @@ static void key_event(SystemEvent *event)
 }
 
 SYS_EVENT_HANDLER(EVENT_KEY, key_event, 4);
-
-#pragma code_seg()
 
 REGISTER_TWS_CHANNEL(tws_keys_channel, 8) = {
     .id = TWS_KEYS_CHANNEL,

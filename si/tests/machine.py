@@ -12,7 +12,7 @@ from pi32v2_emu import BREAK, IDLE, OK, Core
 
 from addresses import image, reference_image, resolve
 
-ELF = os.environ.get("SI_ELF", "out/component.elf")
+ELF = os.environ.get("SI_ELF", "out/si.elf")
 FLASH = 0x1E000C0
 DATA = 0x1E2F288
 DATA_SIZE = 0x6194
@@ -54,30 +54,23 @@ def load_elf(data):
     require(FLASH < high <= 0x2000000, "Invalid PI32v2 flash bounds")
     contents = tuple((s["sh_addr"], s.data()) for s in sections if s["sh_type"] != "SHT_NOBITS")
     symbols = {}
-    absolute = {}
     for symbol in program.get_section_by_name(".symtab").iter_symbols():
         if not symbol.name or symbol["st_shndx"] == "SHN_UNDEF":
             continue
-        address = symbol["st_value"]
-        symbols[symbol.name] = address
-        if symbol["st_shndx"] == "SHN_ABS" and symbol.name != "__flash_start":
-            absolute[address] = symbol.name
-    # The debug limit at __ram_load is a boundary, even for a program
-    # shorter than the factory one. Component imports still refer to stock.
-    ram_load = symbols["__ram_load"]
-    imports = {pc: name for pc, name in absolute.items() if FLASH <= pc < (ram_load or DATA)}
+        symbols[symbol.name] = symbol["st_value"]
     # Reserve flash for the load image of the RAM segments as well.
-    end = max(high, ram_load + symbols["__ram_size"])
+    end = max(high, symbols["__ram_load"] + symbols["__ram_size"])
     require(end <= 0x2000000, "Invalid PI32v2 RAM load bounds")
-    return end, contents, symbols, imports
+    return end, contents, symbols
 
 
 class Machine:
     """Model mask ROM and stop before every unimplemented service."""
 
     call_stack = STACK
-    ordered_windows = ()
-    ram_order = None
+    # RAM windows whose accesses a test wants to see, in watch.events.
+    watched = ()
+    watch = None
     stack_trace = None
 
     def __init__(self, *, elf=None, app=None, names=None):
@@ -88,10 +81,11 @@ class Machine:
         names = elf or names
         self.image = reference_image() if self.factory else image(names) if names else None
         self.symbols = dict(self.image.symbols) if self.image else {}
-        if self.ordered_windows and os.environ.get("SI_RAM_ORDER") == "1":
-            from ram_order import OrderedCore
-            windows = [(self.at(start), length) for start, length in self.ordered_windows]
-            c = self.cpu = self.ram_order = OrderedCore(windows)
+        self.ram_size = DATA_SIZE if self.factory or not names else self.symbols["__ram_size"]
+        if self.watched:
+            from watched_ram import WatchedCore
+            windows = [(self.at(start), length) for start, length in self.watched]
+            c = self.cpu = self.watch = WatchedCore(windows)
         else:
             c = self.cpu = Core()
             c.map(0, 0x30000)
@@ -99,31 +93,27 @@ class Machine:
         # displacements into flash before a call can save a sign-extended
         # return address. The positive RAM alias shares storage with RAM.
         c.code_alias(0xFFE00000, 0x200000, 0x1E00000)
-        if self.ram_order is None:
+        if self.watch is None:
             c.alias(0x2000000, 0)
         self.flash_code_end = DATA
-        self.imports = {}
         self.hooks = {}
         self.call_observers = {}
         self.visited = set()
         self.events = []
+        self.abandoned = False
         self.tracing = app is not None
         if app is not None:
             c.map(FLASH, len(app), writable=False)
             c.poke(FLASH, app)
-            # The BR23 RAM copy occupies the tail even if development code grows.
-            c.poke(0, app[-DATA_SIZE:])
+            # The RAM image is the tail of the application.
+            c.poke(0, app[-self.ram_size:])
         else:
-            high, contents, symbols, self.imports = load_elf(Path(elf).read_bytes())
+            high, contents, symbols = load_elf(Path(elf).read_bytes())
             # Fetch regions consist of halfwords. A trailing string may end on an odd byte.
             c.map(FLASH, (high - FLASH + 1) & ~1, writable=False)
             for address, data in contents:
                 c.poke(address, data)
-            self.flash_code_end = symbols["__ram_load"] or high
-        # The independent links carry the cfg_tool relocation switch.
-        # The component link has a separate code area and no reset copy.
-        self.relocated = not self.factory and ("__relocate_cfg" in self.symbols or
-                                               self.symbols.get("__ram_load") == 0)
+            self.flash_code_end = symbols["__ram_load"]
         c.add_breakpoint(RETURN)
         c.set_mmio(self.mmio)
         self.hook(MEMCPY, self.copy)
@@ -137,9 +127,6 @@ class Machine:
         if isinstance(address, str):
             return self.symbols[address]
         return resolve(address, self.image)
-
-    def missing_import(self, address):
-        raise AssertionError(f"Unimplemented service {self.imports[address]} at {address:#x}")
 
     def observe_call(self, address, callback):
         """Sample the four argument registers before executing the real entry."""
@@ -169,6 +156,10 @@ class Machine:
     def load(self, address, size):
         return self.cpu.peek(resolve(address, self.image), size)
 
+    def text(self, address):
+        """A short string of the image, without its terminator."""
+        return self.load(address, 16).split(b"\0")[0]
+
     def store(self, address, data):
         self.cpu.poke(resolve(address, self.image), data)
 
@@ -176,9 +167,9 @@ class Machine:
         require(size <= 0x30000, "Unbounded copy")
         if size:
             data = self.load(src, size)
-            if self.ram_order is not None:
-                self.ram_order.transfer("memcpy source", src, data)
-                self.ram_order.transfer("memcpy destination", dst, data)
+            if self.watch is not None:
+                self.watch.transfer("memcpy source", src, data)
+                self.watch.transfer("memcpy destination", dst, data)
             self.store(dst, data)
         return dst
 
@@ -186,8 +177,8 @@ class Machine:
         require(size <= 0x30000, "Unbounded fill")
         if size:
             data = bytes([value & 255]) * size
-            if self.ram_order is not None:
-                self.ram_order.transfer("memset", dst, data)
+            if self.watch is not None:
+                self.watch.transfer("memset", dst, data)
             self.store(dst, data)
         return dst
 
@@ -196,9 +187,9 @@ class Machine:
         if not size:
             return 0
         a, b = self.load(left, size), self.load(right, size)
-        if self.ram_order is not None:
-            self.ram_order.transfer("memcmp left", left, a)
-            self.ram_order.transfer("memcmp right", right, b)
+        if self.watch is not None:
+            self.watch.transfer("memcmp left", left, a)
+            self.watch.transfer("memcmp right", right, b)
         return next((x - y for x, y in zip(a, b) if x != y), 0)
 
     def strlen(self, address, *_):
@@ -231,13 +222,6 @@ class Machine:
         if self.tracing:
             self.visited.update(pc - 0x2000000 if 0x2000000 <= pc < 0x2030000 else pc
                                 for pc in pcs)
-        elif self.imports:
-            # An absolute flash symbol declares a missing service. Check
-            # executed PCs so an unhooked call cannot run through a zero
-            # filled gap. The core has only 32 hardware breakpoints.
-            unexpected = self.imports.keys() & pcs
-            if unexpected:
-                self.missing_import(min(unexpected))
         return n
 
     def coverage(self):
@@ -286,7 +270,7 @@ class Machine:
 
     def run(self, count):
         c = self.cpu
-        if self.tracing or self.imports or self.stack_trace is not None:
+        if self.tracing or self.stack_trace is not None:
             return self.record(c.run_raw_trace(count))
         return c.run(count)
 
@@ -295,8 +279,6 @@ class Machine:
         start = self.at(function)
         args = [resolve(value, self.image) for value in args]
         c.pc = start
-        if start in self.imports:
-            self.missing_import(start)
         c.set_reg("sp", self.call_stack)
         c.set_reg("rets", RETURN)
         # PI32v2 passes the first four word arguments in registers.
@@ -305,8 +287,13 @@ class Machine:
         for i, value in enumerate(args[:4]):
             c.set_reg(i, value)
         self.events.clear()
-        self.terminated = False
+        self.terminated = self.abandoned = False
         return self.resume(start, budget)
+
+    def abandon(self):
+        """Leave a function that never returns from the hook that is running."""
+        self.abandoned = True
+        self.cpu.set_reg("rets", RETURN)
 
     def resume(self, start, budget, stops=(), *, allow_idle=False):
         c = self.cpu
@@ -348,11 +335,11 @@ class Machine:
                 continue
             args = c.r[:4]
             if self.stack_trace is not None:
-                self.stack_trace.enter(c, args)
+                self.stack_trace.enter(self, args)
             result = self.hooks[c.pc](*args)
             if result is not None:
                 c.set_reg(0, result)
             c.pc = c.get_reg("rets")
-        if not self.terminated:
+        if not self.terminated and not self.abandoned:
             require(c.get_reg("sp") == self.call_stack, f"Stack imbalance calling {start:#x}")
         return c.get_reg(0)

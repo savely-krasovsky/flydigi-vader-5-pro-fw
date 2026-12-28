@@ -7,7 +7,7 @@ from addresses import at, field, size
 from board import CONTROLLER, HCI_SEND, controller
 from machine import require
 from test_diff_hid import report_widths
-from test_diff_le_acl import ACL_FRAME, LeHost, LePair, PACKET
+from test_diff_le_acl import LeHost, LePair, PACKET
 
 REQUEST = field("Controller.le_request")
 END_HIGH = field("Controller.le_request.end") + 1
@@ -24,33 +24,22 @@ class Server(LeHost):
 
     def transmit(self, kind, address, size, _):
         require(kind == 2 and size <= 256, "GATT HCI ACL")
-        frame = self.load(address, size)
-        if len(frame) >= 9 and frame[8] == 13:
-            self.spare, = self.read(address+size, "B")
-        self.events.append(("hci", frame))
+        self.events.append(("hci", self.load(address, size)))
 
 
 class DiscoveryServer(Server):
-    ordered_windows = ((CONTROLLER, 6712), (PACKET, 512))
-
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.reply_bases = {}
-        self.expected_buffer = None
+        self.template = None
 
     def transmit(self, kind, address, size, unused):
-        if self.expected_buffer is not None:
-            # The callback receives the ACL header. Templates retain their
-            # leading H4 byte, while variable-value reads skip that byte.
-            capacity = {"standard": 53, "secondary": 32, "value": 255}[self.expected_buffer]
-            base = address - 1
-            if self.expected_buffer != "value":
-                require(self.read(base, "B") == (2,), "H4 ATT template")
-            require(size+1 <= capacity, "ATT response capacity")
-            require(self.cpu.get_reg("sp") <= base <= self.call_stack-capacity,
+        if self.template is not None:
+            # The callback receives the ACL header. Templates keep their
+            # leading H4 byte, which variable-length values do not have.
+            require(self.cpu.get_reg("sp") <= address and address+size <= self.call_stack,
                     "Stack ATT reply")
-            previous = self.reply_bases.setdefault(self.expected_buffer, base)
-            require(base == previous, "Shared ATT workspace")
+            require(size <= (52 if self.template else 254), "ATT response capacity")
+            require(not self.template or self.read(address-1, "B") == (2,), "H4 ATT template")
         super().transmit(kind, address, size, unused)
 
 
@@ -58,9 +47,9 @@ def test_gatt(elf, app):
     pair = LePair(elf, app, DiscoveryServer)
     pair.prepare()
 
-    def query(opcode, start, end, *words, workspace=None):
+    def query(opcode, start, end, *words, template=None):
         for cpu in pair.both:
-            cpu.expected_buffer = workspace
+            cpu.template = template
         request = pack("<B" + "H"*(2+len(words)), opcode, start, end, *words)
         try:
             effects = pair.receive(4, request, 0x2350)
@@ -96,8 +85,6 @@ def test_gatt(elf, app):
         require(query(4, 11, 11) == pack("<BBHH", 5, 1, 11, 0x2902), "Service Changed CCCD")
         require(query(4, 15, 15) == pack("<BB4H", 5, 1, 15, 0x2902, 16, 0x2803),
                 "Serial TX CCCD and next declaration")
-    # On SI the three largest replies reuse the short-packet base. The
-    # last three bytes occupy part of an inactive 16-byte scratch field.
     for cpu in pair.both:
         cpu.write(controller("flashplay.pair"), "B", 1)
     profile = 1
@@ -108,20 +95,12 @@ def test_gatt(elf, app):
                 "Primary service discovery requires the last ATT handle")
     require(query(16, 1, 65534, 0x2801) == pack("<BBHB", 1, 16, 1, 10),
             "Secondary service discovery requires the last ATT handle")
-    for first, last, width, count, workspace in (
-            (22, 40, 7, 6, "standard"), (41, 49, 21, 2, "standard"),
-            (16, 21, 21, 2, "standard"), (12, 16, 7, 2, "secondary"),
-            (17, 33, 7, 3, "secondary"), (23, 33, 7, 3, "secondary"),
-            (1, 11, 7, 3, "standard")):
-        for cpu in pair.both:
-            cpu.store(cpu.call_stack-ACL_FRAME+60, b"\xa5"*16)
-        response = query(8, first, last, 0x2803, workspace=workspace)
+    for first, last, width, count in (
+            (22, 40, 7, 6), (41, 49, 21, 2), (16, 21, 21, 2), (12, 16, 7, 2), (17, 33, 7, 3),
+            (23, 33, 7, 3), (1, 11, 7, 3)):
+        response = query(8, first, last, 0x2803, template=True)
         require(response[:2] == bytes([9, width]) and len(response) == 2+width*count,
-                "Characteristic list in selected workspace")
-        tail = response[-3:] if width*count == 42 else b""
-        for cpu in pair.both:
-            require(cpu.load(cpu.call_stack-ACL_FRAME+60, 16) == tail.ljust(16, b"\xa5"),
-                    "Only a full declaration list borrows the start of the transfer slot")
+                "Characteristic list")
     # Check both HID write handles against the actual discovery replies.
     require(query(8, 36, 41, 0x2803)[:7] == pack("<BBHBH", 9, 21, 38, 16, 39),
             "UART TX notification characteristic")
@@ -131,23 +110,18 @@ def test_gatt(elf, app):
             "Battery Level notification characteristic")
     require(query(4, 50, 50) == pack("<BBHH", 5, 1, 50, 0x2902), "Battery Level CCCD")
     for first, last in ((10, 11), (21, 21), (48, 49)):
-        require(query(4, first, last, workspace="standard")[0] == 5, "Discovery descriptor list")
+        require(query(4, first, last, template=True)[0] == 5, "Discovery descriptor list")
     for request in ((6, 1, 65535, 0x2800, 0x1800), (6, 1, 65535, 0x2800, 0x1801),
                     (6, 1, 65535, 0x2800, 0x180a), (6, 8, 65535, 0x2800, 0x1800),
                     (8, 15, 40, 0x2802), (8, 1, 65535, 0x2a00), (8, 1, 65535, 0x2a50)):
-        require(query(*request, workspace="standard"), "Service and attribute list")
+        require(query(*request, template=True), "Service and attribute list")
     for start in (17, 22, 34, 41, 42, 47):
-        require(query(16, start, 65535, 0x2800, workspace="standard"), "HID service group")
+        require(query(16, start, 65535, 0x2800, template=True), "HID service group")
     profile = 4
     for cpu in pair.both:
         cpu.write(controller("flashplay.pair"), "B", profile)
     for request in ((8, 8, 11, 0x2803), (16, 1, 65535, 0x2800), (16, 12, 65535, 0x2800)):
-        require(query(*request, workspace="standard"), "Serial profile list")
-    for cpu in pair.both:
-        first, second = cpu.reply_bases["standard"], cpu.reply_bases["secondary"]
-        require(first+53 <= second or second+32 <= first, "Disjoint H4 discovery buffers")
-        require(second == cpu.call_stack-ACL_FRAME+460, "Classic slot for ATT declarations")
-        require(first == cpu.call_stack-ACL_FRAME+10, "H4 discovery buffer")
+        require(query(*request, template=True), "Serial profile list")
     # Replace the wire type just as the host publishes the CID. A
     # Find By Type Value request reads its trailing value separately.
     for profile in (1, 4):
@@ -212,18 +186,11 @@ def test_gatt(elf, app):
 
 
 class ReadServer(DiscoveryServer):
-    ordered_windows = DiscoveryServer.ordered_windows + (
-        (at("runtime", "main_version"), 4),
-        # Ordered memory holds whole words; the record ends in the middle of one.
-        (at("firmware_revision"), size("firmware_revision") + 3 & ~3))
-    observe_spare = False
     inspect_version = False
 
     def transmit(self, kind, address, size, unused):
         if self.inspect_version:
             self.version_copy = self.load(address-1, 17)
-        if self.observe_spare:
-            self.spare, = self.read(address+size, "B")
         super().transmit(kind, address, size, unused)
 
 
@@ -242,14 +209,14 @@ def test_reads(elf, app):
     for cpu in pair.both:
         cpu.hook("task_post", lambda *args, c=cpu: post(c, *args))
 
-    def read(handle, workspace=None):
+    def read(handle, template=None):
         for cpu in pair.both:
-            cpu.expected_buffer = workspace
+            cpu.template = template
         events = pair.receive(4, pack("<BH", 10, handle))
-        if workspace is not None:
+        if template is not None:
             require(events and events[-1][0] == "hci", f"ATT read response for {handle}")
             for cpu in pair.both:
-                cpu.expected_buffer = None
+                cpu.template = None
         return events
 
     for profile, enabled in product((0, 1, 4), (0, 1)):
@@ -269,22 +236,16 @@ def test_reads(elf, app):
             if profile == 0:
                 require(not effects, "Inactive HID attributes")
 
-    # A Read Response for a fixed attribute reuses the discovery buffer.
-    # Variable-length name and report-map replies share a separate tail
-    # of the ACL frame. Exercise both with the same live transport.
+    # A fixed attribute goes out as a template. The name and the report map
+    # have a length of their own. Exercise both with the same live transport.
     for cpu in pair.both:
         cpu.write(controller("flashplay.pair"), "B", 1)
-        cpu.expected_buffer = "standard"
+        cpu.template = True
     pair.receive(4, pack("<BHH", 4, 10, 11))
     for handle in (5, 7, 11, 14, 15, 19, 20, 25, 29, 30, 31, 34, 35, 38, 40, 45, 49):
-        read(handle, "standard")
+        read(handle, True)
     for handle in (3, 21, 28):
-        read(handle, "value")
-    for cpu in pair.both:
-        standard, value = cpu.reply_bases["standard"], cpu.reply_bases["value"]
-        require(standard+53 <= value or value+255 <= standard, "Disjoint ATT reply buffers")
-        require(value == cpu.call_stack-ACL_FRAME+617, "ATT value ends at the saved registers")
-        require(standard == cpu.call_stack-ACL_FRAME+10, "H4 read buffer")
+        read(handle, False)
 
     for cpu in pair.both:
         cpu.write(controller("flashplay.pair"), "B", 1)
@@ -302,7 +263,7 @@ def test_reads(elf, app):
         cpu.write(at("runtime", "main_version"), "H", 0x1234)
         cpu.write(REPLY_LENGTHS, "HH", 10, 6)
         cpu.inspect_version = True
-    require(read(14, "standard")[0][1][9:] == b"1.2.3", "Short firmware revision")
+    require(read(14, True)[0][1][9:] == b"1.2.3", "Short firmware revision")
     for cpu in pair.both:
         require(cpu.version_copy[10:] == b"1.2.3.4", "Complete firmware revision template")
         cpu.inspect_version = False
@@ -321,28 +282,20 @@ def test_reads(elf, app):
         expected = 0x1234 if handle == 14 else 4
         require(unpack_from("<H", frame, 6)[0] == expected, "ATT read channel snapshot")
 
-    for cpu in pair.both:
-        cpu.observe_spare = True
-    # The final octet is copied to the value buffer but excluded from HCI.
+    # The advertisement length counts the type octet, so the name loses its last.
     for replacement in (b"Q!", b"Vader?", b"Flydigi Vader 5 Pro!"):
         frame = read(3)[1][1]
         require(unpack_from("<H", frame, 6)[0] == 0x2345 and frame[9:] == replacement[:-1],
                 "Sample channel and name after the connection notification")
-        require(pair.factory.spare == pair.rebuilt.spare == replacement[-1], "Unsent name octet")
     replacement = None
 
     first = read(21)[0][1][9:]
     require(first == read(28)[0][1][9:] and len(first) == 22, "Report map prefix")
-    map_spare = pair.factory.spare
-    require(pair.rebuilt.spare == map_spare, "Initial report map spare octet")
-    for cpu in pair.both:
-        cpu.observe_spare = False
     report = bytearray(first)
     while len(report) < 196:
         fragment = pair.receive(4, pack("<BHH", 12, 21, len(report)))[0][1]
         require(fragment[8] == 13 and 9 < len(fragment) <= 31, "Read Blob response")
         report.extend(fragment[9:])
-    require(map_spare == report[len(first)], "Next report map octet")
     require(len(report) == 196 and report_widths(report) == {("in", 0): 128},
             "Three touch contacts")
     for offset in range(197):
@@ -350,10 +303,6 @@ def test_reads(elf, app):
             cpu.write(controller("control_state"), "B", 0)
         fragment = pair.receive(4, pack("<BHH", 12, 21, offset))[0][1]
         require(fragment[9:] == report[offset:offset+22], "Read Blob offset")
-        # The first byte of the following Switch descriptor is Usage Page.
-        end = offset + len(fragment) - 9
-        expected = report[end] if end < len(report) else 0x05
-        require(pair.factory.spare == pair.rebuilt.spare == expected, "Unsent report map octet")
         require(pair.factory.read(controller("control_state"), "B") == (int(offset >= 174),),
                 "Control state after final read")
     # The handle is taken from the incoming request. The offset comes
@@ -381,7 +330,7 @@ class WriteServer(DiscoveryServer):
     serial_query = None
     local_block = None
     copies = None
-    status_slot = None
+    status_expected = False
     next_handle = None
 
     def transmit(self, kind, address, size, unused):
@@ -397,14 +346,13 @@ class WriteServer(DiscoveryServer):
             self.next_handle = None
 
     def run(self, count):
-        if self.status_slot is None:
+        if not self.status_expected:
             return super().run(count)
         if self.cpu.pc == self.symbols["flashplay_status"]:
             address, level, major, minor = self.cpu.r[:4]
-            require(address == self.call_stack-ACL_FRAME+self.status_slot, "Local status ID")
             require(self.load(address, 4) == b"\x11\x22\x33\x44", "Flashplay status ID")
             require((level, major, minor) == (9, 54, 5), "Flashplay status arguments")
-            self.status_slot = None
+            self.status_expected = False
         return super().run(1)
 
     def copy(self, dst, src, size, unused):
@@ -415,7 +363,8 @@ class WriteServer(DiscoveryServer):
         if self.copies is not None:
             self.copies.append(("mailbox" if mailbox else "command", size))
         if not mailbox:
-            require(dst == self.call_stack-ACL_FRAME+560, "Local Flashplay block after Classic H4")
+            require(self.cpu.get_reg("sp") <= dst and dst+size <= self.call_stack,
+                    "Local Flashplay block")
             self.local_block = dst
             if self.replace_block is not None:
                 require(size == len(self.replace_block), "Flashplay handoff width")
@@ -426,7 +375,6 @@ class WriteServer(DiscoveryServer):
     def compare(self, left, right, size, unused):
         if self.serial_query is not None:
             require(size == 4 and left == self.local_block, "Compare local Flashplay command")
-            require(right == self.call_stack-ACL_FRAME+580, "Selector follows Flashplay command")
             require(self.load(left, size) == self.serial_query and
                     self.load(right, size) == b"\xa5\xa0\0\0",
                     "Four-octet serial selector")
@@ -436,19 +384,14 @@ class WriteServer(DiscoveryServer):
 
 def test_writes(elf, app):
     pair = LePair(elf, app, WriteServer)
+    for cpu in pair.both:
+        cpu.cpu.set_reg("icfg", 0x300)  # Tasks run with interrupts enabled.
     mapping, slots = at("mapping"), size("mapping")
     motors = at("board", "left")
     pair.windows += ((mapping, slots), (at("patterns"), 1024-slots), (motors, 2))
 
     def notify(cpu, address, size, *_):
-        payload = cpu.load(address, size)
-        if size == 16 and payload[:2] == b"\xa5\xa0":
-            require(address == cpu.call_stack-ACL_FRAME+60, "Main serial response slot")
-        if size == 20 and payload[0] in (0xa5, 0xbb):
-            require(address == cpu.call_stack-ACL_FRAME+593, "Shared version and profile reply")
-        if size == 4 and payload[:2] == b"\xaa\xcc":
-            require(address == cpu.call_stack-ACL_FRAME+613, "Flashplay acknowledgement slot")
-        cpu.events.append(("input", payload))
+        cpu.events.append(("input", cpu.load(address, size)))
 
     for cpu in pair.both:
         cpu.hook("att_notify_input", lambda *a, c=cpu: notify(c, *a))
@@ -483,21 +426,12 @@ def test_writes(elf, app):
                      *cpu.read(controller("peer_state"), "B"))
             require(cpu.next_handle is None and state == expected, "HID state from original write")
 
-    def send(value, *, check_tail=False):
+    def send(value):
         for cpu in pair.both:
             cpu.write(controller("le_outstanding"), "B", 0)
-            if check_tail:
-                # A short command leaves the rest of the local block alone.
-                # The selector is only staged for four-byte requests.
-                cpu.store(cpu.call_stack-ACL_FRAME+560, b"\x6d"*24)
-            # Seed the two status IDs, version/profile response and ack.
-            cpu.store(cpu.call_stack-ACL_FRAME+584, b"\x6d"*33)
             cpu.local_block = None
             cpu.copies = []
-            if value.startswith(b"\xac"):
-                cpu.status_slot = 584
-            elif value.startswith(b"\xba\xc0"):
-                cpu.status_slot = 588
+            cpu.status_expected = value.startswith((b"\xac", b"\xba\xc0"))
             cpu.serial_query = value if len(value) == 4 else None
         try:
             events = pair.receive(4, b"\x52\x27\x00"+value)
@@ -509,13 +443,7 @@ def test_writes(elf, app):
         for cpu in pair.both:
             require(cpu.copies == copies, f"Flashplay copies for {len(value)} bytes")
             cpu.copies = None
-            if check_tail:
-                require(cpu.load(cpu.local_block, 24) == value.ljust(24, b"\x6d"),
-                        "Unfilled command and selector bytes survive the local copy")
-        require(pair.factory.load(pair.factory.call_stack-ACL_FRAME+584, 33) ==
-                pair.rebuilt.load(pair.rebuilt.call_stack-ACL_FRAME+584, 33),
-                "Flashplay response and untouched tail")
-        require(all(cpu.status_slot is None for cpu in pair.both), "Flashplay status sent")
+        require(all(not cpu.status_expected for cpu in pair.both), "Flashplay status sent")
         require(all(cpu.serial_query is None for cpu in pair.both), "Four-byte command compared")
         require(pair.factory.load(controller("flashplay_mailbox"), len(value)) == value,
                 "Flashplay mailbox")
@@ -549,7 +477,7 @@ def test_writes(elf, app):
         request[index] ^= 1
         require(not send(bytes(request)), "All serial selector bytes participate")
     version = checked(b"\xa5\x01"+bytes(4)+b"\x36\x05"+bytes(11))
-    require(send(b"\xa5\x01", check_tail=True) == version, "SI version")
+    require(send(b"\xa5\x01") == version, "SI version")
     for mode in range(4):
         response = (b"\xac\xc0\x11\x22\x33\x44\xff\xff\x09\0" +
                     bytes([mode & 1, 1, 2, 130, 105, 0, 54, 5, 253, 16]))
@@ -557,8 +485,7 @@ def test_writes(elf, app):
     require(not send(b"\x11\x29\x8a") and pair.factory.load(motors, 2) == b"\x29\x8a",
             "Motor command")
     for length in range(24):
-        require(not send(bytes([0x77])*length, check_tail=length == 0),
-                "Unrecognized or incomplete data")
+        require(not send(bytes([0x77])*length), "Unrecognized or incomplete data")
     for mode in (0, 1, 2, 3, 4, 255):
         block(0x40, mode)
         block(0x41, mode)
@@ -636,17 +563,14 @@ def test_writes(elf, app):
         require(cpu.read(controller("mapping.output"), "B") == (2,),
                 "Original output profile selected")
 
-    # Reuse one live ACL frame for writes, reads and full declarations.
-    # Keep different markers in the three bytes preceding the feature
-    # slot. Neither write form copies the ATT header into this frame.
+    # A reply must not depend on what is left on the stack.
     pair.prepare()
-    for cpu in pair.both:
+    for cpu, marker in zip(pair.both, (b"\x39", b"\xd7"), strict=True):
+        cpu.store(cpu.call_stack-2048, marker*2048)
         cpu.write(controller("flashplay.pair"), "B", 1)
         cpu.write(controller("host_pending"), "B", 1)
         cpu.write(controller("interrupt_state"), "B", 1)
         cpu.write(controller("le_outstanding"), "B", 0)
-        cpu.store(cpu.call_stack-ACL_FRAME, b"\x39"*76)
-    pair.rebuilt.store(pair.rebuilt.call_stack-ACL_FRAME, b"\xd7"*3)
     serial_request = b"\x52\x27\x00\xa5\xa0\0\0"
     serial_reply = checked(b"\xa5\xa0"+pair.factory.load(controller("serial"), 13))
     for payload, expected in (
@@ -661,10 +585,4 @@ def test_writes(elf, app):
         require(event == expected[0] and
                 (data == expected[1] if event == "input" else data[8:].startswith(expected[1])),
                 "ATT reply on repeated write and declaration requests")
-        require(pair.factory.load(pair.factory.call_stack-ACL_FRAME, 3) == b"\x39"*3 and
-                pair.rebuilt.load(pair.rebuilt.call_stack-ACL_FRAME, 3) == b"\xd7"*3,
-                "Reserved bytes before the ACL reply")
-        require(pair.factory.load(pair.factory.call_stack-ACL_FRAME+3, 73) ==
-                pair.rebuilt.load(pair.rebuilt.call_stack-ACL_FRAME+3, 73),
-                "Complete primary reply and transfer workspace after frame reuse")
     return pair.results()

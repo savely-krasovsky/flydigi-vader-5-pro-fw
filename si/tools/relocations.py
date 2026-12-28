@@ -3,8 +3,7 @@
 import argparse
 from collections import Counter
 from pathlib import Path
-import re
-from struct import iter_unpack, unpack_from
+from struct import unpack_from
 
 from elftools.elf.constants import SH_FLAGS
 from elftools.elf.elffile import ELFFile
@@ -40,62 +39,6 @@ def destination(kind, pc, data, offset):
     return (pc + 4 + 2 * distance) & PC_MASK
 
 
-def verify_step(elf):
-    """The local short tail branch has no external relocation record."""
-    from pi32v2_emu.encoding import enc
-
-    symbols = elf.get_section_by_name(".symtab")
-    jump, = symbols.get_symbol_by_name("__track_release_jump")
-    release, = symbols.get_symbol_by_name("track_release")
-    section = elf.get_section(jump["st_shndx"])
-    pc = jump["st_value"]
-    offset = pc - section["sh_addr"]
-    delta = release["st_value"] - (pc + 2)
-    if (delta % 2 or not -2048 <= delta < 2048 or
-            section.data()[offset:offset+2] != enc("goto.s", n=(delta // 2) & 0x7ff)):
-        raise ValueError(f"Short branch at {pc:#x} does not reach track_release")
-
-
-def usb_leaf(data):
-    """Recognize straight-line USB register writes using only r0 and r1."""
-    from pi32v2_emu.encoding import TABLE, enc
-
-    if not data.endswith(enc("rts")) or len(data) % 2:
-        return False
-    words = "".join(f"{w:016b}" for w, in iter_unpack("<H", data[:-2]))
-    # The R3 table supplies every opcode and operand width. Limit the register
-    # fields of each allowed operation to the low pair. Immediates are free.
-    patterns = []
-    for name in ("li.u8", "li.u32", "add.modimm.rri.p", "st.w"):
-        form = "".join(TABLE[name]["encoding"])
-        for reg in "rdsb":
-            if reg in form:
-                form = form.replace(reg, "0", form.count(reg)-1)
-        patterns.append(re.sub("[a-z]", "[01]", form))
-    return bool(re.fullmatch("(?:" + "|".join(patterns) + ")+", words))
-
-
-def verify_usb(elf):
-    """The scheduled Bluetooth task keeps its state pointer in r2 over detach."""
-    symbols = elf.get_section_by_name(".symtab")
-    if not symbols.get_symbol_by_name("__bt_usb_preserves_r2"):
-        return
-
-    def body(name):
-        symbol, = symbols.get_symbol_by_name(name)
-        section = elf.get_section(symbol["st_shndx"])
-        pc = symbol["st_value"]
-        start = pc - section["sh_addr"]
-        return pc, section.data()[start:start+symbol["st_size"]]
-
-    pc, wrapper = body("board_disconnect_usb")
-    target, leaf = body("usb_disable")
-    # Only a direct long tail jump can transfer control to this leaf.
-    if (len(wrapper) != 4 or unpack_from("<H", wrapper)[0] & 0xffc0 != 0xeac0 or
-            destination(LONG_JUMP_23M2, pc, wrapper, 0) != target or not usb_leaf(leaf)):
-        raise ValueError("USB detach may clobber r2. Rebuild with -B BT_USB_IPRA=0")
-
-
 def verify(elf):
     counts = Counter()
     for records in elf.iter_sections():
@@ -120,8 +63,6 @@ def verify(elf):
             counts[kind] += 1
     if not counts[LONG_JUMP_23M2]:
         raise ValueError("No linked calls found. Link with --emit-relocs")
-    verify_step(elf)
-    verify_usb(elf)
     return counts
 
 

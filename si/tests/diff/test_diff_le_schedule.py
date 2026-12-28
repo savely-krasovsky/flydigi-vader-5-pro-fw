@@ -6,7 +6,7 @@ from addresses import at, field
 from baseband import FRAME, LINK
 from machine import require
 from test_diff_kernel import KernelPair
-from test_diff_le import (ACTIVE_SLOTS, EXCHANGE, POWER, SECOND_RADIO, SLOTS, RadioExchange,
+from test_diff_le import (ACTIVE_SLOTS, EXCHANGE, POWER, SECOND_RADIO, SLOTS, LePort,
                           le_radio, le_slot, slot_pair, variables)
 from test_diff_le_link import link_pair, new_link, start_advertising
 
@@ -120,7 +120,7 @@ def check_slot_rebind(pair):
 
 
 def test_events(elf, app):
-    advertising = link_pair(elf, app, RadioExchange)
+    advertising = link_pair(elf, app, LePort)
     start_advertising(advertising, 0)
     enable_irq(advertising)
     for bank, enabled, pending, wake in itertools.product(range(2), (0, 1), (0, 1), (0, 128)):
@@ -130,7 +130,7 @@ def test_events(elf, app):
             device.regs.update({12: enabled, 20: pending, 28: wake, 48: 3, 52: 2})
         event(advertising)
 
-    pair = link_pair(elf, app, RadioExchange)
+    pair = link_pair(elf, app, LePort)
     new_link(pair)
     enable_irq(pair)
     for device in pair.both:
@@ -224,7 +224,7 @@ def test_events(elf, app):
         # legacy radio's end-of-event bookkeeping.
         require(pair.factory.read(le_radio("consecutive", 1), "B") == (2 if extended else 1,),
                 "Extended event ownership")
-    rebound = link_pair(elf, app, RadioExchange)
+    rebound = link_pair(elf, app, LePort)
     check_slot_rebind(rebound)
     counts, coverage = pair.results()
     for scenario in (advertising, rebound):

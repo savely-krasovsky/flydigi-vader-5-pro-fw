@@ -1,14 +1,13 @@
 #include "system/context.h"
 #include "driver/br23.h"
 #include "driver/clock_lookup.h"
-#include "reconstruction/initial.h"
 #include "system/interrupt.h"
 #include "system/tick.h"
 
 static void tick_start(void)
 {
     interrupt_register(IRQ_TICK, 1, tick_irq);
-    int rate = clock_lookup(catalog.literals.system_clock);
+    int rate = clock_lookup("sys");
     TICK_TIMER->count = 0;
     TICK_TIMER->period = rate / TICKS_PER_SECOND - 1;
     TICK_TIMER->control = TICK_CLEAR | TICK_ENABLE;

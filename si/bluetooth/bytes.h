@@ -20,7 +20,7 @@ static inline uint32_t bt_load32(const uint8_t *field)
 
 /* Packet and shared RAM words are little endian on this controller.
  * Publish the low byte before reading the high byte from the packet. */
-static inline __attribute__((always_inline)) void bt_copy16(uint16_t *field, const uint8_t *wire)
+static inline void bt_copy16(uint16_t *field, const uint8_t *wire)
 {
     uint8_t *bytes = (uint8_t *)field;
     bytes[0] = wire[0];
@@ -30,10 +30,7 @@ static inline __attribute__((always_inline)) void bt_copy16(uint16_t *field, con
 uint16_t bt_read16(const uint8_t *packet, unsigned offset);
 uint32_t bt_read24(const uint8_t *packet, unsigned offset);
 uint32_t bt_read32(const uint8_t *packet, unsigned offset);
-/* The fixed-size peer address is copied inline by the ACL dispatcher.
- * Other users call the public routine with a run-time byte count. */
-static inline __attribute__((always_inline)) void bt_reverse_copy(const uint8_t *source,
-                                                                  uint8_t *target, int length)
+static inline void bt_reverse_copy(const uint8_t *source, uint8_t *target, int length)
 {
     for (int i = 0; i < length; ++i)
         target[length - 1 - i] = source[i];

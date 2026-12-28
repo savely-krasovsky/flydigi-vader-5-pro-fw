@@ -2,8 +2,6 @@
 #include "switch/report.h"
 #include "reconstruction/ram.h"
 
-#pragma code_seg(".text.switch.reports")
-
 static const uint8_t address_reply[USB_PACKET_SIZE] = {
     0x81, HANDSHAKE_ADDRESS, 0, 3, 0x92, 0x5b, 0, 0xff, 0xff, 0xff};
 

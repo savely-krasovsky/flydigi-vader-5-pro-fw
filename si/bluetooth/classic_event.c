@@ -1,8 +1,6 @@
-#pragma code_seg(".text.classic_lmp_code.common")
 #include "bluetooth/transport.h"
 #include "bluetooth/format.h"
 #include "bluetooth/sniff.h"
-#include "reconstruction/literals.h"
 
 /* Classic reserves 256 bytes for the whole event. The command and
  * LE paths reserve a larger HCI buffer. */
@@ -29,6 +27,5 @@ void lmp_emit_event(unsigned event, const char *format, ...)
 
 void mode_change(unsigned mode, unsigned handle, unsigned interval)
 {
-    lmp_emit_event(HCI_MODE_CHANGE, literals.mode_fields, 0, (uint16_t)handle, (uint8_t)mode,
-                   interval);
+    lmp_emit_event(HCI_MODE_CHANGE, "1212", 0, (uint16_t)handle, (uint8_t)mode, interval);
 }

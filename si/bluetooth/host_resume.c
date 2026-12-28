@@ -1,7 +1,6 @@
 #include "bluetooth/host_init.h"
 #include "bluetooth/host_advertising.h"
 #include "link/board.h"
-#include "reconstruction/startup.h"
 
 /* After LE disconnect the host issues the same four commands without
  * waiting for individual responses. The event starts at the HCI code. */
@@ -10,7 +9,7 @@ void host_resume_advertising(const HciDisconnection *event)
     enum { CONNECTION_TIMEOUT = 8, ADVERTISING_FINALIZE = 4, ADVERTISING_FINISHED = 5 };
     uint8_t peer[6];
 
-    if ((controller.incoming_link == 1 || startup.board.pairing == PAIRING_INITIAL) &&
+    if ((controller.incoming_link == 1 || board.pairing == PAIRING_INITIAL) &&
         event->reason == CONNECTION_TIMEOUT)
         controller.wired_requested = 0;
     uint16_t handle = event->link.handle[0] | event->link.handle[1] << 8;
@@ -37,7 +36,7 @@ void host_resume_advertising(const HciDisconnection *event)
                 scan_response();
                 break;
             case 3:
-                hci_command(&catalog.hci_commands[LE_SET_ADV_ENABLE], 1);
+                hci_command(&hci_commands[LE_SET_ADV_ENABLE], 1);
                 controller.reconnect = 0;
                 break;
         }

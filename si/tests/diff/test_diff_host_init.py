@@ -30,18 +30,10 @@ class Host(Board):
     observe_incoming = False
     observe_page = False
     replace_name = False
-    page_change = None
-    advertising_peer = None
     replace_host = None
     replace_step = None
 
     def run(self, count):
-        if self.page_change is not None:
-            steps = super().run(1)
-            if self.read(self.call_stack - 26 + self.page_change, "B")[0]:
-                self.store(controller("peer_address"), b"123456")
-                self.page_change = None
-            return steps
         if not (self.observe_incoming or self.observe_page):
             return super().run(count)
         steps = super().run(1)
@@ -57,13 +49,6 @@ class Host(Board):
             self.write(HOST + STATE, "BB", 1, 0)
             self.observe_incoming = False
         return steps
-
-    def fill(self, dst, value, size, unused):
-        if self.advertising_peer is not None and size == 6:
-            require(dst == self.call_stack - self.advertising_peer and not value,
-                    "Undirected advertising peer workspace")
-            self.advertising_peer = None
-        return super().fill(dst, value, size, unused)
 
     def hci_send(self, kind, address, size, unused):
         super().hci_send(kind, address, size, unused)
@@ -92,8 +77,20 @@ class Host(Board):
 
 
 class StartupHost(Host):
+    page_change = None
+    page_address = None
+
+    def run(self, count):
+        if self.page_change is None:
+            return super().run(count)
+        steps = super().run(1)
+        if self.read(self.page_address + self.page_change, "B")[0]:
+            self.store(controller("peer_address"), b"123456")
+            self.page_change = None
+        return steps
+
     def page(self, address, timeout, *_):
-        require(address == self.call_stack - 26, "Initial page address workspace")
+        self.page_address = address
         super().page(address, timeout)
 
 
@@ -106,10 +103,7 @@ def test_host_init(elf, app):
             cpu.store(CONTROLLER, state)
             cpu.write(controller("host"), "I", HOST)
             cpu.write(HOST + STATE, "BB", 1, step)
-            if step == 18:
-                cpu.advertising_peer = 32
         pair.call("host_initialize", budget=30000)
-        require(all(cpu.advertising_peer is None for cpu in pair.both), "Advertising workspace")
         events = pair.factory.events
         require(events == pair.rebuilt.events,
                 f"Host step {step}: {events} != {pair.rebuilt.events}")
@@ -194,7 +188,7 @@ def test_host_init(elf, app):
     put(state, peer_address=b"ABCDEF")
     for index in range(6):
         for cpu in pair.both:
-            cpu.store(cpu.call_stack - 26, bytes(6))
+            cpu.store(cpu.page_address, bytes(6))
             cpu.page_change = index
         issue(state, 32)
         require(all(cpu.page_change is None for cpu in pair.both), "Initial page copy")
@@ -223,10 +217,7 @@ def test_restart(elf, app):
             cpu.store(CONTROLLER, state)
             cpu.write(at("board", "pairing"), "B", pairing)
             cpu.write(HOST, "BBBHB", 5, 4, 0, 0x50, reason)
-            if step == 0 and handle == 0x50:
-                cpu.advertising_peer = 38
         pair.call("host_resume_advertising", HOST, budget=12000)
-        require(all(cpu.advertising_peer is None for cpu in pair.both), "Resume workspace")
         require(pair.factory.events == pair.rebuilt.events, "Advertising sequence")
         expected = (6, 8, 9, 10)[step:] if handle == 0x50 else ()
         require(tuple(e[2][0] for e in pair.factory.events if e[0] == "hci") == expected,

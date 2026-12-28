@@ -92,7 +92,6 @@ _Static_assert(sizeof(Mount) == 160 && offsetof(Mount, first) == 24 &&
 
 Mount *file_mount(const char *device, const char *path, const char *type, unsigned options,
                   void *argument);
-int file_read(StorageFile *file, void *data, unsigned length);
 void file_release(StorageFile *file);
 
 #endif

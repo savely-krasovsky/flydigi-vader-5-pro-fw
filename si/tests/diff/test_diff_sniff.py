@@ -136,9 +136,8 @@ def test_sniff(elf, app):
     # Deny storage for a second window. The first remains attached and
     # no timer or secondary owner may be published before the assertion.
     from test_diff_classic_faults import deny_malloc, halt
-    from test_diff_lmp_release import DecoderPort
 
-    pair = setup(elf, app, DecoderPort)
+    pair = setup(elf, app, DiscoveryPort)
     first = pair.call("sniff_open", FIRST, result=True)
     require(first and pair.factory.read(at("baseband", "timers_used"), "B") == (1,),
             "Primary sniff timer")

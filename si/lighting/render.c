@@ -1,7 +1,8 @@
 #include "lighting/render.h"
 #include "lighting/animation.h"
 #include "lighting/led.h"
-#include "reconstruction/startup.h"
+#include "lighting/patterns.h"
+#include "link/board.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 
@@ -88,8 +89,7 @@ void render_tick(void)
         uint8_t bank = controller.next_bank;
         controller.bank = bank;
         controller.bank_pending = 0;
-        const Pattern *source =
-            bank < BANK_COUNT ? &startup.patterns[bank] : &startup.patterns[PROFILE];
+        const Pattern *source = bank < BANK_COUNT ? &patterns[bank] : &patterns[PROFILE];
         memcpy(&controller.active_pattern, source, sizeof controller.active_pattern);
         animation_load_header();
         controller.animation_mode = ANIMATION_LOOP;
@@ -97,7 +97,7 @@ void render_tick(void)
     }
 
     /* While docked, command 33 owns the strip. */
-    if (startup.board.display.mode == DISPLAY_DOCK)
+    if (board.display.mode == DISPLAY_DOCK)
         return;
     blend();
     if (++controller.animation_tick >= controller.playback.interval) {

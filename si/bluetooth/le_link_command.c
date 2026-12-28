@@ -1,5 +1,3 @@
-#pragma code_seg(".text.le.host")
-
 #include "bluetooth/le_link_command.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"

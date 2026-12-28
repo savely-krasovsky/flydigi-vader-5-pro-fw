@@ -6,10 +6,10 @@ from struct import pack
 from addresses import at, field, size
 from machine import MEMCPY, MEMSET, STRLEN, require
 from test_diff_classic_clock import CLOCK, SLOTS
-from test_diff_discovery import DATA, PEER, event, setup
+from test_diff_discovery import DATA, PEER, DiscoveryPort, event, setup
 from test_diff_exchange import TRIM
 from test_diff_lmp_event import notify
-from test_diff_lmp_release import DecoderPort, connected, delays
+from test_diff_lmp_release import connected, delays
 from test_diff_radio import CONFIG
 from test_diff_radio_link import open_link
 from test_diff_sniff import FIRST, SECOND, classic, pop
@@ -33,7 +33,7 @@ def receive(pair, pdu, packet=DATA):
 
 
 def test_lmp_receive(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     for transaction in (0, 1):
         for opcode in (0, 2, 6, 8, 10, 12, 16, 18, 28, 30, 32, 36, 38, 46, 48, 62, 64, 66, 68,
                        70, 72, 74, 76, 78, 80, 84, 88, 90, 92, 94, 96, 110, 114, 116, 120, 122,
@@ -60,7 +60,7 @@ def test_lmp_receive(elf, app):
 
 
 def test_limits(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.write(CONFIG, "H", 9)
         cpu.write(link + field("RadioLink.power"), "BB", 0, 1)
@@ -102,7 +102,7 @@ def test_limits(elf, app):
 
 
 def test_host_request(elf, app):
-    pair, _ = connected(elf, app, DecoderPort)
+    pair, _ = connected(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.write(classic("role"), "B", 1)
     receive(pair, bytes((102,)))
@@ -135,7 +135,7 @@ def test_host_request(elf, app):
 
 
 def test_switch_conflict(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     open_link(pair, 1, 1)
     pair.call("lmp_role_open", FIRST)
     change, = pair.factory.read(classic("role_switch"), "I")
@@ -155,7 +155,7 @@ def test_switch_conflict(elf, app):
 
 
 def test_extended(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     for page in (0, 1, 2):
         features = bytes(range(page, 8+page))
         pdu = bytes([255, 3, page, 2])+features
@@ -210,7 +210,7 @@ def test_extended(elf, app):
 
 
 def test_power_step(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     active = open_link(pair, 1, 0)
     # The power service normally returns 0..2. Supply extra bits to check
     # the width used by the decoder, then move the link before the reply.
@@ -236,7 +236,7 @@ def test_power_step(elf, app):
 def test_test_control(elf, app):
     # Observe link pointer reloads at the allocation and ROM fill boundaries.
     # These substitutions probe the call contract with interrupts masked.
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     other = open_link(pair, 1, 0)
     length = size("TestMode")
     original, replacement = [pair.call("lmp_malloc", length, result=True) for _ in range(2)]
@@ -286,7 +286,7 @@ def test_test_control(elf, app):
 
 
 def test_feature_handoff(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     # A page number is sampled twice. Change it after the ROM copy so
     # the remote destination and the page sent back can be distinguished.
     for page, reply in ((0, 2), (1, 0), (2, 1)):
@@ -396,7 +396,7 @@ def check_calibration(pair, link):
 
 
 def test_vendor(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     pair.windows += ((VENDOR, 8),)
     # A vendor ACK sets just the update bit, independently of calibration.
     for reason, initial in ((101, 0), (102, 0x81000000), (102, 0xffffffff), (103, 0x10000)):
@@ -455,7 +455,7 @@ def check_name_handoff(pair, link, name):
 
 
 def test_name(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     address = b"Flydigi Controller 5"
     for cpu in pair.both:
         cpu.store(at("classic_device", "name"), address.ljust(32, b"\0"))
@@ -517,7 +517,7 @@ def test_name(elf, app):
 
 
 def test_name_completion(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.write(classic("step"), "B", 88)
     pair.call("lmp_query_name", FIRST, 0, 0, result=True)
@@ -601,7 +601,7 @@ def switch_timer_handoff(pair):
 
 
 def switch_rejection_handoff(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     # Keep three live requests so a slot release and a role notification
     # can independently transfer ownership without recycling old storage.
     owners = []
@@ -673,7 +673,7 @@ def complete_during_handoff(pair):
 
 
 def test_roles(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     for role in (0, 1):
         for cpu in pair.both:
             cpu.write(classic("role"), "B", role)
@@ -711,7 +711,7 @@ def test_roles(elf, app):
 
 
 def test_outgoing(elf, app):
-    pair = setup(elf, app, DecoderPort)
+    pair = setup(elf, app, DiscoveryPort)
     pair.windows += ((DATA, 128),)
     link = open_link(pair, 0, 0)
     notify(pair, link, 1)
@@ -747,7 +747,7 @@ def test_outgoing(elf, app):
 
 
 def test_replies(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     pair.call("lmp_cipher_open", FIRST)
     for request in (8, 11, 23, 24, 51, 65):
         for cpu in pair.both:

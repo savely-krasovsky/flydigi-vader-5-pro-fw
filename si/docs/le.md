@@ -38,8 +38,7 @@ or initiator after releasing its peer. The [event IRQ](../bluetooth/le_event_irq
 shares a receive window adjustment between slots. A missed peripheral
 event advances the window by 100 µs and extends it on both sides.
 Tests cover the signed phase boundaries and the refusal to advance
-when the carry would consume the remaining clock. The 920-byte handler
-matches the factory image. The [IRQ test](../tests/diff/test_diff_le_schedule.py)
+when the carry would consume the remaining clock. The [IRQ test](../tests/diff/test_diff_le_schedule.py)
 checks that an extended slot skips legacy completion and that a callback
 can rebind a slot before the new priority is applied. The [link
 test](../tests/diff/test_diff_le_link.py) changes the live counter at wraparound. Both

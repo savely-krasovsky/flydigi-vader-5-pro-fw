@@ -1,5 +1,4 @@
 #include "driver/clock_plan.h"
-#include "reconstruction/catalog.h"
 
 const uint8_t system_voltage[CLOCK_PROFILES] = {7, 8, 10, 12};
 
@@ -29,33 +28,22 @@ unsigned clock_target(unsigned hz)
         target = hz;
     if (target > limits.source)
         target = limits.source;
-    /* The two directions of the divider share one predicated block.
-     * Clamping selects the first, even for a stopped clock, where the
-     * PI32v2 divider returns zero. C division would be undefined. */
-    __asm__("if (%0 >= %1) {\n"
-            "    %0 = %0 / %1 (u)\n"
-            "} else {\n"
-            "    %0 = %1 / %0 (u)\n"
-            "}"
-            : "+r"(target)
-            : "r"(hz));
-    return target * hz;
+    if (hz == 0)
+        return 0;
+    return (target >= hz ? target / hz : hz / target) * hz;
 }
 
-const uint32_t pll_outputs[] = {192000000, 137000000, 320000000, 480000000};
-
-_Static_assert(offsetof(FirmwareCatalog, pll_outputs) == 0x510 &&
-                   sizeof catalog.pll_outputs == sizeof pll_outputs,
-               "PLL outputs");
+static const uint32_t pll_outputs[] = {192000000, 137000000, 320000000, 480000000};
 
 void clock_find_pll(unsigned hz)
 {
+    static const uint8_t prescalers[] = {1, 2, 4, 8}, postscalers[] = {1, 3, 5, 7};
     for (unsigned source = 0; source < 4; source++) {
-        const uint32_t output = catalog.pll_outputs[source];
+        const uint32_t output = pll_outputs[source];
         for (unsigned pre = 0; pre < 4; pre++) {
-            const uint8_t prescale = catalog.literals.pll_prescalers[pre];
+            const uint8_t prescale = prescalers[pre];
             for (unsigned post = 0; post < 4; post++) {
-                const uint8_t postscale = catalog.literals.pll_postscalers[post];
+                const uint8_t postscale = postscalers[post];
                 if (output / prescale / postscale == hz) {
                     pll_source = source;
                     pll_divider = pre * 4 + post;

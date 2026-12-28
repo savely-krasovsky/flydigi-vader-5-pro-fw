@@ -9,6 +9,7 @@ from events import CURRENT, DISPATCHER, voice_event
 from kernel import RUNNING
 from machine import Machine, require
 from test_diff_adc import Conversions
+from test_diff_board_start import compare_io
 from test_diff_event import EVENT, EventPair, EventPort
 from test_diff_kernel import KernelPair
 from test_diff_reset import load_image
@@ -62,11 +63,13 @@ def test_boot(elf, app):
         cpu.start()
     check(a, b)
     pair.check("Application boot")
-    require(a.io == b.io and a.regs == b.regs and a.cycles == b.cycles, "Application I/O")
+    compare_io(a, b, "Application I/O")
     return Counter(app_core=1), a.coverage()
 
 
 class AppPort(EventPort):
+    watched = ((CURRENT, size("SystemEvent")),)
+
     def __init__(self, **options):
         super().__init__(**options)
         self.fail = None
@@ -98,11 +101,8 @@ class AppPair(EventPair):
         super().__init__(elf, app, (*WINDOWS, (DISPATCHER, size("EventDispatcher")),
                                     (CURRENT, size("SystemEvent"))), AppPort)
         self.dongle, self.idle = bind_applications(self)
-        self.bind_returns(20, "semaphore_create", 0x2424, 0x16)
-        self.bind_returns(12, "application_message", 0x10, 0x1A)
         # A local SystemEvent is copied into the queue and read into CURRENT.
         self.otg = self.bind_pointer(at("current_event", "device.value"), "otg_port")
-        self.bind_pointer(self.factory.call_stack-20, "otg_port")
         self.call("mailbox_init")
         for cpu in self.both:
             cpu.write(NAME, "12s", b"app_core")
@@ -249,7 +249,8 @@ class RemoteStart(Machine):
         name = self.symbols["dongle_name"]
         require(self.read(intent, "4I") == (name, 1, 0, 0), "Startup intent")
         require(self.read(result, "i") == (-14,), "Initial result")
-        require((intent, args, result) == (self.call_stack-56, intent+16, intent+36),
+        sp = self.cpu.get_reg("sp")
+        require(all(sp <= address < self.call_stack for address in (intent, args, result)),
                 "Caller-owned request")
         return {"delay": 21, "wait": 0, None: 14}[self.step("post")]
 
@@ -277,12 +278,10 @@ class RemoteStart(Machine):
 
 def check_voice_reads(cpu, records):
     """Only the type and a freshly cleared consumption flag may affect dispatch."""
-    if cpu.ram_order is None:
-        return
     current, consumed = cpu.at(CURRENT), cpu.at(at("current_event", "consumed"))
     incoming = []
     cleared = False
-    for op, address, width, value in cpu.ram_order.events:
+    for op, address, width, value in cpu.watch.events:
         if not current <= address < current + 20:
             continue
         if op == "memcpy destination":
@@ -316,8 +315,6 @@ def dispatch_voice(cpu, dispatcher, owner, callbacks, records):
 
 
 def run_controller_events(pair, idle):
-    pair.bind_returns(16, "event_post", 0x40, 0x68)
-    pair.bind_returns(24, "malloc", 0x0A)
     usb = pair.address("usb_device_dispatch")
     application = pair.address("application_event")
     # AppPair stops the dongle transition before its USB registration.

@@ -139,18 +139,14 @@ void nor_read_id(void)
     nor_leave(0);
 }
 
-/* In BR23 cpu.a, sfc_nop_delay retains the volatile argument store
- * but has no counting loop. Discard its address to avoid a second
- * volatile access. Both the standalone and inlined forms are present. */
+/* The SDK hook has no counting loop. The chip select needs no delay at
+ * this bus rate. */
 void nor_select_delay(volatile uint32_t ticks)
 {
     (void)&ticks;
 }
 
 #pragma code_seg()
-
-/* The SDK reserves one sector for an optional SPI overlay. */
-extern const uint8_t _SPI_CODE_START[], _SPI_CODE_END[];
 
 int flash_open(Device **device)
 {
@@ -169,5 +165,5 @@ int flash_open(Device **device)
         *device = &controller.flash_device;
         controller.flash_device.driver = &controller.flash_ready;
     }
-    return (uintptr_t)_SPI_CODE_END - (uintptr_t)_SPI_CODE_START > FLASH_SECTOR_BYTES;
+    return 0;
 }

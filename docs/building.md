@@ -28,7 +28,7 @@ the SDK, the compiler or `PASS_TIMING`, build into a fresh `OUT`.
 | `make TARGET=main` | `out/main/main.bin` |
 | `make TARGET=controller` | `out/controller/F5-RF-dev.bin` |
 | `make TARGET=dongle` | `out/dongle/F5-Dongle-dev.bin` |
-| `make TARGET=si` | `out/si/application.bin`, for the emulator only. [Do not flash it](../si/README.md) |
+| `make TARGET=si` | `out/si/si.bin`, for the emulator only. [Do not flash it](../si/README.md) |
 | `make -j4 dist` | The files of a release in `out/dist`, without the SI |
 
 The Makefile at the top runs the ones in [main/](../main/Makefile),

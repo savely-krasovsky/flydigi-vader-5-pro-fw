@@ -53,7 +53,9 @@ class Hid(Endpoint):
     def write_record(self, key, src, size, _):
         require(key == 125 and size == 16, "Color record")
         record = self.load(src, size)
-        self.events.append(("write", key, record))
+        self.color_source = src
+        # The caller leaves the last two bytes of its buffer as they were.
+        self.events.append(("write", key, record[:14]))
         self.records[key] = record
         return size
 
@@ -131,15 +133,16 @@ def test_hid(elf, app):
             cpu.write(controller("flags"), "I", enabled << 15)
         colors = rng.randbytes(13)
         receive(b"\x55\xaa\xa0\x60\x50" + colors)
-        # The caller saves five words above the 16-byte color record.
-        # Bytes 14 and 15 of that record keep their previous stack values.
+        # Bytes 14 and 15 of the color record keep their previous stack values.
         stack = rng.randbytes(64)
         for cpu in pair.both:
             cpu.store(cpu.call_stack - len(stack), stack)
         process()
         if enabled:
-            expected = b"\x35" + colors + stack[-22:-20]
-            require(a.records[125] == b.records[125] == expected, "Color record stack tail")
+            for cpu in pair.both:
+                tail = cpu.color_source + 14 - (cpu.call_stack - len(stack))
+                require(cpu.records[125] == b"\x35" + colors + stack[tail:tail+2],
+                        "Color record stack tail")
         receive(b"\x55\xaa\xa1\x60\x50")
         for cpu in pair.both:
             cpu.store(REPLY, PRIOR_REPORT)
@@ -193,12 +196,14 @@ def test_reports(elf, app):
             cpu.write(controller("mode"), "B", mode)
         for interface in (*range(6), 0x100, 0xffff):
             length = pair.call("hid_descriptor_length", interface, result=True)
-            address = pair.call("hid_descriptor", interface, result=True)
+            addresses = [cpu.call("hid_descriptor", interface) for cpu in pair.both]
+            pair.check("hid_descriptor")
             if not length:
-                require(not address and interface not in (0, 3), "Unsupported HID index")
+                require(not any(addresses) and interface not in (0, 3), "Unsupported HID index")
                 continue
-            data = pair.rebuilt.load(address, length)
-            require(data == pair.factory.load(address, length), "USB report descriptor")
+            original, data = (cpu.load(address, length)
+                              for cpu, address in zip(pair.both, addresses, strict=True))
+            require(data == original, "USB report descriptor")
             expected = {("in", 0): 112} if mode == 10 else {
                 **{("in", n): 504 for n in (0x30, 0x21, 0x81)},
                 **{("out", n): 504 for n in (1, 0x10, 0x80, 0x82)},

@@ -3,10 +3,6 @@
 #include "bluetooth/capabilities.h"
 #include "system/fault.h"
 
-/* The first address dispatch is a short call across the two forwarding
- * entries and the adjacent Classic command handler. */
-#pragma code_seg(".text.classic_lmp_code.link")
-
 static inline void forward_request(LmpConnection *connection, const LmpRequest *request)
 {
     if (!connection) {

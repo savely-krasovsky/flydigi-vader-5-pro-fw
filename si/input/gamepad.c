@@ -4,7 +4,7 @@
 #include "input/sample.h"
 #include "link/bluetooth.h"
 #include "reconstruction/ram.h"
-#include "reconstruction/startup.h"
+#include "link/board.h"
 #include "system/message.h"
 #include "system/task_config.h"
 
@@ -73,7 +73,7 @@ void gamepad_sample(void)
         pad->flags |= 1;
     }
     if (board_wake_held()) {
-        startup.board.display_enabled = 1;
+        board.display_enabled = 1;
         pad->wake_delay = 80;
         pad->pending_mode = WAKE_MODE;
         task_post(bt_main_name, BT_POWER_OFF, 0, NULL);

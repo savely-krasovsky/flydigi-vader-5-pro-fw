@@ -121,9 +121,6 @@ void update_erase(uint32_t start, unsigned length)
     erase_pages(address, pages);
 }
 
-/* The directory helpers share short calls in the flash update module. */
-#pragma code_seg(".text.update.directory")
-
 unsigned update_read(void *data, uint32_t address, unsigned length)
 {
     return nor_read(data, address, length);
@@ -157,8 +154,6 @@ int update_validate(const SdEntry *entry)
     uint16_t crc = update_entry_crc(&entry->data_crc);
     return entry->header_crc == crc ? 0 : -1;
 }
-
-#pragma code_seg()
 
 /* The directory passes one complete entry to the SDK chunk loop.
  * The offset advances in bytes, the per-chunk seed uses a word index. */

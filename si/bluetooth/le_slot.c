@@ -1,6 +1,3 @@
-/* Allocation, attachment and setup share the short-call section. */
-#pragma code_seg(".text.le.slot.open")
-
 #include "bluetooth/le_slot.h"
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_timing.h"

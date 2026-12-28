@@ -1,5 +1,4 @@
 #include "usb/endpoint.h"
-#include "system/arithmetic.h"
 #include "reconstruction/initial.h"
 #include "driver/br23.h"
 #include "reconstruction/ram.h"
@@ -15,13 +14,12 @@ void usb_send_report(const uint8_t *buffer, uint8_t length)
 {
     if (controller.input_paused_for_update == 1)
         return;
-    if (!pi32_low_bit_clear(controller.link_state))
+    if (controller.link_state & 1)
         usb_send(buffer, length);
 }
 
 /* EP1 status reads and the mass-storage transmit entry use short
  * branches within the same controller path. */
-#pragma code_seg(".text.usb_tx_status")
 
 static inline uint8_t *tx_buffer(void)
 {
@@ -84,5 +82,3 @@ unsigned mass_send(const uint8_t *data, unsigned length)
 {
     return usb_send(data, length);
 }
-
-#pragma code_seg()

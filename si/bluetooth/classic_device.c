@@ -1,6 +1,5 @@
 #include "bluetooth/classic_device.h"
 #include "bluetooth/controller_log.h"
-#include "reconstruction/catalog.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/commands.h"
@@ -39,7 +38,7 @@ static void read_local_name(uint16_t opcode)
     BR23_ASSERT(name);
     memset(name, 0, NAME_LENGTH);
     memcpy(name, classic_device.name, strlen(classic_device.name));
-    hci_command_complete(opcode, catalog.local_name_fields, 0, name);
+    hci_command_complete(opcode, local_name_fields, 0, name);
     free(name);
 }
 
@@ -94,25 +93,24 @@ int classic_baseband_command(uint16_t opcode, uint8_t *parameters)
         case 0x0c3a: /* Write current IAC LAP */
         case 0x0c3f: /* Set AFH host channel classification */
         case 0x0c6d: /* Write LE host support */
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c09:
-            hci_command_complete(opcode, catalog.literals.opcode_reason, 0,
-                                 classic_device.pin_type);
+            hci_command_complete(opcode, "11", 0, classic_device.pin_type);
             return 1;
         case 0x0c0a:
             classic_device.pin_type = parameters[0];
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c0d:
-            hci_command_complete(opcode, catalog.literals.byte_two_words, 0, 0, 0);
+            hci_command_complete(opcode, "122", 0, 0, 0);
             return 1;
         case 0x0c12:
-            hci_command_complete(opcode, catalog.literals.byte_word_fields, 0, 0);
+            hci_command_complete(opcode, "12", 0, 0);
             return 1;
         case 0x0c13:
             write_local_name(parameters);
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c14:
             read_local_name(opcode);
@@ -120,75 +118,69 @@ int classic_baseband_command(uint16_t opcode, uint8_t *parameters)
         case 0x0c15:
             /* This read also stores the two parameter bytes. */
             classic_device.accept_timeout = bt_read16(parameters, 0);
-            hci_command_complete(opcode, catalog.literals.byte_word_fields, 0,
-                                 classic_device.accept_timeout);
+            hci_command_complete(opcode, "12", 0, classic_device.accept_timeout);
             return 1;
         case 0x0c16:
             classic_device.accept_timeout = bt_read16(parameters, 0);
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c18:
             classic_device.page_timeout = bt_read16(parameters, 0);
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c1a:
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             lmp_scan_enable(parameters[0]);
             return 1;
         case 0x0c1b:
-            hci_command_complete(opcode, catalog.literals.byte_two_words, 0,
-                                 classic_device.page_interval, classic_device.page_window);
+            hci_command_complete(opcode, "122", 0, classic_device.page_interval,
+                                 classic_device.page_window);
             return 1;
         case 0x0c1c:
             classic_device.page_interval = bt_read16(parameters, 0);
             classic_device.page_window = bt_read16(parameters, 2);
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c1d:
-            hci_command_complete(opcode, catalog.literals.byte_two_words, 0,
-                                 classic_device.inquiry_interval, classic_device.inquiry_window);
+            hci_command_complete(opcode, "122", 0, classic_device.inquiry_interval,
+                                 classic_device.inquiry_window);
             return 1;
         case 0x0c1e:
             classic_device.inquiry_interval = bt_read16(parameters, 0);
             classic_device.inquiry_window = bt_read16(parameters, 2);
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c1f:
-            hci_command_complete(opcode, catalog.literals.opcode_reason, 0,
-                                 classic_device.authentication);
+            hci_command_complete(opcode, "11", 0, classic_device.authentication);
             return 1;
         case 0x0c20:
             classic_device.authentication = parameters[0];
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c23:
-            hci_command_complete(opcode, catalog.literals.device_class_fields, 0,
-                                 classic_device.device_class);
+            hci_command_complete(opcode, "13", 0, classic_device.device_class);
             return 1;
         case 0x0c24:
             classic_device.device_class = bt_read24(parameters, 0);
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c25:
-            hci_command_complete(opcode, catalog.literals.opcode_reason, 0, classic_device.voice);
+            hci_command_complete(opcode, "11", 0, classic_device.voice);
             return 1;
         case 0x0c26:
             classic_device.voice = bt_read16(parameters, 0);
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c27:
             /* The encoder's "1H" layout ignores the flush timeout argument. */
-            hci_command_complete(opcode, catalog.literals.byte_handle_fields, 0,
-                                 bt_read16(parameters, 0), 0);
+            hci_command_complete(opcode, "1H", 0, bt_read16(parameters, 0), 0);
             return 1;
         case 0x0c28:
         case 0x0c37:
-            hci_command_complete(opcode, catalog.literals.byte_handle_fields, 0,
-                                 bt_read16(parameters, 0));
+            hci_command_complete(opcode, "1H", 0, bt_read16(parameters, 0));
             return 1;
         case 0x0c2d:
-            hci_command_complete(opcode, catalog.literals.status_fields, 0,
-                                 bt_read16(parameters, 0), 8);
+            hci_command_complete(opcode, "1H1", 0, bt_read16(parameters, 0), 8);
             return 1;
         case 0x0c2e:
             HCI_LMP_INFO("Read synchronous flow control");
@@ -201,7 +193,7 @@ int classic_baseband_command(uint16_t opcode, uint8_t *parameters)
             return 1;
         case 0x0c33:
             host_buffer_size(parameters);
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c36: {
             /* BR23 passes a double to an integer "1H2" descriptor. The
@@ -212,51 +204,49 @@ int classic_baseband_command(uint16_t opcode, uint8_t *parameters)
                 double slots;
                 unsigned words[2];
             } timeout = {.slots = 32000.0};
-            hci_command_complete(opcode, catalog.literals.byte_handle_word, 0,
-                                 bt_read16(parameters, 0), timeout.words[0], timeout.words[1]);
+            hci_command_complete(opcode, "1H2", 0, bt_read16(parameters, 0), timeout.words[0],
+                                 timeout.words[1]);
             return 1;
         }
         case 0x0c38:
-            hci_command_complete(opcode, catalog.literals.opcode_reason, 0,
-                                 classic_device.supported_iac);
+            hci_command_complete(opcode, "11", 0, classic_device.supported_iac);
             return 1;
         case 0x0c39:
             /* The encoder receives the IAC address as its three-byte scalar. */
-            hci_command_complete(opcode, catalog.literals.inquiry_access_fields, 0,
-                                 classic_device.current_iac, (uintptr_t)classic_device.iac);
+            hci_command_complete(opcode, "113", 0, classic_device.current_iac,
+                                 (uintptr_t)classic_device.iac);
             return 1;
         case 0x0c43:
             classic_device.inquiry_scan_type = parameters[0];
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c45:
             classic_device.inquiry_mode = parameters[0];
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c46:
-            hci_command_complete(opcode, catalog.opcode_only, 0, classic_device.page_scan_type);
+            hci_command_complete(opcode, opcode_only, 0, classic_device.page_scan_type);
             return 1;
         case 0x0c47:
             classic_device.page_scan_type = parameters[0];
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c52:
             write_inquiry_response(parameters + 1);
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c55:
-            hci_command_complete(opcode, catalog.literals.opcode_reason, 0,
-                                 hci_info.features[1][0] & 1);
+            hci_command_complete(opcode, "11", 0, hci_info.features[1][0] & 1);
             return 1;
         case 0x0c56:
             if (parameters[0])
                 hci_info.features[1][0] |= 1;
             else
                 hci_info.features[1][0] &= ~1u;
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         case 0x0c58:
-            hci_command_complete(opcode, catalog.literals.opcode_reason, 0, 0);
+            hci_command_complete(opcode, "11", 0, 0);
             return 1;
         default:
             return 0;

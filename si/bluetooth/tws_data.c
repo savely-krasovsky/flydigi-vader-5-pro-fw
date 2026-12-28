@@ -17,9 +17,6 @@ enum {
     LINK_SYNCHRONIZED = 2
 };
 
-/* BR23 groups the data synchronization callbacks in classic_tws_code.
- * The request builder calls the adjacent discard routine with a short call. */
-#pragma code_seg(".text.classic_tws_code.data")
 static void tws_discard_clocks(void)
 {
     TwsDataState *state = &controller.tws_data;
@@ -206,8 +203,6 @@ int tws_data_exchange(LmpConnection *link, uint8_t *data, int length, uint8_t *r
     }
     return sizeof *response + response->count * sizeof *item;
 }
-
-#pragma code_seg()
 
 REGISTER_TWS_CHANNEL(tws_data_channel, 6) = {
     .id = TWS_DATA_CHANNEL,

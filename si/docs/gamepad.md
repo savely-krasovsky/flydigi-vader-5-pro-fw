@@ -5,15 +5,8 @@
 ## Input loop
 
 The [gamepad service](../input/service.c) processes input and dispatches
-one report format per pass. In the layout and application links, LTO
-combines the motor update, HID report builders, Switch request handling
-and Flashplay stages with the input loop.
-The component link keeps the individual stage entries for tests that
-start between instructions of the factory loop. The differential runner
-lists these cases separately. The layout suite combines full calls and these
-stage probes, counting a visited instruction byte just once. The
-independent application runs full calls only, including contact and
-motor checks. The two reports stay separate.
+one report format per pass. The factory image has
+the whole loop in one function, so the tests compare complete passes.
 
 [Input](../input/) expands eight-bit sticks to the full 16-bit range.
 The local stick filter rotates through four samples per axis. After 32
@@ -21,8 +14,7 @@ warmup scans SI still learns local endpoints, then replaces the normalized
 values with the four Main axes. The SPI interrupt can replace the frame
 between any two reads. The [stick tests](../tests/diff/test_diff_stick.py) exercise the
 dead zone, travel limits and these mixed samples at the getter boundaries.
-The three stick routines share one input section under LTO to preserve six
-short calls. The axis getters remain separate and read the live SPI frame.
+The axis getters read the live SPI frame.
 
 The IMU history keeps three samples per axis. Tests follow a sample from
 a `24` request through the history to the Switch report.
@@ -33,9 +25,7 @@ the current report mode. The USB XInput path refreshes the sticks and
 report nine times before taking that sample. The [XInput encoder](../input/reports.c)
 reads right Y, right X, left Y and left X before writing the first report
 byte, then samples each trigger just before writing it. The six reserved
-bytes are cleared individually. The packet writer sees the workspace
-through the address of the incomplete storage type, so the compiler keeps
-byte accesses even at an even offset in the shared buffer.
+bytes are cleared individually.
 [Endpoint tests](../tests/diff/test_diff_endpoint.py) replace the inputs after each
 axis read and each of the 20 byte stores in turn. They check both the
 intermediate and published reports. The shared hat byte first
@@ -67,7 +57,7 @@ bytes in each position and check all 16 bytes sent to the host.
 The [motion mapper](../profile/motion.c) uses a single pair of signed
 coordinates for the whole frame. The tests trace all seven curve call
 sites, including a virtual stick becoming active during the right-stick
-curve. Both arguments point into the same 52-byte local frame. An
+curve. An
 ordinary binding scales the selected stick. A priority binding can
 replace it with a later input and adds its curve bytes as offsets.
 
@@ -116,9 +106,7 @@ The [motor tick](../feedback/rumble.c) updates the latched levels. Main reads
 them through the next Switch exchange. This SI
 revision's local motor output function returns immediately. The ARM
 test runs ten complete input frames after an amplitude request. It checks
-both levels at each frame, then reads the result over SPI. Only the
-component link exposes a separate tick for the tests that start inside
-the original loop. The [Switch decoders](../switch/rumble.c) have
+both levels at each frame, then reads the result over SPI. The [Switch decoders](../switch/rumble.c) have
 separate USB and wireless acceptance rules. Both channels on a given
 transport share a history byte. Wireless tests the original high-band
 bytes against five silent pairs. Setting bit zero of the amplitude byte

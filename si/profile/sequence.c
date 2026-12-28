@@ -73,8 +73,6 @@ void track_sequence(unsigned index, unsigned type)
             axis = 1;
             goto motion;
         motion:
-            /* Carry the sampled byte with its axis through the engagement check. */
-            __asm__("" : "+r"(magnitude) : "r"(axis));
             if (!control->engaged && state->activity[axis] > 0)
                 track->engaged = 1;
             if (track->engaged)
@@ -82,11 +80,8 @@ void track_sequence(unsigned index, unsigned type)
             else
                 y = x = 0;
 
-            /* Read both axis bytes before sign-extending them for scaling. */
-            uint8_t ux = (uint8_t)x, uy = (uint8_t)y;
-            __asm__("" : : "r"(ux), "r"(uy));
-            track->x = track->target_x + (int8_t)ux * track->scale_x / 4;
-            track->y = track->target_y + (int8_t)uy * track->scale_y / 4;
+            track->x = track->target_x + (int8_t)x * track->scale_x / 4;
+            track->y = track->target_y + (int8_t)y * track->scale_y / 4;
             break;
         case 9:
         case 10:

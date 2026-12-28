@@ -2,17 +2,12 @@
 #include "reconstruction/initial.h"
 #include "reconstruction/ram.h"
 #include "system/interrupt.h"
-#include "system/tick.h"
 #include "system/timer_allocate.h"
 #include "system/trace.h"
 #include "system/task_timer.h"
-#include "system/message.h"
 
 Timer timer_pool[2];
 
-/* The system timer section keeps list insertion, task timers and
- * high-priority timers in the same short-call range. */
-#pragma code_seg(".text.system.timer")
 void timer_assign_id(Timer *timer, ListHead *head)
 {
     ListHead *link = head->next;
@@ -71,5 +66,3 @@ uint16_t timer_once(void *argument, TimerCallback callback, uint32_t ms)
     trace_caller();
     return schedule_task_timer(argument, callback, ms, 1);
 }
-
-#pragma code_seg()

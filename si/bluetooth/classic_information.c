@@ -2,7 +2,6 @@
 #include "bluetooth/bytes.h"
 #include "bluetooth/controller_log.h"
 #include "bluetooth/transport.h"
-#include "reconstruction/literals.h"
 
 static const char buffer_fields[] = "12122";
 
@@ -30,13 +29,11 @@ int hci_read_status(uint16_t opcode, const uint8_t *parameters)
     switch (opcode) {
         case READ_LINK_QUALITY:
             HCI_LMP_INFO("Read link quality");
-            hci_command_complete(opcode, literals.status_fields, 0,
-                                 bt_read16(parameters, 0) & HANDLE_MASK, 100);
+            hci_command_complete(opcode, "1H1", 0, bt_read16(parameters, 0) & HANDLE_MASK, 100);
             break;
         case READ_RSSI:
             HCI_LMP_INFO("Read RSSI");
-            hci_command_complete(opcode, literals.status_fields, 0,
-                                 bt_read16(parameters, 0) & HANDLE_MASK, 0);
+            hci_command_complete(opcode, "1H1", 0, bt_read16(parameters, 0) & HANDLE_MASK, 0);
             break;
         case READ_AFH_MAP:
             HCI_LMP_INFO("Read AFH channel map");

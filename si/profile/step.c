@@ -1,16 +1,14 @@
 #include "profile/track.h"
-#include "reconstruction/startup.h"
+#include "profile/mapping.h"
 #include "reconstruction/ram.h"
-#include "system/arithmetic.h"
 
-#pragma code_seg(".text.profile.step")
 void track_load_step(uint8_t index, int8_t step)
 {
     if ((uint8_t)step >= STEP_COUNT) {
         track_release(index);
         return;
     }
-    const MotionStep *entry = &startup.mapping.steps[step];
+    const MotionStep *entry = &mapping.steps[step];
     MotionTrack *track = &controller.tracks[index];
     track->step = entry->type;
     track->x = entry->x * TRACK_SCALE;
@@ -29,17 +27,12 @@ void track_load_step(uint8_t index, int8_t step)
     control->timing.activation = 0;
     control->timing.ticks = 0;
 
-    /* Drag steps run both signed PI32v2 divisions even at duration zero.
-     * The assembler pass predicates the shifts and divisions together.
-     * The zero in r4 also clears activation before either division. */
-    register int32_t dx __asm__("r4") = 0;
-    register int32_t dy __asm__("r6") = 0;
-    if (entry->type == STEP_DRAG) {
-        PI32_DIVIDE_SIGNED(dx, entry->dx * TRACK_SCALE, entry->duration);
-        PI32_DIVIDE_SIGNED(dy, entry->dy * TRACK_SCALE, entry->duration);
+    int32_t dx = 0;
+    int32_t dy = 0;
+    if (entry->type == STEP_DRAG && entry->duration) {
+        dx = entry->dx * TRACK_SCALE / entry->duration;
+        dy = entry->dy * TRACK_SCALE / entry->duration;
     }
     track->dx = dx;
     track->dy = dy;
 }
-
-#pragma code_seg()

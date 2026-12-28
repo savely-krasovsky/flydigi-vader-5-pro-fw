@@ -4,7 +4,6 @@
 #include "bluetooth/le_control.h"
 #include "bluetooth/le_disconnect.h"
 #include "bluetooth/le_meta.h"
-#include "bluetooth/le_service.h"
 #include "bluetooth/le_watchdog.h"
 #include "bluetooth/le_window.h"
 #include "bluetooth/transport.h"
@@ -18,8 +17,6 @@ _Static_assert(sizeof(LeProcedure) == 8 && offsetof(LeProcedure, step) == 4 &&
                    offsetof(LeLink, instant) == 114,
                "LE procedure queue");
 
-/* Refresh completion is a short call into the preceding event handlers. */
-#pragma code_seg(".text.le.procedure")
 void le_finish_procedure(LeLink *link, const struct LeReceive *packet, LeResult result)
 {
     LeProcedure *procedure = &link->procedures[link->read];
@@ -91,7 +88,6 @@ void le_finish_procedure(LeLink *link, const struct LeReceive *packet, LeResult 
     procedure->actions = NULL;
     link->read = link->read == LE_PROCEDURE_SLOTS - 1 ? 0 : link->read + 1;
 }
-#pragma code_seg()
 
 void le_response_expired(void *context)
 {

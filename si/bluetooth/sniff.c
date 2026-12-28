@@ -1,10 +1,8 @@
 #include "bluetooth/sniff.h"
-#include "reconstruction/catalog.h"
 #include "bluetooth/format.h"
 #include "bluetooth/sniff_schedule.h"
 #include "bluetooth/radio_idle.h"
 #include "bluetooth/sniff_window.h"
-#include "bluetooth/commands.h"
 #include "bluetooth/slot_timer.h"
 #include "bluetooth/transport.h"
 #include "system/fault.h"
@@ -16,8 +14,6 @@ enum {
 };
 
 const char sniff_fields[] = "112222";
-_Static_assert(sizeof sniff_fields == sizeof catalog.sniff_fields, "Sniff command format");
-
 #pragma data_seg(".classic_lmp_data")
 uint8_t active_sniff_links = 0;
 LmpConnection *primary_sniff = NULL, *secondary_sniff = NULL;
@@ -117,9 +113,9 @@ void sniff_peer_exit(LmpConnection *connection)
         return;
     if (!connection->role) {
         sniff->state |= SNIFF_STOPPING;
-        lmp_response(connection, literals.unsniff_fields, LMP_ACCEPTED, UNSNIFF_REQUEST);
+        lmp_response(connection, "S11", LMP_ACCEPTED, UNSNIFF_REQUEST);
     } else {
-        lmp_response(connection, literals.opcode_reason, LMP_ACCEPTED, UNSNIFF_REQUEST);
+        lmp_response(connection, "11", LMP_ACCEPTED, UNSNIFF_REQUEST);
         if (sniff->state & SNIFF_ACTIVE)
             sniff_close(connection, true);
         else

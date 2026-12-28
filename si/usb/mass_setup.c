@@ -17,7 +17,7 @@ unsigned mass_setup(UsbDevice *device, UsbRequest *request)
                     break;
                 case USB_GET_INTERFACE: {
                     uint8_t alternate = 0;
-                    usb_stage(device, request, &alternate, 1);
+                    usb_stage(device, request->length, &alternate, 1);
                     break;
                 }
             }
@@ -30,7 +30,7 @@ unsigned mass_setup(UsbDevice *device, UsbRequest *request)
                 controller.usb_rx[1] = mass_receive;
                 USB_CONTROL &= ~USB_EP_DISABLE(1);
                 *lun = 0;
-                usb_stage(device, request, lun, 1);
+                usb_stage(device, request->length, lun, 1);
             } else if (request->request == BULK_RESET)
                 device->phase = USB_IDLE;
             break;

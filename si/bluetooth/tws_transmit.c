@@ -13,8 +13,6 @@ typedef struct {
 _Static_assert(sizeof(Fragment) == 20 && offsetof(Fragment, clock) == 8 &&
                    offsetof(Fragment, data) == 20,
                "TWS fragment");
-
-#pragma code_seg(".text.classic_tws_code.transfer")
 TransmitPacket *tws_tx_alloc(unsigned size)
 {
     TransmitPacket *packet = buffer_alloc(controller.tws_tx, size + sizeof *packet);
@@ -103,5 +101,3 @@ void tws_send_pending(TransmitPacket *out)
         tws_list_append(&out->queue, queue);
     }
 }
-
-#pragma code_seg()

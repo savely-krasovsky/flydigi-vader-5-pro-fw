@@ -1,8 +1,8 @@
 #include "driver/p33.h"
 #include "driver/p33_bus.h"
 
-/* The PMU stays accessible while SFC is offline. Keep this bus in RAM
- * through LTO, including calls between the register and byte layers. */
+/* The PMU stays accessible while SFC is offline, so the whole bus runs
+ * from RAM. */
 #define P33_RAM __attribute__((section(".ram_code.p33")))
 
 enum { BUSY = 1u << 1, START = 1u << 4, READ_CLOCK = 0x5e };

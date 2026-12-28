@@ -179,10 +179,7 @@ void activity_adjust(RadioActivity *activity)
     }
 }
 
-/* The SDK keeps activity dispatch, queue management and idle removal
- * in the controller's link_task_code section. */
-#define LINK_TASK_CODE __attribute__((section(".text.link_task_code")))
-static LINK_TASK_CODE uint8_t activate(RadioActivity *next)
+static uint8_t activate(RadioActivity *next)
 {
     if (current_activity == next)
         return true;
@@ -199,7 +196,7 @@ static LINK_TASK_CODE uint8_t activate(RadioActivity *next)
     return true;
 }
 
-static LINK_TASK_CODE void append_activity(ListHead *entry)
+static void append_activity(ListHead *entry)
 {
     ListHead *head = &runtime.activities;
     ListHead *tail = head->previous;
@@ -211,7 +208,7 @@ static LINK_TASK_CODE void append_activity(ListHead *entry)
 /* On a timer tick, prefer the greatest credit and break ties in queue
  * order. Forcing the current owner only renews its window. A fresh round
  * begins once every unpaused activity has spent its quota. */
-LINK_TASK_CODE void activity_schedule(void *forced)
+void activity_schedule(void *forced)
 {
     RadioActivity *next = forced;
     RadioActivity *item;
@@ -257,7 +254,7 @@ retry:
     }
 }
 
-LINK_TASK_CODE void activity_dequeue(RadioActivity *activity)
+void activity_dequeue(RadioActivity *activity)
 {
     interrupt_lock();
     detach_activity(&activity->entry);
@@ -285,7 +282,7 @@ LINK_TASK_CODE void activity_dequeue(RadioActivity *activity)
     interrupt_unlock();
 }
 
-LINK_TASK_CODE void radio_idle_disable(void)
+void radio_idle_disable(void)
 {
     interrupt_lock();
     if (controller.radio_idle_active & 1) {
@@ -296,7 +293,7 @@ LINK_TASK_CODE void radio_idle_disable(void)
     interrupt_unlock();
 }
 
-LINK_TASK_CODE void activity_enqueue(RadioActivity *activity)
+void activity_enqueue(RadioActivity *activity)
 {
     interrupt_lock();
     for (ListHead *entry = runtime.activities.next; entry != &runtime.activities;
@@ -319,7 +316,7 @@ done:
     interrupt_unlock();
 }
 
-LINK_TASK_CODE void activity_add(RadioActivity *activity)
+void activity_add(RadioActivity *activity)
 {
     interrupt_lock();
     activity_enqueue(activity);

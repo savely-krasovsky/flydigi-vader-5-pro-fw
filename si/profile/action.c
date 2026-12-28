@@ -1,5 +1,5 @@
 #include "profile/track.h"
-#include "reconstruction/startup.h"
+#include "profile/mapping.h"
 #include "reconstruction/ram.h"
 #include <stdbool.h>
 
@@ -41,7 +41,7 @@ static void start_sequence(unsigned row)
         track->active = 0;
         /* The profile can be replaced as soon as the contact is inactive.
          * Read the current record, including its owner, after claiming the slot. */
-        const uint8_t *records = (const uint8_t *)&startup.mapping.buttons;
+        const uint8_t *records = (const uint8_t *)&mapping.buttons;
         const ButtonBinding *binding = (const void *)(records + row * sizeof *binding);
         const volatile uint8_t *type = &binding->type;
         track->type = *type;
@@ -98,7 +98,7 @@ static void drag(unsigned row, int source)
 static void motion_action(unsigned row, int source)
 {
     MappingState *state = &controller.mapping;
-    const MotionBinding *motion = &startup.mapping.motion[row];
+    const MotionBinding *motion = &mapping.motion[row];
     uint8_t released = 0;
     switch ((int8_t)motion->type) {
         case MAP_TOGGLE:
@@ -173,7 +173,7 @@ static void motion_action(unsigned row, int source)
 void mapping_press(int source)
 {
     for (unsigned row = 0; row < BUTTON_BINDINGS; row++) {
-        const ButtonBinding *binding = &startup.mapping.buttons[row];
+        const ButtonBinding *binding = &mapping.buttons[row];
         if ((int8_t)binding->source != source)
             continue;
         if ((int8_t)binding->type <= 0)
@@ -207,7 +207,7 @@ void mapping_press(int source)
         }
     }
     for (unsigned row = 0; row < MOTION_BINDINGS; row++) {
-        const MotionBinding *motion = &startup.mapping.motion[row];
+        const MotionBinding *motion = &mapping.motion[row];
         if ((int8_t)motion->source != source)
             continue;
         if ((int8_t)motion->type <= 0)

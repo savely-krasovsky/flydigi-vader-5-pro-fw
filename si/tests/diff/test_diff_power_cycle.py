@@ -17,7 +17,7 @@ from sleep import IRQ_SYSTEM, PMU_CONTROL, POWER, USB_IDLE
 from test_diff_usb import UsbPair
 from timers import TIMER_RAM
 from usb import COMMAND, CONTROL, IO
-from wakeup import PIN_TABLE, bind_charger_wake, check_board_wake
+from wakeup import PIN_TABLE, bind_charger_wake, bind_wake_profiles, check_board_wake
 
 PAUSED = at("tick_paused")
 SLEEP = at("sleep_cycles")
@@ -101,8 +101,6 @@ class SleepEntry(PowerCycle):
         pass
 
     expire_client = watch_reset = False
-    ordered_windows = (SETTINGS, (SLEEP, 12), (TICKS, 4), (JIFFIES, 4),
-                       (controller("rc_enabled"), 24))
 
     def expect_restart(self, name):
         self.watch_reset = True
@@ -177,8 +175,6 @@ def test_sleep_entry(elf, app):
 
 class PinSleep(PowerCycle):
     """Pulse PA15 while the PMU is busy, using the board's channel 1 setup."""
-
-    ordered_windows = (SETTINGS, (SLEEP, 12), PINS, (TICKS, 4), (JIFFIES, 4))
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -275,9 +271,6 @@ def test_wake_time(elf, app):
 
 class ScheduledSleep(PinSleep, Startup):
     """Latch a PMU period IRQ during standby and drop the line on acknowledgement."""
-
-    ordered_windows = ((POWER, size("PowerState")), PINS, (SCHEDULER, 52), (JIFFIES, 4),
-                       (LOCK_DEPTH, 8), (SLEEP, 12))
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -393,6 +386,7 @@ def test_settings(elf, app):
     windows = (SETTINGS, (CONTROLLER, field("Controller.channel_service")), (BOARD, 4),
                (PIN_TABLE, 44), (at("active_wake"), 4))
     pair = UsbPair(elf, app, windows, PowerCycle)
+    bind_wake_profiles(pair)
     rng = random.Random(0x1E03092)
     for signature, slot, wake, reset, pin in itertools.product((0, 85), (0, 1, 8, 9, 255),
                                                                (198, 255), (2, 3, 6, 7), (57, 58)):
@@ -442,8 +436,6 @@ def test_power_down(elf, app):
         pass
 
     class Shutdown(ShutdownHardware, PowerCycle):
-        ordered_windows = ((at("off_attempts"), 4),)
-
         def __init__(self, **options):
             super().__init__(**options)
             self.shutdown_ports()

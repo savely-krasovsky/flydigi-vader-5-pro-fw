@@ -3,11 +3,12 @@
 from collections import Counter
 
 from addresses import at, size
-from app_stages import CONFIGURATION, DEVICES, FRAME, stage
+from app_stages import CONFIGURATION, DEVICES, FRAME, call_stage, check_frame, stage
 from board import CONTROLLER, controller
 from machine import RETURN, require
 from records import Records
 from test_diff_adc import Conversions
+from test_diff_board_start import compare_io
 from test_diff_reset import load_image
 
 RANDOM = 0x1E3B00
@@ -30,14 +31,15 @@ class Configuration(Records):
         return super().mmio(address, width, write, value)
 
     def read_record(self, key, dst, capacity, _):
-        # Check the actual call frame, including locals the callee never writes.
-        frame = self.call_stack - FRAME
-        require(self.cpu.get_reg("sp") == frame, "Application settings frame")
-        buffers = {101: 192, 604: 156, 6: 155, 607: 128}
-        if key == 102 and dst != TEST:
-            require(dst == frame + 149, "Local address buffer")
-        if key in buffers:
-            require(dst == frame + buffers[key], f"Buffer for record {key}")
+        if self.factory:
+            # Check the actual call frame, including locals the callee never writes.
+            frame = self.call_stack - FRAME
+            require(self.cpu.get_reg("sp") == frame, "Application settings frame")
+            buffers = {101: 192, 604: 156, 6: 155, 607: 128}
+            if key == 102 and dst != TEST:
+                require(dst == frame + 149, "Local address buffer")
+            if key in buffers:
+                require(dst == frame + buffers[key], f"Buffer for record {key}")
         if key == 101:
             require(self.load(dst, 128) == bytes(128), "Name parser workspace")
         if key not in self.records:
@@ -52,7 +54,11 @@ class Configuration(Records):
         return len(data)
 
     def load_config(self, fill=0):
+        # A short record leaves the rest of its local buffer as it was.
         self.store(self.call_stack-FRAME, bytes([fill]) * FRAME)
+        if not self.factory:
+            call_stage(self, CONFIGURATION, DEVICES)
+            return
         # At the end of ADC startup the controller and the literal pool
         # are still live in the task frame on both CPUs.
         self.cpu.set_reg(7, CONTROLLER)
@@ -189,11 +195,11 @@ def test_boot(elf, app):
         cpu.boot()
         cpu.write(at("boot_info", "trim"), "H", 0)
         top = cpu.cpu.get_reg("sp")
-        stop = stage(cpu, DEVICES) if cpu.factory else cpu.symbols["devices_start"]
+        stop = stage(cpu, DEVICES)
         cpu.cpu.add_breakpoint(stop)
         require(cpu.resume(cpu.cpu.pc, 1800000, (stop,)) == stop, "Boot configuration")
-        require(cpu.cpu.get_reg("sp") == top-FRAME, "Application task stack")
+        check_frame(cpu, top, "Application task stack")
         require(next(cpu.samples, None) is None, "Unused trim samples")
     check(a, b)
-    require(a.io == b.io and a.cycles == b.cycles, "Boot address I/O")
+    compare_io(a, b, "Boot address I/O")
     return Counter(boot_config=1), a.coverage()

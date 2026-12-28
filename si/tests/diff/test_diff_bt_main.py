@@ -24,12 +24,6 @@ LE_HANDLE = field("Controller.le_handle")
 
 
 class Bluetooth(Host):
-    # The mode word is cleared in one access before the selected transport
-    # and peer are sampled again. Include the live Controller in this trace.
-    # Include both saved pointers, outgoing arguments, the mailbox,
-    # page address and wake record in the ordered stack trace.
-    ordered_windows = ((CONTROLLER, 5924), (BOARD, 4), (PAIRING, 4), (MODE, 4),
-                       (FRAME, FRAME_SIZE))
     replacement_mode = None
     flag_history = None
     wake_history = None

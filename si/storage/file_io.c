@@ -42,17 +42,3 @@ int file_write(StorageFile *file, const void *data, unsigned length)
     mutex_unlock(&file->mount->mutex);
     return result;
 }
-
-int file_read(StorageFile *file, void *data, unsigned length)
-{
-    int result = 0;
-    WaitResult wait = mutex_lock(&file->mount->mutex, 0);
-    if (file->mount->active) {
-        if (wait != WAIT_OK)
-            return 0;
-        if (file->mount->fs->read)
-            result = file->mount->fs->read(file, data, length);
-    }
-    mutex_unlock(&file->mount->mutex);
-    return result;
-}

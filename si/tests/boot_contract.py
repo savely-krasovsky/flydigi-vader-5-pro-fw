@@ -15,6 +15,7 @@ from timers import TIMER1
 # between the cleared area and the page allocator.
 BSS, USB_BUFFERS, HEAP = 0x6A00, 0x119B4, 0x11B8E
 INITIAL_DATA = 0x28DE
+IRQ_STACK_GUARD = 0x61A0
 UNUSED = 0x5A5A5A5A
 
 # In the 3.6.0.5 SDFILE directory the first byte mapped at SDFILE_ROOT
@@ -24,43 +25,41 @@ APP_OFFSET, CONFIG_SIZE, PROTECTED_END = 0x3000, 0x370, 0x39000
 
 
 def check_geometry(symbols, length):
+    """Check the load addresses and return those of the RAM image and its size."""
     development = symbols.get("__relocate_cfg", 0)
     require(development in (0, 1), "Unexpected cfg_tool.bin relocation mode")
-    stock_end = DATA + DATA_SIZE
-    limit = SDFILE_ROOT + PROTECTED_END - APP_OFFSET - CONFIG_SIZE if development else stock_end
-    load = symbols["__ram_load"]
+    # cfg_tool.bin follows the factory application.
+    limit = (SDFILE_ROOT + PROTECTED_END - APP_OFFSET - CONFIG_SIZE if development
+             else DATA + DATA_SIZE)
+    load, ram_size = symbols["__ram_load"], symbols["__ram_size"]
     require(load == symbols["__flash_end"] and load > FLASH and load % 4 == 0 and
-            symbols["__ram_size"] == DATA_SIZE and load + DATA_SIZE <= limit,
-            "BR23 RAM load")
-    require(FLASH + length == symbols["__external_load"] == load + DATA_SIZE,
+            ram_size % 4 == 0 and load + ram_size <= limit, "BR23 RAM load")
+    require(FLASH + length == symbols["__external_load"] == load + ram_size,
             "Application length")
-    return load
+    return load, ram_size
 
 
 def check_flat(elf, symbols, image):
     require(elf["e_entry"] == symbols["si_reset"] == FLASH, "Image reset vector")
-    load = check_geometry(symbols, len(image))
+    load, ram_size = check_geometry(symbols, len(image))
     require(symbols["__bss_start"] == BSS and symbols["__bss_size"] == USB_BUFFERS-BSS and
             symbols["__heap_start"] == HEAP, "BSS and USB DMA boundaries")
-    allocator = elf.get_section_by_name(".data.allocator")
-    private_start = allocator["sh_addr"] + allocator["sh_size"]
     retained = []
     for section in elf.iter_sections():
         if not section["sh_flags"] & SH_FLAGS.SHF_ALLOC or not section["sh_size"]:
             continue
         start = section["sh_addr"]
         end = start + section["sh_size"]
-        if section.name in (".data.private", ".bss.private"):
-            require(private_start <= start < end <= 0x6144, "Private data outside the reset gap")
         if section["sh_type"] == "SHT_NOBITS":
-            if end <= DATA_SIZE or BSS <= start < end <= USB_BUFFERS:
+            # Zeros in the RAM image, the second BSS range after it and the first.
+            if end <= IRQ_STACK_GUARD or BSS <= start < end <= USB_BUFFERS:
                 continue
             retained.append((start, end, section.name))
         else:
-            require(end <= DATA_SIZE or FLASH <= start < end <= load, section.name)
-            offset = (load+start if end <= DATA_SIZE else start) - FLASH
+            require(end <= ram_size or FLASH <= start < end <= load, section.name)
+            offset = (load+start if end <= ram_size else start) - FLASH
             require(image[offset:offset+end-start] == section.data(), f"Flat image {section.name}")
-    require(sorted(retained) == [(0x61A0, 0x69E8, ".irq_stack"),
+    require(sorted(retained) == [(IRQ_STACK_GUARD, 0x69E8, ".irq_stack"),
                                  (USB_BUFFERS, HEAP, ".bss.usb_dma"),
                                  (0x2C000, 0x2CC00, ".mmu_tlb")], "Objects outside reset ranges")
     dma = elf.get_section_index(".bss.usb_dma")
@@ -73,15 +72,18 @@ def check_flat(elf, symbols, image):
 
 
 def compare_initial_data(stock, image, symbols, pointers):
-    # All other relocated words in the initialized data are already
-    # covered by boot_pointers. Include both lighting upload callbacks.
+    # The state after the allocator has no fixed place in this image. All
+    # other relocated words in the initialized data are covered by
+    # boot_pointers. Include both lighting upload callbacks.
     pointers = deepcopy(pointers)
     if pointers.fields:
         pointers.bind(at("board", "animation.complete"), at("patterns_upload"),
                       symbols["patterns_upload"])
         pointers.bind(at("board", "colors.complete"), at("led_upload"), symbols["led_upload"])
-    original = stock[DATA - FLASH + INITIAL_DATA:]
-    linked = image[symbols["__ram_load"] - FLASH + INITIAL_DATA:]
+    end = symbols["__private_data"]
+    original = stock[DATA - FLASH + INITIAL_DATA:DATA - FLASH + end]
+    load = symbols["__ram_load"] - FLASH
+    linked = image[load + INITIAL_DATA:load + end]
     require(pointers.expected(INITIAL_DATA, original) == linked,
             "Initialized RAM differs before startup")
 

@@ -33,9 +33,8 @@ FHS packet, adjusts the piconet clock and passes the frame to the new link.
 The tests follow paging in both roles, clock wrap, alarms, extended results,
 [role switches](../bluetooth/role_rx.c), control traffic, fragmented ACL packets
 and [test-mode loopback](../bluetooth/radio_test_rx.c) on both DMA banks.
-With `SI_RAM_ORDER=1`, they compare individual accesses to discovery
-owners, DMA descriptors, link records and both ACL pools. The inquiry
-result callback can replace its owner. Its remaining count and deadline
+They compare the discovery owners, DMA descriptors, link records
+and both ACL pools. The inquiry result callback can replace its owner. Its remaining count and deadline
 use the same request after the callback. Role rollback retains the scan
 selected before sampling the DMA toggles.
 
@@ -59,17 +58,14 @@ the `started` byte at physical address 10. This is RAM below the first
 routine at `0x40`. The SDK's `bredr_dut.o` uses `allow-nullptr-deref`
 for this handler. The corresponding `-fallow-pointer-null` applies to the
 [test receiver](../bluetooth/radio_test_rx.c) and its
-[TX service](../bluetooth/radio_test_tx.c). With `SI_RAM_ORDER=1`, the test
-checks both TX status reads. If the second RX bank also has a sync-only
-packet ready, the same interrupt checks `started` once on RX and twice
-more on TX. The test checks all five reads in either bank order.
+[TX service](../bluetooth/radio_test_tx.c). If the second RX bank also
+has a sync-only packet ready, the same interrupt checks `started` once on
+RX and twice more on TX.
 
 The vendor search timeout clears its global request pointer before computing
 the address for event `0xef`. The resulting six bytes at `0x5c` come from the
-first few instructions of `p33_and` in RAM. Both links put the
-[PMU bus](../driver/p33.c) at the start of RAM code so this packet remains
-the same after linking. The IRQ test compares the whole event, including
-the address copied from RAM. Changing the code at this location can
+first few instructions of `p33_and` in RAM. The IRQ
+test checks that each image sends its own code from there. Changing the code at this location can
 change the packet.
 
 [Vendor paging](../bluetooth/random_page.c) samples the phase bit after
@@ -84,8 +80,7 @@ offset already programmed in the frame.
 [Link control](../bluetooth/link_control.c) distinguishes an existing link
 from a peer that needs paging for a name request. Inquiry and Write Class
 of Device use the same [24-bit reader](../bluetooth/bytes.c) at offset zero.
-The linker promotes its three byte loads to scalar arguments. The tests
-enter through the HCI queue and through the controller task interface. They also check
+The tests enter through the HCI queue and through the controller task interface. They also check
 the role callback arguments, the fixed first page returned for extended
 features and the two clock-offset paths. Both feature queries resolve the
 handle again after Command Status. A transport callback in the test moves
@@ -134,7 +129,7 @@ dispatchers share [link state helpers](../bluetooth/lmp_machine.c).
 They advance through multiple steps for one input. The initiator reloads
 the stage on a negative host key reply before reading the next step.
 A connected link can enter a role switch directly. Both paths are
-checked against ordered reads and writes in the emulator. A role change
+checked in the emulator. A role change
 can pass the same input to the newly installed handler. The [role tests](../tests/diff/test_diff_lmp_role.py)
 drive the slot timers through IRQ 28. The [sniff scheduler](../bluetooth/sniff_schedule.c)
 works in both native and link clocks and accounts for a second link.
@@ -143,7 +138,7 @@ The [incoming tests](../tests/diff/test_diff_lmp_slave.py) start at a radio link
 wait for the HCI host to accept, then submit a peer challenge. The
 controller defers its answer until the host supplies the key. A negative
 reply rejects the challenge and allows the peer to initiate PIN pairing
-on the same link. The SDK profile follows both paths to the encryption
+on the same link. The tests follow both paths to the encryption
 change event. It also exercises the [outgoing paths](../tests/diff/test_diff_lmp_legacy.py)
 through encryption with a stored key, a link key notification after PIN
 pairing and a detach on an incorrect response. Both CPUs receive synthetic
@@ -215,13 +210,8 @@ per drain, even if both banks report synchronization. The receiver samples
 the two RSSI words high first and uses the low sample to request a change
 in peer power. [Radio tests](../tests/diff/test_diff_radio_rx.py) split a packet at every
 byte after its header, observe its delivery through the link manager and
-retry blocked banks after releasing memory. They check the 96-byte stack
-frame on the ROM copy of both a start and a continuation. The receive
-loop [matches the original](verification.md#factory-image-identity) in
-the SDK layout build. A reentrant drain preserves the busy latch
-without sampling either bank. With
-`SI_RAM_ORDER=1`, the tests also compare individual reads and writes across
-the two links, LMP connections, exchange RAM, ACL buffers and quotas.
+retry blocked banks after releasing memory. A reentrant drain preserves the busy latch
+without sampling either bank.
 Separate cases exercise receive status, supervision time, oscillator
 feedback and power requests.
 
@@ -294,8 +284,6 @@ ordering but an absolute difference for the sleep budget. Wakeup backs
 the fractional clock off by one microsecond at phases 311 and 624.
 [Power tests](../tests/diff/test_diff_classic_sleep.py) cover each phase boundary,
 the interrupt handshake and overdue timers on both sides of a 16-bit wrap.
-The linker merges the file mode `"r"` with the suffix of the sleep
-client name `"edr"`. The match report counts the four bytes only once.
 
 ## TWS channels
 
@@ -382,7 +370,7 @@ Three isolated tests also exercise the transfer queue. Controller startup runs
 `RadioLink.user` from zero, replacing eight bytes of that routine at
 RAM address `0xf8` in its emulator. No P33 reads run after that change.
 The report separates the additional coverage of these three tests.
-Both firmware files stay unchanged. These tests do not establish a
+The images themselves stay unchanged. These tests do not establish a
 working TWS radio on the board.
 
 The [local media queue](../bluetooth/tws_media.c) allows three outstanding

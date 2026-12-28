@@ -6,10 +6,6 @@
 #include "system/fault.h"
 #include <stdlib.h>
 
-/* The BR23 SDK groups the exit request and sleep callback in
- * classic_lmp_code. The timer chain uses short calls within this group. */
-#define SNIFF_CODE __attribute__((section(".text.classic_lmp_code.sniff")))
-
 enum {
     MINIMUM_SEPARATION = 32,
     IDLE_MARGIN = 12,
@@ -48,7 +44,7 @@ static void schedule_next(LmpConnection *connection, uint8_t adjust)
         slot_timer_schedule(sniff->timer, sniff_wake, connection, delay, native);
 }
 
-SNIFF_CODE void sniff_request_exit(LmpConnection *connection)
+void sniff_request_exit(LmpConnection *connection)
 {
     if (connection->link->link_flags & LINK_TWS || !connection->mode)
         return;
@@ -60,7 +56,7 @@ SNIFF_CODE void sniff_request_exit(LmpConnection *connection)
         lmp_request(connection, opcode_only, UNSNIFF_REQUEST << 1);
 }
 
-SNIFF_CODE void sniff_exit(LmpConnection *connection)
+void sniff_exit(LmpConnection *connection)
 {
     if (connection->mode) {
         if (connection->sniff) {
@@ -72,7 +68,7 @@ SNIFF_CODE void sniff_exit(LmpConnection *connection)
     mode_change(0, connection->handle, 0);
 }
 
-SNIFF_CODE void sniff_sleep(void *context)
+void sniff_sleep(void *context)
 {
     LmpConnection *connection = context;
     uint8_t flags = connection->link->mode_flags;

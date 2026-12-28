@@ -1,5 +1,5 @@
 #include "bluetooth/dispatch.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/format.h"
 #include "bluetooth/le_worker.h"
 #include "bluetooth/le_link_command.h"
 #include "bluetooth/bytes.h"
@@ -77,7 +77,7 @@ static int dispatch_baseband(uint16_t opcode, uint8_t *parameters)
         default:
             return classic_baseband_command(opcode, parameters);
     }
-    hci_command_complete(opcode, catalog.opcode_only, SUCCESS);
+    hci_command_complete(opcode, opcode_only, SUCCESS);
     return 1;
 }
 
@@ -85,28 +85,25 @@ static int information(uint16_t opcode, const uint8_t *parameters)
 {
     switch (opcode) {
         case 0x1001:
-            hci_command_complete(opcode, catalog.local_version_fields, SUCCESS,
-                                 hci_info.hci_version, hci_info.hci_revision, hci_info.lmp_version,
-                                 hci_info.manufacturer, hci_info.lmp_subversion);
+            hci_command_complete(opcode, local_version_fields, SUCCESS, hci_info.hci_version,
+                                 hci_info.hci_revision, hci_info.lmp_version, hci_info.manufacturer,
+                                 hci_info.lmp_subversion);
             break;
         case 0x1002:
-            hci_command_complete(opcode, catalog.literals.supported_command_fields, SUCCESS,
-                                 hci_info.commands);
+            hci_command_complete(opcode, "1c64", SUCCESS, hci_info.commands);
             break;
         case 0x1003:
-            hci_command_complete(opcode, catalog.literals.local_feature_fields, SUCCESS,
-                                 hci_info.features[0]);
+            hci_command_complete(opcode, "1c08", SUCCESS, hci_info.features[0]);
             break;
         case 0x1004: {
             unsigned page = parameters[0];
-            hci_command_complete(opcode, catalog.feature_page_fields, SUCCESS, page,
-                                 LAST_FEATURE_PAGE, hci_info.features[page]);
+            hci_command_complete(opcode, feature_page_fields, SUCCESS, page, LAST_FEATURE_PAGE,
+                                 hci_info.features[page]);
             break;
         }
         case 0x1009:
             bt_format_address(hci_info.address);
-            hci_command_complete(opcode, catalog.literals.local_address_fields, SUCCESS,
-                                 hci_info.address);
+            hci_command_complete(opcode, "1A", SUCCESS, hci_info.address);
             break;
         default:
             return hci_read_buffers(opcode);
@@ -125,7 +122,7 @@ static int testing(uint16_t opcode)
         case 0x1809:
             return 1;
         case 0x1804:
-            hci_command_complete(opcode, catalog.opcode_only, SUCCESS);
+            hci_command_complete(opcode, opcode_only, SUCCESS);
             return 1;
         default:
             return 0;
@@ -175,7 +172,7 @@ void controller_process(Worker *worker)
         if (result >= 2)
             cpu_assert_debug();
         if (!result)
-            hci_command_complete(opcode, catalog.opcode_only, UNKNOWN_COMMAND);
+            hci_command_complete(opcode, opcode_only, UNKNOWN_COMMAND);
         packet_release(request);
     }
     if (packet_pool_empty(hci_controller.commands)) {

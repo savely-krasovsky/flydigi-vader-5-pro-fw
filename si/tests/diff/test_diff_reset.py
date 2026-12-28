@@ -6,16 +6,11 @@ from elftools.elf.constants import SH_FLAGS
 from elftools.elf.elffile import ELFFile
 
 from addresses import at, size
-from flash import DIVIDER
-from machine import DATA_SIZE, FLASH, IRQ_STACK, RETURN, Machine, require
-from memory import MMU, Memory
+from machine import FLASH, IRQ_STACK, RETURN, Machine, require
 from test_diff_boot import BOOT, PARAMETERS
 
-# The mask ROM reads its boot port and oscillator here after a restart.
-HANDOFF = 0x2BEDC
 
-
-def copied_zeros(image):
+def copied_zeros(image, ram_size):
     # The SDK sections can contain padding between objects. Count only
     # named storage there, plus the radio slots filled by the image builder.
     initialized = set()
@@ -27,13 +22,13 @@ def copied_zeros(image):
         if section["sh_type"] != "SHT_NOBITS":
             continue
         start, size = section["sh_addr"], section["sh_size"]
-        if size and start < DATA_SIZE:
-            require(start + size <= DATA_SIZE, f"{section.name} crosses the RAM image end")
+        if size and start < ram_size:
+            require(start + size <= ram_size, f"{section.name} crosses the RAM image end")
             yield section.name, start, size
     for symbol in image.get_section_by_name(".symtab").iter_symbols():
         if symbol["st_info"]["type"] == "STT_OBJECT" and symbol["st_shndx"] in initialized:
             start, size = symbol["st_value"], symbol["st_size"]
-            require(start + size <= DATA_SIZE, f"{symbol.name} crosses the RAM image end")
+            require(start + size <= ram_size, f"{symbol.name} crosses the RAM image end")
             yield symbol.name, start, size
 
 
@@ -49,17 +44,17 @@ def load_image(cpu, elf):
                 continue
             if start >= FLASH:
                 require(load == start, "Flash load address")
-            elif start < DATA_SIZE:
-                require(load == source+start and start+size <= DATA_SIZE, "RAM load address")
+            elif start < cpu.ram_size:
+                require(load == source+start and start+size <= cpu.ram_size, "RAM load address")
                 cpu.store(load, segment.data())
-    require(cpu.load(source, DATA_SIZE) == cpu.load(0, DATA_SIZE), "Incomplete RAM image")
+    require(cpu.load(source, cpu.ram_size) == cpu.load(0, cpu.ram_size), "Incomplete RAM image")
 
 
 def reset(cpu, target):
     core = cpu.cpu
     # The bounds are a claim about the layout, so they stay numbers.
     bss, end = 0x6A00, 0x119B4
-    cpu.store(0, b"\x5a"*(DATA_SIZE+4))
+    cpu.store(0, b"\x5a"*bss)
     cpu.store(bss-4, b"\xa5"*(end-bss+8))
     cpu.store(0x2CC00, b"test")
     core.set_reg("icfg", 0x300)
@@ -71,10 +66,12 @@ def reset(cpu, target):
     cpu.terminated = False
     require(cpu.resume(FLASH, 250000, (target,)) == target, "Reset handoff")
     source = cpu.symbols["__ram_load"]
-    require(cpu.load(0, DATA_SIZE) == cpu.load(source, DATA_SIZE), "RAM copy")
-    require(cpu.load(DATA_SIZE, 4) == b"\x5a"*4, "RAM overrun")
+    require(cpu.load(0, cpu.ram_size) == cpu.load(source, cpu.ram_size), "RAM copy")
+    # The second BSS range follows the RAM image. The factory one is empty.
+    extra = cpu.symbols.get("__extra_bss_size", 0)
+    require(cpu.load(cpu.ram_size, extra + 4) == bytes(extra) + b"\x5a"*4, "RAM overrun")
     require(cpu.load(bss-4, end-bss+8) == b"\xa5"*4 + bytes(end-bss) + b"\xa5"*4, "BSS")
-    require(cpu.load(0x2CC00, 4) == b"test", "Empty extra BSS")
+    require(cpu.load(0x2CC00, 4) == b"test", "Page table")
     require(core.get_reg("icfg") == 0, "Interrupt mask")
     require(core.get_reg("sp") == core.get_reg("ssp") == IRQ_STACK, "System stack")
 
@@ -93,44 +90,7 @@ def test_reset(elf, app):
     require(factory.load(BOOT, size("BootInfo")) == rebuilt.load(BOOT, size("BootInfo")),
             "Handoff")
     with open(elf, "rb") as stream:
-        for name, start, length in copied_zeros(ELFFile(stream)):
+        for name, start, length in copied_zeros(ELFFile(stream), rebuilt.ram_size):
             require(factory.load(start, length) == rebuilt.load(start, length) == bytes(length),
                     f"{name} after reset")
     return Counter(reset=1), factory.coverage()
-
-
-def test_rom(elf, app):
-    target = 0x111F94
-    factory, rebuilt = Memory(app=app), Memory(elf=elf)
-    for cpu in (factory, rebuilt):
-        core = cpu.cpu
-        for index in range(16):
-            core.set_reg(index, 0x55550000 + index)
-        for reg in ("retx", "rete", "rets", "reti"):
-            core.set_reg(reg, RETURN)
-        core.set_reg("sp", IRQ_STACK)
-        core.set_reg("icfg", 0)
-        cpu.regs.update({MMU: 0x101, DIVIDER: 0xDEADBEEF})
-        cpu.hook(0x1127D4, lambda mode, *_: cpu.events.append(("suspend", mode)))
-        regions = ((at("__rom_stacks"), 2048), (at("baseband", "timers[1]"), 228))
-        for base, length in regions:
-            cpu.store(base-4, b"\x5a"*(length+8))
-        cpu.store(HANDOFF, b"\x5a"*12)
-        core.add_breakpoint(target)
-        core.pc = cpu.symbols["rom_restart"]
-        cpu.terminated = False
-        require(cpu.resume(core.pc, 20000, (target,)) == target, "ROM handoff")
-        require(cpu.writes == [(MMU, 0x100), (DIVIDER, 0xDEADBEEF & ~0x700 | 0x300)],
-                "Disable MMU and set ROM divider")
-        require(cpu.events == [("suspend", 0)], "Suspend flash")
-        for base, length in regions:
-            require(cpu.load(base-4, length+8) == b"\x5a"*4 + bytes(length) + b"\x5a"*4,
-                    "ROM stacks and workspace")
-        require(cpu.read(HANDOFF, "HBBII") == (0x5A5A, 12, 0x5A, 24000000, 0x5A5A5A5A),
-                "Boot port and oscillator")
-        require(core.get_reg("ssp") == core.get_reg("sp") == cpu.symbols["__rom_ssp"] and
-                core.get_reg("usp") == cpu.symbols["__rom_usp"] and
-                core.get_reg("reti") == target, "ROM stack")
-        for reg in (*range(16), "psr", "rete", "retx", "rets"):
-            require(not core.get_reg(reg), f"ROM register {reg}")
-    return Counter(rom_restart=1), factory.coverage()

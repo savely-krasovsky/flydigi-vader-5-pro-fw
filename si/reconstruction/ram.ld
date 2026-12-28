@@ -1,18 +1,11 @@
-__flash_start = 0x1e000c0;
-/* The factory RAM copy ends at cfg_tool.bin. The component link has no
- * copy, but its memory monitor still needs the same flash boundary. */
-__factory_cfg_start = 0x1e3541c;
-__fixed_code_size = __factory_cfg_start - __flash_start - __ram_size;
-__flash_end = __ram_load ? __ram_load : __flash_start + __fixed_code_size;
-__ram_code_start = 0;
 /* BR23 keeps both stack guards and the boot handoff outside cleared BSS. */
-.irq_stack ALIGN(__ram_size, 32) (NOLOAD) : AT(ADDR(.irq_stack)) {
-    *(.stack_magic)
+.irq_stack 0x61a0 (NOLOAD) : AT(ADDR(.irq_stack)) {
+    KEEP(*(.stack_magic))
     __irq_stack_bottom = .;
-    *(.stack)
+    KEEP(*(.stack))
     __irq_stack_top = .;
-    *(.stack_magic0)
-    *(.boot_info)
+    KEEP(*(.stack_magic0))
+    KEEP(*(.boot_info))
 }
 ASSERT(__irq_stack_top == 0x69b0, "BR23 interrupt stack")
 
@@ -59,7 +52,7 @@ ASSERT(controller_memory == 0x7310, "Wake state moved controller workspace")
     *(.bss.send_packet) *(.hci_controller_bss)
 }
 .bss.le (NOLOAD) : { *(.ble_ll_bss) }
-.bss.le_controller (NOLOAD) : { *(.bss.le_controller) }
+.bss.le_controller 0xf1e0 (NOLOAD) : { *(.bss.le_controller) }
 ASSERT(SIZEOF(.bss.le_controller) == 0x2144, "LE exchange RAM and slot count")
 .bss.links (NOLOAD) : {
     *(.bss.coexistence_timer) *(.bss.baseband) *(.bss.classic_rx_resumed) *(.bss.connections)
@@ -77,13 +70,15 @@ ASSERT(SIZEOF(.bss.task_lists) == 268 && pending_ready == 0x11764 &&
     *(.mem_bss) *(.bss.mmu_enabled)
     */system/kernel_state.o(.bss.page_*)
     *(.bss.lock_depth) *(.bss.os_ticks) *(.bss.tick_client)
-    */system/tick.o(.bss.*)
+    *(.bss.sleep_cycles) *(.bss.paused_count) *(.bss.tick_paused)
 }
 ASSERT(stacks == 0x117b0 && page_pool == 0x11888, "Kernel startup state")
 ASSERT(page_table == 0x11880 && page_limit == 0x11884, "MMU translation window")
 .bss.clocks (NOLOAD) : {
     */driver/clock.o(.clock_bss)
+    . = ALIGN(4);
     *(.bss.scale_voltage)
+    . = ALIGN(4);
     *(.clock_bss)
     *(.bss.requested_rate)
 }

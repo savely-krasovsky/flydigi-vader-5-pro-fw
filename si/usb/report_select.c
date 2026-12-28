@@ -1,10 +1,6 @@
 #include "usb/hid.h"
 #include "reconstruction/ram.h"
-#include "reconstruction/report_catalog.h"
-
-/* BR23 groups the selectors and primary SETUP handler in one short-call
- * section. The auxiliary interface and generic EP0 staging use long calls. */
-#pragma code_seg(".text.hid_descriptor_length")
+#include "usb/interface.h"
 
 typedef struct {
     const uint8_t *data;
@@ -14,10 +10,8 @@ typedef struct {
 static inline Report active_report(void)
 {
     return controller.mode == MODE_XINPUT
-               ? (Report){report_catalog.xinput_report_descriptor,
-                          sizeof report_catalog.xinput_report_descriptor}
-               : (Report){report_catalog.switch_report_descriptor,
-                          sizeof report_catalog.switch_report_descriptor};
+               ? (Report){xinput_report_descriptor, sizeof xinput_report_descriptor}
+               : (Report){switch_report_descriptor, sizeof switch_report_descriptor};
 }
 
 static inline Report interface_report(unsigned interface)
@@ -49,5 +43,3 @@ void hid_expect_report(UsbDevice *device)
     if (controller.usb)
         device->receive = hid_set_report;
 }
-
-#pragma code_seg()

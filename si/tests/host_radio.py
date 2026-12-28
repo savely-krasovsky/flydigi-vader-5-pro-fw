@@ -65,6 +65,10 @@ class Peripheral(boot_model()):
         boundary = self.cpu.pc
         self.pulse(RX_IRQ)
         require(self.resume(self.cpu.pc, 50000, (boundary,)) == boundary, "LE ISR return")
+        if self.cpu.get_reg("swi_pending"):
+            # A run of single steps also stops between the ISR and the switch
+            # to the tasks that it woke up.
+            require(self.resume(boundary, 50000, (boundary,)) == boundary, "Return to input")
 
     def l2cap_payload(self, packet):
         require(packet, "Empty TX bank")

@@ -2,7 +2,6 @@
 #include "bluetooth/commands.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/notification.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "storage/update.h"
 #include "system/task.h"
@@ -41,7 +40,7 @@ static uint16_t start_image(void)
     if (!controller.input_paused_for_update) {
         controller.input_paused_for_update = 1;
         if (controller.mode_request == 1 && !(controller.disconnect_pending & 1))
-            hci_command(&catalog.hci_commands[WRITE_SCAN_ENABLE], 0);
+            hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
     }
     const SerialFrame *frame = controller.serial_request;
     SerialFrame *reply = &controller.le_reply;
@@ -170,7 +169,7 @@ static uint16_t verify_image(void)
     return HEADER_SIZE + STATUS_SIZE;
 }
 
-static inline __attribute__((always_inline)) uint16_t profile(unsigned command)
+static inline uint16_t profile(unsigned command)
 {
     SerialFrame *reply = &controller.le_reply;
     if (command == SET_PROFILE)
@@ -201,7 +200,7 @@ void serial_receive(void)
     controller.le_received = 0;
     controller.serial_request = &controller.le_write;
     uint16_t length;
-    switch (__builtin_expect(controller.serial_request->opcode, 0)) {
+    switch (controller.serial_request->opcode) {
         case BEGIN_IMAGE:
             length = start_image();
             break;

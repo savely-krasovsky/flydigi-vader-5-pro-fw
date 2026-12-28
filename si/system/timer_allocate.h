@@ -4,7 +4,6 @@
 #include "system/timer_list.h"
 #include "system/heap.h"
 #include "system/task_config.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 
 extern Timer timer_pool[2];
@@ -30,7 +29,7 @@ static inline void timer_assign_owner(Timer *timer, TimerCallback callback)
 {
     timer->task = task_current_name();
     if (!timer->task)
-        timer->task = catalog.core_name;
+        timer->task = core_name;
     /* On wrap, start with the low half of the callback address. The
      * caller still resolves collisions against the selected list. */
     uint16_t id = ++controller.timer_id;

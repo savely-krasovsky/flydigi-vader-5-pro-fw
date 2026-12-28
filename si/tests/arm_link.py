@@ -38,8 +38,8 @@ FLASHPLAY = Output(6, 2, 4, 4, 20)
 def images(elf, app):
     """Only the flat files supply instructions. The ELF names breakpoints."""
     path = Path(elf)
-    image, _, _ = load_flat(path, path.with_suffix(".bin"))
-    require(len(image) == len(app), "Independent application size")
+    image, _ = load_flat(path, path.with_suffix(".bin"))
+    require(len(image) <= len(app), "Application size")
     return (app, None), (image, path)
 
 
@@ -122,7 +122,7 @@ class MainLink:
             for reg in (LDO5V, LVCMP):
                 new.p33.regs[reg] = new.p33.regs.get(reg, 0) | DETECT
         prepare_loader(new)
-        new.dispatch(True, None, oscillator_saved=False)
+        new.dispatch_without_peers(True, None)
         hci = new.start_host(mode.si_mode, 1)
         require(new.load(VM_DATA+72, 8) == entry(121, bytes(4)), "Consume pairing request")
         require(new.load(controller("serial"), 13) == bytes(13), "Volatile serial after reset")

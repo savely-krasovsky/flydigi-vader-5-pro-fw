@@ -15,26 +15,26 @@ from timers import LINE as TIMER1_IRQ
 
 
 def check_limits(symbols):
+    ram_size = symbols["__ram_size"]
     # Removing code can move the RAM copy before its original load address.
-    load = DATA - 4
-    trial = dict(symbols, __ram_load=load, __flash_end=load, __external_load=load + DATA_SIZE)
-    check_geometry(trial, load + DATA_SIZE - FLASH)
+    load = DATA + DATA_SIZE - ram_size - 4
+    trial = dict(symbols, __ram_load=load, __flash_end=load, __external_load=load + ram_size)
+    check_geometry(trial, load + ram_size - FLASH)
     # Check the last legal word and the next one for each flash layout.
     for development, growth in ((0, 0), (1, 2164)):
-        load = DATA + growth
+        load = DATA + DATA_SIZE - ram_size + growth
         trial = dict(symbols, __relocate_cfg=development, __ram_load=load,
-                     __flash_end=load, __external_load=load + DATA_SIZE)
-        check_geometry(trial, load + DATA_SIZE - FLASH)
+                     __flash_end=load, __external_load=load + ram_size)
+        check_geometry(trial, load + ram_size - FLASH)
         for key in ("__ram_load", "__flash_end", "__external_load"):
             trial[key] += 4
         with pytest.raises(AssertionError):
-            check_geometry(trial, load + DATA_SIZE - FLASH + 4)
+            check_geometry(trial, load + ram_size - FLASH + 4)
 
 
 def test_development_image(elf, binary):
-    image, symbols, _ = load_flat(elf, binary)
+    image, symbols = load_flat(elf, binary)
     require(symbols["__relocate_cfg"] == 1, "Development profile")
-    require(symbols["__ram_load"] > DATA, "Sample modules must exercise the expanded image")
     check_limits(symbols)
     link = symbols["sample_app"] + field("Application.link")
     timer = symbols["static_hi_timer_begin"]

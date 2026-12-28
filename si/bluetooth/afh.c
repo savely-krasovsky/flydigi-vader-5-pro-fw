@@ -14,9 +14,6 @@ enum {
     SLOT_PAIR_MASK = 2 * CLOCK_WRAP - 2
 };
 
-/* The BR23 Classic RF section keeps channel programming adjacent to
- * scheduling. An immediate map change jumps directly to afh_apply. */
-#pragma code_seg(".text.classic_rf_code.afh")
 enum { AFH_BYTES = 10, HALF_MAP = AFH_BYTES / 2 };
 _Static_assert(sizeof(((RadioLink *)0)->channel_map) == AFH_BYTES &&
                    sizeof classic_exchange.frequencies[0] == AFH_BYTES * 8,
@@ -129,8 +126,6 @@ arm_timer:
         link->afh_timer = slot_timer_allocate();
     slot_timer_set(link->afh_timer, afh_timeout, link, delay);
 }
-
-#pragma code_seg()
 
 void afh_timeout(void *context)
 {

@@ -1,6 +1,4 @@
 #include "bluetooth/commands.h"
-#include "reconstruction/catalog.h"
-#include "reconstruction/literals.h"
 #include "bluetooth/format.h"
 
 #pragma const_seg(".bt_stack_const")
@@ -27,9 +25,6 @@ const char word_field[] = "2";
 const char opcode_only[] = "1";
 const char extended_features_fields[] = "1H11c08";
 
-_Static_assert(sizeof extended_features_fields == sizeof catalog.extended_features_fields,
-               "Extended features descriptor");
-
 const HciCommand create_connection = {0x0405, create_fields};
 
 const HciCommand hci_commands[HCI_DESCRIPTOR_COUNT] = {
@@ -53,8 +48,8 @@ const HciCommand hci_commands[HCI_DESCRIPTOR_COUNT] = {
     [WRITE_ACCEPT_TIMEOUT] = {0x0c16, word_field},
     [WRITE_PAGE_TIMEOUT] = {0x0c18, word_field},
     [WRITE_SCAN_ENABLE] = {0x0c1a, opcode_only},
-    [WRITE_PAGE_SCAN_ACTIVITY] = {0x0c1c, literals.interval_window},
-    [WRITE_INQUIRY_SCAN_ACTIVITY] = {0x0c1e, literals.interval_window},
+    [WRITE_PAGE_SCAN_ACTIVITY] = {0x0c1c, "22"},
+    [WRITE_INQUIRY_SCAN_ACTIVITY] = {0x0c1e, "22"},
     [WRITE_DEVICE_CLASS] = {0x0c24, class_field},
     [WRITE_INQUIRY_SCAN_TYPE] = {0x0c43, opcode_only},
     [WRITE_INQUIRY_MODE] = {0x0c45, opcode_only},

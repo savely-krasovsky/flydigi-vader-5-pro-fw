@@ -2,8 +2,6 @@
 
 from struct import pack
 
-import pytest
-
 from addresses import at, field
 from machine import require
 from test_diff_discovery import PEER, RANDOM, event
@@ -113,7 +111,6 @@ def exchange(elf, app, initiator_role):
     return counts+other, coverage | offsets
 
 
-@pytest.mark.sdk
 def test_lmp_association(elf, app):
     master, first = exchange(elf, app, 0)
     slave, second = exchange(elf, app, 1)

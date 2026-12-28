@@ -1,6 +1,5 @@
 #include "profile/mapping.h"
 #include "reconstruction/ram.h"
-#include "reconstruction/startup.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -77,7 +76,7 @@ static void index_legacy(MappingState *state, const Mapping *profile)
 void mapping_index(void)
 {
     MappingState *state = &controller.mapping;
-    Mapping *profile = &startup.mapping;
+    Mapping *profile = &mapping;
     for (uint8_t i = 0; i < TRACK_COUNT; i++)
         memset(&controller.tracks[i], 0, sizeof controller.tracks[i]);
     state->toggle = 0;

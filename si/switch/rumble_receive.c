@@ -1,8 +1,6 @@
 #include "switch/rumble.h"
 #include "reconstruction/ram.h"
 
-#pragma code_seg(".text.switch.reports")
-
 void switch_rumble_receive(const uint8_t *data)
 {
     uint8_t *out = (uint8_t *)&controller.switch_rumble;

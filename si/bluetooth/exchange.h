@@ -3,10 +3,6 @@
 
 #include "bluetooth/baseband.h"
 
-/* The BR23 SDK keeps Classic RF frame and slot operations together so
- * the controller can use short calls between adjacent routines. */
-#define CLASSIC_RF_CODE __attribute__((section(".text.classic_rf_code")))
-
 enum { RADIO_SLOTS = 16, RADIO_FRAMES = 3, RADIO_RX_BANKS = 2, RADIO_RX_SIZE = 1024 };
 
 typedef struct {

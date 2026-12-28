@@ -121,7 +121,6 @@ def test_media(elf, app):
     for length in (0, 1, 31, 64, 65, 192):
         pair.call("mass_send", NAME, length, result=True)
         require(pair.factory.packets == pair.rebuilt.packets, "USB mass storage packets")
-    # LTO propagates the failure status directly to the CSW writers.
     # Observe the command itself through the EP1 transmit CSR.
     for delay in (0, 3):
         for cpu in pair.both:

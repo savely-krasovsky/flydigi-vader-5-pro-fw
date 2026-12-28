@@ -1,12 +1,7 @@
 #include "storage/sdfile.h"
-#include "reconstruction/literals.h"
 #include "driver/crc.h"
 #include "system/heap.h"
 #include <string.h>
-
-/* Keep the short calls between name parsing, lookup and opening in
- * one code section while LTO shares the SDFILE address converters. */
-#pragma code_seg(".text.sd.path")
 
 enum {
     ABSOLUTE_OFFSET = 16,
@@ -176,9 +171,9 @@ int sd_open(StorageFile *file, const char *path, const char *mode)
     memset(state, 0, sizeof *state);
     const char *volume = file->volume->name;
     int result;
-    if (!strcmp(volume, literals.app_volume)) {
+    if (!strcmp(volume, "app")) {
         result = open_application(state, path);
-    } else if (!strcmp(volume, literals.res_volume)) {
+    } else if (!strcmp(volume, "res")) {
         result = open_resource(state, path);
     } else {
         /* An unknown volume leaves the handle empty and returns zero. */

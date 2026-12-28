@@ -1,5 +1,4 @@
 #include "switch/calibration.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "storage/records.h"
 #include "switch/color_record.h"
@@ -18,26 +17,26 @@
 #define ERASED(size) {[0 ...(size) - 1] = 0xff}
 #define WHITE        {255, 255, 255}
 
-const SwitchFactory factory_defaults = {.header = ERASED(27),
-                                        .use_colors = 1,
-                                        .reserved = ERASED(4),
-                                        .sensors = SENSORS,
-                                        .before_sticks = ERASED(5),
-                                        .left = LEFT_STICK,
-                                        .right = RIGHT_STICK,
-                                        .before_colors = 0xff,
-                                        .colors = {{50, 50, 50}, WHITE, WHITE, WHITE, 0xff},
-                                        .before_parameters = ERASED(35),
-                                        .horizontal = {-688, 0, 4038},
-                                        .parameters = {PARAMETERS, PARAMETERS},
-                                        .tail = ERASED(22)};
+static const SwitchFactory factory_defaults = {.header = ERASED(27),
+                                               .use_colors = 1,
+                                               .reserved = ERASED(4),
+                                               .sensors = SENSORS,
+                                               .before_sticks = ERASED(5),
+                                               .left = LEFT_STICK,
+                                               .right = RIGHT_STICK,
+                                               .before_colors = 0xff,
+                                               .colors = {{50, 50, 50}, WHITE, WHITE, WHITE, 0xff},
+                                               .before_parameters = ERASED(35),
+                                               .horizontal = {-688, 0, 4038},
+                                               .parameters = {PARAMETERS, PARAMETERS},
+                                               .tail = ERASED(22)};
 
-const UserCalibration user_defaults = {.left_tag = {0xb2, 0xa1},
-                                       .left = LEFT_STICK,
-                                       .right_tag = {0xb2, 0xa1},
-                                       .right = RIGHT_STICK,
-                                       .sensor_tag = {0xb2, 0xa1},
-                                       .sensors = SENSORS};
+static const UserCalibration user_defaults = {.left_tag = {0xb2, 0xa1},
+                                              .left = LEFT_STICK,
+                                              .right_tag = {0xb2, 0xa1},
+                                              .right = RIGHT_STICK,
+                                              .sensor_tag = {0xb2, 0xa1},
+                                              .sensors = SENSORS};
 
 void switch_load_colors(void)
 {
@@ -50,7 +49,7 @@ void switch_load_colors(void)
         for (unsigned i = 0; i < sizeof controller.colors; ++i)
             colors[i] = saved[i];
     } else {
-        const uint8_t *defaults = (const uint8_t *)&catalog.reports.factory_defaults.colors;
+        const uint8_t *defaults = (const uint8_t *)&factory_defaults.colors;
         for (unsigned i = 0; i < sizeof controller.colors; ++i)
             colors[i] = defaults[i];
     }
@@ -64,7 +63,7 @@ void switch_load_calibration(void)
     /* SI accepts either matching byte of the horizontal X offset. */
     const uint8_t *horizontal = (const uint8_t *)factory->horizontal;
     if (horizontal[0] != 0x50 && horizontal[1] != 0xfd)
-        memcpy(factory, &catalog.reports.factory_defaults, sizeof *factory);
+        memcpy(factory, &factory_defaults, sizeof *factory);
 
     uint8_t *colors = (uint8_t *)&factory->colors;
     for (unsigned i = 0; i < sizeof factory->colors; ++i)
@@ -75,7 +74,7 @@ void switch_load_calibration(void)
         user[i] = 0xff;
 
     uint8_t *calibration = (uint8_t *)&controller.switch_user.calibration;
-    const uint8_t *defaults = (const uint8_t *)&catalog.user_defaults;
+    const uint8_t *defaults = (const uint8_t *)&user_defaults;
     const size_t sticks = offsetof(UserCalibration, sensors);
     for (unsigned i = 0; i < sticks; ++i)
         calibration[i] = defaults[i];

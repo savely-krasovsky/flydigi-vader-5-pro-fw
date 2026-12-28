@@ -4,10 +4,10 @@ from addresses import at, field, size
 from machine import require
 from test_diff_acl_receive import enqueue
 from test_diff_discovery import DATA, PEER, READY, DiscoveryPort, event, intervals, setup
-from test_diff_exchange import ALLOCATED, EXCHANGE
+from test_diff_exchange import ALLOCATED
 from test_diff_link_control import ROLE
 from test_diff_radio_link import open_link
-from test_diff_sniff import FIRST, LINKS, SNIFF, classic, pop
+from test_diff_sniff import FIRST, SNIFF, classic, pop
 from test_diff_voice import open_voice
 from timers import HANDLER
 
@@ -17,16 +17,6 @@ IDLE = bytes.fromhex("fe 02 0000")
 # The variables of both controllers follow each other. The core has too few
 # memory regions to watch each of them on its own.
 STATE = at("radio_config"), at("msbc_sequence") + 4 - at("radio_config")
-
-
-class DecoderPort(DiscoveryPort):
-    # Check both the PDU and the controller state across callbacks which
-    # can replace a link or recycle a packet while handling a request.
-    ordered_windows = (*DiscoveryPort.ordered_windows, STATE,
-                       (EXCHANGE, size("ClassicExchange")),
-                       (at("acl_tx_pool"), size("acl_tx_pool")),
-                       (at("acl_rx_pool"), size("acl_rx_pool")), (FIRST, size("connections")),
-                       (DATA, LINKS+640-DATA))
 
 
 def connected(elf, app, port=DiscoveryPort, *, reserved_frames=0):
@@ -52,7 +42,7 @@ def delays(pair, *ticks):
 
 
 def test_lmp_release(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
 
     def command(opcode, *options):
         for cpu in pair.both:
@@ -101,7 +91,7 @@ def test_lmp_release(elf, app):
 
 
 def test_pending(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     open_voice(pair, 2, 7, 12, link=link)
     timeout = pair.call("timer_once", FIRST, HANDLER, 1000, result=True)
     require(timeout and intervals(pair) == [1000], "One pending timeout")
@@ -172,7 +162,7 @@ def test_pending(elf, app):
 def disconnect_audio(elf, app):
     # Let receive and detach publish the ownership flags themselves.
     # The second audio packet is still in the radio queue at disconnect.
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     rx_pool, used = at("acl_rx_pool"), at("acl_rx_quotas", "[0].used")
     initial = pair.call("buffer_largest", rx_pool, result=True)
     for cpu in pair.both:
@@ -205,7 +195,7 @@ def disconnect_audio(elf, app):
 
 
 def test_timeout(elf, app):
-    pair, _ = connected(elf, app, DecoderPort)
+    pair, _ = connected(elf, app, DiscoveryPort)
     for required, enabled in ((0, 0), (1, 4), (1, 0)):
         for cpu in pair.both:
             cpu.write(classic("state"), "I", 2)

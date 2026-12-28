@@ -7,9 +7,9 @@ from machine import require
 from test_diff_activity import CURRENT, HEAD, TIMER, define
 from test_diff_classic_clock import CLOCK, SLOTS, STATE, fire
 from test_diff_classic_start import VOICE
-from test_diff_discovery import DATA
+from test_diff_discovery import DATA, DiscoveryPort
 from test_diff_exchange import BASE, EXCHANGE, radio_frame
-from test_diff_radio_rx import ReceivePort, expect_radio_assert
+from test_diff_radio_rx import expect_radio_assert
 from test_diff_sniff import FIRST, LINKS, SECOND, radio_link, setup
 
 
@@ -180,7 +180,7 @@ def test_links(elf, app):
     counts, reached = pair.results()
 
     # Less than one EscoLink remains in the controller's 3 KiB pool.
-    pair = setup(elf, app, ReceivePort)
+    pair = setup(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.write(DATA, "10BHH", 9, 0x72, 2, 4, 12, 2, 7, 12, 2, 0, 32, 60)
     require(pair.call("bt_malloc", 2960, result=True), "Reserve the TX pool")
@@ -193,10 +193,10 @@ def test_links(elf, app):
 def test_packets(elf, app):
 
     pair = setup(elf, app)
-    pair.windows += ((at("msbc_sequence"), 2),)
+    pair.windows += ((at("msbc_sequence"), 1), (at("previous_voice_bank"), 1))
     for cpu in pair.both:
-        require(cpu.read(at("msbc_sequence"), "BB") == (0, 0x55),
-                "Initial mSBC sequence and previous bank")
+        require(cpu.read(at("msbc_sequence"), "B") == (0,), "Initial mSBC sequence")
+        require(cpu.read(at("previous_voice_bank"), "B") == (0x55,), "No previous bank")
     pair.call("slot_timer_allocate", result=True)
     voice = open_voice(pair, 2, 7, 12)
     fire(pair, 102, 2)
@@ -252,7 +252,7 @@ def test_packets(elf, app):
 
 
 def voice_pressure(elf, app, quota):
-    pair = setup(elf, app, ReceivePort)
+    pair = setup(elf, app, DiscoveryPort)
     pair.call("slot_timer_allocate", result=True)
     voice = open_voice(pair, 2, 7, 12)
     fire(pair, 102, 2)

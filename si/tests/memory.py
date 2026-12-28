@@ -1,7 +1,7 @@
 """BR23 page table and the memory phase of SI startup."""
 
 from addresses import at
-from machine import IRQ_STACK, Machine, RETURN, require
+from machine import IRQ_STACK, Machine, require
 from p33 import CONTROL, DATA, P33, WRITE
 
 MMU = 0x100300
@@ -32,10 +32,10 @@ class Memory(Machine):
             raise AssertionError("Unexpected processor reset")
 
     def fill(self, dst, value, size, unused):
-        # Both CPUs inline MMU and stack setup. The first guard fill is
-        # the boundary before board startup touches the power controller.
+        # The first guard fill is the boundary between the MMU and stack
+        # setup and the board startup, which touches the power controller.
         if self.starting_memory and (dst, value, size) == (self.at(STACK_GUARD), 0x5A, 16):
-            self.cpu.set_reg("rets", RETURN)
+            self.abandon()
             return dst
         return super().fill(dst, value, size, unused)
 

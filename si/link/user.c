@@ -11,7 +11,6 @@
 #include "lighting/indicator.h"
 #include "lighting/render.h"
 #include "reconstruction/ram.h"
-#include "system/arithmetic.h"
 #include "system/message.h"
 #include "system/task_config.h"
 #include <stdbool.h>
@@ -36,7 +35,7 @@ static void indicator_tick(void)
      * and idle checks. Each check samples the shared flags. */
     const volatile Controller *pad = &controller;
     ++controller.indicator_ticks;
-    if (__builtin_expect(pad->flags & INDICATOR_DISABLED, 0))
+    if (pad->flags & INDICATOR_DISABLED)
         return;
     ++controller.indicator_time;
     /* The pending mode and the indicator byte are sampled together,
@@ -138,7 +137,7 @@ static uint8_t retry_timeout(void)
             /* The radio can update the shared delay after each
              * disconnect sample, even before the count expires. */
             const volatile Controller *pad = &controller;
-            bool ready = pi32_low_bit_clear(pad->disconnect_pending);
+            bool ready = !(pad->disconnect_pending & 1);
             if (ready && !remaining) {
                 bluetooth_disconnect();
                 controller.flags |= RETRY_DISCONNECT;
@@ -243,7 +242,7 @@ void user_task(void)
     for (;;) {
         if (task_wait(message) != MESSAGE_RECEIVED)
             continue;
-        if (__builtin_expect(message[0] == USER_START, 0)) {
+        if (message[0] == USER_START) {
             controller.stopping = 0;
             task_delay(1);
         } else if (message[0] == USER_TICK) {
@@ -263,9 +262,6 @@ void user_task(void)
                     controller.input_paused_for_update = 0;
                 }
             } else {
-                /* Keep the stop message live across input processing.
-                 * BR23 loads its ID before the zero used by the tick handlers. */
-                __asm__ volatile("" : : "r"(USER_STOP));
                 service_inputs(page_address);
             }
         } else {

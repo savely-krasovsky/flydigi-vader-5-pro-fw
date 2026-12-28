@@ -1,7 +1,5 @@
-#include "reconstruction/literals.h"
 #include "system/task_config.h"
 #include "usb/mass.h"
-#include "usb/media.h"
 
 void mass_wake(UsbDevice *device)
 {

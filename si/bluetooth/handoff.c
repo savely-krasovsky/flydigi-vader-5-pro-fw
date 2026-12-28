@@ -10,15 +10,14 @@
 
 /* Discovery shutdown and the first ACL receive banks share a Classic RF
  * region. Inquiry stop uses a local call to the alarm helper. */
-#define HANDOFF_CODE __attribute__((section(".text.classic_rf_code.handoff")))
 
-HANDOFF_CODE void discovery_cancel_alarm(void)
+void discovery_cancel_alarm(void)
 {
     BT_INTERRUPT_CLEAR |= BT_DISCOVERY_ALARM;
     BT_INTERRUPT_MASK &= ~BT_DISCOVERY_ALARM;
 }
 
-HANDOFF_CODE void radio_stop_random_page(void)
+void radio_stop_random_page(void)
 {
     interrupt_lock();
     if (random_page) {
@@ -37,7 +36,7 @@ HANDOFF_CODE void radio_stop_random_page(void)
     interrupt_unlock();
 }
 
-HANDOFF_CODE void radio_prepare_rx(RadioLink *link, unsigned bank)
+void radio_prepare_rx(RadioLink *link, unsigned bank)
 {
     /* Publish both DMA offsets to one descriptor. Recheck ownership before enabling RX. */
     RadioFrame *frame = link->frame;
@@ -48,7 +47,7 @@ HANDOFF_CODE void radio_prepare_rx(RadioLink *link, unsigned bank)
     link->rx_buffer[bank] = buffer;
 }
 
-HANDOFF_CODE void radio_stop_inquiry(void)
+void radio_stop_inquiry(void)
 {
     struct Inquiry *request = inquiry;
     if (!request)

@@ -1,5 +1,5 @@
 #include "switch/report_input.h"
-#include "reconstruction/catalog.h"
+#include "switch/report.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
 #include "input/motion.h"
@@ -27,7 +27,7 @@ void switch_send_standard(void)
     StandardPacket *packet = malloc(SWITCH_PACKET_CAPACITY);
     controller.hid_length = sizeof packet->report;
     hid_input_header(sizeof packet->report, &packet->header);
-    const uint8_t *src = (const uint8_t *)&catalog.standard_report;
+    const uint8_t *src = (const uint8_t *)&standard_report;
     uint8_t *out = (uint8_t *)packet;
     /* Latch IMU mode before the copy. Without motion the report keeps
      * all three samples from the template. */

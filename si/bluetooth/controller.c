@@ -29,7 +29,6 @@ static const char hci_worker_name[] = "hci_controller";
 
 /* These workers share the existing btctrler task. The first registration
  * and last removal therefore require no RTOS task creation or deletion. */
-#pragma code_seg(".text.hci_controller_code")
 static int controller_start(WorkerDispatch run, unsigned id)
 {
     (void)run;
@@ -57,8 +56,6 @@ static int controller_wake(void)
     task_post(controller_name, 255, 0, NULL);
     return 0;
 }
-
-#pragma code_seg()
 
 WorkerGroup controller_workers = {
     .start = controller_start,
@@ -119,7 +116,7 @@ void controller_receive(int type, const uint8_t *packet, int size)
 
 /* The secondary ACL entry point queries both handle spaces. The direct
  * transport callback above stops after the first LE match. */
-__attribute__((noinline)) void controller_route_acl(const uint8_t *packet, unsigned size)
+void controller_route_acl(const uint8_t *packet, unsigned size)
 {
     unsigned handle = bt_read16(packet, 0) & HANDLE_MASK;
     if (le_find(handle))

@@ -1,5 +1,4 @@
 #include "input/gamepad.h"
-#include "reconstruction/catalog.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
@@ -27,10 +26,7 @@ static void home_button(void)
 {
     if (!(controller.buttons & (1u << PAD_HOME))) {
         if ((*link_flags & HOME_RELEASED) && controller.home_ticks >= 2) {
-            /* Keep the two tap bounds separate before sampling disconnect_pending. */
-            unsigned ticks = controller.home_ticks;
-            __asm__("" : : "r"(ticks));
-            if (ticks < 400 && (controller.disconnect_pending & 1) &&
+            if (controller.home_ticks < 400 && (controller.disconnect_pending & 1) &&
                 controller.mode == MODE_BLUETOOTH)
                 hid_send_status(0);
         }
@@ -44,7 +40,7 @@ static void home_button(void)
         !(*link_flags & HOME_CONNECT)) {
         *link_flags |= HOME_CONNECT;
         controller.pending_mode = PENDING_CONNECT;
-        task_post(catalog.bt_main_name, BT_CONNECT, 0, NULL);
+        task_post(bt_main_name, BT_CONNECT, 0, NULL);
     }
     if (controller.home_ticks == 2) {
         if (controller.disconnect_pending && controller.mode == MODE_BLUETOOTH)
@@ -116,10 +112,7 @@ static uint8_t direction(uint32_t buttons)
         pad |= RIGHT;
     if (buttons & (1u << PAD_DOWN))
         pad |= DOWN;
-    /* On the last direction the mask precedes the shift. */
-    unsigned left = buttons & (1u << PAD_LEFT);
-    __asm__("" : : "r"(left));
-    if (left)
+    if (buttons & (1u << PAD_LEFT))
         pad |= LEFT;
     volatile uint8_t *hat = &controller.hat;
     *hat = pad;
@@ -166,7 +159,7 @@ static void switch_service(uint32_t buttons, uint8_t hat)
     if (controller.disconnect_pending && controller.switch_mode == SWITCH_EXTENDED &&
         !(controller.report_flags & ADVERTISING_STOPPED)) {
         controller.report_flags |= ADVERTISING_STOPPED;
-        hci_command(&catalog.hci_commands[LE_SET_ADV_ENABLE], 0);
+        hci_command(&hci_commands[LE_SET_ADV_ENABLE], 0);
         controller.reconnect = 0;
     }
 }
@@ -208,7 +201,7 @@ void gamepad_service(void)
         xbox_update(sample.buttons, hat, sample.lt, sample.rt);
         return;
     }
-    if (__builtin_expect(mode == MODE_FLASHPLAY, true)) {
+    if (mode == MODE_FLASHPLAY) {
         FlashplayInput input;
         flashplay_frame(&input);
     }

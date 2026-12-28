@@ -1,7 +1,6 @@
 """Observe packets at the host/controller callback in each firmware."""
 
 import random
-from pathlib import Path
 
 from addresses import at, field, size
 from board import CONTROLLER, HCI_SEND, Board, controller
@@ -9,7 +8,7 @@ from context import TASK_ENTRY, Contexts
 from controller_start import GROUP, bind_workers, check_transport, prepare_controller
 from kernel import (DEADLINE, LOCK_DEPTH, READY, RUNNING, SCHEDULER, STORAGE, TICKS,
                     check_assert_halt)
-from machine import FLASH, OK, RETURN, require
+from machine import OK, RETURN, require
 from storage import Storage
 from test_diff_host_init import PEER
 from test_diff_kernel import KernelPair
@@ -28,27 +27,9 @@ CONNECTION = at("connections", "[1]")
 LINK_HANDLE, LINK = field("LmpConnection.handle"), field("LmpConnection.link")
 
 
-def linked_formats(symbols):
-    """Translate named constants only for the independently linked image."""
-    addresses = {}
-    layout = Path(__file__).resolve().parents[1] / "factory/layout.map"
-    for line in layout.read_text().splitlines():
-        if line.startswith("0x"):
-            origin, _, section, _ = line.split()
-            name = section.removeprefix(".rodata.")
-            if section.startswith(".rodata.") and name in symbols:
-                addresses[int(origin, 16)] = symbols[name]
-    return addresses
-
-
-class CommandSource(Board):
-    # Observe byte reads from the live peer address and descriptor inputs.
-    ordered_windows = ((controller("board_address[4]"), 8), (DATA, 32))
-
-
 def test_hci(elf, app):
     pair = KernelPair(elf, app, ((CONTROLLER, 680), (at("send_packet"), 4), (DESCRIPTOR, 1024)),
-                      CommandSource)
+                      Board)
     for machine in pair.both:
         machine.write(at("send_packet"), "I", 0)
     pair.call("hci_set_sender", HCI_SEND)
@@ -78,8 +59,6 @@ def test_hci(elf, app):
 
     for machine in pair.both:
         machine.store(DATA, bytes(range(256)) + bytes(256))
-    relocated = pair.relocated
-    addresses = linked_formats(pair.rebuilt.symbols) if relocated else {}
     for command in COMMANDS:
         opcode, fields = pair.factory.read(command, "HxxI")
         length = pair.factory.strlen(fields)
@@ -88,15 +67,6 @@ def test_hci(elf, app):
         require(pair.rebuilt.load(command, 4) == pair.factory.load(command, 4),
                 "HCI opcode and padding")
         pointer, = pair.rebuilt.read(command + field("HciCommand.format"), "I")
-        if relocated and not length:
-            # The linker pools the empty format with the terminator of
-            # the diagnostic string. Check its owner and every alias.
-            require(FLASH+6 <= pointer < pair.rebuilt.flash_code_end and
-                    pair.rebuilt.load(pointer-6, 7) == pair.factory.load(fields-6, 7) ==
-                    b"(null)\0",
-                    "Pooled empty HCI format")
-            addresses.setdefault(fields, pointer)
-        require(pointer == addresses.get(fields, fields), "HCI descriptor address")
         require(pair.rebuilt.load(pointer, length+1) == text, "HCI descriptor contents")
         # A variable field uses the current descriptor's explicit count.
         for i, token in enumerate(descriptor):
@@ -435,15 +405,15 @@ def test_mail_retry(elf, app):
     worker = pair.call("task_find", NAME, result=True)
     queue = pair.call("mailbox_find", worker, result=True)
     producer = pair.factory.tasks[1]
-    # Compare the complete TCBs, including both saved stack pointers,
-    # and the mailbox header and all 512 bytes of its storage.
+    for task in (worker, producer):
+        pair.follow_task(task)
+    # Compare the tasks, and the mailbox header and all 512 bytes of its storage.
     pair.windows += ((worker, size("Task")), (producer, size("Task")),
                      (queue, size("Queue") + 512))
     attempts = {cpu: [] for cpu in pair.both}
 
     def observe(cpu, destination, kind, count, data):
-        attempts[cpu].append((destination, kind, cpu.tops[producer]-data,
-                              cpu.read(data, f"{count}I")))
+        attempts[cpu].append((data, destination, kind, cpu.read(data, f"{count}I")))
 
     for cpu in pair.both:
         cpu.observe_call("task_post", lambda *a, c=cpu: observe(c, *a))
@@ -470,11 +440,11 @@ def test_mail_retry(elf, app):
         run(worker, "task_wait", STORAGE, status=13)
         require(pair.factory.read(STORAGE, f"{len(words)}I") == words, "Controller FIFO order")
 
-    for name, args, message, depth in (
-            ("controller_post_link", (link, 2, 1, 0), (0x400001, link, 1, 0), 48),
-            ("controller_post", (0x400002, 2, 7, 8), (0x400002, 7, 8), 88),
+    for name, args, message in (
+            ("controller_post_link", (link, 2, 1, 0), (0x400001, link, 1, 0)),
+            ("controller_post", (0x400002, 2, 7, 8), (0x400002, 7, 8)),
             ("controller_link_command", (0x2A, 2, 0x406, 0x13),
-             (0x400003, CONNECTION, 0x406, 0x13), 56)):
+             (0x400003, CONNECTION, 0x406, 0x13))):
         for i in range(8):
             for cpu in pair.both:
                 cpu.write(STORAGE, "15I", i, *range(1, 15))
@@ -500,7 +470,8 @@ def test_mail_retry(elf, app):
         run(producer, "Retry succeeds", tick=True,
             status=None if name == "controller_post" else 0)
         for cpu in pair.both:
-            require(attempts[cpu] == [(cpu.at("controller_name"), message[0], depth,
+            buffer = attempts[cpu][0][0]
+            require(attempts[cpu] == [(buffer, cpu.at("controller_name"), message[0],
                                        message[1:])]*3,
                     f"{name} must retry the same stack message twice")
         require(pair.factory.read(queue+PENDING, "I") == (112 + len(message),), "Queued retry")

@@ -1,10 +1,7 @@
-/* The registry and its inline list operations use the same BR23
- * short calls for pool insertion, queue startup and registration. */
-#pragma code_seg(".text.append_listener")
 #include "system/event.h"
 #include "system/init.h"
 #include "system/event_dispatch.h"
-#include "reconstruction/startup.h"
+#include "reconstruction/initial.h"
 #include "base/list.h"
 #include "driver/crc.h"
 #include "driver/p33.h"
@@ -19,27 +16,27 @@ enum { NO_KEY = 255, NO_MEMORY = -12 };
 
 void append_listener(Listener *listener)
 {
-    list_insert_tail(&listener->link, &startup.events.handlers);
+    list_insert_tail(&listener->link, &events.handlers);
 }
 
 int event_queue_create(void)
 {
-    startup.events.queue = malloc(sizeof(EventQueue) + EVENT_BUFFER_SIZE);
-    if (!startup.events.queue)
+    events.queue = malloc(sizeof(EventQueue) + EVENT_BUFFER_SIZE);
+    if (!events.queue)
         return NO_MEMORY;
-    event_queue_init(startup.events.queue, (uint8_t *)(startup.events.queue + 1));
+    event_queue_init(events.queue, (uint8_t *)(events.queue + 1));
     return 0;
 }
 
 int event_start(void)
 {
-    if (startup.events.initialized)
+    if (events.initialized)
         return 0;
-    startup.events.initialized = 1;
-    startup.events.suppressed_key = NO_KEY;
-    startup.events.owner = NULL;
-    startup.events.sequence = 0;
-    ListHead *head = &startup.events.handlers;
+    events.initialized = 1;
+    events.suppressed_key = NO_KEY;
+    events.owner = NULL;
+    events.sequence = 0;
+    ListHead *head = &events.handlers;
     head->previous = head->next = head;
     Listener *pool = malloc(2 * sizeof *pool);
     if (!pool)
@@ -49,7 +46,7 @@ int event_start(void)
         pool[i].callback = NULL;
         append_listener(&pool[i]);
     }
-    if (!startup.events.queue)
+    if (!events.queue)
         event_queue_create();
     task_launch(event_task, event_name);
     return 0;
@@ -64,10 +61,10 @@ void event_abort(void)
 
 void event_register(uint8_t priority, EventHandler callback)
 {
-    if (!startup.events.initialized && event_start())
+    if (!events.initialized && event_start())
         return;
     /* The first two registrations take their storage from the pool. */
-    ListHead *head = &startup.events.handlers;
+    ListHead *head = &events.handlers;
     Listener *listener = (void *)head->next;
     while ((ListHead *)listener != head && !listener->available)
         listener = (void *)listener->link.next;
@@ -92,7 +89,7 @@ void event_register(uint8_t priority, EventHandler callback)
     listener->available = listener->posting = 0;
     /* The registration CRC covers the whole record, including the
      * existing links and the low half of the system tick count. */
-    listener->id = startup.runtime.jiffies;
+    listener->id = runtime.jiffies;
     listener->id = crc16(listener, sizeof *listener);
 
     interrupt_lock();
@@ -110,8 +107,6 @@ void event_register(uint8_t priority, EventHandler callback)
     }
     interrupt_unlock();
 }
-
-#pragma code_seg(".text.event_post")
 
 bool listener_matches_owner(const Listener *listener, const char *owner)
 {

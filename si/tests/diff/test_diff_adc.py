@@ -3,12 +3,13 @@
 from collections import Counter
 
 from addresses import at
-from app_stages import ADC_SETUP, CONFIGURATION, FRAME, stage
+from app_stages import ADC_SETUP, CONFIGURATION, check_frame, stage
 from board import controller
 from machine import VECTORS, require
-from test_diff_board_start import BoardStartup
+from test_diff_board_start import BoardStartup, compare_io
 from test_diff_kernel import KernelPair
 from test_diff_reset import load_image
+from test_diff_startup import FLASH_END
 
 ADC, RESULT, TIMER3 = 0x1E3100, 0x1E3104, 0x1E0700
 TICK, READY = 7, 23
@@ -44,7 +45,7 @@ class Conversions(BoardStartup):
         stop = stage(self, CONFIGURATION)
         self.cpu.add_breakpoint(stop)
         require(self.resume(self.cpu.pc, 400000, (stop,)) == stop, "Calibration")
-        require(self.cpu.get_reg("sp") == self.call_stack - FRAME, "Core ADC frame")
+        check_frame(self, self.call_stack, "Core ADC frame")
         require(next(self.samples, None) is None, "Unused trim samples")
         self.samples = None
         require(self.read(VECTORS+4*READY, "I") == (self.symbols["adc_irq"],),
@@ -57,6 +58,15 @@ class AdcPair(KernelPair):
     def __init__(self, elf, app):
         super().__init__(elf, app, WINDOWS, Conversions)
         load_image(self.rebuilt, elf)
+
+    def setup_board(self):
+        for cpu in self.both:
+            cpu.setup_board()
+        compare_io(*self.both, "Board registers and SPI")
+        for cpu in self.both:
+            cpu.io.clear()
+            # Each image has its own end of the code in flash.
+            cpu.regs[FLASH_END] = 0
 
     def check(self, name):
         super().check(name)
@@ -101,8 +111,8 @@ def test_trim(elf, app):
                                        (0, 0, (351,)*8, 8)):
         pair = AdcPair(elf, app)
         samples = [sample for value in steps for sample in [ref]*10 + [value]*10]
+        pair.setup_board()
         for cpu in pair.both:
-            cpu.setup_board()
             cpu.start_adc(trim, samples)
         pair.check("adc_start")
         require(pair.factory.read(LEVEL, "B") == (expected,), "Trim threshold")
@@ -112,8 +122,8 @@ def test_trim(elf, app):
     # A high-bit test value distinguishes signed truncation from an
     # unsigned divider or a floor, even when normal rates agree.
     pair = AdcPair(elf, app)
+    pair.setup_board()
     for cpu in pair.both:
-        cpu.setup_board()
         cpu.write(at("peripheral_rate"), "i", -80001)
         cpu.start_adc(0, [584]*10 + [351]*10)
     pair.check("adc_clock")
@@ -125,8 +135,8 @@ def test_trim(elf, app):
 
 def test_scan(elf, app):
     pair = AdcPair(elf, app)
+    pair.setup_board()
     for cpu in pair.both:
-        cpu.setup_board()
         cpu.start_adc(0, [584]*10 + [351]*10)
         cpu.interrupt(TICK)
     pair.check("ADC busy")

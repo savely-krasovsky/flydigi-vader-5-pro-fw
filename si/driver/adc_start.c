@@ -32,10 +32,9 @@ static unsigned weak_supply_mv(void)
     }
     unsigned reference = bandgap_sum / TRIM_SAMPLES;
     unsigned mv = supply_sum / TRIM_SAMPLES;
-    /* The bandgap reading can be zero during trim. The hardware
-     * divider returns zero and the caller tries the next level. */
-    PI32_DIVIDE(mv, mv * adc_bandgap_mv(), reference);
-    return mv;
+    /* The bandgap reading can be zero during trim. The result is then zero and
+     * the caller tries the next level. */
+    return divide(mv * adc_bandgap_mv(), reference);
 }
 
 /* Step the weak regulator up until the measured voltage exceeds 700 mV.
@@ -83,7 +82,7 @@ void adc_start(void)
     interrupt_register(IRQ_ADC, 0, adc_irq);
     timer_user_start();
 
-    int bus = clock_lookup(catalog.literals.lsb_clock_name);
+    int bus = clock_lookup("lsb");
     interrupt_register(IRQ_TIMER3, 3, adc_timer_irq);
     TIMER3->count = 0;
     TIMER3->period = bus / 40000;

@@ -1,19 +1,17 @@
 """Outgoing BR/EDR negotiation, authentication requests and encrypted role changes."""
 
-import pytest
-
 from addresses import at, field
 from machine import require
-from test_diff_discovery import DATA, PEER, RANDOM, event, intervals, setup
+from test_diff_discovery import DATA, PEER, RANDOM, DiscoveryPort, event, intervals, setup
 from test_diff_lmp_event import notify
-from test_diff_lmp_release import DecoderPort, IDLE, connected
+from test_diff_lmp_release import IDLE, connected
 from test_diff_lmp_role import advance
 from test_diff_radio_link import open_link
 from test_diff_sniff import FIRST, classic, pop
 
 
 def test_lmp_master(elf, app):
-    pair = setup(elf, app, DecoderPort)
+    pair = setup(elf, app, DiscoveryPort)
     link = open_link(pair, 0, 0)
     notify(pair, link, 1)
     require(pair.factory.read(classic("role_handler"), "I") == (at("lmp_master"),),
@@ -71,7 +69,7 @@ def test_lmp_master(elf, app):
 
 
 def test_switch(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.write(classic("stage"), "4B", 10, 0, 0, 1)
         cpu.write(classic("encryption"), "B", 4)
@@ -98,7 +96,7 @@ def test_switch(elf, app):
 
 
 def test_switch_status(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
 
     def setup(stage, step, switch=False):
         for cpu in pair.both:
@@ -161,7 +159,7 @@ def test_switch_status(elf, app):
 
 
 def test_stop_reply(elf, app):
-    pair, _ = connected(elf, app, DecoderPort)
+    pair, _ = connected(elf, app, DiscoveryPort)
 
     class StopRejected(Exception):
         pass
@@ -194,9 +192,8 @@ def test_stop_reply(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_mode(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     start = b"\x22"+bytes.fromhex("78563412")*4
     for opcode, extended, accepted in (
             (32, 0, True), (6, 32, True), (8, 32, False), (6, 34, False), (0, 0, False)):

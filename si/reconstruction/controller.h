@@ -126,8 +126,7 @@ typedef struct {
     uint32_t update_chunks;
     uint32_t feedback_buttons;
     volatile BusPhase transfer;
-    /* Startup installs one target per slot. The linked factory code tests
-     * each slot and calls the corresponding function directly. */
+    /* Startup installs one target per slot. */
     FrameResult (*report)(void);
     void (*receive)(const Frame *, unsigned);
     void (*validate)(const Mapping *);

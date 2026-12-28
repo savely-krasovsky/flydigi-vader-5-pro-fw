@@ -22,10 +22,6 @@ RANDOM, RSSI = 0x1E3B00, 0x1CFD8C
 
 
 class DiscoveryPort(ControllerPort):
-    # Watch the word containing the DUT status byte at address 10
-    # after the controller has cleared its test context.
-    ordered_windows = ((8, 4),)
-
     def __init__(self, **options):
         super().__init__(**options)
         self.regs.update({EIR: 0, RX_EIR: 0, ALARM: 0, RANDOM: 0, PATTERN: 0, RSSI: 0})
@@ -70,16 +66,15 @@ class DiscoveryPair(RadioPair):
             self.bind_heap_pointer(request + field("Page.complete"), "lmp_page_complete")
 
     def check(self, name):
-        if self.relocated:
-            for owner in self.activities:
-                request, = self.factory.read(owner, "I")
-                if request:
-                    self.bind_request(owner, request)
-            for entry in list_entries(self.factory, HEAD):
-                # Connection activities belong to heap-allocated ACL links.
-                activity = entry - field("RadioActivity.entry")
-                if self.factory.read(activity + field("RadioActivity.kind"), "H") == (32,):
-                    self.bind_heap_pointer(activity + field("RadioActivity.ops"), "connection_ops")
+        for owner in self.activities:
+            request, = self.factory.read(owner, "I")
+            if request:
+                self.bind_request(owner, request)
+        for entry in list_entries(self.factory, HEAD):
+            # Connection activities belong to heap-allocated ACL links.
+            activity = entry - field("RadioActivity.entry")
+            if self.factory.read(activity + field("RadioActivity.kind"), "H") == (32,):
+                self.bind_heap_pointer(activity + field("RadioActivity.ops"), "connection_ops")
         super().check(name)
 
 

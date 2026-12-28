@@ -13,13 +13,8 @@ WINDOWS = ((LIMITS, size("clock_limits")), (PLL, 56))
 MHZ = 1000000
 
 
-class ClockPlan(Machine):
-    # A zero-rate request still reads the active profile and its limits.
-    ordered_windows = WINDOWS
-
-
 def test_clock(elf, app):
-    pair = KernelPair(elf, app, WINDOWS, ClockPlan)
+    pair = KernelPair(elf, app, WINDOWS, Machine)
     pair.call("clock_select_profile", 48000000)
     require(pair.factory.read(PROFILE, "B") == (3,), "Fixed voltage")
     pair.call("clock_enable_scaling")

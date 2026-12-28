@@ -1,8 +1,6 @@
 #include "switch/rumble.h"
 #include "reconstruction/ram.h"
 
-#pragma code_seg(".text.switch.reports")
-
 static inline void extend(Motor motor)
 {
     Rumble *rumble = &controller.rumble;

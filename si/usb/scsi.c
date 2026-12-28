@@ -1,5 +1,4 @@
 #include "usb/mass.h"
-#include "reconstruction/catalog.h"
 #include "driver/board_power.h"
 #include "reconstruction/ram.h"
 #include "usb/media.h"
@@ -19,6 +18,8 @@ enum {
     VERIFY_10 = 0x2f
 };
 enum { COMMAND_SIGNATURE = 0x43425355, STATUS_SIGNATURE = 0x53425355 };
+
+static const uint8_t mode_sense[] = {3, 0, 0, 0};
 
 static void sense_code(MassStorage *mass)
 {
@@ -124,9 +125,9 @@ static void execute_scsi(MassStorage *mass)
     }
     switch (operation) {
         case INQUIRY: {
-            if (length > sizeof catalog.disk_inquiry)
-                length = sizeof catalog.disk_inquiry;
-            mass_send(catalog.disk_inquiry, length);
+            if (length > sizeof disk_inquiry)
+                length = sizeof disk_inquiry;
+            mass_send((const uint8_t *)&disk_inquiry, length);
             controller.mass->reply.residue -= length;
             controller.mass->reply.status = MASS_COMMAND_PASSED;
             break;
@@ -156,7 +157,7 @@ static void execute_scsi(MassStorage *mass)
             request_sense(length);
             break;
         case MODE_SENSE:
-            mass_send(catalog.literals.mode_sense, sizeof catalog.literals.mode_sense);
+            mass_send(mode_sense, sizeof mode_sense);
             controller.mass->reply.residue = 0;
             controller.mass->reply.status = MASS_COMMAND_PASSED;
             break;

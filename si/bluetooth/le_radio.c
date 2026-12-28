@@ -1,5 +1,3 @@
-#pragma code_seg(".text.le.radio")
-
 #include "bluetooth/le_radio.h"
 #include "bluetooth/le_slot.h"
 #include "driver/br23.h"
@@ -263,15 +261,11 @@ unsigned le_clock(LeSlot *slot)
     return low | ((le_anchor_read(slot, ANCHOR_HIGH) & 255) << 16);
 }
 
-#pragma code_seg()
-
 void le_set_callbacks(LeRadio *radio, void *context, const LeCallbacks *callbacks)
 {
     radio->context = context;
     radio->callbacks = callbacks;
 }
-
-#pragma code_seg(".text.le.radio")
 LeSlot *le_slot(unsigned index)
 {
     return &le_controller.exchange.slots[index];

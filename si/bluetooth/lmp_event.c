@@ -1,8 +1,6 @@
 #include "bluetooth/lmp_event.h"
-#include "reconstruction/catalog.h"
 #include "bluetooth/acl_receive.h"
 #include "bluetooth/capabilities.h"
-#include "bluetooth/commands.h"
 #include "bluetooth/discovery.h"
 #include "bluetooth/format.h"
 #include "bluetooth/lmp_machine.h"
@@ -37,7 +35,7 @@ enum {
 
 const char address_fields[] = "A";
 static const char notification_fields[] = "Ac161";
-const char synchronous_fields[] = "1HA111221";
+static const char synchronous_fields[] = "1HA111221";
 
 void lmp_key_notification(LmpConnection *connection)
 {
@@ -123,7 +121,7 @@ static void voice_open(LmpConnection *connection)
     EscoParameters *parameters = &esco->parameters;
     uint8_t handle = esco->handle;
     if (esco->link_type) {
-        lmp_emit_event(SYNCHRONOUS_COMPLETE, catalog.synchronous_fields, 0, handle,
+        lmp_emit_event(SYNCHRONOUS_COMPLETE, synchronous_fields, 0, handle,
                        connection->link->address, 2, parameters->interval, parameters->window,
                        parameters->tx_length, parameters->rx_length, parameters->air_mode);
     } else {
@@ -136,17 +134,15 @@ static void power_request(LmpConnection *connection, uint8_t adjustment)
     if (adjustment == POWER_DECREASE) {
         if ((connection->features[7] & ENHANCED_POWER_CONTROL) &&
             (hci_info.features[0][7] & ENHANCED_POWER_CONTROL))
-            lmp_request(connection, catalog.literals.enhanced_power_fields, LMP_ESCAPE_EXTENDED,
-                        EXT_POWER_REQUEST, 0);
+            lmp_request(connection, "P111", LMP_ESCAPE_EXTENDED, EXT_POWER_REQUEST, 0);
         else
-            lmp_request(connection, catalog.literals.power_fields, LMP_DECREASE_POWER, 0);
+            lmp_request(connection, "P11", LMP_DECREASE_POWER, 0);
     } else if (adjustment == POWER_INCREASE) {
         if ((connection->features[7] & ENHANCED_POWER_CONTROL) &&
             (hci_info.features[0][7] & ENHANCED_POWER_CONTROL))
-            lmp_request(connection, catalog.literals.enhanced_power_fields, LMP_ESCAPE_EXTENDED,
-                        EXT_POWER_REQUEST, 1);
+            lmp_request(connection, "P111", LMP_ESCAPE_EXTENDED, EXT_POWER_REQUEST, 1);
         else
-            lmp_request(connection, catalog.literals.power_fields, LMP_INCREASE_POWER, 0);
+            lmp_request(connection, "P11", LMP_INCREASE_POWER, 0);
     }
 }
 
@@ -162,14 +158,12 @@ static void role_complete(LmpConnection *connection)
                     connection->step = WAIT_LINK_KEY;
                 }
             } else {
-                lmp_response(connection, catalog.literals.opcode_reason, LMP_ACCEPTED,
-                             LMP_HOST_CONNECTION_REQUEST >> 1);
+                lmp_response(connection, "11", LMP_ACCEPTED, LMP_HOST_CONNECTION_REQUEST >> 1);
                 connection->step = WAIT_AUTHENTICATION;
             }
         } else {
             if (connection->role) {
-                lmp_response(connection, catalog.literals.opcode_reason, LMP_ACCEPTED,
-                             LMP_HOST_CONNECTION_REQUEST >> 1);
+                lmp_response(connection, "11", LMP_ACCEPTED, LMP_HOST_CONNECTION_REQUEST >> 1);
                 connection->step = WAIT_AUTHENTICATION;
             } else if (++connection->role_switch->retries <= 2) {
                 connection->switch_role = 0;
@@ -269,8 +263,7 @@ void lmp_event(const uint32_t *arguments)
             voice_open(connection);
             break;
         case LINK_PACKET_SENT:
-            lmp_emit_event(PACKETS_COMPLETED, catalog.literals.byte_handle_word, 1,
-                           connection->handle, 1);
+            lmp_emit_event(PACKETS_COMPLETED, "1H2", 1, connection->handle, 1);
             break;
         case LINK_POWER_REQUEST:
             power_request(connection, arguments[2]);
@@ -278,7 +271,7 @@ void lmp_event(const uint32_t *arguments)
         case LINK_DETACH:
             connection->error = arguments[2];
             connection->state |= DETACH_SENT;
-            lmp_request(connection, catalog.literals.opcode_reason, LMP_DETACH, connection->error);
+            lmp_request(connection, "11", LMP_DETACH, connection->error);
             break;
         default:
             break;

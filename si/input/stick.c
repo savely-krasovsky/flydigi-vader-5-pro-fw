@@ -32,10 +32,6 @@ unsigned sample_ry(void)
     return axis | (axis << 8);
 }
 
-/* All six calls within this input module are short. Retain the module
- * boundary when LTO splits unrelated functions into their own sections. */
-#pragma code_seg(".text.input.stick")
-
 enum { LX, LY, RX, RY };
 
 enum {
@@ -178,5 +174,3 @@ void stick_update(void)
     controller.stick_bytes[RX] = controller.axes[RX] >> 8;
     controller.stick_bytes[RY] = controller.axes[RY] >> 8;
 }
-
-#pragma code_seg()

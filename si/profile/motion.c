@@ -1,7 +1,7 @@
 #include "profile/axis.h"
 #include "profile/track.h"
 #include "reconstruction/ram.h"
-#include "reconstruction/startup.h"
+#include "profile/mapping.h"
 
 enum { STICK_SCALE = 80, GYRO_SCALE = 48, HELD_TICKS = 2 };
 
@@ -36,7 +36,7 @@ static inline void curved_stick(int16_t *dx, int16_t *dy, unsigned axis, int8_t 
 static inline void axis_movement(int16_t *dx, int16_t *dy, unsigned axis, int8_t activity)
 {
     curved_stick(dx, dy, axis, activity);
-    const AxisBinding *binding = &startup.mapping.axes[axis];
+    const AxisBinding *binding = &mapping.axes[axis];
     *dx = stick_delta(*dx, binding->scale_x);
     *dy = stick_delta(*dy, binding->scale_y);
 }
@@ -44,7 +44,7 @@ static inline void axis_movement(int16_t *dx, int16_t *dy, unsigned axis, int8_t
 static inline bool read_stick(int16_t *dx, int16_t *dy, bool held)
 {
     const MappingState *state = &controller.mapping;
-    const AxisBinding *right = &startup.mapping.axes[STICK_RIGHT];
+    const AxisBinding *right = &mapping.axes[STICK_RIGHT];
     /* A threshold on a held track can select the right stick at rest. */
     bool use_right;
     if (held)
@@ -57,7 +57,7 @@ static inline bool read_stick(int16_t *dx, int16_t *dy, bool held)
         curved_stick(dx, dy, STICK_RIGHT, state->activity[STICK_RIGHT]);
         return true;
     }
-    const AxisBinding *auxiliary = &startup.mapping.axes[STICK_VIRTUAL];
+    const AxisBinding *auxiliary = &mapping.axes[STICK_VIRTUAL];
     int8_t activity = state->activity[STICK_VIRTUAL];
     if (activity <= 0 || (auxiliary->type == MAP_DIRECTION && !auxiliary->threshold))
         return false;
@@ -104,11 +104,9 @@ static inline void bound_motion(int16_t *dx, int16_t *dy, int16_t rate,
         *dx = 0;
         *dy = 0;
         const MappingState *state = &controller.mapping;
-        if (__builtin_expect(startup.mapping.axes[STICK_RIGHT].type == MAP_MOTION, true) &&
-            state->activity[STICK_RIGHT] > 0)
+        if (mapping.axes[STICK_RIGHT].type == MAP_MOTION && state->activity[STICK_RIGHT] > 0)
             axis_movement(dx, dy, STICK_RIGHT, state->activity[STICK_RIGHT]);
-        if (startup.mapping.axes[STICK_VIRTUAL].type == MAP_MOTION &&
-            state->activity[STICK_VIRTUAL] > 0)
+        if (mapping.axes[STICK_VIRTUAL].type == MAP_MOTION && state->activity[STICK_VIRTUAL] > 0)
             axis_movement(dx, dy, STICK_VIRTUAL, state->activity[STICK_VIRTUAL]);
         *dx += (int8_t)binding->curve_x;
         *dy += (int8_t)binding->curve_y;
@@ -127,20 +125,17 @@ static const MotionBinding *select_motion(int16_t *dx, int16_t *dy, int16_t rate
         unsigned index = state->priority[i];
         if (index >= MOTION_BINDINGS)
             continue;
-        if (locked && startup.mapping.motion[index].source == 13)
+        if (locked && mapping.motion[index].source == 13)
             continue;
         /* The latch bypasses the source lookup. Otherwise the binding
          * may have changed while the source was being checked. */
-        if (toggle && startup.mapping.motion[index].type == MAP_TOGGLE) {
-            const MotionBinding *binding = &startup.mapping.motion[index];
+        if (toggle && mapping.motion[index].type == MAP_TOGGLE) {
+            const MotionBinding *binding = &mapping.motion[index];
             profile_stick(dx, dy, binding);
-            /* The latch narrows the gain before adding it to the stick delta. */
-            int16_t gain = gyro_delta(rate, binding->scale_x);
-            __asm__("" : "+r"(gain));
-            *dx += gain;
+            *dx += gyro_delta(rate, binding->scale_x);
             return binding;
         }
-        const MotionBinding *binding = &startup.mapping.motion[index];
+        const MotionBinding *binding = &mapping.motion[index];
         if (mapping_active(binding->source) == 1) {
             bound_motion(dx, dy, rate, binding);
             return binding;
@@ -156,30 +151,20 @@ static bool stick_suppressed(bool active)
         if (track->type == MAP_RIGHT_AXIS && (track->duration & 2))
             return true;
     }
-    /* The ownership decision tests the low byte of the combined flags. */
-    register unsigned held __asm__("r4") = active;
-    unsigned suppressed = controller.mapping.anchor.locked | held;
-    __asm__("" : "+r"(suppressed) : "r"(held));
-    return (uint8_t)suppressed != 0;
+    return controller.mapping.anchor.locked || active;
 }
 
 static unsigned open_motion(unsigned x, unsigned y)
 {
     MappingState *state = &controller.mapping;
-    /* Carry the reload value and horizontal origin through the free-track scan. */
-    register unsigned ticks __asm__("r1") = 10;
-    register unsigned origin __asm__("r10") = x;
-    __asm__("" : "+r"(ticks) : "r"(origin));
     if (!state->motion_cooldown) {
         unsigned i = track_available();
         if (i < TRACK_COUNT) {
             MotionTrack *track = &controller.tracks[i];
-            /* The scan cursor points to the last field cleared below. */
-            __asm__("" : : "r"(&track->delay));
             track->active = 0;
             track->type = MAP_MOTION;
             track->source = MOTION_SOURCE;
-            track->x = (uint8_t)origin * TRACK_SCALE;
+            track->x = (uint8_t)x * TRACK_SCALE;
             track->y = (uint8_t)y * TRACK_SCALE;
             track->target_x = track->x;
             track->target_y = track->y;
@@ -190,7 +175,7 @@ static unsigned open_motion(unsigned x, unsigned y)
             state->motion_cooldown = 3;
         }
     }
-    return ticks;
+    return 10;
 }
 
 static void finish_held(uint8_t cooldown, int16_t dx, int16_t dy)
@@ -257,27 +242,24 @@ consume_held:
         movement.y = dy;
         /* Read the contact origin in Y, X order after the curve. */
         const volatile MotionBinding *origin = binding;
-        __asm__("" : : "r"(&origin->x));
         y = origin->y;
         x = origin->x;
     }
     /* Recheck right-stick ownership after the selected binding runs. */
-    if (__builtin_expect(!stick_suppressed(active), false)) {
+    if (!stick_suppressed(active)) {
         active = false;
-        if (startup.mapping.axes[STICK_LEFT].type == MAP_MOTION &&
-            state->activity[STICK_LEFT] > 0) {
+        if (mapping.axes[STICK_LEFT].type == MAP_MOTION && state->activity[STICK_LEFT] > 0) {
             axis_movement(&dx, &dy, STICK_LEFT, state->activity[STICK_LEFT]);
-            x = startup.mapping.axes[STICK_LEFT].x;
-            y = startup.mapping.axes[STICK_LEFT].y;
+            x = mapping.axes[STICK_LEFT].x;
+            y = mapping.axes[STICK_LEFT].y;
             active = true;
             movement.x = dx;
             movement.y = dy;
         }
-        if (startup.mapping.axes[STICK_RIGHT].type == MAP_MOTION &&
-            state->activity[STICK_RIGHT] > 0) {
+        if (mapping.axes[STICK_RIGHT].type == MAP_MOTION && state->activity[STICK_RIGHT] > 0) {
             axis_movement(&dx, &dy, STICK_RIGHT, state->activity[STICK_RIGHT]);
-            x = startup.mapping.axes[STICK_RIGHT].x;
-            y = startup.mapping.axes[STICK_RIGHT].y;
+            x = mapping.axes[STICK_RIGHT].x;
+            y = mapping.axes[STICK_RIGHT].y;
             active = true;
             movement.x = dx;
             movement.y = dy;

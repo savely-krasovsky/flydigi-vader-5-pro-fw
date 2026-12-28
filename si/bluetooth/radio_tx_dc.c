@@ -1,4 +1,3 @@
-#pragma code_seg(".text.bt_rf_code")
 #include "bluetooth/radio_measure.h"
 #include "bluetooth/radio_analog.h"
 #include "bluetooth/radio_measure_port.h"

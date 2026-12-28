@@ -9,9 +9,6 @@
 #include "driver/br23.h"
 #include "system/fault.h"
 
-/* Adjacent eSCO arbitration and retry entries in the SDK Classic RF section. */
-#pragma code_seg(".text.classic_rf_code.retry")
-
 int radio_voice_yield(RadioLink *link)
 {
     if (!radio_multiple_links())
@@ -129,5 +126,3 @@ void radio_voice_retry(void *context)
         }
     }
 }
-
-#pragma code_seg()

@@ -15,10 +15,6 @@ void usb_write_tx_csr(unsigned endpoint, unsigned value)
     interrupt_unlock();
 }
 
-/* Keep the indirect register and receive DMA operations in one code
- * section so the controller's internal calls retain their short reach. */
-#pragma code_seg(".text")
-
 void usb_write(unsigned reg, unsigned value)
 {
     if (!(USB_CONTROL & USB_RELEASE_RESET))
@@ -106,8 +102,6 @@ void usb_write_rx_csr(unsigned endpoint, unsigned value)
     usb_write(USB_RXCSR_H, value >> 8);
     interrupt_unlock();
 }
-
-#pragma code_seg()
 
 /* Read the latched events before sampling the interrupt enable masks. */
 UsbInterrupts usb_pending_events(void)

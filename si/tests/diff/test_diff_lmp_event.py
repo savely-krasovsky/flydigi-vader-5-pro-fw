@@ -4,8 +4,8 @@ from struct import pack
 
 from addresses import at, field
 from machine import require
-from test_diff_discovery import DATA, PEER, event, intervals, setup
-from test_diff_lmp_release import DecoderPort, IDLE, connected, delays
+from test_diff_discovery import DATA, PEER, DiscoveryPort, event, intervals, setup
+from test_diff_lmp_release import IDLE, connected, delays
 from test_diff_radio import CONFIG
 from test_diff_radio_link import open_link
 from test_diff_sniff import FIRST, SECOND, classic, pop
@@ -40,7 +40,7 @@ def notify(pair, link, kind, value=0, size=0, *, reads=None):
 
 
 def test_lmp_event(elf, app):
-    pair = setup(elf, app, DecoderPort)
+    pair = setup(elf, app, DiscoveryPort)
     first = open_link(pair, 0, 0)
     second = open_link(pair, 1, 1)
     for cpu in pair.both:
@@ -148,7 +148,7 @@ def test_lmp_event(elf, app):
 def test_completion(elf, app):
     # H and 2 both encode a little-endian word. Check the descriptor
     # at the HCI boundary as well as the complete event in compare().
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     for cpu in pair.both:
         def emit(code, fields, links, handle, machine=cpu):
             count, = machine.read(machine.cpu.get_reg("sp"), "I")
@@ -166,7 +166,7 @@ def test_completion(elf, app):
 
 
 def test_page(elf, app):
-    pair = setup(elf, app, DecoderPort)
+    pair = setup(elf, app, DiscoveryPort)
     first = open_link(pair, 0, 1)
     second = open_link(pair, 1, 0)
     notify(pair, first, 1, 1)
@@ -199,7 +199,7 @@ def test_page(elf, app):
 
 
 def test_voice(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     pair.call("lmp_key_request", link)
     require(event(pair) == b"\x17\6"+PEER, "Key request")
     for cpu in pair.both:
@@ -287,7 +287,7 @@ def test_voice(elf, app):
 
 
 def test_switch(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     # Exercise retries during setup and both role handlers after setup.
     for stage, role, result, retries in (
             (0, 0, 3, 0), (0, 0, 3, 2), (2, 1, 3, 0), (4, 0, 2, 0),

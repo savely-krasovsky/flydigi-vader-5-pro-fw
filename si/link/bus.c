@@ -3,7 +3,6 @@
 #include "driver/gpio.h"
 #include "driver/spi.h"
 #include "link/command.h"
-#include "link/board.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 

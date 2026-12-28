@@ -1,6 +1,3 @@
-/* The BR23 DUT routines share a Classic RF section. Packet lookup
- * and channel selection use local calls from test configuration. */
-#pragma code_seg(".text.classic_rf_code.dut")
 #include "bluetooth/radio_test_mode.h"
 #include "system/interrupt.h"
 
@@ -100,8 +97,6 @@ void radio_test_configure(RadioLink *link)
     test->correct_packets = 0;
     test_packet(frame, test, test->packet_type > 31);
 }
-
-#pragma code_seg(".text.classic_rf_code.tx")
 
 void radio_clear_test_data(RadioLink *link)
 {

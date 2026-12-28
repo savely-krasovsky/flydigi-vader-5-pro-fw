@@ -95,7 +95,7 @@ and successful allocation in the opposite direction.
 
 ## Controller queues and startup
 
-In the [BR23 archive](building.md#include-the-br23-bluetooth-libraries),
+In the [BR23 archive](building.md#the-br23-libraries),
 `hci_controller.o` reserves 2,560 bytes for `pHci_buffer_static` and passes
 512 to `lbuf_init_btctrler`. The same allocation in the [SI controller](../bluetooth/controller.c)
 places the LE layer immediately after the buffer at `0xefac`. The

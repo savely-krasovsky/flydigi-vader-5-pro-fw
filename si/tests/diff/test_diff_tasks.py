@@ -12,7 +12,7 @@ from test_diff_memory import MemoryPair
 
 TASK_WINDOWS = ((at("heap_end"), 12), (at("task_count"), 52), (at("mailboxes"), 0x1E8),
                 (0x2CC00, 0x3380), (0x28000, 0x3F00))
-# stack_trace.py checks that the layout link keeps each name at its factory address.
+# Each name with its factory address.
 TASK_NAMES = (
     (b"app_core", 0x1E1488F, "core_name"),
     (b"sys_event", 0x1E163EA, "event_name"),

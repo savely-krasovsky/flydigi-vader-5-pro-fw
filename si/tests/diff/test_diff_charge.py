@@ -149,11 +149,10 @@ def test_start(elf, app):
         a, b = pair.both
         require(a.io == b.io and a.p33.regs == b.p33.regs, f"Charger startup {i}")
         for device in pair.both:
-            # Each sample tests sys, lsb, uart and timer in order. The ROM
-            # sees the same timer string as both operands on the fourth call.
-            names = device.symbols["literals"]
-            query = [(names + 240, names + offset) for offset in (80, 68, 168, 240)]
-            require(device.clocks == query * 20, "Comparator clock lookup order")
+            # Each sample tests sys, lsb, uart and timer in order.
+            query = [(b"timer", name) for name in (b"sys", b"lsb", b"uart", b"timer")]
+            clocks = [tuple(map(device.text, pair)) for pair in device.clocks]
+            require(clocks == query * 20, "Comparator clock lookup order")
             expected = [hz // 1000000 * 1000 for hz in (rate, next_rate) for _ in range(10)]
             require(device.periods == expected, "Comparator sample clock")
             require(device.read(ONLINE, "BB") == (int(online), 1), "Detection threshold")

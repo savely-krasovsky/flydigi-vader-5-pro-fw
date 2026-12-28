@@ -4,16 +4,16 @@
 #include "bluetooth/controller.h"
 #include "bluetooth/serial.h"
 #include "profile/report.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/le_packet.h"
 #include "reconstruction/ram.h"
-#include "reconstruction/startup.h"
+#include "reconstruction/initial.h"
 
 void le_parameter_update(uint16_t handle, uint8_t identifier, uint8_t *reply)
 {
     enum { SIGNAL_ID = 10 };
-    startup.runtime.le_signal_id = identifier;
-    const uint8_t *form = catalog.serial_literals.accept_parameters;
-    unsigned size = sizeof catalog.serial_literals.accept_parameters;
+    runtime.le_signal_id = identifier;
+    const uint8_t *form = serial_literals.accept_parameters;
+    unsigned size = sizeof serial_literals.accept_parameters;
     for (unsigned i = 0; i < size; i++)
         reply[i] = form[i];
     reply[H4_HANDLE] = handle;
@@ -37,7 +37,7 @@ static inline void receive_value(const uint8_t *packet, int length)
 
 void att_write_request(uint16_t handle, const uint8_t *packet)
 {
-    if (__builtin_expect(controller.flashplay.pair == LE_SERIAL_PROFILE, 0)) {
+    if (controller.flashplay.pair == LE_SERIAL_PROFILE) {
         /* The HID profile never reads the length. The serial path
          * samples it only after selecting the active profile. */
         receive_value(packet, att_write_length(packet));

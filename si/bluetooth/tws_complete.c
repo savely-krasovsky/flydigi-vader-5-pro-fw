@@ -2,7 +2,6 @@
 #include "bluetooth/slot_timer.h"
 #include <string.h>
 
-#pragma code_seg(".text.classic_tws_code.transfer")
 static void tws_data_complete(TransmitPacket *sent)
 {
     LmpConnection *link = controller.tws_connection;
@@ -51,5 +50,3 @@ void tws_data_event(LmpConnection *link, int event, void *context)
             break;
     }
 }
-
-#pragma code_seg()

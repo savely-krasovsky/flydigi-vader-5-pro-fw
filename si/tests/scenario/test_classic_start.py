@@ -1,7 +1,8 @@
 """Start the controller and deliver the first Classic interrupts."""
 
 from machine import require
-from test_diff_classic_start import CLEAR, STATUS, ControllerPort, check_layers, start_layers
+from test_diff_classic_start import ControllerPort, check_layers, start_layers
+from test_diff_classic_sleep import CLEAR, STATUS
 from test_diff_le import radio_pair
 
 

@@ -3,10 +3,8 @@
 from itertools import product
 from random import Random
 
-import pytest
-
 from addresses import at, field, size
-from board import BOARD, CONTROLLER, controller
+from board import CONTROLLER, controller
 from gamepad_profiles import FEEDBACK, feedback, set_feedback
 from machine import MEMCPY, RETURN, STACK, require
 from test_diff_flashplay import DELAY
@@ -41,14 +39,9 @@ class FramePair(TrackPair):
         self.call(self.name, *args, stage=self.start, budget=75000)
 
 
-class ControlPort(Profile):
-    ordered_windows = ((CONTROLLER, CONTROLLER_SIZE), (MAPPING-1, 904))
-
-
-@pytest.mark.stage
 def test_controls(elf, app):
     rng = Random(CONTROLS)
-    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls", ControlPort)
+    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls", Profile)
     for left, right, blocking in product((10, 13, 14, 255), (10, 13, 14, 255),
                                           (10, 20, 21, 22, 23, 40, 41, 42, 255)):
         pair.initialize(rng)
@@ -193,9 +186,8 @@ def test_controls(elf, app):
     return pair.results()
 
 
-@pytest.mark.stage
 def test_easing(elf, app):
-    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls", ControlPort)
+    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls", Profile)
     rng = Random(CONTROLS)
     # At the start of the right contact, replace the original positive
     # input while the contact routine runs. The timer uses the new sample.
@@ -225,9 +217,8 @@ def test_easing(elf, app):
     return pair.results()
 
 
-@pytest.mark.stage
 def test_directions(elf, app):
-    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls", ControlPort)
+    pair = FramePair(elf, app, CONTROLS, MOTION, "mapping_controls", Profile)
     rng = Random(CONTROLS)
     # The real direction classifier always returns 0..3. Inject its return
     # value to distinguish the two default cases from a wrapped shift.
@@ -255,9 +246,8 @@ def test_directions(elf, app):
     return pair.results()
 
 
-@pytest.mark.stage
 def test_motion(elf, app):
-    pair = FramePair(elf, app, MOTION, TICK, "mapping_motion", ControlPort)
+    pair = FramePair(elf, app, MOTION, TICK, "mapping_motion", Profile)
     rng = Random(MOTION)
     for kind, left, right, existing, pressed in product(
             (11, 15, 34, 255), (10, 11), (10, 11, 14), (11, 21, 31, 34, 255), (0, 1)):
@@ -455,9 +445,8 @@ def test_motion(elf, app):
     return pair.results()
 
 
-@pytest.mark.stage
 def test_tick(elf, app):
-    pair = FramePair(elf, app, TICK, OUTPUT, "mapping_tick", ControlPort)
+    pair = FramePair(elf, app, TICK, OUTPUT, "mapping_tick", Profile)
     rng = Random(TICK)
     for kind, time, held, delay in product(
             (*range(43), 255), (0, 1, 2, 3, 4, 5, 6, 7, 15, 254, 255), (0, 1), (0, 2)):
@@ -810,12 +799,8 @@ def test_tick(elf, app):
     return pair.results()
 
 
-@pytest.mark.stage
 def test_output(elf, app):
-    class OutputPort(Profile):
-        ordered_windows = ((CONTROLLER, CONTROLLER_SIZE), (MAPPING-1, 904), (DELAY, 4))
-
-    pair = FramePair(elf, app, OUTPUT, FRAME_END, "flashplay_output", OutputPort)
+    pair = FramePair(elf, app, OUTPUT, FRAME_END, "flashplay_output", Profile)
     # The extracted stage takes the touch report of the frame as an argument.
     report = STACK+24
     pair.windows += ((DELAY, 1), (report, 17))
@@ -913,13 +898,8 @@ def test_output(elf, app):
     return pair.results()
 
 
-@pytest.mark.stage
 def test_frame(elf, app):
-    class FramePort(Profile):
-        ordered_windows = ((CONTROLLER, CONTROLLER_SIZE), (MAPPING-1, 904), (DELAY, 4),
-                           (BOARD, 112), *((address, 4) for address in FEEDBACK))
-
-    pair = FramePair(elf, app, FRAME, FRAME_END, "flashplay_frame", FramePort)
+    pair = FramePair(elf, app, FRAME, FRAME_END, "flashplay_frame", Profile)
     # The extracted stage starts with the input record at the top of the stack.
     snapshot = pair.factory.call_stack
     pair.windows += (*((address, 4) for address in FEEDBACK), (at("board", "left"), 2),

@@ -20,16 +20,12 @@
 
 enum { LINK_ACTIVE = 1 << 4 };
 
-/* The receive quota and link teardown form a contiguous part of the
- * Classic RF section. The queue primitives live in the common text. */
-#define RADIO_LINK_CODE __attribute__((section(".text.classic_rf_code.link")))
-
-RADIO_LINK_CODE void radio_receive_limit(unsigned index, uint8_t percent)
+void radio_receive_limit(unsigned index, uint8_t percent)
 {
     receive_limit((uint8_t)index, percent);
 }
 
-static RADIO_LINK_CODE void restore_quotas(void)
+static void restore_quotas(void)
 {
     for (ListHead *item = baseband.links.next; item != &baseband.links; item = item->next) {
         RadioLink *link = (RadioLink *)item;
@@ -38,7 +34,7 @@ static RADIO_LINK_CODE void restore_quotas(void)
     }
 }
 
-static RADIO_LINK_CODE void release_role_switch(RadioLink *link)
+static void release_role_switch(RadioLink *link)
 {
     if (link->role_switch->page)
         bt_free(link->role_switch->page);
@@ -48,7 +44,7 @@ static RADIO_LINK_CODE void release_role_switch(RadioLink *link)
     link->role_switch = NULL;
 }
 
-static RADIO_LINK_CODE void release_queues(RadioLink *link)
+static void release_queues(RadioLink *link)
 {
     if (link->rx) {
         receive_release(link->rx);
@@ -80,7 +76,7 @@ static RADIO_LINK_CODE void release_queues(RadioLink *link)
     }
 }
 
-RADIO_LINK_CODE void radio_link_release(RadioLink *link)
+void radio_link_release(RadioLink *link)
 {
     if (link) {
         baseband.state &= ~LINK_ACTIVE;

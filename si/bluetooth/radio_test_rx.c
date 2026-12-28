@@ -1,5 +1,3 @@
-#pragma code_seg(".text.classic_rf_code.receive")
-
 #include "bluetooth/radio_test_tx.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/exchange.h"
@@ -47,7 +45,7 @@ static bool receive_data(RadioLink *link, unsigned bank, RadioRxHeader packet_he
     unsigned length = packet_header.length;
     if (!length)
         return false;
-    if (__builtin_expect(llid == ACL_CONTROL, 1)) {
+    if (llid == ACL_CONTROL) {
         if (type != DM1 || !valid)
             return false;
         ReceivePacket *packet = copy_rx(link, bank, length, llid);

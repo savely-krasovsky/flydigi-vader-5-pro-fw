@@ -66,33 +66,27 @@ dedicated handlers keep their own IDs when the next request arrives
 during reply construction. In report mode selection, USB publishes the
 reply before changing modes. Bluetooth changes modes and raises the
 report flag before sending the reply. The two command tables span
-`00–38` and `40–52`. In the SDK layout build,
-[the dispatcher and both tables](verification.md#factory-image-identity)
-match the original byte for byte.
+`00–38` and `40–52`.
 
 [Tests](../tests/diff/test_diff_subcommand.py) sweep all 256 command IDs on both routes,
 compare the controller state at length publication, input sampling and
 handoff to each transport, then exercise pairing, LED and IMU controls
 and in-range transfers on the factory and user calibration pages.
-On both transports SI reads the low and high SPI address bytes on
-instructions 20 and 21 after entry. Replacing the request between reads
+On both transports SI reads the low and high SPI address bytes with
+separate loads. Replacing the request between reads
 can combine the old low byte with the new high byte. The transport stays
 fixed while the length is sampled after address publication.
 
 ## Mode and pairing replies
 
 The mode reply copies the payload using the length from its local HID
-header. Both routes take the first live button byte on instruction 300.
-On ACL, commands `21` and `22` sample the rumble sequence after handing
+header. On ACL, commands `21` and `22` sample the rumble sequence after handing
 off their response. Tests replace the byte just before and just after
-the read for mode 4 and resume respectively. These are PI32v2 emulator
-instruction counts for the tested paths, independent of hardware cycles.
-When USB selects standard mode, SI publishes the mode byte on instruction
-609. With ACL command `06` and argument `00`, SI sends the reply, calls
+the read for mode 4 and resume respectively.
+When USB selects standard mode, SI publishes the reply before the mode byte. With ACL command `06` and argument `00`, SI sends the reply, calls
 `bluetooth_disconnect`, requests the wired link and clears
-`disconnect_pending`. It clears `hid_ready` on instruction 448. Tests
-inject competing writes on either side of those two stores. Each count
-ends at the observed store, before the shared return path.
+`disconnect_pending`. It then clears `hid_ready`. Tests
+inject competing writes on either side of those two stores.
 
 Pairing chooses USB or ACL between length publication and input sampling.
 The four wired pairing steps use a separate table. Replacing step 2 with
@@ -103,11 +97,8 @@ each read. An update between them can produce the vendor marker even
 when neither address has that prefix.
 
 Wired step 4 compares each request byte with a stored peer byte, starting
-at opposite ends of the addresses. The first two reads occur on instructions
-27 and 28, with six instructions between pairs. A mismatch restarts the
-address exchange and reads the address again. The first button sample
-occurs on instruction 294 in step 3, on 337 for a complete match in step 4
-and on 360 plus six per matching byte for a restart.
+at opposite ends of the addresses. A mismatch restarts the
+address exchange and reads the address again.
 
 ## Payload transfers
 

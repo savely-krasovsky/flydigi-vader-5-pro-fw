@@ -17,6 +17,8 @@ typedef struct {
     ListHead handlers;
 } EventDispatcher;
 
+extern EventDispatcher events;
+
 _Static_assert(sizeof(EventDispatcher) == 36 && offsetof(EventDispatcher, selected_types) == 1 &&
                    offsetof(EventDispatcher, broadcast) == 2 &&
                    offsetof(EventDispatcher, owner) == 12 &&

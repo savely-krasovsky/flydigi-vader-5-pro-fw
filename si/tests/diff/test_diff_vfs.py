@@ -116,7 +116,7 @@ def test_vfs(elf, app):
         require(pair.call("sd_length", file, result=True) == length, "Length")
         pair.call("sd_get_name", file, INFO+32, 32, result=True)
         require(seek(pair, file, 3, 2) == 0, "End-relative seek")
-        count = pair.call("file_read", file, BUFFER, 7, result=True)
+        count = pair.call("sd_read", file, BUFFER, 7, result=True)
         require(count == 3 and pair.factory.load(BUFFER, 7) == pair.factory.load(start+length-3, 7),
                 "Copy before clipping the returned length")
         require(pair.call("sd_tell", file, result=True) == length, "Read cursor")
@@ -257,7 +257,6 @@ def test_release(elf, app):
         cpu.write(mount + REFERENCES, "I", 2)
     require(not open_file(pair, b"mnt/sdfile/app/btif"), "Ignore inactive mount")
     require(seek(pair, first, 0) == (-19 & 0xffffffff), "Media absent")
-    require(not pair.call("file_read", second, BUFFER, 1, result=True), "No read")
     require(not pair.call("file_write", first, BUFFER, 1, result=True), "No write")
     pair.windows = tuple(window for window in pair.windows if window != (mount, size("Mount")))
     for file in (second, first):

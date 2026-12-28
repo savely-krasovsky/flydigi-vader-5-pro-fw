@@ -3,7 +3,6 @@
 #include "storage/router.h"
 
 /* The LE and Classic vendor commands share this RF calibration group. */
-#pragma code_seg(".text.classic_rf_code.offset")
 uint8_t radio_calibrated(void)
 {
     return radio_config.calibrated;

@@ -389,13 +389,13 @@ def test_requests(elf, app):
     for kind in (0, 1, 2, 4, 6, 15):
         for cpu in pair.both:
             cpu.write(packet + field("LeReceive.header"), "HB", kind | 0x10, 0)
-            cpu.write(REJECTED, "I", 0xA5A5A501)
+            cpu.write(REJECTED, "B", 1)
         pair.call("le_adv_received", 0, packet)
         for cpu in pair.both:
             try:
                 cpu.call("le_filter_request", packet)
             except ControllerAssert:
-                require(cpu.read(REJECTED, "I") == (0xA5A5A501,), "Filter cleared on invalid PDU")
+                require(cpu.read(REJECTED, "B") == (1,), "Filter cleared on invalid PDU")
                 continue
             raise AssertionError("Missing LE request type assertion")
         pair.check("LE request type assertion")

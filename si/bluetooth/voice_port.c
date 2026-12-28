@@ -3,11 +3,7 @@
 #include "bluetooth/slot_mask.h"
 #include "bluetooth/slot_timer.h"
 
-/* The voice port is a separate, contiguous part of the SDK Classic RF
- * section. LTO also sees the earlier slot and timer operations. */
-#define VOICE_PORT_CODE __attribute__((section(".text.classic_rf_code.voice")))
-
-VOICE_PORT_CODE void radio_voice_disable(unsigned channel)
+void radio_voice_disable(unsigned channel)
 {
     BT_RADIO_CONTROL &= ~1u;
     if (channel == 0)
@@ -16,7 +12,7 @@ VOICE_PORT_CODE void radio_voice_disable(unsigned channel)
         BT_VOICE[1].control &= ~VOICE_ENABLE;
 }
 
-VOICE_PORT_CODE void radio_voice_slots(unsigned mask)
+void radio_voice_slots(unsigned mask)
 {
     for (unsigned i = 0; i < RADIO_SLOTS; ++i)
         classic_exchange.schedule[i] &= ~(3u << 13);
@@ -25,7 +21,7 @@ VOICE_PORT_CODE void radio_voice_slots(unsigned mask)
             classic_exchange.schedule[i] |= mask << 13;
 }
 
-VOICE_PORT_CODE void radio_voice_buffers(void)
+void radio_voice_buffers(void)
 {
     const uint8_t *idle = classic_exchange.voice;
     BT_VOICE[0].format = 0x14050770;
@@ -36,7 +32,7 @@ VOICE_PORT_CODE void radio_voice_buffers(void)
     WRITE_VOICE_DMA(BT_VOICE[0].tx, idle, idle);
 }
 
-VOICE_PORT_CODE void radio_voice_close(RadioLink *link)
+void radio_voice_close(RadioLink *link)
 {
     if (!link->esco)
         return;
@@ -84,14 +80,14 @@ VOICE_PORT_CODE void radio_voice_close(RadioLink *link)
 }
 
 /* Program both rate bits before adding the logical transport address. */
-VOICE_SETUP_CODE void voice_set_interval(VoicePort *port, bool enhanced, bool sco, uint8_t address)
+void voice_set_interval(VoicePort *port, bool enhanced, bool sco, uint8_t address)
 {
     port->interval = (enhanced << 5) | (enhanced << 4);
     port->interval |= (sco << 3) | (address & 7);
 }
 
-VOICE_SETUP_CODE void voice_set_format(VoicePort *port, uint8_t transmit, uint16_t tx_length,
-                                       uint8_t receive, uint16_t rx_length)
+void voice_set_format(VoicePort *port, uint8_t transmit, uint16_t tx_length, uint8_t receive,
+                      uint16_t rx_length)
 {
     uint32_t tx = (uint32_t)tx_length << 22;
     uint32_t rx = (uint32_t)rx_length << 12;

@@ -1,5 +1,6 @@
-"""Compare SPI completion on individual guest steps of a scheduled XInput tick."""
+"""Complete the SPI transfer on individual guest steps of a scheduled XInput tick."""
 
+from boundary import TICK_STEPS, last_step
 from machine import require
 from test_diff_input_loop import TimedInputLoop, XINPUT_FEEDBACK, controls
 
@@ -18,19 +19,23 @@ class TimedInput(TimedInputLoop):
 
 
 def test_xinput_sampling(elf, app):
-    # The first 32 stick updates use centred coordinates. The three
-    # boundaries below fall just before reading A/B, LT and RT.
+    # The first 32 stick updates use centred coordinates. A sample that arrives
+    # during the tick replaces the inputs that the report has not read yet.
     previous, current = (controls(i)[1][:6] + bytes(14) for i in (0, 1))
-    for name, edge, start, end in (("A/B", 6226, 2, 4), ("LT", 6284, 4, 5), ("RT", 6290, 5, 6)):
-        for offset in (-1, 0, 1):
-            when = edge + offset
-            factory = TimedInput(app=app).sample(when)
-            rebuilt = TimedInput(elf=elf).sample(when)
-            split = end if offset > 0 else start
-            require(factory[0] == previous[:split] + current[split:], f"Factory {name} boundary")
-            for report, following in (factory, rebuilt):
+    groups = {"A/B": slice(2, 4), "LT": slice(4, 5), "RT": slice(5, 6)}
+    for image in ({"app": app}, {"elf": elf}):
+        for name, group in groups.items():
+            def updated(when):
+                return TimedInput(**image).sample(when)[0][group] == current[group]
+
+            last = last_step(updated, *TICK_STEPS)
+            for when in range(last - 1, last + 3):
+                report, following = TimedInput(**image).sample(when)
+                require(updated(when) == (when <= last), f"{name} after {when} steps")
+                for other, value in groups.items():
+                    require(report[value] in (previous[value], current[value]),
+                            f"Torn {other} after {when} steps: {report.hex()}")
+                require(report[6:] == previous[6:], "Centred sticks")
                 # A changed report precedes the periodic send on the next tick.
                 expected = (current,) if report == current else (current, current)
                 require(following == expected, "Complete sample on the next tick")
-            require(rebuilt == factory, f"{name} after {when} steps: {rebuilt[0].hex()} != "
-                                        f"{factory[0].hex()}")

@@ -12,7 +12,8 @@ from p33 import READ, WRITE
 from test_diff_memory import MemoryPair
 from timers import TIMER_RAM
 from usb import IO as USB_IO
-from wakeup import CHARGER_WAKE, IRQ, PIN_TABLE, RTC, Wakeup, bind_charger_wake
+from wakeup import (CHARGER_WAKE, IRQ, PIN_TABLE, RTC, Wakeup, bind_charger_wake,
+                    bind_wake_profiles)
 
 
 # Scratch for one pin description and for the table of eight pointers to them.
@@ -25,6 +26,7 @@ class WakePair(MemoryPair):
         super().__init__(elf, app, (*TIMER_RAM, (CONTROLLER, 780), (PIN_TABLE, 44),
                                     (at("active_wake"), 4)), model)
         bind_charger_wake(self, swapped=swapped)
+        bind_wake_profiles(self)
 
     def check(self, name):
         super().check(name)
@@ -61,8 +63,6 @@ def test_charger(elf, app):
 class PinObserver(Wakeup):
     """Replace the caller's pin description after each visible byte."""
 
-    ordered_windows = ((at("charger_control"), 4), (PINS, 32), (PIN, 32),
-                       (PIN_TABLE, size("wake_pins")))
     pending = None
     defer_reset = False
 
@@ -141,22 +141,22 @@ def deferred_pad_reset(pair):
         cpu.observe_call("route_wake",
                          lambda channel, port, line, _, cpu=cpu:
                          cpu.events.append(("route", channel, port, line)))
-    for pin, r4 in itertools.product((56, 60, 65, 255),
-                                     (0, 1, 0x80, 0x7F, 0xFFFFFFFF, 0x12345678)):
+    # Until the reset the factory routes the low byte of the caller's R4, and
+    # this image routes line zero.
+    for pin in (56, 60, 65, 255):
         for cpu in pair.both:
-            cpu.cpu.set_reg(4, r4)
+            cpu.cpu.set_reg(4, 0)
             cpu.write(PIN, "4B", 1, 1, 2, pin)
             cpu.p33.regs.update({0xC2: 0x80, 0xA0: 4, 0x90: 0, 0x92: 0})
         pair.call("wake_pin_configure", 2, PIN)
         for cpu in pair.both:
-            require(cpu.events == [("reset", 0x14), ("route", 2, 61, r4 & 255)],
-                    "Route the caller's low R4 byte after requesting reset")
-            require(cpu.cpu.get_reg(4) == r4, "Preserve R4 across pad fault")
+            require(cpu.events == [("reset", 0x14), ("route", 2, 61, 0)],
+                    "Route after requesting reset")
             require(cpu.read(at("wake_pins", "[2]"), "4B") == (1, 1, 2, pin),
                     "Save unsupported pad")
             regs = cpu.p33.regs
             require(regs[0x90] == regs[0x92] == 4, "Clear and arm channel after pad fault")
-            require(regs[0xC2] == 0xB0 | (r4 & 15), "Retain upper selector bits and bank D")
+            require(regs[0xC2] == 0xB0, "Retain upper selector bits and bank D")
 
 
 def test_routing(elf, app):

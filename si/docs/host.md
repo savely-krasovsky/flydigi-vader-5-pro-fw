@@ -23,8 +23,7 @@ The [Bluetooth main task](../link/bluetooth.c) consumes the one-shot mode
 record, schedules pairing or reconnection, and switches between cable,
 Classic and Flashplay operation. [Mailbox tests](../tests/diff/test_diff_bt_main.py)
 compare delays, records, outgoing HCI commands and input reports. They
-verify the 80-byte task frame with the mailbox at offset 16, the reversed
-page address at 50 and the wake record at 56. The latter leaves byte 4
+also check the reversed page address and the wake record, which leaves byte 4
 and bytes 6 to 23 untouched.
 
 Startup publishes the saved mode and action, clears the record, then
@@ -116,12 +115,9 @@ a different packet before dispatch. The dispatcher reads the low byte
 again, while the task returns the buffer to its original pool.
 
 The legacy PIN reply declares four significant digits. The command
-encoder copies a 16-byte field. In this build the remaining twelve bytes
-contain the two clock names `uart` and `plnk`, their terminators and the
-first two entries of the port D wake pin list. The [shared literal
-layout](../reconstruction/literals.h) keeps that read within a single object.
-The clock and wake drivers use the same fields. The host test compares the
-complete wire reply, including the otherwise unused bytes.
+encoder copies a 16-byte field. The remaining twelve bytes are zero. In
+3.6.0.5 they are the constants that follow the PIN in flash. The host test
+compares the declared digits and checks the zeros.
 
 The Classic and LE paths write the low channel byte before reading the
 high byte. LE reuses the handle byte that selected the path, stores both
@@ -138,15 +134,10 @@ parameter update it uses the original connection handle and identifier
 but reads the opcode after publishing the channel. Tests change each
 field at this boundary and compare the reply and the saved identifier.
 
-The original inbound ACL routine spans 9,630 bytes including jump tables.
-The [dispatcher](../bluetooth/host_acl.c) and the Classic, LE, GATT, serial
-and Flashplay handlers use link-time optimization. The transport supplies
-a separate HCI sender for outgoing ACL packets. Channel configuration and
-Flashplay status replies retain their own call frames. The region report
-maps the inbound range to the common entry. The routine saves 52 bytes
-of registers and reserves 872 bytes for locals. The
-[SDK layout build](verification.md#factory-image-identity) reproduces the
-entire range, including the jump tables.
+The factory image has all inbound handling in one routine. Here the
+[dispatcher](../bluetooth/host_acl.c) calls the Classic, LE, GATT, serial
+and Flashplay handlers. The transport supplies a separate HCI sender for
+outgoing ACL packets.
 
 The dispatcher owns the [reply buffers](../bluetooth/acl_reply.h)
 for a single ACL dispatch. Immediate SDP search responses, Classic signaling
@@ -156,21 +147,10 @@ configuration request has a separate frame. Tests compare transport
 pointers and check that Classic and LE assign CIDs 1 and 5 respectively.
 
 The [ACL tests](../tests/diff/test_diff_le_acl.py) prefill the 382-byte history
-record at offset 78 from the local stack pointer in both builds.
+record.
 Short reads replace only the supplied prefix before the in-place update.
-The [GATT tests](../tests/diff/test_diff_gatt.py) check the Main serial buffer at 60,
-the Classic buffer at 460, the Flashplay command and selector at 560
-and 580, and the 255-byte ATT value at 617. The two Flashplay status IDs
-occupy offsets 584 and 588. Version and profile reads reuse a 20-byte
-wire buffer at 593, followed by the acknowledgement at 613. GATT tests
-seed all 33 bytes from the first ID to the end of the acknowledgement
-and compare even the bytes left untouched by a short reply.
-
-In both links the seven-byte SMP feature or Main revision slot starts at
-offset 3. The 50-byte primary H4 reply starts at 10. The three largest
-ATT declaration lists use a 53-byte view that overlaps the first three
-bytes of the inactive serial or confirmation slot at 60. Tests check
-those last three octets and the untouched 13-byte tail.
+The [GATT tests](../tests/diff/test_diff_gatt.py) check the replies to
+version, profile and attribute reads.
 
 [Write Requests and Write Commands](../bluetooth/gatt.c) dispatch separately.
 Neither copies the ATT header into the first three bytes of the ACL frame.
@@ -243,11 +223,9 @@ not return from the final one-byte fragment in the emulator. Only the
 preceding six fragments are compared for that query. The [response
 builder](../bluetooth/sdp.c) preserves the original length arithmetic.
 
-The database and builder use link-time optimization. Continued fragments
+Continued fragments
 sample the record pointer and the 16-bit continuation offset after the
-header call, then index bytes within that snapshot. The two SDP routines
-share a 658-byte code section for short calls to the header writer. The
-1,234-byte service database has a separate layout check.
+header call, then index bytes within that snapshot.
 
 ## GATT and attribute access
 
@@ -258,9 +236,7 @@ area. The revision and input/output lists at handles 12–16, 17–33 and
 23–33 use a second buffer. The largest primary replies need 53 bytes.
 Fixed attribute reads reuse the primary buffer. The device name and the
 first report map fragment go into a 255-byte value buffer immediately
-below the saved registers. Tests check all three factory stack locations
-and require the source build to reuse distinct buffers without prescribing
-its private frame offsets.
+below the saved registers.
 [Discovery tests](../tests/diff/test_diff_gatt.py) exercise every nonempty subrange
 of handles 1 through 53 and the open end 65535 for Find Information and
 characteristic discovery. The tests compare returned packets, silence,
@@ -282,9 +258,7 @@ The touch report map contains three contacts and an eight-bit count.
 Tests reassemble its 196 bytes and check every Read Blob offset from 0
 through 196, including the final update to the control state. The handle
 is captured from the packet. The offset is read from the shared request
-after publishing the report-read flag. One extra octet is copied but not
-sent. On the final fragment this is the first Usage Page byte of the
-adjacent Switch descriptor in the [report catalog](../reconstruction/report_catalog.h).
+after publishing the report-read flag.
 
 ## Serial and attribute replies
 
@@ -309,13 +283,11 @@ for legacy pairing and private address resolution. This is separate from
 the radio's AES and CCM peripherals. Tests use the FIPS 197 block example,
 the Bluetooth Core `c1` and `ah` examples, and synthetic peer records.
 The single-block [driver](../driver/crypto.c) and [CCM driver](../driver/ccm.c)
-move four words per block with the BR23 port at `0x1e4300`. Both use
-`-O2` and the same LTO link as the interrupt routines. The CCM entry
+move four words per block with the BR23 port at `0x1e4300`. The CCM entry
 retains both transfer directions and the full header interface, even
 though both LE callers supply a one-byte header. The [port tests](../tests/diff/test_diff_ccm.py)
 check the order and values of accesses to the peripheral registers.
 
-The six software AES functions occupy one 702-byte unit with local calls.
 [Transfer tests](../tests/diff/test_diff_aes128.py) check the 16-byte input copy, the
 ten ShiftRows and nine MixColumns copies, the output copy and the final
 clear. They check the same sequence with separate and in-place buffers.

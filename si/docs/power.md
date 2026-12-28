@@ -14,8 +14,8 @@ walks the clock clients before and after changing the dividers.
 The board, I/O, timer and tick clients register their stop and restart
 callbacks with `CLOCK_CRITICAL_HANDLE_REG`. As in the [BR23 driver
 script](https://github.com/Jieli-Tech/fw-AC63_BT_SDK/blob/00efdd41b474a85c259bbab5ce1992e54df3a354/include_lib/driver/cpu/br23/driver_lib.ld),
-the [linker](../reconstruction/spi.ld) collects `.clock_critical_txt`
-immediately after the SPI overlay. The [link tests](../tests/test_layout.py)
+the [linker](../reconstruction/image.ld) collects them from
+`.clock_critical_txt`. The [link tests](../tests/test_layout.py)
 check both pointers in each entry in traversal order.
 
 [Clock tests](../tests/diff/test_diff_clock.py) compare voltage and PLL selection, all
@@ -30,14 +30,9 @@ crystal model.
 
 ## P33 and interrupt locks
 
-Both builds use the toolchain's LTO wrapper for the [P33 bus](../driver/p33.c),
-[interrupt masks](../system/interrupt.c), fault handlers, SPI routing and
-[SPI transfers](../driver/spi_dma.c). The SDK's interprocedural register
-allocation option (`-enable-ipra`) lets callers preserve operands across
-these short calls without saving extra registers. The `.ram_code.p33`
-section keeps the P33 bus in internal RAM when the compiler merges objects.
-The interrupt gates use their own RAM entries. Their compiler fences keep
-ordinary memory accesses in the masked interval and emit no instructions.
+The [P33 bus](../driver/p33.c) and the [interrupt masks](../system/interrupt.c)
+run from internal RAM. The compiler fences of the masks keep ordinary memory
+accesses in the masked interval and emit no instructions.
 The lock count is an unsigned word. An unmatched unlock wraps it to
 `UINT32_MAX` and skips STI. [Kernel tests](../tests/diff/test_diff_kernel.py)
 check the enable bit and active priority bits across both wrap boundaries.
@@ -66,7 +61,7 @@ that the board enables standby during normal operation.
 
 ## Sleep clock
 
-The [sleep source](../driver/sleep_source.h) programs the oscillator both at
+The [sleep source](../driver/sleep_source.c) programs the oscillator both at
 power-on and on a [client sleep request](../driver/client_sleep.c). The
 BR23 helper `__tcnt_us` in `cpu.a(power_hw.c.o)` rounds a 64-bit product
 up to whole cycles and returns a 32-bit interval. The PI32v2 addition

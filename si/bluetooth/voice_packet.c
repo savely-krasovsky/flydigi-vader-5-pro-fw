@@ -12,12 +12,8 @@ enum { VOICE_DATA = 4, CVSD = 2, BAD_FRAME = 0x20 };
 
 /* Reset copies both counters from flash after clearing BSS. The sequence
  * starts at zero but shares the startup data block with the bank sentinel. */
-static uint8_t msbc_sequence __attribute__((section(".data.voice_state"))) = 0;
-static uint8_t previous_voice_bank __attribute__((section(".data.voice_state"))) = 0x55;
-
-/* The SDK keeps the synchronous clock, buffer and packet routines together
- * in the Classic RF section. */
-#pragma code_seg(".text.classic_rf_code.voice_packet")
+static uint8_t msbc_sequence;
+static uint8_t previous_voice_bank = 0x55;
 
 unsigned radio_voice_delay(RadioLink *link)
 {
@@ -164,5 +160,3 @@ void radio_voice_tick(void *context)
     }
     semaphore_post(&link->voice_ready);
 }
-
-#pragma code_seg()

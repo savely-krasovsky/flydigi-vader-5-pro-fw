@@ -1,13 +1,10 @@
-/* The first two handle lookups in the dispatcher use short calls. */
-#pragma code_seg(".text.le.requests")
-
 #include "bluetooth/le_pdu.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_control.h"
 #include "driver/crypto.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/commands.h"
 #include <string.h>
 
 LeLink *le_find(unsigned handle)
@@ -61,8 +58,7 @@ void le_run_procedure(LeLink *link, const struct LeReceive *packet)
         case LL_TERMINATE_IND:
             target = le_find(LE_COMMAND_HANDLE(hci_info.disconnect.handle));
             if (target)
-                le_control_pdu(target, LL_TERMINATE_IND, catalog.opcode_only,
-                               hci_info.disconnect.reason);
+                le_control_pdu(target, LL_TERMINATE_IND, opcode_only, hci_info.disconnect.reason);
             break;
         case LL_START_ENC_REQ:
             target = le_find(le_info.key_reply.handle);
@@ -73,18 +69,16 @@ void le_run_procedure(LeLink *link, const struct LeReceive *packet)
             target = le_find(le_info.feature_handle);
             if (target) {
                 if (target->role == 1)
-                    le_control_pdu(target, LL_PERIPHERAL_FEATURE_REQ,
-                                   catalog.literals.ll_feature_fields, le_info.features);
+                    le_control_pdu(target, LL_PERIPHERAL_FEATURE_REQ, "c08", le_info.features);
                 else
-                    le_control_pdu(target, LL_FEATURE_REQ, catalog.literals.ll_feature_fields,
-                                   le_info.features);
+                    le_control_pdu(target, LL_FEATURE_REQ, "c08", le_info.features);
             }
             break;
         case LL_VERSION_IND:
             target = le_find(LE_COMMAND_HANDLE(hci_info.version_handle));
             if (target)
-                le_control_pdu(target, LL_VERSION_IND, catalog.literals.byte_two_words,
-                               le_info.version, le_info.manufacturer, le_info.subversion);
+                le_control_pdu(target, LL_VERSION_IND, "122", le_info.version, le_info.manufacturer,
+                               le_info.subversion);
             break;
         case LL_LENGTH_REQ:
             target = le_find(le_info.length.handle);
@@ -92,16 +86,14 @@ void le_run_procedure(LeLink *link, const struct LeReceive *packet)
                 LeDataLength *length = &target->length;
                 length->local_tx = le_info.length.octets;
                 length->local_tx_time = le_info.length.time;
-                le_control_pdu(target, LL_LENGTH_REQ, catalog.literals.ll_length_fields,
-                               length->local_rx, length->local_rx_time, length->local_tx,
-                               length->local_tx_time);
+                le_control_pdu(target, LL_LENGTH_REQ, "2222", length->local_rx,
+                               length->local_rx_time, length->local_tx, length->local_tx_time);
             }
             break;
         case LL_VENDOR_REQUEST:
             target = le_find(1);
             if (target)
-                le_control_pdu(target, LL_VENDOR_REQUEST, catalog.literals.ll_vendor_fields, 6, 1,
-                               0);
+                le_control_pdu(target, LL_VENDOR_REQUEST, "111", 6, 1, 0);
             break;
     }
     le_control_action(opcode, link, packet);

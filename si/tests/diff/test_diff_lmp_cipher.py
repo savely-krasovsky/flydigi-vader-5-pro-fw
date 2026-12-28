@@ -1,7 +1,5 @@
 """Controller packet and radio transitions around the BR/EDR SDK calls."""
 
-import pytest
-
 from addresses import field, size
 from machine import require
 from test_diff_discovery import DATA, RANDOM, event, intervals
@@ -65,7 +63,6 @@ def test_lmp_cipher(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_sdk(elf, app):
     pair, link = connected(elf, app)
     for cpu in pair.both:

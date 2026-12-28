@@ -81,16 +81,13 @@ def interrupt_move(machine, destination, nested):
     require(core.get_reg("irq_entries") == entries + 1 and machine.read(LOCK_DEPTH, "I") == (0,),
             "Pending timer IRQ was not released at depth zero")
     if nested:
-        # The first timer instruction pushes RETI, RETS and PSR. The saved
-        # return PC is visible in the app_core record buffer on empty flash.
-        saved_pc, caller, status = machine.read(core.get_reg("sp"), "3I")
-        require(saved_pc == core.get_reg("reti") == start + 18,
-                "The pending IRQ must return to the RTS following STI")
-        # The final decrement sets both zero and carry.
-        require(caller == RETURN and status == 6 and core.get_reg("usp") == machine.call_stack,
-                "IRQ saved the outer unlock caller and subtraction flags")
-        require(core.get_reg(0) == machine.at(LOCK_DEPTH) and core.get_reg(1) == 0
-                and core.get_reg(2) == 0xABCD1234, "Unlock register contract")
+        # The first timer instruction pushes RETI, RETS and PSR.
+        saved_pc, caller, _ = machine.read(core.get_reg("sp"), "3I")
+        require(saved_pc == core.get_reg("reti") and core.decode(saved_pc - 2) == ("sti", 2),
+                "The pending IRQ must come right after STI")
+        require(caller == RETURN and core.get_reg("usp") == machine.call_stack,
+                "IRQ saved the outer unlock caller")
+        require(core.get_reg(2) == 0xABCD1234, "Unlock changed an argument of its caller")
     require(machine.regs[MMU] == (1 if nested else 0x11), "MMU gate at IRQ entry")
     require(machine.load(TABLE, 4) == bytes(4) and machine.load(target, 4) == tags,
             "IRQ observed a partially moved batch")
@@ -102,7 +99,7 @@ def empty_before_startup(elf, app):
     # Exercise the public API on an empty physical range. Normal kernel
     # startup installs the virtual window before any real page allocation.
     class ColdMemory(Memory):
-        ordered_windows = ((0, PAGE), (TABLE, 3072))
+        watched = ((0, PAGE), (TABLE, 3072))
 
     pair = KernelPair(elf, app, POOL_WINDOWS, ColdMemory)
     for cpu in pair.both:
@@ -122,8 +119,7 @@ def empty_before_startup(elf, app):
             cpu.writes.clear()
             require(tuple(cpu.load(a, n) for a, n in windows) == before,
                     "Empty range leaves the page pool and tags untouched")
-            if cpu.ram_order is not None:
-                require(cpu.ram_order.reads == cpu.ram_order.writes == 0, "No page tag accesses")
+            require(not cpu.watch.events, "No page tag accesses")
     for cpu in pair.both:
         cpu.start_mmu()
     pair.check("MMU startup after empty ranges")
@@ -201,7 +197,6 @@ def test_memory(elf, app):
         pair.call("mmu_trim", dest, 2 * PAGE)
     pair.call("mmu_map", BASE, 941 * PAGE, result=True, budget=200000)
     pair.call("mmu_unmap", BASE, 941 * PAGE, budget=200000)
-    pair.call("mmu_disable")
     counts, covered = pair.results()
     calls, reached = empty_before_startup(elf, app)
     return counts + calls, covered | reached

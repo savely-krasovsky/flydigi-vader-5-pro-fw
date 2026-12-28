@@ -8,7 +8,7 @@
 
 static const uint8_t sco_types[] = {5, 6, 7};
 
-VOICE_SETUP_CODE uint8_t radio_voice_type(uint8_t type)
+uint8_t radio_voice_type(uint8_t type)
 {
     switch (type) {
         case 0:
@@ -29,7 +29,7 @@ VOICE_SETUP_CODE uint8_t radio_voice_type(uint8_t type)
     }
 }
 
-VOICE_SETUP_CODE void radio_voice_open(RadioLink *link, EscoParameters *parameters, unsigned type)
+void radio_voice_open(RadioLink *link, EscoParameters *parameters, unsigned type)
 {
     EscoLink *voice = bt_malloc(sizeof *voice);
     BR23_ASSERT(voice);

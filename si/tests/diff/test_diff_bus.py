@@ -15,7 +15,7 @@ from test_diff_kernel import KernelPair
 
 
 class TransferBus(Bus):
-    ordered_windows = ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, size("Controller")))
+    windows = ((BOARD - 8, 124), (RX - 8, 80), (CONTROLLER, size("Controller")))
 
     def wait_for_controller(self, retries):
         # Start at the return from controller_launch. Each failed post to
@@ -40,7 +40,7 @@ class TransferBus(Bus):
 def test_bus(elf, app):
     # Interrupt entry needs a flat vector table. Verify the complete table
     # after each transfer and trace reads and writes to all callback slots.
-    pair = KernelPair(elf, app, (*TransferBus.ordered_windows, (VECTORS, 256)), TransferBus)
+    pair = KernelPair(elf, app, (*TransferBus.windows, (VECTORS, 256)), TransferBus)
     for field, symbol in BUS_POINTERS:
         pair.bind_pointer(field, symbol)
     rng = random.Random(0x1E0413A)

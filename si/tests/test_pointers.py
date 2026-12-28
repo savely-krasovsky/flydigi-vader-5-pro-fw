@@ -1,0 +1,68 @@
+"""Translate relocated pointers and compare windows that moved."""
+
+from struct import pack
+from unittest.mock import Mock
+
+import pytest
+
+from pointers import ALIAS, PointerBindings
+from test_diff_kernel import KernelPair, LinkedAddress
+
+
+@pytest.fixture
+def targets():
+    targets = PointerBindings()
+    targets.bind(64, 0x1e000c0, 0x1e00120)
+    targets.bind(ALIAS + 64, 0x1e000d0, 0x1e00130)
+    return targets
+
+
+def test_only_complete_known_fields(targets):
+    original = pack("<3I", 0x1e000c0, 0x1e000d0, 0x1e000c0)
+    linked = pack("<3I", 0x1e000c0, 0x1e00130, 0x1e000c0)
+    assert targets.expected(ALIAS + 60, original) == linked
+    assert targets.expected(60, original[:7]) == original[:7]
+    assert targets.expected(65, original[5:]) == original[5:]
+    assert targets.expected(64, b"data") == b"data"
+    with pytest.raises(ValueError):
+        targets.bind(64, 0x1e000d0, 0x1e00120)
+
+
+def test_linked_arguments_and_results(monkeypatch):
+    class Echo:
+        def __init__(self, *, elf=None, app=None):
+            self.handler = 0x1e00120 if elf else 0x1e000c0
+
+        def at(self, name):
+            return self.handler if name == "handler" else name
+
+        def call(self, name, address, *, budget):
+            return address
+
+    pair = KernelPair("application.elf", b"", (), Echo)
+    target = pair.bind_pointer(64, "handler")
+    monkeypatch.setattr(pair, "check", lambda name: None)
+    assert pair.call("echo", target, result=target) == target.original
+    with pytest.raises(AssertionError):
+        pair.call("echo", target.original, result=target)
+    with pytest.raises(AssertionError):
+        pair.call("echo", target, result=True)
+
+
+def test_table_window_compares_both_locations():
+    pair = KernelPair("application.elf", b"", (),
+                      lambda **_: Mock())
+    for cpu in pair.both:
+        cpu.cpu.get_reg.return_value = 0
+        cpu.at.side_effect = lambda address: address
+    location = LinkedAddress(0x1e000c0, 0x1e00120)
+    pair.windows = ((location, 8),)
+    pair.bind_pointer(location.original, LinkedAddress(0x1e000d0, 0x1e00130))
+    pair.factory.load.return_value = pack("<II", 0x1e000d0, 7)
+    pair.rebuilt.load.return_value = pack("<II", 0x1e00130, 7)
+    pair.check("table")
+    pair.factory.load.assert_called_once_with(location.original, 8)
+    pair.rebuilt.load.assert_called_once_with(location.linked, 8)
+    pair.rebuilt.load.return_value = pair.factory.load.return_value
+    with pytest.raises(AssertionError, match="table RAM at 0x1e000c0"):
+        pair.check("table")

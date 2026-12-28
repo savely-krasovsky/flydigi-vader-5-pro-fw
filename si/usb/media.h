@@ -42,4 +42,12 @@ void mass_error(bool out, uint8_t error);
 uint32_t mass_read_be32(const uint8_t *bytes);
 void mass_stage(uint16_t sector, uint16_t count, uint8_t *data);
 
+typedef struct {
+    uint8_t peripheral, removable, version, format, length, reserved[3];
+    char vendor[8], product[16], revision[4];
+} DiskInquiry;
+
+_Static_assert(sizeof(DiskInquiry) == 36, "SCSI inquiry data");
+extern const DiskInquiry disk_inquiry;
+
 #endif

@@ -2,7 +2,7 @@
 #include "base/wire.h"
 #include "input/sample.h"
 #include "reconstruction/ram.h"
-#include "reconstruction/startup.h"
+#include "link/board.h"
 #include <string.h>
 
 uint8_t feedback_ticks, feedback_left, feedback_right;
@@ -46,33 +46,25 @@ static void feedback(void)
     if (!profile->enabled || profile->enabled == UNBOUND)
         return;
     const volatile Controller *input = &controller;
-    /* Keep the previous sample available throughout the three bindings. */
-    register uint32_t previous __asm__("r11") = input->feedback_buttons;
-    __asm__("" : : "r"(previous));
+    uint32_t previous = input->feedback_buttons;
     uint32_t buttons = input->flashplay_input.buttons;
     for (unsigned i = 0; i < FEEDBACK_BINDINGS; i++) {
         const FeedbackBinding *binding = &profile->bindings[i];
         if (binding->source == UNBOUND)
             continue;
-        /* The press path tests a bit index. The held path shifts a
-         * word and produces a zero mask for indices past bit 31. */
         switch (binding->mode) {
             case FEEDBACK_PRESS: {
                 uint32_t mask = 1u << (binding->source & 31);
                 if ((buttons & mask) && !(previous & mask))
                     start_feedback(binding);
                 else if (feedback_ticks) {
-                    register unsigned ticks __asm__("r2") = feedback_ticks - 1;
-                    __asm__("" : : "r"(ticks));
-                    feedback_ticks = ticks;
+                    feedback_ticks--;
                 } else
                     clear_feedback();
                 break;
             }
             case FEEDBACK_HELD: {
-                /* The PI32v2 register shift returns zero above 31. */
-                uint32_t mask;
-                __asm__("%0 = %1 << %2" : "=r"(mask) : "r"(1u), "r"((unsigned)binding->source));
+                uint32_t mask = binding->source < 32 ? 1u << binding->source : 0;
                 if (buttons & mask)
                     start_feedback(binding);
                 else if (previous & mask)
@@ -81,8 +73,8 @@ static void feedback(void)
             }
         }
     }
-    startup.board.left = feedback_left;
-    startup.board.right = feedback_right;
+    board.left = feedback_left;
+    board.right = feedback_right;
     controller.feedback_buttons = buttons;
 }
 

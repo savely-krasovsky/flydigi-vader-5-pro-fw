@@ -2,9 +2,6 @@
 #include "reconstruction/ram.h"
 #include "usb/endpoint.h"
 
-/* The bulk error path makes a short call to the IN stall handler. */
-#pragma code_seg(".text.mass_stall_tx")
-
 MassResult mass_stall_tx(void)
 {
     enum { SEND_STALL = 1u << 4 };
@@ -33,5 +30,3 @@ void mass_error(bool out, uint8_t error)
     controller.mass->reply.status = status;
     controller.mass->error = error;
 }
-
-#pragma code_seg()

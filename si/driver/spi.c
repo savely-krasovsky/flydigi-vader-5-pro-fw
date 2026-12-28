@@ -3,7 +3,6 @@
 #include "driver/clock_lookup.h"
 #include "driver/spi_pins.h"
 #include "driver/spi_regs.h"
-#include "reconstruction/catalog.h"
 
 enum { SPI_FULL_DUPLEX, SPI_NO_MODE = UINT8_MAX };
 
@@ -42,12 +41,12 @@ static void configure_pins(int device, uint8_t mode)
     uint8_t group = spi_group(device);
     uint8_t role = spi_role(device);
     if (mode == SPI_FULL_DUPLEX) {
-        Spi *spi = catalog.spi_ports[index];
+        Spi *spi = spi_ports[index];
         spi->control |= SPI_BIDIRECTIONAL;
         spi->control &= ~SPI_WIDTH_MASK;
     }
     uint8_t route = group - 'A';
-    const SpiPins *pins = &catalog.spi_routes[index].group[route];
+    const SpiPins *pins = &spi_routes[index].group[route];
     if (index == SPI_LEDS && route == 1) {
         /* SPI2 group B routes clock and output through the USB pads. */
         enum {
@@ -79,11 +78,11 @@ int spi_open(int device)
     uint8_t mode = line_mode(device);
     uint8_t role = spi_role(device);
     unsigned rate = initial_rate(device);
-    catalog.spi_mux[index](device);
+    spi_mux[index](device);
     configure_pins(device, mode);
 
     /* PC2 is a GPIO interrupt. Neither bus uses automatic chip select. */
-    Spi *spi = catalog.spi_ports[index];
+    Spi *spi = spi_ports[index];
     spi->control &= ~SPI_AUTO_SELECT;
     if (role == SPI_MASTER_ROLE)
         spi->control &= ~SPI_SLAVE;
@@ -100,15 +99,13 @@ int spi_open(int device)
     return error;
 }
 
-#pragma code_seg(".spi_code")
-
 int spi_set_rate(int device, unsigned hz)
 {
     enum { INVALID_RATE = -22 };
     unsigned index = spi_index(device);
-    unsigned bus = clock_lookup(catalog.literals.spi_clock_name);
+    unsigned bus = clock_lookup("spi");
     if (bus < hz)
         return INVALID_RATE;
-    catalog.spi_ports[index]->baud = bus / hz - 1;
+    spi_ports[index]->baud = bus / hz - 1;
     return 0;
 }

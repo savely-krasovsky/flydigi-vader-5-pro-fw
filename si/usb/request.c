@@ -53,7 +53,7 @@ static void endpoint_request(UsbDevice *device, uint8_t *phase, const UsbRequest
                 default:
                     buffer[0] = 0;
                     buffer[1] = 0;
-                    usb_stage(device, request, buffer, 2);
+                    usb_stage(device, request->length, buffer, 2);
                     break;
                 case USB_DEFAULT:
                     *phase = USB_STALL;
@@ -148,7 +148,7 @@ static void device_request(UsbDevice *device, uint8_t *phase, const UsbRequest *
                 *phase = USB_STALL;
             else {
                 buffer[0] = device->state == USB_CONFIGURED;
-                usb_stage(device, request, buffer, 1);
+                usb_stage(device, request->length, buffer, 1);
             }
             break;
         case USB_GET_STATUS:
@@ -157,7 +157,7 @@ static void device_request(UsbDevice *device, uint8_t *phase, const UsbRequest *
             else {
                 buffer[0] = 0;
                 buffer[1] = 0;
-                usb_stage(device, request, buffer, 2);
+                usb_stage(device, request->length, buffer, 2);
             }
             break;
     }

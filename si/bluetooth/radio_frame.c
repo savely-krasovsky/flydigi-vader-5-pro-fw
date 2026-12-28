@@ -39,8 +39,6 @@ enum LinkPowerAdjustment radio_frame_agc(const RadioFrame *frame)
     return level < -19 ? POWER_INCREASE : normal;
 }
 
-/* BR23 uses short calls from frame allocation to gain and power setup. */
-#pragma code_seg(".text.classic_rf_code.frame")
 void radio_gain(RadioFrame *frame, bool automatic, int gain)
 {
     enum { LOW = 800, HIGH = 1100, MAX_GAIN = 15 };
@@ -101,8 +99,6 @@ RadioFrame *radio_frame_alloc(void)
     interrupt_unlock();
     return NULL;
 }
-
-#pragma code_seg(".text.classic_rf_code.tx")
 
 void radio_frame_calibrate(RadioFrame *frame)
 {

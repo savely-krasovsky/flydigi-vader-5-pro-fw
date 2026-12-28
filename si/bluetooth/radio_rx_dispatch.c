@@ -56,8 +56,6 @@ void radio_drain_rx(RadioLink *link, unsigned slot)
     link->link_flags &= ~RX_BUSY;
 }
 
-#pragma code_seg(".text.classic_rf_code.receive")
-
 void radio_receive_frame(RadioFrame *frame)
 {
     for (ListHead *entry = baseband.links.next; entry != &baseband.links; entry = entry->next) {

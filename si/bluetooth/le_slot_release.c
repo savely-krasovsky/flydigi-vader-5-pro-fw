@@ -1,6 +1,3 @@
-/* The slot release path uses short calls between its three entries. */
-#pragma code_seg(".text.le.slot")
-
 #include "bluetooth/le_slot.h"
 #include "bluetooth/le_service.h"
 #include "bluetooth/le_queue.h"

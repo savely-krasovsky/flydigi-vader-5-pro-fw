@@ -138,8 +138,6 @@ void le_prepare_rx(LeRadio *radio, const struct LeReceive *packet, unsigned bank
     else
         radio->frame.rx1_pointer = offset;
 }
-
-#pragma code_seg(".text.le.radio")
 bool le_advance_window(LeSlot *slot, unsigned advance, unsigned width)
 {
     LeRadio *radio = slot->radio;

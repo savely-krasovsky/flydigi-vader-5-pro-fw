@@ -45,6 +45,16 @@ def test_short_reads(elf, app):
     pair = MemoryPair(elf, app, ((CONTROLLER, field("Controller.vm")),), PartialRecords)
     rng = random.Random(125)
     colors = b"\x35" + rng.randbytes(15)
+    # Both records are complete here. The reads show where the buffers are.
+    for cpu in pair.both:
+        cpu.records.update({125: colors, 122: bytes(PAGE)})
+    pair.call("switch_load_calibration")
+    buffers = []
+    for cpu in pair.both:
+        (palette_key, buffer, count), page = cpu.events
+        require((palette_key, count) == (125, 16) and page == (122, cpu.at(FACTORY), PAGE),
+                "Calibration read buffers")
+        buffers.append(buffer)
     factory = bytearray(rng.randbytes(PAGE))
     factory[MARKER:MARKER+2] = b"\x50\xfd"
     for palette_length, page_length in itertools.product(range(17), range(PAGE + 1)):
@@ -53,15 +63,15 @@ def test_short_reads(elf, app):
         stack = bytes([0x35 if page_length % 2 else 0]) + rng.randbytes(15)
         previous = bytearray(rng.randbytes(PAGE))
         previous[MARKER:MARKER+2] = b"\0\0"
-        for cpu in pair.both:
-            cpu.store(cpu.call_stack - 48, stack)
+        for cpu, buffer in zip(pair.both, buffers, strict=True):
+            cpu.store(buffer, stack)
             cpu.store(FACTORY, previous)
             cpu.records.update({125: colors[:palette_length], 122: factory[:page_length]})
         pair.call("switch_load_calibration")
         source = colors[:palette_length] + stack[palette_length:]
         palette = source[1:14] if source[0] == 0x35 else b"222" + b"\xff" * 10
-        for cpu in pair.both:
-            require(cpu.events == [(125, cpu.call_stack - 48, 16), (122, cpu.at(FACTORY), PAGE)],
+        for cpu, buffer in zip(pair.both, buffers, strict=True):
+            require(cpu.events == [(125, buffer, 16), (122, cpu.at(FACTORY), PAGE)],
                     "Calibration read buffers")
             require(cpu.load(COLORS, 13) == palette, "Partial palette selection")
             require(cpu.load(controller("switch_factory.colors"), 13) == palette,

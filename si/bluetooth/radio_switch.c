@@ -31,9 +31,7 @@ unsigned radio_slot_offset(const RadioLink *link)
     return SLOT_US - offset % SLOT_US;
 }
 
-/* The role change and scan setup are adjacent in the controller's Classic RF section. */
-#define ROLE_SCAN_CODE __attribute__((section(".text.classic_rf_code.scan")))
-ROLE_SCAN_CODE void radio_role_scan_prepare(RadioLink *link)
+void radio_role_scan_prepare(RadioLink *link)
 {
     RadioFrame *frame = link->frame;
     struct PageScan *scan = link->role_switch->scan;
@@ -83,7 +81,7 @@ ROLE_SCAN_CODE void radio_role_scan_prepare(RadioLink *link)
     radio_set_power(link, false, FULL_POWER);
 }
 
-ROLE_SCAN_CODE void radio_role_scan(RadioLink *link, uint16_t offset)
+void radio_role_scan(RadioLink *link, uint16_t offset)
 {
     struct PageScan *scan = bt_malloc(sizeof *scan);
     if (!scan)

@@ -3,7 +3,7 @@
 from collections import Counter
 
 from addresses import at, size
-from app_stages import ENTRY, FRAME, PORTS, stage
+from app_stages import ENTRY, PORTS, check_frame, stage
 from board import controller
 from events import DISPATCHER
 from files import entry
@@ -173,7 +173,7 @@ def test_services(elf, app):
         end = stage(device, PORTS)
         device.cpu.add_breakpoint(end)
         require(device.resume(device.cpu.pc, 500000, (end,)) == end, "Service setup")
-        require(device.cpu.get_reg("sp") == device.call_stack - FRAME, "Core service frame")
+        check_frame(device, device.call_stack, "Core service frame")
     pair.check("app_core service tables")
     require(cpu.read(DISPATCHER, "B") == (1,), "Event task started")
     require(cpu.read(at("radio_config", "classic_power"), "BB") == (4, 4), "Radio defaults")

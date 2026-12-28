@@ -1,16 +1,8 @@
-/* Report 01 calls out to the adjacent Switch report group and both
- * HCI services. Only its byte transfers share this code section. */
-#pragma code_seg(".text.switch_subcommand")
 #include "switch/reply.h"
 #include "switch/request.h"
 #include "bluetooth/hid_packet.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include <stdbool.h>
-
-/* Keep the common wired replies together in the dispatcher. The
- * per-file weights also keep the SPI and ACL fallback paths nearby. */
-#define LIKELY(test) __builtin_expect(!!(test), true)
 
 enum { FACTORY_DIRTY = 1u << 18 };
 
@@ -23,7 +15,7 @@ static inline void prepare(SwitchReplyPacket *packet, const SwitchReply *pattern
 
 static inline void begin_command(SwitchReplyPacket *packet, uint8_t id)
 {
-    prepare(packet, &catalog.command_reply);
+    prepare(packet, &command_reply);
     packet->reply.command = id;
 }
 
@@ -57,7 +49,7 @@ static inline void acl_reply(const SwitchReplyPacket *packet)
 static inline void send_reply(SwitchReplyPacket *packet)
 {
     sample_input(packet);
-    if (LIKELY(controller.switch_usb))
+    if (controller.switch_usb)
         usb_reply(&packet->reply);
     else
         acl_reply(packet);
@@ -65,14 +57,14 @@ static inline void send_reply(SwitchReplyPacket *packet)
 
 static inline void pair_address(SwitchReply *reply, const SwitchPairingRequest *request)
 {
-    switch_copy_payload(reply, &catalog.pairing_reply, sizeof *reply);
+    switch_copy_payload(reply, &pairing_reply, sizeof *reply);
     switch_copy_payload(&reply->data[1], controller.local_address, sizeof controller.local_address);
     switch_pair_peer(request);
 }
 
 static inline void pairing_step(SwitchReply *reply, uint8_t step)
 {
-    switch_copy_payload(reply, &catalog.command_reply, sizeof *reply);
+    switch_copy_payload(reply, &command_reply, sizeof *reply);
     reply->ack = 0x81;
     reply->command = MANUAL_PAIRING;
     reply->data[0] = step;
@@ -87,7 +79,7 @@ static inline void pair(SwitchReplyPacket *packet, const SwitchPairingRequest *r
      * selects a transport. The ACL header publishes it again. */
     volatile uint8_t *length = &controller.hid_length;
     *length = sizeof *reply;
-    if (!LIKELY(controller.switch_usb)) {
+    if (!controller.switch_usb) {
         *length = sizeof *reply;
         hid_write_header(sizeof *reply, &packet->header);
         pairing_step(reply, 3);
@@ -173,7 +165,7 @@ static inline bool is_user_page(uint16_t address)
 
 static inline void page_header(SwitchReplyPacket *packet, PageRequest page, uint8_t operation)
 {
-    prepare(packet, &catalog.command_reply);
+    prepare(packet, &command_reply);
     SwitchReply *reply = &packet->reply;
     reply->ack = 0x90;
     reply->command = operation;
@@ -196,7 +188,7 @@ static inline void read_page(SwitchReplyPacket *packet, PageRequest page, const 
 
 static inline void write_user(SwitchReplyPacket *packet, PageRequest page)
 {
-    prepare(packet, &catalog.command_reply);
+    prepare(packet, &command_reply);
     SwitchReply *reply = &packet->reply;
     reply->ack = 0x80;
     reply->command = WRITE_SPI;
@@ -206,7 +198,7 @@ static inline void write_user(SwitchReplyPacket *packet, PageRequest page)
     sample_input(packet);
 
     uint8_t *dest = (uint8_t *)&controller.switch_user + (uint8_t)page.address;
-    if (LIKELY(page.usb)) {
+    if (page.usb) {
         switch_save_user(dest, page.frame + PAGE_VALUES, reply->page.values, page.length);
         usb_reply(reply);
     } else {
@@ -221,7 +213,7 @@ static inline void write_factory(SwitchReplyPacket *packet, PageRequest page)
     page_header(packet, page, WRITE_SPI);
     sample_input(packet);
     uint8_t *dest = (uint8_t *)&controller.switch_factory + (uint8_t)page.address;
-    if (LIKELY(page.usb)) {
+    if (page.usb) {
         switch_copy_payload(dest, page.frame + PAGE_VALUES, page.length);
         usb_reply(&packet->reply);
     } else {
@@ -256,7 +248,7 @@ void switch_subcommand(const uint8_t *frame)
             return;
 
         case DEVICE_INFO:
-            prepare(packet, &catalog.device_reply);
+            prepare(packet, &device_reply);
             switch_device_address(reply);
             send_reply(packet);
             return;
@@ -268,7 +260,7 @@ void switch_subcommand(const uint8_t *frame)
             hid_write_header(sizeof packet->reply, &packet->header);
             switch_mode_reply(packet);
             sample_input(packet);
-            if (LIKELY(controller.switch_usb)) {
+            if (controller.switch_usb) {
                 usb_reply(reply);
                 uint8_t mode = read_argument(wired);
                 if (mode == SWITCH_STANDARD) {
@@ -293,7 +285,7 @@ void switch_subcommand(const uint8_t *frame)
             return;
 
         case TRIGGER_TIME:
-            prepare(packet, &catalog.command_reply);
+            prepare(packet, &command_reply);
             reply->ack = 0x83;
             reply->command = TRIGGER_TIME;
             send_reply(packet);
@@ -314,7 +306,7 @@ void switch_subcommand(const uint8_t *frame)
 
         case READ_SPI: {
             PageRequest page = page_request(frame);
-            if (LIKELY(is_user_page(page.address))) {
+            if (is_user_page(page.address)) {
                 read_page(packet, page, (const uint8_t *)&controller.switch_user);
             } else if (page.address >= 0x6000 && page.address <= 0x60a8) {
                 read_page(packet, page, (const uint8_t *)&controller.switch_factory);
@@ -327,9 +319,9 @@ void switch_subcommand(const uint8_t *frame)
 
         case WRITE_SPI: {
             PageRequest page = page_request(frame);
-            if (LIKELY(is_user_page(page.address))) {
+            if (is_user_page(page.address)) {
                 write_user(packet, page);
-            } else if (LIKELY(page.address >= 0x6000 && page.address <= 0x60bf)) {
+            } else if (page.address >= 0x6000 && page.address <= 0x60bf) {
                 write_factory(packet, page);
             } else {
                 switch_acknowledge();
@@ -346,9 +338,9 @@ void switch_subcommand(const uint8_t *frame)
             return;
 
         case MCU_CONFIG:
-            prepare(packet, &catalog.mcu_reply);
+            prepare(packet, &mcu_reply);
             sample_input(packet);
-            if (LIKELY(controller.switch_usb)) {
+            if (controller.switch_usb) {
                 usb_reply(reply);
             } else {
                 if (wireless->data[0] == 0x21) {
@@ -364,11 +356,11 @@ void switch_subcommand(const uint8_t *frame)
         case MCU_STATE:
             begin_command(packet, MCU_STATE);
             sample_input(packet);
-            if (LIKELY(controller.switch_usb)) {
+            if (controller.switch_usb) {
                 usb_reply(reply);
             } else {
                 uint8_t state = wireless->data[0];
-                if (__builtin_expect(state == 0, false)) {
+                if (state == 0) {
                     controller.report_mode = 0;
                 } else if (state == 1 && controller.switch_mode == SWITCH_EXTENDED) {
                     controller.report_flags |= MCU_RESUME;
@@ -406,7 +398,7 @@ void switch_subcommand(const uint8_t *frame)
         case PLAYER_LIGHTS:
             begin_command(packet, PLAYER_LIGHTS);
             sample_input(packet);
-            if (LIKELY(controller.switch_usb)) {
+            if (controller.switch_usb) {
                 controller.profile_mask = read_argument(wired);
                 usb_reply(reply);
             } else {
@@ -431,7 +423,7 @@ void switch_subcommand(const uint8_t *frame)
         case IMU_ENABLE:
             begin_command(packet, IMU_ENABLE);
             sample_input(packet);
-            if (LIKELY(controller.switch_usb)) {
+            if (controller.switch_usb) {
                 volatile Controller *pad = &controller;
                 pad->imu_enabled = read_argument(wired) != 0;
                 usb_reply(reply);
@@ -471,7 +463,7 @@ void switch_subcommand(const uint8_t *frame)
         case HCI_STATE:
             begin_command(packet, HCI_STATE);
             sample_input(packet);
-            if (LIKELY(controller.switch_usb)) {
+            if (controller.switch_usb) {
                 usb_reply(reply);
                 if (!read_argument(wired))
                     controller.suspend_reply = 1;
@@ -487,5 +479,3 @@ void switch_subcommand(const uint8_t *frame)
             return;
     }
 }
-
-#pragma code_seg()

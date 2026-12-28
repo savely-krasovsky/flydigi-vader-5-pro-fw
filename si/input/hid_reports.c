@@ -1,6 +1,4 @@
 #include "input/reports.h"
-#include "reconstruction/catalog.h"
-#include "input/gamepad.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 
@@ -21,7 +19,7 @@ static void put16(uint8_t bytes[2], uint16_t value)
 
 void xbox_update(uint32_t buttons, uint8_t hat, uint8_t lt, uint8_t rt)
 {
-    unsigned mapped = map_buttons(buttons, catalog.xbox_buttons, sizeof catalog.xbox_buttons);
+    unsigned mapped = map_buttons(buttons, xbox_buttons, sizeof xbox_buttons);
     uint8_t mapped_hat;
     switch (hat) {
         case 0:
@@ -96,7 +94,7 @@ void switch_update(uint32_t buttons, uint8_t hat)
 {
     /* The simple report puts Home and Menu above the mapped buttons.
      * Its neutral direction follows the eight compass points. */
-    unsigned mapped = map_buttons(buttons, catalog.switch_buttons, sizeof catalog.switch_buttons);
+    unsigned mapped = map_buttons(buttons, switch_buttons, sizeof switch_buttons);
     SwitchState *state = &controller.switch_input;
     state->right = mapped;
     state->shared = (mapped >> 8) | 0x80;
@@ -107,11 +105,9 @@ void switch_update(uint32_t buttons, uint8_t hat)
     controller.switch_vibration[1] = 0;
 
     SimpleReport *report = &controller.report_simple.simple;
-    mapped = map_buttons(buttons, catalog.simple_buttons, sizeof catalog.simple_buttons);
+    mapped = map_buttons(buttons, simple_buttons, sizeof simple_buttons);
     report->buttons[0] = mapped;
-    /* Keep Home in the high byte before Menu joins it. */
     unsigned high = (mapped >> 8) | ((buttons >> 12) & 0x10);
-    __asm__("" : : "r"(high));
     report->buttons[1] = high | ((buttons >> 12) & 0x20);
     report->hat = hat == 15 ? 8 : hat;
     simple_stick(report->axes, left);

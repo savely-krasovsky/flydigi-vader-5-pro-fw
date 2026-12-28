@@ -1,14 +1,17 @@
-"""Change GPIO levels and shared SPI inputs at the original guest sampling boundaries."""
+"""Change GPIO levels and shared SPI inputs right before and after the report reads them."""
 
 from itertools import product
 
 from addresses import at
 from board import controller, packet
+from boundary import last_step
 from bus import Bus
 from machine import require
 
 # The zero-based offsets refer to the complete 32-byte frame.
 PAIRING, CONTACT, LINK, LEFT, RIGHT = 4, 9, 10, 12, 13
+# More than the whole report takes.
+REPORT_STEPS = 2000
 EXCHANGE = packet(0x24, bytes(range(24)))
 
 
@@ -34,7 +37,6 @@ class SamplingBus(Bus):
                 else:
                     self.write(*self.change)
                 self.deadline = None
-                self.changed = True
         return super().run(count)
 
     def sample(self, request, first, power, configured, delay, change):
@@ -44,9 +46,9 @@ class SamplingBus(Bus):
         self.write(controller("flags"), "I", 0x80)
         self.write(at("board", "left"), "BB", 3, 7)
         self.write(at("board", "pairing"), "B", 1)
-        self.delay, self.change, self.changed = delay, change, False
+        self.delay, self.change = delay, change
         reply = self.transaction(request)
-        require(self.changed, "Report callback did not reach the scheduled change")
+        self.deadline = None  # The report ended before the change.
         require(packet(0x24, reply[4:14]) == reply, "Invalid SPI reply or checksum")
         return reply
 
@@ -54,41 +56,34 @@ class SamplingBus(Bus):
 def edges(poll, first, powered, configured):
     # With both pins high, drive either one low at the sampling boundary.
     if not first and not powered:
-        yield "PA8", 243, 8, CONTACT, 0, 1
-        yield "PA9", 248, 9, CONTACT, 0, 2
-
-    # PA8 takes priority and skips the five steps used to sample PA9.
-    shift = -5 * first
+        yield "PA8", 8, CONTACT, 0, 1
+        yield "PA9", 9, CONTACT, 0, 2
     if not powered:
-        yield "input power", 255 + shift, (controller("input_power"), "B", 1), LINK, 2, 1
+        yield "input power", (controller("input_power"), "B", 1), LINK, 2, 1
     else:
         before, after = (2, 1) if configured else (1, 2)
-        change = controller("link_state"), "B", 1-configured
-        yield "USB link", 259 + shift, change, LINK, before, after
-        # The configured path also reads the host flags.
-        shift += 4 if configured else 1
+        yield "USB link", (controller("link_state"), "B", 1-configured), LINK, before, after
     if not powered or configured:
-        yield "host status", 259 + shift, (controller("flags"), "I", 0), LINK, 2, 0
-    yield "pairing", 264 + shift, (controller("flags"), "I", 0x2080), PAIRING, 16, 17
-
-    # A request already cleared the previous pairing state. A pure poll
-    # takes one more step to clear it inside the report.
-    shift += poll
-    yield "right motor", 273 + shift, (at("board", "right"), "B", 9), RIGHT, 7, 9
-    yield "left motor", 276 + shift, (at("board", "left"), "B", 15), LEFT, 3, 15
-    yield "host kind", 292 + shift, (controller("flags"), "I", 0), PAIRING, 16, 48
+        yield "host status", (controller("flags"), "I", 0), LINK, 2, 0
+    yield "pairing", (controller("flags"), "I", 0x2080), PAIRING, 16, 17
+    yield "right motor", (at("board", "right"), "B", 9), RIGHT, 7, 9
+    yield "left motor", (at("board", "left"), "B", 15), LEFT, 3, 15
+    yield "host kind", (controller("flags"), "I", 0), PAIRING, 16, 48
 
 
 def test_spi_sampling(elf, app):
     buses = SamplingBus(app=app), SamplingBus(elf=elf)
     for poll, first, state in product((False, True), (False, True), ((0, 0), (1, 0), (1, 1))):
         frame = None if poll else EXCHANGE
-        for name, step, change, index, old, new in edges(poll, first, *state):
-            for offset in (-1, 0, 1):
-                when = step + offset
-                factory, built = (bus.sample(frame, first, *state, when, change) for bus in buses)
+        for name, change, index, old, new in edges(poll, first, *state):
+            replies = []
+            for bus in buses:
+                def reply(when):
+                    return bus.sample(frame, first, *state, when, change)
+
+                last = last_step(lambda when: reply(when)[index] == new, 1, REPORT_STEPS)
+                replies.append([reply(when) for when in range(last - 1, last + 3)])
                 where = (f"{'poll' if poll else 'exchange'}, PA8 {'low' if first else 'high'}, "
-                         f"power={state[0]} configured={state[1]}, {name} after {when} steps")
-                require(factory[index] == (new if offset < 0 else old),
-                        f"Factory boundary: {where}")
-                require(built == factory, f"SPI reply at {where}: {built.hex()} != {factory.hex()}")
+                         f"power={state[0]} configured={state[1]}, {name} at step {last}")
+                require([data[index] for data in replies[-1]] == [new, new, old, old], where)
+            require(replies[0] == replies[1], f"SPI replies at {where}")

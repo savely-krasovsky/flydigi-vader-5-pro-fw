@@ -14,14 +14,14 @@ SHARED_WINDOWS = ((CONTROLLER, 6712), (at("wireless_level"), 4), (INPUT, 80))
 
 
 class SwitchHost(Board):
-    # The 100-byte reply follows ten saved registers on the descending stack.
-    reply_buffer = Board.call_stack - 140
-    ordered_windows = (*SHARED_WINDOWS, (reply_buffer, 100))
+    watched = ((CONTROLLER, 6712), (INPUT, 80))
+    reply_buffer = None
     pending_changes = ()
     observe = False
     interrupt_length = False
     next_step = None
     delayed_store = None
+    accesses = None
     page = None
     page_source = None
     reroute_at = None
@@ -48,7 +48,35 @@ class SwitchHost(Board):
             self.record_phase("ACL send")
         super().hci_send(kind, address, size, port)
 
+    def find_reply(self):
+        """Every reply passes its buffer, which is on the stack, to this function."""
+        prepare_output(self, 1, 1)
+        self.observe = False
+        self.observe_call("switch_reply_input", lambda packet, *_: buffers.append(packet))
+        buffers = []
+        self.call("switch_subcommand", INPUT, budget=12000)
+        self.reply_buffer, = buffers
+
+    def steps_to(self, operation, address):
+        """Run the prepared command. Return how many instructions run up to and
+        including each read or write of the address."""
+        address, found = self.at(address), []
+        self.accesses = 0, operation, address, found
+        self.call("switch_subcommand", INPUT, budget=12000)
+        self.accesses = None
+        return found
+
     def run(self, count):
+        if self.accesses is not None:
+            step, operation, address, found = self.accesses
+            self.watch.take()
+            steps = super().run(1)
+            step += steps
+            if any(kind == operation and start <= address < start + width
+                   for kind, start, width, _ in self.watch.take()):
+                found.append(step)
+            self.accesses = step, operation, address, found
+            return steps
         if self.delayed_store is not None:
             delay, address, data = self.delayed_store
             if delay:
@@ -96,9 +124,6 @@ class SwitchHost(Board):
 
 
 class AcknowledgeHost(Board):
-    # The standalone acknowledgement saves five registers. Observing
-    # below its local reply would include a nested call's return address.
-    ordered_windows = (*SHARED_WINDOWS, (Board.call_stack - 120, 100))
     change_command = False
 
     def run(self, count):
@@ -279,43 +304,50 @@ def compare_mode_writes(pair):
     # The endpoint can publish another mode after its reply. The Bluetooth
     # task can reassert HID readiness following disconnect. Inject each
     # change on either side of the SI store that competes with it.
-    for usb, command, argument, address, publication, value, replacement in (
-            (1, 3, 0x30, controller("switch_mode"), 609, 0x30, 0x31),
-            (0, 6, 0, controller("hid_ready"), 448, 0, 1)):
-        for delay in (publication - 1, publication):
+    for usb, command, argument, address, value, replacement in (
+            (1, 3, 0x30, controller("switch_mode"), 0x30, 0x31),
+            (0, 6, 0, controller("hid_ready"), 0, 1)):
+        def prepare(cpu):
+            start = prepare_output(cpu, usb, command)
+            cpu.observe = False
+            cpu.write(start + 11, "B", argument)
+            cpu.write(controller("disconnect_pending"), "B", 1)
+            cpu.write(address, "B", replacement)
+
+        for before in (True, False):
             for cpu in pair.both:
-                start = prepare_output(cpu, usb, command)
-                cpu.observe = False
-                cpu.write(start + 11, "B", argument)
-                cpu.write(controller("disconnect_pending"), "B", 1)
-                cpu.write(address, "B", replacement)
-                cpu.delayed_store = delay, address, bytes((replacement,))
+                prepare(cpu)
+                publication, = cpu.steps_to("write", address)
+                prepare(cpu)
+                cpu.delayed_store = publication - before, address, bytes((replacement,))
             pair.call("switch_subcommand", INPUT, budget=12000)
             for cpu in pair.both:
                 require(cpu.delayed_store is None, "Injected mode change")
-                expected = value if delay < publication else replacement
-                require(cpu.read(address, "B") == (expected,),
-                        f"Command {command} publication at instruction {publication}")
+                require(cpu.read(address, "B") == (value if before else replacement,),
+                        f"Command {command} publishes its mode")
 
 
 def compare_button_sample(pair):
-    # The report mode reply takes the same time on USB and ACL. On wired
-    # confirmation the first mismatch determines when SI samples buttons.
-    paths = [(0, 3, b"\x30", 300), (1, 3, b"\x30", 300),
-             (1, 1, b"\x03", 294), (1, 1, b"\x04ABCDEF", 337)]
+    # On wired confirmation the first mismatch determines when SI samples buttons.
+    paths = [(0, 3, b"\x30"), (1, 3, b"\x30"), (1, 1, b"\x03"), (1, 1, b"\x04ABCDEF")]
     for i in range(6):
         address = bytearray(b"ABCDEF")
         address[i] = ord("X")
-        paths.append((1, 1, b"\x04" + address, 360 + 6 * i))
-    for usb, command, data, sample in paths:
-        for delay in (sample - 1, sample):
+        paths.append((1, 1, b"\x04" + address))
+    for usb, command, data in paths:
+        def prepare(cpu):
+            start = prepare_output(cpu, usb, command)
+            cpu.observe = False
+            cpu.store(start + 11, data)
+            cpu.store(controller("peer_address"), b"FEDCBA")
+            cpu.write(controller("switch_input"), "B", 0x43)
+
+        for before in (True, False):
             for cpu in pair.both:
-                start = prepare_output(cpu, usb, command)
-                cpu.observe = False
-                cpu.store(start + 11, data)
-                cpu.store(controller("peer_address"), b"FEDCBA")
-                cpu.write(controller("switch_input"), "B", 0x43)
-                cpu.delayed_store = delay, controller("switch_input"), b"\x31"
+                prepare(cpu)
+                sample, = cpu.steps_to("read", controller("switch_input"))
+                prepare(cpu)
+                cpu.delayed_store = sample - before, controller("switch_input"), b"\x31"
             pair.call("switch_subcommand", INPUT, budget=12000)
             for cpu in pair.both:
                 require(cpu.delayed_store is None, "Replaced the live buttons")
@@ -323,29 +355,32 @@ def compare_button_sample(pair):
                     reply = cpu.load(controller("report_work"), 49)
                 else:
                     reply, = (p[9:] for k, ch, p in cpu.events if (k, ch) == ("hci", 2))
-                require(reply[3] == (0x31 if delay < sample else 0x43),
-                        f"Button sample at {sample} for command {command}, data {data!r}")
+                require(reply[3] == (0x31 if before else 0x43),
+                        f"Button sample for command {command}, data {data!r}")
 
 
 def compare_peer_reads(pair):
     # Each pair of loads takes the offered byte, then the corresponding
     # peer byte in reverse order. Distinguish both sides of each read.
+    def prepare(cpu):
+        start = prepare_output(cpu, 1, 1)
+        cpu.observe = False
+        cpu.store(start + 11, b"\x04ABCDEF")
+        cpu.store(controller("peer_address"), b"FEDCBA")
+
     for i in range(6):
-        for address, sample in ((INPUT + 12 + i, 27 + 6 * i),
-                                (controller("peer_address[5]") - i, 28 + 6 * i)):
-            for delay in (sample - 1, sample):
+        for address in (INPUT + 12 + i, controller("peer_address[5]") - i):
+            for restart in (True, False):
                 for cpu in pair.both:
-                    start = prepare_output(cpu, 1, 1)
-                    cpu.observe = False
-                    cpu.store(start + 11, b"\x04ABCDEF")
-                    cpu.store(controller("peer_address"), b"FEDCBA")
-                    cpu.delayed_store = delay, address, b"X"
+                    prepare(cpu)
+                    sample = cpu.steps_to("read", address)[0]
+                    prepare(cpu)
+                    cpu.delayed_store = sample - restart, address, b"X"
                 pair.call("switch_subcommand", INPUT, budget=12000)
                 for cpu in pair.both:
                     require(cpu.delayed_store is None, "Replaced the address byte")
-                    restart = delay < sample
                     require(cpu.read(controller("report_work") + 15, "B") == (1 if restart else 3,),
-                            f"Comparison of byte {i} at {sample}")
+                            f"Comparison of byte {i}")
                     if restart:
                         require(cpu.load(controller("peer_address"), 6) ==
                                 cpu.load(INPUT + 12, 6)[::-1],
@@ -355,47 +390,57 @@ def compare_peer_reads(pair):
 def compare_mcu_rumble(pair):
     # After sending the ACL response, SI rereads the rumble prefix from the
     # pending output. Replace its sequence byte on either side of that read.
-    for command, args, sample in ((0x21, b"\x21\x00\x04", 429), (0x22, b"\x01", 390)):
-        for delay in (sample - 1, sample):
+    for command, args in ((0x21, b"\x21\x00\x04"), (0x22, b"\x01")):
+        def prepare(cpu):
+            start = prepare_output(cpu, 0, command)
+            cpu.observe = False
+            cpu.write(controller("switch_mode"), "B", 0x31)
+            cpu.store(start + 11, args)
+            return start + 1
+
+        for before in (True, False):
             for cpu in pair.both:
-                start = prepare_output(cpu, 0, command)
-                cpu.observe = False
-                cpu.write(controller("switch_mode"), "B", 0x31)
-                cpu.store(start + 11, args)
-                cpu.delayed_store = delay, start + 1, b"\x0d"
+                sample = cpu.steps_to("read", prepare(cpu))[-1]
+                cpu.delayed_store = sample - before, prepare(cpu), b"\x0d"
             pair.call("switch_subcommand", INPUT, budget=12000)
             for cpu in pair.both:
                 require(cpu.delayed_store is None, "Replaced the output sequence")
                 require(cpu.read(controller("switch_rumble.sequence"), "B") ==
-                        (0x0d if delay < sample else 2,),
+                        (0x0d if before else 2,),
                         f"Rumble sequence sample for MCU command {command:#x}")
 
 
 def compare_pairing_peer(pair):
-    # On wired step 2 the factory marks the profile dirty at instruction
-    # 366, then samples the two peer bytes at 368 and 371. Neither address
-    # in the last four trials contains the complete vendor marker.
-    for delay, initial, replacement, vendor in (
-            (366, b"AB", b"\x55\xaa", True),
-            (366, b"\x55\xaa", b"AB", False),
-            (367, b"\x55B", b"A\xaa", False),
-            (368, b"\x55B", b"A\xaa", True),
-            (370, b"\x55B", b"A\xaa", True),
-            (371, b"\x55B", b"A\xaa", False)):
-        for cpu in pair.both:
+    # Wired step 2 samples the two peer bytes one after the other. Neither
+    # address in the last four trials contains the complete vendor marker.
+    peer = controller("peer_address")
+    for byte, after, initial, replacement, vendor in (
+            (0, False, b"AB", b"\x55\xaa", True),
+            (0, False, b"\x55\xaa", b"AB", False),
+            (0, False, b"\x55B", b"A\xaa", False),
+            (0, True, b"\x55B", b"A\xaa", True),
+            (1, False, b"\x55B", b"A\xaa", True),
+            (1, True, b"\x55B", b"A\xaa", False)):
+        def prepare(cpu, address):
             cpu.store(CONTROLLER, bytes(6712))
             cpu.write(controller("subcommand"), "B", 1)
             cpu.write(controller("switch_usb"), "B", 1)
-            cpu.store(controller("peer_address"), initial)
+            cpu.store(peer, address)
             cpu.store(INPUT, bytes(80))
             cpu.write(INPUT, "B", 1)
             cpu.write(INPUT + 10, "BB", 1, 2)
-            cpu.delayed_store = delay, controller("peer_address"), replacement
+
+        for cpu in pair.both:
+            # The second byte is read only after the first one has matched.
+            prepare(cpu, b"\x55\xaa")
+            sample = cpu.steps_to("read", peer + byte)[0]
+            prepare(cpu, initial)
+            cpu.delayed_store = sample - (not after), peer, replacement
         pair.call("switch_subcommand", INPUT, budget=12000)
         for cpu in pair.both:
             require(cpu.delayed_store is None, "Updated the pairing peer")
             require(cpu.read(controller("flags"), "I") == (int(vendor) << 15,),
-                    f"Peer prefix sampled across instruction {delay}")
+                    f"Peer prefix changed {'after' if after else 'before'} byte {byte}")
 
 
 def compare_mcu_status(pair):
@@ -427,6 +472,8 @@ def compare_mcu_status(pair):
 
 def test_subcommand(elf, app):
     pair = KernelPair(elf, app, SHARED_WINDOWS, SwitchHost)
+    for cpu in pair.both:
+        cpu.find_reply()
     compare_routes(pair)
     compare_handoff(pair)
     compare_mode_writes(pair)
@@ -587,9 +634,7 @@ def test_subcommand(elf, app):
 
     # Replace the SPI request on successive instruction boundaries.
     # Both addresses and both possible mixed values are valid pages.
-    # Instructions 20 and 21 sample the low and high bytes respectively.
     for usb, command in product((0, 1), (16, 17)):
-        samples = {}
         for cpu in pair.both:
             cpu.page_args = INPUT + (11 if usb else 20)
             observed = []
@@ -603,15 +648,11 @@ def test_subcommand(elf, app):
                 cpu.delayed_store = delay, cpu.page_args, b"\x20\x80"
                 cpu.call("switch_subcommand", INPUT, budget=12000)
                 address, = cpu.read(controller("spi_address"), "H")
-                if cpu.ram_order is not None:
-                    accesses = cpu.ram_order.take()
-                    require(samples.setdefault(address, accesses) == accesses,
-                            f"SPI access order for sampled page {address:#x}")
-                if not observed or observed[-1][1] != address:
-                    observed.append((delay, address))
+                if not observed or observed[-1] != address:
+                    observed.append(address)
                 if address == 0x6010:
                     break
-            require(observed == [(0, 0x8020), (20, 0x8010), (21, 0x6010)],
+            require(observed == [0x8020, 0x8010, 0x6010],
                     "SPI address sampled low byte first")
         pair.counts["SPI address sampling"] += 1
 

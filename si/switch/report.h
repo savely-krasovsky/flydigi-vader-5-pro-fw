@@ -27,4 +27,6 @@ _Static_assert(sizeof(SwitchReport) == 49 && offsetof(SwitchReport, motion) == 1
 void switch_send_standard(void);
 void switch_send_extended(void);
 
+extern const SwitchReport standard_report;
+
 #endif

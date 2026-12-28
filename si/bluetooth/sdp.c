@@ -22,9 +22,6 @@ _Static_assert(sizeof(SdpReply) == CLASSIC_REPLY_CAPACITY && _Alignof(SdpReply) 
                    DATA_OFFSET == 16,
                "SDP response");
 
-/* The attribute and search paths use short calls to the same header writer. */
-#pragma code_seg(".text.sdp.reply")
-
 /* HCI and L2CAP lengths are little endian. All SDP fields including the
  * two-byte continuation offset are sent most significant octet first. */
 static void sdp_header(SdpReply *reply, unsigned length, uint8_t response)

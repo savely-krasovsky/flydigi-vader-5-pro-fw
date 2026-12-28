@@ -14,13 +14,12 @@ static inline bool special_band(RumbleBand *band, uint8_t *history, uint8_t freq
                                 uint8_t amplitude, bool usb)
 {
     if (!usb) {
-        if (__builtin_expect(frequency == 3, false)) {
-            if (__builtin_expect(amplitude != 24, true))
+        if (frequency == 3) {
+            if (amplitude != 24)
                 return false;
             *history = expand_level(*history);
             return true;
         }
-        __asm__ volatile("" : : "r"(amplitude));
         if (frequency == 26)
             return amplitude == 24;
     }

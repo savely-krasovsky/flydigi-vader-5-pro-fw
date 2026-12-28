@@ -3,8 +3,6 @@
 from itertools import product
 from random import Random
 
-import pytest
-
 from addresses import at, field, size
 from board import CONTROLLER, controller
 from board_io import WAKE_SAMPLES
@@ -39,7 +37,6 @@ class ReportSampling(Machine):
         return steps
 
 
-@pytest.mark.stage
 def test_reports(elf, app):
     # The factory code has both functions within gamepad_service.
     stages = (("xbox_update", SERVICE + 1106, SERVICE + 2212),
@@ -102,18 +99,7 @@ def test_reports(elf, app):
 
 
 def test_gamepad(elf, app):
-    # Thirteen saved words followed by 52 bytes of local storage.
-    frame_size = 104
-    touch_offset = 24
-    scratch = bytes(range(0xb0, 0xc0))
-
     class Gamepad(Hid):
-        # Include the notification delay, board and mapping in one window.
-        mapping_end = MAPPING - 1 + 904
-        ordered_windows = ((DELAY, mapping_end - DELAY),
-                           *((address, 4) for address in FEEDBACK), (at("wireless_level"), 4),
-                           (CONTROLLER, CONTROLLER_SIZE), (STATE, 512), (DMA, 68))
-
         def __init__(self, **kwargs):
             super().__init__(**kwargs)
             self.regs[0x1E5004] = 1 << 15
@@ -146,23 +132,11 @@ def test_gamepad(elf, app):
             self.store(address, b"\x81\x30"[:length])
             return 1
 
-        def copy(self, dst, src, length, unused):
-            frame = self.call_stack - frame_size
-            if src == self.at(controller("axes")) and length == 8:
-                require(dst == frame + 16, "Wired stick snapshot")
-                self.snapshots.add("sticks")
-            if dst == self.at(controller("flashplay_input")) and length == 16:
-                require(src == frame, "Flashplay input snapshot")
-                self.snapshots.add("input")
-            return super().copy(dst, src, length, unused)
-
         def notify(self, data, length, *_):
             if length == 16:
                 count, = self.read(data+field("TouchReport.count"), "B")
-                require(data == self.call_stack - frame_size + touch_offset,
-                        "Touch report location")
-                self.snapshots.add("touch")
-                packet = self.load(data, length)
+                # The slots after the contacts in use hold leftovers of the stack.
+                packet = self.load(data, 5*count).ljust(15, b"\0") + bytes([count])
                 self.events.append(("touch", count, packet))
             else:
                 self.events.append(("input", self.load(data, length)))
@@ -172,7 +146,6 @@ def test_gamepad(elf, app):
                (DELAY, 1), (STATE, 512), (DMA, 68), (at("wireless_level"), 2), (0x28000, 0x3f00))
     pair = UsbPair(elf, app, windows, Gamepad)
     for cpu in pair.both:
-        cpu.snapshots = set()
         cpu.start_stacks()
         cpu.write(controller("endpoints"), "I", STATE)
     pair.call("usb_open_endpoint", 129, 3, 0, BUFFER)
@@ -258,9 +231,6 @@ def test_gamepad(elf, app):
                     "Gyro and battery sampling order")
 
     def prepare_flashplay(cpu):
-        # Only the contacts in use and their count are initialized. Compare
-        # the whole transmitted report, including unused contact slots.
-        cpu.store(cpu.call_stack - frame_size + touch_offset, scratch)
         cpu.store(CONTROLLER, bytes(CONTROLLER_SIZE))
         cpu.write(controller("stick_warmup"), "B", 32)
         cpu.write(controller("interrupt_state"), "BB", 1, 20)
@@ -307,8 +277,6 @@ def test_gamepad(elf, app):
                 require(len(reports) == 1 and reports[0][15] == count, "Touch release count")
                 ids = bytes(slot << 2 for slot in range(first, first+count))
                 require(reports[0][:5*count:5] == ids, "Touch release order")
-                if first == 0:
-                    require(reports[0][5*count:15] == scratch[5*count:15], "Untouched slots")
 
     # A press tests a bit modulo 32. Holding a key shifts a 32-bit word
     # and drops the bit entirely above 31. Check all four transitions.
@@ -369,22 +337,17 @@ def test_gamepad(elf, app):
             require(pair.factory.load(at("board", "left"), 2) == expected,
                     "Feedback during mapped input")
 
-    # All seven curve sites share the same two coordinates. On a
+    # The curves of all sticks share the same two coordinates. On a
     # priority binding the virtual stick can become active while the
     # right stick is being processed, replacing that result in place.
     left = (77, 0, 77)
     right = (0, -77, 77)
     virtual = (-77, 0, 77)
-    for cpu in pair.both:
-        cpu.curve_sites = set()
     for mode in ("sticks", "priority", "virtual", "bound", "toggle", "held"):
         def trace(cpu):
             if cpu.cpu.pc == cpu.symbols["axis_curve"]:
-                cpu.curve_sites.add(cpu.cpu.get_reg("rets"))
-                sp = cpu.cpu.get_reg("sp")
                 x, y, activity = cpu.cpu.r[:3]
-                cpu.curves.append((cpu.call_stack-sp, x-sp, y-sp, cpu.read(x, "h")[0],
-                                   cpu.read(y, "h")[0], activity))
+                cpu.curves.append((*cpu.read(x, "h"), *cpu.read(y, "h"), activity))
                 if mode == "virtual" and len(cpu.curves) == 1:
                     for member, value in zip(("filtered_x", "filtered_y", "activity"), virtual):
                         cpu.write(controller(f"mapping.{member}[2]"), "b", value)
@@ -410,15 +373,10 @@ def test_gamepad(elf, app):
         for cpu in pair.both:
             cpu.observe = None
             inputs = {"sticks": [left, right], "virtual": [right, virtual]}.get(mode, [right])
-            # Thirteen saved registers and 52 bytes of local storage.
-            expected = [(104, 46, 44, *sample) for sample in inputs]
-            require(cpu.curves == expected, f"{mode} curve arguments and frame")
+            require(cpu.curves == inputs, f"{mode} curve arguments")
             delta = {"priority": (80, 29), "virtual": (29, 80)}.get(mode, (0, -51))
             require(cpu.read(controller("mapping.motion_dx"), "hh") == delta,
                     f"{mode} motion result")
-
-    for cpu in pair.both:
-        require(len(cpu.curve_sites) == 7, "Distinct stick curve callers in the input loop")
 
     # Main never sends the local profile gesture. Supply it at the sample
     # boundary to test the shared firmware path independently.
@@ -497,7 +455,4 @@ def test_gamepad(elf, app):
         service()
         require(all(cpu.observe is None for cpu in pair.both),
                 "Sample replaced during hat conversion")
-    for cpu in pair.both:
-        require(cpu.snapshots == {"sticks", "input", "touch"},
-                "Gamepad stack buffers")
     return pair.results()

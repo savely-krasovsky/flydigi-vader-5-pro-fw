@@ -54,11 +54,6 @@ def test_nor(elf, app):
 def test_cache(elf, app):
     pair = StoragePair(elf, app, (*WINDOWS, *GEOMETRY, (TAGS, 2048),
                                   (CLOCK, 4), (ACTIVE, 1)), FlashPort)
-    for ways in range(4):
-        for machine in pair.both:
-            machine.seed_cache(MAPPED >> 12)
-        pair.call("flash_cache_configure", ways)
-
     for offset in (0, 1, 31, 32, 33, 4095, 4096, 4128):
         for size in (0, 1, 2, 31, 32, 33, 256, 4096):
             for machine in pair.both:

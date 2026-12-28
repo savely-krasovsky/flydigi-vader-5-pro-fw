@@ -14,7 +14,7 @@ from trace_slots import byte_ranges
 
 
 # CPU addresses and lengths. The assumptions behind these branches are
-# documented in research/coverage.md. Keep each disjoint fragment explicit,
+# documented in docs/coverage.md. Keep each disjoint fragment explicit,
 # including instructions between clock tests that *are* executed.
 FIXED_PATHS = {
     "clock_names": (

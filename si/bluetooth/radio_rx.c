@@ -57,12 +57,8 @@ static bool consume_control(RadioLink *link, RadioFrame *frame, unsigned bank)
 
 static inline void queue_received(RadioLink *link, ReceivePacket *packet)
 {
-    /* Form the queue address only for complete packets. The controller
-     * keeps the owning link live across both calls. */
-    register RadioLink *owner __asm__("r12") = link;
-    __asm__("" : "+r"(owner));
-    receive_enqueue(&owner->received, packet);
-    controller_post_link(owner, 1, LINK_PACKET_RECEIVED);
+    receive_enqueue(&link->received, packet);
+    controller_post_link(link, 1, LINK_PACKET_RECEIVED);
 }
 
 /* A completed ACL bank and a saved partial packet both start with
@@ -122,8 +118,6 @@ static void receive_bank(RadioLink *link, uint8_t bank, uint8_t llid, uint16_t l
                 return;
             }
             packet = receive_alloc(link->index, capacity);
-            /* Keep the received length live through the allocation. */
-            __asm__ volatile("" : : "r"(length));
             if (length < capacity) {
                 link->rx = packet;
                 complete = false;
@@ -204,15 +198,10 @@ void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
         unsigned length = (header >> 3) & 1023;
         if (slot)
             radio_fill_tx(link);
-        /* The TX callback can replace the live descriptor. Keep the slot
-         * and the sampled status in separate registers across the sync test. */
-        __asm__ volatile("" : : "r"(slot), "r"(status));
         if ((flags & RX_SYNC) && !updated && slot == 1) {
             radio_track_rx(link);
             updated = 1;
         }
-        /* Keep both pending controls live across packet dispatch. */
-        __asm__ volatile("" : : "r"(ready.low), "r"(ready.high));
         if (flags == RX_GOOD) {
             switch (type) {
                 case PACKET_NULL:

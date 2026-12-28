@@ -15,12 +15,11 @@
 #include "bluetooth/le_window.h"
 #include "bluetooth/radio_config.h"
 #include "bluetooth/transport.h"
-#include "reconstruction/catalog.h"
 #include "system/assert.h"
 #include <string.h>
 
 enum { INSTANT_PASSED = 0x28, MIC_FAILURE = 0x3d, KEY_MISSING = 6, KEY_REQUEST = 5 };
-const char key_request_fields[] = "Hc08c02";
+static const char key_request_fields[] = "Hc08c02";
 static const char key_response_fields[] = "c08c04";
 
 static void peripheral_update_complete(LeLink *link)
@@ -101,8 +100,8 @@ static void receive_key_request(LeLink *link, const uint8_t *data)
     memcpy(link->slave_diversifier, diversifier, sizeof diversifier);
     send_response(link, pause_data, LL_ENC_RSP, key_response_fields, link->slave_diversifier,
                   link->slave_iv);
-    if (!le_meta_event(KEY_REQUEST, catalog.key_request_fields, link->handle, data, data + 8))
-        le_control_pdu(link, LL_REJECT_IND, catalog.opcode_only, KEY_MISSING);
+    if (!le_meta_event(KEY_REQUEST, key_request_fields, link->handle, data, data + 8))
+        le_control_pdu(link, LL_REJECT_IND, opcode_only, KEY_MISSING);
 }
 
 /* Requests and responses carry the same RX/TX limits. The request
@@ -168,8 +167,7 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             break;
         case LL_FEATURE_REQ:
             memcpy(le_info.peer_features, data, sizeof le_info.peer_features);
-            le_control_pdu(link, LL_FEATURE_RSP, catalog.literals.ll_feature_fields,
-                           le_info.features);
+            le_control_pdu(link, LL_FEATURE_RSP, "c08", le_info.features);
             break;
         case LL_FEATURE_RSP:
             memcpy(le_info.peer_features, data, sizeof le_info.peer_features);
@@ -187,15 +185,15 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             le_info.peer_company = bt_read16(data, 1);
             le_info.peer_subversion = bt_read16(data, 3);
             if (!link->procedures[link->read].actions)
-                le_control_pdu(link, LL_VERSION_IND, catalog.literals.byte_two_words,
-                               le_info.version, le_info.manufacturer, le_info.subversion);
+                le_control_pdu(link, LL_VERSION_IND, "122", le_info.version, le_info.manufacturer,
+                               le_info.subversion);
             break;
         case LL_LENGTH_REQ: {
             LeDataLength *length = &link->length;
             READ_PEER_LENGTHS(length, data);
             le_negotiate_length(link);
-            le_control_pdu(link, LL_LENGTH_RSP, catalog.literals.ll_length_fields, length->local_rx,
-                           length->local_rx_time, length->local_tx, length->local_tx_time);
+            le_control_pdu(link, LL_LENGTH_RSP, "2222", length->local_rx, length->local_rx_time,
+                           length->local_tx, length->local_tx_time);
             le_length_changed(link);
             break;
         }
@@ -206,13 +204,12 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             break;
         case LL_CALIBRATION_REQ: {
             unsigned status = radio_calibrated() == 0 ? 0 : 255;
-            hci_event(0xfe, catalog.literals.opcode_reason, 1, 1);
-            le_control_pdu(link, LL_CALIBRATION_RSP, catalog.literals.ll_vendor_fields, status,
-                           status, 6);
+            hci_event(0xfe, "11", 1, 1);
+            le_control_pdu(link, LL_CALIBRATION_RSP, "111", status, status, 6);
             break;
         }
         case LL_VENDOR_READY:
-            le_control_pdu(link, LL_VENDOR_REQUEST, catalog.literals.ll_vendor_fields, 6, 1, 0);
+            le_control_pdu(link, LL_VENDOR_REQUEST, "111", 6, 1, 0);
             controller_post(0x40000b, 0);
             break;
         case LL_OFFSET_IND:
@@ -225,7 +222,7 @@ void le_packet(LeLink *link, struct LeReceive *packet)
         case LL_VENDOR_STATUS:
             break;
         case LL_CONNECTION_PARAM_REQ:
-            le_control_pdu(link, LL_UNKNOWN_RSP, catalog.opcode_only, opcode);
+            le_control_pdu(link, LL_UNKNOWN_RSP, opcode_only, opcode);
             goto invalid;
         case LL_ENC_RSP:
         case LL_START_ENC_REQ:
@@ -235,13 +232,13 @@ void le_packet(LeLink *link, struct LeReceive *packet)
             goto invalid;
         case LL_PING_REQ:
         case LL_PHY_REQ:
-            le_control_pdu(link, LL_UNKNOWN_RSP, catalog.opcode_only, opcode);
+            le_control_pdu(link, LL_UNKNOWN_RSP, opcode_only, opcode);
             break;
         default:
             if (link->encrypted)
                 le_disconnect_complete((uint8_t)link->handle, MIC_FAILURE);
             else
-                le_control_pdu(link, LL_UNKNOWN_RSP, catalog.opcode_only, opcode);
+                le_control_pdu(link, LL_UNKNOWN_RSP, opcode_only, opcode);
             break;
     }
     le_control_action(LL_RECEIVE | packet->payload[0], link, packet);

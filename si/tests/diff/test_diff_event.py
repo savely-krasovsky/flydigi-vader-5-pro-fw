@@ -1,5 +1,6 @@
 """System events from interrupt producers to the consumer's shared record."""
 
+from binascii import crc_hqx
 from collections import deque
 from struct import pack
 
@@ -11,7 +12,9 @@ from kernel import READY as READY_LISTS
 from kernel import RUNNING, SCHEDULER, TICKS
 from machine import RETURN, require
 from p33 import WRITE
+from pointers import LinkedAddress
 from storage import CRC, CRC_LOCK, Storage
+from test_diff_le import list_entries
 from test_diff_memory import MemoryPair
 from test_diff_tasks import NAME, TASK_WINDOWS, boot
 
@@ -156,25 +159,30 @@ def test_keys(elf, app):
     return pair.results()
 
 
-class EventPort(Storage):
-    # The producer and the callback share the dispatch record. Include the
-    # six-word task frame that supplies the callback arguments to the worker.
-    ordered_windows = ((DISPATCHER, size("events")), (CURRENT, size("SystemEvent")), (NAME, 256),
-                       (Storage.call_stack-24, 24))
+class Registry(Storage):
+    """Record what goes into the checksum of each listener."""
 
     def __init__(self, **options):
         self.crc_input = bytearray()
         super().__init__(seed=False, **options)
         self.start_stacks()
-        self.delivery = []
-        self.skipped = None
-        for i in range(3):
-            self.hook(CALLBACK+2*i, lambda event, arg, *_, slot=i: self.handle(event, arg, slot))
 
     def mmio(self, address, width, write, value):
         if write and address == CRC:
             self.crc_input.append(value)
         return super().mmio(address, width, write, value)
+
+
+class EventPort(Registry):
+    # The producer and the callback share the dispatch record.
+    windows = ((DISPATCHER, size("events")), (CURRENT, size("SystemEvent")), (NAME, 256))
+
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.delivery = []
+        self.skipped = None
+        for i in range(3):
+            self.hook(CALLBACK+2*i, lambda event, arg, *_, slot=i: self.handle(event, arg, slot))
 
     def handle(self, event, argument, slot):
         require((event, argument) == (self.at(CURRENT), 0), "Event callback ABI")
@@ -249,7 +257,6 @@ class EventPort(Storage):
         self.cpu.set_reg("sp", self.call_stack)
         self.cpu.set_reg("rets", RETURN)
         self.cpu.pc = self.symbols["event_task"]
-        self.write(self.call_stack-4, "I", 0xA55A55AA)
         for _ in range(17):
             self.resume(self.cpu.pc, 60000, stops)
             semaphore, ticks = self.cpu.r[:2]
@@ -259,32 +266,62 @@ class EventPort(Storage):
                 return
             require(ticks == 4000, "Callback timeout")
             sp = self.cpu.get_reg("sp")
-            require(sp == self.call_stack-24, "Six-word event task frame")
-            callback, *args = self.read(sp, "6I")
+            callback, *args = self.read(sp, "5I")
             require(callback in callbacks, "Registered event handler")
-            require(args == [0x202, self.at(CURRENT), 0, semaphore, 0xA55A55AA],
-                    "Five callback words")
+            require(args == [0x202, self.at(CURRENT), 0, semaphore], "Five callback words")
             self.run_listener(task)
             require(self.read(semaphore + field("Queue.count"), "I") == (1,),
                     "Mailbox posted completion")
         raise AssertionError("Event task did not drain the ring")
 
 
-class EventPair(MemoryPair):
+class RegistryPair(MemoryPair):
     def __init__(self, elf, app, windows, model=EventPort):
         super().__init__(elf, app, windows, model)
-        # Before dispatch the same six stack words hold saved return PCs,
-        # including two calls in the fixture's CRC mutex initialization.
-        self.bind_returns(16, "mutex_create", 0x12, 0x24)
-        self.bind_returns(24, "task_launch", 0x2C)
-        self.bind_returns(24, "task_find", 0x08, 0x1A, 0x64)
-        self.bind_returns(24, "event_start", 0x2E, 0x4E, 0x5E)
+        self.idents = []
 
-    def bind_returns(self, depth, caller, *offsets):
-        slot = self.factory.call_stack - depth
-        for offset in offsets:
-            self.bind_pointer(slot, at(caller) + offset)
+    def check(self, name):
+        self.check_registration()
+        super().check(name)
 
+    def check_registration(self):
+        """Check the checksum of a new listener. It covers the address of the
+        task name, so each image has an identifier of its own."""
+        inputs = [bytes(cpu.crc_input) for cpu in self.both]
+        if len(inputs[0]) != size("Listener"):
+            return
+        idents = LinkedAddress(*(crc_hqx(data, 0) for data in inputs))
+        for cpu, ident in zip(self.both, idents, strict=True):
+            require(cpu.regs[CRC + 4] == ident, "Checksum of the whole listener")
+            cpu.crc_input.clear()
+            cpu.regs[CRC + 4] = 0
+            cpu.writes[:] = [(address, 0 if address == CRC else value)
+                             for address, value in cpu.writes]
+        listeners = [node for node in list_entries(self.factory, at("events", "handlers"))
+                     if self.factory.read(node + field("Listener.id"), "H") == idents[:1]]
+        require(len(listeners) == 1, "One new listener")
+        self.idents.append(idents)
+        # A listener can lie across two pages that are apart in memory.
+        for name, *targets in (("callback", "application_event", "usb_device_dispatch"),
+                               ("task", "core_name"), ("id", idents)):
+            address = self.factory.physical(listeners[0] + field(f"Listener.{name}"))
+            for target in targets:
+                self.bind_pointer(address, target)
+        callback = field("Listener.callback")
+        self.registration, linked = (data[:callback] + data[callback + 8:] for data in inputs)
+        require(self.registration == linked, "Listener fields and links in the checksum")
+
+    def bind_mailbox(self, queue):
+        """Expect the identifiers of the listeners in posted messages."""
+        start, end = self.factory.read(queue, "2I")
+        for ident in self.idents:
+            header = LinkedAddress(*(0x30000005 | value << 8 for value in ident))
+            for address in range(start, end, 4):
+                self.bind_pointer(address, header)
+                self.bind_pointer(self.factory.physical(address), header)
+
+
+class EventPair(RegistryPair):
     def check(self, name):
         if name == "event_start":
             # The scheduler selects sys_event before its first dispatch. The
@@ -301,11 +338,8 @@ class EventPair(MemoryPair):
 
 
 def test_service(elf, app):
-    pair = EventPair(elf, app, (*TASK_WINDOWS, *EventPort.ordered_windows[:3],
+    pair = EventPair(elf, app, (*TASK_WINDOWS, *EventPort.windows,
                                (CRC_LOCK, size("Queue"))))
-    pair.bind_returns(16, "event_post", 0x40, 0x68)
-    pair.bind_returns(20, "event_queue_create", 0x0A)
-    pair.bind_returns(24, "malloc", 0x0A)
     pair.call("mailbox_init")
     for cpu in pair.both:
         cpu.write(NAME, "12s", b"app_core")
@@ -313,6 +347,7 @@ def test_service(elf, app):
         cpu.write(NAME+24, "8s", b"btstack")
     pair.call("task_launch", 0x1DF0000, NAME, budget=40000)
     owner = pair.call("task_find", NAME, result=True)
+    queue = pair.call("mailbox_find", owner, result=True)
     post(pair, pack("<B3xIIII", 4, 0x43484700, 3, 4, 0))
     pair.call("event_start", result=True, budget=30000)
     pair.call("event_start", result=True)
@@ -327,14 +362,12 @@ def test_service(elf, app):
             links = pair.factory.load((first, second)[index], 8)
         tick = (0x12340000, 0xFFFF, 0x10001)[index]
         for cpu in pair.both:
-            cpu.crc_input.clear()
             cpu.write(JIFFIES, "I", tick)
         pair.call("event_register", priority, CALLBACK+2*index, budget=30000)
-        require(pair.factory.crc_input == pair.rebuilt.crc_input, "Complete listener CRC input")
-        record = pair.factory.crc_input
+        record = pair.registration
         if index < 2:
             require(record[:8] == links, "Pooled listener retains its previous links")
-        require(len(record) == 28 and record[20:26] == pack("<4BH", 0, 0, priority, 255,
+        require(len(record) == 20 and record[12:18] == pack("<4BH", 0, 0, priority, 255,
                                                            tick & 0xFFFF),
                 "Listener flags, priority, type mask and tick before registration")
     post(pair, pack("<B7xBBB9x", 1, 0, 0, 7))
@@ -359,6 +392,7 @@ def test_service(elf, app):
         require(cpu.read(at("events", "selected_types"), "BB") == (16, 0),
                 "Broadcast persisted after delivery")
         require(cpu.read(at("events", "owner"), "I") == (NAME+24,), "Owner update lost")
+    pair.bind_mailbox(queue)
     pair.check("System event dispatch")
     counts, visited = pair.results()
     extra, coverage = compare_timeout(elf, app)
@@ -372,16 +406,12 @@ def compare_timeout(elf, app):
     class Reset(Exception):
         pass
 
-    class ScheduledEvents(Storage, Startup):
-        def __init__(self, **kwargs):
-            super().__init__(seed=False, **kwargs)
-            self.start_stacks()
-
+    class ScheduledEvents(Registry, Startup):
         def p33_access(self, op, address, value):
             if op == WRITE and address == 0xA0 and value & 16:
                 raise Reset
 
-    pair = MemoryPair(elf, app, ((SCHEDULER, 52), (READY_LISTS, 268),
+    pair = RegistryPair(elf, app, ((SCHEDULER, 52), (READY_LISTS, 268),
                                  (CURRENT, size("SystemEvent")), (DISPATCHER, size("events")),
                                  (CRC_LOCK, size("Queue"))), ScheduledEvents)
     pair.call("mailbox_init")
@@ -420,6 +450,7 @@ def compare_timeout(elf, app):
                 "Pending event callback")
         require(cpu.read(sem + field("Queue.receivers.count"), "I") == (1,),
                 "Dispatcher awaiting completion")
+    pair.bind_mailbox(queue)
     pair.check("Dispatch after mailbox retry")
 
     # Leave this callback in the owner's queue. The system task's real

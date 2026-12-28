@@ -1,10 +1,6 @@
 #include "bluetooth/radio_test.h"
 #include "system/interrupt.h"
 
-/* BR23 places ACL admission and TX frame programming together in
- * Classic RF code. Both use local calls to the packet type writer. */
-#pragma code_seg(".text.classic_rf_code.tx")
-
 void radio_link_control(RadioFrame *frame, unsigned slot, unsigned type)
 {
     enum { PRESERVE = 0x80b0, TX_ENABLE = 1 << 14 };

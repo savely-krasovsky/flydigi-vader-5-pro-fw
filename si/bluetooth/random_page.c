@@ -1,5 +1,3 @@
-#pragma code_seg(".text.classic_rf_code.receive")
-
 #include "bluetooth/random_page.h"
 #include "bluetooth/access_code.h"
 #include "bluetooth/bulk_pool.h"
@@ -11,7 +9,6 @@
 #include "bluetooth/radio_test.h"
 #include "bluetooth/transport.h"
 #include "driver/br23.h"
-#include "reconstruction/catalog.h"
 #include <string.h>
 
 enum {
@@ -25,9 +22,7 @@ static const uint8_t search_frequencies[] = {0, 0, 78};
 
 static inline void search_offset(RadioFrame *frame, unsigned channel, unsigned target)
 {
-    /* Keep the byte-sized channel mask through LTO. */
-    __asm__("" : "+r"(channel));
-    if (__builtin_expect(!(channel & 0xfe), 0))
+    if (!(channel & 0xfe))
         radio_set_offset(frame, 0);
     else if (channel == 2)
         radio_set_offset(frame, target - classic_clock());
@@ -52,11 +47,9 @@ static void send_address(RadioFrame *frame)
             goto phase_one;
     }
     phase = 0;
-    __asm__ volatile("");
     goto select_phase;
 phase_one:
     phase = 1;
-    __asm__ volatile("");
 select_phase:
     radio_frame_select(frame, phase);
     search_offset(frame, channel, 11);
@@ -97,8 +90,7 @@ static void listen(struct RandomPage *request)
     unsigned channel = request->channel;
     frame->bit_offset = 0x4000;
     radio_frame_select(frame, 2);
-    __asm__("" : "+r"(channel));
-    if (__builtin_expect(!(channel & 0xfe), 0)) {
+    if (!(channel & 0xfe)) {
         BT_CONTROL |= 1u << 19;
         radio_set_offset(frame, 0);
     } else if (channel == 2) {
@@ -116,10 +108,7 @@ static void next_probe(struct RandomPage *request)
     request->found = SEARCH_PROBE;
     RadioFrame *frame = request->frame;
     radio_frame_select(frame, 0);
-    /* Keep the same radio control base for both probe writes. */
-    register volatile uint32_t *control __asm__("r5") = &BT_CONTROL;
-    __asm__("" : "+r"(control));
-    *control |= 1u << 19;
+    BT_CONTROL |= 1u << 19;
     BT_TEST_PATTERN |= 4;
     random_page->attempts = 0;
     random_page->response[0] = random_page->remote.peer.parity[0];
@@ -137,7 +126,7 @@ static void next_probe(struct RandomPage *request)
     unsigned channel = radio_search_channel(search_frequencies[next]);
     frame->rx_frequency = channel;
     frame->tx_frequency = channel;
-    *control |= 1u << 31;
+    BT_CONTROL |= 1u << 31;
     discovery_alarm(64);
 }
 
@@ -225,7 +214,6 @@ void random_page_timeout(void)
          * after cancellation has cleared it. Keep that bus address. */
         uintptr_t address =
             (uintptr_t)random_page + offsetof(struct RandomPage, remote.peer.address);
-        lmp_emit_event(SEARCH_TIMEOUT, catalog.page_complete_fields, 4, 0, (const uint8_t *)address,
-                       1, 0);
+        lmp_emit_event(SEARCH_TIMEOUT, page_complete_fields, 4, 0, (const uint8_t *)address, 1, 0);
     }
 }

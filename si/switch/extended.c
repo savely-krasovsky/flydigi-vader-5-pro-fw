@@ -1,6 +1,5 @@
-#pragma code_seg(".text.switch.reports")
 #include "switch/report_input.h"
-#include "reconstruction/catalog.h"
+#include "switch/report.h"
 #include "bluetooth/hci.h"
 #include "bluetooth/hid_input.h"
 #include "input/motion.h"
@@ -17,7 +16,7 @@ _Static_assert(sizeof(ExtendedPacket) == 372 && offsetof(ExtendedPacket, mcu) ==
                "HID extended report");
 
 /* CRC-8, polynomial x^8 + x^2 + x + 1, MSB first. */
-const uint8_t crc8_table[256] = {
+static const uint8_t crc8_table[256] = {
     0x00, 0x07, 0x0e, 0x09, 0x1c, 0x1b, 0x12, 0x15, 0x38, 0x3f, 0x36, 0x31, 0x24, 0x23, 0x2a, 0x2d,
     0x70, 0x77, 0x7e, 0x79, 0x6c, 0x6b, 0x62, 0x65, 0x48, 0x4f, 0x46, 0x41, 0x54, 0x53, 0x5a, 0x5d,
     0xe0, 0xe7, 0xee, 0xe9, 0xfc, 0xfb, 0xf2, 0xf5, 0xd8, 0xdf, 0xd6, 0xd1, 0xc4, 0xc3, 0xca, 0xcd,
@@ -40,7 +39,7 @@ void switch_send_extended(void)
 {
     ExtendedPacket *packet = malloc(400);
     hid_input_header(sizeof *packet - sizeof packet->header, &packet->header);
-    const uint8_t *src = (const uint8_t *)&catalog.standard_report;
+    const uint8_t *src = (const uint8_t *)&standard_report;
     uint8_t *out = (uint8_t *)packet;
     for (unsigned i = 0; i < sizeof packet->report; ++i)
         out[sizeof packet->header + i] = src[i];
@@ -52,7 +51,7 @@ void switch_send_extended(void)
         packet->mcu[i] = mcu[i];
     uint8_t crc = 0;
     for (unsigned i = 0; i < sizeof packet->mcu; i++)
-        crc = catalog.reports.crc8_table[crc ^ packet->mcu[i]];
+        crc = crc8_table[crc ^ packet->mcu[i]];
     packet->checksum = crc;
     packet->report.id = SWITCH_EXTENDED;
     hci_send_acl(out + 1, sizeof *packet - 1);

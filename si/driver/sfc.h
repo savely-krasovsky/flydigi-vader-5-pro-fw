@@ -13,6 +13,5 @@ enum { SFC_ENABLE = 1, SFC_HOLD_PINS = 1u << 14 };
 unsigned flash_route(void);
 void sfc_set_rate(uint8_t divider);
 void sfc_suspend(void);
-void sfc_prepare_rom(void);
 
 #endif

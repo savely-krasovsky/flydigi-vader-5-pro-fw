@@ -1,7 +1,6 @@
 #include "driver/pll.h"
 #include "driver/br23.h"
 #include "driver/clock_plan.h"
-#include "driver/delay.h"
 #include "driver/p33.h"
 #include "driver/sfc_bus.h"
 #include "system/interrupt.h"
@@ -61,8 +60,8 @@ void pll_outputs_enable(void)
     PLL_CONTROL1 |= PLL_OUTPUT_480;
 }
 
-/* ramcode.ld places this routine in internal RAM. LTO must not inline
- * the flash-off interval into pll_apply_dividers, which runs from flash. */
+/* This runs from internal RAM. Inlining it into pll_apply_dividers would
+ * execute the flash-off interval from flash. */
 __attribute__((noinline)) void sfc_set_rate(uint8_t divider)
 {
     critical_enter();

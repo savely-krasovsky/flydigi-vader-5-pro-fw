@@ -6,6 +6,7 @@ from addresses import at, field, size
 from context import JIFFIES, Contexts
 from kernel import LOCK_DEPTH, RUNNING
 from machine import STRCMP, require
+from pointers import LinkedAddress
 from test_diff_memory import MemoryPair
 from timers import (COUNTERS, HANDLER, HIGH, HIGH_TICKS, LINE, MESSAGE, NAME, NORMAL, POOL,
                     PRESCALER, READY, SEQUENCE, TIMER_RAM, USER, WINDOWS, TaskTimers, Timers,
@@ -18,8 +19,25 @@ CANCELLED = field("Timer.cancelled") + 3
 class TimerPair(MemoryPair):
     def check(self, name):
         bind_timers(self, callbacks={}, owners={
-            at("core_name"): "core_name", at("event_name"): "event_name"})
+            at("core_name"): "core_name", at("event_name"): "event_name",
+            at("timer_name"): "timer_name"})
+        self.bind_released()
         super().check(name)
+
+    def bind_released(self):
+        """Expect what is left of the task pointer of a timer in reused heap."""
+        fields = self.pointer_bindings.fields
+        for address, targets in list(fields.items()):
+            words = LinkedAddress(*(cpu.read(address, "I")[0] for cpu in self.both))
+            if words.original == words.linked or words.original in targets:
+                continue
+            left, right = (word.to_bytes(4, "little") for word in words)
+            for target in targets.items():
+                old, new = (word.to_bytes(4, "little") for word in target)
+                if all(a == b or [a, b] == byte
+                       for a, b, *byte in zip(left, right, old, new, strict=True)):
+                    self.bind_pointer(address, words)
+                    break
 
 
 def test_timers(elf, app):
@@ -221,7 +239,7 @@ def test_clock(elf, app):
         calls = []
 
         def compare(left, right, *_):
-            calls.append((left, right))
+            calls.append(tuple(device.load(name, device.strlen(name)) for name in (left, right)))
             return device.strcmp(left, right)
 
         device.hook(STRCMP, compare)
@@ -234,7 +252,7 @@ def test_clock(elf, app):
                  65533999, 65534000, 65535000, 65536000,
                  262135999, 262136000, 262143999, 262144000):
         windows = (*TIMER_RAM, (READY, size("Queue")), (COUNTERS, 12), (PRESCALER, 8))
-        pair = MemoryPair(elf, app, windows, Contexts)
+        pair = TimerPair(elf, app, windows, Contexts)
         for device in pair.both:
             start_timer_clock(device, rate)
             device.write(COUNTERS, "3I", 21, 0xFFFFFFFE, 480)

@@ -1,5 +1,3 @@
-#pragma code_seg(".text.classic_rf_code.receive")
-
 #include "bluetooth/discovery_irq.h"
 #include "bluetooth/access_code.h"
 #include "bluetooth/classic_clock.h"
@@ -46,8 +44,6 @@ static void scan_received(RadioFrame *frame, FhsInfo *peer)
     unsigned bank = frame->tx_toggle & 1;
     unsigned status = frame->rx_status[rx];
     unsigned flags = status >> 8;
-    /* Compare the high byte independently of the packet type. */
-    __asm__("" : "+r"(flags));
     if (flags != RX_GOOD)
         return;
     radio_gain(frame, true, 0);
@@ -85,9 +81,7 @@ static void scan_received(RadioFrame *frame, FhsInfo *peer)
         default:
             return;
     }
-    /* FHS, accept and toggle replies retain the sampled status through this join. */
     format = 3;
-    __asm__ volatile("" : : "r"(status));
 reply:
     answer_scan(frame, peer, bank, format);
 }
@@ -114,19 +108,16 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
 {
     unsigned rx = (~frame->rx_toggle) & 1;
     unsigned bank = frame->tx_toggle & 1;
-    register uint16_t status __asm__("r7") = frame->rx_status[rx];
+    uint16_t status = frame->rx_status[rx];
     (void)frame->rx_header[rx];
     uint8_t flags = status >> 8;
     if (flags == RX_GOOD)
         radio_gain(frame, true, 0);
     if (status & 15)
         return;
-    /* Sample the page owner with the bank retained across the alarm. */
-    register unsigned selected __asm__("r12") = bank;
-    register struct Page *request __asm__("r1") = page;
-    __asm__ volatile("" : : "r"(selected), "r"(request));
+    struct Page *request = page;
     unsigned type = 1;
-    register unsigned format __asm__("r8") = 2;
+    unsigned format = 2;
     if (!request->substate) {
         discovery_alarm(16);
         format = 6;
@@ -146,10 +137,7 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
     request = page;
     ++request->substate;
     radio_set_lt_address(frame, remote->lt_address);
-    __asm__ volatile("" : : "r"(format));
     radio_set_format(frame, request->train, format);
-    /* Retain the sampled status through programming the transmit format. */
-    __asm__ volatile("" : : "r"(status));
     frame->link_control[bank] = 0x4010 | type;
     frame->link_control[bank ^ 1] = 0x4000 | type;
     radio_tx_clear(frame, bank);
@@ -170,13 +158,11 @@ static void page_received(RadioFrame *frame, FhsInfo *remote)
     }
 }
 
-/* Retain the scan descriptor before sampling the active frame. */
 static inline FhsInfo *active_peer(struct PageScan *scan, RadioFrame *frame)
 {
     if (!scan)
         return NULL;
-    register FhsInfo *peer __asm__("r9") = &scan->remote;
-    __asm__ volatile("" : : "r"(peer));
+    FhsInfo *peer = &scan->remote;
     return scan->frame == frame ? peer : NULL;
 }
 
@@ -189,7 +175,6 @@ bool discovery_receive(RadioFrame *frame)
         unsigned bank = (~frame->rx_toggle) & 1;
         unsigned status = frame->rx_status[bank];
         unsigned flags = status >> 8;
-        __asm__("" : "+r"(flags));
         if (flags == RX_GOOD) {
             if (!(status & 15)) {
                 /* The clock latch may outlive this scan's ownership. */

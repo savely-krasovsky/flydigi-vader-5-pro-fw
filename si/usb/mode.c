@@ -17,8 +17,6 @@ enum {
     USB_DEVICE_ENABLE = 0x3c,
     USB_HIGH_SPEED_ENABLE = 1u << 6
 };
-
-#pragma code_seg(".text.mass_start")
 static void disconnect(uint8_t port)
 {
     unsigned dm = USB_DM + 2 * port, dp = USB_DP + 2 * port;
@@ -97,4 +95,3 @@ void usb_mode(uint8_t port, unsigned classes)
     if (controller.usb)
         controller.usb->device.setup = usb_standard;
 }
-#pragma code_seg()

@@ -1,6 +1,6 @@
 #include "profile/track.h"
 #include "reconstruction/ram.h"
-#include "reconstruction/startup.h"
+#include "profile/mapping.h"
 
 enum { JITTER_DIVISOR = 8 };
 
@@ -12,7 +12,7 @@ void track_start_button(uint8_t binding, uint8_t delay)
         MotionTrack *track = &controller.tracks[i];
         if ((int8_t)track->type >= 0 || track->released)
             continue;
-        const ButtonBinding *button = &startup.mapping.buttons[binding];
+        const ButtonBinding *button = &mapping.buttons[binding];
 
         track->active = 0;
         track->type = button->type;
@@ -38,7 +38,7 @@ uint8_t track_start_motion(uint8_t binding, uint8_t delay)
         MotionTrack *track = &controller.tracks[i];
         if ((int8_t)track->type >= 0 || track->released)
             continue;
-        const MotionBinding *motion = &startup.mapping.motion[binding];
+        const MotionBinding *motion = &mapping.motion[binding];
 
         track->active = 0;
         track->type = motion->type;
@@ -71,7 +71,7 @@ void track_start_axis(uint8_t source)
     unsigned axis = (uint8_t)(source - AXIS_SOURCE);
     if (axis >= AXIS_BINDINGS)
         return;
-    const AxisBinding *entry = &startup.mapping.axes[axis];
+    const AxisBinding *entry = &mapping.axes[axis];
     if (entry->type != MAP_FOLLOW && entry->type != MAP_EASE)
         return;
     for (uint8_t i = 0; i < TRACK_COUNT; ++i) {

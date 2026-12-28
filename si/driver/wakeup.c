@@ -2,7 +2,6 @@
 #include "driver/wake_source.h"
 #include "driver/br23.h"
 #include "driver/usb_pad.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "system/fault.h"
 #include "system/interrupt.h"
@@ -41,9 +40,6 @@ static void rising_edge(unsigned index)
 {
     p33_and(P3_WKUP_EDGE, ~(1u << index));
 }
-
-/* The final pad path branches back to route_wake with a short jump. */
-#pragma code_seg(".text")
 
 /* Unassigned channels leave the register selector at zero. The USB
  * and auxiliary pads share the upper positions in bank D. */
@@ -94,9 +90,10 @@ static void route_wake(uint8_t index, uint8_t port, uint8_t bit)
 }
 
 /* The BR23 port lists contain bit numbers local to each GPIO bank. */
-const uint8_t wake_pa[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
-const uint8_t wake_pb[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
-const uint8_t wake_pc[] = {0, 1, 2, 3, 4, 5, 6, 7};
+static const uint8_t wake_pd[] = {0, 1, 2, 3, 4};
+static const uint8_t wake_pa[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+static const uint8_t wake_pb[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+static const uint8_t wake_pc[] = {0, 1, 2, 3, 4, 5, 6, 7};
 
 static Gpio *wake_port(uint8_t number)
 {
@@ -109,10 +106,10 @@ static Gpio *wake_port(uint8_t number)
         return port
 
     switch (number >> 4) {
-        GPIO_BANK(0, catalog.wake_pa, GPIO_A);
-        GPIO_BANK(1, catalog.wake_pb, GPIO_B);
-        GPIO_BANK(2, catalog.wake_pc, GPIO_C);
-        GPIO_BANK(3, catalog.literals.pin_reply.wake_pd, GPIO_D);
+        GPIO_BANK(0, wake_pa, GPIO_A);
+        GPIO_BANK(1, wake_pb, GPIO_B);
+        GPIO_BANK(2, wake_pc, GPIO_C);
+        GPIO_BANK(3, wake_pd, GPIO_D);
         default:
             return NULL;
     }
@@ -120,8 +117,7 @@ static Gpio *wake_port(uint8_t number)
 }
 
 /* The USB pair uses the high-threshold inputs for wake, as do the GPIO banks. */
-static unsigned configure_usb_wake(uint8_t index, uint8_t number, bool falling,
-                                   unsigned initial_line)
+static unsigned configure_usb_wake(uint8_t index, uint8_t number, bool falling)
 {
 #define USB_WAKE_INPUT(pin)                                                                        \
     do {                                                                                           \
@@ -147,13 +143,12 @@ static unsigned configure_usb_wake(uint8_t index, uint8_t number, bool falling,
             return 9;
         default:
             wake_pin_fault();
-            return initial_line;
+            return 0;
     }
 #undef USB_WAKE_INPUT
 }
 
-static unsigned configure_aux_wake(uint8_t index, uint8_t number, bool falling,
-                                   unsigned initial_line)
+static unsigned configure_aux_wake(uint8_t index, uint8_t number, bool falling)
 {
     switch (number) {
         case AUX_PIN0:
@@ -170,17 +165,12 @@ static unsigned configure_aux_wake(uint8_t index, uint8_t number, bool falling,
             return 11;
         default:
             wake_pin_fault();
-            return initial_line;
+            return 0;
     }
 }
 
 void wake_pin_configure(uint8_t index, const WakePin *pin)
 {
-    /* A P33 reset normally ends execution. If the pad fault handler
-     * returns, the original code routes the low byte of the caller's
-     * R4. Capture it before any register reuse, including in GPIO. */
-    register unsigned initial_line __asm__("r4");
-    __asm__ volatile("" : "=r"(initial_line));
     /* GPIO rechecks the caller's pull and edge after enabling input.
      * USB and auxiliary pads use the saved edge. */
     WakePin *saved = &wake_pins[index];
@@ -229,14 +219,14 @@ void wake_pin_configure(uint8_t index, const WakePin *pin)
             break;
         }
         case USB_DP: {
-            unsigned line = configure_usb_wake(index, number, falling, initial_line);
+            unsigned line = configure_usb_wake(index, number, falling);
             wake_clear(index);
             wake_enable_pin(index);
             route_wake(index, USB_DP, line);
             break;
         }
         case AUX_PIN0: {
-            unsigned line = configure_aux_wake(index, number, falling, initial_line);
+            unsigned line = configure_aux_wake(index, number, falling);
             wake_clear(index);
             wake_enable_pin(index);
             route_wake(index, AUX_PIN0, line);
@@ -247,8 +237,6 @@ void wake_pin_configure(uint8_t index, const WakePin *pin)
             break;
     }
 }
-
-#pragma code_seg()
 
 void wake_pins_configure(const WakeConfig *config)
 {

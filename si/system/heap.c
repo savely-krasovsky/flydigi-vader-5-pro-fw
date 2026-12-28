@@ -3,7 +3,6 @@
 #include "system/trace.h"
 #include <string.h>
 
-#pragma code_seg(".text.heap.allocate")
 /* The high sentinel maps the last heap page. The allocator needs the
  * exclusive end of that page when it builds the terminal free node. */
 static inline uintptr_t heap_request(uintptr_t base, unsigned bytes)
@@ -99,8 +98,6 @@ void *heap_allocate(size_t bytes)
     interrupt_unlock();
     return NULL;
 }
-
-#pragma code_seg()
 void *heap_zero(size_t bytes)
 {
     trace_caller();

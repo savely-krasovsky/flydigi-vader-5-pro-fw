@@ -3,10 +3,6 @@
 
 enum { L2CAP_HEADER = 4, AUDIO_HIGH_WATER = 2048, FULL_RETRIES = 10 };
 
-/* The BR23 Classic link manager keeps synchronous queue trimming
- * next to the ACL audio queue and backpressure routines. */
-#pragma code_seg(".text.classic_lmp_code.audio")
-
 /* The drop budget and the packet count span both synchronous links. */
 void radio_voice_trim(void)
 {
@@ -112,8 +108,6 @@ unsigned lmp_audio_space(LmpConnection *connection)
     }
     return available;
 }
-
-#pragma code_seg()
 
 bool radio_rx_ready(RadioLink *link)
 {

@@ -3,11 +3,9 @@
 #include "driver/br23.h"
 #include "driver/p33.h"
 #include "driver/pll.h"
-#include "reconstruction/literals.h"
 #include "system/interrupt.h"
 #include <string.h>
 
-#pragma code_seg(".text.clock.switch")
 void pll_apply_dividers(void)
 {
     SYSTEM_DIVIDER = (SYSTEM_DIVIDER & ~0x7000u) | (source_divider & 7) << 12;
@@ -20,7 +18,7 @@ static unsigned requested_rate;
 
 void clock_set(const char *name, unsigned hz)
 {
-    if (strcmp(name, literals.system_clock) || requested_rate == hz)
+    if (strcmp(name, "sys") || requested_rate == hz)
         return;
 
     for (const ClockClient *client = clock_clients;

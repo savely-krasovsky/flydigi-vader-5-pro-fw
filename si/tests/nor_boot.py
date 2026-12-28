@@ -5,11 +5,13 @@ from board import controller
 from boot_contract import (APP_OFFSET, CONFIG_SIZE, PROTECTED_END, SDFILE_ROOT as ROOT,
                            check_board, prepare_loader)
 from files import entry
+from first_boot import seed_peers
 from flash import SFC
 from flash_port import ACTIVE
 from kernel import DEADLINE, LOCK_DEPTH, TICKS
-from machine import DATA, DATA_SIZE, FLASH, VECTORS, require
+from machine import FLASH, VECTORS, require
 from nor import LIMIT, STATE, WINDOW
+from pointers import ALIAS
 from sleep import CLIENT, SYSTEM
 from test_diff_adc import ADC, LAST, READY, RESULT
 from test_diff_boot import BOOT, PARAMETERS
@@ -46,7 +48,7 @@ class VolumeBoot(boot_model()):
     def __init__(self, *, app, **options):
         self.config = FLASH + len(app)
         self.resources = self.config + CONFIG_SIZE
-        require(DATA + DATA_SIZE <= self.config and self.resources-ROOT+APP_OFFSET <= PROTECTED_END,
+        require(self.resources-ROOT+APP_OFFSET <= PROTECTED_END,
                 "Program and defaults must fit within PRCT")
         super().__init__(app=app, **options)
 
@@ -87,11 +89,13 @@ class VolumeBoot(boot_model()):
             core.irq_line(line, 0)
             require(not self.nor_pending and self.regs[SFC] & 1 and
                     self.read(ACTIVE, "B") == (0,), "Flash fetch before port release")
-            # The next PC following STI is the RAM alias of the final RTS.
+            # The interrupt comes right after the STI of interrupt_unlock.
+            resume = core.get_reg("reti") - ALIAS
             unlock = self.symbols["interrupt_unlock"]
             require(core.get_reg("irq_entries") == entries+1 and
                     self.read(LOCK_DEPTH, "I") == (0,) and
-                    core.get_reg("reti") == 0x2000000 + unlock + 18, "Deferred NOR IRQ")
+                    unlock < resume < unlock + 32 and core.decode(resume - 2) == ("sti", 2),
+                    "Deferred NOR IRQ")
             self.delivered.append(line)
 
         self.observe_call(handler, accept)
@@ -154,8 +158,12 @@ class VolumeBoot(boot_model()):
     def check_mount(self):
         size = self.resources - ROOT
         partition = (0xFF, VM_OFFSET, 0, 2*SECTOR, APP_OFFSET, ROOT)
-        require(self.read(BOOT, "B3x6I") == (*partition, size), "NOR handoff")
-        require(self.read(STATE, "3IB3x5I") == (size, LIMIT, self.jedec, *partition), "Flash map")
+        # The firmware leaves the reserved word after the offset unwritten.
+        store, offset, _, *extent = self.read(BOOT, "B3x6I")
+        require((store, offset, 0, *extent) == (*partition, size), "NOR handoff")
+        *limits, store, offset, _, end, load, root = self.read(STATE, "3IB3x5I")
+        require((*limits, store, offset, 0, end, load, root) ==
+                (size, LIMIT, self.jedec, *partition), "Flash map")
         require(self.regs[WINDOW] == 2 and self.regs[WINDOW+8] == 0x1FFFFFF and
                 self.regs[WINDOW+12] == VM, "Flash window")
         require(self.read(IMAGE, "4I") == (APP_OFFSET, ROOT, ROOT, self.resources), "SDFILE roots")
@@ -172,6 +180,7 @@ class VolumeBoot(boot_model()):
         if retained is not None:
             self.store(VM, retained)
         protected = self.protected_bytes()
+        self.observe_call("records_read", lambda *args: seed_peers(self, *args[:3]))
         self.dispatch(retained is not None, VM+4, oscillator_saved=False)
         self.traffic = self.start_host(None, None)
         check_board(self)
@@ -200,6 +209,8 @@ class VolumeBoot(boot_model()):
 
 
 def compare_volume(app, image, names, pointers):
+    # The defaults follow the program. Keep them at one address.
+    image = image.ljust(len(app), b"\xff")
     saved = (None, None)
     for _ in range(2):
         pair = VolumeBoot(app=app), VolumeBoot(app=image, names=names)

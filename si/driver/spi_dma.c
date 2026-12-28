@@ -19,8 +19,6 @@ void spi_disable(int device)
 {
     spi_ports[spi_index(device)]->control &= ~SPI_ENABLE;
 }
-
-#pragma code_seg(".text.buttons_trigger")
 void spi_enable(int device)
 {
     spi_ports[spi_index(device)]->control |= SPI_ENABLE;
@@ -43,8 +41,6 @@ void spi_dma(int device, void *buffer, unsigned count, SpiDirection direction)
     spi->address = (uintptr_t)buffer;
     spi->count = count;
 }
-
-#pragma code_seg()
 uint8_t spi_pending(int device)
 {
     return (spi_ports[spi_index(device)]->control & SPI_PENDING) != 0;

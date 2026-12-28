@@ -1,7 +1,7 @@
 #include "profile/report.h"
 #include "bluetooth/notification.h"
 #include "reconstruction/ram.h"
-#include "reconstruction/startup.h"
+#include "profile/mapping.h"
 
 enum { MIRROR = 4095, COORDINATE_MAX = 8191, TRANSMISSIONS = 3, CONTACT_DOWN = 3 };
 
@@ -54,7 +54,7 @@ uint8_t flashplay_contacts(TouchReport *report, unsigned filter)
 {
     MappingState *state = &controller.mapping;
     report->reserved = 0;
-    uint8_t orientation = startup.mapping.axis_mode;
+    uint8_t orientation = mapping.axis_mode;
     MotionTrack *track = controller.tracks;
     for (unsigned i = 0; i != TRACK_COUNT; i++, track++) {
         Contact *cached = &state->contacts[i];

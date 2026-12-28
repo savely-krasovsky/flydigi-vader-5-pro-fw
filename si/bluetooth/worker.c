@@ -1,6 +1,3 @@
-/* The BR23 thread object keeps registration and scheduling together.
- * Both name lookups and the dispatch entry use short local branches. */
-#pragma code_seg(".text.thread")
 #include "bluetooth/worker.h"
 #include "driver/br23.h"
 #include "system/assert.h"

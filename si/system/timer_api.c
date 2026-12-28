@@ -2,7 +2,6 @@
 #include "system/timer_list.h"
 #include "system/trace.h"
 
-#pragma code_seg(".text.system.timer")
 uint16_t timer_add(void *argument, TimerCallback callback, uint32_t ms)
 {
     trace_caller();

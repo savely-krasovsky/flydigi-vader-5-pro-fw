@@ -1,6 +1,6 @@
 #include "bluetooth/channels.h"
 #include "bluetooth/acl_reply.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/classic_templates.h"
 #include "bluetooth/hci.h"
 #include "reconstruction/ram.h"
 
@@ -97,8 +97,8 @@ static void put_word(uint8_t *field, unsigned value)
 void channels_configure(unsigned service)
 {
     uint8_t packet[CLASSIC_REPLY_CAPACITY];
-    for (unsigned i = 0; i < sizeof catalog.configure_request; i++)
-        packet[i] = catalog.configure_request[i];
+    for (unsigned i = 0; i < sizeof configure_request; i++)
+        packet[i] = configure_request[i];
     packet[offsetof(SignalPacket, handle)] = controller.connection_handle;
     packet[offsetof(SignalPacket, channel)] = SIGNALING_CHANNEL;
     packet[offsetof(SignalPacket, channel) + 1] = 0;
@@ -112,13 +112,13 @@ void channels_configure(unsigned service)
             copy_channel(packet + DESTINATION, &controller.channels.remote_control);
             break;
         case PSM_RFCOMM:
-            copy_channel(packet + DESTINATION, catalog.rfcomm_channel);
+            copy_channel(packet + DESTINATION, rfcomm_channel);
             break;
         case PSM_SDP:
             copy_channel(packet + DESTINATION, &controller.channels.remote_sdp);
             break;
     }
     put_word(packet + offsetof(SignalPacket, configure.mtu), HOST_MTU);
-    hci_send_acl(packet + 1, sizeof catalog.configure_request - 1);
+    hci_send_acl(packet + 1, sizeof configure_request - 1);
     controller.acl_sent++;
 }

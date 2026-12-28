@@ -88,4 +88,6 @@ void att_read_blob(uint16_t handle);
 /* Up to 244 data octets followed by one readable spare octet. */
 void att_blob(const uint8_t *value, uint8_t length);
 
+extern const uint8_t word_reply[12];
+
 #endif

@@ -4,10 +4,6 @@
 #include "system/buffer.h"
 #include "system/interrupt.h"
 
-/* In the BR23 LBUF section the size and RX capacity queries are
- * consecutive. Packet accounting uses both through the pool API. */
-#define BUFFER_QUERY_CODE __attribute__((section(".text.system.lbuf.query")))
-
 /* A queue points past the leading guard. The payload immediately
  * follows this entry, even when the allocated block has a prefix. */
 typedef struct {
@@ -30,8 +26,7 @@ _Static_assert(offsetof(Buffer, entry.references) == 16 && offsetof(Buffer, entr
 
 /* The pool rounds the header (including its optional prefix) and
  * then the complete packet. Both padding steps consume pool space. */
-static inline BUFFER_QUERY_CODE unsigned buffer_allocation_size(const BufferPool *pool,
-                                                                unsigned length)
+static inline unsigned buffer_allocation_size(const BufferPool *pool, unsigned length)
 {
     unsigned header = sizeof(Buffer) + pool->prefix;
     unsigned alignment = pool->alignment;
@@ -45,7 +40,7 @@ static inline BUFFER_QUERY_CODE unsigned buffer_allocation_size(const BufferPool
     return size;
 }
 
-static inline BUFFER_QUERY_CODE unsigned buffer_count_packets(BufferPool *pool, unsigned length)
+static inline unsigned buffer_count_packets(BufferPool *pool, unsigned length)
 {
     interrupt_lock();
     unsigned size = buffer_allocation_size(pool, length);

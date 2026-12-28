@@ -6,11 +6,11 @@ handles USB, Bluetooth, Flashplay and motor feedback. Start at the
 [ARM client](../main/display/board_client.c) and the
 [SI command handler](link/command.c) for the two ends of this link.
 
-The factory-layout build reproduces **all 217,948 bytes** of the SI
-3.6.0.5 application. The independently linked build boots from reset in
-the PI32v2 emulator. Both outputs are raw applications for offline work.
-They have no update container, hardware validation or verified recovery
-procedure. **Do not flash them.**
+The sources rebuild the SI 3.6.0.5 application. The image has the
+behaviour of the factory's, as far as the [comparison](docs/verification.md)
+shows it in an emulator, and a layout of its own. It is a raw application
+for offline work, without an update container or a verified recovery
+procedure, and it has never run on a controller. **Do not flash it.**
 
 ## Tools and reference
 
@@ -20,31 +20,25 @@ builds on Linux x86-64 only. From the top of the repository:
 ```sh
 tools/setup.sh
 make venv
-make TARGET=si              # out/si/application.bin
+make TARGET=si              # out/si/si.bin
 make -j8 check TARGET=si    # tests, and Main talking to the SI
 make -j8 lint TARGET=si
 make -j8 diff TARGET=si     # against the factory image
 ```
 
-`make diff TARGET=si T=arm_switch` runs one script of the comparison. `make`
-inside `si/` has more targets and builds into `si/out`, or `si/out/sdk` with
-the [BR23 libraries and micro-ecc](docs/building.md#include-the-br23-bluetooth-libraries).
-The exact SDK release used by Flydigi is unknown.
-
-`make TARGET=si` links the [independent image](reconstruction/application.ld).
-`make -C si image` links the one in the [factory section order](reconstruction/layout.ld)
-into `si/out/sdk/layout.bin`. Both build directly from source and library
-inputs without reference bytes or comparison maps. The boot test runs the flat
-file with simulated ROM and peripherals. The ELF supplies symbols for
-observations. For experiments that need more space, see the separate
-[offline development image](docs/building.md#offline-development-image).
+`make diff TARGET=si T=arm_switch` runs one file of the comparison, and `K=`
+selects tests by name. `make` inside `si/` has the same goals and builds into
+`si/out`. The image contains two [BR23 libraries and micro-ecc](docs/building.md#the-br23-libraries),
+which `tools/setup.sh` downloads. The exact SDK release used by Flydigi is
+unknown.
 
 `make diff` builds the factory image to compare with from the tag
 `si-reconstruction-v1`, with [reference.sh](tools/reference.sh), checks its
-SHA-256 and keeps it in `work/`. Nothing of Flydigi's is downloaded. The same
+SHA-256 and keeps it in `work/`. Nothing of Flydigi's is downloaded. The
+sources of that tag reproduce all 217,948 bytes of the factory application.
+It also keeps the experiments that led there, in `si/research/`. The same
 application is in `app/firmware/bin/controller/f5/5.0/si_chip_V3605.ufw` of
-Space Station 4.2.2.3. To compare with a copy extracted from there, pass
-`REF=/path/to/app.bin` to the targets in `si/`.
+Space Station 4.2.2.3.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -53,52 +47,17 @@ Space Station 4.2.2.3. To compare with a copy extracted from there, pass
 
 ## What the results mean
 
-To reproduce the factory layout after setup, run the following from
-the repository root. Only the comparison needs the reference.
+`make diff` runs 392 comparisons of functions and 31 of whole scenarios. Each
+starts the factory image and this one from the same state in two emulators and
+compares what they do: results, shared memory, register accesses, packets and
+calls. The comparisons of functions reach 184,768 of the 188,452 instruction
+bytes of the factory image (98.05%). [Most of the rest](docs/coverage.md)
+cannot run on this board, or is code that nothing calls and that this image
+leaves out.
 
-```sh
-make -C si SDK=1 match
-```
-
-All **1,697 of 1,697 ranges** agree in address, size and contents.
-They cover 213,151 bytes. The [whole-file comparison](docs/verification.md#factory-image-identity)
-also checks the other 4,797 bytes, including alignment and zero-initialized
-storage. The resulting `layout.bin` has the application SHA-256 above.
-The final `cmp` checks that file directly against the reference.
-
-For the [full test run](docs/verification.md#verify-both-builds), use
-`make -j8 diff TARGET=si`. Both suites reach all **1,350 code
-ranges**, including all 45 SDK code ranges. A range counts when the trace
-reaches at least one of its instructions.
-
-The independently linked application reaches [186,396 of 188,452 mapped
-instruction bytes](research/coverage.md#standalone-application) in the
-emulator (98.91%). Without the [isolated TWS queue](docs/classic.md) it
-reaches 186,392 bytes, four fewer. The [execution limits](research/coverage.md#bound-for-this-configuration)
-include unconditionally skipped code. These bytes stay in the denominator.
-
-| Target | Evidence |
-| --- | --- |
-| `verify` | Tests both builds, checks the output files and requires execution in every code range with and without the isolated TWS queue. |
-| `practical` | Tests the independent ELF and flat image, including ARM interoperation, cold boots and differential runs with ordered RAM observations. |
-| `SDK=1 match` | Checks all ranges at their original addresses in `layout.elf` and every byte of its load image. |
-| `SDK=1 diff` | Runs the layout build and separately linked components. The latter expose stages that the compiler inlines into the input loop. |
-| `SDK=1 regions` | Maps exact and executed instruction bytes to code areas and reports gaps. |
-| `audit` | Checks [AltMugen's published experiments](docs/verification.md#published-experiments) separately. |
-
-The [XInput configuration test](docs/main-link.md#sampling-on-xinput-ticks)
-requires agreement at all 27 interrupt arrival times on the first two active ticks.
-During a [Flashplay profile update](docs/flashplay.md#using-a-profile-from-main),
-two release notifications carry saved instruction addresses in unused
-contact slots. The suite verifies their origin and reports differing bytes
-separately from the active contacts.
-
-Counts overlap. Instruction coverage counts the original instructions
-reached by tests, including the second slots of parallel instructions.
-Byte identity measures the linked code and data. Neither count establishes
-functional equivalence outside the observed cases. See
-[verification](docs/verification.md) for the scope of comparisons and
-[Main and SI](docs/main-link.md) for timing diagnostics.
+Neither count establishes that the images behave alike outside the cases
+observed. Timing on hardware is unverified. The [known differences](docs/verification.md#known-differences)
+are listed with their reasons.
 
 ## Source guide
 
@@ -111,4 +70,4 @@ functional equivalence outside the observed cases. See
 | Input | [Gamepad service](input/service.c), [lighting and feedback](docs/gamepad.md), [Switch reports](docs/switch.md) |
 | Host transports | [USB](docs/usb.md), [Bluetooth host](docs/host.md), [Flashplay mappings](docs/flashplay.md) |
 | Bluetooth controller | [Radio and packet memory](docs/radio.md), [Classic](docs/classic.md), [Low Energy](docs/le.md) |
-| Build and research | [Linker inputs](docs/building.md), [coverage](research/coverage.md), [research inventory](research/README.md) |
+| Build and tests | [Build and memory layout](docs/building.md), [verification](docs/verification.md), [coverage](docs/coverage.md) |

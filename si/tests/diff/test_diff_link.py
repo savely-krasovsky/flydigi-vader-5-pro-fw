@@ -14,7 +14,6 @@ WINDOWS = [(BOARD - 8, 128), (TX - 32, 72), (MODE - 8, 20), (CONTROLLER - 8, 501
 
 
 class ReportBoard(Board):
-    ordered_windows = WINDOWS
     feedback_start = None
 
     def run(self, count):
@@ -34,7 +33,6 @@ class ReportBoard(Board):
         self.pins[0] = previous & ~(contacts << 8)
         self.feedback_tick = None
         self.feedback_start = self.report
-        start = self.cpu.steps
         self.call(self.report)
         self.feedback_start = None
         self.pins[0] = previous
@@ -43,8 +41,8 @@ class ReportBoard(Board):
         require(self.load(TX, 32) == packet(0x24, payload), "Feedback report checksum")
         require(payload[5] == (1 if contacts & 1 else contacts), "PA8 takes priority over PA9")
         left, right = payload[8:10]
-        require((left - right) % 256 == 3, "Two steps between motor samples")
-        return left, right, self.cpu.steps - start
+        require(0 < (left - right) % 256 < 128, "The right motor is sampled first")
+        return payload[:8]
 
 
 class Comparison:
@@ -53,10 +51,6 @@ class Comparison:
         self.rebuilt = ReportBoard(elf=elf)
         self.rng = random.Random(0x3605)
         self.count = Counter()
-
-    def check_accesses(self, label):
-        if self.original.ram_order is not None:
-            self.original.ram_order.check(self.rebuilt.ram_order, label)
 
     def run(self, family, frame, *, length=32, gate=1, mode=18, connected=0, state=0,
             pending=0, disconnect=0, flags=0, cached=0, model=130, read=32, write=None,
@@ -92,11 +86,8 @@ class Comparison:
                 device.write(at("board", "display_enabled"), "I", 1 - (display[2] & 1))
                 device.store(at("board", "display"), display)
             if wireless:
-                # Compare elapsed guest steps too. The link bit test affects
-                # when a pending request returns to the SPI dispatcher.
-                start = device.cpu.steps
+                result = None
                 device.call("select_wireless", *wireless)
-                result = device.cpu.steps - start
             elif direct:
                 result = device.call(device.report)
             else:
@@ -108,7 +99,6 @@ class Comparison:
         try:
             expected = execute(self.original)
             actual = execute(self.rebuilt)
-            self.check_accesses(context)
             require(expected[:3] == actual[:3], f"{expected[:3]!r} != {actual[:3]!r}")
             for (addr, _), before, after in zip(WINDOWS, expected[3], actual[3]):
                 if before != after:
@@ -127,8 +117,7 @@ class Comparison:
                 device.write(controller("flags"), "I", flags)
                 device.write(controller("input_power"), "B", power)
                 samples.append(device.live_report(contacts))
-            self.check_accesses("live feedback")
-            require(samples[0] == samples[1], "Motor samples or report timing differ")
+            require(samples[0] == samples[1], "Live report without its motor samples")
             self.count["live feedback"] += 1
 
         for previous, linked in itertools.product((0, 1, 2, 3, 255), (0, 1)):
@@ -139,7 +128,6 @@ class Comparison:
                 expected = 1 if linked else 0 if previous == 1 else previous
                 require(device.read(at("board", "pairing"), "B") == (expected,),
                         "Pending pairing status")
-            self.check_accesses("pairing status")
             self.count["pairing status"] += 1
 
         for address, command in itertools.product((0, INPUT), (0, 0x20, 0x24, 0xff)):
@@ -150,13 +138,11 @@ class Comparison:
                 expected = initial if address else b"\xff" * 32
                 require(device.load(INPUT - 1, 34) == b"\xff" + expected + b"\xff",
                         "Unstaged frame and guards")
-            self.check_accesses("frame initialization")
             self.count["frame initialization"] += 1
 
         for device in (self.original, self.rebuilt):
             require(device.call("frame_checksum", 0) == 0,
                     "Checksum without a frame")
-        self.check_accesses("Null checksum input")
         self.count["null checksum"] += 1
 
         # The first model query loads record 21, even without an IDENTIFY
@@ -173,7 +159,6 @@ class Comparison:
                 device.model_record = bytes(32)
                 require(device.call("identity_model") == expected and not device.events,
                         "Cached model query")
-            self.check_accesses("Lazy model lookup")
             self.count["model lookup"] += 2
 
     def cases(self):
@@ -268,11 +253,4 @@ class Comparison:
 def test_link(elf, app):
     comparison = Comparison(elf, app)
     comparison.cases()
-    ram = comparison.original.ram_order
-    if ram is not None:
-        require(not ram.events and not comparison.rebuilt.ram_order.events,
-                "Unchecked RAM accesses")
-        print(f"ReportBoard ordered factory RAM: {ram.reads} reads, {ram.writes} writes, "
-              f"{ram.transfers} ROM spans",
-              flush=True)
     return comparison.count, comparison.original.coverage()

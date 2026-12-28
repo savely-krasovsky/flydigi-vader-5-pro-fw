@@ -1,5 +1,4 @@
 #include "storage/sd_mount.h"
-#include "reconstruction/catalog.h"
 #include "driver/flash.h"
 #include "driver/p33.h"
 #include "storage/sdfile.h"
@@ -27,7 +26,7 @@ int sd_start(void)
             p33_reset();
             return -252;
         }
-        if (!sd_name_compare(catalog.literals.vm_name, volume->name))
+        if (!sd_name_compare("vm", volume->name))
             break;
     }
 
@@ -37,6 +36,6 @@ int sd_start(void)
     flash_control(FLASH_CONFIGURE, (uintptr_t)&boot_info);
     unsigned capacity = 0;
     flash_control(FLASH_CAPACITY, (uintptr_t)&capacity);
-    file_mount(NULL, catalog.sd_root, catalog.sdfile_name, 0, NULL);
+    file_mount(NULL, sd_root, sdfile_name, 0, NULL);
     return 0;
 }

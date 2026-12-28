@@ -1,7 +1,3 @@
-/* The update callback and completion handler use short branches to
- * reach the LE meta-event formatter. */
-#pragma code_seg(".text.le.meta")
-
 #include "bluetooth/le_meta.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/format.h"

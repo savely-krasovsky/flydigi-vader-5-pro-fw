@@ -3,7 +3,7 @@
 from struct import pack
 
 from addresses import at, field, size
-from board import CONTROLLER, controller
+from board import controller
 from events import CURRENT, DISPATCHER
 from machine import require
 from memory import Stacks
@@ -11,7 +11,7 @@ from test_diff_acl_receive import enqueue, prepare
 from test_diff_classic_clock import CLOCK, SLOTS, fire
 from test_diff_discovery import DESCRIPTOR, READY, DiscoveryPort
 from test_diff_event import QUEUE_SIZE, read
-from test_diff_exchange import FRAMES, radio_frame
+from test_diff_exchange import radio_frame
 from test_diff_kernel import KernelPair
 from test_diff_radio_rx import notification
 from test_diff_sniff import FIRST, LINKS, classic, pop, radio_link, setup as connect
@@ -28,7 +28,7 @@ LINK_STATE = (controller("before_tws_role"),
 
 
 class KeySync(Stacks):
-    ordered_windows = ((controller("vm_busy"), 8), (controller("timer_id"), 4), (KEYS, 32),
+    windows = ((controller("vm_busy"), 8), (controller("timer_id"), 4), (KEYS, 32),
                        (DATA, 192))
 
 
@@ -51,7 +51,7 @@ def switch_key_bank(cpu, bank, length):
 def test_keys(elf, app):
     pair = boot(elf, app, KeySync)
     pair.windows += ((DISPATCHER, size("events")), (CURRENT, size("SystemEvent")),
-                     *KeySync.ordered_windows)
+                     *KeySync.windows)
     pair.call("event_queue_create", result=True, budget=30000)
     queue, = pair.factory.read(at("events", "queue"), "I")
     pair.windows += ((queue, QUEUE_SIZE),)
@@ -156,14 +156,6 @@ def check_channels(pair):
 
 def test_link(elf, app):
     class LinkSync(DiscoveryPort):
-        # Include the repeat count, the eSCO countdown and the controller
-        # through the last word of the repeat state.
-        ordered_windows = (*DiscoveryPort.ordered_windows,
-                           (at("tws_repeats"), 4), (at("tws_esco_countdown"), 4),
-                           (CONTROLLER, field("Controller.tws_link_hash") + 4),
-                           (LINKS, 232), (FRAMES, size("RadioFrame")),
-                           (OUTPUT, size("TwsLinkState")))
-
         switch_control = False
         update_clock = False
         peer_words = None
@@ -437,7 +429,7 @@ PENDING = controller("tws_pending")
 def tws_setup(elf, app):
     class TransferPort(DiscoveryPort):
         # Include both list links at the null base as well as DUT status.
-        ordered_windows = ((0, 12),)
+        watched = ((0, 12),)
 
     pair = prepare(elf, app, TransferPort)
     pair.windows += (LINK_STATE,)

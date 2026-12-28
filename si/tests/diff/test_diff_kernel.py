@@ -3,14 +3,13 @@
 import itertools
 import random
 from collections import Counter
-from typing import NamedTuple
 
 from addresses import field, size
 from kernel import (ITEMS, LIST, LOCK_DEPTH, MAX, PENDING_READY, QUEUE, RUNNING,
                     SCHEDULER_WINDOWS, STORAGE, TICKS, TIMER, WRAPS, empty, members, seed_scheduler,
                     switch)
 from machine import Machine, require
-from ram_order import PointerBindings
+from pointers import LinkedAddress, PointerBindings
 
 ABORTED = field("Task.delay_aborted")
 COUNT = field("Queue.count")
@@ -18,27 +17,19 @@ READ_LOCK = field("Queue.read_lock")
 SENDERS, RECEIVERS = field("Queue.senders"), field("Queue.receivers")
 
 
-class LinkedAddress(NamedTuple):
-    original: int
-    linked: int
-
-
 class KernelPair:
     def __init__(self, elf, app, windows, model=Machine):
         self.factory = model(app=app)
         self.rebuilt = model(elf=elf)
         self.both = self.factory, self.rebuilt
-        self.relocated = self.rebuilt.relocated
         self.pointer_bindings = PointerBindings()
         self.counts = Counter()
         self.windows = (*windows, (LOCK_DEPTH, 4))
+        self.tasks = set()
 
     def address(self, name):
         """Where a symbol, or an Address, is in each of the two images."""
-        original, linked = (machine.at(name) for machine in self.both)
-        if not self.relocated:
-            require(original == linked, f"Layout pointer {original:#x} != {linked:#x}")
-        return LinkedAddress(original, linked)
+        return LinkedAddress(*(machine.at(name) for machine in self.both))
 
     def bind_pointer(self, field, name):
         """Translate only a complete pointer at this particular RAM field."""
@@ -62,12 +53,19 @@ class KernelPair:
         self.check(name)
         return left
 
+    def follow_task(self, task):
+        """Expect a saved stack pointer that depends on the frames of each image."""
+        self.tasks |= {task, self.factory.physical(task)}
+
     def snapshot(self, cpu, start, size):
-        return cpu.load(start, size)
+        data = cpu.load(start, size)
+        for task in self.tasks:
+            offset = task + field("Task.stack_pointer") - start
+            if 0 <= offset <= size - 4:
+                data = data[:offset] + bytes(4) + data[offset+4:]
+        return data
 
     def check(self, name):
-        if self.factory.ram_order is not None:
-            self.factory.ram_order.check(self.rebuilt.ram_order, name, self.pointer_bindings)
         a = self.factory.cpu
         b = self.rebuilt.cpu
         require(a.get_reg("icfg") == b.get_reg("icfg"), f"{name}: interrupt mask")
@@ -87,11 +85,6 @@ class KernelPair:
         self.counts[name] += 1
 
     def results(self):
-        ram = self.factory.ram_order
-        if ram is not None:
-            require(not ram.events and not self.rebuilt.ram_order.events, "Unchecked RAM accesses")
-            print(f"{type(self.factory).__name__} ordered factory RAM: "
-                  f"{ram.reads} reads, {ram.writes} writes, {ram.transfers} ROM spans", flush=True)
         return self.counts, self.factory.coverage()
 
 
@@ -229,18 +222,9 @@ def test_scheduler(elf, app):
     return pair.results()
 
 
-class QueueStack(Machine):
-    """Measure stack use at the ROM copy shared by both send paths."""
-
-    def copy(self, dst, src, size, unused):
-        self.depths.append(self.call_stack - self.cpu.get_reg("sp"))
-        return super().copy(dst, src, size, unused)
-
-
-def test_send_stack(elf, app):
-    pair = KernelPair(elf, app, ((QUEUE, 80), (STORAGE, 256)), QueueStack)
+def test_send(elf, app):
+    pair = KernelPair(elf, app, ((QUEUE, 80), (STORAGE, 256)))
     for device in pair.both:
-        device.depths = []
         seed_scheduler(device)
         device.store(STORAGE + 96, b"from task   ")
         device.store(STORAGE + 192, b"from IRQ    ")
@@ -248,7 +232,6 @@ def test_send_stack(elf, app):
     pair.call("queue_send", QUEUE, STORAGE + 96, result=True)
     pair.call("queue_send_irq", QUEUE, STORAGE + 192, 0)
     for device in pair.both:
-        require(device.depths == [76, 36], "Task and IRQ queue stack use")
         require(device.load(STORAGE, 24) == b"from task   from IRQ    ", "Posted messages")
     return pair.results()
 

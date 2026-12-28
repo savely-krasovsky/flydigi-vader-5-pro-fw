@@ -1,19 +1,16 @@
 #include "storage/update.h"
 #include "driver/flash.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "storage/update_flash.h"
 #include <string.h>
-
-#pragma code_seg(".text.update.client")
 
 void update_find_directory(void)
 {
     controller.update_directory = 0;
     SdEntry probe;
-    unsigned count = sizeof catalog.directory_offsets / sizeof *catalog.directory_offsets;
+    unsigned count = sizeof directory_offsets / sizeof *directory_offsets;
     for (unsigned i = 0; i < count; i++) {
-        unsigned offset = catalog.directory_offsets[i];
+        unsigned offset = directory_offsets[i];
         update_read(&probe, offset, sizeof probe);
         update_transform(UINT16_MAX, &probe, 0);
         if (!update_validate(&probe)) {
@@ -38,10 +35,10 @@ static bool find_images(const SdEntry *entry, SdEntry *primary, SdEntry *seconda
     for (i = 0; i < UPDATE_BUFFER / sizeof *entry; i++) {
         if (entry->header_crc != update_entry_crc(&entry->data_crc))
             break;
-        if (!memcmp(entry->name, catalog.primary_image, sizeof catalog.primary_image)) {
+        if (!memcmp(entry->name, primary_image, sizeof primary_image)) {
             memcpy(primary, entry, sizeof *primary);
             found |= PRIMARY;
-        } else if (!memcmp(entry->name, catalog.secondary_image, sizeof catalog.secondary_image)) {
+        } else if (!memcmp(entry->name, secondary_image, sizeof secondary_image)) {
             memcpy(secondary, entry, sizeof *secondary);
             found |= SECONDARY;
         }

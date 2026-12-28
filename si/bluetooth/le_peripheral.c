@@ -1,5 +1,4 @@
 /* Advertising RX immediately precedes the LE command handlers. */
-#pragma code_seg(".text.le.host")
 
 #include "bluetooth/le_peripheral.h"
 #include "bluetooth/le_adv.h"

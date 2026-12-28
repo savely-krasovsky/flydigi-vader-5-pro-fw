@@ -123,7 +123,6 @@ _Static_assert(offsetof(ClassicServices, xbox_records) == 528 && sizeof(ClassicS
 
 /* The continuation offset belongs to the selected record. The fragment
  * index starts at zero again in every continuation packet. */
-#pragma code_seg(".text.sdp.reply")
 uint8_t sdp_record_byte(const uint8_t *record, uint16_t offset, unsigned index)
 {
     return record[offset + index];

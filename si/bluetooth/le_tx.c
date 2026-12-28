@@ -23,10 +23,6 @@ void le_send_data(LeSlot *slot, uint8_t llid, const uint8_t *payload, int length
     le_tx_wake(slot);
 }
 
-/* The controller services both TX banks together in the RF code
- * section. The status switch stays local to this code on PI32v2. */
-#pragma code_seg(".text.le.tx")
-
 static void protect_packet(LeRadio *radio, LePacket *packet)
 {
     /* The controller clears both DMA buffers even for plaintext frames. */

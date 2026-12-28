@@ -1,5 +1,5 @@
 #include "bluetooth/capabilities.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/format.h"
 #include <string.h>
 
 enum { BLUETOOTH_5_1 = 10, JIELI = 0x05d6 };
@@ -8,12 +8,6 @@ const char local_name_fields[] = "1C248";
 const char local_version_fields[] = "112122";
 const char feature_page_fields[] = "111c08";
 const char qos_fields[] = "1H114444";
-
-_Static_assert(sizeof local_name_fields == sizeof catalog.local_name_fields &&
-                   sizeof local_version_fields == sizeof catalog.local_version_fields &&
-                   sizeof feature_page_fields == sizeof catalog.feature_page_fields &&
-                   sizeof qos_fields == sizeof catalog.qos_fields,
-               "HCI event formats");
 
 HciInfo hci_info = {
     .hci_version = BLUETOOTH_5_1,

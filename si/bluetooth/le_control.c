@@ -242,14 +242,9 @@ void le_control(LeSlot *slot, LeControl command, ...)
             *va_arg(args, unsigned *) = radio->received.next == &radio->received;
             break;
         case LE_SET_RF_DEBUG: {
-            /* Sample the full argument before the enable register. Keep
-             * the 16-bit index in a register before packing bits 8..23,
-             * as in the BR23 __set_rf_debug path. */
             unsigned argument = va_arg(args, unsigned);
             if (LE_CONTROL) {
-                unsigned index = (uint16_t)argument;
-                __asm__ volatile("" : : "r"(index));
-                LE_PORT->event_trigger = index << 8 | 1;
+                LE_PORT->event_trigger = (uint16_t)argument << 8 | 1;
             }
             break;
         }

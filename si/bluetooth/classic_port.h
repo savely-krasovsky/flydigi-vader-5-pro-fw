@@ -9,7 +9,7 @@ enum { BT_DISCOVERY_ALARM = 1 << 9 };
 /* The exchange base is a live register. Each DMA field samples it independently. */
 #define RADIO_DMA_OFFSET(buffer) ((uintptr_t)(buffer) - BT_EXCHANGE_BASE)
 
-static inline __attribute__((always_inline)) uint32_t classic_latch_clock(void)
+static inline uint32_t classic_latch_clock(void)
 {
     BT_CLOCK_LATCH = 1;
     while (BT_CLOCK_LATCH) {

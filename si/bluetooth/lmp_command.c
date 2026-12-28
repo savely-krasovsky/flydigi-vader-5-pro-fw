@@ -8,7 +8,6 @@
 #include "bluetooth/lmp_release.h"
 #include "bluetooth/lmp_scan.h"
 #include "bluetooth/sniff.h"
-#include "reconstruction/catalog.h"
 #include "system/interrupt.h"
 #include "system/message.h"
 #include "system/task_timer.h"
@@ -119,8 +118,7 @@ void lmp_connection_command(const uint32_t *arguments)
             break;
         case 0x0cfc:
             if (connection)
-                lmp_request(connection, catalog.literals.ll_vendor_fields, LMP_ESCAPE_VENDOR, 103,
-                            (uint8_t)request->option);
+                lmp_request(connection, "111", LMP_ESCAPE_VENDOR, 103, (uint8_t)request->option);
             break;
         case 0x0804:
             sniff_exit(connection);

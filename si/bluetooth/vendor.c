@@ -1,5 +1,4 @@
 #include "bluetooth/vendor.h"
-#include "reconstruction/catalog.h"
 #include "bluetooth/radio_test.h"
 #include "bluetooth/random_page.h"
 #include "bluetooth/bytes.h"
@@ -39,7 +38,7 @@ static void harmony_reply(uint8_t *data, unsigned length)
             break;
     }
     memset(data + 1, 1, 1);
-    hci_event(VENDOR_EVENT, catalog.literals.vendor_fields, length, data);
+    hci_event(VENDOR_EVENT, "LB", length, data);
 }
 
 int vendor_command(uint16_t opcode, uint8_t *parameters, unsigned length)
@@ -58,7 +57,7 @@ int vendor_command(uint16_t opcode, uint8_t *parameters, unsigned length)
         default:
             return 0;
     }
-    hci_command_complete(opcode, catalog.opcode_only, 0);
+    hci_command_complete(opcode, opcode_only, 0);
     return 1;
 }
 
@@ -67,6 +66,6 @@ int classic_vendor_command(uint16_t opcode, uint8_t *parameters)
     if ((opcode & COMMAND_MASK) != FCC_PARAMETERS)
         return 0;
     radio_fcc_parameters(parameters);
-    hci_command_complete(opcode, catalog.opcode_only, 0);
+    hci_command_complete(opcode, opcode_only, 0);
     return 1;
 }

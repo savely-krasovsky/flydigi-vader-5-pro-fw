@@ -1,5 +1,5 @@
 #include "bluetooth/lmp_pair.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/lmp_legacy.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/lmp_opcode.h"
 #include "sdk/ssp.h"
@@ -26,8 +26,8 @@ void lmp_accept_check(LmpConnection *connection)
 {
     uint8_t check[16];
     lmp_local_check(connection, check);
-    lmp_response(connection, catalog.literals.opcode_reason, LMP_ACCEPTED, LMP_DHKEY_CHECK >> 1);
-    lmp_response(connection, catalog.lmp_block_fields, LMP_DHKEY_CHECK, check);
+    lmp_response(connection, "11", LMP_ACCEPTED, LMP_DHKEY_CHECK >> 1);
+    lmp_response(connection, lmp_block_fields, LMP_DHKEY_CHECK, check);
 }
 
 bool lmp_verify_check(LmpConnection *connection, const uint8_t *payload)

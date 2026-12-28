@@ -16,20 +16,19 @@ def load_flat(elf, binary):
     image = binary.read_bytes()
     with elf.open("rb") as stream:
         obj = ELFFile(stream)
-        relocated = obj.get_section_by_name(".application") is not None
         symbols = {s.name: s["st_value"] for s in
                    obj.get_section_by_name(".symtab").iter_symbols() if s.name}
         check_flat(obj, symbols, image)
-        for name, start, size in copied_zeros(obj):
+        for name, start, size in copied_zeros(obj, symbols["__ram_size"]):
             offset = symbols["__ram_load"] - FLASH + start
             require(image[offset:offset + size] == bytes(size), f"{name} in the RAM load image")
-    return image, symbols, relocated
+    return image, symbols
 
 
 def boot(elf, binary, app=None):
-    image, symbols, relocated = load_flat(elf, binary)
+    image, symbols = load_flat(elf, binary)
     if app is not None:
-        pointers = boot_pointers(symbols, relocated=relocated)
+        pointers = boot_pointers(symbols)
         compare_initial_data(app, image, symbols, pointers)
     Boot = boot_model()
     for mode, action in itertools.product((15, 18, 19, 20), (1, 3)):

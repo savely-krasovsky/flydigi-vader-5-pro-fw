@@ -3,8 +3,6 @@
 #include "driver/power.h"
 
 enum { CLEAR_PENDING = 1u << 6 };
-
-#pragma code_seg(".text.power.interval")
 static void port_restore(Gpio *port, const PortSettings *settings)
 {
     port->direction = settings->direction;

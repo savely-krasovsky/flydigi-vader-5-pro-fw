@@ -15,9 +15,10 @@ from kernel import RUNNING
 from loop_io import FrameLoop
 from machine import IDLE, VECTORS, require
 from nor import VM_DATA
-from ram_order import PointerBindings
+from pointers import PointerBindings
 from records import PartialRecords
 from test_diff_application import ACTIVE, AppBoot
+from test_diff_board_start import compare_io
 from test_diff_boot import BTIF
 from test_diff_discovery import DiscoveryPort
 from test_diff_le import variables
@@ -35,17 +36,22 @@ GLOBALS = "runtime", "sniff_window", "board"
 
 class Dongle(Bus):
     def record_read(self, key, dst, size, unused):
-        # Where the stack holds the buffer of each record.
-        offsets = {104: 578, 116: 186, 119: 186, 120: 186, 123: 220, 118: 98}
-        if key in offsets:
-            require(dst == self.call_stack-offsets[key], f"Stack buffer for record {key}")
-        return PartialRecords.read_record(self, key, dst, size, unused)
+        if key == 116:
+            # The peer table goes to the same buffer. A short read leaves the
+            # last peer there and, after it, whatever the stack had before.
+            self.store(dst + size, bytes(range(88 - size)))
+        if key == 119:
+            self.peers = dst
+        length = PartialRecords.read_record(self, key, dst, size, unused)
+        if self.cpu.get_reg("sp") <= dst < self.call_stack:
+            self.events[-1] = key, "stack", size
+        return length
 
     def copy(self, dst, src, length, unused):
         first, current = self.at(PEERS), self.at(PEER_ADDRESS)
         last = first + size("Controller.peers")
         if first <= dst < last:
-            self.events.append(("slot", dst-first, src-self.call_stack, length))
+            self.events.append(("slot", dst-first, src-self.peers, length))
         if dst in (current, self.at(controller("link_key"))):
             self.events.append(("peer", dst == current, length,
                                 self.read(controller("alternate_peer"), "BBB"),
@@ -96,7 +102,7 @@ def test_dongle(elf, app):
         a, b = pair.both
         require(a.events == b.events and a.io == b.io, "Read sequence, wake event and USB pads")
         slots = [event for event in a.events if event[0] == "slot"]
-        require(slots == [("slot", i*22, i*22 - 186, 22) for i in range(4)],
+        require(slots == [("slot", i*22, i*22, 22) for i in range(4)],
                 "Four independent Classic peer copies")
         if suffix == 222:
             require(a.load(controller("peers[0].link_key[8]"), 14) == records[116][8:],
@@ -250,7 +256,7 @@ def boot_model():
 
 
 def check_peripherals(a, b):
-    require(a.regs == b.regs and a.io == b.io and a.cycles == b.cycles, "Startup peripherals")
+    compare_io(a, b, "Startup peripherals")
     require(a.accesses == b.accesses and a.anchors == b.anchors, "Classic and LE radio state")
     require(a.events == b.events and a.p33.accesses == b.p33.accesses, "Power and flash")
 
@@ -264,7 +270,7 @@ def check_hci(trace, mode, action):
             == ([] if mode == 20 else tail), "Mode-specific HCI commands")
 
 
-def boot_pointers(symbols, *, relocated):
+def boot_pointers(symbols):
     """Check precisely the fields populated by board and stack startup."""
     pointers = PointerBindings()
     for pointer, name in (
@@ -288,9 +294,7 @@ def boot_pointers(symbols, *, relocated):
             (at("hci_transport"), "h4_controller"),
             (at("le_controller", "exchange.radios[0].callbacks"), "advertiser_callbacks")):
         original, linked = int(at(name)), symbols[name]
-        if not relocated:
-            require(linked == original, f"Boot symbol {name} moved in the layout link")
-        elif linked != original:
+        if linked != original:
             pointers.bind(pointer, original, linked)
     return pointers
 
@@ -363,7 +367,7 @@ def test_boot(elf, app):
     for mode, action, calibrated in itertools.chain(populated, [(18, 3, False)]):
         a, b = Boot(app=app), Boot(elf=elf)
         load_image(b, elf)
-        pointers = boot_pointers(b.symbols, relocated=b.relocated)
+        pointers = boot_pointers(b.symbols)
         for cpu in (a, b):
             cpu.launch(mode, action, calibrated=calibrated)
         compare_state(a, b, pointers)

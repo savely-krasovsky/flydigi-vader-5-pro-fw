@@ -1,4 +1,3 @@
-#pragma code_seg(".text.bt_rf_code")
 #include "bluetooth/radio_scan.h"
 #include "bluetooth/radio_config.h"
 #include "driver/br23.h"

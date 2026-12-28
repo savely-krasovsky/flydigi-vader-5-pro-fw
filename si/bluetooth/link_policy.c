@@ -1,6 +1,5 @@
 #include "bluetooth/link_policy.h"
 #include "bluetooth/controller_log.h"
-#include "reconstruction/catalog.h"
 #include "bluetooth/bytes.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/classic_device.h"
@@ -34,10 +33,9 @@ static void role_discovery(uint16_t handle)
     LmpConnection *connection = lmp_by_handle(handle);
     if (connection) {
         unsigned role = (connection->link->link_flags >> LINK_ROLE_SHIFT) & 1;
-        hci_command_complete(ROLE_DISCOVERY, catalog.literals.status_fields, 0, handle, role);
+        hci_command_complete(ROLE_DISCOVERY, "1H1", 0, handle, role);
     } else {
-        hci_command_complete(ROLE_DISCOVERY, catalog.literals.status_fields, COMMAND_DISALLOWED,
-                             handle, 0);
+        hci_command_complete(ROLE_DISCOVERY, "1H1", COMMAND_DISALLOWED, handle, 0);
     }
 }
 
@@ -45,11 +43,9 @@ static void read_policy(uint16_t handle)
 {
     LmpConnection *connection = lmp_by_handle(handle);
     if (connection)
-        hci_command_complete(READ_POLICY, catalog.literals.status_fields, 0, handle,
-                             connection->policy);
+        hci_command_complete(READ_POLICY, "1H1", 0, handle, connection->policy);
     else
-        hci_command_complete(READ_POLICY, catalog.literals.status_fields, COMMAND_DISALLOWED,
-                             handle, 0);
+        hci_command_complete(READ_POLICY, "1H1", COMMAND_DISALLOWED, handle, 0);
 }
 
 static void write_policy(uint16_t handle, const uint8_t *parameters)
@@ -57,10 +53,9 @@ static void write_policy(uint16_t handle, const uint8_t *parameters)
     LmpConnection *connection = lmp_by_handle(handle);
     if (connection) {
         connection->policy = bt_read16(parameters, 2);
-        hci_command_complete(WRITE_POLICY, catalog.literals.byte_handle_fields, 0, handle);
+        hci_command_complete(WRITE_POLICY, "1H", 0, handle);
     } else {
-        hci_command_complete(WRITE_POLICY, catalog.literals.byte_handle_fields, COMMAND_DISALLOWED,
-                             handle);
+        hci_command_complete(WRITE_POLICY, "1H", COMMAND_DISALLOWED, handle);
     }
 }
 
@@ -70,8 +65,7 @@ static void switch_role(const uint8_t *address, uint8_t role)
     BR23_ASSERT(connection);
     HCI_COMMAND_STATUS(SWITCH_ROLE, 0);
     if (connection->role == role)
-        lmp_emit_event(ROLE_CHANGE, catalog.literals.role_fields, 0, connection->link->address,
-                       role);
+        lmp_emit_event(ROLE_CHANGE, "1A1", 0, connection->link->address, role);
     else
         connection->switch_role = 1;
 }
@@ -106,7 +100,7 @@ int classic_link_policy(uint16_t opcode, uint8_t *parameters)
             handle = bt_read16(parameters, 0) & HANDLE_MASK;
             HCI_COMMAND_STATUS(opcode, 0);
             /* This controller sends event code 1 for the QoS echo. */
-            hci_event(1, catalog.qos_fields, 0, handle, parameters[2], parameters[3],
+            hci_event(1, qos_fields, 0, handle, parameters[2], parameters[3],
                       bt_read32(parameters, 4), bt_read32(parameters, 8), bt_read32(parameters, 12),
                       bt_read32(parameters, 16));
             return 1;
@@ -123,12 +117,11 @@ int classic_link_policy(uint16_t opcode, uint8_t *parameters)
             write_policy(bt_read16(parameters, 0) & HANDLE_MASK, parameters);
             return 1;
         case READ_DEFAULT_POLICY:
-            hci_command_complete(opcode, catalog.literals.byte_word_fields, 0,
-                                 classic_device.default_policy);
+            hci_command_complete(opcode, "12", 0, classic_device.default_policy);
             return 1;
         case WRITE_DEFAULT_POLICY:
             classic_device.default_policy = bt_read16(parameters, 0);
-            hci_command_complete(opcode, catalog.opcode_only, 0);
+            hci_command_complete(opcode, opcode_only, 0);
             return 1;
         default:
             return 0;

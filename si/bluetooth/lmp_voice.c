@@ -4,7 +4,6 @@
 #include "bluetooth/lmp_machine.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_receive.h"
-#include "reconstruction/catalog.h"
 
 enum {
     SCO = 0,
@@ -14,7 +13,7 @@ enum {
     INVALID_VOICE_PARAMETERS = 32,
 };
 
-const uint16_t sco_lengths[] = {10, 20, 30};
+static const uint16_t sco_lengths[] = {10, 20, 30};
 
 void lmp_receive_sco(LmpConnection *connection, const uint8_t *payload)
 {
@@ -35,8 +34,8 @@ void lmp_receive_sco(LmpConnection *connection, const uint8_t *payload)
     parameters->tx_type = payload[4];
     parameters->rx_type = payload[4];
     parameters->air_mode = payload[5];
-    parameters->tx_length = catalog.sco_lengths[payload[4]];
-    parameters->rx_length = catalog.sco_lengths[payload[4]];
+    parameters->tx_length = sco_lengths[payload[4]];
+    parameters->rx_length = sco_lengths[payload[4]];
 }
 
 void lmp_receive_esco(LmpConnection *connection, const uint8_t *payload)
@@ -72,13 +71,13 @@ void lmp_receive_esco(LmpConnection *connection, const uint8_t *payload)
         (!(features & ESCO_3_MBPS) && parameters->rx_type == ESCO_3_EV3) ||
         (!(features & ESCO_2_MBPS) && parameters->rx_type == ESCO_2_EV5) ||
         (!(features & ESCO_3_MBPS) && parameters->rx_type == ESCO_3_EV5)) {
-        lmp_response(connection, catalog.literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
-                     LMP_REJECTED_EXT, 127, LMP_ESCO_LINK_REQUEST, LMP_FEATURE_NOT_SUPPORTED);
+        lmp_response(connection, "b05", LMP_ESCAPE_EXTENDED, LMP_REJECTED_EXT, 127,
+                     LMP_ESCO_LINK_REQUEST, LMP_FEATURE_NOT_SUPPORTED);
     } else {
         if (parameters->rx_type != ESCO_EV3 || parameters->interval == 6)
             return;
-        lmp_response(connection, catalog.literals.extended_reject_fields, LMP_ESCAPE_EXTENDED,
-                     LMP_REJECTED_EXT, 127, LMP_ESCO_LINK_REQUEST, INVALID_VOICE_PARAMETERS);
+        lmp_response(connection, "b05", LMP_ESCAPE_EXTENDED, LMP_REJECTED_EXT, 127,
+                     LMP_ESCO_LINK_REQUEST, INVALID_VOICE_PARAMETERS);
     }
     connection->esco->state = FAILED;
 }

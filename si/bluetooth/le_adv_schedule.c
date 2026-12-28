@@ -1,4 +1,3 @@
-#pragma code_seg(".text.le.advertising")
 #include "bluetooth/le_adv.h"
 #include "bluetooth/le_config.h"
 #include "bluetooth/le_adv_radio.h"
@@ -9,7 +8,6 @@
 
 enum { HARDWARE_FAILURE = 3 };
 
-/* Setting the local address uses two short calls within this module. */
 void le_local_address(LeAddress *local, unsigned kind)
 {
     local->kind = kind;

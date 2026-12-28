@@ -1,7 +1,7 @@
 #include "link/bluetooth.h"
 #include "link/dongle.h"
-#include "reconstruction/catalog.h"
-#include "reconstruction/startup.h"
+#include "system/task_config.h"
+#include "reconstruction/initial.h"
 #include "bluetooth/commands.h"
 #include "bluetooth/hid_input.h"
 #include "bluetooth/host_init.h"
@@ -43,13 +43,11 @@ static volatile Controller *const shared = &controller;
 
 static void post(BluetoothEvent event)
 {
-    task_post(catalog.bt_main_name, event, 0, NULL);
+    task_post(bt_main_name, event, 0, NULL);
 }
 
 static void set_request(bool pair)
 {
-    /* The BR23 loop keeps the wake selector live through both request paths. */
-    __asm__ volatile("" : : "r"(WAKE_MODE));
     controller.mode_request = pair ? INCOMING_CONNECTION : OUTGOING_CONNECTION;
     controller.indicator_period = pair ? PAIR_INTERVAL : CONNECT_INTERVAL;
     controller.service_requested = 1;
@@ -205,7 +203,7 @@ static inline void leave_usb(void)
 
 static void cable_removed(void)
 {
-    if (__builtin_expect(!controller.link_state, 0))
+    if (!controller.link_state)
         return;
     if (controller.mode == MODE_SWITCH) {
         if ((controller.report_flags & SWITCH_DETACH) ||
@@ -311,7 +309,7 @@ static void schedule_classic(void)
 static uint8_t select_peer(void)
 {
     uint8_t mode = shared->mode;
-    startup.board.pairing = PAIRING_INITIAL;
+    board.pairing = PAIRING_INITIAL;
     if (mode == MODE_BLUETOOTH) {
         COPY_PEER(&controller.peers[PEER_BLUETOOTH]);
     } else if (mode == MODE_SWITCH) {
@@ -348,14 +346,10 @@ static inline ConnectionPolicy reconnect_policy(uint8_t mode)
             result.request = OUTGOING_CONNECTION;
             break;
         case MODE_FIXED_CLOCK: {
-            /* Keep the peer byte live through the request and delay choices.
-             * The enable flag needs a Boolean even for noncanonical bytes. */
             unsigned peer = controller.alternate_peer;
             result.request = peer ? OUTGOING_CONNECTION : INCOMING_CONNECTION;
-            __asm__("" : "+r"(peer) : "r"(result.request));
             result.incoming = !peer;
             result.delay = peer ? 0 : 200;
-            __asm__("" : "+r"(peer) : "r"(result.delay));
             result.enabled = peer != 0;
             break;
         }
@@ -410,8 +404,8 @@ static void pair_link(void)
 {
     clear_peer();
     uint8_t mode = shared->mode;
-    startup.board.pairing = PAIRING_REQUESTED;
-    if (__builtin_expect(mode == MODE_FLASHPLAY, 0)) {
+    board.pairing = PAIRING_REQUESTED;
+    if (mode == MODE_FLASHPLAY) {
         restart_flashplay();
         return;
     }
@@ -424,7 +418,7 @@ static void reconnect(void)
 {
     uint8_t mode = select_peer();
     clear_peer();
-    if (__builtin_expect(mode == MODE_FLASHPLAY, 1)) {
+    if (mode == MODE_FLASHPLAY) {
         restart_flashplay();
         return;
     }
@@ -460,7 +454,7 @@ static void flashplay_tick(void)
                 /* PI32v2 passes an aggregate through a pointer to its outgoing
                  * copy. The HCI handle field therefore carries the low half
                  * of a stack address, including for a valid LE handle. */
-                hci_command(&catalog.hci_commands[DISCONNECT], controller.le_handle, 0x13);
+                hci_command(&hci_commands[DISCONNECT], controller.le_handle, 0x13);
             }
             shared->pending_mode = WAKE_MODE;
             shared->wake_delay = 0xff00;
@@ -519,7 +513,7 @@ static void delayed_connect(void)
         return;
     controller.wireless_selected = 0;
     controller.incoming_link = 0;
-    hci_command(&catalog.hci_commands[WRITE_SCAN_ENABLE], 0);
+    hci_command(&hci_commands[WRITE_SCAN_ENABLE], 0);
     controller.mode_request = OUTGOING_CONNECTION;
     if (!(controller.mode_flags & CONNECT_REQUEST)) {
         shared->flags &= ~SWITCH_PAGE;
@@ -554,7 +548,7 @@ static void report_delay(void)
         wait_interval(5);
     } else if (interval == 3) {
         wait_interval(4);
-    } else if (__builtin_expect(interval >= 2, 1)) {
+    } else if (interval >= 2) {
         wait_interval(3);
     } else {
         task_delay(1);
@@ -596,7 +590,7 @@ static void save_wake(void)
     uint8_t settings[sizeof(SettingsRecord)];
     settings[offsetof(SettingsRecord, signature)] = SETTINGS_SIGNATURE;
     settings[offsetof(SettingsRecord, option)] = controller.startup_option;
-    settings[offsetof(SettingsRecord, slot)] = startup.runtime.startup_slot;
+    settings[offsetof(SettingsRecord, slot)] = runtime.startup_slot;
     settings[offsetof(SettingsRecord, rumble)] = controller.rumble.profile;
     settings[offsetof(SettingsRecord, wake)] = controller.wake_variant;
     records_write(RECORD_SETTINGS, settings, sizeof settings);
@@ -630,10 +624,7 @@ static void hid_connected(void)
     if (controller.mode_request != OUTGOING_CONNECTION)
         controller.report_delay = 0;
     else {
-        /* Load the delay before testing the report latch. */
-        unsigned pending = controller.report_pending;
-        __asm__("" : : "r"(100), "r"(pending));
-        if (!pending)
+        if (!controller.report_pending)
             controller.report_delay = 100;
     }
 }
@@ -643,8 +634,6 @@ static void update_hid(void)
     uint8_t online = controller.hid_ready;
     uint8_t pending = controller.disconnect_pending;
     if (!online) {
-        /* Test the low bit in each path after reading the online latch. */
-        __asm__("" : "+r"(pending));
         if (pending & 1) {
             controller.mode_request = OUTGOING_CONNECTION;
             controller.motors[0] = 0;
@@ -655,7 +644,7 @@ static void update_hid(void)
         hid_connected();
     } else if (controller.report_delay && !--controller.report_delay &&
                !controller.report_pending) {
-        hci_command(&catalog.hci_commands[SNIFF_MODE], controller.connection_handle, 12, 6, 2, 0);
+        hci_command(&hci_commands[SNIFF_MODE], controller.connection_handle, 12, 6, 2, 0);
     }
 }
 
@@ -684,8 +673,6 @@ static void send_switch(void)
         shared->flags &= ~SWITCH_PAGE;
         return;
     }
-    /* The extended report bypasses the simple-report decision. */
-    __asm__ volatile("" : "+r"(mode));
     if (mode != SWITCH_SIMPLE) {
         shared->flags &= ~SWITCH_PAGE;
         switch_send_standard();
@@ -701,15 +688,9 @@ static void send_switch(void)
     hid_input_header(sizeof packet->input, &packet->header);
     const volatile uint8_t *report = (const volatile uint8_t *)&shared->report_simple.simple;
     uint8_t *input = (uint8_t *)&packet->input;
-    /* Emit the ID locally and read the remaining bytes in report order. */
-    size_t i = 0;
-    uint8_t value = SWITCH_SIMPLE;
-    for (;;) {
-        input[i] = value;
-        if (i == sizeof packet->input - 1)
-            break;
-        value = report[++i];
-    }
+    input[0] = SWITCH_SIMPLE;
+    for (size_t i = 1; i < sizeof packet->input; i++)
+        input[i] = report[i];
     const uint8_t *data = (const uint8_t *)packet + 1;
     unsigned length = packet->header.acl_size[0] + 4;
     if (controller.switch_usb) {
@@ -756,15 +737,15 @@ static void classic_tick(void)
     delayed_connect();
     report_delay();
     check_cable();
-    if (__builtin_expect(controller.wireless_ready != 0, 1)) {
+    if (controller.wireless_ready != 0) {
         update_hid();
         profiles_save();
         if (controller.hid_ready)
             send_report();
     }
-    if (__builtin_expect(controller.wired_requested != 0, 0)) {
+    if (controller.wired_requested != 0) {
         disconnect();
-        if (__builtin_expect(controller.input_power != 0, 1)) {
+        if (controller.input_power != 0) {
             mode_reset();
         } else {
             controller.wake_delay = 0;

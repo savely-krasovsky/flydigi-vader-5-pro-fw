@@ -9,9 +9,6 @@
 #include "reconstruction/initial.h"
 #include "reconstruction/ram.h"
 
-/* These BR23 timer routines share short calls between the two list
- * helpers, the release path and the first dispatch loop. */
-#pragma code_seg(".text.system.timer")
 #include "system/timer_release.h"
 
 void timer_unlink(ListHead *entry)
@@ -83,7 +80,7 @@ void timer_high_dispatch(void)
 void timer_clock_start(void)
 {
     semaphore_create(&controller.timer_ready, 0);
-    task_launch(timer_task, catalog.timer_name);
+    task_launch(timer_task, timer_name);
     unsigned control = timer_setup();
     interrupt_register(IRQ_TIMER1, 3, timer_clock_irq);
     TIMER1->control = control;

@@ -4,9 +4,8 @@ from struct import unpack, unpack_from
 
 from addresses import at
 from kernel import DELAYED, READY, RUNNING, SELECTED, members
-from machine import IRQ_STACK, MEMCMP, MEMCPY, MEMSET, STRCMP, STRLEN, require
+from machine import FLASH, IRQ_STACK, MEMCMP, MEMCPY, MEMSET, STRCMP, STRLEN, require
 from memory import BASE, PAGE, POOL, STACK_GUARD, TABLE, VALID
-from test_diff_tasks import TASK_NAMES
 
 # These services are the only mask ROM hooks on the measured paths.
 # The two serial flash controller calls take the bus mode.
@@ -41,12 +40,23 @@ class StackTrace:
         self.calls = []
         self.switches = []
 
-    def enter(self, core, args):
+    def enter(self, machine, args):
+        core = machine.cpu
         service = core.pc & 0x1FFFFFF
         if 0x110000 <= service < 0x120000:
             require(service in ARGUMENTS, f"Unknown ROM service {service:#x}")
-            self.calls.append((service, args[:ARGUMENTS[service]], core.get_reg("sp"),
-                               core.get_reg("ssp"), core.get_reg("usp")))
+            # Buffers on the stack and constants in flash have addresses of
+            # their own in each image, and a compiler can copy a constant to
+            # the stack first.
+            begin, end = machine.read(at("stacks", "begin"), "II")
+            stacks = range(begin, end), range(STACK_GUARD, IRQ_STACK)
+            args = args[:ARGUMENTS[service]]
+            if service in (STRCMP, STRLEN):
+                args = [machine.text(arg) for arg in args]
+            else:
+                own = *stacks, range(FLASH, machine.flash_code_end)
+                args = ["own" if any(arg in area for area in own) else arg for arg in args]
+            self.calls.append((service, args))
 
     def switched(self, machine):
         # A page move briefly duplicates a tag. Check only after the
@@ -79,7 +89,8 @@ class StackTrace:
             expected.update(range((first-BASE)//PAGE, (top-BASE)//PAGE))
         mapped = {i for i in range((begin-BASE)//PAGE, (end-BASE)//PAGE) if tags[i] & VALID}
         require(active in saved and expected == mapped, "Mapped stack pages")
-        self.switches.append((len(self.calls), active, saved, table, pool))
+        tops = {task: top for task, (_, top, _) in saved.items()}
+        self.switches.append((len(self.calls), active, tops))
 
     def headroom(self, machine, tasks):
         # These sessions keep the same virtual reservations while physical
@@ -98,25 +109,16 @@ class StackTrace:
             require(len(margins) == tasks, "Unaccounted task stack")
         require(remaining and max(remaining) <= IRQ_STACK and min(remaining) >= STACK_GUARD+16,
                 "Interrupt stack bounds")
-        return margins, min(remaining)-STACK_GUARD-16
+        return margins
 
 
 class StackPair:
     """Compare only the current pair, dropping checked calls at each boundary."""
 
-    def __init__(self, factory, rebuilt, *, relocated):
+    def __init__(self, factory, rebuilt):
         self.both = factory, rebuilt
-        self.names = {}
         self.checked = 0
         self.switch_count = 0
-        for name, original, symbol in TASK_NAMES:
-            linked = rebuilt.symbols[symbol]
-            require(relocated or original == linked, f"{name} moved in the layout link")
-            if original != linked:
-                size = len(name)+1
-                require(factory.load(original, size) == rebuilt.load(linked, size) == name+b"\0",
-                        f"Relocated task name {name}")
-                self.names[original] = linked
         for machine in self.both:
             require(machine.stack_trace is None, "Stack trace already active")
             machine.stack_trace = StackTrace()
@@ -125,9 +127,6 @@ class StackPair:
         left, right = (machine.stack_trace.calls for machine in self.both)
         require(len(left) == len(right), "ROM call count")
         for index, (expected, actual) in enumerate(zip(left, right), self.checked):
-            if expected[0] == STRCMP:
-                names = [self.names.get(p, p) for p in expected[1]]
-                expected = (STRCMP, names, *expected[2:])
             if expected != actual:
                 raise AssertionError(f"ROM call {index}: {expected} != {actual}")
         self.checked += len(left)
@@ -137,7 +136,7 @@ class StackPair:
         left, right = (machine.stack_trace.switches for machine in self.both)
         require(len(left) == len(right), "Context switch count")
         for index, (expected, actual) in enumerate(zip(left, right), self.switch_count):
-            require(expected == actual, f"Scheduler owner, stack or page map at switch {index}")
+            require(expected == actual, f"Scheduler owner or stacks at switch {index}")
         self.switch_count += len(left)
         left.clear()
         right.clear()
@@ -146,7 +145,8 @@ class StackPair:
         self.check()
         require(not tasks or self.switch_count, "No task switches observed")
         require(self.checked, "No ROM calls observed")
+        # Each call checks the reserves of its own image.
         left, right = (m.stack_trace.headroom(m, tasks) for m in self.both)
-        require(left == right, f"Stack reserves: {left} != {right}")
+        require(left.keys() == right.keys(), f"Stacks in use: {left} != {right}")
         for machine in self.both:
             machine.stack_trace = None

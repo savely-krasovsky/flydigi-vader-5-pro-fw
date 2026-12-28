@@ -2,7 +2,6 @@
 #include "bluetooth/le_slot.h"
 #include "bluetooth/le_rx.h"
 #include "bluetooth/packet_pool.h"
-#include "bluetooth/radio_sleep.h"
 #include "driver/br23.h"
 #include "driver/power.h"
 #include "reconstruction/ram.h"

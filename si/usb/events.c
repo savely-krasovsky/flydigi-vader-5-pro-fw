@@ -1,5 +1,4 @@
 #include "usb/bus.h"
-#include "reconstruction/catalog.h"
 #include "driver/br23.h"
 #include "driver/clock.h"
 #include "reconstruction/ram.h"
@@ -10,7 +9,6 @@ enum { SD_INSERT, SD_REMOVE };
 
 /* Both SD insertion paths and the OTG disconnect path end in short
  * jumps to the board's media and controller helpers. */
-#pragma code_seg(".text.usb_disable")
 
 void usb_disable(void)
 {
@@ -42,7 +40,7 @@ void usb_device_dispatch(SystemEvent *event, void *context)
                 return;
             if (event->device.code == OTG_CONNECT) {
                 controller.usb_port = port[2] - '0';
-                clock_set(catalog.literals.system_clock, 192000000);
+                clock_set("sys", 192000000);
                 usb_mode(controller.usb_port, USB_HID);
                 mass_launch();
             } else {
@@ -63,18 +61,16 @@ void usb_device_dispatch(SystemEvent *event, void *context)
         case SOURCE_SD0:
             if (event->device.code == SD_INSERT) {
                 mass_close_media();
-                mass_open_media(catalog.literals.sd_names[0]);
+                mass_open_media("sd0");
             } else if (event->device.code == SD_REMOVE)
                 mass_close_media();
             break;
         case SOURCE_SD1:
             if (event->device.code == SD_INSERT) {
                 mass_close_media();
-                mass_open_media(catalog.literals.sd_names[1]);
+                mass_open_media("sd1");
             } else if (event->device.code == SD_REMOVE)
                 mass_close_media();
             break;
     }
 }
-
-#pragma code_seg()

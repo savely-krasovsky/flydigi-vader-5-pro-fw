@@ -37,9 +37,4 @@ inline void classic_initialization_key(const uint8_t *pin, uint8_t random[16], u
     function_E22(pin, random, length, address, output);
 }
 
-inline void classic_combination_key(uint8_t address[6], uint8_t random[16], uint8_t output[16])
-{
-    function_E21(address, random, output);
-}
-
 #endif

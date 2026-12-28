@@ -1,4 +1,3 @@
-#pragma code_seg(".text.bt_rf_code")
 #include "bluetooth/agc.h"
 #include "driver/br23.h"
 #include "driver/delay.h"
@@ -108,17 +107,11 @@ void radio_gain_start(uint8_t classic, uint8_t le)
 
     BT_RADIO_CONTROL |= 0x40;
     BT_AGC->address = 0;
-    /* Rows are streamed in descending order. The two data strobes
-     * for a row are consecutive, with the low word first. Keep the byte
-     * offset and the address of the same row live together, as BR23 uses
-     * indexed addressing for the low word and row-relative for the high. */
-    const uint8_t *program = (const uint8_t *)&gain_program;
-    for (size_t offset = sizeof gain_program - sizeof(GainEntry); offset != -sizeof(GainEntry);
-         offset -= sizeof(GainEntry)) {
-        const GainEntry *row = (const GainEntry *)(program + offset);
-        __asm__ volatile("" : "+r"(offset) : "r"(row));
-        const GainEntry *indexed = (const GainEntry *)(program + offset);
-        BT_AGC->data = indexed->low;
+    /* Rows are streamed in descending order, each as two consecutive strobes
+     * with the low word first. */
+    for (size_t i = GAIN_ENTRIES; i-- > 0;) {
+        const GainEntry *row = (const GainEntry *)&gain_program + i;
+        BT_AGC->data = row->low;
         BT_AGC->data = row->high;
     }
     BT_MODEM->divider &= 0x3fffffff;

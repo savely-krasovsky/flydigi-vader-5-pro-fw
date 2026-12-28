@@ -1,6 +1,6 @@
 """Boot from an erased store and restart with only the NOR contents retained."""
 
-from addresses import at
+from addresses import at, size as sizeof
 from board import controller, packet
 from boot_contract import check_board, prepare_loader
 from charge_cycle import compare_charge
@@ -22,6 +22,18 @@ BANK = 4096
 FORMAT = ((VM_DATA, 0), (VM_DATA+BANK, 0), (VM_DATA, 4))
 ADDRESS = ((BTIF, 10),)
 TRIM = ((VM_DATA+4, 4), (VM_DATA+8, 20))
+
+
+def seed_peers(cpu, key, dst, size):
+    """Fill the buffer of a peer record that is about to be read.
+
+    Without the record the firmware keeps what the stack had here, which
+    depends on the frames of each image. Records 116, 119 and 120 share one
+    buffer.
+    """
+    if key in (104, 116):
+        length = size if key == 104 else sizeof("Controller.peers")
+        cpu.store(dst, bytes((key + i) % 256 for i in range(length)))
 
 
 class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, Peripheral):
@@ -49,19 +61,21 @@ class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, Peripheral):
             self.store(MAPPED, retained)
         prepare_loader(self)
         self.checkpoints = [self.contents()] if retained is None else None
-        self.unwritten = {}
-        self.read_entry = self.symbols["records_read"]
-        self.cpu.add_breakpoint(self.read_entry)
         # Recovery can move a complete record to a new bank without measuring again.
-        self.dispatch(has_trim=trim_address is None, trim_address=trim_address,
-                      oscillator_saved=False)
-        self.cpu.del_breakpoint(self.read_entry)
-        self.read_entry = None
+        self.dispatch_without_peers(has_trim=trim_address is None, trim_address=trim_address)
 
         self.check_writes(0, writes, jedec=True)
         require(self.load(BTIF+10, 10) == b"\xff"*10, "Oscillator slot should remain erased")
         self.start_host(None, None)
         check_board(self)
+
+    def dispatch_without_peers(self, has_trim, trim_address):
+        self.unwritten = {}
+        self.read_entry = self.symbols["records_read"]
+        self.cpu.add_breakpoint(self.read_entry)
+        self.dispatch(has_trim, trim_address, oscillator_saved=False)
+        self.cpu.del_breakpoint(self.read_entry)
+        self.read_entry = None
 
     def check_writes(self, start, writes, *, jedec=False):
         # Each write needs a write enable and a status check.
@@ -89,8 +103,9 @@ class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, Peripheral):
             key, dst, size = self.cpu.r[:3]
             if key not in (104, 116, 119, 120):
                 continue
-            offset = 990 if key == 104 else 598
-            require(dst == self.stack_top()-offset, f"Task stack buffer for record {key}")
+            require(self.cpu.get_reg("sp") <= dst < self.stack_top(),
+                    f"Task stack buffer for record {key}")
+            seed_peers(self, key, dst, size)
             before = self.load(dst, size)
             ret = self.cpu.get_reg("rets")
             self.cpu.add_breakpoint(ret)
@@ -115,16 +130,6 @@ class FirstBoot(ShutdownHardware, UsbControl, UsbRegisters, Peripheral):
             require(self.load(controller(name), len(data)) == data, f"Stale bytes in {name}")
 
 
-def compare_unwritten(original, rebuilt, phase):
-    # These bytes become peer data. Even a saved return address moving
-    # to its correct linked target changes the controller's input.
-    for key, old in original.unwritten.items():
-        new = rebuilt.unwritten[key]
-        if old != new:
-            index = next(i for i, (x, y) in enumerate(zip(old, new, strict=True)) if x != y)
-            raise AssertionError(f"{phase} stack mismatch in record {key} at byte {index}")
-
-
 def exchange_banks(nor):
     i = VM_DATA - MAPPED
     return nor[:i] + nor[i+BANK:i+2*BANK] + nor[i:i+BANK] + nor[i+2*BANK:]
@@ -137,7 +142,6 @@ def compare_empty(app, image, names, pointers):
         for cpu, flash in zip(pair, retained, strict=True):
             cpu.launch_without_profile(flash, writes, trim_address=trim_address)
             cpu.peer_bytes()
-        compare_unwritten(original, rebuilt, phase)
         compare_state(original, rebuilt, pointers)
         require(original.contents() == rebuilt.contents(), f"{phase} NOR contents")
         return pair

@@ -18,8 +18,6 @@ void tws_check_rx(void)
             controller.tws_rx_state = RX_DRAINED;
     }
 }
-
-#pragma code_seg(".text.classic_tws_code.transfer")
 void tws_resume_rx(void)
 {
     if (controller.tws_rx_state == RX_RESUMED &&
@@ -125,5 +123,3 @@ transmit:
     tws_send_pending(out);
     tws_resume_rx();
 }
-
-#pragma code_seg()

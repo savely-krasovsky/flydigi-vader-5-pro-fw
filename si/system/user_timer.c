@@ -8,8 +8,6 @@ static void user_tick(void *argument)
 {
     (void)argument;
 }
-
-#pragma code_seg(".text.system.timer")
 void timer_user_start(void)
 {
     Timer *timer = high_timer_create(NULL, user_tick, HIGH_TICK_MS, 0);

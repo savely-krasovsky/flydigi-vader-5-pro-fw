@@ -58,4 +58,6 @@ void radio_test_receive(RadioLink *link);
 void radio_test_configure(RadioLink *link);
 void radio_fcc_parameters(const uint8_t *parameters);
 
+extern const uint8_t test_pattern[10];
+
 #endif

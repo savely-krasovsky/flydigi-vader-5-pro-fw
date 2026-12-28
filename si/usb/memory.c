@@ -5,8 +5,6 @@
 
 enum { SECTOR_BUFFER = 2 * BANK_SIZE };
 
-/* usb_mode uses a short call back across the descriptor and power helpers. */
-#pragma code_seg(".text.mass_start")
 bool usb_reserve_memory(UsbPort *port)
 {
     if (!port->memory)
@@ -36,7 +34,6 @@ int mass_start(void)
     controller.mass->media = NULL;
     return 0;
 }
-#pragma code_seg()
 
 int mass_stop(void)
 {

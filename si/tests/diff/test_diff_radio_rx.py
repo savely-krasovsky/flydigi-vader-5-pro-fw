@@ -16,18 +16,8 @@ GOOD = 0x8f03
 ERROR = 0x1CFC18
 
 
-class ReceivePort(DiscoveryPort):
-    # Observe the two links and their LMP owners, DMA descriptors,
-    # ACL pools, quotas and receive-resume latch throughout the drain.
-    ordered_windows = (*DiscoveryPort.ordered_windows, (LINKS, 640),
-                       (FIRST, size("connections")), (EXCHANGE, size("ClassicExchange")),
-                       (at("acl_tx_pool"), size("acl_tx_pool")),
-                       (at("acl_rx_pool"), size("acl_rx_pool")),
-                       (at("acl_rx_quotas"), size("acl_rx_quotas")), (RESUMED, 4))
-
-
 def setup(elf, app):
-    pair = prepare(elf, app, ReceivePort)
+    pair = prepare(elf, app, DiscoveryPort)
     pair.call("radio_sniff_init")
     pair.windows += ((RESUMED, 1), (DESCRIPTOR, 52))
     for cpu in pair.both:
@@ -126,9 +116,6 @@ def observe_packet(pair, bank, llid, data, expected):
 
         def copy(dst, src, size, unused, cpu=cpu, trace=trace):
             if src == mirror:
-                # The ROM copy runs inside the bank drain. Both a newly
-                # allocated packet and a continuation use this frame.
-                require(cpu.cpu.get_reg("sp") == cpu.call_stack-96, "RX drain frame")
                 trace.append(("copy", size))
                 src = source
             return cpu.copy(dst, src, size, unused)

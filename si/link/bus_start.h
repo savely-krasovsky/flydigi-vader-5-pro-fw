@@ -8,15 +8,15 @@
 #include "link/command.h"
 #include "link/exchange.h"
 #include "reconstruction/controller.h"
-#include "reconstruction/startup.h"
+#include "link/board.h"
 #include <string.h>
 
 static inline void bus_start(void)
 {
     Controller *pad = controller_workspace();
-    startup.board.pairing = PAIRING_INITIAL;
-    startup.board.left = 0;
-    startup.board.right = 0;
+    board.pairing = PAIRING_INITIAL;
+    board.left = 0;
+    board.right = 0;
     memset(&pad->sample, 0, sizeof pad->sample);
     pad->stage = frame_stage;
     memset(&main_rx, 0, sizeof main_rx);

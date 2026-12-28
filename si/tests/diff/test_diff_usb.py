@@ -7,7 +7,7 @@ from addresses import at, field, size
 from board import controller
 from machine import require
 from memory import BASE
-from ram_order import RAM_SIZE
+from pointers import RAM_SIZE
 from test_diff_memory import MemoryPair
 from usb import CONTROL, DEVICE, IO, WORK, Usb
 
@@ -131,7 +131,7 @@ def test_control(elf, app):
             cpu.write(controller("endpoints"), "I", present)
             cpu.store(WORK, bytes([0x5a]) * 512)
             cpu.usb[0, TX] = 2
-        # LTO passes the promoted SETUP wLength as the second argument.
+        # The compiler passes the promoted SETUP wLength as the second argument.
         pair.call("usb_stage", DEVICE, requested, source, length, result=True)
         pair.call("usb_control_tx", DEVICE)
         total = min(requested & 65535, length)

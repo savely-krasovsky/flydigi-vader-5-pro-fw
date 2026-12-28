@@ -2,8 +2,6 @@
 #include "switch/request.h"
 #include "reconstruction/ram.h"
 
-#pragma code_seg(".text.switch.reports")
-
 enum { NFC_STATUS = 0x2a, NFC_DATA = 0x3a };
 enum { POLL_FIRST, POLL_AGAIN, SEND_FIRST, SEND_REST, READ_COMPLETE };
 
@@ -147,8 +145,6 @@ void switch_mcu_response(void)
         read_tag();
     }
 }
-
-#pragma code_seg()
 
 void switch_end_write(void)
 {

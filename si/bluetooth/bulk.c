@@ -59,7 +59,7 @@ void receive_enqueue(ListHead *queue, ReceivePacket *packet)
     interrupt_unlock();
 }
 
-BUFFER_QUERY_CODE unsigned receive_capacity(unsigned size)
+unsigned receive_capacity(unsigned size)
 {
     return buffer_count_packets(rx_pool(), size);
 }

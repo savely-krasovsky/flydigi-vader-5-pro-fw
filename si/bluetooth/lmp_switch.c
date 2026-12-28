@@ -4,9 +4,6 @@
 #include "bluetooth/radio_switch.h"
 #include "bluetooth/slot_timer.h"
 
-/* The BR23 Classic link manager keeps both callbacks next to the
- * scheduler. Immediate preparation uses a short call into this group. */
-#define ROLE_CODE __attribute__((section(".text.classic_lmp_code.switch")))
 enum {
     SWITCH_PENDING = 1 << 5,
     CLOCK_LIMIT = 0x41eb000,
@@ -14,7 +11,7 @@ enum {
     MINIMUM_DELAY = 7,
 };
 
-ROLE_CODE void lmp_switch_prepare(void *context)
+void lmp_switch_prepare(void *context)
 {
     LmpConnection *connection = context;
     interrupt_lock();
@@ -28,7 +25,7 @@ ROLE_CODE void lmp_switch_prepare(void *context)
 
 /* The switching instant is expressed in the old master's slot clock.
  * A slave changes one slot later, a master starts scanning two earlier. */
-ROLE_CODE void lmp_switch_schedule(void *context)
+void lmp_switch_schedule(void *context)
 {
     LmpConnection *connection = context;
     /* Timer programming and clock reads can publish a new switch context. */
@@ -66,7 +63,7 @@ ROLE_CODE void lmp_switch_schedule(void *context)
     }
 }
 
-ROLE_CODE void lmp_switch_begin(void *context)
+void lmp_switch_begin(void *context)
 {
     LmpConnection *connection = context;
     interrupt_lock();

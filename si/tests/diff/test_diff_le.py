@@ -702,12 +702,9 @@ def test_events(elf, app):
                     meta(bytes([number, 0x22, 0x45, 2])+bytes(range(1, 9)))
     for cpu in pair.both:
         cpu.store(at("le_info"), bytes([255])*8)
-        # The failure path reserves six addresses and clears only the first.
-        cpu.store(cpu.call_stack-64, b"\xA5"*36)
+        # The failure event must not report an address left on the stack.
+        cpu.store(cpu.call_stack-64, b"\xA5"*64)
     pair.call("le_connection_complete", 0, 2)
-    for cpu in pair.both:
-        require(cpu.load(cpu.call_stack-64, 36) == bytes(6)+b"\xA5"*30,
-                "Connection failure address workspace")
     meta(b"\x01\x02"+bytes(17))
     for cpu in pair.both:
         cpu.write(link + field("LeLink.peer.kind"), "B6s", 1, b"123456")
@@ -1000,14 +997,6 @@ def test_timing(elf, app):
     return pair.results()
 
 
-class RadioExchange(LePort):
-    # Follow the slot owner, both DMA pools and their selectors across
-    # command handling and interrupt delivery, including slot replacement.
-    ordered_windows = (*variables("le_layer", "le_event_memory"),
-                       (EXCHANGE, size("LeExchange")), (controller("le_rx"), 8),
-                       (ACTIVE_SLOTS, 4), *variables("power"))
-
-
 def list_entries(cpu, head):
     """Follow the two links that start each BR23 list entry."""
     head = cpu.at(head)
@@ -1025,6 +1014,17 @@ def list_entries(cpu, head):
 
 class RadioPair(LePair):
     timer_callbacks = {}
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        # The windows cover the whole heap. Unlinking an entry right before its
+        # release can leave its links as they were, so clear them in both.
+        for cpu in self.both:
+            def clear(block, *_, cpu=cpu):
+                if block:
+                    cpu.store(block, bytes(8))
+
+            cpu.observe_call("free", clear)
 
     def bind_messages(self):
         # A one-shot timer can disappear before the controller runs.
@@ -1060,18 +1060,17 @@ class RadioPair(LePair):
     def check(self, name):
         if name == "controller_launch":
             bind_controller_entry(self)
-        if self.relocated:
-            if self.timer_callbacks:
-                bind_timers(self, callbacks=self.timer_callbacks,
-                            owners={at("controller_name"): "controller_name"})
-            for client in list_entries(self.factory, POWER):
-                # Clients use the same registry. The context selects
-                # either the Classic baseband or an individual LE slot.
-                context, = self.factory.read(client + field("PowerClient.context"), "I")
-                if context == at("baseband", "power"):
-                    self.bind_heap_pointer(client + field("PowerClient.ops"), "classic_power_ops")
-                elif context in (SLOTS, SECOND_SLOT):
-                    self.bind_heap_pointer(client + field("PowerClient.ops"), "le_power_ops")
+        if self.timer_callbacks:
+            bind_timers(self, callbacks=self.timer_callbacks,
+                        owners={at(name): name for name in ("controller_name", "core_name")})
+        for client in list_entries(self.factory, POWER):
+            # Clients use the same registry. The context selects
+            # either the Classic baseband or an individual LE slot.
+            context, = self.factory.read(client + field("PowerClient.context"), "I")
+            if context == at("baseband", "power"):
+                self.bind_heap_pointer(client + field("PowerClient.ops"), "classic_power_ops")
+            elif context in (SLOTS, SECOND_SLOT):
+                self.bind_heap_pointer(client + field("PowerClient.ops"), "le_power_ops")
         super().check(name)
 
 
@@ -1214,9 +1213,7 @@ def test_slots(elf, app):
     return counts + extra, coverage | visited
 
 
-class ConnectionSetup(RadioExchange):
-    ordered_windows = (*RadioExchange.ordered_windows, (PAYLOAD, 64))
-
+class ConnectionSetup(LePort):
     # Single-step just one transition to observe intermediate DMA writes.
     option_trace = None
     debug_index = None

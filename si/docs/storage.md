@@ -7,15 +7,14 @@
 The [serial flash driver](../driver/sfc.c) suspends instruction fetches from
 external flash while changing the divider or releasing the port D pins.
 The [shared RAM script](../reconstruction/ramcode.ld) keeps these
-routines, P33 transactions and interrupt locks in internal RAM. Both
-firmware links place the flash drivers and kernel below the first
+routines, P33 transactions and interrupt locks in internal RAM. The
+flash drivers and kernel lie below the first
 initialized variable at `0x28de`. The [flash tests](../tests/flash.py) trace
 every instruction while SFC is off and reject fetches outside internal RAM.
 
 The [flash device](../driver/flash.c) derives capacity from the low byte of
 the JEDEC ID. Opening the device checks the size of an optional SPI
-overlay. The BR23 [linker bounds](../reconstruction/spi.ld) coincide at
-the clock callback table because this board links SPI code earlier.
+overlay. This board has none.
 The [read path](../driver/flash_read.c) removes whitening on direct reads
 below the mapped area and uses ordinary loads within the flash window.
 The [page writer](../driver/flash_program.h) finishes the first page before
@@ -48,7 +47,7 @@ outside these sectors after startup. It keeps the busy bit high for one
 extra status read on each program operation and two on each erase. With an
 erased store both images erase the VM sectors and program 38 bytes in four
 commands. A fresh CPU restores the address and measured trim without another
-write or erase. The [development test](building.md#offline-development-image)
+write or erase. The [development test](building.md#room-for-new-code)
 also runs both starts with defaults following the linked program. These
 checks leave physical loader support for other program sizes unverified.
 

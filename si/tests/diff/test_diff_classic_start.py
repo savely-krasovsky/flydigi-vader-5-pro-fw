@@ -5,7 +5,7 @@ from controller_start import prepare_controller
 from machine import VECTORS, require
 from storage import Storage
 from test_diff_classic_clock import SLOTS, STATE
-from test_diff_classic_sleep import CLEAR, CLIENT, COMMON, STATUS, SleepPort
+from test_diff_classic_sleep import CLIENT, COMMON, SleepPort
 from test_diff_exchange import EXCHANGE, BASE
 from test_diff_le import POWER, RadioPair, radio_pair
 from test_diff_le_worker import WORKER

@@ -71,24 +71,6 @@ class TrackPair(KernelPair):
                           1 if busy and not i % 2 else 255)
 
 
-class StepProfile(Profile):
-    ordered_windows = ((STEPS, size("Mapping.steps")), (TRACKS, size("Controller.tracks")))
-    trace_zero_drag = False
-
-    def run(self, count):
-        if not self.trace_zero_drag:
-            return super().run(count)
-        # Predicated instructions can advance PC without executing. Both
-        # nonzero axis shifts clear Z and the zero quotient sets it again.
-        zero = 1 << 2
-        form, _ = self.cpu.decode(self.cpu.pc)
-        before = self.cpu.get_reg("psr")
-        steps = super().run(1)
-        if form == "div.s.rrr" and not before & zero and self.cpu.get_reg("psr") & zero:
-            self.events.append("zero quotient")
-        return steps
-
-
 def put(profile, path, values):
     start = field(f"Mapping.{path}")
     profile[start:start+len(values)] = bytes(values)
@@ -101,7 +83,7 @@ def drag_delta(distance, duration):
 
 def test_track(elf, app):
     rng = Random(0x1E07412)
-    pair = TrackPair(elf, app, StepProfile)
+    pair = TrackPair(elf, app, Profile)
     for first, delay, adjustment in product(range(7), (0, 2, 8, 255),
                                              (b"\x7f\x80", b"\xf9\x07", b"\0\0")):
         for name, count in (("track_start_button", 60), ("track_start_motion", 15)):
@@ -173,13 +155,8 @@ def test_track(elf, app):
             cpu.write(TRACKS, "B", 1)
             cpu.write(controller("tracks[0].ticks"), "HBB", 771, 14, 1)
             cpu.observe = step_reset
-            cpu.trace_zero_drag = duration == 0
         pair.call("track_load_step", 0, 0)
-        for cpu in pair.both:
-            cpu.trace_zero_drag = False
         expected = [(1, 771, 14, 1), (0, 771, 14, 1), (0, 771, 0, 0), (0, 0, 0, 0)]
-        if kind == 2 and duration == 0:
-            expected.extend(["zero quotient"] * 2)
         require(pair.factory.events == expected,
                 "Clear activation and age before both drag divisions")
 

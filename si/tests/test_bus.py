@@ -34,17 +34,15 @@ def test_spi_clock_sources(bus):
 
 
 def test_spi_clock_lookup_order(bus):
-    # The shared literal pool holds the names of the clocks.
-    base = bus.symbols["literals"]
     reads = []
 
     def compare(left, right, *_):
-        reads.append((left - base, right - base))
+        reads.append((bus.text(left), bus.text(right)))
         return bus.strcmp(left, right)
 
     bus.hook(STRCMP, compare)
     assert bus.call("spi_set_rate", 1, 4000000) == 0
-    assert reads == [(72, offset) for offset in (80, 68, 168, 240, 0, 72)]
+    assert reads == [(b"spi", name) for name in (b"sys", b"lsb", b"uart", b"timer", b"sd", b"spi")]
 
 
 def test_clock_and_route(bus):

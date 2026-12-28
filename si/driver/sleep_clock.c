@@ -8,15 +8,10 @@
 
 enum { RC_SELECT = 1u << 1, RC_SELECT_MASK = 0x3e, CLEAR_PENDING = 1u << 6, RC_SAMPLES = 20 };
 
-/* Delay encoding, oscillator setup and calibration share short calls. */
-#pragma code_seg(".text.power.clock")
-
 /* Each P33 delay is a four-bit exponent in low-power clock cycles. */
 static uint8_t delay_exponent(uint32_t cycles)
 {
     for (uint16_t exponent = 15; exponent > 1; --exponent) {
-        /* Keep the full count on the left of the unsigned comparison. */
-        __asm__("" : "+r"(cycles));
         if (cycles > (uint16_t)(1u << (exponent - 1)))
             return exponent;
     }
@@ -27,19 +22,18 @@ void sleep_clock_set(uint32_t hz)
 {
     power.frequency = hz;
     uint32_t rate = hz >> (hz > 1000000 ? 6 : 0);
-    uint32_t period_ns, cycles;
-    /* The sleep source can briefly be stopped. In that case the PI32v2
-     * divider returns zero for both the period and all three delays. */
-    PI32_DIVIDE(period_ns, 1000000000u, rate);
-    PI32_DIVIDE(cycles, 10000, period_ns);
-    /* The short delay always fits. The longer delays use the low
-     * 16 bits of the hardware quotient, even at the fastest rates. */
+    /* The sleep source can briefly be stopped. The period and all three delays
+     * are then zero. */
+    uint32_t period_ns = divide(1000000000u, rate);
+    uint32_t cycles = divide(10000, period_ns);
+    /* The short delay always fits. The longer delays use the low 16 bits of
+     * the quotient, even at the fastest rates. */
     uint8_t settle = delay_exponent(cycles);
-    PI32_DIVIDE(cycles, 1000000, period_ns);
+    cycles = divide(1000000, period_ns);
     power.stabilization[0] = power.stabilization[1] = power.stabilization[2] =
         power.stabilization[3] = power.stabilization[4] = settle;
     power.stabilization[5] = delay_exponent((uint16_t)cycles);
-    PI32_DIVIDE(cycles, 100000, period_ns);
+    cycles = divide(100000, period_ns);
     power.stabilization[6] = delay_exponent((uint16_t)cycles);
 
     const uint8_t *delay = power.stabilization;
@@ -62,8 +56,6 @@ void rc_calibrate(void)
     controller.rc_frequency = hz;
     sleep_clock_set(hz);
 }
-
-#pragma code_seg(".text.power.rc")
 
 void rc_timer_enable(bool enable)
 {

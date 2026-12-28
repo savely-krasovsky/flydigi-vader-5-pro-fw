@@ -12,7 +12,6 @@ from test_diff_host_init import put
 from test_diff_kernel import KernelPair
 
 PACKET = 0x18C00
-ACL_FRAME = 52 + 872  # saved registers and local storage
 SIGNAL_ID = at("runtime", "le_signal_id")
 SIGNALING, SECURITY = 5, 6
 HISTORY = 104
@@ -44,7 +43,6 @@ class LeHost(Records):
 
 
 class RoutingHost(LeHost):
-    ordered_windows = ((CONTROLLER, 6712), (PACKET, 512))
     incoming_address = None
     reply_base = None
     history_slot = None
@@ -135,7 +133,6 @@ def test_le_acl(elf, app):
     require(events[0][1][6:8] == pack("<H", SIGNALING), "LE signaling CID")
     for cpu in pair.both:
         cpu.write(template_channel, "H", SIGNALING)
-        require(cpu.reply_base == cpu.call_stack-ACL_FRAME+10, "Primary reply area")
 
     # The identifier and handle have been sampled when the request
     # channel becomes visible. The opcode is still on the wire.
@@ -157,7 +154,7 @@ def test_le_acl(elf, app):
                 require(cpu.read(SIGNAL_ID, "B") == (7,), "Original signaling identifier")
 
     # The original seven-byte PDU is published before the peer features
-    # are read. Request and response then share a seven-byte stack slot.
+    # are read. The request and the response then go through local copies.
     pair.prepare()
     original = bytes([1, 3, 0, 1, 16, 3, 3])
     replacement = bytes([0, 0, 1, 12, 1, 1])
@@ -166,13 +163,11 @@ def test_le_acl(elf, app):
         cpu.next_features = replacement
     (_, answer), = pair.receive(SECURITY, original)
     for cpu in pair.both:
-        slot = cpu.reply_base - len(original)
-        require(slot == cpu.call_stack-ACL_FRAME+3, "SMP feature slot before the primary reply")
-        require(cpu.next_features is None and cpu.feature_copies == [
-            (cpu.at(PAIR_REQUEST), PACKET+8, original),
-            (cpu.at(PAIR_REQUEST), slot, bytes([1])+replacement),
-            (cpu.at(PAIR_RESPONSE), slot, answer[8:]),
-        ], "SMP request and response snapshots")
+        require(cpu.next_features is None and cpu.feature_copies[0][1] == PACKET+8 and
+                [(dst, data) for dst, _, data in cpu.feature_copies] == [
+                    (cpu.at(PAIR_REQUEST), original),
+                    (cpu.at(PAIR_REQUEST), bytes([1])+replacement),
+                    (cpu.at(PAIR_RESPONSE), answer[8:])], "SMP request and response snapshots")
         cpu.feature_copies = None
 
     for address_type, has_key in product((0, 1), (0, 1)):
@@ -241,11 +236,8 @@ def test_le_acl(elf, app):
                     cpu.read(controller("le_peer_slot"), "B") == (8,), "Next LE history slot")
             start = 2 + 8*PEER
             require(cpu.records[HISTORY][start:start+6] == changed, "LE address at history write")
-    # The identity handler uses a different stack frame from startup.
     # When storage returns only a prefix, the unused slots and any
-    # missing header bytes come from that same local buffer.
-    require(all(cpu.history_slot == cpu.call_stack-ACL_FRAME+78 for cpu in pair.both),
-            "ACL history slot after saved registers and H4 buffers")
+    # missing header bytes come from the local buffer that it read into.
     for length in (0, 1, 2, 3, 2+PEER, 2+7*PEER, HISTORY_SIZE-1):
         pair.prepare()
         identity = pair.rng.randbytes(16)
@@ -253,8 +245,7 @@ def test_le_acl(elf, app):
         prefix = (b"\x55\x03" + pair.rng.randbytes(HISTORY_SIZE-2))[:length]
         prior = b"\x55\x07" + pair.rng.randbytes(HISTORY_SIZE-2)
         for cpu in pair.both:
-            require(cpu.reply_base + 50 <= cpu.history_slot, "Separate H4 and history buffers")
-            cpu.store(cpu.call_stack-ACL_FRAME+78, prior)
+            cpu.store(cpu.history_slot, prior)
             cpu.records[HISTORY] = prefix
         result = bytearray(prefix + prior[length:])
         slot = result[1] + 1

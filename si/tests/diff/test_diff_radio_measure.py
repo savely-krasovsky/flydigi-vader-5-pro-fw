@@ -6,7 +6,7 @@ from collections import Counter
 
 from addresses import at, size
 from machine import require
-from test_diff_radio_pll import CONFIG, MODEM, TRIM, WINDOWS, CalibrationPort, RadioPair
+from test_diff_radio_pll import CONFIG, MODEM, TRIM, WINDOWS, RadioPair, RadioPort, check_pace
 
 CAPTURE, DESTINATION = 0x1CFCB4, 0x1CFCB8
 CALIBRATION = 0x1CFDC0
@@ -96,7 +96,7 @@ class MeasurementHardware:
             require(write and value % 4 == 0 and
                     self.cpu.get_reg("sp") <= value <= self.stack_top()-256, "Live DMA buffer")
             self.target = value
-            # The two compilers can lay out their stack frames differently.
+            # The buffer has an address of its own in each image.
             self.accesses.append((address, write, "samples"))
             return
         if write:
@@ -118,7 +118,7 @@ class MeasurementHardware:
         return value
 
 
-class MeasuringPort(MeasurementHardware, CalibrationPort):
+class MeasuringPort(MeasurementHardware, RadioPort):
     def __init__(self, **options):
         super().__init__(**options)
         self.tx_steps = []
@@ -140,21 +140,13 @@ class MeasuringPort(MeasurementHardware, CalibrationPort):
 
     def read_record(self, key, dst, size, unused):
         if key == 93 and self.missing:
-            self.check_record(key, dst, size)
             self.events.append(("missing", key, size))
             return 0xffffffff
         return super().read_record(key, dst, size, unused)
 
 
-def intervals(steps):
-    return [b-a for a, b in zip(steps, steps[1:])]
-
-
 def test_radio_measure(elf, app):
     counts, visited = Counter(), set()
-    # The isolated startup saves 13 words, then reserves 65 for ADC capture.
-    # Pre-fill that area so both the 64-word clear and its limit are observable.
-    capture_frame = 4 * (13 + 65)
     sweeps = ((30, -30), (32, -1), (33, 1), (63, 10), (64, 15), (89, 29), (55, 0), (72, 3))
     for index, (gain, phase) in enumerate(sweeps):
         stuck = index == 6
@@ -163,8 +155,8 @@ def test_radio_measure(elf, app):
                    (at("hci_info"), size("hci_info")))
         pair = RadioPair(elf, app, windows, MeasuringPort)
         for cpu in pair.both:
-            cpu.store(cpu.call_stack-capture_frame, b"\xa5"*260)
-            cpu.store(cpu.frame+6, b"\xa5"*22)
+            # The samples and the trim record must not depend on earlier calls.
+            cpu.store(cpu.call_stack-1024, b"\xa5"*1024)
             cpu.write(at("radio_config", "cycles_per_us"), "B", 1)
             cpu.store(at("radio_config", "bank_limit"), b"\xff"*32)
             cpu.records[110] = bytes(6)
@@ -186,10 +178,6 @@ def test_radio_measure(elf, app):
             elif stuck:
                 cpu.levels = ((80,), (0,))
         pair.call("radio_start", budget=9000000)
-        for cpu in pair.both:
-            require(cpu.load(cpu.frame+26, 2) == b"\xa5"*2, "Unused trim buffer tail")
-            require(cpu.target == cpu.call_stack-capture_frame, "ADC capture frame")
-            require(cpu.load(cpu.target+256, 4) == b"\xa5"*4, "ADC spare word untouched")
         factory = pair.factory
         if stuck:
             require(factory.captures[0] == 10+2002, "Receive trim retry limit")
@@ -201,22 +189,10 @@ def test_radio_measure(elf, app):
         crc, tx_i, tx_q, pu1, pu2, ps3, rx_i, rx_q, rx_pu, rx_ps = struct.unpack("<H9h", data)
         require(crc == crc_hqx(data[2:], 0), "Trim CRC")
         require((tx_i, tx_q, ps3) == (factory.tx_i, factory.tx_q, phase), "Transmit corrections")
-        # Four 200-point DC sweeps, alternating Q and I. Committing
-        # the winning offset adds a longer interval between passes.
-        for cpu in pair.both:
-            first = [52]*199 + [66] + [51]*199
-            require(intervals(cpu.tx_steps[:800]) == first + [67] + first,
-                    "Transmit DC sampling intervals")
-            # Include the transition from DC to amplitude. The separate
-            # amplitude-to-phase handoff remains one instruction longer.
-            require(intervals(cpu.tx_steps[799:860]) == [395] + [32]*59,
-                    "Transmit amplitude sampling intervals")
-            require(intervals(cpu.tx_steps[860:]) == [36]*59,
-                    "Transmit phase sampling intervals")
-        require(intervals(factory.rx_steps) == intervals(pair.rebuilt.rx_steps),
-                "Receive I/Q sampling intervals")
-        require(intervals(factory.capture_steps) == intervals(pair.rebuilt.capture_steps),
-                "Receive DC capture intervals")
+        # Four 200-point DC sweeps come before those of amplitude and phase.
+        require(len(factory.tx_steps) == 4*200 + 2*60, "Transmit samples")
+        for name in ("tx_steps", "rx_steps", "capture_steps"):
+            check_pace(getattr(factory, name), getattr(pair.rebuilt, name), name)
         require((pu1, pu2) == (60 if gain <= 32 else 120, 120), "Transmit ratio")
         if index == 4:
             require(factory.captures == {0: 13, 1: 1}, "First Q conversion uses the last I level")

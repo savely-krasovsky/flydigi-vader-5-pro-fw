@@ -1,6 +1,6 @@
 #include "bluetooth/sniff_schedule.h"
 #include "bluetooth/transport.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/format.h"
 #include "bluetooth/classic_clock.h"
 #include "system/fault.h"
 #include <stdlib.h>
@@ -63,8 +63,7 @@ void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters)
         /* Only a proposal from the transaction initiator can supersede this one. */
         bool local = connection->transaction == connection->role;
         if ((sniff->state & LOCAL_REQUEST) ? !local : local) {
-            lmp_response(connection, catalog.literals.ll_vendor_fields, LMP_REJECTED, SNIFF_REQUEST,
-                         HCI_COMMAND_DISALLOWED);
+            lmp_response(connection, "111", LMP_REJECTED, SNIFF_REQUEST, HCI_COMMAND_DISALLOWED);
             return;
         }
     }
@@ -90,17 +89,16 @@ void sniff_peer_request(LmpConnection *connection, const uint8_t *parameters)
     sniff->timeout = timeout;
     if (delay == 0) {
         sniff->negotiations = 0;
-        lmp_response(connection, catalog.literals.opcode_reason, LMP_ACCEPTED, SNIFF_REQUEST);
+        lmp_response(connection, "11", LMP_ACCEPTED, SNIFF_REQUEST);
         sniff_schedule(connection);
         connection->mode = MODE_SNIFF;
         uint16_t agreed_interval = sniff->interval;
         mode_change(connection->mode, connection->handle, agreed_interval);
     } else if (++sniff->negotiations >= MAX_NEGOTIATIONS) {
         sniff_close(connection, true);
-        lmp_response(connection, catalog.literals.ll_vendor_fields, LMP_REJECTED, SNIFF_REQUEST,
-                     NOT_SUPPORTED);
+        lmp_response(connection, "111", LMP_REJECTED, SNIFF_REQUEST, NOT_SUPPORTED);
     } else {
-        lmp_response(connection, catalog.sniff_fields, LMP_SNIFF_REQUEST, timing, offset, interval,
+        lmp_response(connection, sniff_fields, LMP_SNIFF_REQUEST, timing, offset, interval,
                      attempts, timeout);
     }
 }

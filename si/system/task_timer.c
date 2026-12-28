@@ -5,11 +5,8 @@
 #include "system/interrupt.h"
 #include "system/message.h"
 #include "system/task_config.h"
-#include "system/tick.h"
 #include "system/timer_list.h"
 
-/* Keep the timer task and its local release path in the SDK timer section. */
-#pragma code_seg(".text.system.timer")
 #include "system/timer_release.h"
 
 static void task_timer_remove(Timer *timer)

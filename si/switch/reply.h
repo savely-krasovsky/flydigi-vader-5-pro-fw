@@ -47,4 +47,9 @@ void switch_pair_data(SwitchReply *reply);
 void switch_device_address(SwitchReply *reply);
 void switch_save_user(uint8_t *dest, const uint8_t *bytes, uint8_t *reply, unsigned length);
 
+extern const SwitchReply pairing_reply;
+extern const SwitchReply command_reply;
+extern const SwitchReply device_reply;
+extern const SwitchReply mcu_reply;
+
 #endif

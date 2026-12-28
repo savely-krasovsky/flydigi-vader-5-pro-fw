@@ -18,11 +18,9 @@ void radio_release_address(uint8_t address)
     baseband.addresses &= ~(1u << address);
 }
 
-/* The BR23 Classic RF page_disable and link_page_disable share a
- * section. The public cancellation entry always returns the address. */
-#define PAGE_CODE __attribute__((section(".text.classic_rf_code.page")))
+/* The public cancellation entry always returns the address. */
 
-PAGE_CODE void radio_stop_page(bool release_address)
+void radio_stop_page(bool release_address)
 {
     if (!page)
         return;
@@ -39,7 +37,7 @@ PAGE_CODE void radio_stop_page(bool release_address)
     page = NULL;
 }
 
-PAGE_CODE void radio_cancel_page(void)
+void radio_cancel_page(void)
 {
     radio_stop_page(true);
 }
@@ -52,13 +50,9 @@ enum {
     PAGE_DURATION = 18,
 };
 
-/* The BR23 controller keeps link_agc_reset and page_scan_resume
- * in classic_rf_code. The page callback calls the gain step directly. */
-#define DISCOVERY_CODE __attribute__((section(".text.classic_rf_code.discovery")))
-
 static const int8_t scan_gains[] = {8, 8, 21, 21, 27, 27};
 
-DISCOVERY_CODE void radio_scan_gain(RadioFrame *frame, uint8_t *index)
+void radio_scan_gain(RadioFrame *frame, uint8_t *index)
 {
     uint8_t next = *index + 1;
     if (next >= sizeof scan_gains)
@@ -67,7 +61,7 @@ DISCOVERY_CODE void radio_scan_gain(RadioFrame *frame, uint8_t *index)
     radio_gain(frame, false, scan_gains[next]);
 }
 
-DISCOVERY_CODE unsigned listen_for_page(RadioActivity *activity)
+unsigned listen_for_page(RadioActivity *activity)
 {
     (void)activity;
     RadioFrame *frame = page_scan->frame;

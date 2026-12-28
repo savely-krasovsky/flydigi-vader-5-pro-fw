@@ -10,10 +10,6 @@
 #include "system/task_timer.h"
 #include <stddef.h>
 
-/* The controller calls back into the platform for sleep, packet and
- * timer services. Registration uses a short call to the sleep hook. */
-#pragma code_seg(".text.controller.port")
-
 void radio_rearm_sleep(void)
 {
     critical_enter();

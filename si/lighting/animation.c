@@ -26,8 +26,8 @@ static void start_playback(AnimationMode mode, AnimationPhase phase)
 
 void animation_select(AnimationBank bank, AnimationMode mode)
 {
-    /* SI checks the byte stored as the bank number. The separate bounds
-     * check on the full argument below protects the table lookup. */
+    /* This tests the byte stored as the bank number. The separate bounds check
+     * on the full argument below protects the table lookup. */
     if (!animation_bank_valid(bank))
         return;
     Pattern *active = &controller.active_pattern;

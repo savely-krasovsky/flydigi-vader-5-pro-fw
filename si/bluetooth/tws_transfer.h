@@ -19,9 +19,7 @@ void tws_check_rx(void);
 void tws_resume_rx(void);
 void tws_send_pending(TransmitPacket *out);
 
-/* BR23 keeps the data transfer callbacks in classic_tws_code. Both
- * packet builders share the same wire header and receive queue rules. */
-#pragma code_seg(".text.classic_tws_code.transfer")
+/* Both packet builders share the same wire header and receive queue rules. */
 static inline TransmitPacket *tws_start_packet(unsigned size)
 {
     TransmitPacket *packet = tws_tx_alloc(size);
@@ -42,7 +40,5 @@ static inline void tws_return_packet(LmpConnection *link, ListHead *entry, ListH
     if (controller.tws_rx_state == RX_DRAINED)
         controller.tws_rx_state = RX_RESUMED;
 }
-
-#pragma code_seg()
 
 #endif

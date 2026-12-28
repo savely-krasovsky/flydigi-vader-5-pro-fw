@@ -7,20 +7,15 @@ typedef struct {
 
 /* A pending kick holds the fixed level even if the next request changes
  * amplitude. Once running, each motor uses its selected range instead. */
-static inline uint8_t scale(Motor motor, uint8_t profile, unsigned amplitude, uint8_t minimum,
-                            uint8_t maximum, uint8_t kick, uint8_t duration)
+static inline uint8_t scale(Motor motor, unsigned amplitude, uint8_t minimum, uint8_t maximum,
+                            uint8_t kick, uint8_t duration)
 {
     Rumble *rumble = &controller.rumble;
     rumble->range[motor].minimum = minimum;
     rumble->range[motor].maximum = maximum;
     if (rumble->kick[motor])
         return kick;
-    /* The right medium and high paths branch to a shared kick start.
-     * Preserve that branch direction even for noncanonical active bytes. */
-    const bool inactive = !controller.motor[motor].active;
-    if ((motor == MOTOR_RIGHT && (profile == RUMBLE_MEDIUM || profile == RUMBLE_HIGH))
-            ? __builtin_expect(inactive, true)
-            : inactive) {
+    if (!controller.motor[motor].active) {
         rumble->kick[motor] = duration;
         return kick;
     }
@@ -32,16 +27,16 @@ static inline bool profile_level(Motor motor, MotorKick kick, uint8_t profile, u
 {
     switch (profile) {
         case RUMBLE_LOW:
-            *level = scale(motor, profile, amplitude, 25, 128, kick.low, kick.ticks);
+            *level = scale(motor, amplitude, 25, 128, kick.low, kick.ticks);
             return true;
         case RUMBLE_MEDIUM:
-            *level = scale(motor, profile, amplitude, 25, 191, kick.medium, kick.ticks);
+            *level = scale(motor, amplitude, 25, 191, kick.medium, kick.ticks);
             return true;
         case RUMBLE_DEFAULT:
-            *level = scale(motor, profile, amplitude, 51, 254, 204, kick.ticks);
+            *level = scale(motor, amplitude, 51, 254, 204, kick.ticks);
             return true;
         case RUMBLE_HIGH:
-            *level = scale(motor, profile, amplitude, 76, 255, kick.high, kick.ticks);
+            *level = scale(motor, amplitude, 76, 255, kick.high, kick.ticks);
             return true;
         default:
             return false;

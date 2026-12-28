@@ -11,6 +11,4 @@ def test_exchange(main, elf):
 
 @pytest.mark.parametrize("cold", [False, True])
 def test_scheduled_exchange(main, elf, cold):
-    if elf.name != "application.elf":
-        pytest.skip("needs the reset code of application.elf")
     check_scheduled_exchange(main, elf, cold=cold)

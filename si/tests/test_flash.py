@@ -28,7 +28,7 @@ def test_flash_pins(elf):
 
 def test_serial_divider(elf):
     si = Flash(elf=elf)
-    for name in ("sfc_set_rate", "sfc_suspend", "flash_cache_configure", "standby_enter"):
+    for name in ("sfc_set_rate", "sfc_suspend", "standby_enter"):
         assert si.symbols[name] < 0x30000, name
     si.cache_delay, si.busy_delay = 1, 2
     si.call("sfc_set_rate", 4)

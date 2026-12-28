@@ -2,12 +2,10 @@
 #include "bluetooth/link_control.h"
 #include "bluetooth/lmp_encryption.h"
 #include "bluetooth/lmp_cipher.h"
-#include "reconstruction/catalog.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/capabilities.h"
 #include "bluetooth/classic_device.h"
 #include "bluetooth/commands.h"
-#include "bluetooth/format.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_encryption_timer.h"
 #include "bluetooth/lmp_release.h"
@@ -47,11 +45,7 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             connection->step = WAIT_VERSION;
             break;
         case WAIT_VERSION: {
-            /* Keep the comparison local. A transition to SEND_CONNECTION
-             * reuses the decoded opcode on the next pass. */
-            unsigned version = opcode;
-            __asm__("" : "+r"(version));
-            if (version != LMP_VERSION_RESPONSE)
+            if (opcode != LMP_VERSION_RESPONSE)
                 break;
             if (!(connection->features[7] & 0x80)) {
                 connection->step = SEND_CONNECTION;
@@ -69,21 +63,18 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             /* fall through */
         case SEND_CONNECTION:
             connection->state |= CONNECTING;
-            lmp_request(connection, catalog.opcode_only, LMP_HOST_CONNECTION_REQUEST);
+            lmp_request(connection, opcode_only, LMP_HOST_CONNECTION_REQUEST);
             connection->step = WAIT_CONNECTION;
             break;
         case WAIT_CONNECTION:
             if (extended != LMP_HOST_CONNECTION_REQUEST)
                 break;
-            /* Test the extended opcode before checking for rejection. */
-            __asm__ volatile("");
             if (opcode == LMP_REJECTED)
                 break;
             connection->state |= CONNECTION_ACCEPTED;
             /* fall through */
         case SEND_PACKET_TABLE:
-            lmp_request(connection, catalog.literals.ll_vendor_fields, LMP_ESCAPE_EXTENDED,
-                        EXT_PACKET_TABLE, 1);
+            lmp_request(connection, "111", LMP_ESCAPE_EXTENDED, EXT_PACKET_TABLE, 1);
             connection->step = WAIT_PACKET_TABLE;
             break;
         case WAIT_PACKET_TABLE:
@@ -94,8 +85,8 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
         case SEND_TIMING:
             if (!(connection->state & TIMING_SENT)) {
                 connection->state |= TIMING_SENT;
-                lmp_request(connection, catalog.literals.ll_vendor_fields, LMP_TIMING_REQUEST,
-                            classic_device.drift, classic_device.jitter);
+                lmp_request(connection, "111", LMP_TIMING_REQUEST, classic_device.drift,
+                            classic_device.jitter);
             }
             connection->step = WAIT_TIMING;
             connection->accuracy_retries = 2;
@@ -111,12 +102,11 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
             RadioLink *link = connection->link;
             uint8_t slots = (supported & 2) ? 5 : (supported & 1) ? 3 : 1;
             link->max_slots = slots;
-            lmp_request(connection, catalog.literals.opcode_reason, LMP_MAX_SLOTS, slots);
+            lmp_request(connection, "11", LMP_MAX_SLOTS, slots);
             /* fall through */
         }
         case REQUEST_MAX_SLOTS:
-            lmp_request(connection, catalog.literals.opcode_reason, LMP_MAX_SLOTS_REQUEST,
-                        connection->link->max_slots);
+            lmp_request(connection, "11", LMP_MAX_SLOTS_REQUEST, connection->link->max_slots);
             connection->step = WAIT_MAX_SLOTS;
             break;
         case WAIT_MAX_SLOTS:
@@ -165,7 +155,7 @@ static bool establish(LmpConnection *connection, uint8_t opcode, uint8_t extende
     return false;
 }
 
-static inline __attribute__((always_inline)) void check_stop(uint8_t opcode)
+static inline void check_stop(uint8_t opcode)
 {
     if (opcode == LMP_REJECTED) {
         cpu_assert_debug();
@@ -258,25 +248,11 @@ static bool connected(LmpConnection *connection, uint8_t opcode, uint8_t extende
 
 int lmp_master(LmpConnection *connection, ReceivePacket *packet, const uint32_t *command)
 {
-    uint8_t op = 0, ext = 0, why = 0;
     uint8_t opcode = 0, extended = 0, reason = 0;
-    if (packet) {
-        lmp_decode(connection, packet, &op, &ext, &why);
-        opcode = op;
-        extended = ext;
-        reason = why;
-    }
+    if (packet)
+        lmp_decode(connection, packet, &opcode, &extended, &reason);
     int repeat = 0;
     do {
-        /* The dispatcher keeps both packet fields in byte registers
-         * across immediate transitions. Extend them only in the state
-         * that consumes them. These constraints emit no instructions. */
-        register uint8_t dispatch_opcode __asm__("r12") = opcode;
-        register uint8_t dispatch_extended __asm__("r11") = extended;
-        register LmpConnection *device __asm__("r5") = connection;
-        __asm__("" : "+r"(dispatch_opcode), "+r"(dispatch_extended) : "r"(device));
-        opcode = dispatch_opcode;
-        extended = dispatch_extended;
         switch (connection->stage) {
             case LMP_CONNECT:
                 repeat = establish(connection, opcode, extended, reason, command);

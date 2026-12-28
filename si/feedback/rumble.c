@@ -23,9 +23,7 @@ static inline void advance(Motor motor)
          * sides of the kick update for the two motors. */
         if (motor == MOTOR_LEFT)
             rumble->quiet[motor] = 0;
-        /* Both the byte store and the expiry test use the new value. */
         uint8_t remaining = kick - 1;
-        __asm__("" : "+r"(remaining));
         rumble->kick[motor] = remaining;
         if (motor == MOTOR_RIGHT)
             rumble->quiet[motor] = 0;
@@ -57,18 +55,8 @@ static inline void advance(Motor motor)
 void rumble_tick(void)
 {
     Rumble *rumble = &controller.rumble;
-    /* The flag test consumes the offset register before reloading it
-     * for the clear. Folding the XOR or reusing the original offset
-     * moves the EP2 sampling point. */
-    if (!rumble->timeout[MOTOR_LEFT]) {
-        unsigned offset = offsetof(Controller, rumble_override.active);
-        __asm__("" : "+r"(offset));
-        uint8_t active = controller_memory.bytes[offset];
-        register unsigned inverted __asm__("r0") = active ^ 1u;
-        __asm__("" : "+r"(inverted));
-        if (!(inverted & 1))
-            controller.rumble_override.active = 0;
-    }
+    if (!rumble->timeout[MOTOR_LEFT] && (controller.rumble_override.active & 1))
+        controller.rumble_override.active = 0;
     advance(MOTOR_LEFT);
     advance(MOTOR_RIGHT);
     for (unsigned i = 0; i < MOTOR_COUNT; i++) {

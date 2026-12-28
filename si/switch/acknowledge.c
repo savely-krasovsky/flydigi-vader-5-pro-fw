@@ -1,7 +1,6 @@
-#pragma code_seg(".text.switch.reports")
 #include "switch/subcommand.h"
 #include "bluetooth/hid_packet.h"
-#include "reconstruction/catalog.h"
+#include "switch/reply.h"
 
 /* Subcommand replies use the charger state. Periodic reports consult the
  * filtered charge level instead. */
@@ -27,7 +26,7 @@ void switch_acknowledge(void)
      * endpoint mailbox, while ACL starts after the H4 packet type. */
     controller.hid_length = sizeof *reply;
     hid_write_header(sizeof *reply, &packet->header);
-    const uint8_t *src = (const uint8_t *)&catalog.command_reply;
+    const uint8_t *src = (const uint8_t *)&command_reply;
     uint8_t *dest = (uint8_t *)reply;
     for (unsigned i = 0; i < sizeof *reply; i++)
         dest[i] = src[i];

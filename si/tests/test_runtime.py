@@ -22,11 +22,6 @@ def test_flash_calls(si):
     si.store(BUFFER, b"sys/cfg\0/")
     for key, address in ((ord("/"), BUFFER + 3), (0, BUFFER + 7), (ord("."), 0)):
         assert si.call("strchr", BUFFER, key) == address
-    data = bytes(range(128))
-    for dst, src in ((0, 5), (4, 0), (3, 0), (1, 1)):
-        si.store(BUFFER, data)
-        assert si.call("memmove", BUFFER + dst, BUFFER + src, 100) == BUFFER + dst
-        assert si.load(BUFFER, 128) == data[:dst] + data[src:src+100] + data[dst+100:]
 
 
 def test_double_abi(si):

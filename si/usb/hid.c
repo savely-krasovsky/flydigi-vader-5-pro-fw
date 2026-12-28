@@ -1,6 +1,5 @@
 #include "usb/hid.h"
 #include "feedback/rumble.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "switch/color_record.h"
 #include "switch/subcommand.h"
@@ -24,8 +23,8 @@ enum {
 uint8_t hid_rx[USB_DMA_STRIDE];
 uint8_t usb_aux_tx[USB_PACKET_SIZE + 2];
 
-const uint8_t confirm_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_CONFIRM};
-const uint8_t baud_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_BAUD};
+static const uint8_t confirm_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_CONFIRM};
+static const uint8_t baud_reply[USB_PACKET_SIZE] = {0x81, HANDSHAKE_BAUD};
 
 static void handshake(const uint8_t *report)
 {
@@ -37,14 +36,14 @@ static void handshake(const uint8_t *report)
             break;
         case HANDSHAKE_CONFIRM:
             for (unsigned i = 0; i < sizeof confirm_reply; ++i)
-                reply[i] = catalog.confirm_reply[i];
+                reply[i] = confirm_reply[i];
             controller.usb_phase = 3;
             controller.switch_usb = 1;
             usb_send_report(reply, USB_PACKET_SIZE);
             break;
         case HANDSHAKE_BAUD:
             for (unsigned i = 0; i < sizeof baud_reply; ++i)
-                reply[i] = catalog.baud_reply[i];
+                reply[i] = baud_reply[i];
             usb_send_report(reply, USB_PACKET_SIZE);
             controller.flags |= RESUME_CLASSIC;
             if (controller.report_flags & TIMEOUT_REQUEST) {
@@ -125,7 +124,7 @@ static void switch_output(const uint8_t *report)
         task_delay(1);
         controller.suspend_reply = 0;
         for (unsigned i = 0; i < sizeof baud_reply; ++i)
-            reply[i] = catalog.baud_reply[i];
+            reply[i] = baud_reply[i];
         usb_send_report(reply, USB_PACKET_SIZE);
         controller.flags |= RESUME_CLASSIC;
         controller.report_flags |= SWITCH_SUSPEND;

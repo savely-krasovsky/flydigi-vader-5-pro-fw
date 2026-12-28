@@ -3,7 +3,7 @@
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/lmp_event.h"
 #include "bluetooth/lmp_opcode.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/lmp_legacy.h"
 #include <string.h>
 
 enum { NOTIFY_KEY = 1 << 1, LOCAL_CHALLENGE = 1 << 10, KEY_MISSING = 6 };
@@ -30,7 +30,7 @@ int lmp_slave_key(LmpConnection *connection, uint8_t opcode, const uint32_t *com
                 if (connection->encryption_status & LOCAL_CHALLENGE) {
                     uint8_t random[16];
                     lmp_random(random);
-                    lmp_request(connection, catalog.lmp_block_fields, LMP_AU_RAND, random);
+                    lmp_request(connection, lmp_block_fields, LMP_AU_RAND, random);
                     connection->step = WAIT_RESPONSE;
                     break;
                 }
@@ -42,8 +42,7 @@ int lmp_slave_key(LmpConnection *connection, uint8_t opcode, const uint32_t *com
                 lmp_cipher_close(connection);
                 return 1;
             } else if (*command == HCI_LINK_KEY_NEGATIVE_REPLY) {
-                lmp_response(connection, catalog.literals.ll_vendor_fields, LMP_REJECTED,
-                             LMP_AU_RAND >> 1, KEY_MISSING);
+                lmp_response(connection, "111", LMP_REJECTED, LMP_AU_RAND >> 1, KEY_MISSING);
                 connection->step = WAIT_AUTHENTICATION;
                 connection->stage = LMP_CONNECT;
             }

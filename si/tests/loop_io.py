@@ -10,11 +10,19 @@ from memory import MMU, PAGE, SWI_CLEAR
 
 
 class TimedFrame:
-    """Deliver one hardware event after a chosen number of guest steps."""
+    """Deliver one hardware event after a chosen number of guest steps, or right
+    after the step that makes a condition true."""
     deadline = None
+    condition = None
     irq_times = None
 
     def run(self, count):
+        if self.condition is not None:
+            steps = super().run(1)
+            if self.condition():
+                self.condition = None
+                self.deliver()
+            return steps
         if self.deadline is not None:
             remaining = self.deadline - self.cpu.steps
             require(remaining >= 0, "Missed input event")
@@ -25,15 +33,18 @@ class TimedFrame:
                 self.deliver()
         return super().run(count)
 
-    def run_with_event(self, frame, steps, deliver):
-        self.deadline = self.cpu.steps + steps
+    def run_with_event(self, frame, when, deliver):
+        if callable(when):
+            self.condition = when
+        else:
+            self.deadline = self.cpu.steps + when
         self.deliver = deliver
         reports = frame()
         self.deliver = None
-        require(self.deadline is None, "Expected a hardware event during input")
+        require(self.deadline is self.condition is None, "Expected a hardware event during input")
         return reports
 
-    def run_with_irq(self, frame, steps, line, stage):
+    def run_with_irq(self, frame, when, line, stage):
         # A predicated instruction group can postpone entry. Keep the
         # line high until the real interrupt vector starts executing.
         def entered(*_):
@@ -41,6 +52,8 @@ class TimedFrame:
             self.irq_times[line].append(self.cpu.steps)
 
         def assert_line():
+            nonlocal asserted
+            asserted = self.cpu.steps
             stage()
             self.cpu.irq_line(line, 1)
 
@@ -51,10 +64,15 @@ class TimedFrame:
             handler, = self.read(VECTORS + 4 * line, "I")
             self.observe_call(handler, entered)
         self.irq_times[line].clear()
-        deadline = self.cpu.steps + steps
-        reports = self.run_with_event(frame, steps, assert_line)
+        asserted = None
+        reports = self.run_with_event(frame, when, assert_line)
         require(len(self.irq_times[line]) == 1, f"Expected one IRQ {line}")
-        return reports, self.irq_times[line][0] - deadline
+        return reports, self.irq_times[line][0] - asserted
+
+
+def becomes(cpu, address, data):
+    """The condition that the memory has just received these bytes."""
+    return lambda: cpu.load(address, len(data)) == data
 
 
 class FrameLoop(TimedFrame):
@@ -155,13 +173,13 @@ class FrameLoop(TimedFrame):
         self.spi_edge(DMA_IRQ)
         return self.finish_reply()
 
-    def timed_transaction(self, sample, steps, advance=None):
+    def timed_transaction(self, sample, when, advance=None):
         """Assert RX DMA completion while an input frame is in progress."""
         def complete():
             self.regs[SPI] |= PENDING
 
         self.begin_request(sample)
-        trace, delay = self.run_with_irq(advance or self.next_frame, steps, DMA_IRQ, complete)
+        trace, delay = self.run_with_irq(advance or self.next_frame, when, DMA_IRQ, complete)
         return trace, self.finish_reply(), delay
 
     def preempt_input(self, line):

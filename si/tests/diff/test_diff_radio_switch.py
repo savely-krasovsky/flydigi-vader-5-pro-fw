@@ -8,7 +8,7 @@ from test_diff_classic_clock import CLOCK, SLOTS, fire
 from test_diff_classic_faults import halt
 from test_diff_discovery import ALARM, DATA, DiscoveryPort
 from test_diff_exchange import BASE, EXCHANGE
-from test_diff_lmp_release import DecoderPort, connected
+from test_diff_lmp_release import connected
 from test_diff_sniff import FIRST, classic
 
 
@@ -134,7 +134,7 @@ def test_radio_switch(elf, app):
     for name, request in (("radio_role_scan", size("PageScan")),
                           ("radio_role_page", size("Page"))):
         for remaining in (0, request):
-            pair, link = connected(elf, app, DecoderPort)
+            pair, link = connected(elf, app, DiscoveryPort)
             free = pair.call("buffer_largest", pool, result=True)
             # A split leaves a second 28-byte buffer header.
             reserve = free - (remaining + 28 if remaining else 0)
@@ -161,7 +161,7 @@ def test_radio_switch(elf, app):
     # The reset procedure requires all ordinary ACL links to have been
     # released first. A role command likewise requires a matching peer.
     for resetting in (False, True):
-        pair, link = connected(elf, app, DecoderPort)
+        pair, link = connected(elf, app, DiscoveryPort)
         if resetting:
             halt(pair, "classic_reset")
         else:

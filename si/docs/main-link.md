@@ -6,19 +6,16 @@
 
 The [link](../link/) accepts all seven requests from
 [Main](../../main/display/board_client.c). See [the protocol](../../docs/protocol.md#main-and-si)
-for the fields and reset path. The component tests use
-[pi32v2-emu](https://github.com/pskillen/pi32v2-emu). The `check-main` target
+for the fields and reset path. The `check-main` target
 uses the [Main build tools](../../main/README.md) and runs the linked ARM client
-against `component.elf` and `layout.elf`. With `SDK=1` it also runs against
-the independently linked `application.elf`. Each link starts with fresh
-emulators. Both SPI drivers run against a model of GPIO and byte clocks,
+against the SI in [pi32v2-emu](https://github.com/pskillen/pi32v2-emu). Both SPI drivers run against a model of GPIO and byte clocks,
 including the port and DMA interrupts on SI. It covers both uploads, version,
 selection, pairing, display, exchange and polling. The same test follows
 the 13-byte Main serial number and the SI version from `board_version`
 to two Flashplay notifications. It checks the serial bytes, reversed
 version octets and both checksums before the radio send.
 
-For `application.elf` the [scheduled exchange](../tests/interop.py) runs
+The [scheduled exchange](../tests/interop.py) runs
 twice. The first boot has a saved Flashplay request. The second starts
 with erased record stores. SI formats the VM, completes calibration and
 waits for Main to send IDENTIFY and SELECT. The ARM client selects group
@@ -51,9 +48,9 @@ priority, independently of the cable state and pairing transport.
 ## Wireless startup
 
 The [wireless](../tests/scenario/test_arm_wireless.py) and [cable](../tests/scenario/test_arm_switch.py)
-tests in `practical` run the same ARM routines twice. First the
+tests run the same ARM routines twice. First the
 [register model](../tests/arm_link.py) connects them to the original SI
-application. Then it uses `application.bin`. Both processors start SI
+application. Then it uses `si.bin`. Both processors start SI
 at the reset vector. The SI ELF provides symbols and a check of the
 flat file contents. Main runs the output transition, mapping and polling
 routines directly. The test supplies the ARM timebase ticks.
@@ -183,10 +180,8 @@ sample leaves the report.
 [Board startup](../driver/board_io.c) reads PA15 after the
 [button setup](../driver/buttons.c). A low level drives PA14 high and low
 for one Timer 1 tick each. Both paths release PA14 as a digital input with
-the pulls off. The button driver and [sleep I/O](../driver/power_io.c) use
-`-O2` to unroll fixed register sequences. Both sleep callbacks match in
-full, including the two writes to clear ADC control and the pending bit
-set on restore. Button setup configures PR0 before PR1 and reads the
+the pulls off. [Sleep I/O](../driver/power_io.c) clears ADC
+control with two writes and sets its pending bit on restore. Button setup configures PR0 before PR1 and reads the
 triggers in reverse order. The power switch pins PA8 and PA9 become outputs
 during power-off.
 
@@ -197,26 +192,20 @@ in this driver. Opening it hits the assertion before any pad writes.
 lookup in both emulators. This exercises the alternate D+/D− output path
 without changing the firmware's selection.
 
-The [Main chip-select interrupt](../link/bus_select.c) tail-branches from
-`0x1e0418e` to [transfer cleanup](../link/bus_idle.c) at `0x1e03dfa`. The
-input sampler, SPI DMA operations and frame builder share that short-branch
-code section. When preparing the [reply](../link/exchange.c), the interrupt
+The [Main chip-select interrupt](../link/bus_select.c) ends in
+[transfer cleanup](../link/bus_idle.c). When preparing the [reply](../link/exchange.c), the interrupt
 samples the right motor before the left. [Link tests](../tests/diff/test_diff_link.py)
-advance both levels together once per emulator step. Both implementations
-read the left level three steps after the right, including with PA8 and
-PA9 pressed together. The times from report entry and the full report
-duration agree both with and without input power.
+advance both levels together once per emulator step and check that order,
+including with PA8 and PA9 pressed together.
 
-The [SPI sampling test](../tests/scenario/test_spi_sampling.py) changes each input one
-guest step before, at and after its sampling point. It checks 216 complete
-replies, including the checksum, for command 0x24 and a direct poll.
-With both power contacts released, PA8 and PA9 are sampled at steps 243
-and 248. The input power flag follows at step 255. If set, the handler
-checks the USB link at step 259. Holding PA8 low skips PA9 and brings
-these checks forward by five steps. The test also varies the host flags,
-pairing state and both motor levels. The link test uses a different
-instruction sequence in the reconstruction. The observed timing agrees
-in emulator steps. Synthetic writes between instructions locate the
+The [SPI sampling test](../tests/scenario/test_spi_sampling.py) finds the last step
+at which each image still takes a new value of each input, for command 0x24
+and a direct poll. The replies right before and after that step must agree
+between the images, including the checksum. PA8 low skips PA9, and the
+USB link counts only with input power. The test also varies the host flags,
+pairing state and both motor levels. In 3.6.0.5 the first input is read
+243 instructions into the report, here after about 860, because the button
+scan is compiled for size. Synthetic writes between instructions locate the
 reads but cannot establish which updates can overlap on the board.
 
 ## Scheduled input and USB interrupts
@@ -251,55 +240,37 @@ including 10. When one-shot record 121 starts with `0x53`, the
 written. Both tests cover all 256 byte values. Supplying mode 10 in
 the emulator does not show that Main requests it during normal operation.
 
-The [XInput timing diagnostic](../tests/scenario/test_xinput_sampling.py) clocks the last
-Main byte at fixed instruction counts from the first active timer interrupt.
-The first XInput packet reaches `usb_send` after 2,097 guest steps.
-The next two reports take A or B at step 6,226, LT at 6,284 and RT at 6,290.
-For each boundary the diagnostic checks the exact step and the two adjacent
-steps. It compares the complete reports and any extra transfer needed on
-the next tick. All nine timings agree. These are emulator observations.
-Hardware cycle counts remain unverified.
+The [sampling test](../tests/scenario/test_xinput_sampling.py) changes Main's
+frame at a chosen step after the first active timer interrupt. For A or B,
+LT and RT it [finds the last step](../tests/boundary.py) at which each image
+still takes the new value. It then compares the complete reports on both sides
+of that step, and any extra transfer needed on the next tick.
 
 [USB report delivery](../usb/endpoint.c) reads the pause byte first. If it
-equals 1, the compiled code skips the configuration byte. Otherwise bit 0
-of the configuration byte selects transmission. Both builds reach the
-send at the same guest step as the factory code. When input is active and USB is
-unconfigured, both return in nine steps. All three users of the
-[configuration bit](../system/arithmetic.h) invert it before testing it.
-Keeping the inversion separate lets the compiler predicate the call
-to `usb_send` instead of branching around it.
-
-Run this check on its own, or as part of `make -C si practical`.
-
-```sh
-make diff TARGET=si T=xinput_sampling
-```
+equals 1, it skips the configuration byte. Otherwise bit 0 of the configuration
+byte selects transmission.
 
 The [configuration test](../tests/scenario/test_xinput_configuration.py) sends
 SET_CONFIGURATION via IRQ 9 during the first or second active XInput
 tick. The task reads USB_HOST separately for feedback and the periodic
 report. The first tick can also send a changed report. Main has already
-supplied a sample in both cases.
+supplied a sample in both cases. An arrival late in the tick therefore has
+three separate effects, whose last steps the test finds in each image:
+advancing both idle counters, sending the changed report and sending the
+periodic one. It checks the next report and both counters around each of them.
 
-| Last IRQ arrival accepted on this tick | First tick | Second tick |
-| --- | ---: | ---: |
-| Both idle counters advance | 1933 | 1929 |
-| Send the changed report | 2269 | No change |
-| Send the periodic report | 2275 | 2245 |
-
-All 27 comparisons agree. At step 2272 both processors defer IRQ entry
-by one step inside the conditional call. At step 2275 both still send the
-periodic report. One step later both wait until the next tick. The test
-checks the next report and both idle counters at every arrival.
-Run it with `T=xinput_configuration`.
-
-The [XInput output test](../tests/scenario/test_xinput_output.py) raises IRQ 9 with
+The [output test](../tests/scenario/test_xinput_output.py) raises IRQ 9 with
 a vibration command in the EP2 DMA buffer. It checks the selected HID
 bank, both motor requests, the kick levels and the current and following
-EP1 reports. The last arrival serviced on the current tick is at step
-6,641, 6,367 and 6,358 on the first three active ticks respectively.
-All 18 arrivals around those cutoffs agree. Both the configuration and
-output tests run in `practical`.
+EP1 reports on the first three active ticks, on both sides of the last arrival
+that the current tick still serves.
+
+```sh
+make diff TARGET=si T=xinput_sampling
+```
+
+These are observations in the emulator. The arrival times on hardware are
+unknown.
 
 The [override latch](../feedback/rumble.c) is checked in the gamepad
 loop on the tick after the left timeout reaches zero. When bit zero

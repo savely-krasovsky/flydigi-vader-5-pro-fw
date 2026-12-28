@@ -4,9 +4,8 @@
 #include "usb/control.h"
 #include <string.h>
 
-/* Continue the BR23 default text section after the receive path. Both
- * registration functions accept slot five, one beyond the dispatch table. */
-#pragma code_seg(".text")
+/* Both registration functions accept slot five, one beyond the dispatch
+ * table. */
 
 unsigned usb_register_setup(unsigned interface, UsbHandler handler)
 {
@@ -20,15 +19,11 @@ unsigned usb_register_setup(unsigned interface, UsbHandler handler)
     return interface;
 }
 
-#pragma code_seg()
-
-/* Only wLength is consumed. BR23 LTO passes the field directly to the
- * shared EP0 helper after seeing all request handlers. */
-uint8_t *usb_stage(UsbDevice *device, const UsbRequest *request, const void *data, unsigned size)
+uint8_t *usb_stage(UsbDevice *device, unsigned requested, const void *data, unsigned size)
 {
     device->phase = USB_DATA_IN;
     uint8_t *buffer = device->buffer;
-    device->remaining = request->length;
+    device->remaining = requested;
     device->cursor = buffer;
     if (device->remaining > size) {
         device->remaining = size;

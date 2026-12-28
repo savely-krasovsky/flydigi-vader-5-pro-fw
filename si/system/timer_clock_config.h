@@ -8,6 +8,7 @@
 #include "system/interrupt.h"
 
 INTERRUPT void timer_clock_irq(void);
+extern const unsigned timer_divisors[16];
 
 static inline unsigned timer_setup(void)
 {
@@ -16,10 +17,9 @@ static inline unsigned timer_setup(void)
     enum { MIN_COUNT = 0x100, MAX_COUNT = 0x7fff };
     unsigned period;
     uint8_t index;
-    for (index = 0; index < sizeof catalog.timer_divisors / sizeof *catalog.timer_divisors;
-         index++) {
-        unsigned cycles = clock_lookup(catalog.literals.timer_clock_name) / 1000 * HIGH_TICK_MS;
-        period = cycles / catalog.timer_divisors[index];
+    for (index = 0; index < sizeof timer_divisors / sizeof *timer_divisors; index++) {
+        unsigned cycles = clock_lookup("timer") / 1000 * HIGH_TICK_MS;
+        period = cycles / timer_divisors[index];
         if (period > MIN_COUNT && period < MAX_COUNT)
             break;
     }

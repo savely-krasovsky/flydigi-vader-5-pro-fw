@@ -2,12 +2,10 @@
 
 from struct import pack
 
-import pytest
-
 from addresses import field, size
 from machine import require
-from test_diff_discovery import DATA, PEER, RANDOM, event, intervals
-from test_diff_lmp_release import DecoderPort, connected, delays
+from test_diff_discovery import DATA, PEER, RANDOM, DiscoveryPort, event, intervals
+from test_diff_lmp_release import connected, delays
 from test_diff_sniff import FIRST, classic, pop
 
 REQUEST = DATA+64
@@ -15,7 +13,7 @@ RANDOM_WORD = 0x45230167
 
 
 def setup(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.regs[RANDOM] = RANDOM_WORD
         cpu.write(classic("phase"), "BB", 0, 26)
@@ -34,7 +32,6 @@ def process(pair, packet=b"", command=0, parameters=b"", *, budget=300000):
     return pair.factory.read(classic("phase"), "BB")
 
 
-@pytest.mark.sdk
 def test_key(elf, app):
     pair, link = setup(elf, app)
     require(process(pair, command=0x40b, parameters=bytes(range(16))) == (1, 35), "Use saved key")
@@ -71,7 +68,6 @@ def check_pin_wait(pair, step):
     require(pair.factory.read(classic("phase"), "BB") == (3, step), "Ignore an unrelated opcode")
 
 
-@pytest.mark.sdk
 def test_pin(elf, app):
     pair, link = setup(elf, app)
     require(process(pair, command=0x40c) == (3, 65), "Request PIN if no stored key")
@@ -98,7 +94,6 @@ def test_pin(elf, app):
     return pair.results()
 
 
-@pytest.mark.sdk
 def test_failure(elf, app):
     pair, link = setup(elf, app)
     process(pair, command=0x40b, parameters=bytes(range(16)))

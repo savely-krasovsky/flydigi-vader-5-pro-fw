@@ -1,30 +1,85 @@
 #include "usb/interface.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include "usb/control.h"
+#include <stddef.h>
 #include <string.h>
+
+/* A string descriptor holds UTF-16LE text without a terminator. */
+#define USB_STRING(symbol, value)                                                                  \
+    static const struct {                                                                          \
+        uint8_t length, type;                                                                      \
+        uint16_t text[sizeof(value) / 2 - 1];                                                      \
+    } symbol = {sizeof(value), USB_DESC_STRING, value}
+
+USB_STRING(usb_manufacturer, u"Nintendo Co., Ltd.");
+USB_STRING(usb_product, u"Pro Controller");
+USB_STRING(xinput_product, u"XBOX 360 For Windows");
+USB_STRING(usb_serial, u"000000000001");
+USB_STRING(usb_os_string, u"Wireless Controller");
+
+typedef struct {
+    uint8_t length, type;
+    uint16_t usb;
+    uint8_t device_class, subclass, protocol, packet_size;
+    uint16_t vendor, product, release;
+    uint8_t manufacturer, name, serial, configurations;
+} DeviceDescriptor;
+
+_Static_assert(sizeof(DeviceDescriptor) == 18 && offsetof(DeviceDescriptor, vendor) == 8,
+               "USB device descriptor");
+
+static const DeviceDescriptor xinput_device = {sizeof(DeviceDescriptor),
+                                               USB_DESC_DEVICE,
+                                               0x110,
+                                               255,
+                                               255,
+                                               255,
+                                               USB_CONTROL_PACKET,
+                                               0x045e,
+                                               0x028e,
+                                               0x0572,
+                                               0,
+                                               2,
+                                               3,
+                                               1};
+static const DeviceDescriptor switch_device = {sizeof(DeviceDescriptor),
+                                               USB_DESC_DEVICE,
+                                               0x110,
+                                               0,
+                                               0,
+                                               0,
+                                               USB_CONTROL_PACKET,
+                                               0x057e,
+                                               0x2009,
+                                               0x0200,
+                                               1,
+                                               2,
+                                               3,
+                                               1};
+
+static const uint8_t language_id[] = {4, USB_DESC_STRING, 9, 4};
 
 static unsigned string_descriptor(UsbDevice *device, uint8_t *phase, uint8_t index)
 {
     uint8_t *buffer = device->buffer;
     switch (index) {
         case 0:
-            memcpy(buffer, catalog.literals.language_id, sizeof catalog.literals.language_id);
+            memcpy(buffer, language_id, sizeof language_id);
             break;
         case 1:
-            memcpy(buffer, catalog.usb_manufacturer, sizeof catalog.usb_manufacturer);
+            memcpy(buffer, &usb_manufacturer, sizeof usb_manufacturer);
             break;
         case 2:
             if (controller.mode == MODE_XINPUT)
-                memcpy(buffer, catalog.xinput_product, sizeof catalog.xinput_product);
+                memcpy(buffer, &xinput_product, sizeof xinput_product);
             else
-                memcpy(buffer, catalog.usb_product, sizeof catalog.usb_product);
+                memcpy(buffer, &usb_product, sizeof usb_product);
             break;
         case 3:
-            memcpy(buffer, catalog.usb_serial, sizeof catalog.usb_serial);
+            memcpy(buffer, &usb_serial, sizeof usb_serial);
             break;
         case 0xee:
-            memcpy(buffer, catalog.usb_os_string, sizeof catalog.usb_os_string);
+            memcpy(buffer, &usb_os_string, sizeof usb_os_string);
             break;
         default:
             *phase = USB_STALL;
@@ -40,11 +95,11 @@ void usb_descriptor(UsbDevice *device, uint8_t *phase, const UsbRequest *request
     unsigned length;
     switch (request->value >> 8) {
         case USB_DESC_DEVICE:
-            length = sizeof catalog.xinput_device;
+            length = sizeof xinput_device;
             if (controller.mode == MODE_XINPUT)
-                memcpy(buffer, catalog.xinput_device, length);
+                memcpy(buffer, &xinput_device, length);
             else
-                memcpy(buffer, catalog.switch_device, length);
+                memcpy(buffer, &switch_device, length);
             break;
         case USB_DESC_CONFIGURATION:
             length = usb_configuration(0, buffer);
@@ -56,5 +111,5 @@ void usb_descriptor(UsbDevice *device, uint8_t *phase, const UsbRequest *request
             return;
     }
     if (length)
-        usb_stage(device, request, buffer, length);
+        usb_stage(device, request->length, buffer, length);
 }

@@ -6,8 +6,6 @@
 #include "driver/pll.h"
 #include "system/interrupt.h"
 
-#pragma code_seg(".text.clock.boot")
-
 enum {
     PLL_ENABLE = 1u,
     PLL_RELEASE = 1u << 1,

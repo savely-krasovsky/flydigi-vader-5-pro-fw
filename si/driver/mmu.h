@@ -22,7 +22,6 @@ static inline uintptr_t mmu_limit(void)
 }
 
 void mmu_init(void);
-void mmu_disable(void);
 uintptr_t mmu_map(uintptr_t base, unsigned size);
 void mmu_unmap(uintptr_t base, unsigned size);
 

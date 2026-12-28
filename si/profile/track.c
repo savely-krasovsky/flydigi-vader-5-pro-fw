@@ -12,9 +12,6 @@ unsigned track_available(void)
     return TRACK_COUNT;
 }
 
-/* Keep the release in LTO for the callers in the input scan. The linker
- * places track_load_step just after this entry for its short tail branch. */
-#pragma code_seg(".text.profile.step")
 void track_release(uint8_t index)
 {
     if (index >= TRACK_COUNT)
@@ -27,8 +24,6 @@ void track_release(uint8_t index)
     track->source = UNBOUND;
     track->released = 1;
 }
-
-#pragma code_seg()
 
 uint8_t track_clamp(unsigned index)
 {

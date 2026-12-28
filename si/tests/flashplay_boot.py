@@ -7,20 +7,32 @@ from addresses import at
 from board import controller, packet
 from host_radio import ATT, TX, input_notification
 from le_callbacks import CALLBACKS
+from loop_io import becomes
 from machine import require
 from test_diff_dongle import check_hci, compare_state
 from test_diff_flashplay import DELAY
 from test_diff_le import RADIOS, SLOTS
 from test_diff_le_adv import PEER
 
+MOTORS = at("board", "left")
 HID_HEADER = pack("<HHBH", 19, ATT, 0x1B, 23)
+
+
+def clear_unused_contacts(cpu):
+    """Clear the unused slots of each touch report. The firmware sends what the
+    stack had there, which depends on the frames of each image."""
+    def clear(report, *_):
+        used = 5 * cpu.load(report + 15, 1)[0]
+        cpu.store(report + used, bytes(15 - used))
+
+    cpu.observe_call("flashplay_send_touch", clear)
 
 
 def check_contacts(data, frame, pressed):
     require(len(data) == 23 and data.startswith(HID_HEADER),
             "HID input notification")
     # The cursor slows down for four frames after centering. Both contacts
-    # have three release reports. Unused slots retain their workspace bytes.
+    # have three release reports.
     if frame < 42:
         y = 827 if pressed else 467
     else:
@@ -48,11 +60,11 @@ def compare_flashplay(original, rebuilt, pointers):
             require(trace == rebuilt.next_frame(), "Flashplay HCI and LEDs")
         else:
             overlapping += 1
-            sample, steps, levels = poll
-            trace, reply, delay = original.timed_transaction(sample, steps)
-            require(delay == 0 and
-                    (trace, reply, delay) == rebuilt.timed_transaction(sample, steps),
-                    "Flashplay HCI, LEDs, DMA timing and overlapping SPI reply")
+            sample, levels = poll
+            trace, reply, _ = original.timed_transaction(sample, becomes(original, MOTORS, levels))
+            require((trace, reply) ==
+                    rebuilt.timed_transaction(sample, becomes(rebuilt, MOTORS, levels))[:2],
+                    "Flashplay HCI, LEDs and overlapping SPI reply")
             require(reply == packet(0x24, reply[4:31]) and reply[12:14] == levels,
                     "Main sampled a single changed motor")
         compare_state(*pair, pointers)
@@ -81,6 +93,7 @@ def compare_flashplay(original, rebuilt, pointers):
         return [(4, pack("<BBBHH", 0x13, 5, 1, 0x50, count))]
 
     for cpu in pair:
+        clear_unused_contacts(cpu)
         require(cpu.read(controller("host"), "I") == (0,), "Host started before SELECT")
         require(cpu.transaction(packet(0x20, b"\x04\x01")) == packet(0x20, b"\x01"),
                 "Main SELECT Flashplay")
@@ -127,10 +140,10 @@ def compare_flashplay(original, rebuilt, pointers):
 
     # Hold both motors on button zero. This binding publishes its two
     # levels in interruptible stores. Sample one old and one new output
-    # on both press and release, at the same guest step in both images.
+    # on both press and release, right after the first of the two stores.
     bind(bank=0, motor=0)
     require(not step(), "Feedback profile write command")
-    polls = {1: (537, bytes((73, 0))), 2: (522, bytes((0, 73)))}
+    polls = {1: bytes((73, 0)), 2: bytes((0, 73))}
     levels = bytes((73, 73))
     previous = bytes(2)
     for frame in range(51):
@@ -143,7 +156,7 @@ def compare_flashplay(original, rebuilt, pointers):
             levels = bytes((73, 0))
         check_feedback(sample, previous)
         previous = levels if pressed else bytes(2)
-        poll = (sample, *polls[frame]) if frame in polls else None
+        poll = (sample, polls[frame]) if frame in polls else None
         require(events == step(poll), f"HCI completions in frame {frame}")
         if frame == 4:
             consume(20)
@@ -156,30 +169,31 @@ def compare_flashplay(original, rebuilt, pointers):
                 "Outstanding HID report")
         if pending:
             data = original.tx_payload(0)
-            require(data == rebuilt.tx_payload(0), "Complete report including unused contacts")
+            require(data == rebuilt.tx_payload(0), "Complete touch report")
             check_contacts(data, frame, pressed)
 
-    # With both sticks centered, issue two direct updates. During the
-    # first, SPI wins immediately before the conditional block. During
-    # the second, the four instructions of that block run before SPI.
-    def direct_update(cpu, bank, motors, steps):
+    # With both sticks centered, issue two direct updates. SPI completes when
+    # the first command is in the mailbox but not applied yet, and right after
+    # the second one is applied.
+    def direct_update(cpu, bank, motors, address, data):
         prepare_att(cpu, bank, b"\x52\x27\0\x11" + motors)
 
         def advance():
             cpu.radio_interrupt()
             return cpu.next_frame()
 
-        return cpu.timed_transaction(sample, steps, advance)
+        return cpu.timed_transaction(sample, becomes(cpu, address, data), advance)[:2]
 
     previous = bytes(2)
-    updates = ((b"\x29\x8a", 15224, 0, bytes(2)), (b"\x19\x06", 15206, 4, b"\x19\x06"))
-    for bank, (motors, steps, delay, expected) in enumerate(updates):
+    updates = ((b"\x29\x8a", controller("flashplay_length"), b"\x03", bytes(2)),
+               (b"\x19\x06", MOTORS, b"\x19\x06", b"\x19\x06"))
+    for bank, (motors, address, data, expected) in enumerate(updates):
         check_feedback(sample, previous)
         overlapping += 1
-        trace, reply, irq_delay = direct_update(original, bank, motors, steps)
-        require((trace, reply, irq_delay) == direct_update(rebuilt, bank, motors, steps),
-                "Direct command HCI, LEDs, SPI timing and reply")
-        require(all(kind == "led" for kind, _ in trace) and irq_delay == delay and
+        trace, reply = direct_update(original, bank, motors, address, data)
+        require((trace, reply) == direct_update(rebuilt, bank, motors, address, data),
+                "Direct command HCI, LEDs and SPI reply")
+        require(all(kind == "led" for kind, _ in trace) and
                 reply == packet(0x24, reply[4:31]) and reply[12:14] == expected,
                 "Main observed direct motor publication")
         compare_state(*pair, pointers)

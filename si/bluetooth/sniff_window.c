@@ -4,7 +4,6 @@
 #include "bluetooth/exchange.h"
 #include "driver/br23.h"
 #include "driver/power.h"
-#include "reconstruction/startup.h"
 
 enum {
     AWAKE = 1,
@@ -15,14 +14,12 @@ enum {
     SLOT_US = 625,
 };
 
-/* BR23 keeps the sniff policy and its native clock operations in
- * classic_rf_code alongside the Classic slot manager. */
-CLASSIC_RF_CODE void radio_sniff_init(void)
+void radio_sniff_init(void)
 {
-    baseband.window = &startup.window;
+    baseband.window = &sniff_window;
 }
 
-CLASSIC_RF_CODE int classic_all_sniff(void)
+int classic_all_sniff(void)
 {
     if (page || inquiry)
         return 0;
@@ -37,7 +34,7 @@ CLASSIC_RF_CODE int classic_all_sniff(void)
     return active == sleeping && active;
 }
 
-CLASSIC_RF_CODE void radio_set_offset(RadioFrame *frame, int32_t offset)
+void radio_set_offset(RadioFrame *frame, int32_t offset)
 {
     uint32_t mask = (1u << 27) - 1;
     uint32_t value = offset < 0 ? (uint32_t)offset | ~mask : (uint32_t)offset & mask;
@@ -45,7 +42,7 @@ CLASSIC_RF_CODE void radio_set_offset(RadioFrame *frame, int32_t offset)
     frame->clock_offset_high = value >> 16;
 }
 
-static CLASSIC_RF_CODE void choose_clock(const SniffWindow *settings, uint8_t source)
+static void choose_clock(const SniffWindow *settings, uint8_t source)
 {
     if (!settings->policy)
         return;
@@ -68,7 +65,7 @@ static CLASSIC_RF_CODE void choose_clock(const SniffWindow *settings, uint8_t so
 
 /* Widen the receive window symmetrically. Move its leading edge back by
  * half of the increment, carrying a sub-slot borrow into the link clock. */
-static CLASSIC_RF_CODE unsigned adjust_window(RadioLink *link, RadioFrame *frame)
+static unsigned adjust_window(RadioLink *link, RadioFrame *frame)
 {
     link->mode_flags &= ~AWAKE;
     const SniffWindow *settings = baseband.window;
@@ -113,7 +110,7 @@ static CLASSIC_RF_CODE unsigned adjust_window(RadioLink *link, RadioFrame *frame
     return slots + 2;
 }
 
-CLASSIC_RF_CODE unsigned radio_sniff_window(RadioLink *link, SniffAction action)
+unsigned radio_sniff_window(RadioLink *link, SniffAction action)
 {
     RadioFrame *frame = link->frame;
     /* The clock offset is sampled even for mode-only transitions. */
@@ -150,7 +147,7 @@ CLASSIC_RF_CODE unsigned radio_sniff_window(RadioLink *link, SniffAction action)
     return 0;
 }
 
-CLASSIC_RF_CODE uint32_t radio_native_clock(void)
+uint32_t radio_native_clock(void)
 {
     return classic_clock();
 }

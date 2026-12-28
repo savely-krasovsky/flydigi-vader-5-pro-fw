@@ -1,6 +1,7 @@
 #include "bluetooth/gatt.h"
 #include "base/hid_items.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/gatt_database.h"
+#include "bluetooth/le_packet.h"
 
 /* Serial and HID services occupy one H4 template table. */
 #define GROUP(first, last, uuid) WORD(first), WORD(last), WORD(uuid)
@@ -23,9 +24,7 @@ ATT_REPLY(battery_group, ATT_READ_GROUP_REPLY, 6, GROUP(47, 50, BATTERY));
 ATT_REPLY(uart_group, ATT_READ_GROUP_REPLY, 20, WORD(34), WORD(41), SERIAL_UUID(1));
 ATT_REPLY(profile_group, ATT_READ_GROUP_REPLY, 20, WORD(42), WORD(46), PROFILE_UUID(0x19));
 ATT_REPLY(image_group, ATT_READ_GROUP_REPLY, 20, WORD(41), WORD(49), IMAGE_UUID(0xc0));
-const uint8_t serial_service[] = {SERIAL_UUID(1)};
-_Static_assert(sizeof serial_service == sizeof catalog.serial_service, "serial service UUID");
-ATT_REPLY(serial_group, ATT_READ_GROUP_REPLY, 20, WORD(12), WORD(LAST_HANDLE), SERIAL_UUID(1));
+const uint8_t serial_service[] = {SERIAL_UUID(1)};ATT_REPLY(serial_group, ATT_READ_GROUP_REPLY, 20, WORD(12), WORD(LAST_HANDLE), SERIAL_UUID(1));
 
 ATT_REPLY(battery_include, ATT_READ_BY_TYPE_REPLY, 8, WORD(16), GROUP(41, 44, BATTERY));
 ATT_REPLY(product_id, ATT_READ_BY_TYPE_REPLY, 9, WORD(16), 1, WORD(0xd7d7), WORD(0x41), WORD(0x101));

@@ -34,7 +34,7 @@ void nor_delay(unsigned us)
 void nor_enter(void)
 {
     critical_enter();
-    nor_clock = clock_lookup(catalog.literals.system_clock);
+    nor_clock = clock_lookup("sys");
     nor_active = 1;
     rom_sfc_suspend(SPI_ACCESS);
 }

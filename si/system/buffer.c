@@ -1,17 +1,11 @@
-/* BR23 system.a groups the list and diagnostic helpers with the pool
- * operations in .system.lbuf.text, allowing local calls between them. */
-#pragma code_seg(".text.system.lbuf")
 #include "system/buffer.h"
 #include "system/trace.h"
-#pragma code_seg()
 
 #include "driver/p33.h"
 #include "system/buffer_guard.h"
 #include "system/interrupt.h"
 
 enum { WORD_BYTES = sizeof(uint32_t), BUFFER_RELEASED = 0x01234567, CHANNEL = 1 };
-
-#pragma code_seg(".text.system.lbuf")
 /* The library uses the PI32v2 trigger instruction on a corrupt list.
  * Keep this separate from a bad header, which requests a P33 reset. */
 #define IN_POOL(pool, block)                                                                       \
@@ -191,15 +185,13 @@ void buffer_release(void *data)
     interrupt_unlock();
 }
 
-#pragma code_seg()
-
 static void clear_link(ListHead *link)
 {
     link->next = link;
     link->previous = link;
 }
 
-BUFFER_QUERY_CODE unsigned buffer_size(const void *data)
+unsigned buffer_size(const void *data)
 {
     return ((const Buffer *)data - 1)->entry.size;
 }

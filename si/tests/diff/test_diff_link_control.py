@@ -2,7 +2,6 @@
 
 from struct import pack
 
-from addresses import at
 from kernel import LOCK_DEPTH
 from machine import require
 from test_diff_classic_clock import CLOCK
@@ -13,8 +12,6 @@ from test_diff_inquiry import INQUIRY
 from test_diff_sniff import FIRST, LINKS, SECOND, classic, pop, radio_link, setup
 
 ROLE = 0x1DF6500
-# Where the queue code returns to after its wait for a message.
-MESSAGE_RETURN = at("queue_receive") + 464
 
 
 def status(opcode, code=0):
@@ -167,13 +164,14 @@ def test_requests(elf, app):
 
 
 def observe_request_lifetime(pair, address):
-    # Observe the envelope before the selected role reads it. The direct
-    # and queued commands use different callers and different prior frames.
+    # Observe the envelope before the selected role reads it. Only connection
+    # requests have a second word.
     words = [[], []]
     for cpu, samples in zip(pair.both, words, strict=True):
         def observe(connection, packet, request, _, cpu=cpu, samples=samples):
             require(connection == SECOND and not packet, "Host command route")
-            samples.append((cpu.call_stack-request, *cpu.read(request, "II")))
+            opcode, role = cpu.read(request, "II")
+            samples.append((opcode, role) if opcode == 0x409 else (opcode,))
             return 0
 
         cpu.hook(ROLE, observe)
@@ -183,29 +181,27 @@ def observe_request_lifetime(pair, address):
         command(pair, 0x409, address + b"\x01")
         require(event(pair) == status(0x409), "Queued connection status")
         command(pair, opcode, address + payload)
-        expected = [(108, 0x409, 1)]
+        expected = [(0x409, 1)]
         if opcode == 0xc60:
             # The baseband command group does not route this opcode to
             # Classic link control, even though its local switch accepts it.
             require(event(pair) == bytes.fromhex("0e 04 01 60 0c 01"), "Unknown command")
         else:
             require(event(pair) == complete(opcode, address), "Queued reply")
-            # The mailbox wait left a return PC at SP - 104.
-            expected.append((108, opcode, MESSAGE_RETURN))
-        for cpu, samples in zip(pair.both, words, strict=True):
-            require(samples == [tuple(map(cpu.at, sample)) for sample in expected],
+            expected.append((opcode,))
+        for samples in words:
+            require(samples == expected,
                     f"Queued request {opcode:#x}: {samples}")
             samples.clear()
 
     for opcode, payload in replies:
-        # Direct calls leave the role from Accept Connection in this
-        # slot. Do not drain the event queue between those calls.
+        # Do not drain the event queue between the two calls.
         for code, data in ((0x409, b"\x01"), (opcode, payload)):
             for cpu in pair.both:
                 cpu.store(DATA, address + data)
             pair.call("classic_link_control", code, DATA, result=True)
         for samples in words:
-            require(samples == [(44, 0x409, 1), (44, opcode, 1)],
+            require(samples == [(0x409, 1), (opcode,)],
                     f"Direct request {opcode:#x}: {samples}")
             samples.clear()
         require(event(pair) == status(0x409), "Direct connection status")

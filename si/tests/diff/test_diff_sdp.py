@@ -99,15 +99,14 @@ class SdpPair(KernelPair):
 
     def __init__(self, elf, app, windows, model):
         super().__init__(elf, app, windows, model)
-        if self.relocated:
-            self.base = self.rebuilt.at(self.records)
-            self.size = 0
-            for mode, length in ((18, 528), (19, 706)):
-                source = self.factory.load(self.records+self.size, length)
-                target = self.rebuilt.load(self.base+self.size, length)
-                require(source == target, f"Relocated SDP records for mode {mode}")
-                check_records(mode, source)
-                self.size += length
+        self.base = self.rebuilt.at(self.records)
+        self.size = 0
+        for mode, length in ((18, 528), (19, 706)):
+            source = self.factory.load(self.records+self.size, length)
+            target = self.rebuilt.load(self.base+self.size, length)
+            require(source == target, f"Relocated SDP records for mode {mode}")
+            check_records(mode, source)
+            self.size += length
 
     def check_record(self, original, current):
         offset = original - self.records
@@ -117,22 +116,11 @@ class SdpPair(KernelPair):
     def snapshot(self, cpu, start, size):
         data = super().snapshot(cpu, start, size)
         offset = cpu.at(self.pointer) - start
-        if self.relocated and cpu is self.rebuilt and 0 <= offset <= size-4:
+        if cpu is self.rebuilt and 0 <= offset <= size-4:
             original, = self.factory.read(self.pointer, "I")
             self.check_record(original, unpack_from("<I", data, offset)[0])
             data = data[:offset] + pack("<I", original) + data[offset+4:]
         return data
-
-    def check(self, name):
-        if self.relocated and self.factory.ram_order is not None:
-            # Compare every access to the pointer, including intermediate
-            # values. Keep the original address, width and order checks.
-            events = self.rebuilt.ram_order.events
-            for index, (a, b) in enumerate(zip(self.factory.ram_order.events, events)):
-                if a[1:3] == (self.pointer, 4) and a[:3] == b[:3]:
-                    self.check_record(a[3], b[3])
-                    events[index] = a
-        super().check(name)
 
 
 def test_sdp(elf, app):

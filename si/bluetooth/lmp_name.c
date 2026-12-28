@@ -1,16 +1,11 @@
-/* BR23 keeps the name state machine and its short call to the
- * next-fragment request in the Classic LMP code section. */
-#pragma code_seg(".text.classic_lmp_code.name")
 #include "bluetooth/lmp_name.h"
 #include "bluetooth/lmp_opcode.h"
-#include "reconstruction/literals.h"
 #include "bluetooth/lmp_machine.h"
-#include "bluetooth/commands.h"
 #include "system/assert.h"
 
 void lmp_request_name(LmpConnection *connection)
 {
-    lmp_request(connection, literals.opcode_reason, LMP_NAME_REQUEST, 0);
+    lmp_request(connection, "11", LMP_NAME_REQUEST, 0);
 }
 
 static void handle_name_reply(LmpConnection *connection, uint8_t opcode, uint8_t extended)

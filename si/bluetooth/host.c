@@ -14,7 +14,8 @@
 #include "bluetooth/smp_block.h"
 #include "bluetooth/transport.h"
 #include "link/bluetooth.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/smp_packets.h"
+#include "system/task_config.h"
 #include "reconstruction/initial.h"
 #include "reconstruction/ram.h"
 #include "system/fault.h"
@@ -23,6 +24,11 @@
 #include "system/task.h"
 #include <stdbool.h>
 #include <string.h>
+
+/* The command carries sixteen octets of PIN whatever its length is. The
+ * controller reads only the first four. */
+enum { PIN_LENGTH = 4 };
+static const uint8_t pin_code[16] = "0000";
 
 enum {
     HOST_STOP = 0x400005,
@@ -146,28 +152,28 @@ static void distribute_keys(void)
     /* This peripheral uses the same local value in the two key PDUs.
      * The central identification has a zero EDIV and eight random octets. */
     uint8_t reply[SHORT_REPLY];
-    SMP_LOAD_REPLY(reply, catalog.smp_encryption_reply);
+    SMP_LOAD_REPLY(reply, smp_encryption_reply);
     for (unsigned i = 0; i < sizeof controller.local_key; ++i)
         reply[SMP_VALUE + i] = controller.local_key[i];
-    SMP_SEND_REPLY(reply, catalog.smp_encryption_reply);
+    SMP_SEND_REPLY(reply, smp_encryption_reply);
 
-    SMP_LOAD_REPLY(reply, catalog.smp_central_reply);
+    SMP_LOAD_REPLY(reply, smp_central_reply);
     reply[SMP_VALUE] = 0;
     reply[SMP_VALUE + 1] = 0;
     for (unsigned i = 0; i < 8; ++i)
         reply[SMP_VALUE + 2 + i] = controller.local_key[i];
-    SMP_SEND_REPLY(reply, catalog.smp_central_reply);
+    SMP_SEND_REPLY(reply, smp_central_reply);
 
-    SMP_LOAD_REPLY(reply, catalog.smp_identity_reply);
+    SMP_LOAD_REPLY(reply, smp_identity_reply);
     for (unsigned i = 0; i < sizeof controller.local_key; ++i)
         reply[SMP_VALUE + i] = controller.local_key[i];
-    SMP_SEND_REPLY(reply, catalog.smp_identity_reply);
+    SMP_SEND_REPLY(reply, smp_identity_reply);
 
-    SMP_LOAD_REPLY(reply, catalog.smp_address_reply);
+    SMP_LOAD_REPLY(reply, smp_address_reply);
     reply[SMP_VALUE] = 0;
     for (unsigned i = 0; i < sizeof controller.le_address; ++i)
         reply[SMP_VALUE + 1 + i] = controller.le_address[i];
-    SMP_SEND_REPLY(reply, catalog.smp_address_reply);
+    SMP_SEND_REPLY(reply, smp_address_reply);
 }
 
 static void connection_complete(const HciConnectionComplete *event)
@@ -189,9 +195,8 @@ static void connection_complete(const HciConnectionComplete *event)
     controller.retry_phase = 0;
     if (controller.mode_request != OUTGOING_CONNECTION) {
         if (controller.mode == MODE_BLUETOOTH) {
-            hci_command(&catalog.hci_commands[CHANGE_PACKET_TYPE], controller.connection_handle,
-                        0x3318);
-            hci_command(&catalog.hci_commands[WRITE_LINK_POLICY], controller.connection_handle, 5);
+            hci_command(&hci_commands[CHANGE_PACKET_TYPE], controller.connection_handle, 0x3318);
+            hci_command(&hci_commands[WRITE_LINK_POLICY], controller.connection_handle, 5);
         }
         return;
     }
@@ -207,11 +212,11 @@ static void connection_complete(const HciConnectionComplete *event)
     }
     task_delay(6);
     if (controller.mode == MODE_BLUETOOTH) {
-        hci_command(&catalog.hci_commands[WRITE_LINK_POLICY], controller.connection_handle, 15);
+        hci_command(&hci_commands[WRITE_LINK_POLICY], controller.connection_handle, 15);
         task_delay(2);
     }
     if (controller.link_pending)
-        hci_command(&catalog.hci_commands[REQUEST_AUTHENTICATION], controller.connection_handle);
+        hci_command(&hci_commands[REQUEST_AUTHENTICATION], controller.connection_handle);
 }
 
 static void disconnected(const HciDisconnection *event)
@@ -331,7 +336,7 @@ static void le_connected(const HciLeConnection *event)
     if (controller.flashplay.connect == 3) {
         controller.wireless_ready = 1;
         controller.peer_state = 1;
-        task_post(catalog.bt_main_name, BT_LE_CONNECTED, 0, NULL);
+        task_post(bt_main_name, BT_LE_CONNECTED, 0, NULL);
     }
     controller.host->state = HOST_ACTIVE;
 }
@@ -352,9 +357,8 @@ static void le_event(const void *event)
         case LONG_TERM_KEY_REQUEST: {
             const uint8_t *key = controller.local_key;
             controller.host->state = HOST_ACTIVE;
-            hci_command(&catalog.hci_commands[LE_LONG_TERM_KEY_REPLY], controller.le_handle.value,
-                        key);
-            if (__builtin_expect(controller.flashplay.connect == 1, 1))
+            hci_command(&hci_commands[LE_LONG_TERM_KEY_REPLY], controller.le_handle.value, key);
+            if (controller.flashplay.connect == 1)
                 distribute_keys();
             break;
         }
@@ -375,7 +379,7 @@ static void host_event(const void *event)
             if (request->type == ACL_LINK) {
                 controller.connect_delay = 0;
                 HCI_STORE_PEER(request->address);
-                hci_command(&catalog.hci_commands[ACCEPT_CONNECTION], peer, 1);
+                hci_command(&hci_commands[ACCEPT_CONNECTION], peer, 1);
             }
             break;
         }
@@ -385,10 +389,10 @@ static void host_event(const void *event)
         case AUTHENTICATION_COMPLETE: {
             const HciLinkStatus *authentication = event;
             if (authentication->status)
-                hci_command(&catalog.hci_commands[LINK_KEY_NEGATIVE_REPLY], peer);
+                hci_command(&hci_commands[LINK_KEY_NEGATIVE_REPLY], peer);
             else
-                hci_command(&catalog.hci_commands[SET_CONNECTION_ENCRYPTION],
-                            controller.connection_handle, 1);
+                hci_command(&hci_commands[SET_CONNECTION_ENCRYPTION], controller.connection_handle,
+                            1);
             break;
         }
         case ENCRYPTION_CHANGE:
@@ -401,13 +405,11 @@ static void host_event(const void *event)
             mode_changed(event);
             break;
         case PIN_REQUEST:
-            hci_command(&catalog.hci_commands[PIN_CODE_REPLY], peer,
-                        sizeof catalog.literals.pin_reply.pin,
-                        (const uint8_t *)&catalog.literals.pin_reply);
+            hci_command(&hci_commands[PIN_CODE_REPLY], peer, PIN_LENGTH, pin_code);
             break;
         case KEY_REQUEST: {
             const uint8_t *key = controller.link_key;
-            hci_command(&catalog.hci_commands[LINK_KEY_REPLY], peer, key);
+            hci_command(&hci_commands[LINK_KEY_REPLY], peer, key);
             break;
         }
         case KEY_NOTIFICATION: {
@@ -417,10 +419,10 @@ static void host_event(const void *event)
             break;
         }
         case IO_CAPABILITY_REQUEST:
-            hci_command(&catalog.hci_commands[IO_CAPABILITY_REPLY], peer, 3, 0, 4);
+            hci_command(&hci_commands[IO_CAPABILITY_REPLY], peer, 3, 0, 4);
             break;
         case USER_CONFIRMATION_REQUEST:
-            hci_command(&catalog.hci_commands[USER_CONFIRMATION_REPLY], peer);
+            hci_command(&hci_commands[USER_CONFIRMATION_REPLY], peer);
             break;
         case LE_META:
             le_event(event);
@@ -482,7 +484,7 @@ void host_task(void)
     for (;;) {
         if (task_wait(message.words) != MESSAGE_RECEIVED)
             continue;
-        if (__builtin_expect(message.type == HOST_EVENT, 0)) {
+        if (message.type == HOST_EVENT) {
             uint8_t *packet = buffer_pop(controller.host->events);
             host_event(packet + 1);
             buffer_release(packet);

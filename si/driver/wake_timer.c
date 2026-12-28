@@ -7,8 +7,6 @@
 #include "driver/power.h"
 
 enum { SECOND_US = 1000000 };
-
-#pragma code_seg(".text.power.interval")
 uint32_t sleep_timer_elapsed(uint8_t select)
 {
     uint32_t elapsed;
@@ -38,8 +36,6 @@ uint32_t sleep_timer_cycles(uint32_t usec)
     return product / SECOND_US + (product % SECOND_US != 0);
 }
 
-#pragma code_seg()
-
 enum {
     ACK_WAKE = 1u << 4,
     WAKE_PENDING = 1u << 5,
@@ -60,8 +56,6 @@ enum {
         p33_update(P3_ANA_CON9, 0, 4, setting & 15);                                               \
     } while (0)
 
-/* The client interrupt has a short call to its two-phase resume walk. */
-#pragma code_seg(".text.power.resume")
 void power_resume_clients(uint32_t usec)
 {
     power.suspended = 0;
@@ -91,7 +85,6 @@ static INTERRUPT void sleep_clients_irq(void)
     if (status & WAKE_PENDING)
         WAKE_CLIENTS();
 }
-#pragma code_seg()
 
 static INTERRUPT void sleep_system_irq(void)
 {
@@ -120,8 +113,6 @@ void sleep_timer_start(void)
     if (power.flags & SYSTEM_SLEEP)
         sleep_register();
 }
-
-#pragma code_seg(".text.power.interval")
 void sleep_timer_rearm(void)
 {
     if (!sleep_timer_active(0))

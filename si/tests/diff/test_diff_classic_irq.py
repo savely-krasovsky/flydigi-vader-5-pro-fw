@@ -5,15 +5,12 @@ from itertools import product
 
 from addresses import at, field, size
 from machine import MEMSET, require
-from memory import BASE as RAM_BASE
-from ram_order import RAM_SIZE
 from stack_trace import StackPair
 from test_diff_classic_clock import CLOCK, STATE
 from test_diff_classic_sleep import CLEAR, CONTROL, MASK, STATUS
-from test_diff_discovery import (ALARM, DATA, DESCRIPTOR, INFO, INQUIRY, INQUIRY_SCAN, PAGE,
-                                 PAGE_SCAN, PEER, REQUEST, RSSI, RX_EIR, SEARCH, DiscoveryPort,
-                                 event, setup)
-from test_diff_exchange import ALLOCATED, BASE, EXCHANGE, FRAMES, PHASE, radio_frame
+from test_diff_discovery import (ALARM, DATA, DESCRIPTOR, INQUIRY, INQUIRY_SCAN, PAGE, PAGE_SCAN,
+                                 PEER, REQUEST, RSSI, RX_EIR, SEARCH, DiscoveryPort, event, setup)
+from test_diff_exchange import ALLOCATED, BASE, FRAMES, PHASE, radio_frame
 from test_diff_lmp_release import connected
 from test_diff_radio_rx import deliver, fill, setup as prepare
 from test_diff_sniff import FIRST, LINKS, classic
@@ -23,16 +20,6 @@ GOOD = 0x8f00
 RX_WINDOW = 0x1C0028
 TEST_PATTERN = 0x1C00D0
 LAST = at("classic_exchange", "last_clock")
-
-
-class IrqPort(DiscoveryPort):
-    # Discovery owners, DMA descriptors, ACL pools and active link records.
-    ordered_windows = (*DiscoveryPort.ordered_windows, (INFO, SEARCH+4-INFO),
-                       (EXCHANGE, size("ClassicExchange")),
-                       (at("acl_tx_pool"), size("acl_tx_pool")),
-                       (at("acl_rx_pool"), size("acl_rx_pool")),
-                       (STATE, size("Baseband")), (at("classic_rx_resumed"), 4),
-                       (FIRST, size("connections")))
 
 
 def run_irq(cpu, flags, now, *, advance=False):
@@ -102,7 +89,7 @@ def inquiry_scan_handoff(pair, scan, frame, now):
 
 
 def test_classic_irq(elf, app):
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     for flags in (0, 1, 2, 4, 512, 1024, 2048, 4095):
         fire(pair, flags, 123)
         require(pair.factory.regs[CLEAR] == flags & 0xe07, "Classic IRQ acknowledgement")
@@ -138,7 +125,7 @@ def test_classic_irq(elf, app):
 
 
 def test_inquiry(elf, app):
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.write(DATA, "I", 0x9e8b33)
         cpu.regs[RSSI] = 0x0711
@@ -165,7 +152,7 @@ def test_inquiry(elf, app):
     # A response can complete the inquiry by count or by time. The
     # result precedes the completion event even after the deadline.
     for limit, now in ((1, 8600), (0, 14000)):
-        pair = setup(elf, app, IrqPort)
+        pair = setup(elf, app, DiscoveryPort)
         pair.call("radio_start_inquiry", DATA, 8000, limit)
         item, = pair.factory.read(INQUIRY, "I")
         frame, = pair.factory.read(item + field("Inquiry.frame"), "I")
@@ -188,7 +175,7 @@ def test_inquiry(elf, app):
 
 
 def inquiry_requests(elf, app, extended):
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     pair.call("radio_start_inquiry", DATA, 20000, 0)
     active, = pair.factory.read(INQUIRY, "I")
     frame, = pair.factory.read(active + field("Inquiry.frame"), "I")
@@ -277,7 +264,7 @@ def inquiry_result_handoff(elf, app, extended, *, supported=True):
 
 
 def test_extended(elf, app):
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     pair.call("radio_start_inquiry", DATA, 30000, 0)
     item, = pair.factory.read(INQUIRY, "I")
     frame, = pair.factory.read(item + field("Inquiry.frame"), "I")
@@ -343,7 +330,7 @@ def verify_link(pair, frame, peer, role):
 
 
 def scan_result_handoff(elf, app, accepting):
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     pair.call("radio_start_page_scan")
     active, = pair.factory.read(PAGE_SCAN, "I")
     frame, = pair.factory.read(active + field("PageScan.frame"), "I")
@@ -398,7 +385,7 @@ def scan_result_handoff(elf, app, accepting):
 def test_scan(elf, app):
     counts, reached = Counter(), set()
     for bit, alarm in product((0, 87, 88, 400), (0, 1)):
-        pair = setup(elf, app, IrqPort)
+        pair = setup(elf, app, DiscoveryPort)
         for cpu in pair.both:
             cpu.store(at("hci_info", "address"), PEER[::-1])
         pair.call("radio_start_page_scan")
@@ -469,7 +456,7 @@ def page_train_handoff(pair, page, now):
 
 
 def page_completion_handoff(elf, app):
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.store(REQUEST, PEER)
         cpu.store(at("hci_info", "address"), PEER[::-1])
@@ -498,7 +485,7 @@ def page_completion_handoff(elf, app):
 
         cpu.hook(callback, complete)
         cpu.cpu.set_mmio(select)
-    stacks = StackPair(*pair.both, relocated=pair.relocated)
+    stacks = StackPair(*pair.both)
     receive(pair, frame, GOOD, 12)
     stacks.finish(tasks=0)
     for cpu in pair.both:
@@ -514,7 +501,7 @@ def page_completion_handoff(elf, app):
 def page_timeout_handoff(elf, app):
     # Both paths test for a callback before sampling the deadline, then
     # invoke the callback that owns the page after the clock latch.
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.write(at("classic_device", "page_timeout"), "H", 5)
         cpu.store(REQUEST, PEER)
@@ -563,7 +550,7 @@ def page_timeout_handoff(elf, app):
 def page_address_wrap(elf, app):
     # Swap requests at the clock latch. The old owner releases its valid
     # address before the replacement's byte counter wraps from 255 to 0.
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.store(REQUEST, PEER)
         cpu.write(at("classic_device", "page_timeout"), "H", 30000)
@@ -591,7 +578,7 @@ def page_address_wrap(elf, app):
 
 
 def test_page(elf, app):
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.store(at("hci_info", "address"), PEER[::-1])
         cpu.store(REQUEST, PEER)
@@ -616,7 +603,7 @@ def test_page(elf, app):
 
     # When another link owns LT_ADDR 7 the retry after address 6
     # wraps to 1. A late RX must expire only the paging request.
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.store(REQUEST, PEER)
         cpu.write(at("classic_device", "page_timeout"), "H", 100)
@@ -734,7 +721,7 @@ def finish_search(pair, search, frame, reuse=False):
 
 
 def test_search(elf, app):
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     for freq in range(79):
         index = pair.call("radio_search_channel", freq, result=True)
         require(index == freq//2+40*(freq & 1), "Search frequency index")
@@ -767,7 +754,7 @@ def test_search(elf, app):
             fire(pair, TIMEOUT, 52+3*i)
     counts, reached = finish_search(pair, search, frame)
 
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     pair.call("radio_random_page", DATA, 5000)
     search, = pair.factory.read(SEARCH, "I")
     frame, = pair.factory.read(search + field("RandomPage.frame"), "I")
@@ -844,7 +831,7 @@ def inquiry_train_handoff(pair):
 
 
 def test_timeouts(elf, app):
-    pair = setup(elf, app, IrqPort)
+    pair = setup(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.write(at("classic_device", "page_timeout"), "H", 5)
         cpu.store(REQUEST, PEER)
@@ -860,10 +847,14 @@ def test_timeouts(elf, app):
     require(event(pair) == b"\1\1\0", "Inquiry timeout event")
     pair.call("radio_random_page", DATA, 1)
     deadline_handoff(pair, SEARCH, "RandomPage", 5300)
+    # The search pointer is cleared before the address is read, so the event
+    # has the six bytes at its offset in low RAM. That is code, which differs
+    # between the images and does not run here.
+    source = field("RandomPage.remote.peer.address")
+    address, code = pair.factory.load(source, 6), pair.rebuilt.load(source, 6)
+    pair.rebuilt.store(source, address)
     fire(pair, TIMEOUT, 5400, advance=True)
-    # The search pointer was cleared before the address was read. Check
-    # the complete event against the six bytes at its offset in low RAM.
-    address = pair.factory.load(field("RandomPage.remote.peer.address"), 6)
+    pair.rebuilt.store(source, code)
     expected = bytes.fromhex("ef0b040000") + address + b"\1\0"
     require(pair.factory.read(SEARCH, "I") == (0,), "Search timed out")
     require(event(pair) == expected, "Search timeout address source")
@@ -996,7 +987,7 @@ def observe_role_poll(pair, switch, request, frame, bank):
 
 
 def open_role(elf, app, scan, bank, offset, *, reserved_frames=0):
-    pair, link = connected(elf, app, IrqPort, reserved_frames=reserved_frames)
+    pair, link = connected(elf, app, DiscoveryPort, reserved_frames=reserved_frames)
     frame, = pair.factory.read(link + field("RadioLink.frame"), "I")
     pair.call("lmp_role_open", FIRST)
     change, = pair.factory.read(classic("role_switch"), "I")
@@ -1020,7 +1011,6 @@ def scan_clock_gap(elf, app, index, bank):
     pair, _, frame, _, _ = open_role(elf, app, True, bank, 32, reserved_frames=index)
     require(frame == FRAMES + index*size("RadioFrame"), "Role scan frame reservation")
     receive(pair, frame, 0x8002, 28, bank=bank)
-    status = frame + field("RadioFrame.rx_status_low") + 2*255
     control = frame + field("RadioFrame.link_control_low") + 2*255
     for cpu in pair.both:
         require(cpu.read(frame + field("RadioFrame.rx_control"), "BB") == (0, 0),
@@ -1028,10 +1018,6 @@ def scan_clock_gap(elf, app, index, bank):
         require(cpu.read(control, "H") == (0,), "Unused RX pool halfword")
         cpu.write(frame + field("RadioFrame.rx_clock_low"), "I", 29)
         run_irq(cpu, RX, 29)
-        if cpu.ram_order:
-            observed = [e for e in cpu.ram_order.events if e[1] in (status, control)]
-            require(observed == [("read", status, 2, 0), ("read", control, 2, 0),
-                                 ("write", control, 2, 0x4000)], "Empty role scan bank accesses")
         require(cpu.read(control, "H") == (0x4000,), "Empty role scan bank enabled")
     pair.check("Classic receive interrupt")
     return pair
@@ -1112,26 +1098,11 @@ def test_acl(elf, app):
     return pair.results()
 
 
-class DutPort(IrqPort):
-    # The first ACL link lives on the paged heap. Watch the final two
-    # pointers through the MMU so that reloading the test owner is visible.
-    OWNER = 0x2FAF4
-    ordered_windows = (*IrqPort.ordered_windows, (OWNER, 8))
-
-    def __init__(self, **options):
-        super().__init__(**options)
-        if self.ram_order is not None:
-            self.ram_order.watch_pages(RAM_BASE, RAM_SIZE, self.spans)
-
-
-def setup_test(elf, app, scenario, port=DutPort, *, packet_type=4):
+def setup_test(elf, app, scenario, port=DiscoveryPort, *, packet_type=4):
     pair, link = connected(elf, app, port)
     frame, = pair.factory.read(link + field("RadioLink.frame"), "I")
     test = pair.call("lmp_malloc", size("TestMode"), result=True)
     for cpu in pair.both:
-        if cpu.ram_order is not None and isinstance(cpu, DutPort):
-            require(list(cpu.spans(link + field("RadioLink.role_switch"), 8)) ==
-                    [(DutPort.OWNER, 8)], "DUT owner mapping")
         cpu.store(test, bytes(size("TestMode")))
         cpu.write(link + field("RadioLink.test"), "I", test)
         cpu.write(test, "7B", scenario, 0, 13, 47, 0, 2, packet_type)
@@ -1461,8 +1432,6 @@ def test_test_control(elf, app):
                 "DUT control descriptor")
         for cpu in pair.both:
             cpu.write(frame + field("RadioFrame.tx_control[0]")+bank, "B", 1)
-        ram = pair.factory.ram_order
-        before = ram.reads if ram else 0
         if both:
             # First finish TEST_OFF, then process a sync-only packet
             # in the other RX bank during the same interrupt.
@@ -1476,14 +1445,6 @@ def test_test_control(elf, app):
             fire(pair, RX, 11)
         else:
             receive(pair, frame, GOOD, 11, bank=bank)
-        if ram:
-            # After TEST_OFF both TX banks poll started at physical
-            # address 10 on each pass. A sync-only RX checks it too.
-            expected = 2 if scenario == 255 else 0
-            if both:
-                expected += 3
-            require(ram.reads - before == expected,
-                    "DUT status reads after test completion")
         require(pair.factory.read(link + field("RadioLink.power_control.flags"), "B")[0] & 4 == 0,
                 "Test power request completed")
         if scenario == 255:

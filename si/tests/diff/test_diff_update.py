@@ -13,6 +13,9 @@ from nor import BASE, MAPPED, Nor
 from storage import BUFFER
 from test_diff_kernel import KernelPair
 
+# Stack below the caller of update_submit that a test fills.
+WORKSPACE = 256
+
 
 class UpdatePort(Nor):
     def __init__(self, **kwargs):
@@ -200,13 +203,12 @@ class Download(UpdatePort):
         self.events.append(("post", code, count))
         payload = b""
         if count:
-            # Serial downloads reach this frame through the ATT parser.
-            # Only a direct submission starts at the test stack ceiling.
-            require(args == self.cpu.get_reg("sp")+128, "Reserved words follow four scan records")
             payload = self.load(args, 8)
             if self.reserved is not None:
-                require(args == self.call_stack - 44, "Reserved write words on the caller stack")
-                require(payload == self.reserved, "Write preserves both reserved words")
+                offset = args - self.call_stack
+                require(-WORKSPACE <= offset <= -8, "Reserved write words on the caller stack")
+                require(payload == self.reserved[WORKSPACE + offset:][:8],
+                        "Write preserves both reserved words")
         self.messages.append((code, payload))
         return 0
 
@@ -228,10 +230,8 @@ class Download(UpdatePort):
             self.resume(core.pc, 300000, self.wait_addresses)
             if core.pc == RETURN or not self.messages:
                 break
-            # Saved return address and r4..r15, a 32-byte header and
-            # the SDK inbox place the receive buffer 212 bytes below entry.
-            require(core.r[0] == core.get_reg("sp") == self.call_stack - (13*4 + 32 + 128),
-                    "Worker message frame")
+            require(core.get_reg("sp") <= core.r[0] <= self.call_stack - 128,
+                    "Worker message on its own stack")
             code, payload = self.messages.pop(0)
             self.write(core.r[0], "I", code)
             if payload:
@@ -280,8 +280,8 @@ class UpdatePair(KernelPair):
                 # The caller saves nine registers, then reserves eight bytes
                 # above its scan buffers. Neither application uses these
                 # words for data. Vary them on every write to check that.
-                cpu.reserved = Random(self.counts["update_submit"]).randbytes(8)
-                cpu.store(cpu.call_stack - 44, cpu.reserved)
+                cpu.reserved = Random(self.counts["update_submit"]).randbytes(WORKSPACE)
+                cpu.store(cpu.call_stack - WORKSPACE, cpu.reserved)
         if length is None:
             length = len(data)
         result = self.call("update_submit", action, BUFFER, length,

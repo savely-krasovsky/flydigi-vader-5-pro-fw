@@ -1,6 +1,5 @@
 #include "bluetooth/att.h"
 #include "bluetooth/le_packet.h"
-#include "reconstruction/catalog.h"
 #include "reconstruction/initial.h"
 #include "bluetooth/att_packet.h"
 #include "bluetooth/controller.h"
@@ -22,15 +21,16 @@ static const uint8_t error_reply[] = {ATT_PACKET(5), ATT_ERROR, ATT_READ_BY_TYPE
 
 /* The shared constant table supplies the offsets of these H4 templates. */
 const uint8_t word_reply[] = {ATT_PACKET(3), ATT_READ_REPLY, WORD(1)};
-const uint8_t configuration_reply[] = {ATT_PACKET(6), ATT_FIND_INFORMATION_REPLY, 1,
-                                       WORD(SERVICE_CHANGED_CCCD), WORD(CLIENT_CONFIGURATION)};
-const uint8_t descriptor_reply[] = {ATT_PACKET(10),        ATT_FIND_INFORMATION_REPLY, 1,
-                                    WORD(SERIAL_TX_CCCD),  WORD(CLIENT_CONFIGURATION), WORD(16),
-                                    WORD(GATT_DECLARATION)};
-const uint8_t serial_reply[] = {ATT_PACKET(23), ATT_READ_BY_TYPE_REPLY, 21, WORD(13), 0x10,
-                                WORD(14),       SERIAL_UUID(1)};
-const uint8_t serial_notify[] = {SERIAL_UUID(3)};
-const uint8_t serial_write[] = {SERIAL_UUID(2)};
+static const uint8_t configuration_reply[] = {ATT_PACKET(6), ATT_FIND_INFORMATION_REPLY, 1,
+                                              WORD(SERVICE_CHANGED_CCCD),
+                                              WORD(CLIENT_CONFIGURATION)};
+static const uint8_t descriptor_reply[] = {
+    ATT_PACKET(10), ATT_FIND_INFORMATION_REPLY, 1, WORD(SERIAL_TX_CCCD), WORD(CLIENT_CONFIGURATION),
+    WORD(16),       WORD(GATT_DECLARATION)};
+static const uint8_t serial_reply[] = {ATT_PACKET(23), ATT_READ_BY_TYPE_REPLY, 21, WORD(13), 0x10,
+                                       WORD(14),       SERIAL_UUID(1)};
+static const uint8_t serial_notify[] = {SERIAL_UUID(3)};
+static const uint8_t serial_write[] = {SERIAL_UUID(2)};
 
 /* Keep a private copy of the H4 template for each outgoing response.
  * The fields on the wire and the native PI32v2 words are little endian. */
@@ -46,8 +46,6 @@ const uint8_t serial_write[] = {SERIAL_UUID(2)};
         (dst)[L2CAP_CHANNEL] = channel_bytes[0];                                                   \
         (dst)[L2CAP_CHANNEL + 1] = channel_bytes[1];                                               \
     } while (0)
-
-#pragma code_seg(".text.ble_att_code")
 void att_mtu(unsigned mtu)
 {
     uint8_t reply[SHORT_REPLY];
@@ -92,25 +90,25 @@ void att_serial_characteristic(uint16_t start)
 {
     uint8_t reply[SHORT_REPLY];
     enum { WRITE_WITHOUT_RESPONSE = 8, NOTIFY = 16 };
-    LOAD_REPLY(reply, catalog.serial_reply);
+    LOAD_REPLY(reply, serial_reply);
     if (start == 12) {
         reply[ATT_VALUE + 1] = 13;
         reply[ATT_VALUE + 2] = 0;
         reply[ATT_VALUE + 3] = NOTIFY;
         reply[ATT_VALUE + 4] = 14;
         reply[ATT_VALUE + 5] = 0;
-        for (unsigned i = 0; i < sizeof catalog.serial_notify; i++)
-            reply[ATT_VALUE + 6 + i] = catalog.serial_notify[i];
+        for (unsigned i = 0; i < sizeof serial_notify; i++)
+            reply[ATT_VALUE + 6 + i] = serial_notify[i];
     } else {
         reply[ATT_VALUE + 1] = 16;
         reply[ATT_VALUE + 2] = 0;
         reply[ATT_VALUE + 3] = WRITE_WITHOUT_RESPONSE;
         reply[ATT_VALUE + 4] = 17;
         reply[ATT_VALUE + 5] = 0;
-        for (unsigned i = 0; i < sizeof catalog.serial_write; i++)
-            reply[ATT_VALUE + 6 + i] = catalog.serial_write[i];
+        for (unsigned i = 0; i < sizeof serial_write; i++)
+            reply[ATT_VALUE + 6 + i] = serial_write[i];
     }
-    hci_send_acl(reply + 1, sizeof catalog.serial_reply - 1);
+    hci_send_acl(reply + 1, sizeof serial_reply - 1);
 }
 
 void att_descriptors(uint16_t start)
@@ -118,11 +116,11 @@ void att_descriptors(uint16_t start)
     uint8_t reply[SHORT_REPLY];
     unsigned size;
     if (start == SERVICE_CHANGED_CCCD) {
-        size = sizeof catalog.configuration_reply;
-        LOAD_REPLY(reply, catalog.configuration_reply);
+        size = sizeof configuration_reply;
+        LOAD_REPLY(reply, configuration_reply);
     } else {
-        size = sizeof catalog.descriptor_reply;
-        LOAD_REPLY(reply, catalog.descriptor_reply);
+        size = sizeof descriptor_reply;
+        LOAD_REPLY(reply, descriptor_reply);
     }
     hci_send_acl(reply + 1, size - 1);
 }
@@ -130,12 +128,12 @@ void att_descriptors(uint16_t start)
 void att_descriptor(uint16_t handle, uint16_t uuid)
 {
     uint8_t reply[SHORT_REPLY];
-    LOAD_REPLY(reply, catalog.configuration_reply);
+    LOAD_REPLY(reply, configuration_reply);
     reply[ATT_VALUE + 1] = handle;
     reply[ATT_VALUE + 2] = handle >> 8;
     reply[ATT_VALUE + 3] = uuid;
     reply[ATT_VALUE + 4] = uuid >> 8;
-    hci_send_acl(reply + 1, sizeof catalog.configuration_reply - 1);
+    hci_send_acl(reply + 1, sizeof configuration_reply - 1);
 }
 
 void att_write_complete(void)
@@ -145,16 +143,14 @@ void att_write_complete(void)
     hci_send_acl(reply + 1, sizeof write_reply - 1);
 }
 
-#pragma code_seg()
-
 /* Only the high input octet is returned, followed by zero. */
 void att_read_word(uint16_t value)
 {
     uint8_t reply[SHORT_REPLY];
-    LOAD_REPLY(reply, catalog.word_reply);
+    LOAD_REPLY(reply, word_reply);
     reply[ATT_OPCODE] = ATT_READ_REPLY;
     reply[ATT_VALUE] = value >> 8;
-    hci_send_acl(reply + 1, sizeof catalog.word_reply - 1);
+    hci_send_acl(reply + 1, sizeof word_reply - 1);
 }
 
 /* Only one value byte is transmitted. */
@@ -179,9 +175,7 @@ void att_blob(const uint8_t *value, uint8_t length)
     reply[L2CAP_CHANNEL] = channel[0];
     reply[L2CAP_CHANNEL + 1] = channel[1];
     reply[ATT_OPCODE] = ATT_READ_BLOB_REPLY;
-    /* The caller supplies one spare octet. The copy includes this
-     * octet, while the transmitted length excludes it. */
-    for (uint8_t i = 0; i < length + 1; i++)
+    for (uint8_t i = 0; i < length; i++)
         reply[ATT_VALUE + i] = value[i];
     hci_send_acl(reply + 1, length + 9);
 }

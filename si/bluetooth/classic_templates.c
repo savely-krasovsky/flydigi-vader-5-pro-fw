@@ -1,6 +1,6 @@
 #include "bluetooth/acl_reply.h"
 #include "bluetooth/services.h"
-#include "reconstruction/catalog.h"
+#include "bluetooth/classic_templates.h"
 
 #define SIGNAL(code, id, size)                                                                     \
     HCI_ACL, 0x32, HCI_ACL_FIRST, (size) + 8, 0, (size) + 4, 0, SIGNALING_CHANNEL, 0, code, id,    \
@@ -34,7 +34,7 @@ const uint8_t empty_attributes[] = {
     HCI_ACL, 0x32, HCI_ACL_FIRST, 15, 0, 11, 0, 67, 0, SDP_SEARCH_ATTRIBUTE_REPLY, 0, 0, 0, 6,
     0,       3,    0x36,          0,  0, 0};
 
-_Static_assert(sizeof catalog.fixed_response == sizeof(SignalPacket) &&
-                   sizeof catalog.pnp_handle == sizeof catalog.hid_handle &&
-                   offsetof(SearchReply, pdu) + sizeof catalog.both_handles == sizeof(SearchReply),
+_Static_assert(sizeof fixed_response == sizeof(SignalPacket) &&
+                   sizeof pnp_handle == sizeof hid_handle &&
+                   offsetof(SearchReply, pdu) + sizeof both_handles == sizeof(SearchReply),
                "Largest Classic inline replies");

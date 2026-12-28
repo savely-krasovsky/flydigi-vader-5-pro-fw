@@ -1,7 +1,7 @@
 #include "profile/axis.h"
 #include "profile/track.h"
 #include "reconstruction/ram.h"
-#include "reconstruction/startup.h"
+#include "profile/mapping.h"
 
 /* A threshold crossing is visible before the age check. A held
  * trigger can then assert the gate again even if another sample
@@ -49,8 +49,8 @@ void track_trigger(uint8_t index, unsigned invert, uint8_t axis)
         x = 0;
         y = 0;
         level = 0;
-        if (triggered == 1 && (startup.mapping.axes[axis].type != MAP_DIRECTION ||
-                               startup.mapping.axes[axis].threshold)) {
+        if (triggered == 1 &&
+            (mapping.axes[axis].type != MAP_DIRECTION || mapping.axes[axis].threshold)) {
             x = state->x[axis];
             y = state->y[axis];
             level = state->magnitude[axis];

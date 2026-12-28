@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from addresses import image
 from machine import Machine, reference
 
 
@@ -15,27 +14,10 @@ def environment(name):
     return Path(os.environ[name])
 
 
-def has_sdk(elf):
-    """Whether an image has the BR23 libraries, which supply E1."""
-    return "function_E1" in image(elf).symbols
-
-
 @pytest.fixture(scope="session")
-def tested():
+def elf():
     """The ELF under test."""
     return environment("SI_ELF")
-
-
-@pytest.fixture
-def elf(request, tested):
-    """The ELF under test, or component.elf for a stage that only it has."""
-    if request.node.get_closest_marker("sdk") and not has_sdk(tested):
-        pytest.skip("needs the BR23 libraries")
-    if request.node.get_closest_marker("stage"):
-        return environment("SI_COMPONENT_ELF")
-    if request.node.get_closest_marker("component") and tested.name != "component.elf":
-        pytest.skip("needs component.elf")
-    return tested
 
 
 @pytest.fixture
@@ -57,6 +39,6 @@ def main():
 
 
 @pytest.fixture
-def binary(tested):
+def binary(elf):
     """The flat file made from the ELF under test."""
-    return tested.with_suffix(".bin")
+    return elf.with_suffix(".bin")

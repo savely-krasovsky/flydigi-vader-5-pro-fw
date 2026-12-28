@@ -9,13 +9,8 @@
 #include "bluetooth/dispatch.h"
 #include "bluetooth/lmp_opcode.h"
 #include "bluetooth/lmp_scan.h"
-#include "reconstruction/catalog.h"
 #include "system/assert.h"
 #include <string.h>
-
-/* The Classic handle operations share the BR23 LMP code section.
- * ACL transmission and disconnection both call the local handle lookup. */
-#pragma code_seg(".text.classic_lmp_code.handle")
 
 LmpConnection *lmp_by_handle(unsigned handle)
 {
@@ -66,19 +61,17 @@ int classic_disconnect(unsigned handle, uint8_t reason)
         if (!audio || audio->handle != handle)
             continue;
         if (audio->link_type == ESCO) {
-            lmp_request(c, literals.remove_esco_fields, LMP_ESCAPE_EXTENDED, REMOVE_ESCO,
-                        audio->parameters.handle, LOCAL_HOST);
+            lmp_request(c, "b04", LMP_ESCAPE_EXTENDED, REMOVE_ESCO, audio->parameters.handle,
+                        LOCAL_HOST);
             c->step = WAIT_REMOVE_ESCO;
         } else {
-            lmp_request(c, literals.remove_sco_fields, LMP_REMOVE_SCO_LINK_REQUEST,
-                        audio->parameters.handle, LOCAL_HOST);
+            lmp_request(c, "b03", LMP_REMOVE_SCO_LINK_REQUEST, audio->parameters.handle,
+                        LOCAL_HOST);
             c->step = WAIT_REMOVE_SCO;
         }
     }
     return 0;
 }
-
-#pragma code_seg()
 
 static uint8_t active_acl_links(void)
 {

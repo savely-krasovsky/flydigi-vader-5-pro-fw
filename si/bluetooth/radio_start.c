@@ -1,7 +1,5 @@
-/* BR23 RF and analog initialization share the SDK's .bt_rf_code.
- * The power-up sequence, PLL sweep, calibration and AGC table loading
- * form one radio_start entry point on this board. */
-#pragma code_seg(".text.bt_rf_code")
+/* The power-up sequence, PLL sweep, calibration and AGC table loading form
+ * one entry point on this board. */
 #include "bluetooth/radio_start.h"
 #include "bluetooth/agc.h"
 #include "bluetooth/capabilities.h"

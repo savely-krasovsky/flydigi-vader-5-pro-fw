@@ -15,8 +15,6 @@ static const struct {
     uint8_t length, type;
     uint16_t name[19];
 } wireless_name = {40, USB_DESC_STRING, u"Wireless Controller"};
-
-#pragma code_seg(".text.usb_read_power")
 static inline void reset_mode(void)
 {
     if (controller.disconnect_pending)
@@ -84,7 +82,7 @@ static unsigned endpoint_setup(UsbDevice *device, const UsbRequest *request)
                 if ((input && endpoint == 1) || usb_accepts_output(role, endpoint)) {
                     buffer[0] = 0;
                     buffer[1] = 0;
-                    usb_stage(device, request, buffer, 2);
+                    usb_stage(device, request->length, buffer, 2);
                 } else
                     goto stall;
             }
@@ -128,13 +126,13 @@ static unsigned device_setup(UsbDevice *device, const UsbRequest *request)
             /* Mode detection can yield while EP0 receives another request. */
             if ((request->value & ~1u) == ((USB_DESC_STRING << 8) | 8) &&
                 device->state != USB_DEFAULT) {
-                usb_stage(device, request, &wireless_name, sizeof wireless_name);
+                usb_stage(device, request->length, &wireless_name, sizeof wireless_name);
                 return 1;
             }
             break;
         case USB_GET_STATUS: {
             uint16_t status = 0;
-            usb_stage(device, request, &status, sizeof status);
+            usb_stage(device, request->length, &status, sizeof status);
             return 1;
         }
         case USB_SET_CONFIGURATION:
@@ -155,5 +153,3 @@ unsigned usb_standard(UsbDevice *device, UsbRequest *request)
     }
     return 0;
 }
-
-#pragma code_seg()

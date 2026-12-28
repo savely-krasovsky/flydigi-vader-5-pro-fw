@@ -1,5 +1,3 @@
-#pragma code_seg(".text.classic_rf_code.receive")
-
 #include "bluetooth/inquiry.h"
 #include "bluetooth/access_code.h"
 #include "bluetooth/discovery_irq.h"
@@ -32,8 +30,8 @@ static bool report_result(InquiryResult *result, uint16_t length)
             return false;
     }
 
-    /* The factory code increments the index before storing. Entry 30
-     * shares the word holding the result count and response limit. */
+    /* The index is incremented before storing. Entry 30 shares the word
+     * holding the result count and response limit. */
     if (inquiry->received < INQUIRY_HISTORY) {
         unsigned index = ++inquiry->received;
         inquiry->result_crc[index] = signature;
@@ -60,8 +58,6 @@ void inquiry_received(RadioFrame *frame, unsigned status, unsigned header)
     InquiryResult *result = &inquiry->result;
     enum InquiryAction action = AWAIT_PACKET;
     unsigned flags = status >> 8;
-    /* Compare the high byte independently of the packet type. */
-    __asm__("" : "+r"(flags));
     if (flags != VALID_PACKET) {
         if (inquiry->substate != WAIT_EIR)
             return;

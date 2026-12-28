@@ -13,27 +13,17 @@ static volatile unsigned lock_depth;
 KERNEL_RAM(lock) void interrupt_lock(void)
 {
     __builtin_pi32v2_cli();
-    unsigned depth = lock_depth;
-    /* The three-operand add and its memory clobber keep the increment
-     * between the two volatile accesses after CLI. */
-    __asm__ volatile("%0 = %0 + 1" : "+r"(depth) : : "memory");
-    lock_depth = depth;
+    COMPILER_BARRIER();
+    ++lock_depth;
+    COMPILER_BARRIER();
 }
 
 KERNEL_RAM(unlock) void interrupt_unlock(void)
 {
     COMPILER_BARRIER();
     unsigned depth = --lock_depth;
-    /* A pending IRQ saves the instruction immediately after STI in RETI.
-     * Keep the unsigned nesting check and unmask together at the return
-     * boundary. The saved PC can survive in an unread record on app_core's
-     * stack when the flash is empty. */
-    __asm__ volatile("if (%[depth] > 0) goto 1f\n"
-                     "sti\n"
-                     "1:"
-                     :
-                     : [depth] "r"(depth)
-                     : "memory");
+    if (depth == 0)
+        __asm__ volatile("sti" ::: "memory");
 }
 
 /* BR23 stores vectors in the last 256 bytes of the low RAM bank. A control

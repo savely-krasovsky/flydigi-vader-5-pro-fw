@@ -7,7 +7,7 @@ from addresses import at, field
 from machine import require
 from test_diff_classic_clock import CLOCK, SLOTS, fire
 from test_diff_discovery import DATA, DiscoveryPort, setup as discovery_setup
-from test_diff_exchange import ALLOCATED, EXCHANGE, FRAMES, HOP, PHASE, radio_frame
+from test_diff_exchange import ALLOCATED, FRAMES, HOP, PHASE, radio_frame
 from test_diff_sniff import LINKS, classic, radio_link, setup
 
 MAP = DATA + 64
@@ -83,10 +83,7 @@ def test_afh(elf, app):
 def ownership(elf, app):
     # A frame can own only one bank. Exercise every partial permutation
     # of the three owners through allocation, remapping and release.
-    class HoppingPort(DiscoveryPort):
-        ordered_windows = (*DiscoveryPort.ordered_windows, (EXCHANGE, 5128))
-
-    pair = discovery_setup(elf, app, HoppingPort)
+    pair = discovery_setup(elf, app, DiscoveryPort)
     for cpu in pair.both:
         cpu.store(MAP, b"\xff"*9+b"\x7f")
     owners = [0]*3

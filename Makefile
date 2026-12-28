@@ -69,7 +69,7 @@ PART_MAKE = $(MAKE) -C $(1) F5_TOOLS="$(abspath $(F5_TOOLS))" PYTHON="$(call ful
 MAIN_MAKE = $(call PART_MAKE,main) OUT="$(abspath $(OUT))/main"
 TELINK_MAKE = $(call PART_MAKE,telink) OUT="$(abspath $(OUT))" F5_SDK="$(abspath $(F5_SDK))" \
               F5_BIN="$(abspath $(F5_BIN))"
-SI_MAKE = $(call PART_MAKE,si) OUT="$(abspath $(OUT))/si" SDK=1 IMAGE=application
+SI_MAKE = $(call PART_MAKE,si) OUT="$(abspath $(OUT))/si"
 
 each = $(addprefix $(1)-,$(CHOSEN))
 STEPS := build verify check lint
@@ -91,7 +91,7 @@ help:
 	@echo "  make check TARGET=main T=storage  Run one file of an image's tests; K=cache picks tests by name"
 	@echo "  make -j16 diff         Compare the images of main and si with the factory ones"
 	@echo "  make -j16 diff T=pass  Run one suite of Main's comparison, in parallel parts"
-	@echo "  make -j16 diff TARGET=si T=arm_switch  Run one script of the SI's comparison"
+	@echo "  make -j16 diff TARGET=si T=arm_switch  Run one file of the SI's comparison"
 	@echo "  make diff ACCEPT=DV-1  Record what differs under that entry of divergences.toml"
 	@echo "  make functions OLD_ELF=before.elf  List the main MCU's functions that a change altered"
 	@echo "Source"
@@ -139,9 +139,9 @@ check-link: $(addprefix check-,$(TELINK))
 build-si:
 	+$(SI_MAKE) image
 verify-si:
-	+$(SI_MAKE) check-image
+	+$(SI_MAKE) verify
 check-si:
-	+$(SI_MAKE) $(if $(T)$(K),check,check-image check check-main check-development)
+	+$(SI_MAKE) $(if $(T)$(K),,verify) check
 lint-si:
 	+$(SI_MAKE) lint
 
@@ -163,10 +163,9 @@ diff: $(addprefix diff-,$(filter main si,$(if $(T)$(ACCEPT),$(or $(TARGET),main)
 diff-main: $(REFERENCE)
 	+$(MAIN_MAKE) diff REF_ELF="$(abspath $(REFERENCE))"
 
-# The SI builds its reference from a tag too. While it still matches the factory
-# image, this also compares the bytes.
+# The SI builds its reference from a tag too.
 diff-si:
-	+$(SI_MAKE) $(if $(T),practical-file,verify)
+	+$(SI_MAKE) diff
 
 functions:
 	+$(MAIN_MAKE) functions
@@ -199,7 +198,7 @@ dist: build-main $(addprefix build-,$(TELINK))
 
 FORMATTED := $(wildcard telink/common/*.[ch] telink/controller/*.[ch] telink/dongle/*.[ch] \
                       telink/tools/*.c main/*/*.[ch] main/tests/*/*.[ch] \
-                      $(filter-out si/research/% si/tests/%,$(wildcard si/*/*.[ch])))
+                      $(filter-out si/tests/%,$(wildcard si/*/*.[ch])))
 # A venv from before the pin was added or moved must not format. A clang-format
 # named with CLANG_FORMAT is taken as it is.
 pinned-format:

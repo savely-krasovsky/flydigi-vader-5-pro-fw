@@ -3,7 +3,6 @@
 #include "usb/interface.h"
 #include <string.h>
 
-#pragma code_seg(".text.mass_start")
 static void bind_endpoints(uint8_t port, void *storage)
 {
     controller.endpoints[port] = storage;
@@ -42,4 +41,3 @@ void usb_release_port(UsbPort *ports, uint8_t port)
     bind_setup(port, NULL);
     usb_free_memory(&ports[port]);
 }
-#pragma code_seg()

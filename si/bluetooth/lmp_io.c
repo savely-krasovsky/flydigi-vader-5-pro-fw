@@ -1,4 +1,3 @@
-#pragma code_seg(".text.classic_lmp_code.common")
 #include "bluetooth/lmp_receive.h"
 #include "bluetooth/lmp_cipher.h"
 #include "bluetooth/transport.h"

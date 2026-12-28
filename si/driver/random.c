@@ -1,4 +1,3 @@
-#pragma code_seg(".text.classic_lmp_code.common")
 #include "driver/random.h"
 #include "driver/br23.h"
 #include "driver/delay.h"

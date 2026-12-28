@@ -6,9 +6,9 @@ from struct import pack
 from addresses import at, field
 from events import CURRENT, RING, RING_SIZE, prepare_events, take_event, voice_event
 from machine import require
-from test_diff_discovery import DATA, DESCRIPTOR, PEER, event
+from test_diff_discovery import DATA, DESCRIPTOR, PEER, DiscoveryPort, event
 from test_diff_lmp_legacy import process
-from test_diff_lmp_release import DecoderPort, connected
+from test_diff_lmp_release import connected
 from test_diff_lmp_role import advance
 from test_diff_radio_link import open_link
 from test_diff_sniff import FIRST, SECOND, classic, pop
@@ -17,7 +17,7 @@ HANDLE = at("last_sync_handle")
 
 
 def test_lmp_voice(elf, app):
-    pair, link = connected(elf, app, DecoderPort)
+    pair, link = connected(elf, app, DiscoveryPort)
     pair.windows += ((HANDLE, 1),)
     for cpu in pair.both:
         cpu.write(link + field("RadioLink.device_class"), "I", 0x241804)
@@ -60,12 +60,11 @@ def test_lmp_voice(elf, app):
     return pair.results()
 
 
-class VoicePort(DecoderPort):
+class VoicePort(DiscoveryPort):
     """Keep the unused bytes tied to the stack that supplied them."""
 
     # Cover the whole 256-byte ring, including transfers across its end.
     begin, end = RING, RING + RING_SIZE
-    ordered_windows = (*DecoderPort.ordered_windows[:-1], (DATA, end - DATA))
     request_entry = None
     pending_event = None
 
@@ -120,12 +119,7 @@ class VoicePort(DecoderPort):
         else:
             return result
         # Check every byte, including the caller's previous stack contents.
-        # Compare the position of each validated transfer between CPUs.
         require(self.load(dst, size) == expected, "Voice event and untouched stack")
-        if self.ram_order is not None:
-            events = self.ram_order.events
-            require(events[-1] == (tag, ring, size, expected), "Voice event ring transfer")
-            events[-1] = (tag + " (voice)", ring, size, offset)
         return result
 
 

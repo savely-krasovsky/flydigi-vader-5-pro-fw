@@ -1,6 +1,3 @@
-/* The BR23 Classic link manager keeps its timeout and completion handler
- * together, with a short call from the slot timer callback. */
-#pragma code_seg(".text.classic_lmp_code.result")
 #include "bluetooth/lmp_role_result.h"
 #include "bluetooth/controller_mail.h"
 #include "bluetooth/lmp_release.h"
