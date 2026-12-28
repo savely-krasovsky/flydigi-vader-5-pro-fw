@@ -83,6 +83,21 @@ def compare(elf, app):
     require(not pair.call("file_mount", 0x1E2BB20, 0, ROOT, PATH, 0, 0, result=True,
                           budget=30000), "Unregistered file system")
     require(pair.factory.read(MOUNTS, "II") == head, "Failed mount preserves the volume list")
+    available = pair.factory.read(0x4FC0, "I")
+    require(not pair.call("file_mount", 0x1E2BB20, PATH, ROOT, TYPE, 0, 0, result=True),
+            "Unknown backing device")
+    require(pair.factory.read(MOUNTS, "II") == head, "Missing device altered mount list")
+
+    # SDFILE distinguishes a missing path pointer from a name that is
+    # absent on disk. The descriptor must stay untouched.
+    descriptor = (mount, mount + 12, mount + 24, 0)
+    for cpu in pair.both:
+        cpu.write(BUFFER, "4I", *descriptor)
+    require(pair.call("sd_open", 0x1E2B8D2, BUFFER, 0, MODE, result=True) == (-254 & 0xffffffff),
+            "Missing SDFILE path")
+    require(pair.factory.read(BUFFER, "4I") == descriptor and
+            pair.factory.read(0x4FC0, "I") == available, "Resources after failed open")
+
     for path in (b"missing", b"mnt/sdfile/bad/name", b"mnt/sdfile/app/last", b"mnt/sdfile/res/absent"):
         require(not open_file(pair, path), "No file")
     for path, start, size in ((b"app/btif", BTIF, 4096), (b"app/cfg_tool.bin", CONFIG, 256),
