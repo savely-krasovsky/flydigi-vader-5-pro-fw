@@ -150,6 +150,14 @@ static inline void follow_axis(unsigned axis)
     }
 }
 
+static inline uint8_t press_direction(uint8_t previous, unsigned bit)
+{
+    uint8_t mask = 1u << bit;
+    if (previous != mask)
+        mapping_press(RIGHT_DIRECTIONS + bit);
+    return mask;
+}
+
 static inline void direction_buttons(unsigned axis)
 {
     const MappingState *state = &controller.mapping;
@@ -161,14 +169,23 @@ static inline void direction_buttons(unsigned axis)
         return;
     }
     uint8_t direction = axis_direction(state->filtered_x[axis], state->filtered_y[axis]);
-    if (direction >= AXIS_DIRECTIONS) {
-        *last = 0;
-        return;
+    uint8_t mask;
+    switch (direction) {
+        case AXIS_UP:
+            mask = press_direction(*last, AXIS_DIRECTIONS * group + AXIS_UP);
+            break;
+        case AXIS_RIGHT:
+            mask = press_direction(*last, AXIS_DIRECTIONS * group + AXIS_RIGHT);
+            break;
+        case AXIS_DOWN:
+            mask = press_direction(*last, AXIS_DIRECTIONS * group + AXIS_DOWN);
+            break;
+        case AXIS_LEFT:
+            mask = press_direction(*last, AXIS_DIRECTIONS * group + AXIS_LEFT);
+            break;
+        default:
+            mask = 0;
     }
-    unsigned bit = direction + AXIS_DIRECTIONS * group;
-    uint8_t mask = 1u << bit;
-    if (*last != mask)
-        mapping_press(RIGHT_DIRECTIONS + bit);
     *last = mask;
 }
 

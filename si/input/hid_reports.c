@@ -34,7 +34,37 @@ void xbox_update(uint32_t buttons, uint8_t hat, uint8_t lt, uint8_t rt)
     put16(report->axes[3], ~right_y);
     put16(report->triggers[0], lt << 2);
     put16(report->triggers[1], rt << 2);
-    report->hat = hat < 8 ? hat + 1 : 0;
+    uint8_t mapped_hat;
+    switch (hat) {
+        case 0:
+            mapped_hat = 1;
+            break;
+        case 1:
+            mapped_hat = 2;
+            break;
+        case 2:
+            mapped_hat = 3;
+            break;
+        case 3:
+            mapped_hat = 4;
+            break;
+        case 4:
+            mapped_hat = 5;
+            break;
+        case 5:
+            mapped_hat = 6;
+            break;
+        case 6:
+            mapped_hat = 7;
+            break;
+        case 7:
+            mapped_hat = 8;
+            break;
+        default:
+            mapped_hat = 0;
+            break;
+    }
+    report->hat = mapped_hat;
     put16(report->buttons, map_buttons(buttons, catalog.xbox_buttons, sizeof catalog.xbox_buttons));
     memcpy(&controller.report_current.xbox, report, sizeof *report);
 }
