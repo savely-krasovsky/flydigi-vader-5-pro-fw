@@ -35,7 +35,8 @@ enum LinkPowerAdjustment radio_frame_agc(const RadioFrame *frame)
     const RadioSettings *settings = &frame->primary;
     (void)settings->rssi[3];
     int8_t level = radio_rssi(settings->rssi[2]);
-    return level < -19 ? POWER_INCREASE : level >= 0 ? POWER_DECREASE : POWER_UNCHANGED;
+    enum LinkPowerAdjustment normal = level >= 0 ? POWER_DECREASE : POWER_UNCHANGED;
+    return level < -19 ? POWER_INCREASE : normal;
 }
 
 /* BR23 uses short calls from frame allocation to gain and power setup. */

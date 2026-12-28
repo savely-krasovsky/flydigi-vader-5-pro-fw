@@ -59,7 +59,7 @@ static inline void queue_received(RadioLink *link, ReceivePacket *packet)
 {
     /* Form the queue address only for complete packets. The controller
      * keeps the owning link live across both calls. */
-    register RadioLink *owner __asm__("r15") = link;
+    register RadioLink *owner __asm__("r12") = link;
     __asm__("" : "+r"(owner));
     receive_enqueue(&owner->received, packet);
     controller_post_link(link, 1, LINK_PACKET_RECEIVED);
@@ -135,10 +135,9 @@ static void receive_bank(RadioLink *link, uint8_t bank, uint8_t llid, uint16_t l
             return;
         goto deliver;
     }
-    unsigned mask = 1u << bank;
     if (!packet) {
-        link->rx_pending |= mask;
-        link->rx_state |= mask;
+        link->rx_pending |= 1u << bank;
+        link->rx_state |= 1u << bank;
         if (!classic_rx_resumed) {
             cpu_assert_debug();
             for (;;) {
@@ -150,12 +149,12 @@ static void receive_bank(RadioLink *link, uint8_t bank, uint8_t llid, uint16_t l
     packet->llid = llid;
     memcpy(packet->data, data, length);
     if (link->rx_blocked)
-        link->rx_state |= mask;
+        link->rx_state |= 1u << bank;
     else {
         radio_enable_rx(frame, bank);
-        link->rx_state &= ~mask;
+        link->rx_state &= ~(1u << bank);
     }
-    link->rx_pending &= ~mask;
+    link->rx_pending &= ~(1u << bank);
     if (!complete)
         return;
 deliver:
@@ -176,9 +175,9 @@ static void bad_status(RadioLink *link, unsigned status)
 void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
                       const RadioRxSnapshot *pending, unsigned slot)
 {
-    RadioRxSnapshot ready = *pending;
-    bool updated = false;
     unsigned bank = UINT8_MAX;
+    unsigned updated = 0;
+    RadioRxSnapshot ready = *pending;
     for (;;) {
         /* Rearming a stalled bank leaves its snapshot in place.
          * Selection must stop before decoding that same bank again. */
@@ -200,13 +199,18 @@ void radio_process_rx(RadioLink *link, RadioFrame *frame, unsigned first,
         unsigned type = status & 15;
         unsigned llid = header & 3;
         unsigned length = (header >> 3) & 1023;
-        uint8_t flags = status >> 8;
         if (slot)
             radio_fill_tx(link);
-        if (slot == 1 && !updated && (flags & RX_SYNC)) {
+        uint8_t flags = status >> 8;
+        /* The TX callback can replace the live descriptor. Keep the slot
+         * and the sampled status in separate registers across the sync test. */
+        __asm__ volatile("" : "+r"(slot), "+r"(status));
+        if (slot == 1 && (flags & RX_SYNC) && !updated) {
             radio_track_rx(link);
-            updated = true;
+            updated = 1;
         }
+        /* Keep both pending controls live across packet dispatch. */
+        __asm__ volatile("" : : "r"(ready.low), "r"(ready.high));
         if (flags == RX_GOOD) {
             switch (type) {
                 case PACKET_NULL:
