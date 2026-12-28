@@ -82,7 +82,7 @@ void att_read(unsigned handle, AttBearer bearer, AclPrimary *reply)
     /* Short replies with no intervening callback use the fields captured
      * from this request, even if another packet has since arrived. */
     uint8_t value[ATT_READ_CAPACITY];
-    switch (handle) {
+    switch (__builtin_expect(handle, 3)) {
         case 3:
             read_name(value);
             break;
