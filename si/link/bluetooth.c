@@ -128,7 +128,10 @@ static void select_startup(void)
         controller.mode_flags |= CONNECT_REQUEST;
         set_request(false);
         controller.pending_mode = PENDING_CONNECT;
-        controller.flashplay.connect = controller.mode == MODE_FLASHPLAY ? LE_CONNECT_REQUEST : 0;
+        if (controller.mode == MODE_FLASHPLAY)
+            shared->flashplay.connect = LE_CONNECT_REQUEST;
+        else
+            controller.flashplay.connect = 0;
         post(BT_CONNECT);
     } else if (controller.input_power && !controller.pending_mode) {
         controller.mode = MODE_SWITCH;
@@ -147,11 +150,11 @@ static void start(void)
         next_mode.word = 0;
         records_write(RECORD_NEXT_MODE, &next_mode, sizeof next_mode);
         switch (controller.restored_action) {
-            case PENDING_CONNECT:
-                restore_connection(true);
-                break;
             case RESUME_LINK:
                 restore_connection(false);
+                break;
+            case PENDING_CONNECT:
+                restore_connection(true);
                 break;
             case PENDING_PAIR:
                 restore_pairing();
