@@ -287,8 +287,29 @@ def switch_scan_buffer(pair):
             "Bank one resamples the page scan")
 
 
+def check_scan_resources(pair):
+    # All four requests reserve a frame before taking a block from the
+    # 3 KiB TX pool. Even the smallest request needs more than 112 bytes.
+    busy = pair.call("bt_malloc", 0x1E1C952, 2960, result=True)
+    require(busy, "Reserve discovery buffers")
+    requests = ((PAGE, "radio_start_page", 0x1E23B8E, (0, 0)),
+                (PAGE_SCAN, "radio_start_page_scan", 0x1E235FC, ()),
+                (INQUIRY, "radio_start_inquiry", 0x1E26A8A, (DATA, 1280, 1)),
+                (INQUIRY_SCAN, "radio_start_inquiry_scan", 0x1E236C6, (25,)))
+    for owner, name, pc, args in requests:
+        for cpu in pair.both:
+            cpu.reads[CLOCK] = list(range(100, 110))
+        pair.call(name, pc, *args, budget=50000)
+        for cpu in pair.both:
+            require(cpu.read(owner, "I") == (0,), f"{name} published a partial request")
+            require(cpu.read(ALLOCATED, "B") == (0,), f"{name} leaked a frame")
+            cpu.reads.clear()
+    pair.call("bt_free", 0x1E1E05C, busy)
+
+
 def compare_scan(elf, app):
     pair = setup(elf, app)
+    check_scan_resources(pair)
     # Keep the response separate from the mailbox inbox. The inbox
     # receives the timer callback before the inquiry scan copies the EIR.
     response = 0x18500
@@ -376,7 +397,23 @@ def compare_scan_pause(elf, app):
         pair.call("pause_page_scan", 0x1E25BCA, item+64, result=True)
         require(pair.factory.read(item+72, "H") == (32 << (value & 1),), "Random scan window")
     switch_inquiry(pair, scan, item)
-    return pair.results()
+    counts, reached = pair.results()
+
+    # A response below the exchange base has no 16-bit DMA offset.
+    # Stop at the assertion before exposing an invalid EIR to the radio.
+    from diff_radio_rx import expect_radio_assert
+    pair = setup(elf, app)
+    for cpu in pair.both:
+        cpu.store(DATA+160, bytes(range(16)))
+        cpu.write(DEVICE+96, "4BI", 1, 1, 16, 3, DATA+160)
+        cpu.regs[BASE] = 0x10000
+    expect_radio_assert(pair, "radio_start_inquiry_scan", 0x1E236C6, 25, reason="invalid EIR offset")
+    for cpu in pair.both:
+        item, = cpu.read(INQUIRY_SCAN, "I")
+        require(item and cpu.load(item+24, 16) == bytes(range(16)), "Response copied before check")
+        require(not any(addr == EIR for addr, *_ in cpu.accesses), "Invalid EIR reached the radio")
+    calls, covered = pair.results()
+    return counts + calls, reached | covered
 
 
 def switch_inquiry(pair, scan, page_scan):

@@ -11,14 +11,14 @@ to the paths described here. They add no bytes to measured coverage.
 
 `make -C si practical` writes the execution report for the independently
 linked application. The current factory instruction map contains 188,452
-bytes. The public entry points and full gamepad loop reach 185,586 bytes
-(98.48% of that map). The table groups the remaining 2,866 bytes by the
+bytes. The public entry points and full gamepad loop reach 185,648 bytes
+(98.51% of that map). The table groups the remaining 2,804 bytes by the
 provider of the corresponding factory span. The exact column refers
 to the layout link. The independent image has its own file offsets.
 
 | Provider | In exact ranges | In other ranges |
 | --- | ---: | ---: |
-| C | 2,596 | 46 |
+| C | 2,534 | 46 |
 | PI32v2 assembly | 10 | 0 |
 | SDK | 206 | 0 |
 | Compiler runtime | 0 | 0 |
@@ -37,6 +37,20 @@ reset request follows publication of the channel bit. At the third
 request the packet is already linked into the queue. Both sets of
 links are checked at each stop. These probes count only the original
 instructions that the emulator executes.
+
+The [discovery tests](../tests/diff_discovery.py) leave less than one
+request free in the TX pool. Inquiry, paging and both scan routines
+release the frame they just reserved. A separate test supplies an
+exchange base above the inquiry response and stops at the assertion
+before the device can publish the invalid DMA offset. The [role change
+tests](../tests/diff_radio_switch.py) model another writer changing the
+scan window after publication. Widths 9 through 12 check both sides of
+the slot boundary. These are injected conditions.
+
+The [LE connection tests](../tests/diff_le_link.py) update an active
+supervision timer just before the tick counter wraps. A timeout of 321
+units stores 3,210 ms and sets the deadline 321 ticks ahead. The timer
+keeps its identifier and remains bound to the same link.
 
 The [TWS clock tests](../tests/diff_tws.py) supply a nonzero offset from
 an incoming link state. This board has no second radio. The emulator
@@ -179,9 +193,12 @@ selects the unmap call. The three allocation paths at file offsets
 
 Fixed clock names (1,022 bytes), nonblocking sends (170), empty tables
 (12 + 28 + 52) and valid heap operations (64 + 56) account for 1,404
-disjoint instruction bytes. With these conditions the tests can reach
-at most 187,048 of 188,452 bytes (99.25%). Other unreachable paths may
-lower that bound. All 1,404 bytes are inside ranges that match in full.
+disjoint instruction bytes. The [wake pin selection](#wake-pin-selection)
+excludes another 12. The fixed [Home input and nonreturning shutdown](#home-and-the-shutdown-exit)
+exclude 12 bytes in the input sampler and 16 in the Bluetooth task.
+Together these account for 1,444 bytes. The tests can therefore reach
+at most 187,008 of 188,452 bytes (99.23%) under these conditions.
+Other unreachable paths may lower that bound.
 
 ## VM bank limits
 
@@ -232,6 +249,9 @@ Three ranges in `wake_pin_configure` remain unvisited in this sweep.
 The [power button test](../tests/power_button.py) reaches the live
 shutdown path. The following bytes still have no observed execution.
 
+* At `0x1e02f1c`, [gamepad_sample](../input/gamepad.c) reads the same
+  fixed Home state as the Bluetooth task. The branch at `0x1e02f20`
+  skips 12 bytes at `0x1e02f22` that set the Home button and wake flag.
 * At `0x1e0c15e`, `bluetooth_task` calls
   [board_home_released](../driver/buttons.c) at `0x1e03db8`. That routine
   always returns 1. The 14 bytes at `0x1e0b646` implementing the alternate
