@@ -111,7 +111,7 @@ void controller_receive(int type, const uint8_t *packet, int size)
 
 /* The secondary ACL entry point queries both handle spaces. The direct
  * transport callback above stops after the first LE match. */
-void controller_route_acl(const uint8_t *packet, unsigned size)
+__attribute__((noinline)) void controller_route_acl(const uint8_t *packet, unsigned size)
 {
     unsigned handle = bt_read16(packet, 0) & HANDLE_MASK;
     if (le_find(handle))

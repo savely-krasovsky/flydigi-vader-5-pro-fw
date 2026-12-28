@@ -4,6 +4,7 @@
 #include "bluetooth/controller.h"
 #include "bluetooth/bytes.h"
 #include "storage/records.h"
+#include "reconstruction/catalog.h"
 #include "reconstruction/ram.h"
 #include <string.h>
 
@@ -22,6 +23,9 @@ static inline void send_security(uint8_t *reply, const void *packet, unsigned si
 {
     copy_octets(reply, packet, size);
     copy_octets(reply + H4_HANDLE, &controller.le_handle.value, sizeof controller.le_handle.value);
+    /* Refresh the bearer and channel in the host copy of each H4 template. */
+    reply[L2CAP_CHANNEL] = SMP_CID;
+    reply[L2CAP_CHANNEL + 1] = 0;
     if (value)
         copy_octets(reply + SMP_VALUE, value, size - SMP_VALUE);
     controller_route_acl(reply + H4_HANDLE, size - H4_HANDLE);
@@ -49,7 +53,7 @@ static void pairing_request(const uint8_t *pdu, AclPrimary *reply)
     if (!state->temporary_key_set)
         memset(state->temporary_key, 0, sizeof state->temporary_key);
     smp_confirm(state->local_random, controller.peer_address_type, state->local_confirm);
-    send_security(reply->standard, &pairing_features, sizeof pairing_features, NULL);
+    send_security(reply->standard, catalog.pairing_features, sizeof catalog.pairing_features, NULL);
 }
 
 static void pairing_random(const uint8_t *random, uint8_t *reply, uint8_t *confirm)
@@ -61,7 +65,8 @@ static void pairing_random(const uint8_t *random, uint8_t *reply, uint8_t *confi
     memcpy(controller.local_key + 8, state->local_random, 8);
     smp_encrypt(controller.local_key, controller.local_key);
     smp_confirm(state->peer_random, controller.peer_address_type, confirm);
-    send_security(reply, smp_random_reply, sizeof smp_random_reply, state->local_random);
+    send_security(reply, catalog.smp_random_reply, sizeof catalog.smp_random_reply,
+                  state->local_random);
 }
 
 static inline void save_peer(LePeer *peer)
@@ -114,8 +119,8 @@ void smp_receive(const uint8_t *pdu, AclReplies *replies)
             break;
         case PAIRING_CONFIRM:
             memcpy(state->peer_confirm, value, sizeof state->peer_confirm);
-            send_security(replies->primary->standard, smp_confirm_reply, sizeof smp_confirm_reply,
-                          state->local_confirm);
+            send_security(replies->primary->standard, catalog.smp_confirm_reply,
+                          sizeof catalog.smp_confirm_reply, state->local_confirm);
             break;
         case PAIRING_RANDOM:
             pairing_random(value, replies->primary->standard,
