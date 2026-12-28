@@ -86,8 +86,10 @@ void flashplay_frame(FlashplayInput *input)
         return;
     const MainSample *sample = &controller.sample;
     /* Main can refresh the shared sample between the axis and trigger
-     * transfers. Publish only after the sensor readings have joined it. */
-    *input = (FlashplayInput){.buttons = 0};
+     * transfers. Clear the bytes after the button word before polling,
+     * then publish only after the sensor readings have joined it. */
+    __builtin_memset((uint8_t *)input + sizeof input->buttons, 0,
+                     sizeof *input - sizeof input->buttons);
     input->buttons = sample_buttons();
     memcpy(input->axes, sample->axes, sizeof input->axes);
     memcpy(input->triggers, sample->triggers, sizeof input->triggers);

@@ -12,6 +12,17 @@ static inline void release_chord(Chord *chord, unsigned held)
     controller.mapping.buttons |= 1u << held;
 }
 
+static inline bool chord_released(Chord *chord, uint8_t first_hold, unsigned first, unsigned second)
+{
+    if (!first_hold)
+        release_chord(chord, second);
+    else if (!controller.hold_ticks[second])
+        release_chord(chord, first);
+    else
+        return false;
+    return true;
+}
+
 static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
 {
     Chord *chord = &controller.chords[index];
@@ -25,24 +36,17 @@ static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
         return buttons;
 
     /* Profile indexing can reset both tables. Sample the first hold
-     * counter before the chord latch, then refresh it after a press. */
+     * counter before the chord latch. A press refreshes either the
+     * counter or the latch according to the pass-through bits. */
     const volatile Controller *input = &controller;
     uint8_t first_hold = input->hold_ticks[first];
     uint8_t active = input->chords[index].active;
-    if (active) {
-        if (!first_hold) {
-            release_chord(chord, second);
-            return buttons;
-        }
-        if (!controller.hold_ticks[second]) {
-            release_chord(chord, first);
-            return buttons;
-        }
-    }
-
+    __asm__("" : : "r"(active));
     /* Withhold both keys for the three-tick window unless one passes through. */
     if (!((first_key | second_key) & KEEP_BUTTON)) {
         if (active) {
+            if (chord_released(chord, first_hold, first, second))
+                return buttons;
             buttons &= ~(1u << first);
             return buttons & ~(1u << second);
         }
@@ -58,13 +62,17 @@ static inline uint32_t chord_buttons(uint32_t buttons, unsigned index)
         return buttons;
     }
 
-    if (!active) {
+    if (active) {
+        if (chord_released(chord, first_hold, first, second))
+            return buttons;
+    } else {
         if (!first_hold || !controller.hold_ticks[second])
             return buttons;
         chord->active = 1;
         mapping_press(BUTTON_SOURCES + index);
+        active = input->chords[index].active;
     }
-    if (chord->active == 1) {
+    if (active == 1) {
         if (!(first_key & KEEP_BUTTON))
             buttons &= ~(1u << first);
         if (!(second_key & KEEP_BUTTON))

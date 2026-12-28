@@ -26,10 +26,14 @@ static volatile uint32_t *const link_flags = &controller.flags;
 static void home_button(void)
 {
     if (!(controller.buttons & (1u << PAD_HOME))) {
-        if ((*link_flags & HOME_RELEASED) && controller.home_ticks >= 2 &&
-            (controller.disconnect_pending & 1) && controller.mode == MODE_BLUETOOTH &&
-            controller.home_ticks < 400)
-            hid_send_status(0);
+        if ((*link_flags & HOME_RELEASED) && controller.home_ticks >= 2) {
+            /* Keep the two tap bounds separate before sampling disconnect_pending. */
+            unsigned ticks = controller.home_ticks;
+            __asm__("" : : "r"(ticks));
+            if (ticks < 400 && (controller.disconnect_pending & 1) &&
+                controller.mode == MODE_BLUETOOTH)
+                hid_send_status(0);
+        }
         *link_flags |= HOME_RELEASED;
         controller.home_ticks = 0;
         return;
@@ -48,6 +52,9 @@ static void home_button(void)
     } else if (controller.home_ticks == 10) {
         if (controller.disconnect_pending && controller.mode == MODE_BLUETOOTH)
             hid_send_status(0);
+    } else if ((uint16_t)(controller.home_ticks - 251) < 249) {
+        /* The 251..499 tick window exits before the long-hold clamp. */
+        return;
     } else if (controller.home_ticks > 10000) {
         controller.home_ticks = 10000;
     }
@@ -109,7 +116,10 @@ static uint8_t direction(uint32_t buttons)
         pad |= RIGHT;
     if (buttons & (1u << PAD_DOWN))
         pad |= DOWN;
-    if (buttons & (1u << PAD_LEFT))
+    /* On the last direction the mask precedes the shift. */
+    unsigned left = buttons & (1u << PAD_LEFT);
+    __asm__("" : : "r"(left));
+    if (left)
         pad |= LEFT;
     volatile uint8_t *hat = &controller.hat;
     *hat = pad;
@@ -182,23 +192,24 @@ void gamepad_service(void)
     uint8_t hat = direction(sample.buttons);
     controller.hat = hat;
 
-    switch (controller.mode) {
-        case MODE_FLASHPLAY: {
-            FlashplayInput input;
-            flashplay_frame(&input);
-            break;
-        }
-        case MODE_XINPUT:
-            hid_process();
-            xinput_update();
-            if (*link_flags & USB_HOST)
-                usb_send_report(controller.report_work.bytes, sizeof(XInputReport));
-            break;
-        case MODE_SWITCH:
-            switch_service(sample.buttons, hat);
-            break;
-        case MODE_BLUETOOTH:
-            xbox_update(sample.buttons, hat, sample.lt, sample.rt);
-            break;
+    unsigned mode = controller.mode;
+    if (mode == MODE_XINPUT) {
+        hid_process();
+        xinput_update();
+        if (*link_flags & USB_HOST)
+            usb_send_report(controller.report_work.bytes, sizeof(XInputReport));
+        return;
+    }
+    if (mode == MODE_SWITCH) {
+        switch_service(sample.buttons, hat);
+        return;
+    }
+    if (mode == MODE_BLUETOOTH) {
+        xbox_update(sample.buttons, hat, sample.lt, sample.rt);
+        return;
+    }
+    if (__builtin_expect(mode == MODE_FLASHPLAY, true)) {
+        FlashplayInput input;
+        flashplay_frame(&input);
     }
 }

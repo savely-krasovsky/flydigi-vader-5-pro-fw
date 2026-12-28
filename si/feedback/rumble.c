@@ -1,7 +1,7 @@
 #include "feedback/rumble.h"
 #include "driver/motors.h"
-#include "system/arithmetic.h"
 #include "reconstruction/ram.h"
+#include <stddef.h>
 
 /* A new request can replace the cache between publication and output.
  * Keep the computed level for this channel and sample only its partner. */
@@ -23,10 +23,13 @@ static inline void advance(Motor motor)
          * sides of the kick update for the two motors. */
         if (motor == MOTOR_LEFT)
             rumble->quiet[motor] = 0;
-        rumble->kick[motor] = kick - 1;
+        /* Both the byte store and the expiry test use the new value. */
+        uint8_t remaining = kick - 1;
+        __asm__("" : "+r"(remaining));
+        rumble->kick[motor] = remaining;
         if (motor == MOTOR_RIGHT)
             rumble->quiet[motor] = 0;
-        if (kick > 1)
+        if (remaining)
             return;
     } else if ((request = rumble->request[motor]) != 0) {
         rumble->quiet[motor] = 0;
@@ -54,12 +57,16 @@ static inline void advance(Motor motor)
 void rumble_tick(void)
 {
     Rumble *rumble = &controller.rumble;
-    /* Test the sampled byte before advancing either kick. Folding the
-     * low-bit inversion into the branch moves the EP2 sampling point. */
+    /* The flag test consumes the offset register before reloading it
+     * for the clear. Folding the XOR or reusing the original offset
+     * moves the EP2 sampling point. */
     if (!rumble->timeout[MOTOR_LEFT]) {
-        uint8_t active = controller.rumble_override.active;
-        __asm__("" : "+r"(active));
-        if (!pi32_low_bit_clear(active))
+        unsigned offset = offsetof(Controller, rumble_override.active);
+        __asm__("" : "+r"(offset));
+        uint8_t active = controller_memory.bytes[offset];
+        register unsigned inverted __asm__("r0") = active ^ 1u;
+        __asm__("" : "+r"(inverted));
+        if (!(inverted & 1))
             controller.rumble_override.active = 0;
     }
     advance(MOTOR_LEFT);

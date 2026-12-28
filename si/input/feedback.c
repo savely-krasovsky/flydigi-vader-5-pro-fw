@@ -22,7 +22,7 @@ static void profile_gesture(void)
         return;
     }
     unsigned y = controller.stick_bytes[1];
-    if (controller.gesture_latch) {
+    if (__builtin_expect(controller.gesture_latch != 0, true)) {
         if (y >= 113 && y <= 143)
             controller.gesture_latch = 0;
         return;
@@ -32,7 +32,7 @@ static void profile_gesture(void)
     volatile uint8_t *profile = &controller.rumble.profile;
     if (y < 64) {
         controller.gesture_latch = 1;
-        switch (*profile) {
+        switch (__builtin_expect(*profile, 0)) {
             case 0:
                 *profile = 0;
                 return;
@@ -73,7 +73,7 @@ static void profile_gesture(void)
 void gamepad_feedback(void)
 {
     volatile uint32_t *flags = &controller.flags;
-    if (controller.hid_ready || (*flags & USB_HOST)) {
+    if (__builtin_expect(controller.hid_ready != 0, false) || (*flags & USB_HOST)) {
         profile_gesture();
         rumble_tick();
     } else {
